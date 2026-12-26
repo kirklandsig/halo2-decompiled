@@ -1,20 +1,21 @@
-// A listener of the physics world that rejects each new contact whose separation is below a threshold.
+/* The physics world can reject new contacts whose signed separation falls below a threshold. */
 
 #ifndef CONTACT_THRESHOLD_LISTENER_H
 #define CONTACT_THRESHOLD_LISTENER_H
+
 #include "havok_reference_base.h"
 #include "layout_checks.h"
 
 struct s_havok_contact_threshold_event;
 
-// The reference-counted part of the listener. Its constructor does not set the reference count.
+/* The listener leaves its reference count as supplied by the allocator. */
 class c_havok_listener_reference : public c_havok_reference_base
 {
 public:
 	c_havok_listener_reference() : c_havok_reference_base(count_untouched) {}
 };
 
-// What the world calls for a contact.
+/* The world registers this interface to receive contact events. */
 class c_havok_contact_event_interface
 {
 public:
@@ -22,29 +23,32 @@ public:
 	virtual void slot_1(void *event) = 0;
 };
 
-// The part of the listener that the world gets the address of, 8 bytes into the object. field_4 becomes 0
-// when a contact is rejected.
+/* The world holds this part of the listener, eight bytes into the complete object. */
 class __declspec(novtable) c_havok_contact_threshold_test : public c_havok_contact_event_interface
 {
 public:
+	/* Marks both the event and the listener on rejection. Equality leaves both unchanged. */
 	virtual void havok_contact_reject_below_threshold(s_havok_contact_threshold_event *event);
 	virtual void slot_1(void *event) {}
 	virtual void slot_2(void *event) = 0;
 
-	long field_4;
-	float threshold;
+	long rejection_state; /* cleared to zero when a contact fails the test */
+	float threshold; /* minimum signed separation in physics world units */
 };
 
+/* The world creates one listener when it enables the test. Construction leaves the threshold untouched. */
 class c_havok_contact_threshold_listener : public c_havok_listener_reference, public c_havok_contact_threshold_test
 {
 public:
-	HAVOK_REFERENCED_NEW(4)
+	enum { k_listener_memory_tag = 4 };
+	HAVOK_REFERENCED_NEW(k_listener_memory_tag)
+
 	c_havok_contact_threshold_listener();
 	virtual void slot_2(void *event) {}
 };
 
 CHECK_SIZE(c_havok_contact_threshold_listener, 0x14);
-CHECK_OFFSET(c_havok_contact_threshold_listener, field_4, 0xc);
+CHECK_OFFSET(c_havok_contact_threshold_listener, rejection_state, 0xc);
 CHECK_OFFSET(c_havok_contact_threshold_listener, threshold, 0x10);
 
 #endif

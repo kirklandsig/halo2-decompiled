@@ -7,14 +7,16 @@
 
 #include "data_array.h"
 
+/* Records the address and both indices for a slot the caller knows is occupied. */
 static inline void data_datum_iterator_set_current(s_data_datum_iterator *iterator, s_record_pool *data, long index)
 {
 	iterator->datum = data->data + data->size * index;
 	iterator->index = index;
-	iterator->datum_index = (*(short *)iterator->datum << 16) | index;
+	iterator->datum_index = (*(short *)iterator->datum << k_record_pool_salt_shift) | index;
 }
 
-/* Searches the bitmap inline and clears the record pointer when no more records are in use. */
+/* Searches the bitmap inline. Both steps return false at the end, set index to maximum_count,
+   set datum_index to NONE and clear the record pointer. */
 static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -25,7 +27,7 @@ static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *itera
 	{
 		datum = data->data + data->size * index;
 		iterator->index = index;
-		iterator->datum_index = (*(short *)datum << 16) | index;
+		iterator->datum_index = (*(short *)datum << k_record_pool_salt_shift) | index;
 	}
 	else
 	{

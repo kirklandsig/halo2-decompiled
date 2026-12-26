@@ -1,4 +1,5 @@
-/* The contrails, the ribbons that attachments of moving objects draw behind them. */
+/* A moving object leaves a ribbon of points behind each matching marker. The contrail tag controls
+   how often points appear, how they move and how their width and color change with age. */
 
 #ifndef CONTRAIL_POINTS_H
 #define CONTRAIL_POINTS_H
@@ -9,8 +10,6 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-struct s_record_pool;
-
 enum
 {
 	k_contrail_limit = 256,
@@ -18,72 +17,11 @@ enum
 	k_contrail_ribbon_limit = 4,  /* one for each marker with the attachment's name */
 };
 
-/* An element of g_contrails. scale is the value of the object's function named scale_function_name, which also
-   switches the contrail on. point_indices has the newest point of each ribbon, u and v the scrolling of the
-   texture, and attachment_update_time the seconds already passed to contrail_update this frame. */
-struct s_contrail_datum
-{
-	short salt;
-	union
-	{
-		word flags;
-		struct
-		{
-			word is_emitting : 1;
-			word : 15;
-		};
-	};
-	long tag_index;
-	long object_index;
-	short marker_index;
-	byte unknown0e[2];
-	long scale_function_name;
-	real scale;
-	short sequence_index;
-	short frame_index;
-	real u;
-	real v;
-	real point_delay;
-	real frame_time;
-	real attachment_update_time;
-	short point_count[k_contrail_ribbon_limit];
-	long point_indices[k_contrail_ribbon_limit];
-};
-
 enum
 {
 	k_contrail_point_is_new_flag = 1,  /* and has not moved yet */
 	k_contrail_point_changes_state_flag = 2,  /* from state_index to the next one */
 	k_contrail_point_is_over_flag = 4,  /* so is its last state */
-};
-
-/* An element of g_contrail_points. state_time advances by state_rate per second.
-   A state or transition ends when state_time exceeds 1 or state_rate is zero.
-   next_index is the point added before this one. */
-struct s_contrail_point_datum
-{
-	short salt;
-	byte flags;  /* k_contrail_point_ */
-	char state_index;
-	real state_time;
-	real state_rate;
-	real scale;
-	byte unknown10[4];
-	s_location location;
-	point3f position;
-	vector3f velocity;
-	long next_index;
-};
-
-/* An attachment of an object, as far as a contrail needs it */
-struct s_contrail_object_marker
-{
-	byte unknown00[8];
-	long marker_name;
-	short tint_color_index;
-	byte unknown0e[2];
-	long scale_function_name;
-	byte unknown14[4];
 };
 
 enum
@@ -101,19 +39,6 @@ enum
 {
 	_contrail_fades_edge_on = 1,
 	_contrail_fades_face_on = 2,
-};
-
-struct s_contrail_shader
-{
-	byte unknown00[0x24];
-	short mode;
-	byte unknown26[2];
-	byte combiner_flags;
-	byte unknown29;
-	short blend_mode;
-	short angle_fade_mode;  /* or 0 */
-	byte sampler_flags;
-	byte unknown2f;
 };
 
 enum
@@ -150,6 +75,108 @@ enum e_contrail_mode
 	_contrail_faces_camera = 4,
 };
 
+/* What the scale of the point changes in a state. For the two durations the next bit is for the width of the range. */
+enum
+{
+	_contrail_state_scales_duration_bit = 0,
+	_contrail_state_scales_transition_bit = 2,
+
+	k_contrail_state_scales_width_flag = 0x10,
+	k_contrail_state_scales_color_flag = 0x20,  /* from lower to upper */
+};
+
+struct s_record_pool;
+
+/* One attachment in g_contrails. The named object function controls emission and scale. */
+struct s_contrail_datum
+{
+	short salt;
+	union
+	{
+		word flags;
+		struct
+		{
+			word is_emitting : 1;
+			word : 15;
+		};
+	};
+	long tag_index;
+	long object_index; /* NONE after detachment */
+	short marker_index; /* index into the object definition's attachments */
+	byte unknown0e[2];
+	long scale_function_name;
+	real scale;
+	short sequence_index;
+	short frame_index;
+	real u; /* u and v are scrolling texture offsets */
+	real v;
+	real point_delay; /* seconds until the next emission */
+	real frame_time; /* seconds into the current bitmap frame */
+	real attachment_update_time; /* seconds already passed to contrail_update this frame */
+	short point_count[k_contrail_ribbon_limit];
+	long point_indices[k_contrail_ribbon_limit]; /* newest point of each ribbon, NONE if empty */
+};
+CHECK_SIZE(s_contrail_datum, 0x48);
+CHECK_OFFSET(s_contrail_datum, flags, 2);
+CHECK_OFFSET(s_contrail_datum, tag_index, 4);
+CHECK_OFFSET(s_contrail_datum, sequence_index, 0x18);
+CHECK_OFFSET(s_contrail_datum, frame_index, 0x1a);
+
+/* An element of g_contrail_points. state_time advances by state_rate per second.
+   A state or transition ends when state_time exceeds 1 or state_rate is zero.
+   next_index leads to the next older point, or NONE at the tail. */
+struct s_contrail_point_datum
+{
+	short salt;
+	byte flags;  /* k_contrail_point_ */
+	char state_index; /* NONE until the first update */
+	real state_time;
+	real state_rate;
+	real scale; /* sampled at emission, interpolated between marker positions */
+	byte unknown10[4];
+	s_location location;
+	point3f position;
+	vector3f velocity;
+	long next_index;
+};
+CHECK_SIZE(s_contrail_point_datum, 0x38);
+
+/* The object supplies one s_attachment_definition per attachment. Contrails read the tint as a signed index. */
+struct s_contrail_object_marker
+{
+	dword group;
+	long tag_index;
+	long marker_name;
+	short tint_color_index;
+	byte unknown0e[2];
+	long scale_function_name;
+	long second_function_name; /* only effects use the second function */
+};
+CHECK_SIZE(s_contrail_object_marker, 0x18);
+CHECK_OFFSET(s_contrail_object_marker, marker_name, 8);
+CHECK_OFFSET(s_contrail_object_marker, tint_color_index, 0xc);
+CHECK_OFFSET(s_contrail_object_marker, scale_function_name, 0x10);
+
+/* The contrail tag supplies the sampler, blending and angle fade for all its ribbons. */
+struct s_contrail_shader
+{
+	byte unknown00[0x24];
+	short mode; /* contrail_set_shader handles mode 1 */
+	byte unknown26[2];
+	byte combiner_flags;
+	byte unknown29;
+	short blend_mode;
+	short angle_fade_mode;  /* zero disables angle fading */
+	byte sampler_flags;
+	byte unknown2f;
+};
+CHECK_SIZE(s_contrail_shader, 0x30);
+CHECK_OFFSET(s_contrail_shader, mode, 0x24);
+CHECK_OFFSET(s_contrail_shader, combiner_flags, 0x28);
+CHECK_OFFSET(s_contrail_shader, blend_mode, 0x2a);
+CHECK_OFFSET(s_contrail_shader, angle_fade_mode, 0x2c);
+CHECK_OFFSET(s_contrail_shader, sampler_flags, 0x2e);
+
 /* The contrail tag. The widths and steps of u and v are in texture coordinates. */
 struct s_contrail_definition
 {
@@ -164,16 +191,17 @@ struct s_contrail_definition
 		};
 	};
 	real point_rate;  /* per second */
-	real velocity_lower;
+	real velocity_lower; /* launch speed range in world units per second */
 	real velocity_upper;
-	real cone_angle;
-	real inherited_velocity;
+	real cone_angle; /* maximum deviation from marker forward, in radians */
+	real inherited_velocity; /* multiplier on the object velocity */
 	short mode;  /* e_contrail_mode */
 	byte unknown1a[2];
-	real u_step, v_width;  /* from point to point, and across the ribbon */
-	real u_scroll_rate;
+	real u_step;  /* from point to point */
+	real v_width; /* across the ribbon */
+	real u_scroll_rate; /* u and v scroll in texture coordinates per second */
 	real v_scroll_rate;
-	real frame_rate;
+	real frame_rate; /* bitmap frames per second */
 	byte unknown30[4];
 	long bitmap_index;
 	short sequence_first;
@@ -183,19 +211,12 @@ struct s_contrail_definition
 	long state_count;
 	struct s_contrail_point_state *states;
 };
+CHECK_SIZE(s_contrail_definition, 0xf0);
+CHECK_OFFSET(s_contrail_definition, bitmap_index, 0x34);
+CHECK_OFFSET(s_contrail_definition, shader, 0x3c);
+CHECK_OFFSET(s_contrail_definition, states, 0xec);
 
-/* What the scale of the point changes in a state. For the two durations the next bit is for the width of the range. */
-enum
-{
-	_contrail_state_scales_duration_bit = 0,
-	_contrail_state_scales_transition_bit = 2,
-
-	k_contrail_state_scales_width_flag = 0x10,
-	k_contrail_state_scales_color_flag = 0x20,  /* from lower to upper */
-};
-
-/* A state of the points: how long it lasts and how long the change to the next one takes, in seconds, each
-   at random from a range. */
+/* Each point draws the duration of this state and the transition to the next from two ranges in seconds. */
 struct s_contrail_point_state
 {
 	real duration_lower;
@@ -203,38 +224,21 @@ struct s_contrail_point_state
 	real transition_lower;
 	real transition_upper;
 	dword physics_group_tag;
-	long physics_tag_index;
-	real width;
-	color4f lower, upper;
+	long physics_tag_index; /* NONE leaves the point in place */
+	real width; /* full width in world units */
+	color4f lower;
+	color4f upper;
 	dword flags;
 };
-
-CHECK_SIZE(s_contrail_datum, 0x48);
-CHECK_OFFSET(s_contrail_datum, flags, 2);
-CHECK_OFFSET(s_contrail_datum, tag_index, 4);
-CHECK_OFFSET(s_contrail_datum, sequence_index, 0x18);
-CHECK_OFFSET(s_contrail_datum, frame_index, 0x1a);
-CHECK_SIZE(s_contrail_object_marker, 0x18);
-CHECK_OFFSET(s_contrail_object_marker, marker_name, 8);
-CHECK_OFFSET(s_contrail_object_marker, tint_color_index, 0xc);
-CHECK_OFFSET(s_contrail_object_marker, scale_function_name, 0x10);
-CHECK_SIZE(s_contrail_shader, 0x30);
-CHECK_OFFSET(s_contrail_shader, mode, 0x24);
-CHECK_OFFSET(s_contrail_shader, combiner_flags, 0x28);
-CHECK_OFFSET(s_contrail_shader, blend_mode, 0x2a);
-CHECK_OFFSET(s_contrail_shader, angle_fade_mode, 0x2c);
-CHECK_OFFSET(s_contrail_shader, sampler_flags, 0x2e);
-CHECK_SIZE(s_contrail_definition, 0xf0);
-CHECK_OFFSET(s_contrail_definition, bitmap_index, 0x34);
-CHECK_OFFSET(s_contrail_definition, shader, 0x3c);
-CHECK_SIZE(s_contrail_point_datum, 0x38);
 CHECK_SIZE(s_contrail_point_state, 0x40);
-CHECK_OFFSET(s_contrail_definition, states, 0xec);
 
-/* Allocates the pools of the contrails and of their points. */
+extern s_record_pool *g_contrail_points;
+extern s_record_pool *g_contrails;
+
+/* Allocates both pools in game state memory. */
 void contrails_pools_allocate(void);
 
-/* Forgets the pools; their memory belongs to the game state. */
+/* Drops both pool pointers. The game state owns their memory. */
 void contrails_pools_forget(void);
 
 /* Empties the pools and marks them as usable for a new map. */
@@ -250,20 +254,21 @@ void __fastcall contrails_delete_all(void);
    outside of any cluster are left as they are. */
 void contrails_update_locations(void);
 
-/* Creates a contrail for an attachment of an object and adds its first points if it is switched on. */
+/* Returns a new contrail index and emits the first points if active. Returns NONE for a missing tag or
+   bitmap or a full pool. marker_index selects an attachment, which names the markers to follow. */
 long __fastcall contrail_create_for_attachment(long object_index, short marker_index, long tag_index);
 
-/* During a tick, an emitting contrail requests at least one point per marker, skipping markers that
+/* Over dt seconds, an emitting contrail requests at least one point per marker, skipping markers that
    coincide with their newest point. Detaching stops emission and leaves the existing points to age. */
 void __fastcall contrail_update(long contrail_index, bool detach, real dt);
 
-/* Emission and aging use the full frame time. A change in emission adds a zero-scale point, which tapers
-   the ribbon if its width scales. Detached contrails disappear when their last point expires. */
+/* Emission and aging use the full dt in seconds. A change in emission adds a zero-scale point
+   to taper a ribbon whose width scales.
+   Scrolling and bitmap animation need a positive scroll rate and use only time left after attachment
+   updates. Detached contrails disappear when all ribbons are empty. */
 void __fastcall contrails_advance_frame(real dt);
 
+/* Empties every ribbon without releasing the contrail itself. */
 void __fastcall contrail_delete_points(long contrail_index);
-
-extern s_record_pool *g_contrail_points;
-extern s_record_pool *g_contrails;
 
 #endif

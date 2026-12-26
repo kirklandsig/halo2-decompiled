@@ -1,13 +1,12 @@
-/* The step of a walk over the records in use of a record pool, written so that the search reads the pool's
-   high water index again for every record. It does the same as data_iterator_next_inlined of data_array.h;
-   there are two to match the original's code. */
+/* Walking occupied slots in a record pool. The searches differ in when they read the upper bound. */
 
 #ifndef DATA_SLOT_WALK_H
 #define DATA_SLOT_WALK_H
 
 #include "data_array.h"
 
-/* Checks only that the index is nonnegative and below high_water_index. The slot may be free. */
+/* Sets the pool and slot even on failure. Returns whether index is below high_water_index and nonnegative.
+   The slot may be free. Leaves datum_index alone. */
 static inline bool data_iterator_start_at(s_record_pool_iterator *iterator, s_record_pool *data, long index)
 {
 	iterator->data = data;
@@ -15,7 +14,7 @@ static inline bool data_iterator_start_at(s_record_pool_iterator *iterator, s_re
 	return iterator->index >= 0 && iterator->index < iterator->data->high_water_index;
 }
 
-/* the first index in use at or after the given one, or NONE */
+/* Returns the first occupied slot at or after index, or NONE. Reads the upper bound again on each step. */
 static inline long slot_walk_find_used(s_record_pool *data, long index)
 {
 	s_record_pool_iterator slot;
@@ -24,7 +23,8 @@ static inline long slot_walk_find_used(s_record_pool *data, long index)
 	{
 		do
 		{
-			if (slot.data->bitmap[slot.index >> 5] & (1 << (slot.index & 0x1f)))
+			if (slot.data->bitmap[slot.index >> k_record_pool_word_shift] &
+				(1 << (slot.index & k_record_pool_bit_mask)))
 				return slot.index;
 			slot.index++;
 		}
@@ -33,7 +33,8 @@ static inline long slot_walk_find_used(s_record_pool *data, long index)
 	return NONE;
 }
 
-/* moves an iterator to the next record in use and returns it, or null after the last one */
+/* Returns the next occupied record or null at the end. This and data_iterator_next_inlined use
+   separate searches to match the original's code. */
 static inline byte *slot_walk_advance(s_record_pool_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -44,7 +45,7 @@ static inline byte *slot_walk_advance(s_record_pool_iterator *iterator)
 	{
 		result = data->data + data->size * index;
 		iterator->index = index;
-		iterator->datum_index = (*(short *)result << 16) | index;
+		iterator->datum_index = (*(short *)result << k_record_pool_salt_shift) | index;
 	}
 	else
 	{
@@ -55,15 +56,10 @@ static inline byte *slot_walk_advance(s_record_pool_iterator *iterator)
 	return result;
 }
 
-// Contrails and decals hold the bitmap and high water mark fixed for each search.
-// Keep this version separate from slot_walk_find_used, which reads the limit again in the loop.
+/* Contrails and decals hold the bitmap and high water mark fixed for each search. Keep this version
+   separate from slot_walk_find_used, which reads the limit again in the loop. */
 PRIVATE __forceinline long record_pool_find_used_index(s_record_pool *pool, long index)
 {
-	enum
-	{
-		k_slot_word_shift = 5,
-		k_slot_bit_mask = 31
-	};
 	if (index >= 0)
 	{
 		long count = pool->high_water_index;
@@ -72,7 +68,7 @@ PRIVATE __forceinline long record_pool_find_used_index(s_record_pool *pool, long
 			dword const *bits = pool->bitmap;
 			do
 			{
-				if (bits[index >> k_slot_word_shift] & (1 << (index & k_slot_bit_mask)))
+				if (bits[index >> k_record_pool_word_shift] & (1 << (index & k_record_pool_bit_mask)))
 					return index;
 				++index;
 			}

@@ -1,4 +1,4 @@
-/* Damage to armor, shields and body vitality from a hit or blast. */
+/* How hits, blasts and falls affect shields, body vitality, riders and breakable parts of an object. */
 
 #ifndef DAMAGE_H
 #define DAMAGE_H
@@ -6,30 +6,10 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* The state of one damage region of an object (8 bytes, from the region damage block). damage_level goes from
-   0 to 255 on the way to the next stage. pending holds a delayed stage and the ticks until it comes. */
-struct s_object_region_state
-{
-	word destroyed_permutations;
-	byte damage_level;
-	byte unknown03;
-	union
-	{
-		word pending;
-		struct
-		{
-			word pending_permutation : 3;
-			word pending_ticks : 13;
-		};
-	};
-	short damage_level_ticks;
-};
-CHECK_SIZE(s_object_region_state, 8);
-
-// In the object vitality flags. The low-shield hint also checks this bit.
+/* In the object vitality flags. The low-shield hint also checks this bit. */
 enum { _damage_object_flag_shield_recharging_bit = 9 };
 
-// Event flags travel with the hit. An unscored kill also skips notification of the parent.
+/* Event flags travel with the hit. An unscored kill also skips notification of the parent. */
 enum
 {
 	k_damage_blast = 0x1,
@@ -49,7 +29,7 @@ enum
 	k_damage_outside_blast = 0x2000
 };
 
-// The high two bits in the reported damage kind describe the hit.
+/* The high two bits in the reported damage kind describe the hit. */
 enum
 {
 	k_damage_reporting_mask = 0x3f,
@@ -84,7 +64,27 @@ enum
 	_damage_category_ignore_difficulty = 1
 };
 
-// The fall observer and the fatal descent test use the same downward speed threshold.
+/* The state of one damage region of an object (8 bytes, from the region damage block). damage_level goes from
+   0 to 255 on the way to the next stage. pending holds a delayed stage and the ticks until it comes. */
+struct s_object_region_state
+{
+	word destroyed_permutations; /* one bit for each destroyed stage */
+	byte damage_level;
+	byte unknown03;
+	union
+	{
+		word pending;
+		struct
+		{
+			word pending_permutation : 3;
+			word pending_ticks : 13;
+		};
+	};
+	short damage_level_ticks; /* ticks left before damage starts to decay */
+};
+CHECK_SIZE(s_object_region_state, 8);
+
+/* The globals tag supplies the default kill and fatal fall effects. Speeds are in world units per second. */
 struct s_falling_damage_settings
 {
 	byte unknown00[0x14];
@@ -92,7 +92,7 @@ struct s_falling_damage_settings
 	byte unknown18[0x28 - 0x18];
 	long fatal_fall_damage_index;
 	byte unknown2c[0x5c - 0x2c];
-	real fatal_fall_speed;
+	real fatal_fall_speed; /* downward speed used by both the fall camera and the fatal descent test */
 	byte unknown60[4];
 	real jump_speed;
 };
@@ -107,12 +107,13 @@ struct s_damage_owner;
 struct s_damage_report;
 union vector3f;
 
+/* A model damage entry identifies a physics constraint by type and index within that type. */
 struct s_damage_constraint
 {
 	byte unknown00[4];
 	long name;
 	long group_name;
-	real weight;
+	real weight; /* relative chance when choosing one constraint from the group */
 	short type;
 	short index;
 };
@@ -123,11 +124,13 @@ CHECK_OFFSET(s_damage_constraint, weight, 0xc);
 CHECK_OFFSET(s_damage_constraint, type, 0x10);
 CHECK_OFFSET(s_damage_constraint, index, 0x12);
 
+/* A vehicle matches these entries to occupied seats by label. Each multiplier combines with the
+   corresponding rider multiplier in the damage tag. */
 struct s_damage_seat
 {
 	long label;
 	real direct_multiplier;
-	real radius;
+	real radius; /* world units from the blast to the rider. Equality uses the outer multiplier. */
 	real inner_multiplier;
 	real outer_multiplier;
 };
@@ -137,20 +140,32 @@ CHECK_OFFSET(s_damage_seat, radius, 8);
 CHECK_OFFSET(s_damage_seat, inner_multiplier, 0xc);
 CHECK_OFFSET(s_damage_seat, outer_multiplier, 0x10);
 
-// Starts at +0x10 in the damage tag. Its flags are the hit_rules below.
+/* The hit calculation reads the part of s_damage_definition starting at side_effect. Its flags
+   are the hit_rules of the full tag. Scale interpolates from minimum_damage to a roll between the bounds. */
 struct s_damage_effect_definition
 {
 	short side_effect;
 	short category;
-	union { dword flags; byte flags_low; };
-	byte unknown08[4];
+	union
+	{
+		dword flags;
+		byte flags_low;
+	};
+	real ray_spread; /* offset for extra cover tests against units */
 	real minimum_damage;
 	real damage_lower;
 	real damage_upper;
-	byte unknown18[0x30 - 0x18];
+	real cone_inner_angle;
+	real cone_outer_angle;
+	real camouflage_weakening;
+	real stun_increment;
+	real maximum_stun;
+	real stun_time; /* seconds */
 	real impulse;
-	byte unknown34[0x40 - 0x34];
-	long damage_group; /* a string id, as damage_group_b */
+	real direct_rider_multiplier;
+	real inner_rider_multiplier;
+	real outer_rider_multiplier;
+	long damage_group; /* both groups are string IDs for the armor table */
 	long damage_group_b;
 };
 CHECK_OFFSET(s_damage_effect_definition, minimum_damage, 0xc);
@@ -164,31 +179,42 @@ CHECK_SIZE(s_damage_effect_definition, 0x48);
    creature rule only stops subsequent hits that share that copy. */
 struct s_damage_definition
 {
-	real minimum_radius;
+	real minimum_radius; /* start of blast falloff */
 	real maximum_radius;
 	byte unknown08[4];
 	dword area_flags;
 	short side_effect;
-	union { short category; word unsigned_category; };
-	union { dword hit_rules; byte hit_rules_low; };
-	real ray_spread;
-	byte unknown1c[0x28 - 0x1c];
+	union
+	{
+		short category;
+		word unsigned_category;
+	};
+	union
+	{
+		dword hit_rules;
+		byte hit_rules_low;
+	};
+	real ray_spread; /* offset for extra cover tests against units */
+	real minimum_damage;
+	real damage_lower;
+	real damage_upper;
 	real cone_inner_angle;
 	real cone_outer_angle;
 	real camouflage_weakening;
 	real stun_increment;
 	real maximum_stun;
-	real stun_time;
+	real stun_time; /* seconds */
 	real impulse;
 	real direct_rider_multiplier;
 	real inner_rider_multiplier;
 	real outer_rider_multiplier;
-	byte unknown50[0x58 - 0x50];
+	long damage_group;
+	long damage_group_b;
 	real ai_impulse_radius;
 	real ai_impulse_at_radius;
 	real ai_impulse_at_center;
 	real player_radius;
-	real shield_bypass_radius;
+	real shield_bypass_radius; /* inside this range shield absorption does not reduce body damage */
 	byte unknown6c[0xac - 0x6c];
 	long impact_sound_index;
 };
@@ -210,42 +236,53 @@ CHECK_OFFSET(s_damage_definition, unsigned_category, 0x12);
 CHECK_OFFSET(s_damage_definition, hit_rules_low, 0x14);
 CHECK_SIZE(s_damage_definition, 0xb0);
 
+/* No player, object or team receives credit. */
+extern s_damage_owner const *g_damage_owner_none;
+
 /* Multiplies the factors of the damage table for both damage groups against both armor types. A pair that
    the table does not have counts as 1. */
 real __fastcall damage_get_armor_multiplier(long group_a, long group_b, long armor_a, long armor_b);
 
+/* Sets both maxima from the model, or zero without damage info. Each non-null argument overrides
+   its maximum. A positive maximum starts full, otherwise empty. */
 void __fastcall object_set_vitality_limits(long object_index, real *body_vitality, real *shield_vitality);
+
+/* Starts an unowned hit in the loaded BSP with no material and all damage and feedback scales at one. */
 void __fastcall damage_event_initialize(s_damage_event *event, long definition_index);
 
 /* Heals a damaged body completely, unless it is depleted, and returns whether it did. */
 bool __fastcall object_heal(long object_index);
 
-/* Starts to charge a shield to three times its normal strength (object_advance_timers does the rest). */
+/* Returns false above normal shield strength. Otherwise clears stun and starts charging toward triple strength. */
 bool __fastcall object_start_shield_overcharge(long object_index);
 
-/* Gets who is responsible for what an object does: the driver of a vehicle, the unit itself if an actor or
-   a player controls it, and else the owner noted in the object. */
+/* Follows the driver first, then credits a controlled unit or copies the stored owner. NONE gives an empty owner. */
 void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
 
-/* Marks a shield as depleted and plays the effect for it, once. State flag 2 of the object's regions,
-   which is set here, can change how they look. */
+/* On first depletion, clears recent shield damage, marks the regions and plays the effect if the
+   object has a shield and damage settings. */
 void __fastcall object_mark_shield_depleted(long object_index);
 
-/* Marks body and shield depleted. */
+/* Marks body and shield depleted once. Outside client mode, destroys flagged regions with the given
+   owner and stage selection and kills seated bipeds in a dying vehicle. With notify_parent, the last
+   rider's death can also trigger a vehicle's deferred death. */
 void __stdcall object_mark_body_depleted(
 	long object_index, s_damage_owner const *owner, bool notify_parent, bool stage_selected);
 
-/* Destroys an object for good: depletes its body, destroys the regions marked for it, lets a biped spawn
-   its characters, tells the attached objects and deletes the object. */
+/* Depletes the body, destroys flagged regions, lets a biped spawn characters, notifies attached objects
+   and requests deletion. */
 void __stdcall damage_destroy_object(long object_index);
 
-/* Searches for up to 64 targets, including players in the wider feedback radius. */
+/* Marks the event as a blast and tests up to 64 targets, skipping ignore_object_index (NONE skips none).
+   Returns the last player unit tested, otherwise the first unit, the last object or NONE. Cover can block
+   damage without changing that choice. Outside client mode the blast also hits breakable surfaces. */
 long __stdcall damage_apply_in_radius(s_damage_event *event, long ignore_object_index);
 
-// Map a model material slot to its global surface material. A missing model gives NONE.
+/* Writes the global surface material for a model slot and returns material. A missing object or model
+   gives g_surface_material_none. The caller supplies an in-range slot. */
 short *__fastcall object_lookup_model_material(long object_index, long model_material_index, short *material);
 
-/* Uses the default kill tag unless the body is already depleted. The owner can be null.
+/* Skips a depleted body or a missing default kill tag. The owner can be null.
    The game sets bit 11 on some unscored kills but does not test it here. */
 void __fastcall damage_apply_default_kill(
 	long object_index, s_damage_owner const *owner, bool suppress_reaction, bool unscored, bool kill_option_11);
@@ -253,7 +290,9 @@ void __fastcall damage_apply_default_kill(
 /* Records recent damage, applies impulses, scores deaths, triggers unit reactions and sends the report. */
 void __fastcall damage_apply_aftermath(s_damage_report const *report, long object_index);
 
-/* Direct hits visit carriers from the root down, passing on the remaining damage. */
+/* Direct hits visit carriers from the root down, passing on the remaining damage. Blasts, explicit kills
+   and hits passed to riders skip carriers. Node, region and material refer to the target and can be NONE.
+   The impact normal is optional. */
 void __stdcall damage_apply_to_object(
 	s_damage_event *event, long object_index, short node_index, short hit_region_index,
 	short model_material_index, vector3f const *impact_normal);
@@ -262,18 +301,18 @@ void __stdcall damage_apply_to_object(
    lets them take damage again. */
 void __fastcall object_list_set_damage_enabled(long list_index, bool can_take_damage);
 
-/* Damages the region of a name, for scripts. damage is a share of the region's vitality. */
+/* Applies a fraction of region vitality by name. Ignores NONE objects and missing or empty names. */
 void __fastcall damage_apply_to_named_region(long object_index, long region_name, real damage);
 
-/* Replays a death reported by the host using the default kill tag. */
+/* Replays a host death with the default kill tag if present and the body is still alive. An existing
+   death animation suppresses a new reaction. */
 void __fastcall damage_force_object_death(long object_index);
 
-/* Whether damage has broken a constraint of an object's physics model. constraint_type is the kind of the constraint
-   and constraint_index its index among those of its kind. */
+/* Tests the broken bit of the first matching constraint by type and index within that type.
+   Both queries return false without a match. */
 bool __fastcall damage_constraint_is_broken(long object_index, long constraint_type, long constraint_index);
 
-/* The same for a constraint that is loosened: it no longer makes one rigid body of the parts that it
-   joins. */
+/* Tests the loosened bit. The joined parts no longer act as a single rigid body. */
 bool __fastcall damage_constraint_is_loosened(long object_index, long constraint_type, long constraint_index);
 
 /* Clears an object's damage flags and restores those of its regions that can be. The vitality stays as it
@@ -284,17 +323,16 @@ void __fastcall object_restore_damage_state(long object_index);
    vitality to at least 0.25. Only the departing unit's region damage levels are cleared. */
 void __fastcall damage_on_vehicle_exit(long object_index, long vehicle_index);
 
-/* Carries out what the host of a network game reports about a stage of a region: with mode 1 only the
-   effect that plays during its delay, else its destruction. */
+/* Replays a region stage reported by the host. Mode 1 plays only the effect during the delay.
+   Other modes destroy the permutation. */
 void __fastcall damage_apply_remote_permutation(
 	long region_index, long object_index, long permutation_index, long mode);
 
-/* Advances delayed stages, kill requests, recharge and damage decay by one tick. */
+/* Advances delayed stages, kill requests, recharge and damage decay by one tick. Returns whether to keep updating. */
 bool __fastcall object_advance_timers(long object_index);
 
-/* Applies break_mask to break constraints and loosen_mask to loosen them, then rebuilds physics. */
+/* Each mask uses one bit per damage constraint. Breaking can detach regions from the root.
+   Rebuilds physics when both a model and a physics component exist. */
 void __stdcall damage_apply_constraint_changes(long object_index, short break_mask, short loosen_mask);
-
-extern s_damage_owner const *g_damage_owner_none;
 
 #endif

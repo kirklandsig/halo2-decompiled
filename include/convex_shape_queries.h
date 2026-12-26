@@ -1,5 +1,5 @@
-/* The base classes of the convex shapes of Havok (third-party physics library): what every shape can be asked
-   for (its kind, bounds, reach, vertices and the hit of a ray) and the small types that carry the answers. */
+/* Convex shapes answer collision queries about bounds, support vertices and ray hits. */
+
 #ifndef CONVEX_SHAPE_QUERIES_H
 #define CONVEX_SHAPE_QUERIES_H
 
@@ -7,11 +7,17 @@
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
+enum { k_convex_shape_header_size = 0x10 };
+
 /* The user value at +8 starts at zero unless the caller supplies an owner. For a physics model
    the owner is the tag element that contains the shape. */
 struct c_model_shape : c_havok_object_base
 {
-	union { long element; long user_value; };
+	union
+	{
+		long element;
+		long user_value;
+	};
 
 	c_model_shape() : element(0) {}
 	c_model_shape(word references) { reference_count = references; element = 0; }
@@ -24,41 +30,51 @@ struct s_havok_convex_ray_output;
 struct s_havok_hit_body_view;
 class c_havok_ray_hit_collector;
 
+/* A ray cast returns this flag and writes the hit separately. */
 struct s_havok_convex_ray_result
 {
 	bool value;
 };
 
+/* A shape describes the array of vertices it supplies to a query. */
 struct s_havok_shape_vertex_layout
 {
-	long kind;
-	bool flag;
-	long stride;
+	long count;
+	bool valid; /* set for boxes and triangles, clear for sphere sets */
+	long stride; /* bytes per vertex */
 
-	s_havok_shape_vertex_layout(long kind_, long stride_, bool flag_)
+	s_havok_shape_vertex_layout(long count_, long stride_, bool valid_)
 	{
-		kind = kind_;
+		count = count_;
 		stride = stride_;
-		flag = flag_;
+		valid = valid_;
 	}
 };
 
-// The first vector after the header holds a triangle's first corner or a box's half extents.
-// For a sphere set, the same offset marks the start of the vertex data.
+/* The first vector holds a triangle's first corner or a box's half extents. For a sphere set,
+   the same offset marks the start of the vertex data. */
 struct c_shape_first_vector
 {
-	char header[0x10];
-	union { __m128 half_extents; long vertex_storage; };
+	char header[k_convex_shape_header_size];
+	union
+	{
+		__m128 half_extents;
+		long vertex_storage;
+	};
 
 	void get_first_vertex(__m128 *out) const;
+	/* Returns the start of the whole block regardless of index. */
 	long *get_vertex_storage(long index);
 };
 
-// The convex shapes share the queries and the radius at +0xc, which is added around the shape. A derived
-// shape gives the support vertex, the one farthest along a direction, that reach works with.
+/* A convex shape carries a collision radius around its vertices. */
 struct __declspec(novtable) c_convex_shape : c_model_shape
 {
-	union { float radius; long collision_radius; };
+	union
+	{
+		float radius;
+		long collision_radius;
+	};
 
 	c_convex_shape() {}
 	c_convex_shape(word references) : c_model_shape(references) {}
@@ -66,12 +82,18 @@ struct __declspec(novtable) c_convex_shape : c_model_shape
 
 	virtual long shape_kind() const = 0;
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const = 0;
+	/* Returns the largest vertex projection along direction plus the radius. */
 	virtual float reach(__m128 const *direction) const;
-	virtual s_havok_convex_ray_result cast_ray(s_havok_convex_ray_input const *input, s_havok_convex_ray_output *output) const = 0;
-	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
+	virtual s_havok_convex_ray_result cast_ray(s_havok_convex_ray_input const *input,
+		s_havok_convex_ray_output *output) const = 0;
+	/* Reports a successful ray cast to the collector with its body. */
+	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body,
+		c_havok_ray_hit_collector *collector) const;
 	virtual s_havok_shape_vertex_layout get_descriptor() const = 0;
 	virtual __m128 *get_vertices(__m128 *out) const = 0;
+	/* Writes the farthest vertex along direction. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const = 0;
+	/* Reads vertices by byte offset from the end of the header. Each fourth lane carries its offset. */
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
 	virtual void get_first_vertex(__m128 *out) const;
 	virtual long vertex_count() const = 0;

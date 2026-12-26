@@ -1,4 +1,4 @@
-/* The crate object type: loose objects that the physics moves. */
+/* The object type table uses this entry to create and update crates placed in the level. */
 
 #ifndef CRATES_H
 #define CRATES_H

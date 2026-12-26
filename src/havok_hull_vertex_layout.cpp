@@ -11,7 +11,7 @@ struct s_havok_hull_vertex_layout
 	bool valid;
 	long stride;
 
-	s_havok_hull_vertex_layout(s_havok_shape_vertex_layout const &box) : count(box.kind), valid(box.flag), stride(box.stride)
+	s_havok_hull_vertex_layout(s_havok_shape_vertex_layout const &box) : count(box.count), valid(box.valid), stride(box.stride)
 	{
 	}
 

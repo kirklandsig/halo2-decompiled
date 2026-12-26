@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // The vertex layout tells collision queries how to read a triangle's three corners.
-// The kind field holds the vertex count and the stride is 16 bytes.
+// The count is three and the stride is 16 bytes.
 
 #include "triangle_shape.h"
 
