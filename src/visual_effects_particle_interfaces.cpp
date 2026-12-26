@@ -170,6 +170,9 @@ public:
 c_particle_model_interface g_particle_model_tag_interface;
 c_particle_interface g_particle_tag_interface;
 
+// What a particle model answers. Each method reads a field or a flag of the tag, unless a comment says otherwise.
+// A method that ends in _group returns the kind of tag that the matching _index refers to.
+
 // @retail 0x224cf0
 long c_particle_model_interface::impact_effect_group()
 {
@@ -194,7 +197,7 @@ long c_particle_model_interface::death_effect_index()
 	return model()->death_effect_index;
 }
 
-/* Neither particle type defines a birth effect, so both return NONE. */
+/* Returns NONE, because neither particle type defines a birth effect. */
 // @retail 0x224240
 long c_particle_model_interface::birth_effect_group()
 {
@@ -224,7 +227,7 @@ long const *c_particle_model_interface::names()
 	return model()->names;
 }
 
-/* The shader belongs to the render tag referenced by the particle model. */
+/* Returns the shader reference of the render tag that the particle model names. */
 // @retail 0x224d70
 long const *c_particle_model_interface::shader_reference()
 {
@@ -259,7 +262,7 @@ bool c_particle_model_interface::dies_on_surface()
 	return TEST_FIELD_BIT(definition->dies_on_surface);
 }
 
-// particle_motion_rules tests this flag on a fog plane hit.
+// Returns whether the particle dies at the surface of a fog plane. particle_motion_rules asks on such a hit.
 // @retail 0x224310
 bool c_particle_model_interface::dies_on_fog_plane()
 {
@@ -292,12 +295,15 @@ real c_particle_model_interface::maximum_size()
 	return 1.0f;
 }
 
+// Points the interface at another tag.
 // @retail 0x2243a0
 void c_particle_model_interface::initialize(long new_tag_index)
 {
 	tag_index = new_tag_index;
 	definition = TAG_GET(s_interface_definition, new_tag_index);
 }
+
+// What a particle drawn as a sprite answers, in the same way.
 
 long c_particle_interface::impact_effect_group()
 {
@@ -395,6 +401,7 @@ bool c_particle_interface::tinted()
 	return TEST_FIELD_BIT(definition->tinted);
 }
 
+// Returns the largest size that the tag's size function can give.
 // @retail 0x224350
 real c_particle_interface::maximum_size()
 {

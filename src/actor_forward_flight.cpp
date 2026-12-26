@@ -47,7 +47,7 @@ void __stdcall actor_update_forward_flight(long actor_index, long object_index, 
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *object = object_get(object_index);
-	s_tag_element const *settings = actor_get_character_vehicle_entry(actor_index, object->tag_index);
+	s_character_vehicle_entry const *settings = actor_get_character_vehicle_entry(actor_index, object->tag_index);
 	actor->can_look_freely = false;
 	if (!pass)
 	{

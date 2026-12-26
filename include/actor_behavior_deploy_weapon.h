@@ -6,9 +6,9 @@
 
 struct s_deploy_weapon_slot_state;
 struct s_slot;
-struct s_slot_handler_2;
+struct s_slot_action_handler;
 
-extern s_slot_handler_2 g_actor_behavior_deploy_weapon;
+extern s_slot_action_handler g_actor_behavior_deploy_weapon;
 
 /* Saves a script point reference for weapon deployment. NONE or an invalid reference leaves the request
    unchanged. The high 16 bits select a scenario point set and the low 16 select a point in it. */

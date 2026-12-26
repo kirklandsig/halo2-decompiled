@@ -7,9 +7,11 @@
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-/* A value that is not a number passes through. */
+/* PIN keeps n between floor and ceiling. A value that is not a number passes through.
+   n can be evaluated three times and each limit twice. */
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
+/* PIN for reals as a function, which evaluates each argument once. */
 static inline real pin_real(real sample, real lower, real upper)
 {
 	return sample < lower ? lower : (sample > upper ? upper : sample);

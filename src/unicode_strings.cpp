@@ -23,7 +23,8 @@ enum
 	k_escape_warning_interval_ms = 60000
 };
 
-// The bits before the payload identify the length of a sequence.
+// The byte patterns of UTF-8. The top bits of the lead byte give the length of a sequence. The payload is the rest
+// of the lead byte and the low six bits of each byte after it.
 enum
 {
 	k_utf8_high_bit = 0x80,
@@ -52,16 +53,18 @@ struct s_unicode_range
 	word last;
 };
 
+/* the character after the '|' of an escape and what the escape stands for */
 struct s_unicode_escape
 {
 	word character;
 	long replacement;
 };
 
-// The first unknown escape after this deadline advances it even though no warning is printed.
+// The time in milliseconds after which the next warning about an unknown escape is due. The first unknown escape
+// after it sets a new one, a minute later, although no warning is printed.
 dword g_unicode_escape_warning_time;
 
-// Append as much as fits, reserving one character for the terminator.
+// Appends as much of source as fits, reserving one character for the terminator, and returns destination.
 // The destination must already be terminated within maximum_count.
 // @retail 0x13fa70
 word *unicode_string_append(word *destination, const word *source, long maximum_count)
@@ -92,8 +95,8 @@ void unicode_string_copy(word *destination, const word *source, long maximum_cou
 	destination[maximum_count - 1] = 0;
 }
 
-// Changes a string to upper case in place through last_index. Only ASCII letters and e and o with an acute
-// accent change. The next character is still read if the string continues.
+// Changes a string to upper case in place through last_index, which is included, and returns it. Only ASCII
+// letters and e and o with an acute accent change. The next character is still read if the string continues.
 // @retail 0x13fae0
 word *unicode_string_upper(word *string, long last_index)
 {
@@ -131,7 +134,7 @@ word *unicode_string_upper(word *string, long last_index)
 }
 
 /* Formats into the buffer and returns the length, or a negative number if the text does not fit. A text that
-   fills the buffer is not terminated. Despite its name the function takes the arguments themselves. */
+   fills the buffer is not terminated. */
 // @retail 0x13fb50
 int unicode_string_format_get_length(word *buffer, long maximum_count, const word *format, ...)
 {
@@ -264,8 +267,8 @@ void ascii_string_to_unicode(const char *source, word *destination, long maximum
 	}
 }
 
-/* Binary search of sorted, inclusive ranges using the low 16 bits of the character.
-   The ranges pointer is read through ranges_reference to match the original's code. */
+/* Tells whether the low 16 bits of a character lie in one of the ranges. A binary search, so the ranges must be
+   sorted. The ranges pointer is read through ranges_reference to match the original's code. */
 // @retail 0x13fcd0
 bool unicode_ranges_contain(long range_count, utf32 character, const s_unicode_range *ranges)
 {
@@ -302,7 +305,7 @@ bool unicode_character_is_east_asian(utf32 character);
 bool unicode_character_cannot_begin_line(utf32 character);
 bool unicode_character_cannot_end_line(utf32 character);
 
-// Even the nonbreaking spaces at 0xa0 and 0x202f can end a line here.
+// White space, after which a line may break. This includes even the nonbreaking spaces at 0xa0 and 0x202f.
 s_unicode_range const g_unicode_white_space_ranges[] =
 {
 	{ 0x9, 0xd },
@@ -319,8 +322,9 @@ s_unicode_range const g_unicode_white_space_ranges[] =
 	{ 0x3000, 0x3000 }
 };
 
-/* A break needs a nonzero previous character and either white space before the break or an East Asian
-   character on either side. The first must be allowed to end a line and the second to begin one. */
+/* Tells whether a line may break between two characters. The previous one must be white space or either of them
+   East Asian. The previous one must also be allowed to end a line and the other to begin one. Nothing may break
+   after a zero character. */
 // @retail 0x13fd20
 bool unicode_line_break_allowed(utf32 previous, utf32 character)
 {
@@ -342,8 +346,9 @@ bool unicode_line_break_allowed(utf32 previous, utf32 character)
 	return result;
 }
 
-/* For line breaks the game treats Hangul jamo, the broad range from CJK punctuation through Hangul
-   syllables, compatibility ideographs and fullwidth and halfwidth forms through 0xffdc as East Asian. */
+/* Tells whether a character counts as East Asian for line breaks: Hangul jamo, the broad range from CJK
+   punctuation through Hangul syllables, compatibility ideographs, and fullwidth and halfwidth forms
+   through 0xffdc. */
 // @retail 0x13fd90
 bool unicode_character_is_east_asian(utf32 character)
 {
@@ -360,7 +365,8 @@ bool unicode_character_is_east_asian(utf32 character)
 	return false;
 }
 
-// Closing punctuation, units and small kana stay with the preceding character.
+// Tells whether a character may not begin a line. Closing punctuation, units and small kana stay with the
+// preceding character.
 // @retail 0x13fde0
 bool unicode_character_cannot_begin_line(utf32 character)
 {
@@ -459,7 +465,8 @@ bool unicode_character_cannot_begin_line(utf32 character)
 	return result;
 }
 
-// Opening punctuation and currency signs stay with the following character.
+// Tells whether a character may not end a line. Opening punctuation and currency signs stay with the following
+// character.
 // @retail 0x140260
 bool unicode_character_cannot_end_line(utf32 character)
 {
@@ -467,12 +474,14 @@ bool unicode_character_cannot_end_line(utf32 character)
 
 	switch ((dword)character.value)
 	{
+	// ASCII quotation mark, dollar sign, opening brackets and backslash
 	case 0x22:
 	case 0x24:
 	case 0x28:
 	case 0x5b:
 	case 0x5c:
 	case 0x7b:
+	// Opening quotation marks and brackets
 	case 0x2018:
 	case 0x201c:
 	case 0x2035:
@@ -483,6 +492,7 @@ bool unicode_character_cannot_end_line(utf32 character)
 	case 0x3010:
 	case 0x3014:
 	case 0x301d:
+	// Width variants and the pound, yen and won signs
 	case 0xfe59:
 	case 0xfe5b:
 	case 0xfe5d:
@@ -515,7 +525,8 @@ bool unicode_character_is_private_use(word character)
 }
 
 // Decodes UTF-8 into the game's Unicode string, keeping only the low 16 bits of each character.
-// Checks only the byte patterns, so overlong encodings pass and malformed sequences are skipped.
+// Checks only the byte patterns, so overlong encodings (longer than the character needs) pass and malformed
+// sequences are skipped.
 // @retail 0x140440
 void utf8_string_to_utf16_string(const char *source, word *destination, long destination_count)
 {
@@ -538,17 +549,17 @@ void utf8_string_to_utf16_string(const char *source, word *destination, long des
 		}
 		else if ((lead & k_utf8_two_byte_mask) == k_utf8_two_byte_prefix)
 		{
-			code_point = lead & ~0xe0u;
+			code_point = lead & ~(dword)k_utf8_two_byte_mask;
 			sequence_length = 2;
 		}
 		else if ((lead & k_utf8_three_byte_mask) == k_utf8_three_byte_prefix)
 		{
-			code_point = lead & ~0xf0u;
+			code_point = lead & ~(dword)k_utf8_three_byte_mask;
 			sequence_length = 3;
 		}
 		else if ((lead & k_utf8_four_byte_mask) == k_utf8_four_byte_prefix)
 		{
-			code_point = lead & ~0xf8u;
+			code_point = lead & ~(dword)k_utf8_four_byte_mask;
 			sequence_length = 4;
 		}
 		else
@@ -563,7 +574,7 @@ void utf8_string_to_utf16_string(const char *source, word *destination, long des
 			{
 				dword continuation = bytes[source_index + i];
 
-				code_point = (code_point << k_utf8_continuation_bits) | (continuation & ~0xc0u);
+				code_point = (code_point << k_utf8_continuation_bits) | (continuation & ~(dword)k_utf8_continuation_mask);
 				if ((continuation & k_utf8_continuation_mask) != k_utf8_continuation_prefix)
 				{
 					valid = false;

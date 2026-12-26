@@ -167,7 +167,7 @@ void vocalization_resolve_overlap(s_vocalization_record *current, s_vocalization
 		current->scheduled_time < previous->scheduled_time + previous->duration)
 	{
 		bool close = abs(current->scheduled_time - previous->scheduled_time) < k_simultaneous_line_window_ticks;
-		s_vocalization_definition *definition = &table->entries[current->type];
+		s_vocalization_definition *definition = &table->entries[current->line_type];
 		// Before playback starts, a simultaneous reply can win a tie against a line with no parent.
 		if ((previous->has_started && previous->object_index == current->object_index &&
 			 current->priority < k_same_speaker_interrupt_priority) ||
@@ -200,7 +200,7 @@ long vocalization_can_play_queued_line(long index, s_vocalization_table *table, 
 	s_record_pool *records = g_vocalization_records;
 	s_vocalization_record *record = &((s_vocalization_record *)records->data)[index & 0xffff];
 	long time = g_game_time_globals->game_time;
-	s_vocalization_definition *definition = &table->entries[record->type];
+	s_vocalization_definition *definition = &table->entries[record->line_type];
 	if (has_pending_event)
 		*has_pending_event = false;
 	if (g_ai_shared_state->vocalizations_enabled && g_ai_shared_state->vocalization_silence_ticks <= 0)
@@ -795,7 +795,7 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 	s_unit_record *object = UNIT_RECORD_AT(object_index);
 	s_actor_view *actor = NULL;
 	byte *source = NULL;
-	short type = rule->type;
+	short type = rule->line_type;
 	bool eligible = true;
 	real scale = 1.0f;
 	long source_unit_index = NONE;
@@ -1513,7 +1513,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 		source_unit = source_index;
 	bool eligible;
 	s_vocalization_definition *definition;
-	short line_type = ((s_vocalization_rule const *)request)->type;
+	short line_type = ((s_vocalization_rule const *)request)->line_type;
 	if (line_type < 0 || line_type >= table->count)
 		eligible = false;
 	else
@@ -1715,7 +1715,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 		{
 			results[*count].speaker_index = chosen;
 			results[*count].target_index = response_target;
-			results[*count].type = chosen_type;
+			results[*count].line_type = chosen_type;
 			results[*count].sound_tag_index = tag;
 			results[*count].weight = final_weight;
 			++*count;
@@ -1845,7 +1845,7 @@ void vocalization_queues_update(void)
 					break;
 				if (!record->has_started)
 				{
-					s_vocalization_definition *definition = &table->entries[record->type];
+					s_vocalization_definition *definition = &table->entries[record->line_type];
 					bool has_pending_event = false;
 					if (vocalization_can_play_queued_line(node_index, table, &has_pending_event))
 					{
@@ -1880,7 +1880,7 @@ void vocalization_queues_update(void)
 						// Carry the queued delays and the event through to playback.
 						s_unit_dialogue_request request;
 						request.priority = definition->priority;
-						request.entry_index = record->type;
+						request.entry_index = record->line_type;
 						request.sound_tag_index = record->sound_tag_index;
 						request.notification_delay_ticks = record->notification_delay_ticks;
 						request.post_playback_delay_ticks = record->post_playback_delay_ticks;

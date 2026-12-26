@@ -312,7 +312,7 @@ short __stdcall actor_behavior_cover_vehicle_trigger(long actor_index, s_slot *s
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *vehicle = object_get(actor->vehicle_index);
 	short result = g_actor_behavior_result_none;
-	s_tag_element *vehicle_settings = (s_tag_element *)actor_get_character_vehicle_entry(actor_index, vehicle->tag_index);
+	s_character_vehicle_entry *vehicle_settings = (s_character_vehicle_entry *)actor_get_character_vehicle_entry(actor_index, vehicle->tag_index);
 
 	if (vehicle_settings && vehicle_settings->cover_damage_threshold > 0.0f &&
 		vehicle->lingering_body_damage > vehicle_settings->cover_damage_threshold)
@@ -509,7 +509,7 @@ short __stdcall actor_behavior_cover_group_choose(long actor_index, short level,
 // Alert states 2 to 9, on foot or driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_search_area_mask = k_target_search_states;
 
-s_slot_handler_2 g_actor_behavior_search_area =
+s_slot_action_handler g_actor_behavior_search_area =
 {
 	{
 		_behavior_search_area, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
@@ -521,12 +521,12 @@ s_slot_handler_2 g_actor_behavior_search_area =
 };
 static c_slot_mask_initializer actor_search_area_initialize_mask(g_actor_behavior_search_area.head.mask, g_actor_behavior_search_area_mask);
 
-s_slot_handler_0 g_actor_behavior_cover_outmatched =
+s_slot_trigger_handler g_actor_behavior_cover_outmatched =
 {
 	_behavior_cover_outmatched, _slot_trigger, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0, actor_behavior_cover_outmatched_trigger
 };
 
-s_slot_handler_0 g_actor_behavior_cover_unreachable =
+s_slot_trigger_handler g_actor_behavior_cover_unreachable =
 {
 	_behavior_cover_unreachable, _slot_trigger, NONE, k_initial_decision_stamp, 0, actor_behavior_cover_unreachable_trigger
 };
@@ -534,13 +534,13 @@ s_slot_handler_0 g_actor_behavior_cover_unreachable =
 // Alert states 7 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_cover_melee_trigger_mask = k_cover_melee_states;
 
-s_slot_handler_0 g_actor_behavior_cover_melee =
+s_slot_trigger_handler g_actor_behavior_cover_melee =
 {
 	_behavior_cover_melee, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_cover_melee_trigger
 };
 static c_slot_mask_initializer actor_cover_melee_initialize_mask(g_actor_behavior_cover_melee.mask, g_actor_behavior_cover_melee_trigger_mask);
 
-s_slot_handler_0 g_actor_behavior_cover_proximity =
+s_slot_trigger_handler g_actor_behavior_cover_proximity =
 {
 	_behavior_cover_proximity, _slot_trigger, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0, actor_behavior_cover_proximity_trigger
 };
@@ -548,7 +548,7 @@ s_slot_handler_0 g_actor_behavior_cover_proximity =
 // Alert states 5 to 9, driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_cover_vehicle_trigger_mask = k_cover_driver_states;
 
-s_slot_handler_0 g_actor_behavior_cover_vehicle =
+s_slot_trigger_handler g_actor_behavior_cover_vehicle =
 {
 	_behavior_cover_vehicle, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_cover_vehicle_trigger
 };
@@ -557,13 +557,13 @@ static c_slot_mask_initializer actor_cover_vehicle_initialize_mask(g_actor_behav
 // Alert states 5 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_cover_pressure_trigger_mask = k_cover_pressure_states;
 
-s_slot_handler_0 g_actor_behavior_cover_pressure =
+s_slot_trigger_handler g_actor_behavior_cover_pressure =
 {
 	_behavior_cover_pressure, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_cover_pressure_trigger
 };
 static c_slot_mask_initializer actor_cover_pressure_initialize_mask(g_actor_behavior_cover_pressure.mask, g_actor_behavior_cover_pressure_trigger_mask);
 
-s_slot_handler_0 g_actor_behavior_cover_passenger =
+s_slot_trigger_handler g_actor_behavior_cover_passenger =
 {
 	_behavior_cover_passenger, _slot_trigger, k_any_alert_driver_mask, k_initial_decision_stamp, 0, actor_behavior_cover_passenger_trigger
 };
@@ -571,7 +571,7 @@ s_slot_handler_0 g_actor_behavior_cover_passenger =
 // Alert states 5 to 9, driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_cover_rear_trigger_mask = k_cover_driver_states;
 
-s_slot_handler_0 g_actor_behavior_cover_rear =
+s_slot_trigger_handler g_actor_behavior_cover_rear =
 {
 	_behavior_cover_rear, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_cover_rear_trigger
 };
@@ -592,7 +592,7 @@ s_slot_child g_actor_behavior_cover_group_child_table[] =
 // Alert states 2 to 9, on foot or in any seat. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_cover_group_mask = k_alert_states_2_to_9;
 
-s_slot_handler_1 g_actor_behavior_cover_group =
+s_slot_group_handler g_actor_behavior_cover_group =
 {
 	{
 		_behavior_cover_group, _slot_group, 0, k_initial_decision_stamp, 0,

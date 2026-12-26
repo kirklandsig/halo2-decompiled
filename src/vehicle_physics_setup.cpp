@@ -1,5 +1,6 @@
 // @flags /O2 /Oi /arch:SSE /Gr
-// Prepare the body and contact points before the drive applies forces.
+// The first part of a vehicle's physics step: collects the state of its body, hover points and wheels before the
+// drive applies forces.
 
 #include "base_definitions.h"
 #include "unit_record.h"
@@ -43,11 +44,12 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
 {
 	bool result;
 	{
-		long header_offset = (vehicle_index & 0xffff) * (long)sizeof(s_object_header_datum);
+		// The lookup is written out, unlike OBJECT_DATUM_AT, to match the original's code.
+		long header_offset = (vehicle_index & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum);
 		s_vehicle_record *vehicle = (s_vehicle_record *)((s_object_header_datum *)
 			(g_object_headers->data + header_offset))->object;
-		s_vehicle_physics_definition *definition = (s_vehicle_physics_definition *)
-			(g_tag_instances[vehicle->definition_index & 0xffff].bytes + (long)offsetof(s_vehicle_tag_definition, physics));
+		s_vehicle_physics_definition *definition =
+			&((s_vehicle_tag_definition *)g_tag_instances[vehicle->definition_index & k_tag_index_mask].bytes)->physics;
 		result = false;
 		if (vehicle->havok_component_index == NONE)
 			goto done;

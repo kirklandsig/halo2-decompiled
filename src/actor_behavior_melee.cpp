@@ -379,20 +379,20 @@ void __stdcall actor_behavior_leap_melee_stop(long actor_index, s_slot *slot)
 
 long g_actor_behavior_aggression_mask = k_aggression_states;
 
-s_slot_handler_0 g_actor_behavior_aggression =
+s_slot_trigger_handler g_actor_behavior_aggression =
 {
 	_behavior_aggression_trigger, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_aggression_trigger
 };
 static c_slot_mask_initializer actor_aggression_initialize_mask(g_actor_behavior_aggression.mask,
 	g_actor_behavior_aggression_mask);
 
-s_slot_handler_0 g_actor_behavior_lone_aggression =
+s_slot_trigger_handler g_actor_behavior_lone_aggression =
 {
 	_behavior_lone_aggression, _slot_trigger, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0,
 		actor_behavior_lone_aggression_trigger
 };
 
-s_slot_handler_0 g_actor_behavior_threat_aggression =
+s_slot_trigger_handler g_actor_behavior_threat_aggression =
 {
 	_behavior_threat_aggression, _slot_trigger, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0,
 		actor_behavior_threat_aggression_trigger
@@ -400,7 +400,7 @@ s_slot_handler_0 g_actor_behavior_threat_aggression =
 
 long g_actor_behavior_melee_mask = k_melee_states;
 
-s_slot_handler_2 g_actor_behavior_melee =
+s_slot_action_handler g_actor_behavior_melee =
 {
 	{
 		_behavior_melee, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
@@ -414,7 +414,7 @@ static c_slot_mask_initializer actor_melee_initialize_mask(g_actor_behavior_mele
 
 long g_actor_behavior_leap_melee_mask = k_melee_states;
 
-s_slot_handler_2 g_actor_behavior_leap_melee =
+s_slot_action_handler g_actor_behavior_leap_melee =
 {
 	{
 		_behavior_leap_melee, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,

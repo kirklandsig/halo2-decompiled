@@ -941,13 +941,13 @@ bool online_notification_receive(long controller, s_channel_message *result)
 				result->type = _channel_message_clan_invite;
 				break;
 			case _online_message_type_5:
-				result->type = _channel_message_type_5;
+				result->type = _channel_message_service_type_5;
 				break;
 			case _online_message_type_6:
-				result->type = _channel_message_type_6;
+				result->type = _channel_message_service_type_6;
 				break;
 			case _online_message_type_7:
-				result->type = _channel_message_type_7;
+				result->type = _channel_message_service_type_7;
 				break;
 			default:
 				result->type = _channel_message_plain;

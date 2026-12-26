@@ -8,12 +8,12 @@
 
 // Checks whether the focused widget takes the user's input. A widget for all users has every bit set.
 // @retail 0x235276
-bool c_window_channel::window_channel_has_user(long user_index)
+bool c_window_channel::window_channel_has_user(long controller_index)
 {
 	c_ui_widget *focused_widget = focus;
 	bool result = false;
 	if (focused_widget)
-		result = ((1 << user_index) & (short)focused_widget->user_flags) != 0;
+		result = ((1 << controller_index) & (short)focused_widget->user_flags) != 0;
 	return result;
 }
 

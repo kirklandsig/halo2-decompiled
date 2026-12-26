@@ -130,20 +130,21 @@ void object_wake_with_parents(long object_index)
 {
 	s_record_pool *object_pool = g_object_headers;
 	s_object_header_datum *headers = (s_object_header_datum *)object_pool->data;
-	s_object_header_datum *header = &headers[object_index & 0xffff];
+	s_object_header_datum *header = &headers[object_index & k_object_pool_index_mask];
 
 	if (!(header->flags & k_object_header_awake))
 	{
 		while (object_index != NONE)
 		{
-			header = &headers[object_index & 0xffff];
+			header = &headers[object_index & k_object_pool_index_mask];
 			header->is_awake = 1;
 			headers = (s_object_header_datum *)object_pool->data;
-			object_index = headers[object_index & 0xffff].object->parent_index;
+			object_index = headers[object_index & k_object_pool_index_mask].object->parent_index;
 		}
 	}
 }
 
+// Takes a point from the frame of the parent's node to the world and returns result.
 PRIVATE __forceinline point3f *transform_parent_point(transform4x3f const *matrix, point3f const *point, point3f *result)
 {
 	real x = point->x;
@@ -166,13 +167,13 @@ PRIVATE __forceinline point3f *transform_parent_point(transform4x3f const *matri
 point3f *object_get_world_position(long object_index, point3f *result)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-	s_object_common_datum *object = headers[object_index & 0xffff].object;
+	s_object_common_datum *object = headers[object_index & k_object_pool_index_mask].object;
 	if (object->parent_index == NONE)
 	{
 		*result = object->position;
 		return result;
 	}
-	s_object_common_datum *parent = headers[object->parent_index & 0xffff].object;
+	s_object_common_datum *parent = headers[object->parent_index & k_object_pool_index_mask].object;
 	transform4x3f *matrix = (transform4x3f *)((byte *)parent + parent->node_matrices_offset) + object->attached_node_index;
 	return transform_parent_point(matrix, &object->position, result);
 }
@@ -183,7 +184,7 @@ point3f *object_get_world_position(long object_index, point3f *result)
 // @retail 0xb5990
 long simulation_entity_type_from_definition(long tag_index, bool is_root)
 {
-	s_object_definition *definition = (s_object_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_object_definition *definition = (s_object_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	long result = NONE;
 	switch (definition->object_type)
 	{
@@ -215,7 +216,7 @@ long simulation_entity_type_from_definition(long tag_index, bool is_root)
 	case _object_kind_scenery:
 		if (definition->model_tag_index != NONE)
 		{
-			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 			if (model->damage_info_count > 0 && (model->damage_info->region_count > 0 || model->damage_info->joint_count > 0))
 				goto model_kind;
 		}
@@ -233,9 +234,10 @@ model_kind:
 	return result;
 }
 
-// Only the host excludes a player's machine. If player_index is NONE or the lookup fails, all
-// established views are eligible. For up to two objects in the array at object_indices, the host uses
-// owned entities and a client uses received ones. If the first lookup fails, nothing is sent.
+// Queues an event for the other machines except, on the host, the one of the given player. A client has only the
+// host to send to. If player_index is NONE or the player's machine is not found, every established view gets it.
+// object_indices is the address of an array of up to two objects. The host names them by the entities it owns, a
+// client by those it received. If the first object has no entity, nothing is sent.
 // @retail 0xb5a70
 void __stdcall simulation_event_send_excluding_player(long player_index, long type, long count, long object_indices,
 	long size, void const *data, long timeout)
@@ -274,8 +276,8 @@ void __stdcall simulation_event_send_excluding_player(long player_index, long ty
 	}
 }
 
-// Sends an event about up to two objects from the host to the machine of one player. object_indices points
-// to an array of object indices. If the host does not own the first entity, nothing is sent.
+// Sends an event about up to two objects from the host to the machine of one player. object_indices is the
+// address of an array of object indices. If the host does not own the first entity, nothing is sent.
 // @retail 0xb5ba0
 void __stdcall simulation_event_send_to_player(long player_index, long type, long count, long object_indices,
 	long size, void const *data, long timeout)

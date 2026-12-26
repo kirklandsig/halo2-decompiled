@@ -15,9 +15,11 @@
 #include "sound_play_requests.h"
 #include "sound_playback_lookup.h"
 
-/* Plays the slot's permutation with scale limited to 0 through 1. Fades out a previous impulse of the same tag.
-   An object supplies its head marker or first node. A placement angle requests listener-relative playback.
-   label selects platform playback or is NONE. A nonzero duration_address receives seconds or 0 on failure. */
+/* Plays a sound once in an impulse slot, with the slot's permutation (variation) of the sound. If the tag has a slot
+   already, its old sound fades out, unless that slot is active and so holds a unit to animate instead of a sound.
+   scale is limited to 0 through 1. An object supplies its head marker or first node. A placement angle requests
+   listener-relative playback. label selects platform playback or is NONE. A nonzero duration_address receives
+   seconds or 0 on failure. */
 // @retail 0x189cd0
 void __stdcall sound_impulse_slot_play_permutation(
 	long tag_index, long object_index, real scale,
@@ -42,7 +44,7 @@ void __stdcall sound_impulse_slot_play_permutation(
 			{
 				*duration = sound_permutation_choice_duration(tag_index, &slot->permutation);
 			}
-			s_sound_definition *tag = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+			s_sound_definition *tag = (s_sound_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 			s_sound_playback_bounds *playback_bounds =
 				&g_sound_globals_definition->playback_bounds[tag->playback_bounds_index];
 			// Keep this placement lookup inline because this file disables automatic inlining.

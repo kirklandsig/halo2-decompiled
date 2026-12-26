@@ -1,5 +1,5 @@
-/* Loads the effects image into the sound processor and maps named effects to mix bins and processor
-   effects. */
+/* The effects image is the program that the sound processor runs, a set of numbered effects. The game loads it
+   and maps the named components of its sound effects to these effects and to mix bins. */
 
 #ifndef SOUND_EFFECTS_IMAGE_H
 #define SOUND_EFFECTS_IMAGE_H
@@ -9,7 +9,7 @@
 /* The names of the components of sound effects, as string handles, by what the component does in the driver. */
 enum e_sound_effect_component
 {
-	_sound_effect_component_1 = 0x1300012d,	/* image effect 1, through a mix bin of its own */
+	_sound_effect_component_extra_voice = 0x1300012d,	/* _image_effect_extra_voice, through a mix bin of its own */
 	_sound_effect_component_unsupported = 0xd00012e,	/* no image effect has it */
 	_sound_effect_component_impulse = 0x14000135,	/* the mix bin of the impulse buffers */
 	_sound_effect_component_front_speakers = 0x18000136,
@@ -24,7 +24,7 @@ enum e_sound_effect_component
 /* The effects of the sound processor that the image holds. */
 enum e_image_effect
 {
-	_image_effect_1 = 1,
+	_image_effect_extra_voice = 1,	/* the only one for which the driver adds a voice (sound_driver_voice_new) */
 	_image_effect_front_left = 4,
 	_image_effect_front_right,
 	_image_effect_rear_left,
@@ -32,7 +32,7 @@ enum e_image_effect
 	_image_effect_second_reverb,
 	_image_effect_first_reverb,
 	_image_effect_crosstalk,
-	k_first_voice_image_effect = 11,
+	k_first_voice_image_effect = 11,	/* the first of four for the voice engine (network_voice.h) */
 	k_image_effect_count = 15
 };
 
@@ -43,11 +43,12 @@ enum e_sound_effect_data_flag
 	_sound_effect_data_skipped_flag = 0x2
 };
 
-/* Gets the mix bin an effect of the given name plays into, or NONE. */
+/* Gets the mix bin that an effect component of the given name plays into, or NONE. */
 long __fastcall sound_effect_get_mixbin(long string_handle);
 
-/* Return one bit per processor effect for the component, or zero for no match. NONE selects the
-   whole component. Only the four-speaker component accepts an individual speaker from 0 to 3. */
+/* Returns the mask of the processor effects that a component uses, bit n for effect n, or zero for no match.
+   A speaker_index of NONE selects the whole component. Only the four-speaker component accepts an individual
+   speaker from 0 to 3. */
 dword __fastcall sound_effect_get_dsp_mask(long string_handle, long speaker_index);
 
 /* Puts the saved settings back into the four speaker effects and marks none of them as in use. */
@@ -57,9 +58,9 @@ void __fastcall sound_effects_restore_defaults(void);
    An effect counts as used even when its settings already match. */
 void __fastcall sound_effects_restore_unused(void);
 
-/* Reload the effects image after a processor reset or from a script. Do nothing if the image section
-   fails to load. If both voice systems are initialized, shut down the voice engine before the download.
-   Call voice_start_engine after every download attempt. */
+/* Reloads the effects image after a processor reset or from a script. Does nothing if the section of the game
+   file with the image fails to load. If both voice systems are initialized, the voice engine is shut down
+   before the download. voice_start_engine follows every download attempt. */
 void __fastcall sound_effects_reload_image(void);
 
 #endif

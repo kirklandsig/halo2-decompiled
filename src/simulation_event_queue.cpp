@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /Gr
-/* The event queue tracks which machines still need each event in a distributed game. The controller
-   stores player actions and the host distributes player and actor controls to clients.
-   Start at simulation_event_send_to_machines for the queue. */
+/* The event queue tracks which machines still need each event in a distributed game. It starts at
+   simulation_event_send_to_machines. The rest of the file is about controls. simulation_controller_set_action
+   stores a player's action for the tick, and the two simulation_world_distribute functions send the controls
+   of players and actors from the host to the clients. */
 
 #include "simulation_control.h"
 #include "base_definitions.h"
@@ -32,7 +33,7 @@ CHECK_OFFSET(c_replication_view_storage, control_channel, 0x5098);
 CHECK_OFFSET(s_replication_event_queue, senders, 0xc);
 CHECK_OFFSET(s_replication_event_queue, count, 0x48);
 
-// The call is kept out of line to match the original's code.
+// Resets an action to its defaults. The call is kept out of line to match the original's code.
 #pragma inline_depth(0)
 static __forceinline void simulation_controller_clear_action(s_player_action *action)
 {
@@ -40,7 +41,9 @@ static __forceinline void simulation_controller_clear_action(s_player_action *ac
 }
 #pragma inline_depth(8)
 
-// A client counts its players as confirmed from the start.
+// Sets up the controller of a player who joins the world, with no action yet. control_mode says where the
+// player's actions come from. A client counts its players as confirmed from the start. The host confirms
+// them later, when all machines know them.
 // @retail 0x84750
 void simulation_controller_initialize(s_simulation_controller *controller, c_simulation_world_state *world,
 	long player_slot, long player_datum_index, long control_mode, const t_player_key *key, const s_machine_address *machine)
@@ -67,8 +70,8 @@ static __forceinline void release_block(void *block)
 	allocator_globals_release(g_network_heap.allocator, block);
 }
 
-// Gives an event to the channels of the views in the mask. If none of these views has a channel, the event
-// is taken out of the queue and freed.
+// Starts an event on its way: gives it to the channels of the views in the mask. If none of these views has
+// a channel, the event is taken out of the queue and freed.
 // @retail 0x89f20
 void replication_node_start(s_replication_event_node *node, s_replication_event_queue *owner, dword view_mask)
 {
@@ -119,7 +122,7 @@ void replication_node_start(s_replication_event_node *node, s_replication_event_
 	}
 }
 
-// Gets the unit of a control index: 0 to 15 for the players, 16 to 31 for the actors; or -1.
+// Gets the unit of a control slot, 0 to 15 for the players and 16 to 31 for the actors, or NONE.
 // @retail 0x699a0
 long simulation_world_get_controlled_unit(void *world, long index)
 {
@@ -163,8 +166,8 @@ void replication_node_remove(s_replication_event_queue *owner, s_replication_eve
 		replication_node_free(node, k_free_event_node);
 }
 
-// What it asks the allocator about the block first is not used, and is there to match the original's code. This copy
-// ignores its return value.
+// Frees a block, like release_block. What it asks the allocator about the block first is not used, and is there to
+// match the original's code. This copy also ignores the query's return value.
 static __forceinline void free_block(void *block)
 {
 	long allocation_info;
@@ -172,7 +175,8 @@ static __forceinline void free_block(void *block)
 	allocator_globals_release(g_network_heap.allocator, block);
 }
 
-// Frees the data of an event and, with bit 0 of flags, the event itself.
+// Frees the data of an event and, with k_free_event_node in flags, the event itself. Returns the address it was
+// given, even if there is no event there any more.
 // @retail 0x89eb0
 s_replication_event_node *replication_node_free(s_replication_event_node *node, long flags)
 {
@@ -355,10 +359,10 @@ void simulation_world_distribute_player_controls(c_simulation_world_state *world
 	}
 }
 
-// Local client and send-only controllers keep the original action and queue controls for the host.
-// Preparing controls clears reported dry-fire flags even without a view.
-// Only a local client also queues motion. Other modes encode and decode the action locally
-// to give it the precision of a received action.
+// Stores a player's action for this tick and, on a client, queues it for the host.
+// In the modes _control_local_client and _control_send_only the action is kept as it is and queued as controls.
+// Preparing controls clears reported dry-fire flags even without a view of the host. Only a local client also
+// queues motion. Other modes encode and decode the action to give it the precision of a received one.
 // @retail 0x847d0
 void simulation_controller_set_action(s_simulation_controller *controller, s_player_action *input)
 {

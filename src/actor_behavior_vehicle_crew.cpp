@@ -409,7 +409,7 @@ void __stdcall actor_behavior_vehicle_combat_control(long actor_index, s_slot *s
 // Alert states 1 to 9, riding along. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_vehicle_exit_trigger_mask = k_alert_passenger_mask;
 
-s_slot_handler_0 g_actor_behavior_vehicle_exit =
+s_slot_trigger_handler g_actor_behavior_vehicle_exit =
 {
 	_behavior_vehicle_exit, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_vehicle_exit_trigger
 };
@@ -419,14 +419,14 @@ static c_slot_mask_initializer actor_vehicle_exit_initialize_mask(
 // Alert states 1 to 9, driving or riding along. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_vehicle_escape_trigger_mask = k_alert_driver_or_passenger_mask;
 
-s_slot_handler_0 g_actor_behavior_vehicle_escape =
+s_slot_trigger_handler g_actor_behavior_vehicle_escape =
 {
 	_behavior_vehicle_escape, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_vehicle_escape_trigger
 };
 static c_slot_mask_initializer actor_vehicle_escape_initialize_mask(
 	g_actor_behavior_vehicle_escape.mask, g_actor_behavior_vehicle_escape_trigger_mask);
 
-s_slot_handler_2 g_actor_behavior_vehicle_halt =
+s_slot_action_handler g_actor_behavior_vehicle_halt =
 {
 	{
 		_behavior_vehicle_halt, _slot_with_callbacks, k_any_alert_driver_mask, k_initial_decision_stamp, 0,
@@ -439,7 +439,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_halt =
 
 // The chooser calls the pickup evaluator through evaluate_argument. It passes the address
 // of the next slot in place of the usual bool so the evaluator can write the vehicle index there.
-s_slot_handler_2 g_actor_behavior_vehicle_collect =
+s_slot_action_handler g_actor_behavior_vehicle_collect =
 {
 	{
 		_behavior_vehicle_collect, _slot_with_callbacks, k_any_alert_driver_mask, k_initial_decision_stamp, 0,
@@ -453,7 +453,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_collect =
 // Alert states 7 to 9, driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_vehicle_combat_mask = k_combat_driver_mask;
 
-s_slot_handler_2 g_actor_behavior_vehicle_combat =
+s_slot_action_handler g_actor_behavior_vehicle_combat =
 {
 	{
 		_behavior_vehicle_combat, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
@@ -477,7 +477,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 		s_vehicle_tag_definition *vehicle =
 			(s_vehicle_tag_definition *)g_tag_instances[object_get(actor->vehicle_index)->tag_index & k_tag_index_mask].bytes;
 		bool fixed_gunner;
-		if (vehicle->type == k_vehicle_type_without_driver_controls && actor->is_gunner)
+		if (vehicle->type == _vehicle_no_drive && actor->is_gunner)
 			fixed_gunner = true;
 		else
 		{

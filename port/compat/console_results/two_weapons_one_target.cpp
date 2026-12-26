@@ -19,7 +19,7 @@ long simulation_object_get_received_entity(long index) { return index + 5; }
 long simulation_entity_get_object(long index) { return index - 5; }
 void bitstream_write_flag(s_bitstream *stream, bool value) { stream_write_bit(stream, value); }
 
-static s_object_relevance_source port_send_aim(s_aim_target_result const *aim)
+static s_object_aim_target port_send_aim(s_aim_target_result const *aim)
 {
 	dword bits[4] = {};
 	s_bitstream stream = {};
@@ -28,7 +28,7 @@ static s_object_relevance_source port_send_aim(s_aim_target_result const *aim)
 	stream.bit_position = 0;
 	s_aim_target_result received;
 	port_check(simulation_read_aim_target(&stream, &received), "read the shot target");
-	s_object_relevance_source target = {};
+	s_object_aim_target target = {};
 	target.target_object_index = NONE;
 	simulation_aim_target_to_object(&received, &target);
 	return target;
@@ -42,7 +42,7 @@ static void port_test(void)
 	static s_tag_instance tags[2];
 	static s_weapon_definition definitions[2];
 	static s_weapon_trigger_definition trigger;
-	static s_control_barrel_definition barrels[2];
+	static s_weapon_barrel_definition barrels[2];
 	static long world[3]; /* The shared world state follows two pointers. */
 	g_simulation_shared_game = (s_simulation_world *)world;
 	g_tag_instances = tags;
@@ -60,10 +60,10 @@ static void port_test(void)
 		tags[hand].bytes = (byte *)&definitions[hand];
 		definitions[hand].trigger_count = definitions[hand].barrel_count = 1;
 		definitions[hand].triggers = &trigger;
-		definitions[hand].barrels = (s_weapon_barrel_definition *)&barrels[hand];
+		definitions[hand].barrels = &barrels[hand];
 		barrels[hand].projectile_mode = _weapon_projectile_local;
 	}
-	s_object_relevance_source aim = {};
+	s_object_aim_target aim = {};
 	aim.target_object_index = 2;
 	aim.target_marker_index = 3;
 	aim.primary_aim_strength = aim.secondary_aim_strength = 1.0f;
@@ -74,7 +74,7 @@ static void port_test(void)
 	{
 		barrels[hand].flags_low = 1;
 		simulation_control_read_weapon_triggers(0, &aim, &packet);
-		s_object_relevance_source target = port_send_aim(&packet.aim_target);
+		s_object_aim_target target = port_send_aim(&packet.aim_target);
 		port_check(target.target_object_index == 2 && target.target_marker_index == 3 && target.primary_aim_strength > 0.0f,
 			"either hand can track the same marker");
 		port_check(target.aim_flags & k_aim_tracking_only, "the other hand gets no help");
@@ -82,7 +82,7 @@ static void port_test(void)
 	}
 	units[0].controlling_player = 1;
 	simulation_control_read_weapon_triggers(0, &aim, &packet);
-	s_object_relevance_source target = port_send_aim(&packet.aim_target);
+	s_object_aim_target target = port_send_aim(&packet.aim_target);
 	port_check(!target.aim_flags && target.primary_aim_strength == 1.0f && target.secondary_aim_strength == 1.0f,
 		"a gamepad keeps both scores");
 	aim.primary_aim_strength = aim.secondary_aim_strength = 0.01f;

@@ -86,7 +86,7 @@ bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_nod
 {
 	s_slot_object_view *object = object_get(object_index);
 	bool result = false;
-	s_tag_element *settings = actor_get_character_vehicle_entry(actor_index, object->tag_index);
+	s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index, object->tag_index);
 	vector3f local_direction;
 	s_sector_trace_result traces[k_flip_place_count];
 	// As in the original, the trace converts the direction a second time. The shared push uses the first conversion.
@@ -542,7 +542,7 @@ long g_actor_behavior_vehicle_flip_mask = k_flip_on_foot_mask;
 
 // The joint admits one to three actors. The vehicle's hazard rank sets the actual requirement
 // to one or three in actor_behavior_vehicle_flip_join. Invitations last 0.2 seconds.
-s_slot_handler_2x g_actor_behavior_vehicle_flip =
+s_slot_joint_action_handler g_actor_behavior_vehicle_flip =
 {
 	{
 		{

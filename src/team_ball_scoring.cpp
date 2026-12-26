@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // The Oddball rules for spawning and returning balls, scoring possession and giving carriers bonuses.
-// Each ball has its own objective slot. game_engine_defaults.cpp starts and stops its scoring timer
-// on pickup and drop.
+// oddball_update_ball is one tick of a ball's life. c_ball_possession_engine::update in game_engine_defaults.cpp
+// calls it for each ball with a home marker, or oddball_spawn_ball if the ball is missing. That file also starts a
+// ball's scoring timer on pickup and stops it on drop. Each ball has its own objective slot.
 
 #include "object_placement_data.h"
 #include "object_datum.h"
@@ -36,8 +37,10 @@
 enum
 {
 	_notice_ball_carrier = 0xe,
-	_spawn_ball_5 = 5,
-	_spawn_ball_6 = 6,
+	// The two entries for a ball in the table of spawn influences (player_spawn_influences.cpp). Each has radii and
+	// a weight of its own. Which of them draws players to the ball or keeps them away is up to the tag and the map.
+	_spawn_ball_first = 5,
+	_spawn_ball_second = 6,
 	_oddball_event_spawned = 1,
 	_oddball_event_returned = 4,
 	_oddball_event_five_points = 5,
@@ -114,18 +117,19 @@ bool c_ball_possession_engine::player_has_bonus(long player_index, long bonus_ty
 }
 
 // Returns the ball carrier status message if the player holds a ball, or NONE.
-// Sets allow_override so general status messages take precedence.
+// Sets allow_shared_message so that the general status messages of all game types take precedence.
 // @retail 0x2bcd20
-long c_ball_possession_engine::get_player_status_message(long player_index, byte *allow_override)
+long c_ball_possession_engine::get_player_status_message(long player_index, byte *allow_shared_message)
 {
 	long result = NONE;
 
-	*allow_override = 1;
+	*allow_shared_message = 1;
 	if (player_find_unit_item_of_type(player_index, _weapon_objective_ball) != NONE)
 		result = _notice_ball_carrier;
 	return result;
 }
 
+// Moves a ball back to its home marker.
 // @retail 0x2bc340
 void oddball_return_ball_home(long ball_index)
 {
@@ -166,12 +170,12 @@ void oddball_spawn_ball(long ball_index)
 	}
 }
 
-// Tries to add two influences on the choice of player spawn points around each ball.
-// Both use the center of the ball's bounds. The map can override each weight separately.
+// Makes each ball influence where players spawn. Adds two influences around the center of the ball's bounds, as far
+// as the list has room. The map can override the radii and the weight of each separately.
 // @retail 0x2bcd50
 void c_ball_possession_engine::add_spawn_influences(long player_index, long list_pointer)
 {
-	for (long ball_index = 0; ball_index < g_current_game->mode_setting; ball_index++)
+	for (long ball_index = 0; ball_index < g_current_game->ball_count; ball_index++)
 	{
 		s_game_engine_object_entry *entry = game_engine_find_objective_entry((short)ball_index);
 
@@ -180,15 +184,15 @@ void c_ball_possession_engine::add_spawn_influences(long player_index, long list
 			long object_index = entry->object_index;
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 
-			spawn_influence_add_by_type(_spawn_ball_6, &object->bounds_center, (s_spawn_influence_list *)list_pointer);
-			spawn_influence_add_by_type(_spawn_ball_5, &object->bounds_center, (s_spawn_influence_list *)list_pointer);
+			spawn_influence_add_by_type(_spawn_ball_second, &object->bounds_center, (s_spawn_influence_list *)list_pointer);
+			spawn_influence_add_by_type(_spawn_ball_first, &object->bounds_center, (s_spawn_influence_list *)list_pointer);
 		}
 	}
 }
 
 void oddball_award_carrier_point(long player_index);
 
-// The return test reads just the low byte of the item flags.
+// The object fields that decide whether a ball returns home. The test reads just the low byte of the item flags.
 struct s_oddball_return_view
 {
 	long definition_index;
@@ -199,7 +203,8 @@ struct s_oddball_return_view
 	byte item_flags;
 };
 
-/* Returns a loose ball after 40 seconds away from home or a fall below the kill plane.
+/* Runs one tick of a ball. Returns a loose one after 40 seconds away from home or a fall below the kill plane, a
+   height that the map sets.
    The carrier can score once a second. Every fifth interval triggers an announcement. */
 // @retail 0x2bc990
 void __stdcall oddball_update_ball(long ball_index)
@@ -232,7 +237,7 @@ void __stdcall oddball_update_ball(long ball_index)
 		// Return an uncarried ball in clusters once the timeout expires or it falls below the kill plane.
 		/* The object is read a second time to match the original's code. */
 		s_oddball_return_view *current = (s_oddball_return_view *)OBJECT_DATUM_AT(entry->object_index);
-		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[current->definition_index & 0xffff].bytes;
+		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[current->definition_index & k_tag_index_mask].bytes;
 
 		if (definition->objective_type == _weapon_objective_ball && !(object->item_flags & k_item_carried_flag) &&
 			((dword)g_oddball_game_state->ticks_away[ball_index] >= maximum_away_ticks ||

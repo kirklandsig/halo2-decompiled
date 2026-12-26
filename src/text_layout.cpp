@@ -74,7 +74,8 @@ void __stdcall text_measure_add_glyph(long iterator, long font, long character, 
 
 // Measures decoded characters laid out in a rectangle. ink_bounds encloses the visible glyphs.
 // If none show, its left and top stay at SHRT_MAX and its right and bottom at SHRT_MIN.
-// line_bounds is the one-pixel-wide cursor at the final pen position.
+// line_bounds is the one-pixel-wide cursor at the final pen position. Without a font header its height
+// comes from the heights that the last measurement left.
 // @retail 0x13ea60
 void text_measure_characters(short_rectangle2d const *bounds, short_rectangle2d *ink_bounds,
 	short_rectangle2d *line_bounds, dword const *text, real scale)
@@ -222,6 +223,7 @@ void text_set_style(long font, long style, long justification, dword flags, colo
 	g_text_draw_state.flags = flags;
 }
 
+/* What text_iterator_next found in the text. */
 enum
 {
 	_text_token_end = 0,
@@ -232,7 +234,8 @@ enum
 };
 
 #pragma pack(push, 2)
-// check_breaks enables wrapping. can_break marks a possible break before the current glyph.
+// A walk over decoded text, one token at a time (text_iterator_next). check_breaks enables wrapping.
+// can_break marks a possible break before the current glyph.
 struct s_text_iterator
 {
 	long font;
@@ -508,15 +511,17 @@ bool text_character_is_colored_icon(utf32 codepoint)
 	return result;
 }
 
+/* The width of a line and the index in the text where the next line begins. */
 struct s_text_line_measurement
 {
 	real width;
 	long resume_index;
 };
 
-// Measure up to a control token. After the first glyph, a glyph that reaches
-// the right edge adds no width. Wrapping resumes at the last usable break,
-// or just after the overflowing glyph when there was no break.
+// Measures one line and finds where the next one begins. A control token (a tab, a carriage return, a change of
+// justification or the end) or a wrap ends the line. After the first glyph, a glyph that reaches the right edge adds
+// no width. A wrap goes back to the last usable break. Without a break, the overflowing glyph stays in the span that is
+// drawn, where the edge clips it, and the next line begins just after it.
 // @retail 0x13ef40
 s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f const *position, box2f const *bounds,
 	real scale)
@@ -702,8 +707,9 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 	}
 }
 
-// Calls back for visible glyphs. Each tab column wraps independently, and the next row starts below
-// the tallest column. If supplied, end_position receives the final x coordinate and baseline.
+// Lays out decoded text in lines and tab columns and calls callback for each visible glyph. Each column wraps
+// independently, and the next row starts below the tallest column. If supplied, end_position receives the
+// final x coordinate and baseline, or the top left of bounds if the font has no header.
 // @retail 0x13f0e0
 void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d const *bounds,
 	short *end_position, short_rectangle2d const *clip, short line_gap, real scale, dword const *text)

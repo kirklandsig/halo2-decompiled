@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* Startup and shutdown of the transport layer and callbacks for network modules.
+/* Starts and stops the transport layer (the console's network libraries and the online service) as the Ethernet
+   link comes and goes, and tells the network modules. Start at transport_update.
    link_up records the Ethernet link seen by transport_update. started records whether the network
    libraries and online service all started successfully. */
 
@@ -35,7 +36,8 @@ void transport_address_cache_initialize(void);
 void transport_start_network_libraries(void);
 void transport_shutdown(void);
 
-/* record_pool_activate is written out here for the probe pool to match the original's code. */
+/* Opens the pool of quality of service probes (they measure the connection to another console) and frees all its
+   records. This is record_pool_activate, written out to match the original's code. */
 static inline void transport_data_make_valid(s_record_pool *pool)
 {
 	pool->valid = true;
@@ -94,8 +96,8 @@ void transport_reset(void)
 	}
 }
 
-// Registers the functions of a network module, passing context to each non-null callback.
-// There is room for eight modules, and nothing checks that limit.
+// Stores a network module's functions for startup, shutdown and reset. The transport calls them later with
+// context, and a NULL is skipped. There is room for eight modules, and nothing checks that limit.
 // @retail 0x8d770
 void transport_register_transition_functions(transport_transition_function startup, transport_transition_function shutdown,
 	transport_transition_function reset, void *context)
@@ -222,8 +224,8 @@ void transport_shutdown(void)
 	}
 }
 
-// Clear the cached addresses and key slots, leaving the probe pool and bandwidth estimate alone.
-// Shutdown and reset invalidate the cached title address.
+// Clears the cached addresses and key slots, leaving the probe pool and bandwidth estimate alone. Registers a
+// function that makes the console's own address (the title address) unknown again at shutdown and reset.
 // @retail 0x7a840
 void transport_address_cache_initialize(void)
 {

@@ -19,13 +19,6 @@ enum
 	k_subpart_bit_mask = 31
 };
 
-/* The renderer reads the object pointer from each entry in g_object_headers. */
-struct s_render_object_header
-{
-	byte identity_and_flags[8];
-	long *object;
-};
-
 /* Both visible_geometry_mark_subparts and visible_geometry_mark_parts read this list of search results. */
 struct s_geometry_visibility_list
 {
@@ -33,7 +26,8 @@ struct s_geometry_visibility_list
 	long count;
 };
 
-/* The tree can grow the list. The top bit of capacity marks storage owned by the caller. */
+/* A list of indices that the tree search fills. The tree can grow the list. The top bit of capacity marks storage
+   owned by the caller. */
 struct s_visibility_query_list
 {
 	dword *indices;
@@ -48,7 +42,7 @@ template<long N> struct __declspec(align(16)) s_visibility_plane_storage
 	dword indices[N];
 };
 
-/* Free only the replacement array, if the tree outgrew the caller's storage. */
+/* Frees the array of a list if the tree has replaced the caller's storage with a larger one. */
 PRIVATE __forceinline void release_visibility_list(s_visibility_query_list *list)
 {
 	if (!(list->capacity & k_havok_array_unowned_flag))
@@ -85,6 +79,7 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(long index)
 			short definition_index =
 				TABLE_ENTRY(s_structure_geometry_instance, instances,
 					VISIBLE_ENTRY_INSTANCE(entry->flags))->definition_index;
+			// The pointer is read as a dword here, unlike in the version below, to match the original's code.
 			geometry =
 				(s_draw_geometry *)*(dword const *)
 				&TABLE_ENTRY(s_structure_instance_definition, structure->instance_definitions,
@@ -94,8 +89,8 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(long index)
 	return geometry;
 }
 
-/* The same for an entry whose render flags the caller has read already. There are two versions to match the
-   original's code. */
+/* Returns the geometry of an entry, or NULL if it is not loaded. The caller has read the entry's render flags already
+   and passes them. There are two versions to match the original's code. */
 PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(s_visible_geometry_entry *entry, dword entry_flags)
 {
 	s_draw_geometry *geometry;
@@ -131,14 +126,14 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(s_visible_geometry
 	return geometry;
 }
 
-/* Mark all subparts of each hit part. With ranges set, the first list holds inclusive tree ranges.
+/* Marks all subparts of each hit part of an entry. With ranges set, the first list holds inclusive tree ranges.
    Otherwise both lists hold individual part indices. */
 void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility_list const *enclosed_ranges,
 	s_geometry_visibility_list const *leaf_indices);
 
 /* Marks subparts visible through any view volume of the cluster at cluster_position in the query.
-   The camera uses an instance's whole-part tree when available. Without a tree, test each unmarked
-   subpart's bounding sphere after moving its center with the model node. */
+   The camera uses an instance's whole-part tree when available. Without a tree, tests each unmarked subpart's
+   bounding sphere after moving its center with the model node. */
 void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short cluster_position);
 
 #endif

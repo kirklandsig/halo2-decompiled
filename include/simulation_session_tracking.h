@@ -46,8 +46,9 @@ void __fastcall simulation_watcher_update_machines(s_simulation_world_owner *wat
 /* Starts the watcher over, without machines and players. */
 void __fastcall simulation_watcher_reset(s_simulation_world_owner *watcher);
 
-/* Rebuilds the watcher from the game's players and machines. Requests acknowledgment and clears
-   player confirmations on the authority. */
+/* Rebuilds the watcher's player list from the game and saves the game's machines as the list last
+   checked for departures. The current machine list stays as it is. Requests a player acknowledgment and
+   a fresh check of the session's players, and clears player confirmations on the authority. */
 void __fastcall simulation_watcher_rebuild_players(s_simulation_world_owner *watcher);
 
 /* Reports pending machine changes or a new membership change count in a live session that plays a game. A

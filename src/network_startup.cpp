@@ -86,7 +86,7 @@ static bool network_message_handler_initialize(
 	handler->gateway = (s_network_message_gateway *)gateway;
 	gateway->handler = (c_session_message_dispatcher *)handler;
 	handler->observer = NULL;
-	handler->session_manager = NULL;
+	handler->session_list = NULL;
 	handler->initialized = true;
 	return true;
 }
@@ -135,7 +135,7 @@ void network_create_subsystems(void)
 		((s_network_dispatch_context *)g_session_message_dispatcher)->observer = g_network_channel_monitor;
 		bool sessions_ready = observer_ready && network_session_list_initialize(g_network_session_list);
 		g_session_channel_session_list = g_network_session_list;
-		((s_network_dispatch_context *)g_session_message_dispatcher)->session_manager = g_network_session_list;
+		((s_network_dispatch_context *)g_session_message_dispatcher)->session_list = g_network_session_list;
 
 		/* the sessions, and then all that works with them */
 		if (sessions_ready &&

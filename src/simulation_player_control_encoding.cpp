@@ -1,7 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-// Reads and writes network controls and aim targets separately from the motion of a player's unit or vehicle.
-// Encodes object definitions as indices into the scenario's list. The steering routine adjusts velocities
-// to bring an object closer to its reported position and orientation.
+// Reads and writes one tick of the controls of a player or actor with the target they aim at
+// (simulation_write_player_control) and, separately, the motion of a player's unit or vehicle
+// (simulation_write_player_motion). Most numbers travel as codes of a few bits that divide a known range evenly.
+// Two helpers for other files are here too. scenario_definition_index_encode sends an object definition as its index in
+// the scenario's list. object_steer_towards_placement adjusts velocities to bring an object closer to its reported position
+// and orientation.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -36,6 +39,7 @@ enum
 	k_control_zoom_bits = 2
 };
 
+// The ranges and scales of the codes. Angles are in radians.
 #define k_motion_maximum_speed_squared 122500.0f
 #define k_aim_strength_scale 15.0f
 #define k_aim_half_step 0.5f
@@ -44,6 +48,7 @@ enum
 #define k_control_yaw_scale 1303.6381f
 #define k_control_pitch_scale 651.7395f
 #define k_throttle_scale 15.0f
+// Steering adds the turn and the distance to the desired placement to the velocities, each times a gain and up to a limit.
 #define k_angular_correction_gain 5.0f
 #define k_angular_correction_limit 1.0f
 #define k_linear_correction_gain 0.9f
@@ -99,6 +104,7 @@ bool simulation_read_player_motion(s_bitstream *stream, s_player_object_motion *
 	return result;
 }
 
+// Reads the strength of an aim target, from 0 to 1 in four bits.
 PRIVATE inline real read_aim_strength(s_bitstream *stream)
 {
 	long code = bitstream_read_number(stream, k_aim_strength_bits);
@@ -112,9 +118,9 @@ PRIVATE inline real read_aim_strength(s_bitstream *stream)
 	return result;
 }
 
-// An absent target leaves both strengths at zero and the entity and marker at NONE.
-// For a present target the reader checks only for NONE. The 10 index bits and 4 salt bits
-// cannot form that all-ones value.
+// Reads the optional aim target: two strengths, the entity aimed at and the marker on it. An absent target leaves both
+// strengths at zero and the entity and marker at NONE. For a present target the reader checks only for NONE. The 10 index
+// bits and 4 salt bits cannot form that all-ones value.
 // @retail 0xab700
 bool simulation_read_aim_target(s_bitstream *stream, s_aim_target_result *state)
 {
@@ -136,6 +142,7 @@ bool simulation_read_aim_target(s_bitstream *stream, s_aim_target_result *state)
 	return result;
 }
 
+// Writes the strength of an aim target, from 0 to 1 in four bits.
 PRIVATE inline void write_aim_strength(s_bitstream *stream, real strength)
 {
 	real scaled = strength * k_aim_strength_scale;
@@ -178,15 +185,16 @@ void simulation_write_aim_target(s_aim_target_result const *state, s_bitstream *
 		stream_write_bit(stream, false);
 }
 
-PRIVATE __forceinline void limit_angular_velocity(vector3f *vector, real maximum)
+// Shortens an angular velocity to maximum if it is longer.
+PRIVATE __forceinline void limit_angular_velocity(vector3f *velocity, real maximum)
 {
-	real squared = length_sq3f(vector);
+	real squared = length_sq3f(velocity);
 	if (squared > maximum * maximum)
 	{
 		double scale = maximum / sqrt(squared);
-		vector->i = (real)(scale * vector->i);
-		vector->j = (real)(scale * vector->j);
-		vector->k = (real)(scale * vector->k);
+		velocity->i = (real)(scale * velocity->i);
+		velocity->j = (real)(scale * velocity->j);
+		velocity->k = (real)(scale * velocity->k);
 	}
 }
 
@@ -221,7 +229,8 @@ void simulation_write_player_motion(s_bitstream *stream, s_player_object_motion 
 		k_motion_minimum_speed, k_motion_maximum_angular_speed, k_angular_speed_bits);
 }
 
-// Throttle uses code 15 for neutral. Both 30 and the spare code 31 read back as full positive throttle.
+// Reads an angle or a throttle axis. The codes from 0 to maximum divide the range from lo to hi evenly, and a higher code
+// also gives hi. Throttle uses code 15 for neutral. Both 30 and the spare code 31 read back as full positive throttle.
 PRIVATE inline real read_control_axis(s_bitstream *stream, long bits, long maximum, real lo, real hi)
 {
 	long code = bitstream_read_number(stream, bits);
@@ -236,7 +245,7 @@ PRIVATE inline real read_control_axis(s_bitstream *stream, long bits, long maxim
 }
 
 // Reads the controls and optional aim target. The input check rejects invalid facing, movement,
-// flags or slot choices, including the same weapon slot selected for both hands. Check stream overflow separately.
+// flags or slot choices, including the same weapon slot selected for both hands. It does not notice a stream that ran out.
 // @retail 0xab2f0
 bool simulation_read_player_control(s_bitstream *stream, s_simulation_control_packet *state)
 {
@@ -281,7 +290,8 @@ bool simulation_read_player_control(s_bitstream *stream, s_simulation_control_pa
 	return false;
 }
 
-// Count the steps from the lower end of the axis range.
+// Writes an angle or a throttle axis as a code: the number of steps from lo, the lower end of its range. multiplier is the
+// number of steps per unit.
 PRIVATE inline void write_control_axis(s_bitstream *stream, real axis, real lo, real multiplier, long bits)
 {
 	real scaled = (axis - lo) * multiplier;
@@ -325,6 +335,7 @@ void simulation_write_player_control(s_bitstream *stream, s_simulation_control_p
 	stream_write_bit(stream, state->has_reported_motion);
 }
 
+// Shortens a correction to maximum if it is longer.
 PRIVATE inline void limit_motion_correction(vector3f *correction, real maximum)
 {
 	real squared = correction->k * correction->k + correction->j * correction->j + correction->i * correction->i;
@@ -334,7 +345,8 @@ PRIVATE inline void limit_motion_correction(vector3f *correction, real maximum)
 	}
 }
 
-// Adds velocity corrections from the transform that takes the current placement to the desired one.
+// Changes an object's velocities so that they bring it closer to the desired placement, and gives the results without moving
+// the object. The corrections come from the transform that takes the current placement to the desired one.
 // The linear correction is 0.9 times its translation, capped at 0.05. The angular correction is
 // 5 times its rotation angle along the rotation axis, capped at length 1.
 // @retail 0xaaca0

@@ -1,4 +1,5 @@
-/* A tag stores the curve header followed by one or two sets of parameters.
+/* How a tag stores a curve that turns an input into a number or a color: a header followed by one or two sets
+   of parameters. Each set is a range, and the caller can blend between the two.
    Both ranges share the same scalar endpoints or palette. */
 
 #ifndef TAG_FUNCTION_DATA_H
@@ -8,21 +9,22 @@
 #include "layout_checks.h"
 #include "real_math_types.h"
 
-/* The type selects the parameter layout. g_tag_function_parameter_count_table in tag_function.cpp
-   gives the number of reals per range. */
+/* The shape of the curve. The type selects the parameter layout. g_tag_function_parameter_count_table in
+   tag_function.cpp gives the number of reals per range. */
 enum
 {
-	_function_identity = 0,
-	_function_constant,  /* the input changes nothing */
-	_function_transition,
-	_function_periodic,  /* a curve that repeats */
-	_function_linear,
-	_function_linear_key,
-	_function_multi_linear_key,
-	_function_spline,
-	_function_multi_spline,
-	_function_exponent,
-	_function_spline2,
+	_function_identity = 0,      /* gives the input itself */
+	_function_constant,          /* the input changes nothing */
+	_function_transition,        /* one e_transition_curve from a first value to a last */
+	_function_periodic,          /* an e_periodic_curve, which repeats */
+	_function_linear,            /* the straight line through two points */
+	_function_linear_key,        /* straight segments through four points */
+	_function_multi_linear_key,  /* not evaluated, gives 0 */
+	_function_spline,            /* a cubic with four control points */
+	_function_multi_spline,      /* not evaluated, gives 0 */
+	_function_exponent,          /* a power of the input between two values */
+	/* The cubic of _function_spline. The input is first raised to a power that depends on the control points. */
+	_function_spline_with_input_power,
 	k_number_of_function_types
 };
 
@@ -60,7 +62,8 @@ struct s_function_header
 			byte output_kind : k_function_output_shift;
 		};
 	};
-	byte function_type[k_function_range_count];  /* the transition or periodic curve of each range */
+	/* For the two types that take one, the e_transition_curve or e_periodic_curve (curve_tables.h) of each range. */
+	byte curve_types[k_function_range_count];
 	union
 	{
 		struct
@@ -77,13 +80,15 @@ CHECK_OFFSET(s_function_header, flags, 1);
 CHECK_OFFSET(s_function_header, minimum, 4);
 CHECK_OFFSET(s_function_header, maximum, 8);
 
-/* An s_tag_data block with a typed pointer to the curve header. The particle system uses it to bound emitter scale. */
+/* A curve as a tag refers to it: an s_tag_data block with a typed pointer to the curve header. The particle system
+   uses it to bound emitter scale. */
 struct s_function_data
 {
 	long size; // Bytes including the header.
 	s_function_header *header;
 
-	/* Requires a header. Return the larger scalar endpoint, or 1 for color output. */
+	/* Returns the largest value that the curve can give: the larger scalar endpoint, or 1 for color output.
+	   Requires a header. */
 	real get_range_maximum()
 	{
 		real minimum = (header->output_kind == _function_output_scalar) ? header->minimum : 0.0f;

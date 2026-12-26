@@ -23,8 +23,8 @@ enum
 	k_contact_flag_value_count = 0x10000
 };
 
-/* Limit angular braking with a double scale. The double scale is not kept in a local, which matches the original's
-   code. */
+/* Shortens the vector to the maximum length if it is longer, for the angular brake. The scale stays a double and
+   is not kept in a local, which matches the original's code. */
 PRIVATE __forceinline void vector_limit_length(vector3f *vector, real maximum)
 {
 	real length_squared = vector->k * vector->k + vector->j * vector->j + vector->i * vector->i;
@@ -34,7 +34,7 @@ PRIVATE __forceinline void vector_limit_length(vector3f *vector, real maximum)
 	}
 }
 
-/* The linear brake rounds the scale to a real first to match the original's code. */
+/* Does the same for the linear brake, with the scale rounded to a real first to match the original's code. */
 PRIVATE __forceinline void vector_limit_length_real_scale(vector3f *vector, real maximum)
 {
 	real length_squared = vector->k * vector->k + vector->j * vector->j + vector->i * vector->i;
@@ -47,8 +47,8 @@ PRIVATE __forceinline void vector_limit_length_real_scale(vector3f *vector, real
 	}
 }
 
-/* The inverse inertia of a motion in the axes of its body, as a matrix3x3. This is a function of its own to
-   match the original's code. */
+/* Copies the inverse inertia of a motion, in the axes of its body, into a matrix3x3. This is a function of its
+   own to match the original's code. */
 PRIVATE __forceinline void motion_inverse_inertia_local(c_havok_body_motion_state *motion, matrix3x3 *inverse_inertia)
 {
 	hkRotation inertia;
@@ -74,14 +74,14 @@ void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_
 	real dt = g_game_time_globals->seconds_per_tick;
 	s_vehicle_record *vehicle = (s_vehicle_record *)OBJECT_DATUM_AT(vehicle_index);
 	s_havok_component *component = havok_component_get(vehicle->havok_component_index);
-	vector3f linear_change;
+	vector3f force_then_acceleration;  // the net force until it is multiplied by the inverse mass
 	vector3f net_torque;
 
 	// Combine the drive and ground forces. Only stable contacts allow the parking brake.
-	if (!vehicle_compute_ground_forces(state, &linear_change, &net_torque))
+	if (!vehicle_compute_ground_forces(state, &force_then_acceleration, &net_torque))
 		braking = 0.0f;
 	if (force)
-		vector3f_add(force, &linear_change, &linear_change);
+		vector3f_add(force, &force_then_acceleration, &force_then_acceleration);
 	if (torque)
 		vector3f_add(torque, &net_torque, &net_torque);
 
@@ -91,9 +91,9 @@ void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_
 	object_root_read_velocities(vehicle_index, &linear_velocity, &angular_velocity);
 	c_havok_body_motion_state *motion = component->rigid_bodies.data[k_vehicle_main_body].rigid_body->m_motion;
 	real inverse_mass = 1.0f / state->mass;
-	linear_change.i *= inverse_mass;
-	linear_change.j *= inverse_mass;
-	linear_change.k *= inverse_mass;
+	force_then_acceleration.i *= inverse_mass;
+	force_then_acceleration.j *= inverse_mass;
+	force_then_acceleration.k *= inverse_mass;
 	matrix3x3 inverse_inertia;
 	motion_inverse_inertia_local(motion, &inverse_inertia);
 
@@ -110,7 +110,7 @@ void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_
 			inverse_inertia.left.n[axis] * net_torque.j + inverse_inertia.forward.n[axis] * net_torque.i;
 		axis++;
 	}
-	vector3f_add_scaled(&linear_velocity, &linear_change, dt, &linear_velocity);
+	vector3f_add_scaled(&linear_velocity, &force_then_acceleration, dt, &linear_velocity);
 	vector3f_add_scaled(&angular_velocity, &angular_acceleration, dt, &angular_velocity);
 
 	// The brake opposes rotation and horizontal travel but leaves vertical speed alone.

@@ -41,7 +41,7 @@ short __stdcall actor_behavior_patrol_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = k_actor_priority_none;
 	short count = 0;
-	s_squad_iterator iterator;
+	s_squad_area_search iterator;
 
 	squad_begin_area_search(&iterator, (short)actor->squad_index, k_patrol_area_type_mask, actor->vehicle_index != NONE);
 	while (squad_find_next_area(&iterator) != NONE)
@@ -95,7 +95,7 @@ void __stdcall actor_behavior_patrol_set_pace(long actor_index, s_slot *slot)
 		actor->speed_scale = k_patrol_vehicle_speed_scale;
 }
 
-s_slot_handler_2 g_actor_behavior_patrol =
+s_slot_action_handler g_actor_behavior_patrol =
 {
 	{
 		_behavior_patrol_route, _slot_with_callbacks, k_any_alert_on_foot_or_driver_mask, k_initial_decision_stamp, 0,
@@ -139,7 +139,7 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_c
 	best_zone_index = NONE;
 	best_ordinal = NONE;
 	best_score = k_initial_patrol_score;
-	s_squad_iterator iterator;
+	s_squad_area_search iterator;
 	squad_begin_area_search(&iterator, (short)actor->squad_index, k_patrol_area_type_mask, actor->vehicle_index != NONE);
 	// History bits follow iteration order. A zone can reuse another zone's area numbers.
 	short area_index = squad_find_next_area(&iterator);
@@ -152,11 +152,11 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_c
 		if (!(choice->tried & (1 << area_ordinal)))
 		{
 			word zone_index = iterator.unsigned_zone_index;
-			s_candidate_block *zones = g_scenario->candidate_zones;
-			s_candidate_range *areas = zones[zone_index].ranges;
+			s_scenario_firing_zone *zones = g_scenario->candidate_zones;
+			s_firing_area *areas = zones[zone_index].areas;
 			// Score the area's center in world space. Byte addressing preserves the stack layout of the scoring loop.
 			s_path_node_position *target = (s_path_node_position *)((byte *)areas +
-				area_index * (long)sizeof(s_candidate_range) + (long)offsetof(s_candidate_range, center));
+				area_index * (long)sizeof(s_firing_area) + (long)offsetof(s_firing_area, center));
 			point3f point;
 			vector3f direction;
 			if (target->output_index == NONE)

@@ -56,13 +56,14 @@ public:
 	/* Labels the row by its item ID. The skin index is unused. */
 	virtual void bind_item_row(c_ui_widget *widget, long skin_index);
 
-	/* Plays the error sound if offline or already sent. Otherwise ignores NONE and uses the low
-	   16 bits of the selected record index as an e_message_send_item. */
+	/* Runs the chosen item. The low 16 bits of the selected record index are an e_message_send_item, and
+	   NONE does nothing. Offline or after a send attempt it only plays the error sound. */
 	void handle_item(s_controller_reference **controller, long *item);
 
-	/* A plain draft needs text or a recording with a WAVE header and a nonzero duration.
-	   Otherwise the editor stays open and plays the error sound. The send routine takes ownership
-	   of the draft. A missing draft or failure to start a task still marks the screen sent. */
+	/* Tries to send the draft to the chosen recipients. A plain draft needs text or a recording with a WAVE
+	   header and a nonzero duration. Without either the list keeps the draft, the editor stays open and the
+	   error sound plays. Once called, the send routine owns the draft. A missing draft or a failure to start
+	   a task still counts as a send attempt. */
 	void send(s_controller_reference **controller);
 
 	/* Opens the keyboard with the current text or, if empty, the default for this message type. */
@@ -93,16 +94,16 @@ class c_xbox_live_message_send_screen : public c_screen_with_menu
 public:
 	c_xbox_live_message_send_screen(long channel, long window_slot, word user_flags);
 
-	/* Updates the title, text and voice meter. Once marked sent, the screen starts closing
+	/* Updates the title, text and voice meter. After a send attempt, the screen starts closing
 	   as soon as its send task stops running, or immediately if no task started. */
 	virtual void update_tree();
-	/* Consumes all input once sent. Until then the screen handles events normally. */
+	/* Handles events normally until a send attempt. After that it consumes all input. */
 	virtual bool handle_event(s_widget_event *event);
 	/* Returns the loader for this message type and addressing mode, or null for an unknown type. */
 	virtual screen_load_proc get_load_proc();
 
 	c_xbox_live_message_send_list list;
-	/* This flag can be set even if no send task starts. */
+	/* Set by send, even if no send task starts. */
 	bool send_attempted;
 	byte unknowna4d[3];
 	/* The calling menu sets this e_message_send_opener for group messages. */

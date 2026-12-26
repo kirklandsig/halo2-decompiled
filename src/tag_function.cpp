@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* Tag functions: curves in the tags that turn an input into a number or a color. A function is a block of
    bytes: a header (s_function_header), then the parameters of its type, once for each range. A function has
-   one range, or two that the caller blends between. */
+   one range, or two that the caller blends between.
+   tag_function_evaluate_fraction holds the curves themselves and gives a fraction from 0 to 1.
+   tag_function_evaluate turns that into a number, tag_function_get_packed_color into a color. */
 
 #include "square_root_estimate.h"
 #include "base_definitions.h"
@@ -15,7 +17,8 @@
 #include "color_conversion.h"
 #include "tag_function_data.h"
 
-// Range sizes count reals. A linear range starts with two points.
+// How many reals each type of function has per range, and the numbers that go with the points and the colors.
+// A linear range starts with two points.
 enum
 {
 	k_control_point_width = sizeof(point2f) / sizeof(real),
@@ -74,7 +77,8 @@ extern byte const g_tag_function_parameter_count_table[k_number_of_function_type
 	k_multi_key_parameters, k_spline_parameters, k_multi_spline_parameters, k_exponent_parameters, k_spline_parameters
 };
 
-// Halve the numerator's exponent and multiply by the reciprocal square root of the denominator.
+// Approximates the square root of numerator / divisor. Halves the numerator's exponent for its root and multiplies
+// by the reciprocal square root of the divisor, which one instruction estimates.
 static __forceinline real square_root_ratio_approximate(real numerator, real divisor)
 {
 	real root;
@@ -94,11 +98,13 @@ static __forceinline real square_root_ratio_approximate(real numerator, real div
 	return root * reciprocal;
 }
 
+// The squared length of a segment from its two components.
 static inline real length_squared_components(real delta_x, real delta_y)
 {
 	return delta_x * delta_x + delta_y * delta_y;
 }
 
+// Blends from first to second as fraction goes from 0 to 1.
 static inline real interpolate_linear(real first, real second, real fraction)
 {
 	return (1.0f - fraction) * first + second * fraction;
@@ -110,7 +116,7 @@ static inline real interpolate_linear(real first, real second, real fraction)
 point2f *tag_function_get_control_point(s_tag_data const *function, byte range_index, byte point_index)
 {
 	byte type = ((s_function_header *)function->address)->type;
-	if (type >= _function_linear && (type <= _function_multi_spline || type == _function_spline2))
+	if (type >= _function_linear && (type <= _function_multi_spline || type == _function_spline_with_input_power))
 	{
 		s_function_header *header = (s_function_header *)function->address;
 		return (point2f *)((real *)(header + 1) + g_tag_function_parameter_count_table[header->type] * range_index +
@@ -154,12 +160,12 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 		case _function_transition:
 		{
 			// Each range selects its own transition between its endpoints.
-			real transition = curve_evaluate_transition(input, header->function_type[0]);
+			real transition = curve_evaluate_transition(input, header->curve_types[0]);
 			result = (parameters[1] - parameters[0]) * transition + parameters[0];
 			if (header->flags & k_function_has_two_ranges_flag)
 			{
 				parameters += (long)k_transition_parameters;
-				transition = curve_evaluate_transition(input, header->function_type[1]);
+				transition = curve_evaluate_transition(input, header->curve_types[1]);
 				real high = (parameters[1] - parameters[0]) * transition + parameters[0];
 				result = interpolate_linear(result, high, range);
 			}
@@ -200,12 +206,12 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 		case _function_periodic:
 		{
 			// Scale and offset the phase before mapping the wave to its output interval.
-			real wave = curve_evaluate_periodic(header->function_type[0], parameters[0] * input + parameters[1]);
+			real wave = curve_evaluate_periodic(header->curve_types[0], parameters[0] * input + parameters[1]);
 			result = (parameters[3] - parameters[2]) * wave + parameters[2];
 			if (header->flags & k_function_has_two_ranges_flag)
 			{
 				parameters += (long)k_periodic_parameters;
-				wave = curve_evaluate_periodic(header->function_type[1], parameters[0] * input + parameters[1]);
+				wave = curve_evaluate_periodic(header->curve_types[1], parameters[0] * input + parameters[1]);
 				real high = (parameters[3] - parameters[2]) * wave + parameters[2];
 				result = interpolate_linear(result, high, range);
 			}
@@ -251,13 +257,13 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 		}
 
 		case _function_spline:
-		case _function_spline2:
+		case _function_spline_with_input_power:
 		{
-			// The second spline type raises the input to the ratio of the first and last segment lengths.
-			// Skip the power for a tiny last segment. Otherwise a tiny first segment selects the end,
-			// and nearly equal lengths skip the power.
+			// _function_spline_with_input_power raises the input to the ratio of the lengths of the first and the
+			// last segment between control points. A tiny last segment skips the power. Otherwise a tiny first
+			// segment selects the end, and nearly equal lengths skip the power.
 			real t = input;
-			if (header->type == _function_spline2)
+			if (header->type == _function_spline_with_input_power)
 			{
 				point2f const *p0 = tag_function_get_control_point(tag_data, 0, 0);
 				point2f const *p1 = tag_function_get_control_point(tag_data, 0, 1);
@@ -290,7 +296,7 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 			{
 				coefficients += (long)k_spline_parameters;
 				// The second range inherits the first range's t unless it computes a new one.
-				if (header->type == _function_spline2)
+				if (header->type == _function_spline_with_input_power)
 				{
 					point2f const *p0 = tag_function_get_control_point(tag_data, 1, 0);
 					point2f const *p1 = tag_function_get_control_point(tag_data, 1, 1);
@@ -370,7 +376,8 @@ real tag_function_evaluate(s_tag_data const *function, real input, real range)
 
 extern real const g_tag_function_color_blend_scale = 16384.0f;
 
-// Blend the four channels in fixed point. Each word gets a rounding bit before the final shift.
+// Blends two packed colors, all four channels at once in fixed point. Each word gets a rounding bit before the
+// final shift.
 static __forceinline dword pixel32_interpolate(real fraction, dword second, dword first)
 {
 	__int64 zero = 0;
@@ -400,7 +407,8 @@ static __forceinline dword pixel32_interpolate(real fraction, dword second, dwor
 
 /* The pragma keeps the frame pointer, to match the original's code. */
 #pragma optimize("y", off)
-// Maps a fraction to a packed color, or to gray for scalar output after the constant case below.
+// Maps a fraction to a packed color of the function's palette, or to a gray if the function gives numbers. Constant
+// functions are an exception, explained below.
 // Two colors use entries 0 and 3. Three use 0, 1 and 3. The colors are spaced evenly.
 // Returns white if the function has no data.
 // @retail 0x13bc00
@@ -494,7 +502,7 @@ done:
 // A missing color curve gives white.
 color4f const *g_color_argb_white = &g_color_opaque_white;
 
-// As tag_function_get_packed_color, but gives the color as three reals.
+// Maps a fraction to a color as tag_function_get_packed_color does, but gives it as three reals.
 // @retail 0x13be80
 void tag_function_get_color(s_tag_data const *function, real input, color3f *color)
 {

@@ -42,12 +42,16 @@ enum
 
 	/* for a text that is typed out, where the user interface globals tag does not say */
 	k_default_cursor_character = 0xdb,
-	k_default_typing_delay = 50
+	k_default_typing_delay = 50,
+
+	/* room for the number of a widget, which the debug display shows in its place */
+	k_widget_number_text_capacity = 16
 };
 
 /* A pulsing text fades out and in again in about two seconds. */
 #define k_text_pulse_radians_per_millisecond 0.003f
 
+/* Sets how the next text is drawn, apart from its font and colors. */
 static inline void text_draw_state_set_format(long style, long justification, long flags)
 {
 	g_text_draw_state.style = style;
@@ -55,7 +59,8 @@ static inline void text_draw_state_set_format(long style, long justification, lo
 	g_text_draw_state.flags = flags;
 }
 
-// Cuts the text at length before expanding substitutions and measures the result in screen coordinates.
+// Measures the first length characters of a widget's text in screen coordinates. The text is cut before its
+// substitutions are expanded.
 // cursor_bounds receives the one-pixel-wide rectangle at the end of the prefix. output runs from the
 // projected top left corner of the text box to the right and bottom edges of the measured text.
 // Without visible glyphs both edges are SHRT_MIN.
@@ -137,6 +142,7 @@ c_ui_widget::c_ui_widget(long type, word user_flags)
 	set_animation(&animation);
 }
 
+// Detaches the children and destroys those that were allocated on the heap.
 // @retail 0x2bac9a deleting
 c_ui_widget::~c_ui_widget()
 {
@@ -154,6 +160,7 @@ void c_ui_widget::update_tree()
 	}
 }
 
+/* Moves a point along a vector times scale. */
 static inline void point3d_add_scaled_vector(point3f const *point, vector3f const *vector, real scale, point3f *result)
 {
 	result->x = vector->i * scale + point->x;
@@ -161,9 +168,9 @@ static inline void point3d_add_scaled_vector(point3f const *point, vector3f cons
 	result->z = vector->k * scale + point->z;
 }
 
-// Interpolates the offset and opacity between keyframes. A screen that has opened starts its idle animation, and one
-// that has closed is queued for removal. The same happens at once if there are no keyframes,
-// the cycle time is zero or the start still lies ahead.
+// Advances the widget's animation to a time in milliseconds and interpolates the offset and opacity between
+// keyframes. A screen that has opened starts its idle animation, and one that has closed is queued for removal.
+// The same happens at once if there are no keyframes, the cycle time is zero or the start still lies ahead.
 // @retail 0x22e3cd
 void c_ui_widget::update(dword time)
 {
@@ -470,6 +477,7 @@ c_ui_screen *c_ui_widget::get_screen()
 	return (c_ui_screen *)widget;
 }
 
+/* Tells whether the widget belongs to a screen or is one. */
 // @retail 0x22ec84
 bool c_ui_widget::has_screen()
 {
@@ -685,7 +693,7 @@ void c_ui_widget::remove_child(c_ui_widget *widget)
 	}
 }
 
-// An event that the widget does not handle goes up to its parent.
+// Hands an event that the widget itself does not handle to its parent and tells whether something handled it.
 // @retail 0x22ec73
 bool c_ui_widget::handle_event(s_widget_event *event)
 {
@@ -699,6 +707,7 @@ bool c_ui_widget::handle_event(s_widget_event *event)
 	return result;
 }
 
+// The next three find the label, the image or the group with this index among the direct children of that type.
 // @retail 0x22ee17
 c_ui_widget *c_ui_widget::find_text(long index)
 {
@@ -787,7 +796,7 @@ done:
 	return result;
 }
 
-// IDs are unique within a screen. The widget must be in one.
+// Issues the next widget ID of the screen and returns it. IDs are unique within a screen. The widget must be in one.
 // @retail 0x22ef0f
 long c_ui_widget::new_widget_id()
 {
@@ -846,7 +855,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		animation->scale = 1.0f;
 		if (is_menu_background)
 		{
-			// Every background animation uses the same two opacity keys.
+			// Every animation index except NONE selects the same two opacity keys. NONE gives no keyframes.
 			long cycle_time;
 			short playback_sign;
 			short frames;
@@ -995,6 +1004,7 @@ void list_node_detach(s_list_node *node)
 	}
 }
 
+// Empties a list of handlers without destroying its nodes.
 // @retail 0x22f0a5
 void list_remove_all(s_list_head *list)
 {
@@ -1004,6 +1014,7 @@ void list_remove_all(s_list_head *list)
 	}
 }
 
+// Adds a node at the end of a list. The node must not be in another one.
 // @retail 0x22f0b7
 void list_append(s_list_head *list, s_list_node *node)
 {
@@ -1024,6 +1035,7 @@ void list_append(s_list_head *list, s_list_node *node)
 	}
 }
 
+// Takes a node out of the list that it is in.
 // @retail 0x22f0d2
 void list_remove(s_list_head *list, s_list_node *node)
 {
@@ -1051,11 +1063,11 @@ void list_remove(s_list_head *list, s_list_node *node)
 // @retail 0x22f0ff
 inline bool widget_is_transitioning(c_widget *widget)
 {
-	c_ui_widget *base = (c_ui_widget *)(void *)widget;
-
-	return ANIMATION_FLAG(base->animation, _animation_closing_bit) || TEST_FIELD_BIT(base->animation.flags.is_opening);
+	return ANIMATION_FLAG(widget->animation, _animation_closing_bit) ||
+		TEST_FIELD_BIT(widget->animation.flags.is_opening);
 }
 
+// Adds a handler to those of a list or a button.
 // @retail 0x22f4cd
 void delegate_register(s_list_head *list, c_list_item_delegate *delegate)
 {
@@ -1097,7 +1109,8 @@ void c_ui_text_base::setup(word *text, long font, color3f const *color, short fl
 	this->unused24 = unused24;
 }
 
-// To be called after the string changes. A text that is being typed out starts again.
+// Updates the stored length of the string. To be called after the string changes. A text that is being typed out
+// starts again.
 // @retail 0x22f4db
 void c_ui_text_base::update_length()
 {
@@ -1108,6 +1121,7 @@ void c_ui_text_base::update_length()
 	}
 }
 
+// The text of a long label keeps its string in the full interface string buffer.
 // @retail 0x22f52e
 word *c_user_interface_text_buffer::widget_get_text_buffer()
 {
@@ -1119,13 +1133,17 @@ c_user_interface_text_buffer::c_user_interface_text_buffer()
 {
 }
 
+// Copies the string into the text's own buffer and updates its length.
 // @retail 0x22f545
 void c_user_interface_text_buffer::set_text(word *string)
 {
+	/* s_name_buffer is a plain string of the same capacity. */
 	name_buffer_set((s_name_buffer *)buffer.text, string);
 	update_length();
 }
 
+/* A label has no delay before its opening animation until its definition sets one. The label classes below differ
+   in the buffer that holds their text. */
 // @retail 0x253746 abstract
 c_label_widget_base::c_label_widget_base(word user_flags) :
 	c_ui_widget(_ui_widget_label, user_flags)
@@ -1153,6 +1171,7 @@ c_long_label_widget::c_long_label_widget(long controller_index) :
 {
 }
 
+// Returns the delay in milliseconds before the label's opening animation.
 // @retail 0x253aee
 long c_label_widget_base::get_intro_delay()
 {
@@ -1170,6 +1189,7 @@ inline c_user_interface_text_buffer_32::c_user_interface_text_buffer_32()
 {
 }
 
+// Copies the string into the text's own buffer, cut to 31 characters, and updates its length.
 // @retail 0x22f50d
 void c_user_interface_text_buffer_32::set_text(word *string)
 {
@@ -1219,6 +1239,8 @@ c_ui_screen::c_ui_screen(long screen_id, long channel, long window_slot, word us
 // @retail 0x2c883c deleting c_ui_screen
 // @retail 0x1473d0 destructor c_ui_screen
 
+// A new list has no records. It frees the pool that it gets, unless a class that shares its records clears
+// owns_record_pool.
 // @retail 0x24bb00 abstract
 c_ui_item_list::c_ui_item_list(word user_flags) :
 	c_ui_widget(_ui_widget_list, user_flags),
@@ -1347,6 +1369,7 @@ void c_ui_list_entry::update_tree()
 	c_ui_widget::update_tree();
 }
 
+// Calls every handler of the list.
 // @retail 0x24ae28
 PRIVATE void widget_delegates_invoke(s_list_head *list)
 {
@@ -1472,7 +1495,8 @@ void widget_text_get_selection_bounds(c_ui_text_base *text, short_rectangle2d co
 	widget_text_measure_prefix(text, bounds, depth, screen, length, &cursor_bounds, output);
 }
 
-// Finds the rectangle of the cursor at a character index before the split screen offset is applied.
+// Finds the rectangle of the cursor at a character index before the split screen offset is applied. Here and below
+// the widget's bounds go into a short_rectangle2d, which has the same four fields as s_widget_bounds.
 // @retail 0x253a73
 void c_label_widget_base::widget_text_project_cursor_bounds(short_rectangle2d const *screen, long character_index,
 	short_rectangle2d *output)
@@ -1694,8 +1718,8 @@ void c_label_widget_base::render(long screen_rect_address)
 	if (debug)
 	{
 		c_user_interface_text_buffer_32 label;
-		word buffer[16];
-		unicode_string_snprintf(buffer, 16, (word const *)L"%d", definition_index);
+		word buffer[k_widget_number_text_capacity];
+		unicode_string_snprintf(buffer, k_widget_number_text_capacity, (word const *)L"%d", definition_index);
 		c_ui_text_base *label_text = &label;
 		label_text->setup(buffer, 0, (color3f const *)g_color_rgb_green, 0, NONE, _text_justification_left, NONE);
 		widget_text_draw(label_text, &rectangle, &rectangle, depth, alpha, screen);

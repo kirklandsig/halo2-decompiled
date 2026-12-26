@@ -4,10 +4,10 @@
 #ifndef ACTOR_BEHAVIOR_TAUNT_H
 #define ACTOR_BEHAVIOR_TAUNT_H
 
-struct s_slot_handler_2;
-struct s_slot_handler_0;
+struct s_slot_action_handler;
+struct s_slot_trigger_handler;
 
-extern s_slot_handler_2 g_actor_behavior_taunt;
-extern s_slot_handler_0 g_actor_behavior_choose_weapon;
+extern s_slot_action_handler g_actor_behavior_taunt;
+extern s_slot_trigger_handler g_actor_behavior_choose_weapon;
 
 #endif

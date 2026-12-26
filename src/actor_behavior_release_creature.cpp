@@ -26,7 +26,7 @@ short __stdcall actor_behavior_release_creature_priority(long actor_index);
 bool __stdcall actor_behavior_release_creature_start(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_release_creature_update_movement(long actor_index, s_slot *slot);
 
-s_slot_handler_2 g_actor_behavior_release_creature =
+s_slot_action_handler g_actor_behavior_release_creature =
 {
 	{
 		_behavior_release_creature, _slot_with_callbacks, NONE, k_initial_decision_stamp, 0,

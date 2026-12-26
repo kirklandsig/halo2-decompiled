@@ -1,5 +1,5 @@
 /* The scenario pairs each object placement with a palette entry. Some objects live across the map,
-   others appear and disappear as the player moves between structure BSPs. */
+   others appear and disappear as the player moves between structure BSPs, the sections of the map. */
 
 #ifndef SCENARIO_OBJECT_PLACEMENT_H
 #define SCENARIO_OBJECT_PLACEMENT_H
@@ -18,6 +18,7 @@ struct s_scenario_palette_entry
 CHECK_OFFSET(s_scenario_palette_entry, tag_index, 0x4);
 CHECK_SIZE(s_scenario_palette_entry, 0x28);
 
+/* An array in the scenario. The element type depends on the block. */
 struct s_scenario_block
 {
 	long count;
@@ -27,8 +28,9 @@ CHECK_SIZE(s_scenario_block, 8);
 
 enum { k_placement_tint_color_count = 4 };
 
-// Each type supplies its own stride. s_scenery_placement in scenery.cpp describes the tail
-// from 0x4c for scenery, the only type that uses multiplayer_flags.
+// One object placed in the scenario. Each object type has its own record size, so arrays of placements are
+// walked with that size. s_scenery_placement in scenery.cpp describes the tail from 0x4c for scenery,
+// the only type that uses multiplayer_flags.
 struct s_scenario_object_placement
 {
 	short palette_index;
@@ -39,12 +41,20 @@ struct s_scenario_object_placement
 	real scale;
 	byte unknown24[2];
 	word bsp_mask;
-	/* object_find_by_identifier reads all eight bytes of s_placement_identifier starting here. */
+	/* The eight bytes of an s_placement_identifier start here. object_find_by_identifier compares
+	   the origin BSP only for source 0. */
 	long unique_id;
-	short origin_bsp_index;
-	char type;
-	char source;
-	char bsp_policy;
+	union
+	{
+		long origin_bsp_type_source; /* The three fields below, copied to a new object together. */
+		struct
+		{
+			short origin_bsp_index; /* NONE for a placement that belongs to no BSP. */
+			char type;
+			char source;
+		};
+	};
+	char bsp_policy; /* e_scenario_bsp_policy in scenario_object_placement.cpp. */
 	byte unknown31[3];
 	long model_choice_id;
 	long tint_mask;
@@ -64,36 +74,38 @@ CHECK_SIZE(s_scenario_object_placement, 0x5c);
 
 struct s_object_placement_data;
 
-/* An explicit BSP mask must include the loaded BSP. Otherwise named and map-wide placements can
-   spawn anywhere. Other placements need a matching origin BSP or NONE.
-   force bypasses the flag that prevents automatic creation. */
+/* Tells whether a placement can spawn in the loaded BSP. An explicit BSP mask must include it. Otherwise
+   named and map-wide placements can spawn anywhere. Other placements need a matching origin BSP or NONE. force
+   bypasses the flag that prevents automatic creation. */
 bool __fastcall object_placement_can_spawn_here(s_scenario_object_placement const *record, bool force);
 
-/* Restore an object hidden by a BSP switch to the loaded BSP. Other hidden objects are unchanged. */
+/* Shows an object that a BSP switch hid and assigns it to the loaded BSP. Other hidden objects are unchanged. */
 void __fastcall object_placement_restore_hidden(long object_index);
 
-/* On a change of BSP (NONE on unload), skip children and objects with no placement source.
-   Keep objects tied to players and restore returning objects hidden by an earlier switch.
-   Hide named and persistent objects that cannot stay. Delete the rest unless replicated on a client. */
+/* Keeps, hides, deletes or restores objects on a change of BSP (NONE on unload). Children and objects with no
+   placement source are skipped. Objects tied to players stay, and objects hidden by an earlier switch can
+   return. Named and persistent objects that cannot stay are hidden, the rest deleted unless replicated on a
+   client. */
 void __stdcall object_placement_on_bsp_change(short bsp_index);
 
-/* Return true if the placement can be built from its palette tag. If the palette entry exists but
-   its tag is NONE, return false after writing the identifier, scenario index and physics-at-rest flag.
+/* Fills placement with the data for creating the object of a scenario placement. Returns false if it cannot be
+   built from its palette tag. If the palette entry exists but its tag is NONE, the identifier, scenario index
+   and physics-at-rest flag are still written.
    Multiplayer scenery can override the creation flag by game type. The scenario can put any object
    at rest. start_at_rest also requests this for units, machines, crates and creatures. */
 bool __fastcall object_placement_build_from_scenario(
 	s_scenario_block *palette, long type, long placement_index, s_scenario_object_placement const *record,
 	bool start_at_rest, s_object_placement_data *placement);
 
-/* Spawn automatic placements that are named, persistent or have a BSP policy other than origin only.
-   With skip_existing, skip identifiers already in the world. */
+/* Creates the objects of a loaded map: automatic placements that are named, persistent or have a BSP policy
+   other than origin only. With skip_existing set, identifiers already in the world are skipped. */
 void __fastcall object_placement_spawn_map_objects(bool skip_existing);
 
-/* Mark existing placements by type and index before spawning missing objects for the new BSP. Named and
-   persistent objects belong to the map load. */
+/* Creates the objects of the loaded BSP that do not exist yet. Named and persistent objects belong to the
+   map load. */
 void __fastcall object_placement_spawn_missing_bsp_objects();
 
-/* Spawn missing objects unless the current cutscene suppresses placement. */
+/* Creates the loaded BSP's missing objects unless the current cutscene suppresses placement. */
 void object_placement_on_bsp_load(void);
 
 #endif

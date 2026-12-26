@@ -8,6 +8,7 @@
 union vector3f;
 union quaternionf;
 
+/* A full turn in radians and the world down axis. */
 extern real g_vector_full_turn_radians;
 extern vector3f *g_real_math_down3d;
 
@@ -17,10 +18,11 @@ void __fastcall axes_from_forward_and_up(
 	vector3f const *forward_in, vector3f const *up_in,
 	vector3f *forward_out, vector3f *left_out, vector3f *up_out);
 
-/* Both inputs are unit vectors. The sine and cosine give the cone half-angle.
-   Copies a direction inside or on the cone to out and returns false. Otherwise writes a direction
-   on the rim and returns true. If the cross product is shorter than 0.0001, the rotation axis
-   is an arbitrary perpendicular to cone_axis. Either input can hold the result. */
+/* Keeps a direction within a cone. A direction inside the cone or on its rim is copied to out and gives
+   false. For one outside, out receives the nearest direction on the rim and the result is true.
+   Both inputs are unit vectors, and either can hold the result. The sine and cosine give the cone half-angle.
+   If the cross product of the inputs is shorter than 0.0001, as for opposite directions, the way to the rim
+   is an arbitrary one. */
 bool __fastcall vector3f_limit_to_cone(
 	vector3f const *vector, vector3f *out, vector3f const *cone_axis, real sine, real cosine);
 

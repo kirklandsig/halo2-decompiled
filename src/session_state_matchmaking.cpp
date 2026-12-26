@@ -14,7 +14,7 @@
 #include "matchmaking_gather.h"
 #include "network_session_leave_query.h"
 
-/* The party's mode selects the next matchmaking step. Losing the party takes the manager to
+/* Runs the matchmaking step that the party's mode selects. Losing the party takes the manager to
    the no-session state. A failed or stopped search takes it back to pre-game.
    A true result asks the manager for another update. Pending state changes take priority. */
 // @retail 0x706f0
@@ -49,7 +49,7 @@ bool c_session_state_matchmaking::update()
 			{
 				if (match->members[member_index].properties.map_load_status == _map_load_status_failed &&
 					network_session_find_member(party,
-						(const s_session_member_identity *)&match->members[member_index]) != NONE)
+						&match->members[member_index].identity) != NONE)
 					status = _matchmaking_status_map_copy_failed;
 			}
 		}
@@ -65,7 +65,8 @@ bool c_session_state_matchmaking::update()
 			matchmaking_check_stop_request(this);
 	}
 
-	/* The step of the party's mode. */
+	/* A search under way and the registration of the round go on even if one of the checks above has just ended
+	   matchmaking. Only the step of the party's mode below needs a status of running. */
 
 	// is_search_active is the first byte of the embedded s_session_search.
 	if (is_search_active)

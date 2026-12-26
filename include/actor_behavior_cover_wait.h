@@ -4,9 +4,9 @@
 #ifndef ACTOR_BEHAVIOR_COVER_WAIT_H
 #define ACTOR_BEHAVIOR_COVER_WAIT_H
 
-struct s_slot_handler_2;
+struct s_slot_action_handler;
 
-extern s_slot_handler_2 g_actor_behavior_cover_wait;
-extern s_slot_handler_2 g_actor_behavior_support_ally;
+extern s_slot_action_handler g_actor_behavior_cover_wait;
+extern s_slot_action_handler g_actor_behavior_support_ally;
 
 #endif

@@ -10,7 +10,7 @@
 #include "simulation_aim_target.h"
 #include "weapon_definition.h"
 
-/* A flag of s_object_relevance_source::aim_flags: the target serves only shots that track it. */
+/* A flag of s_object_aim_target::aim_flags: the target serves only shots that track it. */
 enum { k_aim_tracking_only = 4 };
 
 #ifdef PORT_MOUSE_LOOK
@@ -35,8 +35,8 @@ inline bool shot_tracks_only(long player_index, word flags)
 
 /* Tells whether a shot sends its target to the other machines. Ordinary shots do. For tracking alone, either hand
    needs a positive primary score and a barrel that tracks the aim target. barrel has no type because the two callers
-   read the weapon's barrels through partial records of their own. */
-inline bool shot_target_is_sent(long player_index, void const *barrel, s_object_relevance_source const *target)
+   work out the address of the s_weapon_barrel_definition in bytes. */
+inline bool shot_target_is_sent(long player_index, void const *barrel, s_object_aim_target const *target)
 {
 	return !shot_tracks_only(player_index, target->aim_flags) ||
 		((((s_weapon_barrel_definition const *)barrel)->flags_low & (int)k_barrel_track_aim) &&
@@ -44,7 +44,7 @@ inline bool shot_target_is_sent(long player_index, void const *barrel, s_object_
 }
 
 /* Send the target entity but suppress both hands' aim correction for a tracking-only shot. */
-inline void send_shot_target(long player_index, s_object_relevance_source *source, s_aim_target_result *result)
+inline void send_shot_target(long player_index, s_object_aim_target *source, s_aim_target_result *result)
 {
 	simulation_aim_target_to_entity(source, result);
 	if (shot_tracks_only(player_index, source->aim_flags))

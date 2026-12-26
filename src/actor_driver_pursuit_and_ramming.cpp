@@ -132,7 +132,7 @@ bool __stdcall actor_behavior_vehicle_ram_start(long actor_index, s_slot *slot)
 			slot_state->direction.k = 0.0f;
 			if (vector3f_normalize_get_length(direction) > g_math_real_zero)
 			{
-				s_tag_element *settings = actor_get_character_vehicle_entry(actor_index,
+				s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index,
 					ai_object_get(actor->vehicle_index)->definition_index);
 				short ticks;
 				if (!settings || (ticks = (short)game_time_seconds_to_ticks(settings->ram_time)) <= 0)
@@ -166,7 +166,7 @@ short __stdcall actor_behavior_vehicle_ram_evaluate(long actor_index, s_slot *sl
 		if (actor->prop_ref_index != NONE && state->drive_ticks > 0)
 			return result;
 
-		s_tag_element *settings = actor_get_character_vehicle_entry(actor_index,
+		s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index,
 			ai_object_get(actor->vehicle_index)->definition_index);
 		if (settings)
 		{
@@ -286,7 +286,7 @@ void __stdcall actor_behavior_vehicle_charge_update_controls(long actor_index, s
 // but facing matters only when the predicted distance falls inside the alignment range.
 // Continuing a charge reduces both the range and the required cosine.
 // @retail 0x1ab950
-bool actor_vehicle_has_charge_angle(long actor_index, long prop_ref_index, s_tag_element *settings,
+bool actor_vehicle_has_charge_angle(long actor_index, long prop_ref_index, s_character_vehicle_entry *settings,
 	real closing_distance, bool is_relaxed)
 {
 	bool result = false;
@@ -322,7 +322,7 @@ bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real 
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *unit = object_get(actor->vehicle_index);
 	bool result = false;
-	s_tag_element *settings = actor_get_character_vehicle_entry(actor_index, unit->tag_index);
+	s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index, unit->tag_index);
 	s_prop_node_view *prop = prop_node_get(prop_ref_index);
 	// The full observation includes the target's velocity.
 	s_actor_object_observation *state = (s_actor_object_observation *)prop_node_state(prop);
@@ -358,7 +358,7 @@ short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 	long result = k_actor_priority_none;
 	real closing_distance;
 	s_actor_view *actor = actor_get(actor_index);
-	s_tag_element *settings = actor_get_character_vehicle_entry(actor_index,
+	s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index,
 		ai_object_get(actor->vehicle_index)->definition_index);
 
 	if (settings)
@@ -397,7 +397,7 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 {
 	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
-	s_tag_element *settings = actor_get_character_vehicle_entry(actor_index,
+	s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index,
 		ai_object_get(actor->vehicle_index)->definition_index);
 
 	if (settings && actor->prop_ref_index != NONE)
@@ -485,7 +485,7 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 /* The ram is open to drivers in alert states 1 to 9. The mask is copied into the handler at start-up. */
 long g_actor_behavior_vehicle_ram_mask = k_alert_driver_mask;
 
-s_slot_handler_2 g_actor_behavior_vehicle_ram =
+s_slot_action_handler g_actor_behavior_vehicle_ram =
 {
 	{
 		_behavior_vehicle_ram, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
@@ -500,7 +500,7 @@ static c_slot_mask_initializer actor_vehicle_ram_initialize_mask(g_actor_behavio
 /* The charge is open to drivers in alert states 6 to 9. */
 long g_actor_behavior_vehicle_charge_mask = k_charge_driver_mask;
 
-s_slot_handler_2 g_actor_behavior_vehicle_charging =
+s_slot_action_handler g_actor_behavior_vehicle_charging =
 {
 	{
 		_behavior_vehicle_charging, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,

@@ -1,4 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
+// Creates one member of a squad where the scenario places it, or at a marker on the vehicle that lets it out.
 
 #include "scenario_squads.h"
 #include "base_definitions.h"
@@ -12,11 +13,12 @@
 #include "squads.h"
 #include "tag_links.h"
 
+// String ID of the marker on a vehicle at which the squad's actors appear.
 enum { k_vehicle_actor_spawn_marker = 0x700061d };
 
 // Creates an actor from a squad's starting location and returns its index, or NONE.
-// The location can override the squad's character. A vehicle marker replaces the starting position
-// and facing, while the actor keeps the location name.
+// The location can override the squad's character. If vehicle_index names a vehicle with a spawn marker, the
+// marker replaces the starting position and facing. The actor keeps the name of the location.
 // @retail 0x203780
 long squad_spawn_actor_at_location(long vehicle_index, short location_index, short squad_index, bool collect_garbage)
 {
@@ -52,6 +54,7 @@ long squad_spawn_actor_at_location(long vehicle_index, short location_index, sho
 					placement = location;
 				if (collect_garbage)
 					objects_collect_garbage();
+				// The last argument lets the squad's substitution settings replace the character.
 				long actor_index = actor_create_from_placement(character_entry->tag_index, squad_index, placement, true);
 				if (actor_index != NONE)
 				{

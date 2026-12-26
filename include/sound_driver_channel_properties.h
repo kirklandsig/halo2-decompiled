@@ -44,11 +44,13 @@ enum e_channel_property_bit
 
 struct s_looping_channel_properties;
 
-/* The driver reads the filter and oscillators separately from the effect data. */
+/* A sound's filter, two oscillators and effect blocks for the sound processor. interpolation, normally the
+   scale of the source, places each filter and oscillator setting between its two bounds, and seed starts
+   their random changes. sound_driver_channels.cpp reads it as s_sound_channel_parameters. */
 struct s_looping_effect_playback
 {
 	dword seed;
-	real scale;
+	real interpolation;
 	byte unknown08[8];
 	void const *filter;
 	void const *pitch_lfo;
@@ -58,17 +60,19 @@ struct s_looping_effect_playback
 };
 CHECK_SIZE(s_looping_effect_playback, 0x420);
 CHECK_OFFSET(s_looping_effect_playback, effect_data_size, 0x41c);
-CHECK_OFFSET(s_looping_effect_playback, scale, 4);
+CHECK_OFFSET(s_looping_effect_playback, interpolation, 4);
 
-/* Update routing and effects. Once initialized, skip stream gain changes below 0.1 dB and pitch changes
-   below 1.5 device steps. The left and right send gains are compared with zero each time.
-   With keep_pitch, leave the pitch alone even on the first update. NULL effects leaves the effects alone. */
+/* Updates a channel's gain, routing, pitch and effects. Once the channel is initialized, stream gain changes
+   below 0.1 dB and pitch changes below 1.5 device steps are skipped. The left and right send gains are
+   compared with zero each time. keep_pitch leaves the pitch alone even on the first update. NULL effects
+   leaves the effects alone. */
 void __fastcall sound_driver_channel_update(
 	long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects, bool keep_pitch);
 
-/* Set the output voice, effects and a 0.1 second release. Pause streams with a controller
-   so the controller can start them together. NONE for the voice selects no output buffer. */
+/* Gets a channel ready for a new sound: sets the output voice, the effects and a 0.1 second release. Streams
+   with a controller are paused so that the controller can start them together. NONE for the voice selects no
+   output buffer. */
 void __fastcall sound_driver_channel_prepare(
 	long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects);

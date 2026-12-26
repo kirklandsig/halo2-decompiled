@@ -50,17 +50,18 @@ enum
 	k_behavior_passenger = 1 << 12
 };
 
-extern s_slot_handler_1 g_actor_behavior_default;
-extern s_slot_handler_2x g_actor_behavior_formation;
-extern s_slot_handler_2x g_actor_behavior_share_sightings;
-extern s_slot_handler_1 g_actor_behavior_wait;
-extern s_slot_handler_2 g_actor_behavior_keep_distance;
-extern s_slot_handler_0 g_actor_behavior_smash_obstacle;
+extern s_slot_group_handler g_actor_behavior_default;
+extern s_slot_joint_action_handler g_actor_behavior_formation;
+extern s_slot_joint_action_handler g_actor_behavior_share_sightings;
+extern s_slot_group_handler g_actor_behavior_wait;
+extern s_slot_action_handler g_actor_behavior_keep_distance;
+extern s_slot_trigger_handler g_actor_behavior_smash_obstacle;
 long g_actor_behavior_default_mask = k_behavior_alert_2_to_9 | k_behavior_on_foot | k_behavior_driver | k_behavior_passenger;
 long g_actor_behavior_formation_mask = k_behavior_alert_0_to_9 | k_behavior_on_foot;
 long g_actor_behavior_share_sightings_mask = k_behavior_alert_2_to_9 | k_behavior_on_foot;
 long g_actor_behavior_wait_mask = k_behavior_alert_2_to_9 | k_behavior_on_foot | k_behavior_passenger;
-// Keep-distance behavior applies to actors on foot in alert states 7 through 9.
+// The mask of g_actor_behavior_keep_distance, which stays away from its target prop. It runs only for actors on foot
+// in alert states 7 through 9.
 long g_actor_behavior_prop_spacing_mask = k_behavior_alert_7_to_9 | k_behavior_on_foot;
 long g_actor_behavior_smash_obstacle_mask = k_behavior_alert_3_to_9 | k_behavior_on_foot;
 
@@ -114,7 +115,7 @@ struct c_detail_distance_initializer
 };
 static c_detail_distance_initializer initialize_detail_distances;
 
-/* If neither the material nor any of its parents has a response, the projectile defaults to detonation.
+/* The response of a projectile to a material that has none, nor any of its parents: it detonates.
    The three effect references have an effect group and no tag index. Everything else is zero. */
 struct s_projectile_response_effects_view
 {

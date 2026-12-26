@@ -262,7 +262,7 @@ done:
 
 long g_actor_behavior_stalk_mask = k_stalk_states;
 
-s_slot_handler_2x g_actor_behavior_stalk =
+s_slot_joint_action_handler g_actor_behavior_stalk =
 {
 	{
 		{

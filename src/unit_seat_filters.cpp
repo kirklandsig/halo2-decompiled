@@ -11,19 +11,7 @@
 #include "units.h"
 #include "unit_seat_filters.h"
 
-// Squad placement modes select a seat type in the unit tag. The two orders differ.
-enum
-{
-	k_actor_seat = 0,
-	k_mode_for_seat_type_1 = 1,
-	k_mode_for_seat_type_2 = 2,
-	k_mode_for_seat_type_5 = 3,
-	k_vehicle_seat_type_3 = 4,
-	k_vehicle_seat_type_4 = 5,
-	k_spawn_vehicle_only = 6,
-	k_spawn_actor_only = 7
-};
-
+// The types of seats for squads in the unit tag. The placement modes in unit_seat_filters.h count them in another order.
 enum e_squad_seat_type
 {
 	_squad_seat_none = 0,
@@ -109,11 +97,11 @@ short squad_find_available_seat(long object_index, short mode, long *selected_ob
 				if (seat_definition->squad_seat_type != _squad_seat_type_5)
 					continue;
 				break;
-			case k_vehicle_seat_type_3:
+			case k_mode_for_vehicle_seat_type_3:
 				if (seat_definition->squad_seat_type != _squad_seat_vehicle_3)
 					continue;
 				break;
-			case k_vehicle_seat_type_4:
+			case k_mode_for_vehicle_seat_type_4:
 				if (seat_definition->squad_seat_type != _squad_seat_vehicle_4)
 					continue;
 				break;

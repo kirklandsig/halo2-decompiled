@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /GL-
-/* Constants that code in other files loads from memory: the level of silence, -64 decibels, and the numbers
-   1 and 2. Keep these definitions in a separate file so their readers load them from memory. */
+/* Three constants that code in other files loads from memory: the level of silence (-64 decibels), the number 1
+   and the factor for the flash of a HUD warning. They have a file of their own, compiled without whole-program
+   optimization (/GL-). With their values in sight, the compiler would put the numbers into the code of the readers. */
 
 #include "sound_mixbins.h"
 #include "sound_level_constants.h"

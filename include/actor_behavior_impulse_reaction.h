@@ -3,8 +3,8 @@
 #ifndef ACTOR_BEHAVIOR_IMPULSE_REACTION_H
 #define ACTOR_BEHAVIOR_IMPULSE_REACTION_H
 
-struct s_slot_handler_2;
+struct s_slot_action_handler;
 
-extern s_slot_handler_2 g_actor_behavior_impulse_reaction;
+extern s_slot_action_handler g_actor_behavior_impulse_reaction;
 
 #endif

@@ -6,15 +6,18 @@
 
 struct s_visibility_query;
 
-/* For a light, selecting first-person models triggers a second pass over the object. The first pass clears
-   shadow casting and the second requests only a shadow from the ordinary model. */
+/* Submits the objects that the query found for drawing, first those whose models have vertex lighting data.
+   includes_children also requests the objects attached to them.
+   For a light, selecting first-person models triggers a second pass over the object. The first pass clears shadow
+   casting and the second requests only a shadow from the ordinary model. */
 void __fastcall visibility_submit_objects(s_visibility_query *query, bool includes_children);
 
-/* Returns whether the batch selected first-person models, even if no models are submitted. A fully faded
-   object gets k_visible_item_is_faded_out_flag. Light and shadow passes skip camouflaged batches.
+/* Prepares one object of the query for drawing and submits it with what is attached to it.
+   Returns whether the batch selected first-person models, even if no models are submitted. A fully faded object gets
+   k_visible_item_is_faded_out_flag. Light and shadow passes skip camouflaged batches.
    group_index starts the object in a depth group or is NONE. Overlays can advance *group_counter.
-   includes_children requests attached objects. Function and camouflage overlays request them even
-   when it is false. Shield overlays and first-person batches skip the walk through attachments. */
+   includes_children requests attached objects. Function and camouflage overlays request them even when it is false.
+   Shield overlays and first-person batches skip the walk through attachments. */
 bool __fastcall visibility_submit_object(
 	s_visibility_query *query, short list_index, bool only_casts_shadow, long *group_counter,
 	long group_index, bool includes_children);

@@ -6,9 +6,9 @@
 
 #include "base_definitions.h"
 
-/* Update ambient loops and up to two environments if that camera is active and in a cluster.
-   elapsed is in seconds. Clear each local player's previous environment tag and play its exit cue
-   if present. The new cue tags stay NONE, so no entry cue plays. */
+/* Updates ambient loops and up to two environments if that camera is active and in a cluster.
+   elapsed is in seconds. The environments' entry and exit sounds never play: they would follow an
+   environment tag stored for each local player, which starts at NONE and stays there. */
 void __stdcall sound_listener_update_environments(real elapsed);
 
 #endif

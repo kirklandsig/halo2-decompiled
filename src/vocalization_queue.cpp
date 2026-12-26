@@ -82,11 +82,11 @@ void vocalization_record_release(long node_index)
 	release_audio_queue_node(node_index);
 }
 
+// Frees all lines of a queue. The side keeps its cooldowns and its filter.
 // @retail 0x210130
 void vocalization_queue_clear(short queue_index)
 {
-	// Keep the byte stride here so the compiler computes the queue address before the walk.
-	// Clearing removes the records but preserves the side's cooldowns and filter.
+	// The queue's address is worked out in bytes, so that the compiler has it before the walk.
 	s_vocalization_queue *queue =
 		(s_vocalization_queue *)((byte *)g_vocalization_queues + queue_index * sizeof(s_vocalization_queue));
 	for (long index = queue->first; index != NONE; )
@@ -113,8 +113,8 @@ void vocalization_queue_remove_record(long object_index, long node_index)
 	}
 }
 
-// A player's death clears both queues. During a revert, subsequent queue insertions also require the
-// dead unit to be the speaker or the subject.
+// Clears both queues when a player's unit dies. During a revert, subsequent queue insertions also require the dead
+// unit to be the speaker or the subject.
 // @retail 0x210180
 void __stdcall vocalization_on_player_death(long unit_index)
 {
@@ -145,7 +145,7 @@ void vocalization_mark_chain_for_release(long node_index)
 	}
 }
 
-// Clear the speaker's reference only if it still points to this line.
+// Frees the line's record in every case. Clears the speaker's reference only if it still points to this line.
 PRIVATE __forceinline void release_audio_queue_node(long node_index)
 {
 	s_record_pool *pool = g_vocalization_records;
@@ -189,7 +189,7 @@ void vocalization_on_object_deleted(long object_index)
 {
 	// Both queue walks read the deleted object's index through a pointer to match the original's code.
 	long const *object_reference = &object_index;
-	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[*object_reference & 0xffff];
+	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[*object_reference & k_object_pool_index_mask];
 	if ((1 << header->type) & (k_object_unit_mask | k_object_projectile_flag | k_object_creature_flag))
 	{
 		long side = 0;

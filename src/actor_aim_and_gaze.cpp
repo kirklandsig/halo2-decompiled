@@ -445,7 +445,7 @@ PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real 
 		if (actor->is_driver)
 		{
 			s_unit_record *vehicle = actor_looking_object_get(actor->vehicle_index);
-			s_tag_element *vehicle_settings = actor_get_character_vehicle_entry(actor_index, vehicle->definition_index);
+			s_character_vehicle_entry *vehicle_settings = actor_get_character_vehicle_entry(actor_index, vehicle->definition_index);
 			if (vehicle_settings)
 				*aiming_cosine = (real)cos(vehicle_settings->aiming_angle);
 		}
@@ -1158,7 +1158,7 @@ void actor_update_looking(long actor_index)
 	bool using_idle_direction = false;
 	bool peeking_with_requested_aim = false;
 	bool has_target_point = false;
-	s_unit_action_state pose(unit_action_get_pose_mode(actor->unit_index).value);
+	s_unit_pose_mode pose(unit_action_get_pose_mode(actor->unit_index).value);
 	point3f look_point;
 
 	actor_count_down_idle_look(actor_index);
@@ -1380,7 +1380,7 @@ void actor_update_looking(long actor_index)
 						object_get_world_position(unit_index, &request.perch_pose.point);
 						// The copy of actor->forward uses a byte offset
 						// to match the original's code.
-						*(vector3f *)((byte *)&request + (long)offsetof(s_unit_request, perch_pose.vector)) = actor->forward;
+						*(vector3f *)((byte *)&request + (long)offsetof(s_unit_request, perch_pose.facing)) = actor->forward;
 						unit_request_dispatch(unit_index, &request);
 					}
 				}

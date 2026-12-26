@@ -1,5 +1,9 @@
 /* How machines create the same objects, exchange changes and smooth their motion. The simulation
-   also assigns units to players or actors and links turrets to their mounts. */
+   also assigns units to players or actors and links turrets to their mounts.
+   An entity is what the network game keeps for an object that every machine has: creation data that is sent once
+   (s_entity_info), and a state of which the changes are sent (s_entity_data, for a unit s_unit_entity_update).
+   Start with c_object_type_definition, whose methods fill, write, read and apply both for each type of object.
+   The functions after the classes link objects to entities and mark their changes for sending. */
 
 #ifndef SIMULATION_OBJECTS_H
 #define SIMULATION_OBJECTS_H
@@ -11,6 +15,8 @@
 #include "simulation_entity_table.h"
 #include "unit_object_type.h"
 
+/* The entities of an object and of its variant children, the objects that its model variant attaches to it, form a chain.
+   They are created together. */
 enum
 {
 	k_entity_chain_limit = 4,
@@ -18,14 +24,19 @@ enum
 	k_object_header_type_and_cluster_bytes = 5
 };
 
+/* The bit of a unit's state_flags that a hit in a region of the body marked as lethal sets. */
+enum { _unit_hit_lethal_region_bit = 27 };
+
+/* Whose player counts as the one who controls a unit that has no player of its own, such as a vehicle. */
 enum
 {
 	_control_fallback_driver = 0,
 	_control_fallback_gunner = 1
 };
 
-/* A unit adds fourteen presence bits after the common object fields.
-   The four weapon definitions and four ammunition states can change independently. */
+/* The fields of a unit's update. Each has a presence bit, which tells the reader whether the field follows. A unit adds
+   fourteen of them after the common object fields. The four weapon definitions and four ammunition states can change
+   independently. */
 enum
 {
 	k_unit_weapon_set_bits = 5,
@@ -49,8 +60,8 @@ union vector3f;
 union point3f;
 struct s_object_placement_data;
 
-/* The simulation reads these fields of s_object_common_datum. Objects created during play have
-   placement_source 2. The network entity index is NONE until the simulation attaches an entity. */
+/* The simulation reads these fields of s_object_common_datum. placement_source is _placement_source_created_in_game for an
+   object created during play. The network entity index is NONE until the simulation attaches an entity. */
 struct s_object_view
 {
 	long definition_index;
@@ -90,7 +101,7 @@ struct s_object_view
 	word flag15 : 1;
 };
 
-/* The first byte of type_and_cluster gives the object type in this object table entry. */
+/* An entry of g_object_headers, as the simulation reads it. The first byte of type_and_cluster gives the object type. */
 struct s_simulation_object_header
 {
 	byte identifier[sizeof(short)]; /* salt of the object datum */
@@ -99,10 +110,12 @@ struct s_simulation_object_header
 	s_object_view *object;
 };
 
-/* The entity stores the scenario placement (NONE for a new object), definition, map item and emblem.
+/* The creation data of an object in full length. The entity stores the scenario placement (NONE for a new object),
+   definition, map item and emblem.
    The remaining bytes depend on the type. Vehicles and generic objects carry a model variant name,
    turrets the mount's entity identifier, and projectiles the firing player, target, marker and flags.
-   s_item_creation_data and s_projectile_creation_data in item_and_device_entities.h keep only the bytes sent for each type. */
+   Three records have only the bytes that a type needs: s_item_creation_data and s_object_creation_data below, and
+   s_projectile_creation_data in item_and_device_entities.h. */
 struct s_entity_info
 {
 	long placement_index;
@@ -152,8 +165,9 @@ struct s_item_creation_data
 CHECK_SIZE(s_item_creation_data, 0x10);
 CHECK_OFFSET(s_item_creation_data, emblem_settings, 0xc);
 
-/* fill_creation_data fills this view of the creation data from the live object. */
-struct s_entity_state : s_item_creation_data
+/* Vehicles, generic objects and turrets add the model variant or the mount. fill_creation_data fills this record from the
+   live object. */
+struct s_object_creation_data : s_item_creation_data
 {
 	union
 	{
@@ -162,18 +176,19 @@ struct s_entity_state : s_item_creation_data
 	};
 };
 
-CHECK_SIZE(s_entity_state, 0x14);
-CHECK_OFFSET(s_entity_state, variant_name, 0x10);
+CHECK_SIZE(s_object_creation_data, 0x14);
+CHECK_OFFSET(s_object_creation_data, variant_name, 0x10);
 CHECK_OFFSET(s_entity_info, variant_name, 0x10);
 
-/* A positive fixed creation weight skips the distance test. The report shows this value. */
+/* What describe_creation reports for a type with a positive fixed creation weight, which skips the distance test. */
 #define k_fixed_creation_relevance -1.0f
 
-/* describe_creation uses definition_index as the entity type number to look up the creation weight. */
+/* The entity whose relevance is reported or rated: the first fields of s_simulation_entity. entity_type selects the
+   weights in g_network_configuration.creation_weights. */
 struct s_creation_request
 {
 	long entity_index;
-	short definition_index;
+	short entity_type; /* e_simulation_entity_type */
 	byte unknown06[2];
 	long object_index;
 };
@@ -185,14 +200,15 @@ struct s_unit_entity_update_weapon
 	short objective_index; /* NONE or 0 to 8 */
 	short loaded_round_count;
 	short reserve_round_count;
-	byte field_a[2];
+	byte pad_0a[2];
 	real battery_used_fraction;
 };
 
 CHECK_SIZE(s_unit_entity_update_weapon, 0x10);
 CHECK_OFFSET(s_unit_entity_update_weapon, battery_used_fraction, 0xc);
 
-/* collect_object_changes captures the weapon selection and both grenade counts as packed values. The codec
+/* The state of a unit's entity, which a machine keeps between updates. It starts with the state of any object
+   (s_entity_data). collect_object_changes captures the weapon selection and both grenade counts as packed values. The codec
    reads their individual fields. The next byte records whether camouflage is active.
    The packed view starts at the loadout because a union around the grenade counts alone
    changes the code of the unit decoder. */
@@ -205,7 +221,7 @@ struct s_unit_entity_update
 	short actor_slot_index; /* NONE without a simulation actor */
 	long vehicle_entity_index; /* NONE when not riding */
 	short seat_index; /* NONE without a seat */
-	byte field_9a[2];
+	byte pad_9a[2];
 	union
 	{
 		vector3f desired_aim_direction;
@@ -226,7 +242,7 @@ struct s_unit_entity_update
 			s_unit_entity_update_weapon weapons[k_unit_weapon_slot_count];
 			byte grenade_counts[k_unit_grenade_type_count];
 			byte has_active_camouflage;
-			byte field_ef;
+			byte pad_ef;
 		};
 		struct
 		{
@@ -250,7 +266,8 @@ CHECK_OFFSET(s_unit_entity_update, has_active_camouflage, 0xee);
 CHECK_OFFSET(s_unit_entity_update, camouflage_strength, 0xf0);
 CHECK_OFFSET(s_unit_entity_update, camouflage_fade_rate, 0xf4);
 
-/* The simulation calls these methods through the definition for each object type. Sizes are in bytes.
+/* What the simulation does with the entities of one type of object. This base has what most types share, and each type
+   overrides the rest. The simulation calls these methods through the definition for each object type. Sizes are in bytes.
    State, observer and stream addresses also travel as longs. The first 26 entries correspond to
    c_simulation_entity_definition in simulation_entity_table.h. */
 class c_object_type_definition
@@ -267,11 +284,13 @@ public:
 	/* Asks object_required_for_join whether a joining machine must receive the object before synchronization. */
 	virtual bool required_for_join(s_simulation_entity *entity);
 
-	/* Requires both an object index and successful creation in the game. */
+	/* Whether the entity has an object here. That takes both an object index and successful creation in the game. */
 	virtual bool has_live_object(s_simulation_entity *entity);
 
-	/* The base allows creation without waiting for other entities. */
+	/* Whether the creation can be sent to the machine of these observers now. The base waits for no other entity. */
 	virtual bool can_create_for_view(long entity, long observers);
+
+	/* Estimates what the creation data takes in a packet. */
 	virtual void estimate_creation_bits(long entity, long observers, long *bits);
 
 	/* Describes the relevance of the creation in the supplied buffer. The base leaves the buffer untouched. */
@@ -280,11 +299,12 @@ public:
 	/* Estimates the smallest pending update. bits is the address of the result. */
 	virtual void estimate_update_bits(long entity, long pending_update, long bits);
 
-	/* Creation data includes the model variant or the mount for a turret. */
+	/* Write and read the creation data, which includes the model variant or the mount for a turret. */
 	virtual void write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
 	virtual bool read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream);
 
-	/* Write only fields that fit before reserved_bits. Success can leave requested fields unwritten.
+	/* Write and read an update. The writer takes only fields that fit before reserved_bits, so success can leave requested
+	   fields unwritten.
 	   The reader adds present fields to read_flags and rejects invalid values and stream overflow. */
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags, long state_size,
 		long state, long observers, long output_stream, long reserved_bits);
@@ -292,10 +312,12 @@ public:
 
 	/* Compares at network precision and clears the compared fields in both states. */
 	virtual bool compare_states(long first_state, long second_state, long unused);
+
+	/* Nothing in the game's source calls this. */
 	virtual bool always_succeeds(long unused_first, long unused_second, long unused_third);
 
-	/* The creation data comes from the live object, the first state from the creation data. */
-	virtual void capture_creation_data(s_simulation_entity *entity, long data_size, s_entity_state *state);
+	/* Fill what an entity starts with: the creation data from the live object, the first state from the creation data. */
+	virtual void capture_creation_data(s_simulation_entity *entity, long data_size, s_object_creation_data *creation_data);
 	virtual bool initialize_state(long data_size, long info, long state_size, s_entity_data *state);
 
 	/* Replaces the requested flags with the fields to send if the entity has an object. */
@@ -304,8 +326,8 @@ public:
 	/* Copies the new identifier to the object when the database advances its salts. */
 	virtual void on_identifier_changed(s_simulation_entity *link);
 
-	/* Links the new object and applies the remaining fields as an update. Fails if creation fails or the
-	   object awaits deletion. */
+	/* Creates or finds the object of a received entity, links the two and applies the remaining fields as an update. Fails if
+	   creation fails or the object awaits deletion. */
 	virtual bool create_in_game(s_simulation_entity *entity, long data_size, s_entity_info *info,
 		long flags, long state_size, long state);
 	/* Applies an update only while the object exists. */
@@ -314,21 +336,27 @@ public:
 	/* Removes the link and deletes the object unless keeps_object says that it stays. */
 	virtual bool remove_from_game(s_simulation_entity *entity);
 
-	/* Checks an existing object with accept_object. */
+	/* Whether this machine can keep the entity when it becomes the host. Checks an existing object with accept_object. */
 	virtual bool is_valid(s_simulation_entity *entity);
 
 	/* The methods from here on take the object itself. The entity's methods above call them. */
-	virtual void fill_creation_data(long object_index, long data_size, s_entity_state *state);
+
+	/* Fills the creation data from the live object. */
+	virtual void fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data);
+
+	/* Copies the requested fields that changed from the object to the state and returns them as a mask. */
 	virtual long collect_object_changes(long object_index, long requested_flags, long state_size, long state);
 
-	/* The base lets a join finish without dead objects created during play. */
+	/* Whether a joining machine must have the object. The base lets a join finish without dead objects created during play. */
 	virtual bool object_required_for_join(long object_index);
 
-	/* Returns an object index or NONE and clears the flags consumed by placement. */
+	/* Creates or finds the object. Returns its index or NONE and clears the flags consumed by placement. */
 	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 
 	/* Whether the object stays in the game when its entity goes. The base lets it be deleted. */
 	virtual bool keeps_object(long object_index);
+
+	/* Applies the received fields in flags to the object. */
 	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
 
 	/* Prepares an object that this machine takes over as the new host. */
@@ -342,7 +370,8 @@ public:
 	virtual void set_smoothing(long state_size, s_entity_data *state, long *block);
 };
 
-/* A turret takes the first unclaimed child of the mount with the right definition. Advancing the
+/* A turret is a vehicle that is attached to another object, its mount. The mount's creation brings the turret along, so the
+   turret's own entity takes the first unclaimed child of the mount with the right definition. Advancing the
    entity identifier advances the mount's salt too. Removing the entity leaves a mounted turret in place. */
 class c_turret_entity_definition : public c_object_type_definition
 {
@@ -354,7 +383,7 @@ public:
 	virtual void write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
 	virtual bool read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream);
 	virtual void on_identifier_changed(s_simulation_entity *entity);
-	virtual void fill_creation_data(long object_index, long data_size, s_entity_state *state);
+	virtual void fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data);
 	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 	virtual bool keeps_object(long object_index);
 };
@@ -369,8 +398,8 @@ public:
 	virtual void empty_method(long unused_first, long unused_second, long unused_third, long unused_fourth) {}
 };
 
-/* Each flag marks a pending field. object_minimum_update_bits estimates the smallest pending common
-   field in bits, including ten presence bits, or returns zero through result_pointer if none is pending.
+/* The fields of an entity that wait to be sent, one flag for each. object_minimum_update_bits estimates the smallest pending
+   common field in bits, including ten presence bits, or returns zero through result_pointer if none is pending.
    It ignores the definition. */
 struct s_object_update_flags
 {
@@ -409,8 +438,9 @@ void __stdcall simulation_object_write_creation(s_entity_info const *info, s_bit
 bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream,
 	c_object_type_definition const *definition);
 
-/* Returns false if the presence bits and reserved bits do not fit. Adds each field that fits to the
-   mask in written_flags. Creation also enables the search for an interior position. */
+/* Writes the requested fields of an object's state, each after its presence bit, and adds each field that fits to the
+   mask in written_flags. Returns false if the presence bits and reserved bits do not fit. Creation also enables the search
+   for an interior position. */
 bool simulation_object_write_update(long is_creation, long requested_flags, dword *written_flags,
 	long state_address, long stream_address, bool keep_inside_world, long reserved_bits);
 
@@ -419,17 +449,17 @@ bool simulation_object_write_update(long is_creation, long requested_flags, dwor
 bool simulation_object_states_match(long first_address, long second_address,
 	c_object_type_definition const *definition);
 
-/* Fills an s_object_placement_data and clears the pose and velocity flags it used. Returns false
-   without changing either output for a scenario placement. */
+/* Fills the s_object_placement_data from which a new object is created, and clears the pose and velocity flags it used.
+   Returns false without changing either output for a scenario placement. */
 bool simulation_object_fill_placement(void *placement, s_entity_info *info, long *flags, long state_address,
 	c_object_type_definition const *definition);
 
-/* Before checking the palette, requests deletion of the old object if it has an entity. The entity
-   survives. Returns the new object index or NONE if the placement or definition fails to match
+/* Creates the object of a scenario placement anew. Before checking the palette, requests deletion of the old object if it
+   has an entity. The entity survives. Returns the new object index or NONE if the placement or definition fails to match
    or creation fails. */
 long __stdcall simulation_object_create_from_scenario(s_entity_info *info);
 
-/* Returns the entity in this slot, or null if the identifier is stale. */
+/* Returns the entity that an identifier (entity_index) stands for, or null if the identifier is stale. */
 s_simulation_entity *__fastcall simulation_entity_try_get(c_simulation_entity_database *table, long entity_index);
 
 /* Returns the entity if another machine owns it, or NONE. */
@@ -438,7 +468,7 @@ long __fastcall simulation_object_get_received_entity(long object_index);
 /* Returns true on a client (mode 4) for any object linked to a simulation entity. */
 bool __fastcall simulation_object_is_client_copy(long object_index);
 
-/* The host records pending changes for entities it owns. */
+/* Marks fields of the object's entity as changed, so that the host that owns it compares and sends them. */
 void __fastcall simulation_object_mark_changed(long object_index, dword mask);
 
 /* Stops smoothing the motion of an object, so that it is shown where it is. */
@@ -451,36 +481,41 @@ void __fastcall simulation_object_smooth_from_position(long object_index, vector
 void __fastcall simulation_object_smooth_from_orientation(
 	long object_index, vector3f const *forward, vector3f const *up);
 
-/* Frees the simulation actor slot of a unit, so that the unit is no longer active, and marks the change
-   for sending. */
+/* Frees the simulation actor slot of a unit, asks to deactivate the unit and marks the change for sending. The unit stays
+   active if it still has an actor or a player. */
 void __fastcall simulation_unit_release_actor_slot(long unit_index);
 
 /* Takes the player off a unit, keeps the unit as the player's previous one and updates who counts as dead. */
 void __fastcall simulation_unit_remove_player(long unit_index);
 
-/* On the distributed host, marks the ammunition of a carried weapon in its owner's inventory slot. */
+/* Marks the ammunition of a carried weapon as changed, on the distributed host only. The change belongs to the owner's
+   entity, in the field of the weapon's inventory slot. */
 void __fastcall simulation_weapon_mark_ammunition_changed(long weapon_index);
 
-/* In a distributed game, tries the unit's own player, then the selected driver or gunner. Returns
-   false on failure and writes NONE if player_out was supplied. */
+/* Finds the player who controls a unit in a distributed game: its own player, or else that of its driver or gunner, as
+   fallback_seat selects (_control_fallback_driver, _control_fallback_gunner). Returns false on failure and writes NONE if
+   player_out was supplied. */
 bool __fastcall simulation_unit_get_controlling_player(long unit_index, long fallback_seat, long *player_out);
 
 /* Returns true on a client if a local player controls the unit. The lookup replaces the unit index
    with the player index and uses the same fallback seat as simulation_unit_get_controlling_player. */
 bool __fastcall simulation_unit_is_local_on_client(long unit_or_player_index, long fallback_seat);
 
-/* Returns true for a biped that is dead and grounded, playing a death animation or hit in a lethal
-   region (state bit 27). This suppresses steering but still allows an immediate position correction. */
+/* Returns true for a biped that a network correction must not steer: one that plays a death animation, that was hit in a
+   lethal region (_unit_hit_lethal_region_bit) or whose body is depleted while biped_is_airborne returns false. An immediate position
+   correction is still allowed. */
 bool __fastcall biped_skips_steering(long object_index);
 
-/* Adjusts the positions used to measure ride acceleration for the vehicle and its riders. */
+/* Keeps a network correction of a vehicle from counting as acceleration of the ride, which can throw riders out of their
+   seats. Moves the positions from which that acceleration is measured, for the vehicle and its riders. */
 void __fastcall vehicle_discount_correction(
 	long vehicle_index, point3f const *incoming_position, vector3f const *velocity);
 
-/* Rejects a missing tag. Distributed clients also leave creation of replicated types to the host. */
+/* Returns whether this machine may create the object itself. Rejects a missing tag. Distributed clients also leave
+   creation of replicated types to the host. */
 bool __fastcall simulation_object_can_create_here(s_object_placement_data *placement);
 
-/* Detaches the object and clears its smoothing flags. Only a locally owned entity outside a chain
+/* Detaches the object from its entity and clears its smoothing flags. Only a locally owned entity outside a chain
    or at its head queues deletion. At the head, deletion covers the whole chain. */
 void __fastcall simulation_object_release_entity(long object_index);
 
@@ -494,16 +529,16 @@ void __fastcall breakable_surface_group_create_entity(long slot);
 /* The host creates and announces up to four entities for the object and its variant children together. */
 void __stdcall simulation_object_create_entities(long object_index);
 
-/* Before physics, blends the saved pose toward the current one. Stops when both blends finish,
+/* Blends the saved pose that an object is shown in toward its current one, before physics. Stops when both blends finish,
    the saved state is unavailable or the object has a parent. */
 void __fastcall simulation_object_update_smoothing(long object_index);
 
-/* Returns false if the unit has a player or the requested actor slot is occupied. Otherwise assigns
-   the slot and activates the unit. */
+/* Gives a unit the actor slot that the host named and asks to activate it. Returns false if the unit has a player or the
+   slot is occupied. A unit with a depleted body stays inactive. */
 bool __fastcall simulation_unit_assign_actor_slot(long unit_index, long actor_slot_index);
 
-/* The distributed host takes the first free actor slot. Even if none is free, it activates the unit
-   and tries to create its entities. */
+/* Gives the unit of a new actor the first free actor slot on the distributed host. Even if none is free, the host asks to
+   activate the unit and tries to create its entities. A unit with a depleted body stays inactive. */
 void __fastcall simulation_unit_begin_actor(long unit_index);
 
 /* Puts a player in control of a unit, whose actor slot is freed first. False if the player has left the

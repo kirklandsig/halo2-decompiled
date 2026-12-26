@@ -1,35 +1,36 @@
 // @flags /O2 /Gr
-/* Finds the impulse of a sound effect in the tags: a curve for the impulse buffers of the sound driver. */
+/* Finds the impulse of a sound effect in the tags: a short curve that the sound driver repeats in one of its two
+   impulse buffers. The playback settings of a sound name it through a template, which can replace the curve. */
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "tag_data.h"
 #include "sound_effect_impulses.h"
 #include "sound_playback_lookup.h"
 #include "sound_effects_image.h"
 #include "sound_playback.h"
 
-/* A curve with which a template replaces the definition's curve. The driver evaluates it from
-   size as s_tag_data and ignores the following word. */
+/* A curve with which a template replaces the definition's curve. The driver ignores the word after it. */
 struct s_sound_impulse_function
 {
 	long unknown00;
-	long size;
-	byte *address;
+	s_tag_data curve;
 	long trailing_word;
 };
+CHECK_OFFSET(s_sound_impulse_function, curve, 4);
 
-/* size and address form the curve's s_tag_data. trailing_word is copied to the field of that name in the
-   impulse parameters, but the driver ignores it. */
+/* An impulse of the definition. name selects the mix bin (sound_effect_get_mixbin). trailing_word is copied to the
+   field of that name in the impulse parameters, but the driver ignores it. */
 struct s_sound_impulse_entry
 {
 	long name;
-	long size;
-	byte *address;
+	s_tag_data curve;
 	long trailing_word;
 };
-CHECK_OFFSET(s_sound_impulse_entry, size, 4);
+CHECK_OFFSET(s_sound_impulse_entry, curve, 4);
 CHECK_OFFSET(s_sound_impulse_entry, trailing_word, 0xc);
 
+/* A template's replacements for the settings of the definition. */
 struct s_sound_impulse_override
 {
 	byte unknown00[8];
@@ -37,6 +38,7 @@ struct s_sound_impulse_override
 	s_sound_impulse_function *functions;
 };
 
+/* The sound effect tag. Only its first entry is used here. */
 struct s_sound_impulse_definition
 {
 	byte unknown00[0xc];
@@ -44,6 +46,7 @@ struct s_sound_impulse_definition
 	s_sound_impulse_entry *entries;
 };
 
+/* Names a sound effect tag and overrides its settings. */
 struct s_sound_impulse_template
 {
 	byte unknown00[4];
@@ -73,7 +76,7 @@ void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_
 		if (effect_template && effect_template->impulse_tag_index != NONE)
 		{
 			s_sound_impulse_definition *definition = (s_sound_impulse_definition *)
-				g_tag_instances[effect_template->impulse_tag_index & 0xffff].bytes;
+				g_tag_instances[effect_template->impulse_tag_index & k_tag_index_mask].bytes;
 
 			if (definition->entry_count > 0)
 			{
@@ -85,14 +88,14 @@ void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_
 					s_sound_impulse_function *function = effect_template->overrides->functions;
 
 					parameters->trailing_word = function->trailing_word;
-					parameters->data = (s_tag_data const *)&function->size;
+					parameters->data = &function->curve;
 				}
 
 				// A missing override leaves the definition's curve in force.
 				if (!parameters->data)
 				{
 					parameters->trailing_word = entry->trailing_word;
-					parameters->data = (s_tag_data const *)&entry->size;
+					parameters->data = &entry->curve;
 				}
 				parameters->identifier = (long)parameters->data;
 			}

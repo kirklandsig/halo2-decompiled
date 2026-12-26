@@ -1,6 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finds the ambient loops and sound environments that reach a listener from the clusters around it: which
-   ones are in range, through which cluster portal each comes, and how loud it is. */
+/* Finds the ambient loops and sound environments (reverbs) that reach a listener from the clusters around it:
+   which ones are in range, through which cluster portal each comes, and how loud it is. Clusters are the rooms that a
+   level is divided into, and portals the openings between them.
+   Start at sound_portal_find_ambient_paths for the loops and at sound_portal_find_environment_paths for the
+   environments. Both use the gain helpers that come first. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -42,7 +45,8 @@ struct s_portal_path_portal
 };
 CHECK_SIZE(s_portal_path_portal, sizeof(s_structure_portal));
 
-/* An entry holds a portal (k_portal_index_mask) and which of the two clusters of the portal it leads to
+/* The portals that lead from a cluster to others with another ambient loop or another environment.
+   An entry holds a portal (k_portal_index_mask) and which of the two clusters of the portal it leads to
    (k_portal_side_bit). */
 struct s_portal_path_list
 {
@@ -52,6 +56,7 @@ struct s_portal_path_list
 	byte unknown0c[8];
 };
 
+/* Limits a fraction to the range from 0 to 1. */
 static inline real portal_path_pin(real fraction)
 {
 	return 0.0f > fraction ? 0.0f : (fraction > 1.0f ? 1.0f : fraction);
@@ -74,6 +79,7 @@ __forceinline s_decibels portal_path_decibels_pin(s_decibels decibels)
 	return result;
 }
 
+/* Decibels as a linear gain. */
 __forceinline real portal_path_linear_gain(s_decibels decibels)
 {
 	s_decibels pinned = portal_path_decibels_pin(decibels);
@@ -82,6 +88,7 @@ __forceinline real portal_path_linear_gain(s_decibels decibels)
 	return (real)exp(scaled * k_natural_log_of_ten);
 }
 
+/* How far position lies from start to end, 0 to 1. increasing decides for an empty range. */
 __forceinline real portal_path_fraction(real start, real end, real position, bool increasing)
 {
 	real fraction;
@@ -93,7 +100,8 @@ __forceinline real portal_path_fraction(real start, real end, real position, boo
 	return portal_path_pin(fraction);
 }
 
-// Interpolate in decibels or in linear gain, then return the resulting decibel bits.
+// Interpolates between two levels along an e_sound_gain_curve, in decibels or in linear gain, and returns the
+// resulting decibels as real bits.
 __forceinline long portal_path_curve_gain(long curve, s_decibels lower, s_decibels upper, real progress)
 {
 	long result = *(long *)&upper;
@@ -142,6 +150,7 @@ __forceinline long portal_path_curve_gain(long curve, s_decibels lower, s_decibe
 	return result;
 }
 
+/* Interpolates from silence to a level, the second at a scale of 1. */
 __forceinline long portal_path_scaled_gain(long curve, s_decibels gain, real scale)
 {
 	scale = portal_path_pin(scale);
@@ -155,11 +164,11 @@ __forceinline long portal_path_gain(real distance, real range)
 		portal_path_fraction(range, 0.0f, distance, false));
 }
 
-// Lists each background sound once, by its shortest path. Distance is the cluster travel plus the
-// distance from the listener to the portal disk. The local sound has distance zero but records the
-// nearest exit to a different sound index, even NONE.
-// The gains, portals, clusters and count are optional. Without count, unused slots up to the level's
-// sound count get NONE and silence.
+// Lists each background sound within range once, nearest first, by its shortest path. Distance is the cluster travel
+// plus the distance from the listener to the portal disk. The local sound has distance zero but records the nearest
+// exit to a different sound index, even NONE.
+// The gains, portals, clusters and count are optional. Without count, unused slots up to the level's sound count get
+// NONE and silence.
 // @retail 0x18d730
 void __stdcall sound_portal_find_ambient_paths(s_structure_bsp_tag *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
@@ -277,8 +286,8 @@ void __stdcall sound_portal_find_ambient_paths(s_structure_bsp_tag *bsp, long cl
 	}
 }
 
-// Does for the sound environments what sound_portal_find_ambient_paths does for the ambient loops, but lists
-// only the nearest two. Never writes past the level's environment count.
+// Lists the two nearest sound environments within range by their shortest paths, in the same way as
+// sound_portal_find_ambient_paths lists the ambient loops. Never writes past the level's environment count.
 // @retail 0x18dc90
 void __stdcall sound_portal_find_environment_paths(s_structure_bsp_tag *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)

@@ -1,7 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-// The simulation entity table keeps creation data and current state for each entity in a distributed game.
-// The replication channels ask it to rate, write, read and apply creations and updates.
-// The simulation world starts at simulation_world_initialize, at the end. Its replication reset is here too.
+// The simulation entity table (c_simulation_entity_database) keeps creation data and current state for each entity
+// in a distributed game. The host makes an entity in entity_table_new_entity, fills it in capture_from_game and
+// marks its changes for sending in entry_table_flush_updates. The replication channels, one for each other
+// machine, ask the table to rate, write, read and apply creations and updates.
+// Two other subjects are here. The simulation world starts at simulation_world_initialize, at the end, and
+// simulation_world_reset_replication empties its replicated state. The two packet methods of
+// c_link_connection_own_client handle the bit by which both ends of a connection check that they expect
+// the same of a packet.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -53,7 +58,8 @@ void simulation_world_reset_replication(c_simulation_world_state *world)
 		simulation_world_update_queue_clear(world);
 }
 
-// Once a frame the host asks each entity definition which dirty fields to send.
+// Once a frame the host asks each entity definition which dirty fields to send. A dirty field is one that may
+// have changed since the last call.
 // A definition can request a repeat, as an empty weapon does for its ammunition.
 // @retail 0x8a090
 void entry_table_flush_updates(c_simulation_entity_database *table)
@@ -77,13 +83,15 @@ void entry_table_flush_updates(c_simulation_entity_database *table)
 	}
 }
 
-// The simulation watcher leaves permission to retry a connection to the other owners of the channel.
+// Always answers no when the network observer asks whether it may try a connection again. The simulation's watcher,
+// which follows who is in the session, leaves that permission to the other owners of the channel.
 // @retail 0x843e0
 bool c_lifecycle_watcher::channel_may_retry_connection(long channel_index, long force)
 {
 	return false;
 }
 
+// Tells a new host whether it can keep an entity that the old host owned.
 // @retail 0x8ad30
 bool c_simulation_entity_database::is_entity_valid(dword identifier)
 {
@@ -98,7 +106,8 @@ bool c_simulation_entity_database::is_entity_valid(dword identifier)
 	return result;
 }
 
-// Gives every entity in use the next salt in its identifier and tells its definition.
+// Gives every entity in use the next salt in its identifier and tells its definition. The salt tells successive
+// entities in one slot apart. A new host does this so that identifiers from the old one no longer match.
 // @retail 0x8ad70
 void c_simulation_entity_database::advance_identifiers()
 {
@@ -115,8 +124,8 @@ void c_simulation_entity_database::advance_identifiers()
 	}
 }
 
-// For a new sender, start with the state implied by creation and ask the definition
-// which fields to send as updates.
+// Returns the fields that a channel must send after it has created an entity on its machine. They are those in
+// which the entity differs from the state that the creation data implies.
 // @retail 0x8add0
 dword c_simulation_entity_database::get_initial_update_mask(dword identifier)
 {
@@ -136,6 +145,7 @@ dword c_simulation_entity_database::get_initial_update_mask(dword identifier)
 	return result;
 }
 
+// Frees a block of the network heap.
 PRIVATE void free_block(void *block)
 {
 	// The allocator query precedes release even though its result is discarded.
@@ -211,7 +221,8 @@ void c_simulation_entity_database::fill_entry(dword identifier, long handler_ind
 	entry->state = (void *)state_address;
 }
 
-// The port emits this helper separately from the two inline allocation paths.
+// Allocates a block from the network heap. If there is no room it compacts the heap and tries once more.
+// Returns null if that fails too. Nothing calls it: the two functions below have their own copies.
 PRIVATE void *allocate_block(long block_size)
 {
 	s_allocator_globals *globals = g_network_heap.allocator;
@@ -228,7 +239,8 @@ PRIVATE void *allocate_block(long block_size)
 	return block;
 }
 
-// The pragmas are there to match the original's code.
+// Allocates a block for creation data like allocate_block. The copy and the pragmas are there to match
+// the original's code.
 #pragma optimize("g", off)
 static __forceinline void *entity_creation_data_block_allocate(long block_size, s_allocator_globals *globals)
 {
@@ -268,6 +280,7 @@ bool c_simulation_entity_database::allocate_creation_data(long handler_index, lo
 	return result;
 }
 
+// The same for a state block.
 #pragma optimize("g", off)
 static __forceinline void *entity_state_block_allocate(long block_size, s_allocator_globals *globals)
 {
@@ -303,15 +316,17 @@ bool c_simulation_entity_database::allocate_state(long handler_index, long *size
 	return result;
 }
 
-/* A connection's own client with the two flags of the connection that follow it (s_link_connection). */
+/* The two flags that follow own_client in s_link_connection (link_connection.h). The packet methods get only
+   the address of that client, so they reach the flags through this view of the connection's middle. */
 struct s_own_client_view
 {
-	void *vtable;
+	void *vtable; /* all that own_client itself holds */
 	bool sent_to_all_clients;
 	bool read_by_all_clients;
 };
 
-// Writes one bit into the packet: whether all clients of the connection take part in it.
+// Writes one bit into the packet: whether all clients of the connection take part in it. The clients are the parts
+// of the game that put data into its packets. All take part once the connection's simulation view is established.
 // Always returns false, so this bit alone does not count as data.
 // @retail 0x89340
 bool c_link_connection_own_client::write_packet(long sequence, s_bitstream *stream, long client_bits, long reserved_bits)
@@ -320,8 +335,8 @@ bool c_link_connection_own_client::write_packet(long sequence, s_bitstream *stre
 	return false;
 }
 
-// Reads that bit and compares it with what this end expects. Returns 1 if they differ, and the packet is
-// then not read any further.
+// Checks that the other end wrote the packet with the same set of clients that this end reads it with, by the bit
+// from write_packet. Returns 0 if they agree. Returns 1 if they differ, and the rest of the packet is not read.
 // @retail 0x89390
 long c_link_connection_own_client::read_packet(dword *sequence, s_bitstream *stream)
 {
@@ -501,6 +516,7 @@ void c_simulation_entity_database::creation_relevance(dword identifier, dword fl
 	}
 }
 
+// Has the entity's definition describe the priority of its creation as text in the buffer.
 // @retail 0x8a580
 void c_simulation_entity_database::describe_creation(dword identifier, long observers, long buffer_size, long buffer)
 {
@@ -591,18 +607,19 @@ long c_simulation_entity_database::read_update(dword identifier, long *updated_f
 	return result;
 }
 
-// Keep the whole received state but apply only the fields that came in the update.
+// Carries out a received update. The table keeps the whole received state, but the definition applies only
+// the fields that came in the update to the game.
 // @retail 0x8ac40
-void c_simulation_entity_database::apply_update(dword identifier, long update_flags, long block_count, s_update_source const *source)
+void c_simulation_entity_database::apply_update(dword identifier, long update_flags, long block_count, s_update_block const *blocks)
 {
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
 #if GAME_BUILD
 	// The update was read for this entity, but an earlier message of the same packet can have removed or replaced it.
-	if (entry->identifier != identifier || entry->state_size != ((s_update_block const *)source)->size)
+	if (entry->identifier != identifier || entry->state_size != blocks->size)
 		return;
 #endif
 	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
-	memcpy(entry->state, source->state, entry->state_size);
+	memcpy(entry->state, blocks->block, entry->state_size);
 	handler->apply_update(entry, update_flags, entry->state_size, entry->state);
 }
 
@@ -630,8 +647,8 @@ void c_simulation_entity_database::update_relevance(dword identifier, dword flag
 	}
 }
 
-// Deletion has priority 0.85 unless a queued event holds the entity. Such events keep the priority
-// at zero until they leave the queue.
+// Gets the priority of sending an entity's deletion. It is 0.85, or zero while a queued event still needs
+// the entity.
 // @retail 0x8aca0
 void c_simulation_entity_database::deletion_relevance(dword identifier, long observers, real *relevance)
 {
@@ -654,6 +671,7 @@ void c_simulation_entity_database::remove_from_game(dword identifier)
 	}
 }
 
+// Frees an entity's blocks and empties its entry, once no channel needs the entity.
 // @retail 0x8ad20
 void c_simulation_entity_database::free_entry(dword identifier)
 {
@@ -697,6 +715,7 @@ void c_simulation_entity_database::capture_from_game(dword identifier)
 	entry->dirty_fields = (1 << handler->get_update_field_count()) - 1;
 }
 
+// Frees a block that a failed chain leaves over. The unused query is there to match the original's code.
 static __forceinline void discard_block(s_allocator_globals *source_globals, void *block)
 {
 	long allocation_size;
@@ -753,8 +772,9 @@ done:
 	return result;
 }
 
-/* Fills up to four entries only after the whole chain has handles. On failure the data and state
-   blocks are freed, but replication_table_create_chain leaves any slots it already reserved in use. */
+/* Creates a chain of up to four entities, which are created and deleted together. The entries are filled only after
+   the whole chain has identifiers. On failure returns false and frees the data and state blocks, but
+   replication_table_create_chain leaves any slots it already reserved in use. */
 // @retail 0x8a210
 bool entity_table_new_entities(long *identifiers, c_simulation_entity_database *table, long count, long const *handler_indices)
 {
@@ -800,6 +820,7 @@ bool entity_table_new_entities(long *identifiers, c_simulation_entity_database *
 	return result;
 }
 
+// Tells whether the world belongs to a distributed game, on either side.
 inline bool simulation_world_distributes(c_simulation_world_state const *world)
 {
 	return world->state == _world_distributed_authority || world->state == _world_distributed_client;
@@ -918,7 +939,7 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
 	world->has_local_address = false;
 	if (world->connection_state != _world_connection_disconnected)
 	{
-		world_set_substate(world, _world_connection_disconnected);
+		world_set_connection_state(world, _world_connection_disconnected);
 		world->connection_state_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	}
 }

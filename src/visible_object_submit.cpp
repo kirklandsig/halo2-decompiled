@@ -21,6 +21,7 @@
 #include "object_render_request_submit.h"
 #include "render_visibility_lists.h"
 
+// Returns the distance between two points, worked out in doubles.
 PRIVATE __forceinline real visible_object_get_distance(point3f const *first_point, point3f const *second_point)
 {
 	double delta_x = (double)first_point->x - second_point->x;
@@ -41,7 +42,7 @@ void visibility_submit_objects(s_visibility_query *query, bool includes_children
 	long group_counter = 0;
 	bool only_casts_shadow = false;
 	long list_index = 0;
-	while (list_index < query->lists[2]->count)
+	while (list_index < query->lists[_visibility_list_objects]->count)
 	{
 		bool used_first_person = visibility_submit_object(query, (short)list_index, only_casts_shadow,
 			&group_counter, NONE, includes_children);
@@ -64,7 +65,7 @@ bool visibility_submit_object(s_visibility_query *query, short list_index, bool 
 	long *group_counter, long group_index, bool includes_children)
 {
 	bool ignores_first_person = query->mode == _visibility_query_shadow || only_casts_shadow;
-	c_entry_list *object_list = query->lists[2];
+	c_entry_list *object_list = query->lists[_visibility_list_objects];
 	long list_offset = list_index;
 	long source_object_index = object_list->item_indices[list_offset];
 	s_object_common_datum const *object = OBJECT_DATUM_AT(source_object_index);
@@ -83,8 +84,8 @@ bool visibility_submit_object(s_visibility_query *query, short list_index, bool 
 	view_depth += g_render_view_storage.projection.camera.world_origin.z;
 	if (!(view_depth >= 0.0f))
 		view_depth = 0.0f - view_depth;
-	if (!(view_depth > 0.1f))
-		view_depth = 0.1f;
+	if (!(view_depth > k_visibility_minimum_depth))
+		view_depth = k_visibility_minimum_depth;
 	real pixels_per_unit = g_render_view_storage.projection.scale.y / view_depth;
 	real projected_radius = pixels_per_unit * request.bounds_radius;
 	request.projected_diameter = g_render_object_screen_size_scale * (projected_radius * 2.0f);
@@ -96,7 +97,7 @@ bool visibility_submit_object(s_visibility_query *query, short list_index, bool 
 	object_get_distance_fades(source_object_index, request.camera_distance, &request.distance_opacity, &shadow_opacity);
 
 	// Start with the caller's group index. An overlay can allocate a group of its own below.
-	object_list = query->lists[2];
+	object_list = query->lists[_visibility_list_objects];
 	long item_flags = object_list->entry_flags[list_offset];
 	request.geometry_flags = visibility_get_geometry_flags(query, item_flags);
 	request.is_in_sky = (item_flags & k_visible_item_is_in_sky_flag) != 0;
@@ -145,12 +146,13 @@ bool visibility_submit_object(s_visibility_query *query, short list_index, bool 
 		}
 	}
 	else
-		query->lists[2]->entry_flags[list_offset] |= k_visible_item_is_faded_out_flag;
+		query->lists[_visibility_list_objects]->entry_flags[list_offset] |= k_visible_item_is_faded_out_flag;
 	return used_first_person;
 }
 
-// Submits overlays before the ordinary models. Camouflage replaces the ordinary draw and shares a depth
-// group with the object function overlay if both are present. Shield overlays exclude attached objects.
+// Submits an object's overlays, then its ordinary models and what is attached to it. Camouflage replaces the ordinary
+// draw and shares a depth group with the object function overlay if both are present. Shield overlays exclude
+// attached objects.
 // Function and camouflage overlays request children even if the original request did not.
 // First-person batches never walk the attachments.
 // @retail 0x133ab0
@@ -251,7 +253,7 @@ void s_visibility_query::submit_object_with_children(s_object_render_request *en
 			{
 				s_object_common_datum const *child = OBJECT_DATUM_AT(child_index);
 				if (child->object_type == _object_kind_weapon ?
-					(bool)((s_weapon_definition *)g_tag_instances[child->definition_index & 0xffff].bytes)->objective_type :
+					(bool)((s_weapon_definition *)g_tag_instances[child->definition_index & k_tag_index_mask].bytes)->objective_type :
 					false)
 				{
 					child_request.has_depth_group = false;

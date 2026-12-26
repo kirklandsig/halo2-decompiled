@@ -134,7 +134,7 @@ real actor_get_arrival_radius(long actor_index)
 
 		if (actor->vehicle_index != NONE)
 		{
-			s_tag_element *vehicle_settings = actor_get_character_vehicle_entry(actor_index,
+			s_character_vehicle_entry *vehicle_settings = actor_get_character_vehicle_entry(actor_index,
 				moving_object_get(actor->vehicle_index)->tag_index);
 
 			if (vehicle_settings)
@@ -144,7 +144,7 @@ real actor_get_arrival_radius(long actor_index)
 		}
 		else
 		{
-			s_tag_element *vehicle_settings;
+			s_character_vehicle_entry *vehicle_settings;
 
 			if (actor->is_flying && (vehicle_settings = actor_get_character_vehicle_entry(actor_index, unit->tag_index)) != 0)
 			{
@@ -526,7 +526,7 @@ void actor_refresh_movement_state(long actor_index)
 			if (carrier_object->driver_index == actor->unit_index)
 			{
 				s_vehicle_tag_definition *definition = (s_vehicle_tag_definition *)g_tag_instances[carrier_object->definition_index & k_tag_index_mask].bytes;
-				if (definition->type != k_vehicle_type_without_driver_controls)
+				if (definition->type != _vehicle_no_drive)
 				{
 					actor->is_driver = true;
 					motion->steering_mode = _actor_skip_steering;

@@ -1458,7 +1458,7 @@ void vertex_shader_load(s_shader_cache *state, long tag, long index)
 	state->active = 0;
 	if (state->bindings[0].tag != tag || state->bindings[0].index != index)
 	{
-		state->bindings[0].field_00 = 0;
+		state->bindings[0].unused_load_word = 0;
 		state->bindings[0].tag = tag;
 		state->bindings[0].index = index;
 		state->bindings[0].unused_slot_state = 0;

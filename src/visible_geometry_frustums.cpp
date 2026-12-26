@@ -19,7 +19,8 @@ enum
 	k_tree_code_alignment_mask = 15
 };
 
-// Successive trees start on 16-byte boundaries. The size includes the header.
+// The start of a tree of bounds, which finds the subparts or parts in a view volume. Successive trees start on
+// 16-byte boundaries. The size includes the header.
 struct s_visibility_tree_header
 {
 	byte unknown00[0x20];
@@ -27,9 +28,9 @@ struct s_visibility_tree_header
 };
 CHECK_OFFSET(s_visibility_tree_header, size, 0x20);
 
-/* place is a position in clusters. The first short there is the level's cluster index,
-   followed by the number of view volumes for each camera. The macros locate the cluster by byte offset
-   and read the counts as shorts to match the original's code. */
+/* A cluster that the query found, and how many of a camera's view volumes reach it. place is a position in clusters.
+   The first short there is the level's cluster index, followed by the number of view volumes for each camera.
+   The macros locate the cluster by byte offset and read the counts as shorts to match the original's code. */
 #define VISIBLE_CLUSTER_AT(collection, place) ((s_visible_cluster_volumes *)((byte *)(collection) + \
 	(place) * sizeof(s_visible_cluster_volumes) + offsetof(s_visible_cluster_collection, clusters)))
 #define VISIBLE_CLUSTER_VOLUME_COUNT(cluster, camera) (((short *)(cluster))[(camera) + 1])
@@ -127,8 +128,7 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short clu
 			(s_render_model_tag_view *)g_tag_instances[entry->tag & k_tag_index_mask].bytes;
 		dword *visible_bits = VISIBLE_ENTRY_SUBPARTS(entry);
 		long object_index = VISIBLE_ENTRY_OBJECT(entry)->object_index;
-		s_object_common_datum *object =
-			(s_object_common_datum *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 		long node_count = object->node_matrices_size / sizeof(transform4x3f);
 		transform4x3f const *nodes = (transform4x3f *)((byte *)object + object->node_matrices_offset);
 		for (long i = 0; i < node_count; ++i)

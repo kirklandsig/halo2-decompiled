@@ -50,7 +50,7 @@ void actor_flight_turn_toward(long actor_index, long object_index, vector3f cons
 {
 	s_actor_view *actor = DATUM(g_actors, s_actor_view, actor_index);
 	s_object_common_datum *object = (s_object_common_datum *)OBJECT_DATUM_AT(object_index);
-	s_tag_element const *limits = actor_get_character_vehicle_entry(actor_index, object->definition_index);
+	s_character_vehicle_entry const *limits = actor_get_character_vehicle_entry(actor_index, object->definition_index);
 
 	// Measure pitch from the horizontal projection of each direction.
 	vector3f facing = *desired_direction;

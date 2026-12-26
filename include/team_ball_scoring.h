@@ -1,4 +1,5 @@
-/* Oddball home markers, loose balls and possession time. Ball indices select objective slots 0 through 2. */
+/* The balls of an Oddball match: spawning one at its home marker, returning it there and scoring the time that a
+   player carries it. Ball indices select objective slots 0 through 2. */
 
 #ifndef TEAM_BALL_SCORING_H
 #define TEAM_BALL_SCORING_H
@@ -8,13 +9,15 @@ union point3f;
 /* Tells whether a ball has a home marker, and copies the marker's position if position is given. */
 bool __fastcall oddball_get_home_position(point3f *position, long ball_index);
 
-/* Spawning needs both the ball tag and a home marker. Register and announce the ball only if created. */
+/* Creates a ball at its home marker, then registers and announces it. Does nothing without the ball's tag or a
+   home marker. */
 void __fastcall oddball_spawn_ball(long ball_index);
 
-/* Skip missing balls. Return an unattached, uncarried ball in a cluster after 40 consecutive seconds
-   more than half a world unit from home or a fall below the kill plane.
-   Each second of possession can earn a point during an active round. Announce every fifth
-   uninterrupted interval even if the round prevents scoring. */
+/* Runs one tick of a ball: returns it home when it was lost, and scores the time that a player carries it.
+   A ball counts as lost after 40 consecutive seconds without a carrier more than half a world unit from home, or
+   when it falls below the kill plane, a height that the map sets. To be returned it must also be unattached, uncarried and in a cluster.
+   Each second of possession can earn a point during an active round. Every fifth uninterrupted second is
+   announced even if the round prevents scoring. Does nothing if the ball is missing. */
 void __stdcall oddball_update_ball(long ball_index);
 
 #endif

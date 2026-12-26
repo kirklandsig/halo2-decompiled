@@ -7,8 +7,10 @@
 #include "texture_cache_allocation_retry.h"
 #include "zlib_inflate_streams.h"
 
+/* The bytes of working memory that the texture cache lends for packing. */
 enum { k_zlib_compression_pool_size = 0x4b000 };
 
+/* Turns the bytes of a dword around, since the header holds the high byte first. */
 #define BYTE_SWAP_LONG(v) ((((v) & 0xff0000) | ((v) >> 16)) >> 8 | ((((v) << 16) | ((v) & 0xff00)) << 8))
 
 // The size check stays out of line to match the original's code.
@@ -27,9 +29,10 @@ dword zlib_block_get_unpacked_size(void *block, dword size)
 	return result;
 }
 
-/* Packs source into destination, which has room for capacity bytes. On success compressed_size includes
-   the four bytes of the header. Fails if the pool is unavailable or the result does not fit.
-   A failed packing attempt leaves the header in place and compressed_size set to the remaining capacity. */
+/* Packs source into destination, which has room for capacity bytes. On success returns true, and compressed_size
+   includes the four bytes of the header. If the header does not fit or the pool is unavailable, returns false
+   without writing anything. If zlib cannot finish packing, returns false with the header in place and
+   compressed_size set to the capacity behind the header. */
 // @retail 0x1995a0
 bool zlib_block_compress(byte const *source, dword source_size, byte *destination, long *compressed_size,
 	dword capacity, long level)

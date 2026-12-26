@@ -9,7 +9,8 @@
 #include "ui_definition_lookups.h"
 #include "localized_string_tables.h"
 
-/* Each subtitle type maps to a handle in the subtitle string list. */
+/* Each subtitle type maps to a handle in the subtitle string list. The handles in the table below stay numbers,
+   because only the strings in the map files tell what they say. */
 struct s_subtitle_string
 {
 	long type;
@@ -22,9 +23,9 @@ enum
 	k_ui_subtitle_count = 23
 };
 
-/* Copies subtitle types 0 through 22 into a buffer of 256 UTF-16 code units. Type 0 looks up handle 0.
-   A missing handle gives empty text. An out-of-range type, missing UI globals, a missing string list
-   or an unloaded language table leaves the buffer unchanged. */
+/* Copies the text of one subtitle type into a buffer of 256 UTF-16 code units. The types run from 0 through 22,
+   and type 0 looks up handle 0. A missing handle gives empty text. An out-of-range type, missing UI globals,
+   a missing string list or an unloaded language table leaves the buffer unchanged. */
 // @retail 0x1496f6
 void ui_definition_get_subtitle_text(long subtitle_type, word *buffer)
 {

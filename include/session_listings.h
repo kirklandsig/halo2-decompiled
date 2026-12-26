@@ -11,32 +11,10 @@ class c_network_game_session;
 class c_session_state_matchmaking;
 
 struct s_session_owner;
+struct s_session_owner_view;
 
-/* The party listing reads the host's network and player limits from c_network_game_session. */
-struct s_listing_session_view
-{
-	byte unknown00[0x18];
-	long network_type; /* e_network_session_type */
-	byte unknown1c[0x1118 - 0x1c];
-	long player_count;
-	byte unknown111c[0x4994 - 0x111c];
-	long max_player_count;
-	byte unknown4998[0x741c - 0x4998];
-	long state; /* e_network_session_state */
-};
-
-/* The listing reads party_session through s_listing_session_view. s_session_owner_view
-   in party_and_match_sessions.h uses the full session type for all three sessions. */
-struct s_listing_owner_view
-{
-	long state;                          /* an e_session_manager_state */
-	byte unknown04[0x2c];
-	s_listing_session_view *party_session;
-	long joining_session;                /* Address of the session the party is joining. */
-	c_network_game_session *match_session;
-};
-
-/* The session manager keeps one listing per advertised session. Task indices are NONE while idle.
+/* The session manager keeps one listing per advertised session. The methods here describe the party
+   unless c_match_listing or c_party_listing overrides them. Task indices are NONE while idle.
    All four times use the network clock in milliseconds. Zero allows an immediate first attempt. */
 class c_session_listing
 {
@@ -50,8 +28,10 @@ public:
 	/* Follow online tasks, publish changes and refresh the reply to probes from other machines. */
 	virtual void update();
 
-	/* The party puts its free places in available_slot_count and leaves the public and private counts zero.
-	   Bit zero of party_size_mask admits one player, bit one admits two, and so on. */
+	/* Fills out with the properties that other machines can search for. The party gives only its free places,
+	   in available_slot_count, and the party sizes that fit. The match adds its public places and players,
+	   its playlist and its players' levels. Bit zero of party_size_mask admits one player, bit one admits two,
+	   and so on. */
 	virtual void fill_properties(s_session_listing_properties *out);
 
 	/* Minimum milliseconds between changes to the listed properties. The first update and changes
@@ -67,7 +47,7 @@ public:
 	/* A signed-in host can list a party once the manager has a session, unless the game is offline. */
 	virtual bool should_advertise();
 
-	s_listing_owner_view *source;
+	s_session_owner_view *source;      /* The session manager's state and its three sessions. */
 	bool is_initialized;
 	bool is_online;                    /* The online logon is connected. */
 	bool is_active;                    /* This machine has registered the listing's key with the transport. */
@@ -87,7 +67,8 @@ public:
 	s_online_match_session_info info;
 };
 
-/* The match listing includes the hopper and player levels while the host gathers players. */
+/* The match listing advertises the match while the host gathers players. It includes the players' levels
+   and the index of the hopper, as the code calls a matchmaking playlist. */
 class c_match_listing : public c_session_listing
 {
 public:

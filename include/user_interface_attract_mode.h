@@ -6,8 +6,9 @@
 
 enum { k_movie_path_length = 256 };
 
-/* On Press Start or the main menu, count idle time from the later of the last input and timer reset.
-   Disable menu music for the configured silence interval before the movie is due.
+/* Returns true when the attract movie is due on Press Start or the main menu.
+   Idle time starts at the later of the last input and the last timer reset. For the configured silence interval
+   before the movie is due, the check asks for silence, and the music player decides when to stop its loop.
    Map copying, an open movie or a party this machine has yet to start leaving blocks the check. */
 bool __fastcall attract_movie_due(void);
 

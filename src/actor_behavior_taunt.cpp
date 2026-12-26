@@ -62,7 +62,7 @@ short __stdcall actor_behavior_taunt_priority(long actor_index);
 short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bool candidate_slot);
 bool __stdcall actor_behavior_taunt_start(long actor_index, s_slot *slot);
 
-s_slot_handler_2 g_actor_behavior_taunt =
+s_slot_action_handler g_actor_behavior_taunt =
 {
 	{
 		_behavior_taunt, _slot_with_callbacks, NONE, k_initial_decision_stamp, 0,
@@ -74,7 +74,7 @@ s_slot_handler_2 g_actor_behavior_taunt =
 
 short g_actor_behavior_choose_weapon_done = NONE;
 short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *slot);
-s_slot_handler_0 g_actor_behavior_choose_weapon =
+s_slot_trigger_handler g_actor_behavior_choose_weapon =
 {
 	_behavior_choose_weapon, _slot_trigger, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0,
 	actor_behavior_choose_weapon_trigger

@@ -8,10 +8,12 @@
 
 struct transform4x3f;
 
-/* Reads event_duration_ticks and node_index as signed shorts. An event lasting at most one tick requests three
-   random throws. Longer events request one creature facing along the effect. An invalid source node
-   or missing swarm leaves the slot untouched. The last creature added goes to the front of the chain
-   and gets a new forward velocity at a random speed within the limits in world units per second. */
+/* Creates a swarm for an effect and saves in the slot where the effect launches creatures and how fast.
+   Only the low 16 bits of event_duration_ticks and node_index count, as signed shorts. An event lasting at
+   most one tick requests three random throws. Longer events request one creature facing along the effect.
+   An invalid source node or missing swarm leaves the slot untouched. The last creature added goes to the
+   front of the chain and gets a new forward velocity at a random speed within the limits in world units
+   per second. */
 void __stdcall swarm_initialize_spawn_slot(
 	long character_index, long event_duration_ticks, long source_object_index, long node_index, real minimum_speed,
 	real maximum_speed, transform4x3f const *matrix, short slot_index);

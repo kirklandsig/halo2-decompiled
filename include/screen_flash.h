@@ -14,11 +14,12 @@ struct s_screen_flash_color
 	vector3f rgb;
 };
 
-/* A flash sent to a local camera. The fade follows curve_evaluate_transition. */
+/* A flash sent to a local camera. The type selects how the color blends with the picture, through
+   g_camera_effects_flash_type_table. Type 0 is no flash. The fade follows curve_evaluate_transition. */
 struct s_screen_flash_request
 {
 	short type;
-	short priority;
+	short priority; /* A request is dropped while a flash of higher priority outlasts it. */
 	real duration;  /* Seconds on request, ticks in the active flash. */
 	short curve;
 	byte unknown0a[2];

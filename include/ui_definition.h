@@ -52,8 +52,9 @@ CHECK_OFFSET(s_user_interface_shared_globals, game_variant_settings.tag_index, 0
 /* Return the shared globals, or NULL if no scenario is loaded or the mode has no tag. */
 s_user_interface_shared_globals *ui_mode_definition_get(void);
 
-/* Requires shared UI globals and a playable e_saved_game_type. Start with its preset and apply the
-   map's overrides. If validation changes any setting, replace the whole variant with Slayer defaults. */
+/* Builds the default variant for a saved game type from its preset and the map's overrides. Requires shared UI
+   globals and a playable e_saved_game_type. If validation changes any setting, the whole variant reverts to
+   the Slayer defaults. */
 void ui_game_variant_build_default(s_game_variant *variant, long saved_game_type);
 
 /* Gets the user interface globals tag that the shared globals name, or null. */

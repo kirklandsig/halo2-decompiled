@@ -1,5 +1,6 @@
-/* The host marks changes to game rules, scores and breakable surfaces. It reports pickups and projectile
-   effects. Clients request actions for their own units. Both sides report weapon and vehicle actions. */
+/* These functions tell the other machines of a distributed game what happens on this one. The host marks changes to
+   game rules, scores and breakable surfaces. It reports pickups and projectile effects. Clients request
+   actions for their own units. Both sides report weapon and vehicle actions. */
 
 #ifndef SIMULATION_EVENT_SENDERS_H
 #define SIMULATION_EVENT_SENDERS_H
@@ -29,7 +30,8 @@ void __stdcall game_engine_globals_mark_changed(dword mask);
 /* Marks parts of the game engine state of a player as changed, so that the host sends them. */
 void __stdcall game_engine_player_mark_changed(short player_slot, dword mask);
 
-/* The host marks the group containing the surface. An instance of NONE means the structure itself. */
+/* Marks a breakable surface as changed, so that the host sends the state of its group. An instance of NONE means
+   the structure itself. */
 void __fastcall breakable_surface_mark_changed(long breakable_index, long instance_index);
 
 /* Asks the host to let the unit of a local player turn a vehicle over. */
@@ -44,16 +46,17 @@ void __fastcall simulation_event_request_player_boot(long betrayer_index, long v
 /* Asks the host to let the unit of a local player enter a seat of a vehicle. */
 void __fastcall simulation_event_request_vehicle_entry(long unit_index, long vehicle_index, short seat_index);
 
-/* trick selects no trick (0), a left roll (1), a right roll (2) or a loop (3).
-   The controlling client sends it to the host, which excludes that machine when forwarding.
+/* Reports a vehicle's trick from the controlling client to the host and from the host to the other clients.
+   trick is none (0), a left roll (1), a right roll (2) or a loop (3).
    A vehicle without a controlling player of its own uses the driver's player. */
 void __stdcall simulation_event_send_vehicle_trick(long vehicle_index, long trick);
 
 /* Asks the host to let the unit of a local player leave its seat. */
 void __fastcall simulation_event_request_vehicle_exit(long unit_index);
 
-/* The host notifies only the controlling player of a blocked teleporter or a pickup.
-   A missing unit or player suppresses the message. Pickups also require an item definition. */
+/* Tells the unit's controlling player that a teleporter is blocked. This message and the pickups below go from the
+   host to that player's machine alone. A missing unit or player suppresses them, and so does a pickup without
+   an item definition. */
 void __fastcall simulation_event_send_teleporter_blocked(long unit_index);
 
 /* Reports a weapon pickup to the controlling player. */
@@ -65,8 +68,8 @@ void __fastcall simulation_event_send_pickup_grenade(long unit_index, long defin
 /* Reports a powerup pickup to the controlling player. */
 void __fastcall simulation_event_send_pickup_powerup(long unit_index, long definition_index);
 
-/* A local player requests a weapon for the main hand (3) or offhand (5).
-   Modes 4 and 6 replace the weapon in the corresponding hand. */
+/* Asks the host to let the unit of a local player pick up a weapon. pickup_mode is _give_weapon_primary (3) or
+   _give_weapon_offhand (5) for a free hand. Modes 4 and 6 replace the weapon in the corresponding hand. */
 void __fastcall simulation_event_request_weapon_pickup(long unit_index, long weapon_index, short pickup_mode);
 
 /* The host reports the seat the unit is leaving. Both the vehicle and seat must still be set. */
@@ -75,7 +78,8 @@ void __fastcall simulation_event_send_vehicle_exit(long unit_index);
 /* The host reports boarding only while the unit has a vehicle and a seat. */
 void __stdcall simulation_event_send_vehicle_board(long unit_index);
 
-/* Sends the supplied grenade type, origin and direction if the local unit has a valid grenade selected. */
+/* Tells the host the type, origin and direction of a grenade that a local player's unit released. Sends nothing if
+   the unit has no valid grenade selected. */
 void __fastcall simulation_event_request_grenade_release(
 	long unit_index, short grenade_type, point3f const *origin, vector3f const *direction);
 
@@ -97,15 +101,16 @@ void __fastcall simulation_event_send_pickup_ammunition(
 /* Reports a reload from the local client or from the host excluding the controlling player's machine. */
 void __fastcall simulation_event_send_weapon_reload(long unit_index);
 
-/* The host or the controlling client reports a normal strike (1) or a lunge (2).
+/* The host or the controlling client reports the start of a melee attack, a normal strike (1) or a lunge (2).
    target_index can be NONE. Damage travels in a separate event. */
 void __stdcall simulation_event_send_melee_start(long unit_index, long target_index, long strike_type);
 
 /* The host or the controlling client reports the start of a throw with the selected grenade type. */
 void __stdcall simulation_event_send_grenade_start(long unit_index);
 
-/* For a replicated projectile, the host sends its world position and facing. Flags select a
-   single detonation (1), combined detonation (2), material effects (4) and detonation sound (8).
+/* Sends the detonation effects of a projectile from the host, with its position and direction in the world. The
+   projectile needs an entity. flags are e_projectile_effect_flags: a single detonation, a combined one, material
+   effects and the detonation sound.
    Only k_material_effect_flag requires and sends both material and surface_normal. */
 void __stdcall simulation_event_send_projectile_effect(
 	long projectile_index, short *material, vector3f const *surface_normal, dword flags);
@@ -116,7 +121,7 @@ void __fastcall simulation_event_send_projectile_attached(
 	long projectile_index, long parent_index, point3f const *point, short node,
 	union s_world_location const *location);
 
-/* The host sends the damage origin and effect from the original damage event for a broken surface. The
+/* Reports from the host that a surface broke, with the damage effect and origin of the damage event. The
    direction is omitted only if its bytes match the zero vector or g_real_math_up3d. */
 void __fastcall simulation_event_send_surface_damage(
 	long instance_index, long breakable_index, long collision_surface_index, s_damage_event const *damage_event);

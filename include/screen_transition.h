@@ -1,4 +1,4 @@
-/* The campaign loading screen drives the transition with its loading bar.
+/* The animated picture of the campaign loading screen, which drives it with its loading bar.
    Without an external progress value, the renderer uses game time if the duration is positive. */
 
 #ifndef SCREEN_TRANSITION_H
@@ -31,7 +31,9 @@ struct s_transition_state
 	long progress_address; /* Zero uses the duration. The renderer clamps external progress to 0 through 1. */
 	long unknown08;
 	s_transition_scalar start; /* Game time in seconds at the start. */
-	s_transition_scalar threshold_time; /* Game seconds at first progress above 0.15, zero until then. */
+	/* Game time in seconds when smoothed progress first exceeds 0.15, zero until then. The turning layers of the
+	   picture start to spin at this time. */
+	s_transition_scalar threshold_time;
 	s_transition_scalar duration; /* Seconds. screen_transition_start sets this to zero, giving no timed progress. */
 };
 

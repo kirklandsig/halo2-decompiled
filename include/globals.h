@@ -266,8 +266,12 @@ struct s_current_game
 		long reset_time;  /* Seconds before a dropped flag or bomb returns home. */
 		struct
 		{
-			/* Ball count, seconds between hill moves, territory capture seconds or Juggernaut speed. */
-			short mode_setting;
+			union
+			{
+				/* Seconds between hill moves, territory capture seconds or Juggernaut speed. */
+				short mode_setting;
+				short ball_count;  /* In Oddball. */
+			};
 			short ball_carrier_damage;
 		};
 	};
@@ -960,7 +964,7 @@ struct s_scenario_netgame_equipment;
 struct s_squad_tree_group_definition;
 struct s_squad_placement_definition;
 struct s_squad_tree_squad_definition;
-struct s_candidate_block;
+struct s_scenario_firing_zone;
 struct s_hs_expression_node;
 struct s_hs_script;
 struct s_scenario_scripting_data;
@@ -1060,7 +1064,7 @@ struct s_loaded_scenario
 	union
 	{
 		byte *zones;
-		s_candidate_block *candidate_zones;
+		s_scenario_firing_zone *candidate_zones;
 	};
 	long ai_scene_count;
 	s_ai_scene *ai_scenes;

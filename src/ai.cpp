@@ -745,7 +745,7 @@ PRIVATE __forceinline s_squad_datum *ai_importance_squad_iterator_next(s_squad_p
 		{
 			squad = (s_squad_datum *)(records->data + records->size * index);
 			iterator->records.index = index;
-			iterator->records.datum_index = (squad->identifier << k_record_pool_salt_shift) | index;
+			iterator->records.datum_index = (squad->salt << k_record_pool_salt_shift) | index;
 		}
 		else
 		{

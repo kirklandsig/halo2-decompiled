@@ -66,7 +66,7 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 {
 	bool has_room = true;
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-	s_tag_element const *settings = actor_get_character_vehicle_entry(actor_index, object->definition_index);
+	s_character_vehicle_entry const *settings = actor_get_character_vehicle_entry(actor_index, object->definition_index);
 	vector3f steered_direction = *direction;
 	real nearest_distance = g_real_math_highest_float;
 	*urgency_out = 0.0f;

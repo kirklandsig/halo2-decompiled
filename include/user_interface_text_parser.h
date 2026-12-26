@@ -164,7 +164,8 @@ void __fastcall parse_replace_private_use_characters(word *string, long count);
 
 /* Expands tokens and converts emoticons in a zero-terminated string. maximum_length is the buffer
    capacity in words, including the final zero. Skips changes that would exceed it.
-   Scans inserted text after its first character. An empty replacement skips the next character. */
+   Scans inserted text after its first character. An empty replacement skips the next character.
+   Replacing an emoticon reads one or two words past the terminator, so those must be readable. */
 void __fastcall parse_text_substitutions(word *string, long maximum_length);
 
 /* Copies up to 255 characters, expands them and writes back to the same 256-word buffer.

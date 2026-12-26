@@ -168,7 +168,7 @@ void hkWorld::havok_world_flush_deactivation_requests()
 s_havok_pair_filter_result c_havok_world_pair_filter::query_pair(
 	s_havok_pair_filter_collidable const *first, s_havok_pair_filter_collidable const *second) const
 {
-	return ((c_havok_pair_motion_filter const *)this)->havok_pair_has_immovable_body(first, second);
+	return ((c_havok_pair_motion_filter const *)this)->havok_pair_has_fixed_or_keyframed_body(first, second);
 }
 
 class c_havok_pending_body_reference

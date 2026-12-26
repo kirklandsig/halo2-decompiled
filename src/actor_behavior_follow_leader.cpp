@@ -212,7 +212,7 @@ void __stdcall actor_behavior_follow_update_controls(long actor_index, s_slot *s
 
 long g_actor_behavior_follow_mask = k_any_alert_on_foot_or_driver_mask;
 
-s_slot_handler_2 g_actor_behavior_follow_leader =
+s_slot_action_handler g_actor_behavior_follow_leader =
 {
 	{
 		_behavior_follow_leader, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,

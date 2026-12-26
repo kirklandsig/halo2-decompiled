@@ -203,7 +203,6 @@ enum
 	_object_cannot_die_bit = 14,
 	_unit_controlled_bit = 1,
 	_unit_alternate_camera_bit = 17,
-	_unit_exit_normal = 0,
 	_machine_one_sided_bit = 2,
 	_machine_override_lock_bit = 4,
 	_camera_shake_fade_out_bit = 1
@@ -4409,7 +4408,7 @@ void __stdcall hs_unit_request_exit(short function_index, long thread_index, boo
 				unit_request_by_type(unit_index, _unit_request_vehicle_exit);
 		}
 #if GAME_BUILD
-		unit_leave_seat_by_mode(campaign_script_partner(unit_index), _unit_exit_normal);
+		unit_leave_seat_by_mode(campaign_script_partner(unit_index), _seat_exit_normal);
 #endif
 		hs_thread_return_value(thread_index, 0);
 	}

@@ -129,7 +129,7 @@ struct s_visibility_query
 	/* masks of the found clusters that an item lies in, with a bit for each place in context */
 	dword entries[k_visibility_cluster_mask_limit][k_visible_cluster_limit / 32];
 	dword query_flags;  /* k_visibility_query_*_flag */
-	short frustum_count;
+	short camera_count;  /* cameras passed to visibility_query_begin */
 	byte unknown2a66[2];
 	point3f center;
 	real radius;  /* reach from center in world units */
@@ -143,9 +143,9 @@ struct s_visibility_query
 	s_visibility_query *filter;
 	s_visibility_query_sizes sizes;
 
-	/* Submit overlays first. Camouflage replaces the ordinary model draw. Function and camouflage
-	   overlays include attachments even if includes_children is false. Shield overlays and
-	   first-person models skip attachments. */
+	/* Submits an object's overlays, its models and what is attached to it. Camouflage replaces the ordinary model
+	   draw. Function and camouflage overlays include attachments even if includes_children is false. Shield overlays
+	   and first-person models skip attachments. */
 	void submit_object_with_children(s_object_render_request *entry, bool includes_children, bool is_overlay,
 		bool ignores_first_person);
 };

@@ -1,7 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* The screen builder combines the buttons and lists in a layout with the text and artwork in a
-   screen definition. On screens with dynamic panes, moving through a list changes the pane on display.
-   Start at c_ui_screen::build, at the end. */
+/* The screen builder combines the buttons and lists in a layout, which the screen's code supplies, with the text
+   and artwork in a screen definition from the interface tags. A definition divides the screen into panes. On
+   screens with dynamic panes, moving through a list changes the pane on display. Start at c_ui_screen::build,
+   at the end. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -56,6 +57,7 @@ c_label_widget_base *screen_add_text_widget(c_ui_screen *screen, long definition
 	return text;
 }
 
+// Adds an image to a screen or group from its definition.
 // @retail 0x22fa30
 c_ui_widget *widget_add_bitmap(c_ui_widget *parent, s_bitmap_block *definition)
 {
@@ -69,6 +71,7 @@ c_ui_widget *widget_add_bitmap(c_ui_widget *parent, s_bitmap_block *definition)
 	return bitmap;
 }
 
+// Adds a view of 3D models to a screen from its definition.
 // @retail 0x22fa5b
 c_ui_widget *widget_add_model(c_ui_widget *parent, s_model_block *definition)
 {
@@ -82,7 +85,8 @@ c_ui_widget *widget_add_model(c_ui_widget *parent, s_model_block *definition)
 	return model;
 }
 
-// Each copy of a group shares the same definition. Its index selects a cell in the group's grid.
+// Adds one cell of a grid of widget groups to the screen. All cells share the grid's definition, and
+// cell_index selects the place in the grid.
 // @retail 0x22fa7d
 c_widget_group *screen_add_widget_group(c_ui_screen *screen, long cell_index, s_widget_grid_block *definition)
 {
@@ -259,6 +263,7 @@ void screen_add_widget_set(c_ui_screen *screen, short set_index)
 	}
 }
 
+// Attaches the buttons or list of the current pane to the screen, then adds the pane's artwork and text.
 // New panes take buttons or a list from the layout. A rebuild can attach both.
 // @retail 0x22f6ca
 void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, bool rebuild)
@@ -350,7 +355,7 @@ void __stdcall screen_initialize_title(c_ui_screen *screen)
 	s_widget_bounds bounds;
 
 	title_text[0] = 0;
-	animation_index = screen->get_first_pane_value();
+	animation_index = screen->get_first_pane_animation_index();
 	color.alpha = 1.0f;
 	color.red = k_screen_label_gray;
 	color.green = k_screen_label_gray;
@@ -416,7 +421,7 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 {
 	s_ui_globals_definition *globals = ui_definition_get();
 	s_screen_definition *definition = screen_get_definition(screen);
-	short animation_index = screen->get_first_pane_value();
+	short animation_index = screen->get_first_pane_animation_index();
 	word subtitle_text[k_localized_text_capacity];
 	color4f color;
 	s_widget_bounds bounds;
@@ -471,7 +476,8 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 	screen->subtitle.layer = k_front_layer;
 }
 
-/* For multiple panes, the layout's container supplies a child screen for each pane in order.
+/* Builds the screen: the title and subtitle, then the panes, then the widgets that several screens share.
+   For multiple panes, the layout's container supplies a child screen for each pane in order.
    Without a container, a screen with dynamic panes starts on pane zero and lets its list choose
    which pane to show next. */
 // @retail 0x22f8df

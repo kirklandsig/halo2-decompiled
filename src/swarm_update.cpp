@@ -1,5 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-// Updates swarm movement and loss counts, and handles creatures that take over dead bipeds.
+// The tick of a swarm: swarm_update moves its creatures and forgets old losses. The other functions here
+// handle creatures that take over dead bipeds, and hand the velocity of a leap to the creature's object.
 
 #include "ai_object_iterators.h"
 #include "globals.h"
@@ -28,8 +29,8 @@ PRIVATE __forceinline s_handler_object_view *swarm_creature_iterator_advance(s_a
 	return object;
 }
 
-/* Clears the loss count once more than two seconds have passed since the last loss.
-   Three passes steer all creatures, add wander, then apply the resulting orientations. */
+/* Moves the creatures of an actor's swarm. Three passes steer all creatures, add wander, then apply the resulting
+   orientations. Before that it clears the loss count once more than two seconds have passed since the last loss. */
 // @retail 0x28f700
 void __stdcall swarm_update(long actor_index)
 {
@@ -62,9 +63,11 @@ void __stdcall swarm_update(long actor_index)
 	}
 }
 
-/* Revives the biped and tries to give it an actor in the swarm leader's squad.
+/* Revives the dead biped that a creature rides and tries to give it an actor in the swarm leader's squad.
    Consumes the creature even if actor creation fails.
-   Only a leader with a clump passes on its target observation. Cleanup eligibility is independent. */
+   If the leader belongs to a clump, a group of nearby actors of one team who share what they observe, the new
+   actor joins it and learns of the leader's target. With or without a clump, the new actor may be removed as
+   the leader may (is_cleanup_eligible). */
 // @retail 0x28fe50
 void __stdcall swarm_creature_convert_parent_unit(long object_index)
 {
@@ -122,8 +125,8 @@ enum
 	_creature_controller_swarm = 0
 };
 
-// Copies the creature's pending launch velocity from the swarm and clears the pending flag.
-// Returns false if the swarm does not control the creature or no velocity is waiting.
+// Hands out the velocity of the creature's pending leap, once.
+// Returns false if a swarm does not control the creature or no velocity is waiting.
 // @retail 0x211680
 bool creature_get_pending_launch_velocity(long object_index, point3f *velocity)
 {
@@ -136,9 +139,8 @@ bool creature_get_pending_launch_velocity(long object_index, point3f *velocity)
 	return result;
 }
 
-// When the animation ends, the swarm can revive the dead biped the creature rides
-// and try to give it an actor in the swarm leader's squad.
-// The swarm removes the creature even if actor creation fails.
+// Lets a swarm creature revive the dead biped that it rides when its animation has ended
+// (swarm_creature_convert_parent_unit).
 // @retail 0x2116c0
 void creature_on_animation_end(long object_index, long active_stance, long current_set)
 {

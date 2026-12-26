@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Starts the timer that keeps a sound from being played again too soon. It is in the permutation
-   history after the sound's permutation bits. sound_permutations.cpp counts it down. */
+/* Starts the timer that keeps a sound from being played again too soon. The timer lies in the permutation
+   history, which records the variations of a sound that have played, after the sound's own bits.
+   sound_permutations.cpp counts it down. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,20 +12,22 @@
 #include "sound_permutation_timing.h"
 #include "sound_permutation_selection.h"
 #include "bitset.h"
+#include "bit_vector.h"
 #include "sound_permutation_history.h"
 
 #define k_sound_cooldown_steps 31.0f
 
-// The timer occupies consecutive bits and can cross a word boundary.
+// Sets or clears one bit of the timer, which occupies consecutive bits and can cross a word boundary.
 // The macro keeps the bit write inline under inline_depth(0).
 #define TIMER_BIT_SET(vector, bit, value) \
-	((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : \
-		(((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))
+	((value) ? (((dword *)(vector))[(bit) >> k_bit_vector_dword_shift] |= (1 << ((bit) & k_bit_vector_dword_mask))) : \
+		(((dword *)(vector))[(bit) >> k_bit_vector_dword_shift] &= ~(1 << ((bit) & k_bit_vector_dword_mask))))
 
 #pragma inline_depth(0)
-/* A sound with one pitch range and separate history gets a five-bit timer. The requested time is
-   scaled to 31 steps over 1800 seconds and truncated. In campaign, sound_update_cooldowns subtracts
-   one step every 56.25 seconds of game time, rounded to ticks. */
+/* Sets a sound's five-bit replay timer. Returns true if the timer was stored, even as zero, and false for
+   NONE or a sound without exactly one pitch range and a place in the permutation history. The requested
+   time is limited to 0 through 1800 seconds, scaled to 31 steps and truncated. In campaign,
+   sound_update_cooldowns subtracts one step every 56.25 seconds of game time, rounded to ticks. */
 // @retail 0x20b450
 bool sound_set_cooldown(long definition_index, real seconds)
 {

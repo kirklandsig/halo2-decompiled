@@ -10,7 +10,7 @@ s_session_listings g_session_listings;
 
 static inline void session_listing_initialize(c_session_listing *listing, s_session_owner *owner, long security_key_index)
 {
-	listing->source = (s_listing_owner_view *)owner;
+	listing->source = (s_session_owner_view *)owner;
 	listing->is_active = false;
 	listing->create_task_index = NONE;
 	listing->last_create_time = 0;

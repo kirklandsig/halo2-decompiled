@@ -32,8 +32,7 @@ void global_preferences_get_lobby_difficulty(long *difficulty);
 /* These settings open separate screens defined in settings_and_options_screens.cpp. */
 void squad_settings_open_maps(s_controller_reference **controller);
 
-
-/* Setting IDs skip 5. The nine entries in the text table are packed consecutively. */
+/* What each row of the list changes. Setting IDs skip 5. The nine entries in the text table are packed consecutively. */
 enum e_squad_setting
 {
 	_squad_setting_map = 0,
@@ -47,7 +46,7 @@ enum e_squad_setting
 	_squad_setting_playlist
 };
 
-/* The three rows that switch lobby modes also use their list text as the description. */
+/* The texts of the rows in the list. The three rows that switch lobby modes use theirs as the description too. */
 enum
 {
 	_text_squad_setting_map = 0xa0005d3,
@@ -104,9 +103,21 @@ enum
 	_squad_picture_campaign = 7
 };
 
+/* The screen's own texts and its picture, by their numbers in the screen definition. */
+enum
+{
+	_squad_label_buttons = 1,
+	_squad_label_name,
+	_squad_label_description,
+	_squad_label_line,
+
+	_squad_image_picture = 4
+};
+
 enum
 {
 	k_squad_setting_count = 9,
+	k_squad_setting_pool_capacity = 10, /* room in the list for more than any mode of the lobby puts there */
 	k_visible_squad_setting_count = 7
 };
 
@@ -122,12 +133,14 @@ public:
 	virtual long get_item_count();
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
+	/* Runs when a row is chosen. item points to the datum index of its record. */
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[k_visible_squad_setting_count];
 	c_list_item_handler handler;
 };
 
+/* The screen with its list and the texts and the picture for the setting in focus. */
 class c_squad_settings_screen : public c_ui_screen
 {
 public:
@@ -145,7 +158,7 @@ public:
 
 long squad_settings_get_focused_item(c_squad_setting_list *list);
 
-// Creates the squad settings screen and hands it to its window.
+// Creates the squad settings screen, hands it to its window and returns it.
 // @retail 0x2bbacb
 c_ui_screen *__stdcall squad_settings_screen_load(s_screen_parameters *parameters)
 {
@@ -157,6 +170,7 @@ c_ui_screen *__stdcall squad_settings_screen_load(s_screen_parameters *parameter
 	return screen;
 }
 
+// Its request names the channel and window to open in and the controllers that may use it, one bit each in user_flags.
 // @retail 0x2bbb07
 c_squad_settings_screen::c_squad_settings_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(_screen_party_options, channel, window_slot, user_flags),
@@ -167,7 +181,7 @@ c_squad_settings_screen::c_squad_settings_screen(long channel, long window_slot,
 // @retail 0x2bbb3a deleting c_squad_settings_screen
 // @retail 0x2bbb58 destructor c_squad_settings_screen
 
-/* Builds the list and shows the privacy button hint unless the lobby is offline.
+/* Builds the screen with its list and shows which buttons work. X for privacy is among them unless the lobby is offline.
    The unused screen definition index is stored in a volatile variable to match the original's code. */
 // @retail 0x2bbb6d
 void c_squad_settings_screen::load(void *parameters)
@@ -186,7 +200,7 @@ void c_squad_settings_screen::load(void *parameters)
 	build(&layout);
 	focus_first_child(&list);
 	c_ui_widget::initialize();
-	text = (c_label_widget_base *)find_child(_ui_widget_label, 1, false);
+	text = (c_label_widget_base *)find_child(_ui_widget_label, _squad_label_buttons, false);
 	if (text)
 	{
 		if (session_lobby_is_offline())
@@ -200,6 +214,7 @@ void c_squad_settings_screen::load(void *parameters)
 	}
 }
 
+// Returns squad_settings_screen_load, with which the screen history can make this screen again.
 // @retail 0x2bb299
 screen_load_proc c_squad_settings_screen::get_load_proc()
 {
@@ -212,10 +227,10 @@ screen_load_proc c_squad_settings_screen::get_load_proc()
 void c_squad_settings_screen::update_tree()
 {
 	long setting = squad_settings_get_focused_item(&list);
-	c_label_widget_base *name_text = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
-	c_label_widget_base *description_text = (c_label_widget_base *)find_child(_ui_widget_label, 3, false);
-	c_label_widget_base *line_text = (c_label_widget_base *)find_child(_ui_widget_label, 4, false);
-	c_ui_image *bitmap = (c_ui_image *)find_child(_ui_widget_image, 4, false);
+	c_label_widget_base *name_text = (c_label_widget_base *)find_child(_ui_widget_label, _squad_label_name, false);
+	c_label_widget_base *description_text = (c_label_widget_base *)find_child(_ui_widget_label, _squad_label_description, false);
+	c_label_widget_base *line_text = (c_label_widget_base *)find_child(_ui_widget_label, _squad_label_line, false);
+	c_ui_image *bitmap = (c_ui_image *)find_child(_ui_widget_image, _squad_image_picture, false);
 	long name;
 	long description;
 	long line;
@@ -399,11 +414,13 @@ done:
 	c_ui_widget::update_tree();
 }
 
+// Opens the privacy setting when X is pressed, unless the lobby is offline. Returns whether the event was used.
 // @retail 0x2bbed0
 bool c_squad_settings_screen::handle_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button && event->param == _gamepad_button_x && !session_lobby_is_offline())
 	{
+		// The event stands in for the controller reference. Both begin with the same two fields.
 		squad_settings_open_privacy((s_controller_reference **)&event);
 		return true;
 	}
@@ -423,7 +440,7 @@ long squad_settings_get_focused_item(c_squad_setting_list *list)
 	return NONE;
 }
 
-/* Fills the list for the mode of the lobby. */
+/* Fills the list with the settings that go with the mode of the lobby. */
 // @retail 0x2bb4d2
 c_squad_setting_list::c_squad_setting_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -431,7 +448,7 @@ c_squad_setting_list::c_squad_setting_list(word user_flags) :
 {
 	long mode = session_lobby_get_mode();
 
-	data = user_interface_data_new("squad setting list", 10, sizeof(s_list_item_datum));
+	data = user_interface_data_new("squad setting list", k_squad_setting_pool_capacity, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	switch (mode)
 	{
@@ -470,13 +487,14 @@ c_squad_setting_list::c_squad_setting_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// Returns the number of rows on the screen, not the number of settings in the list.
 // @retail 0x2bb295
 long c_squad_setting_list::get_item_count()
 {
 	return k_visible_squad_setting_count;
 }
 
-/* Sets the text of an entry of the list. */
+/* Sets the text of a row to the name of its setting. The table pairs the settings with their texts. */
 // @retail 0x2bb74f
 void c_squad_setting_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -503,7 +521,7 @@ void c_squad_setting_list::bind_item_row(c_ui_widget *item, long unused)
 	list_item_set_table_text(this, item, table, 0, k_squad_setting_count);
 }
 
-/* Opens the rules that belong to the kind of game of the session's variant. */
+/* Opens the rules for the game type of the session's variant. Without a known type it does nothing. */
 // @retail 0x2bb978
 void squad_settings_open_variant_rules(s_controller_reference **controller)
 {
@@ -583,13 +601,16 @@ void __stdcall squad_settings_open_matchmaking(c_squad_setting_list *list, s_con
 	list->get_screen()->start_animation(_widget_animation_close);
 }
 
-/* Keep both entry points. Changing the playlist opens the same screen as switching to matchmaking. */
+/* Opens the matchmaking playlists and closes the screen, for a squad that is in matchmaking already.
+   squad_settings_open_matchmaking does the same. Both stand to match the original's code. */
 void __stdcall squad_settings_change_playlist(c_squad_setting_list *list, s_controller_reference **controller)
 {
 	playlist_listing_screen_open((*controller)->controller_index, true);
 	list->get_screen()->start_animation(_widget_animation_close);
 }
 
+// Opens the matchmaking playlists for a continue event. Every event then gets the usual handling of a list:
+// c_widget::handle_event calls c_ui_item_list::handle_event.
 // @retail 0x2bb7dd
 bool c_squad_setting_list::handle_event(s_widget_event *event)
 {
@@ -597,7 +618,7 @@ bool c_squad_setting_list::handle_event(s_widget_event *event)
 	{
 		squad_settings_open_matchmaking(this, (s_controller_reference **)&event);
 	}
-	return ((c_widget *)this)->c_widget::handle_event((s_widget_event *)event);
+	return ((c_widget *)this)->c_widget::handle_event(event);
 }
 
 /* Opens the screen of the chosen setting, or changes what the squad plays. */
@@ -606,7 +627,7 @@ void c_squad_setting_list::handle_item(s_controller_reference **controller, long
 {
 	if (*datum_index != NONE)
 	{
-		s_list_item_datum *datum = &((s_list_item_datum *)data->data)[*datum_index & 0xffff];
+		s_list_item_datum *datum = &((s_list_item_datum *)data->data)[*datum_index & k_record_pool_index_mask];
 
 		switch (datum->item)
 		{

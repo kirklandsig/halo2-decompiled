@@ -1,6 +1,8 @@
 // @flags /O1 /Gr
-// Finds the shared UI globals, UI globals and menu list skins for campaign, multiplayer or the main menu.
-// Also builds default game variants from the built-in presets and the scenario's variant settings.
+// Finds the tags that the menus are made from. Campaign, multiplayer and the main menu each have a shared globals
+// tag. It names the tag of the user interface globals, which in turn names the skins of the menu lists.
+// Also builds default game variants from the built-in presets and the variant settings of the shared globals.
+// Start at ui_mode_definition_get.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -44,7 +46,7 @@ s_user_interface_shared_globals *ui_mode_definition_get(void)
 
 			if (tag_index != NONE)
 			{
-				result = (s_user_interface_shared_globals *)g_tag_instances[tag_index & 0xffff].bytes;
+				result = (s_user_interface_shared_globals *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 			}
 		}
 	}
@@ -61,7 +63,7 @@ s_ui_globals_definition *ui_definition_get(void)
 	if (shared_globals && shared_globals->ui_definition.tag_index != NONE)
 	{
 		ui_definition =
-			(s_ui_globals_definition *)g_tag_instances[shared_globals->ui_definition.tag_index & 0xffff].bytes;
+			(s_ui_globals_definition *)g_tag_instances[shared_globals->ui_definition.tag_index & k_tag_index_mask].bytes;
 	}
 	return ui_definition;
 }
@@ -79,7 +81,7 @@ s_sprite_placement *ui_definition_get_skin(short index)
 		s_tag_reference_8 *skin = &ui_definition->skins[index];
 		if (skin->tag_index != NONE)
 		{
-			result = (s_sprite_placement *)g_tag_instances[skin->tag_index & 0xffff].bytes;
+			result = (s_sprite_placement *)g_tag_instances[skin->tag_index & k_tag_index_mask].bytes;
 		}
 	}
 	return result;
@@ -95,7 +97,8 @@ void ui_game_variant_build_default(s_game_variant *variant, long saved_game_type
 	long settings_tag_index = ui_mode_definition_get()->game_variant_settings.tag_index;
 	if (settings_tag_index != NONE)
 	{
-		s_game_variant_settings *settings = (s_game_variant_settings *)g_tag_instances[settings_tag_index & 0xffff].bytes;
+		s_game_variant_settings *settings =
+			(s_game_variant_settings *)g_tag_instances[settings_tag_index & k_tag_index_mask].bytes;
 		s_game_engine_default_settings *defaults =
 			&settings->engines[saved_game_type - (long)k_saved_game_file_first_variant_type];
 		for (long setting = 0; setting < defaults->setting_count; setting++)

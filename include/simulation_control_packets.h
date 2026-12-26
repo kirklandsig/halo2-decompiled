@@ -1,28 +1,14 @@
-/* Control packets carry movement, aim and weapon activity for players and actors. */
+/* These functions build and read the control packets of players and actors (characters run by the AI). A packet
+   carries movement, aim and weapon activity. Two functions report and apply the motion of the player's unit
+   or the vehicle it drives, which travels separately. */
 
 #ifndef SIMULATION_CONTROL_PACKETS_H
 #define SIMULATION_CONTROL_PACKETS_H
 
 #include "base_definitions.h"
-#include "layout_checks.h"
-
-/* The barrel tag determines whether a fire request needs a separate shot event. */
-struct s_control_barrel_definition
-{
-	union
-	{
-		dword flags;
-		byte flags_low;
-	};
-	byte unknown04[0x34 - 4];
-	short projectile_mode; /* _weapon_projectile_local lets the receiver fire from the controls */
-	byte unknown36[0xec - 0x36];
-};
-CHECK_OFFSET(s_control_barrel_definition, projectile_mode, 0x34);
-CHECK_SIZE(s_control_barrel_definition, 0xec);
 
 struct s_player_object_motion;
-struct s_object_relevance_source;
+struct s_object_aim_target;
 struct s_simulation_control_packet;
 struct s_unit_control_input;
 
@@ -30,27 +16,32 @@ struct s_unit_control_input;
    for other riders, a missing unit or an object without a received entity. */
 bool __fastcall simulation_player_get_motion(long player_index, s_player_object_motion *result);
 
-/* Clears trigger, dry fire and target data first, stopping there if object_index is NONE.
+/* Fills the packet's trigger, dry fire and aim target fields for both hands. A dry fire is a pull on an empty
+   weapon. Clears the fields first and stops there if object_index is NONE.
    Tries held weapons, vehicle weapons and mounted turrets in order, stopping at the first pair
    with either hand occupied. Reports charging or fire requests, consumes pending dry fires
    and takes the shared aim target from source for fire requests that need it. */
 void __fastcall simulation_control_read_weapon_triggers(
-	long object_index, s_object_relevance_source *source, s_simulation_control_packet *result);
+	long object_index, s_object_aim_target *source, s_simulation_control_packet *result);
 
-/* Reads an s_player_action. Starts with the unit's weapon set and zoom, or NONE for both if
-   object_index is NONE. Accepts requested slots only for a matching set identifier and a requested
-   zoom only if it differs from NONE. If both hands select the same slot, the offhand goes empty. */
+/* Builds a control packet from a player's action and the weapon activity of the player's unit. input_data is
+   an s_player_action. Starts with the unit's weapon set and zoom, or NONE for both if object_index is NONE.
+   Accepts requested slots only for a matching set identifier and a requested zoom only if it differs
+   from NONE. If both hands select the same slot, the offhand goes empty.
+   Reading the weapons clears their pending dry fire flags. */
 void __fastcall simulation_control_from_player_action(
 	s_simulation_control_packet *output, const byte *input_data, long object_index);
 
-/* The actor uses the same transmitted direction for facing, aiming and looking. The packet carries no
+/* Rebuilds an actor's unit controls from a control packet.
+   The actor uses the same transmitted direction for facing, aiming and looking. The packet carries no
    vertical throttle, so the unit receives zero on that axis. The actor ignores dry fire and motion
    sensor flags. An aim target needs a positive strength and a local object for its entity. */
 void __fastcall simulation_control_to_actor_state(
 	const s_simulation_control_packet *input, s_unit_control_input *state);
 
-/* The update applies to the player's living unit or the vehicle it drives. The object must have no parent.
-   Ignores position errors greater than 2 world units for a biped or 5 for a vehicle. */
+/* Corrects the player's living unit or the vehicle it drives to the motion that the player's machine reported.
+   The object must have no parent. Drops a report that is off by more than 2 world units for a biped or 5 for
+   a vehicle. */
 void __fastcall simulation_player_apply_motion(long player_index, s_player_object_motion *motion);
 
 #endif

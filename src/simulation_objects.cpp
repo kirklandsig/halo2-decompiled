@@ -1,7 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* Links game objects to their simulation entities in a network game. Reads and writes object creation and
-   state, smooths motion, assigns players and actor slots to units, and creates entities for game engine
-   globals and breakable surfaces. Start at simulation_object_create_entities. */
+/* Links game objects to their simulation entities in a network game. An entity is what the network game keeps for an object
+   that every machine has a copy of. Reads and writes object creation and state, smooths motion, assigns players and actor
+   slots to units, and creates entities for game engine globals and breakable surfaces.
+   Start at simulation_object_create_entities for how the host announces an object, at simulation_object_write_update and
+   simulation_object_read_update for the changes that travel afterwards, and at simulation_object_update_smoothing for how a
+   machine hides the jump when a position is corrected. */
 
 #include "items.h"
 #include "simulation_types.h"
@@ -74,6 +77,7 @@ enum
 	k_real_exponent_mask = 0x7f800000
 };
 
+// The ranges of the numbers that an update sends as small integers. A factor turns the value above its minimum into a code.
 #define k_object_scale_limit 10.0f
 #define k_object_scale_factor 12.7f
 #define k_body_vitality_minimum -1.0f
@@ -86,11 +90,12 @@ enum
 	k_object_smoothing_active = 1,
 	k_smooth_position = 1,
 	k_smooth_orientation = 2,
-	_unit_hit_lethal_region_bit = 27,
 	_unit_smooth_acceleration_bit = 28,
 	k_unit_smooth_acceleration = 1 << _unit_smooth_acceleration_bit
 };
 
+// Each tick a smoothed pose keeps the saved weight of where it was and takes the current weight of the object's own pose.
+// Within the snap distance (world units) or angle (radians) it takes the object's own.
 #define k_position_snap_distance 0.05f
 #define k_saved_position_weight 0.55f
 #define k_current_position_weight 0.45f
@@ -144,7 +149,7 @@ bool simulation_object_build_initial_state(s_entity_info const *info, s_simulati
 	bool result = false;
 	if (cache_tag_get_in_group(_tag_code_object, info->definition_index))
 	{
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[info->definition_index & 0xffff].bytes;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[info->definition_index & k_tag_index_mask].bytes;
 		state->position = *g_real_math_origin3d;
 		state->forward = *g_real_math_forward3d;
 		state->up = *g_real_math_up3d;
@@ -177,7 +182,7 @@ bool simulation_object_build_initial_state(s_entity_info const *info, s_simulati
 		long model_index = definition->model_tag_index;
 		if (model_index != NONE)
 		{
-			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 			if (model->damage_info_count > 0)
 			{
 				s_damage_info *settings = model->damage_info;
@@ -195,8 +200,8 @@ bool simulation_object_build_initial_state(s_entity_info const *info, s_simulati
 	return result;
 }
 
-/* Finds the entity that an index stands for, or null when the index is stale and the entry is empty or
-   holds another entity. */
+/* Finds the entity that an identifier (entity_index) stands for, or null when it is stale because the slot is empty or
+   holds another entity by now. */
 s_simulation_entity *simulation_entity_try_get(c_simulation_entity_database *table, long entity_index)
 {
 	s_simulation_entity *result = 0;
@@ -205,7 +210,7 @@ s_simulation_entity *simulation_entity_try_get(c_simulation_entity_database *tab
 	return result;
 }
 
-// Returns the object's simulation entity index if this machine currently owns it, or NONE.
+// Returns the identifier of the object's simulation entity if this machine currently owns it, or NONE.
 // Ownership can move to a new host.
 // @retail 0xa5930
 long simulation_object_get_owned_entity(long object_index)
@@ -227,7 +232,7 @@ long simulation_object_get_owned_entity(long object_index)
 // Declared noinline to match the original's code.
 __declspec(noinline) long simulation_object_get_received_entity(long index);
 
-// Return the entity only while another machine owns it.
+// Returns the identifier of the object's simulation entity while another machine owns it, or NONE.
 // @retail 0xa5980
 long simulation_object_get_received_entity(long object_index)
 {
@@ -265,16 +270,16 @@ void simulation_object_mark_changed(long object_index, dword mask)
 		simulation_entity_mark_changed(object->replication_entity_index, mask);
 }
 
-// Reads the smoothed motion (s_object_smoothing_state) stored with the entity, if available.
-// Both the host and the client keep this state in distributed games.
+// Reads the smoothed motion (s_object_smoothing_state) stored with an object's entity into block. Returns false if there is
+// none. Both the host and the client keep this state in distributed games.
 // @retail 0xa9820
-bool simulation_object_get_smoothing(long *block, long index)
+bool simulation_object_get_smoothing(long *block, long object_index)
 {
 	bool result = false;
 	if (((c_simulation_world_state *)g_simulation_shared_game)->state == _world_distributed_authority ||
 		((c_simulation_world_state *)g_simulation_shared_game)->state == _world_distributed_client)
 	{
-		s_object_common_datum *object = OBJECT_DATUM_AT(index);
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 		if (object->replication_entity_index != NONE)
 		{
 			s_simulation_entity *entity = &((c_simulation_world_state *)g_simulation_shared_game)->distribution->
@@ -293,12 +298,12 @@ bool simulation_object_get_smoothing(long *block, long index)
 
 // Stores the smoothed motion with the entity of an object.
 // @retail 0xa99f0
-void simulation_object_set_smoothing(long index, long *block)
+void simulation_object_set_smoothing(long object_index, long *block)
 {
 	if (((c_simulation_world_state *)g_simulation_shared_game)->state == _world_distributed_authority ||
 		((c_simulation_world_state *)g_simulation_shared_game)->state == _world_distributed_client)
 	{
-		s_object_common_datum *object = OBJECT_DATUM_AT(index);
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 		if (object->replication_entity_index != NONE)
 		{
 			s_simulation_entity *entity = &((c_simulation_world_state *)g_simulation_shared_game)->distribution->
@@ -324,13 +329,15 @@ struct s_object_smoothing_state
 };
 CHECK_SIZE(s_object_smoothing_state, 0x28);
 
+// Clears the flags, the position and the axes.
 PRIVATE inline void object_smoothing_state_clear(s_object_smoothing_state *state)
 {
 	state->flags = 0;
 	memset(&state->position, 0, sizeof(*state) - sizeof(state->flags));
 }
 
-// Stops smoothing the motion of an object, so that it is shown where it is.
+// Stops smoothing the motion of an object, so that it is shown where it is. Smoothing shows an object that the network has
+// moved on its way from the old place to the new one, while the game itself uses the new place at once.
 // @retail 0xa9640
 void simulation_object_clear_smoothing(long object_index)
 {
@@ -362,7 +369,7 @@ void simulation_object_smooth_from_position(long object_index, vector3f const *p
 	}
 }
 
-// Starts smoothing the turn from the supplied axes.
+// Starts smoothing the turn of an object from the given axes.
 // @retail 0xa9770
 void simulation_object_smooth_from_orientation(long object_index, vector3f const *forward, vector3f const *up)
 {
@@ -382,15 +389,15 @@ void simulation_object_smooth_from_orientation(long object_index, vector3f const
 // Gets the position to show an object at while it is smoothed; false when its own position is to be used, as
 // for every object with a parent.
 // @retail 0xa98b0
-bool simulation_object_get_smoothed_position(long index, vector3f *position)
+bool simulation_object_get_smoothed_position(long object_index, vector3f *position)
 {
-	s_object_common_datum *object = OBJECT_DATUM_AT(index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	bool result = false;
 	if (object->parent_index == NONE && (object->smoothing_flags & k_object_smoothing_active))
 	{
 		s_object_smoothing_state state;
 		object_smoothing_state_clear(&state);
-		if (simulation_object_get_smoothing((long *)&state, index) && (state.flags & k_smooth_position))
+		if (simulation_object_get_smoothing((long *)&state, object_index) && (state.flags & k_smooth_position))
 		{
 			*position = state.position;
 			result = true;
@@ -399,17 +406,18 @@ bool simulation_object_get_smoothed_position(long index, vector3f *position)
 	return result;
 }
 
-// Returns the smoothed axes if the object has a rotation correction and no parent.
+// Gets the axes to show an object with while its turn is smoothed. Returns false when its own axes are to be used, as for
+// every object with a parent.
 // @retail 0xa9940
-bool simulation_object_get_smoothed_orientation(long index, vector3f *forward, vector3f *up)
+bool simulation_object_get_smoothed_orientation(long object_index, vector3f *forward, vector3f *up)
 {
-	s_object_common_datum *object = OBJECT_DATUM_AT(index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	bool result = false;
 	if (object->parent_index == NONE && (object->smoothing_flags & k_object_smoothing_active))
 	{
 		s_object_smoothing_state state;
 		object_smoothing_state_clear(&state);
-		if (simulation_object_get_smoothing((long *)&state, index) && (state.flags & k_smooth_orientation))
+		if (simulation_object_get_smoothing((long *)&state, object_index) && (state.flags & k_smooth_orientation))
 		{
 			*forward = state.forward;
 			*up = state.up;
@@ -451,8 +459,9 @@ void simulation_unit_remove_player(long unit_index)
 	players_update_dead_flags();
 }
 
-// Marks a carried weapon's state on its unit for an update of the round counts and battery use.
-// Only the host (mode 5) gets past the tests, which are written this way to match the original's code.
+// Marks the round counts and battery use of a carried weapon as changed. They belong to the entity of the unit that carries
+// it. Only the host (_simulation_distributed_authority) gets past the tests, which are written this way to match the
+// original's code.
 // @retail 0xa7cd0
 void simulation_weapon_mark_ammunition_changed(long weapon_index)
 {
@@ -482,9 +491,9 @@ void simulation_weapon_mark_ammunition_changed(long weapon_index)
 // Moves the smoothed position 45 percent of the way to the true one. Within 0.05 world units it takes the
 // true position and ends. The repeated and volatile reads match the original's code.
 // @retail 0xa9a70
-void simulation_object_blend_position(long index, s_object_smoothing_state *state)
+void simulation_object_blend_position(long object_index, s_object_smoothing_state *state)
 {
-	s_object_common_datum *object = OBJECT_DATUM_AT(index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	struct
 	{
 		vector3f difference;
@@ -550,7 +559,7 @@ bool simulation_unit_get_controlling_player(long unit_index, long fallback_seat,
 }
 
 // Declared noinline to match the original's code.
-__declspec(noinline) bool simulation_unit_is_local_on_client(long index, long fallback_seat);
+__declspec(noinline) bool simulation_unit_is_local_on_client(long unit_or_player_index, long fallback_seat);
 
 // Tells whether this machine is a distributed client and one of its own players controls the unit. fallback_seat is as in
 // simulation_unit_get_controlling_player.
@@ -585,8 +594,9 @@ bool biped_skips_steering(long object_index)
 	return result;
 }
 
-// Adjusts the vehicle's saved ride position for position changes and the riders' for velocity changes.
-// Smooths the next rider update.
+// Keeps a network correction of a vehicle from counting as acceleration of the ride, which can throw riders out of their
+// seats. Moves the saved position from which it is measured: the vehicle's by the change of position, the riders' by the
+// change of velocity over one tick. Smooths the next rider update.
 // @retail 0xaa9e0
 void vehicle_discount_correction(long vehicle_index, point3f const *incoming_position, vector3f const *velocity)
 {
@@ -633,6 +643,7 @@ void vehicle_discount_correction(long vehicle_index, point3f const *incoming_pos
 	}
 }
 
+// Declared noinline to match the original's code.
 __declspec(noinline)
 // Tells whether this machine may create the object itself; a client may not if the host replicates its kind.
 // @retail 0xa7640
@@ -667,13 +678,13 @@ void simulation_object_release_entity(long object_index)
 	}
 }
 
-// Collects up to maximum objects and their entity types. Only an object added to the list leads to a
-// search of its variant children (object flag bit 26). Objects marked for deletion or already linked to
-// entities are skipped.
+// Lists an object and its variant children, up to maximum objects, with the type of entity that each needs. Variant children
+// are the objects that the model variant attaches to it, such as a turret. is_root is false for them. Only an object added
+// to the list leads to a search of its children. Objects marked for deletion or already linked to entities are skipped.
 // @retail 0xa7970
-void __stdcall simulation_object_gather_entity_types(long index, bool is_root, long maximum, long *count, long *types, long *objects)
+void __stdcall simulation_object_gather_entity_types(long object_index, bool is_root, long maximum, long *count, long *types, long *objects)
 {
-	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[index & k_object_pool_index_mask];
+	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 	s_object_common_datum *object = header->object;
 	if (!(header->flags & k_object_header_pending_deletion) && object->replication_entity_index == NONE)
 	{
@@ -681,7 +692,7 @@ void __stdcall simulation_object_gather_entity_types(long index, bool is_root, l
 		if (type != NONE && *count < maximum)
 		{
 			types[*count] = type;
-			objects[*count] = index;
+			objects[*count] = object_index;
 			++*count;
 			for (long child = object->first_child_index; child != NONE; child = object->next_sibling_index)
 			{
@@ -715,7 +726,7 @@ void game_engine_globals_create_entity()
 	}
 }
 
-// Creates the simulation entity for a group of breakable surfaces on the host and queues it for replication.
+// Creates the simulation entity for a group of breakable surfaces on the host and announces it. slot is the group's number.
 // @retail 0xa8e90
 void breakable_surface_group_create_entity(long slot)
 {
@@ -779,7 +790,8 @@ bool simulation_object_fill_placement(void *placement, s_entity_info *info, long
 	return result;
 }
 
-// Return the endpoints exactly, including codes above the last usable step.
+// Reads a number of the given width in bits and maps 0 to maximum evenly to lo to hi. Zero gives exactly lo. maximum and any
+// higher code give exactly hi.
 PRIVATE inline real read_object_scalar(s_bitstream *stream, long bits, long maximum, real lo, real hi)
 {
 	long value = bitstream_read_number(stream, bits);
@@ -793,14 +805,16 @@ PRIVATE inline real read_object_scalar(s_bitstream *stream, long bits, long maxi
 	return result;
 }
 
+// Tells whether a number is neither infinite nor NaN, which both have every exponent bit set.
 PRIVATE inline bool object_scalar_is_finite(real value)
 {
 	return (*(long *)&value & k_real_exponent_mask) != k_real_exponent_mask;
 }
 
-// Reads the fields in simulation_object_write_update order and sets their flags. Returns false on invalid
-// values or a short stream. Earlier writes stand. The joint count comes from the stream once and is reloaded from the state for
-// each of the two joint masks to match the original's code.
+// Reads an update of an object's state: the fields in simulation_object_write_update order, each after its presence bit, and
+// adds the flags of those present to read_flags. Returns false on invalid values or a short stream. Earlier writes stand.
+// The joint count comes from the stream once and is reloaded from the state for each of the two joint masks to match the
+// original's code.
 // @retail 0xa6d50
 bool simulation_object_read_update(dword *read_flags, long state_address, s_bitstream *stream, c_object_type_definition const *definition)
 {
@@ -808,7 +822,6 @@ bool simulation_object_read_update(dword *read_flags, long state_address, s_bits
 	dword *flags = read_flags;
 	s_simulation_object_state *state = (s_simulation_object_state *)state_address;
 
-	// The axes must be orthonormal.
 	if (bitstream_read_flag(stream))
 	{
 		state->dead = bitstream_read_flag(stream);
@@ -820,6 +833,8 @@ bool simulation_object_read_update(dword *read_flags, long state_address, s_bits
 		*flags |= k_object_position_flag;
 		result = vector3f_is_finite((vector3f *)&state->position) != false;
 	}
+
+	// The axes must be orthonormal: each of length one and at right angles.
 	if (bitstream_read_flag(stream))
 	{
 		bitstream_read_forward_and_up(stream, &state->forward, &state->up);
@@ -924,7 +939,8 @@ bool simulation_object_read_update(dword *read_flags, long state_address, s_bits
 	return false;
 }
 
-// The host creates and announces up to four entities for the object and its variant children together.
+// Creates the entities of an object and its variant children, up to four together, and announces them to the clients. Only
+// the distributed host gets past the tests of the mode.
 // @retail 0xa7870
 void __stdcall simulation_object_create_entities(long object_index)
 {
@@ -969,6 +985,7 @@ void __stdcall simulation_object_create_entities(long object_index)
 	}
 }
 
+// Writes a number as a code of the given width: its distance from minimum times multiplier, rounded.
 PRIVATE inline void write_object_scalar(s_bitstream *stream, real value, real minimum, real multiplier, long bits)
 {
 	bitstream_write_number(stream, real_to_long((value - minimum) * multiplier), bits);
@@ -1055,6 +1072,7 @@ bool simulation_object_write_update(long is_creation, long requested_flags, dwor
 	return result;
 }
 
+// Builds a rotation matrix from the two axes. The third, left, is the cross product of up and forward.
 PRIVATE inline void object_orientation_matrix(vector3f const *forward, vector3f const *up, matrix3x3 *matrix)
 {
 	vector3f *left = &matrix->left;
@@ -1065,13 +1083,13 @@ PRIVATE inline void object_orientation_matrix(vector3f const *forward, vector3f 
 	matrix->up = *up;
 }
 
-// Blends the saved and current quaternions with 35 percent weight on the current rotation, then normalizes.
+// Turns the smoothed axes 35 percent of the way to the true ones by blending the two rotations as quaternions.
 // The test compares each rotation's angle from the world axes. Smoothing ends unless the current angle
 // exceeds the saved angle by more than 0.0001 radians.
 // @retail 0xa9b40
-void simulation_object_blend_orientation(long index, s_object_smoothing_state *state)
+void simulation_object_blend_orientation(long object_index, s_object_smoothing_state *state)
 {
-	byte *object = (byte *)OBJECT_DATUM_AT(index);
+	byte *object = (byte *)OBJECT_DATUM_AT(object_index);
 	real saved_angle = 0.0f;
 	real current_angle = 0.0f;
 	matrix3x3 saved_matrix, current_matrix;
@@ -1111,8 +1129,8 @@ void simulation_object_blend_orientation(long index, s_object_smoothing_state *s
 	}
 }
 
-// Before physics, awake objects blend their saved position and axes toward the current ones.
-// Smoothing stops when both blends finish, the saved state is unavailable or the object has a parent.
+// Blends the saved position and axes that an object is shown with toward its current ones. Awake objects do it each tick
+// before physics. Smoothing stops when both blends finish, the saved state is unavailable or the object has a parent.
 // @retail 0xa9570
 void simulation_object_update_smoothing(long object_index)
 {
@@ -1148,7 +1166,8 @@ void simulation_object_update_smoothing(long object_index)
 	}
 }
 
-// Gives a unit without a player the simulation actor slot that the host named, if that slot is free.
+// Gives a unit without a player the simulation actor slot that the host named, if that slot is free, and asks to activate
+// the unit.
 // @retail 0xa9500
 bool simulation_unit_assign_actor_slot(long unit_index, long actor_slot_index)
 {
@@ -1171,7 +1190,7 @@ bool simulation_unit_assign_actor_slot(long unit_index, long actor_slot_index)
 }
 
 // Gives a new actor's unit the first free simulation actor slot on the host. Even if all slots are
-// taken, the host activates the unit and tries to create its entities.
+// taken, the host asks to activate the unit and tries to create its entities. A unit with a depleted body stays inactive.
 // @retail 0xa7b30
 void simulation_unit_begin_actor(long unit_index)
 {
@@ -1198,16 +1217,16 @@ void simulation_unit_begin_actor(long unit_index)
 	}
 }
 
-// If the object has an entity, unlinks it and requests deletion of the object. The entity survives but
-// becomes inactive in a replicated world.
+// Requests deletion of an object but keeps its entity, for when a client creates the object anew as the host describes it. In
+// a replicated world the entity is marked as having no object. Does nothing for an object without an entity.
 // @retail 0xa7ab0
-void simulation_object_delete_keep_entity(long index)
+void simulation_object_delete_keep_entity(long object_index)
 {
-	s_object_common_datum *object = OBJECT_DATUM_AT(index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	long identifier = object->replication_entity_index;
 	if (identifier != NONE)
 	{
-		object_dispatch_detach_simulation_entity(index);
+		object_dispatch_detach_simulation_entity(object_index);
 		object->replication_entity_index = NONE;
 		object->smoothing_flags = 0;
 		long state = ((c_simulation_world_state *)g_simulation_shared_game)->state;
@@ -1218,11 +1237,11 @@ void simulation_object_delete_keep_entity(long index)
 			entity->has_game_entity = false;
 			entity->object_index = NONE;
 		}
-		object_request_deletion(index);
+		object_request_deletion(object_index);
 	}
 }
 
-/* The definition at an index of the scenario's list of definitions that messages can name, or NONE. */
+/* Gives the definition at an index of the scenario's list of definitions that messages can name, or NONE. */
 PRIVATE inline long creation_definition_lookup(s_scenario_definition_list *scenario, long index)
 {
 	long result = NONE;

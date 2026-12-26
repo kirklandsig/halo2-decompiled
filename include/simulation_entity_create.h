@@ -1,5 +1,7 @@
-/* The host links objects to simulation entities and marks them for updates. Events use those links
-   to name the same objects on other machines. */
+/* The host links objects to simulation entities, the records that keep an object the same on all machines, and
+   marks them for updates. Events use those links to name the same objects on other machines.
+   Two helpers for any object are here too. One wakes an object and its parents, the other gets its
+   position in the world. */
 
 #ifndef SIMULATION_ENTITY_CREATE_H
 #define SIMULATION_ENTITY_CREATE_H
@@ -8,12 +10,14 @@
 
 union point3f;
 
-/* On the distributed host, creates an entity and returns its identifier or NONE on failure. object_index
-   is the group number for breakable surfaces and NONE for game engine globals. */
+/* On the distributed host, creates an entity and returns its identifier or NONE on failure. handler_index is
+   its e_simulation_entity_type. object_index is the group number for breakable surfaces and NONE for
+   game engine globals. */
 long __fastcall simulation_entity_new(long handler_index, long object_index);
 
-/* On the distributed host, reserves a chain for an object and its variant children, two to four
-   objects in all. Returns true and fills identifiers only if the whole chain succeeds.
+/* On the distributed host, reserves a chain (entities that are created and deleted together) for an object and
+   its variant children, two to four objects in all. Returns true and fills identifiers only if the whole
+   chain succeeds.
    The caller attaches the identifiers to the objects and captures their initial state. */
 bool __fastcall simulation_entities_new(
 	long *identifiers, long count, long const *handler_indices, long const *object_indices);
@@ -38,16 +42,17 @@ point3f *__fastcall object_get_world_position(long object_index, point3f *result
    and weapons get no entity. Scenery needs a model with damage regions or joints. */
 long __fastcall simulation_entity_type_from_definition(long tag_index, bool is_root);
 
-/* Both senders take the address of up to two object indices, a payload size in bytes and a timeout
+/* Queues an event of type (an e_simulation_event) for the other machines except, on the host, the one of the player.
+   A player of NONE or an unknown machine leaves every established view eligible.
+   Both senders take the address of up to two object indices, a payload size in bytes and a timeout
    in milliseconds or NONE. The host looks up owned entities and a client looks up received ones.
-   A missing first entity cancels the event. A missing second entity is allowed.
-   Only the host excludes the player's machine. NONE or an unknown machine leaves all views eligible. */
+   A missing first entity cancels the event. A missing second entity is allowed. */
 void __stdcall simulation_event_send_excluding_player(
 	long player_index, long type, long count, long object_indices, long size, void const *data,
 	long timeout);
 
-/* Only the distributed host sends to the player's machine. Skips the event if player_index is NONE
-   or the machine cannot be found. */
+/* Queues an event for the machine of one player. Only the distributed host does so. Skips the event if
+   player_index is NONE or the machine cannot be found. */
 void __stdcall simulation_event_send_to_player(
 	long player_index, long type, long count, long object_indices, long size, void const *data,
 	long timeout);

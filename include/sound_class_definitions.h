@@ -11,7 +11,7 @@
 enum
 {
 	k_sound_class_count = 54,
-	k_sound_class_tag_mask = 0xffff,
+	k_sound_class_tag_mask = 0xffff,	/* the low half of a tag index selects its entry in g_tag_instances */
 	/* in flags of s_sound_class_settings */
 	_sound_class_uses_separate_history_bit = 5,
 	_sound_class_fades_linearly_flag = 0x400
@@ -130,7 +130,8 @@ CHECK_OFFSET(s_sound_class_settings, obstruction_attenuation_scale, 0x50);
 CHECK_OFFSET(s_sound_class_settings, obstruction_rate, 0x54);
 CHECK_OFFSET(s_sound_class_settings, occlusion_rate, 0x58);
 
-/* Both lookups require a loaded sound classes tag and an index from 0 through k_sound_class_count - 1. */
+/* Both lookups return the settings of one sound class. They require a loaded sound classes tag and an
+   index from 0 through k_sound_class_count - 1. */
 static inline s_sound_class_settings *sound_class_definition_get(short index)
 {
 	s_sound_globals_head *header = g_globals_tag->sound_globals_present ? g_globals_tag->sound_globals_head : NULL;

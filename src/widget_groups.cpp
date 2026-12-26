@@ -1,5 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* Builds the bitmaps, texts, emblems and grids of widget groups that a screen's definition describes.
+   A widget is one element of a menu, and a group is what one cell of a grid or one row of a list holds.
    Start at c_widget_group::place near the end to see how a group is built in its cell.
    widget_group_apply_item fills it with such things as a player's name, colors, emblem and level icon. */
 
@@ -63,7 +64,7 @@ c_ui_image::c_ui_image(s_bitmap_block *definition) :
 	ui_preload_bitmap_group(this->definition->tag_index);
 	if (this->definition->tag_index != NONE)
 	{
-		s_bitmap_tag *loaded_group = (s_bitmap_tag *)g_tag_instances[this->definition->tag_index & 0xffff].bytes;
+		s_bitmap_tag *loaded_group = g_tag_instances[this->definition->tag_index & k_tag_index_mask].bitmap;
 		bool have_group = loaded_group != NULL;
 		group = loaded_group;
 		if (have_group)
@@ -111,6 +112,7 @@ bounds_done:
 	layer = definition->layer;
 }
 
+// Makes a widget that shows a model in the bounds of its definition.
 // @retail 0x2b0b5e
 c_ui_model_view::c_ui_model_view(s_model_block *definition) :
 	c_ui_widget(_ui_widget_model, 0),
@@ -201,12 +203,12 @@ void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds)
 	}
 	if ((short)(bounds->right - bounds->left) < 0 || (short)(bounds->top - bounds->bottom) < 0)
 	{
-		memset(bounds, 0, 4);
+		memset(bounds, 0, (long)offsetof(s_widget_bounds, bottom));
 	}
 }
 
-/* Adds an empty text to a group, for the parent's controller. A flag of the definition gives it room for 32
-   characters including the terminator. */
+/* Adds an empty text to a group, for the parent's controller, and returns it, or NULL without memory. A flag
+   of the definition limits its room to 32 characters including the terminator. */
 // @retail 0x2baeb1
 c_label_widget_base *widget_group_add_text(c_ui_widget *parent, long index, s_text_block *definition)
 {
@@ -230,7 +232,7 @@ c_label_widget_base *widget_group_add_text(c_ui_widget *parent, long index, s_te
 	return text;
 }
 
-// Creates an emblem widget from its definition and adds it to the parent.
+// Creates an emblem widget from its definition, adds it to the parent and returns it, or NULL without memory.
 // @retail 0x2baf38
 c_emblem_widget *widget_add_emblem(c_ui_widget *parent, s_emblem_block *definition)
 {
@@ -252,20 +254,20 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 	long tag_index = ((c_widget_group *)widget)->definition->tag_index;
 	if (tag_index != NONE)
 	{
-		s_widget_group_definition *definition = (s_widget_group_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_widget_group_definition *definition = (s_widget_group_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		long team_index = widget_item_get_team(item);
-		word *display_text = (word *)widget_item_record_text_pointer(item);
+		word *stored_text = (word *)widget_item_record_text_pointer(item);
 		s_player_appearance const *appearance = TEST_FIELD_BIT(item->has_appearance) ?
 			(s_player_appearance const *)item->appearance : NULL;
 		long text_id = widget_item_get_text_id(item);
-		word *text = TEST_FIELD_BIT(item->has_inline_text) ? (word *)item->inline_text : NULL;
+		word *inline_text = TEST_FIELD_BIT(item->has_inline_text) ? (word *)item->inline_text : NULL;
 		byte shows_placeholder = widget_item_shows_placeholder(item);
 		long range_index = widget_item_get_range(item);
 		long color_icon_frame = widget_item_get_color_icon_frame(item);
 		color3f colors[k_appearance_color_count];
 
-		/* With an appearance, default colors take precedence over the team color.
-		   Without one, start with white and use the team color first if available. */
+		/* The colors for the icons and the text. With an appearance, default colors take precedence over the
+		   team color. Without one, all are white except the first, which takes the team color if there is one. */
 		if (appearance)
 		{
 			player_get_appearance_colors((short)team_index, widget_item_uses_default_colors(item), appearance, colors);
@@ -355,7 +357,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 						break;
 					case _widget_role_item_text:
 						{
-							if (text_id == NONE && !text && !display_text)
+							if (text_id == NONE && !inline_text && !stored_text)
 							{
 								widget->is_visible = false;
 								break;
@@ -365,13 +367,13 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 							{
 								((c_label_widget_base *)widget)->widget_text_set_from_screen(text_id);
 							}
-							else if (text)
+							else if (inline_text)
 							{
-								widget->widget_get_text_buffer()->set_text(text);
+								widget->widget_get_text_buffer()->set_text(inline_text);
 							}
 							else
 							{
-								widget->widget_get_text_buffer()->set_text((word *)display_text);
+								widget->widget_get_text_buffer()->set_text((word *)stored_text);
 							}
 
 							/* Without an explicit text color, only the hue comes from the first color. */
@@ -504,7 +506,7 @@ void c_widget_group::place(short_point2d *origin)
 	if (definition->tag_index != NONE)
 	{
 		s_widget_group_definition *group =
-			(s_widget_group_definition *)g_tag_instances[definition->tag_index & 0xffff].bytes;
+			(s_widget_group_definition *)g_tag_instances[definition->tag_index & k_tag_index_mask].bytes;
 		long columns;
 		long rows;
 
@@ -557,7 +559,8 @@ void c_widget_group::place(short_point2d *origin)
 	}
 }
 
-// Creates the group for one cell of a grid, adds it to the parent and builds its widgets.
+// Creates the group for one cell of a grid, adds it to the parent and builds its widgets. Returns the group,
+// or NULL without memory.
 // @retail 0x2baf5d
 c_widget_group *widget_add_grid_group(c_ui_widget *parent, short_point2d *point, long index,
 	s_widget_grid_block *definition)

@@ -7,9 +7,9 @@
 enum { k_retreat_priority = 3 };
 
 struct s_actor_retreat_route;
-struct s_slot_handler_2;
+struct s_slot_action_handler;
 
-extern s_slot_handler_2 g_actor_behavior_retreat;
+extern s_slot_action_handler g_actor_behavior_retreat;
 
 /* True on arrival at the claimed position. Being inside its arrival radius also counts unless the actor still
    has clear or partial sight of the threat. */

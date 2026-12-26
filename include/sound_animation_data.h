@@ -43,9 +43,10 @@ struct s_sound_animation_state
 	byte const *data;
 };
 
-/* Requires a valid pitch range and available animation data. Returns a weight from 0 to 1,
-   or zero for a permutation outside the pitch range or an empty weight curve.
-   sample_index counts samples at 30 per second. It is narrowed to a signed short, then clamped. */
+/* Returns how strongly a unit follows the sound at one point of a permutation, a weight from 0 to 1. Zero for
+   a permutation outside the pitch range or an empty weight curve. sample_index counts samples at 30 per
+   second. It is narrowed to a signed short, then clamped. Requires a valid pitch range and available
+   animation data. */
 real sound_permutation_sample_weight(
 	long tag_index, short pitch_range_index, short permutation_index, long sample_index);
 

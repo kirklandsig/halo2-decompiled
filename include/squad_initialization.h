@@ -1,11 +1,15 @@
-/* Choose a squad's first order and refresh its activity after spawning, moving or transferring actors. */
+/* Brings a squad up to date after its actors spawn, move or change squads. */
 
 #ifndef SQUAD_INITIALIZATION_H
 #define SQUAD_INITIALIZATION_H
 
-/* On the first call initialize the parent group, then prefer a valid squad order over inheritance.
-   Every call refreshes this squad's BSP binding and statistics, checks activation for all
-   squads and unassigned actors, and regroups all AI clumps. */
+/* Chooses the squad's first order and updates its activity. The first call sets up the orders of the
+   parent group if that is still to do. A valid order of the squad's own in the scenario then takes
+   precedence over the group's.
+   Every call binds the squad to the loaded part of the level (the structure BSP) if one of its actors
+   can be active there, or to none, and recounts its statistics. It also wakes or suspends all squads and
+   unassigned actors, and sorts nearby actors of one team into clumps, which share what they notice
+   (ai_clumps.h). That can remove actors marked for cleanup. */
 void __fastcall squad_initialize_orders_and_activity(long squad_index);
 
 #endif

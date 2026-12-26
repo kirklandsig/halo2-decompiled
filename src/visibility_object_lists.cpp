@@ -10,14 +10,16 @@
 #include "visibility_query_record.h"
 #include "visibility_object_lists.h"
 
+// Returns the object with the given index.
 static inline s_object_common_datum *visibility_object_get(long object_index)
 {
-	return ((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].object;
+	return ((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 }
 
-/* With a model, only the selected object can keep its shadow flag. It can receive its own shadow when
-   receives_self_shadow is set.
-   Other objects can receive it if they have lightmap models or their type bit is set in type_mask.
+/* Narrows the lists of a query to one object that casts a shadow and to what can receive it.
+   With a model, only the selected object can keep its shadow flag. It can receive its own shadow when
+   receives_self_shadow is set. Other objects can receive it if they have lightmap models or their type bit is set in
+   type_mask.
    Clusters and geometry instances keep their lighting flags. */
 // @retail 0x165a20
 void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long object_index, bool receives_self_shadow,
@@ -26,7 +28,7 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 	if (object_index != NONE)
 	{
 		s_object_common_datum *object = visibility_object_get(object_index);
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 
 		if (definition->model_tag_index != NONE)
 		{
@@ -43,7 +45,7 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 
 					// A model tag can lack a render model. In that case clear every flag.
 					if (((s_model_tag_view *)g_tag_instances[
-						definition->model_tag_index & 0xffff].bytes)->render_model_index != NONE)
+						definition->model_tag_index & k_tag_index_mask].bytes)->render_model_index != NONE)
 					{
 						flags = list->entry_flags[(short)i];
 					}
@@ -88,7 +90,8 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 	}
 }
 
-// As in c_entry_list::add, leave the last slot free.
+// Appends an item without flags or a cluster mask. A full list drops it. As in c_entry_list::add the last slot stays
+// free.
 static inline void visibility_item_list_add(c_entry_list *list, long item_index)
 {
 	if (list->unsigned_count < list->maximum_count - 1)
@@ -101,8 +104,8 @@ static inline void visibility_item_list_add(c_entry_list *list, long item_index)
 	}
 }
 
-/* Append or replace each list for which the caller supplies lights or objects. A zero count leaves that
-   list alone even when append is false. Always clear the cluster and instance lists. */
+/* Appends lights and objects to the lists, or puts them in place of what is there if append is false. A zero count
+   leaves that list alone either way. Always clears the cluster and instance lists. */
 // @retail 0x165bc0
 void visibility_object_lists_add(long const *light_indices, long light_count, s_visibility_object_lists *lists,
 	long const *object_indices, long object_count, bool append)

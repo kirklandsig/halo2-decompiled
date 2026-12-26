@@ -69,7 +69,7 @@ void actor_vehicle_turn_toward(long actor_index, long object_index, real yaw_off
 	point2f const *desired_direction, vector3f *facing_out)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_tag_element const *limits = actor_get_character_vehicle_entry(actor_index, object_get(object_index)->tag_index);
+	s_character_vehicle_entry const *limits = actor_get_character_vehicle_entry(actor_index, object_get(object_index)->tag_index);
 	real desired_yaw = vector2f_signed_angle_between((vector2f const *)current_facing, (vector2f const *)desired_direction);
 	desired_yaw += yaw_offset;
 	if (limits->yaw_scale > 0.0f)
@@ -146,7 +146,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *object = object_get(object_index);
 	long tag_index = object->tag_index;
-	s_tag_element const *settings = actor_get_character_vehicle_entry(actor_index, tag_index);
+	s_character_vehicle_entry const *settings = actor_get_character_vehicle_entry(actor_index, tag_index);
 	bool should_jump = false;
 	bool has_next_direction = false;
 	bool is_last_waypoint = true;

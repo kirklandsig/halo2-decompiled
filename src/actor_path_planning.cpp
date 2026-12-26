@@ -156,7 +156,7 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 				request.type = _unit_request_perch_pose;
 				request.perch_pose.animation_variant = _unit_variant_0;
 				if (!firing_position_get_perch_target(actor->firing_position_reference,
-					&request.perch_pose.point, &request.perch_pose.vector))
+					&request.perch_pose.point, &request.perch_pose.facing))
 					goto request_failed;
 			}
 			else if (actor->goal_type == _goal_firing_position)
@@ -267,7 +267,7 @@ void actor_initialize_path_source(long actor_index, s_path_source *source)
 
 	if (actor->is_driver)
 	{
-		s_tag_element *vehicle_settings;
+		s_character_vehicle_entry *vehicle_settings;
 
 		vehicle_settings = actor_get_character_vehicle_entry(actor_index, moving_object_get(actor->vehicle_index)->tag_index);
 		object_index = actor->vehicle_index;

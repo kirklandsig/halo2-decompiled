@@ -369,7 +369,7 @@ short __stdcall actor_behavior_crouch_trigger(long actor_index, s_slot *slot)
 
 long g_actor_behavior_rally_range_trigger_mask = k_rally_trigger_states;
 
-s_slot_handler_0 g_actor_behavior_rally_range =
+s_slot_trigger_handler g_actor_behavior_rally_range =
 {
 	_behavior_rally_range, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_rally_range_trigger
 };
@@ -378,7 +378,7 @@ static c_slot_mask_initializer actor_rally_range_initialize_mask(
 
 long g_actor_behavior_rally_attention_trigger_mask = k_rally_trigger_states;
 
-s_slot_handler_0 g_actor_behavior_rally_attention =
+s_slot_trigger_handler g_actor_behavior_rally_attention =
 {
 	_behavior_rally_attention, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_rally_attention_trigger
 };
@@ -387,7 +387,7 @@ static c_slot_mask_initializer actor_rally_attention_initialize_mask(
 
 long g_actor_behavior_joint_rally_mask = k_any_alert_on_foot_or_driver_mask;
 
-s_slot_handler_2x g_actor_behavior_joint_rally =
+s_slot_joint_action_handler g_actor_behavior_joint_rally =
 {
 	{
 		{
@@ -413,7 +413,7 @@ s_slot_child g_actor_behavior_retreat_wait_child_table[] =
 
 long g_actor_behavior_retreat_wait_mask = k_alert_states_2_to_9;
 
-s_slot_handler_1 g_actor_behavior_retreat_wait =
+s_slot_group_handler g_actor_behavior_retreat_wait =
 {
 	{
 		_behavior_retreat_wait, _slot_group, 0, k_initial_decision_stamp, 0,
@@ -426,14 +426,14 @@ s_slot_handler_1 g_actor_behavior_retreat_wait =
 static c_slot_mask_initializer actor_retreat_wait_initialize_mask(
 	g_actor_behavior_retreat_wait.head.mask, g_actor_behavior_retreat_wait_mask);
 
-s_slot_handler_0 g_actor_behavior_squad_area_trigger =
+s_slot_trigger_handler g_actor_behavior_squad_area_trigger =
 {
 	_behavior_squad_area_trigger, _slot_trigger, -1, k_initial_decision_stamp, 0, actor_behavior_squad_area_trigger
 };
 
 long g_actor_behavior_crouch_trigger_mask = k_alert_on_foot_mask;
 
-s_slot_handler_0 g_actor_behavior_crouch_trigger =
+s_slot_trigger_handler g_actor_behavior_crouch_trigger =
 {
 	_behavior_crouch_trigger, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_crouch_trigger
 };
@@ -487,7 +487,7 @@ short __stdcall actor_behavior_infantry_grenade_trigger(long actor_index, s_slot
 
 long g_actor_behavior_infantry_grenade_trigger_mask = k_alert_on_foot_mask;
 
-s_slot_handler_0 g_actor_behavior_infantry_grenade =
+s_slot_trigger_handler g_actor_behavior_infantry_grenade =
 {
 	_behavior_infantry_grenade, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_infantry_grenade_trigger
 };
@@ -551,7 +551,7 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot 
 
 long g_actor_behavior_vehicle_grenade_trigger_mask = k_grenade_on_foot_mask;
 
-s_slot_handler_0 g_actor_behavior_vehicle_grenade =
+s_slot_trigger_handler g_actor_behavior_vehicle_grenade =
 {
 	_behavior_vehicle_grenade, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_vehicle_grenade_trigger
 };
@@ -691,7 +691,7 @@ s_slot_child g_actor_behavior_rally_child_table[] =
 // Alert states 2 to 9, on foot or in any seat. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_rally_mask = k_alert_states_2_to_9;
 
-s_slot_handler_1 g_actor_behavior_rally_group =
+s_slot_group_handler g_actor_behavior_rally_group =
 {
 	{
 		_behavior_rally, _slot_group, 0, k_initial_decision_stamp, 0,

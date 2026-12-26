@@ -97,10 +97,10 @@ enum
 #define k_enemy_exclusion_radius 3.75f
 #define k_settle_distance 1.25f
 
-extern s_slot_handler_1 g_actor_behavior_wait;
-extern s_slot_handler_2 g_actor_behavior_keep_distance;
-extern s_slot_handler_1 g_actor_behavior_default;
-extern s_slot_handler_2 g_actor_behavior_point_circuit;
+extern s_slot_group_handler g_actor_behavior_wait;
+extern s_slot_action_handler g_actor_behavior_keep_distance;
+extern s_slot_group_handler g_actor_behavior_default;
+extern s_slot_action_handler g_actor_behavior_point_circuit;
 
 /* The root's default children in the order they are tried. The actor's class can add or replace children.
    The console has the same table in its data, so only the game build needs it written out. */
@@ -136,7 +136,7 @@ s_slot_child g_actor_behavior_root_child_table[] =
 };
 #endif
 
-s_slot_handler_1 g_actor_behavior_root =
+s_slot_group_handler g_actor_behavior_root =
 {
 	{
 		_behavior_top, _slot_group, NONE, k_initial_decision_stamp, 0,
@@ -150,7 +150,7 @@ s_slot_handler_1 g_actor_behavior_root =
 #endif
 };
 
-s_slot_handler_2 g_actor_behavior_idle =
+s_slot_action_handler g_actor_behavior_idle =
 {
 	{
 		_behavior_at_rest, _slot_with_callbacks, NONE, k_initial_decision_stamp, 0,
@@ -435,7 +435,7 @@ void actor_behavior_current_tick(long actor_index)
 {
 	s_slot_owner_entry *owner = ACTOR_BEHAVIOR_OWNER(actor_index);
 	s_slot *slot = &owner->slots[owner->current];
-	s_slot_handler_2 *handler = (s_slot_handler_2 *)g_actor_behavior_handler_table[slot->type];
+	s_slot_action_handler *handler = (s_slot_action_handler *)g_actor_behavior_handler_table[slot->type];
 
 	if (handler->head.kind == _slot_with_callbacks && handler->on_behavior_tick)
 		handler->on_behavior_tick(actor_index, slot);
@@ -447,7 +447,7 @@ void actor_behavior_current_update_controls(long actor_index)
 {
 	s_slot_owner_entry *owner = ACTOR_BEHAVIOR_OWNER(actor_index);
 	s_slot *slot = &owner->slots[owner->current];
-	s_slot_handler_2 *handler = (s_slot_handler_2 *)g_actor_behavior_handler_table[slot->type];
+	s_slot_action_handler *handler = (s_slot_action_handler *)g_actor_behavior_handler_table[slot->type];
 
 	if (handler->head.kind == _slot_with_callbacks && handler->on_control_update)
 		handler->on_control_update(actor_index, slot);
@@ -477,7 +477,7 @@ s_slot_child g_actor_behavior_default_child_table[] =
 	{_behavior_hold_position, 0, _player_vehicle_timer, {0}, 0, 0, 0},
 };
 
-s_slot_handler_1 g_actor_behavior_default =
+s_slot_group_handler g_actor_behavior_default =
 {
 	{
 		_behavior_default, _slot_group, 0, k_initial_decision_stamp, 0,
@@ -679,7 +679,7 @@ short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot
 	return result;
 }
 
-s_slot_handler_2 g_actor_behavior_point_circuit =
+s_slot_action_handler g_actor_behavior_point_circuit =
 {
 	{
 		_behavior_point_circuit, _slot_with_callbacks, NONE, k_initial_decision_stamp, 0,
@@ -695,7 +695,7 @@ s_slot_child g_actor_behavior_wait_child_table[] =
 	{_behavior_at_rest, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-s_slot_handler_1 g_actor_behavior_wait =
+s_slot_group_handler g_actor_behavior_wait =
 {
 	{
 		_behavior_wait, _slot_group, 0, k_initial_decision_stamp, 0,
@@ -1053,7 +1053,7 @@ void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long 
 	}
 }
 
-s_slot_handler_2 g_actor_behavior_keep_distance =
+s_slot_action_handler g_actor_behavior_keep_distance =
 {
 	{
 		_behavior_keep_distance, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,

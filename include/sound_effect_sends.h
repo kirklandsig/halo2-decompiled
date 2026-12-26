@@ -30,22 +30,30 @@ struct s_sound_effect_settings
 	byte unknown30[0x10];
 };
 
-// Stereo sends need one entry per channel even when both use the same level.
-// use_alternate_mixbins routes the sound to the direct speakers.
+// Sets up the left, right and reverb sends and lists the mix bins (the device's 32 mixing buses) that a channel
+// plays into. These methods add to the list:
+//   add_effect_sends    the levels of the mix, either the direct or the split ones (use_split_sends)
+//   add_send            a single mix bin
+//   add_source_mixbins  the speakers and the mix bin that the sound chooses for itself
+//   add_sends           a gain of its own for each of the four speakers, and the reverb
+// channel_type is mono or stereo (e_sound_channel_type). Stereo needs one entry per channel in the list even
+// when both use the same level. rear is true with surround speakers. use_alternate_mixbins in the parameters
+// routes the sound to the direct speakers.
 class c_sound_effects
 {
 public:
 	virtual void initialize(s_sound_effect_settings *settings, s_sound_effect_buffers *buffers, bool rear);
 	// The driver calls this slot to dispose of the old effects before replacing them.
-	virtual void v1() {}
+	virtual void dispose() {}
+	// Sets the reverb, obstruction and occlusion, which the device calls I3DL2, and the filter of the sends.
 	virtual void set_i3dl2(s_sound_i3dl2_parameters *parameters, long unused);
-	virtual void add_effect_sends(s_sound_send_parameters *parameters, bool rear, long mode, s_mixbin_settings *mixbins);
-	virtual void add_send(long mixbin, long mode, s_decibels gain, s_mixbin_settings *mixbins);
-	virtual void add_source_mixbins(s_sound_mixbin_source *source, bool rear, long mode, s_mixbin_settings *mixbins);
-	virtual void add_sends(s_sound_send_parameters *parameters, long unused, long mode, s_mixbin_settings *mixbins);
+	virtual void add_effect_sends(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins);
+	virtual void add_send(long mixbin, long channel_type, s_decibels gain, s_mixbin_settings *mixbins);
+	virtual void add_source_mixbins(s_sound_mixbin_source *source, bool rear, long channel_type, s_mixbin_settings *mixbins);
+	virtual void add_sends(s_sound_send_parameters *parameters, long unused, long channel_type, s_mixbin_settings *mixbins);
 
-	void add_effect_sends_direct(s_sound_send_parameters *parameters, bool rear, long mode, s_mixbin_settings *mixbins);
-	void add_effect_sends_split(s_sound_send_parameters *parameters, bool rear, long mode, s_mixbin_settings *mixbins);
+	void add_effect_sends_direct(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins);
+	void add_effect_sends_split(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins);
 
 	s_sound_effect_settings m_settings;
 	s_sound_effect_buffers *m_buffers;

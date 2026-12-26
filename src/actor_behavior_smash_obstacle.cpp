@@ -67,7 +67,7 @@ bool actor_obstacle_side_is_clear(point3f const *origin, vector3f const *directi
 
 short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *slot);
 
-s_slot_handler_0 g_actor_behavior_smash_obstacle =
+s_slot_trigger_handler g_actor_behavior_smash_obstacle =
 {
 	_behavior_smash_obstacle, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_smash_obstacle_trigger
 };

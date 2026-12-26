@@ -1,5 +1,7 @@
-/* A unit plays its base pose on the animation state. Its animation control adds actions, weapon poses,
-   flinches, speech and movement from a vehicle. */
+/* The two animation blocks of a unit and questions about them. A unit plays its base pose on the animation state.
+   Its animation control adds actions, weapon poses, flinches, speech and movement from a vehicle.
+   The unit's graph is the tag that lists its animations. It finds one by a mode, such as crouched or flying,
+   a weapon class, a weapon type and a set, which names the action. */
 
 #ifndef UNIT_ANIMATION_ACCESS_H
 #define UNIT_ANIMATION_ACCESS_H
@@ -10,7 +12,8 @@
 #include "animation_playback_sampling.h"
 #include "layout_checks.h"
 
-/* The first two overlays play actions. The last plays a flinch or the default overlay. */
+/* The channels for overlays, animations that play on top of the base animation. The first two play actions, the
+   last a flinch or the default overlay. */
 enum
 {
 	_unit_overlay_action = 0,
@@ -23,7 +26,8 @@ enum
 	k_periodic_frame_countdown_limit = 7
 };
 
-/* The animation blocks start at byte offsets from the start of the unit. */
+/* The part of a unit that its animation uses. Both animation blocks start at byte offsets from the start of
+   the unit. */
 struct s_animated_unit
 {
 	long definition_index;
@@ -47,10 +51,11 @@ struct s_animated_unit_header
 	s_animated_unit *unit;
 };
 
-/* A sound adds the first frame of triggered_animation and up to twelve frames of periodic_animation
-   to the pose. At zero weight, countdown values 6 through 1 briefly show frame 17 of periodic_animation
-   if it exists. In unit_animation_layer_sampling.cpp, s_sound_animation_view splits out the index
-   and tag, and s_sound_animation_sample_tables starts at frames and reads both arrays as char. */
+/* The sound layer moves a unit's lips with its speech. A sound adds the first frame of triggered_animation and
+   up to twelve frames of periodic_animation to the pose. At zero weight, countdown values 6 through 1 briefly
+   show frame 17 of periodic_animation if it exists. In unit_animation_layer_sampling.cpp,
+   s_sound_animation_view splits out the index and tag, and s_sound_animation_sample_tables starts at frames
+   and reads both arrays as char. */
 struct s_unit_animation_periodic_layer
 {
 	c_animation_in_graph triggered_animation;
@@ -73,7 +78,7 @@ struct s_unit_animation_channel_blend
 	real rate; /* the part of the blend that a tick covers, 0 when no blend runs */
 	real progress; /* the ticks since the blend started */
 	real target_weight;
-	short channel; /* the channel to blend to, NONE to fade all of them out */
+	short channel; /* the channel to blend to, NONE to fade all of them out, 255 after they are cleared at once */
 	byte weights[k_unit_animation_blend_channel_count]; /* 128 for 1 */
 	byte unknown1f;
 };
@@ -133,24 +138,27 @@ CHECK_OFFSET(s_unit_animation_control, raised_aim_animation, 0xfc);
 CHECK_OFFSET(s_unit_animation_control, overlays, 0x118);
 CHECK_SIZE(s_unit_animation_control, 0x124);
 
+/* The unit at an object index, its two animation blocks, and the graph at a tag index. */
 #define ANIMATED_UNIT_GET(index) \
 	(((s_animated_unit_header *)g_object_headers->data)[(index) & k_record_pool_index_mask].unit)
 #define UNIT_ANIMATION_STATE(unit) ((s_animation_state *)((byte *)(unit) + (unit)->animation_state_offset))
 #define UNIT_ANIMATION_CONTROL(unit) ((s_unit_animation_control *)((byte *)(unit) + (unit)->control_offset))
 #define ANIMATION_GRAPH_OF(index) ((s_graph_tag *)g_tag_instances[(index) & k_animation_graph_index_mask].bytes)
 
-/* Blend to the named channel over seconds. The default name and unknown names fade out every channel. */
+/* Blends to the named channel over seconds. The default name and unknown names fade out every channel. */
 void unit_animation_channel_blend_set_by_name(long unit_index, long name, real weight, real seconds);
 
-/* Requires a periodic animation and either a sound layer weight of at least 0.0001 or a countdown of 1 to
-   6 ticks. At zero weight those ticks show frame 17 if it exists. */
+/* Tells whether the sound layer, which moves the lips with speech, is active. It needs a periodic animation and
+   either a layer weight of at least 0.0001 or a countdown of 1 to 6 ticks. At zero weight those ticks show
+   frame 17 if it exists. */
 bool __fastcall unit_animation_periodic_layer_active(long unit_index);
 
-/* Return the base animation's position and optionally its full duration in seconds.
+/* Returns the base animation's position and optionally its full duration in seconds.
    Both are zero without a clip. */
 real __fastcall unit_animation_get_elapsed_time(long unit_index, real *duration);
 
-/* Returns the time in seconds of the base animation's first primary event, or -1 if it has none. */
+/* Returns the time in seconds of the base animation's first primary event, which marks a moment such as a blow,
+   or -1 if it has none. */
 real __fastcall unit_animation_get_event_time(long unit_index);
 
 /* Tells whether a flinch is playing on the control's third channel. That channel also plays an overlay of
@@ -162,34 +170,37 @@ bool __fastcall unit_is_playing_hit_reaction(long unit_index);
    if there is no base clip. */
 bool __fastcall unit_animation_seek(long unit_index, real time, bool from_end);
 
-/* Compare the nearest whole frame to the primary or secondary event. Return _before_animation_event,
-   _animation_event_reached from the event frame onward, or _animation_event_absent without a clip or event. */
+/* Tells whether the base animation has reached its primary or secondary event, by the nearest whole frame. Returns
+   _before_animation_event, _animation_event_reached from the event frame onward, or _animation_event_absent
+   without a clip or event. */
 long __fastcall unit_animation_get_event_phase(long unit_index, bool primary);
 
-/* Unknown stances keep the current mode. crouched selects a crouch for the default and after-script stances.
-   After the first change, four requests for a different mode preload it while returning the current one.
-   Vertical movement and no_request skip this delay. */
+/* Chooses the animation mode for the unit's stance. Unknown stances keep the current mode. crouched selects a
+   crouch for the default and after-script stances. After the first change, four requests for a different mode
+   preload it while returning the current one. Vertical movement and no_request skip this delay. */
 long __fastcall unit_animation_mode_from_stance(long unit_index, bool crouched, bool no_request);
 
 /* Tells whether the unit's graph has an animation for a mode and set with the unit's weapon. */
 bool __fastcall unit_animation_has_action(long unit_index, long mode, long set);
 
-/* Look for an overlay with the current weapon. A missing current stance uses the default mode. */
+/* Tells whether the unit's graph has an overlay for a mode and set with the unit's weapon. For the current mode,
+   a unit without an active stance uses the default mode. */
 byte __fastcall unit_animation_has_overlay(long unit_index, long mode, long set);
 
-/* The weapon is supported if the graph supplies an idle animation for it. */
+/* Tells whether the unit can hold a weapon in a mode, which takes an idle animation for the weapon's class and
+   type. */
 byte __fastcall unit_animation_supports_weapon(long unit_index, long mode, long weapon_class, long weapon_type);
 
-/* Get the root matrix at frame zero. Both searches use the wildcard weapon type. any_weapon
-   selects the default weapon class instead of the unit's current class. lookup_flags are the
-   k_animation_set_* flags. Return false if the lookup finds no clip. */
+/* Gets the matrix of the root node at the first frame of the animation for a mode and set. The search uses the
+   default weapon type and the unit's weapon class, or with any_weapon the default class. lookup_flags are the
+   k_animation_set_* flags. Returns false if the lookup finds no clip. */
 bool __fastcall unit_animation_get_start_matrix(
 	long unit_index, long mode, long set, long lookup_flags, transform4x3f *matrix, bool any_weapon);
 
-/* Measure the requested base clip or, failing that, an overlay in the current stance. Both tick
-   outputs are required. The optional distances sum one movement value per frame, which can mix
-   axes and turns. Without a primary event, event_ticks is NONE and event_distance is zero.
-   A missing clip or an unfinished awake countdown returns false and leaves the outputs alone. */
+/* Gets the ticks to the primary event and to the end of the requested base clip or, failing that, of an overlay
+   in the current stance. Both tick outputs are required. The optional distances sum one movement value per
+   frame, which can mix axes and turns. Without a primary event, event_ticks is NONE and event_distance is
+   zero. A missing clip or an unfinished awake countdown returns false and leaves the outputs alone. */
 bool __fastcall unit_animation_get_timing(
 	long unit_index, long mode, long set, short *event_ticks, real *event_distance, short *duration_ticks,
 	real *total_distance);

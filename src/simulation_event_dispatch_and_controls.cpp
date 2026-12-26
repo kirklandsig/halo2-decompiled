@@ -1,7 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* The dispatcher routes each network event to the definition for its type. A separate channel carries
-   unit controls and motion between machines in a distributed game. The aim target helpers convert
-   between objects and entities for player controls and weapon fire. */
+/* The event dispatcher and the control channel of a distributed game. The dispatcher
+   (c_simulation_event_dispatcher) routes each network event to the definition for its type. The control channel
+   (c_control_replicator) carries unit controls and motion between machines. Its sending side starts at
+   list_candidates and its receiving side at read_blocks. The two aim target helpers convert between objects and
+   entities for player controls and weapon fire. simulation_world_actor_get_control gives the simulation the latest
+   controls of an actor. */
 
 #include "simulation_control.h"
 #include "simulation_controller_action.h"
@@ -26,6 +29,8 @@
 enum
 {
 	k_control_index_bits = 5,
+	/* Estimates for one control slot, in bits. The header is the bit before each block, the index and the bit
+	   that says whether a control follows. */
 	k_control_header_bits = 7,
 	k_control_header_and_input_bits = 0x39,
 	k_motion_estimate_bits = 0x71,
@@ -35,13 +40,15 @@ enum
 	k_control_item_count = 2
 };
 
+// Constructs the packet client and its channels. The slot header belongs to the view pool and stays as it is.
 // @retail 0x81590
 c_replication_view_storage::c_replication_view_storage()
 {
 }
 
-// Writes the pending control, motion or both for one index. The candidate stores the index in the
-// event node slot. If the write would leave fewer than reserved_bits, both parts stay pending.
+// Writes the pending control, motion or both for one control slot. The slot's index comes in the argument that
+// holds an event node for the event channel. If the write would leave fewer than reserved_bits, it is taken back
+// and both parts stay pending.
 // @retail 0x8b9e0
 void c_control_replicator::write_item(s_replication_event_node *control_slot, long entity_operation, long observers,
 	long key, s_bitstream *stream, long reserved_bits)
@@ -72,7 +79,7 @@ CHECK_OFFSET(c_simulation_world_state, state, 0x8);
 // Copies an aim target for sending, with its object replaced by the entity of the object. Leaves the result
 // as it is if there is no target or if it has no entity.
 // @retail 0x82ac0
-void simulation_aim_target_to_entity(s_object_relevance_source *source, s_aim_target_result *result)
+void simulation_aim_target_to_entity(s_object_aim_target *source, s_aim_target_result *result)
 {
 	if (source->primary_aim_strength > 0.0f || source->secondary_aim_strength > 0.0f)
 	{
@@ -81,14 +88,14 @@ void simulation_aim_target_to_entity(s_object_relevance_source *source, s_aim_ta
 		{
 			// A client knows the target by the entity it received from the authority.
 			long state = ((c_simulation_world_state *)g_simulation_shared_game)->state;
-			long mapped;
+			long entity_identifier;
 			if (state != _world_synchronous_client && state != _world_distributed_client)
-				mapped = simulation_object_get_owned_entity(index);
+				entity_identifier = simulation_object_get_owned_entity(index);
 			else
-				mapped = simulation_object_get_received_entity(index);
-			if (mapped != NONE)
+				entity_identifier = simulation_object_get_received_entity(index);
+			if (entity_identifier != NONE)
 			{
-				result->entity_identifier = mapped;
+				result->entity_identifier = entity_identifier;
 				result->marker_index = source->target_marker_index;
 				result->primary_strength = source->primary_aim_strength;
 				result->secondary_strength = source->secondary_aim_strength;
@@ -99,7 +106,8 @@ void simulation_aim_target_to_entity(s_object_relevance_source *source, s_aim_ta
 
 // Decodes the event into a new payload item. Events without data need no item.
 // The caller supplies room for one item. maximum_count is ignored.
-// Returns 0 on success, 2 if allocation fails or 3 if the type or data is invalid.
+// Returns _replication_read_ok, _replication_read_failed if allocation fails or _replication_read_bad_data if the type
+// or data is invalid.
 // @retail 0x8b110
 long c_simulation_event_dispatcher::decode_event(long event_type, long entity_references, long maximum_count,
 	long *count, s_replication_payload_item *items, void *stream)
@@ -185,6 +193,7 @@ void c_simulation_event_dispatcher::apply_event(long event_type, long entity_ref
 	}
 }
 
+// Has the event's definition write the event's data into the packet.
 // @retail 0x8b270
 void c_simulation_event_dispatcher::encode_event(long event_type, long data_size, long payload, long stream)
 {
@@ -224,19 +233,19 @@ void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event,
 	if (handler->applies_to_recipient(event, observers))
 	{
 		handler->estimate_bits(event, observers, estimated_bits);
-		s_simulation_event_settings *definition = &g_network_configuration.simulation_event_settings[event->type];
+		s_simulation_event_settings *settings = &g_network_configuration.simulation_event_settings[event->type];
 		real event_priority;
-		if (definition->fixed_priority > 0.0f)
+		if (settings->fixed_priority > 0.0f)
 		{
-			event_priority = definition->fixed_priority;
+			event_priority = settings->fixed_priority;
 		}
 		else
 		{
-			real difference = definition->maximum_priority - definition->minimum_priority;
+			real difference = settings->maximum_priority - settings->minimum_priority;
 			real fraction = 0.0f;
 			if (difference > 0.0f)
-				fraction = handler->relevance(event, observers, definition->maximum_distance_bits);
-			event_priority = fraction * difference + definition->minimum_priority;
+				fraction = handler->relevance(event, observers, settings->maximum_distance_bits);
+			event_priority = fraction * difference + settings->minimum_priority;
 		}
 		*priority = event_priority;
 		return;
@@ -290,9 +299,10 @@ bool c_control_replicator::has_pending_work()
 	return active_mask != 0 || pending_motion_mask != 0;
 }
 
-// Estimates 8 bits per pending index plus 50 for control and 113 for motion. Actual lengths can vary.
-// Motion alone and stale controls have fixed priorities. Other controls use the unit's relevance,
-// scaled according to whether its update interval has elapsed.
+// Lists up to max_count pending control slots, each with a priority and an estimate of its size in the packet.
+// Returns the number listed. The estimate is 8 bits for the slot's index and the bits around it, 50 more for control
+// and 113 more for motion. Actual lengths can vary. Motion alone and stale controls have fixed priorities.
+// Other controls use the unit's relevance, scaled according to whether its update interval has elapsed.
 // @retail 0x8b890
 long c_control_replicator::list_candidates(long observers, long max_count, void *entries)
 {
@@ -364,14 +374,15 @@ void c_control_replicator::apply_block(s_replication_receive_block *block)
 	}
 }
 
-// The event and control channels each end their part of a packet with one bit.
+// Returns the size of a channel's end marker in bits. The event and control channels each end their part of
+// a packet with one bit.
 // @retail 0x9c7c0
 long c_view_replicator::get_terminator_bits()
 {
 	return k_channel_terminator_bits;
 }
 
-// Ends the part of a packet with a 0 bit. The buffer is cleared, so moving on by one bit is enough.
+// Ends a channel's part of a packet with a 0 bit. The buffer is cleared, so moving on by one bit is enough.
 // @retail 0x8bbc0
 void c_view_replicator::write_terminator(long key, s_replication_stream_cursor *stream)
 {
@@ -415,7 +426,7 @@ void c_control_replicator::set_pending_motion(long index, s_player_object_motion
 	pending_motion_mask |= 1 << index;
 }
 
-// A failed block never reaches packet cleanup.
+// Frees a control or motion after a read error. A failed block never reaches packet cleanup.
 // The allocator is queried for the unused block size before release to match the original's code.
 static __forceinline void release_input_block(void *block, long *size)
 {
@@ -426,8 +437,9 @@ static __forceinline void release_input_block(void *block, long *size)
 	globals->count--;
 }
 
-// Reads blocks until a zero bit or an error. Indices can repeat. Earlier blocks still count on error.
-// Returns 0 on success, 2 on allocation failure or 3 for invalid data or too many blocks.
+// Reads the channel's part of a packet into blocks, one for each control slot sent, until a zero bit or an error.
+// Indices can repeat. Earlier blocks still count on error. Returns _replication_read_ok, _replication_read_failed if
+// allocation fails or _replication_read_bad_data for invalid data or too many blocks.
 // Each index must carry a control, a motion or both.
 // @retail 0x8bbd0
 long c_control_replicator::read_blocks(dword key, s_bitstream *stream, long max_blocks,
@@ -516,16 +528,16 @@ long c_control_replicator::read_blocks(dword key, s_bitstream *stream, long max_
 // Copies a received aim target, replacing its entity with the object it stands for.
 // The console requires a positive aim weight. On PC, two zero weights restore the tracking flag.
 // @retail 0x82b30
-void simulation_aim_target_to_object(const s_aim_target_result *source, s_object_relevance_source *result)
+void simulation_aim_target_to_object(const s_aim_target_result *source, s_object_aim_target *result)
 {
 #if !GAME_BUILD
 	if (source->primary_strength > 0.0f || source->secondary_strength > 0.0f)
 #endif
 	{
-		long entity_index = source->entity_identifier;
-		if (entity_index != NONE)
+		long entity_identifier = source->entity_identifier;
+		if (entity_identifier != NONE)
 		{
-			long object_index = simulation_entity_get_object(entity_index);
+			long object_index = simulation_entity_get_object(entity_identifier);
 			if (object_index != NONE)
 			{
 				result->target_object_index = object_index;

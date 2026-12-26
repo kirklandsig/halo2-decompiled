@@ -34,7 +34,7 @@ CHECK_OFFSET(s_weapon_definition, triggers, 0x2cc);
 // @retail 0x1061c0
 bool unit_get_lock_on_target(long object_index, long *out_object_index, byte *out_marker_index)
 {
-	s_unit_state_tail *aim = &UNIT_RECORD_AT(object_index)->aim_target;
+	s_unit_aim_target *aim = &UNIT_RECORD_AT(object_index)->aim_target;
 	bool result = false;
 
 	*out_object_index = NONE;

@@ -1,11 +1,12 @@
-/* The virtual keyboard edits names and messages in place. */
+/* Opens the keyboard on screen, with which a player types a name or a message. It edits the caller's text in
+   place. */
 
 #ifndef SCREEN_TEXT_ENTRY_H
 #define SCREEN_TEXT_ENTRY_H
 
 #include "base_definitions.h"
 
-/* The first four choices create a profile. They differ in whether the user takes the profile,
+/* What the text is for. The first four choices create a profile. They differ in whether the user takes the profile,
    edits it or signs in. Profile, variant and session names allow up to 16 characters.
    The keyboard's own clan name field allows 15. No caller opens kinds 8 through 11 or 20. */
 enum e_virtual_keyboard_type
@@ -33,16 +34,18 @@ enum e_virtual_keyboard_type
 	_virtual_keyboard_kind_20
 };
 
-/* Open the shared keyboard for one controller. Keep name alive until the keyboard closes.
+/* Opens the shared keyboard for one controller. type is an e_virtual_keyboard_type. The keyboard writes to name
+   until it closes, so the buffer has to live that long.
    For both calls maximum_count includes the terminating zero. Insertion stops at 16 characters
    for short names and 149 otherwise, or sooner for a smaller buffer. A new clan can supply NULL
    to use the keyboard's own name buffer, whose count of 16 includes the terminating zero. */
 void __fastcall virtual_keyboard_open(long controller, long type, word *name, long maximum_count);
 
-/* mode selects a new, saved or copied variant. type selects the files to check for name conflicts.
-   A new or saved variant can keep its original name. A copy always needs an available name.
-   For a copy, trim the last two characters from names of at least three characters before editing. */
+/* Opens the keyboard to name a game variant. type is the e_virtual_keyboard_type of a new, saved or copied
+   variant. save_type is the e_saved_game_type whose names can conflict. A new or saved variant can keep its
+   original name. A copy always needs an available name. For a copy the keyboard saves the original name and
+   then cuts the last two characters off the one in the buffer if it has at least three. */
 void __fastcall virtual_keyboard_open_for_variant(
-	long controller, long mode, long type, word *name, long maximum_count);
+	long controller, long type, long save_type, word *name, long maximum_count);
 
 #endif

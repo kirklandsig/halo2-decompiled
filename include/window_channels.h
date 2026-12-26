@@ -1,6 +1,8 @@
-/* The window manager gives each controller its own menus, submenus and dialogs alongside shared windows.
-   Each window tracks the screens entering and leaving it and the widget with focus. The interface globals
-   supply the animations, sounds, dialog text and drawing settings shared by those screens. */
+/* The window manager sorts screens into channels (e_window_channel), such as menus, submenus and dialogs. A channel
+   has one or more windows, and each c_window_channel is one of them: it holds the screen on show, those entering
+   and leaving, and the widget with focus. Start with c_window_manager, whose members show which channels have a
+   window for each controller beside the shared one. s_ui_globals_definition holds the animations, sounds, dialog
+   text and drawing settings that the screens share. */
 
 #ifndef WINDOW_CHANNELS_H
 #define WINDOW_CHANNELS_H
@@ -17,19 +19,22 @@
 
 /* unload_screens marks the request for the current screen with this type. */
 enum { k_screen_reload_type = 0x7fff };
+/* How many screens can wait for removal at once (c_window_manager::removed_screens). */
 enum { k_removed_screen_limit = 0x23 };
+/* Sets of a title font and label bounds in the interface globals. */
 enum { k_screen_title_set_count = 4 };
 
-/* Notification types follow the order of e_online_message_type but start at zero. */
+/* Notification types follow the order of e_online_message_type but start at zero. The last three are named after
+   the service's numbers, 5 through 7, because their meaning is unknown. */
 enum e_channel_message_type
 {
 	_channel_message_plain,
 	_channel_message_friend_request,
 	_channel_message_game_invite,
 	_channel_message_clan_invite,
-	_channel_message_type_5,
-	_channel_message_type_6,
-	_channel_message_type_7
+	_channel_message_service_type_5,
+	_channel_message_service_type_6,
+	_channel_message_service_type_7
 };
 
 /* What s_target_player_selection holds. */
@@ -85,7 +90,7 @@ public:
 	virtual void clear();
 	/* Closes the window through its own dispose method. */
 	virtual void reset();
-	/* Only the background window loads a screen here. */
+	/* Gets the window ready for a new map. Only the background window has work here: it loads its screen. */
 	virtual void prepare_for_map() {}
 	/* Frees the current, queued and previous screens and clears focus. */
 	virtual void dispose();
@@ -98,7 +103,7 @@ public:
 	virtual void render(long window);
 	/* Copies the request. Frees a different screen already waiting to open. */
 	virtual void set_next(c_ui_screen *screen, s_screen_parameters *new_request);
-	/* Requires a current screen. Starts closing it unless it is already closing. */
+	/* Starts closing the current screen unless it is already closing. The window must have one. */
 	virtual void go_back();
 	/* Frees the screen and clears focus if it belonged to that screen. */
 	virtual void remove(c_ui_screen *screen);
@@ -109,7 +114,7 @@ public:
 	virtual void reload_screen();
 
 	/* Tests the focused widget's controller mask. A mask of NONE accepts everyone. */
-	bool window_channel_has_user(long user_index);
+	bool window_channel_has_user(long controller_index);
 	/* True if the widget names this controller explicitly. A mask of NONE requires no controller. */
 	bool window_channel_is_controller_required(long controller);
 
@@ -276,7 +281,8 @@ public:
 
 	/* Removes the prompt and notice before disposing of the menu screens. */
 	virtual void dispose();
-	/* Updates the prompt on the main menu map and polls for messages at most once per second. */
+	/* Updates the prompt on the main menu map and polls for messages while logged on. Polls are normally at least a
+	   second apart. Removing a notice sets the last poll time to zero, so the next update can poll again at once. */
 	virtual void update();
 	/* Draws the prompt and notice over the menu. */
 	virtual void render(long window);
@@ -375,7 +381,7 @@ class c_window_manager
 public:
 	c_window_manager();
 
-	/* The renderer writes the slot as a long. NONE means no slot. */
+	/* The window slot that is drawn, which window_manager_render writes as a long. NONE means no slot. */
 	byte render_window_index[sizeof(long)];
 	bool active; /* Set on opening the initial menu and cleared when the last screen goes away. */
 	/* Indexed by e_debug_display. */
@@ -603,10 +609,12 @@ CHECK_OFFSET(s_ui_globals_definition, string_list, 0x118);
 CHECK_OFFSET(s_ui_globals_definition, animation_count, 0x120);
 CHECK_OFFSET(s_ui_globals_definition, game_type_string_list_index, 0x14c);
 
-/* The renderer passes the window rectangle by address. The fill covers it from its upper left corner. */
+/* The rectangle on the screen that the menus draw into. The renderer passes the address of a view's
+   short_rectangle2d as a c_render_window. */
 class c_render_window
 {
 public:
+	/* Fills the whole rectangle with a packed ARGB color. */
 	void window_fill_background(dword color);
 };
 
@@ -628,7 +636,7 @@ CHECK_LAYOUT(offsetof(c_window_manager, requires_online_play) == 0x54d5a0 - 0x54
 	offsetof(c_window_manager, music_and_content_status) == 0x54e7f4 - 0x54d598);
 #endif
 
-/* True for a current or queued screen. A previous screen can still be closing in an empty window. */
+/* True if the window has a current or queued screen. One whose previous screen is still closing counts as empty. */
 bool window_channel_has_screen(c_window_channel *window);
 
 /* Passes an event to the focused widget or its nearest ancestor that takes the user's input, and tells
@@ -641,8 +649,8 @@ bool __fastcall window_channel_can_accept_input(c_window_channel *channel);
 /* Frees the previous screen without waiting for its closing animation. */
 void __fastcall window_channel_release_previous_screen(c_window_channel *channel);
 
-/* Clears the focus or gives it to a screen or a widget. A widget that is neither in the current nor in the
-   next screen is ignored. */
+/* Gives the window's focus to a screen or a widget, or clears it for null. Any screen can take the focus. Another
+   widget must belong to the current or the next screen, or the call does nothing. */
 void __fastcall window_channel_set_focus(c_window_channel *channel, c_ui_widget *widget);
 
 /* Starts the exit animation on the current screen unless it is already closing. */

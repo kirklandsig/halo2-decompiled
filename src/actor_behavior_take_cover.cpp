@@ -556,7 +556,7 @@ bool actor_vehicle_target_is_distant(long actor_index, long prop_ref_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
-	s_tag_element *settings = actor_get_character_vehicle_entry(actor_index,
+	s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index,
 		ai_object_get(actor->vehicle_index)->definition_index);
 
 	if (settings)
@@ -601,7 +601,7 @@ short __stdcall actor_behavior_vehicle_reposition_evaluate(long actor_index, s_s
 	if (actor->vehicle_index != NONE)
 	{
 		s_vehicle_reposition_state *state = (s_vehicle_reposition_state *)slot->local_variables;
-		s_tag_element *settings = actor_get_character_vehicle_entry(actor_index,
+		s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index,
 			ai_object_get(actor->vehicle_index)->definition_index);
 		if (actor->prop_ref_index != NONE && settings)
 		{
@@ -636,7 +636,7 @@ void __stdcall actor_behavior_vehicle_reposition_control(long actor_index, s_slo
 
 		if (index < actor->path_count)
 		{
-			s_tag_element *settings = actor_get_character_vehicle_entry(actor_index,
+			s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index,
 				ai_object_get(actor->vehicle_index)->definition_index);
 			real distance = k_default_boost_distance;
 			s_actor_point_entry *entry = &actor->path_entries[index];
@@ -659,7 +659,7 @@ long g_actor_behavior_cover_mask = k_cover_on_foot_or_driver_mask;
 
 // The chooser passes a writable slot through evaluate_argument. Cover and peek copy their
 // state there when switching between the two behaviors.
-s_slot_handler_2 g_actor_behavior_peek =
+s_slot_action_handler g_actor_behavior_peek =
 {
 	{
 		_behavior_peek, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
@@ -670,7 +670,7 @@ s_slot_handler_2 g_actor_behavior_peek =
 };
 static c_slot_mask_initializer actor_peek_initialize_mask(g_actor_behavior_peek.head.mask, g_actor_behavior_cover_mask);
 
-s_slot_handler_2 g_actor_behavior_cover =
+s_slot_action_handler g_actor_behavior_cover =
 {
 	{
 		_behavior_take_cover, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
@@ -684,7 +684,7 @@ static c_slot_mask_initializer actor_take_cover_initialize_mask(g_actor_behavior
 // Alert states 2 to 9, driving.
 long g_actor_behavior_vehicle_reposition_mask = k_reposition_driver_mask;
 
-s_slot_handler_2 g_actor_behavior_vehicle_reposition =
+s_slot_action_handler g_actor_behavior_vehicle_reposition =
 {
 	{
 		_behavior_vehicle_reposition, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
@@ -709,7 +709,7 @@ bool __stdcall actor_behavior_vehicle_reposition_move(long actor_index, s_slot *
 		// Keep following an existing route until it ends.
 		if (slot_state->has_destination && actor_is_following_path(actor_index))
 			goto done;
-		s_tag_element *vehicle_settings = actor_get_character_vehicle_entry(actor_index,
+		s_character_vehicle_entry *vehicle_settings = actor_get_character_vehicle_entry(actor_index,
 			ai_object_get(actor->vehicle_index)->definition_index);
 		if (vehicle_settings)
 		{

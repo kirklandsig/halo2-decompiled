@@ -1,5 +1,6 @@
-/* A unit reserves its voice from the start of a line through the pause after it.
-   The vocalization queue and damage reactions can interrupt it. */
+/* A unit reserves its voice from the start of a line through the pause after it. The vocalization queue and
+   damage reactions can interrupt it. The dialogue tag holds the sounds, s_unit_dialogue_request one line to
+   speak and s_unit_dialogue_state what the unit is saying now. */
 
 #ifndef UNIT_DIALOGUE_STATE_H
 #define UNIT_DIALOGUE_STATE_H
@@ -9,6 +10,7 @@
 #include "sound_permutation_choice.h"
 #include "layout_checks.h"
 
+/* One line of a dialogue tag. The index of the entry says what the line is about. */
 struct s_dialogue_definition_entry
 {
 	byte unknown00[0xc];
@@ -17,6 +19,7 @@ struct s_dialogue_definition_entry
 CHECK_SIZE(s_dialogue_definition_entry, 0x10);
 CHECK_OFFSET(s_dialogue_definition_entry, sound_tag_index, 0xc);
 
+/* A dialogue tag, the voice of one kind of speaker. */
 struct s_dialogue_definition_sounds
 {
 	byte unknown00[0xc];
@@ -41,8 +44,10 @@ CHECK_OFFSET(s_vocalization_context, rule_group_index, 0x0);
 CHECK_OFFSET(s_vocalization_context, target_index, 0x4);
 CHECK_OFFSET(s_vocalization_context, listener_event, 0x8);
 
-/* unit_dialogue_start copies the accepted line. Higher priority wins. Priorities 13 and 14 also win ties.
-   A pain cry (12) waits for listeners to hear a line of priority 10 or 11. Only 15 can speak after death. */
+/* A line for a unit to speak. unit_dialogue_start copies it over the current line without comparing priorities.
+   unit_dialogue_can_start and the vocalization queue make that comparison first, but a sound that a unit
+   adopts skips it. Higher priority wins. Priorities 13 and 14 also win ties. A pain cry (12) waits for
+   listeners to hear a line of priority 10 or 11. Only 15 can speak after death. */
 struct s_unit_dialogue_request
 {
 	short priority;
@@ -75,7 +80,7 @@ CHECK_OFFSET(s_unit_dialogue_request, permutation_word, 0xc);
 CHECK_OFFSET(s_unit_dialogue_request, record_index, 0x10);
 CHECK_OFFSET(s_unit_dialogue_request, context, 0x14);
 
-/* The model supplies the voice. The unit keeps its current line and the delays between pain cries here. */
+/* What a unit is saying: the voice that its model supplies, the current line and the delays between cries. */
 struct s_unit_dialogue_state
 {
 	long tag_index; /* dialogue tag chosen for the model variant, or NONE */

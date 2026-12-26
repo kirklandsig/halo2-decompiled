@@ -7,14 +7,16 @@
 
 struct s_shader_input_context;
 
+/* The shader context for the bitmaps and texts of the HUD. */
 extern s_shader_input_context g_new_hud_function_context;
 
-/* Return the current view's value for the given string ID. The quantity fraction is the HUD's
-   quantity divided by 64. The emblem widget puts its bitmap index there. With no player selected,
-   appearance comes from the HUD. Unknown names return 1. The callback ignores context. */
+/* Returns the current view's value for the given string ID. The quantity fraction is the HUD's quantity
+   divided by 64. The emblem widget sets that quantity to the index of the range that contains the player's
+   level. With no player selected, appearance comes from the HUD. Unknown names return 1.
+   The callback ignores context. */
 real __stdcall new_hud_function_evaluate(long context, long name);
 
-/* Installs the lookup in a shader context with no object. */
+/* Sets up g_new_hud_function_context, which belongs to no object, to look values up with new_hud_function_evaluate. */
 void __fastcall new_hud_function_context_initialize(void);
 
 #endif

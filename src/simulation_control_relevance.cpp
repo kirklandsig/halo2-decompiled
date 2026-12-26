@@ -9,11 +9,14 @@
 #include "simulation_relevance.h"
 #include "simulation_entity_create.h"
 
+// This declaration keeps the function out of line, to match the original's code.
 __declspec(noinline) void __stdcall simulation_object_get_update_interval(long object_index,
 	s_relevance_observers const *observers, real *relevance, long *interval_milliseconds);
 
-// Relevance ranges from 0 to 1. The update interval falls linearly between the two thresholds
-// in the network configuration, by default from 1000 milliseconds at 0.6 to zero at 1.
+// Gives how much a unit matters to the players on the receiving machine, and the time between its control updates.
+// The relevance is the highest score that any of these observers gives the unit's position, from 0 to 1.
+// The interval falls linearly between the two thresholds in the network configuration, by default from
+// 1000 milliseconds at 0.6 to zero at 1.
 // @retail 0x82a40
 void __stdcall simulation_object_get_update_interval(long object_index,
 	s_relevance_observers const *observers, real *relevance, long *interval_milliseconds)

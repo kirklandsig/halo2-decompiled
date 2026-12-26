@@ -158,7 +158,7 @@ void __stdcall actor_behavior_suppress_tick(long actor_index, s_slot *slot)
 
 long g_actor_behavior_suppress_mask = k_behavior_alert_states;
 
-s_slot_handler_2 g_actor_behavior_suppressive_fire =
+s_slot_action_handler g_actor_behavior_suppressive_fire =
 {
 	{
 		_behavior_suppressive_fire, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,

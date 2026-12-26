@@ -91,7 +91,7 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 		return;
 	}
 
-	s_variant_item *entry = &((s_variant_item *)data->data)[*item & 0xffff];
+	s_variant_item *entry = &((s_variant_item *)data->data)[*item & k_record_pool_index_mask];
 	byte name[k_saved_game_full_name_capacity * (long)sizeof(word)];
 	long selected_file_index = entry->variant;
 
@@ -203,6 +203,7 @@ public:
 	bool opens_map_selection;
 };
 
+// Creates the screen with its list. Each loader below then sets the game type and the mode.
 // @retail 0x2c9ddb
 c_custom_game_profile_screen::c_custom_game_profile_screen(long screen_id, long channel, long window_slot,
 	word user_flags) :
@@ -296,7 +297,7 @@ void c_saved_variant_menu::bind_item_row(c_ui_widget *item, long unused)
 
 	if (datum != NONE)
 	{
-		s_variant_item *entry = &((s_variant_item *)data->data)[datum & 0xffff];
+		s_variant_item *entry = &((s_variant_item *)data->data)[datum & k_record_pool_index_mask];
 
 		if (entry->variant == NONE)
 		{
@@ -340,6 +341,7 @@ void c_saved_variant_menu::update_tree()
 	((c_widget *)this)->c_widget::update_tree();
 }
 
+// Fills the list and gives the focus to its first row.
 // @retail 0x2ca225
 void c_saved_variant_menu::fill_and_select_first()
 {
@@ -347,12 +349,12 @@ void c_saved_variant_menu::fill_and_select_first()
 	select_datum(record_pool_next_used(data, NONE));
 }
 
-// Keep the row number across the rebuild. A missing focus becomes 0xffff after masking,
-// so it too selects the last row if the rebuilt list has any rows.
+// Fills the list again and keeps the focus on the same row number, or on the last row if the list shrank.
+// A missing focus (NONE) becomes 0xffff after masking, so it too selects the last row if the rebuilt list has any rows.
 // @retail 0x2ca244
 void c_saved_variant_menu::fill_and_keep_focus()
 {
-	long index = get_focused_datum() & 0xffff;
+	long index = get_focused_datum() & k_record_pool_index_mask;
 
 	fill();
 	if (index < 0)
@@ -804,11 +806,11 @@ void c_saved_variant_menu::fill()
 
 	saved_game_list_by_type(get_controller_index(), game_type, &count, indices, true);
 	record_pool_release_all(data);
-	memset(variants, 0xff, sizeof(variants));
+	memset(variants, 0xff, sizeof(variants)); // NONE in every slot
 	if (is_edit_mode)
 	{
 		long index = record_pool_allocate(data);
-		s_variant_item *item = &((s_variant_item *)data->data)[index & 0xffff];
+		s_variant_item *item = &((s_variant_item *)data->data)[index & k_record_pool_index_mask];
 		item->variant = NONE;
 		item->load_status = 0;
 		item->string_handle = _text_new_variant_description;
@@ -819,7 +821,7 @@ void c_saved_variant_menu::fill()
 	for (; i < limit; ++i)
 	{
 		long index = record_pool_allocate(data);
-		s_variant_item *item = &((s_variant_item *)data->data)[index & 0xffff];
+		s_variant_item *item = &((s_variant_item *)data->data)[index & k_record_pool_index_mask];
 		long file_index = indices[i];
 		item->load_status = 0;
 		item->variant = file_index;
@@ -832,7 +834,7 @@ void c_saved_variant_menu::fill()
 			long clamped = value < 0 ? 0 : (value > k_last_preset_text_index ? k_last_preset_text_index : value);
 			if (clamped == value)
 			{
-				item->string_handle = string_get_text_handle(value);
+				item->string_handle = string_get_number_handle(value);
 			}
 		}
 		variants[i] = index;
@@ -840,6 +842,7 @@ void c_saved_variant_menu::fill()
 	list_assign_initial_records((c_widget *)this);
 }
 
+// Deletes the unreadable variant after the player confirms, which lets update_tree fill the list again.
 // @retail 0x2cb001
 bool __stdcall variant_list_on_delete_confirmed(long unused)
 {
@@ -860,7 +863,7 @@ void c_custom_game_profile_screen::update_variant_info()
 	s_record_pool *data = list.data;
 	if (focused_datum != NONE && data)
 	{
-		s_variant_item *entry = &((s_variant_item *)data->data)[focused_datum & 0xffff];
+		s_variant_item *entry = &((s_variant_item *)data->data)[focused_datum & k_record_pool_index_mask];
 		if (entry)
 		{
 			c_ui_widget *builtin_widget = find_child(_ui_widget_label, 6, false);

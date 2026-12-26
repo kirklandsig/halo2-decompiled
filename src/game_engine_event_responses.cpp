@@ -641,7 +641,7 @@ inline void s_event_name_buffer::game_engine_event_team_name(long team)
 	team_names = universal->team_names.tag_index;
 	if (team_names != NONE)
 	{
-		localized_text_copy(team_names, string_get_text_handle(team == NONE ? (long)k_no_team_name : team), text);
+		localized_text_copy(team_names, string_get_number_handle(team == NONE ? (long)k_no_team_name : team), text);
 	}
 }
 

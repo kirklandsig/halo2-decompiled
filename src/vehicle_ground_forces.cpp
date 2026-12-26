@@ -1,7 +1,8 @@
 // @flags /O2 /Oi /arch:SSE /Gr
 // Computes the forces and torques the ground exerts on a vehicle for its physics step.
-// Hover points supply lift. Friction points such as wheels supply support and friction.
-// The same calculation updates the slip effects and sounds and tells whether the parking brake can hold.
+// Start with vehicle_compute_ground_forces, after the vector helpers. It adds lift from the hover points, then
+// support and friction from the friction points such as wheels. It also updates the slip effects and sounds
+// and tells whether the parking brake can hold.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -40,7 +41,7 @@ enum
 	k_shared_impact_capacity = 32
 };
 
-#define k_bank_steering_scale 0.31830987f
+#define k_bank_steering_scale 0.31830987f /* 1 / pi */
 #define k_bank_dead_zone 0.1f
 #define k_slope_step_threshold 0.001f
 #define k_last_point_rate_bonus 0.100000024f
@@ -54,18 +55,21 @@ enum
 #define k_minimum_push_limit 8.0f
 #define k_ground_friction_scale 0.9f
 
+/* Returns the record of an impact, a contact between two materials that plays an effect and a sound. */
 inline s_impact *impact_get(long impact_index)
 {
-	return &((s_impact *)g_impacts->data)[impact_index & 0xffff];
+	return &((s_impact *)g_impacts->data)[impact_index & k_record_pool_index_mask];
 }
 
-/* The choice between this helper and PIN matches the original's code. The helper evaluates each argument once. */
+/* Keeps value between minimum and maximum. The helper evaluates each argument once, and the choice between it
+   and PIN matches the original's code. */
 static inline real real_pin(real value, real minimum, real maximum)
 {
 	return value < minimum ? minimum : value > maximum ? maximum : value;
 }
 
-/* The order of products and sums in these vector helpers matches the original's code. Rounding can change the result. */
+/* The four functions that follow all return the dot product. They differ in the order of their products and sums,
+   which matches the original's code. Rounding can change the result. */
 static inline real dot3f_kj_i(vector3f const *first, vector3f const *second)
 {
 	return (first->k * second->k + first->j * second->j) + first->i * second->i;
@@ -90,7 +94,7 @@ static inline real contact_dot_split(vector3f const *first, vector3f const *seco
 	return result;
 }
 
-// Save each component before writing it. The result can replace the input.
+// Scales a vector into result, which may be the vector itself. Each component is read before it is written.
 static __inline vector3f *contact_scale(vector3f const *vector, real scale, vector3f *result)
 {
 	real source_i = vector->i;
@@ -105,6 +109,7 @@ static __inline vector3f *contact_scale(vector3f const *vector, real scale, vect
 	return result;
 }
 
+/* Writes the vector from start to end to out. */
 static inline void contact_offset(point3f const *start, point3f const *end, vector3f *out)
 {
 	real i = end->x - start->x;
@@ -115,7 +120,7 @@ static inline void contact_offset(point3f const *start, point3f const *end, vect
 	out->k = k;
 }
 
-/* The cross product may overwrite either input. */
+/* Writes the cross product of first and second to result, which may be either input. */
 static inline void contact_cross(vector3f const *first, vector3f const *second, vector3f *result)
 {
 	real k = first->i * second->j - first->j * second->i;
@@ -125,13 +130,13 @@ static inline void contact_cross(vector3f const *first, vector3f const *second, 
 	vector3f_assign(result, i, j, k);
 }
 
-/* The sum may overwrite either input. */
+/* Writes the sum of two vectors to result, which may be either input. */
 static inline void contact_add(vector3f const *first, vector3f const *second, vector3f *result)
 {
 	vector3f_add_scaled(first, second, 1.0f, result);
 }
 
-/* Splits the vector into components parallel and perpendicular to the unit normal. */
+/* Splits the vector into its part along the unit normal and the rest, which is perpendicular to it. */
 static inline void contact_split(vector3f const *vector, vector3f const *normal, vector3f *rest, vector3f *along)
 {
 	real distance = contact_dot_ikj(vector, normal);
@@ -140,7 +145,8 @@ static inline void contact_split(vector3f const *vector, vector3f const *normal,
 	contact_offset((point3f const *)along, (point3f const *)vector, rest);
 }
 
-// Return the original length, or zero for a vector too short to normalize.
+// Scales the vector to unit length and returns its original length. A vector shorter than 0.0001 stays
+// unchanged and gives zero.
 static __inline real contact_normalize(vector3f *vector)
 {
 #if GAME_BUILD
@@ -161,7 +167,7 @@ static __inline real contact_normalize(vector3f *vector)
 	return length;
 }
 
-/* The sum uses a different order to match the original's code. */
+/* Does the same as contact_normalize, with the squares added in another order to match the original's code. */
 static inline real contact_normalize_direction(vector3f *vector)
 {
 	real length = (real)sqrt(vector->j * vector->j + (vector->i * vector->i + vector->k * vector->k));
@@ -172,8 +178,11 @@ static inline real contact_normalize_direction(vector3f *vector)
 	return length;
 }
 
-// Accumulate lift, support and friction, and push loose bodies. Parking requires a majority of intact contacts
-// to grip, no reported surface velocity and a sufficiently upright vehicle.
+// Adds up lift, support and friction, pushes loose bodies and returns whether the parking brake can hold.
+// For that more than half of the intact contacts have to grip, none may report a surface velocity, and the
+// vehicle's up axis needs a vertical component above slope_none. A contact grips if it is compressed, its forward
+// axis has a direction along the ground and its speed stays within the sliding threshold. That speed is the slip,
+// or all motion along the ground for a contact that brakes or is locked.
 // @retail 0x206090
 bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vector3f *linear, vector3f *angular)
 {

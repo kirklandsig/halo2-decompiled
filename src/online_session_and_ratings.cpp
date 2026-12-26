@@ -44,6 +44,7 @@
 #include "bitstream.h"
 #include "pending_messages.h"
 #include "game_loop.h"
+#include "party_and_match_sessions.h"
 
 enum
 {
@@ -57,7 +58,7 @@ enum
 // @retail 0x72db0
 void c_session_listing::initialize(long owner, long key_index)
 {
-	source = (s_listing_owner_view *)owner;
+	source = (s_session_owner_view *)owner;
 	is_active = false;
 	create_task_index = NONE;
 	update_task_index = NONE;
@@ -75,7 +76,7 @@ void c_session_listing::initialize(long owner, long key_index)
 // @retail 0x73750
 void c_party_listing::initialize_party_listing(long owner)
 {
-	source = (s_listing_owner_view *)owner;
+	source = (s_session_owner_view *)owner;
 	is_active = false;
 	create_task_index = NONE;
 	last_create_time = 0;
@@ -107,7 +108,7 @@ bool c_session_listing::should_advertise()
 	{
 		if (source->state != _session_manager_state_none)
 		{
-			s_listing_session_view *party = source->party_session;
+			c_network_game_session *party = source->party_session;
 
 			long state = party->state;
 
@@ -131,7 +132,7 @@ bool c_session_listing::should_advertise()
 // @retail 0x73860
 void c_session_listing::fill_properties(s_session_listing_properties *out)
 {
-	s_listing_session_view *party = source->party_session;
+	c_network_game_session *party = source->party_session;
 
 	memset(out, 0, sizeof(s_session_listing_properties));
 	out->public_filled_count = out->public_open_count = out->private_filled_count = out->private_open_count = 0;

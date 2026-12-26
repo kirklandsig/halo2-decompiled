@@ -87,7 +87,7 @@ struct s_player_update
 {
 	byte waypoint_action;
 	byte unknown01[3];
-	long respawn_ticks;
+	long death_marker_duration_ticks;
 	point3f death_position;
 	union
 	{
@@ -489,9 +489,9 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 		// Restart the death marker even when the host repeats the same position.
 		if (mask & k_player_update_death_marker_flag)
 		{
-			player->respawn_ticks = update->respawn_ticks;
-			g_multiplayer_match_state->players[slot].death_marker_duration_ticks = (word)update->respawn_ticks;
-			g_multiplayer_match_state->players[slot].death_marker_remaining_ticks = (word)update->respawn_ticks;
+			player->respawn_ticks = update->death_marker_duration_ticks;
+			g_multiplayer_match_state->players[slot].death_marker_duration_ticks = (word)update->death_marker_duration_ticks;
+			g_multiplayer_match_state->players[slot].death_marker_remaining_ticks = (word)update->death_marker_duration_ticks;
 			g_multiplayer_match_state->players[slot].death_position = update->death_position;
 			if (fabs(g_multiplayer_match_state->players[slot].death_position.x - g_game_engine_invalid_death_position.x) <
 					k_death_position_epsilon &&
@@ -760,14 +760,14 @@ void c_ball_possession_engine::update_player(long player_index)
 	}
 }
 
-// Each tick, update or respawn each ball that has a home marker. mode_setting is the number of balls.
+// Each tick, update or respawn each ball that has a home marker.
 // Distributed clients leave this to the host.
 // @retail 0x2bcbb0
 void c_ball_possession_engine::update()
 {
 	if (options()->simulation_mode != _simulation_distributed_client)
 	{
-		for (long i = 0; i < options()->mode_setting; i++)
+		for (long i = 0; i < options()->ball_count; i++)
 		{
 			if (g_oddball_game_state->home_marker_indices[i] != NONE)
 			{
@@ -810,7 +810,7 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 	}
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	long marker_mode = options()->ball_marker_mode;
-	long ball_count = options()->mode_setting;
+	long ball_count = options()->ball_count;
 	s_color_bits color;
 	s_marker_list list;
 

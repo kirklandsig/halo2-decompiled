@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* Applies player membership and configuration changes to the simulation watcher's collection and to the
-   game's players. Leaving reserves a slot until removal. The game also checks the player's key.
+   game's players. The watcher follows who is in the session and puts each change into a tick of the game. Its collection
+   is its own copy of who is in which slot. Leaving reserves a slot until removal. The game also checks the player's key.
    Start at simulation_player_collection_apply_update for the watcher and simulation_apply_tick_update for the game. */
 
 #include "base_definitions.h"
@@ -22,14 +23,15 @@ enum
 	k_last_team_index = k_variant_team_limit - 1
 };
 
-/* the start of a player update: the slot of the player and its key */
+/* The start of a player update: the slot of the player and the key, 12 bytes that identify the player in any slot. */
 struct s_simulation_player_identity
 {
 	long index;
 	t_player_key key;
 };
 
-// The caller supplies a slot number, so use the pool stride and check the identifier for an empty slot.
+// Returns the player in a slot, or null if the slot is empty or out of range. The index is a slot number without the salt
+// that a handle has.
 static inline s_player_datum *simulation_player_at_index(s_record_pool *pool, long index)
 {
 	s_player_datum *result = 0;
@@ -61,6 +63,7 @@ bool simulation_player_remove_if_left(const s_simulation_player_identity *identi
 	return result;
 }
 
+// Empties the watcher's slots.
 // @retail 0x84a90
 void simulation_player_collection_clear(s_simulation_player_collection *collection)
 {
@@ -75,8 +78,9 @@ void simulation_player_collection_clear(s_simulation_player_collection *collecti
 	}
 }
 
-/* The same as data_datum_iterator_next, written out here to match the original's code. The iterator holds both the
-   slot number and the player handle with its identifier in the high 16 bits. */
+/* Advances to the next occupied player slot and returns false at the end. The iterator holds both the slot number and the
+   player handle with its identifier in the high 16 bits. The same as data_datum_iterator_next, written out here to match
+   the original's code. */
 static inline bool player_iterator_next(s_data_datum_iterator *iterator)
 {
 	s_record_pool *pool = iterator->data;
@@ -135,7 +139,7 @@ void simulation_player_collection_build(s_simulation_player_collection *collecti
 	}
 }
 
-// Apply a membership change to the watcher's copy of the players.
+// Applies one change of a player to the watcher's collection.
 // @retail 0x84c90
 void simulation_player_collection_apply_update(s_simulation_player_collection *collection, const s_simulation_player_update *update)
 {
@@ -302,7 +306,7 @@ bool simulation_player_swap_slots(const s_simulation_player_update *update)
 	return result;
 }
 
-// Applies the settings only if the slot still holds the player named by the key. The update is read through a pointer
+// Applies new settings to a player, if the slot still holds the player named by the key. The update is read through a pointer
 // to the parameter to match the original's code.
 // @retail 0x854c0
 bool __stdcall simulation_player_set_configuration(const s_simulation_player_update *update)
@@ -321,17 +325,18 @@ bool __stdcall simulation_player_set_configuration(const s_simulation_player_upd
 	return result;
 }
 
-/* The simulation copies the properties of s_session_player as one configuration block.
-   Keep this view packed because the stack alignment decides how the record is cleared. */
+/* What player_create and player_rejoin take: an s_session_player, under the same names, but with its properties as one
+   configuration block that the simulation copies whole. Keep this view packed because the stack alignment decides how the
+   record is cleared. */
 #pragma pack(push, 1)
 struct s_player_creation_record
 {
 	bool active;
 	bool has_left_game;
-	short index; /* user slot on the machine */
-	long controller;
+	short index; /* user slot on the machine, 0 to 3 or NONE */
+	long controller; /* controller on the machine, 0 to 3 or NONE */
 	s_machine_address machine;
-	t_player_key id;
+	t_player_key id; /* the player's key */
 	byte unknown1a[2];
 	dword configuration[sizeof(s_player_settings_block) / sizeof(dword)];
 	byte loadouts[k_loadout_representation_count * sizeof(s_player_loadout)];
@@ -341,7 +346,8 @@ struct s_player_creation_record
 CHECK_SIZE(s_player_creation_record, sizeof(s_session_player));
 CHECK_OFFSET(s_player_creation_record, configuration, 0x1c);
 
-// Keep NONE. Clamp team assignments in team games and give each player a separate team otherwise.
+// Sets the team of a player who is added or readmitted. NONE, for a player without a team, stays. In a team game the team is
+// clamped to the valid range. Otherwise the player's slot is the team, so that each player has a separate one.
 static inline void creation_record_set_team(char *team, const s_simulation_player_update *update)
 {
 	char team_index = *team;
@@ -365,8 +371,9 @@ static inline void creation_record_set_team(char *team, const s_simulation_playe
 	*team = team_index;
 }
 
-// Adds a player or readmits a matching player who left. No other slot may have the same key.
-// An active player needs a user slot and a controller from 0 to 3. Departed players need neither.
+// Adds a player to an empty slot or readmits the player who left it, and returns false if the update is not allowed. No other
+// slot may have the same key. An active player needs a known machine, and a user slot and a controller from 0 to 3.
+// Departed players need none of the three.
 // @retail 0x85140
 bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update *update)
 {

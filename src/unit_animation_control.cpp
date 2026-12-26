@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 /* Starts and advances the base animation and overlays of bipeds and vehicles, adjusts the pose for
-   aiming, looking and holding objects, and manages the lines a unit speaks. Start at
-   unit_animation_advance_channels near the end. A request can keep any of the current mode,
-   weapon class, weapon type and set with _string_id_current. */
+   aiming, looking and holding objects, turns its eyes, and manages the lines a unit speaks. Start at
+   unit_animation_advance_channels near the end. The base animation moves the whole unit. An overlay
+   adds an action, a flinch or an aiming pose on top of it. The animation graph looks up both by mode
+   (a stance or a seat), weapon class, weapon type and set (what the unit does, such as idle or open).
+   A request can keep any of the current four with _string_id_current. */
 
 #include "unit_animation_control.h"
 #include "object_script_values.h"
@@ -69,14 +71,20 @@
 #include "weapons.h"
 #include "biped_airborne.h"
 
-// The category comes from the damage tag. The fallback table uses a separate index.
+// Damage categories (s_damage_definition::category), each named for what it decides. ai_unit_death.cpp
+// explains the names of 3 and 4. Here they only choose a cry.
 enum
 {
 	_damage_category_single_incident_outside_combat = 3,
 	_damage_category_triple_incident_outside_combat = 4,
-	_damage_category_6 = 6,
-	_damage_category_7 = 7,
-	_damage_category_driver_credit = 9,
+	_damage_category_surprise_death_cry = 6, /* a cry of its own if the victim was neither alert nor hurt */
+	_damage_category_special_death_cry = 7, /* the same cry as _special_death_cry_bit in the damage tag */
+	_damage_category_driver_credit = 9
+};
+
+// Limits and priorities of the cries.
+enum
+{
 	_special_death_cry_bit = 7,
 	k_death_cry_alert_threshold = 5,
 	k_injury_cry_priority = 12,
@@ -85,18 +93,20 @@ enum
 	k_cry_count_limit = 3
 };
 
+// Cries of pain and death. unit_dialogue_get_fallback_entry turns each into an entry of the dialogue.
 enum
 {
 	_cry_default_death = 0,
-	_cry_death_categories_3_4_9 = 2,
+	_cry_ignore_difficulty_death = 1, /* damage of _damage_category_ignore_difficulty */
+	_cry_incident_or_driver_death = 2, /* damage categories 3, 4 and 9 */
 	_cry_special_death = 3,
 	_cry_killed_outright = 4,
-	_cry_death_category_6 = 5,
+	_cry_surprise_death = 5,
 	_cry_body = 7,
 	_cry_severe_body_first = 8,
 	_cry_severe_body_second = 9,
 	_cry_shield = 10,
-	_cry_injury_category_1 = 11
+	_cry_ignore_difficulty_injury = 11
 };
 
 #define k_death_cry_damage_margin 0.2f
@@ -111,7 +121,7 @@ enum
 #define k_silent_line_seconds 1.5f
 #define k_sound_overlay_step 0.1f
 
-// The playback flags can veto individual layers.
+// Counts and sizes.
 enum
 {
 	k_ride_overlay_count = 3,
@@ -124,24 +134,38 @@ enum
 	k_orientation_size_shift = 5
 };
 
-// The base animation chooses a set. A channel controls playback of the selected clip.
+// Flags of the base animation and of the channels, and two weapon choices of unit_animation_play_name.
+// A channel plays one clip.
 enum
 {
 	_animation_skip_blend_bit = 4,
 	k_animation_waiting_for_transition_event = 1,
-	k_animation_release_script = 0x100,
-	k_animation_interrupt_event = 0x10,
+	k_animation_release_script = 0x100, /* releases_on_end in the control's flags */
+	k_animation_interrupt_event = 0x10, /* event 4, from which a player may interrupt */
 	k_channel_script_once = k_channel_scripted | k_channel_plays_flag,
 	k_channel_script_loop = k_channel_script_once | k_channel_loops_flag,
 	_action_use_offhand_weapon = 1,
 	_action_use_primary_weapon = 2
 };
 
+// What the eyes follow, then sets of animations. Nothing in the game's code asks for _animation_play_once, the
+// two turns or a set with a number or "other" in its name. They are named for how the lists below treat them.
 enum
 {
-	k_unit_eye_target = 0x8000,
-	k_unit_eye_target_high = 0x80,
-	k_unit_watch_player = 1,
+	k_unit_eye_target = 0x8000, /* in input_bits */
+	k_unit_eye_target_high = 0x80, /* the same bit in the second byte of input_bits */
+	k_unit_watch_player = 1, /* in eye_tracking_flags */
+	_animation_play_once = 0x700000d,
+	_animation_gesture_other = 0xa000767,
+	_animation_smash_other = 0xd00022c,
+	_animation_move_other_0 = 0xb000018,
+	_animation_move_other_1 = 0xa000019,
+	_animation_move_turn_left = 0xa00001a, /* The strings of both turns also name vehicle inputs in vehicles.cpp. */
+	_animation_move_turn_right = 0xb00001b,
+	_animation_aim_without_grip_0 = 0xc000058, /* These four have aiming poses but rule out a weapon grip. */
+	_animation_aim_without_grip_1 = 0xb000059,
+	_animation_aim_without_grip_2 = 0xb00005a,
+	_animation_aim_without_grip_3 = 0xc00005b,
 	_animation_default_overlay = 0x10000551,
 	_animation_aim_raised = 0xc000026,
 	_animation_aim_lowered = 0xe000028,
@@ -167,6 +191,8 @@ enum
 #define k_full_aim_weight 0.9999f
 #define k_ride_overlay_midpoint 0.5f
 
+/* This view of s_unit_record in unit_record.h names the fields that the animations need. Bits 24 to 31 of
+   state_flags have a byte of their own here, eye_tracking_flags. */
 struct s_unit_animation_object
 {
 	long definition_index;
@@ -194,22 +220,25 @@ struct s_unit_animation_object
 	short control_offset;
 };
 
+/* Entry in g_object_headers for a unit. */
 struct s_unit_animation_object_header
 {
 	byte unknown00[8];
 	s_unit_animation_object *object;
 };
 
-/* This view of s_unit_animation_control in unit_animation_access.h stores the delay
-   as an unsigned byte and the angle limits as longs. The stance lookup decrements a signed delay.
-   Aiming screens write the limits as reals.
+/* This view of s_unit_animation_control in unit_animation_access.h stores the delay as an unsigned byte and the
+   angle limits as longs. The stance lookup decrements a signed delay. An aiming screen is a grid of animation
+   frames, one for each step of yaw and pitch. Its frame counts and angle steps give the limits, which are
+   written here as reals.
    flags, besides the named ones: bit 2 the unit keeps its death pose, bit 3 the death reaction is for a hit
-   from behind, bit 4 a scripted animation plays, bits 5 and 6 the limits of the aiming and the look
-   angles are valid.
+   from behind, bit 4 a scripted animation plays, bits 5 and 6 the limits of the aiming and the look angles
+   are valid.
    weapon_class and weapon_type are set while the unit has two weapons: the class of the first one before
    that, and the type of the second one.
-   action_channel plays the overlays of the unit's actions, secondary_action_channel those of the weapon in its other hand,
-   and flinch_channel flinches or else the default overlay. raised_aim_animation is the first aiming pose. */
+   action_channel plays the overlays of the unit's actions, secondary_action_channel those of the weapon in
+   its other hand, and flinch_channel flinches or else the default overlay. raised_aim_animation is the first
+   aiming pose. */
 #define s_unit_animation_control_state_view s_unit_animation_control
 struct s_unit_animation_control_state_view
 {
@@ -285,10 +314,10 @@ CHECK_SIZE(s_animation_node_orientation, 1 << k_orientation_size_shift);
 CHECK_OFFSET(s_unit_record, death_delay_ticks, 0x1f4);
 CHECK_OFFSET(s_unit_record, eye_target_point, 0x1a4);
 
-#define UNIT_ANIMATION_OBJECT(index) (((s_unit_animation_object_header *)g_object_headers->data)[(index) & 0xffff].object)
+#define UNIT_ANIMATION_OBJECT(index) (((s_unit_animation_object_header *)g_object_headers->data)[(index) & k_object_pool_index_mask].object)
 #define UNIT_ANIMATION_STATE(unit) ((s_animation_state *)((byte *)(unit) + (unit)->animation_state_offset))
 #define UNIT_ANIMATION_CONTROL(unit) ((s_unit_animation_control *)((byte *)(unit) + (unit)->control_offset))
-#define TAG_BYTES(index) (g_tag_instances[(index) & 0xffff].bytes)
+#define TAG_BYTES(index) (g_tag_instances[(index) & k_tag_index_mask].bytes)
 #define GRAPH_GET(index) ((s_graph_tag *)TAG_BYTES(index))
 
 bool g_unit_player_animation_transitions_enabled;
@@ -322,7 +351,7 @@ bool unit_animation_state_can_repeat(long unit_index)
 		case _animation_enter_vertical:
 		case _animation_exit_vertical:
 		case _animation_plant_weapon:
-		case 0x700000d:
+		case _animation_play_once:
 		case _animation_flinch:
 		case _animation_takeoff:
 		case _animation_gesture_directed_10:
@@ -342,7 +371,7 @@ bool unit_animation_state_can_repeat(long unit_index)
 		case _animation_melee_rising:
 		case _animation_smash_ahead_or_left:
 		case _animation_melee_variant_1:
-		case 0xa000767:
+		case _animation_gesture_other:
 		case _animation_evade_right:
 		case _animation_smash_right:
 		case _animation_lunge_strike:
@@ -353,7 +382,7 @@ bool unit_animation_state_can_repeat(long unit_index)
 		case _animation_melee_variant_3:
 		case _animation_throw_grenade:
 		case _animation_surprise_rear:
-		case 0xd00022c:
+		case _animation_smash_other:
 		case _animation_surprise_front:
 		case _animation_melee_airborne:
 		case _animation_revival_end_alternate:
@@ -371,6 +400,7 @@ bool unit_animation_state_can_repeat(long unit_index)
 	return result;
 }
 
+/* The number of ticks nearest to a time in seconds. */
 PRIVATE __forceinline short dialogue_seconds_to_ticks(real seconds)
 {
 	long ticks;
@@ -454,6 +484,7 @@ PRIVATE inline point3f *transform_point_to_local_space(transform4x3f const *matr
 	return out;
 }
 
+/* degrees as radians, for the limits of the eyes */
 PRIVATE __forceinline real eye_limit_degrees_to_radians(real degrees)
 {
 	return degrees * k_eye_radians_per_degree;
@@ -487,7 +518,7 @@ void node_matrix_turn_toward_point(transform4x3f *matrix, point3f const *target,
 	matrix->scale = scale;
 }
 
-// Keep c_animation_channel::clear written out here to match the original code.
+// Empties a channel. c_animation_channel::clear is written out here to match the original's code.
 PRIVATE __forceinline void overlay_channel_set_empty(c_animation_channel *channel)
 {
 	channel->graph_tag_index = NONE;
@@ -545,8 +576,9 @@ const long g_unit_animation_mirror_table[k_mirrored_move_count][k_mirror_pair_si
 void unit_animation_channel_blend_reset(long object_index);
 void unit_animation_periodic_layer_reset(long object_index);
 
-// Tells whether both the base animation and the action overlay allow the requested layer.
-// Each test reads two bytes starting at the playback flags to match the original's code.
+// Tells whether both the base animation and the action overlay allow a layer. bit is the playback flag with
+// which a clip rules that layer out, such as _disable_aim_bit. Each test reads two bytes starting at the
+// playback flags to match the original's code.
 // @retail 0x111590
 bool unit_animation_allows_layer(long unit_index, long bit)
 {
@@ -572,10 +604,10 @@ bool unit_animation_allows_layer(long unit_index, long bit)
 }
 
 // Bends the unit's limbs so that its markers meet the paired markers of another object, by a weight from 0
-// to 1. With alternate the pairs are those for the unit's mode and weapon class, else those for the mode
-// alone. Only the first matching pair for each node is used.
+// to 1. The pairs come from the animation graph, for the unit's mode and weapon class with uses_weapon_class,
+// else for the mode alone. Only the first pair whose two markers both exist counts for each node.
 // @retail 0x113980
-void __stdcall unit_animation_pull_limbs_to_object(long object_index, long target_index, bool alternate, real weight,
+void __stdcall unit_animation_pull_limbs_to_object(long object_index, long target_index, bool uses_weapon_class, real weight,
 	s_animation_state *state, s_graph_pair_iterator *iterator, long node_count, transform4x3f *nodes)
 {
 	if (object_index != NONE && target_index != NONE && weight > 0.0f)
@@ -594,7 +626,7 @@ void __stdcall unit_animation_pull_limbs_to_object(long object_index, long targe
 			{
 				bool found;
 				// Only weapon grips take the weapon class into account.
-				if (alternate)
+				if (uses_weapon_class)
 					found = state->pairs_iterate(iterator);
 				else
 				{
@@ -698,7 +730,7 @@ bool unit_animation_allows_gunner(long unit_index)
 	return result;
 }
 
-// Advances the five layer fades by one tick. A fade counts as active on its last tick.
+// Advances the five layer fades by one tick. Returns true while any of them runs, its last tick included.
 // @retail 0x113910
 bool unit_animation_layer_weights_advance(long unit_index)
 {
@@ -736,7 +768,7 @@ void unit_animation_lower_weapon(long unit_index, real seconds)
 	}
 }
 
-// A completed fade still records its direction.
+// Tells whether the slot's fade runs, or last ran, up or down. A completed fade still records its direction.
 PRIVATE __forceinline bool animation_slot_last_faded_toward(s_unit_animation_slot const *slot, bool counts_up)
 {
 	return slot->duration_ticks && (slot->blend_flags & k_animation_blend_counts_up_flag) == counts_up;
@@ -778,12 +810,15 @@ static __forceinline long mirrored_name_get(long name)
 	return NONE;
 }
 
+/* whether the set is one of the four directions of movement in the mirror table */
 static inline bool name_is_mirrored(long name)
 {
 	return name == _animation_move_forward || name == _animation_move_back || name == _animation_move_left ||
 		name == _animation_move_right;
 }
 
+/* Switches a channel to the clip for other weapon names. Returns false if the channel was empty, no clip fits or
+   the unit has no graph. */
 static inline bool channel_refresh_if_valid(s_animation_state *state, c_animation_channel *channel, long weapon_class,
 	long weapon_type)
 {
@@ -794,6 +829,7 @@ static inline bool channel_refresh_if_valid(s_animation_state *state, c_animatio
 	return result;
 }
 
+/* Switches a fade off. */
 PRIVATE __forceinline void unit_animation_fade_clear(s_unit_animation_slot *slot)
 {
 	slot->duration_ticks = 0;
@@ -845,10 +881,10 @@ void unit_animation_start_default_overlay(long unit_index)
 	}
 }
 
-// Looks up the overlays that go with the unit's mode, set and weapons: two aiming poses, looking, the grips
-// of its hands and three for the acceleration of a ride. The last group of sets has aiming poses of its own,
-// and sets that are not listed have none. Two weapons need a grip for each hand.
-// Starting the default overlay can replace a flinch.
+// Looks up the overlays that go with the unit's mode, set and weapons: two aiming poses, looking, the grips of
+// its hands and three for the acceleration of a ride. The sets of movement have aiming poses of their own, and
+// sets that are not listed have none. Two weapons need a grip for each hand. Starting the default overlay can
+// replace a flinch.
 // @retail 0x113410
 void unit_animation_find_overlays(long unit_index)
 {
@@ -858,7 +894,7 @@ void unit_animation_find_overlays(long unit_index)
 
 	if (state)
 	{
-		// Moving sets use a separate pair of aiming screens.
+		// The unit keeps two aiming poses, one with the weapon raised and one with it lowered.
 		long raised_set = NONE;
 		long lowered_set = NONE;
 		long weapon_class = state->current_weapon_class;
@@ -876,10 +912,10 @@ void unit_animation_find_overlays(long unit_index)
 		case _animation_landing_1:
 		case _animation_landing_attack:
 		case _animation_turn_right:
-		case 0xb000059:
-		case 0xb00005a:
-		case 0xc000058:
-		case 0xc00005b:
+		case _animation_aim_without_grip_1:
+		case _animation_aim_without_grip_2:
+		case _animation_aim_without_grip_0:
+		case _animation_aim_without_grip_3:
 			raised_set = _animation_aim_raised;
 			lowered_set = _animation_aim_lowered;
 			break;
@@ -896,11 +932,11 @@ void unit_animation_find_overlays(long unit_index)
 		case _animation_move_left:
 		case _animation_move_forward:
 		case _animation_move_right:
-		case 0xa000019:
-		case 0xa00001a:
+		case _animation_move_other_1:
+		case _animation_move_turn_left:
 		case _animation_evade_left:
-		case 0xb000018:
-		case 0xb00001b:
+		case _animation_move_other_0:
+		case _animation_move_turn_right:
 		case _animation_evade_right:
 		case _animation_move_direction_9:
 		case _animation_move_direction_7:
@@ -1127,9 +1163,9 @@ bool unit_animation_stop_name(long unit_index, long name)
 __declspec(noinline) bool __stdcall unit_animation_play_name(long unit_index, long name, real blend,
 	c_animation_channel **output, long mode);
 
-// Tries an overlay first, then keeps or starts the named base animation. On success, output can receive
-// the channel. Overlay mode 0 uses the current weapon, 2 the first of two, and 1 and 3 the other weapon.
-// Only mode 3 uses the second overlay channel.
+// Plays a set by its name. Tries an overlay first, then keeps or starts the named base animation. On success,
+// output can receive the channel. For an overlay, mode chooses the weapon whose clip plays: 0 the current one,
+// 2 the first of two, and 1 and 3 the other one. Only mode 3 uses the second overlay channel.
 // @retail 0x113e90
 bool __stdcall unit_animation_play_name(long unit_index, long name, real blend, c_animation_channel **output, long mode)
 {
@@ -1407,7 +1443,7 @@ bool unit_animation_can_hold_parent(long unit_index)
 			case _animation_gesture_directed_10:
 			case _animation_eject:
 			case _animation_gesture_immediate_11:
-			case 0xa000767:
+			case _animation_gesture_other:
 			case _animation_death_grounded:
 			case _animation_surprise_rear:
 			case _animation_death_airborne:
@@ -1424,8 +1460,9 @@ bool unit_animation_can_hold_parent(long unit_index)
 	return result;
 }
 
-// The first list permits a weapon grip and the second rules it out. Seat entry or a disabled grip
-// layer also prevents the unit from reaching for the weapon.
+// Tells whether the unit's hands can reach for its weapon. The first list names the action overlays that
+// allow a grip, the second the sets of the base animation that rule it out. Entering a seat or a clip that
+// disables the grip layer rules it out too.
 // @retail 0x1112f0
 bool unit_animation_can_hold_weapon(long unit_index)
 {
@@ -1478,11 +1515,11 @@ bool unit_animation_can_hold_weapon(long unit_index)
 		case _animation_exit:
 		case _animation_hard_flinch:
 		case _animation_prepare_jump:
-		case 0xb000059:
-		case 0xb00005a:
+		case _animation_aim_without_grip_1:
+		case _animation_aim_without_grip_2:
 		case _animation_death_grounded:
-		case 0xc000058:
-		case 0xc00005b:
+		case _animation_aim_without_grip_0:
+		case _animation_aim_without_grip_3:
 		case _animation_rising:
 		case _animation_death_airborne:
 		case _animation_revival_end_alternate:
@@ -1497,10 +1534,10 @@ bool unit_animation_can_hold_weapon(long unit_index)
 	return result;
 }
 
-// Checks whether a new action must wait. Listed overlays override the base and seat checks. For players,
-// the first group in each switch unlocks on base event 4 unless the seat check skips the base switch.
-// The second requires a first weapon and no
-// positive state timer on either weapon.
+// Tells whether a new action must wait. A change of seat always blocks it, and so do the sets of the base
+// animation that are listed first. A listed action overlay then has the last word. Only a player can get past
+// a listed set early: past the first group in each switch at event 4 of the base animation, and past the
+// second group with a first weapon in hand and no time left on the state timer of either weapon.
 // @retail 0x110ab0
 bool __stdcall unit_animation_blocks_new_action(long unit_index)
 {
@@ -1509,12 +1546,12 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
 	long name = state->current_set;
 	long overlay = control->action_channel.set_id;
-	long controlling = unit->player_index;
+	long player_index = unit->player_index;
 	bool result = false;
 	bool weapons_ready = false;
 	bool interruptible = false;
 	// Only a player can use a weapon timer or the interrupt event to start early.
-	if (controlling != NONE)
+	if (player_index != NONE)
 	{
 		// The two reads of g_object_headers match the original's code.
 		s_record_pool *first_objects = g_object_headers;
@@ -1560,7 +1597,7 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 		case _animation_evade_left:
 		case _animation_prepare_jump:
 		case _animation_smash_ahead_or_left:
-		case 0xa000767:
+		case _animation_gesture_other:
 		case _animation_evade_right:
 		case _animation_smash_right:
 		case _animation_revival_hold_1:
@@ -1568,7 +1605,7 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 		case _animation_revival_hold_0:
 		case _animation_surprise_rear:
 		case _animation_death_airborne:
-		case 0xd00022c:
+		case _animation_smash_other:
 		case _animation_surprise_front:
 		case _animation_revival_end_alternate:
 		case _animation_suppress_fall_dialogue:
@@ -1603,7 +1640,7 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 	{
 	case _animation_smash_ahead_or_left:
 	case _animation_smash_right:
-	case 0xd00022c:
+	case _animation_smash_other:
 		result = !interruptible;
 		break;
 	case _animation_melee:
@@ -1628,9 +1665,10 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 	return result;
 }
 
-// Checks the requested set against the base animation, then lets listed overlays override the result.
-// Players can interrupt on the relevant channel's event 4 or when weapon timers expire, depending on
-// the set. For some sets the caller decides whether the unit may return to idle.
+// Tells whether the base animation can change to the requested set now. The set that plays decides first, then
+// a listed action overlay can override the result. Players can interrupt on the relevant channel's event 4 or
+// when weapon timers expire, depending on the set. For some sets the caller decides whether the unit may
+// return to idle.
 // @retail 0x1103a0
 bool __stdcall unit_animation_can_change_to(long unit_index, long requested, bool allow_idle)
 {
@@ -1680,11 +1718,11 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 		case _animation_gesture_immediate_11:
 		case _animation_prepare_jump:
 		case _animation_smash_ahead_or_left:
-		case 0xa000767:
+		case _animation_gesture_other:
 		case _animation_smash_right:
 		case _animation_throw_grenade:
 		case _animation_surprise_rear:
-		case 0xd00022c:
+		case _animation_smash_other:
 		case _animation_surprise_front:
 		case _animation_suppress_fall_dialogue:
 		case _animation_throw_grenade_alternate:
@@ -1776,7 +1814,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 	{
 	case _animation_smash_ahead_or_left:
 	case _animation_smash_right:
-	case 0xd00022c:
+	case _animation_smash_other:
 		switch (requested)
 		{
 		case _animation_idle:
@@ -1840,9 +1878,10 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 
 bool unit_is_playing_hit_reaction(long object_index);
 
-// This declaration lets the compiler inline the test below to match the original's code.
+// Declared here so that the compiler inlines the test, which matches the original's code.
 PRIVATE __forceinline bool unit_channel_has_animation(c_animation_channel const *channel);
 
+/* whether an angle or another small number counts as 0 */
 PRIVATE __forceinline bool aim_angle_is_near_zero(real value)
 {
 	return fabs(value) < k_real_epsilon;
@@ -1973,6 +2012,8 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 						lowered_screen = (s_aiming_screen const *)animation_graph_get_aiming_screen(graph, lowered);
 					if (raised_screen || lowered_screen)
 					{
+						// Here and below, the unit's aim and look directions are reached by byte offset to
+						// match the original's code.
 						vector_to_unit_space(&matrix, (vector3f *)((byte *)unit + (long)offsetof(s_unit_record, aim_direction)), &projected);
 						vector3f_get_yaw_and_pitch(&angles, &projected);
 						word_flags_set(&control->flags, _aim_limits_bit, true);
@@ -1995,7 +2036,9 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 							{
 								if (raised_screen && lowered_screen)
 								{
-									// The raised and lowered poses share the aim weight.
+									// The raised and lowered poses share the aim weight. If the share of one is
+									// next to nothing, the other gets full weight, even while the aim layer
+									// itself still fades in.
 									real raised_weight = (1.0f - blend) * weight;
 									real lowered_weight = blend * weight;
 									if (k_real_epsilon > raised_weight)
@@ -2160,7 +2203,8 @@ bool unit_dialogue_submit_fallback_then_entry(short fallback_index, short entry_
 	return result;
 }
 
-// This entry point takes the requested line before its fallback.
+// Makes the unit say an entry of its dialogue, or the fallback one if entry_index is NONE. Returns whether it
+// may say it now. The same as unit_dialogue_submit_fallback_then_entry with the first two arguments exchanged.
 bool unit_dialogue_request_entry(short entry_index, short fallback_index, long unit_index, long priority,
 	void const *context)
 {
@@ -2201,18 +2245,19 @@ bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real r
 		long actor_index = ((s_unit_record *)unit)->actor_index;
 		bool was_alert_or_damaged = false;
 		if (actor_index != NONE)
-			was_alert_or_damaged = ((s_actor_view *)g_actors->data)[actor_index & 0xffff].alert_state >= k_death_cry_alert_threshold;
+			was_alert_or_damaged = ((s_actor_view *)g_actors->data)[actor_index & k_record_pool_index_mask].alert_state >= k_death_cry_alert_threshold;
 		else if (((s_object_common_datum *)unit)->lingering_body_damage > recent_body_damage + k_death_cry_damage_margin)
 			was_alert_or_damaged = true;
-		if (category == _damage_category_7 || use_special_death_cry)
+		if (category == _damage_category_special_death_cry || use_special_death_cry)
 			selection = _cry_special_death;
 		else if (category == _damage_category_ignore_difficulty)
+			// This gives _cry_ignore_difficulty_death, or _cry_default_death on a distributed client.
 			selection = g_current_game->simulation_mode != _simulation_distributed_client;
 		else if (category == _damage_category_single_incident_outside_combat ||
 			category == _damage_category_triple_incident_outside_combat || category == _damage_category_driver_credit)
-			selection = _cry_death_categories_3_4_9;
-		else if (!was_alert_or_damaged && category == _damage_category_6)
-			selection = _cry_death_category_6;
+			selection = _cry_incident_or_driver_death;
+		else if (!was_alert_or_damaged && category == _damage_category_surprise_death_cry)
+			selection = _cry_surprise_death;
 		else
 			selection = has_body_damage ? _cry_killed_outright : _cry_default_death;
 	}
@@ -2226,7 +2271,7 @@ bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real r
 		unit_get_flinch_severity(unit_index, &severity, recent_shield_damage, recent_body_damage);
 		is_severe_flinch = severity == _unit_reaction_hard;
 		if (category == _damage_category_ignore_difficulty)
-			selection = _cry_injury_category_1;
+			selection = _cry_ignore_difficulty_injury;
 		else if (is_severe_flinch)
 		{
 			if (has_body_damage)
@@ -2327,7 +2372,7 @@ void unit_eyes_look_at_target(long unit_index, dword const *node_mask, long node
 		} input;
 		input.input_bits = unit->input_bits;
 		if ((input.unit_input_flags[1] & (char)k_unit_eye_target_high) != 0)
-			target_point = (point3f *)((byte *)unit + (long)offsetof(s_unit_record, eye_target_point));
+			target_point = (point3f const *)&((s_unit_record *)unit)->eye_target_point;
 		else
 		{
 			if (!(unit->eye_tracking_flags & k_unit_watch_player))
@@ -2335,7 +2380,9 @@ void unit_eyes_look_at_target(long unit_index, dword const *node_mask, long node
 			long local_player_index = players_first_active_local_player();
 			if (local_player_index == NONE)
 				return;
-			target_point = (point3f const *)camera_observer_player_get_view_state(local_player_index);
+			// The view is NULL without a loaded structure. The position is its first field, so the test below
+			// still works.
+			target_point = &camera_observer_player_get_view_state(local_player_index)->position;
 		}
 		if (target_point)
 		{
@@ -2353,9 +2400,9 @@ void unit_eyes_look_at_target(long unit_index, dword const *node_mask, long node
 	}
 }
 
-// Starts a pending sound on the first tick and notifies listeners after the delay or at line end,
-// whichever comes first. The line ends after the sound and its pause. Each tick advances the cry
-// timers and moves the sound overlay weight toward zero by at most 0.1.
+// Advances the line that the unit speaks by one tick. The first tick starts a pending sound. Listeners hear of
+// the line after its delay or at its end, whichever comes first. The line ends after the sound and its pause.
+// Each tick also advances the cry timers and moves the sound overlay weight toward zero by at most 0.1.
 // @retail 0x114c60
 void unit_dialogue_spoken_line_advance(long unit_index)
 {
@@ -2456,6 +2503,7 @@ void unit_dialogue_spoken_line_advance(long unit_index)
 long unit_animation_mode_from_stance(long unit_index, bool crouched, bool no_request);
 long g_unit_animation_request_counter;
 
+/* whether the channel has a clip, playing or not */
 PRIVATE __forceinline bool unit_channel_has_animation(c_animation_channel const *channel)
 {
 	return channel->graph_tag_index != NONE && channel->animation_id.index != NONE;
@@ -2473,12 +2521,14 @@ static inline bool animation_channel_running(c_animation_channel const *channel)
 	return (channel->flags & k_channel_plays_flag) && !(channel->status_flags & (k_channel_is_paused_flag | k_channel_has_ended_flag));
 }
 
-// Resolve the requested mode and set, then advance the base and overlay channels.
-// Return true for base, overlay, fade or layer activity. A grounded death can mark the unit for deletion.
+// Advances the unit's animations by one tick: changes to the requested mode and set if the current ones allow
+// it, then moves on the base animation, the overlays and the layers. animation_request is described in the
+// header (k_animation_request_words). Returns true while any of them runs. The end of a death on the ground can
+// delete the unit.
 // @retail 0x111650
 bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_request)
 {
-	s_unit_animation_object_header *header = &((s_unit_animation_object_header *)g_object_headers->data)[unit_index & 0xffff];
+	s_unit_animation_object_header *header = &((s_unit_animation_object_header *)g_object_headers->data)[unit_index & k_object_pool_index_mask];
 	s_unit_animation_object *unit_data = header->object;
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit_data);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit_data);
@@ -2783,8 +2833,8 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 	return is_running;
 }
 
-// Reaction type selects a directional lookup, a base set and a mode independently.
-// A missing lookup still permits the base set to change.
+// What each reaction of damage_report.h plays: an entry of g_unit_animation_hit_reaction_table, a set and a mode
+// for the base animation. NONE leaves one out. Without an entry the base set can still change.
 const long g_unit_hit_animation_index_table[k_unit_hit_reaction_count] =
 {
 	NONE, 0, 1, 2,
@@ -2817,9 +2867,10 @@ static inline real channel_position_seconds(c_animation_channel const *channel)
 	return elapsed;
 }
 
-// Plays a flinch or death animation in response to a hit. A base change alone can succeed.
-// Only an indexed animation returns a side and variant. A light flinch must wait until an active
-// hit reaction on the overlay channel passes the light flinch interrupt time.
+// Plays a flinch or death animation in response to a hit. An indexed animation has a clip for each side the hit
+// can come from and for each variant. Only such a clip reports a side and variant, and a change of the base set
+// alone also counts as success. Whatever plays on the flinch channel, a light flinch or a death that falls back
+// to it, waits until a hit reaction there has passed the light flinch interrupt time.
 // @retail 0x10ff40
 bool unit_animation_play_hit_reaction(long unit_index, long type, short side, short variant,
 	bool *played_indexed_animation, short *side_out, short *variant_out)
@@ -2851,7 +2902,7 @@ bool unit_animation_play_hit_reaction(long unit_index, long type, short side, sh
 			else
 			{
 				if (unit_action_get_pose_mode(unit_index).value != _unit_pose_none ||
-					(((s_object_header_datum *)g_object_headers->data)[unit_index & 0xffff].type == _object_kind_biped &&
+					(((s_object_header_datum *)g_object_headers->data)[unit_index & k_object_pool_index_mask].type == _object_kind_biped &&
 						biped_is_airborne(unit_index)))
 					force_overlay = true;
 			}
@@ -2926,7 +2977,7 @@ done:
 	return result;
 }
 
-// The vocalization queue applies the same interruption rules before starting a queued line.
+// Bit 24 of s_unit_record::state_flags, which unit_eyes_can_look reads as k_unit_watch_player.
 enum
 {
 	k_unit_eyes_follow_player_flag = 0x1000000

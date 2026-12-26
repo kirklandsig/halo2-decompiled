@@ -36,7 +36,7 @@
 
 enum
 {
-	k_melee_damage_kind_limit = 0x2a
+	k_melee_damage_kind_limit = 0x2a /* A melee hit with a damage kind from here on counts as kind 0. */
 };
 
 static __forceinline long long_clamp_to_range(long value, long minimum, long maximum)
@@ -61,7 +61,7 @@ bool c_damage_section_response_event_definition::apply(long entity_count, long c
 	if (object_index != NONE)
 	{
 		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 		long model_index = definition->model_tag_index;
 		if (model_index != NONE)
 		{
@@ -70,7 +70,7 @@ bool c_damage_section_response_event_definition::apply(long entity_count, long c
 			long region_index = event->section_index;
 			if (region_index >= 0 && region_index < (long)((dword)object->region_states_size / (long)sizeof(s_object_region_state)))
 			{
-				s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+				s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 				if (model->damage_info_count > 0)
 				{
 					s_damage_info_region *region = &((s_damage_info_region *)model->damage_info->regions)[region_index];
@@ -100,17 +100,18 @@ bool c_damage_section_response_event_definition::apply(long entity_count, long c
 	return result;
 }
 
-// The client fills the shatter fields of s_damage_event, keeping the message's vector form of origin.
+// The view of s_damage_event that the client fills for a broken surface. It has names for the fields that the message
+// carries, keeping the message's vector form of origin. The rest, named after its fields there, stays zero.
 struct s_surface_break_parameters
 {
 	long definition_index;
-	byte unknown04[0x18];
+	byte flags_and_ownership[0x18]; /* through ignored_object_index */
 	long leaf_index;
 	long cluster_and_bsp;
-	byte unknown24[0xc];
+	byte position[sizeof(point3f)];
 	vector3f origin;
 	vector3f direction;
-	byte unknown48[0x34];
+	byte node_direction_through_remaining_vitality[0x34];
 	short material_index;
 	byte shot_and_material_data[10]; /* Shot identifier, material response and attack category in s_damage_event. */
 };
@@ -263,7 +264,7 @@ bool c_damage_aftermath_event_definition::apply(long entity_count, long const *e
 			if (input->flags & k_damage_report_shield_depleted)
 				object_mark_shield_depleted(object_index);
 			damage_apply_aftermath(&report, object_index);
-			if (((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].type == _object_kind_biped &&
+			if (((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].type == _object_kind_biped &&
 				(input->flags & k_damage_report_lethal_region))
 				biped_on_death(object_index, input->hit_node_index, (point3f const *)&input->direction, false);
 		}
@@ -272,7 +273,8 @@ bool c_damage_aftermath_event_definition::apply(long entity_count, long const *e
 	return result;
 }
 
-// Show the pickup or blocked teleporter message only to the local user who controls this unit.
+// Shows the message for a pickup or a blocked teleporter, and plays the pickup's sound or flash. Only the local
+// user who controls the unit gets it.
 // @retail 0x9ffa0
 bool c_unit_pickup_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {
@@ -306,7 +308,7 @@ bool c_unit_pickup_event_definition::apply(long entity_count, long const *entiti
 					case _unit_takes_ammunition:
 					{
 						// Only weapon tags have a separate sound for ammunition.
-						s_weapon_definition *item_definition = (s_weapon_definition *)g_tag_instances[event->item_definition_index & 0xffff].bytes;
+						s_weapon_definition *item_definition = (s_weapon_definition *)g_tag_instances[event->item_definition_index & k_tag_index_mask].bytes;
 						if ((1 << item_definition->object_type) & k_object_weapon_flag)
 						{
 							long pickup_sound_index = item_definition->ammunition_pickup_sound;
@@ -321,7 +323,7 @@ bool c_unit_pickup_event_definition::apply(long entity_count, long const *entiti
 					case _unit_takes_powerup:
 					{
 						s_pickup_equipment_tag *equipment_definition =
-							(s_pickup_equipment_tag *)g_tag_instances[event->item_definition_index & 0xffff].bytes;
+							(s_pickup_equipment_tag *)g_tag_instances[event->item_definition_index & k_tag_index_mask].bytes;
 						short equipment_kind = equipment_definition->kind;
 						s_unit_record *receiving_unit = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
 						long receiving_player_index = receiving_unit->controlling_player;

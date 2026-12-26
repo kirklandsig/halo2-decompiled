@@ -6,17 +6,19 @@
 
 #if GAME_BUILD
 
-/* Whether the player asks for it. port/runtime/console.c answers; in a program without the port the answer is the
-   original's. */
+/* Returns nonzero if the player asked for full detail in split screen. The port reads the setting
+   (port/runtime/console.c). A program without the port always gets zero, and draws as the original does. */
 #ifdef PORT_SPLIT_SCREEN_DETAIL
 extern "C" long __cdecl port_split_screen_full_detail(void) PORT_C_LABEL("port_split_screen_full_detail");
 #else
 inline long port_split_screen_full_detail(void) { return 0; }
 #endif
 
-/* Whether this split screen has one player's detail (render_lights_shadows_sky.cpp): never with one player, and asked
-   once. Walls then get one player's forms (render_set_split_screen_detail), and each window the light for the objects
-   as it shows them (light_transfer_light_object). */
+/* Returns true while the screen is split and the player asked for full detail. A single view always gives false. The
+   setting is read once, at the first call (render_lights_shadows_sky.cpp).
+   render_set_split_screen_detail then keeps the detail of walls at the scale of a single view, and
+   light_transfer_light_object lights an object anew where a window shows it at another level of detail than an
+   earlier window did. */
 bool __fastcall split_screen_has_full_detail();
 
 #endif

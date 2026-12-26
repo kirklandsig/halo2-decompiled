@@ -1,6 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-// Rates how much entities and positions matter to the players on another machine, from their distance
-// and where they look. The host uses these scores to decide which entity updates to send first.
+// Rates how much entities and positions matter to the players on another machine. There are two steps.
+// Relevance is a score from 0 to 1, from the distance to those players and where they look:
+// simulation_entities_get_relevance for entities, simulation_position_get_relevance for a point such as an explosion.
+// Priority decides which entity updates the host sends first: simulation_entity_get_update_relevance works it out from the
+// relevance, the time since the last update and a few special cases.
 
 #include "simulation_types.h"
 #include "object_kinds.h"
@@ -19,12 +22,14 @@
 #include "unit_record.h"
 #include "vector_magnitudes.h"
 
+// The zoom levels of a weapon that make a distant unit matter more.
 enum
 {
 	_first_zoom_level = 0,
 	_second_zoom_level = 1
 };
 
+// One player on the other machine: the player's own entity, the viewpoint, the direction of aim and the zoom level or NONE.
 // This view of s_replication_observer starts just past player_index and reads zoom as signed.
 // The stride includes the next player's index.
 struct s_relevance_observer
@@ -33,22 +38,23 @@ struct s_relevance_observer
 	point3f position;
 	vector3f aim_goal;
 	char desired_zoom_level;
-	byte unknown1d[7];
+	byte padding_and_next_player_index[3 + sizeof(long)];
 };
 
 CHECK_SIZE(s_relevance_observer, 0x24);
 
-// The first entry skips the first player index in s_replication_observer_set.
+// The viewpoints of the players on the other machine, count of them. This view of s_replication_observer_set skips the
+// owner, the synchronization flag and the player mask at its start and the first player's index after the count.
 struct s_relevance_observers
 {
-	byte unknown00[0xc];
+	byte owner_flag_and_player_mask[0xc];
 	long count;
-	byte unknown10[4];
+	byte first_player_index[sizeof(long)];
 	s_relevance_observer entries[1];
 };
 
-/* Keep this lookup inline. The identifier must still match the slot and the definition
-   must say that the entity has a live object. */
+/* Returns the index of the object that an entity stands for here, or NONE. The identifier must still match the slot and the
+   definition must say that the entity has a live object. Keep this lookup inline. */
 static inline long simulation_entity_get_object_index(long entity_index)
 {
 	long object_index = NONE;
@@ -67,6 +73,7 @@ static inline long simulation_entity_get_object_index(long entity_index)
 	return object_index;
 }
 
+/* the square of the distance between two points */
 static inline real distance_sq3f(point3f const *p0, point3f const *p1)
 {
 	vector3f displacement;
@@ -74,9 +81,9 @@ static inline real distance_sq3f(point3f const *p0, point3f const *p1)
 	return length_sq3f(&displacement);
 }
 
-// A matching observer entity scores 1 and sets exact. Otherwise the nearest object determines the
-// distance score, which falls to zero at maximum_distance. Looking at a biped or vehicle through
-// zoom can raise the score even beyond that distance.
+// Rates how much some entities matter to the observers, from 0 to 1. An observer's own entity scores 1 and sets exact.
+// Otherwise the nearest object determines the distance score, which falls to zero at maximum_distance. Looking at a biped
+// or vehicle through zoom can raise the score even beyond that distance.
 // @retail 0xaa4d0
 real simulation_entities_get_relevance(long count, long const *entity_indices, real maximum_distance,
 	s_relevance_observers const *observers, bool *exact)
@@ -112,7 +119,7 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 					minimum_distance_squared = distance_squared;
 
 				// Zoom can raise the relevance of a unit in the line of aim.
-				s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+				s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 				if (((1 << header->type) & k_object_unit_mask) && observer->desired_zoom_level != NONE)
 				{
 					real threshold = 1.0f;
@@ -158,6 +165,7 @@ done:
 	return relevance;
 }
 
+/* The time in milliseconds, or the fixed value while network time stands still. */
 static inline dword network_time_now(void)
 {
 	if (g_network_time_is_fixed)
@@ -165,12 +173,14 @@ static inline dword network_time_now(void)
 	return GetTickCount();
 }
 
+/* The milliseconds since a time from network_time_now. */
 static inline long network_clock_elapsed(long time)
 {
 	return network_time_now() - time;
 }
 
-// Rates the urgency of an entity update from its relevance and the time since the last update.
+// Returns the priority of an entity update, from its relevance and the time since the last update. relevance_out and
+// period_out, both optional, get the relevance and the time between updates in milliseconds.
 // A positive fixed priority leaves both outputs at -1. An observer's own unit takes priority over
 // a death update. Both special unit priorities leave period_out at -1.
 // @retail 0xabac0
@@ -181,7 +191,7 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_creation_requ
 		*relevance_out = -1.0f;
 	if (period_out)
 		*period_out = NONE;
-	short type = request->definition_index;
+	short type = request->entity_type;
 	s_update_weight const *weight = (s_update_weight const *)g_network_configuration.creation_weights[type].update;
 	if (weight->fixed_update_priority > 0.0f)
 		return weight->fixed_update_priority;

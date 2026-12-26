@@ -220,7 +220,7 @@ void camera_update_seat_view(long local_index, bool force)
 
 				state->initialized = 0;
 				state->unknown01 = 0;
-				state->constrained = 0;
+				state->crouch_or_jump_held = 0;
 				state->unknown03 = 0;
 				state->unknown06 = 0;
 				state->unit_index = NONE;

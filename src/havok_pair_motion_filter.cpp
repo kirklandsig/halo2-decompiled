@@ -32,12 +32,14 @@ struct s_havok_pair_filter_collidable
 // Returns 1 if either body is fixed or keyframed and 0 otherwise.
 // A keyframed body can move, but it follows a given path and forces do not change its motion.
 // @retail 0x319230
-s_havok_pair_filter_result c_havok_pair_motion_filter::havok_pair_has_immovable_body(s_havok_pair_filter_collidable const *a, s_havok_pair_filter_collidable const *b) const
+s_havok_pair_filter_result c_havok_pair_motion_filter::havok_pair_has_fixed_or_keyframed_body(
+	s_havok_pair_filter_collidable const *first_collidable,
+	s_havok_pair_filter_collidable const *second_collidable) const
 {
-	s_havok_pair_filter_entity const *first = a->owner;
+	s_havok_pair_filter_entity const *first = first_collidable->owner;
 	// The extra references match the original's code.
 	s_havok_pair_filter_entity const *&first_owner = first;
-	s_havok_pair_filter_entity const *second = b->owner;
+	s_havok_pair_filter_entity const *second = second_collidable->owner;
 	unsigned char first_fixed = first_owner->fixed;
 	unsigned char &first_fixed_ref = first_fixed;
 	if (first_fixed_ref || second->fixed)

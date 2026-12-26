@@ -2,6 +2,11 @@
 // Sends events between machines in a distributed game. Clients request actions from the host.
 // The host sends events to all clients, to one player's machine or to all but the controlling player's machine.
 // The host also marks game engine and breakable surface entities for updates.
+// Each function fills a message and hands it to simulation_event_send_excluding_player or, for one player alone, to
+// simulation_event_send_to_player. simulation_event_send_game_engine shows an event for all clients,
+// simulation_event_request_vehicle_flip a request to the host, and simulation_event_send_weapon_reload an action
+// that both sides report. The order in the file is roughly: the rules of the game, breakable surfaces, vehicles and devices,
+// pickups, grenades and weapons, projectiles, and at the end damage.
 // Weapon fire and projectile impacts are in simulation_event_shots.cpp.
 
 #include "object_kinds.h"
@@ -38,13 +43,13 @@ enum
 	k_event_object_pair_count = 2,
 	k_single_event_object = 1,
 	k_breakable_word_changed = 1,
-	_weapon_objective_flag_or_bomb = 1
+	_weapon_objective_flag_or_bomb = 1 /* a value of weapon_get_special_kind */
 };
 
 #define k_minimum_damage_impulse 0.0001f
 #define k_minimum_damage_direction_length 0.0001f
 
-// Both client modes leave authoritative events to the host.
+// Tells whether this machine sends the events that belong to the host. Clients leave them to it.
 PRIVATE inline bool event_mode_sends(long mode)
 {
 	switch (mode)
@@ -57,8 +62,9 @@ PRIVATE inline bool event_mode_sends(long mode)
 	}
 }
 
-// Sends an event of the game engine from the host to the clients. Of each player index only the slot is
-// sent, without the salt.
+// Sends an event of the game engine, the rules of a multiplayer game, from the host to the clients. Of each
+// player index only the slot is sent, without the salt, the high half that tells successive players in one
+// slot apart.
 // @retail 0xa7c50
 void simulation_event_send_game_engine(s_event *event)
 {
@@ -141,6 +147,7 @@ void simulation_event_request_device_touch(long unit_index, long device_index)
 	}
 }
 
+// Clears the second field alone. The sender fills in both.
 struct s_player_boot_message : s_boot_request
 {
 	s_player_boot_message()
@@ -177,9 +184,9 @@ void simulation_event_request_vehicle_entry(long unit_index, long vehicle_index,
 	}
 }
 
-// The controlling client reports the trick to the host, which excludes that machine when forwarding.
-// Use the driver's player if the vehicle has no player of its own. Tricks 1 and 2 roll left and right,
-// and 3 loops.
+// Reports a vehicle's trick from the controlling client to the host and from the host to the other clients.
+// If the vehicle has no player of its own, the driver's player counts. Tricks 1 and 2 roll left and right,
+// 3 loops and 0 is none.
 // @retail 0xa9120
 void __stdcall simulation_event_send_vehicle_trick(long vehicle_index, long trick)
 {
@@ -220,7 +227,7 @@ void simulation_event_request_vehicle_exit(long unit_index)
 	}
 }
 
-// Clear only the payload following the pickup type, including its trailing padding.
+// Clears only the payload following the pickup type, including its trailing padding.
 struct s_pickup_message : s_unit_pickup_event_data
 {
 	s_pickup_message()
@@ -311,9 +318,10 @@ void simulation_event_send_pickup_powerup(long unit_index, long definition_index
 	}
 }
 
-// Requests a weapon pickup using the modes of unit_pickup_request. Modes 3 and 5 take the weapon in
-// the first or second hand. Modes 4 and 6 swap it into that hand. The host checks the weapon set
-// revision and both inventory slots against the ones sent here.
+// Asks the host to let a local player's unit pick up a weapon. pickup_mode is one of the four values
+// _give_weapon_primary to _give_weapon_replace_offhand (unit_object_type.h), which take the weapon in the first or
+// second hand or swap it into that hand. The host checks the weapon set revision and both inventory slots
+// against the ones sent here.
 // @retail 0xa8f10
 void simulation_event_request_weapon_pickup(long unit_index, long weapon_index, short pickup_mode)
 {
@@ -339,6 +347,7 @@ void simulation_event_request_weapon_pickup(long unit_index, long weapon_index, 
 	}
 }
 
+// Clears the fields after the damage region's index. The sender fills in all of them.
 struct s_section_damage_message : s_damage_section_response_event_data
 {
 	s_section_damage_message()
@@ -349,7 +358,9 @@ struct s_section_damage_message : s_damage_section_response_event_data
 };
 CHECK_SIZE(s_section_damage_message, sizeof(s_damage_section_response_event_data));
 
-// Sends from the host that a permutation of a damage region is destroyed, or starts its delay effect.
+// Reports from the host that a stage of an object's damage region is destroyed or that the stage's delay effect
+// starts. A damage region is a part of the model that takes damage of its own. Its permutations are the stages
+// of its destruction, and permutation_index selects one.
 // @retail 0xa8360
 void simulation_event_send_section_damage(long object_index, long region_index, long permutation_index, long delay_effect_only)
 {
@@ -488,8 +499,8 @@ void simulation_event_request_weapon_drop(long unit_index, short hand)
 	}
 }
 
-// Sends the position of the Assault bomb effect from the host. A value of 0 means detonation and
-// 1 means return. Only weapons of special kind 1 qualify.
+// Sends the position of the Assault bomb effect from the host. An effect_kind of 0 means detonation and
+// 1 means return. The weapon must have an entity and be a flag or an Assault bomb.
 // @retail 0xa8040
 void simulation_event_send_weapon_effect(long weapon_index, long effect_kind, point3f const *position)
 {
@@ -521,7 +532,7 @@ void simulation_event_send_pickup_ammunition(long unit_index, long source_defini
 		{
 			long object = unit_index;
 			s_pickup_message message;
-			long type_mask = 1 << ((s_object_definition *)g_tag_instances[source_definition & 0xffff].bytes)->object_type_low;
+			long type_mask = 1 << ((s_object_definition *)g_tag_instances[source_definition & k_tag_index_mask].bytes)->object_type_low;
 			message.item_definition_index = (type_mask & k_object_weapon_flag) ? source_definition : weapon_definition;
 			message.rounds = rounds;
 			message.type = _unit_takes_ammunition;
@@ -532,8 +543,8 @@ void simulation_event_send_pickup_ammunition(long unit_index, long source_defini
 	}
 }
 
-/* The host excludes the controlling player's machine. If the unit has no controlling player of its
-   own, the gunner's player is used instead. NONE means no machine is excluded. */
+/* Returns the player whose machine the host leaves out when it sends the event. That is the unit's controlling
+   player or, if it has none, the player of its gunner. Returns NONE if no machine is left out. */
 PRIVATE __forceinline long event_player(long unit_index)
 {
 	long player = NONE;
@@ -551,7 +562,7 @@ PRIVATE __forceinline long event_player(long unit_index)
 	return player;
 }
 
-// Sends a request to reload both hands, from the host to the others or from the client of the unit's player.
+// Reports that a unit reloads the weapons in both hands, from the host or from the client of the unit's player.
 // @retail 0xa8dd0
 void simulation_event_send_weapon_reload(long unit_index)
 {
@@ -608,8 +619,8 @@ void __stdcall simulation_event_send_melee_start(long unit_index, long target_in
 	}
 }
 
-// Sends that a unit starts to throw a grenade of its current type, from the host or from the client of its
-// player.
+// Reports that a unit starts to throw a grenade of its current type, from the host or from the client of
+// its player.
 // @retail 0xa8c10
 void __stdcall simulation_event_send_grenade_start(long unit_index)
 {
@@ -641,7 +652,8 @@ void __stdcall simulation_event_send_grenade_start(long unit_index)
 	}
 }
 
-// s_projectile_effect_payload reads the signed material as a word.
+// The effects of a projectile that goes off. The encoder reads this as s_projectile_effect_payload, with
+// the signed material as a word.
 struct s_projectile_effect_message
 {
 	long definition_index;
@@ -653,9 +665,9 @@ struct s_projectile_effect_message
 	short unknown2e;
 };
 
-// The host sends the projectile's position and direction for detonation effects. Flag 1 selects an
-// ordinary detonation and 2 a combined one. Flag 4 adds the material effect with the material and
-// surface normal. Flag 8 requests the detonation sound.
+// Sends a projectile's position and direction from the host for its detonation effects. flags are
+// e_projectile_effect_flags: an ordinary detonation, a combined one, the effect of the surface's material
+// and the detonation sound. Only the material effect sends the material and the surface normal.
 // @retail 0xa84e0
 void __stdcall simulation_event_send_projectile_effect(long projectile_index, short *material, vector3f const *surface_normal, dword flags)
 {
@@ -683,7 +695,8 @@ void __stdcall simulation_event_send_projectile_effect(long projectile_index, sh
 	}
 }
 
-// s_projectile_attached_payload reads the point by component and also tests the flag as a byte.
+// Where a projectile stuck. The encoder reads this as s_projectile_attached_payload, with the point by component
+// and the flag also as a byte.
 struct s_projectile_attachment_message
 {
 	bool has_target_node;
@@ -697,7 +710,7 @@ struct s_projectile_attachment_message
 	}
 };
 
-// The host reports where a projectile sticks to a node of its parent or, for parent_index of NONE, to the world.
+// Reports from the host where a projectile sticks to a node of its parent or, for parent_index of NONE, to the world.
 // The full location always travels. With no location, the sender sets leaf and cluster to NONE
 // and the receiver treats the location as absent.
 // @retail 0xa83e0
@@ -736,7 +749,8 @@ CHECK_OFFSET(s_collision_damage_entry, cluster_and_bsp, 0x20);
 CHECK_OFFSET(s_collision_damage_entry, origin, 0x30);
 CHECK_OFFSET(s_collision_damage_entry, direction, 0x3c);
 
-// The host sends the damage effect and origin for a broken surface. The origin may differ from the impact point.
+// Reports from the host that a surface broke, with the damage effect and its origin. The origin may differ from the
+// impact point.
 // The direction is omitted only if its bytes match the zero vector or g_real_math_up3d.
 // @retail 0xa87a0
 void simulation_event_send_surface_damage(long instance_index, long breakable_index, long collision_surface_index, s_damage_event const *damage_event)
@@ -765,20 +779,21 @@ void simulation_event_send_surface_damage(long instance_index, long breakable_in
 	}
 }
 
-// The host reports hits on units and crates with an owned entity when push strength exceeds
-// 0.0001. Units also qualify for positive body or shield damage while the body is not depleted, or
-// when the attacker and controller are distinct players. Damage amounts and scales are clamped.
+// Reports a hit on a unit or crate from the host, so that the others can show its aftermath: the push, the reaction
+// and the damage. The object needs an entity that the host owns. A push stronger than 0.0001 qualifies the hit.
+// On a unit, so does positive body or shield damage while the body is not depleted, or an attacker and
+// a controller who are distinct players. Damage amounts and scales are clamped.
 // @retail 0xa80f0
 void simulation_event_send_damage_aftermath(long object_index, s_damage_report const *report)
 {
 	long mode = g_current_game->simulation_mode;
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode))
 	{
-		s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+		s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 		s_unit_record *object = (s_unit_record *)header->object;
 		long definition_index = report->definition_index;
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-		s_damage_definition *damage_effect_tag = (s_damage_definition *)g_tag_instances[definition_index & 0xffff].bytes;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
+		s_damage_definition *damage_effect_tag = (s_damage_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
 		long type = header->type;
 		long mask = 1 << type;
 		long player = NONE;

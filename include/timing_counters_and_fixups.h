@@ -1,4 +1,5 @@
-/* A stopwatch on the processor time stamp counter. */
+/* A stopwatch on the processor's time stamp counter, which counts clock ticks. The file's name also speaks of
+   fixups, but there are none here. */
 
 #ifndef TIMING_COUNTERS_AND_FIXUPS_H
 #define TIMING_COUNTERS_AND_FIXUPS_H

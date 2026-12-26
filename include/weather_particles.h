@@ -1,5 +1,6 @@
-/* The weather tag supplies wind, particles and drifting fog. Each player sees a separate slice of the
-   particles and tracks the fog layers from their own camera. */
+/* The weather tag supplies wind, particles and drifting fog. s_weather_definition at the end of this file ties
+   the three together. Each player sees a separate slice of the particles and tracks the fog layers from
+   their own camera. */
 
 #ifndef WEATHER_PARTICLES_H
 #define WEATHER_PARTICLES_H
@@ -193,19 +194,19 @@ CHECK_OFFSET(s_weather_particle_volume, elapsed, 0x80);
 CHECK_OFFSET(s_weather_particle_volume, initialized, 0x86);
 CHECK_OFFSET(s_weather_particle_volume, unknown88, 0x88);
 
-/* The weather definition stores the volume and fog arrays separately. */
+/* The two arrays of a weather definition, one of particle volumes and one of fog banks. */
 struct s_weather_groups
 {
-	long count;
-	byte *entries;  /* count particle volumes */
-	long large_count;
-	byte *large_entries;  /* large_count sets of fog layers */
+	long particle_volume_count;
+	byte *particle_volumes;  /* an array of s_weather_particle_volume */
+	long fog_bank_count;
+	byte *fog_banks;  /* an array of s_weather_layers */
 };
 CHECK_SIZE(s_weather_groups, 0x10);
-CHECK_OFFSET(s_weather_groups, count, 0x0);
-CHECK_OFFSET(s_weather_groups, entries, 0x4);
-CHECK_OFFSET(s_weather_groups, large_count, 0x8);
-CHECK_OFFSET(s_weather_groups, large_entries, 0xc);
+CHECK_OFFSET(s_weather_groups, particle_volume_count, 0x0);
+CHECK_OFFSET(s_weather_groups, particle_volumes, 0x4);
+CHECK_OFFSET(s_weather_groups, fog_bank_count, 0x8);
+CHECK_OFFSET(s_weather_groups, fog_banks, 0xc);
 
 /* Wind shared by particles and fog. A random change in speed and a gust along two axes produce velocity. */
 struct s_vector_perturbation

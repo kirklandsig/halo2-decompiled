@@ -361,7 +361,7 @@ void __stdcall actor_behavior_share_sightings_reset(long actor_index, s_slot *sl
 
 // The startup mask is in view_limits.cpp. Invitations last 150 seconds, but the exchange waits
 // for outstanding replies only until its own ten-second counter expires.
-s_slot_handler_2x g_actor_behavior_share_sightings =
+s_slot_joint_action_handler g_actor_behavior_share_sightings =
 {
 	{
 		{

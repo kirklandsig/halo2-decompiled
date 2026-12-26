@@ -1,4 +1,6 @@
-/* A unit blends lip movements from its speech and fades between 13 named poses. */
+/* A unit blends lip movements from its speech and fades between 13 named poses. The first is the sound layer
+   (s_unit_animation_periodic_layer), the second the channel blend. Three more functions reset the overlays
+   that play on top of the base animation, name the base animation and tell whether an overlay plays. */
 
 #ifndef UNIT_ANIMATION_LAYERS_H
 #define UNIT_ANIMATION_LAYERS_H
@@ -12,11 +14,13 @@ struct s_unit_animation_periodic_layer;
 extern real g_unit_animation_periodic_weight_scale;
 extern real g_unit_animation_channel_weight_scale;
 
-/* From zero, a sound adds 0.000033 per tick for four ticks, then 0.15 per tick up to 1.
-   Without a sound the layer loses 0.075 per tick. Return true for a sound or any remaining curve weight. */
+/* Advance the sound layer by one tick. From zero, a sound adds 0.000033 to the layer's weight per tick for
+   four ticks, then 0.15 per tick up to 1. Without a sound the layer loses 0.075 per tick. Return true for a
+   sound or any remaining curve weight. */
 bool __fastcall unit_animation_periodic_layer_update(long object_index);
 
-/* Store time in seconds even for missing or unsupported curve data. Expect at most 24 curves.
+/* Sample the curves of a sound at a time and blend their frame weights with those of the previous sample.
+   Store the time in seconds even for missing or unsupported curve data. Expect at most 24 curves.
    blend is the fraction of the way from the previous weight to the new sample. The layer keeps up
    to twelve weights of greatest magnitude. filter_scripted_curves omits curves 18 through 20. */
 void __fastcall unit_animation_sound_curves_blend(
@@ -26,16 +30,16 @@ void __fastcall unit_animation_sound_curves_blend(
 /* Eases a fraction with 3t^2 - 2t^3 and keeps the result within 0 to 1. */
 real __fastcall smoothstep(real fraction);
 
-/* Blend to channel 0 to 12, or fade all out for NONE. Without a blend animation nothing changes.
-   A nonpositive duration applies weights immediately and indexes the weights array even for NONE,
-   clearing the high byte of the stored channel in that case. */
+/* Start a blend to one of the 13 poses (channel 0 to 12), or fade all of them out for NONE. Without a blend
+   animation nothing changes. A nonpositive duration applies weights immediately and indexes the weights array
+   even for NONE, clearing the high byte of the stored channel in that case. */
 void __fastcall unit_animation_channel_blend_set(long object_index, short channel, real target_weight, real seconds);
 
-/* Apply the elapsed fraction of the blend to the weights left by the previous tick.
-   Return true through the final tick and false when no blend is running. */
+/* Advance the channel blend by one tick. Applies the elapsed fraction of the blend to the weights left by the
+   previous tick. Return true through the final tick and false when no blend is running. */
 bool __fastcall unit_animation_channel_blend_update(long object_index);
 
-/* Requires the blend animation and at least one nonzero channel weight. */
+/* Tells whether the channel blend shows anything: it has its animation and at least one nonzero weight. */
 bool __fastcall unit_animation_channel_blend_active(long object_index);
 
 /* Clear the three overlay channels, stored weapon names, cached poses and ride overlays.
