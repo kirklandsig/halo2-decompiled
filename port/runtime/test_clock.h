@@ -9,7 +9,10 @@
 #ifndef PORT_TEST_CLOCK_H
 #define PORT_TEST_CLOCK_H
 
-#ifdef __ELF__
+#ifdef PORT_ARM64_32
+#define TEST_CLOCK_CALL(prefix) prefix##clock_gettime
+#define TEST_CLOCK_SLEEP(prefix) prefix##nanosleep
+#elif defined(__ELF__)
 #define TEST_CLOCK_CALL(prefix) prefix##__clock_gettime64
 #define TEST_CLOCK_SLEEP(prefix) prefix##__nanosleep64
 #else
@@ -17,11 +20,11 @@
 #define TEST_CLOCK_SLEEP(prefix) prefix##port_host_nanosleep
 #endif
 
-/* the host's timespec, on both hosts */
+/* the host's timespec, on each of them. On 64-bit ARM the last word is the upper half of its nanoseconds */
 struct test_moment
 {
 	__int64 seconds;
-	long nanoseconds, unused;
+	long nanoseconds, zero;
 };
 extern "C" int __cdecl TEST_CLOCK_CALL(__real_)(int clock, test_moment *now);
 extern "C" int __cdecl TEST_CLOCK_SLEEP(__real_)(const test_moment *wait, test_moment *left);
@@ -52,6 +55,7 @@ extern "C" int __cdecl TEST_CLOCK_CALL(__wrap_)(int clock, test_moment *now)
 	const long nanoseconds = g_test_clock_from.nanoseconds + gone % 1000 * 1000000;
 	now->seconds = g_test_clock_from.seconds + gone / 1000 + (nanoseconds >= 1000000000);
 	now->nanoseconds = nanoseconds >= 1000000000 ? nanoseconds - 1000000000 : nanoseconds;
+	now->zero = 0;
 	return 0;
 }
 
