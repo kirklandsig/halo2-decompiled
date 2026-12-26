@@ -1,8 +1,8 @@
-/* port/graphics/test.h: what the headless graphics device's test programs
-   share. The tests are compiled the way the game's objects are (Microsoft
-   ABI, the platform layer's <xtl.h>), so every call goes through the
-   game's own declaration and symbol. Each check prints one line,
-   "PASS <call> <what>" or "FAIL <call> <what>", which
+/* port/graphics/test.h: what the graphics device's test programs share: the
+   checks, a clock, and the C library's calls. The tests are compiled the way
+   the game's objects are (Microsoft ABI, the platform layer's <xtl.h>), so
+   every call goes through the game's own declaration and symbol. Each check
+   prints one line, "PASS <call> <what>" or "FAIL <call> <what>", which
    port/graphics/test.py counts per call. */
 #ifndef PORT_GRAPHICS_TEST_H
 #define PORT_GRAPHICS_TEST_H
@@ -33,13 +33,26 @@ extern "C" int __cdecl unsetenv(const char *name);
 extern "C" void __cdecl exit(int status);
 extern "C" void __cdecl _exit(int status);
 extern "C" int __cdecl usleep(unsigned int microseconds);
+
+/* the steady clock, in milliseconds. Each system has a number of its own for
+   it (<time.h>'s CLOCK_MONOTONIC); a wrong one leaves the time unset. The C
+   library's long has eight bytes on 64-bit ARM, the game's four */
+#ifdef PORT_ARM64_32
+struct host_time { long long seconds, nanoseconds; };
+#else
 struct host_time { long seconds, nanoseconds; };
+#endif
 extern "C" int __cdecl clock_gettime(int clock, host_time *out);
+#ifdef __APPLE__
+#define HOST_STEADY_CLOCK 6
+#else
+#define HOST_STEADY_CLOCK 1
+#endif
 
 static inline double now_ms(void)
 {
 	host_time t;
-	clock_gettime(1, &t);
+	clock_gettime(HOST_STEADY_CLOCK, &t);
 	return t.seconds * 1000.0 + t.nanoseconds / 1000000.0;
 }
 
@@ -106,15 +119,12 @@ namespace D3D
 /* texture_creation.cpp */
 extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT);
 
-/* the window (port/window), which the device hands each presented frame
-   (graphics_present.c, port_window_frame). A frame test prints its state at the
-   end, before its "done" line: "window <state> <frames shown> <width> <height>
-   <scale> <loaded>" (state 0 off, 1 open, 2 failed, 3 closed; loaded 1 when the
-   window library's file is in the process's memory map); test.py checks that it
-   is off with no frame shown and nothing loaded in every run without the
-   switch, and in its window runs (the library's dummy driver, no display) that
-   it showed every presented frame */
+/* ---- the window (port/window), which the device hands each presented frame ---- */
+
 #include "../window/window.h"
+
+/* 1 when the window library's file is in the process's memory map, 0 when it
+   is not, -1 on a system that has no such map to read */
 static inline int test_window_library_loaded(void)
 {
 	char line[512];
@@ -127,7 +137,14 @@ static inline int test_window_library_loaded(void)
 	fclose(maps);
 	return loaded;
 }
-/* and "window answers <made> <left out>" (port_target_window_answer_counts) */
+
+/* The window's state at the end of a frame test, before its "done" line:
+   "window <state> <frames shown> <width> <height> <scale> <library loaded>"
+   (state 0 off, 1 open, 2 failed, 3 closed), then "window answers <made>
+   <left out>" (port_target_window_answer_counts). test.py checks that a run
+   without the window's switch has it off, with no frame shown and nothing
+   loaded, and that its window runs (the library's dummy driver, no display)
+   showed every presented frame */
 static inline void test_window_line(void)
 {
 	struct port_window_status status;

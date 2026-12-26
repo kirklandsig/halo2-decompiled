@@ -3,29 +3,16 @@
    writers do (immediate_primitive_end, immediate_draw_line_strip, the visibility tests in
    render_filters_and_visibility.cpp, push_buffer_draw_vertices, and effect_sprite_draw_quad through
    push_buffer_reserve), each with its own space check, over three frames, and reads the recorder's
-   table back. Each check prints "PASS record <what>" or "FAIL record <what>". */
+   table back. */
 
-#include "test.h"
+#include "test_drawing.h"
 
-#define RECORD_PATH "build/port/graphics/record_test.tsv"
+#define RECORD_PATH "build/port/graphics/record_test.tsv"      /* (test.py runs this from the tree's root) */
 
-static D3DPRESENT_PARAMETERS parameters(void)
-{
-	/* render_device_create_basic's block */
-	D3DPRESENT_PARAMETERS block;
-	unsigned char *bytes = (unsigned char *)&block;
-	for (unsigned i = 0; i < sizeof(block); i++)
-		bytes[i] = 0;
-	block.FullScreen_RefreshRateInHz = 60;
-	block.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	block.EnableAutoDepthStencil = true;
-	block.AutoDepthStencilFormat = D3DFMT_D24S8;
-	block.BackBufferFormat = D3DFMT_A8R8G8B8;
-	block.BackBufferWidth = 640;
-	block.BackBufferHeight = 480;
-	block.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-	return block;
-}
+/* ---- the game's writers ----
+
+   Each is a function of its own (noinline), as the recorder tells writers apart by their return addresses.
+   The device's first word is the push pointer, its second the limit. */
 
 /* immediate_primitive_end's shape: the end of a primitive, two words */
 __declspec(noinline) static void emit_primitive_close(void)
@@ -46,7 +33,7 @@ __declspec(noinline) static void write_colour(DWORD colour)
 	DWORD volatile *push = (DWORD *)device[0];
 	if (push >= (DWORD *)device[1])
 		push = D3DDevice_MakeSpace();
-	push[0] = 0x41964;
+	push[0] = D3DPUSH_ENCODE(0x1964, 1);
 	push[1] = colour;
 	device[0] = (DWORD)(push + 2);
 }
@@ -61,7 +48,7 @@ __declspec(noinline) static void write_visibility(void)
 		DWORD full_size = D3D::CDevice::m_PushSegmentSize;
 		push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
 	}
-	push[0] = 0x817c8;
+	push[0] = D3DPUSH_ENCODE(0x17c8, 2);
 	push[1] = 1;
 	push[2] = 1;
 	device[0] = (DWORD)(push + 3);
@@ -112,6 +99,9 @@ __declspec(noinline) static void write_odd(void)
 	device[0] = (DWORD)(push + 2);
 }
 
+/* ---- the recorder's table ---- */
+
+/* a line of it (graphics_record.c's struct port_record_row) */
 struct row
 {
 	unsigned long writer, method, subchannel, count_min, count_max, frames, most, small_values;
@@ -121,6 +111,7 @@ struct row
 
 static struct row rows[64];
 static int row_count;
+/* from the line above the rows: the presents, the times the game asked for space, the words not read */
 static unsigned long frames, requests, unread;
 
 static bool read_table(void)
@@ -151,7 +142,7 @@ static bool read_table(void)
 }
 
 /* the row of a method written by the function at that address (the
-   writer is a return address inside it) */
+   writer is a return address inside it, so within its first bytes) */
 static struct row *find(void *function, unsigned long method, int same_method)
 {
 	for (int i = 0; i < row_count; i++)
@@ -163,7 +154,7 @@ static struct row *find(void *function, unsigned long method, int same_method)
 
 int main()
 {
-	D3DPRESENT_PARAMETERS block = parameters();
+	D3DPRESENT_PARAMETERS block = present_parameters(640, 480);
 	void *device = 0;
 
 	/* without the setting: the limit leaves room (no request per write) */
@@ -188,11 +179,11 @@ int main()
 	D3DDevice_Swap(0);
 	/* frame 2: the visibility test and a primitive of 12 words */
 	write_visibility();
-	write_primitive(5, 12);
+	write_primitive(D3DPT_TRIANGLELIST, 12);
 	D3DDevice_Swap(0);
 	/* frame 3: a primitive of 3 words, vertex data on slot 3, the end, a
 	   word the game never writes */
-	write_primitive(8, 3);
+	write_primitive(D3DPT_QUADLIST, 3);
 	write_vertex_data(3);
 	emit_primitive_close();
 	write_odd();
@@ -205,7 +196,8 @@ int main()
 	TEST_CHECK("record", "the word with bit 0 set and the word after it are not read", unread == 2);
 
 	struct row *r = find((void *)&emit_primitive_close, 0x17fc, 0);
-	TEST_CHECK("record", "immediate_primitive_end's shape: begin/end, one word, three times in two frames, at most twice a frame",
+	TEST_CHECK("record", "immediate_primitive_end's shape: begin/end, one word, three times in two frames, at most "
+		"twice a frame",
 		r && r->count_min == 1 && r->count_max == 1 && r->times == 3 && r->frames == 2 && r->most == 2 &&
 		r->small_values == 1 && !r->large_values);
 	r = find((void *)&write_colour, 0x1964, 0);

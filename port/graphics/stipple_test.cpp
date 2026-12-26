@@ -6,29 +6,27 @@
    32, and is not drawn where that bit is 0: no colour, no depth, no
    stencil, and no visibility test counts it (README.md, the stipple).
 
-   Each scene is one draw of random triangles that lie over each other in a
-   viewport whose corner is on no multiple of 32, made twice on a cleared
-   target: with the stipple off, and through a pattern. A pixel of the
-   second picture must then be the first one's where the pattern has a 1
-   and the clear's where it has a 0, in the colour, in the depth and in the
-   stencil (which counts the triangles drawn there), and the visibility
-   test must have counted the first picture's triangles at the pixels kept
-   alone. The scenes go through the depth settings (none, z, w), with the
-   blend and the alpha test on and off; the patterns are random bits, one
-   bit a row, the game's own kind (some of the 16 pixels of each four by
-   four), all holes, and none. test.py runs it on both paths and with the
-   backend's check, and passes the headless device where its rasteriser has
-   no stipple yet. */
+   Each scene is one draw of random triangles that lie over each other, made
+   twice on a cleared target: with the stipple off, and through a pattern. A
+   pixel of the second picture must then be the first one's where the
+   pattern has a 1 and the clear's where it has a 0: in the colour, in the
+   depth and in the stencil, which counts the triangles drawn there. The
+   visibility test must have counted the triangles at the kept pixels alone.
+   The scenes go through the depth settings (none, z, w), with the blend and
+   the alpha test on and off, and one has no pixel stage at all. test.py runs
+   them on both paths and with the backend's check. */
 
 #include "test_drawing.h"
 
 enum
 {
 	WIDTH = 640, HEIGHT = 480,
-	LEFT = 203, TOP = 149, ACROSS = 170, DOWN = 121,   /* the viewport */
+	LEFT = 203, TOP = 149, ACROSS = 170, DOWN = 121,   /* the viewport: its corner on no multiple of 32 */
 	TRIANGLES = 14,
 	SCENES = 30,
-	CLEAR_STENCIL = 7                                  /* the clear's stencil */
+	PLAIN = 1000,                                      /* a scene of this number or more has no pixel stage: no depth
+	                                                      test, blend, alpha test or stencil test */
+	CLEAR_STENCIL = 7
 };
 
 /* a corner at a window place, with its w */
@@ -49,21 +47,19 @@ static void visibility_start(void)
 		DWORD full_size = D3D::CDevice::m_PushSegmentSize;
 		push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
 	}
-	push[0] = 0x817c8;
+	push[0] = D3DPUSH_ENCODE(0x17c8, 2);
 	push[1] = 1;
 	push[2] = 1;
 	device[0] = (DWORD *)(push + 3);
 }
 
-enum { PLAIN = 1000 };   /* a scene of this number or more has no pixel stage: no depth, blend, alpha or stencil test */
-
-/* the scene: one draw, the same for the same number; what the visibility
-   test counted */
+/* the scene: one draw, the same for the same number. What the visibility
+   test counted, all bits set where it gave no answer */
 static UINT scene(DWORD number)
 {
 	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f }, part = { LEFT, TOP, ACROSS, DOWN, 0.0f, 1.0f };
 	bool const plain = number >= PLAIN;
-	DWORD const index = number % 60 * 3;
+	DWORD const index = number % 60 * 3;                /* the visibility test's: every third, as a slot has three */
 	UINT pixels = 0xffffffffu;
 	ULONGLONG timestamp = 0;
 	seed = 0x9e3779b9u + number * 7919u;
@@ -89,7 +85,7 @@ static UINT scene(DWORD number)
 	return pixels;
 }
 
-/* the patterns */
+/* a scene's pattern, and what the log calls it */
 static char const *pattern_of(DWORD number, DWORD rows[32])
 {
 	int k;
@@ -146,8 +142,9 @@ static UINT drawn(DWORD number, int way, D3DSurface *depth)
 
 struct result
 {
-	unsigned long colors, depths, kept, holes;   /* pixels and depth words not as the rule has them; drawn pixels kept, left out */
-	bool counted;
+	unsigned long colors, depths;   /* pixels and depth words that are not as the rule has them */
+	unsigned long kept, holes;      /* the pixels drawn without the pattern: those it keeps, those it leaves out */
+	bool counted;                   /* the visibility test counted what the rule says, in both pictures */
 };
 
 /* a scene with the stipple off, then through its pattern, held against
@@ -167,7 +164,8 @@ static result scene_checked(DWORD number, DWORD const rows[32], D3DSurface *dept
 		{
 			bool const kept = (rows[y & 31] >> (31 - (x & 31)) & 1) != 0;
 			/* (the first pixel is outside the viewport: the clear's) */
-			DWORD const color = kept ? colors[0][y][x] : colors[0][0][0], word = kept ? depths[0][y][x] : depths[0][0][0];
+			DWORD const color = kept ? colors[0][y][x] : colors[0][0][0];
+			DWORD const word = kept ? depths[0][y][x] : depths[0][0][0];
 			bool const touched = colors[0][y][x] != colors[0][0][0] || depths[0][y][x] != depths[0][0][0];
 			r.colors += colors[1][y][x] != color;
 			r.depths += depths[1][y][x] != word;
@@ -211,14 +209,14 @@ int main()
 	printf("backend %s\n", port_backend_name());
 	D3DDevice_GetDepthStencilSurface(&depth);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 1);
-	D3DDevice_SetRenderState(D3DRS_DESTBLEND, 1);
-	D3DDevice_SetRenderState(D3DRS_BLENDOP, 32774);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+	D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
-	D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x203);
-	D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, 0x204);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+	D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
 	D3DDevice_SetRenderState(D3DRS_ALPHAREF, 90);
-	D3DDevice_SetRenderState(D3DRS_STENCILFUNC, 0x207);
+	D3DDevice_SetRenderState(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
 	D3DDevice_SetRenderState(D3DRS_STENCILREF, 0);
 	D3DDevice_SetRenderState(D3DRS_STENCILMASK, 0xffffffff);
 	D3DDevice_SetRenderState(D3DRS_STENCILWRITEMASK, 0xffffffff);
@@ -230,8 +228,8 @@ int main()
 		char const *name = pattern_of(number, rows);
 		result const r = scene_checked(number, rows, depth);
 		if (r.colors || r.depths)
-			printf("scene %lu (%s, %s): %lu pixels and %lu depth words not as the pattern has them\n", (unsigned long)number,
-				settings[number % 3], name, r.colors, r.depths);
+			printf("scene %lu (%s, %s): %lu pixels and %lu depth words not as the pattern has them\n",
+				(unsigned long)number, settings[number % 3], name, r.colors, r.depths);
 		right[number % 3] = right[number % 3] && !r.colors && !r.depths;
 		counted = counted && r.counted;
 		kept += r.kept;
@@ -240,16 +238,11 @@ int main()
 	for (int z = 0; z < 3; z++)
 		TEST_CHECK("stipple", settings[z], right[z]);
 	TEST_CHECK("stipple", "a visibility test counts no pixel in a hole", counted);
-	/* on the backend alone: graphics_raster.c gives a draw with no pixel
-	   stage no pattern (the game makes none under one with a hole), so
-	   the check's two pictures would differ */
-	if (port_backend_name()[0] == 'v' && !port_vulkan_checking())
-	{
-		result r;
-		pattern_of(10, rows);
-		r = scene_checked(PLAIN, rows, depth);
-		TEST_CHECK("stipple", "a draw with no pixel stage goes through the pattern too", !r.colors && !r.depths && r.holes > 1000);
-	}
+	/* (the game makes no such draw under a pattern with a hole) */
+	pattern_of(10, rows);
+	result const plain = scene_checked(PLAIN, rows, depth);
+	TEST_CHECK("stipple", "a draw with no pixel stage goes through the pattern too",
+		!plain.colors && !plain.depths && plain.holes > 1000);
 	printf("stipple %lu pixels kept, %lu in holes\n", kept, holes);
 	TEST_CHECK("stipple", "the scenes drew over pixels kept and holes", kept > 100000 && holes > 100000);
 	{

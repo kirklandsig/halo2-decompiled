@@ -19,7 +19,7 @@ OUTSIDE_MODES = ("headless", "vulkan", "vulkan-check")
 # the stipple pattern's holes (stipple_test.cpp), on the headless device, on the backend and there with its check.
 STIPPLE_TEST = "stipple_test.cpp"
 STIPPLE_MODES = ("headless", "vulkan", "vulkan-check")
-STIPPLE_CHECKS = {"headless": 5, "vulkan": 6, "vulkan-check": 5}   # a draw with no pixel stage: the backend's run alone
+STIPPLE_CHECKS = 6
 STIPPLE_FRAMES = 60     # presented in the run with the check, at least
 
 # passes that ask for an equal depth (depth_test.cpp): on the headless device; on the backend with the 24-bit depth and
@@ -243,12 +243,12 @@ def run_stipple_test(objs, log, report):
         for state, what in checks:
             if state != "PASS":
                 report.append("  FAIL stipple: %s" % what)
-        if not (good == len(checks) == STIPPLE_CHECKS[mode] and held and result["status"] == 0 and result["done"]):
+        if not (good == len(checks) == STIPPLE_CHECKS and held and result["status"] == 0 and result["done"]):
             status = 1
             if result["status"] != 0 or not result["done"]:
                 report.append("%s: stopped early or failed (exit %s)" % (STIPPLE_TEST, result["status"]))
-            elif len(checks) != STIPPLE_CHECKS[mode]:
-                report.append("%s: %d checks, not the %d it has" % (STIPPLE_TEST, len(checks), STIPPLE_CHECKS[mode]))
+            elif len(checks) != STIPPLE_CHECKS:
+                report.append("%s: %d checks, not the %d it has" % (STIPPLE_TEST, len(checks), STIPPLE_CHECKS))
     return status
 
 

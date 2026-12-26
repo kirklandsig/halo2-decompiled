@@ -28,10 +28,10 @@ static inline D3DPRESENT_PARAMETERS present_parameters(DWORD width, DWORD height
    The game's programs end with the same steps (g_vertex_shader_builtin_code), so these do: the
    corner's place times constant 10 over its w, plus constant 11. An instruction is four words. */
 
-/* the last three instructions: the place */
+/* the last three instructions, the place: 12 words */
 static inline void own_program_end(DWORD *words)
 {
-	/* v0 to temporary 12, the position */
+	/* v0, the corner's place, to temporary 12, the position */
 	words[0] = 0;
 	words[1] = (1u << 21) | (0u << 9) | 0x1bu;
 	words[2] = 2u << 26;
@@ -50,40 +50,43 @@ static inline void own_program_end(DWORD *words)
 	words[11] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
 }
 
-/* the last four: the corner's colour passed on too (v9 to output 3) */
-static inline void own_program_tail(DWORD *words)
+/* one instruction: a vertex register passed on whole to an output */
+static inline void own_program_move(DWORD *words, DWORD from, DWORD to)
 {
 	words[0] = 0;
-	words[1] = (1u << 21) | (9u << 9) | 0x1bu;
+	words[1] = (1u << 21) | (from << 9) | 0x1bu;
 	words[2] = 2u << 26;
-	words[3] = (0xfu << 12) | (1u << 11) | (3u << 3);
+	words[3] = (0xfu << 12) | (1u << 11) | (to << 3);
+}
+
+/* the last four, 16 words: the corner's colour (v9 to output 3), then the place */
+static inline void own_program_tail(DWORD *words)
+{
+	own_program_move(words, 9, 3);
 	own_program_end(words + 4);
 }
 
-/* a vertex register passed on whole to an output: 9 to 12 are the four
-   texture coordinates, 7 the back's colour */
+/* A vertex register and the output it goes to: 9 to 12 are the four texture
+   coordinates, 7 the back's colour, 5 the fog's factor, 6 a point's size */
 struct own_move { DWORD from, to; };
 
-/* takes up a program that makes these moves (8 at most), then the tail */
+/* takes up a program that makes these moves (8 at most), then the tail. A
+   program begins with a word that has its number of instructions from bit 16 on */
 static inline void load_own_program(own_move const *moves, DWORD count)
 {
 	static DWORD own[1 + 4 * (8 + 4)];
 	DWORD *words = own + 1;
 	own[0] = (count + 4) << 16;
 	for (DWORD i = 0; i < count; i++, words += 4)
-	{
-		words[0] = 0;
-		words[1] = (1u << 21) | (moves[i].from << 9) | 0x1bu;
-		words[2] = 2u << 26;
-		words[3] = (0xfu << 12) | (1u << 11) | (moves[i].to << 3);
-	}
+		own_program_move(words, moves[i].from, moves[i].to);
 	own_program_tail(words);
 	D3DDevice_LoadVertexShaderProgram(own, 0);
 	D3DDevice_SelectVertexShaderDirect(NULL, 0);
 }
 
-/* the program's two constants: a place from -1 to 1 becomes one in a window
-   of this size, a depth from 0 to 1 so many steps */
+/* the program's two constants, 10 (the scale) and 11 (the centre), as the game
+   sets them, from its register -96 on: a place from -1 to 1 becomes one in a
+   window of this size, a depth from 0 to 1 so many steps */
 static inline void set_window_constants(float width, float height, float depth_steps)
 {
 	float constants[48];
@@ -95,7 +98,7 @@ static inline void set_window_constants(float width, float height, float depth_s
 	constants[45] = height * 0.5f + 0.5f;
 	D3DDevice_SetVertexShaderConstant(-96, constants, 12);
 }
-#define DEPTH_STEPS 16777215.0f
+#define DEPTH_STEPS 16777215.0f      /* the largest depth in 24 bits */
 
 /* v2 to the first texture coordinate; v2 and v3 to the first two; and v8,
    v10, v11 and v12 to all four */
@@ -105,7 +108,7 @@ static own_move const textures_program[4] = { { 8, 9 }, { 10, 10 }, { 11, 11 }, 
 
 /* ---- random numbers, the same in every run ---- */
 
-static DWORD seed;
+static DWORD seed;                   /* a test sets it first: from 0 come zeros alone */
 
 static inline DWORD next(void)
 {
@@ -182,8 +185,8 @@ static inline void set_viewport(DWORD x, DWORD y, DWORD width, DWORD height)
 	D3DDevice_SetViewport(&viewport);
 }
 
-/* a stage read with one filter (1 the nearest texel, 2 weighed) and one
-   address mode, its other states at their least */
+/* stage 0 read with one filter (D3DTEXF_) and one address mode
+   (D3DTADDRESS_), its other states at their least */
 static inline void stage_states(DWORD filter, DWORD address)
 {
 	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, address);

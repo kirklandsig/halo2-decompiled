@@ -1,12 +1,16 @@
-/* port/graphics/vulkan/clears.h: clears of a target's colours, depths and stencils */
+/* port/graphics/vulkan/clears.h: clears of a target's colours, depths and stencils
 
-/* ---- what the target layer asks for ---- */
+   A pass for a clear alone would load and store the whole target once more, which costs a phone most
+   (state.h). So a clear on an image of the open pass is a command in that pass, and any other waits: the
+   next pass on the image starts with it (port_vk_pass_on). Whatever else is done with the image needs it
+   in another layout, and port_vk_layout gives the clear first. A clear of some channels alone is drawn
+   (channel_clear.h). */
 
 /* the check: the caller does the same clear in the memory, so the copy of the
    memory gets it too, and the two stay in step. mask: the bits of a word it
    writes */
-static void port_vk_shadow_clear(struct port_vulkan_image *image, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask,
-	DWORD word)
+static void port_vk_shadow_clear(struct port_vulkan_image *image, DWORD x, DWORD y, DWORD width, DWORD height,
+	DWORD mask, DWORD word)
 {
 	DWORD row, column;
 	for (row = y; row < y + height; row++)
@@ -17,10 +21,10 @@ static void port_vk_shadow_clear(struct port_vulkan_image *image, DWORD x, DWORD
 	}
 }
 
-/* a target's image for a clear, its pixels up to date and the commands begun; NULL
-   where it cannot be cleared here. A clear that writes all of an image not
-   filled yet (whole) leaves nothing of what the memory or the carry buffer holds
-   for it, so the image is not filled */
+/* a target's image for a clear, its pixels up to date and the commands begun;
+   NULL where it cannot be cleared here. WHOLE: the clear writes every part of a
+   pixel. One that also covers all of an image not filled yet leaves nothing of
+   what the memory or the carry buffer holds for it, so the image is not filled */
 static struct port_vulkan_image *port_vk_clear_image(struct port_target const *target, DWORD x, DWORD y, DWORD width,
 	DWORD height, int whole)
 {
@@ -35,7 +39,8 @@ static struct port_vulkan_image *port_vk_clear_image(struct port_target const *t
 }
 
 /* whether a clear leaves nothing of the one that waits for the image */
-static int port_vk_clear_covers(struct port_vulkan_image const *image, VkClearAttachment const *clear, VkRect2D const *rect)
+static int port_vk_clear_covers(struct port_vulkan_image const *image, VkClearAttachment const *clear,
+	VkRect2D const *rect)
 {
 	VkRect2D const *const under = &image->cleared.rect;
 	return !(image->clear.aspectMask & ~clear->aspectMask) && under->offset.x >= rect->offset.x &&
@@ -44,15 +49,11 @@ static int port_vk_clear_covers(struct port_vulkan_image const *image, VkClearAt
 		(uint32_t)under->offset.y + under->extent.height <= (uint32_t)rect->offset.y + rect->extent.height;
 }
 
-/* A rectangle of an image cleared. A pass for the clear alone would load and
-   store the whole target once more, which costs a phone most (state.h). So a
-   clear on an image of the open pass is a command in that pass, and another
-   waits, and the next pass on the image starts with it (port_vk_pass_on).
-   Whatever else is done with the image needs it in another layout, and
-   port_vk_layout gives the clear first */
+/* a rectangle of an image cleared: in the open pass, or by the next one on it */
 static void port_vk_clear_rectangle(struct port_vulkan_image *image, VkClearAttachment const *clear, DWORD x, DWORD y,
 	DWORD width, DWORD height)
 {
+	/* the open pass has the size of its colour image, or of its depth buffer where it has no colour */
 	struct port_vulkan_image const *const size = port_vk_open_colour ? port_vk_open_colour : port_vk_open_depth;
 	VkClearRect cleared;
 	int open;
@@ -73,7 +74,7 @@ static void port_vk_clear_rectangle(struct port_vulkan_image *image, VkClearAtta
 		port_vk_close_pass();
 		open = 0;
 	}
-	/* one clear waits: another beside it has the pass begun with the first */
+	/* one clear can wait. Another that leaves something of it has the pass begun, with the first */
 	if (!open && image->clear_waits && !port_vk_clear_covers(image, clear, &cleared.rect))
 	{
 		port_vk_pass_alone(image);
@@ -89,6 +90,8 @@ static void port_vk_clear_rectangle(struct port_vulkan_image *image, VkClearAtta
 	image->cleared = cleared;
 	image->clear_waits = 1;
 }
+
+/* ---- what the target layer asks for (graphics_vulkan.h) ---- */
 
 int port_vulkan_clear(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, D3DCOLOR color)
 {

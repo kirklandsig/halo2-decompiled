@@ -1,6 +1,7 @@
-/* port/graphics/vulkan/carried_ranges.h: which bytes of the console's memory the carry buffer holds in its place (shared_memory.h) */
+/* port/graphics/vulkan/carried_ranges.h: which bytes of the console's memory the carry buffer holds in its
+   place, and why there is such a buffer (shared_memory.h has what is done with it)
 
-/* ---- targets that share memory ----
+   ---- targets that share memory ----
 
    The game draws on several targets that lie over the same memory, one after another: on one level
    two of 160 by 120, two of 128 by 128 and a light's depth target of 512 by 512, all in every
@@ -23,8 +24,11 @@
    (port_vulkan_handed_on) or when an image over them is copied back, as its pixels are newer. A
    target whose first use is a clear of all of it is not filled at all. The check
    (HALO2_PORT_GRAPHICS_CHECK) carries nothing: its images are never ahead of the memory. */
+
 #define PORT_VULKAN_CARRY_BYTES 0x4000000u
 #define PORT_VULKAN_CARRY_REACH 0x400000u   /* how far from an address a surface of unknown size is taken to reach */
+
+/* physical addresses, up to END and not with it. The ranges of a set neither overlap nor touch */
 struct port_vk_range
 {
 	DWORD start, end;
@@ -35,6 +39,7 @@ struct port_vk_ranges
 	int count;
 	struct port_vk_range at[PORT_VULKAN_RANGES];
 };
+
 static int port_vk_carry_state;           /* 0 not tried yet, 1 made, -1 none */
 static VkBuffer port_vk_carry;
 static VkDeviceMemory port_vk_carry_memory;
@@ -42,18 +47,19 @@ static unsigned char *port_vk_carry_bytes;
 static struct port_vk_ranges port_vk_carried;     /* the bytes the buffer has and the memory lacks */
 static struct port_vk_ranges port_vk_carry_busy;  /* the buffer's bytes that commands recorded and not yet
                                                      finished read or write */
-static int port_vk_carry_all_busy;                /* more of them than the table holds */
-/* for the notes (port_vulkan_carry_counts, in this order): images parked
-   with their pixels carried, images filled over carried bytes, times
-   carried bytes came to the memory (each a wait), parked images taken up
-   again, targets not filled because their first use cleared all of them,
-   copies of a target made for a draw into it that reads it as a texture
-   (port_vk_target_snapshot), times a ring's part was used up and the
-   commands went on without a wait (port_vk_ring_turn) */
+static int port_vk_carry_all_busy;                /* more of them than the table holds: any byte may be busy */
+
+/* what is counted for the notes (port_vulkan_carry_counts, in this order) */
 enum
 {
-	PORT_CARRY_PARKED, PORT_CARRY_FILLED, PORT_CARRY_SETTLED, PORT_CARRY_REUSED, PORT_CARRY_CLEARED,
-	PORT_CARRY_SNAPSHOTS, PORT_CARRY_TURNS, PORT_CARRY_COUNTS
+	PORT_CARRY_PARKED,      /* images parked with their pixels carried */
+	PORT_CARRY_FILLED,      /* images filled over carried bytes */
+	PORT_CARRY_SETTLED,     /* times carried bytes came to the memory, each a wait */
+	PORT_CARRY_REUSED,      /* parked images taken up again */
+	PORT_CARRY_CLEARED,     /* targets not filled, as their first use cleared all of them */
+	PORT_CARRY_SNAPSHOTS,   /* copies of a target for a draw into it that reads it (port_vk_target_snapshot) */
+	PORT_CARRY_TURNS,       /* times a ring's part was used up and the commands went on (port_vk_ring_turn) */
+	PORT_CARRY_COUNTS
 };
 static unsigned long port_vk_carry_count[PORT_CARRY_COUNTS];
 
@@ -98,8 +104,9 @@ static int port_vk_ranges_add(struct port_vk_ranges *set, DWORD start, DWORD end
 	return 1;
 }
 
-/* start to end leaves the set; a range it cuts in two needs room for one
-   more (the callers keep the count below the table's size) */
+/* start to end leaves the set. A range it cuts in two needs a place more: with
+   the table full its second part is lost, so a caller that may cut one makes
+   room first (port_vk_copy_back) */
 static void port_vk_ranges_remove(struct port_vk_ranges *set, DWORD start, DWORD end)
 {
 	int i;
@@ -132,8 +139,7 @@ static void port_vk_ranges_remove(struct port_vk_ranges *set, DWORD start, DWORD
 	}
 }
 
-/* the buffer's bytes start to end are read or written by a command just
-   recorded */
+/* a command just recorded reads or writes the buffer's bytes start to end */
 static void port_vk_carry_busy_add(DWORD start, DWORD end)
 {
 	if (!port_vk_ranges_add(&port_vk_carry_busy, start, end))

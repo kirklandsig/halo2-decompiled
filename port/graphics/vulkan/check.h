@@ -1,20 +1,35 @@
-/* port/graphics/vulkan/check.h: both paths compared at a presented frame (HALO2_PORT_GRAPHICS_CHECK) */
+/* port/graphics/vulkan/check.h: both paths compared at a presented frame (HALO2_PORT_GRAPHICS_CHECK). The software path
+   has drawn everything into the memory too, so the image and the memory must be the same. A difference of one step is
+   counted and told apart from a larger one: where the card blends by its own unit, a blended byte may be rounded the
+   other way (README.md, "The Vulkan backend"). */
 
-/* what a comparison of an image with the memory found. Colours one step apart
-   in a byte are the two rasterisers' rounding (PORT_RASTER_NUDGE); depths one
-   step apart, their stencils the same, are the depth from 1/w that each works
-   out in its own way */
+/* a pixel that differs: the image's word and the memory's */
 struct port_vk_difference
 {
-	DWORD column, row, drawn, kept;      /* one pixel: the image's word and the memory's */
+	DWORD column, row, drawn, kept;
 };
+
+/* why a depth is more than a step off, by what the software path noted of the pixel (port_vk_close_calls); in the order
+   of the notes' counts from PORT_VKP_FAR_ALPHA on (pixel_counts.h) */
+enum
+{
+	PORT_VK_BY_ALPHA,        /* the alpha test was within a step of its reference */
+	PORT_VK_BY_NEAR_PLANE, PORT_VK_BY_FAR_PLANE,
+	PORT_VK_BY_DEPTH,        /* a depth test between depths a step apart */
+	PORT_VK_BY_ALPHA_FOUR,   /* the alpha test was within four steps */
+	PORT_VK_BY_NOTHING,
+	PORT_VK_BY_KINDS
+};
+
+/* what the comparison of an image with the memory found */
 struct port_vk_compared
 {
 	unsigned long pixels;                /* those that differ */
-	struct port_vk_difference first, most;
-	int steps;                           /* how far apart the most apart are, in a byte or in depth */
-	int far;                             /* some more than a step apart */
-	unsigned long depths_far, far_by[6], stencils;   /* the depth buffer's: why more than a step (below), other stencils */
+	struct port_vk_difference first, most;   /* the first of them, and the one that is most apart */
+	int steps;                           /* how far apart that one is, in a byte or in depth */
+	int far;                             /* some are more than a step apart, or have another stencil */
+	/* the depth buffer's: the depths more than a step apart, those by kind, and the other stencils */
+	unsigned long depths_far, far_by[PORT_VK_BY_KINDS], stencils;
 };
 
 /* how far apart two colours are in the byte that differs most */
@@ -30,13 +45,15 @@ static int port_vk_bytes_apart(DWORD one, DWORD other)
 	return most;
 }
 
-/* what the software path noted of a pixel (PORT_CLOSE_, graphics_pixel.h) */
+/* what the software path noted of a pixel in this frame: the tests it decided on values next to the other side, and
+   whether it blended (PORT_CLOSE_, graphics_raster.h) */
 static unsigned port_vk_close_calls(DWORD column, DWORD row)
 {
 	return port_close_map && row < PORT_CLOSE_SIDE && column < PORT_CLOSE_SIDE ?
 		port_close_map[(size_t)row * PORT_CLOSE_SIDE + column] : 0;
 }
 
+/* a pixel of the colour image that differs, counted by how far */
 static void port_vk_colour_differs(struct port_vk_compared *found, struct port_vk_difference const *pixel)
 {
 	int const apart = port_vk_bytes_apart(pixel->drawn, pixel->kept);
@@ -51,7 +68,7 @@ static void port_vk_colour_differs(struct port_vk_compared *found, struct port_v
 		port_vk_pixel_count[apart <= 1 ? PORT_VKP_NEAR_BLENDED : PORT_VKP_SMALL_BLENDED]++;
 }
 
-/* (the word: the 24-bit depth above the stencil byte) */
+/* a word of the depth buffer that differs (the 24-bit depth above the stencil byte), counted by why */
 static void port_vk_depth_differs(struct port_vk_compared *found, struct port_vk_difference const *pixel)
 {
 	int const apart = abs((int)(pixel->drawn >> 8) - (int)(pixel->kept >> 8));
@@ -59,8 +76,11 @@ static void port_vk_depth_differs(struct port_vk_compared *found, struct port_vk
 	if (apart > 1)
 	{
 		unsigned const calls = port_vk_close_calls(pixel->column, pixel->row);
-		int const kind = (calls & PORT_CLOSE_ALPHA) ? 0 : (calls & PORT_CLOSE_CLIP) ? 1 : (calls & PORT_CLOSE_FAR) ? 2 :
-			(calls & PORT_CLOSE_DEPTH) ? 3 : (calls & PORT_CLOSE_ALPHA_FOUR) ? 4 : 5;
+		int const kind = (calls & PORT_CLOSE_ALPHA) ? PORT_VK_BY_ALPHA :
+			(calls & PORT_CLOSE_CLIP) ? PORT_VK_BY_NEAR_PLANE :
+			(calls & PORT_CLOSE_FAR) ? PORT_VK_BY_FAR_PLANE :
+			(calls & PORT_CLOSE_DEPTH) ? PORT_VK_BY_DEPTH :
+			(calls & PORT_CLOSE_ALPHA_FOUR) ? PORT_VK_BY_ALPHA_FOUR : PORT_VK_BY_NOTHING;
 		found->depths_far++;
 		found->far_by[kind]++;
 		port_vk_pixel_count[PORT_VKP_FAR_ALPHA + kind]++;
@@ -103,32 +123,32 @@ static void port_vk_check_pixels(struct port_vulkan_image const *image, unsigned
 	}
 }
 
-/* a frame's comparison counted, and the first few of each kind told */
+/* a frame's comparison counted by the worst that was found, and the first few of each kind told */
 static void port_vk_compared_tell(struct port_vulkan_image const *image, struct port_vk_compared const *found)
 {
 	unsigned long const frame = port_graphics.swaps + 1, column = found->first.column, row = found->first.row;
-	unsigned long *different = image->depth ? &port_target_counts.depth_different : &port_target_counts.frames_different;
+	unsigned long *different = image->depth ? &port_target_counts.depth_different :
+		&port_target_counts.frames_different;
 	if (!found->pixels)
 		return;
+	/* colours a step apart at most, in a few pixels: about one in ten thousand */
 	if (!found->far && !image->depth && found->pixels <= (unsigned long)image->width * image->height / 10000 + 1)
 	{
-		/* a few pixels a step apart: about one in ten thousand at most */
 		if (port_target_counts.frames_near++ < 8)
 			fprintf(stderr, "graphics: check: frame %lu: %lu pixels of the colour image are one step from the "
 				"device's memory in a byte (blended colours), first at %lu, %lu\n", frame, found->pixels, column, row);
 		return;
 	}
+	/* the same in more pixels */
 	if (!found->far && !image->depth)
 	{
-		/* more of them: the pixel stage's filtered texels and weighed
-		   coordinates, which the two rasterisers work out each in its own
-		   single-precision way */
 		if (port_vk_pixel_count[PORT_VKP_FRAMES_ONE_STEP]++ < 8)
 			fprintf(stderr, "graphics: check: frame %lu: %lu pixels of the colour image are one step from the "
 				"device's memory in a byte at most (the pixel stage's filtered and weighed colours), first at "
 				"%lu, %lu\n", frame, found->pixels, column, row);
 		return;
 	}
+	/* depths a step apart at most */
 	if (!found->far)
 	{
 		if (port_vk_pixel_count[PORT_VKP_DEPTH_ONE_STEP]++ < 8)
@@ -137,7 +157,8 @@ static void port_vk_compared_tell(struct port_vulkan_image const *image, struct 
 				frame, found->pixels, column, row);
 		return;
 	}
-	if ((*different)++ >= 8 && *different % 25)      /* the first few, then now and then */
+	/* more than a step: the first few such frames are told, then one now and then */
+	if ((*different)++ >= 8 && *different % 25)
 		return;
 	fprintf(stderr, "graphics: check: frame %lu: the %s image differs from the device's memory in %lu pixels, "
 		"first at %lu, %lu: %08lx against %08lx", frame, image->depth ? "depth and stencil" : "colour", found->pixels,
@@ -148,18 +169,19 @@ static void port_vk_compared_tell(struct port_vulkan_image const *image, struct 
 		fprintf(stderr, "; %lu depths more than a step apart (%lu where the alpha test was within a step of its "
 			"reference, %lu at the near plane's test, %lu at the far plane, %lu at a depth test a step apart, "
 			"%lu where the alpha test was within four steps, %lu none of these), %lu stencils apart; most "
-			"apart (%d depth steps)", found->depths_far, found->far_by[0], found->far_by[1], found->far_by[2],
-			found->far_by[3], found->far_by[4], found->far_by[5], found->stencils, found->steps);
+			"apart (%d depth steps)", found->depths_far, found->far_by[PORT_VK_BY_ALPHA],
+			found->far_by[PORT_VK_BY_NEAR_PLANE], found->far_by[PORT_VK_BY_FAR_PLANE], found->far_by[PORT_VK_BY_DEPTH],
+			found->far_by[PORT_VK_BY_ALPHA_FOUR], found->far_by[PORT_VK_BY_NOTHING], found->stencils, found->steps);
 	fprintf(stderr, " at %lu, %lu: %08lx against %08lx\n", (unsigned long)found->most.column,
 		(unsigned long)found->most.row, (unsigned long)found->most.drawn, (unsigned long)found->most.kept);
 }
 
-/* The close calls are a frame's. The colour image is checked first, and its
-   check has read the blend marks; the depth buffer's has read the others. How
-   many pixels carried each of those is counted: a mark that many pixels carry
-   says little of one pixel */
+/* The software path's notes are a frame's, and go once both images are checked: the blend marks after the colour image,
+   which is checked first, all others after the depth buffer. How many pixels had each of those is counted, as a mark
+   that many pixels have says little of one pixel */
 static void port_vk_close_calls_done(struct port_vulkan_image const *image)
 {
+	/* in the order of the counts from PORT_VKP_MARK_ALPHA on */
 	static unsigned char const marks[5] = { PORT_CLOSE_ALPHA, PORT_CLOSE_CLIP, PORT_CLOSE_FAR, PORT_CLOSE_DEPTH,
 		PORT_CLOSE_ALPHA_FOUR };
 	DWORD row, column;
