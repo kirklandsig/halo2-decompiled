@@ -55,6 +55,7 @@ SAID = "port link: disc image: "
 # Stand-ins for the runtime and the game. main prints the game folder and any settings the test asks for.
 # On Linux, PORT_TEST_ROOM sets the free space in bytes. For writes of at least 1024 bytes,
 # PORT_TEST_FULL and PORT_TEST_KILLED set the byte counts after which writes fail or the process dies.
+# PORT_TEST_OPENED (a file) holds the first such write until the file is there.
 # PORT_TEST_CLOSED (bytes, a file) holds the first such write past so many bytes until the process whose number stands in
 # the file has ended.
 # On Windows, PORT_TEST_HELD makes the first N attempts to rename u.part fail with EACCES.
@@ -112,13 +113,23 @@ static int wait_for_end(const char *file)
 	}
 	return 1;
 }
+/* until FILE is there, for two minutes at most */
+static void wait_for_file(const char *file)
+{
+	int i;
+	for (i = 0; i < 12000 && access(file, F_OK) != 0; i++)
+		usleep(10000);
+}
 ssize_t __real_write(int fd, const void *bytes, size_t size);
 ssize_t __wrap_write(int fd, const void *bytes, size_t size)
 {
 	static long long all;
-	const char *full = getenv("PORT_TEST_FULL"), *closed = getenv("PORT_TEST_CLOSED"), *killed = getenv("PORT_TEST_KILLED");
+	const char *full = getenv("PORT_TEST_FULL"), *closed = getenv("PORT_TEST_CLOSED"), *killed = getenv("PORT_TEST_KILLED"),
+		*opened = getenv("PORT_TEST_OPENED");
 	if (size >= 1024)
 	{
+		if (opened && !all)
+			wait_for_file(opened);
 		all += (long long)size;
 		if (closed && all > atoll(closed) && wait_for_end(strchr(closed, ' ') + 1))
 			_exit(99);
@@ -344,6 +355,7 @@ here=$(dirname "$0")
 case "$1" in
 --progress)
 	trap '' TERM # every line is written down until the window closes or the copy ends
+	: > "$here/opened"
 	while read line; do echo "$line" >> "$here/progress"; [ "$line" = "$(cat "$here/close" 2> /dev/null)" ] &&
 		{ echo $$ > "$here/closing"; mv "$here/closing" "$here/closed"; exit 1; }; done
 	exit 0 ;;
@@ -923,15 +935,16 @@ def check_copy_window(check, image, have):
     p = Place("desktop broken", image)
     got = p.start(**p.desktop(["255"], "zenity"))
     check("a desktop's program that cannot open its window", ended(got, "Start it with your copy's name"), got)
+    # (nothing of these small games is copied before the window is there: it is ended with the copy)
     p = Place("progress", image)
-    got = p.start(**p.desktop(["0", "0 %s" % have.iso]))
+    got = p.start(**dict(p.desktop(["0", "0 %s" % have.iso]), PORT_TEST_OPENED=str(p.bin / "opened")))
     shown = [int(x) for x in (p.bin / "progress").read_text().split()]
     check("the copy's window", ran(got, p.root / "d") and shown == sorted(set(shown)) and shown[-1] == 99 and len(shown) > 3,
           got, shown)
     p = Place("progress with an odd name", image)
     odd = p.base / "A & <b> 100% \\n.iso"
     shutil.copyfile(have.iso, odd)
-    got = p.start(**p.desktop(["0", "0 %s" % odd]))
+    got = p.start(**dict(p.desktop(["0", "0 %s" % odd]), PORT_TEST_OPENED=str(p.bin / "opened")))
     asked = [x for x in p.asked() if "--progress" in x]
     check("the copy's window: a name with the signs of markup", ran(got, p.root / "d") and len(asked) == 1 and
           "copied from A &amp; &lt;b> 100% \\\\n.iso to " in asked[0] and "no-markup" not in asked[0], got, asked)
