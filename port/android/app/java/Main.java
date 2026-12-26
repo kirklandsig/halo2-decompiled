@@ -12,6 +12,7 @@ import android.view.View;
 import android.widget.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.concurrent.*;
 import java.util.function.LongSupplier;
 
@@ -129,6 +130,8 @@ public final class Main extends Activity {
                         note = valid ? getString(R.string.ready) : missingFile(missing);
                         if (valid && !files.packs().isEmpty())
                             note += " " + getString(R.string.packs_ready, files.packs().size());
+                        if (valid)
+                            note += leftOut(files);
                     }
                 }
             } catch (IOException | RuntimeException error) {
@@ -178,6 +181,23 @@ public final class Main extends Activity {
         return path.equals(GameFiles.level) ? getString(R.string.level) : getString(R.string.missing, path);
     }
 
+    // A line for each folder that has something of a pack and cannot be played. Empty if there is none.
+    private String leftOut(GameFiles files) {
+        StringBuilder lines = new StringBuilder();
+        for (Map.Entry<String, GameFiles.Fault> folder : files.leftOut.entrySet())
+            lines.append("\n\n").append(getString(faultText(folder.getValue()), folder.getKey()));
+        return lines.toString();
+    }
+
+    private static int faultText(GameFiles.Fault fault) {
+        switch (fault) {
+            case TOO_DEEP: return R.string.pack_too_deep;
+            case PACKED: return R.string.pack_packed;
+            case NO_LIST: return R.string.pack_no_list;
+            default: return R.string.pack_no_map;
+        }
+    }
+
     // Copies the game's files or adds map packs to the existing installation.
     // Checks the selection before replacing the saved request to resume a copy.
     private void copy(Uri tree, boolean picked, boolean packs) {
@@ -190,7 +210,7 @@ public final class Main extends Activity {
                 GameFiles source = packs ? documents.scanPacks() : documents.scan();
                 String missing = packs ? null : source.missing();
                 if (packs && source.packs().isEmpty()) {
-                    note = getString(R.string.no_packs);
+                    note = getString(R.string.no_packs) + leftOut(source);
                 } else if (missing != null) {
                     note = missingFile(missing);
                 } else {
@@ -205,6 +225,8 @@ public final class Main extends Activity {
                     else
                         copy.run(source, tree.toString(), available, this::progress);
                     remember(null, false);
+                    if (!source.leftOut.isEmpty())
+                        note = getString(R.string.packs_left_out, source.packs().size()) + leftOut(source);
                 }
             } catch (Copy.NoRoom error) {
                 note = getString(R.string.space, Formatter.formatFileSize(this, error.shortfall));
@@ -274,6 +296,9 @@ public final class Main extends Activity {
                 case Play.LOAD_FAILED: message = getString(R.string.native_error); break;
                 default: message = getString(R.string.error, code);
             }
+            String packs = data.getStringExtra("packs");
+            if (packs != null && !packs.isEmpty())
+                message += "\n\n" + getString(R.string.packs_faults) + packs;
             status.setText(message);
         }
     }

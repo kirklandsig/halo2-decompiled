@@ -69,8 +69,11 @@ enum
 	MAP_LARGEST = 0x5000000,
 	/* the menu's list has 50 places, and the disc's own maps take 12 */
 	PACK_PLACES = 38,
-	/* so many folders below the folder content a pack is still found */
-	PACK_DEPTH = 4
+	/* so many folders below the folder content a pack is still found (the app has the same number: packDepth,
+	   android/app/java/GameFiles.java) */
+	PACK_DEPTH = 4,
+	/* and so many further ones are looked through for one that lies too deep, to tell the player */
+	PACK_DEPTH_TOLD = 4
 };
 
 /* the build whose maps the game loads (version_is_compatible, src/version_compatibility.cpp) */
@@ -84,6 +87,8 @@ static const char *const port_shared_maps[] = {"mainmenu.map", "shared.map", "si
 /* what can be wrong with a pack. Of several faults the player hears of the first in this list */
 enum port_pack_fault
 {
+	PACK_IS_TOO_DEEP,
+	PACK_IS_PACKED,
 	PACK_LACKS_LIST,
 	PACK_IS_SHUT,
 	PACK_LIST_IS_BAD,
@@ -96,6 +101,10 @@ enum port_pack_fault
 };
 
 static const char *const port_fault_words[] = {
+	[PACK_IS_TOO_DEEP] = "it lies too many folders deep. Move the folder that has " PORT_PATCH_NAME " straight into the folder "
+		"content.",
+	[PACK_IS_PACKED] = "it is still packed into one file, such as a ZIP. Unpack that file, so that " PORT_PATCH_NAME " and the maps "
+		"lie in this folder.",
 	[PACK_LACKS_LIST] = "there is no " PORT_PATCH_NAME " in it. Copy the pack again, with all its files, or take the folder out if it "
 		"is none.",
 	[PACK_IS_SHUT] = "a file of it may not be opened. Give your account the right to read it, or copy the pack again.",
@@ -135,12 +144,20 @@ struct port_lines
 	int left_out;
 };
 
+/* who looks for packs */
+enum port_packs_asker
+{
+	ASKED_BY_START, /* for the pack of a kept copy: the log hears nothing */
+	ASKED_BY_CHECK, /* the look at the player's files, for the log: there is no game yet, and no list of its maps */
+	ASKED_BY_GAME   /* the game's own search, with that list at hand */
+};
+
 /* one look for packs: the packages for the game, and the log's lines on them */
 struct port_packs
 {
 	struct port_package *packages;
 	int count, room;
-	int asked;                        /* the game asks for them, with its list of maps at hand */
+	enum port_packs_asker asker;
 	int packs, refused;               /* how many packs there are, and how many the game is to refuse */
 	int maps, good, hidden, no_place; /* the maps passed to the game, and what becomes of them */
 	int placed;                       /* how many of the menu's free places they take */
@@ -148,8 +165,8 @@ struct port_packs
 };
 
 /* The game's search in its list for a map's number (level_find_multiplayer_map,
-   src/level_catalog.cpp): the address of the entry, or 0. While the game asks
-   for the packages the list has the disc's own maps alone. By the game's name
+   src/level_catalog.cpp): the address of the entry, or 0. Only while the game asks
+   for the packages is there a list, and it has the disc's own maps alone. By the game's name
    and defined weakly, as its screens in gamepad_script_screens.h: a program without
    the game has no list. */
 port_game_address __attribute__((fastcall)) port_map_on_disc(LONG map)
@@ -257,6 +274,12 @@ static int port_file_in(const char *folder, const char *name, char *path)
 	return there;
 }
 
+static int port_ends_in(const char *name, const char *ending)
+{
+	const char *dot = strrchr(name, '.');
+	return dot && strcasecmp(dot, ending) == 0;
+}
+
 /* the names in a folder that are a map's */
 static struct port_names port_maps_in(const char *folder)
 {
@@ -264,8 +287,7 @@ static struct port_names port_maps_in(const char *folder)
 	int i, maps = 0;
 	for (i = 0; i < names.count; i++)
 	{
-		const char *ending = strrchr(names.names[i], '.');
-		if (ending && strcasecmp(ending, ".map") == 0)
+		if (port_ends_in(names.names[i], ".map"))
 			names.names[maps++] = names.names[i];
 		else
 			free(names.names[i]);
@@ -280,6 +302,12 @@ static int port_has_maps(const char *folder)
 	const int count = maps.count;
 	port_names_free(&maps);
 	return count != 0;
+}
+
+/* whether a file has others packed into it, by its name */
+static int port_is_archive(const char *name)
+{
+	return port_ends_in(name, ".zip") || port_ends_in(name, ".rar") || port_ends_in(name, ".7z");
 }
 
 static unsigned long long port_file_length(const char *path)
@@ -662,7 +690,7 @@ static void port_pack_record(struct port_packs *found, struct port_pack *pack, l
 	{
 		const int hidden = (record[PATCH_FLAGS] & PATCH_HIDDEN) != 0;
 		/* one with the number of a map of the disc takes that one's place, and no free one */
-		const int needs_place = !found->asked || !port_map_on_disc((LONG)map);
+		const int needs_place = found->asker != ASKED_BY_GAME || !port_map_on_disc((LONG)map);
 		if (same)
 		{
 			LINE_ADD(&line, " It takes the place of pack %d, which has the same map without its file.", same->pack);
@@ -749,10 +777,11 @@ static void port_pack_say_fault(struct port_packs *found, const struct port_pack
 }
 
 /* Builds the game's packages from a pack's records and checks the bytes between them.
-   If the pack has content the search refuses, an extra empty package makes the game's menu report a problem. */
-static void port_pack_look(struct port_packs *found, const char *folder)
+   If the pack has content the search refuses, an extra empty package makes the game's menu report a problem.
+   FAULT: what is known to be wrong with the folder already, or PACK_IS_GOOD. */
+static void port_pack_look(struct port_packs *found, const char *folder, enum port_pack_fault fault)
 {
-	struct port_pack pack = {folder, "", 0, NULL, 0, 0, {NULL, 0}, 0, 0, PACK_IS_GOOD};
+	struct port_pack pack = {folder, "", 0, NULL, 0, 0, {NULL, 0}, 0, 0, fault};
 	struct port_line line = {"", 0};
 	char name[16];
 	long at = 0;
@@ -807,7 +836,7 @@ static void port_packs_below(struct port_packs *found, const char *folder, int d
 	int i;
 	if (port_is_pack(folder))
 	{
-		port_pack_look(found, folder);
+		port_pack_look(found, folder, PACK_IS_GOOD);
 		return;
 	}
 	if (!deeper)
@@ -819,6 +848,25 @@ static void port_packs_below(struct port_packs *found, const char *folder, int d
 	port_names_free(&names);
 }
 
+/* what a folder has in the place of a pack that the game finds: one that lies too deep, or one that is still packed into
+   a file; PACK_IS_GOOD when there is neither, DEEPER levels down */
+static enum port_pack_fault port_pack_instead(const char *folder, int deeper)
+{
+	struct port_names names = port_names_in(folder);
+	enum port_pack_fault fault = port_is_pack(folder) ? PACK_IS_TOO_DEEP : PACK_IS_GOOD;
+	char inner[PORT_PATH_SIZE];
+	int i;
+	for (i = 0; i < names.count; i++)
+	{
+		if (port_is_archive(names.names[i]))
+			port_blame(&fault, PACK_IS_PACKED);
+		else if (deeper && port_join(inner, folder, names.names[i]) && port_is_folder(inner))
+			port_blame(&fault, port_pack_instead(inner, deeper - 1));
+	}
+	port_names_free(&names);
+	return fault;
+}
+
 /* the packs in a folder "content". One whose files lie in that folder itself, with none of its own, counts too. A
    folder there with no pack in it is looked at as one that lacks its files */
 static void port_packs_in(struct port_packs *found, const char *content)
@@ -827,17 +875,18 @@ static void port_packs_in(struct port_packs *found, const char *content)
 	struct port_names names = port_names_in(content);
 	struct port_line line = {"", 0};
 	char folder[PORT_PATH_SIZE];
-	int i;
+	int i, archives = 0;
 	if (port_is_pack(content) || port_has_maps(content))
-		port_pack_look(found, content);
+		port_pack_look(found, content, PACK_IS_GOOD);
 	for (i = 0; i < names.count; i++)
 	{
 		const int here = found->packs;
+		archives += port_is_archive(names.names[i]);
 		if (!port_join(folder, content, names.names[i]) || !port_is_folder(folder))
 			continue;
 		port_packs_below(found, folder, PACK_DEPTH - 1);
 		if (found->packs == here)
-			port_pack_look(found, folder);
+			port_pack_look(found, folder, port_pack_instead(folder, PACK_DEPTH - 1 + PACK_DEPTH_TOLD));
 	}
 	if (names.count && found->packs == before)
 	{
@@ -846,12 +895,18 @@ static void port_packs_in(struct port_packs *found, const char *content)
 			"are, and not packed into one. The folder: %s", folder);
 		port_line_end(&found->faults, &line);
 	}
+	else if (archives)
+	{
+		LINE_ADD(&line, "%d packed file%s, such as a ZIP, beside the packs. The game reads only what is unpacked.", archives,
+			port_plural(archives));
+		port_line_end(&found->facts, &line);
+	}
 	port_names_free(&names);
 }
 
 /* looks through both places anew: beside the maps folder of the player's copy of the game, and on the port's drive t:.
-   SAY: for the log too, where there is a folder for packs at all */
-static void port_packs_search(int say)
+   Without a folder for packs in either the log hears nothing */
+static void port_packs_search(enum port_packs_asker asker)
 {
 	static const char *const places[] = {"d:\\content", "t:\\content"};
 	struct port_packs *found = (struct port_packs *)calloc(1, sizeof(*found)), *before;
@@ -860,14 +915,14 @@ static void port_packs_search(int say)
 	int there = 0;
 	if (!found)
 		return;
-	found->asked = say;
+	found->asker = asker;
 	for (i = 0; i < sizeof(places) / sizeof(places[0]); i++)
 		if (port_host_path(places[i], content, sizeof(content)) == 0 && port_is_folder(content))
 		{
 			there = 1;
 			port_packs_in(found, content);
 		}
-	if (say && there)
+	if (asker != ASKED_BY_START && there)
 		port_packs_say(found);
 	pthread_mutex_lock(&port_packs_lock);
 	before = port_packs;
@@ -891,7 +946,7 @@ static int port_package_behind(const char *console_path, struct port_package *pa
 	pthread_mutex_unlock(&port_packs_lock);
 	/* the start asks for the pack of a kept copy before the game has searched (port_copies_compare, map_copies.c) */
 	if (!searched)
-		port_packs_search(0);
+		port_packs_search(ASKED_BY_START);
 	console_path += place;
 	*rest = console_path + strcspn(console_path, "\\");
 	pthread_mutex_lock(&port_packs_lock);
@@ -934,7 +989,7 @@ static void __attribute__((constructor(206))) port_packs_check(void)
 {
 	const int saved = errno;
 	if (port_setting("HALO2_PORT_DATA_CHECK"))
-		port_packs_search(1);
+		port_packs_search(ASKED_BY_CHECK);
 	errno = saved;
 }
 
@@ -983,7 +1038,7 @@ HANDLE WINAPI port_XFindFirstContent(const char *root, DWORD flags, XCONTENT_FIN
 		port_set_error(PORT_ERROR_INVALID_PARAMETER);
 		return INVALID_HANDLE_VALUE;
 	}
-	port_packs_search(1);
+	port_packs_search(ASKED_BY_GAME);
 	search = (struct port_content_search *)calloc(1, sizeof(*search));
 	if (!search || !port_content_next(search, data))
 	{

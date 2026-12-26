@@ -7,7 +7,8 @@
    a little padding behind it. What the log says of them is output_checks.py's to check.
 
    In a second run (HALO2_PORT_TEST_MODE look, with HALO2_PORT_DATA_CHECK) the
-   program only looks at the test's files: the search's lines come before main. */
+   program only looks at the test's files: the search's lines come before main,
+   and before the game has a list of maps. */
 
 #include "test.h"
 #include "test_root.h"
@@ -29,6 +30,8 @@ enum { DISC_MAP = 71000 + 'b' };
 s_multiplayer_level_entry *level_find_multiplayer_map(long map_id)
 {
 	static s_multiplayer_level_entry entry;
+	if (getenv("HALO2_PORT_TEST_MODE"))
+		TEST_CHECK("XFindFirstContent", "the look before the game asks for no list of its maps", false);
 	return map_id == DISC_MAP ? &entry : NULL;
 }
 
@@ -351,8 +354,8 @@ static void make_later_packs()
 	add_record(folder, "PATCH_V3.LVL", map_of('q'));
 }
 
-/* a pack below folders that are none: as deep as one is looked for, and one deeper; and one whose files lie in the
-   folder content itself */
+/* a pack below folders that are none: as deep as one is looked for, and one deeper; one still packed into a file, in a
+   folder and beside the others; and one whose files lie in the folder content itself */
 static void make_misplaced_packs()
 {
 	static const char *const folders[] = {"d:\\content\\z8 a drive", "d:\\content\\z8 a drive\\a", "d:\\content\\z8 a drive\\a\\b",
@@ -362,6 +365,9 @@ static void make_misplaced_packs()
 	make_patch("d:\\content\\z8 a drive\\a\\b\\pack", map_of('s'));
 	make_map("d:\\content\\z8 a drive\\a\\b\\pack", "map_s.map", usual_map(), 1);
 	make_patch("d:\\content\\z9 too deep\\a\\b\\c\\pack", map_of('t'));
+	CreateDirectoryA("d:\\content\\zip in a folder", NULL);
+	add_to_file("d:\\content\\zip in a folder", "A pack.ZIP", "PK", 2);
+	add_to_file("d:\\content", "beside.7z", "7z", 2);
 	make_patch("t:\\content", map_of('u'));
 	make_map("t:\\content", "map_u.map", usual_map(), 1);
 }
@@ -416,9 +422,9 @@ static void test_later_packs()
 		while (XFindNextContent(find, &g_content));
 	XFindClose(find);
 	/* the 12 from before; 5, 2, 2, 1, 1, 0 and 1 maps, and a refusal for four of the seven packs; of the misplaced
-	   ones two maps and a refusal */
-	TEST_CHECK("XFindNextContent", "gives the game each map of a pack with several", packages == 12 + 12 + 4 + 2 + 1);
-	TEST_CHECK("XFindNextContent", "and a package to refuse for a pack with a fault, once", refused == 4 + 4 + 1);
+	   ones two maps and two refusals */
+	TEST_CHECK("XFindNextContent", "gives the game each map of a pack with several", packages == 12 + 12 + 4 + 2 + 2);
+	TEST_CHECK("XFindNextContent", "and a package to refuse for a pack with a fault, once", refused == 4 + 4 + 2);
 	TEST_CHECK("CreateFileA", "a package to refuse has no patch.lvl", !opened);
 	TEST_CHECK("XFindNextContent", "passes over the patch.lvl beside a patch_v3.lvl", nobodys == 0);
 
@@ -453,7 +459,7 @@ static void test_many_packs()
 			packs++;
 		while (XFindNextContent(find, &g_content));
 	XFindClose(find);
-	TEST_CHECK("XFindNextContent", "gives the game more packs than its list has places", packs == 71);
+	TEST_CHECK("XFindNextContent", "gives the game more packs than its list has places", packs == 72);
 }
 
 int main()

@@ -20,7 +20,7 @@ On Android follow [Add map packs](../android/docs/playing.md#add-map-packs). On 
 2. Put each pack into `content` as a folder of its own, with all its files, and not packed
    into one file. Rename no file in it. You can keep the console's folder names or choose
    your own. Names beginning with a dot are skipped. A pack may lie up to four folders deep,
-   as in this example.
+   as in this example. If it came as a ZIP file, unpack it: the game opens none.
 
        maps/
        content/
@@ -62,7 +62,9 @@ The search downloads nothing and leaves the packs untouched.
 - **A pack** is a folder with `patch.lvl`, `patch_v3.lvl` or both. The runtime searches
   `d:\content` first, then `t:\content`, in name order in each. The files of a single
   pack may lie in `content` itself. In a folder with neither file it looks deeper, down
-  to four folders.
+  to four folders. Where it finds no pack there, it looks for one up to four folders further
+  down and for a ZIP, RAR or 7z file, to tell the player what to do. A packed file beside good
+  packs has a line in the log and is no fault.
 - **With `patch_v3.lvl`**, the runtime ignores any `patch.lvl` beside it. This version of the
   game cannot read `patch_v3.lvl` itself. The runtime searches the first 64 records' worth
   of bytes for records of 185,340 bytes with the right type, kind and checksum. A record
@@ -102,6 +104,10 @@ The search downloads nothing and leaves the packs untouched.
 
   The details have 16,384 bytes of log space. The first line says how many lines were
   left out. The Android app keeps the pack lines apart from its short log (`port_app_keep`).
+- **The Android app** copies packs by the same rules (`GameFiles.java`), so what it leaves out has no line in the log.
+  Its first page [names those folders](../android/docs/playing.md#add-map-packs). After a game it also shows the
+  lines with the word `fault`.
+- **No line on map packs** in a log means that there was no folder `content` in either place.
 - **A report** keeps the pack numbers and diagnostics. It drops the folder name from the
   end of each pack's line. The log itself gives neither the map's name nor the name of
   another build it was made for.

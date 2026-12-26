@@ -5,9 +5,11 @@ Some tests run several times, each with settings of its own: the tables of runs 
 the statuses the programs have to end with. ERROR_CHECKS has for a test the function that reads what a run wrote on its
 standard error, FILE_CHECKS the one that looks at the files it left. Each gives a list of (PASS or FAIL, the call, what)."""
 
+import binascii
 import concurrent.futures
 import os
 import re
+import struct
 import subprocess
 import time
 
@@ -181,6 +183,8 @@ def map_files(count):
 
 # what a player reads of a pack with a fault
 FAULTS = {
+    "too deep": "it lies too many folders deep. Move the folder that has patch.lvl straight into the folder content.",
+    "packed": "it is still packed into one file, such as a ZIP. Unpack that file, so that patch.lvl and the maps lie in this folder.",
     "no list": "there is no patch.lvl in it. Copy the pack again, with all its files, or take the folder out if it is none.",
     "bad list": "its patch.lvl or patch_v3.lvl is damaged, or of a kind that this version of the game does not know. Copy the pack "
                 "again, with all its files.",
@@ -242,7 +246,9 @@ LATER_PACKS = [
         letters_line("q", 2 * RECORD, FACTS + " Left out: pack {n} has the same map."),
         "pack {n}: no record names 1 of its map files."], None),
     ("d/content/z8 a drive/a/b/pack", FILES["alone"], 1, [letters_line("s", 0)], None),
-    ("d/content/z9 too deep", FILES["none"], 0, [], "no list"),
+    ("d/content/z9 too deep", FILES["none"], 0, [], "too deep"),
+    ("d/content/zip in a folder", FILES["none"], 0, ["1 packed file, such as a ZIP, beside the packs. The game reads only what is "
+                                                     "unpacked."], "packed"),
     ("t/content", FILES["alone"], 1, [letters_line("u", 0)], None)]
 # (23 of them come behind the 38 maps that the menu has places for)
 MANY_PACKS = [("t/content/many %02d" % i, FILES["alone"], 1, [record_line(80000 + i)], None if i < 17 else "no place") for i in range(40)]
@@ -279,21 +285,29 @@ PACK_LINES = [
     NO_PACKS_LINES,
     all_pack_lines("14 found with 8 maps, 3 of them good." + HIDES_ONE + " Something is wrong with 4 of the packs, and the menu "
                    "says so.", FIRST_PACKS + SAME_PACK),
-    all_pack_lines("24 found with 22 maps, 17 of them good." + HIDES_ONE + " Something is wrong with 9 of the packs, and the menu "
+    all_pack_lines("25 found with 22 maps, 17 of them good." + HIDES_ONE + " Something is wrong with 10 of the packs, and the menu "
                    "says so.", FIRST_PACKS + LATER_PACKS + SAME_PACK)]
-MANY_FIRST = re.compile(r"64 found with 62 maps, 57 of them good\." + re.escape(HIDES_ONE) + r" The menu has 38 places for "
-                        r"them, and none for 23\. Something is wrong with 9 of the packs, and the menu says so\. (\d+) lines "
+MANY_FIRST = re.compile(r"65 found with 62 maps, 57 of them good\." + re.escape(HIDES_ONE) + r" The menu has 38 places for "
+                        r"them, and none for 23\. Something is wrong with 10 of the packs, and the menu says so\. (\d+) lines "
                         r"on them are left out here\.")
 
 
-# the run that only looks, as a player's start and the check of the PC have the program do: its one pack is there before it
+# the run that only looks, as a player's start and the check of the PC have the program do: its one pack is there before
+# it, a good record without its map
 PACK_RUNS = [(None, {}), ("the look before the game", {"HALO2_PORT_TEST_MODE": "look", "HALO2_PORT_DATA_CHECK": "1"})]
-LOOK_PACK = ("d/content/a pack", FILES["none"], 0, [], "no list")
+LOOK_PACK = ("d/content/a pack", FILES["alone"], 0, [record_line(70001, "Its file is not in the folder." + NO_MATCH)], "no map")
 
 
 def make_pack_folder(root, stem):
-    if stem == "map_packs_test":
-        (root / LOOK_PACK[0]).mkdir(parents=True)
+    if stem != "map_packs_test":
+        return
+    record = bytearray(RECORD)
+    struct.pack_into("<III", record, 0, 2, 0, 1)        # its type, its sum, its kind
+    struct.pack_into("<I", record, 0x10c, 70001)        # the map's number
+    struct.pack_into("<I", record, 4, binascii.crc32(record) ^ 0xffffffff)
+    folder = root / LOOK_PACK[0]
+    folder.mkdir(parents=True)
+    (folder / "patch.lvl").write_bytes(record)
 
 
 def many_pack_lines(lines):
@@ -315,7 +329,7 @@ def pack_line_checks(output, errors, mode):
     said = [re.sub(r"( The folder: ).*[/\\]([dt])[/\\]content(?=[/\\]|$)", r"\1{root}/\2/content", line) for line in said]
     said = [line.replace("\\", "/") if " The folder: " in line else line for line in said]
     if mode == "look":
-        wanted = all_pack_lines("1 found with 0 maps, 0 of them good. Something is wrong with 1 of the packs, and the menu says so.",
+        wanted = all_pack_lines("1 found with 1 map, 0 of them good.",
                                 [LOOK_PACK])
         return [("PASS" if said == wanted else "FAIL", "XFindFirstContent", "the look at the player's files says it too")]
     wanted = [line for lines in PACK_LINES for line in lines]
