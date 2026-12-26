@@ -4,9 +4,18 @@
 #include "globals.h"
 #include "havok_components.h"
 #include "object_queries.h"
+#include "object_datum.h"
 #include <math.h>
 #include "havok_material_pair.h"
 #include "havok_contact_properties.h"
+
+enum
+{
+	_collidable_kind_rigid_body = 1,
+	k_contact_side_count = 2
+};
+
+#define k_vehicle_biped_bounce_speed_squared 1.0f
 
 struct s_havok_material_body
 {
@@ -22,8 +31,10 @@ struct s_havok_material_body
 __forceinline hkEntity *havok_material_get_root_entity(s_havok_material_body *body)
 {
 	while (body->parent)
+	{
 		body = body->parent;
-	return body->collidable_kind == 1 ? body->entity : NULL;
+	}
+	return body->collidable_kind == _collidable_kind_rigid_body ? body->entity : NULL;
 }
 
 __forceinline real real_geometric_mean(real first, real second)
@@ -32,20 +43,20 @@ __forceinline real real_geometric_mean(real first, real second)
 }
 
 // Each coefficient defaults to the geometric mean of the two material values. If both component
-// indices are present and a vehicle (type 1) touches a biped (type 0), the vehicle's root object
-// supplies the speed. A speed above 1 sets friction to 0 and restitution to 1.
+// indices are present and a vehicle touches a biped, the vehicle's root object supplies the speed.
+// A speed above 1 sets friction to 0 and restitution to 1.
 // @retail 0x277ec0
 void havok_combine_contact_materials(real *friction, real *restitution, short *own_id, short *other_id,
 	s_havok_material_body *own_body, s_havok_material_body *other_body, long component_index, long other_index)
 {
-	s_havok_material_body *bodies[2];
-	short *materials[2];
+	s_havok_material_body *bodies[k_contact_side_count];
+	short *materials[k_contact_side_count];
 	materials[0] = own_id;
 	materials[1] = other_id;
 	bodies[0] = own_body;
 	bodies[1] = other_body;
-	real frictions[2];
-	real restitutions[2];
+	real frictions[k_contact_side_count];
+	real restitutions[k_contact_side_count];
 	long side = 0;
 	do
 	{
@@ -54,21 +65,23 @@ void havok_combine_contact_materials(real *friction, real *restitution, short *o
 		hkEntity *root = havok_material_get_root_entity(body);
 		havok_get_contact_material(shape, root, &frictions[side], &restitutions[side], materials[side]);
 		side++;
-	} while (side < 2);
+	}
+	while (side < k_contact_side_count);
 	if (component_index != NONE && other_index != NONE)
 	{
 		s_havok_component *own = havok_component_get(component_index);
 		s_havok_component *other = havok_component_get(other_index);
-		long own_type = *((byte *)g_object_headers->data + (own->object_index & 0xffff) * 12 + 3);
-		long other_type = *((byte *)g_object_headers->data + (other->object_index & 0xffff) * 12 + 3);
-		if (own_type == 0 && other_type == 1 || other_type == 0 && own_type == 1)
+		long own_type = ((s_object_header_datum *)g_object_headers->data)[own->object_index & 0xffff].type;
+		long other_type = ((s_object_header_datum *)g_object_headers->data)[other->object_index & 0xffff].type;
+		if (own_type == _object_kind_biped && other_type == _object_kind_vehicle ||
+			other_type == _object_kind_biped && own_type == _object_kind_vehicle)
 		{
 			vector3f velocity;
-			object_root_read_velocities((own_type == 0 ? other : own)->object_index, &velocity, NULL);
+			object_root_read_velocities((own_type == _object_kind_biped ? other : own)->object_index, &velocity, NULL);
 			real speed_squared = velocity.k * velocity.k;
 			speed_squared += velocity.j * velocity.j;
 			speed_squared += velocity.i * velocity.i;
-			if (speed_squared > 1.0f)
+			if (speed_squared > k_vehicle_biped_bounce_speed_squared)
 			{
 				*friction = 0.0f;
 				*restitution = 1.0f;

@@ -118,7 +118,8 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 		{
 			s_unit_record const *unit_obj = (s_unit_record const *)((byte const *)OBJECT_DATUM_AT(player->unit_index));
 			/* The parent lookup reads the unit again to match the original's code. */
-			s_object_common_datum const *unit = (s_object_common_datum const *)((byte const *)OBJECT_DATUM_AT(player->unit_index));
+			s_object_common_datum const *unit =
+				(s_object_common_datum const *)((byte const *)OBJECT_DATUM_AT(player->unit_index));
 
 			/* The unit itself: vitality, aim, grenades, zoom and equipment. */
 			s_unit_weapon_hands hands;
@@ -130,7 +131,8 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 			status->body_vitality_bits = unit_obj->body_vitality_bits;
 			status->shield_vitality_bits = unit_obj->shield_vitality_bits;
 			status->selected_grenade_type = unit_get_selected_grenade_type(player->unit_index);
-			status->selected_grenade_count = unit_grenades_left_of_type(player->unit_index, unit_get_selected_grenade_type(player->unit_index));
+			status->selected_grenade_count = unit_grenades_left_of_type(player->unit_index,
+				unit_get_selected_grenade_type(player->unit_index));
 			status->holds_one_weapon = hands.one;
 			status->holds_two_weapons = hands.two;
 			status->magnification_step = unit_current_magnification_step(player->unit_index);
@@ -149,19 +151,25 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 			status->has_motion_sensor = game_engine_player_has_motion_sensor(player_handle);
 			status->has_shields = game_engine_player_has_shields(player_handle);
 			status->camouflage_spent_fraction = unit_camouflage_get_spent_fraction(player->unit_index);
-			status->unit_layout_index = new_hud_get_unit_layout((s_new_hud_unit_definition const *)g_tag_instances[unit_obj->definition_index & 0xffff].bytes,
+			status->unit_layout_index =
+				new_hud_get_unit_layout((s_new_hud_unit_definition const *)g_tag_instances[unit_obj->definition_index & 0xffff].bytes,
 				g_current_game->game_type == _game_state_multiplayer);
 
 			/* The seat it rides in, and the weapon mounted there. */
 			if (unit_obj->parent_index != NONE && unit_obj->parent_seat_index != NONE)
 			{
-				s_object_common_datum const *parent = (s_object_common_datum const *)((byte const *)OBJECT_DATUM_AT(unit->parent_index));
+				s_object_common_datum const *parent =
+					(s_object_common_datum const *)((byte const *)OBJECT_DATUM_AT(unit->parent_index));
 				byte const *parent_tag = g_tag_instances[parent->definition_index & 0xffff].bytes;
-				byte const *seat = *(byte *const *)(parent_tag + offsetof(s_unit_definition, unit.seats.address)) + unit_obj->parent_seat_index * sizeof(s_unit_seat_definition);
+				byte const *seat =
+					*(byte *const *)(parent_tag + offsetof(s_unit_definition,
+					unit.seats.address)) + unit_obj->parent_seat_index * sizeof(s_unit_seat_definition);
 				status_data[offsetof(s_hud_player_status, in_seat)] = true;
-				status->seat_layout_index = new_hud_get_seat_layout((s_new_hud_seat_table const *)g_tag_instances[parent->definition_index & 0xffff].bytes,
+				status->seat_layout_index =
+					new_hud_get_seat_layout((s_new_hud_seat_table const *)g_tag_instances[parent->definition_index & 0xffff].bytes,
 					unit_obj->parent_seat_index, g_current_game->game_type == _game_state_multiplayer);
-				if (!(bool)((((s_unit_seat_definition const *)seat)->flag_bits >> _seat_allows_personal_weapons_bit) & 1)) hide_personal_weapons = true;
+				if (!(bool)((((s_unit_seat_definition const *)seat)->flag_bits >> _seat_allows_personal_weapons_bit) & 1))
+					hide_personal_weapons = true;
 				if ((bool)((((s_unit_seat_definition const *)seat)->flag_bits >> _seat_controls_weapon_bit) & 1))
 				{
 					long mounted_weapon = unit_inventory_weapon_index(unit_obj->parent_index,
@@ -178,13 +186,15 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 								&& (bool)((((s_unit_definition *)g_tag_instances[child->definition_index & 0xffff].bytes)->unit.flags >> _unit_lends_weapon_to_parent_bit) & 1))
 							{
 								mounted_weapon = unit_inventory_weapon_index(child_index, child->weapon_slots[0]);
-								if (mounted_weapon != NONE) break;
+								if (mounted_weapon != NONE)
+									break;
 							}
 							child_index = child->next_sibling_index;
 						}
 					}
 					if (mounted_weapon != NONE)
-						new_hud_status_set_weapon(mounted_weapon, &status->vehicle_weapon_layout_index, &status->vehicle_weapon);
+						new_hud_status_set_weapon(mounted_weapon, &status->vehicle_weapon_layout_index,
+							&status->vehicle_weapon);
 				}
 			}
 
@@ -241,7 +251,8 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 		/* The score display and the voice indicator of a multiplayer game. */
 		if (game_engine_is_active())
 		{
-			byte const *multiplayer_globals = *(byte **)(g_tag_instances[g_globals_tag->index & 0xffff].bytes + k_multiplayer_globals_match_block_offset);
+			byte const *multiplayer_globals =
+				*(byte **)(g_tag_instances[g_globals_tag->index & 0xffff].bytes + k_multiplayer_globals_match_block_offset);
 			/* _hud_game_mode_teams follows _hud_game_mode_free_for_all. */
 			status->game_mode = (long)_hud_game_mode_free_for_all + (game_engine_is_team_game() ? 1 : 0);
 			s_player_score_display display;
@@ -261,21 +272,26 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 				status->player_index = display.player_index;
 				unicode_string_copy(status->score_text, display.score_text, sizeof(status->score_text) / sizeof(word));
 				/* With no limit, both bars use the higher score as their scale, with a minimum of 1. */
-				status->score_fraction = !display.limit ? (real)display.score / (real)MAX(display.score, MAX(display.rival_score, 1))
+				status->score_fraction = !display.limit ? (real)display.score / (real)MAX(display.score,
+					MAX(display.rival_score, 1))
 					: (real)display.score / (real)display.limit;
 				if (display.rival)
 				{
 					status->rival_color = display.rival_color;
 					status->rival_index = display.rival_index;
-					unicode_string_copy(status->rival_text, display.rival_text, sizeof(status->rival_text) / sizeof(word));
-					status->rival_score_fraction = !display.limit ? (real)display.rival_score / (real)MAX(display.score, MAX(display.rival_score, 1))
+					unicode_string_copy(status->rival_text, display.rival_text,
+						sizeof(status->rival_text) / sizeof(word));
+					status->rival_score_fraction = !display.limit ?
+						(real)display.rival_score / (real)MAX(display.score, MAX(display.rival_score, 1))
 						: (real)display.rival_score / (real)display.limit;
 				}
 				status->zone_count = display.zone_count;
 				for (long zone_index = 0; zone_index < status->zone_count; zone_index++)
 				{
-					*(dword *)(status_data + offsetof(s_hud_player_status, zone_colors) + zone_index * sizeof(dword)) = display.zone_colors[zone_index];
-					*(real *)(status_data + offsetof(s_hud_player_status, zone_progress) + zone_index * sizeof(real)) = display.zone_progress[zone_index];
+					*(dword *)(status_data + offsetof(s_hud_player_status, zone_colors) + zone_index * sizeof(dword)) =
+						display.zone_colors[zone_index];
+					*(real *)(status_data + offsetof(s_hud_player_status, zone_progress) + zone_index * sizeof(real)) =
+						display.zone_progress[zone_index];
 				}
 			}
 			else
@@ -285,7 +301,8 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 		}
 		else
 		{
-			memset(status_data + offsetof(s_hud_player_status, show_score), 0, sizeof(s_hud_player_status) - offsetof(s_hud_player_status, show_score));
+			memset(status_data + offsetof(s_hud_player_status, show_score), 0,
+				sizeof(s_hud_player_status) - offsetof(s_hud_player_status, show_score));
 			status->show_score = true;
 			status->game_mode = game_is_cooperative() ? _hud_game_mode_cooperative : _hud_game_mode_campaign;
 		}

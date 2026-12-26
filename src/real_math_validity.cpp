@@ -7,8 +7,16 @@
 #include "real_math_types.h"
 #include <math.h>
 #include "orthonormal_vectors.h"
+#include "unit_object_type.h"
+
+enum
+{
+	k_player_input_zoom_level_count = 4
+};
 
 #define k_real_tolerance 0.001f
+#define k_two_pi 6.2831854820251465f
+#define k_player_input_unused_flags_mask 0xfff0
 
 // Tells whether the squared length of a vector is finite and within a thousandth of one.
 // @retail 0xa0190
@@ -19,13 +27,13 @@ inline bool vector3f_is_unit_length(vector3f const *vector)
 	return real_value_is_finite(difference) && fabs(difference) < k_real_tolerance;
 }
 
-__declspec(noinline) bool real_is_nearly_equal(real a, real b);
+__declspec(noinline) bool real_is_nearly_equal(real first, real second);
 
 // Tells whether the absolute difference of two reals is finite and under a thousandth.
 // @retail 0xa0200
-bool real_is_nearly_equal(real a, real b)
+bool real_is_nearly_equal(real first, real second)
 {
-	real difference = a - b;
+	real difference = first - second;
 
 	return real_value_is_finite(difference) && fabs(difference) < k_real_tolerance;
 }
@@ -38,13 +46,13 @@ inline bool vector3f_is_finite(vector3f const *vector)
 }
 
 // Tells whether a yaw is between 0 and a full turn and a pitch is at most a quarter turn up or down, in
-// radians. values holds the yaw and then the pitch.
+// radians. angles holds the yaw and then the pitch.
 // @retail 0xaba40
-bool facing_angles_are_valid(real const *values)
+bool facing_angles_are_valid(real const *angles)
 {
-	if (real_value_is_finite(values[0]) && real_value_is_finite(values[1]) &&
-		values[0] >= 0.0f && values[0] <= 6.2831854820251465f &&
-		values[1] >= -k_half_pi && values[1] <= k_half_pi)
+	if (real_value_is_finite(angles[0]) && real_value_is_finite(angles[1]) &&
+		angles[0] >= 0.0f && angles[0] <= k_two_pi &&
+		angles[1] >= -k_half_pi && angles[1] <= k_half_pi)
 		return true;
 	return false;
 }
@@ -54,10 +62,10 @@ bool facing_angles_are_valid(real const *values)
 // @retail 0xa75d0
 inline bool __stdcall vector3f_limit_length(vector3f *vector, real maximum)
 {
-	real squared = length_sq3f(vector);
-	if (squared > maximum * maximum)
+	real length_squared = length_sq3f(vector);
+	if (length_squared > maximum * maximum)
 	{
-		real scale = (real)(maximum / sqrt(squared));
+		real scale = (real)(maximum / sqrt(length_squared));
 		vector->i = (real)(scale * vector->i);
 		vector->j = (real)(scale * vector->j);
 		vector->k = (real)(scale * vector->k);
@@ -102,28 +110,28 @@ bool motion_state_is_valid(s_player_motion_state const *state)
 
 struct s_player_input_state
 {
- real angles[2];
- real movement[2];
- word flags;
- byte unknown12[2];
- char primary_weapon_slot;
- char secondary_weapon_slot;
- short grenade_index;
+	real angles[2];
+	real movement[2];
+	word flags;
+	byte unknown12[2];
+	char primary_weapon_slot;
+	char secondary_weapon_slot;
+	short zoom_level;
 };
 
 // Checks the angles, each movement component from -1 to 1 and that only the low four flags are set.
-// Each weapon slot and the grenade choice may be -1 (none) or 0 to 3. Both hands may be empty,
-// but they cannot select the same weapon slot.
+// Each weapon slot and the zoom level may be NONE or 0 to 3. Both hands may
+// be empty, but they cannot select the same weapon slot.
 // @retail 0xab510
 bool player_input_state_is_valid(s_player_input_state const *state)
 {
- if (state && facing_angles_are_valid(state->angles) && real_value_is_finite(state->movement[0]) &&
-  real_value_is_finite(state->movement[1]) && fabs(state->movement[0]) <= 1.0f && fabs(state->movement[1]) <= 1.0f &&
-  !(state->flags & 0xfff0) &&
-  (state->primary_weapon_slot == NONE || (state->primary_weapon_slot >= 0 && state->primary_weapon_slot < 4)) &&
-  (state->secondary_weapon_slot == NONE || (state->secondary_weapon_slot >= 0 && state->secondary_weapon_slot < 4)) &&
-  (state->primary_weapon_slot == NONE || state->primary_weapon_slot != state->secondary_weapon_slot) &&
-  (state->grenade_index == NONE || (state->grenade_index >= 0 && state->grenade_index < 4)))
-  return true;
- return false;
+	if (state && facing_angles_are_valid(state->angles) && real_value_is_finite(state->movement[0]) &&
+		real_value_is_finite(state->movement[1]) && fabs(state->movement[0]) <= 1.0f && fabs(state->movement[1]) <= 1.0f &&
+		!(state->flags & k_player_input_unused_flags_mask) &&
+		(state->primary_weapon_slot == NONE || (state->primary_weapon_slot >= 0 && state->primary_weapon_slot < k_unit_weapon_slot_count)) &&
+		(state->secondary_weapon_slot == NONE || (state->secondary_weapon_slot >= 0 && state->secondary_weapon_slot < k_unit_weapon_slot_count)) &&
+		(state->primary_weapon_slot == NONE || state->primary_weapon_slot != state->secondary_weapon_slot) &&
+		(state->zoom_level == NONE || (state->zoom_level >= 0 && state->zoom_level < k_player_input_zoom_level_count)))
+		return true;
+	return false;
 }

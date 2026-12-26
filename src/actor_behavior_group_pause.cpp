@@ -1,23 +1,25 @@
 // @flags /O2 /arch:SSE /Gr
-/* Group pause (behavior 0x70) lets actors pause together once most members of their behavior class
-   in the group have joined a search. */
+// Actors pause together once enough members of their class have joined the search.
 
 #include "base_definitions.h"
-#include "slot_handler.h"
-#include "ai_object_iterators.h"
+#include "actor_behavior.h"
 #include "actor_behavior_group_pause.h"
 #include "actor_behavior_command_script.h"
 
-/* The state of the behavior: the ticks since it started. */
-struct s_slot_70_state
+#define k_group_search_fraction 0.6f
+#define k_group_pause_seconds 1.5f
+
+struct s_group_pause_slot
 {
 	s_slot_header header;
-	short timer;
-	byte unknown0e[0x40 - 0xe];
+	short elapsed_ticks;
+	byte unknown0e[sizeof(s_slot) - 0xe];
 };
 
-short g_actor_behavior_group_pause_continue = -2;
-short g_actor_behavior_group_pause_abort = -3;
+CHECK_SIZE(s_group_pause_slot, sizeof(s_slot));
+
+short g_actor_behavior_group_pause_continue = k_actor_result_continue;
+short g_actor_behavior_group_pause_abort = k_actor_result_abort;
 
 short __stdcall actor_behavior_group_pause_priority(long actor_index);
 short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *slot, bool active);
@@ -26,18 +28,21 @@ bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot);
 s_slot_handler_2 g_actor_behavior_group_pause =
 {
 	{
-		0x70, 2, 0x7ff, -2, 0,
-		actor_behavior_group_pause_priority, actor_behavior_group_pause_evaluate, actor_behavior_group_pause_start, 0, NONE, {0},
+		_behavior_group_pause, _slot_with_callbacks, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0,
+		actor_behavior_group_pause_priority, actor_behavior_group_pause_evaluate, actor_behavior_group_pause_start, 0,
+			NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	0, 0, 0
 };
 
+// Force the lookup inline here. Other callbacks use the ordinary inline actor_get.
 PRIVATE __forceinline s_actor_view *actor_get_unchecked(long actor_index)
 {
 	return (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 }
 
+// This iterator keeps next_index first. The shared clump iterator stores index first.
 struct s_clump_readiness_iterator
 {
 	long next_index;
@@ -46,18 +51,17 @@ struct s_clump_readiness_iterator
 
 static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iterator *iterator);
 
-// Returns priority three when over 60 percent of the group members in the actor's behavior class have
-// joint search (behavior 0x1b) on their behavior stack.
+// Count only members of the same class, including the actor itself.
 // @retail 0x256070
 short __stdcall actor_behavior_group_pause_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get_unchecked(actor_index);
-	short result = 0;
+	short result = k_actor_priority_none;
 
 	if (actor->clump_index != NONE)
 	{
-		short count = 0;
-		short ready_count = 0;
+		short class_count = 0;
+		short searching_count = 0;
 		s_clump_readiness_iterator iterator;
 		s_actor_view *member;
 		iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
@@ -66,15 +70,15 @@ short __stdcall actor_behavior_group_pause_priority(long actor_index)
 		{
 			if (member->behavior_class == actor->behavior_class)
 			{
-				count++;
-				if (actor_behavior_find_level(iterator.index, 0x1b) != NONE)
-					ready_count++;
+				class_count++;
+				if (actor_behavior_find_level(iterator.index, _behavior_joint_search) != NONE)
+					searching_count++;
 			}
 		}
 
-		if ((real)ready_count / (real)count > 0.6f)
+		if ((real)searching_count / (real)class_count > k_group_search_fraction)
 		{
-			result = 3;
+			result = k_actor_priority_high;
 		}
 	}
 
@@ -100,50 +104,49 @@ static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iter
 bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_70_state *state = (s_slot_70_state *)slot;
+	s_group_pause_slot *state = (s_group_pause_slot *)slot;
 	bool result = false;
 
 	if (actor->clump_index != NONE)
 	{
-	state->timer = 0;
+		state->elapsed_ticks = 0;
 
-	s_clump_readiness_iterator iterator;
-	s_actor_view *member;
-	iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
-	iterator.index = NONE;
-	while ((member = actor_group_pause_next_member(&iterator)) != 0)
-	{
-		if (member != actor)
+		s_clump_readiness_iterator iterator;
+		s_actor_view *member;
+		iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
+		iterator.index = NONE;
+		while ((member = actor_group_pause_next_member(&iterator)) != 0)
 		{
-			short slot_index = actor_behavior_find_level(iterator.index, 0x70);
-
-			if (slot_index >= 0 && slot_index <= member->current)
+			if (member != actor)
 			{
-				s_slot_70_state *other = (s_slot_70_state *)&member->slots[slot_index];
-				if (other->timer > state->timer)
+				short slot_index = actor_behavior_find_level(iterator.index, _behavior_group_pause);
+
+				if (slot_index >= 0 && slot_index <= member->current)
 				{
-					state->timer = other->timer;
+					s_group_pause_slot *other = (s_group_pause_slot *)&member->slots[slot_index];
+					if (other->elapsed_ticks > state->elapsed_ticks)
+					{
+						state->elapsed_ticks = other->elapsed_ticks;
+					}
 				}
 			}
 		}
-	}
 
 		result = true;
 	}
 	return result;
 }
 
-// Ends the behavior after one and a half seconds with the abort result, which also ends the group behavior
-// above it.
+// Abort also ends the group behavior above the pause.
 // @retail 0x256210
 short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	s_slot_70_state *state = (s_slot_70_state *)slot;
+	s_group_pause_slot *state = (s_group_pause_slot *)slot;
 	short result = g_actor_behavior_group_pause_continue;
 
-	state->timer++;
+	state->elapsed_ticks++;
 
-	if (state->timer > real_to_long(g_game_time_globals->ticks_per_second * 1.5f))
+	if (state->elapsed_ticks > real_to_long(g_game_time_globals->ticks_per_second * k_group_pause_seconds))
 	{
 		result = g_actor_behavior_group_pause_abort;
 	}

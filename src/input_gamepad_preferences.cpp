@@ -15,6 +15,7 @@
 #include "input_gamepad_preferences.h"
 #include "gamepad_preferences.h"
 #include "movie_player.h"
+#include "player_lifecycle.h"
 
 /* The look speeds of sensitivity 3, in degrees per second. */
 #define k_default_look_sensitivity_horizontal 120.0f
@@ -25,9 +26,6 @@ enum { k_gamepad_change_grace_milliseconds = 2000 };
 
 /* The bits that input_on_gamepad_change takes for gamepads that were plugged in. */
 enum { k_gamepad_insertions_mask = 0xfff000 };
-
-/* A movie with one of these flags goes on when a gamepad comes or goes. */
-enum { k_movie_ignores_gamepad_changes_mask = 0x500 };
 
 /* The byte of g_input_gamepad_globals that input_gamepad_state_initialize sets. */
 enum { k_input_gamepad_is_initialized_offset = 0x1b8 };
@@ -75,9 +73,12 @@ void input_on_gamepad_change(dword device_changes)
 	{
 		if (device_changes)
 		{
-			if (GetTickCount() - g_input_gamepad_change_grace_start_time >= k_gamepad_change_grace_milliseconds || (g_input_gamepad_first_change_time && GetTickCount() - g_input_gamepad_first_change_time >= k_gamepad_change_grace_milliseconds))
+			if (GetTickCount() - g_input_gamepad_change_grace_start_time >= k_gamepad_change_grace_milliseconds ||
+				(g_input_gamepad_first_change_time &&
+				GetTickCount() - g_input_gamepad_first_change_time >= k_gamepad_change_grace_milliseconds))
 			{
-				if (g_movie_player_state.initialized && !(g_movie_player_state.flags & k_movie_ignores_gamepad_changes_mask))
+				if (g_movie_player_state.initialized && !(g_movie_player_state.flags &
+					(k_movie_flag_allow_during_map_copy | k_movie_flag_ignores_gamepad_changes)))
 				{
 					bink_playback_end();
 				}
@@ -89,13 +90,6 @@ void input_on_gamepad_change(dword device_changes)
 		}
 	}
 }
-
-/* The part of g_local_player_assignments with the player of each controller, or NONE. */
-struct s_local_player_table_view
-{
-	byte unknown00[0x1c];
-	long player_indices[4];
-};
 
 /* The kinds of vehicle that fly (s_vehicle_tag_definition::type). */
 enum
@@ -123,7 +117,7 @@ bool input_is_using_flight_controls(long local_player_index)
 	}
 	else
 	{
-		player_index = ((s_local_player_table_view *)g_local_player_assignments)->player_indices[local_player_index];
+		player_index = ((s_players_globals *)g_local_player_assignments)->controller_player_indices[local_player_index];
 	}
 	if (player_index == NONE)
 	{
@@ -152,7 +146,8 @@ bool input_is_using_flight_controls(long local_player_index)
 
 				if (type == _vehicle_type_first_flying || type == _vehicle_type_second_flying)
 				{
-					s_unit_seat_definition *seats = *(s_unit_seat_definition **)(definition + offsetof(s_unit_definition, unit.seats.address));
+					s_unit_seat_definition *seats =
+						*(s_unit_seat_definition **)(definition + offsetof(s_unit_definition, unit.seats.address));
 
 					if (TEST_FIELD_BIT(seats[seat_index].flags.can_steer))
 					{

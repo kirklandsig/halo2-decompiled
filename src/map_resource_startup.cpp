@@ -6,6 +6,7 @@
 #include "party_and_match_sessions.h"
 #include <xtl.h>
 #include "map_resource_startup.h"
+#include "game_option_records.h"
 #include "disc_error_overlay.h"
 #include "main_requests.h"
 #include "cache_copy_requests.h"
@@ -13,12 +14,6 @@
 #include "main_map_resources.h"
 #include "map_tags_and_load_progress.h"
 #include "map_physics_shapes.h"
-
-struct s_game_options_map_path
-{
-	byte field_0[0x1c];
-	char map_path[1];
-};
 
 bool g_main_map_load_in_progress;
 dword g_main_map_load_start_time;
@@ -30,22 +25,24 @@ dword g_main_map_load_start_time;
 // The loader waits for a copy unless the map is already cached or has failed three times.
 // A copy failure requests an unload. A failure reading the cached map releases its memory stage.
 // @retail 0x18eaa0
-bool main_load_from_options(s_game_options_map_path const *options)
+bool main_load_from_options(s_game_options const *options)
 {
 	volatile bool loaded = false;
 	char const *map_name = options->map_path;
 	switch (map_location_get(map_name))
 	{
-	// The map can be absent (0), queued (1) or already being copied (2).
-	case 0:
-		if (!main_wait_for_map_copy(map_name)) goto copy_failed;
+	case _map_location_none:
+		if (!main_wait_for_map_copy(map_name))
+			goto copy_failed;
 		goto load_cached_map;
-	case 1:
-		if (!main_wait_for_map_copy(map_name)) goto copy_failed;
+	case _map_location_queued:
+		if (!main_wait_for_map_copy(map_name))
+			goto copy_failed;
 		goto load_cached_map;
-	case 2:
-		if (!main_wait_for_map_copy(map_name)) goto copy_failed;
-	case 3:
+	case _map_location_copying:
+		if (!main_wait_for_map_copy(map_name))
+			goto copy_failed;
+	case _map_location_cached:
 	load_cached_map:
 		g_main_map_load_in_progress = true;
 		g_main_map_load_start_time = GetTickCount();
@@ -62,15 +59,14 @@ bool main_load_from_options(s_game_options_map_path const *options)
 			main_map_release_memory_stage(false);
 		g_main_map_load_in_progress = false;
 		break;
-	case 4:
+	case _map_location_failed:
 	copy_failed:
 		g_disc_error_active = true;
 		main_globals.has_load_error = true;
 		g_main_map_unload_requested = true;
 		g_main_map_change_pending = true;
 		g_main_map_change_request_time = GetTickCount();
-		// States 3 and 8 mean a game or a match is in progress.
-		if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == 3 || g_session_lifecycle_state.state == 8))
+		if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == _session_manager_state_in_game || g_session_lifecycle_state.state == _session_manager_state_in_match))
 			network_session_manager_reset();
 		break;
 	default:

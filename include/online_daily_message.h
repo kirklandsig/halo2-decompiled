@@ -9,7 +9,14 @@ struct s_name_buffer;
 /* Checks whether the request allows reading the message. The file itself may still be missing. */
 bool __fastcall message_of_the_day_available(void);
 
-/* Mode 1 picks a random line. */
+/* What message_of_the_day_read reads. */
+enum e_daily_message_part
+{
+	_daily_message_text,
+	_daily_message_random_line
+};
+
+/* Reads an e_daily_message_part. */
 bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output);
 
 #endif

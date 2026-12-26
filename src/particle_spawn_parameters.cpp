@@ -1,6 +1,8 @@
 // Gives a new particle its lifetime, rotation, position and velocity, either from the shape of its emitter or
 // from a given point.
 
+#include "angles.h"
+#include "particle_records.h"
 #include "particle_properties.h"
 #include "real_math_types.h"
 #include <math.h>
@@ -8,33 +10,10 @@
 #include "normalize3d.h"
 #include "particle_spawn_parameters.h"
 #include "game_time_and_random.h"
-#include "record_pool.h"
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-// The part of an emitter's definition that a new particle is made from. rotation is in degrees per second and
-// angle in degrees.
-struct s_particle_spawn_definition
-{
-	byte unknown00[0x18];
-	s_particle_property lifetime;
-	s_particle_property speed;
-	s_particle_property rotation;
-	byte unknown48[0x78 - 0x48];
-	long shape;
-	s_particle_property radius;
-	s_particle_property angle;
-};
-
-struct s_particle_spawn_state
-{
-	byte unknown00[0xc];
-	real inverse_lifetime;
-	byte unknown10[0xc];
-	point3f position;
-	vector3f velocity;
-	real rotation;
-};
+#define k_shortest_particle_lifetime 0.01f /* seconds */
 
 PRIVATE __forceinline real particle_inverse_sqrt(real squared)
 {
@@ -49,13 +28,6 @@ PRIVATE __forceinline real particle_inverse_sqrt(real squared)
 		movss inverse, xmm0
 	}
 	return inverse;
-}
-
-PRIVATE inline void particle_scale_vector(real scale, vector3f *vector)
-{
-	vector->i = scale * vector->i;
-	vector->j = vector->j * scale;
-	vector->k = vector->k * scale;
 }
 
 PRIVATE inline void particle_scale_position(real scale, vector3f const *direction, point3f *point)
@@ -83,20 +55,22 @@ PRIVATE __forceinline point2f const *particle_spawn_extents(s_particle_system_da
 /* Sets a new particle's lifetime (at least 0.01 seconds), rotation in turns per second, position and velocity
    from the shape of its emitter. Everything is relative to the emitter: x is forward, y left and z up. */
 // @retail 0x249170
-void particle_initialize_from_shape(real const *values, s_particle_spawn_state *particle, s_particle_spawn_definition const *definition, s_particle_system_datum const *system)
+void particle_initialize_from_shape(real const *values, s_particle_datum *particle,
+	s_particle_emitter_definition const *definition, s_particle_system_datum const *system)
 {
 	dword *seed;
 	real lifetime = particle_evaluate_scalar_property(&definition->lifetime, values);
-	particle->inverse_lifetime = 1.f / (lifetime > 0.01f ? lifetime : 0.01f);
-	particle->rotation = particle_evaluate_scalar_property(&definition->rotation, values) * (1.f / 360.f);
+	particle->inverse_lifetime = 1.f / (lifetime > k_shortest_particle_lifetime ? lifetime : k_shortest_particle_lifetime);
+	particle->rotation_rate = particle_evaluate_scalar_property(&definition->rotation_rate, values) * (1.f / 360.f);
+	// The place where it starts and the direction in which it flies off
 	switch (definition->shape)
 	{
-	case 0: // from a point, within the angle around forward
+	case _particle_emitter_shape_point:  // from the emitter, into a cone about forward
 	{
 		real azimuth;
 		particle_random_fraction(&g_random_seeds->seed, azimuth);
-		azimuth *= 6.2831855f;
-		real angle = particle_evaluate_scalar_property(&definition->angle, values) * 0.017453292f;
+		azimuth *= k_radians_per_turn;
+		real angle = particle_evaluate_scalar_property(&definition->angle, values) * k_radians_per_degree;
 		real polar;
 		particle_random_fraction(&g_random_seeds->seed, polar);
 		polar *= angle;
@@ -109,9 +83,9 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 		particle->position.z = 0.f;
 		break;
 	}
-	case 1: // from a circle around the forward axis, straight outwards
+	case _particle_emitter_shape_ring_outward:  // from a ring about forward, away from its center
 	{
-		real azimuth = random_real_between(&g_random_seeds->seed, NULL, 0, 0.f, 6.2831855f);
+		real azimuth = random_real_between(&g_random_seeds->seed, NULL, 0, 0.f, k_radians_per_turn);
 		real radius = particle_evaluate_scalar_property(&definition->radius, values);
 		real sine = (real)sin(azimuth);
 		particle->velocity.i = 0.f;
@@ -122,7 +96,7 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 		particle->position.z = particle->velocity.k * radius;
 		break;
 	}
-	case 2: // from the surface of a sphere, outwards
+	case _particle_emitter_shape_sphere_outward:  // from a sphere, away from its center
 	{
 		real radius = particle_evaluate_scalar_property(&definition->radius, values);
 		random_unit_vector(&g_random_seeds->seed, &particle->velocity);
@@ -131,7 +105,7 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 		particle->position.z = particle->velocity.k * radius;
 		break;
 	}
-	case 3: // from the surface of a sphere, inwards
+	case _particle_emitter_shape_sphere_inward:  // from a sphere, toward its center
 	{
 		vector3f direction;
 		random_unit_vector(&g_random_seeds->seed, &direction);
@@ -142,12 +116,12 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 		particle->velocity.k = -direction.k;
 		break;
 	}
-	case 4: // from a circle around the forward axis, outwards at the angle from forward
+	case _particle_emitter_shape_ring_cone:  // from a ring, at the angle to forward
 	{
 		real azimuth;
 		particle_random_fraction(&g_random_seeds->seed, azimuth);
-		azimuth *= 6.2831855f;
-		real polar = particle_evaluate_scalar_property(&definition->angle, values) * 0.017453292f;
+		azimuth *= k_radians_per_turn;
+		real polar = particle_evaluate_scalar_property(&definition->angle, values) * k_radians_per_degree;
 		real radius = particle_evaluate_scalar_property(&definition->radius, values);
 		real sine = (real)sin(azimuth);
 		real cosine = (real)cos(azimuth);
@@ -160,13 +134,13 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 		particle->velocity.k = cosine * radial;
 		break;
 	}
-	case 5: // from the surface of a sphere, within the angle around forward
+	case _particle_emitter_shape_sphere_cone:  // from a sphere, into a cone about forward
 	{
 		seed = &g_random_seeds->seed;
 		real azimuth;
 		particle_random_fraction(seed, azimuth);
-		azimuth *= 6.2831855f;
-		real angle = particle_evaluate_scalar_property(&definition->angle, values) * 0.017453292f;
+		azimuth *= k_radians_per_turn;
+		real angle = particle_evaluate_scalar_property(&definition->angle, values) * k_radians_per_degree;
 		real polar;
 		particle_random_fraction(seed, polar);
 		polar *= angle;
@@ -180,10 +154,10 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 		particle_scale_position(radius, &direction, &particle->position);
 		break;
 	}
-	case 6: // from the edge of the effect's spawn area, outwards at the angle from forward
+	case _particle_emitter_shape_area_edge:  // from one of the four edges of the area, tilted outward
 	{
 		point2f const *extents = particle_spawn_extents(system);
-		real polar = particle_evaluate_scalar_property(&definition->angle, values) * 0.017453292f;
+		real polar = particle_evaluate_scalar_property(&definition->angle, values) * k_radians_per_degree;
 		seed = &g_random_seeds->seed;
 		bool side = (real)(long)(random_next(seed) & 1) == 0.f;
 		particle->position.x = 0.f;
@@ -208,14 +182,14 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 		}
 		break;
 	}
-	case 7: // The angle from forward is fixed. The azimuth and the point in the spawn area are random.
+	case _particle_emitter_shape_area:  // from anywhere in the area, at the angle to forward
 	{
 		point2f const *extents = particle_spawn_extents(system);
 		seed = &g_random_seeds->seed;
 		real azimuth;
 		particle_random_fraction(seed, azimuth);
-		azimuth *= 6.2831855f;
-		real polar = particle_evaluate_scalar_property(&definition->angle, values) * 0.017453292f;
+		azimuth *= k_radians_per_turn;
+		real polar = particle_evaluate_scalar_property(&definition->angle, values) * k_radians_per_degree;
 		real radial = (real)sin(polar);
 		particle->position.x = 0.f;
 		particle->position.y = random_real_between(seed, NULL, 0, -extents->x, extents->x);
@@ -225,11 +199,11 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 		particle->velocity.k = (real)cos(azimuth) * radial;
 		break;
 	}
-	case 8: // from a disc across the forward axis, up; the caller can then put it on a surface
+	case _particle_emitter_shape_disc: // up; the caller then puts the particle on a surface
 	{
 		real azimuth;
 		particle_random_fraction(&g_random_seeds->seed, azimuth);
-		azimuth *= 6.2831855f;
+		azimuth *= k_radians_per_turn;
 		real radius = particle_evaluate_scalar_property(&definition->radius, values);
 		real distance;
 		particle_random_fraction(&g_random_seeds->seed, distance);
@@ -242,13 +216,13 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 		particle->velocity.k = 1.f;
 		break;
 	}
-	case 9: // from a line along the left axis, within the angle around forward
+	case _particle_emitter_shape_line:  // from a line across, into a cone about forward
 	{
 		seed = &g_random_seeds->seed;
 		real azimuth;
 		particle_random_fraction(seed, azimuth);
-		azimuth *= 6.2831855f;
-		real angle = particle_evaluate_scalar_property(&definition->angle, values) * 0.017453292f;
+		azimuth *= k_radians_per_turn;
+		real angle = particle_evaluate_scalar_property(&definition->angle, values) * k_radians_per_degree;
 		real polar;
 		particle_random_fraction(seed, polar);
 		polar *= angle;
@@ -264,6 +238,7 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 	}
 	default: __assume(0);
 	}
+	// The direction gets the length 1 and then the speed.
 	real speed_squared = length_sq3f(&particle->velocity);
 	if (speed_squared != 0.f)
 	{
@@ -276,12 +251,13 @@ void particle_initialize_from_shape(real const *values, s_particle_spawn_state *
 // Sets a new particle's lifetime (at least 0.01 seconds), rotation and position. The given velocity keeps its
 // direction and takes the defined speed, but stays as it is when it is nearly zero.
 // @retail 0x249aa0
-void particle_initialize_at_point(s_particle_spawn_definition const *definition, s_particle_spawn_state *particle, point3f const *position, real const *values, vector3f const *velocity)
+void particle_initialize_at_point(s_particle_emitter_definition const *definition, s_particle_datum *particle,
+	point3f const *position, real const *values, vector3f const *velocity)
 {
 	real lifetime = particle_evaluate_scalar_property(&definition->lifetime, values);
 	real speed_squared = velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k;
-	particle->inverse_lifetime = 1.f / (lifetime > 0.01f ? lifetime : 0.01f);
-	particle->rotation = particle_evaluate_scalar_property(&definition->rotation, values) * (1.f / 360.f);
+	particle->inverse_lifetime = 1.f / (lifetime > k_shortest_particle_lifetime ? lifetime : k_shortest_particle_lifetime);
+	particle->rotation_rate = particle_evaluate_scalar_property(&definition->rotation_rate, values) * (1.f / 360.f);
 	particle->position = *position;
 	vector3f *out_velocity = &particle->velocity;
 	*out_velocity = *velocity;

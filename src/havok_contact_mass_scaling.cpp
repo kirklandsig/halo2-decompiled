@@ -6,6 +6,10 @@
 #include "globals.h"
 #include "havok_contact_mass_scaling.h"
 
+#define k_mass_scaling_minimum_mass 0.001f
+#define k_mass_scaling_minimum_scalable_ratio 0.001f
+#define k_havok_maximum_mass_ratio 16.0f
+
 // The minimum ratio takes its value at startup.
 real g_havok_minimum_mass_ratio = g_havok_mass_ratio_floor;
 
@@ -13,10 +17,10 @@ real g_havok_minimum_mass_ratio = g_havok_mass_ratio_floor;
 // @retail 0x181e90
 bool havok_mass_ratio_is_extreme(real numerator, real denominator)
 {
-	if (!(numerator < 0.001f) && !(denominator < 0.001f))
+	if (!(numerator < k_mass_scaling_minimum_mass) && !(denominator < k_mass_scaling_minimum_mass))
 	{
 		real ratio = numerator / denominator;
-		real pinned = ratio < g_havok_minimum_mass_ratio ? g_havok_minimum_mass_ratio : (ratio > 16.0f ? 16.0f : ratio);
+		real pinned = ratio < g_havok_minimum_mass_ratio ? g_havok_minimum_mass_ratio : (ratio > k_havok_maximum_mass_ratio ? k_havok_maximum_mass_ratio : ratio);
 		if (pinned != ratio)
 		{
 			return true;
@@ -25,47 +29,44 @@ bool havok_mass_ratio_is_extreme(real numerator, real denominator)
 	return false;
 }
 
-
-struct s_havok_motion_mass_view
-{
-	byte field_0[0x2c];
-	real inverse_mass;
-};
-
 // A zero inverse mass also counts as zero for the ratio tests.
 PRIVATE __forceinline real havok_body_get_mass(s_mass_owner const *body)
 {
-	real reciprocal_mass = ((s_havok_motion_mass_view const *)body->definition)->inverse_mass;
+	real reciprocal_mass = body->definition->inverse_mass;
 	real mass;
 	if (reciprocal_mass == 0.0f)
+	{
 		mass = 0.0f;
+	}
 	else
+	{
 		mass = 1.0f / reciprocal_mass;
+	}
 	return mass;
 }
 
 // Only the first scale can decrease, and both stay at one when either mass or the mass ratio is too small.
 // @retail 0x181ee0
-void __cdecl havok_contact_compute_mass_scales(s_mass_owner const *a, s_mass_owner const *b, real *scale_a, real *scale_b)
+void __cdecl havok_contact_compute_mass_scales(s_mass_owner const *body_a, s_mass_owner const *body_b, real *scale_a, real *scale_b)
 {
-	real mass_a = havok_body_get_mass(a);
-	real mass_b = havok_body_get_mass(b);
+	real mass_a = havok_body_get_mass(body_a);
+	real mass_b = havok_body_get_mass(body_b);
 
 	*scale_a = 1.0f;
 	*scale_b = 1.0f;
-	if (!(mass_a < 0.001f) && !(mass_b < 0.001f))
+	if (!(mass_a < k_mass_scaling_minimum_mass) && !(mass_b < k_mass_scaling_minimum_mass))
 	{
 		real ratio = mass_a / mass_b;
-		if (ratio > 0.001f)
+		if (ratio > k_mass_scaling_minimum_scalable_ratio)
 		{
 			if (ratio < g_havok_minimum_mass_ratio)
 			{
 				*scale_a = ratio / g_havok_minimum_mass_ratio;
 				*scale_b = 1.0f;
 			}
-			else if (ratio > 16.0f)
+			else if (ratio > k_havok_maximum_mass_ratio)
 			{
-				*scale_a = 16.0f / ratio;
+				*scale_a = k_havok_maximum_mass_ratio / ratio;
 				*scale_b = 1.0f;
 			}
 		}

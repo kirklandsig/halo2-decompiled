@@ -5,6 +5,11 @@
 #include <new>
 #include "havok_bsp_surface_shapes.h"
 
+enum e_havok_memory_tag
+{
+	_havok_memory_tag_shape = 0x22
+};
+
 // The allocator returns a block of size bytes. The tag identifies its use.
 class c_havok_block_allocator
 {
@@ -17,9 +22,9 @@ public:
 };
 
 inline c_havok_level_tree_shape::c_havok_level_tree_shape(c_havok_reference_counted *collection, long tree_code)
- : c_havok_tree_shape(collection, tree_code), level_collection(collection)
+	: c_havok_tree_shape(collection, tree_code), level_collection(collection)
 {
- ++collection->reference_count;
+	++collection->reference_count;
 }
 
 // Joins the collection with the search tree at +0x1e4 of the structure BSP's tag, and keeps the new shape in
@@ -27,9 +32,9 @@ inline c_havok_level_tree_shape::c_havok_level_tree_shape(c_havok_reference_coun
 // @retail 0x1c3b20
 c_havok_level_tree_shape *havok_bsp_create_shape_owner(c_havok_reference_counted *collection)
 {
- void *block = ((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x18, 0x22);
- ((c_havok_tree_shape *)block)->size_and_flags = 0x18;
- c_havok_level_tree_shape *owner = new (block) c_havok_level_tree_shape(collection, *(long *)((byte *)g_loaded_level_section + 0x1e4));
- g_havok_bsp_shape_owner = owner;
- return owner;
+	void *block = ((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(sizeof(c_havok_level_tree_shape), _havok_memory_tag_shape);
+	((c_havok_tree_shape *)block)->size_and_flags = sizeof(c_havok_level_tree_shape);
+	c_havok_level_tree_shape *owner = new (block) c_havok_level_tree_shape(collection, *(long *)((byte *)g_loaded_level_section + 0x1e4));
+	g_havok_bsp_shape_owner = owner;
+	return owner;
 }

@@ -10,10 +10,9 @@ bool __fastcall actor_update_bsp_locations(long actor_index);
    state_ticks have passed, and it does not run the retreat group (behavior type 0x38). */
 bool __fastcall actor_is_engaged_in_combat(long actor_index);
 
-/* Marks the actor's unit, or the creatures of its swarm, to be killed, silently (0x40) if flag is set,
-   else in the normal way (0x20). */
-void __fastcall actor_request_death(long actor_index, bool flag, bool keep);
+// Request death for the unit or the whole swarm. Unless kept, the actor counts as a casualty immediately.
+void __fastcall actor_request_death(long actor_index, bool silent, bool keep_actor);
 
-bool __fastcall actor_toggle_unit_cloaking(long actor_index, bool flag);
+bool __fastcall actor_toggle_unit_cloaking(long actor_index, bool enable);
 
 #endif

@@ -25,7 +25,7 @@ void c_havok_diagonal_inertia_motion::set_inertia(float const *rows)
 	set_inertia_diagonal(*(hkRotation const *)rows);
 }
 
-void c_havok_diagonal_inertia_motion::set_inverse_inertia(s_havok_inverse_inertia_diagonal const *info)
+void c_havok_diagonal_inertia_motion::set_inverse_inertia(s_havok_inverse_inertia_diagonal const *matrix)
 {
-	set_inverse_diagonal(*(hkRotation const *)info);
+	set_inverse_diagonal(*(hkRotation const *)matrix);
 }

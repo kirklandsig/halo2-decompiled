@@ -5,35 +5,15 @@
 #include "base_definitions.h"
 #include "object_tag_definitions.h"
 #include "globals.h"
+#include "model_tag.h"
+#include "visibility_storage.h"
 #include "visibility_object_lists.h"
 
-/* A list of found items. In the flags, 0x1000 lets the light shine on the item and 0x2000 lets the item cast
-   a shadow (visibility_pack_entry_flags). One place of the list always stays free. */
-struct s_visibility_item_list
-{
-	long maximum_count;
-	word count;
-	byte unknown06[2];
-	short *entry_flags;
-	long *item_indices;
-	long *unknown10;
-	short *cluster_mask_indices;
-};
-
-/* The four pointers follow the order of the visibility query. */
-struct s_visibility_object_lists
-{
-	byte unknown00[0xc];
-	s_visibility_item_list *clusters;
-	s_visibility_item_list *lights;
-	s_visibility_item_list *objects;
-	s_visibility_item_list *instances;
-};
-
+/* An object with its flags as bits: that of the lightmap models is the highest one */
 struct s_visibility_object_view
 {
 	long definition_index;
-	dword unknown_flags : 31;
+	dword : 31;
 	dword has_lightmap_models : 1;
 	byte unknown008[0xaa - 0x8];
 	byte type;
@@ -66,16 +46,16 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 		{
 			long i;
 
-			for (i = 0; i < (short)lists->objects->count; i++)
+			for (i = 0; i < lists->objects->count; i++)
 			{
-				s_visibility_item_list *list = lists->objects;
+				c_entry_list *list = lists->objects;
 
 				if (list->item_indices[(short)i] == object_index)
 				{
 					short flags;
 
 					/* Without a render model the selected object loses all flags. */
-					if (*(long *)(g_tag_instances[definition->model_tag_index & 0xffff].bytes + 4) != NONE)
+					if (((s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes)->render_model_index != NONE)
 					{
 						flags = list->entry_flags[(short)i];
 					}
@@ -85,29 +65,29 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 					}
 					if (!receives_self_shadow)
 					{
-						flags &= ~0x1000;
+						flags &= ~k_visible_item_is_lit_flag;
 					}
 					list->entry_flags[(short)i] = flags;
 				}
 				else
 				{
-					long flags = lists->objects->entry_flags[(short)i] & ~0x2000;
+					long flags = lists->objects->entry_flags[(short)i] & ~k_visible_item_casts_shadow_flag;
 					s_visibility_object_view *other = visibility_object_get(lists->objects->item_indices[(short)i]);
 
 					if (!(type_mask & (1 << other->type)) && !TEST_FIELD_BIT(other->has_lightmap_models))
 					{
-						flags &= ~0x1000;
+						flags &= ~k_visible_item_is_lit_flag;
 					}
 					list->entry_flags[(short)i] = flags;
 				}
 			}
-			for (i = 0; i < (short)lists->clusters->count; i++)
+			for (i = 0; i < lists->clusters->count; i++)
 			{
-				lists->clusters->entry_flags[(short)i] &= ~0x2000;
+				lists->clusters->entry_flags[(short)i] &= ~k_visible_item_casts_shadow_flag;
 			}
-			for (i = 0; i < (short)lists->instances->count; i++)
+			for (i = 0; i < lists->instances->count; i++)
 			{
-				lists->instances->entry_flags[(short)i] &= ~0x2000;
+				lists->instances->entry_flags[(short)i] &= ~k_visible_item_casts_shadow_flag;
 			}
 		}
 		else
@@ -118,15 +98,15 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 	}
 }
 
-static inline void visibility_item_list_add(s_visibility_item_list *list, long item_index)
+static inline void visibility_item_list_add(c_entry_list *list, long item_index)
 {
-	if (list->count < list->maximum_count - 1)
+	if (list->unsigned_count < list->maximum_count - 1)
 	{
-		list->item_indices[list->count] = item_index;
-		list->entry_flags[list->count] = 0;
-		list->unknown10[list->count] = 0;
-		list->cluster_mask_indices[list->count] = NONE;
-		list->count++;
+		list->item_indices[list->unsigned_count] = item_index;
+		list->entry_flags[list->unsigned_count] = 0;
+		list->unused_values[list->unsigned_count] = 0;
+		list->cluster_mask_indices[list->unsigned_count] = NONE;
+		list->unsigned_count++;
 	}
 }
 

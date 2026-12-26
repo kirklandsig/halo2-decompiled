@@ -11,30 +11,23 @@
 #include "shader_pass_parameters.h"
 #include "text_layout.h"
 #include "loading_text_and_views.h"
-
-// The edges are top, left, bottom and right, in that order.
 #include "camera_storage.h"
 
-struct short_rect_pair
-{
-	short_rectangle2d a, b;
-};
+class c_text_string;
 
-struct s_default_color_view;
-struct s_display_setup
-{
-    byte flag;
-    short_rect_pair screen_rectangles;
-};
+#define k_loading_shadow_red 0.01568627543747425f
+#define k_loading_shadow_green 0.0235294122248888f
+#define k_loading_shadow_blue 0.03921568766236305f
 
-class c_text_string
+enum
 {
-public:
-	void text_draw_string_keep_states(short_rectangle2d const *, real) const;
+	k_loading_font = 3,
+	k_loading_buffer_capacity = k_loading_line_length + 2,
+	k_loading_line_top = 200 /* in pixels below the top of the safe area */
 };
 
 // The callback receives the fraction copied, from 0 to 1. It drops fractional percentage points
-// and centers the line horizontally in a rectangle starting 200 pixels below the top of the safe area.
+// and centers the line horizontally.
 // @retail 0x2233a0
 void __stdcall loading_progress_on_frame_draw(real const *progress)
 {
@@ -43,25 +36,26 @@ void __stdcall loading_progress_on_frame_draw(real const *progress)
 	long percent = (long)(**progress_argument * 100.0f);
 	color4f text_color = *g_color_argb_white;
 	color4f shadow_color = *(color4f const *)g_color_argb_black;
-	wchar_t line_buffer[64];
+	wchar_t line_buffer[k_loading_buffer_capacity];
 	c_text_string const *progress_text = (c_text_string const *)line_buffer;
 	short_rectangle2d bounds;
 	(void)&progress;
 	text_color.red = 1.0f;
 	text_color.green = 1.0f;
 	text_color.blue = 1.0f;
-	shadow_color.red = 0.01568627543747425f;
-	shadow_color.green = 0.0235294122248888f;
+	shadow_color.red = k_loading_shadow_red;
+	shadow_color.green = k_loading_shadow_green;
 	line_buffer[0] = 0;
-	shadow_color.blue = 0.03921568766236305f;
-	text_set_style(3, NONE, 2, 0, &text_color, &shadow_color);
+	shadow_color.blue = k_loading_shadow_blue;
+	text_set_style(k_loading_font, NONE, _text_justification_center, 0, &text_color, &shadow_color);
 	g_text_draw_state.tab_stop_count = 0;
+
 	wchar_t const *label = loading_text_get();
-	wcsncpy((wchar_t *)progress_text, label, 62);
-	line_buffer[62] = 0;
+	wcsncpy((wchar_t *)progress_text, label, k_loading_line_length);
+	line_buffer[k_loading_line_length] = 0;
 	ustrnzcatf((wchar_t *)progress_text, L" %d%%", percent);
-	bounds = g_render_display_setup.screen_rectangles.b;
-	bounds.top += 200;
+	bounds = g_render_display_setup.screen_rectangles.safe_area;
+	bounds.top += k_loading_line_top;
 	text_draw_string(
-		(short_rectangle2d const *)&bounds, (word const *)progress_text, 0, 0, 0, 1.0f, 0, 0);
+		(short_rectangle2d const *)&bounds, (word const *)progress_text, NULL, NULL, 0, 1.0f, 0, NULL);
 }

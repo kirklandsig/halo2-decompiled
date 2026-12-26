@@ -19,7 +19,7 @@ short __fastcall vehicle_find_driver_seat(long object_index, long *seat_object_i
 long __fastcall vehicle_get_steering_unit(long object_index);
 
 /* Checks blocked seats and the actor's own reentry delay. Only actors with a team that is not hostile to
-   team 1 honor a player's temporary reservation. ignore_reserved skips only the actor reservation mask. */
+   the player team honor a player's temporary reservation. ignore_reserved skips only the actor reservation mask. */
 bool __fastcall actor_vehicle_seat_is_reserved(
 	long actor_index, long object_index, short seat_index, bool ignore_reserved);
 
@@ -34,7 +34,7 @@ bool __fastcall vehicle_gun_can_face_prop(long object_index, long prop_ref_index
 
 /* Scores a usable seat with an entry animation at 10 / (distance + 1). */
 bool __fastcall actor_score_seat_approach(
-	long actor_index, long object_index, short seat_index, bool ignore_bonus, bool ignore_reserved,
+	long actor_index, long object_index, short seat_index, bool ignore_steering_bonus, bool ignore_reserved,
 	bool vertical, s_seat_approach_result *out);
 
 /* A passenger with no driver skips squad changes. */

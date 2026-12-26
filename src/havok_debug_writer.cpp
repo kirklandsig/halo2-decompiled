@@ -4,13 +4,22 @@
 #include "havok_reference_base.h"
 #include "havok_buffered_writer.h"
 
+enum e_havok_allocation_tag
+{
+	_havok_allocation_tag_array = 0x12,
+	_havok_allocation_tag_stream = 0x15
+};
+
+#define k_havok_array_unowned_flag 0x80000000
+#define k_havok_array_capacity_mask 0x7fffffff
+
 extern "C" void __stdcall OutputDebugStringA(char const *text);
 
 // @retail 0x2d7860
 void __cdecl havok_stream_free_block(void *object)
 {
 	g_havok_block_allocator->release_block(object,
-		((c_havok_reference_base *)object)->memory_size, 0x15);
+		((c_havok_reference_base *)object)->memory_size, _havok_allocation_tag_stream);
 }
 
 // The original debug stream table at 0x411d3c has seven slots.
@@ -19,17 +28,17 @@ class c_havok_debug_writer : public c_havok_reference_base
 public:
 	static void *operator new(unsigned int size)
 	{
-		c_havok_debug_writer *object = (c_havok_debug_writer *)g_havok_block_allocator->allocate_block(size, 0x15);
+		c_havok_debug_writer *object = (c_havok_debug_writer *)g_havok_block_allocator->allocate_block(size, _havok_allocation_tag_stream);
 		object->memory_size = (unsigned short)size;
 		return object;
 	}
 	static void operator delete(void *object)
 	{
 		g_havok_block_allocator->release_block(object,
-			((c_havok_debug_writer *)object)->memory_size, 0x15);
+			((c_havok_debug_writer *)object)->memory_size, _havok_allocation_tag_stream);
 	}
 	virtual s_havok_stream_status status() { return true; }
-	virtual int write(void const *data, int count);
+	virtual int write(void const *bytes, int count);
 	virtual void flush() {}
 	virtual void seek_supported(bool *result) { *result = false; }
 	virtual long seek(long, long) { return 1; }
@@ -53,23 +62,23 @@ struct s_havok_debug_text_buffer
 	long capacity_and_flags;
 	s_havok_debug_text_buffer(long size) : capacity_and_flags(size)
 	{
-		data = (char *)g_havok_block_allocator->allocate_block(size, 0x12);
+		data = (char *)g_havok_block_allocator->allocate_block(size, _havok_allocation_tag_array);
 	}
 	~s_havok_debug_text_buffer()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
-			g_havok_block_allocator->release_block(data, capacity_and_flags & 0x7fffffff, 0x12);
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
+			g_havok_block_allocator->release_block(data, capacity_and_flags & k_havok_array_capacity_mask, _havok_allocation_tag_array);
 	}
 };
 
 // The output calls need a terminating zero. The writer copies only blocks that lack one.
 // An embedded zero ends the visible text, but the writer still reports the full byte count.
 // @retail 0x2d7c00
-int c_havok_debug_writer::write(void const *data, int count)
+int c_havok_debug_writer::write(void const *bytes, int count)
 {
 	if (count)
 	{
-		char const *text = (char const *)data;
+		char const *text = (char const *)bytes;
 		if (text[count - 1] == 0)
 		{
 			OutputDebugStringA(text);

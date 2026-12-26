@@ -5,9 +5,9 @@
 
 union vector3f;
 
-/* Steers toward the path point given by the offset input. */
+/* Steers toward the path point at path_offset. */
 void __stdcall actor_update_biped_movement(
-	long actor_index, vector3f const *input, vector3f *facing_out, short *type_out, vector3f *movement_out,
+	long actor_index, vector3f const *path_offset, vector3f *facing_out, short *axis_out, vector3f *movement_out,
 	bool *turning, bool *reached);
 
 #endif

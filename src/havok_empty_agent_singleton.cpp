@@ -13,5 +13,5 @@ s_havok_empty_agent_storage g_havok_empty_pair_agent;
 // @retail 0x301a40
 s_havok_empty_agent_storage *__cdecl havok_get_empty_pair_agent()
 {
-    return &g_havok_empty_pair_agent;
+	return &g_havok_empty_pair_agent;
 }

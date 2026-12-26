@@ -6,8 +6,19 @@
 #include "real_math_types.h"
 #include "icosahedron_faces.h"
 
+enum
+{
+	k_icosahedron_face_count = 20,
+	k_icosahedron_octant_count = 8,
+	k_icosahedron_octant_face_count = 4
+};
+
+#define k_octant_nonpositive_x_flag 1
+#define k_octant_nonpositive_y_flag 2
+#define k_octant_nonpositive_z_flag 4
+
 /* The planes follow the same order as g_icosahedron_face_frames_table. */
-plane3f g_icosahedron_face_planes_table[20] =
+plane3f g_icosahedron_face_planes_table[k_icosahedron_face_count] =
 {
 	{ 0.356822014f, 0.934171975f, 0.0f, 1.51152301f },
 	{ -0.356822014f, 0.934171975f, 0.0f, 1.51152301f },
@@ -33,7 +44,7 @@ plane3f g_icosahedron_face_planes_table[20] =
 
 /* Only four faces can be nearest in each octant. Bits 0, 1 and 2 are set for
    nonpositive x, y and z respectively. */
-long g_icosahedron_octant_faces_table[8][4] =
+long g_icosahedron_octant_faces_table[k_icosahedron_octant_count][k_icosahedron_octant_face_count] =
 {
 	{ 0, 2, 3, 16 },
 	{ 1, 2, 4, 18 },
@@ -50,11 +61,13 @@ long g_icosahedron_octant_faces_table[8][4] =
 // @retail 0x2bb130
 long icosahedron_nearest_face(vector3f const *direction, real *cosine)
 {
-	long octant = (direction->i > 0.0 ? 0 : 1) | (direction->j > 0.0 ? 0 : 2) | (direction->k > 0.0 ? 0 : 4);
+	long octant = (direction->i > 0.0 ? 0 : k_octant_nonpositive_x_flag) |
+		(direction->j > 0.0 ? 0 : k_octant_nonpositive_y_flag) |
+		(direction->k > 0.0 ? 0 : k_octant_nonpositive_z_flag);
 	real best = -1.0f;
 	long result = NONE;
 
-	for (long i = 0; i < 4; i++)
+	for (long i = 0; i < k_icosahedron_octant_face_count; i++)
 	{
 		long face = g_icosahedron_octant_faces_table[octant][i];
 		plane3f const *plane = &g_icosahedron_face_planes_table[face];

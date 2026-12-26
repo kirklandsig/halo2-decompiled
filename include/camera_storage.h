@@ -9,6 +9,20 @@
 
 struct short_rectangle2d { short top, left, bottom, right; };
 
+/* The part of the picture that is drawn, and the safe area inside it that every television shows */
+struct s_screen_rectangles
+{
+	short_rectangle2d display;
+	short_rectangle2d safe_area;
+};
+
+/* What g_render_display_setup (shader_pass_parameters.h) holds */
+struct s_display_setup
+{
+	byte is_ready;  /* the renderer has been started, so there is a graphics device */
+	s_screen_rectangles screen_rectangles;
+};
+
 /* The field of view spans outer; the rectangle before it is the part of outer that is drawn. With has_crop
    the picture shows only a part of itself, crop_scale of its size, around a centre given from -1 to 1.
    Without it, has_offset shifts the picture by pixels of a 640 by 480 screen. */
@@ -17,16 +31,19 @@ struct s_camera_storage
     point3f position;
     vector3f forward;
     vector3f up;
-    dword field_24;
+    bool unused24;  /* set to false and never read */
+    byte unknown25[3];
     real angle; /* the vertical field of view in radians */
     real scale;
     short top, left, bottom, right;
     short_rectangle2d outer;
     real near_distance, far_distance;
     dword near_clip_plane[4];
-    dword has_crop;
+    bool has_crop;
+    byte unknown59[3];
     real center_x, center_y, crop_scale;
-    real has_offset;
+    bool has_offset;
+    byte unknown69[3];
     real offset_x, offset_y;
 };
 
@@ -35,7 +52,7 @@ CHECK_OFFSET(s_camera_storage, position, 0x0);
 CHECK_OFFSET(s_camera_storage, forward, 0xc);
 CHECK_OFFSET(s_camera_storage, forward.k, 0x14);
 CHECK_OFFSET(s_camera_storage, up, 0x18);
-CHECK_OFFSET(s_camera_storage, field_24, 0x24);
+CHECK_OFFSET(s_camera_storage, unused24, 0x24);
 CHECK_OFFSET(s_camera_storage, angle, 0x28);
 CHECK_OFFSET(s_camera_storage, scale, 0x2c);
 CHECK_OFFSET(s_camera_storage, top, 0x30);

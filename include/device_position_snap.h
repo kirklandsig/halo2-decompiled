@@ -8,6 +8,6 @@
 
 /* Snaps the position group to a value clamped to [0, 1]. Even without a group, the device wakes and gets
    flag 0x80 so its next update can run without a change in position. */
-void __fastcall device_snap_position(long device_index, real value);
+void __fastcall device_snap_position(long device_index, real target_position);
 
 #endif

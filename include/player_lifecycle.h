@@ -10,7 +10,9 @@
 struct s_players_globals
 {
 	long player_count;
-	byte unknown04[4];
+	byte unknown04[2];
+	byte control_disabled;  /* by a script or a cutscene */
+	byte allows_look_only;
 	short user_count;
 	short bound_gamepad_count;
 	long players_by_user[4];
@@ -35,6 +37,7 @@ struct s_players_globals
 	byte unknownb0[0x130 - 0xb0];
 };
 CHECK_SIZE(s_players_globals, 0x130);
+CHECK_OFFSET(s_players_globals, control_disabled, 6);
 CHECK_OFFSET(s_players_globals, respawn_delay_ticks, 0xa0);
 CHECK_OFFSET(s_players_globals, bsp_switch_trigger_index, 0xa4);
 CHECK_OFFSET(s_players_globals, bsp_switch_ticks, 0xa6);
@@ -43,7 +46,7 @@ CHECK_OFFSET(s_players_globals, reserved_unit_index, 0xac);
 
 struct s_player_appearance;
 struct s_player_action;
-struct s_player_creation_record;
+struct s_session_player;
 
 /* Allocates the player pool and globals and clears the local user and controller mappings. */
 void players_allocate_state(void);
@@ -139,7 +142,7 @@ void __stdcall player_set_configuration(long player_index, dword const *configur
 /* Fills in the record of a new or returning player: its identity, machine and settings, and its local user
    and controller if it plays on this machine. With reuse set, the player counts as not having spawned
    yet. */
-void __stdcall player_initialize_from_record(long index, bool reuse, s_player_creation_record const *record);
+void __stdcall player_initialize_from_record(long index, bool reuse, s_session_player const *record);
 
 /* Updates player timers, BSP switch requests, pickups and hints late in the tick. */
 void __fastcall players_late_update(void);

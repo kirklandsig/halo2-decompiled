@@ -7,6 +7,8 @@
 #include "angles.h"
 #include "collision_flags.h"
 #include "object_kinds.h"
+#include "ai_clumps.h"
+#include "simulation_objects.h"
 #include "object_lifecycle.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -62,7 +64,6 @@
 #include "object_baked_lighting.h"
 #include "object_set_placement.h"
 #include "matrix4x3.h"
-#include "object_regions.h"
 #include "object_creation.h"
 #include "scenario_object_placement.h"
 #include "havok_component_collision_damage.h"
@@ -85,35 +86,24 @@ enum
 {
 	_definition_use_parent_markers_bit = 4,
 	_definition_use_light_sphere_bit = 12,
-	k_object_has_attached_light = 0x10,
-	k_object_has_looping_sound = 0x20,
 	_object_placement_hidden_bit = 7,
 	_object_outside_structure_bit = 18,
 	k_object_outside_structure_flag = 1 << _object_outside_structure_bit,
-	_object_all_clusters_bit = 21,
-	k_object_variant_child_flag = 0x4000000,
+	k_object_variant_child_flag = 1 << _object_variant_child_bit,
 	_object_physics_active_bit = 6,
 	k_motion_pending_collision_damage = 8,
 	k_component_normalize_axes = 0x10000,
 	k_simulation_rest_changed = 0x400,
-	k_item_carried_flag = 1,
-	k_remove_attached_lights = 1,
-	k_add_attached_lights = 1
+	k_object_deletion_callback_count = 8,
+	k_melee_damage_object_count = 2,
+	_object_bsp_policy_allow_transitions = 0,
+	k_attachment_first_node = 0,
+	k_motion_first_rigid_body = 0
 };
 
-#define k_object_iterator_signature 0x86868686
 #define k_cleanup_range_scale 1.2f
 #define k_default_cleanup_range_squared 1600.0f
 #define k_cluster_move_threshold 0.1f
-
-enum
-{
-	_attachment_light = 0,
-	_attachment_looping_sound = 1,
-	_attachment_effect = 2,
-	_attachment_contrail = 3,
-	_attachment_beam_flare_or_liquid = 5
-};
 
 struct s_object_name_entry
 {
@@ -141,7 +131,7 @@ struct s_scenario_object_placement
 CHECK_OFFSET(s_scenario_object_placement, name_index, 2);
 CHECK_OFFSET(s_scenario_object_placement, unique_id, 0x28);
 
-struct s_object_view
+struct s_attachment_object_view
 {
 	long definition_index;
 	dword is_hidden : 1;
@@ -195,13 +185,13 @@ struct s_object_view
 	short region_permutations_offset;
 	byte unknown11c[0x12a - 0x11c];
 	short animation_state_offset;
-	byte item_flags;
+	byte item_flags_low;
 	byte unknown12d[0x154 - 0x12d];
-	long unit_index;
+	long carrier_unit_index;
 };
-CHECK_OFFSET(s_object_view, node_matrices_offset, 0x116);
-CHECK_OFFSET(s_object_view, item_flags, 0x12c);
-CHECK_OFFSET(s_object_view, unit_index, 0x154);
+CHECK_OFFSET(s_attachment_object_view, node_matrices_offset, 0x116);
+CHECK_OFFSET(s_attachment_object_view, item_flags_low, 0x12c);
+CHECK_OFFSET(s_attachment_object_view, carrier_unit_index, 0x154);
 
 struct s_object_header_view
 {
@@ -210,7 +200,7 @@ struct s_object_header_view
 	byte type;
 	short cluster_index;
 	byte unknown06[2];
-	s_object_view *object;
+	s_attachment_object_view *object;
 };
 
 CHECK_SIZE(s_object_header_view, 0xc);
@@ -227,8 +217,8 @@ __declspec(noinline) void object_unlink_from_parent(long object_index);
 void object_unlink_from_parent(long object_index)
 {
 	s_object_header_view *header = OBJECT_HEADER_GET(object_index);
-	s_object_view *object = header->object;
-	s_object_view *parent = OBJECT_GET(object->parent_index);
+	s_attachment_object_view *object = header->object;
+	s_attachment_object_view *parent = OBJECT_GET(object->parent_index);
 	object_sibling_list_unlink(&((s_object_common_datum *)parent)->first_child_index, object_index);
 	header->flags &= k_object_header_without_parent;
 	object->parent_index = NONE;
@@ -241,7 +231,7 @@ void object_unlink_from_parent(long object_index)
 long __stdcall object_get_marker_source(long object_index)
 {
 	long source_index = 0;
-	s_object_view *object = OBJECT_GET(object_index);
+	s_attachment_object_view *object = OBJECT_GET(object_index);
 
 	if (object->parent_index != NONE)
 	{
@@ -254,7 +244,7 @@ long __stdcall object_get_marker_source(long object_index)
 	}
 	if (TEST_FIELD_BIT(object->is_hidden) && ((1u << object->type) & k_object_item_mask) && item_is_held_in_hand(object_index))
 	{
-		source_index = object->unit_index;
+		source_index = object->carrier_unit_index;
 		goto done;
 	}
 	source_index = object_index;
@@ -275,7 +265,7 @@ short object_find_markers(long object_index, long marker_name, s_object_marker *
 		marker_object_index = object_get_marker_source(object_index);
 	if (marker_object_index != NONE)
 	{
-		s_object_view *object = OBJECT_GET(marker_object_index);
+		s_attachment_object_view *object = OBJECT_GET(marker_object_index);
 		long model_index = TAG_DATA(s_object_definition, object->definition_index)->model_tag_index;
 
 		if (model_index != NONE)
@@ -297,9 +287,10 @@ short object_find_markers(long object_index, long marker_name, s_object_marker *
 
 	if (!result)
 	{
-		s_object_view *object = OBJECT_GET(object_index);
+		// Fall back to the requested object's first node even if a parent supplied the search.
+		s_attachment_object_view *object = OBJECT_GET(object_index);
 
-		markers->node_index = 0;
+		markers->node_index = k_attachment_first_node;
 		markers->node_matrix.scale = 1.0f;
 		markers->node_matrix.rotation.forward.i = 1.0f;
 		markers->node_matrix.rotation.forward.j = 0.0f;
@@ -313,7 +304,7 @@ short object_find_markers(long object_index, long marker_name, s_object_marker *
 		markers->node_matrix.position.x = 0.0f;
 		markers->node_matrix.position.y = 0.0f;
 		markers->node_matrix.position.z = 0.0f;
-		s_object_view *node_object = OBJECT_GET(object_index);
+		s_attachment_object_view *node_object = OBJECT_GET(object_index);
 		markers->matrix = *(transform4x3f *)((byte *)node_object + node_object->node_matrices_offset);
 		markers->scale = 0.0f;
 		if (TEST_FIELD_BIT(object->mirrored))
@@ -330,43 +321,43 @@ short object_find_markers(long object_index, long marker_name, s_object_marker *
 }
 
 // Kept out of line to match the original's code.
-__declspec(noinline) void __stdcall object_set_physics_at_rest(long object_index, bool disable);
+__declspec(noinline) void __stdcall object_set_physics_at_rest(long object_index, bool at_rest);
 // Sets the rest flag or wakes the object and its parents. Bipeds, vehicles, machines, crates and
 // creatures with an active physics component ignore rest requests and wake their rigid bodies on request.
 // Only items and projectiles with a replication entity mark the change for sending.
 // @retail 0xb9b90
-void __stdcall object_set_physics_at_rest(long object_index, bool disable)
+void __stdcall object_set_physics_at_rest(long object_index, bool at_rest)
 {
-	s_object_view *object = OBJECT_GET(object_index);
+	s_attachment_object_view *object = OBJECT_GET(object_index);
 	long type = OBJECT_HEADER_GET(object_index)->type;
 
 	if (((1 << type) & k_object_units_machines_crates_creatures_mask) &&
 		TEST_FIELD_BIT(object->physics_active) &&
 		object->havok_component_index != NONE)
 	{
-		if (!disable)
+		if (!at_rest)
 		{
 			// Written this way to match the original's code.
 			s_havok_component *const &components = (s_havok_component *)g_havok_components->data;
 			havok_component_rigid_bodies_activate(&components[object->havok_component_index & 0xffff]);
 		}
 	}
-	else if (disable)
+	else if (at_rest)
 		object->physics_at_rest = true;
-	if (!disable)
+	if (!at_rest)
 	{
 		object->physics_at_rest = false;
 		object_wake_with_parents(object_index);
 	}
 	if ((1 << type) & k_object_item_mask)
 	{
-		s_object_view *item = OBJECT_GET(object_index);
+		s_attachment_object_view *item = OBJECT_GET(object_index);
 		if (item->replication_entity_index != NONE)
 			simulation_entity_mark_changed(item->replication_entity_index, k_simulation_rest_changed);
 	}
 	else if ((1 << type) & k_object_projectile_flag)
 	{
-		s_object_view *projectile = OBJECT_GET(object_index);
+		s_attachment_object_view *projectile = OBJECT_GET(object_index);
 		if (projectile->replication_entity_index != NONE)
 			simulation_entity_mark_changed(projectile->replication_entity_index, k_simulation_rest_changed);
 	}
@@ -382,7 +373,7 @@ bool animation_state_begin_pose_blend(s_animation_state *state, real seconds, lo
 // @retail 0xba350
 void object_blend_node_orientations(long object_index, real seconds)
 {
-	s_object_view *object = OBJECT_GET(object_index);
+	s_attachment_object_view *object = OBJECT_GET(object_index);
 
 	if (OBJECT_GET(object_index)->orientations_offset != NONE &&
 		TAG_DATA(s_object_definition, object->definition_index)->model_tag_index != NONE)
@@ -401,7 +392,7 @@ void object_change_scale(long object_index, real scale, real seconds)
 {
 	if (object_index != NONE && scale > 0.0f)
 	{
-		s_object_view *object = OBJECT_GET(object_index);
+		s_attachment_object_view *object = OBJECT_GET(object_index);
 		real old_scale = object->scale;
 
 		object->scale = scale;
@@ -440,8 +431,9 @@ bool object_root_is_in_clusters(long object_index)
 // @retail 0xb9c60
 void object_hide_or_show(long object_index, bool hide)
 {
+	// Keep the flag addressable across the light and cluster calls.
 	bool const *hide_reference = &hide;
-	s_object_view *object = OBJECT_GET(object_index);
+	s_attachment_object_view *object = OBJECT_GET(object_index);
 	if (*hide_reference)
 	{
 		if (!TEST_FIELD_BIT(object->is_hidden))
@@ -469,7 +461,7 @@ void object_make_active(long object_index)
 
 	if (!(header->flags & k_object_header_active) && header->cluster_index != NONE)
 	{
-		s_object_view *object = header->object;
+		s_attachment_object_view *object = header->object;
 
 		if (object->parent_index == NONE)
 		{
@@ -490,7 +482,7 @@ void object_make_inactive(long object_index)
 	s_object_header_view *header = OBJECT_HEADER_GET(object_index);
 	if (header->flags & k_object_header_active)
 	{
-		s_object_view *object = header->object;
+		s_attachment_object_view *object = header->object;
 		header->flags &= ~(k_object_header_active | k_object_header_late_update);
 		if ((1 << header->type) & k_object_units_machines_crates_creatures_mask)
 			havok_object_on_deactivation(object_index);
@@ -534,7 +526,7 @@ static __forceinline void object_rotate_direction(transform4x3f const *matrix, v
 // @retail 0xb9fc0
 void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up)
 {
-	s_object_view *object = OBJECT_GET(object_index);
+	s_attachment_object_view *object = OBJECT_GET(object_index);
 	if (object->parent_index == NONE)
 	{
 		if (forward)
@@ -544,7 +536,7 @@ void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *
 	}
 	else
 	{
-		s_object_view *parent = OBJECT_GET(object->parent_index);
+		s_attachment_object_view *parent = OBJECT_GET(object->parent_index);
 		long node = ((s_object_common_datum *)object)->attached_node_index;
 		transform4x3f *matrix = (transform4x3f *)((byte *)parent + ((s_object_common_datum *)parent)->node_matrices_offset +
 			node * (long)sizeof(transform4x3f));
@@ -560,7 +552,7 @@ __declspec(noinline) void __stdcall object_detach_by_type(long object_index);
 // @retail 0xb9a50
 void __stdcall object_detach_by_type(long object_index)
 {
-	s_object_view *object = OBJECT_GET(object_index);
+	s_attachment_object_view *object = OBJECT_GET(object_index);
 	if (object->parent_index != NONE)
 	{
 		if ((1 << object->type) & k_object_unit_mask)
@@ -570,21 +562,23 @@ void __stdcall object_detach_by_type(long object_index)
 	}
 }
 
-extern void (__stdcall *g_object_deletion_callback_table[8])(long object_index);
+extern void (__stdcall *g_object_deletion_callback_table[k_object_deletion_callback_count])(long object_index);
 
 // Marks an object and its children for deletion and tells the other systems about it. On a client, children
 // that the host replicates are detached instead and stay.
 // @retail 0xb83b0
 void __stdcall object_prepare_for_freeing(long object_index, bool unused)
 {
-	s_object_view *object = OBJECT_GET(object_index);
+	s_attachment_object_view *object = OBJECT_GET(object_index);
 	object_request_deletion(object_index);
 	for (dword i = 0; i < NUMBEROF(g_object_deletion_callback_table); i++)
 		g_object_deletion_callback_table[i](object_index);
+
+	// Save the next link before a child can leave the list.
 	long child = ((s_object_common_datum *)object)->first_child_index;
 	while (child != NONE)
 	{
-		s_object_view *attached_object = OBJECT_GET(child);
+		s_attachment_object_view *attached_object = OBJECT_GET(child);
 		long next = ((s_object_common_datum *)attached_object)->next_sibling_index;
 		bool replicated_child = false;
 		if (g_current_game->simulation_mode == _simulation_distributed_client)
@@ -609,7 +603,7 @@ void __stdcall object_prepare_for_freeing(long object_index, bool unused)
 // @retail 0xb8460
 void __stdcall object_free_with_children(long object_index, bool detach)
 {
-	s_object_view *object = OBJECT_GET(object_index);
+	s_attachment_object_view *object = OBJECT_GET(object_index);
 	if (detach)
 	{
 		if (object->parent_index != NONE)
@@ -620,6 +614,8 @@ void __stdcall object_free_with_children(long object_index, bool detach)
 	}
 	object_widgets_delete(object_index);
 	object_attachments_release(object_index);
+
+	// Save the next link before a child can leave the list.
 	long child = ((s_object_common_datum *)object)->first_child_index;
 	while (child != NONE)
 	{
@@ -627,11 +623,11 @@ void __stdcall object_free_with_children(long object_index, bool detach)
 		object_free_with_children(child, false);
 		child = next;
 	}
-	bool physics = TEST_FIELD_BIT(OBJECT_GET(object_index)->physics_active);
-	if (physics)
+	bool had_active_physics = TEST_FIELD_BIT(OBJECT_GET(object_index)->physics_active);
+	if (had_active_physics)
 		havok_memory_relieve_pressure();
 	havok_object_detach(object_index);
-	if (physics)
+	if (had_active_physics)
 	{
 		havok_recover_pending_islands();
 		havok_memory_relieve_pressure();
@@ -642,26 +638,28 @@ void __stdcall object_free_with_children(long object_index, bool detach)
 
 void __stdcall object_place_relative_to_matrix(long object_index, transform4x3f const *matrix);
 
-// Detaches an object from its parent, keeping its place in the world and the velocity of the parent.
+// Restore the world pose before the child takes over its own clusters and physics.
 // @retail 0xb9a90
 void object_detach_from_parent(long object_index)
 {
-	s_object_view *object = OBJECT_GET(object_index);
-	s_object_view *parent = OBJECT_GET(object->parent_index);
-	bool connected = object_root_is_in_clusters(object->parent_index);
+	s_attachment_object_view *object = OBJECT_GET(object_index);
+	s_attachment_object_view *parent = OBJECT_GET(object->parent_index);
+	bool root_in_clusters = object_root_is_in_clusters(object->parent_index);
 
-	// Reload the parent after walking the hierarchy to locate its node matrices.
-	s_object_view *node_parent = OBJECT_GET(*(long volatile *)&object->parent_index);
+	// The volatile read forces a fresh parent lookup after the walk to the root.
+	s_attachment_object_view *node_parent = OBJECT_GET(*(long volatile *)&object->parent_index);
 	long node_offset = ((s_object_common_datum *)object)->parent_node * sizeof(transform4x3f);
 	transform4x3f const *matrix = (transform4x3f *)((byte *)node_parent + node_offset + node_parent->node_matrices_offset);
-	if (connected)
+	if (root_in_clusters)
 		object_relink_attached_lights(object_index, k_remove_attached_lights, 0, 0, false);
+	// Unlink first so the placement is interpreted in world coordinates.
 	object_unlink_from_parent(object_index);
 	object_place_relative_to_matrix(object_index, matrix);
-	if (connected)
+	if (root_in_clusters)
 		object_add_to_clusters(object_index, 0);
 	if (!TEST_FIELD_BIT(object->skips_physics_on_detach) && !((1 << OBJECT_HEADER_GET(object_index)->type) & k_object_machine_flag))
 		object_physics_add_to_world(object_index);
+	// The child inherits the parent's velocities even if it skipped physics above.
 	object_change_velocities_and_wake(object_index, &((s_object_common_datum *)parent)->linear_velocity,
 		&((s_object_common_datum *)parent)->angular_velocity);
 	object_make_active(object_index);
@@ -711,7 +709,7 @@ bool object_is_seen_by_player(long object_index)
 			if (bit_vector_test(visible_clusters, cluster))
 			{
 				// Allow extra range for cleanup when the model specifies a positive distance.
-				s_object_view *object = OBJECT_GET(object_index);
+				s_attachment_object_view *object = OBJECT_GET(object_index);
 				s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 				s_object_definition *const &kept_definition = definition;
 				long model_index = kept_definition->model_tag_index;
@@ -744,7 +742,7 @@ bool object_is_seen_by_player(long object_index)
 						point3f position;
 						unit_locate_head(unit_index, &position);
 						// Byte addressing keeps the component differences scalar.
-						point3f *center = (point3f *)((byte *)object + (long)offsetof(s_object_view, bounds_center));
+						point3f *center = (point3f *)((byte *)object + (long)offsetof(s_attachment_object_view, bounds_center));
 						vector3f offset;
 						offset.i = center->x - position.x;
 						offset.j = center->y - position.y;
@@ -790,7 +788,7 @@ done:
 
 static __forceinline transform4x3f const *object_attachment_node_transforms(byte const *object)
 {
-	return (transform4x3f const *)(object + ((s_object_view const *)object)->node_matrices_offset);
+	return (transform4x3f const *)(object + ((s_attachment_object_view const *)object)->node_matrices_offset);
 }
 
 // Active crates can take their bounds from physics. The definition can select
@@ -799,7 +797,7 @@ static __forceinline transform4x3f const *object_attachment_node_transforms(byte
 // @retail 0xbdef0
 bool __stdcall object_update_bounding_sphere(long object_index)
 {
-	s_object_view *object = OBJECT_GET(object_index);
+	s_attachment_object_view *object = OBJECT_GET(object_index);
 	s_object_definition const *definition = TAG_DATA(s_object_definition const, object->definition_index);
 	bool in_clusters = (bool)((((s_object_common_datum *)object)->object_flags >> _object_in_clusters_bit) & 1);
 	real *bounds_radius = &object->bounds_radius;
@@ -919,7 +917,7 @@ void object_reset_after_teleport(long object_index)
 void __stdcall object_remove_from_clusters(long object_index)
 {
 	s_object_header_view *header = OBJECT_HEADER_GET(object_index);
-	s_object_view *object = header->object;
+	s_attachment_object_view *object = header->object;
 	object_relink_attached_lights(object_index, k_remove_attached_lights, 0, 0, false);
 	s_cluster_partition *partition = TEST_FIELD_BIT(object->uses_colliding_partition)
 		? &g_partition_colliding_storage
@@ -934,7 +932,7 @@ void __stdcall object_remove_from_clusters(long object_index)
 // @retail 0xbc1d0
 bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, long ignore_unit_index)
 {
-	s_object_view *object = OBJECT_GET(object_index);
+	s_attachment_object_view *object = OBJECT_GET(object_index);
 	vector3f displacement;
 	byte collision_storage[sizeof(s_collision_test_result)];
 	s_location *collision_location = (s_location *)&((s_collision_test_result *)collision_storage)->end_location;
@@ -956,13 +954,11 @@ bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, 
 	return result;
 }
 
-bool simulation_unit_is_local_on_client(long object_index, long which);
-
 // Reports to the host, from a client, what the melee attack of a local player hit.
 // @retail 0xa9260
 void __stdcall simulation_event_request_melee_damage(long unit_index, s_unit_melee_hit const *hit, long damage_definition_index)
 {
-	if (!simulation_unit_is_local_on_client(unit_index, true))
+	if (!simulation_unit_is_local_on_client(unit_index, _control_fallback_gunner))
 		return;
 	bool unreplicated_target = false;
 	if (hit->object_index == NONE)
@@ -974,7 +970,7 @@ void __stdcall simulation_event_request_melee_damage(long unit_index, s_unit_mel
 		unreplicated_target = OBJECT_GET(hit->object_index)->replication_entity_index == NONE;
 	if (unreplicated_target)
 		return;
-	long objects[2] = { unit_index, hit->object_index };
+	long objects[k_melee_damage_object_count] = { unit_index, hit->object_index };
 	s_unit_melee_damage_event_data event;
 	memset(&event, 0, sizeof(event));
 	event.damage_definition_index = damage_definition_index;
@@ -1023,7 +1019,7 @@ static __forceinline void object_translation_matrix(transform4x3f *out, point3f 
 // @retail 0xb98e0
 void __stdcall object_place_relative_to_matrix(long object_index, transform4x3f const *matrix)
 {
-	s_object_view *object = OBJECT_GET(object_index);
+	s_attachment_object_view *object = OBJECT_GET(object_index);
 	transform4x3f translation;
 	object_translation_matrix(&translation, &((s_object_common_datum *)object)->position);
 	transform4x3f orientation;
@@ -1041,7 +1037,7 @@ void objects_leave_structure_bsp()
 	lights_disconnect_unattached();
 	struct
 	{
-		s_object_view *object;
+		s_attachment_object_view *object;
 		s_object_table_cursor iterator;
 	} iteration;
 	iteration.iterator.signature = k_object_iterator_signature;
@@ -1049,7 +1045,7 @@ void objects_leave_structure_bsp()
 	iteration.iterator.flags = 0;
 	iteration.iterator.index = 0;
 	iteration.iterator.object_index = NONE;
-	iteration.object = (s_object_view *)object_advance_walk(&iteration.iterator);
+	iteration.object = (s_attachment_object_view *)object_advance_walk(&iteration.iterator);
 	while (iteration.object)
 	{
 		long index = iteration.iterator.object_index;
@@ -1057,7 +1053,7 @@ void objects_leave_structure_bsp()
 		byte flags = OBJECT_HEADER_GET(index)->flags;
 		if (flags & k_object_header_active)
 		{
-			s_object_view *current = OBJECT_GET(index);
+			s_attachment_object_view *current = OBJECT_GET(index);
 			header->flags = flags & ~(k_object_header_active | k_object_header_late_update);
 			if ((1 << header->type) & k_object_units_machines_crates_creatures_mask)
 				havok_object_on_deactivation(index);
@@ -1073,13 +1069,12 @@ void objects_leave_structure_bsp()
 		*(long *)((byte *)iteration.object + (long)offsetof(s_object_common_datum, leaf_index)) = NONE;
 		*(short *)((byte *)iteration.object + (long)offsetof(s_object_common_datum, location.cluster_index)) = NONE;
 		((s_object_common_datum *)iteration.object)->location.bsp_index = g_scenario_loaded_structure;
-		iteration.object = (s_object_view *)object_advance_walk(&iteration.iterator);
+		iteration.object = (s_attachment_object_view *)object_advance_walk(&iteration.iterator);
 	}
 	g_object_globals->structure_loaded = 0;
 }
 
 struct s_partition_location;
-bool simulation_object_is_client_copy(long object_index);
 
 // The partition tracks the clusters reached by the sphere unless the object spans the entire map.
 // The first valid cluster triggers physics attachment for the object and its children.
@@ -1090,7 +1085,7 @@ void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 	s_object_common_datum *object = (s_object_common_datum *)header->object;
 	struct s_object_delete_inactive_flag
 	{
-		unsigned long : 17;
+		unsigned long : _object_delete_on_deactivation_bit;
 		unsigned long delete_when_inactive : 1;
 	};
 	bool unplaced = header->cluster_index == NONE;
@@ -1120,13 +1115,14 @@ void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 	dword *bits = 0;
 	if ((bool)((object->object_flags >> _object_all_clusters_bit) & 1))
 	{
-		long word_count = (((s_game_cluster_bsp *)g_loaded_level_section)->cluster_count + 31) >> 5;
+		long word_count = (((s_game_cluster_bsp *)g_loaded_level_section)->cluster_count + (long)k_cluster_bit_mask) >>
+			(long)k_cluster_word_shift;
 		memset(cluster_bits, 0xff, word_count * sizeof(dword));
 		bits = cluster_bits;
 	}
-	s_object_partition_record_ab record;
+	s_object_cluster_record record;
 	object_build_cluster_record(object_index, &record);
-	s_cluster_partition *partition = TEST_FIELD_BIT(((s_object_view *)object)->uses_colliding_partition) ?
+	s_cluster_partition *partition = TEST_FIELD_BIT(((s_attachment_object_view *)object)->uses_colliding_partition) ?
 		(s_cluster_partition *)&g_partition_colliding_storage :
 		(s_cluster_partition *)&g_partition_noncolliding_storage;
 	bool overflow;
@@ -1174,7 +1170,6 @@ void __stdcall object_start_attachments(long object_index)
 			{
 				switch (entry->group)
 				{
-
 				case _tag_code_sprite_beam:
 				case _tag_code_lens_flare:
 				case _tag_code_liquid:
@@ -1198,6 +1193,7 @@ void __stdcall object_start_attachments(long object_index)
 					break;
 				}
 			}
+			// Only lights and looping sounds set presence flags on the object.
 			switch (kind)
 			{
 			case _attachment_light:
@@ -1233,7 +1229,7 @@ void objects_enter_structure_bsp()
 	g_object_globals->structure_loaded = 1;
 	struct
 	{
-		s_object_view *object;
+		s_attachment_object_view *object;
 		s_object_table_cursor iterator;
 	} iteration;
 	iteration.iterator.signature = k_object_iterator_signature;
@@ -1241,7 +1237,7 @@ void objects_enter_structure_bsp()
 	iteration.iterator.flags = 0;
 	iteration.iterator.index = 0;
 	iteration.iterator.object_index = NONE;
-	iteration.object = (s_object_view *)object_advance_walk(&iteration.iterator);
+	iteration.object = (s_attachment_object_view *)object_advance_walk(&iteration.iterator);
 	while (iteration.object)
 	{
 		long index = iteration.iterator.object_index;
@@ -1252,7 +1248,7 @@ void objects_enter_structure_bsp()
 			object_add_to_clusters(index, (long)&location);
 		}
 		object_dispatch_structure_loaded(index);
-		iteration.object = (s_object_view *)object_advance_walk(&iteration.iterator);
+		iteration.object = (s_attachment_object_view *)object_advance_walk(&iteration.iterator);
 	}
 	objects_match_baked_lighting();
 	lights_connect_unattached();
@@ -1278,14 +1274,6 @@ void object_move_by_marker(long object_index, s_object_marker const *marker, tra
 	object_set_placement(object_index, &local.position, &forward, &up, 0, true, true, false, false);
 }
 
-// Only the first two fields of the simulation creation data are needed here.
-struct s_entity_info
-{
-	long placement_index;
-	long definition_index;
-};
-bool simulation_object_can_create_here(s_object_placement_data *placement);
-void __stdcall simulation_object_create_entities(long index);
 void simulation_object_delete_keep_entity(long index);
 
 // Creates the object of a scenario placement, unless its name is in use, and replicates it.
@@ -1341,7 +1329,7 @@ long __stdcall object_create_by_scenario_name(short name_index, bool force)
 		((byte *)object)[offsetof(s_object_common_datum, placement_source)] = _placement_source_created_in_game;
 		object->origin_bsp_index = NONE;
 		object->identifier = g_object_globals->last_identifier;
-		object->bsp_policy = 0;
+		object->bsp_policy = _object_bsp_policy_allow_transitions;
 	}
 	else if (existing != NONE)
 		return result;
@@ -1409,12 +1397,13 @@ long __stdcall simulation_object_create_from_scenario(s_entity_info *info)
 // @retail 0xbc5e0
 void __stdcall object_copy_physics_motion(long index)
 {
-	s_object_view *object = OBJECT_GET(index);
+	s_attachment_object_view *object = OBJECT_GET(index);
 	bool at_rest;
 	if (TEST_FIELD_BIT(object->physics_active))
 	{
 		s_havok_component *component = havok_component_get(object->havok_component_index);
 		bool active = havok_component_any_rigid_body_active(component);
+		// On the first inactive tick, leave the last pose and velocities alone.
 		if (!active)
 		{
 			if (!TEST_FIELD_BIT(object->physics_at_rest))
@@ -1423,7 +1412,7 @@ void __stdcall object_copy_physics_motion(long index)
 		else
 			component->flags &= ~k_component_normalize_axes;
 
-		// A point-tracked or immovable object contributes no velocity here.
+		// Only movable bodies with free motion supply a new pose and velocity.
 		if (component->rigid_bodies.size > 0)
 		{
 			if (!TEST_FIELD_BIT(component->is_point_tracked) && havok_component_main_rigid_body_movable(component))
@@ -1440,10 +1429,10 @@ void __stdcall object_copy_physics_motion(long index)
 				{
 					vector3f linear, angular;
 					vector3f *angular_pointer = 0;
-					havok_component_rigid_body_linear_velocity_get(component, 0, &linear);
+					havok_component_rigid_body_linear_velocity_get(component, k_motion_first_rigid_body, &linear);
 					if (!TEST_FIELD_BIT(component->is_rotation_locked))
 					{
-						havok_component_rigid_body_angular_velocity_get(component, 0, &angular);
+						havok_component_rigid_body_angular_velocity_get(component, k_motion_first_rigid_body, &angular);
 						angular_pointer = &angular;
 					}
 					object_store_velocities(index, &linear, angular_pointer, false);
@@ -1466,6 +1455,7 @@ void __stdcall object_copy_physics_motion(long index)
 	}
 	else
 	{
+		// Without active physics, only the immediate parent can keep this object awake.
 		long parent = object->parent_index;
 		at_rest = parent != NONE ?
 			TEST_FIELD_BIT(OBJECT_GET(parent)->physics_at_rest) : true;
@@ -1495,8 +1485,7 @@ PRIVATE __forceinline void object_attachment_point(transform4x3f const *matrix, 
 	result->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
 }
 
-// Attaches an object to a node of a parent, keeping its place in the world. It does nothing if the object has
-// a parent already, is held by another unit, or would become its own ancestor.
+// Keep the child's world pose while moving its updates and cluster links to the root.
 // @retail 0xb93b0
 void __stdcall object_link_to_parent_node(long parent_index, long child_index, short node)
 {
@@ -1510,8 +1499,8 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 		allowed = false;
 	else if (object->next_sibling_index != NONE)
 		allowed = false;
-	if (((1 << object->object_type) & k_object_item_mask) && (((s_object_view *)object)->item_flags & k_item_carried_flag) &&
-		((s_object_view *)object)->unit_index != parent_index)
+	if (((1 << object->object_type) & k_object_item_mask) && (((s_attachment_object_view *)object)->item_flags_low & k_item_carried) &&
+		((s_attachment_object_view *)object)->carrier_unit_index != parent_index)
 		allowed = false;
 	for (long ancestor = parent_index; ancestor != NONE;
 		ancestor = ((s_object_header_datum *)pool->data)[ancestor & 0xffff].object->parent_index)
@@ -1522,6 +1511,8 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 		s_object_header_view *header = (s_object_header_view *)(pool->data + offset);
 		s_object_common_datum *parent = ((s_object_header_datum *)pool->data)[parent_index & 0xffff].object;
 		bool needs_late_update = (bool)((header->flags >> _object_header_late_update_bit) & 1);
+
+		// A hidden placement may have missed the first cluster and physics setup.
 		if ((bool)((object->object_flags >> _object_placement_hidden_bit) & 1))
 		{
 			dword_flag_set(&object->object_flags, _object_placement_hidden_bit, false);
@@ -1576,6 +1567,8 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 			object_request_late_update(root);
 		object_wake_with_parents(parent_index);
 		object_wake_with_parents(child_index);
+
+		// Build missing physics for the newly attached subtree.
 		if (object->havok_component_index == NONE)
 		{
 			havok_memory_relieve_pressure();
@@ -1592,6 +1585,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 void __stdcall object_attach_by_markers(long parent_index, long parent_marker_name, long child_index, long child_marker_name)
 {
 	s_object_common_datum *object = (s_object_common_datum *)OBJECT_GET(child_index);
+	// Move the child independently before expressing its pose in the parent's coordinates.
 	object_make_inactive(child_index);
 	if ((bool)((object->object_flags >> _object_in_clusters_bit) & 1))
 		object_remove_from_clusters(child_index);
@@ -1603,6 +1597,7 @@ void __stdcall object_attach_by_markers(long parent_index, long parent_marker_na
 	else
 	{
 		transform4x3f inverse;
+		// Remove the child marker's local transform before placing the origin.
 		matrix4x3_invert(&attachment_marker.node_matrix, &inverse);
 		point3f position;
 		vector3f forward, up;
@@ -1648,7 +1643,8 @@ void __stdcall object_create_variant_objects(long index)
 		if (child != NONE)
 		{
 			s_object_common_datum *child_object = (s_object_common_datum *)OBJECT_GET(child);
-			object_attach_by_markers(index, attachment->name, child, attachment->child_marker_name);
+			// A damage stage can use this parent marker to find the child tag.
+			object_attach_by_markers(index, attachment->parent_marker_name, child, attachment->child_marker_name);
 			child_object->object_flags |= k_object_variant_child_flag;
 		}
 	}

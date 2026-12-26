@@ -6,6 +6,14 @@
 
 #include "pair_filter_class.h"
 
+enum
+{
+	k_collision_group_count = 32
+};
+
+#define k_shape_kind_collection_bit 2
+#define k_all_collision_groups_mask 0xffffffff
+
 class c_havok_filtered_collection
 {
 public:
@@ -35,7 +43,7 @@ struct s_havok_filter_key_view
 	long world_ray_key;
 };
 
-// A part of -1 denotes the whole shape. Its filter key is at offset 0x1c in the outermost link.
+// A part of NONE denotes the whole shape. Its filter key is at offset 0x1c in the outermost link.
 struct s_havok_filtered_shape_chain
 {
 	c_havok_filtered_collection const *object;
@@ -46,7 +54,7 @@ struct s_havok_filtered_shape_chain
 	long collision_filter;
 };
 
-// Bit 2 marks shape kinds that supply filter keys for their children.
+// Shape kinds with the collection bit set supply filter keys for their children.
 struct s_havok_shape_kind_flags
 {
 	char unknown0[0x10c];
@@ -59,7 +67,7 @@ __forceinline long havok_mask_filter_part_key(s_havok_shape_kind_flags const *co
 	s_havok_filtered_shape_chain const *link = chain->parent;
 	do
 	{
-		if ((bool)(((*kinds)->flags[link->object->slot_5()] >> 2) & 1))
+		if ((bool)(((*kinds)->flags[link->object->slot_5()] >> k_shape_kind_collection_bit) & 1))
 		{
 			c_havok_filtered_collection const *const object = link->object;
 			long const part = chain->part;
@@ -74,7 +82,7 @@ __forceinline long havok_mask_filter_part_key(s_havok_shape_kind_flags const *co
 struct s_havok_mask_filter_description
 {
 	long field_0;
-	unsigned long enabled[32];
+	unsigned long enabled[k_collision_group_count];
 };
 // @retail 0x2dfbc0 deleting c_havok_collision_group_filter
 // @retail 0x2dfba0 adjustor c_havok_collision_group_filter 0xc
@@ -90,17 +98,17 @@ CHECK_OFFSET(c_contact_rule_fallback, size_and_flags, 4);
 CHECK_OFFSET(c_contact_rule_fallback, reference_count, 6);
 
 // @retail 0x2df8a0
-hkBool c_contact_rule_fallback::accepts(long a, long b)
+hkBool c_contact_rule_fallback::accepts(long first_key, long second_key)
 {
-	return static_cast<c_havok_collision_group_filter &>(*this).test(a, b);
+	return static_cast<c_havok_collision_group_filter &>(*this).test(first_key, second_key);
 }
 
 // A ray inside a collection uses its shape key to test a single child.
 // @retail 0x2df8f0
 hkBool c_havok_collision_group_filter::havok_filter_test_ray_child(void const *ray, void const *collection, long child_index)
 {
-	long b = ((c_havok_filtered_collection const *)collection)->key(child_index);
-	return test(((s_havok_filter_key_view const *)ray)->shape_ray_key, b);
+	long child_key = ((c_havok_filtered_collection const *)collection)->key(child_index);
+	return test(((s_havok_filter_key_view const *)ray)->shape_ray_key, child_key);
 }
 
 // @retail 0x2df9d0
@@ -114,22 +122,22 @@ hkBool c_havok_collision_group_filter::havok_mask_filter_test_bodies(void const 
 // @retail 0x2dfa20
 hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *kinds, s_havok_filtered_shape_chain const *chain, long other_body, c_havok_filtered_collection const *other, long index)
 {
-	long const b = other->key(index);
-	long a;
-	if (chain->part == -1)
+	long const other_key = other->key(index);
+	long shape_key;
+	if (chain->part == NONE)
 	{
 		s_havok_filtered_shape_chain const *root = chain;
 		while (root->parent)
 		{
 			root = root->parent;
 		}
-		a = root->collision_filter;
+		shape_key = root->collision_filter;
 	}
 	else
 	{
-		a = havok_mask_filter_part_key(kinds, chain);
+		shape_key = havok_mask_filter_part_key(kinds, chain);
 	}
-	return test(a, b);
+	return test(shape_key, other_key);
 }
 
 // A ray tested against a body uses its world key.
@@ -143,7 +151,7 @@ hkBool c_havok_collision_group_filter::havok_mask_filter_test_ray(void const *ra
 // @retail 0x2dfb30
 c_havok_collision_group_filter::c_havok_collision_group_filter(s_havok_mask_filter_description const &settings)
 {
-	for (long i = 0; i < 32; i++)
+	for (long i = 0; i < k_collision_group_count; i++)
 	{
 		enabled[i] = settings.enabled[i];
 	}
@@ -154,9 +162,9 @@ c_havok_collision_group_filter::c_havok_collision_group_filter(s_havok_mask_filt
 // @retail 0x2dfbf0
 c_havok_collision_group_filter::c_havok_collision_group_filter()
 {
-	for (long i = 0; i < 32; i++)
+	for (long i = 0; i < k_collision_group_count; i++)
 	{
-		enabled[i] = 0xffffffff;
+		enabled[i] = k_all_collision_groups_mask;
 	}
 	field_18 = 0;
 }

@@ -56,26 +56,44 @@ short __fastcall online_friends_get_latest(long task_index, XONLINE_FRIEND *frie
 /* Takes a friend off the list. Of the friend's state only the flag for a received request is sent. */
 void __fastcall online_friends_remove(DWORD controller_index, const XONLINE_FRIEND *friend_);
 
-/* Answers a friend request: 0 no, 1 yes, any other value blocks the sender. */
+/* An answer to a friend request (online_friends_answer_request). */
+enum e_friend_request_answer
+{
+	_friend_request_answer_no,
+	_friend_request_answer_yes,
+	_friend_request_answer_block
+};
+
+/* An answer to a game invite. */
+enum e_game_invite_answer
+{
+	_game_invite_answer_yes,
+	_game_invite_answer_no,
+	_game_invite_answer_never,
+
+	k_game_invite_answer_count
+};
+
 void __fastcall online_friends_answer_request(
 	DWORD controller_index, const XONLINE_FRIEND *friend_, long answer);
 
 dword __fastcall online_friend_get_flags(const XONLINE_FRIEND *friend_);
 
-/* Turns the game's friend flags back into a friend's state. Flag 0x400, an invite to a clan, counts as a
-   received friend request here. */
+/* Turns the game's friend flags back into a friend's state. An invite to a clan counts as a received friend
+   request here. */
 DWORD __fastcall online_friend_flags_get_state(dword flags);
 
 /* Invites a friend to the current game session. When connected, the original dereferences a null pointer
    if there is no live session with a listing identifier. */
 void __fastcall online_friends_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_);
 
-/* Answers a game invite of a friend who is online: 0 yes, 1 no, 2 removes the invite. */
+/* Answers a game invite of a friend who is online with an e_game_invite_answer. The last one only removes the
+   invite. */
 void __fastcall online_friends_answer_game_invite(
 	DWORD controller_index, const XONLINE_FRIEND *friend_, long answer);
 
-/* Answers a game invite, also of someone who is no friend, through an online task (type 37) that a screen
-   waits for: 0 yes, 1 no, 2 never again. */
+/* Answers a game invite, also of someone who is no friend, through an online task that a screen waits for. The
+   answer is an e_game_invite_answer, of which the last one means never again. */
 void __fastcall online_game_invite_answer(
 	DWORD controller_index, const s_online_game_invite *invite, long answer);
 

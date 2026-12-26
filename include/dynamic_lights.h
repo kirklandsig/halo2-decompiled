@@ -8,7 +8,7 @@
 struct s_light_settings;
 struct s_light_shape;
 struct s_light_frame;
-struct s_light_projection;
+struct s_planar_camera;
 union point3f;
 union vector3f;
 struct s_record_pool;
@@ -41,7 +41,8 @@ bool __fastcall light_is_bright_enough(long index);
 /* Finds the light whose scenario placement has the given name index, or NONE. */
 long __fastcall light_find_by_scenario_name(short name_index);
 
-long __fastcall lights_collect_first_person(long object_index, long *indices, long maximum);
+/* Lists up to maximum lights of first person that follow the camera and may be seen in this view. */
+long __fastcall lights_collect_first_person(long player_index, long *indices, long maximum);
 
 /* Works out the distance fades of every lit light for the current camera. */
 void __fastcall lights_update_distance_fades();
@@ -54,15 +55,14 @@ void __fastcall light_shape_compute_extents(
 /* Fills in the shape of a lit light for drawing, and tells whether it is enabled and covers anything. */
 bool __fastcall light_prepare_for_render(long light_index, s_light_shape *shape, bool respect_engine);
 
-/* Queues the flare (+0x94) at the first matching marker or, for lights without an attachment, at the light
-   itself. */
+/* Queues the lens flare of a light, at the marker that the light is attached to or at the light itself, and its
+   beam. */
 void __stdcall light_submit_lens_flare(long light_index, long unused);
 
-/* Builds the projections of a light, each a camera matrix with the outline of its view on the plane at
-   distance 1: six for a sphere, one for each face of a cube round it, and one along its direction for
-   the other kinds. */
+/* Builds the projections of a light, each a camera of the visibility search: six for a sphere, one for each
+   face of a cube round it, and one along its direction for the other kinds. */
 void __stdcall light_shape_build_projections(
-	s_light_frame const *frame, s_light_shape const *shape, s_light_projection *entries,
+	s_light_frame const *frame, s_light_shape const *shape, s_planar_camera *entries,
 	short *count);
 
 /* Takes a lit light out of the cluster partition. */
@@ -72,30 +72,30 @@ void __fastcall light_remove_from_cluster_partition(long light_index);
 void __fastcall lights_disconnect_unattached();
 
 /* Disconnects and frees a light. With clear_object_flag, the object that an effect put it on keeps its
-   mark for such lights (bit 0x40) only if another one is left there. */
+   mark for such lights only if another one is left there. */
 void __stdcall light_disconnect_and_release(long light_index, bool clear_object_flag);
 
-/* Updates a lit light from its marker or parent node and adds its bounding sphere to the partition. */
+/* Brings a lit light to the place of its marker or its node and enters it in the clusters that its sphere
+   reaches. */
 void __stdcall light_connect_to_map(long light_index);
 
-/* Tries each scenario placement with a valid palette tag. Game option states 4 and 5 set force in
-   light_create_from_placement. */
-void __fastcall lights_create_from_scenario(long mode);
+/* Creates the lights of the scenario. In games of types 4 and 5 also those that are made on request. */
+void __fastcall lights_create_from_scenario(long game_type);
 
-/* Creates the pool of 350 lights, the light globals and the partition of lights by cluster. */
+/* Creates the pool of lights, the light globals and the partition of lights by cluster. */
 void __fastcall lights_pool_create();
 
 /* Takes the lights that effects put on an object out of the partition, connects them again, or both, and
    returns their number. */
 long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_partition, byte update);
 
-/* The attachment index is node_index. */
+/* Creates the light of an attachment of an object and returns its index or NONE. The function name of the
+   object blends its colors, and color_index chooses one of the object's tint colors. */
 long __stdcall light_create_for_attachment(
-	long tag_index, long object_index, short node_index, long name, short value);
+	long tag_index, long object_index, short attachment_index, long name, short color_index);
 
 /* Updates every light. One in the cluster partition is taken out and connected again if its object is
-   updated after the physics (bit 0x4 of the object header's flags), and one past its lifetime is
-   deleted. */
+   updated after the physics, and one past its lifetime is deleted. */
 void __fastcall lights_advance_tick();
 
 /* Creates the light of an effect part, in the world or on a node of an object, and returns its index or

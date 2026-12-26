@@ -8,6 +8,26 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
+// The sender clamps damage to the ranges the event stream can represent.
+#define k_damage_scale_limit 2.0f
+#define k_body_damage_limit 9.0f
+#define k_shield_damage_limit 3.0f
+
+/* A grenade release includes the grenade type, position and direction of travel but omits speed. */
+struct s_unit_grenade_release_event_data
+{
+	short type;
+	point3f position;
+	vector3f direction;
+};
+CHECK_SIZE(s_unit_grenade_release_event_data, 0x1c);
+
+/* The action specifies a melee strike (1 or 2) or a grenade type (0 or 1). */
+struct s_unit_action_event_data
+{
+	short type;
+};
+
 enum e_unit_pickup_type
 {
 	_unit_takes_weapon = 0,

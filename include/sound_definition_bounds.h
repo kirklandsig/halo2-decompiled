@@ -1,5 +1,4 @@
-/* Facts about a sound's definition: how many samples a permutation has, how far away the sound can be
-   heard, and between which gains it plays. */
+/* Stored duration, audible distance and gain limits of a sound. */
 
 #ifndef SOUND_DEFINITION_BOUNDS_H
 #define SOUND_DEFINITION_BOUNDS_H
@@ -8,10 +7,11 @@
 
 struct s_sound_definition;
 
-real __fastcall sound_permutation_sample_count(
+/* Used as milliseconds in cooperative play. */
+real __fastcall sound_permutation_get_duration(
 	long definition_index, long pitch_range_index, long permutation_index);
 
-/* Flag 0x800 selects the class distance limit in place of the playback maximum. */
+/* The definition can select the class distance limit in place of its playback maximum. */
 real __fastcall sound_definition_get_audible_radius(long definition_index);
 
 long __fastcall sound_definition_gain_lower(s_sound_definition const *definition);

@@ -6,6 +6,6 @@
 
 #include "base_definitions.h"
 
-long __fastcall sound_dsp_encode_fixed24(real value);
+long __fastcall sound_dsp_encode_fixed24(real fraction);
 
 #endif

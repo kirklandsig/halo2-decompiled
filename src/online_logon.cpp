@@ -10,29 +10,21 @@
 #include <string.h>
 #include "online_tasks.h"
 #include "online_presence.h"
+#include "online_player_status_texts.h"
 #include "globals.h"
 #include "session_channel_observer.h"
 #include "network_configuration_records.h"
 #include "pending_messages.h"
 #include "online_logon.h"
+#include "gamepad_buttons.h"
 #include "online_mutelist.h"
 #include "pending_message_queue.h"
 #include "player_slot_state.h"
 #include "network_bandwidth_estimate.h"
+#include "online_storage.h"
+#include "matchmaking_hopper.h"
 
-/* A service that the logon asks for. unknown04 says whether the logon fails without it; connect is set when
-   the service was found. */
-struct s_online_service
-{
-	DWORD service_id;
-	long unknown04;
-	bool connect;
-};
-
-#define k_online_service_count 13
-
-/* the services of the logon; only the last, to which the upload servers for game results belong, is not
-   required */
+/* the services of the logon. The upload servers for game results belong to the last. */
 s_online_service g_online_logon_service_table[k_online_service_count] =
 {
 	{ 0x2, 1, false },
@@ -46,8 +38,8 @@ s_online_service g_online_logon_service_table[k_online_service_count] =
 	{ 0x10, 1, false },
 	{ 0x12, 1, false },
 	{ 0x13, 1, false },
-	{ 0x14, 1, false },
-	{ 0x4d530064, 0, false },
+	{ k_online_service_20, 1, false },
+	{ k_online_service_result_upload, 0, false },
 };
 
 // Gets the name of a game in the console's language, or "?" if it is not known.
@@ -94,12 +86,12 @@ void online_mutelists_refresh(XONLINE_USER *users)
 	}
 }
 
-// Tells how the logon went for its users: 2 if an account needs management, 1 if one has a message, else 0.
+// Returns the e_online_logon_users_status of the current logon.
 // @retail 0x6c6c0
 long online_get_logon_users_status(void)
 {
 	XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
-	long status = 0;
+	long status = _online_logon_users_fine;
 
 	online_get_logon_users(users);
 	for (long i = 0; i < XONLINE_MAX_LOGON_USERS; i++)
@@ -109,9 +101,9 @@ long online_get_logon_users_status(void)
 		if (user && user->xuid.qwUserID != 0 && hr != S_OK)
 		{
 			if (hr == XONLINE_S_LOGON_USER_HAS_MESSAGE)
-				status = 1;
+				status = _online_logon_users_have_message;
 			else if (hr == XONLINE_E_LOGON_USER_ACCOUNT_REQUIRES_MANAGEMENT)
-				return 2;
+				return _online_logon_users_need_management;
 		}
 	}
 	return status;
@@ -122,7 +114,7 @@ long online_get_logon_users_status(void)
 long online_task_get_change_logon_status(s_online_operation_record *task)
 {
 	HRESULT results[XONLINE_MAX_LOGON_USERS];
-	long status = 0;
+	long status = _online_logon_users_fine;
 
 	XOnlineChangeLogonUsersTaskGetResults((XONLINETASK_HANDLE)task->handle, results);
 	for (long i = 0; i < XONLINE_MAX_LOGON_USERS; i++)
@@ -131,9 +123,9 @@ long online_task_get_change_logon_status(s_online_operation_record *task)
 		if (hr != S_OK)
 		{
 			if (hr == XONLINE_S_LOGON_USER_HAS_MESSAGE)
-				status = 1;
+				status = _online_logon_users_have_message;
 			else if (hr == XONLINE_E_LOGON_USER_ACCOUNT_REQUIRES_MANAGEMENT)
-				return 2;
+				return _online_logon_users_need_management;
 		}
 	}
 	return status;
@@ -170,27 +162,28 @@ bool online_user_requires_passcode(const XONLINE_USER *user)
 	return result;
 }
 
-// Gets the passcode key of a controller button, or 0 for a button that no passcode can use.
+// Gets the passcode key of a controller button, or 0 for a button that no passcode can use. button is an
+// e_gamepad_button.
 // @retail 0x6c850
 byte online_passcode_from_button(byte button)
 {
 	switch (button)
 	{
-	case 2:
+	case _gamepad_button_x:
 		return XONLINE_PASSCODE_GAMEPAD_X;
-	case 3:
+	case _gamepad_button_y:
 		return XONLINE_PASSCODE_GAMEPAD_Y;
-	case 6:
+	case _gamepad_button_left_trigger:
 		return XONLINE_PASSCODE_GAMEPAD_LEFT_TRIGGER;
-	case 7:
+	case _gamepad_button_right_trigger:
 		return XONLINE_PASSCODE_GAMEPAD_RIGHT_TRIGGER;
-	case 8:
+	case _gamepad_button_pad_up:
 		return XONLINE_PASSCODE_DPAD_UP;
-	case 9:
+	case _gamepad_button_pad_down:
 		return XONLINE_PASSCODE_DPAD_DOWN;
-	case 10:
+	case _gamepad_button_pad_left:
 		return XONLINE_PASSCODE_DPAD_LEFT;
-	case 11:
+	case _gamepad_button_pad_right:
 		return XONLINE_PASSCODE_DPAD_RIGHT;
 	default:
 		return 0;
@@ -209,47 +202,47 @@ byte online_passcode_from_button(byte button)
 	else \
 		(result) = 126
 
-// Packs 32 bits for online_friend_get_presence_status. The time byte encodes the first positive value
-// of minutes_a and minutes_b, adding 127 to the code for minutes_b. It stays zero if neither is positive.
+// Packs 32 bits for online_friend_get_presence_status. The time byte encodes the minutes in the state or, without
+// any, those of the session, which have codes of their own. It stays zero if neither is positive.
 // Multiplayer mode and lobby privacy overwrite the top four bits of the state byte.
 // @retail 0x6cf00
 void online_presence_build(s_online_presence *presence, const s_online_presence_source *source)
 {
 	*(dword *)presence = 0;
-	presence->magic = 0xfcf1;
+	presence->magic = k_online_presence_signature;
 
 	byte time = 0;
-	if (source->minutes_a > 0)
+	if (source->state_minutes > 0)
 	{
-		ENCODE_MINUTES(time, source->minutes_a);
+		ENCODE_MINUTES(time, source->state_minutes);
 	}
-	else if (source->minutes_b > 0)
+	else if (source->session_minutes > 0)
 	{
-		ENCODE_MINUTES(time, source->minutes_b);
-		time += 127;
+		ENCODE_MINUTES(time, source->session_minutes);
+		time += k_presence_first_session_time;
 	}
 	presence->time = time;
 
 	byte state = 0;
 	switch (source->state)
 	{
-	case 1:
+	case _friend_presence_in_menus:
 		state = 0;
 		break;
-	case 2:
-		state = 4;
+	case _friend_presence_unused_2:
+		state = k_presence_unused_state_2_flag;
 		break;
-	case 3:
-		state = 8;
+	case _friend_presence_unused_3:
+		state = k_presence_unused_state_3_flag;
 		break;
-	case 4:
-		state = 12;
+	case _friend_presence_unused_4:
+		state = k_presence_unused_state_2_flag | k_presence_unused_state_3_flag;
 		break;
-	case 5:
-		state = 1;
+	case _friend_presence_in_campaign:
+		state = k_presence_in_game_flag;
 		break;
-	case 6:
-		state = 3;
+	case _friend_presence_in_multiplayer:
+		state = k_presence_in_game_flag | k_presence_multiplayer_flag;
 		break;
 	}
 	presence->state = state;
@@ -265,7 +258,7 @@ bool online_get_accepted_game_invite(XONLINE_ACCEPTED_GAMEINVITE *invite)
 	return SUCCEEDED(XOnlineFriendsGetAcceptedGameInvite(invite));
 }
 
-// Connects to service 20 (0x14) if the logon found it.
+// Connects to k_online_service_20 if the logon found it.
 // @retail 0x6d220
 void online_connect_to_service_20(void)
 {
@@ -273,102 +266,92 @@ void online_connect_to_service_20(void)
 
 	for (long i = 0; i < k_online_service_count; i++)
 	{
-		if (g_online_logon_service_table[i].service_id == 0x14)
+		if (g_online_logon_service_table[i].service_id == k_online_service_20)
 			connect = g_online_logon_service_table[i].connect;
 	}
 	if (connect)
 	{
 		XONLINE_SERVICE_INFO info;
-		if (SUCCEEDED(XOnlineGetServiceInfo(0x14, &info)))
+		if (SUCCEEDED(XOnlineGetServiceInfo(k_online_service_20, &info)))
 			XNetConnect(info.serviceIP);
 	}
 }
 
-// Signs a user in on a controller: starts a logon (task type 0), or adds the user to the users of the current
-// one (type 1). Returns the task or NONE. Bit 5 of a player slot says that its user, at 0x470, is signed in.
+/* Of an s_player_slot, read here as bytes. */
+enum
+{
+	k_player_slot_signed_in_bit = 5,            /* its user, an XONLINE_USER, is signed in */
+	k_player_slot_online_user_offset = 0x470
+};
+
+// Signs a user in on a controller: starts a logon, or adds the user to the users of the current one. Returns the
+// task or NONE.
 // @retail 0x6c8b0
 long online_logon_add_user(long controller, XONLINE_USER *user)
 {
- long result = NONE;
- if (g_transport_globals.initialized && g_transport_globals.started)
- {
-  if (g_online_logon_task_index == NONE)
-  {
-   XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
-   memset(users, 0, sizeof(users));
-   users[controller] = *user;
-   g_online_logon_task_index = online_task_new();
-   s_online_operation_record *task = online_task_from_index(g_online_logon_task_index);
-   if (task)
-   {
-    DWORD services[k_online_service_count];
-    online_get_service_ids(services);
-    g_online_logon_message_waiting = false;
-    if (SUCCEEDED(XOnlineLogon(users, services, k_online_service_count, 0,
-     (XONLINETASK_HANDLE *)&task->handle)))
-    {
-     task->flags = 1;
-     task->type = 0;
-     task->controller_index = NONE;
-     result = g_online_logon_task_index;
-    }
-    else
-    {
-     online_task_close(g_online_logon_task_index);
-     g_online_logon_task_index = NONE;
-    }
-   }
-  }
-  else
-  {
-   XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
-   memset(users, 0, sizeof(users));
-   users[controller] = *user;
-   for (long i = 0; i < XONLINE_MAX_LOGON_USERS; i++)
-   {
-    if (i != controller && (bool)((*(dword *)&g_player_slots[i] >> 5) & 1))
-     users[i] = *(const XONLINE_USER *)((const byte *)&g_player_slots[i] + 0x470);
-   }
-   long index = online_task_new_if_logged_on();
-   s_online_operation_record *task = online_task_try_get(index);
-   if (task)
-   {
-    g_online_logon_message_waiting = false;
-    online_connect_to_service_20();
-    if (SUCCEEDED(XOnlineChangeLogonUsers(users, 0, (XONLINETASK_HANDLE *)&task->handle)))
-    {
-     task->flags = 1;
-     task->type = 1;
-     task->controller_index = controller;
-     result = index;
-    }
-    else
-     online_task_close(index);
-   }
-  }
- }
- return result;
+	long result = NONE;
+	if (g_transport_globals.initialized && g_transport_globals.started)
+	{
+		if (g_online_logon_task_index == NONE)
+		{
+			XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
+			memset(users, 0, sizeof(users));
+			users[controller] = *user;
+			g_online_logon_task_index = online_task_new();
+			s_online_operation_record *task = online_task_from_index(g_online_logon_task_index);
+			if (task)
+			{
+				DWORD services[k_online_service_count];
+				online_get_service_ids(services);
+				g_online_logon_message_waiting = false;
+				if (SUCCEEDED(XOnlineLogon(users, services, k_online_service_count, 0,
+					(XONLINETASK_HANDLE *)&task->handle)))
+				{
+					task->flags = _online_task_started_flag;
+					task->type = _online_task_type_logon;
+					task->controller_index = NONE;
+					result = g_online_logon_task_index;
+				}
+				else
+				{
+					online_task_close(g_online_logon_task_index);
+					g_online_logon_task_index = NONE;
+				}
+			}
+		}
+		else
+		{
+			XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
+			memset(users, 0, sizeof(users));
+			users[controller] = *user;
+			for (long i = 0; i < XONLINE_MAX_LOGON_USERS; i++)
+			{
+				if (i != controller && (bool)((*(dword *)&g_player_slots[i] >> k_player_slot_signed_in_bit) & 1))
+					users[i] =
+						*(const XONLINE_USER *)((const byte *)&g_player_slots[i] + k_player_slot_online_user_offset);
+			}
+			long index = online_task_new_if_logged_on();
+			s_online_operation_record *task = online_task_try_get(index);
+			if (task)
+			{
+				g_online_logon_message_waiting = false;
+				online_connect_to_service_20();
+				if (SUCCEEDED(XOnlineChangeLogonUsers(users, 0, (XONLINETASK_HANDLE *)&task->handle)))
+				{
+					task->flags = _online_task_started_flag;
+					task->type = _online_task_type_change_users;
+					task->controller_index = controller;
+					result = index;
+				}
+				else
+					online_task_close(index);
+			}
+		}
+	}
+	return result;
 }
 
-
-
-/* the request that downloads the matchmaking playlists; laid out like s_pending_message_header */
-struct s_matchmaking_hopper_request
-{
- dword unknown0;
- union { dword flags; word request_flags; };
- word count;
- word state;
- long unknown0c;
- long unknown10;
- long values[3];
- long pending_index;
- void *data;
- long size;
- long capacity;
-};
-extern s_pending_message_header g_online_daily_message_request;
-extern s_matchmaking_hopper_request g_matchmaking_hopper_request;
+extern s_pending_request g_online_daily_message_request;
 
 // With a logon task, cancels pending transfers and disposes of all online tasks. Always clears the slots'
 // online users, stops bandwidth control and runs the transport reset callbacks. Marks the daily message,
@@ -376,120 +359,126 @@ extern s_matchmaking_hopper_request g_matchmaking_hopper_request;
 // @retail 0x6cb60
 void online_logon_end(void)
 {
- if (g_online_logon_task_index != NONE)
- {
-  for (long i = 0; i < 32; i++)
-   pending_message_finish(i, 13);
-  online_tasks_dispose_all();
-  g_online_logon_task_index = NONE;
- }
- for (long controller = 0; controller != NONE; controller = controller_index_next(controller))
-  player_slot_clear_online_user(controller);
- g_transport_and_bandwidth_globals.observer->bandwidth_control_enabled = false;
- g_transport_and_bandwidth_globals.is_estimation_enabled = false;
- bandwidth_estimate_recalculate();
- for (long i = 0; i < g_transport_globals.transition_function_count; i++)
-  if (g_transport_globals.reset_functions[i])
-   g_transport_globals.reset_functions[i](g_transport_globals.contexts[i]);
- g_online_daily_message_request.flags &= (word)~2;
- g_matchmaking_hopper_request.request_flags &= (word)~2;
- g_network_configuration_online_file.request_flags &= (word)~2;
+	if (g_online_logon_task_index != NONE)
+	{
+		for (long i = 0; i < k_maximum_pending_messages; i++)
+			pending_message_finish(i, _pending_message_result_canceled);
+		online_tasks_dispose_all();
+		g_online_logon_task_index = NONE;
+	}
+	for (long controller = 0; controller != NONE; controller = controller_index_next(controller))
+		player_slot_clear_online_user(controller);
+	g_transport_and_bandwidth_globals.observer->bandwidth_control_enabled = false;
+	g_transport_and_bandwidth_globals.is_estimation_enabled = false;
+	bandwidth_estimate_recalculate();
+	for (long i = 0; i < g_transport_globals.transition_function_count; i++)
+		if (g_transport_globals.reset_functions[i])
+			g_transport_globals.reset_functions[i](g_transport_globals.contexts[i]);
+	g_online_daily_message_request.flags &= (word)~_pending_request_has_data_flag;
+	g_matchmaking_hopper_request.flags &= (word)~_pending_request_has_data_flag;
+	g_network_configuration_online_file.flags &= (word)~_pending_request_has_data_flag;
 }
 
-// Turns the result code of an online file task into a status from 0 (success) to 5 and reports it to the
-// request that the task was for.
+// Turns the result code of an online file task into an e_online_storage_status and reports it to the
+// request that the task was for. storage_error in online_storage.cpp has the same codes.
 // @retail 0x6c4a0
 void online_file_task_finished(long result, long task_index)
 {
- switch (result)
- {
- case 0:
- case 0x1500f0:
-  pending_message_transfer_finished(0, task_index); break;
- case (long)0x8007000e:
- case (long)0x80150002:
- case (long)0x80150003:
- case (long)0x80150005:
- case (long)0x80150006:
- case (long)0x80150008:
-  pending_message_transfer_finished(2, task_index); break;
- case (long)0x80150004:
- case (long)0x8015c002:
-  pending_message_transfer_finished(3, task_index); break;
- case (long)0x8015c004:
- case (long)0x8015c007:
-  pending_message_transfer_finished(5, task_index); break;
- case (long)0x8015c006:
- case (long)0x8015c008:
- case (long)0x8015c009:
-  pending_message_transfer_finished(4, task_index); break;
- default:
-  pending_message_transfer_finished(1, task_index); break;
- }
+	switch (result)
+	{
+	case S_OK:
+	case XONLINETASK_S_SUCCESS:
+		pending_message_transfer_finished(_online_storage_done, task_index);
+		break;
+	case (long)0x8007000e:
+	case (long)0x80150002:
+	case (long)0x80150003:
+	case (long)0x80150005:
+	case (long)0x80150006:
+	case (long)0x80150008:
+		pending_message_transfer_finished(_online_storage_service_error_2, task_index);
+		break;
+	case (long)0x80150004:
+	case (long)0x8015c002:
+		pending_message_transfer_finished(_online_storage_service_error_3, task_index);
+		break;
+	case (long)0x8015c004:
+	case (long)0x8015c007:
+		pending_message_transfer_finished(_online_storage_service_error_5, task_index);
+		break;
+	case (long)0x8015c006:
+	case (long)0x8015c008:
+	case (long)0x8015c009:
+		pending_message_transfer_finished(_online_storage_service_error_4, task_index);
+		break;
+	default:
+		pending_message_transfer_finished(_online_storage_failed, task_index);
+		break;
+	}
 }
 
 /* Written this way to match the original's code. */
 #pragma inline_depth(0)
 static __forceinline void online_controller_dispose_tasks(long controller)
 {
- player_slot_dispose_online_tasks(controller);
+	player_slot_dispose_online_tasks(controller);
 }
 #pragma inline_depth(255)
 
 static __forceinline s_online_operation_record *online_task_lookup(long index)
 {
- return online_task_try_get(index);
+	return online_task_try_get(index);
 }
 
-// Signs a user out: closes the tasks of the controller and takes the user out of the logon (task type 1), or
+// Signs a user out: closes the tasks of the controller and takes the user out of the logon, or
 // ends the logon if nobody else is left. Returns the task or NONE.
 // @retail 0x6cc10
 long __stdcall online_logon_remove_user(long controller)
 {
- long const *controller_reference = &controller;
- controller = *controller_reference;
- long result = NONE;
- if (g_online_logon_task_index != result)
- {
-  long previous = online_task_find(3, controller);
-  if (previous != result)
-   online_task_close(previous);
-  online_controller_dispose_tasks(controller);
-  XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
-  memset(users, 0, sizeof(users));
-  long count = 0;
-  long i = 0;
-  do
-  {
-   const s_player_slot &slot = g_player_slots[i];
-   if (i != controller && (bool)((*(const dword *)&slot >> 5) & 1))
-   {
-    users[i] = *(const XONLINE_USER *)((const byte *)&slot + 0x470);
-    count++;
-   }
-   i++;
-  } while (i < XONLINE_MAX_LOGON_USERS);
-  if (count > 0)
-  {
-   long index = online_task_new_if_logged_on();
-   s_online_operation_record *task = online_task_lookup(index);
-   if (task)
-   {
-    online_connect_to_service_20();
-    if (SUCCEEDED(XOnlineChangeLogonUsers(users, 0, (XONLINETASK_HANDLE *)&task->handle)))
-    {
-     task->flags = 1;
-     task->type = 1;
-     task->controller_index = controller;
-     result = index;
-     goto done;
-    }
-    online_task_close(index);
-   }
-  }
-  else
-   online_logon_end();
- }
+	long const *controller_reference = &controller;
+	controller = *controller_reference;
+	long result = NONE;
+	if (g_online_logon_task_index != result)
+	{
+		long previous = online_task_find(_online_task_type_friends_enumerate, controller);
+		if (previous != result)
+			online_task_close(previous);
+		online_controller_dispose_tasks(controller);
+		XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
+		memset(users, 0, sizeof(users));
+		long count = 0;
+		long i = 0;
+		do
+		{
+			const s_player_slot &slot = g_player_slots[i];
+			if (i != controller && (bool)((*(const dword *)&slot >> k_player_slot_signed_in_bit) & 1))
+			{
+				users[i] = *(const XONLINE_USER *)((const byte *)&slot + k_player_slot_online_user_offset);
+				count++;
+			}
+			i++;
+		} while (i < XONLINE_MAX_LOGON_USERS);
+		if (count > 0)
+		{
+			long index = online_task_new_if_logged_on();
+			s_online_operation_record *task = online_task_lookup(index);
+			if (task)
+			{
+				online_connect_to_service_20();
+				if (SUCCEEDED(XOnlineChangeLogonUsers(users, 0, (XONLINETASK_HANDLE *)&task->handle)))
+				{
+					task->flags = _online_task_started_flag;
+					task->type = _online_task_type_change_users;
+					task->controller_index = controller;
+					result = index;
+					goto done;
+				}
+				online_task_close(index);
+			}
+		}
+		else
+			online_logon_end();
+	}
 done:
- return result;
+	return result;
 }

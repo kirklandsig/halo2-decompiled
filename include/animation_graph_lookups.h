@@ -22,10 +22,28 @@ struct c_animation_in_graph
 	bool valid() const { return index != NONE; }
 };
 
-/* A frame event of an animation. Type 0 is the primary event (the damage of a melee attack), 1 the secondary
-   one (the end of the attack), 2 and 3 are the steps of the two feet, 5 to 8 mark where a transition to
-   another animation may start, 9 and 10 are other footsteps. In the visual_triggers of an animation the type
-   is an index into the graph's effects instead. */
+/* The animations are made for this rate. */
+#define k_animation_frames_per_second 30.0f
+
+/* The types of the frame events of an animation */
+enum e_animation_event_type
+{
+	_animation_event_primary = 0,  /* the damage of a melee attack */
+	_animation_event_secondary = 1,  /* the end of the attack */
+	_animation_event_first_foot = 2,
+	_animation_event_second_foot = 3,
+	/* where a transition of the kinds 1 to 4 to another animation may start */
+	_animation_event_first_transition = 5,
+	_animation_event_second_transition = 6,
+	_animation_event_third_transition = 7,
+	_animation_event_fourth_transition = 8,
+	/* other footsteps */
+	_animation_event_other_step_9 = 9,
+	_animation_event_other_step_10 = 10,
+};
+
+/* A frame event of an animation (e_animation_event_type). In the visual_triggers of an animation the type is an index
+   into the graph's effects instead. */
 struct s_animation_event
 {
 	short type;
@@ -53,10 +71,26 @@ struct s_animation_sound_event
 	long marker_name;
 };
 
+/* What an animation is for: s_animation.type */
+enum e_animation_type
+{
+	_animation_type_base = 0,
+	_animation_type_overlay = 1,  /* played on top of a base animation */
+};
+
+/* The movement of the whole object that an animation holds for each frame: s_animation.frame_info_type */
+enum e_animation_movement
+{
+	_animation_movement_none = 0,
+	_animation_movement_xy = 1,
+	_animation_movement_xy_turn = 2,
+	_animation_movement_xyz_turn = 3,
+};
+
+/* In internal_flags: the data is in the graph's resource resource_index at resource_offset, not at data. */
+enum { k_animation_is_in_resource_flag = 0x10 };
+
 /* An animation (0x6c bytes).
-   frame_info_type is the format of the movement of each frame: 0 none, 1 x and y, 2 x, y and turn, 3 x, y, z
-   and turn.
-   internal_flags 0x10: the data is in the graph's resource resource_index at resource_offset, not at data.
    Variants of one animation are linked: parent_animation is the first of them (NONE in the first itself),
    next_animation the next one, and weight the upper end of the random numbers from 0 to 1 that choose it. */
 struct s_animation
@@ -161,6 +195,18 @@ struct s_animation_data
 	bool has_animated_position(short bit);
 };
 
+/* When a sound or an effect of an animation plays: s_graph_entry.flags. Those for one of the two weapons that a unit holds
+   need the leave of the channel (k_channel_plays_*_weapon_entries_flag). */
+enum
+{
+	k_graph_entry_plays_for_player_flag = 1,  /* also on a unit that a player controls */
+	k_graph_entry_plays_for_offhand_weapon_flag = 2,
+	k_graph_entry_plays_for_primary_weapon_flag = 4,
+	k_graph_entry_plays_only_in_first_person_flag = 8,
+	k_graph_entry_plays_only_forwards_flag = 0x10,
+	k_graph_entry_plays_only_backwards_flag = 0x20,
+};
+
 /* a sound or effect the graph's animations play (12 bytes): an element of the graph's entries (sounds) or
    effects */
 struct s_graph_entry
@@ -228,7 +274,10 @@ struct s_graph_function_animation
 {
 	long name;
 	c_animation_in_graph animation_id;
-	byte function_binding[0xc];
+	short unknown08;
+	short kind;  /* how the value drives it (src/object_transforms.cpp) */
+	long value_name;  /* of a value of the object */
+	byte unknown10[4];
 };
 
 /* the iterator over the graph's suspension animations (animation_graph_next_suspension), with the settings
@@ -290,15 +339,23 @@ struct s_graph_pair_iterator
 	long weapon_class;
 };
 
+/* In s_graph_inheritance.flags: only the rotations are taken from that graph, and translation and scale just for the
+   root node. */
+enum { k_graph_inherits_only_rotations_flag = 1 };
+
+/* The nodes of a graph that the queues of the pose builders hold at most */
+enum { k_animation_node_limit = 255 };
+
 /* The graph tag groups animations by mode, weapon class and weapon type. Each name can fall back
-   to "any" (0x30000d9). Within a weapon type, set names a base animation, an overlay or a list of
+   to "any" (_string_id_any). Within a weapon type, set names a base animation, an overlay or a list of
    animations. On success the optional outputs give the mode, class and type that matched. */
 struct s_graph_tag
 {
-	/* the transition from the animation called name to mode c and set d; g is its event_kind. a and b must
-	   equal the two unknown bytes of the s_graph_transition_group, e and f those of the s_graph_transition. */
-	c_animation_in_graph transition_find(long mode, long weapon_class, long weapon_type, long name, char a, char b, long c,
-		long d, char e, char f, char g);
+	// The source and destination keys match the extra bytes in the group and transition.
+	// The animation state passes NONE for all four keys.
+	c_animation_in_graph transition_find(long mode, long weapon_class, long weapon_type, long source_set,
+		char source_key_0, char source_key_1, long destination_mode, long destination_set, char destination_key_0,
+		char destination_key_1, char event_kind);
 	c_animation_in_graph animation_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 		long *found_weapon_class, long *found_weapon_type);
 	c_animation_in_graph overlay_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
@@ -397,7 +454,8 @@ void *__stdcall sorted_array_find_by_key(s_sorted_array *array, long key, long e
    urgent ones first, then the rest */
 struct s_graph_weapon_type
 {
-	c_animation_in_graph find_transition(long name, char a, char b, long c, long d, char e, char f, char g);
+	c_animation_in_graph find_transition(long source_set, char source_key_0, char source_key_1,
+		long destination_mode, long destination_set, char destination_key_0, char destination_key_1, char event_kind);
 
 	long name;
 	long named_animation_count;
@@ -479,15 +537,15 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 inline void *graph_weapon_type_get(s_graph_tag *graph, long mode, long weapon_class, long weapon_type)
 {
 	void *result = NULL;
-	byte *mode_entry = (byte *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, mode, 0x14);
+	byte *mode_entry = (byte *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, mode, sizeof(s_graph_mode_entry));
 
 	if (mode_entry)
 	{
-		byte *weapon_class_entry = (byte *)sorted_array_find_by_key((s_sorted_array *)(mode_entry + 4), weapon_class, 0x14);
+		byte *weapon_class_entry = (byte *)sorted_array_find_by_key((s_sorted_array *)(mode_entry + offsetof(s_graph_mode_entry, child_count)), weapon_class, sizeof(s_graph_mode_entry));
 
 		if (weapon_class_entry)
 		{
-			result = sorted_array_find_by_key((s_sorted_array *)(weapon_class_entry + 4), weapon_type, 0x34);
+			result = sorted_array_find_by_key((s_sorted_array *)(weapon_class_entry + offsetof(s_graph_mode_entry, child_count)), weapon_type, sizeof(s_graph_weapon_type));
 		}
 	}
 	return result;
@@ -508,13 +566,15 @@ void *animation_graph_find_weapon_type(s_graph_tag *graph, long mode, long weapo
 long animation_graph_find_flagged_node(s_graph_tag *graph, long flags);
 bool animation_graph_map_model_nodes(long render_model_tag_index, s_graph_tag *graph, long *node_count, long *node_map);
 c_animation_in_graph *animation_graph_get_variant_root(s_graph_tag *graph, c_animation_in_graph animation_id, c_animation_in_graph *output);
-c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_animation_in_graph *result, c_animation_in_graph animation_id, bool first_seed);
+c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_animation_in_graph *result,
+	c_animation_in_graph animation_id, bool use_deterministic_seed);
 byte *animation_graph_get_clip_bytes(s_graph_tag *graph, c_animation_in_graph animation_id);
 void animation_graph_resolve_clip(s_graph_tag *graph, c_animation_in_graph animation_id, s_graph_tag **clip_graph, s_animation **animation);
 void animation_graph_request_local_resources(s_graph_tag *graph);
 void animation_graph_request_all_resources(s_graph_tag *graph);
-void animation_graph_get_codec_input(s_animation_data *data, s_graph_tag *graph, c_animation_in_graph animation_id);
-void animation_graph_request_weapon_resources(s_graph_tag *graph, long mode, long weapon_class, long weapon_type, bool urgent, bool other);
+void animation_graph_get_codec_input(s_animation_data *codec_input, s_graph_tag *graph, c_animation_in_graph animation_id);
+void animation_graph_request_weapon_resources(s_graph_tag *graph, long mode, long weapon_class, long weapon_type,
+	bool urgent, bool predicted);
 struct real_quaternion_transform;
 bool animation_graph_get_initial_transform(s_graph_tag *graph, c_animation_in_graph animation_id, real_quaternion_transform *transform);
 bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator);
@@ -524,7 +584,7 @@ struct rigid_transform_scaled;
 
 /* Sets an s_graph_pair_iterator, passed as longs, before its first pair. The caller fills in the mode and
    the weapon class afterwards. */
-void __fastcall animation_marker_pair_iterator_reset(long *reference);
+void __fastcall animation_marker_pair_iterator_reset(long *iterator);
 
 /* Sums consecutive movement values through the primary event and through the end. Either output may be
    null. */

@@ -10,16 +10,24 @@ CHECK_OFFSET(c_havok_contact_constraint, points, 0x34);
 CHECK_OFFSET(c_havok_contact_constraint, properties, 0x90);
 
 // @retail 0x315510
-c_havok_contact_constraint::~c_havok_contact_constraint() {}
+c_havok_contact_constraint::~c_havok_contact_constraint()
+{
+}
 
 // @retail 0x3155d0
-c_havok_velocity_bias_contact::c_havok_velocity_bias_contact() {}
+c_havok_velocity_bias_contact::c_havok_velocity_bias_contact()
+{
+}
 
 // @retail 0x315700
-c_havok_mass_scaled_contact::c_havok_mass_scaled_contact() {}
+c_havok_mass_scaled_contact::c_havok_mass_scaled_contact()
+{
+}
 
 // @retail 0x3156c0
-c_havok_modified_contact_base::~c_havok_modified_contact_base() {}
+c_havok_modified_contact_base::~c_havok_modified_contact_base()
+{
+}
 
 // @retail 0x3156d0 deleting c_havok_velocity_bias_contact
 // @retail 0x315610 adjustor c_havok_velocity_bias_contact 8

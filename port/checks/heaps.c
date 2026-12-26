@@ -14,7 +14,7 @@
 #define NAME_HEAP_LONGER "?loop_reallocate@@YI_NPAUs_loop_allocator@@PAPAXJPBDJ@Z"
 #define NAME_HEAP_COMPACT "?loop_compact@@YIXPAUs_loop_allocator@@@Z"
 #define NAME_HEAP_GONE "?loop_allocator_destroy@@YIXPAUs_loop_allocator@@@Z"
-#define NAME_MESSAGE_FREE "?online_message_block_free@@YIXPAUs_state_block@@@Z"
+#define NAME_MESSAGE_FREE "?online_message_block_free@@YIXPAUs_online_message_block@@@Z"
 
 struct port_checks_heap;
 uint8_t PORT_CHECKS_CALL port_checks_real_heap_new(struct port_checks_heap *heap, uint8_t **pointer, int32_t size,
@@ -73,7 +73,7 @@ typedef char port_checks_heap_size[sizeof(struct port_checks_heap) == 0x40 ? 1 :
 typedef char port_checks_heap_block_size[sizeof(struct port_checks_heap_block) == 0x10 ? 1 : -1];
 
 #define PORT_CHECKS_HEAP_SIGNATURE 0x706f6f6cu
-/* a message's block (include/online_message_entries.h, s_state_block): the
+/* a message's block (include/online_message_entries.h, s_online_message_block): the
    one kind of block in the interface's heap that a file of the game gives
    back by itself. That writes to the headers on both its sides too, so all
    three stay open */

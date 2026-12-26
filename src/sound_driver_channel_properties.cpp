@@ -11,20 +11,17 @@
 #include <string.h>
 #include "sound_driver_channel_properties.h"
 #include "sound_driver_channels.h"
+#include "sound_permutation_timing.h"
 
 struct s_looping_effect_playback;
 struct s_sound_channel_parameters;
 struct s_mixbin_list;
 
-/* What the game asks of a channel in each update. format is the index of the sound's sample rate (0 for
-   22050, 1 for 44100, 2 for 32000 samples a second) and pitch is in cents. source_mixed is set for a sound
-   with a mix bin of its own, and speaker_gains_set when speaker_gains take the place of the levels. The
-   other flags come from the sound class: flag1 for equal front levels, flag3 for direct speaker bins,
-   flag4 for a class of mode 1 and flag6 for a send at full gain (sound_voice_build_channel_properties). */
+/* What the game asks of a channel in each update (sound_voice_build_channel_properties). pitch is in cents. */
 struct s_looping_channel_properties
 {
 	dword unknown00;
-	long format;
+	long format;	/* e_sound_sample_rate */
 	real pitch;
 	s_decibels gain;
 	short sound_class;
@@ -39,21 +36,26 @@ struct s_looping_channel_properties
 	long controller_index;
 	union
 	{
-		dword flags;
+		dword flags;	/* e_channel_property_flag */
 		struct
 		{
 			dword source_mixed : 1;
-			dword flag1 : 1;
-			dword unknown_2 : 1;
-			dword flag3 : 1;
-			dword flag4 : 1;
-			dword speaker_gains_set : 1;
-			dword flag6 : 1;
+			dword unknown_1 : 6;
 			dword unknown_7 : 25;
 		};
 	};
-	byte unknown34[4];
+	short speaker_mode;	/* e_sound_speaker_mode in sound_stream_codecs.cpp */
+	byte unknown36[2];
 	s_decibels speaker_gains[4];
+};
+
+enum
+{
+	/* the flags in s_sound_channel, which are set through their byte to match the original's code */
+	k_channel_flags_offset = 3,
+	_channel_initialized_flag = 0x1,
+	_channel_prepared_flag = 0x10,	/* nothing reads it */
+	_channel_is_source_mixed_flag = 0x20
 };
 
 /* a channel's stream (s_sound_stream), with the pitch and levels that it was last given */
@@ -81,26 +83,10 @@ struct s_sound_channel
 	c_sound_stream_codec *codec;
 };
 
-/* The levels from which the effect sends make a list of mix bins. The first two flags and speaker_sends say
-   which of the levels are set; flag2, flag3, flag4 and flag6 are flag1, flag3, flag4 and flag6 of the
-   properties. */
+/* the levels from which the effect sends make a list of mix bins */
 struct s_sound_send_parameters
 {
-	union
-	{
-		dword flags;
-		struct
-		{
-			dword effect_sends : 1;
-			dword voice_send : 1;
-			dword flag2 : 1;
-			dword flag3 : 1;
-			dword flag4 : 1;
-			dword speaker_sends : 1;
-			dword flag6 : 1;
-			dword unknown_7 : 25;
-		};
-	};
+	dword flags;	/* e_sound_send_bit */
 	s_decibels level;
 	s_decibels level_offset;
 	s_decibels left_gain;
@@ -130,15 +116,15 @@ extern s_decibel_constant const g_sound_driver_channel_silence = { -64.0f };
 #define CHANNEL_EFFECTS() ((c_channel_effects_view *)SOUND_DRIVER_GLOBALS->effects)
 
 /* how far apart two levels are */
-PRIVATE inline real decibels_distance(real a, real b)
+PRIVATE inline real decibels_distance(real first, real second)
 {
-	return (real)fabs(b - a);
+	return (real)fabs(second - first);
 }
 
 /* the same, with the difference stored in a variable first, to match the original's code */
-PRIVATE inline real decibels_change(real a, real b)
+PRIVATE inline real decibels_change(real first, real second)
 {
-	real difference = a - b;
+	real difference = first - second;
 
 	return (real)fabs(difference);
 }
@@ -147,7 +133,7 @@ PRIVATE inline real decibels_change(real a, real b)
 PRIVATE inline s_decibels decibels_pin(s_decibels decibels)
 {
 	if (decibels.value < -64.0f)
-		decibels = s_decibels(0xc2800000ul);
+		decibels = s_decibels(k_sound_silence_dword);
 	else if (decibels.value > 0.0f)
 		decibels = s_decibels(0ul);
 	return decibels;
@@ -195,6 +181,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 	DSVOICEPROPS buffer_properties;
 	DSVOICEPROPS submix_properties;
 
+	/* the gain: through the mix bin of an extra voice, or as the volume of the stream */
 	if (force || !(decibels_change(new_gain.value, channel->gain.value) < 0.1f))
 	{
 		if (properties->voice_index >= SOUND_DRIVER_GLOBALS->standard_voice_count)
@@ -208,10 +195,10 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 			sound_mixbins_initialize(&mixbins);
 			switch (mode)
 			{
-			case 0:
+			case _sound_channel_type_mono:
 				sound_mixbins_add(&mixbins, voice->input_mixbin, gain);
 				break;
-			case 1:
+			case _sound_channel_type_stereo:
 				sound_mixbins_add(&mixbins, voice->input_mixbin, gain);
 				sound_mixbins_add(&mixbins, voice->input_mixbin, gain);
 				break;
@@ -226,7 +213,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 		channel->gain = gain;
 	}
 
-	/* A change in source mixing also rebuilds the sends. The left and right gains are compared
+	/* The levels and the mix bins. A change in source mixing also rebuilds the sends. The left and right gains are compared
 	   with zero because the channel keeps no previous values for them. */
 	if (force || source_mixed != TEST_FIELD_BIT(channel->source_mixed) ||
 		(!source_mixed && !((decibels_distance(channel->level.value, properties->level.value) < 0.1f) &&
@@ -235,23 +222,24 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 			(decibels_change(properties->right_gain.value, zero) < 0.1f))) ||
 		(properties->voice_index != NONE && !(decibels_distance(channel->voice_gain.value, properties->voice_gain.value) < 0.1f)))
 	{
+		/* what the effect sends need: the flags, and the levels that are set */
 		s_sound_send_parameters parameters;
 
 		parameters.flags = 0;
-		bit_vector_set(&parameters.flags, 2, field_bit_test(properties->flags, 1));
-		bit_vector_set(&parameters.flags, 3, field_bit_test(properties->flags, 3));
-		bit_vector_set(&parameters.flags, 4, field_bit_test(properties->flags, 4));
-		bit_vector_set(&parameters.flags, 6, field_bit_test(properties->flags, 6));
-		byte channel_flags = ((byte *)channel)[3];
+		bit_vector_set(&parameters.flags, _sound_send_equal_front_levels_bit, field_bit_test(properties->flags, _channel_equal_front_levels_bit));
+		bit_vector_set(&parameters.flags, _sound_send_direct_speaker_bins_bit, field_bit_test(properties->flags, _channel_direct_speaker_bins_bit));
+		bit_vector_set(&parameters.flags, _sound_send_split_bit, field_bit_test(properties->flags, _channel_split_sends_bit));
+		bit_vector_set(&parameters.flags, _sound_send_unity_gain_bit, field_bit_test(properties->flags, _channel_unity_send_gain_bit));
+		byte channel_flags = ((byte *)channel)[k_channel_flags_offset];
 
 		if (source_mixed)
-			channel_flags |= 0x20;
+			channel_flags |= _channel_is_source_mixed_flag;
 		else
-			channel_flags &= ~0x20;
-		((byte *)channel)[3] = channel_flags;
+			channel_flags &= ~_channel_is_source_mixed_flag;
+		((byte *)channel)[k_channel_flags_offset] = channel_flags;
 
 		/* With separate speaker gains, the overall level comes from the sum of their linear powers. */
-		if (field_bit_test(properties->flags, 5))
+		if (field_bit_test(properties->flags, _channel_speaker_gains_bit))
 		{
 			memcpy(parameters.speaker_gains, properties->speaker_gains, sizeof(parameters.speaker_gains));
 
@@ -264,7 +252,7 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 			}
 			parameters.level = gain_to_decibels((real)sqrt(power));
 			parameters.level_offset = properties->level_offset;
-			parameters.flags |= 0x20;
+			parameters.flags |= 1 << _sound_send_speaker_gains_bit;
 		}
 		else
 		{
@@ -276,19 +264,20 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 				parameters.level_offset = properties->level_offset;
 				parameters.left_gain = properties->left_gain;
 				parameters.right_gain = properties->right_gain;
-				parameters.flags |= 1;
+				parameters.flags |= 1 << _sound_send_effects_bit;
 				channel->level = properties->level;
 				channel->level_offset = properties->level_offset;
 			}
 			if (properties->voice_index != NONE)
 			{
 				parameters.voice_gain = properties->voice_gain;
-				parameters.flags |= 2;
+				parameters.flags |= 1 << _sound_send_voice_bit;
 				channel->voice_gain = properties->voice_gain;
 			}
 		}
 
-		if (properties->voice_index >= SOUND_DRIVER_GLOBALS->standard_voice_count && !field_bit_test(parameters.flags, 5))
+		/* An extra voice takes the levels on its own buffers, another channel on its stream. */
+		if (properties->voice_index >= SOUND_DRIVER_GLOBALS->standard_voice_count && !field_bit_test(parameters.flags, _sound_send_speaker_gains_bit))
 		{
 			DWORD status;
 
@@ -296,15 +285,15 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 			s_sound_driver_voice *voice = &SOUND_DRIVER_GLOBALS->voices[properties->voice_index];
 			voice->buffer->GetVoiceProperties(&buffer_properties);
 			voice->submix->GetVoiceProperties(&submix_properties);
-			if (field_bit_test(parameters.flags, 1))
+			if (field_bit_test(parameters.flags, _sound_send_voice_bit))
 			{
 				long volume = sound_decibels_to_volume(parameters.voice_gain);
 
 				voice->buffer->SetVolume(volume);
 			}
 			else
-				voice->buffer->SetVolume(-10000);
-			if (field_bit_test(parameters.flags, 0))
+				voice->buffer->SetVolume(-10000);	/* hundredths of a decibel */
+			if (field_bit_test(parameters.flags, _sound_send_effects_bit))
 			{
 				c_channel_effects_view *effects_view = CHANNEL_EFFECTS();
 				long surround = SOUND_DRIVER_GLOBALS->surround;
@@ -326,11 +315,11 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 		else
 		{
 			sound_mixbins_initialize(&mixbins);
-			if (field_bit_test(parameters.flags, 0))
+			if (field_bit_test(parameters.flags, _sound_send_effects_bit))
 				CHANNEL_EFFECTS()->add_effect_sends(&parameters, SOUND_DRIVER_GLOBALS->surround, mode, &mixbins);
-			if (field_bit_test(parameters.flags, 1))
-				CHANNEL_EFFECTS()->add_send(0x1f, mode, parameters.voice_gain, &mixbins);
-			if (field_bit_test(parameters.flags, 5))
+			if (field_bit_test(parameters.flags, _sound_send_voice_bit))
+				CHANNEL_EFFECTS()->add_send(_mixbin_positional, mode, parameters.voice_gain, &mixbins);
+			if (field_bit_test(parameters.flags, _sound_send_speaker_gains_bit))
 				CHANNEL_EFFECTS()->add_sends(&parameters, SOUND_DRIVER_GLOBALS->surround, mode, &mixbins);
 			CHANNEL_EFFECTS()->add_source_mixbins(properties, SOUND_DRIVER_GLOBALS->surround, mode, &mixbins);
 			mixbins.set_on_stream(NULL, channel->stream);
@@ -339,28 +328,27 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 
 	if (!keep_pitch)
 	{
-		/* The pitch of the sound device has 4096 steps to an octave, and 0 is 48000 samples a second. base is
-		   the pitch of the sound's own sample rate. */
+		/* from cents to the pitch of the sound device, with that of the sound's own sample rate as the base */
 		long base;
 		real cents;
 		long pitch;
 
 		switch (properties->format)
 		{
-		case 0:
-			base = -0x11f5;
+		case _sound_sample_rate_22050:
+			base = -k_sound_22050_pitch;
 			break;
-		case 1:
-			base = -0x1f5;
+		case _sound_sample_rate_44100:
+			base = -k_sound_44100_pitch;
 			break;
-		case 2:
-			base = -0x95c;
+		case _sound_sample_rate_32000:
+			base = -k_sound_32000_pitch;
 			break;
 		default:
 			__assume(0); /* there are only three sample rates */
 			break;
 		}
-		cents = properties->pitch * 3.41333334f + (real)base;
+		cents = properties->pitch * k_device_pitch_steps_per_cent + (real)base;
 		pitch = (long)PIN(cents, -32767.0f, 8191.0f);
 		if (force || (real)abs(pitch - channel->pitch) >= 1.5f)
 		{
@@ -375,28 +363,32 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 // settings. A sound with a controller starts out paused, so that sound_driver_synchronize_controller_streams
 // can start it together with the others of that controller.
 // @retail 0x21f8a0
-void sound_driver_channel_prepare(long channel_index,s_looping_channel_properties const *properties,
+void sound_driver_channel_prepare(long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects)
 {
-	s_sound_channel *stream=(s_sound_channel *)&SOUND_DRIVER_GLOBALS->channels[channel_index];
-	*((byte *)stream+3)|=0x10;
-	stream->controller_index=properties->controller_index;
-	stream->offset=0;
-	if(stream->controller_index!=NONE) stream->stream->Pause(1);
-	else stream->stream->Pause(0);
-	sound_stream_set_envelope((s_sound_stream *)stream,0.0f,0.1f);
-	if(properties->voice_index!=NONE)
+	s_sound_channel *stream = (s_sound_channel *)&SOUND_DRIVER_GLOBALS->channels[channel_index];
+
+	*((byte *)stream + k_channel_flags_offset) |= _channel_prepared_flag;
+	stream->controller_index = properties->controller_index;
+	stream->offset = 0;
+	if (stream->controller_index != NONE)
+		stream->stream->Pause(1);
+	else
+		stream->stream->Pause(0);
+	sound_stream_set_envelope((s_sound_stream *)stream, 0.0f, 0.1f);
+	if (properties->voice_index != NONE)
 	{
 		stream->stream->SetOutputBuffer(SOUND_DRIVER_GLOBALS->voices[properties->voice_index].buffer);
-		stream->voice_index=(byte)properties->voice_index;
+		stream->voice_index = (byte)properties->voice_index;
 	}
 	else
 	{
 		stream->stream->SetOutputBuffer(NULL);
-		stream->voice_index=0xff;
+		stream->voice_index = 0xff;	/* NONE */
 	}
-	sound_driver_apply_channel_effects(channel_index,(s_sound_channel_parameters const *)effects,true);
-	*((byte *)stream+3)&=~1;
-	sound_driver_channel_update(channel_index,properties,NULL,false);
-	*((byte *)stream + 3) |= 1;
+	sound_driver_apply_channel_effects(channel_index, (s_sound_channel_parameters const *)effects, true);
+	/* The first update of a sound sends everything. */
+	*((byte *)stream + k_channel_flags_offset) &= ~_channel_initialized_flag;
+	sound_driver_channel_update(channel_index, properties, NULL, false);
+	*((byte *)stream + k_channel_flags_offset) |= _channel_initialized_flag;
 }

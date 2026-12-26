@@ -24,7 +24,7 @@ struct box3f
 
 union vector2f;
 
-/* Returns the short letter code of a language (1 to 8), or an empty string for any other number. */
+/* Returns the short letter code of a language, or an empty string for English and for any other number. */
 char const *__fastcall language_get_code(long language);
 
 /* Caches the console's game region on the first call. North America is 0, Japan is 1, the rest of the

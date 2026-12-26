@@ -68,7 +68,7 @@ static void a_change_of_structure_leaves_it()
 	setting = 4;
 }
 
-void players_save_loadouts(struct s_tail_transfer_options *options);
+void players_save_loadouts(s_game_options *options);
 long unit_find_unused_weapon(long) { return NONE; }
 
 /* what the next level gives a player: the first set of a player's traits, whose first byte says that there is one */
@@ -76,14 +76,14 @@ enum { k_traits_offset = 0xac, k_traits_size = 0x1c, k_grenades_offset = 0x1a };
 
 static byte const *taken_along(long number)
 {
-	static s_session_options next_level;
+	static s_game_options next_level;
 	memset(&next_level, 0, sizeof(next_level));
 	for (long i = 0; i < MOST_PLAYERS; ++i)
 	{
 		memset(PLAYER(i)->key, 1 + i, sizeof(PLAYER(i)->key));
 		memset(&next_level.players[i].id, 1 + i, sizeof(next_level.players[i].id));
 	}
-	players_save_loadouts((s_tail_transfer_options *)&next_level);
+	players_save_loadouts(&next_level);
 	return (byte const *)&next_level.players[number] + k_traits_offset;
 }
 

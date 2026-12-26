@@ -1,9 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* The squad area behavior (type 0x6b): the actor goes from one firing position to the next in the areas of
-   its squad. Several behaviors share the callback here that always tells them to continue. */
+// Move between firing positions in the areas assigned to the squad.
 
 #include "base_definitions.h"
-#include "slot_handler.h"
+#include "actor_behavior.h"
+#include "actor_path_movement.h"
+#include "actor_threat_assessment.h"
 #include "actor_firing_position_request.h"
 #include "firing_position_ownership.h"
 #include "actor_behavior_squad_area.h"
@@ -11,31 +12,38 @@
 #include "squad_management.h"
 #include "ai.h"
 
-bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot);
+enum
+{
+	k_squad_area_types = 5, // Area types zero and two in squad_begin_area_search.
+	_firing_position_search_squad_area = 4,
+	k_foot_patrol_failure_limit = 4
+};
 
-/* walks the areas of a squad (squad_management.cpp) */
+#define k_squad_arrival_distance 0.6f
+#define k_pursuit_arrival_distance 1.2f
+#define k_squad_vehicle_speed 0.6f
+
+// This search only asks whether the squad has a matching area.
 struct s_squad_iterator
 {
 	byte unknown00[0x14];
 };
 
-// Returns 1 when the actor's squad has an area to go to.
 // @retail 0x1bcc90
 short __stdcall actor_behavior_squad_area_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = 0;
+	short result = k_actor_priority_none;
 	s_squad_iterator iterator;
 
-	squad_begin_area_search(&iterator, (short)actor->squad_index, 5, actor->vehicle_index != NONE);
+	squad_begin_area_search(&iterator, (short)actor->squad_index, k_squad_area_types, actor->vehicle_index != NONE);
 	if (squad_find_next_area(&iterator) != NONE)
-		result = 1;
+		result = k_actor_priority_minimum;
 	return result;
 }
 
-// Remembers the claimed position when the route ends or less than 0.6 world units remain (1.2 during
-// aggressive pursuit). If the actor cannot adopt a new position, it remembers it only in a vehicle or
-// with path_exclusion_mask above 4. Returns false only when the search finds no position.
+// Remember positions the actor reaches so it can try a different one next time.
+// Only a failed search stops the move. A failed claim can still add to the history.
 // @retail 0x1bcd00
 bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 {
@@ -46,22 +54,25 @@ bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 	{
 		byte *scratch;
 		s_firing_position_request request;
-		long other_index;
-		bool unknown;
+		long owner_index;
+		bool has_valid_search_path;
 
 		if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) &&
-			(actor->route_status == 2 || (actor->is_pursuing_aggressively ? 1.2f : 0.6f) > actor_get_remaining_path_length(actor_index)))
+			(actor->route_status == k_route_arrived ||
+				(actor->is_pursuing_aggressively ? k_pursuit_arrival_distance : k_squad_arrival_distance) >
+					actor_get_remaining_path_length(actor_index)))
 		{
 			actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 		}
 
 		memset(&request, 0, sizeof(request));
-		request.type = 4;
+		request.type = _firing_position_search_squad_area;
 		request.allows_random_fallback = true;
 		request.prefers_forward_positions = true;
-		request.restricts_default_areas = actor->threat_level <= 2;
+		request.restricts_default_areas = actor->threat_level <= _threat_search_complete;
 		scratch = ai_scratch_buffer_get();
-		s_reference reference = actor_find_firing_position(actor_index, &request, 0, &other_index, scratch, &unknown);
+		s_reference reference = actor_find_firing_position(actor_index, &request, 0, &owner_index, scratch,
+			&has_valid_search_path);
 		if (REFERENCE_EQUAL(reference, g_firing_position_none))
 		{
 			actor_get(actor_index)->can_update_path = false;
@@ -69,12 +80,13 @@ bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 		}
 		else
 		{
-			s_reference found_reference = reference;
+			s_reference candidate = reference;
 
-			reference = actor_adopt_firing_position(actor_index, reference, other_index, scratch, unknown, true);
-			if (REFERENCE_EQUAL(reference, g_firing_position_none) && (actor->path_exclusion_mask > 4 || actor->vehicle_index != NONE))
+			reference = actor_adopt_firing_position(actor_index, reference, owner_index, scratch, has_valid_search_path, true);
+			if (REFERENCE_EQUAL(reference, g_firing_position_none) &&
+				(actor->path_exclusion_mask > k_foot_patrol_failure_limit || actor->vehicle_index != NONE))
 			{
-				actor_remember_firing_position(actor_index, found_reference, false);
+				actor_remember_firing_position(actor_index, candidate, false);
 			}
 		}
 		ai_scratch_buffer_release(scratch);
@@ -82,7 +94,6 @@ bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Sets the actor's movement flags for the trip, at 0.6 of the speed in a vehicle.
 // @retail 0x1bce80
 void __stdcall actor_behavior_squad_area_control(long actor_index, s_slot *slot)
 {
@@ -92,7 +103,7 @@ void __stdcall actor_behavior_squad_area_control(long actor_index, s_slot *slot)
 	actor->allows_idle_animation = true;
 	actor->allows_moving_idle_animation = true;
 	if (actor->vehicle_index != NONE)
-		actor->speed_scale = 0.6f;
+		actor->speed_scale = k_squad_vehicle_speed;
 }
 
 // @retail 0x1bced0
@@ -104,7 +115,7 @@ short __stdcall actor_behavior_evaluate_continue(long actor_index, s_slot *slot,
 s_slot_handler_2 g_actor_behavior_squad_area =
 {
 	{
-		0x6b, 2, 0xfff, -2, 0,
+		_behavior_squad_area, _slot_with_callbacks, k_any_alert_on_foot_or_driver_mask, k_initial_decision_stamp, 0,
 		actor_behavior_squad_area_priority, actor_behavior_evaluate_continue, slot_start_true, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},

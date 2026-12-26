@@ -18,7 +18,7 @@ dword __fastcall random_seed_generate(void);
 /* Picks a random direction from g_random_unit_vector_table and moves the seed on. */
 vector3f *__fastcall random_unit_vector(dword *seed, vector3f *result);
 
-void __fastcall vector3d_apply_axis_rotation(vector3f *v, vector3f const *axis, real sine, real cosine);
+void __fastcall vector3d_apply_axis_rotation(vector3f *direction, vector3f const *axis, real sine, real cosine);
 
 /* Turns forward by a random angle between min_angle and max_angle, in radians, to a random side. */
 void __fastcall random_vector_in_cone(

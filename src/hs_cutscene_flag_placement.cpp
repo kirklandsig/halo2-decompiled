@@ -7,7 +7,9 @@
 #include "globals.h"
 #include "slot_handler.h"
 #include "object_default_placement.h"
-#include "game_engine_events.h"
+#include "object_base_type.h"
+#include "unit_record.h"
+#include "player_datum.h"
 #include <math.h>
 #include "object_attachment.h"
 #include "scenario_object_placement.h"
@@ -16,56 +18,30 @@
 #include "matrix4x3.h"
 #include "player_relocation.h"
 #include "player_control_view.h"
-
-struct s_cutscene_flag_pose
-{
-	byte field_0[0x24];
-	point3f position;
-	real yaw;
-	real pitch;
-};
-
-struct s_hs_teleport_scenario
-{
-	byte field_0[0x1e4];
-	s_cutscene_flag_pose *cutscene_flags;
-};
-
-struct s_object_flag_placement_view
-{
-	byte field_0[0x14];
-	long parent_index;
-	signed char parent_node_index;
-	byte field_19[0x116 - 0x19];
-	short node_matrices_offset;
-	byte field_118[0x13c - 0x118];
-	long player_index;
-	byte field_140[0x150 - 0x140];
-	vector3f facing_goal;
-	vector3f aim_goal;
-	byte field_168[0x180 - 0x168];
-	vector3f look_goal;
-};
+#include "cutscene_points.h"
 
 // Each row of the inverse transform gives one component of the view direction.
 // The products follow the original's order of evaluation.
-PRIVATE __forceinline real vector3d_dot_product_components(real left, real y, real up, real z, real forward, real x)
+PRIVATE __forceinline real vector3d_dot_product_components(real left, real direction_y,
+	real up, real direction_z, real forward, real direction_x)
 {
-	real sum = left * y;
-	sum += up * z;
-	sum += forward * x;
+	real sum = left * direction_y;
+	sum += up * direction_z;
+	sum += forward * direction_x;
 	return sum;
 }
 
 // Moving an attached object detaches it first. Even a change of facing alone resets the object's
 // velocities and refreshes its physics.
 // @retail 0x29ffb0
-void __stdcall hs_object_apply_cutscene_flag(long object_index, short flag_index, bool move, bool turn)
+void __stdcall hs_object_apply_cutscene_flag(long object_index, short cutscene_flag_index, bool move, bool turn)
 {
 	if (object_index != NONE)
 	{
-		s_object_flag_placement_view *object = (s_object_flag_placement_view *)object_get(object_index);
-		s_cutscene_flag_pose *flag = &((s_hs_teleport_scenario *)g_scenario)->cutscene_flags[flag_index];
+		s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
+		s_cutscene_flag *flag = &g_scenario->cutscene_flags[cutscene_flag_index];
+
+		// Free the object from its parent or put it back into the map before moving it.
 		if (move)
 		{
 			if (object->parent_index != NONE)
@@ -77,11 +53,13 @@ void __stdcall hs_object_apply_cutscene_flag(long object_index, short flag_index
 				{
 					s_object_default_placement_view *placed = object_default_placement_get(object_index);
 					placed->hidden = false;
-					if (!TEST_FIELD_BIT(placed->is_in_clusters) && g_object_globals && *(byte *)g_object_globals)
+					if (!TEST_FIELD_BIT(placed->is_in_clusters) && g_object_globals && g_object_globals->structure_loaded)
 						object_add_to_clusters(object_index, 0);
 				}
 			}
 		}
+
+		// Build the flag axes in world space, even for a move that keeps the old facing.
 		vector3f flag_forward;
 		vector3f flag_up;
 		vector3f view_forward;
@@ -92,23 +70,29 @@ void __stdcall hs_object_apply_cutscene_flag(long object_index, short flag_index
 		vector3f_get_up_for_forward(&flag_forward, &flag_up);
 		object_reset_after_teleport(object_index);
 		object_placement_restore_hidden(object_index);
-		s_object_flag_placement_view *view_unit = (s_object_flag_placement_view *)object_try_get(object_index, k_object_unit_mask);
+
+		// Units also track their aim and the controlling player's view.
+		s_unit_record *view_unit = (s_unit_record *)object_try_get(object_index, k_object_unit_mask);
 		if (view_unit)
 		{
 			long controlling_player = NONE;
 			// The repeated unit lookup matches the original's code.
-			s_object_flag_placement_view *unit = (s_object_flag_placement_view *)object_try_get(object_index, k_object_unit_mask);
+			s_unit_record *unit = (s_unit_record *)object_try_get(object_index, k_object_unit_mask);
 			if (unit)
-				controlling_player = unit->player_index;
+				controlling_player = unit->controlling_player;
 			if (view_unit->parent_index != NONE)
 			{
 				// The view uses the parent node's axes. The unit's goals stay in world space.
-				s_object_flag_placement_view *parent = (s_object_flag_placement_view *)object_get(view_unit->parent_index);
+				s_object_common_datum *parent = (s_object_common_datum *)object_get(view_unit->parent_index);
 				transform4x3f node_inverse;
-				matrix4x3_invert((transform4x3f *)((byte *)parent + parent->node_matrices_offset) + view_unit->parent_node_index, &node_inverse);
-				view_forward.i = vector3d_dot_product_components(node_inverse.left.i, flag_forward.j, node_inverse.up.i, flag_forward.k, node_inverse.forward.i, flag_forward.i);
-				view_forward.j = vector3d_dot_product_components(node_inverse.left.j, flag_forward.j, node_inverse.up.j, flag_forward.k, node_inverse.forward.j, flag_forward.i);
-				view_forward.k = vector3d_dot_product_components(node_inverse.left.k, flag_forward.j, node_inverse.up.k, flag_forward.k, node_inverse.forward.k, flag_forward.i);
+				matrix4x3_invert((transform4x3f *)((byte *)parent + parent->node_matrices_offset)
+					+ view_unit->attached_node_index, &node_inverse);
+				view_forward.i = vector3d_dot_product_components(node_inverse.left.i, flag_forward.j,
+					node_inverse.up.i, flag_forward.k, node_inverse.forward.i, flag_forward.i);
+				view_forward.j = vector3d_dot_product_components(node_inverse.left.j, flag_forward.j,
+					node_inverse.up.j, flag_forward.k, node_inverse.forward.j, flag_forward.i);
+				view_forward.k = vector3d_dot_product_components(node_inverse.left.k, flag_forward.j,
+					node_inverse.up.k, flag_forward.k, node_inverse.forward.k, flag_forward.i);
 			}
 			else
 				view_forward = flag_forward;
@@ -118,6 +102,8 @@ void __stdcall hs_object_apply_cutscene_flag(long object_index, short flag_index
 				view_unit->aim_goal = flag_forward;
 				view_unit->look_goal = flag_forward;
 			}
+
+			// Player movement goes through the biped teleport checks.
 			if (controlling_player != NONE)
 			{
 				if (move)
@@ -128,12 +114,15 @@ void __stdcall hs_object_apply_cutscene_flag(long object_index, short flag_index
 				}
 				if (turn)
 				{
-					s_event_player *player = event_player_get(controlling_player);
-					if (player->local_index != NONE)
-						player_control_point_view(player->local_index, &view_forward);
+					s_player_datum *player = PLAYER_DATUM_AT(controlling_player);
+					if (player->user_index != NONE)
+						player_control_point_view(player->user_index, &view_forward);
 				}
 			}
 		}
-		object_set_position_and_axes(object_index, move ? &flag->position : NULL, turn ? &flag_forward : NULL, turn ? &flag_up : NULL, NULL, false);
+
+		// Apply any position or axes still requested.
+		object_set_position_and_axes(object_index, move ? &flag->position : NULL,
+			turn ? &flag_forward : NULL, turn ? &flag_up : NULL, NULL, false);
 	}
 }

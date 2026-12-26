@@ -6,7 +6,7 @@
 #include "globals.h"
 #include "marker_accessors.h"
 
-// Only the start of the 0x34-byte record passed by player_spawn_unit is needed here.
+// Starting locations and teleporter markers both begin with a position and facing angle.
 struct s_marker_position_angle
 {
 	point3f position;

@@ -20,7 +20,8 @@ struct s_scenario_order_style
 	byte unknown22[0x7c - 0x22];
 };
 
-/* A positive block index selects an element by its index plus one. A nonpositive value uses default_index. */
+// Character blocks use default_index for zero and subtract one from any other choice.
+// The weapon range lookup also uses the default for negative choices.
 struct s_ai_style
 {
 	byte unknown00[0x20];

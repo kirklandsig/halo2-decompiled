@@ -14,17 +14,13 @@ struct s_cache_tag_instance
 	long size;
 };
 
-struct s_cache_tags_header_view
-{
-	byte unknown00[0x18];
-	long instance_count;
-};
+CHECK_SIZE(s_cache_tag_instance, 0x10);
+CHECK_OFFSET(s_cache_tag_instance, datum_index, 4);
 
 // Returns the entry of a tag, or NULL if the index is out of range or belongs to another tag.
 s_cache_tag_instance *cache_tag_instance_get(long tag_index)
 {
 	s_cache_tag_instance *result = NULL;
-
 	long index = (short)tag_index;
 
 	if (index >= 0 && index < cache_file_globals.tags->instance_count)

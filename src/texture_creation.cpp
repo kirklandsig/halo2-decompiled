@@ -9,6 +9,9 @@
 #include <xtl.h>
 #include "globals.h"
 #include "texture_creation.h"
+#include "bitmap_sequences.h"
+#include "lightmap_object_lookup.h"
+#include "map_tags_and_load_progress.h"
 
 namespace D3D
 {
@@ -23,13 +26,13 @@ namespace D3D
 
 // The device's code for each bitmap format, in textures of the usual layout (first row) and in linear
 // textures (second row). -1 marks a format that is not supported there.
-long g_texture_hardware_format_table[2][24] = {
-    {0x19, 0, 1, 0x1a, -1, -1, 5, -1, 2, 4, 7, 6,
-     -1, -1, 0xc, 0xe, 0xf, 0xb, 0xb, -1, -1, -1, 0x28, 0x28},
-    {0x1f, 0x13, 0x1b, 0x20, -1, -1, 0x11, -1, 0x10, 0x1d, 0x1e, 0x12,
-     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0x17, 0x17}
+long g_texture_hardware_format_table[2][k_bitmap_format_count] = {
+	{0x19, 0, 1, 0x1a, -1, -1, 5, -1, 2, 4, 7, 6,
+	 -1, -1, 0xc, 0xe, 0xf, 0xb, 0xb, -1, -1, -1, 0x28, 0x28},
+	{0x1f, 0x13, 0x1b, 0x20, -1, -1, 0x11, -1, 0x10, 0x1d, 0x1e, 0x12,
+	 -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0x17, 0x17}
 };
-// The device's creation flags for each usage index.
+// The device's creation flags for each usage index. The game uses only 0, a plain texture, and 1, a render target.
 dword g_texture_usage_flags_table[12] = { 0, 1, 2, 1, 1, 1, 8, 0x208, 8, 1, 0, 1 };
 // The device's codes for palettes of 32, 64, 128 and 256 colors (g_palette_color_count_table).
 long g_device_palette_size_table[4] = { 3, 2, 1, 0 };
@@ -86,34 +89,11 @@ void placeholder_textures_dispose(void)
 	}
 }
 
-/* The palettes of a lightmap tag. Each group holds the address of palette_count palettes of 256 colors, 0x400
-   bytes each. */
-struct s_palette_group
-{
-	byte unknown00[8];
-	long palette_count;
-	dword palettes;
-	byte unknown10[0x58];
-};
-
-struct s_palette_tag_data
-{
-	byte unknown00[0x80];
-	long group_count;
-	s_palette_group *groups;
-};
-
-/* Each structure BSP in the scenario gives the index of its lightmap tag here. */
-struct s_palette_source
-{
-	byte unknown00[0x1c];
-	long tag_index;
-	byte unknown20[0x24];
-};
+enum { k_texture_stage_count = 4 };
 
 /* The palette on each texture stage and the one selected last (NONE for the default palette), and the number
    of palettes the lightmap has. */
-long g_lightmap_stage_palette_indices[4];
+long g_lightmap_stage_palette_indices[k_texture_stage_count];
 long g_lightmap_active_palette_index = NONE;
 long g_lightmap_palette_count;
 dword **g_407488;
@@ -235,28 +215,28 @@ void lightmap_palettes_load(void)
 {
 	long stage;
 	long group_index;
-	s_palette_tag_data *lightmap_tag;
+	s_lightmap_tag_view *lightmap_tag;
 
-	for (stage = 0; stage < 4; stage++)
+	for (stage = 0; stage < k_texture_stage_count; stage++)
 	{
 		D3DDevice_SetPalette(stage, g_palette_storage.palette);
 		g_lightmap_stage_palette_indices[stage] = NONE;
 	}
 
-	long tag_index = g_scenario->sources[g_scenario_loaded_structure].tag_index;
+	long tag_index = g_scenario->structure_references[g_scenario_loaded_structure].lightmap_tag_index;
 	g_lightmap_active_palette_index = NONE;
 	g_lightmap_palette_count = 0;
 	if (tag_index != NONE)
 	{
-		lightmap_tag = g_tag_instances[tag_index & 0xffff].palette;
-		for (group_index = 0; group_index < lightmap_tag->group_count; group_index++)
+		lightmap_tag = (s_lightmap_tag_view *)g_tag_instances[tag_index & 0xffff].bytes;
+		for (group_index = 0; group_index < lightmap_tag->count; group_index++)
 		{
-			s_palette_group *group = &lightmap_tag->groups[group_index];
+			s_level_lightmap *group = &lightmap_tag->lighting[group_index];
 			for (long i = 0; i < group->palette_count; i++)
 			{
-				if (g_lightmap_palette_count >= 0 && g_lightmap_palette_count < 32)
+				if (g_lightmap_palette_count >= 0 && g_lightmap_palette_count < k_lightmap_palette_limit)
 				{
-					XGSetPaletteHeader(D3DPALETTE_256, &g_palette_cache_storage.palettes[g_lightmap_palette_count], (group->palettes + i * 0x400) & 0x7fffffff);
+					XGSetPaletteHeader(D3DPALETTE_256, &g_palette_cache_storage.palettes[g_lightmap_palette_count], (group->palettes + i * k_lightmap_palette_size) & 0x7fffffff);
 					g_lightmap_palette_count++;
 				}
 			}
@@ -277,11 +257,14 @@ void lightmap_palette_select(long stage, long index)
 	}
 }
 
-// Uses the low byte of entry to pick a color. An invalid palette index returns 0xff4060.
+/* red, green and blue */
+enum { k_missing_palette_color = 0xff4060 };
+
+// Uses the low byte of entry to pick a color. Without such a palette the color is a bright red.
 // @retail 0x15cd0
 dword lightmap_palette_get_color(long index, dword entry)
 {
-	dword result = 0xff4060;
+	dword result = k_missing_palette_color;
 
 	if (index >= 0 && index < g_lightmap_palette_count)
 	{

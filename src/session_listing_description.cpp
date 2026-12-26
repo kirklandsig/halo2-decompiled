@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 // The host packs the session browser summary into the reply to a quality of service probe.
 
-#include "base_definitions.h"
+#include "network_session_description.h"
 #include "bitstream.h"
 #include "session_listings.h"
 #include <string.h>
@@ -15,12 +15,12 @@ long c_party_listing::write_probe_reply(long buffer_size, void *buffer)
 {
 	long bytes_written = 0;
 	s_bitstream stream;
-	byte summary[0x714];
-	if (network_session_build_browser_summary((s_session_browser_summary *)summary))
+	byte summary[sizeof(s_session_description)];
+	if (network_session_build_browser_summary((s_session_description *)summary))
 	{
 		stream.size_in_bytes = buffer_size;
 		stream.byte_alignment = 1;
-		stream.mode = 1;
+		stream.mode = _bitstream_mode_writing;
 		stream.data = (byte *)buffer;
 		memset(stream.data, 0, stream.size_in_bytes);
 		stream.bit_position = 0;

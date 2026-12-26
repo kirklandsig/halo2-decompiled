@@ -6,26 +6,36 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "layout_checks.h"
 
-/* platform_update_motion records the motion of one carrier here. */
+// The first sample makes the carrier active. Two samples give a valid change of pose for riders.
 struct s_object_carrier_list_entry
 {
-	byte unknown00[0xc];
+	point3f previous_center;
 	point3f center;
-	byte unknown18[0x24 - 0x18];
+	vector3f previous_linear_velocity;
 	vector3f linear_velocity;
-	byte unknown30[0x3c - 0x30];
+	vector3f previous_angular_velocity;
 	vector3f angular_velocity;
-	byte unknown48[0xe5 - 0x48];
+	transform4x3f previous_transform;
+	transform4x3f current_transform;
+	transform4x3f delta_transform;
+	bool valid;
 	bool active;
 	byte unknowne6[0xe8 - 0xe6];
 };
+CHECK_SIZE(s_object_carrier_list_entry, 0xe8);
+CHECK_OFFSET(s_object_carrier_list_entry, previous_transform, 0x48);
+CHECK_OFFSET(s_object_carrier_list_entry, delta_transform, 0xb0);
+CHECK_OFFSET(s_object_carrier_list_entry, active, 0xe5);
+
+enum { k_object_carrier_capacity = 32 };
 
 /* Each entry uses the same index as its carrier in object_indices. The list is locked during a map. */
 struct s_object_carrier_list_state
 {
-	s_object_carrier_list_entry entries[32];
-	long object_indices[32];
+	s_object_carrier_list_entry entries[k_object_carrier_capacity];
+	long object_indices[k_object_carrier_capacity];
 	long object_count;
 	bool locked;
 };

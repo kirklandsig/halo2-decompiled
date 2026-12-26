@@ -14,9 +14,18 @@ struct s_havok_body_velocity_vector
 {
 	__m128 value;
 
-	void add_product(__m128 const &a, __m128 const &b) { value = _mm_add_ps(value, _mm_mul_ps(a, b)); }
-	void add(__m128 const &a) { value = _mm_add_ps(value, a); }
-	void scale(__m128 const &a) { value = _mm_mul_ps(a, value); }
+	void add_product(__m128 const &factor, __m128 const &vector)
+	{
+		value = _mm_add_ps(value, _mm_mul_ps(factor, vector));
+	}
+	void add(__m128 const &delta)
+	{
+		value = _mm_add_ps(value, delta);
+	}
+	void scale(__m128 const &factor)
+	{
+		value = _mm_mul_ps(factor, value);
+	}
 };
 
 struct s_havok_velocity_step
@@ -77,10 +86,10 @@ void c_havok_diagonal_body_dynamics::havok_diagonal_motion_apply_point_impulse(_
 {
 	linear_velocity.add_product(havok_diagonal_motion_splat(inverse_mass), *impulse);
 	__m128 const arm = _mm_sub_ps(*point, centre);
-	__m128 const p = *impulse;
+	__m128 const impulse_vector = *impulse;
 	__m128 const torque = _mm_sub_ps(
-		_mm_mul_ps(_mm_shuffle_ps(arm, arm, 0xc9), _mm_shuffle_ps(p, p, 0xd2)),
-		_mm_mul_ps(_mm_shuffle_ps(arm, arm, 0xd2), _mm_shuffle_ps(p, p, 0xc9)));
+		_mm_mul_ps(_mm_shuffle_ps(arm, arm, 0xc9), _mm_shuffle_ps(impulse_vector, impulse_vector, 0xd2)),
+		_mm_mul_ps(_mm_shuffle_ps(arm, arm, 0xd2), _mm_shuffle_ps(impulse_vector, impulse_vector, 0xc9)));
 	__m128 row0 = axes[0];
 	__m128 row1 = axes[1];
 	__m128 row2 = axes[2];
@@ -183,12 +192,12 @@ s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_mo
 	out->inverse_inertia = inverse_inertia;
 	out->linear_velocity = linear_velocity.value;
 	out->centre = centre;
-	__m128 const w = angular_velocity.value;
+	__m128 const world_angular_velocity = angular_velocity.value;
 	__m128 const *rows = (__m128 const *)out->axes_transposed.rows;
 	out->local_angular_velocity = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(rows[0], _mm_shuffle_ps(w, w, 0x00)),
-		_mm_mul_ps(rows[1], _mm_shuffle_ps(w, w, 0x55))),
-		_mm_mul_ps(rows[2], _mm_shuffle_ps(w, w, 0xaa)));
+		_mm_mul_ps(rows[0], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0x00)),
+		_mm_mul_ps(rows[1], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0x55))),
+		_mm_mul_ps(rows[2], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0xaa)));
 	out->axes_already_local = 0;
 	return out + 1;
 }
@@ -203,12 +212,12 @@ void *c_havok_diagonal_inertia_motion::write_state(s_havok_motion_step const *st
 	return ((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_write_solver_record((s_havok_velocity_step const *)step, gravity, (s_havok_diagonal_solver_state *)out);
 }
 
-void c_havok_diagonal_inertia_motion::apply_impulse_at(__m128 const &value, __m128 const &point)
+void c_havok_diagonal_inertia_motion::apply_impulse_at(__m128 const &impulse, __m128 const &point)
 {
-	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_apply_point_impulse(&value, &point);
+	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_apply_point_impulse(&impulse, &point);
 }
 
-void c_havok_diagonal_inertia_motion::push_angular_change(__m128 const &value)
+void c_havok_diagonal_inertia_motion::push_angular_change(__m128 const &impulse)
 {
-	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_apply_angular_impulse(&value);
+	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_apply_angular_impulse(&impulse);
 }

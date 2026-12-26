@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "layout_checks.h"
 
 struct s_sound_system_clock_view;
 extern s_sound_system_clock_view *g_sound_system_globals;
@@ -13,13 +14,19 @@ extern s_sound_system_clock_view *g_sound_system_globals;
 /* The index field identifies the listener's cluster for sound transmission. */
 struct s_local_camera
 {
-	byte leaf_index[4];
+	long leaf_index;
 	short index;
 	bool active;
-	byte unknown07[0x30 - 0x7];
+	byte unknown07[0x18 - 7];
+	vector3f left;
+	byte unknown24[0x30 - 0x24];
 	point3f position;
 	byte unknown3c[0x48 - 0x3c];
 };
+
+CHECK_SIZE(s_local_camera, 0x48);
+CHECK_OFFSET(s_local_camera, left, 0x18);
+CHECK_OFFSET(s_local_camera, position, 0x30);
 
 struct s_local_cameras
 {

@@ -5,6 +5,9 @@
 #include <math.h>
 #include <xmmintrin.h>
 
+#define k_havok_box_edge_axis_mask 0xf
+#define k_havok_box_edge_corner_mask 0xf0
+
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // The difference between 1 and the next larger float. It is a variable and not a constant, as in the
@@ -98,53 +101,57 @@ public:
 // @retail 0x306f80
 s_havok_box_feature_result c_havok_box_contact_generator::havok_box_find_edge_contact(s_havok_box_contact_candidate *feature)
 {
-	int const first_axis = feature->kind & 0xf;
-	__m128 const first_signs = *(__m128 const *)((feature->kind & 0xf0) + (char const *)g_havok_box_contact_sign_table);
-	int const second_axis = 0xf & feature->second_edge_key;
+	// Decode both edges' axes and starting corners, and place the second edge in the first box's frame.
+	int const first_axis = feature->kind & k_havok_box_edge_axis_mask;
+	__m128 const first_signs = *(__m128 const *)((feature->kind & k_havok_box_edge_corner_mask) + (char const *)g_havok_box_contact_sign_table);
+	int const second_axis = k_havok_box_edge_axis_mask & feature->second_edge_key;
 	__m128 first_corner = _mm_mul_ps(first_signs, first_half_extents);
-	__m128 const second_local = _mm_mul_ps(*(__m128 const *)((char const *)g_havok_box_contact_sign_table + (feature->second_edge_key & 0xf0)), second_half_extents);
+	__m128 const second_local = _mm_mul_ps(*(__m128 const *)((char const *)g_havok_box_contact_sign_table + (feature->second_edge_key & k_havok_box_edge_corner_mask)), second_half_extents);
 	__m128 second_edge = _mm_mul_ps(havok_box_edge_broadcast_length(second_half_extents.m128_f32[second_axis] + second_half_extents.m128_f32[second_axis]), axes[second_axis]);
 	__m128 between = _mm_sub_ps(_mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(axes[0], _mm_shuffle_ps(second_local, second_local, 0x00)),
 		_mm_mul_ps(axes[1], _mm_shuffle_ps(second_local, second_local, 0x55))),
 		_mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(second_local, second_local, 0xaa)), position)), first_corner);
+	// Solve for the closest-point parameters along both edges and reject points within epsilon of either end.
 	float const first_edge = first_half_extents.m128_f32[first_axis] * -2.0f;
-	float const along = first_edge * second_edge.m128_f32[first_axis];
+	float const edges_dot = first_edge * second_edge.m128_f32[first_axis];
 	float const second_squared = second_half_extents.m128_f32[second_axis] * second_half_extents.m128_f32[second_axis] * 4.0f;
 	float const second_along = havok_box_edge_first_component(havok_box_edge_dot3(second_edge, between));
-	float const determinant = (float)fabs(second_squared * (first_edge * first_edge) - along * along);
-	float t = second_squared * (first_edge * between.m128_f32[first_axis]) - second_along * along;
-	if (!(g_havok_box_edge_epsilon * determinant >= t))
+	float const determinant = (float)fabs(second_squared * (first_edge * first_edge) - edges_dot * edges_dot);
+	float first_parameter = second_squared * (first_edge * between.m128_f32[first_axis]) - second_along * edges_dot;
+	if (!(g_havok_box_edge_epsilon * determinant >= first_parameter))
 	{
-		float const most = 1.0f - g_havok_box_edge_epsilon;
-		if (!(most * determinant <= t))
+		float const max_parameter = 1.0f - g_havok_box_edge_epsilon;
+		if (!(max_parameter * determinant <= first_parameter))
 		{
-			t = t / determinant;
-			float const s = t * along - second_along;
-			if (!(s <= second_squared * g_havok_box_edge_epsilon))
+			first_parameter = first_parameter / determinant;
+			float const scaled_second_parameter = first_parameter * edges_dot - second_along;
+			if (!(scaled_second_parameter <= second_squared * g_havok_box_edge_epsilon))
 			{
-				if (!(s >= second_squared * most))
+				if (!(scaled_second_parameter >= second_squared * max_parameter))
 				{
-					first_corner.m128_f32[first_axis] = t * first_edge + first_corner.m128_f32[first_axis];
+					// Locate the closest point on the first edge and build a unit separating normal.
+					first_corner.m128_f32[first_axis] = first_parameter * first_edge + first_corner.m128_f32[first_axis];
 					__m128 first_direction = _mm_setzero_ps();
 					first_direction.m128_f32[first_axis] = first_edge * 0.5f;
 					__m128 const normal = havok_box_edge_cross(first_direction, second_edge);
 					__m128 const length_squared = havok_box_edge_dot3(normal, normal);
-					__m128 const inverse = havok_box_edge_inverse_sqrt(length_squared);
-					__m128 unit = _mm_mul_ps(inverse, normal);
-					float const length = havok_box_edge_first_component(_mm_mul_ss(length_squared, inverse));
+					__m128 const inverse_length = havok_box_edge_inverse_sqrt(length_squared);
+					__m128 unit_normal = _mm_mul_ps(inverse_length, normal);
+					float const length = havok_box_edge_first_component(_mm_mul_ss(length_squared, inverse_length));
 					if (!(length < minimum_length))
 					{
-						if (havok_box_edge_first_component(havok_box_edge_dot3(unit, first_signs)) < 0.0f)
+						// Orient the normal outward from the first box and test separation against tolerance.
+						if (havok_box_edge_first_component(havok_box_edge_dot3(unit_normal, first_signs)) < 0.0f)
 						{
-							unit = _mm_xor_ps(unit, *(__m128 const *)g_havok_vector_sign_mask);
+							unit_normal = _mm_xor_ps(unit_normal, *(__m128 const *)g_havok_vector_sign_mask);
 						}
 						// The signed distance is negative for penetration.
-						__m128 const distance = havok_box_edge_dot3(unit, between);
+						__m128 const distance = havok_box_edge_dot3(unit_normal, between);
 						if (!(havok_box_edge_first_component(distance) > tolerance))
 						{
 							feature->first_point = first_corner;
-							feature->normal = _mm_xor_ps(unit, *(__m128 const *)g_havok_vector_sign_mask);
+							feature->normal = _mm_xor_ps(unit_normal, *(__m128 const *)g_havok_vector_sign_mask);
 							feature->distance = havok_box_edge_first_component(distance);
 							return s_havok_box_feature_result(true);
 						}

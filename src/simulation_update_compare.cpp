@@ -3,31 +3,24 @@
 
 #include "base_definitions.h"
 #include "network_message_types.h"
-
-/* At the start of a tick update, the mask marks each player who has an action. */
-struct s_player_action_update
-{
-	long unknown00;
-	long unknown04;
-	dword player_mask;
-	s_player_action actions[16];
-};
+#include "simulation_view_records.h"
+#include "simulation_event_dispatch_and_controls.h"
 
 // Tells whether two updates have actions for the same players that differ by less than one encoding step.
-// With matching masks, each close action in b takes the compared values from a. The first mismatch
+// With matching masks, each close action in the destination takes the source values. The first mismatch
 // stops further comparisons and leaves earlier copies in place.
 // @retail 0x88060
-bool simulation_update_actions_are_close(void *a, void *b)
+bool simulation_update_actions_are_close(void *source, void *destination)
 {
-	s_player_action_update *state = (s_player_action_update *)a;
-	s_player_action_update *update = (s_player_action_update *)b;
+	s_simulation_tick_controls *source_tick = (s_simulation_tick_controls *)source;
+	s_simulation_tick_controls *destination_tick = (s_simulation_tick_controls *)destination;
 	bool result = true;
-	if (state->player_mask == update->player_mask)
+	if (source_tick->player_mask == destination_tick->player_mask)
 	{
-		for (long i = 0; i < 16; i++)
+		for (long i = 0; i < k_player_control_count; i++)
 		{
-			if (state->player_mask & (1 << i))
-				result = result && player_action_copy_if_close(&state->actions[i], &update->actions[i]);
+			if (source_tick->player_mask & (1 << i))
+				result = result && player_action_copy_if_close(&source_tick->actions[i], &destination_tick->actions[i]);
 		}
 	}
 	else

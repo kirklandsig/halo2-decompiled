@@ -3,16 +3,9 @@
    The party leader and the machine hosting the session can be different members. */
 
 #include "base_definitions.h"
-#include <xtl.h>
-#include <xonline.h>
-#include "globals.h"
 #include "network_session_records.h"
 #include "party_and_match_sessions.h"
 #include "network_session_leader_query.h"
-
-struct s_network_session_membership;
-
-#define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
 
 PRIVATE __forceinline bool network_session_is_led_locally(const c_network_game_session *session)
 {
@@ -30,13 +23,14 @@ bool network_session_manager_is_leader(void)
 {
 	bool result = false;
 	if (g_session_lifecycle_state.initialized)
-		result = network_session_is_led_locally((const c_network_game_session *)g_session_lifecycle_state.session_a);
+		result = network_session_is_led_locally((const c_network_game_session *)g_session_lifecycle_state.party_session);
 	return result;
 }
 
 // The returned block belongs to the session. The optional outputs give the local and host indices.
 // @retail 0x5a680
-s_network_session_membership *network_session_get_membership_block(c_network_game_session *session, long *local_member_index, long *host_member_index)
+s_network_session_membership *network_session_get_membership_block(c_network_game_session *session,
+	long *local_member_index, long *host_member_index)
 {
 	if (local_member_index)
 	{

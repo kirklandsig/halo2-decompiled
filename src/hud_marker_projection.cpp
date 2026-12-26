@@ -32,7 +32,8 @@ static __forceinline long marker_viewer_unit(void)
 	if (local_player_is_active(g_render_view_storage.view_context.local_user))
 	{
 		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
-		unit_index = ((s_player_datum *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum)))->unit_index;
+		unit_index =
+			((s_player_datum *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum)))->unit_index;
 	}
 	else
 		unit_index = NONE;
@@ -99,10 +100,13 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	point2f offset;
 	point2f normalized;
 	bool on_screen = true;
-	if (render_project_point_to_screen(&g_render_view_storage.projection.camera, 0, (vector3f const *)&transformed, &offset, (s_view const *)&g_render_view_storage.camera))
+	if (render_project_point_to_screen(&g_render_view_storage.projection.camera, 0, (vector3f const *)&transformed,
+		&offset, (s_view const *)&g_render_view_storage.camera))
 	{
-		normalized.x = offset.x - (real)(g_render_view_storage.camera.left + (g_render_view_storage.camera.right - g_render_view_storage.camera.left) / 2);
-		normalized.y = offset.y - (real)(g_render_view_storage.camera.top + (g_render_view_storage.camera.bottom - g_render_view_storage.camera.top) / 2);
+		normalized.x =
+			offset.x - (real)(g_render_view_storage.camera.left + (g_render_view_storage.camera.right - g_render_view_storage.camera.left) / 2);
+		normalized.y =
+			offset.y - (real)(g_render_view_storage.camera.top + (g_render_view_storage.camera.bottom - g_render_view_storage.camera.top) / 2);
 		normalized.x /= (real)((g_render_view_storage.camera.right - g_render_view_storage.camera.left) / 2);
 		normalized.y /= (real)((g_render_view_storage.camera.bottom - g_render_view_storage.camera.top) / 2);
 	}
@@ -116,7 +120,8 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 
 	/* The ellipse in the safe area of the view that markers stay inside. */
 	real half_width = (real)(g_render_view_storage.camera.outer.right - g_render_view_storage.camera.outer.left) * 0.5f;
-	real half_height = (real)(g_render_view_storage.camera.outer.bottom - g_render_view_storage.camera.outer.top) * 0.5f;
+	real half_height =
+		(real)(g_render_view_storage.camera.outer.bottom - g_render_view_storage.camera.outer.top) * 0.5f;
 	real half_extents = half_height * half_width;
 	real ex = half_height * normalized.x;
 	real ey = half_width * normalized.y;
@@ -146,7 +151,8 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 			s_marker_collision_result collision;
 			collision.material_type = NONE;
 			long unit_index = marker_viewer_unit();
-			if (collision_trace_between_points(k_collision_sight_line_mask, &g_render_view_storage.camera.position, &point, unit_index, list->ignored_object_index, (s_collision_test_result *)&collision))
+			if (collision_trace_between_points(k_collision_sight_line_mask, &g_render_view_storage.camera.position,
+				&point, unit_index, list->ignored_object_index, (s_collision_test_result *)&collision))
 				placement.is_blocked = true;
 		}
 	}
@@ -163,12 +169,14 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 		far_fraction = 0.0f;
 	else if (far_fraction > 1.0f)
 		far_fraction = 1.0f;
-	placement.scale = (real)real_floor((1.0f - far_fraction) * k_marker_near_pixels + far_fraction * k_marker_far_pixels + 0.5f);
+	placement.scale =
+		(real)real_floor((1.0f - far_fraction) * k_marker_near_pixels + far_fraction * k_marker_far_pixels + 0.5f);
 	placement.scale *= k_marker_scale_per_pixel;
 	placement.position.y -= list->screen_height_offset;
 
 	/* The height of the pointer sets the offset for the icons and their border. */
-	real pointer_height = hud_marker_draw_pointer((s_hud_marker_pointer_view const *)list, (s_hud_marker_pointer_placement const *)&placement);
+	real pointer_height = hud_marker_draw_pointer((s_hud_marker_pointer_view const *)list,
+		(s_hud_marker_pointer_placement const *)&placement);
 	long count = hud_marker_draw_icons(list, &placement, pointer_height);
 	hud_marker_draw_border(list, &placement, pointer_height, count);
 }

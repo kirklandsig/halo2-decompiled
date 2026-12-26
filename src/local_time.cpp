@@ -2,10 +2,10 @@
 /* The game reads the local clock to check for holidays and to give objects
    the current hour, minute and second. */
 
-#include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
 #include "local_time.h"
+#include "layout_checks.h"
 
 struct s_local_time
 {
@@ -16,18 +16,19 @@ struct s_local_time
 	long minute;
 	long second;
 };
+CHECK_SIZE(s_local_time, 0x18);
 
 // @retail 0x139030
 void local_time_get(s_local_time *time)
 {
-	SYSTEMTIME st;
+	SYSTEMTIME system_time;
 
 	memset(time, 0, sizeof(s_local_time));
-	GetLocalTime(&st);
-	time->year = st.wYear;
-	time->month = st.wMonth;
-	time->day = st.wDay;
-	time->hour = st.wHour;
-	time->minute = st.wMinute;
-	time->second = st.wSecond;
+	GetLocalTime(&system_time);
+	time->year = system_time.wYear;
+	time->month = system_time.wMonth;
+	time->day = system_time.wDay;
+	time->hour = system_time.wHour;
+	time->minute = system_time.wMinute;
+	time->second = system_time.wSecond;
 }

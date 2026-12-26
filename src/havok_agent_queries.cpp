@@ -3,12 +3,13 @@
 #include "havok_multisphere_dispatch.h"
 #include "havok_agent_queries.h"
 
+// Creates the collision agent for two bodies using the dispatcher handler for their shape types.
 // @retail 0x2e90f0
-c_havok_part_agent *__cdecl havok_create_pair_agent(void const *a, void const *b, void const *input, void *contact_manager)
+c_havok_part_agent *__cdecl havok_create_pair_agent(void const *first_body, void const *second_body, void const *input, void *contact_manager)
 {
 	s_havok_dispatch *table = *(s_havok_dispatch *const *)input;
-	long first = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)a)->shape)->type();
-	long second = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)b)->shape)->type();
-	havok_create_handler_proc handler = table->create[first][second];
-	return (c_havok_part_agent *)handler((s_havok_child_query_body const *)a, (s_havok_child_query_body const *)b, (s_havok_dispatch *const *)input, contact_manager);
+	long first_shape_type = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)first_body)->shape)->type();
+	long second_shape_type = ((c_havok_transform_type_view *)((s_havok_child_query_body const *)second_body)->shape)->type();
+	havok_create_handler_proc handler = table->create[first_shape_type][second_shape_type];
+	return (c_havok_part_agent *)handler((s_havok_child_query_body const *)first_body, (s_havok_child_query_body const *)second_body, (s_havok_dispatch *const *)input, contact_manager);
 }

@@ -29,9 +29,16 @@ typedef byte (__stdcall *physical_block_state_proc)(long block_index);
 
 class c_data_allocator;
 
+/* Which blocks physical_memory_allocator_reserve frees when it needs room. */
+enum e_page_cache_choice
+{
+	_page_cache_frees_oldest,       /* and among those of an age the smallest */
+	_page_cache_weighs_age_and_size,
+	_page_cache_frees_fewest_pages  /* for their age */
+};
+
 /* The block data array follows the allocator in memory. The page size in bytes is 2 to the power page_shift.
-   In physical_memory_allocator_reserve, state 0 favors older ranges, 1 weighs age against size and
-   other values favor fewer pages per tick of age. The clock advances each frame. For each age from
+   The clock advances each frame. For each age from
    0 to 7, limits records the smallest failed page count this frame. Age 0 bypasses the limit. */
 struct s_page_cache_allocator
 {
@@ -42,7 +49,7 @@ struct s_page_cache_allocator
 	physical_block_delete_proc delete_proc;
 	physical_block_busy_proc busy_proc;
 	physical_block_state_proc state_proc;
-	long state;
+	long state;     /* an e_page_cache_choice */
 	long page_count;
 	long page_shift;
 	long time;

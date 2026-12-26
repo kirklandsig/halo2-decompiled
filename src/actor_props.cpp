@@ -155,14 +155,6 @@ s_prop_type_entry g_ai_prop_types_table[k_prop_type_count] =
 	{_prop_kind_8, 1, _prop_share_on_notice, _prop_shared_observation, _prop_optional_tracking, {0, 0, 0}},
 };
 
-/* An actor type: its name and the type of its leaders, whose death nearby can make it retreat, or NONE. */
-struct s_actor_kind_definition
-{
-	char const *name;
-	short unknown4;
-	short leader_type;
-};
-
 extern char const g_actor_kind_brute_name[] = "brute";
 s_actor_kind_definition g_actor_kind_brute = {g_actor_kind_brute_name, 0, _behavior_class_prophet};
 extern char const g_actor_kind_flood_carrier_name[] = "flood carrier";
@@ -1445,7 +1437,7 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 
 		// Refresh the ground contact and take flight status from the outermost parent.
 		if (path_can_use_ground_contact(object_index))
-			path_get_target_location(object_index, (s_location_target_view *)state);
+			path_get_target_location(object_index, state);
 		else
 			state->is_path_location_valid = false;
 		s_slot_object_view *root = object_get(object_get_root(object_index));

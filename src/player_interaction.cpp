@@ -28,16 +28,14 @@
 #include "unit_weapon_views.h"
 #include "player_queries.h"
 #include "online_presence_clear.h"
+#include "game_option_records.h"
 
 #include "object_queries.h"
 #include "simulation_entity_create.h"
 #include "player_lifecycle.h"
 #include "player_datum.h"
 #if GAME_BUILD
-#include "player_relocation.h"
-#if GAME_BUILD
 #include "campaign_players.h"
-#endif
 #endif
 #include "player_control_view.h"
 #include "player_interaction.h"
@@ -64,6 +62,7 @@
 #include "resource_requests.h"
 #include "game_loop.h"
 #include "ai.h"
+#include "ai_clumps.h"
 #include "player_hints.h"
 #include "map_tags_and_load_progress.h"
 #include "object_transforms.h"
@@ -73,22 +72,16 @@
 
 enum
 {
-	_seat_rank_friendly_occupant = 1,
-	_seat_rank_available = 2,
-	_seat_rank_boarding = 3,
 	k_item_carried_flag = 1,
 	k_no_weapon_objective = 0,
-	k_player_aiming_mode = 0,
 	_first_machine = 0,
 	k_first_machine_flag = 1 << _first_machine,
 	k_local_user_count = sizeof(g_local_player_assignments->entries) / sizeof(long),
-	_weapon_cannot_be_stowed_bit = 3,
 	_weapon_exempt_from_limit_bit = 4,
 	k_player_weapon_limit = 2,
 	k_player_vehicle_ban_flag = 0x800,
 	k_vitality_player_left_flag = 0x400,
 	k_unit_motion_sensor_active = 0x40000000,
-	_select_most_recent_weapon = 0,
 	k_interaction_object_limit = 64,
 	k_touch_object_limit = 16,
 	k_interaction_skip_mask = k_object_garbage_flag | k_object_projectile_flag |
@@ -96,7 +89,6 @@ enum
 	k_interaction_check_distance_mask = k_object_weapon_flag | k_object_machine_flag | k_object_control_flag
 };
 
-#define k_object_iterator_signature 0x86868686
 #define k_item_touch_distance 0.3f
 #define k_objective_extra_reach 0.1f
 #define k_flip_extra_reach 0.2f
@@ -105,27 +97,8 @@ enum
 #define k_charge_to_percent 100.0f
 #define k_percent_to_charge 0.01f
 
-enum
-{
-	_equipment_none = 0,
-	_equipment_no_effect = 1,
-	_equipment_shield_overcharge = 2,
-	_equipment_camouflage = 3,
-	_equipment_second_timed_effect = 4,
-	_equipment_healing = 5,
-	_equipment_grenade = 6
-};
-
-struct s_player_census
-{
-	byte unknown00[4];
-	bool all_without_units;
-	bool any_player_dead;
-};
-CHECK_OFFSET(s_player_census, all_without_units, 4);
-CHECK_OFFSET(s_player_census, any_player_dead, 5);
-
 // Changing the selection while the switch button is down consumes that press.
+// Keep the switch fields as bool here. The gamepad update reads the same bytes as flags.
 struct s_weapon_selection_view
 {
 	byte unknown00[0x28];
@@ -173,11 +146,11 @@ void player_interaction_consider_biped(long object_index, long player_index, s_t
 	long const *player_reference = &player_index;
 	s_target_candidate *const *best_reference = &best;
 	s_player_datum *player = interaction_player_get(*player_reference);
-	s_unit_record *object = (s_unit_record *)interaction_object_get(g_object_headers, object_index);
-	byte type = ((s_object_header_datum *)g_object_headers->data)[player->unit_index & 0xffff].type;
-	if (((1 << type) & k_object_biped_flag) && !TEST_FIELD_BIT(object->body_depleted))
+	s_unit_record *biped = (s_unit_record *)interaction_object_get(g_object_headers, object_index);
+	byte player_unit_type = ((s_object_header_datum *)g_object_headers->data)[player->unit_index & 0xffff].type;
+	if (((1 << player_unit_type) & k_object_biped_flag) && !TEST_FIELD_BIT(biped->body_depleted))
 	{
-		if (game_is_team_hostile((short)player->team, object->team))
+		if (game_is_team_hostile((short)player->team, biped->team))
 			((s_player_action_target *)*best_reference)->melee_target_index =
 				biped_choose_melee_target(player->unit_index, object_index,
 					((s_player_action_target *)*best_reference)->melee_target_index);
@@ -265,18 +238,18 @@ void player_activate_powerup(long player_index, long object_index)
 // @retail 0x151320
 bool player_interaction_keep_better_target(long player_index, s_target_candidate *candidate, s_target_candidate *best)
 {
-	bool result = false;
+	bool replace_best = false;
 	point3f player_position;
 	point3f best_position;
 	point3f candidate_position;
 	vector3f to_candidate;
 	vector3f to_best;
-	real candidate_distance;
-	real best_distance;
+	real candidate_distance_squared;
+	real best_distance_squared;
 
 	if (candidate->priority > best->priority)
 	{
-		result = true;
+		replace_best = true;
 	}
 	else if (candidate->priority == best->priority)
 	{
@@ -285,14 +258,14 @@ bool player_interaction_keep_better_target(long player_index, s_target_candidate
 		object_get_world_position(candidate->object_index, &candidate_position);
 		vector3d_from_points3d(&player_position, &candidate_position, &to_candidate);
 		vector3d_from_points3d(&player_position, &best_position, &to_best);
-		candidate_distance = to_candidate.j * to_candidate.j + to_candidate.i * to_candidate.i +
+		candidate_distance_squared = to_candidate.j * to_candidate.j + to_candidate.i * to_candidate.i +
 			to_candidate.k * to_candidate.k;
-		best_distance = length_sq3f(&to_best);
-		result = candidate_distance < best_distance;
+		best_distance_squared = length_sq3f(&to_best);
+		replace_best = candidate_distance_squared < best_distance_squared;
 	}
-	if (result)
+	if (replace_best)
 		*best = *candidate;
-	return result;
+	return replace_best;
 }
 
 static __forceinline bool player_candidate_has_type(s_target_candidate *candidate, dword type_mask)
@@ -339,11 +312,11 @@ void player_reset_weapon_selection(long player_index)
 // @retail 0x152340
 void players_update_dead_flags(void)
 {
-	s_player_census *census = (s_player_census *)g_local_player_assignments;
+	s_game_players_view *census = (s_game_players_view *)g_local_player_assignments;
 	s_record_pool_iterator iterator;
 	s_player_datum *player;
 
-	census->all_without_units = true;
+	census->every_player_is_dead = true;
 	census->any_player_dead = false;
 	iterator.data = g_player_records;
 	iterator.index = NONE;
@@ -351,11 +324,11 @@ void players_update_dead_flags(void)
 	{
 		if (player->unit_index != NONE)
 		{
-			census->all_without_units = false;
+			census->every_player_is_dead = false;
 		}
 		else if (player->flags_word & k_player_initial_spawn_flag)
 		{
-			census->all_without_units = false;
+			census->every_player_is_dead = false;
 		}
 #if GAME_BUILD
 		else if (player->kept_unit_index != NONE)
@@ -375,58 +348,12 @@ enum
 	_loadout_primary,
 	_loadout_spare,
 	_loadout_offhand,
-	k_loadout_weapon_count,
 	k_loadout_weapons_when_seated = 2,
-	k_loadout_representation_count = 2,
 	k_default_representation = 0,
 	k_alternate_representation = 1,
 	k_empty_weapon_kind = 0,
-	k_maximum_weapon_age = 0x7fffffff,
-	k_options_player_count = sizeof(g_current_game->players) / sizeof(s_game_options_player)
+	k_maximum_weapon_age = 0x7fffffff
 };
-
-struct s_saved_weapon_state
-{
-	short weapon_kind;
-	short rounds_unloaded;
-	short rounds_loaded;
-	short charge_percent;
-};
-CHECK_SIZE(s_saved_weapon_state, 8);
-
-// Each player carries a separate loadout for each representation.
-struct s_player_loadout
-{
-	byte valid;
-	byte unknown01;
-	s_saved_weapon_state weapons[k_loadout_weapon_count];
-	byte grenades[k_unit_grenade_type_count];
-};
-CHECK_SIZE(s_player_loadout, 0x1c);
-CHECK_OFFSET(s_player_loadout, weapons, 2);
-CHECK_OFFSET(s_player_loadout, grenades, 0x1a);
-
-struct s_player_loadout_options
-{
-	bool active;
-	byte unknown01;
-	short local_index;
-	long controller_index;
-	byte unknown08[sizeof(s_machine_address)];
-	byte identifier[sizeof(((s_player_datum *)0)->key)];
-	byte unknown1a[0xac - 0x1a];
-	s_player_loadout loadouts[k_loadout_representation_count];
-};
-CHECK_OFFSET(s_player_loadout_options, identifier, 0xe);
-CHECK_OFFSET(s_player_loadout_options, loadouts, 0xac);
-CHECK_SIZE(s_player_loadout_options, sizeof(s_game_options_player));
-
-struct s_game_loadout_options
-{
-	byte unknown00[0x2dc];
-	s_player_loadout_options players[k_options_player_count];
-};
-CHECK_OFFSET(s_game_loadout_options, players, offsetof(s_current_game, players));
 
 // Finds the loadout that the game options hold for a player by its identifier, or NULL.
 // @retail 0x1529a0
@@ -435,16 +362,16 @@ s_player_loadout *player_get_saved_loadout(long player_index)
 	s_player_datum *player = interaction_player_get(player_index);
 	bool alternate = false;
 
-	if (((s_scenario_starting_locations_view *)g_scenario)->starting_location_count > 0 &&
-		((s_scenario_starting_locations_view *)g_scenario)->starting_locations[0].representation_index == k_alternate_representation)
+	if (g_scenario->starting_location_count > 0 &&
+		g_scenario->starting_locations[0].representation_index == k_alternate_representation)
 		alternate = true;
 	long i = 0;
 	byte const *identifier = (byte const *)player->key;
-	s_player_loadout_options *entry = ((s_game_loadout_options *)g_current_game)->players;
+	s_session_player *entry = ((s_game_options *)&g_current_game->game_type)->players;
 	s_player_loadout *result = 0;
-	while (i < k_options_player_count)
+	while (i < k_variant_player_limit)
 	{
-		long difference = memcmp(entry->identifier, identifier, sizeof(entry->identifier));
+		long difference = memcmp(&entry->id, identifier, sizeof(entry->id));
 
 		if (difference == 0)
 		{
@@ -653,34 +580,34 @@ void player_interaction_consider_weapon(long object_index, long player_index, s_
 	s_target_candidate *const *best_reference = &best;
 	s_player_datum *player = interaction_player_get(*player_reference);
 	s_unit_record *unit = (s_unit_record *)interaction_object_get(g_object_headers, player->unit_index);
-	s_weapon_firing_view *object = (s_weapon_firing_view *)interaction_object_get(g_object_headers, object_index);
-	s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	s_weapon_firing_view *weapon = (s_weapon_firing_view *)interaction_object_get(g_object_headers, object_index);
+	s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
 	bool objective = definition->objective_type != k_no_weapon_objective;
 	real radius = unit->bounds_radius + (objective ? k_objective_extra_reach : 0.0f) + k_item_touch_distance;
-	if (!(*(dword *)&object->item_flags & k_item_carried_flag) && object->ignore_object_index != player->unit_index)
+	if (!(*(dword *)&weapon->item_flags & k_item_carried_flag) && weapon->ignore_object_index != player->unit_index)
 	{
 		vector3f delta;
-		vector3d_from_points3d(&unit->bounds_center, &((s_object_common_datum *)object)->bounds_center, &delta);
-		real distance = delta.j * delta.j + delta.i * delta.i + delta.k * delta.k;
+		vector3d_from_points3d(&unit->bounds_center, &((s_object_common_datum *)weapon)->bounds_center, &delta);
+		real distance_squared = delta.j * delta.j + delta.i * delta.i + delta.k * delta.k;
 		s_pickup_hands hands[k_pickup_pair_count];
-		if (distance < radius * radius && unit_get_weapon_pickup_options(player->unit_index, object_index,
+		if (distance_squared < radius * radius && unit_get_weapon_pickup_options(player->unit_index, object_index,
 			&hands[_pickup_add_pair].primary))
 		{
 			s_pickup_hands add = hands[_pickup_add_pair];
 			s_pickup_hands replace = hands[_pickup_replace_pair];
-			long flags = 0;
+			long pickup_flags = 0;
 			if (add.primary)
-				flags = k_interaction_pickup_flag;
+				pickup_flags = k_interaction_pickup_flag;
 			else if (replace.primary)
-				flags = k_interaction_swap_flag;
+				pickup_flags = k_interaction_swap_flag;
 			if (add.offhand)
-				flags |= (long)k_interaction_second_hand_pickup_flag;
+				pickup_flags |= (long)k_interaction_second_hand_pickup_flag;
 			else if (replace.offhand)
-				flags |= (long)k_interaction_second_hand_swap_flag;
+				pickup_flags |= (long)k_interaction_second_hand_swap_flag;
 			s_target_candidate candidate;
 			memset(&candidate, 0, sizeof(candidate));
 			candidate.object_index = object_index;
-			candidate.flags = (byte)flags;
+			candidate.flags = (byte)pickup_flags;
 			candidate.priority = objective ? _interaction_objective_weapon : _interaction_weapon;
 			player_interaction_keep_better_target(*player_reference, &candidate, *best_reference);
 		}
@@ -728,7 +655,7 @@ void player_leave_game(long player_index)
 #endif
 	player_set_unit(*player_reference, NONE);
 	player->previous_unit_index = NONE;
-	/* the flag is read through its address; written this way to match the original's code */
+	// Read the flag through its address to match the original's code.
 	if (*(byte const *)&g_simulation_initialized && !g_simulation_loading_game_state)
 		simulation_world_remove_player((c_simulation_world_state *)g_simulation_shared_game, *player_reference);
 	player->machine_index = NONE;
@@ -779,8 +706,8 @@ static __forceinline void player_evaluate_vehicle_interaction(long object_index,
 	long const *player_reference = &player_index;
 	s_target_candidate *const *best_reference = &best;
 	s_player_datum *player = interaction_player_get(*player_reference);
-	s_interaction_vehicle *object = (s_interaction_vehicle *)interaction_object_get(g_object_headers, object_index);
-	if (!TEST_FIELD_BIT(object->body_depleted))
+	s_interaction_vehicle *vehicle = (s_interaction_vehicle *)interaction_object_get(g_object_headers, object_index);
+	if (!TEST_FIELD_BIT(vehicle->body_depleted))
 	{
 		if (!vehicle_is_overturned(object_index))
 		{
@@ -790,7 +717,7 @@ static __forceinline void player_evaluate_vehicle_interaction(long object_index,
 				long target_index = NONE;
 				long seat_index = NONE;
 				short rank = unit_get_enterable_seat(unit_index, object_index, &target_index, (short *)&seat_index);
-				if (rank)
+				if (rank != _seat_rank_none)
 				{
 					s_target_candidate candidate;
 					memset(&candidate, 0, sizeof(candidate));
@@ -815,13 +742,13 @@ static __forceinline void player_evaluate_vehicle_interaction(long object_index,
 		else if (player->unit_index != NONE)
 		{
 			s_unit_record *unit = (s_unit_record *)interaction_object_get(g_object_headers, player->unit_index);
-			if (!TEST_FIELD_BIT(object->is_flipping) && object->driver_index == NONE)
+			if (!TEST_FIELD_BIT(vehicle->is_flipping) && vehicle->driver_index == NONE)
 			{
 				vector3f delta;
-				vector3d_from_points3d(&unit->bounds_center, &object->bounds_center, &delta);
-				real radius = unit->bounds_radius + object->bounds_radius + k_flip_extra_reach;
-				real distance = delta.j * delta.j + delta.i * delta.i + delta.k * delta.k;
-				if (distance < radius * radius)
+				vector3d_from_points3d(&unit->bounds_center, &vehicle->bounds_center, &delta);
+				real radius = unit->bounds_radius + vehicle->bounds_radius + k_flip_extra_reach;
+				real distance_squared = delta.j * delta.j + delta.i * delta.i + delta.k * delta.k;
+				if (distance_squared < radius * radius)
 				{
 					s_target_candidate candidate;
 					memset(&candidate, 0, sizeof(candidate));
@@ -834,32 +761,25 @@ static __forceinline void player_evaluate_vehicle_interaction(long object_index,
 	}
 }
 
-// Offers a vehicle as a target: to enter one of its seats, or to turn it over when it lies upside down.
+// Offer a seat in the vehicle or the chance to turn it upright.
 // @retail 0x151430
 void player_interaction_consider_vehicle(long object_index, long player_index, s_target_candidate *best)
 {
 	player_evaluate_vehicle_interaction(object_index, player_index, best);
 }
 
-struct s_tail_transfer_options
-{
-	byte unknown00[0x2d4];
-	s_player_loadout_options players[k_options_player_count];
-};
-CHECK_OFFSET(s_tail_transfer_options, players, 0x2d4);
-
 // The first starting location selects which loadout to update for the next level. Save the main, spare
 // and off-hand weapons and grenades. Seated players keep only the two most recently readied weapons
 // and their grenades. Clear the selected loadout for players without a unit.
 // @retail 0x152660
-void players_save_loadouts(s_tail_transfer_options *options)
+void players_save_loadouts(s_game_options *options)
 {
 	// Preserve both loadouts before replacing the one for this starting location.
 	bool alternate = false;
-	for (long i = 0; i < k_options_player_count; i++)
-		memcpy(options->players[i].loadouts, ((s_game_loadout_options *)g_current_game)->players[i].loadouts,
+	for (long i = 0; i < k_variant_player_limit; i++)
+		memcpy(options->players[i].loadouts, ((s_game_options *)&g_current_game->game_type)->players[i].loadouts,
 			sizeof(options->players[i].loadouts));
-	s_scenario_starting_locations_view *scenario = (s_scenario_starting_locations_view *)g_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 	if (scenario->starting_location_count > 0 &&
 		scenario->starting_locations[0].representation_index == k_alternate_representation)
 		alternate = true;
@@ -872,9 +792,9 @@ void players_save_loadouts(s_tail_transfer_options *options)
 	while ((player = (s_player_datum *)data_iterator_next_inlined((s_record_pool_iterator *)&iterator.data)) != 0)
 	{
 		s_player_loadout *loadout = 0;
-		for (long i = 0; i < k_options_player_count; i++)
+		for (long i = 0; i < k_variant_player_limit; i++)
 		{
-			long difference = memcmp(player->key, options->players[i].identifier, sizeof(player->key));
+			long difference = memcmp(player->key, &options->players[i].id, sizeof(player->key));
 			if (difference == 0)
 				loadout = &options->players[i].loadouts[alternate ? k_alternate_representation :
 					k_default_representation];
@@ -898,22 +818,23 @@ void players_save_loadouts(s_tail_transfer_options *options)
 					for (long selection = 0; selection < k_loadout_weapons_when_seated; selection++)
 					{
 						long now = g_game_time_globals->game_time;
-						long chosen = NONE;
-						long shortest = k_maximum_weapon_age;
+						long selected_weapon = NONE;
+						long lowest_age = k_maximum_weapon_age;
 						for (long slot = 0; slot < k_unit_weapon_slot_count; slot++)
 						{
 							long age = now - unit->last_weapon_ready_time[slot];
-							long weapon = unit->weapon_object_indices[slot];
-							if (weapon != NONE && (!selection || weapon != primary) && age < shortest)
+							long slot_weapon = unit->weapon_object_indices[slot];
+							if (slot_weapon != NONE && (!selection || slot_weapon != primary) &&
+								age < lowest_age)
 							{
-								shortest = age;
-								chosen = weapon;
+								lowest_age = age;
+								selected_weapon = slot_weapon;
 							}
 						}
 						if (!selection)
-							primary = chosen;
+							primary = selected_weapon;
 						else
-							spare = chosen;
+							spare = selected_weapon;
 					}
 				}
 				else
@@ -962,7 +883,7 @@ void player_restrict_weapon_pickup_options(long player_index, long weapon_index,
 	s_unit_record *unit = (s_unit_record *)interaction_object_get(g_object_headers, player->unit_index);
 	long held[k_unit_hand_count];
 	long pending[k_unit_hand_count];
-	long count = 0;
+	long weapons_toward_limit = 0;
 
 	// A weapon that cannot be put away blocks both choices for its hand.
 	for (long hand = 0; hand < k_unit_hand_count; hand++)
@@ -996,12 +917,12 @@ void player_restrict_weapon_pickup_options(long player_index, long weapon_index,
 		{
 			if (!weapon_can_dual_wield(weapon_index) || held_weapon != held[_unit_hand_offhand] ||
 				held_weapon != pending[_unit_hand_offhand])
-				count++;
+				weapons_toward_limit++;
 		}
 	}
 
 	// At the limit a swap may still free a slot.
-	if (count >= k_player_weapon_limit)
+	if (weapons_toward_limit >= k_player_weapon_limit)
 	{
 		for (long hand = 0; hand < k_unit_hand_count; hand++)
 		{
@@ -1033,7 +954,7 @@ static __forceinline bool unit_pickup_request(long unit_index, long weapon_index
 	return unit_request_dispatch(unit_index, &request);
 }
 
-// Makes the player turn over the target vehicle, or asks the host to; false if that is not the target.
+// Only a flip offer lets the player turn over a vehicle or ask the host to do so.
 // @retail 0x151c10
 bool player_interaction_flip_vehicle(long player_index, s_target_candidate *candidate)
 {
@@ -1056,7 +977,7 @@ bool player_interaction_flip_vehicle(long player_index, s_target_candidate *cand
 	return result;
 }
 
-// Makes the player's unit drop the weapon in one hand, or asks the host to; false if the hand is empty.
+// Drop the weapon locally or ask the host to drop it. An empty hand returns false.
 // @retail 0x151b80
 bool player_drop_hand_weapon(long player_index, bool primary)
 {
@@ -1100,7 +1021,8 @@ void players_add_visible_clusters(dword *bits, bool local_only)
 		{
 			dword cluster_bits[k_game_cluster_mask_words];
 			cluster_get_visible_clusters(cluster, (s_cluster_visibility_bits_view const *)table, cluster_bits);
-			for (long word_index = ((table->list_count + 31) >> 5) - 1; word_index >= 0; --word_index)
+			for (long word_index = ((table->cluster_count + (long)k_cluster_bit_mask) >> (long)k_cluster_word_shift) - 1;
+				word_index >= 0; --word_index)
 				bits[word_index] |= cluster_bits[word_index];
 		}
 	}
@@ -1207,6 +1129,7 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 	case _interaction_boarding_seat:
 		if (player_interaction_target_has_type(candidate, k_object_unit_mask))
 		{
+			// The seat may have filled since the player saw the offer.
 			short seat = candidate->seat_index;
 			if (seat >= 0)
 			{
@@ -1235,6 +1158,7 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 					}
 					else if (blocker != NONE)
 					{
+						// Using an occupied seat can ask a friendly actor to give it up.
 						s_unit_record *unit = (s_unit_record *)interaction_object_get(g_object_headers, blocker);
 						if (!game_is_distributed_client() && unit->actor_index != NONE)
 							ai_unit_is_friendly_player(player->unit_index, unit->actor_index, true);
@@ -1275,22 +1199,22 @@ enum
 // controller, then in any order. Any player can take a remaining option. Unmatched local players
 // prefer their old user and controller slots, with connected controllers taking precedence.
 // @retail 0x152f80
-void __stdcall players_rebind_to_controllers(void *address, void *option_data)
+void __stdcall players_rebind_to_controllers(void *local_machine_address, void *player_options)
 {
-	byte const *machine_address = (byte const *)address;
-	s_player_loadout_options const *options = (s_player_loadout_options const *)option_data;
-	long controllers[k_options_player_count];
-	long users[k_options_player_count];
-	long assigned[k_options_player_count];
+	byte const *machine_address = (byte const *)local_machine_address;
+	s_session_player const *options = (s_session_player const *)player_options;
+	long controller_by_player[k_variant_player_limit];
+	long user_by_player[k_variant_player_limit];
+	long option_by_player[k_variant_player_limit];
 	dword options_used = 0;
 	dword users_used = 0;
 	dword controllers_used = 0;
-	for (long i = 0; i < k_options_player_count; i++)
-		controllers[i] = NONE;
-	for (long i = 0; i < k_options_player_count; i++)
+	for (long i = 0; i < k_variant_player_limit; i++)
+		controller_by_player[i] = NONE;
+	for (long i = 0; i < k_variant_player_limit; i++)
 	{
-		assigned[i] = NONE;
-		users[i] = NONE;
+		option_by_player[i] = NONE;
+		user_by_player[i] = NONE;
 	}
 	struct
 	{
@@ -1306,23 +1230,23 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
 		while ((state.player = (s_player_datum *)data_iterator_next_inlined(&state.iterator)) != 0)
 		{
 			long index = (short)state.iterator.datum_index;
-			if (assigned[index] != NONE)
+			if (option_by_player[index] != NONE)
 				continue;
-			for (long option = 0; option < k_options_player_count; option++)
+			for (long option = 0; option < k_variant_player_limit; option++)
 			{
-				s_player_loadout_options const *entry = &options[option];
+				s_session_player const *entry = &options[option];
 				if (!entry->active || (options_used & (1 << option)))
 					continue;
 				bool match;
 				switch (pass)
 				{
 				case _match_local_identity:
-					match = state.player->user_index != NONE && !memcmp(entry->identifier, state.player->key,
+					match = state.player->user_index != NONE && !memcmp(&entry->id, state.player->key,
 						sizeof(state.player->key));
 					break;
 				case _match_local_controller:
 					match = state.player->user_index != NONE &&
-						entry->controller_index == state.player->controller_index;
+						entry->controller == state.player->controller_index;
 					break;
 				case _match_local_player:
 					match = state.player->user_index != NONE;
@@ -1333,12 +1257,12 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
 				}
 				if (!match)
 					continue;
-				users[index] = entry->local_index;
-				assigned[index] = option;
-				controllers[index] = entry->controller_index;
+				user_by_player[index] = entry->index;
+				option_by_player[index] = option;
+				controller_by_player[index] = entry->controller;
 				options_used |= 1 << option;
-				users_used |= 1 << entry->local_index;
-				controllers_used |= 1 << entry->controller_index;
+				users_used |= 1 << entry->index;
+				controllers_used |= 1 << entry->controller;
 				break;
 			}
 		}
@@ -1349,10 +1273,11 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
 	while ((state.player = (s_player_datum *)data_iterator_next_inlined(&state.iterator)) != 0)
 	{
 		long index = (short)state.iterator.datum_index;
-		if (assigned[index] != NONE || state.player->user_index == NONE)
+		if (option_by_player[index] != NONE || state.player->user_index == NONE)
 			continue;
 		long controller = NONE;
 		long user = NONE;
+		// Prefer the previous controller if connected, then any connected one, then a free slot.
 		for (long pass = 0; pass < k_controller_pass_count; pass++)
 		{
 			if (controller != NONE)
@@ -1368,6 +1293,7 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
 				}
 			}
 		}
+		// The local user can keep the same slot even when the controller changes.
 		for (long pass = 0; pass < k_user_pass_count; pass++)
 		{
 			if (user != NONE)
@@ -1382,8 +1308,8 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
 				}
 			}
 		}
-		controllers[index] = controller;
-		users[index] = user;
+		controller_by_player[index] = controller;
+		user_by_player[index] = user;
 		users_used |= 1 << user;
 		controllers_used |= 1 << controller;
 	}
@@ -1415,8 +1341,8 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
 	while ((state.player = (s_player_datum *)data_iterator_next_inlined(&state.iterator)) != 0)
 	{
 		long index = (short)state.iterator.datum_index;
-		if (state.player->user_index != NONE && (state.player->user_index != users[index] ||
-			state.player->controller_index != controllers[index]))
+		if (state.player->user_index != NONE && (state.player->user_index != user_by_player[index] ||
+			state.player->controller_index != controller_by_player[index]))
 		{
 			player_set_local_user(state.iterator.datum_index, NONE);
 			player_update_controller_binding(state.iterator.datum_index, NONE);
@@ -1432,15 +1358,15 @@ void __stdcall players_rebind_to_controllers(void *address, void *option_data)
 	while ((player = (s_player_datum *)data_iterator_next_inlined(&state.iterator)) != 0)
 	{
 		long index = (short)state.iterator.datum_index;
-		if (users[index] == NONE)
+		if (user_by_player[index] == NONE)
 			continue;
 		memcpy(player->machine_address.bytes, machine_address, sizeof(s_machine_address));
 		player->machine_index = (short)((s_players_globals *)g_local_player_assignments)->local_machine_index;
 		if (player->user_index == NONE)
 		{
-			short user = (short)users[index];
+			short user = (short)user_by_player[index];
 			player->machine_user_index = user;
-			player->machine_controller_index = controllers[index];
+			player->machine_controller_index = controller_by_player[index];
 			player_set_local_user(state.iterator.datum_index, user);
 			player_update_controller_binding(state.iterator.datum_index, player->machine_controller_index);
 		}
@@ -1489,17 +1415,17 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
 	// Taking the addresses keeps the original compiler's stack arguments.
 	long const *owner_reference = &owner_index;
 	bool *const *failed_reference = &failed;
-	long result = NONE;
+	long weapon_index = NONE;
 	if (state->weapon_kind != k_empty_weapon_kind)
 	{
 		// The save stores a damage type, so more than one tag can match.
 		s_tag_iterator iterator;
 		iterator.next_index = 0;
 		iterator.group_tag = _tag_code_weapon;
-		long tag;
-		while ((tag = cache_list_find_next(&iterator)) != NONE)
+		long weapon_tag_index;
+		while ((weapon_tag_index = cache_list_find_next(&iterator)) != NONE)
 		{
-			s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[tag & 0xffff].bytes;
+			s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon_tag_index & 0xffff].bytes;
 			if (definition->barrel_count > 0)
 			{
 				s_loadout_barrel *barrel = (s_loadout_barrel *)definition->barrels;
@@ -1518,14 +1444,15 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
 		}
 
 		// Restore ammunition and charge after the weapon has its default inventory.
-		if (tag != NONE)
+		if (weapon_tag_index != NONE)
 		{
 			byte creation[sizeof(s_object_placement_data)];
-			object_placement_set_defaults(creation, tag, *owner_reference, NULL);
-			result = object_new_from_placement(creation);
-			if (result != NONE)
+			object_placement_set_defaults(creation, weapon_tag_index, *owner_reference, NULL);
+			weapon_index = object_new_from_placement(creation);
+			if (weapon_index != NONE)
 			{
-				s_weapon_firing_view *weapon = (s_weapon_firing_view *)interaction_object_get(g_object_headers, result);
+				s_weapon_firing_view *weapon =
+					(s_weapon_firing_view *)interaction_object_get(g_object_headers, weapon_index);
 				s_weapon_definition *definition =
 					(s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
 				if (definition->magazine_count > 0)
@@ -1541,7 +1468,7 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
 		else if (state->weapon_kind != k_empty_weapon_kind)
 			**failed_reference = true;
 	}
-	return result;
+	return weapon_index;
 }
 
 struct s_level_movement
@@ -1627,6 +1554,7 @@ bool unit_apply_loadout(s_player_loadout const *loadout, long unit_index)
 			((byte *)unit->grenade_counts)[i] = 0;
 			((byte *)unit->grenade_counts)[i] = loadout->grenades[i];
 		}
+		// Fill the main inventory before trying to equip the second hand.
 		if (primary != NONE && !unit_give_weapon(unit_index, primary, _give_weapon_best_immediate))
 		{
 			object_request_deletion(primary);
@@ -1654,8 +1582,8 @@ void player_apply_action_to_unit(long player_index, long unit_index, s_player_ac
 	s_player_datum *player = interaction_player_get(player_index);
 
 	// Keep the two reads separate for the original compiler.
-	long unit = player->unit_index;
-	long current_unit = player->unit_index;
+	long seat_unit_index = player->unit_index;
+	long player_unit_index = player->unit_index;
 
 #if GAME_BUILD
 	/* The PC version keeps the cosine in double precision to match the original calculation. */
@@ -1667,12 +1595,12 @@ void player_apply_action_to_unit(long player_index, long unit_index, s_player_ac
 	facing.i = (real)(cos(input->facing_yaw) * cos_pitch);
 	facing.j = (real)(sin(input->facing_yaw) * cos_pitch);
 	facing.k = (real)sin(input->facing_pitch);
-	if (current_unit != NONE)
-		unit_seat_transform_look_vector(unit, &facing);
+	if (player_unit_index != NONE)
+		unit_seat_transform_look_vector(seat_unit_index, &facing);
 
 	// Only the two horizontal throttle components enter the projection.
-	vector3f forward_copy, projected_movement;
-	player_align_facing_to_movement(player_index, &facing, (vector3f const *)&input->throttle_i, &forward_copy,
+	vector3f desired_heading, projected_movement;
+	player_align_facing_to_movement(player_index, &facing, (vector3f const *)&input->throttle_i, &desired_heading,
 		&projected_movement);
 
 	s_unit_control_input control;
@@ -1680,7 +1608,7 @@ void player_apply_action_to_unit(long player_index, long unit_index, s_player_ac
 	control.buttons = input->buttons;
 	control.target_direction = facing;
 	control.head_direction = facing;
-	control.desired_heading = forward_copy;
+	control.desired_heading = desired_heading;
 	control.throttle = projected_movement;
 
 	// Transfer the pressures as floats and the selections as packed words.
@@ -1690,7 +1618,7 @@ void player_apply_action_to_unit(long player_index, long unit_index, s_player_ac
 	*(word *)&control.grenade_index = *(word const *)&input->next_grenade_index;
 	*(word *)&control.magnification_step = input->zoom_bits;
 	*(dword *)&control.name = _animation_mode_default;
-	*(word *)&control.aiming_mode = k_player_aiming_mode;
+	*(word *)&control.aiming_mode = _unit_aim_default;
 	memcpy(&control.tail, &input->target_object_index, sizeof(control.tail));
 
 	dword *flags = &((s_unit_record *)interaction_object_get(g_object_headers, unit_index))->state_flags;
@@ -1734,26 +1662,26 @@ void __stdcall player_find_interaction_target(long player_index, void *output)
 	{
 		long object_index = objects[i];
 		s_object_common_datum *object = interaction_object_get(g_object_headers, object_index);
-		long type = object->type;
-		dword mask = 1 << type;
-		if (mask & k_interaction_skip_mask)
+		long object_kind = object->type;
+		dword type_mask = 1 << object_kind;
+		if (type_mask & k_interaction_skip_mask)
 			continue;
 
 		// A weapon or device must overlap the smaller interaction sphere.
-		if (mask & k_interaction_check_distance_mask)
+		if (type_mask & k_interaction_check_distance_mask)
 		{
 			real reach = object->bounds_radius + region.radius;
 			real x = object->bounds_center.x - region.center->x;
 			real y = object->bounds_center.y - region.center->y;
 			real z = object->bounds_center.z - region.center->z;
-			real distance = x * x;
-			distance += z * z;
-			distance += y * y;
-			if (!(distance <= reach * reach))
+			real distance_squared = x * x;
+			distance_squared += z * z;
+			distance_squared += y * y;
+			if (!(distance_squared <= reach * reach))
 				continue;
 		}
 		s_target_candidate *best = (s_target_candidate *)output;
-		switch (type)
+		switch (object_kind)
 		{
 		case _object_kind_weapon:
 			player_interaction_consider_weapon(object_index, player_index, best);
@@ -1794,13 +1722,13 @@ void __stdcall player_touch_item(long player_index, long object_index)
 	s_object_common_datum *object = interaction_object_get(objects, object_index);
 
 	// An item on a crate or machine is still available. Ignore one the unit just dropped.
-	bool parent_ok = false;
+	bool on_crate_or_machine = false;
 	if (object->parent_index != NONE)
 	{
 		long parent_type = ((s_object_header_datum *)g_object_headers->data)[object->parent_index & 0xffff].type;
-		parent_ok = parent_type == _object_kind_crate || parent_type == _object_kind_machine;
+		on_crate_or_machine = parent_type == _object_kind_crate || parent_type == _object_kind_machine;
 	}
-	if (object->parent_index != NONE && !parent_ok)
+	if (object->parent_index != NONE && !on_crate_or_machine)
 		return;
 	if (((s_weapon_firing_view *)object)->ignore_object_index == player->unit_index)
 		return;
@@ -1812,24 +1740,24 @@ void __stdcall player_touch_item(long player_index, long object_index)
 
 	// Try to refill the current weapon first, then wrap around the inventory.
 	long weapon_index = NONE;
-	short rounds;
-	short i = 0;
+	short rounds_taken;
+	short slot_offset = 0;
 	do
 	{
-		long current = unit->weapon_slots[_unit_hand_primary];
-		current = current < 0 ? 0 : current;
-		long slot = (current + i) % (long)k_unit_weapon_slot_count;
+		long first_slot = unit->weapon_slots[_unit_hand_primary];
+		first_slot = first_slot < 0 ? 0 : first_slot;
+		long slot = (first_slot + slot_offset) % (long)k_unit_weapon_slot_count;
 		weapon_index = unit->weapon_object_indices[slot];
 		if (weapon_index != NONE && weapon_take_ammunition_from_object(weapon_index, object_index,
-			player->unit_index, player->user_index, &rounds))
+			player->unit_index, player->user_index, &rounds_taken))
 		{
-			if (rounds > 0)
+			if (rounds_taken > 0)
 				hud_message_item_announce_quantity(player->user_index, interaction_object_get(g_object_headers,
-					weapon_index)->definition_index, rounds);
+					weapon_index)->definition_index, rounds_taken);
 			break;
 		}
-		++i;
-	} while (i < k_unit_weapon_slot_count);
+		++slot_offset;
+	} while (slot_offset < k_unit_weapon_slot_count);
 
 	// Grenades have their own inventory. Only the authority consumes a power-up.
 	s_object_common_datum *pickup = (s_object_common_datum *)object_try_get(object_index, k_object_equipment_flag);

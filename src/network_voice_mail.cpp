@@ -2,13 +2,8 @@
 /* Tells whether a controller port is playing or recording voice mail.
    The build flags and standard calling convention match the original's code. */
 
-#include "base_definitions.h"
-#include <xtl.h>
-#include <xonline.h>
-#include <xhv.h>
 #include "network_voice.h"
 #include "network_voice_mail.h"
-#include "record_pool.h"
 
 static inline bool voice_available(void)
 {

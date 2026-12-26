@@ -5,34 +5,26 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "tag_function.h"
+#include "tag_function_data.h"
+#include "particle_records.h"
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
-
-// Bit 0 selects two ranges. Type 1 ignores the main input and returns the blend input for two
-// ranges or zero for one. When the high four bits of flags are zero, the scalar evaluator clamps
-// this fraction to [0, 1] and maps it from lower to upper.
-struct s_particle_property_header
-{
-	byte type;
-	byte flags;
-	byte unknown02[2];
-	real lower;
-	real upper;
-};
 
 PRIVATE inline real particle_property_input(real const *values, short index)
 {
 	return values[index];
 }
 
+// Evaluates the function of a property. One that gives a number has its result limited to 0 to 1 and mapped to its
+// range.
 PRIVATE __forceinline void particle_property_evaluate(s_tag_data const *function, real input, real range, real &result)
 {
 	result = tag_function_evaluate_fraction(function, input, range);
-	s_particle_property_header const *header = (s_particle_property_header const *)function->address;
-	if (!(header->flags & 0xf0))
+	s_function_header const *header = (s_function_header const *)function->address;
+	if (!(header->flags & k_function_output_kind_mask))
 	{
-		real lower = header->lower;
-		real upper = header->upper;
+		real lower = header->minimum;
+		real upper = header->maximum;
 		if (result < 0.f)
 			result = 0.f;
 		else if (result > 1.f)
@@ -41,9 +33,7 @@ PRIVATE __forceinline void particle_property_evaluate(s_tag_data const *function
 	}
 }
 
-// Evaluates a property that is a number, scaled to the curve's output range. values holds the 17 particle
-// inputs (particle_evaluate_inputs). Modifier 1 adds the input at modifier_index to the result, 2 multiplies
-// by it.
+// Evaluates a property that is a number. values holds the inputs (e_particle_input).
 // @retail 0x246cd0
 real particle_evaluate_scalar_property(s_particle_property const *property, real const *values)
 {
@@ -55,8 +45,8 @@ real particle_evaluate_scalar_property(s_particle_property const *property, real
 	{
 		switch (property->modifier)
 		{
-		case 1: result = values[index] + result; break;
-		case 2: result = values[index] * result; break;
+		case _particle_modifier_add: result = values[index] + result; break;
+		case _particle_modifier_multiply: result = values[index] * result; break;
 		}
 	}
 	return result;
@@ -66,14 +56,14 @@ real particle_evaluate_scalar_property(s_particle_property const *property, real
 // @retail 0x246d80
 void particle_evaluate_color_property(s_particle_property const *property, real const *values, color3f *color)
 {
-	s_particle_property_header const *header = (s_particle_property_header const *)property->function.address;
+	s_function_header const *header = (s_function_header const *)property->function.address;
 	real range;
-	if (header->flags & 1)
+	if (header->flags & k_function_has_two_ranges_flag)
 		range = values[property->range_index];
 	else
 		range = 0.f;
 	real input;
-	if (header->type != 1)
+	if (header->type != _function_constant)
 		input = values[property->input_index];
 	else
 		input = 0.f;
@@ -83,22 +73,16 @@ void particle_evaluate_color_property(s_particle_property const *property, real 
 	{
 		switch (property->modifier)
 		{
-		case 1: result = values[index] + result; break;
-		case 2: result = values[index] * result; break;
+		case _particle_modifier_add: result = values[index] + result; break;
+		case _particle_modifier_multiply: result = values[index] * result; break;
 		}
 	}
 	tag_function_get_color(&property->function, result, color);
 }
 
-struct s_particle_rate_definition
-{
-	byte unknown00[8];
-	s_particle_property rate;
-};
-
 // Returns how many particles an emitter makes per second. The property gives the number per 1/30 second.
 // @retail 0x247100
-real particle_emitter_get_rate(s_particle_rate_definition const *definition, real const *values)
+real particle_emitter_get_rate(s_particle_emitter_definition const *definition, real const *values)
 {
 	return particle_evaluate_scalar_property(&definition->rate, values) * 30.f;
 }

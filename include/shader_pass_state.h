@@ -4,12 +4,28 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "layout_checks.h"
+#include "texture_stage_storage.h"
 
 #include <xtl.h>
 
-struct s_packed_render_states;
+struct s_material_shader_data;
+struct s_shader_fixed_value_ranges;
+struct s_shader_pass_definition;
+struct s_shader_pass_entry;
 struct s_shader_pass_program_view;
+struct s_shader_pass_tables;
+struct s_shader_stage_group;
 
+/* The detail levels come from natural logarithms. They are multiplied by ln 2, where a logarithm to the base 2
+   would divide by it. */
+#define k_natural_log_of_two 0.6931471824645996f
+
+/* The detail level of a texture that is not bound yet. It is coarser than any real one, so the next use of
+   the stage binds the bitmap. */
+#define k_shader_texture_unbound_level 3.0f
+
+/* A texture of a material or of a stage. Only animations write from frame on, one of these numbers for each
+   curve (see s_shader_curve_reference in geometry_materials.h). */
 struct s_shader_texture_slot
 {
 	long bitmap_tag;
@@ -20,8 +36,12 @@ struct s_shader_texture_slot
 	real detail_level;
 	union { real detail_bias; long detail_bias_bits; };
 	real frame;
-	byte unknown1c[0x40 - 0x1c];
+	real scale_u, scale_v, scale_w;
+	real offset_u, offset_v, offset_w;
+	real rotation;  /* in turns */
+	byte unknown38[0x40 - 0x38];
 };
+enum { k_shader_texture_slot_reals = sizeof(s_shader_texture_slot) / sizeof(real) };
 CHECK_SIZE(s_shader_texture_slot, 0x40);
 CHECK_OFFSET(s_shader_texture_slot, bitmap_tag, 0x0);
 CHECK_OFFSET(s_shader_texture_slot, flags, 0x4);
@@ -31,36 +51,33 @@ CHECK_OFFSET(s_shader_texture_slot, detail_level, 0x10);
 CHECK_OFFSET(s_shader_texture_slot, detail_bias, 0x14);
 CHECK_OFFSET(s_shader_texture_slot, detail_bias_bits, 0x14);
 CHECK_OFFSET(s_shader_texture_slot, frame, 0x18);
+CHECK_OFFSET(s_shader_texture_slot, scale_u, 0x1c);
+CHECK_OFFSET(s_shader_texture_slot, rotation, 0x34);
 
+/* The state of the shader that was set last: the material, the pass and its variant, the values of the shader
+   inputs, the textures, and the constants that the graphics device has or still needs. */
 struct s_render_reset_state
 {
-	long index;
+	long index;  /* the material's tag */
 	long previous_index;
-	byte unknown08[0x4];
+	long part_material_index;  /* the material of the part that is drawn, even where the default material takes its place */
 	union
 	{
 		long fields[5];
 		struct
 		{
-			union
-			{
-				byte const *parameters;
-				byte *parameter_data;
-			};
-			byte *tables;
-			byte *entry;
-			byte *pass;
-			byte *range;
+			s_material_shader_data const *material;
+			s_shader_pass_tables *tables;
+			s_shader_stage_group *stage_group;
+			s_shader_pass_entry *pass;
+			s_shader_fixed_value_ranges *fixed_values;
 		};
 	};
-	union
-	{
-		s_packed_render_states *states;
-		byte *records;
-	};
-	union { byte *block; s_shader_pass_program_view *variant; };
+	s_shader_pass_definition *pass_definition;
+	s_shader_pass_program_view *variant;
 	real inverse_scale;
 	real scale_bias;
+	/* The inputs whose values are out of date, a bit for each */
 	dword dirty_scalar_mask[2];
 	dword dirty_vector_mask[2];
 	union
@@ -68,6 +85,7 @@ struct s_render_reset_state
 		long dirty_switch_mask;
 		dword pending_switches;
 	};
+	/* The inputs that the variant reads */
 	dword scalar_mask[2];
 	dword vector_mask[2];
 	dword switch_mask;
@@ -75,8 +93,8 @@ struct s_render_reset_state
 	real scalars[43];
 	color3f vectors[42];
 	long switches[8];
-	byte unknown320[0x1000];
-	s_shader_texture_slot slots[4];
+	s_shader_texture_slot textures[64];  /* those of the material */
+	s_shader_texture_slot slots[k_texture_stage_count];  /* those of the four texture stages */
 	dword texture_stage_mask;
 	D3DPIXELSHADERDEF program;
 	union
@@ -85,27 +103,41 @@ struct s_render_reset_state
 		byte reload_program;
 	};
 	byte unknown1515[0x3];
+	/* The pixel constants to send again, a bit for each stage and k_shader_final_stage_changed_flag */
 	dword changed_constants0;
 	dword changed_constants1;
-	signed char remapping[16];
-	real values[16][4];
-	real constants[16][4];
+	signed char remapping[16];  /* the stage at which each part of the pixel program starts */
+	real values[16][4];  /* vertex attributes */
+	real constants[16][4];  /* vertex constants */
 	dword changed_attributes;
 	dword changed_constants;
 	byte unknown1738[0x888];
 };
+/* A texture of the material and the texture of a stage. The addresses are written out in bytes to match the
+   original's code, for which plain indexing is another form. */
+#define SHADER_STATE_TEXTURE_SLOT(state, index) ((s_shader_texture_slot *)((byte *)(state) + \
+	offsetof(s_render_reset_state, textures) + (index) * (long)sizeof(s_shader_texture_slot)))
+#define SHADER_STATE_SLOT(state, stage) ((s_shader_texture_slot *)((byte *)(state) + \
+	offsetof(s_render_reset_state, slots) + (stage) * (long)sizeof(s_shader_texture_slot)))
+
+/* A field of these two, for code that adds the place of the field before that of the texture */
+#define SHADER_STATE_TEXTURE_FIELD(state, index, type, field) (*(type *)((byte *)(state) + \
+	offsetof(s_render_reset_state, textures) + offsetof(s_shader_texture_slot, field) + (index) * (long)sizeof(s_shader_texture_slot)))
+#define SHADER_STATE_SLOT_FIELD(state, stage, type, field) (*(type *)((byte *)(state) + \
+	offsetof(s_render_reset_state, slots) + offsetof(s_shader_texture_slot, field) + (stage) * (long)sizeof(s_shader_texture_slot)))
+
+/* The bit of the final combiner's constants in changed_constants0 and changed_constants1. */
+enum { k_shader_final_stage_changed_flag = 0x100 };
+
 CHECK_SIZE(s_render_reset_state, 0x1fc0);
 CHECK_OFFSET(s_render_reset_state, index, 0x0);
 CHECK_OFFSET(s_render_reset_state, previous_index, 0x4);
-CHECK_OFFSET(s_render_reset_state, parameters, 0xc);
-CHECK_OFFSET(s_render_reset_state, parameter_data, 0xc);
+CHECK_OFFSET(s_render_reset_state, material, 0xc);
 CHECK_OFFSET(s_render_reset_state, tables, 0x10);
-CHECK_OFFSET(s_render_reset_state, entry, 0x14);
+CHECK_OFFSET(s_render_reset_state, stage_group, 0x14);
 CHECK_OFFSET(s_render_reset_state, pass, 0x18);
-CHECK_OFFSET(s_render_reset_state, range, 0x1c);
-CHECK_OFFSET(s_render_reset_state, states, 0x20);
-CHECK_OFFSET(s_render_reset_state, records, 0x20);
-CHECK_OFFSET(s_render_reset_state, block, 0x24);
+CHECK_OFFSET(s_render_reset_state, fixed_values, 0x1c);
+CHECK_OFFSET(s_render_reset_state, pass_definition, 0x20);
 CHECK_OFFSET(s_render_reset_state, variant, 0x24);
 CHECK_OFFSET(s_render_reset_state, inverse_scale, 0x28);
 CHECK_OFFSET(s_render_reset_state, scale_bias, 0x2c);
@@ -121,6 +153,7 @@ CHECK_OFFSET(s_render_reset_state, scalars, 0x5c);
 CHECK_OFFSET(s_render_reset_state, vectors, 0x108);
 CHECK_OFFSET(s_render_reset_state, switches, 0x300);
 CHECK_OFFSET(s_render_reset_state, texture_stage_mask, 0x1420);
+CHECK_OFFSET(s_render_reset_state, textures, 0x320);
 CHECK_OFFSET(s_render_reset_state, slots, 0x1320);
 CHECK_OFFSET(s_render_reset_state, program, 0x1424);
 CHECK_OFFSET(s_render_reset_state, program_changed, 0x1514);

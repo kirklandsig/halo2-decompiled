@@ -4,6 +4,12 @@
 #include "havok_growable_array.h"
 #include "havok_stack_arrays.h"
 
+enum
+{
+	_havok_constraint_kind_contact = 11,
+	k_havok_action_entity_stack_capacity = 0x10
+};
+
 class c_havok_indexed_island_entity;
 // An island or the world can own a constraint.
 class c_havok_constraint_transfer_owner;
@@ -170,7 +176,7 @@ s_havok_entity_removal_result c_havok_entity_remover::havok_world_detach_entity(
 	return s_havok_entity_removal_result(true);
 }
 
-// Before requesting removal, the fixed island takes constraints whose other body is fixed, except for type 11.
+// Before requesting removal, the fixed island takes constraints whose other body is fixed, except for contact constraints.
 // It also takes actions that involve no other movable body.
 // @retail 0x30f960
 void c_havok_entity_remover::havok_entity_transfer_fixed_connections(c_havok_indexed_island_entity *entity)
@@ -178,29 +184,29 @@ void c_havok_entity_remover::havok_entity_transfer_fixed_connections(c_havok_ind
 	c_havok_constraint_transfer_owner *island = entity->island;
 	for (int i = 0; i < island->constraints.size; i++)
 	{
-		if (island->constraints.data[i]->type() != 11)
+		if (island->constraints.data[i]->type() != _havok_constraint_kind_contact)
 		{
-		if ((island->constraints.data[i]->first == entity && island->constraints.data[i]->second->fixed) ||
-			(island->constraints.data[i]->second == entity && island->constraints.data[i]->first->fixed))
-		{
-			s_havok_transferable_constraints *constraints = &island->constraints;
-			c_havok_transferable_constraint *moved = island->constraints.data[i];
-			constraints->size--;
-			for (int j = i; j < constraints->size; j++)
+			if ((island->constraints.data[i]->first == entity && island->constraints.data[i]->second->fixed) ||
+				(island->constraints.data[i]->second == entity && island->constraints.data[i]->first->fixed))
 			{
-				constraints->data[j] = constraints->data[j + 1];
+				s_havok_transferable_constraints *constraints = &island->constraints;
+				c_havok_transferable_constraint *moved = island->constraints.data[i];
+				constraints->size--;
+				for (int j = i; j < constraints->size; j++)
+				{
+					constraints->data[j] = constraints->data[j + 1];
+				}
+				s_havok_constraint_transfer_info info;
+				moved->get_info(&info);
+				island->remove_constraint(moved, &info);
+				fixed_island->constraints.append(moved);
+				fixed_island->add_constraint(moved, &info);
+				moved->set_owner(fixed_island);
+				i--;
 			}
-			s_havok_constraint_transfer_info info;
-			moved->get_info(&info);
-			island->remove_constraint(moved, &info);
-			fixed_island->constraints.append(moved);
-			fixed_island->add_constraint(moved, &info);
-			moved->set_owner(fixed_island);
-			i--;
-		}
 		}
 	}
-	s_havok_stack_word_array others(0x10);
+	s_havok_stack_word_array others(k_havok_action_entity_stack_capacity);
 	for (int k = 0; k < entity->action_count; k++)
 	{
 		entity->actions[k]->entities(&others);

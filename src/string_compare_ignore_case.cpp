@@ -8,23 +8,24 @@
 // Compares two strings without regard to case and returns -1, 0 or 1. The first string is read at a fixed
 // offset from the second to match the original's code.
 // @retail 0x11c920
-int string_compare_ignore_case(char const *s1, char const *s2)
+int string_compare_ignore_case(char const *first, char const *second)
 {
-	int c1 = towlower(*s1);
-	int c2 = towlower(*s2);
-	if (c1)
+	int first_character = towlower(*first);
+	int second_character = towlower(*second);
+	if (first_character)
 	{
-		dword offset = (dword)s1 - (dword)s2;
+		dword offset = (dword)first - (dword)second;
 		do
 		{
-			if (!c2)
-				return c1 != 0;
-			if (c1 != c2)
-				return c1 > c2 ? 1 : -1;
-			++s2;
-			c1 = towlower(*(char const *)((dword)s2 + offset));
-			c2 = towlower(*s2);
-		} while (c1);
+			if (!second_character)
+				return first_character != 0;
+			if (first_character != second_character)
+				return first_character > second_character ? 1 : -1;
+			++second;
+			first_character = towlower(*(char const *)((dword)second + offset));
+			second_character = towlower(*second);
+		}
+		while (first_character);
 	}
-	return c2 ? -1 : 0;
+	return second_character ? -1 : 0;
 }

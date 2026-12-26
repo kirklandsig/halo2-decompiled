@@ -13,7 +13,8 @@
 #include "object_markers.h"
 #include "effects.h"
 #include "vector_products.h"
-#include "axis_rotation.h"
+#include "object_datum.h"
+#include "object_kinds.h"
 #include "normalize3d.h"
 #include "bit_vector.h"
 #include "vertex_inputs.h"
@@ -31,34 +32,106 @@
 #include "object_widgets.h"
 #include "object_render_cache.h"
 #include "game_time_and_random.h"
-#include "object_lighting_cache.h"
+#include "flexible_surface_calls.h"
+#include "shader_cache.h"
+#include "shader_pass_records.h"
+#include "geometry_materials.h"
+#include "biped_airborne.h"
+#include "layout_checks.h"
+
+enum
+{
+	k_cloth_vertex_limit = 128,
+	k_cloth_attachment_limit = 6,
+	k_cloth_sort_markers_along_x_flag = 2,
+	_axis_x = 0,
+	_axis_z = 2,
+	k_cloth_settling_steps = 5,
+	k_triangle_vertex_count = 3,
+	k_cloth_minimum_passes = 1,
+	k_cloth_maximum_passes = 15,
+	k_square_root_exponent_bias = 0x1fc00000,
+	_cloth_vertex_format = 59,
+	_cloth_front = 0,
+	k_cloth_side_count = 2
+};
+
+#define k_cloth_owner_inactive_seconds 10.0f
+#define k_cloth_passes_per_unit_speed 3.0f
+#define k_cloth_length_epsilon 0.0001f
+#define k_cloth_maximum_link_correction 2.0f
+#define k_cloth_jump_distance_squared 0.1600000113248825f
+#define k_cloth_motion_speed_limit 1.5f
+#define k_cloth_gravity -3.2086613178253174f
+#define k_cloth_gravity_step 0.03125f
+
+#define k_wind_horizontal_epsilon 0.01f
+#define k_wind_maximum_turn 0.15f
+#define k_wind_angle_from_vertical 0.34906584f
+#define k_wind_turn_rate 0.005f
+#define k_wind_wave_rate 0.001
+#define k_wind_wave_modulation_rate 0.0006f
+#define k_wind_sine_rate 0.005
+#define k_wind_envelope_rate 0.0001f
+#define k_wind_wave_amplitude 0.01f
+#define k_wind_response 0.3f
+#define k_wind_strength_limit 0.1f
+#define k_wind_base_strength 0.0075f
+#define k_cloth_wind_scale 0.08000000566244125f
 
 // The change from previous to position supplies the vertex motion for the next step.
-struct s_surface_vertex { point3f position, previous; vector3f normal; };
-struct s_surface_attachment { short vertex, marker, unknown4; };
-// A cloth. origin and speed are those of its object in the last update, pinned has a bit for each vertex that
-// is held by a marker, and an attachment names such a vertex and the marker's index.
+struct s_surface_vertex
+{
+	point3f position;
+	point3f previous;
+	vector3f normal;
+};
+
+struct s_surface_attachment
+{
+	short vertex;
+	short marker;
+	short unknown04;
+};
+
+// The last owner position and speed determine how far the cloth can move on its own.
+// A pinned vertex follows its attachment marker.
 struct s_surface_record
 {
-	short salt, unknown2;
+	short salt, unknown02;
 	long tag_index, object_index;
-	real unknown_c;
+	real unknown0c;
 	point3f origin;
 	real speed;
-	s_surface_vertex vertices[128];
-	dword pinned[4];
-	s_surface_attachment attachments[6];
+	s_surface_vertex vertices[k_cloth_vertex_limit];
+	dword pinned[k_cloth_vertex_limit / 32];
+	s_surface_attachment attachments[k_cloth_attachment_limit];
 	short attachment_count, unknown1256;
 };
-struct s_surface_rest_vertex { point3f position; real u, v; };
-// Two vertices that are held at a distance from each other.
-struct s_surface_link { long unknown0; long a : 16, b : 16; real length; long unknownc; };
-// The definition of a cloth. Bit 1 of flags sorts the markers along x instead of z.
+CHECK_SIZE(s_surface_record, 0x1258);
+
+struct s_surface_rest_vertex
+{
+	point3f position;
+	real u, v;
+};
+
+// Each link holds two vertices a fixed distance apart.
+struct s_surface_link
+{
+	long unknown00;
+	long first_vertex : 16;
+	long second_vertex : 16;
+	real length;
+	long unknown0c;
+};
+
 struct s_surface_definition
 {
-	word flags, unknown2;
+	word flags, unknown02;
 	long marker_name;
-	byte unknown8[8];
+	byte unknown08[4];
+	long material_index;
 	short columns, rows;
 	byte unknown14[10];
 	short iterations;
@@ -73,30 +146,34 @@ struct s_surface_definition
 	long link_count;
 	s_surface_link *links;
 };
-struct s_surface_object_flags { byte unknown0[0x10a]; word bit0 : 1, bit1 : 1, body_depleted : 1; };
-struct s_surface_object_header { short salt; byte flags, object_type; long unknown4; byte *object; };
+CHECK_OFFSET(s_surface_definition, material_index, 0xc);
+CHECK_OFFSET(s_surface_definition, vertices, 0x50);
+CHECK_SIZE(s_surface_link, 0x10);
 
 static inline s_surface_record *surface_record(long index)
 {
-	return (s_surface_record *)(g_cloths->data + (index & 0xffff) * 0x1258);
+	return (s_surface_record *)(g_cloths->data + (index & 0xffff) * (long)sizeof(s_surface_record));
 }
+
 static inline s_surface_definition *surface_definition(s_surface_record *record)
 {
 	return (s_surface_definition *)g_tag_instances[record->tag_index & 0xffff].bytes;
 }
-static inline s_surface_object_header *surface_object_header(long index)
+
+static inline s_object_header_datum *surface_object_header(long index)
 {
-	return (s_surface_object_header *)(g_object_headers->data + (index & 0xffff) * 12);
+	return (s_object_header_datum *)(g_object_headers->data + (index & 0xffff) * (long)sizeof(s_object_header_datum));
 }
 
 // Scales the horizontal part of a vector to length 1 and returns its old length, or 0 if it is almost zero.
-static inline real surface_normalize_horizontal(vector3f *v)
+static inline real surface_normalize_horizontal(vector3f *vector)
 {
-	real length = (real)sqrt(v->i*v->i + v->j*v->j);
-	if (!(fabs(length) < 0.0001f))
+	real length = (real)sqrt(vector->i * vector->i + vector->j * vector->j);
+	if (!(fabs(length) < k_cloth_length_epsilon))
 	{
 		real inverse = 1.0f / length;
-		v->i *= inverse; v->j *= inverse;
+		vector->i *= inverse;
+		vector->j *= inverse;
 	}
 	else
 		length = 0.0f;
@@ -108,12 +185,10 @@ bool g_cloth_wind_direction_initialized;
 real g_cloth_wind_strength;
 vector3f g_cloth_wind_direction;
 
-bool cloth_choose_attachments(long);
 bool cloth_place_on_object(long, long);
 void cloth_update_normals(long);
 void __stdcall cloth_solve_links(long);
 void cloth_follow_object(long);
-void cloth_get_wind(long, vector3f *);
 void cloth_move_vertices(long);
 void __stdcall cloth_reset_to_rest_shape(long);
 void cloth_delete_if_owner_dead(long);
@@ -126,12 +201,14 @@ void __stdcall cloths_update(real elapsed)
 	while (index != NONE)
 	{
 		long slot = index & 0xffff;
+		// Keep the reference to the pointer for the original compiler.
 		s_surface_record *const &record = surface_record(index);
-		record->unknown_c = 0.0f;
+		record->unknown0c = 0.0f;
 		cloth_solve_links(index);
 		cloth_move_vertices(index);
 		cloth_update_normals(index);
 		cloth_delete_if_owner_dead(index);
+		// Keep the iterator restart case even though the loop excludes NONE.
 		long next = index == NONE ? 0 : slot + 1;
 		index = data_datum_index(g_cloths, data_find_index(g_cloths, next));
 	}
@@ -150,7 +227,7 @@ long __stdcall cloth_new(long tag_index, long object_index)
 			s_surface_record *record = surface_record(result);
 			record->tag_index = tag_index;
 			record->object_index = object_index;
-			record->unknown_c = 0.0f;
+			record->unknown0c = 0.0f;
 			if (!cloth_place_on_object(object_index, result))
 			{
 				record_pool_release(g_cloths, result);
@@ -168,10 +245,11 @@ void cloth_delete_if_owner_dead(long index)
 	long object_index = surface_record(index)->object_index;
 	if (object_index != NONE)
 	{
-		s_surface_object_header *header = surface_object_header(object_index);
-		s_object_common_datum *object = (s_object_common_datum *)header->object;
-		if (!header->object_type && TEST_FIELD_BIT(((s_surface_object_flags *)object)->body_depleted) &&
-			(real)(g_game_time_globals->game_time - object->last_active_time) * g_game_time_globals->seconds_per_tick > 10.0f)
+		s_object_header_datum *header = surface_object_header(object_index);
+		s_object_common_datum *object = header->object;
+		if (header->type == _object_kind_biped && TEST_FIELD_BIT(object->body_depleted) &&
+			(real)(g_game_time_globals->game_time - object->last_active_time) * g_game_time_globals->seconds_per_tick >
+				k_cloth_owner_inactive_seconds)
 			object_widget_delete(object_index, index);
 	}
 }
@@ -186,41 +264,46 @@ bool cloth_is_visible(long index)
 	while (object_index != NONE)
 	{
 		root = object_index;
-		object_index = *(long *)(surface_object_header(object_index)->object + 0x14);
+		object_index = surface_object_header(object_index)->object->parent_index;
 	}
-	s_surface_object_header *header = surface_object_header(root);
-	if (!header->object_type && g_render_view_storage.view_context.local_user != NONE && camera_get_view_type(g_render_view_storage.view_context.local_user) == 0)
+	s_object_header_datum *header = surface_object_header(root);
+	if (header->type == _object_kind_biped && g_render_view_storage.view_context.local_user != NONE &&
+		camera_get_view_type(g_render_view_storage.view_context.local_user) == _camera_view_first_person)
 	{
-		s_unit_record *object = (s_unit_record *)header->object;
-		if (player_get_index(g_render_view_storage.view_context.local_user) == object->controlling_player)
+		s_unit_record *unit = (s_unit_record *)header->object;
+		if (player_get_index(g_render_view_storage.view_context.local_user) == unit->controlling_player)
 			result = false;
 	}
 	return result;
 }
 
 // Sorts up to six markers along one axis and pairs them with vertices in the first column.
-// Returns false if there are no markers. The original stores marker index zero for the fifth
-// and sixth markers in the original order, so both follow the first marker.
+// The last two entries of order default to zero, so markers five and six follow the first marker.
 // @retail 0x1171a0
 bool cloth_choose_attachments(long index)
 {
 	s_surface_record *record = surface_record(index);
 	s_surface_definition *definition = surface_definition(record);
-	s_object_marker markers[6];
-	long order[6] = {0, 1, 2, 3};
+	s_object_marker markers[k_cloth_attachment_limit];
+	long order[k_cloth_attachment_limit] = {0, 1, 2, 3};
 	long marker_name = definition->marker_name;
 	long object_index = record->object_index;
-	record->attachment_count = object_find_markers(object_index, marker_name, markers, 6, false);
-	long axis = 2;
-	if (definition->flags & 2) axis = 0;
+	record->attachment_count = object_find_markers(object_index, marker_name, markers, k_cloth_attachment_limit, false);
+	long axis = _axis_z;
+	if (definition->flags & k_cloth_sort_markers_along_x_flag)
+		axis = _axis_x;
 	for (long i = 0; i < record->attachment_count; ++i)
 	{
 		for (long j = i + 1; j < record->attachment_count; ++j)
 		{
 			if (markers[i].matrix.position.n[axis] > markers[j].matrix.position.n[axis])
 			{
-				s_object_marker temporary = markers[i]; markers[i] = markers[j]; markers[j] = temporary;
-				long swap = order[i]; order[i] = order[j]; order[j] = swap;
+				s_object_marker saved_marker = markers[i];
+				markers[i] = markers[j];
+				markers[j] = saved_marker;
+				long saved_index = order[i];
+				order[i] = order[j];
+				order[j] = saved_index;
 			}
 		}
 	}
@@ -231,9 +314,12 @@ bool cloth_choose_attachments(long index)
 		{
 			s_surface_attachment *attachment = &record->attachments[i];
 			long vertex;
-			if (i == 0) vertex = 0;
-			else if (i == record->attachment_count - 1) vertex = (definition->rows - 1) * definition->columns;
-			else vertex = (long)(ceil(i * step) * definition->columns);
+			if (i == 0)
+				vertex = 0;
+			else if (i == record->attachment_count - 1)
+				vertex = (definition->rows - 1) * definition->columns;
+			else
+				vertex = (long)(ceil(i * step) * definition->columns);
 			attachment->marker = (short)order[i];
 			attachment->vertex = (short)vertex;
 		}
@@ -250,7 +336,7 @@ bool cloth_place_on_object(long object_index, long index)
 	bool result = cloth_choose_attachments(index);
 	if (result)
 	{
-		s_object_common_datum *object = (s_object_common_datum *)surface_object_header(object_index)->object;
+		s_object_common_datum *object = surface_object_header(object_index)->object;
 		point3f origin = object->bounds_center;
 		for (long i = 0; i < definition->vertex_count; ++i)
 		{
@@ -261,7 +347,8 @@ bool cloth_place_on_object(long object_index, long index)
 			vertex->position.z = source->z + origin.z;
 			record->pinned[i >> 5] &= ~(1 << (i & 31));
 		}
-		for (long iteration = 0; iteration < 5; ++iteration) cloth_solve_links(index);
+		for (long iteration = 0; iteration < k_cloth_settling_steps; ++iteration)
+			cloth_solve_links(index);
 	}
 	return result;
 }
@@ -273,25 +360,26 @@ void cloth_update_normals(long index)
 {
 	s_surface_record *record = surface_record(index);
 	s_surface_definition *definition = surface_definition(record);
-	for (long i = 0; i < definition->triangle_index_count; i += 3)
+	for (long i = 0; i < definition->triangle_index_count; i += k_triangle_vertex_count)
 	{
 		short a_index = definition->triangle_indices[i];
-		short b_index = definition->triangle_indices[i+1];
-		short c_index = definition->triangle_indices[i+2];
-		s_surface_vertex *a = &record->vertices[a_index];
-		s_surface_vertex *b = &record->vertices[b_index];
-		s_surface_vertex *c = &record->vertices[c_index];
-		vector3f v, u, normal;
-		vector3d_from_points3d(&a->position, &b->position, &v);
-		vector3d_from_points3d(&a->position, &c->position, &u);
-		cross3f(&v, &u, &normal);
+		short b_index = definition->triangle_indices[i + 1];
+		short c_index = definition->triangle_indices[i + 2];
+		s_surface_vertex *first = &record->vertices[a_index];
+		s_surface_vertex *second = &record->vertices[b_index];
+		s_surface_vertex *third = &record->vertices[c_index];
+		vector3f edge_ab, edge_ac, normal;
+		vector3d_from_points3d(&first->position, &second->position, &edge_ab);
+		vector3d_from_points3d(&first->position, &third->position, &edge_ac);
+		cross3f(&edge_ab, &edge_ac, &normal);
 		real length = normalize3d(&normal);   // Written this way to match the original's code.
-		vector3f_add(&a->normal, &normal, &a->normal);
-		vector3f_add(&b->normal, &normal, &b->normal);
-		vector3f_add(&c->normal, &normal, &c->normal);
+		vector3f_add(&first->normal, &normal, &first->normal);
+		vector3f_add(&second->normal, &normal, &second->normal);
+		vector3f_add(&third->normal, &normal, &third->normal);
 	}
 	for (long i = 0; i < definition->vertex_count; ++i)
-		if (normalize3d(&record->vertices[i].normal) == 0.0f) record->vertices[i].normal = *g_real_math_forward3d;
+		if (normalize3d(&record->vertices[i].normal) == 0.0f)
+			record->vertices[i].normal = *g_real_math_forward3d;
 }
 
 // Restores link lengths in 1 to 15 passes, with more passes at higher speeds. A free endpoint
@@ -303,42 +391,54 @@ void __stdcall cloth_solve_links(long index)
 	s_surface_record *record = surface_record(index);
 	s_surface_definition *definition = surface_definition(record);
 	cloth_follow_object(index);
-	long iterations = (long)((real)definition->iterations + record->speed * 3.0f);
-	if (iterations < 1) iterations = 1;
-	else if (iterations > 15) iterations = 15;
+	long iterations = (long)((real)definition->iterations + record->speed * k_cloth_passes_per_unit_speed);
+	if (iterations < k_cloth_minimum_passes)
+		iterations = k_cloth_minimum_passes;
+	else if (iterations > k_cloth_maximum_passes)
+		iterations = k_cloth_maximum_passes;
 	for (long iteration = 0; iteration < iterations; ++iteration)
 	{
 		for (long i = 0; i < definition->link_count; ++i)
 		{
 			s_surface_link *link = &definition->links[i];
-			short first_index = link->a;
-			short second_index = link->b;
-			point3f *a = &record->vertices[first_index].position;
-			point3f *b = &record->vertices[second_index].position;
-			real rest_squared = link->length*link->length;
+			short first_index = link->first_vertex;
+			short second_index = link->second_vertex;
+			point3f *first = &record->vertices[first_index].position;
+			point3f *second = &record->vertices[second_index].position;
+			real rest_squared = link->length * link->length;
 			vector3f delta;
-			vector3d_from_points3d(a, b, &delta);
+			vector3d_from_points3d(first, second, &delta);
 			real delta_i = delta.i, delta_j = delta.j;
-			real squared = dot3f(&delta, &delta);
+			real length_squared = dot3f(&delta, &delta);
+
 			// Shifting the bits and adjusting the exponent approximates the square root.
-			long bits = (*(long *)&squared >> 1) + 0x1fc00000;
-			real length = *(real *)&bits;
-			if (length < 0.0001f) length = 0.0001f;
+			long length_bits = (*(long *)&length_squared >> 1) + k_square_root_exponent_bias;
+			real length = *(real *)&length_bits;
+			if (length < k_cloth_length_epsilon)
+				length = k_cloth_length_epsilon;
 			real inverse = 1.0f / length;
-			vector3f direction = { delta_i*inverse, delta_j*inverse, delta.k*inverse };
-			length = (rest_squared / (length*length + rest_squared) - 0.5f) * length;
+			vector3f direction = { delta_i * inverse, delta_j * inverse, delta.k * inverse };
+			length = (rest_squared / (length * length + rest_squared) - 0.5f) * length;
 			vector3f_scale(&direction, length, &direction);
-			if (!bit_vector_test(record->pinned, link->a))
+
+			// A pinned endpoint leaves its partner to take the whole correction.
+			if (!bit_vector_test(record->pinned, link->first_vertex))
 			{
-				vector3f_add_scaled((vector3f *)a, &direction, -1.0f, (vector3f *)a);
-				if (bit_vector_test(record->pinned, link->b)) vector3f_add_scaled((vector3f *)a, &direction, -1.0f, (vector3f *)a);
+				vector3f_add_scaled((vector3f *)first, &direction, -1.0f, (vector3f *)first);
+				if (bit_vector_test(record->pinned, link->second_vertex))
+					vector3f_add_scaled((vector3f *)first, &direction, -1.0f, (vector3f *)first);
 			}
-			if (!bit_vector_test(record->pinned, link->b))
+			if (!bit_vector_test(record->pinned, link->second_vertex))
 			{
-				vector3f_add((vector3f *)b, &direction, (vector3f *)b);
-				if (bit_vector_test(record->pinned, link->a)) vector3f_add((vector3f *)b, &direction, (vector3f *)b);
+				vector3f_add((vector3f *)second, &direction, (vector3f *)second);
+				if (bit_vector_test(record->pinned, link->first_vertex))
+					vector3f_add((vector3f *)second, &direction, (vector3f *)second);
 			}
-			if (fabs(length) > 2.0f) { cloth_reset_to_rest_shape(index); --iteration; }
+			if (fabs(length) > k_cloth_maximum_link_correction)
+			{
+				cloth_reset_to_rest_shape(index);
+				--iteration;
+			}
 		}
 		cloth_follow_object(index);
 	}
@@ -351,13 +451,15 @@ void cloth_follow_object(long index)
 {
 	s_surface_record *record = surface_record(index);
 	s_surface_definition *definition = surface_definition(record);
-	s_object_common_datum *object = (s_object_common_datum *)surface_object_header(record->object_index)->object;
+	s_object_common_datum *object = surface_object_header(record->object_index)->object;
 	point3f origin = object->bounds_center;
 	vector3f delta;
 	vector3d_from_points3d(&origin, &record->origin, &delta);
-	if (length_sq3f(&delta) > 0.1600000113248825f)
+	if (length_sq3f(&delta) > k_cloth_jump_distance_squared)
 	{
-		delta.i = origin.x-record->origin.x; delta.j = origin.y-record->origin.y; delta.k = origin.z-record->origin.z;
+		delta.i = origin.x - record->origin.x;
+		delta.j = origin.y - record->origin.y;
+		delta.k = origin.z - record->origin.z;
 		for (long i = 0; i < definition->vertex_count; ++i)
 		{
 			record->vertices[i].position.x += delta.i;
@@ -369,13 +471,14 @@ void cloth_follow_object(long index)
 	vector3f velocity;
 	object_root_read_velocities(record->object_index, &velocity, NULL);
 	record->origin = origin;
-	record->speed = (real)sqrt(velocity.i*velocity.i + (velocity.j*velocity.j + velocity.k*velocity.k));
+	record->speed = (real)sqrt(velocity.i * velocity.i + (velocity.j * velocity.j + velocity.k * velocity.k));
 	for (long i = 0; i < record->attachment_count; ++i)
 	{
-		s_object_marker markers[6];
+		// Each pin makes its own marker query, even when two pins use the same marker.
+		s_object_marker markers[k_cloth_attachment_limit];
 		long marker_name = definition->marker_name;
 		long object_index = record->object_index;
-		if (object_find_markers(object_index, marker_name, markers, 6, false) > 0)
+		if (object_find_markers(object_index, marker_name, markers, k_cloth_attachment_limit, false) > 0)
 		{
 			s_surface_attachment *attachment = &record->attachments[i];
 			record->vertices[attachment->vertex].position = markers[attachment->marker].matrix.position;
@@ -391,13 +494,17 @@ void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angl
 	real limit = (real)cos(angle);
 	real magnitude = (real)fabs(input->k);
 	*output = *input;
-	if (magnitude > limit) output->k = input->k < 0.0f ? -limit : limit;
-	if (fabs(output->i) < 0.01f && fabs(output->j) < 0.01f || fabs(surface_normalize_horizontal(output)) < 0.0001f)
+	if (magnitude > limit)
+		output->k = input->k < 0.0f ? -limit : limit;
+	if (fabs(output->i) < k_wind_horizontal_epsilon && fabs(output->j) < k_wind_horizontal_epsilon ||
+		fabs(surface_normalize_horizontal(output)) < k_cloth_length_epsilon)
 	{
-		output->i = 1.0f; output->j = 0.0f;
+		output->i = 1.0f;
+		output->j = 0.0f;
 	}
+	// Keep the second normalization after the fallback for near-vertical inputs.
 	surface_normalize_horizontal(output);
-	real horizontal = (real)sqrt(1.0f - output->k*output->k);
+	real horizontal = (real)sqrt(1.0f - output->k * output->k);
 	output->i *= horizontal;
 	output->j *= horizontal;
 }
@@ -411,11 +518,12 @@ void cloth_get_wind(long index, vector3f *wind)
 	s_surface_definition *definition = surface_definition(surface_record(index));
 	real time = (real)game_time_clock_tick_count() * g_game_time_globals->ticks_per_second;
 	real fraction = random_next_real(&g_random_seeds->seed, NULL, 0);
-	real angle = fraction * (real)cos(time * 0.005f) * (real)cos(time * 0.005f) * 0.15f;
+	real angle = fraction * (real)cos(time * k_wind_turn_rate) * (real)cos(time * k_wind_turn_rate) * k_wind_maximum_turn;
 	if (!g_cloth_wind_direction_initialized)
 	{
-		g_cloth_wind_direction = g_random_unit_vector_table[random_index(&g_random_seeds->seed, 1026)];
-		if (!(fabs(vector3f_normalize_get_length(&g_cloth_wind_direction)) < 0.0001f)) g_cloth_wind_direction_initialized = true;
+		g_cloth_wind_direction = g_random_unit_vector_table[random_index(&g_random_seeds->seed, k_random_unit_vector_count)];
+		if (!(fabs(vector3f_normalize_get_length(&g_cloth_wind_direction)) < k_cloth_length_epsilon))
+			g_cloth_wind_direction_initialized = true;
 	}
 	if ((long)g_render_frame_number > g_cloth_wind_last_frame)
 	{
@@ -434,16 +542,23 @@ void cloth_get_wind(long index, vector3f *wind)
 		g_cloth_wind_direction.i = g_cloth_wind_direction.i * cosine + projection * axis.i - cross_i * sine;
 		g_cloth_wind_direction.j = g_cloth_wind_direction.j * cosine + projection * unit->j - cross_j * sine;
 		g_cloth_wind_direction.k = g_cloth_wind_direction.k * cosine + projection * unit->k - cross_k * sine;
-		vector3f_limit_steepness(&g_cloth_wind_direction, &g_cloth_wind_direction, 0.34906584f);
+		vector3f_limit_steepness(&g_cloth_wind_direction, &g_cloth_wind_direction, k_wind_angle_from_vertical);
 		/* Read this way to match the original's code. */
 		g_cloth_wind_last_frame = *(dword const *)&g_render_frame_number;
 	}
-	real wave = (real)((cos((real)(time * 0.001)) * cos(time * 0.0006f) + (real)sin((real)(time * 0.005))) * cos(time * 0.0001f)) * 0.01f;
-	g_cloth_wind_strength += wave * 0.3f;
-	if (g_cloth_wind_strength < -0.1f) g_cloth_wind_strength = -0.1f;
-	else if (g_cloth_wind_strength > 0.1f) g_cloth_wind_strength = 0.1f;
-	double strength = (fabs(g_cloth_wind_strength) + 0.0075f) * definition->wind_scale * 0.08000000566244125f;
-	wind->i = (real)(g_cloth_wind_direction.i * strength); wind->j = (real)(g_cloth_wind_direction.j * strength); wind->k = (real)(g_cloth_wind_direction.k * strength);
+
+	// Each cloth changes the shared strength, even if another cloth turned the wind this frame.
+	real wave = (real)((cos((real)(time * k_wind_wave_rate)) * cos(time * k_wind_wave_modulation_rate) +
+		(real)sin((real)(time * k_wind_sine_rate))) * cos(time * k_wind_envelope_rate)) * k_wind_wave_amplitude;
+	g_cloth_wind_strength += wave * k_wind_response;
+	if (g_cloth_wind_strength < -k_wind_strength_limit)
+		g_cloth_wind_strength = -k_wind_strength_limit;
+	else if (g_cloth_wind_strength > k_wind_strength_limit)
+		g_cloth_wind_strength = k_wind_strength_limit;
+	double strength = (fabs(g_cloth_wind_strength) + k_wind_base_strength) * definition->wind_scale * k_cloth_wind_scale;
+	wind->i = (real)(g_cloth_wind_direction.i * strength);
+	wind->j = (real)(g_cloth_wind_direction.j * strength);
+	wind->k = (real)(g_cloth_wind_direction.k * strength);
 }
 
 // Moves the loose vertices of a cloth by their own speed, less the damping, by gravity and by the wind.
@@ -457,28 +572,42 @@ void cloth_move_vertices(long index)
 	s_surface_vertex *vertex;
 	vector3f wind;
 	cloth_get_wind(index, &wind);
-	if (record->speed < 1.5f)
+	if (record->speed < k_cloth_motion_speed_limit)
 	{
 		vector3f acceleration = *g_real_math_zero_vector3d;
-		real gravity = definition->gravity * -3.2086613178253174f;
+		real gravity = definition->gravity * k_cloth_gravity;
 		real current_weight = 2.0f - definition->damping;
 		real previous_weight = 1.0f - definition->damping;
-		acceleration.k += gravity / (real)g_game_time_globals->ticks_per_second * 0.03125f;
+		acceleration.k += gravity / (real)g_game_time_globals->ticks_per_second * k_cloth_gravity_step;
 		for (long i = 0; i < definition->vertex_count; ++i)
 		{
 			vector3f force = wind;
 			if (!bit_vector_test(record->pinned, i))
 			{
 				vertex = &record->vertices[i];
+
+				// Carry forward the damped motion and apply gravity.
 				point3f position = vertex->position;
 				point3f previous = vertex->previous;
-				position.x *= current_weight; position.y *= current_weight; position.z *= current_weight;
-				previous.x *= previous_weight; previous.y *= previous_weight; previous.z *= previous_weight;
-				position.x = position.x - previous.x; position.y = position.y - previous.y; position.z = position.z - previous.z;
-				position.x = acceleration.i + position.x; position.y = acceleration.j + position.y; position.z = acceleration.k + position.z;
-				real dot = vertex->normal.j*force.j + vertex->normal.k*force.k + vertex->normal.i*force.i;
+				position.x *= current_weight;
+				position.y *= current_weight;
+				position.z *= current_weight;
+				previous.x *= previous_weight;
+				previous.y *= previous_weight;
+				previous.z *= previous_weight;
+				position.x = position.x - previous.x;
+				position.y = position.y - previous.y;
+				position.z = position.z - previous.z;
+				position.x = acceleration.i + position.x;
+				position.y = acceleration.j + position.y;
+				position.z = acceleration.k + position.z;
+
+				// Remove the drag fraction of the wind parallel to the cloth.
+				real dot = vertex->normal.j * force.j + vertex->normal.k * force.k + vertex->normal.i * force.i;
 				vector3f projected;
-				projected.i = vertex->normal.i*dot; projected.k = vertex->normal.k*dot; projected.j = vertex->normal.j*dot;
+				projected.i = vertex->normal.i * dot;
+				projected.k = vertex->normal.k * dot;
+				projected.j = vertex->normal.j * dot;
 				vector3f tangent;
 				vector3d_from_points3d((point3f *)&projected, (point3f *)&force, &tangent);
 				vector3f_scale(&tangent, definition->tangent_drag, &tangent);
@@ -489,10 +618,13 @@ void cloth_move_vertices(long index)
 			}
 		}
 	}
-	else for (long i = 0; i < definition->vertex_count; ++i)
+	else
 	{
-		vertex = &record->vertices[i];
-		vertex->previous = vertex->position;
+		for (long i = 0; i < definition->vertex_count; ++i)
+		{
+			vertex = &record->vertices[i];
+			vertex->previous = vertex->position;
+		}
 	}
 }
 
@@ -514,82 +646,83 @@ void __stdcall cloth_reset_to_rest_shape(long index)
 	cloth_follow_object(index);
 }
 
-#include "flexible_surface_calls.h"
-#include "shader_cache.h"
 byte *g_render_globals_definition;
 
-/* c_particle_tag_interface (effects.h), of which only particle_get_material_parameters is used here. It gives
-   for a particle what the tag of another material points to at +0x24. */
-class c_surface_reference_view
+static inline byte *surface_tag(long index)
 {
-public:
- virtual void slot0() = 0; virtual void slot1() = 0;
- virtual void slot2() = 0; virtual void slot3() = 0;
- virtual void slot4() = 0; virtual void slot5() = 0;
- virtual void slot6() = 0; virtual void slot7() = 0;
- virtual void slot8() = 0; virtual void slot9() = 0;
- virtual byte *reference() = 0;
-};
+	return g_tag_instances[index & 0xffff].bytes;
+}
 
-static inline byte *surface_tag(long index) { return g_tag_instances[index & 0xffff].bytes; }
-static inline byte *surface_pointer(byte *base, long offset) { return *(byte **)(base + offset); }
-
-// Draws both sides of a cloth with one pass of its material, the back with the normals turned around. A cloth
-// without a material uses the default one of the globals. The two tag groups tested are those of the
-// particles.
+// Draw both sides of the cloth with one pass of its material or the default material.
 // @retail 0x116b00
-void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long variant, long pass, long index, void *context)
+void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long stage, long pass, long index, void *sort_record)
 {
-	if (!cloth_is_visible(index)) return;
+	if (!cloth_is_visible(index))
+		return;
+
+	// Use the owner's lighting and the variant chosen when the cloth was queued.
 	s_surface_record *record = surface_record(index);
 	s_surface_definition *definition = surface_definition(record);
 	long object_index = record->object_index;
 	void *lighting = NULL;
 	long lighting_index = object_cached_state_acquire(object_index);
 	if (lighting_index != NONE)
-		lighting = g_object_lighting_cache_pool->data + (lighting_index & 0xffff)*0x100 + 0x44;
+		lighting = &OBJECT_RENDER_STATE_AT(lighting_index)->inputs;
 	shader_inputs_set_context(lighting);
 	vertex_compression_set_constants(0, 0);
-	material_pass_select(tag_index, group, ((byte *)context)[4], variant, pass);
+	material_pass_select(tag_index, group, ((s_sorted_draw_record_view *)sort_record)->variant, stage, pass);
+
+	// Particle tags supply the same material data through their interface.
 	long material_index = tag_index == NONE ? render_globals_get()->default_material.tag_index : tag_index;
-	byte *reference;
-	dword kind = *(dword *)&g_tag_instances[(short)material_index];
+	s_material_shader_data const *reference;
+	dword kind = *(dword *)g_tag_instances[(short)material_index].group_and_index;
 	if (kind == _tag_code_particle_model || kind == _tag_code_particle)
 	{
 		c_particle_tag_interface *provider = particle_get_tag_interface(material_index);
-		reference = ((c_surface_reference_view *)provider)->reference();
+		reference = (s_material_shader_data const *)provider->shader_reference();
 	}
-	else reference = surface_pointer(surface_tag(material_index), 0x24);
-	byte *groups = surface_pointer(surface_tag(*(long *)reference), 0x5c);
-	long group_offset = *(word *)(surface_pointer(groups, 4) + group*10) & 0x1ff;
-	long variant_offset = *(word *)(surface_pointer(groups, 0xc) + (group_offset+variant)*2) & 0x1ff;
-	long shader_index = *(long *)(surface_pointer(groups, 0x14) + (variant_offset+pass)*10 + 4);
-	byte *shader = surface_pointer(surface_pointer(surface_tag(shader_index), 0x20), 4);
-	byte *attributes = surface_pointer(surface_tag(*(long *)(shader + 0x100)), 8);
-	long normal = vertex_input_index(attributes, 4);
-	long tangent = vertex_input_index(attributes, 5);
-	long binormal = vertex_input_index(attributes, 6);
-	long uv = vertex_input_index(attributes, 3);
+	else
+		reference = ((s_material_shader *)surface_tag(material_index))->data;
+
+	// Look up the inputs in the first variant even when the selected variant differs.
+	s_shader_pass_tables *tables = ((s_material_shader_template *)surface_tag(reference->template_index))->tables;
+	long first_stage = SHADER_RANGE_FIRST(tables->groups[group].stage_range);
+	// Byte strides keep each index sum ahead of the table load.
+	long first_pass = SHADER_RANGE_FIRST(*TABLE_ENTRY(word, tables->stage_ranges, first_stage + stage));
+	long pass_tag = TABLE_ENTRY(s_shader_pass_entry, tables->passes, first_pass + pass)->pass_tag;
+	s_shader_pass_program_view *variants = ((s_shader_pass_tag *)surface_tag(pass_tag))->definition->variants;
+	byte *attributes = (byte *)((s_shader_tag *)surface_tag(variants[0].program))->entries;
+	long normal = vertex_input_index(attributes, _vertex_input_type_normal);
+	long tangent = vertex_input_index(attributes, _vertex_input_type_tangent);
+	long binormal = vertex_input_index(attributes, _vertex_input_type_binormal);
+	long uv = vertex_input_index(attributes, _vertex_input_type_texture_coordinates);
+
+	// Reverse the winding test, tangent and normal for the back of the strip.
 	DWORD old_cull;
 	D3DDevice_GetRenderState(D3DRS_CULLMODE, &old_cull);
-	select_immediate_descriptor(59);
+	select_immediate_descriptor(_cloth_vertex_format);
 	vertex_shader_apply(g_shader_storage.binding_cache);
 	texture_stages_apply();
-	for (long side = 0; side < 2; ++side)
+	for (long side = 0; side < k_cloth_side_count; ++side)
 	{
-		real sign = (real)(side == 0 ? 1 : -1);
-		D3DDevice_SetRenderState(D3DRS_CULLMODE, side == 0 ? D3DCULL_CCW : D3DCULL_CW);
-		if (tangent != NONE) D3DDevice_SetVertexData4f(tangent, g_real_math_left3d->i*sign, g_real_math_left3d->j*sign, g_real_math_left3d->k*sign, 1.0f);
-		if (binormal != NONE) D3DDevice_SetVertexData4f(binormal, g_real_math_forward3d->i, g_real_math_forward3d->j, g_real_math_forward3d->k, 1.0f);
+		real sign = (real)(side == _cloth_front ? 1 : -1);
+		D3DDevice_SetRenderState(D3DRS_CULLMODE, side == _cloth_front ? D3DCULL_CCW : D3DCULL_CW);
+		if (tangent != NONE)
+			D3DDevice_SetVertexData4f(tangent, g_real_math_left3d->i * sign, g_real_math_left3d->j * sign,
+				g_real_math_left3d->k * sign, 1.0f);
+		if (binormal != NONE)
+			D3DDevice_SetVertexData4f(binormal, g_real_math_forward3d->i, g_real_math_forward3d->j, g_real_math_forward3d->k, 1.0f);
 		D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
 		for (long i = 0; i < definition->strip_index_count; ++i)
 		{
 			short vertex_index = definition->strip_indices[i];
 			s_surface_rest_vertex *rest = &definition->vertices[vertex_index];
 			s_surface_vertex *vertex = &record->vertices[vertex_index];
-			if (normal != NONE) D3DDevice_SetVertexData4f(normal, vertex->normal.i*sign, vertex->normal.j*sign, vertex->normal.k*sign, 1.0f);
-			if (uv != NONE) D3DDevice_SetVertexData2f(uv, rest->u, rest->v);
-			D3DDevice_SetVertexData4f(0, vertex->position.x, vertex->position.y, vertex->position.z, 1.0f);
+			if (normal != NONE)
+				D3DDevice_SetVertexData4f(normal, vertex->normal.i * sign, vertex->normal.j * sign, vertex->normal.k * sign, 1.0f);
+			if (uv != NONE)
+				D3DDevice_SetVertexData2f(uv, rest->u, rest->v);
+			D3DDevice_SetVertexData4f(k_vertex_attribute_position, vertex->position.x, vertex->position.y, vertex->position.z, 1.0f);
 		}
 		D3DDevice_End();
 	}

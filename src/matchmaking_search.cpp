@@ -15,114 +15,109 @@
 #include "network_session_host_and_peers.h"
 #include "online_session_search.h"
 
-struct s_session_search;
-struct s_search_team_identity;
+/* The session a search has chosen, with the median round-trip time to its host. */
 struct s_search_session
 {
-	long kind;
+	long uses_local_key;
 	XNKID id;
 	XNKEY key;
 	XNADDR address;
-	long value;
+	long median_round_trip_time;
 };
 
-// Progress includes the current and last search steps, the number of sessions found (n)
-// and the total number of public players in those sessions (users).
-void session_search_get_progress(s_session_search *search, long *step, long *end, long *n, long *users);
-
-bool __stdcall network_session_join(c_network_game_session *session, long network_mode, long use_lan,
-	const XNKID *session_id, const XNKEY *session_key, const s_session_member_identity *host,
-	long player_count, const dword *identities, const long *levels, const long *ratings,
-	bool reserve, long timeout, const s_session_id *party_id, const void *details);
+// Progress includes the current and last search steps, the number of sessions found and the total
+// number of public players in them.
+void session_search_get_progress(s_session_search *search, long *step, long *last_step, long *session_count, long *player_count);
 
 // Once the previous match closes, the host asks the first qualifying session to reserve places.
-// A timeout or a finished search with no selection sends the party back to the choice of hosting or joining.
+// A timeout or a finished search with no selection sends the party back to the choice of hosting or
+// searching.
 // @retail 0x70ea0
 bool matchmaking_update_search(c_session_state_matchmaking *state)
 {
-	c_network_game_session *session = state->owner->session_a;
-	c_network_game_session *other = state->owner->session_b;
+	c_network_game_session *party = state->owner->party_session;
+	c_network_game_session *match = state->owner->match_session;
 	bool result = false;
 	matchmaking_leave_match_session(state);
-	if (session->is_session_host())
+	if (party->is_session_host())
 	{
-		if (session->session_mode != 7)
+		if (party->session_mode != _network_session_mode_matchmaking_search)
 			goto done;
-		s_matchmaking_player_values const *players = (s_matchmaking_player_values const *)state;
+		s_matchmaking_setup const *setup = (s_matchmaking_setup const *)state;
 		s_session_search *search = (s_session_search *)&state->is_search_active;
 		if (!state->is_search_active)
 		{
-			const s_search_team_identity *common;
-			if (players->common_found)
-				common = (const s_search_team_identity *)players->common;
+			const s_search_team_identity *group_id;
+			if (setup->has_common_group)
+				group_id = (const s_search_team_identity *)setup->common_group_id;
 			else
-				common = NULL;
-			session_search_start(search, players->selected,
-				players->player_count, players->average,
-				players->maximum, players->minimum,
-				players->first, players->second,
-				common, network_session_get_language(session));
+				group_id = NULL;
+			session_search_start(search, setup->hopper_index,
+				setup->player_count, setup->average_level,
+				setup->maximum_level, setup->minimum_level,
+				setup->host_downstream_bandwidth, setup->host_upstream_bandwidth,
+				group_id, network_session_get_language(party));
 		}
-		if (state->is_search_active && !other->state)
+		if (state->is_search_active && !match->state)
 		{
-			s_search_session *selected = (s_search_session *)((byte *)state + 0xa20);
+			s_search_session *selected = (s_search_session *)state->selected_session;
 			if (session_search_select(search, selected))
 			{
-				s_session_join_destination snapshot;
-				snapshot.uses_local_key = selected->kind;
-				memcpy(snapshot.session_id, (byte *)state + 0xa24, sizeof(selected->id));
-				memcpy(snapshot.session_key, (byte *)state + 0xa2c, sizeof(selected->key));
-				memcpy(snapshot.host_address, (byte *)state + 0xa3c, sizeof(selected->address));
-				snapshot.network_mode = 2;
-				if (network_session_host_set_join_destination(session, (const s_session_join_destination *)&snapshot))
+				s_session_join_destination destination;
+				destination.uses_local_key = selected->uses_local_key;
+				memcpy(destination.session_id, &((s_search_session *)state->selected_session)->id, sizeof(selected->id));
+				memcpy(destination.session_key, &((s_search_session *)state->selected_session)->key, sizeof(selected->key));
+				memcpy(destination.host_address, &((s_search_session *)state->selected_session)->address, sizeof(selected->address));
+				destination.network_mode = _network_session_type_online;
+				if (network_session_host_set_join_destination(party, (const s_session_join_destination *)&destination))
 				{
-					s_matchmaking_join_details data;
-					memset(&data, 0, sizeof(data));
-					data.average_level = players->average;
-					data.maximum_level = players->maximum;
-					data.minimum_level = players->minimum;
-					data.join_type = 2;
-					data.host_downstream_bandwidth = players->first;
-					data.host_upstream_bandwidth = players->second;
-					data.median_round_trip_time = *(long *)((byte *)state + 0xa60);
+					s_matchmaking_join_details details;
+					memset(&details, 0, sizeof(details));
+					details.average_level = setup->average_level;
+					details.maximum_level = setup->maximum_level;
+					details.minimum_level = setup->minimum_level;
+					details.join_type = _join_type_matchmaking;
+					details.host_downstream_bandwidth = setup->host_downstream_bandwidth;
+					details.host_upstream_bandwidth = setup->host_upstream_bandwidth;
+					details.median_round_trip_time = ((s_search_session *)state->selected_session)->median_round_trip_time;
 					// The request uses seconds and the timeout uses milliseconds.
-					data.search_time = (long)time(NULL) - state->search_epoch_time;
-					memcpy(data.common_group_id, players->common, sizeof(data.common_group_id));
-					s_session_id id = *network_session_get_id(session);
-					if (network_session_join(other, 2, snapshot.uses_local_key,
-						(const XNKID *)snapshot.session_id, (const XNKEY *)snapshot.session_key,
-						(const s_session_member_identity *)snapshot.host_address,
-						players->player_count, (const dword *)players->player_identities,
-						players->ranks, players->values,
-						true, NONE, &id, &data))
-						network_session_set_mode(session, 8);
+					details.search_time = (long)time(NULL) - state->search_epoch_time;
+					memcpy(details.common_group_id, setup->common_group_id, sizeof(details.common_group_id));
+					s_session_id party_id = *network_session_get_id(party);
+					if (network_session_join(match, _network_session_type_online, destination.uses_local_key,
+						(const XNKID *)destination.session_id, (const XNKEY *)destination.session_key,
+						(const s_session_member_identity *)destination.host_address,
+						setup->player_count, setup->player_identities,
+						setup->hopper_levels, setup->hopper_ratings,
+						true, NONE, &party_id, &details))
+						network_session_set_mode(party, _network_session_mode_matchmaking_joining);
 					else
-						state->mode = 9;
+						state->status = _matchmaking_status_join_failed;
 				}
 				else
-					state->mode = 8;
+					state->status = _matchmaking_status_no_destination;
 				result = true;
 			}
-			// State 1 keeps searching. State 0 ends the search. Other states abort matchmaking.
-			else if (*(long *)((byte *)state + 0x984) != 1)
+			// A search that has ended gives the party its choice again. A failed one ends matchmaking.
+			else if (state->search_state != _session_search_state_running)
 			{
-				if (*(long *)((byte *)state + 0x984) == 0)
-					network_session_set_mode(session, 6);
+				if (state->search_state == _session_search_state_ended)
+					network_session_set_mode(party, _network_session_mode_matchmaking_role_choice);
 				else
-					state->mode = 15;
+					state->status = _matchmaking_status_search_failed;
 				result = true;
 			}
 		}
 	}
-	if (session->session_mode == 7)
+	if (party->session_mode == _network_session_mode_matchmaking_search)
 	{
-		if (session->is_session_host())
+		if (party->is_session_host())
 		{
 			long start = state->search_start_time;
 			long now = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
-			if (now - start > ((s_session_state_matchmaking_view *)state)->extra_search_time + g_network_configuration.base_search_time)
+			if (now - start > state->extra_search_time + g_network_configuration.base_search_time)
 			{
-				network_session_set_mode(session, 6);
+				network_session_set_mode(party, _network_session_mode_matchmaking_role_choice);
 				result = true;
 			}
 			// The step tracks how far the search has widened the range of player levels.
@@ -130,8 +125,8 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 			session_search_get_progress((s_session_search *)&state->is_search_active,
 				&step, &step_limit, &matches, &public_players);
 			s_session_property_value property;
-			session_property_value_set_kind1(&property, step, step_limit, matches, public_players);
-			network_session_host_set_matchmaking_progress(session, (const dword *)&property);
+			session_property_value_set_searching(&property, step, step_limit, matches, public_players);
+			network_session_host_set_matchmaking_progress(party, (const dword *)&property);
 		}
 	}
 done:

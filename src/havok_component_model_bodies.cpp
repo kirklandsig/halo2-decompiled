@@ -13,6 +13,15 @@
 #include "havok_growable_array.h"
 #include "havok_component_constraints.h"
 
+enum
+{
+	k_maximum_model_rigid_bodies = 64,
+	k_maximum_signed_long = 0x7fffffff
+};
+
+#define k_maximum_physics_model_nodes 256
+#define k_havok_component_single_root_body_flag 0x200
+
 struct s_physics_node_matrices;
 struct s_physics_node_body_lists;
 struct s_physics_model_owner;
@@ -22,44 +31,49 @@ struct s_havok_sweep_body_view;
 // A body built from a physics model, and the model's bodies it stands for.
 struct s_havok_model_body_result
 {
- s_havok_sweep_body_view *rigid_body;
- char model_body_indices[64];
- long model_body_count;
- bool can_record_impacts;
+	s_havok_sweep_body_view *rigid_body;
+	char model_body_indices[k_maximum_model_rigid_bodies];
+	long model_body_count;
+	bool can_record_impacts;
 };
 
 // What object_model_bind_transforms gathers about the object: field_4c is the permutation of each region and
 // field_50 the matrices of the nodes.
 struct s_havok_model_build_context
 {
- byte field_0[0x48];
- byte *physics_model;
- byte *field_4c;
- transform4x3f *field_50;
+	byte field_0[0x48];
+	byte *physics_model;
+	byte *field_4c;
+	transform4x3f *field_50;
 };
 
 struct s_havok_model_body_definition
 {
- short node_index;
- byte field_2[0x1a - 2];
- short simulation_mode;
- byte field_1c[0x90 - 0x1c];
+	short node_index;
+	byte field_2[0x1a - 2];
+	short simulation_mode;
+	byte field_1c[0x90 - 0x1c];
 };
+
 struct s_havok_model_body_tables
 {
- byte field_0[0x38];
- long rigid_body_count;
- s_havok_model_body_definition *rigid_bodies;
- byte field_40[0xc8 - 0x40];
- long node_count;
- byte *nodes;
+	byte field_0[0x38];
+	long rigid_body_count;
+	s_havok_model_body_definition *rigid_bodies;
+	byte field_40[0xc8 - 0x40];
+	long node_count;
+	byte *nodes;
 };
 
 // The last group holds bodies without a node. Each other group belongs to one node.
 struct s_havok_node_body_groups
 {
- long field_0;
- struct { char field_0[64]; long field_40; } field_4[257];
+	long field_0;
+	struct
+	{
+		char field_0[k_maximum_model_rigid_bodies];
+		long field_40;
+	} field_4[k_maximum_physics_model_nodes + 1];
 };
 
 void havok_component_select_main_body(s_havok_component *component, s_physics_model_owner *owner);
@@ -67,7 +81,7 @@ void havok_component_select_main_body(s_havok_component *component, s_physics_mo
 /* Lists bodies by node for the object's active region permutations only. */
 static inline void havok_component_list_active_model_bodies(s_physics_node_body_lists *lists, long object_index)
 {
- physics_model_build_node_body_lists(lists, object_index, false);
+	physics_model_build_node_body_lists(lists, object_index, false);
 }
 
 // Builds bodies and joints and returns the highest body level, or zero if the model is unavailable.
@@ -150,39 +164,43 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
 }
 
 /* Uses the first model body in each group to pick the main body. A group without a node wins,
-   otherwise the lowest node index wins. A lone body without a node sets is_single_root_body
-   (0x200). The joints are built after the choice. */
+   otherwise the lowest node index wins. A lone body without a node sets is_single_root_body.
+   The joints are built after the choice. */
 // @retail 0x1d6ad0
 void havok_component_select_main_body(s_havok_component *component, s_physics_model_owner *model_owner)
 {
- s_havok_model_build_context *owner = (s_havok_model_build_context *)model_owner;
- long count = component->rigid_bodies.size;
- component->main_rigid_body_index = NONE;
- component->main_body_node_index = NONE;
- long lowest = 0x7fffffff;
- for (long i = 0; i < component->rigid_bodies.size; i++)
- {
-  s_havok_component_rigid_body const *body = &component->rigid_bodies.data[i];
-  if (body->node_count > 0)
-  {
-   s_havok_model_body_definition *node = &((s_havok_model_body_tables *)owner->physics_model)->rigid_bodies[body->nodes[0]];
-   if (node->node_index == NONE)
-   {
-    component->main_rigid_body_index = (char)i;
-    component->main_body_node_index = (char)node->node_index;
-    break;
-   }
-   if (node->node_index < lowest)
-   {
-    component->main_rigid_body_index = (char)i;
-    lowest = node->node_index;
-    component->main_body_node_index = (char)lowest;
-   }
-  }
- }
- if (count == 1 && component->main_body_node_index == NONE)
-  component->flags |= 0x200;
- else
-  component->flags &= ~0x200;
- havok_component_build_constraints(component, model_owner);
+	s_havok_model_build_context *owner = (s_havok_model_build_context *)model_owner;
+	long rigid_body_count = component->rigid_bodies.size;
+	component->main_rigid_body_index = NONE;
+	component->main_body_node_index = NONE;
+	long lowest_node_index = k_maximum_signed_long;
+	for (long body_index = 0; body_index < component->rigid_bodies.size; body_index++)
+	{
+		s_havok_component_rigid_body const *body = &component->rigid_bodies.data[body_index];
+		if (body->node_count > 0)
+		{
+			s_havok_model_body_definition *model_body = &((s_havok_model_body_tables *)owner->physics_model)->rigid_bodies[body->nodes[0]];
+			if (model_body->node_index == NONE)
+			{
+				component->main_rigid_body_index = (char)body_index;
+				component->main_body_node_index = (char)model_body->node_index;
+				break;
+			}
+			if (model_body->node_index < lowest_node_index)
+			{
+				component->main_rigid_body_index = (char)body_index;
+				lowest_node_index = model_body->node_index;
+				component->main_body_node_index = (char)lowest_node_index;
+			}
+		}
+	}
+	if (rigid_body_count == 1 && component->main_body_node_index == NONE)
+	{
+		component->flags |= k_havok_component_single_root_body_flag;
+	}
+	else
+	{
+		component->flags &= ~k_havok_component_single_root_body_flag;
+	}
+	havok_component_build_constraints(component, model_owner);
 }

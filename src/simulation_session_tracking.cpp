@@ -10,6 +10,7 @@
 #include "simulation_event_dispatch_and_controls.h"
 #include "globals.h"
 #include "game_loop.h"
+#include "game_state_modules.h"
 #include "network_session_records.h"
 #include "party_and_match_sessions.h"
 #include "session_channel_observer.h"
@@ -29,63 +30,16 @@
 #include "network_session_leader_query.h"
 #include "online_mutelist.h"
 #include "network_session_leave_query.h"
+#include "game_option_records.h"
 
 enum
 {
-	_session_joining = 1,
-	_session_cancel_join = 2,
-	_session_peer = 3,
-	_session_peer_leaving = 4,
-	_session_host = 5,
-	_session_disbanding = 6,
-	_session_host_leaving = 7,
-	_session_host_transition = 8,
-	_session_election = 9
-};
-
-enum
-{
-	_stage_none = 0,
-	_stage_local = 1,
-	_stage_wait_for_map = 2,
-	_stage_running = 3,
-	_stage_host_joining = 4,
-	_stage_host_suspending = 5,
-	_stage_host_suspended = 6,
-	_stage_host_transition = 7,
-	_stage_election = 8,
-	_stage_peer_established = 9,
-	_stage_client_joining = 10,
-	_stage_join_session = 11,
-	_stage_cancel_join = 12,
-	_stage_client_leaving = 13
-};
-
-enum
-{
-	_session_mode_game = 4,
-	_lifecycle_in_game = 3,
-	_lifecycle_in_match = 8,
-	_map_location_cached = 3,
-	_map_location_failed = 4,
-	_channel_established = 7,
-	k_load_local_machine_only = 4,
 	k_latest_departure_time = 0x7fffffff
 };
 
 CHECK_OFFSET(XNADDR, abEnet, 0xa);
 CHECK_OFFSET(s_network_observer, owners, 0x14);
 CHECK_SIZE(s_network_observer_owner, 0x24);
-
-/* Game options supply the machine addresses when there is no session. */
-struct s_watcher_machine_options
-{
-	byte unknown00[0x270];
-	dword mask;
-	s_machine_address machines[k_machine_mask_bits];
-	bool local_valid;
-	s_machine_address local;
-};
 
 struct s_watcher_membership
 {
@@ -113,7 +67,7 @@ static inline void simulation_world_set_local_address(c_simulation_world_state *
 // @retail 0x83000
 void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 {
-	s_watcher_machine_options *options = (s_watcher_machine_options *)g_current_game;
+	s_game_options *options = (s_game_options *)&g_current_game->game_type;
 	if (g_current_game->game_type == _game_state_campaign || g_current_game->game_type == _game_state_multiplayer)
 	{
 		c_network_game_session *session = 0;
@@ -158,17 +112,17 @@ void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 	else
 	{
 		// Without a session, find the local address in the map's starting roster.
-		watcher->machine_mask = options->mask;
+		watcher->machine_mask = options->machine_mask;
 		memcpy(watcher->machine_addresses, options->machines, sizeof(options->machines));
 		watcher->has_machine_changes = false;
 		watcher->local_member_index = NONE;
-		if (options->local_valid)
+		if (options->local_machine_valid)
 		{
 			for (long i = 0; i < k_machine_mask_bits; i++)
 			{
 				if ((watcher->machine_mask & (1 << i)) &&
 					!memcmp(&((s_machine_address *)watcher->machine_addresses)[i],
-						&options->local, sizeof(s_machine_address)))
+						&options->local_machine, sizeof(s_machine_address)))
 					watcher->local_member_index = i;
 			}
 		}
@@ -181,17 +135,18 @@ void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 	}
 }
 
-// Report map progress first, then the world connection, then the session handshake.
+// Returns an e_connection_stage. If the world gives none, the watcher asks the session, while the session
+// manager is in a game or a match.
 // @retail 0x83db0
 long simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher)
 {
-	long result = _stage_none;
+	long result = _connection_stage_none;
 	if (watcher->world)
 	{
 		// A local game needs neither a map transfer nor a network connection here.
 		if (watcher->world->state == _world_local)
 		{
-			result = _stage_local;
+			result = _connection_stage_local_game;
 			goto done;
 		}
 		// A failed copy, like a cached map, ends the wait for the cache.
@@ -200,13 +155,13 @@ long simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher)
 			long location = map_location_get(g_loading_awaited_map_name);
 			if (location != _map_location_cached && location != _map_location_failed)
 			{
-				result = _stage_wait_for_map;
+				result = _connection_stage_waiting_for_map;
 				goto done;
 			}
 		}
 		// Only an active game or match has a connection stage to report.
 		if (g_session_lifecycle_state.initialized &&
-			(g_session_lifecycle_state.state == _lifecycle_in_game || g_session_lifecycle_state.state == _lifecycle_in_match))
+			(g_session_lifecycle_state.state == _session_manager_state_in_game || g_session_lifecycle_state.state == _session_manager_state_in_match))
 		{
 			c_simulation_world_state *world = watcher->world;
 			if (world->state != _world_synchronous_client && world->state != _world_distributed_client)
@@ -214,16 +169,16 @@ long simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher)
 				switch (world->connection_state)
 				{
 				case _world_connection_joining:
-					result = _stage_host_joining;
+					result = _connection_stage_hosting;
 					break;
 				case _world_connection_suspending:
-					result = _stage_host_suspending;
+					result = _connection_stage_host_handoff;
 					break;
 				case _world_connection_suspended:
-					result = _stage_host_suspended;
+					result = _connection_stage_disbanding;
 					break;
 				case _world_connection_running:
-					result = _stage_running;
+					result = _connection_stage_running;
 					break;
 				}
 				if (result)
@@ -234,13 +189,13 @@ long simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher)
 				switch (world->connection_state)
 				{
 				case _world_connection_suspended:
-					result = _stage_client_leaving;
+					result = _connection_stage_leaving;
 					break;
 				case _world_connection_running:
-					result = _stage_running;
+					result = _connection_stage_running;
 					break;
 				case _world_connection_joining:
-					result = _stage_client_joining;
+					result = _connection_stage_joining_world;
 					break;
 				}
 				if (result)
@@ -251,32 +206,32 @@ long simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher)
 			{
 				switch (watcher->session->state)
 				{
-				case _session_joining:
-					result = _stage_join_session;
+				case _network_session_state_joining:
+					result = _connection_stage_joining_session;
 					break;
-				case _session_cancel_join:
-					result = _stage_cancel_join;
+				case _network_session_state_leaving_join:
+					result = _connection_stage_leaving_join;
 					break;
-				case _session_peer:
-					result = _stage_peer_established;
+				case _network_session_state_established:
+					result = _connection_stage_in_session;
 					break;
-				case _session_peer_leaving:
-					result = _stage_client_leaving;
+				case _network_session_state_leaving:
+					result = _connection_stage_leaving;
 					break;
-				case _session_host:
-					result = _stage_host_joining;
+				case _network_session_state_hosting:
+					result = _connection_stage_hosting;
 					break;
-				case _session_disbanding:
-					result = _stage_host_suspended;
+				case _network_session_state_disbanding:
+					result = _connection_stage_disbanding;
 					break;
-				case _session_host_leaving:
-					result = _stage_host_suspending;
+				case _network_session_state_host_handoff:
+					result = _connection_stage_host_handoff;
 					break;
-				case _session_host_transition:
-					result = _stage_host_transition;
+				case _network_session_state_host_transition:
+					result = _connection_stage_host_transition;
 					break;
-				case _session_election:
-					result = _stage_election;
+				case _network_session_state_election:
+					result = _connection_stage_election;
 					break;
 				}
 				if (result)
@@ -546,8 +501,6 @@ void simulation_watcher_mark_player(s_simulation_world_owner *watcher, long play
 	}
 }
 
-#define SESSION_STATE_IS_LIVE(state) ((state) > _session_cancel_join && (state) <= _session_host_transition)
-
 /* A synchronous client receives changes in queued ticks. Other worlds check for new session data. */
 // @retail 0x835c0
 bool simulation_watcher_changed(s_simulation_world_owner *watcher)
@@ -559,7 +512,7 @@ bool simulation_watcher_changed(s_simulation_world_owner *watcher)
 		if (watcher->has_machine_changes)
 			result = true;
 		c_network_game_session *session = watcher->session;
-		if (session && SESSION_STATE_IS_LIVE(session->state) && session->session_mode == _session_mode_game &&
+		if (session && SESSION_STATE_IS_LIVE(session->state) && session->session_mode == _network_session_mode_in_game &&
 			watcher->player_update_number != session->membership_change_count)
 			result = true;
 	}
@@ -581,7 +534,7 @@ bool simulation_watcher_create_view(long channel_index, s_simulation_world_owner
 		network_session_channel_has_member(watcher->session, channel_index))
 	{
 		s_network_observer_channel *channel = &(watcher->channel_monitor)->channels[channel_index];
-		if (channel->state == _channel_established)
+		if (channel->state == _network_observer_channel_state_established)
 		{
 			s_link_connection *connection = &((s_link_connection *)g_link_connections)[channel->connection_index];
 			if (connection->state == _link_connection_state_established)
@@ -737,7 +690,7 @@ void __stdcall simulation_watcher_collect_player_updates(s_simulation_world_owne
 {
 	long initial_count = *count;
 	c_network_game_session *session = watcher->session;
-	if (session && SESSION_STATE_IS_LIVE(session->state) && session->session_mode == _session_mode_game &&
+	if (session && SESSION_STATE_IS_LIVE(session->state) && session->session_mode == _network_session_mode_in_game &&
 		watcher->player_update_number != session->membership_change_count)
 	{
 		s_machine_address machines[k_machine_mask_bits];
@@ -980,8 +933,8 @@ bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *wat
 						// Return any outstanding join buffer before detaching the view.
 						if (view->type == _view_synchronous_client && view->buffer)
 						{
-							view->ring_capacity = 0;
-							view->ring_storage = 0;
+							view->join_queue.size = 0;
+							view->join_queue.data = 0;
 							texture_cache_take_back_block((long)view->buffer);
 							view->buffer = 0;
 							view->buffer_size = 0;
@@ -1051,8 +1004,8 @@ bool simulation_watcher_update(s_simulation_world_owner *watcher)
 		goto failed;
 	if (world->state == _world_local)
 		goto done;
-	if (!g_session_lifecycle_state.initialized || (g_session_lifecycle_state.state != _lifecycle_in_game &&
-		g_session_lifecycle_state.state != _lifecycle_in_match))
+	if (!g_session_lifecycle_state.initialized || (g_session_lifecycle_state.state != _session_manager_state_in_game &&
+		g_session_lifecycle_state.state != _session_manager_state_in_match))
 		goto failed;
 	{
 		c_network_game_session *session = watcher->session;
@@ -1060,7 +1013,7 @@ bool simulation_watcher_update(s_simulation_world_owner *watcher)
 			goto failed;
 		bool live;
 		if (session->is_session_host())
-			live = session->state == _session_host;
+			live = session->state == _network_session_state_hosting;
 		else
 			live = network_session_is_established(session);
 		if (live)

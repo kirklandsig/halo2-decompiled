@@ -2,6 +2,17 @@
 // Removes one contact point from a contact constraint.
 #include "havok_contact_constraint_sizes.h"
 
+#define k_solver_row_operation_bytes 4
+#define k_turning_friction_row_term_bytes 0x20
+#define k_contact_row_term_bytes 0x30
+#define k_solver_flags_point_removed 5
+
+enum
+{
+	k_free_contact_point_index = 0xff,
+	k_turning_friction_minimum_contacts = 2
+};
+
 // The solver space that a removed point gives back, zero at first.
 struct s_havok_contact_size_reduction : s_havok_constraint_info
 {
@@ -21,14 +32,14 @@ struct s_havok_contact_size_reduction : s_havok_constraint_info
 void s_havok_contact_constraint_prefix::remove(unsigned short id)
 {
 	long removed_index = ids.data[id];
-	ids.data[id] = 0xff;
+	ids.data[id] = k_free_contact_point_index;
 	long new_count = property_count;
 	s_havok_contact_size_reduction sizes;
 	// Removing one of two points also releases the row reserved for turning friction.
-	if (new_count == 2)
+	if (new_count == k_turning_friction_minimum_contacts)
 	{
-		sizes.operation_bytes = 4;
-		sizes.term_bytes = 0x20;
+		sizes.operation_bytes = k_solver_row_operation_bytes;
+		sizes.term_bytes = k_turning_friction_row_term_bytes;
 		sizes.result_count = 1;
 	}
 	--new_count;
@@ -43,15 +54,15 @@ void s_havok_contact_constraint_prefix::remove(unsigned short id)
 	--size;
 	for (long i = ids.size - 1; i >= 0; --i)
 	{
-		if (ids.data[i] != 0xff && ids.data[i] > removed_index)
+		if (ids.data[i] != k_free_contact_point_index && ids.data[i] > removed_index)
 		{
 			--ids.data[i];
 		}
 	}
-	sizes.operation_bytes += 4;
-	sizes.term_bytes += 0x30;
+	sizes.operation_bytes += k_solver_row_operation_bytes;
+	sizes.term_bytes += k_contact_row_term_bytes;
 	++sizes.result_count;
 	owner->remove(this, &sizes);
 	// havok_contact_build tests only mask 0x04 to recompute the radius for turning friction.
-	solver_data.flags |= 5;
+	solver_data.flags |= k_solver_flags_point_removed;
 }

@@ -23,7 +23,7 @@ struct s_placement_batch
     signed char model;
     byte group_index;
     byte variant_index;
-    byte packed_radius;
+    byte packed_radius;  /* 8 units at 255 */
     short cluster_index;
     short page;
     short first;
@@ -46,9 +46,38 @@ CHECK_OFFSET(s_placement_node, children, 0x0);
 CHECK_OFFSET(s_placement_node, batch_count, 0x12);
 CHECK_OFFSET(s_placement_node, first_batch, 0x14);
 
+/* A placed model as the level holds it. packed holds, from the lowest bit on, the kind (3 bits), the variant
+   (6), the turn (4), the tint (3), the size (4) and the direction of the ground (12).
+   coordinates holds 10 bits for each axis within the cell. */
+struct s_placement_instance
+{
+	dword packed;
+	dword coordinates;
+	dword color;
+	dword light;
+	dword direction;
+	real distance;
+};
+
+#define PLACEMENT_KIND(packed) ((packed) & 7)
+#define PLACEMENT_VARIANT(packed) (((packed) >> 3) & 0x3f)
+#define PLACEMENT_TURN(packed) (((packed) >> 9) & 0xf)
+#define PLACEMENT_TINT(packed) (((packed) >> 13) & 7)
+#define PLACEMENT_SIZE(packed) (((packed) >> 16) & 0xf)
+#define PLACEMENT_GROUND(packed) ((packed) >> 20)
+
+/* A placement handle: the visible cell in the low 8 bits, the batch in the next 22 and the fade step in the
+   top 2 */
+#define PLACEMENT_HANDLE_CELL(handle) ((handle) & 0xff)
+#define PLACEMENT_HANDLE_BATCH(handle) (((handle) >> 8) & 0x3fffff)
+#define PLACEMENT_HANDLE_FADE(handle) ((handle) >> 30)
+CHECK_SIZE(s_placement_instance, 24);
+
+/* The placed objects of a level, in a tree of cells around center that is cell_span cells of 8 units wide */
 struct s_placement_table_view
 {
-    byte unknown00[0x10];
+    point3f center;
+    long cell_span;
     long page_count;
     s_placement_block *pages;
     long placement_count;
@@ -74,6 +103,7 @@ CHECK_OFFSET(s_placement_batch, vertex_count, 0xe);
 CHECK_OFFSET(s_placement_batch, packed_position, 0x14);
 
 CHECK_SIZE(s_placement_table_view, 0x28);
+CHECK_OFFSET(s_placement_table_view, cell_span, 0xc);
 CHECK_OFFSET(s_placement_table_view, pages, 0x14);
 CHECK_OFFSET(s_placement_table_view, placements, 0x1c);
 CHECK_OFFSET(s_placement_table_view, node_count, 0x20);
@@ -91,7 +121,7 @@ struct s_placement_variant
     byte unknown00[4];
     byte material_index;
     byte unknown05[3];
-    byte flags;
+    byte flags;  /* k_placement_follows_ground_flag */
     byte distance_class;
     byte variant;
     byte unknown0b;
@@ -99,10 +129,24 @@ struct s_placement_variant
     byte unknown14[0x14];
 };
 
+enum { k_placement_follows_ground_flag = 1 };  /* it stands on the slope, else upright */
+
+/* How the placements of a kind are drawn. placement_submit_visible has a function for each. */
+enum e_placement_type
+{
+	_placement_models = 0,
+	_placement_flat_quads = 1,  /* lying on the surface */
+	_placement_flat_triangles = 2,
+	_placement_quads = 3,
+	/* The next two are drawn like _placement_quads. */
+	_placement_quads_second = 4,
+	_placement_quads_third = 5,
+};
+
 struct s_placement_kind
 {
     byte unknown00[4];
-    byte type;
+    byte type;  /* e_placement_type */
     byte unknown05[7];
     long count;
     s_placement_variant const *settings;

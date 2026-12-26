@@ -19,6 +19,9 @@
 #include "object_queries.h"
 #include "bitmap_tag_lookups.h"
 #include "render_device.h"
+#include "light_datum.h"
+#include "bitmap_sequences.h"
+#include "vertex_inputs.h"
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
@@ -26,130 +29,135 @@
 #include "vector_products.h"
 #include "normalize3d.h"
 
-// Builds the light's projection and falloff from its shape and placement. old20 and old30 receive the
-// texture rows before the offset. The largest scaled color component sets *mode to the number of halvings
-// before clamping to [0, 1]. Values in (1, 2] get one halving and values above 2 get two.
+// Builds the light's projection, falloff and colors from its shape and placement. unshifted_u_axis and unshifted_v_axis
+// receive the texture rows before the offset. The colors are limited to 0 to 1: they are halved once if the greatest
+// component is above 1, and twice if it is above 2.
 // @retail 0x497a0
 void light_build_projection_constants(
 	s_light_shape_view *light_shape,
 	s_light_projection_constants *result,
 	s_light_frame_view *light_frame,
 	s_light_projection_definition *light_definition,
-	vector3f const *c_in,
-	vector3f const *d_in,
+	vector3f const *primary_color,
+	vector3f const *secondary_color,
 	real scale,
-	long *mode,
-	vector4f *old20,
-	vector4f *old30)
+	long *halving_count,
+	vector4f *unshifted_u_axis,
+	vector4f *unshifted_v_axis)
 {
 	s_light_sphere_shape *sphere = NULL;
 	s_light_cone_shape *cone = NULL;
-	real inv = -1.0f;
-	if (light_shape->kind_low == 0)
+	real depth_scale = -1.0f;
+	if (light_shape->kind_low == _light_kind_sphere)
 		sphere = &light_shape->sphere_render;
 	else
 		cone = &light_shape->cone_render;
 
-	bool special = ((0x20 & light_definition->flags)) && (0x40000 & light_definition->flags);
-	point3f light_origin = special ? g_render_view_storage.camera.position : light_shape->origin;
-	vector3f frame_forward = special ? g_render_view_storage.camera.forward : light_frame->forward;
-	vector3f light_direction = special ? g_render_view_storage.camera.forward : (cone ? cone->direction : light_frame->forward);
-	vector3f frame_up = special ? g_render_view_storage.camera.up : light_frame->up;
-	vector3f w;
+	// Its place and axes, which are those of the camera for a light that follows it
+	bool follows_camera = ((k_light_in_first_person_flag & light_definition->flags)) &&
+		(k_light_follows_camera_flag & light_definition->flags);
+	point3f light_origin = follows_camera ? g_render_view_storage.camera.position : light_shape->origin;
+	vector3f frame_forward = follows_camera ? g_render_view_storage.camera.forward : light_frame->forward;
+	vector3f light_direction = follows_camera ? g_render_view_storage.camera.forward : (cone ? cone->direction : light_frame->forward);
+	vector3f frame_up = follows_camera ? g_render_view_storage.camera.up : light_frame->up;
+	vector3f left;
 
-	if (special)
+	if (follows_camera)
 	{
-		vector3f c;
-		cross3f_staged(&frame_up, &frame_forward, &c);
+		vector3f sway_axis;
+		cross3f_staged(&frame_up, &frame_forward, &sway_axis);
 		/* The light sways with the position of the camera. As in the original, the sum x * 5.6 + y goes to
 		   the sine without being rounded to a float. */
 		real s1 = sinf(g_render_view_storage.camera.position.x * 5.6f + g_render_view_storage.camera.position.y);
 		real s0 = (real)((sin(g_render_view_storage.camera.position.x * 8.2f) * sin(g_render_view_storage.camera.position.x) * cos(g_render_view_storage.camera.position.y * 7.8f) + cos(g_render_view_storage.camera.position.y * 7.75f)) * 0.5f);
 		vector3f_add_scaled((vector3f const *)&light_origin, &frame_up, s0 * 0.03f, (vector3f *)&light_origin);
-		vector3f_add_scaled((vector3f const *)&light_origin, &c, s1 * 0.025f, (vector3f *)&light_origin);
-		cross3f_staged(&frame_forward, &frame_up, &w);
+		vector3f_add_scaled((vector3f const *)&light_origin, &sway_axis, s1 * 0.025f, (vector3f *)&light_origin);
+		cross3f_staged(&frame_forward, &frame_up, &left);
 	}
 	else
 	{
-		w = light_shape->left;
+		left = light_shape->left;
 	}
 
+	// How much a unit of depth is, as a part of the whole
 #if GAME_BUILD
-	/* The original tests for mode 1 alone, so any other mode runs case 2, and lights have mode 0 while one
+	/* The original tests for mode 1 alone, so any other mode runs the second case, and lights have mode 0 while one
 	   level gives way to the next. The PC version spells this out, because its compiler may drop a mode
 	   without a case. */
-	switch (light_definition->projection_mode == 1 ? 1 : 2)
+	switch (light_definition->projection_mode == _light_depth_from_near_plane ? _light_depth_from_near_plane : _light_depth_from_light)
 #else
 	switch (light_definition->projection_mode)
 #endif
 	{
-		case 1:
-			if (cone)
-			{
-				inv = -1.0f / (cone->far_distance - cone->near_distance);
-			}
-			break;
-
-		case 2:
+	case _light_depth_from_near_plane:
+		if (cone)
 		{
-			inv = -1.0f / (sphere ? sphere->radius : cone->far_distance);
-			break;
+			depth_scale = -1.0f / (cone->far_distance - cone->near_distance);
 		}
-		default:
-			__assume(0);
+		break;
+
+	case _light_depth_from_light:
+	{
+		depth_scale = -1.0f / (sphere ? sphere->radius : cone->far_distance);
+		break;
+	}
+	default:
+		__assume(0);
 	}
 
-	if (light_shape->kind != 1)
+	if (light_shape->kind != _light_kind_parallel)
 	{
 		result->origin = light_origin;
 		result->origin_w = 1.0f;
 		result->origin_copy = light_origin;
 	}
 
-	if (light_shape->kind == 0)
+	// The texture rows
+	if (light_shape->kind == _light_kind_sphere)
 	{
-		result->texture_u_axis.i = light_shape->left.i * inv;
-		result->texture_u_axis.j = light_shape->left.j * inv;
-		result->texture_u_axis.k = light_shape->left.k * inv;
-		result->texture_v_axis.i = light_frame->up.i * inv;
-		result->texture_v_axis.j = light_frame->up.j * inv;
-		result->texture_v_axis.k = light_frame->up.k * inv;
+		result->texture_u_axis.i = light_shape->left.i * depth_scale;
+		result->texture_u_axis.j = light_shape->left.j * depth_scale;
+		result->texture_u_axis.k = light_shape->left.k * depth_scale;
+		result->texture_v_axis.i = light_frame->up.i * depth_scale;
+		result->texture_v_axis.j = light_frame->up.j * depth_scale;
+		result->texture_v_axis.k = light_frame->up.k * depth_scale;
 		result->texture_u_bias = 0.0f;
 		result->texture_v_bias = 0.0f;
 	}
-	else if (light_shape->kind != 1)
+	else if (light_shape->kind != _light_kind_parallel)
 	{
 		vector3f r;
 		vector3f s;
 		cross3f_staged(&light_direction, &frame_up, &r);
-		cross3f_staged(&light_direction, &w, &s);
+		cross3f_staged(&light_direction, &left, &s);
 		real r_scale = -1.0f / cone->slope_x;
 		vector3f_add_scaled(&frame_forward, &r, r_scale, &r);
 		real s_scale = -1.0f / cone->slope_y;
 		vector3f_add_scaled(&frame_forward, &s, s_scale, &s);
-		vector3f_scale(&r, inv * 0.5f, &result->texture_u_axis);
-		vector3f_scale(&s, inv * 0.5f, &result->texture_v_axis);
+		vector3f_scale(&r, depth_scale * 0.5f, &result->texture_u_axis);
+		vector3f_scale(&s, depth_scale * 0.5f, &result->texture_v_axis);
 		result->texture_u_bias = 0.0f;
 		result->texture_v_bias = 0.0f;
 	}
 
+	// The depth row, and the falloff near the light
 #if GAME_BUILD
-	switch (light_definition->projection_mode == 1 ? 1 : 2) /* Mode 0 also uses case 2 here. */
+	switch (light_definition->projection_mode == _light_depth_from_near_plane ? _light_depth_from_near_plane : _light_depth_from_light) /* as above */
 #else
 	switch (light_definition->projection_mode)
 #endif
 	{
-	case 1:
+	case _light_depth_from_near_plane:
 	{
-		vector3f const * up = special ? &g_render_view_storage.camera.forward : &light_frame->forward;
-		if (light_shape->kind != 1)
+		vector3f const *depth_direction = follows_camera ? &g_render_view_storage.camera.forward : &light_frame->forward;
+		if (light_shape->kind != _light_kind_parallel)
 		{
-			result->depth_axis.i = up->i * inv;
-			result->depth_axis.j = up->j * inv;
-			result->depth_axis.k = up->k * inv;
+			result->depth_axis.i = depth_direction->i * depth_scale;
+			result->depth_axis.j = depth_direction->j * depth_scale;
+			result->depth_axis.k = depth_direction->k * depth_scale;
 			real depth_offset = cone->near_distance + light_shape->origin_offset;
-			result->depth_bias = inv * depth_offset;
-			if (0x20 & light_definition->flags)
+			result->depth_bias = depth_scale * depth_offset;
+			if (k_light_in_first_person_flag & light_definition->flags)
 			{
 				result->falloff_axis = *g_real_math_zero_vector3d;
 				result->falloff_bias = 1.0f;
@@ -161,18 +169,18 @@ void light_build_projection_constants(
 				result->falloff_axis.j = result->depth_axis.j * h;
 				result->falloff_axis.k = result->depth_axis.k * h;
 				real bias = light_shape->origin_offset + 0.0078125f;
-				result->falloff_bias = bias * h * inv + 0.5f;
+				result->falloff_bias = bias * h * depth_scale + 0.5f;
 			}
 		}
 		break;
 	}
 
-	case 2:
+	case _light_depth_from_light:
 	{
-		result->depth_axis.i = frame_forward.i * inv;
-		result->depth_axis.j = frame_forward.j * inv;
-		result->depth_axis.k = frame_forward.k * inv;
-		result->depth_bias = inv * 0.5f;
+		result->depth_axis.i = frame_forward.i * depth_scale;
+		result->depth_axis.j = frame_forward.j * depth_scale;
+		result->depth_axis.k = frame_forward.k * depth_scale;
+		result->depth_bias = depth_scale * 0.5f;
 		result->falloff_axis = *g_real_math_zero_vector3d;
 		result->falloff_bias = 0.0f;
 		break;
@@ -181,54 +189,54 @@ void light_build_projection_constants(
 		__assume(0);
 	}
 
-	*old20 = *(vector4f *)&result->texture_u_axis;
-	*old30 = *(vector4f *)&result->texture_v_axis;
+	*unshifted_u_axis = *(vector4f *)&result->texture_u_axis;
+	*unshifted_v_axis = *(vector4f *)&result->texture_v_axis;
 	vector3f_add_scaled(&result->texture_u_axis, &result->depth_axis, light_frame->texture_offset_u, &result->texture_u_axis);
 	vector3f_add_scaled(&result->texture_v_axis, &result->depth_axis, light_frame->texture_offset_v, &result->texture_v_axis);
 
-	vector3f c = *c_in;
-	vector3f d = *d_in;
-	vector3f_scale(&c, scale, &c);
-	vector3f_scale(&d, scale, &d);
-	real mc = MAX(c.i, MAX(c.j, c.k));
-	real md = MAX(d.i, MAX(d.j, d.k));
-	real m = MAX(mc, md);
+	// The colors
+	vector3f primary = *primary_color;
+	vector3f secondary = *secondary_color;
+	vector3f_scale(&primary, scale, &primary);
+	vector3f_scale(&secondary, scale, &secondary);
+	real primary_maximum = MAX(primary.i, MAX(primary.j, primary.k));
+	real secondary_maximum = MAX(secondary.i, MAX(secondary.j, secondary.k));
+	real maximum = MAX(primary_maximum, secondary_maximum);
 
-	if (m > 2.0f)
+	if (maximum > 2.0f)
 	{
-		result->primary_red = PIN(c.i * 0.25f, 0.0f, 1.0f);
-		result->primary_green = PIN(c.j * 0.25f, 0.0f, 1.0f);
-		result->primary_blue = PIN(c.k * 0.25f, 0.0f, 1.0f);
-		result->secondary_red = PIN(d.i * 0.25f, 0.0f, 1.0f);
-		result->secondary_green = PIN(d.j * 0.25f, 0.0f, 1.0f);
-		result->secondary_blue = PIN(d.k * 0.25f, 0.0f, 1.0f);
-		*mode = 2;
+		result->primary_red = PIN(primary.i * 0.25f, 0.0f, 1.0f);
+		result->primary_green = PIN(primary.j * 0.25f, 0.0f, 1.0f);
+		result->primary_blue = PIN(primary.k * 0.25f, 0.0f, 1.0f);
+		result->secondary_red = PIN(secondary.i * 0.25f, 0.0f, 1.0f);
+		result->secondary_green = PIN(secondary.j * 0.25f, 0.0f, 1.0f);
+		result->secondary_blue = PIN(secondary.k * 0.25f, 0.0f, 1.0f);
+		*halving_count = 2;
 	}
-	else if (m > 1.0f)
+	else if (maximum > 1.0f)
 	{
-		result->primary_red = PIN(c.i * 0.5f, 0.0f, 1.0f);
-		result->primary_green = PIN(c.j * 0.5f, 0.0f, 1.0f);
-		result->primary_blue = PIN(c.k * 0.5f, 0.0f, 1.0f);
-		result->secondary_red = PIN(d.i * 0.5f, 0.0f, 1.0f);
-		result->secondary_green = PIN(d.j * 0.5f, 0.0f, 1.0f);
-		result->secondary_blue = PIN(d.k * 0.5f, 0.0f, 1.0f);
-		*mode = 1;
+		result->primary_red = PIN(primary.i * 0.5f, 0.0f, 1.0f);
+		result->primary_green = PIN(primary.j * 0.5f, 0.0f, 1.0f);
+		result->primary_blue = PIN(primary.k * 0.5f, 0.0f, 1.0f);
+		result->secondary_red = PIN(secondary.i * 0.5f, 0.0f, 1.0f);
+		result->secondary_green = PIN(secondary.j * 0.5f, 0.0f, 1.0f);
+		result->secondary_blue = PIN(secondary.k * 0.5f, 0.0f, 1.0f);
+		*halving_count = 1;
 	}
 	else
 	{
-		result->primary_red = PIN(c.i, 0.0f, 1.0f);
-		result->primary_green = PIN(c.j, 0.0f, 1.0f);
-		result->primary_blue = PIN(c.k, 0.0f, 1.0f);
-		result->secondary_red = PIN(d.i, 0.0f, 1.0f);
-		result->secondary_green = PIN(d.j, 0.0f, 1.0f);
-		result->secondary_blue = PIN(d.k, 0.0f, 1.0f);
-		*mode = 0;
+		result->primary_red = PIN(primary.i, 0.0f, 1.0f);
+		result->primary_green = PIN(primary.j, 0.0f, 1.0f);
+		result->primary_blue = PIN(primary.k, 0.0f, 1.0f);
+		result->secondary_red = PIN(secondary.i, 0.0f, 1.0f);
+		result->secondary_green = PIN(secondary.j, 0.0f, 1.0f);
+		result->secondary_blue = PIN(secondary.k, 0.0f, 1.0f);
+		*halving_count = 0;
 	}
 }
 
-// The opacity of a ribbon point by the angle between its normal and the direction to the camera. Mode 0 does
-// not fade, mode 1 fades a ribbon seen from its edge, mode 2 one seen from its face. Bit 0x40 of flags bends
-// the fade along a curve. The order of the parameters and the unused address match the original's code.
+// The opacity of a ribbon point by the angle between its normal and the direction to the camera. The flags are
+// render_flags of the contrail's tag. The order of the parameters and the unused address match the original's code.
 // @retail 0x42c50
 real contrail_point_get_angle_fade(point3f const *position, vector3f const *normal, byte const *flags, short mode)
 {
@@ -240,289 +248,307 @@ real contrail_point_get_angle_fade(point3f const *position, vector3f const *norm
 		real y = g_render_view_storage.camera.position.y - position->y;
 		real z = g_render_view_storage.camera.position.z - position->z;
 		result = (real)fabs((z * normal->k + y * normal->j + x * normal->i) / sqrt(z * z + y * y + x * x));
-		if (*flags & 0x40)
+		if (*flags & k_contrail_bends_angle_fade_flag)
 			result = curve_evaluate_transition(result, 2);
-		if (mode == 2)
+		if (mode == _contrail_fades_face_on)
 			result = 1.0f - result;
 	}
 	return result;
 }
 
-/* For each ribbon, normal tells contrail_fill_vertices whether angle fading needs vertex normals. */
+/* The ribbon that contrail_fill_vertices is to make */
 struct s_ribbon_input
 {
-    s_contrail_datum *source;
-    s_contrail_definition *definition;
-    short slot, unknown0a;
-    s_contrail_shader *shader;
-    bool normal;
-    byte unknown11[3];
-    long vertex_count;
+	s_contrail_datum *source;
+	s_contrail_definition *definition;
+	short slot;  /* which of the ribbons of the contrail */
+	short unknown0a;
+	s_contrail_shader *shader;
+	bool needs_normals;  /* for the fade by angle */
+	byte unknown11[3];
+	long vertex_count;
 };
 
 struct s_ribbon_vertex
 {
-    point3f position;
-    real u, v;
-    dword color;
+	point3f position;
+	real u, v;
+	dword color;
 };
 
 /* Packs the color like pack_color4f, with alpha in the high byte and no clamping. */
 PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 {
-    long b, g, r, a;
-    real scale = 255.0f;
-    dword pixel = 0;
-    __asm
-    {
-        mov edx, color
-        fld dword ptr [edx]
-        fld dword ptr [edx + 4]
-        fld dword ptr [edx + 8]
-        fld dword ptr [edx + 12]
-        fld scale
-        fmul st(4), st(0)
-        fmul st(3), st(0)
-        fmul st(2), st(0)
-        fmulp st(1), st(0)
-        fistp b
-        fistp g
-        fistp r
-        fistp a
-        mov edx, b
-        mov ebx, g
-        mov ecx, r
-        mov eax, a
-        shl ebx, 8
-        shl ecx, 0x10
-        shl eax, 0x18
-        or edx, ebx
-        or edx, ecx
-        or edx, eax
-        mov pixel, edx
-    }
-    return pixel;
+	long b, g, r, a;
+	real scale = 255.0f;
+	dword pixel = 0;
+	__asm
+	{
+		mov edx, color
+		fld dword ptr [edx]
+		fld dword ptr [edx + 4]
+		fld dword ptr [edx + 8]
+		fld dword ptr [edx + 12]
+		fld scale
+		fmul st(4), st(0)
+		fmul st(3), st(0)
+		fmul st(2), st(0)
+		fmulp st(1), st(0)
+		fistp b
+		fistp g
+		fistp r
+		fistp a
+		mov edx, b
+		mov ebx, g
+		mov ecx, r
+		mov eax, a
+		shl ebx, 8
+		shl ecx, 0x10
+		shl eax, 0x18
+		or edx, ebx
+		or edx, ecx
+		or edx, eax
+		mov pixel, edx
+	}
+	return pixel;
 }
 
-// contrail_queue_ribbon registers this callback to build both edges of the ribbon. Mode 0 is upright,
-// modes 1 and 2 are flat and mode 4 faces the camera. Other modes return false.
+// Makes the vertices of a queued ribbon, two for each point from the newest on. Returns false for a mode without a shape.
 // The order of operations and the vector for the two texture values match the original's code.
 // @retail 0x42cf0
-bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
+bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unused, s_ribbon_input *input)
 {
-    s_ribbon_vertex *vertex = vertices;
-    s_contrail_datum *source = input->source;
-    s_contrail_definition *definition = input->definition;
-    real u = source->u;
-    vector2f texture_scale;
-    texture_scale.i = definition->u_step;
-    if (definition->flags & 0x40)
-        texture_scale.i *= source->scale;
-    real u_step = -texture_scale.i;
-    real v = source->v;
-    texture_scale.j = definition->v_width;
-    if (definition->flags & 0x80)
-        texture_scale.j *= source->scale;
-    texture_scale.j += v;
-    long index = source->point_indices[input->slot];
-    s_contrail_point_datum *previous = NULL;
-    while (index != NONE)
-    {
-        s_contrail_point_datum *point = (s_contrail_point_datum *)(g_contrail_points->data + (index & 0xffff) * 0x38);
-        long state_index;
-        if (point->state_index < 0)
-            state_index = 0;
-        else
-        {
-            state_index = point->state_index;
-            if (state_index > definition->state_count - 1)
-                state_index = definition->state_count - 1;
-        }
-        color4f color;
-        real width;
-        if (state_index != point->state_index)
-        {
-            width = 0.0f;
-            memset(&color, 0, sizeof(color));
-        }
-        else
-        {
-            s_contrail_point_state *state = &definition->states[point->state_index];
-            real scale = 1.0f;
-            if (state->flags & 0x20)
-                scale = point->scale;
-            real state_width = state->width;
-            if (state->flags & 0x10)
-                state_width *= point->scale;
-            width = state_width;
-            color.alpha = (state->upper.alpha - state->lower.alpha) * scale + state->lower.alpha;
-            color.red = (state->upper.red - state->lower.red) * scale + state->lower.red;
-            color.green = (state->upper.green - state->lower.green) * scale + state->lower.green;
-            color.blue = (state->upper.blue - state->lower.blue) * scale + state->lower.blue;
-            if (point->flags & 2)
-            {
-                s_contrail_point_state *next = &definition->states[point->state_index + 1];
-                real transition = point->state_time;
-                real next_width = next->width;
-                if (next->flags & 0x10)
-                    next_width *= point->scale;
-                color4f next_color;
-                next_color.alpha = (next->upper.alpha - next->lower.alpha) * scale + next->lower.alpha;
-                next_color.red = (next->upper.red - next->lower.red) * scale + next->lower.red;
-                next_color.green = (next->upper.green - next->lower.green) * scale + next->lower.green;
-                next_color.blue = (next->upper.blue - next->lower.blue) * scale + next->lower.blue;
-                width = (next_width - state_width) * transition + state_width;
-                color.alpha += (next_color.alpha - color.alpha) * transition;
-                color.red += (next_color.red - color.red) * transition;
-                color.green += (next_color.green - color.green) * transition;
-                color.blue += (next_color.blue - color.blue) * transition;
-            }
-        }
-        long object_index = source->object_index;
-        if (object_index != NONE && !(definition->render_flags & 0x80))
-        {
-            point3f tint = *g_color_rgb_white;
-            s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-            s_object_definition *object_tag = (s_object_definition *)g_tag_instances[(object->definition_index) & 0xffff].bytes;
-            s_contrail_object_marker *markers = (s_contrail_object_marker *)object_tag->attachments.address;
-            object_get_tint_color(object_index, markers[source->marker_index].tint_color_index, &tint);
-            for (long c = 0; c < 3; ++c)
-                (&color.red)[c] *= (&tint.x)[c];
-        }
-        real half_width = width;
-        half_width *= 0.5f;
-        s_ribbon_vertex *outer = &vertex[1];
-        vertex[0].u = u;
-        vertex[0].v = v;
-        outer->u = u;
-        outer->v = texture_scale.j;
-        point3f first, second;
-        vector3f normal;
-        switch (definition->mode)
-        {
-        case 0:
-            second.x = point->position.x;
-            second.y = point->position.y;
-            second.z = point->position.z - half_width;
-            first.x = point->position.x;
-            first.y = point->position.y;
-            first.z = point->position.z + half_width;
-            if (input->normal)
-            {
-                if (previous)
-                {
-                    normal.i = previous->position.y - point->position.y;
-                    normal.j = point->position.x - previous->position.x;
-                }
-                else
-                {
-                    s_contrail_point_datum *neighbor = (s_contrail_point_datum *)(g_contrail_points->data + (point->next_index & 0xffff) * 0x38);
-                    normal.i = point->position.y - neighbor->position.y;
-                    normal.j = neighbor->position.x - point->position.x;
-                }
-                normal.k = 0.0f;
-                normalize3d(&normal);
-            }
-            break;
-        case 1:
-        case 2:
-            {
-                vector2f side;
-                if (previous)
-                {
-                    side.i = previous->position.y - point->position.y;
-                    side.j = point->position.x - previous->position.x;
-                }
-                else
-                {
-                    s_contrail_point_datum *neighbor = (s_contrail_point_datum *)(g_contrail_points->data + (point->next_index & 0xffff) * 0x38);
-                    side.i = point->position.y - neighbor->position.y;
-                    side.j = neighbor->position.x - point->position.x;
-                }
-                normalize2d_fast(&side);
-                real offset_x = side.i * half_width;
-                real offset_y = side.j * half_width;
-                second.x = point->position.x - offset_x; second.y = point->position.y - offset_y; second.z = point->position.z;
-                first.x = point->position.x + offset_x; first.y = point->position.y + offset_y; first.z = point->position.z;
-                if (input->normal) normal = *g_real_math_up3d;
-            }
-            break;
-        case 4:
-            {
-                vector3f view, direction, side;
-                if (previous)
-                {
-                    view.i = g_render_view_storage.camera.position.x - previous->position.x; view.j = g_render_view_storage.camera.position.y - previous->position.y; view.k = g_render_view_storage.camera.position.z - previous->position.z;
-                    direction.i = point->position.x - previous->position.x;
-                    direction.j = point->position.y - previous->position.y;
-                    direction.k = point->position.z - previous->position.z;
-                }
-                else
-                {
-                    s_contrail_point_datum *neighbor = (s_contrail_point_datum *)(g_contrail_points->data + (point->next_index & 0xffff) * 0x38);
-                    view.i = g_render_view_storage.camera.position.x - point->position.x; view.j = g_render_view_storage.camera.position.y - point->position.y; view.k = g_render_view_storage.camera.position.z - point->position.z;
-                    direction.i = neighbor->position.x - point->position.x;
-                    direction.j = neighbor->position.y - point->position.y;
-                    direction.k = neighbor->position.z - point->position.z;
-                }
-                cross3f(&view, &direction, &side);
-                normalize3d(&side);
-                second.x = point->position.x - side.i * half_width; second.y = point->position.y - side.j * half_width; second.z = point->position.z - side.k * half_width;
-                first.x = point->position.x + side.i * half_width; first.y = point->position.y + side.j * half_width; first.z = point->position.z + side.k * half_width;
-                if (input->normal)
-                {
-                    cross3f(&direction, &side, &normal);
-                    normalize3d(&normal);
-                }
-            }
-            break;
-        default:
-            return false;
-        }
-        vertex[0].position.x = first.x;
-        vertex[0].position.y = first.y;
-        vertex[0].position.z = first.z;
-        outer->position.x = second.x;
-        outer->position.y = second.y;
-        outer->position.z = second.z;
-        color.alpha *= contrail_point_get_angle_fade(&point->position, &normal, (byte *)definition, input->shader->angle_fade_mode);
-        color.alpha = PIN(color.alpha, 0.0f, 1.0f);
-        outer->color = vertex[0].color = ribbon_pixel(&color);
-        vertex += 2;
-        u += u_step;
-        previous = point;
-        index = point->next_index;
-    }
-    vertex -= input->vertex_count;
-    if (!(definition->render_flags & 1) && source->point_count[input->slot] > 2)
-    {
-        dword faded = vertex[0].color & 0xffffff;
-        vertex[0].color = faded;
-        vertex[1].color = faded;
-    }
-    if (!(definition->render_flags & 2))
-    {
-        dword faded = vertex[input->vertex_count - 1].color & 0xffffff;
-        vertex[input->vertex_count - 1].color = faded;
-        vertex[input->vertex_count - 2].color = faded;
-    }
-    return true;
+	s_ribbon_vertex *vertex = vertices;
+	s_contrail_datum *source = input->source;
+	s_contrail_definition *definition = input->definition;
+	// The texture coordinates of the first point, and how far they go from point to point and across
+	real u = source->u;
+	vector2f texture_scale;
+	texture_scale.i = definition->u_step;
+	if (definition->flags & k_contrail_scales_u_step_flag)
+		texture_scale.i *= source->scale;
+	real u_step = -texture_scale.i;
+	real v = source->v;
+	texture_scale.j = definition->v_width;
+	if (definition->flags & k_contrail_scales_v_width_flag)
+		texture_scale.j *= source->scale;
+	texture_scale.j += v;
+	long index = source->point_indices[input->slot];
+	s_contrail_point_datum *previous = NULL;
+	while (index != NONE)
+	{
+		s_contrail_point_datum *point = (s_contrail_point_datum *)(g_contrail_points->data + (index & 0xffff) * sizeof(s_contrail_point_datum));
+		// Its state, its width and its color, which blend into those of the next state
+		long state_index;
+		if (point->state_index < 0)
+			state_index = 0;
+		else
+		{
+			state_index = point->state_index;
+			if (state_index > definition->state_count - 1)
+				state_index = definition->state_count - 1;
+		}
+		color4f color;
+		real width;
+		if (state_index != point->state_index)
+		{
+			width = 0.0f;
+			memset(&color, 0, sizeof(color));
+		}
+		else
+		{
+			s_contrail_point_state *state = &definition->states[point->state_index];
+			real scale = 1.0f;
+			if (state->flags & k_contrail_state_scales_color_flag)
+				scale = point->scale;
+			real state_width = state->width;
+			if (state->flags & k_contrail_state_scales_width_flag)
+				state_width *= point->scale;
+			width = state_width;
+			color.alpha = (state->upper.alpha - state->lower.alpha) * scale + state->lower.alpha;
+			color.red = (state->upper.red - state->lower.red) * scale + state->lower.red;
+			color.green = (state->upper.green - state->lower.green) * scale + state->lower.green;
+			color.blue = (state->upper.blue - state->lower.blue) * scale + state->lower.blue;
+			if (point->flags & k_contrail_point_changes_state_flag)
+			{
+				s_contrail_point_state *next = &definition->states[point->state_index + 1];
+				real transition = point->state_time;
+				real next_width = next->width;
+				if (next->flags & k_contrail_state_scales_width_flag)
+					next_width *= point->scale;
+				color4f next_color;
+				next_color.alpha = (next->upper.alpha - next->lower.alpha) * scale + next->lower.alpha;
+				next_color.red = (next->upper.red - next->lower.red) * scale + next->lower.red;
+				next_color.green = (next->upper.green - next->lower.green) * scale + next->lower.green;
+				next_color.blue = (next->upper.blue - next->lower.blue) * scale + next->lower.blue;
+				width = (next_width - state_width) * transition + state_width;
+				color.alpha += (next_color.alpha - color.alpha) * transition;
+				color.red += (next_color.red - color.red) * transition;
+				color.green += (next_color.green - color.green) * transition;
+				color.blue += (next_color.blue - color.blue) * transition;
+			}
+		}
+		long object_index = source->object_index;
+		// The tint of the object
+		if (object_index != NONE && !(definition->render_flags & k_contrail_without_object_tint_flag))
+		{
+			point3f tint = *g_color_rgb_white;
+			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+			s_object_definition *object_tag = (s_object_definition *)g_tag_instances[(object->definition_index) & 0xffff].bytes;
+			s_contrail_object_marker *markers = (s_contrail_object_marker *)object_tag->attachments.address;
+			object_get_tint_color(object_index, markers[source->marker_index].tint_color_index, &tint);
+			for (long channel = 0; channel < 3; ++channel)
+				(&color.red)[channel] *= (&tint.x)[channel];
+		}
+		real half_width = width;
+		half_width *= 0.5f;
+		s_ribbon_vertex *outer = &vertex[1];
+		vertex[0].u = u;
+		vertex[0].v = v;
+		outer->u = u;
+		outer->v = texture_scale.j;
+		// The two edges at the point, by the direction to its neighbor
+		point3f first, second;
+		vector3f normal;
+		switch (definition->mode)
+		{
+		case _contrail_upright:
+			second.x = point->position.x;
+			second.y = point->position.y;
+			second.z = point->position.z - half_width;
+			first.x = point->position.x;
+			first.y = point->position.y;
+			first.z = point->position.z + half_width;
+			if (input->needs_normals)
+			{
+				if (previous)
+				{
+					normal.i = previous->position.y - point->position.y;
+					normal.j = point->position.x - previous->position.x;
+				}
+				else
+				{
+					s_contrail_point_datum *neighbor = (s_contrail_point_datum *)(g_contrail_points->data + (point->next_index & 0xffff) * sizeof(s_contrail_point_datum));
+					normal.i = point->position.y - neighbor->position.y;
+					normal.j = neighbor->position.x - point->position.x;
+				}
+				normal.k = 0.0f;
+				normalize3d(&normal);
+			}
+			break;
+		case _contrail_flat:
+		case _contrail_flat_second:
+			{
+				vector2f side;
+				if (previous)
+				{
+					side.i = previous->position.y - point->position.y;
+					side.j = point->position.x - previous->position.x;
+				}
+				else
+				{
+					s_contrail_point_datum *neighbor = (s_contrail_point_datum *)(g_contrail_points->data + (point->next_index & 0xffff) * sizeof(s_contrail_point_datum));
+					side.i = point->position.y - neighbor->position.y;
+					side.j = neighbor->position.x - point->position.x;
+				}
+				normalize2d_fast(&side);
+				real offset_x = side.i * half_width;
+				real offset_y = side.j * half_width;
+				second.x = point->position.x - offset_x;
+				second.y = point->position.y - offset_y;
+				second.z = point->position.z;
+				first.x = point->position.x + offset_x;
+				first.y = point->position.y + offset_y;
+				first.z = point->position.z;
+				if (input->needs_normals)
+					normal = *g_real_math_up3d;
+			}
+			break;
+		case _contrail_faces_camera:
+			{
+				vector3f view, direction, side;
+				if (previous)
+				{
+					view.i = g_render_view_storage.camera.position.x - previous->position.x;
+					view.j = g_render_view_storage.camera.position.y - previous->position.y;
+					view.k = g_render_view_storage.camera.position.z - previous->position.z;
+					direction.i = point->position.x - previous->position.x;
+					direction.j = point->position.y - previous->position.y;
+					direction.k = point->position.z - previous->position.z;
+				}
+				else
+				{
+					s_contrail_point_datum *neighbor = (s_contrail_point_datum *)(g_contrail_points->data + (point->next_index & 0xffff) * sizeof(s_contrail_point_datum));
+					view.i = g_render_view_storage.camera.position.x - point->position.x;
+					view.j = g_render_view_storage.camera.position.y - point->position.y;
+					view.k = g_render_view_storage.camera.position.z - point->position.z;
+					direction.i = neighbor->position.x - point->position.x;
+					direction.j = neighbor->position.y - point->position.y;
+					direction.k = neighbor->position.z - point->position.z;
+				}
+				cross3f(&view, &direction, &side);
+				normalize3d(&side);
+				second.x = point->position.x - side.i * half_width;
+				second.y = point->position.y - side.j * half_width;
+				second.z = point->position.z - side.k * half_width;
+				first.x = point->position.x + side.i * half_width;
+				first.y = point->position.y + side.j * half_width;
+				first.z = point->position.z + side.k * half_width;
+				if (input->needs_normals)
+				{
+					cross3f(&direction, &side, &normal);
+					normalize3d(&normal);
+				}
+			}
+			break;
+		default:
+			return false;
+		}
+		vertex[0].position.x = first.x;
+		vertex[0].position.y = first.y;
+		vertex[0].position.z = first.z;
+		outer->position.x = second.x;
+		outer->position.y = second.y;
+		outer->position.z = second.z;
+		color.alpha *= contrail_point_get_angle_fade(&point->position, &normal, (byte *)definition,
+			input->shader->angle_fade_mode);
+		color.alpha = PIN(color.alpha, 0.0f, 1.0f);
+		outer->color = vertex[0].color = ribbon_pixel(&color);
+		vertex += 2;
+		u += u_step;
+		previous = point;
+		index = point->next_index;
+	}
+	// The ends fade out
+	vertex -= input->vertex_count;
+	if (!(definition->render_flags & k_contrail_newest_point_is_visible_flag) && source->point_count[input->slot] > 2)
+	{
+		dword faded = vertex[0].color & 0xffffff;
+		vertex[0].color = faded;
+		vertex[1].color = faded;
+	}
+	if (!(definition->render_flags & k_contrail_oldest_point_is_visible_flag))
+	{
+		dword faded = vertex[input->vertex_count - 1].color & 0xffffff;
+		vertex[input->vertex_count - 1].color = faded;
+		vertex[input->vertex_count - 2].color = faded;
+	}
+	return true;
 }
 
-struct D3DTexture;
-
+/* The data of a contrail's item in the transparent queue */
 struct s_contrail_draw_input
 {
-    s_ribbon_input vertices;
-    long tag;
-    long bitmap;
+	s_ribbon_input vertices;
+	long tag;  /* of the bitmap */
+	long bitmap;
 };
 
 // Sets the texture and render states for a queued ribbon, right before it is drawn.
 // @retail 0x43720
 void __stdcall contrail_set_draw_state(s_contrail_draw_input *input)
 {
-    contrail_set_shader(input->bitmap, (byte *)input->vertices.shader, input->tag, false);
+	contrail_set_shader(input->bitmap, (byte *)input->vertices.shader, input->tag, false);
 }
 
 /* Queues the ribbon of one of the four markers of a contrail for sorted drawing. It is left out while its
@@ -530,46 +556,48 @@ void __stdcall contrail_set_draw_state(s_contrail_draw_input *input)
 // @retail 0x43740
 void contrail_queue_ribbon(s_contrail_datum *source, s_contrail_definition *definition, short slot)
 {
-    if (definition->bitmap_index != NONE)
-    {
-        long tag = definition->bitmap_index;
-        long bitmap = bitmap_tag_get_sequence_bitmap_index(definition->bitmap_index, source->frame_index, source->sequence_index);
-        byte *group = g_tag_instances[tag & 0xffff].bytes;
-        s_bitmap_view *image = (s_bitmap_view *)(*(byte **)(group + 0x48) + bitmap * 0x74);
-        if (bitmap_request_texture(image, 0.0f))
-        {
-            s_contrail_draw_input input;
-            short count = source->point_count[slot] * 2;
-            input.vertices.source = source;
-            input.vertices.definition = definition;
-            input.vertices.shader = &definition->shader;
-            input.vertices.normal = input.vertices.shader->angle_fade_mode != 0;
-            input.vertices.slot = slot;
-            input.tag = definition->bitmap_index;
-            input.vertices.vertex_count = count;
-            input.bitmap = bitmap;
-            transparent_queue_add_geometry(0x20, (long)contrail_set_draw_state, (long)contrail_fill_vertices, 0, 4, 0x28, 0x18, count, &input,
-                (point3f *)(g_contrail_points->data + (source->point_indices[slot] & 0xffff) * 0x38 + 0x1c));
-        }
-    }
+	if (definition->bitmap_index != NONE)
+	{
+		long tag = definition->bitmap_index;
+		long bitmap = bitmap_tag_get_sequence_bitmap_index(definition->bitmap_index, source->frame_index, source->sequence_index);
+		s_bitmap_tag *group = (s_bitmap_tag *)g_tag_instances[tag & 0xffff].bytes;
+		s_bitmap_view *image = (s_bitmap_view *)TABLE_ENTRY(s_bitmap_element, group->bitmaps, bitmap);
+		if (bitmap_request_texture(image, 0.0f))
+		{
+			s_contrail_draw_input input;
+			short count = source->point_count[slot] * 2;
+			input.vertices.source = source;
+			input.vertices.definition = definition;
+			input.vertices.shader = &definition->shader;
+			input.vertices.needs_normals = input.vertices.shader->angle_fade_mode != 0;
+			input.vertices.slot = slot;
+			input.tag = definition->bitmap_index;
+			input.vertices.vertex_count = count;
+			input.bitmap = bitmap;
+			transparent_queue_add_geometry(sizeof(input), (long)contrail_set_draw_state, (long)contrail_fill_vertices, 0,
+				_push_buffer_triangle_strip, _vertex_layout_textured_shape, sizeof(s_ribbon_vertex), count, &input,
+				(point3f *)(g_contrail_points->data + (source->point_indices[slot] & 0xffff) * sizeof(s_contrail_point_datum) +
+					offsetof(s_contrail_point_datum, position)));
+		}
+	}
 }
 
-// Queues every ribbon of two or more points. The mask has a bit for each mode that is to be drawn.
+// Queues every ribbon of two or more points. The mask has a bit for each mode (e_contrail_mode) that is to be drawn.
 // @retail 0x42b20
 void __stdcall contrails_queue_all_ribbons(dword mask)
 {
-    long index = data_datum_index(g_contrails, record_pool_get_next_used_index(g_contrails, 0));
-    while (index != NONE)
-    {
-        s_contrail_datum *source = (s_contrail_datum *)(g_contrails->data + (index & 0xffff) * 0x48);
-        long tag = source->tag_index;
-        s_contrail_definition *definition = (s_contrail_definition *)g_tag_instances[tag & 0xffff].bytes;
-        for (short slot = 0; slot < 4; slot++)
-        {
-            if ((mask & (1 << (byte)definition->mode)) && source->point_count[slot] >= 2)
-                contrail_queue_ribbon(source, definition, slot);
-        }
-        index = data_datum_index(g_contrails,
-            data_find_index(g_contrails, index == NONE ? 0 : (index & 0xffff) + 1));
-    }
+	long index = data_datum_index(g_contrails, record_pool_get_next_used_index(g_contrails, 0));
+	while (index != NONE)
+	{
+		s_contrail_datum *source = (s_contrail_datum *)(g_contrails->data + (index & 0xffff) * sizeof(s_contrail_datum));
+		long tag = source->tag_index;
+		s_contrail_definition *definition = (s_contrail_definition *)g_tag_instances[tag & 0xffff].bytes;
+		for (short slot = 0; slot < k_contrail_ribbon_limit; slot++)
+		{
+			if ((mask & (1 << (byte)definition->mode)) && source->point_count[slot] >= 2)
+				contrail_queue_ribbon(source, definition, slot);
+		}
+		index = data_datum_index(g_contrails,
+			data_find_index(g_contrails, index == NONE ? 0 : (index & 0xffff) + 1));
+	}
 }

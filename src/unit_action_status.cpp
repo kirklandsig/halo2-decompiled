@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
 #include "globals.h"
+#include "bit_vector.h"
 #include "unit_record.h"
 #include "unit_request_ticks.h"
 #include "unit_action_status.h"
@@ -11,5 +12,5 @@ bool unit_action_active(long unit_index, long action_type)
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
 
-	return (actions->active[action_type >> 5] & (1 << (action_type & 31))) != 0;
+	return bit_vector_test(actions->active, action_type);
 }

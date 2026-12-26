@@ -23,17 +23,14 @@
 #include "object_tag_definitions.h"
 #include "animation_state.h"
 #include "object_kinds.h"
+#include "object_transforms.h"
 #include <xmmintrin.h>
-
-#define k_object_iterator_signature 0x86868686
 
 enum
 {
 	k_previous_permutation_capacity = 16,
 	k_no_permutation_choice = 0xff,
 	k_scenery_unregistered = 2,
-	k_search_colliding_objects = 1,
-	k_search_noncolliding_objects = 2
 };
 
 // scenery_unregister sets this flag after removing the placement from the surface lookup.
@@ -451,7 +448,7 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 		long next;
 		long object;
 
-		if (mask & k_search_colliding_objects)
+		if (mask & k_search_collidable_objects_flag)
 		{
 			next = ((long *)g_partition_colliding_storage.cluster_first_data_references)[cluster];
 			object = cluster_link_next_object((s_record_pool *)g_partition_colliding_storage.data_references, &next);
@@ -471,7 +468,7 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 				object = cluster_link_next_object((s_record_pool *)g_partition_colliding_storage.data_references, &next);
 			}
 		}
-		if (mask & k_search_noncolliding_objects)
+		if (mask & k_search_noncollidable_objects_flag)
 		{
 			next = ((long *)g_partition_noncolliding_storage.cluster_first_data_references)[cluster];
 			object = cluster_link_next_object((s_record_pool *)g_partition_noncolliding_storage.data_references, &next);

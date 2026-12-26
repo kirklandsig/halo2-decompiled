@@ -14,7 +14,7 @@ union point3f;
 bool __fastcall ball_is_away_from_home(long ball_index);
 
 /* A callback that does nothing. */
-void __stdcall callback_ignore_argument(dword value);
+void __stdcall callback_ignore_argument(dword unused);
 
 extern s_game_engine_data *g_oddball_game_state;
 extern point3f g_game_engine_invalid_death_position;

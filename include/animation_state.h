@@ -10,19 +10,36 @@
 struct rigid_transform_scaled;
 struct s_blend_orientation;
 
+/* How the weight of a timed blend grows with its time */
+enum e_animation_blend_curve
+{
+	_animation_blend_linear = 0,
+	_animation_blend_smoothstep = 1,  /* eases in and out */
+	_animation_blend_quintic = 2,  /* eases in and out, more */
+	_animation_blend_quadratic_out = 3,  /* eases only out */
+	_animation_blend_cubic_out = 4,
+};
+
+/* s_animation_blend_counter.blend_flags */
+enum
+{
+	k_animation_blend_counts_up_flag = 1,
+	k_animation_blend_has_finished_flag = 2,
+};
+
 /* the counter of a timed blend, which src/animation_blend_counter.cpp runs */
 struct s_animation_blend_counter
 {
 	byte progress_ticks;
 	byte duration_ticks; /* The duration in ticks minus one, capped at 126. Zero means no blend. */
-	byte curve_type; /* 1 smoothstep, 2 quintic, 3 quadratic, 4 cubic, anything else linear */
-	byte blend_flags; /* 1 counts up, 2 finished */
+	byte curve_type; /* e_animation_blend_curve */
+	byte blend_flags;
 
 	s_animation_blend_counter() : progress_ticks(0), duration_ticks(0), curve_type(0), blend_flags(0) {}
 };
 
-/* The names (string ids) an animation is looked up by. In a request 0x7000101 stands for the state's present
-   name and 0x7000001 for the default one. */
+/* The names (string ids) an animation is looked up by. In a request _string_id_current stands for the state's
+   present name and _string_id_default for the default one. */
 struct s_animation_names
 {
 	long mode;
@@ -39,17 +56,56 @@ struct s_animation_node_orientation
 	real scale;
 };
 
+/* The channels of an s_animation_state */
+enum
+{
+	_animation_channel_base = 0,
+	_animation_channel_slow_movement = 1,  /* mixed with the base animation by movement_blend */
+	_animation_channel_transition = 2,  /* played before the base animation */
+	k_animation_state_channel_count = 3,
+};
+
+/* s_animation_state.flags */
+enum
+{
+	k_animation_state_is_frozen_flag = 1,
+	_animation_state_has_fixed_seed_bit = 1,
+	k_animation_state_has_fixed_seed_flag = 1 << _animation_state_has_fixed_seed_bit,  /* picks variants with the deterministic random seed */
+	k_animation_state_blend_forbidden_flag = 0x10,  /* by an animation of the last change */
+	k_animation_state_second_leads_flag = 0x20,  /* the events come from _animation_channel_slow_movement */
+};
+
+/* s_animation_state.transition_flags */
+enum
+{
+	k_transition_waits_for_event_flag = 1,
+	k_transition_has_offset_flag = 2,
+};
+
+/* What animation_lookup and animation_set do besides starting the animation: state_flags and lookup_flags. 1 is given
+   to them but never asked for. */
+enum
+{
+	k_animation_set_is_unused_flag = 1,
+	k_animation_set_tries_default_set_flag = 2,
+	k_animation_set_accepts_names_flag = 4,  /* the names count as set even if nothing plays */
+	k_animation_set_only_looks_up_flag = 8,
+	k_animation_set_clears_first_flag = 0x10,
+	k_animation_set_keeps_fraction_flag = 0x20,  /* starts as far into the animation as the old one was */
+	k_animation_set_reverses_fraction_flag = 0x40,  /* the same, counted from the end */
+	k_animation_set_without_movement_blend_flag = 0x100,
+	k_animation_set_without_transition_flag = 0x200,
+	_animation_set_may_wait_bit = 10,
+	k_animation_set_may_wait_flag = 1 << _animation_set_may_wait_bit,  /* for a transition event of the playing animation */
+};
+
 struct s_animation_state
 {
-	/* the base animation, the one mixed in by movement_blend, and a transition played before the base one */
-	c_animation_channel channels[3];
+	c_animation_channel channels[k_animation_state_channel_count];
 	s_animation_blend_counter unknown60;
 	s_animation_blend_counter pose_blend; /* the blend from the pose an earlier animation left */
 	long graph_tag_index;
-	/* 1 frozen, 2 picks variants with the deterministic random seed, 0x10 an animation of the last change
-	   does not allow a blend, 0x20 the events come from channel 1 instead of channel 0 */
 	word flags;
-	/* 1 a transition waits for its event frame, 2 transition_offset is set */
 	word transition_flags;
 	union
 	{
@@ -73,12 +129,9 @@ struct s_animation_state
 	c_animation_in_graph movement_blend_lookup(long set, long mode, long weapon_class, long weapon_type, long *partner_set);
 	c_animation_in_graph transition_find(long mode, long set, bool *wait_for_transition_event);
 	void transition_offset_compute();
-	/* In state_flags, 2 tries the default set, 4 accepts names without playback, 8 skips starting
-	   and 0x10 clears channels before lookup. Without a transition, 0x20 keeps the old fraction and
-	   0x40 reverses it. Flags 0x100 and 0x200 skip channel 1 and the transition respectively.
-	   Flag 0x400 allows a playing base animation to wait for a transition event. */
+	/* state_flags are k_animation_set_*_flag, channel_flags the flags of the channel of the animation */
 	bool animation_set(long mode, long weapon_class, long weapon_type, long set, long state_flags, long channel_flags);
-	bool initialize(long graph_tag_index, long model_tag_index, bool flag);
+	bool initialize(long graph_tag_index, long model_tag_index, bool use_fixed_seed);
 	__declspec(noinline) void channels_clear_partial();
 	short node_count_get();
 	long node_find(long name);
@@ -98,7 +151,7 @@ struct s_animation_state
 	bool channel_start(c_animation_channel *channel, c_animation_in_graph animation_id, long set_id, char item_index,
 		char animation_index, char source_kind, dword channel_flags);
 	void translation_apply(s_animation_node_orientation *orientation, real scale);
-	void resources_request(long mode, long weapon_class, long weapon_type, bool urgent, bool other);
+	void resources_request(long mode, long weapon_class, long weapon_type, bool urgent, bool nonurgent);
 	void channels_finish();
 	void animation_transform_get(c_animation_in_graph animation_id, real seconds, real_quaternion_transform *transform);
 	void animation_matrix_get(c_animation_in_graph animation_id, real seconds, long unused, transform4x3f *matrix);
@@ -112,9 +165,9 @@ struct s_animation_state
 	bool has_graph() const { return graph_tag_index != NONE; }
 	bool channel_play_named(c_animation_channel *channel, long name, dword channel_flags);
 	bool blend_counters_update();
-	void sample(long unused1, real weight, dword const *node_mask, real_quaternion_transform *transforms, long unused5,
-		long unused6, long node_count);
-	void movement_rate_get(long object_index, vector3f *vector, real *value);
+	void sample(long render_model, real weight, dword const *node_mask, real_quaternion_transform *transforms, long unused,
+		long object_index, long node_count);
+	void movement_rate_get(long object_index, vector3f *velocity, real *turn_rate);
 	bool velocity_get(vector3f *position_out, vector3f *velocity);
 	c_animation_in_graph animation_get(long set, long weapon_class, long weapon_type);
 	bool pairs_iterate(s_graph_pair_iterator *iterator);
@@ -123,7 +176,7 @@ struct s_animation_state
 	c_animation_in_graph overlay_default_get();
 	c_animation_in_graph overlay_get(long set);
 	bool overlay_exists();
-	c_animation_in_graph overlay_kind_get(long kind);
+	c_animation_in_graph overlay_kind_get(long axis);
 	bool overlay_play_for_class(c_animation_channel *channel, dword channel_flags, long weapon_class, long weapon_type,
 		long set);
 	/* the same call with the set before the weapon class, for callers written that way
@@ -164,9 +217,8 @@ void __fastcall animation_channel_set_time(c_animation_channel *channel, real se
 /* Returns the length of the channel's animation in seconds, or zero if it has none. */
 real __fastcall animation_channel_get_duration(c_animation_channel const *channel);
 
-/* Tells whether the state's graph has a mode and requests the mode's resources if so. data is the
-   s_animation_state. */
-bool __fastcall animation_can_request_mode(void *data, long mode);
+// Request urgent resources only if the graph lists the mode explicitly.
+bool __fastcall animation_can_request_mode(void *animation_state, long mode);
 
 /* If channel 1 is slower, moves its weight a tenth of the way toward the share implied by speed. */
 bool __stdcall animation_blend_by_speed(s_animation_state *state, long object_index, vector3f const *velocity);

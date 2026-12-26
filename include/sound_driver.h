@@ -11,21 +11,44 @@
 #include "real_math_types.h"
 #include "sound_stream_codecs.h"
 #include "movie_player.h"
+#include "sound_permutation_timing.h"
 
 enum
 {
 	k_sound_driver_channel_count = 0x80,
 	k_sound_driver_voice_count = 0x40,
-	k_sound_driver_reverb_count = 2
+	k_sound_driver_standard_voice_count = 51,
+	k_sound_driver_reverb_count = 2,
+	k_sound_driver_impulse_count = 2,
+	k_sound_effect_send_count = 3,	/* left, right and reverb */
+	k_sound_driver_impulse_buffer_size = 1000,
+	k_reverb_output_count = 4	/* the speakers that each reverb plays to */
+};
+
+/* The pitch of the sound device has 4096 steps to an octave, and 0 is 48000 samples a second. The other sample
+   rates lie this much below it. */
+enum
+{
+	k_device_pitch_steps_per_octave = 4096,
+	k_sound_22050_pitch = 0x11f5,
+	k_sound_44100_pitch = 0x1f5,
+	k_sound_32000_pitch = 0x95c
+};
+#define k_device_pitch_steps_per_cent 3.41333334f
+
+/* The flags of a voice and of the parameters for its update. */
+enum e_sound_driver_voice_flag
+{
+	_sound_driver_voice_submerged_flag = 0x1,	/* the listener is under water; in a voice, at the last update */
+	_sound_driver_voice_valid_flag = 0x2	/* the stored position and levels were sent to the device */
 };
 
 /* A standard voice uses a 3D buffer to place a sound in the world. Extra voices use a submix buffer
-   and may also have a 3D buffer reading the same mix bin. Bit 0 records whether the listener was
-   underwater at the last update. Bit 1 marks the stored position and levels as valid. */
+   and may also have a 3D buffer reading the same mix bin. */
 struct s_sound_driver_voice
 {
 	dword input_mixbin;
-	byte flags;
+	byte flags;	/* e_sound_driver_voice_flag */
 	byte unknown05[3];
 	point3f position;
 	byte unknown14[0x2c - 0x14];
@@ -90,8 +113,8 @@ struct s_sound_driver_globals
 	short standard_voice_count;
 	byte unknown000a[2];
 	s_sound_stream channels[k_sound_driver_channel_count];
-	short first_channel[3];
-	short last_channel[3];
+	short first_channel[k_sound_channel_type_count];
+	short last_channel[k_sound_channel_type_count];
 	s_sound_driver_voice voices[k_sound_driver_voice_count];
 	point3f listener_position;
 	vector3f listener_forward;
@@ -105,12 +128,12 @@ struct s_sound_driver_globals
 	dword effect_levels_a[2];
 	dword effect_levels_b[2];
 	byte effect_settings[0x30];
-	long effect_mixbins[3];
-	LPDIRECTSOUNDBUFFER effect_buffers_a[3];
-	LPDIRECTSOUNDBUFFER effect_buffers_b[3];
-	LPDIRECTSOUNDBUFFER submix_buffers[8];
-	LPDIRECTSOUNDBUFFER impulse_buffers[2];
-	long impulse_ids[2];
+	long effect_mixbins[k_sound_effect_send_count];
+	LPDIRECTSOUNDBUFFER effect_buffers_a[k_sound_effect_send_count];
+	LPDIRECTSOUNDBUFFER effect_buffers_b[k_sound_effect_send_count];
+	LPDIRECTSOUNDBUFFER submix_buffers[k_sound_driver_reverb_count * k_reverb_output_count];
+	LPDIRECTSOUNDBUFFER impulse_buffers[k_sound_driver_impulse_count];
+	long impulse_ids[k_sound_driver_impulse_count];
 	DSCAPS caps;
 	LPDIRECTSOUND direct_sound;
 	c_sound_driver_effects *effects;

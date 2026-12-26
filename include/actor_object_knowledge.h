@@ -4,10 +4,9 @@
 #ifndef ACTOR_OBJECT_KNOWLEDGE_H
 #define ACTOR_OBJECT_KNOWLEDGE_H
 
-/* Outside states 1 and 2, copy a newer shared observation or sample the object if no reference was
-   supplied. */
+// A current or just-lost sighting takes precedence over a report.
 bool __stdcall actor_update_object_knowledge(
-	long actor_index, long object_index, long type, long prop_ref_argument, long reference_actor_index,
-	long reference_index);
+	long actor_index, long object_index, long knowledge_type, long prop_ref_argument, long reference_actor_index,
+	long source_prop_ref_index);
 
 #endif

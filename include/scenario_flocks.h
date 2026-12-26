@@ -7,13 +7,17 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
+#include "layout_checks.h"
 
 struct s_flock_member
 {
 	long flock_index;
 	byte unknown04[4];
 	long next_object_index;
+	byte unknown0c[2];
+	bool can_steer;
 };
+CHECK_OFFSET(s_flock_member, can_steer, 0xe);
 
 /* Flock creatures use controller type 1 at offset 0x134 to indicate a membership record. */
 struct s_flock_object
@@ -26,9 +30,13 @@ struct s_flock_object
 
 struct s_flock_object_header
 {
-	byte unknown00[8];
+	byte unknown00[2];
+	byte flags;
+	byte unknown03[5];
 	s_flock_object *object;
 };
+CHECK_SIZE(s_flock_object_header, 0xc);
+CHECK_OFFSET(s_flock_object_header, flags, 2);
 
 inline s_flock_member *flock_object_get_member(s_flock_object *object)
 {

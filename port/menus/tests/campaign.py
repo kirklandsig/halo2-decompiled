@@ -28,11 +28,13 @@ def a_scenes_lines_are_held_to_the_profiles():
                            read_file(os.path.join(ROOT, "src", "text_layout.cpp"))).group(1))
     assert min(colour) > most       # (then text_set_color darkens it to that)
     colour = [x * most / min(colour) for x in colour]
-    assert "(byte *)g_cutscene_globals + 0x%x;" % LINE_AT in code
-    controls = "src/player_control_gamepad_input.cpp"
-    playing = re.search(r"g_cutscene_globals && (\(\(\w+ \*\)g_cutscene_globals\)(?:\[\d+\]|->\w+))",
+    drawing, controls = "src/cutscene_draw.cpp", "src/player_control_gamepad_input.cpp"
+    line = re.search(r"s_display_text \*subtitle = &(g_cutscene_globals->\w+);",
+                     source_in_numbers(drawing)).group(1)
+    assert place_read(drawing, line, "s_cutscene_globals") == LINE_AT, line
+    playing = re.search(r"g_cutscene_globals && (g_cutscene_globals->\w+)",
                         source_in_numbers(controls)).group(1)
-    assert place_read(controls, playing) == SCENE_AT, playing
+    assert place_read(controls, playing, "s_cutscene_globals") == SCENE_AT, playing
 
     def said(choices, drawn, language=0, spoken=0, lines=(5, 6, 7)):
         game = PlayedGame(2, {})

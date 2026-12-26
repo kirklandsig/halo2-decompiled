@@ -4,6 +4,9 @@
 #include "convex_shape_queries.h"
 #include "layout_checks.h"
 
+// Float bits for 0.5, keeping the fourth lane a normal float while its low 16 bits hold the vertex ID.
+#define k_havok_vertex_id_float_tag 0x3f000000
+
 // The reach query calls slot 12 for a support vertex. The ray query calls slot 8 for a hit.
 class c_havok_convex_reach_view
 {
@@ -44,7 +47,11 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual s_havok_shape_cast_answer cast_ray(void const *query, __m128 *out) const { s_havok_shape_cast_answer found = { false }; return found; }
+	virtual s_havok_shape_cast_answer cast_ray(void const *query, __m128 *out) const
+	{
+		s_havok_shape_cast_answer found = { false };
+		return found;
+	}
 
 	void havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
 };
@@ -71,10 +78,10 @@ void c_convex_shape::get_first_vertex(__m128 *out) const
 // @retail 0x2dddb0
 void c_convex_shape::gather(const unsigned short *offsets, int count, __m128 *out) const
 {
-	for (int i = count - 1; i >= 0; i--)
+	for (int remaining = count - 1; remaining >= 0; remaining--)
 	{
-		*out = *(const __m128 *)((const char *)this + 0x10 + *offsets);
-		((unsigned long *)out)[3] = *offsets | 0x3f000000;
+		*out = *(const __m128 *)((const char *)this + (long)sizeof(c_convex_shape) + *offsets);
+		((unsigned long *)out)[3] = *offsets | k_havok_vertex_id_float_tag;
 		out++;
 		offsets++;
 	}

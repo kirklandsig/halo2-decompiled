@@ -44,6 +44,7 @@
 #include "game_variant_validation.h"
 #include "player_slot_sign_in.h"
 #include "saved_game_storage.h"
+#include "screen_ids.h"
 
 c_ui_screen *__stdcall virtual_keyboard_screen_load(s_screen_parameters *parameters);
 long online_team_create(long controller_index, XONLINE_TEAM_PROPERTIES const *properties);
@@ -224,50 +225,74 @@ enum
    top row, then the 26 of the three rows below. */
 const long g_virtual_keyboard_accent_label_table[k_keyboard_key_count + 1] =
 {
-	0xb000463, 0xb000464, 0xd000465, 0xc000466, 0xc000467, 0xb000468, 0xd000469, 0xd00046a, 0xc00046b, 0xc00046c, 0xb000491, 0xb000492,
-	0xb000493, 0xb000494, 0xb000495, 0xb000496, 0xb000497, 0xb000498, 0xb000499, 0xb00049a, 0xb00049b, 0xb00049c, 0xb00049d, 0xb00049e,
-	0xb00049f, 0xb0004a0, 0xb0004a1, 0xb0004a2, 0xb0004a3, 0xb0004a4, 0xb0004a5, 0xb0004a6, 0xb0004a7, 0xb0004a8, 0xb0004a9, 0xb0004aa,
-	_text_key_backspace, _text_key_space, _text_key_left, _text_key_right, _text_key_done, _text_key_shift, _text_key_accents, _text_key_symbols, _text_key_extra,
+	0xb000463, 0xb000464, 0xd000465, 0xc000466, 0xc000467, 0xb000468, 0xd000469, 0xd00046a, 0xc00046b, 0xc00046c,
+		0xb000491, 0xb000492,
+	0xb000493, 0xb000494, 0xb000495, 0xb000496, 0xb000497, 0xb000498, 0xb000499, 0xb00049a, 0xb00049b, 0xb00049c,
+		0xb00049d, 0xb00049e,
+	0xb00049f, 0xb0004a0, 0xb0004a1, 0xb0004a2, 0xb0004a3, 0xb0004a4, 0xb0004a5, 0xb0004a6, 0xb0004a7, 0xb0004a8,
+		0xb0004a9, 0xb0004aa,
+	_text_key_backspace, _text_key_space, _text_key_left, _text_key_right, _text_key_done, _text_key_shift,
+		_text_key_accents, _text_key_symbols, _text_key_extra,
 	_text_key_symbols, _text_key_extra, 0
 };
 const long g_virtual_keyboard_symbol_label_table[k_keyboard_key_count + 1] =
 {
-	0xa0004ab, 0xa0004ac, 0xc0004ad, 0xb0004ae, 0xb0004af, 0xa0004b0, 0xc0004b1, 0xc0004b2, 0xb0004b3, 0xb0004b4, 0x80004b5, 0x80004b6,
-	0x80004b7, 0x80004b8, 0x80004b9, 0x80004ba, 0x80004bb, 0x80004bc, 0x80004bd, 0x80004be, 0x80004bf, 0x80004c0, 0x80004c1, 0x80004c2,
-	0x80004c3, 0x80004c4, 0x80004c5, 0x80004c6, 0x80004c7, 0x80004c8, 0x80004c9, 0x80004ca, 0x80004cb, 0x80004cc, 0x80004cd, 0x80004ce,
-	_text_key_backspace, _text_key_space, _text_key_left, _text_key_right, _text_key_done, _text_key_shift, _text_key_accents, _text_key_symbols, _text_key_extra,
+	0xa0004ab, 0xa0004ac, 0xc0004ad, 0xb0004ae, 0xb0004af, 0xa0004b0, 0xc0004b1, 0xc0004b2, 0xb0004b3, 0xb0004b4,
+		0x80004b5, 0x80004b6,
+	0x80004b7, 0x80004b8, 0x80004b9, 0x80004ba, 0x80004bb, 0x80004bc, 0x80004bd, 0x80004be, 0x80004bf, 0x80004c0,
+		0x80004c1, 0x80004c2,
+	0x80004c3, 0x80004c4, 0x80004c5, 0x80004c6, 0x80004c7, 0x80004c8, 0x80004c9, 0x80004ca, 0x80004cb, 0x80004cc,
+		0x80004cd, 0x80004ce,
+	_text_key_backspace, _text_key_space, _text_key_left, _text_key_right, _text_key_done, _text_key_shift,
+		_text_key_accents, _text_key_symbols, _text_key_extra,
 	_text_key_symbols, _text_key_extra, 0
 };
 const long g_virtual_keyboard_shifted_symbol_table[k_keyboard_key_count + 1] =
 {
-	0x100004cf, 0x100004d0, 0x120004d1, 0x110004d2, 0x110004d3, 0x100004d4, 0x120004d5, 0x120004d6, 0x110004d7, 0x110004d8, 0xe0004d9, 0xe0004da,
-	0xe0004db, 0xe0004dc, 0xe0004dd, 0xe0004de, 0xe0004df, 0xe0004e0, 0xe0004e1, 0xe0004e2, 0xe0004e3, 0xe0004e4, 0xe0004e5, 0xe0004e6,
-	0xe0004e7, 0xe0004e8, 0xe0004e9, 0xe0004ea, 0xe0004eb, 0xe0004ec, 0xe0004ed, 0xe0004ee, 0xe0004ef, 0xe0004f0, 0xe0004f1, 0xe0004f2,
-	_text_key_backspace, _text_key_space, _text_key_left, _text_key_right, _text_key_done, _text_key_shift, _text_key_accents, _text_key_symbols, _text_key_extra,
+	0x100004cf, 0x100004d0, 0x120004d1, 0x110004d2, 0x110004d3, 0x100004d4, 0x120004d5, 0x120004d6, 0x110004d7,
+		0x110004d8, 0xe0004d9, 0xe0004da,
+	0xe0004db, 0xe0004dc, 0xe0004dd, 0xe0004de, 0xe0004df, 0xe0004e0, 0xe0004e1, 0xe0004e2, 0xe0004e3, 0xe0004e4,
+		0xe0004e5, 0xe0004e6,
+	0xe0004e7, 0xe0004e8, 0xe0004e9, 0xe0004ea, 0xe0004eb, 0xe0004ec, 0xe0004ed, 0xe0004ee, 0xe0004ef, 0xe0004f0,
+		0xe0004f1, 0xe0004f2,
+	_text_key_backspace, _text_key_space, _text_key_left, _text_key_right, _text_key_done, _text_key_shift,
+		_text_key_accents, _text_key_symbols, _text_key_extra,
 	_text_key_symbols, _text_key_extra, 0
 };
 const long g_virtual_keyboard_extra_label_table[k_keyboard_key_count + 1] =
 {
-	0x120004f3, 0x120004f4, 0x140004f5, 0x130004f6, 0x130004f7, 0x120004f8, 0x140004f9, 0x140004fa, 0x130004fb, 0x130004fc, 0x80004fd, 0x80004fe,
-	0x80004ff, 0x8000500, 0x8000501, 0x8000502, 0x8000503, 0x8000504, 0x8000505, 0x8000506, 0x8000507, 0x8000508, 0x8000509, 0x800050a,
-	0x800050b, 0x800050c, 0x800050d, 0x800050e, 0x800050f, 0x8000510, 0x8000511, 0x8000512, 0x8000513, 0x8000514, 0x8000515, 0x8000516,
-	_text_key_backspace, _text_key_space, _text_key_left, _text_key_right, _text_key_done, _text_key_shift, _text_key_accents, _text_key_symbols, _text_key_extra,
+	0x120004f3, 0x120004f4, 0x140004f5, 0x130004f6, 0x130004f7, 0x120004f8, 0x140004f9, 0x140004fa, 0x130004fb,
+		0x130004fc, 0x80004fd, 0x80004fe,
+	0x80004ff, 0x8000500, 0x8000501, 0x8000502, 0x8000503, 0x8000504, 0x8000505, 0x8000506, 0x8000507, 0x8000508,
+		0x8000509, 0x800050a,
+	0x800050b, 0x800050c, 0x800050d, 0x800050e, 0x800050f, 0x8000510, 0x8000511, 0x8000512, 0x8000513, 0x8000514,
+		0x8000515, 0x8000516,
+	_text_key_backspace, _text_key_space, _text_key_left, _text_key_right, _text_key_done, _text_key_shift,
+		_text_key_accents, _text_key_symbols, _text_key_extra,
 	_text_key_symbols, _text_key_extra, 0
 };
 const long g_virtual_keyboard_uppercase_label_table[k_keyboard_key_count + 1] =
 {
-	0x9000487, 0x9000488, 0xb000489, 0xa00048a, 0xa00048b, 0x900048c, 0xb00048d, 0xb00048e, 0xa00048f, 0xa000490, 0xb000491, 0xb000492,
-	0xb000493, 0xb000494, 0xb000495, 0xb000496, 0xb000497, 0xb000498, 0xb000499, 0xb00049a, 0xb00049b, 0xb00049c, 0xb00049d, 0xb00049e,
-	0xb00049f, 0xb0004a0, 0xb0004a1, 0xb0004a2, 0xb0004a3, 0xb0004a4, 0xb0004a5, 0xb0004a6, 0xb0004a7, 0xb0004a8, 0xb0004a9, 0xb0004aa,
-	_text_key_backspace, _text_key_space, _text_key_left, _text_key_right, _text_key_done, _text_key_shift, _text_key_accents, _text_key_symbols, _text_key_extra,
+	0x9000487, 0x9000488, 0xb000489, 0xa00048a, 0xa00048b, 0x900048c, 0xb00048d, 0xb00048e, 0xa00048f, 0xa000490,
+		0xb000491, 0xb000492,
+	0xb000493, 0xb000494, 0xb000495, 0xb000496, 0xb000497, 0xb000498, 0xb000499, 0xb00049a, 0xb00049b, 0xb00049c,
+		0xb00049d, 0xb00049e,
+	0xb00049f, 0xb0004a0, 0xb0004a1, 0xb0004a2, 0xb0004a3, 0xb0004a4, 0xb0004a5, 0xb0004a6, 0xb0004a7, 0xb0004a8,
+		0xb0004a9, 0xb0004aa,
+	_text_key_backspace, _text_key_space, _text_key_left, _text_key_right, _text_key_done, _text_key_shift,
+		_text_key_accents, _text_key_symbols, _text_key_extra,
 	_text_key_symbols, _text_key_extra, 0
 };
 const long g_virtual_keyboard_lowercase_label_table[k_keyboard_key_count] =
 {
-	0xb000463, 0xb000464, 0xd000465, 0xc000466, 0xc000467, 0xb000468, 0xd000469, 0xd00046a, 0xc00046b, 0xc00046c, 0xb00046d, 0xb00046e,
-	0xb00046f, 0xb000470, 0xb000471, 0xb000472, 0xb000473, 0xb000474, 0xb000475, 0xb000476, 0xb000477, 0xb000478, 0xb000479, 0xb00047a,
-	0xb00047b, 0xb00047c, 0xb00047d, 0xb00047e, 0xb00047f, 0xb000480, 0xb000481, 0xb000482, 0xb000483, 0xb000484, 0xb000485, 0xb000486,
-	_text_key_backspace, _text_key_space, _text_key_left, _text_key_right, _text_key_done, _text_key_shift, _text_key_accents, _text_key_symbols, _text_key_extra,
+	0xb000463, 0xb000464, 0xd000465, 0xc000466, 0xc000467, 0xb000468, 0xd000469, 0xd00046a, 0xc00046b, 0xc00046c,
+		0xb00046d, 0xb00046e,
+	0xb00046f, 0xb000470, 0xb000471, 0xb000472, 0xb000473, 0xb000474, 0xb000475, 0xb000476, 0xb000477, 0xb000478,
+		0xb000479, 0xb00047a,
+	0xb00047b, 0xb00047c, 0xb00047d, 0xb00047e, 0xb00047f, 0xb000480, 0xb000481, 0xb000482, 0xb000483, 0xb000484,
+		0xb000485, 0xb000486,
+	_text_key_backspace, _text_key_space, _text_key_left, _text_key_right, _text_key_done, _text_key_shift,
+		_text_key_accents, _text_key_symbols, _text_key_extra,
 	_text_key_symbols, _text_key_extra
 };
 
@@ -277,8 +302,11 @@ const char g_virtual_keyboard_key_grid_table[k_keyboard_row_count][k_keyboard_co
 	{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, _keyboard_key_extra },
 	{ 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, _keyboard_key_shift },
 	{ 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, _keyboard_key_accents },
-	{ 30, 31, 32, 33, 34, 35, _keyboard_key_backspace, _keyboard_key_backspace, _keyboard_key_backspace, _keyboard_key_backspace, _keyboard_key_symbols },
-	{ _keyboard_key_space, _keyboard_key_space, _keyboard_key_space, _keyboard_key_space, _keyboard_key_space, _keyboard_key_space, _keyboard_key_left, _keyboard_key_left, _keyboard_key_right, _keyboard_key_right, _keyboard_key_done }
+	{ 30, 31, 32, 33, 34, 35, _keyboard_key_backspace, _keyboard_key_backspace, _keyboard_key_backspace,
+		_keyboard_key_backspace, _keyboard_key_symbols },
+	{ _keyboard_key_space, _keyboard_key_space, _keyboard_key_space, _keyboard_key_space, _keyboard_key_space,
+		_keyboard_key_space, _keyboard_key_left, _keyboard_key_left, _keyboard_key_right, _keyboard_key_right,
+		_keyboard_key_done }
 };
 
 const wchar_t g_gamertag_allowed_letters[] = L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -314,7 +342,8 @@ void virtual_keyboard_set_string(c_virtual_keyboard_screen *keyboard, word *stri
 	}
 	/* A short name is cut to its limit. The limit of the longer fields restricts insertion without truncating
 	   existing text. */
-	if (keyboard->type >= 0 && (keyboard->type <= _virtual_keyboard_last_short_name || keyboard->type > _virtual_keyboard_message_text && keyboard->type <= _virtual_keyboard_new_clan_name))
+	if (keyboard->type >= 0 && (keyboard->type <= _virtual_keyboard_last_short_name ||
+		keyboard->type > _virtual_keyboard_message_text && keyboard->type <= _virtual_keyboard_new_clan_name))
 	{
 		keyboard->maximum_length = maximum_length > k_short_name_length + 1 ? k_short_name_length + 1 : maximum_length;
 		if (maximum_length > k_short_name_length + 1)
@@ -326,7 +355,8 @@ void virtual_keyboard_set_string(c_virtual_keyboard_screen *keyboard, word *stri
 	{
 		keyboard->maximum_length = maximum_length;
 	}
-	keyboard->maximum_length = keyboard->maximum_length > k_long_text_length + 1 ? k_long_text_length + 1 : keyboard->maximum_length;
+	keyboard->maximum_length = keyboard->maximum_length > k_long_text_length + 1 ? k_long_text_length + 1 :
+		keyboard->maximum_length;
 	keyboard->end = keyboard->string + wcslen((wchar_t *)keyboard->string);
 	keyboard->is_all_selected = true;
 }
@@ -339,8 +369,9 @@ void virtual_keyboard_open(long controller, long type, word *name, long maximum_
 	s_screen_parameters parameters;
 	c_virtual_keyboard_screen *keyboard;
 
-	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller, _window_channel_2, k_window_channel_shared_window, (long)virtual_keyboard_screen_load);
+	parameters.unused0c = 0;
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller, _window_channel_keyboard,
+		k_window_channel_shared_window, (long)virtual_keyboard_screen_load);
 	keyboard = (c_virtual_keyboard_screen *)parameters.load(&parameters);
 	keyboard->type = type;
 	virtual_keyboard_set_string(keyboard, name, (short)maximum_count);
@@ -354,8 +385,9 @@ void virtual_keyboard_open_for_variant(long controller, long mode, long type, wo
 	s_screen_parameters parameters;
 	c_virtual_keyboard_screen *keyboard;
 
-	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller, _window_channel_2, k_window_channel_shared_window, (long)virtual_keyboard_screen_load);
+	parameters.unused0c = 0;
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller, _window_channel_keyboard,
+		k_window_channel_shared_window, (long)virtual_keyboard_screen_load);
 	keyboard = (c_virtual_keyboard_screen *)parameters.load(&parameters);
 	keyboard->type = mode;
 	virtual_keyboard_set_string(keyboard, name, (short)maximum_count);
@@ -392,7 +424,8 @@ bool c_keyboard_key_widget::handle_event(s_widget_event *event)
 			keyboard->press_key(button_index);
 			return true;
 		}
-		if (event->param == _gamepad_button_b && (keyboard->type == _virtual_keyboard_copied_variant_name || keyboard->type == _virtual_keyboard_new_variant_name) && g_window_manager.edited_variant_file_index != NONE)
+		if (event->param == _gamepad_button_b && (keyboard->type == _virtual_keyboard_copied_variant_name ||
+			keyboard->type == _virtual_keyboard_new_variant_name) && g_window_manager.edited_variant_file_index != NONE)
 		{
 			saved_game_file_remove_from_storage(g_window_manager.edited_variant_file_index);
 		}
@@ -442,7 +475,8 @@ active:
 // @retail 0x23784f
 c_ui_screen *__stdcall virtual_keyboard_screen_load(s_screen_parameters *parameters)
 {
-	c_virtual_keyboard_screen *screen = new c_virtual_keyboard_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_virtual_keyboard_screen *screen = new c_virtual_keyboard_screen(parameters->channel, parameters->window_slot,
+		parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -452,7 +486,7 @@ c_ui_screen *__stdcall virtual_keyboard_screen_load(s_screen_parameters *paramet
 /* The focus starts on Done, the last key of the grid. */
 // @retail 0x23788f
 c_virtual_keyboard_screen::c_virtual_keyboard_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(0xa7, channel, window_slot, user_flags),
+	c_ui_screen(_screen_virtual_keyboard, channel, window_slot, user_flags),
 	type(NONE),
 	save_type(NONE),
 	string(0),
@@ -562,7 +596,8 @@ enum
 // @retail 0x237a74
 void c_virtual_keyboard_screen::update_title()
 {
-	c_label_widget_base *description = (c_label_widget_base *)find_child(_ui_widget_label, _keyboard_label_prompt, false);
+	c_label_widget_base *description = (c_label_widget_base *)find_child(_ui_widget_label, _keyboard_label_prompt,
+		false);
 	long title_id = _string_id_none;
 	long description_id = _string_id_none;
 
@@ -723,7 +758,8 @@ char c_virtual_keyboard_screen::move_focus(long direction)
 bool c_virtual_keyboard_screen::handle_event(s_widget_event *event)
 {
 	bool result = false;
-	if (event->type == _widget_event_up || event->type == _widget_event_left || event->type == _widget_event_down || event->type == _widget_event_right)
+	if (event->type == _widget_event_up || event->type == _widget_event_left || event->type == _widget_event_down ||
+		event->type == _widget_event_right)
 	{
 		/* moves the focus, and asks for the glyphs that the key under it would show */
 		char key = move_focus(event->type);
@@ -889,7 +925,8 @@ void c_virtual_keyboard_screen::press_key(short key)
 						{
 							if (type > _virtual_keyboard_last_short_name)
 							{
-								dialog_id = type > _virtual_keyboard_clan_invite_gamertag ? _dialog_bad_message_text : _dialog_bad_gamertag;
+								dialog_id = type > _virtual_keyboard_clan_invite_gamertag ? _dialog_bad_message_text :
+									_dialog_bad_gamertag;
 							}
 							else if (error == _keyboard_text_has_bad_characters)
 								dialog_id = _dialog_bad_name_kind_10;
@@ -1222,7 +1259,8 @@ void c_virtual_keyboard_screen::update_keys()
 		if (accents)
 			string_handle = g_virtual_keyboard_accent_label_table[i];
 		else if (symbols)
-			string_handle = shift ? g_virtual_keyboard_shifted_symbol_table[i] : g_virtual_keyboard_symbol_label_table[i];
+			string_handle = shift ? g_virtual_keyboard_shifted_symbol_table[i] :
+				g_virtual_keyboard_symbol_label_table[i];
 		else if (extra)
 			string_handle = g_virtual_keyboard_extra_label_table[i];
 		else if (shift)
@@ -1288,7 +1326,8 @@ bool gamertag_valid(word *string)
 			{
 				goto done;
 			}
-			if (*character != ' ' && !wcschr(g_gamertag_allowed_letters, *character) && !wcschr(g_gamertag_allowed_digits, *character))
+			if (*character != ' ' && !wcschr(g_gamertag_allowed_letters, *character) &&
+				!wcschr(g_gamertag_allowed_digits, *character))
 			{
 				result = false;
 			}
@@ -1364,7 +1403,8 @@ bool __stdcall virtual_keyboard_can_name_variant(c_virtual_keyboard_screen *keyb
 	wchar_t *value = (wchar_t *)keyboard->string;
 	wchar_t **value_reference = &value;
 
-	if (wcscmp(*value_reference, (wchar_t *)keyboard->original) == 0 || saved_game_name_is_available(keyboard->string, keyboard->save_type))
+	if (wcscmp(*value_reference, (wchar_t *)keyboard->original) == 0 ||
+		saved_game_name_is_available(keyboard->string, keyboard->save_type))
 	{
 		result = true;
 	}
@@ -1384,14 +1424,15 @@ bool finish_profile_create(c_virtual_keyboard_screen *keyboard)
 	s_player_profile_settings settings;
 	long profile_index;
 
-	parameters.field_c = 0;
+	parameters.unused0c = 0;
 	profile_index = player_profile_make(keyboard->get_controller_index(), keyboard->string);
 	if (profile_index != NONE)
 	{
 		player_profile_load(profile_index, &settings);
 		profile_edit_begin(keyboard->get_controller_index(), &settings, profile_index);
 		player_slot_profile_get(keyboard->get_controller_index())->set_profile(profile_index);
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags, _window_channel_menu, k_window_channel_shared_window, (long)profile_edit_screen_load_new);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags,
+			_window_channel_menu, k_window_channel_shared_window, (long)profile_edit_screen_load_new);
 		parameters.load(&parameters);
 	}
 	else
@@ -1434,8 +1475,9 @@ bool finish_profile_create_to_edit(c_virtual_keyboard_screen *keyboard)
 
 		player_profile_load(profile_index, &settings);
 		profile_edit_begin(keyboard->get_controller_index(), &settings, profile_index);
-		parameters.field_c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags, _window_channel_menu, k_window_channel_shared_window, (long)profile_edit_screen_load_new);
+		parameters.unused0c = 0;
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags,
+			_window_channel_menu, k_window_channel_shared_window, (long)profile_edit_screen_load_new);
 		parameters.load(&parameters);
 	}
 	else
@@ -1486,7 +1528,8 @@ bool finish_profile_rename(c_virtual_keyboard_screen *keyboard)
 		long saved_value = saved_profile_index;
 		if (current == saved_value)
 		{
-			global_preferences_set_profile_name(controller_index, (wchar_t const *)g_window_manager.profile_edit.settings.name);
+			global_preferences_set_profile_name(controller_index,
+				(wchar_t const *)g_window_manager.profile_edit.settings.name);
 		}
 	}
 	profile_edit_end();
@@ -1499,12 +1542,13 @@ bool finish_variant_name(c_virtual_keyboard_screen *keyboard)
 {
 	s_screen_parameters parameters;
 
-	parameters.field_c = 0;
+	parameters.unused0c = 0;
 	if (!SAVED_GAME_INDEX_IS_BUILTIN(g_window_manager.edited_variant_file_index))
 	{
 		unicode_string_copy((word *)g_window_manager.edited_variant.name, keyboard->string, k_variant_name_capacity);
 	}
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags, _window_channel_menu, k_window_channel_shared_window, (long)variant_editing_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags, _window_channel_menu,
+		k_window_channel_shared_window, (long)variant_editing_screen_load);
 	if (parameters.load)
 	{
 		parameters.load(&parameters);
@@ -1537,8 +1581,10 @@ bool finish_friend_request_gamertag(c_virtual_keyboard_screen *keyboard)
 	strncpy(request.typed_gamertag, name, XONLINE_GAMERTAG_SIZE);
 	request.typed_gamertag[XONLINE_GAMERTAG_SIZE - 1] = 0;
 	window_manager_set_target_player((s_target_player_selection *)&request, _target_player_clan_forget);
-	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags, _window_channel_3, k_window_channel_shared_window, (long)xbox_live_message_send_screen_load_friend_request_to_gamertag);
+	parameters.unused0c = 0;
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags,
+		_window_channel_submenu, k_window_channel_shared_window,
+		(long)xbox_live_message_send_screen_load_friend_request_to_gamertag);
 	parameters.load(&parameters);
 	return true;
 }
@@ -1561,8 +1607,10 @@ bool finish_clan_invite_gamertag(c_virtual_keyboard_screen *keyboard)
 		strncpy(request.typed_gamertag, name, XONLINE_GAMERTAG_SIZE);
 		request.typed_gamertag[XONLINE_GAMERTAG_SIZE - 1] = 0;
 		window_manager_set_target_player((s_target_player_selection *)&request, _target_player_clan_forget);
-		parameters.field_c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags, _window_channel_3, k_window_channel_shared_window, (long)xbox_live_message_send_screen_load_clan_invite_to_gamertag);
+		parameters.unused0c = 0;
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags,
+			_window_channel_submenu, k_window_channel_shared_window,
+			(long)xbox_live_message_send_screen_load_clan_invite_to_gamertag);
 		parameters.load(&parameters);
 	}
 	return true;
@@ -1584,14 +1632,16 @@ void c_virtual_keyboard_screen::render(long screen_rect_address)
 	short_rectangle2d const *screen = (short_rectangle2d const *)screen_rect_address;
 	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, _keyboard_label_text, false);
 	update_string();
-	if (text && string && (dword)text->animation.end_time <= g_window_manager_time_ms && !ANIMATION_FLAG(text->animation, _animation_closing_bit))
+	if (text && string && (dword)text->animation.last_step_time <= g_window_manager_time_ms &&
+		!ANIMATION_FLAG(text->animation, _animation_closing_bit))
 	{
 		if (is_all_selected && string[0])
 		{
 			// a white rectangle behind the text, from the second image of the default bitmap
 			byte *settings = g_globals_tag->render_globals_count ? g_globals_tag->render_globals : 0;
 			long tag_index = ((s_render_globals_definition *)settings)->default_bitmap.tag_index;
-			s_sprite_element *sprite = (s_sprite_element *)((s_bitmap_tag *)g_tag_instances[tag_index & 0xffff].bytes)->bitmaps;
+			s_sprite_element *sprite =
+				(s_sprite_element *)((s_bitmap_tag *)g_tag_instances[tag_index & 0xffff].bytes)->bitmaps;
 			sprite = (s_sprite_element *)((byte *)sprite + sizeof(s_bitmap_element));
 			short_rectangle2d selected;
 			text->widget_text_project_selection_bounds(screen, &selected);
@@ -1610,7 +1660,8 @@ void c_virtual_keyboard_screen::render(long screen_rect_address)
 		if (cursor)
 		{
 			// The const pointer keeps the time comparison above in the original operand order.
-			real fade = (real)((cos(*(dword const *)&g_window_manager_time_ms * k_cursor_radians_per_millisecond) + 1.0f) * 0.5f);
+			real fade =
+				(real)((cos(*(dword const *)&g_window_manager_time_ms * k_cursor_radians_per_millisecond) + 1.0f) * 0.5f);
 			fade *= animation.scale;
 			fade *= 255.0f;
 			long alpha = real_to_long(fade);

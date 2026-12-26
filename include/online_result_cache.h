@@ -20,10 +20,12 @@ struct s_online_cached_result
 #pragma pack(pop)
 CHECK_SIZE(s_online_cached_result, 0x4a);
 
+enum { k_maximum_upload_servers = 8 };
+
 /* the servers, and the address of the registered one (registered_index is NONE for none) */
 struct s_online_result_list
 {
-    s_online_cached_result results[8];
+    s_online_cached_result results[k_maximum_upload_servers];
     dword count;
     long registered_index;
     IN_ADDR registered_address;

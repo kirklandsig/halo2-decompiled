@@ -17,9 +17,8 @@
 
 enum
 {
-	_game_loop_state_main_menu = 3,
 	k_minimum_vblank_interval = 2,
-	k_default_video_refresh_rate = 60
+	k_maximum_late_vblanks = 0x7fff
 };
 
 #define k_vblank_history_count 15
@@ -98,7 +97,7 @@ __int64 g_main_time_wait_end_vblank_count;
 void main_time_wait_for_vblank(void)
 {
 	__int64 elapsed;
-	short frames;
+	short late_vblanks;
 
 	g_main_time_wait_begin_vblank_count = VBLANK_COUNT + 1;
 	// The repeated test matches the original's code.
@@ -110,8 +109,9 @@ void main_time_wait_for_vblank(void)
 	}
 	g_main_time_wait_end_vblank_count = VBLANK_COUNT + 1;
 	elapsed = g_main_time_wait_end_vblank_count - LAST_FRAME_VBLANK_COUNT;
-	frames = (short)(elapsed < 0 ? 0 : (elapsed > 0x7fff ? 0x7fff : elapsed));
-	if (g_frame_timing.frame_interval > 0 && !frames)
+	late_vblanks = (short)(elapsed < 0 ? 0 : (elapsed > k_maximum_late_vblanks ?
+		k_maximum_late_vblanks : elapsed));
+	if (g_frame_timing.frame_interval > 0 && !late_vblanks)
 	{
 		g_frame_timing.frame_due = true;
 	}
@@ -154,16 +154,15 @@ short g_video_refresh_rate;
 long g_main_time_last_game_time;
 __int64 g_main_time_last_update_vblank_count;
 
-/* The next interval starts at the later of the last target and the first blank after the wait.
-   If the display has passed the new target, its count takes precedence. The result is the
-   frame length in seconds, limited to the range 0 to 10. */
+/* A frame accounts for at most ten seconds of elapsed time even after a long stall. */
 // @retail 0x12b0e0
 real main_time_advance_frame(void)
 {
 	real frame_seconds;
 	// The two clock reads match the original's code.
 	dword now = GetTickCount();
-	__int64 target = LAST_FRAME_VBLANK_COUNT > g_main_time_wait_end_vblank_count ? LAST_FRAME_VBLANK_COUNT : g_main_time_wait_end_vblank_count;
+	__int64 target = LAST_FRAME_VBLANK_COUNT > g_main_time_wait_end_vblank_count ? LAST_FRAME_VBLANK_COUNT :
+		g_main_time_wait_end_vblank_count;
 	__int64 next;
 	__int64 ticks;
 	long game_time;
@@ -174,21 +173,29 @@ real main_time_advance_frame(void)
 		game_time = g_game_time_globals->game_time;
 	else
 		game_time = 0;
+
+	// When synchronized, schedule the next swap from the later of the target and the wait.
 	next = target;
 	if (main_time_is_synced_to_vblank())
 	{
 		g_frame_timing.requested_interval = g_runtime_device_configuration.interval;
 		// Gameplay, the main menu and the Press Start screen all require at least two blanks.
-		if (g_current_game->is_running && (g_current_game->game_type != _game_loop_state_main_menu || window_manager_main_menu_focused()))
-			g_frame_timing.requested_interval = g_frame_timing.requested_interval > k_minimum_vblank_interval ? g_frame_timing.requested_interval : k_minimum_vblank_interval;
+		if (g_current_game->is_running && (g_current_game->game_type != _game_loop_state_main_menu ||
+			window_manager_main_menu_focused()))
+			g_frame_timing.requested_interval = g_frame_timing.requested_interval > k_minimum_vblank_interval ?
+				g_frame_timing.requested_interval : k_minimum_vblank_interval;
 		g_frame_timing.frame_interval = g_frame_timing.requested_interval;
 		next = target + g_frame_timing.frame_interval;
 	}
+
+	// Carry a wrap of the millisecond clock into the high half of the timestamp.
 	now = GetTickCount();
 	ticks = now;
 	ticks |= g_main_time_last_tick_count.value & k_tick_count_high_mask;
 	if (ticks < g_main_time_last_tick_count.value)
 		ticks += k_tick_count_wrap;
+
+	// A missed target counts as extra frame time.
 	if (VBLANK_COUNT > next)
 		next = VBLANK_COUNT;
 	rate = g_video_refresh_rate;
@@ -198,6 +205,7 @@ real main_time_advance_frame(void)
 	real frequency = rate;
 	elapsed = (real)(next - LAST_FRAME_VBLANK_COUNT) / frequency;
 	frame_seconds = 0.0f > elapsed ? 0.0f : (elapsed > k_maximum_frame_seconds ? k_maximum_frame_seconds : elapsed);
+
 	g_main_time_last_game_time = game_time;
 	LAST_FRAME_VBLANK_COUNT = next;
 	g_main_time_last_tick_count.value = ticks;

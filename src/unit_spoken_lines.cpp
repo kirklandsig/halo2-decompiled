@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* The lines a unit speaks: which dialogue definition it speaks with, whether a line may start, and
-   starting and stopping it. Also the switch that makes a unit's eyes follow the player. */
+// The model supplies the unit's dialogue. Each spoken line reserves the speaker
+// until the pause after playback expires or another line interrupts it.
 
 #include "unit_dialogue_state.h"
 #include "base_definitions.h"
@@ -11,53 +11,66 @@
 #include "sound_permutations.h"
 #include "vocalization_selection.h"
 #include "unit_animation_control.h"
+#include "unit_record.h"
+#include "model_tag.h"
+#include "object_tag_definitions.h"
+#include "vocalization_records.h"
 
-/* body_depleted marks a dead unit. state_offset leads to the unit's speech state. */
-struct s_unit_dialogue_owner_view
+// The vocalization queue applies the same interruption rules before starting a queued line.
+enum
 {
-	long definition_index;
-	byte unknown004[0x10a - 4];
-	word : 2;
-	word body_depleted : 1;
-	word : 13;
-	byte unknown10c[0x134 - 0x10c];
-	dword unit_flags;
-	byte unknown138[0x1f6 - 0x138];
-	char left_eye_node_index;
-	char right_eye_node_index;
-	byte unknown1f8[0x342 - 0x1f8];
-	short state_offset;
+	k_unit_eyes_follow_player_flag = 0x1000000,
+	k_first_protected_line_priority = 10,
+	k_wait_for_notification_priority = 12,
+	k_last_tie_interrupt_priority = 14,
+	k_dead_speaker_priority = 15
 };
 
-struct s_unit_dialogue_object_header
+struct s_dialogue_definition_entry
 {
-	byte unknown00[8];
-	s_unit_dialogue_owner_view *object;
+	byte unknown00[0xc];
+	long sound_tag_index;
 };
+CHECK_SIZE(s_dialogue_definition_entry, 0x10);
+CHECK_OFFSET(s_dialogue_definition_entry, sound_tag_index, 0xc);
+
+struct s_dialogue_definition_sounds
+{
+	byte unknown00[0xc];
+	long entry_count;
+	s_dialogue_definition_entry *entries;
+	long dialogue_name;
+};
+CHECK_OFFSET(s_dialogue_definition_sounds, entry_count, 0xc);
+CHECK_OFFSET(s_dialogue_definition_sounds, entries, 0x10);
+CHECK_OFFSET(s_dialogue_definition_sounds, dialogue_name, 0x14);
+
+#define UNIT_DIALOGUE_STATE(unit) ((s_unit_dialogue_state *)((byte *)(unit) + (unit)->dialogue_offset))
+#define DIALOGUE_DEFINITION(index) ((s_dialogue_definition_sounds *)g_tag_instances[(index) & 0xffff].bytes)
 
 // Makes the unit's eyes follow the camera of the first local player, or stops them. A unit that lacks one of
 // its two eye nodes cannot follow.
 // @retail 0x1130a0
-void unit_eyes_set_follow_player(long unit_index, bool flag)
+void unit_eyes_set_follow_player(long unit_index, bool follow_player)
 {
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
-	if (flag && (unit->left_eye_node_index == NONE || unit->right_eye_node_index == NONE))
-		flag = false;
-	dword *flags = &unit->unit_flags;
-	flag ? (*flags |= 0x1000000) : (*flags &= ~0x1000000);
+	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+	if (follow_player && (unit->first_eye_node_index == NONE || unit->second_eye_node_index == NONE))
+		follow_player = false;
+	dword *flags = &unit->state_flags;
+	follow_player ? (*flags |= k_unit_eyes_follow_player_flag) : (*flags &= ~k_unit_eyes_follow_player_flag);
 }
 
 // Returns the tag index of the dialogue definition the unit speaks with, or NONE.
 // @retail 0x114480
 long unit_dialogue_get_definition(long unit_index)
 {
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
-	return *(long *)((byte *)unit + unit->state_offset);
+	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+	return UNIT_DIALOGUE_STATE(unit)->tag_index;
 }
 
-PRIVATE __forceinline long *unit_dialogue_definition_pointer(s_unit_dialogue_owner_view *unit)
+PRIVATE __forceinline long *unit_dialogue_definition_pointer(s_unit_record *unit)
 {
-	return (long *)((byte *)unit + unit->state_offset);
+	return &UNIT_DIALOGUE_STATE(unit)->tag_index;
 }
 
 // Returns the name of the unit's dialogue definition, or 0 when it has none.
@@ -65,131 +78,97 @@ PRIVATE __forceinline long *unit_dialogue_definition_pointer(s_unit_dialogue_own
 long unit_dialogue_get_name(long unit_index)
 {
 	long result = 0;
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
+	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	long const &index = *unit_dialogue_definition_pointer(unit);
 	if (index != NONE)
-		result = *(long *)(g_tag_instances[index & 0xffff].bytes + 0x14);
+		result = DIALOGUE_DEFINITION(index)->dialogue_name;
 	return result;
 }
 
-struct s_dialogue_definition_entry
-{
-	byte unknown00[0xc];
-	long tag_index;
-};
-
-struct s_dialogue_definition_sounds
-{
-	byte unknown00[0xc];
-	long count;
-	s_dialogue_definition_entry *entries;
-};
-
-// Gets the sound that the unit's dialogue has for an entry and tells whether it can be used now, which it
-// cannot while it is on cooldown. *tag_index receives the sound or NONE, but only if it is not 0 before the
-// call.
+// Cooldown affects the result even when the caller receives a sound.
+// The caller passes zero in the output slot to leave it untouched.
 // @retail 0x1144a0
-bool unit_dialogue_find_sound(long unit_index, short entry_index, long *tag_index)
+bool unit_dialogue_find_sound(long unit_index, short entry_index, long *sound_tag_index)
 {
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
+	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	long const &index = *unit_dialogue_definition_pointer(unit);
 	long found = NONE;
 	bool result = false;
 	if (index != NONE)
 	{
-		s_dialogue_definition_sounds *tag = (s_dialogue_definition_sounds *)g_tag_instances[index & 0xffff].bytes;
-		if (entry_index >= 0 && entry_index < tag->count)
+		s_dialogue_definition_sounds *definition = DIALOGUE_DEFINITION(index);
+		if (entry_index >= 0 && entry_index < definition->entry_count)
 		{
-			found = tag->entries[entry_index].tag_index;
+			found = definition->entries[entry_index].sound_tag_index;
 			if (found != NONE)
 				result = !sound_is_on_cooldown(found);
 		}
 	}
-	if (*tag_index)
-		*tag_index = found;
+	if (*sound_tag_index)
+		*sound_tag_index = found;
 	return result;
 }
 
-/* the dialogue of a model variant; value is the playback label */
-struct s_model_variant_dialogue_view
-{
-	long name;
-	byte unknown04[0x2c - 4];
-	long value;
-	byte unknown30[4];
-	long tag_index;
-};
-
-/* the dialogue of a model, for units whose variant has none of its own */
-struct s_model_dialogue_view
-{
-	byte unknown00[0x50];
-	long variant_count;
-	s_model_variant_dialogue_view *variants;
-	byte unknown58[0x90 - 0x58];
-	long tag_index;
-	byte unknown94[0xa0 - 0x94];
-	long value;
-};
-
 PRIVATE __forceinline void unit_dialogue_set_definition(long unit_index, long const &index)
 {
-	long value = *(long *)(g_tag_instances[index & 0xffff].bytes + 0x14);
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
-	s_unit_dialogue_state *state = (s_unit_dialogue_state *)((byte *)unit + unit->state_offset);
+	long dialogue_name = DIALOGUE_DEFINITION(index)->dialogue_name;
+	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+	s_unit_dialogue_state *state = UNIT_DIALOGUE_STATE(unit);
 	state->tag_index = index;
-	state->definition_name = value;
+	state->definition_name = dialogue_name;
 }
 
 // Gives the unit the dialogue definition of the model variant with the given name, or else the model's
 // default. If the model has no default either, the first variant with a dialogue definition stands in.
 // @retail 0x114ec0
-void unit_dialogue_choose_definition(long unit_index, long name)
+void unit_dialogue_choose_definition(long unit_index, long variant_name)
 {
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
-	s_unit_dialogue_state *state = (s_unit_dialogue_state *)((byte *)unit + unit->state_offset);
-	long model_index = *(long *)(g_tag_instances[unit->definition_index & 0xffff].bytes + 0x38);
-	s_model_dialogue_view *model = (s_model_dialogue_view *)g_tag_instances[model_index & 0xffff].bytes;
-	state->tag_index = model->tag_index;
-	state->playback_label = model->value;
+	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+	s_unit_dialogue_state *state = UNIT_DIALOGUE_STATE(unit);
+	long model_index = ((s_object_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes)->model_tag_index;
+	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+	state->tag_index = model->dialogue_tag_index;
+	state->playback_label = model->playback_label;
+
+	// A later exact match replaces the fallback dialogue but can inherit its playback label.
 	for (short i = 0; i < model->variant_count; i++)
 	{
-		s_model_variant_dialogue_view *variant = &model->variants[i];
-		if (variant->name == name && variant->tag_index != NONE)
+		s_model_variant *variant = &model->variants[i];
+		if (variant->name == variant_name && variant->dialogue_tag_index != NONE)
 		{
-			unit_dialogue_set_definition(unit_index, variant->tag_index);
-			if (variant->value && variant->value != NONE)
-				state->playback_label = variant->value;
+			unit_dialogue_set_definition(unit_index, variant->dialogue_tag_index);
+			if (variant->playback_label && variant->playback_label != NONE)
+				state->playback_label = variant->playback_label;
 			break;
 		}
-		if (variant->tag_index != NONE && state->tag_index == NONE)
+		if (variant->dialogue_tag_index != NONE && state->tag_index == NONE)
 		{
-			unit_dialogue_set_definition(unit_index, variant->tag_index);
-			if (variant->value && variant->value != NONE)
-				state->playback_label = variant->value;
+			unit_dialogue_set_definition(unit_index, variant->dialogue_tag_index);
+			if (variant->playback_label && variant->playback_label != NONE)
+				state->playback_label = variant->playback_label;
 		}
 	}
 }
 
-// A supplied sound bypasses lookup. Otherwise a specified entry must have a sound, even if on cooldown.
-// With no entry, no sound is required. Optional outputs return the sound in *tag_index and the value
-// at speech offset 0x44 in *previous. Only death cries (priority 15) can start on a dead unit.
+// A supplied sound bypasses lookup. Otherwise a requested entry must have a sound,
+// even one on cooldown. Without an entry the unit can start a silent line.
 // @retail 0x114520
-bool unit_dialogue_can_start(long unit_index, short entry_index, short priority, long *previous, long *tag_index)
+bool unit_dialogue_can_start(long unit_index, short entry_index, short priority,
+	long *previous, long *sound_tag_index)
 {
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
-	s_unit_dialogue_state *state = (s_unit_dialogue_state *)((byte *)unit + unit->state_offset);
+	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+	s_unit_dialogue_state *state = UNIT_DIALOGUE_STATE(unit);
 	bool result = false;
-	long tag = NONE;
-	if (tag_index)
-		tag = *tag_index;
-	if (tag == NONE && entry_index != NONE)
+	long sound = NONE;
+	if (sound_tag_index)
+		sound = *sound_tag_index;
+	if (sound == NONE && entry_index != NONE)
 	{
-		unit_dialogue_find_sound(unit_index, entry_index, &tag);
-		if (tag == NONE)
+		unit_dialogue_find_sound(unit_index, entry_index, &sound);
+		if (sound == NONE)
 			goto done;
 	}
-	if (!TEST_FIELD_BIT(unit->body_depleted) || priority == 15)
+	if (!TEST_FIELD_BIT(unit->body_depleted) || priority == k_dead_speaker_priority)
 	{
 		// Higher priority wins. Priorities 13 and 14 also win ties. Pain cries (12) can interrupt
 		// priorities 10 and 11 only after listeners have been notified.
@@ -200,14 +179,14 @@ bool unit_dialogue_can_start(long unit_index, short entry_index, short priority,
 		{
 			switch (priority)
 			{
-			case 12:
-				if (current >= 10 && !state->listeners_notified)
+			case k_wait_for_notification_priority:
+				if (current >= k_first_protected_line_priority && !state->listeners_notified)
 					result = false;
 				else
 					result = priority > current;
 				break;
-			case 13:
-			case 14:
+			case k_immediate_dialogue_priority:
+			case k_last_tie_interrupt_priority:
 				result = priority >= current;
 				break;
 			default:
@@ -217,8 +196,8 @@ bool unit_dialogue_can_start(long unit_index, short entry_index, short priority,
 		}
 	}
 done:
-	if (tag_index)
-		*tag_index = tag;
+	if (sound_tag_index)
+		*sound_tag_index = sound;
 	if (previous)
 		*previous = state->unknown44;
 	return result;
@@ -228,27 +207,25 @@ done:
 // @retail 0x114e80
 void unit_dialogue_stop(long unit_index)
 {
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
-	s_unit_dialogue_state *state = (s_unit_dialogue_state *)((byte *)unit + unit->state_offset);
-	long sound_index = state->request.record_index;
-	if (sound_index != NONE)
-		vocalization_on_dialogue_stop(unit_index, sound_index);
+	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+	s_unit_dialogue_state *state = UNIT_DIALOGUE_STATE(unit);
+	long record_index = state->request.record_index;
+	if (record_index != NONE)
+		vocalization_on_dialogue_stop(unit_index, record_index);
 	state->request.priority = 0;
 }
 
-// Ends the line the unit is saying and starts the requested one (0x30 bytes that begin with the priority). A
-// dead unit starts only lines of priority 15. The sound itself begins in unit_dialogue_spoken_line_advance.
+// Reserve the speaker. The next update starts any pending sound and counts down the delays.
 // @retail 0x114680
-void unit_dialogue_start(long unit_index, void const *request_data)
+void unit_dialogue_start(long unit_index, s_unit_dialogue_request const *request)
 {
-	s_unit_dialogue_request const *request = (s_unit_dialogue_request const *)request_data;
-	s_unit_dialogue_owner_view *unit = ((s_unit_dialogue_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
-	s_unit_dialogue_state *state = (s_unit_dialogue_state *)((byte *)unit + unit->state_offset);
-	if (!TEST_FIELD_BIT(unit->body_depleted) || request->priority == 15)
+	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+	s_unit_dialogue_state *state = UNIT_DIALOGUE_STATE(unit);
+	if (!TEST_FIELD_BIT(unit->body_depleted) || request->priority == k_dead_speaker_priority)
 	{
 		if (state->request.priority > 0)
 			unit_dialogue_stop(unit_index);
-		memcpy(&state->request, request, 0x30);
+		memcpy(&state->request, request, sizeof(state->request));
 		state->pause_ticks = state->request.post_playback_delay_ticks;
 		state->notification_ticks = state->request.notification_delay_ticks;
 		state->started = 0;

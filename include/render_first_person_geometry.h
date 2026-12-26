@@ -16,7 +16,7 @@ void __fastcall visibility_build_for_camera(
    object has no effect. The result is always true. */
 bool __fastcall first_person_geometry_draw_lights(long mode);
 
-/* Queues the visible first-person geometry and draws its passes, or only render mode 16 with single_pass
+/* Queues the visible first-person geometry and draws its passes, or only its fog with single_pass
    set. A view calls it twice, before and after the lights. mode is the depth layer, as in
    first_person_geometry_queue_lit. */
 bool __fastcall first_person_geometry_draw(long mode, bool single_pass);

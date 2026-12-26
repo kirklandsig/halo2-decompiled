@@ -1,6 +1,5 @@
 // @flags /O2 /Gr
-/* The colors of a player, from their appearance and team, and the names that players get when their own name
-   is empty or taken. The team colors and the random names come from the multiplayer globals tag. */
+// The multiplayer globals supply team colors and fallback names for players.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,36 +7,49 @@
 #include "player_team_colors.h"
 #include "player_profile_storage.h"
 #include "string_id_numbers.h"
+#include "localized_string_tables.h"
+#include "tag_links.h"
+#include <wchar.h>
 
-/* Pink is the fallback when the multiplayer tag index is NONE or the team index is out of range. */
+enum
+{
+	k_random_player_name_count = 100,
+	k_player_name_attempt_limit = 100
+};
+
+// Use pink if the multiplayer tag or the requested team color is missing.
 color3f const *g_color_rgb_pink = (color3f const *)&g_color_opaque_pink.red;
 
-/* the part of the multiplayer globals that all game types share; +4 of name_string_references is the text tag
-   with the random player names */
+// The first block of the multiplayer globals holds settings common to all game types.
 struct s_team_colors
 {
-	byte name_string_references[0x10];
+	s_tag_reference player_names;
+	byte unknown08[8];
 	long team_color_count;
 	color3f *team_colors;
 };
+CHECK_OFFSET(s_team_colors, player_names.tag_index, 0x4);
+CHECK_OFFSET(s_team_colors, team_color_count, 0x10);
+CHECK_OFFSET(s_team_colors, team_colors, 0x14);
 
-/* the multiplayer globals tag (index at +0x16c of the globals) */
 struct s_multiplayer_globals
 {
 	long universal_count;
 	s_team_colors *universal;
 };
+CHECK_OFFSET(s_multiplayer_globals, universal, 0x4);
 
 // @retail 0x7f720
 color3f team_get_color(short team)
 {
 	short team_index = (short)team;
-	long tag_index = g_globals_tag->index;
+	long multiplayer_globals_index = g_globals_tag->index;
 	color3f result = *g_color_rgb_pink;
 
-	if (tag_index != NONE)
+	if (multiplayer_globals_index != NONE)
 	{
-		s_team_colors *universal = ((s_multiplayer_globals *)g_tag_instances[tag_index & 0xffff].bytes)->universal;
+		s_team_colors *universal =
+			((s_multiplayer_globals *)g_tag_instances[multiplayer_globals_index & 0xffff].bytes)->universal;
 
 		if (team_index >= 0 && team_index < universal->team_color_count)
 		{
@@ -48,8 +60,8 @@ color3f team_get_color(short team)
 	return result;
 }
 
-// Gets the four colors of an appearance. On a team (team_index is not NONE) the first becomes the team color
-// and the second the first color of the appearance. With use_default these two are white instead.
+// Defaults take priority over the team. Otherwise a team color moves the player's
+// first color to the second slot and leaves the last two slots alone.
 // @retail 0x7f790
 void player_get_appearance_colors(short team_index, bool use_default, s_player_appearance const *appearance, color3f *colors)
 {
@@ -65,6 +77,7 @@ void player_get_appearance_colors(short team_index, bool use_default, s_player_a
 	}
 	else
 	{
+		// Keep the original full argument load. Only the low half is the team index.
 		long team = *(volatile long *)&team_index;
 		if ((short)team != NONE)
 		{
@@ -74,16 +87,13 @@ void player_get_appearance_colors(short team_index, bool use_default, s_player_a
 	}
 }
 
-#include <wchar.h>
-#include "main_messages.h"
-
 // Looks up a random player name using the string id of a number from 0 to 99. Capacity is in characters.
 // Returns false if the name list is unavailable. An empty result from the lookup still counts as success.
 // @retail 0x7f5b0
 bool player_name_choose_random(word *name, long capacity)
 {
 	bool result = false;
-	word text[256];
+	word text[k_localized_text_capacity];
 	if (g_globals_tag && g_globals_tag->index != NONE)
 	{
 		s_multiplayer_globals *settings =
@@ -91,12 +101,14 @@ bool player_name_choose_random(word *name, long capacity)
 		if (settings->universal_count > 0)
 		{
 			s_team_colors *universal = settings->universal;
-			if (*(long *)(universal->name_string_references + 4) != NONE)
+			if (universal->player_names.tag_index != NONE)
 			{
-				g_random_seeds->seed = 1664525 * g_random_seeds->seed + 1013904223;
-				short index = (short)(((g_random_seeds->seed >> 16) * 100) >> 16);
+				// Scale a sample from the local seed to select a numbered name.
+				g_random_seeds->seed = k_random_multiplier * g_random_seeds->seed + k_random_increment;
+				short name_index = (short)(((g_random_seeds->seed >> (long)k_random_result_shift) *
+					k_random_player_name_count) >> (long)k_random_result_shift);
 				text[0] = 0;
-				localized_text_copy(*(long *)(universal->name_string_references + 4), string_get_text_handle(index), text);
+				localized_text_copy(universal->player_names.tag_index, string_get_text_handle(name_index), text);
 				wcsncpy((wchar_t *)name, (const wchar_t *)text, capacity - 1);
 				name[capacity - 1] = 0;
 				result = true;
@@ -115,7 +127,7 @@ bool __stdcall player_name_choose_unique(wchar_t *name, long length, const wchar
 	bool result = false;
 	wcsncpy(name, L"", length - 1);
 	name[length - 1] = 0;
-	for (; attempt < 100; attempt++)
+	for (; attempt < k_player_name_attempt_limit; attempt++)
 	{
 		if (attempt == 0 && requested && wcslen(requested) > 0)
 		{
@@ -125,10 +137,10 @@ bool __stdcall player_name_choose_unique(wchar_t *name, long length, const wchar
 		else if (!player_name_choose_random((word *)name, length))
 			break;
 		result = true;
-		for (long i = 0; i < count; i++)
+		for (long player = 0; player < count; player++)
 		{
-			const wchar_t *other = names[i];
-			if (!wcscmp(other, name))
+			const wchar_t *other_name = names[player];
+			if (!wcscmp(other_name, name))
 			{
 				result = false;
 				break;

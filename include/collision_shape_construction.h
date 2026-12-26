@@ -22,12 +22,12 @@ void __fastcall collision_add_polygon_prism(
 /* Adds a vertex of the BSP as a sphere or, with a height, as an upright capsule that reaches down from it.
    matrix places the BSP in the world, or is null if it is there already. */
 void __fastcall collision_bsp_build_vertex_capsule(
-	s_collision_bsp_geometry const *source, long index, transform4x3f const *matrix, real height,
+	s_collision_bsp_geometry const *source, long vertex_index, transform4x3f const *matrix, real height,
 	real radius, long object_index, long bsp_key, s_line_list *list);
 
 /* Skips edges between faces with identical oriented plane indices. */
 void __fastcall collision_bsp_add_edge(
 	s_collision_bsp_geometry const *source, long edge_index, transform4x3f const *matrix, real height,
-	real radius, long object_index, long bsp_position, s_collision_shape_collection *collection);
+	real radius, long object_index, long bsp_key, s_collision_shape_collection *collection);
 
 #endif

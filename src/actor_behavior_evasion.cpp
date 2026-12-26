@@ -1,11 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
-/* How an actor gets out of the way of a hazard or of its target: avoiding a hazard on foot (behavior 0x2d) or
-   as a driver (0x58), the triggers for a dive (0x2f) and for an evade to the side (0x2e), and the choice of
-   the dive animation. The rally group (0x46) is here as well. In a handler's mask, bits 0 to 9 stand for the
-   alert states and bits 10 to 12 for an actor on foot, driving or riding along. */
+// An actor can avoid a hazard by moving to a safer firing position, steering away or diving.
+// Sideways evasion also lets an actor dodge a nearby target or respond to pressure.
 
 #include "base_definitions.h"
-#include "slot_handler.h"
+#include "actor_behavior.h"
+#include "actor_movement.h"
+#include "props.h"
+#include "path_sector_traces.h"
+#include "object_tag_definitions.h"
+#include "object_script_values.h"
+#include "ai_dialogue_requests.h"
 #include "ai_actor.h"
 #include "firing_position_ownership.h"
 #include "actor_shared_records.h"
@@ -25,104 +29,139 @@
 #include "actor_unit_availability.h"
 #include "ai.h"
 
-/* The state of a driver's evasion (0x58): the ticks since the path of the hazard became clear. */
-struct s_slot_58
+enum
+{
+	_behavior_priority_none = 0,
+	_behavior_priority_minimum = 1,
+	_behavior_priority_high = 3,
+	_firing_position_search_avoid_hazard = 6,
+	k_evasion_fire_threat = 6,
+	k_rally_states = 0x1ffc,
+	k_alert_driver_mask = 0xbfe,
+	k_evade_on_foot_states = 0x780,
+	_evade_timer = 10,
+	_dialogue_evade = 0x25,
+	_dialogue_driver_evasion = 0x26,
+	_animation_evade_left = 0x0a00002d,
+	_animation_evade_right = 0x0b00002e,
+	_animation_dive_left = 0x09000012,
+	_animation_dive_right = 0x0a000013,
+	_animation_dive_forward = 0x0a000010,
+	_animation_dive_back = 0x09000011,
+	k_dive_axis_count = 4
+};
+
+#define k_hazard_departure_speed 0.1f
+#define k_path_direction_scale 3.0f
+#define k_driver_extra_clearance 0.5f
+#define k_driver_clear_seconds 1.0f
+#define k_evade_minimum_alignment 0.4f
+#define k_dive_score_bias 1.5f
+#define k_dive_score_floor -0.5f
+
+CHECK_OFFSET(s_unit_definition, unit.distance_of_evade_anim, 0x120);
+
+struct s_driver_evasion_slot
 {
 	s_slot_header header;
-	short ticks;
+	short clear_ticks;
 	byte unknown0e[0x40 - 0xe];
 };
 
-bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot);
+CHECK_SIZE(s_driver_evasion_slot, 0x40);
 
 /* The length of a vector. The pragma and the copies are written this way to match the original's code. */
 #pragma optimize("g", off)
 PRIVATE __forceinline real vector3f_length(vector3f const *vector)
 {
-    real z = vector->k;
-    real y = vector->j;
-    real x = vector->i;
-    return (real)sqrt(x * x + y * y + z * z);
+	real z = vector->k;
+	real y = vector->j;
+	real x = vector->i;
+	return (real)sqrt(x * x + y * y + z * z);
 }
 #pragma optimize("", on)
 
-// Tests the hazard's next 1.5 seconds against the actor and its destination. Only the actor gets the
-// extra clearance in distance. Without a valid path, near_point repeats near_actor. Any output may be NULL.
-// An outward velocity component above 0.1 clears all three results.
+// Check the actor, destination and route against the predicted hazard path. Only the actor
+// gets extra clearance. Without a route the destination takes the actor's result.
 // @retail 0x1a8fa0
-void actor_check_threat_path(long actor_index, real distance, bool *near_point, bool *near_actor, bool *near_segment)
+void actor_check_threat_path(long actor_index, real extra_clearance, bool *near_point, bool *near_actor, bool *near_segment)
 {
-	s_ai_object *target = ai_object_get(actor_get(actor_index)->hazard_object_index);
+	s_ai_object *hazard = ai_object_get(actor_get(actor_index)->hazard_object_index);
 	s_actor_view *actor = actor_get(actor_index);
-	bool segment = false;
-	bool point;
-	bool within;
-	bool away = false;
+	bool crosses_route = false;
+	bool threatens_destination;
+	bool threatens_actor;
+	bool moving_away = false;
 
-	real speed = vector3f_length(&target->velocity);
+	// A fast enough outward component rules out all three threats.
+	real speed = vector3f_length(&hazard->velocity);
 
-	if (speed > 0.1f)
+	if (speed > k_hazard_departure_speed)
 	{
 		vector3f direction;
 		direction.i = actor->hazard_position.x - actor->position.x;
 		direction.j = actor->hazard_position.y - actor->position.y;
 		direction.k = actor->hazard_position.z - actor->position.z;
 		vector3f_normalize_get_length(&direction);
-		if (target->velocity.k * direction.k + target->velocity.j * direction.j + target->velocity.i * direction.i > 0.1f)
+		if (hazard->velocity.k * direction.k + hazard->velocity.j * direction.j + hazard->velocity.i * direction.i > k_hazard_departure_speed)
 		{
-			away = true;
+			moving_away = true;
 		}
 	}
-	if (away)
+	if (moving_away)
 	{
-		point = false;
-		within = false;
-		segment = false;
+		threatens_destination = false;
+		threatens_actor = false;
+		crosses_route = false;
 	}
 	else
 	{
+		// Sweep the hazard forward and check the actor first.
 		point3f *start = &actor->hazard_position;
 		point3f end;
-		end.x = actor->hazard_velocity.i * 1.5f + start->x;
-		end.y = actor->hazard_velocity.j * 1.5f + start->y;
-		end.z = actor->hazard_velocity.k * 1.5f + start->z;
-		vector3f line;
-		vector3d_from_points3d(start, &end, &line);
+		end.x = actor->hazard_velocity.i * k_hazard_prediction_seconds + start->x;
+		end.y = actor->hazard_velocity.j * k_hazard_prediction_seconds + start->y;
+		end.z = actor->hazard_velocity.k * k_hazard_prediction_seconds + start->z;
+		vector3f hazard_path;
+		vector3d_from_points3d(start, &end, &hazard_path);
 		point3f *position = &actor->position;
-		distance += actor->hazard_radius;
-		within = point_to_segment_distance_squared(position, start, &line) < distance * distance;
+		extra_clearance += actor->hazard_radius;
+		threatens_actor = point_to_segment_distance_squared(position, start, &hazard_path) < extra_clearance * extra_clearance;
+
+		// Check the destination only if a caller needs it or the crossing test.
 		if (actor->has_valid_path && (near_point || near_segment))
 		{
-			point3f other;
-			path_point_get_world_position(&actor->path_destination, &other);
+			point3f destination;
+			path_point_get_world_position(&actor->path_destination, &destination);
 			real reach = actor->hazard_radius;
-			point = point_to_segment_distance_squared(&other, start, &line) < reach * reach;
-			// While moving, test the path direction scaled by three only if both endpoints are clear.
-			if (near_segment && actor->is_moving && !within && !point)
+			threatens_destination = point_to_segment_distance_squared(&destination, start, &hazard_path) < reach * reach;
+
+			// An intermediate crossing matters only when both endpoints are clear.
+			if (near_segment && actor->is_moving && !threatens_actor && !threatens_destination)
 			{
 				vector3f segment_vector;
-				segment_vector.i = actor->path_direction.i * 3.0f;
-				segment_vector.j = actor->path_direction.j * 3.0f;
-				segment_vector.k = actor->path_direction.k * 3.0f;
+				segment_vector.i = actor->path_direction.i * k_path_direction_scale;
+				segment_vector.j = actor->path_direction.j * k_path_direction_scale;
+				segment_vector.k = actor->path_direction.k * k_path_direction_scale;
 				reach = actor->hazard_radius;
-				if (segment_to_segment_distance_squared(position, &segment_vector, start, &line) < reach * reach)
-					segment = true;
+				if (segment_to_segment_distance_squared(position, &segment_vector, start, &hazard_path) < reach * reach)
+					crosses_route = true;
 				else
-					segment = false;
+					crosses_route = false;
 			}
 		}
 		else
 		{
-			point = within;
-			segment = false;
+			threatens_destination = threatens_actor;
+			crosses_route = false;
 		}
 	}
 	if (near_point)
-		*near_point = point;
+		*near_point = threatens_destination;
 	if (near_actor)
-		*near_actor = within;
+		*near_actor = threatens_actor;
 	if (near_segment)
-		*near_segment = segment;
+		*near_segment = crosses_route;
 }
 
 // Chooses a child for the rally group and returns to combat if no child can continue.
@@ -132,39 +171,38 @@ short __stdcall actor_behavior_rally_choose(long actor_index, short level, t_slo
 	short result = actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
 
 	if (result == g_actor_behavior_result_none)
-		result = 0xe;
+		result = _behavior_combat;
 	return result;
 }
 
-// Outside aggressive pursuit, a nearby unattached hazard with prop state at least 1 gives priority one.
-// Danger to the actor or the tested path segment raises it to three. Danger to the destination alone
-// leaves priority at one but records the claimed firing position, as does danger to the segment.
+// Mark a claimed position if the threat reaches the destination or crosses the route.
+// Only danger to the actor or a crossing gives avoidance high priority.
 // @retail 0x1a92b0
 short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = 0;
+	short result = _behavior_priority_none;
 
-	if (actor->hazard_type != 0 &&
-		prop_node_get(actor->hazard_prop_ref_index)->state >= 1 &&
+	if (actor->hazard_type != _hazard_none &&
+		prop_node_get(actor->hazard_prop_ref_index)->state >= _prop_perceived &&
 		!actor->is_hazard_attached)
 	{
-		real range = actor->hazard_bounds_radius + 3.0f;
+		real range = actor->hazard_bounds_radius + k_hazard_reaction_margin;
 		if (!(actor->hazard_midpoint_distance_squared > range * range) && !actor->is_pursuing_aggressively)
 		{
 			bool near_point;
 			bool near_actor;
 			bool near_segment;
 
-			result = 1;
+			result = _behavior_priority_minimum;
 			actor_check_threat_path(actor_index, 0.0f, &near_point, &near_actor, &near_segment);
-			if (near_point || near_segment && !near_actor)
+			if (near_point || (near_segment && !near_actor))
 			{
 				if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
 					actor_remember_firing_position(actor_index, actor->claimed_firing_position, true);
 			}
 			if (near_actor || near_segment)
-				result = 3;
+				result = _behavior_priority_high;
 		}
 	}
 	return result;
@@ -177,7 +215,7 @@ short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *s
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_continue;
 
-	if (actor->hazard_type == 0 || actor->is_hazard_attached)
+	if (actor->hazard_type == _hazard_none || actor->is_hazard_attached)
 		result = g_actor_behavior_result_none;
 	return result;
 }
@@ -192,16 +230,17 @@ bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot)
 	{
 		byte *buffer = ai_scratch_buffer_get();
 		s_firing_position_search search;
-		long a;
-		bool b;
+		long displaced_actor_index;
+		bool has_valid_search_path;
 		s_reference reference;
 
 		memset(&search, 0, sizeof(search));
-		search.type = 6;
+		search.type = _firing_position_search_avoid_hazard;
 		search.allows_flagged_positions = true;
 		search.allows_perches = true;
-		reference = firing_position_search_with_fallback(&search, actor_index, NULL, &a, buffer, &b);
-		actor_adopt_firing_position(actor_index, reference, a, buffer, b, true);
+		reference = firing_position_search_with_fallback(&search, actor_index, NULL,
+			&displaced_actor_index, buffer, &has_valid_search_path);
+		actor_adopt_firing_position(actor_index, reference, displaced_actor_index, buffer, has_valid_search_path, true);
 		ai_scratch_buffer_release(buffer);
 	}
 	return true;
@@ -217,84 +256,82 @@ void __stdcall actor_behavior_avoid_threat_control(long actor_index, s_slot *slo
 
 	if (actor->prop_ref_index != NONE)
 	{
-		short *view = (short *)prop_view_get_by_index(actor->prop_ref_index);
-		if (view && *view >= 6)
+		s_prop_tracking_view *view = prop_view_get_by_index(actor->prop_ref_index);
+		if (view && view->threat_level >= k_evasion_fire_threat)
 		{
 			actor->wants_to_fire = true;
-			actor->aiming_mode = 4;
-			actor->aiming_direction_type = 2;
+			actor->aiming_mode = _actor_aim_to_fire;
+			actor->aiming_direction_type = _actor_direction_target;
 			return;
 		}
 	}
-	if (actor->hazard_type > 0)
+	if (actor->hazard_type > _hazard_none)
 	{
-		actor->aiming_mode = 2;
-		actor->aiming_direction_type = 5;
+		actor->aiming_mode = _actor_aim_requested;
+		actor->aiming_direction_type = _actor_direction_hazard;
 	}
 	else
 	{
-		actor->aiming_mode = 2;
-		actor->aiming_direction_type = 2;
+		actor->aiming_mode = _actor_aim_requested;
+		actor->aiming_direction_type = _actor_direction_target;
 	}
 }
 #pragma inline_depth(255)
 
-// The same rating as actor_behavior_avoid_threat_priority for an actor whose steering mode is 3, with half a
-// unit more clearance around the actor.
+// Strafing vehicles use the same tests with extra clearance around the driver.
 // @retail 0x1a9540
 short __stdcall actor_behavior_driver_evasion_priority(long actor_index)
 {
-	short result = 0;
+	short result = _behavior_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->steering_mode == 3 &&
-		actor->hazard_type != 0 &&
-		prop_node_get(actor->hazard_prop_ref_index)->state >= 1 &&
+	if (actor->steering_mode == _actor_steer_strafing_vehicle &&
+		actor->hazard_type != _hazard_none &&
+		prop_node_get(actor->hazard_prop_ref_index)->state >= _prop_perceived &&
 		!actor->is_hazard_attached)
 	{
-		real range = actor->hazard_bounds_radius + 3.0f;
+		real range = actor->hazard_bounds_radius + k_hazard_reaction_margin;
 		if (!(actor->hazard_midpoint_distance_squared > range * range) && !actor->is_pursuing_aggressively)
 		{
 			bool near_point;
 			bool near_actor;
 			bool near_segment;
 
-			result = 1;
-			actor_check_threat_path(actor_index, 0.5f, &near_point, &near_actor, &near_segment);
-			if (near_point || near_segment && !near_actor)
+			result = _behavior_priority_minimum;
+			actor_check_threat_path(actor_index, k_driver_extra_clearance, &near_point, &near_actor, &near_segment);
+			if (near_point || (near_segment && !near_actor))
 			{
 				if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
 					actor_remember_firing_position(actor_index, actor->claimed_firing_position, true);
 			}
 			if (near_actor || near_segment)
-				result = 3;
+				result = _behavior_priority_high;
 		}
 	}
 	return result;
 }
 
-// Resets the time clear of danger and requests a call (0x26) from the driver.
 // @retail 0x1a9660
 bool __stdcall actor_behavior_driver_evasion_start(long actor_index, s_slot *slot)
 {
-	s_slot_58 *state = (s_slot_58 *)slot;
+	s_driver_evasion_slot *state = (s_driver_evasion_slot *)slot;
 
-	state->ticks = 0;
+	state->clear_ticks = 0;
 	long unit_index = actor_get(actor_index)->unit_index;
 	if (unit_index != NONE)
-		vocalization_request(0x26, unit_index, NONE, NONE, NONE, NULL);
+		vocalization_request(_dialogue_driver_evasion, unit_index, NONE, NONE, NONE, NULL);
 	return true;
 }
 
 // Ends evasion if the hazard disappears. After more than a second with neither the driver nor the
-// tested segment at risk, switches to repositioning (0x54). Destination danger alone does not reset time.
+// tested segment at risk, switches to repositioning. Destination danger alone does not reset time.
 // @retail 0x1a96b0
 short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	s_slot_58 *state = (s_slot_58 *)slot;
+	s_driver_evasion_slot *state = (s_driver_evasion_slot *)slot;
 	short result = g_actor_behavior_result_continue;
 
-	if (actor_get(actor_index)->hazard_type == 0)
+	if (actor_get(actor_index)->hazard_type == _hazard_none)
 	{
 		result = g_actor_behavior_result_none;
 	}
@@ -302,58 +339,55 @@ short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot 
 	{
 		bool near_actor;
 		bool near_segment;
-		actor_check_threat_path(actor_index, 0.5f, NULL, &near_actor, &near_segment);
+		actor_check_threat_path(actor_index, k_driver_extra_clearance, NULL, &near_actor, &near_segment);
 		if (!near_actor && !near_segment)
 		{
-			if ((real)state->ticks * g_game_time_globals->seconds_per_tick > 1.0f)
-				result = 0x54;
+			if ((real)state->clear_ticks * g_game_time_globals->seconds_per_tick > k_driver_clear_seconds)
+				result = _behavior_vehicle_reposition;
 			else
-				state->ticks++;
+				state->clear_ticks++;
 		}
 		else
 		{
-			state->ticks = 0;
+			state->clear_ticks = 0;
 		}
 	}
 	return result;
 }
 
-s_slot_child g_actor_behavior_rally_child_table[1] =
+s_slot_child g_actor_behavior_rally_child_table[] =
 {
-	{2, 0, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_at_rest, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-// Alert states 2 to 9, on foot or in any seat. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_rally_mask = 0x1ffc;
+long g_actor_behavior_rally_mask = k_rally_states;
 
 s_slot_handler_1 g_actor_behavior_rally_group =
 {
 	{
-		0x46, 1, 0, -2, 0,
-		0, actor_behavior_evaluate_finish, slot_start_true, slot_proc_nothing, 1, {0},
+		_behavior_rally, _slot_group, 0, k_initial_decision_stamp, 0,
+		0, actor_behavior_evaluate_finish, slot_start_true, slot_proc_nothing, _behavior_top, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	actor_behavior_rally_choose, 1, g_actor_behavior_rally_child_table
+	actor_behavior_rally_choose, (long)NUMBEROF(g_actor_behavior_rally_child_table), g_actor_behavior_rally_child_table
 };
 static c_slot_mask_initializer actor_rally_group_initialize_mask(g_actor_behavior_rally_group.head.mask, g_actor_behavior_rally_mask);
 
-// Alert states 1 to 9, on foot. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_dive_trigger_mask = 0x7fe;
+long g_actor_behavior_dive_trigger_mask = k_alert_on_foot_mask;
 
 s_slot_handler_0 g_actor_behavior_dive_trigger =
 {
-	0x2f, 0, 0, -2, 0, actor_behavior_dive_trigger
+	_behavior_dive_trigger, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_dive_trigger
 };
 
 static c_slot_mask_initializer actor_dive_trigger_initialize_mask(g_actor_behavior_dive_trigger.mask, g_actor_behavior_dive_trigger_mask);
 
-// Alert states 1 to 9, on foot. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_avoid_threat_mask = 0x7fe;
+long g_actor_behavior_avoid_threat_mask = k_alert_on_foot_mask;
 
 s_slot_handler_2 g_actor_behavior_avoid_threat =
 {
 	{
-		0x2d, 2, 0, -2, 0,
+		_behavior_avoid_threat, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
 		actor_behavior_avoid_threat_priority, actor_behavior_avoid_threat_evaluate, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
@@ -361,13 +395,12 @@ s_slot_handler_2 g_actor_behavior_avoid_threat =
 };
 static c_slot_mask_initializer actor_avoid_threat_initialize_mask(g_actor_behavior_avoid_threat.head.mask, g_actor_behavior_avoid_threat_mask);
 
-// Alert states 1 to 9, driving. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_driver_evasion_mask = 0xbfe;
+long g_actor_behavior_driver_evasion_mask = k_alert_driver_mask;
 
 s_slot_handler_2 g_actor_behavior_driver_evasion =
 {
 	{
-		0x58, 2, 0, -2, 0,
+		_behavior_driver_evasion, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
 		actor_behavior_driver_evasion_priority, actor_behavior_driver_evasion_evaluate, actor_behavior_driver_evasion_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
@@ -375,238 +408,220 @@ s_slot_handler_2 g_actor_behavior_driver_evasion =
 };
 static c_slot_mask_initializer actor_driver_evasion_initialize_mask(g_actor_behavior_driver_evasion.head.mask, g_actor_behavior_driver_evasion_mask);
 
-#include "props.h"
-#include "path_sector_traces.h"
-
-/* The part of the unit's tag used here: how far its evade to the side goes. */
-struct s_unit_evade_definition
-{
-    byte field_0[0x120];
-    real sideways_distance;
-};
-
 // Tries a clear side perpendicular to the target direction. The forward dot product must exceed 0.4.
 // The horizontal test skips that limit if the target has no horizontal direction, in which case the
 // actor uses its own heading.
 // @retail 0x1ae820
 bool actor_try_evade_sideways(long actor_index)
 {
-    bool result = false;
-    s_actor_view *actor = actor_get(actor_index);
-    if (actor->vehicle_index != NONE)
-        goto done;
-    if (actor_has_uninterruptible_animation(actor_index))
-        goto done;
-    if (actor->prop_ref_index == NONE || actor->is_airborne || actor->unit_index == NONE)
-        goto done;
-    {
-        s_unit_evade_definition *unit_definition = (s_unit_evade_definition *)g_tag_instances[ai_object_get(actor->unit_index)->definition_index & 0xffff].bytes;
-        s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
-        if (!view || !(unit_definition->sideways_distance > g_math_real_zero))
-            goto done;
-        point2f heading;
-        real alignment;
-        if (*(byte *)character_general_settings_get(actor->character_index) & 2)
-        {
-            alignment = dot3f(&view->direction_to_prop, &actor->forward);
-        }
-        else
-        {
-            heading = *(point2f const *)&view->direction_to_prop;
-            if (!(normalize2d(&heading) > g_math_real_zero))
-                goto choose_side;
-            alignment = actor->forward.i * heading.x + actor->forward.j * heading.y;
-        }
-        if (!(alignment > 0.4f))
-            goto done;
+	bool result = false;
+	s_actor_view *actor = actor_get(actor_index);
+	if (actor->vehicle_index != NONE)
+		goto done;
+	if (actor_has_uninterruptible_animation(actor_index))
+		goto done;
+	if (actor->prop_ref_index == NONE || actor->is_airborne || actor->unit_index == NONE)
+		goto done;
+	{
+		s_unit_definition *unit_definition = (s_unit_definition *)
+			g_tag_instances[ai_object_get(actor->unit_index)->definition_index & 0xffff].bytes;
+		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
+		if (!view || !(unit_definition->unit.distance_of_evade_anim > g_math_real_zero))
+			goto done;
+		point2f heading;
+		real alignment;
+		if (*(byte *)character_general_settings_get(actor->character_index) & k_character_flying_flag)
+		{
+			alignment = dot3f(&view->direction_to_prop, &actor->forward);
+		}
+		else
+		{
+			heading = *(point2f const *)&view->direction_to_prop;
+			if (!(normalize2d(&heading) > g_math_real_zero))
+				goto choose_side;
+			alignment = actor->forward.i * heading.x + actor->forward.j * heading.y;
+		}
+		if (!(alignment > k_evade_minimum_alignment))
+			goto done;
 choose_side:
-        long side = 4;
-        heading = *(point2f const *)&view->direction_to_prop;
-        if (normalize2d(&heading) == g_math_real_zero)
-        {
-            heading = *(point2f const *)&actor->forward;
-        }
-        bool is_over_drop;
-        s_path_trace_result trace;
-        if (actor_choose_evasion_direction(&heading, actor_index, unit_definition->sideways_distance, (short *)&side, 0.0f, &is_over_drop, &trace))
-        {
-            long animation_name = (short)side == 1 ? 0x0b00002e : 0x0a00002d;
-            if (actor_can_play_animation(actor_index, animation_name))
-                result = actor_request_animation(actor_index, animation_name, (long const *)&heading);
-        }
-    }
+		long side = _evade_either_side;
+		heading = *(point2f const *)&view->direction_to_prop;
+		if (normalize2d(&heading) == g_math_real_zero)
+		{
+			heading = *(point2f const *)&actor->forward;
+		}
+		bool is_over_drop;
+		s_path_trace_result trace;
+		if (actor_choose_evasion_direction(&heading, actor_index, unit_definition->unit.distance_of_evade_anim, (short *)&side,
+			0.0f, &is_over_drop, &trace))
+		{
+			long animation_name = (short)side == _evade_right ? _animation_evade_right : _animation_evade_left;
+			if (actor_can_play_animation(actor_index, animation_name))
+				result = actor_request_animation(actor_index, animation_name, (long const *)&heading);
+		}
+	}
 done:
-    return result;
+	return result;
 }
 
-
-#include "ai_dialogue_requests.h"
-
-/* The part of the character's evasion settings used here. */
-struct s_character_evade_settings
-{
-    real minimum_pressure;
-    real cooldown_time;
-    real evade_chance;
-    real proximity_threshold;
-};
-
-// With a visible target and both firing line flags clear, rolls for a sideways evade after cooldown if
-// the target is near or pressure exceeds a positive threshold. Success clears pressure and requests
-// line 0x25. The trigger never starts another behavior.
+// Pressure or a close target can prompt a sideways evade after cooldown.
+// Suppress the evade in the player's firing line. Success clears accumulated pressure.
 // @retail 0x1aea20
 short __stdcall actor_behavior_evade_trigger(long actor_index, s_slot *slot)
 {
-    short result = g_actor_behavior_result_none;
-    s_actor_view *actor = actor_get(actor_index);
-    s_character_evade_settings *settings = (s_character_evade_settings *)actor_get_character_evasion_settings(actor_index);
-    if (settings)
-    {
-        long target_index = actor->prop_ref_index;
-        s_prop_node_view *target = prop_node_get(target_index);
-        real pressure_threshold = settings->minimum_pressure;
-        if (target_index != NONE && target->visibility >= 1 &&
-            !actor->firing_line_flags[1] && !actor->firing_line_flags[0] &&
-            (pressure_threshold > g_math_real_zero && actor->smoothed_threat > pressure_threshold ||
-                settings->proximity_threshold > target->distance))
-        {
-            long last_evade_time = actor->times[10];
-            if (last_evade_time == NONE || (real)(g_game_time_globals->game_time - last_evade_time) * g_game_time_globals->seconds_per_tick > settings->cooldown_time)
-            {
-                real random_fraction = random_draw_fraction(&g_random_seeds->deterministic_seed);
-                if (ai_probability_per_tick(settings->evade_chance) > random_fraction && actor_try_evade_sideways(actor_index))
-                {
-                    actor->smoothed_threat = 0.0f;
-                    actor->times[10] = g_game_time_globals->game_time;
-                    actor->has_evaded = true;
-                    ai_dialogue_request_actor_line(0x25, actor_index, NULL, NONE, NONE);
-                }
-            }
-        }
-    }
-    return result;
+	short result = g_actor_behavior_result_none;
+	s_actor_view *actor = actor_get(actor_index);
+	s_character_evade_settings *settings = (s_character_evade_settings *)actor_get_character_evasion_settings(actor_index);
+	if (settings)
+	{
+		long target_index = actor->prop_ref_index;
+		s_prop_node_view *target = prop_node_get(target_index);
+		real pressure_threshold = settings->minimum_pressure;
+		if (target_index != NONE && target->visibility >= _detection_faint &&
+			!actor->entering_player_firing_line && !actor->in_player_firing_line &&
+			(pressure_threshold > g_math_real_zero && actor->smoothed_threat > pressure_threshold ||
+				settings->proximity_threshold > target->distance))
+		{
+			long last_evade_time = actor->times[_evade_timer];
+			if (last_evade_time == NONE ||
+				(real)(g_game_time_globals->game_time - last_evade_time) * g_game_time_globals->seconds_per_tick > settings->cooldown_time)
+			{
+				real random_fraction = random_draw_fraction(&g_random_seeds->deterministic_seed);
+				if (ai_probability_per_tick(settings->evade_chance) > random_fraction && actor_try_evade_sideways(actor_index))
+				{
+					actor->smoothed_threat = 0.0f;
+					actor->times[_evade_timer] = g_game_time_globals->game_time;
+					actor->has_evaded = true;
+					ai_dialogue_request_actor_line(_dialogue_evade, actor_index, NULL, NONE, NONE);
+				}
+			}
+		}
+	}
+	return result;
 }
 
-// Alert states 7 to 9, on foot. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_evade_trigger_mask = 0x780;
+long g_actor_behavior_evade_trigger_mask = k_evade_on_foot_states;
 
 s_slot_handler_0 g_actor_behavior_evade_trigger =
 {
-    0x2e, 0, 0, -2, 0, actor_behavior_evade_trigger
+	_behavior_evade_trigger, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_evade_trigger
 };
 static c_slot_mask_initializer actor_evade_trigger_initialize_mask(g_actor_behavior_evade_trigger.mask, g_actor_behavior_evade_trigger_mask);
 
-
-/* A dive animation, the axis it moves along (0 left, 1 right, 2 forward, 3 back) and a bonus for its score,
-   which favors the four dives over the two evades to the side. */
+// A bias lets a dive beat a better aligned sideways evade.
 struct s_actor_dive_animation
 {
-    long action_name;
-    short axis;
-    short field_6;
-    real score_bias;
+	long action_name;
+	short axis;
+	short unknown06;
+	real score_bias;
 };
 
 s_actor_dive_animation g_actor_dive_animation_table[] =
 {
-    {0x09000012, 0, 0, 1.5f},
-    {0x0a00002d, 0, 0, 0.0f},
-    {0x0a000013, 1, 0, 1.5f},
-    {0x0b00002e, 1, 0, 0.0f},
-    {0x0a000010, 2, 0, 1.5f},
-    {0x09000011, 3, 0, 1.5f},
-    {NONE, NONE, 0, 0.0f}
+	{_animation_dive_left, _evade_left, 0, k_dive_score_bias},
+	{_animation_evade_left, _evade_left, 0, 0.0f},
+	{_animation_dive_right, _evade_right, 0, k_dive_score_bias},
+	{_animation_evade_right, _evade_right, 0, 0.0f},
+	{_animation_dive_forward, _evade_forward, 0, k_dive_score_bias},
+	{_animation_dive_back, _evade_back, 0, k_dive_score_bias},
+	{NONE, NONE, 0, 0.0f}
 };
 
 #pragma inline_depth(0)
-// Tests left (0), right (1), forward (2), back (3) or either side (4) for clearance. Among playable
-// animations, chooses the highest sum of alignment and score bias above -0.5 and requests its facing.
-// Side 3 tests backward clearance but uses the forward heading for scoring, as in the original.
+// Choose a playable animation by alignment and bias, then request the heading it needs.
+// A backward dive tests clearance behind the actor but scores against the forward heading.
 // @retail 0x1a8a10
 bool actor_try_dive_animation(long actor_index, point2f const *heading, short side, real distance, real vertical_distance)
 {
-    s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
-    bool result = false;
-    bool is_over_drop;
-    s_path_trace_result trace;
-    if (actor->vehicle_index == NONE && actor_choose_evasion_direction(heading, actor_index, distance, &side, vertical_distance, &is_over_drop, &trace))
-    {
-        point2f dive_direction;
-        switch (side)
-        {
-        case 0:
-            dive_direction.x = 0.0f - heading->y;
-            dive_direction.y = heading->x;
-            break;
-        case 1:
-            dive_direction.x = heading->y;
-            dive_direction.y = 0.0f - heading->x;
-            break;
-        case 2:
-            dive_direction.x = heading->x;
-            dive_direction.y = heading->y;
-            break;
-        case 3:
-            dive_direction.x = heading->x;
-            dive_direction.y = heading->y;
-            break;
-        default:
-            __assume(0);
-        }
-        real axis_values[4];
-        /* The dive direction measured along the actor's left, right, front and back. The array is used again
-           below for the direction the animation faces. */
-        vector2f left;
-        left.i = 0.0f - actor->forward.j;
-        left.j = actor->forward.i;
-        real facing_i = actor->forward.i;
-        real facing_j = actor->forward.j;
-        axis_values[2] = facing_i * dive_direction.x + facing_j * dive_direction.y;
-        axis_values[0] = left.i * dive_direction.x + left.j * dive_direction.y;
-        axis_values[3] = 0.0f - axis_values[2];
-        axis_values[1] = 0.0f - axis_values[0];
-        long best_animation = NONE;
-        short best_axis = NONE;
-        real best_score = -0.5f;
-        s_actor_dive_animation *entry = g_actor_dive_animation_table;
-        do
-        {
-            real const &bias = entry->score_bias;
-            short const &axis = entry->axis;
-            long const &identifier = entry->action_name;
-            if (axis_values[axis] + bias > best_score && actor_can_play_animation(actor_index, identifier))
-            {
-                best_axis = axis;
-                best_animation = identifier;
-                best_score = axis_values[best_axis] + bias;
-            }
-            entry++;
-        }
-        while (entry->action_name != NONE);
-        if (best_animation != NONE)
-        {
-            switch (best_axis)
-            {
-            case 0:
-                axis_values[0] = dive_direction.y;
-                axis_values[1] = 0.0f - dive_direction.x;
-                break;
-            case 1:
-                axis_values[0] = 0.0f - dive_direction.y;
-                axis_values[1] = dive_direction.x;
-                break;
-            case 2:
-                axis_values[0] = dive_direction.x;
-                axis_values[1] = dive_direction.y;
-                break;
-            case 3:
-                axis_values[0] = dive_direction.x;
-                axis_values[1] = dive_direction.y;
-                break;
-            }
-            result = actor_request_animation(actor_index, best_animation, (long const *)axis_values);
-        }
-    }
-    return result;
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	bool result = false;
+	bool is_over_drop;
+	s_path_trace_result trace;
+	if (actor->vehicle_index == NONE &&
+		actor_choose_evasion_direction(heading, actor_index, distance, &side, vertical_distance, &is_over_drop, &trace))
+	{
+		// Rotate the requested heading to the side that passed the clearance test.
+		point2f dive_direction;
+		switch (side)
+		{
+		case _evade_left:
+			dive_direction.x = 0.0f - heading->y;
+			dive_direction.y = heading->x;
+			break;
+		case _evade_right:
+			dive_direction.x = heading->y;
+			dive_direction.y = 0.0f - heading->x;
+			break;
+		case _evade_forward:
+			dive_direction.x = heading->x;
+			dive_direction.y = heading->y;
+			break;
+		case _evade_back:
+			dive_direction.x = heading->x;
+			dive_direction.y = heading->y;
+			break;
+		default:
+			__assume(0);
+		}
+
+		real axis_values[k_dive_axis_count];
+		// Project the chosen direction onto the four animation axes.
+		vector2f left;
+		left.i = 0.0f - actor->forward.j;
+		left.j = actor->forward.i;
+		real facing_i = actor->forward.i;
+		real facing_j = actor->forward.j;
+		axis_values[_evade_forward] = facing_i * dive_direction.x + facing_j * dive_direction.y;
+		axis_values[_evade_left] = left.i * dive_direction.x + left.j * dive_direction.y;
+		axis_values[_evade_back] = 0.0f - axis_values[_evade_forward];
+		axis_values[_evade_right] = 0.0f - axis_values[_evade_left];
+
+		// Keep the first playable animation at the highest score above the threshold.
+		long best_animation = NONE;
+		short best_axis = NONE;
+		real best_score = k_dive_score_floor;
+		s_actor_dive_animation *entry = g_actor_dive_animation_table;
+		do
+		{
+			real const &bias = entry->score_bias;
+			short const &axis = entry->axis;
+			long const &identifier = entry->action_name;
+			if (axis_values[axis] + bias > best_score && actor_can_play_animation(actor_index, identifier))
+			{
+				best_axis = axis;
+				best_animation = identifier;
+				best_score = axis_values[best_axis] + bias;
+			}
+			entry++;
+		}
+		while (entry->action_name != NONE);
+
+		// Reuse the first two scores for the horizontal facing required by this animation.
+		if (best_animation != NONE)
+		{
+			switch (best_axis)
+			{
+			case _evade_left:
+				axis_values[0] = dive_direction.y;
+				axis_values[1] = 0.0f - dive_direction.x;
+				break;
+			case _evade_right:
+				axis_values[0] = 0.0f - dive_direction.y;
+				axis_values[1] = dive_direction.x;
+				break;
+			case _evade_forward:
+				axis_values[0] = dive_direction.x;
+				axis_values[1] = dive_direction.y;
+				break;
+			case _evade_back:
+				axis_values[0] = dive_direction.x;
+				axis_values[1] = dive_direction.y;
+				break;
+			}
+			result = actor_request_animation(actor_index, best_animation, (long const *)axis_values);
+		}
+	}
+	return result;
 }
 #pragma inline_depth(255)

@@ -387,10 +387,10 @@ static void tell(const char *directory, const char *name)
 	port_link_test_write(file, name, (int)strlen(name));
 }
 
-/* the session the session manager keeps first (g_session_lifecycle_state.session_a) */
+/* the session the session manager keeps first (g_session_lifecycle_state.party_session) */
 static c_network_game_session *session(void)
 {
-	return g_session_lifecycle_state.initialized ? (c_network_game_session *)g_session_lifecycle_state.session_a : NULL;
+	return g_session_lifecycle_state.initialized ? (c_network_game_session *)g_session_lifecycle_state.party_session : NULL;
 }
 
 /* one line on the session: its state and type (the mode), members and
@@ -409,7 +409,7 @@ static void session_status(const char *label)
 	printf("%s%s: session state %ld mode %ld, members %ld (map status", who, label, s->state, s->session_mode,
 		s->member_count);
 	for (long i = 0; i < s->member_count && i < 16; i++)
-		printf(" %ld/%ld", s->members[i].map_status, s->members[i].unknown8c);
+		printf(" %ld/%ld", s->members[i].properties.map_load_status, s->members[i].properties.map_load_percent);
 	printf("), all %ld at %ld%%, players %ld, countdown %d %ld, map %ld %ld '%.48s', kind %ld; owner state %ld\n",
 		members_status, progress, s->player_count, (int)s->is_countdown_active, s->countdown_time, first, second,
 		name ? (const char *)name : "", s->simulation_kind, g_session_lifecycle_state.state);

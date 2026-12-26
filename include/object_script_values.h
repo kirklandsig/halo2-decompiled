@@ -8,10 +8,8 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-#ifndef NUMBEROF
-// The number of elements of an array. It must not be used on a pointer.
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
-#endif
+#define k_object_script_frames_per_second 30.0f
+enum { k_object_interpolated_value_count = 32 };
 
 /* Blends one named value of one object. start_time and duration are in ticks. */
 struct s_interpolated_value
@@ -26,8 +24,8 @@ struct s_interpolated_value
 /* The contents of g_object_interpolated_values: the entries and the object each belongs to. */
 struct s_interpolated_values
 {
-	s_interpolated_value entries[32];
-	long object_indices[32];
+	s_interpolated_value entries[k_object_interpolated_value_count];
+	long object_indices[k_object_interpolated_value_count];
 };
 CHECK_SIZE(s_interpolated_values, 0x300);
 

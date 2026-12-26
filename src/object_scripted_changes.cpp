@@ -3,6 +3,10 @@
    children over time, and setting an object's velocity along its own axes. */
 
 #include "object_kinds.h"
+#include "object_datum.h"
+#include "items.h"
+#include "object_velocity_change.h"
+#include "object_script_values.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
@@ -13,46 +17,30 @@
 #include "simulation_entity_create.h"
 #include "object_memory_and_update.h"
 
-struct s_scripted_object
+// Attachment tests the whole first dword of an item even though the carried bit is in its low byte.
+struct s_script_item
 {
-	long definition_index;
-	byte unknown004[0xc - 4];
-	long next_object_index;
-	long first_child_index;
-	long parent_index;
-	byte unknown018[0x70 - 0x18];
-	vector3f forward;
-	vector3f up;
-	byte unknown088[0xaa - 0x88];
-	byte type;
-	byte unknown0ab[0x12c - 0xab];
+	s_object_common_datum object;
 	dword item_flags;
 };
+CHECK_OFFSET(s_script_item, item_flags, 0x12c);
 
-struct s_scripted_object_header
+// Inline in the recursive scale change. Two files had a copy of this under one name, and the linker kept this form.
+PRIVATE __forceinline s_object_common_datum *scripted_object_get(long object_index)
 {
-	byte unknown00[8];
-	s_scripted_object *object;
-};
-
-PRIVATE __forceinline s_scripted_object *scripted_object_get(long object_index)
-{
-	s_record_pool *data = g_object_headers;
-	long absolute_index = object_index & 0xffff;
-	s_scripted_object_header *header = &((s_scripted_object_header *)data->data)[absolute_index];
-	return header->object;
+	return OBJECT_DATUM_AT(object_index);
 }
 
-/* Attaches other_object_index to a marker of object_index. It does nothing if the other object has a parent
-   already, or is a weapon, equipment or garbage (types 2 to 4) with bit 0 of its item flags set. */
+// A carried item must be dropped before the script can attach it to another object.
 // @retail 0x10af20
 void object_attach_at_markers(long object_index, long marker_name, long other_object_index, long other_marker_name)
 {
 	if (object_index != NONE && other_object_index != NONE)
 	{
-		s_scripted_object *other = scripted_object_get(other_object_index);
+		s_object_common_datum *other = scripted_object_get(other_object_index);
 
-		if (other->parent_index == NONE && (!((1 << other->type) & k_object_item_mask) || !(other->item_flags & 1)))
+		if (other->parent_index == NONE &&
+			(!((1 << other->object_type) & k_object_item_mask) || !(((s_script_item *)other)->item_flags & k_item_carried)))
 			object_attach_by_markers(object_index, marker_name, other_object_index, other_marker_name);
 	}
 }
@@ -65,17 +53,18 @@ void __stdcall object_scale_with_children(long object_index, real scale, short t
 	{
 		long child_index = scripted_object_get(object_index)->first_child_index;
 
-		object_change_scale(object_index, scale, (real)ticks * (1.0f / 30.0f));
+		object_change_scale(object_index, scale, (real)ticks * (1.0f / k_object_script_frames_per_second));
 		while (child_index != NONE)
 		{
-			s_scripted_object *child = scripted_object_get(child_index);
+			s_object_common_datum *child = scripted_object_get(child_index);
 
 			object_scale_with_children(child_index, scale, ticks);
-			child_index = child->next_object_index;
+			child_index = child->next_sibling_index;
 		}
 	}
 }
 
+// Keep the component first in each product. vector3f_scale multiplies in reverse order.
 PRIVATE __forceinline void scripted_vector_scale(vector3f const *vector, real scale, vector3f *result)
 {
 	result->i = vector->i * scale;
@@ -90,7 +79,7 @@ void object_set_velocity_along_axes(long object_index, real forward_speed, real 
 {
 	if (object_index != NONE)
 	{
-		s_scripted_object *object = scripted_object_get(object_index);
+		s_object_common_datum *object = scripted_object_get(object_index);
 		vector3f left;
 		vector3f forward_part;
 		vector3f up_part;
@@ -107,7 +96,7 @@ void object_set_velocity_along_axes(long object_index, real forward_speed, real 
 		havok_object_set_velocity(object_index, &velocity, NULL, true);
 		real speed_squared = velocity.i * velocity.i + velocity.j * velocity.j + velocity.k * velocity.k;
 
-		if (speed_squared > 0.0001f)
+		if (speed_squared > k_object_wake_speed_squared)
 		{
 			object_set_physics_at_rest(object_index, false);
 			object_wake_with_parents(object_index);

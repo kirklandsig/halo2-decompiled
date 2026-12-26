@@ -3,6 +3,7 @@
    segments and other frustums onto a view. The file also holds the cells of the scoreboard
    and the item list of the visibility query. */
 
+#include "angles.h"
 #include "projection_storage.h"
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -29,11 +30,74 @@
 #include "shader_external_vector.h"
 #include "render_device.h"
 
+enum
+{
+	_score_icon_player = 0,
+	_score_icon_dead = 1,
+	k_text_buffer_maximum_length = 0x4f,
+	k_connection_minimum_bars = 1,
+	k_connection_fair_bars = 2,
+	k_connection_good_bars = 4,
+	k_connection_maximum_bars = 6
+};
+
+enum
+{
+	_pyramid_top_left = 0,
+	_pyramid_bottom_left,
+	_pyramid_top_right,
+	_pyramid_bottom_right,
+	_pyramid_tip
+};
+
+enum
+{
+	_frustum_plane_left = 0,
+	_frustum_plane_right,
+	_frustum_plane_bottom,
+	_frustum_plane_top,
+	_frustum_plane_near,
+	_frustum_plane_far,
+	k_frustum_plane_count
+};
+
+enum
+{
+	k_pyramid_edge_count = 8,
+	k_frustum_box_point_count = 8,
+	k_frustum_box_edge_count = 12,
+	k_frustum_maximum_segment_points = 24,
+	k_frustum_minimum_projected_points = 4,
+	k_projected_frustum_maximum_hull_points = 12,
+	k_maximum_clip_segments = 16,
+	k_maximum_clip_points = 32
+};
+
+enum
+{
+	_clip_plane_near = 0,
+	_clip_plane_far,
+	k_clip_plane_count
+};
+
+#define k_text_widget_horizontal_margin 2
+#define k_connection_border_inset 1
+#define k_connection_field_top_offset 0x12
+#define k_connection_first_bar_top_offset 3
+#define k_connection_bar_step 3
+#define k_frustum_corner_count 4
+#define k_pyramid_point_count 5
+#define k_projection_bound_limit 10000.0f
+#define k_projection_minimum_depth 1.52588e-5f
+#define k_frustum_plane_tolerance 0.01f
+#define k_real_epsilon 0.0001f
+
 struct s_bitmap_quad_bounds { short top, left, bottom, right; };
 
-// Draws one of two bitmaps from the globals in an icon widget of a score row, at the widget's opacity. The
-// first character of the text, 0 or 1, chooses the bitmap, and any other draws nothing. The four bytes ahead
-// of the text are the index of the player whose colors the icon takes.
+// Draws one of two bitmaps from the multiplayer globals in an icon widget of a score row, at the widget's
+// opacity. The first character of the text, _score_icon_player or _score_icon_dead, chooses the bitmap, and
+// any other draws nothing. The four bytes ahead of the text are the index of the player whose colors the icon
+// takes.
 // @retail 0x163400
 void score_row_draw_icon(s_text_widget_a const *widget)
 {
@@ -41,103 +105,103 @@ void score_row_draw_icon(s_text_widget_a const *widget)
 	{
 		s_bitmap_quad_bounds bounds = *(s_bitmap_quad_bounds const *)&widget->bounds;
 		byte *definition = g_tag_instances[g_globals_tag->index & 0xffff].bytes;
-		byte *data = *(byte **)(definition + 0xc);
+		byte *runtime_globals = *(byte **)(definition + 0xc);
 		bounds.left += g_render_view_storage.camera.left;
 		bounds.right += g_render_view_storage.camera.left;
 		bounds.top += g_render_view_storage.camera.top;
 		bounds.bottom += g_render_view_storage.camera.top;
-		if (widget->text[0] == 0)
-			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, *(long *)(data + 0x54c),
-				*(long *)(data + 0x554), 0, *(long *)widget->icon_player_index, widget->color_b.alpha);
-		else if (widget->text[0] == 1)
-			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, *(long *)(data + 0x55c),
-				*(long *)(data + 0x564), 0, *(long *)widget->icon_player_index, widget->color_b.alpha);
+		if (widget->text[0] == _score_icon_player)
+			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, *(long *)(runtime_globals + 0x54c),
+				*(long *)(runtime_globals + 0x554), 0, *(long *)widget->icon_player_index, widget->color_b.alpha);
+		else if (widget->text[0] == _score_icon_dead)
+			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, *(long *)(runtime_globals + 0x55c),
+				*(long *)(runtime_globals + 0x564), 0, *(long *)widget->icon_player_index, widget->color_b.alpha);
 	}
 }
 
-// Formats a text into a buffer, which cuts it off after 0x4f characters.
+// Formats a text into a buffer, which cuts it off after 79 characters.
 // @retail 0x163110
 s_text_buffer *text_buffer_format(s_text_buffer *buffer, const word *format, ...)
 {
 	va_list arguments;
 	va_start(arguments, format);
-	_vsnwprintf((wchar_t *)buffer->text, 0x4f, (const wchar_t *)format, arguments);
-	buffer->text[0x4f] = 0;
+	_vsnwprintf((wchar_t *)buffer->text, k_text_buffer_maximum_length, (const wchar_t *)format, arguments);
+	buffer->text[k_text_buffer_maximum_length] = 0;
 	return buffer;
 }
 
-// Fills in a cell with its rectangle, the colors of its background (color_a) and its text (color_b), and the
-// text. flag chooses the justification of the text. The four kinds of cell differ only in the length of the
+// Fills in a cell with its rectangle, the colors of its background and its text, and the text. centered
+// chooses centered rather than left-aligned text. The four kinds of cell differ only in the length of the
 // text they hold.
 // @retail 0x163140
-void s_text_widget_a::initialize(const short_rectangle2d *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag)
+void s_text_widget_a::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long text_length, bool centered)
 {
 	short_rectangle2d bounds = *rectangle;
 	bounds.right--;
 	bounds.bottom--;
 	this->bounds = bounds;
-	this->color_a = *color_a;
-	this->color_b = *color_b;
+	this->color_a = *background_color;
+	this->color_b = *text_color;
 	unicode_string_copy(this->text, text, text_length);
-	this->flag = flag;
+	this->flag = centered;
 	text_bounds = bounds;
 	text_bounds.top--;
-	text_bounds.left += 2;
-	text_bounds.right -= 2;
+	text_bounds.left += k_text_widget_horizontal_margin;
+	text_bounds.right -= k_text_widget_horizontal_margin;
 	valid = 1;
 }
 
 // @retail 0x1631f0
-void s_text_widget_b::initialize(const short_rectangle2d *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag)
+void s_text_widget_b::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long text_length, bool centered)
 {
 	short_rectangle2d bounds = *rectangle;
 	bounds.right--;
 	bounds.bottom--;
 	this->bounds = bounds;
-	this->color_a = *color_a;
-	this->color_b = *color_b;
+	this->color_a = *background_color;
+	this->color_b = *text_color;
 	unicode_string_copy(this->text, text, text_length);
-	this->flag = flag;
+	this->flag = centered;
 	text_bounds = bounds;
 	text_bounds.top--;
-	text_bounds.left += 2;
-	text_bounds.right -= 2;
+	text_bounds.left += k_text_widget_horizontal_margin;
+	text_bounds.right -= k_text_widget_horizontal_margin;
 	valid = 1;
 }
 
 // @retail 0x1632a0
-void s_text_widget_c::initialize(const short_rectangle2d *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag)
+void s_text_widget_c::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long text_length, bool centered)
 {
 	short_rectangle2d bounds = *rectangle;
 	bounds.right--;
 	bounds.bottom--;
 	this->bounds = bounds;
-	this->color_a = *color_a;
-	this->color_b = *color_b;
+	this->color_a = *background_color;
+	this->color_b = *text_color;
 	unicode_string_copy(this->text, text, text_length);
-	this->flag = flag;
+	this->flag = centered;
 	text_bounds = bounds;
 	text_bounds.top--;
-	text_bounds.left += 2;
-	text_bounds.right -= 2;
+	text_bounds.left += k_text_widget_horizontal_margin;
+	text_bounds.right -= k_text_widget_horizontal_margin;
 	valid = 1;
 }
 
 // @retail 0x163350
-void s_text_widget_d::initialize(const short_rectangle2d *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag)
+void s_text_widget_d::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long text_length, bool centered)
 {
 	short_rectangle2d bounds = *rectangle;
 	bounds.right--;
 	bounds.bottom--;
 	this->bounds = bounds;
-	this->color_a = *color_a;
-	this->color_b = *color_b;
+	this->color_a = *background_color;
+	this->color_b = *text_color;
 	unicode_string_copy(this->text, text, text_length);
-	this->flag = flag;
+	this->flag = centered;
 	text_bounds = bounds;
 	text_bounds.top--;
-	text_bounds.left += 2;
-	text_bounds.right -= 2;
+	text_bounds.left += k_text_widget_horizontal_margin;
+	text_bounds.right -= k_text_widget_horizontal_margin;
 	valid = 1;
 }
 
@@ -147,8 +211,8 @@ class c_entry_list
 {
 public:
 	c_entry_list(long maximum_count);
-	bool add(long a, short b, long c, short d);
-	short find(long a);
+	bool add(long item_index, short flags, long long_c, short cluster_mask_index);
+	short find(long item_index);
 	void swap(short index0, short index1);
 
 private:
@@ -173,16 +237,16 @@ c_entry_list::c_entry_list(long maximum_count)
 
 // Returns false if the list is full.
 // @retail 0x163c80
-bool c_entry_list::add(long a, short b, long c, short d)
+bool c_entry_list::add(long item_index, short flags, long long_c, short cluster_mask_index)
 {
 	bool result = false;
 
 	if (count < maximum_count - 1)
 	{
-		item_indices[count] = a;
-		entry_flags[count] = b;
-		longs_c[count] = c;
-		cluster_mask_indices[count] = d;
+		item_indices[count] = item_index;
+		entry_flags[count] = flags;
+		longs_c[count] = long_c;
+		cluster_mask_indices[count] = cluster_mask_index;
 		count++;
 		result = true;
 	}
@@ -190,11 +254,11 @@ bool c_entry_list::add(long a, short b, long c, short d)
 }
 
 // @retail 0x163d20
-short c_entry_list::find(long a)
+short c_entry_list::find(long item_index)
 {
 	for (long i = 0; i < count; i++)
 	{
-		if (item_indices[i] == a)
+		if (item_indices[i] == item_index)
 			return (short)i;
 	}
 	return NONE;
@@ -203,18 +267,18 @@ short c_entry_list::find(long a)
 // @retail 0x163d50
 void c_entry_list::swap(short index0, short index1)
 {
-	long a = item_indices[index0];
+	long item_index = item_indices[index0];
 	item_indices[index0] = item_indices[index1];
-	item_indices[index1] = a;
-	short b = entry_flags[index0];
+	item_indices[index1] = item_index;
+	short flags = entry_flags[index0];
 	entry_flags[index0] = entry_flags[index1];
-	entry_flags[index1] = b;
-	long c = longs_c[index0];
+	entry_flags[index1] = flags;
+	long long_c = longs_c[index0];
 	longs_c[index0] = longs_c[index1];
-	longs_c[index1] = c;
-	short d = cluster_mask_indices[index0];
+	longs_c[index1] = long_c;
+	short cluster_mask_index = cluster_mask_indices[index0];
 	cluster_mask_indices[index0] = cluster_mask_indices[index1];
-	cluster_mask_indices[index1] = d;
+	cluster_mask_indices[index1] = cluster_mask_index;
 }
 
 /* A camera as the projection reads it. matrix goes from the world to the camera, which looks down its
@@ -268,45 +332,45 @@ static void transform_point(const transform4x3f *matrix, const point3f *point, p
 bool view_project_sphere(const s_view *view, const point3f *point, s_bounds3d *bounds, real radius)
 {
 	bool result = true;
-	point3f p;
-	transform_point(&view->matrix, point, &p);
-	if (p.z > radius)
+	point3f camera_point;
+	transform_point(&view->matrix, point, &camera_point);
+	if (camera_point.z > radius)
 		result = false;
 	else
 	{
-	long i = 0;
-	real z2 = p.z * p.z;
-	s_bounds3d b;
-	real *bn = &b.x0;
-	for (; i < 2; i++)
-	{
-		real d = (real)sqrt(p.n[i] * p.n[i] + z2);
-		if (radius >= d)
+		long axis = 0;
+		real z_squared = camera_point.z * camera_point.z;
+		s_bounds3d projected_bounds;
+		real *axis_bounds = &projected_bounds.x0;
+		for (; axis < 2; axis++)
 		{
-			bn[i * 2] = -10000.0f;
-			bn[i * 2 + 1] = 10000.0f;
-		}
-		else
-		{
-			real a = (real)asin(radius / d);
-			real angle = (real)atan2(p.n[i], -p.z);
-			real lo = angle - a;
-			if (lo < -1.5707964f)
-				bn[i * 2] = -10000.0f;
+			real distance = (real)sqrt(camera_point.n[axis] * camera_point.n[axis] + z_squared);
+			if (radius >= distance)
+			{
+				axis_bounds[axis * 2] = -k_projection_bound_limit;
+				axis_bounds[axis * 2 + 1] = k_projection_bound_limit;
+			}
 			else
-				bn[i * 2] = (real)tan(lo);
-			real hi = angle + a;
-			if (hi > 1.5707964f)
-				bn[i * 2 + 1] = 10000.0f;
-			else
-				bn[i * 2 + 1] = (real)tan(hi);
+			{
+				real half_angle = (real)asin(radius / distance);
+				real center_angle = (real)atan2(camera_point.n[axis], -camera_point.z);
+				real low_angle = center_angle - half_angle;
+				if (low_angle < -k_half_pi)
+					axis_bounds[axis * 2] = -k_projection_bound_limit;
+				else
+					axis_bounds[axis * 2] = (real)tan(low_angle);
+				real high_angle = center_angle + half_angle;
+				if (high_angle > k_half_pi)
+					axis_bounds[axis * 2 + 1] = k_projection_bound_limit;
+				else
+					axis_bounds[axis * 2 + 1] = (real)tan(high_angle);
+			}
 		}
-	}
-	real z_lo = p.z - radius;
-	b.z0 = z_lo > -1.5258800e-5f ? -1.5258800e-5f : z_lo;
-	real z_hi = p.z + radius;
-	b.z1 = z_hi > -1.5258800e-5f ? -1.5258800e-5f : z_hi;
-	*bounds = b;
+		real minimum_z = camera_point.z - radius;
+		projected_bounds.z0 = minimum_z > -k_projection_minimum_depth ? -k_projection_minimum_depth : minimum_z;
+		real maximum_z = camera_point.z + radius;
+		projected_bounds.z1 = maximum_z > -k_projection_minimum_depth ? -k_projection_minimum_depth : maximum_z;
+		*bounds = projected_bounds;
 	}
 	return result;
 }
@@ -329,10 +393,10 @@ struct s_view_frustum
 	byte unknown0c[4];
 	box2f rectangle;
 	byte unknown20[4];
-	point3f points[5];
+	point3f points[k_pyramid_point_count];
 	s_bounds3d bounds;
-	s_plane planes[6];
-	vector3f directions[4];
+	s_plane planes[k_frustum_plane_count];
+	vector3f directions[k_frustum_corner_count];
 };
 
 /* The camera of s_view as frustum_build_from_camera reads it. matrix goes from the camera to the world, plane
@@ -409,7 +473,8 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identif
 	bool valid = false;
 	if (rectangle->x1 > rectangle->x0 && rectangle->y1 > rectangle->y0)
 	{
-		point3f *points = &result->points[0];
+		// Build the four far corners and the eye in world space, then bound them.
+		point3f *points = &result->points[_pyramid_top_left];
 		box2f const *rect = &result->rectangle;
 		result->rectangle = *rectangle;
 		result->identifier = identifier;
@@ -418,73 +483,80 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identif
 		real x1 = rect->x1 * depth;
 		real y0 = rect->y0 * depth;
 		real y1 = rect->y1 * depth;
-		real_point3d_set(&result->points[1], x0, y0, 0.0f - camera->depth);
-		real_point3d_set(&result->points[3], x1, y0, 0.0f - camera->depth);
+		real_point3d_set(&result->points[_pyramid_bottom_left], x0, y0, 0.0f - camera->depth);
+		real_point3d_set(&result->points[_pyramid_bottom_right], x1, y0, 0.0f - camera->depth);
 		real_point3d_set(points, x0, y1, 0.0f - camera->depth);
-		real_point3d_set(&result->points[2], x1, y1, 0.0f - camera->depth);
-		matrix4x3_apply_to_point_array(&camera->matrix, 4, points, points);
-		result->points[4] = camera->matrix.position;
+		real_point3d_set(&result->points[_pyramid_top_right], x1, y1, 0.0f - camera->depth);
+		matrix4x3_apply_to_point_array(&camera->matrix, k_frustum_corner_count, points, points);
+		result->points[_pyramid_tip] = camera->matrix.position;
 		result->bounds = *g_real_math_empty_bounds3d;
-		box3f_include_points((box3f *)&result->bounds, 5, result->points);
-		vector3f_assign(&result->planes[0].normal, -1.0f, 0.0f, 0.0f - result->rectangle.x0);
-		vector3f_normalize_get_length(&result->planes[0].normal);
-		result->planes[0].d = 0.0f;
-		plane_transform_by_matrix(&camera->matrix, &result->planes[0], &result->planes[0]);
-		vector3f_assign(&result->planes[1].normal, 1.0f, 0.0f, result->rectangle.x1);
-		vector3f_normalize_get_length(&result->planes[1].normal);
-		result->planes[1].d = 0.0f;
-		plane_transform_by_reference(&camera->matrix, &result->planes[1], &result->planes[1]);
-		vector3f_assign(&result->planes[2].normal, 0.0f, -1.0f, 0.0f - result->rectangle.y0);
-		vector3f_normalize_get_length(&result->planes[2].normal);
-		result->planes[2].d = 0.0f;
-		plane_transform_vertical(&camera->matrix, &result->planes[2], &result->planes[2]);
-		vector3f_assign(&result->planes[3].normal, 0.0f, 1.0f, result->rectangle.y1);
-		vector3f_normalize_get_length(&result->planes[3].normal);
-		result->planes[3].d = 0.0f;
-		plane_transform_vertical(&camera->matrix, &result->planes[3], &result->planes[3]);
+		box3f_include_points((box3f *)&result->bounds, k_pyramid_point_count, result->points);
+
+		// Build the four outward-facing side planes and transform them into world space.
+		vector3f_assign(&result->planes[_frustum_plane_left].normal, -1.0f, 0.0f, 0.0f - result->rectangle.x0);
+		vector3f_normalize_get_length(&result->planes[_frustum_plane_left].normal);
+		result->planes[_frustum_plane_left].d = 0.0f;
+		plane_transform_by_matrix(&camera->matrix, &result->planes[_frustum_plane_left], &result->planes[_frustum_plane_left]);
+		vector3f_assign(&result->planes[_frustum_plane_right].normal, 1.0f, 0.0f, result->rectangle.x1);
+		vector3f_normalize_get_length(&result->planes[_frustum_plane_right].normal);
+		result->planes[_frustum_plane_right].d = 0.0f;
+		plane_transform_by_reference(&camera->matrix, &result->planes[_frustum_plane_right], &result->planes[_frustum_plane_right]);
+		vector3f_assign(&result->planes[_frustum_plane_bottom].normal, 0.0f, -1.0f, 0.0f - result->rectangle.y0);
+		vector3f_normalize_get_length(&result->planes[_frustum_plane_bottom].normal);
+		result->planes[_frustum_plane_bottom].d = 0.0f;
+		plane_transform_vertical(&camera->matrix, &result->planes[_frustum_plane_bottom], &result->planes[_frustum_plane_bottom]);
+		vector3f_assign(&result->planes[_frustum_plane_top].normal, 0.0f, 1.0f, result->rectangle.y1);
+		vector3f_normalize_get_length(&result->planes[_frustum_plane_top].normal);
+		result->planes[_frustum_plane_top].d = 0.0f;
+		plane_transform_vertical(&camera->matrix, &result->planes[_frustum_plane_top], &result->planes[_frustum_plane_top]);
+
+		// Build the outward-facing near and far planes.
 		if (camera->has_plane)
 		{
-			result->planes[4].normal.i = 0.0f - camera->plane.normal.i;
-			result->planes[4].normal.j = 0.0f - camera->plane.normal.j;
-			result->planes[4].normal.k = 0.0f - camera->plane.normal.k;
-			result->planes[4].d = 0.0f - camera->plane.d;
+			result->planes[_frustum_plane_near].normal.i = 0.0f - camera->plane.normal.i;
+			result->planes[_frustum_plane_near].normal.j = 0.0f - camera->plane.normal.j;
+			result->planes[_frustum_plane_near].normal.k = 0.0f - camera->plane.normal.k;
+			result->planes[_frustum_plane_near].d = 0.0f - camera->plane.d;
 		}
 		else
 		{
-			vector3f_assign(&result->planes[4].normal, 0.0f, 0.0f, 1.0f);
-			result->planes[4].d = 0.0f;
-			plane_transform_by_matrix(&camera->matrix, &result->planes[4], &result->planes[4]);
+			vector3f_assign(&result->planes[_frustum_plane_near].normal, 0.0f, 0.0f, 1.0f);
+			result->planes[_frustum_plane_near].d = 0.0f;
+			plane_transform_by_matrix(&camera->matrix, &result->planes[_frustum_plane_near], &result->planes[_frustum_plane_near]);
 		}
-		vector3f_assign(&result->planes[5].normal, 0.0f, 0.0f, -1.0f);
-		result->planes[5].d = camera->depth;
-		plane_transform_by_matrix(&camera->matrix, &result->planes[5], &result->planes[5]);
-		vector3d_from_points3d(&result->points[4], &result->points[0], &result->directions[0]);
-		vector3d_from_points3d(&result->points[4], &result->points[1], &result->directions[1]);
-		vector3d_from_points3d(&result->points[4], &result->points[2], &result->directions[2]);
-		vector3d_from_points3d(&result->points[4], &result->points[3], &result->directions[3]);
+		vector3f_assign(&result->planes[_frustum_plane_far].normal, 0.0f, 0.0f, -1.0f);
+		result->planes[_frustum_plane_far].d = camera->depth;
+		plane_transform_by_matrix(&camera->matrix, &result->planes[_frustum_plane_far], &result->planes[_frustum_plane_far]);
+
+		// Compute the edge vectors from the eye to each far corner.
+		vector3d_from_points3d(&result->points[_pyramid_tip], &result->points[_pyramid_top_left], &result->directions[_pyramid_top_left]);
+		vector3d_from_points3d(&result->points[_pyramid_tip], &result->points[_pyramid_bottom_left], &result->directions[_pyramid_bottom_left]);
+		vector3d_from_points3d(&result->points[_pyramid_tip], &result->points[_pyramid_top_right], &result->directions[_pyramid_top_right]);
+		vector3d_from_points3d(&result->points[_pyramid_tip], &result->points[_pyramid_bottom_right], &result->directions[_pyramid_bottom_right]);
+
 		/* Checks that each corner lies on its three planes and the eye on the four sides. The messages are
 		   not shown: a failure only clears g_frustum_plane_error_warn_once. */
-		char const *error = 0;
-		if (!(plane_get_absolute_distance(&result->planes[0], &result->points[1]) < 0.01f &&
-			plane_get_absolute_distance(&result->planes[2], &result->points[1]) < 0.01f &&
-			plane_get_absolute_distance(&result->planes[5], &result->points[1]) < 0.01f))
+		char const *error = NULL;
+		if (!(plane_get_absolute_distance(&result->planes[_frustum_plane_left], &result->points[_pyramid_bottom_left]) < k_frustum_plane_tolerance &&
+			plane_get_absolute_distance(&result->planes[_frustum_plane_bottom], &result->points[_pyramid_bottom_left]) < k_frustum_plane_tolerance &&
+			plane_get_absolute_distance(&result->planes[_frustum_plane_far], &result->points[_pyramid_bottom_left]) < k_frustum_plane_tolerance))
 			error = "_pyramid_bottom_left world-vertex off planes";
-		if (!(plane_get_absolute_distance(&result->planes[1], &result->points[3]) < 0.01f &&
-			plane_get_absolute_distance(&result->planes[2], &result->points[3]) < 0.01f &&
-			plane_get_absolute_distance(&result->planes[5], &result->points[3]) < 0.01f))
+		if (!(plane_get_absolute_distance(&result->planes[_frustum_plane_right], &result->points[_pyramid_bottom_right]) < k_frustum_plane_tolerance &&
+			plane_get_absolute_distance(&result->planes[_frustum_plane_bottom], &result->points[_pyramid_bottom_right]) < k_frustum_plane_tolerance &&
+			plane_get_absolute_distance(&result->planes[_frustum_plane_far], &result->points[_pyramid_bottom_right]) < k_frustum_plane_tolerance))
 			error = "_pyramid_bottom_right world-vertex off planes";
-		if (!(plane_get_absolute_distance(&result->planes[0], &result->points[0]) < 0.01f &&
-			plane_get_absolute_distance(&result->planes[3], &result->points[0]) < 0.01f &&
-			plane_get_absolute_distance(&result->planes[5], &result->points[0]) < 0.01f))
+		if (!(plane_get_absolute_distance(&result->planes[_frustum_plane_left], &result->points[_pyramid_top_left]) < k_frustum_plane_tolerance &&
+			plane_get_absolute_distance(&result->planes[_frustum_plane_top], &result->points[_pyramid_top_left]) < k_frustum_plane_tolerance &&
+			plane_get_absolute_distance(&result->planes[_frustum_plane_far], &result->points[_pyramid_top_left]) < k_frustum_plane_tolerance))
 			error = "_pyramid_top_left world-vertex off planes";
-		if (!(plane_get_absolute_distance(&result->planes[1], &result->points[2]) < 0.01f &&
-			plane_get_absolute_distance(&result->planes[3], &result->points[2]) < 0.01f &&
-			plane_get_absolute_distance(&result->planes[5], &result->points[2]) < 0.01f))
+		if (!(plane_get_absolute_distance(&result->planes[_frustum_plane_right], &result->points[_pyramid_top_right]) < k_frustum_plane_tolerance &&
+			plane_get_absolute_distance(&result->planes[_frustum_plane_top], &result->points[_pyramid_top_right]) < k_frustum_plane_tolerance &&
+			plane_get_absolute_distance(&result->planes[_frustum_plane_far], &result->points[_pyramid_top_right]) < k_frustum_plane_tolerance))
 			error = "_pyramid_top_right world-vertex off planes";
-		if (!(plane_get_absolute_distance(&result->planes[0], &result->points[4]) < 0.01f &&
-			plane_get_absolute_distance(&result->planes[1], &result->points[4]) < 0.01f &&
-			plane_get_absolute_distance(&result->planes[2], &result->points[4]) < 0.01f &&
-			plane_get_absolute_distance(&result->planes[3], &result->points[4]) < 0.01f))
+		if (!(plane_get_absolute_distance(&result->planes[_frustum_plane_left], &result->points[_pyramid_tip]) < k_frustum_plane_tolerance &&
+			plane_get_absolute_distance(&result->planes[_frustum_plane_right], &result->points[_pyramid_tip]) < k_frustum_plane_tolerance &&
+			plane_get_absolute_distance(&result->planes[_frustum_plane_bottom], &result->points[_pyramid_tip]) < k_frustum_plane_tolerance &&
+			plane_get_absolute_distance(&result->planes[_frustum_plane_top], &result->points[_pyramid_tip]) < k_frustum_plane_tolerance))
 			error = "_pyramid_tip world-vertex off planes";
 		if (g_frustum_plane_error_warn_once && error)
 			g_frustum_plane_error_warn_once = false;
@@ -506,7 +578,7 @@ struct s_projected_frustum
 {
 	s_bounds3d bounds;
 	s_bounds3d unknown18;
-	point2f hull[12];
+	point2f hull[k_projected_frustum_maximum_hull_points];
 	short hull_count;
 };
 
@@ -550,34 +622,35 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_view *view,
 	/* The two arguments are used through pointers to match the original's code. */
 	s_projection_clip_bounds const * *clip_reference = &clip;
 	s_view * *view_reference = &view;
-	long pyramid_edges[8][2] = { {0, 1}, {1, 3}, {3, 2}, {2, 0}, {4, 0}, {4, 1}, {4, 2}, {4, 3} };
-	long box_edges[12][2] = { {0, 1}, {1, 3}, {3, 2}, {2, 0}, {4, 5}, {5, 7}, {7, 6}, {6, 4}, {4, 0}, {5, 1}, {6, 2}, {7, 3} };
-	point3f points[8];
+	/* Indices 0..3 are the far corners; index 4 is the eye for a pyramid, and 4..7 are the portal corners. */
+	long pyramid_edges[k_pyramid_edge_count][2] = { {0, 1}, {1, 3}, {3, 2}, {2, 0}, {4, 0}, {4, 1}, {4, 2}, {4, 3} };
+	long box_edges[k_frustum_box_edge_count][2] = { {0, 1}, {1, 3}, {3, 2}, {2, 0}, {4, 5}, {5, 7}, {7, 6}, {6, 4}, {4, 0}, {5, 1}, {6, 2}, {7, 3} };
+	point3f points[k_frustum_box_point_count];
 	long (*edges)[2];
 	long edge_count;
 	if (source->plane_index != NONE)
 	{
 		s_plane const *plane = &((s_structure_planes_view *)g_loaded_level_section)->block->planes[source->plane_index];
-		for (long i = 0; i < 4; i++)
+		for (long i = 0; i < k_frustum_corner_count; i++)
 		{
-			real distance = ray_get_plane_distance(&source->points[4], &source->directions[i], plane);
+			real distance = ray_get_plane_distance(&source->points[_pyramid_tip], &source->directions[i], plane);
 			points[i] = source->points[i];
-			vector3f_add_scaled((vector3f const *)&source->points[4], &source->directions[i], distance, (vector3f *)&points[i + 4]);
+			vector3f_add_scaled((vector3f const *)&source->points[_pyramid_tip], &source->directions[i], distance, (vector3f *)&points[i + k_frustum_corner_count]);
 		}
-		edge_count = 12;
+		edge_count = k_frustum_box_edge_count;
 		edges = box_edges;
 	}
 	else
 	{
-		memcpy(points, source->points, 5 * sizeof(point3f));
-		edge_count = 8;
+		memcpy(points, source->points, k_pyramid_point_count * sizeof(point3f));
+		edge_count = k_pyramid_edge_count;
 		edges = pyramid_edges;
 	}
 	long point_count = 0;
-	real margin = 1.52588e-5f > (*clip_reference)->margin ? 1.52588e-5f : (*clip_reference)->margin;
+	real margin = k_projection_minimum_depth > (*clip_reference)->margin ? k_projection_minimum_depth : (*clip_reference)->margin;
 	s_bounds3d bounds = *g_real_math_empty_bounds3d;
-	point3f segments[24];
-	point3f projected[24];
+	point3f segments[k_frustum_maximum_segment_points];
+	point3f projected[k_frustum_maximum_segment_points];
 	short projected_count;
 	for (long i = 0; i < edge_count; ++i)
 	{
@@ -588,7 +661,7 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_view *view,
 	result->bounds = *g_real_math_empty_bounds3d;
 	result->unknown18 = *g_real_math_empty_bounds3d;
 	result->hull_count = 0;
-	if (projected_count >= 4)
+	if (projected_count >= k_frustum_minimum_projected_points)
 	{
 		box2f clipped;
 		clipped.x0 = bounds.x0 > (*clip_reference)->x0 ? bounds.x0 : (*clip_reference)->x0;
@@ -608,130 +681,133 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_view *view,
 	return success;
 }
 
-/* Clips up to 16 endpoint pairs and bounds their projections. use_plane0 enables near clipping. use_plane1
+/* Clips up to 16 endpoint pairs and bounds their projections. clip_near enables near clipping. clip_far
    enables far clipping only if the view has a far clip or clips segments at depth. The projected points
    and count are optional outputs. Returns false if no segment survives. */
 // @retail 0x1652e0
-bool view_clip_and_project_segments(s_view *view, real margin, const point3f *points, long point_count, point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool use_plane0, bool use_plane1)
+bool view_clip_and_project_segments(s_view *view, real margin, const point3f *points, long point_count, point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool clip_near, bool clip_far)
 {
-	point3f local_points[32];
-	byte inside[32];
-	byte segment_culled[16];
-	plane3f planes[2];
+	point3f local_points[k_maximum_clip_points];
+	byte inside[k_maximum_clip_points];
+	byte segment_culled[k_maximum_clip_segments];
+	plane3f planes[k_clip_plane_count];
 	bool culled = true;
 
-	use_plane1 &= (view->has_far_clip || view->clips_segments_at_depth);
+	clip_far &= (view->has_far_clip || view->clips_segments_at_depth);
 	*bounds = *g_real_math_empty_bounds3d;
 
 	memset(segment_culled, 0, sizeof(segment_culled));
 
+	// Build the near and far clipping planes with normals pointing into the view volume.
 	real near_sum = view->margin + margin;
-	real near_distance = 1.52588e-5f > near_sum ? 1.52588e-5f : near_sum;
+	real near_distance = k_projection_minimum_depth > near_sum ? k_projection_minimum_depth : near_sum;
 
 	vector3f const *near_origin = &view->near_plane_origin;
-	planes[0].n = *(vector3f const *)&view->backward_direction;
-	planes[0].d = near_origin->i * planes[0].n.i + near_origin->k * planes[0].n.k + near_origin->j * planes[0].n.j;
-	plane_flip(&planes[0], &planes[0]);
-	planes[0].d += near_distance;
+	planes[_clip_plane_near].n = *(vector3f const *)&view->backward_direction;
+	planes[_clip_plane_near].d = near_origin->i * planes[_clip_plane_near].n.i + near_origin->k * planes[_clip_plane_near].n.k + near_origin->j * planes[_clip_plane_near].n.j;
+	plane_flip(&planes[_clip_plane_near], &planes[_clip_plane_near]);
+	planes[_clip_plane_near].d += near_distance;
 
 	vector3f negated;
 	vector3f_negate((vector3f const *)&view->backward_direction, &negated);
 	vector3f const *far_origin = &view->far_plane_origin;
-	planes[1].n = negated;
-	planes[1].d = far_origin->i * planes[1].n.i + far_origin->k * planes[1].n.k + far_origin->j * planes[1].n.j;
-	plane_flip(&planes[1], &planes[1]);
+	planes[_clip_plane_far].n = negated;
+	planes[_clip_plane_far].d = far_origin->i * planes[_clip_plane_far].n.i + far_origin->k * planes[_clip_plane_far].n.k + far_origin->j * planes[_clip_plane_far].n.j;
+	plane_flip(&planes[_clip_plane_far], &planes[_clip_plane_far]);
 
+	// Copy the endpoints and clip each segment against the enabled planes.
 	memcpy(local_points, points, point_count * sizeof(point3f));
 
-	for (long pass = 0; pass < 2; pass++)
+	for (long pass = 0; pass < k_clip_plane_count; pass++)
 	{
 		plane3f *plane;
-		if (pass == 0)
+		if (pass == _clip_plane_near)
 		{
-			if (!use_plane0)
+			if (!clip_near)
 				continue;
-			plane = &planes[0];
+			plane = &planes[_clip_plane_near];
 		}
 		else
 		{
-			if (pass == 1 && !use_plane1)
+			if (pass == _clip_plane_far && !clip_far)
 				continue;
-			plane = &planes[1];
+			plane = &planes[_clip_plane_far];
 		}
 
 		long i;
 		for (i = 0; i < point_count; i++)
 		{
-			inside[i] = plane->n.i * local_points[i].x + plane->n.k * local_points[i].z + plane->n.j * local_points[i].y - plane->d > -0.0001f ? 1 : 0;
+			inside[i] = plane->n.i * local_points[i].x + plane->n.k * local_points[i].z + plane->n.j * local_points[i].y - plane->d > -k_real_epsilon ? 1 : 0;
 		}
 
 		long segment_count = point_count / 2;
 		long segment = 0;
 		if (segment_count > 0)
 		{
-		do
-		{
-			segment_culled[segment] |= (!inside[segment * 2] && !inside[segment * 2 + 1]);
-			if (!segment_culled[segment] && inside[segment * 2] != inside[segment * 2 + 1])
+			do
 			{
-				point3f *p0 = &local_points[segment * 2];
-				point3f *p1 = &local_points[segment * 2 + 1];
-				vector3f delta;
-				vector3d_from_points3d(p0, p1, &delta);
-				real t = ray_get_plane_distance(p0, &delta, (s_plane const *)plane);
-				point3f intersection;
-				vector3f_add_scaled((vector3f const *)p0, &delta, t, (vector3f *)&intersection);
-				if (!inside[segment * 2])
-					*p0 = intersection;
-				else
-					*p1 = intersection;
-			}
-			segment++;
-		} while (segment < segment_count);
+				segment_culled[segment] |= (!inside[segment * 2] && !inside[segment * 2 + 1]);
+				if (!segment_culled[segment] && inside[segment * 2] != inside[segment * 2 + 1])
+				{
+					point3f *p0 = &local_points[segment * 2];
+					point3f *p1 = &local_points[segment * 2 + 1];
+					vector3f delta;
+					vector3d_from_points3d(p0, p1, &delta);
+					real fraction = ray_get_plane_distance(p0, &delta, (s_plane const *)plane);
+					point3f intersection;
+					vector3f_add_scaled((vector3f const *)p0, &delta, fraction, (vector3f *)&intersection);
+					if (!inside[segment * 2])
+						*p0 = intersection;
+					else
+						*p1 = intersection;
+				}
+				segment++;
+			} while (segment < segment_count);
 		}
 	}
 
+	// Project surviving endpoints onto unit depth and expand the bounds.
 	long total = 0;
 	long segment = 0;
 	long segment_count = point_count / 2;
 	if (segment_count > 0)
 	{
-	do
-	{
-		if (!segment_culled[segment])
+		do
 		{
-			culled = false;
-			point3f *out = &projected_points[total];
-			for (long k = 0; k < 2; k++)
+			if (!segment_culled[segment])
 			{
-				point3f t;
-				transform_point(&view->matrix, &local_points[segment * 2 + k], &t);
-				real w = t.z > -1.52588e-5f ? -1.52588e-5f : t.z;
-				real factor = -1.0f / w;
-				point3f s;
-				s.x = t.x * factor;
-				s.y = t.y * factor;
-				s.z = t.z;
-				if (projected_points)
-					*out = s;
-				if (bounds->x0 > s.x)
-					bounds->x0 = s.x;
-				if (s.x > bounds->x1)
-					bounds->x1 = s.x;
-				if (bounds->y0 > s.y)
-					bounds->y0 = s.y;
-				if (s.y > bounds->y1)
-					bounds->y1 = s.y;
-				if (bounds->z0 > s.z)
-					bounds->z0 = s.z;
-				if (s.z > bounds->z1)
-					bounds->z1 = s.z;
-				out++;
-				total++;
+				culled = false;
+				point3f *out = &projected_points[total];
+				for (long endpoint = 0; endpoint < 2; endpoint++)
+				{
+					point3f camera_point;
+					transform_point(&view->matrix, &local_points[segment * 2 + endpoint], &camera_point);
+					real clamped_z = camera_point.z > -k_projection_minimum_depth ? -k_projection_minimum_depth : camera_point.z;
+					real inverse_depth = -1.0f / clamped_z;
+					point3f projected_point;
+					projected_point.x = camera_point.x * inverse_depth;
+					projected_point.y = camera_point.y * inverse_depth;
+					projected_point.z = camera_point.z;
+					if (projected_points)
+						*out = projected_point;
+					if (bounds->x0 > projected_point.x)
+						bounds->x0 = projected_point.x;
+					if (projected_point.x > bounds->x1)
+						bounds->x1 = projected_point.x;
+					if (bounds->y0 > projected_point.y)
+						bounds->y0 = projected_point.y;
+					if (projected_point.y > bounds->y1)
+						bounds->y1 = projected_point.y;
+					if (bounds->z0 > projected_point.z)
+						bounds->z0 = projected_point.z;
+					if (projected_point.z > bounds->z1)
+						bounds->z1 = projected_point.z;
+					out++;
+					total++;
+				}
 			}
-		}
-		segment++;
-	} while (segment < segment_count);
+			segment++;
+		} while (segment < segment_count);
 	}
 
 	if (projected_count)
@@ -759,35 +835,35 @@ void connection_widget_draw(s_text_widget_c const *widget)
 		color4f const *bar_color;
 		long i;
 
-		if (widget->text[0] < 1)
+		if (widget->text[0] < k_connection_minimum_bars)
 		{
-			bar_count = 1;
+			bar_count = k_connection_minimum_bars;
 		}
-		else if (widget->text[0] > 6)
+		else if (widget->text[0] > k_connection_maximum_bars)
 		{
-			bar_count = 6;
+			bar_count = k_connection_maximum_bars;
 		}
 		else
 		{
 			bar_count = widget->text[0];
 		}
 		color = *(color4f *)g_color_argb_black;
-		bounds.left = widget->bounds.left + 1;
-		bounds.right = widget->bounds.right - 1;
+		bounds.left = widget->bounds.left + k_connection_border_inset;
+		bounds.right = widget->bounds.right - k_connection_border_inset;
 		color.alpha = widget->color_b.alpha;
-		bounds.top = widget->bounds.bottom - 0x12;
-		bounds.bottom = widget->bounds.bottom - 1;
+		bounds.top = widget->bounds.bottom - k_connection_field_top_offset;
+		bounds.bottom = widget->bounds.bottom - k_connection_border_inset;
 		solid_rectangle_draw(&bounds, &color);
 
-		bounds.left = widget->bounds.left + 1;
-		bounds.right = widget->bounds.right - 1;
-		bounds.top = widget->bounds.bottom - 3;
-		bounds.bottom = widget->bounds.bottom - 1;
-		if (bar_count >= 4)
+		bounds.left = widget->bounds.left + k_connection_border_inset;
+		bounds.right = widget->bounds.right - k_connection_border_inset;
+		bounds.top = widget->bounds.bottom - k_connection_first_bar_top_offset;
+		bounds.bottom = widget->bounds.bottom - k_connection_border_inset;
+		if (bar_count >= k_connection_good_bars)
 		{
 			color = *g_color_argb_green;
 		}
-		else if (bar_count >= 2)
+		else if (bar_count >= k_connection_fair_bars)
 		{
 			color = *g_color_argb_yellow;
 		}
@@ -799,8 +875,8 @@ void connection_widget_draw(s_text_widget_c const *widget)
 		for (i = bar_count; i > 0; i--)
 		{
 			solid_rectangle_draw(&bounds, &color);
-			bounds.top -= 3;
-			bounds.bottom -= 3;
+			bounds.top -= k_connection_bar_step;
+			bounds.bottom -= k_connection_bar_step;
 		}
 	}
 }

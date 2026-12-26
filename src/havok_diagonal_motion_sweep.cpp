@@ -11,11 +11,11 @@ CHECK_OFFSET(c_havok_motion_force_view, torque, 0x100);
 
 // The fourth component tells the next velocity update to apply the accumulated torque.
 // @retail 0x31acd0
-void c_havok_motion_force_view::add_force_at(__m128 const &value, __m128 const &point)
+void c_havok_motion_force_view::add_force_at(__m128 const &added_force, __m128 const &point)
 {
-	force = _mm_add_ps(force, value);
+	force = _mm_add_ps(force, added_force);
 	__m128 const arm = _mm_sub_ps(point, world_centre_and_fraction);
-	__m128 const applied = value;
+	__m128 const applied = added_force;
 	__m128 const moment = _mm_sub_ps(
 		_mm_mul_ps(_mm_shuffle_ps(arm, arm, 0xc9), _mm_shuffle_ps(applied, applied, 0xd2)),
 		_mm_mul_ps(_mm_shuffle_ps(arm, arm, 0xd2), _mm_shuffle_ps(applied, applied, 0xc9)));
@@ -75,9 +75,9 @@ void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_ti
 	havok_motion_as_vector(world_centre_and_fraction)(3) = fraction;
 }
 
-void c_havok_diagonal_inertia_motion::push_at(__m128 const &value, __m128 const &point)
+void c_havok_diagonal_inertia_motion::push_at(__m128 const &added_force, __m128 const &point)
 {
-	((c_havok_motion_force_view *)this)->add_force_at(value, point);
+	((c_havok_motion_force_view *)this)->add_force_at(added_force, point);
 }
 
 void c_havok_diagonal_inertia_motion::interpolate(float fraction, float step_length)

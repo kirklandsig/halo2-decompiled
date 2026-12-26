@@ -4,9 +4,9 @@
 
 #include "base_definitions.h"
 #include "async.h"
+#include "async_file_tasks.h"
 #include "async_write.h"
 #include "physical_memory_stages.h"
-#include "game_state_memory.h"
 #include "game_state_cache.h"
 #include <xtl.h>
 #include <string.h>
@@ -15,7 +15,14 @@
 #include "texture_cache_bitmaps.h"
 #include "sound_playback.h"
 
-/* the path of a cache file, with the number of its slot */
+enum
+{
+	k_checkpoint_path_capacity = 200,
+	k_checkpoint_file_size = 0x40b000,
+	k_checkpoint_background_priority = 2,
+	k_checkpoint_direct_priority = 3
+};
+
 char const *g_game_state_cache_path_format = g_game_state_cache_path_template;
 
 bool g_game_state_cache_allocated;
@@ -34,25 +41,26 @@ void *game_state_cache_allocate(long cpu_size, long gpu_size)
 	return memory;
 }
 
-// Tries to open or create both cache files and resize each to 0x40b000 bytes for a 0x3fe000-byte state.
-// Sets files_open even if an open or resize fails.
+// Try both slots. files_open records the attempt even when a file cannot be opened or resized.
 // @retail 0x214f80
 void game_state_cache_files_open(void)
 {
-	for (short i = 0; i < 2; i++)
+	for (short slot = 0; slot < k_checkpoint_slot_count; slot++)
 	{
-		char path[200];
+		char path[k_checkpoint_path_capacity];
 		bool volatile done;
 		/* volatile because the thread that does the file work stores the result of the resize here */
 		bool volatile success;
 
-		string_format_bounded(path, sizeof(path), g_game_state_cache_path_format, i);
-		async_open_queue_task(path, 3, 3, 0, 8, 6, &g_game_state_cache.files[i], &done);
+		string_format_bounded(path, sizeof(path), g_game_state_cache_path_format, slot);
+		async_open_queue_task(path, _async_file_access_read | _async_file_access_write, _async_file_open_or_create,
+			0, _async_category_saved_state, k_async_priority_waited_for, &g_game_state_cache.files[slot], &done);
 		async_wait_until_done(&done, false);
-		success = (long)(g_game_state_cache.files[i].handle != INVALID_HANDLE_VALUE);
+		success = (long)(g_game_state_cache.files[slot].handle != INVALID_HANDLE_VALUE);
 		if (success)
 		{
-			async_resize_queue_task(g_game_state_cache.files[i], 0x40b000, 8, 6, (bool *)&success, &done);
+			async_resize_queue_task(g_game_state_cache.files[slot], k_checkpoint_file_size,
+				_async_category_saved_state, k_async_priority_waited_for, (bool *)&success, &done);
 			async_wait_until_done(&done, false);
 		}
 	}
@@ -63,11 +71,11 @@ void game_state_cache_files_open(void)
 // @retail 0x2150f0
 void game_state_cache_files_close(void)
 {
-	for (short i = 0; i < 2; i++)
+	for (short slot = 0; slot < k_checkpoint_slot_count; slot++)
 	{
 		bool volatile done;
 
-		async_close_queue_task(g_game_state_cache.files[i], 8, 6, &done);
+		async_close_queue_task(g_game_state_cache.files[slot], _async_category_saved_state, k_async_priority_waited_for, &done);
 		if (!done)
 		{
 			while (!done)
@@ -115,9 +123,8 @@ void __stdcall game_state_cache_lock_release(void *address, long user_data)
 	}
 }
 
-// Writes the game state to the cache file of a slot. With memory borrowed from the texture cache it writes a
-// copy in the background, at a lower priority. Without it writes the game state itself and waits, keeping the
-// sound going. The slot is not valid until all of it is written.
+// Write a borrowed copy in the background if possible. Otherwise keep sound playing while
+// the file thread writes the live game state. Only a complete write makes the slot valid.
 // @retail 0x2151f0
 void game_state_cache_write(short slot)
 {
@@ -129,17 +136,19 @@ void game_state_cache_write(short slot)
 		game_state_cache_lock_release((void *)g_game_state_cache.lock, 0);
 	}
 	g_game_state_cache.slot_valid[slot] = false;
-	g_game_state_cache.lock = texture_cache_borrow_memory_with_timeout(0, g_game_state_cache.size, 0, (long)game_state_cache_lock_update, (long)game_state_cache_lock_release);
+	g_game_state_cache.lock = texture_cache_borrow_memory_with_timeout(0, g_game_state_cache.size, 0,
+		(long)game_state_cache_lock_update, (long)game_state_cache_lock_release);
 	g_game_state_cache.slot = slot;
 	source = (void const *)g_game_state_cache.memory;
-	priority = 3;
+	priority = k_checkpoint_direct_priority;
 	if (g_game_state_cache.lock)
 	{
 		memcpy((void *)g_game_state_cache.lock, (void const *)g_game_state_cache.memory, g_game_state_cache.size);
 		source = (void const *)g_game_state_cache.lock;
-		priority = 2;
+		priority = k_checkpoint_background_priority;
 	}
-	async_write_queue_task_no_flush(g_game_state_cache.files[slot], source, g_game_state_cache.size, 0, 8, priority, &g_game_state_cache.bytes_written, &g_game_state_cache.write_done);
+	async_write_queue_task_no_flush(g_game_state_cache.files[slot], source, g_game_state_cache.size, 0,
+		_async_category_saved_state, priority, &g_game_state_cache.bytes_written, &g_game_state_cache.write_done);
 	if (!g_game_state_cache.lock)
 	{
 		if (!g_game_state_cache.write_done)
@@ -170,7 +179,8 @@ bool game_state_cache_read(short slot)
 		dword bytes_read;
 		bool volatile done;
 
-		async_read_queue_task(g_game_state_cache.files[slot], (void *)g_game_state_cache.memory, g_game_state_cache.size, 0, 8, 6, &bytes_read, &done);
+		async_read_queue_task(g_game_state_cache.files[slot], (void *)g_game_state_cache.memory, g_game_state_cache.size, 0,
+			_async_category_saved_state, k_async_priority_waited_for, &bytes_read, &done);
 		if (!done)
 		{
 			while (!done)

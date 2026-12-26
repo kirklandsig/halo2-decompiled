@@ -34,8 +34,18 @@ long __stdcall texture_cache_borrow_memory(long size, long user_data, long updat
 void __fastcall texture_cache_dispose_from_old_map(void);
 
 void __fastcall texture_cache_load_shared_data(void);
+
+/* How long a borrower waits for memory */
+enum e_texture_loan_patience
+{
+	_texture_loan_try_once = 0,
+	_texture_loan_wait_shortly = 1,  /* 30 updates of the cache and a tenth of a second */
+	_texture_loan_wait_long = 2,  /* 90 updates and a second */
+};
+
+/* Like texture_cache_borrow_memory, but it can wait for the memory. patience is an e_texture_loan_patience. */
 long __fastcall texture_cache_borrow_memory_with_timeout(
-	long type, long size, long user_data, long update, long release);
+	long patience, long size, long user_data, long update, long release);
 
 /* Restores write combining and removes the loan from the list before freeing its cache block. */
 void __fastcall texture_cache_take_back_block(long address);
@@ -44,7 +54,8 @@ void __fastcall texture_cache_take_back_block(long address);
    Returns false if any allocation fails, leaving successful allocations pinned. */
 bool __fastcall texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap);
 
-/* Flag 2 requests a read and flag 1 asks to wait for it. */
+/* Returns the texture of a bitmap or, while it is loading, the best other one. flags are the k_bitmap_fetch_*_flag
+   of bitmap_texture_fetch.h, and a higher bias asks for a smaller size. */
 D3DTexture *__fastcall texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias);
 
 extern bool g_texture_cache_map_is_closing;

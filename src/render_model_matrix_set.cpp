@@ -11,61 +11,41 @@
 #include "geometry_cache_memory.h"
 #include "render_model_matrices.h"
 #include "object_transforms.h"
+#include "render_model_tag.h"
+#include "render_geometry.h"
+#include "structure_geometry.h"
 
-/* Vertex shaders read three rows of four numbers per node, with the position in the last column. */
-struct s_node_matrix
+enum
 {
-	real rows[3][4];
+	k_node_matrix_limit = 255,
+	k_default_section_node_count = 40,  /* of a section that does not say how many nodes it uses */
 };
 
-struct s_render_model_matrix_view
-{
-	byte field_0[4];
-	byte flags;
-	byte field_5[0x17];
-	long region_count;
-	byte field_20[8];
-	byte *sections;
-	byte field_2c[0xc];
-	byte *blend_groups;
-	char lod_indices[0xc];
-	long node_count;
-};
-
-/* The base matrices precede the copies for individual regions. Each entry in region_matrix_ranges
-   gives the first matrix index and the count for one region. */
-struct s_render_model_matrix_set
-{
-	short base_matrix_count;
-	short region_count;
-	short region_matrix_ranges[16][2];
-	s_node_matrix transforms[256];
-};
-
-/* Blends up to four nodes per matrix. Flag 4 keeps only the first node as a base matrix, but sections
-   with a node map can still copy any matrix from the full set. Other sections use the base matrices.
+/* The base matrices are those of the nodes and then the blended ones. A model whose sections have node lists of their
+   own keeps only the first, and the sections copy theirs from the full set. Other sections use the base matrices.
    This helper stays separate from render_model_build_matrix_set to match the original's code. */
 PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f const *nodes, byte const *region_sections, s_render_model_matrix_set *matrix_set,
-	s_render_model_matrix_view *model, long blend_group_index)
+	s_render_model_tag_view *model, long blend_group_index)
 {
-	__declspec(align(16)) s_node_matrix scratch_matrices[255];
-	s_node_matrix *matrices = (model->flags & 4) ? scratch_matrices : matrix_set->transforms;
+	__declspec(align(16)) s_node_matrix scratch_matrices[k_node_matrix_limit];
+	s_node_matrix *matrices = (model->flags & k_render_model_has_region_nodes_flag) ? scratch_matrices : matrix_set->transforms;
 	matrix_set->region_count = (short)model->region_count;
 	long matrix_count = render_model_build_vertex_matrices(model_index, matrices, nodes);
-	byte *blend_group = model->blend_groups + blend_group_index * 12;
-	for (long blend_index = 0; blend_index < *(long *)(blend_group + 4); blend_index++)
+	// The blended matrices of the detail level
+	s_model_blend_list *blend_group = TABLE_ENTRY(s_model_blend_list, model->blend_groups, blend_group_index);
+	for (long blend_index = 0; blend_index < blend_group->blend_count; blend_index++)
 	{
-		byte *blend = *(byte **)(blend_group + 8) + blend_index * 16;
+		s_render_model_node_blend *blend = &blend_group->blends[blend_index];
 		s_node_matrix blended_matrix;
 		memset(&blended_matrix, 0, sizeof(blended_matrix));
 		real weight_total = 0.0f;
-		for (dword influence_index = 0; influence_index < 4; influence_index++)
+		for (dword influence_index = 0; influence_index < k_blend_node_count; influence_index++)
 		{
-			dword node_index = blend[influence_index];
-			if (node_index == 0xff)
+			dword node_index = blend->nodes[influence_index];
+			if (node_index == k_no_blend_node)
 				break;
 			s_node_matrix *node_matrix = &matrices[node_index];
-			real weight = influence_index < 3 ? ((real *)(blend + 4))[influence_index] : 1.0f - weight_total;
+			real weight = influence_index < k_blend_node_count - 1 ? blend->weights[influence_index] : 1.0f - weight_total;
 			blended_matrix.rows[0][0] = node_matrix->rows[0][0] * weight + blended_matrix.rows[0][0];
 			blended_matrix.rows[0][1] = node_matrix->rows[0][1] * weight + blended_matrix.rows[0][1];
 			blended_matrix.rows[0][2] = node_matrix->rows[0][2] * weight + blended_matrix.rows[0][2];
@@ -82,36 +62,36 @@ PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f c
 		}
 		matrices[matrix_count++] = blended_matrix;
 	}
-	if (model->flags & 4)
+	if (model->flags & k_render_model_has_region_nodes_flag)
 	{
 		matrix_set->transforms[0] = matrices[0];
 		matrix_count = 1;
 	}
 	matrix_set->base_matrix_count = (short)matrix_count;
+	// The range of each region: copies of the matrices that its section lists, or the base matrices
 	for (long region_index = 0; region_index < model->region_count; region_index++)
 	{
 		byte section_index = region_sections[region_index];
-		if (section_index != 0xff)
+		if (section_index != k_no_render_model_section)
 		{
-			byte *section = model->sections + section_index * 0x5c;
-			byte *section_geometry = NULL;
-			if (!g_geometry_cache_memory || geometry_cache_block_acquire((s_geometry_block_info *)(section + 0x38), 0))
-				section_geometry = *(byte **)(section + 0x34);
-			if (*(long *)(section_geometry + 0x64) > 0)
+			s_model_section_record *section = TABLE_ENTRY(s_model_section_record, model->sections, section_index);
+			s_render_model_section_geometry *geometry = NULL;
+			if (!g_geometry_cache_memory || geometry_cache_block_acquire(&section->block, 0))
+				geometry = (s_render_model_section_geometry *)section->geometry;
+			if (geometry->node_count > 0)
 			{
-				byte *node_map = *(byte **)(section_geometry + 0x68);
+				byte *nodes_of_section = geometry->nodes;
 				matrix_set->region_matrix_ranges[region_index][0] = (short)matrix_count;
-				matrix_set->region_matrix_ranges[region_index][1] = *(short *)(section_geometry + 0x64);
-				for (long map_index = 0; map_index < *(long *)(section_geometry + 0x64); map_index++)
-					matrix_set->transforms[matrix_count++] = matrices[node_map[map_index]];
+				matrix_set->region_matrix_ranges[region_index][1] = *(short *)&geometry->node_count;
+				for (long map_index = 0; map_index < geometry->node_count; map_index++)
+					matrix_set->transforms[matrix_count++] = matrices[nodes_of_section[map_index]];
 			}
 			else
 			{
 				matrix_set->region_matrix_ranges[region_index][0] = 0;
-				matrix_set->region_matrix_ranges[region_index][1] = section[0x24];
-				/* Without an explicit count, use the first 40 nodes or all nodes if fewer. */
+				matrix_set->region_matrix_ranges[region_index][1] = section->info.node_count;
 				if (!matrix_set->region_matrix_ranges[region_index][1])
-					matrix_set->region_matrix_ranges[region_index][1] = (short)(model->node_count < 40 ? model->node_count : 40);
+					matrix_set->region_matrix_ranges[region_index][1] = (short)(model->node_count < k_default_section_node_count ? model->node_count : k_default_section_node_count);
 			}
 		}
 		else
@@ -124,12 +104,12 @@ PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f c
 
 // Builds the matrices of the nodes, blended nodes and shown sections of a model from the places of its nodes.
 // For an object, object_nodes_complete_for_rendering first fills in nodes that were left out, unless told to
-// skip that. region_sections holds the section drawn for each region, 0xff for none.
+// skip that. region_sections holds the section drawn for each region, or k_no_render_model_section.
 // @retail 0x137800
 void render_model_build_matrix_set(long object_index, long model_index, transform4x3f const *nodes, byte const *region_sections, long detail_level, bool skip_node_completion, s_render_model_matrix_set *matrix_set)
 {
-	s_render_model_matrix_view *model = (s_render_model_matrix_view *)g_tag_instances[model_index & 0xffff].bytes;
-	long blend_group_index = model->lod_indices[detail_level];
+	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+	long blend_group_index = model->level_blend_groups[detail_level];
 	if (!skip_node_completion && object_index != NONE)
 		nodes = object_nodes_complete_for_rendering(object_index, region_sections, nodes);
 	node_matrices_build(model_index, nodes, region_sections, matrix_set, model, blend_group_index);

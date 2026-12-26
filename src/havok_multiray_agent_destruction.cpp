@@ -14,19 +14,19 @@
 // The multiray agent expects the rays first. Reversing the direction preserves relative motion,
 // and the collectors return hits in the original body order.
 // @retail 0x2f9530
-void c_havok_pair_cast_agent::havok_convex_multiray_agent_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void c_havok_pair_cast_agent::havok_convex_multiray_agent_cast(void const *convex_body, void const *multiray_body, void const *input, void *collector, void *start_collector)
 {
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
-	s_havok_swapped_cast_query swapped;
-	havok_pair_reverse_cast_query(&swapped, query);
-	c_havok_reversed_cast_collector first(query->direction, collector);
-	if (second_collector)
+	s_havok_swapped_cast_query reversed_query;
+	havok_pair_reverse_cast_query(&reversed_query, query);
+	c_havok_reversed_cast_collector reversed_collector(query->direction, collector);
+	if (start_collector)
 	{
-		c_havok_reversed_cast_collector second(query->direction, second_collector);
-		havok_pair_agent_linear_cast(b, a, &swapped, &first, &second);
+		c_havok_reversed_cast_collector reversed_start_collector(query->direction, start_collector);
+		havok_pair_agent_linear_cast(multiray_body, convex_body, &reversed_query, &reversed_collector, &reversed_start_collector);
 	}
 	else
 	{
-		havok_pair_agent_linear_cast(b, a, &swapped, &first, 0);
+		havok_pair_agent_linear_cast(multiray_body, convex_body, &reversed_query, &reversed_collector, 0);
 	}
 }

@@ -175,7 +175,6 @@ enum
 	k_suspension_sample_period = 4,
 	k_suspension_full = 0xff,
 	k_wash_marker_capacity = 16,
-	k_impact_marker_count = 6,
 	k_checkpoint_player_capacity = 16,
 	k_seat_reservation_bits = 32,
 	k_vehicle_animation_name_count = 3,
@@ -184,7 +183,6 @@ enum
 };
 
 #define k_all_vehicle_regions 0xffffffff
-#define k_object_iterator_signature 0x86868686
 #define k_pending_damage_ticks_mask 0xfff8u
 
 enum

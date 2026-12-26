@@ -4,12 +4,10 @@
 
 #include "view_context_storage.h"
 #include "base_definitions.h"
-#include "camera_storage.h"
 #include "frame_storage.h"
 #include "real_math_types.h"
 #include "shader_external_vector.h"
 #include "globals.h"
-#include "normalize3d.h"
 #include "reset_storage.h"
 #include "color_conversion.h"
 #include "render_lights_shadows_sky.h"
@@ -20,7 +18,7 @@ struct s_default_color_view
 	vector3f vector;
 };
 
-s_shader_external_vectors *g_shader_input_context;
+s_shader_input_context *g_shader_input_context;
 s_default_color_view *g_color_argb_black = (s_default_color_view *)&g_color_opaque_black;
 
 inline PRIVATE real pin_unit(real value)
@@ -69,10 +67,11 @@ void shader_external_vector_get(long selector, vector3f *out)
 		case 22: index = 3; break;
 		default: __assume(0);
 		}
-		byte *view = (byte *)g_shader_input_context;
-		if (view && index >= 0 && index < view[0x74])
-			unpack_color3f(((dword *)(view + 0x64))[index], (color3f *)out);
-		else *out = (*(vector3f *)g_color_rgb_white);
+		s_shader_input_context *view = g_shader_input_context;
+		if (view && index >= 0 && index < view->tint_count)
+			unpack_color3f(view->tints[index], (color3f *)out);
+		else
+			*out = (*(vector3f *)g_color_rgb_white);
 		break;
 	}
 	/* In light_begin_rendering, light_build_projection_constants writes the primary and secondary
@@ -85,25 +84,25 @@ void shader_external_vector_get(long selector, vector3f *out)
 		break;
 	case 14:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->primary_direction;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->lighting.primary_direction;
 		copy_vector(out, vector);
 		break;
 	}
 	case 15:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->primary_color;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->lighting.primary_color_vector;
 		copy_vector(out, vector);
 		break;
 	}
 	case 16:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->secondary_direction;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->lighting.secondary_direction;
 		copy_vector(out, vector);
 		break;
 	}
 	case 17:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->secondary_color;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->lighting.secondary_color_vector;
 		copy_vector(out, vector);
 		break;
 	}
@@ -117,7 +116,7 @@ void shader_external_vector_get(long selector, vector3f *out)
 	   Selector 35 halves the primary light before clamping. Selector 24 boosts the ambient light. */
 	case 23:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->primary_color;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->lighting.primary_color_vector;
 		*out = *vector;
 		out->i = pin_unit(out->i * g_reset_storage.primary_light_scale);
 		out->j = pin_unit(out->j * g_reset_storage.primary_light_scale);
@@ -126,7 +125,7 @@ void shader_external_vector_get(long selector, vector3f *out)
 	}
 	case 35:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->primary_color;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->lighting.primary_color_vector;
 		*out = *vector;
 		out->i = pin_unit(out->i * g_reset_storage.primary_light_scale * 0.5f);
 		out->j = pin_unit(out->j * g_reset_storage.primary_light_scale * 0.5f);
@@ -135,7 +134,7 @@ void shader_external_vector_get(long selector, vector3f *out)
 	}
 	case 24:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->ambient_color;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->lighting.ambient_color_vector;
 		*out = *vector;
 		out->i = pin_unit((g_reset_storage.ambient_light_boost + 1.0f) * out->i);
 		out->j = pin_unit((g_reset_storage.ambient_light_boost + 1.0f) * out->j);
@@ -183,7 +182,7 @@ void shader_external_vector_get(long selector, vector3f *out)
 	case 39: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x64)); break;
 	case 40:
 	{
-		real value = object_get_biped_transparency(*(long *)g_shader_input_context);
+		real value = object_get_biped_transparency(g_shader_input_context->object_index);
 		out->i = value;
 		out->j = value;
 		out->k = value;
@@ -199,7 +198,8 @@ void shader_external_vector_get(long selector, vector3f *out)
 			out->j = 0.0f - g_render_view_storage.camera.forward.j * inverse;
 			out->k = 0.0f - g_render_view_storage.camera.forward.k * inverse;
 		}
-		else *out = g_color_argb_black->vector;
+		else
+			*out = g_color_argb_black->vector;
 		break;
 	default: __assume(0);
 	}

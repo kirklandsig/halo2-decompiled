@@ -5,8 +5,7 @@
 
 class c_animation_channel;
 
-/* Returns true if bit 0 of flags is clear, or if status_flags marks the channel as stopped (bit 0) or the
-   animation as ended (bit 3). */
+// A disabled, paused or ended channel counts as stopped.
 bool __fastcall animation_channel_is_stopped(c_animation_channel const *channel);
 
 #endif

@@ -6,6 +6,9 @@
 #include "game_state_memory.h"
 #include "globals.h"
 #include "slot_handler.h"
+#include "game_loop.h"
+#include "player_datum.h"
+#include "object_datum.h"
 #include "checkpoint_sequence.h"
 #include "cutscene_state.h"
 #include "items.h"
@@ -17,52 +20,30 @@
 #include "main_requests.h"
 #include "game_time_and_random.h"
 
-/* the tick of the last checkpoint, or -1; it is part of the saved game state */
+enum
+{
+	_checkpoint_stage_idle = 0,
+	_checkpoint_stage_timed,
+	_checkpoint_stage_wait_until_safe,
+	_checkpoint_stage_forced,
+	_checkpoint_stage_cutscene
+};
+
+enum
+{
+	k_checkpoint_required_safe_checks = 3
+};
+
+#define k_checkpoint_cooldown_seconds 10.0f
+#define k_checkpoint_check_interval_seconds 0.33f
+#define k_checkpoint_timeout_seconds 8.0f
+
+// The last save tick travels with the saved game. NONE means there is no cooldown.
 long *g_checkpoint_last_save_time;
 
-/* the start of s_cutscene_globals (cutscene_state.cpp); active tells that a cutscene is playing */
-struct s_cutscene_globals;
-
-struct s_checkpoint_cutscene_view
-{
-	byte unknown00[5];
-	bool active;
-};
-
-/* the start of what g_local_player_assignments points to */
-struct s_checkpoint_players_globals_view
-{
-	byte unknown00[5];
-	bool any_player_dead;
-};
-
-/* a player of g_player_records as read here */
-struct s_checkpoint_player_view
-{
-	byte unknown00[0x2c];
-	long unit_index;
-};
-
-struct s_checkpoint_unit_view
-{
-	byte unknown000[0xec];
-	real vitality;
-	byte unknown0f0[0x106 - 0xf0];
-	short body_stun_ticks;
-};
-
-/* an actor of g_actors as read here */
-struct s_checkpoint_actor_view
-{
-	byte unknown000[0x18];
-	long unit_index;
-	byte unknown01c[0x888 - 0x1c];
-};
-
-/* Each tells whether something holds back a checkpoint; where it takes a pointer, it gives the object
-   responsible. */
-bool __stdcall projectile_find_first(long *value);
-long ai_find_actor_threatening_player(bool unknown); /* ai.cpp; gives an actor, or -1 */
+// A projectile blocks a save on its own. For an enemy threat we need the actor's unit.
+bool __stdcall projectile_find_first(long *projectile_index);
+long ai_find_actor_threatening_player(bool is_respawn_check);
 
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 {
@@ -79,7 +60,8 @@ PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 
 PRIVATE inline bool checkpoint_cooldown_is_over(void)
 {
-	if (*g_checkpoint_last_save_time == NONE || game_time_clock_tick_count() > *g_checkpoint_last_save_time + game_seconds_to_ticks_round(10.0f))
+	if (*g_checkpoint_last_save_time == NONE ||
+		game_time_clock_tick_count() > *g_checkpoint_last_save_time + game_seconds_to_ticks_round(k_checkpoint_cooldown_seconds))
 		return true;
 	return false;
 }
@@ -96,7 +78,7 @@ void checkpoint_sequence_allocate(void)
 void checkpoint_sequence_reset(void)
 {
 	*g_checkpoint_last_save_time = NONE;
-	g_checkpoint_sequence_globals.stage = 0;
+	g_checkpoint_sequence_globals.stage = _checkpoint_stage_idle;
 }
 
 // Tells whether no projectile, detonation, effect near a player, unit action or enemy holds back a
@@ -104,41 +86,42 @@ void checkpoint_sequence_reset(void)
 // @retail 0x225fe0
 bool checkpoint_is_combat_clear(void)
 {
-	long value;
+	long blocking_object_index;
 
-	if (projectile_find_first(&value) || items_find_detonating(&value) || effects_any_near_player() || units_find_attacking_or_dying(&value) ||
-		ai_has_checkpoint_threat(&value))
+	if (projectile_find_first(&blocking_object_index) || items_find_detonating(&blocking_object_index) ||
+		effects_any_near_player() || units_find_attacking_or_dying(&blocking_object_index) ||
+		ai_has_checkpoint_threat(&blocking_object_index))
 	{
 		return false;
 	}
 	return true;
 }
 
-// Tells whether the last checkpoint was made within the last ten seconds of game time.
+// The cooldown includes the tick exactly ten seconds after the save.
 // @retail 0x226270
 bool checkpoint_cooldown_is_active(void)
 {
 	return !checkpoint_cooldown_is_over();
 }
 
-// Gives each player unit below full vitality its full vitality back and ends its stun, before a save.
+// Before a save, restore body vitality and clear body stun only for players below full health.
 // @retail 0x2262d0
 void checkpoint_restore_player_vitality(void)
 {
 	s_record_pool_iterator iterator;
-	s_checkpoint_player_view *player;
+	s_player_datum *player;
 
 	iterator.data = g_player_records;
 	iterator.index = NONE;
-	while ((player = (s_checkpoint_player_view *)data_iterator_next_inlined(&iterator)) != NULL)
+	while ((player = (s_player_datum *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
 		if (player->unit_index != NONE)
 		{
-			s_checkpoint_unit_view *unit = unit_try_and_get(player->unit_index);
+			s_object_common_datum *unit = (s_object_common_datum *)unit_try_and_get(player->unit_index);
 
-			if (unit && 1.0f > unit->vitality)
+			if (unit && 1.0f > unit->body_vitality)
 			{
-				unit->vitality = 1.0f;
+				unit->body_vitality = 1.0f;
 				unit->body_stun_ticks = 0;
 			}
 		}
@@ -161,9 +144,11 @@ bool checkpoint_can_save(void)
 	{
 		long actor_index = ai_find_actor_threatening_player(false);
 
+		// Stop at the first obstacle so the reported object explains this failed check.
 		if (actor_index != NONE)
 		{
-			g_checkpoint_sequence_globals.blocking_object_index = ((s_checkpoint_actor_view *)g_actors->data)[actor_index & 0xffff].unit_index;
+			g_checkpoint_sequence_globals.blocking_object_index =
+				((s_actor_view *)g_actors->data)[actor_index & 0xffff].unit_index;
 			result = false;
 		}
 		else if (projectile_find_first(&g_checkpoint_sequence_globals.blocking_object_index))
@@ -178,7 +163,7 @@ bool checkpoint_can_save(void)
 			result = false;
 		else if (players_find_shield_depleted_unit(&g_checkpoint_sequence_globals.blocking_object_index))
 			result = false;
-		else if (((s_checkpoint_players_globals_view *)g_local_player_assignments)->any_player_dead)
+		else if (((s_game_players_view *)g_local_player_assignments)->any_player_dead)
 			result = false;
 		else if (g_current_game->is_reverting)
 			result = false;
@@ -190,40 +175,40 @@ bool checkpoint_can_save(void)
 	return result;
 }
 
-// Stage 0 is idle. Stages 1 and 2 require three consecutive safe checks. Stage 1 times out after
-// eight seconds of game time. Stage 2 has no timeout. Stages 3 and 4 request a save immediately
-// unless reverting. Only stage 4 runs during a cutscene.
+// During a cutscene only a cutscene save can proceed. Other requests wait.
+// Outside a cutscene, forced and cutscene requests skip the safety checks.
 // @retail 0x226050
 void checkpoint_sequence_update(void)
 {
-	s_checkpoint_cutscene_view *state = (s_checkpoint_cutscene_view *)g_cutscene_globals;
+	s_cutscene_globals *cutscene = g_cutscene_globals;
 
-	if (state && state->active)
+	if (cutscene && cutscene->is_playing)
 	{
 		/* A cutscene save skips both player healing and the update of the cooldown time. */
-		if (g_checkpoint_sequence_globals.stage == 4)
+		if (g_checkpoint_sequence_globals.stage == _checkpoint_stage_cutscene)
 		{
 			if (g_current_game->is_reverting)
 			{
-				g_checkpoint_sequence_globals.stage = 0;
+				g_checkpoint_sequence_globals.stage = _checkpoint_stage_idle;
 			}
 			else
 			{
-				g_checkpoint_sequence_globals.stage = 0;
+				g_checkpoint_sequence_globals.stage = _checkpoint_stage_idle;
 				main_request_checkpoint_save();
 			}
 		}
 	}
-	else if (g_checkpoint_sequence_globals.stage > 0)
+	else if (g_checkpoint_sequence_globals.stage > _checkpoint_stage_idle)
 	{
 		bool save = false;
 		s_game_time_globals *game_time = g_game_time_globals;
 
-		if (g_checkpoint_sequence_globals.stage >= 3)
+		// A revert cancels an immediate save.
+		if (g_checkpoint_sequence_globals.stage >= _checkpoint_stage_forced)
 		{
 			if (g_current_game->is_reverting)
 			{
-				g_checkpoint_sequence_globals.stage = 0;
+				g_checkpoint_sequence_globals.stage = _checkpoint_stage_idle;
 			}
 			else
 			{
@@ -238,9 +223,10 @@ void checkpoint_sequence_update(void)
 			}
 			else
 			{
+				// Require three safe checks in a row. Any danger restarts the count.
 				if (checkpoint_can_save())
 				{
-					if (++g_checkpoint_sequence_globals.safe_check_count >= 3)
+					if (++g_checkpoint_sequence_globals.safe_check_count >= k_checkpoint_required_safe_checks)
 						save = true;
 				}
 				else
@@ -248,22 +234,27 @@ void checkpoint_sequence_update(void)
 					g_checkpoint_sequence_globals.safe_check_count = 0;
 				}
 				/* Skip about a third of a second of ticks, then check on the following tick. */
-				g_checkpoint_sequence_globals.retry_delay_ticks = real_to_long(game_time->ticks_per_second * 0.33f);
+				g_checkpoint_sequence_globals.retry_delay_ticks =
+					real_to_long(game_time->ticks_per_second * k_checkpoint_check_interval_seconds);
 			}
 		}
 
+		// Heal players before the save and start the cooldown at this tick.
 		if (save)
 		{
-			g_checkpoint_sequence_globals.stage = 0;
+			g_checkpoint_sequence_globals.stage = _checkpoint_stage_idle;
 			checkpoint_restore_player_vitality();
 			main_request_checkpoint_save();
 			*g_checkpoint_last_save_time = g_game_time_globals->game_time;
 			return;
 		}
-		if (g_checkpoint_sequence_globals.stage != 2 &&
-			(real)(game_time->game_time - g_checkpoint_sequence_globals.start_time) * game_time->seconds_per_tick >= 8.0f)
+
+		// Only a wait-until-safe request can keep retrying past the timeout.
+		if (g_checkpoint_sequence_globals.stage != _checkpoint_stage_wait_until_safe &&
+			(real)(game_time->game_time - g_checkpoint_sequence_globals.start_time) *
+				game_time->seconds_per_tick >= k_checkpoint_timeout_seconds)
 		{
-			g_checkpoint_sequence_globals.stage = 0;
+			g_checkpoint_sequence_globals.stage = _checkpoint_stage_idle;
 		}
 	}
 }

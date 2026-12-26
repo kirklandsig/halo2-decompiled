@@ -10,7 +10,21 @@
 #include "havok_flip_collectors.h"
 #endif
 
-static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+enum
+{
+	k_havok_vector_lane_count = 4
+};
+
+#define k_havok_float_sign_bit_mask 0x80000000
+#define k_havok_maximum_hit_distance 3.40282347e+38f
+
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havok_vector_lane_count] =
+{
+	k_havok_float_sign_bit_mask,
+	k_havok_float_sign_bit_mask,
+	k_havok_float_sign_bit_mask,
+	k_havok_float_sign_bit_mask
+};
 
 struct s_havok_collection_query_side;
 struct s_havok_collection_query_input;
@@ -38,7 +52,7 @@ struct s_havok_cast_query
 class c_havok_cast_nearest_base
 {
 public:
-	c_havok_cast_nearest_base() : distance(3.40282347e+38f) {}
+	c_havok_cast_nearest_base() : distance(k_havok_maximum_hit_distance) {}
 	virtual ~c_havok_cast_nearest_base() {}
 
 	float distance;
@@ -64,24 +78,24 @@ public:
 	void *target;
 };
 
-// Casts b against collection a. Both collectors use the original direction to restore hit positions.
-// The optional second_collector receives closest points at the start of the path.
+// Casts other_body against collection_body. Both collectors use the original direction to restore hit
+// positions. The optional start_collector receives closest points at the start of the path.
 // @retail 0x2ec580
-void __cdecl havok_collection_query_linear_cast_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_cast_query const *query, void *collector, void *second_collector)
+void __cdecl havok_collection_query_linear_cast_swapped(s_havok_collection_query_side const *other_body, s_havok_collection_query_side const *collection_body, s_havok_cast_query const *query, void *collector, void *start_collector)
 {
 	s_havok_cast_query flipped;
 	flipped.head = query->head;
 	flipped.minimum_approach = query->minimum_approach;
 	flipped.extra_tolerance = query->extra_tolerance;
 	flipped.direction = _mm_xor_ps(query->direction, *(const __m128 *)g_havok_vector_sign_mask);
-	c_havok_cast_flip_collector first(query->direction, collector);
-	if (second_collector)
+	c_havok_cast_flip_collector cast_collector(query->direction, collector);
+	if (start_collector)
 	{
-		c_havok_cast_flip_collector second(query->direction, second_collector);
-		havok_collection_query_linear_cast(a, b, (s_havok_collection_query_input const *)&flipped, &first, &second);
+		c_havok_cast_flip_collector flipped_start_collector(query->direction, start_collector);
+		havok_collection_query_linear_cast(collection_body, other_body, (s_havok_collection_query_input const *)&flipped, &cast_collector, &flipped_start_collector);
 	}
 	else
 	{
-		havok_collection_query_linear_cast(a, b, (s_havok_collection_query_input const *)&flipped, &first, 0);
+		havok_collection_query_linear_cast(collection_body, other_body, (s_havok_collection_query_input const *)&flipped, &cast_collector, 0);
 	}
 }

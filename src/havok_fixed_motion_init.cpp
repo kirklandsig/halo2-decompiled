@@ -7,7 +7,7 @@
 // @retail 0x31a6a0
 char const *c_havok_fixed_motion::next_result(s_havok_motion_step const *, float, char const *base)
 {
-    return base + 0x80;
+	return base + (long)sizeof(s_havok_motion_output);
 }
 
 // Zero inverse mass and inverse inertia keep impulses from changing the motion.

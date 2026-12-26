@@ -8,7 +8,14 @@
 #include <string.h>
 #include "player_hint_state.h"
 #include "player_hints.h"
-#include "layout_checks.h"
+#include "string_handles.h"
+
+enum
+{
+	k_hints_enabled = 1,
+	k_no_hint_override = 0,
+	k_flush_hint_progress = 1
+};
 
 s_player_hint_globals *g_player_hint_globals;
 
@@ -26,19 +33,19 @@ void player_hint_state_initialize_for_new_map(void)
 	s_player_hint_globals *state = g_player_hint_globals;
 
 	memset(state, 0, sizeof(*state));
-	state->hints_enabled = 1;
-	for (long i = 0; i < 4; i++)
+	state->hints_enabled = k_hints_enabled;
+	for (long player = 0; player < k_local_player_limit; player++)
 	{
-		state->signed_in_players[i].current_hint_index = NONE;
-		state->signed_in_players[i].profile_index = NONE;
+		state->signed_in_players[player].current_hint_index = NONE;
+		state->signed_in_players[player].profile_index = NONE;
 	}
-	state->scripted_hint_string_id = 0;
-	state->is_hint_overridden = 0;
+	state->scripted_hint_string_id = _string_id_none;
+	state->is_hint_overridden = k_no_hint_override;
 }
 
 /* Saves the changed hint progress of the players to their profile files. */
 // @retail 0x1e6ae0
 void player_hint_state_dispose_from_old_map(void)
 {
-	player_hint_state_save_profiles(1);
+	player_hint_state_save_profiles(k_flush_hint_progress);
 }

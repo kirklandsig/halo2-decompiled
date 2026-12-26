@@ -10,6 +10,13 @@
 #include "object_base_type.h"
 #include "devices.h"
 
+enum
+{
+	_tag_code_light_fixture = 'lifi',
+	k_scenario_light_fixture_placements_offset = 0xc8,
+	k_scenario_light_fixture_palette_offset = 0xd0
+};
+
 struct s_light_fixture_object_view
 {
 	byte unknown000[0x1cc];
@@ -64,7 +71,12 @@ struct s_light_fixture_type_definition_view
 
 s_light_fixture_type_definition_view g_object_type_light_fixture =
 {
-	"light_fixture", 'lifi', 0x1e4, 0xc8, 0xd0, 0x54,
+	"light_fixture",
+	_tag_code_light_fixture,
+	sizeof(s_light_fixture_object_view),
+	k_scenario_light_fixture_placements_offset,
+	k_scenario_light_fixture_palette_offset,
+	sizeof(s_scenario_light_fixture_view),
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	NULL,
 	light_fixture_place_from_scenario,

@@ -7,6 +7,7 @@
 #define UNIT_ANIMATION_ACCESS_H
 
 #include "base_definitions.h"
+#include "unit_animation_control.h"
 #include "animation_graph_lookups.h"
 #include "animation_playback_sampling.h"
 #include "layout_checks.h"
@@ -33,6 +34,19 @@ struct s_animated_unit_header
 	s_animated_unit *unit;
 };
 
+// These channels add to the pose. The base animation has its own channels in s_animation_state.
+enum
+{
+	_unit_overlay_action = 0,
+	_unit_overlay_offhand = 1,
+	_unit_overlay_flinch_or_default = 2,
+	k_unit_overlay_channel_count = 3,
+	k_unit_ride_overlay_count = 3,
+	k_unit_animation_blend_channel_count = 13,
+	k_lipsync_sample_count = 12,
+	k_periodic_frame_countdown_limit = 7
+};
+
 /* A sound adds the first frame of triggered_animation and up to twelve frames of periodic_animation
    to the pose. At zero weight, countdown values 6 through 1 briefly show frame 17 of periodic_animation
    if it exists. */
@@ -41,11 +55,14 @@ struct s_unit_animation_periodic_layer
 	c_animation_in_graph triggered_animation;
 	c_animation_in_graph periodic_animation;
 	long sound_tag_index;
-	byte unknown0c[4];
+	real sound_time_seconds;
 	real layer_weight;
-	byte unknown14[0x20 - 0x14];
-	signed char blend_weights[12]; /* Each signed weight is in units of 1/128. */
+	signed char frames[k_lipsync_sample_count];
+	signed char blend_weights[k_lipsync_sample_count]; /* in units of 1/128 */
 };
+CHECK_OFFSET(s_unit_animation_periodic_layer, sound_time_seconds, 0xc);
+CHECK_OFFSET(s_unit_animation_periodic_layer, frames, 0x14);
+CHECK_OFFSET(s_unit_animation_periodic_layer, blend_weights, 0x20);
 CHECK_SIZE(s_unit_animation_periodic_layer, 0x2c);
 
 /* A blend of 13 named channels toward one of them. Each channel has two frames of the animation. */
@@ -56,33 +73,55 @@ struct s_unit_animation_channel_blend
 	real progress; /* the ticks since the blend started */
 	real target_weight;
 	short channel; /* the channel to blend to, NONE to fade all of them out */
-	byte weights[13]; /* 128 for 1 */
+	byte weights[k_unit_animation_blend_channel_count]; /* 128 for 1 */
 	byte unknown1f;
 };
+CHECK_OFFSET(s_unit_animation_channel_blend, weights, 0x12);
 CHECK_SIZE(s_unit_animation_channel_blend, 0x20);
-
-enum
-{
-	k_unit_animation_blend_channel_count = 13
-};
 
 struct s_unit_animation_control
 {
-	word : 7;
+	word : 5;
+	word aim_limits_on : 1;
+	word look_limits_on : 1;
 	word is_playing_hit_reaction : 1;
 	word : 8;
 	byte countdown; /* Values 6 through 1 mark the periodic frame's display window. */
 	char stance_request_delay; /* This counts requests that still return the current mode. */
-	byte unknown04[0x30 - 4];
+	real aim_angle_limits[k_aim_limit_count];
+	real look_angle_limits[k_aim_limit_count];
+	byte unknown24[4];
+	long attached_object_index;
+	long next_mode;
 	s_unit_animation_periodic_layer periodic_layer;
 	s_unit_animation_channel_blend channel_blend;
-	byte unknown7c[0x9c - 0x7c];
-	c_animation_channel channels[3];
+	short first_eye_node_index;
+	short second_eye_node_index;
+	s_unit_animation_slot slots[k_unit_fade_count];
+	long weapon_class;
+	long weapon_type;
+	c_animation_channel channels[k_unit_overlay_channel_count];
+	c_animation_in_graph raised_aim_animation;
+	c_animation_in_graph lowered_aim_animation;
+	c_animation_in_graph primary_dual_animation;
+	c_animation_in_graph secondary_dual_animation;
+	c_animation_in_graph primary_grip_animation;
+	c_animation_in_graph secondary_grip_animation;
+	c_animation_in_graph look_animation;
+	c_animation_in_graph overlays[k_unit_ride_overlay_count];
 };
+CHECK_OFFSET(s_unit_animation_control, aim_angle_limits, 0x4);
+CHECK_OFFSET(s_unit_animation_control, look_angle_limits, 0x14);
+CHECK_OFFSET(s_unit_animation_control, attached_object_index, 0x28);
+CHECK_OFFSET(s_unit_animation_control, next_mode, 0x2c);
 CHECK_OFFSET(s_unit_animation_control, periodic_layer, 0x30);
 CHECK_OFFSET(s_unit_animation_control, channel_blend, 0x5c);
+CHECK_OFFSET(s_unit_animation_control, slots, 0x80);
+CHECK_OFFSET(s_unit_animation_control, weapon_class, 0x94);
 CHECK_OFFSET(s_unit_animation_control, channels, 0x9c);
-CHECK_SIZE(s_unit_animation_control, 0xfc);
+CHECK_OFFSET(s_unit_animation_control, raised_aim_animation, 0xfc);
+CHECK_OFFSET(s_unit_animation_control, overlays, 0x118);
+CHECK_SIZE(s_unit_animation_control, 0x124);
 
 #define ANIMATED_UNIT_GET(index) (((s_animated_unit_header *)g_object_headers->data)[(index) & 0xffff].unit)
 #define UNIT_ANIMATION_STATE(unit) ((s_animation_state *)((byte *)(unit) + (unit)->animation_state_offset))
@@ -110,9 +149,9 @@ bool __fastcall unit_is_playing_hit_reaction(long unit_index);
    Returns false if no animation plays. */
 bool __fastcall unit_animation_seek(long unit_index, real time, bool from_end);
 
-/* Tells where the base animation is relative to its primary event (with first) or its secondary one: 2
+/* Tells where the base animation is relative to its primary event (with primary) or its secondary one: 2
    before the event, 1 from its frame on, 0 if there is no animation or no such event. */
-long __fastcall unit_animation_get_event_phase(long unit_index, bool first);
+long __fastcall unit_animation_get_event_phase(long unit_index, bool primary);
 
 long __fastcall unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_request);
 

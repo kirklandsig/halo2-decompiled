@@ -12,6 +12,18 @@
 #include "matrix_products.h"
 #include "character_physics_walking.h"
 #include "havok_bsp_surface_shapes.h"
+#include "object_tag_definitions.h"
+
+#define k_datum_index_mask 0xffff
+#define k_object_body_depleted_bit 2
+
+enum
+{
+	_havok_shape_kind_swept = 0x17,
+	_havok_shape_kind_surface = 0x18,
+	k_shape_user_data_minimum_number = 1,
+	k_shape_user_data_maximum_number = 16
+};
 
 // Reports the change since the previous velocity sample and saves the current sample.
 // The returned rotation is always the identity on success, even after computing the relative rotation.
@@ -27,12 +39,16 @@ bool havok_component_sample_point_motion(long component_index, vector3f *previou
 		long body_index = havok_component_main_rigid_body_index_get(component);
 		long valid_index;
 		if (body_index < 0)
+		{
 			valid_index = 0;
+		}
 		else
 		{
 			valid_index = component->rigid_bodies.size - 1;
 			if (body_index <= valid_index)
+			{
 				valid_index = body_index;
+			}
 		}
 		if (valid_index == body_index)
 		{
@@ -98,7 +114,7 @@ struct s_material_object_header
 
 static inline s_material_object_header *material_object_header_get(long object_index)
 {
-	return &((s_material_object_header *)g_object_headers->data)[object_index & 0xffff];
+	return &((s_material_object_header *)g_object_headers->data)[object_index & k_datum_index_mask];
 }
 
 struct s_entity_material_view
@@ -111,23 +127,30 @@ struct s_entity_material_view
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 // A swept shape uses its child for the material lookup. Shape data takes priority over entity data.
-// Structure shapes require a valid surface material index. On other shapes, user data values
+// Surface shapes require a valid global material index. On other shapes, user data values
 // from 1 through 16 are numbers and cannot supply a material pointer.
 // @retail 0x182b90
 void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 	real *friction, real *restitution, short *material)
 {
-	if (shape->type() == 0x17)
-		shape = shape->child;
-	if (shape->type() == 0x18)
+	// Unwrap a swept shape to inspect its inner shape.
+	if (shape->type() == _havok_shape_kind_swept)
 	{
-		short index = contact_index_of_material(shape);
+		shape = shape->child;
+	}
+
+	// Collision surface shapes look up friction and restitution in the global materials table.
+	if (shape->type() == _havok_shape_kind_surface)
+	{
+		short material_index = contact_index_of_material(shape);
 		s_material_properties *properties = 0;
-		if (index != NONE && index >= 0)
+		if (material_index != NONE && material_index >= 0)
 		{
 			s_material_globals_view *globals = (s_material_globals_view *)g_globals_tag;
-			if (index < globals->count)
-				properties = &globals->materials[index];
+			if (material_index < globals->count)
+			{
+				properties = &globals->materials[material_index];
+			}
 		}
 		/* The lookup writes the second of two shorts to match the original's code. */
 		short material_indices[2];
@@ -136,7 +159,9 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 		*restitution = properties->restitution;
 		return;
 	}
-	if (shape->user_data().value && PIN(shape->user_data().value, 1, 16) != shape->user_data().value)
+
+	// Other shapes carry a material pointer when user data is neither zero nor a shape number.
+	if (shape->user_data().value && PIN(shape->user_data().value, k_shape_user_data_minimum_number, k_shape_user_data_maximum_number) != shape->user_data().value)
 	{
 		s_shape_material *properties = shape->user_data().material;
 		*material = properties->material;
@@ -151,31 +176,33 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 		*restitution = 0.0f;
 		return;
 	}
+
+	// Fall back to the entity's biped or creature definition when the shape has no material.
 	long component_index = havok_entity_component_index_get(entity);
 	if (component_index != NONE)
 	{
 		s_havok_component *component = havok_component_get(component_index);
-		long type = material_object_header_get(component->object_index)->type;
-		if (type == _object_kind_biped)
+		long object_kind = material_object_header_get(component->object_index)->type;
+		if (object_kind == _object_kind_biped)
 		{
 			s_material_object *object = material_object_header_get(component->object_index)->object;
-			byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
-			bool alternate = (bool)((object->flags >> 2) & 1);
+			s_biped_definition *definition = (s_biped_definition *)g_tag_instances[object->definition_index & k_datum_index_mask].bytes;
+			bool is_body_depleted = (bool)((object->flags >> k_object_body_depleted_bit) & 1);
 			*friction = ((s_entity_material_view const *)entity)->friction;
 			*restitution = ((s_entity_material_view const *)entity)->restitution;
-			short *selected = alternate ? (short *)(definition + 0x282) : (short *)(definition + 0x280);
-			*material = *selected;
+			short *selected_material = is_body_depleted ? &definition->biped.physics.dead_global_material_index : &definition->biped.physics.living_global_material_index;
+			*material = *selected_material;
 			return;
 		}
-		else if (type == _object_kind_creature)
+		else if (object_kind == _object_kind_creature)
 		{
 			s_material_object *object = material_object_header_get(component->object_index)->object;
-			byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
-			bool alternate = (bool)((object->flags >> 2) & 1);
+			byte *definition = g_tag_instances[object->definition_index & k_datum_index_mask].bytes;
+			bool is_body_depleted = (bool)((object->flags >> k_object_body_depleted_bit) & 1);
 			*friction = ((s_entity_material_view const *)entity)->friction;
 			*restitution = ((s_entity_material_view const *)entity)->restitution;
-			short *selected = alternate ? (short *)(definition + 0xf2) : (short *)(definition + 0xf0);
-			*material = *selected;
+			short *selected_material = is_body_depleted ? (short *)(definition + 0xf2) : (short *)(definition + 0xf0);
+			*material = *selected_material;
 			return;
 		}
 	}
@@ -186,6 +213,8 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 		*restitution = 0.0f;
 		return;
 	}
+
+	// Use the default material when no shape or character material applies.
 	*material = g_havok_default_material_index;
 	*friction = 1.0f;
 	*restitution = 0.0f;

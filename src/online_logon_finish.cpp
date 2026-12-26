@@ -18,40 +18,23 @@
 #include "online_friends.h"
 #include "online_feedback.h"
 
-/* a service that the logon asks for; the table is in online_logon.cpp */
-struct s_online_service
-{
-	DWORD service_id;
-	long is_required;
-	bool connect;
-};
-
-#define k_online_service_count 13
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
-
-extern s_online_service g_online_logon_service_table[k_online_service_count];
-
-/* the three files that a logon downloads, each starting with a request: the network configuration, the
-   matchmaking playlists and the message of the day */
-struct s_online_file;
-struct s_matchmaking_hopper_request;
-extern s_pending_message_header g_online_daily_message_request;
+extern s_pending_request g_online_daily_message_request;
 
 void online_mutelists_refresh(XONLINE_USER *users);
 void voice_start_engine(void);
 long player_slot_find_online_user(XONLINE_USER *users);
 
-static inline void online_file_request_receive(s_pending_message_header *header, long controller)
+static inline void online_file_request_receive(s_pending_request *request, long controller)
 {
-	s_pending_message_values values;
+	s_online_file_owner owner;
 
-	memset(&values, 0, sizeof(values));
-	pending_message_request_receive(header, controller, values, 0);
+	memset(&owner, 0, sizeof(owner));
+	pending_message_request_receive(request, controller, owner, 0);
 }
 
-/* Only a new logon (type 0) requests the three files, friends list and content check. A change of users
-   (type 1) skips them. Returns true for task result 1. Result 2 means an account needs management,
-   5 means the connection is down and 10 means the user list or a required service is unavailable. */
+/* Prepares what depends on the users of a new logon or of a change of users: mute lists, presence, voice and
+   the player slots. Only a new logon also asks for the three files, the friends and new content. Keeps the
+   e_online_logon_status in the task and returns whether it is connected. */
 // @retail 0x6bff0
 bool __stdcall online_logon_finish(s_online_operation_record *task)
 {
@@ -66,20 +49,23 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 			long status;
 			long controller;
 
-			if (task->type == 0)
+			// A user who needs account management stops the whole sign-in.
+			if (task->type == _online_task_type_logon)
 				status = online_get_logon_users_status();
 			else
 				status = online_task_get_change_logon_status(task);
-			result = 1;
-			if (status == 1)
+			result = _online_logon_connected;
+			if (status == _online_logon_users_have_message)
 				g_online_logon_message_waiting = true;
-			else if (status == 2)
+			else if (status == _online_logon_users_need_management)
 			{
 				task->flag_bits.failed = true;
 				result = status;
 				task->result = status;
 				goto done;
 			}
+
+			// Optional services can stay offline.
 			for (long i = 0; i < NUMBEROF(g_online_logon_service_table); i++)
 			{
 				if (SUCCEEDED(XOnlineGetServiceInfo(g_online_logon_service_table[i].service_id, NULL)))
@@ -89,31 +75,35 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 					g_online_logon_service_table[i].connect = false;
 					if (g_online_logon_service_table[i].is_required)
 					{
-						result = 10;
+						result = _online_logon_failed;
 						goto done;
 					}
 				}
 			}
+
+			// Refresh per-user state even when only the signed-in players changed.
 			online_mutelists_refresh(users);
 			online_presence_clear(users);
 			voice_start_engine();
 			controller = player_slot_find_online_user(users);
 			bungienet_user_settings_request_all();
-			if (task->type == 0)
+
+			// Start the shared downloads and friends service once per connection.
+			if (task->type == _online_task_type_logon)
 			{
-				online_file_request_receive((s_pending_message_header *)&g_network_configuration_online_file, controller);
-				online_file_request_receive((s_pending_message_header *)&g_matchmaking_hopper_request, controller);
+				online_file_request_receive(&g_network_configuration_online_file, controller);
+				online_file_request_receive(&g_matchmaking_hopper_request, controller);
 				online_file_request_receive(&g_online_daily_message_request, controller);
 				online_friends_startup();
 				online_offering_check_new_content();
 			}
 		}
 		else
-			result = 10;
+			result = _online_logon_failed;
 	}
 	else
-		result = 5;
+		result = _online_logon_connection_lost;
 done:
 	task->result = result;
-	return result == 1;
+	return result == _online_logon_connected;
 }

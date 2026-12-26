@@ -12,19 +12,19 @@ struct c_query_transform
 
 	void inverse_product(const c_query_transform *a, const c_query_transform *b);
 
-	__m128 apply(__m128 const &p) const
+	__m128 apply(__m128 const &point) const
 	{
-		__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(p, p, 0xaa)), position);
-		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(p, p, 0x55));
-		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(p, p, 0x00));
+		__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(point, point, _MM_SHUFFLE(2, 2, 2, 2))), position);
+		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(point, point, _MM_SHUFFLE(1, 1, 1, 1)));
+		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(point, point, _MM_SHUFFLE(0, 0, 0, 0)));
 		return _mm_add_ps(_mm_add_ps(x, y), z);
 	}
 
-	__m128 rotate(__m128 const &d) const
+	__m128 rotate(__m128 const &direction) const
 	{
-		__m128 z = _mm_mul_ps(axes[2], _mm_shuffle_ps(d, d, 0xaa));
-		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(d, d, 0x55));
-		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(d, d, 0x00));
+		__m128 z = _mm_mul_ps(axes[2], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(2, 2, 2, 2)));
+		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(1, 1, 1, 1)));
+		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(0, 0, 0, 0)));
 		return _mm_add_ps(_mm_add_ps(x, y), z);
 	}
 };
@@ -80,7 +80,12 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual c_havok_multiray_agent_ray_hit cast_ray(s_havok_multiray_agent_cast_input const *input, s_havok_multiray_agent_cast_output *ray_output) const { c_havok_multiray_agent_ray_hit result; result.value = false; return result; }
+	virtual c_havok_multiray_agent_ray_hit cast_ray(s_havok_multiray_agent_cast_input const *input, s_havok_multiray_agent_cast_output *ray_output) const
+	{
+		c_havok_multiray_agent_ray_hit result;
+		result.value = false;
+		return result;
+	}
 };
 
 struct s_havok_multiray_agent_motion

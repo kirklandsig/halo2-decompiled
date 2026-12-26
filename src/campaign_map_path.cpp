@@ -4,25 +4,17 @@
 #include "globals.h"
 #include "level_catalog.h"
 #include "campaign_map_path.h"
-
-/* The campaign lookup reads these fields from the start of the game options. */
-struct s_loading_map_view
-{
-	long game_type;
-	byte unknown04[0x14 - 4];
-	long campaign_id;
-	long map_id;
-	char map_path[256];
-};
+#include "game_option_records.h"
 
 // Returns the path of the map that follows the current one in the campaign, or NULL. If the options do not
 // give the campaign, both IDs come from the map filename. The repeated lookup matches the original's code.
 // @retail 0x163610
 char *campaign_get_next_map_path()
 {
-	char *result = 0;
-	s_loading_map_view *map = (s_loading_map_view *)&g_current_game->game_type;
-	if (map && map->game_type == 1)
+	char *result = NULL;
+	// Keep the pointer into the current game for the test and for both lookups by filename.
+	s_game_options *map = (s_game_options *)&g_current_game->game_type;
+	if (map && map->game_type == _game_state_campaign)
 	{
 		long campaign_id = map->campaign_id;
 		long map_id = map->map_id;
@@ -39,10 +31,10 @@ char *campaign_get_next_map_path()
 		}
 		if (campaign_id != NONE)
 		{
-			long next = level_next_campaign_map(campaign_id, map_id);
-			if (next != NONE)
+			long next_map_id = level_next_campaign_map(campaign_id, map_id);
+			if (next_map_id != NONE)
 			{
-				s_campaign_path_entry *entry = level_find_campaign_scenario(campaign_id, next);
+				s_campaign_path_entry *entry = level_find_campaign_scenario(campaign_id, next_map_id);
 				if (entry)
 					result = entry->map_path;
 			}

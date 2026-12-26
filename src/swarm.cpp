@@ -1,7 +1,5 @@
 // @flags /O2 /Gr
-/* The swarms of the ai, chains of creatures that one actor drives (swarm.h): their storage and spawn slots,
-   how creatures leave a swarm and how it is deleted, its bond with the actor, and orders to all of its
-   creatures. */
+// One actor gives orders to a chain of creatures. Each creature holds a link to the next.
 
 #include "object_kinds.h"
 #include "string_handles.h"
@@ -18,7 +16,6 @@
 #include "ai_clumps.h"
 #include "object_deletion.h"
 #include "actor_unit_management.h"
-#include "actor_props.h"
 #include "object_attachment.h"
 #include "creature_object_type.h"
 #include "layout_checks.h"
@@ -30,9 +27,7 @@ enum
 	k_maximum_swarms = 32
 };
 
-#define k_object_iterator_signature 0x86868686
-
-/* Starts a walk over the swarms. While the ai is not active the iterator is left unset. */
+/* Starts a walk over the swarms. While the AI is not active the iterator is left unset. */
 // @retail 0x290c50
 void swarm_iterator_new(s_swarm_iterator *iterator)
 {
@@ -77,24 +72,13 @@ void swarm_creature_reset_position(long object_index, s_object_ai_data *creature
 		creature->attached = false;
 }
 
-/* the swarm data of a creature, or NULL if something other than a swarm controls it */
+/* Only swarm-controlled objects store creature state at ai_offset. */
 inline s_object_ai_data *object_ai_data(s_handler_object_view *object)
 {
 	return object->unit_flags ? NULL : (s_object_ai_data *)((byte *)object + object->ai_offset);
 }
 
-/* the same as object_ai_data, written another way to match the original's code */
-__forceinline s_object_ai_data *object_ai_data_checked(s_handler_object_view *object)
-{
-	s_object_ai_data *result;
-	if (!object->unit_flags)
-		result = (s_object_ai_data *)((byte *)object + object->ai_offset);
-	else
-		result = NULL;
-	return result;
-}
-
-/* swarm_creature_iterator_next, inlined */
+// Keep the next link before changing a creature. The compiler inlines this form of the walk.
 __forceinline s_handler_object_view *swarm_creature_iterator_step(s_ai_object_iterator *iterator)
 {
 	s_handler_object_view *object = NULL;
@@ -111,7 +95,7 @@ __forceinline s_handler_object_view *swarm_creature_iterator_step(s_ai_object_it
 	return object;
 }
 
-/* Clears index20 on every creature in the swarm when the actor drops its structure bsp state. */
+// The cached index expires both on a position refresh and when the actor loses its BSP location.
 // @retail 0x28fdf0
 void swarm_creatures_clear_index20(long swarm_handle)
 {
@@ -221,7 +205,8 @@ void __stdcall swarm_delete(long swarm_handle)
 			if (g_swarm_spawn_slots[slot_index].swarm_handle == swarm_handle)
 				g_swarm_spawn_slots[slot_index].swarm_handle = NONE;
 			slot_index++;
-		} while (slot_index < k_maximum_swarm_spawn_slots);
+		}
+		while (slot_index < k_maximum_swarm_spawn_slots);
 	}
 	record_pool_release(g_swarms, swarm_handle);
 }
@@ -275,7 +260,8 @@ bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool 
 void swarm_storage_initialize(void)
 {
 	g_swarms = data_new_inlined("swarm", k_maximum_swarms, sizeof(s_swarm), 0, g_game_state_allocator);
-	g_swarm_spawn_slots = (s_swarm_spawn_slot *)game_state_reserve_block(NULL, NULL, k_maximum_swarm_spawn_slots * sizeof(s_swarm_spawn_slot));
+	g_swarm_spawn_slots = (s_swarm_spawn_slot *)game_state_reserve_block(NULL, NULL,
+		k_maximum_swarm_spawn_slots * sizeof(s_swarm_spawn_slot));
 	for (long slot_index = 0; slot_index < k_maximum_swarm_spawn_slots; slot_index++)
 	{
 		g_swarm_spawn_slots[slot_index].count = 0;
@@ -300,7 +286,7 @@ void swarm_spawn_slots_clear_object(long object_index)
 	}
 }
 
-/* Parts an actor from its swarm and the swarm's creatures. */
+// Leave the swarm and its creatures alive without a leader.
 // @retail 0x28e160
 void swarm_leader_detach(long actor_index)
 {
@@ -324,7 +310,7 @@ void swarm_leader_detach(long actor_index)
 	}
 }
 
-/* Makes an actor the one that drives a swarm. Both are first parted from any other. */
+// Break any previous links before putting this actor in charge of every creature.
 // @retail 0x28e090
 void __stdcall swarm_leader_attach(long actor_index, long swarm_handle)
 {
@@ -408,8 +394,7 @@ void swarm_unlink_all_creatures(void)
 	g_swarms->valid = false;
 }
 
-/* Gives a creature the default request, as creature_control_set_defaults makes it, but facing the way it
-   faces now, and stops it from following requests. */
+// Keep the current facing when the creature stops following movement requests.
 // @retail 0x28ff90
 void swarm_creature_reset_orientation(long object_index)
 {
@@ -435,7 +420,8 @@ void swarm_reset_orientations(long swarm_handle)
 
 /* Returns the target's world position and the point a creature aims for when it leaps. */
 // @retail 0x28e4b0
-bool swarm_target_get_location(long target_index, short target_type, long *object_index, point3f *position, vector3f *aim_point)
+bool swarm_target_get_location(long target_index, short target_type, long *object_index,
+	point3f *position, vector3f *aim_point)
 {
 	bool result = false;
 	*object_index = NONE;
@@ -493,8 +479,7 @@ void swarm_apply_impulse(long swarm_handle, vector3f const *impulse)
 	}
 }
 
-/* A creature goes away: another one may now claim the body that it was heading for, and it leaves its
-   swarm. */
+// Release the body claim so another creature can take over the same biped.
 // @retail 0x28fd00
 void swarm_creature_dispose(long object_index)
 {
@@ -508,15 +493,14 @@ void swarm_creature_dispose(long object_index)
 			{
 				long prop_index = prop_ref_get(creature->goal_prop_ref)->prop_index;
 				prop_get(prop_index)->is_body_claimed = false;
-				creature->target_state = NONE;
+				creature->body_marker_side = NONE;
 			}
 			swarm_remove_creature(creature->swarm_handle, object_index, false, true);
 		}
 	}
 }
 
-/* Hands the facing, movement, leap and pending animation that the swarm code chose for a creature to its
-   object as a request. */
+// Send the steering result to the object. Consume a pending animation once.
 // @retail 0x28f600
 void swarm_creature_apply_orientation(long object_index)
 {
@@ -538,8 +522,8 @@ void swarm_creature_apply_orientation(long object_index)
 			request.throttle = creature->throttle;
 			if (creature->animation_pending)
 			{
-				request.animation_mode = creature->animation_name0;
-				request.animation_name = creature->animation_name4;
+				request.animation_mode = creature->pending_animation_mode;
+				request.animation_name = creature->pending_animation_name;
 				request.enabled = true;
 				creature->animation_pending = false;
 			}

@@ -30,6 +30,41 @@ enum e_render_state
 	_render_state_dxt1_noise_enabled = 159,
 };
 
+/* The channels in _render_state_color_write_mask, a byte for each */
+enum
+{
+	k_color_write_blue = 1,
+	k_color_write_rgb = 0x10101,
+	k_color_write_alpha = 0x1000000,
+	k_color_write_all = 0x1010101,
+};
+
+/* The value of D3DTSS_ALPHAKILL that leaves out pixels whose texture has an alpha of 0 */
+enum { k_alpha_kill_on = 4 };
+
+/* What _render_state_depth_clip_control does with pixels outside the depth range */
+enum
+{
+	k_depth_clip_control_cut = 1,
+	k_depth_clip_control_clamp = 16,  /* moves them to the ends of the range */
+};
+
+/* The factors and operations of _render_state_source_blend, _render_state_destination_blend and
+   _render_state_blend_operation that the code uses without a name of the graphics device (D3DBLEND_,
+   D3DBLENDOP_). The target color is the one already there. */
+enum
+{
+	k_blend_factor_zero = 0,
+	k_blend_factor_source_color = 0x300,
+	k_blend_factor_target_alpha = 0x304,
+	k_blend_factor_target_color = 0x306,
+	k_blend_factor_inverse_target_color = 0x307,
+	k_blend_factor_inverse_constant_color = 0x8002,
+	k_blend_operation_minimum = 0x8007,
+	k_blend_operation_maximum = 0x8008,
+	k_blend_operation_target_minus_source = 0x800b,
+};
+
 #if GAME_BUILD // as variables of their own they would miss what device_state_write_cached stores
 #define g_render_state_depth_function (g_render_state_cache[57])
 #define  g_render_state_depth_write_enabled (g_render_state_cache[64])

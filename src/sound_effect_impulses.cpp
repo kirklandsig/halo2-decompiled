@@ -6,64 +6,40 @@
 #include "sound_effect_impulses.h"
 #include "sound_playback_lookup.h"
 #include "sound_effects_image.h"
+#include "sound_playback.h"
 
-#define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
-
-struct s_tag_block_view
-{
-	long count;
-	void *address;
-	long unused;
-};
-
-/* a curve with which a template replaces the one of the definition */
-struct s_sound_impulse_function
-{
-	long unknown00;
-	long size;
-	long unknown08;
-	long address;
-};
-
-/* an entry of the effect definition: the string handle of an effect's name and the default curve */
+/* The curve begins at size. The driver evaluates it as s_tag_data and ignores the following word. */
 struct s_sound_impulse_entry
 {
 	long name;
 	long size;
-	long unknown08;
-	long address;
+	byte *address;
+	long trailing_word;
 };
+CHECK_OFFSET(s_sound_impulse_entry, size, 4);
+CHECK_OFFSET(s_sound_impulse_entry, trailing_word, 0xc);
 
 struct s_sound_impulse_override
 {
 	byte unknown00[8];
-	long count;
-	s_sound_impulse_function *functions;
+	long function_count;
+	s_sound_impulse_entry *functions;
 };
 
 struct s_sound_impulse_definition
 {
 	byte unknown00[0xc];
-	long count;
+	long entry_count;
 	s_sound_impulse_entry *entries;
 };
 
-/* how a sound uses an effect definition */
-struct s_sound_effect_template
+struct s_sound_impulse_template
 {
 	byte unknown00[4];
 	long impulse_tag_index;
 	byte unknown08[0x20 - 8];
 	long override_count;
 	s_sound_impulse_override *overrides;
-};
-
-/* the settings a sound is played with, as sound_get_platform_playback returns them */
-struct s_sound_effect_view
-{
-	byte unknown00[0x2c];
-	long count;
-	s_sound_effect_template *effect_template;
 };
 
 // Uses the first template and the first entry of its definition. The first function of the first
@@ -76,31 +52,35 @@ void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_
 	parameters->data = NULL;
 	parameters->identifier = NONE;
 
-	s_sound_effect_view *effect = (s_sound_effect_view *)sound_get_platform_playback(tag_index, handle);
+	s_sound_platform_playback_settings *playback = (s_sound_platform_playback_settings *)
+		sound_get_platform_playback(tag_index, handle);
 	/* The test for at least one template is written this way to match the original's code. */
-	if (effect && PIN(0, 0, effect->count - 1) == 0)
+	if (playback && CLAMP_TO_RANGE(0, 0, playback->template_count - 1) == 0)
 	{
-		s_sound_effect_template *effect_template = effect->effect_template;
+		s_sound_impulse_template *effect_template = playback->templates;
 
 		if (effect_template && effect_template->impulse_tag_index != NONE)
 		{
-			s_sound_impulse_definition *definition = (s_sound_impulse_definition *)g_tag_instances[effect_template->impulse_tag_index & 0xffff].bytes;
+			s_sound_impulse_definition *definition = (s_sound_impulse_definition *)
+				g_tag_instances[effect_template->impulse_tag_index & 0xffff].bytes;
 
-			if (definition->count > 0)
+			if (definition->entry_count > 0)
 			{
 				s_sound_impulse_entry *entry = definition->entries;
 
 				parameters->mixbin = (short)sound_effect_get_mixbin(entry->name);
-				if (effect_template->override_count > 0 && effect_template->overrides->count > 0)
+				if (effect_template->override_count > 0 && effect_template->overrides->function_count > 0)
 				{
-					s_sound_impulse_function *function = effect_template->overrides->functions;
+					s_sound_impulse_entry *function = effect_template->overrides->functions;
 
-					parameters->data_size = function->address;
+					parameters->data_size = function->trailing_word;
 					parameters->data = (s_tag_data const *)&function->size;
 				}
+
+				// A missing override leaves the definition's curve in force.
 				if (!parameters->data)
 				{
-					parameters->data_size = entry->address;
+					parameters->data_size = entry->trailing_word;
 					parameters->data = (s_tag_data const *)&entry->size;
 				}
 				parameters->identifier = (long)parameters->data;

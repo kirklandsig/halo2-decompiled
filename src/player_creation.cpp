@@ -13,6 +13,7 @@
 #include <string.h>
 #include "object_masks_storage.h"
 #include "player_creation.h"
+#include "game_option_records.h"
 #include "game_state_module_callbacks.h"
 #include "simulation_world_and_updates.h"
 #include "player_lifecycle.h"
@@ -25,20 +26,11 @@
 #include "bipeds.h"
 #include "player_relocation.h"
 #include "record_pool.h"
+#include "cutscene_points.h"
 
 #define k_vehicle_regroup_lift 1.0f
 
 // Cutscene flags and trigger volumes both carry a position, but their strides differ.
-struct s_regroup_flag
-{
-	byte unknown00[0x24];
-	point3f position;
-	real yaw;
-	real pitch;
-};
-CHECK_OFFSET(s_regroup_flag, position, 0x24);
-CHECK_SIZE(s_regroup_flag, 0x38);
-
 struct s_switch_volume
 {
 	byte unknown00[0x24];
@@ -48,34 +40,14 @@ struct s_switch_volume
 CHECK_OFFSET(s_switch_volume, corner, 0x24);
 CHECK_SIZE(s_switch_volume, 0x44);
 
-// The slot keeps the player key and submitted settings across a map reset.
-#pragma pack(push, 2)
-struct s_player_creation_record
-{
-	bool active;
-	bool has_left;
-	short user_index;
-	long controller_index;
-	s_machine_address machine;
-	dword key[3];
-	byte unknown1a[2];
-	dword configuration[sizeof(s_player_settings_block) / sizeof(dword)];
-	byte unknownac[0xe4 - 0xac];
-};
-#pragma pack(pop)
-CHECK_SIZE(s_player_creation_record, 0xe4);
-CHECK_OFFSET(s_player_creation_record, has_left, 1);
-CHECK_OFFSET(s_player_creation_record, key, 0xe);
-CHECK_OFFSET(s_player_creation_record, configuration, 0x1c);
-
 // Keep byte strides when the compiler chooses between a flag and a volume.
 #define REGROUP_POSITION(markers, index) \
-	((point3f *)((markers) + (index) * (long)sizeof(s_regroup_flag) + offsetof(s_regroup_flag, position)))
+	((point3f *)((markers) + (index) * (long)sizeof(s_cutscene_flag) + offsetof(s_cutscene_flag, position)))
 
 // Restores a returning player in the old slot and notifies the game engine. The simulation adds the
 // player only if it is initialized and is not loading a saved game.
 // @retail 0x14bf80
-void __stdcall player_rejoin(long player_index, s_player_creation_record const *record)
+void __stdcall player_rejoin(long player_index, s_session_player const *record)
 {
 	player_initialize_from_record(player_index, false, record);
 	++((s_players_globals *)g_local_player_assignments)->player_count;
@@ -87,7 +59,7 @@ void __stdcall player_rejoin(long player_index, s_player_creation_record const *
 // Returns the new player's handle, or -1 for an occupied or out-of-range slot. A player who has left
 // only reserves a slot. Notify the AI and game engine of active players and the simulation when ready.
 // @retail 0x14bc00
-long player_create(long player_index, s_player_creation_record const *record)
+long player_create(long player_index, s_session_player const *record)
 {
 	long index = record_pool_allocate_at_index(g_player_records, player_index);
 	if (index != NONE)
@@ -95,7 +67,7 @@ long player_create(long player_index, s_player_creation_record const *record)
 		player_initialize_from_record(index, true, record);
 		PLAYER_DATUM_AT(index)->spawn_count = 0;
 		// Test the whole byte supplied with the slot.
-		if (!*(byte const *)&record->has_left)
+		if (!record->has_left_game)
 		{
 			++((s_players_globals *)g_local_player_assignments)->player_count;
 			if (g_simulation_initialized && !g_simulation_loading_game_state)
@@ -122,15 +94,16 @@ static __forceinline void players_pending_creation_process(s_record_pool_iterato
 		iterator_reference->index = absolute_index;
 		if (!(((s_player_datum *)player)->flags & k_player_has_left_flag))
 		{
-			s_player_creation_record record;
+			s_session_player record;
 			memset(&record, 0, sizeof(record));
 			s_player_datum *datum = (s_player_datum *)player;
 			record.machine = datum->machine_address;
-			record.user_index = datum->machine_user_index;
-			record.controller_index = datum->machine_controller_index;
-			memcpy(record.key, datum->key, sizeof(record.key));
+			record.index = datum->machine_user_index;
+			record.controller = datum->machine_controller_index;
+			memcpy(&record.id, datum->key, sizeof(record.id));
 			record.active = true;
-			memcpy(record.configuration, &datum->submitted_settings, sizeof(record.configuration));
+			/* the settings go from the name to the rating */
+			memcpy(record.name, &datum->submitted_settings, sizeof(datum->submitted_settings));
 			player_leave_game(index);
 			player_initialize_from_record(index, false, &record);
 			++((s_players_globals *)g_local_player_assignments)->player_count;
@@ -173,7 +146,7 @@ void players_relocate_after_bsp_load()
 		s_player_datum *player = PLAYER_DATUM_AT(player_index);
 		if (record->destination_flag_index != NONE)
 		{
-			byte *markers = scenario->cutscene_flags;
+			byte *markers = (byte *)scenario->cutscene_flags;
 			/* The offset runs from the origin cutscene flag or trigger volume to the destination flag. */
 			point3f const *destination = REGROUP_POSITION(markers, record->destination_flag_index);
 			point3f const *origin;
@@ -234,7 +207,7 @@ void players_relocate_after_bsp_load()
 			short target_marker = record->regroup_flag_index;
 			if (target_marker != NONE)
 			{
-				s_regroup_flag *marker = &((s_regroup_flag *)scenario->cutscene_flags)[target_marker];
+				s_cutscene_flag *marker = &scenario->cutscene_flags[target_marker];
 				point3f point = marker->position;
 				while (collision_point_is_inside_solid(k_collision_level_geometry_mask,
 					(s_vehicle_ray const *)&point, NONE, NONE))
@@ -246,7 +219,7 @@ void players_relocate_after_bsp_load()
 			short alternate_marker = record->alternate_flag_index;
 			if (alternate_marker != NONE)
 			{
-				s_regroup_flag *marker = &((s_regroup_flag *)scenario->cutscene_flags)[alternate_marker];
+				s_cutscene_flag *marker = &scenario->cutscene_flags[alternate_marker];
 				point3f point = marker->position;
 				while (collision_point_is_inside_solid(k_collision_level_geometry_mask,
 					(s_vehicle_ray const *)&point, NONE, NONE))

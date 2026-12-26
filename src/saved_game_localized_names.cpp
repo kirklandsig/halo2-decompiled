@@ -29,18 +29,42 @@ void saved_game_get_localized_name(long string_handle, long language, word *buff
 	const word *text = L"";
 	switch (string_handle)
 	{
-	case _saved_game_label_default_profile: text = saved_game_storage_get_default_profile_name(language); break;
-	case _saved_game_label_profile: text = saved_game_type_get_profile_name(language); break;
-	case _saved_game_label_slayer: text = saved_game_type_get_slayer_name(language); break;
-	case _saved_game_label_king_of_the_hill: text = saved_game_type_get_king_of_the_hill_name(language); break;
-	case _saved_game_label_race: text = saved_game_type_get_race_name(language); break;
-	case _saved_game_label_oddball: text = saved_game_type_get_oddball_name(language); break;
-	case _saved_game_label_juggernaut: text = saved_game_type_get_juggernaut_name(language); break;
-	case _saved_game_label_headhunter: text = saved_game_type_get_headhunter_name(language); break;
-	case _saved_game_label_capture_the_flag: text = saved_game_type_get_capture_the_flag_name(language); break;
-	case _saved_game_label_assault: text = saved_game_type_get_assault_name(language); break;
-	case _saved_game_label_territories: text = saved_game_type_get_territories_name(language); break;
-	case _saved_game_label_playlist: text = saved_game_type_get_playlist_name(language); break;
+	case _saved_game_label_default_profile:
+		text = saved_game_storage_get_default_profile_name(language);
+		break;
+	case _saved_game_label_profile:
+		text = saved_game_type_get_profile_name(language);
+		break;
+	case _saved_game_label_slayer:
+		text = saved_game_type_get_slayer_name(language);
+		break;
+	case _saved_game_label_king_of_the_hill:
+		text = saved_game_type_get_king_of_the_hill_name(language);
+		break;
+	case _saved_game_label_race:
+		text = saved_game_type_get_race_name(language);
+		break;
+	case _saved_game_label_oddball:
+		text = saved_game_type_get_oddball_name(language);
+		break;
+	case _saved_game_label_juggernaut:
+		text = saved_game_type_get_juggernaut_name(language);
+		break;
+	case _saved_game_label_headhunter:
+		text = saved_game_type_get_headhunter_name(language);
+		break;
+	case _saved_game_label_capture_the_flag:
+		text = saved_game_type_get_capture_the_flag_name(language);
+		break;
+	case _saved_game_label_assault:
+		text = saved_game_type_get_assault_name(language);
+		break;
+	case _saved_game_label_territories:
+		text = saved_game_type_get_territories_name(language);
+		break;
+	case _saved_game_label_playlist:
+		text = saved_game_type_get_playlist_name(language);
+		break;
 	}
 	wcsncpy(buffer, text, k_localized_name_limit);
 	buffer[k_localized_name_limit] = 0;

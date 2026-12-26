@@ -226,7 +226,7 @@ void c_ui_screen::restore_focus(s_screen_focus *focus)
 	}
 }
 
-/* B and Back close the screen on channels 2 and 3. On the menus' channel they
+/* B and Back close a submenu and the keyboard. In a menu they
    return to the previous screen if one is saved. With no history, the window closes the screen
    only if closes_when_history_empty is set. */
 // @retail 0x2300ea
@@ -295,20 +295,26 @@ bool screen_has_underlying_window(c_ui_screen *screen)
 		switch (channel)
 		{
 		case _window_channel_priority_dialog:
-			result = window_manager_channel_window_in_use(_window_channel_dialog, index) || window_manager_channel_window_in_use(_window_channel_3, index) ||
-				window_manager_channel_window_in_use(_window_channel_2, index) || window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
+			result = window_manager_channel_window_in_use(_window_channel_dialog, index) ||
+				window_manager_channel_window_in_use(_window_channel_submenu, index) ||
+				window_manager_channel_window_in_use(_window_channel_keyboard, index) ||
+					window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
 				window_manager_channel_window_in_use(_window_channel_menu, index);
 			break;
 		case _window_channel_dialog:
-			result = window_manager_channel_window_in_use(_window_channel_3, index) || window_manager_channel_window_in_use(_window_channel_2, index) ||
-				window_manager_channel_window_in_use(_window_channel_online_menu, index) || window_manager_channel_window_in_use(_window_channel_menu, index);
+			result = window_manager_channel_window_in_use(_window_channel_submenu, index) ||
+				window_manager_channel_window_in_use(_window_channel_keyboard, index) ||
+				window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
+					window_manager_channel_window_in_use(_window_channel_menu, index);
 			break;
-		case _window_channel_3:
-			result = window_manager_channel_window_in_use(_window_channel_2, index) || window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
+		case _window_channel_submenu:
+			result = window_manager_channel_window_in_use(_window_channel_keyboard, index) ||
+				window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
 				window_manager_channel_window_in_use(_window_channel_menu, index);
 			break;
-		case _window_channel_2:
-			result = window_manager_channel_window_in_use(_window_channel_online_menu, index) || window_manager_channel_window_in_use(_window_channel_menu, index);
+		case _window_channel_keyboard:
+			result = window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
+				window_manager_channel_window_in_use(_window_channel_menu, index);
 			break;
 		case _window_channel_online_menu:
 			result = window_manager_channel_window_in_use(_window_channel_menu, index);

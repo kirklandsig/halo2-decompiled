@@ -4,6 +4,16 @@
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 
+#define k_havok_array_unowned_flag 0x80000000
+#define k_havok_array_capacity_mask 0x7fffffff
+#define k_havok_hull_block_vertex_count 4
+#define k_havok_hull_block_lane_mask 3
+
+enum
+{
+	_havok_allocation_tag_array = 0x12
+};
+
 struct s_havok_rounded_shape_values
 {
 	long field_0;
@@ -32,22 +42,22 @@ struct s_havok_hull_export_block
 	__m128 z;
 };
 
-inline float havok_hull_extract_lane(__m128 const &v, int lane)
+inline float havok_hull_extract_lane(__m128 const &vector, int lane)
 {
 	__m128 shuffled;
 	switch (lane)
 	{
 	case 0:
-		shuffled = _mm_shuffle_ps(v, v, 0x00);
+		shuffled = _mm_shuffle_ps(vector, vector, 0x00);
 		break;
 	case 1:
-		shuffled = _mm_shuffle_ps(v, v, 0x55);
+		shuffled = _mm_shuffle_ps(vector, vector, 0x55);
 		break;
 	case 2:
-		shuffled = _mm_shuffle_ps(v, v, 0xaa);
+		shuffled = _mm_shuffle_ps(vector, vector, 0xaa);
 		break;
 	default:
-		shuffled = _mm_shuffle_ps(v, v, 0xff);
+		shuffled = _mm_shuffle_ps(vector, vector, 0xff);
 		break;
 	}
 	float value;
@@ -96,15 +106,15 @@ public:
 void c_havok_hull_description_source::havok_hull_export_description(s_havok_convex_hull_description *out) const
 {
 	((c_havok_rounded_shape_view const *)this)->havok_shape_export_common_fields(out);
-	long capacity = out->planes.capacity_and_flags & 0x7fffffff;
+	long capacity = out->planes.capacity_and_flags & k_havok_array_capacity_mask;
 	if (capacity < planes_wanted)
 	{
-		if ((out->planes.capacity_and_flags & 0x80000000) == 0)
+		if ((out->planes.capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(out->planes.data, capacity * sizeof(__m128), 0x12);
+			g_havok_block_allocator->release_block(out->planes.data, capacity * sizeof(__m128), _havok_allocation_tag_array);
 		}
 		int const wanted = planes_wanted;
-		out->planes.data = (__m128 *)g_havok_block_allocator->allocate_block(wanted * sizeof(__m128), 0x12);
+		out->planes.data = (__m128 *)g_havok_block_allocator->allocate_block(wanted * sizeof(__m128), _havok_allocation_tag_array);
 		out->planes.capacity_and_flags = planes_wanted;
 	}
 	out->planes.size = planes_wanted;
@@ -112,8 +122,8 @@ void c_havok_hull_description_source::havok_hull_export_description(s_havok_conv
 	out->vertices.resize(vertex_count);
 	for (int i = 0; i < vertex_count; i++)
 	{
-		int lane = i & 3;
-		s_havok_hull_export_point point(havok_hull_extract_lane(blocks[i / 4].x, lane), havok_hull_extract_lane(blocks[i / 4].y, lane), havok_hull_extract_lane(blocks[i / 4].z, lane));
+		int lane = i & k_havok_hull_block_lane_mask;
+		s_havok_hull_export_point point(havok_hull_extract_lane(blocks[i / k_havok_hull_block_vertex_count].x, lane), havok_hull_extract_lane(blocks[i / k_havok_hull_block_vertex_count].y, lane), havok_hull_extract_lane(blocks[i / k_havok_hull_block_vertex_count].z, lane));
 		out->vertices.data[i] = point.quad;
 	}
 }

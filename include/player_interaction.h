@@ -47,7 +47,7 @@ CHECK_OFFSET(s_target_candidate, seat_index, 2);
 CHECK_OFFSET(s_target_candidate, object_index, 4);
 
 struct s_player_loadout;
-struct s_tail_transfer_options;
+struct s_game_options;
 
 /* A successful activation consumes the item. The caller removes carried equipment even on failure. */
 void __fastcall player_activate_powerup(long player_index, long object_index);
@@ -60,23 +60,6 @@ void __fastcall player_reset_weapon_selection(long player_index);
 
 /* Initial spawns count as alive. In the port a kept unit also prevents a death report. */
 void __fastcall players_update_dead_flags(void);
-
-// The first starting location selects the representation whose loadout carries across levels.
-struct s_scenario_starting_location_view
-{
-	byte unknown00[0x2c];
-	short representation_index;
-	byte unknown2e[0x34 - 0x2e];
-};
-CHECK_SIZE(s_scenario_starting_location_view, 0x34);
-
-struct s_scenario_starting_locations_view
-{
-	byte unknown000[0x100];
-	long starting_location_count;
-	s_scenario_starting_location_view *starting_locations;
-};
-CHECK_OFFSET(s_scenario_starting_locations_view, starting_locations, 0x104);
 
 /* Finds the loadout that the game options hold for a player by its identifier, or NULL. */
 s_player_loadout *__fastcall player_get_saved_loadout(long player_index);
@@ -93,7 +76,7 @@ void __fastcall unit_apply_idle_control(long unit_index);
 void __fastcall player_leave_game(long player_index);
 
 /* The first starting location selects which loadout to update for the next level. */
-void __fastcall players_save_loadouts(s_tail_transfer_options *options);
+void __fastcall players_save_loadouts(s_game_options *options);
 
 /* Riding blocks both hands. */
 void __fastcall player_restrict_weapon_pickup_options(long player_index, long weapon_index, bool *options);

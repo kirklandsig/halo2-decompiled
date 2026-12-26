@@ -19,7 +19,7 @@ struct s_bsp3d_disk;
    child's sign. */
 long __fastcall bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
-/* Copies a plane of the bsp. Bit 15 of the index asks for the plane turned the other way. */
+/* Copies a plane of the bsp. With k_bsp3d_plane_is_reversed_flag in the index it is turned the other way. */
 plane3f *__fastcall bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
 
 /* Lists the clusters whose bits are set and returns how many were written. count gets the number of all
@@ -40,7 +40,7 @@ short __fastcall structure_flood_from_cone(
 real __fastcall structure_portal_distance_to_point(
 	s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point);
 
-/* Finds the sky of a cluster: its own or, if it has none and flag 2 of the scenario is set, the first one. */
+/* Finds the sky of a cluster: its own or, if it has none and the scenario says so, the first one. */
 bool __fastcall cluster_get_sky(long cluster_index, long *sky_index, vector3f *clear_color, bool *found);
 
 #endif

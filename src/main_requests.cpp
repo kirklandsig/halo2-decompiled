@@ -25,22 +25,6 @@
 #include "movie_player.h"
 #include "game_loop.h"
 
-enum
-{
-	_session_manager_in_game = 3,
-	_session_manager_in_match = 8,
-	_cache_copy_state_cleanup = 0x11,
-	_cache_copy_result_cancelled = 2,
-	k_local_player_count = 4,
-	_hud_string_checkpoint_saving = 0x120006a0,
-	_hud_string_checkpoint_saved = 0x100006a1,
-	_hud_string_bsp_switch_started = 0x110006a2,
-	_hud_string_profile_saving = 0x100006a4,
-	_hud_string_profile_saved = 0xe0006a5,
-	k_movie_path_length = 256,
-	k_intro_movie_flags = 0x1c6
-};
-
 extern long g_geometry_cache_wait_frame_count;
 
 s_main_globals main_globals;
@@ -61,22 +45,15 @@ bool main_has_pending_request(void)
 	{
 		result = true;
 	}
-	if (main_globals.switch_structure_bsp || main_globals.reset_map || main_globals.revert_pending || main_globals.player_revert_pending || main_globals.save_map || main_globals.quit_game || main_globals.profile_save_pending || g_texture_cache_wait_frame_count > 0 || g_geometry_cache_wait_frame_count > 0)
+	if (main_globals.switch_structure_bsp || main_globals.reset_map || main_globals.revert_pending ||
+		main_globals.player_revert_pending || main_globals.save_map || main_globals.quit_game ||
+		main_globals.profile_save_pending || g_texture_cache_wait_frame_count > 0 ||
+		g_geometry_cache_wait_frame_count > 0)
 	{
 		result = true;
 	}
 	return result;
 }
-
-/* The cutscene script sets revert_requested to allow a player revert.
-   Setting revert_checked also requires the loop to check the next map. */
-struct s_hs_cutscene_state
-{
-	byte unknown00[6];
-	bool revert_requested;
-	byte unknown07[0x22 - 7];
-	bool revert_checked;
-};
 
 __declspec(noinline) void main_perform_level_restart(void);
 
@@ -84,7 +61,8 @@ __declspec(noinline) void main_perform_level_restart(void);
 // @retail 0x12ba90
 void main_perform_level_restart(void)
 {
-	if (g_current_game && g_current_game->is_running && (!g_game_time_globals->active || !g_game_time_globals->is_paused))
+	if (g_current_game && g_current_game->is_running && (!g_game_time_globals->active ||
+		!g_game_time_globals->is_paused))
 	{
 		main_restart_current_map();
 		main_globals.reset_map = false;
@@ -97,11 +75,11 @@ void main_perform_level_restart(void)
 // @retail 0x12bad0
 bool main_start_player_revert(void)
 {
-	s_hs_cutscene_state *state = (s_hs_cutscene_state *)g_cutscene_globals;
-	bool revert = state->revert_requested;
+	s_cutscene_globals *state = g_cutscene_globals;
+	bool revert = state->allows_player_revert;
 	if (revert)
 	{
-		if (state->revert_checked)
+		if (state->requires_revert_check)
 			revert = !campaign_next_map_is_pending();
 		if (revert)
 		{
@@ -132,7 +110,8 @@ void main_request_map_unload(void)
 	g_main_map_unload_requested = true;
 	g_main_map_change_pending = true;
 	g_main_map_change_request_time = GetTickCount();
-	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == _session_manager_in_game || g_session_lifecycle_state.state == _session_manager_in_match))
+	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == _session_manager_state_in_game ||
+		g_session_lifecycle_state.state == _session_manager_state_in_match))
 	{
 		network_session_manager_reset();
 	}
@@ -142,10 +121,10 @@ void main_request_map_unload(void)
 // @retail 0x12bf40
 void main_finish_background_work(void)
 {
-	if (g_cache_copy_globals.state && g_cache_copy_globals.state < _cache_copy_state_cleanup)
+	if (g_cache_copy_globals.state && g_cache_copy_globals.state < _cache_copy_state_clean_up)
 	{
-		g_cache_copy_globals.result = _cache_copy_result_cancelled;
-		g_cache_copy_globals.state = _cache_copy_state_cleanup;
+		g_cache_copy_globals.result = _cache_copy_result_stopped;
+		g_cache_copy_globals.state = _cache_copy_state_clean_up;
 	}
 	async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
 }
@@ -167,7 +146,7 @@ void main_request_checkpoint_save(void)
 		hud_messages_clear_all();
 		if (((s_hud_globals_save_view *)g_hud_tag_settings)->save_sound != NONE)
 			sound_play_nonspatial(1.0f, ((s_hud_globals_save_view *)g_hud_tag_settings)->save_sound);
-		for (long local_player_index = 0; local_player_index < k_local_player_count; local_player_index++)
+		for (long local_player_index = 0; local_player_index < k_local_player_limit; local_player_index++)
 		{
 			if (local_player_is_active(local_player_index))
 				main_print_message(local_player_index, _hud_string_checkpoint_saving);
@@ -192,7 +171,7 @@ void main_ask_to_change_bsp(short bsp_index)
 				if (g_current_game->game_type == _game_state_campaign)
 				{
 					hud_messages_clear_all();
-					main_print_message(local_player_first_index(), 0xf0006a3);
+					main_print_message(local_player_first_index(), _hud_string_bsp_switch_finished);
 				}
 			}
 		}
@@ -234,7 +213,7 @@ void main_perform_checkpoint_save(void)
 	if (g_current_game->game_type == _game_state_campaign)
 	{
 		hud_messages_clear_all();
-		for (long local_player_index = 0; local_player_index < k_local_player_count; local_player_index++)
+		for (long local_player_index = 0; local_player_index < k_local_player_limit; local_player_index++)
 		{
 			if (local_player_is_active(local_player_index))
 				main_print_message(local_player_index, _hud_string_checkpoint_saved);

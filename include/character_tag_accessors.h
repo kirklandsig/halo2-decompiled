@@ -18,6 +18,24 @@ struct s_character_block
 };
 CHECK_SIZE(s_character_block, 8);
 
+// The general settings can mark a character as flying regardless of its current physics mode.
+enum { k_character_flying_flag = 2 };
+
+// The path search uses radius for clearance and arrival_radius to stop at the goal.
+struct s_character_movement_view
+{
+	byte flags;
+	byte unknown01[3];
+	real radius;
+	real arrival_radius;
+	byte unknown0c[0x1a - 0xc];
+	short jump_height_class;
+};
+CHECK_SIZE(s_character_movement_view, 0x1c);
+CHECK_OFFSET(s_character_movement_view, radius, 4);
+CHECK_OFFSET(s_character_movement_view, arrival_radius, 8);
+CHECK_OFFSET(s_character_movement_view, jump_height_class, 0x1a);
+
 /* The limits for difficulty 3 also enter the average for difficulty 2. Times are in seconds. */
 struct s_character_vitality_settings
 {
@@ -91,10 +109,16 @@ struct s_player_stare_delays
 };
 CHECK_SIZE(s_player_stare_delays, 8);
 
-/* an element of the weapons block, keyed by the weapon's tag */
+enum { k_weapon_crouch_at_rest_flag = 2 };
+
+// Each entry in the weapons block is keyed by its weapon tag.
 struct s_character_weapon_settings
 {
-	byte flags_low;
+	union
+	{
+		byte flags_low;
+		struct { byte requires_stationary_fire : 1; };
+	};
 	byte unknown01[7];
 	long weapon_tag_index;
 	real maximum_firing_range;
@@ -116,7 +140,11 @@ struct s_character_weapon_settings
 	byte unknown48[0x58 - 0x48];
 	real death_fire_chance;
 	real death_fire_duration;
-	byte unknown60[0x8c - 0x60];
+	byte unknown60[0x7a - 0x60];
+	short special_type;
+	byte unknown7c[0x84 - 0x7c];
+	real special_damage_scale;
+	real special_projectile_error;
 	real minimum_ammunition_fraction;
 	real maximum_ammunition_fraction;
 	short minimum_rounds;
@@ -140,6 +168,9 @@ CHECK_OFFSET(s_character_weapon_settings, aim_minimum_fraction, 0x40);
 CHECK_OFFSET(s_character_weapon_settings, aim_maximum_fraction, 0x44);
 CHECK_OFFSET(s_character_weapon_settings, death_fire_chance, 0x58);
 CHECK_OFFSET(s_character_weapon_settings, death_fire_duration, 0x5c);
+CHECK_OFFSET(s_character_weapon_settings, special_type, 0x7a);
+CHECK_OFFSET(s_character_weapon_settings, special_damage_scale, 0x84);
+CHECK_OFFSET(s_character_weapon_settings, special_projectile_error, 0x88);
 CHECK_OFFSET(s_character_weapon_settings, minimum_ammunition_fraction, 0x8c);
 CHECK_OFFSET(s_character_weapon_settings, maximum_ammunition_fraction, 0x90);
 CHECK_OFFSET(s_character_weapon_settings, minimum_rounds, 0x94);
@@ -160,7 +191,8 @@ struct s_character_grenade_settings
 {
 	byte unknown00[4];
 	short grenade_type;
-	byte unknown06[0xc - 0x6];
+	short throw_setting; // NONE rules out a throw at a target, during retreat or at a last sighting.
+	byte unknown08[0xc - 0x8];
 	real enemy_radius;
 	byte unknown10[0x14 - 0x10];
 	real throw_speed;
@@ -175,6 +207,7 @@ struct s_character_grenade_settings
 	short maximum_count;
 	real discard_chance;
 };
+CHECK_OFFSET(s_character_grenade_settings, throw_setting, 6);
 CHECK_OFFSET(s_character_grenade_settings, enemy_radius, 0xc);
 CHECK_OFFSET(s_character_grenade_settings, throw_speed, 0x14);
 CHECK_OFFSET(s_character_grenade_settings, minimum_distance, 0x18);
@@ -295,11 +328,53 @@ void *__fastcall actor_get_character_evasion_settings(long actor_index);
 /* the settings for taking cover (block 5) */
 void *__fastcall actor_get_character_cover_settings(long actor_index);
 
+// The search draws its duration in seconds. Inspection uses the same block to score distances.
+struct s_character_tracking_settings
+{
+	union
+	{
+		dword flags;
+		byte low_flags;
+	};
+	real minimum_time;
+	real maximum_time;
+	real minimum_inspection_distance;
+	real full_score_distance;
+};
+CHECK_SIZE(s_character_tracking_settings, 0x14);
+CHECK_OFFSET(s_character_tracking_settings, minimum_inspection_distance, 0xc);
+
 /* the settings for tracking a target (block 7) */
 void *__fastcall actor_get_character_tracking_settings(long actor_index);
 
 /* the settings for searching (block 8) */
 void *__fastcall actor_get_character_search_settings(long actor_index);
+
+// Retreat triggers use the threat thresholds and loss chances. On foot the actor
+// can weave as it withdraws and switch weapons for the retreat animation.
+struct s_character_retreat_settings
+{
+	byte unknown00[4];
+	real shield_threshold;
+	real strength_gap_threshold;
+	real threat_threshold;
+	real proximity_threshold;
+	byte unknown14[0x2c - 0x14]; // Rally settings in actor_behavior_rally.cpp.
+	real leader_loss_chance;
+	real peer_loss_chance;
+	real repeated_loss_chance;
+	real weave_angle;
+	real weave_period_seconds;
+	real grenade_throw_chance;
+	byte unknown44[4];
+	long weapon_tag_index;
+};
+CHECK_SIZE(s_character_retreat_settings, 0x4c);
+CHECK_OFFSET(s_character_retreat_settings, leader_loss_chance, 0x2c);
+CHECK_OFFSET(s_character_retreat_settings, weave_angle, 0x38);
+CHECK_OFFSET(s_character_retreat_settings, weave_period_seconds, 0x3c);
+CHECK_OFFSET(s_character_retreat_settings, grenade_throw_chance, 0x40);
+CHECK_OFFSET(s_character_retreat_settings, weapon_tag_index, 0x48);
 
 /* the settings for retreat (block 6) */
 void *__fastcall actor_get_character_retreat_settings(long actor_index);

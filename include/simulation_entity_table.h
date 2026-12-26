@@ -11,6 +11,7 @@
 struct s_bitstream;
 struct s_simulation_entity;
 struct s_relevance_observers;
+struct s_replication_observer_set;
 
 /* What the size and the priority of an entity's update depend on: the parts of the state that wait to be
    sent, the time of the last send in milliseconds and the observers on the other machine. */
@@ -19,13 +20,6 @@ struct s_update_state
 	dword flags;
 	long time;
 	s_relevance_observers const *observers;
-};
-
-// Before synchronization only creations required for the join can be sent.
-struct s_update_observers
-{
-	byte unknown00[4];
-	bool unsynchronized;
 };
 
 // Creation delivers two blocks in order, creation data then state. An update delivers just the state.
@@ -49,8 +43,8 @@ public:
 	virtual dword get_update_mask() { return 0; }
 	virtual bool required_for_join(s_simulation_entity *entry) { return false; }
 	virtual void slot7() {}
-	virtual bool can_create_for_view(s_simulation_entity *entry, s_update_observers const *observers) { return false; }
-	virtual void estimate_creation_bits(s_simulation_entity *entry, s_update_observers const *observers, long *bits) {}
+	virtual bool can_create_for_view(s_simulation_entity *entry, s_replication_observer_set const *observers) { return false; }
+	virtual void estimate_creation_bits(s_simulation_entity *entry, s_replication_observer_set const *observers, long *bits) {}
 	virtual void describe_creation(s_simulation_entity *entry, long observers, long buffer_size, long buffer) {}
 	virtual void estimate_update_bits(s_simulation_entity *entry, s_update_state const *state, long *bits) {}
 	virtual void write_creation_data(long creation_size, void *creation_data, long observers, s_bitstream *stream) {}
@@ -115,12 +109,12 @@ struct c_simulation_entity_database
 	virtual bool write_creation(dword identifier, dword flags, long observers, s_bitstream *stream, long reserved_bits, dword *written_mask);
 	virtual long read_creation(long identifier, long *handler_index_out, dword *mask_out, long block_capacity, long *count, s_update_block *blocks, s_bitstream *stream);
 	virtual void create(dword identifier, long handler_index, long update_flags, long count, s_update_block *blocks);
-	virtual void creation_relevance(dword identifier, dword flags, s_update_observers const *observers, real *relevance, long *bits);
+	virtual void creation_relevance(dword identifier, dword flags, s_replication_observer_set const *observers, real *relevance, long *bits);
 	virtual void describe_creation(dword identifier, long observers, long buffer_size, long buffer);
 	virtual bool write_update(dword identifier, dword flags, long observers, s_bitstream *stream, long reserved_bits, dword *written_mask);
 	virtual long read_update(dword identifier, long *updated_flags_out, long block_capacity, long *count, s_update_block *blocks, s_bitstream *stream);
 	virtual void apply_update(dword identifier, long update_flags, long block_count, s_update_source const *source);
-	virtual void update_relevance(dword identifier, dword flags, long time, s_update_observers const *observers, real *relevance, long *bits);
+	virtual void update_relevance(dword identifier, dword flags, long time, s_replication_observer_set const *observers, real *relevance, long *bits);
 	virtual void deletion_relevance(dword identifier, long observers, real *relevance);
 	virtual void remove_from_game(dword identifier);
 	virtual void on_entity_replaced(long old_handle, long new_handle, long size, long data_address) {}
@@ -132,7 +126,7 @@ struct c_simulation_entity_database
 	bool busy;
 	byte unknown06[2];
 	long world;
-	union { long distribution; struct s_handle_peers *handle_table; };
+	union { long distribution; struct s_replication_entity_table *slot_table; };
 	struct { long count; c_simulation_entity_definition *handlers[1]; } *handlers;
 	s_simulation_entity entries[1 << k_entity_index_bits];
 

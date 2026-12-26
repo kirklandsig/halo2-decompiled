@@ -14,6 +14,7 @@ enum e_text_glyph
 	_text_glyph_straight_face = 0xe002,
 	_text_glyph_tongue_out = 0xe004,
 	_text_glyph_new_content = 0xe007,
+	_text_glyph_e008 = 0xe008,        /* no text of the code has it */
 	_text_glyph_a_button = 0xe100,
 	_text_glyph_b_button = 0xe101,
 	_text_glyph_x_button = 0xe102,

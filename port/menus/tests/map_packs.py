@@ -19,8 +19,8 @@ def map_pack_places():
         ("sizeof(s_map_package)", made.PATCH_BYTES), (PACKAGE % "header.checksum", made.SUM_AT),
         (PACKAGE % "kind", made.KIND_AT), (PACKAGE % "path", made.PATH_AT), (PACKAGE % "map_id", made.ID_AT),
         (PACKAGE % "names", made.NAMES_AT), (PACKAGE % "descriptions", made.TEXTS_AT),
-        (PACKAGE % "sort_order", made.ORDER_AT), (PACKAGE % "flags", made.FLAGS_AT),
-        (PACKAGE % "team_limits_by_mode", made.TEAMS_AT), (PACKAGE % "images", made.PICTURE_AT),
+        (PACKAGE % "display_order", made.ORDER_AT), (PACKAGE % "flags", made.FLAGS_AT),
+        (PACKAGE % "maximum_teams", made.TEAMS_AT), (PACKAGE % "picture", made.PICTURE_AT),
         (HEADER % "version", made.VERSION_AT), (HEADER % "size", made.LENGTH_AT),
         (HEADER % "build_version", made.BUILD_AT), (HEADER % "type", made.TYPE_AT),
         (COPY % "source_time", made.MADE_AT), (COPY % "dependency_times", made.NEEDED_AT)])

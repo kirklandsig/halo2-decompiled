@@ -14,7 +14,16 @@
 #include "widget_groups.h"
 #include "hud_message_display.h"
 
-typedef long (__stdcall *datum_step_proc)(s_record_pool *data, long datum_index);
+#define k_datum_index_mask 0xffff
+
+enum
+{
+	k_list_default_skin_index = 0,
+	k_list_focus_wraps_flag = 1 << 0,    /* s_list_definition::flags */
+	k_arrow_flash_updates = 5
+};
+
+typedef long (__stdcall *datum_step_proc)(s_record_pool *pool, long datum_index);
 
 /* The unused read of the child's type matches the original's code. */
 static inline c_ui_list_entry *list_item(c_ui_widget *widget)
@@ -76,10 +85,10 @@ long c_ui_item_list::get_skin_index()
 	{
 		return definition->skin_index;
 	}
-	return 0;
+	return k_list_default_skin_index;
 }
 
-/* A list without a definition uses skin zero. */
+/* index is an e_list_item_animation. A list without a definition uses skin zero. */
 // @retail 0x24bd3b
 void *c_ui_item_list::get_item_animation(long index)
 {
@@ -92,7 +101,7 @@ void *c_ui_item_list::get_item_animation(long index)
 	}
 	else
 	{
-		skin = ui_definition_get_skin(0);
+		skin = ui_definition_get_skin(k_list_default_skin_index);
 	}
 	return skin->item_animations + index * (long)sizeof(s_list_item_animation);
 }
@@ -139,7 +148,7 @@ void *c_ui_item_list::list_widget_get_datum(long datum)
 	void *result;
 	if (data && datum != NONE)
 	{
-		result = data->data + (datum & 0xffff) * data->size;
+		result = data->data + (datum & k_datum_index_mask) * data->size;
 	}
 	else
 	{
@@ -210,18 +219,18 @@ c_ui_widget *c_ui_item_list::find_item(long datum)
 
 /* Both wrapping steps return NONE if wrapping would select the same record again. */
 // @retail 0x24c6b7
-long __stdcall datum_next_wrapping(s_record_pool *data, long datum_index)
+long __stdcall datum_next_wrapping(s_record_pool *pool, long datum_index)
 {
 	long result;
 
-	if (data)
+	if (pool)
 	{
-		result = record_pool_next_used(data, datum_index);
+		result = record_pool_next_used(pool, datum_index);
 		if (result != NONE)
 		{
 			return result;
 		}
-		result = record_pool_next_used(data, NONE);
+		result = record_pool_next_used(pool, NONE);
 		if (result != datum_index)
 		{
 			return result;
@@ -232,17 +241,17 @@ long __stdcall datum_next_wrapping(s_record_pool *data, long datum_index)
 
 /* To wrap past the first record, the list scans forward to the last occupied slot. */
 // @retail 0x24c6e2
-long __stdcall datum_previous_wrapping(s_record_pool *data, long datum_index)
+long __stdcall datum_previous_wrapping(s_record_pool *pool, long datum_index)
 {
 	long result;
 
-	if (data)
+	if (pool)
 	{
-		result = record_pool_previous_used(data, datum_index);
+		result = record_pool_previous_used(pool, datum_index);
 		if (result == NONE)
 		{
 			long index = result;
-			while ((index = record_pool_next_used(data, index)) != NONE)
+			while ((index = record_pool_next_used(pool, index)) != NONE)
 			{
 				result = index;
 			}
@@ -261,23 +270,23 @@ long __stdcall datum_previous_wrapping(s_record_pool *data, long datum_index)
 
 /* Without wrapping, both directions stop at NONE so the remaining widgets stay empty. */
 // @retail 0x24c71e
-long __stdcall datum_next(s_record_pool *data, long datum_index)
+long __stdcall datum_next(s_record_pool *pool, long datum_index)
 {
-	if (data && datum_index != NONE)
+	if (pool && datum_index != NONE)
 	{
-		return record_pool_next_used(data, datum_index);
+		return record_pool_next_used(pool, datum_index);
 	}
 	return NONE;
 }
 
 // @retail 0x24c73e
-long __stdcall datum_previous(s_record_pool *data, long datum_index)
+long __stdcall datum_previous(s_record_pool *pool, long datum_index)
 {
 	long result = NONE;
 
-	if (data && datum_index != NONE)
+	if (pool && datum_index != NONE)
 	{
-		result = record_pool_previous_used(data, datum_index);
+		result = record_pool_previous_used(pool, datum_index);
 	}
 	return result;
 }
@@ -286,9 +295,6 @@ static inline c_ui_widget *list_item_step(c_ui_widget *item, long step)
 {
 	return step >= 0 ? item->next : item->previous;
 }
-
-/* the updates for which a scroll arrow stays bright after a move */
-enum { k_arrow_flash_updates = 5 };
 
 /* A negative direction moves up. Zero or a positive direction moves down.
    At the ends, can_wrap_focus lets focus jump between widgets. The separate wraps flag
@@ -301,12 +307,12 @@ void list_move_selection(c_widget *widget, char direction)
 
 	if (focused)
 	{
-		long old_datum = list->get_focused_datum();
-		bool moved = false;
-		bool blocked = false;
+		long previous_datum = list->get_focused_datum();
+		bool focus_moved = false;
+		bool empty_row_blocks_move = false;
 		long step = direction ? (direction >= 0 ? 1 : -1) : 0;
 
-		/* moves the focus to the row below, or to the first one past the end of a list that wraps */
+		// Moving down can wrap at an empty row or at the end of the pool.
 		if (step >= 0)
 		{
 			c_ui_widget *next = focused->next;
@@ -321,18 +327,18 @@ void list_move_selection(c_widget *widget, char direction)
 						if (((c_ui_list_entry *)focused)->has_record())
 						{
 							list->focus_first_child(focused);
-							moved = true;
+							focus_moved = true;
 						}
 					}
 					else
 					{
-						blocked = true;
+						empty_row_blocks_move = true;
 					}
 				}
 				else
 				{
 					list->focus_first_child(list_item_step(focused, step));
-					moved = true;
+					focus_moved = true;
 				}
 			}
 			else
@@ -344,27 +350,27 @@ void list_move_selection(c_widget *widget, char direction)
 					focused = list->child;
 					list->focus_first_child(focused);
 					list_assign_initial_records(widget);
-					moved = true;
+					focus_moved = true;
 				}
 			}
 			list->up_arrow_flash_ticks = 0;
 			list->down_arrow_flash_ticks = k_arrow_flash_updates;
 		}
-		/* the same upwards */
 		else
 		{
+			// An empty row above blocks the move. Only the first row can wrap upward.
 			c_ui_widget *previous = focused->previous;
 
 			if (previous)
 			{
 				if (previous->type == _ui_widget_list_row && !((c_ui_list_entry *)previous)->has_record())
 				{
-					blocked = true;
+					empty_row_blocks_move = true;
 				}
 				else
 				{
 					list->focus_first_child(list_item_step(focused, step));
-					moved = true;
+					focus_moved = true;
 				}
 			}
 			else
@@ -373,12 +379,12 @@ void list_move_selection(c_widget *widget, char direction)
 
 				if (datum != NONE && record_pool_previous_used(list->data, datum) == NONE && list->can_wrap_focus)
 				{
-					long count = list->count_filled_items();
+					long filled_count = list->count_filled_items();
 
-					if (count > 0)
+					if (filled_count > 0)
 					{
-						/* Upward wrapping starts at the last filled row. */
-						focused = list->get_child(count - 1);
+						// Refill backward from the last record so the last filled row keeps focus.
+						focused = list->get_child(filled_count - 1);
 						list->focus_first_child(focused);
 						datum = data_last_index(list->data);
 						if (datum != NONE)
@@ -393,45 +399,47 @@ void list_move_selection(c_widget *widget, char direction)
 								datum = record_pool_previous_used(list->data, datum);
 							} while (datum != NONE);
 						}
-						moved = true;
+						focus_moved = true;
 					}
 				}
 			}
 			list->down_arrow_flash_ticks = 0;
 			list->up_arrow_flash_ticks = k_arrow_flash_updates;
 		}
-		/* no row to move to: the records move instead */
-		if (!moved && !blocked)
+
+		// At a widget boundary, scroll the records under the focus if the pool permits it.
+		if (!focus_moved && !empty_row_blocks_move)
 		{
-			datum_step_proc step_proc;
+			datum_step_proc step_record;
 
 			if (list->wraps)
 			{
-				step_proc = step >= 0 ? datum_next_wrapping : datum_previous_wrapping;
+				step_record = step >= 0 ? datum_next_wrapping : datum_previous_wrapping;
 			}
 			else
 			{
-				step_proc = step >= 0 ? datum_next : datum_previous;
+				step_record = step >= 0 ? datum_next : datum_previous;
 			}
-			bool at_end = list->wraps ? false : step_proc(list->data, list_item(focused)->datum_index) == NONE;
+			bool at_end = list->wraps ? false : step_record(list->data, list_item(focused)->datum_index) == NONE;
 
 			if (!at_end)
 			{
 				for (c_ui_widget *item = list->child; item; item = item->next)
 				{
 					c_ui_list_entry *entry = list_item(item);
-					entry->datum_index = step_proc(list->data, entry->datum_index);
+					entry->datum_index = step_record(list->data, entry->datum_index);
 				}
 			}
 		}
+
 		c_ui_widget *selected = list->get_focused_item();
 
-		/* Handlers can receive the same record again. Only a change plays the sound. */
+		// A handler can change the selection. Check the focused record again before playing the sound.
 		list_notify_focus(selected, widget);
 		{
 			long datum = list->get_focused_datum();
 
-			if (datum != NONE && datum != old_datum)
+			if (datum != NONE && datum != previous_datum)
 			{
 				ui_play_sound(_ui_sound_move_focus);
 			}
@@ -444,24 +452,27 @@ void list_move_selection(c_widget *widget, char direction)
 void c_ui_item_list::assign_items(long datum)
 {
 	c_ui_widget *focused = get_focused_item();
-	datum_step_proc next = wraps ? datum_next_wrapping : datum_next;
-	datum_step_proc previous = wraps ? datum_previous_wrapping : datum_previous;
+	datum_step_proc next_record = wraps ? datum_next_wrapping : datum_next;
+	datum_step_proc previous_record = wraps ? datum_previous_wrapping : datum_previous;
 
 	if (focused)
 	{
 		c_ui_widget *widget;
-		long value;
+		long neighbor_datum;
 
 		list_item(focused)->datum_index = datum;
-		value = datum;
-		for (widget = focused->next; value = next(data, value), widget; widget = widget->next)
+		// The step runs even on the final test, after the last widget on each side.
+		neighbor_datum = datum;
+		for (widget = focused->next;
+			neighbor_datum = next_record(data, neighbor_datum), widget; widget = widget->next)
 		{
-			list_item(widget)->datum_index = value;
+			list_item(widget)->datum_index = neighbor_datum;
 		}
-		value = datum;
-		for (widget = focused->previous; value = previous(data, value), widget; widget = widget->previous)
+		neighbor_datum = datum;
+		for (widget = focused->previous;
+			neighbor_datum = previous_record(data, neighbor_datum), widget; widget = widget->previous)
 		{
-			list_item(widget)->datum_index = value;
+			list_item(widget)->datum_index = neighbor_datum;
 		}
 
 		if (notify_screen)
@@ -489,22 +500,22 @@ void c_ui_item_list::select_datum(long datum)
 
 	if (!item)
 	{
-		long count = child_count();
-		s_record_pool *items = data;
-		long datum_count = items ? items->actual_count : 0;
+		long row_count = child_count();
+		s_record_pool *pool = data;
+		long datum_count = pool ? pool->actual_count : 0;
 
-		if (datum_count <= count)
+		if (datum_count <= row_count)
 		{
 			return;
 		}
 
-		long datum_index = record_pool_next_used(items, NONE);
-		long index = 0;
-		for (; datum_index != NONE; datum_index = record_pool_next_used(items, datum_index), index++)
+		long datum_index = record_pool_next_used(pool, NONE);
+		long ordinal = 0;
+		for (; datum_index != NONE; datum_index = record_pool_next_used(pool, datum_index), ordinal++)
 		{
 			if (datum_index == datum)
 			{
-				item = get_child(index <= count - 1 ? index : count - 1);
+				item = get_child(ordinal <= row_count - 1 ? ordinal : row_count - 1);
 				break;
 			}
 		}
@@ -521,12 +532,13 @@ void c_ui_item_list::select_datum(long datum)
 // @retail 0x24c591
 void c_ui_item_list::select_item(short item)
 {
-	s_record_pool *items = data;
+	s_record_pool *pool = data;
 	long datum_index;
 
-	for (datum_index = record_pool_next_used(items, NONE); datum_index != NONE; datum_index = record_pool_next_used(items, datum_index))
+	for (datum_index = record_pool_next_used(pool, NONE); datum_index != NONE;
+		datum_index = record_pool_next_used(pool, datum_index))
 	{
-		if ((datum_index & 0xffff) == item)
+		if ((datum_index & k_datum_index_mask) == item)
 		{
 			break;
 		}
@@ -539,7 +551,8 @@ void c_ui_item_list::select_item(short item)
 
 /* The table maps each item value to a screen string. A missing entry leaves the label unchanged. */
 // @retail 0x24c75c
-bool list_item_set_table_text(c_ui_item_list *list, c_ui_widget *item, s_list_item_text *table, long text_index, long count)
+bool list_item_set_table_text(c_ui_item_list *list, c_ui_widget *item, s_list_item_text *table,
+	long text_index, long count)
 {
 	bool result = false;
 
@@ -548,13 +561,14 @@ bool list_item_set_table_text(c_ui_item_list *list, c_ui_widget *item, s_list_it
 		c_label_widget_base *text = (c_label_widget_base *)item->find_text(text_index);
 		if (text)
 		{
-			s_list_item_datum *datum = (s_list_item_datum *)record_pool_lookup(list->data, ((c_ui_list_entry *)item)->datum_index);
+			s_list_item_datum *datum = (s_list_item_datum *)record_pool_lookup(
+				list->data, ((c_ui_list_entry *)item)->datum_index);
 			if (datum)
 			{
-				short value = datum->item;
+				short item_value = datum->item;
 				for (long i = 0; i < count; i++)
 				{
-					if (table[i].item == value)
+					if (table[i].item == item_value)
 					{
 						text->widget_text_set_from_screen(table[i].string_handle);
 						result = true;
@@ -597,9 +611,6 @@ void list_remove_item(c_ui_item_list *list, c_ui_widget *item)
 	}
 }
 
-/* s_list_definition::flags */
-enum { k_list_focus_wraps_flag = 1 << 0 };
-
 /* The list stacks rows using the height of each row's children. With remove_extra set, the list drops widgets beyond
    the defined row count or all widgets if there is no definition. */
 // @retail 0x24bc12
@@ -608,6 +619,7 @@ void list_layout_items(c_ui_item_list *list, bool remove_extra)
 	s_list_definition *definition;
 	c_ui_widget *item;
 
+	// Read the wrapping and animation settings before creating the contents of each row.
 	list->attach_items();
 	definition = list->get_list_definition();
 	item = list->child;
@@ -623,6 +635,7 @@ void list_layout_items(c_ui_item_list *list, bool remove_extra)
 		s_widget_bounds bounds;
 		long i;
 
+		// Place the next row below the children of the current one.
 		point = *(s_widget_point const *)&definition->x;
 		for (i = 0; i < definition->item_count && item; i++)
 		{
@@ -637,12 +650,15 @@ void list_layout_items(c_ui_item_list *list, bool remove_extra)
 			width = child_extents.right - child_extents.left;
 			item = item->next;
 		}
+
+		// The list bounds use the last row's dimensions for every row.
 		bounds.left = point.x;
 		bounds.right = point.x + width;
 		bounds.top = point.y;
 		bounds.bottom = (short)(i * height) + point.y;
 		list->bounds = bounds;
 	}
+
 	if (remove_extra)
 	{
 		while (item)
@@ -666,7 +682,6 @@ void list_detach_children(c_ui_item_list *list)
 	}
 }
 
-/* The list uses this test to tell whether an item has focus. */
 // @retail 0x24c3f8
 bool c_ui_item_list::focus_is_on_item(c_ui_widget *item)
 {
@@ -751,7 +766,7 @@ bool list_has_items_below(c_widget *widget)
 
 	if (list->child && list->data)
 	{
-		s_record_pool *data = list->data;
+		s_record_pool *pool = list->data;
 		c_ui_widget *last = list->child;
 
 		while (last->next)
@@ -761,7 +776,7 @@ bool list_has_items_below(c_widget *widget)
 
 		long datum = list_item(last)->datum_index;
 
-		if (datum != NONE && record_pool_next_used(data, datum) != NONE)
+		if (datum != NONE && record_pool_next_used(pool, datum) != NONE)
 		{
 			result = true;
 		}

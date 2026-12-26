@@ -2,47 +2,50 @@
 
 #include "base_definitions.h"
 #include "ring_buffer_and_page_heap.h"
+#include "ring_buffer_record.h"
 #include <string.h>
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-struct s_ring_buffer
-{
-	void write_wrapped(long count, long offset, const void *src);
-	void read_wrapped(long offset, long count, void *dst);
-	long write(long count, const void *src);
+#define k_page_heap_page_shift 12
+#define k_page_heap_page_size 0x1000
+#define k_page_heap_page_mask 0xfff
 
-	long size;
-	byte *data;
-	long start;
-	long used;
+enum
+{
+	k_page_heap_align_8k_mask = 0x1fff,
+	k_page_heap_align_16k_mask = 0x3fff,
+	k_page_heap_align_32k_mask = 0x7fff,
+	k_page_heap_align_64k_mask = 0xffff
 };
 
+// Copies count bytes into the ring buffer at offset, wrapping to the start if needed.
 // @retail 0x1a1940
-void s_ring_buffer::write_wrapped(long count, long offset, const void *src)
+void s_ring_buffer::write_wrapped(long count, long offset, const void *source)
 {
-	long first = size - offset > count ? count : size - offset;
-	long wrapped_count = count - first;
-	if (first > 0)
-		memcpy(data + offset, src, first);
+	long first_count = size - offset > count ? count : size - offset;
+	long wrapped_count = count - first_count;
+	if (first_count > 0)
+		memcpy(data + offset, source, first_count);
 	if (wrapped_count > 0)
-		memcpy(data, (const byte *)src + first, wrapped_count);
+		memcpy(data, (const byte *)source + first_count, wrapped_count);
 }
 
+// Copies count bytes out of the ring buffer from offset, wrapping to the start if needed.
 // @retail 0x1a19a0
-void s_ring_buffer::read_wrapped(long offset, long count, void *dst)
+void s_ring_buffer::read_wrapped(long offset, long count, void *destination)
 {
-	long first = size - offset > count ? count : size - offset;
-	long wrapped_count = count - first;
-	if (first > 0)
-		memcpy(dst, data + offset, first);
+	long first_count = size - offset > count ? count : size - offset;
+	long wrapped_count = count - first_count;
+	if (first_count > 0)
+		memcpy(destination, data + offset, first_count);
 	if (wrapped_count > 0)
-		memcpy((byte *)dst + first, data, wrapped_count);
+		memcpy((byte *)destination + first_count, data, wrapped_count);
 }
 
 // Returns the starting offset of the appended block, or NONE if it does not fit.
 // @retail 0x1a1900
-long s_ring_buffer::write(long count, const void *src)
+long s_ring_buffer::write(long count, const void *source)
 {
 	long result = NONE;
 
@@ -50,27 +53,28 @@ long s_ring_buffer::write(long count, const void *src)
 	{
 		result = (start + used) % size;
 		if (count > 0)
-			write_wrapped(count, result, src);
+			write_wrapped(count, result, source);
 		used += count;
 	}
 	return result;
 }
 
+// Marks the pages covering [address, address + size) as free and updates the used page count.
 // @retail 0x1a1a00
 void c_page_heap::free_pages(byte *address, long size, long unused)
 {
 	long offset = address - base;
-	long start = offset / 0x1000;
-	long end = (offset + size + 0xfff) / 0x1000;
-	for (long page = start; page < end; page++)
+	long start_page = offset / k_page_heap_page_size;
+	long end_page = (offset + size + k_page_heap_page_mask) / k_page_heap_page_size;
+	for (long page = start_page; page < end_page; page++)
 		bits[page >> 5] &= ~(1 << (page & 0x1f));
-	*used_pages += start - end;
+	*used_pages += start_page - end_page;
 }
 
 // @retail 0x1a1a80
 long c_page_heap::get_page_size()
 {
-	return 0x1000;
+	return k_page_heap_page_size;
 }
 
 // The mask is one less than the alignment in bytes. Only powers of two from 4 KiB to 64 KiB work.
@@ -78,48 +82,59 @@ long c_page_heap::get_page_size()
 void *c_page_heap::allocate_pages(long alignment_mask, long size, long unused)
 {
 	void *result = NULL;
-	long shift;
+	long page_alignment_shift;
 
 	switch (alignment_mask)
 	{
-	case 0xfff: shift = 0; break;
-	case 0x1fff: shift = 1; break;
-	case 0x3fff: shift = 2; break;
-	case 0x7fff: shift = 3; break;
-	case 0xffff: shift = 4; break;
-	default: goto return_result;
+	case k_page_heap_page_mask:
+		page_alignment_shift = 0;
+		break;
+	case k_page_heap_align_8k_mask:
+		page_alignment_shift = 1;
+		break;
+	case k_page_heap_align_16k_mask:
+		page_alignment_shift = 2;
+		break;
+	case k_page_heap_align_32k_mask:
+		page_alignment_shift = 3;
+		break;
+	case k_page_heap_align_64k_mask:
+		page_alignment_shift = 4;
+		break;
+	default:
+		goto return_result;
 	}
-	long pages = (size + 0xfff) / 0x1000;
-	long step_mask = (1 << (shift + 12)) - 1;
-	long index = ((((long)base + step_mask) & ~step_mask) - (long)base) / 0x1000;
-	long first = index;
-	long end = index + pages;
-	while (end <= page_count)
+	long pages = (size + k_page_heap_page_mask) / k_page_heap_page_size;
+	long step_mask = (1 << (page_alignment_shift + k_page_heap_page_shift)) - 1;
+	long index = ((((long)base + step_mask) & ~step_mask) - (long)base) / k_page_heap_page_size;
+	long first_aligned_page = index;
+	long run_end = index + pages;
+	while (run_end <= page_count)
 	{
 		bool free_run = true;
-		long checked = index;
+		long next_candidate = index;
 		long page = index;
-		while (page < end && free_run)
+		while (page < run_end && free_run)
 		{
 			free_run = !(bits[page >> 5] & (1 << (page & 0x1f)));
 			page++;
-			checked++;
+			next_candidate++;
 		}
 		if (free_run)
 			break;
-		if (index + 1 <= checked)
-			index = checked;
+		if (index + 1 <= next_candidate)
+			index = next_candidate;
 		else
 			index++;
-		alignment_mask = (1 << shift) - 1;
-		index = first + ((index - first + alignment_mask) & ~alignment_mask);
-		end = index + pages;
+		alignment_mask = (1 << page_alignment_shift) - 1;
+		index = first_aligned_page + ((index - first_aligned_page + alignment_mask) & ~alignment_mask);
+		run_end = index + pages;
 	}
 	if (index + pages <= page_count)
 	{
-		for (long p = index; p < index + pages; p++)
-			bits[p >> 5] |= 1 << (p & 0x1f);
-		result = base + (index << 12);
+		for (long allocated_page = index; allocated_page < index + pages; allocated_page++)
+			bits[allocated_page >> 5] |= 1 << (allocated_page & 0x1f);
+		result = base + (index << k_page_heap_page_shift);
 		*used_pages += pages;
 	}
 return_result:

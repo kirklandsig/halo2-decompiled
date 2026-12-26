@@ -18,6 +18,9 @@
 
 void sound_system_update_while_waiting(void);
 
+/* The generation that the first cache gets. The original gives no reason for the number. */
+enum { k_first_cache_generation = 123 };
+
 s_saved_game_storage_globals g_saved_game_storage_globals;
 
 s_saved_game_initialization_state g_saved_game_storage_initialization;
@@ -38,7 +41,7 @@ void saved_game_storage_initialize(void)
 	g_saved_game_storage_globals.file_lock.free = true;
 	g_saved_game_storage_globals.refresh_flags = k_saved_game_refresh_all_flags;
 	g_saved_game_storage_globals.type_names_index = NONE;
-	g_saved_game_storage_globals.next_cache_generation = 123;
+	g_saved_game_storage_globals.next_cache_generation = k_first_cache_generation;
 	g_saved_game_storage_globals.is_memory_active = false;
 	g_saved_game_storage_globals.language = get_current_language();
 }
@@ -115,7 +118,7 @@ const char *saved_game_type_get_storage_name(long type)
 		"playlist"
 	};
 
-	if (type >= _saved_game_type_profile && type < sizeof(names) / sizeof(names[0]))
+	if (type >= _saved_game_type_profile && type < NUMBEROF(names))
 	{
 		name = names[type];
 	}
@@ -133,7 +136,7 @@ long saved_game_type_get_name_id(long type)
 		_saved_game_label_oddball, _saved_game_label_juggernaut, _saved_game_label_headhunter, _saved_game_label_capture_the_flag,
 		_saved_game_label_assault, _saved_game_label_territories, _saved_game_label_playlist
 	};
-	if (type >= _saved_game_type_profile && type < sizeof(name_ids) / sizeof(name_ids[0]))
+	if (type >= _saved_game_type_profile && type < NUMBEROF(name_ids))
 		name_id = name_ids[type];
 	return name_id;
 }
@@ -458,7 +461,7 @@ wchar_t const *saved_game_type_get_profile_name(long language)
 		return L"\xd504\xb85c\xd544";
 	case _language_chinese:
 		return L"\x8a2d\x5b9a\x6a94";
-	case k_language_other:
+	case _language_portuguese:
 		return L"Profile";
 	default:
 		return L"Profile";
@@ -484,7 +487,7 @@ wchar_t const *saved_game_type_get_slayer_name(long language)
 		return L"Slayer";
 	case _language_korean:
 		return L"Slayer";
-	case k_language_other:
+	case _language_portuguese:
 		return L"Slayer";
 	default:
 		return L"Slayer";
@@ -510,7 +513,7 @@ wchar_t const *saved_game_type_get_king_of_the_hill_name(long language)
 		return L"King of the Hill";
 	case _language_korean:
 		return L"King of the Hill";
-	case k_language_other:
+	case _language_portuguese:
 		return L"King of the Hill";
 	default:
 		return L"King of the Hill";
@@ -536,7 +539,7 @@ wchar_t const *saved_game_type_get_race_name(long language)
 		return L"Race";
 	case _language_korean:
 		return L"Race";
-	case k_language_other:
+	case _language_portuguese:
 		return L"Race";
 	default:
 		return L"Race";
@@ -562,7 +565,7 @@ wchar_t const *saved_game_type_get_oddball_name(long language)
 		return L"Oddball";
 	case _language_korean:
 		return L"Oddball";
-	case k_language_other:
+	case _language_portuguese:
 		return L"Oddball";
 	default:
 		return L"Oddball";
@@ -588,7 +591,7 @@ wchar_t const *saved_game_type_get_juggernaut_name(long language)
 		return L"Juggernaut";
 	case _language_korean:
 		return L"Juggernaut";
-	case k_language_other:
+	case _language_portuguese:
 		return L"Juggernaut";
 	default:
 		return L"Juggernaut";
@@ -614,7 +617,7 @@ wchar_t const *saved_game_type_get_headhunter_name(long language)
 		return L"Headhunter";
 	case _language_korean:
 		return L"Headhunter";
-	case k_language_other:
+	case _language_portuguese:
 		return L"Headhunter";
 	default:
 		return L"Headhunter";
@@ -640,7 +643,7 @@ wchar_t const *saved_game_type_get_capture_the_flag_name(long language)
 		return L"Capture the Flag";
 	case _language_korean:
 		return L"Capture the Flag";
-	case k_language_other:
+	case _language_portuguese:
 		return L"Capture the Flag";
 	default:
 		return L"Capture the Flag";
@@ -666,7 +669,7 @@ wchar_t const *saved_game_type_get_assault_name(long language)
 		return L"Assault";
 	case _language_korean:
 		return L"Assault";
-	case k_language_other:
+	case _language_portuguese:
 		return L"Assault";
 	default:
 		return L"Assault";
@@ -692,7 +695,7 @@ wchar_t const *saved_game_type_get_territories_name(long language)
 		return L"Territories";
 	case _language_korean:
 		return L"Territories";
-	case k_language_other:
+	case _language_portuguese:
 		return L"Territories";
 	default:
 		return L"Territories";
@@ -718,7 +721,7 @@ wchar_t const *saved_game_type_get_playlist_name(long language)
 		return L"\xac8c\xc784 \xbaa9\xb85d";
 	case _language_chinese:
 		return L"\x904a\x6232\x6e05\x55ae";
-	case k_language_other:
+	case _language_portuguese:
 		return L"Playlist";
 	default:
 		return L"Playlist";
@@ -738,7 +741,7 @@ wchar_t const *saved_game_storage_get_default_profile_name(long language)
 	case _language_italian: return L"Predefinito";
 	case _language_chinese: return L"\x9810\x8a2d";
 	case _language_korean: return L"Default";
-	case k_language_other: return L"Default";
+	case _language_portuguese: return L"Default";
 	default: return L"Default";
 	}
 }

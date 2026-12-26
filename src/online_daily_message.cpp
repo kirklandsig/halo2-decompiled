@@ -1,12 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
 /* The message of the day: it is downloaded at logon, unpacked, and kept in n:\message_of_the_day.dat, from
-   where the menus read it. The file holds the message (0x200 bytes) and then a list of up to 32 lines, both
-   in the game language. */
+   where the menus read it. The file holds the message and then a list of lines, both in the game language. */
 
 #include "base_definitions.h"
+#include "languages.h"
 #include "files.h"
 #include <string.h>
+#include <stddef.h>
 #include "pending_messages.h"
+#include "language.h"
 #include "online_daily_message.h"
 #include "file_search.h"
 #include "name_buffer.h"
@@ -15,14 +17,46 @@
 #include "timing_counters_and_fixups.h"
 #include "zlib_block_compress.h"
 #include "zlib_block_decompress.h"
+#include "texture_cache_allocation_retry.h"
+#include "globals.h"
+#include "online_storage.h"
 
-/* Bit 1 of the request flags lets the menus try the saved file even if the download failed. */
-struct s_message_of_the_day_definition;
-extern s_message_of_the_day_definition g_message_of_the_day_definition;
-s_pending_message_header g_online_daily_message_request =
+enum
 {
-	(dword)&g_message_of_the_day_definition, 0, 0, 4, 0, 0, NONE,
-	{NONE, NONE, 0}, NONE, 0, 0, 0x8000
+	k_daily_message_length = 256,
+	k_daily_message_maximum_lines = 32,
+	k_daily_message_version = 1,
+	k_daily_message_request_capacity = 0x8000
+};
+
+/* one text, with the zero at the end */
+struct s_name_buffer
+{
+	wchar_t name[k_daily_message_length];
+};
+
+/* the list of lines behind the message */
+struct s_name_list
+{
+	long count;
+	s_name_buffer names[k_daily_message_maximum_lines];
+};
+
+/* The downloaded data, unpacked. */
+struct s_daily_message_data
+{
+	s_name_buffer messages[k_language_count];
+	s_name_list lines[k_language_count];
+};
+CHECK_SIZE(s_daily_message_data, 0x25224);
+
+/* The menus may read the saved file even if a download has failed. */
+extern s_online_file_definition g_message_of_the_day_definition;
+s_pending_request g_online_daily_message_request =
+{
+	&g_message_of_the_day_definition, 0, 0, _pending_request_kind_borrowed_buffer, _pending_request_state_idle, 0, 0,
+	NONE,
+	{NONE, NONE, 0}, NONE, 0, 0, k_daily_message_request_capacity
 };
 char const *g_message_of_the_day_filename = "message_of_the_day.dat";
 
@@ -35,10 +69,10 @@ static inline void file_ref_clear(s_file_location *reference)
 
 static inline void file_ref_set_name(s_file_location *reference, char const *name)
 {
-	if (reference->flags & 1)
+	if (reference->flags & _file_reference_flag_is_file)
 		file_path_string_cut_last_part(reference->path);
 	file_path_append_name(reference->path, name);
-	reference->flags |= 1;
+	reference->flags |= _file_reference_flag_is_file;
 }
 
 // Gives the file that the message is kept in.
@@ -54,15 +88,14 @@ void message_of_the_day_get_file(s_file_location *file)
 // @retail 0x8ca50
 bool message_of_the_day_available(void)
 {
-	if (g_online_daily_message_request.kind != 0 && (g_online_daily_message_request.flags & 2))
+	if (g_online_daily_message_request.kind != _pending_request_kind_none &&
+		(g_online_daily_message_request.flags & _pending_request_has_data_flag))
 		return true;
 	return false;
 }
 
-#include "language.h"
-
-// Saves the text in the game language, using the console setting if the language is unset. The messages
-// (nine of 0x200 bytes each) precede the nine lists (0x4004 bytes each). A failed write deletes the file.
+// Saves the text in the game language, using the console setting if the language is unset. messages is an
+// s_daily_message_data. A failed write deletes the file.
 // @retail 0x8c900
 bool __stdcall message_of_the_day_save(const byte *messages)
 {
@@ -72,16 +105,17 @@ bool __stdcall message_of_the_day_save(const byte *messages)
 	if (file_ref_create_on_disk(&file))
 	{
 		dword error;
-		if (file_ref_open(&file, 2, &error))
+		if (file_ref_open(&file, _file_open_flag_write, &error))
 		{
 			if (g_game_language == NONE)
 			{
 				g_game_language = language_from_console_setting(XGetLanguage());
 			}
-			const byte *localized_message = messages + g_game_language * 0x200;
+			const byte *localized_message = messages + g_game_language * (long)sizeof(s_name_buffer);
 			long language = g_game_language;
-			if (file_ref_write(&file, 0x200, localized_message) &&
-				file_ref_write(&file, 0x4004, messages + 0x1200 + language * 0x4004))
+			if (file_ref_write(&file, sizeof(s_name_buffer), localized_message) &&
+				file_ref_write(&file, sizeof(s_name_list), messages + (long)offsetof(s_daily_message_data,
+					lines) + language * (long)sizeof(s_name_list)))
 				result = true;
 			if (CloseHandle(file.handle))
 			{
@@ -100,31 +134,16 @@ bool __stdcall message_of_the_day_save(const byte *messages)
 	return result;
 }
 
-#include "globals.h"
-
-/* one text of up to 255 characters */
-struct s_name_buffer
-{
-	wchar_t name[256];
-};
-
-/* the list of lines behind the message */
-struct s_name_list
-{
-	long count;
-	s_name_buffer names[32];
-};
-
 /* Written this way to match the original's code. */
 #pragma inline_depth(0)
 static __forceinline bool message_of_the_day_seek(s_file_location *file, dword position, bool silent)
 {
- return file_ref_seek(file, position, silent);
+	return file_ref_seek(file, position, silent);
 }
 #pragma inline_depth(8)
 
-// Mode 1 picks a random line. It rejects counts above 32 but still reads the first slot for a count of zero.
-// All other modes read the message at the start of the file.
+// Reads the message, or with _daily_message_random_line one of the lines. A list with too many lines is rejected,
+// but an empty one still gives its first slot.
 // @retail 0x8ca70
 bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 {
@@ -134,7 +153,7 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 	if (file_ref_exists(&file) && message_of_the_day_available())
 	{
 		dword error;
-		if (file_ref_open(&file, 1, &error))
+		if (file_ref_open(&file, _file_open_flag_read, &error))
 		{
 			bool is_at_start = true;
 			if (file.position != 0)
@@ -144,14 +163,14 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 			}
 			if (is_at_start)
 			{
-				if (mode == 1)
+				if (mode == _daily_message_random_line)
 				{
 					s_name_list list;
 					name_list_clear(&list);
-					message_of_the_day_seek(&file, 0x200, true);
+					message_of_the_day_seek(&file, sizeof(s_name_buffer), true);
 					if (file_ref_read(&file, sizeof(list), &list, true))
 					{
-						if (list.count <= 32)
+						if (list.count <= k_daily_message_maximum_lines)
 						{
 							short choice_count = (short)list.count;
 							g_random_seeds->seed = g_random_seeds->seed * 0x19660d + 0x3c6ef35f;
@@ -163,7 +182,7 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 				}
 				else
 				{
-					wchar_t message[256] = { 0 };
+					wchar_t message[k_daily_message_length] = { 0 };
 					if (file_ref_read(&file, sizeof(message), message, true))
 					{
 						name_buffer_set(output, message);
@@ -177,66 +196,49 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 	return result;
 }
 
-
-#include "texture_cache_allocation_retry.h"
-
-struct s_message_of_the_day_definition
-{
- long unknown00;
- const wchar_t *filename;
- long version;
- struct
- {
-  long unknown00;
-  bool (__stdcall *handler)(const byte *request);
- } handlers[2];
-};
-
 /* Accepts the saved file as a fallback after a failed or rejected download. Returning true suppresses
    the retry at this stage. An incomplete transfer may already have queued another attempt. */
-static bool __stdcall message_of_the_day_skip_retry(const byte *request)
+static bool __stdcall message_of_the_day_skip_retry(s_pending_request *request)
 {
- return true;
+	return true;
 }
 
-bool __stdcall message_of_the_day_received(const byte *request);
+bool __stdcall message_of_the_day_received(s_pending_request *request);
 
-/* the name of the download, its version, and what is called when it fails and when it has arrived; laid out
-   like g_bungienet_user_settings_definition */
-s_message_of_the_day_definition g_message_of_the_day_definition =
+s_online_file_definition g_message_of_the_day_definition =
 {
- 0, L"message_of_the_day.dat", 1,
- { {0, message_of_the_day_skip_retry}, {0, message_of_the_day_received} }
+	_online_storage_owner_game, L"message_of_the_day.dat", k_daily_message_version, NULL,
+	message_of_the_day_skip_retry, NULL, message_of_the_day_received
 };
 
-// Unpacks the downloaded message and saves it to the file. The packed data follows a header of 16 bytes and
-// must report an unpacked size of 0x25224 bytes for all nine languages. Here kind holds the request result
-// (1 for success), distinct from the request kind at offset 8.
+// Unpacks the downloaded message and saves it to the file. The packed data must be an s_daily_message_data.
 // @retail 0x8c790
-bool __stdcall message_of_the_day_received(const byte *request)
+bool __stdcall message_of_the_day_received(s_pending_request *request)
 {
- volatile bool result = false;
- if (*(short *)(request + 8) && (request[4] & 2))
- {
-  short kind = *(short *)(request + 0xe);
-  if (kind == 1)
-  {
-   byte *source = 0;
-   if (*(byte **)(request + 0x24) && *(dword *)(request + 0x28) > 16)
-    source = *(byte **)(request + 0x24) + 16;
-   dword size = *(dword *)(request + 0x28) - 16;
-   if (source && size > 0 && zlib_block_get_unpacked_size(source, size) == 0x25224)
-   {
-    byte *allocation = (byte *)texture_cache_borrow_with_timeout(0x25224, 0, 0, 0, 90, 1.0f);
-    if (allocation)
-    {
-     long decompressed = 0;
-     if (zlib_block_decompress(source, size, allocation, &decompressed) && message_of_the_day_save(allocation))
-      result = true;
-     texture_cache_take_back_block((long)allocation);
-    }
-   }
-  }
- }
- return result;
+	volatile bool result = false;
+	if (request->kind != _pending_request_kind_none && (request->flags & _pending_request_has_data_flag))
+	{
+		short transfer_result = request->last_result;
+		if (transfer_result == _pending_message_result_succeeded)
+		{
+			byte *source = 0;
+			if (request->data && (dword)request->size > sizeof(s_online_file_header))
+				source = (byte *)request->data + (long)sizeof(s_online_file_header);
+			dword size = request->size - (long)sizeof(s_online_file_header);
+			if (source && size > 0 && zlib_block_get_unpacked_size(source, size) == sizeof(s_daily_message_data))
+			{
+				byte *allocation = (byte *)texture_cache_borrow_with_timeout(sizeof(s_daily_message_data),
+					0, 0, 0, k_texture_cache_borrow_attempts, k_texture_cache_borrow_timeout_seconds);
+				if (allocation)
+				{
+					long decompressed = 0;
+					if (zlib_block_decompress(source, size, allocation, &decompressed) &&
+						message_of_the_day_save(allocation))
+						result = true;
+					texture_cache_take_back_block((long)allocation);
+				}
+			}
+		}
+	}
+	return result;
 }

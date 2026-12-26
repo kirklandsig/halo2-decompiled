@@ -5,6 +5,29 @@
 #include "havok_referenced_objects.h"
 #include "havok_timer_marks.h"
 
+#define k_havok_pair_member_offset 0x10
+#define k_havok_array_unowned_flag 0x80000000
+#define k_havok_array_capacity_mask 0x7fffffff
+
+enum e_contact_threshold_state
+{
+	_contact_threshold_state_rejected = 0
+};
+
+enum e_contact_search_result
+{
+	_contact_search_result_below_tolerance = 0,
+	_contact_search_result_acceptable = 1,
+	_contact_search_result_no_contacts = 2
+};
+
+enum
+{
+	k_havok_contact_buffer_entry_size = 0x30,
+	k_havok_array_allocation_tag = 0x12,
+	k_initial_contact_buffer_capacity = 0x40
+};
+
 // Motion times are fractions of a step. The second argument to move_to_time is the step length in seconds.
 class c_havok_contact_search_motion
 {
@@ -134,22 +157,22 @@ class c_havok_contact_time_search
 public:
 	void havok_pair_search_contact_time(s_havok_contact_search_input *input, s_havok_timed_collision_pair *pair, s_havok_contact_search_output *output, float tolerance);
 
-	// A result of 0 means the search stopped or a distance fell below tolerance.
-	// A result of 1 means all contacts pass. An empty list gives 2 while the search is active.
+	// Reports below tolerance if the listener rejected a contact or any distance is below tolerance,
+	// acceptable if all contacts pass, or no contacts if the list is empty.
 	__forceinline long classify(s_havok_contact_search_output const *output, float tolerance)
 	{
-		if (world->state->mode == 0)
+		if (world->state->mode == _contact_threshold_state_rejected)
 		{
-			return 0;
+			return _contact_search_result_below_tolerance;
 		}
-		long result = 2;
+		long result = _contact_search_result_no_contacts;
 		for (long index = 0; index < output->contacts->size; index++)
 		{
 			if (output->contacts->data[index].distance < tolerance)
 			{
-				return 0;
+				return _contact_search_result_below_tolerance;
 			}
-			result = 1;
+			result = _contact_search_result_acceptable;
 		}
 		return result;
 	}
@@ -184,6 +207,7 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 	float const reached_a = first->time;
 	float const reached_b = second->time;
 	float const earliest = reached_a < reached_b ? reached_a : reached_b;
+	// Rewind the further-advanced body to the earlier time and search its interval if separated.
 	if (reached_a != reached_b)
 	{
 		c_havok_contact_search_motion *later = reached_a > reached_b ? first : second;
@@ -191,12 +215,12 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 		output->contacts->size = 0;
 		world->state->mode = 2;
 		world->state->tolerance = tolerance;
-		pair->collector->collect((char *)pair->first - 0x10, (char *)pair->second - 0x10, input, output);
+		pair->collector->collect((char *)pair->first - k_havok_pair_member_offset, (char *)pair->second - k_havok_pair_member_offset, input, output);
 		switch (classify(output, tolerance))
 		{
-		case 1:
+		case _contact_search_result_acceptable:
 			return;
-		case 2:
+		case _contact_search_result_no_contacts:
 			{
 				float step = (float)fabs(reached_a - reached_b) * 0.5f;
 				float time = earliest + step;
@@ -206,29 +230,29 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 					output->contacts->size = 0;
 					world->state->mode = 2;
 					world->state->tolerance = tolerance;
-					pair->collector->collect((char *)pair->first - 0x10, (char *)pair->second - 0x10, input, output);
+					pair->collector->collect((char *)pair->first - k_havok_pair_member_offset, (char *)pair->second - k_havok_pair_member_offset, input, output);
 					switch (classify(output, tolerance))
 					{
-					case 0:
+					case _contact_search_result_below_tolerance:
 						step *= 0.5f;
 						time -= step;
 						break;
-					case 1:
+					case _contact_search_result_acceptable:
 						return;
-					case 2:
+					case _contact_search_result_no_contacts:
 						step *= 0.5f;
 						time += step;
 						break;
 					}
 				}
-				if (classify(output, tolerance) == 0)
+				if (classify(output, tolerance) == _contact_search_result_below_tolerance)
 				{
 					later->move_to_time(earliest, input->step_length);
 					pair->search_step = -3;
 					output->contacts->size = 0;
 					world->state->mode = 2;
 					world->state->tolerance = -1000.0f;
-					pair->collector->collect((char *)pair->first - 0x10, (char *)pair->second - 0x10, input, output);
+					pair->collector->collect((char *)pair->first - k_havok_pair_member_offset, (char *)pair->second - k_havok_pair_member_offset, input, output);
 					return;
 				}
 			}
@@ -245,16 +269,16 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 		world->state->mode = 2;
 		world->state->tolerance = tolerance;
 		output->contacts->size = 0;
-		pair->collector->collect((char *)pair->first - 0x10, (char *)pair->second - 0x10, input, output);
+		pair->collector->collect((char *)pair->first - k_havok_pair_member_offset, (char *)pair->second - k_havok_pair_member_offset, input, output);
 		switch (classify(output, tolerance))
 		{
-		case 0:
+		case _contact_search_result_below_tolerance:
 			step *= 0.5f;
 			time -= step;
 			break;
-		case 1:
+		case _contact_search_result_acceptable:
 			return;
-		case 2:
+		case _contact_search_result_no_contacts:
 			step *= 0.5f;
 			time = step + time;
 			break;
@@ -262,21 +286,21 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 	}
 	if (step <= world->smallest_step)
 	{
-		if (classify(output, tolerance) == 0)
+		if (classify(output, tolerance) == _contact_search_result_below_tolerance)
 		{
 			pair->search_step = -3;
 			first->move_to_time(reached_a, input->step_length);
 			second->move_to_time(reached_b, input->step_length);
 			world->state->tolerance = -1000.0f;
 			output->contacts->size = 0;
-			pair->collector->collect((char *)pair->first - 0x10, (char *)pair->second - 0x10, input, output);
+			pair->collector->collect((char *)pair->first - k_havok_pair_member_offset, (char *)pair->second - k_havok_pair_member_offset, input, output);
 		}
 	}
 }
 
 struct s_havok_contact_buffer_entry
 {
-	char bytes[0x30];
+	char bytes[k_havok_contact_buffer_entry_size];
 };
 
 // The stack array starts with 48 bytes per contact and can grow into a separately allocated block.
@@ -286,12 +310,12 @@ struct s_havok_contact_scratch_array
 	long size;
 	unsigned long capacity_and_flags;
 
-	s_havok_contact_scratch_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	s_havok_contact_scratch_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_contact_scratch_array()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_contact_buffer_entry), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_contact_buffer_entry), k_havok_array_allocation_tag);
 		}
 	}
 };
@@ -321,6 +345,7 @@ public:
 // @retail 0x317950
 void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void const *input)
 {
+	// Record the start of narrow phase timing if the timing buffer has room.
 	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_havok_timing_buffer_cursor;
 	bool const room = (char *)mark < g_havok_timing_buffer_limit;
 	if (room)
@@ -337,11 +362,12 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 	}
 	{
 		s_havok_contact_search_output output;
-		s_havok_stack_contact_array results(0x40);
+		s_havok_stack_contact_array results(k_initial_contact_buffer_capacity);
 		// The count and pair list are read after allocation to match the original's code.
 		int const count = pair_count;
 		s_havok_timed_collision_pair *pair = pairs;
 		output.contacts = (s_havok_contact_sample_list *)&results;
+		// Test each active pair, running a contact time search when contacts fall below tolerance.
 		for (int index = count - 1; index >= 0; index--, pair++)
 		{
 			if (pair->collector != 0)
@@ -355,13 +381,13 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 					world->state->tolerance = separation_tolerance;
 					{
 						// The second body is read first to match the original's code.
-						void *body_b = (char *)pair->second - 0x10;
-						void *body_a = (char *)pair->first - 0x10;
+						void *body_b = (char *)pair->second - k_havok_pair_member_offset;
+						void *body_a = (char *)pair->first - k_havok_pair_member_offset;
 						s_havok_contact_search_input *query = (s_havok_contact_search_input *)input;
 						s_havok_contact_search_output *out = &output;
 						pair->collector->collect(body_a, body_b, query, out);
 					}
-					if (classify(&output, separation_tolerance) != 0)
+					if (classify(&output, separation_tolerance) != _contact_search_result_below_tolerance)
 					{
 						if (pair->search_step > 0)
 						{
@@ -382,25 +408,27 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 				}
 				else
 				{
+					// Negative search steps bypass the time search and collect contacts at tolerance -1000.
 					world->state->mode = 2;
 					world->state->tolerance = -1000.0f;
 					{
-						void *body_b = (char *)pair->second - 0x10;
-						void *body_a = (char *)pair->first - 0x10;
+						void *body_b = (char *)pair->second - k_havok_pair_member_offset;
+						void *body_a = (char *)pair->first - k_havok_pair_member_offset;
 						s_havok_contact_search_input *query = (s_havok_contact_search_input *)input;
 						s_havok_contact_search_output *out = &output;
 						pair->collector->collect(body_a, body_b, query, out);
 					}
 					// Only pairs marked -2 restart when the zero tolerance test passes.
-					if (pair->search_step == -2 && classify(&output, 0.0f) != 0)
+					if (pair->search_step == -2 && classify(&output, 0.0f) != _contact_search_result_below_tolerance)
 					{
 						pair->search_step = 0;
 					}
 				}
+				// Deliver the final collected contacts to the pair's contact handler.
 				{
 					c_havok_pair_contact_receiver *handler = pair->collector->handler;
-					void *body_b = (char *)pair->second - 0x10;
-					void *body_a = (char *)pair->first - 0x10;
+					void *body_b = (char *)pair->second - k_havok_pair_member_offset;
+					void *body_a = (char *)pair->first - k_havok_pair_member_offset;
 					s_havok_contact_search_input *query = (s_havok_contact_search_input *)input;
 					s_havok_contact_search_output *out = &output;
 					handler->handle(body_a, body_b, query, out);

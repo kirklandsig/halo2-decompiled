@@ -1,9 +1,15 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The ai's shared state, its start and end for a map, its records of the players and the creation of
-   actors. Also what the rest of the game asks of the ai: who is behind some damage, whether a friend is in
-   the line of fire, whether an enemy is too near for a checkpoint, and which actors and squads to give up
-   when memory is short. */
+/* The AI keeps a record for each campaign player, builds actors from character tags
+   and checks for threats to players and friends in the line of fire. */
 
+#include "ai.h"
+#include "ai_projectile_clearance.h"
+#include "actor_movement.h"
+#include "actor_movement_goals.h"
+#include "actor_path_movement.h"
+#include "actor_vehicle_turns.h"
+#include "player_datum.h"
+#include "layout_checks.h"
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -16,7 +22,6 @@
 #include "slot_handler.h"
 #include "game_state_memory.h"
 #include "data_array.h"
-#include "actor_shared_records.h"
 #include "ai_actor_traversal.h"
 #include "object_surface_lighting.h"
 #include <string.h>
@@ -53,7 +58,6 @@
 #include "actor_behavior.h"
 #include "quaternion_and_segment_math.h"
 #include "actor_threat_assessment.h"
-#include "game_loop.h"
 #include "props.h"
 #include "ai_team_sides.h"
 
@@ -63,8 +67,6 @@ s_ai_player *g_extra_ai_player_records;
 #else
 s_ai_player *g_ai_player_records;
 #endif
-
-#include "ai_projectile_clearance.h"
 
 enum e_dialogue_threat_level
 {
@@ -79,32 +81,22 @@ enum e_dialogue_threat_level
 	_dialogue_threat_heavy_body_damage
 };
 
-enum e_ai_importance_kind
-{
-	_ai_importance_kind_squad = 0,
-	_ai_importance_kind_actor = 1
-};
-
-enum e_actor_firing_state
-{
-	_actor_firing_state_idle = 0
-};
-
 enum
 {
-	k_maximum_actors = 0x100,
 	k_path_node_bindings_size = 0x640,
 	k_firing_position_owner_buckets = 0x400,
 	k_ai_trigger_latched_flags_size = 0x20,
 	k_maximum_clumps = 20,
 	k_maximum_joint_states = 20,
 	k_maximum_dynamic_firing_points = 15,
-	k_dynamic_firing_point_set_size = 0x484,
 	k_ai_scene_started_flags_size = 0x10,
 	k_maximum_flocks = 10,
 	k_flock_record_size = 0x28,
-	k_ai_assault_state_size = 0x24,
-	k_ai_projectile_event_buffer_size = 0x300,
+	k_ai_player_slot_count = 2,
+	k_actor_initial_vehicle_exit_seconds = 10,
+	_character_flying_bit = 1,
+	k_bits_per_dword_shift = 5,
+	k_bits_per_dword_mask = 31,
 	k_maximum_friendly_fire_capsules = 32
 };
 
@@ -119,7 +111,7 @@ enum
 #define k_unseen_threat_sighting_seconds 3.0f
 #define k_target_threat_sighting_seconds 5.0f
 
-// Adds 0.15 units to the biped's collision radius and records its prop reference, or NONE.
+// Leave a margin around the body when testing a shot.
 // @retail 0x1c8940
 inline void ai_build_biped_capsule(long prop_ref_index, long object_index, s_ai_capsule_view *capsule)
 {
@@ -138,7 +130,7 @@ inline void ai_players_reset(void)
 {
 	long i;
 
-#if GAME_BUILD // all there is, as a third player may be added after this
+#if GAME_BUILD // Clear all slots, including players who may join later.
 	for (i = 0; i < MAXIMUM_CAMPAIGN_PLAYERS; i++)
 #else
 	for (i = 0; i < MAXIMUM_AI_PLAYERS; i++)
@@ -264,36 +256,13 @@ void ai_players_unit_deleted(long unit_index)
 	while (i < MAXIMUM_AI_PLAYERS);
 }
 
-struct s_ai_object_header
-{
-	short identifier;
-	byte flags;
-	byte type;
-	byte unknown04[4];
-	s_object *object;
-};
-
-/* the unit as ai_resolve_damage_source reads it */
-struct s_ai_unit
-{
-	byte unknown000[0x248];
-	long driver_index;
-	long gunner_index;
-};
-
-struct s_ai_impulse_unit
-{
-	byte unknown000[0x12c];
-	long actor_index;
-};
-
 // Passes the direction and strength of a damage impulse to the actor controlling the unit.
 // @retail 0x1c9e10
 void ai_on_unit_damage_impulse(long unit_index, real shake, vector3f const *direction)
 {
 	if (g_ai_shared_state->active)
 	{
-		s_ai_impulse_unit *unit = (s_ai_impulse_unit *)((s_ai_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
+		s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
 		if (unit->actor_index != NONE)
 			actor_record_impulse(unit->actor_index, direction, shake);
 	}
@@ -334,7 +303,7 @@ long ai_resolve_damage_source(long object_index, bool credit_gunner)
 
 	if (object_index != NONE)
 	{
-		s_ai_unit *unit = (s_ai_unit *)object_try_get(object_index, k_object_unit_mask);
+		s_unit_record *unit = (s_unit_record *)object_try_get(object_index, k_object_unit_mask);
 
 		/* This makes the callers read object fields again afterwards, to match the original's code. */
 		_ReadWriteBarrier();
@@ -358,29 +327,22 @@ long ai_resolve_damage_source(long object_index, bool credit_gunner)
 }
 #pragma function(_ReadWriteBarrier)
 
-/* the actor as ai_build_actor_cluster_mask reads it */
-struct s_ai_mask_actor
-{
-	byte unknown000[0x254];
-	short cluster_index;
-};
-
 /* Fills a mask with one bit for each of the count clusters, set where an active actor is. */
 // @retail 0x1c9b50
 bool ai_build_actor_cluster_mask(dword *mask, short count)
 {
-	memset(mask, 0, ((count + 31) >> 5) * sizeof(dword));
+	memset(mask, 0, ((count + k_bits_per_dword_mask) >> k_bits_per_dword_shift) * sizeof(dword));
 	if (g_ai_shared_state->active)
 	{
 		s_actor_iterator iterator;
-		s_ai_mask_actor *actor;
+		s_actor_view *actor;
 
 		actor_iterator_initialize(&iterator, true);
-		while ((actor = (s_ai_mask_actor *)actor_iterator_advance(&iterator)) != NULL)
+		while ((actor = (s_actor_view *)actor_iterator_advance(&iterator)) != NULL)
 		{
-			if (actor->cluster_index >= 0 && actor->cluster_index < count)
+			if (actor->object_location.cluster_index >= 0 && actor->object_location.cluster_index < count)
 			{
-				mask[actor->cluster_index >> 5] |= 1 << (actor->cluster_index & 31);
+				mask[actor->object_location.cluster_index >> k_bits_per_dword_shift] |= 1 << (actor->object_location.cluster_index & k_bits_per_dword_mask);
 			}
 		}
 	}
@@ -454,19 +416,20 @@ long ai_resolve_vehicle_parent(long object_index)
 {
 	long parent_index = object_get_controlling_parent(object_index);
 
-	if (((s_ai_object_header *)g_object_headers->data)[parent_index & 0xffff].type != _object_kind_vehicle)
+	if (((s_object_header_datum *)g_object_headers->data)[parent_index & 0xffff].type != _object_kind_vehicle)
 	{
 		parent_index = object_index;
 	}
 	return parent_index;
 }
 
-/* the damage that ai_scale_outgoing_damage scales when k_damage_actor_scale_flag is set */
+// Read only the low byte of the damage event flags.
 struct s_ai_scale_source
 {
 	byte unknown00[4];
 	byte flags;
 };
+CHECK_OFFSET(s_ai_scale_source, flags, 4);
 
 // Applies a positive outgoing_damage_scale only when the source allows actor scaling. Returns whether it applied.
 // @retail 0x1c8440
@@ -487,7 +450,7 @@ bool ai_scale_outgoing_damage(long actor_index, real *damage, s_ai_scale_source 
 	return result;
 }
 
-/* the ai's data arrays and blocks of game state (ai_allocate_game_state) */
+// Pools and map state allocated by ai_allocate_game_state.
 s_record_pool *g_squad_groups;
 s_record_pool *g_joint_command_scripts;
 s_record_pool *g_ai_flock_pool;
@@ -495,8 +458,6 @@ void *g_ai_trigger_latched_flags;
 void *g_ai_scene_started_flags;
 void *g_ai_assault_state;
 short g_ai_event_audible_source_cluster;
-
-void actor_storage_initialize(void);
 
 __declspec(noinline) hash_table *fixed_hash_table_allocate(char const *name, long data_size, long bucket_count,
 	dword (__stdcall *hash_proc)(void const *), bool (__stdcall *compare_proc)(void const *, void const *),
@@ -519,9 +480,9 @@ void ai_allocate_game_state(void)
 {
 	g_ai_shared_state = (s_ai_globals *)game_state_reserve_block("ai globals", NULL, sizeof(s_ai_globals));
 #if GAME_BUILD
-	enum { k_saved_memory_size = 0x3be000 }; // the processor's part of it (game_state_allocate_storage)
-	g_ai_player_records.first_two = (s_ai_player *)game_state_reserve_block("ai players", NULL, 2 * sizeof(s_ai_player));
-	g_extra_ai_player_records = (s_ai_player *)(game_state_globals.base_address + k_saved_memory_size) - 2;
+	// Extra players use the end of saved memory so the original blocks keep their offsets.
+	g_ai_player_records.first_two = (s_ai_player *)game_state_reserve_block("ai players", NULL, k_ai_player_slot_count * sizeof(s_ai_player));
+	g_extra_ai_player_records = (s_ai_player *)(game_state_globals.base_address + k_game_state_cpu_bytes) - k_ai_player_slot_count;
 #else
 	g_ai_player_records = (s_ai_player *)game_state_reserve_block("ai players", NULL, MAXIMUM_AI_PLAYERS * sizeof(s_ai_player));
 #endif
@@ -534,18 +495,17 @@ void ai_allocate_game_state(void)
 	g_clumps = data_new_inlined("clump", k_maximum_clumps, sizeof(s_clump), 0, g_game_state_allocator);
 	g_joint_states = data_new_inlined("joint state", k_maximum_joint_states, sizeof(s_actor_joint_state), 0, g_game_state_allocator);
 	g_ai_event_audible_source_cluster = NONE;
-	g_ai_dynamic_firing_points = data_new_inlined("dynamic firing points", k_maximum_dynamic_firing_points, k_dynamic_firing_point_set_size, 0, g_game_state_allocator);
+	g_ai_dynamic_firing_points = data_new_inlined("dynamic firing points", k_maximum_dynamic_firing_points, sizeof(s_dynamic_firing_points_view), 0, g_game_state_allocator);
 	command_script_pools_initialize();
 	vocalization_queues_initialize();
 	g_ai_scene_started_flags = game_state_reserve_block("ai 5044d0", NULL, k_ai_scene_started_flags_size);
 	ai_initialize_direction_tables();
 	actor_behavior_tables_initialize();
 	g_ai_flock_pool = data_new_inlined("flocks", k_maximum_flocks, k_flock_record_size, 0, g_game_state_allocator);
-	g_ai_assault_state = game_state_reserve_block("ai 5047f4", NULL, k_ai_assault_state_size);
+	g_ai_assault_state = game_state_reserve_block("ai 5047f4", NULL, sizeof(s_ai_assault_state));
 }
 
-// Switches the ai off at the end of a map: all its pools become invalid and the swarms let go of their
-// creatures.
+// Release swarm creatures and invalidate the map pools before switching off the AI.
 // @retail 0x1c7b20
 void ai_dispose_from_old_map(void)
 {
@@ -569,27 +529,12 @@ void ai_dispose_from_old_map(void)
 	}
 }
 
-/* a player (g_player_records) as this file reads it */
-struct s_ai_player_datum
-{
-	byte unknown000[0x2c];
-	long unit_index;
-	byte unknown030[0x21c - 0x30];
-};
-
-/* the actor as ai_dismount_other_bsp_riders reads it */
-struct s_ai_rider_actor
-{
-	byte unknown000[0x3e];
-	short bsp_index;
-};
-
 /* If the player is seated on a vehicle or biped, requests immediate dismount for riders whose actors
    belong to a BSP other than bsp_index. */
 // @retail 0x1c7e70
-void ai_dismount_other_bsp_riders(long player_index, short value)
+void ai_dismount_other_bsp_riders(long player_index, short bsp_index)
 {
-	s_ai_player_datum *player = &((s_ai_player_datum *)g_player_records->data)[player_index & 0xffff];
+	s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & 0xffff];
 
 	if (player->unit_index != NONE && object_get(player->unit_index)->seat_index != NONE)
 	{
@@ -604,7 +549,7 @@ void ai_dismount_other_bsp_riders(long player_index, short value)
 			{
 				long actor_index = object_get(iterator.child_index)->actor_index;
 
-				if (actor_index != NONE && ((s_ai_rider_actor *)actor_get(actor_index))->bsp_index != value)
+				if (actor_index != NONE && actor_get(actor_index)->bsp_index != bsp_index)
 				{
 					unit_request_by_type(iterator.child_index, _unit_request_vehicle_exit_immediate);
 				}
@@ -613,7 +558,7 @@ void ai_dismount_other_bsp_riders(long player_index, short value)
 	}
 }
 
-// Deletes the flocks when a structure bsp is left.
+// Deletes the flocks when a structure BSP is left.
 // @retail 0x1c7f60
 void ai_clear_structure_flocks(void)
 {
@@ -623,9 +568,8 @@ void ai_clear_structure_flocks(void)
 	}
 }
 
-/* Two scratch buffers that the ai borrows from the visibility queries (g_visibility_query_buffer). While
-   one is in use, g_visibility_query_buffer_borrowed is set and the physics' scratch pool, which lies there
-   too, is closed. */
+// The AI borrows the visibility buffer for two scratch blocks. Physics must give up
+// its scratch pool until the AI returns both halves.
 struct s_ai_scratch_buffer
 {
 	bool used;
@@ -633,6 +577,8 @@ struct s_ai_scratch_buffer
 	byte *address;
 	long size;
 };
+
+CHECK_SIZE(s_ai_scratch_buffer, 0xc);
 
 #define AI_SCRATCH_BUFFER_COUNT 2
 #define AI_SCRATCH_BUFFER_SIZE 0x22974
@@ -719,48 +665,6 @@ void ai_scratch_buffer_release(byte *address)
 	}
 }
 
-/* An entry of ai_importance_list_build's list: an actor or a squad. importance is a game
-   time: when the actor was last put to sleep or the squad was last woken. */
-struct s_ai_importance_entry
-{
-	byte kind;
-	long index;
-	long importance;
-};
-
-#define MAXIMUM_AI_IMPORTANCE_ENTRIES 0x100
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
-
-struct s_ai_importance_list
-{
-	short count;
-	short next_entry_index;
-	s_ai_importance_entry entries[MAXIMUM_AI_IMPORTANCE_ENTRIES];
-};
-
-/* the actor (g_actors) and the squad (g_squads) as the list reads them; k_squad_active_flag in the squad's
-   flags is set while it is active */
-struct s_ai_importance_actor
-{
-	byte unknown00[9];
-	bool is_awake;
-	byte unknown0a[0x10 - 0xa];
-	long importance;
-	byte unknown14[0x20 - 0x14];
-	long next_index;
-};
-
-struct s_ai_importance_squad
-{
-	byte unknown00[2];
-	byte flags;
-	byte unknown03[0xa - 0x3];
-	short unit_count;
-	byte unknown0c[0x78 - 0xc];
-	long importance;
-};
-
-typedef bool (__stdcall *t_sort_compare_function)(void const *a, void const *b, void const *context);
 
 // Sorts older times first and, for equal times, actors before squads. True means that first goes after second.
 // @retail 0x1c86d0
@@ -784,40 +688,33 @@ bool __stdcall ai_importance_compare(void const *first, void const *second, void
 	return result;
 }
 
-/* laid out like s_squad_actor_iterator (squads.h); walks the actors without a squad */
-struct s_ai_importance_actor_iterator
-{
-	long squad_index;
-	long index;
-	long next_index;
-};
-
-PRIVATE inline void ai_importance_actor_iterator_new(s_ai_importance_actor_iterator *iterator)
+// Only actors outside squads use the unassigned list.
+PRIVATE inline void ai_importance_actor_iterator_new(s_squad_actor_iterator *iterator)
 {
 	if (g_ai_shared_state->active)
 	{
 		iterator->squad_index = NONE;
-		iterator->index = NONE;
-		iterator->next_index = g_ai_shared_state->first_unassigned_actor_index;
+		iterator->actor_index = NONE;
+		iterator->next_actor_index = g_ai_shared_state->first_unassigned_actor_index;
 	}
 }
 
-PRIVATE inline s_ai_importance_actor *ai_importance_actor_iterator_next(s_ai_importance_actor_iterator *iterator)
+PRIVATE inline s_actor_view *ai_importance_actor_iterator_next(s_squad_actor_iterator *iterator)
 {
-	s_ai_importance_actor *actor = NULL;
-	if (g_ai_shared_state->active && iterator->next_index != NONE)
+	s_actor_view *actor = NULL;
+	if (g_ai_shared_state->active && iterator->next_actor_index != NONE)
 	{
-		actor = (s_ai_importance_actor *)(g_actors->data + (iterator->next_index & 0xffff) * (long)sizeof(s_actor_view));
-		iterator->index = iterator->next_index;
-		iterator->next_index = actor->next_index;
+		actor = (s_actor_view *)(g_actors->data + (iterator->next_actor_index & 0xffff) * (long)sizeof(s_actor_view));
+		iterator->actor_index = iterator->next_actor_index;
+		iterator->next_actor_index = actor->next_actor_index;
 	}
 	return actor;
 }
 
-/* walks all squads */
+// Keep the absolute squad index even though the pool iterator builds a full handle.
 struct s_ai_importance_squad_iterator
 {
-	s_ai_importance_squad *squad;
+	s_squad_datum *squad;
 	s_record_pool_iterator records;
 	long squad_index;
 };
@@ -831,18 +728,18 @@ PRIVATE inline void ai_importance_squad_iterator_new(s_ai_importance_squad_itera
 	}
 }
 
-PRIVATE __forceinline s_ai_importance_squad *ai_importance_squad_iterator_next(s_ai_importance_squad_iterator *iterator)
+PRIVATE __forceinline s_squad_datum *ai_importance_squad_iterator_next(s_ai_importance_squad_iterator *iterator)
 {
-	s_ai_importance_squad *squad = NULL;
+	s_squad_datum *squad = NULL;
 	if (g_ai_shared_state->active)
 	{
 		s_record_pool *records = iterator->records.data;
 		long index = data_find_index(records, iterator->records.index + 1);
 		if (index != NONE)
 		{
-			squad = (s_ai_importance_squad *)(records->data + records->size * index);
+			squad = (s_squad_datum *)(records->data + records->size * index);
 			iterator->records.index = index;
-			iterator->records.datum_index = (((s_squad_datum *)squad)->identifier << 16) | index;
+			iterator->records.datum_index = (squad->identifier << 16) | index;
 		}
 		else
 		{
@@ -861,8 +758,8 @@ PRIVATE __forceinline s_ai_importance_squad *ai_importance_squad_iterator_next(s
 // @retail 0x1c8700
 void __stdcall ai_importance_list_build(long level, s_ai_importance_list *list, long size)
 {
-	s_ai_importance_actor_iterator actors;
-	s_ai_importance_actor *actor;
+	s_squad_actor_iterator actors;
+	s_actor_view *actor;
 	s_ai_importance_squad_iterator squads;
 
 	list->count = 0;
@@ -870,23 +767,24 @@ void __stdcall ai_importance_list_build(long level, s_ai_importance_list *list, 
 	ai_importance_actor_iterator_new(&actors);
 	while ((actor = ai_importance_actor_iterator_next(&actors)) != NULL && list->count < NUMBEROF(list->entries))
 	{
-		if (!actor->is_awake && actor->importance != NONE)
+		if (!actor->is_awake && actor->deactivation_time != NONE)
 		{
 			list->entries[list->count].kind = _ai_importance_kind_actor;
-			list->entries[list->count].index = actors.index;
-			list->entries[list->count].importance = actor->importance;
+			list->entries[list->count].index = actors.actor_index;
+			list->entries[list->count].importance = actor->deactivation_time;
 			list->count++;
 		}
 	}
+
 	ai_importance_squad_iterator_new(&squads);
-	s_ai_importance_squad *squad;
+	s_squad_datum *squad;
 	while ((squad = ai_importance_squad_iterator_next(&squads)) != NULL && list->count < NUMBEROF(list->entries))
 	{
-		if (!(squad->flags & k_squad_active_flag) && squad->unit_count > 0 && squad->importance != NONE)
+		if (!(squad->flags_low & k_squad_active_flag) && squad->unit_count > 0 && squad->activation_time != NONE)
 		{
 			list->entries[list->count].kind = _ai_importance_kind_squad;
 			list->entries[list->count].index = squads.squad_index;
-			list->entries[list->count].importance = squad->importance;
+			list->entries[list->count].importance = squad->activation_time;
 			list->count++;
 		}
 	}
@@ -896,26 +794,13 @@ void __stdcall ai_importance_list_build(long level, s_ai_importance_list *list, 
 	}
 }
 
-/* the object as ai_object_get_position reads it */
-struct s_ai_position_object
-{
-	byte unknown00[0x14];
-	long parent_index;
-	byte unknown18[0x30 - 0x18];
-	point3f center;
-	byte unknown3c[0xaa - 0x3c];
-	char type;
-	byte unknownab[0xb4 - 0xab];
-	long havok_component_index;
-};
-
 /* The point where the AI looks at an object: the body marker of a biped, vehicle or creature,
    the center of mass of a loose physics object, otherwise the center. */
 // @retail 0x1caa40
 void ai_object_get_position(long object_index, point3f *position)
 {
-	s_ai_position_object *object = (s_ai_position_object *)((s_ai_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-	long type_mask = 1 << object->type;
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+	long type_mask = 1 << object->type_code;
 
 	if (type_mask & k_object_unit_mask)
 	{
@@ -931,46 +816,9 @@ void ai_object_get_position(long object_index, point3f *position)
 	}
 	else
 	{
-		*position = object->center;
+		*position = object->bounds_center;
 	}
 }
-
-/* a prop (g_props) as this file reads it */
-struct s_ai_prop_target
-{
-	byte unknown00[8];
-	long object_index;
-	byte unknown0c[0x23 - 0xc];
-	bool is_hostile;
-	byte has_been_friendly;
-	bool is_player_controlled;
-	byte unknown26[0xc4 - 0x26];
-};
-
-/* the actor as ai_find_actor_threatening_player reads it */
-struct s_ai_threat_actor
-{
-	byte unknown000[7];
-	bool is_swarm;
-	byte unknown008;
-	bool is_awake;
-	byte unknown00a[0x18 - 0xa];
-	long unit_index;
-	byte unknown01c[0x238 - 0x1c];
-	point3f position;
-	byte unknown244[0x338 - 0x244];
-	long prop_ref_index;
-	byte unknown33c[0x6fe - 0x33c];
-	short firing_state;
-	byte unknown700[0x888 - 0x700];
-};
-
-struct s_ai_threat_object
-{
-	long definition_index;
-	byte unknown004[0x13c - 0x4];
-	long player_index;
-};
 
 struct s_ai_threat_unit_definition
 {
@@ -980,32 +828,14 @@ struct s_ai_threat_unit_definition
 	dword unknownbc_20 : 12;
 };
 
-/* What prop_view_get_from_node returns, as ai_find_actor_threatening_player reads it. time is when the
-   actor last saw the prop. */
-struct s_ai_threat_tracking_view
-{
-	byte unknown00[0x10];
-	long time;
-};
-
-/* the character's settings for a weapon (actor_get_character_weapon_settings);
-   ai_find_actor_threatening_player uses the range only when k_weapon_extends_threat_range_flag is set */
-struct s_ai_weapon_properties
-{
-	byte flags;
-	byte unknown01[0xc - 0x1];
-	real range;
-};
-
-/* the game ticks in a number of seconds, rounded */
 static inline long ai_seconds_to_ticks(real seconds)
 {
 	return real_to_long(g_game_time_globals->ticks_per_second * seconds);
 }
 
-static inline s_ai_threat_object *ai_threat_object_get(long object_index)
+static inline s_unit_record *ai_threat_object_get(long object_index)
 {
-	return (s_ai_threat_object *)((s_ai_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	return (s_unit_record *)OBJECT_DATUM_AT(object_index);
 }
 
 /* Forwards an effect's request to spawn creatures if the AI is active and character_index defines a swarm. */
@@ -1018,7 +848,7 @@ void ai_spawn_swarm_from_effect(long character_index, long delay_ticks, long sou
 	}
 }
 
-/* the next record of the iterator's pool; false at the end */
+// At the end leave the cursor past the last record and clear both outputs.
 static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -1055,38 +885,39 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 	while (data_datum_iterator_next_inlined(&iterator))
 	{
 		s_prop_node_view *node = (s_prop_node_view *)iterator.datum;
-		s_ai_prop_target *target;
+		s_ai_prop *target;
 		long actor_index;
-		s_ai_threat_actor *actor;
+		s_actor_view *actor;
 		bool ignore;
-		s_ai_threat_tracking_view *view;
+		s_prop_tracking_view *view;
 		point3f position;
 		real distance;
 		real range;
 
-		target = &((s_ai_prop_target *)g_props->data)[node->prop_index & 0xffff];
+		// Only consider hostile references to units still under player control.
+		target = &((s_ai_prop *)g_props->data)[node->prop_index & 0xffff];
 		if (!target->is_player_controlled || !target->is_hostile ||
-			ai_threat_object_get(target->object_index)->player_index == NONE)
+			ai_threat_object_get(target->object_index)->controlling_player == NONE)
 		{
 			continue;
 		}
 		actor_index = node->actor_index;
-		actor = &((s_ai_threat_actor *)g_actors->data)[actor_index & 0xffff];
+		actor = &((s_actor_view *)g_actors->data)[actor_index & 0xffff];
 		ignore = false;
 		if (!actor->is_awake)
 		{
 			ignore = true;
 		}
-		// A unit with is_close_range_threat counts only at a stored distance of 4 or less.
-		// For respawn checks, beyond 15 the actor must target this player
-		// and have a nonzero firing_state.
+
+		// Use the stored range to rule out distant threats. A distant respawn
+		// blocker must also target this player and be past the idle state.
 		if (!actor->is_swarm &&
 			TEST_FIELD_BIT(((s_ai_threat_unit_definition *)g_tag_instances[ai_threat_object_get(actor->unit_index)->definition_index & 0xffff].bytes)->is_close_range_threat) &&
 			node->distance > k_close_threat_distance)
 		{
 			ignore = true;
 		}
-		if (is_respawn_check && node->distance > k_default_threat_distance && (actor->firing_state == _actor_firing_state_idle || actor->prop_ref_index != iterator.datum_index))
+		if (is_respawn_check && node->distance > k_default_threat_distance && (actor->firing_state == _actor_firing_idle || actor->prop_ref_index != iterator.datum_index))
 		{
 			continue;
 		}
@@ -1094,15 +925,17 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 		{
 			continue;
 		}
-		view = (s_ai_threat_tracking_view *)prop_view_get_from_node((s_prop_node *)node);
+
+		// Recheck distance against the player's current position.
+		view = prop_view_get_from_node((s_prop_node *)node);
 		object_get_world_position(node->object_index, &position);
 		distance = (real)sqrt((position.z - actor->position.z) * (position.z - actor->position.z) +
 			(position.y - actor->position.y) * (position.y - actor->position.y) +
 			(position.x - actor->position.x) * (position.x - actor->position.x));
-		// Outside states 1 and 2, a sighting less than 3 seconds ago counts at distances below 12.
-		// Below 4, any state counts. The remaining tests require the player to be the current target.
-		if (view && !(node->state >= _prop_perceived && node->state <= _prop_just_lost) && view->time != NONE &&
-			game_time - view->time < ai_seconds_to_ticks(k_unseen_threat_sighting_seconds) && k_unseen_threat_distance > distance)
+
+		// A recent sighting or a player within reach can count even off target.
+		if (view && !(node->state >= _prop_perceived && node->state <= _prop_just_lost) && view->last_seen_time != NONE &&
+			game_time - view->last_seen_time < ai_seconds_to_ticks(k_unseen_threat_sighting_seconds) && k_unseen_threat_distance > distance)
 		{
 			return actor_index;
 		}
@@ -1114,19 +947,19 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 		{
 			continue;
 		}
-		// States 1 and 2 use a range of 15, extended to the weapon range plus 5 if flag 4 allows it.
-		// States 3 and above use a distance below 12 and a time difference under 5 seconds.
+
+		// A weapon can extend the danger radius for a visible or just-lost target.
 		range = k_default_threat_distance;
 		{
 			long weapon_index = actor_find_active_weapon(actor_index);
 
 			if (weapon_index != NONE)
 			{
-				s_ai_weapon_properties *properties = (s_ai_weapon_properties *)actor_get_character_weapon_settings(actor_index, ai_threat_object_get(weapon_index)->definition_index);
+				s_character_weapon_settings *properties = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index, ai_threat_object_get(weapon_index)->definition_index);
 
-				if (properties && (properties->flags & k_weapon_extends_threat_range_flag))
+				if (properties && (properties->flags_low & k_weapon_extends_threat_range_flag))
 				{
-					real weapon_range = properties->range + k_weapon_threat_range_margin;
+					real weapon_range = properties->maximum_firing_range + k_weapon_threat_range_margin;
 
 					if (!(k_default_threat_distance > weapon_range))
 					{
@@ -1139,10 +972,12 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 		{
 			return actor_index;
 		}
+
+		// A remembered target gets a longer grace period after the last sighting.
 		if (node->state >= _prop_remembered)
 		{
-			view = (s_ai_threat_tracking_view *)prop_view_get_from_node((s_prop_node *)node);
-			if (view && k_unseen_threat_distance > distance && game_time - view->time < ai_seconds_to_ticks(k_target_threat_sighting_seconds))
+			view = prop_view_get_from_node((s_prop_node *)node);
+			if (view && k_unseen_threat_distance > distance && game_time - view->last_seen_time < ai_seconds_to_ticks(k_target_threat_sighting_seconds))
 			{
 				return actor_index;
 			}
@@ -1159,7 +994,7 @@ bool ai_has_checkpoint_threat(long *unit_index)
 
 	if (actor_index != NONE)
 	{
-		*unit_index = ((s_ai_threat_actor *)g_actors->data)[actor_index & 0xffff].unit_index;
+		*unit_index = ((s_actor_view *)g_actors->data)[actor_index & 0xffff].unit_index;
 		return true;
 	}
 	return false;
@@ -1183,7 +1018,6 @@ void __stdcall ai_on_projectile_impact(long projectile_index, long target_index)
 }
 #pragma optimize("gy", on)
 
-/* makes a pool valid and empty */
 PRIVATE inline void ai_pool_reset(s_record_pool *pool)
 {
 	pool->valid = true;
@@ -1219,9 +1053,11 @@ void ai_reset_map_state(void)
 		memset(g_ai_scene_started_flags, 0, k_ai_scene_started_flags_size);
 		ai_pool_reset(g_ai_flock_pool);
 		ai_assault_reset();
-		*(short *)((byte *)g_ai_shared_state + 0x3e) = 0;
-		*(short *)((byte *)g_ai_shared_state + 0x3c) = 0;
-		memset((byte *)g_ai_shared_state + 0x40, 0, k_ai_projectile_event_buffer_size);
+		// Byte addressing keeps the two cursor stores before the bulk clear.
+		*(short *)((byte *)g_ai_shared_state + (long)offsetof(s_ai_globals, projectile_history.tail_index)) = 0;
+		*(short *)((byte *)g_ai_shared_state + (long)offsetof(s_ai_globals, projectile_history.head_index)) = 0;
+		memset((byte *)g_ai_shared_state + (long)offsetof(s_ai_globals, projectile_history.events),
+			0, sizeof(g_ai_shared_state->projectile_history.events));
 		g_ai_shared_state->active = true;
 	}
 }
@@ -1229,7 +1065,7 @@ void ai_reset_map_state(void)
 /* walks the players */
 struct s_ai_player_iterator
 {
-	s_ai_player_datum *player;
+	s_player_datum *player;
 	s_record_pool_iterator records;
 };
 
@@ -1261,6 +1097,8 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long count = 0;
+
+	// Include other clump members on foot even without a prop reference.
 	if (actor->clump_index != NONE)
 	{
 		s_clump_member_iterator iterator;
@@ -1272,18 +1110,20 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 			if (iterator.index != actor_index && (short)count < maximum_count && other->unit_index != NONE && other->vehicle_index == NONE)
 			{
 				long object_index = other->unit_index;
-				if (((s_ai_object_header *)g_object_headers->data)[object_index & 0xffff].type == _object_kind_biped)
+				if (((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].type == _object_kind_biped)
 					ai_build_biped_capsule(NONE, object_index, &capsules[(short)count++]);
 			}
 		}
 	}
+
+	// Add other bipeds the actor can see and associate each with its prop.
 	s_actor_prop_iterator prop_iterator;
 	s_prop_node_view *node;
 	prop_iterator.next = actor_get(actor_index)->first_prop_ref_index;
 	while ((node = actor_next_prop(&prop_iterator)) != NULL)
 	{
 		s_prop_state_view *state = prop_node_state(node);
-		s_ai_prop_target *target = &((s_ai_prop_target *)g_props->data)[node->prop_index & 0xffff];
+		s_ai_prop *target = &((s_ai_prop *)g_props->data)[node->prop_index & 0xffff];
 		if (!target->is_hostile && !((s_actor_object_observation *)state)->has_depleted_body && node->state == _prop_perceived && state->vehicle_index == NONE)
 		{
 			long object_index = node->object_index;
@@ -1294,19 +1134,21 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 			}
 		}
 	}
+
+	// Players outside this vehicle are appended even when the limit is reached.
 	if (!team_is_enemy(actor->team, k_ai_player_team))
 	{
 		s_ai_player_iterator iterator;
 		iterator.records.data = g_player_records;
 		iterator.records.index = NONE;
-		s_ai_player_datum *player;
-		while ((player = (s_ai_player_datum *)data_iterator_next_inlined(&iterator.records)) != NULL)
+		s_player_datum *player;
+		while ((player = (s_player_datum *)data_iterator_next_inlined(&iterator.records)) != NULL)
 		{
 			long object_index = player->unit_index;
 			if (object_index == NONE)
 				continue;
-			s_ai_object_header *headers = (s_ai_object_header *)g_object_headers->data;
-			s_ai_object_header *header = &headers[object_index & 0xffff];
+			s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
+			s_object_header_datum *header = &headers[object_index & 0xffff];
 			if (header->type != _object_kind_biped)
 				continue;
 			s_slot_object_view *object = (s_slot_object_view *)header->object;
@@ -1327,21 +1169,12 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 	return (short)count;
 }
 
-struct s_actor_creation_tag
-{
-	byte unknown00[8];
-	long parent_index;
-	byte unknown0c[0x34 - 0xc];
-	long count;
-	dword *flags;
-};
-
-// Creates an actor of a character with all its fields at their start values and its first behavior running
-// (0x72 for a swarm, 1 for others). Returns its index, or NONE. If the character, or else its nearest parent
-// with settings, may take part in the group assault, the actor is counted for it.
+// Start the root behavior for this character and count it toward the group
+// assault if its inherited settings allow it. Return NONE on allocation failure.
 // @retail 0x1dfb90
 long __stdcall actor_create(long definition_index)
 {
+	// Keep the argument on the stack. Its low byte holds the assault test below.
 	long const *definition_reference = &definition_index;
 	long result = NONE;
 	if (*definition_reference != NONE)
@@ -1350,11 +1183,12 @@ long __stdcall actor_create(long definition_index)
 		result = record_pool_allocate(pool);
 		if (result != NONE)
 		{
-			long actor_offset = (result & 0xffff) * 0x888;
+			// A new actor has a character but no unit or squad yet.
+			long actor_offset = (result & 0xffff) * (long)sizeof(s_actor_view);
 			s_actor_view *actor = (s_actor_view *)(pool->data + actor_offset);
 			s_actor_creation_definition *definition = (s_actor_creation_definition *)character_general_settings_get(*definition_reference);
 			actor->character_index = *definition_reference;
-			dword is_swarm = definition->flags & 1;
+			dword is_swarm = definition->flags & k_character_swarm_flag;
 			actor->is_swarm = (bool)is_swarm;
 			actor->behavior_class = definition->type;
 			actor->unit_index = NONE;
@@ -1371,11 +1205,14 @@ long __stdcall actor_create(long definition_index)
 			actor->awake_flag = 0;
 			actor->cleanup_flag = 0;
 			actor->creation_time = g_game_time_globals->game_time;
+
+			// Clear tracking and firing positions before any behavior can request them.
 			actor->path_update_ticks = 0;
 			actor->tracking_update_ticks = 0;
 			actor->first_prop_ref_index = NONE;
-			for (long i = 0; i < 16; ++i)
-				((short *)((s_actor_view *)actor)->tracked_prop_indices)[i] = NONE;
+			// Each tracked prop handle is cleared in two short stores.
+			for (long i = 0; i < (long)(sizeof(actor->tracked_prop_indices) / sizeof(short)); ++i)
+				((short *)actor->tracked_prop_indices)[i] = NONE;
 			actor->bsp_index = g_scenario_loaded_structure;
 			actor->clump_index = NONE;
 			actor->highest_threat_prop_ref_index = NONE;
@@ -1384,9 +1221,10 @@ long __stdcall actor_create(long definition_index)
 			actor->location_record_index = NONE;
 			actor->location_record_owner_index = NONE;
 			actor->location_record_update_count = NONE;
+			// Keep a separate base for the history walk to preserve register allocation.
 			s_actor_view *actor_view = (s_actor_view *)(pool->data + actor_offset);
-			actor_view->position_history_index = 3;
-			long remaining = 4;
+			actor_view->position_history_index = k_firing_position_history_count - 1;
+			long remaining = k_firing_position_history_count;
 			s_reference *entry_reference = &actor_view->firing_position_history[0].reference;
 			do
 			{
@@ -1394,12 +1232,14 @@ long __stdcall actor_create(long definition_index)
 				entry_reference = (s_reference *)((byte *)entry_reference + sizeof(actor_view->firing_position_history[0]));
 			}
 			while (--remaining);
-			actor->activity_mode = 3;
-			actor->alert_state = 1;
+
+			// Begin at baseline alertness with no combat orders.
+			actor->activity_mode = _activity_intermediate;
+			actor->alert_state = k_alert_baseline;
 			actor->alert_decay_ticks = 0;
 			actor->searching_flag = 0;
 			actor->share_sightings_flag = 0;
-			actor->flying = (bool)((definition->flags >> 1) & 1);
+			actor->flying = (bool)((definition->flags >> (long)_character_flying_bit) & 1);
 			actor->reached_firing_position_flag = 0;
 			actor->blind_flag = 0;
 			actor->is_retreat_blocked = 0;
@@ -1408,37 +1248,47 @@ long __stdcall actor_create(long definition_index)
 			actor->pursuit_flag = 0;
 			actor->pursuit_action_flag = 0;
 			actor->avoids_vehicles = 0;
-			// The four behavior slots are cleared, and -1 marks them as unused.
-			memset(actor->slots, 0, 0x100);
+
+			// Start with an empty stack so the root can choose its first child.
+			memset(actor->slots, 0, sizeof(actor->slots));
+			// Keep byte strides for the time and type stores. Indexing the records
+			// directly changes the stack frame in this function.
 			long slot_index = 0;
 			do
 			{
 				actor->slots[slot_index].type = NONE;
-				*(long *)((byte *)actor + 0x98 + slot_index * 0x40) = NONE;
+				*(long *)((byte *)actor + (long)offsetof(s_actor_view, slots) +
+					slot_index * (long)sizeof(s_slot) + (long)offsetof(s_slot, time)) = NONE;
 				++slot_index;
 			}
-			while (slot_index < 4);
+			while (slot_index < (long)NUMBEROF(actor->slots));
 			actor->current = NONE;
 			if (!actor->is_swarm)
-				actor_behavior_start_at_level(result, 1, NULL, 0);
+				actor_behavior_start_at_level(result, _behavior_top, NULL, 0);
 			else
-				actor_behavior_start_at_level(result, 0x72, NULL, 0);
-			for (long i = 0; i < 14; ++i)
-				((long *)((byte *)actor + 0x1e8))[i] = NONE;
+				actor_behavior_start_at_level(result, _behavior_swarm_root, NULL, 0);
+
+			// No child is on cooldown and no requests or invitations are pending.
+			for (long i = 0; i < (long)NUMBEROF(actor->times); ++i)
+				actor->times[i] = NONE;
 			long memory_index = 0;
 			do
 			{
-				*(short *)((byte *)actor + 0x1c4 + memory_index * 0xc) = NONE;
+				*(short *)((byte *)actor + (long)offsetof(s_actor_view, behavior_requests) +
+					memory_index * (long)sizeof(s_slot_entry) + (long)offsetof(s_slot_entry, type)) = NONE;
 				++memory_index;
 			}
-			while (memory_index < 3);
+			while (memory_index < (long)NUMBEROF(actor->behavior_requests));
 			memory_index = 0;
 			do
 			{
-				*(short *)((byte *)actor + 0x194 + memory_index * 0xc) = NONE;
+				*(short *)((byte *)actor + (long)offsetof(s_actor_view, memory) +
+					memory_index * (long)sizeof(s_slot_memory_entry) + (long)offsetof(s_slot_memory_entry, type)) = NONE;
 				++memory_index;
 			}
-			while (memory_index < 4);
+			while (memory_index < (long)NUMBEROF(actor->memory));
+
+			// Start on foot with no script, vehicle or planned route.
 			actor->first_command_script_index = NONE;
 			actor->active_command_script_index = NONE;
 			actor->path_location.sector_index = NONE;
@@ -1448,8 +1298,10 @@ long __stdcall actor_create(long definition_index)
 			actor->is_driver = 0;
 			actor->is_gunner = 0;
 			actor->is_passenger = 0;
-			actor->steering_mode = 0;
-			memset((byte *)actor + 0x3d4, 0, 0x1c);
+			actor->steering_mode = _actor_steer_unit;
+			memset((byte *)actor + (long)offsetof(s_actor_view, felt_threat), 0,
+				offsetof(s_actor_view, can_reuse_firing_position) - offsetof(s_actor_view, felt_threat));
+			// The original compiler reloads the actor offset for this reset and the parent walk.
 			s_record_pool *reset_pool = g_actors;
 			actor->last_vehicle_charge_time = NONE;
 			actor->can_cross_broken_surfaces[0] = 0;
@@ -1460,9 +1312,11 @@ long __stdcall actor_create(long definition_index)
 			reset_actor->obstacle_action = NONE;
 			reset_actor->path_exclusion_mask = 0;
 			reset_actor->saved_link_count = 0;
-			reset_actor->goal_type = 0;
-			reset_actor->route_status = 0;
-			actor->firing_state = 1;
+			reset_actor->goal_type = _goal_none;
+			reset_actor->route_status = k_route_none;
+
+			// Wait for the first burst with no target or pending throw.
+			actor->firing_state = _actor_firing_initial_delay;
 			actor->moved_during_burst_flag = 1;
 			actor->moving_flag = 0;
 			actor->movement_aiming_flag = 0;
@@ -1483,6 +1337,8 @@ long __stdcall actor_create(long definition_index)
 			actor->tracks_target_flag = 0;
 			actor->projectile_speed = 0.0f;
 			actor->firing_pattern_blend_fraction = 1.0f;
+
+			// Aim and look straight ahead until the first movement update.
 			actor->is_weapon_lowered = 0;
 			actor->override_ticks = 0;
 			actor->can_play_idle_animation = 0;
@@ -1491,18 +1347,20 @@ long __stdcall actor_create(long definition_index)
 			actor->reference_facing = *g_real_math_forward3d;
 			actor->looking_direction = *g_real_math_forward3d;
 			actor->aiming = 1;
-			actor->unknown6fa = 0;
+			actor->weave_ticks = 0;
 			actor->movement_override_flag = 0;
 			actor->movement_pause_ticks = 0;
 			actor->pending_animation = 0;
 			actor->requires_facing_alignment_byte = 0;
-			memset((byte *)actor + 0x654, 0, 0x28);
+			memset((byte *)actor + (long)offsetof(s_actor_view, previous_yaw), 0, sizeof(s_actor_vehicle_turn));
 			actor->stuck_flag = 0;
 			actor->stuck_ticks = 0;
 			actor->stuck_reference_position = *g_real_math_origin3d;
-			actor->unknown7f8 = NONE;
+			actor->last_jump_attempt_time = NONE;
 			actor->isolated_search_count = 0;
 			actor->turning_in_place_flag = 0;
+
+			// Forget previous threats and vehicle seats.
 			actor->prop_ref_index = NONE;
 			actor->target_marker = 0;
 			actor->target_marker_flag = 0;
@@ -1514,7 +1372,7 @@ long __stdcall actor_create(long definition_index)
 			actor->last_seat_index = NONE;
 			actor->vehicle_memory_ticks = NONE;
 			actor->overturned_flag = 0;
-			actor->vehicle_exit_delay_ticks = g_game_time_globals->ticks_per_second * 10;
+			actor->vehicle_exit_delay_ticks = g_game_time_globals->ticks_per_second * k_actor_initial_vehicle_exit_seconds;
 			actor->seat_reentry_delay_ticks = NONE;
 			actor->vehicle_crouch_start_time = 0;
 			actor->last_casualty_time = NONE;
@@ -1522,6 +1380,8 @@ long __stdcall actor_create(long definition_index)
 			actor->transition_memory_ticks = 0;
 			actor->combat_inactivity_ticks = 0;
 			actor->last_damage_callout_time = NONE;
+
+			// Clear gaze and dialogue timers tied to individual players.
 			actor->player_gaze_flag = 0;
 			actor->player_gaze_ticks = 0;
 			actor->watching_player_index = NONE;
@@ -1529,27 +1389,27 @@ long __stdcall actor_create(long definition_index)
 			actor->attention_player_index = NONE;
 			actor->player_attention_ticks = 0;
 			actor->player_attention_loss_ticks = 0;
+
+			// Walk the parents here so the compiler keeps the eligibility test inline.
 			dword *tag_flags = NULL;
 			byte *lookup_actor_storage = g_actors->data;
 			long tag_index = ((s_actor_view *)(lookup_actor_storage + *(long const volatile *)&actor_offset))->character_index;
 			while (tag_index != NONE)
 			{
-				s_actor_creation_tag *tag =
-					(s_actor_creation_tag *)
-						g_tag_instances[tag_index & 0xffff].bytes;
-				if (tag->count > 0)
+				s_character_definition *tag = (s_character_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+				if (tag->general_settings.count > 0)
 				{
-					tag_flags = tag->flags;
+					tag_flags = (dword *)tag->general_settings.address;
 					break;
 				}
 				tag_index = tag->parent_index;
 			}
 			if (tag_flags)
 			{
-				byte &tag_flag = *(byte *)&definition_index;
-				tag_flag = (byte)((*tag_flags >> 3) & 1);
-				if (tag_flag)
-					++*(short *)((byte *)g_ai_assault_state + 6);
+				byte &assault_eligible = *(byte *)&definition_index;
+				assault_eligible = (byte)((*tag_flags >> (long)_character_assault_bit) & 1);
+				if (assault_eligible)
+					++((s_ai_assault_state *)g_ai_assault_state)->eligible_actor_count;
 			}
 		}
 	}
@@ -1604,7 +1464,7 @@ void ai_refresh_prop_teams(void)
 		prop_iterator.next = actor_get(iterator.actor_index)->first_prop_ref_index;
 		while ((node = actor_next_prop(&prop_iterator)) != NULL)
 		{
-			s_unit_record *object = (s_unit_record *)((s_ai_object_header *)g_object_headers->data)[node->object_index & 0xffff].object;
+			s_unit_record *object = (s_unit_record *)OBJECT_DATUM_AT(node->object_index);
 			s_ai_prop *target = &((s_ai_prop *)g_props->data)[node->prop_index & 0xffff];
 			s_prop_view_fields *view = prop_node_view(node);
 			target->team = object->team;

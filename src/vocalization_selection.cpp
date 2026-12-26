@@ -63,6 +63,7 @@
 #include "ai_joint_behaviors.h"
 #include "command_scripts.h"
 #include "object_tag_definitions.h"
+#include "structure_geometry.h"
 
 enum
 {
@@ -1040,31 +1041,12 @@ enum
 #define k_wind_rounding_bias 8388608.0f
 #define k_wind_half_span 0.5f
 
-struct s_wind_cluster
-{
-	byte unknown00[0x76];
-	short wind_source_index;
-	byte unknown78[0xb0 - 0x78];
-};
-CHECK_SIZE(s_wind_cluster, 0xb0);
-CHECK_OFFSET(s_wind_cluster, wind_source_index, 0x76);
-
 struct s_bsp_wind_clusters
 {
 	byte unknown00[0xa0];
-	s_wind_cluster *clusters;
+	s_level_cluster *clusters;
 };
 CHECK_OFFSET(s_bsp_wind_clusters, clusters, 0xa0);
-
-/* A level wind source is inactive when tag_index is NONE. */
-struct s_wind_source
-{
-	byte unknown00[0x50];
-	long tag_index;
-	vector3f direction;
-	real scale;
-	byte unknown64[0x88 - 0x64];
-};
 
 /* The part of the wind tag that level_wind_update reads. The angles are in radians. */
 struct s_wind_strength_settings
@@ -1079,7 +1061,7 @@ struct s_level_wind_sources
 {
 	byte unknown00[0x84];
 	long count;
-	s_wind_source *sources;
+	s_weather_palette_entry *sources;
 };
 
 void level_wind_sample_noise(vector3f *out, real const *position, real scale, real time);
@@ -1107,7 +1089,7 @@ void level_wind_sample_cell(short index, real const *position, byte flags, vecto
 		if (cell->active)
 		{
 			s_level_wind_sources *globals = (s_level_wind_sources *)g_loaded_level_section;
-			s_wind_noise_settings *tag = (s_wind_noise_settings *)g_tag_instances[globals->sources[index].tag_index & 0xffff].bytes;
+			s_wind_noise_settings *tag = (s_wind_noise_settings *)g_tag_instances[globals->sources[index].wind_tag_index & 0xffff].bytes;
 			real noise_scale = 0.0f;
 			if (!(mode & k_wind_keep_direction_flag))
 				noise_scale = tag->noise_scale;
@@ -1139,8 +1121,8 @@ bool level_wind_sample_location(byte const *location, real const *position, byte
 	short cluster = ((s_location const *)location)->cluster_index;
 	if (cluster != NONE)
 	{
-		s_wind_cluster *clusters = ((s_bsp_wind_clusters *)g_loaded_level_section)->clusters;
-		index = (word)clusters[cluster].wind_source_index;
+		s_level_cluster *clusters = ((s_bsp_wind_clusters *)g_loaded_level_section)->clusters;
+		index = (word)clusters[cluster].weather_index;
 	}
 	level_wind_sample_cell((short)index, position, flags, out);
 	return false;
@@ -1168,13 +1150,13 @@ void level_wind_update(void)
 
 	for (i = 0; i < globals->count; i++)
 	{
-		s_wind_source *source = &globals->sources[i];
+		s_weather_palette_entry *source = &globals->sources[i];
 		s_wind_cell *cell = &g_level_wind.cell_field.cells[i];
 
-		if (source->tag_index != NONE)
+		if (source->wind_tag_index != NONE)
 		{
-			s_wind_strength_settings *tag = (s_wind_strength_settings *)g_tag_instances[source->tag_index & 0xffff].bytes;
-			vector3f const &direction = source->direction;
+			s_wind_strength_settings *tag = (s_wind_strength_settings *)g_tag_instances[source->wind_tag_index & 0xffff].bytes;
+			vector3f const &direction = source->wind_direction;
 			vector2f angles;
 			real scale;
 
@@ -1194,7 +1176,7 @@ void level_wind_update(void)
 
 			direction_from_angles(&cell->direction, angles.i + cell->yaw_variation * tag->yaw_range * k_wind_half_span, angles.j);
 
-			scale = source->scale * cell->interpolation;
+			scale = source->wind_scale * cell->interpolation;
 			cell->direction.i *= scale;
 			cell->direction.j *= scale;
 			cell->direction.k *= scale;

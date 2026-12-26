@@ -5,70 +5,84 @@
 
 #include "zlib_inflate_streams.h"
 
+enum
+{
+	k_zlib_method_mask = 0xf,
+	k_zlib_window_shift = 4,
+	k_zlib_header_divisor = 31,
+	k_zlib_preset_dictionary = 0x20,
+	_inflate_block_error_marker = 0,
+	_inflate_wrapper_error_marker = 5
+};
+
 /* Takes the next input byte of a stream. The caller has checked that there is one. */
 #define INFLATE_NEXT_BYTE(stream) ((stream)->input_left--, (stream)->total_input++, *(stream)->input++)
 
 /* Decodes the stream's blocks into its output. Returns 1 after the last block, -3 if the data is damaged. */
 long __stdcall zlib_block_decoder_run(s_block_state *blocks, s_inflate_stream *stream, long result);
 
-/* Resumes decoding and returns 1 at the end or 2 for a required dictionary whose checksum is in
-   stream->checksum. A pause returns 0 after progress or -5 without progress. Flush 4 changes 0 to -5.
-   An unusable stream gives -2 and damaged data gives -3. */
+// Each mode records the next byte or block to read if input runs out.
+// Fall through to the next mode while the same buffer still has data.
 // @retail 0x2cc9d0
 long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 {
 	long result;
-	dword flags;
+	dword header_flags;
 
 	if (stream == NULL || stream->state == NULL || stream->input == NULL)
-		return -2;
-	flush = flush == 4 ? -5 : 0;
-	result = -5;
+		return _zlib_stream_error;
+
+	// Reuse the flush argument for the result after consuming input.
+	// A finish request treats any pause as a short buffer.
+	flush = flush == _zlib_finish ? _zlib_buffer_error : _zlib_ok;
+	result = _zlib_buffer_error;
+
 	while (true)
 	{
 		switch (stream->state->mode)
 		{
-		/* The first header byte: the low four bits are the method, which must be 8; the high four bits plus 8
-		   are the window size as a power of two. */
+		// Check the method and window size packed into the first byte.
 		case _inflate_method:
 			if (stream->input_left == 0)
 				return result;
 			result = flush;
-			if (((stream->state->sub.method = INFLATE_NEXT_BYTE(stream)) & 0xf) != 8)
+			if (((stream->state->sub.method = INFLATE_NEXT_BYTE(stream)) & k_zlib_method_mask) != _zlib_deflate_method)
 			{
 				stream->state->mode = _inflate_bad;
 				stream->message = "unknown compression method";
-				stream->state->sub.marker = 5;
+				stream->state->sub.marker = _inflate_wrapper_error_marker;
 				break;
 			}
-			if ((stream->state->sub.method >> 4) + 8 > stream->state->window_log)
+			if ((stream->state->sub.method >> k_zlib_window_shift) + k_zlib_min_window_bits > stream->state->window_log)
 			{
 				stream->state->mode = _inflate_bad;
 				stream->message = "invalid window size";
-				stream->state->sub.marker = 5;
+				stream->state->sub.marker = _inflate_wrapper_error_marker;
 				break;
 			}
 			stream->state->mode = _inflate_flag;
-		/* The second header byte: the two bytes together are a multiple of 31, and bit 0x20 says that the
-		   checksum of a preset dictionary follows. */
+
+		// Check both header bytes together before interpreting the flags.
 		case _inflate_flag:
 			if (stream->input_left == 0)
 				return result;
 			result = flush;
-			flags = INFLATE_NEXT_BYTE(stream);
-			if (((stream->state->sub.method << 8) + flags) % 31)
+			header_flags = INFLATE_NEXT_BYTE(stream);
+			if (((stream->state->sub.method << 8) + header_flags) % k_zlib_header_divisor)
 			{
 				stream->state->mode = _inflate_bad;
 				stream->message = "incorrect header check";
-				stream->state->sub.marker = 5;
+				stream->state->sub.marker = _inflate_wrapper_error_marker;
 				break;
 			}
-			if (!(flags & 0x20))
+			if (!(header_flags & k_zlib_preset_dictionary))
 			{
 				stream->state->mode = _inflate_block_data;
 				break;
 			}
 			stream->state->mode = _inflate_dictionary_4;
+
+		// Read the dictionary checksum high byte first, then ask the caller for that dictionary.
 		case _inflate_dictionary_4:
 			if (stream->input_left == 0)
 				return result;
@@ -94,24 +108,27 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 			stream->state->sub.check.expected += (dword)INFLATE_NEXT_BYTE(stream);
 			stream->checksum = stream->state->sub.check.expected;
 			stream->state->mode = _inflate_dictionary_0;
-			return 2;
-		/* Calling again without supplying the requested dictionary puts the stream in the error state. */
+			return _zlib_need_dictionary;
+
+		// Resuming without the requested dictionary makes the stream unusable.
 		case _inflate_dictionary_0:
 			stream->state->mode = _inflate_bad;
 			stream->message = "need dictionary";
-			stream->state->sub.marker = 0;
-			return -2;
+			stream->state->sub.marker = _inflate_block_error_marker;
+			return _zlib_stream_error;
+
+		// Decode until a pause or the last block. Raw streams end here.
 		case _inflate_block_data:
 			result = zlib_block_decoder_run(stream->state->blocks, stream, result);
-			if (result == -3)
+			if (result == _zlib_data_error)
 			{
 				stream->state->mode = _inflate_bad;
-				stream->state->sub.marker = 0;
+				stream->state->sub.marker = _inflate_block_error_marker;
 				break;
 			}
-			if (result == 0)
+			if (result == _zlib_ok)
 				result = flush;
-			if (result != 1)
+			if (result != _zlib_stream_end)
 				return result;
 			result = flush;
 			zlib_block_decoder_reset(stream->state->blocks, stream, &stream->state->sub.check.computed);
@@ -121,6 +138,8 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 				break;
 			}
 			stream->state->mode = _inflate_check_4;
+
+		// Compare the four trailer bytes with the checksum of the unpacked data.
 		case _inflate_check_4:
 			if (stream->input_left == 0)
 				return result;
@@ -148,16 +167,17 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 			{
 				stream->state->mode = _inflate_bad;
 				stream->message = "incorrect data check";
-				stream->state->sub.marker = 5;
+				stream->state->sub.marker = _inflate_wrapper_error_marker;
 				break;
 			}
 			stream->state->mode = _inflate_done;
+
 		case _inflate_done:
-			return 1;
+			return _zlib_stream_end;
 		case _inflate_bad:
-			return -3;
+			return _zlib_data_error;
 		default:
-			return -2;
+			return _zlib_stream_error;
 		}
 	}
 }

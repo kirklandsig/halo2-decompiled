@@ -20,11 +20,21 @@
 #include "static_memory_pool.h"
 #include "sound_source_updates.h"
 #include "layout_checks.h"
+#include "object_looping_sound_playback.h"
 
-/* What to do with a looping sound, 0 start, 1 continue or 2 stop, by the mode of sound_effect_play_entries
-   and by the playback state of the looping sound that the effect belongs to. */
-extern long const g_sound_effect_mode_state_table[] = { 0, 1, 2 };
-extern long const g_sound_effect_repeat_state_table[] = { 0, 1, 2, 2 };
+/* What an effect belongs to. */
+enum e_sound_effect_type
+{
+	_sound_effect_standalone,	/* nothing; it has a scale and no position */
+	_sound_effect_of_sound,	/* the sound sound_index */
+	_sound_effect_of_looping_sound	/* the looping sound of an object; no code here starts one */
+};
+
+/* What to do with a looping sound (e_looping_sound_request), by the mode of the effect and by the playback state
+   of the looping sound that the effect belongs to (e_object_looping_sound_state). */
+extern long const g_sound_effect_mode_state_table[] = { _looping_sound_request_begin, _looping_sound_request_go_on, _looping_sound_request_end };
+extern long const g_sound_effect_repeat_state_table[] =
+	{ _looping_sound_request_begin, _looping_sound_request_go_on, _looping_sound_request_end, _looping_sound_request_end };
 
 struct s_sound_companion_event_group
 {
@@ -33,9 +43,17 @@ struct s_sound_companion_event_group
 	struct s_sound_effect_entry *entries;
 };
 
-/* Each entry gives a gain in decibels. For 'snd!', flag 1 skips the start and flag 2 plays at the end.
-   For 'lsnd', flag 8 selects the alternate version and 0x10 selects it on an interrupted stop. With 0x20,
-   a type 2 effect takes both playback state and alternate selection from its object's loop instead. */
+/* The flags of an entry. The first two are for a sound, the others for a looping sound. */
+enum e_sound_effect_entry_flag
+{
+	_sound_effect_entry_not_at_start_flag = 0x1,
+	_sound_effect_entry_at_end_flag = 0x2,
+	_sound_effect_entry_alternate_flag = 0x8,	/* the alternate version of its tracks */
+	_sound_effect_entry_alternate_if_interrupted_flag = 0x10,
+	_sound_effect_entry_follows_loop_flag = 0x20	/* does what the looping sound of the effect does */
+};
+
+/* A sound or a looping sound that an effect plays; the gain is in decibels. */
 struct s_sound_effect_entry
 {
 	dword group;
@@ -52,7 +70,12 @@ struct s_sound_companion_event_block
 	s_sound_companion_event_group *definitions;
 };
 
-/* the same settings; flag 1 lets the sound start even where it is too quiet to be heard */
+enum
+{
+	_platform_playback_forces_audibility_flag = 0x1	/* the sound starts even where it is too quiet to be heard */
+};
+
+/* the same settings */
 struct s_sound_effect_playback_flags
 {
 	byte unknown00[8];
@@ -65,15 +88,23 @@ struct s_sound_effect_playback_flags
 
 enum
 {
-	pending_delete_bit = 0,
-	_sound_effect_flag1_bit,
+	k_maximum_sound_effects = 16,
+	/* e_looping_sound_request_flag */
+	k_alternate_request_bit = 0,
+	k_finishes_alone_request_bit = 1
+};
+
+/* the flags of s_sound_effect */
+enum
+{
+	_sound_effect_pending_deletion_bit,
+	_sound_effect_interrupted_bit,
 	_sound_effect_flag2_bit,
 	_sound_effect_unmanaged_bit,
 	_sound_effect_stopped_bit
 };
 
-/* An effect that plays. type: 0 on its own, with a scale and no position; 1 with a sound, whose index is
-   sound_index; 2 with an object's looping sound, which no code here starts.
+/* An effect that plays.
    was_interrupted: its sound stopped before its end. is_unmanaged: its sound has no source to ask any more.
    is_stopped: its entries were told to end.
    record_index is the controller that keeps the sounds of the effect in step. */
@@ -81,7 +112,7 @@ struct s_sound_effect
 {
 	short salt;
 	byte unknown02;
-	char type;
+	char type;	/* e_sound_effect_type */
 	union
 	{
 		struct { byte flags; byte unknown05; };
@@ -108,13 +139,13 @@ struct s_sound_effect
 /* a sound's location, the same bytes as s_sound_source_location, with its distance limits */
 struct s_sound_location_overrides
 {
-	word flag0 : 1;
-	word flag1 : 1;
+	word is_ambient : 1;
+	word has_no_position : 1;
 	word override_minimum_distance : 1;
 	word override_maximum_distance : 1;
 	word unknown00_4 : 4;
-	word flag8 : 1;
-	word flag9 : 1;
+	word forces_effect_audibility : 1;
+	word inverts_gain : 1;
 	word unknown00 : 6;
 	byte unknown02[0x34 - 2];
 	real minimum_distance;
@@ -170,7 +201,7 @@ static inline s_playing_sound *playing_sound_get(long sound_index)
 
 static inline long sound_effect_get_sound_index(long effect_index, s_sound_effect *effect)
 {
-	return effect->type == 0 ? (effect_index | 0x4000) : effect->sound_index;
+	return effect->type == _sound_effect_standalone ? (effect_index | _sound_owner_effect_mark) : effect->sound_index;
 }
 
 static inline long sound_effect_new(s_sound_companion_event_group *definition)
@@ -243,15 +274,14 @@ bool sound_effect_get_definition(long tag_index, long platform_playback, s_sound
 }
 
 // Saves the original source in the marker when present and installs g_sound_effect_source_callback_table.
-// The effect references the existing controller or looks one up by effect_index with bit 0x4000 set,
-// creating it if necessary.
+// The effect references the existing controller or looks up the one of its own, creating it if necessary.
 // @retail 0x21dc60
 void sound_effect_attach(long effect_index, s_sound_play_state *state)
 {
 	s_sound_effect *effect = sound_effect_get(effect_index);
 	volatile long *marker_effect_index = &state->effect_marker.link.effect_index;
 	state->source_data_size = sizeof(s_sound_effect_marker);
-	if (state->flags & 0x20)
+	if (state->flags & _sound_play_state_has_source_flag)
 	{
 		state->effect_marker.link.source = state->source;
 	}
@@ -262,19 +292,19 @@ void sound_effect_attach(long effect_index, s_sound_play_state *state)
 	}
 	*marker_effect_index = effect_index;
 	state->source = &g_sound_effect_source_callback_table;
-	state->flags |= 0x20;
-	if (state->flags & 0x10)
+	state->flags |= _sound_play_state_has_source_flag;
+	if (state->flags & _sound_play_state_has_controller_flag)
 	{
 		effect->record_index = looping_sound_controller_find_and_reference(state->controller_owner_key);
 	}
 	else
 	{
-		long key = effect_index | 0x4000;
+		long key = effect_index | _sound_owner_effect_mark;
 		effect->record_index = looping_sound_controller_find_or_new(key);
 		if (effect->record_index != NONE)
 		{
 			state->controller_owner_key = key;
-			state->flags |= 0x10;
+			state->flags |= _sound_play_state_has_controller_flag;
 		}
 	}
 }
@@ -283,13 +313,13 @@ void sound_effect_attach(long effect_index, s_sound_play_state *state)
 #pragma inline_depth(0)
 PRIVATE __forceinline void sound_effect_release_from_pool(long effect_index, s_record_pool *effects)
 {
-    s_sound_effect *effect = &((s_sound_effect *)effects->data)[effect_index & 0xffff];
-    if (effect->record_index != NONE)
-    {
-        looping_sound_controller_release(effect->record_index);
-        effect->record_index = NONE;
-    }
-    record_pool_release(effects, effect_index);
+	s_sound_effect *effect = &((s_sound_effect *)effects->data)[effect_index & 0xffff];
+	if (effect->record_index != NONE)
+	{
+		looping_sound_controller_release(effect->record_index);
+		effect->record_index = NONE;
+	}
+	record_pool_release(effects, effect_index);
 }
 #pragma inline_depth(255)
 
@@ -298,7 +328,7 @@ PRIVATE __forceinline void sound_effect_release_from_pool(long effect_index, s_r
 // @retail 0x21dcf0
 void __cdecl sound_effect_delete(long effect_index)
 {
-    sound_effect_release_from_pool(effect_index, (s_record_pool *)g_sound_effects);
+	sound_effect_release_from_pool(effect_index, (s_record_pool *)g_sound_effects);
 }
 #pragma inline_depth(255)
 
@@ -307,7 +337,7 @@ void __cdecl sound_effect_delete(long effect_index)
 // @retail 0x21d110
 long sound_play_with_effect(s_sound_play_state *state, long tag_index)
 {
-	long platform_playback = (state->flags & 0x100) ? state->platform_playback : NONE;
+	long platform_playback = (state->flags & _sound_play_state_has_platform_playback_flag) ? state->platform_playback : NONE;
 	s_sound_companion_event_group *definition = NULL;
 	long effect_index = NONE;
 
@@ -320,7 +350,7 @@ long sound_play_with_effect(s_sound_play_state *state, long tag_index)
 	if (effect_index != NONE)
 	{
 		s_sound_effect_playback_flags *platform_settings = (s_sound_effect_playback_flags *)sound_get_platform_playback(tag_index, platform_playback);
-		if (platform_settings && (platform_settings->flags & 1))
+		if (platform_settings && (platform_settings->flags & _platform_playback_forces_audibility_flag))
 		{
 			state->location.forces_effect_audibility = true;
 		}
@@ -330,10 +360,10 @@ long sound_play_with_effect(s_sound_play_state *state, long tag_index)
 		if (sound_index != NONE)
 		{
 			s_sound_effect *effect = sound_effect_get(effect_index);
-			effect->type = 1;
+			effect->type = _sound_effect_of_sound;
 			effect->sound_index = sound_index;
 			effect->sound_flags = (short)state->sound_flags;
-			sound_effect_play_entries(effect_index, 0);
+			sound_effect_play_entries(effect_index, _sound_effect_starts);
 		}
 		else
 		{
@@ -394,10 +424,10 @@ long sound_effect_start_standalone(long platform_playback, real scale, short sou
 		if (effect_index != NONE)
 		{
 			s_sound_effect *effect = sound_effect_get(effect_index);
-			effect->type = 0;
+			effect->type = _sound_effect_standalone;
 			sound_effect_get(effect_index)->scale = scale;
 			effect->sound_flags = sound_flags;
-			sound_effect_play_entries(effect_index, 0);
+			sound_effect_play_entries(effect_index, _sound_effect_starts);
 		}
 	}
 	return effect_index;
@@ -411,11 +441,11 @@ void sound_effect_stop(long effect_index)
 
 	effect->is_unmanaged = true;
 	effect->is_stopped = true;
-	sound_effect_play_entries(effect_index, 2);
+	sound_effect_play_entries(effect_index, _sound_effect_ends);
 	effect->is_pending_deletion = true;
 }
 
-// Standalone effects update until stopped. Type 2 never updates here. For an attached sound, the
+// Standalone effects update until stopped. The effect of a looping sound never updates here. For an attached sound, the
 // original source can refuse an update. Once it lets go, later updates skip the source.
 // @retail 0x21d5a0
 bool sound_effect_can_update(long effect_index)
@@ -425,12 +455,12 @@ bool sound_effect_can_update(long effect_index)
 
 	switch (effect->type)
 	{
-	case 0:
+	case _sound_effect_standalone:
 		result = !TEST_BIT(effect->flags, _sound_effect_stopped_bit);
 		break;
-	case 2:
+	case _sound_effect_of_looping_sound:
 		return result;
-	case 1:
+	case _sound_effect_of_sound:
 		if (!(effect->flags & (FLAG(_sound_effect_unmanaged_bit) | FLAG(_sound_effect_stopped_bit))))
 		{
 			long playing_sound_index = effect->sound_index;
@@ -446,7 +476,6 @@ bool sound_effect_can_update(long effect_index)
 			result = true;
 		}
 		break;
-
 	}
 	return result;
 }
@@ -462,22 +491,22 @@ void sound_effects_update(void)
 	iteration.pool_iterator.datum_index = NONE;
 	while ((iteration.effect = (s_sound_effect *)data_iterator_next_inlined(&iteration.pool_iterator)) != NULL)
 	{
-		if (TEST_BIT(iteration.effect->flags, pending_delete_bit))
+		if (TEST_BIT(iteration.effect->flags, _sound_effect_pending_deletion_bit))
 		{
 			sound_effect_delete(iteration.pool_iterator.datum_index);
 		}
 		else if (sound_effect_can_update(iteration.pool_iterator.datum_index))
 		{
-			sound_effect_play_entries(iteration.pool_iterator.datum_index, 1);
+			sound_effect_play_entries(iteration.pool_iterator.datum_index, _sound_effect_goes_on);
 		}
 	}
 }
 
-// Makes the pool of 16 effects in the static memory pool.
+// Makes the pool of the effects in the static memory pool.
 // @retail 0x21d490
 bool sound_effects_initialize(void)
 {
-	g_sound_effects = record_pool_new_in_static_memory(0x10, "sounds effects", sizeof(s_sound_effect));
+	g_sound_effects = record_pool_new_in_static_memory(k_maximum_sound_effects, "sounds effects", sizeof(s_sound_effect));
 	if (g_sound_effects)
 	{
 		s_record_pool *effects = sound_effect_get_pool();
@@ -503,7 +532,7 @@ void sound_effects_delete_all(void)
 }
 
 // Fills in where the sounds of an effect play: without a position for an effect on its own, else where the
-// sound or looping sound is that it belongs to. With forces_effect_audibility, flag 0x100, the entries use
+// sound or looping sound is that it belongs to. With forces_effect_audibility, the entries use
 // the distance limits of the sound in place of their own.
 // @retail 0x21db80
 void sound_effect_update_location(long effect_index, s_sound_source_location *location)
@@ -512,13 +541,13 @@ void sound_effect_update_location(long effect_index, s_sound_source_location *lo
 
 	switch (effect->type)
 	{
-	case 0:
-		location->audible = 0;
-		location->requested_audible = 0;
+	case _sound_effect_standalone:
+		location->spatialization = _sound_spatialization_none;
+		location->requested_spatialization = _sound_spatialization_none;
 		location->scale = effect->scale;
 		location->gain = 0;
 		break;
-	case 1:
+	case _sound_effect_of_sound:
 		{
 			s_playing_sound *sound = playing_sound_get(sound_effect_get_sound_index(effect_index, effect));
 			s_sound_source_location *source_location = &sound->location;
@@ -526,19 +555,19 @@ void sound_effect_update_location(long effect_index, s_sound_source_location *lo
 			if (location != source_location)
 			{
 				*location = *source_location;
-				if (location->flags & 0x100)
+				if (location->flags & (1 << _sound_location_forces_audibility_bit))
 				{
 					s_sound_location_overrides *distances = (s_sound_location_overrides *)location;
 
 					distances->minimum_distance = sound_get_minimum_distance((s_sound_location_overrides *)source_location, sound->definition_index);
-					location->flags |= 4;
+					location->flags |= _sound_location_overrides_minimum_distance_flag;
 					distances->maximum_distance = sound_get_maximum_distance((s_sound_location_overrides *)source_location, sound->definition_index);
-					location->flags |= 0x208;
+					location->flags |= _sound_location_overrides_maximum_distance_flag | (1 << _sound_location_inverts_gain_bit);
 				}
 			}
 		}
 		break;
-	case 2:
+	case _sound_effect_of_looping_sound:
 		object_looping_sound_get_location(sound_effect_get_sound_index(effect_index, effect), location);
 		break;
 	}
@@ -578,15 +607,14 @@ bool __stdcall sound_effect_source_update(long object_index, long tag_index, s_s
 	return result;
 }
 
-// The argument a is the playing sound's index.
 // @retail 0x21da30
-void __stdcall sound_effect_source_on_voice_start(long object_index, long tag_index, long a, long marker)
+void __stdcall sound_effect_source_on_voice_start(long object_index, long tag_index, long sound_index, long marker)
 {
 	s_sound_source_callbacks const *source = sound_effect_marker((void const *)marker)->link.source;
 
 	if (source && source->on_voice_start)
 	{
-		source->on_voice_start(object_index, tag_index, a, marker);
+		source->on_voice_start(object_index, tag_index, sound_index, marker);
 	}
 }
 
@@ -614,12 +642,12 @@ bool __stdcall sound_effect_source_spatialize(long object_index, long tag_index,
 	return result;
 }
 
-// Stops the effect with its sound. Reason 2 means that the sound has finished, any other that it was
-// interrupted. Reason 10 is given when all sounds are dropped; the effect is left alone then.
+// Stops the effect with its sound, which has finished or was interrupted. When all sounds are dropped the
+// effect is left alone.
 // @retail 0x21da90
 void __stdcall sound_effect_source_stop(long object_index, long sound_index, long reason)
 {
-	if (reason != 10)
+	if (reason != _sound_stop_group_dropped)
 	{
 		s_sound_effect_link *link = &playing_sound_get(sound_index)->marker.link;
 		s_sound_effect *effect = sound_effect_get(link->effect_index);
@@ -628,7 +656,7 @@ void __stdcall sound_effect_source_stop(long object_index, long sound_index, lon
 		{
 			link->source->stop(object_index, sound_index, reason);
 		}
-		if (reason != 2)
+		if (reason != _sound_stop_finished)
 			effect->was_interrupted = true;
 		else
 			effect->was_interrupted = false;
@@ -641,7 +669,7 @@ void __stdcall sound_effect_source_stop(long object_index, long sound_index, lon
 // @retail 0x21db30
 void __stdcall sound_effect_source_detach(long object_index, long sound_index)
 {
-	sound_effect_source_stop(object_index, sound_index, 1);
+	sound_effect_source_stop(object_index, sound_index, _sound_stop_detached);
 	s_playing_sound *sound = &((s_playing_sound *)g_sound_sources->data)[sound_index & 0xffff];
 	s_sound_effect_link *link = &sound->marker.link;
 	sound->source = link->source;
@@ -660,14 +688,13 @@ struct s_effect_controller_view
 	byte unknown08[0x1c - 8];
 };
 
-/* an object's looping sound: its playback state (0 just started, 1 playing, 2 ending, 3 silent) and flags, of
-   which 0x10 selects the alternate version */
+/* an object's looping sound (s_looping_sound in object_looping_sound_playback.cpp) */
 struct s_effect_looping_view
 {
 	short salt;
-	char state;
+	char state;	/* e_object_looping_sound_state */
 	byte unknown03;
-	byte flags;
+	byte flags;	/* e_object_looping_sound_bit */
 	byte unknown05[0x18 - 5];
 };
 
@@ -676,14 +703,14 @@ CHECK_SIZE(s_effect_controller_view, 0x1c);
 CHECK_SIZE(s_effect_looping_view, 0x18);
 CHECK_OFFSET(s_sound_play_state, gain, 0x94);
 
-/* what an effect of type 2 reads from its looping sound */
+/* what the effect of a looping sound reads from it */
 struct s_effect_loop_snapshot
 {
 	long repeat_state;
 	bool alternate;
 };
 
-/* Plays the entries of an effect where it is now. mode: 0 the effect starts, 1 it goes on, 2 it ends. Sounds
+/* Plays the entries of an effect where it is now. mode is an e_sound_effect_mode. Sounds
    start at the start or the end; those of the end get no source, because the effect is about to be deleted.
    Looping sounds are started, continued or stopped. */
 // @retail 0x21d630
@@ -698,10 +725,11 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 	location.flags = 0;
 	sound_effect_update_location(effect_index, &location);
 	s_effect_loop_snapshot loop_snapshot;
-	if (effect->type == 2)
+	/* what the looping sound of the effect does */
+	if (effect->type == _sound_effect_of_looping_sound)
 	{
 		s_effect_looping_view *looping = &((s_effect_looping_view *)g_object_looping_sounds->data)[effect->sound_index & 0xffff];
-		loop_snapshot.alternate = (bool)((looping->flags >> 4) & 1);
+		loop_snapshot.alternate = (bool)((looping->flags >> _object_looping_sound_alternate_bit) & 1);
 		loop_snapshot.repeat_state = looping->state;
 	}
 	s_sound_companion_event_group *definition = effect->definition;
@@ -714,17 +742,18 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 		switch (entry->group)
 		{
 		case _tag_code_sound: /* 'snd!' */
-			if ((mode == 0 && !(entry->flags & 1)) || (mode == 2 && (entry->flags & 2)))
+			if ((mode == _sound_effect_starts && !(entry->flags & _sound_effect_entry_not_at_start_flag)) ||
+				(mode == _sound_effect_ends && (entry->flags & _sound_effect_entry_at_end_flag)))
 			{
 				s_sound_play_state state;
-				/* Flag 0x10 says that effect_index is set, which is not so in mode 2; the original does the
-				   same. */
-				state.flags = 0x15;
+				/* controller_owner_key is not set when the effect ends, in spite of the flag; the original does
+				   the same. */
+				state.flags = k_sound_play_state_common_flags | _sound_play_state_has_controller_flag;
 				*(dword *)&state.sound_flags = (word)effect->sound_flags;
 				state.location = location;
-				if (mode != 2)
+				if (mode != _sound_effect_ends)
 				{
-					state.flags |= 0x20;
+					state.flags |= _sound_play_state_has_source_flag;
 					state.controller_owner_key = controller_definition_index;
 					state.source = &g_sound_effect_entry_callback_table;
 					memset(state.source_data, 0, sizeof(state.source_data));
@@ -732,7 +761,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 					state.effect_marker.link.effect_index = effect_index;
 				}
 				*(long *)&state.gain = *(long *)&entry->gain;
-				state.flags |= 0x80;
+				state.flags |= _sound_play_state_has_gain_flag;
 				s_sound_system_effect_view *sound_system = (s_sound_system_effect_view *)g_sound_system_globals;
 				if (sound_system->initialized && sound_system->hardware_available && sound_system->enabled)
 				{
@@ -746,20 +775,22 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 			break;
 		case _tag_code_looping_sound: /* 'lsnd' */
 			{
+				/* what to ask of the looping sound, and which version of it */
 				dword entry_flags = entry->flags;
 				dword *tag_flags = (dword *)g_tag_instances[tag_index & 0xffff].bytes;
-				bool use_loop_state = (entry_flags & 0x20) && effect->type == 2;
+				bool use_loop_state = (entry_flags & _sound_effect_entry_follows_loop_flag) && effect->type == _sound_effect_of_looping_sound;
 				long state = use_loop_state ? g_sound_effect_repeat_state_table[loop_snapshot.repeat_state] : g_sound_effect_mode_state_table[mode];
-				bool alternate = use_loop_state ? loop_snapshot.alternate : (entry_flags & 8) ||
-					((bool)effect->is_stopped && (bool)effect->was_interrupted && (entry_flags & 0x10));
+				bool alternate = use_loop_state ? loop_snapshot.alternate : (entry_flags & _sound_effect_entry_alternate_flag) ||
+					((bool)effect->is_stopped && (bool)effect->was_interrupted && (entry_flags & _sound_effect_entry_alternate_if_interrupted_flag));
+				/* how it is put out */
 				dword sound_flags = (word)effect->sound_flags;
-				if (*tag_flags & 8)
-					sound_flags &= ~1;
-				if (*tag_flags & 0x40)
-					sound_flags &= ~2;
+				if (*tag_flags & _looping_sound_stays_positioned_flag)
+					sound_flags &= ~_sound_flag_common;
+				if (*tag_flags & _looping_sound_not_positional_flag)
+					sound_flags &= ~_sound_flag_positional;
 				dword flags = 0;
-				SET_BIT(flags, 0, alternate);
-				SET_BIT(flags, 1, mode == 2);
+				SET_BIT(flags, k_alternate_request_bit, alternate);
+				SET_BIT(flags, k_finishes_alone_request_bit, mode == _sound_effect_ends);
 				s_sound_source_location source = location;
 				*(real *)&source.gain += entry->gain;
 				looping_sound_start_or_continue(tag_index, sound_flags, sound_effect_get_sound_index(effect_index, effect),

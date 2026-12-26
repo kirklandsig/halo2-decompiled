@@ -32,10 +32,11 @@
 #include "unicode_string_format.h"
 #include "name_buffer.h"
 #include "widget_item_range.h"
+#include "settings_menu_rows.h"
 #include "ui_widgets.h"
+#include "screen_ids.h"
 
 #pragma intrinsic(memcpy)
-
 
 static inline void widget_set_user_flags(c_ui_widget *widget, word user_flags)
 {
@@ -46,17 +47,10 @@ static inline void widget_set_user_flags(c_ui_widget *widget, word user_flags)
 extern char g_window_manager_shell_mode;
 #endif
 
-/* The ids of the menu's screen definition, which its tabs use too. */
-enum
-{
-	k_online_y_menu_screen_id_in_main_menu = 0x1a,
-	k_online_y_menu_screen_id_in_game = 0x1c
-};
-
 /* The icons at the head of a tab, and the frames that they show. */
 enum
 {
-	_tab_image_4 = 4,
+	_tab_unused_icon = 4,
 	_tab_image_voice = 5,
 	_tab_image_online = 6,
 
@@ -74,32 +68,15 @@ enum
 	_tab_bar_frame_recent_players
 };
 
-/* s_y_menu_profile_view::voice_state */
-enum
-{
-	_profile_voice_through_speakers = 1,
-	_profile_voice_off = 3
-};
-
 // @retail 0x23148e abstract
 c_y_menu_tab_screen::c_y_menu_tab_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(g_window_manager_shell_mode == _shell_mode_main_menu ? k_online_y_menu_screen_id_in_main_menu : k_online_y_menu_screen_id_in_game, channel, window_slot, user_flags),
+	c_ui_screen(g_window_manager_shell_mode == _map_type_main_menu ? _screen_online_menu_in_main_menu :
+		_screen_online_menu_in_game, channel, window_slot, user_flags),
 	shows_clan_rank(false)
 {
 }
 
-/* A user's profile, as the tabs read it. voice_state is where the user hears voices. */
-struct s_y_menu_profile_view
-{
-	byte unknown000[0x14c];
-	long voice_state;
-	bool appear_offline;
-	byte unknown151[0x1e0 - 0x151];
-};
-CHECK_SIZE(s_y_menu_profile_view, 0x1e0);
-CHECK_OFFSET(s_y_menu_profile_view, voice_state, 0x14c);
-
-/* What the session knows of a user; second_name is the name of the user's clan. */
+/* What the session knows of a user (s_player_properties). second_name is its group_title, the name of the user's clan. */
 struct s_y_menu_record_view
 {
 	wchar_t gamertag[0x20];
@@ -112,18 +89,8 @@ struct s_y_menu_record_view
 CHECK_SIZE(s_y_menu_record_view, 0x90);
 CHECK_OFFSET(s_y_menu_record_view, second_name, 0x50);
 
-/* A user's entry in the clan; state is the rank (clan_rank_get_name). */
-struct s_y_menu_status_view
-{
-	byte unknown00[0x1c];
-	long state;
-	byte unknown20[0x92 - 0x20];
-};
-/* The data has 0x92 bytes; the long pads it to 0x94. */
-CHECK_SIZE(s_y_menu_status_view, 0x94);
-
 struct s_player_profile;
-struct s_profile_record;
+struct s_player_properties;
 struct s_player_clan_roster_entry;
 
 /* Shows the user's gamertag with the rank in the clan (on the clan members tab) or the clan's name, and two
@@ -134,30 +101,33 @@ void c_y_menu_tab_screen::update_tree()
 {
 	c_ui_widget *voice_bitmap;
 	c_ui_widget *online_bitmap;
-	c_ui_widget *image_4;
-	s_y_menu_profile_view profile;
+	c_ui_widget *unused_icon;
+	s_player_profile_settings profile;
 	long profile_index;
 	s_y_menu_record_view record;
-	s_y_menu_status_view status;
+	s_clan_membership membership;
 	word state[0x100];
 	word format[0x100];
 
 	c_ui_widget::update_tree();
 	voice_bitmap = find_child(_ui_widget_image, _tab_image_voice, false);
 	online_bitmap = find_child(_ui_widget_image, _tab_image_online, false);
-	image_4 = find_child(_ui_widget_image, _tab_image_4, false);
+	unused_icon = find_child(_ui_widget_image, _tab_unused_icon, false);
+
+	/* the user's look, name and rank or clan */
 	s_widget_item item;
 
 	player_slot_get_profile(get_controller_index(), (s_player_profile *)&profile, &profile_index);
-	player_slot_get_session_record(get_controller_index(), NULL, (s_profile_record *)&record);
+	player_slot_get_session_record(get_controller_index(), NULL, (s_player_properties *)&record);
 	widget_item_set_value_range(record.highest_level, &item);
 	memcpy(item.appearance, record.appearance, sizeof(item.appearance));
 	item.flags |= k_widget_item_has_appearance_flag;
-	if (shows_clan_rank && player_slot_get_clan_roster_entry(get_controller_index(), (s_player_clan_roster_entry *)&status))
+	if (shows_clan_rank && player_slot_get_clan_roster_entry(get_controller_index(),
+		(s_player_clan_roster_entry *)&membership))
 	{
 		state[0] = 0;
 		format[0] = 0;
-		clan_rank_get_name(status.state, state);
+		clan_rank_get_name(membership.rank, state);
 		ui_definition_get_string(_player_text_name_and_clan_rank, format);
 		unicode_string_format(text.text, format, record.gamertag, state);
 	}
@@ -174,23 +144,25 @@ void c_y_menu_tab_screen::update_tree()
 	item.flags |= k_widget_item_has_text_flag;
 	item.display_text = (long)text.text;
 	widget_populate_item_groups(&item, this, 1);
+
+	/* the icons */
 	if (voice_bitmap)
 	{
-		if (profile.voice_state == _profile_voice_through_speakers)
+		if (profile.voice_through_tv == _voice_output_speakers)
 		{
 			voice_bitmap->is_visible = true;
-			bitmap_widget_set_frame((s_picture_widget_view *)voice_bitmap, _tab_voice_frame_speakers);
+			bitmap_widget_set_frame((c_ui_image *)voice_bitmap, _tab_voice_frame_speakers);
 		}
 		else if (voice_port_can_talk(get_controller_index()))
 		{
 			voice_bitmap->is_visible = true;
-			if (profile.voice_state == _profile_voice_off)
+			if (profile.voice_through_tv == _voice_output_off)
 			{
-				bitmap_widget_set_frame((s_picture_widget_view *)voice_bitmap, _tab_voice_frame_off);
+				bitmap_widget_set_frame((c_ui_image *)voice_bitmap, _tab_voice_frame_off);
 			}
 			else
 			{
-				bitmap_widget_set_frame((s_picture_widget_view *)voice_bitmap, _tab_voice_frame_on);
+				bitmap_widget_set_frame((c_ui_image *)voice_bitmap, _tab_voice_frame_on);
 			}
 		}
 		else
@@ -198,9 +170,9 @@ void c_y_menu_tab_screen::update_tree()
 			voice_bitmap->is_visible = false;
 		}
 	}
-	if (image_4)
+	if (unused_icon)
 	{
-		image_4->is_visible = false;
+		unused_icon->is_visible = false;
 	}
 	if (online_bitmap)
 	{
@@ -210,7 +182,7 @@ void c_y_menu_tab_screen::update_tree()
 		}
 		else
 		{
-			bitmap_widget_set_frame((s_picture_widget_view *)online_bitmap, _tab_online_frame);
+			bitmap_widget_set_frame((c_ui_image *)online_bitmap, _tab_online_frame);
 			online_bitmap->is_visible = true;
 		}
 	}
@@ -255,15 +227,16 @@ bool c_y_menu_friends_screen::handle_event(s_widget_event *event)
 			s_screen_parameters parameters;
 			c_friends_options_screen *screen;
 
-			parameters.field_c = 0;
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << event->controller_index, _window_channel_3, k_window_channel_shared_window, (long)friends_options_screen_load);
+			parameters.unused0c = 0;
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << event->controller_index,
+				_window_channel_submenu, k_window_channel_shared_window, (long)friends_options_screen_load);
 			screen = (c_friends_options_screen *)parameters.load(&parameters);
 			if (screen)
 			{
 				list.name[0] = 0;
 				screen->list.name = list.name;
 				screen->list.entries = list.entries;
-				screen->list.entry_count = 100;
+				screen->list.entry_count = k_message_recipient_limit;
 				screen->list.source = list.data;
 			}
 			return true;
@@ -306,15 +279,16 @@ bool c_y_menu_clan_screen::handle_event(s_widget_event *event)
 				s_screen_parameters parameters;
 				c_clan_options_screen *screen;
 
-				parameters.field_c = 0;
-				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << event->controller_index, _window_channel_3, k_window_channel_shared_window, (long)clan_options_screen_load);
+				parameters.unused0c = 0;
+				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << event->controller_index,
+					_window_channel_submenu, k_window_channel_shared_window, (long)clan_options_screen_load);
 				screen = (c_clan_options_screen *)parameters.load(&parameters);
 				if (screen)
 				{
 					list.name[0] = 0;
 					screen->list.name = list.name;
 					screen->list.entries = list.entries;
-					screen->list.entry_count = 100;
+					screen->list.entry_count = k_message_recipient_limit;
 					screen->list.source = list.data;
 				}
 			}
@@ -362,7 +336,8 @@ bool c_y_menu_recent_players_screen::handle_event(s_widget_event *event)
 // @retail 0x231995
 c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters)
 {
-	c_online_y_menu_screen *screen = new c_online_y_menu_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_online_y_menu_screen *screen = new c_online_y_menu_screen(parameters->channel, parameters->window_slot,
+		parameters->user_flags);
 
 	if (screen)
 	{
@@ -375,7 +350,8 @@ c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters)
 /* In voice mail mode the menu supplies its own voice pool until the screen is destroyed. */
 // @retail 0x2319d6
 c_online_y_menu_screen::c_online_y_menu_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(g_window_manager_shell_mode == _shell_mode_main_menu ? k_online_y_menu_screen_id_in_main_menu : k_online_y_menu_screen_id_in_game, channel, window_slot, user_flags),
+	c_ui_screen(g_window_manager_shell_mode == _map_type_main_menu ? _screen_online_menu_in_main_menu :
+		_screen_online_menu_in_game, channel, window_slot, user_flags),
 	controller_index(NONE),
 	tab_bar(user_flags),
 	friends(channel, window_slot, user_flags),
@@ -425,7 +401,8 @@ void c_online_y_menu_screen::before_load()
 /* Deletes the plain messages from players who are neither friends nor members of the user's
    clan. */
 // @retail 0x231ca0
-void online_y_menu_delete_strangers_messages(s_online_message_entry *messages, long count, c_online_y_menu_screen *screen)
+void online_y_menu_delete_strangers_messages(s_online_message_entry *messages, long count,
+	c_online_y_menu_screen *screen)
 {
 	for (; count; count--, messages++)
 	{
@@ -433,7 +410,8 @@ void online_y_menu_delete_strangers_messages(s_online_message_entry *messages, l
 		if (messages)
 			xuid = (XUID const *)&messages->sender_xuid_low;
 
-		if ((messages->flags & k_online_message_is_plain_flag) && !friends_list_contains(xuid) && !clan_members_list_contains(xuid))
+		if ((messages->flags & _online_message_plain_flag) && !friends_list_contains(xuid) &&
+			!clan_members_list_contains(xuid))
 		{
 			online_message_delete(screen->controller_index, messages->message_id, false);
 		}
@@ -479,7 +457,7 @@ void c_online_y_menu_screen::update_tree()
 			{
 				goto done;
 			}
-			bitmap_widget_set_frame((s_picture_widget_view *)bitmap, index);
+			bitmap_widget_set_frame((c_ui_image *)bitmap, index);
 		}
 	}
 done:
@@ -513,6 +491,8 @@ void c_online_y_menu_screen::load(void *parameters)
 	{
 		controller_index = 0;
 	}
+
+	/* The three tabs and their lists. */
 	strangers_messages_deleted = false;
 	long one = 1;
 	friends_list_reset(one != 0);
@@ -541,6 +521,7 @@ void c_online_y_menu_screen::load(void *parameters)
 		list->controller_index = controller;
 		list->user_flags = (word)(one << list->controller_index);
 	}
+
 	/* The unused store to parameters matches the original's code. */
 	*(void *volatile *)&parameters = (void *)ui_definition_get_screen_tag(screen_id);
 	{
@@ -560,6 +541,8 @@ void c_online_y_menu_screen::load(void *parameters)
 		tab_bar.add_child(&recent_players);
 		build(&layout);
 	}
+
+	/* The user and the messages. */
 	{
 		s_menu_user_words user;
 

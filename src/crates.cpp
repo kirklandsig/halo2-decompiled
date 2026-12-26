@@ -1,13 +1,14 @@
 // @flags /O2 /Gr
-/* The crate object type: loose objects that the physics moves. Holds the callbacks that create and update a
-   crate, and the record of the type. */
+// Crates are loose objects that move under physics.
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "data_array.h"
+#include "object_datum.h"
+#include "object_placement_data.h"
 #include "havok_components.h"
 #include "crates.h"
 #include "object_model_transforms.h"
+#include "model_tag.h"
 #include "havok_phantom_forces.h"
 #include "machine_object_type.h"
 #include "object_base_type.h"
@@ -18,7 +19,9 @@ enum
 	_tag_code_crate = 'bloc',
 	k_scenario_crates_block_offset = 0x328,
 	k_scenario_crates_palette_offset = 0x330,
-	k_scenario_crate_placement_size = 0x4c
+	k_crate_tint_color_count = 4,
+	k_crate_low_body_level = 1,
+	k_crate_first_mid_body_level = 2
 };
 
 #define k_crate_definition_skip_damage_collision_flag 1
@@ -42,16 +45,14 @@ struct s_crate_object_view
 	dword crate_flags;
 };
 
-struct s_crate_header_view
+// The scenario placement ends after the four tint colors. Creation receives the expanded placement.
+struct s_scenario_crate_view
 {
-	byte unknown00[8];
-	s_crate_object_view *object;
+	byte unknown00[0x38];
+	long tint_mask;
+	dword tint_colors[k_crate_tint_color_count];
 };
-
-struct s_crate_placement_view
-{
-	long definition_index;
-};
+CHECK_SIZE(s_scenario_crate_view, 0x4c);
 
 struct s_crate_definition_view
 {
@@ -61,12 +62,7 @@ struct s_crate_definition_view
 	dword creation_flags;
 };
 
-struct s_crate_model_view
-{
-	byte unknown00[0x24];
-	long physics_model_index;
-};
-
+// The bound transforms include the physics model used to build the bodies.
 struct s_crate_model_info_view
 {
 	byte unknown00[0x48];
@@ -74,40 +70,37 @@ struct s_crate_model_info_view
 	byte unknown4c[8];
 };
 
-/* s_crate_model_info_view exposes the physics model in the result of object_model_bind_transforms. */
-struct s_physics_node_matrices;
-
-#define CRATE_GET(index) (((s_crate_header_view *)g_object_headers->data)[(index) & 0xffff].object)
 #define CRATE_TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
-// Marks the crate to skip damage collision queries if the definition asks for it or its physics
-// model has no rigid bodies with levels outside 1 and 2. Creation succeeds only if
-// object_model_bind_transforms succeeds and the bound physics model has at least one rigid body.
+// A crate needs a bound physics model with at least one body. Either the tag or the body levels
+// can exclude the crate from damage collision queries.
 // @retail 0x11bbf0
-bool __stdcall crate_create(long object_index, s_crate_placement_view const *placement, long unused)
+bool __stdcall crate_create(long object_index, s_object_placement_data const *placement, long failed)
 {
-	s_crate_object_view *crate = CRATE_GET(object_index);
+	s_crate_object_view *crate = (s_crate_object_view *)OBJECT_DATUM_AT(object_index);
+	// Keep the first store through a separate pointer for the original compiler.
 	dword *crate_flags_ptr = &crate->crate_flags;
 	bool result = false;
 	*crate_flags_ptr = 0;
-	if (placement->definition_index != NONE)
+	if (placement->tag_index != NONE)
 	{
 		s_crate_definition_view const *definition =
-			CRATE_TAG_GET(s_crate_definition_view, placement->definition_index);
+			CRATE_TAG_GET(s_crate_definition_view, placement->tag_index);
 		if (definition->creation_flags & k_crate_definition_skip_damage_collision_flag)
 			crate->crate_flags |= k_crate_skip_damage_collision_flag;
 		if (definition->model_index != NONE)
 		{
-			s_crate_model_view const *model = CRATE_TAG_GET(s_crate_model_view, definition->model_index);
+			s_model_tag_view const *model = CRATE_TAG_GET(s_model_tag_view, definition->model_index);
 			if (model->physics_model_index != NONE)
 			{
 				s_shape_block_table const *physics_model =
 					CRATE_TAG_GET(s_shape_block_table, model->physics_model_index);
+				// Only levels 1 and 2 qualify for this exclusion.
 				bool has_other_body_level = false;
 				for (long i = 0; i < physics_model->body_count; i++)
 				{
 					short body_level = physics_model->rigid_bodies[i].level;
-					if (body_level != 1 && body_level != 2)
+					if (body_level != k_crate_low_body_level && body_level != k_crate_first_mid_body_level)
 						has_other_body_level = true;
 				}
 				if (!has_other_body_level)
@@ -126,7 +119,7 @@ bool __stdcall crate_create(long object_index, s_crate_placement_view const *pla
 // @retail 0x11bce0
 bool __stdcall crate_update(long object_index)
 {
-	s_crate_object_view *crate = CRATE_GET(object_index);
+	s_crate_object_view *crate = (s_crate_object_view *)OBJECT_DATUM_AT(object_index);
 	bool result = false;
 	if (TEST_FIELD_BIT(crate->state.has_phantom_forces) && crate->havok_component_index != NONE)
 	{
@@ -142,22 +135,22 @@ bool __stdcall crate_update(long object_index)
 }
 
 /* The crate type record lists the base object before the crate. Crates share the function query
-   callback at +0x4c with machines. */
+   callback with machines. */
 struct s_crate_type_definition_view
 {
 	char const *name;
 	dword group_tag;
 	short datum_size;
-	short unknown0a;
-	short unknown0c;
-	short unknown0e;
+	short scenario_datums_offset;
+	short scenario_palette_offset;
+	short scenario_datum_size;
 	void *unknown10[7];
-	bool (__stdcall *create)(long, s_crate_placement_view const *, long);
+	bool (__stdcall *create)(long, s_object_placement_data const *, long);
 	void *unknown30[4];
 	bool (__stdcall *update)(long);
-	void *unknown44;
-	void *unknown48;
-	bool (__stdcall *handler4c)(long, long, long, long);
+	void *late_update;
+	void *test_cluster_visibility;
+	bool (__stdcall *query_function_value)(long, long, long, long);
 	void *unknown50[13];
 	void *types[2];
 	byte unknown8c[0xc8 - 0x8c];
@@ -166,7 +159,7 @@ struct s_crate_type_definition_view
 s_crate_type_definition_view g_object_type_crate =
 {
 	"crate", _tag_code_crate, sizeof(s_crate_object_view),
-	k_scenario_crates_block_offset, k_scenario_crates_palette_offset, k_scenario_crate_placement_size,
+	k_scenario_crates_block_offset, k_scenario_crates_palette_offset, sizeof(s_scenario_crate_view),
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	crate_create,
 	{ NULL, NULL, NULL, NULL },

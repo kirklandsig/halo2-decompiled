@@ -55,9 +55,6 @@ enum
 	k_offhand = 1,
 	k_neutral_aiming_mode = 1,
 	k_character_variant_capacity = 64,
-	_goal_none = 0,
-	_goal_point = 2,
-	_goal_prop = 7,
 	_character_assault_eligible_bit = 3
 };
 
@@ -366,7 +363,7 @@ void actor_release_position_claims(long actor_index, bool dynamic_only)
 	actor_claim_firing_position(actor_index, g_firing_position_none);
 	if (actor->goal_type == _goal_firing_position || actor->goal_type == _goal_direct_firing_position || actor->goal_type == _goal_perch)
 	{
-		if (!dynamic_only || (actor->goal_object_salt & k_dynamic_firing_position_flag))
+		if (!dynamic_only || (actor->goal_position_block_or_type & k_dynamic_firing_position_flag))
 			actor_reset_movement_goal(actor_index);
 	}
 
@@ -419,7 +416,7 @@ void actor_on_prop_removed(long actor_index, long prop_ref_index)
 		actor->grenade_target_prop_ref_index = NONE;
 	if (actor->surprise_prop_ref_index == prop_ref_index)
 		actor->surprise_prop_ref_index = NONE;
-	if (actor->goal_type == _goal_prop && actor->goal_object_index == prop_ref_index)
+	if (actor->goal_type == _goal_prop && actor->goal_prop_ref_index == prop_ref_index)
 	{
 		actor->goal_type = _goal_none;
 		actor->target_object_index = NONE;

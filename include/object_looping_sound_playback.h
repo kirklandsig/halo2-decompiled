@@ -6,6 +6,41 @@
 
 #include "base_definitions.h"
 
+/* What a looping sound of g_object_looping_sounds follows. */
+enum e_object_looping_sound_type
+{
+	_object_looping_sound_ambient,	/* the surroundings of the listener */
+	_object_looping_sound_on_object,
+	_object_looping_sound_on_impact,
+	_object_looping_sound_on_effect,
+	_object_looping_sound_detached	/* nothing; it can have a time at which it ends */
+};
+
+/* What its sounds do. */
+enum e_object_looping_sound_state
+{
+	_object_looping_sound_started,
+	_object_looping_sound_playing,
+	_object_looping_sound_ending,
+	_object_looping_sound_silent
+};
+
+/* Its flags, by their number. */
+enum e_object_looping_sound_bit
+{
+	_object_looping_sound_explicit_control_bit,	/* started and stopped by the game, not by a function of its object */
+	_object_looping_sound_stop_requested_bit,
+	_object_looping_sound_timed_fade_bit,
+	_object_looping_sound_fast_fade_bit,
+	_object_looping_sound_alternate_bit,	/* the alternate version of its tracks */
+	_object_looping_sound_active_for_tag_bit,	/* the one that scripts mean when they name the tag */
+	_object_looping_sound_no_details_bit = 7,
+	_object_looping_sound_was_audible_bit,
+	_object_looping_sound_wanted_bit,	/* by the update of the ambient loops that runs */
+	k_object_looping_sound_stop_flags = (1 << _object_looping_sound_stop_requested_bit) |
+		(1 << _object_looping_sound_timed_fade_bit) | (1 << _object_looping_sound_fast_fade_bit)
+};
+
 /* Reuses the slot for this tag, fading its source only if active is false. */
 long __fastcall sound_impulse_slot_acquire(long tag_index);
 

@@ -5,27 +5,29 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
+#include "layout_checks.h"
 #include "equipment.h"
 #include "object_attachment.h"
 #include "sound_play_requests.h"
 #include "object_base_type.h"
+#include "tag_groups.h"
+#include "object_memory_and_update.h"
 #include "items.h"
+
+enum
+{
+	k_scenario_equipment_placements_offset = 0x80,
+	k_scenario_equipment_palette_offset = 0x88
+};
+
+#define k_object_cannot_be_garbage_flag 0x8000
+#define k_equipment_placement_lift_height 0.05f
 
 /* the fields of an equipment object that this file uses; height is the z of its position */
 struct s_equipment_object_view
 {
 	long definition_index;
-	union
-	{
-		struct
-		{
-			dword : 15;
-			dword cannot_be_garbage : 1;
-			dword shadowless : 1;
-			dword : 15;
-		} object_flags;
-		dword object_flag_bits;
-	};
+	dword object_flag_bits;
 	byte unknown08[0x6c - 0x08];
 	real height;
 	byte unknown70[0x12c - 0x70];
@@ -34,7 +36,10 @@ struct s_equipment_object_view
 		word : 7;
 		word does_not_accelerate : 1;
 	} item_flags;
+	byte unknown12e[0x184 - 0x12e];
 };
+CHECK_SIZE(s_equipment_object_view, 0x184);
+CHECK_OFFSET(s_equipment_object_view, item_flags, 0x12c);
 
 struct s_equipment_header_view
 {
@@ -72,8 +77,8 @@ void __stdcall equipment_apply_scenario_placement(long equipment_index, s_scenar
 
 	object_set_physics_at_rest(equipment_index, TEST_FIELD_BIT(placement->flags.created_at_rest));
 	dword *flags = &equipment->object_flag_bits;
-	*flags |= 0x8000;
-	equipment->object_flag_bits |= 0x10000;
+	*flags |= k_object_cannot_be_garbage_flag;
+	equipment->object_flag_bits |= k_object_shadow_disabled;
 	bool does_not_accelerate = !placement->flags.does_accelerate;
 	if (does_not_accelerate)
 		equipment->item_flags.does_not_accelerate = true;
@@ -81,7 +86,7 @@ void __stdcall equipment_apply_scenario_placement(long equipment_index, s_scenar
 		equipment->item_flags.does_not_accelerate = false;
 
 	if (!TEST_FIELD_BIT(placement->flags.created_at_rest))
-		equipment->height += 0.05f;
+		equipment->height += k_equipment_placement_lift_height;
 }
 
 // Plays the pickup sound of an equipment object, if its tag has one.
@@ -112,9 +117,9 @@ struct s_equipment_type_definition_view
 	char const *name;
 	dword group_tag;
 	short datum_size;
-	short unknown0a;
-	short unknown0c;
-	short unknown0e;
+	short scenario_datums_offset;
+	short scenario_palette_offset;
+	short scenario_datum_size;
 	void *unknown10[8];
 	void (__stdcall *place)(long, s_scenario_equipment_view *);
 	void *unknown34[20];
@@ -124,7 +129,9 @@ struct s_equipment_type_definition_view
 
 s_equipment_type_definition_view g_object_type_equipment =
 {
-	"equipment", 'eqip', 0x184, 0x80, 0x88, 0x38,
+	"equipment", _tag_code_equipment, sizeof(s_equipment_object_view),
+	k_scenario_equipment_placements_offset, k_scenario_equipment_palette_offset,
+	sizeof(s_scenario_equipment_view),
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	equipment_apply_scenario_placement,
 	{ NULL },

@@ -26,11 +26,11 @@ void __fastcall matrix4x3_from_forward_and_up(transform4x3f *out, vector3f const
 void __fastcall matrix4x3_rotation_between_vectors(
 	transform4x3f *matrix, vector3f const *source_direction, vector3f const *target_direction);
 
-/* The angles a, b and c are yaw, pitch and roll in radians. The rotation applies them in that order. */
-void __fastcall matrix4x3_from_euler_angles(real a, real b, real c, transform4x3f *out);
+/* Applies yaw, pitch and roll in that order, in radians. */
+void __fastcall matrix4x3_from_euler_angles(real yaw, real pitch, real roll, transform4x3f *out);
 
 /* The quaternion need not have unit length. A squared length of 0.0001 or less gives the identity. */
-matrix3x3 *__fastcall matrix3x3_from_quaternion(matrix3x3 *out, quaternionf const *q);
+matrix3x3 *__fastcall matrix3x3_from_quaternion(matrix3x3 *out, quaternionf const *quaternion);
 
 /* Two opposite quaternions give the same rotation. This conversion chooses a nonnegative real part. */
 quaternionf *__fastcall quaternion_from_matrix3x3(matrix3x3 const *matrix, quaternionf *out);
@@ -50,9 +50,9 @@ void __fastcall orientation_from_matrix4x3(transform4x3f const *matrix, rigid_tr
    axis follows the normal. */
 void __fastcall matrix4x3_on_plane(plane3f const *plane, transform4x3f *out);
 
-/* The camera uses the shortest rotation from a to b. The result points along the rotation axis and its
+/* The camera uses the shortest rotation between two frames. The result points along the rotation axis and its
    length is the angle in radians, at most half a turn. */
-vector3f *__fastcall matrix4x3_rotation_between(transform4x3f const *a, transform4x3f const *b, vector3f *out);
+vector3f *__fastcall matrix4x3_rotation_between(transform4x3f const *from, transform4x3f const *to, vector3f *out);
 
 /* Rotation leaves the constant lighting coefficient unchanged. */
 real *__fastcall spherical_harmonics_rotate(

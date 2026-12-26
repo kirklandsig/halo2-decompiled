@@ -23,7 +23,8 @@ struct s_ai_globals_definition
 	real heavy_body_damage_threat;
 	byte unknown30[0x64 - 0x30];
 	long dialogue_tag_index;
-	byte unknown68[0x80 - 0x68];
+	long default_playback_label;
+	byte unknown6c[0x80 - 0x6c];
 	real jump_speeds[k_jump_height_count];
 	real jump_heights[k_jump_height_count];
 	byte unknownb0[0x120 - 0xb0];
@@ -47,6 +48,7 @@ CHECK_OFFSET(s_ai_globals_definition, heavy_shield_damage_threat, 0x24);
 CHECK_OFFSET(s_ai_globals_definition, light_body_damage_threat, 0x28);
 CHECK_OFFSET(s_ai_globals_definition, heavy_body_damage_threat, 0x2c);
 CHECK_OFFSET(s_ai_globals_definition, dialogue_tag_index, 0x64);
+CHECK_OFFSET(s_ai_globals_definition, default_playback_label, 0x68);
 CHECK_OFFSET(s_ai_globals_definition, jump_speeds, 0x80);
 CHECK_OFFSET(s_ai_globals_definition, jump_heights, 0x98);
 CHECK_OFFSET(s_ai_globals_definition, timing_block_count, 0x120);

@@ -9,6 +9,8 @@
 #include "base_definitions.h"
 #include "squads.h"
 #include "actor_datum.h"
+#include "actor_movement.h"
+#include "actor_path_movement.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "actor_shared_records.h"
@@ -62,8 +64,6 @@ enum
 {
 	_dynamic_firing_points_cover = 1,
 	_aim_origin_standing = 1,
-	_steering_mode_unit = 0,
-	_steering_mode_forward_flight = 4,
 	k_alert_firing_line_minimum = 5,
 	k_maximum_firing_lines = 32,
 	_firing_line_clump_ally = 0,
@@ -83,8 +83,6 @@ enum
 #define k_order_use_squad_areas_flag 0x20
 #define k_all_area_types_mask 15
 #define k_movement_perch_bit 4
-#define k_movement_flight_flag 0x20
-#define k_character_flying_flag 2
 #define k_target_path_distance_limit_squared 400.0f
 #define k_claim_takeover_minimum_distance 1.0f
 #define k_claim_takeover_distance_ratio 2.0f
@@ -722,7 +720,7 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 	s_firing_position_request *parameters = (s_firing_position_request *)request;
 	s_firing_position_search_context *context = (s_firing_position_search_context *)request;
 
-	if (actor->steering_mode > _steering_mode_unit)
+	if (actor->steering_mode > _actor_steer_unit)
 		context->travel_score_range = k_vehicle_driver_travel_score_range;
 	else if (actor->is_flying)
 		context->travel_score_range = k_flying_travel_score_range;
@@ -837,7 +835,7 @@ weapon_done:
 		if (node->state >= _prop_perceived && actor->hazard_bounds_radius + k_hazard_clearance_margin > actor->hazard_distance)
 			parameters->checks_hazard_clearance = true;
 	}
-	if (actor->steering_mode == _steering_mode_forward_flight)
+	if (actor->steering_mode == _actor_steer_forward_flight)
 	{
 		parameters->prefers_forward_positions = true;
 		context->requires_forward_approach = true;

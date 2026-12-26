@@ -8,7 +8,6 @@
 #include "actor_unit_management.h"
 
 #define k_swarm_creature_attached_flag 1
-#define k_maximum_real 3.4028234663852886e+38f
 #define k_swarm_attached_distance_squared_scale 2.25f
 #define k_swarm_tracked_distance_squared_scale 0.36000001430511475f
 
@@ -63,7 +62,7 @@ bool swarm_sample_nearest_creature(long swarm_handle, point3f const *point, s_ac
 {
 	s_ai_object_iterator iterator;
 	s_swarm *volatile swarm = swarm_get(swarm_handle);
-	real nearest_distance_squared = k_maximum_real;
+	real nearest_distance_squared = k_real_max;
 	bool result = false;
 	iterator.next_index = swarm_get(swarm_handle)->first_creature_index;
 	dword nearest_index = NONE;
@@ -109,7 +108,7 @@ long swarm_choose_tracked_creature(long swarm_handle, s_swarm_observer_context c
 	long chosen_index = NONE;
 	s_ai_object_iterator iterator;
 	iterator.next_index = swarm_get(swarm_handle)->first_creature_index;
-	real chosen_distance_squared = k_maximum_real;
+	real chosen_distance_squared = k_real_max;
 	s_handler_object_view *object;
 	while ((object = swarm_perception_iterator_next(&iterator)) != NULL)
 	{

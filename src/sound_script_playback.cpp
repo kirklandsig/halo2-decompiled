@@ -5,7 +5,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "sound_sources.h"
-#include "sound_records.h"
+#include "sound_playback.h"
 #include "object_markers.h"
 #include "sound_permutation_timing.h"
 #include <math.h>
@@ -16,6 +16,13 @@
 #include "sound_class_definitions.h"
 #include "vector3d_compression.h"
 #include "structure_location.h"
+
+#define k_sound_radians_per_degree 0.017453292f
+
+enum
+{
+	k_empty_marker_name = 0
+};
 
 struct s_sound_label_play
 {
@@ -32,17 +39,18 @@ static inline long sound_play_on_object_marker(long object_index, long marker_na
 	s_object_marker marker;
 
 	object_find_markers(object_index, marker_name, &marker, 1, false);
-	return sound_play_node_with_label(play, object_index, marker.node_index, &marker.node_matrix.position, &marker.node_matrix.forward);
+	return sound_play_node_with_label(play, object_index, marker.node_index, &marker.node_matrix.position,
+		&marker.node_matrix.forward);
 }
 
 static inline long sound_play_unpositioned(s_sound_label_play const *play)
 {
 	s_sound_request request;
 
-	request.location.distance_mode = 0;
+	request.location.distance_mode = _sound_distance_from_point;
 	request.location.flags = 0;
-	request.location.audible = 0;
-	request.location.requested_audible = 0;
+	request.location.spatialization = _sound_spatialization_none;
+	request.location.requested_spatialization = _sound_spatialization_none;
 	request.location.scale = play->scale;
 	request.location.gain = 0;
 	request.object_index = NONE;
@@ -66,45 +74,8 @@ struct s_local_camera_matrix_view
 struct s_local_cameras_matrix_view
 {
 	byte unknown00[0x88];
-	s_local_camera_matrix_view cameras[4];
+	s_local_camera_matrix_view cameras[k_sound_listener_count];
 };
-
-struct s_sound_system_clock_view;
-
-struct s_playback_distance_view
-{
-	real minimum_distance;
-	byte unknown04[0x38 - 4];
-};
-
-struct s_sound_globals_distance_view
-{
-	byte unknown00[4];
-	s_playback_distance_view *playback_bounds;
-};
-
-struct s_sound_class_minimum_view
-{
-	byte unknown00[0x18];
-	real minimum_distance;
-};
-
-struct s_unknown_5c;
-
-static inline long local_player_first_index(void)
-{
-	long result = NONE;
-
-	for (long i = 0; i < 4; i++)
-	{
-		if (g_local_player_assignments->entries[i] != NONE)
-		{
-			result = i;
-			break;
-		}
-	}
-	return result;
-}
 
 /* Places a sound at its minimum distance in the first local camera's coordinates, then applies the
    camera's scale and rotation. The angle is in degrees from forward toward the left. Without a local
@@ -112,27 +83,33 @@ static inline long local_player_first_index(void)
 // @retail 0x189b20
 void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 {
-	s_local_camera_matrix_view *camera = &((s_local_cameras_matrix_view *)g_sound_system_globals)->cameras[local_player_first_index()];
+	s_local_camera_matrix_view *camera =
+		&((s_local_cameras_matrix_view *)g_sound_system_globals)->cameras[local_player_next_inline(NONE)];
 
 	if (camera->active)
 	{
-		real radians = angle * 0.017453292f;
+		real radians = angle * k_sound_radians_per_degree;
 		vector3f direction;
 		s_sound_definition *definition = sound_definition_get(tag_index);
 		real distance;
 		point3f point;
 		s_sound_position position;
 
+		// Place the sound on the circle where distance attenuation begins.
 		direction.i = (real)cos(radians);
 		direction.j = (real)sin(radians);
 		direction.k = 0.0f;
 
-		/* Flag 0x400 selects the sound class distance instead of the one in the sound globals. */
-		if (definition->flags & 0x400)
-			distance = ((s_sound_class_minimum_view *)sound_class_by_index(definition->sound_class_index))->minimum_distance;
+		if (definition->flags & _sound_definition_class_minimum_distance_flag)
+			distance = sound_class_by_index(definition->sound_class_index)->minimum_distance;
 		else
-			distance = ((s_sound_globals_distance_view *)g_sound_globals_definition)->playback_bounds[definition->playback_bounds_index].minimum_distance;
+		{
+			// Calling the bounds helper here changes the generated code.
+			distance = g_sound_globals_definition->playback_bounds[
+				definition->playback_bounds_index].minimum_distance;
+		}
 
+		// Transform the offset into a fixed point in the world.
 		real camera_scale = camera->matrix.scale;
 		point.x = distance * direction.i;
 		point.y = distance * direction.j;
@@ -143,9 +120,12 @@ void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 			point.y *= camera_scale;
 			point.z *= camera_scale;
 		}
-		position.position.x = camera->matrix.up.i * point.z + camera->matrix.left.i * point.y + camera->matrix.forward.i * point.x + camera->matrix.position.x;
-		position.position.y = camera->matrix.up.j * point.z + camera->matrix.left.j * point.y + camera->matrix.forward.j * point.x + camera->matrix.position.y;
-		position.position.z = camera->matrix.up.k * point.z + camera->matrix.left.k * point.y + camera->matrix.forward.k * point.x + camera->matrix.position.z;
+		position.position.x = camera->matrix.up.i * point.z + camera->matrix.left.i * point.y +
+			camera->matrix.forward.i * point.x + camera->matrix.position.x;
+		position.position.y = camera->matrix.up.j * point.z + camera->matrix.left.j * point.y +
+			camera->matrix.forward.j * point.x + camera->matrix.position.y;
+		position.position.z = camera->matrix.up.k * point.z + camera->matrix.left.k * point.y +
+			camera->matrix.forward.k * point.x + camera->matrix.position.z;
 		position.compressed_forward = vector3d_compress(g_real_math_forward3d);
 		position.velocity = *g_real_math_zero_vector3d;
 		location_find_for_position(&position.location, &position.position);
@@ -153,8 +133,7 @@ void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 	}
 }
 
-// Starts a sound count times at once, on the object's marker with the name 0, or without a position when
-// object_index is NONE.
+// Starts a sound count times at once, at the object's default marker or without a position for NONE.
 // @retail 0x189a50
 void sound_play_multiple(long tag_index, long object_index, real scale, long count)
 {
@@ -169,7 +148,7 @@ void sound_play_multiple(long tag_index, long object_index, real scale, long cou
 		for (; count; count--)
 		{
 			if (object_index != NONE)
-				sound_play_on_object_marker(object_index, 0, &play);
+				sound_play_on_object_marker(object_index, k_empty_marker_name, &play);
 			else
 				sound_play_unpositioned(&play);
 		}

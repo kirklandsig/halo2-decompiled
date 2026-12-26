@@ -5,9 +5,11 @@
 #define CUTSCENE_STATE_H
 
 #include "base_definitions.h"
+#include "camera_storage.h"
+#include "display_text.h"
+#include "layout_checks.h"
 
 struct short_rectangle2d;
-struct s_cutscene_globals;
 
 /* Allocates the cutscene state in the game state, which is saved with the game, and clears it. */
 void cutscene_initialize(void);
@@ -36,6 +38,52 @@ void __fastcall cutscene_letterbox_get_rectangles(
 
 /* Tells whether any signed in player wants subtitles. */
 bool __fastcall cutscene_subtitles_are_wanted(void);
+
+/* A title on the screen: its index in the scenario, or NONE for a free slot, and the ticks it has been shown.
+   The ticks are negative while the title waits to appear. */
+struct s_title_state
+{
+	short index;
+	short ticks;
+};
+
+enum { k_cutscene_title_slot_count = 4 };
+
+/* The cutscene state (g_cutscene_globals). Scripts set the switches. */
+struct s_cutscene_globals
+{
+	real letterbox_fade; /* from 0, no bars, to 1, full bars */
+	bool shows_letterbox;
+	bool is_playing;
+	bool allows_player_revert;   /* a player may go back to the last save */
+	bool skips_object_placement; /* a part of the level that opens does not get its objects */
+	s_title_state titles[k_cutscene_title_slot_count];
+	s_display_text subtitle;
+	byte unknown20[2];
+	bool requires_revert_check;  /* no way back while the next map is still to come */
+	byte unknown23;
+};
+CHECK_SIZE(s_cutscene_globals, 0x24);
+CHECK_OFFSET(s_cutscene_globals, is_playing, 0x5);
+CHECK_OFFSET(s_cutscene_globals, titles, 0x8);
+CHECK_OFFSET(s_cutscene_globals, subtitle, 0x18);
+CHECK_OFFSET(s_cutscene_globals, requires_revert_check, 0x22);
+
+/* A title of the scenario. The times are in seconds: fade_out_start_time counts from the moment the title appears,
+   the other two are the lengths of its fades. */
+struct s_cutscene_title_definition
+{
+	long text_id;
+	short_rectangle2d text_bounds;
+	short justification;
+	short font_index;
+	dword foreground_tint;
+	dword backdrop_tint;
+	real fade_in_time;
+	real fade_out_start_time;
+	real fade_out_time;
+};
+CHECK_SIZE(s_cutscene_title_definition, 0x24);
 
 extern s_cutscene_globals *g_cutscene_globals;
 

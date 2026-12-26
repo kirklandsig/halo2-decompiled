@@ -16,6 +16,24 @@
 #include "character_physics_walking.h"
 #include "matrix_products.h"
 #include "vector_basis_and_quaternion.h"
+#include "sound_level_constants.h"
+
+enum
+{
+	k_matrix3x3_diagonal_stride = k_matrix3x3_axis_count + 1,
+	k_sh_band1_count = 3,
+	k_sh_band2_count = 5,
+	k_sh_band3_count = 7,
+	k_sh_max_band_matrix_size = k_sh_band3_count * k_sh_band3_count,
+	k_sh_order_band1 = 2,
+	k_sh_order_band2 = 3
+};
+
+#define k_quaternion_norm_squared_epsilon 0.0001f
+#define k_real_sign_bit_mask 0x80000000
+#define k_sh_band1_offset 1
+#define k_sh_band2_offset 4
+#define k_sh_band3_offset 9
 
 // The inverse assumes perpendicular unit axes and can replace the input. Zero scale gives all zeros.
 // @retail 0x141590
@@ -26,12 +44,13 @@ void matrix4x3_invert(
 	if (in->scale != 0.f)
 	{
 		real z, y, x;
-		real t;
+		real swap_value;
 		x = 0.f - in->position.x;
 		y = 0.f - in->position.y;
 		z = 0.f - in->position.z;
 		if (in->scale != 1.f)
 		{
+			// Keep the reciprocal at single precision for all three components.
 			real const &inverse = 1.f / in->scale;
 			out->scale = inverse;
 			x = (real)(x * inverse);
@@ -42,12 +61,20 @@ void matrix4x3_invert(
 		{
 			out->scale = 1.f;
 		}
+
+		// Transpose the axes in place before turning the translation back into local space.
 		out->forward.i = in->forward.i;
 		out->left.j = in->left.j;
 		out->up.k = in->up.k;
-		t = in->left.i; out->left.i = in->forward.j; out->forward.j = t;
-		t = in->up.i; out->up.i = in->forward.k; out->forward.k = t;
-		t = in->up.j; out->up.j = in->left.k; out->left.k = t;
+		swap_value = in->left.i;
+		out->left.i = in->forward.j;
+		out->forward.j = swap_value;
+		swap_value = in->up.i;
+		out->up.i = in->forward.k;
+		out->forward.k = swap_value;
+		swap_value = in->up.j;
+		out->up.j = in->left.k;
+		out->left.k = swap_value;
 		out->position.x = out->up.i * z + out->forward.i * x + out->left.i * y;
 		out->position.y = out->forward.j * x + out->up.j * z + out->left.j * y;
 		out->position.z = out->forward.k * x + out->up.k * z + out->left.k * y;
@@ -58,6 +85,7 @@ void matrix4x3_invert(
 	}
 }
 
+// Builds a translation transform with unit scale and identity axes.
 // @retail 0x1416c0
 void matrix4x3_from_position(
 	point3f const *position,
@@ -105,21 +133,21 @@ quaternionf *g_real_math_identity_quaternion = (quaternionf *)&g_real_math_ident
 /* This is the vector form of quaternion_rotate_point for a unit quaternion.
    The order of the products matches the original's code. */
 static inline void quaternion_transform_vector(
-	quaternionf const *q,
-	vector3f const *v,
+	quaternionf const *quaternion,
+	vector3f const *vector,
 	vector3f *out)
 {
-	real square = q->w * q->w;
-	real m = square * 2.f - 1.f;
-	real d = (q->j * v->j + v->i * q->i + v->k * q->k) * 2.f;
-	real w2 = q->w * 2.f;
-	real cx = q->j * v->k - v->j * q->k;
-	real cy = v->i * q->k - q->i * v->k;
-	real cz = q->i * v->j - q->j * v->i;
+	real w_squared = quaternion->w * quaternion->w;
+	real vector_scale = w_squared * 2.f - 1.f;
+	real dot_twice = (quaternion->j * vector->j + vector->i * quaternion->i + vector->k * quaternion->k) * 2.f;
+	real w_twice = quaternion->w * 2.f;
+	real cross_i = quaternion->j * vector->k - vector->j * quaternion->k;
+	real cross_j = vector->i * quaternion->k - quaternion->i * vector->k;
+	real cross_k = quaternion->i * vector->j - quaternion->j * vector->i;
 
-	out->i = cx * w2 + v->i * m + q->i * d;
-	out->j = q->j * d + cy * w2 + m * v->j;
-	out->k = v->k * m + cz * w2 + d * q->k;
+	out->i = cross_i * w_twice + vector->i * vector_scale + quaternion->i * dot_twice;
+	out->j = quaternion->j * dot_twice + cross_j * w_twice + vector_scale * vector->j;
+	out->k = vector->k * vector_scale + cross_k * w_twice + dot_twice * quaternion->k;
 }
 
 /* The rotation takes one unit direction to another. Opposite directions need a half turn
@@ -143,6 +171,7 @@ void matrix4x3_rotation_between_vectors(
 		cosine = 1.f;
 	}
 
+	// The quaternion uses half the angle between the two directions.
 	real cosine_half = (real)sqrt((cosine + 1.f) * 0.5f);
 	real sine_half = (real)sqrt((1.f - cosine) * 0.5f);
 	real sine = sine_half * cosine_half * 2.f;
@@ -164,6 +193,7 @@ void matrix4x3_rotation_between_vectors(
 		rotation = *g_real_math_identity_quaternion;
 	}
 
+	// Rotate the identity axes and correct any loss of perpendicularity.
 	*matrix = *g_real_math_identity_matrix4x3;
 	quaternion_transform_vector(&rotation, &matrix->forward, &matrix->forward);
 	quaternion_transform_vector(&rotation, &matrix->up, &matrix->up);
@@ -177,34 +207,34 @@ void matrix4x3_rotation_between_vectors(
 	}
 }
 
-// The angles a, b and c are yaw, pitch and roll in radians. The rotation applies them in that order.
+// The angles are yaw, pitch and roll in radians. The rotation applies them in that order.
 // @retail 0x141ce0
 void matrix4x3_from_euler_angles(
-	real a,
-	real b,
-	real c,
+	real yaw,
+	real pitch,
+	real roll,
 	transform4x3f *out)
 {
-	point2f angle_c;
-	real cos_b, sin_b, cos_a, sin_a, sin_b_sin_c, sin_b_cos_c;
-	angle_c.x = (real)cos(c);
-	angle_c.y = (real)sin(c);
-	cos_b = (real)cos(b);
-	sin_b = (real)sin(b);
-	cos_a = (real)cos(a);
-	sin_a = (real)sin(a);
-	sin_b_cos_c = sin_b * angle_c.x;
-	sin_b_sin_c = sin_b * angle_c.y;
+	point2f roll_cos_sin;
+	real cos_pitch, sin_pitch, cos_yaw, sin_yaw, sin_pitch_sin_roll, sin_pitch_cos_roll;
+	roll_cos_sin.x = (real)cos(roll);
+	roll_cos_sin.y = (real)sin(roll);
+	cos_pitch = (real)cos(pitch);
+	sin_pitch = (real)sin(pitch);
+	cos_yaw = (real)cos(yaw);
+	sin_yaw = (real)sin(yaw);
+	sin_pitch_cos_roll = sin_pitch * roll_cos_sin.x;
+	sin_pitch_sin_roll = sin_pitch * roll_cos_sin.y;
 	out->scale = 1.f;
-	out->forward.j = sin_a * angle_c.x - sin_b_sin_c * cos_a;
-	out->forward.i = cos_a * cos_b;
-	out->forward.k = sin_b_cos_c * cos_a + sin_a * angle_c.y;
-	out->left.i = 0.f - sin_a * cos_b;
-	out->left.j = sin_b_sin_c * sin_a + cos_a * angle_c.x;
-	out->left.k = cos_a * angle_c.y - sin_b_cos_c * sin_a;
-	out->up.i = 0.f - sin_b;
-	out->up.j = 0.f - cos_b * angle_c.y;
-	out->up.k = cos_b * angle_c.x;
+	out->forward.j = sin_yaw * roll_cos_sin.x - sin_pitch_sin_roll * cos_yaw;
+	out->forward.i = cos_yaw * cos_pitch;
+	out->forward.k = sin_pitch_cos_roll * cos_yaw + sin_yaw * roll_cos_sin.y;
+	out->left.i = 0.f - sin_yaw * cos_pitch;
+	out->left.j = sin_pitch_sin_roll * sin_yaw + cos_yaw * roll_cos_sin.x;
+	out->left.k = cos_yaw * roll_cos_sin.y - sin_pitch_cos_roll * sin_yaw;
+	out->up.i = 0.f - sin_pitch;
+	out->up.j = 0.f - cos_pitch * roll_cos_sin.y;
+	out->up.k = cos_pitch * roll_cos_sin.x;
 	out->position.x = 0.f;
 	out->position.y = 0.f;
 	out->position.z = 0.f;
@@ -214,22 +244,23 @@ void matrix4x3_from_euler_angles(
 // @retail 0x141e10
 matrix3x3 *matrix3x3_from_quaternion(
 	matrix3x3 *out,
-	quaternionf const *q)
+	quaternionf const *quaternion)
 {
-	real norm = q->i * q->i + q->j * q->j + q->k * q->k + q->w * q->w;
-	real s = norm > 0.0001f ? 2.f / norm : 0.f;
-	real xs = q->i * s;
-	real ys = q->j * s;
-	real zs = q->k * s;
-	real wx = q->w * xs;
-	real wy = q->w * ys;
-	real wz = q->w * zs;
-	real xx = q->i * xs;
-	real xy = q->i * ys;
-	real xz = q->i * zs;
-	real yy = q->j * ys;
-	real yz = q->j * zs;
-	real zz = q->k * zs;
+	real norm_squared = quaternion->i * quaternion->i + quaternion->j * quaternion->j +
+		quaternion->k * quaternion->k + quaternion->w * quaternion->w;
+	real scale = norm_squared > k_quaternion_norm_squared_epsilon ? 2.f / norm_squared : 0.f;
+	real xs = quaternion->i * scale;
+	real ys = quaternion->j * scale;
+	real zs = quaternion->k * scale;
+	real wx = quaternion->w * xs;
+	real wy = quaternion->w * ys;
+	real wz = quaternion->w * zs;
+	real xx = quaternion->i * xs;
+	real xy = quaternion->i * ys;
+	real xz = quaternion->i * zs;
+	real yy = quaternion->j * ys;
+	real yz = quaternion->j * zs;
+	real zz = quaternion->k * zs;
 	out->forward.i = 1.f - (yy + zz);
 	out->left.i = xy - wz;
 	out->up.i = xz + wy;
@@ -248,34 +279,43 @@ quaternionf *quaternion_from_matrix3x3(
 	matrix3x3 const *matrix,
 	quaternionf *out)
 {
-	real const *m = (real const *)matrix;
+	real const *elements = (real const *)matrix;
 	real trace = matrix->left.j + matrix->forward.i + matrix->up.k;
 	if (trace > 0.f)
 	{
 		real root = (real)(sqrt(trace + 1.f) * 0.5f);
 		real inverse = 0.25f / root;
 		out->w = root;
-		out->i = (m[5] - m[7]) * inverse;
-		out->j = (m[6] - m[2]) * inverse;
-		out->k = (m[1] - m[3]) * inverse;
+		out->i = (matrix->left.k - matrix->up.j) * inverse;
+		out->j = (matrix->up.i - matrix->forward.k) * inverse;
+		out->k = (matrix->forward.j - matrix->left.i) * inverse;
 	}
 	else
 	{
 		// Near a half turn, use the largest diagonal entry to avoid dividing by a small real part.
-		long i = 0, j, k;
+		long major_axis = _matrix_axis_forward, next_axis, third_axis;
 		real root, inverse;
-		if (m[4] > m[0])
-			i = 1;
-		if (m[8] > m[i * 4])
-			i = 2;
-		j = (i + 1) % 3;
-		k = (i + 2) % 3;
-		root = (real)(sqrt(m[i * 4] - m[j * 4] - m[k * 4] + 1.f) * 0.5f);
+		if (matrix->left.j > matrix->forward.i)
+		{
+			major_axis = _matrix_axis_left;
+		}
+		if (matrix->up.k > elements[major_axis * (long)k_matrix3x3_diagonal_stride])
+		{
+			major_axis = _matrix_axis_up;
+		}
+		next_axis = (major_axis + 1) % (long)k_matrix3x3_axis_count;
+		third_axis = (major_axis + 2) % (long)k_matrix3x3_axis_count;
+		root = (real)(sqrt(elements[major_axis * (long)k_matrix3x3_diagonal_stride] -
+			elements[next_axis * (long)k_matrix3x3_diagonal_stride] -
+			elements[third_axis * (long)k_matrix3x3_diagonal_stride] + 1.f) * 0.5f);
 		inverse = 0.25f / root;
-		out->n[i] = root;
-		out->w = (m[j * 3 + k] - m[k * 3 + j]) * inverse;
-		out->n[j] = (m[i * 3 + j] + m[j * 3 + i]) * inverse;
-		out->n[k] = (m[i * 3 + k] + m[k * 3 + i]) * inverse;
+		out->n[major_axis] = root;
+		out->w = (elements[next_axis * (long)k_matrix3x3_axis_count + third_axis] -
+			elements[third_axis * (long)k_matrix3x3_axis_count + next_axis]) * inverse;
+		out->n[next_axis] = (elements[major_axis * (long)k_matrix3x3_axis_count + next_axis] +
+			elements[next_axis * (long)k_matrix3x3_axis_count + major_axis]) * inverse;
+		out->n[third_axis] = (elements[major_axis * (long)k_matrix3x3_axis_count + third_axis] +
+			elements[third_axis * (long)k_matrix3x3_axis_count + major_axis]) * inverse;
 	}
 	if (out->w < 0.f)
 	{
@@ -325,9 +365,11 @@ void matrix4x3_from_position_and_quaternion(
 	out->position = *position;
 }
 
-static real const g_matrix4x3_quaternion_norm_squared_epsilon = 0.0001f;
-extern const real g_math_real_one;
-__declspec(align(16)) static const unsigned long g_matrix4x3_quaternion_sign_mask[4] = {0x80000000, 0, 0, 0x80000000};
+static real const g_matrix4x3_quaternion_norm_squared_epsilon = k_quaternion_norm_squared_epsilon;
+__declspec(align(16)) static const unsigned long g_matrix4x3_quaternion_sign_mask[] =
+{
+	k_real_sign_bit_mask, 0, 0, k_real_sign_bit_mask
+};
 
 // Animation stores each node's rotation as a quaternion. This expands it into three axes
 // and carries the position and scale over unchanged.
@@ -341,6 +383,7 @@ void __stdcall matrix4x3_from_orientation(
 	{
 		mov eax, orientation
 		mov ecx, out
+		/* Load the quaternion and compute its squared length. */
 		movlps xmm0, qword ptr [eax]
 		movhps xmm0, qword ptr [eax + 8]
 		movaps xmm7, xmm0
@@ -352,6 +395,7 @@ void __stdcall matrix4x3_from_orientation(
 		addss xmm0, xmm1
 		comiss xmm0, epsilon
 		ja big
+		/* Fall back to the identity 3x3 rotation for a near-zero quaternion. */
 		movss xmm0, g_math_real_one
 		movlps qword ptr [ecx + 4], xmm0
 		movhps qword ptr [ecx + 0xc], xmm0
@@ -366,6 +410,7 @@ void __stdcall matrix4x3_from_orientation(
 #else
 		rcpss xmm1, xmm0
 #endif
+		/* Refine the reciprocal with one Newton-Raphson step and double it to 2 / norm_squared. */
 		mulss xmm0, xmm1
 		mulss xmm0, xmm1
 		addss xmm1, xmm1
@@ -373,6 +418,7 @@ void __stdcall matrix4x3_from_orientation(
 		addss xmm1, xmm1
 		shufps xmm1, xmm1, 0
 		mulps xmm7, xmm1
+		/* Compute the scaled quaternion products for the rotation matrix entries. */
 		movss xmm4, dword ptr [eax]
 		shufps xmm4, xmm4, 0
 		mulps xmm4, xmm7
@@ -384,6 +430,7 @@ void __stdcall matrix4x3_from_orientation(
 		mulps xmm6, xmm7
 		movhlps xmm7, xmm7
 		mulss xmm7, dword ptr [eax + 8]
+		/* Combine off-diagonal products with the sign mask and store them. */
 		movaps xmm0, xmm4
 		shufps xmm0, xmm0, 0x99
 		movaps xmm1, xmm5
@@ -393,6 +440,7 @@ void __stdcall matrix4x3_from_orientation(
 		movhps qword ptr [ecx + 8], xmm0
 		movss dword ptr [ecx + 0x10], xmm0
 		movlps qword ptr [ecx + 0x18], xmm0
+		/* Store the diagonal entries and the remaining yz +/- wx entries. */
 		movhlps xmm2, xmm6
 		shufps xmm6, xmm6, 0x55
 		movss xmm0, g_math_real_one
@@ -412,6 +460,7 @@ void __stdcall matrix4x3_from_orientation(
 		addss xmm2, xmm5
 		movss dword ptr [ecx + 0x18], xmm2
 	done:
+		/* Copy scale and position from the orientation into the transform. */
 		movss xmm0, dword ptr [eax + 0x1c]
 		movss dword ptr [ecx], xmm0
 		movlps xmm0, qword ptr [eax + 0x10]
@@ -431,7 +480,9 @@ void orientation_from_matrix4x3(
 	out->scale = matrix->scale;
 }
 
-static __forceinline void matrix4x3_basis_store(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up)
+// The plane frame uses the staged cross product and clears the position before copying it.
+static __forceinline void matrix4x3_basis_store(
+	transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up)
 {
 	out->scale = 1.f;
 	out->forward = *forward;
@@ -443,14 +494,14 @@ static __forceinline void matrix4x3_basis_store(transform4x3f *out, point3f cons
 
 static __forceinline void matrix4x3_get_frame(plane3f const *plane, transform4x3f *out)
 {
-	vector3f w;
+	vector3f forward;
 	point3f position;
-	vector3f_get_any_perpendicular(&plane->n, &w);
-	normalize3d(&w);
+	vector3f_get_any_perpendicular(&plane->n, &forward);
+	normalize3d(&forward);
 	position.x = plane->d * plane->n.i;
 	position.y = plane->n.j * plane->d;
 	position.z = plane->n.k * plane->d;
-	matrix4x3_basis_store(out, &position, &w, &plane->n);
+	matrix4x3_basis_store(out, &position, &forward, &plane->n);
 }
 
 // For a unit normal, the origin of this frame is the point on the plane nearest the world origin.
@@ -463,12 +514,12 @@ void matrix4x3_on_plane(
 	matrix4x3_get_frame(plane, out);
 }
 
-// The camera uses the shortest rotation from a to b. The result points along the rotation axis
-// and its length is the angle in radians, at most half a turn.
+// Computes the shortest rotation from the first frame to the second. The result points along
+// the rotation axis and its length is the angle in radians, at most half a turn.
 // @retail 0x1424f0
 vector3f *matrix4x3_rotation_between(
-	transform4x3f const *a,
-	transform4x3f const *b,
+	transform4x3f const *from,
+	transform4x3f const *to,
 	vector3f *out)
 {
 	transform4x3f inverse;
@@ -476,8 +527,8 @@ vector3f *matrix4x3_rotation_between(
 	quaternionf rotation;
 	real angle;
 
-	matrix4x3_invert(a, &inverse);
-	matrix4x3_concatenate(b, &inverse, &relative);
+	matrix4x3_invert(from, &inverse);
+	matrix4x3_concatenate(to, &inverse, &relative);
 	quaternion_from_matrix3x3(&relative.rotation, &rotation);
 	quaternion_get_angle_and_axis(&rotation, &angle, out);
 	out->i *= angle;
@@ -587,28 +638,30 @@ vector3f *matrix4x3_unapply_vector(
 	return out;
 }
 
+// Allow the original compiler to inline the length test but keep the tolerance test out of line.
 inline bool vector3f_is_unit_length(vector3f const *vector);
-__declspec(noinline) bool real_is_nearly_equal(real a, real b);
+__declspec(noinline) bool real_is_nearly_equal(real first, real second);
 
-static __forceinline real basis_dot_xzy_vertical(vector3f const *a, vector3f const *b)
+// Keep the intermediate products and summation order for each pair of axes.
+static __forceinline real basis_dot_xzy_vertical(vector3f const *first, vector3f const *second)
 {
-	real result = a->i * b->i;
-	real vertical = b->k;
-	vertical *= a->k;
+	real result = first->i * second->i;
+	real vertical = second->k;
+	vertical *= first->k;
 	result += vertical;
-	real side = a->j;
-	side *= b->j;
+	real side = first->j;
+	side *= second->j;
 	result += side;
 	return result;
 }
 
-static __forceinline real basis_dot_xyz(vector3f const *a, vector3f const *b)
+static __forceinline real basis_dot_xyz(vector3f const *first, vector3f const *second)
 {
-	real result = a->i * b->i;
-	real side = a->j;
-	side *= b->j;
+	real result = first->i * second->i;
+	real side = first->j;
+	side *= second->j;
 	result += side;
-	result += a->k * b->k;
+	result += first->k * second->k;
 	return result;
 }
 
@@ -627,23 +680,26 @@ bool vector3f_axes_are_orthonormal(
 		real_is_nearly_equal(basis_dot_xzy_vertical(forward, up), 0.f);
 }
 
-inline void square_matrix_multiply_vector(unsigned long n, real const *a, real const *b, real *out);
+// This declaration lets the original compiler inline the product for each band.
+inline void square_matrix_multiply_vector(unsigned long size, real const *matrix, real const *vector, real *out);
 
-/* Each output is the dot product of one row of a with b. The output must be separate from b
-   because every row uses the entire input vector. */
+/* Each output is the dot product of one matrix row with the input vector. The output must not
+   alias the input vector because every row reads the entire input. */
 // @retail 0x143250
 void square_matrix_multiply_vector(
-	unsigned long n,
-	real const *a,
-	real const *b,
+	unsigned long size,
+	real const *matrix,
+	real const *vector,
 	real *out)
 {
-	unsigned long i, j;
-	for (i = 0; i < n; i++)
+	unsigned long row, column;
+	for (row = 0; row < size; row++)
 	{
-		out[i] = b[0] * a[i * n];
-		for (j = 1; j < n; j++)
-			out[i] = b[j] * a[i * n + j] + out[i];
+		out[row] = vector[0] * matrix[row * size];
+		for (column = 1; column < size; column++)
+		{
+			out[row] = vector[column] * matrix[row * size + column] + out[row];
+		}
 	}
 }
 
@@ -653,7 +709,9 @@ void square_matrix_multiply_vector(
 // @retail 0x143600
 real *spherical_harmonics_rotate(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {
-	real matrix[49];
+	// Read the forward, left and up axes in order. Each band reuses the same matrix storage.
+	// The r terms index rotation, the s terms are square roots and underscores join factors.
+	real matrix[k_sh_max_band_matrix_size];
 	real r0 = rotation[0];
 	real r1 = rotation[1];
 	real r2 = rotation[2];
@@ -664,6 +722,7 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 	real r7 = rotation[7];
 	real r8 = rotation[8];
 
+	// Keep the constant term and rotate the linear terms in the order -y, z, -x.
 	result[0] = coefficients[0];
 	matrix[0] = r4;
 	matrix[1] = 0.0f - r7;
@@ -674,10 +733,14 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 	matrix[6] = r3;
 	matrix[7] = 0.0f - r6;
 	matrix[8] = r0;
-	square_matrix_multiply_vector(3, matrix, coefficients + 1, result + 1);
-	if (order <= 2)
-		return result;
+	square_matrix_multiply_vector(k_sh_band1_count, matrix, coefficients + k_sh_band1_offset, result + k_sh_band1_offset);
+	if (order <= k_sh_order_band1)
 	{
+		return result;
+	}
+
+	{
+		// Precompute square roots and quadratic rotation products for band 2.
 		real s15 = sqrtf(15.0f);
 		real s5 = sqrtf(5.0f);
 		real s5_s15 = s5 * s15;
@@ -693,16 +756,23 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real r1_r1 = r1 * r1;
 		real r3_r3 = r3 * r3;
 		real r4_r4 = r4 * r4;
+
+		// Use the basis order from spherical_harmonics_evaluate_direction. Each row produces one coefficient.
+		// xy
 		matrix[0] = r4 * r0 + r3 * r1;
 		matrix[1] = 0.0f - r7 * r3 - r6 * r4;
 		matrix[2] = s5_s15 * r7 * r6 * 0.2f;
 		matrix[3] = 0.0f - r7 * r0 - r6 * r1;
 		matrix[4] = r1 * r0 - r4 * r3;
+
+		// -yz
 		matrix[5] = 0.0f - r4 * r2 - r5 * r1;
 		matrix[6] = r7 * r5 + r8 * r4;
 		matrix[7] = s5_s15 * r8 * r7 * -0.2f;
 		matrix[8] = r7 * r2 + r8 * r1;
 		matrix[9] = r5 * r4 - r2 * r1;
+
+		// 3z^2 - 1
 		matrix[10] = (r5 * r2 * 0.13333334f - r3_r0 * 0.06666667f) * s5_s15 - r4_r1 * s5_s15 * 0.06666667f;
 		matrix[11] = r6_r3 * s5_s15 * 0.06666667f - s5_s15 * r8 * r5 * 0.13333334f
 			+ r7_r4 * s5_s15 * 0.06666667f;
@@ -711,21 +781,30 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 			+ r7_r1 * s5_s15 * 0.06666667f;
 		matrix[14] = s5_s15 * (r2 * r2) * 0.06666667f - (r5 * r5 * 0.06666667f + r0_r0 * 0.033333335f) * s5_s15
 			- r1_r1 * s5_s15 * 0.033333335f + (r4_r4 + r3_r3) * s5_s15 * 0.033333335f;
+
+		// -xz
 		matrix[15] = 0.0f - r5 * r0 - r3 * r2;
 		matrix[16] = r8 * r3 + r6 * r5;
 		matrix[17] = s5_s15 * r8 * r6 * -0.2f;
 		matrix[18] = r8 * r0 + r6 * r2;
 		matrix[19] = r5 * r3 - r2 * r0;
+
+		// x^2 - y^2
 		matrix[20] = r3_r0 - r4_r1;
 		matrix[21] = r7_r4 - r6_r3;
 		matrix[22] = r6_r6 * s5_s15 * 0.1f - r7_r7 * s5_s15 * 0.1f;
 		matrix[23] = r7_r1 - r6_r0;
 		matrix[24] = (r4_r4 + r0_r0) * 0.5f - r1_r1 * 0.5f - r3_r3 * 0.5f;
-		square_matrix_multiply_vector(5, matrix, coefficients + 4, result + 4);
+
+		square_matrix_multiply_vector(k_sh_band2_count, matrix, coefficients + k_sh_band2_offset, result + k_sh_band2_offset);
 	}
-	if (order <= 3)
-		return result;
+	if (order <= k_sh_order_band2)
 	{
+		return result;
+	}
+
+	{
+		// Start the cubic band with products of the horizontal components of forward and left.
 		real s2 = sqrtf(2.0f);
 		real r3_r3 = r3 * r3;
 		real r3_r0 = r3 * r0;
@@ -737,12 +816,16 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real r1_r1_r4 = r1_r1 * r4;
 		real r4_r4 = r4 * r4;
 		real r4_r4_r4 = r4_r4 * r4;
+
+		// Compute the normalization factors shared by the cubic terms.
 		real s35 = sqrtf(35.0f);
 		real s35_s2 = s35 * s2;
 		real s105 = sqrtf(105.0f);
 		real s21 = sqrtf(21.0f);
 		real s21_s35 = s21 * s35;
 		real s105_s35_s2 = s105 * s35_s2;
+
+		// Include the horizontal components of up in the same products.
 		real r3_r1 = r3 * r1;
 		real r3_r1_r6 = r3_r1 * r6;
 		real r4_r1 = r4 * r1;
@@ -781,6 +864,8 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real r4_r4_r1 = r4_r4 * r1;
 		real r0_r0_r1 = r0_r0 * r1;
 		real r3_r3_r1 = r3_r3 * r1;
+
+		// Form products with the vertical components of forward and left.
 		real r4_r2 = r4 * r2;
 		real r5_r0 = r5 * r0;
 		real r3_r2 = r3 * r2;
@@ -812,6 +897,8 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real s35_r4_r4_r5 = s35 * r4_r4 * r5;
 		real s35_r3_r3_r5 = s35 * r3_r3 * r5;
 		real s35_r5_r0_r0 = s35_r5 * r0_r0;
+
+		// Collect terms for the middle row, which rotates the coefficient along z.
 		real r3_r0_r8 = r3_r0 * r8;
 		real r3_r2_r6 = r3_r2 * r6;
 		real r5_r0_r6 = r5_r0 * r6;
@@ -839,6 +926,8 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real r1_r1_r8 = r1_r1 * r8;
 		real r2_r0_r6 = r2_r0 * r6;
 		real r5_r4_r7 = r5_r4 * r7;
+
+		// Reuse the same squares for the remaining rows.
 		real s35_r2 = s35 * r2;
 		real s35_r2_r3_r3 = s35_r2 * r3_r3;
 		real s35_r2_r4_r4 = s35_r2 * r4_r4;
@@ -877,6 +966,9 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real r3_r3_r0 = r3_r3 * r0;
 		r4_r4_r0 *= r0;
 		real r1_r1_r0 = r1_r1 * r0;
+
+		// Each row gives the weights for one cubic term.
+		// -y(3x^2 - y^2)
 		matrix[0] = r0_r0_r4 * 0.75f + r3_r0_r1 * 1.5f - r3_r3_r4 * 0.75f - r1_r1_r4 * 0.75f + r4_r4_r4 * 0.25f;
 		matrix[1] = (r4_r1_r7 * 0.014285714f - r3_r1_r6 * 0.014285714f) * s105_s35_s2
 			- r4_r0_r6 * s105_s35_s2 * 0.014285714f - r3_r0_r7 * s105_s35_s2 * 0.014285714f;
@@ -890,6 +982,8 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 			- s105_r0_r0_r7 * s35_s2 * 0.007142857f - s105_r4_r4_r7 * s35_s2 * 0.007142857f;
 		matrix[6] = r0_r0_r1 * 0.75f - (r3_r0_r4 * 1.5f + r1_r1_r1 * 0.25f) + r4_r4_r1 * 0.75f
 			- r3_r3_r1 * 0.75f;
+
+		// xyz
 		real r4_r0_s105_s35_s2 = r4_r0 * s105_s35_s2;
 		matrix[7] = r4_r3 * s105_s35_s2 * r5 * 0.014285714f - r3_r1 * s105_s35_s2 * r2 * 0.014285714f
 			- r5_r0 * s105_s35_s2 * r1 * 0.014285714f - r4_r0_s105_s35_s2 * r2 * 0.014285714f;
@@ -908,6 +1002,8 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		matrix[12] = r2_r0 * r7 + r2_r1 * r6 + r1_r0 * r8 - r5_r4 * r6 - r5_r3 * r7 - r4_r3 * r8;
 		matrix[13] = (r3_r2 * r4 + r3_r1 * r5) * s105_s35_s2 * 0.014285714f
 			- r1_r0 * s105_s35_s2 * r2 * 0.014285714f + r4_r0_s105_s35_s2 * r5 * 0.014285714f;
+
+		// -y(5z^2 - 1)
 		real r5_r5_s21_s35 = r5_r5 * s21_s35;
 		matrix[14] = (r2_r2 * r4 * 0.028571429f - r0_r0_r4 * 0.007142857f) * s21_s35
 			- s21_s35 * r1_r1_r4 * 0.021428572f
@@ -932,6 +1028,8 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 			- r0_r0_r1 * s21_s35 * 0.007142857f
 			+ (r2_r2 * r1 * 0.028571429f + r4_r4_r1 * 0.021428572f) * s21_s35
 			- r5_r5_s21_s35 * r1 * 0.028571429f - r1_r1_r1 * s21_s35 * 0.007142857f;
+
+		// z(5z^2 - 3)
 		matrix[21] = r3_r0_r2 * s7_s2_s35 * 0.042857144f + s35_r5_r1_r1 * s7_s2 * 0.021428572f
 			- s35_r5 * s7_s2 * r2_r2 * 0.042857144f + r4_r1_r2 * s7_s2_s35 * 0.042857144f
 			- s35_r4_r4_r5 * s7_s2 * 0.021428572f - s35_r3_r3_r5 * s7_s2 * 0.021428572f
@@ -954,6 +1052,8 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 			- (r2_r2 * s35 * r2 * 0.014285714f + s35_r2_r3_r3 * 0.021428572f) * s7_s2
 			- s35_r2_r4_r4 * s7_s2 * 0.021428572f - r3_r0_r5 * s7_s2_s35 * 0.042857144f
 			+ (s35_r1_r1_r2 + s35_r0_r0_r2) * s7_s2 * 0.021428572f - r4_r1_r5 * s7_s2_s35 * 0.042857144f;
+
+		// -x(5z^2 - 1)
 		matrix[28] = r4_r4_r3 * s21_s35 * 0.007142857f
 			- (0.028571429f * (r5_r5_s21_s35 * r3) + r4_r0_r1 * s21_s35 * 0.014285714f)
 			- r0_r0_r3 * s21_s35 * 0.021428572f
@@ -977,6 +1077,8 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 			- r0_r0_r0 * s21_s35 * 0.007142857f + r2_r2 * r0 * s21_s35 * 0.028571429f
 			+ r3_r3_r0 * s21_s35 * 0.021428572f + r4_r4_r0 * s21_s35 * 0.007142857f
 			- r1_r1_r0 * s21_s35 * 0.007142857f - r3_r2 * s21_s35 * r5 * 0.057142857f;
+
+		// z(x^2 - y^2)
 		matrix[35] = s35_r5_r1_r1 * s105_s2 * 0.007142857f - s35_r5_r0_r0 * s105_s2 * 0.007142857f
 			+ s35_r3_r3_r5 * s105_s2 * 0.007142857f + r4_r1_r2 * s105_s35_s2 * 0.014285714f
 			- r3_r0_r2 * s105_s35_s2 * 0.014285714f - s35_r4_r4_r5 * s105_s2 * 0.007142857f;
@@ -991,6 +1093,8 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		matrix[41] = (s35_r1_r1_r2 * 0.007142857f - s35_r0_r0_r2 * 0.007142857f + s35_r2_r3_r3 * 0.007142857f) * s105_s2
 			+ r3_r0_r5 * s105_s35_s2 * 0.014285714f - s35_r2_r4_r4 * s105_s2 * 0.007142857f
 			- r4_r1_r5 * s105_s35_s2 * 0.014285714f;
+
+		// -x(x^2 - 3y^2)
 		matrix[42] = r0_r0_r3 * 0.75f - r1_r1_r3 * 0.75f - r4_r0_r1 * 1.5f + r4_r4_r3 * 0.75f
 			- r3_r3_r3 * 0.25f;
 		matrix[43] = r3_r1_r7 * s105_s35_s2 * 0.014285714f + r4_r1_r6 * s105_s35_s2 * 0.014285714f
@@ -1005,7 +1109,8 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 			+ s105_r1_r1_r6 * s35_s2 * 0.007142857f - r4_r3_r7 * s105_s35_s2 * 0.014285714f;
 		matrix[48] = r4_r4_r0 * 0.75f - r1_r1_r0 * 0.75f - r3_r3_r0 * 0.75f + r0_r0_r0 * 0.25f
 			+ r3_r1_r4 * 1.5f;
-		square_matrix_multiply_vector(7, matrix, coefficients + 9, result + 9);
+
+		square_matrix_multiply_vector(k_sh_band3_count, matrix, coefficients + k_sh_band3_offset, result + k_sh_band3_offset);
 	}
 	return result;
 }

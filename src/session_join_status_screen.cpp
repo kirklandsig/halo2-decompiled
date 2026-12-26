@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /Gr
-/* Screen 0xcc blocks input while the local players join a network session.
+/* The screen that blocks input while the local players join a network session.
    It shows any error to the signed-in players and closes when the join ends. */
 
 #include <string.h>
@@ -13,6 +13,7 @@
 #include "ui_widgets.h"
 #include "window_manager.h"
 #include "record_pool.h"
+#include "screen_ids.h"
 
 void network_session_manager_check_joining_leader(void);
 bool network_session_manager_is_joining(void);
@@ -55,7 +56,8 @@ screen_load_proc c_session_join_status_screen::get_load_proc()
 // @retail 0x24f8c6
 c_ui_screen *__stdcall session_join_status_screen_load(s_screen_parameters *parameters)
 {
-	c_session_join_status_screen *screen = new c_session_join_status_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_session_join_status_screen *screen = new c_session_join_status_screen(parameters->channel,
+		parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -64,7 +66,7 @@ c_ui_screen *__stdcall session_join_status_screen_load(s_screen_parameters *para
 
 // @retail 0x24f902
 c_session_join_status_screen::c_session_join_status_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(0xcc, channel, window_slot, user_flags)
+	c_ui_screen(_screen_join_status, channel, window_slot, user_flags)
 {
 }
 
@@ -124,7 +126,8 @@ void c_session_join_status_screen::update_tree()
 		}
 
 		if (dialog_id != NONE)
-			dialog_ok_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window, player_slots_signed_in_mask(), 0, 0);
+			dialog_ok_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window,
+				player_slots_signed_in_mask(), 0, 0);
 		if (leave)
 			network_session_manager_check_joining_leader();
 		if (!network_session_manager_is_joining())
@@ -139,10 +142,10 @@ void session_join_status_screen_open()
 {
 	s_screen_parameters parameters;
 
-	parameters.field_c = 0;
+	parameters.unused0c = 0;
 	parameters.type = 0;
 	parameters.user_flags = 0;
-	parameters.channel = _window_channel_3;
+	parameters.channel = _window_channel_submenu;
 	parameters.window_slot = k_window_channel_shared_window;
 	memset(parameters.id, NONE, sizeof(parameters.id));
 	parameters.load = session_join_status_screen_load;

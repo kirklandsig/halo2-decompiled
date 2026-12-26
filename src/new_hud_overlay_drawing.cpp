@@ -24,7 +24,8 @@ enum { k_overlay_grid_size = 3 };
 // hud style. The effect covers the view with a grid of three by three points; the middle one is the widget's
 // anchor. Each point is a screen position and a texture coordinate: 1 at the anchor, less towards the edges.
 // @retail 0x22b8e2
-void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *widget, long local_player_index, color4f const *widget_inputs)
+void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *widget, long local_player_index,
+	color4f const *widget_inputs)
 {
 	long layout_size = new_hud_get_layout_size(widget->anchor);
 	long effect_index;
@@ -32,22 +33,37 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *widget, long lo
 	long selected_bitmap;
 	switch (layout_size)
 	{
-	case _hud_layout_full_screen: effect_index = widget->full_screen_effect_index; break;
-	case _hud_layout_half_screen: effect_index = widget->half_screen_effect_index; break;
-	case _hud_layout_quarter_screen: effect_index = widget->quarter_screen_effect_index; break;
-	default: return;
+	case _hud_layout_full_screen:
+		effect_index = widget->full_screen_effect_index;
+		break;
+	case _hud_layout_half_screen:
+		effect_index = widget->half_screen_effect_index;
+		break;
+	case _hud_layout_quarter_screen:
+		effect_index = widget->quarter_screen_effect_index;
+		break;
+	default:
+		return;
 	}
 	if (effect_index == NONE)
+	{
 		return;
+	}
 
 	/* The image: the first of its sequence, or the second for the second hud style. */
 	selected_bitmap = NONE;
 	long sequence_index = 0;
 	switch (layout_size)
 	{
-	case _hud_layout_full_screen: sequence_index = widget->sequences[_hud_layout_full_screen]; break;
-	case _hud_layout_half_screen: sequence_index = widget->sequences[_hud_layout_half_screen]; break;
-	case _hud_layout_quarter_screen: sequence_index = widget->sequences[_hud_layout_quarter_screen]; break;
+	case _hud_layout_full_screen:
+		sequence_index = widget->sequences[_hud_layout_full_screen];
+		break;
+	case _hud_layout_half_screen:
+		sequence_index = widget->sequences[_hud_layout_half_screen];
+		break;
+	case _hud_layout_quarter_screen:
+		sequence_index = widget->sequences[_hud_layout_quarter_screen];
+		break;
 	}
 	if (widget->bitmap_tag_index != NONE)
 	{
@@ -59,19 +75,25 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *widget, long lo
 			{
 				long index = 0;
 				if (sequence->sprite_count > 1 && new_hud_is_alternate_style(local_player_index))
+				{
 					index = 1;
+				}
 				selected_bitmap = sequence->sprites[index].bitmap_index;
 			}
 			else if (sequence->bitmap_count > 0)
 			{
 				long index = 0;
 				if (sequence->bitmap_count > 1 && new_hud_is_alternate_style(local_player_index))
+				{
 					index = 1;
+				}
 				selected_bitmap = sequence->first_bitmap + index;
 			}
 		}
 		else if (sequence_index == 0 && tag->sequence_count == 0 && tag->bitmap_count > 0)
+		{
 			selected_bitmap = 0;
+		}
 	}
 
 	/* The middle point of the grid. */
@@ -135,5 +157,6 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *widget, long lo
 	g_interface_draw_inputs.bitmap_tag = widget->bitmap_tag_index;
 	g_interface_draw_inputs.bitmap_index = selected_bitmap;
 	g_interface_draw_inputs.packed_widget_inputs = *widget_inputs;
-	screen_effect_draw(effect_index, (real const *)widget_inputs, k_overlay_grid_size, k_overlay_grid_size, (s_filter_vector const *)grid);
+	screen_effect_draw(effect_index, (real const *)widget_inputs, k_overlay_grid_size, k_overlay_grid_size,
+		(s_filter_vector const *)grid);
 }

@@ -9,62 +9,46 @@
 #include <xonline.h>
 #include <string.h>
 #include "bungienet_user_settings.h"
+#include "player_slots.h"
 #include "player_slot_state.h"
 #include "pending_message_requests.h"
+#include "online_storage.h"
 
-/* The request as the handlers see it. kind is its result: 1 success, others an error (pending_messages.h). */
-struct s_bungienet_user_request
+/* The access level in a player slot is 0 until a setting is known. */
+enum
 {
-	byte unknown00[0xe];
-	short kind;
-	long controller_index;
+	k_unknown_access_level = 0,
+	k_default_access_level = 1
 };
 
-typedef bool (__stdcall *bungienet_user_handler)(s_bungienet_user_request *request);
-
-struct s_bungienet_user_handler
-{
-	long unknown00;
-	bungienet_user_handler handler;
-};
-
-/* The part of a player slot (g_player_slots, 0xc70 bytes each) that this file uses: the access level. It is
-   0 until a setting is known, and 1 is the default. */
-struct s_controller_access_view
-{
-	byte unknown000[0x204];
-	long access_level;
-	byte unknown208[0xc70 - 0x208];
-};
-
-extern s_pending_message_header g_bungienet_user_settings_request;
+extern s_pending_request g_bungienet_user_settings_request;
 
 /* the downloaded file */
 struct s_user_settings_payload
 {
- dword header[4];
- long access_level;
- byte field_14[0x300];
+	s_online_file_header header;
+	long access_level;
+	byte unknown14[0x300];
 };
 s_user_settings_payload g_bungienet_user_settings;
 
-static inline s_controller_access_view *controller_access_view_get(long controller_index)
+static inline s_player_slot_view *access_level_slot_get(long controller_index)
 {
-	return &((s_controller_access_view *)g_player_slots)[controller_index];
+	return &((s_player_slot_view *)g_player_slots)[controller_index];
 }
 
 // Restores the default access level after failure and sends a session record only if the setting
 // changes. Returning true tells the request code that the fallback succeeded.
 // @retail 0x8c5b0
-bool __stdcall bungienet_user_access_level_reset(s_bungienet_user_request *request)
+bool __stdcall bungienet_user_access_level_reset(s_pending_request *request)
 {
 	long controller_index = request->controller_index;
-	s_controller_access_view *controller = controller_access_view_get(controller_index);
-	long old_setting = controller->access_level;
+	s_player_slot_view *slot = access_level_slot_get(controller_index);
+	long old_level = slot->bungienet_user_level;
 	bool changed = false;
-	if (old_setting != 1)
+	if (old_level != k_default_access_level)
 		changed = true;
-	controller->access_level = 1;
+	slot->bungienet_user_level = k_default_access_level;
 	if (changed)
 		player_slot_send_session_record(controller_index);
 	return true;
@@ -73,95 +57,99 @@ bool __stdcall bungienet_user_access_level_reset(s_bungienet_user_request *reque
 /* The availability flag can also mark default data after a failed download. */
 static inline bool bungienet_block_available(void)
 {
-	if (g_bungienet_user_settings_request.kind != 0 && (g_bungienet_user_settings_request.flags & 2))
+	if (g_bungienet_user_settings_request.kind != _pending_request_kind_none &&
+		(g_bungienet_user_settings_request.flags & _pending_request_has_data_flag))
 		return true;
 	return false;
 }
 
-/* The access level after a finished request: the downloaded one if the request succeeded and the data is
-   there, the default otherwise. The separate test for kind 6 is there to match the original's code. */
-static inline long bungienet_user_access_level(short kind)
+/* The access level after a request that ended with an e_pending_message_result: the downloaded one if it succeeded
+   and the data is there, the default otherwise. The original tests for the service's error by itself. */
+static inline long bungienet_user_access_level(short result)
 {
-	long setting;
-	if (kind == 1 && bungienet_block_available())
-		setting = g_bungienet_user_settings.access_level;
-	else if (kind == 6)
-		setting = 1;
+	long level;
+	if (result == _pending_message_result_succeeded && bungienet_block_available())
+		level = g_bungienet_user_settings.access_level;
+	else if (result == _pending_message_result_service_error_5)
+		level = k_default_access_level;
 	else
-		setting = 1;
-	return setting;
+		level = k_default_access_level;
+	return level;
 }
 
 /* Gives the controller the access level of a finished request and announces the change, if there is one. */
 // @retail 0x8c5f0
-bool __stdcall bungienet_user_access_level_apply(s_bungienet_user_request *request)
+bool __stdcall bungienet_user_access_level_apply(s_pending_request *request)
 {
-	short kind = request->kind;
+	short result = request->last_result;
 	long controller_index = request->controller_index;
-	long setting = bungienet_user_access_level(kind);
-	s_controller_access_view *controller = controller_access_view_get(controller_index);
-	long old_setting = controller->access_level;
+	long level = bungienet_user_access_level(result);
+	s_player_slot_view *slot = access_level_slot_get(controller_index);
+	long old_level = slot->bungienet_user_level;
 	bool changed = false;
-	if (setting != old_setting)
+	if (level != old_level)
 		changed = true;
-	controller->access_level = setting;
+	slot->bungienet_user_level = level;
 	if (changed)
 		player_slot_send_session_record(controller_index);
 	return true;
 }
 
-/* The second handler applies the download result, including errors. On failure the request code
-   then calls the first handler to supply the default. */
-struct s_user_settings_definition
+/* The received file is applied also after an error. The request code then calls the first function to supply the
+   default. */
+s_online_file_definition g_bungienet_user_settings_definition =
 {
- long kind;
- const wchar_t *filename;
- long version;
- s_bungienet_user_handler handlers[2];
+	_online_storage_owner_user, L"bungienet_user.dat", 1, NULL,
+	bungienet_user_access_level_reset, NULL, bungienet_user_access_level_apply
 };
-
-s_user_settings_definition g_bungienet_user_settings_definition =
+s_pending_request g_bungienet_user_settings_request =
 {
- 1, L"bungienet_user.dat", 1,
- { {0, bungienet_user_access_level_reset}, {0, bungienet_user_access_level_apply} }
-};
-s_pending_message_header g_bungienet_user_settings_request =
-{
- (dword)&g_bungienet_user_settings_definition, 0, 0, 1, 0, 0, NONE,
- {NONE, NONE, 0}, NONE, &g_bungienet_user_settings, sizeof(g_bungienet_user_settings)
+	&g_bungienet_user_settings_definition, 0, 0, _pending_request_kind_buffer, _pending_request_state_idle, 0, 0, NONE,
+	{NONE, NONE, 0}, NONE, &g_bungienet_user_settings, sizeof(g_bungienet_user_settings)
 };
 
 static inline XUID *user_settings_identity(XONLINE_USER *user)
 {
- XUID *result = 0;
- if (user) result = &user->xuid;
- return result;
+	XUID *result = 0;
+	if (user)
+		result = &user->xuid;
+	return result;
 }
 
 /* the controller after index, or NONE after the last of the four */
 static __forceinline long user_settings_next_controller(long index)
 {
- long result;
- switch (index + 1)
- {
- case 0: result = 0; break;
- case 1: result = 1; break;
- case 2: result = 2; break;
- case 3: result = 3; break;
- default: result = NONE; break;
- }
- return result;
+	long result;
+	switch (index + 1)
+	{
+	case 0:
+		result = 0;
+		break;
+	case 1:
+		result = 1;
+		break;
+	case 2:
+		result = 2;
+		break;
+	case 3:
+		result = 3;
+		break;
+	default:
+		result = NONE;
+		break;
+	}
+	return result;
 }
 
 /* requests the settings of a user, unless a request is under way */
-static __forceinline void user_settings_request(long controller, XUID *identity)
+static __forceinline void user_settings_request(long controller_index, XUID *identity)
 {
- if (identity && g_bungienet_user_settings_request.state == 0)
- {
-  g_bungienet_user_settings_request.flags &= ~2;
-  pending_message_request_receive(&g_bungienet_user_settings_request, controller,
-   *(s_pending_message_values *)identity, 0);
- }
+	if (identity && g_bungienet_user_settings_request.state == _pending_request_state_idle)
+	{
+		g_bungienet_user_settings_request.flags &= ~_pending_request_has_data_flag;
+		pending_message_request_receive(&g_bungienet_user_settings_request, controller_index,
+			*(s_online_file_owner *)identity, 0);
+	}
 }
 
 // Requests the settings of each signed-in user who has no access level yet. A guest gets the default. There
@@ -169,31 +157,33 @@ static __forceinline void user_settings_request(long controller, XUID *identity)
 // @retail 0x8c660
 void bungienet_user_settings_request_all(void)
 {
- XONLINE_USER users[4];
- memset(users, 0, sizeof(users));
- XONLINE_USER *signed_in = XOnlineGetLogonUsers();
- if (signed_in) memcpy(users, signed_in, sizeof(users));
- for (long controller = 0; controller != NONE; controller = user_settings_next_controller(controller))
- {
-  HRESULT status = users[controller].hr;
-  XUID *identity = user_settings_identity(&users[controller]);
-  if (identity && identity->qwUserID && SUCCEEDED(status))
-  {
-   if (!XOnlineIsUserGuest(users[controller].xuid.dwUserFlags))
-   {
-    if (controller_access_view_get(controller)->access_level == 0)
-     user_settings_request(controller, user_settings_identity(&users[controller]));
-   }
-   else
-   {
-    s_controller_access_view *slot = controller_access_view_get(controller);
-    long old_setting = slot->access_level;
-    bool changed = false;
-    if (old_setting != 1) changed = true;
-    slot->access_level = 1;
-    if (changed) player_slot_send_session_record(controller);
-   }
-  }
-
- }
+	XONLINE_USER users[k_player_slot_count];
+	memset(users, 0, sizeof(users));
+	XONLINE_USER *signed_in = XOnlineGetLogonUsers();
+	if (signed_in)
+		memcpy(users, signed_in, sizeof(users));
+	for (long controller_index = 0; controller_index != NONE; controller_index = user_settings_next_controller(controller_index))
+	{
+		HRESULT status = users[controller_index].hr;
+		XUID *identity = user_settings_identity(&users[controller_index]);
+		if (identity && identity->qwUserID && SUCCEEDED(status))
+		{
+			if (!XOnlineIsUserGuest(users[controller_index].xuid.dwUserFlags))
+			{
+				if (access_level_slot_get(controller_index)->bungienet_user_level == k_unknown_access_level)
+					user_settings_request(controller_index, user_settings_identity(&users[controller_index]));
+			}
+			else
+			{
+				s_player_slot_view *slot = access_level_slot_get(controller_index);
+				long old_level = slot->bungienet_user_level;
+				bool changed = false;
+				if (old_level != k_default_access_level)
+					changed = true;
+				slot->bungienet_user_level = k_default_access_level;
+				if (changed)
+					player_slot_send_session_record(controller_index);
+			}
+		}
+	}
 }

@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 #include "string_handles.h"
 #include "animation_state.h"
+#include "unit_animation_access.h"
 #include "object_datum.h"
 #include "globals.h"
 #include "unit_seat_entry_animation.h"
@@ -16,12 +17,13 @@ extern const long g_unit_seat_entry_animation_table[k_seat_entry_animation_count
 	_animation_seat_entry_4
 };
 
+// The current set identifies an entry even when a pose uses the same animation.
 // @retail 0xc7070
 bool unit_animation_is_seat_entry(long object_index)
 {
 	bool found = false;
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-	long current_set = ((s_animation_state *)((byte *)object + object->animation_state_offset))->current_set;
+	long current_set = UNIT_ANIMATION_STATE(object)->current_set;
 
 	for (long i = 0; !found && i < k_seat_entry_animation_count; i++)
 	{

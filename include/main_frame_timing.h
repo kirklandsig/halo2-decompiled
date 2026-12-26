@@ -18,6 +18,8 @@ bool __fastcall main_time_is_synced_to_vblank(void);
 /* The next interval starts at the later of the last target and the first blank after the wait. */
 real __fastcall main_time_advance_frame(void);
 
+/* The rate of the display in hertz. The game takes the default while it is 0 or less. */
+enum { k_default_video_refresh_rate = 60 };
 extern short g_video_refresh_rate;
 
 #endif

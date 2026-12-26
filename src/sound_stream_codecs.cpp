@@ -11,10 +11,19 @@
 #include "sound_cache.h"
 #include "sound_stream_codecs.h"
 #include "sound_mixbins.h"
+#include "sound_permutation_timing.h"
+#include "sound_driver_channel_properties.h"
 
 // the full level of an effect send and the level of a muted mix bin, in decibels
 extern s_decibels const g_sound_effect_send_unity_gain = 0.0f;
 extern s_decibels const g_sound_mixbin_muted_level = -64.0f;
+
+enum
+{
+	k_wma_packet_shift = 16,	/* k_wma_packet_size */
+	k_smallest_pcm_packet_size = 2 * 36,
+	k_muted_volume = -6400	/* hundredths of a decibel */
+};
 
 /* the globals of the sound driver, viewed for the sound device */
 struct s_sound_globals_view
@@ -23,8 +32,8 @@ struct s_sound_globals_view
 	IDirectSound *direct_sound;
 };
 
-#define WMA_PACKET_SIZE 0x10000
-#define k_decibels_muted_bits 0xc2800000ul /* -64.0f */
+#define k_sound_envelope_steps_per_second 93.75f
+#define k_half_gain_decibels 6.0206f
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define TEST_FLAG(flags, bit) (((flags) >> (bit)) & 1)
@@ -49,7 +58,7 @@ public:
 	dword m_position;
 	dword m_packet_size;
 	byte *m_buffer;
-	dword m_packet_status[2];
+	dword m_packet_status[k_wma_packet_count];
 };
 
 /* Hands the chunks of a stream to it as they lie in the sound cache, one packet each. */
@@ -94,14 +103,14 @@ void sound_wma_allocate_packets(s_sound_wma_codec_view *codec_view)
 	c_wma_codec *codec = (c_wma_codec *)codec_view;
 	long buffer;
 
-	buffer = (long)physical_memory_malloc_fixed(2 * WMA_PACKET_SIZE, PAGE_READWRITE);
+	buffer = (long)physical_memory_malloc_fixed(k_wma_packet_count * k_wma_packet_size, PAGE_READWRITE);
 	codec->m_buffer = (byte *)buffer;
 	long packet = 0;
 	do
 	{
 		codec->m_packet_status[packet] = 0;
 		++packet;
-	} while (packet < 2);
+	} while (packet < k_wma_packet_count);
 }
 
 // @retail 0x2ae230
@@ -130,7 +139,7 @@ bool c_wma_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)
 	long packet_index = NONE;
 	long index;
 
-	for (index = 0; index < 2; index++)
+	for (index = 0; index < k_wma_packet_count; index++)
 	{
 		if (m_packet_status[index] != XMEDIAPACKET_STATUS_PENDING)
 		{
@@ -142,7 +151,7 @@ bool c_wma_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)
 	if (packet_index != NONE)
 	{
 		dword total = 0;
-		byte *buffer = m_buffer + (packet_index << 16);
+		byte *buffer = m_buffer + (packet_index << k_wma_packet_shift);
 
 		while (total < m_packet_size)
 		{
@@ -219,7 +228,7 @@ dword c_wma_codec::read(dword offset, dword byte_count, void **data)
 {
 	s_sound_chunk *chunk = m_stream->chunks[m_stream->started_count - 1];
 	byte *chunk_data = sound_cache_chunk_get_data(chunk);
-	*data = offset <= (chunk->size_flags & 0x3fffffff) ? chunk_data + offset : NULL;
+	*data = offset <= SOUND_CHUNK_SIZE(chunk) ? chunk_data + offset : NULL;
 
 	s_sound_cache_entry *entry = SOUND_CACHE_ENTRY(chunk->cache_index);
 	if (entry->reference_count)
@@ -227,7 +236,7 @@ dword c_wma_codec::read(dword offset, dword byte_count, void **data)
 		entry->reference_count--;
 	}
 
-	dword remaining = (chunk->size_flags & 0x3fffffff) - offset;
+	dword remaining = SOUND_CHUNK_SIZE(chunk) - offset;
 	dword count = remaining > byte_count ? byte_count : remaining;
 	return count > 0 ? (remaining > byte_count ? byte_count : remaining) : 0;
 }
@@ -246,21 +255,21 @@ void sound_stream_add_chunk(s_sound_stream *stream, s_sound_chunk *chunk)
 	stream->is_last_chunk = 0;
 	switch (stream->state)
 	{
-	case 0:
-	case 1:
-		stream->state = 2;
+	case _sound_stream_stopped:
+	case _sound_stream_no_chunks:
+		stream->state = _sound_stream_one_chunk;
 		break;
-	case 2:
-		stream->state = 3;
+	case _sound_stream_one_chunk:
+		stream->state = _sound_stream_two_chunks;
 		break;
-	case 3:
+	case _sound_stream_two_chunks:
 		goto add_chunk;
 	}
 
 add_chunk:
 	if (stream->chunk_count < k_maximum_stream_chunks)
 	{
-		sound_cache_chunk_acquire_page(NONE, chunk, 4);
+		sound_cache_chunk_acquire_page(NONE, chunk, _sound_cache_lock_flag);
 		stream->chunks[stream->chunk_count] = chunk;
 		stream->chunk_count++;
 	}
@@ -285,16 +294,16 @@ void sound_stream_release_chunk(s_sound_stream *stream, s_sound_chunk *chunk)
 	switch (stream->chunk_count)
 	{
 	case 0:
-		stream->state = 1;
+		stream->state = _sound_stream_no_chunks;
 		break;
 	case 1:
-		stream->state = 2;
+		stream->state = _sound_stream_one_chunk;
 		break;
 	}
 }
 
-// Creates the stream of a channel and attaches its codec. channel_count is the type of the channel: 0 for
-// mono, 1 for stereo and 2 for WMA, which the stream keeps as 1.
+// Creates the stream of a channel and attaches its codec. channel_count is the type of the channel
+// (e_sound_channel_type). The stream keeps WMA as stereo, because that is what the codec gives it.
 // @retail 0x2ae660
 bool sound_stream_create(s_sound_stream *stream, c_sound_stream_codec *codec, DSSTREAMDESC *description, short channel_count)
 {
@@ -308,7 +317,7 @@ bool sound_stream_create(s_sound_stream *stream, c_sound_stream_codec *codec, DS
 		success = true;
 	}
 	IDirectSoundStream_SetHeadroom(stream->stream, 0);
-	stream->channel_count = channel_count == 2 ? 1 : channel_count;
+	stream->channel_count = channel_count == _sound_channel_type_wma ? _sound_channel_type_stereo : channel_count;
 	stream->chunk_count = 0;
 	stream->started_count = 0;
 	stream->controller_index = NONE;
@@ -320,19 +329,19 @@ bool sound_stream_create(s_sound_stream *stream, c_sound_stream_codec *codec, DS
 /* Stops a stream that has run out of chunks. */
 static inline void sound_stream_halt(s_sound_stream *stream)
 {
-	if (stream->state == 1)
+	if (stream->state == _sound_stream_no_chunks)
 	{
 		DWORD status;
 		stream->stream->GetStatus(&status);
 		stream->stream->Flush();
 		stream->codec->stop();
-		stream->state = 0;
+		stream->state = _sound_stream_stopped;
 		sound_stream_release_chunks(stream);
 		stream->flushing = 0;
 	}
 }
 
-// Only state 1 stops playback and releases cache locks. In other states this clears the chunk
+// Only a stream without chunks stops playback and releases cache locks. In other states this clears the chunk
 // counts without unlocking the chunks.
 // @retail 0x2ae6f0
 void sound_stream_stop(s_sound_stream *stream)
@@ -357,8 +366,7 @@ void sound_stream_reset(s_sound_stream *stream)
 	sound_stream_flush(stream);
 }
 
-// Sets how long a stream takes to rise when it starts and to fall when it is released, in seconds. The
-// envelope counts 93.75 steps a second.
+// Sets how long a stream takes to rise when it starts and to fall when it is released, in seconds.
 // @retail 0x2ae7a0
 void sound_stream_set_envelope(s_sound_stream *stream, real attack, real release)
 {
@@ -366,8 +374,8 @@ void sound_stream_set_envelope(s_sound_stream *stream, real attack, real release
 
 	envelope.dwEG = DSEG_AMPLITUDE;
 	envelope.dwMode = DSEG_MODE_ATTACK;
-	envelope.dwAttack = (DWORD)(attack * 93.75f);
-	envelope.dwRelease = (DWORD)(release * 93.75f);
+	envelope.dwAttack = (DWORD)(attack * k_sound_envelope_steps_per_second);
+	envelope.dwRelease = (DWORD)(release * k_sound_envelope_steps_per_second);
 	envelope.dwSustain = 0xff;
 	IDirectSoundStream_SetEG(stream->stream, &envelope);
 }
@@ -390,7 +398,7 @@ void sound_stream_update(s_sound_stream *stream)
 		XMEDIAPACKET packet;
 
 		success = false;
-		if (((1 << stream->state) & ((1 << 2) | (1 << 3))) &&
+		if (((1 << stream->state) & ((1 << _sound_stream_one_chunk) | (1 << _sound_stream_two_chunks))) &&
 			SUCCEEDED(stream->stream->GetStatus(&status)))
 		{
 			ready = (status & DSSTREAMSTATUS_READY) != 0;
@@ -446,22 +454,23 @@ void c_pcm_codec::mark_cache_usage(s_sound_stream *stream, s_sound_cache_usage *
 	}
 }
 
-// Makes a packet of the next chunk, from the stream's offset on, but always with at least 0x48 bytes if the
-// chunk has them. The packet carries the chunk, which chunk_finished gets back when it has been played.
+// Makes a packet of the next chunk, from the stream's offset on, but always with at least two blocks of
+// samples if the chunk has them. The packet carries the chunk, which chunk_finished gets back when it has been
+// played.
 // @retail 0x2ae9d0
 bool c_pcm_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)
 {
 	s_sound_chunk *chunk = stream->chunks[stream->started_count];
 	byte *data = sound_cache_chunk_get_data(chunk);
 
-	long offset = MIN(stream->offset, MAX((long)(chunk->size_flags & 0x3fffffff) - 0x48, 0));
+	long offset = MIN(stream->offset, MAX((long)SOUND_CHUNK_SIZE(chunk) - k_smallest_pcm_packet_size, 0));
 
 	packet->pdwCompletedSize = NULL;
 	packet->pdwStatus = NULL;
 	packet->prtTimestamp = NULL;
 	packet->pvBuffer = data + offset;
 	packet->hCompletionEvent = (HANDLE)chunk;
-	packet->dwMaxSize = (chunk->size_flags & 0x3fffffff) - offset;
+	packet->dwMaxSize = SOUND_CHUNK_SIZE(chunk) - offset;
 
 	return true;
 }
@@ -505,15 +514,23 @@ bool c_pcm_codec::can_submit(s_sound_stream *stream, bool submitted)
 
 /* ---- the effects processor, g_sound_driver_effects ---- */
 
-/* The mix bins: 6, 7, 8 and 9 are the front left, front right, rear left and rear right speakers, and 0, 1, 4
-   and 5 are the same speakers for sounds with use_alternate_mixbins. 2 is the center speaker and 10 the
-   reverb. A mode of 0 is a mono sound. In mode 1, stereo, a level that both channels share is added twice. */
+/* The mode of a sound is its channel type (_sound_channel_type_mono or _sound_channel_type_stereo). In stereo, a
+   level that both channels share is added twice. Sounds with use_alternate_mixbins go to the direct speakers. */
+
+/* The speakers that a sound uses besides its sends (speaker_mode of a channel's properties). */
+enum e_sound_speaker_mode
+{
+	_sound_speakers_from_sends,
+	_sound_speakers_front,
+	_sound_speakers_rear,
+	_sound_speakers_center
+};
 
 /* The three effect sends: left, right and reverb. Each has a mix bin, and two buffers that play what comes
-   into it, one plain and one spatial. mixbin00 is that of the left send. */
+   into it, one plain and one spatial. */
 struct s_sound_effect_buffers
 {
-	long mixbin00;
+	long left_mixbin;
 	long right_mixbin;
 	long reverb_mixbin;
 	IDirectSoundBuffer *left_buffer;
@@ -524,10 +541,10 @@ struct s_sound_effect_buffers
 	IDirectSoundBuffer *reverb_spatial_buffer;
 };
 
-/* The levels of the sends, in decibels. level00 is the direct front level. */
+/* The levels of the sends, in decibels. */
 struct s_sound_effect_settings
 {
-	s_decibels level00;
+	s_decibels direct_front_level;
 	s_decibels direct_rear_level;
 	s_decibels split_front_level;
 	s_decibels split_rear_level;
@@ -550,7 +567,8 @@ struct s_sound_i3dl2_parameters
 	real gain;
 };
 
-/* Send levels are in decibels. For direct sends, bit 2 selects separate front and center levels. */
+/* Send levels are in decibels. equal_front_levels selects separate front and center levels for direct
+   sends. */
 struct s_sound_send_parameters
 {
 	union
@@ -559,7 +577,8 @@ struct s_sound_send_parameters
 		struct
 		{
 			dword effect_sends : 1;
-			dword : 2;
+			dword : 1;
+			dword equal_front_levels : 1;
 			dword use_alternate_mixbins : 1;
 			dword use_split_sends : 1;
 			dword : 1;
@@ -627,48 +646,48 @@ void c_sound_effects::initialize(s_sound_effect_settings *settings, s_sound_effe
 
 	m_buffers = buffers;
 	m_settings = *settings;
-	s_decibels front_level = m_settings.level00;
+	s_decibels front_level = m_settings.direct_front_level;
 	s_decibels rear_level = m_settings.direct_rear_level;
 
 	sound_mixbins_initialize(&mixbins);
-	sound_stream_append_mixbin(&mixbins, 6, front_level);
+	sound_stream_append_mixbin(&mixbins, _mixbin_front_left, front_level);
 	if (rear)
-		sound_stream_append_mixbin(&mixbins, 8, rear_level);
+		sound_stream_append_mixbin(&mixbins, _mixbin_rear_left, rear_level);
 	else
-		sound_stream_append_mixbin(&mixbins, 8, s_decibels(k_decibels_muted_bits));
-	sound_stream_append_mixbin(&mixbins, 7, s_decibels(k_decibels_muted_bits));
-	sound_stream_append_mixbin(&mixbins, 9, s_decibels(k_decibels_muted_bits));
+		sound_stream_append_mixbin(&mixbins, _mixbin_rear_left, s_decibels(k_sound_silence_dword));
+	sound_stream_append_mixbin(&mixbins, _mixbin_front_right, s_decibels(k_sound_silence_dword));
+	sound_stream_append_mixbin(&mixbins, _mixbin_rear_right, s_decibels(k_sound_silence_dword));
 	mixbins.set_on_buffer(NULL, m_buffers->left_buffer);
 	IDirectSoundBuffer_SetVolume(m_buffers->left_buffer, 0);
-	IDirectSoundBuffer_SetVolume(m_buffers->left_spatial_buffer, -6400);
+	IDirectSoundBuffer_SetVolume(m_buffers->left_spatial_buffer, k_muted_volume);
 
 	sound_mixbins_initialize(&mixbins);
-	sound_stream_append_mixbin(&mixbins, 6, s_decibels(k_decibels_muted_bits));
-	sound_stream_append_mixbin(&mixbins, 8, s_decibels(k_decibels_muted_bits));
-	sound_stream_append_mixbin(&mixbins, 7, front_level);
+	sound_stream_append_mixbin(&mixbins, _mixbin_front_left, s_decibels(k_sound_silence_dword));
+	sound_stream_append_mixbin(&mixbins, _mixbin_rear_left, s_decibels(k_sound_silence_dword));
+	sound_stream_append_mixbin(&mixbins, _mixbin_front_right, front_level);
 	if (rear)
-		sound_stream_append_mixbin(&mixbins, 9, rear_level);
+		sound_stream_append_mixbin(&mixbins, _mixbin_rear_right, rear_level);
 	else
-		sound_stream_append_mixbin(&mixbins, 9, s_decibels(k_decibels_muted_bits));
+		sound_stream_append_mixbin(&mixbins, _mixbin_rear_right, s_decibels(k_sound_silence_dword));
 	mixbins.set_on_buffer(NULL, m_buffers->right_buffer);
 	IDirectSoundBuffer_SetVolume(m_buffers->right_buffer, 0);
-	IDirectSoundBuffer_SetVolume(m_buffers->right_spatial_buffer, -6400);
+	IDirectSoundBuffer_SetVolume(m_buffers->right_spatial_buffer, k_muted_volume);
 
 	sound_mixbins_initialize(&mixbins);
-	sound_stream_append_mixbin(&mixbins, 6, s_decibels(k_decibels_muted_bits));
-	sound_stream_append_mixbin(&mixbins, 8, s_decibels(k_decibels_muted_bits));
-	sound_stream_append_mixbin(&mixbins, 7, s_decibels(k_decibels_muted_bits));
-	sound_stream_append_mixbin(&mixbins, 9, s_decibels(k_decibels_muted_bits));
-	sound_stream_append_mixbin(&mixbins, 10, s_decibels(0ul));
+	sound_stream_append_mixbin(&mixbins, _mixbin_front_left, s_decibels(k_sound_silence_dword));
+	sound_stream_append_mixbin(&mixbins, _mixbin_rear_left, s_decibels(k_sound_silence_dword));
+	sound_stream_append_mixbin(&mixbins, _mixbin_front_right, s_decibels(k_sound_silence_dword));
+	sound_stream_append_mixbin(&mixbins, _mixbin_rear_right, s_decibels(k_sound_silence_dword));
+	sound_stream_append_mixbin(&mixbins, _mixbin_reverb, s_decibels(0ul));
 	mixbins.set_on_buffer(NULL, m_buffers->reverb_spatial_buffer);
 	IDirectSoundBuffer_SetVolume(m_buffers->reverb_spatial_buffer, 0);
-	IDirectSoundBuffer_SetVolume(m_buffers->reverb_buffer, -6400);
+	IDirectSoundBuffer_SetVolume(m_buffers->reverb_buffer, k_muted_volume);
 }
 
 /* the level of the left and right sends for a mono or a stereo sound */
 inline s_decibels sound_effects_send_level(c_sound_effects *effects, s_sound_send_parameters *parameters, long mode)
 {
-	return mode == 1 ? (TEST_FIELD_BIT(parameters->use_unity_send_gain) ? g_sound_effect_send_unity_gain : effects->m_settings.stereo_send_level) : effects->m_settings.mono_send_level;
+	return mode == _sound_channel_type_stereo ? (TEST_FIELD_BIT(parameters->use_unity_send_gain) ? g_sound_effect_send_unity_gain : effects->m_settings.stereo_send_level) : effects->m_settings.mono_send_level;
 }
 
 // Adds the sends of a sound that does not use the split levels: to the two front speakers and the center, or
@@ -677,17 +696,17 @@ inline s_decibels sound_effects_send_level(c_sound_effects *effects, s_sound_sen
 // @retail 0x2aefe0
 void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameters, bool rear, long mode, s_mixbin_settings *mixbins)
 {
-	if ((bool)((parameters->flags >> 2) & 1))
+	if ((bool)((parameters->flags >> _sound_send_equal_front_levels_bit) & 1))
 	{
-		bool alternate = (bool)((parameters->flags >> 3) & 1);
-		long left = alternate ? 0 : 6;
-		long right = alternate ? 1 : 7;
+		bool alternate = (bool)((parameters->flags >> _sound_send_direct_speaker_bins_bit) & 1);
+		long left = alternate ? _mixbin_direct_front_left : _mixbin_front_left;
+		long right = alternate ? _mixbin_direct_front_right : _mixbin_front_right;
 		s_decibels level = rear ? m_settings.surround_front_level : m_settings.stereo_front_level;
 		s_decibels level2 = rear ? m_settings.surround_center_level : m_settings.stereo_center_level;
 		sound_stream_append_mixbin(mixbins, left, level + parameters->level);
 		sound_stream_append_mixbin(mixbins, right, level + parameters->level);
-		add_send(2, mode, level2 + parameters->level, mixbins);
-		add_send(10, mode, parameters->level_offset, mixbins);
+		add_send(_mixbin_center, mode, level2 + parameters->level, mixbins);
+		add_send(_mixbin_reverb, mode, parameters->level_offset, mixbins);
 	}
 	else
 	{
@@ -697,19 +716,19 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 			s_decibels level = parameters->level;
 			s_decibels offset = level;
 			offset += parameters->level_offset;
-			long mixbin00 = m_buffers->mixbin00;
-			long mixbin04 = m_buffers->right_mixbin;
-			long mixbin08 = m_buffers->reverb_mixbin;
-			sound_stream_append_mixbin(mixbins, mixbin00, parameters->left_send_gain + (send_level + level));
-			sound_stream_append_mixbin(mixbins, mixbin04, parameters->right_send_gain + (send_level + level));
+			long left_mixbin = m_buffers->left_mixbin;
+			long right_mixbin = m_buffers->right_mixbin;
+			long reverb_mixbin = m_buffers->reverb_mixbin;
+			sound_stream_append_mixbin(mixbins, left_mixbin, parameters->left_send_gain + (send_level + level));
+			sound_stream_append_mixbin(mixbins, right_mixbin, parameters->right_send_gain + (send_level + level));
 			switch (mode)
 			{
-			case 0:
-				sound_mixbins_add(mixbins, mixbin08, offset);
+			case _sound_channel_type_mono:
+				sound_mixbins_add(mixbins, reverb_mixbin, offset);
 				break;
-			case 1:
-				sound_mixbins_add(mixbins, mixbin08, m_settings.gain + offset);
-				sound_mixbins_add(mixbins, mixbin08, m_settings.gain + offset);
+			case _sound_channel_type_stereo:
+				sound_mixbins_add(mixbins, reverb_mixbin, m_settings.gain + offset);
+				sound_mixbins_add(mixbins, reverb_mixbin, m_settings.gain + offset);
 				break;
 			}
 		}
@@ -717,25 +736,25 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 		{
 			s_decibels level = parameters->level;
 			s_decibels offset = parameters->level_offset + level;
-			if (m_settings.level00 > -64.0f)
+			if (m_settings.direct_front_level > -64.0f)
 			{
-				s_decibels const &front_level = m_settings.level00;
-				sound_mixbins_add(mixbins, 0, parameters->left_send_gain + (front_level + (send_level + level)));
-				sound_mixbins_add(mixbins, 1, parameters->right_send_gain + (front_level + (send_level + level)));
+				s_decibels const &front_level = m_settings.direct_front_level;
+				sound_mixbins_add(mixbins, _mixbin_direct_front_left, parameters->left_send_gain + (front_level + (send_level + level)));
+				sound_mixbins_add(mixbins, _mixbin_direct_front_right, parameters->right_send_gain + (front_level + (send_level + level)));
 			}
 			if (rear && m_settings.direct_rear_level > -64.0f)
 			{
-				sound_mixbins_add(mixbins, 4, parameters->left_send_gain + (m_settings.direct_rear_level + (send_level + level)));
-				sound_mixbins_add(mixbins, 5, parameters->right_send_gain + (m_settings.direct_rear_level + (send_level + level)));
+				sound_mixbins_add(mixbins, _mixbin_direct_rear_left, parameters->left_send_gain + (m_settings.direct_rear_level + (send_level + level)));
+				sound_mixbins_add(mixbins, _mixbin_direct_rear_right, parameters->right_send_gain + (m_settings.direct_rear_level + (send_level + level)));
 			}
 			switch (mode)
 			{
-			case 0:
-				sound_mixbins_add(mixbins, 10, offset);
+			case _sound_channel_type_mono:
+				sound_mixbins_add(mixbins, _mixbin_reverb, offset);
 				break;
-			case 1:
-				sound_mixbins_add(mixbins, 10, parameters->left_send_gain + offset);
-				sound_mixbins_add(mixbins, 10, parameters->right_send_gain + offset);
+			case _sound_channel_type_stereo:
+				sound_mixbins_add(mixbins, _mixbin_reverb, parameters->left_send_gain + offset);
+				sound_mixbins_add(mixbins, _mixbin_reverb, parameters->right_send_gain + offset);
 				break;
 			}
 		}
@@ -749,10 +768,10 @@ void c_sound_effects::add_effect_sends_split(s_sound_send_parameters *parameters
 	s_decibels send_level = sound_effects_send_level(this, parameters, mode);
 	s_decibels offset = parameters->level_offset;
 	bool alternate = TEST_FIELD_BIT(parameters->use_alternate_mixbins);
-	long left = alternate ? 0 : 6;
-	long right = alternate ? 1 : 7;
-	long rear_left = alternate ? 4 : 8;
-	long rear_right = alternate ? 5 : 9;
+	long left = alternate ? _mixbin_direct_front_left : _mixbin_front_left;
+	long right = alternate ? _mixbin_direct_front_right : _mixbin_front_right;
+	long rear_left = alternate ? _mixbin_direct_rear_left : _mixbin_rear_left;
+	long rear_right = alternate ? _mixbin_direct_rear_right : _mixbin_rear_right;
 	s_decibels level = parameters->level;
 
 	if (m_settings.split_front_level > -64.0f)
@@ -768,12 +787,12 @@ void c_sound_effects::add_effect_sends_split(s_sound_send_parameters *parameters
 	}
 	switch (mode)
 	{
-	case 0:
-		sound_stream_append_mixbin(mixbins, 10, offset);
+	case _sound_channel_type_mono:
+		sound_stream_append_mixbin(mixbins, _mixbin_reverb, offset);
 		break;
-	case 1:
-		sound_stream_append_mixbin(mixbins, 10, parameters->left_send_gain + offset);
-		sound_stream_append_mixbin(mixbins, 10, parameters->right_send_gain + offset);
+	case _sound_channel_type_stereo:
+		sound_stream_append_mixbin(mixbins, _mixbin_reverb, parameters->left_send_gain + offset);
+		sound_stream_append_mixbin(mixbins, _mixbin_reverb, parameters->right_send_gain + offset);
 		break;
 	}
 }
@@ -814,10 +833,10 @@ __forceinline void c_sound_effects::add_send(long mixbin, long mode, s_decibels 
 {
 	switch (mode)
 	{
-	case 0:
+	case _sound_channel_type_mono:
 		sound_stream_append_mixbin(mixbins, mixbin, gain);
 		break;
-	case 1:
+	case _sound_channel_type_stereo:
 	{
 		s_decibels const &settings_gain = m_settings.gain;
 		sound_stream_append_mixbin(mixbins, mixbin, settings_gain + gain);
@@ -827,33 +846,33 @@ __forceinline void c_sound_effects::add_send(long mixbin, long mode, s_decibels 
 	}
 }
 
-// Speaker mode 1 uses the front pair, 2 the rear pair and 3 bins 2 and 3. Without rear speakers,
-// mode 2 uses the front pair and mode 3 sends one channel to both front speakers about 6 dB down.
-// The eight-entry limit is checked only for these bins. The sound's own bin is added last if set.
+// Adds the speakers of a sound's own. Without rear speakers, the front pair takes the place of the rear pair,
+// and of the center, at half the gain. The limit of the list is checked only for these bins. The sound's own
+// bin is added last if set.
 // @retail 0x2afb80
 void c_sound_effects::add_source_mixbins(s_sound_mixbin_source *source, bool rear, long mode, s_mixbin_settings *mixbins)
 {
-	long remaining = 8 - mixbins->mixbins.dwMixBinCount;
+	long remaining = k_maximum_mixbin_pairs - mixbins->mixbins.dwMixBinCount;
 	s_decibels attenuation(0ul);
-	bool alternate = ((source->flags >> 3) & 1) != 0;
-	long left = alternate ? 0 : 6;
-	long right = alternate ? 1 : 7;
-	long rear_left = alternate ? 4 : 8;
-	long rear_right = alternate ? 5 : 9;
+	bool alternate = ((source->flags >> _channel_direct_speaker_bins_bit) & 1) != 0;
+	long left = alternate ? _mixbin_direct_front_left : _mixbin_front_left;
+	long right = alternate ? _mixbin_direct_front_right : _mixbin_front_right;
+	long rear_left = alternate ? _mixbin_direct_rear_left : _mixbin_rear_left;
+	long rear_right = alternate ? _mixbin_direct_rear_right : _mixbin_rear_right;
 
 	switch (source->speaker_mode)
 	{
-	case 0:
+	case _sound_speakers_from_sends:
 		remaining = 0;
 		break;
-	case 1:
+	case _sound_speakers_front:
 		if (remaining >= 2)
 		{
 			sound_mixbins_add(mixbins, left, attenuation);
 			sound_mixbins_add(mixbins, right, attenuation);
 		}
 		break;
-	case 2:
+	case _sound_speakers_rear:
 		if (remaining >= 2)
 		{
 			if (rear)
@@ -868,23 +887,23 @@ void c_sound_effects::add_source_mixbins(s_sound_mixbin_source *source, bool rea
 			}
 		}
 		break;
-	case 3:
+	case _sound_speakers_center:
 		if (rear)
 		{
 			if (remaining >= 2)
 			{
-				sound_mixbins_add(mixbins, 2, attenuation);
-				sound_mixbins_add(mixbins, 3, attenuation);
+				sound_mixbins_add(mixbins, _mixbin_center, attenuation);
+				sound_mixbins_add(mixbins, _mixbin_beside_center, attenuation);
 			}
 		}
 		else if (remaining >= 4)
 		{
 			s_decibels level = attenuation;
-			level.value -= 6.0206f;
+			level.value -= k_half_gain_decibels;
 			sound_mixbins_add(mixbins, left, level);
 			sound_mixbins_add(mixbins, left, g_sound_mixbin_muted_level);
 			level = attenuation;
-			level.value -= 6.0206f;
+			level.value -= k_half_gain_decibels;
 			sound_mixbins_add(mixbins, right, level);
 			sound_mixbins_add(mixbins, right, g_sound_mixbin_muted_level);
 		}
@@ -901,12 +920,12 @@ void c_sound_effects::add_source_mixbins(s_sound_mixbin_source *source, bool rea
 // @retail 0x2af920
 void c_sound_effects::add_sends(s_sound_send_parameters *parameters, long unused, long mode, s_mixbin_settings *mixbins)
 {
-	bool alternate = TEST_FLAG(parameters->flags, 3) != 0;
+	bool alternate = TEST_FLAG(parameters->flags, _sound_send_direct_speaker_bins_bit) != 0;
 	s_decibels sum = parameters->level_offset + parameters->level;
 
-	sound_stream_append_mixbin(mixbins, alternate ? 0 : 6, parameters->left_gain);
-	sound_stream_append_mixbin(mixbins, alternate ? 1 : 7, parameters->right_gain);
-	sound_stream_append_mixbin(mixbins, alternate ? 4 : 8, parameters->rear_left_gain);
-	sound_stream_append_mixbin(mixbins, alternate ? 5 : 9, parameters->rear_right_gain);
-	c_sound_effects::add_send(10, mode, sum, mixbins);
+	sound_stream_append_mixbin(mixbins, alternate ? _mixbin_direct_front_left : _mixbin_front_left, parameters->left_gain);
+	sound_stream_append_mixbin(mixbins, alternate ? _mixbin_direct_front_right : _mixbin_front_right, parameters->right_gain);
+	sound_stream_append_mixbin(mixbins, alternate ? _mixbin_direct_rear_left : _mixbin_rear_left, parameters->rear_left_gain);
+	sound_stream_append_mixbin(mixbins, alternate ? _mixbin_direct_rear_right : _mixbin_rear_right, parameters->rear_right_gain);
+	c_sound_effects::add_send(_mixbin_reverb, mode, sum, mixbins);
 }

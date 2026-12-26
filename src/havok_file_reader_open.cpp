@@ -6,13 +6,18 @@
 #include "havok_stream_services.h"
 #include "havok_reference.h"
 
+enum
+{
+	k_havok_file_reader_buffer_size = 0x1000
+};
+
 // @retail 0x2d7750
 c_sized_reference_base *c_havok_file_stream_factory::open_reader(const char *name)
 {
 	c_havok_stdio_reader *file_stream = new c_havok_stdio_reader(name);
 	if (!file_stream->mark_supported())
 	{
-		c_sized_reference_base *reader = new c_havok_buffered_reader(file_stream, 0x1000);
+		c_sized_reference_base *reader = new c_havok_buffered_reader(file_stream, k_havok_file_reader_buffer_size);
 		file_stream->reference_count--;
 		if (file_stream->reference_count == 0)
 		{

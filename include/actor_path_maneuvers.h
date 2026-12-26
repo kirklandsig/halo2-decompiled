@@ -5,6 +5,59 @@
 #define ACTOR_PATH_MANEUVERS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
+
+enum e_evasion_direction
+{
+	_evade_left = 0,
+	_evade_right = 1,
+	_evade_forward = 2,
+	_evade_back = 3,
+	_evade_either_side = 4
+};
+
+enum
+{
+	_movement_axis_forward = 0,
+	_movement_axis_backward = 1,
+	_movement_axis_right = 2,
+	_movement_axis_left = 3
+};
+
+enum
+{
+	_path_surface_jump = 1,
+	_path_surface_vertical = 2,
+	_path_step_ledge = 5,
+	_path_step_perch = 6,
+	_vertical_exit = 2
+};
+
+/* What an actor does about an obstacle in its way (avoidance_search.cpp chooses) */
+enum
+{
+	_obstacle_jump = 1,
+	_obstacle_smash = 2,
+	_obstacle_vault = 3,
+	_obstacle_leap = 4,
+	_obstacle_climb = 5,
+	_obstacle_shoot = 6,
+	_obstacle_friendly_vehicle = 7
+};
+
+#define k_default_jump_speed 1.5f
+#define k_transition_facing_cosine 0.99f
+
+struct s_pathfinding_data;
+// The current structure can have no pathfinding data.
+struct s_evasion_structure
+{
+	byte unknown00[0xc4];
+	long pathfinding_count;
+	s_pathfinding_data *pathfinding;
+};
+CHECK_OFFSET(s_evasion_structure, pathfinding_count, 0xc4);
+CHECK_OFFSET(s_evasion_structure, pathfinding, 0xc8);
 
 struct point2f;
 struct s_path_trace_result;
@@ -21,7 +74,7 @@ bool __fastcall actor_can_evade_along_direction(
 	long actor_index, point2f const *direction, real distance, real vertical_distance, bool *vertical_out,
 	s_path_trace_result *trace);
 
-/* Modes 0 through 3 test left, right, forward and back relative to heading. */
+// Try the requested direction relative to heading and return the chosen direction in mode.
 bool __fastcall actor_choose_evasion_direction(
 	point2f const *heading, long actor_index, real distance, short *mode, real vertical_distance,
 	bool *vertical_out, s_path_trace_result *trace);
@@ -29,12 +82,11 @@ bool __fastcall actor_choose_evasion_direction(
 // Consume the pending jump, writing its velocity only when the actor is on foot.
 bool __fastcall actor_apply_jump_velocity(long actor_index, vector3f *velocity_out, bool unused);
 
-/* Remembers for five seconds the object at which the actor made or tried a special move; the path settings
-   pass it on to the path searches. */
+// Pass the last attempted obstacle to path searches for five seconds.
 void __fastcall actor_remember_transition_object(long actor_index, long object_index);
 
 // Play a single animation on foot, optionally facing a horizontal direction.
-bool __fastcall actor_request_animation(long actor_index, long animation, long const *target);
+bool __fastcall actor_request_animation(long actor_index, long animation, long const *facing);
 
 /* Probe backward during vertical movement or perching, or toward an unexpired perch while airborne. */
 bool __fastcall actor_get_support_probe_direction(long actor_index, point3f *point, vector3f *direction);

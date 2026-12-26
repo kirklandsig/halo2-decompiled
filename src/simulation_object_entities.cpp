@@ -715,9 +715,7 @@ bool c_projectile_type::v8(long entity, long observers)
 	s_projectile_state const *state = (s_projectile_state const *)((s_simulation_entity *)entity)->creation_data;
 	if (state->projectile.target_entity_index != NONE)
 	{
-		// Follow the observers back to the replication storage of their view.
-		s_event_replication_storage *storage = ((s_simulation_event_context *)observers)->world->a->block;
-		if (!replication_entity_is_known_to_peer((c_replication_entity_channel *)&storage->table, state->projectile.target_entity_index))
+		if (!replication_entity_is_known_to_peer(OBSERVERS_ENTITY_CHANNEL(observers), state->projectile.target_entity_index))
 			result = false;
 	}
 	return result;

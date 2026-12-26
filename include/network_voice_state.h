@@ -9,38 +9,74 @@
 
 struct s_loop_allocator;
 
+/* Who hears whom. */
+enum e_voice_mode
+{
+	_voice_mode_off,
+	_voice_mode_in_game,
+	_voice_mode_lobby,
+	_voice_mode_lobby_by_team       /* outside a game, with teams kept apart */
+};
+
+/* Restricted, all voice goes through the relay if there is an eligible one. */
+enum e_voice_routing_restriction
+{
+	_voice_routing_unrestricted,
+	_voice_routing_by_relay,
+	_voice_routing_by_relay_or_to_one   /* without a relay a machine sends to one member only */
+};
+
+/* What the memory for voice, and with it the voice engine, is set up for. */
+enum e_voice_pool_mode
+{
+	_voice_pool_none,
+	_voice_pool_mail,               /* voice messages only */
+	_voice_pool_chat
+};
+
+/* Where the user of a controller wants to hear the voices (s_player_profile_settings::voice_through_tv). */
+enum e_voice_output
+{
+	_voice_output_automatic,        /* as each voice asks, and on the speakers without a headset */
+	_voice_output_speakers,
+	_voice_output_headset,
+	_voice_output_off,
+	k_voice_output_count
+};
+
+/* What is known about the voice of a player (player_voice_flags). */
+enum e_voice_player_flag
+{
+	_voice_player_can_talk_flag = 0x1,
+	_voice_player_turned_off_flag = 0x2,    /* the player has turned voice off */
+	_voice_player_restricted_flag = 0x4,    /* the player's account may not use voice */
+	_voice_player_turned_off_bit = 1,
+	_voice_player_restricted_bit = 2
+};
+
 /* The state of the voice chat.
-   `mode`: 0 off, 1 in a running game, 2 outside a game, 3 outside a game with teams kept apart.
-   `session_kind`: 0 none, 1 the party, 2 the match.
-   With routing_restriction set to 1 or 2, all voice goes through the relay if it is eligible.
-   Without an eligible relay, setting 2 limits voice to one member.
-   `pool_mode`: 0 no voice, 1 voice mail only, 2 full voice chat.
    `voice_enabled_mask`: a bit for each player whose voice can be used, local or remote.
-   `mute_masks`: for each player, a bit for each player muted by that player.
-   `player_voice_flags`: for each player, 1 can talk, 2 has voice turned off, 4 may not use voice.
-   Each controller's port_states entry selects voice output. Setting 0 keeps the requested route, with
-   speakers as a fallback when the headset is unavailable. Settings 1, 2 and 3 select speakers, headset
-   and silence respectively. */
+   `mute_masks`: for each player, a bit for each player muted by that player. */
 struct s_voice_globals
 {
 	long relay_member_index;
-	long routing_restriction;
+	long routing_restriction;       /* an e_voice_routing_restriction */
 	long active_recipient_limit;
 	long passive_recipient_limit;
-	long mode;
-	long session_kind;
+	long mode;                      /* an e_voice_mode */
+	long session_kind;              /* the session whose members hear each other, an e_network_session_kind */
 	long type;
-	long pool_mode;
+	long pool_mode;                 /* an e_voice_pool_mode */
 	long previous_player_mask;
-	long previous_player_ids[0x30];
+	long previous_player_ids[16 * 3];
 	s_loop_allocator *pool;
 	s_loop_allocator *pool2;
 	bool use_pool2;
 	byte unknownED;
 	word voice_enabled_mask;
 	word mute_masks[16];
-	word player_voice_flags[16];
-	long port_states[4];
+	word player_voice_flags[16];    /* e_voice_player_flag */
+	long port_states[4];            /* an e_voice_output for each controller */
 	bool initialized;
 	byte unknown141[3];
 };

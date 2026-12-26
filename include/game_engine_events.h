@@ -9,10 +9,22 @@
 #include "data_array.h"
 #include "game_engine_event_responses.h"
 
-/* An event has a cause and an effect, each a player and a team, or NONE. Type 0 covers general events and
-   type 1 includes multiple kills and streaks. The other types are 2 for Slayer, 3 for Capture the Flag,
-   4 for Oddball, 6 for King of the Hill, 8 for Juggernaut, 9 for Territories and 10 for Assault.
-   subtype identifies the event within its type. Field a selects one recipient or NONE for all players.
+// Each group selects a block of responses in the multiplayer globals.
+enum e_game_event_group
+{
+	_game_event_group_kill_bonus = 1,
+	_game_event_group_slayer = 2,
+	_game_event_group_ctf = 3,
+	_game_event_group_oddball = 4,
+	_game_event_group_king_of_the_hill = 6,
+	_game_event_group_juggernaut = 8,
+	_game_event_group_territories = 9,
+	_game_event_group_assault = 10,
+	k_game_event_group_count
+};
+
+/* An event has a cause and an effect, each a player and a team, or NONE. Group zero covers general events.
+   The subtype selects a response within the group. Field a selects one recipient or NONE for all players.
    Field f supplies the count for plural messages and g identifies a territory. */
 struct s_event
 {

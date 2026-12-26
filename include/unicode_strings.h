@@ -27,8 +27,16 @@ void __cdecl unicode_string_snprintf(word *buffer, long maximum_count, const wor
 /* Converts to ASCII. */
 void __fastcall unicode_string_to_ascii(const word *source, char *destination, long maximum_count);
 
+/* The characters that change the justification of the text after them. The escapes |l, |r and |c stand for them. */
+enum
+{
+	_text_character_left = 0xe405,
+	_text_character_right,
+	_text_character_center
+};
+
 /* Gets what an escape stands for, which is written as '|' and a character: l, r and c align the text that
-   follows to the left, right and center (the codes 0xe405 to 0xe407), n ends the line and t is a tab. */
+   follows to the left, right and center (_text_character_left and so on), n ends the line and t is a tab. */
 long __fastcall unicode_escape_character_lookup(word character, bool *found);
 
 /* Converts ASCII to unicode. */

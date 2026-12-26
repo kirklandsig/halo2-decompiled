@@ -31,30 +31,30 @@ public:
 	long *overlapping_bodies;
 	int count;
 
-	void havok_volume_notify_body_removal(long value, s_havok_overlap_membership_flag flag);
-	void havok_bounds_volume_remove_body(long value);
+	void havok_volume_notify_body_removal(long body, s_havok_overlap_membership_flag was_present);
+	void havok_bounds_volume_remove_body(long body);
 
-	int havok_bounds_volume_find_body(long value) const
+	int havok_bounds_volume_find_body(long body) const
 	{
-		int n = count;
-		for (int i = 0; i < n; i++)
+		int body_count = count;
+		for (int i = 0; i < body_count; i++)
 		{
-			if (overlapping_bodies[i] == value)
+			if (overlapping_bodies[i] == body)
 			{
 				return i;
 			}
 		}
-		return -1;
+		return NONE;
 	}
 };
 
 // Notifies listeners even if the body is absent. If present, only the first match is removed,
 // and the last entry takes its place.
 // @retail 0x30b0a0
-void c_havok_volume_overlap_list::havok_bounds_volume_remove_body(long value)
+void c_havok_volume_overlap_list::havok_bounds_volume_remove_body(long body)
 {
-	int index = havok_bounds_volume_find_body(value);
-	havok_volume_notify_body_removal(value, s_havok_overlap_membership_flag(index >= 0));
+	int index = havok_bounds_volume_find_body(body);
+	havok_volume_notify_body_removal(body, s_havok_overlap_membership_flag(index >= 0));
 	if (index >= 0)
 	{
 		count--;

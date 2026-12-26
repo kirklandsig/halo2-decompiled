@@ -13,7 +13,15 @@ struct s_object_marker;
 /* A candidate place that firing_position_collect_candidates lists for an actor. */
 struct s_firing_position_candidate_view
 {
-	byte location[8];
+	union
+	{
+		byte location[8];
+		struct
+		{
+			s_path_node_position *path_position;
+			s_reference reference;
+		};
+	};
 	short visibility_rating;
 	byte unknown0a[2];
 	point3f point;
@@ -24,6 +32,7 @@ struct s_firing_position_candidate_view
 	byte unknown5e[0x78 - 0x5e];
 };
 CHECK_SIZE(s_firing_position_candidate_view, 0x78);
+CHECK_OFFSET(s_firing_position_candidate_view, reference, 4);
 CHECK_OFFSET(s_firing_position_candidate_view, visibility_rating, 8);
 CHECK_OFFSET(s_firing_position_candidate_view, cover_side, 0x5c);
 
@@ -143,6 +152,7 @@ inline void request_initialize(s_firing_position_request *request)
 short __stdcall firing_position_collect_candidates(long actor_index, s_firing_position_candidate_view *entries, long maximum_count, s_firing_position_request const *request);
 
 /* Picks the firing position the actor should go to, or g_firing_position_none. */
-s_reference actor_find_firing_position(long actor_index, s_firing_position_request const *request, s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *unknown3);
+s_reference actor_find_firing_position(long actor_index, s_firing_position_request const *request,
+	s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *path_found);
 
 #endif

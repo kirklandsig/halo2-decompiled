@@ -9,6 +9,19 @@
 #include "data_array.h"
 #include "layout_checks.h"
 
+/* Placement copies the settings one word at a time, including the padding after distance_mode. */
+enum e_sound_override_word
+{
+	_sound_override_distance_mode,
+	_sound_override_height,
+	_sound_override_minimum_distance,
+	_sound_override_maximum_distance,
+	_sound_override_inner_cone_angle,
+	_sound_override_outer_cone_angle,
+	_sound_override_outer_cone_gain,
+	k_sound_override_count
+};
+
 /* A sound scenery object. The last seven words come from its placement and change the looping sounds attached
    to it: the distance mode, a height, the minimum and maximum distance, the inner and outer cone angle and
    the gain outside the cone. object_looping_sound_get_location reads them. */
@@ -17,7 +30,7 @@ struct s_sound_emitter_datum
 	long definition_index;
 	dword object_flags;
 	byte unknown008[0x12c - 8];
-	dword sound_overrides[7];
+	dword sound_overrides[k_sound_override_count];
 };
 CHECK_SIZE(s_sound_emitter_datum, 0x148);
 
@@ -33,7 +46,7 @@ CHECK_SIZE(s_sound_emitter_object_header, 12);
 struct s_sound_emitter_placement
 {
 	byte unknown00[0x34];
-	dword sound_overrides[7];
+	dword sound_overrides[k_sound_override_count];
 };
 CHECK_SIZE(s_sound_emitter_placement, 0x50);
 

@@ -69,7 +69,7 @@ void interpolators_resume_all(void);
 void interpolators_toggle_last_used(void);
 
 s_interpolator_state *interpolator_get(long name, long *index_out);
-real __stdcall interpolator_evaluate(long index, real value);
+real __stdcall interpolator_evaluate(long index, real input);
 real interpolator_evaluate_current(long index);
 long interpolator_start(long name, real target, real seconds);
 long interpolator_start_eased(long name, real target, real seconds);

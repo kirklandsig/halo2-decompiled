@@ -45,7 +45,7 @@ static void port_test(void)
 		*(short *)((byte *)definition + 0x8e) = kinds[i];
 		memset(g_shadow_map_vertex_constants, 0, sizeof(g_shadow_map_vertex_constants));
 		port_fill_stack(1.0e10f);
-		light_shadow_set_constants((byte const *)source, (byte const *)shape, (byte const *)definition);
+		light_shadow_set_constants((s_light_frame_view const *)source, (s_light_shape_view const *)shape, (s_light_projection_definition const *)definition);
 		if (kinds[i] == 2)
 			memcpy(of_kind_2, g_shadow_map_vertex_constants, sizeof(of_kind_2));
 		for (int j = 0; j < 36 && i > 1; j++)

@@ -398,8 +398,8 @@ typedef struct port_xonline_match_searchresult
 
 /* ---- statistics and arbitration ---------------------------------------- */
 
-/* one statistic: 0x10 bytes (s_query_batch holds 224 in 0xe00), its id at
-   +0, its type at +4 and its value at +8 (online_statistics_batch_add_player 0x73e00) */
+/* one statistic: 0x10 bytes (s_statistics_report holds 224 in 0xe00), its id at
+   +0, its type at +4 and its value at +8 (online_statistics_report_add_entry 0x73e00) */
 typedef struct port_xonline_stat
 {
 	WORD wID;
@@ -411,7 +411,7 @@ typedef struct port_xonline_stat
 	};
 } XONLINE_STAT;
 
-#define XONLINE_STAT_LONG 1          /* online_statistics_batch_add_player */
+#define XONLINE_STAT_LONG 1          /* online_statistics_report_add_entry */
 #define XONLINE_STAT_LONGLONG 2
 
 /* a statistics request: 0x18 bytes, the user first. The game passes its
@@ -425,7 +425,7 @@ typedef struct port_xonline_stat_spec
 	void *port_unused14;
 } XONLINE_STAT_SPEC;
 
-/* a statistics procedure: 0x88 bytes (online_statistics_batch_add_player steps by 0x88), its
+/* a statistics procedure: 0x88 bytes (online_statistics_report_add_entry steps by 0x88), its
    id at +0 and its arguments from +8. The gaps are written out: a host's C
    aligns the 64-bit integer inside to 4 bytes, and would otherwise close
    them. */
@@ -455,7 +455,7 @@ typedef struct port_xonline_stat_proc
 	};
 } XONLINE_STAT_PROC;
 
-/* procedure ids and comparisons (online_statistics_batch_add_player) */
+/* procedure ids and comparisons (online_statistics_report_add_entry) */
 #define XONLINE_STAT_PROCID_UPDATE_REPLACE 0x8001
 #define XONLINE_STAT_PROCID_UPDATE_INCREMENT 0x8003
 #define XONLINE_STAT_PROCID_CONDITIONAL 0x8007

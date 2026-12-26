@@ -97,7 +97,6 @@ enum
 	_simulation_distributed_authority = 5,
 	k_target_marker_limit = 2,
 	k_aim_assist_candidate_limit = 64,
-	k_maximum_clusters = 0x200,
 	k_maximum_objects = 0x800,
 	k_object_partition_colliding_mask = 1
 };
@@ -2226,7 +2225,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 		short zoom_level = NONE;
 
 		if (user_index != NONE)
-			zoom_level = g_player_control_globals->entries[user_index].index;
+			zoom_level = g_player_control_globals->entries[user_index].desired_zoom_level;
 
 		s_aim_assist_weapon_limits weights;
 

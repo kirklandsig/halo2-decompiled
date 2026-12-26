@@ -8,8 +8,10 @@
 #include "object_regions.h"
 #include "local_player_lookup.h"
 #include "sound_spatialization.h"
+#include "sound_playback.h"
+#include "sound_permutation_timing.h"
 
-/* Each 0x21c-byte player record identifies the unit to check for attached sounds. */
+/* a player, viewed for the unit */
 struct s_player_view
 {
 	byte unknown00[0x2c];
@@ -20,19 +22,19 @@ struct s_player_view
 // In first-person and follow views, sounds from the local unit or any object attached
 // above or below it lose spatial positioning. The optional output identifies the first matching player.
 // @retail 0x18d4f0
-void sound_adjust_local_player_spatialization(long object_index, char *audible, long *local_player_index)
+void sound_adjust_local_player_spatialization(long object_index, char *spatialization, long *local_player_index)
 {
 	if (local_player_index)
 	{
 		*local_player_index = NONE;
 	}
 
-	if (*audible == 1)
+	if (*spatialization == _sound_spatialization_in_world)
 	{
-		for (long i = 0; i < 4; i++)
+		for (long i = 0; i < k_sound_listener_count; i++)
 		{
 			bool exists = local_player_is_active(i);
-			bool split = exists && ((1 << camera_get_view_type(i)) & 3) != 0;
+			bool split = exists && ((1 << camera_get_view_type(i)) & k_camera_own_unit_view_mask) != 0;
 			if (split)
 			{
 				long unit_index = local_player_is_active(i) ? ((s_player_view *)g_player_records->data)[g_local_player_assignments->entries[i] & 0xffff].unit_index : NONE;
@@ -42,7 +44,7 @@ void sound_adjust_local_player_spatialization(long object_index, char *audible, 
 					{
 						*local_player_index = i;
 					}
-					*audible = 0;
+					*spatialization = _sound_spatialization_none;
 					return;
 				}
 			}
@@ -50,19 +52,14 @@ void sound_adjust_local_player_spatialization(long object_index, char *audible, 
 	}
 }
 
-struct s_sound_definition_flags
-{
-	byte flags;
-};
-
-// Bit 2 on the sound tag preserves the requested spatial mode and leaves local_player_index untouched.
+// The definition can preserve the requested spatial mode, which leaves local_player_index untouched.
 // @retail 0x18d4b0
-char sound_get_object_spatialization_mode(long tag_index, char audible, long object_index, long *local_player_index)
+char sound_get_object_spatialization_mode(long tag_index, char spatialization, long object_index, long *local_player_index)
 {
-	s_sound_definition_flags *sound = (s_sound_definition_flags *)g_tag_instances[tag_index & 0xffff].bytes;
-	char result = audible;
+	s_sound_definition *sound = sound_definition_get(tag_index);
+	char result = spatialization;
 
-	if (!(sound->flags & 4))
+	if (!(sound->flags & _sound_definition_stays_positioned_flag))
 	{
 		sound_adjust_local_player_spatialization(object_index, &result, local_player_index);
 	}
@@ -84,7 +81,7 @@ struct s_local_camera
 struct s_local_cameras
 {
 	byte unknown00[0x80];
-	s_local_camera cameras[4];
+	s_local_camera cameras[k_sound_listener_count];
 };
 
 static inline real distance_sq3f(point3f const *a, point3f const *b)
@@ -102,7 +99,7 @@ bool sound_has_listener_in_range(point3f const *point, real radius)
 	bool result = false;
 	real radius_squared = radius * radius;
 
-	for (long i = 0; i < 4; i++)
+	for (long i = 0; i < k_sound_listener_count; i++)
 	{
 		s_local_camera *camera = &((s_local_cameras *)g_sound_system_globals)->cameras[i];
 		if (camera->active)

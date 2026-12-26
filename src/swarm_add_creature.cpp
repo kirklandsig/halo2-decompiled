@@ -6,6 +6,7 @@
 #include "globals.h"
 #include "ai_object_iterators.h"
 #include "network_configuration_records.h"
+#include "pending_messages.h"
 #include "network_message_types.h"
 #include "creature_object_type.h"
 #include "simulation_message_codecs.h"
@@ -14,9 +15,6 @@ enum
 {
 	k_game_results_message_size = 0x4fb8
 };
-
-#define k_online_file_data_available_flag (1 << 1)
-#define k_online_file_default_contents_flag (1 << 3)
 
 struct s_swarm_chain_view
 {
@@ -79,18 +77,18 @@ inline long render_sort_type_from_flags(bool first, bool second)
 // @retail 0x662f0
 void network_configuration_initialize()
 {
-	if (g_network_configuration_online_file.definition && g_network_configuration_online_file.definition->initialize_defaults)
+	if (g_network_configuration_online_file.definition && g_network_configuration_online_file.definition->set_defaults)
 	{
-		bool success = g_network_configuration_online_file.definition->initialize_defaults(&g_network_configuration_online_file);
+		bool success = g_network_configuration_online_file.definition->set_defaults(&g_network_configuration_online_file);
 
 		if (success)
-			g_network_configuration_online_file.request_flags |= k_online_file_data_available_flag;
+			g_network_configuration_online_file.flags |= _pending_request_has_data_flag;
 		else
-			g_network_configuration_online_file.request_flags &= ~k_online_file_data_available_flag;
+			g_network_configuration_online_file.flags &= ~_pending_request_has_data_flag;
 		if (success)
-			g_network_configuration_online_file.request_flags |= k_online_file_default_contents_flag;
+			g_network_configuration_online_file.flags |= _pending_request_has_defaults_flag;
 		else
-			g_network_configuration_online_file.request_flags &= ~k_online_file_default_contents_flag;
+			g_network_configuration_online_file.flags &= ~_pending_request_has_defaults_flag;
 	}
 }
 

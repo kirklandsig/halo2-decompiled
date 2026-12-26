@@ -18,11 +18,7 @@ CHECK_SIZE(s_view_iterator, 8);
 
 enum
 {
-	k_synchronous_client_view_mask = 4,
-	k_client_view_mask = 0x14,
 	k_machine_mask_bits = 16,
-	_stream_writing = 1,
-	_stream_reading = 3,
 	_simulation_channel_owner = 3
 };
 
@@ -47,7 +43,7 @@ struct s_player_action;
    member. */
 bool __fastcall simulation_connection_get_quality(s_player_connection_statistics *entry, long *quality);
 
-/* Gets the stage of joining for the joining screen, or 0 without a simulation. */
+/* Gets the e_connection_stage for the joining screen, or none without a simulation. */
 long __fastcall simulation_get_connection_stage(void);
 
 /* Sets up the world record of a player. */

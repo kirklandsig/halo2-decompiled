@@ -6,6 +6,8 @@
 
 #include "base_definitions.h"
 
+enum { k_object_capacity = 0x800 };
+
 struct s_object_type_definition;
 extern s_object_type_definition *g_object_type_list;
 
@@ -47,7 +49,7 @@ struct s_cluster_partition
 
 extern s_cluster_partition g_light_visibility_clusters;
 
-struct s_object_memory_pool_header;
+struct s_loop_allocator;
 
 /* Shuts down the widget types and object types, then lets go of the object headers, the object memory and
    the cluster partitions. */
@@ -88,6 +90,6 @@ void __fastcall unit_report_weapon_noise(long unit_index, long loudness, long pr
    not. */
 void objects_system_create();
 
-extern s_object_memory_pool_header *g_object_memory;
+extern s_loop_allocator *g_object_memory;
 
 #endif

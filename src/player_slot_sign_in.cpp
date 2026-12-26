@@ -51,9 +51,9 @@ s_player_slot_profile::s_player_slot_profile()
 	profile_index = NONE;
 	memset(&settings, 0, sizeof(settings));
 	memset(&user, 0, sizeof(user));
-	memset(&value258, 0, sizeof(value258));
+	memset(&unused258, 0, sizeof(unused258));
 	callback = 0;
-	task_type = 0;
+	task_type = _player_slot_task_none;
 }
 
 // @retail 0x24b621
@@ -63,9 +63,9 @@ void s_player_slot_profile::initialize(long player)
 	this->player = player;
 	memset(&settings, 0, sizeof(settings));
 	memset(&user, 0, sizeof(user));
-	memset(&value258, 0, sizeof(value258));
+	memset(&unused258, 0, sizeof(unused258));
 	callback = 0;
-	task_type = 0;
+	task_type = _player_slot_task_none;
 }
 
 /* Loads settings without signing in. A failed load leaves the profile index unchanged. */
@@ -96,8 +96,8 @@ void s_player_slot_profile::set_profile(long profile_index)
 		this->profile_index = profile_index;
 		if (xuid_valid(&user.xuid))
 		{
-			strncpy(name, user.szGamertag, 16);
-			name[15] = 0;
+			strncpy(name, user.szGamertag, (long)sizeof(name));
+			name[(long)sizeof(name) - 1] = 0;
 		}
 		player_slot_set_profile(player, &settings, this->profile_index);
 		global_preferences_set_profile_name(player, (wchar_t const *)settings.name);
@@ -114,7 +114,7 @@ void s_player_slot_profile::sign_in(player_sign_in_callback callback)
 	{
 		if (xuid_valid(&user.xuid))
 		{
-			task_type = 1;
+			task_type = _player_slot_task_sign_in;
 			this->callback = callback;
 			sign_in_live();
 		}
@@ -122,7 +122,7 @@ void s_player_slot_profile::sign_in(player_sign_in_callback callback)
 		{
 			char name[16] = { 0 };
 
-			task_type = 0;
+			task_type = _player_slot_task_none;
 			player_slot_set_profile(player, &settings, profile_index);
 			global_preferences_set_profile_name(player, (wchar_t const *)settings.name);
 			player_slot_remember_gamertag(player, name);
@@ -143,15 +143,16 @@ void s_player_slot_profile::sign_in(player_sign_in_callback callback)
 void s_player_slot_profile::show_dialog(player_sign_in_callback callback, long dialog_id)
 {
 	this->callback = callback;
-	dialog_choice_show_default(3, 4, 1 << player, dialog_callback_sign_out_player, dialog_id);
+	dialog_choice_show_default(_window_channel_submenu, k_window_channel_shared_window, 1 << player,
+		dialog_callback_sign_out_player, dialog_id);
 }
 
-/* Leaves the request pending if channel 1 is busy. Otherwise stops voice and opens a waiting
+/* Leaves the request pending if a dialog is open. Otherwise stops voice and opens a waiting
    screen for the logon, or reports failure if the task cannot start. */
 // @retail 0x24b824
 void s_player_slot_profile::sign_in_live()
 {
-	if (!window_manager_channel_in_use(1))
+	if (!window_manager_channel_in_use(_window_channel_dialog))
 	{
 		long task;
 
@@ -174,14 +175,14 @@ void s_player_slot_profile::sign_in_live()
 void s_player_slot_profile::sign_in_failed()
 {
 	voice_start_engine();
-	task_type = 0;
+	task_type = _player_slot_task_none;
 	if (callback)
 	{
 		callback(player, false);
 	}
 }
 
-/* Online sign-out returns immediately if channel 1 is busy. If logged on with at most one signed-in
+/* Online sign-out returns immediately if a dialog is open. If logged on with at most one signed-in
    slot, the game signs everyone out. Otherwise it clears the profile before removing the online user
    and returns without calling back if removal yields no task. */
 // @retail 0x24b779
@@ -189,11 +190,11 @@ void s_player_slot_profile::sign_out()
 {
 	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[player].live))
 	{
-		if (window_manager_channel_in_use(1))
+		if (window_manager_channel_in_use(_window_channel_dialog))
 		{
 			return;
 		}
-		task_type = 2;
+		task_type = _player_slot_task_sign_out;
 		if (online_is_logged_on() && player_slot_count_active() <= 1)
 		{
 			player_slots_sign_out_all();
@@ -218,7 +219,7 @@ void s_player_slot_profile::sign_out()
 	else
 	{
 		player_slot_sign_out(player);
-		task_type = 0;
+		task_type = _player_slot_task_none;
 	}
 	if (callback)
 	{
@@ -234,7 +235,7 @@ void s_player_slot_profile::signed_out()
 	player_slot_sign_out_guests(player);
 	player_slot_sign_out(player);
 	voice_start_engine();
-	task_type = 0;
+	task_type = _player_slot_task_none;
 	if (callback)
 	{
 		callback(player, false);
@@ -256,11 +257,11 @@ void player_slot_on_task_close(void *data)
 {
 	s_player_slot_profile *profile = (s_player_slot_profile *)data;
 
-	if (profile->task_type == 1)
+	if (profile->task_type == _player_slot_task_sign_in)
 	{
 		profile->sign_in_failed();
 	}
-	else if (profile->task_type == 2)
+	else if (profile->task_type == _player_slot_task_sign_out)
 	{
 		profile->signed_out();
 	}
@@ -274,9 +275,9 @@ void s_player_slot_profile::task_succeeded()
 	XONLINE_USER users[4];
 
 	online_get_logon_users(users);
-	if (task_type == 1)
+	if (task_type == _player_slot_task_sign_in)
 	{
-		task_type = 0;
+		task_type = _player_slot_task_none;
 		player_slot_set_online(player, true);
 		player_slot_set_profile(player, &settings, profile_index);
 		global_preferences_set_profile_name(player, (wchar_t const *)settings.name);
@@ -285,13 +286,14 @@ void s_player_slot_profile::task_succeeded()
 		player_slot_refresh_clan(player);
 		if (g_online_logon_message_waiting)
 		{
-			dialog_choice_show(1, 0x28, 4, 1 << player, dialog_callback_dashboard_online_menu, 0, 0);
+			dialog_choice_show(_window_channel_dialog, _dialog_account_message_waiting, k_window_channel_shared_window,
+				1 << player, dialog_callback_dashboard_online_menu, 0, 0);
 			g_online_logon_message_waiting = false;
 		}
 	}
-	else if (task_type == 2)
+	else if (task_type == _player_slot_task_sign_out)
 	{
-		task_type = 0;
+		task_type = _player_slot_task_none;
 		player_slot_sign_out_guests(player);
 		player_slot_sign_out(player);
 	}
@@ -301,20 +303,20 @@ void s_player_slot_profile::task_succeeded()
 	}
 }
 
-/* The first pair of strings describes sign-in and the second describes sign-out. */
+/* The first pair of strings in the screen's block describes sign-in and the second describes sign-out. */
 // @retail 0x24ba99
 void s_player_slot_profile::show_task_text(c_online_task_screen *screen)
 {
-    if (task_type == 1)
-    {
-        screen->set_title_from_block(0, 0);
-        screen->set_description_from_block(0, 1);
-    }
-    else
-    {
-        screen->set_title_from_block(0, 2);
-        screen->set_description_from_block(0, 3);
-    }
+	if (task_type == _player_slot_task_sign_in)
+	{
+		screen->set_title_from_block(0, 0);
+		screen->set_description_from_block(0, 1);
+	}
+	else
+	{
+		screen->set_title_from_block(0, 2);
+		screen->set_description_from_block(0, 3);
+	}
 }
 
 #include "online_tasks.h"
@@ -324,40 +326,56 @@ extern dword g_window_manager_time_ms;
 /* Records the window manager time in milliseconds when the screen last handled a logon result. */
 dword g_player_slot_logon_finish_time;
 
-// Waits for the logon and any connection probe. Even for sign-out, success requires status 1
-// (connected) and a user ID, a gamertag and no error for this slot. A missing task just closes the screen.
+// Waits for the logon and any connection probe. Even for sign-out, success requires that the console is
+// logged on, with a user ID, a gamertag and no error for this slot. A missing task just closes the screen.
 // @retail 0x24b869
 void __stdcall player_slot_on_logon_update(c_ui_screen *screen_base)
 {
-    c_online_task_screen *screen = (c_online_task_screen *)screen_base;
-    s_player_slot_profile *profile = *(s_player_slot_profile **)screen->callback_argument;
-    long task = screen->task_index;
-    profile->show_task_text(screen);
-    if (task != NONE && online_task_from_index(task))
-    {
-        bool complete = false;
-        if (!online_logon_update_qos_probe(task, &complete) || complete)
-        {
-            complete = online_task_get_type(task) == 0;
-            long status = online_task_get_logon_status(task);
-            XONLINE_USER users[4];
-            online_get_logon_users(users);
-            if (status == 1 && users[profile->player].xuid.qwUserID &&
-                users[profile->player].szGamertag[0] && users[profile->player].hr >= 0)
-            {
-                if (complete) screen->task_index = NONE;
-                online_task_screen_finish(screen);
-                profile->task_succeeded();
-            }
-            else
-            {
-                if (profile->task_type == 1) profile->sign_in_failed();
-                else profile->signed_out();
-                if (complete) screen->task_index = NONE;
-                online_task_screen_finish(screen);
-            }
-            g_player_slot_logon_finish_time = g_window_manager_time_ms;
-        }
-    }
-    else online_task_screen_finish(screen);
+	c_online_task_screen *screen = (c_online_task_screen *)screen_base;
+	s_player_slot_profile *profile = *(s_player_slot_profile **)screen->callback_argument;
+	long task = screen->task_index;
+	profile->show_task_text(screen);
+	if (task != NONE && online_task_from_index(task))
+	{
+		bool complete = false;
+		if (!online_logon_update_qos_probe(task, &complete) || complete)
+		{
+			/* The screen must not close the logon itself with its task. */
+			complete = online_task_get_type(task) == _online_task_type_logon;
+			long status = online_task_get_logon_status(task);
+			XONLINE_USER users[4];
+			online_get_logon_users(users);
+			if (status == _online_logon_connected && users[profile->player].xuid.qwUserID &&
+				users[profile->player].szGamertag[0] && users[profile->player].hr >= 0)
+			{
+				if (complete)
+				{
+					screen->task_index = NONE;
+				}
+				online_task_screen_finish(screen);
+				profile->task_succeeded();
+			}
+			else
+			{
+				if (profile->task_type == _player_slot_task_sign_in)
+				{
+					profile->sign_in_failed();
+				}
+				else
+				{
+					profile->signed_out();
+				}
+				if (complete)
+				{
+					screen->task_index = NONE;
+				}
+				online_task_screen_finish(screen);
+			}
+			g_player_slot_logon_finish_time = g_window_manager_time_ms;
+		}
+	}
+	else
+	{
+		online_task_screen_finish(screen);
+	}
 }

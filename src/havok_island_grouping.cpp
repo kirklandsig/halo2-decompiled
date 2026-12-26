@@ -3,19 +3,25 @@
 // connect through pairs and supplies the body indices for each resulting island.
 #include "havok_island_groups.h"
 
+#define k_havok_array_capacity_mask 0x7fffffff
+
 inline void havok_island_indices_reserve(s_havok_growable_array *array, long count)
 {
-	long capacity = array->capacity_and_flags & 0x7fffffff;
+	long capacity = array->capacity_and_flags & k_havok_array_capacity_mask;
 	if (capacity < count)
 	{
 		capacity *= 2;
-		if (count >= capacity) capacity = count;
+		if (count >= capacity)
+		{
+			capacity = count;
+		}
 		havok_array_set_capacity(array, capacity, sizeof(long));
 	}
 }
+
 inline void havok_island_indices_resize(s_havok_growable_array *array, long count)
 {
-	long capacity = array->capacity_and_flags & 0x7fffffff;
+	long capacity = array->capacity_and_flags & k_havok_array_capacity_mask;
 	if (capacity < count)
 	{
 		capacity *= 2;
@@ -23,10 +29,11 @@ inline void havok_island_indices_resize(s_havok_growable_array *array, long coun
 	}
 	array->size = count;
 }
+
 inline s_havok_island_group_members &havok_island_append_group(s_havok_island_split_groups *groups)
 {
 	long count = groups->size + 1;
-	long capacity = groups->capacity_and_flags & 0x7fffffff;
+	long capacity = groups->capacity_and_flags & k_havok_array_capacity_mask;
 	if (capacity < count)
 	{
 		capacity *= 2;
@@ -39,7 +46,9 @@ inline s_havok_island_group_members &havok_island_append_group(s_havok_island_sp
 // The caller supplies both work arrays. The constructor leaves group_count unset.
 // @retail 0x3720a0
 c_havok_island_union_find::c_havok_island_union_find(s_havok_growable_array *parents_, s_havok_growable_array *scratch_)
-	: parents(parents_), scratch(scratch_) {}
+	: parents(parents_), scratch(scratch_)
+{
+}
 
 c_havok_island_union_find::~c_havok_island_union_find()
 {
@@ -85,8 +94,15 @@ long c_havok_island_union_find::join(long first, long second)
 	return left < right ? left : right;
 }
 
-inline long *havok_island_indices_begin(s_havok_growable_array const &array) { return (long *)array.data; }
-inline long *havok_island_indices_end(s_havok_growable_array const &array) { return (long *)array.data + array.size; }
+inline long *havok_island_indices_begin(s_havok_growable_array const &array)
+{
+	return (long *)array.data;
+}
+
+inline long *havok_island_indices_end(s_havok_growable_array const &array)
+{
+	return (long *)array.data + array.size;
+}
 
 // Path compression gives each body and each pair a direct reference to its final root.
 // @retail 0x372180
@@ -121,12 +137,12 @@ void c_havok_island_union_find::havok_island_group_linked_bodies(s_havok_growabl
 	{
 		long const *pair = (long const *)pairs->data + i * 2;
 		long second = pair[1];
-		long *result = (long *)scratch->data + i;
+		long *pair_root = (long *)scratch->data + i;
 		long first = pair[0];
 		if (first < second)
-			*result = join(first, second);
+			*pair_root = join(first, second);
 		else
-			*result = join(second, first);
+			*pair_root = join(second, first);
 	}
 	compress_paths();
 	group_count = 0;

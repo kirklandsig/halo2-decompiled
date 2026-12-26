@@ -23,11 +23,11 @@ void sound_class_fades_dispose(void);
 void __fastcall sound_class_fades_update(real delta);
 
 /* Fades named classes containing the search text. */
-void __stdcall sound_classes_fade_by_name(char const *name, long value_bits, real time);
+void __stdcall sound_classes_fade_by_name(char const *name, long target_bits, real time);
 
 /* Chooses for the sound classes whose names contain the text whether an ambience, such as a playing
    cutscene, makes them quieter. */
-void __fastcall sound_classes_set_ducking(char const *name, bool set);
+void __fastcall sound_classes_set_ducking(char const *name, bool enable_ducking);
 
 /* Creates the 3D buffer of a standard voice, into which its stream plays. It goes to the 3D speaker bins 6
    to 9 and the reverb bin 10. The device's own rolloff and Doppler effect are switched off. */

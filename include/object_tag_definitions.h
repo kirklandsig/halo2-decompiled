@@ -15,6 +15,16 @@
 /* s_object_definition::runtime_flags: the object's own colors are worked out and drawn */
 enum { k_object_shows_change_colors_flag = 1 << 0 };
 
+// An actor checks the first entry before shooting a sight blocker or jumping over an obstacle.
+struct s_object_ai_properties
+{
+	byte flags_low;
+	byte unknown01[0xe - 1];
+	short size;
+};
+CHECK_SIZE(s_object_ai_properties, 0x10);
+CHECK_OFFSET(s_object_ai_properties, size, 0xe);
+
 /* Every object tag starts with the 0xbc bytes of the object definition ('obje'). */
 struct s_object_definition
 {
@@ -27,7 +37,10 @@ struct s_object_definition
 		{
 			word : 6;
 			word carries_objects : 1;                   /* can carry other objects (object_carrier_list.cpp) */
-			word : 9;
+			word rotates_riders : 1;                   /* riders can turn with the platform */
+			word : 5;
+			word suppresses_effect_objects : 1;         /* in large matches its effects create no objects */
+			word : 2;
 		};
 	};
 	real cull_radius;                               /* 0x04 */

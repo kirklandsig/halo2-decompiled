@@ -9,6 +9,7 @@
 #include <xonline.h>
 #include <string.h>
 #include "player_slots_update.h"
+#include "player_slots.h"
 #include "window_manager.h"
 #include "player_slot_state.h"
 #include "input_gamepads.h"
@@ -21,23 +22,26 @@
 extern dword g_window_manager_time_ms;
 #endif
 
-// In each slot of g_player_slots, bit 0 marks a connected controller. Bits 1 and 2 mark memory
-// units in its first and second sockets. Bit 3 means the player can talk. The two tasks look up
-// the user's clan (team) and membership in that clan (member).
+// A slot of g_player_slots, with the records of the online service as they are: the user's clan (team) and the
+// user's place in it (member). s_player_slot_view (player_slots.h) names the rest.
 struct s_slot_update_view
 {
 	union
 	{
 		dword flags;
-		struct { dword field_0_0 : 5; dword is_online : 1; };
+		struct
+		{
+			dword : 5;
+			dword live : 1;
+		};
 	};
-	byte field_4[0x470 - 4];
+	byte unknown004[0x470 - 0x4];
 	XONLINE_USER user;
 	XONLINE_TEAM team;
 	XONLINE_TEAM_MEMBER member;
-	long team_task;
-	long member_task;
-	byte field_c1c[0xc70 - 0xc1c];
+	long clan_task;
+	long clan_member_task;
+	byte unknownc1c[0xc70 - 0xc1c];
 };
 C_ASSERT(sizeof(s_slot_update_view) == 0xc70);
 
@@ -47,14 +51,22 @@ void online_team_member_get_details(long task_index, XUID const *id, XONLINE_TEA
 PRIVATE inline long slot_update_next(long index)
 {
 	long next = NONE;
-	if (index >= 0 && index < 3) next = index + 1;
+
+	if (index >= 0 && index < k_player_slot_count - 1)
+	{
+		next = index + 1;
+	}
 	return next;
 }
 
 PRIVATE inline XUID const *slot_update_id(XONLINE_USER const *user)
 {
 	XUID const *result = 0;
-	if (user) result = &user->xuid;
+
+	if (user)
+	{
+		result = &user->xuid;
+	}
 	return result;
 }
 
@@ -74,93 +86,157 @@ PRIVATE inline bool slot_update_connected(short index)
 // @retail 0x18f62b
 void player_slots_update()
 {
-	long memory_units[4][2] = { { 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 } };
+	/* the memory units in the two sockets of each gamepad, as bits of s_input_globals::memory_units */
+	long memory_units[k_player_slot_count][2] = { { 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 } };
+
+	/* the menus: the next event that waits, or what the players press now */
 	if (((s_player_slots_storage *)g_player_slots)->events[0].type)
 	{
 		s_controller_event *event = ((s_player_slots_storage *)g_player_slots)->events;
+
 		window_manager_dispatch_controller_event(event);
 		for (long i = 0; i < 3; i++)
+		{
 			event[i] = event[i + 1];
+		}
 		memset(((s_player_slots_storage *)g_player_slots)->events + 3, 0, sizeof(s_controller_event));
 	}
 	else if (!((s_player_slots_storage *)g_player_slots)->menu_input_blocked)
+	{
 		controllers_update_menu_input(g_window_manager_time_ms);
+	}
+
 	bool *reconnect_flags = ((s_player_slots_storage *)g_player_slots)->reconnect;
 	long index = 0;
+
 	do
 	{
 		bool changed = false;
 		s_slot_update_view *slot = slot_update_get(index);
 		bool connected = slot_update_connected((short)index);
-		if (!connected) controller_flag_for_reconnect(index);
-		else reconnect_flags[index] = false;
-		if (connected) slot->flags |= 1;
-		else slot->flags &= ~1;
+
+		/* what is plugged in */
+		if (!connected)
+		{
+			controller_flag_for_reconnect(index);
+		}
+		else
+		{
+			reconnect_flags[index] = false;
+		}
+		if (connected)
+		{
+			slot->flags |= (long)_player_slot_flag_connected;
+		}
+		else
+		{
+			slot->flags &= ~(long)_player_slot_flag_connected;
+		}
 		if (connected)
 		{
 			char drive;
-			if (memory_unit_get_drive_letter(memory_units[index][0], &drive)) slot->flags |= 2;
-			else slot->flags &= ~2;
-			if (memory_unit_get_drive_letter(memory_units[index][1], &drive)) slot->flags |= 4;
-			else slot->flags &= ~4;
-			if (voice_port_can_talk(index)) slot->flags |= 8;
-			else slot->flags &= ~8;
+
+			if (memory_unit_get_drive_letter(memory_units[index][0], &drive))
+			{
+				slot->flags |= (long)_player_slot_flag_first_memory_unit;
+			}
+			else
+			{
+				slot->flags &= ~(long)_player_slot_flag_first_memory_unit;
+			}
+			if (memory_unit_get_drive_letter(memory_units[index][1], &drive))
+			{
+				slot->flags |= (long)_player_slot_flag_second_memory_unit;
+			}
+			else
+			{
+				slot->flags &= ~(long)_player_slot_flag_second_memory_unit;
+			}
+			if (voice_port_can_talk(index))
+			{
+				slot->flags |= (long)_player_slot_flag_can_talk;
+			}
+			else
+			{
+				slot->flags &= ~(long)_player_slot_flag_can_talk;
+			}
 		}
-		else slot->flags &= ~14;
-		if (TEST_FIELD_BIT(slot_update_get(index)->is_online)) player_slot_update_friends_status(index);
-		if (slot->team_task != NONE)
+		else
 		{
-			long status = online_task_poll(slot->team_task);
-			bool done = status != 0;
-			if (status > 0 && status <= 2)
+			slot->flags &= ~(long)(_player_slot_flag_first_memory_unit | _player_slot_flag_second_memory_unit |
+				_player_slot_flag_can_talk);
+		}
+
+		/* what the friends of an online user see */
+		if (TEST_FIELD_BIT(slot_update_get(index)->live))
+		{
+			player_slot_update_friends_status(index);
+		}
+
+		/* the user's clan */
+		if (slot->clan_task != NONE)
+		{
+			long status = online_task_poll(slot->clan_task);
+			bool done = status != _online_task_started;
+
+			if (status > _online_task_started && status <= _online_task_finished)
 			{
 				XUID teams[8];
-				DWORD count = 8;
-				online_teams_enumerate_get_results(slot->team_task, &count, teams);
+				DWORD count = (long)NUMBEROF(teams);
+
+				online_teams_enumerate_get_results(slot->clan_task, &count, teams);
 				if ((long)count > 0)
 				{
-					online_team_get_details(slot->team_task, teams, &slot->team);
+					online_team_get_details(slot->clan_task, teams, &slot->team);
 					changed = true;
-					slot->member_task = online_team_members_enumerate(index, teams);
+					slot->clan_member_task = online_team_members_enumerate(index, teams);
 				}
 			}
 			if (done)
 			{
-				online_task_close(slot->team_task);
-				slot->team_task = NONE;
+				online_task_close(slot->clan_task);
+				slot->clan_task = NONE;
 			}
 		}
-		if (slot->member_task != NONE)
+
+		/* the user among the members of the clan */
+		if (slot->clan_member_task != NONE)
 		{
-			long status = online_task_poll(slot->member_task);
-			bool done = status != 0 && status != 1;
+			long status = online_task_poll(slot->clan_member_task);
+			bool done = status != _online_task_started && status != _online_task_has_first_results;
+
 			switch (status)
 			{
-			case 2:
+			case _online_task_finished:
 			{
 				XUID const *id = slot_update_id(&slot->user);
-				XUID members[100];
-				DWORD count = 100;
-				online_team_members_enumerate_get_results(slot->member_task, &count, members);
+				XUID members[k_clan_maximum_members];
+				DWORD count = k_clan_maximum_members;
+
+				online_team_members_enumerate_get_results(slot->clan_member_task, &count, members);
 				for (long i = 0; i < (long)count; i++)
 				{
 					if (xuid_equal(&members[i], id, false))
 					{
-						online_team_member_get_details(slot->member_task, id, &slot->member);
+						online_team_member_get_details(slot->clan_member_task, id, &slot->member);
 						break;
 					}
 				}
-			}
 				break;
+			}
 			}
 			if (done)
 			{
-				online_task_close(slot->member_task);
-				slot->member_task = NONE;
+				online_task_close(slot->clan_member_task);
+				slot->clan_member_task = NONE;
 			}
 		}
-		if (changed) player_slot_send_session_record(index);
+		if (changed)
+		{
+			player_slot_send_session_record(index);
+		}
 		index = slot_update_next(index);
-	} while (index != NONE);
+	}
+	while (index != NONE);
 	controller_reconnect_dialog_update();
 }

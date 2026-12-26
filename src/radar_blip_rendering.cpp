@@ -16,6 +16,9 @@
 #include "render_filters_and_visibility.h"
 #include "new_hud_state_and_layouts.h"
 #include "layout_checks.h"
+#include "render_targets.h"
+#include "render_globals_definition.h"
+#include "depth_parameters_storage.h"
 
 /* Indices into the globals tag's interface tag list (interface.cpp). */
 enum
@@ -28,19 +31,13 @@ enum
 
 enum
 {
-	_render_target_radar = 0x1d,
-	_global_vertex_shader_screen_quad = 12,
 	_vertex_register_texcoord = 1,
 	_vertex_register_color = 5,
 	k_quad_corner_count = 4,
-	k_clear_color_target = 0xf0,
-	k_color_write_rgb = 0x10101,
 	_cull_mode_none = 0,
-	_blend_factor_zero = 0,
 	k_pulse_border_color = 0x46000000
 };
 
-#define k_depth_buffer_maximum 16777215.f
 #define k_motion_sensor_target_size 64.f
 #define k_motion_sensor_split_screen_half_size 32.f
 #define k_motion_sensor_full_screen_half_size 42.f
@@ -112,7 +109,7 @@ void motion_sensor_begin_blips(void)
 		surface_select_with_viewport(_render_target_radar, 0, false);
 		if (g_frame_storage.scaled && !g_render_main_target_index)
 			render_target_clear_full_screen();
-		D3DDevice::Clear(0, 0, k_clear_color_target, 0, 1.0f, 0);
+		D3DDevice::Clear(0, 0, k_device_clear_color, 0, 1.0f, 0);
 		render_depth_planes_apply(0.0f, 0.0f);
 		texture_stage_bind_bitmap(0, (s_bitmap_element *)normal_bitmap, 0.0f);
 		sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_BORDER);
@@ -143,7 +140,7 @@ void motion_sensor_begin_blips(void)
 		D3DDevice::SetRenderState(D3DRS_ZFUNC, D3DCMP_ALWAYS);
 		g_render_state_cache[_render_state_depth_bias] = 0;
 		D3DDevice::SetRenderState(D3DRS_ZBIAS, 0);
-		vertex_shader_select_global(_global_vertex_shader_screen_quad);
+		vertex_shader_select_global(_global_vertex_shader_screen_filter);
 		vertex_shader_apply(g_shader_storage.binding_cache);
 		memset((D3DPIXELSHADERDEF *)motion_sensor_blip_shader_base, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = 1;
@@ -186,13 +183,13 @@ void __stdcall motion_sensor_draw_blip_quad(point2f const *point, real scale, re
 			vertex_color_set_scaled(scale, color);
 			static short const uv[k_quad_corner_count][2] = { {0, 0}, {1, 0}, {1, 1}, {0, 1} };
 			D3DDevice::SetVertexData2s(_vertex_register_texcoord, uv[0][0], uv[0][1]);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, center.x - half_side, center.y + half_side, k_depth_buffer_maximum, k_depth_buffer_maximum);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, center.x - half_side, center.y + half_side, k_maximum_depth, k_maximum_depth);
 			D3DDevice::SetVertexData2s(_vertex_register_texcoord, uv[1][0], uv[1][1]);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, center.x + half_side, center.y + half_side, k_depth_buffer_maximum, k_depth_buffer_maximum);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, center.x + half_side, center.y + half_side, k_maximum_depth, k_maximum_depth);
 			D3DDevice::SetVertexData2s(_vertex_register_texcoord, uv[2][0], uv[2][1]);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, center.x + half_side, center.y - half_side, k_depth_buffer_maximum, k_depth_buffer_maximum);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, center.x + half_side, center.y - half_side, k_maximum_depth, k_maximum_depth);
 			D3DDevice::SetVertexData2s(_vertex_register_texcoord, uv[3][0], uv[3][1]);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, center.x - half_side, center.y - half_side, k_depth_buffer_maximum, k_depth_buffer_maximum);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, center.x - half_side, center.y - half_side, k_maximum_depth, k_maximum_depth);
 			D3DDevice_End();
 		}
 	}
@@ -232,7 +229,7 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *center, real sc
 			sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
 			device_state_write_cached(D3DRS_SRCBLEND, D3DBLEND_ONE);
 			device_state_write_cached(D3DRS_DESTBLEND, D3DBLEND_SRCALPHA);
-			vertex_shader_select_global(_global_vertex_shader_screen_quad);
+			vertex_shader_select_global(_global_vertex_shader_screen_filter);
 			vertex_shader_apply(g_shader_storage.binding_cache);
 			memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 			g_render_pixel_shader_definition.PSTextureModes = 1;
@@ -250,21 +247,21 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *center, real sc
 			D3DDevice_SetVertexData4f(_vertex_register_color, color->red, color->green, color->blue, 1.f);
 			static point2f const corners[k_quad_corner_count] = { { 0.f, 0.f }, { k_motion_sensor_target_size, 0.f }, { k_motion_sensor_target_size, k_motion_sensor_target_size }, { 0.f, k_motion_sensor_target_size } };
 			D3DDevice::SetVertexData2f(_vertex_register_texcoord, scale * 0.5f + 0.5f, 0.5f - scale * 0.5f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[0].x, corners[0].y, k_depth_buffer_maximum, k_depth_buffer_maximum);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[0].x, corners[0].y, k_maximum_depth, k_maximum_depth);
 			D3DDevice::SetVertexData2f(_vertex_register_texcoord, 0.5f - scale * 0.5f, 0.5f - scale * 0.5f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[1].x, corners[1].y, k_depth_buffer_maximum, k_depth_buffer_maximum);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[1].x, corners[1].y, k_maximum_depth, k_maximum_depth);
 			// The inline_depth lines select which device calls are expanded in place, to match the original's
 			// code.
 			#pragma inline_depth(0)
 			D3DDevice_SetVertexData2f(_vertex_register_texcoord, 0.5f - scale * 0.5f, scale * 0.5f + 0.5f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[2].x, corners[2].y, k_depth_buffer_maximum, k_depth_buffer_maximum);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[2].x, corners[2].y, k_maximum_depth, k_maximum_depth);
 			D3DDevice_SetVertexData2f(_vertex_register_texcoord, scale * 0.5f + 0.5f, scale * 0.5f + 0.5f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[3].x, corners[3].y, k_depth_buffer_maximum, k_depth_buffer_maximum);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[3].x, corners[3].y, k_maximum_depth, k_maximum_depth);
 			D3DDevice_End();
 
 			// Multiply the sensor image by the mask's alpha.
 			texture_stage_bind_bitmap(0, (s_bitmap_element *)mask_bitmap, 0.f);
-			device_state_write_cached(D3DRS_SRCBLEND, _blend_factor_zero);
+			device_state_write_cached(D3DRS_SRCBLEND, k_blend_factor_zero);
 			device_state_write_cached(D3DRS_DESTBLEND, D3DBLEND_SRCALPHA);
 #pragma inline_depth()
 			memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
@@ -278,13 +275,13 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *center, real sc
 			D3DDevice_Begin(D3DPT_TRIANGLEFAN);
 			D3DDevice_SetVertexData4f(_vertex_register_color, 0.4f, 0.8f, 0.4f, 1.f);
 			D3DDevice_SetVertexData2f(_vertex_register_texcoord, 1.f, 0.f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[0].x, corners[0].y, k_depth_buffer_maximum, k_depth_buffer_maximum);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[0].x, corners[0].y, k_maximum_depth, k_maximum_depth);
 			D3DDevice_SetVertexData2f(_vertex_register_texcoord, 0.f, 0.f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[1].x, corners[1].y, k_depth_buffer_maximum, k_depth_buffer_maximum);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[1].x, corners[1].y, k_maximum_depth, k_maximum_depth);
 			D3DDevice_SetVertexData2f(_vertex_register_texcoord, 0.f, 1.f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[2].x, corners[2].y, k_depth_buffer_maximum, k_depth_buffer_maximum);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[2].x, corners[2].y, k_maximum_depth, k_maximum_depth);
 			D3DDevice_SetVertexData2f(_vertex_register_texcoord, 1.f, 1.f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[3].x, corners[3].y, k_depth_buffer_maximum, k_depth_buffer_maximum);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[3].x, corners[3].y, k_maximum_depth, k_maximum_depth);
 			D3DDevice_End();
 
 			// Composite the finished sensor image onto the screen with HUD opacity.
@@ -324,13 +321,13 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *center, real sc
 			texture_stages_apply();
 			D3DDevice_Begin(D3DPT_TRIANGLEFAN);
 			D3DDevice_SetVertexData2s(_vertex_register_texcoord, 0, 0);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, *point_x - half_size, *point_y - half_size, k_depth_buffer_maximum, k_depth_buffer_maximum);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, *point_x - half_size, *point_y - half_size, k_maximum_depth, k_maximum_depth);
 			D3DDevice_SetVertexData2s(_vertex_register_texcoord, 1, 0);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, *point_x + half_size, *point_y - half_size, k_depth_buffer_maximum, k_depth_buffer_maximum);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, *point_x + half_size, *point_y - half_size, k_maximum_depth, k_maximum_depth);
 			D3DDevice_SetVertexData2s(_vertex_register_texcoord, 1, 1);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, *point_x + half_size, *point_y + half_size, k_depth_buffer_maximum, k_depth_buffer_maximum);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, *point_x + half_size, *point_y + half_size, k_maximum_depth, k_maximum_depth);
 			D3DDevice_SetVertexData2s(_vertex_register_texcoord, 0, 1);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, *point_x - half_size, *point_y + half_size, k_depth_buffer_maximum, k_depth_buffer_maximum);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, *point_x - half_size, *point_y + half_size, k_maximum_depth, k_maximum_depth);
 			D3DDevice_End();
 			#pragma inline_depth(255)
 		}

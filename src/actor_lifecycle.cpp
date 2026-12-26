@@ -119,18 +119,6 @@ void actor_reset_unit_controls(long actor_index)
 	actor->animation_mode = _animation_mode_default;
 }
 
-struct s_character_movement_view
-{
-	byte flags;
-	byte unknown01[7];
-	real arrival_radius;
-	byte unknown0c[0x1a - 0xc];
-	short jump_height_class;
-};
-CHECK_SIZE(s_character_movement_view, 0x1c);
-CHECK_OFFSET(s_character_movement_view, arrival_radius, 8);
-CHECK_OFFSET(s_character_movement_view, jump_height_class, 0x1a);
-
 // A flying unit can have a vehicle entry of its own. Otherwise it uses the on-foot settings.
 // @retail 0x1e3920
 real actor_get_arrival_radius(long actor_index)
@@ -433,7 +421,7 @@ void actor_apply_unit_controls(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_unit_record *unit = (s_unit_record *)moving_object_get(actor->unit_index);
-	if (unit->controlling_player == NONE || g_local_player_assignments->allow_actor_control)
+	if (unit->controlling_player == NONE || g_local_player_assignments->control_disabled)
 	{
 		s_unit_control_input state;
 		unit_control_state_set_defaults(&state);
@@ -467,20 +455,9 @@ struct s_unit_pose_view
 CHECK_SIZE(s_unit_pose_view, 0x38);
 CHECK_OFFSET(s_unit_pose_view, pose_mode, 0x36);
 
-enum e_actor_steering_mode
-{
-	_actor_steer_unit = 0,
-	_actor_skip_steering,
-	_actor_steer_flight,
-	_actor_steer_strafing_vehicle,
-	_actor_steer_forward_flight,
-	_actor_steer_by_arc
-};
-
 enum
 {
 	k_character_swarm_flag = 1,
-	k_character_flying_flag = 2,
 	k_character_try_offhand_flag = 4,
 	k_vehicle_aim_along_facing_bit = 8,
 	k_vehicle_actor_steering_bit = 11,

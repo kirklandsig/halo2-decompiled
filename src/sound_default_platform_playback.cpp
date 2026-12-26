@@ -2,48 +2,22 @@
 /* Finds the default platform playback for a sound tag. */
 
 #include "tag_groups.h"
-#include "base_definitions.h"
-#include "globals.h"
+#include "sound_sources.h"
+#include "sound_definition_records.h"
+#include "sound_playback_lookup.h"
 #include "sound_default_platform_playback.h"
-
-struct s_tag_instance_view
-{
-	dword group_tag;
-	byte unknown04[4];
-	byte *data;
-	byte unknown0c[4];
-};
-
-struct s_default_platform_playback
-{
-	byte unknown00[0x34];
-};
-
-struct s_sound_platform_playback_tag_view
-{
-	byte unknown00[0xd];
-	char platform_playback_index;
-};
-
-static inline s_tag_instance_view *tag_instances(void)
-{
-	return (s_tag_instance_view *)g_tag_instances;
-}
-
-static inline byte *tag_get_data(long tag_index)
-{
-	return tag_instances()[tag_index & 0xffff].data;
-}
 
 // Returns NULL for a non-sound tag or a sound without default settings.
 // @retail 0x18d170
-s_default_platform_playback *sound_get_default_platform_playback(long tag_index)
+s_sound_platform_playback_settings *sound_get_default_platform_playback(long tag_index)
 {
-	s_default_platform_playback *result = NULL;
+	s_sound_platform_playback_settings *result = NULL;
 
-	if (tag_index != NONE && tag_instances()[(short)tag_index].group_tag == _tag_code_sound)
+	// The group test uses a signed slot. The lookup below uses all 16 index bits.
+	if (tag_index != NONE && ((s_tag_instance_view *)g_tag_instances)[(short)tag_index].group_tag == _tag_code_sound)
 	{
-		s_sound_platform_playback_tag_view *definition = (s_sound_platform_playback_tag_view *)tag_get_data(tag_index);
+		s_sound_definition *definition =
+			(s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 
 		if (definition->platform_playback_index == NONE)
 		{
@@ -51,7 +25,8 @@ s_default_platform_playback *sound_get_default_platform_playback(long tag_index)
 		}
 		else
 		{
-			result = (s_default_platform_playback *)g_sound_globals_definition->platform_playbacks + definition->platform_playback_index;
+			result = g_sound_globals_definition->platform_playbacks +
+				definition->platform_playback_index;
 		}
 	}
 	return result;

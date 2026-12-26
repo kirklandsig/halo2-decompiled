@@ -5,13 +5,30 @@
 #include "havok_motion_deactivator.h"
 #include <float.h>
 #include "havok_deactivator_construction.h"
+#include "havok_world_object_descriptions.h"
+
+enum
+{
+	k_havok_type_descriptor_size = 0x28
+};
+
+#define k_default_strict_distance_limit 0.01f
+#define k_default_strict_angle_limit 0.005f
+#define k_default_relaxed_distance_limit 0.1f
+#define k_default_relaxed_angle_limit 0.2f
 
 // The motion deactivator reserves 0x28 bytes for its writable type descriptor.
-struct s_havok_deactivator_class { unsigned char opaque[0x28]; };
+struct s_havok_deactivator_class
+{
+	unsigned char opaque[k_havok_type_descriptor_size];
+};
 s_havok_deactivator_class g_havok_motion_deactivator_type;
 
 // @retail 0x314370
-void *c_havok_motion_deactivator::get_type_descriptor() { return &g_havok_motion_deactivator_type; }
+void *c_havok_motion_deactivator::get_type_descriptor()
+{
+	return &g_havok_motion_deactivator_type;
+}
 
 // After the base destructor runs, havok_deactivator_free returns the block under tag 0x26.
 // @retail 0x3146e0 deleting c_havok_motion_deactivator
@@ -21,10 +38,10 @@ void *c_havok_motion_deactivator::get_type_descriptor() { return &g_havok_motion
 // @retail 0x314710
 c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
 {
-	strict_distance_limit = 0.01f;
-	strict_angle_limit = 0.005f;
-	relaxed_distance_limit = 0.1f;
-	relaxed_angle_limit = 0.2f;
+	strict_distance_limit = k_default_strict_distance_limit;
+	strict_angle_limit = k_default_strict_angle_limit;
+	relaxed_distance_limit = k_default_relaxed_distance_limit;
+	relaxed_angle_limit = k_default_relaxed_angle_limit;
 	__m128 outside = _mm_set_ss(FLT_MAX);
 	outside = _mm_shuffle_ps(outside, outside, 0);
 	_mm_store_ps(strict_position.m128_f32, outside);
@@ -33,7 +50,7 @@ c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
 	strict_rotation.m128_f32[3] = 1.0f;
 	_mm_store_ps(relaxed_rotation.m128_f32, _mm_setzero_ps());
 	relaxed_rotation.m128_f32[3] = 1.0f;
-	update_radius_squared(*(c_havok_deactivation_shape const * const *)((unsigned char const *)entity + 0xc));
+	update_radius_squared((c_havok_deactivation_shape const *)((c_havok_entity_configuration const *)entity)->collision_shape);
 }
 
 // The serialized form supplies the limits and the cached squared radius.

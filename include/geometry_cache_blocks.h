@@ -5,6 +5,13 @@
 
 struct s_geometry_block_info;
 
+/* What the geometry and texture caches wait for (g_geometry_cache_wait_mode, g_texture_cache_wait_mode). */
+enum e_cache_wait_mode
+{
+	_cache_wait_for_everything,
+	_cache_wait_for_structure
+};
+
 /* Returns true only for a block already linked and still in the cache. */
 bool __fastcall geometry_block_touch_or_request(s_geometry_block_info *block);
 

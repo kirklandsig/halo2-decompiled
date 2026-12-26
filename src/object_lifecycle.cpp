@@ -1,6 +1,9 @@
 // @flags /O2 /Gr
-/* The object system as a whole: starting and stopping it, emptying it between maps, the passes over all
-   objects in each game tick, and waking or removing objects as the active part of the map changes. */
+// Object storage, map changes and the passes over objects in a game tick.
+
+#include "ai_clumps.h"
+#include "cluster_marks_storage.h"
+#include "loop_allocator.h"
 #include "object_kinds.h"
 #include "object_masks_storage.h"
 #include "object_datum.h"
@@ -39,9 +42,9 @@
 
 enum
 {
-	k_object_capacity = 0x800,
 	k_object_memory_bytes = 0x100000,
-	k_partition_cluster_count = 0x200,
+	k_object_header_salt_shift = 16,
+	k_empty_index_byte = 0xff,
 	_weapon_noise_loud = 2
 };
 
@@ -53,15 +56,8 @@ struct s_widget_dispose_entry
 };
 CHECK_SIZE(s_widget_dispose_entry, sizeof(s_widget_type));
 
-struct s_object_memory_pool_header
-{
-	byte unknown00[0x24];
-	c_data_allocator *allocator;
-	byte unknown28[0x18];
-};
-
-CHECK_OFFSET(s_object_memory_pool_header, allocator, 0x24);
-CHECK_SIZE(s_object_memory_pool_header, 0x40);
+CHECK_OFFSET(s_loop_allocator, source, 0x24);
+CHECK_SIZE(s_loop_allocator, 0x40);
 
 #if GAME_BUILD // The PC version reads that column itself, so that no second copy can differ from it.
 #define g_object_widget_dispose_table ((s_widget_dispose_entry *)&g_object_widget_type_table[0].dispose_type)
@@ -76,11 +72,10 @@ s_widget_dispose_entry g_object_widget_dispose_table[k_object_widget_type_count]
 s_object_type_definition *g_object_type_list;
 s_cluster_partition g_light_visibility_clusters;
 bool g_object_storage_needs_disposal;
-s_object_memory_pool_header *g_object_memory;
+s_loop_allocator *g_object_memory;
 
-// Shuts down the widget types and object types, then lets go of the object headers, the object memory and the
-// cluster partitions. The headers and memory are freed only when g_object_storage_needs_disposal is set;
-// objects_system_create takes them from the game state and clears it.
+// Dispose of widgets and object types before dropping their storage. The game state
+// owns the usual pools, so only separately allocated pools need to be freed here.
 // @retail 0xb68c0
 void objects_system_shut_down(void)
 {
@@ -104,6 +99,7 @@ void objects_system_shut_down(void)
 		}
 	}
 
+	// Drop the links from lights to clusters before releasing object storage.
 	if (g_light_visibility_clusters.cluster_first_data_references)
 	{
 		g_light_visibility_clusters.cluster_first_data_references = 0;
@@ -119,15 +115,16 @@ void objects_system_shut_down(void)
 
 	if (g_object_storage_needs_disposal)
 	{
-		s_object_memory_pool_header *memory = g_object_memory;
-		c_data_allocator *allocator = memory->allocator;
+		s_loop_allocator *memory = g_object_memory;
+		c_memory_source *source = memory->source;
 
 		memset(memory, 0, sizeof(*memory));
-		allocator->deallocate(memory);
+		source->release(memory);
 
 		data_dispose(g_object_headers);
 	}
 
+	// Discard both collision partitions along with the tables they refer to.
 	g_object_headers = 0;
 	g_object_memory = 0;
 	if (g_partition_colliding_storage.cluster_first_data_references)
@@ -158,8 +155,8 @@ void objects_system_shut_down(void)
 
 static __forceinline bool object_cluster_mask_test(dword const *clusters, long index)
 {
-	long word_index = index >> 5;
-	dword mask = 1 << (index & 31);
+	long word_index = index >> (long)k_cluster_word_shift;
+	dword mask = 1 << (index & (long)k_cluster_bit_mask);
 	dword flags = clusters[word_index];
 	bool result = (flags & mask) != 0;
 	return result;
@@ -190,21 +187,25 @@ void objects_system_begin_map(void)
 	object_widgets_on_map_load();
 	for (s_object_type_definition *node = g_object_type_list; node; node = node->next)
 	{
-		void (*callback)(void) = node->map_begin;
-		if (callback)
-			callback();
+		void (*begin_map)(void) = node->map_begin;
+		if (begin_map)
+			begin_map();
 	}
 	lights_reset();
+
+	// Clear the name and cluster lists before the first placement.
 	s_record_pool *pool = g_object_headers;
 	pool->valid = true;
 	record_pool_release_all(pool);
-	memset(g_object_indices_by_name, 0xff, k_scenario_object_name_count * sizeof(long));
-	memset(g_partition_colliding_storage.cluster_first_data_references, 0xff, k_partition_cluster_count * sizeof(long));
+	memset(g_object_indices_by_name, k_empty_index_byte, k_scenario_object_name_count * sizeof(long));
+	memset(g_partition_colliding_storage.cluster_first_data_references, k_empty_index_byte, k_structure_cluster_limit * sizeof(long));
 	data_make_valid_inlined((s_record_pool *)g_partition_colliding_storage.cluster_references);
 	data_make_valid_inlined((s_record_pool *)g_partition_colliding_storage.data_references);
-	memset(g_partition_noncolliding_storage.cluster_first_data_references, 0xff, k_partition_cluster_count * sizeof(long));
+	memset(g_partition_noncolliding_storage.cluster_first_data_references, k_empty_index_byte, k_structure_cluster_limit * sizeof(long));
 	data_make_valid_inlined((s_record_pool *)g_partition_noncolliding_storage.cluster_references);
 	data_make_valid_inlined((s_record_pool *)g_partition_noncolliding_storage.data_references);
+
+	// Reset per-map counters and script settings.
 	s_object_globals *state = g_object_globals;
 	state->updating = 0;
 	state->active_garbage_count = 0;
@@ -230,10 +231,12 @@ void objects_system_end_map(void)
 	object_widgets_on_map_unload();
 	for (s_object_type_definition *node = g_object_type_list; node; node = node->next)
 	{
-		void (*callback)(void) = node->map_end;
-		if (callback)
-			callback();
+		void (*end_map)(void) = node->map_end;
+		if (end_map)
+			end_map();
 	}
+
+	// Stop light queries before freeing objects from the header pool.
 	g_lights->valid = false;
 	invalidate_record_pool(g_light_visibility_clusters.cluster_references);
 	invalidate_record_pool(g_light_visibility_clusters.data_references);
@@ -255,8 +258,9 @@ void objects_system_end_map(void)
 	invalidate_record_pool(g_partition_noncolliding_storage.data_references);
 }
 
-/* Moves an iterator to the next object header in use; returns 0 when there is none left. */
-static __forceinline s_object_header_datum *visibility_header_step(s_record_pool_iterator *iterator)
+// Keep the forced inline walk here. The pool iterator in data_array.h uses a different
+// search for the next occupied slot.
+static __forceinline s_object_header_datum *step_to_next_object_header(s_record_pool_iterator *iterator)
 {
 	s_record_pool *pool = iterator->data;
 	long index = data_find_index(pool, iterator->index + 1);
@@ -265,7 +269,7 @@ static __forceinline s_object_header_datum *visibility_header_step(s_record_pool
 	{
 		result = (s_object_header_datum *)(pool->data + pool->size * index);
 		iterator->index = index;
-		iterator->datum_index = (result->identifier << 16) | index;
+		iterator->datum_index = (result->identifier << (long)k_object_header_salt_shift) | index;
 	}
 	else
 	{
@@ -281,12 +285,12 @@ static __forceinline s_object_header_datum *visibility_header_step(s_record_pool
 // @retail 0xb7060
 void objects_update_after_physics()
 {
-	long *indices = g_object_carrier_list->object_indices;
-	long count = g_object_carrier_list->object_count;
+	long *carrier_indices = g_object_carrier_list->object_indices;
+	long carrier_count = g_object_carrier_list->object_count;
 	g_object_globals->updating = 1;
-	for (long i = 0; i < count; i++)
+	for (long i = 0; i < carrier_count; i++)
 	{
-		long object_index = indices[i];
+		long object_index = carrier_indices[i];
 		s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
 		if ((header->flags & k_object_header_late_update) && !(header->flags & k_object_header_deferred))
 		{
@@ -299,7 +303,7 @@ void objects_update_after_physics()
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	s_object_header_datum *header;
-	while ((header = visibility_header_step(&iterator)) != 0)
+	while ((header = step_to_next_object_header(&iterator)) != 0)
 	{
 		if ((header->flags & k_object_header_late_update) && !(header->flags & k_object_header_deferred) &&
 			!TEST_FIELD_BIT(header->object->in_carrier_list_word))
@@ -314,12 +318,12 @@ void objects_update_after_physics()
 // @retail 0xb6f10
 void objects_run_tick_updates()
 {
-	long *indices = g_object_carrier_list->object_indices;
-	long count = g_object_carrier_list->object_count;
+	long *carrier_indices = g_object_carrier_list->object_indices;
+	long carrier_count = g_object_carrier_list->object_count;
 	g_object_globals->updating = 1;
-	for (long i = 0; i < count; i++)
+	for (long i = 0; i < carrier_count; i++)
 	{
-		long object_index = indices[i];
+		long object_index = carrier_indices[i];
 		s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
 		if ((header->flags & k_object_header_active) && (header->flags & k_object_header_awake) &&
 			!(header->flags & k_object_header_deferred))
@@ -334,7 +338,9 @@ void objects_run_tick_updates()
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	s_object_header_datum *header;
-	while ((header = visibility_header_step(&iterator)) != 0)
+
+	// Skip the platforms handled in the carrier pass.
+	while ((header = step_to_next_object_header(&iterator)) != 0)
 	{
 		if ((header->flags & k_object_header_active) && (header->flags & k_object_header_awake) &&
 			!(header->flags & k_object_header_deferred))
@@ -358,7 +364,7 @@ void objects_finish_tick()
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	s_object_header_datum *header;
-	while ((header = visibility_header_step(&iterator)) != 0)
+	while ((header = step_to_next_object_header(&iterator)) != 0)
 	{
 		header->flags &= ~(long)k_object_header_attached_this_tick;
 		if ((header->flags & k_object_header_deferred) && (header->flags & k_object_header_active) &&
@@ -371,11 +377,13 @@ void objects_finish_tick()
 				object_update_after_physics(iterator.datum_index);
 		}
 	}
+
+	// Finish firing while the objects marked for deletion still exist.
 	weapons_fire_pending_shots();
 	iterator.data = g_object_headers;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
-	while ((header = visibility_header_step(&iterator)) != 0)
+	while ((header = step_to_next_object_header(&iterator)) != 0)
 	{
 		if (header->flags & k_object_header_pending_deletion)
 		{
@@ -397,7 +405,7 @@ void __stdcall objects_update_active_clusters(dword const *previous, dword const
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	s_object_header_datum *header;
-	while ((header = visibility_header_step(&iterator)) != 0)
+	while ((header = step_to_next_object_header(&iterator)) != 0)
 	{
 		if (header->flags & k_object_header_in_clusters)
 		{
@@ -460,7 +468,6 @@ void unit_report_weapon_noise(long unit_index, long loudness, long priority)
 		g_object_globals->last_loud_shot_time = g_game_time_globals->game_time;
 }
 
-struct s_loop_allocator;
 __declspec(noinline) s_loop_allocator *game_state_loop_allocator_new(long size, char const *name);
 
 // Both partitions store the same bounding sphere record. Collision queries can skip one partition.
@@ -471,15 +478,15 @@ void objects_system_create()
 	object_type_list_link();
 	lights_pool_create();
 	g_object_headers = data_new("object", k_object_capacity, (long)sizeof(s_object_header_datum), 0, g_game_state_allocator);
-	g_object_memory = (s_object_memory_pool_header *)game_state_loop_allocator_new(k_object_memory_bytes, "objects");
+	g_object_memory = game_state_loop_allocator_new(k_object_memory_bytes, "objects");
 	g_object_storage_needs_disposal = false;
 	s_object_globals *state = (s_object_globals *)game_state_reserve_block(NULL, NULL, (long)sizeof(s_object_globals));
 	memset(state, 0, (long)sizeof(s_object_globals));
 	memset(&g_object_masks_storage, 0, sizeof(g_object_masks_storage));
 	g_object_globals = state;
 	g_object_indices_by_name = (long *)game_state_reserve_block(NULL, NULL, k_scenario_object_name_count * (long)sizeof(long));
-	cluster_partition_initialize(&g_partition_colliding_storage, "collideable object", (long)sizeof(s_object_partition_record_ab));
-	cluster_partition_initialize(&g_partition_noncolliding_storage, "noncollideable object", (long)sizeof(s_object_partition_record_ab));
+	cluster_partition_initialize(&g_partition_colliding_storage, "collideable object", (long)sizeof(s_object_cluster_record));
+	cluster_partition_initialize(&g_partition_noncolliding_storage, "noncollideable object", (long)sizeof(s_object_cluster_record));
 }
 
 s_partition_noncolliding_storage g_partition_noncolliding_storage;

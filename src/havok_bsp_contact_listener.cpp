@@ -3,8 +3,17 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
+#include "havok_world_object_descriptions.h"
 
-// Shape type 0x18 identifies a collision polygon (c_vertex_shape). All shapes share the type query slot.
+#define k_havok_surface_moving_flag 0x20
+
+enum
+{
+	_havok_shape_kind_surface = 0x18,
+	_havok_collidable_owner_rigid_body = 1
+};
+
+// A collision polygon (c_vertex_shape) uses shape type _havok_shape_kind_surface. All shapes share the type query slot.
 // Only polygons of the structure BSP itself have surface_kind 1. Instance and collision model polygons use 0.
 class c_havok_bsp_triangle_view
 {
@@ -69,29 +78,32 @@ __forceinline hkEntity *s_havok_bsp_collision_body::havok_bsp_get_root_entity()
 			break;
 		body = next;
 	}
-	return body->owner_kind == 1 ? body->entity : NULL;
+	return body->owner_kind == _havok_collidable_owner_rigid_body ? body->entity : NULL;
 }
 
-// A structure surface with flag 0x20 requests a velocity modifier when both rigid bodies have material
-// kind 1 at byte 0x48 and the other component has bit 18 clear. The solver reads the surface velocity
-// from body A's property 0x2003 and ignores the zero vector passed here.
+// A moving structure surface requests a velocity modifier when both rigid bodies have material kind 1
+// and the other component allows surface velocity. The solver reads the surface velocity from body A's
+// property HAVOK_PROPERTY_SURFACE_VELOCITY_POINTER and ignores the zero vector passed here.
 // @retail 0x278370
 void c_havok_bsp_contact_listener::havok_bsp_on_contact(s_havok_bsp_contact_event *event)
 {
 	s_havok_bsp_collision_body *const &first = event->first_body;
 	hkEntity *first_entity = first->havok_bsp_get_root_entity();
 	hkEntity *second_entity = event->second_body->havok_bsp_get_root_entity();
-	if (first_entity && second_entity && *((byte *)first_entity + 0x48) == 1 && *((byte *)second_entity + 0x48) == 1 &&
-		(first->collision_shape->havok_bsp_get_shape_type() == 0x18 || event->second_body->collision_shape->havok_bsp_get_shape_type() == 0x18))
+	if (first_entity && second_entity &&
+		((c_havok_entity_configuration *)first_entity)->material_kind == 1 &&
+		((c_havok_entity_configuration *)second_entity)->material_kind == 1 &&
+		(first->collision_shape->havok_bsp_get_shape_type() == _havok_shape_kind_surface ||
+			event->second_body->collision_shape->havok_bsp_get_shape_type() == _havok_shape_kind_surface))
 	{
-		bool surface_is_second = event->first_body->collision_shape->havok_bsp_get_shape_type() != 0x18;
+		bool surface_is_second = event->first_body->collision_shape->havok_bsp_get_shape_type() != _havok_shape_kind_surface;
 		c_havok_bsp_triangle_view *surface = surface_is_second ? event->second_body->collision_shape : event->first_body->collision_shape;
-		hkEntity *entity = first_entity;
+		hkEntity *other_entity = first_entity;
 		if (!surface_is_second)
-			entity = second_entity;
-		long component_index = havok_entity_component_index_get(entity);
-		if (!(bool)((havok_component_get(component_index)->flags >> 18) & 1) &&
-			(surface->surface_flags & 0x20) && surface->surface_kind)
+			other_entity = second_entity;
+		long component_index = havok_entity_component_index_get(other_entity);
+		if (!TEST_FIELD_BIT(havok_component_get(component_index)->ignores_surface_velocity) &&
+			(surface->surface_flags & k_havok_surface_moving_flag) && surface->surface_kind)
 		{
 			static s_havok_contact_velocity zero_velocity;
 			havok_contact_set_velocity(event->contact_manager, event->receiving_entity, &zero_velocity);

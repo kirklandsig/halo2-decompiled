@@ -22,7 +22,7 @@ public:
 
 // The new capsule starts with one reference, which belongs to the caller.
 // @retail 0x2df320
-c_havok_allocated_capsule *__cdecl havok_capsule_type_create(s_havok_rounded_primitive_settings const &info)
+c_havok_allocated_capsule *__cdecl havok_capsule_type_create(s_havok_rounded_primitive_settings const &description)
 {
-	return new c_havok_allocated_capsule(info);
+	return new c_havok_allocated_capsule(description);
 }

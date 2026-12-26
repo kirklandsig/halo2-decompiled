@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* How an object is brought to a position that came over the network: at once, by its physics, or not at all.
-   The file also has the destructor of the counted objects that the physics shapes are built on, one of which
-   is needed here for a single test. */
+// The host and client tolerate different position errors. Before moving a biped,
+// the game can test its collision capsule at the proposed position.
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -12,31 +11,52 @@
 #include "simulation_object_correction_choice.h"
 #include "simulation_entity_create.h"
 #include "game_havok_world.h"
-#include "impacts.h"
+#include "simulation_objects.h"
+#include "game_loop.h"
+#include "unit_record.h"
+#include "shape_query_base.h"
+#include "physics_model_body_assembly.h"
+
+enum
+{
+	k_registered_name_flag = 0x8000,
+	k_reference_size_mask = 0x7fff,
+	_unit_hit_lethal_region_bit = 27,
+	_motion_from_controlling_player = 2,
+	_havok_shape_kind_capsule = 7
+};
+
+#define k_small_error 0.2f
+#define k_free_biped_small_error 0.8f
+#define k_lethal_hit_small_error 1.5f
+#define k_large_error 2.0f
+#define k_vehicle_large_error 5.0f
+#define k_local_unit_large_error 3.0f
+#define k_local_vehicle_large_error 8.0f
+#define k_capsule_clearance 0.001f
 
 // @retail 0xa9f20 deleting c_reference_object
 
-// Takes the object out of the registry of names if it has a name (bit 15 of the size_and_flags).
+// Takes the object out of the registry of names if it has a name.
 // @retail 0xdc370
 c_reference_object::~c_reference_object()
 {
-    if (size_and_flags & 0x8000)
-    {
-        size_and_flags &= 0x7fff;
-        ((c_havok_object_base *)(void *)this)->c_havok_object_base::set_name(false);
-    }
+	if (size_and_flags & k_registered_name_flag)
+	{
+		size_and_flags &= (long)k_reference_size_mask;
+		((c_havok_object_base *)(void *)this)->c_havok_object_base::set_name(false);
+	}
 }
 
 c_havok_temporary_capsule::~c_havok_temporary_capsule()
 {
 }
 
-#include "simulation_objects.h"
-
 #ifndef MAX
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #endif
 
+// Keep the inline declaration for the transform used in the contact test.
 inline transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
 
 class c_part;
@@ -52,17 +72,7 @@ struct s_part_table
 	s_physics_capsule_element *singles;
 	long pair_b_count;
 	s_physics_transformed_sphere *pairs_b;
-	void construct_shapes();
 	c_part *get_shape(long index);
-};
-
-/* unit_on_damaged sets bit 27 of unit_flags for a hit on a lethal region. */
-struct s_corrected_object_view
-{
-	byte unknown000[0xb4];
-	long havok_component_index;
-	byte unknown0b8[0x134 - 0xb8];
-	dword unit_flags;
 };
 
 /* The biped definition supplies the shapes for the contact test. */
@@ -72,89 +82,81 @@ struct s_biped_shapes_definition_view
 	s_part_table part_table;
 };
 
-/* v5 returns the shape type, which is 7 for a capsule. */
-class c_z_shape_view
-{
-public:
-	virtual void v0() = 0;
-	virtual void v1() = 0;
-	virtual void v2() = 0;
-	virtual void v3() = 0;
-	virtual void v4() = 0;
-	virtual long v5() = 0;
-};
-
-/* Returns 0 to ignore the motion, 1 to apply it immediately or 2 to steer through physics.
-   Attached objects always return 0. Without a position, both distance tests are false. */
+// Choose whether to ignore the motion, move at once or steer toward the new position.
 // @retail 0xa9f70
 long __stdcall simulation_object_choose_correction(long object_index, long mode, point3f const *position)
 {
 	s_object_view *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-	bool is_far = false;
-	bool is_near = false;
+	bool above_large_limit = false;
+	bool above_small_limit = false;
 	point3f current;
 	object_get_world_position(object_index, &current);
-	bool type_one = (bool)(((dword)(1 << object->type) >> _object_kind_vehicle) & 1);
+	bool is_vehicle = (bool)(((dword)(1 << object->type) >> _object_kind_vehicle) & 1);
+
+	// Allow more drift while a biped moves freely after taking damage.
 	if (position)
 	{
-		// The small error limit is 0.2 world units. Free-moving bipeds allow 0.8, or 1.5 with bit 27 set.
-		real near_distance = 0.2f;
+		real near_distance = k_small_error;
 		if (biped_is_moving_freely(object_index))
 		{
-			s_corrected_object_view *active = (s_corrected_object_view *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-			near_distance = field_bit_test(active->unit_flags, 27) ? 1.5f : 0.8f;
+			s_unit_record *active = (s_unit_record *)OBJECT_DATUM_AT(object_index);
+			near_distance = field_bit_test(active->state_flags, _unit_hit_lethal_region_bit) ?
+				k_lethal_hit_small_error : k_free_biped_small_error;
 		}
-		// The large error limit is 2 units (5 for vehicles), or 3 (8 for vehicles) in mode 1.
+
+		// Tolerate larger errors on vehicles and on units controlled here.
 		real far_distance;
-		if (mode == 1)
+		if (mode == _motion_for_local_unit)
 		{
-			far_distance = type_one ? 8.0f : 3.0f;
+			far_distance = is_vehicle ? k_local_vehicle_large_error : k_local_unit_large_error;
 		}
 		else
 		{
-			far_distance = type_one ? 5.0f : 2.0f;
+			far_distance = is_vehicle ? k_vehicle_large_error : k_large_error;
 		}
 		// Computing the difference twice matches the original's code. Both tests mean above the limit.
 		vector3f delta;
 		vector3d_from_points3d(&current, position, &delta);
-		is_far = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k > far_distance * far_distance;
+		above_large_limit = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k > far_distance * far_distance;
 		vector3d_from_points3d(&current, position, &delta);
-		is_near = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k > near_distance * near_distance;
+		above_small_limit = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k > near_distance * near_distance;
 	}
+
+	// Attached objects follow their parents. Otherwise the sender determines which errors to accept.
 	long selection;
-	bool check_mask = false;
+	bool check_steering_support = false;
 	if (object->parent_index == NONE)
 	{
 		switch (mode)
 		{
-		// Mode 0 takes the host's motion immediately above the small error limit.
-		case 0:
-			if (!is_near)
+		// Take the host's motion immediately above the small error limit.
+		case _motion_from_host:
+			if (!above_small_limit)
 			{
-				check_mask = true;
+				check_steering_support = true;
 			}
 			else
 			{
-				selection = 1;
+				selection = _correction_move_at_once;
 			}
 			break;
-		// Mode 1 accepts only large corrections from the host for a locally controlled unit.
-		case 1:
-			selection = is_far ? 1 : 0;
+		// Accept only large corrections from the host for a locally controlled unit.
+		case _motion_for_local_unit:
+			selection = above_large_limit ? _correction_move_at_once : _correction_ignore;
 			break;
-		// Mode 2 ignores large errors in motion sent by the controlling player and otherwise follows mode 0.
-		case 2:
-			if (is_far)
+		// Reject large jumps reported by the controlling player.
+		case _motion_from_controlling_player:
+			if (above_large_limit)
 			{
-				selection = 0;
+				selection = _correction_ignore;
 			}
-			else if (!is_near)
+			else if (!above_small_limit)
 			{
-				check_mask = true;
+				check_steering_support = true;
 			}
 			else
 			{
-				selection = 1;
+				selection = _correction_move_at_once;
 			}
 			break;
 		default:
@@ -163,44 +165,50 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 	}
 	else
 	{
-		selection = 0;
+		selection = _correction_ignore;
 	}
+
 	// For small errors only bipeds, vehicles and crates select steering. simulation_object_correct_motion
 	// skips steering for free-moving bipeds and when neither velocity is supplied.
-	if (check_mask)
+	if (check_steering_support)
 	{
-		s_object_header *header = &((s_object_header *)g_object_headers->data)[object_index & 0xffff];
-		dword mask = 1 << header->type_and_cluster[0];
-		selection = 2;
-		if (!((mask & 0x3) || (mask & 0x800)))
+		s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+		dword mask = 1 << header->type;
+		selection = _correction_steer;
+		if (!((mask & k_object_unit_mask) || (mask & k_object_crate_flag)))
 		{
-			selection = 1;
+			selection = _correction_move_at_once;
 		}
 	}
-	// Outside client mode, test an immediate biped move if the first shape is a capsule. Contact at
+
+	// Outside distributed client mode, test an immediate biped move if the first shape is a capsule. Contact at
 	// the proposed position changes the choice to steering. The test excludes the biped itself.
-	if (g_current_game->simulation_mode != 4 && position)
+	if (g_current_game->simulation_mode != _simulation_distributed_client && position)
 	{
-		if (((s_object_header *)g_object_headers->data)[object_index & 0xffff].type_and_cluster[0] == 0 && selection == 1)
+		if (((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].type == _object_kind_biped &&
+			selection == _correction_move_at_once)
 		{
 			s_object_view *biped = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-			s_biped_shapes_definition_view *definition = (s_biped_shapes_definition_view *)g_tag_instances[biped->definition_index & 0xffff].bytes;
-			c_z_shape_view *shape = (c_z_shape_view *)definition->part_table.get_shape(0);
-			if (shape->v5() == 7)
+			s_biped_shapes_definition_view *definition =
+				(s_biped_shapes_definition_view *)g_tag_instances[biped->definition_index & 0xffff].bytes;
+			c_shape_query_base *shape = (c_shape_query_base *)definition->part_table.get_shape(0);
+			if (shape->shape_kind() == _havok_shape_kind_capsule)
 			{
 				c_havok_temporary_capsule const *capsule_shape = (c_havok_temporary_capsule const *)shape;
-				real margin = g_havok_contact_margin + 0.001f;
+				real margin = g_havok_contact_margin + k_capsule_clearance;
 				bool hit;
 				{
-					c_havok_temporary_capsule capsule(&capsule_shape->first_point, &capsule_shape->second_point, MAX(g_havok_contact_margin, capsule_shape->radius - margin));
+					c_havok_temporary_capsule capsule(&capsule_shape->first_point, &capsule_shape->second_point,
+						MAX(g_havok_contact_margin, capsule_shape->radius - margin));
 					transform4x3f matrix;
 					object_compute_world_transform(object_index, &matrix);
 					matrix.position = *position;
-					hit = havok_shape_has_contact(&matrix, &capsule, ((s_corrected_object_view *)biped)->havok_component_index, 9);
+					hit = havok_shape_has_contact(&matrix, &capsule,
+						((s_object_common_datum *)biped)->havok_component_index, _collision_layer_biped);
 				}
 				if (hit)
 				{
-					selection = 2;
+					selection = _correction_steer;
 				}
 			}
 		}

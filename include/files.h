@@ -10,6 +10,8 @@
 /* the characters "filo" */
 #define FILE_REFERENCE_SIGNATURE 0x66696c6f
 
+enum { k_file_path_capacity = 256 }; // Includes the terminating zero.
+
 enum e_file_reference_flags
 {
 	_file_reference_flag_is_file = 1 << 0 /* clear for a directory */
@@ -52,7 +54,7 @@ struct s_file_location
 		byte low_flags; /* The path reader tests the file bit with a byte load. */
 	};
 	short location;
-	char path[256];
+	char path[k_file_path_capacity];
 	HANDLE handle;
 	dword position;
 };

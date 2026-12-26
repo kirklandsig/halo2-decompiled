@@ -9,13 +9,24 @@
 #include "localized_string_tables.h"
 #include "hud_message_display.h"
 
+/* The messages of the HUD string list that these files show */
+enum
+{
+	_hud_string_checkpoint_saving = 0x120006a0,
+	_hud_string_checkpoint_saved = 0x100006a1,
+	_hud_string_bsp_switch_started = 0x110006a2,
+	_hud_string_bsp_switch_finished = 0xf0006a3,
+	_hud_string_profile_saving = 0x100006a4,
+	_hud_string_profile_saved = 0xe0006a5
+};
+
 /* Both helpers are inlined at every call to match the original's code.
    The result is the first occupied slot from 0 to 3, or NONE if all four are empty. */
 static __forceinline long local_player_first_index(void)
 {
 	long result = NONE;
 
-	for (long i = 0; i < 4; i++)
+	for (long i = 0; i < k_local_player_limit; i++)
 	{
 		if (g_local_player_assignments->entries[i] != NONE)
 		{

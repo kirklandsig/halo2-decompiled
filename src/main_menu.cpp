@@ -14,6 +14,7 @@
 #include "main_menu.h"
 
 #include "window_manager.h"
+#include "level_catalog.h"
 #include "record_pool.h"
 #include "xbox_image_launch.h"
 #include "player_slot_state.h"
@@ -28,12 +29,14 @@
 #include "settings_menu_rows.h"
 #include "player_profile_storage.h"
 #include "saved_preferences.h"
+#include "screen_ids.h"
 
 /* The rows of the legal notice. */
 enum
 {
 	_legal_notice_row_decline = 0,
 	_legal_notice_row_accept,
+	k_legal_notice_row_count,
 
 	_text_legal_notice_decline = 0xe000223,
 	_text_legal_notice_accept = 0x7000224
@@ -90,7 +93,8 @@ public:
 // @retail 0x14741b
 c_ui_screen *__stdcall legalese_open(s_screen_parameters *parameters)
 {
-	c_legalese_screen *screen = new c_legalese_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_legalese_screen *screen = new c_legalese_screen(parameters->channel, parameters->window_slot,
+		parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -99,7 +103,7 @@ c_ui_screen *__stdcall legalese_open(s_screen_parameters *parameters)
 
 // @retail 0x147459
 c_legalese_screen::c_legalese_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xcb, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_legalese, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -113,7 +117,8 @@ screen_load_proc c_legalese_screen::get_load_proc()
 // @retail 0x14752c
 c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters)
 {
-	c_main_menu_screen *screen = new c_main_menu_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_main_menu_screen *screen = new c_main_menu_screen(parameters->channel, parameters->window_slot,
+		parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -122,7 +127,7 @@ c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters)
 
 // @retail 0x14756a
 c_main_menu_screen::c_main_menu_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(6, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_top_menu, channel, window_slot, user_flags, &list),
 	list(user_flags),
 	pending_live_controller_index(NONE)
 {
@@ -139,7 +144,7 @@ c_legalese_acceptance_list::c_legalese_acceptance_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_legalese_acceptance_list::handle_item)
 {
-	data = user_interface_data_new("legalese acceptance list", 2, sizeof(s_list_item_datum));
+	data = user_interface_data_new("legalese acceptance list", k_legal_notice_row_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -154,7 +159,7 @@ c_main_menu_list::c_main_menu_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_main_menu_list::handle_item)
 {
-	data = user_interface_data_new("main menu list", 5, sizeof(s_list_item_datum));
+	data = user_interface_data_new("main menu list", k_main_menu_row_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -173,7 +178,7 @@ void c_legalese_acceptance_list::bind_item_row(c_ui_widget *widget, long index)
 	{
 		long string_handle;
 
-		switch (((short)widget_item(widget)->datum_index))
+		switch ((short)widget_item(widget)->datum_index)
 		{
 		case _legal_notice_row_decline:
 			string_handle = _text_legal_notice_decline;
@@ -232,7 +237,7 @@ void c_main_menu_list::bind_item_row(c_ui_widget *widget, long index)
 	{
 		long string_handle;
 
-		switch (((short)widget_item(widget)->datum_index))
+		switch ((short)widget_item(widget)->datum_index)
 		{
 		case _main_menu_row_campaign:
 			string_handle = _text_campaign;
@@ -265,14 +270,16 @@ void main_menu_list_choose_campaign(s_controller_reference **controller)
 {
 	if (g_window_manager.requires_online_play)
 	{
-		dialog_ok_show(_window_channel_dialog, _dialog_online_play_required, k_window_channel_shared_window, 1 << (*controller)->controller_index, 0, 0);
+		dialog_ok_show(_window_channel_dialog, _dialog_online_play_required, k_window_channel_shared_window,
+			1 << (*controller)->controller_index, 0, 0);
 	}
 	else
 	{
 		s_screen_parameters parameters;
 
-		parameters.field_c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)campaign_options_dialog_load);
+		parameters.unused0c = 0;
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+			_window_channel_submenu, k_window_channel_shared_window, (long)campaign_options_dialog_load);
 		parameters.load(&parameters);
 		g_window_manager.was_campaign_chosen = true;
 	}
@@ -286,10 +293,11 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 	s_player_profile profile;
 	s_screen_parameters parameters;
 
-	parameters.field_c = 0;
+	parameters.unused0c = 0;
 	if (player_slots_has_online_user())
 	{
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_xbox_live);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+			_window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_xbox_live);
 		parameters.load(&parameters);
 	}
 	else if (transport_is_started())
@@ -304,7 +312,8 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 		{
 			slot_profile->initialize(reference->controller_index);
 			slot_profile->set_profile_index(profile_index);
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)online_open_account_picker);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+				_window_channel_submenu, k_window_channel_shared_window, (long)online_open_account_picker);
 			parameters.load(&parameters);
 			screen->pending_live_controller_index = (*controller)->controller_index;
 		}
@@ -316,7 +325,8 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 	}
 	else
 	{
-		dialog_choice_show(_window_channel_dialog, _dialog_connection_unavailable, k_window_channel_shared_window, 1 << (*controller)->controller_index, dialog_callback_dashboard_network_configuration, 0, 0);
+		dialog_choice_show(_window_channel_dialog, _dialog_connection_unavailable, k_window_channel_shared_window,
+			1 << (*controller)->controller_index, dialog_callback_dashboard_network_configuration, 0, 0);
 	}
 }
 
@@ -326,20 +336,23 @@ void main_menu_list_choose_split_screen(s_controller_reference **controller)
 {
 	if (g_window_manager.requires_online_play)
 	{
-		dialog_ok_show(_window_channel_dialog, _dialog_online_play_required, k_window_channel_shared_window, 1 << (*controller)->controller_index, 0, 0);
+		dialog_ok_show(_window_channel_dialog, _dialog_online_play_required, k_window_channel_shared_window,
+			1 << (*controller)->controller_index, 0, 0);
 	}
 	else
 	{
 		s_screen_parameters parameters;
 
-		parameters.field_c = 0;
+		parameters.unused0c = 0;
 		if (online_is_logged_on())
 		{
-			dialog_choice_show(_window_channel_3, _dialog_leave_online_service, k_window_channel_shared_window, 1 << (*controller)->controller_index, dialog_callback_split_screen_sign_in, 0, 0);
+			dialog_choice_show(_window_channel_submenu, _dialog_leave_online_service, k_window_channel_shared_window,
+				1 << (*controller)->controller_index, dialog_callback_split_screen_sign_in, 0, 0);
 		}
 		else
 		{
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_split_screen);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+				_window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_split_screen);
 			parameters.load(&parameters);
 		}
 	}
@@ -354,25 +367,29 @@ void main_menu_list_choose_system_link(s_controller_reference **controller)
 
 	if (g_window_manager.requires_online_play)
 	{
-		dialog_ok_show(_window_channel_dialog, _dialog_online_play_required, k_window_channel_shared_window, 1 << (*controller)->controller_index, 0, 0);
+		dialog_ok_show(_window_channel_dialog, _dialog_online_play_required, k_window_channel_shared_window,
+			1 << (*controller)->controller_index, 0, 0);
 	}
 	else
 	{
 		s_screen_parameters parameters;
 
-		parameters.field_c = 0;
+		parameters.unused0c = 0;
 		if (online_is_logged_on())
 		{
-			dialog_choice_show(_window_channel_3, _dialog_leave_online_service, k_window_channel_shared_window, 1 << (*controller)->controller_index, dialog_callback_system_link_sign_in, 0, 0);
+			dialog_choice_show(_window_channel_submenu, _dialog_leave_online_service, k_window_channel_shared_window,
+				1 << (*controller)->controller_index, dialog_callback_system_link_sign_in, 0, 0);
 		}
 		else if (connected)
 		{
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_system_link);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+				_window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_system_link);
 			parameters.load(&parameters);
 		}
 		else
 		{
-			dialog_ok_show(_window_channel_dialog, _dialog_system_link_unavailable, k_window_channel_shared_window, player_slots_signed_in_mask(), 0, 0);
+			dialog_ok_show(_window_channel_dialog, _dialog_system_link_unavailable, k_window_channel_shared_window,
+				player_slots_signed_in_mask(), 0, 0);
 		}
 	}
 }
@@ -382,8 +399,9 @@ void main_menu_list_choose_settings(s_controller_reference **controller)
 {
 	s_screen_parameters parameters;
 
-	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_menu, k_window_channel_shared_window, (long)settings_screen_load);
+	parameters.unused0c = 0;
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+		_window_channel_menu, k_window_channel_shared_window, (long)settings_screen_load);
 	parameters.load(&parameters);
 }
 
@@ -443,7 +461,8 @@ void c_main_menu_screen::on_loaded()
 		window_manager_sign_out();
 		main_menu_request(_menu_open_reason_none);
 	}
-	if (global_preferences_globals.current.last_main_menu_item >= 0 && global_preferences_globals.current.last_main_menu_item < k_main_menu_row_count)
+	if (global_preferences_globals.current.last_main_menu_item >= 0 &&
+		global_preferences_globals.current.last_main_menu_item < k_main_menu_row_count)
 	{
 		list.select_item((short)global_preferences_globals.current.last_main_menu_item);
 	}
@@ -477,10 +496,11 @@ void c_main_menu_screen::update_tree()
 			pending_live_controller_index = NONE;
 		}
 	}
-	if (g_window_manager.music_and_content_status[4])
+	if (g_window_manager.music_and_content_status[k_content_failed_status])
 	{
-		dialog_ok_show(_window_channel_3, _dialog_content_search_failed, k_window_channel_shared_window, player_slots_signed_in_mask(), 0, 0);
-		g_window_manager.music_and_content_status[4] = false;
+		dialog_ok_show(_window_channel_submenu, _dialog_content_search_failed, k_window_channel_shared_window,
+			player_slots_signed_in_mask(), 0, 0);
+		g_window_manager.music_and_content_status[k_content_failed_status] = false;
 	}
 }
 
@@ -490,7 +510,8 @@ bool c_main_menu_screen::handle_event(s_widget_event *event)
 {
 	long controller_index = event->controller_index;
 
-	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[controller_index].signed_in) && event->type == _widget_event_button)
+	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[controller_index].signed_in) &&
+		event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{

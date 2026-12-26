@@ -54,7 +54,7 @@ struct s_reset_storage
     /* The caller sets this flag when it enables shadows for the light. */
     byte casts_shadow;
     byte unknown_485a45[2];
-    byte projection_mode;  /* light_shadow_set_constants sets the projection mode. */
+    byte shadow_border_mode;  /* of light_shadow_set_constants; nothing reads it */
     byte unknown184[0x485a60 - 0x485a48];
     long bitmap_index;
     long secondary_color_mode;

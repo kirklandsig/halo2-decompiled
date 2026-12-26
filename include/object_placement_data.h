@@ -7,12 +7,15 @@
 #include "placement_identifier.h"
 #include "layout_checks.h"
 
+// A grenade placed in a hand can start outside the map's clusters.
+enum { k_placement_allow_no_cluster = 4 };
+
 struct s_object_placement_data
 {
 	long tag_index;
 	union
 	{
-		s_scenario_identifier_ab identifier;
+		s_placement_identifier identifier;
 		struct
 		{
 			long unique_id;

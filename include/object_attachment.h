@@ -11,21 +11,32 @@ struct s_attachment_definition
 {
 	dword group;
 	long tag_index;
-	byte unknown08[4];
+	long marker_name;
 	word tint_index;
 	byte unknown0e[2];
 	long function_name;
 	long second_function_name;
 };
 CHECK_SIZE(s_attachment_definition, 0x18);
+CHECK_OFFSET(s_attachment_definition, marker_name, 8);
 CHECK_OFFSET(s_attachment_definition, tint_index, 0xc);
 CHECK_OFFSET(s_attachment_definition, function_name, 0x10);
 CHECK_OFFSET(s_attachment_definition, second_function_name, 0x14);
 
+/* s_object_attachment_slot.kind */
+enum e_object_attachment
+{
+	_attachment_light = 0,
+	_attachment_looping_sound = 1,
+	_attachment_effect = 2,
+	_attachment_contrail = 3,
+	_attachment_beam_flare_or_liquid = 5
+};
+
 // Each slot pairs a live attachment with its kind so it can be released with the object.
 struct s_object_attachment_slot
 {
-	byte kind;
+	union { byte kind; char signed_kind; };  /* release tests for NONE */
 	byte unknown01[3];
 	long index;
 };
@@ -41,7 +52,7 @@ struct s_scenario_object_placement;
 struct s_scenario_block;
 
 /* Sets the rest flag or wakes the object and its parents. */
-void __stdcall object_set_physics_at_rest(long object_index, bool disable);
+void __stdcall object_set_physics_at_rest(long object_index, bool at_rest);
 
 /* Starts a timed blend of an object's node orientations over the given seconds and wakes the object. A
    longer blend that still runs is left alone. */
@@ -75,7 +86,8 @@ void __stdcall object_prepare_for_freeing(long object_index, bool unused);
 /* Frees an object and its children, with their widgets, attachments and physics. */
 void __stdcall object_free_with_children(long object_index, bool detach);
 
-/* Detaches an object from its parent, keeping its place in the world and the velocity of the parent. */
+/* Restore the child's world pose from its parent node. The child inherits both
+   velocities directly from the parent. */
 void __fastcall object_detach_from_parent(long object_index);
 
 /* Tests visibility for cleanup in the root's visible clusters. */
@@ -123,8 +135,8 @@ long __fastcall object_create_from_scenario(
    An object without active physics rests when its parent does, or always if it has none. */
 void __stdcall object_copy_physics_motion(long index);
 
-/* Attaches an object to a node of a parent, keeping its place in the world. It does nothing if the object
-   has a parent already, is held by another unit, or would become its own ancestor. */
+/* Keep the world pose when joining a parent. Reject an existing parent or sibling link,
+   an item carried by someone else, or a cycle in the parent chain. */
 void __stdcall object_link_to_parent_node(long parent_index, long child_index, short node);
 
 /* Attaches an object to a parent so that its marker meets the marker of the parent. Without a name for the

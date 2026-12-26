@@ -21,7 +21,7 @@ void __fastcall vector3f_limit_steepness(vector3f const *input, vector3f *output
    cloth without a material uses the default one of the globals. The two tag groups tested are those of
    the particles. */
 void __stdcall cloth_draw_pass(
-	long tag_index, long unused, long group, long variant, long pass, long index, void *context);
+	long tag_index, long unused, long group, long stage, long pass, long index, void *sort_record);
 
 void __stdcall cloth_draw_transparent_layers(void *submission);
 

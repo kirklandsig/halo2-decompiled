@@ -1,5 +1,5 @@
 /* The player data behind the online menus (src/friends_and_clan_lists.cpp): the friends list, the clan
-   members list and the tasks that fill them. All of it is one structure to match the original's code. */
+   members list and the tasks that fill them. */
 
 #ifndef FRIENDS_AND_CLAN_LISTS_H
 #define FRIENDS_AND_CLAN_LISTS_H
@@ -53,6 +53,14 @@ struct s_online_player_data_globals
 
 extern s_online_player_data_globals g_online_player_data;
 
+/* An element of clan_member_reference_data: the datum index of an entry of the clan list, so that the menu can sort
+   the references. */
+struct s_friend_player_reference
+{
+	byte unknown0[4];
+	long player_index;
+};
+
 /* the XUID of a player's clan, all zero if the clan is not known */
 struct s_friend_clan_id
 {
@@ -60,6 +68,8 @@ struct s_friend_clan_id
 	dword unknown4;
 	dword unknown8;
 };
+
+enum { k_friend_name_length = 48 };
 
 /* Both lists end with an empty entry whose ID is zero. The menu shows the gamertag and may add a clan
    name or rank. status_flags combines the flags from online_friend_state_get_flags and online presence
@@ -98,7 +108,7 @@ struct s_friend
 	XNKID session_id;
 	DWORD title_id;
 	s_friend_clan_id clan_id;
-	word name[48];
+	word name[k_friend_name_length];
 	byte state_data_size;
 	byte state_data[4];
 	byte unknowna1[0xa4 - 0xa1];
@@ -128,7 +138,7 @@ bool __fastcall friends_list_is_ready();
 bool __fastcall clan_members_list_is_ready();
 
 /* Copies the cached clan record if valid. Otherwise it clears the output and returns false. */
-bool __fastcall local_clan_get(s_local_clan_info *request);
+bool __fastcall local_clan_get(s_local_clan_info *clan);
 
 bool __fastcall friends_list_contains(XUID const *xuid);
 

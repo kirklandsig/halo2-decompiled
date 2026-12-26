@@ -1,6 +1,11 @@
 // @flags /O2 /GL-
 // The multiray agent returns all active contact IDs to the contact manager before deleting itself.
 
+enum
+{
+	k_destructor_free_memory_flag = 1
+};
+
 class c_havok_multiray_cleanup_owner
 {
 public:
@@ -30,5 +35,5 @@ void c_havok_multiray_cleanup_view::havok_multiray_convex_agent_cleanup()
 			owner->release_id(entry->id);
 		}
 	}
-	slot0(1);
+	slot0(k_destructor_free_memory_flag);
 }

@@ -3,6 +3,36 @@
 #ifndef SIMULATION_ITEM_EVENTS_H
 #define SIMULATION_ITEM_EVENTS_H
 
+#include "base_definitions.h"
+#include "layout_checks.h"
+
+enum { k_material_effect_flag = 4 };
+
+// The host checks the revision and both inventory slots before allowing a pickup.
+struct s_weapon_pickup_payload
+{
+	union
+	{
+		long weapon_set;
+		struct
+		{
+			short weapon_set_revision;
+			char primary_weapon_slot;
+			char secondary_weapon_slot;
+		};
+	};
+	long pickup_mode;
+};
+CHECK_OFFSET(s_weapon_pickup_payload, pickup_mode, 4);
+
+// Dropping and putting away both identify the weapon by hand, slot and definition.
+struct s_weapon_drop_payload
+{
+	short hand;
+	short inventory_slot_index;
+	long definition_index;
+};
+
 class c_item_type;
 class c_projectile_type;
 class c_projectile_attached_event;

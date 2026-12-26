@@ -5,18 +5,24 @@
 #include "base_definitions.h"
 #include "player_model_names.h"
 
-/* Returns the string id of the name of model 0 or 1, or NONE for any other. */
+enum
+{
+	k_first_profile_model_name = 0x70002ff,
+	k_second_profile_model_name = 0x8000300
+};
+
+// Profiles can store other model indices, but only the two previews have menu labels.
 // @retail 0x2365e0
 long player_model_get_string_id(long model)
 {
 	long result = NONE;
 	switch (model)
 	{
-	case 0:
-		result = 0x70002ff;
+	case _profile_model_first:
+		result = k_first_profile_model_name;
 		break;
-	case 1:
-		result = 0x8000300;
+	case _profile_model_second:
+		result = k_second_profile_model_name;
 		break;
 	}
 	return result;

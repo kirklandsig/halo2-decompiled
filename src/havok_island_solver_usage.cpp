@@ -4,9 +4,9 @@
 
 #include "havok_simulation_island.h"
 
-inline long havok_island_usage_maximum(long a, long b)
+inline long havok_island_usage_maximum(long first, long second)
 {
-	return a > b ? a : b;
+	return first > second ? first : second;
 }
 
 // @retail 0x315f60

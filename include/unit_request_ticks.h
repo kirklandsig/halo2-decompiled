@@ -55,7 +55,7 @@ enum e_grenade_throw_state
 struct s_unit_actions
 {
 	long flags; /* hurried exit and death on ejection */
-	dword active[(k_unit_request_count + 31) / 32]; /* a bit for each request type under way */
+	dword active[(k_unit_request_count + k_unit_request_bit_mask) / k_unit_requests_per_word];
 	union
 	{
 		byte grenade_state;
@@ -73,7 +73,7 @@ struct s_unit_actions
 	short revival_hold_ticks;
 	vector3f leap_target;
 	long melee_name;
-	byte melee_flags;
+	byte suppress_melee_hit_damage; // A replicated strike still plays its impact.
 	char melee_damage_scale; /* read unsigned, 0xff for the full scale */
 	char melee_counter; /* since the attack began */
 	char melee_damage_ticks; /* when the blow falls, or NONE */
@@ -90,6 +90,7 @@ struct s_unit_actions
 CHECK_SIZE(s_unit_actions, 0x44);
 CHECK_OFFSET(s_unit_actions, active, 4);
 CHECK_OFFSET(s_unit_actions, grenade_state, 0xc);
+CHECK_OFFSET(s_unit_actions, suppress_melee_hit_damage, 0x30);
 CHECK_OFFSET(s_unit_actions, pose_mode, 0x36);
 
 #define UNIT_ACTIONS_GET(unit) ((s_unit_actions *)((byte *)(unit) + (unit)->actions_offset))

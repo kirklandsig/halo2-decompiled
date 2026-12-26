@@ -6,5 +6,5 @@
 // @retail 0x318950
 void __cdecl havok_contact_manager_free(c_havok_reference_base *object)
 {
-	g_havok_block_allocator->release_block(object,object->memory_size,0x1d);
+	g_havok_block_allocator->release_block(object, object->memory_size, 0x1d);
 }

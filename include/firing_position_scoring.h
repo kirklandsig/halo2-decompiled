@@ -7,11 +7,12 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
+#include "layout_checks.h"
 
 /* A firing position, which starts with its point. s_firing_position_definition_view explains the flags. */
 struct s_firing_position_source_record
 {
-	byte unknown00[0xc];
+	point3f position;
 	short output_index;
 	union
 	{
@@ -26,6 +27,8 @@ struct s_firing_position_source_record
 	short cluster_index;
 	long sector_index;
 };
+CHECK_OFFSET(s_firing_position_source_record, position, 0);
+CHECK_OFFSET(s_firing_position_source_record, output_index, 0xc);
 
 /* The candidate stores these measurements after its visibility rating. */
 struct s_firing_position_geometry
@@ -164,7 +167,17 @@ struct s_firing_position_search_context
 		point3f point;
 		vector3f direction;
 	} lines[0x20];
-	byte weapon_aim_offset[0x60c - 0x5fc];
+	// firing_position_search_prepare writes the first byte and copies the offset from the weapon.
+	union
+	{
+		byte weapon_aim_offset[0x60c - 0x5fc];
+		struct
+		{
+			byte has_weapon_aim_offset;
+			byte unknown5fd[3];
+			vector3f aim_offset;
+		};
+	};
 	byte flight_origin[0x618 - 0x60c];
 	bool has_point;
 	byte unknown619[3];
@@ -196,25 +209,36 @@ struct s_firing_position_search_context
 	byte unknown69c[0x6a0 - 0x69c];
 	long flight_point_cache;
 };
+CHECK_OFFSET(s_firing_position_search_context, has_weapon_aim_offset, 0x5fc);
+CHECK_OFFSET(s_firing_position_search_context, aim_offset, 0x600);
+CHECK_OFFSET(s_firing_position_search_context, flight_origin, 0x60c);
 
-struct firing_position_post_evaluator;
+/* With a candidate, a rule returns whether it remains valid. Without one, the rule adds
+   its maximum bonus to remaining_score_bonus or returns false to prevent an early stop. */
+typedef bool (__stdcall *firing_position_evaluate_proc)(long, s_firing_position_search_context *, s_firing_position_candidate *);
+
+struct firing_position_post_evaluator
+{
+	short flags;
+	firing_position_evaluate_proc proc;
+};
 
 /* Hashes a reference for g_firing_position_owners: four times its low byte, which fits the 0x400 buckets. */
 long __stdcall firing_position_hash_owner_key(long key);
 
-bool __stdcall firing_position_is_same_key(long a, long b);
+bool __stdcall firing_position_is_same_key(long first_key, long second_key);
 
 /* Applies the first table of rules to the candidate array. */
 void __fastcall firing_position_score_candidates(
-	long actor_index, short candidate_count, s_firing_position_search_context *context, s_firing_position_candidate *position);
+	long actor_index, short candidate_count, s_firing_position_search_context *context, s_firing_position_candidate *positions);
 
 /* Applies the second table to one candidate until a rule rejects it. */
 bool __fastcall firing_position_finalize_candidate(
 	long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position);
 
-/* The order for sorting: true when candidate a comes after b. Valid ones come first, then those without a
-   flag, then those with the higher score. a and b are indices in g_firing_position_candidate_table. */
-bool __stdcall firing_position_is_ranked_lower(long a, long b, void *unused);
+/* Valid candidates come first, then unflagged ones, then higher scores.
+   Both indices refer to g_firing_position_candidate_table. */
+bool __stdcall firing_position_is_ranked_lower(long first_index, long second_index, void *unused);
 
 /* Rates the view from the candidate to the target. */
 void __stdcall firing_position_classify_visibility(

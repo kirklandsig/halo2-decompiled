@@ -5,18 +5,31 @@
 
 #include "base_definitions.h"
 #include "game_havok_memory.h"
-#include "havok_memory_pools.h"
+#include "layout_checks.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* Whether the address lies in the block, its end included: pinning it to the bounds leaves it unchanged.
-   The memory of the main pool starts 0x4340 bytes behind the pool and ends at 0xf0340; that of the start-up
-   buffer goes from 0x30 to 0x15030. */
+// The runtime allocator skips the reserved prefix of its page array. The startup buffer
+// follows the fixed allocator in the same allocation.
+enum
+{
+	_havok_memory_phase_startup = 1,
+	k_pool_pages_start_offset = 0x4010,
+	k_runtime_pool_start = offsetof(c_havok_page_pool_allocator, pages) + k_pool_pages_start_offset,
+	k_runtime_pool_end = offsetof(c_havok_page_pool_allocator, page_count),
+	k_startup_pool_start = sizeof(c_havok_fixed_memory_base),
+	k_startup_pool_end = k_startup_pool_start + sizeof(s_havok_fixed_storage)
+};
+
+CHECK_LAYOUT(k_runtime_pool_start == 0x4340 && k_runtime_pool_end == 0xf0340);
+CHECK_LAYOUT(k_startup_pool_start == 0x30 && k_startup_pool_end == 0x15030);
+
+// Clamping leaves addresses at both endpoints inside the pool.
 #define ADDRESS_IN_BLOCK(address, start, end) (PIN((long)(address), (long)(start), (long)(end)) == (long)(address))
 
 // @retail 0x1470f0 deleting c_game_havok_memory
 
-// The three allocation methods use the same pool order. In phase 1 a failed request returns
+// The three allocation methods use the same pool order. During startup a failed request returns
 // immediately, even if another pool has space.
 // @retail 0x147110
 void *c_game_havok_memory::allocate(long size, long memory_class)
@@ -25,7 +38,7 @@ void *c_game_havok_memory::allocate(long size, long memory_class)
 
 	switch (g_havok_memory_phase)
 	{
-	case 1:
+	case _havok_memory_phase_startup:
 		return g_havok_startup_pool->allocate(size, memory_class);
 	}
 	result = g_havok_runtime_pool->allocate(size, memory_class);
@@ -47,15 +60,18 @@ void c_game_havok_memory::deallocate(void *address)
 {
 	if (address)
 	{
-		if (ADDRESS_IN_BLOCK(address, (byte *)g_havok_runtime_pool + 0x4340, (byte *)g_havok_runtime_pool + 0xf0340))
+		if (ADDRESS_IN_BLOCK(address, (byte *)g_havok_runtime_pool + (long)k_runtime_pool_start,
+			(byte *)g_havok_runtime_pool + (long)k_runtime_pool_end))
 		{
 			g_havok_runtime_pool->deallocate(address);
 		}
-		else if (ADDRESS_IN_BLOCK(address, (byte *)g_havok_startup_pool + 0x30, (byte *)g_havok_startup_pool + 0x15030))
+		else if (ADDRESS_IN_BLOCK(address, (byte *)g_havok_startup_pool + (long)k_startup_pool_start,
+			(byte *)g_havok_startup_pool + (long)k_startup_pool_end))
 		{
 			g_havok_startup_pool->deallocate(address);
 		}
-		else if (ADDRESS_IN_BLOCK(address, g_havok_scratch_pool->m_buffer, (byte *)g_havok_scratch_pool->m_buffer + g_havok_scratch_pool->m_size))
+		else if (ADDRESS_IN_BLOCK(address, g_havok_scratch_pool->m_buffer,
+			(byte *)g_havok_scratch_pool->m_buffer + g_havok_scratch_pool->m_size))
 		{
 			g_havok_scratch_pool->deallocate(address);
 		}
@@ -73,7 +89,7 @@ void *c_game_havok_memory::allocate_aligned(long alignment, long size, long memo
 
 	switch (g_havok_memory_phase)
 	{
-	case 1:
+	case _havok_memory_phase_startup:
 		return g_havok_startup_pool->allocate_aligned(alignment, size, memory_class);
 	}
 	result = g_havok_runtime_pool->allocate_aligned(alignment, size, memory_class);
@@ -93,15 +109,18 @@ void c_game_havok_memory::deallocate_aligned(void *address)
 {
 	if (address)
 	{
-		if (ADDRESS_IN_BLOCK(address, (byte *)g_havok_runtime_pool + 0x4340, (byte *)g_havok_runtime_pool + 0xf0340))
+		if (ADDRESS_IN_BLOCK(address, (byte *)g_havok_runtime_pool + (long)k_runtime_pool_start,
+			(byte *)g_havok_runtime_pool + (long)k_runtime_pool_end))
 		{
 			g_havok_runtime_pool->deallocate_aligned(address);
 		}
-		else if (ADDRESS_IN_BLOCK(address, (byte *)g_havok_startup_pool + 0x30, (byte *)g_havok_startup_pool + 0x15030))
+		else if (ADDRESS_IN_BLOCK(address, (byte *)g_havok_startup_pool + (long)k_startup_pool_start,
+			(byte *)g_havok_startup_pool + (long)k_startup_pool_end))
 		{
 			g_havok_startup_pool->deallocate_aligned(address);
 		}
-		else if (ADDRESS_IN_BLOCK(address, g_havok_scratch_pool->m_buffer, (byte *)g_havok_scratch_pool->m_buffer + g_havok_scratch_pool->m_size))
+		else if (ADDRESS_IN_BLOCK(address, g_havok_scratch_pool->m_buffer,
+			(byte *)g_havok_scratch_pool->m_buffer + g_havok_scratch_pool->m_size))
 		{
 			g_havok_scratch_pool->deallocate_aligned(address);
 		}
@@ -119,7 +138,7 @@ void *c_game_havok_memory::allocate_block(long size, long memory_class)
 
 	switch (g_havok_memory_phase)
 	{
-	case 1:
+	case _havok_memory_phase_startup:
 		return g_havok_startup_pool->allocate_block(size, memory_class);
 	}
 	result = g_havok_runtime_pool->allocate_block(size, memory_class);
@@ -139,15 +158,18 @@ void c_game_havok_memory::release_block(void *address, long size, long memory_cl
 {
 	if (address)
 	{
-		if (ADDRESS_IN_BLOCK(address, (byte *)g_havok_runtime_pool + 0x4340, (byte *)g_havok_runtime_pool + 0xf0340))
+		if (ADDRESS_IN_BLOCK(address, (byte *)g_havok_runtime_pool + (long)k_runtime_pool_start,
+			(byte *)g_havok_runtime_pool + (long)k_runtime_pool_end))
 		{
 			g_havok_runtime_pool->release_block(address, size, memory_class);
 		}
-		else if (ADDRESS_IN_BLOCK(address, (byte *)g_havok_startup_pool + 0x30, (byte *)g_havok_startup_pool + 0x15030))
+		else if (ADDRESS_IN_BLOCK(address, (byte *)g_havok_startup_pool + (long)k_startup_pool_start,
+			(byte *)g_havok_startup_pool + (long)k_startup_pool_end))
 		{
 			g_havok_startup_pool->release_block(address, size, memory_class);
 		}
-		else if (ADDRESS_IN_BLOCK(address, g_havok_scratch_pool->m_buffer, (byte *)g_havok_scratch_pool->m_buffer + g_havok_scratch_pool->m_size))
+		else if (ADDRESS_IN_BLOCK(address, g_havok_scratch_pool->m_buffer,
+			(byte *)g_havok_scratch_pool->m_buffer + g_havok_scratch_pool->m_size))
 		{
 			g_havok_scratch_pool->release_block(address, size, memory_class);
 		}

@@ -4,14 +4,28 @@
 // storage that the array must leave in place.
 #include "havok_referenced_objects.h"
 
+#define k_havok_array_unowned_flag 0x80000000
+#define k_havok_array_capacity_mask 0x7fffffff
+
+enum
+{
+	_havok_allocation_tag_array = 0x12
+};
+
+enum
+{
+	k_havok_hull_face_size = 0x50,
+	k_havok_hull_vertex_size = 0x20
+};
+
 struct s_havok_hull_face_storage
 {
-	char bytes[0x50];
+	char bytes[k_havok_hull_face_size];
 };
 
 struct s_havok_hull_vertex_storage
 {
-	char bytes[0x20];
+	char bytes[k_havok_hull_vertex_size];
 };
 
 struct s_havok_hull_pointer_storage
@@ -22,9 +36,9 @@ struct s_havok_hull_pointer_storage
 
 	~s_havok_hull_pointer_storage()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
 		}
 	}
 };
@@ -37,10 +51,10 @@ struct s_havok_hull_face_allocation
 
 	~s_havok_hull_face_allocation()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			void *block = data;
-			g_havok_block_allocator->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_hull_face_storage), 0x12);
+			g_havok_block_allocator->release_block(block, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_hull_face_storage), _havok_allocation_tag_array);
 		}
 	}
 };
@@ -55,10 +69,10 @@ struct s_havok_hull_vertex_allocation
 
 	~s_havok_hull_vertex_allocation()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			void *block = data;
-			g_havok_block_allocator->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_hull_vertex_storage), 0x12);
+			g_havok_block_allocator->release_block(block, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_hull_vertex_storage), _havok_allocation_tag_array);
 		}
 	}
 };

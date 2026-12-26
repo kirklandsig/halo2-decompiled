@@ -7,7 +7,6 @@ class c_session_lobby_screen;
 class c_ui_widget;
 class c_ui_screen;
 struct s_screen_parameters;
-struct s_session_flags_view;
 struct s_game_variant;
 
 /* Only the leader sees Start and Settings. They regain focus when the leader is also the host, no local
@@ -19,7 +18,7 @@ c_ui_screen *__stdcall matchmaking_screen_load(s_screen_parameters *parameters);
 bool __stdcall dialog_callback_accept(long controller);
 c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_parameters *parameters);
 
-/* The leader's editing flag stays set until the last screen in channel 3, window 4 closes. */
+/* The leader's editing flag stays set until the last screen in the shared submenu window closes. */
 void __fastcall session_lobby_clear_leader_in_settings(void);
 
 /* The lobby needs both a map and variant data. If the map has no campaign ID, the variant must specify a
@@ -47,7 +46,7 @@ void __fastcall session_lobby_screen_update_map_image(c_ui_widget *screen);
 /* A local player's pending team choice overrides the party's team and adds a team name to the row. The
    lobby hides all unused slots, including their voice icons. */
 void __fastcall session_lobby_screen_update_player_list(
-	c_session_lobby_screen *screen, long valid, s_session_flags_view *session, long *players,
+	c_session_lobby_screen *screen, long lobby_mode, s_game_variant *variant, long *players,
 	long *local_list, long count);
 
 /* The lobby shows the variant's game type icon and up to five settings. */

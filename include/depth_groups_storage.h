@@ -9,22 +9,31 @@
 #include "real_math_types.h"
 #include "material_records_storage.h"
 
-/* projected_rectangle holds screen bounds as a box2f. A type 1 group starts a draw item that can include
-   unused groups of any type whose bounds overlap none already selected. Type 3 groups also have a separate
-   pass that queues them individually. */
-struct s_transparent_depth_group
+/* What the objects of a depth group need. s_bit_vector_pool::submit_object_with_children
+   (src/visible_object_submit.cpp) opens the groups. */
+enum e_depth_group_type
 {
-    real depth;
-    point3f position;
-    byte projected_rectangle[0x10];
-    long type;
+	_depth_group_camouflage = 1,  /* drawn over a copy of the screen, several groups at once */
+	_depth_group_overlay = 3,  /* with an overlay from a function of the object, one by one */
 };
 
-/* The 32 groups and the number in use, which follows them directly. */
+/* projected_rectangle holds screen bounds as a box2f. A group for camouflage starts a draw item that can
+   include unused groups of any type whose bounds overlap none already selected. */
+struct s_transparent_depth_group
+{
+	real depth;
+	point3f position;
+	byte projected_rectangle[0x10];
+	long type;  /* e_depth_group_type */
+};
+
+enum { k_depth_group_limit = 32 };
+
+/* The groups and the number in use, which follows them directly. */
 struct s_depth_groups_storage
 {
-    s_transparent_depth_group entries[32];
-    long count;
+	s_transparent_depth_group entries[k_depth_group_limit];
+	long count;
 };
 
 /* They are the last part of the material records, which s_visible_geometry_globals calls entries. */
@@ -32,6 +41,6 @@ struct s_depth_groups_storage
 CHECK_SIZE(s_transparent_depth_group, 0x24);
 CHECK_OFFSET(s_depth_groups_storage, count, 0x480);
 CHECK_LAYOUT(offsetof(s_visible_geometry_globals, entries) == 0x4c152c - 0x4c0b78 &&
-    offsetof(s_visible_geometry_globals, entry_count) == 0x4c19ac - 0x4c0b78);
+	offsetof(s_visible_geometry_globals, entry_count) == 0x4c19ac - 0x4c0b78);
 
 #endif

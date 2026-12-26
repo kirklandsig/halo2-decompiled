@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Gives an object new velocities in the game and in the physics, and wakes it when it has to move.
 
-#include "globals.h"
+#include "base_definitions.h"
 #include "real_math_types.h"
 #include "object_velocity_change.h"
 #include "object_transforms.h"
@@ -14,15 +14,20 @@
 // The physics call activates bodies in the world even at zero speed. If either supplied vector has length
 // over 0.01 (squared length over 0.0001), the game also wakes the object and its parents for a late update.
 // @retail 0xb77d0
-void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity)
+void __stdcall object_change_velocities_and_wake(
+	long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity)
 {
-    object_store_velocities(object_index, linear_velocity, angular_velocity, false);
-    havok_object_set_velocity(object_index, (void *)linear_velocity, (void *)angular_velocity, 1);
-    if ((linear_velocity && linear_velocity->i * linear_velocity->i + linear_velocity->j * linear_velocity->j + linear_velocity->k * linear_velocity->k > 0.0001f) ||
-        (angular_velocity && angular_velocity->i * angular_velocity->i + angular_velocity->j * angular_velocity->j + angular_velocity->k * angular_velocity->k > 0.0001f))
-    {
-        object_set_physics_at_rest(object_index, false);
-        object_wake_with_parents(object_index);
-        object_request_late_update(object_index);
-    }
+	object_store_velocities(object_index, linear_velocity, angular_velocity, false);
+	havok_object_set_velocity(object_index, (void *)linear_velocity, (void *)angular_velocity, true);
+	if ((linear_velocity &&
+			linear_velocity->i * linear_velocity->i + linear_velocity->j * linear_velocity->j +
+			linear_velocity->k * linear_velocity->k > k_object_wake_speed_squared) ||
+		(angular_velocity &&
+			angular_velocity->i * angular_velocity->i + angular_velocity->j * angular_velocity->j +
+			angular_velocity->k * angular_velocity->k > k_object_wake_speed_squared))
+	{
+		object_set_physics_at_rest(object_index, false);
+		object_wake_with_parents(object_index);
+		object_request_late_update(object_index);
+	}
 }

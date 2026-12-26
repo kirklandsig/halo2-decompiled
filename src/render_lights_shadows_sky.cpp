@@ -3,6 +3,7 @@
    lens flares, small placed models and the screen transition. Helpers choose detail levels and fades
    and unpack colors, directions and vertex formats. */
 
+#include "render_modes_storage.h"
 #include "tag_groups.h"
 #include "angles.h"
 #include "collision_flags.h"
@@ -21,6 +22,8 @@
 #include "material_records_storage.h"
 #include "render_source_storage.h"
 #include "visibility_storage.h"
+#include "visible_clusters.h"
+#include "lightmap_object_lookup.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
 #include "reset_storage.h"
@@ -44,6 +47,14 @@
 #include <xtl.h>
 #include "crc.h"
 #include "visibility_slot.h"
+#include "geometry_materials.h"
+#include "shader_pass_records.h"
+#include "screen_quad_parameters.h"
+#include "depth_parameters_storage.h"
+#include "vertex_inputs.h"
+#include "unit_record.h"
+#include "structure_geometry.h"
+#include "lens_flares.h"
 #include "geometry_cache.h"
 #include "render_pass_states.h"
 #include "normalize3d.h"
@@ -66,6 +77,7 @@
 #include "render_model_nodes_and_permutations.h"
 #include "render_device.h"
 #include "render_lights_shadows_sky.h"
+#include "scenario_skies.h"
 #include "shader_pass_parameters.h"
 #include "render_filters_and_visibility.h"
 #include "character_physics_walking.h"
@@ -81,6 +93,7 @@
 #include "object_base_type.h"
 #include "object_widgets.h"
 #include "render_queue.h"
+#include "decal_records.h"
 #include "frustum_set.h"
 #include "real_math_types.h"
 #include "visibility_query.h"
@@ -89,7 +102,6 @@
 #include "collision_queries.h"
 #include "view_projection_and_weather.h"
 #include "render_targets.h"
-#include "object_lighting_cache.h"
 #include "clamped_arccosine.h"
 #include "visible_object_submit.h"
 #include "object_transforms.h"
@@ -104,74 +116,75 @@
 #include "local_player_lookup.h"
 #include "unit_weapon_queries.h"
 #include "render_first_person_geometry.h"
-#include "flexible_surface.h"
 #include "swarm_creature_steering.h"
 #include "visibility_object_lists.h"
+#include "object_memory_and_update.h"
+#include "collision_result.h"
 
 matrix3x3 g_camera_tumbling_axes = {
-    { 1.0f, 0.0f, 0.0f },
-    { 0.0f, 1.0f, 0.0f },
-    { 0.0f, 0.0f, 1.0f }
+	{ 1.0f, 0.0f, 0.0f },
+	{ 0.0f, 1.0f, 0.0f },
+	{ 0.0f, 0.0f, 1.0f }
 };
 
 /* Builds the rotation used to tumble the camera axes. The caller supplies a unit axis and the
    sine and cosine of the angle in radians. */
 PRIVATE inline void rotation_matrix_from_axis(matrix3x3 *matrix, vector3f const *axis, real sine, real cosine)
 {
-    vector3f axis_squares;
-    axis_squares.i = axis->i;
-    axis_squares.j = axis->j;
-    axis_squares.k = axis->k;
-    axis_squares.i *= axis_squares.i;
-    axis_squares.j *= axis_squares.j;
-    axis_squares.k *= axis_squares.k;
-    vector3f sine_axis;
-    sine_axis.i = axis->i * sine;
-    sine_axis.j = axis->j * sine;
-    sine_axis.k = axis->k * sine;
-    matrix->forward.i = (1.0f - axis_squares.i) * cosine + axis_squares.i;
-    matrix->forward.j = (1.0f - cosine) * axis->j * axis->i;
-    matrix->left.i = matrix->forward.j - sine_axis.k;
-    matrix->forward.j += sine_axis.k;
-    matrix->left.j = (1.0f - axis_squares.j) * cosine + axis_squares.j;
-    matrix->forward.k = (1.0f - cosine) * axis->k * axis->i;
-    matrix->up.i = matrix->forward.k + sine_axis.j;
-    matrix->forward.k -= sine_axis.j;
-    matrix->up.k = (1.0f - axis_squares.k) * cosine + axis_squares.k;
-    matrix->left.k = 1.0f - cosine;
-    matrix->left.k *= axis->k;
-    matrix->left.k *= axis->j;
-    matrix->up.j = matrix->left.k - sine_axis.i;
-    matrix->left.k += sine_axis.i;
+	vector3f axis_squares;
+	axis_squares.i = axis->i;
+	axis_squares.j = axis->j;
+	axis_squares.k = axis->k;
+	axis_squares.i *= axis_squares.i;
+	axis_squares.j *= axis_squares.j;
+	axis_squares.k *= axis_squares.k;
+	vector3f sine_axis;
+	sine_axis.i = axis->i * sine;
+	sine_axis.j = axis->j * sine;
+	sine_axis.k = axis->k * sine;
+	matrix->forward.i = (1.0f - axis_squares.i) * cosine + axis_squares.i;
+	matrix->forward.j = (1.0f - cosine) * axis->j * axis->i;
+	matrix->left.i = matrix->forward.j - sine_axis.k;
+	matrix->forward.j += sine_axis.k;
+	matrix->left.j = (1.0f - axis_squares.j) * cosine + axis_squares.j;
+	matrix->forward.k = (1.0f - cosine) * axis->k * axis->i;
+	matrix->up.i = matrix->forward.k + sine_axis.j;
+	matrix->forward.k -= sine_axis.j;
+	matrix->up.k = (1.0f - axis_squares.k) * cosine + axis_squares.k;
+	matrix->left.k = 1.0f - cosine;
+	matrix->left.k *= axis->k;
+	matrix->left.k *= axis->j;
+	matrix->up.j = matrix->left.k - sine_axis.i;
+	matrix->left.k += sine_axis.i;
 }
 
 PRIVATE inline void rotation_from_axis(transform4x3f *matrix, vector3f const *axis, real sine, real cosine)
 {
-    matrix->scale = 1.0f;
-    rotation_matrix_from_axis(&matrix->rotation, axis, sine, cosine);
-    matrix->position.z = 0.0f;
-    matrix->position.y = 0.0f;
-    matrix->position.x = 0.0f;
+	matrix->scale = 1.0f;
+	rotation_matrix_from_axis(&matrix->rotation, axis, sine, cosine);
+	matrix->position.z = 0.0f;
+	matrix->position.y = 0.0f;
+	matrix->position.x = 0.0f;
 }
 
 /* Saves the input components so the camera can rotate each axis in place. */
 PRIVATE inline void rotate_axis_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *result)
 {
-    real x = vector->i;
-    real y = vector->j;
-    real z = vector->k;
-    real i = matrix->up.i * z;
-    i += matrix->left.i * y;
-    i += matrix->forward.i * x;
-    result->i = i;
-    real j = matrix->up.j * z;
-    j += matrix->left.j * y;
-    j += matrix->forward.j * x;
-    result->j = j;
-    real k = matrix->up.k * z;
-    k += matrix->left.k * y;
-    k += matrix->forward.k * x;
-    result->k = k;
+	real x = vector->i;
+	real y = vector->j;
+	real z = vector->k;
+	real i = matrix->up.i * z;
+	i += matrix->left.i * y;
+	i += matrix->forward.i * x;
+	result->i = i;
+	real j = matrix->up.j * z;
+	j += matrix->left.j * y;
+	j += matrix->forward.j * x;
+	result->j = j;
+	real k = matrix->up.k * z;
+	k += matrix->left.k * y;
+	k += matrix->forward.k * x;
+	result->k = k;
 }
 
 /* Turns g_camera_tumbling_axes about the camera's forward axis by 0.5 radians and about its up axis by 0.3
@@ -179,24 +192,26 @@ PRIVATE inline void rotate_axis_vector(transform4x3f const *matrix, vector3f con
 // @retail 0x39e50
 void __stdcall camera_tumbling_axes_update(real step)
 {
-    transform4x3f first, second;
-    real forward_angle = step * 0.5f;
-    real up_angle = step * 0.3f;
-    real forward_sine = sin(forward_angle);
-    real forward_cosine = cos(forward_angle);
-    real up_sine = sin(up_angle);
-    real up_cosine = cos(up_angle);
-    rotation_from_axis(&first, &g_frame_storage.camera.forward, forward_sine, forward_cosine);
-    rotation_from_axis(&second, &g_frame_storage.camera.up, up_sine, up_cosine);
-    rotate_axis_vector(&first, &g_camera_tumbling_axes.forward, &g_camera_tumbling_axes.forward);
-    rotate_axis_vector(&first, &g_camera_tumbling_axes.left, &g_camera_tumbling_axes.left);
-    rotate_axis_vector(&first, &g_camera_tumbling_axes.up, &g_camera_tumbling_axes.up);
-    rotate_axis_vector(&second, &g_camera_tumbling_axes.forward, &g_camera_tumbling_axes.forward);
-    rotate_axis_vector(&second, &g_camera_tumbling_axes.left, &g_camera_tumbling_axes.left);
-    rotate_axis_vector(&second, &g_camera_tumbling_axes.up, &g_camera_tumbling_axes.up);
+	transform4x3f first, second;
+	real forward_angle = step * 0.5f;
+	real up_angle = step * 0.3f;
+	real forward_sine = sin(forward_angle);
+	real forward_cosine = cos(forward_angle);
+	real up_sine = sin(up_angle);
+	real up_cosine = cos(up_angle);
+	rotation_from_axis(&first, &g_frame_storage.camera.forward, forward_sine, forward_cosine);
+	rotation_from_axis(&second, &g_frame_storage.camera.up, up_sine, up_cosine);
+	rotate_axis_vector(&first, &g_camera_tumbling_axes.forward, &g_camera_tumbling_axes.forward);
+	rotate_axis_vector(&first, &g_camera_tumbling_axes.left, &g_camera_tumbling_axes.left);
+	rotate_axis_vector(&first, &g_camera_tumbling_axes.up, &g_camera_tumbling_axes.up);
+	rotate_axis_vector(&second, &g_camera_tumbling_axes.forward, &g_camera_tumbling_axes.forward);
+	rotate_axis_vector(&second, &g_camera_tumbling_axes.left, &g_camera_tumbling_axes.left);
+	rotate_axis_vector(&second, &g_camera_tumbling_axes.up, &g_camera_tumbling_axes.up);
 }
 
-struct s_view_frustum;
+/* A distance beyond all weather, and an angle of a quarter turn as 1 */
+#define k_weather_out_of_reach 32767.0f
+#define k_two_over_pi 0.6366197466850281f
 
 void weather_fog_layers_initialize(byte *state);
 bool weather_particles_initialize(byte *state);
@@ -205,51 +220,38 @@ bool weather_particles_initialize(byte *state);
 // @retail 0x39880
 inline void weather_definition_initialize(s_weather_groups *state)
 {
-    long i = 0;
-    if (state->large_count > 0)
-    {
-        long offset = 0;
-        do
-        {
-            weather_fog_layers_initialize(state->large_entries + offset);
-            ++i;
-            offset += 0x3a8;
-        } while (i < state->large_count);
-    }
-    i = 0;
-    if (state->count > 0)
-    {
-        long offset = 0;
-        do
-        {
-            weather_particles_initialize(state->entries + offset);
-            ++i;
-            offset += 0x8c;
-        } while (i < state->count);
-    }
+	long i = 0;
+	if (state->large_count > 0)
+	{
+		long offset = 0;
+		do
+		{
+			weather_fog_layers_initialize(state->large_entries + offset);
+			++i;
+			offset += sizeof(s_weather_layers);
+		} while (i < state->large_count);
+	}
+	i = 0;
+	if (state->count > 0)
+	{
+		long offset = 0;
+		do
+		{
+			weather_particles_initialize(state->entries + offset);
+			++i;
+			offset += sizeof(s_weather_particle_volume);
+		} while (i < state->count);
+	}
 }
 
 real g_render_detail_scale = 0.85f;
 
-struct s_curve_function_data
-{
-	long size;
-	byte *data;
-};
-
-struct s_shader_animated_parameter
-{
-	real period;
-	long input;
-	real duration;
-	s_curve_function_data function;
-};
-
-PRIVATE __forceinline real curve_endpoint(s_curve_function_data const *curve, real input)
+// Evaluates a curve that gives a number, at one end of it.
+PRIVATE __forceinline real curve_endpoint(s_function_data const *curve, real input)
 {
 	real result = tag_function_evaluate_fraction(curve, input, 0.0f);
-	s_function_header *data = (s_function_header *)curve->data;
-	if (!(data->flags & 0xf0))
+	s_function_header *data = curve->header;
+	if (!(data->flags & k_function_output_kind_mask))
 	{
 		real lower = data->minimum;
 		real upper = data->maximum;
@@ -265,29 +267,35 @@ PRIVATE __forceinline real curve_endpoint(s_curve_function_data const *curve, re
 bool shader_get_scroll_speeds(long tag, long index, real *first, real *second)
 {
 	long count = 0;
-	byte *definition = *(byte **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
+	s_material_shader_data *definition = ((s_material_shader *)g_tag_instances[tag & 0xffff].bytes)->data;
 	*first = 0.0f;
 	*second = 0.0f;
-	long selection = (*(short **)(definition + 0x60))[index * 2 + 1];
-		if (selection != NONE)
+	// The curves of the bitmap, by the second number of its pair
+	long selection = definition->bitmap_index_table[index * 2 + 1];
+	if (selection != NONE)
 	{
-		word const *range = *(word **)(definition + 0x50) + selection;
-		short const *entry = *(short **)(definition + 0x48) + (*range & 0x1ff) * 2;
-		for (long i = 0; i < (*range >> 9); entry += 2, ++i)
+		word const *range = definition->curve_ranges + selection;
+		s_shader_curve_reference const *entry = definition->curves + SHADER_RANGE_FIRST(*range);
+		for (long i = 0; i < SHADER_RANGE_COUNT(*range); entry += 1, ++i)
 		{
-			if (entry[1] == 4 || entry[1] == 5)
+			if (entry->texture_value == _shader_texture_offset_u || entry->texture_value == _shader_texture_offset_v)
 			{
-				s_shader_animated_parameter const *curve = *(s_shader_animated_parameter **)(definition + 0x40) + entry[0];
+				s_shader_animated_parameter const *curve = definition->animated_parameters + entry->parameter_index;
 				real duration = 1.0f;
-				if (curve->duration != 0.0f) duration = curve->duration;
-				s_curve_function_data const *function = &curve->function;
+				if (curve->period != 0.0f)
+					duration = curve->period;
+				s_function_data const *function = &curve->function;
 				real initial = curve_endpoint(function, 0.0f);
 				real final = curve_endpoint(function, 1.0f);
 				real slope = (final - initial) / duration;
-				switch (entry[1])
+				switch (entry->texture_value)
 				{
-				case 4: *first = slope; break;
-				case 5: *second = slope; break;
+				case _shader_texture_offset_u:
+					*first = slope;
+					break;
+				case _shader_texture_offset_v:
+					*second = slope;
+					break;
 				}
 				++count;
 			}
@@ -305,6 +313,19 @@ struct s_placement_tint_settings
 	real light_amount;
 };
 
+/* What the weather is doing (g_weather_fade_mode). The script functions that change the weather set it. */
+enum e_weather_fade_mode
+{
+	_weather_fade_none = 0,
+	_weather_fade_start = 1,
+	_weather_fade_stop = 2,
+	_weather_fade_to_target = 3,
+};
+
+/* The first word of a fade record that has been written */
+#define k_fade_record_marker 0xdeadbeef
+
+/* The state of the weather as the saved game keeps it */
 struct s_fade_record
 {
 	long state;
@@ -318,9 +339,9 @@ struct s_fade_record
 extern long g_weather_stopped, g_weather_fade_mode;
 extern real g_weather_fade_current, g_weather_fade_target, g_weather_fade_rate;
 
-// Mode 1 starts the weather and raises its strength to the target. Mode 2 fades it to zero and stops it.
-// Mode 3 follows the signed rate to the target and stops the weather if it fades down to zero.
-// The game state record is read only if marked 0xdeadbeef and updated whenever it exists.
+// Moves the strength of the weather: up to the target when it starts, down to zero when it stops, or toward a
+// target by the signed rate, which stops the weather when it reaches zero. The game state record is read only
+// if it is marked as written, and updated whenever it exists.
 // @retail 0x398d0
 inline void weather_fade_update(real seconds)
 {
@@ -330,7 +351,7 @@ inline void weather_fade_update(real seconds)
 	(void)g_weather_fade_rate;
 	(void)g_weather_fade_target;
 	s_fade_record *record = g_weather_fade_record;
-	if (record && record->marker == 0xdeadbeef)
+	if (record && record->marker == k_fade_record_marker)
 	{
 		g_weather_stopped = record->state;
 		g_weather_fade_current = record->current;
@@ -341,35 +362,35 @@ inline void weather_fade_update(real seconds)
 	if (g_weather_fade_mode)
 	switch (g_weather_fade_mode)
 	{
-	case 1:
+	case _weather_fade_start:
 		g_weather_fade_current += g_weather_fade_rate * *time_reference;
 		if (g_weather_fade_current >= g_weather_fade_target)
 		{
 			g_weather_fade_current = g_weather_fade_target;
-			g_weather_fade_mode = 0;
+			g_weather_fade_mode = _weather_fade_none;
 		}
 		g_weather_stopped = 0;
 		break;
-	case 2:
+	case _weather_fade_stop:
 		g_weather_fade_current += g_weather_fade_rate * *time_reference;
 		if (g_weather_fade_current <= 0.0f)
 		{
 			g_weather_fade_current = 0.0f;
-			g_weather_fade_mode = 0;
+			g_weather_fade_mode = _weather_fade_none;
 			g_weather_stopped = 1;
 		}
 		break;
-	case 3:
+	case _weather_fade_to_target:
 		g_weather_fade_current += g_weather_fade_rate * *time_reference;
 		if (g_weather_fade_rate > 0.0f && g_weather_fade_current >= g_weather_fade_target)
 		{
 			g_weather_fade_current = g_weather_fade_target;
-			g_weather_fade_mode = 0;
+			g_weather_fade_mode = _weather_fade_none;
 		}
 		else if (g_weather_fade_rate < 0.0f && g_weather_fade_current <= g_weather_fade_target)
 		{
 			g_weather_fade_current = g_weather_fade_target;
-			g_weather_fade_mode = 0;
+			g_weather_fade_mode = _weather_fade_none;
 			if (g_weather_fade_target == 0.0f)
 				g_weather_stopped = 1;
 		}
@@ -382,7 +403,7 @@ inline void weather_fade_update(real seconds)
 		record->target = g_weather_fade_target;
 		record->next_state = g_weather_fade_mode;
 		record->rate = g_weather_fade_rate;
-		record->marker = 0xdeadbeef;
+		record->marker = k_fade_record_marker;
 	}
 }
 
@@ -414,39 +435,31 @@ void placement_apply_tint(s_placement_tint_settings const *settings, long step, 
 void placement_get_instance_colors(s_placement_tint_settings const *settings, byte const *data, color3f *light, color3f *color)
 {
 	s_placement_tint_settings const *const *settings_reference = &settings;
-	unpack_color3f(*(dword const *)(data + 0xc), light);
-	unpack_color3f(*(dword const *)(data + 8), color);
-	placement_apply_tint(*settings_reference, (*(dword const *)data >> 13) & 7, light, color);
+	unpack_color3f(((s_placement_instance const *)data)->light, light);
+	unpack_color3f(((s_placement_instance const *)data)->color, color);
+	placement_apply_tint(*settings_reference, PLACEMENT_TINT(((s_placement_instance const *)data)->packed), light, color);
 }
 
-struct s_lens_flare_record
-{
-	long tag;
-	point3f position;
-	byte direction[3];
-	byte amount;
-	dword color;
-};
-
+// Cuts a number down to a byte, limited to its range.
 PRIVATE inline byte placement_byte(real value)
 {
 	real clamped = 0.0f > value ? 0.0f : value > 255.0f ? 255.0f : value;
 	return (byte)clamped;
 }
 
-// Packs a flare into its visibility slot. With flag 0x40 the color field holds the scale and the amount
-// byte holds alpha. Otherwise the color includes alpha and the amount byte holds the flare strength.
+// Packs a flare into its visibility slot. With k_lens_flare_stores_scale_flag the color field holds the scale
+// and the amount byte holds alpha. Otherwise the color includes alpha and the amount byte the flare strength.
 // @retail 0x2e230
 void lens_flare_record_pack(long tag, point3f const *position, vector3f const *direction,
 	color3f const *color, real alpha, real amount, real scale, s_lens_flare_record *record)
 {
-	byte *definition = g_tag_instances[tag & 0xffff].bytes;
+	s_lens_flare_definition *definition = (s_lens_flare_definition *)g_tag_instances[tag & 0xffff].bytes;
 	record->tag = tag;
 	record->position = *position;
 	record->direction[0] = placement_byte((direction->i + 1.0f) * 128.0f);
 	record->direction[1] = placement_byte((direction->j + 1.0f) * 128.0f);
 	record->direction[2] = placement_byte((direction->k + 1.0f) * 128.0f);
-	if (definition[0x28] & 0x40)
+	if (definition->flags_low & k_lens_flare_stores_scale_flag)
 	{
 		record->amount = placement_byte(alpha * 256.0f);
 		record->color = *(dword *)&scale;
@@ -458,13 +471,13 @@ void lens_flare_record_pack(long tag, point3f const *position, vector3f const *d
 	}
 }
 
-// Unpacks only the requested parts of a flare. Flag 0x40 supplies white and strength 1 in place of
-// stored values. Without that flag the scale defaults to 1.
+// Unpacks only the requested parts of a flare. With k_lens_flare_stores_scale_flag the color is white and the
+// strength 1. Without that flag the scale is 1.
 // @retail 0x2e3f0
 void lens_flare_record_unpack(s_lens_flare_record const *record, long *tag, point3f *position,
 	vector3f *direction, color3f *color, real *alpha, real *amount, real *scale)
 {
-	byte *definition = g_tag_instances[record->tag & 0xffff].bytes;
+	s_lens_flare_definition *definition = (s_lens_flare_definition *)g_tag_instances[record->tag & 0xffff].bytes;
 	if (tag)
 		*tag = record->tag;
 	if (position)
@@ -475,10 +488,10 @@ void lens_flare_record_unpack(s_lens_flare_record const *record, long *tag, poin
 		direction->j = record->direction[1] * (2.0f / 255.0f) - 1.0f;
 		direction->k = record->direction[2] * (2.0f / 255.0f) - 1.0f;
 	}
-	if (definition[0x28] & 0x40)
+	if (definition->flags_low & k_lens_flare_stores_scale_flag)
 	{
 		if (color)
-			*color = *(color3f const *)((byte const *)g_color_argb_white + 4);
+			*color = *(color3f const *)&g_color_argb_white->red;
 		if (alpha)
 			*alpha = record->amount * (1.0f / 255.0f);
 		if (amount)
@@ -504,88 +517,89 @@ bool g_render_pass_before_lights_enabled, g_render_pass_after_lights_enabled, g_
 byte g_render_placements_enabled;
 real g_render_object_screen_size_scale, g_render_split_screen_share;
 
-// Two to four views reduce detail and disable shadows, glow, placements and render modes 8 and 2.
+// Two to four views reduce detail and disable shadows, glow, placements and the two extra passes
+// around the lights.
 // @retail 0x2c490
-void render_set_split_screen_detail(long mode)
+void render_set_split_screen_detail(long view_count)
 {
-    bool enabled;
-    real value;
-    switch (mode)
-    {
-    case 2:
-        g_render_detail_scale = 0.3f;
-        g_render_split_screen_share = 0.5f;
-        value = 0.8f;
-        g_render_object_detail_level_limit = 3;
-        enabled = false;
-        g_render_split_screen_active = true;
-        break;
-    case 3:
-        g_render_detail_scale = 0.3f;
-        g_render_split_screen_share = 0.5f;
-        value = 0.8f;
-        g_render_object_detail_level_limit = 3;
-        enabled = false;
-        g_render_split_screen_active = true;
-        break;
-    case 4:
-        g_render_detail_scale = 0.25f;
-        g_render_split_screen_share = 0.25f;
-        value = 0.7f;
-        g_render_object_detail_level_limit = 2;
-        enabled = false;
-        g_render_split_screen_active = true;
-        break;
-    default:
-        g_render_detail_scale = 0.85f;
-        value = 1.0f;
-        enabled = true;
-        g_render_split_screen_active = false;
-        g_render_split_screen_share = 1.0f;
-        g_render_object_detail_level_limit = 4;
-        break;
-    }
-    g_render_shadows_enabled = enabled;
-    g_render_pass_before_lights_enabled = enabled;
-    g_render_glow_pass_enabled = enabled;
-    g_render_pass_after_lights_enabled = enabled;
-    g_render_placements_enabled = enabled;
-    g_render_object_screen_size_scale = value;
+	bool enabled;
+	real value;
+	switch (view_count)
+	{
+	case 2:
+		g_render_detail_scale = 0.3f;
+		g_render_split_screen_share = 0.5f;
+		value = 0.8f;
+		g_render_object_detail_level_limit = 3;
+		enabled = false;
+		g_render_split_screen_active = true;
+		break;
+	case 3:
+		g_render_detail_scale = 0.3f;
+		g_render_split_screen_share = 0.5f;
+		value = 0.8f;
+		g_render_object_detail_level_limit = 3;
+		enabled = false;
+		g_render_split_screen_active = true;
+		break;
+	case 4:
+		g_render_detail_scale = 0.25f;
+		g_render_split_screen_share = 0.25f;
+		value = 0.7f;
+		g_render_object_detail_level_limit = 2;
+		enabled = false;
+		g_render_split_screen_active = true;
+		break;
+	default:
+		g_render_detail_scale = 0.85f;
+		value = 1.0f;
+		enabled = true;
+		g_render_split_screen_active = false;
+		g_render_split_screen_share = 1.0f;
+		g_render_object_detail_level_limit = 4;
+		break;
+	}
+	g_render_shadows_enabled = enabled;
+	g_render_pass_before_lights_enabled = enabled;
+	g_render_glow_pass_enabled = enabled;
+	g_render_pass_after_lights_enabled = enabled;
+	g_render_placements_enabled = enabled;
+	g_render_object_screen_size_scale = value;
 }
 
+/* An object's header, with its kind (an e_object_kind) and its data */
 struct s_scalar_object_header
 {
-    byte unknown00[8];
-    byte *object;
+	byte unknown00[3];
+	byte kind;
+	byte unknown04[4];
+	byte *object;
 };
 
-// Walks up from the object to the first biped and returns its fade clamped to 0 through 1, or 0 if absent.
+// Walks up from the object to the first biped and returns the strength of its camouflage, 0 to 1, or 0 without
+// a biped.
 // @retail 0x33670
 real object_get_biped_transparency(long index)
 {
-    s_object_common_datum *object = (s_object_common_datum *)object_try_get(index, NONE);
-    real result = 0.0f;
-    while (object)
-    {
-        if (!object->object_type)
-        {
-            byte *current = ((s_scalar_object_header *)g_object_headers->data)[index & 0xffff].object;
-            result = *(real *)(current + 0x2b0);
-            result = result < 0.0f ? 0.0f : result > 1.0f ? 1.0f : result;
-            break;
-        }
-        long parent = object->parent_index;
-        if (parent == NONE)
-            break;
-        index = parent;
-        object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[index & 0xffff].object;
-    }
-    return result;
+	s_object_common_datum *object = (s_object_common_datum *)object_try_get(index, NONE);
+	real result = 0.0f;
+	while (object)
+	{
+		if (object->object_type == _object_kind_biped)
+		{
+			s_unit_record *current = (s_unit_record *)((s_scalar_object_header *)g_object_headers->data)[index & 0xffff].object;
+			result = current->camouflage_strength;
+			result = result < 0.0f ? 0.0f : result > 1.0f ? 1.0f : result;
+			break;
+		}
+		long parent = object->parent_index;
+		if (parent == NONE)
+			break;
+		index = parent;
+		object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[index & 0xffff].object;
+	}
+	return result;
 }
-
-
-
-
 
 s_filter_storage g_filter_storage = {{0, 0, 0, {0.0f}, {-1.0f}, {0.0f}}};
 struct s_transition_filter
@@ -623,24 +637,7 @@ void screen_transition_start(long index)
 	g_filter_storage.state.output.value = 0.0f;
 }
 
-
-struct s_cluster_tag_entry
-{
-	dword unknown00;
-	long tag;
-};
-
-struct s_cluster_tag_table
-{
-	byte unknown00[8];
-	long count;
-	s_cluster_tag_entry *entries;
-};
-
-
-
-/* At offset 0x20 in g_sky_render_cache, sky_model_build_nodes saves a validity flag, a count and up to
-   32 node matrices for sky_model_render. */
+/* The part of g_sky_render_cache in which sky_model_build_nodes saves the node matrices for sky_model_render */
 struct s_node_matrix_cache
 {
 	bool valid;
@@ -649,6 +646,7 @@ struct s_node_matrix_cache
 };
 extern byte g_sky_render_cache[0x6a8];
 CHECK_LAYOUT(0x20 + sizeof(s_node_matrix_cache) == 0x6a8);
+#define SKY_NODE_MATRICES (*(s_node_matrix_cache *)(g_sky_render_cache + 0x20))
 
 extern long g_render_main_target_index;
 
@@ -661,21 +659,22 @@ void sky_model_render(void)
 	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
 	{
 		long index = NONE;
-		s_cluster_tag_table *table = (s_cluster_tag_table *)g_scenario;
-		if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < table->count)
-			index = table->entries[(short)g_render_view_storage.view_context.sky_index].tag;
+		s_loaded_scenario *scenario = g_scenario;
+		if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < scenario->sky_count)
+			index = scenario->skies[(short)g_render_view_storage.view_context.sky_index].tag_index;
 		s_sky_model_view *data = 0;
-		if (index != NONE) data = (s_sky_model_view *)g_tag_instances[index & 0xffff].bytes;
+		if (index != NONE)
+			data = (s_sky_model_view *)g_tag_instances[index & 0xffff].bytes;
 		s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[data->render_model_index & 0xffff].bytes;
-		if (definition->node_count != (*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).count)
+		if (definition->node_count != SKY_NODE_MATRICES.count)
 		{
-			(*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).count = definition->node_count;
-			(*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).valid = false;
+			SKY_NODE_MATRICES.count = definition->node_count;
+			SKY_NODE_MATRICES.valid = false;
 			return;
 		}
-		if ((*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).valid)
+		if (SKY_NODE_MATRICES.valid)
 		{
-			sky_transform_matrices(g_real_math_zero_vector3d, (*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).matrices, matrices, definition->node_count);
+			sky_transform_matrices(g_real_math_zero_vector3d, SKY_NODE_MATRICES.matrices, matrices, definition->node_count);
 			surface_select_with_viewport((short)g_render_main_target_index, 0, true);
 			render_model_draw_with_nodes(data->render_model_index, matrices);
 		}
@@ -694,19 +693,19 @@ void sky_model_build_nodes(void)
 	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
 	{
 		long index = NONE;
-		s_cluster_tag_table *table = (s_cluster_tag_table *)g_scenario;
-		if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < table->count)
-			index = table->entries[(short)g_render_view_storage.view_context.sky_index].tag;
+		s_loaded_scenario *scenario = g_scenario;
+		if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < scenario->sky_count)
+			index = scenario->skies[(short)g_render_view_storage.view_context.sky_index].tag_index;
 		s_sky_model_view *data = NULL;
 		if (index != NONE)
 			data = (s_sky_model_view *)g_tag_instances[index & 0xffff].bytes;
 		s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[data->render_model_index & 0xffff].bytes;
 		scratch.count = definition->node_count;
 		render_model_get_default_orientations(definition, scratch.orientations);
-		(*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).valid = true;
-		(*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).count = definition->node_count;
+		SKY_NODE_MATRICES.valid = true;
+		SKY_NODE_MATRICES.count = definition->node_count;
 		render_model_build_node_matrices(g_real_math_forward3d, g_real_math_up3d, g_real_math_origin3d,
-			definition, (*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).matrices, scratch.orientations);
+			definition, SKY_NODE_MATRICES.matrices, scratch.orientations);
 	}
 }
 
@@ -720,9 +719,9 @@ real sky_get_scale(void)
 	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
 	{
 		long index = NONE;
-		s_cluster_tag_table *table = (s_cluster_tag_table *)g_scenario;
-		if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < table->count)
-			index = table->entries[(short)g_render_view_storage.view_context.sky_index].tag;
+		s_loaded_scenario *scenario = g_scenario;
+		if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < scenario->sky_count)
+			index = scenario->skies[(short)g_render_view_storage.view_context.sky_index].tag_index;
 		s_sky_model_view *data = 0;
 		if (index != NONE)
 			data = (s_sky_model_view *)g_tag_instances[index & 0xffff].bytes;
@@ -731,60 +730,60 @@ real sky_get_scale(void)
 	return result;
 }
 
-// Places a quad's corner, given as fractions b, inside its rectangle a (x0, x1, y0, y1) and turns the
-// distance x into two depths from 0 to 16777215: out[2] in the depth buffer's scale, out[3] as a share of the
-// far clip distance.
+// Places a quad's corner, given as fractions, inside its rectangle (x0, x1, y0, y1) and turns the distance into
+// two depths from 0 to k_maximum_depth: out[2] in the depth buffer's scale, out[3] as a share of the far clip
+// distance.
 // @retail 0x350e0
-void screen_quad_get_vertex_position(real const *a, real const *b, real *out, real x)
+void screen_quad_get_vertex_position(real const *rectangle, real const *fractions, real *out, real distance)
 {
 	real scale;
-	real v;
+	real z;
 	real w;
 
-	out[0] = (a[1] - a[0]) * b[0] + a[0];
-	out[1] = (a[3] - a[2]) * b[1] + a[2];
+	out[0] = (rectangle[1] - rectangle[0]) * fractions[0] + rectangle[0];
+	out[1] = (rectangle[3] - rectangle[2]) * fractions[1] + rectangle[2];
 
 	scale = g_render_clip_distances.hi / (g_render_clip_distances.hi - g_render_clip_distances.lo);
-	v = (scale * x - g_render_clip_distances.lo * scale) / x * 16777215.0f;
-	if (0.0f > v)
-		v = 0.0f;
-	else if (v > 16777215.0f)
-		v = 16777215.0f;
-	out[2] = v;
+	z = (scale * distance - g_render_clip_distances.lo * scale) / distance * k_maximum_depth;
+	if (0.0f > z)
+		z = 0.0f;
+	else if (z > k_maximum_depth)
+		z = k_maximum_depth;
+	out[2] = z;
 
-	w = x / g_render_clip_distances.hi * 16777215.0f;
+	w = distance / g_render_clip_distances.hi * k_maximum_depth;
 	if (0.0f > w)
 		w = 0.0f;
-	else if (w > 16777215.0f)
-		w = 16777215.0f;
+	else if (w > k_maximum_depth)
+		w = k_maximum_depth;
 	out[3] = w;
 }
 
 // Translates the pass setting stored in a shader into the number of a render mode.
 // @retail 0x35510
-long render_mode_from_shader_setting(long format)
+long render_mode_from_shader_setting(long setting)
 {
-	switch (format)
+	switch (setting)
 	{
-	case 0: return 1;
-	case 1: return 8;
-	case 2: return 7;
-	case 3: return 2;
-	case 4: return 15;
-	case 5: return 3;
-	case 12: return 5;
-	case 14: return 6;
-	case 6: return 12;
-	case 7: return 13;
-	case 18: return 14;
-	case 8: return 10;
-	case 9: return 11;
-	case 10: return 17;
-	case 11: return 16;
-	case 13: return 18;
-	case 16: return 19;
-	case 15: return 20;
-	case 17: return 21;
+	case 0: return _render_mode_offscreen;
+	case 1: return _render_mode_before_lights;
+	case 2: return _render_mode_last_before_lights;
+	case 3: return _render_mode_after_lights;
+	case 4: return _render_mode_transparent;
+	case 5: return _render_mode_lightmap;
+	case 12: return _render_mode_light_transfer;
+	case 14: return _render_mode_water;
+	case 6: return _render_mode_light_color;
+	case 7: return _render_mode_light_second_color;
+	case 18: return _render_mode_light_offscreen;
+	case 8: return _render_mode_shadow_casters;
+	case 9: return _render_mode_shadow_receivers;
+	case 10: return _render_mode_bloom_mask;
+	case 11: return _render_mode_fog;
+	case 13: return _render_mode_transparent_object;
+	case 16: return _render_mode_transparent_object_fog;
+	case 15: return _render_mode_second_before_lights;
+	case 17: return _render_mode_object_overlay;
 	default: __assume(0);
 	}
 }
@@ -792,74 +791,75 @@ long render_mode_from_shader_setting(long format)
 extern byte g_light_pass_active;
 
 // Sends the current light's constants to the vertex shader and draws the light's own shader, if any, into
-// render target 13. 0x73686164 is the tag group "shad".
+// _render_target_shader_texture.
 // @retail 0x3a550
 void light_apply_shader_constants(void)
 {
-    shader_inputs_mark_light_changed();
-    D3DDevice_SetVertexShaderConstantFast(-65, g_reset_storage.projection_constants, 9);
-    if (g_reset_storage.light_definition->shader_index != NONE && g_reset_storage.light_definition->shader_index != 0 &&
-        g_reset_storage.light_definition->shader_tag == _tag_code_shader)
-    {
-        g_light_shader_rendering = true;
-        shader_inputs_set_context(0);
-        shader_draw_to_target(g_reset_storage.light_definition->shader_index, 1, NONE, 0, 13, true);
-        g_light_shader_rendering = false;
-    }
+	shader_inputs_mark_light_changed();
+	D3DDevice_SetVertexShaderConstantFast(_vertex_constant_light, g_reset_storage.projection_constants, 9);
+	if (g_reset_storage.light_definition->shader_index != NONE && g_reset_storage.light_definition->shader_index != 0 &&
+		g_reset_storage.light_definition->shader_tag == _tag_code_shader)
+	{
+		g_light_shader_rendering = true;
+		shader_inputs_set_context(0);
+		shader_draw_to_target(g_reset_storage.light_definition->shader_index, _render_mode_offscreen, NONE, 0, _render_target_shader_texture, true);
+		g_light_shader_rendering = false;
+	}
 }
 
-// Gives the vertex declaration code of an element format.
+// Gives the vertex declaration code of an e_vertex_element_format. The first digit is the number of values, the second
+// their type.
 // @retail 0x35790
 long vertex_element_get_device_type(long format)
 {
 	switch (format)
 	{
-	case 0: return 0x12;
-	case 1: return 0x22;
-	case 2: return 0x32;
-	case 3: return 0x42;
-	case 4: return 0x14;
-	case 5: return 0x24;
-	case 6: return 0x34;
-	case 7: return 0x44;
-	case 8: return 0x15;
-	case 9: return 0x25;
-	case 10: return 0x35;
-	case 11: return 0x45;
-	case 12: return 0x11;
-	case 13: return 0x21;
-	case 14: return 0x31;
-	case 15: return 0x41;
-	case 16: return 0x16;
-	case 17: return 0x40;
+	case _vertex_element_real_1: return 0x12;
+	case _vertex_element_real_2: return 0x22;
+	case _vertex_element_real_3: return 0x32;
+	case _vertex_element_real_4: return 0x42;
+	case _vertex_element_byte_1: return 0x14;
+	case _vertex_element_byte_2: return 0x24;
+	case _vertex_element_byte_3: return 0x34;
+	case _vertex_element_byte_4: return 0x44;
+	case _vertex_element_short_1: return 0x15;
+	case _vertex_element_short_2: return 0x25;
+	case _vertex_element_short_3: return 0x35;
+	case _vertex_element_short_4: return 0x45;
+	case _vertex_element_fraction_1: return 0x11;
+	case _vertex_element_fraction_2: return 0x21;
+	case _vertex_element_fraction_3: return 0x31;
+	case _vertex_element_fraction_4: return 0x41;
+	case _vertex_element_packed_vector: return 0x16;
+	case _vertex_element_color: return 0x40;
 	default: __assume(0);
 	}
 }
 
-// Gives the size in bytes of an element format.
+// Gives the size in bytes of an e_vertex_element_format.
 // @retail 0x35850
 long vertex_element_get_size(long format)
 {
 	switch (format)
 	{
-	case 2: return 12;
-	case 3: return 16;
-	case 4: return 1;
-	case 5: return 2;
-	case 6: return 3;
-	case 10: return 6;
-	case 1: return 8;
-	case 0: return 4;
-	case 7: return 4;
-	case 8: return 2;
-	case 9: return 4;
-	case 11: return 8;
-	case 12: return 2;
-	case 13: return 4;
-	case 14: return 6;
-	case 15: return 8;
-	case 16: return 4;
-	case 17: return 4;
+	case _vertex_element_real_3: return 12;
+	case _vertex_element_real_4: return 16;
+	case _vertex_element_byte_1: return 1;
+	case _vertex_element_byte_2: return 2;
+	case _vertex_element_byte_3: return 3;
+	case _vertex_element_short_3: return 6;
+	case _vertex_element_real_2: return 8;
+	case _vertex_element_real_1: return 4;
+	case _vertex_element_byte_4: return 4;
+	case _vertex_element_short_1: return 2;
+	case _vertex_element_short_2: return 4;
+	case _vertex_element_short_4: return 8;
+	case _vertex_element_fraction_1: return 2;
+	case _vertex_element_fraction_2: return 4;
+	case _vertex_element_fraction_3: return 6;
+	case _vertex_element_fraction_4: return 8;
+	case _vertex_element_packed_vector: return 4;
+	case _vertex_element_color: return 4;
 	default: __assume(0);
 	}
 }
@@ -894,56 +894,29 @@ vector3f *placement_unpack_direction(vector3f *out, dword packed)
 	return out;
 }
 
-struct s_model_section_node_view
-{
-	byte unknown00[0x2c];
-	short rigid_node_index;
-	byte unknown2e[0x2e];
-};
-
-struct s_model_section_table_view
-{
-	byte unknown00[0x28];
-	s_model_section_node_view *sections;
-};
-
-// Gets the node that a section of a render model is bound to, or -1 without a model.
+// Gets the node that a section of a render model is bound to, or NONE without a model.
 // @retail 0x4cb80
 long render_model_section_get_node(long element_index, long tag_index)
 {
 	long result = NONE;
 	if (tag_index != NONE)
 	{
-		s_model_section_table_view *table = (s_model_section_table_view *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_render_model_tag_view *table = (s_render_model_tag_view *)g_tag_instances[tag_index & 0xffff].bytes;
 		if (table)
-			result = table->sections[element_index].rigid_node_index;
+			result = table->sections[element_index].node_index;
 	}
 	return result;
 }
 
-struct s_format_block
-{
-	byte unknown00[0xc];
-	long size;
-	byte unknown10[0xc];
-};
-
-struct s_format_block_table
-{
-	dword unknown00;
-	dword count;
-	s_format_block *blocks;
-};
-
 __declspec(noinline)
-// Tests whether the shader variant has at least one full 16-byte block of code.
+// Tells whether a vertex shader has the variant, with at least one instruction of 16 bytes.
 // @retail 0x4cbb0
 long vertex_shader_has_variant(long tag_index, dword block_index)
 {
 	if (tag_index != NONE)
 	{
-		s_format_block_table *table = (s_format_block_table *)g_tag_instances[tag_index & 0xffff].bytes;
-		if (block_index < table->count && (dword)(table->blocks[block_index].size >> 4) > 0)
+		s_shader_tag *table = (s_shader_tag *)g_tag_instances[tag_index & 0xffff].bytes;
+		if (block_index < table->entry_count && (dword)(table->entries[block_index].byte_count >> 4) > 0)
 			return 1;
 	}
 	return 0;
@@ -963,70 +936,31 @@ bool cube_is_outside_planes(plane3f const *planes, point3f const *point, real ra
 	return false;
 }
 
-struct s_primitive_header
-{
-	byte type;
-	byte unknown01[3];
-	long size;
-	long capacity;
-};
-
-struct s_primitive_storage
-{
-	dword unknown00;
-	byte *data;
-};
-
-struct s_primitive_buffer
-{
-	byte flags;
-	byte unknown01[0x33];
-	s_primitive_storage *storage;
-};
-
-struct s_primitive_group
-{
-	word unknown00;
-	word buffer_index;
-	dword unknown04;
-	word *counts;
-};
-
-struct s_primitive_definition
-{
-	byte unknown00[0x44];
-	s_primitive_buffer *buffers;
-	byte unknown48[0xc];
-	s_primitive_group *groups;
-	byte unknown58[0xc];
-	s_primitive_group *groups_alt;
-};
-
-// Gets the lightmap vertex color stream for a cluster or instance if buffer flag 2 is set.
-// Sets both size and capacity to the selected count times 4 bytes for type 0x2e or 3 bytes otherwise.
+// Finds the baked vertex colors of an instance of level geometry or, without is_instance, of a section of an object,
+// and points them at the first vertex. Returns null if the resource has none.
 // @retail 0x4dc60
-s_primitive_header *lightmap_get_vertex_color_stream(s_primitive_definition *data, long index, bool first, long element)
+s_geometry_stream *lightmap_get_vertex_color_stream(s_level_lightmap *lightmap, long index, bool is_instance, long section_index)
 {
-	s_primitive_header *result = 0;
-	s_primitive_group *group;
-	word const *count;
-	if (first)
+	s_geometry_stream *result = 0;
+	s_lightmap_vertex_run *run;
+	word const *first_vertex;
+	if (is_instance)
 	{
-		group = &data->groups[index];
-		count = group->counts;
+		run = &lightmap->instance_runs[index];
+		first_vertex = run->first_vertices;
 	}
 	else
 	{
-		group = &data->groups_alt[index];
-		count = &group->counts[element];
+		run = &lightmap->object_runs[index];
+		first_vertex = &run->first_vertices[section_index];
 	}
-	s_primitive_buffer *buffer = &data->buffers[group->buffer_index];
-	if (buffer->flags & 2)
+	s_lightmap_vertex_resource *resource = &lightmap->resources[run->resource_index];
+	if (resource->flags & k_lightmap_has_vertex_colors_flag)
 	{
-		result = (s_primitive_header *)(buffer->storage->data + 0x20);
-		long size = result->type == 0x2e ? 4 * *count : 3 * *count;
-		result->size = size;
-		result->capacity = size;
+		result = &resource->runtime->streams[1];
+		long offset = result->description.format == _vertex_layout_color ? 4 * *first_vertex : 3 * *first_vertex;
+		result->description.data_offset = offset;
+		result->description.offset = offset;
 	}
 	return result;
 }
@@ -1036,45 +970,44 @@ s_primitive_header *lightmap_get_vertex_color_stream(s_primitive_definition *dat
 // @retail 0x288e0
 real screen_transition_smooth_progress(real value)
 {
-    real change = value - g_screen_transition_progress_filter.previous.value;
-    if (0.0f > change)
-        change = 0.0f;
-    g_screen_transition_progress_filter.delta.value = g_screen_transition_progress_filter.delta.value * 0.92f + change * (1.0f - 0.92f);
-    real result = g_screen_transition_progress_filter.delta.value + g_screen_transition_progress_filter.previous.value;
-    if (value >= 0.999f)
-        return 1.0f;
-    if (0.0f > result)
-        result = 0.0f;
-    else if (result > 1.0f)
-        result = 1.0f;
-    return result;
+	real change = value - g_screen_transition_progress_filter.previous.value;
+	if (0.0f > change)
+		change = 0.0f;
+	g_screen_transition_progress_filter.delta.value = g_screen_transition_progress_filter.delta.value * 0.92f + change * (1.0f - 0.92f);
+	real result = g_screen_transition_progress_filter.delta.value + g_screen_transition_progress_filter.previous.value;
+	if (value >= 0.999f)
+		return 1.0f;
+	if (0.0f > result)
+		result = 0.0f;
+	else if (result > 1.0f)
+		result = 1.0f;
+	return result;
 }
 
 // Moves a value at random by at most the spread either way and keeps it within two limits.
 // @retail 0x36a40
 inline real real_random_step_clamped(real mean, real spread, real minimum, real maximum)
 {
-    real const *mean_reference = &mean;
-    real const *spread_reference = &spread;
-    real const *minimum_reference = &minimum;
-    dword sample = random_next(&g_random_seeds->seed);
-    real random = (real)sample * (1.0f / 65535.0f);
-    real result = (random + random - 1.0f) * *spread_reference + *mean_reference;
-    if (result < *minimum_reference)
-        return *minimum_reference;
-    if (result > maximum)
-        result = maximum;
-    return result;
+	real const *mean_reference = &mean;
+	real const *spread_reference = &spread;
+	real const *minimum_reference = &minimum;
+	dword sample = random_next(&g_random_seeds->seed);
+	real random = (real)sample * (1.0f / 65535.0f);
+	real result = (random + random - 1.0f) * *spread_reference + *mean_reference;
+	if (result < *minimum_reference)
+		return *minimum_reference;
+	if (result > maximum)
+		result = maximum;
+	return result;
 }
-
 
 real g_placement_unpack_xy_scale = 1.0f / 1023.0f;
 real g_placement_unpack_z_scale = 1.0f / 4095.0f;
 
-
+// Limits the change of a color.
 PRIVATE __forceinline real color_delta(real value, real lower, real upper)
 {
- return value < lower ? lower : value > upper ? upper : value;
+	return value < lower ? lower : value > upper ? upper : value;
 }
 
 // Limits each red, green and blue change to step before packing the color again.
@@ -1092,19 +1025,27 @@ void packed_color_approach(dword *current, dword const *target, real step)
 	*current = pack_color3f(&a);
 }
 
+/* The fields of s_fade_list_entry that decide the order */
 struct s_fade_list_sort_view
 {
 	dword unknown00[2];
-	long key;
+	long object_index;
 	dword unknown0c;
-	real depth;
+	real screen_size;
 	dword unknown14;
-	real distance;
+	real current_strength;
 	dword unknown1c[2];
 };
 
-// Sorts the inclusive range in descending order by current strength in mode 0, by object index in mode 1
-// (the root for lights), or by size on screen otherwise.
+/* What fade_list_sort_range puts first */
+enum e_fade_list_order
+{
+	_fade_list_by_strength = 0,
+	_fade_list_by_object = 1,  /* the root object for lights */
+	_fade_list_by_screen_size = 2,
+};
+
+// Sorts the inclusive range in descending order.
 // @retail 0x4b160
 void fade_list_sort_range(long first, s_fade_list_sort_view *entries, long mode, long last)
 {
@@ -1123,9 +1064,15 @@ void fade_list_sort_range(long first, s_fade_list_sort_view *entries, long mode,
 				bool swap;
 				switch (mode)
 				{
-				case 0: swap = current->distance > previous->distance; break;
-				case 1: swap = previous->key < current->key; break;
-				default: swap = current->depth > previous->depth; break;
+				case _fade_list_by_strength:
+					swap = current->current_strength > previous->current_strength;
+					break;
+				case _fade_list_by_object:
+					swap = previous->object_index < current->object_index;
+					break;
+				default:
+					swap = current->screen_size > previous->screen_size;
+					break;
 				}
 				if (swap)
 				{
@@ -1163,246 +1110,266 @@ void weather_perturb_wind(s_vector_perturbation *state)
 #include "interface_draw_inputs.h"
 real g_screen_effect_primary_weight, g_screen_effect_secondary_weight;
 
-// Selects a scalar for the shader from constants, fog layers and sheets, lighting, fades, screen effects
-// or the local player's interface. Selector 23 returns the brightness of ambient and primary light
-// clamped to [0, 1], or 1 without an object context. Selector 37 requires that context for the biped fade.
+// Gives the number that a shader can ask for as an input, by its place in s_render_reset_state.scalars: a
+// constant, or a value of the fog, the light on the object, the fades, the screen effects or the interface.
+// Input 23 is the brightness of the ambient and the primary light, limited to 1, or 1 without an object.
+// Input 37, the camouflage of a biped, needs an object.
 // @retail 0x336f0
 real shader_input_get_scalar(long selector)
 {
-    real result;
-    switch (selector)
-    {
-    case 0: result = 0.0f; break;
-    case 2: result = 0.0f; break;
-    case 13: result = 0.0f; break;
-    case 38: result = 0.0f; break;
-    case 16: result = 1.0f > g_reset_storage.shadow_opacity ? g_reset_storage.shadow_opacity : 1.0f; break;
-    case 23:
-        if (g_shader_input_context)
-        {
-            vector3f summed;
-            vector3f_add(&g_shader_input_context->ambient_color, &g_shader_input_context->primary_color, &summed);
-            real value = summed.i * 0.299f + summed.j * 0.587f + summed.k * 0.114f;
-            result = 0.0f > value ? 0.0f : value > 1.0f ? 1.0f : value;
-        }
-        else
-            result = 1.0f;
-        break;
-    case 12: result = 1.0f; break;
-    case 22: result = 1.0f; break;
-    case 17: result = g_reset_storage.shadow_opacity; break;
-    case 10: result = g_frame_storage.first_layer_amount; break;
-    case 24: result = g_frame_storage.first_layer_amount; break;
-    case 3: result = g_frame_storage.plane_amount; break;
-    case 33: result = g_frame_storage.plane_amount; break;
-    case 4: result = g_frame_storage.layers_fraction; break;
-    case 25: result = g_frame_storage.layers_fraction; break;
-    case 18: result = g_frame_storage.layers_fraction * g_frame_storage.first_layer_amount; break;
-    case 27: result = g_frame_storage.layers_fraction * g_frame_storage.first_layer_amount; break;
-    case 19: result = g_frame_storage.plane_viewer_depth * g_frame_storage.plane_amount; break;
-    case 36: result = g_frame_storage.plane_viewer_depth * g_frame_storage.plane_amount; break;
-    case 20: result = (1.0f - g_frame_storage.plane_viewer_depth) * g_frame_storage.plane_amount; break;
-    case 35: result = (1.0f - g_frame_storage.plane_viewer_depth) * g_frame_storage.plane_amount; break;
-    case 21: result = g_reset_storage.primary_light_scale; break;
-    case 26: result = (1.0f - g_frame_storage.layers_fraction) * g_frame_storage.plane_amount; break;
-    case 28: result = g_frame_storage.second_layer_amount; break;
-    case 29: result = g_frame_storage.first_layer_priority; break;
-    case 30: result = (1.0f - g_frame_storage.first_layer_priority) * g_frame_storage.second_layer_amount; break;
-    case 31: result = g_frame_storage.first_layer_priority * g_frame_storage.first_layer_amount; break;
-    case 32: result = g_frame_storage.third_layer_amount; break;
-    case 34: result = g_frame_storage.plane_viewer_depth; break;
-    case 37: result = object_get_biped_transparency(*(long *)g_shader_input_context); break;
-    case 39:
-        if (g_render_view_storage.view_context.fog_sheet_index != NONE && g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.sheet_start_distance)
-            result = 0.0f - (1.0f / (g_render_view_storage.view_context.sheet_end_distance - g_render_view_storage.view_context.sheet_start_distance)) * g_render_view_storage.view_context.sheet_start_distance;
-        else
-            result = 0.0f;
-        break;
-    case 40:
-        if (g_render_view_storage.view_context.local_user >= 0 && g_render_view_storage.view_context.local_user < 4)
-            result = g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user];
-        else
-            result = 1.0f;
-        break;
-    case 41: result = g_screen_effect_primary_weight; break;
-    case 42: result = g_screen_effect_secondary_weight; break;
-    default: __assume(0);
-    }
-    return result;
+	real result;
+	switch (selector)
+	{
+	case 0: result = 0.0f; break;
+	case 2: result = 0.0f; break;
+	case 13: result = 0.0f; break;
+	case 38: result = 0.0f; break;
+	case 16: result = 1.0f > g_reset_storage.shadow_opacity ? g_reset_storage.shadow_opacity : 1.0f; break;
+	case 23:
+		if (g_shader_input_context)
+		{
+			vector3f summed;
+			vector3f_add(&g_shader_input_context->lighting.ambient_color_vector, &g_shader_input_context->lighting.primary_color_vector, &summed);
+			real value = summed.i * 0.299f + summed.j * 0.587f + summed.k * 0.114f;
+			result = 0.0f > value ? 0.0f : value > 1.0f ? 1.0f : value;
+		}
+		else
+			result = 1.0f;
+		break;
+	case 12: result = 1.0f; break;
+	case 22: result = 1.0f; break;
+	case 17: result = g_reset_storage.shadow_opacity; break;
+	case 10: result = g_frame_storage.first_layer_amount; break;
+	case 24: result = g_frame_storage.first_layer_amount; break;
+	case 3: result = g_frame_storage.plane_amount; break;
+	case 33: result = g_frame_storage.plane_amount; break;
+	case 4: result = g_frame_storage.layers_fraction; break;
+	case 25: result = g_frame_storage.layers_fraction; break;
+	case 18: result = g_frame_storage.layers_fraction * g_frame_storage.first_layer_amount; break;
+	case 27: result = g_frame_storage.layers_fraction * g_frame_storage.first_layer_amount; break;
+	case 19: result = g_frame_storage.plane_viewer_depth * g_frame_storage.plane_amount; break;
+	case 36: result = g_frame_storage.plane_viewer_depth * g_frame_storage.plane_amount; break;
+	case 20: result = (1.0f - g_frame_storage.plane_viewer_depth) * g_frame_storage.plane_amount; break;
+	case 35: result = (1.0f - g_frame_storage.plane_viewer_depth) * g_frame_storage.plane_amount; break;
+	case 21: result = g_reset_storage.primary_light_scale; break;
+	case 26: result = (1.0f - g_frame_storage.layers_fraction) * g_frame_storage.plane_amount; break;
+	case 28: result = g_frame_storage.second_layer_amount; break;
+	case 29: result = g_frame_storage.first_layer_priority; break;
+	case 30: result = (1.0f - g_frame_storage.first_layer_priority) * g_frame_storage.second_layer_amount; break;
+	case 31: result = g_frame_storage.first_layer_priority * g_frame_storage.first_layer_amount; break;
+	case 32: result = g_frame_storage.third_layer_amount; break;
+	case 34: result = g_frame_storage.plane_viewer_depth; break;
+	case 37: result = object_get_biped_transparency(g_shader_input_context->object_index); break;
+	case 39:
+		if (g_render_view_storage.view_context.fog_sheet_index != NONE && g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.sheet_start_distance)
+			result = 0.0f - (1.0f / (g_render_view_storage.view_context.sheet_end_distance - g_render_view_storage.view_context.sheet_start_distance)) * g_render_view_storage.view_context.sheet_start_distance;
+		else
+			result = 0.0f;
+		break;
+	case 40:
+		if (g_render_view_storage.view_context.local_user >= 0 && g_render_view_storage.view_context.local_user < k_local_player_limit)
+			result = g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user];
+		else
+			result = 1.0f;
+		break;
+	case 41: result = g_screen_effect_primary_weight; break;
+	case 42: result = g_screen_effect_secondary_weight; break;
+	default: __assume(0);
+	}
+	return result;
 }
 
+/* The first fields of s_visibility_slot, which identify a visibility test */
 struct s_slot_key
 {
-    byte for_first_person;
-    long player_index, kind, owner_index, flare_index;
+	byte for_first_person;
+	long player_index, kind, owner_index, flare_index;
 };
 
-// The key identifies the owner by kind (0 object, 1 effect, 2 light, 3 sky), owner index and flare index within a view.
+// Asks for the visibility test of a lens flare, which also has the flare drawn in this view. The test belongs to
+// an owner of one kind (e_visibility_slot_kind), by the owner's index and the place of the flare in it.
 // @retail 0x2dba0
 bool lens_flare_queue_for_view(long tag, bool for_first_person, long kind, long owner_index, long flare_index, point3f const *position, vector3f const *direction, color3f const *color, real alpha, real amount, real scale)
 {
-    bool result = false;
-    if (g_render_view_storage.view_context.player_index != NONE && tag != NONE && alpha > 0.0f)
-    {
-        byte *definition = g_tag_instances[tag & 0xffff].bytes;
-        if (amount > 0.0f || !(definition[0x2a] & 1))
-        {
-            bool hidden = (for_first_person && (definition[0x28] & 8)) || (!for_first_person && (definition[0x28] & 4));
-            if (!hidden)
-            {
-                vector3f delta;
-                vector3d_from_points3d(&g_render_view_storage.camera.position, position, &delta);
-                if (*(real *)(definition + 0x18) == *(real *)(definition + 0x1c) ||
-                    *(real *)(definition + 0x1c) > dot3f(&delta, &g_render_view_storage.camera.forward))
-                {
-                    s_slot_key key;
-                    memset(&key, 0, sizeof(key));
-                    key.for_first_person = for_first_person;
-                    key.player_index = g_render_view_storage.view_context.player_index;
-                    key.kind = kind;
-                    key.owner_index = owner_index;
-                    key.flare_index = flare_index;
-                    s_lens_flare_record record;
-                    lens_flare_record_pack(tag, position, direction, color, alpha, amount, scale, &record);
-                    long index = visibility_slot_find_or_add(&key, &record, sizeof(record));
-                    if (index != NONE)
-                    {
-                        long next = NONE;
-                        if (*(short *)(definition + 0x16))
-                        {
-                            key.kind = 4;
-                            next = visibility_slot_find_or_add(&key, &record, sizeof(record));
-                        }
-                        visibility_slot_set_link(next, index);
-                        result = true;
-                    }
-                }
-            }
-        }
-    }
-    return result;
+	bool result = false;
+	if (g_render_view_storage.view_context.player_index != NONE && tag != NONE && alpha > 0.0f)
+	{
+		s_lens_flare_definition *definition = (s_lens_flare_definition *)g_tag_instances[tag & 0xffff].bytes;
+		if (amount > 0.0f || !(definition->flags_third & k_lens_flare_hidden_without_strength_flag))
+		{
+			bool hidden = (for_first_person && (definition->flags_low & k_lens_flare_hidden_in_first_person_flag)) || (!for_first_person && (definition->flags_low & k_lens_flare_hidden_in_third_person_flag));
+			if (!hidden)
+			{
+				vector3f delta;
+				vector3d_from_points3d(&g_render_view_storage.camera.position, position, &delta);
+				if (definition->near_distance == definition->far_distance ||
+					definition->far_distance > dot3f(&delta, &g_render_view_storage.camera.forward))
+				{
+					s_slot_key key;
+					memset(&key, 0, sizeof(key));
+					key.for_first_person = for_first_person;
+					key.player_index = g_render_view_storage.view_context.player_index;
+					key.kind = kind;
+					key.owner_index = owner_index;
+					key.flare_index = flare_index;
+					s_lens_flare_record record;
+					lens_flare_record_pack(tag, position, direction, color, alpha, amount, scale, &record);
+					long index = visibility_slot_find_or_add(&key, &record, sizeof(record));
+					if (index != NONE)
+					{
+						long next = NONE;
+						if (definition->second_test_halvings)
+						{
+							key.kind = _visibility_slot_second_flare_test;
+							next = visibility_slot_find_or_add(&key, &record, sizeof(record));
+						}
+						visibility_slot_set_link(next, index);
+						result = true;
+					}
+				}
+			}
+		}
+	}
+	return result;
 }
 
-// Returns object and shadow opacity in first and second, each from 0 to 255. The root's model overrides
+/* The part of a model's tag, from 0x28 on, that says how an object looks from a distance: where it fades away
+   and the farthest distance of each detail level but the best (object_choose_detail_level). The shadow goes with
+   the detail level 4 less shadow_level, and with a shadow_level of 4 or more it is there at any distance. */
+struct s_model_distance_settings
+{
+	real end_distance, start_distance;
+	byte unknown08[4];
+	real detail_distances[6];
+	word shadow_level;
+};
+CHECK_OFFSET(s_model_distance_settings, shadow_level, 0x24);
+enum
+{
+	k_model_distance_settings_offset = 0x28,
+	k_model_shadow_level_count = 4,
+	k_detail_distances_index = 3,  /* the place of detail_distances, counted in numbers */
+};
+
+// Returns the opacity of an object and of its shadow, each from 0 to 255. The root's model overrides
 // the object's fade distances when available. Shadow opacity falls over seven object radii and drops
 // to zero once the remaining fraction reaches 0.095 or less.
 // @retail 0x4baf0
-void object_get_distance_fades(long object_index, real distance, byte *first, byte *second)
+void object_get_distance_fades(long object_index, real distance, byte *object_opacity, byte *shadow_opacity)
 {
-    s_object_common_datum *object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-    bool opaque = (bool)((object->object_flags >> 19) & 1) | g_render_view_storage.uses_detail_override;
-    *first = 0;
-    *second = 0;
-    if (opaque)
-    {
-        *first = 0xff;
-        *second = 0xff;
-        return;
-    }
-    s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-    if (definition->model.tag_index != NONE)
-    {
-        byte *settings = g_tag_instances[definition->model.tag_index & 0xffff].bytes + 0x28;
-        long parent = object_get_root(object_index);
-        if (parent != object_index)
-        {
-            byte *parent_data = ((s_scalar_object_header *)g_object_headers->data)[parent & 0xffff].object;
-            s_object_definition *parent_definition = (s_object_definition *)g_tag_instances[*(long *)parent_data & 0xffff].bytes;
-            if (parent_definition->model.tag_index != NONE)
-                settings = g_tag_instances[parent_definition->model.tag_index & 0xffff].bytes + 0x28;
-        }
-        long level = 4 - *(word *)(settings + 0x24);
-        real width = object->bounds_radius * 7.0f;
-        real a = 1.0f;
-        real b = 1.0f;
-        real limit = level > 0 ? ((real *)settings)[(level > 4 ? 4 : level) + 3] : 3.402823466e38f;
-        if (distance >= limit + width)
-            a = 0.0f;
-        else if (distance > limit)
-        {
-            a = 1.0f - (distance - limit) / width;
-            if (a < 0.0f) a = 0.0f;
-            else if (a > 1.0f) a = 1.0f;
-            else if (a <= 0.095f) a = 0.0f;
-        }
-        if (*(real *)settings > 0.0f)
-        {
-            if (distance >= *(real *)settings)
-                b = 0.0f;
-            else if (distance > *(real *)(settings + 4))
-                b = 1.0f - (distance - *(real *)(settings + 4)) / (*(real *)settings - *(real *)(settings + 4));
-        }
-        *first = (byte)(b * 255.0f);
-        *second = (byte)(a * 255.0f);
-    }
+	s_object_common_datum *object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	bool opaque = (bool)((object->object_flags >> 19) & 1) | g_render_view_storage.uses_detail_override;
+	*object_opacity = 0;
+	*shadow_opacity = 0;
+	if (opaque)
+	{
+		*object_opacity = 0xff;
+		*shadow_opacity = 0xff;
+		return;
+	}
+	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	if (definition->model.tag_index != NONE)
+	{
+		s_model_distance_settings *settings = (s_model_distance_settings *)(g_tag_instances[definition->model.tag_index & 0xffff].bytes + k_model_distance_settings_offset);
+		long parent = object_get_root(object_index);
+		if (parent != object_index)
+		{
+			s_object_common_datum *parent_data = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[parent & 0xffff].object;
+			s_object_definition *parent_definition = (s_object_definition *)g_tag_instances[parent_data->definition_index & 0xffff].bytes;
+			if (parent_definition->model.tag_index != NONE)
+				settings = (s_model_distance_settings *)(g_tag_instances[parent_definition->model.tag_index & 0xffff].bytes + k_model_distance_settings_offset);
+		}
+		long level = k_model_shadow_level_count - settings->shadow_level;
+		real width = object->bounds_radius * 7.0f;
+		real shadow_fade = 1.0f;
+		real object_fade = 1.0f;
+		real limit = level > 0 ? ((real *)settings)[(level > k_model_shadow_level_count ? k_model_shadow_level_count : level) + k_detail_distances_index] : 3.402823466e38f;
+		if (distance >= limit + width)
+			shadow_fade = 0.0f;
+		else if (distance > limit)
+		{
+			shadow_fade = 1.0f - (distance - limit) / width;
+			if (shadow_fade < 0.0f)
+				shadow_fade = 0.0f;
+			else if (shadow_fade > 1.0f)
+				shadow_fade = 1.0f;
+			else if (shadow_fade <= 0.095f)
+				shadow_fade = 0.0f;
+		}
+		if (settings->end_distance > 0.0f)
+		{
+			if (distance >= settings->end_distance)
+				object_fade = 0.0f;
+			else if (distance > settings->start_distance)
+				object_fade = 1.0f - (distance - settings->start_distance) / (settings->end_distance - settings->start_distance);
+		}
+		*object_opacity = (byte)(object_fade * 255.0f);
+		*shadow_opacity = (byte)(shadow_fade * 255.0f);
+	}
 }
 
 #include <math.h>
 #include "vector_angles.h"
-#include "vector_products.h"
-#include "axis_rotation.h"
-#include "sound_playback.h"
 
 // Turns, scales and shifts matrices into the current sky's space, which partly follows the camera.
 // @retail 0x3ebd0
 bool __stdcall sky_transform_matrices(vector3f const *offset, transform4x3f const *matrices, transform4x3f *out, long count)
 {
-    bool result = false;
-    bool restore = g_havok_scratch_pool != NULL;
-    if (restore)
-        havok_overflow_pools_dispose();
-    if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
-    {
-        s_cluster_tag_table *table = (s_cluster_tag_table *)g_scenario;
-        long index = NONE;
-        if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < table->count)
-            index = table->entries[(short)g_render_view_storage.view_context.sky_index].tag;
-        s_sky_model_view *definition = NULL;
-        if (index != NONE)
-            definition = (s_sky_model_view *)g_tag_instances[index & 0xffff].bytes;
-        vector3f forward;
-        direction_from_angles(&forward, definition->yaw, 0.0f);
-        matrix3x3 axes;
-        axes.forward = forward;
-        axes.left.i = forward.k * g_real_math_up3d->j - forward.j * g_real_math_up3d->k;
-        axes.left.j = forward.i * g_real_math_up3d->k - forward.k * g_real_math_up3d->i;
-        axes.left.k = forward.j * g_real_math_up3d->i - forward.i * g_real_math_up3d->j;
-        axes.up = *g_real_math_up3d;
-        transform4x3f transform = *g_real_math_identity_matrix4x3;
-        transform.rotation = axes;
-        transform.scale = definition->scale;
-        transform.position.x = definition->camera_position_scale * g_render_view_storage.camera.position.x;
-        transform.position.y = definition->camera_position_scale * g_render_view_storage.camera.position.y;
-        transform.position.z = definition->camera_position_scale * g_render_view_storage.camera.position.z;
-        for (long i = 0; i < count; ++i)
-        {
-            memcpy(&out[i], &matrices[i], sizeof(transform4x3f));
-            vector3f_add((vector3f const *)&out[i].position, offset, (vector3f *)&out[i].position);
-            matrix4x3_concatenate(&transform, &out[i], &out[i]);
-        }
-        result = true;
-    }
-    if (restore)
-        havok_scratch_pool_initialize();
-    return result;
+	bool result = false;
+	bool restore = g_havok_scratch_pool != NULL;
+	if (restore)
+		havok_overflow_pools_dispose();
+	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
+	{
+		s_loaded_scenario *scenario = g_scenario;
+		long index = NONE;
+		if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < scenario->sky_count)
+			index = scenario->skies[(short)g_render_view_storage.view_context.sky_index].tag_index;
+		s_sky_model_view *definition = NULL;
+		if (index != NONE)
+			definition = (s_sky_model_view *)g_tag_instances[index & 0xffff].bytes;
+		vector3f forward;
+		direction_from_angles(&forward, definition->yaw, 0.0f);
+		matrix3x3 axes;
+		axes.forward = forward;
+		axes.left.i = forward.k * g_real_math_up3d->j - forward.j * g_real_math_up3d->k;
+		axes.left.j = forward.i * g_real_math_up3d->k - forward.k * g_real_math_up3d->i;
+		axes.left.k = forward.j * g_real_math_up3d->i - forward.i * g_real_math_up3d->j;
+		axes.up = *g_real_math_up3d;
+		transform4x3f transform = *g_real_math_identity_matrix4x3;
+		transform.rotation = axes;
+		transform.scale = definition->scale;
+		transform.position.x = definition->camera_position_scale * g_render_view_storage.camera.position.x;
+		transform.position.y = definition->camera_position_scale * g_render_view_storage.camera.position.y;
+		transform.position.z = definition->camera_position_scale * g_render_view_storage.camera.position.z;
+		for (long i = 0; i < count; ++i)
+		{
+			memcpy(&out[i], &matrices[i], sizeof(transform4x3f));
+			vector3f_add((vector3f const *)&out[i].position, offset, (vector3f *)&out[i].position);
+			matrix4x3_concatenate(&transform, &out[i], &out[i]);
+		}
+		result = true;
+	}
+	if (restore)
+		havok_scratch_pool_initialize();
+	return result;
 }
 
 // Moves an object's node matrices, taken relative to its position, into the current sky's space.
 // @retail 0x3d480
 bool sky_object_transform_nodes(long object_index, long count, transform4x3f const *matrices, transform4x3f *out)
 {
-    byte *object = *(byte **)((byte *)g_object_headers->data + (object_index & 0xffff) * 12 + 8);
-    point3f const *position = (point3f const *)(object + 0x64);
-    vector3f offset;
-    offset.i = g_real_math_origin3d->x - position->x;
-    offset.j = g_real_math_origin3d->y - position->y;
-    offset.k = g_real_math_origin3d->z - position->z;
-    return sky_transform_matrices(&offset, matrices, out, count);
+	s_object_common_datum *object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	point3f const *position = &object->position;
+	vector3f offset;
+	offset.i = g_real_math_origin3d->x - position->x;
+	offset.j = g_real_math_origin3d->y - position->y;
+	offset.k = g_real_math_origin3d->z - position->z;
+	return sky_transform_matrices(&offset, matrices, out, count);
 }
 
 #include "quaternion_and_segment_math.h"
 struct c_entry_list;
-
 
 struct s_view;
 struct s_bounds3d { real x0, x1, y0, y1, z0, z1; };
@@ -1410,71 +1377,71 @@ typedef point3f rectangle3d_edge[2];
 long box3f_get_edges(box3f const *rectangle, long maximum_edge_count, rectangle3d_edge edges[]);
 struct s_oriented_box
 {
-    transform4x3f matrix;
-    vector3f radius;
+	transform4x3f matrix;
+	vector3f radius;
 };
+
+/* A field of the camera, read by its offset where the original's code asks for that */
+#define CAMERA_QUERY_FIELD(type, context, field) \
+	(*(type *)((byte *)(context) + (long)(offsetof(s_visible_cluster_collection, cameras) + offsetof(s_planar_camera, field))))
+
+enum { k_box_edge_count = 12 };
 
 // Tests whether the bounds of the box's clipped and projected edges overlap the view rectangle.
 // @retail 0x320b0
 bool render_box_is_on_screen(s_oriented_box const *box)
 {
-    byte *context = (byte *)g_visibility_camera_query.context;
-    box3f bounds;
-    bounds.x0 = 0.0f - box->radius.i;
-    bounds.x1 = box->radius.i;
-    bounds.y0 = 0.0f - box->radius.j;
-    bounds.y1 = box->radius.j;
-    bounds.z0 = 0.0f - box->radius.k;
-    bounds.z1 = box->radius.k;
-    rectangle3d_edge edges[12];
-    point3f transformed[24];
-    box3f_get_edges(&bounds, 12, edges);
-    for (long edge = 0; edge < 12; ++edge)
-    {
-        {
-            long i = edge * 2;
-            real x = ((point3f *)edges)[i].x;
-            real y = ((point3f *)edges)[i].y;
-            real z = ((point3f *)edges)[i].z;
-            if (box->matrix.scale != 1.0f)
-            {
-                x = box->matrix.scale * x;
-                y = box->matrix.scale * y;
-                z = box->matrix.scale * z;
-            }
-            transformed[i].x = box->matrix.forward.i * x + box->matrix.left.i * y + box->matrix.up.i * z + box->matrix.position.x;
-            transformed[i].y = box->matrix.forward.j * x + box->matrix.left.j * y + box->matrix.up.j * z + box->matrix.position.y;
-            transformed[i].z = box->matrix.forward.k * x + box->matrix.left.k * y + box->matrix.up.k * z + box->matrix.position.z;
-        }
-        {
-            long i = edge * 2 + 1;
-            real x = ((point3f *)edges)[i].x;
-            real y = ((point3f *)edges)[i].y;
-            real z = ((point3f *)edges)[i].z;
-            if (box->matrix.scale != 1.0f)
-            {
-                x = box->matrix.scale * x;
-                y = box->matrix.scale * y;
-                z = box->matrix.scale * z;
-            }
-            transformed[i].x = box->matrix.forward.i * x + box->matrix.left.i * y + box->matrix.up.i * z + box->matrix.position.x;
-            transformed[i].y = box->matrix.forward.j * x + box->matrix.left.j * y + box->matrix.up.j * z + box->matrix.position.y;
-            transformed[i].z = box->matrix.forward.k * x + box->matrix.left.k * y + box->matrix.up.k * z + box->matrix.position.z;
-        }
-    }
-    s_bounds3d projected;
-    bool visible = view_clip_and_project_segments((s_view *)(context + 4), *(real *)(context + 0x74), transformed,
-        24, NULL, NULL, &projected, true, false);
-    visible &= projected.x1 >= *(real *)(context + 0xa4) && *(real *)(context + 0xa8) >= projected.x0 &&
-        projected.y1 >= *(real *)(context + 0xac) && *(real *)(context + 0xb0) >= projected.y0;
-    return visible;
-}
-
-PRIVATE __forceinline real random_signed_value(s_random_globals *random)
-{
-    dword value = random_next(&random->seed);
-    double fraction = (double)value * (1.0f / 65535.0f);
-    return (real)(fraction + fraction - 1.0f);
+	s_visible_cluster_collection *context = g_visibility_camera_query.context;
+	box3f bounds;
+	bounds.x0 = 0.0f - box->radius.i;
+	bounds.x1 = box->radius.i;
+	bounds.y0 = 0.0f - box->radius.j;
+	bounds.y1 = box->radius.j;
+	bounds.z0 = 0.0f - box->radius.k;
+	bounds.z1 = box->radius.k;
+	// The two ends of each edge, in the world
+	rectangle3d_edge edges[k_box_edge_count];
+	point3f transformed[k_box_edge_count * 2];
+	box3f_get_edges(&bounds, k_box_edge_count, edges);
+	for (long edge = 0; edge < k_box_edge_count; ++edge)
+	{
+		{
+			long i = edge * 2;
+			real x = ((point3f *)edges)[i].x;
+			real y = ((point3f *)edges)[i].y;
+			real z = ((point3f *)edges)[i].z;
+			if (box->matrix.scale != 1.0f)
+			{
+				x = box->matrix.scale * x;
+				y = box->matrix.scale * y;
+				z = box->matrix.scale * z;
+			}
+			transformed[i].x = box->matrix.forward.i * x + box->matrix.left.i * y + box->matrix.up.i * z + box->matrix.position.x;
+			transformed[i].y = box->matrix.forward.j * x + box->matrix.left.j * y + box->matrix.up.j * z + box->matrix.position.y;
+			transformed[i].z = box->matrix.forward.k * x + box->matrix.left.k * y + box->matrix.up.k * z + box->matrix.position.z;
+		}
+		{
+			long i = edge * 2 + 1;
+			real x = ((point3f *)edges)[i].x;
+			real y = ((point3f *)edges)[i].y;
+			real z = ((point3f *)edges)[i].z;
+			if (box->matrix.scale != 1.0f)
+			{
+				x = box->matrix.scale * x;
+				y = box->matrix.scale * y;
+				z = box->matrix.scale * z;
+			}
+			transformed[i].x = box->matrix.forward.i * x + box->matrix.left.i * y + box->matrix.up.i * z + box->matrix.position.x;
+			transformed[i].y = box->matrix.forward.j * x + box->matrix.left.j * y + box->matrix.up.j * z + box->matrix.position.y;
+			transformed[i].z = box->matrix.forward.k * x + box->matrix.left.k * y + box->matrix.up.k * z + box->matrix.position.z;
+		}
+	}
+	s_bounds3d projected;
+	bool visible = view_clip_and_project_segments((s_view *)context->cameras, CAMERA_QUERY_FIELD(real, context, near_distance), transformed,
+		k_box_edge_count * 2, NULL, NULL, &projected, true, false);
+	visible &= projected.x1 >= context->cameras[0].volume.rectangle.x0 && context->cameras[0].volume.rectangle.x1 >= projected.x0 &&
+		projected.y1 >= context->cameras[0].volume.rectangle.y0 && context->cameras[0].volume.rectangle.y1 >= projected.y0;
+	return visible;
 }
 
 // Resets positions, fades, depths and camera position for four views and randomizes each layer's jitter.
@@ -1482,407 +1449,394 @@ PRIVATE __forceinline real random_signed_value(s_random_globals *random)
 // @retail 0x36f50
 void weather_fog_layers_initialize(byte *state)
 {
-    struct signed_fraction {
-        static __forceinline real evaluate(s_random_globals *state) {
-            real fraction = (real)random_next(&state->seed) * (1.0f / 65535.0f);
-            return fraction * 2.0f - 1.0f;
-        }
-    };
-    s_random_globals *random = g_random_seeds;
-    s_weather_layer_motion *entry = (s_weather_layer_motion *)(state + 0xec);
-    for (long i = 0; i < 4; ++i, entry = (s_weather_layer_motion *)((byte *)entry + 0xb8))
-    {
-        dword *clear = (dword *)((byte *)entry - 0x24);
-        for (long n = 0; n < 9; ++n) *clear++ = 0;
-        clear = (dword *)entry;
-        for (long n = 0; n < 9; ++n) *clear++ = 0;
-        clear = (dword *)entry->depths;
-        for (long n = 0; n < 3; ++n) *clear++ = 0;
-        clear = (dword *)&entry->camera;
-        for (long n = 0; n < 3; ++n) *clear++ = 0;
-        entry->gain = 1.0f;
-        entry->time = 1.0f;
-        entry->phase = 0.0f;
-        vector3f const *a = &((s_weather_layers const *)state)->velocities[0];
-        vector3f const *b = &((s_weather_layers const *)state)->velocities[1];
-        vector3f const *c = &((s_weather_layers const *)state)->velocities[2];
-        entry->maximum_speeds[0] = (real)sqrt((real)(a->i * a->i) + (real)(a->j * a->j) + (real)(a->k * a->k));
-        entry->maximum_speeds[1] = (real)sqrt((real)(b->i * b->i) + (real)(b->j * b->j) + (real)(b->k * b->k));
-        entry->maximum_speeds[2] = (real)sqrt((real)(c->i * c->i) + (real)(c->j * c->j) + (real)(c->k * c->k));
-        entry->jitter[0].i = signed_fraction::evaluate(random);
-        entry->jitter[0].j = signed_fraction::evaluate(random);
-        entry->jitter[0].k = signed_fraction::evaluate(random);
-        entry->jitter[1].i = signed_fraction::evaluate(random);
-        entry->jitter[1].j = signed_fraction::evaluate(random);
-        entry->jitter[1].k = signed_fraction::evaluate(random);
-        entry->jitter[2].i = signed_fraction::evaluate(random);
-        entry->jitter[2].j = signed_fraction::evaluate(random);
-        entry->jitter[2].k = signed_fraction::evaluate(random);
-    }
+	// a random number from -1 to 1
+	struct signed_fraction
+	{
+		static __forceinline real evaluate(s_random_globals *state)
+		{
+			real fraction = (real)random_next(&state->seed) * (1.0f / 65535.0f);
+			return fraction * 2.0f - 1.0f;
+		}
+	};
+	s_random_globals *random = g_random_seeds;
+	s_weather_layer_motion *entry = (s_weather_layer_motion *)(state + offsetof(s_weather_layers, views[0].motion));
+	for (long i = 0; i < 4; ++i, entry = (s_weather_layer_motion *)((byte *)entry + sizeof(s_weather_layer_view)))
+	{
+		// The positions of the layers lie before their motion.
+		dword *clear = (dword *)((byte *)entry - offsetof(s_weather_layer_view, motion));
+		for (long n = 0; n < 9; ++n)
+			*clear++ = 0;
+		clear = (dword *)entry;
+		for (long n = 0; n < 9; ++n)
+			*clear++ = 0;
+		clear = (dword *)entry->depths;
+		for (long n = 0; n < 3; ++n)
+			*clear++ = 0;
+		clear = (dword *)&entry->camera;
+		for (long n = 0; n < 3; ++n)
+			*clear++ = 0;
+		entry->gain = 1.0f;
+		entry->time = 1.0f;
+		entry->phase = 0.0f;
+		vector3f const *a = &((s_weather_layers const *)state)->velocities[0];
+		vector3f const *b = &((s_weather_layers const *)state)->velocities[1];
+		vector3f const *c = &((s_weather_layers const *)state)->velocities[2];
+		entry->maximum_speeds[0] = (real)sqrt((real)(a->i * a->i) + (real)(a->j * a->j) + (real)(a->k * a->k));
+		entry->maximum_speeds[1] = (real)sqrt((real)(b->i * b->i) + (real)(b->j * b->j) + (real)(b->k * b->k));
+		entry->maximum_speeds[2] = (real)sqrt((real)(c->i * c->i) + (real)(c->j * c->j) + (real)(c->k * c->k));
+		entry->jitter[0].i = signed_fraction::evaluate(random);
+		entry->jitter[0].j = signed_fraction::evaluate(random);
+		entry->jitter[0].k = signed_fraction::evaluate(random);
+		entry->jitter[1].i = signed_fraction::evaluate(random);
+		entry->jitter[1].j = signed_fraction::evaluate(random);
+		entry->jitter[1].k = signed_fraction::evaluate(random);
+		entry->jitter[2].i = signed_fraction::evaluate(random);
+		entry->jitter[2].j = signed_fraction::evaluate(random);
+		entry->jitter[2].k = signed_fraction::evaluate(random);
+	}
 }
 
 #ifndef PIN
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 #endif
 
-// Mode 0 gives the corner position and mode 5 gives its plain coordinates. Modes 1 to 4 shift and scale
-// texture coordinates and can pull them toward the center. An unavailable coordinate returns false.
-// @retail 0x34100
-bool __stdcall screen_quad_get_vertex_attribute(long mode, real const *rectangle, real const *coordinates,
-    real *out, real const *parameters)
-{
-    long index = mode - 1;
-    real center_x = (rectangle[0] + rectangle[1]) * 0.5f;
-    real center_y = (rectangle[2] + rectangle[3]) * 0.5f;
-    switch (mode)
-    {
-    case 0:
-        screen_quad_get_vertex_position(rectangle, coordinates, out, parameters[0]);
-        {
-            real const &multiplier = parameters[24];
-            out[0] *= multiplier;
-            out[1] *= multiplier;
-        }
-        return true;
-    case 1:
-    case 2:
-    case 3:
-    case 4:
-        if (index >= ((long const *)parameters)[25])
-            return false;
-        out[0] = (rectangle[1] - rectangle[0]) * coordinates[0] + rectangle[0];
-        out[1] = (rectangle[3] - rectangle[2]) * coordinates[1] + rectangle[2];
-        out[2] = 0.0f;
-        out[3] = 1.0f;
-        if (parameters[18 + index] != 0.0f)
-        {
-            real weight = parameters[18 + index];
-            if (parameters[22] != parameters[23])
-            {
-                real radius = (real)sqrt(PIN((coordinates[1] * 2.0f - 1.0f) * (coordinates[1] * 2.0f - 1.0f) + (coordinates[0] * 2.0f - 1.0f) * (coordinates[0] * 2.0f - 1.0f), 0.0f, 1.0f));
-                real fraction = PIN((radius - parameters[22]) / (parameters[23] - parameters[22]), 0.0f, 1.0f);
-                weight *= fraction;
-            }
-            real x_sign = -0.5f;
-            if (index & 1)
-                x_sign = 0.5f;
-            out[0] = ((parameters[1] * x_sign + weight * center_x) + (1.0f - weight) * out[0]) * parameters[10 + index * 2];
-            real y_sign = !(index & ~1) ? -0.5f : 0.5f;
-            out[1] = ((1.0f - weight) * out[1] + parameters[1] * y_sign + weight * center_y) * parameters[11 + index * 2];
-        }
-        else
-        {
-            real x_sign = -0.5f;
-            if (index & 1)
-                x_sign = 0.5f;
-            out[0] = (parameters[1] * x_sign + out[0]) * parameters[10 + index * 2];
-            real y_sign = (index & ~1) ? 0.5f : -0.5f;
-            out[1] = (parameters[1] * y_sign + out[1]) * parameters[11 + index * 2];
-        }
-        out[0] += parameters[2 + index * 2];
-        out[1] += parameters[3 + index * 2];
-        return true;
-    case 5:
-        out[0] = coordinates[0];
-        out[1] = coordinates[1];
-        return true;
-    default:
-        return false;
-    }
-}
+/* A field of the s_screen_quad_parameters, which the code reads as a row of numbers. index counts the entries
+   of offsets and scales, which hold two numbers each, and of weights. */
+#define SCREEN_QUAD_VALUE(field) (parameters[offsetof(s_screen_quad_parameters, field) / 4])
+#define SCREEN_QUAD_ENTRY(field, place) (parameters[offsetof(s_screen_quad_parameters, field) / 4 + (place)])
 
+// Gives the callback of a screen quad (e_screen_quad_attribute) the position of a corner, its texture
+// coordinates or its plain coordinates. Texture coordinates are shifted and scaled and can be pulled toward the
+// center. A texture that the quad does not have returns false.
+// @retail 0x34100
+bool __stdcall screen_quad_get_vertex_attribute(long attribute, real const *rectangle, real const *coordinates,
+	real *out, real const *parameters)
+{
+	long index = attribute - _screen_quad_first_texture;
+	real center_x = (rectangle[0] + rectangle[1]) * 0.5f;
+	real center_y = (rectangle[2] + rectangle[3]) * 0.5f;
+	switch (attribute)
+	{
+	case _screen_quad_position:
+		screen_quad_get_vertex_position(rectangle, coordinates, out, SCREEN_QUAD_VALUE(depth));
+		{
+			real const &multiplier = SCREEN_QUAD_VALUE(scale);
+			out[0] *= multiplier;
+			out[1] *= multiplier;
+		}
+		return true;
+	case _screen_quad_first_texture:
+	case _screen_quad_second_texture:
+	case _screen_quad_third_texture:
+	case _screen_quad_fourth_texture:
+		if (index >= ((s_screen_quad_parameters const *)parameters)->count)
+			return false;
+		out[0] = (rectangle[1] - rectangle[0]) * coordinates[0] + rectangle[0];
+		out[1] = (rectangle[3] - rectangle[2]) * coordinates[1] + rectangle[2];
+		out[2] = 0.0f;
+		out[3] = 1.0f;
+		if (SCREEN_QUAD_ENTRY(weights, index) != 0.0f)
+		{
+			// How far the coordinates are pulled toward the center, less in the middle
+			real weight = SCREEN_QUAD_ENTRY(weights, index);
+			if (SCREEN_QUAD_VALUE(low) != SCREEN_QUAD_VALUE(high))
+			{
+				real radius = (real)sqrt(PIN((coordinates[1] * 2.0f - 1.0f) * (coordinates[1] * 2.0f - 1.0f) + (coordinates[0] * 2.0f - 1.0f) * (coordinates[0] * 2.0f - 1.0f), 0.0f, 1.0f));
+				real fraction = PIN((radius - SCREEN_QUAD_VALUE(low)) / (SCREEN_QUAD_VALUE(high) - SCREEN_QUAD_VALUE(low)), 0.0f, 1.0f);
+				weight *= fraction;
+			}
+			real x_sign = -0.5f;
+			if (index & 1)
+				x_sign = 0.5f;
+			out[0] = ((SCREEN_QUAD_VALUE(distortion) * x_sign + weight * center_x) + (1.0f - weight) * out[0]) * SCREEN_QUAD_ENTRY(scales, index * 2);
+			real y_sign = !(index & ~1) ? -0.5f : 0.5f;
+			out[1] = ((1.0f - weight) * out[1] + SCREEN_QUAD_VALUE(distortion) * y_sign + weight * center_y) * SCREEN_QUAD_ENTRY(scales, 1 + index * 2);
+		}
+		else
+		{
+			real x_sign = -0.5f;
+			if (index & 1)
+				x_sign = 0.5f;
+			out[0] = (SCREEN_QUAD_VALUE(distortion) * x_sign + out[0]) * SCREEN_QUAD_ENTRY(scales, index * 2);
+			real y_sign = (index & ~1) ? 0.5f : -0.5f;
+			out[1] = (SCREEN_QUAD_VALUE(distortion) * y_sign + out[1]) * SCREEN_QUAD_ENTRY(scales, 1 + index * 2);
+		}
+		out[0] += SCREEN_QUAD_ENTRY(offsets, index * 2);
+		out[1] += SCREEN_QUAD_ENTRY(offsets, 1 + index * 2);
+		return true;
+	case _screen_quad_plain_coordinates:
+		out[0] = coordinates[0];
+		out[1] = coordinates[1];
+		return true;
+	default:
+		return false;
+	}
+}
 
 /* Computes (direction x right) x direction. For a unit direction this is the component of
    the camera's right axis perpendicular to that direction. */
 PRIVATE inline void camera_right_perpendicular_to_direction(vector3f const *direction, vector3f *perpendicular)
 {
-    vector3f cross;
-    cross.i = direction->j * g_render_view_storage.projection.camera.world_right.k - direction->k * g_render_view_storage.projection.camera.world_right.j;
-    cross.j = direction->k * g_render_view_storage.projection.camera.world_right.i - direction->i * g_render_view_storage.projection.camera.world_right.k;
-    cross.k = direction->i * g_render_view_storage.projection.camera.world_right.j - direction->j * g_render_view_storage.projection.camera.world_right.i;
-    perpendicular->k = direction->j * cross.i - direction->i * cross.j;
-    perpendicular->j = direction->i * cross.k - direction->k * cross.i;
-    perpendicular->i = direction->k * cross.j - direction->j * cross.k;
+	vector3f cross;
+	cross.i = direction->j * g_render_view_storage.projection.camera.world_right.k - direction->k * g_render_view_storage.projection.camera.world_right.j;
+	cross.j = direction->k * g_render_view_storage.projection.camera.world_right.i - direction->i * g_render_view_storage.projection.camera.world_right.k;
+	cross.k = direction->i * g_render_view_storage.projection.camera.world_right.j - direction->j * g_render_view_storage.projection.camera.world_right.i;
+	perpendicular->k = direction->j * cross.i - direction->i * cross.j;
+	perpendicular->j = direction->i * cross.k - direction->k * cross.i;
+	perpendicular->i = direction->k * cross.j - direction->j * cross.k;
 }
 
-// Returns the flare angle times scale / pi. Modes 1 and 3 project camera forward or the sight line onto
-// the reversed flare direction and the perpendicular component of camera right. Modes 2 and 4 project
-// the reversed direction or the sight line onto camera forward and right. Other modes return zero.
+#define k_one_over_pi 0.31830987334251404f
+
+// Returns the angle of a flare on the screen times scale / pi, by its e_lens_flare_angle_mode. Two modes project
+// the camera's forward axis or the sight line onto the reversed flare direction and the perpendicular part of
+// the camera's right axis. The other two project the reversed direction or the sight line onto the camera's
+// forward and right axes.
 // @retail 0x2f2d0
 real lens_flare_get_rotation(point3f const *position, vector3f const *direction, long mode, real scale)
 {
-    real result = 0.0f;
-    real y;
-    // The sums are ordered to match the original's code.
-    real x;
-    vector3f perpendicular;
-    vector3f reference;
-    switch (mode)
-    {
-    case 0:
-        y = 0.0f;
-        break;
-    case 1:
-        camera_right_perpendicular_to_direction(direction, &perpendicular);
-        reference = g_render_view_storage.camera.forward;
-        {
-            real k = perpendicular.k;
-            real j = perpendicular.j;
-            y = j * reference.j + k * reference.k;
-        }
-        y += reference.i * perpendicular.i;
-        x = direction->k * reference.k + direction->j * reference.j;
-        x += direction->i * reference.i;
-        x = 0.0f - x;
-        break;
-    case 2:
-        reference.i = 0.0f - direction->i;
-        reference.j = 0.0f - direction->j;
-        reference.k = 0.0f - direction->k;
-        y = g_render_view_storage.projection.camera.world_right.k * reference.k + g_render_view_storage.projection.camera.world_right.j * reference.j;
-        y += g_render_view_storage.projection.camera.world_right.i * reference.i;
-        x = g_render_view_storage.projection.camera.world_backward.k * reference.k + g_render_view_storage.projection.camera.world_backward.j * reference.j;
-        x += g_render_view_storage.projection.camera.world_backward.i * reference.i;
-        x = 0.0f - x;
-        break;
-    case 3:
-        camera_right_perpendicular_to_direction(direction, &perpendicular);
-        reference.i = position->x - g_render_view_storage.camera.position.x;
-        reference.j = position->y - g_render_view_storage.camera.position.y;
-        reference.k = position->z - g_render_view_storage.camera.position.z;
-        {
-            real k = perpendicular.k;
-            real j = perpendicular.j;
-            y = j * reference.j + k * reference.k;
-        }
-        y += reference.i * perpendicular.i;
-        x = direction->k * reference.k + direction->j * reference.j;
-        x += direction->i * reference.i;
-        x = 0.0f - x;
-        break;
-    case 4:
-        reference.i = position->x - g_render_view_storage.camera.position.x;
-        reference.j = position->y - g_render_view_storage.camera.position.y;
-        reference.k = position->z - g_render_view_storage.camera.position.z;
-        y = g_render_view_storage.projection.camera.world_right.k * reference.k + g_render_view_storage.projection.camera.world_right.j * reference.j;
-        y += g_render_view_storage.projection.camera.world_right.i * reference.i;
-        x = g_render_view_storage.projection.camera.world_backward.k * reference.k + g_render_view_storage.projection.camera.world_backward.j * reference.j;
-        x += g_render_view_storage.projection.camera.world_backward.i * reference.i;
-        x = 0.0f - x;
-        break;
-    default:
-        y = 0.0f;
-        break;
-    }
-    // A zero y gives zero rotation even when x is negative.
-    if (y != 0.0f)
-        result = (real)(atan2(y, x) * scale * 0.31830987334251404f);
-    return result;
+	real result = 0.0f;
+	real y;
+	// The sums are ordered to match the original's code.
+	real x;
+	vector3f perpendicular;
+	vector3f reference;
+	switch (mode)
+	{
+	case _lens_flare_angle_none:
+		y = 0.0f;
+		break;
+	case _lens_flare_angle_view_about_flare:
+		camera_right_perpendicular_to_direction(direction, &perpendicular);
+		reference = g_render_view_storage.camera.forward;
+		{
+			real k = perpendicular.k;
+			real j = perpendicular.j;
+			y = j * reference.j + k * reference.k;
+		}
+		y += reference.i * perpendicular.i;
+		x = direction->k * reference.k + direction->j * reference.j;
+		x += direction->i * reference.i;
+		x = 0.0f - x;
+		break;
+	case _lens_flare_angle_flare_about_view:
+		reference.i = 0.0f - direction->i;
+		reference.j = 0.0f - direction->j;
+		reference.k = 0.0f - direction->k;
+		y = g_render_view_storage.projection.camera.world_right.k * reference.k + g_render_view_storage.projection.camera.world_right.j * reference.j;
+		y += g_render_view_storage.projection.camera.world_right.i * reference.i;
+		x = g_render_view_storage.projection.camera.world_backward.k * reference.k + g_render_view_storage.projection.camera.world_backward.j * reference.j;
+		x += g_render_view_storage.projection.camera.world_backward.i * reference.i;
+		x = 0.0f - x;
+		break;
+	case _lens_flare_angle_sight_line_about_flare:
+		camera_right_perpendicular_to_direction(direction, &perpendicular);
+		reference.i = position->x - g_render_view_storage.camera.position.x;
+		reference.j = position->y - g_render_view_storage.camera.position.y;
+		reference.k = position->z - g_render_view_storage.camera.position.z;
+		{
+			real k = perpendicular.k;
+			real j = perpendicular.j;
+			y = j * reference.j + k * reference.k;
+		}
+		y += reference.i * perpendicular.i;
+		x = direction->k * reference.k + direction->j * reference.j;
+		x += direction->i * reference.i;
+		x = 0.0f - x;
+		break;
+	case _lens_flare_angle_sight_line_about_view:
+		reference.i = position->x - g_render_view_storage.camera.position.x;
+		reference.j = position->y - g_render_view_storage.camera.position.y;
+		reference.k = position->z - g_render_view_storage.camera.position.z;
+		y = g_render_view_storage.projection.camera.world_right.k * reference.k + g_render_view_storage.projection.camera.world_right.j * reference.j;
+		y += g_render_view_storage.projection.camera.world_right.i * reference.i;
+		x = g_render_view_storage.projection.camera.world_backward.k * reference.k + g_render_view_storage.projection.camera.world_backward.j * reference.j;
+		x += g_render_view_storage.projection.camera.world_backward.i * reference.i;
+		x = 0.0f - x;
+		break;
+	default:
+		y = 0.0f;
+		break;
+	}
+	// A zero y gives zero rotation even when x is negative.
+	if (y != 0.0f)
+		result = (real)(atan2(y, x) * scale * k_one_over_pi);
+	return result;
 }
 
 byte g_lens_flare_depth_test_enabled, g_lens_flare_glow_list_overflowed;
-struct s_lens_flare_curve_list { long count; byte *elements; };
-/* Rotation is in degrees. Flag 1 adds the angle on screen, 2 scales size by forward depth, 4 shrinks
-   partly covered elements, 8 enables depth testing and 0x10 ignores the flare color. Flag 0x20 uses
-   the slot's own visibility and skips the linked slot and opacity curve in the element's alpha. */
-struct s_lens_flare_element
-{
-    word flags;
-    byte unknown02[2];
-    short image;
-    byte unknown06[2];
-    real offset;
-    real rotation;
-    real size_lower, size_upper;
-    real opacity_lower, opacity_upper;
-    real fade;
-    color3f tint;
-};
-struct s_lens_flare_definition
-{
-    byte unknown00[8];
-    real near_angle, far_angle;
-    byte unknown10[8];
-    real near_distance, far_distance;
-    byte unknown20[4];
-    long image_tag;
-    dword flags;
-    short angle_mode;
-    byte unknown2e[2];
-    real angle_scale;
-    real first_scale_x, first_scale_y;
-    byte unknown3c[4];
-    long entry_count;
-    s_lens_flare_element *entries;
-    dword timing_flags;
-    s_lens_flare_curve_list opacity_curve, tint_curve, angle_curve;
-};
-struct s_saved_lens_flare { long tag; point3f position; };
-/* The glow list holds up to four flagged flares, even if none of their elements were drawn. */
-struct s_saved_lens_flare_list
-{
-    s_saved_lens_flare records[4];
-    dword count;
-};
 s_saved_lens_flare_list g_lens_flare_glow_list;
 
 PRIVATE inline real lens_flare_clamp_size_factor(real value)
 {
-    real result = value;
-    if (value < 0.0f) result = 0.0f;
-    else if (value > 1.0f) result = 1.0f;
-    return result;
+	real result = value;
+	if (value < 0.0f)
+		result = 0.0f;
+	else if (value > 1.0f)
+		result = 1.0f;
+	return result;
 }
 
-// Draws elements only when the flare's combined attenuation is positive, even for flag 0x20.
-// Only the first element uses the base rotation and axis scales. Flare flag 1 requests a glow list
-// entry in g_lens_flare_glow_list if space remains. The result is always 0.
+// Draws the elements of a lens flare along the line from the light through the middle of the view. Nothing is
+// drawn when the flare's combined attenuation is zero, even for elements that ignore the linked slot. Only the
+// first element uses the base rotation and axis scales. A flare with a glow is noted in g_lens_flare_glow_list
+// if space remains. The result is always 0.
 // @retail 0x2e9e0
 long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const *record)
 {
-    long tag = NONE;
-    real time = game_time_get_seconds();
-    point3f position;
-    vector3f direction;
-    color3f color;
-    real alpha, amount, scale;
-    lens_flare_record_unpack(record, &tag, &position, &direction, &color, &alpha, &amount, &scale);
-    if (tag == NONE) return 0;
-    s_lens_flare_definition const *definition = (s_lens_flare_definition const *)g_tag_instances[tag & 0xffff].bytes;
-    if (definition->entry_count <= 0) return 0;
-    real visibility = 1.0f;
-    if (!(definition->flags & 2))
-    {
-        visibility = visibility_slot_get_fraction((s_visibility_slot *)context, false);
-        if (!(visibility > 0.0f)) return 0;
-    }
-    real context_alpha = visibility_slot_get_fraction((s_visibility_slot *)context, true);
-    color3f animated = { 1.0f, 1.0f, 1.0f };
-    real attenuation = 1.0f;
-    vector3f delta;
-    vector3d_from_points3d(&g_render_view_storage.camera.position, &position, &delta);
-    real forward = dot3f(&delta, &g_render_view_storage.camera.forward);
-    vector3f reflected;
-    vector3f_scale(&g_render_view_storage.camera.forward, forward, &reflected);
-    vector3d_from_points3d((point3f const *)&delta, (point3f const *)&reflected, &reflected);
-    vector3f_scale(&reflected, 2.0f, &reflected);
-    real near_distance = definition->near_distance;
-    if (near_distance != definition->far_distance)
-    {
-        real distance_attenuation = (forward - definition->far_distance) / (near_distance - definition->far_distance);
-        distance_attenuation = PIN(distance_attenuation, 0.0f, 1.0f);
-        attenuation = distance_attenuation;
-    }
-    real near_angle = definition->near_angle;
-    if (near_angle != definition->far_angle)
-    {
-        real inverse = 1.0f / (near_angle - definition->far_angle);
-        real projection = dot3f(&delta, &direction);
-        real angle_attenuation = 0.0f - definition->far_angle * inverse - projection * inverse;
-        attenuation *= PIN(angle_attenuation, 0.0f, 1.0f);
-    }
-    attenuation *= PIN(alpha, 0.0f, 1.0f);
-    real unoccluded_alpha = context_alpha * attenuation;
-    attenuation *= visibility;
-    if (!(definition->timing_flags & 1))
-    {
-        dword seed = (dword)context >> 5;
-        dword hash = 0xffffffff;
-        crc32_add_bytes(&hash, &seed, 4);
-        time = ((hash >> 8) & 0xff) + ((hash & 0xff) * (1.0f / 256.0f) + time);
-    }
-    if (definition->opacity_curve.count > 0)
-        attenuation *= tag_function_evaluate((s_tag_data *)definition->opacity_curve.elements, time, 0.0f);
-    if (attenuation > 0.0f)
-    {
-        real base_angle = lens_flare_get_rotation(&position, &direction,
-            definition->angle_mode, definition->angle_scale);
-        real camera_angle = (real)atan2((double)dot3f(&delta, &g_render_view_storage.projection.camera.world_right), (double)dot3f(&delta, &g_render_view_storage.projection.camera.world_up));
-        if (definition->tint_curve.count > 0)
-        {
-            s_tag_data *curve = (s_tag_data *)definition->tint_curve.elements;
-            color3f sampled;
-            tag_function_get_color(curve, tag_function_evaluate_fraction(curve, time, 0.0f), &sampled);
-            animated.red = sampled.red;
-            animated.green = sampled.green;
-            animated.blue = sampled.blue;
-        }
-        if (definition->angle_curve.count > 0)
-            base_angle += tag_function_evaluate((s_tag_data *)definition->angle_curve.elements, time, 0.0f) * 3.1415927410125732f;
-        for (long i = 0; i < definition->entry_count; ++i)
-        {
-            s_lens_flare_element const *entry = &definition->entries[i];
-            real opacity = 1.0f;
-            opacity *= PIN((entry->opacity_upper - entry->opacity_lower) * amount + entry->opacity_lower, 0.0f, 1.0f);
-            real size = ((entry->size_upper - entry->size_lower) * amount + entry->size_lower) * scale;
-            if (!(entry->flags & 0x20)) opacity *= attenuation;
-            else opacity *= unoccluded_alpha;
-            if (opacity > 0.0f && size > 0.0f)
-            {
-                color3f selected = animated;
-                point2f axis_scale = { 1.0f, 1.0f };
-                real angle = entry->rotation * k_radians_per_degree;
-                if (i == 0)
-                {
-                    axis_scale.x = definition->first_scale_x;
-                    axis_scale.y = definition->first_scale_y;
-                    angle += base_angle;
-                }
-                selected.red *= entry->tint.red;
-                selected.green *= entry->tint.green;
-                selected.blue *= entry->tint.blue;
-                if (!(entry->flags & 0x10))
-                {
-                    selected.red *= color.red;
-                    selected.green *= color.green;
-                    selected.blue *= color.blue;
-                }
-                if (entry->flags & 1) angle += camera_angle;
-                if (entry->flags & 4)
-                {
-                    size *= lens_flare_clamp_size_factor((visibility + 1.0f) * 0.5f);
-                }
-                if (entry->flags & 2) size *= forward;
-                point3f point;
-                vector3f_add_scaled((vector3f const *)&position, &reflected, entry->offset, (vector3f *)&point);
-                if (!texture_stage_set_bitmap(definition->image_tag, 0, entry->image, 0))
-                {
-                    if (entry->flags & 8)
-                    {
-                        if (!g_lens_flare_depth_test_enabled)
-                        {
-                            device_state_write_cached(D3DRS_ZENABLE, 2);
-                            g_lens_flare_depth_test_enabled = true;
-                        }
-                    }
-                    else if (g_lens_flare_depth_test_enabled)
-                    {
-                        device_state_write_cached(D3DRS_ZENABLE, 0);
-                        g_lens_flare_depth_test_enabled = false;
-                    }
-                    D3DDevice::SetVertexData2f(8, PIN(1.0f - entry->fade, 0.0f, 1.0f), 0.0f);
-                    real sine = angle == 0.0f ? 0.0f : (real)sin((double)angle);
-                    real cosine = angle == 0.0f ? 1.0f : (real)cos((double)angle);
-                    sprite_draw(&point, axis_scale.x * size, axis_scale.y * size, cosine, sine,
-                        pack_alpha_and_color3f(opacity, &selected));
-                }
-            }
-        }
-    }
-    if (definition->flags & 1)
-    {
-        if (g_lens_flare_glow_list.count < 4)
-        {
-            s_saved_lens_flare *saved = &g_lens_flare_glow_list.records[g_lens_flare_glow_list.count++];
-            saved->tag = tag;
-            saved->position = position;
-        }
-        else if (!g_lens_flare_glow_list_overflowed) g_lens_flare_glow_list_overflowed = true;
-    }
-    return 0;
+	long tag = NONE;
+	real time = game_time_get_seconds();
+	point3f position;
+	vector3f direction;
+	color3f color;
+	real alpha, amount, scale;
+	lens_flare_record_unpack(record, &tag, &position, &direction, &color, &alpha, &amount, &scale);
+	if (tag == NONE)
+		return 0;
+	s_lens_flare_definition const *definition = (s_lens_flare_definition const *)g_tag_instances[tag & 0xffff].bytes;
+	if (definition->entry_count <= 0)
+		return 0;
+	// How much of the light can be seen
+	real visibility = 1.0f;
+	if (!(definition->flags & k_lens_flare_skips_visibility_test_flag))
+	{
+		visibility = visibility_slot_get_fraction((s_visibility_slot *)context, false);
+		if (!(visibility > 0.0f))
+			return 0;
+	}
+	real context_alpha = visibility_slot_get_fraction((s_visibility_slot *)context, true);
+	color3f animated = { 1.0f, 1.0f, 1.0f };
+	real attenuation = 1.0f;
+	vector3f delta;
+	vector3d_from_points3d(&g_render_view_storage.camera.position, &position, &delta);
+	real forward = dot3f(&delta, &g_render_view_storage.camera.forward);
+	// From the light to the point opposite to it on the screen
+	vector3f reflected;
+	vector3f_scale(&g_render_view_storage.camera.forward, forward, &reflected);
+	vector3d_from_points3d((point3f const *)&delta, (point3f const *)&reflected, &reflected);
+	vector3f_scale(&reflected, 2.0f, &reflected);
+	// The distance and the angle weaken the flare.
+	real near_distance = definition->near_distance;
+	if (near_distance != definition->far_distance)
+	{
+		real distance_attenuation = (forward - definition->far_distance) / (near_distance - definition->far_distance);
+		distance_attenuation = PIN(distance_attenuation, 0.0f, 1.0f);
+		attenuation = distance_attenuation;
+	}
+	real near_angle = definition->near_angle;
+	if (near_angle != definition->far_angle)
+	{
+		real inverse = 1.0f / (near_angle - definition->far_angle);
+		real projection = dot3f(&delta, &direction);
+		real angle_attenuation = 0.0f - definition->far_angle * inverse - projection * inverse;
+		attenuation *= PIN(angle_attenuation, 0.0f, 1.0f);
+	}
+	attenuation *= PIN(alpha, 0.0f, 1.0f);
+	real unoccluded_alpha = context_alpha * attenuation;
+	attenuation *= visibility;
+	// Each flare starts its curves at a time of its own, by the place of its slot.
+	if (!(definition->timing_flags & k_lens_flare_starts_with_level_flag))
+	{
+		dword seed = (dword)context >> 5;
+		dword hash = 0xffffffff;
+		crc32_add_bytes(&hash, &seed, 4);
+		time = ((hash >> 8) & 0xff) + ((hash & 0xff) * (1.0f / 256.0f) + time);
+	}
+	if (definition->opacity_curve.count > 0)
+		attenuation *= tag_function_evaluate((s_tag_data *)definition->opacity_curve.elements, time, 0.0f);
+	if (attenuation > 0.0f)
+	{
+		real base_angle = lens_flare_get_rotation(&position, &direction,
+			definition->angle_mode, definition->angle_scale);
+		real camera_angle = (real)atan2((double)dot3f(&delta, &g_render_view_storage.projection.camera.world_right), (double)dot3f(&delta, &g_render_view_storage.projection.camera.world_up));
+		if (definition->tint_curve.count > 0)
+		{
+			s_tag_data *curve = (s_tag_data *)definition->tint_curve.elements;
+			color3f sampled;
+			tag_function_get_color(curve, tag_function_evaluate_fraction(curve, time, 0.0f), &sampled);
+			animated.red = sampled.red;
+			animated.green = sampled.green;
+			animated.blue = sampled.blue;
+		}
+		if (definition->angle_curve.count > 0)
+			base_angle += tag_function_evaluate((s_tag_data *)definition->angle_curve.elements, time, 0.0f) * 3.1415927410125732f;
+		for (long i = 0; i < definition->entry_count; ++i)
+		{
+			s_lens_flare_element const *entry = &definition->entries[i];
+			real opacity = 1.0f;
+			opacity *= PIN((entry->opacity_upper - entry->opacity_lower) * amount + entry->opacity_lower, 0.0f, 1.0f);
+			real size = ((entry->size_upper - entry->size_lower) * amount + entry->size_lower) * scale;
+			if (!(entry->flags & LENS_FLARE_ELEMENT_FLAG(_lens_flare_element_ignores_link_bit)))
+				opacity *= attenuation;
+			else
+				opacity *= unoccluded_alpha;
+			if (opacity > 0.0f && size > 0.0f)
+			{
+				color3f selected = animated;
+				point2f axis_scale = { 1.0f, 1.0f };
+				real angle = entry->rotation * k_radians_per_degree;
+				if (i == 0)
+				{
+					axis_scale.x = definition->first_scale_x;
+					axis_scale.y = definition->first_scale_y;
+					angle += base_angle;
+				}
+				selected.red *= entry->tint.red;
+				selected.green *= entry->tint.green;
+				selected.blue *= entry->tint.blue;
+				if (!(entry->flags & LENS_FLARE_ELEMENT_FLAG(_lens_flare_element_keeps_its_color_bit)))
+				{
+					selected.red *= color.red;
+					selected.green *= color.green;
+					selected.blue *= color.blue;
+				}
+				if (entry->flags & LENS_FLARE_ELEMENT_FLAG(_lens_flare_element_turns_with_angle_bit))
+					angle += camera_angle;
+				if (entry->flags & LENS_FLARE_ELEMENT_FLAG(_lens_flare_element_shrinks_when_covered_bit))
+				{
+					size *= lens_flare_clamp_size_factor((visibility + 1.0f) * 0.5f);
+				}
+				if (entry->flags & LENS_FLARE_ELEMENT_FLAG(_lens_flare_element_scales_by_depth_bit))
+					size *= forward;
+				point3f point;
+				vector3f_add_scaled((vector3f const *)&position, &reflected, entry->offset, (vector3f *)&point);
+				if (!texture_stage_set_bitmap(definition->image_tag, 0, entry->image, 0))
+				{
+					if (entry->flags & LENS_FLARE_ELEMENT_FLAG(_lens_flare_element_tests_depth_bit))
+					{
+						if (!g_lens_flare_depth_test_enabled)
+						{
+							device_state_write_cached(D3DRS_ZENABLE, D3DZB_USEW);
+							g_lens_flare_depth_test_enabled = true;
+						}
+					}
+					else if (g_lens_flare_depth_test_enabled)
+					{
+						device_state_write_cached(D3DRS_ZENABLE, 0);
+						g_lens_flare_depth_test_enabled = false;
+					}
+					D3DDevice::SetVertexData2f(k_vertex_attribute_opacity, PIN(1.0f - entry->fade, 0.0f, 1.0f), 0.0f);
+					real sine = angle == 0.0f ? 0.0f : (real)sin((double)angle);
+					real cosine = angle == 0.0f ? 1.0f : (real)cos((double)angle);
+					sprite_draw(&point, axis_scale.x * size, axis_scale.y * size, cosine, sine,
+						pack_alpha_and_color3f(opacity, &selected));
+				}
+			}
+		}
+	}
+	if (definition->flags & k_lens_flare_draws_glow_flag)
+	{
+		if (g_lens_flare_glow_list.count < k_lens_flare_glow_limit)
+		{
+			s_saved_lens_flare *saved = &g_lens_flare_glow_list.records[g_lens_flare_glow_list.count++];
+			saved->tag = tag;
+			saved->position = position;
+		}
+		else if (!g_lens_flare_glow_list_overflowed)
+			g_lens_flare_glow_list_overflowed = true;
+	}
+	return 0;
 }
-
-
 
 // Projects the center and half sizes in pixels only for positive radius and positive clip-space z.
 // Both depths use a scale of 16777215. Only screen[2] is capped at that value. The ratio of clip-space w
@@ -1890,316 +1844,302 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 // @retail 0x48b00
 bool render_project_sphere_to_screen(point3f const *point, real radius, real *screen, real *extent)
 {
-    bool result = false;
-    if (radius > 0.0f)
-    {
-        short width = (short)(g_frame_storage.right - g_frame_storage.left);
-        short height = (short)(g_frame_storage.bottom - g_frame_storage.top);
-        real x = point->x, y = point->y, z = point->z;
-        if (g_frame_storage.projection[0] != 1.0f)
-        {
-            x *= g_frame_storage.projection[0];
-            y *= g_frame_storage.projection[0];
-            z *= g_frame_storage.projection[0];
-        }
-        real vx = g_frame_storage.projection[7] * z + g_frame_storage.projection[4] * y + g_frame_storage.projection[1] * x + g_frame_storage.projection[10];
-        real vy = g_frame_storage.projection[8] * z + g_frame_storage.projection[5] * y + g_frame_storage.projection[2] * x + g_frame_storage.projection[11];
-        real vz = g_frame_storage.projection[9] * z + g_frame_storage.projection[6] * y + g_frame_storage.projection[3] * x + g_frame_storage.projection[12];
-        real py = g_frame_storage.projection[39] * vz + g_frame_storage.projection[35] * vy + g_frame_storage.projection[31] * vx + g_frame_storage.projection[43];
-        real pz = g_frame_storage.projection[40] * vz + g_frame_storage.projection[36] * vy + g_frame_storage.projection[32] * vx + g_frame_storage.projection[44];
-        real pw = (real)(g_frame_storage.projection[37] * vy + g_frame_storage.projection[41] * vz) + g_frame_storage.projection[33] * vx + g_frame_storage.projection[45];
-        real rx = g_frame_storage.projection[30] * radius;
-        real ry = g_frame_storage.projection[35] * radius;
-        if (pz > 0.0f)
-        {
-            real px = g_frame_storage.projection[38] * vz + g_frame_storage.projection[34] * vy + g_frame_storage.projection[30] * vx + g_frame_storage.projection[42];
-            real inverse = 1.0f / pw;
-            screen[0] = ((px * inverse + 1.0f) * width + (short)g_frame_storage.left * 2.0f - 1.0f) * 0.5f;
-            screen[1] = ((1.0f - py * inverse) * height + (short)g_frame_storage.top * 2.0f - 1.0f) * 0.5f;
-            real depth = pz * inverse;
-            screen[2] = (depth < 1.0f ? depth : 1.0f) * 16777215.0f;
-            screen[3] = pw / g_frame_storage.camera.far_distance * 16777215.0f;
-            extent[0] = width * inverse * rx * 0.5f;
-            extent[1] = height * inverse * ry * 0.5f;
-            result = true;
-        }
-    }
-    return result;
+	bool result = false;
+	if (radius > 0.0f)
+	{
+		short width = (short)(g_frame_storage.right - g_frame_storage.left);
+		short height = (short)(g_frame_storage.bottom - g_frame_storage.top);
+		real x = point->x, y = point->y, z = point->z;
+		if (g_frame_storage.projection[0] != 1.0f)
+		{
+			x *= g_frame_storage.projection[0];
+			y *= g_frame_storage.projection[0];
+			z *= g_frame_storage.projection[0];
+		}
+		real vx = g_frame_storage.projection[7] * z + g_frame_storage.projection[4] * y + g_frame_storage.projection[1] * x + g_frame_storage.projection[10];
+		real vy = g_frame_storage.projection[8] * z + g_frame_storage.projection[5] * y + g_frame_storage.projection[2] * x + g_frame_storage.projection[11];
+		real vz = g_frame_storage.projection[9] * z + g_frame_storage.projection[6] * y + g_frame_storage.projection[3] * x + g_frame_storage.projection[12];
+		real py = g_frame_storage.projection[39] * vz + g_frame_storage.projection[35] * vy + g_frame_storage.projection[31] * vx + g_frame_storage.projection[43];
+		real pz = g_frame_storage.projection[40] * vz + g_frame_storage.projection[36] * vy + g_frame_storage.projection[32] * vx + g_frame_storage.projection[44];
+		real pw = (real)(g_frame_storage.projection[37] * vy + g_frame_storage.projection[41] * vz) + g_frame_storage.projection[33] * vx + g_frame_storage.projection[45];
+		real rx = g_frame_storage.projection[30] * radius;
+		real ry = g_frame_storage.projection[35] * radius;
+		if (pz > 0.0f)
+		{
+			real px = g_frame_storage.projection[38] * vz + g_frame_storage.projection[34] * vy + g_frame_storage.projection[30] * vx + g_frame_storage.projection[42];
+			real inverse = 1.0f / pw;
+			screen[0] = ((px * inverse + 1.0f) * width + (short)g_frame_storage.left * 2.0f - 1.0f) * 0.5f;
+			screen[1] = ((1.0f - py * inverse) * height + (short)g_frame_storage.top * 2.0f - 1.0f) * 0.5f;
+			real depth = pz * inverse;
+			screen[2] = (depth < 1.0f ? depth : 1.0f) * k_maximum_depth;
+			screen[3] = pw / g_frame_storage.camera.far_distance * k_maximum_depth;
+			extent[0] = width * inverse * rx * 0.5f;
+			extent[1] = height * inverse * ry * 0.5f;
+			result = true;
+		}
+	}
+	return result;
 }
-
-
 
 #include "object_markers.h"
 #include "selected_source_pass.h"
 
-struct s_angle_pair
-{
-    real heading;
-    real elevation;
-};
-
 PRIVATE __forceinline void direction_from_angle_pair(s_angle_pair const *angles, vector3f *direction)
 {
 #if GAME_BUILD
-    /* The PC build keeps the cosine products in double precision until assignment. */
-    double cosine = cos(angles->elevation);
-    direction->i = (real)(cos(angles->heading) * cosine);
-    direction->j = (real)(sin(angles->heading) * cosine);
+	/* The PC build keeps the cosine products in double precision until assignment. */
+	double cosine = cos(angles->elevation);
+	direction->i = (real)(cos(angles->heading) * cosine);
+	direction->j = (real)(sin(angles->heading) * cosine);
 #else
-    real cosine = (real)cos(angles->elevation);
-    direction->i = (real)cos(angles->heading) * cosine;
-    direction->j = (real)sin(angles->heading) * cosine;
+	real cosine = (real)cos(angles->elevation);
+	direction->i = (real)cos(angles->heading) * cosine;
+	direction->j = (real)sin(angles->heading) * cosine;
 #endif
-    direction->k = (real)sin(angles->elevation);
+	direction->k = (real)sin(angles->elevation);
 }
 
-struct s_direction_entry
-{
-    byte unknown0[0xc];
-    s_angle_pair angles;
-    long unknown14;
-    long tag;
-    byte unknown1c[0x18];
-};
-struct s_direction_list
-{
-    byte unknown0[0x78];
-    long count;
-    s_direction_entry *entries;
-    real heading;
-};
-CHECK_SIZE(s_direction_entry, 0x34);
-CHECK_SIZE(s_direction_list, 0x84);
+enum { k_sky_flare_limit = 64 };
+#define k_sky_flare_distance 1023.875f
 
-// Checks the first 64 sky lights for flares and places each flare 1023.875 units from the camera.
+// Queues the lens flares of the first lights of the sky, each at a fixed distance from the camera.
 // @retail 0x3eec0
 void sky_queue_light_flares()
 {
-    if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE && (*(s_node_matrix_cache *)(g_sky_render_cache + 0x20)).valid)
-    {
-        s_cluster_tag_table *table = (s_cluster_tag_table *)g_scenario;
-        long index = NONE;
-        if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < table->count)
-            index = table->entries[(short)g_render_view_storage.view_context.sky_index].tag;
-        s_direction_list *definition = NULL;
-        if (index != NONE) definition = (s_direction_list *)g_tag_instances[index & 0xffff].bytes;
-        for (long i = 0; i < definition->count; ++i)
-        {
-            s_direction_entry *entry = definition->entries + i;
-            if (i >= 64) break;
-            if (entry->tag == NONE) continue;
-            vector3f local;
-            direction_from_angle_pair(&entry->angles, &local);
-            s_angle_pair facing;
-            facing.heading = definition->heading;
-            facing.elevation = 0.0f;
-            vector3f forward;
-            direction_from_angle_pair(&facing, &forward);
-            matrix3x3 axes;
-            axes.forward = forward;
-            axes.left.i = forward.k * g_real_math_up3d->j - forward.j * g_real_math_up3d->k;
-            axes.left.j = forward.i * g_real_math_up3d->k - forward.k * g_real_math_up3d->i;
-            axes.left.k = forward.j * g_real_math_up3d->i - forward.i * g_real_math_up3d->j;
-            axes.up = *g_real_math_up3d;
-            vector3f_rotate_into_axes(&axes, &local, &local);
-            if (1.0f > g_render_view_storage.view_context.sky_fog_opacity)
-            {
-                g_render_shader_state_dirty = true;
-                shader_state_reset((s_render_reset_state *)g_reset_storage.data);
-                s_object_marker marker;
-                marker.matrix.position.x = local.i * 1023.875f + g_render_view_storage.camera.position.x;
-                marker.matrix.position.y = local.j * 1023.875f + g_render_view_storage.camera.position.y;
-                marker.matrix.position.z = local.k * 1023.875f + g_render_view_storage.camera.position.z;
-                marker.matrix.forward.i = 0.0f - local.i;
-                marker.matrix.forward.j = 0.0f - local.j;
-                marker.matrix.forward.k = 0.0f - local.k;
-                vector3f_get_any_perpendicular(&marker.matrix.forward, &marker.matrix.up);
-                vector3f_normalize_get_length(&marker.matrix.up);
-                lens_flare_queue_for_view(entry->tag, false, 3, 0, i, &marker.matrix.position, &marker.matrix.forward, (color3f const *)((byte const *)g_color_argb_white + 4), 1.0f - g_render_view_storage.view_context.sky_fog_opacity, 1.0f, 1.0f);
-            }
-        }
-    }
+	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE && SKY_NODE_MATRICES.valid)
+	{
+		s_loaded_scenario *scenario = g_scenario;
+		long index = NONE;
+		if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < scenario->sky_count)
+			index = scenario->skies[(short)g_render_view_storage.view_context.sky_index].tag_index;
+		s_sky_tag *definition = NULL;
+		if (index != NONE)
+			definition = (s_sky_tag *)g_tag_instances[index & 0xffff].bytes;
+		for (long i = 0; i < definition->light_count; ++i)
+		{
+			s_sky_light *entry = definition->lights + i;
+			if (i >= k_sky_flare_limit)
+				break;
+			if (entry->lens_flare_index == NONE)
+				continue;
+			// The direction of the light, turned with the sky
+			vector3f local;
+			direction_from_angle_pair(&entry->angles, &local);
+			s_angle_pair facing;
+			facing.heading = definition->heading;
+			facing.elevation = 0.0f;
+			vector3f forward;
+			direction_from_angle_pair(&facing, &forward);
+			matrix3x3 axes;
+			axes.forward = forward;
+			axes.left.i = forward.k * g_real_math_up3d->j - forward.j * g_real_math_up3d->k;
+			axes.left.j = forward.i * g_real_math_up3d->k - forward.k * g_real_math_up3d->i;
+			axes.left.k = forward.j * g_real_math_up3d->i - forward.i * g_real_math_up3d->j;
+			axes.up = *g_real_math_up3d;
+			vector3f_rotate_into_axes(&axes, &local, &local);
+			if (1.0f > g_render_view_storage.view_context.sky_fog_opacity)
+			{
+				g_render_shader_state_dirty = true;
+				shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+				s_object_marker marker;
+				marker.matrix.position.x = local.i * k_sky_flare_distance + g_render_view_storage.camera.position.x;
+				marker.matrix.position.y = local.j * k_sky_flare_distance + g_render_view_storage.camera.position.y;
+				marker.matrix.position.z = local.k * k_sky_flare_distance + g_render_view_storage.camera.position.z;
+				marker.matrix.forward.i = 0.0f - local.i;
+				marker.matrix.forward.j = 0.0f - local.j;
+				marker.matrix.forward.k = 0.0f - local.k;
+				vector3f_get_any_perpendicular(&marker.matrix.forward, &marker.matrix.up);
+				vector3f_normalize_get_length(&marker.matrix.up);
+				lens_flare_queue_for_view(entry->lens_flare_index, false, _visibility_slot_sky_flare, 0, i, &marker.matrix.position, &marker.matrix.forward, (color3f const *)&g_color_argb_white->red, 1.0f - g_render_view_storage.view_context.sky_fog_opacity, 1.0f, 1.0f);
+			}
+		}
+	}
 }
-
-
 
 real g_placement_octree_leaf_radius;
 struct s_octree_output
 {
-    long node;
-    point3f center;
+	long node;
+	point3f center;
 };
-s_octree_output g_placement_visible_cells[256];
+enum { k_placement_visible_cell_limit = 256 };
+s_octree_output g_placement_visible_cells[k_placement_visible_cell_limit];
 
 class c_octree_radius_view_ab
 {
 public:
-    void octree_gather_visible_leaves(short index, plane3f const *planes, real const *bounds, point3f const *center, real radius) const;
+	void octree_gather_visible_leaves(short index, plane3f const *planes, real const *bounds, point3f const *center, real radius) const;
 };
 real g_placement_octree_search_radius;
 // The two radii are set when the program starts, as in the original.
 static bool const initialize_octree_radii =
-    (g_placement_octree_leaf_radius = g_placement_default_leaf_radius, g_placement_octree_search_radius = g_placement_default_search_radius, true);
+	(g_placement_octree_leaf_radius = g_placement_default_leaf_radius, g_placement_octree_search_radius = g_placement_default_search_radius, true);
 
 // Collects the octree's cells that are near the camera and in view, for drawing the placed models.
 // @retail 0x3f830
 void __stdcall placement_octree_find_visible(byte const *tree, point3f const *center)
 {
-    byte *context = (byte *)g_visibility_camera_query.context;
-    box3f original = *(box3f *)(context + 0xf4);
-    box3f bounds = original;
-    real radius = g_placement_octree_search_radius;
-    real lower = center->x - radius;
-    if (lower > original.x0) bounds.x0 = lower;
-    real upper = center->x + radius;
-    if (original.x1 > upper) bounds.x1 = upper;
-    lower = center->y - radius;
-    if (lower > original.y0) bounds.y0 = lower;
-    upper = radius + center->y;
-    if (original.y1 > upper) bounds.y1 = upper;
-    lower = center->z - radius;
-    if (lower > original.z0) bounds.z0 = lower;
-    upper = center->z + radius;
-    if (original.z1 > upper) bounds.z1 = upper;
-    g_placement_visible_node_count = NULL;
-    if (*(long const *)(tree + 0x20) > 0)
-    {
-        real scaled_radius = (real)*(long const *)(tree + 0xc) * 8.0f;
-        dword scaled_bits = *(dword const *)&scaled_radius;
-        real tree_radius = *(real const *)&scaled_bits * 0.5f;
-        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( 0, (plane3f *)(context + 0x10c), (real *)&bounds,
-            (point3f const *)tree, tree_radius);
-    }
+	s_visible_cluster_collection *context = g_visibility_camera_query.context;
+	// The bounds of the view, cut down to a cube around the camera
+	box3f original = CAMERA_QUERY_FIELD(box3f, context, volume.bounds);
+	box3f bounds = original;
+	real radius = g_placement_octree_search_radius;
+	real lower = center->x - radius;
+	if (lower > original.x0)
+		bounds.x0 = lower;
+	real upper = center->x + radius;
+	if (original.x1 > upper)
+		bounds.x1 = upper;
+	lower = center->y - radius;
+	if (lower > original.y0)
+		bounds.y0 = lower;
+	upper = radius + center->y;
+	if (original.y1 > upper)
+		bounds.y1 = upper;
+	lower = center->z - radius;
+	if (lower > original.z0)
+		bounds.z0 = lower;
+	upper = center->z + radius;
+	if (original.z1 > upper)
+		bounds.z1 = upper;
+	g_placement_visible_node_count = NULL;
+	if (((s_placement_table_view const *)tree)->node_count > 0)
+	{
+		// Half the width of the whole tree
+		real scaled_radius = (real)((s_placement_table_view const *)tree)->cell_span * 8.0f;
+		dword scaled_bits = *(dword const *)&scaled_radius;
+		real tree_radius = *(real const *)&scaled_bits * 0.5f;
+		((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves(0, context->cameras[0].volume.planes, (real *)&bounds,
+			(point3f const *)tree, tree_radius);
+	}
 }
 
-// Lists up to 256 leaves that overlap the search bounds and pass the view plane tests.
+// Lists the leaves of a part of the tree that overlap the search bounds and pass the view plane tests.
 // @retail 0x3f970
 void c_octree_radius_view_ab::octree_gather_visible_leaves(short index, plane3f const *planes, real const *bounds, point3f const *center, real radius) const
 {
-    byte const *tree = (byte const *)this;
-    if (index == NONE) return;
-    short const *children = (short const *)(*(byte *const *)(tree + 0x24) + index * 24);
-    if (bounds[0] > center->x + radius || center->x - radius > bounds[1] ||
-        bounds[2] > center->y + radius || center->y - radius > bounds[3] ||
-        bounds[4] > center->z + radius || center->z - radius > bounds[5]) return;
-    real delta = radius - g_placement_octree_leaf_radius;
-    if (0.0001f > delta && delta > -0.0001f)
-    {
-        if (cube_is_outside_planes(planes, center, radius)) return;
-        long count = (long)g_placement_visible_node_count;
-        if (count < 256)
-        {
-            g_placement_visible_cells[count].node = index;
-            g_placement_visible_cells[count].center = *center;
-            g_placement_visible_node_count = (void *)(count + 1);
-        }
-        return;
-    }
-    real child_radius = radius * 0.5f;
-    // Each of the eight child cells has a center of its own to match the original's code.
-    {
-        point3f child = { center->x - child_radius, center->y - child_radius, center->z - child_radius };
-        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[0], planes, bounds, &child, child_radius);
-    }
-    {
-        point3f child = { center->x - child_radius, center->y - child_radius, center->z + child_radius };
-        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[1], planes, bounds, &child, child_radius);
-    }
-    {
-        point3f child = { center->x - child_radius, center->y + child_radius, center->z - child_radius };
-        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[2], planes, bounds, &child, child_radius);
-    }
-    {
-        point3f child = { center->x - child_radius, center->y + child_radius, center->z + child_radius };
-        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[3], planes, bounds, &child, child_radius);
-    }
-    {
-        point3f child = { center->x + child_radius, center->y - child_radius, center->z - child_radius };
-        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[4], planes, bounds, &child, child_radius);
-    }
-    {
-        point3f child = { center->x + child_radius, center->y - child_radius, center->z + child_radius };
-        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[5], planes, bounds, &child, child_radius);
-    }
-    {
-        point3f child = { center->x + child_radius, center->y + child_radius, center->z - child_radius };
-        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[6], planes, bounds, &child, child_radius);
-    }
-    {
-        point3f child = { center->x + child_radius, center->y + child_radius, center->z + child_radius };
-        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[7], planes, bounds, &child, child_radius);
-    }
+	byte const *tree = (byte const *)this;
+	if (index == NONE)
+		return;
+	short const *children = TABLE_ENTRY(s_placement_node const, ((s_placement_table_view const *)tree)->nodes, index)->children;
+	if (bounds[0] > center->x + radius || center->x - radius > bounds[1] ||
+		bounds[2] > center->y + radius || center->y - radius > bounds[3] ||
+		bounds[4] > center->z + radius || center->z - radius > bounds[5]) return;
+	real delta = radius - g_placement_octree_leaf_radius;
+	if (0.0001f > delta && delta > -0.0001f)
+	{
+		if (cube_is_outside_planes(planes, center, radius))
+			return;
+		long count = (long)g_placement_visible_node_count;
+		if (count < k_placement_visible_cell_limit)
+		{
+			g_placement_visible_cells[count].node = index;
+			g_placement_visible_cells[count].center = *center;
+			g_placement_visible_node_count = (void *)(count + 1);
+		}
+		return;
+	}
+	real child_radius = radius * 0.5f;
+	// Each of the eight child cells has a center of its own to match the original's code.
+	{
+		point3f child = { center->x - child_radius, center->y - child_radius, center->z - child_radius };
+		((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves(children[0], planes, bounds, &child, child_radius);
+	}
+	{
+		point3f child = { center->x - child_radius, center->y - child_radius, center->z + child_radius };
+		((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves(children[1], planes, bounds, &child, child_radius);
+	}
+	{
+		point3f child = { center->x - child_radius, center->y + child_radius, center->z - child_radius };
+		((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves(children[2], planes, bounds, &child, child_radius);
+	}
+	{
+		point3f child = { center->x - child_radius, center->y + child_radius, center->z + child_radius };
+		((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves(children[3], planes, bounds, &child, child_radius);
+	}
+	{
+		point3f child = { center->x + child_radius, center->y - child_radius, center->z - child_radius };
+		((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves(children[4], planes, bounds, &child, child_radius);
+	}
+	{
+		point3f child = { center->x + child_radius, center->y - child_radius, center->z + child_radius };
+		((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves(children[5], planes, bounds, &child, child_radius);
+	}
+	{
+		point3f child = { center->x + child_radius, center->y + child_radius, center->z - child_radius };
+		((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves(children[6], planes, bounds, &child, child_radius);
+	}
+	{
+		point3f child = { center->x + child_radius, center->y + child_radius, center->z + child_radius };
+		((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves(children[7], planes, bounds, &child, child_radius);
+	}
 }
-
-
 
 /* Returns a random fraction from 0 to 1. The double return type matches the original's code. */
 PRIVATE __forceinline double random_unit_fraction(s_random_globals *random)
 {
-    return (real)random_next(&random->seed) * (1.0f / 65535.0f);
+	return (real)random_next(&random->seed) * (1.0f / 65535.0f);
 }
 
-// Randomizes each particle's position, size, direction, jitter and lifetime in the first particle block.
+// Randomizes each particle's position, size, direction, jitter and response to wind in the first particle block.
 // state is cast at each use: with a typed local the original compiler makes other code.
 // @retail 0x39a80
 bool weather_particles_initialize(byte *state)
 {
-    ((s_weather_particle_volume *)state)->elapsed = 0.0f;
-    ((s_weather_particle_volume *)state)->initialized = false;
-    if (((s_weather_particle_volume *)state)->block_count > 0)
-    {
-        s_weather_particle_block *group = ((s_weather_particle_volume *)state)->blocks;
-        for (long i = 0; i < group->count; ++i)
-        {
-            s_weather_particle_vertex *entry = (s_weather_particle_vertex *)(*(byte **)((byte *)group + 4) + i * 0x14);
-            s_weather_particle_motion *motion = (s_weather_particle_motion *)(*(byte **)((byte *)group + 0xc) + i * 0x20);
-            *(long *)((byte *)entry + 0x10) = NONE;
-            if ((0.0001f > ((s_weather_particle_volume *)state)->minimum_lifetime &&
-                0.0001f > ((s_weather_particle_volume *)state)->maximum_lifetime) ||
-                ((s_weather_particle_volume *)state)->minimum_lifetime > ((s_weather_particle_volume *)state)->maximum_lifetime)
-            {
-                ((s_weather_particle_volume *)state)->minimum_lifetime = 0.1f;
-                ((s_weather_particle_volume *)state)->maximum_lifetime = 0.8f;
-            }
-            motion->lifetime = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__,
-                ((s_weather_particle_volume *)state)->minimum_lifetime, ((s_weather_particle_volume *)state)->maximum_lifetime);
-            motion->velocity.i = (real)(random_unit_fraction(g_random_seeds) *
-                ((s_weather_particle_volume *)state)->initial_velocity.i);
-            motion->velocity.j = (real)(random_unit_fraction(g_random_seeds) *
-                ((s_weather_particle_volume *)state)->initial_velocity.j);
-            motion->velocity.k = (real)(random_unit_fraction(g_random_seeds) *
-                ((s_weather_particle_volume *)state)->initial_velocity.k);
-            real length = (real)sqrt(length_sq3f(&motion->velocity));
-            if (!(fabs(length) < 0.0001f))
-                for (long component = 0; component < 3; ++component)
-                    motion->velocity.n[component] *= 1.0f / length;
-            entry->size = (real)(random_unit_fraction(g_random_seeds) *
-                (((s_weather_particle_volume *)state)->maximum_size - ((s_weather_particle_volume *)state)->minimum_size) +
-                ((s_weather_particle_volume *)state)->minimum_size);
-            motion->age = 0.0f;
-            if (0.0001f > ((s_weather_particle_volume *)state)->extent.width)
-                ((s_weather_particle_volume *)state)->extent.width = 1.0f;
-            if (0.0001f > ((s_weather_particle_volume *)state)->extent.height)
-                ((s_weather_particle_volume *)state)->extent.height = 1.0f;
-            if (0.0001f > ((s_weather_particle_volume *)state)->extent.depth)
-                ((s_weather_particle_volume *)state)->extent.depth = 1.0f;
-            real sample = (real)random_unit_fraction(g_random_seeds);
-            entry->position.x = (sample + sample - 1.0f) * ((s_weather_particle_volume *)state)->extent.depth;
-            sample = (real)random_unit_fraction(g_random_seeds);
-            entry->position.y = (sample + sample - 1.0f) * ((s_weather_particle_volume *)state)->extent.width;
-            sample = (real)random_unit_fraction(g_random_seeds);
-            entry->position.z = (sample + sample - 1.0f) * ((s_weather_particle_volume *)state)->extent.height;
-            motion->jitter_x = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -1.0f, 1.0f);
-            motion->jitter_y = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -1.0f, 1.0f);
-            motion->jitter_z = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -1.0f, 1.0f);
-        }
-        ((s_weather_particle_volume *)state)->initialized = true;
-    }
-    ((s_weather_particle_volume *)state)->unknown88 = 1.0f;
-    return true;
+	((s_weather_particle_volume *)state)->elapsed = 0.0f;
+	((s_weather_particle_volume *)state)->initialized = false;
+	if (((s_weather_particle_volume *)state)->block_count > 0)
+	{
+		s_weather_particle_block *group = ((s_weather_particle_volume *)state)->blocks;
+		for (long i = 0; i < group->count; ++i)
+		{
+			s_weather_particle_vertex *entry = TABLE_ENTRY(s_weather_particle_vertex, group->vertices, i);
+			s_weather_particle_motion *motion = TABLE_ENTRY(s_weather_particle_motion, group->particles, i);
+			entry->color = NONE;
+			if ((0.0001f > ((s_weather_particle_volume *)state)->minimum_wind_divisor &&
+				0.0001f > ((s_weather_particle_volume *)state)->maximum_wind_divisor) ||
+				((s_weather_particle_volume *)state)->minimum_wind_divisor > ((s_weather_particle_volume *)state)->maximum_wind_divisor)
+			{
+				((s_weather_particle_volume *)state)->minimum_wind_divisor = k_weather_default_minimum_wind_divisor;
+				((s_weather_particle_volume *)state)->maximum_wind_divisor = k_weather_default_maximum_wind_divisor;
+			}
+			motion->wind_divisor = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__,
+				((s_weather_particle_volume *)state)->minimum_wind_divisor, ((s_weather_particle_volume *)state)->maximum_wind_divisor);
+			motion->velocity.i = (real)(random_unit_fraction(g_random_seeds) *
+				((s_weather_particle_volume *)state)->initial_velocity.i);
+			motion->velocity.j = (real)(random_unit_fraction(g_random_seeds) *
+				((s_weather_particle_volume *)state)->initial_velocity.j);
+			motion->velocity.k = (real)(random_unit_fraction(g_random_seeds) *
+				((s_weather_particle_volume *)state)->initial_velocity.k);
+			real length = (real)sqrt(length_sq3f(&motion->velocity));
+			if (!(fabs(length) < 0.0001f))
+				for (long component = 0; component < 3; ++component)
+					motion->velocity.n[component] *= 1.0f / length;
+			entry->size = (real)(random_unit_fraction(g_random_seeds) *
+				(((s_weather_particle_volume *)state)->maximum_size - ((s_weather_particle_volume *)state)->minimum_size) +
+				((s_weather_particle_volume *)state)->minimum_size);
+			motion->age = 0.0f;
+			if (0.0001f > ((s_weather_particle_volume *)state)->extent.width)
+				((s_weather_particle_volume *)state)->extent.width = 1.0f;
+			if (0.0001f > ((s_weather_particle_volume *)state)->extent.height)
+				((s_weather_particle_volume *)state)->extent.height = 1.0f;
+			if (0.0001f > ((s_weather_particle_volume *)state)->extent.depth)
+				((s_weather_particle_volume *)state)->extent.depth = 1.0f;
+			real sample = (real)random_unit_fraction(g_random_seeds);
+			entry->position.x = (sample + sample - 1.0f) * ((s_weather_particle_volume *)state)->extent.depth;
+			sample = (real)random_unit_fraction(g_random_seeds);
+			entry->position.y = (sample + sample - 1.0f) * ((s_weather_particle_volume *)state)->extent.width;
+			sample = (real)random_unit_fraction(g_random_seeds);
+			entry->position.z = (sample + sample - 1.0f) * ((s_weather_particle_volume *)state)->extent.height;
+			motion->jitter_x = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -1.0f, 1.0f);
+			motion->jitter_y = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -1.0f, 1.0f);
+			motion->jitter_z = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -1.0f, 1.0f);
+		}
+		((s_weather_particle_volume *)state)->initialized = true;
+	}
+	((s_weather_particle_volume *)state)->unknown88 = 1.0f;
+	return true;
 }
-
-
 
 // Divides each vector by its length clamped to [0.0001, 10]. If both lengths exceed the minimum and
 // the scaled dot product has magnitude below 0.9999, rotates by step times its arccosine and moves the
@@ -2207,177 +2147,187 @@ bool weather_particles_initialize(byte *state)
 // @retail 0x3e5a0
 void vector3d_approach_direction_and_length(vector3f *current, vector3f const *target, real step)
 {
-    real a = PIN(magnitude3d(current), 0.0001f, 10.0f);
-    real b = PIN(magnitude3d(target), 0.0001f, 10.0f);
-    vector3f first, second;
-    vector3f_scale(current, 1.0f / a, &first);
-    vector3f_scale(target, 1.0f / b, &second);
-    real dot = dot3f(&second, &first);
-    if (fabs(dot) < 0.9999f && a > 0.0001f && b > 0.0001f)
-    {
-        real angle = (real)acos(dot) * step;
-        vector3f axis;
-        cross3f(&first, &second, &axis);
-        vector3f_normalize_get_length(&axis);
-        vector3d_rotate_about_axis(&first, &axis, (real)sin(angle), (real)cos(angle));
-        sound_apply_limited_delta(&a, b - a, step);
-        vector3f_scale(&first, a, current);
-    }
-    else
-    {
-        sound_apply_limited_delta(&current->i, target->i - current->i, step);
-        // The separate delta_j and delta_k values match the original's code.
-        real delta_j = target->j - current->j;
-        sound_apply_limited_delta(&current->j, delta_j, step);
-        real delta_k = target->k - current->k;
-        sound_apply_limited_delta(&current->k, delta_k, step);
-    }
+	real a = PIN(magnitude3d(current), 0.0001f, 10.0f);
+	real b = PIN(magnitude3d(target), 0.0001f, 10.0f);
+	vector3f first, second;
+	vector3f_scale(current, 1.0f / a, &first);
+	vector3f_scale(target, 1.0f / b, &second);
+	real dot = dot3f(&second, &first);
+	if (fabs(dot) < 0.9999f && a > 0.0001f && b > 0.0001f)
+	{
+		real angle = (real)acos(dot) * step;
+		vector3f axis;
+		cross3f(&first, &second, &axis);
+		vector3f_normalize_get_length(&axis);
+		vector3d_rotate_about_axis(&first, &axis, (real)sin(angle), (real)cos(angle));
+		sound_apply_limited_delta(&a, b - a, step);
+		vector3f_scale(&first, a, current);
+	}
+	else
+	{
+		sound_apply_limited_delta(&current->i, target->i - current->i, step);
+		// The separate delta_j and delta_k values match the original's code.
+		real delta_j = target->j - current->j;
+		sound_apply_limited_delta(&current->j, delta_j, step);
+		real delta_k = target->k - current->k;
+		sound_apply_limited_delta(&current->k, delta_k, step);
+	}
 }
-
-
 
 /* The source is a light or a shadow caster. Lights are grouped by root object.
    The input holds full strength and the ranked output holds the current strength. */
-struct s_cached_input
+struct s_fade_list_input
 {
-    union
-    {
-        dword data[5];
-        struct
-        {
-            union { byte first_person; bool in_first_person; };
-            union { byte priority; bool has_priority; };
-            byte weapon_attachment;
-            byte exempt_from_fade;
-            union { dword source_index; long light_index; };
-            dword object_index;
-            union { dword strength_bits; real strength; };
-            real screen_size;
-        };
-    };
+	union
+	{
+		dword data[5];
+		struct
+		{
+			union { byte first_person; bool in_first_person; };
+			union { byte priority; bool has_priority; };
+			byte weapon_attachment;
+			byte exempt_from_fade;
+			union { dword source_index; long light_index; };
+			dword object_index;
+			union { dword strength_bits; real strength; };
+			real screen_size;
+		};
+	};
 };
-CHECK_SIZE(s_cached_input, 0x14);
-CHECK_OFFSET(s_cached_input, first_person, 0);
-CHECK_OFFSET(s_cached_input, priority, 1);
-CHECK_OFFSET(s_cached_input, weapon_attachment, 2);
-CHECK_OFFSET(s_cached_input, exempt_from_fade, 3);
-CHECK_OFFSET(s_cached_input, source_index, 4);
-CHECK_OFFSET(s_cached_input, light_index, 4);
-CHECK_OFFSET(s_cached_input, object_index, 8);
-CHECK_OFFSET(s_cached_input, strength, 0xc);
-CHECK_OFFSET(s_cached_input, strength_bits, 0xc);
-CHECK_OFFSET(s_cached_input, screen_size, 0x10);
+CHECK_SIZE(s_fade_list_input, 0x14);
+CHECK_OFFSET(s_fade_list_input, first_person, 0);
+CHECK_OFFSET(s_fade_list_input, priority, 1);
+CHECK_OFFSET(s_fade_list_input, weapon_attachment, 2);
+CHECK_OFFSET(s_fade_list_input, exempt_from_fade, 3);
+CHECK_OFFSET(s_fade_list_input, source_index, 4);
+CHECK_OFFSET(s_fade_list_input, light_index, 4);
+CHECK_OFFSET(s_fade_list_input, object_index, 8);
+CHECK_OFFSET(s_fade_list_input, strength, 0xc);
+CHECK_OFFSET(s_fade_list_input, strength_bits, 0xc);
+CHECK_OFFSET(s_fade_list_input, screen_size, 0x10);
 
 /* Each update adds strength_delta to current_strength and tracks creation and last sighting by frame number. */
-struct s_cached_input_entry
+struct s_fade_list_entry
 {
-    s_cached_input input;
-    real strength_delta;
-    real current_strength;
-    dword last_seen;
-    dword created;
+	s_fade_list_input input;
+	real strength_delta;
+	real current_strength;
+	dword last_seen;
+	dword created;
 };
-struct s_cached_input_list
+enum { k_fade_list_limit = 32 };
+
+/* The lights or shadow casters of a view that are fading */
+struct s_fade_list
 {
-    s_cached_input_entry entries[32];
-    long count;
+	s_fade_list_entry entries[k_fade_list_limit];
+	long count;
 };
 
 struct s_masked_list;
-void fade_list_update_entries(s_cached_input_list *state, s_cached_input const *inputs, long count);
-long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_input *output, long limit, real step);
-s_cached_input_list g_light_view_fade_table[4];
+void fade_list_update_entries(s_fade_list *state, s_fade_list_input const *inputs, long count);
+long __stdcall fade_list_rank_and_fade(s_fade_list *state, s_fade_list_input *output, long limit, real step);
+s_fade_list g_light_view_fade_table[4];
 
-// Collects up to 128 lights and ranks the cached entries with a fade limit of three per view.
-// @retail 0x31910
-long __stdcall light_gather_visible(s_cached_input *output)
+enum
 {
-    long count = 0;
-    long view = g_render_view_storage.view_context.player_index < 0 ? 0 : g_render_view_storage.view_context.player_index > 3 ? 3 : g_render_view_storage.view_context.player_index;
-    byte *list = (byte *)g_visibility_camera_query.legacy_lists.filtered;
-    long total = *(short *)(list + 4);
-    for (long i = 0; i < total; ++i)
-    {
-        long index = (*(long **)(list + 0xc))[(short)i];
-        byte shape[0x7c];
-        if (index != NONE && light_should_draw(index, (s_light_shape *)shape) && count < 128)
-        {
-            s_light_datum *entry = (s_light_datum *)(g_lights->data + (index & 0xffff) * 0x110);
-            byte *definition = g_tag_instances[entry->tag_index & 0xffff].bytes;
-            long object = ((s_light_datum *)(g_lights->data + (index & 0xffff) * 0x110))->owner_index;
-            long parent = object_get_root(object);
-            point3f position = entry->centre;
-            real radius = entry->radius;
-            s_cached_input *result = &output[count];
-            result->source_index = index;
-            result->object_index = parent;
-            result->strength_bits = entry->distance_fade_bits;
-            real depth = g_render_view_storage.projection.camera.up.k * position.y + g_render_view_storage.projection.camera.right.k * position.x + g_render_view_storage.projection.camera.forward.k * position.z + g_render_view_storage.projection.camera.position.z;
-            if (!(depth >= 0.0f)) depth = 0.0f - depth;
-            if (!(depth > 0.1f)) depth = 0.1f;
-            real score = (g_render_view_storage.projection.scale.y / depth) * radius * 2.0f;
-            result->screen_size = score;
-            long object_flag = object != NONE && g_object_headers->data[(object & 0xffff) * 12 + 3] == 2;
-            result->weapon_attachment = (byte)object_flag;
-            result->first_person = object_is_in_first_person_view(parent);
-            result->priority = (byte)((*(dword *)definition >> 5) & 1);
-            result->exempt_from_fade = (byte)((*(dword *)definition >> 20) & 1);
-            ++count;
-        }
-    }
-    fade_list_update_entries(&g_light_view_fade_table[view], output, count);
-    return fade_list_rank_and_fade(&g_light_view_fade_table[view], output, 3, 0.01f);
+	k_visible_light_limit = 128,
+	k_full_strength_light_count = 3,  /* in a view; more of them fade away */
+	k_full_strength_shadow_count = 4,
+};
+
+// Collects the visible lights and ranks the kept entries of the view, of which only a few get full strength.
+// @retail 0x31910
+long __stdcall light_gather_visible(s_fade_list_input *output)
+{
+	long count = 0;
+	long view = g_render_view_storage.view_context.player_index < 0 ? 0 : g_render_view_storage.view_context.player_index > 3 ? 3 : g_render_view_storage.view_context.player_index;
+	c_entry_list *list = (c_entry_list *)g_visibility_camera_query.legacy_lists.filtered;
+	long total = list->count;
+	for (long i = 0; i < total; ++i)
+	{
+		long index = list->item_indices[(short)i];
+		byte shape[sizeof(s_light_shape)];
+		if (index != NONE && light_should_draw(index, (s_light_shape *)shape) && count < k_visible_light_limit)
+		{
+			s_light_datum *entry = (s_light_datum *)(g_lights->data + (index & 0xffff) * sizeof(s_light_datum));
+			s_light_projection_definition *definition = (s_light_projection_definition *)g_tag_instances[entry->tag_index & 0xffff].bytes;
+			long object = ((s_light_datum *)(g_lights->data + (index & 0xffff) * sizeof(s_light_datum)))->owner_index;
+			long parent = object_get_root(object);
+			point3f position = entry->centre;
+			real radius = entry->radius;
+			s_fade_list_input *result = &output[count];
+			result->source_index = index;
+			result->object_index = parent;
+			result->strength_bits = entry->distance_fade_bits;
+			// The size on the screen, from the depth in the view
+			real depth = g_render_view_storage.projection.camera.up.k * position.y + g_render_view_storage.projection.camera.right.k * position.x + g_render_view_storage.projection.camera.forward.k * position.z + g_render_view_storage.projection.camera.position.z;
+			if (!(depth >= 0.0f))
+				depth = 0.0f - depth;
+			if (!(depth > 0.1f))
+				depth = 0.1f;
+			real score = (g_render_view_storage.projection.scale.y / depth) * radius * 2.0f;
+			result->screen_size = score;
+			long object_flag = object != NONE && ((s_scalar_object_header *)g_object_headers->data)[object & 0xffff].kind == _object_kind_weapon;
+			result->weapon_attachment = (byte)object_flag;
+			result->first_person = object_is_in_first_person_view(parent);
+			result->priority = (byte)((definition->flags >> _light_in_first_person_bit) & 1);
+			result->exempt_from_fade = (byte)((definition->flags >> _light_is_kept_from_fading_bit) & 1);
+			++count;
+		}
+	}
+	fade_list_update_entries(&g_light_view_fade_table[view], output, count);
+	return fade_list_rank_and_fade(&g_light_view_fade_table[view], output, k_full_strength_light_count, 0.01f);
 }
 
 // Brings the fading entries up to date with this frame's inputs: an entry found again takes the new values,
-// one that was not seen is dropped, and a new one is added at full strength while there are fewer than 32.
+// one that was not seen is dropped, and a new one is added at full strength while there is room.
 // The mask of used inputs has 32 bits, so with more inputs a new one can be missed.
 // @retail 0x4a7c0
-void fade_list_update_entries(s_cached_input_list *state, s_cached_input const *inputs, long count)
+void fade_list_update_entries(s_fade_list *state, s_fade_list_input const *inputs, long count)
 {
-    dword used = 0;
-    s_cached_input_entry *entry = state->entries;
-    for (long i = 0; i < state->count; ++i, ++entry)
-    {
-        for (long j = 0; j < count; ++j)
-        {
-            if (entry->input.source_index == inputs[j].source_index)
-            {
-                entry->input = inputs[j];
-                entry->last_seen = g_render_frame_number;
-                used |= 1 << j;
-                break;
-            }
-        }
-    }
-    for (long k = 0; k < state->count; ++k)
-    {
-        if (state->count > 0 && state->entries[k].last_seen != g_render_frame_number)
-        {
-            state->entries[k] = state->entries[state->count - 1];
-            --state->count;
-            --k;
-        }
-    }
-    for (long n = 0; n < count; ++n)
-    {
-        if (state->count < 32 && !(used & (1 << n)))
-        {
-            state->entries[state->count].input = inputs[n];
-            state->entries[state->count].last_seen = g_render_frame_number;
-            state->entries[state->count].created = g_render_frame_number;
-            state->entries[state->count].current_strength = state->entries[state->count].input.strength;
-            state->entries[state->count].strength_delta = 0.0f;
-            ++state->count;
-            used |= 1 << n;
-        }
-    }
+	dword used = 0;
+	s_fade_list_entry *entry = state->entries;
+	for (long i = 0; i < state->count; ++i, ++entry)
+	{
+		for (long j = 0; j < count; ++j)
+		{
+			if (entry->input.source_index == inputs[j].source_index)
+			{
+				entry->input = inputs[j];
+				entry->last_seen = g_render_frame_number;
+				used |= 1 << j;
+				break;
+			}
+		}
+	}
+	for (long k = 0; k < state->count; ++k)
+	{
+		if (state->count > 0 && state->entries[k].last_seen != g_render_frame_number)
+		{
+			state->entries[k] = state->entries[state->count - 1];
+			--state->count;
+			--k;
+		}
+	}
+	for (long n = 0; n < count; ++n)
+	{
+		if (state->count < k_fade_list_limit && !(used & (1 << n)))
+		{
+			state->entries[state->count].input = inputs[n];
+			state->entries[state->count].last_seen = g_render_frame_number;
+			state->entries[state->count].created = g_render_frame_number;
+			state->entries[state->count].current_strength = state->entries[state->count].input.strength;
+			state->entries[state->count].strength_delta = 0.0f;
+			++state->count;
+			used |= 1 << n;
+		}
+	}
 }
 
-
-static void swap_cached_input(s_cached_input_entry *a, s_cached_input_entry *b)
+static void fade_list_swap_entries(s_fade_list_entry *a, s_fade_list_entry *b)
 {
-	s_cached_input_entry temporary = *a;
+	s_fade_list_entry temporary = *a;
 	*a = *b;
 	*b = temporary;
 }
@@ -2386,26 +2336,28 @@ static void swap_cached_input(s_cached_input_entry *a, s_cached_input_entry *b)
 // The signed change in strength increases by step below full strength in the first limit slots.
 // Beyond the limit it decreases by step for nonexempt entries above zero. Repeated tests match the original.
 // @retail 0x4ac30
-long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_input *output, long limit, real step)
+long __stdcall fade_list_rank_and_fade(s_fade_list *state, s_fade_list_input *output, long limit, real step)
 {
 	if (state->count > 0 && !cutscene_is_playing())
 	{
 		long first = 0;
 		long last = state->count - 1;
 		long requested = limit;
-		if (limit > state->count) limit = state->count;
+		if (limit > state->count)
+			limit = state->count;
 		bool found = false;
 		long i;
-		// Each first person light with flag 0x20 before the last slot swaps with slot zero
+		// Each first person light that has priority before the last slot swaps with slot zero
 		// and reserves another slot. If none qualify, promote one first person entry.
 		for (i = 0; last >= i; ++i)
 		{
-			s_cached_input_entry *entry = &state->entries[i];
+			s_fade_list_entry *entry = &state->entries[i];
 			bool promote = false;
-			if (last > i && entry->input.in_first_person) promote = entry->input.has_priority;
+			if (last > i && entry->input.in_first_person)
+				promote = entry->input.has_priority;
 			if (promote)
 			{
-				swap_cached_input(entry, state->entries);
+				fade_list_swap_entries(entry, state->entries);
 				++first;
 				found = true;
 			}
@@ -2416,7 +2368,7 @@ long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_inpu
 			{
 				if (state->entries[i].input.first_person)
 				{
-					swap_cached_input(&state->entries[i], &state->entries[first]);
+					fade_list_swap_entries(&state->entries[i], &state->entries[first]);
 					++first;
 					break;
 				}
@@ -2427,53 +2379,55 @@ long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_inpu
 		{
 			for (i = first; last >= i; ++i)
 			{
-				s_cached_input_entry *entry = &state->entries[i];
+				s_fade_list_entry *entry = &state->entries[i];
 				if (last >= i && entry->input.weapon_attachment && entry->created == g_render_frame_number)
 				{
 					entry->current_strength = 0.0f;
-					swap_cached_input(entry, &state->entries[last--]);
+					fade_list_swap_entries(entry, &state->entries[last--]);
 					--i;
 				}
 			}
 		}
 		// Group by object and move unprotected adjacent duplicates to the end before sorting by size.
 		// The scan skips the entry swapped in from the end.
-		fade_list_sort_range(first, (s_fade_list_sort_view *)state->entries, 1, last);
+		fade_list_sort_range(first, (s_fade_list_sort_view *)state->entries, _fade_list_by_object, last);
 		for (i = first; i <= last; ++i)
 		{
-			s_cached_input_entry *entry = &state->entries[i];
+			s_fade_list_entry *entry = &state->entries[i];
 			if (i > 0 && entry->input.object_index != -1 && entry->input.object_index == state->entries[i - 1].input.object_index && !entry->input.exempt_from_fade)
 			{
 				entry->current_strength = 0.0f;
 				entry->strength_delta = 0.0f - step;
-				swap_cached_input(entry, &state->entries[last--]);
+				fade_list_swap_entries(entry, &state->entries[last--]);
 			}
 		}
-		fade_list_sort_range(first, (s_fade_list_sort_view *)state->entries, 2, last);
+		fade_list_sort_range(first, (s_fade_list_sort_view *)state->entries, _fade_list_by_screen_size, last);
 		if (state->count > 0 && requested < state->count)
 		{
 			for (i = state->count - 1; i >= limit; --i)
 			{
-				s_cached_input_entry *entry = &state->entries[i];
+				s_fade_list_entry *entry = &state->entries[i];
 				if (!state->entries[i].input.exempt_from_fade && state->entries[i].current_strength > 0.0f)
 				{
 					state->entries[i].strength_delta -= step;
 					entry->current_strength = state->entries[i].strength_delta + state->entries[i].current_strength;
 					state->entries[i].current_strength = PIN(state->entries[i].current_strength, 0.0f, state->entries[i].input.strength);
 				}
-				else state->entries[i].strength_delta = 0.0f;
+				else
+					state->entries[i].strength_delta = 0.0f;
 			}
 		}
 		for (i = 0; i < limit; ++i)
 		{
-			s_cached_input_entry *entry = &state->entries[i];
+			s_fade_list_entry *entry = &state->entries[i];
 			if (state->entries[i].input.strength > state->entries[i].current_strength)
 			{
 				state->entries[i].strength_delta += step;
 				entry->current_strength += entry->strength_delta;
 				state->entries[i].current_strength = PIN(state->entries[i].current_strength, 0.0f, state->entries[i].input.strength);
 			}
-			else state->entries[i].strength_delta = 0.0f;
+			else
+				state->entries[i].strength_delta = 0.0f;
 		}
 	}
 	for (long i = 0; i < state->count; ++i)
@@ -2484,30 +2438,29 @@ long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_inpu
 	return state->count;
 }
 
-
 CHECK_OFFSET(s_weather_definition, wind.step, 0xa8);
 
 /* Takes a point through a matrix's scale, axes and position, as transform4x3f_apply_point does. */
 static inline void transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
-    real x = point->x;
-    real y = point->y;
-    real z = point->z;
-    if (matrix->scale != 1.0f)
-    {
-        x = matrix->scale * x;
-        y = matrix->scale * y;
-        z = matrix->scale * z;
-    }
-    out->x = matrix->forward.i * x + matrix->left.i * y + matrix->up.i * z + matrix->position.x;
-    out->y = matrix->forward.j * x + matrix->left.j * y + matrix->up.j * z + matrix->position.y;
-    out->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
+	real x = point->x;
+	real y = point->y;
+	real z = point->z;
+	if (matrix->scale != 1.0f)
+	{
+		x = matrix->scale * x;
+		y = matrix->scale * y;
+		z = matrix->scale * z;
+	}
+	out->x = matrix->forward.i * x + matrix->left.i * y + matrix->up.i * z + matrix->position.x;
+	out->y = matrix->forward.j * x + matrix->left.j * y + matrix->up.j * z + matrix->position.y;
+	out->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
 }
 
 /* Moves the value randomly by up to step in either direction and clamps it to [-1, 1]. */
 static inline void jitter_value(real *value, real step)
 {
-    *value = real_random_step_clamped(*value, step, -1.0f, 1.0f);
+	*value = real_random_step_clamped(*value, step, -1.0f, 1.0f);
 }
 
 // Moves three fog layers with the camera and wind. Cycling layers wrap as the camera moves forward
@@ -2515,140 +2468,128 @@ static inline void jitter_value(real *value, real step)
 // @retail 0x37260
 bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *parameters)
 {
-    s_weather_layers *layers = (s_weather_layers *)state;
-    s_weather_definition const *definition = (s_weather_definition const *)parameters;
-    long view_index = g_frame_storage.index;
-    layers->views[view_index].motion.time = g_weather_fade_current;
-    bool cycle = layers->flags.cycle;
-    bool reset_times = layers->flags.reset_times;
-    bool scale_size = layers->flags.scale_size;
-    point3f previous = layers->views[view_index].motion.camera;
-    layers->views[view_index].motion.camera = g_frame_storage.camera.position;
-    vector3f moved;
-    moved.i = layers->views[view_index].motion.camera.x - previous.x;
-    moved.j = layers->views[view_index].motion.camera.y - previous.y;
-    moved.k = layers->views[view_index].motion.camera.z - previous.z;
-    real travel = g_frame_storage.camera.forward.i * moved.i + g_frame_storage.camera.forward.j * moved.j + g_frame_storage.camera.forward.k * moved.k;
-    real range = layers->farthest - layers->nearest;
-    if (reset_times)
-    {
-        layers->times[0] = 0.25f;
-        layers->times[1] = 0.5f;
-        layers->times[2] = 0.75f;
-    }
-    if (cycle)
-    {
-        real phase = travel / range + layers->views[view_index].motion.phase;
-        phase -= (real)(long)phase;
-        layers->views[view_index].motion.phase = phase;
-        if (phase < 0.0f)
-            layers->views[view_index].motion.phase = phase + 1.0f;
-    }
-    for (long i = 0; i < 3; ++i)
-    {
-        real distance;
-        if (cycle)
-        {
-            if (layers->views[view_index].motion.phase > layers->times[i])
-                layers->views[view_index].motion.depths[i] = layers->times[i] + 1.0f - layers->views[view_index].motion.phase;
-            else
-                layers->views[view_index].motion.depths[i] = layers->times[i] - layers->views[view_index].motion.phase;
-            distance = layers->views[view_index].motion.depths[i] * range + layers->nearest;
-            real centered = layers->views[view_index].motion.depths[i] * 2.0f - 1.0f;
-            real fade = 1.0f - centered * centered;
-            layers->views[view_index].motion.fades[i] = fade * layers->strengths[i];
-        }
-        else
-        {
-            layers->views[view_index].motion.depths[i] = layers->times[i];
-            distance = layers->views[view_index].motion.depths[i] * range + layers->nearest;
-            layers->views[view_index].motion.fades[i] = layers->strengths[i];
-        }
-        real half_angle = g_frame_storage.camera.angle * 0.5f;
-        real radius = (real)(tan(half_angle) * distance);
-        point3f *position = &layers->views[view_index].positions[i];
-        point3f old = *position;
-        vector3f *jitter = &layers->views[view_index].motion.jitter[i];
-        point3f center;
-        real_point3d_set(&center, 0.0f, 0.0f, 0.0f - distance);
-        transform_point(&g_frame_storage.transform, &center, position);
-        real jitter_step = definition->wind.step;
-        jitter_value(&jitter->k, jitter_step);
-        jitter_value(&jitter->i, jitter_step);
-        jitter_value(&jitter->j, jitter_step);
-        vector3f const *jitter_force = &definition->wind.jitter_force;
-        vector3f change;
-        change.i = jitter_force->i * jitter->i + definition->wind.velocity.i;
-        change.j = jitter_force->j * jitter->j + definition->wind.velocity.j;
-        change.k = jitter_force->k * jitter->k + definition->wind.velocity.k - definition->wind.gravity;
-        if (layers->inertias[i] > 0.0001f)
-            vector3f_scale(&change, 1.0f / layers->inertias[i], &change);
-        vector3f *velocity = &layers->velocities[i];
-        vector3f_add(velocity, &change, velocity);
-        if (magnitude3d(&layers->velocities[i]) > layers->views[view_index].motion.maximum_speeds[i])
-        {
-            normalize3d(&layers->velocities[i]);
-            vector3f_scale(&layers->velocities[i], layers->views[view_index].motion.maximum_speeds[i], &layers->velocities[i]);
-        }
-        if (scale_size)
-            layers->views[view_index].motion.sizes[i] = layers->sizes[i] * radius;
-        else
-            layers->views[view_index].motion.sizes[i] = layers->sizes[i];
-        point3f advanced;
-        point_offset_along_vector(&old, &layers->velocities[i], step, &advanced);
-        point3f from, to;
-        transform_point((transform4x3f const *)g_frame_storage.projection, &advanced, &from);
-        transform_point((transform4x3f const *)g_frame_storage.projection, position, &to);
-        from.y = 0.0f - from.y;
-        to.y = 0.0f - to.y;
-        layers->views[view_index].motion.offsets[i].x += to.x - from.x;
-        layers->views[view_index].motion.offsets[i].y += to.y - from.y;
-    }
-    return true;
+	s_weather_layers *layers = (s_weather_layers *)state;
+	s_weather_definition const *definition = (s_weather_definition const *)parameters;
+	long view_index = g_frame_storage.index;
+	layers->views[view_index].motion.time = g_weather_fade_current;
+	bool cycle = layers->flags.cycle;
+	bool reset_times = layers->flags.reset_times;
+	bool scale_size = layers->flags.scale_size;
+	point3f previous = layers->views[view_index].motion.camera;
+	layers->views[view_index].motion.camera = g_frame_storage.camera.position;
+	vector3f moved;
+	moved.i = layers->views[view_index].motion.camera.x - previous.x;
+	moved.j = layers->views[view_index].motion.camera.y - previous.y;
+	moved.k = layers->views[view_index].motion.camera.z - previous.z;
+	real travel = g_frame_storage.camera.forward.i * moved.i + g_frame_storage.camera.forward.j * moved.j + g_frame_storage.camera.forward.k * moved.k;
+	real range = layers->farthest - layers->nearest;
+	if (reset_times)
+	{
+		layers->times[0] = 0.25f;
+		layers->times[1] = 0.5f;
+		layers->times[2] = 0.75f;
+	}
+	if (cycle)
+	{
+		real phase = travel / range + layers->views[view_index].motion.phase;
+		phase -= (real)(long)phase;
+		layers->views[view_index].motion.phase = phase;
+		if (phase < 0.0f)
+			layers->views[view_index].motion.phase = phase + 1.0f;
+	}
+	for (long i = 0; i < k_weather_layer_count; ++i)
+	{
+		// The depth of the layer and how strong it is there
+		real distance;
+		if (cycle)
+		{
+			if (layers->views[view_index].motion.phase > layers->times[i])
+				layers->views[view_index].motion.depths[i] = layers->times[i] + 1.0f - layers->views[view_index].motion.phase;
+			else
+				layers->views[view_index].motion.depths[i] = layers->times[i] - layers->views[view_index].motion.phase;
+			distance = layers->views[view_index].motion.depths[i] * range + layers->nearest;
+			real centered = layers->views[view_index].motion.depths[i] * 2.0f - 1.0f;
+			real fade = 1.0f - centered * centered;
+			layers->views[view_index].motion.fades[i] = fade * layers->strengths[i];
+		}
+		else
+		{
+			layers->views[view_index].motion.depths[i] = layers->times[i];
+			distance = layers->views[view_index].motion.depths[i] * range + layers->nearest;
+			layers->views[view_index].motion.fades[i] = layers->strengths[i];
+		}
+		// Its place in the world, in the middle of the view
+		real half_angle = g_frame_storage.camera.angle * 0.5f;
+		real radius = (real)(tan(half_angle) * distance);
+		point3f *position = &layers->views[view_index].positions[i];
+		point3f old = *position;
+		vector3f *jitter = &layers->views[view_index].motion.jitter[i];
+		point3f center;
+		real_point3d_set(&center, 0.0f, 0.0f, 0.0f - distance);
+		transform_point(&g_frame_storage.transform, &center, position);
+		// The wind moves it, with some chance.
+		real jitter_step = definition->wind.step;
+		jitter_value(&jitter->k, jitter_step);
+		jitter_value(&jitter->i, jitter_step);
+		jitter_value(&jitter->j, jitter_step);
+		vector3f const *jitter_force = &definition->wind.jitter_force;
+		vector3f change;
+		change.i = jitter_force->i * jitter->i + definition->wind.velocity.i;
+		change.j = jitter_force->j * jitter->j + definition->wind.velocity.j;
+		change.k = jitter_force->k * jitter->k + definition->wind.velocity.k - definition->wind.gravity;
+		if (layers->inertias[i] > 0.0001f)
+			vector3f_scale(&change, 1.0f / layers->inertias[i], &change);
+		vector3f *velocity = &layers->velocities[i];
+		vector3f_add(velocity, &change, velocity);
+		if (magnitude3d(&layers->velocities[i]) > layers->views[view_index].motion.maximum_speeds[i])
+		{
+			normalize3d(&layers->velocities[i]);
+			vector3f_scale(&layers->velocities[i], layers->views[view_index].motion.maximum_speeds[i], &layers->velocities[i]);
+		}
+		// The size, and how far the layer has moved on the screen
+		if (scale_size)
+			layers->views[view_index].motion.sizes[i] = layers->sizes[i] * radius;
+		else
+			layers->views[view_index].motion.sizes[i] = layers->sizes[i];
+		point3f advanced;
+		point_offset_along_vector(&old, &layers->velocities[i], step, &advanced);
+		point3f from, to;
+		transform_point((transform4x3f const *)g_frame_storage.projection, &advanced, &from);
+		transform_point((transform4x3f const *)g_frame_storage.projection, position, &to);
+		from.y = 0.0f - from.y;
+		to.y = 0.0f - to.y;
+		layers->views[view_index].motion.offsets[i].x += to.x - from.x;
+		layers->views[view_index].motion.offsets[i].y += to.y - from.y;
+	}
+	return true;
 }
 
-
-struct s_weather_palette_entry
-{
-    byte unknown00[0x24];
-    long state_index;
-    byte unknown28[0x60];
-};
-
-struct s_weather_cluster
-{
-    byte unknown00[0x76];
-    short weather_index;
-    byte unknown78[0x14];
-    long portal_count;
-    short const *portals;
-    byte unknown94[0x1c];
-};
-
+/* An s_structure_portal whose two clusters are read by an index */
 struct s_weather_portal
 {
-    short clusters[2];
-    long plane_index;
-    byte unknown08[0x1c];
+	short clusters[2];
+	long plane_index;
+	byte unknown08[0x1c];
 };
+CHECK_SIZE(s_weather_portal, sizeof(s_structure_portal));
 
 struct s_weather_collision
 {
-    byte unknown00[0xc];
-    plane3f const *planes;
+	byte unknown00[0xc];
+	plane3f const *planes;
 };
 
 struct s_structure_weather_view
 {
-    byte unknown00[0x18];
-    s_weather_collision const *collision;
-    byte unknown1c[0x44];
-    s_weather_portal const *portals;
-    byte unknown64[0x20];
-    long count;
-    s_weather_palette_entry *entries;
-    byte unknown8c[0x14];
-    s_weather_cluster const *clusters;
+	byte unknown00[0x18];
+	s_weather_collision const *collision;
+	byte unknown1c[0x44];
+	s_weather_portal const *portals;
+	byte unknown64[0x20];
+	long count;
+	s_weather_palette_entry *entries;
+	byte unknown8c[0x14];
+	s_level_cluster const *clusters;
 };
 
 real g_weather_update_time;
@@ -2657,39 +2598,37 @@ real g_weather_update_time;
 // @retail 0x36ab0
 void weather_initialize(void)
 {
-    s_structure_weather_view *map = (s_structure_weather_view *)g_loaded_level_section;
-    long i = 0;
-    if (map->count > 0)
-    {
-        do
-        {
-            s_weather_palette_entry *entry = (s_weather_palette_entry *)((byte *)map->entries + i * 0x88);
-            long index = *(long const volatile *)&entry->state_index;
-            if (index != NONE)
-                weather_definition_initialize((s_weather_groups *)g_tag_instances[index & 0xffff].bytes);
-            ++i;
-        } while (i < map->count);
-    }
-    g_weather_fade_current = 1.0f;
-    g_weather_fade_target = 1.0f;
-    g_weather_stopped = 0;
-    g_weather_fade_mode = 0;
-    g_weather_fade_rate = 0.0f;
-    g_weather_update_time = 0.0f;
+	s_structure_weather_view *map = (s_structure_weather_view *)g_loaded_level_section;
+	long i = 0;
+	if (map->count > 0)
+	{
+		do
+		{
+			s_weather_palette_entry *entry = TABLE_ENTRY(s_weather_palette_entry, map->entries, i);
+			long index = *(long const volatile *)&entry->weather_tag_index;
+			if (index != NONE)
+				weather_definition_initialize((s_weather_groups *)g_tag_instances[index & 0xffff].bytes);
+			++i;
+		} while (i < map->count);
+	}
+	g_weather_fade_current = 1.0f;
+	g_weather_fade_target = 1.0f;
+	g_weather_stopped = 0;
+	g_weather_fade_mode = _weather_fade_none;
+	g_weather_fade_rate = 0.0f;
+	g_weather_update_time = 0.0f;
 }
-
 
 byte g_attached_flares_over_maximum;
 
-/* An attachment of an object's definition. type is the tag group: 0x6c656e73 ("lens") is a lens flare,
-   0x4d475332 ("MGS2") a sprite beam and 0x7464746c ("tdtl") a liquid. */
+/* An attachment of an object's definition. type is the tag group (e_tag_code) of tag. */
 struct s_attached_render_entry
 {
-    dword type;
-    long tag;
-    long marker;
-    short color_index;
-    byte unknown0e[10];
+	dword type;
+	long tag;
+	long marker;
+	short color_index;
+	byte unknown0e[10];
 };
 
 void __stdcall object_submit_attachments(short type, long object_index);
@@ -2698,249 +2637,257 @@ void __stdcall object_submit_attachments(short type, long object_index);
 // @retail 0x41c20
 void __stdcall object_submit_attachments_recursive(short type, long object_index, long value)
 {
-    while (true)
-    {
-        s_object_common_datum *object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-        object_widgets_submit_for_draw(object_index, type, (dword)value);
-        object_submit_attachments(type, object_index);
-        long next = object->first_child_index;
-        if (next != NONE)
-            object_submit_attachments_recursive(type, next, value);
-        long sibling = object->next_sibling_index;
-        if (sibling == NONE)
-            return;
-        object_index = sibling;
-    }
+	while (true)
+	{
+		s_object_common_datum *object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+		object_widgets_submit_for_draw(object_index, type, (dword)value);
+		object_submit_attachments(type, object_index);
+		long next = object->first_child_index;
+		if (next != NONE)
+			object_submit_attachments_recursive(type, next, value);
+		long sibling = object->next_sibling_index;
+		if (sibling == NONE)
+			return;
+		object_index = sibling;
+	}
 }
-
-struct s_visible_object_list_view
-{
-    long maximum_count;
-    short count;
-    short unknown06;
-    short const *entry_flags;
-    long const *item_indices;
-};
 
 struct s_visible_lists_view
 {
-    byte unknown00[0x14];
-    s_visible_object_list_view *objects;
+	byte unknown00[0x14];
+	c_entry_list *objects;
 };
 
 // Submits the widgets and attached effects of every object in the view's list.
 // @retail 0x41c80
 void visible_objects_submit_attachments(short type, s_visible_lists_view const *state)
 {
-    s_visible_object_list_view const *objects = state->objects;
-    long i = 0;
-    if (objects->count > 0)
-    {
-        do
-        {
-            object_submit_attachments_recursive(type, objects->item_indices[(short)i], objects->entry_flags[(short)i]);
-            objects = state->objects;
-            ++i;
-        } while (i < objects->count);
-    }
+	c_entry_list const *objects = state->objects;
+	long i = 0;
+	if (objects->count > 0)
+	{
+		do
+		{
+			object_submit_attachments_recursive(type, objects->item_indices[(short)i], objects->entry_flags[(short)i]);
+			objects = state->objects;
+			++i;
+		} while (i < objects->count);
+	}
 }
 
-// For type 0, queues lens flares, sprite beams and liquids at the object's attachment markers.
-// Only the first 64 flare markers are tried, even if some flares fail the visibility checks.
+enum
+{
+	k_attachment_marker_limit = 65,
+	k_attached_flare_limit = 64,
+};
+
+// Queues lens flares, sprite beams and liquids at the object's attachment markers, but only while the view
+// itself is drawn, for which type is 0. Flares count toward the limit even if they fail the visibility checks.
 // @retail 0x41980
 void __stdcall object_submit_attachments(short type, long object_index)
 {
-    s_object_marker markers[65];
-    color3f color;
-    
-    if (type == 0)
-    {
-        s_object_common_datum *object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-        byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
-        long added = 0;
-        for (long i = 0; i < *(long *)(definition + 0x94); ++i)
-        {
-            s_attached_render_entry *entry = ((s_attached_render_entry *)*(byte **)(definition + 0x98)) + i;
-            if ((entry->type == _tag_code_lens_flare || entry->type == _tag_code_sprite_beam || entry->type == _tag_code_liquid) && entry->tag != NONE)
-            {
-                long marker = entry->marker;
-                long count = object_find_markers(object_index, marker, markers, 65, false);
-                real amount = object_attachment_get_scale(object_index, i);
-                color = *(color3f const *)g_color_rgb_white;
-                if (entry->color_index)
-                    object_get_tint_color(object_index, entry->color_index, (point3f *)&color);
-                for (long j = 0; j < count; ++j)
-                {
-                    if (entry->type == _tag_code_lens_flare)
-                    {
-                        if (added < 64)
-                        {
-                            byte *tag = g_tag_instances[entry->tag & 0xffff].bytes;
-                            real scale = 1.0f;
-                            if (tag[0x28] & 0x40)
-                                scale = markers[j].matrix.scale;
-                            lens_flare_queue_for_view(entry->tag, object_is_in_first_person_view(object_index), 0, object_index & 0xffff, added, &markers[j].matrix.position, &markers[j].matrix.forward, &color, 1.0f, amount, scale);
-                            ++added;
-                        }
-                        else
-                        {
-                            if (!g_attached_flares_over_maximum)
-                                g_attached_flares_over_maximum = true;
-                            break;
-                        }
-                    }
-                    else if (entry->type == _tag_code_sprite_beam)
-                    {
-                        byte *tag = g_tag_instances[entry->tag & 0xffff].bytes;
-                        real scale = 1.0f;
-                        if (*(long *)(tag + 8) > 0 && (**(byte **)(tag + 12) & 0x20))
-                            scale = markers[j].matrix.scale;
-                        light_beam_queue_draw(object_index, entry->tag, &markers[j].matrix.position, &markers[j].matrix.forward,
-                            &markers[j].matrix.up, scale, amount, (vector3f *)&color);
-                    }
-                    else if (entry->type == _tag_code_liquid)
-                        liquid_queue_draw(0, object_index, entry->tag, NONE, &markers[j].matrix.position,
-                            NULL, &markers[j].matrix.forward, &markers[j].matrix.up, 1.0f);
-                }
-            }
-        }
-    }
+	s_object_marker markers[k_attachment_marker_limit];
+	color3f color;
+
+	if (type == 0)
+	{
+		s_object_common_datum *object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		long added = 0;
+		for (long i = 0; i < definition->attachments.count; ++i)
+		{
+			s_attached_render_entry *entry = ((s_attached_render_entry *)definition->attachments.address) + i;
+			if ((entry->type == _tag_code_lens_flare || entry->type == _tag_code_sprite_beam || entry->type == _tag_code_liquid) && entry->tag != NONE)
+			{
+				long marker = entry->marker;
+				long count = object_find_markers(object_index, marker, markers, k_attachment_marker_limit, false);
+				real amount = object_attachment_get_scale(object_index, i);
+				color = *(color3f const *)g_color_rgb_white;
+				if (entry->color_index)
+					object_get_tint_color(object_index, entry->color_index, (point3f *)&color);
+				for (long j = 0; j < count; ++j)
+				{
+					if (entry->type == _tag_code_lens_flare)
+					{
+						if (added < k_attached_flare_limit)
+						{
+							s_lens_flare_definition *tag = (s_lens_flare_definition *)g_tag_instances[entry->tag & 0xffff].bytes;
+							real scale = 1.0f;
+							if (tag->flags_low & k_lens_flare_stores_scale_flag)
+								scale = markers[j].matrix.scale;
+							lens_flare_queue_for_view(entry->tag, object_is_in_first_person_view(object_index), _visibility_slot_object_flare, object_index & 0xffff, added, &markers[j].matrix.position, &markers[j].matrix.forward, &color, 1.0f, amount, scale);
+							++added;
+						}
+						else
+						{
+							if (!g_attached_flares_over_maximum)
+								g_attached_flares_over_maximum = true;
+							break;
+						}
+					}
+					else if (entry->type == _tag_code_sprite_beam)
+					{
+						s_light_beam_definition_view *tag = (s_light_beam_definition_view *)g_tag_instances[entry->tag & 0xffff].bytes;
+						real scale = 1.0f;
+						if (tag->groups.count > 0 && (*(byte *)tag->groups.address & k_light_beam_scales_with_marker_flag))
+							scale = markers[j].matrix.scale;
+						light_beam_queue_draw(object_index, entry->tag, &markers[j].matrix.position, &markers[j].matrix.forward,
+							&markers[j].matrix.up, scale, amount, (vector3f *)&color);
+					}
+					else if (entry->type == _tag_code_liquid)
+						liquid_queue_draw(false, object_index, entry->tag, NONE, &markers[j].matrix.position,
+							NULL, &markers[j].matrix.forward, &markers[j].matrix.up, 1.0f);
+				}
+			}
+		}
+	}
 }
 
 PRIVATE __forceinline real object_view_distance(point3f const *position)
 {
-    real x = position->x - g_render_view_storage.camera.position.x;
-    real y = position->y - g_render_view_storage.camera.position.y;
-    real z = position->z - g_render_view_storage.camera.position.z;
-    return (real)sqrt(z * z + y * y + x * x) * g_render_view_storage.camera.scale;
+	real x = position->x - g_render_view_storage.camera.position.x;
+	real y = position->y - g_render_view_storage.camera.position.y;
+	real z = position->z - g_render_view_storage.camera.position.z;
+	return (real)sqrt(z * z + y * y + x * x) * g_render_view_storage.camera.scale;
 }
 
-// Gets shadow opacity by distance. A dead biped with a shadow replaces that opacity with a fade from
-// two to three seconds after death. Biped transparency and the unit fade can reduce it further.
-// An attached object without a shadow tries its root. Creatures set out_special for a ground quad.
+/* Which objects of a definition cast a shadow (s_object_definition.lightmap_shadow_mode). The other modes cast
+   none. */
+enum
+{
+	_object_shadow_if_biped_or_vehicle = 0,
+	_object_shadow_always = 2,
+};
+enum { k_object_shadow_disabled_in_third_byte = k_object_shadow_disabled >> 16 };  /* of an object's flags */
+
+/* The strength of a biped's camouflage, read from the object each time to match the original's code */
+#define OBJECT_CAMOUFLAGE(index) (((s_unit_record *)((s_scalar_object_header *)g_object_headers->data)[(index) & 0xffff].object)->camouflage_strength)
+
+// Gets the opacity of an object's shadow by distance. A dead biped's shadow fades from two to three seconds
+// after its death instead. Camouflage and the unit's own fade can reduce it further. An attached object without
+// a shadow tries its root. Creatures set out_special, for a round spot on the ground.
 // @retail 0x3d7f0
 bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, bool *out_special)
 {
-    bool result;
-    s_scalar_object_header *header = &((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff];
-    byte **object_slot = &header->object;
-    s_object_common_datum *object = (s_object_common_datum *)*object_slot;
-    s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-    long kind = object->type;
-    real alpha = 0.0f;
-    if (!(((byte *)object)[6] & 1))
-    {
-        byte first_output, opacity;
-        switch (definition->lightmap_shadow_mode)
-        {
-        case 0:
-            if (kind == _object_kind_biped || kind == _object_kind_vehicle)
-            {
-                point3f position;
-                long region;
-                object_center_and_radius(object_index, &position, &region);
-                object_get_distance_fades(object_index, object_view_distance(&position), &first_output, &opacity);
-                alpha = opacity * 0.003921568859368563f;
-            }
-            break;
-        case 2:
-        {
-            point3f position = *(point3f *)(*object_slot + 0x30);
-            object_get_distance_fades(object_index, object_view_distance(&position), &first_output, &opacity);
-            alpha = opacity * 0.003921568859368563f;
-            break;
-        }
-        }
-    }
-    result = alpha > 0.0f;
-    if (result && kind == _object_kind_biped)
-    {
-        if (TEST_FIELD_BIT(((s_object_flags_10a *)object)->body_depleted))
-        {
-            real elapsed = (g_game_time_globals->game_time - object->last_active_time) * g_game_time_globals->seconds_per_tick - 2.0f;
-            alpha = 1.0f - elapsed;
-            if (alpha < 0.0f) alpha = 0.0f;
-            else if (alpha > 1.0f) alpha = 1.0f;
-            result = alpha > 0.0f;
-        }
-        // The fade is read from the object at each use to match the original's code.
-        if (PIN(*(real *)(((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object + 0x2b0), 0.0f, 1.0f) ==
-            *(real *)(((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object + 0x2b0))
-            alpha *= 1.0f - *(real *)(((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object + 0x2b0);
-    }
-    if (!result && object->parent_index != NONE)
-        result = object_get_shadow_opacity(object_get_root(object_index), &alpha, out_special);
-    header = &((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff];
-    if ((1 << ((byte *)header)[3]) & k_object_unit_mask)
-    {
-        bool active = false;
-        real fade = 0.0f;
-        real *fade_target = &fade;
-        real *const &kept_fade = fade_target;
-        bool *active_out = &active;
-        bool *const &kept_active = active_out;
-        unit_get_function_value(object_index, 0x11000088, kept_fade, kept_active);
-        alpha *= 1.0f - fade;
-        if (alpha <= 0.0f)
-            result = false;
-    }
-    *out_alpha = alpha;
-    *out_special = kind == _object_kind_creature;
-    return result;
+	bool result;
+	s_scalar_object_header *header = &((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff];
+	byte **object_slot = &header->object;
+	s_object_common_datum *object = (s_object_common_datum *)*object_slot;
+	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	long kind = object->type;
+	real alpha = 0.0f;
+	if (!(((byte *)&object->object_flags)[2] & k_object_shadow_disabled_in_third_byte))
+	{
+		byte first_output, opacity;
+		switch (definition->lightmap_shadow_mode)
+		{
+		case _object_shadow_if_biped_or_vehicle:
+			if (kind == _object_kind_biped || kind == _object_kind_vehicle)
+			{
+				point3f position;
+				long region;
+				object_center_and_radius(object_index, &position, &region);
+				object_get_distance_fades(object_index, object_view_distance(&position), &first_output, &opacity);
+				alpha = opacity * (1.0f / 255.0f);
+			}
+			break;
+		case _object_shadow_always:
+		{
+			point3f position = ((s_object_common_datum *)*object_slot)->bounds_center;
+			object_get_distance_fades(object_index, object_view_distance(&position), &first_output, &opacity);
+			alpha = opacity * (1.0f / 255.0f);
+			break;
+		}
+		}
+	}
+	result = alpha > 0.0f;
+	if (result && kind == _object_kind_biped)
+	{
+		if (TEST_FIELD_BIT(((s_object_flags_10a *)object)->body_depleted))
+		{
+			real elapsed = (g_game_time_globals->game_time - object->last_active_time) * g_game_time_globals->seconds_per_tick - 2.0f;
+			alpha = 1.0f - elapsed;
+			if (alpha < 0.0f)
+				alpha = 0.0f;
+			else if (alpha > 1.0f)
+				alpha = 1.0f;
+			result = alpha > 0.0f;
+		}
+		if (PIN(OBJECT_CAMOUFLAGE(object_index), 0.0f, 1.0f) == OBJECT_CAMOUFLAGE(object_index))
+			alpha *= 1.0f - OBJECT_CAMOUFLAGE(object_index);
+	}
+	if (!result && object->parent_index != NONE)
+		result = object_get_shadow_opacity(object_get_root(object_index), &alpha, out_special);
+	header = &((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff];
+	if ((1 << header->kind) & k_object_unit_mask)
+	{
+		bool active = false;
+		real fade = 0.0f;
+		real *fade_target = &fade;
+		real *const &kept_fade = fade_target;
+		bool *active_out = &active;
+		bool *const &kept_active = active_out;
+		// the function of the unit that makes it fade away, by its string handle
+		unit_get_function_value(object_index, 0x11000088, kept_fade, kept_active);
+		alpha *= 1.0f - fade;
+		if (alpha <= 0.0f)
+			result = false;
+	}
+	*out_alpha = alpha;
+	*out_special = kind == _object_kind_creature;
+	return result;
 }
 
-s_cached_input_list g_shadow_view_fade_table[4];
+s_fade_list g_shadow_view_fade_table[4];
 
-// Ranks up to 32 shadow casters with a fade limit of four. Mode 0 accepts any flags, mode 1 requires
-// 0x4000 and mode 2 requires 0x8000. The fourth flag byte used by the fade list is left untouched.
+// Collects the shadow casters of a depth layer (e_depth_layer_mode) and ranks the kept entries of the view.
+// exempt_from_fade is left untouched.
 // @retail 0x33400
-long shadow_gather_casters(byte const *list, s_cached_input *output, long mode)
+long shadow_gather_casters(c_entry_list const *list, s_fade_list_input *output, long layer_mode)
 {
-    long selected = 0;
-    long view = g_render_view_storage.view_context.player_index < 0 ? 0 : g_render_view_storage.view_context.player_index > 3 ? 3 : g_render_view_storage.view_context.player_index;
-    long count = *(short const *)(list + 4);
-    for (long i = 0; i < count; ++i)
-    {
-        long object_index = (*(long const **)(list + 0xc))[(short)i];
-        word flags = (*(word const **)(list + 8))[(short)i];
-        if (mode == 0 || (mode == 1 && (flags & 0x4000)) || (mode == 2 && (flags & 0x8000)))
-        {
-            real alpha;
-            bool special;
-            if (object_get_shadow_opacity(object_index, &alpha, &special) && selected < 32)
-            {
-                s_object_common_datum *object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-                point3f position = object->bounds_center;
-                real radius = object->bounds_radius;
-                s_cached_input *entry = &output[selected];
-                entry->source_index = object_index;
-                entry->object_index = object_index;
-                entry->strength = alpha;
-                real depth = g_render_view_storage.projection.camera.up.k * position.y + g_render_view_storage.projection.camera.right.k * position.x + g_render_view_storage.projection.camera.forward.k * position.z + g_render_view_storage.projection.camera.position.z;
-                if (!(depth >= 0.0f)) depth = 0.0f - depth;
-                if (!(depth > 0.1f)) depth = 0.1f;
-                entry->screen_size = (g_render_view_storage.projection.scale.y / depth) * radius * 2.0f;
-                entry->first_person = object_is_in_first_person_view(object_index);
-                entry->weapon_attachment = 0;
-                entry->priority = 0;
-                ++selected;
-            }
-        }
-    }
-    fade_list_update_entries(&g_shadow_view_fade_table[view], output, selected);
-    return fade_list_rank_and_fade(&g_shadow_view_fade_table[view], output, 4, 0.005f);
+	long selected = 0;
+	long view = g_render_view_storage.view_context.player_index < 0 ? 0 : g_render_view_storage.view_context.player_index > 3 ? 3 : g_render_view_storage.view_context.player_index;
+	long count = list->count;
+	for (long i = 0; i < count; ++i)
+	{
+		long object_index = list->item_indices[(short)i];
+		word flags = ((word const *)list->entry_flags)[(short)i];
+		if (layer_mode == _depth_layer_none || (layer_mode == _depth_layer_far && (flags & k_visible_item_is_in_front_flag)) || (layer_mode == _depth_layer_near && (flags & k_visible_item_is_behind_flag)))
+		{
+			real alpha;
+			bool special;
+			if (object_get_shadow_opacity(object_index, &alpha, &special) && selected < k_fade_list_limit)
+			{
+				s_object_common_datum *object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+				point3f position = object->bounds_center;
+				real radius = object->bounds_radius;
+				s_fade_list_input *entry = &output[selected];
+				entry->source_index = object_index;
+				entry->object_index = object_index;
+				entry->strength = alpha;
+				real depth = g_render_view_storage.projection.camera.up.k * position.y + g_render_view_storage.projection.camera.right.k * position.x + g_render_view_storage.projection.camera.forward.k * position.z + g_render_view_storage.projection.camera.position.z;
+				if (!(depth >= 0.0f))
+					depth = 0.0f - depth;
+				if (!(depth > 0.1f))
+					depth = 0.1f;
+				entry->screen_size = (g_render_view_storage.projection.scale.y / depth) * radius * 2.0f;
+				entry->first_person = object_is_in_first_person_view(object_index);
+				entry->weapon_attachment = 0;
+				entry->priority = 0;
+				++selected;
+			}
+		}
+	}
+	fade_list_update_entries(&g_shadow_view_fade_table[view], output, selected);
+	return fade_list_rank_and_fade(&g_shadow_view_fade_table[view], output, k_full_strength_shadow_count, 0.005f);
 }
 
-struct s_sort_record;
-typedef bool (__stdcall *t_41640_fill)(long, void *, long, long, long, void *, s_sort_record *);
-typedef void (__stdcall *t_41640_draw)(long, long, long, long, long, dword, byte *);
+typedef void (__stdcall *t_placement_draw)(long, long, long, long, long, dword, byte *);
 
-// Draws the sixth placement type. It does the same as placement_draw_type_four_quads.
-void __stdcall placement_draw_type_five_quads(long tag, long context, long first, long second,
-    long third, dword handle, byte *material);
+// Draws _placement_quads_third. It does the same as placement_draw_type_four_quads.
+void __stdcall placement_draw_type_five_quads(long tag, long context, long group, long stage,
+	long pass, dword handle, byte *material);
 
-void render_queue_add_material(short group, long tag, real screen_size_or_pass, long level, long kind,
-    dword and_mask, dword or_mask, t_41640_fill fill, dword value, void *context);
 real g_placement_draw_distance_table[3];
 
 // Queues placed models in visible octree cells with loaded geometry and a visible cluster and sphere.
@@ -2948,122 +2895,108 @@ real g_placement_draw_distance_table[3];
 // @retail 0x41640
 void placement_submit_visible(void)
 {
-    t_41640_fill fill[6] = { (t_41640_fill)placement_model_fill_record, (t_41640_fill)placement_geometry_fill_record,
-        (t_41640_fill)placement_geometry_fill_record, (t_41640_fill)placement_quads_fill_record,
-        (t_41640_fill)placement_quads_fill_record, (t_41640_fill)placement_quads_fill_record };
-    t_41640_draw draw[6] = { placement_draw_models, placement_draw_flat_shapes, placement_draw_flat_shapes,
-        placement_draw_quads, placement_draw_type_four_quads, placement_draw_type_five_quads };
-    s_placement_table_view const *table = (s_placement_table_view const *)placement_table_get();
-    if (!g_render_placements_enabled) return;
-    s_loaded_scenario *definitions = g_scenario;
-    union
-    {
-        dword value;
-        struct { dword view : 8; dword record : 22; dword distance : 2; } fields;
-    } handle;
-    for (long view = 0; view < (long)g_placement_visible_node_count; ++view)
-    {
-        s_octree_output *node = &g_placement_visible_cells[view];
-        s_placement_node const *range = (s_placement_node const *)((byte const *)table->nodes + node->node * 24);
-        handle.fields.view = view;
-        for (long i = 0; i < range->batch_count; ++i)
-        {
-            long record_index = range->first_batch + i;
-            s_placement_batch const *record = (s_placement_batch const *)((byte const *)table->placements + record_index * 24);
-            s_geometry_block_info *block = (s_geometry_block_info *)((byte *)table->pages + record->page * 0x2c);
-            signed char definition_index = record->model;
-            if (definition_index < 0 || definition_index >= definitions->reference_count
-                || record->count <= 0 || !geometry_cache_block_acquire(block, 3)) continue;
-            s_tag_reference const *reference = &definitions->references[record->model];
-            if (reference->tag_index == NONE) continue;
-            long part_index = record->group_index;
-            s_placement_definition const *definition = (s_placement_definition const *)g_tag_instances[reference->tag_index & 0xffff].bytes;
-            if (part_index >= definition->group_count) continue;
-            s_placement_kind const *part = (s_placement_kind const *)((byte const *)definition->groups + part_index * 20);
-            long instance = record->variant_index;
-            if (instance >= part->count) continue;
-            s_placement_variant const *entry = (s_placement_variant const *)((byte const *)part->settings + instance * 40);
-            long material_index = entry->material_index;
-            if (material_index >= definition->material_count) continue;
-            long material = definition->materials[material_index].tag_index;
-            if (material == NONE) continue;
-            dword packed = record->packed_position;
-            point3f decoded;
-            point3f position = *placement_unpack_position(packed & 0x3ff, (packed >> 10) & 0x3ff, packed >> 20, &decoded);
-            real radius = record->packed_radius * 0.0313725508749485f;
-            position.x = node->center.x - 4.0f + position.x;
-            position.y = node->center.y - 4.0f + position.y;
-            position.z = node->center.z - 4.0f + position.z;
-            short section = record->cluster_index;
-            if (section == NONE || !visibility_cluster_is_visible(section, (s_visible_cluster_bits_view const *)&g_visibility_camera_query)) continue;
-            long frustum = ((signed char *)g_visibility_camera_query.indices)[section];
-            bool contained = false;
-            if (frustum_set_test_sphere((s_frustum_set_view *)g_visibility_camera_query.context, frustum,
-                    &position, radius, &contained))
-            {
-                long distance_class = entry->distance_class;
-                if (g_placement_draw_distance_table[distance_class] > distance3d(&g_render_view_storage.camera.position, &position) - radius)
-                {
-                    handle.fields.record = range->first_batch + i;
-                    handle.fields.distance = distance_class;
-                    render_queue_add_material(0, material, 10000.0f, 0, NONE, NONE, 0,
-                        fill[part->type], (dword)draw[part->type], (void *)handle.value);
-                }
-            }
-        }
-    }
+	// By e_placement_type
+	t_record_fill fill[6] = { (t_record_fill)placement_model_fill_record, (t_record_fill)placement_geometry_fill_record,
+		(t_record_fill)placement_geometry_fill_record, (t_record_fill)placement_quads_fill_record,
+		(t_record_fill)placement_quads_fill_record, (t_record_fill)placement_quads_fill_record };
+	t_placement_draw draw[6] = { placement_draw_models, placement_draw_flat_shapes, placement_draw_flat_shapes,
+		placement_draw_quads, placement_draw_type_four_quads, placement_draw_type_five_quads };
+	s_placement_table_view const *table = (s_placement_table_view const *)placement_table_get();
+	if (!g_render_placements_enabled)
+		return;
+	s_loaded_scenario *definitions = g_scenario;
+	union
+	{
+		dword value;
+		struct { dword view : 8; dword record : 22; dword distance : 2; } fields;
+	} handle;
+	for (long view = 0; view < (long)g_placement_visible_node_count; ++view)
+	{
+		s_octree_output *node = &g_placement_visible_cells[view];
+		s_placement_node const *range = TABLE_ENTRY(s_placement_node const, table->nodes, node->node);
+		handle.fields.view = view;
+		for (long i = 0; i < range->batch_count; ++i)
+		{
+			long record_index = range->first_batch + i;
+			s_placement_batch const *record = TABLE_ENTRY(s_placement_batch const, table->placements, record_index);
+			s_geometry_block_info *block = &TABLE_ENTRY(s_placement_block, table->pages, record->page)->block;
+			signed char definition_index = record->model;
+			if (definition_index < 0 || definition_index >= definitions->reference_count
+				|| record->count <= 0 || !geometry_cache_block_acquire(block, k_geometry_block_read_and_wait)) continue;
+			s_tag_reference const *reference = &definitions->references[record->model];
+			if (reference->tag_index == NONE)
+				continue;
+			long part_index = record->group_index;
+			s_placement_definition const *definition = (s_placement_definition const *)g_tag_instances[reference->tag_index & 0xffff].bytes;
+			if (part_index >= definition->group_count)
+				continue;
+			s_placement_kind const *part = TABLE_ENTRY(s_placement_kind const, definition->groups, part_index);
+			long instance = record->variant_index;
+			if (instance >= part->count)
+				continue;
+			s_placement_variant const *entry = TABLE_ENTRY(s_placement_variant const, part->settings, instance);
+			long material_index = entry->material_index;
+			if (material_index >= definition->material_count)
+				continue;
+			long material = definition->materials[material_index].tag_index;
+			if (material == NONE)
+				continue;
+			// The sphere around the batch must be visible and near enough.
+			dword packed = record->packed_position;
+			point3f decoded;
+			point3f position = *placement_unpack_position(packed & 0x3ff, (packed >> 10) & 0x3ff, packed >> 20, &decoded);
+			real radius = record->packed_radius * (8.0f / 255.0f);
+			position.x = node->center.x - 4.0f + position.x;
+			position.y = node->center.y - 4.0f + position.y;
+			position.z = node->center.z - 4.0f + position.z;
+			short section = record->cluster_index;
+			if (section == NONE || !visibility_cluster_is_visible(section, (s_visible_cluster_bits_view const *)&g_visibility_camera_query))
+				continue;
+			long frustum = ((signed char *)g_visibility_camera_query.indices)[section];
+			bool contained = false;
+			if (frustum_set_test_sphere((s_frustum_set_view *)g_visibility_camera_query.context, frustum,
+					&position, radius, &contained))
+			{
+				long distance_class = entry->distance_class;
+				if (g_placement_draw_distance_table[distance_class] > distance3d(&g_render_view_storage.camera.position, &position) - radius)
+				{
+					handle.fields.record = range->first_batch + i;
+					handle.fields.distance = distance_class;
+					render_queue_add_material(_render_queue_view, material, k_shader_scale_for_full_detail, 0, NONE, NONE, 0,
+						fill[part->type], (dword)draw[part->type], (void *)handle.value);
+				}
+			}
+		}
+	}
 }
-
-struct short_rect { short top, left, bottom, right; };
-struct short_rect_pair { short_rect a, b; };
-struct s_display_setup
-{
-    byte flag;
-    short_rect_pair screen_rectangles;
-};
-
-PRIVATE __forceinline real light_clamp_value(real value, real lower, real upper)
-{
-    return value < lower ? lower : value > upper ? upper : value;
-}
-
-struct s_collision_test_result
-{
-    long type;
-    real t;
-    point3f point;
-    byte unknown14[0x24 - 0x14];
-    short surface_type_index;
-    byte unknown26[0x5c - 0x26];
-};
 
 // Orients a corner with the object and lifts it 0.001 units above its position relative to the hit point.
 PRIVATE __forceinline void shadow_corner(transform4x3f const *matrix, point3f const *offset, point3f const *origin,
-    point3f *corner)
+	point3f *corner)
 {
-    real x = offset->x;
-    real y = offset->y;
-    real z = offset->z;
-    if (matrix->scale != 1.0f)
-    {
-        x = matrix->scale * x;
-        y = matrix->scale * y;
-        z = matrix->scale * z;
-    }
-    real rx = matrix->forward.i * x;
-    rx += matrix->up.i * z;
-    rx += matrix->left.i * y;
-    corner->x = rx + matrix->position.x;
-    real ry = matrix->up.j * z;
-    ry += matrix->left.j * y;
-    ry += matrix->forward.j * x;
-    corner->y = ry + matrix->position.y;
-    real rz = matrix->up.k * z;
-    rz += matrix->left.k * y;
-    rz += matrix->forward.k * x;
-    corner->z = rz + matrix->position.z;
-    vector3f_add((vector3f const *)corner, (vector3f const *)origin, (vector3f *)corner);
-    corner->z += 0.001f;
+	real x = offset->x;
+	real y = offset->y;
+	real z = offset->z;
+	if (matrix->scale != 1.0f)
+	{
+		x = matrix->scale * x;
+		y = matrix->scale * y;
+		z = matrix->scale * z;
+	}
+	real rx = matrix->forward.i * x;
+	rx += matrix->up.i * z;
+	rx += matrix->left.i * y;
+	corner->x = rx + matrix->position.x;
+	real ry = matrix->up.j * z;
+	ry += matrix->left.j * y;
+	ry += matrix->forward.j * x;
+	corner->y = ry + matrix->position.y;
+	real rz = matrix->up.k * z;
+	rz += matrix->left.k * y;
+	rz += matrix->forward.k * x;
+	corner->z = rz + matrix->position.z;
+	vector3f_add((vector3f const *)corner, (vector3f const *)origin, (vector3f *)corner);
+	corner->z += 0.001f;
 }
 
 // For opacity above 0.05, casts a ray one unit down from the object's center. The quad follows the
@@ -3072,440 +3005,419 @@ PRIVATE __forceinline void shadow_corner(transform4x3f const *matrix, point3f co
 // @retail 0x32ce0
 void shadow_draw_ground_quad(long object_index, real opacity)
 {
-    s_collision_test_result collision;
-    s_object_common_datum const *object = (s_object_common_datum const *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-    collision.surface_type_index = NONE;
-    if (opacity > 0.05f && collision_trace_line(k_collision_ground_shadow_mask, (point3f const *)((byte const *)object + 0x30),
-            g_real_math_down3d, NONE, NONE, &collision))
-    {
-        real radius = object->bounds_radius * 0.35f;
-        transform4x3f matrix;
-        matrix4x3_from_forward_and_up(&matrix, (vector3f const *)((byte const *)object + 0x70),
-            (vector3f const *)((byte const *)object + 0x7c));
-        point2f const offsets[4] = { { -1.0f, -1.0f }, { 1.0f, -1.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f } };
-        point3f corners[4];
-        long i = 0;
-        while (i < 4)
-        {
-            corners[i].x = offsets[i].x * radius;
-            corners[i].y = offsets[i].y * radius;
-            corners[i].z = 0.0f;
-            shadow_corner(&matrix, &corners[i], &collision.point, &corners[i]);
-            ++i;
-        }
-        color4f color;
-        color.red = 1.0f;
-        color.green = 1.0f;
-        color.blue = 1.0f;
-        color.alpha = (1.0f - collision.t) * opacity;
-        D3DDevice::Begin(D3DPT_QUADLIST);
-        D3DDevice_SetVertexData4f(9, color.red, color.green, color.blue, color.alpha);
-        D3DDevice_SetVertexData2f(3, 0.0f, 0.0f);
-        D3DDevice_SetVertexData4f(D3DVSDE_POSITION, corners[0].x, corners[0].y, corners[0].z, 1.0f);
-        D3DDevice_SetVertexData2f(3, 0.0f, 1.0f);
-        D3DDevice_SetVertexData4f(D3DVSDE_POSITION, corners[1].x, corners[1].y, corners[3].z, 1.0f);
-        D3DDevice_SetVertexData2f(3, 1.0f, 1.0f);
-        D3DDevice_SetVertexData4f(D3DVSDE_POSITION, corners[2].x, corners[2].y, corners[3].z, 1.0f);
-        D3DDevice_SetVertexData2f(3, 1.0f, 0.0f);
-        D3DDevice_SetVertexData4f(D3DVSDE_POSITION, corners[3].x, corners[3].y, corners[3].z, 1.0f);
-        D3DDevice::End();
-    }
+	s_collision_test_result collision;
+	s_object_common_datum const *object = (s_object_common_datum const *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	collision.material_type = NONE;
+	if (opacity > 0.05f && collision_trace_line(k_collision_ground_shadow_mask, &object->bounds_center,
+			g_real_math_down3d, NONE, NONE, &collision))
+	{
+		real radius = object->bounds_radius * 0.35f;
+		transform4x3f matrix;
+		matrix4x3_from_forward_and_up(&matrix, &object->forward,
+			&object->up);
+		point2f const offsets[4] = { { -1.0f, -1.0f }, { 1.0f, -1.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f } };
+		point3f corners[4];
+		long i = 0;
+		while (i < 4)
+		{
+			corners[i].x = offsets[i].x * radius;
+			corners[i].y = offsets[i].y * radius;
+			corners[i].z = 0.0f;
+			shadow_corner(&matrix, &corners[i], &collision.point, &corners[i]);
+			++i;
+		}
+		color4f color;
+		color.red = 1.0f;
+		color.green = 1.0f;
+		color.blue = 1.0f;
+		color.alpha = (1.0f - collision.t) * opacity;
+		D3DDevice::Begin(D3DPT_QUADLIST);
+		D3DDevice_SetVertexData4f(k_vertex_attribute_color, color.red, color.green, color.blue, color.alpha);
+		D3DDevice_SetVertexData2f(k_vertex_attribute_texture_coordinates, 0.0f, 0.0f);
+		D3DDevice_SetVertexData4f(D3DVSDE_POSITION, corners[0].x, corners[0].y, corners[0].z, 1.0f);
+		D3DDevice_SetVertexData2f(k_vertex_attribute_texture_coordinates, 0.0f, 1.0f);
+		D3DDevice_SetVertexData4f(D3DVSDE_POSITION, corners[1].x, corners[1].y, corners[3].z, 1.0f);
+		D3DDevice_SetVertexData2f(k_vertex_attribute_texture_coordinates, 1.0f, 1.0f);
+		D3DDevice_SetVertexData4f(D3DVSDE_POSITION, corners[2].x, corners[2].y, corners[3].z, 1.0f);
+		D3DDevice_SetVertexData2f(k_vertex_attribute_texture_coordinates, 1.0f, 0.0f);
+		D3DDevice_SetVertexData4f(D3DVSDE_POSITION, corners[3].x, corners[3].y, corners[3].z, 1.0f);
+		D3DDevice::End();
+	}
 }
 
 struct s_light_source_frame
 {
-    point3f position;
-    point3f endpoint;
-    real clip_distance;
-    point3f map_entry_point;
-    vector3f forward;
-    vector3f up;
-    real radius;
-    byte unknown44[0xc];
-    vector3f primary_color;
-    vector3f secondary_color;
-    real intensity;
-    real texture_offset_u;
-    real texture_offset_v;
-    real shadow_opacity;
-    real shadow_resolution_scale;
-    real distance_fade;
-    real secondary_color_fade;
-    real shadow_filter_fade;
+	point3f position;
+	point3f endpoint;
+	real clip_distance;
+	point3f map_entry_point;
+	vector3f forward;
+	vector3f up;
+	real radius;
+	byte unknown44[0xc];
+	vector3f primary_color;
+	vector3f secondary_color;
+	real intensity;
+	real texture_offset_u;
+	real texture_offset_v;
+	real shadow_opacity;
+	real shadow_resolution_scale;
+	real distance_fade;
+	real secondary_color_fade;
+	real shadow_filter_fade;
 };
 
 CHECK_SIZE(s_light_source_frame, 0x88);
 
-struct s_view_clip_bounds
+PRIVATE inline real clip_to_screen_x(short_rectangle2d const *screen, s_visible_cluster_collection const *context, real x)
 {
-    byte unknown00[4];
-    transform4x3f matrix;
-    byte unknown38[0x70 - 0x38];
-    real near_distance;
-    byte unknown74[0x88 - 0x74];
-    real far_distance;
-    byte unknown8c[0xa0 - 0x8c];
-    box2f clip;
-};
-
-struct s_view_clip_context
-{
-    short group_count;
-    byte unknown02[2];
-    s_view_clip_bounds view;
-};
-
-CHECK_OFFSET(s_view_clip_context, view.clip, 0xa4);
-
-PRIVATE inline real clip_to_screen_x(short_rect const *screen, s_view_clip_context const *context, real x)
-{
-    return (screen->right - screen->left) * (x - context->view.clip.x0) / (context->view.clip.x1 - context->view.clip.x0) + screen->left;
+	return (screen->right - screen->left) * (x - context->cameras[0].volume.rectangle.x0) / (context->cameras[0].volume.rectangle.x1 - context->cameras[0].volume.rectangle.x0) + screen->left;
 }
 
-PRIVATE inline real clip_to_screen_y(short_rect const *screen, s_view_clip_context const *context, real y)
+PRIVATE inline real clip_to_screen_y(short_rectangle2d const *screen, s_visible_cluster_collection const *context, real y)
 {
-    return (screen->bottom - screen->top) * (y - context->view.clip.y0) / (context->view.clip.y1 - context->view.clip.y0) + screen->top;
+	return (screen->bottom - screen->top) * (y - context->cameras[0].volume.rectangle.y0) / (context->cameras[0].volume.rectangle.y1 - context->cameras[0].volume.rectangle.y0) + screen->top;
 }
 
-PRIVATE inline void screen_light_bounds(real *bounds, short_rect const *screen, s_view_clip_context const *context)
+// Gives the whole screen and the whole depth of the view as the bounds of a light.
+PRIVATE inline void screen_light_bounds(real *bounds, short_rectangle2d const *screen, s_visible_cluster_collection const *context)
 {
-    bounds[0] = screen->left;
-    bounds[1] = screen->right;
-    bounds[2] = screen->top;
-    bounds[3] = screen->bottom;
-    bounds[4] = 0.0f - context->view.far_distance;
-    bounds[5] = 0.0f - context->view.near_distance;
+	bounds[0] = screen->left;
+	bounds[1] = screen->right;
+	bounds[2] = screen->top;
+	bounds[3] = screen->bottom;
+	bounds[4] = 0.0f - context->cameras[0].far_distance;
+	bounds[5] = 0.0f - context->cameras[0].near_distance;
 }
 
 // Sets the light's colors, constants, screen bounds and shader for the following passes.
 // Uses the whole viewport if the projected sphere gives no usable overlap or there is no light record.
 // @retail 0x4a1e0
 void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_light_shape_view *light_shape,
-    s_light_projection_definition *light_definition, real unused_scale, bool casts_shadow, real light_strength)
+	s_light_projection_definition *light_definition, real unused_scale, bool casts_shadow, real light_strength)
 {
-    real *unused_scale_reference = &unused_scale;
-    s_light_datum *light;
-    if (light_index == NONE)
-        light = 0;
-    else
-        light = (s_light_datum *)(g_lights->data + (light_index & 0xffff) * 0x110);
-    s_view_clip_context const *context = (s_view_clip_context const *)g_visibility_camera_query.context;
-    g_light_pass_active = true;
-    g_reset_storage.light_definition = light_definition;
-    if (light && light->marker_index != NONE)
-        g_reset_storage.attached_object_index = light->owner_index;
-    else
-        g_reset_storage.attached_object_index = NONE;
-    s_light_source_frame const *input = (s_light_source_frame const *)light_frame;
-    g_reset_storage.colors.first = input->primary_color;
-    copy_vector(&g_reset_storage.colors.second, &input->secondary_color);
-    g_reset_storage.intensity = input->intensity;
-    g_reset_storage.unknown_485960 = 0.0f;
-    g_reset_storage.light_kind = light_shape->kind_low;
-    if (light)
-    {
-        g_reset_storage.shadow_opacity = input->shadow_opacity;
-        g_reset_storage.primary_color_fade = input->distance_fade * light_strength;
-        g_reset_storage.secondary_color_fade = input->secondary_color_fade > input->distance_fade
-            ? input->distance_fade : input->secondary_color_fade;
-        g_reset_storage.shadow_resolution_scale = input->shadow_resolution_scale;
-        g_reset_storage.shadow_filter_fade = input->shadow_filter_fade;
-        g_reset_storage.colors.first.i *= g_reset_storage.primary_color_fade; g_reset_storage.colors.first.j *= g_reset_storage.primary_color_fade; g_reset_storage.colors.first.k *= g_reset_storage.primary_color_fade;
-        g_reset_storage.colors.second.i *= g_reset_storage.secondary_color_fade; g_reset_storage.colors.second.j *= g_reset_storage.secondary_color_fade; g_reset_storage.colors.second.k *= g_reset_storage.secondary_color_fade;
-    }
-    else
-    {
-        g_reset_storage.secondary_color_fade = g_reset_storage.primary_color_fade = g_reset_storage.shadow_resolution_scale = g_reset_storage.shadow_opacity = 1.0f;
-        g_reset_storage.shadow_filter_fade = 0.0f;
-    }
-    light_build_projection_constants((s_light_shape_view *)light_shape, (s_light_projection_constants *)g_reset_storage.projection_constants, (s_light_frame_view *)light_frame, light_definition,
-        &g_reset_storage.colors.first, &g_reset_storage.colors.second, g_reset_storage.intensity, &g_reset_storage.color_halvings, (vector4f *)g_reset_storage.unshifted_projection_rows, (vector4f *)(g_reset_storage.unshifted_projection_rows + 4));
-    s_bounds3d bounds;
-    short_rect const *screen = &g_render_display_setup.screen_rectangles.a;
-    if (light)
-    {
-        if (view_project_sphere((s_view const *)&context->view,
-                &light->fade_centre, &bounds, light->fade_radius)
-            && context->view.clip.x1 != context->view.clip.x0 && context->view.clip.y1 != context->view.clip.y0
-            && context->view.clip.x1 >= bounds.x0 && bounds.x1 >= context->view.clip.x0
-            && context->view.clip.y1 >= bounds.y0 && bounds.y1 >= context->view.clip.y0)
-        {
-            real saved_y0 = bounds.y0;
-            bounds.x0 = PIN(bounds.x0, context->view.clip.x0, context->view.clip.x1);
-            bounds.x1 = PIN(bounds.x1, context->view.clip.x0, context->view.clip.x1);
-            bounds.y0 = PIN(0.0f - bounds.y1, context->view.clip.y0, context->view.clip.y1);
-            bounds.y1 = PIN(0.0f - saved_y0, context->view.clip.y0, context->view.clip.y1);
-            bounds.x0 = clip_to_screen_x(screen, context, bounds.x0);
-            bounds.x1 = clip_to_screen_x(screen, context, bounds.x1);
-            bounds.y0 = clip_to_screen_y(screen, context, bounds.y0);
-            bounds.y1 = clip_to_screen_y(screen, context, bounds.y1);
-            memcpy(g_reset_storage.light_screen_bounds, &bounds, sizeof(g_reset_storage.light_screen_bounds));
-        }
-        else
-        {
-            screen_light_bounds(g_reset_storage.light_screen_bounds, screen, context);
-        }
-    }
-    else
-    {
-        screen_light_bounds(g_reset_storage.light_screen_bounds, screen, context);
-    }
-    if (!light)
-        g_reset_storage.has_bounding_sphere = false;
-    else
-    {
-        g_reset_storage.has_bounding_sphere = true;
-        g_reset_storage.bounding_center = light->centre;
-        g_reset_storage.light_radius = light->radius;
-    }
-    g_reset_storage.casts_shadow = casts_shadow;
-    light_apply_shader_constants();
+	real *unused_scale_reference = &unused_scale;
+	s_light_datum *light;
+	if (light_index == NONE)
+		light = 0;
+	else
+		light = (s_light_datum *)(g_lights->data + (light_index & 0xffff) * sizeof(s_light_datum));
+	s_visible_cluster_collection const *context = g_visibility_camera_query.context;
+	g_light_pass_active = true;
+	g_reset_storage.light_definition = light_definition;
+	if (light && light->marker_index != NONE)
+		g_reset_storage.attached_object_index = light->owner_index;
+	else
+		g_reset_storage.attached_object_index = NONE;
+	// The colors, faded by the distance and by the rank of the light in the view
+	s_light_source_frame const *input = (s_light_source_frame const *)light_frame;
+	g_reset_storage.colors.first = input->primary_color;
+	copy_vector(&g_reset_storage.colors.second, &input->secondary_color);
+	g_reset_storage.intensity = input->intensity;
+	g_reset_storage.unknown_485960 = 0.0f;
+	g_reset_storage.light_kind = light_shape->kind_low;
+	if (light)
+	{
+		g_reset_storage.shadow_opacity = input->shadow_opacity;
+		g_reset_storage.primary_color_fade = input->distance_fade * light_strength;
+		g_reset_storage.secondary_color_fade = input->secondary_color_fade > input->distance_fade
+			? input->distance_fade : input->secondary_color_fade;
+		g_reset_storage.shadow_resolution_scale = input->shadow_resolution_scale;
+		g_reset_storage.shadow_filter_fade = input->shadow_filter_fade;
+		g_reset_storage.colors.first.i *= g_reset_storage.primary_color_fade;
+		g_reset_storage.colors.first.j *= g_reset_storage.primary_color_fade;
+		g_reset_storage.colors.first.k *= g_reset_storage.primary_color_fade;
+		g_reset_storage.colors.second.i *= g_reset_storage.secondary_color_fade;
+		g_reset_storage.colors.second.j *= g_reset_storage.secondary_color_fade;
+		g_reset_storage.colors.second.k *= g_reset_storage.secondary_color_fade;
+	}
+	else
+	{
+		g_reset_storage.secondary_color_fade = g_reset_storage.primary_color_fade = g_reset_storage.shadow_resolution_scale = g_reset_storage.shadow_opacity = 1.0f;
+		g_reset_storage.shadow_filter_fade = 0.0f;
+	}
+	light_build_projection_constants((s_light_shape_view *)light_shape, (s_light_projection_constants *)g_reset_storage.projection_constants, (s_light_frame_view *)light_frame, light_definition,
+		&g_reset_storage.colors.first, &g_reset_storage.colors.second, g_reset_storage.intensity, &g_reset_storage.color_halvings, (vector4f *)g_reset_storage.unshifted_projection_rows, (vector4f *)(g_reset_storage.unshifted_projection_rows + 4));
+	// The rectangle of the screen that it can reach
+	s_bounds3d bounds;
+	short_rectangle2d const *screen = &g_render_display_setup.screen_rectangles.display;
+	if (light)
+	{
+		if (view_project_sphere((s_view const *)&context->cameras[0],
+				&light->fade_centre, &bounds, light->fade_radius)
+			&& context->cameras[0].volume.rectangle.x1 != context->cameras[0].volume.rectangle.x0 && context->cameras[0].volume.rectangle.y1 != context->cameras[0].volume.rectangle.y0
+			&& context->cameras[0].volume.rectangle.x1 >= bounds.x0 && bounds.x1 >= context->cameras[0].volume.rectangle.x0
+			&& context->cameras[0].volume.rectangle.y1 >= bounds.y0 && bounds.y1 >= context->cameras[0].volume.rectangle.y0)
+		{
+			real saved_y0 = bounds.y0;
+			bounds.x0 = PIN(bounds.x0, context->cameras[0].volume.rectangle.x0, context->cameras[0].volume.rectangle.x1);
+			bounds.x1 = PIN(bounds.x1, context->cameras[0].volume.rectangle.x0, context->cameras[0].volume.rectangle.x1);
+			bounds.y0 = PIN(0.0f - bounds.y1, context->cameras[0].volume.rectangle.y0, context->cameras[0].volume.rectangle.y1);
+			bounds.y1 = PIN(0.0f - saved_y0, context->cameras[0].volume.rectangle.y0, context->cameras[0].volume.rectangle.y1);
+			bounds.x0 = clip_to_screen_x(screen, context, bounds.x0);
+			bounds.x1 = clip_to_screen_x(screen, context, bounds.x1);
+			bounds.y0 = clip_to_screen_y(screen, context, bounds.y0);
+			bounds.y1 = clip_to_screen_y(screen, context, bounds.y1);
+			memcpy(g_reset_storage.light_screen_bounds, &bounds, sizeof(g_reset_storage.light_screen_bounds));
+		}
+		else
+		{
+			screen_light_bounds(g_reset_storage.light_screen_bounds, screen, context);
+		}
+	}
+	else
+	{
+		screen_light_bounds(g_reset_storage.light_screen_bounds, screen, context);
+	}
+	// Its sphere, whether it casts a shadow, and the constants of the shaders
+	if (!light)
+		g_reset_storage.has_bounding_sphere = false;
+	else
+	{
+		g_reset_storage.has_bounding_sphere = true;
+		g_reset_storage.bounding_center = light->centre;
+		g_reset_storage.light_radius = light->radius;
+	}
+	g_reset_storage.casts_shadow = casts_shadow;
+	light_apply_shader_constants();
 }
-
 
 struct s_masked_list;
 
-struct s_visible_weather_clusters
-{
-    byte maximum_count[4];
-    short count;
-    byte unknown06[6];
-    long const *item_indices;
-};
+enum { k_weather_palette_limit = 16 };
 
-// Updates and draws weather in visible clusters. View 0 advances the fade and wind. Particles receive
-// -1 for local weather or the nearest connecting portal plane's distance, left at 32767 if none is found.
+// Updates and draws the weather of the visible clusters. The first view advances the fade and the wind.
+// Particles receive the distance to the nearest portal plane between the viewer and the weather, -1 in the
+// weather's own cluster and k_weather_out_of_reach without such a portal.
 // @retail 0x36b50
 void weather_update_and_render()
 {
-    long frame = g_frame_storage.index;
-    if (frame == 0)
-    {
-        double now = g_frame_parameters.time;
-        if (g_weather_update_time != 0.0f)
-        {
-            g_weather_elapsed_seconds = (real)(now - g_weather_update_time);
-            if (g_weather_elapsed_seconds < 0.0f)
-                g_weather_elapsed_seconds = 0.0f;
-        }
-        else
-            g_weather_elapsed_seconds = 0.0f;
-        g_weather_update_time = (real)now;
-        weather_fade_update(g_weather_elapsed_seconds);
-    }
-    if (!g_weather_stopped)
-    {
-        s_structure_weather_view *structure = (s_structure_weather_view *)g_loaded_level_section;
-        real distances[16];
-        bool visible[16];
-        memset(visible, 0, sizeof(visible));
-        for (long i = 0; i < 16; ++i)
-            distances[i] = 32767.0f;
-        if (structure->count > 0)
-        {
-            long camera_cluster_index = g_visibility_camera_query.location.cluster_index;
-            if (camera_cluster_index != NONE)
-            {
-                s_visible_weather_clusters const *clusters = (s_visible_weather_clusters const *)g_visibility_camera_query.legacy_lists.visible;
-                s_weather_cluster const *camera_cluster = &structure->clusters[camera_cluster_index];
-                for (long i = 0; i < clusters->count; ++i)
-                {
-                    long cluster_index = clusters->item_indices[(short)i];
-                    s_weather_cluster const *cluster = &structure->clusters[cluster_index];
-                    if (cluster->weather_index != NONE && structure->entries[cluster->weather_index].state_index != NONE)
-                    {
-                        visible[cluster->weather_index] = true;
-                        if (cluster_index == g_visibility_camera_query.location.cluster_index)
-                            distances[cluster->weather_index] = -1.0f;
-                        else
-                        {
-                            real nearest = 32767.0f;
-                            for (long j = 0; j < camera_cluster->portal_count; ++j)
-                            {
-                                short portal_index = camera_cluster->portals[j];
-                                if (portal_index != NONE)
-                                {
-                                    s_weather_portal const *portal = &structure->portals[portal_index];
-                                    for (long side = 0; side < 2; ++side)
-                                    {
-                                        if (portal->clusters[side] == cluster_index)
-                                        {
-                                            real distance = 0.0f - plane_distance_to_point(&structure->collision->planes[portal->plane_index], &g_frame_storage.camera.position);
-                                            if (0.0f > distance)
-                                                distance = 0.0f - distance;
-                                            if (nearest > distance)
-                                                nearest = distance;
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
-                            if (distances[cluster->weather_index] > nearest)
-                                distances[cluster->weather_index] = nearest;
-                        }
-                    }
-                }
-                for (long i = 0; i < 16; ++i)
-                {
-                    if (visible[i])
-                    {
-                        s_weather_palette_entry *weather_entry = &structure->entries[i];
-                        if (weather_entry->state_index != NONE)
-                        {
-                            s_weather_definition *definition = (s_weather_definition *)g_tag_instances[weather_entry->state_index & 0xffff].bytes;
-                            if (frame == 0)
-                                weather_perturb_wind(&definition->wind);
-                            real distance = distances[i];
-                            bool updated = true;
-                            long j;
-                            for (j = 0; j < definition->groups.large_count; ++j)
-                            {
-                                byte *layer = definition->groups.large_entries + j * 0x3a8;
-                                updated = updated && weather_fog_layers_update(layer, g_weather_elapsed_seconds, (byte const *)definition);
-                            }
-                            for (j = 0; j < definition->groups.count; ++j)
-                            {
-                                byte *particles = definition->groups.entries + j * 0x8c;
-                                updated = updated && weather_particles_update(particles, (byte const *)definition, distance);
-                            }
-                            bool rendered = true;
-                            for (j = 0; j < definition->groups.large_count; ++j)
-                            {
-                                byte *layer = definition->groups.large_entries + j * 0x3a8;
-                                rendered = rendered && weather_layer_draw(layer);
-                            }
-                            for (j = 0; j < definition->groups.count; ++j)
-                            {
-                                byte *particles = definition->groups.entries + j * 0x8c;
-                                rendered = rendered && weather_particles_render(particles);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+	// The seconds since the last frame and the fade
+	long frame = g_frame_storage.index;
+	if (frame == 0)
+	{
+		double now = g_frame_parameters.time;
+		if (g_weather_update_time != 0.0f)
+		{
+			g_weather_elapsed_seconds = (real)(now - g_weather_update_time);
+			if (g_weather_elapsed_seconds < 0.0f)
+				g_weather_elapsed_seconds = 0.0f;
+		}
+		else
+			g_weather_elapsed_seconds = 0.0f;
+		g_weather_update_time = (real)now;
+		weather_fade_update(g_weather_elapsed_seconds);
+	}
+	if (!g_weather_stopped)
+	{
+		s_structure_weather_view *structure = (s_structure_weather_view *)g_loaded_level_section;
+		// By the place of the weather in the level's palette
+		real distances[k_weather_palette_limit];
+		bool visible[k_weather_palette_limit];
+		memset(visible, 0, sizeof(visible));
+		for (long i = 0; i < k_weather_palette_limit; ++i)
+			distances[i] = k_weather_out_of_reach;
+		// Which weathers can be seen, and how far away each begins
+		if (structure->count > 0)
+		{
+			long camera_cluster_index = g_visibility_camera_query.location.cluster_index;
+			if (camera_cluster_index != NONE)
+			{
+				c_entry_list const *clusters = (c_entry_list const *)g_visibility_camera_query.legacy_lists.visible;
+				s_level_cluster const *camera_cluster = &structure->clusters[camera_cluster_index];
+				for (long i = 0; i < clusters->count; ++i)
+				{
+					long cluster_index = clusters->item_indices[(short)i];
+					s_level_cluster const *cluster = &structure->clusters[cluster_index];
+					if (cluster->weather_index != NONE && structure->entries[cluster->weather_index].weather_tag_index != NONE)
+					{
+						visible[cluster->weather_index] = true;
+						if (cluster_index == g_visibility_camera_query.location.cluster_index)
+							distances[cluster->weather_index] = -1.0f;
+						else
+						{
+							// The portals that lead there straight from the cluster of the viewer
+							real nearest = k_weather_out_of_reach;
+							for (long j = 0; j < camera_cluster->portal_count; ++j)
+							{
+								short portal_index = camera_cluster->portal_indices[j];
+								if (portal_index != NONE)
+								{
+									s_weather_portal const *portal = &structure->portals[portal_index];
+									for (long side = 0; side < 2; ++side)
+									{
+										if (portal->clusters[side] == cluster_index)
+										{
+											real distance = 0.0f - plane_distance_to_point(&structure->collision->planes[portal->plane_index], &g_frame_storage.camera.position);
+											if (0.0f > distance)
+												distance = 0.0f - distance;
+											if (nearest > distance)
+												nearest = distance;
+											break;
+										}
+									}
+								}
+							}
+							if (distances[cluster->weather_index] > nearest)
+								distances[cluster->weather_index] = nearest;
+						}
+					}
+				}
+				// Those are moved on and drawn: the fog layers and the particles.
+				for (long i = 0; i < k_weather_palette_limit; ++i)
+				{
+					if (visible[i])
+					{
+						s_weather_palette_entry *weather_entry = &structure->entries[i];
+						if (weather_entry->weather_tag_index != NONE)
+						{
+							s_weather_definition *definition = (s_weather_definition *)g_tag_instances[weather_entry->weather_tag_index & 0xffff].bytes;
+							if (frame == 0)
+								weather_perturb_wind(&definition->wind);
+							real distance = distances[i];
+							bool updated = true;
+							long j;
+							for (j = 0; j < definition->groups.large_count; ++j)
+							{
+								byte *layer = definition->groups.large_entries + j * sizeof(s_weather_layers);
+								updated = updated && weather_fog_layers_update(layer, g_weather_elapsed_seconds, (byte const *)definition);
+							}
+							for (j = 0; j < definition->groups.count; ++j)
+							{
+								byte *particles = definition->groups.entries + j * sizeof(s_weather_particle_volume);
+								updated = updated && weather_particles_update(particles, (byte const *)definition, distance);
+							}
+							bool rendered = true;
+							for (j = 0; j < definition->groups.large_count; ++j)
+							{
+								byte *layer = definition->groups.large_entries + j * sizeof(s_weather_layers);
+								rendered = rendered && weather_layer_draw(layer);
+							}
+							for (j = 0; j < definition->groups.count; ++j)
+							{
+								byte *particles = definition->groups.entries + j * sizeof(s_weather_particle_volume);
+								rendered = rendered && weather_particles_render(particles);
+							}
+						}
+					}
+				}
+			}
+		}
+	}
 }
-
-
-
-
-
 
 __declspec(noinline) bool lightmap_matches_structure();
 __declspec(noinline) byte object_shadows_are_enabled();
 bool __stdcall object_shadow_render(long index, real alpha);
 byte g_object_shadow_round_setup_due;
 
-// Tries each ranked caster with its current strength. The shadow draw multiplies that strength by
+/* The size that the large shadow map gets while the shadows of objects are drawn */
+enum { k_reduced_shadow_map_size = 256 };
+
+// Draws the shadows of objects: tries each ranked caster with its current strength. The shadow draw multiplies that strength by
 // the object's opacity again, so the same opacity can be applied twice.
 // @retail 0x335e0
-void __stdcall object_shadows_render(long mode)
+void __stdcall object_shadows_render(long layer_mode)
 {
-    if (!lightmap_matches_structure() || !object_shadows_are_enabled()) return;
-    s_cached_input records[32];
-    g_object_shadows_rendering = true;
-    render_target_set_size(9, 0x100, 0x100);
-    g_object_shadow_round_setup_due = true;
-    long count = shadow_gather_casters((byte const *)g_visibility_camera_query.lists[2], records, mode);
-    for (long i = 0; i < count; ++i)
-        object_shadow_render(records[i].object_index, records[i].strength);
-    g_object_shadow_round_setup_due = 0;
-    g_object_shadows_rendering = 0;
+	if (!lightmap_matches_structure() || !object_shadows_are_enabled())
+		return;
+	s_fade_list_input records[k_fade_list_limit];
+	g_object_shadows_rendering = true;
+	render_target_set_size(_render_target_shadow_map, k_reduced_shadow_map_size, k_reduced_shadow_map_size);
+	g_object_shadow_round_setup_due = true;
+	long count = shadow_gather_casters((c_entry_list const *)g_visibility_camera_query.lists[2], records, layer_mode);
+	for (long i = 0; i < count; ++i)
+		object_shadow_render(records[i].object_index, records[i].strength);
+	g_object_shadow_round_setup_due = 0;
+	g_object_shadows_rendering = 0;
 }
-
-
-
-
-
-
-
-
-
-
 
 // Reads the level saved by object_render_state_set_detail_level. An invalid view index returns -1.
-// For a valid view the caller relies on object_cached_state_acquire succeeding.
+// cached_level_get does the same, but only this form matches the original's code here.
 PRIVATE inline signed char object_get_cached_detail_level(long object_index)
 {
-    signed char result = -1;
-    if (g_render_cache_view_index >= 0 && g_render_cache_view_index < 4)
-    {
-        byte *slot = NULL;
-        long cache = object_cached_state_acquire(object_index);
-        if (cache != NONE)
-            slot = g_object_lighting_cache_pool->data + (cache & 0xffff) * 0x100 + 0xbc;
-        result = (signed char)slot[g_render_cache_view_index];
-    }
-    return result;
+	signed char result = -1;
+	if (g_render_cache_view_index >= 0 && g_render_cache_view_index < k_render_view_limit)
+	{
+		signed char *levels = NULL;
+		long cache_index = object_cached_state_acquire(object_index);
+		if (cache_index != NONE)
+			levels = OBJECT_RENDER_STATE_AT(cache_index)->detail_levels;
+		result = levels[g_render_cache_view_index];
+	}
+	return result;
 }
 
-// Chooses detail from 0 (farthest) to 5 (nearest), using thresholds 10, 8, 6, 4, 2 and 0 by default.
+// Chooses detail from 0 (farthest) to 5 (nearest) by the s_model_distance_settings, or by distances of 10, 8, 6,
+// 4, 2 and 0 without sensible ones.
 // The fraction runs from 0 at the far end to 0.9999 near the next threshold, or stays at 0.9999 for
 // an open far range. Keeping the previous adjacent level to avoid flicker leaves this fraction unchanged.
 // @retail 0x4c450
 long object_choose_detail_level(long object_index, real distance, real const *definition, real *fraction)
 {
-    real defaults[6] = { 10.0f, 8.0f, 6.0f, 4.0f, 2.0f, 0.0f };
-    real thresholds[6];
-    real upper;
-    *fraction = 0.9999f;
-    real const *distances = definition + 3;
-    bool valid = definition && distances[0] > 0.0f && distances[0] >= distances[1]
-        && distances[1] >= distances[2] && distances[2] >= distances[3]
-        && distances[3] >= distances[4] && distances[5] == 0.0f;
-    if (valid)
-    {
-        memcpy(thresholds, distances, sizeof(thresholds));
-        upper = definition[0];
-    }
-    else
-    {
-        memcpy(thresholds, defaults, sizeof(thresholds));
-        upper = 0.0f;
-    }
-    long level = 0;
-    while (level < 6)
-    {
-        real lower = thresholds[level];
-        if (distance > lower || lower == 0.0f)
-        {
-            if (level == 0)
-            {
-                if (!(upper > lower))
-                {
-                    *fraction = 0.9999f;
-                    break;
-                }
-            }
-            else upper = thresholds[level - 1];
-            real offset = upper - distance;
-            real range = upper - lower;
-            real value = offset / range;
-            if (value < 0.0f) value = 0.0f;
-            else if (value > 0.9999f) value = 0.9999f;
-            *fraction = value;
-            break;
-        }
-        ++level;
-    }
-    signed char previous = object_get_cached_detail_level(object_index);
-    long previous_level = previous;
-    if (previous_level != -1)
-    {
-        long difference = previous_level - level;
-        long absolute = abs(difference);
-        if (absolute == 1)
-        {
-            if (difference == absolute && *fraction < 0.8f)
-                ++level;
-            else if (difference == -1 && *fraction > 0.2f)
-                --level;
-        }
-    }
-    return level;
+	real defaults[k_render_model_level_count] = { 10.0f, 8.0f, 6.0f, 4.0f, 2.0f, 0.0f };
+	real thresholds[k_render_model_level_count];
+	real upper;
+	*fraction = 0.9999f;
+	real const *distances = definition + k_detail_distances_index;
+	bool valid = definition && distances[0] > 0.0f && distances[0] >= distances[1]
+		&& distances[1] >= distances[2] && distances[2] >= distances[3]
+		&& distances[3] >= distances[4] && distances[5] == 0.0f;
+	if (valid)
+	{
+		memcpy(thresholds, distances, sizeof(thresholds));
+		upper = definition[0];
+	}
+	else
+	{
+		memcpy(thresholds, defaults, sizeof(thresholds));
+		upper = 0.0f;
+	}
+	long level = 0;
+	while (level < k_render_model_level_count)
+	{
+		real lower = thresholds[level];
+		if (distance > lower || lower == 0.0f)
+		{
+			if (level == 0)
+			{
+				if (!(upper > lower))
+				{
+					*fraction = 0.9999f;
+					break;
+				}
+			}
+			else
+				upper = thresholds[level - 1];
+			real offset = upper - distance;
+			real range = upper - lower;
+			real value = offset / range;
+			if (value < 0.0f)
+				value = 0.0f;
+			else if (value > 0.9999f)
+				value = 0.9999f;
+			*fraction = value;
+			break;
+		}
+		++level;
+	}
+	// Stay with the level of the last frame near the border between two levels.
+	signed char previous = object_get_cached_detail_level(object_index);
+	long previous_level = previous;
+	if (previous_level != NONE)
+	{
+		long difference = previous_level - level;
+		long absolute = abs(difference);
+		if (absolute == 1)
+		{
+			if (difference == absolute && *fraction < 0.8f)
+				++level;
+			else if (difference == -1 && *fraction > 0.2f)
+				--level;
+		}
+	}
+	return level;
 }
-
 
 #ifndef PIN
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
@@ -3516,52 +3428,52 @@ long object_choose_detail_level(long object_index, real distance, real const *de
 // projection, aligns the strip with the beam on screen. Later sprites reuse the blend and rotation.
 // @retail 0x4ff50
 void beam_get_facing_stretch(byte const *data, byte const *state, bool facing, real time,
-    real cosine, real *strength, real *horizontal, real *vertical, real *out)
+	real cosine, real *strength, real *horizontal, real *vertical, real *out)
 {
-    s_light_beam_group const *definition = (s_light_beam_group const *)data;
-    if (definition->stretch_count > 0)
-    {
-        s_light_beam_stretch_view const *curve = definition->stretch;
-        if (facing)
-        {
-            real angle = PIN(arccosine_clamped(cosine) * 0.6366197466850281f, 0.0f, 1.0f);
-            real lower = PIN(curve ? curve->start_angle * 0.6366197466850281f : 0.0f, 0.0f, 0.9998999834060669f);
-            real value = PIN((angle - lower) / (1.0f - lower), 0.0f, 1.0f);
-            *strength = value;
-            if (value > 0.0f)
-            {
-                if (curve && curve->exponent > 0.0f)
-                    *strength = (real)pow(value, curve->exponent);
-                else
-                    *strength = 1.0f;
-            }
-        }
-        if (facing && *strength > 0.0f)
-        {
-            point2f projected;
-            if (render_project_displacement((vector3f const *)(state + 0x14), (point3f const *)(state + 8), &g_render_view_storage.projection.camera,
-                &g_render_view_storage.projection.scale, true, true, &projected) && (projected.x != 0.0f || projected.y != 0.0f))
-            {
-                *horizontal = (real)cos(atan2(projected.y, projected.x));
-                *vertical = (real)sin(atan2(projected.y, projected.x));
-            }
-        }
-        if (curve)
-        {
-            if (*strength > 0.0f)
-            {
-                real value = tag_function_evaluate(&curve->width, time, 0.0f);
-                out[0] = curve->base_scale - (curve->base_scale - value) * *strength;
-                value = tag_function_evaluate(&curve->height, time, 0.0f);
-                out[1] = curve->base_scale - (curve->base_scale - value) * *strength;
-            }
-            else
-            {
-                out[0] = curve->base_scale;
-                out[1] = curve->base_scale;
-            }
-        }
-    }
+	s_light_beam_group const *definition = (s_light_beam_group const *)data;
+	if (definition->stretch_count > 0)
+	{
+		s_light_beam_stretch_view const *curve = definition->stretch;
+		if (facing)
+		{
+			real angle = PIN(arccosine_clamped(cosine) * k_two_over_pi, 0.0f, 1.0f);
+			real lower = PIN(curve ? curve->start_angle * k_two_over_pi : 0.0f, 0.0f, 0.9998999834060669f);
+			real value = PIN((angle - lower) / (1.0f - lower), 0.0f, 1.0f);
+			*strength = value;
+			if (value > 0.0f)
+			{
+				if (curve && curve->exponent > 0.0f)
+					*strength = (real)pow(value, curve->exponent);
+				else
+					*strength = 1.0f;
+			}
+		}
+		if (facing && *strength > 0.0f)
+		{
+			point2f projected;
+			if (render_project_displacement(&((s_light_beam_request const *)state)->direction, &((s_light_beam_request const *)state)->position, &g_render_view_storage.projection.camera,
+				&g_render_view_storage.projection.scale, true, true, &projected) && (projected.x != 0.0f || projected.y != 0.0f))
+			{
+				*horizontal = (real)cos(atan2(projected.y, projected.x));
+				*vertical = (real)sin(atan2(projected.y, projected.x));
+			}
+		}
+		if (curve)
+		{
+			if (*strength > 0.0f)
+			{
+				real value = tag_function_evaluate(&curve->width, time, 0.0f);
+				out[0] = curve->base_scale - (curve->base_scale - value) * *strength;
+				value = tag_function_evaluate(&curve->height, time, 0.0f);
+				out[1] = curve->base_scale - (curve->base_scale - value) * *strength;
+			}
+			else
+			{
+				out[0] = curve->base_scale;
+				out[1] = curve->base_scale;
+			}
+		}
+	}
 }
 
 s_frame_storage g_frame_storage;
@@ -3569,16 +3481,16 @@ s_frame_storage g_frame_storage;
 /* The light frame that object_shadow_render draws with, as it is at the start: it points down with y up, has
    a radius of 1, a warm white first color, no second color and an intensity of 2. */
 s_light_frame_storage g_light_frame_storage = {{{
-    {0}, {0}, 0.0f, {0},
-    {0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f}, 1.0f, 0.0f, 1.0f, 1.0f,
-    {0.9f, 0.9f, 0.8f}, {0}, 2.0f, {0}, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f
+	{0}, {0}, 0.0f, {0},
+	{0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f}, 1.0f, 0.0f, 1.0f, 1.0f,
+	{0.9f, 0.9f, 0.8f}, {0}, 2.0f, {0}, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f
 }}};
 
 s_light_definition_storage g_light_definition_storage = {{{
-    0x1000a, 2, {0}, {2.0f, 1.0f, 1.0f / 180.0f, 1.5f, 2.0f}, {0},
-    {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
-    NONE, NONE, 1, 1.0f, {0}, 1, {NONE, NONE}, 0.0f, {NONE, NONE},
-    {0}, 1.0f, {0}
+	k_light_without_second_color_flag | k_light_casts_no_shadow_flag | k_light_without_level_shadows_flag, 2, {0}, {2.0f, 1.0f, 1.0f / 180.0f, 1.5f, 2.0f}, {0},
+	{1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
+	NONE, NONE, 1, 1.0f, {0}, 1, {NONE, NONE}, 0.0f, {NONE, NONE},
+	{0}, 1.0f, {0}
 }}};
 
 s_filter_buffer_storage g_filter_buffer_storage;
@@ -3586,396 +3498,443 @@ s_filter_buffer_storage g_filter_buffer_storage;
 extern byte g_transparent_objects_rendering, g_first_person_rendering;
 extern long g_render_active_mode, g_render_mode_target;
 
-// Draws a queued pass only if both the group and caller enable it. Sets stencil mode even if skipped.
-PRIVATE __forceinline void render_mode_draw_source(long group, long mode, bool extra_enabled, bool depth, bool normal_cull, long target, bool filter)
-{
-    bool enabled = (g_render_source_storage.groups[group].flags & (1 << mode)) && extra_enabled;
-    if (enabled)
-    {
-        g_render_active_mode = mode;
-        g_render_active_mode_group = (void *)group;
-        g_render_active_mode_sources = &g_render_source_storage.groups[group];
-        g_render_mode_target = target;
-        surface_select_with_viewport((short)target, 0, true);
-        if (mode == 1 && !g_transparent_objects_rendering && !g_first_person_rendering) render_target_clear(1, 0, 0.0f, 0);
-        render_state_set_stipple_mode(normal_cull && (g_frame_parameters.mode < 4 || g_frame_parameters.mode > 7) ? 1 : 0);
-        if (filter) shadow_compare_states_begin();
-    }
-    else g_render_active_mode = 0;
-    render_state_set_stencil_mode(depth ? 1 : 0);
-    if (enabled) { render_mode_draw_queue(); render_mode_end(); }
-}
+// Draws what is queued for a mode, set up by its row of g_render_mode_pass_table.
 PRIVATE __forceinline void render_mode_draw_configured(long mode)
 {
-    if (render_mode_begin_pass(mode)) { render_mode_draw_queue(); render_mode_end(); }
+	if (render_mode_begin_pass(mode))
+	{
+		render_mode_draw_queue();
+		render_mode_end();
+	}
 }
 
-PRIVATE inline short key_list_find_index(byte const *list, long key)
+// Gets the place of an item in a list of visible items, or NONE.
+PRIVATE inline short visible_item_list_find(c_entry_list const *list, long key)
 {
-    long i;
-    for (i = 0; i < *(word const *)(list + 4); i++)
-    {
-        if ((*(long const *const *)(list + 0xc))[i] == key)
-        {
-            return (short)i;
-        }
-    }
-    return NONE;
+	long i;
+	for (i = 0; i < (word)list->count; i++)
+	{
+		if (list->item_indices[i] == key)
+		{
+			return (short)i;
+		}
+	}
+	return NONE;
 }
 
-// Fits the shadow map to each scripted marker's projected sphere for a separate lighting pass.
-// The object needs flag 0x1000 in the list. Only spheres wholly behind the camera fail projection.
+// Draws the shadows that scripts ask for at markers of objects, each in a pass of its own with the shadow map
+// fitted to the projected sphere around the marker. The light must reach the object. Only spheres wholly behind
+// the camera fail projection.
 // @retail 0x30ed0
 void light_render_marked_object_shadows()
 {
-    bool rendered = false;
-    byte *state = (byte *)g_material_records_storage.positions.state;
-    byte *list = *(byte **)(state + 0x14);
-    long first_group = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count;
-    long counter = 0;
-    for (long i = 0; i < g_object_shadow_marker_count; ++i)
-    {
-        s_object_shadow_marker const *entry = &g_object_shadow_markers.entries[i];
-        long index = key_list_find_index(list, entry->object_index);
-        if (index == NONE || !(*(word *)(*(byte **)(list + 8) + (short)index * 2) & 0x1000))
-            continue;
-        s_object_marker marker;
-        byte *frustum = *(byte **)state + 4;
-        long marker_name = entry->marker_name;
-        long object_index = entry->object_index;
-        if (object_find_markers(object_index, marker_name, &marker, 1, false) <= 0)
-            continue;
-        s_bounds3d bounds3d;
-        if (!view_project_sphere((s_view *)frustum, &marker.matrix.position, &bounds3d, entry->radius))
-            continue;
-        s_record_sources &group = g_render_source_storage.groups[1];
-        group.saved_flags = group.flags;
-        group.flags = 0;
-        group.first = group.count;
-        real *r = (real *)&bounds3d;
-        real *clip = (real *)(frustum + 0xa0);
-        if (!(r[0] > clip[0])) r[0] = clip[0];
-        if (r[1] > *(real *)(frustum + 0xa4)) r[1] = *(real *)(frustum + 0xa4);
-        if (!(r[2] > *(real *)(frustum + 0xa8))) r[2] = *(real *)(frustum + 0xa8);
-        if (r[3] > *(real *)(frustum + 0xac)) r[3] = *(real *)(frustum + 0xac);
-        visibility_submit_object((s_bit_vector_pool *)state, index, false, &counter, first_group + i, true);
-        visible_entries_queue_marked_parts(3, 2, first_group + i);
-        shadow_map_fit_window((real const *)&bounds3d, clip);
-        render_mode_draw_configured(10);
-        draw_render_mode(11);
-        group.flags = group.saved_flags;
-        group.first = 0;
-        rendered = true;
-    }
-    ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count = first_group;
-    if (rendered) render_queues_build(0);
+	bool rendered = false;
+	s_bit_vector_pool *state = g_material_records_storage.positions.state;
+	c_entry_list *list = state->lists[2];
+	long first_group = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count;
+	long counter = 0;
+	for (long i = 0; i < g_object_shadow_marker_count; ++i)
+	{
+		s_object_shadow_marker const *entry = &g_object_shadow_markers.entries[i];
+		long index = visible_item_list_find(list, entry->object_index);
+		if (index == NONE || !(list->entry_flags[(short)index] & k_visible_item_is_lit_flag))
+			continue;
+		s_object_marker marker;
+		s_planar_camera *camera = &state->context->cameras[0];
+		long marker_name = entry->marker_name;
+		long object_index = entry->object_index;
+		if (object_find_markers(object_index, marker_name, &marker, 1, false) <= 0)
+			continue;
+		s_bounds3d bounds3d;
+		if (!view_project_sphere((s_view *)camera, &marker.matrix.position, &bounds3d, entry->radius))
+			continue;
+		s_record_sources &group = g_render_source_storage.groups[_render_queue_lit];
+		group.saved_flags = group.flags;
+		group.flags = 0;
+		group.first = group.count;
+		// Cut the square around the sphere down to the view.
+		real *r = (real *)&bounds3d;
+		real *clip = (real *)&camera->volume.rectangle;
+		if (!(r[0] > clip[0]))
+			r[0] = clip[0];
+		if (r[1] > camera->volume.rectangle.x1)
+			r[1] = camera->volume.rectangle.x1;
+		if (!(r[2] > camera->volume.rectangle.y0))
+			r[2] = camera->volume.rectangle.y0;
+		if (r[3] > camera->volume.rectangle.y1)
+			r[3] = camera->volume.rectangle.y1;
+		visibility_submit_object((s_bit_vector_pool *)state, index, false, &counter, first_group + i, true);
+		visible_entries_queue_marked_parts(_render_queue_lit_only, VISIBLE_ENTRY_FLAG(_visible_entry_is_lit_bit), first_group + i);
+		shadow_map_fit_window((real const *)&bounds3d, clip);
+		render_mode_draw_configured(_render_mode_shadow_casters);
+		draw_render_mode(_render_mode_shadow_receivers);
+		group.flags = group.saved_flags;
+		group.first = 0;
+		rendered = true;
+	}
+	((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count = first_group;
+	if (rendered)
+		render_queues_build(_depth_layer_none);
 }
-
 
 #include "index_cache_storage.h"
 extern long g_first_person_light_count;
 void light_render(long light_tag_index, s_light_shape_view *light_shape, long light_index, s_light_frame_view *light_frame, bool casts_shadow, real light_strength);
 
-// For lights above 0.07 strength, positions eligible lights from first person weapon markers,
-// finds the geometry each light reaches and draws its lighting and shadow passes.
+/* Weaker lights are not drawn. */
+#define k_least_light_strength 0.07000000029802322f
+
+// Draws all lights that are strong enough: finds the geometry that each one reaches and draws its shadow map and
+// its lighting passes.
 // @retail 0x31c80
 void light_lights_draw_all()
 {
-    s_cached_input records[128];
-    long count = light_gather_visible(records);
-    for (long i = 0; i < count; ++i)
-    {
-        long light_index = records[i].light_index;
-        if (!(records[i].strength > 0.07000000029802322f)) continue;
-        s_light_datum *light = (s_light_datum *)(g_lights->data + (light_index & 0xffff) * 0x110);
-        long parent = NONE, root = NONE;
-        byte *definition = g_tag_instances[light->tag_index & 0xffff].bytes;
-        if (light->marker_index != NONE)
-        {
-            parent = light->owner_index;
-            long top = NONE;
-            for (long current = parent; current != NONE; current = *(long *)(((s_scalar_object_header *)g_object_headers->data)[current & 0xffff].object + 0x14))
-                top = current;
-            root = top;
-            if ((*(dword *)definition & 0x20) && !(*(dword *)definition & 0x40000))
-            {
-                vector3f *offset = (vector3f *)((byte *)light + 0xac);
-                point3f *position = &light->frame.position;
-                long node = object_definition_attachment_marker(parent, light->marker_index);
-                first_person_weapon_get_marker(parent, node, position, offset, (vector3f *)((byte *)light + 0xb8));
-                point3f *endpoint = &light->frame.endpoint;
-                endpoint->x = position->x + offset->i;
-                endpoint->y = position->y + offset->j;
-                endpoint->z = position->z + offset->k;
-                vector3f_make_perpendicular_to_axis(offset, (vector3f *)((byte *)light + 0xb8));
-            }
-        }
-        byte shape[0x7c], projections[6 * 0x1bc];
-        light_prepare_for_render(light_index, (s_light_shape *)shape, true);
-        if (g_first_person_light_count < 8) ((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)[g_first_person_light_count++].index = light_index;
-        s_bit_vector_pool *parent_visibility = g_render_view_storage.is_interface_scene ? 0 : &g_visibility_camera_query;
-        bool casts_shadow = !(*(dword *)definition & 8) && g_render_shadows_enabled && light->shadow_opacity > 0.0f && *(short *)shape != 0;
-        long bsp = light->location.cluster_index;
-        if (bsp == NONE && (*(dword *)definition & 0x20) && (*(dword *)definition & 0x40000)) bsp = g_render_view_storage.view_context.cluster;
-        long mask = (*(dword *)definition >> 12) & 0x400;
-        short projection_count;
-        light_shape_build_projections(&light->frame, (s_light_shape *)shape, (s_light_projection *)projections, &projection_count);
-        s_bit_vector_pool *visibility = visibility_query_run(1, mask, projections, projection_count,
-            (byte const *)&light->centre, light->radius, parent_visibility, false, 0.0f, bsp);
-        light_mark_shadow_casters(light_index, light->tag_index, (s_visibility_lists_flags_view *)visibility, parent, root, *(short *)shape == 0, &casts_shadow);
-        if (*(dword *)definition & 0x400000) visibility_object_lists_add_light_carrier(visibility, casts_shadow, parent);
-        s_bit_vector_pool *state = (s_bit_vector_pool *)g_material_records_storage.positions.state;
-        visible_geometry_reset();
-        visibility_submit_clusters(state);
-        visibility_submit_instances(state);
-        visibility_submit_objects(state, true);
-        visible_entries_mark_parts();
-        light_render(light->tag_index, (s_light_shape_view *)shape, light_index,
-            (s_light_frame_view *)&light->frame, casts_shadow, records[i].strength);
-    }
+	s_fade_list_input records[k_visible_light_limit];
+	long count = light_gather_visible(records);
+	for (long i = 0; i < count; ++i)
+	{
+		long light_index = records[i].light_index;
+		if (!(records[i].strength > k_least_light_strength))
+			continue;
+		s_light_datum *light = (s_light_datum *)(g_lights->data + (light_index & 0xffff) * sizeof(s_light_datum));
+		long parent = NONE, root = NONE;
+		s_light_projection_definition *definition = (s_light_projection_definition *)g_tag_instances[light->tag_index & 0xffff].bytes;
+		// A light at an object: its topmost parent, and its place at the weapon in first person
+		if (light->marker_index != NONE)
+		{
+			parent = light->owner_index;
+			long top = NONE;
+			for (long current = parent; current != NONE; current = ((s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[current & 0xffff].object)->parent_index)
+				top = current;
+			root = top;
+			if ((definition->flags & k_light_in_first_person_flag) && !(definition->flags & k_light_follows_camera_flag))
+			{
+				vector3f *offset = (vector3f *)((byte *)light + offsetof(s_light_datum, frame.forward)); // this form matches the original's code
+				point3f *position = &light->frame.position;
+				long node = object_definition_attachment_marker(parent, light->marker_index);
+				first_person_weapon_get_marker(parent, node, position, offset, &light->frame.up);
+				point3f *endpoint = &light->frame.endpoint;
+				endpoint->x = position->x + offset->i;
+				endpoint->y = position->y + offset->j;
+				endpoint->z = position->z + offset->k;
+				vector3f_make_perpendicular_to_axis(offset, &light->frame.up);
+			}
+		}
+		byte shape[sizeof(s_light_shape)];
+		s_planar_camera projections[k_search_camera_limit];
+		light_prepare_for_render(light_index, (s_light_shape *)shape, true);
+		// The first-person models get their light later (first_person_geometry_draw_lights).
+		if (g_first_person_light_count < k_first_person_light_limit)
+			FIRST_PERSON_LIGHT_RECORDS[g_first_person_light_count++].index = light_index;
+		s_bit_vector_pool *parent_visibility = g_render_view_storage.is_interface_scene ? 0 : &g_visibility_camera_query;
+		// What the light reaches
+		bool casts_shadow = !(definition->flags & k_light_casts_no_shadow_flag) && g_render_shadows_enabled && light->shadow_opacity > 0.0f && *(short *)shape != 0;
+		long bsp = light->location.cluster_index;
+		if (bsp == NONE && (definition->flags & k_light_in_first_person_flag) && (definition->flags & k_light_follows_camera_flag))
+			bsp = g_render_view_storage.view_context.cluster;
+		// k_light_marks_its_carrier_flag, moved to its place in the flags of a query
+		long mask = (definition->flags >> 12) & k_visibility_query_only_machines_flag;
+		short projection_count;
+		light_shape_build_projections(&light->frame, (s_light_shape *)shape, projections, &projection_count);
+		s_bit_vector_pool *visibility = visibility_query_run(_visibility_query_light, mask, projections, projection_count,
+			&light->centre, light->radius, parent_visibility, false, 0.0f, bsp);
+		light_mark_shadow_casters(light_index, light->tag_index, (s_visibility_object_lists *)visibility, parent, root, *(short *)shape == 0, &casts_shadow);
+		if (definition->flags & k_light_marks_its_carrier_flag)
+			visibility_object_lists_add_light_carrier(visibility, casts_shadow, parent);
+		// Its geometry, then its passes
+		s_bit_vector_pool *state = g_material_records_storage.positions.state;
+		visible_geometry_reset();
+		visibility_submit_clusters(state);
+		visibility_submit_instances(state);
+		visibility_submit_objects(state, true);
+		visible_entries_mark_parts();
+		light_render(light->tag_index, (s_light_shape_view *)shape, light_index,
+			(s_light_frame_view *)&light->frame, casts_shadow, records[i].strength);
+	}
 }
-
 
 // Draws one depth-sorted group for an object with an extra overlay shader, over a copy of the scene.
 // @retail 0x423c0
 void __stdcall overlay_object_render(void *payload)
 {
-    dword const *selection = (dword const *)payload;
-    dword selection_mask = selection[1] | 0xffffffcf;
-    long level = (long)selection[0];
-    s_record_sources &group = g_render_source_storage.groups[0];
-    group.saved_flags = group.flags;
-    group.flags = 0;
-    group.first = group.count;
-    render_target_copy_screen(NONE, true);
-    visible_entries_queue_parts(0, selection_mask, level, NONE, 0, NONE, 0, true);
-    draw_render_mode(1);
-    draw_render_mode(3);
-    draw_render_mode(8);
-    draw_render_mode(7);
-    draw_render_mode(2);
-    draw_render_mode(16);
-    render_mode_draw_configured(15);
-    render_mode_draw_configured(21);
-    group.first = 0;
-    group.flags = group.saved_flags;
+	dword const *selection = (dword const *)payload;
+	// Any entry, but only on the side of the depth layer's plane that was asked for
+	dword selection_mask = selection[1] | ~(VISIBLE_ENTRY_FLAG(_visible_entry_is_behind_plane_bit) | VISIBLE_ENTRY_FLAG(_visible_entry_is_in_front_of_plane_bit));
+	long level = (long)selection[0];
+	s_record_sources &group = g_render_source_storage.groups[_render_queue_view];
+	group.saved_flags = group.flags;
+	group.flags = 0;
+	group.first = group.count;
+	render_target_copy_screen(NONE, true);
+	visible_entries_queue_parts(_render_queue_view, selection_mask, level, NONE, 0, NONE, 0, true);
+	draw_render_mode(_render_mode_offscreen);
+	draw_render_mode(_render_mode_lightmap);
+	draw_render_mode(_render_mode_before_lights);
+	draw_render_mode(_render_mode_last_before_lights);
+	draw_render_mode(_render_mode_after_lights);
+	draw_render_mode(_render_mode_fog);
+	render_mode_draw_configured(_render_mode_transparent);
+	render_mode_draw_configured(_render_mode_object_overlay);
+	group.first = 0;
+	group.flags = group.saved_flags;
 }
 
-
+/* A second color darker than this in all its parts counts as none. */
+#define k_least_second_color 0.009999999776482582f
 
 // Draws the light's shadow map if enabled and queued for a nonspherical light, then runs the
 // lighting passes selected by the light's shape, colors and flags.
 // @retail 0x31170
 void light_render(long light_tag_index, s_light_shape_view *light_shape, long light_index, s_light_frame_view *light_frame, bool casts_shadow, real light_strength)
 {
-    s_light_projection_definition *light_definition = (s_light_projection_definition *)g_tag_instances[light_tag_index & 0xffff].bytes;
-    render_queues_build(0);
-    if (casts_shadow) casts_shadow = (g_render_source_storage.groups[2].flags & 0x400) != 0;
-    light_begin_rendering(light_index, light_frame, light_shape, light_definition, 1024.0f, casts_shadow, light_strength);
-    g_render_view_storage.is_rendering_light = 1;
-    g_render_view_storage.flags = 0;
-    if ((!g_cutscene_globals || !((byte *)g_cutscene_globals)[5]) && light_definition->kind == 0)
-        g_reset_storage.colors.second.k = g_reset_storage.colors.second.j = g_reset_storage.colors.second.i = 0.0f;
-    g_render_view_storage.flags = light_shape->kind_low == 0 ? 1 : 0;
-    bit_vector_set(&g_render_view_storage.flags, 1, g_reset_storage.colors.second.i > 0.009999999776482582f || g_reset_storage.colors.second.j > 0.009999999776482582f || g_reset_storage.colors.second.k > 0.009999999776482582f);
-    if (casts_shadow && !(bool)((g_render_view_storage.flags >> 0) & 1))
-    {
-        g_render_view_storage.flags |= 0x24;
-        bit_vector_set(&g_render_view_storage.flags, 3, g_reset_storage.shadow_filter_fade > 0.0f && light_definition->shadow_filter_mode != 2);
-    }
-    else g_render_view_storage.flags &= ~0x2c;
-    g_render_view_storage.flags = g_render_view_storage.flags & ~0x10;
-    if ((bool)((g_render_view_storage.flags >> 2) & 1))
-    {
-        light_shadow_set_constants((byte const *)light_frame, (byte const *)light_shape, (byte const *)light_definition);
-        render_mode_draw_configured(10);
-    }
-    if ((bool)((g_render_view_storage.flags >> 2) & 1) || (bool)((g_render_view_storage.flags >> 1) & 1) || (light_definition->flags_low & 0x20))
-        draw_render_mode(11);
-    if (g_cutscene_globals && ((byte *)g_cutscene_globals)[5] && (bool)((g_render_view_storage.flags >> 2) & 1) && g_object_shadow_marker_count > 0) light_render_marked_object_shadows();
-    draw_render_mode(14);
-    draw_render_mode(12);
-    if ((g_render_view_storage.flags & 1) && (bool)((g_render_view_storage.flags >> 1) & 1)) draw_render_mode(13);
-    g_light_pass_active = 0;
-    g_render_state_cache[_render_state_stencil_enabled] = 0;
-    D3DDevice_SetRenderState(D3DRS_STENCILENABLE, FALSE);
-    D3DDevice_SetScissors(0, false, 0);
-    render_depth_planes_apply(0, 0);
-    surface_select_with_viewport((short)g_render_main_target_index, 0, true);
-    g_render_view_storage.is_rendering_light = 0;
-    g_render_view_storage.flags = 0;
+	s_light_projection_definition *light_definition = (s_light_projection_definition *)g_tag_instances[light_tag_index & 0xffff].bytes;
+	render_queues_build(_depth_layer_none);
+	if (casts_shadow)
+		casts_shadow = (g_render_source_storage.groups[_render_queue_shadow_casters].flags & RENDER_MODE_FLAG(_render_mode_shadow_casters)) != 0;
+	// The constants of the light, and the flags that choose the variants of its passes
+	light_begin_rendering(light_index, light_frame, light_shape, light_definition, 1024.0f, casts_shadow, light_strength);
+	g_render_view_storage.is_rendering_light = 1;
+	g_render_view_storage.flags = 0;
+	if ((!g_cutscene_globals || !g_cutscene_globals->is_playing) && light_definition->kind == _light_kind_sphere)
+		g_reset_storage.colors.second.k = g_reset_storage.colors.second.j = g_reset_storage.colors.second.i = 0.0f;
+	g_render_view_storage.flags = light_shape->kind_low == _light_kind_sphere ? 1 << _view_light_is_omnidirectional_bit : 0;
+	bit_vector_set(&g_render_view_storage.flags, _view_light_has_second_color_bit, g_reset_storage.colors.second.i > k_least_second_color || g_reset_storage.colors.second.j > k_least_second_color || g_reset_storage.colors.second.k > k_least_second_color);
+	if (casts_shadow && !(bool)((g_render_view_storage.flags >> _view_light_is_omnidirectional_bit) & 1))
+	{
+		g_render_view_storage.flags |= (1 << _view_light_casts_shadow_bit) | (1 << _view_light_uses_full_shadow_map_bit);
+		bit_vector_set(&g_render_view_storage.flags, _view_light_filters_shadow_bit, g_reset_storage.shadow_filter_fade > 0.0f && light_definition->shadow_filter_mode != k_shadow_filter_mode_none);
+	}
+	else
+		g_render_view_storage.flags &= ~((1 << _view_light_casts_shadow_bit) | (1 << _view_light_filters_shadow_bit) | (1 << _view_light_uses_full_shadow_map_bit));
+	g_render_view_storage.flags = g_render_view_storage.flags & ~(1 << _view_light_is_object_shadow_bit);
+	// The passes
+	if ((bool)((g_render_view_storage.flags >> _view_light_casts_shadow_bit) & 1))
+	{
+		light_shadow_set_constants(light_frame, light_shape, light_definition);
+		render_mode_draw_configured(_render_mode_shadow_casters);
+	}
+	if ((bool)((g_render_view_storage.flags >> _view_light_casts_shadow_bit) & 1) || (bool)((g_render_view_storage.flags >> _view_light_has_second_color_bit) & 1) || (light_definition->flags_low & k_light_in_first_person_flag))
+		draw_render_mode(_render_mode_shadow_receivers);
+	if (g_cutscene_globals && g_cutscene_globals->is_playing && (bool)((g_render_view_storage.flags >> _view_light_casts_shadow_bit) & 1) && g_object_shadow_marker_count > 0)
+		light_render_marked_object_shadows();
+	draw_render_mode(_render_mode_light_offscreen);
+	draw_render_mode(_render_mode_light_color);
+	if ((g_render_view_storage.flags & (1 << _view_light_is_omnidirectional_bit)) && (bool)((g_render_view_storage.flags >> _view_light_has_second_color_bit) & 1))
+		draw_render_mode(_render_mode_light_second_color);
+	g_light_pass_active = 0;
+	g_render_state_cache[_render_state_stencil_enabled] = 0;
+	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, FALSE);
+	D3DDevice_SetScissors(0, false, 0);
+	render_depth_planes_apply(0, 0);
+	surface_select_with_viewport((short)g_render_main_target_index, 0, true);
+	g_render_view_storage.is_rendering_light = 0;
+	g_render_view_storage.flags = 0;
 }
 
+enum
+{
+	/* the passes in which a transparent object draws as other objects do */
+	k_render_modes_of_transparent_objects = RENDER_MODE_FLAG(_render_mode_offscreen) | RENDER_MODE_FLAG(_render_mode_after_lights) |
+		RENDER_MODE_FLAG(_render_mode_lightmap) | RENDER_MODE_FLAG(_render_mode_last_before_lights) | RENDER_MODE_FLAG(_render_mode_before_lights) |
+		RENDER_MODE_FLAG(_render_mode_transparent) | RENDER_MODE_FLAG(_render_mode_fog) | RENDER_MODE_FLAG(_render_mode_second_before_lights),
+};
+
+// The fog sheets lie over transparent objects unless they were drawn early.
 PRIVATE __forceinline bool transparent_fog_pass_is_enabled()
 {
-    if (g_render_view_storage.view_context.fog_sheet_index != NONE && !g_render_view_storage.view_context.draws_sheets_early)
-    {
-        real maximum = g_render_view_storage.view_context.minimum_sheet_opacity > g_render_view_storage.view_context.maximum_sheet_opacity ? g_render_view_storage.view_context.minimum_sheet_opacity : g_render_view_storage.view_context.maximum_sheet_opacity;
-        return maximum > 0.0f;
-    }
-    return false;
+	if (g_render_view_storage.view_context.fog_sheet_index != NONE && !g_render_view_storage.view_context.draws_sheets_early)
+	{
+		real maximum = g_render_view_storage.view_context.minimum_sheet_opacity > g_render_view_storage.view_context.maximum_sheet_opacity ? g_render_view_storage.view_context.minimum_sheet_opacity : g_render_view_storage.view_context.maximum_sheet_opacity;
+		return maximum > 0.0f;
+	}
+	return false;
 }
 
 // Draws a batch of see-through objects that do not overlap on screen, over a copy of the scene.
 // @retail 0x41cc0
 void __stdcall transparent_objects_render(void *payload)
 {
-    byte const *levels = (byte const *)payload;
-    long level_count = levels[0];
-    dword mask = 0x40000;
-    if (transparent_fog_pass_is_enabled()) mask = 0xc0000;
-    s_record_sources &group = g_render_source_storage.groups[0];
-    g_transparent_objects_rendering = 1;
-    group.saved_flags = group.flags;
-    group.flags = 0;
-    group.first = group.count;
-    render_target_copy_screen(NONE, true);
-    for (long i = 0; i < level_count; ++i)
-        visible_entries_queue_parts(0, NONE, levels[i + 1], 0x11818e, mask, 0x8000, 0x40000, false);
-    draw_render_mode(1);
-    draw_render_mode(3);
-    draw_render_mode(8);
-    draw_render_mode(20);
-    draw_render_mode(7);
-    render_mode_draw_configured(2);
-    render_mode_draw_configured(16);
-    render_mode_draw_configured(18);
-    if (transparent_fog_pass_is_enabled()) render_mode_draw_configured(19);
-    render_mode_draw_configured(15);
-    group.first = 0;
-    g_transparent_objects_rendering = 0;
-    group.flags = group.saved_flags;
+	byte const *levels = (byte const *)payload;
+	long level_count = levels[0];
+	dword mask = RENDER_MODE_FLAG(_render_mode_transparent_object);
+	if (transparent_fog_pass_is_enabled())
+		mask = RENDER_MODE_FLAG(_render_mode_transparent_object) | RENDER_MODE_FLAG(_render_mode_transparent_object_fog);
+	s_record_sources &group = g_render_source_storage.groups[_render_queue_view];
+	g_transparent_objects_rendering = 1;
+	group.saved_flags = group.flags;
+	group.flags = 0;
+	group.first = group.count;
+	render_target_copy_screen(NONE, true);
+	for (long i = 0; i < level_count; ++i)
+		visible_entries_queue_parts(_render_queue_view, NONE, levels[i + 1], k_render_modes_of_transparent_objects, mask,
+			RENDER_MODE_FLAG(_render_mode_transparent), RENDER_MODE_FLAG(_render_mode_transparent_object), false);
+	draw_render_mode(_render_mode_offscreen);
+	draw_render_mode(_render_mode_lightmap);
+	draw_render_mode(_render_mode_before_lights);
+	draw_render_mode(_render_mode_second_before_lights);
+	draw_render_mode(_render_mode_last_before_lights);
+	render_mode_draw_configured(_render_mode_after_lights);
+	render_mode_draw_configured(_render_mode_fog);
+	render_mode_draw_configured(_render_mode_transparent_object);
+	if (transparent_fog_pass_is_enabled())
+		render_mode_draw_configured(_render_mode_transparent_object_fog);
+	render_mode_draw_configured(_render_mode_transparent);
+	group.first = 0;
+	g_transparent_objects_rendering = 0;
+	group.flags = group.saved_flags;
 }
 
-#include "depth_parameters_storage.h"
 bool screen_transition_render();
-void __stdcall object_shadows_render(long mode);
+void __stdcall object_shadows_render(long layer_mode);
 
-// Runs the view's passes from depth and lighting through weather and filters. A filter_mode of 0 draws
-// the whole view. Depth of field draws beyond transition with the sky in mode 1, then nearer geometry
-// in mode 2. Interface scenes (frame_mode 2) skip sky, fog layers and sheets, water and first person models.
-// @retail 0x2bcd0
-void __stdcall render_view_passes(long frame_mode, bool draw_transparent, bool show_lens_flares, bool draw_bloom,
-    long context_mode, long filter_mode, real transition)
+/* The size of the picture around the crosshair in a weapon's definition, 0 for none */
+struct s_weapon_crosshair_view
 {
-    long identifier = ++g_render_layer_identifier;
-    s_render_depth_layer parameters;
-    memset(&parameters, 0, sizeof(parameters));
-    parameters.identifier = identifier;
-    parameters.mode = filter_mode;
-    parameters.distance = transition;
-    depth_range_apply_parameters(&parameters);
-    if (!screen_transition_render() && !game_engine_view_is_blacked_out())
-    {
-        render_queues_build(context_mode);
-        if (frame_mode != 5)
-        {
-            if (frame_mode != 1 && frame_mode != 2)
-            {
-                render_mode_draw_configured(1);
-                render_mode_draw_configured(3);
-                render_mode_draw_configured(5);
-                render_mode_draw_configured(2);
-            }
-            else
-            {
-                draw_render_mode(1);
-                draw_render_mode(3);
-                draw_render_mode(5);
-                draw_render_mode(8);
-                draw_render_mode(20);
-                decals_draw_layer(0);
-                object_shadows_render(filter_mode);
-                render_mode_draw_configured(7);
-                light_lights_draw_all();
-                decals_draw_layer(1);
-                render_mode_draw_configured(2);
-                decals_draw_layer(2);
-                decals_draw_layer(3);
-                decals_draw_layer(4);
-                decals_draw_layer(5);
-                decals_draw_layer(6);
-            }
-            if (frame_mode != 2)
-            {
-                if (g_frame_storage.is_sky_visible && filter_mode != 2)
-                {
-                    render_state_set_stencil_mode(2);
-                    sky_model_render();
-                    render_state_set_stencil_mode(0);
-                }
-                if (filter_mode != 2)
-                {
-                    fog_layers_draw();
-                    render_mode_draw_configured(16);
-                }
-                g_water_refraction_captured = 0;
-                if (!((byte)g_render_view_storage.view_context.flags & 0x10))
-                {
-                    bool last = render_queue_stage_is_empty(6, &g_render_source_storage.groups[0]);
-                    render_mode_draw_configured(6);
-                    water_render(true, last);
-                }
-                else water_render(false, false);
-                if (filter_mode != 2)
-                {
-                    if (g_render_view_storage.view_context.draws_sheets_early) fog_sheets_draw(true, true);
-                    else if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count > 0) fog_sheets_draw(true, false);
-                    lens_flares_submit_for_view(show_lens_flares);
-                }
-            }
-            liquids_submit_visible();
-            weather_update_and_render();
-            render_mode_draw_configured(15);
-            game_engine_render_world_for_player();
-            /* The mask -13 (0xfffffff3) admits every ribbon orientation except modes 2 and 3. */
-            contrails_queue_all_ribbons(-13);
-            if (draw_transparent) transparent_queue_draw();
-            if (frame_mode != 2)
-            {
-                if (filter_mode != 2 && !g_render_view_storage.view_context.draws_sheets_early)
-                {
-                    if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count > 0) fog_sheets_draw(false, true);
-                    else fog_sheets_draw(true, true);
-                }
-                g_first_person_rendering = 1;
-                long local_player = g_render_view_storage.view_context.local_user;
-                if (local_player != NONE && !camera_get_view_type(local_player) && local_player_is_active(local_player))
-                {
-                    long player = player_get_index(local_player);
-                    long unit = PLAYER_DATUM_AT(player)->unit_index;
-                    if (unit != NONE)
-                    {
-                        byte *unit_data = ((s_scalar_object_header *)g_object_headers->data)[unit & 0xffff].object;
-                        long weapon = unit_inventory_weapon_index(unit, (signed char)unit_data[0x212]);
-                        if (weapon != NONE)
-                        {
-                            long const *weapon_tag = (long *)((s_scalar_object_header *)g_object_headers->data)[weapon & 0xffff].object;
-                            if (*weapon_tag != NONE)
-                            {
-                                byte *definition = g_tag_instances[*weapon_tag & 0xffff].bytes;
-                                if (*(real *)(definition + 0x314) != 0.0f && *(real *)(definition + 0x318) != 0.0f)
-                                    crosshair_capture_draw((point2f *)(definition + 0x314));
-                            }
-                        }
-                    }
-                }
-                first_person_geometry_draw(context_mode, false);
-                first_person_geometry_draw_lights(context_mode);
-                first_person_geometry_draw(context_mode, true);
-                if (draw_transparent) transparent_queue_draw_and_empty();
-                g_first_person_rendering = 0;
-                if (filter_mode != 2 && show_lens_flares) lens_flares_test_visibility();
-                if (draw_bloom && filter_mode != 2) render_mode_draw_configured(17);
-                if (filter_mode != 2)
-                {
-                    visibility_slots_read_results();
-                    screen_effects_draw(show_lens_flares, draw_bloom);
-                }
-            }
-        }
-    }
-    scene_restore_main_target();
+	byte unknown00[0x314];
+	point2f crosshair_scale;
+};
+
+enum { k_view_hides_water_flag = 0x10 };  /* in s_view_context_storage.flags */
+
+// Runs the view's passes from depth and lighting through weather and filters. layer_mode is an
+// e_depth_layer_mode: without layers the whole view is drawn, the far layer holds what lies beyond
+// split_distance and the sky, the near layer nearer geometry.
+// @retail 0x2bcd0
+void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_lens_flares, bool draw_bloom,
+	long queue_layer_mode, long layer_mode, real split_distance)
+{
+	long identifier = ++g_render_layer_identifier;
+	s_render_depth_layer parameters;
+	memset(&parameters, 0, sizeof(parameters));
+	parameters.identifier = identifier;
+	parameters.mode = layer_mode;
+	parameters.distance = split_distance;
+	depth_range_apply_parameters(&parameters);
+	if (!screen_transition_render() && !game_engine_view_is_blacked_out())
+	{
+		render_queues_build(queue_layer_mode);
+		if (passes != _view_passes_none)
+		{
+			if (passes != _view_passes_world && passes != _view_passes_interface_scene)
+			{
+				render_mode_draw_configured(_render_mode_offscreen);
+				render_mode_draw_configured(_render_mode_lightmap);
+				render_mode_draw_configured(_render_mode_light_transfer);
+				render_mode_draw_configured(_render_mode_after_lights);
+			}
+			else
+			{
+				draw_render_mode(_render_mode_offscreen);
+				draw_render_mode(_render_mode_lightmap);
+				draw_render_mode(_render_mode_light_transfer);
+				draw_render_mode(_render_mode_before_lights);
+				draw_render_mode(_render_mode_second_before_lights);
+				// The decals of each layer follow the passes that they lie on.
+				decals_draw_layer(_decal_layer_before_lights);
+				object_shadows_render(layer_mode);
+				render_mode_draw_configured(_render_mode_last_before_lights);
+				light_lights_draw_all();
+				decals_draw_layer(_decal_layer_after_lights);
+				render_mode_draw_configured(_render_mode_after_lights);
+				decals_draw_layer(_decal_layer_double_multiply);
+				decals_draw_layer(_decal_layer_multiply);
+				decals_draw_layer(_decal_layer_maximum);
+				decals_draw_layer(_decal_layer_inverse_alpha);
+				decals_draw_layer(_decal_layer_test);
+			}
+			// Sky, fog and water
+			if (passes != _view_passes_interface_scene)
+			{
+				if (g_frame_storage.is_sky_visible && layer_mode != _depth_layer_near)
+				{
+					render_state_set_stencil_mode(_stencil_mode_write_255);
+					sky_model_render();
+					render_state_set_stencil_mode(_stencil_mode_off);
+				}
+				if (layer_mode != _depth_layer_near)
+				{
+					fog_layers_draw();
+					render_mode_draw_configured(_render_mode_fog);
+				}
+				g_water_refraction_captured = 0;
+				if (!((byte)g_render_view_storage.view_context.flags & k_view_hides_water_flag))
+				{
+					bool last = render_queue_stage_is_empty(_render_mode_water, &g_render_source_storage.groups[_render_queue_view]);
+					render_mode_draw_configured(_render_mode_water);
+					water_render(true, last);
+				}
+				else
+					water_render(false, false);
+				if (layer_mode != _depth_layer_near)
+				{
+					if (g_render_view_storage.view_context.draws_sheets_early)
+						fog_sheets_draw(true, true);
+					else if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count > 0)
+						fog_sheets_draw(true, false);
+					lens_flares_submit_for_view(show_lens_flares);
+				}
+			}
+			// What is drawn from back to front
+			liquids_submit_visible();
+			weather_update_and_render();
+			render_mode_draw_configured(_render_mode_transparent);
+			game_engine_render_world_for_player();
+			// Every ribbon orientation except modes 2 and 3
+			contrails_queue_all_ribbons(~((1 << 2) | (1 << 3)));
+			if (draw_transparent)
+				transparent_queue_draw();
+			if (passes != _view_passes_interface_scene)
+			{
+				if (layer_mode != _depth_layer_near && !g_render_view_storage.view_context.draws_sheets_early)
+				{
+					if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->count > 0)
+						fog_sheets_draw(false, true);
+					else
+						fog_sheets_draw(true, true);
+				}
+				// The first-person models, with a picture of what lies behind the crosshair for weapons that show it
+				g_first_person_rendering = 1;
+				long local_player = g_render_view_storage.view_context.local_user;
+				if (local_player != NONE && !camera_get_view_type(local_player) && local_player_is_active(local_player))
+				{
+					long player = player_get_index(local_player);
+					long unit = PLAYER_DATUM_AT(player)->unit_index;
+					if (unit != NONE)
+					{
+						s_unit_record *unit_data = (s_unit_record *)((s_scalar_object_header *)g_object_headers->data)[unit & 0xffff].object;
+						long weapon = unit_inventory_weapon_index(unit, (signed char)unit_data->current_weapon_index);
+						if (weapon != NONE)
+						{
+							long const *weapon_tag = (long *)((s_scalar_object_header *)g_object_headers->data)[weapon & 0xffff].object;
+							if (*weapon_tag != NONE)
+							{
+								s_weapon_crosshair_view *definition = (s_weapon_crosshair_view *)g_tag_instances[*weapon_tag & 0xffff].bytes;
+								if (definition->crosshair_scale.x != 0.0f && definition->crosshair_scale.y != 0.0f)
+									crosshair_capture_draw(&definition->crosshair_scale);
+							}
+						}
+					}
+				}
+				first_person_geometry_draw(queue_layer_mode, false);
+				first_person_geometry_draw_lights(queue_layer_mode);
+				first_person_geometry_draw(queue_layer_mode, true);
+				if (draw_transparent)
+					transparent_queue_draw_and_empty();
+				g_first_person_rendering = 0;
+				// Lens flares, bloom and the other effects over the finished picture
+				if (layer_mode != _depth_layer_near && show_lens_flares)
+					lens_flares_test_visibility();
+				if (draw_bloom && layer_mode != _depth_layer_near)
+					render_mode_draw_configured(_render_mode_bloom_mask);
+				if (layer_mode != _depth_layer_near)
+				{
+					visibility_slots_read_results();
+					screen_effects_draw(show_lens_flares, draw_bloom);
+				}
+			}
+		}
+	}
+	scene_restore_main_target();
 }
 
 typedef bool (__stdcall *t_screen_quad_begin)(long);
@@ -3984,162 +3943,182 @@ typedef void (__stdcall *t_screen_quad_end)(long);
 void screen_quad_draw(t_screen_quad_begin begin, real const *bounds, t_screen_quad_vertex vertex, t_screen_quad_end end, long user);
 PRIVATE __forceinline real screen_transition_get_game_time()
 {
-    real result;
-    if (g_game_time_globals && g_game_time_globals->active)
-        result = (real)g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
-    else
-        result = 0.0f;
-    return result;
+	real result;
+	if (g_game_time_globals && g_game_time_globals->active)
+		result = (real)g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
+	else
+		result = 0.0f;
+	return result;
 }
 
-// Draws the transition and reports whether it remains active. Timed transitions reset at full progress.
+// Draws the screen transition and reports whether it remains active. Timed transitions reset at full progress.
 // With an external progress value the transition stays active even at 1.
 // @retail 0x289e0
 bool screen_transition_render()
 {
-    // The changed flag stays set throughout the transition. The active flag marks only the first frame.
-    bool active = g_filter_storage.state.changed;
-    if (active && g_render_globals_definition)
-    {
-        s_render_globals_definition *settings = render_globals_get();
-        long first_tag = settings->first_filter.tag_index, rings_tag = settings->rings.tag_index;
-        long last_tag = settings->last_filter.tag_index, slide_tag = settings->slide.tag_index;
-        long overlay_tag = settings->overlay.tag_index;
-        g_filter_buffer_storage.state.is_blur_enabled = 1;
-        g_filter_buffer_storage.state.is_distortion_enabled = 0;
-        g_filter_buffer_storage.state.color = *(color3f const *)((byte *)g_color_argb_white + 4);
-        g_filter_buffer_storage.state.blend_red = 0.699999988079071f;
-        g_filter_buffer_storage.state.blend_green = 0.699999988079071f;
-        g_filter_buffer_storage.state.blend_blue = 0.699999988079071f;
-        g_filter_buffer_storage.state.zoom_step_x = 0.05000000074505806f;
-        g_filter_buffer_storage.state.zoom_step_y = 0.05000000074505806f;
-        g_filter_buffer_storage.state.distortion_scale_x = 0.0f;
-        g_filter_buffer_storage.state.distortion_scale_y = 0.0f;
-        if (g_filter_storage.state.active)
-        {
-            g_filter_buffer_storage.state.primary_target_index = 1;
-            g_filter_buffer_storage.state.alternate_target_index = 3;
-            surface_select_with_viewport(1, 0, false);
-            render_target_clear(1, 0, 1.0f, 0);
-            if (g_filter_buffer_storage.state.is_distortion_enabled)
-            {
-                surface_select_with_viewport((short)g_filter_buffer_storage.state.alternate_target_index, 0, false);
-                if (g_frame_storage.scaled && !g_render_main_target_index) render_target_clear_full_screen();
-                D3DDevice_Clear(0, 0, 0xf0, 0x8080ff, 1.0f, 0);
-            }
-        }
-        real fraction = 0.0f;
-        real *override_value = (real *)g_filter_storage.state.index;
-        if (override_value)
-        {
-            if (*override_value < 0.0f) fraction = 0.0f;
-            else if (*override_value > 1.0f) fraction = 1.0f;
-            else fraction = *override_value;
-        }
-        else if (g_filter_storage.state.output.value > 0.0f)
-        {
-            real elapsed = screen_transition_get_game_time() - g_filter_storage.state.start.value;
-            if (elapsed < 0.0f) elapsed = 0.0f;
-            else elapsed = game_time_get_seconds() - g_filter_storage.state.start.value;
-            real ratio = elapsed / g_filter_storage.state.output.value;
-            if (ratio < 0.0f) fraction = 0.0f;
-            else if (ratio > 1.0f) fraction = 1.0f;
-            else fraction = ratio;
-        }
-        g_filter_buffer_storage.state.progress = screen_transition_smooth_progress(fraction);
-        if (g_filter_buffer_storage.state.progress > 0.15000000596046448f && g_filter_storage.state.elapsed.value == 0.0f) g_filter_storage.state.elapsed.value = screen_transition_get_game_time();
-        real slide_x = (1.0f - g_filter_buffer_storage.state.progress) * 640.0f;
-        real fade_raw = 1.0f - g_filter_buffer_storage.state.progress * g_filter_buffer_storage.state.progress;
-        real fade;
-        if (fade_raw < 0.0f) fade = 0.0f;
-        else if (fade_raw > 1.0f) fade = 1.0f;
-        else fade = fade_raw;
-        real rectangle[4];
-        rectangle[0] = 0.0f;
-        rectangle[2] = 0.0f;
-        rectangle[1] = 640.0f;
-        rectangle[3] = 480.0f;
-        real sliding[4];
-        sliding[0] = slide_x;
-        sliding[2] = 0.0f;
-        sliding[1] = slide_x + 640.0f;
-        sliding[3] = 480.0f;
-        g_filter_buffer_storage.state.final_fade = pow(g_filter_buffer_storage.state.progress, 3.0f) - 0.25f;
-        real c = g_filter_buffer_storage.state.progress * 2.0f - 1.0f;
-        real center = 1.0f - c * c;
-        g_filter_buffer_storage.state.initial_fade = 1.0f - center * center * 0.6600000262260437f;
-        screen_transition_draw_bitmap(first_tag, 0, rectangle, rectangle, 0, (color3f const *)((byte *)g_color_argb_white + 4), 1.0f, false, false, false, false, false, false);
-        real first_angle = fade * 0.2666666805744171f, second_angle = fade * 0.20392157137393951f;
-        for (long i = 0; i < 3; ++i)
-        {
-            real phase = 0.0f;
-            real started = g_filter_storage.state.elapsed.value;
-            if (started != 0.0f)
-            {
-                phase = screen_transition_get_game_time() - started < 0.0f ? 0.0f : screen_transition_get_game_time() - started;
-                real period = (started - g_filter_storage.state.start.value) * 1.100000023841858f + (real)i * 0.5f;
-                if (period > 0.0f)
-                {
-                    if (period >= phase)
-                        phase = (real)pow((double)phase / (double)period, 2.0);
-                    else
-                        phase = (phase - period) / period * 2.0f + 1.0f;
-                }
-                else
-                    phase *= 2.0f;
-            }
-            real size = 0.7199999690055847f / (1.0f - g_filter_buffer_storage.state.progress * 0.699999988079071f) / (1.0f + (real)i * g_filter_buffer_storage.state.progress * 2.0f);
-            screen_transition_draw_rotating_layers(
-                last_tag,
-                0,
-                second_angle,
-                (phase * 0.41887903213500977f) * ((real)i + 1.0f) * 1.100000023841858f,
-                size,
-                1,
-                first_angle,
-                (phase * -0.6283185482025146f) * ((real)i + 1.0f) * 1.100000023841858f,
-                size,
-                false);
-        }
-        screen_transition_draw_bitmap(rings_tag, 0, sliding, rectangle, 0, (color3f const *)((byte *)g_color_argb_white + 4), 1.0f, false, true, false, false, false, false);
-        if (g_filter_buffer_storage.state.is_blur_enabled || g_filter_buffer_storage.state.is_distortion_enabled)
-        {
-            g_filter_buffer_storage.state.zoom_strength = 0.0f;
-            g_filter_buffer_storage.state.field_40 = 0;
-            g_filter_buffer_storage.state.uses_warp_coordinates = g_filter_buffer_storage.state.is_distortion_enabled;
-            g_filter_buffer_storage.state.output_target_index = g_filter_buffer_storage.state.primary_target_index;
-            screen_quad_draw(screen_transition_distort_begin, 0, screen_transition_vertex, 0, 0);
-            g_filter_buffer_storage.state.zoom_strength = 0.0f;
-            g_filter_buffer_storage.state.field_40 = 0;
-            g_filter_buffer_storage.state.uses_warp_coordinates = 0;
-            g_filter_buffer_storage.state.output_target_index = 0;
-            screen_quad_draw(screen_transition_copy_begin, 0, screen_transition_vertex, 0, 0);
-            screen_transition_draw_bitmap(slide_tag, 0, 0, 0, -14, (color3f const *)((byte *)g_color_argb_white + 4), fade, true, false, false, true, true, false);
-            screen_transition_draw_scrolling_strips(overlay_tag, fade);
-            if (g_filter_buffer_storage.state.is_blur_enabled)
-            {
-                g_filter_buffer_storage.state.zoom_strength = 1.0f;
-                g_filter_buffer_storage.state.field_40 = 0;
-                g_filter_buffer_storage.state.uses_warp_coordinates = 0;
-                g_filter_buffer_storage.state.output_target_index = g_filter_buffer_storage.state.alternate_target_index;
-                screen_quad_draw(screen_transition_copy_begin, 0, screen_transition_vertex, 0, 0);
-                g_filter_buffer_storage.state.zoom_strength = 2.0f;
-                g_filter_buffer_storage.state.field_40 = 1;
-                g_filter_buffer_storage.state.uses_warp_coordinates = 0;
-                g_filter_buffer_storage.state.output_target_index = g_filter_buffer_storage.state.primary_target_index;
-                screen_quad_draw(screen_transition_blur_begin, 0, screen_transition_vertex, 0, 0);
-            }
-        }
-        active = g_filter_storage.state.changed;
-        g_filter_storage.state.active = 0;
-    }
-    if (!g_filter_storage.state.index && g_filter_buffer_storage.state.progress == 1.0f)
-    {
-        memset(&g_filter_storage.state, 0, sizeof(g_filter_storage.state));
-        memset(g_filter_buffer_storage.data, 0, sizeof(g_filter_buffer_storage.data));
-        return g_filter_storage.state.changed;
-    }
-    return active;
+	// The changed flag stays set throughout the transition. The active flag marks only the first frame.
+	bool active = g_filter_storage.state.changed;
+	if (active && g_render_globals_definition)
+	{
+		s_render_globals_definition *settings = render_globals_get();
+		long first_tag = settings->first_filter.tag_index, rings_tag = settings->rings.tag_index;
+		long last_tag = settings->last_filter.tag_index, slide_tag = settings->slide.tag_index;
+		long overlay_tag = settings->overlay.tag_index;
+		// The settings of the effect
+		g_filter_buffer_storage.state.is_blur_enabled = 1;
+		g_filter_buffer_storage.state.is_distortion_enabled = 0;
+		g_filter_buffer_storage.state.color = *(color3f const *)&g_color_argb_white->red;
+		g_filter_buffer_storage.state.blend_red = 0.699999988079071f;
+		g_filter_buffer_storage.state.blend_green = 0.699999988079071f;
+		g_filter_buffer_storage.state.blend_blue = 0.699999988079071f;
+		g_filter_buffer_storage.state.zoom_step_x = 0.05000000074505806f;
+		g_filter_buffer_storage.state.zoom_step_y = 0.05000000074505806f;
+		g_filter_buffer_storage.state.distortion_scale_x = 0.0f;
+		g_filter_buffer_storage.state.distortion_scale_y = 0.0f;
+		if (g_filter_storage.state.active)
+		{
+			// The first frame starts with empty targets.
+			g_filter_buffer_storage.state.primary_target_index = _render_target_offscreen;
+			g_filter_buffer_storage.state.alternate_target_index = _render_target_depth_as_color;
+			surface_select_with_viewport(_render_target_offscreen, 0, false);
+			render_target_clear(k_clear_color, 0, 1.0f, 0);
+			if (g_filter_buffer_storage.state.is_distortion_enabled)
+			{
+				surface_select_with_viewport((short)g_filter_buffer_storage.state.alternate_target_index, 0, false);
+				if (g_frame_storage.scaled && !g_render_main_target_index)
+					render_target_clear_full_screen();
+				D3DDevice_Clear(0, 0, k_device_clear_color, 0x8080ff, 1.0f, 0);
+			}
+		}
+		// The progress, from the value that the starter gave or from the time
+		real fraction = 0.0f;
+		real *override_value = (real *)g_filter_storage.state.index;
+		if (override_value)
+		{
+			if (*override_value < 0.0f)
+				fraction = 0.0f;
+			else if (*override_value > 1.0f)
+				fraction = 1.0f;
+			else
+				fraction = *override_value;
+		}
+		else if (g_filter_storage.state.output.value > 0.0f)
+		{
+			real elapsed = screen_transition_get_game_time() - g_filter_storage.state.start.value;
+			if (elapsed < 0.0f)
+				elapsed = 0.0f;
+			else
+				elapsed = game_time_get_seconds() - g_filter_storage.state.start.value;
+			real ratio = elapsed / g_filter_storage.state.output.value;
+			if (ratio < 0.0f)
+				fraction = 0.0f;
+			else if (ratio > 1.0f)
+				fraction = 1.0f;
+			else
+				fraction = ratio;
+		}
+		g_filter_buffer_storage.state.progress = screen_transition_smooth_progress(fraction);
+		if (g_filter_buffer_storage.state.progress > 0.15000000596046448f && g_filter_storage.state.elapsed.value == 0.0f)
+			g_filter_storage.state.elapsed.value = screen_transition_get_game_time();
+		// Where the pictures are: the whole screen, and a screen that slides in from the right
+		real slide_x = (1.0f - g_filter_buffer_storage.state.progress) * 640.0f;
+		real fade_raw = 1.0f - g_filter_buffer_storage.state.progress * g_filter_buffer_storage.state.progress;
+		real fade;
+		if (fade_raw < 0.0f)
+			fade = 0.0f;
+		else if (fade_raw > 1.0f)
+			fade = 1.0f;
+		else
+			fade = fade_raw;
+		real rectangle[4];
+		rectangle[0] = 0.0f;
+		rectangle[2] = 0.0f;
+		rectangle[1] = 640.0f;
+		rectangle[3] = 480.0f;
+		real sliding[4];
+		sliding[0] = slide_x;
+		sliding[2] = 0.0f;
+		sliding[1] = slide_x + 640.0f;
+		sliding[3] = 480.0f;
+		g_filter_buffer_storage.state.final_fade = pow(g_filter_buffer_storage.state.progress, 3.0f) - 0.25f;
+		real c = g_filter_buffer_storage.state.progress * 2.0f - 1.0f;
+		real center = 1.0f - c * c;
+		g_filter_buffer_storage.state.initial_fade = 1.0f - center * center * 0.6600000262260437f;
+		// The background, three pairs of turning layers and the rings that slide in
+		screen_transition_draw_bitmap(first_tag, 0, rectangle, rectangle, 0, (color3f const *)&g_color_argb_white->red, 1.0f, false, false, false, false, false, false);
+		real first_angle = fade * 0.2666666805744171f, second_angle = fade * 0.20392157137393951f;
+		for (long i = 0; i < 3; ++i)
+		{
+			real phase = 0.0f;
+			real started = g_filter_storage.state.elapsed.value;
+			if (started != 0.0f)
+			{
+				phase = screen_transition_get_game_time() - started < 0.0f ? 0.0f : screen_transition_get_game_time() - started;
+				real period = (started - g_filter_storage.state.start.value) * 1.100000023841858f + (real)i * 0.5f;
+				if (period > 0.0f)
+				{
+					if (period >= phase)
+						phase = (real)pow((double)phase / (double)period, 2.0);
+					else
+						phase = (phase - period) / period * 2.0f + 1.0f;
+				}
+				else
+					phase *= 2.0f;
+			}
+			real size = 0.7199999690055847f / (1.0f - g_filter_buffer_storage.state.progress * 0.699999988079071f) / (1.0f + (real)i * g_filter_buffer_storage.state.progress * 2.0f);
+			screen_transition_draw_rotating_layers(
+				last_tag,
+				0,
+				second_angle,
+				(phase * 0.41887903213500977f) * ((real)i + 1.0f) * 1.100000023841858f,
+				size,
+				1,
+				first_angle,
+				(phase * -0.6283185482025146f) * ((real)i + 1.0f) * 1.100000023841858f,
+				size,
+				false);
+		}
+		screen_transition_draw_bitmap(rings_tag, 0, sliding, rectangle, 0, (color3f const *)&g_color_argb_white->red, 1.0f, false, true, false, false, false, false);
+		// The picture of the last frames, zoomed and blurred, lies over it. The result goes to the screen and back
+		// into the targets for the next frame.
+		if (g_filter_buffer_storage.state.is_blur_enabled || g_filter_buffer_storage.state.is_distortion_enabled)
+		{
+			g_filter_buffer_storage.state.zoom_strength = 0.0f;
+			g_filter_buffer_storage.state.field_40 = 0;
+			g_filter_buffer_storage.state.uses_warp_coordinates = g_filter_buffer_storage.state.is_distortion_enabled;
+			g_filter_buffer_storage.state.output_target_index = g_filter_buffer_storage.state.primary_target_index;
+			screen_quad_draw(screen_transition_distort_begin, 0, screen_transition_vertex, 0, 0);
+			g_filter_buffer_storage.state.zoom_strength = 0.0f;
+			g_filter_buffer_storage.state.field_40 = 0;
+			g_filter_buffer_storage.state.uses_warp_coordinates = 0;
+			g_filter_buffer_storage.state.output_target_index = _render_target_frame_buffer;
+			screen_quad_draw(screen_transition_copy_begin, 0, screen_transition_vertex, 0, 0);
+			screen_transition_draw_bitmap(slide_tag, 0, 0, 0, -14, (color3f const *)&g_color_argb_white->red, fade, true, false, false, true, true, false);
+			screen_transition_draw_scrolling_strips(overlay_tag, fade);
+			if (g_filter_buffer_storage.state.is_blur_enabled)
+			{
+				g_filter_buffer_storage.state.zoom_strength = 1.0f;
+				g_filter_buffer_storage.state.field_40 = 0;
+				g_filter_buffer_storage.state.uses_warp_coordinates = 0;
+				g_filter_buffer_storage.state.output_target_index = g_filter_buffer_storage.state.alternate_target_index;
+				screen_quad_draw(screen_transition_copy_begin, 0, screen_transition_vertex, 0, 0);
+				g_filter_buffer_storage.state.zoom_strength = 2.0f;
+				g_filter_buffer_storage.state.field_40 = 1;
+				g_filter_buffer_storage.state.uses_warp_coordinates = 0;
+				g_filter_buffer_storage.state.output_target_index = g_filter_buffer_storage.state.primary_target_index;
+				screen_quad_draw(screen_transition_blur_begin, 0, screen_transition_vertex, 0, 0);
+			}
+		}
+		active = g_filter_storage.state.changed;
+		g_filter_storage.state.active = 0;
+	}
+	if (!g_filter_storage.state.index && g_filter_buffer_storage.state.progress == 1.0f)
+	{
+		memset(&g_filter_storage.state, 0, sizeof(g_filter_storage.state));
+		memset(g_filter_buffer_storage.data, 0, sizeof(g_filter_buffer_storage.data));
+		return g_filter_storage.state.changed;
+	}
+	return active;
 }
 
 byte g_simple_shadow_states_ready;
@@ -4148,61 +4127,55 @@ byte *g_object_shadow_light_settings;
 // The macro repeats the sign test at each use to match the original's code.
 #define object_shadow_absolute_value(value) ((value) >= 0.0f ? (value) : 0.0f - (value))
 
-
-/* A shadow uses the 0x88-byte light frame in g_light_frame_storage. */
+/* The light that casts an object's shadow, in g_light_frame_storage */
 struct s_shadow_light_frame
 {
-    point3f position;
-    point3f endpoint;
-    byte unknown18[0x28 - 0x18];
-    vector3f forward;
-    vector3f up;
-    byte unknown40[0x74 - 0x40];
-    real shadow_opacity;
-    byte unknown78[0x88 - 0x78];
+	point3f position;
+	point3f endpoint;
+	byte unknown18[0x28 - 0x18];
+	vector3f forward;
+	vector3f up;
+	byte unknown40[0x74 - 0x40];
+	real shadow_opacity;
+	byte unknown78[0x88 - 0x78];
 };
 
 /* The cone spans twice the radial extent of the object. */
 struct s_shadow_light_definition
 {
-    byte unknown00[0x20];
-    real cone_width;
-    byte unknown24[0x2c - 0x24];
-    real near_distance;
-    real far_distance;
-    byte unknown34[0xb8 - 0x34];
+	byte unknown00[0x20];
+	real cone_width;
+	byte unknown24[0x2c - 0x24];
+	real near_distance;
+	real far_distance;
+	byte unknown34[0xb8 - 0x34];
 };
 
-/* The 0x7c-byte shape supplies the width and height calculated by light_shape_compute_extents. */
+/* The width and height that light_shape_compute_extents works out for an s_light_shape */
 struct s_shadow_light_shape
 {
-    byte unknown00[0x58];
-    real width;
-    real height;
-    byte unknown60[0x7c - 0x60];
+	byte unknown00[0x58];
+	real width;
+	real height;
+	byte unknown60[0x7c - 0x60];
 };
 
-/* The lighting record from object_render_state_get_lighting supplies shadow direction and intensity. */
-struct s_shadow_lighting
-{
-    byte unknown00[0xc];
-    vector3f direction;
-    byte unknown18[4];
-    real intensity;
-};
-
+/* The fields of s_object_common_datum that a shadow needs */
 struct s_shadow_object
 {
-    byte unknown00[0x14];
-    long parent;
-    byte unknown18[0x2c - 0x18];
-    short bsp_index;
-    byte unknown2e[2];
-    point3f center;
-    real radius;
-    byte unknown40[0xaa - 0x40];
-    byte type;
+	byte unknown00[0x14];
+	long parent;
+	byte unknown18[0x2c - 0x18];
+	short cluster_index;
+	byte unknown2e[2];
+	point3f center;
+	real radius;
+	byte unknown40[0xaa - 0x40];
+	byte type;
 };
+
+/* A fainter shadow is not drawn. */
+#define k_least_shadow_opacity 0.09f
 #define g_shadow_light (*(s_shadow_light_frame *)g_light_frame_storage.data)
 #define g_shadow_light_definition (*(s_shadow_light_definition *)g_light_definition_storage.data)
 
@@ -4212,123 +4185,129 @@ struct s_shadow_object
 // @retail 0x32350
 bool __stdcall object_shadow_render(long index, real input_alpha)
 {
-    s_shadow_object *object = (s_shadow_object *)((s_scalar_object_header *)g_object_headers->data)[index & 0xffff].object;
-    bool result = false;
-    real alpha = 0.0f;
-    bool special;
-    bool eligible = object_get_shadow_opacity(index, &alpha, &special);
-    alpha *= input_alpha;
-    if (eligible && object->parent == NONE && g_render_shadows_enabled)
-    {
-        bool object_flag;
-        bool matched = object_can_be_rendered(index, &object_flag);
-        if (matched)
-        {
-            if (!special)
-            {
-                real axial = object->radius > 0.0002f ? object->radius : 0.0002f;
-                real radial = axial;
-                s_shadow_lighting const *lighting = (s_shadow_lighting const *)object_render_state_get_lighting(index);
-                bool object_type = object->type != _object_kind_vehicle;
-                if (lighting && lighting->intensity > 0.0f)
-                {
-                    alpha *= lighting->intensity;
-                    if (alpha > 0.09f)
-                    {
-                        vector3f const *direction = &lighting->direction;
-                        object_shadow_bounds_extend(index, &object->center, direction, &radial, &axial);
-                        g_shadow_light.position = g_shadow_light.endpoint = object->center;
-                        g_shadow_light.forward = *direction;
-                        vector3f_normalize_get_length(&g_shadow_light.forward);
-                        real largest = object_shadow_absolute_value(g_shadow_light.forward.i) > object_shadow_absolute_value(g_shadow_light.forward.j)
-                            ? object_shadow_absolute_value(g_shadow_light.forward.i) : object_shadow_absolute_value(g_shadow_light.forward.j);
-                        real diameter = axial * 2.0f;
-                        real far_distance = (diameter + largest) + axial;
-                        real near_distance = (diameter + largest);
-                        g_shadow_light_definition.far_distance = far_distance - axial;
-                        g_shadow_light_definition.near_distance = near_distance - axial;
-                        real cone_width = radial * 2.0f;
-                        g_shadow_light_definition.cone_width = cone_width;
-                        if (fabs(dot3f_kij(&g_shadow_light.forward, g_real_math_left3d)) < 0.9f)
-                            cross3f_staged(&g_shadow_light.forward, g_real_math_left3d, &g_shadow_light.up);
-                        else
-                            cross3f_staged(&g_shadow_light.forward, g_real_math_backward3d, &g_shadow_light.up);
-                        vector3f_normalize_get_length(&g_shadow_light.up);
-                        s_shadow_light_shape shape;
-                        light_shape_from_definition((s_light_settings *)&g_shadow_light_definition, (s_light_shape *)&shape);
-                        light_shape_compute_extents((s_light_frame *)&g_shadow_light, (s_light_shape *)&shape, (s_light_settings *)&g_shadow_light_definition);
-                        s_oriented_box box;
-                        vector3f_assign(&box.radius, g_shadow_light_definition.far_distance * 0.5f, shape.width * 0.5f, shape.height * 0.5f);
-                        box.matrix.forward = g_shadow_light.forward;
-                        cross3f_staged(&g_shadow_light.up, &g_shadow_light.forward, &box.matrix.left);
-                        box.matrix.up = g_shadow_light.up;
-                        point3f center;
-                        point_offset_along_vector(&g_shadow_light.endpoint, &box.matrix.forward, 0.0f - box.radius.i, &center);
-                        vector3f offset;
-                        vector3f_assign(&offset, g_shadow_light.position.x - center.x, g_shadow_light.position.y - center.y, g_shadow_light.position.z - center.z);
-                        point_offset_along_vector(&g_shadow_light.endpoint, &offset, 1.0f, &box.matrix.position);
-                        box.matrix.scale = 1.0f;
-                        bool visible = render_box_is_on_screen(&box);
-                        if (visible)
-                        {
-                            byte projections[6 * 0x1bc];
-                            short projection_count;
-                            g_light_pass_active = 0;
-                            g_shadow_light.shadow_opacity = alpha;
-                            light_shape_build_projections((s_light_frame *)&g_shadow_light, (s_light_shape *)&shape, (s_light_projection *)projections, &projection_count);
-                            visibility_query_run(2, 0, projections, projection_count, (byte const *)&box.matrix.position,
-                                (real)sqrt(box.radius.i * box.radius.i + box.radius.j * box.radius.j + box.radius.k * box.radius.k),
-                                &g_visibility_camera_query, false, 0, object->bsp_index);
-                            s_visibility_object_lists *lists = (s_visibility_object_lists *)&g_visibility_light_query;
-                            visibility_object_lists_update_flags(lists, index, false, 0);
-                            visible_geometry_collect(object_type);
-                            visible_entries_mark_parts();
-                            g_render_view_storage.is_rendering_light = 1;
-                            g_render_view_storage.flags = 0;
-                            short cluster_count = *(short const *)((byte const *)g_visibility_light_query.lists[0] + 4);
-                            if (cluster_count > 0)
-                            {
-                                g_object_shadow_light_settings = g_light_definition_storage.data;
-                                g_render_view_storage.flags = 0x14;
-                                light_pass_flag_set(5, false);
-                                light_begin_rendering(NONE, (s_light_frame_view *)&g_shadow_light, (s_light_shape_view *)&shape,
-                                    (s_light_projection_definition *)&g_shadow_light_definition, 1.0f, true, 1.0f);
-                                light_shadow_set_constants((byte const *)&g_shadow_light, (byte const *)&shape, (byte const *)&g_shadow_light_definition);
-                                g_reset_storage.shadow_opacity = alpha;
-                                render_queues_build(0);
-                                dword pass_flags = g_render_source_storage.groups[2].flags;
-                                dword mode_flags = g_render_source_storage.groups[1].flags;
-                                if (!(bool)((~(pass_flags >> 10)) & 1) && !(bool)((~(mode_flags >> 11)) & 1))
-                                {
-                                    render_mode_draw_configured(10);
-                                    shadow_map_blur();
-                                    draw_render_mode(11);
-                                }
-                                light_pass_end();
-                            }
-                            g_render_view_storage.is_rendering_light = 0;
-                            g_render_view_storage.flags = 0;
-                            result = true;
-                        }
-                    }
-                }
-                g_object_shadow_round_setup_due = 1;
-                g_simple_shadow_states_ready = 0;
-            }
-            else
-            {
-                if (g_object_shadow_round_setup_due)
-                {
-                    if (simple_shadow_begin())
-                    {
-                        g_simple_shadow_states_ready = 1;
-                        g_object_shadow_round_setup_due = 0;
-                    }
-                    else g_simple_shadow_states_ready = 0;
-                }
-                if (g_simple_shadow_states_ready) shadow_draw_ground_quad(index, alpha);
-            }
-        }
-    }
-    return result;
+	s_shadow_object *object = (s_shadow_object *)((s_scalar_object_header *)g_object_headers->data)[index & 0xffff].object;
+	bool result = false;
+	real alpha = 0.0f;
+	bool special;
+	bool eligible = object_get_shadow_opacity(index, &alpha, &special);
+	alpha *= input_alpha;
+	if (eligible && object->parent == NONE && g_render_shadows_enabled)
+	{
+		bool object_flag;
+		bool matched = object_can_be_rendered(index, &object_flag);
+		if (matched)
+		{
+			if (!special)
+			{
+				real axial = object->radius > 0.0002f ? object->radius : 0.0002f;
+				real radial = axial;
+				s_lighting_record const *lighting = object_render_state_get_lighting(index);
+				bool object_type = object->type != _object_kind_vehicle;
+				if (lighting && lighting->shadow_intensity > 0.0f)
+				{
+					alpha *= lighting->shadow_intensity;
+					if (alpha > k_least_shadow_opacity)
+					{
+						// A cylinder of light along the main light, as wide and long as the object needs
+						vector3f const *direction = &lighting->shadow_direction;
+						object_shadow_bounds_extend(index, &object->center, direction, &radial, &axial);
+						g_shadow_light.position = g_shadow_light.endpoint = object->center;
+						g_shadow_light.forward = *direction;
+						vector3f_normalize_get_length(&g_shadow_light.forward);
+						real largest = object_shadow_absolute_value(g_shadow_light.forward.i) > object_shadow_absolute_value(g_shadow_light.forward.j)
+							? object_shadow_absolute_value(g_shadow_light.forward.i) : object_shadow_absolute_value(g_shadow_light.forward.j);
+						real diameter = axial * 2.0f;
+						real far_distance = (diameter + largest) + axial;
+						real near_distance = (diameter + largest);
+						g_shadow_light_definition.far_distance = far_distance - axial;
+						g_shadow_light_definition.near_distance = near_distance - axial;
+						real cone_width = radial * 2.0f;
+						g_shadow_light_definition.cone_width = cone_width;
+						if (fabs(dot3f_kij(&g_shadow_light.forward, g_real_math_left3d)) < 0.9f)
+							cross3f_staged(&g_shadow_light.forward, g_real_math_left3d, &g_shadow_light.up);
+						else
+							cross3f_staged(&g_shadow_light.forward, g_real_math_backward3d, &g_shadow_light.up);
+						vector3f_normalize_get_length(&g_shadow_light.up);
+						// The box that the light and the shadow fill
+						s_shadow_light_shape shape;
+						light_shape_from_definition((s_light_settings *)&g_shadow_light_definition, (s_light_shape *)&shape);
+						light_shape_compute_extents((s_light_frame *)&g_shadow_light, (s_light_shape *)&shape, (s_light_settings *)&g_shadow_light_definition);
+						s_oriented_box box;
+						vector3f_assign(&box.radius, g_shadow_light_definition.far_distance * 0.5f, shape.width * 0.5f, shape.height * 0.5f);
+						box.matrix.forward = g_shadow_light.forward;
+						cross3f_staged(&g_shadow_light.up, &g_shadow_light.forward, &box.matrix.left);
+						box.matrix.up = g_shadow_light.up;
+						point3f center;
+						point_offset_along_vector(&g_shadow_light.endpoint, &box.matrix.forward, 0.0f - box.radius.i, &center);
+						vector3f offset;
+						vector3f_assign(&offset, g_shadow_light.position.x - center.x, g_shadow_light.position.y - center.y, g_shadow_light.position.z - center.z);
+						point_offset_along_vector(&g_shadow_light.endpoint, &offset, 1.0f, &box.matrix.position);
+						box.matrix.scale = 1.0f;
+						bool visible = render_box_is_on_screen(&box);
+						if (visible)
+						{
+							// What the shadow can fall on
+							s_planar_camera projections[k_search_camera_limit];
+							short projection_count;
+							g_light_pass_active = 0;
+							g_shadow_light.shadow_opacity = alpha;
+							light_shape_build_projections((s_light_frame *)&g_shadow_light, (s_light_shape *)&shape, projections, &projection_count);
+							visibility_query_run(_visibility_query_shadow, 0, projections, projection_count, &box.matrix.position,
+								(real)sqrt(box.radius.i * box.radius.i + box.radius.j * box.radius.j + box.radius.k * box.radius.k),
+								&g_visibility_camera_query, false, 0, object->cluster_index);
+							s_visibility_object_lists *lists = (s_visibility_object_lists *)&g_visibility_light_query;
+							visibility_object_lists_update_flags(lists, index, false, 0);
+							visible_geometry_collect(object_type);
+							visible_entries_mark_parts();
+							g_render_view_storage.is_rendering_light = 1;
+							g_render_view_storage.flags = 0;
+							short cluster_count = g_visibility_light_query.lists[0]->count;
+							if (cluster_count > 0)
+							{
+								g_object_shadow_light_settings = g_light_definition_storage.data;
+								// The constants of this light, then the pass of the caster and that of the receivers
+								g_render_view_storage.flags = (1 << _view_light_casts_shadow_bit) | (1 << _view_light_is_object_shadow_bit);
+								light_pass_flag_set(_view_light_uses_full_shadow_map_bit, false);
+								light_begin_rendering(NONE, (s_light_frame_view *)&g_shadow_light, (s_light_shape_view *)&shape,
+									(s_light_projection_definition *)&g_shadow_light_definition, 1.0f, true, 1.0f);
+								light_shadow_set_constants((s_light_frame_view const *)&g_shadow_light, (s_light_shape_view const *)&shape, (s_light_projection_definition const *)&g_shadow_light_definition);
+								g_reset_storage.shadow_opacity = alpha;
+								render_queues_build(_depth_layer_none);
+								dword pass_flags = g_render_source_storage.groups[_render_queue_shadow_casters].flags;
+								dword mode_flags = g_render_source_storage.groups[_render_queue_lit].flags;
+								if (!(bool)((~(pass_flags >> _render_mode_shadow_casters)) & 1) && !(bool)((~(mode_flags >> _render_mode_shadow_receivers)) & 1))
+								{
+									render_mode_draw_configured(_render_mode_shadow_casters);
+									shadow_map_blur();
+									draw_render_mode(_render_mode_shadow_receivers);
+								}
+								light_pass_end();
+							}
+							g_render_view_storage.is_rendering_light = 0;
+							g_render_view_storage.flags = 0;
+							result = true;
+						}
+					}
+				}
+				g_object_shadow_round_setup_due = 1;
+				g_simple_shadow_states_ready = 0;
+			}
+			else
+			{
+				if (g_object_shadow_round_setup_due)
+				{
+					if (simple_shadow_begin())
+					{
+						g_simple_shadow_states_ready = 1;
+						g_object_shadow_round_setup_due = 0;
+					}
+					else
+						g_simple_shadow_states_ready = 0;
+				}
+				if (g_simple_shadow_states_ready)
+					shadow_draw_ground_quad(index, alpha);
+			}
+		}
+	}
+	return result;
 }

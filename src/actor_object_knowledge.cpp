@@ -13,15 +13,21 @@
 #include "actor_threat_assessment.h"
 #include "render_light_setup.h"
 
-struct s_object_motion_view;
+enum { k_reported_prop_priority = 2 };
 
-/* Returns NULL if the reference has no tracking record. */
-PRIVATE __forceinline s_prop_tracking_view *prop_ref_tracking_view(s_prop_datum *datum)
+#define k_prop_memory_seconds 30.f
+#define k_search_radius_growth_distance 10.f
+#define k_near_search_radius 1.5f
+#define k_far_search_radius_base 1.5
+#define k_search_radius_growth 0.5
+
+// The listener's tracking lookup stays inline. The reporting actor uses prop_view_get_from_node.
+PRIVATE __forceinline s_prop_tracking_view *prop_ref_tracking_view(s_prop_datum *prop_ref)
 {
 	s_prop_tracking_view *result = NULL;
-	if (datum->tracking_index != NONE)
+	if (prop_ref->tracking_index != NONE)
 	{
-		s_prop_tracking *tracking = tracking_get(datum->tracking_index);
+		s_prop_tracking *tracking = tracking_get(prop_ref->tracking_index);
 		if (tracking)
 		{
 			result = &tracking->view;
@@ -30,30 +36,31 @@ PRIVATE __forceinline s_prop_tracking_view *prop_ref_tracking_view(s_prop_datum 
 	return result;
 }
 
-PRIVATE __forceinline real point_distance_squared(point3f const *a, point3f const *b)
+PRIVATE __forceinline real point_distance_squared(point3f const *first, point3f const *second)
 {
 	vector3f offset;
-	vector3d_from_points3d(a, b, &offset);
+	vector3d_from_points3d(first, second, &offset);
 	return offset.i * offset.i + offset.j * offset.j + offset.k * offset.k;
 }
 
-// Outside states 1 and 2, copy a newer shared observation or sample the object if no reference
-// was supplied. A type argument of 2 announces a sound. Only failure to obtain a prop reference returns false.
-// reference_actor_index is unused. Tracked props get a new target score even in states 1 and 2.
+// Update a prop from another actor's report or from the object itself. Only a missing reference
+// can fail the update. The source prop identifies the observation without reference_actor_index.
 // @retail 0x25d020
-bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type, long prop_ref_argument,
-	long reference_actor_index, long reference_index)
+bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long knowledge_type, long prop_ref_argument,
+	long reference_actor_index, long source_prop_ref_index)
 {
 	/* The volatile reference matches the original's code. */
 	long volatile &prop_ref_index = prop_ref_argument;
 	bool result = false;
-	s_prop_datum *reference = NULL;
-	short priority = 2;
+	s_prop_datum *source = NULL;
+	short priority = k_reported_prop_priority;
 	bool noticed = false;
-	if (reference_index != NONE)
+
+	// Use the source's priority if the listener needs to notice the prop.
+	if (source_prop_ref_index != NONE)
 	{
-		reference = prop_ref_get(reference_index);
-		priority = reference->tracking_priority;
+		source = prop_ref_get(source_prop_ref_index);
+		priority = source->tracking_priority;
 	}
 	if (prop_ref_index == NONE)
 	{
@@ -62,59 +69,62 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 		if (found == NONE)
 			goto not_found;
 	}
-	s_prop_datum *datum = prop_ref_get(prop_ref_argument);
-	s_actor_object_observation *state = prop_state_get_from_ref(datum);
-	s_prop_tracking_view *view = prop_ref_tracking_view(datum);
-	if (!(datum->state >= 1 && datum->state <= 2))
+
+	// A current or just-lost sighting takes precedence over a report.
+	s_prop_datum *prop_ref = prop_ref_get(prop_ref_argument);
+	s_actor_object_observation *state = prop_state_get_from_ref(prop_ref);
+	s_prop_tracking_view *view = prop_ref_tracking_view(prop_ref);
+	if (!(prop_ref->state >= _prop_perceived && prop_ref->state <= _prop_just_lost))
 	{
-		if (datum->state < 1)
+		if (prop_ref->state < _prop_perceived)
 		{
 			actor_notice_prop(actor_index, prop_ref_index, priority);
-			view = prop_ref_tracking_view(datum);
-			state = prop_state_get_from_ref(datum);
+			view = prop_ref_tracking_view(prop_ref);
+			state = prop_state_get_from_ref(prop_ref);
 			noticed = true;
 		}
-		if (prop_ref_can_be_remembered(datum))
+		if (prop_ref_can_be_remembered(prop_ref))
 		{
 			if (noticed)
 				actor_remember_prop(prop_ref_index);
-			if (reference_index != NONE)
+
+			// Copy only newer observations. The distance belongs to the listener.
+			if (source_prop_ref_index != NONE)
 			{
-				s_actor_object_observation *reference_state = prop_state_get_from_ref(reference);
-				if (state != reference_state && reference_state->sample_ticks > state->sample_ticks)
+				s_actor_object_observation *source_state = prop_state_get_from_ref(source);
+				if (state != source_state && source_state->sample_ticks > state->sample_ticks)
 				{
-					*state = *reference_state;
+					*state = *source_state;
 					if (view)
 					{
-						s_prop_tracking_view *reference_view = prop_view_get_from_node((s_prop_node *)reference);
-						if (reference_view)
-							view->search_direction = reference_view->search_direction;
+						s_prop_tracking_view *source_view = prop_view_get_from_node((s_prop_node *)source);
+						if (source_view)
+							view->search_direction = source_view->search_direction;
 					}
 					s_actor_perception_origin sample;
 					if (actor_get_perception_origin(actor_index, &sample, &state->position))
-						datum->distance = distance3d(&sample.position, &state->position);
+						prop_ref->distance = distance3d(&sample.position, &state->position);
 				}
 			}
 			else if (state->sample_ticks < g_game_time_globals->game_time)
 			{
+				// Without a report, sample the object at most once this tick.
 				s_prop_motion_sample motion;
 				s_actor_perception_origin sample;
-				prop_sample_object_motion(datum->object_index, (s_object_motion_view *)&motion);
-				if (actor_get_perception_origin(actor_index, &sample, &prop_state_get_from_ref(datum)->position))
+				prop_sample_object_motion(prop_ref->object_index, (s_object_motion_view *)&motion);
+				if (actor_get_perception_origin(actor_index, &sample, &prop_state_get_from_ref(prop_ref)->position))
 					prop_ref_update_tracking(actor_index, prop_ref_index, &sample, &motion, true);
 			}
 			if (view)
 			{
-				/* Refresh the memory for 30 seconds. */
-				view->memory_remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * 30.f);
+				// More distant props can move farther before the actor starts a new search.
+				view->memory_remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * k_prop_memory_seconds);
 				real radius;
-				if (datum->distance < 10.f)
-					radius = 1.5f;
+				if (prop_ref->distance < k_search_radius_growth_distance)
+					radius = k_near_search_radius;
 				else
-					radius = (datum->distance - 10.f) * 0.5 + 1.5;
-				/* For an existing track, restart the search if there is no remembered
-                   position or the object has moved more than 1.5 plus half the distance
-                   beyond 10 from the actor. */
+					radius = (prop_ref->distance - k_search_radius_growth_distance) * k_search_radius_growth + k_far_search_radius_base;
+
 				if (!noticed)
 				{
 					if (!view->has_remembered_position || point_distance_squared(&state->position, &view->remembered_position) > radius * radius)
@@ -133,9 +143,9 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 				}
 			}
 		}
-		switch ((short)type)
+		switch ((short)knowledge_type)
 		{
-		case 2:
+		case _knowledge_heard:
 		{
 			long prop = prop_ref_index;
 			actor_announce_heard_prop(prop, actor_index, noticed);
@@ -143,6 +153,8 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 		}
 		}
 	}
+
+	// Reconsider the target even if the observation did not change.
 	if (view)
 		view->target_score = actor_score_target(actor_index, prop_ref_index);
 	result = true;

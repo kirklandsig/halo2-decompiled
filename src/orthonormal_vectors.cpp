@@ -6,8 +6,9 @@
 #include "real_math_types.h"
 #include "orthonormal_vectors.h"
 
+// Keep the length checks inline and the tolerance comparison out of line.
 inline bool vector3f_is_unit_length(vector3f const *vector);
-__declspec(noinline) bool real_is_nearly_equal(real a, real b);
+__declspec(noinline) bool real_is_nearly_equal(real first, real second);
 
 // Each squared length must differ from 1 by less than 0.001, and the absolute dot product must
 // be less than 0.001.

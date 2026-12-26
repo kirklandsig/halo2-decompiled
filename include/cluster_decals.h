@@ -11,7 +11,7 @@ void __fastcall decals_clear_structure_clusters(void);
 
 /* Places the level's decals in the clusters that have become active and deletes them in those that no
    longer are. The addresses are those of two masks with one bit per cluster. */
-void __stdcall decals_update_active_clusters(long previous_address, long current_address, long count);
+void __stdcall decals_update_active_clusters(long previous_mask_address, long current_mask_address, long cluster_count);
 
 /* Reads the position of a vertex and, if node is given, the node that it moves with, 0 where the format
    has none. Only the packed formats use the bounds. An unknown format gives the origin. */

@@ -11,19 +11,29 @@
 #include "font_loading.h"
 #include "language.h"
 #include "saved_preferences.h"
-#include <xtl.h>
-#include <string.h>
-#include <stddef.h>
 #include "string_format_and_virtual_memory.h"
 #include "quaternion_and_segment_math.h"
 #include "file_search.h"
 #include "string_append.h"
 #include "font_table_startup.h"
 #include "async_file_tasks.h"
+#include "files.h"
+#include <xtl.h>
+#include <string.h>
+#include <stddef.h>
 
 #define k_font_header_version 0xf0000001
 
-#include "files.h"
+enum
+{
+	k_file_search_files_only = 0,
+	_async_callback_continue = 0,
+	_async_callback_complete = 1,
+	k_line_spacing_without_font = 10,
+	k_last_character_with_kerning = 0xff,
+	k_kerning_word_shift = 5,
+	k_kerning_bit_mask = 31
+};
 
 extern long g_font_active_locale;
 char const *g_font_maps_directory;
@@ -40,7 +50,7 @@ static inline void csstrncpy(char *destination, char const *source, long size)
 static inline void file_ref_clear(s_file_location *reference)
 {
 	memset(reference, 0, sizeof(*reference));
-	reference->signature = 'filo';
+	reference->signature = FILE_REFERENCE_SIGNATURE;
 	reference->location = NONE;
 }
 
@@ -52,19 +62,18 @@ static inline void file_ref_set_name(s_file_location *reference, char const *nam
 	reference->flags |= _file_reference_flag_is_file;
 }
 
-// Gets the name of the font table: font_table_<language>.txt if the disc has it, or else font_table.txt. The
-// first call finds this out and sets g_font_active_locale to the language, or to 0 for font_table.txt.
+// Check the disc once for font_table_<language>.txt. English and missing translations use font_table.txt.
 // @retail 0x121570
 char *font_table_get_name(char *buffer, long buffer_size)
 {
-	char name[256];
+	char name[k_file_path_capacity];
 	s_file_location reference;
-	char path[256];
+	char path[k_file_path_capacity];
 	char const *language;
 
 	name[0] = 0;
 	language = language_get_code(get_current_language());
-	if (g_font_active_locale != 0)
+	if (g_font_active_locale != _language_english)
 	{
 		csstrncpy(name, "font_table", sizeof(name));
 		if (*language)
@@ -83,10 +92,10 @@ char *font_table_get_name(char *buffer, long buffer_size)
 			if (file_ref_exists(&reference))
 				g_font_active_locale = get_current_language();
 			else
-				g_font_active_locale = 0;
+				g_font_active_locale = _language_english;
 		}
 	}
-	if (g_font_active_locale == 0)
+	if (g_font_active_locale == _language_english)
 	{
 		csstrncpy(name, "font_table", sizeof(name));
 		string_append_suffix(name, ".txt");
@@ -99,7 +108,7 @@ char *font_table_get_name(char *buffer, long buffer_size)
 // @retail 0x121730
 void fonts_get_source_directory(s_file_location *reference)
 {
-	char directory[256];
+	char directory[k_file_path_capacity];
 
 	g_font_maps_directory = "d:\\maps\\";
 	string_format_bounded(directory, sizeof(directory), "%sfonts\\", "d:\\maps\\");
@@ -107,15 +116,13 @@ void fonts_get_source_directory(s_file_location *reference)
 	file_path_append_name(reference->path, directory);
 }
 
-bool file_ref_modified_time(s_file_location *file, FILETIME *time);
-
 /* Gets when the font table on the disc was last written. */
 // @retail 0x1219b0
 bool font_table_get_time(FILETIME *time)
 {
 	s_file_location directory;
 	s_file_location reference;
-	char name[256];
+	char name[k_file_path_capacity];
 
 	time->dwLowDateTime = 0;
 	fonts_get_source_directory(&directory);
@@ -150,7 +157,7 @@ static inline char *string_next_token(char *string, char const *delimiters, char
 	return token;
 }
 
-static inline void csstrnlwr(char *string, dword size)
+static inline void lowercase_ascii(char *string, dword size)
 {
 	for (char *c = string; *c && size-- > 0; c++)
 	{
@@ -162,6 +169,7 @@ static inline void csstrnlwr(char *string, dword size)
 	}
 }
 
+// The table parser inlines the path append where other callers use file_path_append_name.
 static inline void file_path_add_name_inline(char *path, const char *name)
 {
 	if (*name)
@@ -174,8 +182,8 @@ static inline void file_path_add_name_inline(char *path, const char *name)
 			*end = 0;
 			length++;
 		}
-		strncpy(end, name, 256 - length);
-		path[255] = 0;
+		strncpy(end, name, k_file_path_capacity - length);
+		path[k_file_path_capacity - 1] = 0;
 	}
 }
 
@@ -188,12 +196,14 @@ bool file_read_string(s_file_location const *reference, long size, char *buffer)
 	long bytes_read = 0;
 	bool volatile done;
 
-	async_create_file_blocking((s_file_location const *)reference, _async_file_access_read, _async_file_open_existing, _async_file_flag_sequential_access, k_font_async_category, &file);
-	if (file.handle != (void *)NONE)
+	async_create_file_blocking(reference, _async_file_access_read, _async_file_open_existing,
+		_async_file_flag_sequential_access, _async_category_fonts, &file);
+	if (file.handle != INVALID_HANDLE_VALUE)
 	{
-		async_read_queue_task(file, buffer, size, 0, k_font_async_category, k_font_waited_read_priority, (dword *)&bytes_read, &done);
+		async_read_queue_task(file, buffer, size, 0, _async_category_fonts, k_font_waited_read_priority,
+			(dword *)&bytes_read, &done);
 		async_wait_until_done(&done, false);
-		async_close_queue_task(file, k_font_async_category, k_font_waited_read_priority, &done);
+		async_close_queue_task(file, _async_category_fonts, k_font_waited_read_priority, &done);
 		async_wait_until_done(&done, false);
 		buffer[bytes_read > size - 1 ? size - 1 : bytes_read] = 0;
 		result = bytes_read != 0;
@@ -220,7 +230,7 @@ long font_table_parse(char const *text, s_file_location const *directory, s_file
 
 		for (long i = 0; i < (count > k_font_table_slot_count ? k_font_table_slot_count : count); i++)
 		{
-			csstrnlwr(token, 256);
+			lowercase_ascii(token, k_file_path_capacity);
 			if (!strcmp(names[i], token))
 			{
 				found = true;
@@ -248,9 +258,6 @@ long font_table_parse(char const *text, s_file_location const *directory, s_file
 	return count;
 }
 
-bool file_ref_create_on_disk(s_file_location *file);
-bool file_ref_delete(s_file_location *file);
-
 static inline void font_copy_wait(bool volatile *done)
 {
 	if (!*done)
@@ -258,12 +265,12 @@ static inline void font_copy_wait(bool volatile *done)
 			SwitchToThread();
 }
 
-/* Returns the language of the font table or 0 for the table without a language. */
+// The first lookup checks which table the disc contains.
 static __forceinline long font_table_get_language(void)
 {
 	if (g_font_active_locale == NONE)
 	{
-		char name[256];
+		char name[k_file_path_capacity];
 		font_table_get_name(name, sizeof(name));
 	}
 	return g_font_active_locale;
@@ -281,16 +288,17 @@ bool fonts_copy_to_utility_drive(void)
 	s_file_location output;
 	s_file_location source_files[k_font_table_slot_count];
 	s_file_location destination_files[k_font_table_slot_count];
-	char path[256];
-	char table_name[256];
+	char path[k_file_path_capacity];
+	char table_name[k_file_path_capacity];
 	char text[k_font_table_text_size];
 	FILETIME time;
 	FILETIME saved_time;
 	bool done;
-	s_file_handle input;
+	s_file_handle table_or_source;
 	dword bytes_written;
 	bool result;
-	// the two directories and the table
+
+	// Find the source table and its timestamp before touching the cache.
 	fonts_get_source_directory(&source);
 	file_ref_clear(&destination);
 	file_path_append_name(destination.path, g_font_cache_directory);
@@ -301,7 +309,7 @@ bool fonts_copy_to_utility_drive(void)
 	if (result)
 	{
 		{
-			// nothing to do if the copies are those of this table and language
+			// A matching timestamp alone cannot distinguish two language tables.
 			long language = global_preferences_globals.current.font_cache_language;
 			memcpy(&saved_time, global_preferences_globals.current.font_table_time, sizeof(saved_time));
 			if (CompareFileTime(&saved_time, &time) == 0)
@@ -310,6 +318,8 @@ bool fonts_copy_to_utility_drive(void)
 					return result;
 			}
 		}
+
+		// Mark the cache incomplete on disk before replacing any file.
 		if (global_preferences_globals.current.font_cache_language != NONE)
 		{
 			global_preferences_globals.current.font_cache_language = NONE;
@@ -317,66 +327,79 @@ bool fonts_copy_to_utility_drive(void)
 			global_preferences_flush();
 		}
 		global_preferences_flush();
+
+		// Parse the same names relative to each drive so the two lists line up.
 		result = file_read_string(&table, sizeof(text), text);
 		if (result)
 		{
 			long count = font_table_parse(text, &source, source_files, k_font_table_slot_count);
 			font_table_parse(text, &destination, destination_files, k_font_table_slot_count);
-			// removes the old copies
+
+			// The queued writes require the destination files to be absent.
 			if (file_ref_exists(&destination))
 			{
 				s_file_location old_files[k_font_table_slot_count];
-				long old_count = file_search_list_files(0, (s_file_location *)&destination, k_font_table_slot_count, (s_file_location *)old_files);
+				long old_count = file_search_list_files(k_file_search_files_only, &destination,
+					k_font_table_slot_count, old_files);
 				for (long i = 0; i < old_count; i++)
 					file_ref_delete(&old_files[i]);
 			}
 			else
 				file_ref_create_on_disk(&destination);
-			// writes the table
+
+			// Write the table with its terminating zero.
 			path[0] = 0;
 			{
-				char name[256];
+				char name[k_file_path_capacity];
 				font_table_get_name(name, sizeof(name));
 				csstrncpy(path, g_font_cache_directory, sizeof(path));
 				string_append_suffix(path, name);
 			}
 			file_ref_clear(&output);
 			file_ref_set_name(&output, path);
-			async_create_file_blocking((s_file_location *)&output, _async_file_access_write, _async_file_only_if_absent, _async_file_flag_sequential_access, k_font_async_category, &input);
+			async_create_file_blocking(&output, _async_file_access_write, _async_file_only_if_absent,
+				_async_file_flag_sequential_access, _async_category_fonts, &table_or_source);
 			dword text_size = strlen(text) + 1;
-			async_write_queue_task_no_flush(input, text, text_size, 0, k_font_async_category, k_font_waited_read_priority, &bytes_written, &done);
+			async_write_queue_task_no_flush(table_or_source, text, text_size, 0, _async_category_fonts,
+				k_font_waited_read_priority, &bytes_written, &done);
 			font_copy_wait(&done);
-			async_flush_file_blocking(input, k_font_async_category);
-			async_close_queue_task(input, k_font_async_category, k_font_waited_read_priority, &done);
+			async_flush_file_blocking(table_or_source, _async_category_fonts);
+			async_close_queue_task(table_or_source, _async_category_fonts, k_font_waited_read_priority, &done);
 			font_copy_wait(&done);
-			// copies the fonts
+
+			// Finish each font before opening the next one.
 			for (long i = 0; i < count; i++)
 			{
 				s_file_handle target;
 
-				async_create_file_blocking((s_file_location *)&source_files[i], _async_file_access_read, _async_file_open_existing, _async_file_flag_sequential_access, k_font_async_category, &input);
-				result = input.handle != INVALID_HANDLE_VALUE;
+				async_create_file_blocking(&source_files[i], _async_file_access_read,
+					_async_file_open_existing, _async_file_flag_sequential_access, _async_category_fonts, &table_or_source);
+				result = table_or_source.handle != INVALID_HANDLE_VALUE;
 				if (!result)
 					goto failed;
-				async_create_file_blocking((s_file_location *)&destination_files[i], _async_file_access_write, _async_file_only_if_absent, _async_file_flag_sequential_access, k_font_async_category, &target);
+				async_create_file_blocking(&destination_files[i], _async_file_access_write,
+					_async_file_only_if_absent, _async_file_flag_sequential_access, _async_category_fonts, &target);
 				result = target.handle != INVALID_HANDLE_VALUE;
 				if (!result)
 					goto failed;
-				result = async_copy_file(input, target, k_font_async_category);
+				result = async_copy_file(table_or_source, target, _async_category_fonts);
 				if (!result)
 					goto failed;
-				async_flush_file_blocking(target, k_font_async_category);
-				async_close_queue_task(input, k_font_async_category, k_font_waited_read_priority, &done);
+				async_flush_file_blocking(target, _async_category_fonts);
+				async_close_queue_task(table_or_source, _async_category_fonts, k_font_waited_read_priority, &done);
 				font_copy_wait(&done);
-				async_close_queue_task(target, k_font_async_category, k_font_waited_read_priority, &done);
+				async_close_queue_task(target, _async_category_fonts, k_font_waited_read_priority, &done);
 				font_copy_wait(&done);
 			}
+
+			// Save the language and timestamp once every font has copied.
 			global_preferences_globals.current.font_cache_language = font_table_get_language();
 			memcpy(global_preferences_globals.current.font_table_time, &time, sizeof(time));
 			global_preferences_globals.dirty = true;
 			return result;
 		}
 	}
+
 failed:
 	if (global_preferences_globals.current.font_cache_language != NONE)
 	{
@@ -388,7 +411,7 @@ failed:
 	return result;
 }
 
-// The task that opens a font file on the first call and reads its header on the next. Returns 1 at the end.
+// Open on the first turn and read the header on the second. A failed open ends the task early.
 // @retail 0x1222d0
 long __stdcall font_header_read_work(s_async_task *task)
 {
@@ -397,7 +420,7 @@ long __stdcall font_header_read_work(s_async_task *task)
 
 	if (entry->file.handle == INVALID_HANDLE_VALUE)
 	{
-		char path[256];
+		char path[k_file_path_capacity];
 
 		string_format_bounded(path, sizeof(path), "%s%s", g_font_cache_directory, task->font_header_load.name);
 		entry->file.handle = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_FLAG_RANDOM_ACCESS, NULL);
@@ -415,27 +438,29 @@ long __stdcall font_header_read_work(s_async_task *task)
 		ReadFile(entry->file.handle, &entry->header, sizeof(entry->header), &bytes_read, NULL);
 		finished = true;
 	}
-	return finished ? 1 : 0;
+	return finished ? _async_callback_complete : _async_callback_continue;
 }
 
-// Queues the task that opens a font file and reads its header, and waits for it if asked. Only then does it
-// check the version of the header: a wrong one makes the next start copy the fonts from the disc again.
+// Only a caller that waits checks the header version. A mismatch forces a fresh copy at the next start.
 // @retail 0x1223a0
-void font_header_load(long font_index, char const *name, bool wait)
+void font_header_load(long file_index, char const *name, bool wait)
 {
-	s_font_cache_entry *entry = &g_font_loading_storage.entries[font_index];
+	s_font_cache_entry *entry = &g_font_loading_storage.entries[file_index];
 	s_async_task task;
 
+	// Keep the pending store ahead of task setup in the original build.
 	*(volatile bool *)&entry->pending = true;
 	memset(&task, 0, sizeof(task));
 	csstrncpy(task.font_header_load.name, name, sizeof(task.font_header_load.name));
-	task.font_header_load.font_index = font_index;
+	task.font_header_load.font_index = file_index;
 	entry->file.handle = INVALID_HANDLE_VALUE;
-	entry->task = async_task_submit(wait ? k_font_waited_read_priority : k_font_read_priority, &task, k_font_async_category, font_header_read_work, &entry->done);
+	entry->task = async_task_submit(wait ? k_font_waited_read_priority : k_font_read_priority, &task,
+		_async_category_fonts, font_header_read_work, &entry->done);
 	if (wait)
 	{
 		async_wait_until_done(&entry->done, false);
-		if (entry->header.version != k_font_header_version && global_preferences_globals.current.font_cache_language != NONE)
+		if (entry->header.version != k_font_header_version &&
+			global_preferences_globals.current.font_cache_language != NONE)
 		{
 			global_preferences_globals.current.font_cache_language = NONE;
 			global_preferences_globals.dirty = true;
@@ -447,12 +472,12 @@ void font_header_load(long font_index, char const *name, bool wait)
 // Gets the header for a file index, waiting if needed. Returns NULL for an out-of-range index or an
 // entry with neither pending nor done set. A completed task can still have failed to open the file.
 // @retail 0x1224c0
-s_font_header *font_get(long font_index)
+s_font_header *font_get(long file_index)
 {
-	s_font_cache_entry *entry = &g_font_loading_storage.entries[font_index];
+	s_font_cache_entry *entry = &g_font_loading_storage.entries[file_index];
 	s_font_header *result = NULL;
 
-	if (font_index >= 0 && font_index < k_maximum_font_count && (entry->done || entry->pending))
+	if (file_index >= 0 && file_index < k_maximum_font_count && (entry->done || entry->pending))
 	{
 		if (!entry->done)
 		{
@@ -464,13 +489,11 @@ s_font_header *font_get(long font_index)
 	return result;
 }
 
-enum { k_line_spacing_without_font = 10 };
-
 // Gets the height of a line of text in a font of the font table, or a fixed height without the font.
 // @retail 0x122540
-long font_table_entry_line_spacing(long font)
+long font_table_entry_line_spacing(long font_slot)
 {
-	s_font_header *header = font_get(g_font_index_table[font]);
+	s_font_header *header = font_get(g_font_index_table[font_slot]);
 	long result = k_line_spacing_without_font;
 
 	if (header)
@@ -478,16 +501,15 @@ long font_table_entry_line_spacing(long font)
 	return result;
 }
 
-enum { k_last_character_with_kerning = 0xff };
-
 // Finds how many pixels to move the second of two characters for their kerning pair, or 0.
 // @retail 0x122570
 short font_get_kerning(s_font_header const *header, dword first_character, dword second_character)
 {
 	short result = 0;
 
-	if (header && first_character && second_character && first_character <= k_last_character_with_kerning && second_character <= k_last_character_with_kerning &&
-		(header->kerning_characters[first_character >> 5] & (1 << (first_character & 31))))
+	if (header && first_character && second_character && first_character <= k_last_character_with_kerning &&
+		second_character <= k_last_character_with_kerning &&
+		(header->kerning_characters[first_character >> k_kerning_word_shift] & (1 << (first_character & k_kerning_bit_mask))))
 	{
 		long index = 0;
 
@@ -507,7 +529,8 @@ short font_get_kerning(s_font_header const *header, dword first_character, dword
 						}
 						index++;
 					}
-					while (index < header->kerning_pair_count && header->kerning_pairs[index].first_character == first_character);
+					while (index < header->kerning_pair_count &&
+						header->kerning_pairs[index].first_character == first_character);
 				}
 				break;
 			}
@@ -518,10 +541,23 @@ short font_get_kerning(s_font_header const *header, dword first_character, dword
 	return result;
 }
 
+// Each code uses two bits for the format and six for a run length or two three-bit fields.
+enum
+{
+	k_font_pixel_type_shift = 6,
+	k_font_run_length_mask = 0x3f,
+	k_font_first_alpha_shift = 3,
+	k_font_alpha_mask = 7,
+	k_font_short_run_mask = 7,
+	k_font_pixel_alpha_shift = 12,
+	k_font_pixel_solid = 0xf000,
+	k_font_pixel_color_mask = 0xfff
+};
+
 /* The low alpha bit is repeated to expand three bits to four above the 12-bit color. */
 static inline word font_character_pixel(long alpha, long color)
 {
-	return (word)((((alpha << 1) | (alpha & 1)) << 12) | color);
+	return (word)((((alpha << 1) | (alpha & 1)) << k_font_pixel_alpha_shift) | color);
 }
 
 /* The top two bits of a byte of compressed pixels tell what it stands for: a run of clear or of solid pixels, one pixel
@@ -534,11 +570,17 @@ enum e_font_pixel_code
 	_font_pixels_two
 };
 
-/* a pixel has its alpha in the top four bits and its color in the others */
-enum
+// The low three bits after a single alpha describe the pixels that follow it.
+enum e_font_short_run
 {
-	k_font_pixel_solid = 0xf000,
-	k_font_pixel_color_mask = 0xfff
+	_font_run_none = 0,
+	_font_run_four_solid,
+	_font_run_three_solid,
+	_font_run_two_solid,
+	_font_run_five_clear,
+	_font_run_four_clear,
+	_font_run_three_clear,
+	_font_run_two_clear
 };
 
 // Decodes size bytes to 16-bit pixels and returns the pixel count. A null destination only counts.
@@ -555,20 +597,21 @@ long font_character_decode_pixels(long size, void const *pixels, void *destinati
 	while (remaining > 0)
 	{
 		dword code = *source;
-		dword type = code >> 6;
-		long length;
+		dword type = code >> k_font_pixel_type_shift;
+		long code_bytes;
 
 		if ((long)type > _font_pixels_solid_run)
 		{
 			if (type != _font_pixels_one_and_run)
 			{
+				// Both pixels use the current color, each with its own alpha.
 				if (output)
 				{
-					*output++ = font_character_pixel((code >> 3) & 7, color);
-					*output++ = font_character_pixel(*source & 7, color);
+					*output++ = font_character_pixel((code >> k_font_first_alpha_shift) & k_font_alpha_mask, color);
+					*output++ = font_character_pixel(*source & k_font_alpha_mask, color);
 				}
 				count += 2;
-				length = 1;
+				code_bytes = 1;
 			}
 			else
 			{
@@ -576,40 +619,40 @@ long font_character_decode_pixels(long size, void const *pixels, void *destinati
 				long pixel;
 
 				if (output)
-					*output++ = font_character_pixel((code >> 3) & 7, color);
+					*output++ = font_character_pixel((code >> k_font_first_alpha_shift) & k_font_alpha_mask, color);
 				count++;
-				/* Code 0 adds no run. Codes 1, 2 and 3 add 4, 3 and 2 solid pixels.
-				   Codes 4, 5, 6 and 7 add 5, 4, 3 and 2 clear pixels. */
-				switch (*source & 7)
+
+				// One pixel sets its own alpha. The optional run is entirely solid or clear.
+				switch (*source & k_font_short_run_mask)
 				{
-				case 0:
+				case _font_run_none:
 					run = 0;
 					break;
-				case 4:
+				case _font_run_five_clear:
 					run = 5;
 					pixel = color;
 					break;
-				case 1:
+				case _font_run_four_solid:
 					run = 4;
 					pixel = color | k_font_pixel_solid;
 					break;
-				case 6:
+				case _font_run_three_clear:
 					run = 3;
 					pixel = color;
 					break;
-				case 2:
+				case _font_run_three_solid:
 					run = 3;
 					pixel = color | k_font_pixel_solid;
 					break;
-				case 3:
+				case _font_run_two_solid:
 					run = 2;
 					pixel = color | k_font_pixel_solid;
 					break;
-				case 5:
+				case _font_run_four_clear:
 					run = 4;
 					pixel = color;
 					break;
-				case 7:
+				case _font_run_two_clear:
 					run = 2;
 					pixel = color;
 					break;
@@ -623,33 +666,34 @@ long font_character_decode_pixels(long size, void const *pixels, void *destinati
 					output += run;
 				}
 				count += run;
-				length = 1;
+				code_bytes = 1;
 			}
 		}
 		else
 		{
-			long run = code & 0x3f;
+			long run = code & k_font_run_length_mask;
 
 			/* Runs hold up to 63 pixels. A zero-length clear run introduces a full pixel,
 			   high byte first, whose color carries over to subsequent pixels. */
 			if (run == 0 && type == _font_pixels_clear_run)
 			{
-				/* Written this way to match the original's code. */
+				/* The original reads the high byte through a reference. */
 				word high_bits = source[1] << 8;
 				word const &high = high_bits;
-				word value = source[2] | high;
+				word literal_pixel = source[2] | high;
 
-				color = value & k_font_pixel_color_mask;
+				color = literal_pixel & k_font_pixel_color_mask;
 				if (output)
-					*output++ = (word)value;
+					*output++ = (word)literal_pixel;
 				count++;
-				length = 3;
+				code_bytes = 1 + (long)sizeof(word);
 			}
 			else
 			{
+				// An ordinary run repeats the current color without changing it.
 				if (output)
 				{
-					byte alpha = type == _font_pixels_clear_run ? 0 : 7;
+					byte alpha = type == _font_pixels_clear_run ? 0 : k_font_alpha_mask;
 					word pixel = font_character_pixel(alpha, color);
 
 					for (long i = 0; i < run; i++)
@@ -657,11 +701,11 @@ long font_character_decode_pixels(long size, void const *pixels, void *destinati
 					output += run;
 				}
 				count += run;
-				length = 1;
+				code_bytes = 1;
 			}
 		}
-		remaining -= length;
-		source += length;
+		remaining -= code_bytes;
+		source += code_bytes;
 	}
 	return count;
 }

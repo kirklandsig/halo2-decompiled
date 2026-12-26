@@ -41,18 +41,6 @@ enum
 
 #define k_contact_result_off_ground 1
 
-#define k_contact_input_at_rest 1
-#define k_contact_input_airborne 2
-#define k_contact_input_preserve_ground 4
-#define k_contact_input_recently_jumped 8
-#define k_contact_input_jumped 16
-
-#define k_movement_input_physics_active 1
-#define k_movement_input_airborne 4
-#define k_movement_input_slipping 8
-#define k_movement_input_facing_goal_reached 0x20
-#define k_movement_input_rotation_unlocked 64
-
 #define _biped_movement_player_speeds_bit 2
 #define _havok_component_rotation_locked_bit 1
 
@@ -251,7 +239,7 @@ void character_physics_set_walking_input(s_biped_movement_input *movement_input,
 	state->has_external_force = has_external_force;
 	state->direction = state->forward;
 	state->enabled = true;
-	real blend = (state->flags & k_movement_input_airborne) ? 0.0f : crouch;
+	real blend = (state->flags & k_movement_input_airborne_flag) ? 0.0f : crouch;
 	if ((bool)((state->definition->flags >> _biped_movement_player_speeds_bit) & 1) && !scripted_animation)
 	{
 		s_physics_movement_settings *settings = (s_physics_movement_settings *)g_globals_tag->player_information;
@@ -283,7 +271,7 @@ void character_physics_set_walking_input(s_biped_movement_input *movement_input,
 		state->velocity.j *= control.j;
 		state->direction = state->facing_goal;
 	}
-	else if (!(state->flags & k_movement_input_slipping) && !(state->flags & k_movement_input_airborne))
+	else if (!(state->flags & k_movement_input_slipping_flag) && !(state->flags & k_movement_input_airborne_flag))
 		state->speed = k_unlimited_walking_acceleration;
 }
 
@@ -300,7 +288,7 @@ struct s_contact_dispatch_output
 // @retail 0x1e5b50
 void character_physics_select_animation_direction(const byte *state, s_contact_dispatch_output *output, const byte *movement_input)
 {
-	if (((s_biped_movement_input const *)movement_input)->low_flags & k_movement_input_facing_goal_reached)
+	if (((s_biped_movement_input const *)movement_input)->low_flags & k_movement_input_facing_goal_reached_flag)
 	{
 		output->direction = _movement_direction_idle;
 		output->forced = true;
@@ -422,25 +410,25 @@ void character_physics_initialize_contact_input(s_character_physics_contact_inpu
 	contact_input->flags = 0;
 	contact_input->is_valid = 0;
 	if (at_rest)
-		contact_input->flags |= k_contact_input_at_rest;
+		contact_input->flags |= k_contact_input_at_rest_flag;
 	else
-		contact_input->flags &= ~k_contact_input_at_rest;
+		contact_input->flags &= ~k_contact_input_at_rest_flag;
 	if (is_airborne)
-		contact_input->flags |= k_contact_input_airborne;
+		contact_input->flags |= k_contact_input_airborne_flag;
 	else
-		contact_input->flags &= ~k_contact_input_airborne;
+		contact_input->flags &= ~k_contact_input_airborne_flag;
 	if (preserve_ground)
-		contact_input->flags |= k_contact_input_preserve_ground;
+		contact_input->flags |= k_contact_input_preserve_ground_flag;
 	else
-		contact_input->flags &= ~k_contact_input_preserve_ground;
+		contact_input->flags &= ~k_contact_input_preserve_ground_flag;
 	if (recently_jumped)
-		contact_input->flags |= k_contact_input_recently_jumped;
+		contact_input->flags |= k_contact_input_recently_jumped_flag;
 	else
-		contact_input->flags &= ~k_contact_input_recently_jumped;
+		contact_input->flags &= ~k_contact_input_recently_jumped_flag;
 	if (jumped)
-		contact_input->flags |= k_contact_input_jumped;
+		contact_input->flags |= k_contact_input_jumped_flag;
 	else
-		contact_input->flags &= ~k_contact_input_jumped;
+		contact_input->flags &= ~k_contact_input_jumped_flag;
 	contact_input->body_position = *body_position;
 	contact_input->facing_point = *facing_point;
 	contact_input->control_point = *control_point;
@@ -584,17 +572,17 @@ void character_physics_initialize_movement_input(s_biped_movement_input *state, 
 	state->animation = animation;
 	state->scale = speed_scale;
 	if (is_physics_active)
-		state->flags |= k_movement_input_physics_active;
+		state->flags |= k_movement_input_physics_active_flag;
 	else
-		state->flags &= ~k_movement_input_physics_active;
+		state->flags &= ~k_movement_input_physics_active_flag;
 	bit_vector_set(&state->flags, _movement_input_at_rest_bit, at_rest);
 	bit_vector_set(&state->flags, _movement_input_airborne_bit, is_airborne);
 	bit_vector_set(&state->flags, _movement_input_slipping_bit, is_slipping);
 	bit_vector_set(&state->flags, _movement_input_stunned_bit, is_stunned);
 	if (!((bool)((component->flags >> _havok_component_rotation_locked_bit) & 1)))
-		state->flags |= k_movement_input_rotation_unlocked;
+		state->flags |= k_movement_input_rotation_unlocked_flag;
 	else
-		state->flags &= ~k_movement_input_rotation_unlocked;
+		state->flags &= ~k_movement_input_rotation_unlocked_flag;
 	state->gravity = gravity;
 	state->boost = boost;
 	memcpy(&state->control, control, sizeof(vector3f));
@@ -640,7 +628,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *state, 
 					if (dot3f(&state->up, &old_cross) * dot3f(&state->up, &new_cross) <= 0.0f || moved_away)
 					{
 						memcpy(&rotated, facing_goal, sizeof(vector3f));
-						state->flags |= k_movement_input_facing_goal_reached;
+						state->flags |= k_movement_input_facing_goal_reached_flag;
 					}
 				}
 			}

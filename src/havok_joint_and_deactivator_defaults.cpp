@@ -6,6 +6,12 @@
 #include <new>
 #include "havok_joint_and_deactivator_defaults.h"
 
+#define k_deactivator_radius_squared_unset -1.0f
+#define k_deactivator_default_strict_distance_limit 0.01f
+#define k_deactivator_default_strict_angle_limit 0.005f
+#define k_deactivator_default_relaxed_distance_limit 0.1f
+#define k_deactivator_default_relaxed_angle_limit 0.2f
+
 // The constructors stay with their placement callbacks to match the original's code.
 // @retail 0x3140c0
 s_havok_ball_socket_description::s_havok_ball_socket_description()
@@ -26,11 +32,11 @@ s_havok_spring_description::s_havok_spring_description()
 // @retail 0x314320
 s_havok_deactivation_settings::s_havok_deactivation_settings()
 {
-	*(float *)&radius_squared = -1.0f;
-	strict_distance_limit = 0.01f;
-	strict_angle_limit = 0.005f;
-	relaxed_distance_limit = 0.1f;
-	relaxed_angle_limit = 0.2f;
+	*(float *)&radius_squared = k_deactivator_radius_squared_unset;
+	strict_distance_limit = k_deactivator_default_strict_distance_limit;
+	strict_angle_limit = k_deactivator_default_strict_angle_limit;
+	relaxed_distance_limit = k_deactivator_default_relaxed_distance_limit;
+	relaxed_angle_limit = k_deactivator_default_relaxed_angle_limit;
 }
 
 // @retail 0x314140

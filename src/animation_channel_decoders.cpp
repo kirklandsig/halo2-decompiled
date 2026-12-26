@@ -13,33 +13,33 @@
 // @retail 0x28c470
 void animation_codec_static_rotation_sample()
 {
-	long node_index = g_animation_rotation_channel_index;
-	s_quantized_quaternion *source = (s_quantized_quaternion *)((s_animation_frame_table *)g_sampling_settings.codec_data)->rotations + node_index;
+	long channel_index = g_animation_rotation_channel_index;
+	s_quantized_quaternion *source = (s_quantized_quaternion *)g_sampling_settings.codec_data->rotations + channel_index;
 	quaternionf *result = &g_animation_decode_output->rotation;
 
 	QUANTIZED_ROTATION_LOAD(source, result);
 }
 
-PRIVATE __forceinline void animation_static_translation_copy(long node_index, s_animation_frame_table *data, s_animation_output *output)
+PRIVATE __forceinline void animation_static_translation_copy(long channel_index, s_animation_frame_table *table, s_animation_output *output)
 {
-	long offset = node_index * 12;
-	offset += data->translation_offset;
-	output->vector = *(vector3f *)((byte *)data + offset);
+	long offset = channel_index * (long)sizeof(vector3f);
+	offset += table->translation_offset;
+	output->translation = *(vector3f *)((byte *)table + offset);
 }
 
 // @retail 0x28c4e0
 void animation_codec_static_translation_sample()
 {
 	s_animation_output *destination = g_animation_decode_output;
-	animation_static_translation_copy(g_animation_translation_channel_index, (s_animation_frame_table *)g_sampling_settings.codec_data, destination);
+	animation_static_translation_copy(g_animation_translation_channel_index, g_sampling_settings.codec_data, destination);
 }
 
 // @retail 0x28c510
 void animation_codec_static_scale_sample()
 {
-	s_animation_frame_table *data = (s_animation_frame_table *)g_sampling_settings.codec_data;
+	s_animation_frame_table *table = g_sampling_settings.codec_data;
 
-	g_animation_decode_output->scale = *(real *)((byte *)data + data->scale_offset + g_animation_scale_channel_index * 4);
+	g_animation_decode_output->scale = ((real *)((byte *)table + table->scale_offset))[g_animation_scale_channel_index];
 }
 
 /* _blend_screen_codec: blends the node's rotations of the two frames, which are full quaternions, and
@@ -47,18 +47,18 @@ void animation_codec_static_scale_sample()
 // @retail 0x28c530
 void animation_codec_blend_screen_rotation_interpolate()
 {
-	s_animation_frame_table *data = (s_animation_frame_table *)g_sampling_settings.codec_data;
-	quaternionf *rotations = (quaternionf *)(data->rotations + data->rotation_stride * g_animation_rotation_channel_index);
+	s_animation_frame_table *table = g_sampling_settings.codec_data;
+	quaternionf *rotations = (quaternionf *)(table->rotations + table->rotation_stride * g_animation_rotation_channel_index);
 	quaternionf *result = &g_animation_decode_output->rotation;
-	real t = g_sampling_settings.frame_fraction;
-	quaternionf *b = rotations + g_sampling_settings.next_frame_index;
-	quaternionf *a = rotations + g_sampling_settings.frame_index;
+	real fraction = g_sampling_settings.frame_fraction;
+	quaternionf *next = rotations + g_sampling_settings.next_frame_index;
+	quaternionf *current = rotations + g_sampling_settings.frame_index;
 
 	__asm
 	{
-		mov eax, a
-		mov ecx, b
-		movss xmm3, t
+		mov eax, current
+		mov ecx, next
+		movss xmm3, fraction
 		movaps xmm1, [eax]
 		movaps xmm2, [ecx]
 		shufps xmm3, xmm3, 0
@@ -84,19 +84,19 @@ void animation_codec_blend_screen_rotation_interpolate()
 	}
 }
 
-PRIVATE __forceinline void animation_vector_interpolate(vector3f const *a, vector3f const *b, real t, vector3f *result)
+PRIVATE __forceinline void animation_vector_interpolate(vector3f const *current, vector3f const *next, real fraction, vector3f *result)
 {
-	result->i = (b->i - a->i) * t + a->i;
-	result->j = (b->j - a->j) * t + a->j;
-	result->k = (b->k - a->k) * t + a->k;
+	result->i = (next->i - current->i) * fraction + current->i;
+	result->j = (next->j - current->j) * fraction + current->j;
+	result->k = (next->k - current->k) * fraction + current->k;
 }
 
-/* the translations of a node, one for each frame */
-PRIVATE __forceinline vector3f *animation_frame_table_translations(long node_index, s_animation_frame_table *data)
+/* the translations of one channel, one for each frame */
+PRIVATE __forceinline vector3f *animation_frame_table_translations(long channel_index, s_animation_frame_table *table)
 {
-	long stride = data->translation_stride;
-	long offset = data->translation_offset;
-	return (vector3f *)(((byte *)data + stride * node_index) + offset);
+	long stride = table->translation_stride;
+	long offset = table->translation_offset;
+	return (vector3f *)(((byte *)table + stride * channel_index) + offset);
 }
 
 /* _blend_screen_codec: blends the node's translations of the two frames. The two vectors are static to match
@@ -104,37 +104,37 @@ PRIVATE __forceinline vector3f *animation_frame_table_translations(long node_ind
 // @retail 0x28c5d0
 void animation_codec_blend_screen_translation_interpolate()
 {
-	static vector3f vector_a;
-	static vector3f vector_b;
-	s_animation_frame_table *data = (s_animation_frame_table *)g_sampling_settings.codec_data;
-	vector3f *translations = animation_frame_table_translations(g_animation_translation_channel_index, data);
-	real t = g_sampling_settings.frame_fraction;
+	static vector3f current_translation;
+	static vector3f next_translation;
+	s_animation_frame_table *table = g_sampling_settings.codec_data;
+	vector3f *translations = animation_frame_table_translations(g_animation_translation_channel_index, table);
+	real fraction = g_sampling_settings.frame_fraction;
 
-	vector_a = translations[g_sampling_settings.frame_index];
-	vector_b = translations[g_sampling_settings.next_frame_index];
-	animation_vector_interpolate(&vector_a, &vector_b, t, &g_animation_decode_output->vector);
+	current_translation = translations[g_sampling_settings.frame_index];
+	next_translation = translations[g_sampling_settings.next_frame_index];
+	animation_vector_interpolate(&current_translation, &next_translation, fraction, &g_animation_decode_output->translation);
 }
 
-/* _8byte_quantized_rotation_only_codec and _blend_screen_codec: blends the node's scales of the two frames */
+// Keep the two scale loads as whole dwords before blending the floats, as in the original code.
 // @retail 0x28c6b0
 void animation_codec_scale_interpolate()
 {
-	s_animation_frame_table *data = (s_animation_frame_table *)g_sampling_settings.codec_data;
-	dword *scales = (dword *)((byte *)data + data->scale_stride * g_animation_scale_channel_index + data->scale_offset);
-	dword bits_a = scales[g_sampling_settings.frame_index];
-	dword bits_b = scales[g_sampling_settings.next_frame_index];
-	real a = *(real *)&bits_a;
-	real b = *(real *)&bits_b;
+	s_animation_frame_table *table = g_sampling_settings.codec_data;
+	dword *scales = (dword *)((byte *)table + table->scale_stride * g_animation_scale_channel_index + table->scale_offset);
+	dword current_bits = scales[g_sampling_settings.frame_index];
+	dword next_bits = scales[g_sampling_settings.next_frame_index];
+	real current = *(real *)&current_bits;
+	real next = *(real *)&next_bits;
 
-	g_animation_decode_output->scale = (b - a) * g_sampling_settings.frame_fraction + a;
+	g_animation_decode_output->scale = (next - current) * g_sampling_settings.frame_fraction + current;
 }
 
 /* _blend_screen_codec: copies the node's rotation of the frame */
 // @retail 0x28c710
 void animation_codec_blend_screen_rotation_sample()
 {
-	s_animation_frame_table *data = (s_animation_frame_table *)g_sampling_settings.codec_data;
-	quaternionf *rotations = (quaternionf *)(data->rotations + data->rotation_stride * g_animation_rotation_channel_index);
+	s_animation_frame_table *table = g_sampling_settings.codec_data;
+	quaternionf *rotations = (quaternionf *)(table->rotations + table->rotation_stride * g_animation_rotation_channel_index);
 	quaternionf *source = rotations + g_sampling_settings.frame_index;
 	quaternionf *destination = &g_animation_decode_output->rotation;
 
@@ -145,9 +145,10 @@ void animation_codec_blend_screen_rotation_sample()
 // @retail 0x28c750
 void animation_codec_translation_sample()
 {
-	s_animation_frame_table *data = (s_animation_frame_table *)g_sampling_settings.codec_data;
-	vector3f *source = (vector3f *)((byte *)data + (data->translation_stride * g_animation_translation_channel_index + g_sampling_settings.frame_index * 12 + data->translation_offset));
-	vector3f *destination = &g_animation_decode_output->vector;
+	s_animation_frame_table *table = g_sampling_settings.codec_data;
+	vector3f *source = (vector3f *)((byte *)table + (table->translation_stride * g_animation_translation_channel_index
+		+ g_sampling_settings.frame_index * (long)sizeof(vector3f) + table->translation_offset));
+	vector3f *destination = &g_animation_decode_output->translation;
 
 	*destination = *source;
 }
@@ -157,40 +158,41 @@ void animation_codec_translation_sample()
 // @retail 0x28c790
 void animation_codec_quantized_rotation_interpolate()
 {
-	s_animation_frame_table *data = (s_animation_frame_table *)g_sampling_settings.codec_data;
-	s_quantized_quaternion *rotations = (s_quantized_quaternion *)(data->rotations + data->rotation_stride * g_animation_rotation_channel_index);
-	real inverse_t = 1.0f - g_sampling_settings.frame_fraction;
-	real t = g_sampling_settings.frame_fraction;
+	s_animation_frame_table *table = g_sampling_settings.codec_data;
+	s_quantized_quaternion *rotations = (s_quantized_quaternion *)(table->rotations
+		+ table->rotation_stride * g_animation_rotation_channel_index);
+	real current_weight = 1.0f - g_sampling_settings.frame_fraction;
+	real fraction = g_sampling_settings.frame_fraction;
 	quaternionf *result = &g_animation_decode_output->rotation;
-	s_quantized_quaternion *b = rotations + g_sampling_settings.next_frame_index;
-	s_quantized_quaternion *a = rotations + g_sampling_settings.frame_index;
+	s_quantized_quaternion *next = rotations + g_sampling_settings.next_frame_index;
+	s_quantized_quaternion *current = rotations + g_sampling_settings.frame_index;
 
-	QUANTIZED_ROTATION_BLEND(a, b, inverse_t, t, result);
+	QUANTIZED_ROTATION_BLEND(current, next, current_weight, fraction, result);
 }
 
-/* _8byte_quantized_rotation_only_codec: the same as animation_codec_blend_screen_translation_interpolate */
+// This codec compresses rotations only. Its translations are full vectors, as in the blend screen.
 // @retail 0x28c880
 void animation_codec_quantized_translation_interpolate()
 {
-	static vector3f vector_a;
-	static vector3f vector_b;
-	s_animation_frame_table *data = (s_animation_frame_table *)g_sampling_settings.codec_data;
-	vector3f *translations = animation_frame_table_translations(g_animation_translation_channel_index, data);
-	real t = g_sampling_settings.frame_fraction;
+	static vector3f current_translation;
+	static vector3f next_translation;
+	s_animation_frame_table *table = g_sampling_settings.codec_data;
+	vector3f *translations = animation_frame_table_translations(g_animation_translation_channel_index, table);
+	real fraction = g_sampling_settings.frame_fraction;
 
-	vector_a = translations[g_sampling_settings.frame_index];
-	vector_b = translations[g_sampling_settings.next_frame_index];
-	animation_vector_interpolate(&vector_a, &vector_b, t, &g_animation_decode_output->vector);
+	current_translation = translations[g_sampling_settings.frame_index];
+	next_translation = translations[g_sampling_settings.next_frame_index];
+	animation_vector_interpolate(&current_translation, &next_translation, fraction, &g_animation_decode_output->translation);
 }
 
 /* _8byte_quantized_rotation_only_codec: the node's quantized rotation of the frame, normalized */
 // @retail 0x28c960
 void animation_codec_quantized_rotation_sample()
 {
-	s_animation_frame_table *data = (s_animation_frame_table *)g_sampling_settings.codec_data;
-	long node_offset = data->rotation_stride * g_animation_rotation_channel_index;
+	s_animation_frame_table *table = g_sampling_settings.codec_data;
+	long channel_offset = table->rotation_stride * g_animation_rotation_channel_index;
 	quaternionf *result = &g_animation_decode_output->rotation;
-	s_quantized_quaternion *source = (s_quantized_quaternion *)(data->rotations + node_offset) + g_sampling_settings.frame_index;
+	s_quantized_quaternion *source = (s_quantized_quaternion *)(table->rotations + channel_offset) + g_sampling_settings.frame_index;
 
 	QUANTIZED_ROTATION_LOAD(source, result);
 }
@@ -201,12 +203,13 @@ void animation_codec_quantized_rotation_sample()
 // @retail 0x28c9e0
 void animation_codec_byte_keyframe_rotation_interpolate()
 {
-	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
-	dword run = data->rotation_runs[g_animation_rotation_channel_index];
+	s_animation_keyframe_table *table = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
+	dword run = table->rotation_runs[g_animation_rotation_channel_index];
 	long start = run >> k_animation_key_run_count_bits;
 	long count = run & k_animation_key_run_count_mask;
-	byte *frames = (byte *)data + data->rotation_frames_offset + start;
-	s_quantized_quaternion *keys = (s_quantized_quaternion *)((byte *)data + data->rotation_keys_offset + start * 8);
+	byte *frames = (byte *)table + table->rotation_frames_offset + start;
+	s_quantized_quaternion *keys = (s_quantized_quaternion *)((byte *)table + table->rotation_keys_offset
+		+ start * (long)sizeof(s_quantized_quaternion));
 	long low = 0;
 	long high = count;
 	quaternionf *result;
@@ -232,27 +235,27 @@ void animation_codec_byte_keyframe_rotation_interpolate()
 	if (low + 1 < count)
 	{
 		real frame = (real)(long)g_sampling_settings.frame_index + g_sampling_settings.frame_fraction;
-		real weight_a = frames[1] - frame;
-		real weight_b = frame - frames[0];
-		s_quantized_quaternion *b = keys + (low + 1);
-		s_quantized_quaternion *a = keys + low;
+		real current_weight = frames[1] - frame;
+		real next_weight = frame - frames[0];
+		s_quantized_quaternion *next = keys + (low + 1);
+		s_quantized_quaternion *current = keys + low;
 
-		QUANTIZED_ROTATION_BLEND(a, b, weight_a, weight_b, result);
+		QUANTIZED_ROTATION_BLEND(current, next, current_weight, next_weight, result);
 	}
 	else
 	{
-		s_quantized_quaternion *a = keys + low;
+		s_quantized_quaternion *current = keys + low;
 
-		QUANTIZED_ROTATION_LOAD(a, result);
+		QUANTIZED_ROTATION_LOAD(current, result);
 	}
 }
 
-PRIVATE __forceinline void animation_vector_interpolate_toward(vector3f const *next, real t, vector3f *result)
+PRIVATE __forceinline void animation_vector_interpolate_toward(vector3f const *next, real fraction, vector3f *result)
 {
 	vector3f target = *next;
-	result->i = (target.i - result->i) * t + result->i;
-	result->j = (target.j - result->j) * t + result->j;
-	result->k = (target.k - result->k) * t + result->k;
+	result->i = (target.i - result->i) * fraction + result->i;
+	result->j = (target.j - result->j) * fraction + result->j;
+	result->k = (target.k - result->k) * fraction + result->k;
 }
 
 /* Finds the translation key at or before the frame and blends toward the next key by the fraction
@@ -260,12 +263,14 @@ PRIVATE __forceinline void animation_vector_interpolate_toward(vector3f const *n
 // @retail 0x28cb70
 void animation_codec_byte_keyframe_translation_interpolate()
 {
-	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
-	dword run = *(dword *)((byte *)data + (data->translation_runs_offset + g_animation_translation_channel_index * 4));
+	s_animation_keyframe_table *table = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
+	// Keep the byte offset and channel stride together to preserve the load order.
+	dword run = *(dword *)((byte *)table +
+		(table->translation_runs_offset + g_animation_translation_channel_index * (long)sizeof(dword)));
 	long start = run >> k_animation_key_run_count_bits;
 	long count = run & k_animation_key_run_count_mask;
-	byte *frames = (byte *)data + data->translation_frames_offset + start;
-	vector3f *keys = (vector3f *)((byte *)data + data->translation_keys_offset + start * 12);
+	byte *frames = (byte *)table + table->translation_frames_offset + start;
+	vector3f *keys = (vector3f *)((byte *)table + table->translation_keys_offset + start * (long)sizeof(vector3f));
 	long low = 0;
 	long high = count;
 	vector3f *key;
@@ -287,7 +292,7 @@ void animation_codec_byte_keyframe_translation_interpolate()
 
 	_mm_prefetch((char *)(keys + low), _MM_HINT_T0);
 	key = keys + low;
-	destination = &g_animation_decode_output->vector;
+	destination = &g_animation_decode_output->translation;
 	*destination = *key;
 	frames += low;
 
@@ -297,11 +302,11 @@ void animation_codec_byte_keyframe_translation_interpolate()
 		long next_key_frame = frames[1];
 		real offset = (real)(long)g_sampling_settings.frame_index + g_sampling_settings.frame_fraction;
 		offset -= (real)key_frame;
-		real difference = (real)(next_key_frame - key_frame);
+		real frame_span = (real)(next_key_frame - key_frame);
 		real reciprocal;
 		real weight;
 
-		RECIPROCAL(reciprocal, difference);
+		RECIPROCAL(reciprocal, frame_span);
 
 		weight = reciprocal * offset;
 		animation_vector_interpolate_toward(key + 1, weight, destination);
@@ -313,12 +318,14 @@ void animation_codec_byte_keyframe_translation_interpolate()
 // @retail 0x28ccc0
 void animation_codec_byte_keyframe_scale_interpolate()
 {
-	s_animation_keyframe_table *data = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
-	dword run = *(dword *)((byte *)data + (data->scale_runs_offset + g_animation_scale_channel_index * 4));
+	s_animation_keyframe_table *table = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
+	// Keep the byte offset and channel stride together to preserve the load order.
+	dword run = *(dword *)((byte *)table +
+		(table->scale_runs_offset + g_animation_scale_channel_index * (long)sizeof(dword)));
 	long start = run >> k_animation_key_run_count_bits;
 	long count = run & k_animation_key_run_count_mask;
-	byte *frames = (byte *)data + data->scale_frames_offset + start;
-	dword *keys = (dword *)((byte *)data + data->scale_keys_offset + start * 4);
+	byte *frames = (byte *)table + table->scale_frames_offset + start;
+	dword *keys = (dword *)((byte *)table + table->scale_keys_offset + start * (long)sizeof(dword));
 	long low = 0;
 	long high = count;
 	dword *key;
@@ -350,11 +357,11 @@ void animation_codec_byte_keyframe_scale_interpolate()
 		long next_key_frame = frames[1];
 		real offset = (real)(long)g_sampling_settings.frame_index + g_sampling_settings.frame_fraction;
 		offset -= (real)key_frame;
-		real difference = (real)(next_key_frame - key_frame);
+		real frame_span = (real)(next_key_frame - key_frame);
 		real reciprocal;
 		real weight;
 
-		RECIPROCAL(reciprocal, difference);
+		RECIPROCAL(reciprocal, frame_span);
 
 		weight = reciprocal * offset;
 		dword next_bits = key[1];

@@ -3,6 +3,15 @@
 // capsule's segment that lies furthest along a direction.
 #include "physics_part_tables.h"
 
+enum
+{
+	k_capsule_first_end_offset = 0,
+	k_capsule_second_end_offset = (long)sizeof(__m128)
+};
+
+// Bit pattern of 0.5f stored in the fourth lane with the endpoint byte offset in the low bits.
+#define k_support_vertex_tag_bits 0x3f000000
+
 struct c_havok_shape_user_value
 {
 	char unknown0[8];
@@ -43,9 +52,9 @@ void c_havok_capsule_target_view::havok_capsule_set_description(s_havok_capsule_
 	((long *)&endpoint_b)[3] = description->radius;
 }
 
-// Gives the end of the segment furthest along the direction, the second end when both are equally far. The
-// fourth term is 0.5 (0x3f000000) with the end's offset from the first end, 0 or 0x10 bytes, in its low bits.
-// c_physics_capsule_shape::gather takes such an offset to find the end again.
+// Gives the end of the segment furthest along the direction, the second end when both are equally far.
+// The fourth term encodes the end's byte offset from the first end inside the float bits of 0.5, which
+// c_physics_capsule_shape::gather reads back to recover the end.
 // @retail 0x2ddd30
 void c_physics_capsule_shape::get_support(__m128 const *direction, __m128 *out) const
 {
@@ -55,16 +64,16 @@ void c_physics_capsule_shape::get_support(__m128 const *direction, __m128 *out) 
 	float dot;
 	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
 		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
-	long id;
+	long end_offset;
 	if (dot < 0.0f)
 	{
 		*out = start;
-		id = 0;
+		end_offset = k_capsule_first_end_offset;
 	}
 	else
 	{
 		*out = end;
-		id = 0x10;
+		end_offset = k_capsule_second_end_offset;
 	}
-	((long *)out)[3] = id | 0x3f000000;
+	((long *)out)[3] = end_offset | k_support_vertex_tag_bits;
 }

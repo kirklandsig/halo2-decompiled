@@ -6,40 +6,32 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_iterator.h"
+#include "object_datum.h"
+#include "object_tag_definitions.h"
+#include "model_tag.h"
+#include "render_model_tag.h"
+#include "animation_sampling.h"
 
-struct s_object_hdr
+enum
 {
-	dword tag_index;
-	byte unknown04[0xa0];
-	dword key;
-	short subkey;
-	byte object_kind;
-	byte placement_source;
-	byte unknownac[7];
-	byte awake_count;
-	byte unknownb4[0x1c];
-	short match_index;
-	byte unknownd2[0xf0 - 0xd2];
-	real shield;
-	byte unknownf4[0x104 - 0xf4];
-	short shield_stun_ticks;
+	_placement_source_with_origin_bsp = 0,
+	k_maximum_temporary_shield_stun_ticks = 0x7ffe, // The next value means permanent stun.
+	k_bit_vector_word_shift = 5,
+	k_bits_per_vector_word = 1 << k_bit_vector_word_shift,
+	k_vector_word_bit_mask = k_bits_per_vector_word - 1,
+	k_last_node_word_mask = 0xff
 };
 
-/* an element of the object headers (g_object_headers) */
-struct s_object_header
-{
-	byte unknown00[8];
-	s_object_hdr *object;
-};
+#define k_all_vector_bits 0xffffffff
 
-/* the start of an object's definition, for the one bit tested here */
+// Read only the high byte of the object definition flags.
 struct s_tag_flags
 {
 	byte unknown00[3];
 	unsigned char uses_baked_lighting : 1;
 };
 
-extern real const g_real_math_two_pi, g_math_real_pi;
+extern real const g_math_real_pi;
 
 // A full turn in radians. The original sets it at start-up from g_real_math_two_pi.
 real g_angle_wrap_period = g_real_math_two_pi;
@@ -47,36 +39,37 @@ real g_angle_wrap_period = g_real_math_two_pi;
 real g_angle_wrap_limit = g_math_real_pi;
 
 // Stores in an object the index of the structure's lighting entry with the same placement identifier, or -1.
-// The subkey counts only for placement source 0.
+// Only one placement source also compares the structure where the object originated.
 // @retail 0xbfd20
 void object_match_baked_lighting(long object_index)
 {
-	s_object_header *headers = (s_object_header *)g_object_headers->data;
-	s_structure_bsp_tag *globals = g_loaded_level_section;
+	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
+	s_structure_bsp_tag *structure = g_loaded_level_section;
 	long header_index = object_index & 0xffff;
-	s_object_hdr *object = headers[header_index].object;
-	if (TEST_FIELD_BIT(g_tag_instances[(object->tag_index & 0xffff)].flags->uses_baked_lighting))
+	s_object_common_datum *object = headers[header_index].object;
+	// Both the tag index and the placement ID are read as unsigned dwords here.
+	if (TEST_FIELD_BIT(g_tag_instances[*(dword *)&object->definition_index & 0xffff].flags->uses_baked_lighting))
 	{
-		for (long i = 0; i < globals->count; i++)
+		for (long i = 0; i < structure->count; i++)
 		{
-			s_match_entry const *entry = &globals->match_entries[i];
+			s_match_entry const *entry = &structure->match_entries[i];
 			bool match = true;
-			match &= entry->object_type == object->object_kind;
+			match &= entry->object_type == object->object_type;
 			match &= entry->placement_source == object->placement_source;
-			match &= entry->key == object->key;
-			if (match && entry->placement_source == 0)
-				match &= entry->subkey == object->subkey;
+			match &= entry->key == *(dword *)&object->identifier;
+			if (match && entry->placement_source == _placement_source_with_origin_bsp)
+				match &= entry->subkey == object->origin_bsp_index;
 			if (match)
 			{
-				object->match_index = (short)i;
+				object->baked_lighting_index = (short)i;
 				return;
 			}
 		}
-		object->match_index = NONE;
+		object->baked_lighting_index = NONE;
 	}
 	else
 	{
-		object->match_index = NONE;
+		object->baked_lighting_index = NONE;
 	}
 }
 
@@ -92,6 +85,7 @@ inline void dword_flag_set(dword *flags, long bit, bool value)
 // @retail 0xbfe40
 void word_flag_set(word *flags, long bit, bool value)
 {
+	// Taking the address keeps the flag value on the stack.
 	bool const *value_reference = &value;
 	if (*value_reference)
 		*flags |= (word)(1 << bit);
@@ -105,12 +99,12 @@ __declspec(noinline) bool bit_vector_has_bit(const dword *flags, long bit);
 // @retail 0xbfe60
 inline bool bit_vector_has_bit(const dword *flags, long bit)
 {
-	return (flags[bit >> 5] & (1 << (bit & 31))) != 0;
+	return (flags[bit >> (long)k_bit_vector_word_shift] & (1 << (bit & k_vector_word_bit_mask))) != 0;
 }
 
 struct s_bit_vector
 {
-	dword bits[8];
+	dword bits[k_animation_node_mask_words];
 
 	__declspec(noinline) void invert_all_bits();
 	__declspec(noinline) void clear_bits_from(long count);
@@ -121,22 +115,22 @@ struct s_bit_vector
 // @retail 0xbfe80
 inline void s_bit_vector::invert_all_bits()
 {
-	for (long i = 0; i < 8; i++)
+	for (long i = 0; i < k_animation_node_mask_words; i++)
 		bits[i] = ~bits[i];
-	bits[7] &= 0xff;
+	bits[k_animation_node_mask_words - 1] &= (long)k_last_node_word_mask;
 }
 
 /* Keeps the first count bits and clears the rest. The last word access requires a count from 1 to 256. */
 // @retail 0xbfed0
 inline void s_bit_vector::clear_bits_from(long count)
 {
-	long last = ((count + 31) >> 5) - 1;
-	for (long i = last + 1; i < 8; i++)
+	long last = ((count + (long)k_vector_word_bit_mask) >> (long)k_bit_vector_word_shift) - 1;
+	for (long i = last + 1; i < k_animation_node_mask_words; i++)
 		bits[i] = 0;
-	long remainder = count & 31;
-	dword mask = 0xffffffff;
+	long remainder = count & k_vector_word_bit_mask;
+	dword mask = k_all_vector_bits;
 	if (remainder > 0)
-		mask >>= 32 - remainder;
+		mask >>= (long)k_bits_per_vector_word - remainder;
 	bits[last] &= mask;
 }
 
@@ -155,17 +149,17 @@ bool s_bit_vector::is_empty() const
 	return result;
 }
 
-// Adjusts a minus b by at most one turn. For angles within one turn of each other, the result
+// Adjusts the difference by at most one turn. For angles within one turn of each other, the result
 // lies between minus and plus half a turn, with either exact half turn returned as positive.
 // @retail 0xbff60
-inline real angle_subtract_wrapped(real a, real b)
+inline real angle_subtract_wrapped(real angle, real reference_angle)
 {
-	real d = a - b;
-	if (d >= g_angle_wrap_limit)
-		d -= g_angle_wrap_period;
-	if (-g_angle_wrap_limit >= d)
-		d = g_angle_wrap_period + d;
-	return d;
+	real difference = angle - reference_angle;
+	if (difference >= g_angle_wrap_limit)
+		difference -= g_angle_wrap_period;
+	if (-g_angle_wrap_limit >= difference)
+		difference = g_angle_wrap_period + difference;
+	return difference;
 }
 
 // Checks whether the countdown that keeps a new object awake is still running.
@@ -175,29 +169,31 @@ bool object_is_settling_after_creation(long object_index)
 	bool result = false;
 	if (object_index != NONE)
 	{
-		if (((s_object_header *)g_object_headers->data)[object_index & 0xffff].object->awake_count > 0)
+		if (OBJECT_DATUM_AT(object_index)->awake_ticks > 0)
 			result = true;
 	}
 	return result;
 }
 
-static __forceinline void object_short_set_ab(long object_index, short value)
+static __forceinline void object_set_shield_stun_ticks(long object_index, short stun_ticks)
 {
-    long clamped = value;
-    s_record_pool *objects = g_object_headers;
-    s_object_hdr *object = ((s_object_header *)objects->data)[object_index & 0xffff].object;
-    if (clamped < 0) clamped = 0;
-    else if (clamped > 0x7ffe) clamped = 0x7ffe;
-    object->shield_stun_ticks = (short)clamped;
+	long clamped = stun_ticks;
+	s_record_pool *objects = g_object_headers;
+	s_object_common_datum *object = ((s_object_header_datum *)objects->data)[object_index & 0xffff].object;
+	if (clamped < 0)
+		clamped = 0;
+	else if (clamped > k_maximum_temporary_shield_stun_ticks)
+		clamped = k_maximum_temporary_shield_stun_ticks;
+	object->shield_stun_ticks = (short)clamped;
 }
 
 // Sets an object's shield and the ticks its recharge is held back for.
 // @retail 0xbf830
-void object_set_shield_vitality(long object_index, real shield, short value)
+void object_set_shield_vitality(long object_index, real shield, short stun_ticks)
 {
-    s_record_pool *objects = g_object_headers;
-    ((s_object_header *)objects->data)[object_index & 0xffff].object->shield = shield;
-    object_short_set_ab(object_index, value);
+	s_record_pool *objects = g_object_headers;
+	((s_object_header_datum *)objects->data)[object_index & 0xffff].object->shield_vitality = shield;
+	object_set_shield_stun_ticks(object_index, stun_ticks);
 }
 
 // Finds the stored lighting entry of every object.
@@ -214,45 +210,25 @@ void objects_match_baked_lighting(void)
 		object_match_baked_lighting(state.iterator.object_index);
 }
 
-struct s_object_model_definition_ab
-{
-    byte unknown00[0x38];
-    long model_index;
-};
-struct s_model_pair_ab
-{
-    byte unknown00[4];
-    long render_index;
-    byte unknown08[4];
-    long animation_index;
-};
-struct s_render_blocks_ab
-{
-    byte unknown00[0x74];
-    long extra_geometry_count;
-    byte unknown78[4];
-    long section_group_count;
-};
-
-// Writes both tag indices only if the render model and animation tag exist. Even then, a lightmap
-// lookup requires both extra geometry and section groups, so the function can still return false.
+// Both tag indices are returned even when the render model lacks light transfer
+// data or section triangles and the lightmap lookup cannot proceed.
 // @retail 0xbf9a0
-bool object_get_lightmap_models(long object_index, long *render_index, long *animation_index)
+bool object_get_lightmap_models(long object_index, long *render_index, long *collision_model_index)
 {
-    bool result = false;
-    s_object_hdr *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-    s_object_model_definition_ab *definition = (s_object_model_definition_ab *)g_tag_instances[object->tag_index & 0xffff].bytes;
-    if (definition->model_index != NONE)
-    {
-        s_model_pair_ab *model = (s_model_pair_ab *)g_tag_instances[definition->model_index & 0xffff].bytes;
-        long render = model->render_index;
-        if (render != NONE && model->animation_index != NONE)
-        {
-            s_render_blocks_ab *data = (s_render_blocks_ab *)g_tag_instances[render & 0xffff].bytes;
-            result = data->extra_geometry_count > 0 && data->section_group_count > 0;
-            *render_index = render;
-            *animation_index = model->animation_index;
-        }
-    }
-    return result;
+	bool result = false;
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+	s_object_definition *definition = (s_object_definition *)g_tag_instances[*(dword *)&object->definition_index & 0xffff].bytes;
+	if (definition->model_tag_index != NONE)
+	{
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+		long render = model->render_model_index;
+		if (render != NONE && model->collision_model_index != NONE)
+		{
+			s_render_model_tag_view *render_model = (s_render_model_tag_view *)g_tag_instances[render & 0xffff].bytes;
+			result = render_model->light_transfer_count > 0 && render_model->section_triangles_count > 0;
+			*render_index = render;
+			*collision_model_index = model->collision_model_index;
+		}
+	}
+	return result;
 }

@@ -9,7 +9,8 @@
 #include <math.h>
 #include "render_view_records.h"
 #include "window_channels.h"
-#include "player_slot_sign_in.h"
+#include "player_slots.h"
+#include "machine_address.h"
 #include "dialog_screens.h"
 #include <string.h>
 
@@ -21,9 +22,11 @@
 #include "sound_play_requests.h"
 #include "record_pool.h"
 #include "bitmap_tag_lookups.h"
+#include "bitmap_sequences.h"
 #include "player_slot_state.h"
 #include "window_manager.h"
 #include "loading.h"
+#include "game_option_records.h"
 #include "game_options_defaults.h"
 #include "game_time_and_random.h"
 #include "main_map_resources.h"
@@ -33,25 +36,9 @@
 #include "game_loop.h"
 #include "ui_drawing_and_resources.h"
 #include "ui_widget_base.h"
+#include "sound_definition_records.h"
 
 #pragma intrinsic(memset)
-
-/* Each UI sound slot references a sound tag. */
-struct s_interface_sound_reference
-{
-	long index;
-	byte unknown04[4];
-};
-
-/* The part of the user interface globals tag with the sounds, one for each e_ui_sound. */
-struct s_interface_sound_globals
-{
-	byte unknown00[0x94];
-	s_interface_sound_reference sounds[k_ui_sound_count];
-};
-
-/* s_sound_tag_view::flags: the sound has a pitch range for each language, named after it. */
-enum { k_sound_has_language_ranges_flag = 0x80 };
 
 /* The names of the languages (string ids). */
 enum
@@ -67,60 +54,14 @@ enum
 	_string_id_portuguese = 0xa000778
 };
 
-/* The sets in a sound tag are pitch ranges in the sound globals. */
-struct s_sound_tag_view
+/* A sound to play. label is the name of its platform playback settings, or NONE. variant holds the pitch range and
+   the permutation, which sound_play_nonspatial_with_label ignores. */
+struct s_sound_label_play
 {
-	byte flags;
-	byte unknown01[7];
-	short first_set;
-	char set_count;
-};
-
-/* Each pitch range indexes the shared table of names. */
-struct s_sound_set_view
-{
-	short name;
-	byte unknown02[0xa];
-};
-
-/* All sound tags share these names and pitch ranges. */
-struct s_sound_globals_view
-{
-	byte unknown00[0x14];
-	long *names;
-	byte unknown18[0xc];
-	s_sound_set_view *sets;
-};
-
-/* sound_play_nonspatial_with_label reads object_index as a playback label. The first two bytes of set
-   hold the pitch range and permutation, but that function passes a null variant to sound_play_request. */
-struct s_sound_play
-{
-	long object_index;
+	long label;
 	long tag_index;
 	real scale;
-	byte *set;
-};
-
-/* The UI globals reference the string list used by ui_definition_get_string. */
-struct s_user_interface_globals_strings
-{
-	byte unknown00[0x11c];
-	long string_list_index;
-};
-
-/* Each image in a bitmap tag occupies 0x74 bytes. */
-struct s_bitmap_view
-{
-	byte unknown00[0x74];
-};
-
-/* The group lists the images to preload together. */
-struct s_bitmap_group_view
-{
-	byte unknown00[0x44];
-	long bitmap_count;
-	s_bitmap_view *bitmaps;
+	char const *variant;
 };
 
 struct D3DTexture;
@@ -133,10 +74,10 @@ void ui_definition_get_string(long string_handle, word *buffer)
 	buffer[0] = 0;
 	if (string_handle != NONE)
 	{
-		s_user_interface_globals_strings *globals = (s_user_interface_globals_strings *)ui_definition_get();
-		if (globals && globals->string_list_index != NONE)
+		s_ui_globals_definition *globals = ui_definition_get();
+		if (globals && globals->string_list.tag_index != NONE)
 		{
-			localized_text_copy(globals->string_list_index, string_handle, buffer);
+			localized_text_copy(globals->string_list.tag_index, string_handle, buffer);
 		}
 	}
 }
@@ -150,12 +91,12 @@ void ui_preload_bitmap_group(long tag_index)
 {
 	if (tag_index != NONE)
 	{
-		s_bitmap_group_view *group = (s_bitmap_group_view *)g_tag_instances[tag_index & 0xffff].bytes;
-		long count = group->bitmap_count;
+		s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[tag_index & 0xffff].bytes;
+		long count = bitmap->bitmap_count;
 
 		for (long i = 0; i < count; i++)
 		{
-			bitmap_request_texture(&group->bitmaps[i], 0.0f);
+			bitmap_request_texture((s_bitmap_view *)&bitmap->bitmaps[i], 0.0f);
 		}
 	}
 }
@@ -166,16 +107,16 @@ void ui_preload_bitmap_group(long tag_index)
 // @retail 0x236299
 void ui_play_sound(long sound)
 {
-	s_sound_play play;
-	byte set[8];
-	s_interface_sound_globals *globals = (s_interface_sound_globals *)ui_definition_get();
+	s_sound_label_play play;
+	byte variant[8];
+	s_ui_globals_definition *globals = ui_definition_get();
 	if (globals)
 	{
-		long tag_index = sound < k_ui_sound_count ? globals->sounds[sound].index : NONE;
+		long tag_index = sound < k_ui_sound_count ? globals->sounds[sound].tag_index : NONE;
 		if (tag_index != NONE)
 		{
-			s_sound_tag_view *tag = (s_sound_tag_view *)g_tag_instances[tag_index & 0xffff].bytes;
-			if (tag->flags & k_sound_has_language_ranges_flag)
+			s_sound_definition *tag = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+			if (*(byte *)&tag->flags & _sound_definition_has_language_ranges_flag)
 			{
 				long name;
 				switch (language_get_current())
@@ -204,24 +145,24 @@ void ui_play_sound(long sound)
 				case _language_chinese:
 					name = _string_id_chinese;
 					break;
-				case k_language_other:
+				case _language_portuguese:
 					name = _string_id_portuguese;
 					break;
 				default:
 					__assume(0);
 				}
 
-				for (long i = 0; i < tag->set_count; i++)
+				for (long i = 0; i < tag->pitch_range_count; i++)
 				{
-					if (((s_sound_globals_view *)g_sound_globals_definition)->names[((s_sound_globals_view *)g_sound_globals_definition)->sets[tag->first_set + i].name] == name)
+					if (g_sound_globals_definition->names[g_sound_globals_definition->pitch_ranges[tag->pitch_range_base + i].name_index] == name)
 					{
-						set[0] = (byte)i;
-						set[1] = (byte)sound_pitch_range_next_permutation(i, (s_sound_definition const *)tag);
-						play.object_index = NONE;
+						variant[0] = (byte)i;
+						variant[1] = (byte)sound_pitch_range_next_permutation(i, tag);
+						play.label = NONE;
 						play.tag_index = tag_index;
 						play.scale = 1.f;
-						play.set = set;
-						sound_play_nonspatial_with_label((s_sound_label_play const *)&play);
+						play.variant = (char const *)variant;
+						sound_play_nonspatial_with_label(&play);
 						break;
 					}
 				}
@@ -234,23 +175,16 @@ void ui_play_sound(long sound)
 	}
 }
 
-/* The UI globals supply the cursor bitmap tag. */
-struct s_user_interface_globals_cursor
-{
-	byte unknown00[0x114];
-	long cursor_bitmap_index;
-};
-
 /* Gets an image of the cursor bitmap tag, or null if the user interface globals name no such tag. */
 // @retail 0x236235
 s_bitmap_element *ui_get_cursor_bitmap(short frame_index, short sequence_index)
 {
 	s_bitmap_element *result = 0;
-	s_user_interface_globals_cursor *globals = (s_user_interface_globals_cursor *)ui_definition_get();
+	s_ui_globals_definition *globals = ui_definition_get();
 
-	if (globals && globals->cursor_bitmap_index != NONE)
+	if (globals && globals->cursor_bitmap.tag_index != NONE)
 	{
-		result = bitmap_tag_get_sequence_bitmap(globals->cursor_bitmap_index, sequence_index, frame_index);
+		result = bitmap_tag_get_sequence_bitmap(globals->cursor_bitmap.tag_index, sequence_index, frame_index);
 	}
 	return result;
 }
@@ -385,83 +319,38 @@ void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short
 	}
 }
 
-/* The session identifies a machine by its six-byte hardware address. */
-struct s_machine_address
-{
-	byte bytes[6];
-};
-
-/* Each signed-in local player occupies 0xe4 bytes in the session player array. */
-struct s_local_player_entry
-{
-	bool valid;
-	byte unknown01;
-	short session_user_index;
-	long index;
-	s_machine_address address;
-	byte xuid[0x1c - 0xe];
-	byte record[0xe4 - 0x1c];
-};
-
-enum { k_game_player_limit = 16 };
-
 /* Lists signed-in players on this machine for the next game. The first argument points to space for
-   k_game_player_limit s_local_player_entry records. The other two receive the machine address and player count. */
+   k_variant_player_limit s_session_player records. The other two receive the machine address and player count. */
 // @retail 0x23654b
 void __stdcall player_slots_list_local_players(void *player_entries, void *machine_address, void *player_count)
 {
-	s_local_player_entry *entries = (s_local_player_entry *)player_entries;
+	s_session_player *entries = (s_session_player *)player_entries;
 	s_machine_address *address = (s_machine_address *)machine_address;
 	long *count = (long *)player_count;
 
 	*address = *(s_machine_address *)g_transport_and_bandwidth_globals.hardware_address;
 	long entry_count = 0;
-	memset(entries, 0, k_game_player_limit * sizeof(s_local_player_entry));
-	s_local_player_entry *cursor = entries;
+	memset(entries, 0, k_variant_player_limit * sizeof(s_session_player));
+	s_session_player *cursor = entries;
 	long index = 0;
 	do
 	{
-		if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[index].signed_in))
+		if (TEST_FIELD_BIT(((s_player_slot_view *)g_player_slots)[index].signed_in))
 		{
 			entry_count++;
-			s_local_player_entry *entry = cursor++;
+			s_session_player *entry = cursor++;
 
-			entry->valid = true;
-			entry->address = *address;
-			entry->session_user_index = (short)((s_player_slot_view_04 *)g_player_slots)[index].session_user_index;
-			entry->index = index;
-			player_slot_get_session_record(index, (dword *)entry->xuid, (s_profile_record *)entry->record);
+			entry->active = true;
+			entry->machine = *address;
+			entry->index = (short)((s_player_slot_view *)g_player_slots)[index].session_user_index;
+			entry->controller = index;
+			player_slot_get_session_record(index, (dword *)&entry->id, (s_player_properties *)entry->name);
 		}
 		index = next_controller_index(index);
 	}
 	while (index != NONE);
 	*count = entry_count;
 }
-
-/* The options a game starts with (0x1118 bytes), as far as campaign_start_selected_map fills them in: the
-   map, the host and the local players. */
-struct s_game_options
-{
-	long game_type;
-	byte unknown004[0x10 - 0x4];
-	dword time;
-	long campaign_id;
-	long map_id;
-	char map_path[0x104];
-	byte unknown120[0x12a - 0x120];
-	short selected_difficulty;
-	bool split_screen;
-	bool single_player;
-	byte unknown12e[0x268 - 0x12e];
-	long occupied_machine_slots;
-	s_machine_address host_address;
-	byte unknown272[0x2cc - 0x272];
-	bool has_local_machine;
-	s_machine_address address;
-	byte unknown2d3;
-	s_local_player_entry players[k_game_player_limit];
-	byte unknown_end[0x1118 - 0x2d4 - k_game_player_limit * sizeof(s_local_player_entry)];
-};
 
 /* Starts the campaign map chosen in the menus with the players signed in on this machine, on a split screen
    if there are more than one. Does nothing until the map is in the cache. The volatile reads match the
@@ -475,7 +364,8 @@ void campaign_start_selected_map(void)
 	s_campaign_path_entry *entry = window_manager_get_campaign_map();
 	char const *map_name;
 
-	if (entry && (map_name = (char const *)entry + offsetof(s_campaign_path_entry, map_path)) != NULL && map_location_progress_get(map_name) == _map_copy_ready)
+	if (entry && (map_name = (char const *)entry + offsetof(s_campaign_path_entry, map_path)) != NULL &&
+		map_location_progress_get(map_name) == _map_copy_ready)
 	{
 		s_game_options options;
 		s_machine_address address;
@@ -485,65 +375,26 @@ void campaign_start_selected_map(void)
 		options.selected_difficulty = *(short volatile *)&difficulty;
 		options.map_id = map_id;
 		options.game_type = _game_state_campaign;
-		options.single_player = false;
+		options.is_single_player = false;
 		options.campaign_id = campaign_id;
 		strncpy(options.map_path, map_name, sizeof(options.map_path));
 		options.map_path[sizeof(options.map_path) - 1] = 0;
-		options.time = random_seed_generate();
+		options.initial_random_state = random_seed_generate();
 		player_slots_list_local_players(options.players, &address, &count);
-		options.has_local_machine = true;
-		options.address = address;
-		options.occupied_machine_slots = 1;
-		options.host_address = address;
-		options.split_screen = count > 1;
-		options.single_player = !options.split_screen;
+		options.local_machine_valid = true;
+		options.local_machine = address;
+		options.machine_mask = 1;
+		options.machines[0] = address;
+		options.is_cooperative = count > 1;
+		options.is_single_player = !options.is_cooperative;
 		main_request_map_change(&options);
 	}
 }
 
-/* A zero text handle or default choice inherits the group setting. */
-struct s_dialog_entry
-{
-	long dialog_id;
-	byte flags;
-	byte unknown05;
-	char default_choice;
-	byte unknown07;
-	long title;
-	long message;
-	long first_choice;
-	long second_choice;
-};
-
-/* Dialogs in a group share a string list and default texts. */
-struct s_dialog_group
-{
-	byte unknown00[4];
-	byte flags;
-	byte unknown05;
-	char default_choice;
-	byte unknown07[5];
-	long string_list_index;
-	long title;
-	long message;
-	long first_choice;
-	long second_choice;
-	long dialog_count;
-	s_dialog_entry *dialogs;
-};
-
-/* The UI globals group dialogs by their shared defaults. */
-struct s_dialog_globals_view
-{
-	byte unknown00[0x88];
-	long group_count;
-	s_dialog_group *groups;
-};
-
 /* s_dialog_group::flags and s_dialog_entry::flags */
 enum { k_dialog_uses_other_screen_flag = 1 };
 
-/* shows in place of a dialog that the globals do not have */
+/* The dialog that shows in place of one that the globals do not have. */
 enum { k_fallback_dialog_id = 1 };
 
 /* Uses the first matching dialog and inherits missing text and initial focus from its group. A failed lookup retries
@@ -552,7 +403,7 @@ enum { k_fallback_dialog_id = 1 };
 void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 {
 	bool found = false;
-	s_dialog_globals_view *globals = (s_dialog_globals_view *)ui_definition_get();
+	s_ui_globals_definition *globals = ui_definition_get();
 
 	memset(definition, 0, sizeof(*definition));
 	definition->dialog_id = dialog_id;
@@ -564,9 +415,9 @@ void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 	/* the first dialog with the ID, whose own texts go before those of its group */
 	if (globals)
 	{
-		for (long i = 0; !found && i < globals->group_count; i++)
+		for (long i = 0; !found && i < globals->dialog_group_count; i++)
 		{
-			s_dialog_group *group = &globals->groups[i];
+			s_dialog_group *group = &globals->dialog_groups[i];
 
 			for (long j = 0; !found && j < group->dialog_count; j++)
 			{
@@ -617,7 +468,8 @@ void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 						definition->default_choice = entry->default_choice;
 					}
 					long screen_id;
-					if ((group->flags & k_dialog_uses_other_screen_flag) || (entry->flags & k_dialog_uses_other_screen_flag))
+					if ((group->flags & k_dialog_uses_other_screen_flag) ||
+						(entry->flags & k_dialog_uses_other_screen_flag))
 					{
 						screen_id = k_choice_dialog_other_screen_id;
 					}
@@ -636,12 +488,19 @@ void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 	}
 }
 
-struct s_screen_point { short x, y; };
+struct s_screen_point
+{
+	short x;
+	short y;
+};
+
+/* The four corners of a rectangle, and the first again. */
+enum { k_rectangle_outline_point_count = 5 };
 
 // Projects the corners of a rectangle at one depth and draws its outline.
 // @retail 0x235d69
 void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
-    short_rectangle2d const *screen, color4f const *color)
+	short_rectangle2d const *screen, color4f const *color)
 {
 	point3f a, b, c, d;
 	a.x = (real)rectangle->left;
@@ -660,7 +519,7 @@ void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
 	ui_project_point(&b, screen);
 	ui_project_point(&c, screen);
 	ui_project_point(&d, screen);
-	s_screen_point points[5];
+	s_screen_point points[k_rectangle_outline_point_count];
 	points[0].x = (short)a.x;
 	points[0].y = (short)a.y;
 	points[1].x = (short)c.x;
@@ -672,7 +531,7 @@ void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
 	points[4].x = (short)a.x;
 	points[4].y = (short)a.y;
 	immediate_draw_begin_screen();
-	immediate_draw_line_strip(color, points, 5);
+	immediate_draw_line_strip(color, points, k_rectangle_outline_point_count);
 	immediate_draw_finish();
 }
 
@@ -682,17 +541,11 @@ struct s_texture_rect
 	real left, top, right, bottom;
 };
 
-struct s_interface_draw_vertex
-{
-	point2f position;
-	point2f texture;
-	dword color;
-};
-
 /* Draws a part of an image in a rectangle of the screen, if the image's texture is loaded. The scales are 1,
    so the texture coordinates are used as they are. */
 // @retail 0x23675a
-void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *texture, dword color, short mode, s_float_rect const *bounds)
+void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *texture, dword color, short mode,
+	s_float_rect const *bounds)
 {
 	__assume(bounds != NULL);
 	point2f corners[4];
@@ -706,7 +559,7 @@ void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *tex
 	corners[2].y = bounds->y0 + height;
 	corners[3].x = bounds->x0;
 	corners[3].y = bounds->y0 + height;
-	s_interface_draw_vertex vertices[4];
+	s_interface_quad_vertex vertices[4];
 	for (long i = 0; i < 4; i++)
 	{
 		vertices[i].color = color;
@@ -766,9 +619,10 @@ void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect 
    meet: the four parts around that point are drawn one by one, and a part under one pixel wide or high is
    left out. */
 // @retail 0x235f31
-void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *from, point2f const *split, dword color, short mode)
+void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *from, point2f const *split, dword color,
+	short mode)
 {
-	/* Written this way to match the original's code. */
+	/* The original keeps these parameters on the stack; taking the address does that here. */
 	(void)&color;
 	(void)&mode;
 	s_float_rect bounds;
@@ -778,7 +632,7 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *fro
 	{
 		switch (i)
 		{
-		case 0:
+		case 0: /* above and left of the point */
 			bounds.x0 = from->x0;
 			bounds.x1 = (from->x1 - from->x0) * split->x + from->x0;
 			bounds.y0 = from->y0;
@@ -788,7 +642,7 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *fro
 			texture.right = 1.0f;
 			texture.bottom = 1.0f;
 			break;
-		case 1:
+		case 1: /* above and right */
 			bounds.x0 = (from->x1 - from->x0) * split->x + from->x0;
 			bounds.x1 = from->x1;
 			bounds.y0 = from->y0;
@@ -798,7 +652,7 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *fro
 			texture.right = 1.0f - split->x;
 			texture.bottom = 1.0f;
 			break;
-		case 2:
+		case 2: /* below and left */
 			bounds.x0 = from->x0;
 			bounds.x1 = (from->x1 - from->x0) * split->x + from->x0;
 			bounds.y0 = (from->y1 - from->y0) * split->y + from->y0;
@@ -808,7 +662,7 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *fro
 			texture.right = 1.0f;
 			texture.bottom = 1.0f - split->y;
 			break;
-		case 3:
+		case 3: /* below and right */
 			bounds.x0 = (from->x1 - from->x0) * split->x + from->x0;
 			bounds.x1 = from->x1;
 			bounds.y0 = (from->y1 - from->y0) * split->y + from->y0;

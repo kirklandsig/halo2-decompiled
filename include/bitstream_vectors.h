@@ -17,6 +17,8 @@
 #define k_direction_bits 17
 #define k_direction_limit 0x20000
 
+#define k_roll_angle_bits 8
+
 /* One face of the icosahedron that directions are projected onto. axes[0] and axes[1] lie in the face,
    axes[2] is its normal, and origin is one of its corners. */
 struct s_direction_face
@@ -36,8 +38,8 @@ long __fastcall direction_pack_unit_vector(vector3f const *direction);
 real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction);
 
 /* in src/bitstream_reading_and_writing.cpp */
-real vector3f_build_perpendicular_axes(vector3f const *v, vector3f *a, vector3f *b);
-real direction_get_roll_angle(vector3f const *v, vector3f const *w);
+real vector3f_build_perpendicular_axes(vector3f const *direction, vector3f *first_axis, vector3f *second_axis);
+real direction_get_roll_angle(vector3f const *forward, vector3f const *up);
 real direction_roll_to_up_vector(vector3f const *axis, real angle, vector3f *out);
 void bitstream_write_logarithmic_real(s_bitstream *stream, real value, real lo, real hi, long bits);
 void bitstream_read_wide_string(s_bitstream *stream, word *buffer, long count);
@@ -63,6 +65,6 @@ void __fastcall bitstream_write_forward_and_up(
 void __fastcall bitstream_read_direction_and_length(
 	s_bitstream *stream, vector3f *out, real lo, real hi, long bits);
 
-bool __fastcall vectors_match_when_encoded(vector3f const *a, vector3f const *b, real lo, real hi, long bits);
+bool __fastcall vectors_match_when_encoded(vector3f const *first, vector3f const *second, real lo, real hi, long bits);
 
 #endif

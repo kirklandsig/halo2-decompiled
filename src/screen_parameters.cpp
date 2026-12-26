@@ -4,16 +4,16 @@
 
 #include "base_definitions.h"
 #include <string.h>
-#include "ui_widget_base.h"
 #include "screen_widgets.h"
 #include "screen_parameters.h"
-#include "record_pool.h"
 
 /* If the caller supplies an ID buffer, copy the existing screen ID out to it. Otherwise set every part
    of the screen ID to NONE. */
 // @retail 0x149f49
-void screen_parameters_initialize(s_screen_parameters *message, word type, dword *id, short user_flags, long channel, long window_slot, long load_proc)
+void screen_parameters_initialize(s_screen_parameters *message, word type, dword *id, short user_flags,
+	long channel, long window_slot, long load_proc)
 {
+	// Keep the separate pointer used for the stores by the original compiler.
 	s_screen_parameters *parameters = (s_screen_parameters *)message;
 
 	parameters->type = type;

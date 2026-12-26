@@ -7,43 +7,54 @@
 #include <string.h>
 #include "visibility_slots.h"
 
-// Clears a slot and its bits in the sets of the three frames. The clear slot has no linked slot, for which
-// the value is 0x1ff.
+// The packed words keep their original load and store widths.
+enum
+{
+	_visibility_slot_owner_word = 0,
+	_visibility_slot_link_word = 1,
+	k_visibility_slot_link_shift = 7,
+	k_visibility_slot_kind_middle_bit_mask = 0x10,
+	k_visibility_slot_word_shift = 5,
+	k_visibility_slot_bit_mask = 0x1f
+};
+
+// Drop pending results from all frames before returning the slot to the free set.
 // @retail 0x20e50
 void visibility_slot_release(long index)
 {
 	s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[index];
-	long i = 0;
+	long frame = 0;
 
 	do
 	{
-		g_visibility_test_storage.visibility.bitsets[i][index >> 5] &= ~(1 << (index & 0x1f));
-		i++;
+		g_visibility_test_storage.visibility.bitsets[frame][index >> k_visibility_slot_word_shift] &=
+			~(1 << (index & k_visibility_slot_bit_mask));
+		frame++;
 	}
-	while (i < 3);
+	while (frame < k_visibility_test_frame_count);
 
 	memset(slot, 0, sizeof(s_visibility_slot));
-	((dword *)slot)[1] |= 0xff80;
+	((dword *)slot)[_visibility_slot_link_word] |= k_no_visibility_slot << k_visibility_slot_link_shift;
 }
 
-// Object creation releases slots with a matching owner index. The original tests bit 0x10, which selects
-// light and sky flares (kinds 2 and 3) and leaves object flares (kind 0) alone.
+// Called when an object index is reused. The middle bit of kind selects light and sky flares,
+// so object flares with the same owner index survive.
 // @retail 0x2e1e0
 void visibility_slots_release_object(long object_index)
 {
-    if (object_index != NONE)
-    {
-        long index = object_index & 0xffff;
-        for (long i = 0; i < g_visibility_test_storage.visibility.count; ++i)
-        {
-            s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[i];
-            if (((dword *)slot)[0] & 0x10)
-            {
-                if (index == NONE || index == slot->owner_index)
-                    visibility_slot_release(i);
-            }
-        }
-    }
+	if (object_index != NONE)
+	{
+		long owner_index = object_index & 0xffff;
+		for (long slot_index = 0; slot_index < g_visibility_test_storage.visibility.count; ++slot_index)
+		{
+			s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[slot_index];
+			if (((dword *)slot)[_visibility_slot_owner_word] & k_visibility_slot_kind_middle_bit_mask)
+			{
+				if (owner_index == NONE || owner_index == slot->owner_index)
+					visibility_slot_release(slot_index);
+			}
+		}
+	}
 }
 
 s_visibility_test_storage g_visibility_test_storage;

@@ -4,69 +4,56 @@
 #ifndef PARTICLE_TAG_VIEWS_H
 #define PARTICLE_TAG_VIEWS_H
 
-#include "object_kinds.h"
 #include "layout_checks.h"
 #include "geometry_cache.h"
+#include "particle_properties.h"
+#include "real_math_types.h"
 
 struct s_stream_description;
 
 struct s_effect_particle_system_definition;
 
+/* The flags of a particle that particle_on_sprite_draw reads */
+enum
+{
+	k_particle_flips_horizontally_flag = 2,  /* half of the particles */
+	k_particle_flips_vertically_flag = 4,  /* half of the particles */
+	k_particle_stops_at_last_frame_flag = 8,  /* the animation does not go back to the first frame */
+	k_particle_random_sequence_flag = 0x10,
+	k_particle_without_frame_blend_flag = 0x20,
+	k_particle_color_mask = 0x180,  /* multiplied or tinted: the particle has a color of its own */
+	k_particle_quarter_turn_flag = 0x2000,
+	k_particle_fixed_quad_flag = 0x10000,  /* the quad and its texture coordinates are in the tag */
+};
+
 /* The flags that every particle and particle model tag starts with. The render functions
    (src/particle_render_passes.cpp) take either kind of tag as this. */
 struct s_interface_definition
 {
-	unsigned long flag0 : 1;
-	unsigned long flag1 : 1;
-	unsigned long flag2 : 1;
-	unsigned long flag3 : 1;
-	unsigned long flag4 : 1;
-	unsigned long flag5 : 1;
-	unsigned long flag6 : 1;
-	unsigned long multiplied : 1;
-	unsigned long tinted : 1;
-	unsigned long dies_at_rest : 1;
-	unsigned long dies_on_surface : 1;
-	unsigned long dies_on_object : 1;
-	unsigned long flag12 : 1;
-	unsigned long flag13 : 1;
-	unsigned long uses_first_material_variant : 1;
-	unsigned long flag15 : 1;
-	unsigned long flags_high : 16;
-};
-
-/* The head of a function's data. type is the kind of output: 0 is a number, whose range is held here; the
-   others are colors, and their curve runs from 0 to 1. */
-struct s_function_header
-{
-	byte unknown00;
 	union
 	{
-		byte flags;
+		dword flags;
 		struct
 		{
-			byte unknown01 : 4;
-			byte type : 4;
+			unsigned long : 7;
+			unsigned long multiplied : 1;
+			unsigned long tinted : 1;
+			unsigned long dies_at_rest : 1;
+			unsigned long dies_on_surface : 1;
+			unsigned long dies_on_object : 1;
+			unsigned long flag12 : 1;
+			unsigned long : 1;
+			unsigned long uses_first_material_variant : 1;
+			unsigned long : 17;
 		};
 	};
-	byte unknown02[2];
-	real minimum;
-	real maximum;
 };
 
-/* a function held in tag data (size, then address) */
-struct s_function_data
+/* A rectangle by its bounds, or by the first corner and the size */
+union u_sprite_rectangle
 {
-	long size;
-	s_function_header *header;
-
-	/* A numeric curve can store its larger endpoint in minimum. Color curves always return 1 here. */
-	real get_range_maximum()
-	{
-		real minimum = (header->type == _object_kind_biped) ? header->minimum : 0.0f;
-		real maximum = (header->type == _object_kind_biped) ? header->maximum : 1.0f;
-		return (minimum > maximum) ? minimum : maximum;
-	}
+	box2f bounds;
+	real corner_and_size[4];
 };
 
 /* a particle ('prt3') */
@@ -76,9 +63,12 @@ struct s_particle_tag_view : s_interface_definition
 	byte unknown06[2];
 	short first_sequence;
 	short sequence_count;
-	byte unknown0c[0x44 - 0xc];
-	s_function_data size_curve;
-	byte unknown4c[0x6c - 0x4c];
+	byte unknown0c[0x1c - 0xc];
+	s_particle_property color;
+	s_particle_property alpha;
+	s_particle_property size;
+	s_particle_property angle;  /* turns */
+	s_particle_property frame;  /* 0 to 1 over the sequence */
 	long impact_effect_group;
 	long impact_effect_index;
 	long death_effect_group;
@@ -90,16 +80,40 @@ struct s_particle_tag_view : s_interface_definition
 	long shader_count;
 	long const *shaders;
 	byte unknown94[4];
-	dword input_mask;
+	dword input_mask;  /* the inputs that the properties need */
+	u_sprite_rectangle quad;  /* these two with k_particle_fixed_quad_flag */
+	box2f texture_bounds;
+};
+
+/* How a particle model stands: which of its axes follows what, and the axis that it is turned about by its angle */
+enum e_particle_model_orientation
+{
+	_particle_model_faces_camera = 0,  /* turned about its left axis */
+	_particle_model_along_motion_left = 1,
+	_particle_model_along_motion_up = 2,
+	_particle_model_upright_left = 3,  /* upright, and it follows the camera's heading */
+	_particle_model_upright_up = 4,
+};
+
+/* one mesh of the model, as a part of the index list */
+struct s_particle_mesh_span
+{
+	byte unknown00[4];
+	word first_index;
+	word index_count;
 };
 
 /* a particle model ('PRTM') */
 struct s_particle_model_definition : s_interface_definition
 {
-	byte unknown04[0x18 - 0x04];
+	long orientation;  /* e_particle_model_orientation */
+	byte unknown08[0x18 - 0x08];
 	dword render_group_tag;
 	long render_tag_index;
-	byte unknown20[0x60 - 0x20];
+	s_particle_property scale_x;
+	s_particle_property scale_y;
+	s_particle_property scale_z;
+	s_particle_property angle;  /* turns */
 	long impact_effect_group;
 	long impact_effect_index;
 	long death_effect_group;
@@ -108,11 +122,15 @@ struct s_particle_model_definition : s_interface_definition
 	long const *names;
 	long particle_system_count;
 	s_effect_particle_system_definition *system_entries;
-	byte unknown80[0x9c - 0x80];
+	long span_count;
+	s_particle_mesh_span *spans;  /* each particle shows one of them */
+	byte unknown88[0x94 - 0x88];
+	word *indices;
+	byte unknown98[4];
 	s_stream_description const *vertex_stream;
 	s_geometry_block_info geometry;
 	byte unknownc4[0xd8 - 0xc4];
-	dword input_mask;
+	dword input_mask;  /* the inputs that the properties need */
 };
 
 /* the tag that holds the geometry of a particle model */
@@ -123,20 +141,24 @@ struct s_particle_model_render_tag
 };
 
 CHECK_SIZE(s_interface_definition, 4);
-CHECK_SIZE(s_function_header, 0xc);
-CHECK_OFFSET(s_function_header, flags, 1);
-CHECK_OFFSET(s_function_header, minimum, 4);
-CHECK_OFFSET(s_function_header, maximum, 8);
-CHECK_SIZE(s_particle_tag_view, 0x9c);
+CHECK_SIZE(s_particle_tag_view, 0xbc);
 CHECK_OFFSET(s_particle_tag_view, shader_variant, 4);
 CHECK_OFFSET(s_particle_tag_view, first_sequence, 8);
 CHECK_OFFSET(s_particle_tag_view, sequence_count, 0xa);
 CHECK_OFFSET(s_particle_tag_view, shader_count, 0x8c);
 CHECK_OFFSET(s_particle_tag_view, input_mask, 0x98);
-CHECK_OFFSET(s_particle_tag_view, size_curve, 0x44);
+CHECK_OFFSET(s_particle_tag_view, color, 0x1c);
+CHECK_OFFSET(s_particle_tag_view, size, 0x3c);
+CHECK_OFFSET(s_particle_tag_view, impact_effect_group, 0x6c);
+CHECK_OFFSET(s_particle_tag_view, quad, 0x9c);
+CHECK_OFFSET(s_particle_tag_view, texture_bounds, 0xac);
 CHECK_OFFSET(s_particle_tag_view, name_count, 0x7c);
 CHECK_OFFSET(s_particle_tag_view, shaders, 0x90);
 CHECK_SIZE(s_particle_model_definition, 0xdc);
+CHECK_OFFSET(s_particle_model_definition, orientation, 0x4);
+CHECK_OFFSET(s_particle_model_definition, scale_x, 0x20);
+CHECK_OFFSET(s_particle_model_definition, span_count, 0x80);
+CHECK_OFFSET(s_particle_model_definition, indices, 0x94);
 CHECK_OFFSET(s_particle_model_definition, vertex_stream, 0x9c);
 CHECK_OFFSET(s_particle_model_definition, geometry, 0xa0);
 CHECK_OFFSET(s_particle_model_definition, input_mask, 0xd8);

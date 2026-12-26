@@ -7,6 +7,7 @@
 #include "saved_game_variant_types.h"
 #include <stddef.h>
 #include "base_definitions.h"
+#include "languages.h"
 #include "saved_game_file_names.h"
 #include "layout_checks.h"
 
@@ -15,14 +16,17 @@
 enum
 {
 	k_saved_game_name_length = 16,
-	k_saved_game_path_capacity = 256
+	k_saved_game_path_capacity = 256,
+	k_saved_game_directory_capacity = 0x14,
+	k_saved_game_copy_chunk_size = 0x20000,
+	k_drive_root_capacity = 8 /* a drive's letter, colon and backslash */
 };
 
 /* Each entry stores the directory and up to k_saved_game_name_length characters of the display name.
    The scan strips a recognized type prefix and records its language separately. */
 struct s_saved_game_file_location
 {
-	char name[0x14];
+	char name[k_saved_game_directory_capacity];
 	wchar_t display_name[0x12];
 	long type;
 	byte unknown3c;
@@ -40,10 +44,7 @@ enum
 	/* The cache generation has nine bits in a file index. */
 	k_saved_game_cache_generation_count = 512,
 
-	k_saved_playlist_size = 0x15cb8,
-
-	/* The eight languages of e_language and index 8, whose names are the English ones. */
-	k_saved_game_name_language_count = 9
+	k_saved_playlist_size = 0x15cb8
 };
 
 /* A file index packs the save type into bits 0 to 3, the storage device into bits 4 to 7 (0 is the hard
@@ -124,7 +125,7 @@ struct s_saved_game_storage_cache
 	s_saved_game_builtin_file builtin_files[k_saved_game_builtin_file_count];
 	s_saved_game_location_table locations;
 	long generation;
-	byte copy_buffer[0x20000];
+	byte copy_buffer[k_saved_game_copy_chunk_size];
 };
 CHECK_SIZE(s_saved_game_storage_cache, 0x6bf00);
 CHECK_OFFSET(s_saved_game_storage_cache, locations, 0xbef8);
@@ -140,10 +141,11 @@ struct s_saved_game_cached_profile
 
 /* The file lock follows the fourth entry. After moving an entry, saved_game_forget_profile_index
    reads the count again from this table. */
+enum { k_retained_profile_limit = 4 }; /* one for each local player */
 struct s_saved_game_profile_cache
 {
 	long count;
-	s_saved_game_cached_profile entries[4];
+	s_saved_game_cached_profile entries[k_retained_profile_limit];
 };
 CHECK_SIZE(s_saved_game_profile_cache, 0x114);
 
@@ -230,10 +232,13 @@ wchar_t const *saved_game_type_get_assault_name(long language);
 wchar_t const *saved_game_type_get_territories_name(long language);
 wchar_t const *saved_game_type_get_playlist_name(long language);
 
+/* the room for a save's name after its localized type and the separator */
+enum { k_saved_game_full_name_capacity = 128 };
+
 /* Slot allocation, file removal and checks for available names use the same formatted name. */
 struct s_saved_game_name
 {
-	word text[128];
+	word text[k_saved_game_full_name_capacity];
 
 	bool fill(long type, word const *display_name, long language)
 	{

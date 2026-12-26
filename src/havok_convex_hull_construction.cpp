@@ -4,6 +4,10 @@
 #include "allocated_hull_shape.h"
 #include "havok_point_array_bounds.h"
 
+#define k_hull_vertices_per_block 4
+#define k_hull_block_lane_mask 3
+#define k_hull_block_index_shift 2
+
 struct s_havok_hull_creation_info
 {
 	long user_value;
@@ -18,24 +22,24 @@ struct s_havok_hull_creation_info
 // @retail 0x2fdaa0
 void c_shape_arrays::havok_hull_set_vertices(float const *points, long stride, long count)
 {
-	long const padded = (count + 3) & ~3;
-	s_havok_hull_vertex_array *const list = &blocks;
+	long const padded_count = (count + k_hull_block_lane_mask) & ~k_hull_block_lane_mask;
+	s_havok_hull_vertex_array *const vertex_blocks = &blocks;
 	point_count = count;
-	list->resize(padded / 4);
+	vertex_blocks->resize(padded_count / k_hull_vertices_per_block);
 	char const *point = (char const *)points;
-	int i;
-	for (i = 0; i < count; i++)
+	int vertex_index;
+	for (vertex_index = 0; vertex_index < count; vertex_index++)
 	{
-		list->set_point(i, (float const *)point);
+		vertex_blocks->set_point(vertex_index, (float const *)point);
 		point += stride;
 	}
 	point -= stride;
-	for (; i < padded; i++)
+	for (; vertex_index < padded_count; vertex_index++)
 	{
 		float const *last = (float const *)point;
-		list->data[i >> 2].x.m128_f32[i & 3] = last[0];
-		list->data[i >> 2].y.m128_f32[i & 3] = last[1];
-		list->data[i >> 2].z.m128_f32[i & 3] = last[2];
+		vertex_blocks->data[vertex_index >> k_hull_block_index_shift].x.m128_f32[vertex_index & k_hull_block_lane_mask] = last[0];
+		vertex_blocks->data[vertex_index >> k_hull_block_index_shift].y.m128_f32[vertex_index & k_hull_block_lane_mask] = last[1];
+		vertex_blocks->data[vertex_index >> k_hull_block_index_shift].z.m128_f32[vertex_index & k_hull_block_lane_mask] = last[2];
 	}
 	s_havok_hull_bounds bounds;
 	havok_compute_strided_point_bounds(points, count, stride, &bounds);
@@ -46,12 +50,12 @@ void c_shape_arrays::havok_hull_set_vertices(float const *points, long stride, l
 }
 
 // @retail 0x2fdcf0
-c_shape_arrays::c_shape_arrays(void const *source) :
-	c_havok_rounded_shape_base(*(s_havok_rounded_primitive_settings const *)source)
+c_shape_arrays::c_shape_arrays(void const *description) :
+	c_havok_rounded_shape_base(*(s_havok_rounded_primitive_settings const *)description)
 {
-	s_havok_hull_creation_info const *info = (s_havok_hull_creation_info const *)source;
-	planes.assign(info->planes);
-	havok_hull_set_vertices(info->points, 0x10, info->point_count);
+	s_havok_hull_creation_info const *hull_description = (s_havok_hull_creation_info const *)description;
+	planes.assign(hull_description->planes);
+	havok_hull_set_vertices(hull_description->points, (long)sizeof(__m128), hull_description->point_count);
 }
 
 struct s_havok_rounded_shape_type;

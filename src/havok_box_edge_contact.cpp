@@ -50,17 +50,18 @@ public:
 void c_havok_edge_contact_builder::havok_box_transform_edge_contact(s_havok_world_edge_contact *out, s_havok_edge_contact_key const *key, s_havok_local_edge_contact const *feature) const
 {
 	out->id = key->id;
-	s_havok_edge_contact_transform const *t = transform;
-	__m128 const p = feature->point;
+	s_havok_edge_contact_transform const *first_transform = transform;
+	__m128 const local_point = feature->point;
 	out->point = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(t->axes[0], _mm_shuffle_ps(p, p, 0x00)),
-		_mm_mul_ps(t->axes[1], _mm_shuffle_ps(p, p, 0x55))),
-		_mm_add_ps(_mm_mul_ps(t->axes[2], _mm_shuffle_ps(p, p, 0xaa)), t->position));
-	t = transform;
-	__m128 const n = feature->normal;
+		_mm_mul_ps(first_transform->axes[0], _mm_shuffle_ps(local_point, local_point, 0x00)),
+		_mm_mul_ps(first_transform->axes[1], _mm_shuffle_ps(local_point, local_point, 0x55))),
+		_mm_add_ps(_mm_mul_ps(first_transform->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), first_transform->position));
+	// Reloaded to match the original's code.
+	first_transform = transform;
+	__m128 const local_normal = feature->normal;
 	out->normal = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(t->axes[0], _mm_shuffle_ps(n, n, 0x00)),
-		_mm_mul_ps(t->axes[1], _mm_shuffle_ps(n, n, 0x55))),
-		_mm_mul_ps(t->axes[2], _mm_shuffle_ps(n, n, 0xaa)));
+		_mm_mul_ps(first_transform->axes[0], _mm_shuffle_ps(local_normal, local_normal, 0x00)),
+		_mm_mul_ps(first_transform->axes[1], _mm_shuffle_ps(local_normal, local_normal, 0x55))),
+		_mm_mul_ps(first_transform->axes[2], _mm_shuffle_ps(local_normal, local_normal, 0xaa)));
 	((long *)&out->point)[3] = feature->distance;
 }

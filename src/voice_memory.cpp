@@ -8,6 +8,9 @@
 #include "physical_memory_stages.h"
 #include <string.h>
 #include "record_pool.h"
+#include "game_memory_stage_callbacks.h"
+
+enum { k_voice_pool_size = 0x78000 };
 
 c_physical_memory_source g_voice_physical_memory_source;
 
@@ -18,44 +21,44 @@ void *c_physical_memory_source::allocate(long size)
 	return physical_memory_malloc_fixed(size, PAGE_READWRITE);
 }
 
-// Picks the voice mode of a game stage: none for an offline campaign (stages 4 and 5), voice mail only for a
-// campaign while online (2 and 3), and the full voice chat otherwise (1). The full mode also gets a pool of
-// 480 KB and the voice engine. The code goes on as if the allocation of the pool could not fail.
+// Picks what voice is used for in a memory stage: nothing in a campaign without the online service, voice mail
+// only in one with it, and the full voice chat otherwise. Voice chat also gets a pool and the voice engine. The
+// code goes on as if the allocation of the pool could not fail.
 // @retail 0x53310
 void __stdcall voice_memory_initialize(long stage)
 {
 	long type;
 	long size = 0;
-	long mode = 0;
+	long mode = _voice_pool_none;
 	c_memory_source *source = &g_voice_physical_memory_source;
 	s_loop_allocator *loop;
 
-	if (stage > 1)
+	if (stage > _game_memory_stage_shared)
 	{
-		type = (stage <= 3);
+		type = (stage <= _game_memory_stage_online_cooperative_campaign);	/* _voice_pool_mail or none */
 	}
 	else
 	{
-		type = 2;
+		type = _voice_pool_chat;
 	}
 
 	switch (type)
 	{
-	case 1:
-		mode = 1;
+	case _voice_pool_mail:
+		mode = _voice_pool_mail;
 		break;
-	case 2:
-		size = 0x78000;
-		mode = 2;
+	case _voice_pool_chat:
+		size = k_voice_pool_size;
+		mode = _voice_pool_chat;
 		break;
 	}
 
 	g_voice_globals.type = type;
 	g_voice_globals.pool_mode = mode;
 
-	if (type == 2)
+	if (type == _voice_pool_chat)
 	{
-		loop = (s_loop_allocator *)source->allocate(size + 0x50);
+		loop = (s_loop_allocator *)source->allocate(size + k_loop_allocator_overhead);
 		if (loop)
 		{
 			loop_allocator_initialize(loop, size, "voice pool", source);

@@ -16,9 +16,9 @@
 struct s_online_mutelist_globals
 {
 	long startup_task;
-	long tasks[4];
-	XONLINE_MUTELISTUSER users[4][MAX_MUTELISTUSERS];
-	long user_counts[4];
+	long tasks[MAXIMUM_PLAYERS_PER_MACHINE];
+	XONLINE_MUTELISTUSER users[MAXIMUM_PLAYERS_PER_MACHINE][MAX_MUTELISTUSERS];
+	long user_counts[MAXIMUM_PLAYERS_PER_MACHINE];
 };
 
 s_online_mutelist_globals g_online_mutelist_globals;
@@ -29,12 +29,13 @@ void online_mutelist_reset(long controller_index)
 {
 	g_online_mutelist_globals.startup_task = NONE;
 	g_online_mutelist_globals.tasks[controller_index] = NONE;
-	memset(g_online_mutelist_globals.users[controller_index], 0, sizeof(g_online_mutelist_globals.users[controller_index]));
+	memset(g_online_mutelist_globals.users[controller_index], 0,
+		sizeof(g_online_mutelist_globals.users[controller_index]));
 	g_online_mutelist_globals.user_counts[controller_index] = NONE;
 }
 
-// Starts the mute list service through a task (type 11), once for all controllers. If that fails, the
-// original closes startup_task, which is still NONE here, so the new task stays allocated.
+// Starts the mute list service through a task, once for all controllers. If that fails, the
+// close uses startup_task, still NONE, so the new task stays allocated.
 // @retail 0x58a90
 void online_mutelist_startup(long controller_index)
 {
@@ -48,8 +49,8 @@ void online_mutelist_startup(long controller_index)
 			{
 				if (SUCCEEDED(XOnlineMutelistStartup(NULL, (PXONLINETASK_HANDLE)&task->handle)))
 				{
-					task->flags = 1;
-					task->type = 11;
+					task->flags = _online_task_started_flag;
+					task->type = _online_task_type_mutelist_startup;
 					task->controller_index = controller_index;
 					g_online_mutelist_globals.startup_task = task_index;
 				}
@@ -64,7 +65,7 @@ void online_mutelist_startup(long controller_index)
 }
 
 // Clears the cached list only if the controller has a stored read task index. Closes the shared startup
-// task when no type 12 task remains on any controller.
+// task when no controller has a read task any more.
 // @retail 0x58b00
 void online_mutelist_dispose(long controller_index)
 {
@@ -75,22 +76,23 @@ void online_mutelist_dispose(long controller_index)
 		online_task_close(g_online_mutelist_globals.tasks[controller_index]);
 		g_online_mutelist_globals.tasks[controller_index] = NONE;
 		g_online_mutelist_globals.user_counts[controller_index] = NONE;
-		memset(g_online_mutelist_globals.users[controller_index], 0, sizeof(g_online_mutelist_globals.users[controller_index]));
+		memset(g_online_mutelist_globals.users[controller_index], 0,
+			sizeof(g_online_mutelist_globals.users[controller_index]));
 	}
-	if (startup_task != NONE && !online_task_exists(12, 0xff))
+	if (startup_task != NONE && !online_task_exists(_online_task_type_mutelist_get, k_online_task_any_controller))
 	{
 		online_task_close(startup_task);
 		g_online_mutelist_globals.startup_task = NONE;
 	}
 }
 
-// Starts a task (type 12) that reads a controller's mute list, unless its last one still exists. Flag bit 3
-// makes the task close itself soon after it finishes. As in online_mutelist_startup, a failure leaves the new
-// task allocated.
+// Starts a task that reads a controller's mute list, unless its last one still exists.
+// Failure closes the previous index and leaves the newly allocated task open.
 // @retail 0x58b70
 void online_mutelist_get(long controller_index)
 {
-	if (g_online_mutelist_globals.tasks[controller_index] == NONE || !online_task_from_index(g_online_mutelist_globals.tasks[controller_index]))
+	if (g_online_mutelist_globals.tasks[controller_index] == NONE ||
+		!online_task_from_index(g_online_mutelist_globals.tasks[controller_index]))
 	{
 		long task_index = online_task_new_if_logged_on();
 		if (task_index != NONE)
@@ -99,12 +101,14 @@ void online_mutelist_get(long controller_index)
 			if (task)
 			{
 				g_online_mutelist_globals.user_counts[controller_index] = NONE;
-				if (SUCCEEDED(XOnlineMutelistGet(controller_index, MAX_MUTELISTUSERS, NULL, (PXONLINETASK_HANDLE)&task->handle,
-					g_online_mutelist_globals.users[controller_index], (DWORD *)&g_online_mutelist_globals.user_counts[controller_index])))
+				if (SUCCEEDED(XOnlineMutelistGet(controller_index, MAX_MUTELISTUSERS, NULL,
+					(PXONLINETASK_HANDLE)&task->handle,
+					g_online_mutelist_globals.users[controller_index],
+						(DWORD *)&g_online_mutelist_globals.user_counts[controller_index])))
 				{
 					task->controller_index = controller_index;
-					task->flags = 9;
-					task->type = 12;
+					task->flags = _online_task_started_flag | _online_task_closes_itself_flag;
+					task->type = _online_task_type_mutelist_get;
 					g_online_mutelist_globals.tasks[controller_index] = task_index;
 				}
 				else
@@ -162,36 +166,36 @@ bool online_mutelist_contains(long controller_index, const XUID *xuid)
 inline bool c_network_game_session::is_session_host()
 {
 	bool result = false;
-	long current = state;
-	if (current == 5 || current == 6 || current == 7 || current == 8)
+	long session_state = state;
+	if (SESSION_STATE_IS_HOSTING(session_state))
 	{
 		result = true;
 	}
 	else
 	{
 		/* The original stores the state here without using it. */
-		volatile long unused = current;
+		volatile long unused = session_state;
 	}
 	return result;
 }
 
 // Tells whether this machine is the leader of the established session.
 // @retail 0x58d50
-inline bool network_session_local_is_leader(c_network_game_session *s)
+inline bool network_session_local_is_leader(c_network_game_session *session)
 {
 	bool result = false;
-	if (s->state > 2 && s->state <= 8)
+	if (SESSION_STATE_IS_LIVE(session->state))
 	{
-		result = s->local_member_index == s->leader_index;
+		result = session->local_member_index == session->leader_index;
 	}
 	return result;
 }
 
 // Tells whether the session is running with this machine in it, as host or as member.
 // @retail 0x58d70
-inline bool network_session_is_established(c_network_game_session *s)
+inline bool network_session_is_established(c_network_game_session *session)
 {
-	if (s->state > 2 && s->state <= 8)
+	if (SESSION_STATE_IS_LIVE(session->state))
 	{
 		return true;
 	}

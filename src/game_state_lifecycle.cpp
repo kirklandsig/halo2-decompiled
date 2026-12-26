@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* What the game state does when a map or a structure BSP begins: it fills in the header that every save
-   carries. Also the way out of a bad save: after some quick reverts the older of the two saves is used. */
+// Each map starts with two empty checkpoint slots. Repeated quick reverts select the older checkpoint.
 
 #include "base_definitions.h"
 #include "map_tags_and_load_progress.h"
@@ -10,9 +9,10 @@
 #include <string.h>
 #include "game_state_lifecycle.h"
 
+enum { k_quick_reverts_before_switch = 5 };
+#define k_quick_revert_seconds 8.0f
 #define ARENA (game_state_globals.arena)
 
-/* the version of the build, by which a save of another build is recognized */
 extern char const g_game_state_build_version[];
 
 PRIVATE void csstrncpy(char *destination, char const *source, long size)
@@ -21,16 +21,14 @@ PRIVATE void csstrncpy(char *destination, char const *source, long size)
 	destination[size - 1] = 0;
 }
 
-/* Makes the memory of the game state writable. Its last 0x40000 bytes, the part for the graphics device, are
-   write-combined. */
+// Enable write combining only for the graphics device.
 static __forceinline void game_state_protect_memory(byte *base_address)
 {
-	XPhysicalProtect(base_address, 0x3be000, PAGE_READWRITE);
-	XPhysicalProtect(base_address + 0x3be000, 0x40000, PAGE_READWRITE | PAGE_WRITECOMBINE);
+	XPhysicalProtect(base_address, k_game_state_cpu_bytes, PAGE_READWRITE);
+	XPhysicalProtect(base_address + k_game_state_cpu_bytes, k_game_state_video_bytes, PAGE_READWRITE | PAGE_WRITECOMBINE);
 }
 
-/* Forgets the saves of the last map and fills in the header for the new one: the layout checksum, address and
-   version that a save must share, the map's name and identifier, and the options of the game. */
+// Each save starts with the memory layout, build, map and game options needed to check it on load.
 // @retail 0x123c20
 void game_state_map_begin(void)
 {
@@ -42,14 +40,13 @@ void game_state_map_begin(void)
 	memset(game_state_globals.saved_headers, 0, sizeof(game_state_globals.saved_headers));
 
 	game_state_globals.game_time = NONE;
-	memset(ARENA, 0, 0x1288);
+	memset(ARENA, 0, (long)sizeof(*ARENA));
 	ARENA->checksum = game_state_globals.allocation_size_checksum;
 	ARENA->base_address = (long)game_state_globals.base_address;
 	csstrncpy(ARENA->map_name, cache_file_globals.header.current_map.map_name, sizeof(ARENA->map_name));
 	csstrncpy(ARENA->version, g_game_state_build_version, sizeof(ARENA->version));
 	ARENA->map_identifier = cache_file_globals.header.current_map.map_identifier;
-	/* the options start 8 bytes into the game globals */
-	memcpy(ARENA->session_options, (byte *)g_current_game + 8, sizeof(ARENA->session_options));
+	memcpy(ARENA->session_options, &g_current_game->game_type, sizeof(ARENA->session_options));
 	game_state_globals.was_loaded_from_profile = false;
 }
 
@@ -68,13 +65,14 @@ void game_state_count_quick_reverts(void)
 {
 	if (game_state_globals.has_valid_save && game_state_globals.has_previous_save)
 	{
-		dword elapsed = g_game_time_globals->game_time - game_state_globals.time;
+		dword ticks_since_save = g_game_time_globals->game_time - game_state_globals.time;
 
-		if ((real)elapsed * g_game_time_globals->seconds_per_tick < 8.0f)
+		if ((real)ticks_since_save * g_game_time_globals->seconds_per_tick < k_quick_revert_seconds)
 		{
-			if (++game_state_globals.counter >= 5)
+			if (++game_state_globals.counter >= k_quick_reverts_before_switch)
 			{
-				game_state_globals.slot = (game_state_globals.slot + 1) % 2;
+				// Retire the newer checkpoint so the next revert cannot switch back to it.
+				game_state_globals.slot = (game_state_globals.slot + 1) % (long)k_checkpoint_slot_count;
 				game_state_globals.has_valid_save = true;
 				game_state_globals.has_previous_save = false;
 			}

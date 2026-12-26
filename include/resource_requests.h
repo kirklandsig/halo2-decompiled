@@ -32,9 +32,9 @@ void camera_observer_cameras_enter_level_part(void);
 void __fastcall cluster_get_visible_clusters(
 	short index, s_cluster_visibility_bits_view const *table, dword *output);
 
-/* A value of NONE accepts any fog. The high bit of a fog reference selects a plane lookup instead of a
+/* NONE accepts any fog. The high bit of a fog reference selects a plane lookup instead of a
    direct index into the scenario palette. */
-bool __fastcall cluster_contains_fog(long cluster_index, long value);
+bool __fastcall cluster_contains_fog(long cluster_index, long fog_tag_index);
 
 /* Resets the camera of one local player to the default view with no command yet. */
 void __stdcall camera_observer_reset(void *player_);
@@ -43,12 +43,20 @@ void __stdcall camera_observer_reset(void *player_);
 void camera_observer_cameras_reset_all(void);
 
 /* Reports the matching part and the offset within it. A miss sets the part to NONE and leaves offset
-   alone. */
+   alone. zero always gets 0. */
 void __fastcall geometry_part_list_find_index(
-	long value, s_geometry_part_list const *list, long *unknown, long *range_index, long *offset);
+	long strip_index, s_geometry_part_list const *list, long *zero, long *range_index, long *offset);
 
-/* Mode 1 skips bitmaps, mode 2 predicts ordinary textures and mode 3 skips instance geometry. Ordinary
-   texture requests do not affect the result. All other requested resources must be ready. */
+enum e_predicted_resource_mode
+{
+	_predicted_resources_all = 0,
+	_predicted_resources_without_bitmaps = 1,
+	_predicted_resources_textures_only_predicted = 2,
+	_predicted_resources_without_instances = 3,
+};
+
+/* Asks for the listed resources. Ordinary textures do not affect the result. All other requested resources must
+   be ready. */
 bool __fastcall predicted_resources_request(s_predicted_resource_block const *block, short mode);
 
 /* Asks for the resources of a cluster or the geometry of an instance definition of the current structure. */

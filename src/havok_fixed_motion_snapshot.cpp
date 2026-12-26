@@ -1,18 +1,17 @@
 // @flags /O2 /GL-
-// A snapshot of a stationary body preserves the motion vectors at offsets 0x30 through 0xb0
-// except for the linear and angular velocities, which are always zero.
+// A snapshot of a stationary body copies its pose, sweep and transform and zeroes both velocities.
 #include "havok_motion_accessors.h"
 
 // @retail 0x31a7f0
 void c_havok_fixed_motion::snapshot_into(c_motion_dispatch *out) const
 {
-	out->vectors[0] = vectors[0];
-	out->vectors[1] = _mm_setzero_ps();
-	out->vectors[2] = _mm_setzero_ps();
-	out->vectors[3] = vectors[3];
-	out->vectors[4] = vectors[4];
-	out->vectors[5] = vectors[5];
-	out->vectors[6] = vectors[6];
-	out->vectors[7] = vectors[7];
-	out->vectors[8] = vectors[8];
+	out->rotation.value = rotation.value;
+	out->world_linear_velocity = _mm_setzero_ps();
+	out->world_angular_velocity = _mm_setzero_ps();
+	out->previous_centre_and_sweep = previous_centre_and_sweep;
+	out->world_centre_and_fraction = world_centre_and_fraction;
+	out->transform.axes[0] = transform.axes[0];
+	out->transform.axes[1] = transform.axes[1];
+	out->transform.axes[2] = transform.axes[2];
+	out->transform.position = transform.position;
 }

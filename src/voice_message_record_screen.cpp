@@ -12,24 +12,31 @@
 #include "window_manager.h"
 #include "network_voice_mail.h"
 #include "network_voice.h"
-#include "local_players.h"
-#include "record_pool.h"
+#include "globals.h"
+#include "screen_ids.h"
 
 /* The interface clock counts milliseconds. */
 #define user_interface_time() ((dword)g_window_manager.time_milliseconds)
 
-/* The voice mail of a controller port. voice_record_voice_mail takes the longest time in milliseconds, the
-   size of the buffer, the buffer, and where to report the size and the time that were recorded. */
-void voice_record_voice_mail(long port, dword maximum_time, dword buffer_size, byte *buffer, dword *size, dword *duration);
-void voice_do_work(void);
-void voice_mail_stop_if_present(long port);
-void voice_play_voice_mail(long port, const long *data, long size);
-void voice_mail_stop(long port);
-
-#define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
+enum
+{
+	_voice_button_record = 0,
+	_voice_button_stop,
+	_voice_button_play,
+	_voice_button_stop_playing,
+	_voice_button_done,
+	k_voice_button_count
+};
 
 enum
 {
+	_voice_status_text = 1,
+	_voice_progress_bitmap = 5
+};
+
+enum
+{
+	k_longest_voice_message_milliseconds = 15000,
 	_voice_record_state_none = 0,
 	_voice_record_state_recording,
 	_voice_record_state_recorded,
@@ -125,13 +132,13 @@ public:
 	long state;
 	dword start_time;
 	dword stop_time;
-	/* The caller supplies the buffer and receives the recorded size and duration. */
+	// The caller receives the byte count and duration when recording ends.
 	byte *buffer;
 	dword buffer_size;
-	dword *size;
-	dword *duration;
+	dword *recorded_bytes;
+	dword *recorded_milliseconds;
 	/* The screen saves the previous voice mode for its port. */
-	long port_mode;
+	long previous_port_mode;
 	c_voice_message_record_button record_button;
 	c_voice_message_record_button stop_button;
 	c_voice_message_record_button play_button;
@@ -195,7 +202,8 @@ screen_load_proc c_voice_message_record_screen::get_load_proc()
 // @retail 0x2c9012
 c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *parameters)
 {
-	c_voice_message_record_screen *screen = new c_voice_message_record_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_voice_message_record_screen *screen = new c_voice_message_record_screen(
+		parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -205,20 +213,20 @@ c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *par
 // Binds the five button handlers. The sender supplies the recording buffer after loading the screen.
 // @retail 0x2c9054
 c_voice_message_record_screen::c_voice_message_record_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(0x24, channel, window_slot, user_flags),
+	c_ui_screen(_screen_leave_voice_message, channel, window_slot, user_flags),
 	state(_voice_record_state_none),
 	start_time(0),
 	stop_time(0),
 	buffer(0),
 	buffer_size(0),
-	size(0),
-	duration(0),
-	port_mode(0),
-	record_button(0, user_flags),
-	stop_button(1, user_flags),
-	play_button(2, user_flags),
-	stop_playing_button(3, user_flags),
-	done_button(4, user_flags),
+	recorded_bytes(0),
+	recorded_milliseconds(0),
+	previous_port_mode(_voice_port_off),
+	record_button(_voice_button_record, user_flags),
+	stop_button(_voice_button_stop, user_flags),
+	play_button(_voice_button_play, user_flags),
+	stop_playing_button(_voice_button_stop_playing, user_flags),
+	done_button(_voice_button_done, user_flags),
 	record_handler(this, &c_voice_message_record_screen::handle_record),
 	stop_handler(this, &c_voice_message_record_screen::handle_stop),
 	play_handler(this, &c_voice_message_record_screen::handle_play),
@@ -244,18 +252,22 @@ c_voice_message_record_screen::~c_voice_message_record_screen()
 }
 
 // Builds the screen around its five buttons, focuses the first one and puts the controller port into voice
-// mail mode (3). If the screen could not be built it closes again.
+// mail mode. If the screen could not be built it closes again.
 // @retail 0x2c9285
 void c_voice_message_record_screen::load(void *parameters)
 {
+	// Keep the screen tag lookup and stack store even though build reads the layout separately.
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
-	c_ui_widget *buttons[5] = { &record_button, &stop_button, &play_button, &stop_playing_button, &done_button };
+	c_ui_widget *buttons[k_voice_button_count] =
+	{
+		&record_button, &stop_button, &play_button, &stop_playing_button, &done_button
+	};
 	s_screen_layout layout =
 	{
 		0,
 		1,
 		{
-			{ 5, buttons, 0, 0 }
+			{ k_voice_button_count, buttons, 0, 0 }
 		}
 	};
 
@@ -264,7 +276,7 @@ void c_voice_message_record_screen::load(void *parameters)
 	if (record_button.parent == this)
 	{
 		focus_first_child(&record_button);
-		port_mode = voice_get_port_mode(get_controller_index());
+		previous_port_mode = voice_get_port_mode(get_controller_index());
 		voice_set_port_mode(get_controller_index(), _voice_port_voice_mail);
 		delegate_register(&record_button.handlers, &record_handler);
 		delegate_register(&stop_button.handlers, &stop_handler);
@@ -282,7 +294,7 @@ void c_voice_message_record_screen::load(void *parameters)
 // @retail 0x2c93a7
 void c_voice_message_record_screen::dispose()
 {
-	voice_set_port_mode(get_controller_index(), port_mode);
+	voice_set_port_mode(get_controller_index(), previous_port_mode);
 	c_ui_widget::dispose();
 }
 
@@ -291,13 +303,13 @@ void c_voice_message_record_screen::dispose()
 // @retail 0x2c93ca
 void c_voice_message_record_screen::update_tree()
 {
-	long current = state;
+	long state_at_start = state;
 
-	if (current == _voice_record_state_playing && !voice_mail_is_active(get_controller_index()))
+	if (state_at_start == _voice_record_state_playing && !voice_mail_is_active(get_controller_index()))
 	{
 		goto stopped;
 	}
-	if (current == _voice_record_state_recording && !voice_mail_is_active(get_controller_index()))
+	if (state_at_start == _voice_record_state_recording && !voice_mail_is_active(get_controller_index()))
 	{
 		for (long controller = 0; controller < k_local_player_limit; controller++)
 			recording[controller] = false;
@@ -315,7 +327,7 @@ void c_voice_message_record_screen::update_tree()
 // @retail 0x2c9438
 void c_voice_message_record_screen::update_title()
 {
-	c_label_widget_base *text = (c_label_widget_base *)find_text(1);
+	c_label_widget_base *text = (c_label_widget_base *)find_text(_voice_status_text);
 
 	if (text)
 	{
@@ -347,7 +359,7 @@ void c_voice_message_record_screen::update_title()
 // @retail 0x2c9482
 void c_voice_message_record_screen::update_progress()
 {
-	c_ui_image *bar = (c_ui_image *)find_bitmap(5);
+	c_ui_image *bar = (c_ui_image *)find_bitmap(_voice_progress_bitmap);
 
 	if (bar)
 	{
@@ -364,7 +376,7 @@ void c_voice_message_record_screen::update_progress()
 			elapsed = stop_time - start_time;
 			break;
 		}
-		fraction = (real)elapsed / 15000.0f;
+		fraction = (real)elapsed / (real)k_longest_voice_message_milliseconds;
 		if (fraction < 0.0f)
 		{
 			fraction = 0.0f;
@@ -377,7 +389,7 @@ void c_voice_message_record_screen::update_progress()
 	}
 }
 
-// For button presses (type 5), B (1) and Back (13) discard the recording and close the screen.
+// B and Back discard the message, even after recording finishes.
 // @retail 0x2c9501
 bool c_voice_message_record_screen::handle_event(s_widget_event *event)
 {
@@ -400,21 +412,22 @@ bool c_voice_message_record_screen::handle_event(s_widget_event *event)
 	return result;
 }
 
-/* Only an empty message can start recording. The engine has up to 15 seconds to fill the buffer. */
+/* Only an empty message can start recording. */
 // @retail 0x2c9532
 bool c_voice_message_record_screen::record(s_controller_reference *controller)
 {
 	if (state == _voice_record_state_none)
 	{
-		if (size)
+		if (recorded_bytes)
 		{
-			*size = 0;
+			*recorded_bytes = 0;
 		}
-		if (duration)
+		if (recorded_milliseconds)
 		{
-			*duration = 0;
+			*recorded_milliseconds = 0;
 		}
-		voice_record_voice_mail(controller->controller_index, 15000, buffer_size, buffer, size, duration);
+		voice_record_voice_mail(controller->controller_index, k_longest_voice_message_milliseconds,
+			buffer_size, buffer, recorded_bytes, recorded_milliseconds);
 		state = _voice_record_state_recording;
 		start_time = user_interface_time();
 		stop_time = 0;
@@ -462,7 +475,8 @@ bool c_voice_message_record_screen::play(s_controller_reference *controller)
 
 	if (state == _voice_record_state_recorded)
 	{
-		voice_play_voice_mail((*controller_reference)->controller_index, (const long *)buffer, size ? *size : buffer_size);
+		voice_play_voice_mail((*controller_reference)->controller_index, (const long *)buffer,
+			recorded_bytes ? *recorded_bytes : buffer_size);
 		state = _voice_record_state_playing;
 		start_time = user_interface_time();
 		stop_time = 0;
@@ -484,7 +498,7 @@ bool c_voice_message_record_screen::stop_playing(s_controller_reference *control
 	return true;
 }
 
-/* Stops recording or playback and clears the entire message buffer, size and duration. */
+/* Stops recording or playback and clears the entire message buffer, byte count and duration. */
 // @retail 0x2c96ab
 bool c_voice_message_record_screen::reset(s_controller_reference *controller)
 {
@@ -499,13 +513,13 @@ bool c_voice_message_record_screen::reset(s_controller_reference *controller)
 	state = _voice_record_state_none;
 	start_time = 0;
 	stop_time = 0;
-	if (size)
+	if (recorded_bytes)
 	{
-		*size = 0;
+		*recorded_bytes = 0;
 	}
-	if (duration)
+	if (recorded_milliseconds)
 	{
-		*duration = 0;
+		*recorded_milliseconds = 0;
 	}
 	if (buffer && buffer_size > 0)
 	{
@@ -523,8 +537,7 @@ bool c_voice_message_record_screen::leave(s_controller_reference *controller)
 	return true;
 }
 
-/* Shows the buttons that the state allows and moves the focus off those that it hides. During a playback the
-   focus is not moved off the hidden stop button. The original shows the record button a second time there. */
+// Swap each start button with its stop button as the state changes.
 // @retail 0x2c974c
 void c_voice_message_record_screen::update_buttons()
 {
@@ -564,6 +577,7 @@ void c_voice_message_record_screen::update_buttons()
 		stop_button.is_visible = false;
 		if (stop_button.has_focus_in_subtree())
 		{
+			// Playback repeats the visibility store here and leaves focus on the hidden stop button.
 			record_button.is_visible = true;
 		}
 		play_button.is_visible = false;
@@ -609,7 +623,7 @@ void c_voice_message_record_screen::handle_stop(s_controller_reference **control
 	}
 }
 
-/* Both stop buttons share the code of handle_stop in the original. */
+// The two buttons bind separate handlers that share the same code in the original.
 void c_voice_message_record_screen::handle_stop_playing(s_controller_reference **controller, long *item)
 {
 	switch (state)

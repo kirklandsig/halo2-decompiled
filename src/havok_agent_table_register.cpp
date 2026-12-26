@@ -3,6 +3,11 @@
 // collision dispatcher.
 #include "havok_agent_table.h"
 
+enum
+{
+	k_havok_exact_match_level = 0
+};
+
 // Replaces earlier registrations of this ordered pair and installs its handlers. The saved flag lets
 // havok_dispatcher_add_alternate_type restore the override check when it registers the pair again.
 // @retail 0x2e5d50
@@ -25,5 +30,5 @@ void s_havok_collision_dispatcher::havok_agent_table_register_pair(s_havok_agent
 	registration.second_type = second_type;
 	registration.handlers = *handlers;
 	registration.checks_overrides = checks_overrides;
-	havok_agent_table_install_pair(handlers, first_type, second_type, first_type, second_type, false);
+	havok_agent_table_install_pair(handlers, first_type, second_type, first_type, second_type, k_havok_exact_match_level);
 }

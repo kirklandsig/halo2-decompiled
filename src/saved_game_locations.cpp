@@ -12,13 +12,15 @@
 #include "input_gamepads.h"
 #include "saved_game_profile_references.h"
 #include "record_pool.h"
+#include "game_memory_stage_callbacks.h"
 
 void *g_saved_game_storage_cache;
 
 /* Builds a file index for device 0, the hard disk. */
 static inline long saved_game_pack_file_index(long generation, short slot, bool is_builtin, long type)
 {
-	long handle = ((generation & k_saved_game_index_generation_mask) << (k_saved_game_index_generation_shift - k_saved_game_index_slot_shift)) |
+	long handle =
+		((generation & k_saved_game_index_generation_mask) << (k_saved_game_index_generation_shift - k_saved_game_index_slot_shift)) |
 		(slot & k_saved_game_index_slot_mask);
 
 	if (is_builtin)
@@ -49,7 +51,8 @@ long saved_game_refresh_profile_index(long file_index)
 		long type = SAVED_GAME_INDEX_TYPE(file_index);
 		if (SAVED_GAME_INDEX_IS_BUILTIN(file_index))
 		{
-			result = saved_game_pack_file_index(saved_game_storage_get_cache()->generation, (short)(file_index >> k_saved_game_index_slot_shift), true, type);
+			result = saved_game_pack_file_index(saved_game_storage_get_cache()->generation,
+				(short)(file_index >> k_saved_game_index_slot_shift), true, type);
 		}
 		else
 		{
@@ -70,7 +73,8 @@ long saved_game_refresh_profile_index(long file_index)
 						continue;
 					if (strncmp((char const *)cached->location, location.name, sizeof(location.name)))
 						continue;
-					result = saved_game_pack_file_index(saved_game_storage_get_cache()->generation, (short)current, false, type);
+					result = saved_game_pack_file_index(saved_game_storage_get_cache()->generation, (short)current,
+						false, type);
 					break;
 				}
 			}
@@ -79,7 +83,8 @@ long saved_game_refresh_profile_index(long file_index)
 		if (result != NONE)
 		{
 			g_saved_game_storage_globals.table.count++;
-			g_saved_game_storage_globals.table.entries[g_saved_game_storage_globals.table.count - 1].file_index = (void *)result;
+			g_saved_game_storage_globals.table.entries[g_saved_game_storage_globals.table.count - 1].file_index =
+				(void *)result;
 		}
 	}
 	else
@@ -88,7 +93,8 @@ long saved_game_refresh_profile_index(long file_index)
 		if (generation == ((file_index >> k_saved_game_index_generation_shift) & k_saved_game_index_generation_mask))
 		{
 			if (SAVED_GAME_INDEX_IS_BUILTIN(file_index))
-				result = saved_game_pack_file_index(generation, (short)(file_index >> k_saved_game_index_slot_shift), true, file_index);
+				result = saved_game_pack_file_index(generation, (short)(file_index >> k_saved_game_index_slot_shift),
+					true, file_index);
 			else
 				result = file_index;
 		}
@@ -96,13 +102,13 @@ long saved_game_refresh_profile_index(long file_index)
 	return result;
 }
 
-// Marks saved game memory active and allocates the file cache for the first memory stage.
+// Marks saved game memory active and allocates the file cache for the shared memory stage.
 // @retail 0x2157e0
 void __stdcall saved_game_memory_initialize(long stage)
 {
 	switch (stage)
 	{
-	case 1:
+	case _game_memory_stage_shared:
 		{
 			c_physical_memory_source ref;
 			ref.unknown04 = 2;
@@ -175,7 +181,8 @@ bool saved_game_file_get_location(long file_index, void *location)
 			long cached_index = (long)g_saved_game_storage_globals.table.entries[i].file_index;
 			if (cached_index != NONE && cached_index == file_index)
 			{
-				*(s_saved_game_file_location *)location = *(s_saved_game_file_location *)g_saved_game_storage_globals.table.entries[i].location;
+				*(s_saved_game_file_location *)location =
+					*(s_saved_game_file_location *)g_saved_game_storage_globals.table.entries[i].location;
 				result = true;
 				break;
 			}
@@ -193,7 +200,9 @@ bool saved_game_file_set_location(long file_index, s_saved_game_file_location *l
 	long const *index_reference = &file_index;
 	bool result = false;
 	dword thread = GetCurrentThreadId();
-	if (g_saved_game_storage_globals.file_lock.free || (g_saved_game_storage_globals.file_lock.file_index == *index_reference && g_saved_game_storage_globals.file_lock.thread != thread))
+	if (g_saved_game_storage_globals.file_lock.free ||
+		(g_saved_game_storage_globals.file_lock.file_index == *index_reference &&
+		g_saved_game_storage_globals.file_lock.thread != thread))
 	{
 		void *files = g_saved_game_storage_cache;
 		if (files)
@@ -217,7 +226,8 @@ bool saved_game_file_set_location(long file_index, s_saved_game_file_location *l
 				long cached_index = (long)g_saved_game_storage_globals.table.entries[i].file_index;
 				if (cached_index != NONE && cached_index == *index_reference)
 				{
-					*(s_saved_game_file_location *)g_saved_game_storage_globals.table.entries[i].location = *(s_saved_game_file_location const *)location;
+					*(s_saved_game_file_location *)g_saved_game_storage_globals.table.entries[i].location =
+						*(s_saved_game_file_location const *)location;
 					break;
 				}
 			}

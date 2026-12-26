@@ -1,35 +1,32 @@
 // @flags /O2 /Gr /arch:SSE
-/* What the death of one of its creatures means for a swarm. */
+// Losing a creature counts as damage to the actor that leads the swarm.
 
-#include "ai_object_iterators.h"
+#include "swarm.h"
 #include "globals.h"
 #include "swarm_creature_death.h"
 #include "ai.h"
 #include "actor_lifecycle.h"
 
-struct s_swarm_creature_owners
+enum
 {
-	byte field_0[4];
-	long actor_index;
-	long swarm_index;
+	_damage_category_driver_credit = 9
 };
 
-// Counts a loss toward scattering and reports damage of 1 divided by the swarm size to its actor.
-// For an attacking unit, damage type 9 skips the gunner. Otherwise the gunner takes priority over
-// the driver, with the unit itself as the fallback.
+// Scale the loss by the current swarm size. A burst of losses can make the survivors scatter.
 // @retail 0x28fc50
 void swarm_on_creature_death(long object_index, word damage_type, long attacker_index)
 {
 	// The pointer matches the original's code.
 	word const *damage_type_reference = &damage_type;
 	s_handler_object_view *object = handler_object_get(object_index);
-	s_swarm_creature_owners *owners = object->unit_flags ? NULL : (s_swarm_creature_owners *)((byte *)object + object->ai_offset);
-	if (owners && owners->actor_index != NONE && owners->swarm_index != NONE)
+	s_object_ai_data *creature = object->unit_flags ? NULL : (s_object_ai_data *)((byte *)object + object->ai_offset);
+	if (creature && creature->actor_index != NONE && creature->swarm_handle != NONE)
 	{
-		s_swarm *swarm = swarm_get(owners->swarm_index);
-		long source_index = ai_resolve_damage_source(attacker_index, *damage_type_reference != 9);
+		s_swarm *swarm = swarm_get(creature->swarm_handle);
+		long source_index = ai_resolve_damage_source(attacker_index, *damage_type_reference != _damage_category_driver_credit);
 		swarm->recent_death_count++;
 		swarm->last_death_time = g_game_time_globals->game_time;
-		actor_on_damage(owners->actor_index, *damage_type_reference, source_index, 1.0f / swarm->creature_count, (long)g_real_math_zero_vector3d);
+		actor_on_damage(creature->actor_index, *damage_type_reference, source_index,
+			1.0f / swarm->creature_count, (long)g_real_math_zero_vector3d);
 	}
 }

@@ -4,6 +4,11 @@
    they are sent with. */
 
 #include "simulation_object_state.h"
+#include "simulation_player_control_encoding.h"
+#include "model_tag.h"
+#include "object_datum.h"
+#include "object_tag_definitions.h"
+#include "object_regions.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
@@ -12,6 +17,23 @@
 #include "simulation_position_encoding.h"
 #include "bitstream_reading_and_writing.h"
 #include "bitstream_vectors.h"
+
+enum { _vitality_body_depleted_bit = 2 };
+
+// Clamp to the ranges in simulation_object_write_update before comparing with the saved state.
+#define k_maximum_object_scale 10.f
+#define k_maximum_body_vitality 1.f
+#define k_minimum_body_vitality -1.f
+#define k_maximum_shield_vitality 3.f
+#define k_linear_speed_limit 350.f
+#define k_linear_speed_limit_squared 122500.f
+#define k_angular_speed_limit 30.f
+#define k_angular_speed_limit_squared 900.f
+
+// One step in each transmitted range.
+#define k_scale_step 0.07874015718698502f
+#define k_body_vitality_step 0.007874015718698502f
+#define k_shield_vitality_step 0.011811023578047752f
 
 /* Position, axis and velocity components count as equal when they differ by less than this. */
 #define k_real_epsilon 0.0001f
@@ -28,66 +50,26 @@ struct s_position_bounds
 	real z_max;
 };
 
-/* The object fields that are compared, under the names they have in s_object_state. selector_a and
-   selector_b count the ticks for which the vitality does not recharge. Bit 2 of vitality_status is set when
-   the object is dead. */
-struct s_object_replicated_fields_view
-{
-	dword tag_index;
-	byte unknown04[0x10];
-	long parent_index;
-	byte unknown18[0x4c];
-	point3f position;
-	vector3f forward;
-	vector3f up;
-	vector3f vector_a;
-	vector3f vector_b;
-	real scalar;
-	byte unknownac[0x3c];
-	word broken_constraint_mask;
-	word loosened_constraint_mask;
-	byte unknowne4[8];
-	real bounded_a;
-	real bounded_b;
-	byte unknownf4[0x10];
-	short selector_b;
-	short selector_a;
-	byte unknown108[2];
-	byte vitality_status;
-	byte unknown10b[0xd];
-	short regions_size;
-	short regions_offset;
-};
+CHECK_OFFSET(s_position_bounds, x_min, 0x34);
+CHECK_OFFSET(s_region_permutation_choice, damage_state, 1);
 
-/* child_tag_index identifies the model used by the object definition. */
-struct s_object_state_definition_view
-{
-	byte unknown00[0x38];
-	long child_tag_index;
-};
-
-/* The first damage entry of the model holds the constraint count at +0xe0. */
-struct s_model_constraint_info_view
-{
-	byte unknown00[0x60];
-	long count;
-	byte *entries;
-};
-
-#define OBJECT(index) (*(s_object_replicated_fields_view **)((byte *)g_object_headers->data + 8 + ((index) & 0xffff) * 12))
+// Keep the byte stride here. Indexing a header array changes the address calculation.
+#define REPLICATED_OBJECT(index) \
+	(*(s_object_common_datum **)((byte *)g_object_headers->data + (long)offsetof(s_object_header_datum, object) + \
+	((index) & 0xffff) * (long)sizeof(s_object_header_datum)))
 
 #define PIN_REAL(value, minimum, maximum) ((minimum) > (value) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
 // Shortens a vector that is longer than the limit to that length.
-static void scale_vector(vector3f *v, real limit_squared, real limit)
+static void scale_vector(vector3f *vector, real limit_squared, real limit)
 {
-	real length_squared = v->k * v->k + v->j * v->j + v->i * v->i;
+	real length_squared = vector->k * vector->k + vector->j * vector->j + vector->i * vector->i;
 	if (length_squared > limit_squared)
 	{
 		real scale = limit / (real)sqrt(length_squared);
-		v->i = v->i * scale;
-		v->j = v->j * scale;
-		v->k = v->k * scale;
+		vector->i = vector->i * scale;
+		vector->j = vector->j * scale;
+		vector->k = vector->k * scale;
 	}
 }
 
@@ -102,22 +84,23 @@ class c_object_type_definition;
 long simulation_object_collect_changes(long object_index, long flags, long state_pointer, c_object_type_definition const *definition)
 {
 	s_simulation_object_state *state = (s_simulation_object_state *)state_pointer;
-	s_object_replicated_fields_view *object = OBJECT(object_index);
+	s_object_common_datum *object = REPLICATED_OBJECT(object_index);
 	long changed = 0;
 
-	if (flags & 0x1)
+	if (flags & k_object_dead_flag)
 	{
-		bool value = (object->vitality_status >> 2) & 1;
-		if (state->dead != value)
+		bool body_depleted = (object->vitality_flags >> (long)_vitality_body_depleted_bit) & 1;
+		if (state->dead != body_depleted)
 		{
-			state->dead = value;
-			changed = 1;
+			state->dead = body_depleted;
+			changed = k_object_dead_flag;
 		}
 	}
 
+	// Attached objects inherit their position and axes from the parent.
 	if (object->parent_index == NONE)
 	{
-		if (flags & 0x2)
+		if (flags & k_object_position_flag)
 		{
 			s_position_bounds *bounds = (s_position_bounds *)g_loaded_level_section;
 			point3f position;
@@ -127,125 +110,128 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 			if (!(CLOSE(state->position.x, position.x) && CLOSE(state->position.y, position.y) && CLOSE(state->position.z, position.z)))
 			{
 				state->position = position;
-				changed |= 2;
+				changed |= (long)k_object_position_flag;
 			}
 		}
 
-		if (flags & 0x4)
+		if (flags & k_object_orientation_flag)
 		{
 			if (!(CLOSE(state->forward.i, object->forward.i) && CLOSE(state->forward.j, object->forward.j) && CLOSE(state->forward.k, object->forward.k)
 				&& CLOSE(state->up.i, object->up.i) && CLOSE(state->up.j, object->up.j) && CLOSE(state->up.k, object->up.k)))
 			{
 				state->forward = object->forward;
 				state->up = object->up;
-				changed |= 4;
+				changed |= (long)k_object_orientation_flag;
 			}
 		}
 	}
 
-	if (flags & 0x8)
+	if (flags & k_object_scale_flag)
 	{
-		real scalar = PIN_REAL(object->scalar, 0.f, 10.f);
-		if (state->scale != scalar)
+		real scale = PIN_REAL(object->scale, 0.f, k_maximum_object_scale);
+		if (state->scale != scale)
 		{
-			state->scale = scalar;
-			changed |= 8;
+			state->scale = scale;
+			changed |= (long)k_object_scale_flag;
 		}
 	}
 
-	if (flags & 0x10)
+	// Cap speed without changing the direction of either velocity.
+	if (flags & k_object_linear_velocity_flag)
 	{
-		vector3f vector = object->vector_a;
-		scale_vector(&vector, 122500.f, 350.f);
+		vector3f vector = object->linear_velocity;
+		scale_vector(&vector, k_linear_speed_limit_squared, k_linear_speed_limit);
 		if (!(CLOSE(state->linear_velocity.i, vector.i) && CLOSE(state->linear_velocity.j, vector.j) && CLOSE(state->linear_velocity.k, vector.k)))
 		{
 			state->linear_velocity = vector;
-			changed |= 0x10;
+			changed |= (long)k_object_linear_velocity_flag;
 		}
 	}
 
-	if (flags & 0x20)
+	if (flags & k_object_angular_velocity_flag)
 	{
-		vector3f vector = object->vector_b;
-		scale_vector(&vector, 900.f, 30.f);
+		vector3f vector = object->angular_velocity;
+		scale_vector(&vector, k_angular_speed_limit_squared, k_angular_speed_limit);
 		if (!(CLOSE(state->angular_velocity.i, vector.i) && CLOSE(state->angular_velocity.j, vector.j) && CLOSE(state->angular_velocity.k, vector.k)))
 		{
 			state->angular_velocity = vector;
-			changed |= 0x20;
+			changed |= (long)k_object_angular_velocity_flag;
 		}
 	}
 
-	if (flags & 0x40)
+	// A hit can delay recharge even if the transmitted vitality stays the same.
+	if (flags & k_object_body_vitality_flag)
 	{
-		real bounded = PIN_REAL(object->bounded_a, -1.f, 1.f);
-		bool selector = object->selector_a == 0;
-		if (state->body_vitality != bounded || state->body_recharge_enabled != selector)
+		real vitality = PIN_REAL(object->body_vitality, k_minimum_body_vitality, k_maximum_body_vitality);
+		bool can_recharge = object->body_stun_ticks == 0;
+		if (state->body_vitality != vitality || state->body_recharge_enabled != can_recharge)
 		{
-			state->body_vitality = bounded;
-			state->body_recharge_enabled = selector;
-			changed |= 0x40;
+			state->body_vitality = vitality;
+			state->body_recharge_enabled = can_recharge;
+			changed |= (long)k_object_body_vitality_flag;
 		}
 	}
 
-	if (flags & 0x80)
+	if (flags & k_object_shield_vitality_flag)
 	{
-		real bounded = PIN_REAL(object->bounded_b, 0.f, 3.f);
-		bool selector = object->selector_b == 0;
-		if (state->shield_vitality != bounded || state->shield_recharge_enabled != selector)
+		real vitality = PIN_REAL(object->shield_vitality, 0.f, k_maximum_shield_vitality);
+		bool can_recharge = object->shield_stun_ticks == 0;
+		if (state->shield_vitality != vitality || state->shield_recharge_enabled != can_recharge)
 		{
-			state->shield_vitality = bounded;
-			state->shield_recharge_enabled = selector;
-			changed |= 0x80;
+			state->shield_vitality = vitality;
+			state->shield_recharge_enabled = can_recharge;
+			changed |= (long)k_object_shield_vitality_flag;
 		}
 	}
 
-	if (flags & 0x100)
+	if (flags & k_object_regions_flag)
 	{
-		s_object_replicated_fields_view *current = OBJECT(object_index);
+		s_object_common_datum *current = REPLICATED_OBJECT(object_index);
 		// The volatile read of the region offset matches the original's code.
-		signed char *entry = (signed char *)current + *(short volatile *)&current->regions_offset;
-		long count = current->regions_size / 10;
+		signed char *entry = (signed char *)current + *(short volatile *)&current->region_permutations_offset;
+		long count = current->region_permutations_size / (long)k_region_permutation_bytes;
 		if (state->region_count == count && count > 0)
 		{
-			byte *bytes = state->region_states;
-			// Skip two bytes per region, then compare the second byte of each eight-byte record.
-			entry += count * 2 + 1;
+			byte *saved_damage = state->region_states;
+			// The current and saved permutation arrays precede the per-region damage states.
+			entry += count * (long)k_region_permutation_array_count + (long)offsetof(s_region_permutation_choice, damage_state);
 			for (long n = count; n > 0; n--)
 			{
-				if (*bytes != *entry)
+				if (*saved_damage != *entry)
 				{
-					*bytes = *entry;
-					changed |= 0x100;
+					*saved_damage = *entry;
+					changed |= (long)k_object_regions_flag;
 				}
-				entry += 8;
-				bytes++;
+				entry += (long)sizeof(s_region_permutation_choice);
+				saved_damage++;
 			}
 		}
 	}
 
-	if (flags & 0x200)
+	// The first damage entry in the model sets the width of both constraint masks.
+	if (flags & k_object_constraints_flag)
 	{
-		s_object_state_definition_view *definition = (s_object_state_definition_view *)g_tag_instances[object->tag_index & 0xffff].bytes;
-		long value = 0;
-		if (definition->child_tag_index != NONE)
+		s_object_definition *object_definition = (s_object_definition *)g_tag_instances[*(dword *)&object->definition_index & 0xffff].bytes;
+		long joint_count = 0;
+		if (object_definition->model_tag_index != NONE)
 		{
-			s_model_constraint_info_view *child = (s_model_constraint_info_view *)g_tag_instances[definition->child_tag_index & 0xffff].bytes;
-			if (child->count > 0)
+			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[object_definition->model_tag_index & 0xffff].bytes;
+			if (model->damage_info_count > 0)
 			{
-				value = *(long *)(child->entries + 0xe0);
+				joint_count = model->damage_info->joint_count;
 			}
 		}
 
-		if (state->joint_count == value)
+		if (state->joint_count == joint_count)
 		{
-			word state_words = state->broken_constraint_mask;
-			word object_words = object->broken_constraint_mask;
-			if (state_words != object_words || state->loosened_constraint_mask != object->loosened_constraint_mask)
+			word saved_breaks = state->broken_constraint_mask;
+			word current_breaks = *(word *)&object->broken_constraint_mask;
+			if (saved_breaks != current_breaks || state->loosened_constraint_mask != *(word *)&object->loosened_constraint_mask)
 			{
 				// A difference counts even if the saved masks already include every broken or loose constraint.
-				state->broken_constraint_mask = object_words | state_words;
-				state->loosened_constraint_mask |= object->loosened_constraint_mask;
-				changed |= 0x200;
+				state->broken_constraint_mask = current_breaks | saved_breaks;
+				state->loosened_constraint_mask |= *(word *)&object->loosened_constraint_mask;
+				changed |= (long)k_object_constraints_flag;
 			}
 		}
 	}
@@ -253,38 +239,41 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	return changed;
 }
 
-// Compares motion, scale and vitality at transmission precision. Even after a mismatch, both states
-// lose all these values and the smoothed motion (0x28 bytes at +0x68). Flags, regions and constraints
-// are neither compared nor cleared.
+// Compare motion, scale and vitality at transmission precision. Both copies lose these fields and
+// the smoothing block even after a mismatch. Flags, regions and constraints remain for the caller.
 // @retail 0xa7180
-bool simulation_object_states_match(long state_a, long state_b, c_object_type_definition const *definition)
+bool simulation_object_states_match(long first_address, long second_address, c_object_type_definition const *definition)
 {
-    s_simulation_object_state *a = (s_simulation_object_state *)state_a;
-    s_simulation_object_state *b = (s_simulation_object_state *)state_b;
-    bool result = simulation_positions_close(16, (real const *)&a->position, (real const *)&b->position);
-    b->position = *g_real_math_origin3d;
-    a->position = b->position;
-    result = result && forward_and_up_match(&a->forward, &a->up, &b->forward, &b->up);
-    b->forward = *g_real_math_zero_vector3d;
-    a->forward = *g_real_math_zero_vector3d;
-    b->up = *g_real_math_zero_vector3d;
-    a->up = *g_real_math_zero_vector3d;
-    result = result && fabs(b->scale - a->scale) < 0.07874015718698502f;
-    b->scale = 0.0f;
-    a->scale = 0.0f;
-    result = result && vectors_match_when_encoded(&a->linear_velocity, &b->linear_velocity, 0.03f, 350.0f, 10);
-    b->linear_velocity = *g_real_math_zero_vector3d;
-    a->linear_velocity = *g_real_math_zero_vector3d;
-    result = result && vectors_match_when_encoded(&a->angular_velocity, &b->angular_velocity, 0.03f, 30.0f, 8);
-    b->angular_velocity = *g_real_math_zero_vector3d;
-    a->angular_velocity = *g_real_math_zero_vector3d;
-    result = result && fabs(b->body_vitality - a->body_vitality) < 0.007874015718698502f;
-    b->body_vitality = 0.0f;
-    a->body_vitality = 0.0f;
-    result = result && fabs(b->shield_vitality - a->shield_vitality) < 0.011811023578047752f;
-    b->shield_vitality = 0.0f;
-    a->shield_vitality = 0.0f;
-    memset((byte *)a + 0x68, 0, 0x28);
-    memset((byte *)b + 0x68, 0, 0x28);
-    return result;
+	s_entity_data *first = (s_entity_data *)first_address;
+	s_entity_data *second = (s_entity_data *)second_address;
+	bool result = simulation_positions_close(k_motion_position_bits, (real const *)&first->position, (real const *)&second->position);
+	second->position = *g_real_math_origin3d;
+	first->position = second->position;
+	result = result && forward_and_up_match(&first->forward, &first->up, &second->forward, &second->up);
+	second->forward = *g_real_math_zero_vector3d;
+	first->forward = *g_real_math_zero_vector3d;
+	second->up = *g_real_math_zero_vector3d;
+	first->up = *g_real_math_zero_vector3d;
+	result = result && fabs(second->scale - first->scale) < k_scale_step;
+	second->scale = 0.0f;
+	first->scale = 0.0f;
+
+	result = result && vectors_match_when_encoded(&first->linear_velocity, &second->linear_velocity,
+		k_motion_minimum_speed, k_motion_maximum_speed, k_linear_speed_bits);
+	second->linear_velocity = *g_real_math_zero_vector3d;
+	first->linear_velocity = *g_real_math_zero_vector3d;
+	result = result && vectors_match_when_encoded(&first->angular_velocity, &second->angular_velocity,
+		k_motion_minimum_speed, k_motion_maximum_angular_speed, k_angular_speed_bits);
+	second->angular_velocity = *g_real_math_zero_vector3d;
+	first->angular_velocity = *g_real_math_zero_vector3d;
+
+	result = result && fabs(second->body_vitality - first->body_vitality) < k_body_vitality_step;
+	second->body_vitality = 0.0f;
+	first->body_vitality = 0.0f;
+	result = result && fabs(second->shield_vitality - first->shield_vitality) < k_shield_vitality_step;
+	second->shield_vitality = 0.0f;
+	first->shield_vitality = 0.0f;
+	memset(first->block, 0, sizeof(first->block));
+	memset(second->block, 0, sizeof(second->block));
+	return result;
 }

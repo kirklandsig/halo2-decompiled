@@ -16,6 +16,8 @@
 #include "map_tags_and_load_progress.h"
 #include "resource_requests.h"
 
+#define k_structure_bsp_reference_size 0x44
+
 struct s_structure_bsp_reference;
 struct s_bsp3d;
 
@@ -24,69 +26,76 @@ struct s_bsp3d;
 // @retail 0x11c1b0 standard
 bool __stdcall structure_change(short bsp_index, bool unload_previous)
 {
-    short requested_index = bsp_index;
-    bsp_index = g_current_game->active_bsp_index;
-    short previous_index = bsp_index;
-    bool result = false;
-    if (requested_index == NONE || (requested_index >= 0 && requested_index < g_scenario->structure_count))
-    {
-        if (g_scenario_loaded_structure == requested_index && previous_index == requested_index)
-            return true;
-        for (dword subsystem_index = 0; subsystem_index < 68; subsystem_index++)
-        {
-            if (g_game_subsystem_callback_table[subsystem_index].before_bsp_change)
-                g_game_subsystem_callback_table[subsystem_index].before_bsp_change(requested_index);
-        }
-        if (previous_index != NONE && previous_index != requested_index)
-        {
-            game_bsp_end();
-            bsp_index = g_current_game->active_bsp_index;
-        }
-        if (g_scenario_loaded_structure != NONE && g_scenario_loaded_structure != requested_index)
-        {
-            if (unload_previous)
-            {
-                cache_files_unload_structure_bsp((s_structure_bsp_reference *)(g_scenario->structures + g_scenario_loaded_structure * 0x44));
-            }
-            g_scenario_loaded_structure = NONE;
-            g_loaded_level_section = NULL;
-            g_level_baked_lighting = NULL;
-            g_structure_collision_bsp = NULL;
-            g_structure_bsp3d = NULL;
-        }
-        bool loaded = true;
-        if (g_scenario_loaded_structure != requested_index)
-        {
-            byte *reference = g_scenario->structures + requested_index * 0x44;
-            g_loaded_level_section = NULL;
-            g_level_baked_lighting = NULL;
-            g_structure_collision_bsp = NULL;
-            g_structure_bsp3d = NULL;
-            g_scenario_loaded_structure = requested_index;
-            if (cache_files_load_structure_bsp((s_structure_bsp_reference *)reference))
-            {
-                structure_bsp_build_instance_shapes(*(long *)(reference + 0x14));
-                long lightmap_index = *(long *)(reference + 0x1c);
-                if (lightmap_index != NONE)
-                    g_level_baked_lighting = (s_lightmap_tag_view *)g_tag_instances[lightmap_index & 0xffff].bytes;
-                else
-                    g_level_baked_lighting = NULL;
-                g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances[*(long *)(reference + 0x14) & 0xffff].bytes;
-                g_structure_collision_bsp = *(s_collision_surface_list **)((byte *)g_loaded_level_section + 0x18);
-                g_structure_bsp3d = (s_bsp3d *)g_structure_collision_bsp;
-            }
-            else
-            {
-                g_scenario_loaded_structure = NONE;
-                loaded = false;
-                goto finish_change;
-            }
-        }
-        if (bsp_index != requested_index)
-            game_bsp_begin();
-    finish_change:
-        g_main_time_last_frame_vblank_count = g_counters_storage.current;
-        result = loaded;
-    }
-    return result;
+	short requested_index = bsp_index;
+	bsp_index = g_current_game->active_bsp_index;
+	short previous_index = bsp_index;
+	bool result = false;
+	if (requested_index == NONE || (requested_index >= 0 && requested_index < g_scenario->structure_count))
+	{
+		if (g_scenario_loaded_structure == requested_index && previous_index == requested_index)
+			return true;
+
+		/* Notify subsystems of the pending switch and leave the active BSP. */
+		for (dword subsystem_index = 0; subsystem_index < k_game_subsystem_count; subsystem_index++)
+		{
+			if (g_game_subsystem_callback_table[subsystem_index].before_bsp_change)
+				g_game_subsystem_callback_table[subsystem_index].before_bsp_change(requested_index);
+		}
+		if (previous_index != NONE && previous_index != requested_index)
+		{
+			game_bsp_end();
+			bsp_index = g_current_game->active_bsp_index;
+		}
+
+		/* Clear and optionally unload the previously loaded structure BSP. */
+		if (g_scenario_loaded_structure != NONE && g_scenario_loaded_structure != requested_index)
+		{
+			if (unload_previous)
+			{
+				cache_files_unload_structure_bsp((s_structure_bsp_reference *)(g_scenario->structures + g_scenario_loaded_structure * k_structure_bsp_reference_size));
+			}
+			g_scenario_loaded_structure = NONE;
+			g_loaded_level_section = NULL;
+			g_level_baked_lighting = NULL;
+			g_structure_collision_bsp = NULL;
+			g_structure_bsp3d = NULL;
+		}
+
+		/* Load the requested structure BSP and bind its lightmap and collision data. */
+		bool loaded = true;
+		if (g_scenario_loaded_structure != requested_index)
+		{
+			byte *reference = g_scenario->structures + requested_index * k_structure_bsp_reference_size;
+			g_loaded_level_section = NULL;
+			g_level_baked_lighting = NULL;
+			g_structure_collision_bsp = NULL;
+			g_structure_bsp3d = NULL;
+			g_scenario_loaded_structure = requested_index;
+			if (cache_files_load_structure_bsp((s_structure_bsp_reference *)reference))
+			{
+				structure_bsp_build_instance_shapes(*(long *)(reference + 0x14));
+				long lightmap_index = *(long *)(reference + 0x1c);
+				if (lightmap_index != NONE)
+					g_level_baked_lighting = (s_lightmap_tag_view *)g_tag_instances[lightmap_index & 0xffff].bytes;
+				else
+					g_level_baked_lighting = NULL;
+				g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances[*(long *)(reference + 0x14) & 0xffff].bytes;
+				g_structure_collision_bsp = *(s_collision_surface_list **)((byte *)g_loaded_level_section + 0x18);
+				g_structure_bsp3d = (s_bsp3d *)g_structure_collision_bsp;
+			}
+			else
+			{
+				g_scenario_loaded_structure = NONE;
+				loaded = false;
+				goto finish_change;
+			}
+		}
+
+		if (bsp_index != requested_index)
+			game_bsp_begin();
+	finish_change:
+		g_main_time_last_frame_vblank_count = g_counters_storage.current;
+		result = loaded;
+	}
+	return result;
 }

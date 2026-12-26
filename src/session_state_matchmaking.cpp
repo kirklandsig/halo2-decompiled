@@ -14,87 +14,111 @@
 #include "matchmaking_gather.h"
 #include "network_session_leave_query.h"
 
-/* Losing the party returns the manager to state 0. Mode 3 runs the current matchmaking step.
-   Mode 2 marks a successful search or hosting attempt. Other modes return the party to the lobby.
-   A true result asks the manager to run another step immediately. */
+/* Runs the step of the party's current mode. Losing the party returns the manager to the state without a
+   session. Once the status is anything but running, the party returns to the lobby, unless a match has
+   started. A true result asks the manager to run another step immediately. */
 // @retail 0x706f0
 bool c_session_state_matchmaking::update()
 {
 	bool update_again = false;
 	s_session_owner *session_owner = owner;
-	c_network_game_session *party = session_owner->session_a;
-	c_network_game_session *match = session_owner->session_b;
-	long party_phase = party->state;
-	if (!party_phase || network_session_has_begun_leaving(party))
+	c_network_game_session *party = session_owner->party_session;
+	c_network_game_session *match = session_owner->match_session;
+	long phase = party->state;
+	if (!phase || network_session_has_begun_leaving(party))
 	{
-		session_owner_request_state(session_owner, 0, 0, 0);
-		mode = 1;
+		session_owner_request_state(session_owner, _session_manager_state_none, 0, 0);
+		status = _matchmaking_status_inactive;
 		goto local_done;
 	}
+
+	/* The host of the party sets up the search and watches for what ends it. */
 	if (party->is_session_host())
 	{
-		/* Mode 19 ends matchmaking if this machine becomes host after entering as a peer. */
-		if (mode == 3 && !was_host_on_enter)
-			mode = 19;
-		/* The first byte of search_parameters records whether setup succeeded. */
-		if (mode == 3 && !*(bool *)((byte *)this + 0x14))
+		if (status == _matchmaking_status_running && !was_host_on_enter)
+			status = _matchmaking_status_party_host_changed;
+		if (status == _matchmaking_status_running && !is_setup_done)
 			matchmaking_setup_search(this);
-		if (mode == 3)
+		if (status == _matchmaking_status_running)
 			matchmaking_update_player_levels(this);
-		if (mode == 3 && match->state > 2 && match->state <= 8)
+		if (status == _matchmaking_status_running && SESSION_STATE_IS_LIVE(match->state))
 		{
 			/* A failed map copy in the match ends the search only if that machine belongs to this party. */
 			for (long member_index = 0; member_index < match->member_count; member_index++)
 			{
-				if (match->members[member_index].map_status == 1 &&
+				if (match->members[member_index].properties.map_load_status == _map_load_status_failed &&
 					network_session_find_member(party,
 						(const s_session_member_identity *)&match->members[member_index]) != NONE)
-					mode = 5;
+					status = _matchmaking_status_map_copy_failed;
 			}
 		}
-		if (mode == 3)
+		if (status == _matchmaking_status_running)
 		{
 			long hopper_index = NONE;
-			if (party->state > 2 && party->state <= 8)
+			if (SESSION_STATE_IS_LIVE(party->state))
 				hopper_index = party->matchmaking_list_index;
 			if (network_session_check_hopper_eligibility(party, hopper_index))
-				mode = 7;
+				status = _matchmaking_status_not_eligible;
 		}
-		if (mode == 3)
+		if (status == _matchmaking_status_running)
 			matchmaking_check_stop_request(this);
 	}
+
+	/* The step of the party's mode. */
 	if (is_search_active)
 		session_search_update((s_session_search *)&is_search_active);
 	matchmaking_update_round_registration(this);
-	if (mode == 3)
+	if (status == _matchmaking_status_running)
 	{
 		switch (party->session_mode)
 		{
-		case 6: update_again = matchmaking_update_role_choice(this); break;
-		case 7: update_again = matchmaking_update_search(this); break;
-		case 8: update_again = matchmaking_update_joining(this); break;
-		case 9: update_again = matchmaking_update_party_transfer(this); break;
-		case 13: update_again = matchmaking_update_joined_wait(this); break;
-		case 10: update_again = matchmaking_update_hosting(this); break;
-		case 11: update_again = matchmaking_update_gathering(this); break;
-		case 12: update_again = matchmaking_update_match_start(this); break;
-		default: mode = 1; break;
+		case _network_session_mode_matchmaking_role_choice:
+			update_again = matchmaking_update_role_choice(this);
+			break;
+		case _network_session_mode_matchmaking_search:
+			update_again = matchmaking_update_search(this);
+			break;
+		case _network_session_mode_matchmaking_joining:
+			update_again = matchmaking_update_joining(this);
+			break;
+		case _network_session_mode_matchmaking_party_transfer:
+			update_again = matchmaking_update_party_transfer(this);
+			break;
+		case _network_session_mode_matchmaking_joined_wait:
+			update_again = matchmaking_update_joined_wait(this);
+			break;
+		case _network_session_mode_matchmaking_hosting:
+			update_again = matchmaking_update_hosting(this);
+			break;
+		case _network_session_mode_matchmaking_gathering:
+			update_again = matchmaking_update_gathering(this);
+			break;
+		case _network_session_mode_matchmaking_match_start:
+			update_again = matchmaking_update_match_start(this);
+			break;
+		default:
+			status = _matchmaking_status_inactive;
+			break;
 		}
 	}
-	/* The step can change the party type. The search stays open while searching, joining,
-	   transferring the party or waiting after joining. */
-	party_phase = party->session_mode;
-	if (party_phase != 7 && party_phase != 8 && party_phase != 9 && party_phase != 13 && is_search_active)
+
+	/* The step can change the party's mode. The search stays open while the party can still come back to it. */
+	phase = party->session_mode;
+	if (phase != _network_session_mode_matchmaking_search && phase != _network_session_mode_matchmaking_joining &&
+		phase != _network_session_mode_matchmaking_party_transfer &&
+		phase != _network_session_mode_matchmaking_joined_wait && is_search_active)
 		session_search_stop(&is_search_active);
-	if (mode != 3 && mode != 2)
+
+	/* Matchmaking has ended without a match: back to the lobby. */
+	if (status != _matchmaking_status_running && status != _matchmaking_status_match_started)
 	{
 		if (party->is_session_host())
-			network_session_set_mode(party, 1);
-		session_owner_request_state(session_owner, 1, 0, 0);
+			network_session_set_mode(party, _network_session_mode_lobby);
+		session_owner_request_state(session_owner, _session_manager_state_pre_game, 0, 0);
 		update_again = true;
 	}
 	if (party->is_session_host())
-		network_session_host_set_lobby_status_code(party, mode);
+		network_session_host_set_lobby_status_code(party, status);
 local_done:
 	return update_again;
 }

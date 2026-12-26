@@ -5,6 +5,31 @@
 #include <xmmintrin.h>
 #include "havok_referenced_objects.h"
 
+#define k_havok_hull_face_edge_count 3
+
+enum
+{
+	k_havok_tetrahedron_face_count = 4,
+	k_havok_tetrahedron_edge_count = 12
+};
+
+enum
+{
+	_havok_hull_face_mark_unvisited = 0
+};
+
+enum
+{
+	_havok_hull_result_ok = 0,
+	_havok_hull_result_failed = 2
+};
+
+enum
+{
+	k_shuffle_yyyy = 0x55,
+	k_shuffle_zzzz = 0xaa
+};
+
 struct s_havok_hull_half_edge;
 struct s_havok_penetration_hull_face;
 
@@ -28,7 +53,7 @@ struct s_havok_penetration_hull_face
 {
 	__m128 normal;
 	float distance;
-	s_havok_hull_half_edge edges[3];
+	s_havok_hull_half_edge edges[k_havok_hull_face_edge_count];
 	char mark;
 
 	void havok_hull_compute_face_plane();
@@ -49,21 +74,20 @@ struct s_havok_tetrahedron_edge_layout
 	long twin_edge_offset;
 };
 
-// Vertices occupy 0x20 bytes, faces 0x50 bytes and edges 0x10 bytes.
-static s_havok_tetrahedron_edge_layout const g_havok_tetrahedron_edges[12] =
+static s_havok_tetrahedron_edge_layout const g_havok_tetrahedron_edges[k_havok_tetrahedron_edge_count] =
 {
-	{0 * 0x20, 2 * 0x50, 2 * 0x10},
-	{2 * 0x20, 3 * 0x50, 0 * 0x10},
-	{1 * 0x20, 1 * 0x50, 0 * 0x10},
-	{0 * 0x20, 0 * 0x50, 2 * 0x10},
-	{1 * 0x20, 3 * 0x50, 2 * 0x10},
-	{3 * 0x20, 2 * 0x50, 0 * 0x10},
-	{0 * 0x20, 1 * 0x50, 2 * 0x10},
-	{3 * 0x20, 3 * 0x50, 1 * 0x10},
-	{2 * 0x20, 0 * 0x50, 0 * 0x10},
-	{1 * 0x20, 0 * 0x50, 1 * 0x10},
-	{2 * 0x20, 2 * 0x50, 1 * 0x10},
-	{3 * 0x20, 1 * 0x50, 1 * 0x10},
+	{0 * (long)sizeof(s_havok_hull_fan_vertex), 2 * (long)sizeof(s_havok_penetration_hull_face), 2 * (long)sizeof(s_havok_hull_half_edge)},
+	{2 * (long)sizeof(s_havok_hull_fan_vertex), 3 * (long)sizeof(s_havok_penetration_hull_face), 0 * (long)sizeof(s_havok_hull_half_edge)},
+	{1 * (long)sizeof(s_havok_hull_fan_vertex), 1 * (long)sizeof(s_havok_penetration_hull_face), 0 * (long)sizeof(s_havok_hull_half_edge)},
+	{0 * (long)sizeof(s_havok_hull_fan_vertex), 0 * (long)sizeof(s_havok_penetration_hull_face), 2 * (long)sizeof(s_havok_hull_half_edge)},
+	{1 * (long)sizeof(s_havok_hull_fan_vertex), 3 * (long)sizeof(s_havok_penetration_hull_face), 2 * (long)sizeof(s_havok_hull_half_edge)},
+	{3 * (long)sizeof(s_havok_hull_fan_vertex), 2 * (long)sizeof(s_havok_penetration_hull_face), 0 * (long)sizeof(s_havok_hull_half_edge)},
+	{0 * (long)sizeof(s_havok_hull_fan_vertex), 1 * (long)sizeof(s_havok_penetration_hull_face), 2 * (long)sizeof(s_havok_hull_half_edge)},
+	{3 * (long)sizeof(s_havok_hull_fan_vertex), 3 * (long)sizeof(s_havok_penetration_hull_face), 1 * (long)sizeof(s_havok_hull_half_edge)},
+	{2 * (long)sizeof(s_havok_hull_fan_vertex), 0 * (long)sizeof(s_havok_penetration_hull_face), 0 * (long)sizeof(s_havok_hull_half_edge)},
+	{1 * (long)sizeof(s_havok_hull_fan_vertex), 0 * (long)sizeof(s_havok_penetration_hull_face), 1 * (long)sizeof(s_havok_hull_half_edge)},
+	{2 * (long)sizeof(s_havok_hull_fan_vertex), 2 * (long)sizeof(s_havok_penetration_hull_face), 1 * (long)sizeof(s_havok_hull_half_edge)},
+	{3 * (long)sizeof(s_havok_hull_fan_vertex), 1 * (long)sizeof(s_havok_penetration_hull_face), 1 * (long)sizeof(s_havok_hull_half_edge)},
 };
 
 class c_havok_penetration_hull
@@ -88,17 +112,17 @@ public:
 };
 
 // Each triangle shares its base with a horizon edge and its sides with the adjacent triangles.
-// The function returns 2 if an edge is missing or the walk fails to close at the starting edge.
+// The function fails if an edge is missing or the walk fails to close at the starting edge.
 // @retail 0x30ac50
 int c_havok_penetration_hull::havok_hull_link_horizon_fan(s_havok_hull_fan_faces const *new_faces, void const *unused, s_havok_hull_half_edge *horizon, s_havok_hull_fan_vertex const *const *apex)
 {
-	int result = 0;
+	int result = _havok_hull_result_ok;
 	s_havok_hull_half_edge *edge = horizon;
 	for (int i = 0; i < new_faces->count; i++)
 	{
 		if (edge == 0)
 		{
-			result = 2;
+			result = _havok_hull_result_failed;
 			break;
 		}
 		s_havok_penetration_hull_face *face = new_faces->faces[i];
@@ -122,7 +146,7 @@ int c_havok_penetration_hull::havok_hull_link_horizon_fan(s_havok_hull_fan_faces
 		next_vertex->horizon_edge = 0;
 	}
 	clear_marks();
-	return horizon != edge ? 2 : result;
+	return horizon != edge ? _havok_hull_result_failed : result;
 }
 
 // If the first vertex lies in front of the opposite face, swap the first two vertices
@@ -134,14 +158,14 @@ void c_havok_penetration_hull::havok_hull_build_initial_tetrahedron()
 	// The loop recomputes its end through these references to match the original's code.
 	s_havok_penetration_hull_face *const &base = faces;
 	int &count = face_count;
-	face_count = 4;
+	face_count = k_havok_tetrahedron_face_count;
 	s_havok_tetrahedron_edge_layout const *entry = g_havok_tetrahedron_edges;
 	for (s_havok_penetration_hull_face *face = first_face; face != base + count; face++)
 	{
-		s_havok_hull_half_edge *const last = face->edges + 3;
+		s_havok_hull_half_edge *const last = face->edges + k_havok_hull_face_edge_count;
 		face->edges[0].next = &face->edges[1];
 		face->edges[1].next = &face->edges[2];
-		face->mark = 0;
+		face->mark = _havok_hull_face_mark_unvisited;
 		face->edges[2].next = &face->edges[0];
 		for (s_havok_hull_half_edge *edge = face->edges; edge < last; edge++, entry++)
 		{
@@ -155,7 +179,7 @@ void c_havok_penetration_hull::havok_hull_build_initial_tetrahedron()
 	s_havok_penetration_hull_face *tetrahedron = faces;
 	__m128 const offset = _mm_mul_ps(_mm_sub_ps(corners[0].position, corners[1].position), tetrahedron[3].normal);
 	float side;
-	_mm_store_ss(&side, _mm_add_ss(_mm_shuffle_ps(offset, offset, 0xaa), _mm_add_ss(_mm_shuffle_ps(offset, offset, 0x55), offset)));
+	_mm_store_ss(&side, _mm_add_ss(_mm_shuffle_ps(offset, offset, k_shuffle_zzzz), _mm_add_ss(_mm_shuffle_ps(offset, offset, k_shuffle_yyyy), offset)));
 	if (side > 0.0f)
 	{
 		tetrahedron[2].edges[0].vertex = &corners[1];
@@ -167,7 +191,7 @@ void c_havok_penetration_hull::havok_hull_build_initial_tetrahedron()
 		tetrahedron[0].edges[2].vertex = first_vertex;
 	}
 	s_havok_penetration_hull_face *face = faces;
-	for (int count = 4; count != 0; count--)
+	for (int remaining = k_havok_tetrahedron_face_count; remaining != 0; remaining--)
 	{
 		face->havok_hull_compute_face_plane();
 		face++;

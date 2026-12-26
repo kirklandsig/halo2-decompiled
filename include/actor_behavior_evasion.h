@@ -6,6 +6,20 @@
 #define ACTOR_BEHAVIOR_EVASION_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
+
+#define k_hazard_reaction_margin 3.0f
+
+// The first four fields govern a sideways evade. A dive can lead directly into retreat.
+struct s_character_evade_settings
+{
+	real minimum_pressure;
+	real cooldown_time;
+	real evade_chance;
+	real proximity_threshold;
+	real retreat_chance;
+};
+CHECK_OFFSET(s_character_evade_settings, retreat_chance, 0x10);
 
 struct point2f;
 struct s_slot_handler_1;
@@ -14,9 +28,9 @@ struct s_slot_handler_2;
 
 /* Tests the hazard's next 1.5 seconds against the actor and its destination. */
 void __fastcall actor_check_threat_path(
-	long actor_index, real distance, bool *near_point, bool *near_actor, bool *near_segment);
+	long actor_index, real extra_clearance, bool *near_point, bool *near_actor, bool *near_segment);
 
-/* Tests left (0), right (1), forward (2), back (3) or either side (4) for clearance. */
+// Test clearance in the requested direction and choose a playable dive or evade.
 bool __fastcall actor_try_dive_animation(
 	long actor_index, point2f const *heading, short side, real distance, real vertical_distance);
 

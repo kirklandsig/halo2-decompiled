@@ -4,18 +4,18 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "matrix_products.h"
-#include "object_queries.h"
-#include "slot_handler.h"
-#include "vector_magnitudes.h"
-#include <math.h>
-#include <new>
 #include "swarm_spawn_transform.h"
 #include "quaternion_and_segment_math.h"
 #include "object_nodes_access.h"
-
 #include "actor_lifecycle.h"
 
-// Turns a direction by the rotation of a matrix, and scales it too.
+enum
+{
+	k_swarm_spawn_use_angles_flag = 4,
+	k_single_creature_count = 1
+};
+
+// Apply the node scale and rotation in the same order as the point, omitting translation.
 __forceinline void swarm_transform_spawn_direction(transform4x3f const *matrix, vector3f const *direction, vector3f *result)
 {
 	real x = direction->i;
@@ -32,11 +32,10 @@ __forceinline void swarm_transform_spawn_direction(transform4x3f const *matrix, 
 	result->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
-// Fills the placement of a single creature that faces the forward direction of matrix (spawn_flags 4). matrix
-// is relative to a node of the object, or to the world if there is no object. Returns false, with the
-// placement untouched, if the object has no such node.
+// Convert the effect to world space before building the placement. An invalid node leaves it untouched.
 // @retail 0x2907d0
-bool swarm_build_spawn_placement(long source_object_index, short node_index, transform4x3f const *matrix, s_actor_spawn_placement *placement)
+bool swarm_build_spawn_placement(long source_object_index, short node_index, transform4x3f const *matrix,
+	s_actor_spawn_placement *placement)
 {
 	bool result = true;
 	point3f world_position = *g_real_math_origin3d;
@@ -63,12 +62,13 @@ bool swarm_build_spawn_placement(long source_object_index, short node_index, tra
 	}
 	if (result)
 	{
+		// The caller supplies raw storage. Run the constructor in place only after the node check.
 		placement->s_actor_spawn_placement::s_actor_spawn_placement();
 		placement->position = world_position;
 		placement->output_index = NONE;
 		vector3f_get_yaw_and_pitch(&placement->facing_angles, &world_direction);
-		placement->spawn_flags = 4;
-		placement->creature_count = 1;
+		placement->spawn_flags = k_swarm_spawn_use_angles_flag;
+		placement->creature_count = k_single_creature_count;
 	}
 	return result;
 }

@@ -355,6 +355,17 @@ def data_remove(ddir):
     shutil.rmtree(ddir, ignore_errors=True)
 
 
+def source_enum(text, name):
+    """The values of an enumeration in the game's source, by name; each is one more than the one before or a plain number."""
+    body = re.sub(r"/\*.*?\*/", "", re.search(r"enum %s\s*\{(.*?)\};" % name, text, re.S).group(1), flags=re.S)
+    values, value = {}, -1
+    for member in filter(None, (part.strip() for part in body.split(","))):
+        member, _, given = member.partition(" = ")
+        value = int(given, 0) if given else value + 1
+        values[member] = value
+    return values
+
+
 def data_names_agree(source):
     """What data_folder.c says of the game that the game's source says too: the build, the largest file of each type of map,
     the header's places, the fonts' version, and when the game gives a map up. [what differs]."""
@@ -368,14 +379,19 @@ def data_names_agree(source):
     if not builds or builds.group(1) != "1" or "g_game_state_build_version" not in builds.group(2) or not build or not said or \
             said.group(1) != build.group(1) or DATA_BUILD.decode() != build.group(1):
         wrong.append("the builds the game loads")
-    sizes = dict((int(k), int(v, 16)) for k, v in re.findall(r"case (\d+):\s*result = (0x[0-9a-f]+);",
-                                                             text("src/cache_file_size_limits.cpp")))
+    header = text("include/map_tags_and_load_progress.h")
+    types = source_enum(text("include/map_types.h"), "e_map_type")
+    limits = {k: int(v) * 0x100000 for k, v in re.findall(r"(k_maximum_\w+_map_size) = (\d+) \* 0x100000",
+                                                          text("include/cache_file_size_limits.h"))}
+    sizes = {types[k]: limits[v] for k, v in re.findall(r"case (_map_type_\w+):\s*result = (\w+);",
+                                                        text("src/cache_file_size_limits.cpp"))}
     said = re.search(r"largest\[\] = \{([^}]*)\}", ours)
     if not sizes or not said or [int(x, 16) for x in said.group(1).split(",")] != [sizes[k] for k in sorted(sizes)] or \
             sorted(sizes) != list(range(len(sizes))):
         wrong.append("the largest file of each type of map")
     verify = text("src/map_tags_and_load_progress.cpp")
-    if "bool cache_header_verify(" not in verify or "header->version == 8)" not in verify or \
+    if "bool cache_header_verify(" not in verify or "header->version == k_cache_header_version)" not in verify or \
+            "k_cache_header_version = 8 " not in header or \
             "cache_header_verify" not in ours or "MAP_VERSION = 8," not in ours:
         wrong.append("the header's check")
     if "k_font_header_version 0xf0000001" not in text("src/font_loading.cpp") or \
@@ -385,16 +401,20 @@ def data_names_agree(source):
     view = text("include/cache_copy_globals.h")
     places = [re.search(r"\b%s = (0x[0-9a-f]+)" % name, ours) for name in ("NEEDS_PLACE", "MADE_PLACE", "NEEDED_PLACE")]
     needs, made, times = [int(m.group(1), 16) if m else 0 for m in places]
-    slots = re.findall(r"case (\d):\s*result = (\d);", text("src/cache_file_slots.cpp").split("cache_file_from_type")[0])
+    copies = text("src/cache_file_slots.cpp")
+    slot = source_enum(text("include/cache_file_slots.h"), "e_cache_file_slot")
+    shared = source_enum(text("include/cache_file_slots.h"), "e_map_dependency")
+    slots = [(shared[k], slot[v]) for k, v in re.findall(r"case (_map_dependency_\w+):\s*result = (\w+);", copies)]
     named = re.findall(r'\{"(\w+)\.map", "', ours)
-    kinds = dict(re.findall(r"\{(\d), \1, (0x[0-9a-f]+)\}", text("src/cache_file_slots.cpp")))
+    kinds = {slot[k]: limits[v] for k, v in re.findall(r"\{(\w+), \1, (k_maximum_\w+)\}", copies)}
     if not re.search(r"0x%x - 0x[0-9a-f]+\];\s*bool dependencies_required\[3\];\s*byte \w+;\s*FILETIME source_time;\s*FILETIME "
                      r"dependency_times\[3\];" % needs, view) or (made, times) != (needs + 4, needs + 12) or \
-            slots != [("0", "2"), ("1", "0"), ("2", "1")] or named != ["mainmenu", "shared", "single_player_shared"] or \
-            [int(kinds.get(slot, "0"), 16) for _, slot in slots] != [sizes.get(kind) for kind in (2, 3, 4)]:
+            slots != [(0, 2), (1, 0), (2, 1)] or named != ["mainmenu", "shared", "single_player_shared"] or \
+            [kinds.get(place) for _, place in slots] != [sizes.get(kind) for kind in (2, 3, 4)]:
         wrong.append("the shared files a map goes with")
     tried = re.search(r"COPIES_TRIED (\d+)", text("port/link/start.cpp"))
-    if not tried or "copy->failure_count >= %s)" % tried.group(1) not in text("src/cache_copy_requests.cpp"):
+    if not tried or "copy->failure_count >= k_maximum_map_copy_failures)" not in text("src/cache_copy_requests.cpp") or \
+            "k_maximum_map_copy_failures = %s " % tried.group(1) not in text("include/cache_copy_requests.h"):
         wrong.append("when the game gives a map up")
     return ["not as in the game's source: " + x for x in wrong]
 

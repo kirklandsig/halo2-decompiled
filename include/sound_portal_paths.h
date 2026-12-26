@@ -6,6 +6,11 @@
 
 #include "base_definitions.h"
 
+enum
+{
+	k_maximum_background_sounds = 64	/* of a level, and as many sound environments */
+};
+
 struct s_portal_path_bsp;
 union point3f;
 

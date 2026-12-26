@@ -11,6 +11,30 @@
 #include "havok_capsule_capsule_contacts.h"
 #include "havok_default_construction.h"
 
+enum
+{
+	_havok_memory_tag_pair_agent = 0x1a,
+	k_capsule_contact_slot_count = 3,
+	k_capsule_endpoint_count = 2,
+	k_invalid_contact_id = 0xffff
+};
+
+// Flags marking which segment endpoints the closest point was clamped to (after any axis reversal).
+#define k_clamp_flag_none 0
+#define k_clamp_flag_capsule_end 1
+#define k_clamp_flag_capsule_start 2
+#define k_clamp_flag_segment_end 4
+#define k_clamp_flag_segment_start 8
+#define k_clamp_mask_starts 0xa
+#define k_clamp_mask_ends 5
+
+// Relative determinant cutoff (2^-20) at or below which the two segments are treated as parallel.
+#define k_parallel_determinant_ratio 9.5367431640625e-07f
+// Minimum squared separation (2^-23) needed to normalize the point-to-point offset directly.
+#define k_minimum_normal_distance_squared 1.192092896e-07f
+// Squared sine cutoff at or below which nearly parallel segments are also checked for end contacts.
+#define k_parallel_sine_squared_limit 0.2f
+
 struct s_havok_capsule_segment_body;
 struct s_havok_capsule_capsule_update_input;
 struct s_havok_capsule_capsule_results;
@@ -18,19 +42,19 @@ struct s_havok_capsule_capsule_results;
 class c_havok_capsule_capsule_agent : public c_havok_tree_agent_base
 {
 public:
-	HAVOK_REFERENCED_NEW(0x1a)
+	HAVOK_REFERENCED_NEW(_havok_memory_tag_pair_agent)
 
-	// Each unused contact slot has ID 0xffff.
-	unsigned short indices[3];
+	// Contact IDs assigned by the contact manager; unused slots hold k_invalid_contact_id.
+	unsigned short indices[k_capsule_contact_slot_count];
 
-	c_havok_capsule_capsule_agent(long value_) : c_havok_tree_agent_base(value_)
+	c_havok_capsule_capsule_agent(long contact_manager_) : c_havok_tree_agent_base(contact_manager_)
 	{
-		indices[0] = 0xffff;
-		indices[1] = 0xffff;
-		indices[2] = 0xffff;
+		indices[0] = k_invalid_contact_id;
+		indices[1] = k_invalid_contact_id;
+		indices[2] = k_invalid_contact_id;
 	}
 
-	void havok_capsule_capsule_agent_update(s_havok_capsule_segment_body const *a, s_havok_capsule_segment_body const *b, s_havok_capsule_capsule_update_input const *input, s_havok_capsule_capsule_results *results);
+	void havok_capsule_capsule_agent_update(s_havok_capsule_segment_body const *first_body, s_havok_capsule_segment_body const *second_body, s_havok_capsule_capsule_update_input const *input, s_havok_capsule_capsule_results *results);
 
 #if GAME_BUILD
 	// The PC version calls the agents through their virtual table, so it needs the seven entries that follow
@@ -45,12 +69,12 @@ public:
 #endif
 };
 
-// The value argument supplies the contact manager. Creation leaves all three IDs unset and
-// ignores both bodies and the query input.
+// Creates a capsule-capsule agent with all three contact slots unused.
+// Both bodies and the query input are ignored.
 // @retail 0x2f28b0
-c_havok_capsule_capsule_agent *__cdecl havok_capsule_capsule_agent_create(long first_side, long second_side, long input, long value)
+c_havok_capsule_capsule_agent *__cdecl havok_capsule_capsule_agent_create(long first_side, long second_side, long input, long contact_manager)
 {
-	return new c_havok_capsule_capsule_agent(value);
+	return new c_havok_capsule_capsule_agent(contact_manager);
 }
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
@@ -62,13 +86,13 @@ struct s_havok_capsule_segment_frame
 };
 
 // Transforms a point from body space to world space.
-inline __m128 havok_capsule_segment_place_point(s_havok_capsule_segment_frame const *m, __m128 const *point)
+inline __m128 havok_capsule_segment_place_point(s_havok_capsule_segment_frame const *frame, __m128 const *point)
 {
-	__m128 p = *point;
-	__m128 const *axes = m->axes;
-	__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(p, p, 0xaa)), m->position);
-	__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(p, p, 0x55));
-	__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(p, p, 0x00));
+	__m128 local_point = *point;
+	__m128 const *axes = frame->axes;
+	__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), frame->position);
+	__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(local_point, local_point, 0x55));
+	__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(local_point, local_point, 0x00));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
@@ -85,7 +109,7 @@ struct s_havok_capsule_segment_shape
 	long field_4;
 	long field_8;
 	float radius;
-	__m128 ends[2];
+	__m128 ends[k_capsule_endpoint_count];
 };
 
 // The key identifies the part of the body involved in the query.
@@ -133,14 +157,14 @@ class c_havok_capsule_capsule_contact_owner
 {
 public:
 	virtual void slot_0() {}
-	virtual unsigned short add_contact(void const *a, void const *b, void const *input, s_havok_capsule_segment_contact *point) { return 0; }
+	virtual unsigned short add_contact(void const *first_body, void const *second_body, void const *input, s_havok_capsule_segment_contact *point) { return 0; }
 	virtual void release_id(unsigned short id) {}
 };
 
 // The first component receives the sum of x, y and z.
-inline __m128 havok_capsule_segment_sum_xyz(__m128 const &v)
+inline __m128 havok_capsule_segment_sum_xyz(__m128 const &vector)
 {
-	__m128 const *terms = &v;
+	__m128 const *terms = &vector;
 	return _mm_add_ss(_mm_shuffle_ps(*terms, *terms, 0xaa), _mm_add_ss(_mm_shuffle_ps(*terms, *terms, 0x55), *terms));
 }
 
@@ -158,9 +182,9 @@ inline __m128 havok_capsule_segment_splat(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-inline __m128 havok_capsule_segment_scale(float scale, __m128 const &v)
+inline __m128 havok_capsule_segment_scale(float scale, __m128 const &vector)
 {
-	return _mm_mul_ps(havok_capsule_segment_splat(scale), v);
+	return _mm_mul_ps(havok_capsule_segment_splat(scale), vector);
 }
 
 // Scales a vector to unit length, with an estimate of the inverse length refined by one Newton step.
@@ -179,13 +203,14 @@ __forceinline void havok_capsule_segment_normalize(__m128 &vector)
 // the capsule, placing the contact on the surface around the supplied segment.
 __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_body const *body, __m128 const *segment, float radius, s_havok_capsule_segment_contact *points)
 {
+	// Transform the capsule endpoints into world space and align the axis with the supplied segment.
 	s_havok_capsule_segment_shape const *capsule = body->shape;
-	__m128 ends[2];
+	__m128 ends[k_capsule_endpoint_count];
 	{
 		s_havok_capsule_segment_frame const *frame = &body->placement->frame;
 		__m128 const *end = capsule->ends;
 		__m128 *placed = ends;
-		for (int count = 2; count != 0; count--)
+		for (int count = k_capsule_endpoint_count; count != 0; count--)
 		{
 			*placed = havok_capsule_segment_place_point(frame, end);
 			placed++;
@@ -196,16 +221,18 @@ __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_b
 	__m128 const other_start = segment[0];
 	__m128 other_direction = _mm_sub_ps(segment[1], other_start);
 	float along = havok_capsule_segment_dot(direction, other_direction);
-	float cosine = along;
+	float direction_dot = along;
 	// Reverse the capsule axis if necessary so the two starts correspond.
 	if (along < 0.0f)
 	{
-		cosine = -along;
+		direction_dot = -along;
 		direction = _mm_xor_ps(direction, *(__m128 const *)g_havok_vector_sign_mask);
 		__m128 const swapped = ends[0];
 		ends[0] = ends[1];
 		ends[1] = swapped;
 	}
+
+	// Find the closest points on the two finite segments and record which endpoints were clamped.
 	__m128 const offset = _mm_sub_ps(other_start, ends[0]);
 	float offset_along = havok_capsule_segment_dot(direction, offset);
 	float offset_along_other = havok_capsule_segment_dot(other_direction, offset);
@@ -213,58 +240,56 @@ __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_b
 	float other_length_squared = havok_capsule_segment_dot(other_direction, other_direction);
 
 	float product = other_length_squared * length_squared;
-	float const cosine_squared = cosine * cosine;
-	float const determinant = (float)fabs(product - cosine_squared);
-	float numerator = other_length_squared * offset_along - offset_along_other * cosine;
+	float const direction_dot_squared = direction_dot * direction_dot;
+	float const determinant = (float)fabs(product - direction_dot_squared);
+	float numerator = other_length_squared * offset_along - offset_along_other * direction_dot;
 	float fraction;
-	// Mask values 1 and 2 mark the capsule's end and start after any reversal.
-	// Mask values 4 and 8 mark the supplied segment's end and start.
 	int clamped;
 	if (numerator * determinant >= determinant * determinant)
 	{
 		fraction = 1.0f;
-		clamped = 1;
+		clamped = k_clamp_flag_capsule_end;
 	}
 	else if (numerator <= 0.0f)
 	{
 		fraction = 0.0f;
-		clamped = 2;
+		clamped = k_clamp_flag_capsule_start;
 	}
-	else if (determinant > ((float)fabs(product) + cosine_squared) * 9.5367431640625e-07f)
+	else if (determinant > ((float)fabs(product) + direction_dot_squared) * k_parallel_determinant_ratio)
 	{
 		fraction = numerator / determinant;
-		clamped = 0;
+		clamped = k_clamp_flag_none;
 	}
 	else
 	{
 		fraction = 1.0f;
-		clamped = 1;
+		clamped = k_clamp_flag_capsule_end;
 	}
-	float other_fraction = cosine * fraction - offset_along_other;
+	float other_fraction = direction_dot * fraction - offset_along_other;
 	if (other_fraction >= other_length_squared)
 	{
 		other_fraction = 1.0f;
-		clamped = 4;
+		clamped = k_clamp_flag_segment_end;
 	}
 	else if (other_fraction <= 0.0f)
 	{
 		other_fraction = 0.0f;
-		clamped = 8;
+		clamped = k_clamp_flag_segment_start;
 	}
 	else
 	{
 		other_fraction = other_fraction / other_length_squared;
 		goto found;
 	}
-	numerator = other_fraction * cosine + offset_along;
+	numerator = other_fraction * direction_dot + offset_along;
 	if (numerator <= 0.0f)
 	{
-		clamped |= 2;
+		clamped |= k_clamp_flag_capsule_start;
 		fraction = 0.0f;
 	}
 	else if (numerator >= length_squared)
 	{
-		clamped |= 1;
+		clamped |= k_clamp_flag_capsule_end;
 		fraction = 1.0f;
 	}
 	else
@@ -272,6 +297,7 @@ __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_b
 		fraction = numerator / length_squared;
 	}
 found:
+	// Build the primary contact if the closest points are within the combined radii and tolerance.
 	__m128 const closest = _mm_add_ps(ends[0], havok_capsule_segment_scale(fraction, direction));
 	float const radii = radius + capsule->radius;
 	float const reach = radii + points->point.m128_f32[3];
@@ -283,7 +309,7 @@ found:
 		float const distance = (float)sqrt(distance_squared);
 		points->normal = between;
 		// When the points nearly coincide, choose a normal perpendicular to the capsule axis.
-		if (distance_squared < 1.192092896e-07f)
+		if (distance_squared < k_minimum_normal_distance_squared)
 		{
 			float minimum = fabsf(direction.m128_f32[0]);
 			int smallest = 0;
@@ -311,9 +337,8 @@ found:
 		points->point = _mm_add_ps(closest, havok_capsule_segment_scale(radius - distance, points->normal));
 		points->point.m128_f32[3] = distance - radii;
 
-		// The first contact is all there is, unless the squared sine of the angle between the segments is at
-		// most 0.2.
-		if (determinant > product * 0.2f)
+		// Stop here unless the segments are nearly parallel; otherwise look for up to two end contacts.
+		if (determinant > product * k_parallel_sine_squared_limit)
 		{
 			return;
 		}
@@ -322,17 +347,18 @@ found:
 		float const other_inverse_length_squared = inverse_product * length_squared;
 		s_havok_capsule_segment_contact *point = points + 1;
 		int end = 0;
-		int ends_clamped = 0xa;
+		int ends_clamped = k_clamp_mask_starts;
 		__m128 end_point = ends[0];
 		__m128 other_end_point = segment[0];
 		float other_projection = -offset_along_other;
 		float projection = offset_along;
-		// The first turn takes the two starts, the second the two ends. A turn is left out when a closest
-		// point was held to one of its ends, since the first contact is that one.
+		// First check the two starts, then the two ends. Skip either pair when the primary contact
+		// was already clamped to one of its endpoints.
 		for (; ;)
 		{
 			if ((clamped & ends_clamped) == 0)
 			{
+				// Project an overlapping endpoint onto the opposing segment, preferring the shorter advance.
 				if (other_projection > 0.0f)
 				{
 					if (other_projection > other_length_squared)
@@ -367,6 +393,7 @@ found:
 					}
 					end_point = _mm_add_ps(end_point, havok_capsule_segment_scale(inverse_length_squared * projection, direction));
 				}
+				// Record this end contact if the projected end pair lies within reach.
 				{
 					float const end_radii = radius + capsule->radius;
 					__m128 const end_between = _mm_sub_ps(end_point, other_end_point);
@@ -376,7 +403,7 @@ found:
 					{
 						float const end_distance = (float)sqrt(end_distance_squared);
 						point->normal = end_between;
-						if (end_distance_squared > 1.192092896e-07f)
+						if (end_distance_squared > k_minimum_normal_distance_squared)
 						{
 							havok_capsule_segment_normalize(point->normal);
 						}
@@ -394,15 +421,16 @@ found:
 			{
 				break;
 			}
+			// Flip both directions to test the far endpoints on the second pass.
 			end_point = ends[1];
 			other_end_point = segment[1];
-			other_projection = other_length_squared - other_projection - cosine;
+			other_projection = other_length_squared - other_projection - direction_dot;
 			direction = _mm_xor_ps(direction, *(__m128 const *)g_havok_vector_sign_mask);
 			other_direction = _mm_xor_ps(other_direction, *(__m128 const *)g_havok_vector_sign_mask);
-			projection = length_squared - projection - cosine;
+			projection = length_squared - projection - direction_dot;
 			point++;
 			end++;
-			ends_clamped = 5;
+			ends_clamped = k_clamp_mask_ends;
 		}
 	}
 }
@@ -419,41 +447,41 @@ void __cdecl havok_capsule_segment_get_contacts(s_havok_capsule_segment_body con
 // Each slot keeps its ID while its separation stays strictly below the tolerance and releases it
 // otherwise. Only contacts with an ID from the contact manager enter the results.
 // @retail 0x2f3030
-void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(s_havok_capsule_segment_body const *a, s_havok_capsule_segment_body const *b, s_havok_capsule_capsule_update_input const *input, s_havok_capsule_capsule_results *results)
+void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(s_havok_capsule_segment_body const *first_body, s_havok_capsule_segment_body const *second_body, s_havok_capsule_capsule_update_input const *input, s_havok_capsule_capsule_results *results)
 {
 	havok_timer_try_append("TtCapsCaps");
-	s_havok_capsule_segment_shape const *capsule = b->shape;
-	s_havok_capsule_segment_contact points[3];
+	s_havok_capsule_segment_shape const *capsule = second_body->shape;
+	s_havok_capsule_segment_contact points[k_capsule_contact_slot_count];
 	float const tolerance = input->tolerance;
 	points[0].point.m128_f32[3] = tolerance;
 	points[1].point.m128_f32[3] = tolerance;
 	points[2].point.m128_f32[3] = tolerance;
 	{
-		__m128 segment[2];
-		vector_constructor_iterator(segment, sizeof(__m128), 2, havok_noop_constructor);
+		__m128 segment[k_capsule_endpoint_count];
+		vector_constructor_iterator(segment, sizeof(__m128), k_capsule_endpoint_count, havok_noop_constructor);
 		{
-			s_havok_capsule_segment_frame const *frame = &b->placement->frame;
+			s_havok_capsule_segment_frame const *frame = &second_body->placement->frame;
 			__m128 const *end = capsule->ends;
 			__m128 *placed = segment;
-			for (int count = 2; count != 0; count--)
+			for (int count = k_capsule_endpoint_count; count != 0; count--)
 			{
 				*placed = havok_capsule_segment_place_point(frame, end);
 				placed++;
 				end++;
 			}
 		}
-		havok_capsule_segment_find_contacts(a, segment, capsule->radius, points);
+		havok_capsule_segment_find_contacts(first_body, segment, capsule->radius, points);
 	}
 	s_havok_capsule_segment_contact *point = points;
 	unsigned short *id = indices;
-	for (int count = 3; count != 0; count--)
+	for (int count = k_capsule_contact_slot_count; count != 0; count--)
 	{
 		if (point->point.m128_f32[3] < input->tolerance)
 		{
-			if (*id == 0xffff)
+			if (*id == k_invalid_contact_id)
 			{
-				*id = ((c_havok_capsule_capsule_contact_owner *)contact_manager)->add_contact(a, b, input, point);
-				if (*id == 0xffff)
+				*id = ((c_havok_capsule_capsule_contact_owner *)contact_manager)->add_contact(first_body, second_body, input, point);
+				if (*id == k_invalid_contact_id)
 				{
 					goto next;
 				}
@@ -465,10 +493,10 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(s_havok_c
 				kept.id = *id;
 			}
 		}
-		else if (*id != 0xffff)
+		else if (*id != k_invalid_contact_id)
 		{
 			((c_havok_capsule_capsule_contact_owner *)contact_manager)->release_id(*id);
-			*id = 0xffff;
+			*id = k_invalid_contact_id;
 		}
 	next:
 		id++;

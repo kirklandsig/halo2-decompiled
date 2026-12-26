@@ -5,26 +5,12 @@
 #define LANGUAGE_H
 
 #include "base_definitions.h"
+#include "languages.h"
 #include <xtl.h>
 
 extern long g_game_language;
 
-/* Saved game names and the menus' sounds also have an entry for the last one. It uses English text, and no console
-   setting selects it. */
-enum e_language
-{
-	_language_english,
-	_language_japanese,
-	_language_german,
-	_language_french,
-	_language_spanish,
-	_language_italian,
-	_language_korean,
-	_language_chinese,
-	k_language_other
-};
-
-/* Console settings 1 through 8 map to indices 0 through 7. Portuguese and unknown settings use English. */
+/* Turns the console's language setting into an e_language. Portuguese and unknown settings give English. */
 long language_from_console_setting(long value);
 
 inline long get_current_language(void)

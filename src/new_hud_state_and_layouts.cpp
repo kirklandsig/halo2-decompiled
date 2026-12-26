@@ -54,13 +54,8 @@
 #include "new_hud_text_drawing.h"
 #include "hud_player_status.h"
 #include "player_lifecycle.h"
-
-/* A half screen is narrower or lower than this, and a quarter screen both. */
-enum
-{
-	k_full_screen_width = 640,
-	k_full_screen_height = 480
-};
+#include "object_drawing_state.h"
+#include "render_targets.h"
 
 /* The timing of the warning icons, in seconds. k_warning_icon_fades_per_second is one over the fade. */
 #define k_warning_icon_flash_seconds 0.5f
@@ -104,6 +99,7 @@ s_shader_player_values g_interface_draw_inputs;
 
 s_hud_player_status g_new_hud_drawn_statuses[k_hud_user_count];
 
+// Sets the opacity of the HUD of a local player.
 // @retail 0x139296
 void new_hud_set_opacity(long user_index, real opacity)
 {
@@ -168,7 +164,8 @@ void new_hud_update_warning_sounds(long user_index, s_hud_player_status const *s
 {
 	s_new_hud_user *user = &((s_new_hud_globals *)g_new_hud_state)->users[user_index];
 	dword flags = 0;
-	if (!(status->low_vitality_flags & k_hud_vitality_body_depleted_flag) && !(0.0f >= status->body_vitality) && !cutscene_is_playing())
+	if (!(status->low_vitality_flags & k_hud_vitality_body_depleted_flag) && !(0.0f >= status->body_vitality) &&
+		!cutscene_is_playing())
 	{
 		dword status_flags = 0;
 		if (user->shown_shield != k_no_shown_shield && game_engine_player_has_shields(player_get_index(user_index)))
@@ -219,16 +216,20 @@ void new_hud_status_set_target_flags(long object_index, s_hud_player_status *sta
 		s_unit_record *target = (s_unit_record *)object_try_get(aim->target_object_index, NONE);
 		if (target)
 		{
-			s_object_definition *definition = (s_object_definition *)g_tag_instances[target->definition_index & 0xffff].bytes;
+			s_object_definition *definition =
+				(s_object_definition *)g_tag_instances[target->definition_index & 0xffff].bytes;
 			if (((1 << target->object_type) & k_object_unit_mask) && !game_is_team_hostile(unit->team, target->team))
 				status->target_flags |= k_hud_target_not_hostile_flag;
 			long model_index = definition->model_tag_index;
-			if (model_index != NONE && aim->target_marker_index != NONE && aim->primary_aim_strength >= k_full_aim_strength)
+			if (model_index != NONE && aim->target_marker_index != NONE &&
+				aim->primary_aim_strength >= k_full_aim_strength)
 			{
 				byte *model = g_tag_instances[model_index & 0xffff].bytes;
 				if (aim->target_marker_index < ((s_model_tag_view *)model)->target_count)
 				{
-					byte *marker = *(byte **)(model + offsetof(s_model_tag_view, targets)) + aim->target_marker_index * sizeof(s_model_target);
+					byte *marker =
+						*(byte **)(model + offsetof(s_model_tag_view,
+						targets)) + aim->target_marker_index * sizeof(s_model_target);
 					if (marker[offsetof(s_model_target, lock_on_flags)] & k_model_target_first_hud_mark_flag)
 						status->target_flags |= k_hud_target_first_mark_flag;
 					if (marker[offsetof(s_model_target, lock_on_flags)] & k_model_target_second_hud_mark_flag)
@@ -236,8 +237,10 @@ void new_hud_status_set_target_flags(long object_index, s_hud_player_status *sta
 				}
 			}
 		}
-		if (((status->primary_weapon_layout_index != NONE && status->primary_weapon.is_charged) || (status->secondary_weapon_layout_index != NONE && status->secondary_weapon.is_charged)) &&
-			weapon_charged_shot_can_track((s_weapon_target_reference *)aim) && aim->primary_aim_strength >= k_full_aim_strength)
+		if (((status->primary_weapon_layout_index != NONE && status->primary_weapon.is_charged) ||
+			(status->secondary_weapon_layout_index != NONE && status->secondary_weapon.is_charged)) &&
+			weapon_charged_shot_can_track((s_weapon_target_reference *)aim) &&
+				aim->primary_aim_strength >= k_full_aim_strength)
 			status->target_flags |= k_hud_target_trackable_flag;
 	}
 }
@@ -245,7 +248,8 @@ void new_hud_status_set_target_flags(long object_index, s_hud_player_status *sta
 // Reads the four numbers that a widget selects from the status and from its weapon. A weapon that is missing and
 // a selector without a case give zero.
 // @retail 0x13ad48
-void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *values, byte const *status_data, s_hud_weapon_record const *weapon)
+void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *values, byte const *status_data,
+	s_hud_weapon_record const *weapon)
 {
 	s_hud_player_status const *status = (s_hud_player_status const *)status_data;
 	for (long i = 0; i < k_hud_widget_input_count; i++)
@@ -253,34 +257,93 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 		real value = 0.0f;
 		switch (selectors[i])
 		{
-		case _hud_input_zero: value = 0.0f; break;
-		case _hud_input_one: value = 1.0f; break;
-		case _hud_input_game_seconds: value = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick; break;
-		case _hud_input_opacity: value = new_hud_get_opacity(user_index); break;
-		case _hud_input_shield: value = status->shield_vitality; break;
-		case _hud_input_body: value = status->body_vitality; break;
-		case _hud_input_aims_at_target: value = status->primary_aim_strength >= k_full_aim_strength ? 1.0f : 0.0f; break;
-		case _hud_input_out_of_grenades: value = status->selected_grenade_count == 0 ? 1.0f : 0.0f; break;
-		case _hud_input_first_grenade_count: value = status->grenade_count_0; break;
-		case _hud_input_second_grenade_count: value = status->grenade_count_1; break;
-		case _hud_input_seconds_while_shield_low: value = status->shield_vitality < k_low_shield_blink_fraction ? g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f; break;
-		case _hud_input_camouflage_left: value = 1.0f - status->camouflage_spent_fraction; break;
-		case _hud_input_unused_32: value = 0.0f; break;
-		case _hud_input_unused_33: value = 0.0f; break;
-		case _hud_input_loaded_rounds: value = weapon ? weapon->loaded_round_count : 0.0f; break;
-		case _hud_input_heat: value = weapon ? weapon->heat : 0.0f; break;
-		case _hud_input_battery_percent: value = weapon ? 100.0f - weapon->battery_used_fraction * 100.0f : 0.0f; break;
-		case _hud_input_reserve_rounds: value = weapon ? weapon->reserve_round_count : 0.0f; break;
-		case _hud_input_barrel_cycle: value = weapon ? weapon->barrel_cycle_fraction : 0.0f; break;
-		case _hud_input_is_overheated: value = weapon && weapon->is_overheated ? 1.0f : 0.0f; break;
-		case _hud_input_loaded_fraction: value = weapon && weapon->magazine_capacity ? (real)weapon->loaded_round_count / weapon->magazine_capacity : 0.0f; break;
-		case _hud_input_seconds_while_overheated: value = (weapon ? weapon->is_overheated : false) ? g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f; break;
-		case _hud_input_battery_fraction: value = weapon ? 1.0f - weapon->battery_used_fraction : 0.0f; break;
-		case _hud_input_target_fraction: value = weapon ? weapon->target_fraction : 0.0f; break;
-		case _hud_input_score_fraction: value = status->score_fraction; break;
-		case _hud_input_rival_score_fraction: value = status->rival_score_fraction; break;
-		case _hud_input_shown_lead: value = ((s_new_hud_globals *)g_new_hud_state)->users[user_index].shown_lead; break;
-		case _hud_input_charge_fraction: value = status->charge_fraction; break;
+		case _hud_input_zero:
+			value = 0.0f;
+			break;
+		case _hud_input_one:
+			value = 1.0f;
+			break;
+		case _hud_input_game_seconds:
+			value = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
+			break;
+		case _hud_input_opacity:
+			value = new_hud_get_opacity(user_index);
+			break;
+		case _hud_input_shield:
+			value = status->shield_vitality;
+			break;
+		case _hud_input_body:
+			value = status->body_vitality;
+			break;
+		case _hud_input_aims_at_target:
+			value = status->primary_aim_strength >= k_full_aim_strength ? 1.0f : 0.0f;
+			break;
+		case _hud_input_out_of_grenades:
+			value = status->selected_grenade_count == 0 ? 1.0f : 0.0f;
+			break;
+		case _hud_input_first_grenade_count:
+			value = status->grenade_count_0;
+			break;
+		case _hud_input_second_grenade_count:
+			value = status->grenade_count_1;
+			break;
+		case _hud_input_seconds_while_shield_low:
+			value = status->shield_vitality < k_low_shield_blink_fraction ?
+				g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f;
+			break;
+		case _hud_input_camouflage_left:
+			value = 1.0f - status->camouflage_spent_fraction;
+			break;
+		case _hud_input_unused_32:
+			value = 0.0f;
+			break;
+		case _hud_input_unused_33:
+			value = 0.0f;
+			break;
+		case _hud_input_loaded_rounds:
+			value = weapon ? weapon->loaded_round_count : 0.0f;
+			break;
+		case _hud_input_heat:
+			value = weapon ? weapon->heat : 0.0f;
+			break;
+		case _hud_input_battery_percent:
+			value = weapon ? 100.0f - weapon->battery_used_fraction * 100.0f : 0.0f;
+			break;
+		case _hud_input_reserve_rounds:
+			value = weapon ? weapon->reserve_round_count : 0.0f;
+			break;
+		case _hud_input_barrel_cycle:
+			value = weapon ? weapon->barrel_cycle_fraction : 0.0f;
+			break;
+		case _hud_input_is_overheated:
+			value = weapon && weapon->is_overheated ? 1.0f : 0.0f;
+			break;
+		case _hud_input_loaded_fraction:
+			value = weapon && weapon->magazine_capacity ? (real)weapon->loaded_round_count / weapon->magazine_capacity :
+				0.0f;
+			break;
+		case _hud_input_seconds_while_overheated:
+			value = (weapon ? weapon->is_overheated : false) ?
+				g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f;
+			break;
+		case _hud_input_battery_fraction:
+			value = weapon ? 1.0f - weapon->battery_used_fraction : 0.0f;
+			break;
+		case _hud_input_target_fraction:
+			value = weapon ? weapon->target_fraction : 0.0f;
+			break;
+		case _hud_input_score_fraction:
+			value = status->score_fraction;
+			break;
+		case _hud_input_rival_score_fraction:
+			value = status->rival_score_fraction;
+			break;
+		case _hud_input_shown_lead:
+			value = ((s_new_hud_globals *)g_new_hud_state)->users[user_index].shown_lead;
+			break;
+		case _hud_input_charge_fraction:
+			value = status->charge_fraction;
+			break;
 		}
 		values[i] = value;
 	}
@@ -289,18 +352,29 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 /* Picks the weapon of a HUD status that a layout belongs to, and builds the four masks that the conditions of
    its widgets are tested against. */
 // @retail 0x13a050
-void new_hud_build_condition_masks(byte const *status_data, long user_index, long weapon_role, s_hud_weapon_record const **weapon_out,
+void new_hud_build_condition_masks(byte const *status_data, long user_index, long weapon_role,
+	s_hud_weapon_record const **weapon_out,
 	word *unit_conditions_out, word *target_conditions_out, word *weapon_conditions_out, word *game_conditions_out)
 {
 	s_hud_player_status const *status = (s_hud_player_status const *)status_data;
 	s_hud_weapon_record const *weapon;
 	switch (weapon_role)
 	{
-	case _hud_weapon_primary: weapon = &status->primary_weapon; break;
-	case _hud_weapon_secondary: weapon = &status->secondary_weapon; break;
-	case _hud_weapon_stowed: weapon = &status->stowed_weapon; break;
-	case _hud_weapon_vehicle: weapon = &status->vehicle_weapon; break;
-	default: weapon = NULL; break;
+	case _hud_weapon_primary:
+		weapon = &status->primary_weapon;
+		break;
+	case _hud_weapon_secondary:
+		weapon = &status->secondary_weapon;
+		break;
+	case _hud_weapon_stowed:
+		weapon = &status->stowed_weapon;
+		break;
+	case _hud_weapon_vehicle:
+		weapon = &status->vehicle_weapon;
+		break;
+	default:
+		weapon = NULL;
+		break;
 	}
 
 #define SET_CONDITION(bits, mask, condition) if (condition) { bits |= mask; } else { bits &= ~mask; }
@@ -314,7 +388,7 @@ void new_hud_build_condition_masks(byte const *status_data, long user_index, lon
 	SET_CONDITION(unit_conditions, k_hud_unit_not_zoomed_flag, status->magnification_step == NONE);
 	SET_CONDITION(unit_conditions, k_hud_unit_first_zoom_step_flag, status->magnification_step == 0);
 	SET_CONDITION(unit_conditions, k_hud_unit_second_zoom_step_flag, status->magnification_step == 1);
-	/* The original tests the zoom step against 1 twice for the same bit. */
+	/* The original does this twice. */
 	SET_CONDITION(unit_conditions, k_hud_unit_second_zoom_step_flag, status->magnification_step == 1);
 	SET_CONDITION(unit_conditions, k_hud_unit_seat_disallows_weapons_flag, status->seat_disallows_weapons);
 	SET_CONDITION(unit_conditions, k_hud_unit_zoom_without_weapon_flag, status->zoom_without_weapon);
@@ -340,10 +414,15 @@ void new_hud_build_condition_masks(byte const *status_data, long user_index, lon
 	weapon_conditions &= ~k_hud_weapon_depleted_flag;
 	if (weapon)
 	{
-		if (weapon->magazine_capacity && !weapon->loaded_round_count && weapon->reserve_capacity && !weapon->reserve_round_count)
+		if (weapon->magazine_capacity && !weapon->loaded_round_count && weapon->reserve_capacity &&
+			!weapon->reserve_round_count)
+		{
 			weapon_conditions |= k_hud_weapon_depleted_flag;
+		}
 		if (weapon->battery_used_fraction >= 1.0f)
+		{
 			weapon_conditions |= k_hud_weapon_depleted_flag;
+		}
 	}
 	SET_CONDITION(weapon_conditions, k_hud_weapon_can_lock_on_flag, weapon ? weapon->can_lock_on : false);
 	SET_CONDITION(weapon_conditions, k_hud_weapon_locking_on_flag, weapon ? weapon->is_locking_on : false);
@@ -403,34 +482,28 @@ void new_hud_initialize_for_new_map(void)
    of a player for the shaders. render_context_initialize clears the count. */
 enum
 {
-	k_function_context_colors_offset = 0x64,
-	k_function_context_color_count_offset = 0x74
+	k_function_context_colors_offset = offsetof(s_shader_input_context, tints),
+	k_function_context_color_count_offset = offsetof(s_shader_input_context, tint_count)
 };
 
 // Packs the four colors of a player appearance for the HUD shaders and stores the appearance.
 // @retail 0x1392f8
 void new_hud_set_player_colors(s_player_appearance const *appearance)
 {
-	/* Written this way to match the original's code. */
+	/* The original keeps this parameter on the stack; taking the address does that here. */
 	s_player_appearance const *const *appearance_reference = &appearance;
 	color3f colors[k_appearance_color_count];
 
 	player_get_appearance_colors(NONE, false, appearance, colors);
 	for (long i = 0; i < k_appearance_color_count; i++)
 	{
-		((dword *)((byte *)&g_new_hud_function_context + k_function_context_colors_offset))[i] = pack_color3f(&colors[i]);
+		((dword *)((byte *)&g_new_hud_function_context + k_function_context_colors_offset))[i] =
+			pack_color3f(&colors[i]);
 	}
 	byte *color_count = &(*((byte *)&g_new_hud_function_context + k_function_context_color_count_offset));
 	*color_count = k_appearance_color_count;
 	((s_new_hud_globals *)g_new_hud_state)->appearance = **appearance_reference;
 }
-
-/* The part of an s_player_datum with the player's appearance. */
-struct s_new_hud_player
-{
-	byte unknown00[0x84];
-	s_player_appearance appearance;
-};
 
 // Selecting NONE clears the player index but keeps the stored appearance and colors.
 // @retail 0x1392c5
@@ -439,8 +512,9 @@ void new_hud_set_colored_player(long player_index)
 	((s_new_hud_globals *)g_new_hud_state)->player_index = player_index;
 	if (player_index != NONE)
 	{
-		s_new_hud_player *player = (s_new_hud_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum));
-		new_hud_set_player_colors(&player->appearance);
+		s_player_datum *player =
+			(s_player_datum *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum));
+		new_hud_set_player_colors((s_player_appearance const *)player->appearance);
 	}
 }
 
@@ -516,9 +590,11 @@ long new_hud_get_layout_size(long anchor)
 	short top = g_render_view_storage.camera.top;
 	short bottom = g_render_view_storage.camera.bottom;
 
-	if ((short)(g_render_view_storage.camera.right - g_render_view_storage.camera.left) < k_full_screen_width || (short)(bottom - top) < k_full_screen_height)
+	if ((short)(g_render_view_storage.camera.right - g_render_view_storage.camera.left) < k_screen_width ||
+		(short)(bottom - top) < k_screen_height)
 	{
-		if ((short)(g_render_view_storage.camera.right - g_render_view_storage.camera.left) < k_full_screen_width && (short)(bottom - top) < k_full_screen_height)
+		if ((short)(g_render_view_storage.camera.right - g_render_view_storage.camera.left) < k_screen_width &&
+			(short)(bottom - top) < k_screen_height)
 			result = _hud_layout_quarter_screen;
 		else
 		{
@@ -538,7 +614,7 @@ long new_hud_get_layout_size(long anchor)
 // @retail 0x200891
 real new_hud_icon_pulse_fraction(s_interface_pulse const *pulse, bool for_row_scale)
 {
-	(void)&for_row_scale; /* Written this way to match the original's code. */
+	(void)&for_row_scale; /* keeps the parameter on the stack, as in the original */
 	real fraction;
 	if (!pulse->fade_ticks)
 		fraction = 1.0f;
@@ -553,7 +629,7 @@ real new_hud_icon_pulse_fraction(s_interface_pulse const *pulse, bool for_row_sc
 // @retail 0x2008fc
 real new_hud_icon_pulse_scale(s_interface_pulse const *pulse, bool enabled)
 {
-	(void)&enabled; /* Written this way to match the original's code. */
+	(void)&enabled; /* keeps the parameter on the stack, as in the original */
 	real result;
 	if (enabled)
 		result = new_hud_icon_pulse_fraction(pulse, true);
@@ -574,12 +650,13 @@ PRIVATE __forceinline s_new_hud_user *pulse_user(long index)
 void new_hud_warning_icons_update(long user_index)
 {
 	s_new_hud_user *user = pulse_user(user_index);
-	/* Written this way to match the original's code: the cursor stands on fade_ticks of an s_interface_pulse,
-	   with flash_ticks in front of it and flashes_left behind it. */
+	/* As in the original, the cursor stands on fade_ticks of an s_interface_pulse, with flash_ticks in front of it
+	   and flashes_left behind it. */
 	enum { _to_flash_ticks = -1, _to_flashes_left = 1 };
 	for (long i = 0; i < k_hud_warning_icon_count; i++)
 	{
-		char *fade_ticks = (char *)user + offsetof(s_new_hud_user, pulses[0].fade_ticks) + i * sizeof(s_interface_pulse);
+		char *fade_ticks = (char *)user + offsetof(s_new_hud_user,
+			pulses[0].fade_ticks) + i * sizeof(s_interface_pulse);
 		if (fade_ticks[_to_flash_ticks] > 0)
 		{
 			if (--fade_ticks[_to_flash_ticks] == 0)
@@ -682,11 +759,15 @@ bool new_hud_widget_conditions_met(s_condition_masks const *masks, word unit_con
 		}
 	}
 
-	if ((masks->required[_hud_conditions_unit] & unit_conditions) || (masks->required[_hud_conditions_target] & target_conditions) ||
-		(masks->required[_hud_conditions_weapon] & weapon_conditions) || (masks->required[_hud_conditions_game] & game_conditions))
+	if ((masks->required[_hud_conditions_unit] & unit_conditions) ||
+		(masks->required[_hud_conditions_target] & target_conditions) ||
+		(masks->required[_hud_conditions_weapon] & weapon_conditions) ||
+			(masks->required[_hud_conditions_game] & game_conditions))
 	{
-		if (!(masks->excluded[_hud_conditions_unit] & unit_conditions) && !(masks->excluded[_hud_conditions_target] & target_conditions) &&
-			!(masks->excluded[_hud_conditions_weapon] & weapon_conditions) && !(masks->excluded[_hud_conditions_game] & game_conditions))
+		if (!(masks->excluded[_hud_conditions_unit] & unit_conditions) &&
+			!(masks->excluded[_hud_conditions_target] & target_conditions) &&
+			!(masks->excluded[_hud_conditions_weapon] & weapon_conditions) &&
+				!(masks->excluded[_hud_conditions_game] & game_conditions))
 		{
 			return true;
 		}
@@ -708,12 +789,14 @@ long new_hud_get_ammunition_warning(long layout_index, s_hud_weapon_record const
 	long result = NONE;
 	if (layout_index != NONE)
 	{
-		s_new_hud_layout_definition *layout = (s_new_hud_layout_definition *)g_tag_instances[layout_index & 0xffff].bytes;
+		s_new_hud_layout_definition *layout =
+			(s_new_hud_layout_definition *)g_tag_instances[layout_index & 0xffff].bytes;
 		if (weapon->reserve_capacity == 0 && 100 - PIN(hud_weapon_battery_used_percent(weapon), 0, 100) == 0)
 		{
 			result = _hud_warning_empty_battery;
 		}
-		else if (weapon->reserve_capacity == 0 && layout->low_battery_percent >= (1.0f - weapon->battery_used_fraction) * 100.0f)
+		else if (weapon->reserve_capacity == 0 &&
+			layout->low_battery_percent >= (1.0f - weapon->battery_used_fraction) * 100.0f)
 		{
 			result = _hud_warning_low_battery;
 		}
@@ -734,11 +817,12 @@ long new_hud_get_ammunition_warning(long layout_index, s_hud_weapon_record const
 // Warns of few loaded rounds or a low battery with three flashes, and with one more every five seconds. While
 // the trigger is pressed, a low or empty reserve or battery flashes at once and starts the five seconds anew.
 // @retail 0x13aa27
-void new_hud_update_ammunition_warning(long user_index, byte const *weapon_status_data, byte *warning_state_data, long layout_index, byte const *status_data)
+void new_hud_update_ammunition_warning(long user_index, byte const *weapon_status_data, byte *warning_state_data,
+	long layout_index, byte const *status_data)
 {
 	s_hud_weapon_record const *weapon = (s_hud_weapon_record const *)weapon_status_data;
 	s_ammunition_warning_state *warning = (s_ammunition_warning_state *)warning_state_data;
-	/* Written this way to match the original's code. */
+	/* The original keeps this parameter on the stack; taking the address does that here. */
 	byte const *const *status_reference = &status_data;
 
 	/* Another weapon starts without a warning. */
@@ -749,7 +833,8 @@ void new_hud_update_ammunition_warning(long user_index, byte const *weapon_statu
 	}
 	if (layout_index != NONE)
 	{
-		s_new_hud_layout_definition *layout = (s_new_hud_layout_definition *)g_tag_instances[layout_index & 0xffff].bytes;
+		s_new_hud_layout_definition *layout =
+			(s_new_hud_layout_definition *)g_tag_instances[layout_index & 0xffff].bytes;
 		byte previous_kind = warning->warning_kind;
 		byte current_kind = _ammunition_warning_none;
 		if (weapon->magazine_capacity == 0)
@@ -852,7 +937,8 @@ void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_we
 	record->valid = true;
 	record->target_fraction = status.target_fraction;
 	record->target_position = status.target_position;
-	*definition_out = ((s_weapon_definition *)g_tag_instances[object->definition_index & 0xffff].data)->hud_layout_index;
+	*definition_out =
+		((s_weapon_definition *)g_tag_instances[object->definition_index & 0xffff].data)->hud_layout_index;
 }
 
 // Requests the bitmaps and characters of the widgets a layout shows; false if some are not loaded yet.
@@ -860,17 +946,19 @@ void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_we
 bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *status_data, long weapon_role)
 {
 	s_hud_player_status const *status = (s_hud_player_status const *)status_data;
-	/* Written this way to match the original's code. */
+	/* The original keeps this flag on the stack and reads it again at the end. */
 	bool success;
 	bool *const &kept = &success;
 	*kept = true;
-	s_new_hud_layout_definition const *layout = (s_new_hud_layout_definition const *)g_tag_instances[layout_index & 0xffff].bytes;
+	s_new_hud_layout_definition const *layout =
+		(s_new_hud_layout_definition const *)g_tag_instances[layout_index & 0xffff].bytes;
 	word unit_conditions = 0;
 	word target_conditions = 0;
 	word weapon_conditions = 0;
 	word game_conditions = 0;
 	s_hud_weapon_record const *weapon;
-	new_hud_build_condition_masks(status_data, user_index, weapon_role, &weapon, &unit_conditions, &target_conditions, &weapon_conditions, &game_conditions);
+	new_hud_build_condition_masks(status_data, user_index, weapon_role, &weapon, &unit_conditions, &target_conditions,
+		&weapon_conditions, &game_conditions);
 	if (layout->overlay_widget_count > 0)
 	{
 		long widget_offset = 0;
@@ -878,12 +966,17 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 		do
 		{
 			byte const *widget = layout->overlay_widgets + widget_offset;
-			if (new_hud_widget_conditions_met((s_condition_masks const *)(widget + offsetof(s_hud_widget, conditions)), unit_conditions, target_conditions,
+			if (new_hud_widget_conditions_met((s_condition_masks const *)(widget + offsetof(s_hud_widget, conditions)),
+				unit_conditions, target_conditions,
 				game_conditions, weapon, weapon_conditions))
 			{
 				real input_values[k_hud_widget_input_count];
-				new_hud_widget_get_inputs(user_index, widget + offsetof(s_hud_widget, input_selectors), input_values, status_data, weapon);
-				if (!new_hud_overlay_is_ready(widget, user_index)) success = false;
+				new_hud_widget_get_inputs(user_index, widget + offsetof(s_hud_widget, input_selectors), input_values,
+					status_data, weapon);
+				if (!new_hud_overlay_is_ready(widget, user_index))
+				{
+					success = false;
+				}
 			}
 			widget_offset += sizeof(s_new_hud_overlay_widget);
 		}
@@ -895,13 +988,17 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 		long remaining_count = layout->bitmap_widget_count;
 		do
 		{
-			s_new_hud_bitmap_widget const *widget = (s_new_hud_bitmap_widget const *)(layout->bitmap_widgets + widget_offset);
+			s_new_hud_bitmap_widget const *widget =
+				(s_new_hud_bitmap_widget const *)(layout->bitmap_widgets + widget_offset);
 			if (new_hud_widget_conditions_met(&widget->conditions, unit_conditions, target_conditions,
 				game_conditions, weapon, weapon_conditions))
 			{
 				real input_values[k_hud_widget_input_count];
 				new_hud_widget_get_inputs(user_index, widget->input_selectors, input_values, status_data, weapon);
-				if (!new_hud_bitmap_is_ready(user_index, status_data, widget)) success = false;
+				if (!new_hud_bitmap_is_ready(user_index, status_data, widget))
+				{
+					success = false;
+				}
 			}
 			widget_offset += sizeof(s_new_hud_bitmap_widget);
 		}
@@ -921,7 +1018,9 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 				new_hud_widget_get_inputs(user_index, widget->input_selectors, input_values, status_data, weapon);
 				if (!new_hud_text_is_ready(widget, user_index, status,
 					(color4f const *)input_values))
+				{
 					success = false;
+				}
 			}
 			widget_offset += sizeof(s_text_widget);
 		}
@@ -935,13 +1034,15 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 // @retail 0x13a532
 void new_hud_layout_draw(long layout_index, long user_index, byte const *status_data, long weapon_role)
 {
-	s_new_hud_layout_definition const *layout = (s_new_hud_layout_definition const *)g_tag_instances[layout_index & 0xffff].bytes;
+	s_new_hud_layout_definition const *layout =
+		(s_new_hud_layout_definition const *)g_tag_instances[layout_index & 0xffff].bytes;
 	word unit_conditions = 0;
 	word target_conditions = 0;
 	word weapon_conditions = 0;
 	word game_conditions = 0;
 	s_hud_weapon_record const *weapon;
-	new_hud_build_condition_masks(status_data, user_index, weapon_role, &weapon, &unit_conditions, &target_conditions, &weapon_conditions, &game_conditions);
+	new_hud_build_condition_masks(status_data, user_index, weapon_role, &weapon, &unit_conditions, &target_conditions,
+		&weapon_conditions, &game_conditions);
 	if (layout->overlay_widget_count > 0)
 	{
 		long widget_offset = 0;
@@ -949,12 +1050,15 @@ void new_hud_layout_draw(long layout_index, long user_index, byte const *status_
 		do
 		{
 			byte const *widget = layout->overlay_widgets + widget_offset;
-			if (new_hud_widget_conditions_met((s_condition_masks const *)(widget + offsetof(s_hud_widget, conditions)), unit_conditions, target_conditions,
+			if (new_hud_widget_conditions_met((s_condition_masks const *)(widget + offsetof(s_hud_widget, conditions)),
+				unit_conditions, target_conditions,
 				game_conditions, weapon, weapon_conditions))
 			{
 				real input_values[k_hud_widget_input_count];
-				new_hud_widget_get_inputs(user_index, widget + offsetof(s_hud_widget, input_selectors), input_values, status_data, weapon);
-				new_hud_draw_overlay_widget((s_new_hud_overlay_widget const *)widget, user_index, (color4f const *)input_values);
+				new_hud_widget_get_inputs(user_index, widget + offsetof(s_hud_widget, input_selectors), input_values,
+					status_data, weapon);
+				new_hud_draw_overlay_widget((s_new_hud_overlay_widget const *)widget, user_index,
+					(color4f const *)input_values);
 			}
 			widget_offset += sizeof(s_new_hud_overlay_widget);
 		}
@@ -966,7 +1070,8 @@ void new_hud_layout_draw(long layout_index, long user_index, byte const *status_
 		long remaining_count = layout->bitmap_widget_count;
 		do
 		{
-			s_new_hud_bitmap_widget const *widget = (s_new_hud_bitmap_widget const *)(layout->bitmap_widgets + widget_offset);
+			s_new_hud_bitmap_widget const *widget =
+				(s_new_hud_bitmap_widget const *)(layout->bitmap_widgets + widget_offset);
 			if (new_hud_widget_conditions_met(&widget->conditions, unit_conditions, target_conditions,
 				game_conditions, weapon, weapon_conditions))
 			{
@@ -1008,35 +1113,62 @@ bool new_hud_status_is_loaded(long user_index, byte *status_data)
 	((s_new_hud_globals *)g_new_hud_state)->current_status = status;
 	if (status->stowed_weapon_layout_index != NONE)
 	{
-		if (!new_hud_layout_is_loaded(status->stowed_weapon_layout_index, user_index, status_data, _hud_weapon_stowed)) is_loaded = false;
+		if (!new_hud_layout_is_loaded(status->stowed_weapon_layout_index, user_index, status_data, _hud_weapon_stowed))
+		{
+			is_loaded = false;
+		}
 	}
 	if (status->vehicle_weapon_layout_index != NONE)
 	{
-		if (!new_hud_layout_is_loaded(status->vehicle_weapon_layout_index, user_index, status_data, _hud_weapon_vehicle)) is_loaded = false;
+		if (!new_hud_layout_is_loaded(status->vehicle_weapon_layout_index, user_index, status_data,
+			_hud_weapon_vehicle))
+		{
+			is_loaded = false;
+		}
 	}
 	if (status->primary_weapon_layout_index != NONE)
 	{
-		if (!new_hud_layout_is_loaded(status->primary_weapon_layout_index, user_index, status_data, _hud_weapon_primary)) is_loaded = false;
+		if (!new_hud_layout_is_loaded(status->primary_weapon_layout_index, user_index, status_data,
+			_hud_weapon_primary))
+		{
+			is_loaded = false;
+		}
 	}
 	if (status->secondary_weapon_layout_index != NONE)
 	{
-		if (!new_hud_layout_is_loaded(status->secondary_weapon_layout_index, user_index, status_data, _hud_weapon_secondary)) is_loaded = false;
+		if (!new_hud_layout_is_loaded(status->secondary_weapon_layout_index, user_index, status_data,
+			_hud_weapon_secondary))
+		{
+			is_loaded = false;
+		}
 	}
 	if (status->stowed_weapon_layout_index != NONE)
 	{
-		if (!new_hud_layout_is_loaded(status->stowed_weapon_layout_index, user_index, status_data, _hud_weapon_stowed)) is_loaded = false;
+		if (!new_hud_layout_is_loaded(status->stowed_weapon_layout_index, user_index, status_data, _hud_weapon_stowed))
+		{
+			is_loaded = false;
+		}
 	}
 	if (status->score_layout_index != NONE)
 	{
-		if (!new_hud_layout_is_loaded(status->score_layout_index, user_index, status_data, _hud_weapon_none)) is_loaded = false;
+		if (!new_hud_layout_is_loaded(status->score_layout_index, user_index, status_data, _hud_weapon_none))
+		{
+			is_loaded = false;
+		}
 	}
 	if (status->unit_layout_index != NONE)
 	{
-		if (!new_hud_layout_is_loaded(status->unit_layout_index, user_index, status_data, _hud_weapon_none)) is_loaded = false;
+		if (!new_hud_layout_is_loaded(status->unit_layout_index, user_index, status_data, _hud_weapon_none))
+		{
+			is_loaded = false;
+		}
 	}
 	if (status->seat_layout_index != NONE)
 	{
-		if (!new_hud_layout_is_loaded(status->seat_layout_index, user_index, status_data, _hud_weapon_none)) is_loaded = false;
+		if (!new_hud_layout_is_loaded(status->seat_layout_index, user_index, status_data, _hud_weapon_none))
+		{
+			is_loaded = false;
+		}
 	}
 	return is_loaded;
 }
@@ -1102,7 +1234,7 @@ __forceinline long local_player_find_unit(long local_player_index)
 // @retail 0x13a838
 void __stdcall new_hud_update_local_player(long user_index)
 {
-	/* Written this way to match the original's code. */
+	/* The original keeps this parameter on the stack; taking the address does that here. */
 	long const *user_index_reference = &user_index;
 	s_new_hud_user *user_state = (s_new_hud_user *)((byte *)g_new_hud_state + user_index * sizeof(s_new_hud_user));
 	byte local_status[sizeof(s_hud_player_status)];
@@ -1142,12 +1274,14 @@ void __stdcall new_hud_update_local_player(long user_index)
 			if (user_state->shield_fade_time < 0.0f || user_state->shield_fade_time > 1.0f)
 				user_state->shield_update_time = g_game_time_globals->game_time;
 			long last_update_time = user_state->shield_update_time;
-			if (k_shield_drop_hold_seconds > (g_game_time_globals->game_time - last_update_time) * g_game_time_globals->seconds_per_tick)
+			if (k_shield_drop_hold_seconds >
+				(g_game_time_globals->game_time - last_update_time) * g_game_time_globals->seconds_per_tick)
 				user_state->shield_fade_time = 0.0f;
 			else
 			{
 				user_state->shown_shield = unit->shield_vitality;
-				user_state->shield_fade_time += (g_game_time_globals->game_time - last_update_time) * g_game_time_globals->seconds_per_tick;
+				user_state->shield_fade_time +=
+					(g_game_time_globals->game_time - last_update_time) * g_game_time_globals->seconds_per_tick;
 				user_state->shield_update_time = g_game_time_globals->game_time;
 			}
 		}
@@ -1162,7 +1296,8 @@ void __stdcall new_hud_update_local_player(long user_index)
 			{
 				user_state->shown_shield = unit->shield_vitality;
 				if (user_state->shield_fade_time > 0.0f)
-					user_state->shield_fade_time += (g_game_time_globals->game_time - user_state->shield_update_time) * g_game_time_globals->seconds_per_tick;
+					user_state->shield_fade_time += (g_game_time_globals->game_time - user_state->shield_update_time) *
+						g_game_time_globals->seconds_per_tick;
 			}
 			user_state->shield_update_time = g_game_time_globals->game_time;
 		}
@@ -1171,10 +1306,12 @@ void __stdcall new_hud_update_local_player(long user_index)
 	/* Warn of the ammunition of each hand's weapon. */
 	long layout_index = status->primary_weapon_layout_index;
 	if (layout_index != NONE)
-		new_hud_update_ammunition_warning(user_index, (byte const *)&status->primary_weapon, (byte *)&user_state->primary_warning, layout_index, (byte const *)status);
+		new_hud_update_ammunition_warning(user_index, (byte const *)&status->primary_weapon,
+			(byte *)&user_state->primary_warning, layout_index, (byte const *)status);
 	layout_index = status->secondary_weapon_layout_index;
 	if (layout_index != NONE)
-		new_hud_update_ammunition_warning(user_index, (byte const *)&status->secondary_weapon, (byte *)&user_state->secondary_warning, layout_index, (byte const *)status);
+		new_hud_update_ammunition_warning(user_index, (byte const *)&status->secondary_weapon,
+			(byte *)&user_state->secondary_warning, layout_index, (byte const *)status);
 }
 
 // Updates the shared fade and each active HUD, then clears warning flags and stops loops for unused slots.
@@ -1183,7 +1320,8 @@ void new_hud_update(void)
 {
 	word active_mask = 0;
 	new_hud_fade_update();
-	for (long active_index = players_first_active_local_player(); active_index != NONE; active_index = players_next_active_local_player(active_index))
+	for (long active_index = players_first_active_local_player(); active_index != NONE;
+		active_index = players_next_active_local_player(active_index))
 	{
 		active_mask |= 1 << active_index;
 		new_hud_update_local_player(active_index);

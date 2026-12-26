@@ -3,6 +3,12 @@
 #include <xmmintrin.h>
 #include "havok_mass_and_inertia.h"
 
+enum e_havok_mass_result
+{
+	_havok_mass_result_ok = 0,
+	_havok_mass_result_failure = 1
+};
+
 // The point is an offset from the origin of the 3x3 tensor. Each column occupies four floats.
 // @retail 0x2db9e0
 void __cdecl havok_inertia_add_point_mass(float const *point, float mass, float *inertia)
@@ -72,7 +78,7 @@ static inline __m128 havok_vector_repeat_mass(float value)
 }
 
 // Find the mass-weighted centre, then rotate each tensor and shift it to that centre.
-// Return 1 without writing the result if total mass is zero or negative. Return 0 on success.
+// Return failure without writing the result if total mass is zero or negative.
 // The point mass helper comes first to match the original's code.
 // @retail 0x2dba80
 long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array, s_physics_mass *result)
@@ -90,7 +96,7 @@ long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array,
 	}
 	if (total_mass <= 0.0f)
 	{
-		return 1;
+		return _havok_mass_result_failure;
 	}
 	center = _mm_mul_ps(havok_vector_repeat_mass(1.0f / total_mass), center);
 	result->center = center;
@@ -113,5 +119,5 @@ long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array,
 		havok_inertia_add_point_mass((float const *)&offset, array->data[part].mass.mass, (float *)&inertia);
 		sum->add(*(c_havok_matrix_sum const *)&inertia);
 	}
-	return 0;
+	return _havok_mass_result_ok;
 }

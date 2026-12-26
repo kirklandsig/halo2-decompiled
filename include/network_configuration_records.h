@@ -7,8 +7,8 @@
 
 #include "simulation_types.h"
 #include "base_definitions.h"
+#include "languages.h"
 #include "network_observer_configuration.h"
-#include <wchar.h>
 #include "layout_checks.h"
 
 // Each new link connection uses the retry and timeout settings in this part of the configuration.
@@ -20,38 +20,39 @@ struct s_connection_config
 	long establish_timeout;
 };
 
-struct s_network_configuration_levels
+// The bandwidth that a machine needs to send its voice to so many others at once, 0 to 16.
+struct s_voice_bandwidth_thresholds
 {
 	long base;
 	long values[17];
 };
 
-/* Event senders read the timeout at offset 4 in each 0x14-byte entry.
-   A positive fixed priority overrides the priority range based on distance. */
-struct s_network_configuration_entry_d20
+enum
+{
+	_voice_bandwidth_passive,           /* outside a running game */
+	_voice_bandwidth_active,            /* in a running game */
+
+	k_voice_bandwidth_kind_count
+};
+
+/* How urgent the events of a type are. A positive fixed priority overrides the priority range based on distance. */
+struct s_simulation_event_settings
 {
 	real fixed_priority;
 	long send_timeout;
-	real maximum_distance;
+	union
+	{
+		real maximum_distance;
+		long maximum_distance_bits;     /* what the event handler receives */
+	};
 	real minimum_priority;
 	real maximum_priority;
 };
 
-/* The event handler receives the 32 bits of maximum_distance at offset 8 as an integer argument. */
-struct s_simulation_event_configuration
-{
-	real fixed_priority;
-	long unknown04;
-	long maximum_distance;
-	real minimum_priority;
-	real maximum_priority;
-};
-
-CHECK_LAYOUT(sizeof(s_network_configuration_entry_d20) == 0x14 &&
-	sizeof(s_simulation_event_configuration) == 0x14);
+CHECK_SIZE(s_simulation_event_settings, 0x14);
 
 // Each entity type has its own creation priority, distance limit and update priorities.
-struct s_network_configuration_entry_f28
+struct s_simulation_entity_settings
 {
 	real fixed_creation_priority;
 	real creation_maximum_distance;
@@ -74,18 +75,46 @@ struct s_network_configuration_entry_f28
 	real driven_vehicle_bonus;
 };
 
-/* Entity definitions read the creation weight and distance here. Update priorities start at offset 0x10. */
+/* The update settings as the code reads them. A relevance from the lower to the upper of relevance_thresholds gives an
+   interval from update_times[1] down to update_times[0], in milliseconds. Each pair of priorities is the one at
+   relevance 0 and the one at 1: early before the interval is over, due after it. */
+struct s_update_weight
+{
+	real fixed_update_priority;
+	real update_maximum_distance;
+	real relevance_thresholds[2];
+	long update_times[2];
+	real early_priority[2];
+	long stale_update_time;
+	real due_priority[2];
+	real stale_update_priority;
+	real observer_unit_priority;
+	real death_update_priority;
+	real driven_vehicle_bonus;
+};
+
+/* The same settings as the code reads them: a fixed weight, or else the priority at relevance 0 and at 1. */
 struct s_creation_weight
 {
 	real weight;
 	real maximum_distance;
-	byte unknown08[8];
-	byte update[0x3c];
+	real relevance_bounds[2];
+	byte update[sizeof(s_update_weight)];   // an s_update_weight, read through a cast to match the original's code
 };
 
-CHECK_LAYOUT(sizeof(s_network_configuration_entry_f28) == 0x4c &&
-	sizeof(s_creation_weight) == 0x4c);
+CHECK_SIZE(s_simulation_entity_settings, 0x4c);
+CHECK_SIZE(s_creation_weight, 0x4c);
 
+/* The limits of what matchmaking counts of a player: a rating, in points, and the level that comes of it. */
+enum
+{
+	k_maximum_rating_points = 0x3fffffff,
+	k_maximum_matchmaking_level = 127,
+
+	k_level_difference_count = 2 * k_maximum_matchmaking_level + 1
+};
+
+// The settings with a name of unused_ and their offset have a default, but nothing reads them.
 struct s_network_configuration
 {
 	byte unknown0[0x10];
@@ -102,7 +131,7 @@ struct s_network_configuration
 	real host_bandwidth_weight;
 	real host_latency_scale;
 	real host_latency_exponent;
-	long player_bandwidth_thresholds[17];
+	long player_bandwidth_thresholds[17];          // by the number of players
 	long host_bandwidth_caps[17];
 	long minimum_host_player_count;
 	long minimum_host_upload;
@@ -112,7 +141,7 @@ struct s_network_configuration
 	long search_download_threshold;
 	long minimum_relay_upload;
 	long minimum_relay_download;
-	s_network_configuration_levels levels[2];
+	s_voice_bandwidth_thresholds voice_bandwidth_thresholds[k_voice_bandwidth_kind_count];
 	long party_transfer_time;
 	long party_departure_time;
 	long join_reservation_time;
@@ -131,14 +160,14 @@ struct s_network_configuration
 	long strict_nat_search_count;
 	byte unknown1b4[0x4];
 	long maximum_search_result_count;
-	long value1bc;
+	long unused_1bc;
 	long latency_scores[10];
 	long initial_search_score;
 	long final_search_score;
 	long rewarded_level_gap;
 	long equal_level_bonus;
 	long level_bonus_baseline;
-	long language_scores[9][9];
+	long language_scores[k_language_count][k_language_count];
 	long exact_fit_bonus;
 	long maximum_scored_session_time;
 	double session_age_weight;
@@ -152,13 +181,13 @@ struct s_network_configuration
 	long party_team_bonus;
 	long rating_gap_penalty;
 	long round_registration_time;
-	short win_points[255];
-	short loss_points[255];
-	long level_thresholds[128];
-	char loss_percentages[128];
-	char win_percentages[128];
-	long loss_adjustments[64];
-	long win_adjustments[64];
+	short win_points[k_level_difference_count];
+	short loss_points[k_level_difference_count];
+	long level_thresholds[k_maximum_matchmaking_level + 1];
+	byte loss_percentages[k_maximum_matchmaking_level + 1];
+	byte win_percentages[k_maximum_matchmaking_level + 1];
+	short loss_adjustments[k_maximum_matchmaking_level + 1];
+	short win_adjustments[k_maximum_matchmaking_level + 1];
 	long statistics_reread_time;
 	long maximum_rating_change;
 	long minimum_rating_change;
@@ -212,14 +241,10 @@ struct s_network_configuration
 	long maximum_failed_join_count;
 	long client_recovery_time;
 	// Event and entity settings follow the type numbers assigned by simulation_definitions_register.
+	s_simulation_event_settings simulation_event_settings[number_of_simulation_events];
 	union
 	{
-		s_network_configuration_entry_d20 simulation_event_settings[number_of_simulation_events];
-		s_simulation_event_configuration event_definitions[number_of_simulation_events];
-	};
-	union
-	{
-		s_network_configuration_entry_f28 simulation_entity_settings[number_of_simulation_entity_types];
+		s_simulation_entity_settings simulation_entity_settings[number_of_simulation_entity_types];
 		s_creation_weight creation_weights[number_of_simulation_entity_types];
 	};
 	// After this many milliseconds, a pending event with no timeout expires if its priority is nonpositive.
@@ -262,7 +287,7 @@ struct s_network_configuration
 		};
 		s_connection_config connection;
 	};
-	long value16a4;
+	long unused_16a4;
 	long sequence_clock_rate;
 	long stale_ack_tolerance;
 	long loss_sequence_gap;
@@ -281,14 +306,14 @@ struct s_network_configuration
 	long backoff_decrease_time;
 	real late_message_rtt_multiplier;
 	long late_message_padding_time;
-	long value16f0;
+	long unused_16f0;
 	real radio_silence_time;
 	real maximum_radio_talk_time;
 	bool can_restrict_voice_routing;
 	byte unknown16fd[0x3];
-	long value1700;
-	long value1704;
-	bool flag1708;
+	long unused_1700;
+	long unused_1704;
+	bool unused_1708;
 	byte unknown1709[0x3];
 	dword betrayal_decay_time;
 	dword boot_count_decay_time;
@@ -304,52 +329,11 @@ struct s_network_configuration
 CHECK_OFFSET(s_network_configuration, observer, 0x14a0);
 CHECK_SIZE(s_network_configuration, 0x1730);
 
-// An online file pairs a download buffer with a callback that supplies its default contents.
-struct s_online_file;
-
-struct s_online_file_definition
-{
-	long unknown0;
-	wchar_t const *file_name;
-	long unknown8;
-	long unknownc;
-	bool (__stdcall *initialize_defaults)(s_online_file *file);
-	long unknown14;
-	long unknown18;
-};
-
-struct s_online_file
-{
-	s_online_file_definition const *definition;
-	union
-	{
-		struct
-		{
-			byte flags;
-			byte unknown5[3];
-		};
-		struct
-		{
-			word request_flags;
-			word field_6;
-		};
-	};
-	long unknown8;
-	long unknownc;
-	long unknown10;
-	long unknown14;
-	long unknown18;
-	long unknown1c;
-	long unknown20;
-	void *buffer;
-	long buffer_size;
-	long unknown2c;
-};
-
 // The download buffer of g_network_configuration_online_file is the live configuration itself.
 extern s_network_configuration g_network_configuration;
 
-extern s_online_file g_network_configuration_online_file;
+struct s_pending_request;
+extern s_pending_request g_network_configuration_online_file;
 
 void network_configuration_initialize();
 void network_configuration_set_defaults();

@@ -14,7 +14,7 @@ void __fastcall cache_copy_forget(char const *map_name);
    ago. The result of the last call is not used, as in the original. */
 void __stdcall cache_copy_record_failure(char const *map_name);
 
-/* Tells whether the copy of a map has failed three times, so that it is not tried again. */
+/* Tells whether the copy of a map has failed so often that it is not tried again. */
 bool __fastcall cache_copy_has_failed(char const *map_name);
 
 /* Gives the copy buffer back to the texture cache. */
@@ -33,8 +33,20 @@ long __fastcall cache_copy_queued_priority(char const *map_name);
 /* Returns the priority of the copy of a map, in progress or waiting, or NONE. */
 long __fastcall cache_copy_priority(char const *map_name);
 
-/* A cached map takes precedence over the failure count, then active and queued requests are checked. The
-   final comparison yields 1 for _map_location_queued or 0 for _map_location_none. */
+/* Where a map is, for the copy from disc. */
+enum e_map_location
+{
+	_map_location_none = 0,                /* only on the disc */
+	_map_location_queued,                  /* waits to be copied */
+	_map_location_copying,
+	_map_location_cached,                  /* on the hard disk */
+	_map_location_failed                   /* the copy failed k_maximum_map_copy_failures times */
+};
+
+enum { k_maximum_map_copy_failures = 3 };
+
+/* Returns an e_map_location. A cached map takes precedence over the failure count, then the active and the queued
+   request are checked. */
 long __fastcall map_location_get(char const *map_name);
 
 /* Tells whether two map names stand for the same file. */

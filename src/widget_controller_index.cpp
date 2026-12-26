@@ -3,7 +3,14 @@
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
-#include "record_pool.h"
+
+enum
+{
+	_controller_first = 0,
+	_controller_second = 1,
+	_controller_third = 2,
+	_controller_fourth = 3
+};
 
 // Gets the lowest of the four controllers that the widget's user_flags name, one bit each, or NONE. Declared
 // inline to match the original's code.
@@ -12,17 +19,17 @@ inline long c_ui_widget::get_controller_index()
 {
 	word flags = user_flags;
 
-	if (flags & 1)
+	if (flags & (1 << _controller_first))
 	{
-		return 0;
+		return _controller_first;
 	}
-	if (flags & 2)
+	if (flags & (1 << _controller_second))
 	{
-		return 1;
+		return _controller_second;
 	}
-	if (flags & 4)
+	if (flags & (1 << _controller_third))
 	{
-		return 2;
+		return _controller_third;
 	}
-	return (flags & 8) ? 3 : NONE;
+	return (flags & (1 << _controller_fourth)) ? _controller_fourth : NONE;
 }

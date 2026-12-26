@@ -724,7 +724,7 @@ void game_engine_boot_player(long player_index)
 		game_engine_event_set_effect_player_inline(&event, player_index);
 		game_engine_event_send_inline(&event);
 		session = g_simulation_session_tracker->session;
-		member_index = network_session_find_member_by_machine(session, (s_session_machine_address const *)&player->machine_address);
+		member_index = network_session_find_member_by_machine(session, (s_machine_address const *)&player->machine_address);
 		if (member_index != NONE)
 		{
 			network_session_host_boot_member(session, member_index);

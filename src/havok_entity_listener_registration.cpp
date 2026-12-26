@@ -10,9 +10,9 @@ HAVOK_GROWABLE_ARRAY(s_havok_body_activation_listener_array, void *);
 
 // The constraint receives callbacks when the entity leaves the world or is destroyed.
 // @retail 0x30bdc0
-void c_havok_entity_listener_list::havok_entity_add_constraint_listener(long value)
+void c_havok_entity_listener_list::havok_entity_add_constraint_listener(long listener)
 {
-	words.append(value);
+	words.append(listener);
 }
 
 struct s_havok_body_activation_listeners
@@ -34,14 +34,14 @@ struct s_havok_body_observer_list
 	char unknown0[0x60];
 	entity_listener_array words;
 
-	void havok_body_add_contact_listener(long value);
+	void havok_body_add_contact_listener(long listener);
 };
 
 // Contact observers receive additions, removals and updates.
 // @retail 0x30be40
-void s_havok_body_observer_list::havok_body_add_contact_listener(long value)
+void s_havok_body_observer_list::havok_body_add_contact_listener(long listener)
 {
-	words.append(value);
+	words.append(listener);
 }
 
 // The entity applies the world object properties before copying the material kind and delay in ticks.

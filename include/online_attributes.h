@@ -9,8 +9,43 @@
 #include "layout_checks.h"
 
 struct _XONLINE_ATTRIBUTE_SPEC;
-/* the types of the seven attributes of a search result, all integers */
-extern _XONLINE_ATTRIBUTE_SPEC const g_online_match_attribute_spec_table[7];
+
+/* The attributes that a session is listed with (s_online_session_attribute::attribute_id). Number 4 is not used. */
+enum e_online_match_attribute
+{
+	_online_match_attribute_hopper = 1,
+	_online_match_attribute_average_level,
+	_online_match_attribute_available_slot_count,
+	_online_match_attribute_minimum_level = 5,
+	_online_match_attribute_maximum_level,
+	_online_match_attribute_session_age,
+	_online_match_attribute_party_size_mask,
+	_online_match_attribute_fits_party_of_1,       /* one for each size to 7, and one for 8 or more */
+	_online_match_attribute_fits_party_of_8 = _online_match_attribute_fits_party_of_1 + 7
+};
+
+/* The parameters of a search, in their order. */
+enum e_online_match_parameter
+{
+	_online_match_parameter_hopper,
+	_online_match_parameter_average_level,
+	_online_match_parameter_minimum_level,
+	_online_match_parameter_maximum_level,
+	_online_match_parameter_party_of_1,            /* one for each size to 7, and one for 8 or more */
+	_online_match_parameter_party_of_8 = _online_match_parameter_party_of_1 + 7,
+
+	k_online_match_parameter_count
+};
+
+enum
+{
+	k_online_match_attribute_count = 15,
+	k_online_match_property_count = 7,             /* of a found session (s_property_input) */
+	k_maximum_match_search_results = 50
+};
+
+/* the types of the attributes of a search result, all integers */
+extern _XONLINE_ATTRIBUTE_SPEC const g_online_match_attribute_spec_table[k_online_match_property_count];
 
 /* An omitted search parameter has the null data type. */
 struct s_online_search_parameter
@@ -60,7 +95,7 @@ struct s_property_input
 /* the seven properties of a found session */
 struct s_long7
 {
-	long v[7];
+	long v[k_online_match_property_count];
 };
 
 #endif

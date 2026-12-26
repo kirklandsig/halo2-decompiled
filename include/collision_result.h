@@ -2,6 +2,7 @@
 #define COLLISION_RESULT_H
 
 #include "base_definitions.h"
+#include "collision_flags.h"
 #include "real_math_types.h"
 #include "layout_checks.h"
 
@@ -13,9 +14,8 @@ struct s_collision_location
 	short bsp_index;
 };
 
-/* The result of a query. type is what was hit: 0 nothing, 1 the level, 2 a fog plane, 3 an instance of the
-   level's geometry, 4 an object. t is the fraction of the line. fog_plane_index is the fog plane that was hit,
-   and geometry_instance_index the instance; the indices of what was not hit are NONE. For an object,
+/* The result of a query. type is what was hit (e_collision_hit). t is the fraction of the line. fog_plane_index is the
+   fog plane that was hit, and geometry_instance_index the instance; the indices of what was not hit are NONE. For an object,
    hit_region_index holds the region and the node as shorts and then the packed key of the BSP.
    bsp_surface_reference holds the leaf, the surface and the plane index, bsp_surface_flags the surface's
    flags and its breakable surface number, and bsp_material_index its material. */
@@ -35,7 +35,7 @@ struct s_collision_test_result
 	union
 	{
 		byte hit_region_index[0x4c - 0x44];
-		struct { short region_index, node_index; };
+		struct { short region_index, node_index; dword bsp_key; };
 	};
 	long bsp_surface_reference[3];
 	byte bsp_surface_flags[2];

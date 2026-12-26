@@ -12,7 +12,9 @@
 #include "dynamic_firing_points.h"
 #include "actor_movement_goals.h"
 #include "fixed_hash_table.h"
+#include "fixed_hash_table_layout.h"
 #include "squad_management.h"
+#include "scenario_squads.h"
 
 enum
 {
@@ -21,44 +23,16 @@ enum
 	_movement_goal_perch = 6
 };
 
-#define k_firing_position_perch_flag 0x20
 #define k_firing_position_standing_flag 0x40
-#define k_dynamic_firing_position_flag 0x8000
-#define k_firing_position_history_count 4
 #define k_squad_area_default_flag 1
 #define k_squad_area_search_flag 2
 #define k_squad_area_preferred_flag 4
 
-/* Each area occupies a contiguous range of positions in its zone, starting at index first. */
-struct s_reference_range_view
-{
-	byte unknown00[0x38];
-	short first;
-	short count;
-	byte unknown3c[0x88 - 0x3c];
-};
-
-/* A zone of the scenario with its firing positions and its areas (ranges). */
-struct s_firing_position_zone
-{
-	byte unknown00[0x28];
-	long count;
-	s_firing_position_definition_view *entries;
-	byte unknown30[4];
-	s_reference_range_view *ranges;
-};
-
-struct s_scenario_firing_zones
-{
-	byte unknown000[0x16c];
-	s_firing_position_zone *blocks;
-};
-
-// Stops the supplied owner before claiming the position. With set_movement_goal the actor drops the claim if it
-// cannot set a goal of type 6 for a perch, 4 for standing or 5 for flight. Passing g_firing_position_none
-// makes the actor hold its place and release its claim without recording it in the history.
+// Stop the previous owner and take its position. Release the claim if movement cannot start.
+// An empty reference makes the actor stay put without adding the old position to its history.
 // @retail 0x2626b0
-s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index, byte *scratch, bool has_valid_search_path, bool set_movement_goal)
+s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index,
+	byte *scratch, bool has_valid_search_path, bool set_movement_goal)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -69,9 +43,11 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 		return actor->claimed_firing_position;
 	}
 
-	if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) && !REFERENCE_EQUAL(actor->claimed_firing_position, reference))
+	if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) &&
+		!REFERENCE_EQUAL(actor->claimed_firing_position, reference))
 		actor_remember_firing_position(actor_index, actor->claimed_firing_position, true);
 
+	// The search can displace another actor even before it starts a new route.
 	if (other_actor_index != NONE && record_pool_lookup(g_actors, other_actor_index))
 	{
 		actor_hold_position(other_actor_index);
@@ -85,6 +61,7 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 		actor->has_evaded = false;
 	}
 
+	// Perches take precedence over standing positions and direct flight.
 	if (set_movement_goal)
 	{
 		s_firing_position_definition_view *definition = firing_position_resolve_reference(reference);
@@ -93,11 +70,14 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 		if (definition)
 		{
 			if (definition->flags & k_firing_position_perch_flag)
-				started = actor_set_firing_position_goal(actor_index, _movement_goal_perch, reference, has_valid_search_path ? scratch : NULL, false);
+				started = actor_set_firing_position_goal(actor_index, _movement_goal_perch, reference,
+					has_valid_search_path ? scratch : NULL, false);
 			else if (!(definition->flags & k_firing_position_standing_flag))
-				started = actor_set_firing_position_goal(actor_index, _movement_goal_direct_firing_position, reference, has_valid_search_path ? scratch : NULL, true);
+				started = actor_set_firing_position_goal(actor_index, _movement_goal_direct_firing_position, reference,
+					has_valid_search_path ? scratch : NULL, true);
 			else
-				started = actor_set_firing_position_goal(actor_index, _movement_goal_firing_position, reference, has_valid_search_path ? scratch : NULL, false);
+				started = actor_set_firing_position_goal(actor_index, _movement_goal_firing_position, reference,
+					has_valid_search_path ? scratch : NULL, false);
 
 			if (started)
 				return actor->claimed_firing_position;
@@ -141,8 +121,7 @@ void actor_remember_firing_position(long actor_index, s_reference reference, boo
 	}
 }
 
-// Finds the position that a reference stands for, or NULL. With bit 0x8000 of block_or_type it is one of a
-// dynamic set, else block_or_type is the zone and entry_index the position in it.
+// The high bit selects a dynamic set. Otherwise the reference names a zone and a position in that zone.
 // @retail 0x262b40
 s_firing_position_definition_view *firing_position_resolve_reference(s_reference reference)
 {
@@ -150,18 +129,18 @@ s_firing_position_definition_view *firing_position_resolve_reference(s_reference
 
 	if (!REFERENCE_EQUAL(reference, g_firing_position_none))
 	{
-		word block_index = reference.block_or_type;
+		word zone_index = reference.block_or_type;
 
-		if (block_index & k_dynamic_firing_position_flag)
+		if (zone_index & k_dynamic_firing_position_flag)
 		{
 			result = dynamic_firing_points_get_entry(reference);
 		}
 		else
 		{
 			long index = reference.entry_index;
-			s_firing_position_zone *block = &((s_scenario_firing_zones *)g_scenario)->blocks[block_index];
-			if (index >= 0 && index < block->count)
-				result = &block->entries[index];
+			s_candidate_block *zone = &g_scenario->candidate_zones[zone_index];
+			if (index >= 0 && index < zone->count)
+				result = (s_firing_position_definition_view *)&zone->positions[index];
 		}
 	}
 
@@ -187,48 +166,28 @@ bool firing_position_is_in_history(long actor_index, s_reference reference)
 	return result;
 }
 
-// Tells whether a position belongs to an area (range_index) of a zone (block_index). One of a dynamic set
-// never does.
+// Each scenario area covers a consecutive run of positions in one zone. Dynamic positions have no such area.
 // @retail 0x262640
-bool firing_position_is_in_area(short block_index, short range_index, s_reference reference)
+bool firing_position_is_in_area(short zone_index, short area_index, s_reference reference)
 {
 	bool result = false;
-	if (!(reference.block_or_type & k_dynamic_firing_position_flag) && block_index != NONE && range_index != NONE && block_index == reference.block_or_type)
+	if (!(reference.block_or_type & k_dynamic_firing_position_flag) && zone_index != NONE &&
+		area_index != NONE && zone_index == reference.block_or_type)
 	{
-		s_firing_position_zone *block = &((s_scenario_firing_zones *)g_scenario)->blocks[(word)block_index];
-		s_reference_range_view *range = &block->ranges[range_index];
-		result = reference.entry_index >= range->first && reference.entry_index < range->first + range->count;
+		s_candidate_block *zone = &g_scenario->candidate_zones[(word)zone_index];
+		s_candidate_range *area = &zone->ranges[area_index];
+		result = reference.entry_index >= area->first && reference.entry_index < area->first + area->count;
 	}
 	return result;
 }
 
-struct hash_node
-{
-	void *key;
-	dword hash;
-	hash_node *next;
-	byte data[1];
-};
-
-struct hash_table
-{
-	byte unknown00[0x20];
-	dword bucket_count;
-	long maximum_count;
-	long data_size;
-	dword (__stdcall *hash_proc)(const void *key);
-	bool (__stdcall *compare_proc)(const void *key_a, const void *key_b);
-	c_data_allocator *allocator;
-	hash_node *free_list;
-	hash_node *buckets[1];
-};
-
-PRIVATE inline bool reference_table_find(hash_table *table, void *key, void *data)
+// The table stores the four bytes of the reference as the key and copies the actor index as its data.
+PRIVATE inline bool reference_table_find(hash_table *table, void *key, void *owner_index)
 {
 	hash_node *node = hash_table_lookup_node(table, key);
-	if (node && NULL != data)
+	if (node && NULL != owner_index)
 	{
-		memcpy(data, node->data, table->data_size);
+		memcpy(owner_index, node->data, table->data_size);
 		return true;
 	}
 	return false;
@@ -250,11 +209,11 @@ struct s_squad_iterator
 	short next;
 	short palette_index;
 	word flags;
-	bool flag_a;
-	bool flag_b;
-	bool flag_c;
+	bool uses_vehicle_areas;
+	bool unknown0b;
+	bool ignores_vehicle_filter;
 	byte unknown0d[3];
-	void *definition;
+	s_scenario_order *definition;
 };
 
 // Tests whether the position belongs to one of the actor's squad areas. Reading exclude_default_areas
@@ -267,13 +226,13 @@ bool squad_has_firing_position(long actor_index, s_reference reference, bool exc
 	bool result = false;
 	if (actor->squad_index != NONE)
 	{
-		short flags = k_squad_area_preferred_flag;
+		short area_types = k_squad_area_preferred_flag;
 		if (!*exclude_default_areas_reference)
-			flags = k_squad_area_preferred_flag | k_squad_area_default_flag;
+			area_types = k_squad_area_preferred_flag | k_squad_area_default_flag;
 		if (actor->uses_search_areas)
-			flags |= k_squad_area_search_flag;
+			area_types |= k_squad_area_search_flag;
 		s_squad_iterator iterator;
-		squad_begin_area_search(&iterator, (short)actor->squad_index, flags, actor->vehicle_index != NONE);
+		squad_begin_area_search(&iterator, (short)actor->squad_index, area_types, actor->vehicle_index != NONE);
 		while (squad_find_next_area(&iterator) != NONE)
 		{
 			result = firing_position_is_in_area(iterator.palette_index, iterator.current, reference);
@@ -284,11 +243,11 @@ bool squad_has_firing_position(long actor_index, s_reference reference, bool exc
 	return result;
 }
 
-PRIVATE inline void reference_table_replace(hash_table *table, void *key, void const *data)
+PRIVATE inline void reference_table_replace(hash_table *table, void *key, void const *owner_index)
 {
 	hash_node *node = hash_table_lookup_node(table, key);
 	if (node)
-		memcpy(node->data, data, table->data_size);
+		memcpy(node->data, owner_index, table->data_size);
 }
 
 // The barrier keeps the order of a store and a load in actor_claim_firing_position. Written this way to match
@@ -307,10 +266,11 @@ void __stdcall actor_claim_firing_position(long actor_index, s_reference referen
 		hash_table_remove((hash_table *)g_firing_position_owners, *(void **)&actor->claimed_firing_position);
 	if (!REFERENCE_EQUAL(reference, g_firing_position_none))
 	{
-		long previous = NONE;
-		if (reference_table_find((hash_table *)g_firing_position_owners, *(void **)&reference, &previous) && previous != NONE)
+		long previous_owner = NONE;
+		if (reference_table_find((hash_table *)g_firing_position_owners, *(void **)&reference, &previous_owner) &&
+			previous_owner != NONE)
 		{
-			actor_get(previous)->claimed_firing_position = g_firing_position_none;
+			actor_get(previous_owner)->claimed_firing_position = g_firing_position_none;
 			_ReadWriteBarrier();
 			reference_table_replace((hash_table *)g_firing_position_owners, *(void **)&reference, &actor_index);
 		}
@@ -321,12 +281,20 @@ void __stdcall actor_claim_firing_position(long actor_index, s_reference referen
 }
 #pragma function(_ReadWriteBarrier)
 
-// The order in which prop_tracking_and_hazards.cpp sorts the props that an actor could track: by falling
-// priority. It never reports two as equal.
+// actor_select_tracked_props sorts these records when there are more props than tracking slots.
+struct s_tracking_candidate
+{
+	long index;
+	short priority;
+};
+CHECK_SIZE(s_tracking_candidate, 8);
+CHECK_OFFSET(s_tracking_candidate, priority, 4);
+
+// Higher priorities come first. Even a tie returns a nonzero result.
 // @retail 0x2631f0 standard
 int __cdecl prop_tracking_compare_priority(void const *first, void const *second)
 {
-	short first_priority = *(short const *)((byte const *)first + 4);
-	short second_priority = *(short const *)((byte const *)second + 4);
+	short first_priority = ((s_tracking_candidate const *)first)->priority;
+	short second_priority = ((s_tracking_candidate const *)second)->priority;
 	return first_priority < second_priority ? 1 : -1;
 }

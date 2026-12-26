@@ -5,6 +5,14 @@
 
 #include "base_definitions.h"
 
+/* The replay timer of a sound, which sound_set_cooldown starts: 31 steps. */
+enum
+{
+	k_sound_cooldown_bit_count = 5
+};
+#define k_longest_sound_cooldown_seconds 1800.0f
+#define k_sound_cooldown_step_seconds 56.25f
+
 struct s_sound_permutation_choice;
 
 /* Returns seconds, using the whole sound's duration if either index is NONE. */

@@ -5,6 +5,26 @@
 #define NETWORK_QOS_H
 
 #include "base_definitions.h"
+#include <xtl.h>
+
+/* How a lookup probes: with eight probes for each target, or with as many as the console chooses. */
+enum e_qos_lookup_kind
+{
+	_qos_lookup_eight_probes,
+	_qos_lookup_default_probes,
+
+	k_qos_lookup_kind_count
+};
+
+enum e_qos_target_status
+{
+	_qos_target_waiting,            /* before the first probe */
+	_qos_target_probing,
+	_qos_target_partial,            /* has some results */
+	_qos_target_no_contact,         /* also for a handle that is no longer valid */
+	_qos_target_disabled,
+	_qos_target_answered
+};
 
 struct s_qos_result
 {
@@ -21,10 +41,30 @@ struct s_qos_result
 
 bool qos_target_result(long handle, long index, s_qos_result *result);
 
-struct s_qos_target;
+/* A machine to probe: the session it is in, that session's key and the machine's address. */
+struct s_qos_target
+{
+	XNKID session_id;
+	XNKEY key;
+	XNADDR address;
+};
 
-/* The lookup probes up to 64 machines and returns NONE on failure. A bandwidth of NONE selects the default
-   for kind 0 or 1. Results follow the order of the targets. */
+enum { k_qos_maximum_targets = 64 };    /* of one lookup */
+
+/* what the probe of a session's host may use of the connection */
+enum { k_session_probe_bits_per_second = 0x10000 };
+
+/* A lookup in the pool of the transport (g_transport_and_bandwidth_globals.qos_attempts). A handle has its
+   index in the low 16 bits and its salt in the high ones. */
+struct s_qos_handle
+{
+	short salt;
+	short state;                    /* always 1. Nothing reads it. */
+	XNQOS *qos;
+};
+
+/* Probes up to k_qos_maximum_targets machines and returns NONE on failure. A bandwidth of NONE selects the default of the kind.
+   Results follow the order of the targets. */
 long __fastcall qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targets);
 
 /* The service probe uses the same handle pool as machine lookups and returns NONE on failure. */
@@ -36,9 +76,7 @@ void __fastcall qos_release(long handle);
 /* The lookup finishes when no targets are pending. A missing or stale handle also counts as complete. */
 bool __fastcall qos_is_complete(long handle);
 
-/* A target reports 0 before the first probe, 1 while probing and 2 for partial results. When that target
-   finishes, it reports 4 if disabled, 5 for a reply or 3 for no contact. A missing or stale handle also
-   returns 3. */
+/* Returns an e_qos_target_status. */
 long __fastcall qos_target_status(long handle, long index);
 
 #endif

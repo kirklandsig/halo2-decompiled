@@ -3,7 +3,9 @@
    covers up to 32 areas. */
 
 #include "base_definitions.h"
-#include "slot_handler.h"
+#include "actor_behavior.h"
+#include "actor_path_movement.h"
+#include "scenario_squads.h"
 #include "actor_firing_position_request.h"
 #include "firing_position_ownership.h"
 #include "normalize3d.h"
@@ -13,15 +15,43 @@
 #include "actor_path_planning.h"
 #include "ai.h"
 
-bool __stdcall actor_behavior_patrol_start(long actor_index, s_slot *slot);
+enum
+{
+	k_any_alert_on_foot_or_driving = 0xfff,
+	k_patrol_area_types = 5, // Types zero and two in squad_begin_area_search.
+	k_minimum_patrol_areas = 2,
+	k_patrol_history_bits = 32,
+	_firing_position_search_squad_area = 4,
+	k_default_area_threat_limit = 2,
+	k_foot_patrol_failure_limit = 4,
+	k_vehicle_patrol_failure_limit = 2
+};
+
+#define k_patrol_vehicle_speed 0.6f
+#define k_patrol_arrival_distance 0.6f
+#define k_patrol_search_distance 50.0f
+#define k_patrol_distance_penalty 0.1
+#define k_initial_patrol_score -3.402823466e38f
+
 bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot);
 
-/* Goes through the areas of a squad (squad_begin_area_search and squad_find_next_area). The index of the
-   current area is the short at offset 2, that of its zone the short at offset 6. */
+/* squad_find_next_area updates both indices before returning the area. Use the unsigned
+   zone index for the scenario lookup and the signed one when saving the choice. */
 struct s_squad_iterator
 {
-	byte area_search[0x14];
+	short squad_index;
+	short current;
+	short next;
+	union
+	{
+		short palette_index;
+		word zone_index;
+	};
+	byte unknown08[0x14 - 8];
 };
+CHECK_OFFSET(s_squad_iterator, current, 2);
+CHECK_OFFSET(s_squad_iterator, palette_index, 6);
+CHECK_SIZE(s_squad_iterator, 0x14);
 
 // Returns priority one if the squad has at least two areas for the actor to visit.
 // @retail 0x1b2ff0
@@ -32,10 +62,10 @@ short __stdcall actor_behavior_patrol_priority(long actor_index)
 	short count = 0;
 	s_squad_iterator iterator;
 
-	squad_begin_area_search(&iterator, (short)actor->squad_index, 5, actor->vehicle_index != NONE);
+	squad_begin_area_search(&iterator, (short)actor->squad_index, k_patrol_area_types, actor->vehicle_index != NONE);
 	while (squad_find_next_area(&iterator) != NONE)
 	{
-		if (++count >= 2)
+		if (++count >= k_minimum_patrol_areas)
 		{
 			result = 1;
 			break;
@@ -53,7 +83,7 @@ struct s_patrol_area_choice
 	short area_index;
 };
 
-struct s_slot_6d
+struct s_patrol_slot
 {
 	s_slot_header header;
 	s_patrol_area_choice choice;
@@ -66,7 +96,7 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_c
 // @retail 0x1b3360
 bool __stdcall actor_behavior_patrol_start(long actor_index, s_slot *slot)
 {
-	s_patrol_area_choice *choice = &((s_slot_6d *)slot)->choice;
+	s_patrol_area_choice *choice = &((s_patrol_slot *)slot)->choice;
 
 	choice->tried = 0;
 	return actor_patrol_select_destination(actor_index, choice);
@@ -81,13 +111,13 @@ void __stdcall actor_behavior_patrol_set_pace(long actor_index, s_slot *slot)
 	actor->can_pass_through = true;
 	actor->allows_idle_animation = true;
 	if (actor->vehicle_index != NONE)
-		actor->speed_scale = 0.6f;
+		actor->speed_scale = k_patrol_vehicle_speed;
 }
 
 s_slot_handler_2 g_actor_behavior_patrol =
 {
 	{
-		0x6d, 2, 0xfff, -2, 0,
+		_behavior_patrol_route, _slot_with_callbacks, k_any_alert_on_foot_or_driving, k_initial_decision_stamp, 0,
 		actor_behavior_patrol_priority, actor_behavior_evaluate_continue, actor_behavior_patrol_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
@@ -103,9 +133,9 @@ static __forceinline real actor_patrol_score_area(real distance, vector3f const 
 	/* The PC version uses double precision here, because the console rounds neither the products nor their
 	   sum before the subtraction. */
 	return (real)((double)direction->k * facing->k + (double)direction->j * facing->j +
-		(double)direction->i * facing->i - distance * 0.1);
+		(double)direction->i * facing->i - distance * k_patrol_distance_penalty);
 #else
-	return (real)(dot3f(direction, facing) - distance * 0.1);
+	return (real)(dot3f(direction, facing) - distance * k_patrol_distance_penalty);
 #endif
 }
 
@@ -115,33 +145,36 @@ static __forceinline real actor_patrol_score_area(real distance, vector3f const 
 bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_choice *choice)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short current;
+	short area_ordinal;
 	real best_score;
-	short best;
+	short best_ordinal;
 	short best_zone_index;
 	short best_area_index;
-	short previous;
-	previous = NONE;
-	current = 0;
+	short previous_ordinal;
+	previous_ordinal = NONE;
+	area_ordinal = 0;
 	best_area_index = NONE;
 	best_zone_index = NONE;
-	best = NONE;
-	best_score = -3.402823466e38f;
+	best_ordinal = NONE;
+	best_score = k_initial_patrol_score;
 	s_squad_iterator iterator;
-	squad_begin_area_search(&iterator, (short)actor->squad_index, 5, actor->vehicle_index != NONE);
+	squad_begin_area_search(&iterator, (short)actor->squad_index, k_patrol_area_types, actor->vehicle_index != NONE);
+	// History bits follow iteration order. A zone can reuse another zone's area numbers.
 	short area_index = squad_find_next_area(&iterator);
 	if (area_index == NONE)
 		return false;
 	do
 	{
-		if (current >= 32)
+		if (area_ordinal >= k_patrol_history_bits)
 			break;
-		if (!(choice->tried & (1 << current)))
+		if (!(choice->tried & (1 << area_ordinal)))
 		{
-			word zone_index = *(word *)(iterator.area_search + 6);
-			byte *zones = g_scenario->zones;
-			byte *areas = *(byte **)(zones + zone_index * 0x38 + 0x34);
-			s_path_node_position *target = (s_path_node_position *)(areas + area_index * 0x88 + 0x24);
+			word zone_index = iterator.zone_index;
+			s_candidate_block *zones = g_scenario->candidate_zones;
+			s_candidate_range *areas = zones[zone_index].ranges;
+			// Byte addressing preserves the stack layout of the scoring loop.
+			s_path_node_position *target = (s_path_node_position *)((byte *)areas +
+				area_index * (long)sizeof(s_candidate_range) + (long)offsetof(s_candidate_range, center));
 			point3f point;
 			vector3f direction;
 			if (target->output_index == NONE)
@@ -155,35 +188,38 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_c
 			real score = actor_patrol_score_area(normalize3d(&direction), &direction, &actor->forward);
 			if (score > best_score)
 			{
-				best = current;
-				best_area_index = *(short *)(iterator.area_search + 2);
-				best_zone_index = *(short *)(iterator.area_search + 6);
+				best_ordinal = area_ordinal;
+				best_area_index = iterator.current;
+				best_zone_index = iterator.palette_index;
 				best_score = score;
 			}
 		}
-		else if (area_index == choice->area_index && *(short *)(iterator.area_search + 6) == choice->zone_index)
-			previous = current;
-		current++;
+		else if (area_index == choice->area_index && iterator.palette_index == choice->zone_index)
+			previous_ordinal = area_ordinal;
+		area_ordinal++;
 		area_index = squad_find_next_area(&iterator);
-	} while (area_index != NONE);
-	if (current < 2)
+	}
+	while (area_index != NONE);
+	if (area_ordinal < k_minimum_patrol_areas)
 		return false;
-	if (best != NONE)
+	if (best_ordinal != NONE)
 	{
 		choice->zone_index = best_zone_index;
 		choice->area_index = best_area_index;
-		choice->tried |= 1 << best;
+		choice->tried |= 1 << best_ordinal;
 		return true;
 	}
-	choice->tried = 1 << previous;
+	// Start a new circuit without immediately returning to the area just visited.
+	choice->tried = 1 << previous_ordinal;
 	actor = actor_get(actor_index);
-	actor->position_history_index = 3;
-	long i = 0;
+	actor->position_history_index = k_firing_position_history_count - 1;
+	long history_index = 0;
 	do
 	{
-		actor->firing_position_history[i].reference = g_firing_position_none;
-		i++;
-	} while (i < 4);
+		actor->firing_position_history[history_index].reference = g_firing_position_none;
+		history_index++;
+	}
+	while (history_index < k_firing_position_history_count);
 	actor_patrol_select_destination(actor_index, choice);
 	return true;
 }
@@ -193,50 +229,52 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_c
 // @retail 0x1b3380
 bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot)
 {
-    bool result = true;
-    s_actor_view *actor = actor_get(actor_index);
-    if (actor_get(actor_index)->can_update_path)
-    {
-        if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) &&
-            (actor->route_status == 2 || actor_get_remaining_path_length(actor_index) < 0.6f))
-        {
-            actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
-            result = actor_patrol_select_destination(actor_index, &((s_slot_6d *)slot)->choice);
-            if (!result)
-                goto done;
-        }
-        byte *scratch = ai_scratch_buffer_get();
-        s_firing_position_request request;
-        memset(&request, 0, sizeof(request));
-        request.type = 4;
-        request.prefers_forward_positions = true;
-        request.restricts_to_area = true;
-        request.required_zone_index = ((s_slot_6d *)slot)->choice.zone_index;
-        request.required_area_index = ((s_slot_6d *)slot)->choice.area_index;
-        request.maximum_distance = 50.0f;
-        request.allows_random_fallback = true;
-        *((byte *)&request + 0x59) = true;
-        request.restricts_default_areas = actor->threat_level <= 2;
-        long other_index;
-        bool unknown;
-        s_reference reference = actor_find_firing_position(actor_index, &request, 0, &other_index, scratch, &unknown);
-        if (REFERENCE_EQUAL(reference, g_firing_position_none))
-        {
-            actor_get(actor_index)->can_update_path = false;
-            result = false;
-        }
-        else
-        {
-            s_reference selected = reference;
-            reference = actor_adopt_firing_position(actor_index, selected, other_index, scratch, unknown, true);
-            if (REFERENCE_EQUAL(reference, g_firing_position_none))
-            {
-                if (actor->path_exclusion_mask > 4 || (actor->vehicle_index != NONE && actor->path_exclusion_mask > 2))
-                    actor_remember_firing_position(actor_index, selected, false);
-            }
-        }
-        ai_scratch_buffer_release(scratch);
-    }
+	bool result = true;
+	s_actor_view *actor = actor_get(actor_index);
+	if (actor_get(actor_index)->can_update_path)
+	{
+		if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) &&
+			(actor->route_status == k_route_arrived || actor_get_remaining_path_length(actor_index) < k_patrol_arrival_distance))
+		{
+			actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
+			result = actor_patrol_select_destination(actor_index, &((s_patrol_slot *)slot)->choice);
+			if (!result)
+				goto done;
+		}
+		// Find a firing position in the chosen area and keep its search path for the move.
+		byte *scratch = ai_scratch_buffer_get();
+		s_firing_position_request request;
+		memset(&request, 0, sizeof(request));
+		request.type = _firing_position_search_squad_area;
+		request.prefers_forward_positions = true;
+		request.restricts_to_area = true;
+		request.required_zone_index = ((s_patrol_slot *)slot)->choice.zone_index;
+		request.required_area_index = ((s_patrol_slot *)slot)->choice.area_index;
+		request.maximum_distance = k_patrol_search_distance;
+		request.allows_random_fallback = true;
+		request.allows_perches = true;
+		request.restricts_default_areas = actor->threat_level <= k_default_area_threat_limit;
+		long owner_index;
+		bool has_search_path;
+		s_reference reference = actor_find_firing_position(actor_index, &request, 0, &owner_index, scratch, &has_search_path);
+		if (REFERENCE_EQUAL(reference, g_firing_position_none))
+		{
+			actor_get(actor_index)->can_update_path = false;
+			result = false;
+		}
+		else
+		{
+			s_reference selected = reference;
+			reference = actor_adopt_firing_position(actor_index, selected, owner_index, scratch, has_search_path, true);
+			if (REFERENCE_EQUAL(reference, g_firing_position_none))
+			{
+				if (actor->path_exclusion_mask > k_foot_patrol_failure_limit ||
+					(actor->vehicle_index != NONE && actor->path_exclusion_mask > k_vehicle_patrol_failure_limit))
+					actor_remember_firing_position(actor_index, selected, false);
+			}
+		}
+		ai_scratch_buffer_release(scratch);
+	}
 done:
-    return result;
+	return result;
 }

@@ -12,7 +12,7 @@
    menu. The rule itself is the network code's, though: a copy marks who
    its players muted (voice_update_local_talker 0x541a0), sends the marks with its
    player's record, and neither of the two hears the other
-   (voice_player_values_update 0x55990, voice_route_apply_port_state 0x57d60).
+   (voice_recipient_masks_update 0x55990, voice_route_apply_port_state 0x57d60).
    So here the first client gets a list as the service would have given it, with
    the host's player on it. What a system link player can do is to turn the
    profile's voice output off, which the settings screen passes on by
@@ -34,7 +34,7 @@ extern s_online_mutelist_globals g_online_mutelist_globals;
 bool voice_player_is_muted(long port, long bit);
 dword voice_get_session_player_flags(long port);
 void voice_set_port_state(long controller_index, long voice_through_tv);
-long voice_get_member_index(void);
+long voice_get_host_member(void);
 void *voice_get_players(void);
 
 enum
@@ -203,7 +203,7 @@ static void voice_muting_in_the_lobby(const char *directory)
 	step("voice: muting in the lobby");
 	bool muter = who[1] != 'h' && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == 1;
 	dword all = voice_get_player_mask();
-	long own = only_bit(voice_get_local_player_mask()), host_member = voice_get_member_index(), host_player = NONE;
+	long own = only_bit(voice_get_local_player_mask()), host_member = voice_get_host_member(), host_player = NONE;
 	s_network_session_player *players = (s_network_session_player *)voice_get_players();
 	for (long i = 0; players && i < SAMPLED_PLAYERS; i++)
 		if ((all & (1 << i)) && players[i].member_index == host_member)

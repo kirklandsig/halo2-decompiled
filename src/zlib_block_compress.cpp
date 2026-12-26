@@ -1,103 +1,60 @@
 // @flags /O2 /arch:SSE /Gr
-/* Packing of data blocks, such as uploads and the game state for other machines. A packed block starts with
-   four bytes that hold the unpacked size, high byte first, and the zlib data follows. */
+// Uploads and game states begin with the unpacked size, high byte first.
 
-#include "base_definitions.h"
-#include "physical_memory.h"
-#include "loop_allocator.h"
-#include <xtl.h>
-#include "texture_cache_bitmaps.h"
-#include "xbox_texture_cache_update.h"
-#include "timing_counters_and_fixups.h"
+#include "zlib_block_compress.h"
 #include "loop_allocator_zlib.h"
+#include "texture_cache_allocation_retry.h"
 #include "zlib_inflate_streams.h"
-#include "record_pool.h"
-#include "zlib_block_decompress.h"
+
+enum { k_zlib_compression_pool_size = 0x4b000 };
 
 #define BYTE_SWAP_LONG(v) ((((v) & 0xff0000) | ((v) >> 16)) >> 8 | ((((v) << 16) | ((v) & 0xff00)) << 8))
 
-__declspec(noinline) dword zlib_block_get_unpacked_size(void *data, dword size);
+// The original compiler must keep the size check out of line.
+__declspec(noinline) dword zlib_block_get_unpacked_size(void *block, dword size);
 
 // Gets the unpacked size from the first four bytes of a compressed block, or 0 if it is too short.
 // @retail 0x199560
-dword zlib_block_get_unpacked_size(void *data, dword size)
+dword zlib_block_get_unpacked_size(void *block, dword size)
 {
 	dword result = 0;
 
-	if (size >= 4)
+	if (size >= k_zlib_block_header_size)
 	{
-		result = BYTE_SWAP_LONG(*(dword *)data);
+		result = BYTE_SWAP_LONG(*(dword *)block);
 	}
 	return result;
 }
 
-extern s_page_cache_allocator *g_texture_cache_physical_memory;
-typedef void *(__stdcall *block_allocate)(void *, long, long);
-typedef void (__stdcall *block_free)(void *, void *);
-long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte const *source, long source_size, long level, block_allocate allocate, block_free release, void *opaque);
-
-#include "texture_cache_allocation_retry.h"
-
-// Borrows memory from the texture cache for the packing. It updates the cache after each of the first 90
-// failures. Only later failures check the one-second timeout measured from the start.
-static __forceinline s_loop_allocator *compression_pool_allocate(long size)
-{
-    s_loop_allocator *result = NULL;
-    __int64 start = timing_read_timestamp_counter();
-    if (g_texture_cache_physical_memory->page_count > 0)
-    {
-        long retries = 0;
-        do
-        {
-            result = (s_loop_allocator *)texture_cache_borrow_memory(size, 0, 0, 0);
-            if (!result)
-            {
-                if (retries < 90)
-                {
-                    retries++;
-                    texture_cache_update_frame();
-                }
-                else
-                {
-                    __int64 elapsed = timing_read_timestamp_counter() - start;
-                    if (elapsed < 0)
-                        elapsed = 0;
-                    if (!((real)timing_ticks_to_seconds(elapsed) < 1.0f))
-                        break;
-                    D3DDevice_KickPushBuffer();
-                    D3DDevice_IsBusy();
-                    SwitchToThread();
-                }
-            }
-        } while (!result);
-    }
-    return result;
-}
-
-/* Packs source into destination, which has room for capacity bytes. compressed_size gets the packed size with
-   the four bytes of the header. Fails without memory for the packing or if the result does not fit. */
+// Reserve space for the size prefix. On success compressed_size includes it.
 // @retail 0x1995a0
-bool zlib_block_compress(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level)
+bool zlib_block_compress(byte const *source, dword source_size, byte *destination, long *compressed_size,
+	dword capacity, long level)
 {
-    bool result = false;
-    if (capacity >= 4)
-    {
-        s_loop_allocator *pool = compression_pool_allocate(0x4b000);
-        if (pool)
-        {
-            loop_allocator_initialize(pool, 0x4afb0, "zlib pool", NULL);
-            pool->disables_compaction = true;
-            pool->reuses_gaps = true;
-            *(dword *)destination = BYTE_SWAP_LONG(source_size);
-            s_loop_allocator *allocator = pool;
-            *compressed_size = capacity - 4;
-            if (zlib_pack_buffer(destination + 4, compressed_size, source, source_size, level, loop_allocator_zalloc, loop_allocator_zfree, &allocator) == 0)
-            {
-                *compressed_size += 4;
-                result = true;
-            }
-            texture_cache_take_back_block((long)pool);
-        }
-    }
-    return result;
+	bool result = false;
+	if (capacity >= k_zlib_block_header_size)
+	{
+		s_loop_allocator *pool = (s_loop_allocator *)texture_cache_borrow_with_timeout(
+			k_zlib_compression_pool_size, 0, 0, 0, k_zlib_cache_updates, k_zlib_borrow_timeout_seconds);
+		if (pool)
+		{
+			loop_allocator_initialize(pool, k_zlib_compression_pool_size - k_zlib_pool_overhead, "zlib pool", NULL);
+			pool->disables_compaction = true;
+			pool->reuses_gaps = true;
+
+			// Leave the size prefix outside the compressed stream.
+			*(dword *)destination = BYTE_SWAP_LONG(source_size);
+			// The callbacks take the address of the pool pointer.
+			s_loop_allocator *allocator = pool;
+			*compressed_size = capacity - k_zlib_block_header_size;
+			if (zlib_pack_buffer(destination + k_zlib_block_header_size, compressed_size, source, source_size,
+				level, loop_allocator_zalloc, loop_allocator_zfree, &allocator) == _zlib_ok)
+			{
+				*compressed_size += k_zlib_block_header_size;
+				result = true;
+			}
+			texture_cache_take_back_block((long)pool);
+		}
+	}
+	return result;
 }

@@ -42,6 +42,7 @@ void saved_game_cache_allocate(void *reference)
 	s_location_storage *storage = buffer ? new (buffer) s_location_storage : NULL;
 	storage->generation = g_saved_game_storage_globals.next_cache_generation;
 	g_saved_game_storage_cache = storage;
-	g_saved_game_storage_globals.next_cache_generation = (g_saved_game_storage_globals.next_cache_generation + 1) % k_saved_game_cache_generation_count;
+	g_saved_game_storage_globals.next_cache_generation =
+		(g_saved_game_storage_globals.next_cache_generation + 1) % k_saved_game_cache_generation_count;
 	g_saved_game_storage_globals.refresh_flags = k_saved_game_refresh_all_flags;
 }

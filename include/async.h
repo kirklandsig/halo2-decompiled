@@ -7,6 +7,26 @@
 #include <xtl.h>
 #include "job_queue.h"
 
+/* What a task is for. Waiting for a category waits for all of its tasks (async_category_has_tasks). */
+enum e_async_task_purpose
+{
+	_async_category_map_slots,             /* the files on the hard disk that maps are copied to */
+	_async_category_map_copy,
+	_async_category_map_tags,              /* also the file of recently met players */
+	_async_category_textures,
+	_async_category_geometry,
+	_async_category_sounds,
+	_async_category_animations,
+	_async_category_fonts,
+	_async_category_saved_state            /* saved games and preferences */
+};
+
+/* The usual priority of a task whose result the game waits for. The caches use 7 and 8 for what is needed at
+   once, and lower ones for what is only likely to be needed. */
+enum { k_async_priority_waited_for = 6 };
+
+enum { k_async_node_count = 150 };
+
 /* Each list has its own mutex. The worker takes one semaphore count per callback and restores it
    if the task needs another turn. */
 struct s_async_globals
@@ -16,7 +36,7 @@ struct s_async_globals
 	HANDLE work_list_mutex;
 	HANDLE work_semaphore;
 	long task_id_counter;
-	s_job_node nodes[150];
+	s_job_node nodes[k_async_node_count];
 	s_job_node *free_list;
 	s_job_node *work_list;
 	long tasks_added;
@@ -57,10 +77,11 @@ void async_work_list_insert(s_job_node *node);
 long async_task_queue(s_job_node *node);
 bool async_category_has_tasks(long category);
 long async_task_submit(long priority, s_async_task *task, long category, async_work_callback callback, bool volatile *done);
-void async_wait_until_done(bool volatile *done, bool idle);
-unsigned long __stdcall async_thread_proc(void *parameter);
+void async_wait_until_done(bool volatile *done, bool keeps_sound_running);
+unsigned long __stdcall async_thread_proc(void *unused);
 
 /* The nonblocking file operations return a task number. */
+/* The values for opening a file are in async_file_tasks.h. */
 long async_open_queue_task(char const *path, dword access_flags, long disposition, dword file_flags, long category, long priority, s_file_handle *file, bool volatile *done);
 bool async_copy_file(s_file_handle source, s_file_handle destination, long category);
 long async_read_queue_task(s_file_handle file, void *buffer, dword size, dword offset, long category, long priority, dword *bytes_read, bool volatile *done);
@@ -93,6 +114,6 @@ void __fastcall async_queue_start(void);
 long __fastcall async_count_pending_tasks(void);
 
 /* Changes the priority of a queued task and moves it to its new place. False if the task is gone. */
-bool __fastcall async_task_set_priority(long job, long priority);
+bool __fastcall async_task_set_priority(long task_id, long priority);
 
 #endif

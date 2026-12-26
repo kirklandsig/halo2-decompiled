@@ -40,21 +40,27 @@ enum
 	k_friend_presence_flags = 0xf
 };
 
-/* The rank of a clan's member. Each rank may do what the ranks below it may. */
+/* What a member of a clan may do: each rank may do what the ranks below it may. Read from the service, a
+   member's dwPrivileges hold its rank. */
 enum e_clan_rank
 {
 	_clan_rank_lowest = 0,
-	_clan_rank_may_invite,
-	_clan_rank_may_change_members,
-	_clan_rank_leader
+	_clan_rank_may_invite,         /* that of everybody who accepts an invitation */
+	_clan_rank_may_change_members, /* the rank of lower members, and remove them */
+	_clan_rank_leader,             /* the user who made the clan has it first */
+
+	k_clan_rank_count
 };
 
-/* s_friend_presence_status::state */
+/* s_friend_presence_status::state. The game never gives the unused ones, though each has a text. */
 enum
 {
 	_friend_presence_in_menus = 1,
-	_friend_presence_in_campaign = 5,
-	_friend_presence_in_multiplayer = 6
+	_friend_presence_unused_2,
+	_friend_presence_unused_3,
+	_friend_presence_unused_4,
+	_friend_presence_in_campaign,
+	_friend_presence_in_multiplayer
 };
 
 /* s_friend_presence_status::lobby_privacy, the party's privacy plus one, or 0 without a party. */
@@ -136,7 +142,7 @@ enum
 	_player_text_in_match_used_slots = 0x16000272,
 
 	_player_text_campaign = 0xe000276,
-	_player_text_variant_1 = 0x12000273,
+	_player_text_custom_game = 0x12000273,
 	_player_text_variant_3 = 0xe000274,
 	_player_text_variant_other = 0xf000275,
 	_player_text_level = 0x30005f4,

@@ -1,9 +1,14 @@
 // @flags /O2 /GL-
 // Removing an entity or constraint updates the simulation island's storage requirements and marks
-// the island for an update.
+// the island for a split check.
 #include "havok_referenced_objects.h"
 #include "havok_simulation_island.h"
 #include "havok_reference.h"
+
+enum
+{
+	k_deleting_destructor_free_flag = 1
+};
 
 class c_havok_entity_size_provider
 {
@@ -91,7 +96,7 @@ void c_havok_entity_island::havok_island_remove_entity(c_havok_indexed_island_en
 	entities[entity->index]->index = entity->index;
 	entity_count--;
 	entity->island = 0;
-	entity->index = -1;
+	entity->index = NONE;
 	slot_4(-entity->motion->slot_5());
 	dirty = true;
 }
@@ -102,9 +107,9 @@ void c_havok_entity_island::havok_island_remove_entity(c_havok_indexed_island_en
 void c_havok_simulation_island::havok_island_remove_constraint(c_havok_indexed_island_constraint *constraint)
 {
 	constraints.remove_at_ordered(constraints.index_of(constraint));
-	s_havok_constraint_info state;
-	constraint->slot_10(&state);
-	remove(constraint, &state);
+	s_havok_constraint_info constraint_info;
+	constraint->slot_10(&constraint_info);
+	remove(constraint, &constraint_info);
 	dirty = true;
 	constraint->constraint_owner = 0;
 	constraint->reference_count--;
@@ -116,7 +121,7 @@ void c_havok_simulation_island::havok_island_remove_constraint(c_havok_indexed_i
 		}
 		else
 		{
-			((c_havok_entity_destroy_interface *)constraint)->destroy(1);
+			((c_havok_entity_destroy_interface *)constraint)->destroy(k_deleting_destructor_free_flag);
 		}
 	}
 }

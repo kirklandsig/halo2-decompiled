@@ -8,13 +8,21 @@ enum string_handle
 {
 	_string_id_none = 0,
 
-	/* Aim points and the directions passed to detonation effects. */
-	_marker_unit_body = 0x40000bd,
+	/* The markers that an effect gets where it has no object: which way each of them points. A particle system that
+	   goes along with a particle can also ask for up or down. */
+	_marker_effect_normal = 0x60000b8,  /* away from the surface */
 	_marker_effect_direction = 0x700054c,
+	_marker_effect_reverse = 0x8000550,
+	_marker_effect_reflection = 0xa0000bf,
 	_marker_effect_down = 0x70000c0,
 	_marker_effect_up = 0x20000ca,
-	_marker_effect_reverse = 0x8000550,
 	_marker_effect_node_zero_fallback = 0x400054f,
+	_marker_effect_given_at_start = 0x700054e,  /* the marker whose name comes with the effect (s_effect_parameters.marker_name) */
+
+	/* What a shader asks of the particle system or the beam that it draws */
+	_shader_input_system_age = 0x3000577,  /* 0 to 1 */
+	_shader_input_system_random_0 = 0xd00069e,
+	_shader_input_system_random_1 = 0xd00069f,
 
 	/* Animation graph lookups and the defaults in s_animation_state::names_resolve. */
 	_string_id_current = 0x7000101,
@@ -39,6 +47,11 @@ enum string_handle
 	_animation_move_back = 0x9000015,
 	_animation_move_left = 0x9000016,
 	_animation_move_right = 0xa000017,
+	/* the slower movements that s_animation_state blends the four with */
+	_animation_move_forward_slow = 0xa000521,
+	_animation_move_back_slow = 0x9000522,
+	_animation_move_left_slow = 0x9000523,
+	_animation_move_right_slow = 0xa000524,
 	_animation_prepare_jump = 0xa00003e,
 	_animation_rising = 0xd00003f,
 	_animation_airborne = 0x800001e,
@@ -81,7 +94,14 @@ enum string_handle
 
 	/* Damage and revival in unit_object_type.cpp and unit_actions.cpp. */
 	_animation_flinch = 0x700002c,
+	_animation_soft_flinch = 0x600008b,
 	_animation_hard_flinch = 0x600008c,
+	_animation_scripted = 0xe0000c2,  /* the name under which a given animation plays (s_animation_state::play) */
+	/* the overlay that overlay_default_get gives, and the three of overlay_kind_get */
+	_animation_overlay_default = 0x400004c,
+	_animation_overlay_first_kind = 0xe000044,
+	_animation_overlay_second_kind = 0xe000045,
+	_animation_overlay_third_kind = 0xb000046,
 	_animation_death_airborne = 0xd000042,
 	_animation_death_grounded = 0xc000043,
 	_animation_revival_hold_0 = 0xc0005b7,
@@ -154,6 +174,7 @@ enum string_handle
 	_animation_airborne_lunge_strike = 0x140005b3,
 
 	/* Markers used for sound, effects and unit actions. */
+	_marker_unit_body = 0x40000bd,  /* where to aim at a unit */
 	_marker_item_ground = 0xc0000c1,
 	_marker_head = 0x4000095,
 	_marker_unspecified = 0x600008a,

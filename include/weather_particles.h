@@ -7,6 +7,8 @@
 #include "geometry_cache.h"
 #include "tag_links.h"
 
+enum { k_weather_layer_count = 3 };
+
 /* Each view tracks the positions, fades and drift of three fog layers. */
 struct s_weather_layer_motion
 {
@@ -73,9 +75,11 @@ CHECK_OFFSET(s_weather_layers, ramp_start, 0x80);
 CHECK_OFFSET(s_weather_layers, ramp_end, 0x84);
 CHECK_OFFSET(s_weather_layers, final_color, 0x98);
 CHECK_OFFSET(s_weather_layers, views, 0xc8);
-/* A weather particle has a vertex, which is drawn, and a motion. lifetime is not a time: the force on a
-   particle is divided by it, as by a mass. age is in seconds, or -1 for a particle that is not in use. The
-   jitters run from -1 to 1 and vary the wind. */
+/* Wind accelerates a particle by the force divided by wind_divisor. Gravity is applied separately.
+   Age is in seconds, or -1 while unused. The jitters vary the wind along each axis. */
+#define k_weather_default_minimum_wind_divisor 0.1f
+#define k_weather_default_maximum_wind_divisor 0.8f
+
 struct s_weather_particle_vertex
 {
     point3f position;
@@ -91,14 +95,14 @@ struct s_weather_particle_motion
 {
     vector3f velocity;
     real jitter_x, jitter_y, jitter_z;
-    real lifetime, age;
+    real wind_divisor, age;
 };
 CHECK_SIZE(s_weather_particle_motion, 0x20);
 CHECK_OFFSET(s_weather_particle_motion, velocity, 0x0);
 CHECK_OFFSET(s_weather_particle_motion, jitter_x, 0xc);
 CHECK_OFFSET(s_weather_particle_motion, jitter_y, 0x10);
 CHECK_OFFSET(s_weather_particle_motion, jitter_z, 0x14);
-CHECK_OFFSET(s_weather_particle_motion, lifetime, 0x18);
+CHECK_OFFSET(s_weather_particle_motion, wind_divisor, 0x18);
 CHECK_OFFSET(s_weather_particle_motion, age, 0x1c);
 
 struct s_weather_particle_block
@@ -132,8 +136,8 @@ struct s_weather_particle_volume
 	long bitmap_index;
 	s_weather_particle_extent extent;
 	real maximum_speed;
-	real minimum_lifetime;
-	real maximum_lifetime;
+	real minimum_wind_divisor;
+	real maximum_wind_divisor;
 	real minimum_size;
 	real maximum_size;
 	byte unknown2c[0x4];
@@ -158,8 +162,8 @@ CHECK_SIZE(s_weather_particle_volume, 0x8c);
 CHECK_OFFSET(s_weather_particle_volume, bitmap_index, 0x4);
 CHECK_OFFSET(s_weather_particle_volume, extent, 0x8);
 CHECK_OFFSET(s_weather_particle_volume, maximum_speed, 0x18);
-CHECK_OFFSET(s_weather_particle_volume, minimum_lifetime, 0x1c);
-CHECK_OFFSET(s_weather_particle_volume, maximum_lifetime, 0x20);
+CHECK_OFFSET(s_weather_particle_volume, minimum_wind_divisor, 0x1c);
+CHECK_OFFSET(s_weather_particle_volume, maximum_wind_divisor, 0x20);
 CHECK_OFFSET(s_weather_particle_volume, minimum_size, 0x24);
 CHECK_OFFSET(s_weather_particle_volume, maximum_size, 0x28);
 CHECK_OFFSET(s_weather_particle_volume, initial_velocity, 0x30);

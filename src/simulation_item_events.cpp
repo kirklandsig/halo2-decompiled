@@ -111,7 +111,6 @@ enum
 	k_item_carried_flag = 1,
 	k_detonation_effect_flag = 1,
 	k_attached_detonation_effect_flag = 2,
-	k_material_effect_flag = 4,
 	k_detonation_sound_flag = 8
 };
 
@@ -796,22 +795,6 @@ bool c_weapon_effect_event::v10(long data_size, void *payload, s_bitstream *stre
 }
 
 // The pickup is valid only for the same weapon set the sender saw.
-struct s_weapon_pickup_payload
-{
-	union
-	{
-		long weapon_set;
-		struct
-		{
-			short weapon_set_revision;
-			char primary_weapon_slot;
-			char secondary_weapon_slot;
-		};
-	};
-	long pickup_mode;
-};
-CHECK_OFFSET(s_weapon_pickup_payload, pickup_mode, 4);
-
 // @retail 0xa32d0
 void c_weapon_pickup_event::v9(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -837,14 +820,6 @@ bool c_weapon_pickup_event::v10(long data_size, void *payload, s_bitstream *stre
 		return true;
 	return false;
 }
-
-// Dropping and putting away both identify the weapon by hand, slot and definition.
-struct s_weapon_drop_payload
-{
-	short hand;
-	short inventory_slot_index;
-	long definition_index;
-};
 
 // Reads a definition that scenario_object_name_encode wrote: its place in the scenario's list plus one, in 9
 // bits. The result is NONE for 0 and for a place that the list does not have.

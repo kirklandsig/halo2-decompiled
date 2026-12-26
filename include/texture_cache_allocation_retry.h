@@ -11,6 +11,10 @@
 #include "xbox_texture_cache_update.h"
 #include "timing_counters_and_fixups.h"
 
+/* How most borrowers try: so many updates of the cache first, then attempts until the time is over. */
+enum { k_texture_cache_borrow_attempts = 90 };
+#define k_texture_cache_borrow_timeout_seconds 1.0f
+
 extern s_page_cache_allocator *g_texture_cache_physical_memory;
 
 /* Reads the processor's time stamp counter. The instruction leaves the value where a function returns it. */

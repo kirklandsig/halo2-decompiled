@@ -20,10 +20,38 @@
 // @retail 0x2ec820 destructor c_havok_collection_agent
 // @retail 0x2eca20 deleting c_havok_collection_agent
 
+enum
+{
+	k_havok_vector_lane_count = 4
+};
+
+enum e_havok_agent_handler_slot
+{
+	_havok_agent_handler_create = 0,
+	_havok_agent_handler_penetrations = 1,
+	_havok_agent_handler_closest_points = 2,
+	_havok_agent_handler_linear_cast = 3
+};
+
+enum e_havok_shape_type
+{
+	_havok_shape_type_all = -1,
+	_havok_shape_type_collection = 2
+};
+
+#define k_havok_float_sign_bit_mask 0x80000000
+#define k_havok_maximum_hit_distance 3.40282347e+38f
+
 struct s_havok_collection_query_side;
 struct s_havok_early_out_collector;
 
-static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havok_vector_lane_count] =
+{
+	k_havok_float_sign_bit_mask,
+	k_havok_float_sign_bit_mask,
+	k_havok_float_sign_bit_mask,
+	k_havok_float_sign_bit_mask
+};
 
 // a contact that a query collects
 struct s_havok_collection_contact
@@ -75,7 +103,7 @@ public:
 
 	virtual void havok_collection_agent_penetrations(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, s_havok_early_out_collector *collector);
 	virtual void havok_collection_agent_closest_points(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, void *collector);
-	virtual void havok_collection_agent_linear_cast(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, s_havok_collection_cast_query const *query, void *collector, void *second_collector);
+	virtual void havok_collection_agent_linear_cast(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, s_havok_collection_cast_query const *query, void *collector, void *start_collector);
 	virtual void havok_collection_agent_collect_contacts(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, s_havok_collection_contact_output *collector);
 	virtual void is_swapped(bool *result) { *result = true; }
 	virtual void havok_collection_agent_update_filter(s_havok_list_parent_body const *other, c_havok_child_dispatch_shape **description, s_havok_list_agent_context const *context);
@@ -121,7 +149,7 @@ public:
 class c_havok_collection_nearest_base
 {
 public:
-	c_havok_collection_nearest_base() : distance(3.40282347e+38f) {}
+	c_havok_collection_nearest_base() : distance(k_havok_maximum_hit_distance) {}
 	virtual ~c_havok_collection_nearest_base() {}
 
 	float distance;
@@ -167,6 +195,7 @@ public:
 	void *target;
 };
 
+// Tests penetrations with the sides exchanged and swaps each reported pair back.
 // @retail 0x2ec880
 void c_havok_collection_agent_swapped::havok_collection_agent_penetrations(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, s_havok_early_out_collector *collector)
 {
@@ -174,6 +203,7 @@ void c_havok_collection_agent_swapped::havok_collection_agent_penetrations(s_hav
 	c_havok_collection_agent::havok_collection_agent_penetrations(body, other, input, (s_havok_early_out_collector *)&swapped);
 }
 
+// Finds closest points with the sides exchanged and flips each hit back to the caller's order.
 // @retail 0x2ec8e0
 void c_havok_collection_agent_swapped::havok_collection_agent_closest_points(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, void *collector)
 {
@@ -211,25 +241,25 @@ c_havok_collection_agent *__cdecl havok_collection_agent_create(s_havok_list_par
 }
 
 // Casting the collection backwards tests the other shape's forward motion. The base class repeatedly
-// casts the first stored child, once per entry. The optional second_collector receives closest points
+// casts the first stored child, once per entry. The optional start_collector receives closest points
 // at the start of the path.
 // @retail 0x2eca50
-void c_havok_collection_agent_swapped::havok_collection_agent_linear_cast(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, s_havok_collection_cast_query const *query, void *collector, void *second_collector)
+void c_havok_collection_agent_swapped::havok_collection_agent_linear_cast(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, s_havok_collection_cast_query const *query, void *collector, void *start_collector)
 {
 	s_havok_collection_cast_query flipped;
 	flipped.head = query->head;
 	flipped.minimum_approach = query->minimum_approach;
 	flipped.extra_tolerance = query->extra_tolerance;
 	flipped.direction = _mm_xor_ps(query->direction, *(const __m128 *)g_havok_vector_sign_mask);
-	c_havok_collection_cast_flipper first(query->direction, collector);
-	if (second_collector)
+	c_havok_collection_cast_flipper cast_collector(query->direction, collector);
+	if (start_collector)
 	{
-		c_havok_collection_cast_flipper second(query->direction, second_collector);
-		c_havok_collection_agent::havok_collection_agent_linear_cast(body, other, &flipped, &first, &second);
+		c_havok_collection_cast_flipper flipped_start_collector(query->direction, start_collector);
+		c_havok_collection_agent::havok_collection_agent_linear_cast(body, other, &flipped, &cast_collector, &flipped_start_collector);
 	}
 	else
 	{
-		c_havok_collection_agent::havok_collection_agent_linear_cast(body, other, &flipped, &first, 0);
+		c_havok_collection_agent::havok_collection_agent_linear_cast(body, other, &flipped, &cast_collector, 0);
 	}
 }
 
@@ -242,20 +272,20 @@ c_havok_collection_agent_swapped *__cdecl havok_collection_agent_create_swapped(
 
 struct s_havok_collection_query_input;
 
-// Registers the collection type (2) against any type (-1) in both orders. The four handlers create
+// Registers the collection type against any shape type in both orders. The four handlers create
 // the agent, look for penetrations, find closest points and cast.
 // @retail 0x2ecbf0
-void __cdecl havok_collection_agent_register(s_havok_collision_dispatcher *table)
+void __cdecl havok_collection_agent_register(s_havok_collision_dispatcher *dispatcher)
 {
 	s_havok_agent_callbacks handlers;
-	handlers.handler[0] = (s_havok_agent_callback)havok_collection_agent_create_swapped;
-	handlers.handler[1] = (s_havok_agent_callback)havok_collection_query_penetrations_swapped;
-	handlers.handler[2] = (s_havok_agent_callback)havok_collection_query_closest_points_swapped;
-	handlers.handler[3] = (s_havok_agent_callback)havok_collection_query_linear_cast_swapped;
-	table->havok_agent_table_register_pair(&handlers, -1, 2);
-	handlers.handler[0] = (s_havok_agent_callback)havok_collection_agent_create;
-	handlers.handler[1] = (s_havok_agent_callback)havok_collection_query_penetrations;
-	handlers.handler[2] = (s_havok_agent_callback)havok_collection_query_closest_points;
-	handlers.handler[3] = (s_havok_agent_callback)havok_collection_query_linear_cast;
-	table->havok_agent_table_register_pair(&handlers, 2, -1);
+	handlers.handler[_havok_agent_handler_create] = (s_havok_agent_callback)havok_collection_agent_create_swapped;
+	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_collection_query_penetrations_swapped;
+	handlers.handler[_havok_agent_handler_closest_points] = (s_havok_agent_callback)havok_collection_query_closest_points_swapped;
+	handlers.handler[_havok_agent_handler_linear_cast] = (s_havok_agent_callback)havok_collection_query_linear_cast_swapped;
+	dispatcher->havok_agent_table_register_pair(&handlers, _havok_shape_type_all, _havok_shape_type_collection);
+	handlers.handler[_havok_agent_handler_create] = (s_havok_agent_callback)havok_collection_agent_create;
+	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_collection_query_penetrations;
+	handlers.handler[_havok_agent_handler_closest_points] = (s_havok_agent_callback)havok_collection_query_closest_points;
+	handlers.handler[_havok_agent_handler_linear_cast] = (s_havok_agent_callback)havok_collection_query_linear_cast;
+	dispatcher->havok_agent_table_register_pair(&handlers, _havok_shape_type_collection, _havok_shape_type_all);
 }

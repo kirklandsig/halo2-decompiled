@@ -3,15 +3,14 @@
    shows the finished picture. Without a running game only the interface is drawn. */
 
 #include "base_definitions.h"
-#include "real_math_types.h"
 #include "globals.h"
+#include "timed_effect.h"
 #include "local_players.h"
 #include <string.h>
 #include <math.h>
 #include "render_frame_views.h"
 #include "cutscene_state.h"
 #include "shader_pass_parameters.h"
-#include "view_projection_and_weather.h"
 #include "render_single_views.h"
 #include "fullscreen_passes.h"
 #include "loading_text_and_views.h"
@@ -22,48 +21,21 @@
 
 #include "camera_storage.h"
 
-struct short_rect_pair
-{
-	short_rectangle2d a, b;
-};
-
-struct s_render_frame_view
-{
-	long field_0, field_4, field_8;
-	byte field_c[0x74];
-	byte field_80[0x30];
-	short_rectangle2d field_b0, field_b8;
-	byte field_c0[0xf4 - 0xc0];
-	real histogram_range[2][3]; // the current and the smoothed low, high and average brightness
-	real *histogram;
-	long histogram_index;
-	dword frame_count;
-};
-
-struct s_camera_placement;
-struct s_view_grid_size;
-struct s_view_camera_fields;
 struct s_render_view_setup;
 struct s_render_camera_source;
-struct s_cutscene_globals;
+
 /* The view state of a local player. render_draw_game_views reads the states inside g_camera_observer_cameras
    as an array of these, which starts at the state of the first camera. */
 struct s_local_player_camera_slot
 {
 	byte observer_state[0x358];
 };
-struct s_display_setup
-{
-    byte flag;
-    short_rect_pair screen_rectangles;
-};
 extern long g_texture_cache_wait_frame_count, g_geometry_cache_wait_frame_count;
-CHECK_SIZE(s_render_frame_view, 0x118);
 
-#define INITIAL_RENDER_VIEW { 0, 0, 0, {0}, {0}, {0}, {0}, {0}, \
+#define INITIAL_RENDER_VIEW { 0, 0, 0, {0}, {0}, \
 	{ { 0.0f, 0.75f, 0.4f }, { 0.0f, 0.75f, 0.4f } }, NULL, 0, 0 }
 s_render_frame_view g_render_interface_only_view = INITIAL_RENDER_VIEW;
-s_render_frame_view g_render_game_frame_views[5] =
+s_render_frame_view g_render_game_frame_views[k_local_player_limit + 1] =  // one for each player and one for the interface
 {
 	INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW,
 	INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW
@@ -75,12 +47,11 @@ s_render_frame_view g_render_game_frame_views[5] =
 void render_draw_interface_only(void)
 {
 	render_view_initialize(1, NONE, NONE, (s_render_view_setup *)&g_render_interface_only_view, 0, 0, 0);
-	render_interface_frame((byte const *)&g_render_interface_only_view);
+	render_interface_frame(&g_render_interface_only_view);
 }
 
 // Prepares one to four player views followed by the interface view. A cutscene uses one player view.
-// Layout 0 is a single view. Split screen uses layout 1, or layout 2 on a widescreen display unless
-// the main menu is active (state 3).
+// The views of a split screen lie in rows, or in columns on a widescreen display, except in the main menu.
 // @retail 0x2234e0 standard
 void render_draw_game_views(void)
 {
@@ -91,35 +62,37 @@ void render_draw_game_views(void)
 		--g_texture_cache_wait_frame_count;
 	if (g_geometry_cache_wait_frame_count > 0)
 		--g_geometry_cache_wait_frame_count;
-	if (g_cutscene_globals && ((byte const *)g_cutscene_globals)[5])
+	if (g_cutscene_globals && g_cutscene_globals->is_playing)
 		player_view_count = 1;
 	else
 	{
-		short local_player_count = *(short const *)((byte const *)g_local_player_assignments + 8);
-		player_view_count = local_player_count < 1 ? 1 : local_player_count > 4 ? 4 : local_player_count;
+		// by its offset, to match the original's code
+		short local_player_count =
+			*(short const *)((byte const *)g_local_player_assignments + offsetof(s_index_table, user_count));
+		player_view_count = local_player_count < 1 ? 1 : local_player_count > k_local_player_limit ? k_local_player_limit : local_player_count;
 	}
 	long view_index = 0;
 	if (player_view_count > 1)
 	{
 		if (!(g_current_game && g_current_game->map_active && g_current_game->active_bsp_index != NONE &&
-			g_current_game->game_type == 3) && g_video_widescreen_enabled)
-			layout = 2;
+			g_current_game->game_type == 3 /* the main menu */) && g_video_widescreen_enabled)
+			layout = _split_screen_columns;
 		else
-			layout = 1;
+			layout = _split_screen_rows;
 	}
 	else
-		layout = 0;
+		layout = _split_screen_none;
 	long view_count = player_view_count + 1;
 	byte const *camera_state = 0;
 	while (view_index < player_view_count)
 	{
 		camera_state = 0;
-		for (++local_player_index; local_player_index < 4; ++local_player_index)
+		for (++local_player_index; local_player_index < k_local_player_limit; ++local_player_index)
 		{
 			if (local_player_exists(local_player_index))
 				break;
 		}
-		if (local_player_index >= 4)
+		if (local_player_index >= k_local_player_limit)
 		{
 			local_player_index = NONE;
 		}
@@ -134,7 +107,7 @@ void render_draw_game_views(void)
 		++view_index;
 	}
 	render_view_initialize(1, NONE, NONE, (s_render_view_setup *)&g_render_game_frame_views[view_count - 1], 0, 0, 0);
-	draw_all_views(3, view_count, player_view_count, layout, g_render_game_frame_views);
+	draw_all_views(_frame_mode_game, view_count, player_view_count, layout, g_render_game_frame_views);
 }
 
 // Draws the game's views or just the interface and waits for the vertical blank. The picture is shown only

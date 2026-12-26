@@ -6,6 +6,10 @@
 
 #include "base_definitions.h"
 
+// Both types of flight increase the turn scale as horizontal distance falls.
+#define k_minimum_flight_turn_scale 0.05f
+#define k_minimum_flight_turn_distance_squared 0.001f
+
 union vector3f;
 
 /* The vehicle limits both yaw and pitch to maximum_yaw (default 90 degrees) and their change

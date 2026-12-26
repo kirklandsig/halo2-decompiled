@@ -9,7 +9,7 @@
 union point3f;
 union vector3f;
 
-/* Writes the view's fog to output as an s_view_fog_state. */
+/* Writes the view's fog to output as an s_fog_state. */
 void __fastcall fog_state_compute_for_view(
 	long cluster_index, byte *output, point3f const *position, vector3f const *view_direction, byte has_sky,
 	bool enabled);

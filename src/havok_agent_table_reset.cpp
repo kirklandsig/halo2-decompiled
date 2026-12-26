@@ -4,6 +4,12 @@
 
 #include "havok_dispatcher_views.h"
 
+enum
+{
+	k_havok_shape_type_count = 32,
+	k_havok_default_pair_weight = 100
+};
+
 static void __cdecl default_handler_a(void)
 {
 }
@@ -21,17 +27,17 @@ static void __cdecl default_handler_c(void)
 // @retail 0x2e5990
 void s_havok_agent_reset_view::reset()
 {
-    for (int i = 0; i < 32; i++)
-    {
-        for (int j = 0; j < 32; j++)
-        {
-            entry[i][j] = default_entry;
-            first[i][j] = default_handler_a;
-            second[i][j] = default_handler_b;
-            third[i][j] = default_handler_c;
-            cell[i][j].weight = 100;
-        }
-    }
+	for (int i = 0; i < k_havok_shape_type_count; i++)
+	{
+		for (int j = 0; j < k_havok_shape_type_count; j++)
+		{
+			entry[i][j] = default_entry;
+			first[i][j] = default_handler_a;
+			second[i][j] = default_handler_b;
+			third[i][j] = default_handler_c;
+			cell[i][j].weight = k_havok_default_pair_weight;
+		}
+	}
 }
 
 #include "havok_agent_table.h"
@@ -41,5 +47,5 @@ void s_havok_agent_reset_view::reset()
 // @retail 0x2e5a10
 void s_havok_collision_dispatcher::havok_agent_table_check_overrides(s_havok_agent_override_check override_check)
 {
-    checks_overrides = override_check.checks_overrides;
+	checks_overrides = override_check.checks_overrides;
 }

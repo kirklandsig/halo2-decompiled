@@ -4,15 +4,15 @@
 #ifndef PLAYER_CREATION_H
 #define PLAYER_CREATION_H
 
-struct s_player_creation_record;
+struct s_session_player;
 
 /* Restores a returning player in the old slot and notifies the game engine. The simulation adds the player
    only if it is initialized and is not loading a saved game. */
-void __stdcall player_rejoin(long player_index, s_player_creation_record const *record);
+void __stdcall player_rejoin(long player_index, s_session_player const *record);
 
 /* Returns the new player's handle, or -1 for an occupied or out-of-range slot. A player who has left only
    reserves a slot. Notify the AI and game engine of active players and the simulation when ready. */
-long __fastcall player_create(long player_index, s_player_creation_record const *record);
+long __fastcall player_create(long player_index, s_session_player const *record);
 
 /* Makes the players anew in their slots before the map is reset, keeping identity, machine and
    configuration. */

@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* The session manager takes a party from the lobby through a game or a match and back.
-   It keeps the party in session_a, the match in session_b and a pending join target in session_c.
+   Each of its states (e_session_manager_state) follows the play modes of the party's session and of the
+   match (e_network_session_mode). The hosts set those modes, and the states of all machines come after.
    The owner runs another update when a state returns true or requests a change of state. */
 
 #include "transport_and_player_cache.h"
@@ -33,9 +34,15 @@
 #include "session_channel_observer.h"
 #include "session_local_users.h"
 #include "network_session_client.h"
+#include "online_round_state.h"
 
-// Session states 3 through 8 include host handoffs. A live session can still be leaving.
-#define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
+/* Times of the session manager, in milliseconds. */
+enum
+{
+	k_milliseconds_per_second = 1000,
+	k_ratings_wait_time = 5000,            /* for the players' ratings, before matchmaking gives up */
+	k_match_countdown_time = 10000         /* from the settled roster to the start of the match */
+};
 
 // @retail 0x58dd0
 const char *c_session_state_none::describe_session_state()
@@ -100,14 +107,14 @@ const char *c_session_state_post_match::describe_session_state()
 // The none, post-game and post-match states share this entry step.
 // Only post-match keeps the match session open.
 // @retail 0x6e1b0
-void c_session_state::enter(long a, long b, long c)
+void c_session_state::enter(long previous_state, long data_size, long data)
 {
 	if (!skip_cleanup)
 	{
-		c_network_game_session *s = owner->session_b;
-		if (s->state != 0 && !network_session_has_begun_leaving(s))
+		c_network_game_session *match = owner->match_session;
+		if (match->state != _network_session_state_none && !network_session_has_begun_leaving(match))
 		{
-			network_session_leave(s, false);
+			network_session_leave(match, false);
 		}
 	}
 }
@@ -117,27 +124,27 @@ void c_session_state::enter(long a, long b, long c)
 // @retail 0x6e130
 bool c_session_state_none::update()
 {
-	s_session_owner *o = owner;
-	c_network_game_session *s = o->session_a;
-	if (s->state != 0 && !network_session_has_begun_leaving(s))
+	s_session_owner *session_owner = owner;
+	c_network_game_session *session = session_owner->party_session;
+	if (session->state != _network_session_state_none && !network_session_has_begun_leaving(session))
 	{
-		o->data_size = 0;
-		o->state_change_pending = true;
-		o->requested_state = 1;
-		long *d = o->data;
-		*d = 0;
-		// The size check after clearing the data size matches the original's code.
-		if (o->data_size > 0)
+		session_owner->data_size = 0;
+		session_owner->state_change_pending = true;
+		session_owner->requested_state = _session_manager_state_pre_game;
+		long *data = session_owner->data;
+		*data = 0;
+		// Never true here. The original writes session_owner_request_state out with a size of zero.
+		if (session_owner->data_size > 0)
 		{
-			memcpy(d, 0, o->data_size);
+			memcpy(data, 0, session_owner->data_size);
 		}
 	}
 	else
 	{
-		s = o->session_b;
-		if (s->state != 0 && !network_session_has_begun_leaving(s))
+		session = session_owner->match_session;
+		if (session->state != _network_session_state_none && !network_session_has_begun_leaving(session))
 		{
-			network_session_leave(s, false);
+			network_session_leave(session, false);
 			return false;
 		}
 	}
@@ -145,64 +152,64 @@ bool c_session_state_none::update()
 }
 
 // The party leader advances the lobby countdown and the host acts when it expires.
-// To follow a game that is starting, this machine needs the map open (3) or already running (4).
-// Party modes 6 through 13 lead to matchmaking and modes 15 through 18 handle joining another party.
+// To follow a game that is starting, this machine needs the map ready or already running.
 // @retail 0x6e1e0
 bool c_session_state_pre_game::update()
 {
-	s_session_owner *o = owner;
-	c_network_game_session *a = o->session_a;
+	s_session_owner *session_owner = owner;
+	c_network_game_session *party = session_owner->party_session;
 	bool result = leave_ended_sessions();
-	if (!result && !o->state_change_pending)
+	if (!result && !session_owner->state_change_pending)
 	{
-		switch (a->session_mode)
+		switch (party->session_mode)
 		{
-		case 0:
-			if (a->state != 1)
+		case _network_session_mode_none:
+			if (party->state != _network_session_state_joining)
 			{
-				session_owner_request_state(o, 0, 0, 0);
+				session_owner_request_state(session_owner, _session_manager_state_none, 0, 0);
 			}
 			break;
-		case 5:
-			session_owner_request_state(o, 4, 0, 0);
+		case _network_session_mode_post_game:
+			session_owner_request_state(session_owner, _session_manager_state_post_game, 0, 0);
 			break;
-		case 2:
-		case 3:
-		case 4:
-			if (network_session_is_established(a))
+		case _network_session_mode_start_game:
+		case _network_session_mode_start_game_alternate:
+		case _network_session_mode_in_game:
+			if (network_session_is_established(party))
 			{
-				long member_index = a->local_member_index;
-				if (a->members[member_index].map_status == 3 || a->members[member_index].map_status == 4)
+				long member_index = party->local_member_index;
+				if (party->members[member_index].properties.map_load_status == _map_load_status_ready ||
+					party->members[member_index].properties.map_load_status == _map_load_status_in_game)
 				{
-					session_owner_request_state(o, 2, 0, 0);
+					session_owner_request_state(session_owner, _session_manager_state_start_game, 0, 0);
 				}
 			}
 			break;
-		case 1:
-			if (network_session_local_is_leader(a))
+		case _network_session_mode_lobby:
+			if (network_session_local_is_leader(party))
 			{
 				result = tick_start_countdown();
 			}
-			if (a->is_session_host())
+			if (party->is_session_host())
 			{
 				result = start_when_countdown_ends();
 			}
 			break;
-		case 15:
-		case 16:
-		case 17:
-		case 18:
-			session_owner_request_state(o, 5, 0, 0);
+		case _network_session_mode_party_join_reserve:
+		case _network_session_mode_party_join_connect:
+		case _network_session_mode_party_join_transfer:
+		case _network_session_mode_party_join_departure:
+			session_owner_request_state(session_owner, _session_manager_state_joining, 0, 0);
 			break;
-		case 6:
-		case 7:
-		case 8:
-		case 9:
-		case 10:
-		case 11:
-		case 12:
-		case 13:
-			session_owner_request_state(o, 6, 0, 0);
+		case _network_session_mode_matchmaking_role_choice:
+		case _network_session_mode_matchmaking_search:
+		case _network_session_mode_matchmaking_joining:
+		case _network_session_mode_matchmaking_party_transfer:
+		case _network_session_mode_matchmaking_hosting:
+		case _network_session_mode_matchmaking_gathering:
+		case _network_session_mode_matchmaking_match_start:
+		case _network_session_mode_matchmaking_joined_wait:
+			session_owner_request_state(session_owner, _session_manager_state_matchmaking, 0, 0);
 			break;
 		default:
 			__assume(0);
@@ -213,14 +220,14 @@ bool c_session_state_pre_game::update()
 
 // Returning to the lobby clears the local countdown timer and leaves any remaining match.
 // @retail 0x6e310
-void c_session_state_pre_game::enter(long a, long b, long c)
+void c_session_state_pre_game::enter(long previous_state, long data_size, long data)
 {
 	if (!skip_cleanup)
 	{
-		c_network_game_session *s = owner->session_b;
-		if (s->state != 0 && !network_session_has_begun_leaving(s))
+		c_network_game_session *match = owner->match_session;
+		if (match->state != _network_session_state_none && !network_session_has_begun_leaving(match))
 		{
-			network_session_leave(s, false);
+			network_session_leave(match, false);
 		}
 	}
 	last_countdown_seconds = NONE;
@@ -228,51 +235,52 @@ void c_session_state_pre_game::enter(long a, long b, long c)
 	unknown1c = 0;
 }
 
-// The host builds the roster and checks for a better host before switching to mode 4.
-// The other machines wait for that mode before launching the game.
+// The host builds the roster and checks for a better host before it starts the game.
+// The other machines wait for the in-game mode before they launch it.
 // @retail 0x6e500
 bool c_session_state_start_game::update()
 {
-	s_session_owner *o = owner;
-	c_network_game_session *a = o->session_a;
+	s_session_owner *session_owner = owner;
+	c_network_game_session *party = session_owner->party_session;
 	bool result = leave_ended_sessions();
-	if (!result && !o->state_change_pending && SESSION_STATE_IS_LIVE(a->state))
+	if (!result && !session_owner->state_change_pending && SESSION_STATE_IS_LIVE(party->state))
 	{
-		if (a->session_mode == 4)
+		if (party->session_mode == _network_session_mode_in_game)
 		{
-			session_owner_request_state(o, 3, 0, 0);
+			session_owner_request_state(session_owner, _session_manager_state_in_game, 0, 0);
 		}
-		else if (a->session_mode == 2)
+		else if (party->session_mode == _network_session_mode_start_game)
 		{
-			if (a->is_session_host() && network_session_build_game_roster(a) && network_session_host_settle_hosting(a, &has_settled_host))
+			if (party->is_session_host() && network_session_build_game_roster(party) &&
+				network_session_host_settle_hosting(party, &has_settled_host))
 			{
-				network_session_stop_countdown(a);
-				network_session_set_mode(a, 4);
+				network_session_stop_countdown(party);
+				network_session_set_mode(party, _network_session_mode_in_game);
 				result = true;
 			}
 		}
 		else
 		{
-			session_owner_request_state(o, 1, 0, 0);
+			session_owner_request_state(session_owner, _session_manager_state_pre_game, 0, 0);
 		}
 	}
 	return result;
 }
 
-// In party mode 2 the host prepares a fresh game ID and seed before the roster is built.
+// The host prepares a fresh game ID and seed before the roster is built.
 // @retail 0x6e5d0
-void c_session_state_start_game::enter(long a, long b, long c)
+void c_session_state_start_game::enter(long previous_state, long data_size, long data)
 {
-	c_network_game_session *s = owner->session_a;
+	c_network_game_session *party = owner->party_session;
 	if (!skip_cleanup)
 	{
-		c_network_game_session *t = owner->session_b;
-		if (t->state != 0 && !network_session_has_begun_leaving(t))
+		c_network_game_session *match = owner->match_session;
+		if (match->state != _network_session_state_none && !network_session_has_begun_leaving(match))
 		{
-			network_session_leave(t, false);
+			network_session_leave(match, false);
 		}
 	}
-	network_session_host_prepare_game(s);
+	network_session_host_prepare_game(party);
 	has_settled_host = 0;
 }
 
@@ -281,52 +289,52 @@ void c_session_state_start_game::enter(long a, long b, long c)
 // @retail 0x6ea20
 bool c_session_state_in_game::update()
 {
-	s_session_owner *o = owner;
-	c_network_game_session *a = o->session_a;
+	s_session_owner *session_owner = owner;
+	c_network_game_session *party = session_owner->party_session;
 	bool result = leave_ended_sessions();
-	if (!result && !o->state_change_pending && SESSION_STATE_IS_LIVE(a->state))
+	if (!result && !session_owner->state_change_pending && SESSION_STATE_IS_LIVE(party->state))
 	{
-		if (a->session_mode == 4)
+		if (party->session_mode == _network_session_mode_in_game)
 		{
 			if (simulation_is_halted())
 			{
-				if (a->is_session_host())
+				if (party->is_session_host())
 				{
-					network_session_set_mode(a, 1);
+					network_session_set_mode(party, _network_session_mode_lobby);
 					result = true;
 				}
 				else
 				{
-					network_session_leave(a, false);
+					network_session_leave(party, false);
 					result = true;
 				}
 				goto return_update_result;
 			}
-			if (a->is_session_host())
+			if (party->is_session_host())
 			{
 				if (game_finish_countdown_done())
 				{
-					network_session_set_mode(a, 5);
+					network_session_set_mode(party, _network_session_mode_post_game);
 					result = true;
 				}
-				else if (a->has_end_request())
+				else if (party->has_end_request())
 				{
 					game_finish();
 				}
 			}
 			if (game_loop_running())
 			{
-				s_current_game *options = g_current_game;
-				if (options->id_a == id_a && options->id_b == id_b)
+				s_current_game *game = g_current_game;
+				if (game->id_a == game_id_low && game->id_b == game_id_high)
 				{
-					long x = NONE;
-					long y = NONE;
-					byte *z;
-					if (a->get_map_selection(&x, &y, &z))
+					long campaign_id = NONE;
+					long map_id = NONE;
+					byte *scenario_path;
+					if (party->get_map_selection(&campaign_id, &map_id, &scenario_path))
 					{
-						if (options->campaign_id != x || options->map_id != y)
+						if (game->campaign_id != campaign_id || game->map_id != map_id)
 						{
-							session_state_launch_game(a);
+							session_state_launch_game(party);
 						}
 					}
 				}
@@ -334,10 +342,10 @@ bool c_session_state_in_game::update()
 		}
 		else
 		{
-			if (a->session_mode == 5)
-				session_owner_request_state(o, 4, 0, 0);
+			if (party->session_mode == _network_session_mode_post_game)
+				session_owner_request_state(session_owner, _session_manager_state_post_game, 0, 0);
 			else
-				session_owner_request_state(o, 1, 0, 0);
+				session_owner_request_state(session_owner, _session_manager_state_pre_game, 0, 0);
 		}
 	}
 return_update_result:
@@ -346,26 +354,26 @@ return_update_result:
 
 // A successful launch saves the game ID. On failure the host returns to the lobby and peers leave.
 // @retail 0x6eb90
-void c_session_state_in_game::enter(long a, long b, long c)
+void c_session_state_in_game::enter(long previous_state, long data_size, long data)
 {
-	c_network_game_session *s = owner->session_a;
+	c_network_game_session *party = owner->party_session;
 	if (!skip_cleanup)
 	{
-		c_network_game_session *t = owner->session_b;
-		if (t->state != 0 && !network_session_has_begun_leaving(t))
+		c_network_game_session *match = owner->match_session;
+		if (match->state != _network_session_state_none && !network_session_has_begun_leaving(match))
 		{
-			network_session_leave(t, false);
+			network_session_leave(match, false);
 		}
 	}
-	session_state_launch_game(s);
+	session_state_launch_game(party);
 }
 
 // Leaving this state halts only the simulation that still carries the saved game ID.
 // @retail 0x6ebe0
-void c_session_state_in_game::leave(long a)
+void c_session_state_in_game::leave(long next_state)
 {
-	s_current_game *options = g_current_game;
-	if (options && options->is_running && options->id_a == id_a && options->id_b == id_b)
+	s_current_game *game = g_current_game;
+	if (game && game->is_running && game->id_a == game_id_low && game->id_b == game_id_high)
 	{
 		simulation_halt();
 	}
@@ -376,44 +384,44 @@ void c_session_state_in_game::leave(long a)
 // @retail 0x729a0
 bool c_session_state_in_match::update()
 {
-	s_session_owner *o = owner;
-	c_network_game_session *b = o->session_b;
-	c_network_game_session *a = o->session_a;
+	s_session_owner *session_owner = owner;
+	c_network_game_session *match = session_owner->match_session;
+	c_network_game_session *party = session_owner->party_session;
 	bool result = leave_ended_sessions();
-	if (!result && !o->state_change_pending && SESSION_STATE_IS_LIVE(b->state))
+	if (!result && !session_owner->state_change_pending && SESSION_STATE_IS_LIVE(match->state))
 	{
-		if (b->session_mode == 4)
+		if (match->session_mode == _network_session_mode_in_game)
 		{
 			if (simulation_is_halted())
 			{
-				network_session_leave(b, false);
-				if (a->is_session_host())
+				network_session_leave(match, false);
+				if (party->is_session_host())
 				{
-					network_session_set_mode(a, 1);
+					network_session_set_mode(party, _network_session_mode_lobby);
 				}
 				else
 				{
-					network_session_leave(a, false);
+					network_session_leave(party, false);
 				}
 				result = true;
 				goto finish_update;
 			}
-			if (game_finish_countdown_done() && b->is_session_host())
+			if (game_finish_countdown_done() && match->is_session_host())
 			{
-				network_session_set_mode(b, 5);
+				network_session_set_mode(match, _network_session_mode_post_game);
 				result = true;
 				goto finish_update;
 			}
 		}
-		else if (b->session_mode == 5)
+		else if (match->session_mode == _network_session_mode_post_game)
 		{
-			session_owner_request_state(o, 9, 0, 0);
+			session_owner_request_state(session_owner, _session_manager_state_post_match, 0, 0);
 			result = true;
 			goto finish_update;
 		}
 		else
 		{
-			network_session_leave(b, false);
+			network_session_leave(match, false);
 			result = true;
 		}
 	}
@@ -423,43 +431,43 @@ finish_update:
 
 // A match needs a playlist. If it starts, the saved game ID identifies which simulation to halt on exit.
 // @retail 0x72a90
-void c_session_state_in_match::enter(long a, long b, long c)
+void c_session_state_in_match::enter(long previous_state, long data_size, long data)
 {
-	c_network_game_session *s = owner->session_b;
-	if (!skip_cleanup && s->state != 0 && !network_session_has_begun_leaving(s))
+	c_network_game_session *match = owner->match_session;
+	if (!skip_cleanup && match->state != _network_session_state_none && !network_session_has_begun_leaving(match))
 	{
-		network_session_leave(s, false);
+		network_session_leave(match, false);
 	}
-	id_a = NONE;
-	id_b = NONE;
-	if (network_session_start_game(s, true))
+	game_id_low = NONE;
+	game_id_high = NONE;
+	if (network_session_start_game(match, true))
 	{
-		s_current_game *options = g_current_game;
-		id_a = options->id_a;
-		id_b = options->id_b;
+		s_current_game *game = g_current_game;
+		game_id_low = game->id_a;
+		game_id_high = game->id_b;
 	}
 	else
 	{
-		network_session_leave(s, false);
+		network_session_leave(match, false);
 	}
 }
 
 // The state records the time of departure in milliseconds even if the game has already stopped.
 // @retail 0x72b00
-void c_session_state_in_match::leave(long a)
+void c_session_state_in_match::leave(long next_state)
 {
-	s_current_game *options = g_current_game;
-	if (options && options->is_running && options->id_a == id_a && options->id_b == id_b)
+	s_current_game *game = g_current_game;
+	if (game && game->is_running && game->id_a == game_id_low && game->id_b == game_id_high)
 	{
 		simulation_halt();
 	}
 	if (g_network_time_is_fixed)
 	{
-		time = g_network_time_fixed_value;
+		leave_time = g_network_time_fixed_value;
 	}
 	else
 	{
-		time = GetTickCount();
+		leave_time = GetTickCount();
 	}
 }
 
@@ -467,34 +475,35 @@ void network_session_host_renew_seed(c_network_game_session *session);
 
 // The match gets a new random seed before the countdown and keeps the game ID assigned at creation.
 // @retail 0x728b0
-void c_session_state_start_match::enter(long a, long b, long c)
+void c_session_state_start_match::enter(long previous_state, long data_size, long data)
 {
-	c_network_game_session *s = owner->session_b;
-	if (!skip_cleanup && s->state != 0 && !network_session_has_begun_leaving(s))
+	c_network_game_session *match = owner->match_session;
+	if (!skip_cleanup && match->state != _network_session_state_none && !network_session_has_begun_leaving(match))
 	{
-		network_session_leave(s, false);
+		network_session_leave(match, false);
 	}
-	network_session_host_renew_seed(s);
-	mode = 3;
+	network_session_host_renew_seed(match);
+	status = _matchmaking_status_running;
 	has_settled_host = 0;
 	countdown_start_time = 0;
 }
 
 // The inlining limits and volatile copies of session state match the original's code.
 #pragma inline_depth(0)
-// The party host publishes the outcome. Leaving during the countdown resets lobby status 3 to 1.
+// The party host publishes the outcome. Leaving during the countdown leaves no reason for the end.
 // @retail 0x72900
-void c_session_state_start_match::leave(long a)
+void c_session_state_start_match::leave(long next_state)
 {
-	c_network_game_session *s = owner->session_a;
-	if (mode == 3)
+	c_network_game_session *party = owner->party_session;
+	if (status == _matchmaking_status_running)
 	{
-		mode = 1;
+		status = _matchmaking_status_inactive;
 	}
-	long state = s->state;
-	if (state == 5 || state == 6 || state == 7 || state == 8)
+	long state = party->state;
+	if (state == _network_session_state_hosting || state == _network_session_state_disbanding ||
+		state == _network_session_state_host_handoff || state == _network_session_state_host_transition)
 	{
-		network_session_host_set_lobby_status_code(s, mode);
+		network_session_host_set_lobby_status_code(party, status);
 	}
 	else
 	{
@@ -509,15 +518,15 @@ extern "C" void _ReadWriteBarrier(void);
 // Matchmaking stops if this machine becomes party host during the search.
 // The entry time also starts the five-second wait for player ratings.
 // @retail 0x70a20
-void c_session_state_matchmaking::enter(long a, long b, long c)
+void c_session_state_matchmaking::enter(long previous_state, long data_size, long data)
 {
-	c_network_game_session *s = owner->session_a;
+	c_network_game_session *party = owner->party_session;
 	if (!skip_cleanup)
 	{
-		c_network_game_session *t = owner->session_b;
-		if (t->state != 0 && !network_session_has_begun_leaving(t))
+		c_network_game_session *match = owner->match_session;
+		if (match->state != _network_session_state_none && !network_session_has_begun_leaving(match))
 		{
-			network_session_leave(t, false);
+			network_session_leave(match, false);
 		}
 	}
 	search_epoch_time = 0;
@@ -526,36 +535,37 @@ void c_session_state_matchmaking::enter(long a, long b, long c)
 	hosting_start_time = 0;
 	if (g_network_time_is_fixed)
 	{
-		time = g_network_time_fixed_value;
+		enter_time = g_network_time_fixed_value;
 	}
 	else
 	{
-		time = GetTickCount();
+		enter_time = GetTickCount();
 	}
-	mode = 3;
-	long state = s->state;
-	bool live = false;
-	if (state == 5 || state == 6 || state == 7 || state == 8)
+	status = _matchmaking_status_running;
+	long state = party->state;
+	bool is_host = false;
+	if (state == _network_session_state_hosting || state == _network_session_state_disbanding ||
+		state == _network_session_state_host_handoff || state == _network_session_state_host_transition)
 	{
-		live = true;
+		is_host = true;
 	}
 	else
 	{
 		volatile long saved_state = state;
 	}
-	was_host_on_enter = live;
-	memset(search_parameters, 0, sizeof(search_parameters));
+	was_host_on_enter = is_host;
+	memset(setup_words, 0, sizeof(setup_words));
 }
 
 #pragma inline_depth(0)
-// Leaving matchmaking stops the search. Only attempts that lead to a match (mode 2) add to the totals.
+// Leaving matchmaking stops the search. Only attempts that lead to a match add to the totals.
 // @retail 0x70ad0
-void c_session_state_matchmaking::leave(long a)
+void c_session_state_matchmaking::leave(long next_state)
 {
-	c_network_game_session *s = owner->session_a;
-	if (mode == 3)
+	c_network_game_session *party = owner->party_session;
+	if (status == _matchmaking_status_running)
 	{
-		mode = 1;
+		status = _matchmaking_status_inactive;
 	}
 	if (is_search_active)
 	{
@@ -563,16 +573,17 @@ void c_session_state_matchmaking::leave(long a)
 	}
 	if (is_timing_search)
 	{
-		finish_search_timing(mode == 2);
+		finish_search_timing(status == _matchmaking_status_match_started);
 	}
 	if (is_timing_hosting)
 	{
-		finish_hosting_timing(mode == 2);
+		finish_hosting_timing(status == _matchmaking_status_match_started);
 	}
-	long state = s->state;
-	if (state == 5 || state == 6 || state == 7 || state == 8)
+	long state = party->state;
+	if (state == _network_session_state_hosting || state == _network_session_state_disbanding ||
+		state == _network_session_state_host_handoff || state == _network_session_state_host_transition)
 	{
-		network_session_host_set_lobby_status_code(s, mode);
+		network_session_host_set_lobby_status_code(party, status);
 	}
 	else
 	{
@@ -581,37 +592,41 @@ void c_session_state_matchmaking::leave(long a)
 }
 #pragma inline_depth(255)
 
-// The party host keeps the finished match as the join destination in party modes 12 and 13.
+// The party host keeps the finished match as the party's join destination, so the party can stay together.
 // It updates the destination when the match host or session details change.
 // @retail 0x72b50
 bool c_session_state_post_match::update()
 {
 	bool result;
-	s_session_owner *o = owner;
-	c_network_game_session *a = o->session_a;
-	c_network_game_session *b = o->session_b;
+	s_session_owner *session_owner = owner;
+	c_network_game_session *party = session_owner->party_session;
+	c_network_game_session *match = session_owner->match_session;
 	result = leave_ended_sessions();
 	volatile bool cleanup_result = result;
-	if (!result && !o->state_change_pending)
+	if (!result && !session_owner->state_change_pending)
 	{
-		if (b->session_mode == 5 && (a->session_mode == 13 || a->session_mode == 12))
+		if (match->session_mode == _network_session_mode_post_game &&
+			(party->session_mode == _network_session_mode_matchmaking_joined_wait ||
+			party->session_mode == _network_session_mode_matchmaking_match_start))
 		{
-			if (!SESSION_STATE_IS_LIVE(b->state) || !a->is_session_host())
+			if (!SESSION_STATE_IS_LIVE(match->state) || !party->is_session_host())
 				goto finish_update;
-			long index = b->host_member_index;
-			s_session_join_destination snapshot;
-			s_session_join_destination compare;
-			memset(&snapshot, 0, sizeof(snapshot));
-			snapshot.network_mode = 2;
-			network_session_get_key(b, (s_session_id *)snapshot.session_id, snapshot.session_key, NULL, &snapshot.uses_local_key);
-			memcpy(snapshot.host_address, b->members[index].words, sizeof(snapshot.host_address));
-			if (!network_session_get_join_destination(a, (s_session_join_destination *)&compare) || memcmp(&compare, &snapshot, sizeof(snapshot)) != 0)
-				network_session_host_set_join_destination(a, (const s_session_join_destination *)&snapshot);
+			long host_index = match->host_member_index;
+			s_session_join_destination destination;
+			s_session_join_destination current;
+			memset(&destination, 0, sizeof(destination));
+			destination.network_mode = _network_session_type_online;
+			network_session_get_key(match, (s_session_id *)destination.session_id, destination.session_key, NULL,
+				&destination.uses_local_key);
+			memcpy(destination.host_address, match->members[host_index].words, sizeof(destination.host_address));
+			if (!network_session_get_join_destination(party, (s_session_join_destination *)&current) ||
+				memcmp(&current, &destination, sizeof(destination)) != 0)
+				network_session_host_set_join_destination(party, (const s_session_join_destination *)&destination);
 			result = cleanup_result;
 		}
 		else
 		{
-			network_session_leave(b, false);
+			network_session_leave(match, false);
 			result = true;
 		}
 	}
@@ -624,16 +639,16 @@ finish_update:
 // @retail 0x6fd10
 bool c_session_state_joining::update()
 {
-	s_session_owner *o = owner;
-	c_network_game_session *c = o->session_c;
-	c_network_game_session *a = o->session_a;
-	if (join_result == 0 && needs_target_lookup)
+	s_session_owner *session_owner = owner;
+	c_network_game_session *joining = session_owner->joining_session;
+	c_network_game_session *party = session_owner->party_session;
+	if (join_result == _session_join_result_pending && needs_target_lookup)
 	{
 		session_state_joining_update_lookup(this);
 	}
-	if (join_result == 0 && !needs_target_lookup)
+	if (join_result == _session_join_result_pending && !needs_target_lookup)
 	{
-		if (a->state != 0)
+		if (party->state != _network_session_state_none)
 		{
 			session_state_joining_update_with_party(this);
 		}
@@ -642,68 +657,68 @@ bool c_session_state_joining::update()
 			session_state_joining_update_alone(this);
 		}
 	}
-	if (join_result != 0)
+	if (join_result != _session_join_result_pending)
 	{
-		if (a->is_session_host())
-			network_session_set_mode(a, 1);
+		if (party->is_session_host())
+			network_session_set_mode(party, _network_session_mode_lobby);
 	}
 	if (is_target_ready)
 	{
-		c_network_game_session *swap = o->session_a;
-		o->session_a = o->session_c;
-		o->session_c = swap;
-		c = swap;
-		join_result = 2;
+		c_network_game_session *old_party = session_owner->party_session;
+		session_owner->party_session = session_owner->joining_session;
+		session_owner->joining_session = old_party;
+		joining = old_party;
+		join_result = _session_join_result_joined;
 	}
-	if (join_result != 0)
+	if (join_result != _session_join_result_pending)
 	{
-		network_session_leave(c, false);
-		o->state_change_pending = true;
-		o->requested_state = 1;
-		o->data_size = 0;
-		long *d = o->data;
-		*d = 0;
-		if (o->data_size > 0)
+		network_session_leave(joining, false);
+		session_owner->state_change_pending = true;
+		session_owner->requested_state = _session_manager_state_pre_game;
+		session_owner->data_size = 0;
+		long *data = session_owner->data;
+		*data = 0;
+		if (session_owner->data_size > 0)
 		{
-			memcpy(d, 0, o->data_size);
+			memcpy(data, 0, session_owner->data_size);
 		}
 	}
 	return false;
 }
 
 // @retail 0x6fe20
-void c_session_state_joining::enter(long a, long b, long c)
+void c_session_state_joining::enter(long previous_state, long data_size, long data)
 {
 	if (!skip_cleanup)
 	{
-		c_network_game_session *s = owner->session_b;
-		if (s->state != 0 && !network_session_has_begun_leaving(s))
+		c_network_game_session *match = owner->match_session;
+		if (match->state != _network_session_state_none && !network_session_has_begun_leaving(match))
 		{
-			network_session_leave(s, false);
+			network_session_leave(match, false);
 		}
 	}
 	party_transfer_start_time = 0;
 	party_ready_time = 0;
-	join_result = 0;
+	join_result = _session_join_result_pending;
 }
 
 // @retail 0x6fe80
-void c_session_state_joining::leave(long a)
+void c_session_state_joining::leave(long next_state)
 {
 	session_state_joining_clean_up();
 }
 
 #pragma inline_depth(0)
-// The manager returns to the lobby when the party leaves post-game mode (5).
+// The manager returns to the lobby when the party leaves the post-game mode.
 // @retail 0x6f050
 bool c_session_state_post_game::update()
 {
-	s_session_owner *o = owner;
-	c_network_game_session *a = o->session_a;
+	s_session_owner *session_owner = owner;
+	c_network_game_session *party = session_owner->party_session;
 	bool result = leave_ended_sessions();
-	if (!result && !o->state_change_pending && a->session_mode != 5)
+	if (!result && !session_owner->state_change_pending && party->session_mode != _network_session_mode_post_game)
 	{
-		session_owner_request_state(o, 1, 0, 0);
+		session_owner_request_state(session_owner, _session_manager_state_pre_game, 0, 0);
 		result = true;
 	}
 	return result;
@@ -712,16 +727,16 @@ bool c_session_state_post_game::update()
 
 // A player can join only if the match session's published roster lists that player.
 // @retail 0x6daa0
-bool c_session_client::session_client_player_may_join(long a)
+bool c_session_client::session_client_player_may_join(long user_address)
 {
-	c_network_game_session *s = session;
+	c_network_game_session *match = session;
 	bool result = false;
-	if (SESSION_STATE_IS_LIVE(s->state) && s->has_roster_summary)
+	if (SESSION_STATE_IS_LIVE(match->state) && match->has_roster_summary)
 	{
-		void *address = s->roster_summary;
-		if (address)
+		s_session_summary *roster = (s_session_summary *)match->roster_summary;
+		if (roster)
 		{
-			result = session_summary_find_player(address, a) != NONE;
+			result = session_summary_find_player(roster, user_address) != NONE;
 		}
 	}
 	return result;
@@ -729,43 +744,45 @@ bool c_session_client::session_client_player_may_join(long a)
 
 // The client ignores valid requests from machines already in the queue. For reservations only,
 // it also ignores parties already on the roster and refuses new parties with any listed player.
-// A player conflict, an invalid request or a failure to queue the request gets refusal code 3.
+// A player conflict, an invalid request or a failure to queue the request gets a refusal.
 // @retail 0x6dae0
-void c_session_client::session_client_receive_join_request(long a, s_session_remote *remote)
+void c_session_client::session_client_receive_join_request(long address, s_session_join_request *request)
 {
-	c_network_game_session *s = session;
-	if (SESSION_STATE_IS_LIVE(s->state) && s->has_roster_summary)
+	c_network_game_session *match = session;
+	if (SESSION_STATE_IS_LIVE(match->state) && match->has_roster_summary)
 	{
-		void *address = s->roster_summary;
-		if (address && session_client_request_is_valid(remote))
+		s_session_summary *roster = (s_session_summary *)match->roster_summary;
+		if (roster && session_client_request_is_valid(request))
 		{
-			if (session_client_has_request_from(remote))
+			if (session_client_has_request_from(request))
 			{
 				return;
 			}
-			if (remote->has_address && session_summary_find_machine(address, remote->party_session_id) != NONE)
+			if (request->reserves_places && session_summary_find_machine(roster,
+				(const s_session_id *)request->party_session_id) != NONE)
 			{
 				return;
 			}
-			if (remote->has_address && session_summary_has_any_player(address, remote->player_identities, remote->player_count))
+			if (request->reserves_places && session_summary_has_any_player(roster, request->player_identities,
+				request->player_count))
 			{
-				goto fallback;
+				goto refuse;
 			}
-			if (session_client_add_request(a, remote))
+			if (session_client_add_request(address, request))
 			{
 				return;
 			}
 		}
 	}
-fallback:
-	network_session_reply_join_request(session, a, (const s_session_join_request *)remote, 3);
+refuse:
+	network_session_reply_join_request(session, address, request, _join_refusal_unavailable);
 }
 
-// Closing the match sends refusal code 3 to every machine still waiting to join.
+// Closing the match refuses every machine still waiting to join.
 // @retail 0x6dbc0
 void c_session_client::session_client_session_closed()
 {
-	session_client_answer_all_requests(this, 3);
+	session_client_answer_all_requests(this, _join_refusal_unavailable);
 }
 
 // While admitting players, the client drops a departing party's reservations and roster entry
@@ -773,37 +790,37 @@ void c_session_client::session_client_session_closed()
 // @retail 0x6dbd0
 void c_session_client::session_client_member_left(const s_session_id *id)
 {
-	c_network_game_session *s = session;
-	switch (s->state)
+	c_network_game_session *match = session;
+	switch (match->state)
 	{
-	case 2:
+	case _network_session_state_leaving_join:
 		return;
-	case 3:
+	case _network_session_state_established:
 		break;
-	case 4:
+	case _network_session_state_leaving:
 		return;
-	case 5:
+	case _network_session_state_hosting:
 		break;
-	case 6:
+	case _network_session_state_disbanding:
 		return;
-	case 7:
-		if (s->is_leaving_after_handoff)
+	case _network_session_state_host_handoff:
+		if (match->is_leaving_after_handoff)
 		{
 			return;
 		}
 		break;
-	case 8:
-		if (s->is_leaving_after_handoff)
+	case _network_session_state_host_transition:
+		if (match->is_leaving_after_handoff)
 		{
 			return;
 		}
 		break;
 	}
-	if (mode == 2 && s->session_mode == 1)
+	if (mode == _session_client_mode_admit && match->session_mode == _network_session_mode_lobby)
 	{
-		long member_index = s->local_member_index;
+		long member_index = match->local_member_index;
 		long &index = member_index;
-		if (memcmp(&s->members[index].id, id, sizeof(*id)) != 0)
+		if (memcmp(&match->members[index].id, id, sizeof(*id)) != 0)
 		{
 			session_client_remove_machine(this, id);
 		}
@@ -828,62 +845,63 @@ static inline long session_time_get(void)
 #pragma inline_depth(0)
 PRIVATE __forceinline void session_owner_request_pre_game(s_session_owner *owner)
 {
- session_owner_request_state(owner, 1, 0, 0);
+	session_owner_request_state(owner, _session_manager_state_pre_game, 0, 0);
 }
 #pragma inline_depth(255)
 
-// A disconnect (state 10) in either session ends both. Reason 1 tells the lobby the player was booted.
+// A disconnect in either session ends both, and the lobby shows whether the player was booted.
 // The manager can return to the lobby on losing the match or to the none state on losing the party.
 // A true result asks for another update after the manager starts leaving an unused match.
 // @retail 0x6dfa0 standard
 bool c_session_state::leave_ended_sessions()
 {
-	s_session_owner *o = owner;
-	c_network_game_session *a = o->session_a;
-	c_network_game_session *b = o->session_b;
+	s_session_owner *session_owner = owner;
+	c_network_game_session *party = session_owner->party_session;
+	c_network_game_session *match = session_owner->match_session;
 	bool result = false;
-	if (b->state == 10)
+	if (match->state == _network_session_state_disconnected)
 	{
-		if (b->state_payload == 1)
+		if (match->disconnect_reason == _network_session_disconnect_reason_booted)
 		{
 			g_session_lobby_state.session_booted = true;
 		}
-		network_session_leave(b, false);
-		network_session_leave(a, false);
+		network_session_leave(match, false);
+		network_session_leave(party, false);
 	}
-	if (a->state == 10)
+	if (party->state == _network_session_state_disconnected)
 	{
-		if (a->state_payload == 1)
+		if (party->disconnect_reason == _network_session_disconnect_reason_booted)
 		{
 			g_session_lobby_state.session_booted = true;
 		}
-		network_session_leave(b, false);
-		network_session_leave(a, false);
+		network_session_leave(match, false);
+		network_session_leave(party, false);
 	}
 	if (skip_cleanup)
 	{
-		if (b->state == 0)
+		if (match->state == _network_session_state_none)
 		{
-			session_owner_request_state(owner, 1, 0, 0);
+			session_owner_request_state(owner, _session_manager_state_pre_game, 0, 0);
 		}
-		else if (network_session_has_begun_leaving(b))
+		else if (network_session_has_begun_leaving(match))
 		{
 			session_owner_request_pre_game(owner);
 		}
 	}
 	else
 	{
-		if (b->state != 0 && !network_session_has_begun_leaving(b) && index != 5)
+		if (match->state != _network_session_state_none && !network_session_has_begun_leaving(match) &&
+			index != _session_manager_state_joining)
 		{
-			network_session_leave(b, false);
+			network_session_leave(match, false);
 			result = true;
 		}
 	}
 	if (exits_on_party_loss)
 	{
-		if (a->state == 0 || network_session_has_begun_leaving(a))
+		if (party->state == _network_session_state_none || network_session_has_begun_leaving(party))
 		{
-			session_owner_request_state(owner, 0, 0, 0);
+			session_owner_request_state(owner, _session_manager_state_none, 0, 0);
 		}
 	}
 	return result;
@@ -904,7 +922,7 @@ static inline long session_get_countdown(c_network_game_session *session)
 // @retail 0x6e360
 bool c_session_state_pre_game::tick_start_countdown()
 {
-	c_network_game_session *session = owner->session_a;
+	c_network_game_session *session = owner->party_session;
 	long countdown = session_get_countdown(session);
 	if (countdown != last_countdown_seconds)
 	{
@@ -914,11 +932,11 @@ bool c_session_state_pre_game::tick_start_countdown()
 	if (countdown >= 0)
 	{
 		long last_tick = countdown_tick_time;
-		if (session_time_get() - last_tick >= 1000 && countdown > 0)
+		if (session_time_get() - last_tick >= k_milliseconds_per_second && countdown > 0)
 		{
 			countdown_tick_time = session_time_get();
 			last_countdown_seconds = --countdown;
-			network_session_start_countdown(session, true, countdown, 0, NULL);
+			network_session_start_countdown(session, true, countdown, _countdown_delay_none, NULL);
 		}
 	}
 	return false;
@@ -926,48 +944,48 @@ bool c_session_state_pre_game::tick_start_countdown()
 
 // The host gives each game a new ID and random seed and clears the previous roster and finish request.
 // @retail 0x6e620
-void network_session_host_prepare_game(c_network_game_session *s)
+void network_session_host_prepare_game(c_network_game_session *session)
 {
-	if (s->is_session_host() && s->session_mode == 2)
+	if (session->is_session_host() && session->session_mode == _network_session_mode_start_game)
 	{
 		long now = time(NULL);
 		long seed = rand() ^ GetTickCount() ^ now;
 		long id[2];
 		transport_get_random_bytes(sizeof(id), (byte *)id);
-		s->set_game_id(id[0], id[1]);
-		s->write_initial_random_seed(seed);
-		s->clear_end_requested();
-		s->set_game_roster(NULL, NULL);
+		session->set_game_id(id[0], id[1]);
+		session->write_initial_random_seed(seed);
+		session->clear_end_requested();
+		session->set_game_roster(NULL, NULL);
 	}
 }
 
 // With bandwidth estimates enabled, the host checks once for a better peer before play.
 // The flag records that attempt. The host returns true when it can start the game.
 // @retail 0x6e6b0
-bool network_session_host_settle_hosting(c_network_game_session *s, byte *p)
+bool network_session_host_settle_hosting(c_network_game_session *session, byte *has_settled_host)
 {
-	if (!s->is_session_host())
+	if (!session->is_session_host())
 	{
-		*p = false;
+		*has_settled_host = false;
 		return false;
 	}
 	if (!g_transport_and_bandwidth_globals.is_estimation_enabled)
 		goto host_ready;
 	{
-		if (s->state == 7 && !s->is_leaving_after_handoff)
+		if (session->state == _network_session_state_host_handoff && !session->is_leaving_after_handoff)
 		{
 			return false;
 		}
-		if (s->state != 5)
+		if (session->state != _network_session_state_hosting)
 		{
 			return false;
 		}
-		if (*p)
+		if (*has_settled_host)
 		{
 			goto host_ready;
 		}
-		*p = true;
-		return network_session_host_leave_to_peer(s, NONE) ? false : true;
+		*has_settled_host = true;
+		return network_session_host_leave_to_peer(session, NONE) ? false : true;
 	}
 host_ready:
 	return true;
@@ -975,14 +993,14 @@ host_ready:
 
 // The session needs a valid hopper and the party's minimum level must not exceed its maximum.
 // @retail 0x6dcc0
-bool c_session_client::session_client_request_is_valid(s_session_remote *remote)
+bool c_session_client::session_client_request_is_valid(s_session_join_request *request)
 {
 	bool result = true;
-	c_network_game_session *current = session;
-	long index = NONE;
-	if (current->state > 2 && current->state <= 8)
-		index = current->matchmaking_list_index;
-	if (!matchmaking_hopper_get(index) || remote->details.minimum_level > remote->details.maximum_level)
+	c_network_game_session *match = session;
+	long hopper_index = NONE;
+	if (match->state > _network_session_state_leaving_join && match->state <= _network_session_state_host_transition)
+		hopper_index = match->matchmaking_list_index;
+	if (!matchmaking_hopper_get(hopper_index) || request->details.minimum_level > request->details.maximum_level)
 	{
 		result = false;
 	}
@@ -999,13 +1017,13 @@ long network_session_get_mode_time(c_network_game_session *session)
 
 // Only successful searches contribute to the count and elapsed time in milliseconds.
 // @retail 0x70c50
-void c_session_state_matchmaking::finish_search_timing(bool flag)
+void c_session_state_matchmaking::finish_search_timing(bool succeeded)
 {
-	if (flag)
+	if (succeeded)
 	{
 		long started = search_start_time;
 		long elapsed = session_time_get() - started;
-		s_session_state_matchmaking_view *state = (s_session_state_matchmaking_view *)this;
+		c_session_state_matchmaking *state = this;
 		state->search_success_count++;
 		state->successful_search_time += elapsed;
 	}
@@ -1014,13 +1032,13 @@ void c_session_state_matchmaking::finish_search_timing(bool flag)
 
 // Only successful hosting attempts contribute to the count and elapsed time in milliseconds.
 // @retail 0x70d20
-void c_session_state_matchmaking::finish_hosting_timing(bool flag)
+void c_session_state_matchmaking::finish_hosting_timing(bool succeeded)
 {
-	if (flag)
+	if (succeeded)
 	{
 		long started = hosting_start_time;
 		long elapsed = session_time_get() - started;
-		s_session_state_matchmaking_view *state = (s_session_state_matchmaking_view *)this;
+		c_session_state_matchmaking *state = this;
 		state->hosting_success_count++;
 		state->successful_hosting_time += elapsed;
 	}
@@ -1032,17 +1050,18 @@ void c_session_state_matchmaking::finish_hosting_timing(bool flag)
 // @retail 0x70c00
 void matchmaking_begin_search(c_session_state_matchmaking *state)
 {
-	network_session_set_mode(state->owner->session_a, 7);
+	network_session_set_mode(state->owner->party_session, _network_session_mode_matchmaking_search);
 	state->search_epoch_time = time(NULL);
 	state->search_start_time = session_time_get();
-	((s_session_state_matchmaking_view *)state)->search_attempt_count++;
+	state->search_attempt_count++;
 	state->is_timing_search = true;
 }
 
+// Named offsets in place of the fields: a compiler may reorder typed stores around the reading of the clock.
 PRIVATE __forceinline void matchmaking_begin_hosting(c_session_state_matchmaking *state, long now)
 {
-	*(long *)((byte *)state + 0xa70) = now;
-	*(long *)((byte *)state + 0xa74) = 0;
+	*(long *)((byte *)state + offsetof(c_session_state_matchmaking, last_player_time)) = now;
+	*(long *)((byte *)state + offsetof(c_session_state_matchmaking, unknowna74)) = 0;
 }
 
 // The party starts hosting its own match. The wait for more players starts here and
@@ -1051,31 +1070,29 @@ PRIVATE __forceinline void matchmaking_begin_hosting(c_session_state_matchmaking
 void matchmaking_begin_hosting(c_session_state_matchmaking *state)
 {
 	c_session_state_matchmaking *const *state_reference = &state;
-	network_session_set_mode((*state_reference)->owner->session_a, 10);
+	network_session_set_mode((*state_reference)->owner->party_session, _network_session_mode_matchmaking_hosting);
 	long now = session_time_get();
-	long attempts = ((s_session_state_matchmaking_view *)state)->hosting_attempt_count;
+	long attempt_count = state->hosting_attempt_count;
 	state->hosting_start_time = now;
-	((s_session_state_matchmaking_view *)state)->hosting_attempt_count = attempts + 1;
+	state->hosting_attempt_count = attempt_count + 1;
 	state->is_timing_hosting = true;
-	*(long *)((byte *)state + 0xa6c) = 0;
+	*(long *)((byte *)state + offsetof(c_session_state_matchmaking, last_player_count)) = 0;
 	matchmaking_begin_hosting(state, session_time_get());
 }
 
-// The host waits for every machine in the match to report status 2 before assigning teams.
+// The host waits until every machine in the match has registered for the online round.
 // @retail 0x72140
 bool matchmaking_is_round_registered(c_session_state_matchmaking *state)
 {
-	c_network_game_session *session = state->owner->session_b;
+	c_network_game_session *match = state->owner->match_session;
 	bool result = true;
-	for (long index = 0; index < session->member_count && result; index++)
+	for (long index = 0; index < match->member_count && result; index++)
 	{
-		if (session->members[index].properties.online_round_status != 2)
+		if (match->members[index].properties.online_round_status != _online_round_status_registered)
 			result = false;
 	}
 	return result;
 }
-
-#include "online_round_state.h"
 
 PRIVATE __forceinline bool matchmaking_update_round_registration(s_session_id old_key, s_session_id new_key)
 {
@@ -1087,32 +1104,32 @@ PRIVATE __forceinline bool matchmaking_update_round_registration(s_session_id ol
 // @retail 0x72170
 void matchmaking_update_round_registration(c_session_state_matchmaking *state)
 {
-	c_network_game_session *session = state->owner->session_b;
-	if (session_state_is_live(session))
+	c_network_game_session *match = state->owner->match_session;
+	if (session_state_is_live(match))
 	{
 		// The repeated test matches the original's code.
-		if (session_state_is_live(session) && session->has_round_id)
+		if (session_state_is_live(match) && match->has_round_id)
 		{
-			s_session_id key;
-			key.a = session->round_id_low;
-			key.b = session->round_id_high;
-			if (matchmaking_update_round_registration(((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->round_key, key) ||
-				!online_round_get_status(((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->results_round_id.a, ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->results_round_id.b))
+			s_session_id round_key;
+			round_key.low = match->round_id_low;
+			round_key.high = match->round_id_high;
+			if (matchmaking_update_round_registration(ONLINE_ROUND->round_key, round_key) ||
+				!online_round_get_status(ONLINE_ROUND->results_round_id.low, ONLINE_ROUND->results_round_id.high))
 			{
-				byte *variant = NULL;
-				if (session_state_is_live(session))
-					variant = session->multiplayer_rules;
-				bool teams_enabled = (variant[0x48] & 1) != 0;
-				const s_session_id *id = NULL;
-				if (session->state && session->has_session_key)
-					id = (const s_session_id *)&session->session_id_low;
-				online_round_begin(id, &key, session->get_game_id(), teams_enabled);
+				byte *rules = NULL;
+				if (session_state_is_live(match))
+					rules = match->multiplayer_rules;
+				bool teams_enabled = (rules[k_game_variant_rule_flags_offset] & 1) != 0;
+				const s_session_id *session_id = NULL;
+				if (match->state && match->has_session_key)
+					session_id = (const s_session_id *)&match->session_id_low;
+				online_round_begin(session_id, &round_key, match->get_game_id(), teams_enabled);
 			}
 		}
-		else if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state)
+		else if (ONLINE_ROUND->state)
 		{
-			((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->should_end_early = true;
-			((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->should_skip_statistics = true;
+			ONLINE_ROUND->should_end_early = true;
+			ONLINE_ROUND->should_skip_statistics = true;
 		}
 	}
 }
@@ -1137,132 +1154,150 @@ static __forceinline long matchmaking_get_minimum_players(s_matchmaking_hopper *
 void matchmaking_setup_search(c_session_state_matchmaking *state)
 {
 	s_session_owner *owner = state->owner;
-	c_network_game_session *session = owner->session_a;
-	long member = session->host_member_index;
-	s_member_quality_collection *members = (s_member_quality_collection *)&session->membership_version;
-	s_matchmaking_player_values *values = (s_matchmaking_player_values *)state;
-	matchmaking_clear_stop_request(session);
-	if (state->mode == 3)
+	c_network_game_session *party = owner->party_session;
+	long host_index = party->host_member_index;
+	s_member_quality_collection *members = (s_member_quality_collection *)&party->membership_version;
+	s_matchmaking_setup *setup = (s_matchmaking_setup *)state;
+	matchmaking_clear_stop_request(party);
+
+	// Who searches.
+	if (state->status == _matchmaking_status_running)
 	{
-		const byte *summary = session_state_is_live(session) && session->has_roster_summary ? session->roster_summary : NULL;
+		const byte *summary = session_state_is_live(party) && party->has_roster_summary ? party->roster_summary : NULL;
 		if (summary)
 		{
-			memcpy(values->summary, summary, 0x308);
-			if (!values->player_count) state->mode = 1;
+			memcpy(setup->summary, summary, sizeof(party->roster_summary));
+			if (!setup->player_count)
+				state->status = _matchmaking_status_inactive;
 		}
-		else state->mode = 1;
+		else
+			state->status = _matchmaking_status_inactive;
 	}
-	if (state->mode == 3)
+
+	// The hopper.
+	if (state->status == _matchmaking_status_running)
 	{
-		long selected = session_state_is_live(session) ? session->matchmaking_list_index : NONE;
-		if (selected != NONE) values->selected = selected;
-		else state->mode = 1;
-		if (state->mode == 3)
+		long hopper_index = session_state_is_live(party) ? party->matchmaking_list_index : NONE;
+		if (hopper_index != NONE)
+			setup->hopper_index = hopper_index;
+		else
+			state->status = _matchmaking_status_inactive;
+		if (state->status == _matchmaking_status_running)
 		{
-			s_matchmaking_hopper *variant = matchmaking_hopper_get(values->selected);
-			if (variant) memcpy(values->hopper_definition, variant, 0x614);
-			else state->mode = 1;
+			s_matchmaking_hopper *hopper = matchmaking_hopper_get(setup->hopper_index);
+			if (hopper)
+				memcpy(setup->hopper_definition, hopper, sizeof(*hopper));
+			else
+				state->status = _matchmaking_status_inactive;
 		}
 	}
-	if (state->mode == 3)
+
+	// How many players the party can host.
+	if (state->status == _matchmaking_status_running)
 	{
-		long level;
-		network_session_choose_best_host(member, members, NULL, NULL, NULL, &level);
-		values->limit = NONE;
-		s_matchmaking_hopper *variant = (s_matchmaking_hopper *)values->hopper_definition;
-		long type = *(long *)variant;
-		bool depth_type = type == 5 || type == 3 || type == 4;
-		if (depth_type)
+		long player_count;
+		network_session_choose_best_host(host_index, members, NULL, NULL, NULL, &player_count);
+		setup->player_limit = NONE;
+		s_matchmaking_hopper *hopper = (s_matchmaking_hopper *)setup->hopper_definition;
+		long type = *(long *)hopper;
+		bool has_teams = type == _matchmaking_hopper_type_teams_party_of_team || type == _matchmaking_hopper_type_teams ||
+			type == _matchmaking_hopper_type_teams_party_limits;
+		if (has_teams)
 		{
 			_ReadWriteBarrier();
-			if (matchmaking_hopper_get_team_count(variant) > 0 && matchmaking_hopper_minimum_team_size(variant) > 0)
+			if (matchmaking_hopper_get_team_count(hopper) > 0 && matchmaking_hopper_minimum_team_size(hopper) > 0)
 			{
-				long count = level / matchmaking_hopper_get_team_count(variant);
-				if (count >= matchmaking_hopper_minimum_team_size(variant))
+				long team_size = player_count / matchmaking_hopper_get_team_count(hopper);
+				if (team_size >= matchmaking_hopper_minimum_team_size(hopper))
 				{
-					if (count > matchmaking_hopper_maximum_team_size(variant)) count = matchmaking_hopper_maximum_team_size(variant);
-					values->limit = matchmaking_hopper_get_team_count(variant) * count;
+					if (team_size > matchmaking_hopper_maximum_team_size(hopper))
+						team_size = matchmaking_hopper_maximum_team_size(hopper);
+					setup->player_limit = matchmaking_hopper_get_team_count(hopper) * team_size;
 				}
 			}
 		}
 		else
 		{
-			if (level >= matchmaking_get_minimum_players(variant))
+			if (player_count >= matchmaking_get_minimum_players(hopper))
 			{
-				if (level > matchmaking_hopper_get_player_capacity(variant)) level = matchmaking_hopper_get_player_capacity(variant);
-				values->limit = level;
+				if (player_count > matchmaking_hopper_get_player_capacity(hopper))
+					player_count = matchmaking_hopper_get_player_capacity(hopper);
+				setup->player_limit = player_count;
 			}
 		}
 	}
-	if (state->mode == 3)
+
+	// The group that all of its players share, and the bandwidth of the best host.
+	if (state->status == _matchmaking_status_running)
 	{
-		values->common_found = session_players_share_group((const s_message_identities *)members,
-			(s_message_identity *)values->common, NULL, NULL);
-		network_session_choose_best_host(member, members, NULL, &values->first, &values->second, NULL);
-		if (state->mode == 3) *(bool *)state->search_parameters = true;
+		setup->has_common_group = session_players_share_group((const s_message_identities *)members,
+			(s_message_identity *)setup->common_group_id, NULL, NULL);
+		network_session_choose_best_host(host_index, members, NULL, &setup->host_downstream_bandwidth,
+			&setup->host_upstream_bandwidth, NULL);
+		if (state->status == _matchmaking_status_running)
+			state->is_setup_done = true;
 	}
 }
 #pragma function(_ReadWriteBarrier)
 
-// The manager reports 1 for searching, 2 for gathering players and 3 for joining.
-// In party modes 11 through 13 a live match with a round ID reports 4 even during registration.
-// session_matchmaking_get_stage maps these four values to menu stages 3 through 6.
+// Tells the menus what the party does. From gathering on, a match with a round ID has all its players.
+// session_matchmaking_get_stage maps these values to the stages of the menu.
 // @retail 0x70570
 long matchmaking_get_stage(c_session_state_matchmaking *state)
 {
 	long result = 0;
-	c_network_game_session *session = state->owner->session_b;
-	switch (state->owner->session_a->session_mode)
+	c_network_game_session *match = state->owner->match_session;
+	switch (state->owner->party_session->session_mode)
 	{
-	case 6:
-		result = 1;
+	case _network_session_mode_matchmaking_role_choice:
+		result = _matchmaking_step_searching;
 		break;
-	case 7:
-		result = 1;
+	case _network_session_mode_matchmaking_search:
+		result = _matchmaking_step_searching;
 		break;
-	case 8:
-		result = 3;
+	case _network_session_mode_matchmaking_joining:
+		result = _matchmaking_step_joining;
 		break;
-	case 9:
-		result = 3;
+	case _network_session_mode_matchmaking_party_transfer:
+		result = _matchmaking_step_joining;
 		break;
-	case 10:
-		result = 2;
+	case _network_session_mode_matchmaking_hosting:
+		result = _matchmaking_step_gathering;
 		break;
-	case 11:
-	case 12:
-	case 13:
-		result = session_state_is_live(session) && session->has_round_id ? 4 : 2;
+	case _network_session_mode_matchmaking_gathering:
+	case _network_session_mode_matchmaking_match_start:
+	case _network_session_mode_matchmaking_joined_wait:
+		result = session_state_is_live(match) &&
+			match->has_round_id ? _matchmaking_step_registering : _matchmaking_step_gathering;
 		break;
 	}
 	return result;
 }
 
-// For a live match that is not leaving, modes 2 through 4 request start-match and 5 requests post-match.
-// Both transitions count as successful matchmaking and return true.
+// Follows a live match that has started or is already over. Either counts as successful matchmaking.
 // @retail 0x71f80
 bool matchmaking_enter_started_match(c_session_state_matchmaking *state)
 {
 	bool state_requested = false;
 	s_session_owner *owner = state->owner;
-	c_network_game_session *session = owner->session_b;
-	long current = session->state;
-	if (current != 0)
+	c_network_game_session *match = owner->match_session;
+	long match_state = match->state;
+	if (match_state != _network_session_state_none)
 	{
-		if (!network_session_has_begun_leaving(session) && current > 2 && current <= 8)
+		if (!network_session_has_begun_leaving(match) && SESSION_STATE_IS_LIVE(match_state))
 		{
-			switch (session->session_mode)
+			switch (match->session_mode)
 			{
-			case 2:
-			case 3:
-			case 4:
-				session_owner_request_state(owner, 7, 0, 0);
-				state->mode = 2;
+			case _network_session_mode_start_game:
+			case _network_session_mode_start_game_alternate:
+			case _network_session_mode_in_game:
+				session_owner_request_state(owner, _session_manager_state_start_match, 0, 0);
+				state->status = _matchmaking_status_match_started;
 				state_requested = true;
 				break;
-			case 5:
-				session_owner_request_state(owner, 9, 0, 0);
-				state->mode = 2;
+			case _network_session_mode_post_game:
+				session_owner_request_state(owner, _session_manager_state_post_match, 0, 0);
+				state->status = _matchmaking_status_match_started;
 				state_requested = true;
 				break;
 			}
@@ -1280,20 +1315,21 @@ bool matchmaking_update_joining(c_session_state_matchmaking *state)
 {
 	bool result = false;
 	s_session_owner *owner = state->owner;
-	c_network_game_session *session = owner->session_a;
-	c_network_game_session *other = owner->session_b;
-	if (session->is_session_host() && session->session_mode == 8)
+	c_network_game_session *party = owner->party_session;
+	c_network_game_session *match = owner->match_session;
+	if (party->is_session_host() && party->session_mode == _network_session_mode_matchmaking_joining)
 	{
-		if (other->state == 0)
+		if (match->state == _network_session_state_none)
 		{
 			if (state->is_search_active)
-				session_search_mark_session((s_session_search *)((byte *)state + 0x97c), (const s_search_session *)((byte *)state + 0xa20));
-			network_session_set_mode(session, 7);
+				session_search_mark_session((s_session_search *)&state->is_search_active,
+					(const s_search_session *)state->selected_session);
+			network_session_set_mode(party, _network_session_mode_matchmaking_search);
 			result = true;
 		}
-		else if (session_state_is_live(other))
+		else if (session_state_is_live(match))
 		{
-			network_session_set_mode(session, 9);
+			network_session_set_mode(party, _network_session_mode_matchmaking_party_transfer);
 			state->transfer_start_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 			result = true;
 		}
@@ -1308,37 +1344,38 @@ bool matchmaking_update_joining(c_session_state_matchmaking *state)
 bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *players, long *maximum, long *minimum)
 {
 	bool result = false;
-	if (state->mode == 3)
+	if (state->status == _matchmaking_status_running)
 	{
-		long type = state->owner->session_a->session_mode;
-		if (type >= 11 && type <= 13)
+		long party_mode = state->owner->party_session->session_mode;
+		if (party_mode >= _network_session_mode_matchmaking_gathering &&
+			party_mode <= _network_session_mode_matchmaking_joined_wait)
 		{
-			c_network_game_session *session = state->owner->session_b;
-			if (session && session_state_is_live(session) && !network_session_has_begun_leaving(session))
+			c_network_game_session *match = state->owner->match_session;
+			if (match && session_state_is_live(match) && !network_session_has_begun_leaving(match))
 			{
-				byte *membership = (byte *)session + 0x4c;
-				s_matchmaking_hopper *variant = matchmaking_hopper_get(session->get_hopper_index());
-				if (variant)
+				byte *membership = (byte *)match + offsetof(c_network_game_session, membership_version);
+				s_matchmaking_hopper *hopper = matchmaking_hopper_get(match->get_hopper_index());
+				if (hopper)
 				{
 					if (membership)
 					{
 						if (minimum)
-							*minimum = matchmaking_hopper_get_minimum_players(variant);
+							*minimum = matchmaking_hopper_get_minimum_players(hopper);
 						if (maximum)
-							*maximum = matchmaking_hopper_get_player_capacity(variant);
+							*maximum = matchmaking_hopper_get_player_capacity(hopper);
 						if (players)
-							*players = *(long *)(membership + 0x10cc);
+							*players = *(long *)(membership + offsetof(s_network_session_membership, player_count));
 					}
 				}
 				else if (membership)
 				{
-					long limit = network_session_get_maximum_players(session);
+					long player_limit = network_session_get_maximum_players(match);
 					if (players)
-						*players = *(long *)(membership + 0x10cc);
+						*players = *(long *)(membership + offsetof(s_network_session_membership, player_count));
 					if (maximum)
 					{
-						*maximum = limit;
-						*minimum = limit;
+						*maximum = player_limit;
+						*minimum = player_limit;
 					}
 				}
 				result = true;
@@ -1348,25 +1385,25 @@ bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *pla
 	return result;
 }
 
-// A party member registering (1) or already registered (2) delays a stop request.
-// Any other nonzero round status among party members ends matchmaking with code 17.
+// A party member that registers for the round or is registered delays a stop request.
+// A party member whose registration came to any other end ends matchmaking.
 // @retail 0x72260
 void matchmaking_check_stop_request(c_session_state_matchmaking *state)
 {
-	c_network_game_session *other = state->owner->session_b;
-	c_network_game_session *session = state->owner->session_a;
+	c_network_game_session *match = state->owner->match_session;
+	c_network_game_session *party = state->owner->party_session;
 	bool waiting = false;
 	bool failed = false;
-	if (session_state_is_live(other))
+	if (session_state_is_live(match))
 	{
-		for (long i = 0; i < other->member_count; i++)
+		for (long i = 0; i < match->member_count; i++)
 		{
-			if (network_session_find_member(session, (const s_session_member_identity *)other->members[i].words) != NONE)
+			if (network_session_find_member(party, (const s_session_member_identity *)match->members[i].words) != NONE)
 			{
-				long status = other->members[i].properties.online_round_status;
-				if (status != 0)
+				long status = match->members[i].properties.online_round_status;
+				if (status != _online_round_status_none)
 				{
-					if (status > 0 && status <= 2)
+					if (status > _online_round_status_none && status <= _online_round_status_registered)
 						waiting = true;
 					else
 						failed = true;
@@ -1375,9 +1412,9 @@ void matchmaking_check_stop_request(c_session_state_matchmaking *state)
 		}
 	}
 	if (failed)
-		state->mode = 17;
-	else if (!waiting && session_state_is_live(session) && session->is_matchmaking_stop_requested)
-		state->mode = 4;
+		state->status = _matchmaking_status_registration_failed;
+	else if (!waiting && session_state_is_live(party) && party->is_matchmaking_stop_requested)
+		state->status = _matchmaking_status_stopped;
 }
 
 #pragma inline_depth(0)
@@ -1386,8 +1423,9 @@ void matchmaking_check_stop_request(c_session_state_matchmaking *state)
 void network_session_host_renew_seed(c_network_game_session *session)
 {
 	long seed = 0;
-	long current = session->state;
-	if (current == 5 || current == 6 || current == 7 || current == 8)
+	long state = session->state;
+	if (state == _network_session_state_hosting || state == _network_session_state_disbanding ||
+		state == _network_session_state_host_handoff || state == _network_session_state_host_transition)
 	{
 		time_t now = time(NULL);
 		seed = rand();
@@ -1399,46 +1437,46 @@ void network_session_host_renew_seed(c_network_game_session *session)
 	}
 	else
 	{
-		volatile long unused = current;
+		volatile long unused = state;
 	}
 }
 #pragma inline_depth(255)
 
 #pragma inline_depth(0)
-// Peers leave immediately. The host announces departure with mode 14 and waits for the others
-// to leave or for the configured timeout, which defaults to ten seconds.
+// Peers leave immediately. The host sets the departure mode and waits for the others to leave
+// or for the configured timeout, which defaults to ten seconds.
 // @retail 0x70b70
 void matchmaking_leave_match_session(c_session_state_matchmaking *state)
 {
-	c_network_game_session *session = state->owner->session_b;
-	long current = session->state;
-	if (current != 0 && !network_session_has_begun_leaving(session))
+	c_network_game_session *match = state->owner->match_session;
+	long match_state = match->state;
+	if (match_state != _network_session_state_none && !network_session_has_begun_leaving(match))
 	{
-		if (current == 5 || current == 6 || current == 7 || current == 8)
+		if (match_state == _network_session_state_hosting || match_state == _network_session_state_disbanding ||
+			match_state == _network_session_state_host_handoff || match_state == _network_session_state_host_transition)
 		{
-			if (session->session_mode != 14 && !network_session_is_leaving(session))
-				network_session_set_mode(session, 14);
-			if (session->member_count <= 1 ||
-				(session->session_mode == 14 && network_session_get_mode_time(session) >= g_network_configuration.match_departure_time))
-				session->leave(false);
+			if (match->session_mode != _network_session_mode_match_departure && !network_session_is_leaving(match))
+				network_session_set_mode(match, _network_session_mode_match_departure);
+			if (match->member_count <= 1 ||
+				(match->session_mode == _network_session_mode_match_departure &&
+				network_session_get_mode_time(match) >= g_network_configuration.match_departure_time))
+				match->leave(false);
 		}
 		else
 		{
-			volatile long unused = current;
-			session->leave(false);
+			volatile long unused = match_state;
+			match->leave(false);
 		}
 	}
 }
 #pragma inline_depth(255)
 
+/* src/level_catalog.cpp keeps the scenario path of a multiplayer level there. */
+enum { k_multiplayer_level_path_offset = 0xb4c };
+
 struct s_multiplayer_level_entry;
 struct s_game_variant_type_view;
 struct s_session_game_variant;
-struct s_network_session_membership;
-bool __stdcall network_session_host(c_network_game_session *session, long mode, long local,
-	const XNKID *kid, const XNKEY *key, long count, const dword *identities,
-	const long *values, const s_session_id *id, long timeout);
-
 // The party host chooses a map and variant from the hopper and creates a separate match session.
 // It publishes the join destination to the party before it starts gathering players.
 // @retail 0x71480
@@ -1446,74 +1484,87 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 {
 	bool result = false;
 	s_session_owner *owner = state->owner;
-	c_network_game_session *session = owner->session_a;
-	c_network_game_session *other = owner->session_b;
-	if (session->session_mode == 10)
+	c_network_game_session *party = owner->party_session;
+	c_network_game_session *match = owner->match_session;
+	if (party->session_mode == _network_session_mode_matchmaking_hosting)
 	{
 		matchmaking_leave_match_session(state);
-		if (session->is_session_host())
+		if (party->is_session_host())
 		{
-			if (other->state == 0)
+			if (match->state == _network_session_state_none)
 			{
+				// The map and the rules.
 				long map_id;
-				byte settings[0x130];
+				byte game_variant[k_game_variant_size];
 				s_multiplayer_level_entry *map = NULL;
-				if (!matchmaking_hopper_choose_map(*(long *)((byte *)state + 0x18), &map_id, settings))
+				if (!matchmaking_hopper_choose_map(((s_matchmaking_setup *)state)->hopper_index, &map_id, game_variant))
 				{
-					state->mode = 13;
+					state->status = _matchmaking_status_no_map_choice;
 					result = true;
 				}
-				if (state->mode == 3)
+				if (state->status == _matchmaking_status_running)
 				{
 					map = level_find_multiplayer_map(map_id);
 					if (!map)
 					{
-						state->mode = 12;
+						state->status = _matchmaking_status_map_not_found;
 						result = true;
 					}
 				}
-				if (state->mode == 3)
+
+				// The session of the match, with the party's players in it.
+				if (state->status == _matchmaking_status_running)
 				{
-					long value = game_variant_get_session_kind((const s_game_variant_type_view *)settings);
-					s_session_join_destination part;
-					memset(&part, 0, sizeof(part));
-					part.uses_local_key = 0;
-					part.network_mode = 2;
-					const s_session_id *id = NULL;
-					if (session->state && session->has_session_key)
-						id = (const s_session_id *)&session->session_id_low;
-					s_session_id original = *id;
-					if (network_session_host(other, 2, 0, NULL, NULL,
-						*(long *)((byte *)state + 0x7b4), (const dword *)((byte *)state + 0x7b8),
-						(const long *)((byte *)state + 0x878), &original, NONE))
+					long simulation_kind = game_variant_get_session_kind((const s_game_variant_type_view *)game_variant);
+					s_session_join_destination destination;
+					memset(&destination, 0, sizeof(destination));
+					destination.uses_local_key = 0;
+					destination.network_mode = _network_session_type_online;
+					const s_session_id *party_id = NULL;
+					if (party->state && party->has_session_key)
+						party_id = (const s_session_id *)&party->session_id_low;
+					s_session_id party_id_copy = *party_id;
+					if (network_session_host(match, _network_session_type_online, 0, NULL, NULL,
+						((s_matchmaking_setup *)state)->player_count,
+						((s_matchmaking_setup *)state)->player_identities,
+						((s_matchmaking_setup *)state)->hopper_levels, &party_id_copy, NONE))
 					{
-						byte *manager = *(byte **)((byte *)owner + 0x3c);
-						long current_member, member_index;
-						byte *membership = (byte *)network_session_get_membership_block(other, &current_member, &member_index);
-						if (other->state && other->has_session_key)
+						// Where the party has to go.
+						c_session_client *client = owner->client;
+						long local_index, host_index;
+						s_network_session_membership *membership = network_session_get_membership_block(match,
+							&local_index, &host_index);
+						if (match->state && match->has_session_key)
 						{
-							*(s_session_id *)part.session_id = *(s_session_id *)&other->session_id_low;
-							memcpy(part.session_key, other->session_key, 16);
+							*(s_session_id *)destination.session_id = *(s_session_id *)&match->session_id_low;
+							memcpy(destination.session_key, match->session_key, sizeof(destination.session_key));
 						}
-						memcpy(part.host_address, membership + 12 + member_index * 0x10c, 36);
-						network_session_host_set_join_destination(session, &part);
-						network_session_parameters_set_hopper_index(other, *(long *)((byte *)state + 0x18));
-						network_session_parameters_set_language(other, network_session_get_language(session));
-						other->set_max_player_count(*(long *)((byte *)state + 0x938));
-						network_session_parameters_set_map_selection(other, NONE, map_id, (const char *)map + 0xb4c);
-						network_session_host_set_summary(other, (const s_session_summary *)((byte *)state + 0x630));
-						network_session_parameters_set_simulation_kind(other, value);
-						network_session_parameters_set_game_variant(other, (const s_session_game_variant *)settings);
+						memcpy(destination.host_address, membership->members[host_index].words, sizeof(destination.host_address));
+
+						// The match takes the party's setup, a new game ID and requests from other parties.
+						network_session_host_set_join_destination(party, &destination);
+						network_session_parameters_set_hopper_index(match, ((s_matchmaking_setup *)state)->hopper_index);
+						network_session_parameters_set_language(match, network_session_get_language(party));
+						match->set_max_player_count(((s_matchmaking_setup *)state)->player_limit);
+						network_session_parameters_set_map_selection(match, NONE, map_id,
+							(const char *)map + k_multiplayer_level_path_offset);
+						network_session_host_set_summary(match,
+							(const s_session_summary *)((s_matchmaking_setup *)state)->summary);
+						network_session_parameters_set_simulation_kind(match, simulation_kind);
+						network_session_parameters_set_game_variant(match, (const s_session_game_variant *)game_variant);
 						s_session_id random_id;
 						transport_get_random_bytes(8, (byte *)&random_id);
-						other->set_game_id(random_id.a, random_id.b);
-						if (*(long *)(manager + 8)) *(long *)(manager + 8) = 0;
-						network_session_set_mode(session, 11);
+						match->set_game_id(random_id.low, random_id.high);
+
+						// Go on with gathering players.
+						if (client->mode)
+							client->mode = _session_client_mode_hold;
+						network_session_set_mode(party, _network_session_mode_matchmaking_gathering);
 						result = true;
 					}
 					else
 					{
-						state->mode = 10;
+						state->status = _matchmaking_status_hosting_failed;
 						result = true;
 					}
 				}
@@ -1523,6 +1574,7 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 	return result;
 }
 
+/* An s_session_summary for this file, which knows no XUID. */
 #pragma pack(push, 4)
 struct s_matchmaking_identity
 {
@@ -1532,27 +1584,29 @@ struct s_matchmaking_identity
 struct s_matchmaking_summary
 {
 	long machine_count;
-	s_session_id machine_ids[16];
-	s_matchmaking_identity machine_users[16];
-	long machine_times[16];
+	s_session_id machine_ids[MAXIMUM_PLAYERS_PER_SESSION];
+	s_matchmaking_identity machine_group_ids[MAXIMUM_PLAYERS_PER_SESSION];
+	long machine_times[MAXIMUM_PLAYERS_PER_SESSION];
 	long player_count;
-	s_matchmaking_identity player_users[16];
-	long hopper_levels[16];
-	long hopper_ratings[16];
-	long machine_indices[16];
+	s_matchmaking_identity player_users[MAXIMUM_PLAYERS_PER_SESSION];
+	long hopper_levels[MAXIMUM_PLAYERS_PER_SESSION];
+	long hopper_ratings[MAXIMUM_PLAYERS_PER_SESSION];
+	long machine_indices[MAXIMUM_PLAYERS_PER_SESSION];
 };
 #pragma pack(pop)
 
 // The summary packs occupied slots together. Every player starts at machine index 0 with no level or rating.
-static __forceinline void matchmaking_summary_add_players(byte *members, s_matchmaking_summary *roster)
+static __forceinline void matchmaking_summary_add_players(byte *membership, s_matchmaking_summary *roster)
 {
 	roster->player_count = 0;
-	dword player_mask = *(dword *)(members + 0x10d0);
-	for (long slot = 0; slot < 16; slot++)
+	dword player_mask = *(dword *)(membership + offsetof(s_network_session_membership, player_mask));
+	for (long slot = 0; slot < MAXIMUM_PLAYERS_PER_SESSION; slot++)
 	{
 		if (player_mask & (1 << slot))
 		{
-			roster->player_users[roster->player_count] = *(s_matchmaking_identity *)(members + 0x10d4 + slot * 0x13c);
+			roster->player_users[roster->player_count] =
+				*(s_matchmaking_identity *)(membership + offsetof(s_network_session_membership,
+					players) + slot * sizeof(s_network_session_player));
 			roster->hopper_levels[roster->player_count] = NONE;
 			roster->hopper_ratings[roster->player_count] = NONE;
 			roster->machine_indices[roster->player_count] = 0;
@@ -1562,34 +1616,34 @@ static __forceinline void matchmaking_summary_add_players(byte *members, s_match
 }
 
 // The first matchmaking summary groups the whole party under one session ID and includes
-// its clan ID if all players share one. In mode 6 the party host chooses whether to search or host.
+// its clan ID if all players share one. Next the party host chooses whether to search or host.
 // @retail 0x70280
 void matchmaking_start(c_session_state_matchmaking *state)
 {
-	c_network_game_session *session = state->owner->session_a;
-	byte *members = (byte *)&session->membership_version;
+	c_network_game_session *party = state->owner->party_session;
+	byte *membership = (byte *)&party->membership_version;
 	s_matchmaking_summary summary;
 	memset(&summary, 0, sizeof(summary));
-	matchmaking_summary_add_players(members, &summary);
+	matchmaking_summary_add_players(membership, &summary);
 	summary.machine_count = 1;
-	const s_session_id *id = NULL;
-	if (session->state && session->has_session_key)
-		id = (const s_session_id *)&session->session_id_low;
-	summary.machine_ids[0] = *id;
-	session_players_share_group((const s_message_identities *)&session->membership_version,
-		(s_message_identity *)&summary.machine_users[0], NULL, NULL);
-	state->mode = 1;
-	if (session->is_session_host())
+	const s_session_id *party_id = NULL;
+	if (party->state && party->has_session_key)
+		party_id = (const s_session_id *)&party->session_id_low;
+	summary.machine_ids[0] = *party_id;
+	session_players_share_group((const s_message_identities *)&party->membership_version,
+		(s_message_identity *)&summary.machine_group_ids[0], NULL, NULL);
+	state->status = _matchmaking_status_inactive;
+	if (party->is_session_host())
 	{
-		network_session_host_set_summary(session, (const s_session_summary *)&summary);
-		network_session_set_mode(session, 6);
-		state->mode = 3;
+		network_session_host_set_summary(party, (const s_session_summary *)&summary);
+		network_session_set_mode(party, _network_session_mode_matchmaking_role_choice);
+		state->status = _matchmaking_status_running;
 	}
 	else
 	{
-		if (network_session_parameters_set_summary(session, (const s_session_summary *)&summary) &&
-			network_session_parameters_set_mode(session, 6))
-			state->mode = 3;
+		if (network_session_parameters_set_summary(party, (const s_session_summary *)&summary) &&
+			network_session_parameters_set_mode(party, _network_session_mode_matchmaking_role_choice))
+			state->status = _matchmaking_status_running;
 	}
 }
 
@@ -1601,28 +1655,31 @@ long g_matchmaking_strict_nat_search_count;
 // @retail 0x70d60
 bool matchmaking_update_role_choice(c_session_state_matchmaking *state)
 {
-	c_network_game_session *session = state->owner->session_a;
+	c_network_game_session *party = state->owner->party_session;
 	bool result = false;
 	matchmaking_leave_match_session(state);
-	if (session->is_session_host() && state->mode == 3)
+	if (party->is_session_host() && state->status == _matchmaking_status_running)
 	{
-		if (!*(bool *)((byte *)state + 0x954))
+		if (!((s_matchmaking_setup *)state)->has_all_levels)
 		{
-			long started = state->time;
-			if (session_time_get() - started >= 5000)
-				state->mode = 18;
+			long started = state->enter_time;
+			if (session_time_get() - started >= k_ratings_wait_time)
+				state->status = _matchmaking_status_no_ratings;
 		}
-		if (state->mode == 3 && *(bool *)((byte *)state + 0x954))
+		if (state->status == _matchmaking_status_running && ((s_matchmaking_setup *)state)->has_all_levels)
 		{
 			bool should_search = false;
-			if (!state->search_start_time || network_clock_elapsed(state->search_start_time) >= network_clock_elapsed(state->hosting_start_time))
+			// The one that began longer ago has its turn. The first turn is a search.
+			if (!state->search_start_time ||
+				network_clock_elapsed(state->search_start_time) >= network_clock_elapsed(state->hosting_start_time))
 				should_search = true;
 			if (!should_search)
 			{
-				bool restricted = g_network_configuration.is_strict_nat_restricted;
-				if (*(long *)((byte *)state + 0x938) == NONE)
+				bool is_strict_nat_restricted = g_network_configuration.is_strict_nat_restricted;
+				if (((s_matchmaking_setup *)state)->player_limit == NONE)
 					should_search = true;
-				if (!should_search && restricted && online_get_nat_type() == 3)
+				// Behind a strict NAT few machines can reach this one, so it searches several times in a row.
+				if (!should_search && is_strict_nat_restricted && online_get_nat_type() == _online_nat_type_strict)
 				{
 					if (g_matchmaking_strict_nat_search_count++ < g_network_configuration.strict_nat_search_count)
 						should_search = true;
@@ -1644,27 +1701,30 @@ bool matchmaking_update_role_choice(c_session_state_matchmaking *state)
 	return result;
 }
 
+/* The beginning of an s_matchmaking_ratings, which lists the players that the teams are made of. */
 struct s_match_player_list
 {
 	byte unknown00[12];
 	long count;
 	byte unknown10[4];
-	byte identities[16][12];
-	long hopper_levels[16];
-	long hopper_ratings[16];
-	long adjusted_levels[16];
+	byte identities[MAXIMUM_PLAYERS_PER_SESSION][sizeof(XUID)];
+	long hopper_levels[MAXIMUM_PLAYERS_PER_SESSION];
+	long hopper_ratings[MAXIMUM_PLAYERS_PER_SESSION];
+	long adjusted_levels[MAXIMUM_PLAYERS_PER_SESSION];
 };
+
+/* An s_player_properties. Its members set how the original copies it. */
 struct s_match_player_properties
 {
-	word name[32];
-	long field40;
-	byte field44[4];
-	unsigned __int64 field48;
-	unsigned __int64 field50;
+	word name[k_session_player_name_length];
+	long unknown40;
+	byte unknown44[4];
+	unsigned __int64 unknown48;
+	unsigned __int64 unknown50;
 	byte unknown58[0x7c - 0x58];
 	byte team;
 	byte unknown7d[7];
-	long playlist_slot;
+	long matchmaking_list_index;
 	short adjusted_level;
 	short hopper_level;
 	long hopper_rating;
@@ -1673,134 +1733,137 @@ struct s_match_player_properties
 // The host matches players by identity because the team list and the session can use different slots.
 // Each player gets the hopper index. Players absent from the list get NONE for the team, levels and rating.
 // @retail 0x71ff0
-void matchmaking_assign_teams(c_session_state_matchmaking *state, long value,
-	const s_match_player_list *list, const long *indices)
+void matchmaking_assign_teams(c_session_state_matchmaking *state, long hopper_index,
+	const s_match_player_list *list, const long *team_indices)
 {
-	c_network_game_session *session = state->owner->session_b;
-	for (long player = 0; player < 16; player++)
+	c_network_game_session *match = state->owner->match_session;
+	for (long player = 0; player < MAXIMUM_PLAYERS_PER_SESSION; player++)
 	{
-		if (session->player_mask & (1 << player))
+		if (match->player_mask & (1 << player))
 		{
 			long adjusted_level = NONE;
 			long hopper_level = NONE;
 			long hopper_rating = NONE;
-			long index = NONE;
+			long team_index = NONE;
 			for (long i = 0; i < list->count; i++)
 			{
-				if (!memcmp(&session->players[player].user_id, list->identities[i], 12))
+				if (!memcmp(&match->players[player].user_id, list->identities[i], sizeof(XUID)))
 				{
-					index = indices[i];
+					team_index = team_indices[i];
 					adjusted_level = list->adjusted_levels[i];
 					hopper_level = list->hopper_levels[i];
 					hopper_rating = list->hopper_ratings[i];
 					break;
 				}
 			}
-			s_match_player_properties properties = *(s_match_player_properties *)session->players[player].assigned_properties;
-			properties.team = (byte)index;
-			properties.playlist_slot = value;
+			s_match_player_properties properties = *(s_match_player_properties *)match->players[player].assigned_properties;
+			properties.team = (byte)team_index;
+			properties.matchmaking_list_index = hopper_index;
 			properties.hopper_rating = hopper_rating;
 			properties.hopper_level = (short)hopper_level;
 			properties.adjusted_level = (short)adjusted_level;
-			network_session_host_set_player_properties(session, player, (const byte *)&properties);
+			network_session_host_set_player_properties(match, player, (const byte *)&properties);
 		}
 	}
 }
 
 // The ten-second countdown restarts if the roster or host is no longer ready.
-// The host rounds the displayed seconds up. At zero it starts play only if mode is still 3.
+// The host rounds the displayed seconds up. At zero it starts play unless the status has changed.
 // @retail 0x72700
 bool c_session_state_start_match::update()
 {
-    s_session_owner *o = owner;
-    c_network_game_session *a = o->session_a;
-    c_network_game_session *b = o->session_b;
-    bool result = leave_ended_sessions();
-    if (!result && !o->state_change_pending && SESSION_STATE_IS_LIVE(b->state))
-    {
-        if (b->session_mode == 4)
-        {
-            session_owner_request_state(o, 8, 0, 0);
-            mode = 2;
-        }
-        else if (b->session_mode == 2 || b->session_mode == 3)
-        {
-            bool ready = network_session_build_game_roster(b) && network_session_host_settle_hosting(b, &has_settled_host);
-            if (ready)
-            {
-                if (!countdown_start_time)
-                    countdown_start_time = network_clock_now();
-                long remaining_raw = 10000 - network_clock_elapsed(countdown_start_time);
-                long remaining = remaining_raw < 0 ? 0 : remaining_raw;
-                network_session_host_become_leader(b);
-                network_session_start_countdown(b, true, (remaining + 999) / 1000, 0, NULL);
-                ready = remaining == 0;
-            }
-            else
-                countdown_start_time = 0;
-            if (mode == 3)
-            {
-                if (ready)
-                {
-                    network_session_set_mode(b, 4);
-                    result = true;
-                }
-            }
-            else
-            {
-                c_network_game_session *primary = o->session_a;
-                b->leave(false);
-                primary->leave(false);
-            }
-        }
-        else if (b->session_mode == 5)
-        {
-            session_owner_request_state(o, 9, 0, 0);
-            mode = 2;
-        }
-        else
-        {
-            session_owner_request_state(o, 1, 0, 0);
-            mode = 1;
-        }
-    }
-    if (a->is_session_host())
-        network_session_host_set_lobby_status_code(a, mode);
-    return result;
+	s_session_owner *session_owner = owner;
+	c_network_game_session *party = session_owner->party_session;
+	c_network_game_session *match = session_owner->match_session;
+	bool result = leave_ended_sessions();
+	if (!result && !session_owner->state_change_pending && SESSION_STATE_IS_LIVE(match->state))
+	{
+		if (match->session_mode == _network_session_mode_in_game)
+		{
+			session_owner_request_state(session_owner, _session_manager_state_in_match, 0, 0);
+			status = _matchmaking_status_match_started;
+		}
+		else if (match->session_mode == _network_session_mode_start_game ||
+			match->session_mode == _network_session_mode_start_game_alternate)
+		{
+			bool ready = network_session_build_game_roster(match) && network_session_host_settle_hosting(match,
+				&has_settled_host);
+			if (ready)
+			{
+				if (!countdown_start_time)
+					countdown_start_time = network_clock_now();
+				long remaining_raw = k_match_countdown_time - network_clock_elapsed(countdown_start_time);
+				long remaining = remaining_raw < 0 ? 0 : remaining_raw;
+				network_session_host_become_leader(match);
+				network_session_start_countdown(match, true,
+					(remaining + k_milliseconds_per_second - 1) / k_milliseconds_per_second, _countdown_delay_none, NULL);
+				ready = remaining == 0;
+			}
+			else
+				countdown_start_time = 0;
+			if (status == _matchmaking_status_running)
+			{
+				if (ready)
+				{
+					network_session_set_mode(match, _network_session_mode_in_game);
+					result = true;
+				}
+			}
+			else
+			{
+				c_network_game_session *current_party = session_owner->party_session;
+				match->leave(false);
+				current_party->leave(false);
+			}
+		}
+		else if (match->session_mode == _network_session_mode_post_game)
+		{
+			session_owner_request_state(session_owner, _session_manager_state_post_match, 0, 0);
+			status = _matchmaking_status_match_started;
+		}
+		else
+		{
+			session_owner_request_state(session_owner, _session_manager_state_pre_game, 0, 0);
+			status = _matchmaking_status_inactive;
+		}
+	}
+	if (party->is_session_host())
+		network_session_host_set_lobby_status_code(party, status);
+	return result;
 }
 
-// At zero, lobby modes above 1 stop the countdown. Only network type 2 then checks hopper
-// eligibility and starts matchmaking if the party qualifies. In other lobby modes the host
-// restarts the countdown at one second until every machine has the map ready.
+// At zero the lobby starts what it prepares. An online party begins matchmaking if it may enter the
+// hopper. For a game of its own the host holds the countdown at one second until every machine has the
+// map ready.
 // @retail 0x6e410
 bool c_session_state_pre_game::start_when_countdown_ends()
 {
- c_network_game_session *session = owner->session_a;
- long countdown = session_get_countdown(session);
- if (!countdown)
- {
-  long remaining = NONE;
-  if (SESSION_STATE_IS_LIVE(session->state))
-   remaining = session->lobby_mode;
-  if (remaining > 1)
-  {
-   network_session_stop_countdown(session);
-   if (session->network_type == 2)
-   {
-    long variant = NONE;
-    if (SESSION_STATE_IS_LIVE(session->state))
-     variant = session->matchmaking_list_index;
-    if (!network_session_check_hopper_eligibility(session, variant))
-     matchmaking_start(*(c_session_state_matchmaking **)((byte *)this + 0x10));
-   }
-  }
-  else
-  {
-   if (network_session_members_ready(session, NULL))
-    network_session_set_mode(session, 2);
-   else
-    network_session_start_countdown(session, true, 1, 2, 0);
-  }
- }
- return false;
+	c_network_game_session *party = owner->party_session;
+	long countdown = session_get_countdown(party);
+	if (!countdown)
+	{
+		long lobby_mode = NONE;
+		if (SESSION_STATE_IS_LIVE(party->state))
+			lobby_mode = party->lobby_mode;
+		if (lobby_mode > _party_purpose_own_game)
+		{
+			network_session_stop_countdown(party);
+			if (party->network_type == _network_session_type_online)
+			{
+				long hopper_index = NONE;
+				if (SESSION_STATE_IS_LIVE(party->state))
+					hopper_index = party->matchmaking_list_index;
+				if (!network_session_check_hopper_eligibility(party, hopper_index))
+					matchmaking_start(matchmaking);
+			}
+		}
+		else
+		{
+			if (network_session_members_ready(party, NULL))
+				network_session_set_mode(party, _network_session_mode_start_game);
+			else
+				network_session_start_countdown(party, true, 1, _countdown_delay_by_machines, 0);
+		}
+	}
+	return false;
 }

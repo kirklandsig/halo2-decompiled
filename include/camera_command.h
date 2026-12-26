@@ -32,11 +32,12 @@ enum e_camera_command_flags
 	_camera_command_sets_view_bit = 0,
 	_camera_command_cuts_bit = 3, /* shows the view at once, without a blend */
 	_camera_command_ignores_walls_bit = 4,
+	_camera_command_uses_object_matrix_bit = 6,
 	k_camera_command_sets_view_flag = 1 << _camera_command_sets_view_bit,
 	k_camera_command_cuts_flag = 1 << _camera_command_cuts_bit,
 	k_camera_command_ignores_walls_flag = 1 << _camera_command_ignores_walls_bit,
 	k_camera_command_holds_blend_flag = 1 << 5,       /* the blend stands still */
-	k_camera_command_uses_object_matrix_flag = 1 << 6 /* position and axes are relative to object_matrix */
+	k_camera_command_uses_object_matrix_flag = 1 << _camera_command_uses_object_matrix_bit /* position and axes are relative to object_matrix */
 };
 
 /* The channels of a view. Each can take its own time for the blend. */

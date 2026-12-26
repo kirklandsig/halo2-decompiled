@@ -5,13 +5,11 @@
    message and a 0 bit after the last. */
 
 #include "base_definitions.h"
-#include "bitstream.h"
-#include "network_address_checks.h"
-#include "link_endpoints_and_routes.h"
+#include "network_lifecycle.h"
 #include <string.h>
-#include "network_message_types.h"
 #include "out_of_band_packets.h"
 #include "message_type_and_size.h"
+#include "bitstream_vectors.h"
 
 class c_session_message_dispatcher
 {
@@ -23,17 +21,12 @@ public:
 #define MIN(a,b) ((a)>(b)?(b):(a))
 #endif
 
-struct s_network_message_gateway
+enum
 {
-	virtual bool read_packet(const s_network_address_and_port *address, s_bitstream *stream);
-	byte unknown04[4];
-	c_packet_link *link;
-	c_network_message_type_table *codec_table;
-	c_session_message_dispatcher *handler;
-	bool outgoing_packet_pending;
-	byte outgoing_packet_storage[0x603];
-	s_network_address_and_port outgoing_packet_address;
-	s_bitstream outgoing_packet;
+	k_gateway_debug_marker_bits = 32,
+	k_gateway_byte_alignment = 1,
+	// The size field in a message header is 16 bits.
+	k_decoded_message_bytes = 1 << 16
 };
 
 /* Ends a written stream and sets its size in bytes, rounded up to the stream's alignment. */
@@ -44,7 +37,7 @@ static inline void stream_finish_writing(s_bitstream *stream)
 	long remainder = size_in_bytes % stream->byte_alignment;
 	if (remainder != 0)
 		stream->size_in_bytes = stream->byte_alignment - remainder + size_in_bytes;
-	stream->mode = 2;
+	stream->mode = _bitstream_mode_written;
 }
 
 // @retail 0x7b330
@@ -66,31 +59,30 @@ void network_message_gateway_send_pending_messages_to_address(s_network_message_
 {
 	if (gateway->outgoing_packet_pending)
 	{
-		s_network_address_and_port const *a = &gateway->outgoing_packet_address;
-		short length = MIN(a->address_length, address->address_length);
-		if (a->address_length > 0 && a->address_length == address->address_length && memcmp(a, address, length) == 0)
+		s_network_address_and_port const *pending = &gateway->outgoing_packet_address;
+		short length = MIN(pending->address_length, address->address_length);
+		if (pending->address_length > 0 && pending->address_length == address->address_length && memcmp(pending, address, length) == 0)
 			network_message_gateway_send_pending_messages(gateway);
 	}
 }
 
-/* Starts writing a stream. The tests of the mode always find 1 here; they are written this way to match the
-   original's code. A stream that is read (mode 3 or 4) fails when it starts with 'debg'. */
+// Keep the mode check after clearing the buffer. The read modes reject a debug stream.
 static __forceinline void gateway_stream_begin(s_bitstream *stream)
 {
-	stream->byte_alignment = 1;
-	stream->mode = 1;
+	stream->byte_alignment = k_gateway_byte_alignment;
+	stream->mode = _bitstream_mode_writing;
 	memset(stream->data, 0, stream->size_in_bytes);
 	stream->bit_position = 0;
 	stream->checkpoint_count = 0;
 	stream->error = false;
-	if (stream->mode == 1)
+	if (stream->mode == _bitstream_mode_writing)
 	{
 		stream->discarded_bit_count = 0;
 		stream->rollback_count = 0;
 	}
-	else if (stream->mode == 3 || stream->mode == 4)
+	else if (stream->mode == _bitstream_mode_reading || stream->mode == _bitstream_mode_skipping)
 	{
-		if (bitstream_read_number(stream, 32) == 'debg')
+		if (bitstream_read_number(stream, k_gateway_debug_marker_bits) == k_debug_marker)
 			stream->error = true;
 		else
 		{
@@ -100,39 +92,40 @@ static __forceinline void gateway_stream_begin(s_bitstream *stream)
 	}
 }
 
-// object is the gateway and destination points to the address. A change of address sends the old packet.
-// If the message leaves no room for the final zero bit, undo it, send any earlier messages and retry.
-// Failure in a fresh 0x518-byte packet returns false and leaves that empty packet pending.
+// Changing addresses flushes the packet. If the new message crowds out the final zero bit,
+// send the earlier messages and retry. A message too large for an empty packet leaves it pending.
 // @retail 0x7b140
-bool __stdcall network_message_of_band_queue(void *object, long destination, long type, long size, void *message)
+bool __stdcall network_message_of_band_queue(void *gateway_object, long destination, long type, long size, void *message)
 {
-	s_network_message_gateway *gateway = (s_network_message_gateway *)object;
+	s_network_message_gateway *gateway = (s_network_message_gateway *)gateway_object;
 	const s_network_address_and_port *address = (const s_network_address_and_port *)destination;
 	bool result = false;
 	if (gateway->outgoing_packet_pending)
 	{
-		const s_network_address_and_port *old = &gateway->outgoing_packet_address;
-		short length = MIN(old->address_length, address->address_length);
-		if (!(old->address_length > 0 && old->address_length == address->address_length &&
-			memcmp(old, address, length) == 0))
+		const s_network_address_and_port *pending = &gateway->outgoing_packet_address;
+		short length = MIN(pending->address_length, address->address_length);
+		if (!(pending->address_length > 0 && pending->address_length == address->address_length &&
+			memcmp(pending, address, length) == 0))
 			network_message_gateway_send_pending_messages(gateway);
 	}
 	for (;;)
 	{
-		bool started = false;
+		bool fresh_packet = false;
 		if (!gateway->outgoing_packet_pending)
 		{
-			stream_set_buffer(&gateway->outgoing_packet, gateway->outgoing_packet_storage, 0x518);
+			stream_set_buffer(&gateway->outgoing_packet, gateway->outgoing_packet_storage, k_maximum_packet_bytes);
 			gateway_stream_begin(&gateway->outgoing_packet);
 			gateway->outgoing_packet_address = *address;
 			gateway->outgoing_packet_pending = true;
-			started = true;
+			fresh_packet = true;
 		}
+
+		// The header and body must fit together.
 		stream_save_position(&gateway->outgoing_packet);
 		stream_write_bit(&gateway->outgoing_packet, true);
-		c_network_message_type_table *collection = gateway->codec_table;
+		c_network_message_type_table *codecs = gateway->codec_table;
 		network_message_write_header(&gateway->outgoing_packet, type, size);
-		collection->m_types[type].encode(&gateway->outgoing_packet, size, message);
+		codecs->m_types[type].encode(&gateway->outgoing_packet, size, message);
 		s_bitstream *stream = &gateway->outgoing_packet;
 		if (stream->bit_position + 1 <= stream->size_in_bytes << 3)
 		{
@@ -140,7 +133,9 @@ bool __stdcall network_message_of_band_queue(void *object, long destination, lon
 			result = true;
 			break;
 		}
-		if (started)
+
+		// Only a packet with earlier messages can gain space by flushing.
+		if (fresh_packet)
 		{
 			stream->bitstream_pop_saved_position(true);
 			break;
@@ -158,39 +153,42 @@ bool __stdcall network_message_of_band_queue(void *object, long destination, lon
 bool s_network_message_gateway::read_packet(const s_network_address_and_port *address, s_bitstream *stream)
 {
 	bool result = true;
-	unsigned __int64 storage[8192];
-	stream->mode = 3;
+	unsigned __int64 decoded_message[k_decoded_message_bytes / sizeof(unsigned __int64)];
+
+	// Peek at the marker, then rewind to the first message bit.
+	stream->mode = _bitstream_mode_reading;
 	stream->bit_position = 0;
 	stream->checkpoint_count = 0;
 	stream->error = false;
-	if (bitstream_read_number(stream, 32) == 'debg')
+	if (bitstream_read_number(stream, k_gateway_debug_marker_bits) == k_debug_marker)
 		stream->error = true;
 	else
 	{
 		stream->bit_position = 0;
 		stream->error = false;
 	}
+
 	if (!stream_overflowed(stream))
 	{
 		while (stream_read_bit(stream))
 		{
 			long type = NONE;
 			long size = 0;
-			c_network_message_type_table *collection = codec_table;
+			c_network_message_type_table *codecs = codec_table;
 			bool decoded = false;
-			if (network_message_read_header(stream, &type, collection, &size))
+			if (network_message_read_header(stream, &type, codecs, &size))
 			{
-				memset(storage, 0, size);
-				decoded = collection->m_types[type].decode(stream, size, storage);
+				memset(decoded_message, 0, size);
+				decoded = codecs->m_types[type].decode(stream, size, decoded_message);
 			}
 			result = decoded;
 			if (!result)
 				break;
 			if (handler)
-				handler->dispatch_message_from_address(address, type, storage);
+				handler->dispatch_message_from_address(address, type, decoded_message);
 		}
 		if (result)
-			stream->mode = 5;
+			stream->mode = _bitstream_mode_read;
 	}
 	else
 		result = false;

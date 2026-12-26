@@ -25,6 +25,42 @@
 
 #define HAVOK_SCRATCH_MEMORY_SIZE 0x452e8
 
+enum e_havok_memory_phase
+{
+	_havok_memory_phase_inactive = 0,
+	_havok_memory_phase_startup = 1
+};
+
+enum e_havok_memory_pressure
+{
+	_havok_memory_pressure_none = 0,
+	_havok_memory_pressure_low = 1,
+	_havok_memory_pressure_high = 2,
+	_havok_memory_pressure_critical = 3
+};
+
+enum
+{
+	k_havok_memory_block_size = 0x105470,
+	k_eviction_attempt_count = 3,
+	k_eviction_pass_count = 3,
+	_eviction_pass_active_islands = 2,
+	k_rebuild_cooldown_ticks = 10,
+	k_physical_pool_initial_size = 0x800000,
+	k_physical_pool_minimum_size = 0x100000
+};
+
+/* Offsets within g_havok_memory_block: startup pool at 0, runtime pool at 0x15040,
+   followed by the scratch and physical fixed-pool headers. */
+#define k_havok_runtime_pool_offset 0x15040
+#define k_havok_scratch_pool_offset 0x105410
+#define k_havok_physical_pool_offset 0x105440
+#define k_virtual_memory_page_size 0x1000
+#define k_virtual_memory_page_alignment_mask 0xfff
+#define k_havok_pool_alignment_mask 0xf
+#define k_evictions_per_rebuild 8
+#define k_runtime_pool_page_limit 118.0f
+
 /* The allocator shares its storage with the other pools, so only its destructor runs here. */
 static inline void havok_allocator_dispose(c_havok_abstract_allocator **allocator)
 {
@@ -60,12 +96,12 @@ bool g_havok_cleanup_in_progress;
 void havok_memory_pools_initialize(void)
 {
 	g_havok_last_rebuild_time = NONE;
-	g_havok_memory_phase = 1;
+	g_havok_memory_phase = _havok_memory_phase_startup;
 	g_havok_memory_initialized = true;
 	g_havok_startup_pool = new (g_havok_memory_block) c_havok_fixed_memory(sizeof(s_havok_fixed_storage));
-	g_havok_runtime_pool = new ((byte *)g_havok_memory_block + 0x15040) c_havok_page_pool_allocator;
-	// Add a reference to the game allocator. Its count starts at one just after the table pointer.
-	(*(long *)((byte *)&g_havok_game_allocator + 4))++;
+	g_havok_runtime_pool = new ((byte *)g_havok_memory_block + k_havok_runtime_pool_offset) c_havok_page_pool_allocator;
+	// Keep an extra reference on the game allocator so shutdown does not delete it.
+	g_havok_game_allocator.reference_count++;
 }
 
 // Releases any overflow pools, destroys both main allocators and marks Havok memory inactive.
@@ -84,7 +120,7 @@ void havok_memory_pools_dispose(void)
 	}
 	havok_allocator_dispose(&g_havok_startup_pool);
 	havok_allocator_dispose(&g_havok_runtime_pool);
-	g_havok_memory_phase = 0;
+	g_havok_memory_phase = _havok_memory_phase_inactive;
 	g_havok_memory_initialized = false;
 }
 
@@ -93,7 +129,7 @@ void havok_memory_pools_dispose(void)
 static void virtual_memory_allocate_aligned(void **block_out, long size)
 {
 	void *result = NULL;
-	byte *block = (byte *)VirtualAlloc(result, size + 0x1000, MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
+	byte *block = (byte *)VirtualAlloc(result, size + k_virtual_memory_page_size, MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
 
 	if (!block)
 	{
@@ -101,7 +137,7 @@ static void virtual_memory_allocate_aligned(void **block_out, long size)
 	}
 	else
 	{
-		byte *aligned = (byte *)(((dword)block + 0x1000) & ~0xfff);
+		byte *aligned = (byte *)(((dword)block + k_virtual_memory_page_size) & ~k_virtual_memory_page_alignment_mask);
 
 		((long *)aligned)[-2] = size;
 		((long *)aligned)[-1] = aligned - block;
@@ -114,7 +150,7 @@ static void virtual_memory_allocate_aligned(void **block_out, long size)
 // @retail 0x146b30
 void havok_memory_allocate_block(void)
 {
-	virtual_memory_allocate_aligned(&g_havok_memory_block, 0x105470);
+	virtual_memory_allocate_aligned(&g_havok_memory_block, k_havok_memory_block_size);
 }
 
 // Reserves the AI scratch buffer and builds a fixed overflow pool on its aligned portion.
@@ -125,17 +161,17 @@ void havok_scratch_pool_initialize(void)
 	long size = HAVOK_SCRATCH_MEMORY_SIZE;
 
 	g_visibility_query_buffer_borrowed = true;
-	if ((dword)buffer & 0xf)
+	if ((dword)buffer & k_havok_pool_alignment_mask)
 	{
-		long adjustment = -(long)buffer & 0xf;
+		long adjustment = -(long)buffer & k_havok_pool_alignment_mask;
 
 		buffer += adjustment;
 		size -= adjustment;
 	}
-	g_havok_scratch_pool = new ((byte *)g_havok_memory_block + 0x105410) c_havok_fixed_memory(buffer, size);
+	g_havok_scratch_pool = new ((byte *)g_havok_memory_block + k_havok_scratch_pool_offset) c_havok_fixed_memory(buffer, size);
 }
 
-// At pressure level 2 or 3, try fixed and inactive objects before active ones.
+// At high or critical pressure, try fixed and inactive objects before active ones.
 // During the first attempt, a failed eviction triggers a rebuild unless the last was under ten ticks ago.
 // The original passes the active flag to havok_evict_object in AL.
 // @retail 0x146bf0
@@ -148,26 +184,26 @@ void havok_memory_relieve_pressure(void)
 		long attempt;
 
 		g_havok_cleanup_in_progress = true;
-		for (attempt = 0; attempt < 3 && level >= 2; attempt++)
+		for (attempt = 0; attempt < k_eviction_attempt_count && level >= _havok_memory_pressure_high; attempt++)
 		{
-			long count = 0;
+			long eviction_count = 0;
 			long pass;
 
-			if (level >= 3)
+			if (level >= _havok_memory_pressure_critical)
 			{
 				havok_report_statistics(1);
 				last_time = g_havok_last_rebuild_time;
 			}
 			level = havok_memory_get_pressure();
-			for (pass = 0; pass < 3 && level >= 2; pass++)
+			for (pass = 0; pass < k_eviction_pass_count && level >= _havok_memory_pressure_high; pass++)
 			{
-				bool active = pass == 2;
+				bool active = pass == _eviction_pass_active_islands;
 				bool any_object = pass > 1;
 				long tries = 0;
 
 				do
 				{
-					bool recent = last_time != NONE && g_game_time_globals->game_time - last_time < 10;
+					bool recent = last_time != NONE && g_game_time_globals->game_time - last_time < k_rebuild_cooldown_ticks;
 
 					if (!havok_evict_object(attempt, active, any_object, recent, NONE))
 					{
@@ -182,14 +218,14 @@ void havok_memory_relieve_pressure(void)
 						break;
 					}
 					level = havok_memory_get_pressure();
-					if (level < 2)
+					if (level < _havok_memory_pressure_high)
 					{
 						last_time = g_havok_last_rebuild_time;
 						break;
 					}
 					tries++;
 					// Each attempt counts evictions across all three passes.
-					if (++count % 8 == 0)
+					if (++eviction_count % k_evictions_per_rebuild == 0)
 					{
 						havok_memory_rebuild_simulation();
 						level = havok_memory_get_pressure();
@@ -247,18 +283,19 @@ c_havok_abstract_allocator *havok_physical_pool_get(void)
 {
 	if (!g_havok_physical_pool)
 	{
-		long size = 0x800000;
+		long size = k_physical_pool_initial_size;
 		byte *block;
 
 		do
 		{
-			block = (byte *)texture_cache_borrow_with_timeout(size, 0, 0, 0, 90, 1.0f);
+			block = (byte *)texture_cache_borrow_with_timeout(size, 0, 0, 0, k_texture_cache_borrow_attempts,
+				k_texture_cache_borrow_timeout_seconds);
 			g_havok_borrowed_texture_block = (long)block;
 		}
-		while (!block && ((size >>= 1) >= 0x100000));
+		while (!block && ((size >>= 1) >= k_physical_pool_minimum_size));
 
-		long padding = (((long)block + 0xf) & ~0xf) - (long)block;
-		g_havok_physical_pool = new ((byte *)g_havok_memory_block + 0x105440) c_havok_fixed_memory(block, size - padding);
+		long padding = (((long)block + k_havok_pool_alignment_mask) & ~k_havok_pool_alignment_mask) - (long)block;
+		g_havok_physical_pool = new ((byte *)g_havok_memory_block + k_havok_physical_pool_offset) c_havok_fixed_memory(block, size - padding);
 		havok_report_statistics(1);
 	}
 	return g_havok_physical_pool;
@@ -268,37 +305,37 @@ c_havok_abstract_allocator *havok_physical_pool_get(void)
 // @retail 0x146fd0
 long havok_memory_get_pressure(void)
 {
-	long physical_level = 0;
+	long physical_level = _havok_memory_pressure_none;
 	long pool_level;
 
 	if (g_havok_physical_pool && g_havok_physical_pool->m_count > 0)
 	{
-		physical_level = 3;
+		physical_level = _havok_memory_pressure_critical;
 	}
-	long scratch_level = 0;
+	long scratch_level = _havok_memory_pressure_none;
 	if (g_havok_scratch_pool && g_havok_scratch_pool->m_count > 0)
 	{
-		scratch_level = 3;
+		scratch_level = _havok_memory_pressure_critical;
 	}
 	if (g_havok_runtime_pool)
 	{
 		long level;
 		c_havok_page_pool_allocator *pool = (c_havok_page_pool_allocator *)g_havok_runtime_pool;
 
-		level = 3;
-		if ((real)pool->page_count * (1.0f / 118.0f) < 0.8f)
+		level = _havok_memory_pressure_critical;
+		if ((real)pool->page_count * (1.0f / k_runtime_pool_page_limit) < 0.8f)
 		{
 			real used = pool->get_used_fraction();
 
 			if (used < 0.85f)
 			{
-				level = 2;
+				level = _havok_memory_pressure_high;
 				if (used < 0.75f)
 				{
-					level = 1;
+					level = _havok_memory_pressure_low;
 					if (used < 0.65f)
 					{
-						level = 0;
+						level = _havok_memory_pressure_none;
 					}
 				}
 			}
@@ -307,7 +344,7 @@ long havok_memory_get_pressure(void)
 	}
 	else
 	{
-		pool_level = 0;
+		pool_level = _havok_memory_pressure_none;
 	}
 	return MAX(scratch_level, MAX(pool_level, physical_level));
 }

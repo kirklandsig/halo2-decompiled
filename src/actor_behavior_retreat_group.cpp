@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* The retreat group (type 0x38), whose child behaviors take an actor away from its threat. Also the trigger
-   of type 0x28, with which an actor that searches for its target gets an ally to support it. */
+// Retreat from a threat, or enlist an ally to track a target during a search.
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -11,20 +10,15 @@
 #include "actor_behavior_deploy_weapon.h"
 #include "actor_behavior_command_script.h"
 #include "actor_behavior.h"
+#include "props.h"
 
-/* What the group keeps in its slot. The triggers in actor_behavior_search_and_retreat.cpp fill it in when
-   they request a retreat; callout_type is the line that the actor then says, or NONE for the usual one. */
-struct s_slot_38
+enum
 {
-	s_slot_header header;
-	bool has_retreat_request;
-	byte unknown0d[3];
-	long threat_prop_ref_index;
-	short callout_type;
-	byte unknown16[0x40 - 0x16];
+	_dialogue_support_tracking = 0x92,
+	_insertion_after = 3
 };
 
-bool __stdcall actor_behavior_retreat_group_start(long actor_index, s_slot *slot);
+#define k_support_radius 4.0f
 
 // Restores the actor's threat from the slot when it was cleared, and ends the retreat when both are gone.
 // @retail 0x1b56b0
@@ -35,7 +29,7 @@ short __stdcall actor_behavior_retreat_group_evaluate(long actor_index, s_slot *
 
 	if (actor->threat_prop_ref_index == NONE)
 	{
-		s_slot_38 *state = (s_slot_38 *)slot;
+		s_retreat_group_slot *state = (s_retreat_group_slot *)slot;
 
 		if (state->threat_prop_ref_index != NONE)
 			actor->threat_prop_ref_index = state->threat_prop_ref_index;
@@ -46,29 +40,30 @@ short __stdcall actor_behavior_retreat_group_evaluate(long actor_index, s_slot *
 }
 
 // Uses the threat from the request, or the current target if there is no request. With a threat,
-// the actor requests the specified callout or the default line (0x3d).
+// the actor requests the specified callout or the usual retreat line.
 // @retail 0x1b5700
 bool __stdcall actor_behavior_retreat_group_start(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_38 *state = (s_slot_38 *)slot;
-	short type;
+	s_retreat_group_slot *state = (s_retreat_group_slot *)slot;
+	short callout_type;
 
 	if (state->has_retreat_request)
 	{
 		actor->threat_prop_ref_index = state->threat_prop_ref_index;
-		type = state->callout_type;
+		callout_type = state->callout_type;
 	}
 	else
 	{
 		actor->threat_prop_ref_index = actor->prop_ref_index;
 		state->threat_prop_ref_index = actor->prop_ref_index;
-		type = 0x3d;
+		callout_type = _dialogue_retreat_default;
 	}
-	if (type == NONE)
-		type = 0x3d;
+	if (callout_type == NONE)
+		callout_type = _dialogue_retreat_default;
 	if (actor->threat_prop_ref_index != NONE)
-		ai_dialogue_request_actor_line(type, actor_index, NULL, prop_node_get(actor->threat_prop_ref_index)->object_index, NONE);
+		ai_dialogue_request_actor_line(callout_type, actor_index, NULL,
+			prop_node_get(actor->threat_prop_ref_index)->object_index, NONE);
 	return true;
 }
 
@@ -79,37 +74,16 @@ void __stdcall actor_behavior_retreat_group_stop(long actor_index, s_slot *slot)
 	actor_get(actor_index)->threat_prop_ref_index = NONE;
 }
 
-// Keeps the actor in activity mode 5 during the retreat and chooses the child with the highest priority.
+// All children of this group share the retreat stance.
 // @retail 0x1b57c0
 short __stdcall actor_behavior_retreat_group_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
-	actor_get(actor_index)->activity_mode = 5;
+	actor_get(actor_index)->activity_mode = _activity_retreat;
 	return actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
 }
 
-/* The iterator follows the actor list of a clump in g_clumps. */
-struct s_actor_support_iterator
-{
-	long index;
-	long next_index;
-};
-
-static inline s_actor_view *actor_support_next_clump_member(s_actor_support_iterator *iterator)
-{
-	s_actor_view *member = 0;
-
-	if (iterator->next_index != NONE)
-	{
-		member = actor_get(iterator->next_index);
-		iterator->index = iterator->next_index;
-		iterator->next_index = member->next_index;
-	}
-	return member;
-}
-
-// Looks for clump members within 4 units searching for the same target in group 0x22 or 0x1b. Both
-// actors need search mode 0. Unless one already gives support (0xb), the nearest gets a one-second
-// request to support tracking (0x24). The trigger itself returns no behavior.
+// Ask the nearest clump member searching for the same prop to help.
+// Stop if a nearby searcher for that same prop is already giving support.
 // @retail 0x1b57f0
 short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot *slot)
 {
@@ -120,34 +94,35 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
-		if (view && view->search_mode == 0)
+		if (view && view->search_mode == _search_inactive)
 		{
 			real best_weight = 0.0f;
-			long best_index = NONE;
-			s_actor_support_iterator iterator;
-			s_actor_view *other;
+			long nearest_ally_index = NONE;
+			s_clump_member_iterator iterator;
+			s_actor_view *ally;
 
 			iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
-			while ((other = actor_support_next_clump_member(&iterator)) != 0)
+			while ((ally = clump_next_member(&iterator)) != NULL)
 			{
-				long other_index = iterator.index;
+				long ally_index = iterator.index;
 
-				if (other != actor && other->prop_ref_index != NONE)
+				if (ally != actor && ally->prop_ref_index != NONE)
 				{
-					s_prop_node_view *other_node = prop_node_get(other->prop_ref_index);
+					s_prop_node_view *ally_node = prop_node_get(ally->prop_ref_index);
 
-					if (other_node->prop_index == node->prop_index &&
-						(actor_behavior_find_level(other_index, 0x22) != NONE || actor_behavior_find_level(other_index, 0x1b) != NONE))
+					if (ally_node->prop_index == node->prop_index &&
+						(actor_behavior_find_level(ally_index, _behavior_target_search) != NONE ||
+						 actor_behavior_find_level(ally_index, _behavior_joint_search) != NONE))
 					{
-						s_prop_view_fields *other_view = prop_node_view(other_node);
+						s_prop_view_fields *ally_view = prop_node_view(ally_node);
 
-						if (other_view && other_view->search_mode == 0)
+						if (ally_view && ally_view->search_mode == _search_inactive)
 						{
-							real distance = distance3d(&actor->position, &other->position);
+							real distance = distance3d(&actor->position, &ally->position);
 
-							if (distance < 4.0f)
+							if (distance < k_support_radius)
 							{
-								if (actor_behavior_find_level(other_index, 0xb) != NONE)
+								if (actor_behavior_find_level(ally_index, _behavior_support_ally) != NONE)
 									goto done;
 
 								real weight = 1.0f / (distance + 1.0f);
@@ -155,21 +130,24 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 								if (weight > best_weight)
 								{
 									best_weight = weight;
-									best_index = other_index;
+									nearest_ally_index = ally_index;
 								}
 							}
 						}
 					}
 				}
 			}
-			if (best_index != NONE)
-			{
-				s_actor_view *best = actor_get(best_index);
 
-				best->support_ally_index = actor_index;
-				best->support_behavior_type = 0x24;
-				best->support_dialogue_type = 0x92;
-				actor_behavior_queue_request(best_index, 0xb, g_game_time_globals->ticks_per_second, 3, 0x22, 0x23, 3);
+			// Offer tracking as a child of the ally's search for one second.
+			if (nearest_ally_index != NONE)
+			{
+				s_actor_view *supporter = actor_get(nearest_ally_index);
+
+				supporter->support_ally_index = actor_index;
+				supporter->support_behavior_type = _behavior_track_target;
+				supporter->support_dialogue_type = _dialogue_support_tracking;
+				actor_behavior_queue_request(nearest_ally_index, _behavior_support_ally,
+					g_game_time_globals->ticks_per_second, k_actor_priority_high, _behavior_target_search, _behavior_inspect, _insertion_after);
 			}
 		}
 	}
@@ -178,30 +156,32 @@ done:
 }
 
 /* The group can try a grenade throw, retreat, rally if retreat is blocked, or wait. */
-s_slot_child g_actor_behavior_retreat_group_child_table[4] =
+s_slot_child g_actor_behavior_retreat_group_child_table[] =
 {
-	{0x39, 1, -2, {0}, -1.0f, 0, 0},
-	{0x3a, 0, NONE, {0}, 0.0f, 0, 0},
-	{0x4a, 0, NONE, {0}, 0.0f, 0, 0},
-	{0x3b, 0, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_retreat_grenade, k_reconsider_child_flag, _group_start_timer, {0}, k_group_start_unused_delay, 0, 0},
+	{_behavior_retreat, 0, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_retreat_rally, 0, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_retreat_wait, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-/* The actor states in which the behavior may run: bits 0 to 9 stand for the alert states, bits 10 to 12 for
-   an actor on foot, driving or riding along. It is copied into the handler at start-up. */
-long g_actor_behavior_retreat_group_mask = 0x1ffc;
+long g_actor_behavior_retreat_group_mask = k_retreat_wait_states;
 
 s_slot_handler_1 g_actor_behavior_retreat_group =
 {
 	{
-		0x38, 1, 0, -2, 0,
-		actor_behavior_priority_zero, actor_behavior_retreat_group_evaluate, actor_behavior_retreat_group_start, actor_behavior_retreat_group_stop, 1, {0},
+		_behavior_retreat_group, _slot_group, 0, k_initial_decision_stamp, 0,
+		actor_behavior_priority_zero, actor_behavior_retreat_group_evaluate, actor_behavior_retreat_group_start,
+		actor_behavior_retreat_group_stop, _behavior_top, {0},
 		0, actor_behavior_clear_matching_slot_index, 0, 0, 0, 0, 0
 	},
-	actor_behavior_retreat_group_choose, 4, g_actor_behavior_retreat_group_child_table
+	actor_behavior_retreat_group_choose, (long)NUMBEROF(g_actor_behavior_retreat_group_child_table),
+	g_actor_behavior_retreat_group_child_table
 };
-static c_slot_mask_initializer actor_retreat_group_initialize_mask(g_actor_behavior_retreat_group.head.mask, g_actor_behavior_retreat_group_mask);
+static c_slot_mask_initializer actor_retreat_group_initialize_mask(
+	g_actor_behavior_retreat_group.head.mask, g_actor_behavior_retreat_group_mask);
 
 s_slot_handler_0 g_actor_behavior_request_support =
 {
-	0x28, 0, 0x7ff, -2, 0, actor_behavior_request_support_trigger
+	_behavior_request_support, _slot_trigger, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0,
+	actor_behavior_request_support_trigger
 };

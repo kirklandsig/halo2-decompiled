@@ -19,10 +19,10 @@ void __fastcall device_play_effect(long object_index, long tag_index);
    reset. Power changes play effects and position changes mark the device for synchronization. */
 bool __stdcall device_group_request_value(long group_index, real value);
 
-/* Asks the group of the device's position (the fields named power) for a value; true if it changed. */
+/* Requests a new position from the position group. Returns true if the group changed. */
 bool __fastcall device_request_position(long device_index, real value);
 
-/* Sets a device's power (the fields named position) at once and asks its power group for the same. */
+/* Sets power at once and requests the same value from the power group. */
 void __fastcall device_switch_power(long device_index, real value);
 
 /* Puts every group and its devices back to the starting value and lets the group change again. */
@@ -32,7 +32,7 @@ void __fastcall device_groups_reset(void);
 void __stdcall device_mark_moved(long object_index);
 
 /* Sets whether a group may change only once, forgets earlier changes and wakes its devices. */
-void __fastcall device_group_set_single_change(long group_index, bool flag);
+void __fastcall device_group_set_single_change(long group_index, bool single_change);
 
 /* Operation requires a power group target of 1, even if the device is still powering up. Device flag 2, a
    missing position group or a position group that has used its one change prevents operation. */

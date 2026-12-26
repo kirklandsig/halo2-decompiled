@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "network_session_records.h"
+#include "game_option_records.h"
 #include "session_states.h"
 #include "globals.h"
 #include <string.h>
@@ -12,16 +13,18 @@
 #include "session_options.h"
 #include "main_map_transitions.h"
 #include "network_session_host_and_peers.h"
+#include "game_loop.h"
+#include <stddef.h>
 #if GAME_BUILD // how many players a campaign on one screen takes
 #include "campaign_players.h"
 #endif
 
-// The union gives the game defaults and the session settings the same storage.
-union s_session_options_storage
+// The union gives the game defaults and the session settings the same storage. Its last member only aligns it.
+union s_game_options_storage
 {
-    s_session_options options;
-    byte option_bytes[0x1118];
-    __int64 field_2;
+	s_game_options options;
+	byte option_bytes[sizeof(s_game_options)];
+	__int64 alignment;
 };
 
 // Matchmaking requires a playlist index. A selected difficulty means a campaign game,
@@ -29,155 +32,178 @@ union s_session_options_storage
 // @retail 0x6ec80
 bool network_session_start_game(c_network_game_session *session, bool require_playlist)
 {
-    s_game_roster_machines *machines;
-    short difficulty;
-    byte *stored_data;
-    byte *name;
-    long session_kind;
-    long second_id;
-    s_game_roster_players *players;
-    long first_id;
-    long value_49c8;
-    long value_4da8;
-    __int64 value_4da0;
-    s_session_machine machine;
-    long value_18;
-    bool started = false;
-    bool can_start = true;
-    first_id = NONE;
-    second_id = NONE;
-    name = 0;
-    value_4da8 = NONE;
-    if (session_state_is_live(session))
-        value_4da8 = session->initial_random_state;
-    value_4da0 = session->get_game_id();
-    stored_data = 0;
-    if (session_state_is_live(session))
-        stored_data = session->multiplayer_rules;
-    difficulty = NONE;
-    if (session_state_is_live(session))
-        difficulty = session->selected_difficulty;
-    session_kind = NONE;
-    if (session_state_is_live(session))
-        session_kind = session->simulation_kind;
-    value_49c8 = NONE;
-    value_18 = session->network_type;
-    session->get_map_selection(&first_id, &second_id, &name);
-    machines = 0;
-    players = 0;
-    if (session_state_is_live(session) && session->has_game_roster)
-    {
-        machines = &session->game_machines;
-        players = &session->game_players;
-    }
-    if (require_playlist)
-    {
-        value_49c8 = session->get_hopper_index();
-        if (value_49c8 == NONE)
-            can_start = false;
-    }
-    if (second_id == NONE)
-        can_start = false;
-    if (!name || !*name)
-        can_start = false;
-    if (!stored_data)
-        can_start = false;
-    if (machines && players)
-    {
-        // The placement of the mask and player index declarations matches the original's code.
-        dword active_mask = 0;
-        long player_index = 0;
-        do
-        {
-            if (((s_session_player *)players)[player_index].active)
-                active_mask |= 1 << player_index;
-            player_index++;
-        } while (player_index < 16);
-        if (!machines->data[0] || !active_mask)
-            can_start = false;
-    }
-    else
-        can_start = false;
-    if (session_kind >= 0 && session_kind < 3 && can_start)
-    {
-        long local_member_index = session->local_member_index;
-        long host_member_index = session->host_member_index;
-        bool is_host = local_member_index == host_member_index;
-        long total_players = session->player_count;
-        const s_session_member *member = &session->members[local_member_index];
-        long machine_count = session->member_count;
-        machine = *(const s_session_machine *)((const byte *)member + 0xa);
-        if (difficulty != NONE)
-        {
+	s_game_roster_machines *machines;
+	short difficulty;
+	byte *multiplayer_rules;
+	byte *scenario_path;
+	long simulation_kind;
+	long map_id;
+	s_game_roster_players *players;
+	long campaign_id;
+	long hopper_index;
+	long initial_random_state;
+	__int64 game_id;
+	s_machine_address machine;
+	long network_type;
+	bool started = false;
+	bool can_start = true;
+
+	// What the session says about the game.
+	campaign_id = NONE;
+	map_id = NONE;
+	scenario_path = NULL;
+	initial_random_state = NONE;
+	if (session_state_is_live(session))
+		initial_random_state = session->initial_random_state;
+	game_id = session->get_game_id();
+	multiplayer_rules = NULL;
+	if (session_state_is_live(session))
+		multiplayer_rules = session->multiplayer_rules;
+	difficulty = NONE;
+	if (session_state_is_live(session))
+		difficulty = session->selected_difficulty;
+	simulation_kind = NONE;
+	if (session_state_is_live(session))
+		simulation_kind = session->simulation_kind;
+	hopper_index = NONE;
+	network_type = session->network_type;
+	session->get_map_selection(&campaign_id, &map_id, &scenario_path);
+	machines = NULL;
+	players = NULL;
+	if (session_state_is_live(session) && session->has_game_roster)
+	{
+		machines = &session->game_machines;
+		players = &session->game_players;
+	}
+
+	// A game needs a map, rules, a machine and a player.
+	if (require_playlist)
+	{
+		hopper_index = session->get_hopper_index();
+		if (hopper_index == NONE)
+			can_start = false;
+	}
+	if (map_id == NONE)
+		can_start = false;
+	if (!scenario_path || !*scenario_path)
+		can_start = false;
+	if (!multiplayer_rules)
+		can_start = false;
+	if (machines && players)
+	{
+		// The placement of the mask and player index declarations matches the original's code.
+		dword active_mask = 0;
+		long player_index = 0;
+		do
+		{
+			if (((s_session_player *)players)[player_index].active)
+				active_mask |= 1 << player_index;
+			player_index++;
+		} while (player_index < MAXIMUM_PLAYERS_PER_SESSION);
+		if (!machines->data[0] || !active_mask)
+			can_start = false;
+	}
+	else
+		can_start = false;
+
+	if (simulation_kind >= 0 && simulation_kind < k_session_simulation_kind_count && can_start)
+	{
+		long local_member_index = session->local_member_index;
+		long host_member_index = session->host_member_index;
+		bool is_host = local_member_index == host_member_index;
+		long total_players = session->player_count;
+		const s_session_member *member = &session->members[local_member_index];
+		long machine_count = session->member_count;
+		machine = member->identity.machine;
+
+		// The campaign is played on one machine.
+		if (difficulty != NONE)
+		{
 #if GAME_BUILD /* three or four on one screen, where the player asks for them */
-            if (total_players > port_campaign_players())
+			if (total_players > port_campaign_players())
 #else
-            if (total_players > 2)
+			if (total_players > 2)
 #endif
-                can_start = false;
-            if (machine_count > 1)
-                can_start = false;
-        }
-        if (can_start)
-        {
-            long mode;
-            switch (session_kind)
-            {
-            case 0: mode = 1; break;
-            case 1: mode = is_host ? 3 : 2; break;
-            case 2: mode = is_host ? 5 : 4; break;
-            default: __assume(0);
-            }
-            s_session_options_storage storage;
-            game_options_set_defaults((s_game_options *)&storage);
-            s_session_options *settings = &storage.options;
-            *(long *)(storage.option_bytes + 0x14) = first_id;
-            *(long *)(storage.option_bytes + 0x18) = second_id;
-            strncpy(settings->name, (char *)name, sizeof(settings->name));
-            settings->name[sizeof(settings->name) - 1] = 0;
-            settings->simulation_mode = (char)mode;
-            switch (value_18)
-            {
-            case 0: settings->network_type = 1; break;
-            case 1: settings->network_type = 2; break;
-            case 2: settings->network_type = 3; break;
-            }
-            *(__int64 *)(storage.option_bytes + 8) = value_4da0;
-            *(long *)(storage.option_bytes + 0x10) = value_4da8;
-            if (difficulty != NONE)
-            {
-                settings->type = 1;
-                settings->selected_difficulty = difficulty;
-                settings->is_cooperative = total_players > 1;
-                settings->is_solo_start[0] = 0;
-            }
-            else
-            {
-                settings->type = 2;
-                memcpy(settings->multiplayer_rules, stored_data, sizeof(settings->multiplayer_rules));
-                *(long *)(storage.option_bytes + 0x130) = value_49c8;
-            }
-            memcpy(&settings->machine_mask, machines, sizeof(*machines));
-            memcpy(settings->players, players, sizeof(*players));
-            settings->local_machine_valid = true;
-            settings->local_machine = machine;
-            // Network time advances during the map change, then stays fixed for the rest of the frame.
-            g_network_time_is_fixed = false;
-            g_network_time_fixed_value = GetTickCount();
-            if (session_options_are_valid(settings) && main_change_map(settings))
-                started = true;
-            g_network_time_is_fixed = true;
-            g_network_time_fixed_value = GetTickCount();
-        }
-    }
-    return started;
+				can_start = false;
+			if (machine_count > 1)
+				can_start = false;
+		}
+		if (can_start)
+		{
+			long mode;
+			switch (simulation_kind)
+			{
+			case _session_simulation_local:
+				mode = _simulation_local;
+				break;
+			case _session_simulation_synchronous:
+				mode = is_host ? _simulation_synchronous_authority : _simulation_synchronous_client;
+				break;
+			case _session_simulation_distributed:
+				mode = is_host ? _simulation_distributed_authority : _simulation_distributed_client;
+				break;
+			default:
+				__assume(0);
+			}
+
+			// The options of the game.
+			s_game_options_storage storage;
+			game_options_set_defaults(&storage.options);
+			s_game_options *settings = &storage.options;
+			storage.options.campaign_id = campaign_id;
+			storage.options.map_id = map_id;
+			strncpy(settings->map_path, (char *)scenario_path, sizeof(settings->map_path));
+			settings->map_path[sizeof(settings->map_path) - 1] = 0;
+			settings->simulation_mode = (char)mode;
+			switch (network_type)
+			{
+			case _network_session_type_offline:
+				settings->network_session_kind = 1 + _network_session_type_offline;
+				break;
+			case _network_session_type_system_link:
+				settings->network_session_kind = 1 + _network_session_type_system_link;
+				break;
+			case _network_session_type_online:
+				settings->network_session_kind = 1 + _network_session_type_online;
+				break;
+			}
+			*(__int64 *)(storage.option_bytes + offsetof(s_game_options, game_id)) = game_id;
+			storage.options.initial_random_state = initial_random_state;
+			if (difficulty != NONE)
+			{
+				settings->game_type = _game_state_campaign;
+				settings->selected_difficulty = difficulty;
+				settings->is_cooperative = total_players > 1;
+				settings->is_single_player = false;
+			}
+			else
+			{
+				settings->game_type = _game_state_multiplayer;
+				memcpy(settings->multiplayer_rules, multiplayer_rules, sizeof(settings->multiplayer_rules));
+				storage.options.hopper_index = hopper_index;
+			}
+			memcpy(&settings->machine_mask, machines, sizeof(*machines));
+			memcpy(settings->players, players, sizeof(*players));
+			settings->local_machine_valid = true;
+			settings->local_machine = machine;
+
+			// Network time advances during the map change, then stays fixed for the rest of the frame.
+			g_network_time_is_fixed = false;
+			g_network_time_fixed_value = GetTickCount();
+			if (session_options_are_valid(settings) && main_change_map(settings))
+				started = true;
+			g_network_time_is_fixed = true;
+			g_network_time_fixed_value = GetTickCount();
+		}
+	}
+	return started;
 }
 
 struct s_session_state_game_ids
 {
-    byte field_0[0x10];
-    long game_id_low;
-    long game_id_high;
+	byte unknown00[0x10];
+	long game_id_low;
+	long game_id_high;
 };
 
 // The session keeps the game ID so it can recognize this game on later updates.
@@ -185,22 +211,22 @@ struct s_session_state_game_ids
 // @retail 0x6ec10
 void c_session_state::session_state_launch_game(c_network_game_session *session)
 {
-    if (network_session_start_game(session, false))
-    {
-        s_session_state_game_ids *session_state = (s_session_state_game_ids *)this;
-        session_state->game_id_low = g_current_game->id_a;
-        session_state->game_id_high = g_current_game->id_b;
-    }
-    else
-    {
-        long session_state = session->state;
-        if (session_state == 5 || session_state == 6 || session_state == 7 || session_state == 8)
-            network_session_set_mode(session, 1);
-        else
-        {
-            // The extra copy matches the original's code.
-            volatile long saved_state = session_state;
-            network_session_leave(session, false);
-        }
-    }
+	if (network_session_start_game(session, false))
+	{
+		s_session_state_game_ids *session_state = (s_session_state_game_ids *)this;
+		session_state->game_id_low = g_current_game->id_a;
+		session_state->game_id_high = g_current_game->id_b;
+	}
+	else
+	{
+		long session_state = session->state;
+		if (SESSION_STATE_IS_HOSTING(session_state))
+			network_session_set_mode(session, _network_session_mode_lobby);
+		else
+		{
+			// The extra copy matches the original's code.
+			volatile long saved_state = session_state;
+			network_session_leave(session, false);
+		}
+	}
 }

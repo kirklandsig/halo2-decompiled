@@ -4,12 +4,15 @@
 #include "online_presence_clear.h"
 #include "online_tasks.h"
 #include "online_presence.h"
+#include "online_player_status_texts.h"
+
+enum { k_longest_session_minutes = 0x7fff };
 
 /* Publishes the presence "in a menu, without a session" for every signed-in user who is not a guest. */
 // @retail 0x6c1d0
 void online_presence_clear(XONLINE_USER *users)
 {
-	/* Written this way to match the original's code. */
+	/* The original keeps this parameter on the stack; taking the address does that here. */
 	XONLINE_USER *const *users_reference = &users;
 	for (long i = 0; i != NONE; i = controller_index_next(i))
 	{
@@ -23,9 +26,9 @@ void online_presence_clear(XONLINE_USER *users)
 				XNKID session_id = { 0 };
 				s_online_presence_source source;
 
-				source.state = 1;
-				source.minutes_a = 0;
-				source.minutes_b = 0x7fff;
+				source.state = _friend_presence_in_menus;
+				source.state_minutes = 0;
+				source.session_minutes = k_longest_session_minutes;
 				source.lobby_privacy = 0;
 				source.multiplayer_mode = 0;
 				online_presence_build(&presence, &source);

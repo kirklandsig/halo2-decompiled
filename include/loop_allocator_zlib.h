@@ -3,9 +3,21 @@
 #ifndef LOOP_ALLOCATOR_ZLIB_H
 #define LOOP_ALLOCATOR_ZLIB_H
 
-/* The callback returns the pointer without checking whether the allocation succeeded. */
-void *__stdcall loop_allocator_zalloc(void *opaque, long count, long size);
+#include "loop_allocator.h"
 
-void __stdcall loop_allocator_zfree(void *opaque, void *address);
+// Reserve the allocator header and enough padding to align its first block.
+enum
+{
+	k_zlib_pool_alignment = 16,
+	k_zlib_pool_overhead = (long)sizeof(s_loop_allocator) + k_zlib_pool_alignment,
+	k_zlib_cache_updates = 90
+};
+
+#define k_zlib_borrow_timeout_seconds 1.0f
+
+/* The callback returns the pointer without checking whether the allocation succeeded. */
+void *__stdcall loop_allocator_zalloc(void *pool_address, long count, long size);
+
+void __stdcall loop_allocator_zfree(void *pool_address, void *address);
 
 #endif

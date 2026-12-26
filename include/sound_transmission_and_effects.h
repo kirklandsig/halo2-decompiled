@@ -6,13 +6,30 @@
 #define SOUND_TRANSMISSION_AND_EFFECTS_H
 
 #include "base_definitions.h"
+#include "real_math_types.h"
 
 struct s_sound_transmission_view;
 struct s_sound_effect_request;
-struct s_effect_inputs;
 struct s_sound_playback_effects;
 struct s_sound_effect_buffer;
 struct s_voice_position_batch;
+
+/* What the functions of an effect can follow. */
+enum e_effect_input
+{
+	_effect_input_none,	/* always 0 */
+	_effect_input_time,	/* the seconds that the sound has played */
+	_effect_input_scale,
+	_effect_input_position_gain,
+	k_effect_input_count
+};
+
+/* The inputs of the functions of an effect, and the direction of the sound. */
+struct s_effect_inputs
+{
+	real values[k_effect_input_count];
+	vector3f direction;
+};
 
 /* A missing listener is unreachable. */
 bool __fastcall sound_listener_is_unreachable(

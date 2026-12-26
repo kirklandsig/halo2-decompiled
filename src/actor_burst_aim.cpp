@@ -3,6 +3,9 @@
    then moves until the burst ends. */
 
 #include "angles.h"
+#include "actor_firing_update.h"
+#include "actor_datum.h"
+#include "props.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
@@ -16,113 +19,53 @@
 #include "x87_round.h"
 #include "vocalization_selection.h"
 
-/* The part of an actor's record that its firing uses. */
-struct s_burst_actor
-{
-	byte unknown000[0x22c];
-	point3f head_position;
-	byte unknown238[0x5d0 - 0x238];
-	bool is_moving;
-	byte unknown5d1[0x700 - 0x5d1];
-	short timer;
-	byte unknown702[0x70c - 0x702];
-	bool special_pending;
-	bool second_barrel;
-	bool special_second_barrel;
-	byte unknown70f[0x714 - 0x70f];
-	bool has_moved_during_burst;
-	byte unknown715[3];
-	long burst_start_time;
-	real burst_distance;
-	byte unknown720[2];
-	short target_type;
-	long prop_reference;
-	byte unknown728[0x744 - 0x728];
-	s_path_node_position aim_position;
-	real target_distance;
-	vector3f aim_direction;
-	real aim_distance;
-	s_path_node_position aim_base;
-	point3f aim_point_base;
-	vector3f aim_offset;
-	vector3f aim_offset_step;
-	point3f aim_point;
-	byte unknown7a8[0x7bc - 0x7a8];
-	real projectile_error;
-	real damage_scale;
-	byte unknown7c4[0x888 - 0x7c4];
-};
+enum { k_reverse_burst_side_flag = 0x8000 };
 
-/* The aim starts origin_radius to one side, tilted by up to origin_angle. It travels back by return_length
-   with up to return_angle of additional tilt. The duration is in seconds and angular_velocity in radians
-   per second. At the target distance, maximum_error_angle limits the offset and twice that angle limits
-   the return distance. */
-struct s_burst_pattern
-{
-	byte unknown00[0xc];
-	real origin_radius;
-	real origin_angle;
-	real_bounds return_length;
-	real return_angle;
-	real_bounds duration;
-	real_bounds separation;
-	real damage_scale;
-	real projectile_error;
-	real angular_velocity;
-	real maximum_error_angle;
-};
-
-/* The part of the character's weapon settings used here: the scatter against a target out of sight, and what
-   a special shot changes. */
-struct s_burst_weapon_entry
-{
-	byte unknown00[0x1c];
-	real scatter_distance;
-	byte unknown20[0x7a - 0x20];
-	short special_type;
-	byte unknown7c[0x84 - 0x7c];
-	real special_damage_scale;
-	real special_projectile_error;
-};
+#define k_burst_duration_limit_scale 1.5f
+#define k_return_angle_limit_scale 2.0f
 
 /* Picks a duration and a random side of the target, then stores the starting offset and aim step per tick.
    A prop out of sight can shift the target point before these offsets apply. */
 // @retail 0x1fe620
 void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte const *entry_bytes)
 {
-	s_burst_pattern const *pattern = (s_burst_pattern const *)pattern_data;
-	s_burst_weapon_entry const *entry = (s_burst_weapon_entry const *)entry_bytes;
-	s_burst_actor *actor = (s_burst_actor *)actor_get(actor_index);
+	s_combat_blend_values const *pattern = (s_combat_blend_values const *)pattern_data;
+	s_combat_weapon_entry const *entry = (s_combat_weapon_entry const *)entry_bytes;
+	s_actor_combat_view *actor = (s_actor_combat_view *)actor_get(actor_index);
 	bool scatter = false;
 
+	// Recheck the special shot before committing to a barrel for the whole burst.
 	if (actor->special_second_barrel && !actor_can_commit_special_fire(actor_index, entry->special_type))
 		actor->special_second_barrel = false;
 	actor->second_barrel = actor->special_second_barrel;
 	actor->special_second_barrel = false;
 
-	real seconds = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, pattern->duration.lo, pattern->duration.hi);
-	actor->timer = (short)real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
+	real seconds = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__,
+		pattern->minimum_burst_time, pattern->maximum_burst_time);
+	actor->firing_state_ticks = (short)real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
 	actor->burst_start_time = g_game_time_globals->game_time;
 	actor->has_moved_during_burst = actor->is_moving;
 
+	// A special shot can change both damage and spread.
 	actor->projectile_error = pattern->projectile_error;
-	actor->damage_scale = 0.0f;
+	actor->outgoing_damage_scale = 0.0f;
 	if (pattern->damage_scale > 0.0f)
-		actor->damage_scale = pattern->damage_scale;
+		actor->outgoing_damage_scale = pattern->damage_scale;
 	if (actor->second_barrel || actor->special_pending)
 	{
 		if (entry->special_damage_scale > 0.0f)
-			actor->damage_scale *= entry->special_damage_scale;
+			actor->outgoing_damage_scale *= entry->special_damage_scale;
 		actor->projectile_error += entry->special_projectile_error;
 	}
 
-	if (entry->scatter_distance > 0.0f && actor->target_type == 1)
+	if (entry->scatter_distance > 0.0f && actor->target_type == k_actor_target_prop)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_reference);
+		s_prop_node_view *node = prop_node_get(actor->target.target_prop_ref_index);
 
-		scatter = node->state < 1 || !node->visibility;
+		scatter = node->state < _prop_perceived || !node->visibility;
 	}
 
+	// Resolve a moving node before adding any scatter in world space.
 	s_path_node_position const *aim = &actor->aim_position;
 	{
 		point3f target;
@@ -138,6 +81,7 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 		if (scatter)
 			actor_scatter_aim_point(&target, entry->scatter_distance);
 
+		// Build a sideways axis perpendicular to the line of sight.
 		vector3f direction;
 		vector3f up;
 		vector3f side;
@@ -148,11 +92,12 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 		real distance = (real)sqrt(direction.j * direction.j + direction.k * direction.k + direction.i * direction.i);
 		actor->burst_distance = distance;
 
-		if ((random_next(&g_random_seeds->deterministic_seed) & 0x8000) > 0)
+		// Choose the starting side and tilt the return sweep relative to it.
+		if ((random_next(&g_random_seeds->deterministic_seed) & k_reverse_burst_side_flag) > 0)
 			vector3f_negate_inline(&side, &side);
 		real origin_angle_bound = pattern->origin_angle;
-		real length_low = pattern->return_length.lo;
-		real length_high = pattern->return_length.hi;
+		real length_low = pattern->minimum_return_length;
+		real length_high = pattern->maximum_return_length;
 		real return_angle_bound = pattern->return_angle;
 		real radius = pattern->origin_radius;
 		real angular_velocity = pattern->angular_velocity;
@@ -160,16 +105,17 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 		real return_angle = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -return_angle_bound, return_angle_bound) + origin_angle;
 		real length = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, length_low, length_high);
 
+		// The return can span twice the maximum starting error.
 		if (radius > 0.0f && distance > 0.0f && (real)atan2(radius, distance) > pattern->maximum_error_angle)
 			radius = (real)tan(pattern->maximum_error_angle) * distance;
-		if (length > 0.0f && distance > 0.0f && (real)atan2(length, distance) > pattern->maximum_error_angle * 2.0f)
-			length = (real)tan(pattern->maximum_error_angle * 2.0f) * distance;
+		if (length > 0.0f && distance > 0.0f && (real)atan2(length, distance) > pattern->maximum_error_angle * k_return_angle_limit_scale)
+			length = (real)tan(pattern->maximum_error_angle * k_return_angle_limit_scale) * distance;
 
 		/* The turn allowed during the burst is capped at 45 degrees. If the starting offset exceeds
 		   that reach, extend the burst up to 1.5 times its duration, then scale both distances down. */
-		if (actor->timer > 0 && angular_velocity > 0.0f)
+		if (actor->firing_state_ticks > 0 && angular_velocity > 0.0f)
 		{
-			real ticks = (real)actor->timer;
+			real ticks = (real)actor->firing_state_ticks;
 			real angle = g_game_time_globals->seconds_per_tick * ticks * angular_velocity;
 
 			if (angle > k_quarter_pi)
@@ -177,21 +123,22 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 			real limit = (real)tan(angle) * actor->target_distance;
 			if (radius > limit)
 			{
-				if (limit * 1.5f > radius)
+				if (limit * k_burst_duration_limit_scale > radius)
 				{
-					actor->timer = (short)real_to_long((radius / limit) * ticks);
+					actor->firing_state_ticks = (short)real_to_long((radius / limit) * ticks);
 				}
 				else
 				{
-					real longest = limit * 1.5f;
+					real longest = limit * k_burst_duration_limit_scale;
 
-					actor->timer = (short)real_to_long(ticks * 1.5f);
+					actor->firing_state_ticks = (short)real_to_long(ticks * k_burst_duration_limit_scale);
 					length = longest / radius * length;
 					radius = longest;
 				}
 			}
 		}
 
+		// Convert the two angles into a starting offset and a step per tick.
 		real origin_cosine = (real)cos(origin_angle);
 		real origin_sine = (real)sin(origin_angle);
 		real return_cosine = (real)cos(return_angle);
@@ -204,8 +151,8 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 		step.i = -((side.i * return_cosine + up.i * return_sine) * length);
 		step.j = -((side.j * return_cosine + up.j * return_sine) * length);
 		step.k = -((side.k * return_cosine + up.k * return_sine) * length);
-		if (actor->timer > 0)
-			vector3f_scale(&step, 1.0f / (real)actor->timer, &step);
+		if (actor->firing_state_ticks > 0)
+			vector3f_scale(&step, 1.0f / (real)actor->firing_state_ticks, &step);
 
 		actor->aim_base = actor->aim_position;
 		actor->aim_offset = offset;

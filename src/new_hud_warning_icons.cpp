@@ -84,7 +84,9 @@ void new_hud_warning_icons_draw(long user_index)
 		s_hud_warning_icon_definition *shown_icon = &g_hud_tag_settings->warning_icons[entry_index];
 		if (!(shown_icons & (1 << entry_index)))
 			continue;
-		s_bitmap_tag *shown_bitmap_tag = (s_bitmap_tag *)(g_tag_instances[*(long *)((byte *)shown_icon + offsetof(s_hud_warning_icon_definition, bitmap_index)) & 0xffff].bytes);
+		s_bitmap_tag *shown_bitmap_tag =
+			(s_bitmap_tag *)(g_tag_instances[*(long *)((byte *)shown_icon + offsetof(s_hud_warning_icon_definition,
+			bitmap_index)) & 0xffff].bytes);
 		short sequence_index = shown_icon->sequence_index;
 		long bitmap_index = NONE;
 		s_float_rect texture_bounds = {0.0f, 1.0f, 0.0f, 1.0f};
@@ -102,7 +104,9 @@ void new_hud_warning_icons_draw(long user_index)
 			bitmap_index = 0;
 		if (bitmap_index == NONE)
 			continue;
-		s_bitmap_element *shown_bitmap = (s_bitmap_element *)(*(byte **)((byte *)shown_bitmap_tag + offsetof(s_bitmap_tag, bitmaps)) + bitmap_index * sizeof(s_bitmap_element));
+		s_bitmap_element *shown_bitmap =
+			(s_bitmap_element *)(*(byte **)((byte *)shown_bitmap_tag + offsetof(s_bitmap_tag,
+			bitmaps)) + bitmap_index * sizeof(s_bitmap_element));
 		s_interface_pulse *shown_pulse = user_state->pulses + entry_index;
 		real row_scale = new_hud_icon_pulse_scale(shown_pulse, true);
 		real half_width = (texture_bounds.x1 - texture_bounds.x0) * (real)shown_bitmap->width * 0.5f;
@@ -117,13 +121,17 @@ void new_hud_warning_icons_draw(long user_index)
 		corners[_quad_bottom_right].y = position.y + half_height;
 		corners[_quad_bottom_left].x = position.x - half_width;
 		corners[_quad_bottom_left].y = position.y + half_height;
-		g_interface_draw_inputs.marker_color = *(color3f const *)player_get_marker_color(g_render_view_storage.view_context.local_user);
+		g_interface_draw_inputs.marker_color =
+			*(color3f const *)player_get_marker_color(g_render_view_storage.view_context.local_user);
 		g_interface_draw_inputs.secondary_marker_color = *g_color_rgb_green;
 		g_interface_draw_inputs.marker_input = 0.0f;
-		g_interface_draw_inputs.icon_timer_fraction = (real)shown_pulse->flash_ticks * g_game_time_globals->seconds_per_tick * g_hud_warning_flash_timer_scale;
-		g_interface_draw_inputs.marker_opacity = new_hud_icon_pulse_fraction(shown_pulse, false) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user];
+		g_interface_draw_inputs.icon_timer_fraction =
+			(real)shown_pulse->flash_ticks * g_game_time_globals->seconds_per_tick * g_hud_warning_flash_timer_scale;
+		g_interface_draw_inputs.marker_opacity = new_hud_icon_pulse_fraction(shown_pulse,
+			false) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user];
 		interface_render_textured_widget((s_widget_quad const *)corners, &texture_bounds,
-			shown_icon->bitmap_index, bitmap_index, *(long *)((byte *)shown_icon + offsetof(s_hud_warning_icon_definition, shader_index)));
+			shown_icon->bitmap_index, bitmap_index,
+				*(long *)((byte *)shown_icon + offsetof(s_hud_warning_icon_definition, shader_index)));
 		position.x += half_width * row_scale;
 	}
 }

@@ -63,9 +63,48 @@ struct s_light_frame_view
 	real texture_offset_v;
 };
 
-/* The definition of a light. With both flags 0x20 and 0x40000 the light follows the camera of the view and
-   sways a little. The projection_mode field normally holds 1 or 2. During level changes it can hold 0,
-   which uses the same projection as 2. */
+enum
+{
+	k_shadow_filter_mode_none = 2,  /* in shadow_filter_mode */
+
+	k_light_is_only_a_flare_flag = 1,  /* it lights nothing */
+	k_light_without_second_color_flag = 2,
+	k_light_has_full_shadow_flag = 4,  /* if it reaches more than one cluster */
+	k_light_casts_no_shadow_flag = 8,
+	k_light_in_first_person_flag = 0x20,  /* only for objects in first-person view, and placed by them */
+	k_light_in_third_person_flag = 0x40,  /* not for those objects */
+	k_light_ignores_camouflage_flag = 0x80,
+	k_light_is_always_enabled_flag = 0x100,  /* even in a game that turns the others off */
+	k_light_in_small_views_flag = 0x400,  /* only where a view is a _view_mode_small */
+	k_light_spares_carrier_flag = 0x800,  /* does not light the object that carries it, with the flag after the next */
+	k_light_without_carrier_shadow_flag = 0x1000,  /* that object casts no shadow, with the next flag */
+	k_light_treats_carrier_apart_flag = 0x2000,
+	k_light_moves_into_free_space_flag = 0x8000,  /* if it lies outside the level */
+	k_light_without_level_shadows_flag = 0x10000,
+	k_light_without_object_shadows_flag = 0x20000,
+	k_light_follows_camera_flag = 0x40000,
+	k_light_texture_is_screen_copy_flag = 0x80000,
+	k_light_is_kept_from_fading_flag = 0x100000,  /* however many lights there are */
+	k_light_marks_its_carrier_flag = 0x400000,  /* visibility_object_lists_add_light_carrier */
+
+	_light_without_second_color_bit = 1,
+	_light_in_first_person_bit = 5,
+	_light_spares_carrier_bit = 11,
+	_light_without_carrier_shadow_bit = 12,
+	_light_treats_carrier_apart_bit = 13,
+	_light_is_kept_from_fading_bit = 20,
+};
+
+/* The definition of a light. With both k_light_in_first_person_flag and k_light_follows_camera_flag the light
+   follows the camera of the view and sways a little. */
+/* How the depth of a light, a part of its projection, goes from 0 to 1. During level changes a definition can hold 0,
+   which counts as _light_depth_from_light. */
+enum e_light_projection_mode
+{
+	_light_depth_from_near_plane = 1,  /* to the far plane */
+	_light_depth_from_light = 2,
+};
+
 struct s_light_projection_definition
 {
 	union { dword flags; byte flags_low; };
@@ -82,7 +121,7 @@ struct s_light_projection_definition
 	byte unknown82[8];
 	short external_index_2;
 	byte unknown8c[2];
-	short projection_mode;
+	short projection_mode;  /* e_light_projection_mode */
 	byte unknown90[0x4c];
 	dword shader_tag;
 	long shader_index;
@@ -147,7 +186,25 @@ struct s_light_projection_constants
    has the processor's cache written back if that was asked for. */
 void __fastcall sorted_records_draw_begin(void);
 
-/* Sets source, destination and operation of alpha blending for a blend mode, or turns it off for mode 10. */
+/* How a drawn color joins the color in the target. The tables of render_state_set_blend_mode
+   (src/render_pass_states.cpp) hold the factors. */
+enum e_render_blend_mode
+{
+	_blend_mode_alpha = 0,
+	_blend_mode_multiply,
+	_blend_mode_double_multiply,
+	_blend_mode_add,
+	_blend_mode_subtract,  /* the target minus the drawn color */
+	_blend_mode_minimum,
+	_blend_mode_maximum,
+	_blend_mode_premultiplied_alpha,  /* the drawn color already holds its opacity */
+	_blend_mode_constant_color,
+	_blend_mode_inverse_constant_color,
+	_blend_mode_off,
+	k_blend_mode_table_count = 12,
+};
+
+/* Sets source, destination and operation of alpha blending for a blend mode, or turns it off. */
 void __fastcall render_state_set_blend_mode(short mode);
 
 /* Writes the color of the vertices that follow, given as alpha, red, green, blue. */
@@ -157,8 +214,8 @@ void __fastcall immediate_vertex_set_color(real const *color);
    512. */
 void __fastcall shadow_map_fit_window(real const *window, real const *bounds);
 
-/* Sets the depth clip, multisample and polygon offset states for drawing into the shadow map. Bit 4 of the
-   view's flags stands for the shadow of a single object. */
+/* Sets the depth clip, multisample and polygon offset states for drawing into the shadow map. The two
+   shadow maps clip differently. */
 void __fastcall shadow_map_states_begin(void);
 
 /* Turns the depth clip, polygon offset, multisample and depth bias states of the shadow map off again. */
@@ -170,8 +227,17 @@ void __fastcall shadow_compare_states_begin(void);
 /* Turns the shadow comparison off again and lets all color channels be written. */
 void __fastcall shadow_compare_states_end(void);
 
-/* Converts screen size to a fraction of view height for material_choose_detail_pass. Levels 1 and 2 give
-   zero and level 5 skips the comparison. Level 6 doubles the fraction during a cutscene. */
+/* The detail levels of a material that the code names. The others only have a factor of their own. */
+enum e_material_detail_level
+{
+	_material_detail_always_best = 5,
+	_material_detail_cutscene = 6,
+	k_material_detail_level_count = 7,
+};
+
+/* Converts screen size to a fraction of view height for material_choose_detail_pass. Two levels give zero,
+   _material_detail_always_best skips the comparison and _material_detail_cutscene doubles the fraction
+   during a cutscene. */
 void __fastcall material_detail_update_scales(void);
 
 void __fastcall texture_stage_set_sampler_flags(short stage, byte flags);
@@ -180,7 +246,21 @@ void __fastcall texture_stage_set_sampler_flags(short stage, byte flags);
 bool __fastcall texture_stage_set_bitmap(long tag, short stage, short index, byte flags);
 
 extern dword g_render_cull_mode;
-extern real g_shadow_map_vertex_constants[36];
-extern real g_material_detail_scales[7];
+/* The places of the rows in g_shadow_map_vertex_constants */
+enum
+{
+	k_shadow_row_depth = 0,  /* the depth along the light, from 0 to 1 */
+	k_shadow_row_light_direction = 4,  /* reversed */
+	k_shadow_row_map_size = 8,  /* the width, the height and the range of depths */
+	k_shadow_row_border = 12,
+	k_shadow_row_light_plane = 16,
+	k_shadow_row_near_and_far = 20,
+	k_shadow_row_projection = 24,  /* two rows */
+	k_shadow_row_window = 32,  /* the scale and the offset of the part of the map that is used */
+	k_shadow_row_count = 9,
+};
+
+extern real g_shadow_map_vertex_constants[k_shadow_row_count * 4];
+extern real g_material_detail_scales[k_material_detail_level_count];
 
 #endif

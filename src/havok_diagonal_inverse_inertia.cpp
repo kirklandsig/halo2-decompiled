@@ -7,7 +7,7 @@
 // @retail 0x31ab30
 void c_havok_diagonal_inertia_motion::inverse_inertia_local(__m128 *columns) const
 {
-	int z = *((int *)&diagonal[2]);
+	int z_bits = *((int *)&diagonal[2]);
 	float x = diagonal[0];
 	float y = diagonal[1];
 	float *first_column = (float *)&columns[0];
@@ -19,5 +19,5 @@ void c_havok_diagonal_inertia_motion::inverse_inertia_local(__m128 *columns) con
 	_mm_store_ps((float *)&columns[2], zero);
 	first_column[0] = x;
 	second_column[1] = y;
-	*(float *)&third_column[2] = *(float *)&z;
+	*(float *)&third_column[2] = *(float *)&z_bits;
 }

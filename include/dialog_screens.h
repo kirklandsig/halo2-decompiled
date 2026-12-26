@@ -82,8 +82,10 @@ enum e_dialog
 	_dialog_online_servers_busy = 0x25,
 	_dialog_signed_in_elsewhere = 0x26,
 	_dialog_account_needs_attention = 0x27,
+	_dialog_account_message_waiting = 0x28,
 	_dialog_sign_out = 0x30,
 	_dialog_online_play_required = 0x32,
+	_dialog_online_play_needs_network = 0x33,
 	_dialog_create_account = 0x35,
 	_dialog_online_connection_lost = 0x38,
 	_dialog_system_link_unavailable = 0x3b,
@@ -115,6 +117,7 @@ enum e_dialog
 	_dialog_friend_plays_other_title = 0x7f,
 	_dialog_squad_is_closed = 0x83,
 	_dialog_no_online_squad = 0x84,
+	_dialog_message_not_sent = 0x39,
 	_dialog_squad_is_full = 0x85,
 	_dialog_squad_is_in_match = 0x86,
 	_dialog_last_clan_leader = 0x96,
@@ -124,14 +127,20 @@ enum e_dialog
 	_dialog_change_clan_rank = 0xa6,
 	_dialog_clan_rank_too_low = 0x5d,
 
+	/* a controller that a player needs is not plugged in (controller_reconnect_dialog_update) */
+	_dialog_reconnect_controller_1 = 0x1c,
+	_dialog_reconnect_controller_2 = 0x1d,
+	_dialog_reconnect_controller_3 = 0x1e,
+	_dialog_reconnect_controller_4 = 0x1f,
+
 	/* the rest */
 	_dialog_campaign_load_failed = 0x22,
 	_dialog_content_search_failed = 0x2c,
 	_dialog_open_download_page = 0xa3,
 	_dialog_matchmaking_failed = 0xab,
-	_dialog_matchmaking_status_5 = 0xac,
+	_dialog_matchmaking_map_copy_failed = 0xac,
 	_dialog_matchmaking_cancelled = 0xad,
-	_dialog_matchmaking_status_6 = 0xae
+	_dialog_matchmaking_party_changed = 0xae
 };
 
 /* A dialog's definition, as ui_definition_get_dialog reads it (0x20 bytes): the string list and the ids of

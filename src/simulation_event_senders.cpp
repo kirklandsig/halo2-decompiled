@@ -4,7 +4,10 @@
    and hits are in simulation_event_shots.cpp. */
 
 #include "object_kinds.h"
-#include "simulation_aim_target.h"
+#include "object_script_values.h"
+#include "collision_damage_entry.h"
+#include "simulation_unit_events.h"
+#include "simulation_item_events.h"
 #include "base_definitions.h"
 #include "damage_report.h"
 #include "object_tag_definitions.h"
@@ -24,21 +27,30 @@
 #include "object_queries.h"
 #include "render_light_setup.h"
 #include "unit_object_type.h"
-#include "weapon_holder.h"
-#include "actor_behavior_vehicle_enter.h"
 #include "game_loop.h"
 
-/* Whether this machine sends the events that only the host sends: not in the client modes 2 and 4. */
+enum
+{
+	k_event_object_pair_count = 2,
+	k_single_event_object = 1,
+	k_breakable_word_changed = 1,
+	_weapon_objective_flag_or_bomb = 1
+};
+
+#define k_minimum_damage_impulse 0.0001f
+#define k_minimum_damage_direction_length 0.0001f
+
+// Both client modes leave authoritative events to the host.
 PRIVATE inline bool event_mode_sends(long mode)
 {
-    switch (mode)
-    {
-    case 2:
-    case 4:
-        return false;
-    default:
-        return true;
-    }
+	switch (mode)
+	{
+	case _simulation_synchronous_client:
+	case _simulation_distributed_client:
+		return false;
+	default:
+		return true;
+	}
 }
 
 // Sends an event of the game engine from the host to the clients. Of each player index only the slot is
@@ -48,17 +60,19 @@ void simulation_event_send_game_engine(s_event *event)
 {
 	long mode = g_current_game->simulation_mode;
 
-	if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode))
 	{
 		s_event copy = *event;
 
+		// The recipient, cause and effect are sent as player slots.
 		if (copy.a != NONE)
 			copy.a &= 0xffff;
 		if (copy.cause_player_index != NONE)
 			copy.cause_player_index &= 0xffff;
 		if (copy.effect_player_index != NONE)
 			copy.effect_player_index &= 0xffff;
-		simulation_event_send_excluding_player(NONE, _simulation_event_game_engine, 0, 0, sizeof(copy), &copy, g_network_configuration.simulation_event_settings[_simulation_event_game_engine].send_timeout);
+		simulation_event_send_excluding_player(NONE, _simulation_event_game_engine, 0, 0, sizeof(copy), &copy,
+			g_network_configuration.simulation_event_settings[_simulation_event_game_engine].send_timeout);
 	}
 }
 
@@ -72,749 +86,726 @@ void __stdcall game_engine_globals_mark_changed(dword mask)
 
 // Marks parts of the game engine state of a player as changed, so that the host sends them.
 // @retail 0xa7840
-void __stdcall game_engine_player_mark_changed(short index, dword mask)
+void __stdcall game_engine_player_mark_changed(short player_slot, dword mask)
 {
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->slots[index] != NONE)
-		simulation_entity_mark_changed(g_multiplayer_match_state->slots[index], mask);
+	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->slots[player_slot] != NONE)
+		simulation_entity_mark_changed(g_multiplayer_match_state->slots[player_slot], mask);
 }
 
-// Marks the group of a breakable surface as changed, so that the host sends which surfaces are left. a is
-// the number of the surface, b its instance, or NONE for the structure itself.
+// An instance of NONE identifies a surface in the structure itself.
 // @retail 0xa8ee0
-void breakable_surface_mark_changed(long a, long b)
+void breakable_surface_mark_changed(long breakable_index, long instance_index)
 {
 	long mode = g_current_game->simulation_mode;
-	if (mode >= 4 && mode <= 5 && mode != 4)
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && mode != _simulation_distributed_client)
 	{
-		long identifier = breakable_surface_get_group_entity(a, b);
+		long identifier = breakable_surface_get_group_entity(breakable_index, instance_index);
 		if (identifier != NONE)
-			simulation_entity_mark_changed(identifier, 1);
+			simulation_entity_mark_changed(identifier, k_breakable_word_changed);
 	}
 }
 
-// Asks the host to let the unit of a local player (first) turn a vehicle (second) over.
 // @retail 0xa90e0
-void simulation_event_request_vehicle_flip(long first, long second)
+void simulation_event_request_vehicle_flip(long unit_index, long vehicle_index)
 {
-    long objects[2];
-    if (simulation_unit_is_local_on_client(first, 0))
-    {
-        objects[0] = second;
-        objects[1] = first;
-        simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_flip, 2, (long)objects, 0, 0, g_network_configuration.simulation_event_settings[_simulation_event_vehicle_flip].send_timeout);
-    }
+	long objects[k_event_object_pair_count];
+	if (simulation_unit_is_local_on_client(unit_index, _control_fallback_driver))
+	{
+		objects[0] = vehicle_index;
+		objects[1] = unit_index;
+		simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_flip,
+			(long)NUMBEROF(objects), (long)objects, 0, 0,
+			g_network_configuration.simulation_event_settings[_simulation_event_vehicle_flip].send_timeout);
+	}
 }
 
-// Asks the host to let the unit of a local player (first) use a device (second).
 // @retail 0xa9180
-void simulation_event_request_device_touch(long first, long second)
+void simulation_event_request_device_touch(long unit_index, long device_index)
 {
-    long objects[2];
-    if (simulation_unit_is_local_on_client(first, 0))
-    {
-        objects[0] = second;
-        objects[1] = first;
-        simulation_event_send_excluding_player(NONE, _simulation_event_device_touch, 2, (long)objects, 0, 0, g_network_configuration.simulation_event_settings[_simulation_event_device_touch].send_timeout);
-    }
+	long objects[k_event_object_pair_count];
+	if (simulation_unit_is_local_on_client(unit_index, _control_fallback_driver))
+	{
+		objects[0] = device_index;
+		objects[1] = unit_index;
+		simulation_event_send_excluding_player(NONE, _simulation_event_device_touch,
+			(long)NUMBEROF(objects), (long)objects, 0, 0,
+			g_network_configuration.simulation_event_settings[_simulation_event_device_touch].send_timeout);
+	}
 }
 
-struct s_player_pair_event_data
+struct s_player_boot_message
 {
-    long first;
-    long second;
-    s_player_pair_event_data() { memset(&second, 0, sizeof(second)); }
+	long betrayer_slot;
+	long victim_slot;
+
+	s_player_boot_message()
+	{
+		memset(&victim_slot, 0, sizeof(victim_slot));
+	}
 };
 
-// Asks the host to remove a player (first) from the game because another player (second), whom the first
-// has betrayed, wants it.
+// A betrayed player asks the host to remove the betrayer.
 // @retail 0xa9400
-void simulation_event_request_player_boot(long first, long second)
+void simulation_event_request_player_boot(long betrayer_index, long victim_index)
 {
-    s_player_pair_event_data data;
-    data.first = first & 0xffff;
-    data.second = second & 0xffff;
-    simulation_event_send_excluding_player(NONE, _simulation_event_player_boot, 0, 0, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_player_boot].send_timeout);
+	s_player_boot_message message;
+	message.betrayer_slot = betrayer_index & 0xffff;
+	message.victim_slot = victim_index & 0xffff;
+	simulation_event_send_excluding_player(NONE, _simulation_event_player_boot, 0, 0, sizeof(message), &message,
+		g_network_configuration.simulation_event_settings[_simulation_event_player_boot].send_timeout);
 }
 
-// Asks the host to let the unit of a local player (first) enter a seat of a vehicle (second).
 // @retail 0xa9340
-void simulation_event_request_vehicle_entry(long first, long second, short seat)
+void simulation_event_request_vehicle_entry(long unit_index, long vehicle_index, short seat_index)
 {
-    long objects[2];
-    if (simulation_unit_is_local_on_client(first, 0))
-    {
-        long data;
-        objects[0] = first;
-        objects[1] = second;
-        data = seat;
-        simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_entry, 2, (long)objects, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_vehicle_entry].send_timeout);
-    }
+	long objects[k_event_object_pair_count];
+	if (simulation_unit_is_local_on_client(unit_index, _control_fallback_driver))
+	{
+		long seat_payload;
+		objects[0] = unit_index;
+		objects[1] = vehicle_index;
+		seat_payload = seat_index;
+		simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_entry,
+			(long)NUMBEROF(objects), (long)objects, sizeof(seat_payload), &seat_payload,
+			g_network_configuration.simulation_event_settings[_simulation_event_vehicle_entry].send_timeout);
+	}
 }
-
-#define EVENT_OBJECT(index) OBJECT_DATUM_AT(index)
-#define EVENT_UNIT(index) ((s_unit_record *)EVENT_OBJECT(index))
 
 // Sends that a vehicle does a trick (1 a roll to the left, 2 a roll to the right, 3 a loop), from the host
 // to all but the driver, or from the client of the driver.
 // @retail 0xa9120
-void __stdcall simulation_event_send_vehicle_trick(long index, long trick)
+void __stdcall simulation_event_send_vehicle_trick(long vehicle_index, long trick)
 {
-    long player = NONE;
-    bool send = true;
-    if (g_current_game->simulation_mode != 4)
-        simulation_unit_get_controlling_player(index, 0, &player);
-    else
-    {
-        send = simulation_unit_is_local_on_client(index, 0);
-        player = NONE;
-    }
-    if (send)
-    {
-        long data = trick;
-        simulation_event_send_excluding_player(player, _simulation_event_vehicle_trick, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_vehicle_trick].send_timeout);
-    }
+	long player = NONE;
+	bool send = true;
+	if (g_current_game->simulation_mode != _simulation_distributed_client)
+		simulation_unit_get_controlling_player(vehicle_index, _control_fallback_driver, &player);
+	else
+	{
+		send = simulation_unit_is_local_on_client(vehicle_index, _control_fallback_driver);
+		player = NONE;
+	}
+	if (send)
+	{
+		long trick_payload = trick;
+		simulation_event_send_excluding_player(player, _simulation_event_vehicle_trick,
+			k_single_event_object, (long)&vehicle_index, sizeof(trick_payload), &trick_payload,
+			g_network_configuration.simulation_event_settings[_simulation_event_vehicle_trick].send_timeout);
+	}
 }
 
-// Asks the host to let the unit of a local player leave its seat.
 // @retail 0xa9390
-void simulation_event_request_vehicle_exit(long index)
+void simulation_event_request_vehicle_exit(long unit_index)
 {
-    s_unit_record *object = EVENT_UNIT(index);
-    long objects[2];
-    long seat;
-    if (simulation_unit_is_local_on_client(index, 0))
-    {
-        long parent = object->parent_index;
-        seat = object->parent_seat_index;
-        objects[0] = index;
-        objects[1] = parent;
-        simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_exit, 2, (long)objects, sizeof(seat), &seat, g_network_configuration.simulation_event_settings[_simulation_event_vehicle_exit].send_timeout);
-    }
+	s_unit_record *object = UNIT_RECORD_AT(unit_index);
+	long objects[k_event_object_pair_count];
+	long seat;
+	if (simulation_unit_is_local_on_client(unit_index, _control_fallback_driver))
+	{
+		long parent = object->parent_index;
+		seat = object->parent_seat_index;
+		objects[0] = unit_index;
+		objects[1] = parent;
+		simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_exit,
+			(long)NUMBEROF(objects), (long)objects, sizeof(seat), &seat,
+			g_network_configuration.simulation_event_settings[_simulation_event_vehicle_exit].send_timeout);
+	}
 }
 
-/* The data of a pickup event. type is 0 for a weapon, 1 for ammunition, 2 for a grenade, 3 for equipment
-   that acts at once and 4 for a teleporter whose exit is blocked. count is the number of rounds. */
-struct s_player_event_data
+// Clear only the payload following the pickup type, including its trailing padding.
+struct s_pickup_message : s_unit_pickup_event_data
 {
-    short type;
-    short unknown02;
-    long definition;
-    short count;
-    short unknown0a;
-    s_player_event_data() { memset(&definition, 0, 8); }
+	s_pickup_message()
+	{
+		memset(&item_definition_index, 0, sizeof(s_unit_pickup_event_data) - offsetof(s_unit_pickup_event_data, item_definition_index));
+	}
 };
+CHECK_SIZE(s_pickup_message, sizeof(s_unit_pickup_event_data));
 
-// Tells the player of a unit that the exit of the teleporter is blocked.
 // @retail 0xa8aa0
-void simulation_event_send_teleporter_blocked(long index)
+void simulation_event_send_teleporter_blocked(long unit_index)
 {
-    if (index != NONE)
-    {
-        long player = EVENT_UNIT(index)->controlling_player;
-        if (player != NONE)
-        {
-            long object = index;
-            s_player_event_data data;
-            data.definition = NONE;
-            data.type = 4;
-            simulation_event_send_to_player(player, _simulation_event_pickup, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_pickup].send_timeout);
-        }
-    }
+	if (unit_index != NONE)
+	{
+		long player = UNIT_RECORD_AT(unit_index)->controlling_player;
+		if (player != NONE)
+		{
+			long object = unit_index;
+			s_pickup_message message;
+			message.item_definition_index = NONE;
+			message.type = _unit_meets_blocked_teleporter;
+			simulation_event_send_to_player(player, _simulation_event_pickup,
+				k_single_event_object, (long)&object, sizeof(message), &message,
+				g_network_configuration.simulation_event_settings[_simulation_event_pickup].send_timeout);
+		}
+	}
 }
 
-// Tells the player of a unit that the unit has picked up a weapon.
 // @retail 0xa8a30
-void simulation_event_send_pickup_weapon(long index, long definition)
+void simulation_event_send_pickup_weapon(long unit_index, long definition_index)
 {
-    if (index != NONE && definition != NONE)
-    {
-        long player = EVENT_UNIT(index)->controlling_player;
-        if (player != NONE)
-        {
-            long object = index;
-            s_player_event_data data;
-            data.type = 0;
-            data.definition = definition;
-            simulation_event_send_to_player(player, _simulation_event_pickup, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_pickup].send_timeout);
-        }
-    }
+	if (unit_index != NONE && definition_index != NONE)
+	{
+		long player = UNIT_RECORD_AT(unit_index)->controlling_player;
+		if (player != NONE)
+		{
+			long object = unit_index;
+			s_pickup_message message;
+			message.type = _unit_takes_weapon;
+			message.item_definition_index = definition_index;
+			simulation_event_send_to_player(player, _simulation_event_pickup,
+				k_single_event_object, (long)&object, sizeof(message), &message,
+				g_network_configuration.simulation_event_settings[_simulation_event_pickup].send_timeout);
+		}
+	}
 }
 
-// Tells the player of a unit that the unit has picked up a grenade.
 // @retail 0xa8950
-void simulation_event_send_pickup_grenade(long index, long definition)
+void simulation_event_send_pickup_grenade(long unit_index, long definition_index)
 {
-    if (index != NONE && definition != NONE)
-    {
-        long player = EVENT_UNIT(index)->controlling_player;
-        if (player != NONE)
-        {
-            long object = index;
-            s_player_event_data data;
-            data.type = 2;
-            data.definition = definition;
-            simulation_event_send_to_player(player, _simulation_event_pickup, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_pickup].send_timeout);
-        }
-    }
+	if (unit_index != NONE && definition_index != NONE)
+	{
+		long player = UNIT_RECORD_AT(unit_index)->controlling_player;
+		if (player != NONE)
+		{
+			long object = unit_index;
+			s_pickup_message message;
+			message.type = _unit_takes_grenade;
+			message.item_definition_index = definition_index;
+			simulation_event_send_to_player(player, _simulation_event_pickup,
+				k_single_event_object, (long)&object, sizeof(message), &message,
+				g_network_configuration.simulation_event_settings[_simulation_event_pickup].send_timeout);
+		}
+	}
 }
 
-// Tells the player of a unit that the unit has picked up equipment that acts at once.
 // @retail 0xa89c0
-void simulation_event_send_pickup_powerup(long index, long definition)
+void simulation_event_send_pickup_powerup(long unit_index, long definition_index)
 {
-    if (index != NONE && definition != NONE)
-    {
-        long player = EVENT_UNIT(index)->controlling_player;
-        if (player != NONE)
-        {
-            long object = index;
-            s_player_event_data data;
-            data.type = 3;
-            data.definition = definition;
-            simulation_event_send_to_player(player, _simulation_event_pickup, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_pickup].send_timeout);
-        }
-    }
+	if (unit_index != NONE && definition_index != NONE)
+	{
+		long player = UNIT_RECORD_AT(unit_index)->controlling_player;
+		if (player != NONE)
+		{
+			long object = unit_index;
+			s_pickup_message message;
+			message.type = _unit_takes_powerup;
+			message.item_definition_index = definition_index;
+			simulation_event_send_to_player(player, _simulation_event_pickup,
+				k_single_event_object, (long)&object, sizeof(message), &message,
+				g_network_configuration.simulation_event_settings[_simulation_event_pickup].send_timeout);
+		}
+	}
 }
 
 // Requests a weapon pickup using the modes of unit_pickup_request. Modes 3 and 5 take the weapon in
 // the first or second hand. Modes 4 and 6 swap it into that hand. The host checks the weapon set
 // revision and both inventory slots against the ones sent here.
 // @retail 0xa8f10
-void simulation_event_request_weapon_pickup(long index, long target, short value)
+void simulation_event_request_weapon_pickup(long unit_index, long weapon_index, short pickup_mode)
 {
-    struct s_pair_message
-    {
-        long data[2];
-        long objects[2];
-        s_pair_message(long source, long target, short value)
-        {
-            objects[1] = target;
-            objects[0] = source;
-            data[0] = EVENT_UNIT(source)->weapon_set;
-            data[1] = value;
-        }
-    };
-    if (simulation_unit_is_local_on_client(index, 1))
-    {
-        s_pair_message message(index, target, value);
-        simulation_event_send_excluding_player(NONE, _simulation_event_weapon_pickup, 2, (long)message.objects, sizeof(message.data), message.data, g_network_configuration.simulation_event_settings[_simulation_event_weapon_pickup].send_timeout);
-    }
+	struct s_weapon_pickup_message
+	{
+		s_weapon_pickup_payload pickup;
+		long objects[k_event_object_pair_count];
+
+		s_weapon_pickup_message(long source_unit_index, long weapon_index, short pickup_mode)
+		{
+			objects[1] = weapon_index;
+			objects[0] = source_unit_index;
+			pickup.weapon_set = UNIT_RECORD_AT(source_unit_index)->weapon_set;
+			pickup.pickup_mode = pickup_mode;
+		}
+	};
+	if (simulation_unit_is_local_on_client(unit_index, _control_fallback_gunner))
+	{
+		s_weapon_pickup_message message(unit_index, weapon_index, pickup_mode);
+		simulation_event_send_excluding_player(NONE, _simulation_event_weapon_pickup,
+			(long)NUMBEROF(message.objects), (long)message.objects, sizeof(message.pickup), &message.pickup,
+			g_network_configuration.simulation_event_settings[_simulation_event_weapon_pickup].send_timeout);
+	}
 }
 
-/* With delay_effect_only set, the permutation plays its delay effect. Otherwise it is destroyed. */
-struct s_region_event_data
+struct s_section_damage_message : s_damage_section_response_event_data
 {
-    long region;
-    long permutation;
-    long delay_effect_only;
-    s_region_event_data() { memset(&permutation, 0, 8); }
+	s_section_damage_message()
+	{
+		memset(&response_index, 0, sizeof(s_damage_section_response_event_data) - offsetof(s_damage_section_response_event_data, response_index));
+	}
 };
+CHECK_SIZE(s_section_damage_message, sizeof(s_damage_section_response_event_data));
 
 // Sends from the host that a permutation of a damage region is destroyed, or starts the delay before it.
 // @retail 0xa8360
-void simulation_event_send_section_damage(long index, long region, long permutation, long delay_effect_only)
+void simulation_event_send_section_damage(long object_index, long region_index, long permutation_index, long delay_effect_only)
 {
-    long mode = g_current_game->simulation_mode;
-    if (mode >= 4 && mode <= 5 && event_mode_sends(mode) && simulation_object_get_owned_entity(index) != NONE)
-    {
-        long object = index;
-        s_region_event_data data;
-        data.region = region;
-        data.permutation = permutation;
-        data.delay_effect_only = delay_effect_only;
-        simulation_event_send_excluding_player(NONE, _simulation_event_section_damage, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_section_damage].send_timeout);
-    }
+	long mode = g_current_game->simulation_mode;
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode) && simulation_object_get_owned_entity(object_index) != NONE)
+	{
+		long object = object_index;
+		s_section_damage_message message;
+		message.section_index = region_index;
+		message.response_index = permutation_index;
+		message.kind = delay_effect_only;
+		simulation_event_send_excluding_player(NONE, _simulation_event_section_damage,
+			k_single_event_object, (long)&object, sizeof(message), &message,
+			g_network_configuration.simulation_event_settings[_simulation_event_section_damage].send_timeout);
+	}
 }
 
-// Sends from the host that a unit leaves its seat in a vehicle.
 // @retail 0xa8b10
-void simulation_event_send_vehicle_exit(long index)
+void simulation_event_send_vehicle_exit(long unit_index)
 {
-    long mode = g_current_game->simulation_mode;
-    if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
-    {
-        s_unit_record *object = EVENT_UNIT(index);
-        long parent = object->parent_index;
-        if (parent != NONE && object->parent_seat_index != NONE)
-        {
-            long objects[2];
-            long seat;
-            objects[0] = index;
-            objects[1] = parent;
-            seat = object->parent_seat_index;
-            simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_exit, 2, (long)objects, sizeof(seat), &seat, g_network_configuration.simulation_event_settings[_simulation_event_vehicle_exit].send_timeout);
-        }
-    }
+	long mode = g_current_game->simulation_mode;
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode))
+	{
+		s_unit_record *object = UNIT_RECORD_AT(unit_index);
+		long parent = object->parent_index;
+		if (parent != NONE && object->parent_seat_index != NONE)
+		{
+			long objects[k_event_object_pair_count];
+			long seat;
+			objects[0] = unit_index;
+			objects[1] = parent;
+			seat = object->parent_seat_index;
+			simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_exit,
+				(long)NUMBEROF(objects), (long)objects, sizeof(seat), &seat,
+				g_network_configuration.simulation_event_settings[_simulation_event_vehicle_exit].send_timeout);
+		}
+	}
 }
 
-// Sends from the host that a unit boards a vehicle.
 // @retail 0xa8b90
-void __stdcall simulation_event_send_vehicle_board(long index)
+void __stdcall simulation_event_send_vehicle_board(long unit_index)
 {
-    long mode = g_current_game->simulation_mode;
-    if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
-    {
-        s_unit_record *object = EVENT_UNIT(index);
-        long parent = object->parent_index;
-        if (parent != NONE && object->parent_seat_index != NONE)
-        {
-            long objects[2];
-            long seat;
-            objects[0] = index;
-            objects[1] = parent;
-            seat = object->parent_seat_index;
-            simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_board, 2, (long)objects, sizeof(seat), &seat, g_network_configuration.simulation_event_settings[_simulation_event_vehicle_board].send_timeout);
-        }
-    }
+	long mode = g_current_game->simulation_mode;
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode))
+	{
+		s_unit_record *object = UNIT_RECORD_AT(unit_index);
+		long parent = object->parent_index;
+		if (parent != NONE && object->parent_seat_index != NONE)
+		{
+			long objects[k_event_object_pair_count];
+			long seat;
+			objects[0] = unit_index;
+			objects[1] = parent;
+			seat = object->parent_seat_index;
+			simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_board,
+				(long)NUMBEROF(objects), (long)objects, sizeof(seat), &seat,
+				g_network_configuration.simulation_event_settings[_simulation_event_vehicle_board].send_timeout);
+		}
+	}
 }
-
-struct s_direction_event_data
-{
-    short value;
-    short unknown02;
-    point3f origin;
-    vector3f direction;
-};
 
 // Tells the host the type, origin and direction of the grenade a local player lets go of.
 // @retail 0xa91c0
-void simulation_event_request_grenade_release(long index, short value, point3f const *origin, vector3f const *direction)
+void simulation_event_request_grenade_release(long unit_index, short grenade_type, point3f const *origin, vector3f const *direction)
 {
-    s_direction_event_data data;
-    long current = index;
-    if (simulation_unit_is_local_on_client(current, 1))
-    {
-        s_unit_record *object = EVENT_UNIT(current);
-        if (object->grenade_type >= 0 && object->grenade_type < 2)
-        {
-            data.value = value;
-            data.origin = *origin;
-            data.direction = *direction;
-            simulation_event_send_excluding_player(NONE, _simulation_event_grenade_release, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_grenade_release].send_timeout);
-        }
-    }
+	s_unit_grenade_release_event_data message;
+	long current_unit_index = unit_index;
+	if (simulation_unit_is_local_on_client(current_unit_index, _control_fallback_gunner))
+	{
+		s_unit_record *object = UNIT_RECORD_AT(current_unit_index);
+		if (object->grenade_type >= 0 && object->grenade_type < k_unit_grenade_type_count)
+		{
+			message.type = grenade_type;
+			message.position = *origin;
+			message.direction = *direction;
+			simulation_event_send_excluding_player(NONE, _simulation_event_grenade_release,
+				k_single_event_object, (long)&unit_index, sizeof(message), &message,
+				g_network_configuration.simulation_event_settings[_simulation_event_grenade_release].send_timeout);
+		}
+	}
 }
 
-/* The data for putting away or dropping a weapon. slot is the hand, 0 or 1. The inventory slot (selected)
-   and the tag of the weapon let the host see whether the hand still holds the same weapon. */
-struct s_slot_event_data
-{
-    short slot;
-    short selected;
-    long definition;
-};
-
-// Asks the host to let the unit of a local player put away the weapon in one hand.
 // @retail 0xa8f80
-void simulation_event_request_weapon_put_away(long index, short slot)
+void simulation_event_request_weapon_put_away(long unit_index, short hand)
 {
-    s_slot_event_data data;
-    long current = index;
-    if (simulation_unit_is_local_on_client(current, 1))
-    {
-        s_unit_record *unit = EVENT_UNIT(current);
-        short selected = EVENT_UNIT(current)->weapon_slots[slot];
-        if (selected != NONE)
-        {
-            long item = unit->weapon_object_indices[selected];
-            if (item != NONE)
-            {
-                data.selected = unit->weapon_slots[slot];
-                data.definition = EVENT_OBJECT(item)->definition_index;
-                data.slot = slot;
-                simulation_event_send_excluding_player(NONE, _simulation_event_weapon_put_away, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_weapon_put_away].send_timeout);
-            }
-        }
-    }
+	s_weapon_drop_payload message;
+	long current_unit_index = unit_index;
+	if (simulation_unit_is_local_on_client(current_unit_index, _control_fallback_gunner))
+	{
+		s_unit_record *unit = UNIT_RECORD_AT(current_unit_index);
+		short selected = UNIT_RECORD_AT(current_unit_index)->weapon_slots[hand];
+		if (selected != NONE)
+		{
+			long item = unit->weapon_object_indices[selected];
+			if (item != NONE)
+			{
+				message.inventory_slot_index = unit->weapon_slots[hand];
+				message.definition_index = OBJECT_DATUM_AT(item)->definition_index;
+				message.hand = hand;
+				simulation_event_send_excluding_player(NONE, _simulation_event_weapon_put_away,
+					k_single_event_object, (long)&unit_index, sizeof(message), &message,
+					g_network_configuration.simulation_event_settings[_simulation_event_weapon_put_away].send_timeout);
+			}
+		}
+	}
 }
 
-// Asks the host to let the unit of a local player drop the weapon in one hand.
 // @retail 0xa9030
-void simulation_event_request_weapon_drop(long index, short slot)
+void simulation_event_request_weapon_drop(long unit_index, short hand)
 {
-    s_slot_event_data data;
-    long current = index;
-    if (simulation_unit_is_local_on_client(current, 1))
-    {
-        s_unit_record *unit = EVENT_UNIT(current);
-        short selected = EVENT_UNIT(current)->weapon_slots[slot];
-        if (selected != NONE)
-        {
-            long item = unit->weapon_object_indices[selected];
-            if (item != NONE)
-            {
-                data.selected = unit->weapon_slots[slot];
-                data.definition = EVENT_OBJECT(item)->definition_index;
-                data.slot = slot;
-                simulation_event_send_excluding_player(NONE, _simulation_event_weapon_drop, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_weapon_drop].send_timeout);
-            }
-        }
-    }
+	s_weapon_drop_payload message;
+	long current_unit_index = unit_index;
+	if (simulation_unit_is_local_on_client(current_unit_index, _control_fallback_gunner))
+	{
+		s_unit_record *unit = UNIT_RECORD_AT(current_unit_index);
+		short selected = UNIT_RECORD_AT(current_unit_index)->weapon_slots[hand];
+		if (selected != NONE)
+		{
+			long item = unit->weapon_object_indices[selected];
+			if (item != NONE)
+			{
+				message.inventory_slot_index = unit->weapon_slots[hand];
+				message.definition_index = OBJECT_DATUM_AT(item)->definition_index;
+				message.hand = hand;
+				simulation_event_send_excluding_player(NONE, _simulation_event_weapon_drop,
+					k_single_event_object, (long)&unit_index, sizeof(message), &message,
+					g_network_configuration.simulation_event_settings[_simulation_event_weapon_drop].send_timeout);
+			}
+		}
+	}
 }
 
-struct s_position_event_data
+struct s_weapon_effect_message
 {
-    long value;
-    point3f position;
-    s_position_event_data() { memset(&position, 0, sizeof(position)); }
+	long kind;
+	point3f position;
+	s_weapon_effect_message()
+	{
+		memset(&position, 0, sizeof(position));
+	}
 };
 
 // Sends the position of the Assault bomb effect from the host. A value of 0 means detonation and
 // 1 means return. Only weapons of special kind 1 qualify.
 // @retail 0xa8040
-void simulation_event_send_weapon_effect(long index, long value, point3f const *position)
+void simulation_event_send_weapon_effect(long weapon_index, long effect_kind, point3f const *position)
 {
-    long mode = g_current_game->simulation_mode;
-    if (mode >= 4 && mode <= 5 && event_mode_sends(mode) &&
-        EVENT_OBJECT(index)->replication_entity_index != NONE && weapon_get_special_kind(index) == 1)
-    {
-        long object = index;
-        s_position_event_data data;
-        data.position = *position;
-        data.value = value;
-        simulation_event_send_excluding_player(NONE, _simulation_event_weapon_effect, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_weapon_effect].send_timeout);
-    }
+	long mode = g_current_game->simulation_mode;
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode) &&
+		OBJECT_DATUM_AT(weapon_index)->replication_entity_index != NONE && weapon_get_special_kind(weapon_index) == _weapon_objective_flag_or_bomb)
+	{
+		long object = weapon_index;
+		s_weapon_effect_message message;
+		message.position = *position;
+		message.kind = effect_kind;
+		simulation_event_send_excluding_player(NONE, _simulation_event_weapon_effect,
+			k_single_event_object, (long)&object, sizeof(message), &message,
+			g_network_configuration.simulation_event_settings[_simulation_event_weapon_effect].send_timeout);
+	}
 }
 
 // Tells the player of a unit how many rounds the unit has picked up. The message names the item that the
-// rounds came from (first_definition) if that is a weapon, else the weapon that they are for
-// (second_definition).
+// rounds came from (source_definition) if that is a weapon, else the weapon that they are for
+// (weapon_definition).
 // @retail 0xa88a0
-void simulation_event_send_pickup_ammunition(long index, long first_definition, long second_definition, long count)
+void simulation_event_send_pickup_ammunition(long unit_index, long source_definition, long weapon_definition, long rounds)
 {
-    if (index != NONE && first_definition != NONE && second_definition != NONE)
-    {
-        long player = EVENT_UNIT(index)->controlling_player;
-        if (player != NONE)
-        {
-            long object = index;
-            s_player_event_data data;
-            long type_mask = 1 << *(byte *)g_tag_instances[first_definition & 0xffff].bytes;
-            data.definition = (type_mask & k_object_weapon_flag) ? first_definition : second_definition;
-            data.count = count;
-            data.type = 1;
-            simulation_event_send_to_player(player, _simulation_event_pickup, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_pickup].send_timeout);
-        }
-    }
+	if (unit_index != NONE && source_definition != NONE && weapon_definition != NONE)
+	{
+		long player = UNIT_RECORD_AT(unit_index)->controlling_player;
+		if (player != NONE)
+		{
+			long object = unit_index;
+			s_pickup_message message;
+			long type_mask = 1 << ((s_object_definition *)g_tag_instances[source_definition & 0xffff].bytes)->object_type_low;
+			message.item_definition_index = (type_mask & k_object_weapon_flag) ? source_definition : weapon_definition;
+			message.rounds = rounds;
+			message.type = _unit_takes_ammunition;
+			simulation_event_send_to_player(player, _simulation_event_pickup,
+				k_single_event_object, (long)&object, sizeof(message), &message,
+				g_network_configuration.simulation_event_settings[_simulation_event_pickup].send_timeout);
+		}
+	}
 }
 
 /* The host excludes the controlling player's machine. If the unit has no controlling player of its
    own, the gunner's player is used instead. NONE means no machine is excluded. */
-PRIVATE __forceinline long event_player(long index)
+PRIVATE __forceinline long event_player(long unit_index)
 {
-    long player = NONE;
-    long mode = g_current_game->simulation_mode;
-    if (mode >= 4 && mode <= 5)
-    {
-        s_unit_record *object = EVENT_UNIT(index);
-        if ((1 << object->object_type) & k_object_unit_mask)
-        {
-            player = object->controlling_player;
-            if (player == NONE && object->gunner_index != NONE)
-                player = EVENT_UNIT(object->gunner_index)->controlling_player;
-        }
-    }
-    return player;
+	long player = NONE;
+	long mode = g_current_game->simulation_mode;
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority)
+	{
+		s_unit_record *object = UNIT_RECORD_AT(unit_index);
+		if ((1 << object->object_type) & k_object_unit_mask)
+		{
+			player = object->controlling_player;
+			if (player == NONE && object->gunner_index != NONE)
+				player = UNIT_RECORD_AT(object->gunner_index)->controlling_player;
+		}
+	}
+	return player;
 }
 
-// Sends that a unit reloads its weapon: from the host to the others, or from the client of its player.
+// The controlling client reports a reload to the host. The host forwards it to the others.
 // @retail 0xa8dd0
-void simulation_event_send_weapon_reload(long index)
+void simulation_event_send_weapon_reload(long unit_index)
 {
-    long mode = g_current_game->simulation_mode;
-    if (mode >= 4 && mode <= 5)
-    {
-        long player;
-        bool send = true;
-        if (mode != 4)
-            player = event_player(index);
-        else
-        {
-            send = simulation_unit_is_local_on_client(index, 1);
-            player = NONE;
-        }
-        if (send)
-        {
-            simulation_event_send_excluding_player(player, _simulation_event_weapon_reload, 1, (long)&index, 0, 0, g_network_configuration.simulation_event_settings[_simulation_event_weapon_reload].send_timeout);
-        }
-    }
+	long mode = g_current_game->simulation_mode;
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority)
+	{
+		long player;
+		bool send = true;
+		if (mode != _simulation_distributed_client)
+			player = event_player(unit_index);
+		else
+		{
+			send = simulation_unit_is_local_on_client(unit_index, _control_fallback_gunner);
+			player = NONE;
+		}
+		if (send)
+		{
+			simulation_event_send_excluding_player(player, _simulation_event_weapon_reload,
+				k_single_event_object, (long)&unit_index, 0, 0,
+				g_network_configuration.simulation_event_settings[_simulation_event_weapon_reload].send_timeout);
+		}
+	}
 }
-
-struct s_short_event_data
-{
-    short value;
-};
 
 // Sends that a unit starts a melee attack on a target, from the host or from the client of its player.
-// value is the kind of strike, 1 or 2.
+// strike_type is the kind of strike, 1 or 2.
 // @retail 0xa8cf0
-void __stdcall simulation_event_send_melee_start(long index, long target, long value)
+void __stdcall simulation_event_send_melee_start(long unit_index, long target_index, long strike_type)
 {
-    long mode = g_current_game->simulation_mode;
-    if (mode >= 4 && mode <= 5)
-    {
-        long player;
-        bool send = true;
-        if (mode != 4)
-            player = event_player(index);
-        else
-        {
-            send = simulation_unit_is_local_on_client(index, 1);
-            player = NONE;
-        }
-        if (send)
-        {
-            long objects[2];
-            s_short_event_data data;
-            objects[1] = target;
-            data.value = (short)value;
-            objects[0] = index;
-            simulation_event_send_excluding_player(player, _simulation_event_melee_start, 2, (long)objects, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_melee_start].send_timeout);
-        }
-    }
+	long mode = g_current_game->simulation_mode;
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority)
+	{
+		long player;
+		bool send = true;
+		if (mode != _simulation_distributed_client)
+			player = event_player(unit_index);
+		else
+		{
+			send = simulation_unit_is_local_on_client(unit_index, _control_fallback_gunner);
+			player = NONE;
+		}
+		if (send)
+		{
+			long objects[k_event_object_pair_count];
+			s_unit_action_event_data message;
+			objects[1] = target_index;
+			message.type = (short)strike_type;
+			objects[0] = unit_index;
+			simulation_event_send_excluding_player(player, _simulation_event_melee_start,
+				(long)NUMBEROF(objects), (long)objects, sizeof(message), &message,
+				g_network_configuration.simulation_event_settings[_simulation_event_melee_start].send_timeout);
+		}
+	}
 }
 
 // Sends that a unit starts to throw a grenade of its current type, from the host or from the client of its
 // player.
 // @retail 0xa8c10
-void __stdcall simulation_event_send_grenade_start(long index)
+void __stdcall simulation_event_send_grenade_start(long unit_index)
 {
-    long mode = g_current_game->simulation_mode;
-    if (mode >= 4 && mode <= 5)
-    {
-        s_unit_record *object = EVENT_UNIT(index);
-        signed char selected = object->grenade_type;
-        if (selected >= 0 && selected < 2)
-        {
-            long player;
-            bool send = true;
-            if (mode != 4)
-                player = event_player(index);
-            else
-            {
-                send = simulation_unit_is_local_on_client(index, 1);
-                player = NONE;
-            }
-            if (send)
-            {
-                s_short_event_data data;
-                data.value = object->grenade_type;
-                simulation_event_send_excluding_player(player, _simulation_event_grenade_start, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_grenade_start].send_timeout);
-            }
-        }
-    }
+	long mode = g_current_game->simulation_mode;
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority)
+	{
+		s_unit_record *object = UNIT_RECORD_AT(unit_index);
+		signed char selected = object->grenade_type;
+		if (selected >= 0 && selected < k_unit_grenade_type_count)
+		{
+			long player;
+			bool send = true;
+			if (mode != _simulation_distributed_client)
+				player = event_player(unit_index);
+			else
+			{
+				send = simulation_unit_is_local_on_client(unit_index, _control_fallback_gunner);
+				player = NONE;
+			}
+			if (send)
+			{
+				s_unit_action_event_data message;
+				message.type = object->grenade_type;
+				simulation_event_send_excluding_player(player, _simulation_event_grenade_start,
+					k_single_event_object, (long)&unit_index, sizeof(message), &message,
+					g_network_configuration.simulation_event_settings[_simulation_event_grenade_start].send_timeout);
+			}
+		}
+	}
 }
 
-struct s_object_event_data
+struct s_projectile_effect_message
 {
-    long definition;
-    point3f position;
-    vector3f forward;
-    dword flags;
-    vector3f vector;
-    short material;
-    short unknown2e;
+	long definition_index;
+	point3f position;
+	vector3f forward;
+	dword flags;
+	vector3f surface_normal;
+	short material;
+	short unknown2e;
 };
 
 // The host sends the projectile's position and direction for detonation effects. Flag 1 selects an
 // unattached detonation and 2 an attached one. Flag 4 adds the material effect with the material and
-// surface normal (vector). Flag 8 requests the detonation sound.
+// surface normal. Flag 8 requests the detonation sound.
 // @retail 0xa84e0
-void __stdcall simulation_event_send_projectile_effect(long index, short *material, vector3f const *vector, dword flags)
+void __stdcall simulation_event_send_projectile_effect(long projectile_index, short *material, vector3f const *surface_normal, dword flags)
 {
-    long mode = g_current_game->simulation_mode;
-    if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
-    {
-        s_object_common_datum *object = EVENT_OBJECT(index);
-        if (object->replication_entity_index != NONE)
-        {
-            s_object_event_data data;
-            memset(&data, 0, sizeof(data));
-            data.definition = object->definition_index;
-            object_get_world_position(index, &data.position);
-            vector3f up;
-            object_get_facing_in_world(index, &data.forward, &up);
-            data.flags = flags;
-            if (flags & 4)
-            {
-                data.material = *material;
-                data.vector = *vector;
-            }
-            simulation_event_send_excluding_player(NONE, _simulation_event_projectile_effect, 0, 0, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_projectile_effect].send_timeout);
-        }
-    }
+	long mode = g_current_game->simulation_mode;
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode))
+	{
+		s_object_common_datum *object = OBJECT_DATUM_AT(projectile_index);
+		if (object->replication_entity_index != NONE)
+		{
+			s_projectile_effect_message message;
+			memset(&message, 0, sizeof(message));
+			message.definition_index = object->definition_index;
+			object_get_world_position(projectile_index, &message.position);
+			vector3f up;
+			object_get_facing_in_world(projectile_index, &message.forward, &up);
+			message.flags = flags;
+			if (flags & k_material_effect_flag)
+			{
+				message.material = *material;
+				message.surface_normal = *surface_normal;
+			}
+			simulation_event_send_excluding_player(NONE, _simulation_event_projectile_effect, 0, 0, sizeof(message), &message,
+				g_network_configuration.simulation_event_settings[_simulation_event_projectile_effect].send_timeout);
+		}
+	}
 }
 
-struct s_attachment_event_data
+struct s_projectile_attachment_message
 {
-    bool attached;
-    byte unknown01;
-    short node;
-    point3f point;
-    s_world_location location;
-    s_attachment_event_data()
-    {
-        memset(&node, 0, 22);
-    }
+	bool attached;
+	byte unknown01;
+	short node;
+	point3f point;
+	s_world_location location;
+	s_projectile_attachment_message()
+	{
+		memset(&node, 0, sizeof(s_projectile_attachment_message) - offsetof(s_projectile_attachment_message, node));
+	}
 };
 
 // Sends from the host that a projectile sticks to an object (parent) or, for NONE, to the world, and at
 // which point. A missing location sends only the loaded structure.
 // @retail 0xa83e0
-void simulation_event_send_projectile_attached(long index, long parent, point3f const *point, short node, s_world_location const *location)
+void simulation_event_send_projectile_attached(long projectile_index, long parent_index, point3f const *point, short node, s_world_location const *location)
 {
-    long mode = g_current_game->simulation_mode;
-    if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
-    {
-        if (EVENT_OBJECT(index)->replication_entity_index != NONE)
-        {
-            long objects[2];
-            s_attachment_event_data data;
-            objects[0] = index;
-            objects[1] = parent;
-            data.node = (short)node;
-            data.point = *point;
-            data.attached = parent != NONE;
-            if (location)
-                memcpy(&data.location, location, 8);
-            else
-            {
-                data.location.leaf_index = NONE;
-                data.location.cluster_index = NONE;
-                data.location.structure_index = g_scenario_loaded_structure;
-            }
-            simulation_event_send_excluding_player(NONE, _simulation_event_projectile_attached, 2, (long)objects, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_projectile_attached].send_timeout);
-        }
-    }
+	long mode = g_current_game->simulation_mode;
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode))
+	{
+		if (OBJECT_DATUM_AT(projectile_index)->replication_entity_index != NONE)
+		{
+			long objects[k_event_object_pair_count];
+			s_projectile_attachment_message message;
+			objects[0] = projectile_index;
+			objects[1] = parent_index;
+			message.node = (short)node;
+			message.point = *point;
+			message.attached = parent_index != NONE;
+			if (location)
+				memcpy(&message.location, location, sizeof(message.location));
+			else
+			{
+				message.location.leaf_index = NONE;
+				message.location.cluster_index = NONE;
+				message.location.structure_index = g_scenario_loaded_structure;
+			}
+			simulation_event_send_excluding_player(NONE, _simulation_event_projectile_attached,
+				(long)NUMBEROF(objects), (long)objects, sizeof(message), &message,
+				g_network_configuration.simulation_event_settings[_simulation_event_projectile_attached].send_timeout);
+		}
+	}
 }
 
-/* The data of a breakable surface damage event: first is the instance or NONE, second the number of the
-   breakable surface, and third the collision surface that was hit. */
-struct s_effect_event_data
-{
-    long first;
-    long second;
-    long third;
-    long leaf_index;
-    long cluster_and_bsp;
-    bool no_direction;
-    byte unknown15[3];
-    vector3f direction;
-    point3f position;
-    long damage_definition_index;
-};
+// The damage event and the collision entry have the same prefix through direction.
+CHECK_OFFSET(s_collision_damage_entry, leaf_index, 0x1c);
+CHECK_OFFSET(s_collision_damage_entry, cluster_and_bsp, 0x20);
+CHECK_OFFSET(s_collision_damage_entry, origin, 0x30);
+CHECK_OFFSET(s_collision_damage_entry, direction, 0x3c);
 
-// The host sends the damage origin and effect from the s_damage_event at input for a broken surface.
+// The surface message carries the damage origin, which may differ from the impact point.
 // The direction is omitted only if its bytes match the zero vector or g_real_math_up3d.
 // @retail 0xa87a0
-void simulation_event_send_surface_damage(long first, long second, long third, byte const *input)
+void simulation_event_send_surface_damage(long instance_index, long intact_bit_index, long collision_surface_index, byte const *damage_event)
 {
-    long mode = g_current_game->simulation_mode;
-    if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
-    {
-        s_effect_event_data data;
-        memset((byte *)&data + 4, 0, sizeof(data) - 4);
-        vector3f zero;
-        memset(&zero, 0, sizeof(zero));
-        data.first = first;
-        data.second = second;
-        data.third = third;
-        data.damage_definition_index = *(long *)input;
-        vector3f const *direction = (vector3f const *)(input + 0x3c);
-        if (memcmp(direction, g_real_math_up3d, sizeof(*direction)) && memcmp(direction, &zero, sizeof(*direction)))
-            data.direction = *direction;
-        else
-            data.no_direction = true;
-        data.position = *(point3f const *)(input + 0x30);
-        data.leaf_index = *(long *)(input + 0x1c);
-        data.cluster_and_bsp = *(long *)(input + 0x20);
-        simulation_event_send_excluding_player(NONE, _simulation_event_surface_damage, 0, 0, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_surface_damage].send_timeout);
-    }
+	long mode = g_current_game->simulation_mode;
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode))
+	{
+		s_surface_damage_event_data message;
+		memset(&message.intact_bit_index, 0, sizeof(message) - offsetof(s_surface_damage_event_data, intact_bit_index));
+		vector3f zero;
+		memset(&zero, 0, sizeof(zero));
+		message.instance_index = instance_index;
+		message.intact_bit_index = intact_bit_index;
+		message.collision_surface_index = collision_surface_index;
+		message.damage_definition_index = ((s_collision_damage_entry const *)damage_event)->definition_index;
+		vector3f const *direction = &((s_collision_damage_entry const *)damage_event)->direction;
+		if (memcmp(direction, g_real_math_up3d, sizeof(*direction)) && memcmp(direction, &zero, sizeof(*direction)))
+			message.direction = *direction;
+		else
+			message.no_direction = true;
+		// The event stream stores this point as a vector.
+		*(point3f *)&message.position = ((s_collision_damage_entry const *)damage_event)->origin;
+		message.leaf_index = ((s_collision_damage_entry const *)damage_event)->leaf_index;
+		message.cluster_and_bsp = ((s_collision_damage_entry const *)damage_event)->cluster_and_bsp;
+		simulation_event_send_excluding_player(NONE, _simulation_event_surface_damage, 0, 0, sizeof(message), &message,
+			g_network_configuration.simulation_event_settings[_simulation_event_surface_damage].send_timeout);
+	}
 }
 
-struct s_damage_event_data
-{
-    long definition;
-    long unknown04;
-    short player;
-    bool has_direction;
-    byte unknown0b;
-    vector3f direction;
-    real scale;
-    real feedback_scale;
-    dword flags;
-    real shield_damage;
-    real body_damage;
-    short reaction_animation_index;
-    short hit_node_index;
-    long reaction_type;
-    byte damage_kind;
-    byte unknown35[3];
-};
-
-/* Limits a value to a range. */
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* For a living unit, body or shield damage alone can trigger an aftermath event. */
-struct s_unit_state_bit_view
-{
-    byte unknown000[0x10a];
-    word unknown0 : 2;
-    word body_depleted : 1;
-    word unknown3 : 13;
-};
-
-// The host reports hits on units and type 11 objects with an owned entity when push strength exceeds
-// 0.0001. Units also qualify for positive body or shield damage while the body is not depleted, or
-// when the attacker and controller are distinct players. Damage amounts and scales are clamped.
+// A strong impulse can move a unit or a crate. A living unit also reports damage without an
+// impulse, and hits between distinct players can qualify even without damage.
 // @retail 0xa80f0
-void simulation_event_send_damage_aftermath(long index, s_damage_report const *report)
+void simulation_event_send_damage_aftermath(long object_index, s_damage_report const *report)
 {
-    long mode = g_current_game->simulation_mode;
-    if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
-    {
-        s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[index & 0xffff];
-        s_unit_record *object = (s_unit_record *)header->object;
-        long definition_index = report->definition_index;
-        s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-        s_damage_definition *damage_effect_tag = (s_damage_definition *)g_tag_instances[definition_index & 0xffff].bytes;
-        long type = header->type;
-        long mask = 1 << type;
-        long player = NONE;
-        if (mask & k_object_unit_mask)
-            player = object->controlling_player;
-        if ((mask & k_object_unit_mask) || ((1u << type) & k_object_crate_flag))
-        {
-            real strength = damage_effect_tag->impulse * definition->acceleration_scale;
-            bool send = strength > 0.0001f;
-            if (!send && (mask & k_object_unit_mask) && !TEST_FIELD_BIT(((s_unit_state_bit_view *)object)->body_depleted))
-                send = report->body_damage > 0.0f || report->shield_damage > 0.0f;
-            if (!send)
-                send = player != NONE && report->owner.player_index != NONE && report->owner.player_index != player;
-            if (send && simulation_object_get_owned_entity(index) != NONE)
-            {
-                long objects[2];
-                objects[0] = index;
-                long other = report->owner.object_index;
-                objects[1] = other != NONE && object_try_get(other, (dword)NONE) ? other : NONE;
-                s_damage_event_data data;
-                memset(&data, 0, sizeof(data));
-                data.definition = definition_index;
-                data.player = report->owner.player_index_low;
-                data.direction = report->direction;
-                if (vector3f_normalize_get_length(&data.direction) > 0.0001f)
-                    data.has_direction = true;
-                data.scale = PIN(report->scale, 0.0f, 2.0f);
-                data.feedback_scale = PIN(report->feedback_scale, 0.0f, 2.0f);
-                data.flags = report->flags;
-                data.reaction_type = report->reaction_type;
-                data.body_damage = PIN(report->body_damage, 0.0f, 9.0f);
-                data.shield_damage = PIN(report->shield_damage, 0.0f, 3.0f);
-                data.reaction_animation_index = report->reaction_animation_index_low;
-                data.hit_node_index = report->hit_node_index;
-                data.damage_kind = report->damage_kind;
-                simulation_event_send_excluding_player(NONE, _simulation_event_damage_aftermath, 2, (long)objects, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_damage_aftermath].send_timeout);
-            }
-        }
-    }
+	long mode = g_current_game->simulation_mode;
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode))
+	{
+		s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+		s_unit_record *object = (s_unit_record *)header->object;
+		long definition_index = report->definition_index;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		s_damage_definition *damage_effect_tag = (s_damage_definition *)g_tag_instances[definition_index & 0xffff].bytes;
+		long type = header->type;
+		long mask = 1 << type;
+		long player = NONE;
+		if (mask & k_object_unit_mask)
+			player = object->controlling_player;
+		if ((mask & k_object_unit_mask) || ((1u << type) & k_object_crate_flag))
+		{
+			real strength = damage_effect_tag->impulse * definition->acceleration_scale;
+			bool send = strength > k_minimum_damage_impulse;
+			if (!send && (mask & k_object_unit_mask) && !TEST_FIELD_BIT(object->body_depleted))
+				send = report->body_damage > 0.0f || report->shield_damage > 0.0f;
+			if (!send)
+				send = player != NONE && report->owner.player_index != NONE && report->owner.player_index != player;
+			if (send && simulation_object_get_owned_entity(object_index) != NONE)
+			{
+				long objects[k_event_object_pair_count];
+				objects[0] = object_index;
+				long attacker_object_index = report->owner.object_index;
+				objects[1] = attacker_object_index != NONE && object_try_get(attacker_object_index, k_object_all_bits_mask) ?
+					attacker_object_index : NONE;
+				s_damage_aftermath_event_data message;
+				memset(&message, 0, sizeof(message));
+				message.damage_definition_index = definition_index;
+				message.attacker_slot_index = report->owner.player_index_low;
+				message.direction = report->direction;
+				if (vector3f_normalize_get_length(&message.direction) > k_minimum_damage_direction_length)
+					message.has_direction = true;
+				message.damage_scale = PIN(report->scale, 0.0f, k_damage_scale_limit);
+				message.player_effect_scale = PIN(report->feedback_scale, 0.0f, k_damage_scale_limit);
+				message.flags = report->flags;
+				message.reaction_type = report->reaction_type;
+				message.body_damage = PIN(report->body_damage, 0.0f, k_body_damage_limit);
+				message.shield_damage = PIN(report->shield_damage, 0.0f, k_shield_damage_limit);
+				message.reaction_animation_index = report->reaction_animation_index_low;
+				message.hit_node_index = report->hit_node_index;
+				message.damage_kind_and_modifier = report->damage_kind;
+				simulation_event_send_excluding_player(NONE, _simulation_event_damage_aftermath,
+					(long)NUMBEROF(objects), (long)objects, sizeof(message), &message,
+					g_network_configuration.simulation_event_settings[_simulation_event_damage_aftermath].send_timeout);
+			}
+		}
+	}
 }

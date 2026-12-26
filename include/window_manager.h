@@ -31,7 +31,7 @@ c_window_channel *__fastcall window_manager_get_channel_window(long channel, lon
 /* Tells whether any window has a screen or one coming. */
 bool __fastcall window_manager_has_any_screen();
 
-/* When channel 4 has a current or pending screen, starts closing the current screens in channels 4 and 3. */
+/* When the online menu has a current or pending screen, starts closing it and the submenus. */
 void __fastcall window_manager_online_menu_close();
 
 /* Shows the dialog for a logon status (online_task_get_logon_status), unless it shows already, and leaves
@@ -41,15 +41,15 @@ void __fastcall dialog_show_online_logon_error(long error, bool keep);
 /* Copies the selected online player record to the caller if a destination is supplied. */
 void __fastcall window_manager_get_target_player(s_target_player_selection *selection);
 
-/* Returns the window's focus, which can be null. Channels 0, 2 and 4 require index 4. */
+/* Returns the window's focus, which can be null. The channels with only a shared window require its index. */
 c_ui_screen *__fastcall window_manager_get_focused_widget(long channel, long index);
 
-/* Goes back in a window of channel 2, 3 or 5: channel 5 returns to the previous screen of its history, the
+/* Goes back in a menu, a submenu or the keyboard: a menu returns to the previous screen of its history, the
    others close their screen. */
 void __fastcall window_manager_go_back(long channel, long index);
 
-/* Goes back in channel 5 to the screen with the requested ID, if the window's history holds it; only then the
-   result is true. In channels 2 and 3 it closes the current screen. */
+/* Goes back in a menu to the screen with the requested ID, if the window's history holds it; only then the
+   result is true. In a submenu and in the keyboard it closes the current screen. */
 bool __fastcall window_manager_return_to_screen(long channel, long index, long screen_id);
 
 /* Tells whether the current interface has a definition for a screen ID. */
@@ -68,10 +68,10 @@ void __fastcall window_manager_close_screen(long channel, long index, long scree
 const char *__fastcall window_manager_get_target_gamertag(s_target_player_selection *selection);
 
 /* Copies the cached clan and membership details for the selected player. */
-void __fastcall window_manager_get_target_clan(s_target_clan_words *a, s_target_clan_member_words *b);
+void __fastcall window_manager_get_target_clan(s_target_clan_words *clan, s_target_clan_member_words *membership);
 
 /* Stores or clears the player record of the user controlling the online menu. */
-void __fastcall window_manager_set_menu_user(s_menu_user_words *value);
+void __fastcall window_manager_set_menu_user(s_menu_user_words *user);
 
 /* Saves the edited variant, then clears its index and working copy. Bit 21 of a file index marks a
    built-in file, which is never written. */
@@ -102,7 +102,7 @@ void __fastcall profile_edit_delete();
 void __fastcall window_manager_set_hopper_index(long hopper_index);
 
 /* Clamps the selected campaign difficulty to the range from zero to three and stores it. */
-void __fastcall window_manager_set_campaign_difficulty(long value);
+void __fastcall window_manager_set_campaign_difficulty(long difficulty);
 
 /* Returns the selected campaign map entry by campaign and map ID, or null if none is found. */
 s_campaign_path_entry *__fastcall window_manager_get_campaign_map();
@@ -113,12 +113,14 @@ char *__fastcall window_manager_campaign_map_name();
 /* Ends the edit and clears the working copy even if no profile is saved. */
 void __fastcall profile_edit_end();
 
-/* Leaves both sessions and ends the online logon. The online task screens of channel 1 (0xb6) forget the
+/* Leaves both sessions and ends the online logon. The online task screens in the dialogs' channel forget the
    tasks they wait for. */
 void __fastcall window_manager_sign_out();
 
+/* Opens the screen that waits for an online task, for one controller, or for all if the index names none.
+   finished and cancelled are the screen's callbacks (online_task_screen_callback). */
 void __fastcall online_task_screen_open(
-	long controller_index, long task_index, long callback, long value, long context);
+	long controller_index, long task_index, long finished, long cancelled, long callback_argument);
 
 /* What becomes of the clan details of the player selected before. */
 enum e_target_player_clan
@@ -199,7 +201,8 @@ void __stdcall saved_game_delete_and_reindex(long index);
    the windows. */
 void __stdcall window_manager_update(real elapsed);
 
-/* Draws the windows of a controller, or the shared ones for index 4, from channel 5 up to channel 0. */
+/* Draws the windows of a controller, or with k_window_channel_shared_window (screen_widgets.h) the shared ones, from the
+   menus up to the priority dialog. */
 void __fastcall window_manager_render(long index, long fallback_index, c_render_window *window);
 
 /* Sets the shell mode from the scenario's type and prepares the windows for a new map. In the main menu it

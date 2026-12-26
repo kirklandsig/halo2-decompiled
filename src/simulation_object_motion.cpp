@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* How an object takes over a position, axes and velocities that came over the network, in the way that
-   simulation_object_choose_correction chose: put there at once, or steered there by its velocities. */
+// Apply a network correction immediately or steer toward it through physics.
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 #include "object_datum.h"
 #include "globals.h"
 #include "simulation_object_motion.h"
@@ -11,60 +11,39 @@
 #include "object_queries.h"
 #include "simulation_player_control_encoding.h"
 #include "object_velocity_change.h"
-#include "simulation_entity_create.h"
-#include "havok_world.h"
-#include "impacts.h"
+#include "simulation_object_correction_choice.h"
+#include "object_kinds.h"
+
+// Keep the original byte addressing for the separate reads of the object's pose.
+#define OBJECT_HEADER_BYTES(index) (g_object_headers->data + ((index) & 0xffff) * (long)sizeof(s_object_header_datum))
+#define OBJECT_BYTES(index) (*(byte **)(OBJECT_HEADER_BYTES(index) + (long)offsetof(s_object_header_datum, object)))
+
+enum { _motion_from_controlling_player = 2 };
+
+#define k_linear_change_squared 0.06f
+#define k_angular_change_squared 0.01f
+#define k_smoothing_distance_squared 1.0f
 
 void simulation_object_move_at_once(long index, point3f const *position, vector3f const *forward,
 	vector3f const *up, vector3f const *linear, vector3f const *angular);
 
-class c_part;
-struct s_physics_transformed_sphere;
-struct s_physics_capsule_element;
-struct s_part_table
-{
-	byte unknown00[0x20];
-	long pair_a_count;
-	s_physics_transformed_sphere *pairs_a;
-	long single_count;
-	s_physics_capsule_element *singles;
-	long pair_b_count;
-	s_physics_transformed_sphere *pairs_b;
-	void construct_shapes();
-	c_part *get_shape(long index);
-};
-
-class c_z_shape_view
-{
-public:
-	virtual void v0() = 0;
-	virtual void v1() = 0;
-	virtual void v2() = 0;
-	virtual void v3() = 0;
-	virtual void v4() = 0;
-	virtual long v5() = 0;
-};
-
-#include "counted_reference_objects.h"
-
-// A selection of 0 leaves the object alone, 1 moves it at once and 2 steers it using supplied velocities.
-// Steering skips free-moving bipeds and uses the current values for missing inputs. In mode 2 (motion from
-// the player's machine), squared velocity differences must exceed 0.06 for linear or 0.01 for angular motion.
+// Steering needs at least one velocity. A freely moving biped keeps its own motion.
 // @retail 0xaa260
 void simulation_object_correct_motion(long selection, long object_index, vector3f const *linear, long mode,
 	point3f const *position, vector3f const *forward, vector3f const *up, vector3f const *angular)
 {
 	switch (selection)
 	{
-	case 1:
+	case _correction_move_at_once:
 		simulation_object_move_at_once(object_index, position, forward, up, linear, angular);
 		break;
-	case 2:
+	case _correction_steer:
 		{
 			bool change_linear = linear != NULL;
 			bool change_angular = angular != NULL;
 			if (!biped_is_moving_freely(object_index) && (change_linear || change_angular))
 			{
+				// Fill gaps in the target pose and velocities from the current object.
 				transform4x3f current;
 				object_compute_world_transform(object_index, &current);
 				point3f steering_target = position ? *position : current.position;
@@ -72,16 +51,19 @@ void simulation_object_correct_motion(long selection, long object_index, vector3
 				vector3f target_vertical_axis = up ? *up : current.up;
 				vector3f desired_linear, desired_angular;
 				object_root_read_velocities(object_index, &desired_linear, &desired_angular);
+
+				// Ignore small velocity changes reported by the controlling player.
 				if (change_linear)
 				{
 					vector3f difference;
 					difference.i = linear->i - desired_linear.i;
 					difference.j = linear->j - desired_linear.j;
 					difference.k = linear->k - desired_linear.k;
-					if (mode == 2 && !(difference.j * difference.j +
-						(difference.i * difference.i + difference.k * difference.k) > 0.06f))
+					if (mode == _motion_from_controlling_player && !(difference.j * difference.j +
+						(difference.i * difference.i + difference.k * difference.k) > k_linear_change_squared))
 						change_linear = false;
-					else desired_linear = *linear;
+					else
+						desired_linear = *linear;
 				}
 				if (change_angular)
 				{
@@ -89,11 +71,14 @@ void simulation_object_correct_motion(long selection, long object_index, vector3
 					difference.i = angular->i - desired_angular.i;
 					difference.j = angular->j - desired_angular.j;
 					difference.k = angular->k - desired_angular.k;
-					if (mode == 2 && !(difference.k * difference.k + difference.j * difference.j +
-						difference.i * difference.i > 0.01f))
+					if (mode == _motion_from_controlling_player && !(difference.k * difference.k + difference.j * difference.j +
+						difference.i * difference.i > k_angular_change_squared))
 						change_angular = false;
-					else desired_angular = *angular;
+					else
+						desired_angular = *angular;
 				}
+
+				// Steer with both velocities, then apply only the changes that passed the tests.
 				vector3f adjusted_linear, adjusted_angular;
 				object_steer_towards_placement(object_index, &steering_target, &target_heading, &target_vertical_axis,
 					&desired_linear, &desired_angular, &adjusted_linear, &adjusted_angular);
@@ -114,36 +99,41 @@ void simulation_object_correct_motion(long selection, long object_index, vector3
 // Without a position, both axes and an active entity with smoothing data suffice to start smoothing a turn.
 // @retail 0xaab40
 void simulation_object_move_at_once(long object_index, point3f const *position, vector3f const *forward,
-    vector3f const *up, vector3f const *linear, vector3f const *angular)
+	vector3f const *up, vector3f const *linear, vector3f const *angular)
 {
-    bool update = true;
-    s_object_common_datum *object = (s_object_common_datum *)(*(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8));
-    if (position)
-    {
-        bool type_zero = g_object_headers->data[(object_index & 0xffff) * 12 + 3] == 0;
-        vector3f delta;
-        vector3d_from_points3d(&object->position, position, &delta);
-        bool moved = (real)(delta.j * delta.j) + (real)(delta.k * delta.k) +
-            (real)(delta.i * delta.i) > 1.0f;
-        bool parent = object->parent_index != NONE;
-        bool flag = simulation_unit_is_local_on_client(object_index, false);
-        update = !moved && !parent && !flag && type_zero;
-    }
-    vehicle_discount_correction(object_index, position, linear);
-    if (update)
-    {
-        if (position)
-        {
-            byte *current = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
-            simulation_object_smooth_from_position(object_index, (vector3f *)(current + 0x64));
-        }
-        if (forward && up)
-        {
-            byte *current = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
-            simulation_object_smooth_from_orientation(object_index, (vector3f *)(current + 0x70), (vector3f *)(current + 0x7c));
-        }
-    }
-    else simulation_object_clear_smoothing(object_index);
-    object_set_position_and_axes(object_index, position, forward, up, NULL, false);
-    object_change_velocities_and_wake(object_index, linear, angular);
+	bool smooth = true;
+	s_object_common_datum *object = (s_object_common_datum *)OBJECT_BYTES(object_index);
+	if (position)
+	{
+		bool is_biped = g_object_headers->data[(object_index & 0xffff) * (long)sizeof(s_object_header_datum) +
+			(long)offsetof(s_object_header_datum, type)] == _object_kind_biped;
+		vector3f delta;
+		vector3d_from_points3d(&object->position, position, &delta);
+		bool beyond_smoothing_distance = (real)(delta.j * delta.j) + (real)(delta.k * delta.k) +
+			(real)(delta.i * delta.i) > k_smoothing_distance_squared;
+		bool has_parent = object->parent_index != NONE;
+		bool locally_controlled = simulation_unit_is_local_on_client(object_index, false);
+		smooth = !beyond_smoothing_distance && !has_parent && !locally_controlled && is_biped;
+	}
+	vehicle_discount_correction(object_index, position, linear);
+	if (smooth)
+	{
+		if (position)
+		{
+			byte *current = OBJECT_BYTES(object_index);
+			simulation_object_smooth_from_position(object_index,
+				(vector3f *)(current + (long)offsetof(s_object_common_datum, position)));
+		}
+		if (forward && up)
+		{
+			byte *current = OBJECT_BYTES(object_index);
+			simulation_object_smooth_from_orientation(object_index,
+				(vector3f *)(current + (long)offsetof(s_object_common_datum, forward)),
+				(vector3f *)(current + (long)offsetof(s_object_common_datum, up)));
+		}
+	}
+	else
+		simulation_object_clear_smoothing(object_index);
+	object_set_position_and_axes(object_index, position, forward, up, NULL, false);
+	object_change_velocities_and_wake(object_index, linear, angular);
 }

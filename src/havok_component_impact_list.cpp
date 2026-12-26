@@ -13,18 +13,20 @@
 #include "havok_component_impacts.h"
 #include "vehicle_contact_impacts.h"
 
+#define k_datum_index_mask 0xffff
+
 /* Each record in g_impact_arrays lists the impacts of one component. */
 struct s_havok_component_impacts
 {
 	short salt;
 	short count;
-	long impact_indices[15];
+	long impact_indices[MAXIMUM_IMPACTS_PER_COMPONENT];
 };
 
-// A vehicle supplies its friction point in type and a missing shape clears both parts of the key.
+// A vehicle supplies its friction point in friction_point_index and a missing shape clears both parts of the key.
 // @retail 0x2055f0
 inline void impact_data_set(
-	s_impact_data *data,
+	s_impact_data *impact_data,
 	bool unknown00,
 	long component_a,
 	long rigid_body_index_a,
@@ -34,28 +36,28 @@ inline void impact_data_set(
 	c_surface_material_index material_b,
 	point3f const *position,
 	vector3f const *normal,
-	long type,
+	long friction_point_index,
 	s_physics_model_shape_key const *shape)
 {
-	data->unknown00 = unknown00;
-	data->component_a = component_a;
-	data->rigid_body_index_a = rigid_body_index_a;
-	data->material_a = material_a;
-	data->component_b = component_b;
-	data->rigid_body_index_b = rigid_body_index_b;
-	data->material_b = material_b;
-	data->position = *position;
-	data->normal = *normal;
-	data->type = type;
-	data->is_shared_sound = false;
+	impact_data->unknown00 = unknown00;
+	impact_data->component_a = component_a;
+	impact_data->rigid_body_index_a = rigid_body_index_a;
+	impact_data->material_a = material_a;
+	impact_data->component_b = component_b;
+	impact_data->rigid_body_index_b = rigid_body_index_b;
+	impact_data->material_b = material_b;
+	impact_data->position = *position;
+	impact_data->normal = *normal;
+	impact_data->type = friction_point_index;
+	impact_data->is_shared_sound = false;
 	if (!shape)
 	{
-		data->shape.type = NONE;
-		data->shape.index = NONE;
+		impact_data->shape.type = NONE;
+		impact_data->shape.index = NONE;
 	}
 	else
 	{
-		data->shape = *shape;
+		impact_data->shape = *shape;
 	}
 }
 
@@ -66,41 +68,45 @@ void havok_component_impact_add(
 	s_havok_component *component,
 	long impact_index)
 {
-	s_havok_component_impacts *impacts;
+	s_havok_component_impacts *impact_list;
 
 	if (component->impact_list_index == NONE)
 	{
-		long impacts_index = record_pool_allocate(g_impact_arrays);
+		long new_list_index = record_pool_allocate(g_impact_arrays);
 
-		((s_havok_component_impacts *)g_impact_arrays->data)[impacts_index & 0xffff].count = 0;
-		component->impact_list_index = impacts_index;
+		((s_havok_component_impacts *)g_impact_arrays->data)[new_list_index & k_datum_index_mask].count = 0;
+		component->impact_list_index = new_list_index;
 	}
-	impacts = &((s_havok_component_impacts *)g_impact_arrays->data)[component->impact_list_index & 0xffff];
-	impacts->impact_indices[impacts->count] = impact_index;
-	impacts->count++;
+	impact_list = &((s_havok_component_impacts *)g_impact_arrays->data)[component->impact_list_index & k_datum_index_mask];
+	impact_list->impact_indices[impact_list->count] = impact_index;
+	impact_list->count++;
 }
 
 // Drops one reference from each active impact for the vehicle's friction point unless preserve
 // is set for a shared sound. The first two lines match the original's code.
 // @retail 0x2079f0
-void vehicle_release_contact_impacts(long const *object_index, long type, bool preserve)
+void vehicle_release_contact_impacts(long const *object_index, long friction_point_index, bool preserve)
 {
-	(void)&type;
+	(void)&friction_point_index;
 	(void)&preserve;
-	s_impact_object_view *object = ((s_impact_object_header *)g_object_headers->data)[*object_index & 0xffff].object;
+	s_impact_object_view *object = ((s_impact_object_header *)g_object_headers->data)[*object_index & k_datum_index_mask].object;
 	s_havok_component *component = havok_component_get(object->component_index);
 	if (!preserve)
 	{
-		for (long i = 0; ; i++)
+		for (long list_slot = 0; ; list_slot++)
 		{
 			long index = component->impact_list_index;
 			long count = havok_impact_list_count(index);
-			if (i >= count)
+			if (list_slot >= count)
+			{
 				break;
-			long impact_index = ((s_havok_component_impacts *)g_impact_arrays->data)[index & 0xffff].impact_indices[i];
-			s_component_impact_view *impact = &((s_component_impact_view *)g_impacts->data)[impact_index & 0xffff];
-			if (impact->count > 0 && impact->type == type)
+			}
+			long impact_index = ((s_havok_component_impacts *)g_impact_arrays->data)[index & k_datum_index_mask].impact_indices[list_slot];
+			s_component_impact_view *impact = &((s_component_impact_view *)g_impacts->data)[impact_index & k_datum_index_mask];
+			if (impact->count > 0 && impact->type == friction_point_index)
+			{
 				impact_release(impact_index, (s_impact *)impact);
+			}
 		}
 	}
 }

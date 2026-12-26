@@ -21,9 +21,9 @@ class c_havok_collision_filter_bases : public c_havok_referenced_query_filter, p
 // Destroys the bases of the filter, the last one first. The filter itself has nothing to clean up.
 // havok_default_filter_destroy calls this and frees the memory if bit 0 of its flags is set.
 // @retail 0x30d280
-void __fastcall havok_collision_filter_destroy_bases(c_havok_collision_filter_bases *object)
+void __fastcall havok_collision_filter_destroy_bases(c_havok_collision_filter_bases *filter)
 {
-	static_cast<c_havok_child_ray_filter *>(object)->c_havok_child_ray_filter::~c_havok_child_ray_filter();
-	static_cast<c_havok_child_collision_filter *>(object)->c_havok_child_collision_filter::~c_havok_child_collision_filter();
-	static_cast<c_reference_object *>(object)->c_reference_object::~c_reference_object();
+	static_cast<c_havok_child_ray_filter *>(filter)->c_havok_child_ray_filter::~c_havok_child_ray_filter();
+	static_cast<c_havok_child_collision_filter *>(filter)->c_havok_child_collision_filter::~c_havok_child_collision_filter();
+	static_cast<c_reference_object *>(filter)->c_reference_object::~c_reference_object();
 }

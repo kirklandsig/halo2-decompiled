@@ -22,23 +22,22 @@ struct s_havok_component_contact_view;
 class c_havok_impact_shape_view
 {
 public:
-    virtual void havok_impact_shape_destroy() = 0;
-    virtual void havok_impact_shape_get_name() = 0;
-    virtual void havok_impact_shape_set_name() = 0;
-    virtual void havok_impact_shape_get_descriptor() = 0;
-    virtual void add_referenced_object() = 0;
-    virtual long havok_impact_get_shape_type() = 0;
-    byte field_4[0xc];
-    long surface_index;
-    byte field_14[6];
-    char surface_flags;
+	virtual void havok_impact_shape_destroy() = 0;
+	virtual void havok_impact_shape_get_name() = 0;
+	virtual void havok_impact_shape_set_name() = 0;
+	virtual void havok_impact_shape_get_descriptor() = 0;
+	virtual void add_referenced_object() = 0;
+	virtual long havok_impact_get_shape_type() = 0;
+	byte field_4[0xc];
+	long surface_index;
+	byte field_14[6];
+	char surface_flags;
 };
 
-// Properties 0x2001 and 0x2002 identify the component and the rigid body within it.
 PRIVATE __forceinline void havok_entity_get_body_indices(hkEntity *entity, long *component_index, long *rigid_body_index)
 {
-    *component_index = havok_entity_property_get(entity, 0x2001);
-    *rigid_body_index = havok_entity_property_get(entity, 0x2002);
+	*component_index = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
+	*rigid_body_index = havok_entity_property_get(entity, HAVOK_PROPERTY_RIGID_BODY_INDEX);
 }
 
 // Returns the contact index in own_body's component or NONE. The component must track contacts

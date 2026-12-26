@@ -22,23 +22,23 @@ struct s_variant_region_choices
 	byte unknown00[8];
 	long permutation_count;
 	s_model_variant_permutation *permutations;
-	short region_value;
+	short transparent_sort_level;  /* 0 to 15 */
 	byte unknown12[2];
 };
 CHECK_SIZE(s_variant_region_choices, 0x14);
 CHECK_OFFSET(s_variant_region_choices, permutation_count, 0x8);
 CHECK_OFFSET(s_variant_region_choices, permutations, 0xc);
-CHECK_OFFSET(s_variant_region_choices, region_value, 0x10);
+CHECK_OFFSET(s_variant_region_choices, transparent_sort_level, 0x10);
 
 struct s_model_variant_child
 {
-	long name; // Marker on the parent.
+	long parent_marker_name;
 	long child_marker_name;
 	byte unknown08[4];
 	long child_tag_index;
 };
 CHECK_SIZE(s_model_variant_child, 0x10);
-CHECK_OFFSET(s_model_variant_child, name, 0x0);
+CHECK_OFFSET(s_model_variant_child, parent_marker_name, 0x0);
 CHECK_OFFSET(s_model_variant_child, child_marker_name, 4);
 CHECK_OFFSET(s_model_variant_child, child_tag_index, 0xc);
 
@@ -51,7 +51,10 @@ struct s_model_variant
 	s_variant_region_choices *regions;
 	long child_count;
 	s_model_variant_child *children;
-	byte unknown24[0x38 - 0x24];
+	byte unknown24[0x2c - 0x24];
+	long playback_label;
+	byte unknown30[4];
+	long dialogue_tag_index;
 };
 CHECK_SIZE(s_model_variant, 0x38);
 CHECK_OFFSET(s_model_variant, name, 0x0);
@@ -59,6 +62,8 @@ CHECK_OFFSET(s_model_variant, region_indices, 0x4);
 CHECK_OFFSET(s_model_variant, regions, 0x18);
 CHECK_OFFSET(s_model_variant, child_count, 0x1c);
 CHECK_OFFSET(s_model_variant, children, 0x20);
+CHECK_OFFSET(s_model_variant, playback_label, 0x2c);
+CHECK_OFFSET(s_model_variant, dialogue_tag_index, 0x34);
 
 /* The first entry of the model damage block. */
 struct s_model_damage_materials_view
@@ -132,7 +137,8 @@ CHECK_OFFSET(s_model_target, lock_on_flags, 0x14);
 
 struct s_model_permutation_mapping
 {
-	byte unknown00[5];
+	long name;
+	byte unknown04;
 	signed char collision_index;
 	signed char physics_index;
 	byte unknown07;
@@ -143,20 +149,22 @@ CHECK_OFFSET(s_model_permutation_mapping, physics_index, 0x6);
 
 struct s_model_region_mapping
 {
-	byte unknown00[4];
+	long name;
 	signed char collision_index;
 	union
 	{
 		signed char physics_index;
 		char physics_region_index;
 	};
-	byte unknown06[6];
+	byte unknown06[2];
+	long permutation_count;
 	s_model_permutation_mapping *permutations;
 };
 CHECK_SIZE(s_model_region_mapping, 0x10);
 CHECK_OFFSET(s_model_region_mapping, collision_index, 0x4);
 CHECK_OFFSET(s_model_region_mapping, physics_index, 0x5);
 CHECK_OFFSET(s_model_region_mapping, physics_region_index, 0x5);
+CHECK_OFFSET(s_model_region_mapping, permutation_count, 0x8);
 CHECK_OFFSET(s_model_region_mapping, permutations, 0xc);
 
 struct s_model_tag_view
@@ -187,9 +195,11 @@ struct s_model_tag_view
 	};
 	long node_count;
 	s_model_node_name_view *nodes;
-	byte unknown80[0x9c - 0x80];
+	byte unknown80[0x90 - 0x80];
+	long dialogue_tag_index;
+	byte unknown94[0x9c - 0x94];
 	dword camouflage_flags;
-	byte unknowna0[4];
+	long playback_label;
 	dword deferred_node_mask[8];
 	dword deferred_section_mask[8];
 	byte unknowne4[0xf4 - 0xe4];
@@ -214,7 +224,9 @@ CHECK_OFFSET(s_model_tag_view, regions, 0x74);
 CHECK_OFFSET(s_model_tag_view, region_mappings, 0x74);
 CHECK_OFFSET(s_model_tag_view, node_count, 0x78);
 CHECK_OFFSET(s_model_tag_view, nodes, 0x7c);
+CHECK_OFFSET(s_model_tag_view, dialogue_tag_index, 0x90);
 CHECK_OFFSET(s_model_tag_view, camouflage_flags, 0x9c);
+CHECK_OFFSET(s_model_tag_view, playback_label, 0xa0);
 CHECK_OFFSET(s_model_tag_view, deferred_node_mask, 0xa4);
 CHECK_OFFSET(s_model_tag_view, deferred_section_mask, 0xc4);
 CHECK_OFFSET(s_model_tag_view, function_overlay_material, 0xf4);

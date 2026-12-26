@@ -2,7 +2,6 @@
 /* Finds an image of a bitmap tag, by its index or by a frame of one of the tag's sequences. */
 
 #include "bitmap_sequences.h"
-#include "base_definitions.h"
 #include "globals.h"
 #include "bitmap_tag_lookups.h"
 
@@ -20,8 +19,8 @@ struct s_bitmap_element *bitmap_tag_get_bitmap(long group_index, short bitmap_in
 }
 
 // A missing tag gives NONE and a tag without sequences gives image 0. Nonnegative sequence indices wrap.
-// A run of whole images takes priority and wraps the frame index. Otherwise the frame table is indexed
-// without a bounds check. If the sequence yields no image, the frame index itself is used.
+// A run of whole images takes priority over sprites. Only the run wraps the frame index.
+// If neither yields an image, the frame index itself selects the bitmap.
 // @retail 0x137590
 long bitmap_tag_get_sequence_bitmap_index(long group_index, short frame_index, short sequence_index)
 {

@@ -5,24 +5,24 @@
 #include "base_definitions.h"
 #include "map_tags_and_load_progress.h"
 
-#define PIN(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
+#define k_cache_tag_memory_base_address 0x80061000
 
 // Returns the tag data size in bytes, or zero when no map is loaded.
 PRIVATE inline long cache_file_get_loaded_size()
 {
-    if (cache_file_globals.loaded)
-        return cache_file_globals.header.tag_memory_size;
-    return 0;
+	if (cache_file_globals.loaded)
+		return cache_file_globals.header.tag_memory_size;
+	return 0;
 }
 
 // The address range includes both 0x80061000 and the address just past the tag data.
 // With no map loaded, only the base address passes. The clamp repeats the size lookup above
 // the upper bound to match the original's code.
 // @retail 0x279740
-bool __cdecl havok_object_is_cache_resident(long value)
+bool __cdecl havok_object_is_cache_resident(long address)
 {
-    long bounded = value < (long)0x80061000 ? (long)0x80061000 :
-        value > (long)0x80061000 + cache_file_get_loaded_size() ?
-        (long)0x80061000 + cache_file_get_loaded_size() : value;
-    return bounded == value;
+	long bounded = address < (long)k_cache_tag_memory_base_address ? (long)k_cache_tag_memory_base_address :
+		address > (long)k_cache_tag_memory_base_address + cache_file_get_loaded_size() ?
+		(long)k_cache_tag_memory_base_address + cache_file_get_loaded_size() : address;
+	return bounded == address;
 }

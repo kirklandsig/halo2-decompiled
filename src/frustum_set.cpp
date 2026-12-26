@@ -1,52 +1,41 @@
 // @flags /O2 /arch:SSE /Gr
-/* The test of a sphere against the view frustums that the visibility search found
-   (s_visible_cluster_collection in camera_observer_motion.cpp). A section is a visible cluster there, and
-   each camera is a group. */
+// Each visible cluster has a separate run of view volumes for each camera.
 
-#include "base_definitions.h"
-#include "real_math_types.h"
 #include "frustum_set.h"
 #include "frustum_sphere_test.h"
+#include "visible_clusters.h"
+#include "layout_checks.h"
 
-/* Each camera has a count and a starting index for the frustums through which it sees this section. */
-struct s_frustum_section_ranges
-{
-	short unknown0;
-	short counts[6];
-	short first_indices[6];
-};
-
-/* The sections follow at 0xa6e, the frustums, of 0x108 bytes each, at 0x1974. */
-struct s_frustum_set_view
-{
-	short group_count;
-	byte unknown2[0x1974 - 2];
-};
+enum { _frustum_sphere_contained = 2 };
 
 // Returns true if any frustum for this visible cluster passes the sphere test. contained means the sphere
 // lies strictly inside the sides and far plane of a passing frustum. It may cross the near plane.
 // @retail 0x165010
-bool frustum_set_test_sphere(s_frustum_set_view const *set, long section_index, point3f const *center, real radius, bool *contained)
+bool frustum_set_test_sphere(
+	s_frustum_set_view const *set, long section_index, point3f const *center, real radius, bool *contained)
 {
 	bool result = false;
-	s_frustum_section_ranges const *section = (s_frustum_section_ranges const *)((byte const *)set + 0xa6e) + section_index;
-	long group;
+	// Byte addressing keeps the original indexing of both arrays.
+	s_visible_cluster_volumes const *cluster = (s_visible_cluster_volumes const *)((byte const *)set +
+		(long)offsetof(s_visible_cluster_collection, clusters)) + section_index;
+	long camera_index;
 
 	*contained = false;
-	for (group = 0; group < set->group_count; group++)
+	for (camera_index = 0; camera_index < ((s_visible_cluster_collection const *)set)->camera_count; camera_index++)
 	{
-		long i;
+		long volume;
 
-		for (i = 0; i < section->counts[group] && !*contained; i++)
+		for (volume = 0; volume < cluster->counts[camera_index] && !*contained; volume++)
 		{
-			long frustum_index = section->first_indices[group] + i;
-			s_sphere_frustum const *frustum = (s_sphere_frustum const *)((byte const *)set + 0x1974 + frustum_index * 0x108);
+			long frustum_index = cluster->heads[camera_index] + volume;
+			s_sphere_frustum const *frustum = (s_sphere_frustum const *)((byte const *)set +
+				(long)offsetof(s_visible_cluster_collection, volumes) + frustum_index * (long)sizeof(s_view_volume));
 			long classification = frustum_classify_sphere(frustum, center, radius);
 
 			if (classification)
 			{
 				result = true;
-				*contained = classification == 2;
+				*contained = classification == _frustum_sphere_contained;
 			}
 		}
 	}

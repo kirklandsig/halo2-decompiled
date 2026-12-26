@@ -138,4 +138,34 @@ enum e_collision_query_flags
 	k_collision_object_types_mask = (1 << k_collision_skip_children_bit) - k_collision_biped_flag
 };
 
+/* What a query hit: s_collision_test_result.type */
+enum e_collision_hit
+{
+	_collision_hit_nothing = 0,
+	_collision_hit_level = 1,
+	_collision_hit_fog_plane = 2,
+	_collision_hit_instance = 3,  /* of the level's geometry */
+	_collision_hit_object = 4,
+};
+
+/* The flags of a surface of a collision mesh, as far as the code tells them apart */
+enum
+{
+	_surface_breakable_bit = 3,
+	_surface_moves_things_bit = 5,
+
+	k_surface_two_sided_flag = 1,
+	k_surface_breakable_flag = 1 << _surface_breakable_bit,
+	k_surface_moves_things_flag = 1 << _surface_moves_things_bit,  /* what lies on it */
+	k_surface_without_decals_mask = 0x2b,  /* these and 2 */
+};
+
+/* The places in s_collision_test_result.bsp_surface_reference */
+enum
+{
+	_bsp_link_to_leaf = 0,
+	_bsp_link_to_surface = 1,
+	_bsp_link_to_plane = 2,
+};
+
 #endif

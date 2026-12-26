@@ -10,10 +10,10 @@
 // @retail 0x235276
 bool c_window_channel::window_channel_has_user(long user_index)
 {
-	c_ui_screen *screen = focus;
+	c_ui_screen *focused_widget = focus;
 	bool result = false;
-	if (screen)
-		result = ((1 << user_index) & (short)screen->user_flags) != 0;
+	if (focused_widget)
+		result = ((1 << user_index) & (short)focused_widget->user_flags) != 0;
 	return result;
 }
 
@@ -21,12 +21,12 @@ bool c_window_channel::window_channel_has_user(long user_index)
 // @retail 0x235294
 bool c_window_channel::window_channel_is_controller_required(long controller)
 {
-	c_ui_screen *screen = focus;
+	c_ui_screen *focused_widget = focus;
 	bool result = false;
-	if (screen)
+	if (focused_widget)
 	{
-		short mask = screen->user_flags;
-		if (mask != NONE && ((1 << controller) & mask))
+		short user_mask = focused_widget->user_flags;
+		if (user_mask != NONE && ((1 << controller) & user_mask))
 			result = true;
 		else
 			result = false;

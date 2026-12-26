@@ -80,7 +80,6 @@ enum
 	_probe_around_target = 2
 };
 
-#define k_hazard_prediction_seconds 1.5f
 #define k_hazard_distance_margin 10.0f
 #define k_vehicle_hazard_minimum_speed 0.2f
 #define k_vehicle_hazard_entry_speed_squared 1.0f

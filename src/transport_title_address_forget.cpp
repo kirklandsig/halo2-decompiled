@@ -1,10 +1,8 @@
 // @flags /O2 /Gr /GL-
-// The transport layer's shutdown and reset function for the console's own network address.
+// Shutdown and reset leave the address bytes in place. The next update queries them again.
 #include "transport_and_player_cache.h"
-#include "base_definitions.h"
 #include "transport_title_address_forget.h"
 
-// Marks the console's own address as unknown, so that transport_title_address_update looks it up again.
 // @retail 0x7a9a0
 void __stdcall transport_title_address_forget(long unused)
 {

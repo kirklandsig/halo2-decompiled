@@ -2,9 +2,6 @@
 /* The session manager handles queued join requests once per update. It then runs the
    current state and any states it enters until no further work is pending. */
 
-#include "base_definitions.h"
-#include <xtl.h>
-#include "session_states.h"
 #include "party_and_match_sessions.h"
 #include "session_state_machine.h"
 #include "session_client_requests.h"
@@ -21,10 +18,10 @@ void session_owner_update(s_session_owner_view *owner)
 		{
 			owner->state_change_pending = false;
 
-			long data_size = owner->data_size;
-			void *data = data_size > 0 ? owner->data : NULL;
+			long transition_size = owner->data_size;
+			void *transition_data = transition_size > 0 ? owner->data : NULL;
 			long next = owner->requested_state;
-			long current = owner->mode;
+			long current = owner->state;
 
 			owner->is_changing_state = true;
 			// A request for the current state clears the pending flag but skips both callbacks.
@@ -34,8 +31,8 @@ void session_owner_update(s_session_owner_view *owner)
 				c_session_state *to = owner->states[next];
 
 				from->leave((long)to);
-				owner->mode = next;
-				to->enter((long)from, data_size, (long)data);
+				owner->state = next;
+				to->enter((long)from, transition_size, (long)transition_data);
 			}
 			owner->is_changing_state = false;
 		}
@@ -43,7 +40,7 @@ void session_owner_update(s_session_owner_view *owner)
 		{
 			owner->is_updating_state = true;
 
-			bool busy = owner->states[owner->mode]->update();
+			bool busy = owner->states[owner->state]->update();
 
 			owner->is_updating_state = false;
 			if (!busy && !owner->state_change_pending)

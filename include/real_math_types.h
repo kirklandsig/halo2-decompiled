@@ -6,6 +6,9 @@
 
 #include <math.h>
 
+/* the largest real */
+#define k_real_max 3.4028234663852886e+38f
+
 union point3f
 {
 	real n[3];

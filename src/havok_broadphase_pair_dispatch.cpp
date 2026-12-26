@@ -7,8 +7,8 @@
 // takes.
 inline bool havok_broadphase_can_add_pair(c_havok_broadphase_pair_filter *filter, s_havok_stack_pair_entry const *pair)
 {
-	void const *first = pair->first ? (char const *)pair->first - 0x10 : 0;
-	void const *second = pair->second ? (char const *)pair->second - 0x10 : 0;
+	void const *first = pair->first ? (char const *)pair->first - (long)sizeof(s_havok_collidable_shape_header) : 0;
+	void const *second = pair->second ? (char const *)pair->second - (long)sizeof(s_havok_collidable_shape_header) : 0;
 	return filter->accept(first, second).value;
 }
 
@@ -21,16 +21,16 @@ inline c_havok_broadphase_pair_listener *havok_broadphase_get_pair_listener(c_ha
 
 // Tells the listener of each pair that the pair has begun (slot_1) or ended (slot_2). Both lists must be in
 // the order that havok_broadphase_prepare_pair_list gives them. A pair that is in both lists is passed over.
-// The parameter listener is the filter that a new pair must pass; a pair that ends is not tested.
+// A new pair must pass the filter; a pair that ends is not tested.
 // @retail 0x3728c0
 void c_havok_overlap_dispatcher::havok_broadphase_dispatch_pair_changes(s_havok_stack_pair_entry const *added, long added_count,
-	s_havok_stack_pair_entry const *removed, long removed_count, c_havok_pair_filter_interface *listener)
+	s_havok_stack_pair_entry const *removed, long removed_count, c_havok_pair_filter_interface *pair_filter)
 {
 	s_havok_stack_pair_entry const *added_pair = added;
 	s_havok_stack_pair_entry const *added_end = added + added_count;
 	s_havok_stack_pair_entry const *removed_pair = removed;
 	s_havok_stack_pair_entry const *removed_end = removed + removed_count;
-	c_havok_broadphase_pair_filter *filter = (c_havok_broadphase_pair_filter *)listener;
+	c_havok_broadphase_pair_filter *filter = (c_havok_broadphase_pair_filter *)pair_filter;
 	s_havok_pair_key_order less;
 	while (added_pair != added_end && removed_pair != removed_end)
 	{
@@ -71,14 +71,17 @@ void __cdecl havok_broadphase_sort_pair_range(s_havok_stack_pair_entry *pairs, l
 	__declspec(align(16)) s_havok_stack_pair_entry pivot = pairs[(first + last) >> 1];
 	do
 	{
-		while (less(pairs[left], pivot)) ++left;
-		while (less(pivot, pairs[right])) --right;
-		if (right < left) break;
+		while (less(pairs[left], pivot))
+			++left;
+		while (less(pivot, pairs[right]))
+			--right;
+		if (right < left)
+			break;
 		if (right != left)
 		{
-			s_havok_stack_pair_entry temporary = pairs[right];
+			s_havok_stack_pair_entry swapped_pair = pairs[right];
 			pairs[right] = pairs[left];
-			pairs[left] = temporary;
+			pairs[left] = swapped_pair;
 		}
 		--right;
 		++left;
@@ -106,9 +109,9 @@ void __cdecl havok_broadphase_prepare_pair_list(s_havok_stack_pair_entry *pairs,
 		{
 			if (((s_havok_broadphase_endpoint *)pairs[i].first)->key > ((s_havok_broadphase_endpoint *)pairs[i].second)->key)
 			{
-				long temporary = pairs[i].first;
+				long first_endpoint = pairs[i].first;
 				pairs[i].first = pairs[i].second;
-				pairs[i].second = temporary;
+				pairs[i].second = first_endpoint;
 			}
 		}
 		havok_broadphase_sort_pairs(pairs, count, s_havok_pair_key_order());

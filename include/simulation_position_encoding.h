@@ -25,7 +25,7 @@ void __fastcall simulation_write_position(
 void __fastcall simulation_read_position(s_bitstream *stream, real *position, long bits);
 
 /* Tells whether two positions in the world differ by at most one unit on each axis when quantized. */
-byte __fastcall simulation_positions_close(long bits, real const *a, real const *b);
+byte __fastcall simulation_positions_close(long bits, real const *first, real const *second);
 
 /* Writes a position relative to a point that the reader knows; each axis is limited to -10 to 10. */
 void __fastcall simulation_write_relative_position(s_bitstream *stream, long bits, real const *position);

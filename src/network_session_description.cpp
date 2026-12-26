@@ -12,6 +12,25 @@
 #include "utf8_string.h"
 #include "network_session_codecs.h"
 #include "bitstream_reading_and_writing.h"
+#include "network_session_messages.h"
+#include "session_states.h"
+#include "game_loop.h"
+
+/* How many bits the description uses for a value, besides those of network_session_messages.h and
+   network_session_description.h. The host
+   packs and the search unpacks with the same widths. */
+enum
+{
+	k_session_kind_bits = 2,
+	k_description_lobby_mode_bits = 3,
+	k_manager_state_bits = 4,
+	k_clock_kind_bits = 2,
+	k_description_team_bits = 5,           /* a team plus one */
+	k_session_team_mask_bits = k_session_description_maximum_teams,
+	k_optional_data_bits = 96,
+
+	k_description_name_bytes = 32          /* a name in UTF-8, always sent whole */
+};
 
 /* Each public or private slot count has its own limit of 16. The check does not add them together. */
 // @retail 0x7b880
@@ -25,28 +44,28 @@ bool session_description_valid(const s_session_description *description)
 	{
 		return false;
 	}
-	if (description->protocol < 0 || description->protocol >= 5)
+	if (description->protocol < 0 || description->protocol >= k_network_session_protocol + 1)
 	{
 		return false;
 	}
-	if (description->build != -1 && (description->build <= 0 || description->build > 0xfffe))
+	if (description->build != NONE && (description->build <= 0 || description->build > k_session_description_maximum_build))
 	{
 		return false;
 	}
 	/* The original repeats the upper bound check on build, leaving compatible_build without one. */
-	if (description->compatible_build != -1 && (description->compatible_build <= 0 || description->build > 0xfffe))
+	if (description->compatible_build != NONE && (description->compatible_build <= 0 || description->build > k_session_description_maximum_build))
 	{
 		return false;
 	}
-	if (description->type < 0 || description->type >= 3)
+	if (description->network_type < 0 || description->network_type >= k_network_session_type_count)
 	{
 		return false;
 	}
-	if (description->local < 0 || description->local >= 3)
+	if (description->session_kind < 0 || description->session_kind >= k_network_session_kind_count)
 	{
 		return false;
 	}
-	if (description->mode < 0 || description->mode >= 3)
+	if (description->privacy < 0 || description->privacy >= k_network_session_privacy_count)
 	{
 		return false;
 	}
@@ -66,19 +85,19 @@ bool session_description_valid(const s_session_description *description)
 	{
 		return false;
 	}
-	if (description->variant < 0 || description->variant >= 5)
+	if (description->lobby_mode < 0 || description->lobby_mode >= k_session_description_lobby_mode_limit)
 	{
 		return false;
 	}
-	if (description->state < 0 || description->state >= 10)
+	if (description->state < 0 || description->state >= k_session_manager_state_count)
 	{
 		return false;
 	}
-	if (description->scoring_kind < 0 || description->scoring_kind >= 3)
+	if (description->clock_kind < 0 || description->clock_kind >= k_session_clock_kind_count)
 	{
 		return false;
 	}
-	if (description->score_limit < 0)
+	if (description->clock_seconds < 0)
 	{
 		return false;
 	}
@@ -86,11 +105,11 @@ bool session_description_valid(const s_session_description *description)
 	{
 		return false;
 	}
-	if (description->team_mask & 0xffffff00)
+	if (description->team_mask & ~(dword)((1 << k_session_description_maximum_teams) - 1))
 	{
 		return false;
 	}
-	if (description->option != -1 && (description->option < 0 || description->option >= 4))
+	if (description->difficulty != NONE && (description->difficulty < 0 || description->difficulty >= _game_difficulty_legendary + 1))
 	{
 		return false;
 	}
@@ -105,74 +124,76 @@ bool session_description_valid(const s_session_description *description)
 bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 {
 	s_session_description *description = (s_session_description *)session;
-	description->version = (word)bitstream_read_number(stream, 8);
-	description->unlisted = (short)bitstream_read_number(stream, 2);
-	description->protocol = bitstream_read_number(stream, 3);
-	description->build = bitstream_read_number(stream, 16) - 1;
-	description->compatible_build = bitstream_read_number(stream, 16) - 1;
-	description->type = (short)bitstream_read_number(stream, 2);
-	description->local = (short)bitstream_read_number(stream, 2);
-	description->mode = (short)bitstream_read_number(stream, 2);
-	char name[32];
-	bitstream_read_buffer(stream, name, 256);
-	utf8_string_to_utf16_string(name, (word *)description->name, 32);
-	bitstream_read_buffer(stream, &description->session_id, 64);
-	bitstream_read_buffer(stream, &description->key, 128);
-	bitstream_read_buffer(stream, &description->host_address, 288);
-	description->public_open = (short)bitstream_read_number(stream, 5);
-	description->private_open = (short)bitstream_read_number(stream, 5);
-	description->public_used = (short)bitstream_read_number(stream, 5);
-	description->private_used = (short)bitstream_read_number(stream, 5);
-	description->variant = (short)bitstream_read_number(stream, 3);
-	description->state = (short)bitstream_read_number(stream, 4);
-	description->game_type = bitstream_read_number(stream, 4);
-	description->map = bitstream_read_number(stream, 32);
-	description->option = bitstream_read_number(stream, 3) - 1;
-	description->map_variant = bitstream_read_number(stream, 32);
+	description->version = (word)bitstream_read_number(stream, k_description_version_bits);
+	description->unlisted = (short)bitstream_read_number(stream, k_description_unlisted_bits);
+	description->protocol = bitstream_read_number(stream, k_description_protocol_bits);
+	description->build = bitstream_read_number(stream, k_description_build_bits) - 1;
+	description->compatible_build = bitstream_read_number(stream, k_description_build_bits) - 1;
+	description->network_type = (short)bitstream_read_number(stream, k_network_type_bits);
+	description->session_kind = (short)bitstream_read_number(stream, k_session_kind_bits);
+	description->privacy = (short)bitstream_read_number(stream, k_privacy_bits);
+	char name[k_description_name_bytes];
+	bitstream_read_buffer(stream, name, k_description_name_bytes * 8);
+	utf8_string_to_utf16_string(name, (word *)description->name, k_session_description_name_length);
+	bitstream_read_buffer(stream, &description->session_id, k_session_id_bits);
+	bitstream_read_buffer(stream, &description->key, k_session_key_bits);
+	bitstream_read_buffer(stream, &description->host_address, k_member_identity_bits);
+	description->public_open = (short)bitstream_read_number(stream, k_session_count_bits);
+	description->private_open = (short)bitstream_read_number(stream, k_session_count_bits);
+	description->public_used = (short)bitstream_read_number(stream, k_session_count_bits);
+	description->private_used = (short)bitstream_read_number(stream, k_session_count_bits);
+	description->lobby_mode = (short)bitstream_read_number(stream, k_description_lobby_mode_bits);
+	description->state = (short)bitstream_read_number(stream, k_manager_state_bits);
+	description->engine_type = bitstream_read_number(stream, k_engine_type_bits);
+	description->campaign_id = bitstream_read_number(stream, k_long_bits);
+	description->difficulty = bitstream_read_number(stream, k_difficulty_bits) - 1;
+	description->map_id = bitstream_read_number(stream, k_long_bits);
 	description->teams = bitstream_read_flag(stream);
-	description->scoring_kind = bitstream_read_number(stream, 2);
-	description->score_limit = bitstream_read_number(stream, 32);
-	description->player_count = (short)bitstream_read_number(stream, 5);
+	description->clock_kind = bitstream_read_number(stream, k_clock_kind_bits);
+	description->clock_seconds = bitstream_read_number(stream, k_long_bits);
+	description->player_count = (short)bitstream_read_number(stream, k_session_count_bits);
 	bool valid = description->player_count >= 0 && description->player_count <= k_session_description_maximum_players;
-	long count = bitstream_read_number(stream, 5);
+	long count = bitstream_read_number(stream, k_session_count_bits);
 	valid = valid && count >= description->player_count && count <= k_session_description_maximum_players;
-	if (count < description->player_count) count = description->player_count;
-	else if (count > k_session_description_maximum_players) count = k_session_description_maximum_players;
+	if (count < description->player_count)
+		count = description->player_count;
+	else if (count > k_session_description_maximum_players)
+		count = k_session_description_maximum_players;
 	for (long i = 0; valid && i < count; i++)
 	{
 		s_session_player_identifier identifier;
-		char name_buffer[32];
+		char name_buffer[k_description_name_bytes];
 		s_player_appearance appearance;
-		bitstream_read_buffer(stream, &identifier, 96);
-		bitstream_read_buffer(stream, name_buffer, 256);
-		long score = bitstream_read_number(stream, 32);
-		long team = bitstream_read_number(stream, 5);
+		bitstream_read_buffer(stream, &identifier, k_user_id_bits);
+		bitstream_read_buffer(stream, name_buffer, k_description_name_bytes * 8);
+		long score = bitstream_read_number(stream, k_long_bits);
+		long team = bitstream_read_number(stream, k_description_team_bits);
 		player_appearance_decode(stream, &appearance);
 		if (i < description->player_count)
 		{
 			description->player_id_list[i] = identifier;
-			utf8_string_to_utf16_string(name_buffer, (word *)description->player_names[i], 32);
+			utf8_string_to_utf16_string(name_buffer, (word *)description->player_names[i], k_session_description_name_length);
 			description->player_scores[i] = score;
 			description->player_teams[i] = (short)(team - 1);
 			description->player_appearances[i] = appearance;
 		}
 	}
-	description->team_mask = bitstream_read_number(stream, 8);
-	dword sent_mask = bitstream_read_number(stream, 8);
+	description->team_mask = bitstream_read_number(stream, k_session_team_mask_bits);
+	dword sent_mask = bitstream_read_number(stream, k_session_team_mask_bits);
 	for (long team = 0; team < k_session_description_maximum_teams; team++)
 	{
 		if (sent_mask & (1 << team))
 		{
-			long score = bitstream_read_number(stream, 32);
+			long score = bitstream_read_number(stream, k_long_bits);
 			if (description->team_mask & (1 << team))
 				description->team_scores[team] = score;
 		}
 	}
 	description->optional_data_present = stream_read_bit(stream);
 	if (description->optional_data_present)
-		bitstream_read_buffer(stream, description->optional_data, 96);
+		bitstream_read_buffer(stream, description->optional_data, k_optional_data_bits);
 	else
-		memset(description->optional_data, 0, 12);
+		memset(description->optional_data, 0, sizeof(description->optional_data));
 	if (valid && !stream_overflowed(stream) && session_description_valid(description))
 		return true;
 	return false;
@@ -184,46 +205,52 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 void __stdcall session_description_encode(s_bitstream *stream, void *session)
 {
 	const s_session_description *description = (const s_session_description *)session;
-	char name[32];
+	char name[k_description_name_bytes];
 #if GAME_BUILD
 	/* All 32 bytes are sent, to anybody on the network who looks for games. The original leaves behind the end of
 	   the name what the stack held, on a PC now and then addresses of the program. */
 	memset(name, 0, sizeof(name));
 #endif
-	utf16_string_to_utf8_string((const word *)description->name, name, 32);
-	stream_write_checked(stream, description->version, 8);
-	stream_write_checked(stream, description->unlisted, 2);
-	stream_write_checked(stream, description->protocol, 3);
-	stream_write_checked(stream, description->build + 1, 16);
-	stream_write_checked(stream, description->compatible_build + 1, 16);
-	stream_write_checked(stream, description->type, 2);
-	stream_write_checked(stream, description->local, 2);
-	stream_write_checked(stream, description->mode, 2);
-	bitstream_write_buffer(stream, name, 256);
-	bitstream_write_buffer(stream, &description->session_id, 64);
-	bitstream_write_buffer(stream, &description->key, 128);
-	bitstream_write_buffer(stream, &description->host_address, 288);
-	stream_write_checked(stream, description->public_open, 5);
-	stream_write_checked(stream, description->private_open, 5);
-	stream_write_checked(stream, description->public_used, 5);
-	stream_write_checked(stream, description->private_used, 5);
-	stream_write_checked(stream, description->variant, 3);
-	stream_write_checked(stream, description->state, 4);
-	stream_write_checked(stream, description->game_type, 4);
-	bitstream_write_number(stream, description->map, 32);
-	stream_write_checked(stream, description->option + 1, 3);
-	bitstream_write_number(stream, description->map_variant, 32);
+	utf16_string_to_utf8_string((const word *)description->name, name, sizeof(name));
+
+	/* Which kind of session it is, and how to reach it. */
+	stream_write_checked(stream, description->version, k_description_version_bits);
+	stream_write_checked(stream, description->unlisted, k_description_unlisted_bits);
+	stream_write_checked(stream, description->protocol, k_description_protocol_bits);
+	stream_write_checked(stream, description->build + 1, k_description_build_bits);
+	stream_write_checked(stream, description->compatible_build + 1, k_description_build_bits);
+	stream_write_checked(stream, description->network_type, k_network_type_bits);
+	stream_write_checked(stream, description->session_kind, k_session_kind_bits);
+	stream_write_checked(stream, description->privacy, k_privacy_bits);
+	bitstream_write_buffer(stream, name, k_description_name_bytes * 8);
+	bitstream_write_buffer(stream, &description->session_id, k_session_id_bits);
+	bitstream_write_buffer(stream, &description->key, k_session_key_bits);
+	bitstream_write_buffer(stream, &description->host_address, k_member_identity_bits);
+
+	/* Its room for players, and what it plays. */
+	stream_write_checked(stream, description->public_open, k_session_count_bits);
+	stream_write_checked(stream, description->private_open, k_session_count_bits);
+	stream_write_checked(stream, description->public_used, k_session_count_bits);
+	stream_write_checked(stream, description->private_used, k_session_count_bits);
+	stream_write_checked(stream, description->lobby_mode, k_description_lobby_mode_bits);
+	stream_write_checked(stream, description->state, k_manager_state_bits);
+	stream_write_checked(stream, description->engine_type, k_engine_type_bits);
+	bitstream_write_number(stream, description->campaign_id, k_long_bits);
+	stream_write_checked(stream, description->difficulty + 1, k_difficulty_bits);
+	bitstream_write_number(stream, description->map_id, k_long_bits);
 	stream_write_bit(stream, description->teams);
-	stream_write_checked(stream, description->scoring_kind, 2);
-	bitstream_write_number(stream, description->score_limit, 32);
-	stream_write_checked(stream, description->player_count, 5);
+	stream_write_checked(stream, description->clock_kind, k_clock_kind_bits);
+	bitstream_write_number(stream, description->clock_seconds, k_long_bits);
+
+	/* The players. */
+	stream_write_checked(stream, description->player_count, k_session_count_bits);
 	long count = description->player_count;
-	stream_write_checked(stream, count, 5);
+	stream_write_checked(stream, count, k_session_count_bits);
 	for (long i = 0; i < count; i++)
 	{
 		s_session_player_identifier identifier;
 		s_player_appearance appearance;
-		char name_buffer[32];
+		char name_buffer[k_description_name_bytes];
 		long score = 0;
 		short team = NONE;
 		if (i < description->player_count)
@@ -234,7 +261,7 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 #else
 			memcpy(name_buffer, description->player_names[i], sizeof(name_buffer));
 #endif
-			utf16_string_to_utf8_string((const word *)description->player_names[i], name_buffer, 32);
+			utf16_string_to_utf8_string((const word *)description->player_names[i], name_buffer, sizeof(name_buffer));
 			score = description->player_scores[i];
 			team = description->player_teams[i];
 			appearance = description->player_appearances[i];
@@ -245,23 +272,29 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 			memset(name_buffer, 0, sizeof(name_buffer));
 			memset(&appearance, 0, sizeof(appearance));
 		}
-		bitstream_write_buffer(stream, &identifier, 96);
-		bitstream_write_buffer(stream, name_buffer, 256);
-		bitstream_write_number(stream, score, 32);
-		stream_write_checked(stream, team + 1, 5);
+		bitstream_write_buffer(stream, &identifier, k_user_id_bits);
+		bitstream_write_buffer(stream, name_buffer, k_description_name_bytes * 8);
+		bitstream_write_number(stream, score, k_long_bits);
+		stream_write_checked(stream, team + 1, k_description_team_bits);
 		player_appearance_encode(stream, &appearance);
 	}
-	stream_write_checked(stream, description->team_mask, 8);
+
+	/* The teams with their scores. */
+	stream_write_checked(stream, description->team_mask, k_session_team_mask_bits);
 	dword sent_mask = description->team_mask;
-	stream_write_checked(stream, sent_mask, 8);
+	stream_write_checked(stream, sent_mask, k_session_team_mask_bits);
 	for (long team = 0; team < k_session_description_maximum_teams; team++)
 	{
 		dword score = 0;
-		if (description->team_mask & (1 << team)) score = description->team_scores[team];
-		if (sent_mask & (1 << team)) bitstream_write_number(stream, score, 32);
+		if (description->team_mask & (1 << team))
+			score = description->team_scores[team];
+		if (sent_mask & (1 << team))
+			bitstream_write_number(stream, score, k_long_bits);
 	}
+
 	stream_write_bit(stream, description->optional_data_present);
-	if (description->optional_data_present) bitstream_write_buffer(stream, description->optional_data, 96);
+	if (description->optional_data_present)
+		bitstream_write_buffer(stream, description->optional_data, k_optional_data_bits);
 }
 
 /* A probe reply supplies a byte count. The description can end partway through its last byte. */

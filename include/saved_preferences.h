@@ -87,17 +87,17 @@ void __fastcall global_preferences_get_profile_index(long *profile_index, long c
 void __fastcall global_preferences_set_game_variant_name(wchar_t const *name);
 
 /* Remembers the index of the playlist chosen last, unless it is -1. */
-void __fastcall global_preferences_set_playlist(long value);
+void __fastcall global_preferences_set_playlist(long hopper_index);
 
 /* Remembers the difficulty chosen for the solo campaign, kept between easy and legendary. */
-void __fastcall global_preferences_set_solo_difficulty(long value);
+void __fastcall global_preferences_set_solo_difficulty(long difficulty);
 
-void __fastcall global_preferences_get_solo_difficulty(long *value);
+void __fastcall global_preferences_get_solo_difficulty(long *difficulty);
 
 /* Remembers the campaign difficulty chosen in the lobby, kept between easy and legendary. */
-void __fastcall global_preferences_set_lobby_difficulty(long value);
+void __fastcall global_preferences_set_lobby_difficulty(long difficulty);
 
-void __fastcall global_preferences_get_lobby_difficulty(long *value);
+void __fastcall global_preferences_get_lobby_difficulty(long *difficulty);
 
 /* A short read, a version mismatch or a bad signature restores defaults. If the file opened, the game
    tries to save those defaults and queues a resize to one preferences record. */

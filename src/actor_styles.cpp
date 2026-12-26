@@ -6,32 +6,10 @@
 #include "data_array.h"
 #include "slot_handler.h"
 #include "actor_styles.h"
+#include "command_scripts.h"
+#include "tag_links.h"
 
-/* Each order can name an entry in the scenario's style table. */
-struct s_scenario_style_entry
-{
-	long unknown0;
-	long tag_index;
-};
-
-struct s_scenario_styles_view
-{
-	byte unknown000[0x150];
-	long style_count;
-	s_scenario_style_entry *styles;
-	byte unknown158[0x244 - 0x158];
-	byte *order_data;
-};
-
-/* A command script can override the squad's style. */
-struct s_command_script_style_view
-{
-	byte unknown00[0x86];
-	bool has_style_override;
-	byte unknown87;
-	long style_tag_index;
-	byte unknown8c[0xd4 - 0x8c];
-};
+enum { _style_weapon_range_block = 9 };
 
 // Returns the style named by the order, or NULL.
 // @retail 0x2729b0
@@ -42,10 +20,10 @@ void *scenario_order_get_style(s_scenario_order_style *order)
 
 	if (style_index >= 0)
 	{
-		s_scenario_styles_view *scenario = (s_scenario_styles_view *)g_scenario;
+		s_loaded_scenario *scenario = g_scenario;
 		if (style_index < scenario->style_count)
 		{
-			s_scenario_style_entry *style = &scenario->styles[style_index];
+			s_tag_reference *style = &((s_tag_reference *)scenario->styles)[style_index];
 			if (style->tag_index != NONE)
 				result = g_tag_instances[style->tag_index & 0xffff].bytes;
 		}
@@ -64,7 +42,7 @@ void *actor_get_style(long actor_index)
 
 	if (actor->first_command_script_index != NONE)
 	{
-		s_command_script_style_view *script = (s_command_script_style_view *)(g_command_scripts->data + (actor->first_command_script_index & 0xffff) * sizeof(s_command_script_style_view));
+		s_command_script *script = command_script_get(actor->first_command_script_index);
 		if (script->has_style_override)
 		{
 			result = g_tag_instances[script->style_tag_index & 0xffff].bytes;
@@ -79,7 +57,8 @@ void *actor_get_style(long actor_index)
 		short order_index = *(volatile short *)&squad->order_index;
 		if (order_index != NONE)
 		{
-			s_scenario_order_style *order = (s_scenario_order_style *)(((s_scenario_styles_view *)g_scenario)->order_data + order_index * 0x7c);
+			s_scenario_order_style *order = (s_scenario_order_style *)(g_scenario->order_data +
+				order_index * (long)sizeof(s_scenario_order_style));
 			if (order)
 				return scenario_order_get_style(order);
 		}
@@ -101,12 +80,12 @@ short actor_get_style_default_index(long actor_index)
 	return result;
 }
 
-// Selects the weapon range pair. Indices 1 and 2 select alternate ranges and all others use the base pair.
+// Positive overrides count from one. The default already counts from zero.
 // @retail 0x272ad0
 short ai_style_weapon_range_index(s_ai_style const *style)
 {
-	if (style->block_indices[9] <= 0)
+	if (style->block_indices[_style_weapon_range_block] <= 0)
 		return style->default_index;
 
-	return style->block_indices[9] - 1;
+	return style->block_indices[_style_weapon_range_block] - 1;
 }

@@ -69,7 +69,7 @@ long havok_component_find_node_body(
 	long maximum_node_index)
 {
 	long best_node_index = NONE;
-	long best_node = NONE;
+	long best_body_index = NONE;
 
 	if (maximum_node_index != NONE)
 	{
@@ -77,24 +77,24 @@ long havok_component_find_node_body(
 		s_object_definition_data *definition = (s_object_definition_data *)g_tag_instances[object->definition_index & 0xFFFF].data;
 		s_model_data *model = (s_model_data *)g_tag_instances[definition->model_index & 0xFFFF].data;
 		s_surface_physics_model_view *physics_model = (s_surface_physics_model_view *)g_tag_instances[model->physics_model_index & 0xFFFF].data;
-		s_manager_entry *entry = &((s_manager_entry *)g_havok_components->data)[object->manager_index & 0xFFFF];
+		s_manager_entry *component = &((s_manager_entry *)g_havok_components->data)[object->manager_index & 0xFFFF];
 
-		for (long node_index = 0; node_index < entry->node_count; node_index++)
+		for (long body_index = 0; body_index < component->node_count; body_index++)
 		{
-			s_manager_node *node = &entry->nodes[node_index];
+			s_manager_node *component_body = &component->nodes[body_index];
 
-			for (long i = 0; i < node->record_index_count; i++)
+			for (long i = 0; i < component_body->record_index_count; i++)
 			{
-				s_surface_rigid_body_view *rigid_body = &physics_model->rigid_bodies[node->record_indices[i]];
+				s_surface_rigid_body_view *rigid_body = &physics_model->rigid_bodies[component_body->record_indices[i]];
 
 				if (rigid_body->node_index != NONE && (best_node_index == NONE || (rigid_body->node_index <= maximum_node_index && rigid_body->node_index > best_node_index)))
 				{
 					best_node_index = rigid_body->node_index;
-					best_node = node_index;
+					best_body_index = body_index;
 				}
 			}
 		}
 	}
 
-	return best_node;
+	return best_body_index;
 }

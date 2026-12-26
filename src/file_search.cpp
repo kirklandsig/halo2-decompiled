@@ -1,31 +1,28 @@
 // @flags /O2 /Ob1 /Gr
 /* Lists the files and directories in a directory, with its subdirectories if wanted, and holds the helpers
-   that put paths together and take them apart. Paths have at most 255 characters. */
+   that put paths together and take them apart. */
 
 #include "base_definitions.h"
-#include "globals.h"
 #include <string.h>
 #include <xtl.h>
 #include "file_search.h"
+#include "files.h"
 
-#define MAXIMUM_PATH_SIZE 256
+enum { k_file_search_handle_count = 16 };
 
-/* The search returns files by default. Flag 2 selects directories instead and flag 4 overrides it to
-   return both. Flag 1 descends into matching directories. path names the current directory.
-   The starting directory uses handle slot 0 and there is no check
-   before descending past slot 15. */
+/* A search returns files unless its flags (e_file_search_flags) say otherwise. path names the current directory.
+   The starting directory uses the first handle, and nothing keeps a search from going deeper than there are
+   handles. */
 struct s_file_search
 {
-	dword flags;
+	dword flags;                    /* e_file_search_flags */
 	short depth;
 	short location;
-	char path[256];
-	char pattern[256];
-	HANDLE handles[16];
-	WIN32_FIND_DATA data;
+	char path[k_file_path_capacity];
+	char pattern[k_file_path_capacity];
+	HANDLE handles[k_file_search_handle_count];
+	WIN32_FIND_DATA entry;
 };
-
-#include "files.h"
 
 struct s_file_time
 {
@@ -47,8 +44,8 @@ inline void find_files_path_append(char *path, const char *name)
 			*end = 0;
 			length++;
 		}
-		strncpy(end, name, 256 - length);
-		path[255] = 0;
+		strncpy(end, name, k_file_path_capacity - length);
+		path[k_file_path_capacity - 1] = 0;
 	}
 }
 
@@ -73,15 +70,15 @@ static inline char *csstrncpy(char *destination, const char *source, long size)
 // @retail 0x136f00
 void file_search_begin(s_file_search *find, dword flags, s_file_location *directory, const char *pattern)
 {
-	for (long i = 0; i < 16; i++)
+	for (long i = 0; i < k_file_search_handle_count; i++)
 	{
 		find->handles[i] = INVALID_HANDLE_VALUE;
 	}
 	find->flags = flags;
 	find->depth = 0;
 	find->location = directory->location;
-	csstrncpy(find->path, directory->path, MAXIMUM_PATH_SIZE);
-	csstrncpy(find->pattern, pattern, MAXIMUM_PATH_SIZE);
+	csstrncpy(find->path, directory->path, k_file_path_capacity);
+	csstrncpy(find->pattern, pattern, k_file_path_capacity);
 }
 
 // Closes the handles that a file search still holds open.
@@ -106,19 +103,20 @@ void file_search_end(s_file_search *find)
 bool file_search_next(s_file_search *find, s_file_location *file, s_file_time *time)
 {
 	short depth = find->depth;
-	char buffer[256] = {0};
+	char search_path[k_file_path_capacity] = {0};
 	bool result = false;
 	char *path = find->path;
-	WIN32_FIND_DATA *data = &find->data;
+	WIN32_FIND_DATA *entry = &find->entry;
 
 	while (depth >= 0)
 	{
+		// Resume this directory or open it on the first visit. Back up when it runs out.
 		HANDLE *handle = &find->handles[depth];
 		if (*handle == INVALID_HANDLE_VALUE)
 		{
-			file_path_make_absolute(path, buffer);
-			find_files_path_append(buffer, find->pattern);
-			*handle = FindFirstFileA(buffer, data);
+			file_path_make_absolute(path, search_path);
+			find_files_path_append(search_path, find->pattern);
+			*handle = FindFirstFileA(search_path, entry);
 			if (*handle == INVALID_HANDLE_VALUE)
 			{
 				find_files_path_truncate(path);
@@ -126,7 +124,7 @@ bool file_search_next(s_file_search *find, s_file_location *file, s_file_time *t
 				continue;
 			}
 		}
-		else if (!FindNextFileA(*handle, data))
+		else if (!FindNextFileA(*handle, entry))
 		{
 			CloseHandle(*handle);
 			*handle = INVALID_HANDLE_VALUE;
@@ -135,62 +133,68 @@ bool file_search_next(s_file_search *find, s_file_location *file, s_file_time *t
 			continue;
 		}
 
-		if (data->dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+		// In a recursive search, descend before returning the directory so the next call starts inside it.
+		if (entry->dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
 		{
-			if (!strcmp(data->cFileName, ".") || !strcmp(data->cFileName, ".."))
+			if (!strcmp(entry->cFileName, ".") || !strcmp(entry->cFileName, ".."))
 			{
 				continue;
 			}
+
+			// A directory: go into it, give it to the caller, or both.
 			bool descended = false;
-			if (find->flags & 1)
+			if (find->flags & _file_search_subdirectories_flag)
 			{
-				file_path_append_name(path, data->cFileName);
+				file_path_append_name(path, entry->cFileName);
 				descended = true;
 				depth++;
 			}
-			if (find->flags & 6)
+			if (find->flags & (_file_search_directories_flag | _file_search_files_and_directories_flag))
 			{
 				word location = find->location;
 				memset(file, 0, sizeof(*file));
-				file->signature = 'filo';
+				file->signature = FILE_REFERENCE_SIGNATURE;
 				file->location = location;
 				file_path_append_name(file->path, path);
 				if (!descended)
 				{
-					file_path_append_name(file->path, data->cFileName);
+					file_path_append_name(file->path, entry->cFileName);
 				}
 				if (time)
 				{
-					time->low = data->ftLastWriteTime.dwLowDateTime;
-					time->high = data->ftLastWriteTime.dwHighDateTime;
+					time->low = entry->ftLastWriteTime.dwLowDateTime;
+					time->high = entry->ftLastWriteTime.dwHighDateTime;
 				}
 				result = true;
 				goto done;
 			}
 		}
-		else if ((find->flags & 4) || !(find->flags & 2))
+		else if ((find->flags & _file_search_files_and_directories_flag) ||
+			!(find->flags & _file_search_directories_flag))
 		{
+			// Build a file reference from the parent path and the matched name.
 			word location = find->location;
 			memset(file, 0, sizeof(*file));
-			file->signature = 'filo';
+			file->signature = FILE_REFERENCE_SIGNATURE;
 			file->location = location;
 			file_path_append_name(file->path, path);
 			// The flags are already clear. This test matches the original's code.
-			if (file->flags & 1)
+			if (file->flags & _file_reference_flag_is_file)
 			{
 				file_path_string_cut_last_part(file->path);
 			}
-			file_path_append_name(file->path, data->cFileName);
-			file->flags |= 1;
+			file_path_append_name(file->path, entry->cFileName);
+			file->flags |= _file_reference_flag_is_file;
 			if (time)
 			{
-				time->low = data->ftLastWriteTime.dwLowDateTime;
-				time->high = data->ftLastWriteTime.dwHighDateTime;
+				time->low = entry->ftLastWriteTime.dwLowDateTime;
+				time->high = entry->ftLastWriteTime.dwHighDateTime;
 			}
 			result = true;
 			goto done;
 		}
 	}
+
 done:
 	find->depth = depth;
 	return result;
@@ -210,8 +214,8 @@ void file_path_append_name(char *path, const char *name)
 			*end = 0;
 			length++;
 		}
-		strncpy(end, name, MAXIMUM_PATH_SIZE - length);
-		path[MAXIMUM_PATH_SIZE - 1] = 0;
+		strncpy(end, name, k_file_path_capacity - length);
+		path[k_file_path_capacity - 1] = 0;
 	}
 }
 
@@ -229,8 +233,8 @@ void file_path_append_extension(char *path, const char *extension)
 			*end = 0;
 			length++;
 		}
-		strncpy(end, extension, MAXIMUM_PATH_SIZE - length);
-		path[MAXIMUM_PATH_SIZE - 1] = 0;
+		strncpy(end, extension, k_file_path_capacity - length);
+		path[k_file_path_capacity - 1] = 0;
 	}
 }
 
@@ -248,7 +252,8 @@ void file_path_string_cut_last_part(char *path)
 
 // Splits a path in place, skipping character zero and leaving the name and extension empty for directories.
 // @retail 0x137400
-void file_path_string_separate_parts(char *path, char **name, char **extension, char **directory, char **directory_name, bool is_file)
+void file_path_string_separate_parts(char *path, char **name, char **extension, char **directory,
+	char **directory_name, bool is_file)
 {
 	short length = (short)strlen(path);
 	char *end = path + length;
@@ -258,25 +263,25 @@ void file_path_string_separate_parts(char *path, char **name, char **extension, 
 	*extension = end;
 	for (short i = length; i > 0; i--)
 	{
-		char *p = &path[i];
-		if (*p == '.')
+		char *separator = &path[i];
+		if (*separator == '.')
 		{
 			if (is_file && **name == 0 && **extension == 0)
 			{
-				*p = 0;
-				*extension = p + 1;
+				*separator = 0;
+				*extension = separator + 1;
 			}
 		}
-		else if (*p == '\\')
+		else if (*separator == '\\')
 		{
 			if (is_file && **name == 0)
 			{
-				*p = 0;
-				*name = p + 1;
+				*separator = 0;
+				*name = separator + 1;
 			}
 			else if (**directory_name == 0)
 			{
-				*directory_name = p + 1;
+				*directory_name = separator + 1;
 			}
 		}
 	}
@@ -297,23 +302,23 @@ char g_file_path_default_drive_root[] = "d:\\";
 void file_path_make_absolute(const char *path, char *dest)
 {
 	dest[0] = 0;
-	char c = path[0];
-	if (!(((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) && path[1] == ':' && path[2] == '\\'))
+	char drive_letter = path[0];
+	if (!(((drive_letter >= 'a' && drive_letter <= 'z') || (drive_letter >= 'A' && drive_letter <= 'Z')) && path[1] == ':' && path[2] == '\\'))
 	{
-		strncpy(dest, g_file_path_default_drive_root, MAXIMUM_PATH_SIZE);
-		dest[MAXIMUM_PATH_SIZE - 1] = 0;
+		strncpy(dest, g_file_path_default_drive_root, k_file_path_capacity);
+		dest[k_file_path_capacity - 1] = 0;
 	}
 	const char *end = dest;
 	dword length;
-	for (length = 0; length < MAXIMUM_PATH_SIZE; length++)
+	for (length = 0; length < k_file_path_capacity; length++)
 	{
 		if (!*end++)
 		{
 			break;
 		}
 	}
-	strncpy(dest + length, path, MAXIMUM_PATH_SIZE - length);
-	dest[MAXIMUM_PATH_SIZE - 1] = 0;
+	strncpy(dest + length, path, k_file_path_capacity - length);
+	dest[k_file_path_capacity - 1] = 0;
 }
 
 // Fills an array with what a search with these flags finds in a directory. Returns the number of references,

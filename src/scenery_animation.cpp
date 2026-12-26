@@ -9,11 +9,21 @@
 #include "scenery_animation.h"
 #include "object_attachment.h"
 #include "object_memory_and_update.h"
+#include "model_tag.h"
+#include "scenery.h"
+
+enum
+{
+	k_animation_channel_scripted_flags = 0x4001,
+	k_animation_channel_default_flags = 0x3f
+};
+
+#define k_animation_channel_loop_flag 2
 
 /* The starting frame uses 30 frames per second. When following another object, detach the scenery and
    reset its transform before refreshing the model nodes. */
 // @retail 0x10a660
-bool scenery_animation_begin(long scenery_index, long animation_name, short frame, long attached_object_index, bool interpolate, bool loop, long animation_graph_index)
+bool scenery_animation_begin(long scenery_index, long animation_name, short frame, long attached_object_index, bool scripted, bool loop, long animation_graph_index)
 {
 	bool result = false;
 
@@ -31,16 +41,16 @@ bool scenery_animation_begin(long scenery_index, long animation_name, short fram
 				c_animation_in_graph animation_id = state->animation_find(animation_name);
 				if (animation_id.index != NONE)
 				{
-					long channel_flags = interpolate ? 0x4001 : 0x3f;
+					long channel_flags = scripted ? k_animation_channel_scripted_flags : k_animation_channel_default_flags;
 					if (loop)
-						channel_flags |= 2;
+						channel_flags |= k_animation_channel_loop_flag;
 					else
-						channel_flags &= ~2;
+						channel_flags &= ~k_animation_channel_loop_flag;
 
 					if (state->play(animation_id, channel_flags))
 					{
-						animation_channel_set_time(&state->channels[0], (real)frame * (1.0f / 30.0f));
-						scenery->flags &= ~1;
+						animation_channel_set_time(&state->channels[0], (real)frame * (1.0f / k_animation_frames_per_second));
+						scenery->flags &= ~k_scenery_default_animation_playing_flag;
 						object_make_active(scenery_index);
 						scenery->attached_object_index = attached_object_index;
 						if (attached_object_index != NONE)
@@ -75,6 +85,6 @@ bool animation_graph_fits_model(long graph_tag_index, long model_tag_index)
 {
 	bool result = false;
 	if (graph_tag_index != NONE)
-		result = (short)graph_tag_get(graph_tag_index)->node_count == *(long *)((byte *)graph_tag_get(model_tag_index) + 0x78);
+		result = (short)graph_tag_get(graph_tag_index)->node_count == ((s_model_tag_view *)graph_tag_get(model_tag_index))->node_count;
 	return result;
 }

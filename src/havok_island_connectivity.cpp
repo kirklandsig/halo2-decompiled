@@ -3,6 +3,15 @@
 // bodies never contribute links.
 #include "havok_growable_array.h"
 
+#define k_havok_array_capacity_mask 0x7fffffff
+#define k_havok_array_unowned_flag 0x80000000
+#define k_havok_action_body_inline_capacity 10
+
+enum
+{
+	_havok_allocation_tag_array = 0x12
+};
+
 struct s_havok_island_connectivity_body
 {
 	char unknown0[0x40];
@@ -32,20 +41,20 @@ struct s_havok_action_body_buffer
 	s_havok_island_connectivity_body **data;
 	long size;
 	long capacity_and_flags;
-	s_havok_island_connectivity_body *embedded[10];
+	s_havok_island_connectivity_body *embedded[k_havok_action_body_inline_capacity];
 
 	s_havok_island_connectivity_body *at(long index) const { return data[index]; }
 	s_havok_action_body_buffer()
 	{
 		data = embedded;
 		size = 0;
-		capacity_and_flags = 0x8000000a;
+		capacity_and_flags = k_havok_array_unowned_flag | k_havok_action_body_inline_capacity;
 	}
 	~s_havok_action_body_buffer()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_island_connectivity_body *), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_island_connectivity_body *), _havok_allocation_tag_array);
 		}
 	}
 };
@@ -101,7 +110,7 @@ public:
 };
 
 // Each action links its first movable body to every other movable body it lists. This connects the
-// entire set without listing every possible pair of body IDs.
+// entire set without listing every possible pair of body indices.
 // @retail 0x317d90
 void c_havok_island_connectivity::havok_island_list_connected_bodies(s_havok_body_connection_list *pairs) const
 {
@@ -114,8 +123,8 @@ void c_havok_island_connectivity::havok_island_list_connected_bodies(s_havok_bod
 			bodies.size = 0;
 			actions[i]->list_bodies(&bodies);
 			long j = 0;
-			long first = -1;
-			for (; first == -1 && j < bodies.size; j++)
+			long first = NONE;
+			for (; first == NONE && j < bodies.size; j++)
 			{
 				if (!bodies.at(j)->fixed)
 				{

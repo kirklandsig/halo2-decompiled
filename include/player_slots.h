@@ -22,11 +22,17 @@ long player_slot_iterate_next(long index);
 
 #include "local_clan_info.h"
 
-/* These masks select bits in s_player_slot_view::flags at offset zero. */
+/* The bits of s_player_slot_view::flags. player_slots_update sets the first four at each update. */
 enum e_player_slot_flags
 {
+	_player_slot_flag_connected = 0x1,          /* a gamepad is plugged in */
+	_player_slot_flag_first_memory_unit = 0x2,  /* the gamepad has a memory unit in its first socket */
+	_player_slot_flag_second_memory_unit = 0x4,
+	_player_slot_flag_can_talk = 0x8,
 	/* The slot holds a profile. */
 	_player_slot_flag_signed_in = 0x10,
+	/* The slot has a user of the online service. */
+	_player_slot_flag_live = 0x20,
 	/* The profile changed during a game and has yet to be saved. */
 	_player_slot_flag_profile_unsaved = 0x40
 };
@@ -76,9 +82,19 @@ struct s_player_slot_view
 	/* This record holds the user's membership details for the clan above. */
 	s_player_clan_roster_entry clan_roster_entry;
 	/* The first task looks up the clan and the second looks up its members. Each is NONE when idle. */
-	long live_task;
-	long live_task2;
-	byte unknownc1c[0xc70 - 0xc1c];
+	long clan_task;
+	long clan_member_task;
+	/* the gamertag of an online user, else the name of the profile */
+	word name[32];
+	/* What the friends of the online user get to see (player_slot_update_friends_status): the four bytes of an
+	   s_online_presence, the XONLINE_FRIENDSTATE flags and the session. friends_status_changed is set until they
+	   are sent. */
+	dword presence;
+	dword friends_status_flags;
+	bool has_session;
+	bool friends_status_changed;
+	byte session_id[8];
+	byte unknownc6e[0xc70 - 0xc6e];
 };
 CHECK_SIZE(s_player_slot_view, 0xc70);
 CHECK_OFFSET(s_player_slot_view, profile, 0x18);
@@ -90,14 +106,23 @@ CHECK_OFFSET(s_player_slot_view, has_new_messages, 0x46d);
 CHECK_OFFSET(s_player_slot_view, user, 0x470);
 CHECK_OFFSET(s_player_slot_view, clan, 0x4e0);
 CHECK_OFFSET(s_player_slot_view, clan_roster_entry, 0xb82);
-CHECK_OFFSET(s_player_slot_view, live_task, 0xc14);
+CHECK_OFFSET(s_player_slot_view, clan_task, 0xc14);
+CHECK_OFFSET(s_player_slot_view, name, 0xc1c);
+CHECK_OFFSET(s_player_slot_view, session_id, 0xc66);
 
 /* Counts every slot with a signed-in profile, including offline players and guests. */
 short __fastcall player_slot_count_active(void);
 
 short __fastcall player_slot_count_signed_in_non_guests(void);
 
-/* Returns the first signed-in slot or NONE. Only mode 1 skips guests. */
+/* Whom player_slot_find_signed_in looks for. */
+enum e_signed_in_player
+{
+	_signed_in_player_any = 0,
+	_signed_in_player_not_guest
+};
+
+/* Returns the first signed-in slot (e_signed_in_player) or NONE. */
 long __fastcall player_slot_find_signed_in(long mode);
 
 /* Copies the profile and file index. A slot index of NONE or a signed-out slot yields zeros and NONE. */

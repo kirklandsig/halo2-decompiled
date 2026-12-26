@@ -7,9 +7,6 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* the most players on one machine, each with a view and a camera of its own */
-enum { k_local_player_limit = 4 };
-
 static inline bool local_player_exists(long index)
 {
 	bool result = false;

@@ -9,6 +9,43 @@
 #include "network_address_checks.h"
 #include <xtl.h>
 
+/* The protocol of an endpoint. */
+enum e_transport_endpoint_protocol
+{
+	_transport_endpoint_udp = 2,
+	_transport_endpoint_vdp,                /* the console's datagrams of data and voice */
+	_transport_endpoint_tcp
+};
+
+enum e_transport_endpoint_flags
+{
+	_transport_endpoint_has_connection_flag = 0x1,
+	_transport_endpoint_may_wait_flag = 0x10,       /* its calls wait for data (blocking below) */
+	_transport_endpoint_connect_option_flag = 0x40, /* sets its option before it connects */
+
+	/* All that changes when a connection comes or ends. Nothing reads the bits besides the first. */
+	k_transport_endpoint_set_at_connection_flags = 0x20 | _transport_endpoint_has_connection_flag,
+	k_transport_endpoint_cleared_at_end_flags = 0x24 | _transport_endpoint_has_connection_flag
+};
+
+enum e_transport_endpoint_option
+{
+	_transport_endpoint_option_reuse_address,
+	_transport_endpoint_option_linger,
+	_transport_endpoint_option_broadcast,
+	_transport_endpoint_option_send_buffer,
+	_transport_endpoint_option_receive_buffer,
+	_transport_endpoint_option_connection_data      /* its value is the address of the data */
+};
+
+/* What reading and sending return instead of a count of bytes. */
+enum e_transport_result
+{
+	_transport_result_error = -3,
+	_transport_result_would_block,
+	_transport_result_host_unreachable
+};
+
 struct s_transport_endpoint
 {
 	long socket;
@@ -22,11 +59,11 @@ struct s_transport_endpoint
 			word blocking : 1;
 		};
 	};
-	short type;
+	short type;                     /* an e_transport_endpoint_protocol */
 };
 
 bool transport_endpoint_open_at_local_address(s_transport_endpoint *endpoint, s_network_address_and_port const *address);
-bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option, long value);
+bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option, long setting);
 void transport_endpoint_close(s_transport_endpoint *endpoint);
 short transport_endpoint_receive_from(s_transport_endpoint *endpoint, void *buffer, short length, s_network_address_and_port *address);
 short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buffer, short length, s_network_address_and_port const *address);
@@ -55,13 +92,12 @@ __forceinline bool transport_endpoint_set_nonblocking(s_transport_endpoint *endp
 	return result;
 }
 
-/* A read returns the byte count, -2 if it would block or -3 on another error. A zero-byte read clears the
+/* A read returns the byte count or an e_transport_result. A zero-byte read clears the
    connection flags. A stopped transport or disconnected endpoint also returns zero, but leaves the
    flags alone. */
 short __fastcall transport_endpoint_receive(s_transport_endpoint *endpoint, void *buffer, short length);
 
-/* A send returns the byte count, -2 if it would block, -1 if the host is unreachable or -3 on other
-   errors. A stopped transport or disconnected endpoint returns zero without sending. */
+/* A send returns the byte count or an e_transport_result. A stopped transport or disconnected endpoint returns zero without sending. */
 short __fastcall transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length);
 
 /* A nonblocking connection can still be pending when this returns true. The caller polls

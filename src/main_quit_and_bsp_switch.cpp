@@ -22,14 +22,12 @@
 #include "loop_allocator.h"
 #include "window_manager.h"
 #include "game_loop.h"
+#include "local_players.h"
 
 enum
 {
-	k_local_player_count = 4,
 	k_hud_message_buffer_length = 256,
-	k_saved_game_batch_size = 8,
-	_main_menu_reason_default = 0,
-	_main_menu_reason_host_lobby = 3
+	k_saved_game_batch_size = 8
 };
 
 // The first local campaign player gets the same message when a BSP switch finishes or is
@@ -42,7 +40,7 @@ void main_perform_change_bsp(void)
 	{
 		hud_messages_clear_all();
 		long first_player = NONE;
-		for (long slot_index = 0; slot_index < k_local_player_count; slot_index++)
+		for (long slot_index = 0; slot_index < k_local_player_limit; slot_index++)
 		{
 			if (g_local_player_assignments->entries[slot_index] != NONE)
 			{
@@ -53,7 +51,7 @@ void main_perform_change_bsp(void)
 		word text[k_hud_message_buffer_length];
 		text[0] = 0;
 		if (g_hud_tag_settings && g_hud_tag_settings->string_list != NONE)
-			localized_text_copy(g_hud_tag_settings->string_list, 0xf0006a3, text);
+			localized_text_copy(g_hud_tag_settings->string_list, _hud_string_bsp_switch_finished, text);
 		hud_message_queue_text(first_player, text);
 	}
 	if (!succeeded)
@@ -112,16 +110,19 @@ void main_perform_quit(void)
 	if (g_current_game->game_type == _game_state_campaign && !g_current_game->is_cooperative)
 	{
 		#pragma inline_depth(0)
-		game_state_save_to_profile((s_saved_game_read *)saved_game_request_allocate((c_saved_game_request_group *)saves, _storage_request_campaign));
+		game_state_save_to_profile((s_saved_game_read *)saved_game_request_allocate((c_saved_game_request_group *)saves,
+			_storage_request_campaign));
 		#pragma inline_depth()
 	}
 	#pragma inline_depth(0)
 	player_slots_start_saving_profiles((long)saves);
 	#pragma inline_depth()
+
+	// The game stands still behind the progress screen.
 	if (!g_game_time_globals->active || !g_game_time_globals->is_paused)
 		g_game_time_globals->is_paused = true;
 	s_screen_parameters parameters;
-	parameters.field_c = 0;
+	parameters.unused0c = 0;
 	parameters.type = 0;
 	#pragma inline_depth(0)
 	parameters.user_flags = player_slots_signed_in_mask();
@@ -131,25 +132,25 @@ void main_perform_quit(void)
 	memset(parameters.id, 0xff, sizeof(parameters.id));
 	parameters.load = progress_screen_load;
 	#pragma inline_depth(0)
-	byte *screen = (byte *)progress_screen_load(&parameters);
+	c_progress_screen *screen = (c_progress_screen *)progress_screen_load(&parameters);
 	#pragma inline_depth()
 	// The screen polls the group each frame and frees it when the saves finish or the screen closes.
-	*(s_quit_save_slots **)(screen + 0x610) = saves;
-	*(long *)(screen + 0x624) = 0;
-	*(long *)(screen + 0x61c) = (long)saved_game_batch_on_poll;
-	*(long *)(screen + 0x620) = (long)saved_game_batch_on_cleanup;
+	screen->context = saves;
+	screen->string_handle = 0;
+	screen->poll = (progress_screen_poll)saved_game_batch_on_poll;
+	screen->cleanup = (progress_screen_cleanup)saved_game_batch_on_cleanup;
 	g_session_lobby_state.leave_was_chosen = true;
 	// A cooperative campaign returns to a hosted lobby instead of the main menu.
 	if (game_is_cooperative())
 	{
 		#pragma inline_depth(0)
-		main_menu_request(_main_menu_reason_host_lobby);
+		main_menu_request(_menu_open_reason_campaign_lobby);
 		#pragma inline_depth()
 	}
 	else
 	{
 		#pragma inline_depth(0)
-		main_menu_request(_main_menu_reason_default);
+		main_menu_request(_menu_open_reason_none);
 		#pragma inline_depth()
 	}
 	main_globals.quit_game = false;

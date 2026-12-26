@@ -7,12 +7,14 @@
 #include "base_definitions.h"
 #include "xtl.h"
 
+enum { k_texture_stage_count = 4 };
+
 /* textures[0] holds the textures set on the device, textures[1] those wanted for the next draw.
    texture_stages_apply (src/render_device.cpp) steps from one row to the other by address, so the two rows
    must lie side by side. render_target_bind_surfaces saves target_flag only when a surface changes. */
 struct s_texture_stage_storage
 {
-	D3DBaseTexture *textures[2][4];
+	D3DBaseTexture *textures[2][k_texture_stage_count];
 	byte unknown20[8];
 	byte unknown28;
 	D3DSurface *target;

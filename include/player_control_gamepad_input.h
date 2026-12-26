@@ -69,7 +69,9 @@ struct s_player_look_settings
 {
 	real aim_slowdown;
 	real aim_tracking;
-	byte unknown08[0x48 - 8];
+	byte unknown08[0x18 - 8];
+	point2f screen_shift;
+	byte unknown20[0x48 - 0x20];
 	real ramp_threshold;
 	s_player_turn_ramp yaw_ramp;
 	s_player_turn_ramp pitch_ramp;
@@ -82,6 +84,7 @@ struct s_player_look_settings
 	real *response_curve;
 	real interaction_hold_seconds;
 };
+CHECK_OFFSET(s_player_look_settings, screen_shift, 0x18);
 CHECK_OFFSET(s_player_look_settings, ramp_threshold, 0x48);
 CHECK_OFFSET(s_player_look_settings, yaw_ramp, 0x4c);
 CHECK_OFFSET(s_player_look_settings, pitch_ramp, 0x54);

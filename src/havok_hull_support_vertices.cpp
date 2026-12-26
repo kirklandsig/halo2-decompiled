@@ -4,9 +4,35 @@
 #include <float.h>
 #include <xmmintrin.h>
 
+#define k_havok_hull_vertex_block_size 4
+#define k_havok_hull_vertex_block_shift 2
+#define k_havok_hull_vertex_lane_mask 3
+#define k_havok_hull_vertex_index_half_bits 0x3f000000
+
+enum
+{
+	k_havok_hull_coordinate_count = 3
+};
+
+enum
+{
+	k_shuffle_xxxx = 0
+};
+
+enum
+{
+	k_havok_hull_lane_none_mask = 0,
+	k_havok_hull_lane_0_mask = 1,
+	k_havok_hull_lane_1_mask = 2,
+	k_havok_hull_lane_2_mask = 4,
+	k_havok_hull_lane_3_mask = 8,
+	k_havok_hull_lanes_023_mask = k_havok_hull_lane_0_mask | k_havok_hull_lane_2_mask | k_havok_hull_lane_3_mask,
+	k_havok_hull_lanes_123_mask = k_havok_hull_lane_1_mask | k_havok_hull_lane_2_mask | k_havok_hull_lane_3_mask
+};
+
 struct s_havok_support_vertex_block
 {
-	__m128 coordinates[3];
+	__m128 coordinates[k_havok_hull_coordinate_count];
 };
 
 class c_havok_hull_vertex_queries
@@ -22,12 +48,12 @@ public:
 	// The fourth component combines the vertex index with the bit pattern of 0.5.
 	void fetch_vertex(int index, __m128 *const &vertex) const
 	{
-		s_havok_support_vertex_block const *block = &blocks[index >> 2];
-		int const lane = index & 3;
+		s_havok_support_vertex_block const *block = &blocks[index >> k_havok_hull_vertex_block_shift];
+		int const lane = index & k_havok_hull_vertex_lane_mask;
 		vertex->m128_f32[0] = block->coordinates[0].m128_f32[lane];
 		vertex->m128_f32[1] = block->coordinates[1].m128_f32[lane];
 		vertex->m128_f32[2] = block->coordinates[2].m128_f32[lane];
-		((int *)vertex)[3] = index | 0x3f000000;
+		((int *)vertex)[3] = index | k_havok_hull_vertex_index_half_bits;
 	}
 };
 
@@ -38,31 +64,35 @@ public:
 void c_havok_hull_vertex_queries::havok_hull_get_support_vertex(__m128 const *direction, __m128 *support) const
 {
 	__m128 best = _mm_set_ps1(-FLT_MAX);
-	int const vertex_count = block_count * 4;
+	int const vertex_count = block_count * k_havok_hull_vertex_block_size;
 	int best_index = 0;
 	s_havok_support_vertex_block const *block = blocks;
-	for (int i = 0; i < vertex_count; i += 4)
+	for (int i = 0; i < vertex_count; i += k_havok_hull_vertex_block_size)
 	{
+		// Project all four vertices in the block onto the query direction.
 		__m128 const scalar_x = _mm_set_ss(direction->m128_f32[0]);
 		__m128 const scalar_y = _mm_set_ss(direction->m128_f32[1]);
 		__m128 const scalar_z = _mm_set_ss(direction->m128_f32[2]);
-		__m128 const direction_x = _mm_shuffle_ps(scalar_x, scalar_x, 0);
-		__m128 const direction_y = _mm_shuffle_ps(scalar_y, scalar_y, 0);
-		__m128 const direction_z = _mm_shuffle_ps(scalar_z, scalar_z, 0);
+		__m128 const direction_x = _mm_shuffle_ps(scalar_x, scalar_x, k_shuffle_xxxx);
+		__m128 const direction_y = _mm_shuffle_ps(scalar_y, scalar_y, k_shuffle_xxxx);
+		__m128 const direction_z = _mm_shuffle_ps(scalar_z, scalar_z, k_shuffle_xxxx);
 		__m128 const z = _mm_mul_ps(direction_z, block->coordinates[2]);
 		__m128 const y = _mm_mul_ps(direction_y, block->coordinates[1]);
 		__m128 const x = _mm_mul_ps(direction_x, block->coordinates[0]);
 		__m128 dots = _mm_add_ps(_mm_add_ps(x, y), z);
+		// Test which lanes beat the best projection so far and pick the largest among them.
 		int const better = _mm_movemask_ps(_mm_cmplt_ps(best, dots));
 		if (better != 0)
 		{
 			float best_dot;
 			switch (better)
 			{
+			// Multiple lanes beat the best: compare lanes directly, with ties going to the later lane.
 			default:
 				if (dots.m128_f32[0] > dots.m128_f32[1])
 				{
-			case 13:
+			// Lane 0 beat the best while lane 1 did not, so skip the lane 0 vs lane 1 test.
+			case k_havok_hull_lanes_023_mask:
 					if (dots.m128_f32[0] > dots.m128_f32[2])
 					{
 						if (dots.m128_f32[0] > dots.m128_f32[3])
@@ -89,7 +119,8 @@ void c_havok_hull_vertex_queries::havok_hull_get_support_vertex(__m128 const *di
 				}
 				else
 				{
-			case 14:
+			// Lane 1 beat the best while lane 0 did not, so start from lane 1.
+			case k_havok_hull_lanes_123_mask:
 					if (dots.m128_f32[1] > dots.m128_f32[2])
 					{
 						if (dots.m128_f32[1] > dots.m128_f32[3])
@@ -115,34 +146,37 @@ void c_havok_hull_vertex_queries::havok_hull_get_support_vertex(__m128 const *di
 					}
 				}
 				break;
-			case 0:
-			case 1:
+			// A single lane beat the best: take that lane directly.
+			case k_havok_hull_lane_none_mask:
+			case k_havok_hull_lane_0_mask:
 				best_dot = dots.m128_f32[0];
 				best_index = i;
 				break;
-			case 2:
+			case k_havok_hull_lane_1_mask:
 				best_dot = dots.m128_f32[1];
 				best_index = i + 1;
 				break;
-			case 4:
+			case k_havok_hull_lane_2_mask:
 				best_dot = dots.m128_f32[2];
 				best_index = i + 2;
 				break;
-			case 8:
+			case k_havok_hull_lane_3_mask:
 				best_dot = dots.m128_f32[3];
 				best_index = i + 3;
 				break;
-
 			}
 			best = _mm_set_ps1(best_dot);
 		}
 		++block;
 	}
-	s_havok_support_vertex_block const *found = &blocks[best_index >> 2];
-	int const lane = best_index & 3;
-	for (int component = 0; component < 3; ++component)
+	// Unpack the winning vertex and store its index in the fourth component.
+	s_havok_support_vertex_block const *found = &blocks[best_index >> k_havok_hull_vertex_block_shift];
+	int const lane = best_index & k_havok_hull_vertex_lane_mask;
+	for (int component = 0; component < k_havok_hull_coordinate_count; ++component)
+	{
 		support->m128_f32[component] = found->coordinates[component].m128_f32[lane];
-	((int *)support)[3] = best_index | 0x3f000000;
+	}
+	((int *)support)[3] = best_index | k_havok_hull_vertex_index_half_bits;
 }
 
 // The helper takes the destination pointer by reference to match the original's code.

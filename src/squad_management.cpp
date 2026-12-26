@@ -99,8 +99,7 @@ enum
 	k_substitution_chance_one = 1,
 	k_substitution_chance_two = 2,
 	k_substitution_disabled = 3,
-	k_substitution_if_chance_positive = 4,
-	k_campaign_modifier_force_substitution = 3
+	k_substitution_if_chance_positive = 4
 };
 
 enum
@@ -121,7 +120,6 @@ enum
 	k_foot_and_vehicle_areas = 2
 };
 
-#define k_object_walk_signature 0x86868686
 #define k_short_impact_margin 0.5f
 #define k_dialogue_blend_seconds 0.5f
 #define k_area_distance_limit 3.402823466e+38F
@@ -153,7 +151,7 @@ long squad_find_placed_vehicle(short placement_index)
 		s_object *object;
 		s_object_table_cursor iterator;
 	} state;
-	state.iterator.signature = k_object_walk_signature;
+	state.iterator.signature = k_object_iterator_signature;
 	state.iterator.type_mask = k_object_vehicle_flag;
 	state.iterator.flags = 0;
 	state.iterator.index = 0;
@@ -161,7 +159,7 @@ long squad_find_placed_vehicle(short placement_index)
 	while ((state.object = object_advance_walk(&state.iterator)) != NULL)
 	{
 		long index;
-		if (scenario_find_placed_object((s_scenario_identifier_ab const *)&((s_object_common_datum *)state.object)->identifier, &index) &&
+		if (scenario_find_placed_object((s_placement_identifier const *)&((s_object_common_datum *)state.object)->identifier, &index) &&
 			index == placement_index)
 		{
 			result = state.iterator.object_index;
@@ -1435,7 +1433,7 @@ void squad_get_character_substitution_chance(long definition_index, short mode, 
 		*enabled = false;
 		*forced = false;
 	}
-	if (g_current_game->game_type == _game_state_campaign && g_campaign_modifiers_active[k_campaign_modifier_force_substitution])
+	if (g_current_game->game_type == _game_state_campaign && g_campaign_modifiers_active[_campaign_modifier_force_substitution])
 	{
 		*enabled = false;
 		*forced = true;

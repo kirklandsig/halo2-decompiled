@@ -10,12 +10,16 @@
 #include "layout_checks.h"
 
 #include "network_membership_update.h"
+#include "network_session_messages.h"
+#include "matchmaking_hopper.h"
+#include "online_round_state.h"
 
+/* s_network_message_peer_properties with each of its properties. */
 struct s_message_peer_properties
 {
 	s_message_header header;
-	word name[16];
-	word description[32];
+	word name[k_member_name_length];
+	word description[k_member_description_length];
 	long map_load_status;
 	long map_load_percent;
 	dword downstream_bandwidth;
@@ -25,56 +29,10 @@ struct s_message_peer_properties
 	long minimum_latency;
 	long average_latency;
 	long maximum_latency;
-	long values[4][4];
-	long cell;
+	long hopper_map_status[4][4];   /* e_hopper_map_status of each of the 16 playlists */
+	long online_round_status;
 };
 CHECK_SIZE(s_message_peer_properties, 0xd0);
-
-/* Delegating leadership and removing a machine both take the target member's 36-byte identity. */
-struct s_message_delegate_leader
-{
-	s_message_header header;
-	byte data[0x24];
-};
-CHECK_SIZE(s_message_delegate_leader, 0x2c);
-
-/* Player requests and refusals use the four local slots on the requesting machine.
-   The two-bit slot index is independent of the controller assigned to the player. */
-struct s_message_player_add
-{
-	s_message_header header;
-	long index;
-	byte user_identity[0xc];
-	long controller_index;
-	byte properties[0x90];
-	dword value;
-};
-CHECK_SIZE(s_message_player_add, 0xb0);
-
-struct s_message_player_refuse
-{
-	s_message_header header;
-	long index;
-	byte user_identity[0xc];
-};
-CHECK_SIZE(s_message_player_refuse, 0x18);
-
-struct s_message_player_remove
-{
-	s_message_header header;
-	long index;
-};
-CHECK_SIZE(s_message_player_remove, 0xc);
-
-struct s_message_player_properties
-{
-	s_message_header header;
-	long index;
-	long controller_index;
-	byte properties[0x90];
-	dword value;
-};
-CHECK_SIZE(s_message_player_properties, 0xa4);
 
 /* The host sends a full roster when base_version is NONE. Otherwise it sends only changes
    since that version. A member can move to a new index without a change to its properties. */
@@ -82,17 +40,18 @@ CHECK_SIZE(s_message_player_properties, 0xa4);
 void __stdcall message_membership_update_encode(s_bitstream *stream, long size, s_membership_update *message)
 {
 	long i;
-	bitstream_write_buffer(stream, message, 0x40);
-	bitstream_write_number(stream, message->update_version, 0x20);
+	bitstream_write_buffer(stream, message, k_session_id_bits);
+	bitstream_write_number(stream, message->update_version, k_long_bits);
 	if (message->base_version == NONE)
 		stream_write_bit(stream, true);
 	else
 	{
 		stream_write_bit(stream, false);
-		bitstream_write_number(stream, message->base_version, 0x20);
+		bitstream_write_number(stream, message->base_version, k_long_bits);
 	}
-	stream_write_checked(stream, message->member_change_count, 5);
-	stream_write_checked(stream, message->player_change_count, 5);
+	stream_write_checked(stream, message->member_change_count, k_change_count_bits);
+	stream_write_checked(stream, message->player_change_count, k_change_count_bits);
+	// Each machine: its old and new index, its identity, and the groups of its properties that changed.
 	for (i = 0; i < message->member_change_count; i++)
 	{
 		s_membership_member_change *member_change = &message->member_changes[i];
@@ -101,16 +60,16 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 		else
 		{
 			stream_write_bit(stream, true);
-			stream_write_checked(stream, member_change->previous_member_index, 4);
+			stream_write_checked(stream, member_change->previous_member_index, k_session_index_bits);
 		}
 		if (member_change->new_member_index == NONE)
 			stream_write_bit(stream, false);
 		else
 		{
 			stream_write_bit(stream, true);
-			stream_write_checked(stream, member_change->new_member_index, 4);
+			stream_write_checked(stream, member_change->new_member_index, k_session_index_bits);
 		}
-		bitstream_write_buffer(stream, member_change->machine_identity, 0x120);
+		bitstream_write_buffer(stream, member_change->machine_identity, k_member_identity_bits);
 		stream_write_bit(stream, TEST_FIELD_BIT(member_change->has_property_update_byte));
 		if (member_change->has_property_update_byte)
 		{
@@ -120,17 +79,17 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 			{
 				long j;
 				word *words;
-				for (j = 0, words = member_change->properties.name_words; j < 16; j++, words++)
+				for (j = 0, words = member_change->properties.name_words; j < k_member_name_length; j++, words++)
 				{
 					word value = *words;
-					bitstream_write_number(stream, value, 16);
+					bitstream_write_number(stream, value, k_wide_character_bits);
 					if (value == 0)
 						break;
 				}
-				for (j = 0, words = member_change->properties.description_words; j < 32; j++, words++)
+				for (j = 0, words = member_change->properties.description_words; j < k_member_description_length; j++, words++)
 				{
 					word value = *words;
-					bitstream_write_number(stream, value, 16);
+					bitstream_write_number(stream, value, k_wide_character_bits);
 					if (value == 0)
 						break;
 				}
@@ -138,56 +97,57 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_map_status));
 			if (member_change->properties.has_map_status)
 			{
-				stream_write_checked(stream, member_change->properties.map_load_status, 3);
-				stream_write_checked(stream, member_change->properties.map_load_percent, 7);
+				stream_write_checked(stream, member_change->properties.map_load_status, k_map_load_status_bits);
+				stream_write_checked(stream, member_change->properties.map_load_percent, k_map_load_percent_bits);
 			}
 			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_network_quality));
 			if (member_change->properties.has_network_quality)
 			{
-				bitstream_write_buffer(stream, &member_change->properties.downstream_bandwidth_bits, 0x20);
-				bitstream_write_buffer(stream, &member_change->properties.estimated_bandwidth_bits, 0x20);
-				stream_write_checked(stream, member_change->properties.address_translation_mode, 2);
-				stream_write_checked(stream, member_change->properties.member_latency[_reachable_member_mask], 16);
-				stream_write_checked(stream, member_change->properties.member_latency[_minimum_latency], 11);
-				stream_write_checked(stream, member_change->properties.member_latency[_average_latency], 11);
-				stream_write_checked(stream, member_change->properties.member_latency[_maximum_latency], 11);
+				bitstream_write_buffer(stream, &member_change->properties.downstream_bandwidth_bits, k_long_bits);
+				bitstream_write_buffer(stream, &member_change->properties.estimated_bandwidth_bits, k_long_bits);
+				stream_write_checked(stream, member_change->properties.address_translation_mode, k_address_translation_bits);
+				stream_write_checked(stream, member_change->properties.member_latency[_reachable_member_mask], k_session_mask_bits);
+				stream_write_checked(stream, member_change->properties.member_latency[_minimum_latency], k_latency_bits);
+				stream_write_checked(stream, member_change->properties.member_latency[_average_latency], k_latency_bits);
+				stream_write_checked(stream, member_change->properties.member_latency[_maximum_latency], k_latency_bits);
 			}
 			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_hopper_map_status));
 			if (member_change->properties.has_hopper_map_status)
 			{
 				long j;
-				for (j = 0; j < 16; j++)
-					stream_write_checked(stream, member_change->properties.map_status[0][j], 2);
+				for (j = 0; j < k_matchmaking_hopper_count; j++)
+					stream_write_checked(stream, member_change->properties.map_status[0][j], k_hopper_map_status_bits);
 			}
 			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_round_status));
 			if (member_change->properties.has_round_status)
-				stream_write_checked(stream, member_change->properties.online_round_status, 4);
+				stream_write_checked(stream, member_change->properties.online_round_status, k_online_round_status_bits);
 		}
 	}
+	// Each player: a new one with its place, and its settings unless the player left.
 	for (i = 0; i < message->player_change_count; i++)
 	{
 		s_membership_player_change *player_change = &message->player_changes[i];
-		stream_write_checked(stream, player_change->player_index, 4);
-		stream_write_checked(stream, player_change->kind, 2);
-		if (player_change->kind == 1)
+		stream_write_checked(stream, player_change->player_index, k_session_index_bits);
+		stream_write_checked(stream, player_change->kind, k_player_change_kind_bits);
+		if (player_change->kind == _membership_player_change_add)
 		{
-			bitstream_write_buffer(stream, player_change->user_identity, 0x60);
-			stream_write_checked(stream, player_change->member_index, 4);
-			stream_write_checked(stream, player_change->local_user_index, 2);
+			bitstream_write_buffer(stream, player_change->user_identity, k_user_id_bits);
+			stream_write_checked(stream, player_change->member_index, k_session_index_bits);
+			stream_write_checked(stream, player_change->local_user_index, k_machine_player_slot_bits);
 		}
 		stream_write_bit(stream, TEST_FIELD_BIT(player_change->has_property_update));
 		if (player_change->has_property_update)
 		{
-			stream_write_checked(stream, player_change->controller_index, 2);
+			stream_write_checked(stream, player_change->controller_index, k_controller_index_bits);
 			player_properties_encode(stream, player_change->requested_properties);
 			player_properties_encode(stream, player_change->assigned_properties);
-			bitstream_write_number(stream, player_change->voice_bits, 0x20);
+			bitstream_write_number(stream, player_change->voice_bits, k_long_bits);
 		}
 	}
 	/* A full roster or a change of leader includes the leader's member index. */
 	stream_write_bit(stream, TEST_FIELD_BIT(message->has_leader_byte));
 	if (message->has_leader_byte)
-		stream_write_checked(stream, message->leader_index, 4);
+		stream_write_checked(stream, message->leader_index, k_session_index_bits);
 }
 
 /* Each member change needs an old or new index. A base version must precede the new version.
@@ -197,62 +157,68 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 {
 	long i;
 	bool valid = true;
-	bitstream_read_buffer(stream, message, 0x40);
-	message->update_version = bitstream_read_number(stream, 0x20);
+	bitstream_read_buffer(stream, message, k_session_id_bits);
+	message->update_version = bitstream_read_number(stream, k_long_bits);
 	if (bitstream_read_flag(stream))
 		message->base_version = NONE;
 	else
-		message->base_version = bitstream_read_number(stream, 0x20);
-	message->member_change_count = (short)bitstream_read_number(stream, 5);
-	message->player_change_count = (short)bitstream_read_number(stream, 5);
-	if (message->member_change_count < 0 || message->member_change_count > 32 || message->player_change_count < 0 || message->player_change_count > 32)
+		message->base_version = bitstream_read_number(stream, k_long_bits);
+	message->member_change_count = (short)bitstream_read_number(stream, k_change_count_bits);
+	message->player_change_count = (short)bitstream_read_number(stream, k_change_count_bits);
+	if (message->member_change_count < 0 || message->member_change_count > k_membership_update_maximum_changes ||
+		message->player_change_count < 0 || message->player_change_count > k_membership_update_maximum_changes)
 		valid = false;
 	else
 	{
+		// The changes of the members.
 		for (i = 0; i < message->member_change_count; i++)
 		{
 			s_membership_member_change *member_change = &message->member_changes[i];
 			if (bitstream_read_flag(stream))
 			{
-				member_change->previous_member_index = (short)bitstream_read_number(stream, 4);
-				if (valid && member_change->previous_member_index >= 0 && member_change->previous_member_index < 16)
+				member_change->previous_member_index = (short)bitstream_read_number(stream, k_session_index_bits);
+				if (valid && member_change->previous_member_index >= 0 && member_change->previous_member_index < MAXIMUM_PLAYERS_PER_SESSION)
 					valid = true;
 				else
 					valid = false;
 			}
 			else
-				member_change->previous_member_index = -1;
+				member_change->previous_member_index = NONE;
 			if (bitstream_read_flag(stream))
 			{
-				member_change->new_member_index = (short)bitstream_read_number(stream, 4);
-				if (valid && member_change->new_member_index >= 0 && member_change->new_member_index < 16)
+				member_change->new_member_index = (short)bitstream_read_number(stream, k_session_index_bits);
+				if (valid && member_change->new_member_index >= 0 && member_change->new_member_index < MAXIMUM_PLAYERS_PER_SESSION)
 					valid = true;
 				else
 					valid = false;
 			}
 			else
-				member_change->new_member_index = -1;
-			if (valid && (member_change->previous_member_index != -1 || member_change->new_member_index != -1))
+				member_change->new_member_index = NONE;
+			// One without both would neither add, move nor remove anybody.
+			if (valid && (member_change->previous_member_index != NONE || member_change->new_member_index != NONE))
 				valid = true;
 			else
 				valid = false;
-			bitstream_read_buffer(stream, member_change->machine_identity, 0x120);
+			bitstream_read_buffer(stream, member_change->machine_identity, k_member_identity_bits);
 			member_change->has_property_update_byte = bitstream_read_flag(stream);
 			if (member_change->has_property_update_byte)
 			{
 				member_change->has_valid_properties_byte = bitstream_read_flag(stream);
+				// The properties of the machine, of which only the changed groups come.
 				member_change->properties.has_names = bitstream_read_flag(stream);
 				if (member_change->properties.has_names)
 				{
-					bitstream_read_wide_string(stream, member_change->properties.name_words, 16);
-					bitstream_read_wide_string(stream, member_change->properties.description_words, 32);
+					bitstream_read_wide_string(stream, member_change->properties.name_words, k_member_name_length);
+					bitstream_read_wide_string(stream, member_change->properties.description_words, k_member_description_length);
 				}
 				member_change->properties.has_map_status = bitstream_read_flag(stream);
 				if (member_change->properties.has_map_status)
 				{
-					member_change->properties.map_load_status = bitstream_read_number(stream, 3);
-					member_change->properties.map_load_percent = bitstream_read_number(stream, 7);
-					if (valid && member_change->properties.map_load_status >= 0 && member_change->properties.map_load_status < 5 && member_change->properties.map_load_percent >= 0 && member_change->properties.map_load_percent <= 100)
+					member_change->properties.map_load_status = bitstream_read_number(stream, k_map_load_status_bits);
+					member_change->properties.map_load_percent = bitstream_read_number(stream, k_map_load_percent_bits);
+					if (valid && member_change->properties.map_load_status >= 0 &&
+						member_change->properties.map_load_status < k_map_load_status_count &&
+						member_change->properties.map_load_percent >= 0 && member_change->properties.map_load_percent <= 100)
 						valid = true;
 					else
 						valid = false;
@@ -260,20 +226,20 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 				member_change->properties.has_network_quality = bitstream_read_flag(stream);
 				if (member_change->properties.has_network_quality)
 				{
-					bitstream_read_buffer(stream, &member_change->properties.downstream_bandwidth_bits, 0x20);
-					bitstream_read_buffer(stream, &member_change->properties.estimated_bandwidth_bits, 0x20);
-					member_change->properties.address_translation_mode = bitstream_read_number(stream, 2);
-					member_change->properties.member_latency[_reachable_member_mask] = bitstream_read_number(stream, 16);
-					member_change->properties.member_latency[_minimum_latency] = bitstream_read_number(stream, 11);
-					member_change->properties.member_latency[_average_latency] = bitstream_read_number(stream, 11);
-					member_change->properties.member_latency[_maximum_latency] = bitstream_read_number(stream, 11);
+					bitstream_read_buffer(stream, &member_change->properties.downstream_bandwidth_bits, k_long_bits);
+					bitstream_read_buffer(stream, &member_change->properties.estimated_bandwidth_bits, k_long_bits);
+					member_change->properties.address_translation_mode = bitstream_read_number(stream, k_address_translation_bits);
+					member_change->properties.member_latency[_reachable_member_mask] = bitstream_read_number(stream, k_session_mask_bits);
+					member_change->properties.member_latency[_minimum_latency] = bitstream_read_number(stream, k_latency_bits);
+					member_change->properties.member_latency[_average_latency] = bitstream_read_number(stream, k_latency_bits);
+					member_change->properties.member_latency[_maximum_latency] = bitstream_read_number(stream, k_latency_bits);
 					if (valid &&
 						member_change->properties.member_latency[_minimum_latency] >= 0 &&
-						member_change->properties.member_latency[_minimum_latency] <= 2000 &&
+						member_change->properties.member_latency[_minimum_latency] <= k_member_latency_maximum &&
 						member_change->properties.member_latency[_average_latency] >= 0 &&
-						member_change->properties.member_latency[_average_latency] <= 2000 &&
+						member_change->properties.member_latency[_average_latency] <= k_member_latency_maximum &&
 						member_change->properties.member_latency[_maximum_latency] >= 0 &&
-						member_change->properties.member_latency[_maximum_latency] <= 2000)
+						member_change->properties.member_latency[_maximum_latency] <= k_member_latency_maximum)
 						valid = true;
 					else
 						valid = false;
@@ -282,14 +248,14 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 				if (member_change->properties.has_hopper_map_status)
 				{
 					long j;
-					for (j = 0; j < 16; j++)
-						member_change->properties.map_status[0][j] = bitstream_read_number(stream, 2);
+					for (j = 0; j < k_matchmaking_hopper_count; j++)
+						member_change->properties.map_status[0][j] = bitstream_read_number(stream, k_hopper_map_status_bits);
 					for (j = 0; j < 4; j++)
 					{
 						long k;
 						for (k = 0; k < 4; k++)
 						{
-							if (valid && member_change->properties.map_status[j][k] >= 0 && member_change->properties.map_status[j][k] < 4)
+							if (valid && member_change->properties.map_status[j][k] >= 0 && member_change->properties.map_status[j][k] < k_hopper_map_status_count)
 								valid = true;
 							else
 								valid = false;
@@ -299,29 +265,33 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 				member_change->properties.has_round_status = stream_read_bit(stream);
 				if (member_change->properties.has_round_status)
 				{
-					member_change->properties.online_round_status = bitstream_read_number(stream, 4);
-					if (valid && member_change->properties.online_round_status >= 0 && member_change->properties.online_round_status < 9)
+					member_change->properties.online_round_status = bitstream_read_number(stream, k_online_round_status_bits);
+					if (valid && member_change->properties.online_round_status >= 0 && member_change->properties.online_round_status < k_online_round_status_count)
 						valid = true;
 					else
 						valid = false;
 				}
 			}
 		}
+
+		// The changes of the players.
 		for (i = 0; i < message->player_change_count; i++)
 		{
 			s_membership_player_change *player_change = &message->player_changes[i];
-			player_change->player_index = (short)bitstream_read_number(stream, 4);
-			player_change->kind = (short)bitstream_read_number(stream, 2);
-			if (valid && player_change->player_index >= 0 && player_change->player_index < 16 && player_change->kind >= 0 && player_change->kind < 3)
+			player_change->player_index = (short)bitstream_read_number(stream, k_session_index_bits);
+			player_change->kind = (short)bitstream_read_number(stream, k_player_change_kind_bits);
+			if (valid && player_change->player_index >= 0 && player_change->player_index < MAXIMUM_PLAYERS_PER_SESSION &&
+				player_change->kind >= 0 && player_change->kind < k_membership_player_change_kind_count)
 				valid = true;
 			else
 				valid = false;
-			if (player_change->kind == 1)
+			if (player_change->kind == _membership_player_change_add)
 			{
-				bitstream_read_buffer(stream, player_change->user_identity, 0x60);
-				player_change->member_index = (short)bitstream_read_number(stream, 4);
-				player_change->local_user_index = (short)bitstream_read_number(stream, 2);
-				if (valid && player_change->member_index >= 0 && player_change->member_index < 16 && player_change->local_user_index >= 0 && player_change->local_user_index < 4)
+				bitstream_read_buffer(stream, player_change->user_identity, k_user_id_bits);
+				player_change->member_index = (short)bitstream_read_number(stream, k_session_index_bits);
+				player_change->local_user_index = (short)bitstream_read_number(stream, k_machine_player_slot_bits);
+				if (valid && player_change->member_index >= 0 && player_change->member_index < MAXIMUM_PLAYERS_PER_SESSION &&
+					player_change->local_user_index >= 0 && player_change->local_user_index < MAXIMUM_PLAYERS_PER_MACHINE)
 					valid = true;
 				else
 					valid = false;
@@ -329,22 +299,24 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 			player_change->has_property_update = stream_read_bit(stream);
 			if (player_change->has_property_update)
 			{
-				player_change->controller_index = bitstream_read_number(stream, 2);
-				bool ok = valid && player_change->controller_index >= 0 && player_change->controller_index < 4;
-				byte first = player_properties_decode(stream, player_change->requested_properties);
-				ok = ok && first;
-				byte second = player_properties_decode(stream, player_change->assigned_properties);
-				valid = ok && second;
-				player_change->voice_bits = bitstream_read_number(stream, 0x20);
+				player_change->controller_index = bitstream_read_number(stream, k_controller_index_bits);
+				bool entry_valid = valid && player_change->controller_index >= 0 && player_change->controller_index < MAXIMUM_PLAYERS_PER_MACHINE;
+				byte requested_valid = player_properties_decode(stream, player_change->requested_properties);
+				entry_valid = entry_valid && requested_valid;
+				byte assigned_valid = player_properties_decode(stream, player_change->assigned_properties);
+				valid = entry_valid && assigned_valid;
+				player_change->voice_bits = bitstream_read_number(stream, k_long_bits);
 			}
 		}
 	}
-	bool tail_flag = stream_read_bit(stream);
-	/* The pointer is read again to match the original code. */
+
+	// The leader, if there is a new one.
+	bool has_leader = stream_read_bit(stream);
+	/* The original reads the pointer back from its stack here. */
 	message = *(s_membership_update *volatile *)&message;
-	message->has_leader_byte = tail_flag;
+	message->has_leader_byte = has_leader;
 	if (message->has_leader_byte)
-		message->leader_index = bitstream_read_number(stream, 4);
+		message->leader_index = bitstream_read_number(stream, k_session_index_bits);
 	if (valid && !stream_overflowed(stream) && (message->base_version == NONE || message->base_version < message->update_version))
 		return true;
 	return false;
@@ -356,59 +328,60 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 void __stdcall message_peer_properties_encode(s_bitstream *stream, long size, s_message_peer_properties *message)
 {
 	long i;
-	bitstream_write_buffer(stream, message, 0x40);
+	bitstream_write_buffer(stream, message, k_session_id_bits);
 	word *words;
-	for (i = 0, words = message->name; i < 16; i++, words++)
+	for (i = 0, words = message->name; i < k_member_name_length; i++, words++)
 	{
 		word wide_char_unit = *words;
-		bitstream_write_number(stream, wide_char_unit, 16);
+		bitstream_write_number(stream, wide_char_unit, k_wide_character_bits);
 		if (wide_char_unit == 0)
 			break;
 	}
-	for (i = 0, words = message->description; i < 32; i++, words++)
+	for (i = 0, words = message->description; i < k_member_description_length; i++, words++)
 	{
 		word wide_char_unit = *words;
-		bitstream_write_number(stream, wide_char_unit, 16);
+		bitstream_write_number(stream, wide_char_unit, k_wide_character_bits);
 		if (wide_char_unit == 0)
 			break;
 	}
-	stream_write_checked(stream, message->map_load_status, 3);
-	stream_write_checked(stream, message->map_load_percent, 7);
-	bitstream_write_buffer(stream, &message->downstream_bandwidth, 0x20);
-	bitstream_write_buffer(stream, &message->estimated_bandwidth, 0x20);
-	stream_write_checked(stream, message->address_translation_mode, 2);
-	stream_write_checked(stream, message->reachable_member_mask, 16);
-	stream_write_checked(stream, message->minimum_latency, 11);
-	stream_write_checked(stream, message->average_latency, 11);
-	stream_write_checked(stream, message->maximum_latency, 11);
-	for (i = 0; i < 16; i++)
-		stream_write_checked(stream, message->values[0][i], 2);
-	stream_write_checked(stream, message->cell, 4);
+	stream_write_checked(stream, message->map_load_status, k_map_load_status_bits);
+	stream_write_checked(stream, message->map_load_percent, k_map_load_percent_bits);
+	bitstream_write_buffer(stream, &message->downstream_bandwidth, k_long_bits);
+	bitstream_write_buffer(stream, &message->estimated_bandwidth, k_long_bits);
+	stream_write_checked(stream, message->address_translation_mode, k_address_translation_bits);
+	stream_write_checked(stream, message->reachable_member_mask, k_session_mask_bits);
+	stream_write_checked(stream, message->minimum_latency, k_latency_bits);
+	stream_write_checked(stream, message->average_latency, k_latency_bits);
+	stream_write_checked(stream, message->maximum_latency, k_latency_bits);
+	for (i = 0; i < k_matchmaking_hopper_count; i++)
+		stream_write_checked(stream, message->hopper_map_status[0][i], k_hopper_map_status_bits);
+	stream_write_checked(stream, message->online_round_status, k_online_round_status_bits);
 }
 
 /* The peer report accepts the full 11 bits for each latency. The membership update decoder
-   limits the same values to 2,000. */
+   limits the same values to k_member_latency_maximum. */
 // @retail 0xaf050
 bool __stdcall message_peer_properties_decode(s_bitstream *stream, long size, s_message_peer_properties *message)
 {
 	long i;
-	bitstream_read_buffer(stream, message, 0x40);
-	read_word_string(stream, message->name, 16);
-	read_word_string(stream, message->description, 32);
-	message->map_load_status = bitstream_read_number(stream, 3);
-	message->map_load_percent = bitstream_read_number(stream, 7);
-	bitstream_read_buffer(stream, &message->downstream_bandwidth, 0x20);
-	bitstream_read_buffer(stream, &message->estimated_bandwidth, 0x20);
-	message->address_translation_mode = bitstream_read_number(stream, 2);
-	message->reachable_member_mask = bitstream_read_number(stream, 16);
-	message->minimum_latency = bitstream_read_number(stream, 11);
-	message->average_latency = bitstream_read_number(stream, 11);
-	message->maximum_latency = bitstream_read_number(stream, 11);
-	for (i = 0; i < 16; i++)
-		message->values[0][i] = bitstream_read_number(stream, 2);
-	message->cell = bitstream_read_number(stream, 4);
+	bitstream_read_buffer(stream, message, k_session_id_bits);
+	read_word_string(stream, message->name, k_member_name_length);
+	read_word_string(stream, message->description, k_member_description_length);
+	message->map_load_status = bitstream_read_number(stream, k_map_load_status_bits);
+	message->map_load_percent = bitstream_read_number(stream, k_map_load_percent_bits);
+	bitstream_read_buffer(stream, &message->downstream_bandwidth, k_long_bits);
+	bitstream_read_buffer(stream, &message->estimated_bandwidth, k_long_bits);
+	message->address_translation_mode = bitstream_read_number(stream, k_address_translation_bits);
+	message->reachable_member_mask = bitstream_read_number(stream, k_session_mask_bits);
+	message->minimum_latency = bitstream_read_number(stream, k_latency_bits);
+	message->average_latency = bitstream_read_number(stream, k_latency_bits);
+	message->maximum_latency = bitstream_read_number(stream, k_latency_bits);
+	for (i = 0; i < k_matchmaking_hopper_count; i++)
+		message->hopper_map_status[0][i] = bitstream_read_number(stream, k_hopper_map_status_bits);
+	message->online_round_status = bitstream_read_number(stream, k_online_round_status_bits);
 	bool valid = !stream_overflowed(stream);
-	if (valid && message->map_load_status >= 0 && message->map_load_status < 5 && message->map_load_percent >= 0 && message->map_load_percent <= 100)
+	if (valid && message->map_load_status >= 0 && message->map_load_status < k_map_load_status_count &&
+		message->map_load_percent >= 0 && message->map_load_percent <= 100)
 		valid = true;
 	else
 		valid = false;
@@ -417,29 +390,29 @@ bool __stdcall message_peer_properties_decode(s_bitstream *stream, long size, s_
 		long j;
 		for (j = 0; j < 4; j++)
 		{
-			if (valid && message->values[i][j] >= 0 && message->values[i][j] < 4)
+			if (valid && message->hopper_map_status[i][j] >= 0 && message->hopper_map_status[i][j] < k_hopper_map_status_count)
 				valid = true;
 			else
 				valid = false;
 		}
 	}
-	if (valid && message->cell >= 0 && message->cell < 9)
+	if (valid && message->online_round_status >= 0 && message->online_round_status < k_online_round_status_count)
 		return true;
 	return false;
 }
 
 // @retail 0xaf1f0
-void __stdcall message_delegate_leadership_encode(s_bitstream *stream, long size, s_message_delegate_leader *message)
+void __stdcall message_delegate_leadership_encode(s_bitstream *stream, long size, s_network_message_peer_identity *message)
 {
-	bitstream_write_buffer(stream, message, 0x40);
-	bitstream_write_buffer(stream, message->data, 0x120);
+	bitstream_write_buffer(stream, message, k_session_id_bits);
+	bitstream_write_buffer(stream, &message->identity, k_member_identity_bits);
 }
 
 // @retail 0xaf220
-bool __stdcall message_delegate_leadership_decode(s_bitstream *stream, long size, s_message_delegate_leader *message)
+bool __stdcall message_delegate_leadership_decode(s_bitstream *stream, long size, s_network_message_peer_identity *message)
 {
-	bitstream_read_buffer(stream, message, 0x40);
-	bitstream_read_buffer(stream, message->data, 0x120);
+	bitstream_read_buffer(stream, message, k_session_id_bits);
+	bitstream_read_buffer(stream, &message->identity, k_member_identity_bits);
 	if (!stream_overflowed(stream))
 		return true;
 	return false;
@@ -448,88 +421,90 @@ bool __stdcall message_delegate_leadership_decode(s_bitstream *stream, long size
 /* The host uses the slot and player identity to add a player with the requested properties
    and voice flags. */
 // @retail 0xaf270
-void __stdcall message_player_add_encode(s_bitstream *stream, long size, s_message_player_add *message)
+void __stdcall message_player_add_encode(s_bitstream *stream, long size, s_network_message_player_add *message)
 {
-	bitstream_write_buffer(stream, message, 0x40);
-	stream_write_checked(stream, message->index, 2);
-	bitstream_write_buffer(stream, message->user_identity, 0x60);
-	stream_write_checked(stream, message->controller_index, 2);
+	bitstream_write_buffer(stream, message, k_session_id_bits);
+	stream_write_checked(stream, message->slot, k_machine_player_slot_bits);
+	bitstream_write_buffer(stream, message->identity, k_user_id_bits);
+	stream_write_checked(stream, message->controller_index, k_controller_index_bits);
 	player_properties_encode(stream, message->properties);
-	bitstream_write_number(stream, message->value, 0x20);
+	bitstream_write_number(stream, message->voice_flags, k_long_bits);
 }
 
 // @retail 0xaf320
-bool __stdcall message_player_add_decode(s_bitstream *stream, long size, s_message_player_add *message)
+bool __stdcall message_player_add_decode(s_bitstream *stream, long size, s_network_message_player_add *message)
 {
-	bitstream_read_buffer(stream, message, 0x40);
-	message->index = bitstream_read_number(stream, 2);
-	bitstream_read_buffer(stream, message->user_identity, 0x60);
-	message->controller_index = bitstream_read_number(stream, 2);
+	bitstream_read_buffer(stream, message, k_session_id_bits);
+	message->slot = bitstream_read_number(stream, k_machine_player_slot_bits);
+	bitstream_read_buffer(stream, message->identity, k_user_id_bits);
+	message->controller_index = bitstream_read_number(stream, k_controller_index_bits);
 	bool valid = player_properties_decode(stream, message->properties);
-	message->value = bitstream_read_number(stream, 0x20);
-	if (valid && !stream_overflowed(stream) && message->index >= 0 && message->index < 4 && message->controller_index >= 0 && message->controller_index < 4)
+	message->voice_flags = bitstream_read_number(stream, k_long_bits);
+	if (valid && !stream_overflowed(stream) && message->slot >= 0 && message->slot < MAXIMUM_PLAYERS_PER_MACHINE &&
+		message->controller_index >= 0 && message->controller_index < MAXIMUM_PLAYERS_PER_MACHINE)
 		return true;
 	return false;
 }
 
 /* A refusal echoes the slot and player identity so the peer can match it to its request. */
 // @retail 0xaf3c0
-void __stdcall message_player_refuse_encode(s_bitstream *stream, long size, s_message_player_refuse *message)
+void __stdcall message_player_refuse_encode(s_bitstream *stream, long size, s_network_message_player_refuse *message)
 {
-	bitstream_write_buffer(stream, message, 0x40);
-	stream_write_checked(stream, message->index, 2);
-	bitstream_write_buffer(stream, message->user_identity, 0x60);
+	bitstream_write_buffer(stream, message, k_session_id_bits);
+	stream_write_checked(stream, message->slot, k_machine_player_slot_bits);
+	bitstream_write_buffer(stream, message->identity, k_user_id_bits);
 }
 
 // @retail 0xaf430
-bool __stdcall message_player_refuse_decode(s_bitstream *stream, long size, s_message_player_refuse *message)
+bool __stdcall message_player_refuse_decode(s_bitstream *stream, long size, s_network_message_player_refuse *message)
 {
-	bitstream_read_buffer(stream, message, 0x40);
-	message->index = bitstream_read_number(stream, 2);
-	bitstream_read_buffer(stream, message->user_identity, 0x60);
-	if (!stream_overflowed(stream) && message->index >= 0 && message->index < 4)
+	bitstream_read_buffer(stream, message, k_session_id_bits);
+	message->slot = bitstream_read_number(stream, k_machine_player_slot_bits);
+	bitstream_read_buffer(stream, message->identity, k_user_id_bits);
+	if (!stream_overflowed(stream) && message->slot >= 0 && message->slot < MAXIMUM_PLAYERS_PER_MACHINE)
 		return true;
 	return false;
 }
 
 /* The host finds the member from the channel, so the local slot alone identifies the player. */
 // @retail 0xaf490
-void __stdcall message_player_remove_encode(s_bitstream *stream, long size, s_message_player_remove *message)
+void __stdcall message_player_remove_encode(s_bitstream *stream, long size, s_network_message_player_remove *message)
 {
-	bitstream_write_buffer(stream, message, 0x40);
-	stream_write_checked(stream, message->index, 2);
+	bitstream_write_buffer(stream, message, k_session_id_bits);
+	stream_write_checked(stream, message->slot, k_machine_player_slot_bits);
 }
 
 // @retail 0xaf4f0
-bool __stdcall message_player_remove_decode(s_bitstream *stream, long size, s_message_player_remove *message)
+bool __stdcall message_player_remove_decode(s_bitstream *stream, long size, s_network_message_player_remove *message)
 {
-	bitstream_read_buffer(stream, message, 0x40);
-	message->index = bitstream_read_number(stream, 2);
-	if (!stream_overflowed(stream) && message->index >= 0 && message->index < 4)
+	bitstream_read_buffer(stream, message, k_session_id_bits);
+	message->slot = bitstream_read_number(stream, k_machine_player_slot_bits);
+	if (!stream_overflowed(stream) && message->slot >= 0 && message->slot < MAXIMUM_PLAYERS_PER_MACHINE)
 		return true;
 	return false;
 }
 
 /* A peer can change the controller, requested properties and voice flags of an occupied slot. */
 // @retail 0xaf540
-void __stdcall message_player_properties_encode(s_bitstream *stream, long size, s_message_player_properties *message)
+void __stdcall message_player_properties_encode(s_bitstream *stream, long size, s_network_message_player_properties *message)
 {
-	bitstream_write_buffer(stream, message, 0x40);
-	stream_write_checked(stream, message->index, 2);
-	stream_write_checked(stream, message->controller_index, 2);
+	bitstream_write_buffer(stream, message, k_session_id_bits);
+	stream_write_checked(stream, message->slot, k_machine_player_slot_bits);
+	stream_write_checked(stream, message->controller_index, k_controller_index_bits);
 	player_properties_encode(stream, message->properties);
-	bitstream_write_number(stream, message->value, 0x20);
+	bitstream_write_number(stream, message->voice_flags, k_long_bits);
 }
 
 // @retail 0xaf5f0
-bool __stdcall message_player_properties_decode(s_bitstream *stream, long size, s_message_player_properties *message)
+bool __stdcall message_player_properties_decode(s_bitstream *stream, long size, s_network_message_player_properties *message)
 {
-	bitstream_read_buffer(stream, message, 0x40);
-	message->index = bitstream_read_number(stream, 2);
-	message->controller_index = bitstream_read_number(stream, 2);
+	bitstream_read_buffer(stream, message, k_session_id_bits);
+	message->slot = bitstream_read_number(stream, k_machine_player_slot_bits);
+	message->controller_index = bitstream_read_number(stream, k_controller_index_bits);
 	bool valid = player_properties_decode(stream, message->properties);
-	message->value = bitstream_read_number(stream, 0x20);
-	if (valid && !stream_overflowed(stream) && message->index >= 0 && message->index < 4 && message->controller_index >= 0 && message->controller_index < 4)
+	message->voice_flags = bitstream_read_number(stream, k_long_bits);
+	if (valid && !stream_overflowed(stream) && message->slot >= 0 && message->slot < MAXIMUM_PLAYERS_PER_MACHINE &&
+		message->controller_index >= 0 && message->controller_index < MAXIMUM_PLAYERS_PER_MACHINE)
 		return true;
 	return false;
 }
@@ -537,12 +512,20 @@ bool __stdcall message_player_properties_decode(s_bitstream *stream, long size, 
 // @retail 0xaf680
 void network_message_types_register_session_membership(c_network_message_type_table *collection)
 {
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_membership_update, "membership-update", 0x489c, message_membership_update_encode, message_membership_update_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_peer_properties, "peer-properties", 0xd0, message_peer_properties_encode, message_peer_properties_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_delegate_leader, "delegate-leadership", 0x2c, message_delegate_leadership_encode, message_delegate_leadership_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_boot_machine, "boot-machine", 0x2c, message_delegate_leadership_encode, message_delegate_leadership_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_player_add, "player-add", 0xb0, message_player_add_encode, message_player_add_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_player_refuse, "player-refuse", 0x18, message_player_refuse_encode, message_player_refuse_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_player_remove, "player-remove", 0xc, message_player_remove_encode, message_player_remove_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_player_properties, "player-properties", 0xa4, message_player_properties_encode, message_player_properties_decode);
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_membership_update, "membership-update", sizeof(s_membership_update),
+		message_membership_update_encode, message_membership_update_decode);
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_peer_properties, "peer-properties", sizeof(s_network_message_peer_properties),
+		message_peer_properties_encode, message_peer_properties_decode);
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_delegate_leader, "delegate-leadership", sizeof(s_network_message_peer_identity),
+		message_delegate_leadership_encode, message_delegate_leadership_decode);
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_boot_machine, "boot-machine", sizeof(s_network_message_peer_identity),
+		message_delegate_leadership_encode, message_delegate_leadership_decode);
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_player_add, "player-add", sizeof(s_network_message_player_add),
+		message_player_add_encode, message_player_add_decode);
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_player_refuse, "player-refuse", sizeof(s_network_message_player_refuse),
+		message_player_refuse_encode, message_player_refuse_decode);
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_player_remove, "player-remove", sizeof(s_network_message_player_remove),
+		message_player_remove_encode, message_player_remove_decode);
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_player_properties, "player-properties", sizeof(s_network_message_player_properties),
+		message_player_properties_encode, message_player_properties_decode);
 }

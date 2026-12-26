@@ -95,35 +95,45 @@ void input_apply_layouts(void)
 	{
 		s_input_state *sample = NULL;
 		if (g_input_globals.gamepads[(short)pad_index])
-			sample = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state : &g_input_globals.gamepad_states[(short)pad_index];
+			sample = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state :
+				&g_input_globals.gamepad_states[(short)pad_index];
 		if (sample)
 		{
 			point2f first_axes;
 			point2f second_axes;
-			s_mapped_gamepad_state *mapped = &((s_mapped_gamepad_state *)(g_input_gamepad_globals + k_mapped_states_offset))[pad_index];
+			s_mapped_gamepad_state *mapped =
+				&((s_mapped_gamepad_state *)(g_input_gamepad_globals + k_mapped_states_offset))[pad_index];
 			s_gamepad_preferences *settings = &((s_gamepad_preferences *)g_input_gamepad_globals)[pad_index];
 
 			/* Dividing by the larger absolute direction component maps the circle of full
 			   stick travel to a square. A diagonal can then reach full strength on both axes. */
-			real first_angle = (real)atan2((real)sample->thumbsticks[_thumbstick_left_y], (real)sample->thumbsticks[_thumbstick_left_x]);
+			real first_angle = (real)atan2((real)sample->thumbsticks[_thumbstick_left_y],
+				(real)sample->thumbsticks[_thumbstick_left_x]);
 			real left_abs_sin = (real)fabs(sin(first_angle));
 			real left_abs_cos = (real)fabs(cos(first_angle));
 			real axis_scale = k_stick_limit / (left_abs_sin > left_abs_cos ? left_abs_sin : left_abs_cos);
-			first_axes.x = input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_left_x] * axis_scale) * k_stick_step);
-			first_axes.y = input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_left_y] * axis_scale) * k_stick_step);
-			real second_angle = (real)atan2((real)sample->thumbsticks[_thumbstick_right_y], (real)sample->thumbsticks[_thumbstick_right_x]);
+			first_axes.x =
+				input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_left_x] * axis_scale) * k_stick_step);
+			first_axes.y =
+				input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_left_y] * axis_scale) * k_stick_step);
+			real second_angle = (real)atan2((real)sample->thumbsticks[_thumbstick_right_y],
+				(real)sample->thumbsticks[_thumbstick_right_x]);
 			real right_abs_sin = (real)fabs(sin(second_angle));
 			real right_abs_cos = (real)fabs(cos(second_angle));
 			axis_scale = k_stick_limit / (right_abs_sin > right_abs_cos ? right_abs_sin : right_abs_cos);
-			second_axes.x = input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_right_x] * axis_scale) * k_stick_step);
-			second_axes.y = input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_right_y] * axis_scale) * k_stick_step);
+			second_axes.x =
+				input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_right_x] * axis_scale) * k_stick_step);
+			second_axes.y =
+				input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_right_y] * axis_scale) * k_stick_step);
 
 			/* Each action takes its frame count and hold time from the same physical button. */
 			for (long action_index = 0; action_index < k_gamepad_action_count; action_index++)
 			{
 				long button_index = (byte)settings->button_map[action_index];
 				mapped->button_frames_down[action_index] = sample->values[button_index];
-				mapped->button_msec_down[action_index] = *(word *)((byte *)sample + button_index * 2 + (long)offsetof(s_input_state, analog_button_msec_down));
+				mapped->button_msec_down[action_index] =
+					*(word *)((byte *)sample + button_index * 2 + (long)offsetof(s_input_state,
+					analog_button_msec_down));
 			}
 			mapped->left_trigger = sample->analog_buttons[_gamepad_button_left_trigger] * k_trigger_step;
 			mapped->right_trigger = sample->analog_buttons[_gamepad_button_right_trigger] * k_trigger_step;
@@ -161,8 +171,10 @@ void input_apply_layouts(void)
 			short layout = settings->stick_layout;
 			if (layout == _stick_layout_look_sideways_on_left || layout == _stick_layout_look_sideways_on_right)
 			{
-				short first_quadrant = (first_axes.x < 0.0f ? k_quadrant_negative_x_flag : 0) | (first_axes.y < 0.0f ? k_quadrant_negative_y_flag : 0);
-				short second_quadrant = (second_axes.x < 0.0f ? k_quadrant_negative_x_flag : 0) | (second_axes.y < 0.0f ? k_quadrant_negative_y_flag : 0);
+				short first_quadrant = (first_axes.x < 0.0f ? k_quadrant_negative_x_flag : 0) | (first_axes.y < 0.0f ?
+					k_quadrant_negative_y_flag : 0);
+				short second_quadrant = (second_axes.x < 0.0f ? k_quadrant_negative_x_flag :
+					0) | (second_axes.y < 0.0f ? k_quadrant_negative_y_flag : 0);
 				real first_offset = first_angle - g_input_stick_diagonal_angle_table[first_quadrant];
 				real second_offset = second_angle - g_input_stick_diagonal_angle_table[second_quadrant];
 				real first_magnitude = (real)sqrt(first_axes.y * first_axes.y + first_axes.x * first_axes.x);
@@ -173,12 +185,16 @@ void input_apply_layouts(void)
 					if (first_absolute_angle < k_quarter_pi || first_absolute_angle > k_three_quarter_pi)
 					{
 						first_axes.x = (first_axes.x < 0.0f ? -1 : 1) * first_magnitude;
-						first_axes.y = (k_stick_limit - (real)fabs(first_offset) * k_diagonal_slope) * (first_axes.y < 0.0f ? -1 : 1) * first_magnitude;
+						first_axes.y =
+							(k_stick_limit - (real)fabs(first_offset) * k_diagonal_slope) * (first_axes.y < 0.0f ? -1 :
+							1) * first_magnitude;
 					}
 					else
 					{
 						first_axes.y = (first_axes.y < 0.0f ? -1 : 1) * first_magnitude;
-						first_axes.x = (k_stick_limit - (real)fabs(first_offset) * k_diagonal_slope) * (first_axes.x < 0.0f ? -1 : 1) * first_magnitude;
+						first_axes.x =
+							(k_stick_limit - (real)fabs(first_offset) * k_diagonal_slope) * (first_axes.x < 0.0f ? -1 :
+							1) * first_magnitude;
 					}
 				}
 				else if (fabs(first_axes.x) > fabs(first_axes.y))
@@ -199,12 +215,16 @@ void input_apply_layouts(void)
 					if (second_absolute_angle < k_quarter_pi || second_absolute_angle > k_three_quarter_pi)
 					{
 						second_axes.x = (second_axes.x < 0.0f ? -1 : 1) * second_magnitude;
-						second_axes.y = (k_stick_limit - (real)fabs(second_offset) * k_diagonal_slope) * (second_axes.y < 0.0f ? -1 : 1) * second_magnitude;
+						second_axes.y =
+							(k_stick_limit - (real)fabs(second_offset) * k_diagonal_slope) * (second_axes.y < 0.0f ?
+							-1 : 1) * second_magnitude;
 					}
 					else
 					{
 						second_axes.y = (second_axes.y < 0.0f ? -1 : 1) * second_magnitude;
-						second_axes.x = (k_stick_limit - (real)fabs(second_offset) * k_diagonal_slope) * (second_axes.x < 0.0f ? -1 : 1) * second_magnitude;
+						second_axes.x =
+							(k_stick_limit - (real)fabs(second_offset) * k_diagonal_slope) * (second_axes.x < 0.0f ?
+							-1 : 1) * second_magnitude;
 					}
 				}
 				else if (fabs(second_axes.x) > fabs(second_axes.y))

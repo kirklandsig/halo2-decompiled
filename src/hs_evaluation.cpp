@@ -9,7 +9,6 @@
 #include "hs.h"
 #include "hs_scheduler.h"
 #include <string.h>
-#include "simulation_objects.h"
 #include "hs_evaluation.h"
 #include "actor_props.h"
 #include "hs_script_execution.h"
@@ -17,38 +16,63 @@
 #include "string_format_and_virtual_memory.h"
 #include "object_base_type.h"
 
+enum
+{
+	k_hs_enum_type_count = _hs_type_network_event - _hs_type_game_difficulty + 1,
+	k_hs_primitive_formatter_count = _hs_type_string - _hs_type_boolean + 1,
+	k_hs_builtin_function_count = 911,
+	k_hs_team_count = 16,
+	k_hs_actor_type_count = 20,
+	k_hs_hud_corner_count = 6,
+	k_hs_model_state_count = 5,
+	k_hs_network_event_count = 6,
+	k_hs_thread_awake = 0
+};
+
 struct s_hs_enum_names
 {
 	long count;
 	const char * const *names;
 };
 
-extern const char * const g_hs_game_difficulty_names[k_game_difficulty_count] = { "easy", "normal", "heroic", "legendary" };
-extern const char * const g_hs_team_names[16] =
+extern const char * const g_hs_game_difficulty_names[k_game_difficulty_count] =
+{
+	"easy", "normal", "heroic", "legendary"
+};
+extern const char * const g_hs_team_names[k_hs_team_count] =
 {
 	"default", "player", "human", "covenant", "flood", "sentinel", "heretic", "prophet",
 	"unused8", "unused9", "unused10", "unused11", "unused12", "unused13", "unused14", "unused15"
 };
-static const char * const g_hs_actor_type_names[20] =
+static const char * const g_hs_actor_type_names[k_hs_actor_type_count] =
 {
 	"elite", "jackal", "grunt", "hunter", "engineer", "assassin",
 	"player", "marine", "crew", "combat_form", "infection_form", "carrier_form",
 	"monitor", "sentinel", "none", "mounted_weapon", "brute", g_actor_kind_prophet_name,
 	"bugger", "juggernaut"
 };
-static const char * const g_hs_hud_corner_names[6] = { "top_left", "top_right", "bottom_left", "bottom_right", "center", 0 };
-static const char * const g_hs_model_state_names[5] = { "standard", "minor damage", "medium damage", "major damage", "destroyed" };
-static const char * const g_hs_network_event_names[6] = { "verbose", "status", "message", "warning", "error", "critical" };
+static const char * const g_hs_hud_corner_names[k_hs_hud_corner_count] =
+{
+	"top_left", "top_right", "bottom_left", "bottom_right", "center", 0
+};
+static const char * const g_hs_model_state_names[k_hs_model_state_count] =
+{
+	"standard", "minor damage", "medium damage", "major damage", "destroyed"
+};
+static const char * const g_hs_network_event_names[k_hs_network_event_count] =
+{
+	"verbose", "status", "message", "warning", "error", "critical"
+};
 
 /* The six enum types run from _hs_type_game_difficulty through _hs_type_network_event in type order. */
-__declspec(align(8)) s_hs_enum_names const g_hs_symbolic_value_table[6] =
+__declspec(align(8)) s_hs_enum_names const g_hs_symbolic_value_table[k_hs_enum_type_count] =
 {
 	{ k_game_difficulty_count, g_hs_game_difficulty_names },
-	{ 16, g_hs_team_names },
-	{ 20, g_hs_actor_type_names },
-	{ 6, g_hs_hud_corner_names },
-	{ 5, g_hs_model_state_names },
-	{ 6, g_hs_network_event_names }
+	{ k_hs_team_count, g_hs_team_names },
+	{ k_hs_actor_type_count, g_hs_actor_type_names },
+	{ k_hs_hud_corner_count, g_hs_hud_corner_names },
+	{ k_hs_model_state_count, g_hs_model_state_names },
+	{ k_hs_network_event_count, g_hs_network_event_names }
 };
 
 // @retail 0x208cc0
@@ -101,9 +125,9 @@ void __stdcall hs_enum_format(short type, short value, char *buffer, long maximu
 
 typedef void (__stdcall *t_hs_value_formatter)(long, long, char *, long);
 
-/* These entries cover _hs_type_boolean through _hs_type_string in the original formatter table.
-   hs_evaluate_verbose_expression formats the value in a local buffer and discards the text. */
-t_hs_value_formatter g_hs_primitive_value_formatters[5] =
+/* These two lists mirror the populated ranges of g_hs_value_formatters_table.
+   Verbose evaluation looks up the formatter in that full table. */
+t_hs_value_formatter g_hs_primitive_value_formatters[k_hs_primitive_formatter_count] =
 {
 	(t_hs_value_formatter)hs_boolean_format,
 	(t_hs_value_formatter)hs_real_format,
@@ -113,7 +137,7 @@ t_hs_value_formatter g_hs_primitive_value_formatters[5] =
 };
 
 /* All six enum types share a formatter that looks up the name by type and value. */
-t_hs_value_formatter g_hs_enum_value_formatters[6] =
+t_hs_value_formatter g_hs_enum_value_formatters[k_hs_enum_type_count] =
 {
 	(t_hs_value_formatter)hs_enum_format,
 	(t_hs_value_formatter)hs_enum_format,
@@ -127,9 +151,9 @@ typedef long (__stdcall *t_hs_type_cast_proc)(long value);
 
 s_record_pool *g_hs_threads;
 
-/* Compiled expressions store indices into this table. hs_thread_run uses the evaluator from each
-   signature, and hs_thread_return_value uses the same signature to interpret the result. */
-s_hs_builtin_signature *g_hs_functions_table[911] =
+/* Compiled expressions select a function by position, so even the empty functions need slots.
+   Each signature supplies the evaluator and the type of its result. */
+s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 {
 	(s_hs_builtin_signature *)&g_hs_sequence_signature,
 	(s_hs_builtin_signature *)&g_hs_random_sequence_signature,
@@ -159,6 +183,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_boolean_negation_signature,
 	(s_hs_builtin_signature *)&g_hs_real_clamp_signature,
 	(s_hs_builtin_signature *)&g_hs_discard_string_signature,
+
+	// Players, trigger volumes and object lists
 	(s_hs_builtin_signature *)&g_hs_player_units_signature,
 	(s_hs_builtin_signature *)&g_hs_enable_kill_volume_signature,
 	(s_hs_builtin_signature *)&g_hs_disable_kill_volume_signature,
@@ -177,6 +203,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_single_target_hit_builtin,
 	(s_hs_builtin_signature *)&g_hs_list_damage_signature,
 	(s_hs_builtin_signature *)&g_hs_local_player_damage_signature,
+
+	// Object creation, deletion and properties
 	(s_hs_builtin_signature *)&g_hs_object_creation_signature,
 	(s_hs_builtin_signature *)&g_hs_forced_creation_signature,
 	(s_hs_builtin_signature *)&g_hs_object_recreation_signature,
@@ -248,6 +276,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_object_distance_signature,
 	(s_hs_builtin_signature *)&g_hs_flag_distance_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_116_signature,
+
+	// Resources, physics and recorded motion
 	(s_hs_builtin_signature *)&g_hs_cluster_resources_signature,
 	(s_hs_builtin_signature *)&g_hs_shader_resources_signature,
 	(s_hs_builtin_signature *)&g_hs_bitmap_resources_signature,
@@ -315,6 +345,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_no_operation_181_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_182_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_183_signature,
+
+	// Scenery and unit animations
 	(s_hs_builtin_signature *)&g_hs_scenery_play_animation_signature,
 	(s_hs_builtin_signature *)&g_hs_scenery_loop_animation_signature,
 	(s_hs_builtin_signature *)&g_hs_scenery_play_relative_signature,
@@ -341,6 +373,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_unit_animation_playing_signature,
 	(s_hs_builtin_signature *)&g_hs_animation_hold_end_signature,
 	(s_hs_builtin_signature *)&g_hs_sound_curve_filter_signature,
+
+	// Units, vehicles and weapons
 	(s_hs_builtin_signature *)&g_hs_unit_set_active_signature,
 	(s_hs_builtin_signature *)&g_hs_unit_team_signature,
 	(s_hs_builtin_signature *)&g_hs_unit_stationary_turn_signature,
@@ -384,6 +418,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_unit_starting_profile_signature,
 	(s_hs_builtin_signature *)&g_hs_weapon_force_trigger_signature,
 	(s_hs_builtin_signature *)&g_hs_weapon_enable_output_signature,
+
+	// Devices and doors
 	(s_hs_builtin_signature *)&g_hs_machine_lock_override_signature,
 	(s_hs_builtin_signature *)&g_hs_device_change_power_signature,
 	(s_hs_builtin_signature *)&g_hs_device_get_power_signature,
@@ -409,6 +445,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_no_operation_275_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_276_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_277_signature,
+
+	// AI actors, squads and orders
 	(s_hs_builtin_signature *)&g_hs_ai_set_enabled_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_is_enabled_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_allow_grenades_signature,
@@ -470,6 +508,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_ai_trigger_test_signature,
 	(s_hs_builtin_signature *)&g_hs_command_337_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_338_signature,
+
+	// AI vehicles, flocks and dialogue
 	(s_hs_builtin_signature *)&g_hs_ai_actor_transport_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_starting_vehicle_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_reserve_seat_signature,
@@ -496,6 +536,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_ai_solo_scene_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_pair_scene_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_trio_scene_signature,
+
+	// Command scripts and movement
 	(s_hs_builtin_signature *)&g_hs_ai_replace_scripts_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_enqueue_script_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_push_script_signature,
@@ -523,6 +565,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_command_start_move_signature,
 	(s_hs_builtin_signature *)&g_hs_command_move_nearest_signature,
 	(s_hs_builtin_signature *)&g_hs_command_is_moving_signature,
+
+	// Looking, aiming and combat
 	(s_hs_builtin_signature *)&g_hs_command_look_point_signature,
 	(s_hs_builtin_signature *)&g_hs_command_look_player_signature,
 	(s_hs_builtin_signature *)&g_hs_command_look_object_signature,
@@ -556,6 +600,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_command_crouch_signature,
 	(s_hs_builtin_signature *)&g_hs_command_timed_crouch_signature,
 	(s_hs_builtin_signature *)&g_hs_command_yield_real_signature,
+
+	// Movement and behavior settings
 	(s_hs_builtin_signature *)&g_hs_command_enter_vehicle_signature,
 	(s_hs_builtin_signature *)&g_hs_command_run_behavior_signature,
 	(s_hs_builtin_signature *)&g_hs_command_set_formation_signature,
@@ -580,6 +626,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_command_set_style_signature,
 	(s_hs_builtin_signature *)&g_hs_command_override_alertness_signature,
 	(s_hs_builtin_signature *)&g_hs_command_retry_path_signature,
+
+	// Camera control
 	(s_hs_builtin_signature *)&g_hs_camera_toggle_control_signature,
 	(s_hs_builtin_signature *)&g_hs_camera_set_point_signature,
 	(s_hs_builtin_signature *)&g_hs_camera_relative_point_signature,
@@ -599,6 +647,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_no_operation_465_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_466_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_467_signature,
+
+	// Difficulty, focus and player input
 	(s_hs_builtin_signature *)&g_hs_game_clamped_difficulty_signature,
 	(s_hs_builtin_signature *)&g_hs_game_difficulty_signature,
 	(s_hs_builtin_signature *)&g_hs_game_focus_object_signature,
@@ -639,6 +689,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_player_negative_zoom_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_506_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_507_signature,
+
+	// BSP changes and game speed
 	(s_hs_builtin_signature *)&g_hs_bsp_switch_index_signature,
 	(s_hs_builtin_signature *)&g_hs_bsp_switch_reference_signature,
 	(s_hs_builtin_signature *)&g_hs_current_bsp_signature,
@@ -683,6 +735,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_no_operation_549_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_550_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_551_signature,
+
+	// Fades, cutscenes and game progress
 	(s_hs_builtin_signature *)&g_hs_fade_from_color_signature,
 	(s_hs_builtin_signature *)&g_hs_fade_to_color_signature,
 	(s_hs_builtin_signature *)&g_hs_cutscene_begin_signature,
@@ -716,6 +770,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_no_operation_582_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_583_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_584_signature,
+
+	// Checkpoints
 	(s_hs_builtin_signature *)&g_hs_checkpoint_can_save_signature,
 	(s_hs_builtin_signature *)&g_hs_checkpoint_projectile_check_signature,
 	(s_hs_builtin_signature *)&g_hs_checkpoint_combat_check_signature,
@@ -726,6 +782,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_checkpoint_is_pending_signature,
 	(s_hs_builtin_signature *)&g_hs_checkpoint_is_current_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_594_signature,
+
+	// Sounds and sound effects
 	(s_hs_builtin_signature *)&g_hs_sound_preload_signature,
 	(s_hs_builtin_signature *)&g_hs_sound_play_multiple_signature,
 	(s_hs_builtin_signature *)&g_hs_sound_play_impulse_signature,
@@ -755,6 +813,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_vehicle_fixed_motion_signature,
 	(s_hs_builtin_signature *)&g_hs_command_622_signature,
 	(s_hs_builtin_signature *)&g_hs_biped_ragdoll_death_signature,
+
+	// HUD, map markers and camera shake
 	(s_hs_builtin_signature *)&g_hs_hud_fade_signature,
 	(s_hs_builtin_signature *)&g_hs_hud_visibility_signature,
 	(s_hs_builtin_signature *)&g_hs_hud_enable_tutorials_signature,
@@ -795,6 +855,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_no_operation_661_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_662_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_663_signature,
+
+	// Messages and timers
 	(s_hs_builtin_signature *)&g_hs_hud_clear_messages_signature,
 	(s_hs_builtin_signature *)&g_hs_hud_set_tutorial_signature,
 	(s_hs_builtin_signature *)&g_hs_hud_start_message_signature,
@@ -835,6 +897,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_no_operation_701_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_702_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_703_signature,
+
+	// Screen effects
 	(s_hs_builtin_signature *)&g_hs_effect_channel_scale_signature,
 	(s_hs_builtin_signature *)&g_hs_effect_begin_signature,
 	(s_hs_builtin_signature *)&g_hs_effect_depth_blur_signature,
@@ -857,6 +921,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_discard_long_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_724_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_725_signature,
+
+	// Player settings and objectives
 	(s_hs_builtin_signature *)&g_hs_player_invert_look_signature,
 	(s_hs_builtin_signature *)&g_hs_is_look_inverted_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_728_signature,
@@ -910,6 +976,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_no_operation_776_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_777_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_778_signature,
+
+	// Credits and sound levels
 	(s_hs_builtin_signature *)&g_hs_movie_play_credits_signature,
 	(s_hs_builtin_signature *)&g_hs_movie_ticks_remaining_signature,
 	(s_hs_builtin_signature *)&g_hs_discard_real_signature,
@@ -967,6 +1035,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_no_operation_833_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_834_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_835_signature,
+
+	// Child objects
 	(s_hs_builtin_signature *)&g_hs_object_list_children_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_837_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_838_signature,
@@ -978,6 +1048,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_no_operation_844_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_845_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_846_signature,
+
+	// Scenario interpolators
 	(s_hs_builtin_signature *)&g_hs_interpolator_start_signature,
 	(s_hs_builtin_signature *)&g_hs_interpolator_start_eased_signature,
 	(s_hs_builtin_signature *)&g_hs_interpolator_stop_signature,
@@ -1000,6 +1072,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_interpolators_resume_all_signature,
 	(s_hs_builtin_signature *)&g_hs_interpolator_toggle_last_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_868_signature,
+
+	// Weather, attachments, messages and resources
 	(s_hs_builtin_signature *)&g_hs_weather_fade_in_signature,
 	(s_hs_builtin_signature *)&g_hs_weather_fade_out_signature,
 	(s_hs_builtin_signature *)&g_hs_weather_set_strength_signature,
@@ -1020,6 +1094,8 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 	(s_hs_builtin_signature *)&g_hs_lightmap_vertex_colors_signature,
 	(s_hs_builtin_signature *)&g_hs_bitmap_request_image_signature,
 	(s_hs_builtin_signature *)&g_hs_command_888_signature,
+
+	// Bloom and other rendering controls
 	(s_hs_builtin_signature *)&g_hs_bloom_enable_overrides_signature,
 	(s_hs_builtin_signature *)&g_hs_bloom_request_reset_signature,
 	(s_hs_builtin_signature *)&g_hs_bloom_set_passes_signature,
@@ -1048,7 +1124,7 @@ s_hs_builtin_signature *g_hs_functions_table[911] =
 t_hs_type_cast_proc g_hs_type_cast_table[k_hs_type_count * k_hs_type_count];
 
 #if GAME_BUILD
-extern short const g_hs_type_size_table[62];
+extern short const g_hs_type_size_table[k_hs_type_count];
 #endif
 
 /* Converts the result to the type the caller expects, stores it in the caller's result slot
@@ -1059,9 +1135,11 @@ void hs_thread_return_value(long thread_index, long value)
 	long absolute_index = thread_index & 0xffff;
 	s_hs_thread *thread = &((s_hs_thread *)g_hs_threads->data)[absolute_index];
 	short returned_type;
-	s_hs_expression_node *node = &((s_hs_expression_node *)g_hs_expression_nodes->data)[thread->frame->expression_node_index & 0xffff];
+	s_hs_expression_node *node =
+		&((s_hs_expression_node *)g_hs_expression_nodes->data)[thread->frame->expression_node_index & 0xffff];
 	short wanted_type;
 
+	// The callee declares the result type. The call site supplies the type it needs.
 	if (!(node->flags & _hs_expression_node_flag_script_call))
 		returned_type = g_hs_functions_table[node->function_index]->return_type;
 	else
@@ -1074,12 +1152,13 @@ void hs_thread_return_value(long thread_index, long value)
 	   Script calls and passthrough functions forward values already handled by the producing function. */
 	if (!(node->flags & _hs_expression_node_flag_script_call))
 	{
-		if (g_hs_type_size_table[returned_type] == 1)
+		if (g_hs_type_size_table[returned_type] == (long)sizeof(byte))
 			value = (byte)value;
-		else if (g_hs_type_size_table[returned_type] == 2)
+		else if (g_hs_type_size_table[returned_type] == (long)sizeof(short))
 			value = (short)value;
 	}
 #endif
+
 	if (returned_type != wanted_type && returned_type != _hs_type_passthrough)
 	{
 		/* A name remains a scenario index until the caller requests an object.
@@ -1096,6 +1175,7 @@ void hs_thread_return_value(long thread_index, long value)
 				value = g_hs_type_cast_table[wanted_type * k_hs_type_count + returned_type](value);
 			}
 		}
+		// No declared type follows the last scenery name. Keep the original upper branch.
 		else if (wanted_type > _hs_type_scenery_name)
 		{
 			if (wanted_type >= _hs_type_object && wanted_type <= _hs_type_scenery)
@@ -1111,6 +1191,7 @@ void hs_thread_return_value(long thread_index, long value)
 	}
 
 	*thread->frame->next->result = value;
+	// Reload the thread after writing through the caller's result pointer.
 	thread = &((s_hs_thread *)g_hs_threads->data)[absolute_index];
 	thread->frame = thread->frame->next;
 }
@@ -1131,7 +1212,7 @@ void __stdcall hs_thread_wake(long thread_index)
 	s_hs_thread *thread = &((s_hs_thread *)g_hs_threads->data)[thread_index & 0xffff];
 	if (thread->sleep_until != k_hs_thread_finished)
 	{
-		thread->sleep_until = 0;
+		thread->sleep_until = k_hs_thread_awake;
 		if (thread->flags & _hs_thread_flag_sleep_overridden)
 		{
 			thread->sleep_until = thread->saved_sleep_until;
@@ -1141,15 +1222,18 @@ void __stdcall hs_thread_wake(long thread_index)
 		{
 			s_hs_frame *frame = thread->frame;
 			if (frame->expression_node_index != NONE &&
-				((s_hs_expression_node *)g_hs_expression_nodes->data)[frame->expression_node_index & 0xffff].function_index == k_hs_function_sleep_until_condition)
+				((s_hs_expression_node *)g_hs_expression_nodes->data)[frame->expression_node_index & 0xffff].function_index ==
+					k_hs_function_sleep_until_condition)
 			{
 				hs_thread_frame_pop(thread_index);
 			}
 			else
 			{
+				// The wait may still be evaluating its condition in the top frame.
 				frame = frame->next;
 				if (frame && frame->expression_node_index != NONE &&
-					((s_hs_expression_node *)g_hs_expression_nodes->data)[frame->expression_node_index & 0xffff].function_index == k_hs_function_sleep_until_condition)
+					((s_hs_expression_node *)g_hs_expression_nodes->data)[frame->expression_node_index & 0xffff].function_index ==
+						k_hs_function_sleep_until_condition)
 				{
 					hs_thread_frame_pop(thread_index);
 					hs_thread_frame_pop(thread_index);

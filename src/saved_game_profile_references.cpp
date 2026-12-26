@@ -4,20 +4,19 @@
 
 #include "base_definitions.h"
 #include "saved_game_storage.h"
-#include <string.h>
 #include "saved_game_profile_references.h"
 
 // @retail 0x2172a0
-void saved_game_forget_profile_index(long handle)
+void saved_game_forget_profile_index(long file_index)
 {
 	long count = g_saved_game_storage_globals.table.count;
 	long i;
 
 	for (i = 0; i < count; i++)
 	{
-		long entry = (long)g_saved_game_storage_globals.table.entries[i].file_index;
+		long retained_index = (long)g_saved_game_storage_globals.table.entries[i].file_index;
 
-		if (entry != NONE && entry == handle)
+		if (retained_index != NONE && retained_index == file_index)
 		{
 			long last = count - 1;
 

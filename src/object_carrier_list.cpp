@@ -3,6 +3,7 @@
    marks them so, kept in the game state. */
 
 #include "object_dispatch.h"
+#include "object_lifecycle.h"
 #include "crc.h"
 #include "game_state_memory.h"
 #include "object_carrier_list.h"
@@ -52,9 +53,9 @@ void object_carrier_list_insert(long object_index)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 
-	if (TEST_FIELD_BIT(((s_object_definition *)g_tag_instances[object->definition_index & 0xFFFF].bytes)->carries_objects))
+	if (TEST_FIELD_BIT(((s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->carries_objects))
 	{
-		if (g_object_carrier_list->object_count < 32)
+		if (g_object_carrier_list->object_count < k_object_carrier_capacity)
 		{
 			object->in_carrier_list = true;
 			g_object_carrier_list->object_indices[g_object_carrier_list->object_count] = object_index;
@@ -68,45 +69,47 @@ void object_carrier_list_insert(long object_index)
 // @retail 0x109400
 void __stdcall object_carrier_list_erase(long object_index)
 {
-    s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-    if (TEST_FIELD_BIT(((s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->carries_objects))
-    {
-        s_object_carrier_list_state *state = g_object_carrier_list;
-        for (long i = 0; i < state->object_count; ++i)
-        {
-            if (state->object_indices[i] == object_index)
-            {
-                object->in_carrier_list = false;
-                state->object_indices[i] = state->object_indices[state->object_count - 1];
-                --state->object_count;
-                s_record_pool_iterator iterator;
-                iterator.data = g_object_headers;
-                iterator.index = NONE;
-                s_object_header_datum *header;
-                while ((header = (s_object_header_datum *)data_iterator_next_inlined(&iterator)) != 0)
-                {
-                    long carried_index = iterator.datum_index;
-                    s_object_common_datum *carried = OBJECT_DATUM_AT(carried_index);
-                    if ((header->flags & 1) && !(header->flags & 0x10) &&
-                        (TEST_FIELD_BIT(carried->was_carried_by_platform) || TEST_FIELD_BIT(carried->carried_by_platform)) &&
-                        carried->platform_index == object_index)
-                    {
-                        long type_mask = 1 << header->type;
-                        if (type_mask & ((1 << _object_kind_weapon) | (1 << _object_kind_equipment) | (1 << _object_kind_garbage)))
-                        {
-                            object_set_physics_at_rest(carried_index, false);
-                            object_wake_with_parents(carried_index);
-                        }
-                        else if (type_mask & (1 << _object_kind_biped))
-                        {
-                            biped_on_platform_removed(carried_index);
-                            object_set_physics_at_rest(carried_index, false);
-                            object_wake_with_parents(carried_index);
-                        }
-                    }
-                }
-                break;
-            }
-        }
-    }
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+	if (TEST_FIELD_BIT(((s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->carries_objects))
+	{
+		s_object_carrier_list_state *state = g_object_carrier_list;
+		for (long i = 0; i < state->object_count; ++i)
+		{
+			if (state->object_indices[i] == object_index)
+			{
+				object->in_carrier_list = false;
+				state->object_indices[i] = state->object_indices[state->object_count - 1];
+				--state->object_count;
+
+				// Riders still point to the carrier after its list entry is gone.
+				s_record_pool_iterator iterator;
+				iterator.data = g_object_headers;
+				iterator.index = NONE;
+				s_object_header_datum *header;
+				while ((header = (s_object_header_datum *)data_iterator_next_inlined(&iterator)) != 0)
+				{
+					long carried_index = iterator.datum_index;
+					s_object_common_datum *carried = OBJECT_DATUM_AT(carried_index);
+					if ((header->flags & k_object_header_active) && !(header->flags & k_object_header_pending_deletion) &&
+						(TEST_FIELD_BIT(carried->was_carried_by_platform) || TEST_FIELD_BIT(carried->carried_by_platform)) &&
+						carried->platform_index == object_index)
+					{
+						long type_mask = 1 << header->type;
+						if (type_mask & k_object_item_mask)
+						{
+							object_set_physics_at_rest(carried_index, false);
+							object_wake_with_parents(carried_index);
+						}
+						else if (type_mask & k_object_biped_flag)
+						{
+							biped_on_platform_removed(carried_index);
+							object_set_physics_at_rest(carried_index, false);
+							object_wake_with_parents(carried_index);
+						}
+					}
+				}
+				break;
+			}
+		}
+	}
 }

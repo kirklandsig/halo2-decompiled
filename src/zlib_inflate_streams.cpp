@@ -6,17 +6,23 @@
 #include "zlib_inflate_streams.h"
 #include <stdlib.h>
 
+// The block decoder shares one allocation among its decoding tables.
+enum
+{
+	k_inflate_table_entry_size = 8,
+	k_inflate_table_capacity = 1440
+};
+
 /* The checksum of the unpacked data, as a block_checksum callback. */
 dword __stdcall zlib_output_checksum_update(dword checksum, byte const *buffer, dword size);
 
-/* The allocator of a stream that brings none. */
+// Fall back to the C heap when the caller supplies no allocator.
 // @retail 0x2ce780
 void *__stdcall zlib_default_allocate(void *opaque, long count, long size)
 {
 	return calloc(count, size);
 }
 
-/* The release callback of a stream that brings none. */
 // @retail 0x2ce7a0
 void __stdcall zlib_default_release(void *opaque, void *address)
 {
@@ -51,7 +57,7 @@ s_block_state *zlib_block_decoder_create(s_inflate_stream *stream, block_checksu
 
 	if ((blocks = (s_block_state *)stream->allocate(stream->opaque, 1, sizeof(s_block_state))) == NULL)
 		return blocks;
-	if ((blocks->tables = stream->allocate(stream->opaque, 8, 1440)) == NULL)
+	if ((blocks->tables = stream->allocate(stream->opaque, k_inflate_table_entry_size, k_inflate_table_capacity)) == NULL)
 	{
 		stream->release(stream->opaque, blocks);
 		return NULL;
@@ -77,7 +83,7 @@ long zlib_block_decoder_free(s_block_state *blocks, s_inflate_stream *stream)
 	stream->release(stream->opaque, blocks->window);
 	stream->release(stream->opaque, blocks->tables);
 	stream->release(stream->opaque, blocks);
-	return 0;
+	return _zlib_ok;
 }
 
 /* Starts a stream over at its header, or at its blocks if it has no header. Returns 0 on success, -2
@@ -86,12 +92,12 @@ long zlib_block_decoder_free(s_block_state *blocks, s_inflate_stream *stream)
 long zlib_inflate_stream_reset(s_inflate_stream *stream)
 {
 	if (stream == NULL || stream->state == NULL)
-		return -2;
+		return _zlib_stream_error;
 	stream->total_input = stream->total_output = 0;
 	stream->message = NULL;
 	stream->state->mode = stream->state->raw ? _inflate_block_data : _inflate_method;
 	zlib_block_decoder_reset(stream->state->blocks, stream, NULL);
-	return 0;
+	return _zlib_ok;
 }
 
 /* Frees a stream's state, not the stream itself. Returns 0 on success, -2 if there is no state or no release
@@ -100,12 +106,12 @@ long zlib_inflate_stream_reset(s_inflate_stream *stream)
 long zlib_inflate_stream_free(s_inflate_stream *stream)
 {
 	if (stream == NULL || stream->state == NULL || stream->release == NULL)
-		return -2;
+		return _zlib_stream_error;
 	if (stream->state->blocks != NULL)
 		zlib_block_decoder_free(stream->state->blocks, stream);
 	stream->release(stream->opaque, stream->state);
 	stream->state = NULL;
-	return 0;
+	return _zlib_ok;
 }
 
 /* The window holds 2^abs(window_log) bytes. Values 8 to 15 select a wrapped stream and -8 to -15
@@ -115,10 +121,12 @@ long zlib_inflate_stream_free(s_inflate_stream *stream)
 long zlib_inflate_stream_initialize(s_inflate_stream *stream, long window_log, char const *version, long stream_size)
 {
 	if (version == NULL || version[0] != '1' || stream_size != sizeof(s_inflate_stream))
-		return -6;
+		return _zlib_version_error;
 	if (stream == NULL)
-		return -2;
+		return _zlib_stream_error;
 	stream->message = NULL;
+
+	// Install missing callbacks before allocating any part of the decoder.
 	if (stream->allocate == NULL)
 	{
 		stream->allocate = zlib_default_allocate;
@@ -127,39 +135,41 @@ long zlib_inflate_stream_initialize(s_inflate_stream *stream, long window_log, c
 	if (stream->release == NULL)
 		stream->release = zlib_default_release;
 	if ((stream->state = (s_inflate_state *)stream->allocate(stream->opaque, 1, sizeof(s_inflate_state))) == NULL)
-		return -4;
+		return _zlib_memory_error;
 	stream->state->blocks = NULL;
 	stream->state->raw = 0;
+
+	// A negative window size exponent selects a stream without a wrapper.
 	if (window_log < 0)
 	{
 		window_log = -window_log;
 		stream->state->raw = 1;
 	}
-	if (window_log < 8 || window_log > 15)
+	if (window_log < k_zlib_min_window_bits || window_log > k_zlib_max_window_bits)
 	{
 		zlib_inflate_stream_free(stream);
-		return -2;
+		return _zlib_stream_error;
 	}
+
+	// Raw blocks need a history window but no checksum callback.
 	stream->state->window_log = window_log;
-	if ((stream->state->blocks = zlib_block_decoder_create(stream, stream->state->raw ? NULL : zlib_output_checksum_update,
-		(dword)1 << window_log)) == NULL)
+	if ((stream->state->blocks = zlib_block_decoder_create(stream,
+		stream->state->raw ? NULL : zlib_output_checksum_update, (dword)1 << window_log)) == NULL)
 	{
 		zlib_inflate_stream_free(stream);
-		return -4;
+		return _zlib_memory_error;
 	}
 	zlib_inflate_stream_reset(stream);
-	return 0;
+	return _zlib_ok;
 }
 
-/* Inflates source into destination in one pass. destination_size is the room on entry and the unpacked size
-   on return; it is unchanged if inflating fails. Returns 0 on success, 2 if the data needs a preset
-   dictionary, or a negative error; -5 means that inflating stopped before the end of the data. */
+// Unpack in one pass. Update destination_size only after reaching the end of the stream.
 // @retail 0x2cb5b0
 long __stdcall zlib_unpack_buffer(byte *destination, long *destination_size, byte const *source, long source_size,
 	block_allocate allocate, block_free release, void *opaque)
 {
 	s_inflate_stream stream;
-	long error;
+	long result;
 
 	stream.input = source;
 	stream.input_left = source_size;
@@ -168,16 +178,16 @@ long __stdcall zlib_unpack_buffer(byte *destination, long *destination_size, byt
 	stream.allocate = allocate;
 	stream.release = release;
 	stream.opaque = opaque;
-	error = zlib_inflate_stream_initialize(&stream, 15, "1.1.4", sizeof(stream));
-	if (error != 0)
-		return error;
-	error = zlib_inflate_stream_run(&stream, 4);
-	if (error != 1)
+	result = zlib_inflate_stream_initialize(&stream, k_zlib_max_window_bits, "1.1.4", sizeof(stream));
+	if (result != _zlib_ok)
+		return result;
+	result = zlib_inflate_stream_run(&stream, _zlib_finish);
+	if (result != _zlib_stream_end)
 	{
 		zlib_inflate_stream_free(&stream);
-		return error == 0 ? -5 : error;
+		return result == _zlib_ok ? _zlib_buffer_error : result;
 	}
 	*destination_size = stream.total_output;
-	error = zlib_inflate_stream_free(&stream);
-	return error;
+	result = zlib_inflate_stream_free(&stream);
+	return result;
 }

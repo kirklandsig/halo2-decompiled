@@ -3,13 +3,15 @@
    that the object has at the moment. */
 
 #include "base_definitions.h"
-#include "globals.h"
+#include "real_math_types.h"
 #include "collision_model_lookup.h"
 #include "collision_object_containment.h"
 #include "structure_cluster_portals.h"
 
-struct s_mix_output;
-struct s_mix_source;
+enum
+{
+	k_bsp_root_node = 0
+};
 
 // Moves the point into the space of each BSP's node and looks for its leaf there; a point without a leaf is
 // in solid space. For a node of scale 0 the origin is tested instead. lookup_reference is there to match the
@@ -23,8 +25,9 @@ bool collision_model_is_point_inside(s_collision_model_lookup *lookup, const poi
 		(s_mix_source *)(*lookup_reference)->model_tag_data, (signed char *)(*lookup_reference)->region_permutations);
 	while (iterator.advance())
 	{
-		const transform4x3f *matrix = (const transform4x3f *)(*lookup_reference)->matrices_by_node + (iterator.bsp_key & 0xff);
-		point3f local;
+		const transform4x3f *matrix = (const transform4x3f *)(*lookup_reference)->matrices_by_node +
+			(iterator.bsp_key & k_bsp_key_node_mask);
+		point3f local_point;
 		if (matrix->scale != 0.0f)
 		{
 			real x = point->x - matrix->position.x;
@@ -37,17 +40,17 @@ bool collision_model_is_point_inside(s_collision_model_lookup *lookup, const poi
 				y *= inverse;
 				z *= inverse;
 			}
-			local.x = matrix->forward.k * z + matrix->forward.j * y + matrix->forward.i * x;
-			local.y = matrix->left.k * z + matrix->left.j * y + matrix->left.i * x;
-			local.z = matrix->up.k * z + matrix->up.j * y + matrix->up.i * x;
+			local_point.x = matrix->forward.k * z + matrix->forward.j * y + matrix->forward.i * x;
+			local_point.y = matrix->left.k * z + matrix->left.j * y + matrix->left.i * x;
+			local_point.z = matrix->up.k * z + matrix->up.j * y + matrix->up.i * x;
 		}
 		else
 		{
-			local.x = 0.0f;
-			local.y = 0.0f;
-			local.z = 0.0f;
+			local_point.x = 0.0f;
+			local_point.y = 0.0f;
+			local_point.z = 0.0f;
 		}
-		if (bsp3d_find_leaf((s_bsp3d *)iterator.current_bsp, 0, &local) == NONE)
+		if (bsp3d_find_leaf((s_bsp3d *)iterator.current_bsp, k_bsp_root_node, &local_point) == NONE)
 			return true;
 	}
 	return false;

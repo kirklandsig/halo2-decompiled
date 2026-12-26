@@ -175,27 +175,27 @@ void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key
 	{
 		c_havok_collidable_island_link *owner = static_cast<c_havok_pair_entity *>(first)->owner;
 		c_havok_collidable_island_link *&held = owner;
-		s_havok_pending_pair_list &pairs = held->island->pairs;
-		for (int i = 0; i < pairs.size; i++)
+		s_havok_pending_pair_list &pending_pairs = held->island->pairs;
+		for (int i = 0; i < pending_pairs.size; i++)
 		{
-			s_havok_cached_pair_key const &entry = pairs.data[i];
+			s_havok_cached_pair_key const &entry = pending_pairs.data[i];
 			if (entry.first->id == first->id && entry.second->id == second->id)
 			{
-				pairs.size--;
-				pairs.data[i] = pairs.data[pairs.size];
+				pending_pairs.size--;
+				pending_pairs.data[i] = pending_pairs.data[pending_pairs.size];
 				return;
 			}
 		}
 	}
 	{
-		s_havok_pending_pair_list &pairs = havok_collidable_get_island(second)->pairs;
-		for (int i = 0; i < pairs.size; i++)
+		s_havok_pending_pair_list &pending_pairs = havok_collidable_get_island(second)->pairs;
+		for (int i = 0; i < pending_pairs.size; i++)
 		{
-			s_havok_cached_pair_key const &entry = pairs.data[i];
+			s_havok_cached_pair_key const &entry = pending_pairs.data[i];
 			if (entry.first->id == first->id && entry.second->id == second->id)
 			{
-				pairs.size--;
-				pairs.data[i] = pairs.data[pairs.size];
+				pending_pairs.size--;
+				pending_pairs.data[i] = pending_pairs.data[pending_pairs.size];
 				return;
 			}
 		}
@@ -206,16 +206,16 @@ void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key
 		{
 			island = havok_collidable_get_island(second);
 		}
-		s_havok_pair_agent_list &records = island->records;
-		for (int j = 0; j < records.size; j++)
+		s_havok_pair_agent_list &island_records = island->records;
+		for (int j = 0; j < island_records.size; j++)
 		{
-			if (records.data[j].first->id == first->id && records.data[j].second->id == second->id)
+			if (island_records.data[j].first->id == first->id && island_records.data[j].second->id == second->id)
 			{
-				havok_cached_agent_end(records.data[j].agent);
-				records.size--;
-				for (int k = j; k < records.size; k++)
+				havok_cached_agent_end(island_records.data[j].agent);
+				island_records.size--;
+				for (int k = j; k < island_records.size; k++)
 				{
-					records.data[k] = records.data[k + 1];
+					island_records.data[k] = island_records.data[k + 1];
 				}
 				return;
 			}

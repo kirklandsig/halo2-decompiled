@@ -10,8 +10,7 @@
 
 #define k_unit_aggressive_pursuit_flag 0x20
 
-/* Turns aggressive pursuit on or off. For an actor with a unit (not a swarm), the unit's aggressive pursuit
-   flag mirrors it, and each change clears has_triggered_pursuit. */
+// Swarms have no single unit to update and keep their pursuit trigger.
 // @retail 0x1e4650
 void actor_set_aggressive_pursuit(long actor_index, bool enabled)
 {
@@ -33,7 +32,6 @@ void actor_set_aggressive_pursuit(long actor_index, bool enabled)
 	}
 }
 
-/* Stores the next record in the iterator and returns false at the end. */
 static inline bool actor_data_iterator_next(s_actor_iterator *iterator)
 {
 	byte *datum = data_iterator_next_inlined(&iterator->iterator);
@@ -42,8 +40,7 @@ static inline bool actor_data_iterator_next(s_actor_iterator *iterator)
 	return datum != NULL;
 }
 
-/* Returns the next actor, passing over the ones that are not active if the iterator asks for that, or NULL
-   at the end and while the ai is off. */
+// When AI is off the iterator stays where it is. An active-only walk skips sleeping actors.
 // @retail 0x1e46c0
 void *actor_iterator_advance(s_actor_iterator *iterator)
 {

@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* The sound driver reserves one 0xcc-byte block from the static memory pool at startup.
+/* The sound driver reserves one block from the static memory pool at startup.
    Every type 1 request to allocator 0x82 in xmemalloc_overrides.cpp gets this same block. */
 
 #include "pool_storage.h"
@@ -10,13 +10,18 @@
 #include "sound_driver_static_block.h"
 #include "xmemalloc_overrides.h"
 
+enum
+{
+	k_sound_driver_static_block_size = 0xcc
+};
+
 // Takes the block, aligned to 16 bytes, from the static memory pool and marks it free.
 // @retail 0x12c040
 void sound_driver_static_block_initialize(void)
 {
 	byte *top = (byte *)(g_game_state_block.size + g_game_state_block.base);
 	byte *memory = (byte *)(((dword)top + 15) & ~15);
-	long aligned_size = (memory - top) + 0xcc;
+	long aligned_size = (memory - top) + k_sound_driver_static_block_size;
 
 	g_game_state_block.size += aligned_size;
 	crc32_add_bytes(&g_game_state_block.checksum, &aligned_size, sizeof(aligned_size));
@@ -38,7 +43,7 @@ LPVOID WINAPI sound_driver_static_block_allocate(SIZE_T dwSize, DWORD dwAllocAtt
 		g_sound_driver_static_block_used = true;
 		if (attributes->dwZeroInitialize)
 		{
-			memset(block, 0, 0xcc);
+			memset(block, 0, k_sound_driver_static_block_size);
 		}
 		return block;
 	}

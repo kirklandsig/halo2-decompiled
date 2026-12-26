@@ -7,137 +7,110 @@
 #include "globals.h"
 #include "unit_script_functions.h"
 #include "unit_animation_layer_sampling.h"
-#include "object_default_placement.h"
+#include "unit_animation_access.h"
+#include "object_base_type.h"
+#include "object_tag_definitions.h"
+#include "animation_state.h"
+#include "bitstream_vectors.h"
+#include <math.h>
 #include "unit_animation_layers.h"
 #include "animation_frame_motion.h"
 #include "animation_playback_sampling.h"
 
-struct s_object_globals;
-
-struct s_sound_animation_curve_set;
-
-/* The unit stores the offset of its animation control. */
-struct s_sound_animation_object_view
+enum
 {
-	long definition_index;
-	byte unknown04[0x33e - 4];
-	short animation_control_offset;
+	k_periodic_idle_frame = 17,
+	k_periodic_peak_ticks = 3
 };
 
-struct s_sound_animation_object_header
-{
-	byte unknown00[8];
-	s_sound_animation_object_view *object;
-};
+#define k_periodic_idle_frame_position 17.0f
+#define k_periodic_rise_step 0.25f
+#define k_periodic_fall_step (1.0f / 3.0f)
+#define k_lipsync_default_attack 0.95f
+#define k_frames_per_blend_channel 2.0f
 
-/* The sound curves write an s_sound_animation_output starting at output. The periodic animation index selects the
-   periodic animation whose frames the curves control. */
+// Keep the layer start separate from the index and tag reads. Taking the address
+// of the whole member moves the address calculation across the scripted animation test.
 struct s_sound_animation_view
 {
 	byte unknown00[0x30];
-	byte output[6];
+	byte layer_start[6];
 	short periodic_animation_index;
 	long sound_tag_index;
 };
-
-/* The unit definition sets how much of each new curve value to use. Nonpositive values select 0.95. */
-struct s_sound_animation_definition_view
-{
-	byte unknown00[0x1e4];
-	real blend;
-};
-
-struct s_sound_animation_globals_view
-{
-	byte unknown00[0x81];
-	bool enabled;
-};
+CHECK_OFFSET(s_sound_animation_view, layer_start, 0x30);
+CHECK_OFFSET(s_sound_animation_view, periodic_animation_index, 0x36);
+CHECK_OFFSET(s_sound_animation_view, sound_tag_index, 0x38);
 
 // Drives the unit's sound layer with the curves of a sound it plays, at a time in seconds in that sound.
 // During a scripted animation the curves 18 to 20 are left out if the object globals ask for it.
 // @retail 0x10e480
-void unit_animation_apply_sound_curves(long object_index, long tag_index, s_sound_animation_curve_set *curves, real time)
+void unit_animation_apply_sound_curves(long object_index, long sound_tag_index, s_sound_animation_curve_set *curves, real time)
 {
-	s_sound_animation_object_view *object = ((s_sound_animation_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-	s_sound_animation_view *sound_layer = (s_sound_animation_view *)((byte *)object + object->animation_control_offset);
-	s_sound_animation_definition_view *definition = (s_sound_animation_definition_view *)g_tag_instances[object->definition_index & 0xffff].bytes;
-	real blend = 0.95f;
+	s_animated_unit *object = ANIMATED_UNIT_GET(object_index);
+	s_sound_animation_view *control = (s_sound_animation_view *)UNIT_ANIMATION_CONTROL(object);
+	s_unit_definition *definition = (s_unit_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	real blend = k_lipsync_default_attack;
 
-	if (definition->blend > 0.0f)
+	if (definition->unit.lipsync.attack_weight > 0.0f)
 	{
-		blend = definition->blend;
+		blend = definition->unit.lipsync.attack_weight;
 	}
-	sound_layer->sound_tag_index = tag_index;
-	if (sound_layer->periodic_animation_index != NONE)
+	control->sound_tag_index = sound_tag_index;
+	if (control->periodic_animation_index != NONE)
 	{
-		bool skip_special = false;
+		bool filter_scripted_curves = false;
 
-		if (((s_sound_animation_globals_view *)g_object_globals)->enabled && unit_is_playing_scripted_animation(object_index))
+		if (*(bool *)&g_object_globals->filters_sound_curves && unit_is_playing_scripted_animation(object_index))
 		{
-			skip_special = true;
+			filter_scripted_curves = true;
 		}
-		unit_animation_sound_curves_blend(curves, (s_sound_animation_output *)sound_layer->output, time, blend, skip_special);
+		unit_animation_sound_curves_blend(curves,
+			(s_unit_animation_periodic_layer *)control->layer_start,
+			time, blend, filter_scripted_curves);
 	}
 }
 
-#include "animation_state.h"
-
-/* Each entry pairs a periodic animation frame with a signed weight in units of 1/128. */
+// The pose reader uses plain char for both arrays. Keep its pointer into the middle of the layer.
 struct s_sound_animation_sample_tables
 {
-	char frames[12];
-	char signed_weights[12];
+	char frames[k_lipsync_sample_count];
+	char signed_weights[k_lipsync_sample_count];
 };
-
-/* The animation control as the sampling reads it: the sound layer from base_animation to tables, then the
-   channel blend. */
-struct s_sound_animation_sample_view
-{
-	byte unknown00[2];
-	byte countdown;
-	byte unknown03[0x30 - 3];
-	c_animation_in_graph base_animation;
-	c_animation_in_graph weighted_animation;
-	byte unknown38[8];
-	real layer_weight;
-	s_sound_animation_sample_tables tables;
-	c_animation_in_graph animation_id;
-	byte unknown60[0x6e - 0x60];
-	byte weights[13];
-};
+CHECK_SIZE(s_sound_animation_sample_tables, 0x18);
 
 struct s_animation_node_mark_view : s_animation_data
 {
-	__forceinline void unit_animation_merge_node_flags(byte *out)
+	__forceinline void unit_animation_merge_node_flags(byte *affected_nodes)
 	{
-		animation_merge_node_flags((s_animation_motion_data *)this, out);
+		animation_merge_node_flags((s_animation_motion_data *)this, affected_nodes);
 	}
 };
 
-// Adds each weighted channel to the pose and marks affected nodes in dest. The sound layer's weight
+// Adds each weighted channel to the pose and marks the nodes it changes. The sound layer's weight
 // selects a point between the channel's two frames.
 // @retail 0x10ec00
 void unit_animation_channel_blend_sample(long object_index, s_animation_state *state, long render_model, dword const *node_mask,
-	long node_count, real_quaternion_transform *transforms, byte *dest)
+	long node_count, real_quaternion_transform *transforms, byte *affected_nodes)
 {
-	s_sound_animation_object_view *object = ((s_sound_animation_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-	s_sound_animation_sample_view *sound_layer = (s_sound_animation_sample_view *)((byte *)object + object->animation_control_offset);
-	c_animation_in_graph animation_id = sound_layer->animation_id;
+	s_animated_unit *object = ANIMATED_UNIT_GET(object_index);
+	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(object);
+	c_animation_in_graph animation_id = control->channel_blend.animation;
 	if (animation_id.index != NONE)
 	{
 		c_animation_channel channel;
-		if (state->channel_play(&channel, animation_id, 0x40))
+		if (state->channel_play(&channel, animation_id, k_channel_interpolates_flag))
 		{
 			s_animation *animation = NULL;
 			if (channel.animation_id.index != NONE)
 				animation = animation_graph_resolve_and_request(graph_tag_get(channel.graph_tag_index), channel.animation_id);
 			bool sampled = false;
-			for (long i = 0; i < 13; i++)
+			for (long slot = 0; slot < k_unit_animation_blend_channel_count; slot++)
 			{
-				real frame = i * 2.0f + sound_layer->layer_weight;
-				if (frame >= 0.0f && frame < animation->frame_count && sound_layer->weights[i])
+				real frame = slot * k_frames_per_blend_channel + control->periodic_layer.layer_weight;
+				if (frame >= 0.0f && frame < animation->frame_count && control->channel_blend.weights[slot])
 				{
-					real weight = sound_layer->weights[i] * g_unit_animation_channel_weight_scale;
+					real weight = control->channel_blend.weights[slot] * g_unit_animation_channel_weight_scale;
 					channel.set_frame_position(frame);
 					channel.sample((void const *)render_model, weight, node_mask, node_count, transforms, 0, object_index);
 					sampled = true;
@@ -145,50 +118,52 @@ void unit_animation_channel_blend_sample(long object_index, s_animation_state *s
 			}
 			if (sampled)
 			{
-				s_animation_node_mark_view data;
-				animation_graph_get_codec_input(&data, graph_tag_get(channel.graph_tag_index), channel.animation_id);
-				data.unit_animation_merge_node_flags(dest);
+				s_animation_node_mark_view clip;
+				animation_graph_get_codec_input(&clip, graph_tag_get(channel.graph_tag_index), channel.animation_id);
+				clip.unit_animation_merge_node_flags(affected_nodes);
 			}
 		}
 	}
 }
 
-#include <math.h>
-
-// Adds the base frame and up to twelve weighted frames to the pose and marks affected nodes in dest.
+// Adds the base frame and up to twelve weighted frames to the pose and marks the nodes it changes.
 // A positive layer weight at or below 0.0001 only requests the animations. At zero weight, frame 17
 // fades in for countdown values 6 through 3 and out for 2 and 1.
 // @retail 0x10e530
 void unit_animation_periodic_layer_sample(long object_index, s_animation_state *state, long render_model, dword const *node_mask,
-	long node_count, real_quaternion_transform *transforms, byte *dest)
+	long node_count, real_quaternion_transform *transforms, byte *affected_nodes)
 {
-	s_sound_animation_object_view *object = ((s_sound_animation_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-	s_sound_animation_sample_view *sound_layer = (s_sound_animation_sample_view *)((byte *)object + object->animation_control_offset);
-	if (sound_layer->layer_weight > 0.0001f)
+	s_animated_unit *object = ANIMATED_UNIT_GET(object_index);
+	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(object);
+	if (control->periodic_layer.layer_weight > k_real_epsilon)
 	{
 		c_animation_channel channel;
-		c_animation_in_graph animation_id = sound_layer->base_animation;
+		c_animation_in_graph animation_id = control->periodic_layer.triggered_animation;
 		if (animation_id.index != NONE && state->channel_play(&channel, animation_id, 0))
 		{
 			channel.set_frame_position(0.0f);
-			channel.sample((void const *)render_model, sound_layer->layer_weight, node_mask, node_count, transforms, 0, object_index);
-			s_animation_node_mark_view data;
-			c_animation_channel_data_get(&channel, &data);
-			data.unit_animation_merge_node_flags(dest);
+			channel.sample((void const *)render_model, control->periodic_layer.layer_weight, node_mask,
+				node_count, transforms, 0, object_index);
+			s_animation_node_mark_view clip;
+			c_animation_channel_data_get(&channel, &clip);
+			clip.unit_animation_merge_node_flags(affected_nodes);
 		}
-		animation_id = sound_layer->weighted_animation;
+
+		// Each retained sound curve selects a frame and scales its contribution to the pose.
+		animation_id = control->periodic_layer.periodic_animation;
 		if (animation_id.index != NONE && state->channel_play(&channel, animation_id, 0))
 		{
 			c_animation_channel const &playing = channel;
 			s_animation *animation = playing.animation_channel_get_clip();
 			bool sampled = false;
-			s_sound_animation_sample_tables const *tables = &sound_layer->tables;
-			for (long i = 0; i < 12; i++)
+			s_sound_animation_sample_tables const *tables =
+				(s_sound_animation_sample_tables const *)control->periodic_layer.frames;
+			for (long sample = 0; sample < k_lipsync_sample_count; sample++)
 			{
-				real weight = tables->signed_weights[i] * g_unit_animation_periodic_weight_scale;
-				weight *= sound_layer->layer_weight;
-				long sample_frame = sound_layer->tables.frames[i];
-				if (sample_frame < animation->frame_count && !(fabs(weight) < 0.0001f))
+				real weight = tables->signed_weights[sample] * g_unit_animation_periodic_weight_scale;
+				weight *= control->periodic_layer.layer_weight;
+				long sample_frame = (char)control->periodic_layer.frames[sample];
+				if (sample_frame < animation->frame_count && !(fabs(weight) < k_real_epsilon))
 				{
 					channel.set_frame_position((real)sample_frame);
 					channel.sample((void const *)render_model, weight, node_mask, node_count, transforms, 0, object_index);
@@ -197,31 +172,35 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 			}
 			if (sampled)
 			{
-				s_animation_node_mark_view data;
-				c_animation_channel_data_get(&channel, &data);
-				data.unit_animation_merge_node_flags(dest);
+				s_animation_node_mark_view clip;
+				c_animation_channel_data_get(&channel, &clip);
+				clip.unit_animation_merge_node_flags(affected_nodes);
 			}
 		}
 	}
-	else if (sound_layer->layer_weight != 0.0f)
+	else if (control->periodic_layer.layer_weight != 0.0f)
 	{
-		if (sound_layer->base_animation.index != NONE)
-			state->animation_touch(sound_layer->base_animation);
-		if (sound_layer->weighted_animation.index != NONE)
-			state->animation_touch(sound_layer->weighted_animation);
+		if (control->periodic_layer.triggered_animation.index != NONE)
+			state->animation_touch(control->periodic_layer.triggered_animation);
+		if (control->periodic_layer.periodic_animation.index != NONE)
+			state->animation_touch(control->periodic_layer.periodic_animation);
 	}
-	else if (sound_layer->weighted_animation.index != NONE && sound_layer->countdown > 0 && sound_layer->countdown < 7)
+	else if (control->periodic_layer.periodic_animation.index != NONE && control->countdown > 0 &&
+		control->countdown < k_periodic_frame_countdown_limit)
 	{
 		c_animation_channel channel;
-		if (state->channel_play(&channel, sound_layer->weighted_animation, 0) && channel.animation_channel_get_clip()->frame_count > 17)
+		if (state->channel_play(&channel, control->periodic_layer.periodic_animation, 0) &&
+			channel.animation_channel_get_clip()->frame_count > k_periodic_idle_frame)
 		{
-			real weight = sound_layer->countdown >= 3 ? (7 - sound_layer->countdown) * 0.25f : sound_layer->countdown * (1.0f / 3.0f);
+			real weight = control->countdown >= k_periodic_peak_ticks ?
+				(k_periodic_frame_countdown_limit - control->countdown) * k_periodic_rise_step :
+				control->countdown * k_periodic_fall_step;
 			c_animation_channel *playing = &channel;
-			playing->set_frame_position(17.0f);
+			playing->set_frame_position(k_periodic_idle_frame_position);
 			playing->sample((void const *)render_model, weight, node_mask, node_count, transforms, 0, object_index);
-			s_animation_node_mark_view data;
-			c_animation_channel_data_get(playing, &data);
-			data.unit_animation_merge_node_flags(dest);
+			s_animation_node_mark_view clip;
+			c_animation_channel_data_get(playing, &clip);
+			clip.unit_animation_merge_node_flags(affected_nodes);
 		}
 	}
 }

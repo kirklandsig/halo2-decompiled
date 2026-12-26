@@ -13,22 +13,31 @@ short __fastcall squad_find_available_seat(
 
 /* Searches the squad's vehicle chain for the requested definition and a free seat for mode. */
 long __fastcall squad_choose_vehicle_for_seat(
-	long object_index, short type_index, short mode, short *seat_index);
+	long object_index, short palette_index, short mode, short *seat_index);
 
-/* Tells whether a seat filter allows a seat of an object. filter_range has the index of the first filter
-   in its low word and their number in its high word; NONE allows every seat. */
+// The low word of filter_range selects the first filter and the high word gives the count.
+// NONE allows every seat.
 bool __fastcall unit_seat_is_allowed(long filter_range, long object_index, long seat_index);
 
-/* Returns the number of allowed seats copied from up to 64 seats on the unit and its variant children.
-   seat_type 0 excludes steering seats, 1 requires weapon control, 2 excludes both and 3 requires
-   steering. occupancy 1 requires a rider and 2 requires an empty seat. */
+// Scripts filter by the controls available to the rider, then by occupancy.
+enum
+{
+	_seat_filter_no_steering = 0,
+	_seat_filter_weapon = 1,
+	_seat_filter_passenger = 2,
+	_seat_filter_steering = 3,
+	_seat_filter_any_controls = 4,
+	_seat_filter_occupied = 1,
+	_seat_filter_empty = 2
+};
+
+// Includes seats on variant children and stops when the result array fills.
 long __fastcall unit_collect_filtered_seats(
 	long unit_index, long filter_range, long seat_type, long occupancy, s_object_seat *results,
 	long maximum_count);
 
-/* For control type 0 at +0x134, copies the swarm's pending launch velocity to position and clears the
-   pending flag. Returns false for other control types or if no velocity is waiting. */
-bool __fastcall creature_get_pending_launch_velocity(long object_index, point3f *position);
+// Report the swarm's pending launch velocity once. Other controllers return false.
+bool __fastcall creature_get_pending_launch_velocity(long object_index, point3f *velocity);
 
 /* Called when an animation that was asked of a creature has ended. */
 void __fastcall creature_on_animation_end(long object_index, long active_stance, long current_set);

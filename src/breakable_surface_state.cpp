@@ -8,20 +8,24 @@
 #include <string.h>
 #include "breakable_surface_state.h"
 
+// Round the allocation up to a dword. A map reset fills only the state itself.
+#define k_breakable_surface_state_allocation_size (((long)sizeof(s_breakable_surface_state) + 3) & ~3)
+#define k_all_surfaces_intact 0xff
+
 byte *g_breakable_surface_state;
 
 // Reserves the memory for the breakable surfaces in the game state and forgets the simulation groups.
 // @retail 0x183e40
 void breakable_surface_initialize()
 {
-	long size = 0x4204;
+	long size = k_breakable_surface_state_allocation_size;
 	byte *base = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
 
-	game_state_globals.cpu_allocation_size += 0x4204;
-	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, 4);
+	game_state_globals.cpu_allocation_size += k_breakable_surface_state_allocation_size;
+	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
 	g_breakable_surface_state = base;
 	g_breakable_surface_slot_tables.active_slot_count = 0;
-	for (long i = 0; i < 8; i++)
+	for (long i = 0; i < (long)NUMBEROF(g_breakable_surface_slot_tables.slot_identifiers); i++)
 	{
 		g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;
 	}
@@ -31,5 +35,5 @@ void breakable_surface_initialize()
 // @retail 0x183ec0
 void breakable_surface_initialize_for_map()
 {
-	memset(g_breakable_surface_state, 0xff, 0x4201);
+	memset(g_breakable_surface_state, k_all_surfaces_intact, sizeof(s_breakable_surface_state));
 }

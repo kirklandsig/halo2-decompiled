@@ -10,7 +10,7 @@
    while everybody runs and fights. The game sends a player's voice to those
    within its reach (voice_player_settings_update_proximity 0x57080), and
    between two that are dead at any distance
-   (voice_player_settings_get_active_value 0x56bd0), so each copy counts for how
+   (voice_player_settings_get_game_recipients 0x56bd0), so each copy counts for how
    long a talker was surely in reach of one of its own players, and for how long
    it may have been, by its own view of the places: what it heard must lie
    between the two. The turns go by the clock that all copies share, since the
@@ -122,7 +122,7 @@ static void house_wait_for_headsets(long machines)
 		pace();
 		talkers = house_find_talkers();
 	}
-	while ((house_talker_count != machines || ((dword)voice_get_current_member_value() & everyone) != everyone) &&
+	while ((house_talker_count != machines || ((dword)voice_get_connected_members() & everyone) != everyone) &&
 		port_link_test_milliseconds() - start < 15000);
 	printf("%svoice: %ld player(s) with a headset (%04lx), this copy's %ld, %ld machine(s), after %u ms\n", who, house_talker_count,
 		(unsigned long)talkers, house_own_talker, machines, port_link_test_milliseconds() - start);

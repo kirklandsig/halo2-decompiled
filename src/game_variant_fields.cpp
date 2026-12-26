@@ -20,38 +20,6 @@ enum e_variant_field_type
 	_variant_real = 6
 };
 
-enum e_variant_rule_bit
-{
-	_variant_teams_bit = 0,
-	_variant_motion_sensor_bit = 1,
-	_variant_camouflage_bit = 2,
-	_variant_map_reset_bit = 3,
-	_variant_tiebreaker_bit = 4,
-	_variant_optional_team_bit = 5,
-	_variant_team_switching_bit = 6,
-	_variant_friendly_fire_bit = 7,
-	_variant_shield_pickup_bit = 8,
-	_variant_single_pickup_bit = 9,
-	_variant_paired_pickups_bit = 10,
-	_variant_starting_grenades_bit = 11,
-	_variant_damage_boost_bit = 12,
-	_variant_damage_resistance_bit = 13,
-	_variant_respawn_balance_bit = 14
-};
-
-// Several modes reuse the same bit. Each callback below lists the rules that share it.
-enum e_variant_engine_bit
-{
-	_variant_slayer_bonus_bit = 0,
-	_variant_objective_overtime_bit = 1,
-	_variant_touch_return_bit = 2,
-	_variant_home_flag_bit = 3,
-	_variant_carrier_vehicle_bit = 4,
-	_variant_retained_charge_bit = 5,
-	_variant_carrier_resistance_bit = 6,
-	_variant_carrier_camouflage_bit = 7
-};
-
 // A flag selects a bit. A numeric setting scales the stored number to get the menu value.
 union u_variant_field_parameter
 {

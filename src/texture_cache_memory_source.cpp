@@ -1,9 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Lends blocks of the texture cache's memory to code that expects a memory source, like the voice engine. */
-#include "base_definitions.h"
 #include <xtl.h>
-#include "timing_counters_and_fixups.h"
-#include "physical_memory.h"
 #include "texture_cache_allocation_retry.h"
 #include "texture_cache_memory_source.h"
 #include "texture_cache_bitmaps.h"

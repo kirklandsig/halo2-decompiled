@@ -7,6 +7,14 @@
 #include "havok_memory_pools.h"
 #include "havok_fixed_memory.h"
 
+#define k_havok_alignment_mask 15
+
+enum
+{
+	k_havok_block_alignment = 16,
+	k_havok_startup_pool_total_size = 0x15040
+};
+
 struct s_fixed_memory_entry
 {
 	long offset;
@@ -37,7 +45,7 @@ inline void *c_havok_fixed_memory::havok_fixed_memory_place_block(long alignment
 		case 8:
 		case 16:
 		{
-			long aligned_offset = (offset + 15) & ~15;
+			long aligned_offset = (offset + k_havok_alignment_mask) & ~k_havok_alignment_mask;
 			if (limit >= aligned_offset + size)
 			{
 				entry->offset = aligned_offset;
@@ -86,7 +94,7 @@ void c_havok_fixed_memory::deallocate_aligned(void *address)
 // @retail 0x22c300
 void *c_havok_fixed_memory::allocate_block(long size, long memory_class)
 {
-	return allocate_aligned(16, size, memory_class);
+	return allocate_aligned(k_havok_block_alignment, size, memory_class);
 }
 
 // @retail 0x22c320
@@ -118,7 +126,7 @@ void fixed_memory_get_statistics(c_havok_fixed_memory *memory, s_fixed_memory_st
 {
 	if (memory)
 	{
-		statistics->header_size = 0x30;
+		statistics->header_size = sizeof(c_havok_fixed_memory);
 		statistics->allocation_count = memory->m_count;
 		statistics->allocated_size = 0;
 		for (long i = 0; i < memory->m_count; i++)
@@ -140,7 +148,7 @@ void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory
 {
 	if (memory)
 	{
-		statistics->header_size = 0x30;
+		statistics->header_size = sizeof(c_havok_fixed_memory);
 		statistics->allocation_count = memory->m_count;
 		statistics->allocated_size = 0;
 		for (long i = 0; i < memory->m_count; i++)
@@ -220,19 +228,18 @@ void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long mem
 	return result;
 }
 
-
 // The startup report includes the full pool size and counts only live blocks toward allocated bytes.
 // @retail 0x22c390
 void havok_startup_pool_get_statistics(c_havok_abstract_allocator *memory, s_fixed_memory_statistics_16 *statistics)
 {
-    c_havok_fixed_memory *storage = (c_havok_fixed_memory *)memory;
-    statistics->header_size = 0x15040;
-    statistics->allocation_count = storage->m_count;
-    statistics->allocated_size = 0;
-    for (long i = 0; i < storage->m_count; i++)
-    {
-        s_fixed_memory_entry *entries = (s_fixed_memory_entry *)((byte *)storage->m_buffer + storage->m_size);
-        statistics->allocated_size += entries[-1 - i].size;
-    }
-    statistics->debug_size = 0;
+	c_havok_fixed_memory *storage = (c_havok_fixed_memory *)memory;
+	statistics->header_size = k_havok_startup_pool_total_size;
+	statistics->allocation_count = storage->m_count;
+	statistics->allocated_size = 0;
+	for (long i = 0; i < storage->m_count; i++)
+	{
+		s_fixed_memory_entry *entries = (s_fixed_memory_entry *)((byte *)storage->m_buffer + storage->m_size);
+		statistics->allocated_size += entries[-1 - i].size;
+	}
+	statistics->debug_size = 0;
 }

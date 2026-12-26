@@ -45,7 +45,8 @@ enum
 	k_player_connected_flag = 1,
 	k_marker_activity_damaged = 3,
 	k_betrayer_changed = 0x40,
-	k_scores_changed = 0x20,
+	_scores_changed_bit = 5,
+	k_scores_changed = 1 << _scores_changed_bit,
 	k_aim_fade_ticks = 256,
 	_match_event_group = 0,
 	k_appearance_colors = 4
@@ -174,7 +175,7 @@ long __fastcall game_engine_get_individual_score(long player_index);
 long __fastcall statborg_get_team_score(long team);
 
 /* Gets the seconds on the round clock and whether they are time left or time played. */
-void __fastcall game_engine_get_clock_for_summary(long *type, long *count);
+void __fastcall game_engine_get_clock_for_summary(long *clock_type, long *seconds);
 
 /* Returns the most shield a player may have by the game options, the juggernaut rules and the handicap. */
 real __fastcall game_engine_get_maximum_shield(long player_index, long type);
@@ -218,7 +219,7 @@ void __fastcall game_results_add_player_counter(long player_index, bool by_team,
 
 /* Counts a shot of a player and logs it under a new identifier, so that a hit can be credited later. The
    log holds eight shots; a new one takes a free entry, one older than a minute, or else the oldest. */
-short __fastcall player_shot_log_add(long player_index, byte code);
+short __fastcall player_shot_log_add(long player_index, byte damage_type);
 
 /* Tells whether no player of a team has a unit or a life left, in a team game with limited lives. */
 bool __fastcall game_engine_team_is_eliminated(long team);
@@ -322,7 +323,7 @@ void __fastcall game_engine_on_player_rejoined(long player_index);
 void __fastcall game_engine_update_player_speeds(void);
 
 /* Sets the damaged state shown for a player and tells the engine who did the damage. */
-void __fastcall game_engine_player_take_hit(long attacker_index, long player_index, bool flags);
+void __fastcall game_engine_player_take_hit(long attacker_index, long player_index, bool nonhostile);
 
 /* Marks the players whom the rules on living players and even teams keep from respawning. */
 void __fastcall game_engine_update_respawn_holds(void);

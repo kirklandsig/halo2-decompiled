@@ -7,32 +7,11 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "scenario_skies.h"
+#include "structure_geometry.h"
 #include <math.h>
 #include "structure_cluster_portals.h"
 #include "vector_dominant_axis.h"
 #include "polygon2d_geometry.h"
-
-/* A bsp of space. A node holds the index of its plane and two children of 24 bits, first the one behind the
-   plane, then the one in front of it. Bit 23 marks a child that is a leaf. */
-struct s_bsp3d_node
-{
-	short plane;
-	byte children[6];
-};
-
-struct s_bsp3d_plane
-{
-	vector3f normal;
-	real distance;
-};
-
-struct s_bsp3d
-{
-	byte unknown00[4];
-	s_bsp3d_node *nodes;
-	byte unknown08[4];
-	s_bsp3d_plane *planes;
-};
 
 // Walks down the bsp from a node to the leaf that holds the point. Returns NONE when the point is outside.
 // The long read for a child starts one byte before it, and the shift drops that byte and extends the child's
@@ -42,27 +21,27 @@ long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point)
 {
 	do
 	{
-		s_bsp3d_node *node = &bsp->nodes[index & 0x7fffff];
+		s_bsp3d_node *node = &bsp->nodes[index & k_bsp3d_leaf_index_mask];
 		s_bsp3d_plane *plane = &bsp->planes[node->plane];
 		real distance = plane->normal.k * point->z + plane->normal.j * point->y + plane->normal.i * point->x - plane->distance;
 		bool side = distance >= 0.0f;
 
 		index = *(long *)&node->children[side * 3 - 1] >> 8;
 	}
-	while (!(index & 0x800000));
+	while (!(index & k_bsp3d_child_is_leaf_flag));
 
 	if (index != NONE)
-		return index & 0x7fffff;
+		return index & k_bsp3d_leaf_index_mask;
 	return NONE;
 }
 
-// Copies a plane of the bsp. Bit 15 of the index asks for the plane turned the other way.
+// Copies a plane of the bsp. With k_bsp3d_plane_is_reversed_flag in the index it is turned the other way.
 // @retail 0x14a300
 plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane)
 {
-	s_bsp3d_plane *source = &bsp->planes[plane_index & 0x7fff];
+	s_bsp3d_plane *source = &bsp->planes[plane_index & k_bsp3d_plane_index_mask];
 
-	if (plane_index & 0x8000)
+	if (plane_index & k_bsp3d_plane_is_reversed_flag)
 	{
 		plane->i = 0.0f - source->normal.i;
 		plane->j = 0.0f - source->normal.j;
@@ -76,38 +55,6 @@ plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane)
 	return plane;
 }
 
-/* The portals and clusters of a structure bsp, as read here. A portal is a flat polygon between two clusters,
-   and center and radius are its bounding sphere. A cluster lists the indices of its portals. */
-struct s_structure_portal
-{
-	short front_cluster;
-	short back_cluster;
-	long plane_index;
-	point3f center;
-	real radius;
-	byte unknown18[4];
-	long vertex_count;
-	point3f *vertices;
-};
-
-struct s_structure_cluster_portals
-{
-	byte unknown00[0x8c];
-	long portal_count;
-	short *portal_indices;
-	byte unknown94[0xb0 - 0x94];
-};
-
-struct s_structure_bsp_portals_view
-{
-	byte unknown00[0x18];
-	s_bsp3d *bsp_tree;
-	byte unknown1c[0x60 - 0x1c];
-	s_structure_portal *portals;
-	byte unknown64[0xa0 - 0x64];
-	s_structure_cluster_portals *clusters;
-};
-
 /* The loaded structure uses the collision BSP defined in structure_location.cpp. */
 extern s_bsp3d *g_structure_bsp3d;
 
@@ -118,12 +65,14 @@ s_cluster_marks_storage g_cluster_marks_storage;
 
 /* The sphere must cross the portal plane and overlap the portal's bounding sphere. Dropping the
    dominant axis of the plane normal gives a 2D edge test with the cross-section radius as a margin.
-   This can accept near misses at corners. The buffer holds 128 vertices without a bounds check. */
+   This can accept near misses at corners. The number of vertices is not checked against the limit. */
+enum { k_portal_vertex_limit = 128 };
+
 // @retail 0x14a370
-bool cluster_portal_touches_sphere(s_structure_bsp_portals_view const *bsp, point3f const *point, short portal_index, real radius)
+bool cluster_portal_touches_sphere(s_structure_bsp_tag const *bsp, point3f const *point, short portal_index, real radius)
 {
 	s_structure_portal const *portal = &bsp->portals[portal_index];
-	real distance = plane_distance_to_point((plane3f const *)&bsp->bsp_tree->planes[portal->plane_index], point);
+	real distance = plane_distance_to_point((plane3f const *)&bsp->bsp->planes[portal->plane_index], point);
 
 	if (radius > (real)fabs(distance))
 	{
@@ -139,7 +88,7 @@ bool cluster_portal_touches_sphere(s_structure_bsp_portals_view const *bsp, poin
 			bool positive = structure_plane->n.n[axis] > 0.0f;
 			point3f projected;
 			point2f point2d;
-			point2f vertices[0x80];
+			point2f vertices[k_portal_vertex_limit];
 			short i;
 
 			projected.x = structure_plane->i * (0.0f - distance) + point->x;
@@ -172,7 +121,7 @@ short structure_clusters_from_bit_vector(dword const *bits, short *count, short 
 	long i;
 
 	*count = cluster_count;
-	for (i = 0; i < bsp->list_count; i++)
+	for (i = 0; i < bsp->cluster_count; i++)
 	{
 		if (bits[i >> 5] & (1 << (i & 0x1f)))
 		{
@@ -193,8 +142,8 @@ short structure_clusters_from_bit_vector(dword const *bits, short *count, short 
 // @retail 0x14a5b0
 short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters)
 {
-	s_structure_bsp_portals_view *bsp = (s_structure_bsp_portals_view *)g_loaded_level_section;
-	s_structure_cluster_portals *cluster = &bsp->clusters[cluster_index];
+	s_structure_bsp_tag *bsp = g_loaded_level_section;
+	s_level_cluster *cluster = &bsp->clusters[cluster_index];
 	short count;
 	short i;
 
@@ -211,7 +160,7 @@ short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *
 	{
 		short portal_index = cluster->portal_indices[i];
 		s_structure_portal *portal = &bsp->portals[portal_index];
-		short other_cluster = portal->front_cluster == cluster_index ? portal->back_cluster : portal->front_cluster;
+		short other_cluster = portal->back_cluster_index == cluster_index ? portal->front_cluster_index : portal->back_cluster_index;
 
 		if (g_cluster_marks_storage.cluster_visit_stamps[other_cluster] != g_cluster_marks_storage.current_cluster_stamp && cluster_portal_touches_sphere(bsp, point, portal_index, radius))
 		{
@@ -232,7 +181,7 @@ short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *
 short structure_flood_from_cone(short cluster_index, real cosine, point3f const *point, vector3f const *direction,
 	real maximum_distance, real sine, short maximum_count, short *clusters, short *count)
 {
-	short stack[0x200];
+	short stack[k_structure_cluster_limit];
 	short stack_count = 0;
 	short cluster_count = 0;
 
@@ -245,9 +194,9 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 	stack[stack_count++] = cluster_index;
 	do
 	{
-		s_structure_bsp_portals_view *bsp = (s_structure_bsp_portals_view *)g_loaded_level_section;
+		s_structure_bsp_tag *bsp = g_loaded_level_section;
 		short current = stack[--stack_count];
-		s_structure_cluster_portals *cluster = &bsp->clusters[current];
+		s_level_cluster *cluster = &bsp->clusters[current];
 
 		if (cluster_count < maximum_count)
 		{
@@ -259,11 +208,11 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 			short *portal_indices = cluster->portal_indices;
 			s_structure_portal *portals = bsp->portals;
 			s_structure_portal *portal = &portals[portal_indices[i]];
-			short other_cluster = portal->front_cluster;
+			short other_cluster = portal->back_cluster_index;
 
 			if (other_cluster == current)
 			{
-				other_cluster = portal->back_cluster;
+				other_cluster = portal->front_cluster_index;
 			}
 			if (g_cluster_marks_storage.cluster_visit_stamps[other_cluster] != g_cluster_marks_storage.current_cluster_stamp)
 			{
@@ -294,31 +243,6 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 	}
 	return cluster_count;
 }
-
-/* The cluster selects a sky by its index in the scenario. */
-struct s_cluster_view
-{
-	byte unknown00[0x6e];
-	char sky_index;
-	byte unknown6f[0xb0 - 0x6f];
-};
-
-struct s_structure_bsp_clusters_view
-{
-	byte unknown00[0xa0];
-	s_cluster_view *clusters;
-};
-
-/* A sky tag. Flag 0x20 supplies a clear color for the view. */
-struct s_sky_view
-{
-	byte unknown00[4];
-	long render_model_index;
-	byte unknown08[8];
-	byte flags;
-	byte unknown11[0xa0 - 0x11];
-	vector3f clear_color;
-};
 
 /* The distance test treats the portal as a disk around its center. */
 struct s_bsp3d_disk
@@ -371,32 +295,32 @@ real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner
 	return result;
 }
 
-// Finds the sky of a cluster: its own or, if it has none and flag 2 of the scenario is set, the first one.
+// Finds the sky of a cluster: its own or, if it has none and the scenario says so, the first one.
 // Returns whether that sky has a model to draw. Only if it does and has a color of its own, clear_color gets the
 // color and found is set.
 // @retail 0x14b360
 bool cluster_get_sky(long cluster_index, long *sky_index, vector3f *clear_color, bool *found)
 {
 	bool result = false;
-	s_scenario_skies_view *scenario = (s_scenario_skies_view *)g_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 
 	*found = result;
 	*sky_index = NONE;
 
 	if (cluster_index != NONE)
 	{
-		*sky_index = ((s_structure_bsp_clusters_view *)g_loaded_level_section)->clusters[cluster_index].sky_index;
-		if (*sky_index == NONE && (scenario->flags & 2) && scenario->sky_count > 0)
+		*sky_index = g_loaded_level_section->clusters[cluster_index].sky_index;
+		if (*sky_index == NONE && (scenario->flags & k_scenario_first_sky_is_default_flag) && scenario->sky_count > 0)
 		{
 			*sky_index = 0;
 		}
 
-		s_sky_view *sky = (s_sky_view *)sky_surface_data((short)*sky_index);
+		s_sky_tag *sky = scenario_get_sky((short)*sky_index);
 
 		if (sky && sky->render_model_index != NONE)
 		{
 			result = true;
-			if (sky->flags & 0x20)
+			if (sky->flags & k_sky_has_clear_color_flag)
 			{
 				*clear_color = sky->clear_color;
 				*found = result;

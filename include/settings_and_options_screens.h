@@ -103,10 +103,8 @@ public:
 	c_campaign_options_list list;
 };
 
-struct s_picture_widget_view;
 struct s_bitmap_element;
-struct s_y_menu_friends_screen_view;
-struct s_y_menu_clan_screen_view;
+class c_online_y_menu_screen;
 
 long __fastcall widget_item_record_text_pointer(s_widget_item *item);
 long __fastcall widget_item_get_text_id(s_widget_item *item);
@@ -127,43 +125,42 @@ long __fastcall widget_item_get_range(s_widget_item *item);
 long __fastcall widget_item_get_color_icon_frame(s_widget_item *item);
 
 /* An invalid frame leaves the current image in place. */
-void __fastcall bitmap_widget_set_frame(s_picture_widget_view *widget, short frame_index);
+void __fastcall bitmap_widget_set_frame(c_ui_image *widget, short frame_index);
 
 /* The parent skips such an image when it measures its children. */
-bool __fastcall bitmap_widget_is_outside_bounds(s_picture_widget_view *widget);
+bool __fastcall bitmap_widget_is_outside_bounds(c_ui_image *widget);
 
 /* Such an image shows by its frame where its row is in the list: 0 has the focus, 1 is before the row with the
    focus and 2 after it. */
-bool __fastcall bitmap_widget_has_focus_frames(s_picture_widget_view *widget);
+bool __fastcall bitmap_widget_has_focus_frames(c_ui_image *widget);
 
-long __fastcall bitmap_widget_is_progress_bar(s_picture_widget_view *widget);
+long __fastcall bitmap_widget_is_progress_bar(c_ui_image *widget);
 
 /* Passing null restores the image from the definition. The widget takes the size of the image it shows. */
-void __fastcall bitmap_widget_set_bitmap(s_picture_widget_view *widget, s_bitmap_element *bitmap);
+void __fastcall bitmap_widget_set_bitmap(c_ui_image *widget, s_bitmap_element *bitmap);
 
 /* The first index picks a bitmap tag from the screen. The second picks an image in that tag. */
-void __fastcall bitmap_widget_set_screen_bitmap(long index, s_picture_widget_view *widget, long bitmap_index);
+void __fastcall bitmap_widget_set_screen_bitmap(long index, c_ui_image *widget, long bitmap_index);
 
 /* The parent skips such an emblem when it measures its children. */
-bool __fastcall emblem_widget_is_outside_bounds(s_picture_widget_view *widget);
+bool __fastcall emblem_widget_is_outside_bounds(c_emblem_widget *widget);
 
 /* Shows the emblem of a player's appearance, in the colors of a team if there is one. Some emblem widgets show
    nothing without a bitmap index. */
 void __fastcall emblem_widget_set_appearance(
-	s_picture_widget_view *widget, short team_index, short bitmap_index, void const *appearance);
+	c_emblem_widget *widget, short team_index, short bitmap_index, void const *appearance);
 
-long __fastcall y_menu_friends_list_is_current(s_y_menu_friends_screen_view *screen);
-
-/* The Y menu uses this list for clan members. */
-long __fastcall y_menu_clan_list_is_current(s_y_menu_clan_screen_view *screen);
+/* Tell whether the tab with the list is the one that the online Y menu shows. */
+long __fastcall y_menu_friends_list_is_current(c_online_y_menu_screen *screen);
+long __fastcall y_menu_clan_list_is_current(c_online_y_menu_screen *screen);
 
 void __fastcall squad_settings_open_game_types(s_controller_reference **controller);
 void __fastcall squad_settings_open_levels(s_controller_reference **controller);
 void __fastcall squad_settings_open_difficulty(s_controller_reference **controller);
 void __fastcall squad_settings_open_privacy(s_controller_reference **controller);
 
-/* The alternate list shows matchmaking playlists. The regular list shows saved playlists. */
-void __fastcall playlist_listing_screen_open(long controller_index, bool alternate);
+/* Lists the playlists of the matchmaking or the saved ones. */
+void __fastcall playlist_listing_screen_open(long controller_index, bool matchmaking);
 
 c_ui_screen *__stdcall main_menu_background_screen_load(s_screen_parameters *parameters);
 
@@ -176,13 +173,13 @@ c_ui_screen *__stdcall notification_screen_load(s_screen_parameters *parameters)
 c_ui_screen *__stdcall squad_leader_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall live_feedback_dialog_load_player(s_screen_parameters *parameters);
 
-/* The message screen uses this loader to offer feedback choices 8 and 9 about the sender. */
-c_ui_screen *__stdcall live_feedback_dialog_load_clan(s_screen_parameters *parameters);
+/* The message screen asks for feedback about the sender of a message. */
+c_ui_screen *__stdcall live_feedback_dialog_load_message(s_screen_parameters *parameters);
 
 c_ui_screen *__stdcall passcode_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall actions_screen_load_profile(s_screen_parameters *parameters);
 
-/* Channel 3 uses a different screen definition for the same matchmaking list. */
+/* The submenu channel uses a different screen definition for the same matchmaking list. */
 c_ui_screen *__stdcall playlist_listing_screen_load_matchmaking(s_screen_parameters *parameters);
 
 /* Sign-in starts the connection probe on success. The caller waits while this returns true and completion

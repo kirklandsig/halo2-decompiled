@@ -2,7 +2,6 @@
 /* The texture cache's update for each frame. Code that waits for memory from the cache also calls it between
    two attempts. The two functions have a file of their own to match the original's code. */
 
-#include "base_definitions.h"
 #include "physical_memory.h"
 #include "texture_cache_update.h"
 #include "xbox_texture_cache_update.h"
@@ -10,8 +9,7 @@
 #include "bitmap_texture_fetch.h"
 #include "texture_cache_bitmaps.h"
 
-// Counts a frame of the texture cache and moves the clock of its memory on. When the count wraps around to 0,
-// the cache forgets which textures were used recently.
+// Forget recent uses when the frame counter wraps, then advance the page cache clock.
 // @retail 0x12c5b0
 void texture_cache_advance_frame(void)
 {

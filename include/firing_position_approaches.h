@@ -34,8 +34,8 @@ bool __stdcall firing_position_find_cover_start(
 	bool alternate, point3f const *cover_point, vector3f const *cover_direction,
 	s_path_node_position *start_point_out, long *sector_out);
 
-/* Adds up to 30 points in total from flight groups linked to area range_index in zone block_index. */
+/* Append the area's flight points until the list fills or a group already on the list at entry comes up. */
 void __fastcall path_collect_area_flight_points(
-	s_flight_point_list *list, short block_index, short range_index);
+	s_flight_point_list *list, short zone_index, short area_index);
 
 #endif

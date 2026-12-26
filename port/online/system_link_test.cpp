@@ -40,8 +40,8 @@
    session_search_menu_get_description 0x199bbf). In between, the game's own
    code sends the query to 255.255.255.255:1001 (system_link_search_update), the
    host's handler answers it by broadcast with its summary
-   (network_message_handler_answer_search 0x93fa0), and the client's handler
-   keeps the answer (network_message_handler_handle_search_reply 0x940b0,
+   (network_message_answer_search 0x93fa0), and the client's handler
+   keeps the answer (network_message_handle_search_reply 0x940b0,
    system_link_search_store_reply 0xb2fc0).
 
    With "join" both copies go on: the client joins the session it found
@@ -81,22 +81,15 @@
 #include "test_checks.h"
 #include <string.h>
 
-/* the system link globals (src/session_search_lists.cpp's layout) */
-struct s_system_link_globals
-{
-	bool active;
-	byte unknown01[7];
-	s_session_id session_id;
-};
 #include "system_link_globals.h"
 
 class c_network_game_session;
-struct s_session_browser_summary;
+struct s_session_description;
 
 /* the game's functions, declared as their files define them */
 bool network_session_manager_host_system_link(void);
 bool network_session_manager_get_hosted_session(c_network_game_session **session);
-bool __stdcall network_session_build_browser_summary(s_session_browser_summary *output);
+bool __stdcall network_session_build_browser_summary(s_session_description *output);
 void __stdcall user_interface_memory_pool_create(long stage);
 void session_search_menu_open(bool flag);
 void session_search_menu_close(void);
@@ -208,7 +201,7 @@ static int host(const char *directory)
 		port_link_test_sleep(16);
 		memset(&summary, 0, sizeof(summary));
 		ready = network_session_manager_get_hosted_session(NULL) &&
-			network_session_build_browser_summary((s_session_browser_summary *)&summary);
+			network_session_build_browser_summary((s_session_description *)&summary);
 	}
 	check(ready, "the session is hosted (0x59840) and has a summary (network_session_build_browser_summary 0x64d70)");
 	if (!ready)
@@ -262,7 +255,7 @@ static int host(const char *directory)
 }
 
 /* the client's three sessions as a join sees them: the state, and in the
-   joining state (1) its data (s_session_state_joining_data in
+   joining state (1) its data (s_session_state_joining_view in
    src/network_session_host_and_peers.cpp, at state_payload): the join's start at
    +0x1e8, the time the channel to the host connected at +0x1ec (0 until then)
    and the join requests sent at +0x1f0; and whether the host's membership came
@@ -278,7 +271,7 @@ static void join_look(join_view *view)
 	for (int i = 0; i < 3; i++)
 	{
 		c_network_game_session *session = g_network_game_sessions + i;
-		const byte *data = (const byte *)&session->state_payload;
+		const byte *data = session->state_data;
 		view[i].state = session->state;
 		view[i].connected_after = 0;
 		view[i].requests = 0;
@@ -331,7 +324,7 @@ static void join(long index, const test_summary *hosted, const char *directory)
 	printf("client: the join ended with %ld after %u ms (%d frames)\n", result, port_link_test_milliseconds() - start,
 		frames_made);
 	check(result == 2, "the join succeeds (the joining state's update 0x6fd10 swaps the joined session in: 2)");
-	c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
+	c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
 	check(session->state == 3 && memcmp(&session->session_id_low, &hosted->id, sizeof(hosted->id)) == 0,
 		"the client's session is the host's (its id) and live (state 3)");
 	check(session->member_count == 2 && session->local_member_index == 1, "with two members, the client the second");
@@ -369,7 +362,7 @@ static int client(const char *directory, bool alone)
 	if (alone)
 	{
 		check(index == NONE, "with no host in reach, the list stays empty for 4 s (two queries and more)");
-		check(g_network_link_globals.system_link.unknown01[0] == 0, "and nothing changed it");
+		check(g_network_link_globals.system_link.has_list_changed == false, "and nothing changed it");
 	}
 	else
 	{

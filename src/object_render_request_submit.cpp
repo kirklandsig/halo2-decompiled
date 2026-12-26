@@ -3,86 +3,35 @@
 #include "object_kinds.h"
 #include "object_render_setup.h"
 #include "base_definitions.h"
-#include "real_math_types.h"
 #include "globals.h"
+#include "object_datum.h"
+#include "weapon_definition.h"
+#include "index_cache_storage.h"
+#include "depth_groups_storage.h"
 #include <string.h>
 #include "object_render_request_submit.h"
 #include "visible_geometry_add.h"
-#include "layout_checks.h"
 
-struct s_object_render_request
-{
-	long field_0;
-	long matrix_set_indices[4];
-	byte field_14[4];
-	long region_count[4];
-	byte field_28[4];
-	byte node_transform_count[4];
-	byte field_30[0x18];
-	byte *model_caches[4];
-	byte field_58[4];
-	long render_model_indices[4];
-	byte field_6c[4];
-	byte is_first_person_foreground[4];
-	byte field_74;
-	byte region_geometry_choices[4][16];
-	byte field_b5[0xc6 - 0xb5];
-	word region_sort_bias[4][16];
-	byte field_146[0x166 - 0x146];
-	short model_count;
-	byte field_168[2];
-	short scenery_lightmap_index;
-	bool uses_first_person_models;
-	byte field_16d[3];
-	dword batch_flags;
-	s_object_render_overlays overlays;
-	point3f bounds_center;
-	real bounds_radius;
-	byte field_1a4[8];
-	dword geometry_flags;
-	dword part_visibility_flags;
-	real projected_diameter;
-	byte field_1b8[4];
-	byte distance_opacity;
-	byte field_1bd;
-	short cluster_mask_index;
-	long depth_group_index;
-	long depth_group_type;
-	byte field_1c8[4];
-	bool has_depth_group;
-	byte field_1cd[3];
-	long override_material_index;
-	bool is_camouflage_pass;
-	byte field_1d5[3];
-	real camouflage_strength;
-	real overlay_opacity;
-	real group_depth;
-};
-
-CHECK_SIZE(s_object_render_request, 0x1e4);
-CHECK_OFFSET(s_object_render_request, overlays, 0x174);
-
-// With first_object_only, only models belonging to the first model's object are submitted. For a weapon
-// with a nonzero special kind at definition offset 0x290, a type 1 depth group is removed from a copy
-// of the request along with the material override and camouflage pass.
+// With first_object_only, only models belonging to the first model's object are submitted. The weapon that a
+// multiplayer game is about is drawn without camouflage, from a changed copy of the request.
 // @retail 0x133f70
 void object_render_request_submit(s_object_render_request const *record, bool first_object_only)
 {
 	s_object_render_request const *const original = record;
 	s_object_render_request copy;
-	for (long i = 0; i < record->model_count; i++)
+	for (long i = 0; i < record->batch.model_count; i++)
 	{
 		record = original;
-		if (i <= 0 || !first_object_only || *(long *)original->model_caches[i] == *(long *)original->model_caches[0])
+		if (i <= 0 || !first_object_only || original->batch.shader_inputs[i]->object_index == original->batch.shader_inputs[0]->object_index)
 		{
-			if (record->depth_group_type == 1)
+			if (record->depth_group_type == _depth_group_camouflage)
 			{
-				byte const *definition = *(byte **)(g_object_headers->data + (*(long *)original->model_caches[i] & 0xffff) * 12 + 8);
-				if (definition[0xaa] == _object_kind_weapon ? (bool)*(short *)(g_tag_instances[*(long *)definition & 0xffff].bytes + 0x290) : false)
+				s_object_common_datum const *object = OBJECT_DATUM_AT(original->batch.shader_inputs[i]->object_index);
+				if (object->object_type == _object_kind_weapon ? (bool)((s_weapon_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->objective_type : false)
 				{
 					memcpy(&copy, original, sizeof(copy));
 					copy.has_depth_group = false;
-					copy.depth_group_index = 0x1f;
+					copy.depth_group_index = k_no_depth_group;
 					copy.depth_group_type = NONE;
 					copy.override_material_index = NONE;
 					copy.is_camouflage_pass = false;
@@ -90,31 +39,36 @@ void object_render_request_submit(s_object_render_request const *record, bool fi
 					record = &copy;
 				}
 			}
-			dword flags = ((record->batch_flags & 4) << 13) | ((record->batch_flags & 0x40) << 7)
-				| (record->is_first_person_foreground[i] ? 0x800 : 0) | (record->uses_first_person_models ? 0x400 : 0)
+			// The shifts bring two flags of the batch to _visible_entry_overrides_material_bit and
+			// _visible_entry_has_light_transfer_bit.
+			dword flags = ((record->batch.flags & k_render_batch_always_camouflaged_flag) << 13)
+				| ((record->batch.flags & k_render_batch_light_transfer_flag) << 7)
+				| (record->batch.is_first_person_foreground[i] ? VISIBLE_ENTRY_FLAG(_visible_entry_is_first_person_foreground_bit) : 0)
+				| (record->batch.uses_first_person_models ? VISIBLE_ENTRY_FLAG(_visible_entry_is_first_person_bit) : 0)
 				| record->geometry_flags | record->part_visibility_flags;
-			for (long j = 0; j < record->region_count[i]; j++)
+			for (long region_index = 0; region_index < record->batch.region_counts[i]; region_index++)
 			{
-				byte selected = record->region_geometry_choices[i][j];
-				long index;
-				if (selected != 0xff)
-					index = selected;
+				byte section = record->batch.sections[i][region_index];
+				long section_index;
+				if (section != 0xff)
+					section_index = section;
 				else
-					index = NONE;
-				dword entry_flags = record->batch_flags;
-				bool first = false;
-				bool second = false;
-				if (entry_flags & 2)
+					section_index = NONE;
+				dword batch_flags = record->batch.flags;
+				bool has_unbounded_bounds = false;
+				bool has_empty_bounds = false;
+				if (batch_flags & k_render_batch_camouflage_flag)
 				{
-					first = (bool)((entry_flags >> 3) & 1);
-					second = (bool)((entry_flags >> 4) & 1);
+					has_unbounded_bounds = (bool)((batch_flags >> _render_batch_unbounded_bit) & 1);
+					has_empty_bounds = (bool)((batch_flags >> _render_batch_empty_bounds_bit) & 1);
 				}
-				visible_geometry_add(index, flags,
-					record->render_model_indices[i], record->matrix_set_indices[i], record->node_transform_count[i], record->scenery_lightmap_index, j, record->model_caches[i],
+				visible_geometry_add(section_index, flags,
+					record->batch.render_model_indices[i], record->batch.matrix_sets[i], record->batch.matrix_counts[i],
+					record->batch.scenery_lightmap_index, region_index, record->batch.shader_inputs[i],
 					record->cluster_mask_index, record->distance_opacity, NULL, record->override_material_index, record->projected_diameter,
-					record->depth_group_index, record->depth_group_type, first, second, record->is_camouflage_pass,
+					record->depth_group_index, record->depth_group_type, has_unbounded_bounds, has_empty_bounds, record->is_camouflage_pass,
 					record->camouflage_strength, record->overlay_opacity, record->group_depth,
-					record->region_sort_bias[i][j], &record->bounds_center, record->bounds_radius);
+					record->batch.sort_levels[i][region_index], &record->bounds_center, record->bounds_radius);
 			}
 		}
 	}

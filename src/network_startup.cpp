@@ -30,58 +30,25 @@
 #include "online_tasks.h"
 #include "pending_message_queue.h"
 
-class c_packet_link;
-class c_session_message_dispatcher;
-struct s_network_message_gateway;
-struct s_system_link_globals
-{
-	bool active;
-	byte unknown01[7];
-	s_session_id session_id;
-};
 #include "system_link_globals.h"
-struct s_online_search_globals
-{
-	bool active;
-	byte unknown01[3];
-	s_range_input input;
-	long task_index;
-	long qos_handle;
-	long capacity;
-	void *entries;
-	long start_time;
-};
-struct s_hopper_statistics_globals;
-struct s_session_search_result;
-struct s_network_link_consumer_view
-{
-	byte unknown00[0x1c];
-	void *consumer;
-};
-struct s_network_gateway_setup
-{
-	void *vtable;
-	bool initialized;
-	byte unknown05[3];
-	s_network_link_consumer_view *link;
-	c_network_message_type_table *messages;
-	c_session_message_dispatcher *handler;
-	bool outgoing_packet_pending;
+#include "xnet_key_registry.h"
 
-	bool initialize(s_network_link_consumer_view *link_ptr, c_network_message_type_table *messages_ptr)
+/* The gateway as startup finds it: its memory is there, but nothing is connected. */
+struct s_network_gateway_setup : public s_network_message_gateway
+{
+	bool initialize(c_packet_link *link_to_use, c_network_message_type_table *messages)
 	{
-		link = link_ptr;
-		link->consumer = this;
-		messages = messages_ptr;
+		link = link_to_use;
+		link->m_out_of_band_consumer = (c_out_of_band_packet_consumer *)this;
+		codec_table = messages;
 		handler = NULL;
 		outgoing_packet_pending = false;
-		initialized = true;
+		is_initialized[0] = true;
 		return true;
 	}
 };
 
 s_network_session_list *g_network_session_list;
-extern s_hopper_statistics_globals g_matchmaking_statistics;
 #include "online_round_state.h"
 
 void transport_register_transition_functions(transport_transition_function startup, transport_transition_function shutdown,
@@ -139,9 +106,13 @@ void network_create_subsystems(void)
 	if (initialize)
 	{
 		network_configuration_initialize();
-		bool link_ready = network_memory_base_initialize(&g_network_packet_transport, &g_network_message_registry, &g_network_out_of_band_sender, &g_session_message_dispatcher, &g_network_channel_monitor, &g_network_game_sessions, &g_network_session_list) &&
+		bool link_ready = network_memory_base_initialize(&g_network_packet_transport, &g_network_message_registry,
+				&g_network_out_of_band_sender, &g_session_message_dispatcher, &g_network_channel_monitor,
+				&g_network_game_sessions, &g_network_session_list) &&
 			network_link_initialize(g_network_packet_transport);
-		memset(g_network_message_registry, 0, 0x5a0);
+
+		/* every kind of message, by the subject it belongs to */
+		memset(g_network_message_registry, 0, (long)sizeof(*g_network_message_registry));
 		network_message_types_register_discovery(g_network_message_registry);
 		network_message_types_register_connection(g_network_message_registry);
 		network_message_join_and_host_messages(g_network_message_registry);
@@ -151,39 +122,48 @@ void network_create_subsystems(void)
 		network_message_types_register_synchronous(g_network_message_registry);
 		network_message_types_register_game_results(g_network_message_registry);
 		network_message_types_register_test(g_network_message_registry);
+
+		/* the gateway, the message handler and the observer of the channels */
 		bool observer_ready = link_ready &&
-			((s_network_gateway_setup *)g_network_out_of_band_sender)->initialize((s_network_link_consumer_view *)g_network_packet_transport, g_network_message_registry) &&
-			network_message_handler_initialize((s_network_dispatch_context *)g_session_message_dispatcher, g_network_packet_transport, g_network_message_registry, (s_network_gateway_setup *)g_network_out_of_band_sender) &&
+			((s_network_gateway_setup *)g_network_out_of_band_sender)->initialize(g_network_packet_transport, g_network_message_registry) &&
+			network_message_handler_initialize((s_network_dispatch_context *)g_session_message_dispatcher, g_network_packet_transport,
+				g_network_message_registry, (s_network_gateway_setup *)g_network_out_of_band_sender) &&
 			network_observer_initialize(g_network_channel_monitor, g_network_packet_transport,
 				&g_network_configuration.observer, g_network_message_registry, g_network_out_of_band_sender);
 		((s_network_dispatch_context *)g_session_message_dispatcher)->observer = g_network_channel_monitor;
 		bool sessions_ready = observer_ready && network_session_list_initialize(g_network_session_list);
 		g_session_channel_session_list = g_network_session_list;
 		((s_network_dispatch_context *)g_session_message_dispatcher)->sessions = g_network_session_list;
-		// The slots start as the current party, the party being joined and the match, in that order.
-		// When the new party is ready, the session owner swaps the first two pointers.
+
+		/* the sessions, and then all that works with them */
 		if (sessions_ready &&
-			network_session_initialize(g_network_game_sessions, 0, g_network_channel_monitor, g_network_session_list->sessions, 1, 0, g_network_out_of_band_sender) &&
-			network_session_initialize(g_network_game_sessions + 1, 1, g_network_channel_monitor, g_network_session_list->sessions, 1, 1, g_network_out_of_band_sender) &&
-			network_session_initialize(g_network_game_sessions + 2, 2, g_network_channel_monitor, g_network_session_list->sessions, 2, 2, g_network_out_of_band_sender))
+			network_session_initialize(g_network_game_sessions + _network_session_slot_party, _network_session_slot_party, g_network_channel_monitor, g_network_session_list->sessions,
+				_network_session_kind_party, _session_key_party, g_network_out_of_band_sender) &&
+			network_session_initialize(g_network_game_sessions + _network_session_slot_joining, _network_session_slot_joining, g_network_channel_monitor, g_network_session_list->sessions,
+				_network_session_kind_party, _session_key_joining, g_network_out_of_band_sender) &&
+			network_session_initialize(g_network_game_sessions + _network_session_slot_match, _network_session_slot_match, g_network_channel_monitor, g_network_session_list->sessions,
+				_network_session_kind_match, _session_key_match, g_network_out_of_band_sender))
 		{
 			g_network_link_globals.link = g_network_packet_transport;
-			memset(&g_online_search_globals, 0, 0x38);
+			memset(&g_online_search_globals, 0, (long)sizeof(g_online_search_globals));
 			memset(&g_session_search_globals, 0, sizeof(g_session_search_globals));
 			g_network_link_globals.gateway = g_network_out_of_band_sender;
 			g_network_link_globals.initialized = true;
 			g_online_search_globals.task_index = NONE;
 			g_online_search_globals.qos_handle = NONE;
 			if (network_session_manager_initialize((long)g_network_out_of_band_sender, (long)g_network_channel_monitor, g_network_session_list,
-				g_network_game_sessions, g_network_game_sessions + 1, g_network_game_sessions + 2) &&
+				g_network_game_sessions + _network_session_slot_party, g_network_game_sessions + _network_session_slot_joining,
+				g_network_game_sessions + _network_session_slot_match) &&
 				network_session_interface_initialize(g_network_session_list))
 			{
-				memset(&g_matchmaking_statistics, 0, 0x70f8);
+				memset(&g_matchmaking_statistics, 0, k_matchmaking_statistics_size);
 				*(bool *)&g_matchmaking_statistics = true;
-				((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task = NONE;
-				if (bandwidth_estimate_initialize(g_network_channel_monitor, &g_network_configuration.sample_trim_fraction))
+				ONLINE_ROUND->task = NONE;
+				if (bandwidth_estimate_initialize(g_network_channel_monitor,
+					(s_estimate_configuration *)&g_network_configuration.sample_trim_fraction))
 				{
-					transport_register_transition_functions((transport_transition_function)network_link_on_transport_startup, (transport_transition_function)network_link_on_transport_shutdown, NULL, NULL);
+					transport_register_transition_functions((transport_transition_function)network_link_on_transport_startup,
+						(transport_transition_function)network_link_on_transport_shutdown, NULL, NULL);
 					online_tasks_initialize();
 					transport_register_transition_functions(NULL, (transport_transition_function)network_sessions_on_link_lost, NULL, NULL);
 					if (!player_configuration_cache_load())
@@ -192,7 +172,7 @@ void network_create_subsystems(void)
 					g_player_configuration_cache_save_enabled = true;
 					pending_messages_reset();
 					voice_reset_globals();
-					memset(&g_online_result_cache.valid, 0, 0x268);
+					memset(&g_online_result_cache.valid, 0, (long)sizeof(g_online_result_cache));
 					g_online_result_cache.server_list_task = NONE;
 					g_online_result_cache.list.registered_index = NONE;
 					g_network_subsystems_running = true;

@@ -3,8 +3,48 @@
 #ifndef HTTP_CONNECTION_H
 #define HTTP_CONNECTION_H
 
-struct s_http_upload;
-struct s_http_connection;
+#include "base_definitions.h"
+#include "layout_checks.h"
+#include "network_socket.h"
+#include "transaction_storage.h"
+
+enum
+{
+	k_http_response_buffer_size = 0x200,
+	k_http_hostname_size = 16
+};
+
+/* s_http_connection::state */
+enum e_http_connection_state
+{
+	_http_connection_idle = 0,
+	_http_connection_connecting,
+	_http_connection_sending,
+	_http_connection_receiving
+};
+
+/* The connection that sends an upload and waits for the server's answer. */
+struct s_http_connection
+{
+	s_network_address_and_port address;
+	char hostname[k_http_hostname_size];
+	s_transport_endpoint internal_endpoint;
+	s_transport_endpoint *endpoint;
+	s_http_upload upload;
+	char response[k_http_response_buffer_size];
+	long response_length;
+	long attempt_count;
+	long state;                     /* an e_http_connection_state */
+
+	s_http_connection();
+	bool connect(long address, word port, char const *path, bool use_connect_option);
+	bool receive(bool *complete);
+	bool send();
+};
+CHECK_OFFSET(s_http_connection, upload, 0x30);
+
+/* The connection of the game results (online_storage.cpp). */
+extern s_http_connection g_online_result_upload_connection;
 
 /* The fixed-size formatters reserve the last byte for a terminator even when the text is too long. */
 char *__cdecl csprintf_1024(char *buffer, const char *format, ...);

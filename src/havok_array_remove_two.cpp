@@ -15,16 +15,16 @@ public:
 // @retail 0x2dffa0
 void c_havok_endpoint_array_view::remove_two(int first, int second)
 {
-	long *p = data + first;
+	long *cursor = data + first;
 	long *end = data + second - 1;
-	for (; p < end; p++)
+	for (; cursor < end; cursor++)
 	{
-		p[0] = p[1];
+		cursor[0] = cursor[1];
 	}
 	end = data + size - 2;
 	size -= 2;
-	for (; p < end; p++)
+	for (; cursor < end; cursor++)
 	{
-		p[0] = p[2];
+		cursor[0] = cursor[2];
 	}
 }

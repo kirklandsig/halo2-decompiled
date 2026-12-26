@@ -5,6 +5,16 @@
 #include "havok_growable_array.h"
 #include "havok_stack_arrays.h"
 
+enum e_havok_constraint_kind
+{
+	_havok_constraint_kind_contact = 11
+};
+
+enum
+{
+	k_havok_action_member_initial_capacity = 0x10
+};
+
 struct s_havok_world_entity;
 class c_havok_constraint_owner;
 
@@ -128,7 +138,6 @@ public:
 		long second_count = pairs.size;
 		pairs.data[second_count - 1].second = second;
 	}
-
 };
 
 // The world stays locked through island assignment and broad phase insertion.
@@ -136,15 +145,15 @@ public:
 // @retail 0x30f340
 void c_havok_entity_inserter::havok_world_reinsert_entity(s_havok_world_entity *member)
 {
-	int flag = locked;
+	int was_locked = locked;
 	locked = 1;
 	havok_world_assign_entity_island(member);
 	havok_broadphase_insert_entity(member);
-	locked = flag;
+	locked = was_locked;
 }
 
 // The new island takes the supplied constraints and any of the entity's actions held by the fixed island.
-// The merge queue skips constraints of type 11.
+// The merge queue skips contact constraints.
 // @retail 0x30f380
 void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_world_entity *member, s_havok_entity_constraints const *added)
 {
@@ -156,12 +165,12 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 		s_havok_added_constraint_info info;
 		added->data[i]->get_info(&info);
 		island->add_constraint(added->data[i], &info);
-		c_havok_entity_constraint *last = added->data[i];
-		last->owner = island;
+		c_havok_entity_constraint *added_constraint = added->data[i];
+		added_constraint->owner = island;
 	}
 	for (int j = 0; j < member->link_total; j++)
 	{
-		if (member->constraints[j]->type() != 11)
+		if (member->constraints[j]->type() != _havok_constraint_kind_contact)
 		{
 			c_havok_entity_constraint *constraint = member->constraints[j];
 			s_havok_world_entity *first = constraint->first;
@@ -177,7 +186,7 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 			}
 		}
 	}
-	s_havok_stack_word_array others(0x10);
+	s_havok_stack_word_array others(k_havok_action_member_initial_capacity);
 	s_havok_owned_actions *owned = &fixed_island->owned;
 	for (int k = 0; k < member->action_count; k++)
 	{
@@ -187,8 +196,8 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 			{
 				((c_havok_island_membership *)island)->havok_island_add_action((s_havok_owned_island_action *)member->actions[k]);
 				((c_havok_island_action_remover *)fixed_island)->havok_island_remove_action((s_havok_detachable_island_action *)owned->data[m]);
-				c_havok_entity_action *last = member->actions[k];
-				last->owner = island;
+				c_havok_entity_action *moved_action = member->actions[k];
+				moved_action->owner = island;
 				break;
 			}
 		}

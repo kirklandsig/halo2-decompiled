@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Two helpers for the way to a firing position: where an actor has to stand to take a cover pose there, and
-   which flight points belong to the area of the position. */
+// Ground actors need room to enter cover. Flying actors need waypoints linked to the area.
 
 #include "string_handles.h"
-#include "base_definitions.h"
+#include "bit_vector.h"
+#include "globals.h"
 #include "path_point_positions.h"
 #include "slot_handler.h"
 #include <string.h>
@@ -12,24 +12,39 @@
 #include "path_sector_traces.h"
 #include "pathfinding_surfaces.h"
 
-// Tests whether the actor can reach the start of cover pose 1, 2 or 3 or its alternate animation.
-// The start uses the height of cover_point. Without an actor the test uses cover_point itself.
-// Both outputs are optional. A missing animation or a blocked horizontal approach gives false.
+enum
+{
+	_cover_pose_1 = 1,
+	_cover_pose_2 = 2,
+	_cover_pose_3 = 3,
+	_flight_point_access_untested = 0,
+	k_flight_group_mark_words = 2
+};
+
+// Find the start of the cover or peek animation and test the horizontal path to it.
+// Without an actor, test the path to the cover point itself.
 // @retail 0x29da40
 bool __stdcall firing_position_find_cover_start(long actor_index, s_path_node_position const *origin, long sector_index,
 	short pose_type, bool alternate, point3f const *cover_point, vector3f const *cover_direction,
 	s_path_node_position *start_point_out, long *sector_out)
 {
 	bool result = false;
-	long mode;
+	long animation_mode;
 	switch (pose_type)
 	{
-	case 1: mode = alternate ? _animation_peek_1 : _animation_cover_1; break;
-	case 2: mode = alternate ? _animation_peek_2 : _animation_cover_2; break;
-	case 3: mode = alternate ? _animation_peek_3 : _animation_cover_3; break;
-	default: goto done;
+	case _cover_pose_1:
+		animation_mode = alternate ? _animation_peek_1 : _animation_cover_1;
+		break;
+	case _cover_pose_2:
+		animation_mode = alternate ? _animation_peek_2 : _animation_cover_2;
+		break;
+	case _cover_pose_3:
+		animation_mode = alternate ? _animation_peek_3 : _animation_cover_3;
+		break;
+	default:
+		goto done;
 	}
-	if (mode != NONE)
+	if (animation_mode != NONE)
 	{
 		point3f start_point;
 		transform4x3f start_transform;
@@ -37,7 +52,8 @@ bool __stdcall firing_position_find_cover_start(long actor_index, s_path_node_po
 		if (actor_index != NONE)
 		{
 			s_actor_view *actor = actor_get(actor_index);
-			if (path_build_animation_start_transform(actor->unit_index, mode, _animation_enter, cover_point, cover_direction, &start_transform))
+			if (path_build_animation_start_transform(actor->unit_index, animation_mode, _animation_enter,
+				cover_point, cover_direction, &start_transform))
 				start_point = start_transform.position;
 			else
 				has_start = false;
@@ -68,69 +84,77 @@ done:
 struct s_flight_group_descriptor
 {
 	long point_count;
-	long field_4;
+	point3f *points;
 };
 
 struct s_flight_group_directory
 {
-	byte field_0[0x40];
+	byte unknown00[0x40];
 	long group_count;
 	s_flight_group_descriptor *groups;
 };
 
-/* An area of a zone. The first number of a link is the flight group. */
+struct s_area_flight_link
+{
+	short group_index;
+	short point_index;
+};
+
+// Each link contributes its entire group, regardless of the particular point it names.
 struct s_firing_area_path_links
 {
-	byte field_0[0x80];
+	byte unknown00[0x80];
 	long link_count;
-	short (*links)[2];
+	s_area_flight_link *links;
 };
 
 struct s_firing_zone_area_table
 {
-	byte field_0[0x30];
+	byte unknown00[0x30];
 	long area_count;
 	s_firing_area_path_links *areas;
 };
 
-__forceinline bool path_flight_group_is_marked(dword const *marks, long group_index)
+struct s_firing_position_flight_tables
 {
-	return (marks[group_index >> 5] & (1 << (group_index & 31))) != 0;
-}
+	byte unknown00[0x6c];
+	long flight_table_count;
+	s_flight_group_directory *flight_tables;
+};
 
-__forceinline void path_mark_flight_group(dword *marks, short const &group_index)
-{
-	marks[group_index >> 5] |= 1 << (group_index & 31);
-}
+CHECK_SIZE(s_flight_group_descriptor, 8);
+CHECK_OFFSET(s_flight_group_directory, groups, 0x44);
+CHECK_SIZE(s_area_flight_link, 4);
+CHECK_SIZE(s_firing_area_path_links, 0x88);
+CHECK_SIZE(s_firing_zone_area_table, 0x38);
+CHECK_OFFSET(s_firing_position_flight_tables, flight_tables, 0x70);
 
-// Adds up to 30 points in total from flight groups linked to area range_index in zone block_index.
-// The 64 bits in marked_groups let the loop skip repeated links within this area. A group already
-// in the list before this call ends collection immediately.
+// Skip repeated links in this area. A group already in the list on entry ends collection.
 // @retail 0x29db90
-void path_collect_area_flight_points(s_flight_point_list *list, short block_index, short range_index)
+void path_collect_area_flight_points(s_flight_point_list *list, short zone_index, short area_index)
 {
-	if (list->point_count < 30)
+	if (list->point_count < (long)NUMBEROF(list->points))
 	{
 		s_loaded_scenario *scenario = g_scenario;
-		if (block_index < 0 || block_index >= scenario->zone_count)
+		if (zone_index < 0 || zone_index >= scenario->zone_count)
 			return;
-		s_firing_zone_area_table *zone = &(scenario->firing_zones)[block_index];
-		if (range_index >= 0 && range_index < zone->area_count)
+		s_firing_zone_area_table *zone = &scenario->firing_zones[zone_index];
+		if (area_index >= 0 && area_index < zone->area_count)
 		{
-			byte *pathfinding = (byte *)pathfinding_get_current_block();
-			if (pathfinding && *(long *)(pathfinding + 0x6c) > 0)
+			s_firing_position_flight_tables *pathfinding = (s_firing_position_flight_tables *)pathfinding_get_current_block();
+			if (pathfinding && pathfinding->flight_table_count > 0)
 			{
-				s_flight_group_directory *directory = *(s_flight_group_directory **)(pathfinding + 0x70);
-				dword marked_groups[2];
+				s_flight_group_directory *directory = pathfinding->flight_tables;
+				dword marked_groups[k_flight_group_mark_words];
 				memset(marked_groups, 0, sizeof(marked_groups));
-				s_firing_area_path_links *area = &zone->areas[range_index];
+				s_firing_area_path_links *area = &zone->areas[area_index];
 				for (short link_index = 0; link_index < area->link_count; link_index++)
 				{
-					short *link = area->links[link_index];
-					short linked_group = *link;
-					if (!path_flight_group_is_marked(marked_groups, linked_group))
+					s_area_flight_link *link = &area->links[link_index];
+					short linked_group = link->group_index;
+					if (!bit_vector_test(marked_groups, linked_group))
 					{
-						path_mark_flight_group(marked_groups, linked_group);
+						bit_vector_set(marked_groups, linked_group, true);
 						for (short i = 0; i < list->point_count; i++)
 						{
 							if (list->points[i].group_index == linked_group)
@@ -141,15 +165,15 @@ void path_collect_area_flight_points(s_flight_point_list *list, short block_inde
 							s_flight_group_descriptor *group = &directory->groups[linked_group];
 							for (short index_in_group = 0; index_in_group < group->point_count; index_in_group++)
 							{
-								list->points[list->point_count].group_index = *link;
+								list->points[list->point_count].group_index = link->group_index;
 								list->points[list->point_count].point_index = index_in_group;
-								list->points[list->point_count].access_state = 0;
+								list->points[list->point_count].access_state = _flight_point_access_untested;
 								list->point_count++;
-								if (list->point_count >= 30)
+								if (list->point_count >= (long)NUMBEROF(list->points))
 									return;
 							}
 							// The repeated limit check matches the original code.
-							if (list->point_count >= 30)
+							if (list->point_count >= (long)NUMBEROF(list->points))
 								return;
 						}
 					}

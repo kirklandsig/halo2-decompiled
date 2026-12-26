@@ -199,8 +199,8 @@ POOL_SIZE = 0x24                  # s_record_pool::size: one datum's bytes
 POOL_COUNT = 0x3c                 # s_record_pool::actual_count: the data in use
 POOL_DATA = 0x44                  # s_record_pool::data
 WINDOW_FOCUS = 0x34               # c_window_channel::focus (window_manager_get_focused_widget)
-# c_window_manager's windows: default_window, windows_5[5], windows_3[5],
-# windows_1[5], window_0, window_4 and window_2
+# c_window_manager's windows: background_window, menu_windows[5], submenu_windows[5],
+# dialog_windows[5], priority_dialog_window, online_menu_window and keyboard_window
 MANAGER_WINDOWS = [0x2c] + [0x94 + 0x40 * i for i in range(5)] + [0x1d4 + 0x38 * i for i in range(5)] + \
     [0x2ec + 0x38 * i for i in range(5)] + [0x404, 0x448, 0x610]
 NONE_WORD = 0xffffffff
@@ -515,11 +515,11 @@ class ResultsScreen(ScreenReader):
 SESSION_MANAGER = "g_session_lifecycle_state"
 SESSION_STATE = 4                 # s_session_states::state
 # whether the copy leads its session, as network_session_manager_is_leader decides
-# it: the session (s_session_states::session_a) is live (its state over 2,
+# it: the session (s_session_states::party_session) is live (its state over 2,
 # to 8) and its own member is the leader's. A change goes to
 # <copy>/session.txt and the summary; while the copy leads, its history has
 # the mark "=leads".
-SESSION_OBJECT = 0x34             # s_session_states::session_a
+SESSION_OBJECT = 0x34             # s_session_states::party_session
 SESSION_LIVE = 0x741c             # c_network_game_session::state
 SESSION_MEMBER = 0x72d8           # c_network_game_session::local_member_index
 SESSION_LEADER = 0x50             # c_network_game_session::leader_index

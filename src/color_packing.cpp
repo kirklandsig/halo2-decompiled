@@ -6,12 +6,17 @@
 #include "real_math_types.h"
 #include "color_packing.h"
 
+#define k_color_channel_scale 255.0f
+
+/* The blocks keep plain numbers: the port for other processors knows each block by its text
+   (port/compat/not_x86/source.py). A pixel has blue in its lowest byte, then green, red and alpha. */
+
 // The rounded components are combined without masks. Out-of-range RGB values can set bits in higher bytes.
 // @retail 0x131e50
 dword __cdecl pack_color4f(const color4f *color)
 {
-	long b, g, r, a;
-	real scale = 255.0f;
+	long blue, green, red, alpha;
+	real scale = k_color_channel_scale;
 	dword pixel = 0;
 
 	__asm
@@ -26,14 +31,14 @@ dword __cdecl pack_color4f(const color4f *color)
 		fmul st(3), st(0)
 		fmul st(2), st(0)
 		fmulp st(1), st(0)
-		fistp b
-		fistp g
-		fistp r
-		fistp a
-		mov edx, b
-		mov ebx, g
-		mov ecx, r
-		mov eax, a
+		fistp blue
+		fistp green
+		fistp red
+		fistp alpha
+		mov edx, blue
+		mov ebx, green
+		mov ecx, red
+		mov eax, alpha
 		shl ebx, 8
 		shl ecx, 0x10
 		shl eax, 0x18
@@ -45,11 +50,11 @@ dword __cdecl pack_color4f(const color4f *color)
 	return pixel;
 }
 
-// Packs a color without alpha; the top byte of the pixel is 0. Each component keeps only its low 8 bits.
+// Packs a color with a zero alpha byte. Each component keeps only its low 8 bits.
 // @retail 0x131ed0
 dword __cdecl pack_color3f(const color3f *color)
 {
-	real scale = 255.0f;
+	real scale = k_color_channel_scale;
 	dword pixel = 0;
 
 	__asm
@@ -82,7 +87,7 @@ dword __cdecl pack_color3f(const color3f *color)
 // @retail 0x131f40
 dword __cdecl pack_alpha_and_color3f(real alpha, const color3f *color)
 {
-	real scale = 255.0f;
+	real scale = k_color_channel_scale;
 	dword pixel = 0;
 
 	__asm
@@ -116,11 +121,11 @@ dword __cdecl pack_alpha_and_color3f(real alpha, const color3f *color)
 	return pixel;
 }
 
-// Packs an alpha alone; the color is black.
+// Packs alpha into the high byte of a black pixel.
 // @retail 0x131fc0
 dword __cdecl pack_alpha(real alpha)
 {
-	real scale = 255.0f;
+	real scale = k_color_channel_scale;
 	dword pixel = 0;
 
 	__asm

@@ -281,7 +281,7 @@ int PORT_NET_CALL port_online_account(int index, char *name);
 
 /* Where a broadcast goes. The game broadcasts its system link query and
    the answer to it to 255.255.255.255 on its port 1001 (system_link_search_update
-   0xb2ea0 and network_message_handler_answer_search 0x93fa0). Two more settings:
+   0xb2ea0 and network_message_answer_search 0x93fa0). Two more settings:
    - PORT_ONLINE_BROADCAST: the host addresses a broadcast is sent to, in
      dotted form, a list of up to PORT_NET_NAMED_MAX separated by commas:
      for a network that drops broadcasts, the other PCs' own. Without it:

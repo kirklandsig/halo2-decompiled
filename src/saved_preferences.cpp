@@ -5,7 +5,9 @@
 #include "string_handles.h"
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
+#include "languages.h"
 #include "async.h"
+#include "async_file_tasks.h"
 #include "saved_preferences.h"
 #include "globals.h"
 #include "game_loop.h"
@@ -28,12 +30,9 @@ extern HANDLE g_content_signature_handle;
 
 enum
 {
-	/* The eight languages of e_language and index 8, which no console setting selects. */
-	k_preferences_language_count = 9,
+	k_preferences_write_priority = 2,       /* nobody waits for it */
 	k_last_playlist_index = 15,
-	k_default_difficulty = 1,
-	/* The first entry of each list of samples is their number. */
-	k_bandwidth_sample_limit = 8
+	k_default_difficulty = 1
 };
 
 char const *g_global_preferences_path = "z:\\preferences.dat";
@@ -72,7 +71,8 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 		name[0] = 0;
 		if (g_globals_tag && g_globals_tag->index != NONE)
 		{
-			s_preferences_name_table *table = (s_preferences_name_table *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
+			s_preferences_name_table *table =
+				(s_preferences_name_table *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
 			if (table->entries->string_index != NONE)
 				localized_text_copy(table->entries->string_index, _variant_default_name_slayer, name);
 		}
@@ -158,57 +158,59 @@ void global_preferences_set_game_variant_name(wchar_t const *name)
 
 // Remembers the index of the playlist chosen last, unless it is -1.
 // @retail 0x121040
-void global_preferences_set_playlist(long value)
+void global_preferences_set_playlist(long hopper_index)
 {
-	if (value != NONE)
+	if (hopper_index != NONE)
 	{
-		global_preferences_globals.current.last_playlist_selection = value;
+		global_preferences_globals.current.last_playlist_selection = hopper_index;
 		global_preferences_globals.dirty = true;
 	}
 }
 
 // Remembers the difficulty chosen for the solo campaign, kept between easy and legendary.
 // @retail 0x121060
-void global_preferences_set_solo_difficulty(long value)
+void global_preferences_set_solo_difficulty(long difficulty)
 {
-	if (value < _game_difficulty_easy)
+	if (difficulty < _game_difficulty_easy)
 		global_preferences_globals.current.solo_difficulty = _game_difficulty_easy;
 	else
 	{
 		global_preferences_globals.current.solo_difficulty = _game_difficulty_legendary;
-		if (!(value > _game_difficulty_legendary))
-			global_preferences_globals.current.solo_difficulty = value;
+		if (!(difficulty > _game_difficulty_legendary))
+			global_preferences_globals.current.solo_difficulty = difficulty;
 	}
 	global_preferences_globals.dirty = true;
 }
 
 // @retail 0x1210a0
-void global_preferences_get_solo_difficulty(long *value)
+void global_preferences_get_solo_difficulty(long *difficulty)
 {
-	*value = global_preferences_globals.current.solo_difficulty < _game_difficulty_easy ? _game_difficulty_easy :
-		(global_preferences_globals.current.solo_difficulty > _game_difficulty_legendary ? _game_difficulty_legendary : global_preferences_globals.current.solo_difficulty);
+	*difficulty = global_preferences_globals.current.solo_difficulty < _game_difficulty_easy ? _game_difficulty_easy :
+		(global_preferences_globals.current.solo_difficulty > _game_difficulty_legendary ? _game_difficulty_legendary :
+			global_preferences_globals.current.solo_difficulty);
 }
 
 // Remembers the campaign difficulty chosen in the lobby, kept between easy and legendary.
 // @retail 0x1210c0
-void global_preferences_set_lobby_difficulty(long value)
+void global_preferences_set_lobby_difficulty(long difficulty)
 {
-	if (value < _game_difficulty_easy)
+	if (difficulty < _game_difficulty_easy)
 		global_preferences_globals.current.lobby_difficulty = _game_difficulty_easy;
 	else
 	{
 		global_preferences_globals.current.lobby_difficulty = _game_difficulty_legendary;
-		if (!(value > _game_difficulty_legendary))
-			global_preferences_globals.current.lobby_difficulty = value;
+		if (!(difficulty > _game_difficulty_legendary))
+			global_preferences_globals.current.lobby_difficulty = difficulty;
 	}
 	global_preferences_globals.dirty = true;
 }
 
 // @retail 0x121100
-void global_preferences_get_lobby_difficulty(long *value)
+void global_preferences_get_lobby_difficulty(long *difficulty)
 {
-	*value = global_preferences_globals.current.lobby_difficulty < _game_difficulty_easy ? _game_difficulty_easy :
-		(global_preferences_globals.current.lobby_difficulty > _game_difficulty_legendary ? _game_difficulty_legendary : global_preferences_globals.current.lobby_difficulty);
+	*difficulty = global_preferences_globals.current.lobby_difficulty < _game_difficulty_easy ? _game_difficulty_easy :
+		(global_preferences_globals.current.lobby_difficulty > _game_difficulty_legendary ? _game_difficulty_legendary :
+			global_preferences_globals.current.lobby_difficulty);
 }
 
 // Only changed data needs a new signature. Once the previous write finishes, the dirty flag
@@ -218,17 +220,21 @@ void global_preferences_write_if_changed(void)
 {
 	if (global_preferences_globals.dirty && global_preferences_globals.done)
 	{
-		long difference = memory_compare_blocks(PREFERENCES_DATA(&global_preferences_globals.current), PREFERENCES_DATA(&global_preferences_globals.saved), k_preferences_data_size);
+		long difference = memory_compare_blocks(PREFERENCES_DATA(&global_preferences_globals.current),
+			PREFERENCES_DATA(&global_preferences_globals.saved), k_preferences_data_size);
 		if (difference != 0)
 		{
 			XCALCSIG_SIGNATURE signature;
 			bool signed_data;
 
-			memcpy(PREFERENCES_DATA(&global_preferences_globals.saved), PREFERENCES_DATA(&global_preferences_globals.current), k_preferences_data_size);
+			memcpy(PREFERENCES_DATA(&global_preferences_globals.saved),
+				PREFERENCES_DATA(&global_preferences_globals.current), k_preferences_data_size);
 			signed_data = false;
 			g_content_signature_handle = XCalculateSignatureBegin(XCALCSIG_FLAG_NON_ROAMABLE);
 			if (g_content_signature_handle != INVALID_HANDLE_VALUE &&
-				XCalculateSignatureUpdate(g_content_signature_handle, (BYTE const *)PREFERENCES_DATA(&global_preferences_globals.saved), k_preferences_data_size) == ERROR_SUCCESS)
+				XCalculateSignatureUpdate(g_content_signature_handle,
+					(BYTE const *)PREFERENCES_DATA(&global_preferences_globals.saved),
+					k_preferences_data_size) == ERROR_SUCCESS)
 			{
 				signed_data = signature_calculate_end(&signature);
 			}
@@ -237,7 +243,9 @@ void global_preferences_write_if_changed(void)
 				s_file_write_flags flags(1);
 
 				global_preferences_globals.saved.signature = signature;
-				global_preferences_globals.write_task = async_write_queue_task(global_preferences_globals.file, &global_preferences_globals.saved, sizeof(global_preferences_globals.saved), 0, flags, 8, 2, NULL, &global_preferences_globals.done);
+				global_preferences_globals.write_task = async_write_queue_task(global_preferences_globals.file,
+					&global_preferences_globals.saved, sizeof(global_preferences_globals.saved), 0, flags,
+					_async_category_saved_state, k_preferences_write_priority, NULL, &global_preferences_globals.done);
 			}
 		}
 		global_preferences_globals.dirty = false;
@@ -267,17 +275,25 @@ void global_preferences_verify(s_global_preferences *preferences)
 	for (long i = 0; i < k_preferences_controller_count; i++)
 		global_preferences_globals.current.names[i][k_preferences_name_length] = 0;
 
-	if (preferences->map_cache_language < 0 || preferences->map_cache_language >= k_preferences_language_count)
+	if (preferences->map_cache_language < 0 || preferences->map_cache_language >= k_language_count)
 		preferences->map_cache_language = NONE;
-	if (preferences->font_cache_language < 0 || preferences->font_cache_language >= k_preferences_language_count)
+	if (preferences->font_cache_language < 0 || preferences->font_cache_language >= k_language_count)
 		preferences->font_cache_language = NONE;
-	preferences->last_playlist_selection = preferences->last_playlist_selection < 0 ? 0 : (preferences->last_playlist_selection > k_last_playlist_index ? k_last_playlist_index : preferences->last_playlist_selection);
-	preferences->solo_difficulty = preferences->solo_difficulty < _game_difficulty_easy ? _game_difficulty_easy : (preferences->solo_difficulty > _game_difficulty_legendary ? _game_difficulty_legendary : preferences->solo_difficulty);
-	preferences->lobby_difficulty = preferences->lobby_difficulty < _game_difficulty_easy ? _game_difficulty_easy : (preferences->lobby_difficulty > _game_difficulty_legendary ? _game_difficulty_legendary : preferences->lobby_difficulty);
+	preferences->last_playlist_selection = preferences->last_playlist_selection < 0 ? 0 :
+		(preferences->last_playlist_selection > k_last_playlist_index ? k_last_playlist_index :
+		preferences->last_playlist_selection);
+	preferences->solo_difficulty = preferences->solo_difficulty < _game_difficulty_easy ? _game_difficulty_easy :
+		(preferences->solo_difficulty > _game_difficulty_legendary ? _game_difficulty_legendary :
+		preferences->solo_difficulty);
+	preferences->lobby_difficulty = preferences->lobby_difficulty < _game_difficulty_easy ? _game_difficulty_easy :
+		(preferences->lobby_difficulty > _game_difficulty_legendary ? _game_difficulty_legendary :
+		preferences->lobby_difficulty);
 	if (preferences->probe_samples[0] < 0 || (dword)preferences->probe_samples[0] > k_bandwidth_sample_limit ||
-		preferences->session_bandwidth_samples[0] < 0 || (dword)preferences->session_bandwidth_samples[0] > k_bandwidth_sample_limit)
+		preferences->session_bandwidth_samples[0] < 0 ||
+			(dword)preferences->session_bandwidth_samples[0] > k_bandwidth_sample_limit)
 	{
-		memset(preferences->probe_samples, 0, sizeof(preferences->probe_samples) + sizeof(preferences->session_bandwidth_samples));
+		memset(preferences->probe_samples, 0,
+			sizeof(preferences->probe_samples) + sizeof(preferences->session_bandwidth_samples));
 	}
 }
 
@@ -289,7 +305,9 @@ void global_preferences_initialize(void)
 	if (!global_preferences_globals.initialized)
 	{
 		global_preferences_globals.initialized = true;
-		async_open_queue_task(g_global_preferences_path, 3, 3, 4, 8, 6, &global_preferences_globals.file, &global_preferences_globals.done);
+		async_open_queue_task(g_global_preferences_path, _async_file_access_read | _async_file_access_write,
+			_async_file_open_or_create, _async_file_flag_sequential_access, _async_category_saved_state,
+			k_async_priority_waited_for, &global_preferences_globals.file, &global_preferences_globals.done);
 		async_wait_until_done(&global_preferences_globals.done, false);
 		if (global_preferences_globals.file.handle != INVALID_HANDLE_VALUE)
 		{
@@ -298,13 +316,15 @@ void global_preferences_initialize(void)
 			dword bytes_read;
 			bool valid;
 
-			async_read_queue_task(global_preferences_globals.file, &preferences, sizeof(preferences), 0, 8, 6, &bytes_read, &global_preferences_globals.done);
+			async_read_queue_task(global_preferences_globals.file, &preferences, sizeof(preferences), 0,
+				_async_category_saved_state, k_async_priority_waited_for, &bytes_read, &global_preferences_globals.done);
 			async_wait_until_done(&global_preferences_globals.done, false);
 
 			bool signed_data = false;
 			g_content_signature_handle = XCalculateSignatureBegin(XCALCSIG_FLAG_NON_ROAMABLE);
 			if (g_content_signature_handle != INVALID_HANDLE_VALUE &&
-				XCalculateSignatureUpdate(g_content_signature_handle, (BYTE const *)PREFERENCES_DATA(&preferences), k_preferences_data_size) == ERROR_SUCCESS)
+				XCalculateSignatureUpdate(g_content_signature_handle, (BYTE const *)PREFERENCES_DATA(&preferences),
+					k_preferences_data_size) == ERROR_SUCCESS)
 			{
 				signed_data = signature_calculate_end(&signature);
 			}
@@ -318,7 +338,8 @@ void global_preferences_initialize(void)
 				global_preferences_verify(&preferences);
 				global_preferences_globals.done = true;
 				global_preferences_globals.current = preferences;
-				memcpy(PREFERENCES_DATA(&global_preferences_globals.saved), PREFERENCES_DATA(&global_preferences_globals.current), k_preferences_data_size);
+				memcpy(PREFERENCES_DATA(&global_preferences_globals.saved),
+					PREFERENCES_DATA(&global_preferences_globals.current), k_preferences_data_size);
 				return;
 			}
 		}
@@ -326,7 +347,9 @@ void global_preferences_initialize(void)
 		if (global_preferences_globals.file.handle != INVALID_HANDLE_VALUE)
 		{
 			global_preferences_flush();
-			global_preferences_globals.write_task = async_resize_queue_task(global_preferences_globals.file, sizeof(s_global_preferences), 8, 2, NULL, &global_preferences_globals.done);
+			global_preferences_globals.write_task = async_resize_queue_task(global_preferences_globals.file,
+				sizeof(s_global_preferences), _async_category_saved_state, k_preferences_write_priority, NULL,
+				&global_preferences_globals.done);
 		}
 	}
 }

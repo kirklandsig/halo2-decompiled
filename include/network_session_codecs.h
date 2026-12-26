@@ -101,8 +101,7 @@ bool __fastcall transport_title_address_update(void);
 /* Success means the connection attempt has started. The observer checks its status separately. */
 bool __fastcall transport_security_connect(const s_network_address_and_port *address);
 
-/* Connection states run from 0 through 3. An address that cannot be converted or an unrecognized state
-   returns 4. */
+/* Returns an e_transport_connect_status. */
 long __fastcall transport_security_get_connect_status(const s_network_address_and_port *address);
 
 void __fastcall transport_get_random_identifier(byte *buffer);
@@ -125,7 +124,7 @@ byte __fastcall player_properties_decode(s_bitstream *stream, void *destination)
 
 /* A probe supplies the reply size in bytes. An empty or truncated reply fails the search check. */
 bool __fastcall matchmaking_session_decode_buffer(
-	const byte *data, long size, s_session_description_payload *values);
+	const byte *reply, long reply_size, s_session_description_payload *description);
 
 /* A party shares a clan only if it has players and every player has the same nonzero clan ID. The two
    optional flags report missing IDs and conflicting IDs independently. */
@@ -137,15 +136,15 @@ void __fastcall player_appearance_encode(s_bitstream *stream, const s_player_app
 
 /* The current host starts as the default. */
 void __fastcall network_session_choose_best_host(
-	long current, const s_member_quality_collection *collection, long *selected, long *first, long *second,
-	long *level);
+	long current_host, const s_member_quality_collection *collection, long *host_out, long *download_out,
+	long *upload_out, long *player_limit_out);
 
 /* The host advertises the party and team sizes it can accept. Bit zero in either mask represents one
    player. The session age is in seconds. */
 void __fastcall matchmaking_session_encode(s_bitstream *stream, const s_session_description_payload *message);
 
 /* The clan name travels only with a clan ID. The rated playlist has its own presence bit, and its adjusted
-   level, rank and rating can each be absent. */
+   level, original level and rating can each be absent. */
 void __fastcall player_properties_encode(s_bitstream *stream, const void *source);
 
 /* Matchmaking checks whether the roster fits the playlist and whether open slots can make up for uneven

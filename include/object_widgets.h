@@ -11,7 +11,7 @@ enum { k_object_widget_type_count = 3 };
 /* A widget type pairs its tag group with the routines that update and draw its instances. */
 struct s_widget_type
 {
-	long key;
+	long group_tag;
 	long unknown04;
 	void (*initialize)(void);
 	void (*activate)(void);

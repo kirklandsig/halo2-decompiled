@@ -33,6 +33,8 @@
 #include "localized_definition_text.h"
 #include "record_pool.h"
 #include "player_slot_online_status.h"
+#include "player_datum.h"
+#include "hud_status.h"
 #include "local_player_lookup.h"
 #include "saved_game_storage_blocks.h"
 #include "new_hud_state_and_layouts.h"
@@ -46,18 +48,12 @@
 #include "online_player_status_texts.h"
 #include "game_loop.h"
 
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
-
 enum
 {
 	k_parse_buffer_length = 0x100
 };
 
 struct s_campaign_path_entry;
-struct s_campaign_level_entry;
-
-struct s_localized_name;
-struct s_localized_description;
 
 #include "player_profile_storage.h"
 
@@ -66,28 +62,8 @@ void player_slot_get_profile(long index, s_player_profile *profile, long *profil
 
 real __stdcall map_load_get_progress(byte *map_name, long mode, long type = 0);
 
-/* These fields supply values for HUD text. */
-struct s_hud_text_state_view
-{
-	byte unknown000[0x1b0];
-	long hud_quantity;
-	byte unknown1b4[4];
-	long betraying_player;
-	void *scoreboard;
-};
-
 /* It begins with the s_gamepad_preferences of the four controllers. */
 extern byte g_input_gamepad_globals[];
-
-/* Each 0x21c-byte player record identifies the input user whose controller settings apply. */
-struct s_player_view
-{
-	byte unknown000[0x24];
-	long input_user;
-	byte unknown028[0x44 - 0x28];
-	wchar_t name[0x20];
-	byte unknown084[0x21c - 0x84];
-};
 
 /* What the texts showed last. Some special characters show it again when the session has no value to give. */
 wchar_t g_parse_last_map_name[k_parse_buffer_length];
@@ -179,7 +155,7 @@ void __stdcall parse_mapname(long string_handle, word *buffer)
 			{
 				goto fallback;
 			}
-			name = localized_name_get((s_localized_name *)level);
+			name = level_get_campaign_name(level);
 		}
 		else
 		{
@@ -189,7 +165,7 @@ void __stdcall parse_mapname(long string_handle, word *buffer)
 			{
 				goto fallback;
 			}
-			name = localized_short_name_get((s_localized_short_name *)map);
+			name = level_get_multiplayer_name(map);
 		}
 		if (name)
 		{
@@ -208,7 +184,7 @@ fallback:
 		{
 			goto done;
 		}
-		name = localized_name_get((s_localized_name *)level);
+		name = level_get_campaign_name(level);
 		if (!name)
 		{
 			goto done;
@@ -540,7 +516,8 @@ void __stdcall parse_qos(long string_handle, word *buffer)
 	long value = 0;
 	real kilobits;
 
-	if (network_session_interface_get_connection_probe((byte *)&qos, &nat_type, &estimated_bandwidth, &maximum_machines))
+	if (network_session_interface_get_connection_probe((byte *)&qos, &nat_type, &estimated_bandwidth,
+		&maximum_machines))
 	{
 		switch (string_handle)
 		{
@@ -666,7 +643,7 @@ void __stdcall parse_hud_quantity(long string_handle, word *buffer)
 
 	if (string_handle == _text_token_hud_quantity)
 	{
-		quantity = ((s_hud_text_state_view *)g_new_hud_state)->hud_quantity;
+		quantity = ((s_new_hud_globals *)g_new_hud_state)->text_count;
 	}
 	unicode_string_format(buffer, (const word *)L"%d", quantity);
 }
@@ -679,7 +656,7 @@ void __stdcall parse_hud_betraying_player(long string_handle, word *buffer)
 
 	if (string_handle == _text_token_hud_betraying_player)
 	{
-		player_index = ((s_hud_text_state_view *)g_new_hud_state)->betraying_player;
+		player_index = ((s_new_hud_globals *)g_new_hud_state)->betrayer_player_index;
 	}
 	unicode_string_format(buffer, (const word *)L"??");
 	if (player_index != NONE)
@@ -688,7 +665,7 @@ void __stdcall parse_hud_betraying_player(long string_handle, word *buffer)
 
 		if (player)
 		{
-			unicode_string_format(buffer, (const word *)L"%s", ((s_player_view *)player)->name);
+			unicode_string_format(buffer, (const word *)L"%s", ((s_player_datum *)player)->name);
 		}
 	}
 }
@@ -756,7 +733,9 @@ void __stdcall parse_game_player_count(long string_handle, word *buffer)
 	names[14] = 0x2000318;
 	names[15] = 0x2000319;
 	names[16] = 0x200031a;
-	count = (session_party_player_count() > session_match_player_count()) ? session_party_player_count() : session_match_player_count();
+	/* The count of the match is asked for first, to match the original's code. */
+	long match_count = session_match_player_count();
+	count = (session_party_player_count() > match_count) ? session_party_player_count() : session_match_player_count();
 	if (count >= 0)
 	{
 		if (count > k_shown_player_limit)
@@ -786,7 +765,7 @@ void __stdcall parse_coop_level_name(long string_handle, word *buffer)
 
 		if (level)
 		{
-			parse_copy(buffer, localized_name_get((s_localized_name *)level));
+			parse_copy(buffer, level_get_campaign_name(level));
 		}
 	}
 }
@@ -806,7 +785,7 @@ void __stdcall parse_coop_level_description(long string_handle, word *buffer)
 
 		if (level)
 		{
-			parse_copy(buffer, localized_description_get((s_localized_description *)level));
+			parse_copy(buffer, level_get_campaign_description(level));
 		}
 	}
 }
@@ -1018,11 +997,11 @@ void __stdcall parse_button(long string_handle, word *buffer)
 	/* the button that the player has for it */
 	if (player_index != NONE)
 	{
-		s_player_view *player = &((s_player_view *)g_player_records->data)[player_index & 0xffff];
-		s_player_view *const *player_reference = &player;
-		long input_user = (*player_reference)->input_user;
+		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & 0xffff];
+		s_player_datum *const *player_reference = &player;
+		long controller_index = (*player_reference)->controller_index;
 
-		if (input_user != NONE)
+		if (controller_index != NONE)
 		{
 			s_gamepad_preferences layout;
 			long button = _gamepad_button_right_trigger;
@@ -1030,7 +1009,7 @@ void __stdcall parse_button(long string_handle, word *buffer)
 
 			thumbstick[0] = 0;
 			character[1] = 0;
-			layout = ((s_gamepad_preferences *)g_input_gamepad_globals)[input_user];
+			layout = ((s_gamepad_preferences *)g_input_gamepad_globals)[controller_index];
 			character[0] = '?';
 			button = parse_button_resolve_binding(&layout, action);
 			switch (button)
@@ -1106,13 +1085,13 @@ void __stdcall parse_stick(long string_handle, word *buffer)
 
 	if (player_index != NONE)
 	{
-		s_player_view *player = &((s_player_view *)g_player_records->data)[player_index & 0xffff];
-		s_player_view *const *player_reference = &player;
-		long input_user = (*player_reference)->input_user;
+		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & 0xffff];
+		s_player_datum *const *player_reference = &player;
+		long controller_index = (*player_reference)->controller_index;
 
-		if (input_user != NONE)
+		if (controller_index != NONE)
 		{
-			s_gamepad_preferences layout = ((s_gamepad_preferences *)g_input_gamepad_globals)[input_user];
+			s_gamepad_preferences layout = ((s_gamepad_preferences *)g_input_gamepad_globals)[controller_index];
 
 			if (string_handle == _text_token_move_stick)
 			{
@@ -1155,27 +1134,6 @@ void __stdcall parse_stick(long string_handle, word *buffer)
 	parse_copy(buffer, character);
 }
 
-#pragma pack(push, 4)
-/* The target player's clan, with a zero ID when there is none. */
-#pragma pack(push, 2)
-struct s_target_clan_view
-{
-	unsigned __int64 clan_id;
-	long unknown08;
-	wchar_t clan_name[0x34b];
-};
-#pragma pack(pop)
-
-/* The player's membership of the clan. The level is an e_clan_rank. */
-struct s_clan_view
-{
-	unsigned __int64 clan_id;
-	byte unknown08[0x1c - 0x08];
-	long level;
-	byte unknown20[0x92 - 0x20];
-};
-#pragma pack(pop)
-
 /* Shows the stored clan name only if both the selected player or friend and the clan have IDs. */
 // @retail 0x22dfa9
 void __stdcall parse_target_player_clan_name(long string_handle, word *buffer)
@@ -1202,13 +1160,13 @@ void __stdcall parse_target_player_clan_name(long string_handle, word *buffer)
 	}
 selected:
 	{
-		s_target_clan_view identity;
-		s_target_clan_member_words clan;
+		s_local_clan_info clan;
+		s_target_clan_member_words membership;
 
-		window_manager_get_target_clan((s_target_clan_words *)&identity, (s_target_clan_member_words *)&clan);
-		if (identity.clan_id)
+		window_manager_get_target_clan((s_target_clan_words *)&clan, &membership);
+		if (clan.clan_id)
 		{
-			parse_copy(buffer, identity.clan_name);
+			parse_copy(buffer, clan.name);
 		}
 	}
 }
@@ -1258,14 +1216,14 @@ selected:
 // @retail 0x22e06c
 void __stdcall parse_target_player_clan_level(long string_handle, word *buffer)
 {
-	s_target_clan_view identity;
-	s_clan_view clan;
+	s_local_clan_info clan;
+	s_clan_membership membership;
 	long name_id = 0;
 
-	window_manager_get_target_clan((s_target_clan_words *)&identity, (s_target_clan_member_words *)&clan);
-	if (identity.clan_id && clan.clan_id)
+	window_manager_get_target_clan((s_target_clan_words *)&clan, (s_target_clan_member_words *)&membership);
+	if (clan.clan_id && membership.member_id)
 	{
-		switch (clan.level)
+		switch (membership.rank)
 		{
 		case _clan_rank_lowest:
 			name_id = _text_clan_rank_lowest;
@@ -1288,12 +1246,13 @@ void __stdcall parse_target_player_clan_level(long string_handle, word *buffer)
 // @retail 0x22e0df
 void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
 {
-	s_clan_view clan;
+	s_clan_membership membership;
 	long name_id = 0;
 
-	if (player_slot_get_clan_roster_entry(g_online_player_data.controller_index, (s_player_clan_roster_entry *)&clan) && clan.clan_id)
+	if (player_slot_get_clan_roster_entry(g_online_player_data.controller_index,
+		(s_player_clan_roster_entry *)&membership) && membership.member_id)
 	{
-		switch (clan.level)
+		switch (membership.rank)
 		{
 		case _clan_rank_lowest:
 			name_id = _text_clan_rank_lowest;
@@ -1317,7 +1276,7 @@ void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
 // @retail 0x22e148
 void __stdcall parse_hour(long string_handle, word *buffer)
 {
-	short hour = (*(SYSTEMTIME *)g_window_manager.message_local_time).wHour;
+	short hour = g_window_manager.message_local_time.wHour;
 	short shown = hour;
 
 	if (string_handle == _text_token_hour_12 && (word)hour > 12)
@@ -1330,25 +1289,25 @@ void __stdcall parse_hour(long string_handle, word *buffer)
 // @retail 0x22e179
 void __stdcall parse_minute(long string_handle, word *buffer)
 {
-	unicode_string_format(buffer, (const word *)L"%02d", (*(SYSTEMTIME *)g_window_manager.message_local_time).wMinute);
+	unicode_string_format(buffer, (const word *)L"%02d", g_window_manager.message_local_time.wMinute);
 }
 
 // @retail 0x22e196
 void __stdcall parse_day(long string_handle, word *buffer)
 {
-	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_window_manager.message_local_time).wDay);
+	unicode_string_format(buffer, (const word *)L"%d", g_window_manager.message_local_time.wDay);
 }
 
 // @retail 0x22e1b3
 void __stdcall parse_month(long string_handle, word *buffer)
 {
-	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_window_manager.message_local_time).wMonth);
+	unicode_string_format(buffer, (const word *)L"%d", g_window_manager.message_local_time.wMonth);
 }
 
 // @retail 0x22e1d0
 void __stdcall parse_year(long string_handle, word *buffer)
 {
-	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_window_manager.message_local_time).wYear);
+	unicode_string_format(buffer, (const word *)L"%d", g_window_manager.message_local_time.wYear);
 }
 
 /* The faces that unicode has. The game's fonts have the others. */
@@ -1553,7 +1512,8 @@ s_text_parse_entry g_ui_text_substitutions_table[] =
 	{ g_parse_player2_gamertag_token, _text_token_player2_gamertag, parse_player_gamertag },
 	{ g_parse_player3_gamertag_token, _text_token_player3_gamertag, parse_player_gamertag },
 	{ g_parse_lobby_countdown_token, _text_token_lobby_countdown, parse_countdown },
-	{ g_parse_countdown_delay_player_token, _text_token_countdown_delay_player, parse_name_of_last_person_to_delay_countdown },
+	{ g_parse_countdown_delay_player_token, _text_token_countdown_delay_player,
+		parse_name_of_last_person_to_delay_countdown },
 	{ g_parse_build_number_token, _text_token_build_number, parse_nothing },
 	{ g_parse_party_leader_token, _text_token_party_leader, parse_leader },
 	{ g_parse_qos_probes_sent_token, _text_token_qos_probes_sent, parse_qos },
@@ -1706,7 +1666,8 @@ replace:
 
 			if (replacement_length - replaced_length + length < maximum_length)
 			{
-				memmove(character + replacement_length, character + replaced_length, (length - (character - string)) * sizeof(word));
+				memmove(character + replacement_length, character + replaced_length,
+					(length - (character - string)) * sizeof(word));
 				memcpy(character, replacement, replacement_length * sizeof(word));
 				string[replacement_length - replaced_length + length] = 0;
 				length = replacement_length - replaced_length + length;

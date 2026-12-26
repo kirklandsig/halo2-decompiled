@@ -6,6 +6,14 @@
 
 #include "real_math_types.h"
 
+enum
+{
+	k_hill_maximum_markers = 16,
+	k_hill_maximum_segments = 8
+};
+
+#define k_hill_polygon_vertex_count 32
+
 /* Pairs of scenario markers define a closed spline. The enclosing circle and height range
    let the game reject distant players before it tests the edges of the polygon. */
 struct s_hill_polygon
@@ -14,12 +22,12 @@ struct s_hill_polygon
 	void hill_set(long index);
 
 	/* Each pair of marker indices supplies one segment, in scenario order. */
-	long ids[16];
+	long ids[k_hill_maximum_markers];
 	/* The step counts divide the 32 vertices among the segments. */
-	long steps[8];
+	long steps[k_hill_maximum_segments];
 	/* This counts markers. A valid hill uses an even number from 4 through 16. */
 	long count;
-	point2f vertices[32];
+	point2f vertices[k_hill_polygon_vertex_count];
 	real center_x;
 	real center_y;
 	real center_z;

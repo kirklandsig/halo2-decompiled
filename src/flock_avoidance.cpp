@@ -18,24 +18,25 @@
 /* A flock, as read here. nearby_player_mask has a bit for each player near the flock's volume. */
 struct s_flock_avoidance_state
 {
-	byte field_0[0x12];
+	byte unknown00[0x12];
 	short nearby_player_mask;
 	point3f disturbance_position;
 	real disturbance_strength;
 	short disturbance_ticks;
 };
 
-/* The scenario sets the speed range, avoidance radius and steering weight. */
+/* The flock definition sets the speed range, avoidance radius and steering weight. */
 struct s_flock_avoidance_settings
 {
-	byte field_0[0x54];
+	byte unknown00[0x54];
 	real minimum_speed;
 	real maximum_speed;
-	byte field_5c[0x10];
+	byte unknown5c[0x10];
 	real proximity_radius;
 	real avoidance_weight;
 };
 
+// Add the j and k squares first here. The shared normalizers group them differently.
 __forceinline real vector3f_magnitude(vector3f const *vector)
 {
 	return (real)sqrt(vector->i * vector->i + (vector->j * vector->j + vector->k * vector->k));
@@ -60,19 +61,20 @@ __forceinline void vector3f_accumulate_scaled(vector3f *sum, real scale, vector3
 	sum->k = vector->k * scale + sum->k;
 }
 
-// Combines directions away from players and a disturbance. The strongest force sets strength,
-// scales the combined direction by that force times avoidance_weight and sets speed up to maximum_speed.
-// Without a positive force, direction is zero and strength and speed stay unchanged.
+// Steer away from players and the last disturbance. Only the strongest force sets the speed.
+// With no force the direction is zero and the caller keeps its strength and speed.
 // @retail 0x294050
-void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoidance_settings const *definition, point3f const *member_position,
-	vector3f *direction, real *strength, real *speed)
+void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoidance_settings const *definition,
+	point3f const *member_position, vector3f *direction, real *strength, real *speed)
 {
 	*direction = *g_real_math_zero_vector3d;
-	real strongest = 0.0f;
-	// Players have full effect inside the radius (3 units by default), fading to zero at twice it.
+	real strongest_force = 0.0f;
+
+	// Player influence fades from full at one radius to zero at two.
 	real avoidance_radius = k_flock_default_avoidance_radius;
 	if (definition->proximity_radius > 0.0f)
 		avoidance_radius = definition->proximity_radius;
+
 	// A positive mask enables all players. Bit 15 makes the signed mask negative and skips them all.
 	if (flock->nearby_player_mask > 0)
 	{
@@ -100,18 +102,19 @@ void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoid
 				if (player_force > 0.0f)
 				{
 					vector3f_accumulate_scaled(direction, 0.0f - player_force, &player_offset);
-					if (player_force > strongest)
-						strongest = player_force;
+					if (player_force > strongest_force)
+						strongest_force = player_force;
 				}
 			}
 		}
 	}
+
+	// A stronger disturbance reaches farther and pushes harder.
 	if (flock->disturbance_ticks > 0)
 	{
 		vector3f disturbance_offset;
 		vector3d_from_points3d(member_position, &flock->disturbance_position, &disturbance_offset);
 		real disturbance_distance = vector3f_normalize_get_length(&disturbance_offset);
-		// The disturbance strength scales both the radius and the force.
 		real disturbance_radius = flock->disturbance_strength * avoidance_radius;
 		real disturbance_force = 0.0f;
 		if (disturbance_radius > disturbance_distance)
@@ -122,19 +125,21 @@ void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoid
 		{
 			disturbance_force = flock->disturbance_strength * disturbance_force;
 			vector3f_accumulate_scaled(direction, 0.0f - disturbance_force, &disturbance_offset);
-			if (disturbance_force > strongest)
-				strongest = disturbance_force;
+			if (disturbance_force > strongest_force)
+				strongest_force = disturbance_force;
 		}
 	}
-	if (strongest > 0.0f)
+
+	// Limit speed to the configured range even when the steering force exceeds one.
+	if (strongest_force > 0.0f)
 	{
 		vector3f_normalize_get_length(direction);
-		real direction_scale = definition->avoidance_weight * strongest;
+		real direction_scale = definition->avoidance_weight * strongest_force;
 		direction->i *= direction_scale;
 		direction->j *= direction_scale;
 		direction->k *= direction_scale;
-		*strength = strongest;
-		real speed_fraction = strongest > 1.0f ? 1.0f : strongest;
+		*strength = strongest_force;
+		real speed_fraction = strongest_force > 1.0f ? 1.0f : strongest_force;
 		*speed = (definition->maximum_speed - definition->minimum_speed) * speed_fraction + definition->minimum_speed;
 	}
 }

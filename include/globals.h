@@ -67,11 +67,27 @@ struct s_game_options_player
 	byte unknownac[0xe4 - 0xac];
 };
 
-enum { k_game_cluster_mask_words = 16 };
+/* the most clusters that a structure BSP has, and the words of a mask with a bit for each */
+enum
+{
+	k_maximum_clusters = 512,
+	k_game_cluster_mask_words = k_maximum_clusters / 32
+};
+
+/* The build of this game. Sessions, map caches and saved results of another build are not used. */
+enum { k_game_build_number = 0x2651 };
+
+/* The kind of game that runs (g_current_game->game_type). The main menu is a game too. */
+enum e_game_loop_state
+{
+	_game_state_campaign = 1,
+	_game_state_multiplayer = 2,
+	_game_loop_state_main_menu = 3
+};
 
 /* The game in progress: its options, which game_options_apply fills in from offset 8 on, and what goes on
-   in it. game_type is 1 for a campaign, 2 for a multiplayer game and 3 for the main menu. simulation_mode is 2 to 5 in a
-   game that runs over the network, and 4 on a client that leaves the outcome of events to the host. id_a
+   in it. simulation_mode is 2 to 5 in a game that runs over the network,
+   and 4 on a client that leaves the outcome of events to the host. id_a
    and id_b together are the random id of the game, campaign_id and map_id identify the level.
    difficulty goes from 0 to 3. focus_type tells whether the game focuses on nothing (0), an object (1) or a
    cluster. */
@@ -147,6 +163,14 @@ struct s_current_game
 			dword juggernaut_resists_damage : 1;
 			dword unknown : 25;
 		} flags22c_bits;
+		struct
+		{
+			dword : 2;
+			dword extra_damage : 1;
+			dword damage_resistance : 1;
+			dword camouflage : 1;
+			dword : 27;
+		} hill_traits;
 		struct
 		{
 			word territory_count;
@@ -292,11 +316,13 @@ struct s_hud_globals_definition
 	byte unknownb7[0xcc - 0xb7];
 	s_hud_timed_message_definition timed_message;
 	byte unknownec[0x120 - 0xec];
-	long unknown120;
+	long unknown120;                    /* the index of a tag. Without it no waypoint of a script shows. */
 	byte unknown124[0x290 - 0x124];
 	real motion_sensor_range;
 	real motion_sensor_minimum_speed;
-	byte unknown298[0x3fc - 0x298];
+	byte unknown298[0x29c - 0x298];
+	short default_title_bounds[4]; /* a short_rectangle2d, for the titles of a cutscene that have no bounds */
+	byte unknown2a4[0x3fc - 0x2a4];
 	long string_list;
 	long warning_icon_count;
 	s_hud_warning_icon_definition *warning_icons;
@@ -319,6 +345,7 @@ struct s_hud_globals_definition
 CHECK_SIZE(s_hud_globals_definition, 0x488);
 CHECK_OFFSET(s_hud_globals_definition, message_color, 0xa4);
 CHECK_OFFSET(s_hud_globals_definition, unknown120, 0x120);
+CHECK_OFFSET(s_hud_globals_definition, default_title_bounds, 0x29c);
 CHECK_OFFSET(s_hud_globals_definition, string_list, 0x3fc);
 CHECK_OFFSET(s_hud_globals_definition, warning_icon_count, 0x400);
 CHECK_OFFSET(s_hud_globals_definition, warning_icons, 0x404);
@@ -549,6 +576,11 @@ struct s_multiplayer_match_state
 	{
 		word match_size_flags;
 		byte match_size_flags_low;
+		struct
+		{
+			byte is_large_match : 1;
+			byte : 7;
+		};
 	};
 	byte unknownc12[2];
 	long engine_index;
@@ -573,24 +605,23 @@ extern s_multiplayer_match_state *g_multiplayer_match_state;
 class c_game_engine_interface;
 extern c_game_engine_interface *g_game_engine_table[k_match_engine_table_size];
 
-/* The player that each of the four local users has, or NONE. The header holds the start of
-   s_players_globals (player_lifecycle.cpp). */
+/* the most players on one machine, each with a view and a camera of its own */
+enum { k_local_player_limit = 4 };
+
+/* The player that each of the four local users has, or NONE. It is the start of s_players_globals
+   (player_lifecycle.h). */
 struct s_index_table
 {
-	union
-	{
-		byte local_player_header[0xc];
-		struct
-		{
-			byte unknown00[6];
-			byte allow_actor_control;
-			byte unknown07[5];
-		};
-	};
-	long entries[4];
+	byte unknown00[6];
+	byte control_disabled;  /* by a script or a cutscene; characters can control the players' units then */
+	byte allows_look_only;
+	short user_count;
+	byte unknown0a[2];
+	long entries[k_local_player_limit];
 };
 
-CHECK_OFFSET(s_index_table, allow_actor_control, 0x6);
+CHECK_OFFSET(s_index_table, control_disabled, 6);
+CHECK_OFFSET(s_index_table, user_count, 8);
 extern s_index_table *g_local_player_assignments;
 
 /* Gets the next local user that has a player, starting with the first for NONE, or NONE after the last. It
@@ -647,6 +678,11 @@ extern s_record_pool *g_decals;
 extern s_record_pool *g_level_multiplayer_handles;
 extern s_record_pool *g_level_campaign_handles;
 
+enum
+{
+	k_impulse_sound_slot_count = 16
+};
+
 /* An impulse sound on the object source_index. The slot remembers the sound tag, its permutation
    and the tick when playback began so sound_impulse_update_unit_animations can move the object. */
 struct s_impulse_sound_slot
@@ -668,7 +704,7 @@ struct s_looping_sound_globals
 	long latest_sound_end_time;
 	long ducking_end_time;
 	word scales[0x80];
-	s_impulse_sound_slot slots[16];
+	s_impulse_sound_slot slots[k_impulse_sound_slot_count];
 	real gains[4];
 	long filter_frequency;
 	real filter_gain;
@@ -734,7 +770,6 @@ extern s_firing_position_owner_table *g_firing_position_owners;
 struct s_bitmap_tag;
 struct s_sound_history_class_table;
 struct s_sound_tag_data;
-struct s_palette_tag_data;
 struct s_tag_flags;
 struct s_tag_instance
 {
@@ -744,7 +779,6 @@ struct s_tag_instance
 		s_tag_flags *flags;
 		s_sound_history_class_table *data;
 		s_bitmap_tag *group;
-		s_palette_tag_data *palette;
 		s_sound_tag_data *sound;
 		byte *bytes;
 	};
@@ -765,8 +799,7 @@ struct s_tag_header
 struct s_damage_table;
 struct s_view_path_tag;
 struct s_player_control_settings;
-struct s_zoom_globals;
-struct s_unit_action_grenade_throw;
+struct s_unit_player_settings;
 struct s_campaign_path_table;
 struct s_campaign_level_table;
 struct s_ai_globals_definition;
@@ -794,7 +827,7 @@ struct s_tag_header_globals
 	long render_globals_count;
 	byte *render_globals;
 	byte unknown110[0x134 - 0x110];
-	union { byte *player_information; s_zoom_globals *zoom_settings; s_unit_action_grenade_throw *grenade_throw_settings; };
+	union { byte *player_information; s_unit_player_settings *zoom_settings; s_unit_player_settings *grenade_throw_settings; };
 	byte unknown138[0x144 - 0x138];
 	byte *falling_damage;
 	byte unknown148[0x150 - 0x148];
@@ -980,8 +1013,6 @@ extern s_record_pool *g_actors;
 /* the clumps: groups of actors that share what they know */
 extern s_record_pool *g_clumps;
 
-struct s_palette_source;
-
 /* A marker of the scenario, such as the place of a flag or one end of a teleporter. key_a is its type, and
    all three keys are what marker_find_matching looks for. The flags tell in which kinds of flag game it is
    used: bit 0 with an item for each team, 1 with a single defending team, 2 with a neutral item. */
@@ -996,8 +1027,11 @@ struct s_marker_entry
 	byte unknown18[8];
 };
 
-/* The scenario lists a trigger volume for each kill volume. sources has one element per
-   structure BSP, and g_scenario_loaded_structure selects the loaded one. */
+struct s_light_placement;
+struct s_placed_light_kind;
+
+/* The scenario tag of the loaded map. It lists a trigger volume for each kill volume. structure_references has an
+   element for each structure bsp, and g_scenario_loaded_structure is the index of the loaded one. */
 struct s_scenario_trigger_volume;
 struct s_scenario_netgame_equipment;
 struct s_squad_tree_group_definition;
@@ -1009,15 +1043,38 @@ struct s_candidate_positions_block;
 struct s_hs_script;
 struct s_hs_global;
 struct s_cutscene_title_definition;
-struct s_palette_source;
+struct s_structure_bsp_reference;
+struct s_cutscene_flag;          /* cutscene_points.h */
+struct s_cutscene_camera_point;
 struct s_scenario_order;
+struct s_ai_scene;
+struct s_ai_trigger;
 struct s_tag_reference;
 struct s_weapon_rule;
 
+struct s_fog_entry;
+struct s_planar_fog_entry;
+
+/* A place where players start. */
+struct s_scenario_starting_location
+{
+	point3f position;
+	real yaw;
+	byte unknown10[0x2c - 0x10];
+	/* The model that a player of the campaign has, or NONE. That of the first location also tells which of a player's two
+	   loadouts carries over between levels. */
+	short representation_index;
+	byte unknown2e[0x34 - 0x2e];
+};
+CHECK_SIZE(s_scenario_starting_location, 0x34);
+CHECK_OFFSET(s_scenario_starting_location, representation_index, 0x2c);
+
 struct s_loaded_scenario
 {
-	byte unknown00[0x10 - 0x0];
-	short type;
+	byte unknown00[8];
+	long sky_count;
+	s_tag_reference *skies;
+	short type;                            /* an e_map_type (map_types.h) */
 	byte flags;
 	byte unknown13[0x1c - 0x13];
 	real north_angle;
@@ -1025,13 +1082,21 @@ struct s_loaded_scenario
 	byte *object_names;
 	byte unknown50[0x7c - 0x50];
 	byte *vehicle_palette;
-	byte unknown80[0x98 - 0x80];
+	byte unknown80[0x90 - 0x80];
+	long weapon_placement_count;
+	byte *weapon_placements;
 	long weapon_palette_count;
 	byte *weapon_palette;
-	byte unknowna0[0xf8 - 0xa0];
+	byte unknowna0[0xe8 - 0xa0];
+	long light_placement_count;
+	s_light_placement *light_placements;
+	long light_palette_count;
+	s_placed_light_kind *light_palette;
 	long starting_profile_count;
 	byte *starting_profiles;
-	byte unknown100[0x10c - 0x100];
+	long starting_location_count;
+	s_scenario_starting_location *starting_locations;
+	byte unknown108[0x10c - 0x108];
 	union
 	{
 		s_scenario_trigger_volume *trigger_volume_entries;
@@ -1055,7 +1120,8 @@ struct s_loaded_scenario
 	union { byte *squad_data; s_squad_placement_definition *squads; s_squad_tree_squad_definition *squad_tree; };
 	long zone_count;
 	union { byte *zones; s_firing_zone_area_table *firing_zones; s_candidate_block *candidate_zones; s_candidate_positions_block *position_zones; };
-	byte unknown170[0x178 - 0x170];
+	long ai_scene_count;
+	s_ai_scene *ai_scenes;
 	long character_count;
 	union { byte *characters; s_tag_reference *character_references; };
 	byte unknown180[0x198 - 0x180];
@@ -1066,44 +1132,75 @@ struct s_loaded_scenario
 	union { s_hs_script *scripts; byte *script_data; };
 	long global_count;
 	union { byte *global_data; s_hs_global *globals; };
-	byte unknown1c8[0x1e4 - 0x1c8];
-	byte *cutscene_flags;
-	byte unknown1e8[0x1f4 - 0x1e8];
+	byte unknown1c8[0x1e0 - 0x1c8];
+	long cutscene_flag_count;
+	s_cutscene_flag *cutscene_flags;
+	long camera_point_count;
+	s_cutscene_camera_point *camera_points;
+	byte unknown1f0[0x1f4 - 0x1f0];
 	s_cutscene_title_definition *cutscene_titles;
 	byte unknown1f8[0x204 - 0x1f8];
 	long title_strings_index;
-	byte unknown208[0x210 - 0x208];
+	byte unknown208[0x20c - 0x208];
+	long hud_messages_tag_index;  /* the texts and timed messages of the map, or NONE */
 	long structure_count;
-	union { s_palette_source *sources; byte *structures; };
+	union { s_structure_bsp_reference *structure_references; byte *structures; };
 	byte unknown218[0x230 - 0x218];
 	long kill_volume_count;
 	short *kill_volume_triggers;
 	byte unknown238[0x240 - 0x238];
 	long order_count;
 	union { byte *order_data; s_scenario_order *orders; };
-	byte unknown248[0x35c - 0x248];
+	long ai_trigger_count;
+	s_ai_trigger *ai_triggers;
+	byte unknown250[0x33c - 0x250];
+	long lighting_parameters_index;  /* or NONE, for those of the globals tag */
+	long fog_entry_count;
+	s_fog_entry *fog_entries;
+	long planar_fog_count;
+	s_planar_fog_entry *planar_fogs;
+	byte unknown350[0x35c - 0x350];
 	long subtitle_strings_index;
 	byte unknown360[0x378 - 0x360];
 	long reference_count;
 	union { s_tag_reference const *references; long *reference_words; };
-	byte unknown380[0x3d0 - 0x380];
+	byte unknown380[0x3a4 - 0x380];
+	long territory_string_list_index;
+	byte unknown3a8[0x3b0 - 0x3a8];
+	long ai_dialogue_globals_count;
+	s_tag_reference *dialogue_tag_references;
+	byte unknown3b8[0x3bc - 0x3b8];
+	long objectives_string_list_index;  /* the texts of the mission's objectives, or NONE */
+	long interpolator_count;  /* of the values that change over time (scenario_value_interpolation.h) */
+	byte unknown3c4[0x3d0 - 0x3c4];
 	long filter_count;
 	byte *filters;
 };
 CHECK_SIZE(s_loaded_scenario, 0x3d8);
+CHECK_OFFSET(s_loaded_scenario, ai_scene_count, 0x170);
+CHECK_OFFSET(s_loaded_scenario, ai_scenes, 0x174);
+CHECK_OFFSET(s_loaded_scenario, ai_trigger_count, 0x248);
+CHECK_OFFSET(s_loaded_scenario, ai_triggers, 0x24c);
 CHECK_OFFSET(s_loaded_scenario, weapon_rule_count, 0x128);
 CHECK_OFFSET(s_loaded_scenario, weapon_rules, 0x12c);
 CHECK_OFFSET(s_loaded_scenario, kill_volume_count, 0x230);
 CHECK_OFFSET(s_loaded_scenario, kill_volume_triggers, 0x234);
+CHECK_OFFSET(s_loaded_scenario, sky_count, 0x8);
 CHECK_OFFSET(s_loaded_scenario, type, 0x10);
 CHECK_OFFSET(s_loaded_scenario, flags, 0x12);
 CHECK_OFFSET(s_loaded_scenario, north_angle, 0x1c);
 CHECK_OFFSET(s_loaded_scenario, object_names, 0x4c);
 CHECK_OFFSET(s_loaded_scenario, vehicle_palette, 0x7c);
+CHECK_OFFSET(s_loaded_scenario, weapon_placement_count, 0x90);
+CHECK_OFFSET(s_loaded_scenario, weapon_placements, 0x94);
 CHECK_OFFSET(s_loaded_scenario, weapon_palette_count, 0x98);
 CHECK_OFFSET(s_loaded_scenario, weapon_palette, 0x9c);
+CHECK_OFFSET(s_loaded_scenario, light_placement_count, 0xe8);
 CHECK_OFFSET(s_loaded_scenario, starting_profile_count, 0xf8);
 CHECK_OFFSET(s_loaded_scenario, starting_profiles, 0xfc);
+CHECK_OFFSET(s_loaded_scenario, starting_locations, 0x104);
+CHECK_OFFSET(s_loaded_scenario, territory_string_list_index, 0x3a4);
+CHECK_OFFSET(s_loaded_scenario, objectives_string_list_index, 0x3bc);
 CHECK_OFFSET(s_loaded_scenario, trigger_volume_entries, 0x10c);
 CHECK_OFFSET(s_loaded_scenario, trigger_volumes, 0x10c);
 CHECK_OFFSET(s_loaded_scenario, marker_count, 0x118);
@@ -1139,18 +1236,23 @@ CHECK_OFFSET(s_loaded_scenario, global_count, 0x1c0);
 CHECK_OFFSET(s_loaded_scenario, global_data, 0x1c4);
 CHECK_OFFSET(s_loaded_scenario, globals, 0x1c4);
 CHECK_OFFSET(s_loaded_scenario, cutscene_flags, 0x1e4);
+CHECK_OFFSET(s_loaded_scenario, camera_points, 0x1ec);
+CHECK_OFFSET(s_loaded_scenario, hud_messages_tag_index, 0x20c);
 CHECK_OFFSET(s_loaded_scenario, cutscene_titles, 0x1f4);
 CHECK_OFFSET(s_loaded_scenario, title_strings_index, 0x204);
 CHECK_OFFSET(s_loaded_scenario, structure_count, 0x210);
-CHECK_OFFSET(s_loaded_scenario, sources, 0x214);
+CHECK_OFFSET(s_loaded_scenario, structure_references, 0x214);
 CHECK_OFFSET(s_loaded_scenario, structures, 0x214);
 CHECK_OFFSET(s_loaded_scenario, order_count, 0x240);
 CHECK_OFFSET(s_loaded_scenario, order_data, 0x244);
 CHECK_OFFSET(s_loaded_scenario, orders, 0x244);
+CHECK_OFFSET(s_loaded_scenario, lighting_parameters_index, 0x33c);
 CHECK_OFFSET(s_loaded_scenario, subtitle_strings_index, 0x35c);
 CHECK_OFFSET(s_loaded_scenario, reference_count, 0x378);
 CHECK_OFFSET(s_loaded_scenario, references, 0x37c);
 CHECK_OFFSET(s_loaded_scenario, reference_words, 0x37c);
+CHECK_OFFSET(s_loaded_scenario, ai_dialogue_globals_count, 0x3b0);
+CHECK_OFFSET(s_loaded_scenario, dialogue_tag_references, 0x3b4);
 CHECK_OFFSET(s_loaded_scenario, filter_count, 0x3d0);
 CHECK_OFFSET(s_loaded_scenario, filters, 0x3d4);
 
@@ -1158,14 +1260,15 @@ CHECK_OFFSET(s_loaded_scenario, filters, 0x3d4);
 extern s_loaded_scenario *g_scenario;
 
 /* A surface material, given as an index into the materials of the globals tag. The index lies at one place
-   in the structure bsp and at another in the other tags (havok_surface_get_material_index). */
+   in the structure bsp and at another in the other tags (havok_surface_get_material_index). In the structure bsp
+   the entry also names the shader of the surface and the axes along which that scrolls, or NONE. */
 struct s_tag_block_entry
 {
 	byte unknown00[8];
 	short bsp_material_index;
-	byte unknown0a[6];
-	short tag_material_index;
-	byte unknown12[2];
+	short scroll_axes_index;
+	byte unknown0c[4];
+	union { short tag_material_index; long shader_tag_index; };
 };
 
 /* The baked lighting of a placed object, which object_match_baked_lighting finds by the object's placement.
@@ -1176,25 +1279,84 @@ struct s_match_entry
 	short subkey;
 	byte object_type;
 	byte placement_source;
-	byte unknown08[0x54];
+	byte lighting[0x54];  /* an s_lighting_record */
 };
 
-/* The tag of the structure bsp that is loaded now, or null: the materials of its surfaces, the number of
-   its clusters and the baked lighting of its objects. */
+struct s_sphere_plane_volume;
+struct s_water_plane_view;
+struct s_level_cluster;
+struct s_material_shader_reference;
+struct s_structure_instance_definition;
+struct s_structure_geometry_instance;
+struct s_structure_leaf;
+struct s_structure_portal;
+struct s_structure_triangle_reference;
+struct s_surface_scroll_axes;
+struct s_bsp3d;
+
+/* The tag of the structure bsp that is loaded now, or null: the bsp and its clusters, portals, surfaces, instances and
+   water, and the baked lighting of its objects. */
 struct s_structure_bsp_tag
 {
 	byte unknown00[8];
 	long checksum;
 	byte unknown0c[4];
 	s_tag_block_entry *entries;
-	byte unknown14[0x9c - 0x14];
-	long list_count;
-	byte unknowna0[0x22c - 0xa0];
+	byte unknown14[4];
+	s_bsp3d *bsp;
+	byte unknown1c[0x2c - 0x1c];
+	long leaf_count;
+	s_structure_leaf *leaves;
+	byte unknown34[0x50 - 0x34];
+	s_structure_triangle_reference *triangle_references;
+	byte unknown54[0x58 - 0x54];
+	/* For each cluster a row of words with a bit for every cluster that may be seen from it */
+	dword *cluster_visibility;
+	long portal_count;
+	s_structure_portal *portals;
+	byte unknown64[4];
+	byte *fog_planes;  /* s_bsp_fog_plane (structure_geometry.h) */
+	byte unknown6c[0x8c - 0x6c];
+	long weather_exclusion_count;
+	s_sphere_plane_volume *weather_exclusions;
+	byte unknown94[0x9c - 0x94];
+	long cluster_count;
+	s_level_cluster *clusters;
+	byte unknowna4[4];
+	s_material_shader_reference *materials;
+	long sky_cluster_count;
+	short *sky_clusters;  /* for each sky the cluster that its objects are in */
+	long scroll_axes_count;
+	s_surface_scroll_axes *scroll_axes;
+	byte unknownbc[0x13c - 0xbc];
+	s_structure_instance_definition *instance_definitions;
+	long instance_count;
+	s_structure_geometry_instance *instances;
+	byte unknown148[0x214 - 0x148];
+	long water_plane_count;
+	s_water_plane_view *water_planes;
+	byte unknown21c[0x22c - 0x21c];
 	long count;
 	s_match_entry *match_entries;
 };
 
 CHECK_SIZE(s_structure_bsp_tag, 0x234);
+CHECK_OFFSET(s_structure_bsp_tag, bsp, 0x18);
+CHECK_OFFSET(s_structure_bsp_tag, leaf_count, 0x2c);
+CHECK_OFFSET(s_structure_bsp_tag, leaves, 0x30);
+CHECK_OFFSET(s_structure_bsp_tag, triangle_references, 0x50);
+CHECK_OFFSET(s_structure_bsp_tag, cluster_visibility, 0x58);
+CHECK_OFFSET(s_structure_bsp_tag, scroll_axes_count, 0xb4);
+CHECK_OFFSET(s_structure_bsp_tag, portal_count, 0x5c);
+CHECK_OFFSET(s_structure_bsp_tag, portals, 0x60);
+CHECK_OFFSET(s_structure_bsp_tag, weather_exclusion_count, 0x8c);
+CHECK_OFFSET(s_structure_bsp_tag, weather_exclusions, 0x90);
+CHECK_OFFSET(s_structure_bsp_tag, clusters, 0xa0);
+CHECK_OFFSET(s_structure_bsp_tag, materials, 0xa8);
+CHECK_OFFSET(s_structure_bsp_tag, sky_clusters, 0xb0);
+CHECK_OFFSET(s_structure_bsp_tag, instance_definitions, 0x13c);
+CHECK_OFFSET(s_structure_bsp_tag, instances, 0x144);
+CHECK_OFFSET(s_structure_bsp_tag, water_plane_count, 0x214);
 CHECK_OFFSET(s_structure_bsp_tag, checksum, 8);
 
 extern s_structure_bsp_tag *g_loaded_level_section;
@@ -1208,17 +1370,27 @@ struct s_range
 
 extern s_range g_render_clip_distances;
 
-/* where the camera of a local user is, with the location of that point in the map */
+/* Where the camera of a local user is and what it shows: an s_view_setup (camera_observer_motion.h) and what follows it. */
 struct s_camera_observer_view
 {
 	point3f position;
-	byte location[0x48 - 0xc];
+	byte location[8];  /* an s_location (object_queries.h) */
+	vector3f velocity;
+	vector3f forward;
+	vector3f up;
+	real field_of_view;
+	real aspect;
+	real screen_shift_x;
+	real screen_shift_y;
 	/* how far the shift of the view on the screen moves the point one unit ahead of the camera */
 	real deviation;
-	byte unknown4c[4];
+	real vertical_field_of_view;
 	real field_of_view_ratio;
 	byte unknown54[0xa0 - 0x54];
 };
+CHECK_SIZE(s_camera_observer_view, 0xa0);
+CHECK_OFFSET(s_camera_observer_view, forward, 0x20);
+CHECK_OFFSET(s_camera_observer_view, deviation, 0x48);
 
 /* the camera of a local user; s_camera_observer_motion (camera_observer_motion.cpp) shows more of it */
 struct s_camera_observer_state_view
@@ -1317,39 +1489,8 @@ extern c_window_manager g_window_manager;
 #define g_window_manager_time_ms WINDOW_MANAGER_FIELD(dword, 0x54d5b8)
 #endif
 
-/* a pitch range of a sound: its first permutation and their count */
-struct s_permutation_set
-{
-	byte unknown00[8];
-	short first_index;
-	short count;
-};
-
-/* sound_choose_unused_permutation divides chance by 65535 to get the probability of skipping this
-   permutation. In mirror mode it replaces probabilities of at least 0.5 with their complements. */
-struct s_permutation_chance
-{
-	byte unknown00[2];
-	word chance;
-	byte unknown04[12];
-};
-
-/* The sound globals tag of the map. sets are the pitch ranges and chances the permutations. bits holds,
-   packed, which permutations were used already. rate_limits has 0x1c bytes for each rate limit. */
-struct s_sound_globals
-{
-	byte unknown00[0x24];
-	s_permutation_set *sets;
-	byte unknown28[4];
-	s_permutation_chance *chances;
-	byte unknown30[4];
-	byte *platform_playbacks;
-	byte unknown38[4];
-	byte *bits;
-	byte unknown40[0x4c - 0x40];
-	byte *rate_limits;
-};
-
+/* The sound globals tag of the map (sound_definition_records.h). */
+struct s_sound_globals;
 extern s_sound_globals *g_sound_globals_definition;
 
 /* the index of the loaded structure bsp in the scenario, or NONE */
@@ -1429,6 +1570,14 @@ CHECK_SIZE(s_player_slots_storage, 0x3208);
 extern s_player_slots_storage g_player_slots;
 #define g_player_slots (g_player_slots.slots)
 
+// Both seeds advance by the same rule. The upper half of the result supplies the sample.
+enum
+{
+	k_random_result_shift = 16,
+	k_random_multiplier = 1664525,
+	k_random_increment = 1013904223
+};
+
 /* The seeds of the random numbers. The game, its scripts and the behaviors of actors draw from
    deterministic_seed, which must stay the same on every machine. seed starts from the time and mostly
    serves sounds and effects. */
@@ -1441,7 +1590,8 @@ struct s_random_globals
 extern s_random_globals *g_random_seeds;
 
 /* the unit vectors that random_unit_vector chooses from */
-extern vector3f g_random_unit_vector_table[1026];
+enum { k_random_unit_vector_count = 1026 };
+extern vector3f g_random_unit_vector_table[k_random_unit_vector_count];
 
 /* one bit for each of up to 512 portals that machines control, set while the portal is open */
 struct s_machine_portal_mask
@@ -1498,6 +1648,31 @@ struct s_ai_index_pair
 	}
 };
 
+// The dispatcher reads this as an s_ai_unit_event. Repeated impacts share a position.
+struct s_ai_projectile_event
+{
+	short stimulus_kind;
+	short sound_type;
+	short sample_count;
+	byte unknown06[2];
+	point3f position;
+	long creation_time;
+};
+CHECK_SIZE(s_ai_projectile_event, 0x18);
+CHECK_OFFSET(s_ai_projectile_event, position, 0x8);
+CHECK_OFFSET(s_ai_projectile_event, creation_time, 0x14);
+
+// The oldest event is at head_index. The next insertion goes at tail_index.
+enum { k_ai_projectile_event_count = 32 };
+
+struct s_ai_projectile_event_history
+{
+	short head_index;
+	short tail_index;
+	s_ai_projectile_event events[k_ai_projectile_event_count];
+};
+CHECK_SIZE(s_ai_projectile_event_history, 0x304);
+
 /* The state of the AI, 0x374 bytes in the game state (ai.cpp). Scripts set some of its flags. */
 struct s_ai_globals
 {
@@ -1531,7 +1706,7 @@ struct s_ai_globals
 	s_ai_index_pair unknown24;
 	s_ai_index_pair unknown2c;
 	s_ai_index_pair unknown34;
-	byte unknown3c[0x340 - 0x3c];
+	s_ai_projectile_event_history projectile_history;
 	bool grenades_enabled;
 	byte unknown341[0x364 - 0x341];
 	long last_spawned_index;
@@ -1541,6 +1716,10 @@ struct s_ai_globals
 	long next_prop_reclaim_time;
 };
 
+CHECK_SIZE(s_ai_globals, 0x374);
+CHECK_OFFSET(s_ai_globals, projectile_history.head_index, 0x3c);
+CHECK_OFFSET(s_ai_globals, projectile_history.tail_index, 0x3e);
+CHECK_OFFSET(s_ai_globals, projectile_history.events, 0x40);
 CHECK_OFFSET(s_ai_globals, searched_firing_positions, 0x3);
 CHECK_OFFSET(s_ai_globals, path_wait_threshold, 0x6);
 CHECK_OFFSET(s_ai_globals, longest_path_wait, 0x8);
@@ -1565,11 +1744,15 @@ struct s_ai_player
 	short reserved_seat_index;
 	short seat_reservation_ticks;
 	long last_shot_time;
-	byte unknown10[0x18 - 0x10];
+	// Last hit the player dealt to a nonhostile unit in a seat.
+	long last_nonhostile_seat_hit_time;
+	long last_nonhostile_seat_hit_parent_index;
 	byte previous_airborne_ticks;
 	byte overturn_line_requested;
 	byte unknown1a[2];
 };
+CHECK_OFFSET(s_ai_player, last_nonhostile_seat_hit_time, 0x10);
+CHECK_OFFSET(s_ai_player, last_nonhostile_seat_hit_parent_index, 0x14);
 CHECK_OFFSET(s_ai_player, previous_airborne_ticks, 0x18);
 CHECK_OFFSET(s_ai_player, overturn_line_requested, 0x19);
 CHECK_SIZE(s_ai_player, 0x1c);
@@ -1626,10 +1809,15 @@ extern long g_game_language;
 extern byte g_simulation_halt_requested;
 extern byte g_simulation_halted;
 
-/* The functions called around a save or a load of the game state (game_state_modules.cpp): entries 5 to 9
-   before a load and entries 10 to 29 after it. */
+/* Save and load callbacks run in table order. */
+enum
+{
+	k_first_before_load_callback = 5,
+	k_first_after_load_callback = 10,
+	k_game_state_module_callback_count = 30
+};
 typedef void (__stdcall *game_module_proc)(dword);
-extern game_module_proc g_game_state_module_callback_table[30];
+extern game_module_proc g_game_state_module_callback_table[k_game_state_module_callback_count];
 
 /* The state of the transport layer (transport.cpp), with the functions that the network modules register
    for its startup, shutdown and reset. Each is called with the context it was registered with. */
@@ -1783,7 +1971,9 @@ struct s_camera_effects_globals
 	s_player_camera_effects slots[4];
 };
 
-/* a rumble effect that plays: the tag (a) and the effect in it (b), both NONE when the entry is free */
+enum { k_rumble_effect_slot_count = 8 };
+
+// A free slot has NONE for both the damage tag and its response index.
 struct s_active_rumble_effect
 {
 	long definition_index;
@@ -1793,8 +1983,8 @@ struct s_active_rumble_effect
 
 struct s_player_rumble_state
 {
-	s_active_rumble_effect items[8];
-	real timers[8];
+	s_active_rumble_effect items[k_rumble_effect_slot_count];
+	real timers[k_rumble_effect_slot_count];
 	real base_left_motor;
 	real base_right_motor;
 };
@@ -1802,7 +1992,7 @@ struct s_player_rumble_state
 /* the rumble of each local player, and the motor levels of the shake that all of them feel */
 struct s_rumble_globals
 {
-	s_player_rumble_state entries[4];
+	s_player_rumble_state entries[k_local_player_limit];
 	real shake_left_motor;
 	real shake_right_motor;
 	real shake_scale;
@@ -1866,9 +2056,9 @@ struct s_player_control_view
 		s_view_angles angles;
 	};
 	byte unknown18[0x2e - 0x18];
-	short index;
+	short desired_zoom_level;  /* or NONE */
 	byte unknown30[0x89 - 0x30];
-	bool flag;
+	bool is_zoom_held;
 	byte unknown8a[0x94 - 0x8a];
 };
 
@@ -1952,11 +2142,9 @@ struct s_draw_string_globals
 
 extern s_draw_string_globals g_text_draw_state;
 
-/* The lightmap tag of the loaded structure bsp, or null when it has none. Each file reads the elements of
-   its array through a type of its own. */
-struct s_bsp_locations;
+/* The lightmap tag of the loaded structure bsp, or null when it has none. */
 struct s_lightmap_resources_view;
-struct s_surface_colour_group;
+struct s_level_lightmap;
 struct s_lightmap_tag_view
 {
 	byte unknown00[0x34];
@@ -1965,9 +2153,8 @@ struct s_lightmap_tag_view
 	long count;
 	union
 	{
-		s_bsp_locations *locations;
 		s_lightmap_resources_view *bsp;
-		s_surface_colour_group *lighting;
+		s_level_lightmap *lighting;
 	};
 };
 
@@ -1978,17 +2165,17 @@ CHECK_OFFSET(s_lightmap_tag_view, lighting, 0x84);
 
 extern s_lightmap_tag_view *g_level_baked_lighting;
 
-/* the status message that a local user sees: its type (index), and its definition in the multiplayer
+/* the status message that a local user sees: its type, and its definition in the multiplayer
    globals or NONE */
 struct s_local_engine_player
 {
-	long index;
+	long notice_type;
 	union
 	{
 		byte unknown04[8];
 		struct
 		{
-			long value04;
+			long value04;  // Cleared whenever the notice changes.
 			long notice_definition_index;
 		};
 	};

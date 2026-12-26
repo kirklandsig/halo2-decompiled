@@ -421,7 +421,7 @@ bool c_unit_type::v14(long is_creation, long requested_flags, long written_flags
 				// The entity channel belongs to the view of the machine that gets the update.
 				if (vehicle_identifier != NONE && observers)
 					vehicle_known = replication_entity_is_known_to_peer(
-						(c_replication_entity_channel *)&((s_simulation_event_context *)observers)->world->a->block->table,
+						OBSERVERS_ENTITY_CHANNEL(observers),
 						vehicle_identifier);
 				if (vehicle_known)
 				{

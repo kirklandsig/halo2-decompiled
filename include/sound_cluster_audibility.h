@@ -5,6 +5,15 @@
 #define SOUND_CLUSTER_AUDIBILITY_H
 
 #include "base_definitions.h"
+#include "globals.h"
+
+enum
+{
+	k_maximum_sound_doors = 128
+};
+
+/* The distance between two clusters (sound_cluster_pair_distance) that stands for out of hearing. */
+#define k_sound_out_of_reach_distance 256.0f
 
 /* The audibility tables. bits has two rows of cluster bits for each door, one for each side; door_bits has
    a row of door bits for each cluster. cluster_pair_bits marks the pairs of clusters that are cut off from
@@ -47,11 +56,11 @@ struct s_structure_bsp_view
 	s_structure_audibility *audibility;
 };
 
-long sound_find_door_by_machine(s_structure_bsp_view *bsp, long index);
-long sound_door_get_cluster_side(long cluster_index, s_structure_bsp_view *bsp, long index);
+long sound_find_door_by_machine(s_structure_bsp_view *bsp, long machine_index);
+long sound_door_get_cluster_side(long cluster_index, s_structure_bsp_view *bsp, long door_index);
 bool sound_cluster_pair_is_blocked(s_structure_bsp_view *bsp, long cluster_a, long cluster_b);
-void sound_door_get_cluster_masks(s_structure_bsp_view *bsp, dword *bits_a, long index, dword *bits_b);
-void sound_cluster_get_door_mask(s_structure_bsp_view *bsp, dword *bits, long index);
+void sound_door_get_cluster_masks(s_structure_bsp_view *bsp, dword *bits_a, long door_index, dword *bits_b);
+void sound_cluster_get_door_mask(s_structure_bsp_view *bsp, dword *bits, long cluster_index);
 real sound_cluster_pair_distance(s_structure_bsp_view *bsp, long cluster_a, long cluster_b);
 
 #endif

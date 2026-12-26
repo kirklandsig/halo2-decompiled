@@ -53,7 +53,6 @@ enum
 	k_transformed_sphere_offset = offsetof(s_physics_transformed_sphere, b)
 };
 
-#define k_object_iterator_signature 0x86868686
 #define k_vehicle_outer_radius_scale 1.2f
 #define k_spawn_shape_lift 0.0701f
 #define k_random_fraction_scale (1.f / 65535.f)

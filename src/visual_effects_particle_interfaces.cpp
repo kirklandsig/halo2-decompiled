@@ -8,33 +8,96 @@
 #include "effects.h"
 #include "particle_render_passes.h"
 #include "particle_tag_views.h"
-#include "record_pool.h"
+#include "tag_function_data.h"
 
-/* Both particle types expose the same effects, attached systems, shader and lifetime flags. */
+// effects.h declares the caller's view of these slots. The implementations take
+// a long particle system index and pass the two render addresses as longs.
 class c_particle_definition_interface
 {
 public:
-	virtual long impact_effect_group() { return 0; }
-	virtual long impact_effect_index() { return 0; }
-	virtual long death_effect_group() { return 0; }
-	virtual long death_effect_index() { return 0; }
-	virtual long birth_effect_group() { return NONE; }
-	virtual long birth_effect_index() { return NONE; }
-	virtual long particle_system_count() { return 0; }
-	virtual s_effect_particle_system_definition *particle_system_at(long index) { return 0; }
-	virtual long name_count() { return 0; }
-	virtual long const *names() { return 0; }
-	virtual long const *shader_reference() { return 0; }
-	virtual void render(long particle_system, long particle_location, long stage, long pass) { }
-	virtual bool uses_first_material_variant() { return false; }
-	virtual bool dies_at_rest() { return false; }
-	virtual bool dies_on_surface() { return false; }
-	virtual bool dies_on_object() { return false; }
-	virtual bool v16() { return false; }
-	virtual bool multiplied() { return false; }
-	virtual bool tinted() { return false; }
-	virtual real maximum_size() { return 0.0f; }
-	virtual void initialize(long tag_index) { }
+	virtual long impact_effect_group()
+	{
+		return 0;
+	}
+	virtual long impact_effect_index()
+	{
+		return 0;
+	}
+	virtual long death_effect_group()
+	{
+		return 0;
+	}
+	virtual long death_effect_index()
+	{
+		return 0;
+	}
+	virtual long birth_effect_group()
+	{
+		return NONE;
+	}
+	virtual long birth_effect_index()
+	{
+		return NONE;
+	}
+	virtual long particle_system_count()
+	{
+		return 0;
+	}
+	virtual s_effect_particle_system_definition *particle_system_at(long index)
+	{
+		return 0;
+	}
+	virtual long name_count()
+	{
+		return 0;
+	}
+	virtual long const *names()
+	{
+		return 0;
+	}
+	virtual long const *shader_reference()
+	{
+		return 0;
+	}
+	virtual void render(long particle_system, long particle_location, long stage, long pass)
+	{
+	}
+	virtual bool uses_first_material_variant()
+	{
+		return false;
+	}
+	virtual bool dies_at_rest()
+	{
+		return false;
+	}
+	virtual bool dies_on_surface()
+	{
+		return false;
+	}
+	virtual bool dies_on_object()
+	{
+		return false;
+	}
+	// Slot 16 reads tag bit 12. No particle caller identifies its purpose.
+	virtual bool v16()
+	{
+		return false;
+	}
+	virtual bool multiplied()
+	{
+		return false;
+	}
+	virtual bool tinted()
+	{
+		return false;
+	}
+	virtual real maximum_size()
+	{
+		return 0.0f;
+	}
+	virtual void initialize(long tag_index)
+	{
+	}
 
 	long tag_index;
 	s_interface_definition *definition;
@@ -131,6 +194,7 @@ long c_particle_model_interface::death_effect_index()
 	return model()->death_effect_index;
 }
 
+/* Neither particle type defines a birth effect, so both return NONE. */
 // @retail 0x224240
 long c_particle_model_interface::birth_effect_group()
 {
@@ -165,7 +229,7 @@ long const *c_particle_model_interface::names()
 long const *c_particle_model_interface::shader_reference()
 {
 	s_particle_model_render_tag *render_tag =
-		(s_particle_model_render_tag *)g_tag_instances[model()->render_tag_index & 0xffff].data;
+		TAG_GET(s_particle_model_render_tag, model()->render_tag_index);
 	return render_tag->shader_reference;
 }
 
@@ -195,6 +259,7 @@ bool c_particle_model_interface::dies_on_surface()
 	return TEST_FIELD_BIT(definition->dies_on_surface);
 }
 
+// particle_motion_rules tests this flag on a fog plane hit.
 // @retail 0x224310
 bool c_particle_model_interface::dies_on_object()
 {
@@ -219,7 +284,7 @@ bool c_particle_model_interface::tinted()
 	return TEST_FIELD_BIT(definition->tinted);
 }
 
-/* The largest size that the size curve gives. A particle model has no such curve, so it is always 1. */
+// Models have no sprite size curve and use unit scale.
 // @retail 0x224da0
 real c_particle_model_interface::maximum_size()
 {
@@ -227,10 +292,10 @@ real c_particle_model_interface::maximum_size()
 }
 
 // @retail 0x2243a0
-void c_particle_model_interface::initialize(long index)
+void c_particle_model_interface::initialize(long new_tag_index)
 {
-	tag_index = index;
-	definition = (s_interface_definition *)g_tag_instances[index & 0xffff].data;
+	tag_index = new_tag_index;
+	definition = TAG_GET(s_interface_definition, new_tag_index);
 }
 
 long c_particle_interface::impact_effect_group()
@@ -287,7 +352,7 @@ long const *c_particle_interface::shader_reference()
 	return particle()->shaders;
 }
 
-/* The same as for a particle model, with sprites. */
+// Sprites also need the particle tag index for the render pass.
 // @retail 0x2242b0
 void c_particle_interface::render(long particle_system, long particle_location, long stage, long pass)
 {
@@ -329,17 +394,16 @@ bool c_particle_interface::tinted()
 	return TEST_FIELD_BIT(definition->tinted);
 }
 
-/* The larger end of the range of the size curve. */
 // @retail 0x224350
 real c_particle_interface::maximum_size()
 {
-	return particle()->size_curve.get_range_maximum();
+	return ((s_function_data *)&particle()->size.function)->get_range_maximum();
 }
 
-void c_particle_interface::initialize(long index)
+void c_particle_interface::initialize(long new_tag_index)
 {
-	tag_index = index;
-	definition = (s_interface_definition *)g_tag_instances[index & 0xffff].data;
+	tag_index = new_tag_index;
+	definition = TAG_GET(s_interface_definition, new_tag_index);
 }
 
 // @retail 0x224d40

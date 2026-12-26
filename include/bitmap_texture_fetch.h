@@ -29,9 +29,18 @@ struct s_bitmap_predict_view
 
 extern long g_texture_cache_frame_index;
 
+enum
+{
+	k_bitmap_fetch_wait_flag = 1,
+	k_bitmap_fetch_load_flag = 2,
+	k_bitmap_fetch_full_size_flag = 4,
+	k_bitmap_fetch_raised_priority_flag = 8,
+	k_bitmap_fetch_lowered_priority_flag = 16,
+	k_bitmap_fetch_load_and_wait = k_bitmap_fetch_load_flag | k_bitmap_fetch_wait_flag,
+};
+
 /* The first looks up a resident texture or returns NULL. The second can request a load and return a
-   fallback while it waits. Flag 1 asks to wait, 2 requests a load, 4 asks for full size, 8 raises the
-   priority of the request and 16 lowers it. */
+   fallback while it waits. */
 D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags, real bias);
 
 /* Does nothing if the bitmap has a texture that stays valid after the current frame. */

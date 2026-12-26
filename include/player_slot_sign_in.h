@@ -11,6 +11,14 @@
 /* Only an immediate local sign-in or sign-out reports a local change. */
 typedef void (__stdcall *player_sign_in_callback)(long player, bool is_local_change);
 
+/* What a slot waits for (s_player_slot_profile::task_type). */
+enum e_player_slot_task
+{
+	_player_slot_task_none = 0,
+	_player_slot_task_sign_in,
+	_player_slot_task_sign_out
+};
+
 /* The sign-in data occupies 0x264 bytes at offset 0x208 in the slot. */
 struct s_player_slot_profile
 {
@@ -32,10 +40,9 @@ struct s_player_slot_profile
 	long profile_index;
 	s_player_profile_settings settings;
 	XONLINE_USER user;
-	dword value258;
+	dword unused258;                /* cleared and never read */
 	player_sign_in_callback callback;
-	/* Task 1 signs in and task 2 signs out. Zero means idle. */
-	long task_type;
+	long task_type;                 /* an e_player_slot_task */
 };
 
 /* Bit 4 marks a signed-in profile and bit 5 marks an online user. */

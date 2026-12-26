@@ -10,8 +10,8 @@
 #include <string.h>
 #include "online_match_attributes.h"
 
-/* the types of the attributes in a search result: seven 64-bit integers */
-const XONLINE_ATTRIBUTE_SPEC g_online_match_attribute_spec_table[7] =
+/* the types of the attributes in a search result: 64-bit integers */
+const XONLINE_ATTRIBUTE_SPEC g_online_match_attribute_spec_table[k_online_match_property_count] =
 {
 	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
 	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
@@ -37,7 +37,10 @@ void online_match_properties_from_attributes(s_long7 *properties, const __int64 
 	properties->v[6] = (long)attributes[6];
 }
 
-/* Returns 12 parameters for the playlist, average party level, optional level bounds and eight party
+/* From this size on all parties share a flag. */
+enum { k_largest_flagged_party_size = 8 };
+
+/* Returns the k_online_match_parameter_count parameters for the playlist, average party level, optional level bounds and eight party
    sizes (1 through 7 and 8 or more). Only a positive party size with has_party_size set selects a size flag.
    Unused bounds and size flags get the null type. */
 // @retail 0xb4a90
@@ -45,37 +48,37 @@ long online_match_search_build_parameters(s_online_search_parameter *parameters,
 {
 	long i;
 
-	parameters[0].data_type = X_ATTRIBUTE_DATATYPE_INTEGER;
-	parameters[0].changed = 0;
-	parameters[0].value = input->hopper_identifier;
-	parameters[1].data_type = X_ATTRIBUTE_DATATYPE_INTEGER;
-	parameters[1].changed = 0;
-	parameters[1].value = input->average_level;
+	parameters[_online_match_parameter_hopper].data_type = X_ATTRIBUTE_DATATYPE_INTEGER;
+	parameters[_online_match_parameter_hopper].changed = false;
+	parameters[_online_match_parameter_hopper].value = input->hopper_identifier;
+	parameters[_online_match_parameter_average_level].data_type = X_ATTRIBUTE_DATATYPE_INTEGER;
+	parameters[_online_match_parameter_average_level].changed = false;
+	parameters[_online_match_parameter_average_level].value = input->average_level;
 	if (input->has_minimum_level)
 	{
-		parameters[2].data_type = X_ATTRIBUTE_DATATYPE_INTEGER;
-		parameters[2].value = input->minimum_level;
+		parameters[_online_match_parameter_minimum_level].data_type = X_ATTRIBUTE_DATATYPE_INTEGER;
+		parameters[_online_match_parameter_minimum_level].value = input->minimum_level;
 	}
 	else
 	{
-		parameters[2].data_type = X_ATTRIBUTE_DATATYPE_NULL;
-		parameters[2].value = 0;
+		parameters[_online_match_parameter_minimum_level].data_type = X_ATTRIBUTE_DATATYPE_NULL;
+		parameters[_online_match_parameter_minimum_level].value = 0;
 	}
-	parameters[2].changed = 0;
+	parameters[_online_match_parameter_minimum_level].changed = false;
 	if (input->has_maximum_level)
 	{
-		parameters[3].data_type = X_ATTRIBUTE_DATATYPE_INTEGER;
-		parameters[3].value = input->maximum_level;
+		parameters[_online_match_parameter_maximum_level].data_type = X_ATTRIBUTE_DATATYPE_INTEGER;
+		parameters[_online_match_parameter_maximum_level].value = input->maximum_level;
 	}
 	else
 	{
-		parameters[3].data_type = X_ATTRIBUTE_DATATYPE_NULL;
-		parameters[3].value = 0;
+		parameters[_online_match_parameter_maximum_level].data_type = X_ATTRIBUTE_DATATYPE_NULL;
+		parameters[_online_match_parameter_maximum_level].value = 0;
 	}
-	parameters[3].changed = 0;
+	parameters[_online_match_parameter_maximum_level].changed = false;
 	i = 1;
-	/* The loop addresses parameters 4 to 10 through their values to match the original's code. */
-	long *value = (long *)&parameters[4].value;
+	/* The loop addresses the parameters through their values: data_type and changed are the longs before them. */
+	long *value = (long *)&parameters[_online_match_parameter_party_of_1].value;
 	do
 	{
 		if (input->has_party_size && input->party_size == i)
@@ -91,75 +94,77 @@ long online_match_search_build_parameters(s_online_search_parameter *parameters,
 		value[-1] = 0;
 		value += 4;
 		++i;
-	} while (i < 8);
-	if (input->has_party_size && input->party_size >= 8)
+	} while (i < k_largest_flagged_party_size);
+	if (input->has_party_size && input->party_size >= k_largest_flagged_party_size)
 	{
-		parameters[11].data_type = X_ATTRIBUTE_DATATYPE_INTEGER;
-		parameters[11].value = 1;
+		parameters[_online_match_parameter_party_of_8].data_type = X_ATTRIBUTE_DATATYPE_INTEGER;
+		parameters[_online_match_parameter_party_of_8].value = 1;
 	}
 	else
 	{
-		parameters[11].data_type = X_ATTRIBUTE_DATATYPE_NULL;
-		parameters[11].value = 0;
+		parameters[_online_match_parameter_party_of_8].data_type = X_ATTRIBUTE_DATATYPE_NULL;
+		parameters[_online_match_parameter_party_of_8].value = 0;
 	}
-	parameters[11].changed = 0;
+	parameters[_online_match_parameter_party_of_8].changed = false;
 
-	return 12;
+	return k_online_match_parameter_count;
 }
 
-/* Fills the fifteen attributes a session is listed with and returns their number: its six values, the mask of
+/* Fills the k_online_match_attribute_count attributes a session is listed with and returns their number: its six values, the mask of
    party sizes that still fit, and that mask again as eight flags for 1 to 7 players and for 8 or more, which
-   the flags of a search are compared with. Attribute id 4 is not used. */
+   the flags of a search are compared with. */
 // @retail 0xb4b80
-long online_match_session_build_attributes(long count, s_online_session_attribute *attributes, const s_property_input *properties)
+long online_match_session_build_attributes(long count, s_online_session_attribute *attributes,
+	const s_property_input *properties)
 {
 	memset(attributes, 0, count * sizeof(s_online_session_attribute));
 
-	attributes[0].attribute_id = 1;
-	attributes[0].changed = 1;
+	attributes[0].attribute_id = _online_match_attribute_hopper;
+	attributes[0].changed = true;
 	attributes[0].value = properties->hopper_identifier;
-	attributes[1].attribute_id = 2;
-	attributes[1].changed = 1;
+	attributes[1].attribute_id = _online_match_attribute_average_level;
+	attributes[1].changed = true;
 	attributes[1].value = properties->average_level;
-	attributes[2].attribute_id = 3;
-	attributes[2].changed = 1;
+	attributes[2].attribute_id = _online_match_attribute_available_slot_count;
+	attributes[2].changed = true;
 	attributes[2].value = properties->available_slot_count;
-	attributes[3].attribute_id = 5;
-	attributes[3].changed = 1;
+	attributes[3].attribute_id = _online_match_attribute_minimum_level;
+	attributes[3].changed = true;
 	attributes[3].value = properties->adjusted_minimum_level;
-	attributes[4].attribute_id = 6;
-	attributes[4].changed = 1;
+	attributes[4].attribute_id = _online_match_attribute_maximum_level;
+	attributes[4].changed = true;
 	attributes[4].value = properties->maximum_level;
-	attributes[5].attribute_id = 7;
-	attributes[5].changed = 1;
+	attributes[5].attribute_id = _online_match_attribute_session_age;
+	attributes[5].changed = true;
 	attributes[5].value = properties->session_age;
-	attributes[6].attribute_id = 8;
-	attributes[6].changed = 1;
+	attributes[6].attribute_id = _online_match_attribute_party_size_mask;
+	attributes[6].changed = true;
 	attributes[6].value = properties->party_size_mask;
-	attributes[7].attribute_id = 9;
-	attributes[7].changed = 1;
+	attributes[7].attribute_id = _online_match_attribute_fits_party_of_1;
+	attributes[7].changed = true;
 	attributes[7].value = (long)(properties->party_size_mask & 1);
-	attributes[8].attribute_id = 10;
-	attributes[8].changed = 1;
+	attributes[8].attribute_id = _online_match_attribute_fits_party_of_1 + 1;
+	attributes[8].changed = true;
 	attributes[8].value = (long)((properties->party_size_mask >> 1) & 1);
-	attributes[9].attribute_id = 11;
-	attributes[9].changed = 1;
+	attributes[9].attribute_id = _online_match_attribute_fits_party_of_1 + 2;
+	attributes[9].changed = true;
 	attributes[9].value = (long)((properties->party_size_mask >> 2) & 1);
-	attributes[10].attribute_id = 12;
-	attributes[10].changed = 1;
+	attributes[10].attribute_id = _online_match_attribute_fits_party_of_1 + 3;
+	attributes[10].changed = true;
 	attributes[10].value = (long)((properties->party_size_mask >> 3) & 1);
-	attributes[11].attribute_id = 13;
-	attributes[11].changed = 1;
+	attributes[11].attribute_id = _online_match_attribute_fits_party_of_1 + 4;
+	attributes[11].changed = true;
 	attributes[11].value = (long)((properties->party_size_mask >> 4) & 1);
-	attributes[12].attribute_id = 14;
-	attributes[12].changed = 1;
+	attributes[12].attribute_id = _online_match_attribute_fits_party_of_1 + 5;
+	attributes[12].changed = true;
 	attributes[12].value = (long)((properties->party_size_mask >> 5) & 1);
-	attributes[13].attribute_id = 15;
-	attributes[13].changed = 1;
+	attributes[13].attribute_id = _online_match_attribute_fits_party_of_1 + 6;
+	attributes[13].changed = true;
 	attributes[13].value = (long)((properties->party_size_mask >> 6) & 1);
-	attributes[14].attribute_id = 16;
-	attributes[14].changed = 1;
-	attributes[14].value = (long)((properties->party_size_mask & 0xffffff80) != 0);
+	attributes[14].attribute_id = _online_match_attribute_fits_party_of_8;
+	attributes[14].changed = true;
+	attributes[14].value =
+		(long)((properties->party_size_mask & ~(dword)((1 << (k_largest_flagged_party_size - 1)) - 1)) != 0);
 
-	return 15;
+	return k_online_match_attribute_count;
 }

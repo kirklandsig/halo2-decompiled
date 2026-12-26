@@ -7,28 +7,29 @@
 #include "fog_sheets.h"
 #include "fullscreen_passes.h"
 
-typedef bool (__stdcall *t_screen_quad_begin)(long);
-typedef bool (__stdcall *t_screen_quad_vertex)(long, real const *, real const *, real *, long);
-typedef void (__stdcall *t_screen_quad_end)(long);
+typedef bool (__stdcall *t_screen_quad_begin)(long user);
+typedef bool (__stdcall *t_screen_quad_vertex)(long, real const *, real const *, real *, long user);
+typedef void (__stdcall *t_screen_quad_end)(long user);
 void screen_quad_draw(t_screen_quad_begin begin, real const *bounds, t_screen_quad_vertex vertex, t_screen_quad_end end, long user);
 extern byte g_fog_sheets_blend_requested, g_fog_sheets_draw_to_screen;
 
-// The renderer can build depth-clipped fog sheets, composite saved sheets or do both in one call.
+// Draws the sheets of the frame's fog, if it has any: builds them, clipped by the depth of the scene, or puts sheets that
+// were built before over the picture. The first can also draw them straight to the screen.
 // @retail 0x25dc0
 void fog_sheets_draw(bool build_sheets, bool composite_to_screen)
 {
-    if (g_frame_storage.tag_index != NONE && g_frame_storage.tag_index != 0 && g_frame_storage.maximum_sheet_amount > 0.0f)
-    {
-        g_fog_sheets_blend_requested = build_sheets;
-        g_fog_sheets_draw_to_screen = composite_to_screen;
-        if (build_sheets)
-        {
-            screen_quad_draw((t_screen_quad_begin)fog_sheets_blend_begin, NULL, fog_sheets_blend_vertex, NULL, 0);
-            screen_quad_draw((t_screen_quad_begin)fog_sheets_depth_begin, NULL, fog_sheets_depth_vertex, NULL, 0);
-        }
-        else if (composite_to_screen)
-            screen_quad_draw((t_screen_quad_begin)fog_sheets_composite_begin, NULL, fog_sheets_composite_vertex, NULL, 0);
-    }
-    g_render_state_cache[_render_state_depth_clip_control] = 0;
-    D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
+	if (g_frame_storage.tag_index != NONE && g_frame_storage.tag_index != 0 && g_frame_storage.maximum_sheet_amount > 0.0f)
+	{
+		g_fog_sheets_blend_requested = build_sheets;
+		g_fog_sheets_draw_to_screen = composite_to_screen;
+		if (build_sheets)
+		{
+			screen_quad_draw((t_screen_quad_begin)fog_sheets_blend_begin, NULL, fog_sheets_blend_vertex, NULL, 0);
+			screen_quad_draw((t_screen_quad_begin)fog_sheets_depth_begin, NULL, fog_sheets_depth_vertex, NULL, 0);
+		}
+		else if (composite_to_screen)
+			screen_quad_draw((t_screen_quad_begin)fog_sheets_composite_begin, NULL, fog_sheets_composite_vertex, NULL, 0);
+	}
+	g_render_state_cache[_render_state_depth_clip_control] = 0;
+	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
 }

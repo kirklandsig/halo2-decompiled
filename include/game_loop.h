@@ -9,14 +9,6 @@
 #include "object_queries.h"
 #include "layout_checks.h"
 
-/* The kind of game that runs (g_current_game->game_type). The main menu is a game too. */
-enum e_game_loop_state
-{
-	_game_state_campaign = 1,
-	_game_state_multiplayer = 2,
-	_game_loop_state_main_menu = 3
-};
-
 enum
 {
 	_simulation_local = 1,
@@ -79,9 +71,8 @@ struct s_game_cluster_bsp
 CHECK_OFFSET(s_game_cluster_bsp, cluster_visibility, 0x58);
 CHECK_SIZE(s_game_cluster_bsp, 0xa0);
 
-/* The revert countdown reads these flags from g_local_player_assignments. players_update_dead_flags
-   counts a player as dead only with no unit and bit 3 of the player flags clear. The first flag means
-   all players are dead and the second means at least one is dead. */
+// The revert countdown uses both flags. A player awaiting the initial spawn counts as alive.
+// In campaign play a unit kept for later counts toward neither side of this test.
 struct s_game_players_view
 {
 	byte unknown00[4];
@@ -91,6 +82,7 @@ struct s_game_players_view
 	long local_player_indices[4];
 };
 CHECK_OFFSET(s_game_players_view, every_player_is_dead, 0x4);
+CHECK_OFFSET(s_game_players_view, any_player_dead, 0x5);
 CHECK_OFFSET(s_game_players_view, local_player_indices, 0xc);
 CHECK_SIZE(s_game_players_view, 0x1c);
 
@@ -102,23 +94,6 @@ struct s_game_local_player_location
 	s_location location;
 };
 CHECK_OFFSET(s_game_local_player_location, location.cluster_index, 0x10);
-
-/* A camera point of the scenario. */
-struct s_scenario_point
-{
-	byte unknown00[0x28];
-	point3f position;
-	byte unknown34[0xc];
-};
-CHECK_SIZE(s_scenario_point, 0x40);
-
-/* The scenario (g_scenario), as the focus reads it. */
-struct s_scenario_points_view
-{
-	byte unknown00[0x1ec];
-	s_scenario_point *points;
-};
-CHECK_OFFSET(s_scenario_points_view, points, 0x1ec);
 
 /* An object up to its location, which is valid only with has_location. */
 struct s_object_location_view

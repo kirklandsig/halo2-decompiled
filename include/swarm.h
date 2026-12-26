@@ -21,11 +21,15 @@ enum e_swarm_target_type
 struct s_swarm_spawn_slot
 {
 	long object_index;
-	byte unknown04[0x48 - 4];
+	byte unknown04[0x40 - 4];
+	real minimum_launch_speed;
+	real maximum_launch_speed;
 	long swarm_handle;
 	short count;
 	byte unknown4e[2];
 };
+CHECK_OFFSET(s_swarm_spawn_slot, minimum_launch_speed, 0x40);
+CHECK_OFFSET(s_swarm_spawn_slot, maximum_launch_speed, 0x44);
 CHECK_SIZE(s_swarm_spawn_slot, 0x50);
 
 enum
@@ -55,7 +59,7 @@ struct s_object_ai_data
 	short countdown;                  /* ticks until the creature may leap again */
 	byte unknown4e[2];
 	long goal_prop_ref;               /* the dead body that the creature goes to take over, or NONE */
-	short target_state;               /* the marker of that body it heads for, 0 or 1 */
+	short body_marker_side;           /* also selects the revival animation */
 	bool is_gathering;                /* on its way back to the swarm's gather_position */
 	bool velocity_pending;
 	point3f pending_velocity;         /* of a leap that is about to start */
@@ -68,13 +72,24 @@ struct s_object_ai_data
 	vector3f throttle;
 	bool animation_pending;
 	byte unknowna5[3];
-	long animation_name4;             /* the name of the pending animation */
-	long animation_name0;             /* its mode */
+	long pending_animation_name;
+	long pending_animation_mode;
 };
 CHECK_OFFSET(s_object_ai_data, goal_prop_ref, 0x50);
 CHECK_OFFSET(s_object_ai_data, pending_velocity, 0x58);
 CHECK_OFFSET(s_object_ai_data, forward, 0x80);
 CHECK_SIZE(s_object_ai_data, 0xb0);
+
+/* The same as object_ai_data, written another way to match the original's code. */
+__forceinline s_object_ai_data *object_ai_data_checked(s_handler_object_view *object)
+{
+	s_object_ai_data *result;
+	if (!object->unit_flags)
+		result = (s_object_ai_data *)((byte *)object + object->ai_offset);
+	else
+		result = NULL;
+	return result;
+}
 
 /* What a creature is asked to do: the animation, the direction to face and the movement.
    creature_control_set_defaults makes the default one. */

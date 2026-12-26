@@ -2,8 +2,6 @@
 /* The game constructs one shared network object at startup and registers its destructor for exit.
    Its members handle the setup and cleanup of the link, sessions and simulation world. */
 
-#include "base_definitions.h"
-
 #include "network_lifecycle.h"
 
 c_lifecycle_network g_network_runtime_objects;

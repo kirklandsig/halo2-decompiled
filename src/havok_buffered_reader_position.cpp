@@ -2,6 +2,12 @@
 // Havok (third-party physics library): the state and the position of a buffered reader, and its mark.
 #include "havok_buffered_reader.h"
 
+enum e_havok_stream_result
+{
+	_havok_stream_result_ok = 0,
+	_havok_stream_result_failure = 1
+};
+
 // True while there are bytes in the buffer or the source can still be read.
 // @retail 0x2d9a20
 s_havok_stream_status c_havok_buffered_reader::status()
@@ -18,19 +24,23 @@ c_havok_reader_mark_support c_havok_buffered_reader::mark_supported()
 // Marks the current position. A refill checks the limit in bytes, but rewind_mark only checks for a mark.
 // A limit above capacity returns 1 and still sets the mark.
 // @retail 0x2d9a80
-long c_havok_buffered_reader::set_mark(long value)
+long c_havok_buffered_reader::set_mark(long limit)
 {
 	mark = position;
-	mark_limit = value;
-	return value > capacity;
+	mark_limit = limit;
+	return limit > capacity;
 }
 
 // Goes back to the mark. Returns 0, or 1 if there is no mark.
 // @retail 0x2d9aa0
 long c_havok_buffered_reader::rewind_mark()
 {
-	if (mark >= 0) { position = mark; return 0; }
-	return 1;
+	if (mark >= 0)
+	{
+		position = mark;
+		return _havok_stream_result_ok;
+	}
+	return _havok_stream_result_failure;
 }
 
 // @retail 0x2d9ac0
@@ -57,6 +67,7 @@ long c_havok_buffered_reader::tell()
 {
 	int buffered = end - position;
 	int offset = source->tell();
-	if (offset >= 0) return offset - buffered;
+	if (offset >= 0)
+		return offset - buffered;
 	return -1;
 }

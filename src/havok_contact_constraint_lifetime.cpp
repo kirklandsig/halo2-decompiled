@@ -10,12 +10,25 @@ CHECK_OFFSET(c_havok_default_contact_constraint, inline_properties, 0x9c);
 CHECK_OFFSET(c_havok_contact_constraint_manager, constraint, 0x10);
 CHECK_SIZE(c_havok_contact_constraint_manager, 0x120);
 
+#define k_havok_array_unowned_flag 0x80000000
+
+enum
+{
+	k_inline_contact_id_count = 8,
+	k_inline_contact_property_count = 4,
+	k_cleared_solver_data_word_count = 8,
+	k_initial_tangent_x_bits = 0x3e88d677,
+	k_initial_tangent_y_bits = 0x3f08d677,
+	k_initial_tangent_z_bits = 0x3f4d41b3,
+	k_initial_tangent_w_bits = 0x3f4d41b3
+};
+
 // An array starts in the buffer inside its object, which it does not own, until it grows.
 static __forceinline void initialize_contact_array(s_havok_growable_array *array, void *buffer, long capacity)
 {
 	array->data = buffer;
 	array->size = 0;
-	array->capacity_and_flags = capacity | 0x80000000;
+	array->capacity_and_flags = capacity | k_havok_array_unowned_flag;
 }
 
 // The constraint starts without bodies or points. The first eight words of solver_data are zero.
@@ -28,23 +41,33 @@ c_havok_default_contact_constraint::c_havok_default_contact_constraint()
 	body_b = 0;
 	body_a = 0;
 	priority = 0;
-	initialize_contact_array((s_havok_growable_array *)&ids, inline_ids, 8);
+	initialize_contact_array((s_havok_growable_array *)&ids, inline_ids, k_inline_contact_id_count);
 	points.data = 0;
 	points.size = 0;
-	points.capacity_and_flags = 0x80000000;
+	points.capacity_and_flags = k_havok_array_unowned_flag;
 	unsigned long *state = (unsigned long *)&solver_data;
-	for (long i = 0; i < 8; ++i) state[i] = 0;
-	state[8] = 0x3e88d677;
-	state[9] = 0x3f08d677;
-	state[10] = 0x3f4d41b3;
-	state[11] = 0x3f4d41b3;
-	initialize_contact_array((s_havok_growable_array *)&properties, inline_properties, 4);
+	for (long i = 0; i < k_cleared_solver_data_word_count; ++i)
+	{
+		state[i] = 0;
+	}
+	state[8] = k_initial_tangent_x_bits;
+	state[9] = k_initial_tangent_y_bits;
+	state[10] = k_initial_tangent_z_bits;
+	state[11] = k_initial_tangent_w_bits;
+	initialize_contact_array((s_havok_growable_array *)&properties, inline_properties, k_inline_contact_property_count);
 	// Only impulse and bias are cleared, one property at a time to match the original's code.
 	s_havok_contact_property *p = inline_properties;
-	p->impulse = 0; p->bias = 0; ++p;
-	p->impulse = 0; p->bias = 0; ++p;
-	p->impulse = 0; p->bias = 0; ++p;
-	p->impulse = 0; p->bias = 0;
+	p->impulse = 0;
+	p->bias = 0;
+	++p;
+	p->impulse = 0;
+	p->bias = 0;
+	++p;
+	p->impulse = 0;
+	p->bias = 0;
+	++p;
+	p->impulse = 0;
+	p->bias = 0;
 }
 
 // The compiler makes the deleting destructor and the adjustor for the interface at +8.
@@ -67,7 +90,10 @@ c_havok_contact_constraint_manager::c_havok_contact_constraint_manager(c_havok_w
 // @retail 0x3190a0
 c_havok_contact_constraint_manager::~c_havok_contact_constraint_manager()
 {
-	if (constraint.properties.size) world->havok_world_remove_constraint(&constraint);
+	if (constraint.properties.size)
+	{
+		world->havok_world_remove_constraint(&constraint);
+	}
 }
 
 // @retail 0x319190 deleting c_havok_contact_constraint_manager
@@ -77,7 +103,7 @@ c_havok_contact_constraint_manager::~c_havok_contact_constraint_manager()
 c_havok_contact_constraint_manager *c_havok_contact_constraint_factory::create(s_havok_contact_entity_body const *first,
 	s_havok_contact_entity_body const *second, void const *input)
 {
-	hkEntity *a = (hkEntity *)first->entity;
-	hkEntity *b = (hkEntity *)second->entity;
-	return new c_havok_contact_constraint_manager((c_havok_world_constraint_removal_view *)owner, a, b);
+	hkEntity *entity_a = (hkEntity *)first->entity;
+	hkEntity *entity_b = (hkEntity *)second->entity;
+	return new c_havok_contact_constraint_manager((c_havok_world_constraint_removal_view *)owner, entity_a, entity_b);
 }

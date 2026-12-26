@@ -24,9 +24,7 @@
 #include "new_hud_warning_icons.h"
 #include "multiplayer_score_tracking.h"
 #include "render_filters_and_visibility.h"
-
-/* The render mode in which the HUD is drawn. */
-enum { k_hud_render_mode = 24 };
+#include "render_modes_storage.h"
 
 /* the colors of the nine motion sensor blip types */
 extern color3f const g_motion_sensor_blip_color_table[9] =
@@ -49,10 +47,12 @@ struct s_screen_offset
 	short y;
 };
 
-extern s_screen_offset const g_new_hud_motion_sensor_offset_table[k_hud_layout_size_count] = { { 41, -42 }, { 31, -31 }, { 31, -31 } };
+extern s_screen_offset const g_new_hud_motion_sensor_offset_table[k_hud_layout_size_count] =
+	{ { 41, -42 }, { 31, -31 }, { 31, -31 } };
 
+/* The original puts no function in line from here on. */
 #pragma inline_depth(0)
-/* Written this way to match the original's code: nothing is expanded in place from here on. */
+
 // While textures or text are loading, the HUD draws the last fully loaded status for this player.
 // The current zoom step still determines whether to hide the motion sensor.
 // @retail 0x13954b standard
@@ -62,8 +62,9 @@ void new_hud_render_current_view(void)
 	{
 		long user_index = g_render_view_storage.view_context.local_user;
 		long player_index = player_get_index(user_index);
-		new_hud_set_opacity(user_index, game_engine_get_hud_opacity(user_index) * ((s_new_hud_globals *)g_new_hud_state)->opacity);
-		render_mode_begin_pass(k_hud_render_mode);
+		new_hud_set_opacity(user_index,
+			game_engine_get_hud_opacity(user_index) * ((s_new_hud_globals *)g_new_hud_state)->opacity);
+		render_mode_begin_pass(_render_mode_interface);
 		if (!game_engine_is_active() || game_engine_can_draw_hud(player_index))
 		{
 			s_hud_player_status status;
@@ -83,8 +84,10 @@ void new_hud_render_current_view(void)
 				point2f corner;
 				new_hud_get_anchor_position(_hud_anchor_bottom_left, &corner);
 				short origin[2];
-				origin[0] = (short)(long)((real)g_new_hud_motion_sensor_offset_table[layout_size].x + corner.x - (real)g_render_view_storage.camera.left);
-				origin[1] = (short)(long)((real)g_new_hud_motion_sensor_offset_table[layout_size].y + corner.y - (real)g_render_view_storage.camera.top);
+				origin[0] =
+					(short)(long)((real)g_new_hud_motion_sensor_offset_table[layout_size].x + corner.x - (real)g_render_view_storage.camera.left);
+				origin[1] =
+					(short)(long)((real)g_new_hud_motion_sensor_offset_table[layout_size].y + corner.y - (real)g_render_view_storage.camera.top);
 				if (user_index != NONE)
 					motion_sensor_render(user_index, origin);
 			}

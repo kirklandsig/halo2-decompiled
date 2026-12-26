@@ -7,14 +7,20 @@
 
 class c_simulation_view;
 
+/* the message of _network_message_type_view_establishment: the state of a view and its id */
+struct s_simulation_view_establishment
+{
+	long state;                     /* an e_simulation_view_state */
+	long id;
+};
+
 /* Takes a view off its network channel and out of the replication tables, and resets its state. */
 void __fastcall simulation_view_close_channel(c_simulation_view *view);
 
-/* Borrows 512 KiB for the join queue and 256 KiB for compression. */
+/* Fills the join queue of a view with the number of the next tick and the compressed game state. */
 bool __fastcall simulation_view_start_sending_state(c_simulation_view *view);
 
-/* State 5 sends ticks directly. Earlier states queue and try to send them if a join buffer exists, or drop
-   them otherwise. Failure to encode or queue a tick fails the view with reason 5. */
+// A synchronized view sends ticks directly. While joining, ticks need space in the join queue.
 void __fastcall simulation_view_send_update(c_simulation_view *view, void *block);
 
 #endif

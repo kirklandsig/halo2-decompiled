@@ -4,34 +4,36 @@
 #include <xtl.h>
 #include "timing_counters_and_fixups.h"
 
-__int64 timing_counter_peek(timing_counter *c);
+#define k_tsc_ticks_per_second 733333333
+
+__int64 timing_counter_peek(timing_counter *counter);
 
 static inline __int64 read_tsc(void)
 {
-	volatile __int64 t = 0;
+	volatile __int64 unused = 0;
 	__asm rdtsc
 }
 
 // Clears a counter and starts it.
 // @retail 0x223af0
-timing_counter *timing_counter_start(timing_counter *c)
+timing_counter *timing_counter_start(timing_counter *counter)
 {
-	((volatile timing_counter *)c)->total = 0;
-	c->start = read_tsc();
-	c->stopped = false;
-	return c;
+	((volatile timing_counter *)counter)->total = 0;
+	counter->start = read_tsc();
+	counter->stopped = false;
+	return counter;
 }
 
 // Lets a stopped counter run on and returns the ticks counted so far.
 // @retail 0x223b20
-__int64 timing_counter_resume(timing_counter *c)
+__int64 timing_counter_resume(timing_counter *counter)
 {
-	__int64 total = timing_counter_peek(c);
+	__int64 total = timing_counter_peek(counter);
 
-	if (c->stopped)
+	if (counter->stopped)
 	{
-		((volatile timing_counter *)c)->stopped = false;
-		c->start = read_tsc();
+		((volatile timing_counter *)counter)->stopped = false;
+		counter->start = read_tsc();
 	}
 	return total;
 }
@@ -42,17 +44,18 @@ extern "C" void _ReadWriteBarrier(void);
 
 // Stops a counter and returns its total in ticks. A run that would come out negative counts as 0.
 // @retail 0x223b60
-__int64 timing_counter_stop(timing_counter *c)
+__int64 timing_counter_stop(timing_counter *counter)
 {
-	if (!c->stopped)
+	if (!counter->stopped)
 	{
 		_ReadWriteBarrier();
-		__int64 delta = read_tsc() - c->start;
-		if (delta < 0) delta = 0;
-		c->total += delta;
-		c->stopped = true;
+		__int64 delta = read_tsc() - counter->start;
+		if (delta < 0)
+			delta = 0;
+		counter->total += delta;
+		counter->stopped = true;
 	}
-	return c->total;
+	return counter->total;
 }
 #pragma function(_ReadWriteBarrier)
 
@@ -60,21 +63,22 @@ __int64 timing_counter_stop(timing_counter *c)
 // @retail 0x223bb0
 double timing_ticks_to_seconds(__int64 ticks)
 {
-	const __int64 frequency = 733333333;
-	__int64 q = ticks / frequency;
-	__int64 r = ticks - q * frequency;
-	return (double)r / (double)frequency + (double)q;
+	const __int64 frequency = k_tsc_ticks_per_second;
+	__int64 whole_seconds = ticks / frequency;
+	__int64 remaining_ticks = ticks - whole_seconds * frequency;
+	return (double)remaining_ticks / (double)frequency + (double)whole_seconds;
 }
 
 // Returns the ticks counted so far without stopping the counter.
 // @retail 0x223c20
-__int64 timing_counter_peek(timing_counter *c)
+__int64 timing_counter_peek(timing_counter *counter)
 {
-	__int64 total = c->total;
-	if (!c->stopped)
+	__int64 total = counter->total;
+	if (!counter->stopped)
 	{
-		__int64 delta = read_tsc() - c->start;
-		if (delta < 0) delta = 0;
+		__int64 delta = read_tsc() - counter->start;
+		if (delta < 0)
+			delta = 0;
 		total += delta;
 	}
 	return total;

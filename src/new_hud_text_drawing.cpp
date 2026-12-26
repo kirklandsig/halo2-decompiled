@@ -31,11 +31,12 @@ public:
 
 // Draws a text widget at its anchor, moved by the offset for the layout size and by the widget's functions.
 // @retail 0x22aa16 standard
-void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data, byte const *widget_data, real const *input_values)
+void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data, byte const *widget_data,
+	real const *input_values)
 {
 	s_hud_player_status const *status = (s_hud_player_status const *)status_data;
 	s_text_widget const *widget = (s_text_widget const *)widget_data;
-	/* Written this way to match the original's code. */
+	/* The original keeps these on the stack; taking the address does that here. */
 	(void)&user_index; (void)&status; (void)&widget; (void)&input_values;
 	if (widget->text && widget->shader_tag_index != NONE)
 	{
@@ -45,7 +46,8 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 		text[0] = 0;
 		new_hud_prepare_widget_text(widget, status,
 			(color4f const *)input_values, text, &font);
-		text_set_style(font, NONE, _text_justification_left, 0, g_color_argb_white, (color4f const *)g_color_argb_black);
+		text_set_style(font, NONE, _text_justification_left, 0, g_color_argb_white,
+			(color4f const *)g_color_argb_black);
 		if (text_string_is_ready(text, g_text_draw_state.font))
 		{
 			long layout_size = new_hud_get_layout_size(widget->anchor);

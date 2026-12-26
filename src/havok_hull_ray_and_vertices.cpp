@@ -3,6 +3,15 @@
 // from blocks of four into individual vectors.
 #include "convex_hull_shape.h"
 
+#define k_havok_hull_vertex_block_size 4
+
+enum
+{
+	k_shuffle_yyyy = 0x55,
+	k_shuffle_zzzz = 0xaa,
+	k_shuffle_wwww = 0xff
+};
+
 struct s_havok_hull_ray
 {
 	__m128 from;
@@ -18,9 +27,9 @@ struct s_havok_hull_ray_hit
 
 struct s_havok_hull_vertex_group
 {
-	float x[4];
-	float y[4];
-	float z[4];
+	float x[k_havok_hull_vertex_block_size];
+	float y[k_havok_hull_vertex_block_size];
+	float z[k_havok_hull_vertex_block_size];
 };
 
 class c_havok_hull_geometry_view
@@ -44,7 +53,7 @@ inline float havok_hull_plane_distance(__m128 const &plane, __m128 const &offset
 {
 	__m128 const product = _mm_mul_ps(plane, point);
 	float result;
-	_mm_store_ss(&result, _mm_add_ps(_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product), _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), offset)));
+	_mm_store_ss(&result, _mm_add_ps(_mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_yyyy), product), _mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_zzzz), offset)));
 	return result;
 }
 
@@ -59,7 +68,7 @@ c_havok_hull_ray_result c_havok_hull_geometry_view::havok_hull_cast_ray(s_havok_
 	for (int index = planes_used - 1; index >= 0; index--)
 	{
 		__m128 const plane = planes[index];
-		__m128 const offset = _mm_shuffle_ps(plane, plane, 0xff);
+		__m128 const offset = _mm_shuffle_ps(plane, plane, k_shuffle_wwww);
 		float const from_distance = havok_hull_plane_distance(plane, offset, ray->from);
 		float const to_distance = havok_hull_plane_distance(plane, offset, ray->to);
 		if (from_distance >= 0.0f)
@@ -98,7 +107,7 @@ c_havok_hull_ray_result c_havok_hull_geometry_view::havok_hull_cast_ray(s_havok_
 	}
 	hit->normal = normal;
 	hit->fraction = enter;
-	hit->key = -1;
+	hit->key = NONE;
 	return true;
 }
 
@@ -129,7 +138,7 @@ __m128 *c_havok_hull_geometry_view::havok_hull_get_vertices(__m128 *out) const
 	s_havok_expanded_hull_vertex *next = (s_havok_expanded_hull_vertex *)out;
 	__m128 vertex;
 	int index = vertex_count - 1;
-	for (; index >= 3; index -= 4)
+	for (; index >= k_havok_hull_vertex_block_size - 1; index -= k_havok_hull_vertex_block_size)
 	{
 		havok_hull_set_vertex(vertex, block->x[0], block->y[0], block->z[0], radius);
 		(next++)->copy(vertex);

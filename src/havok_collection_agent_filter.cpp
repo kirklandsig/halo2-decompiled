@@ -3,6 +3,8 @@
 // with the collision filter.
 #include "havok_collection_agent.h"
 
+#define k_havok_array_capacity_mask 0x7fffffff
+
 // A child that still passes the filter receives the update through refresh.
 class c_havok_refreshable_child_agent
 {
@@ -19,7 +21,7 @@ public:
 
 static __forceinline void havok_collection_agent_append_child(s_havok_keyed_agent_array &children)
 {
-	if (children.size == (children.capacity_and_flags & 0x7fffffff))
+	if (children.size == (children.capacity_and_flags & k_havok_array_capacity_mask))
 	{
 		havok_array_double_capacity(&children, sizeof(s_havok_keyed_child_agent));
 	}
@@ -39,34 +41,34 @@ void c_havok_collection_agent::havok_collection_agent_update_filter(s_havok_list
 	c_havok_keyed_shape_collection const *shape = (c_havok_keyed_shape_collection const *)description->shape;
 	long count = shape->child_count();
 	long key = shape->first_key();
-	for (long n = 0; n < count; n++)
+	for (long child_index = 0; child_index < count; child_index++)
 	{
 		child.shape = (long)shape->child(key, &buffer);
 		child.key = key;
-		long found = index_of_key(key);
+		long existing_index = index_of_key(key);
 		if (context->filter->accept(context, other, description, (c_havok_indexed_shape_list const *)shape, key).value)
 		{
-			if (found == -1)
+			if (existing_index == NONE)
 			{
 				havok_collection_agent_append_child(children);
 				children.last_slot().key = key;
 				long manager = contact_manager;
 				s_havok_list_agent_dispatcher *table = context->dispatcher;
-				long first = ((c_havok_child_dispatch_shape *)child.shape)->type();
-				long second = (*other)->type();
-				s_havok_list_agent_factory handler = table->handlers[first][second];
+				long child_shape_type = ((c_havok_child_dispatch_shape *)child.shape)->type();
+				long other_shape_type = (*other)->type();
+				s_havok_list_agent_factory handler = table->handlers[child_shape_type][other_shape_type];
 				children.last_slot().child = handler(&child, other, context, manager);
 			}
 			else
 			{
-				((c_havok_refreshable_child_agent *)children.data[found].child)->refresh(&child, other, context);
+				((c_havok_refreshable_child_agent *)children.data[existing_index].child)->refresh(&child, other, context);
 			}
 		}
-		else if (found != -1)
+		else if (existing_index != NONE)
 		{
-			((c_havok_refreshable_child_agent *)children.data[found].child)->release();
+			((c_havok_refreshable_child_agent *)children.data[existing_index].child)->release();
 			children.size--;
-			children.data[found] = children.data[children.size];
+			children.data[existing_index] = children.data[children.size];
 		}
 		key = shape->next_key(key);
 	}

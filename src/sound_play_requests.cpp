@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Starts sounds: at a place in the world, on a node or marker of an object, or without a place. Each function
-   fills in a request, which sound_play_request turns into the state that the sound system starts from. */
+/* A sound can stay at a world position, follow an object or play without a position.
+   sound_play_request turns each request into the initial playback state. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -10,52 +10,36 @@
 #include "sound_sources.h"
 #include "sound_records.h"
 #include "object_markers.h"
+#include "object_datum.h"
+#include "items.h"
+#include "weapons.h"
+#include "sound_permutation_choice.h"
 #include "local_cameras.h"
 #include <math.h>
-
 #include "sound_play_requests.h"
-#include "object_looping_sound_playback.h"
-#include "sound_permutations.h"
-#include "object_dispatch.h"
 #include "sound_source_callbacks.h"
 #include "vector3d_compression.h"
 #include "sound_class_definitions.h"
 #include "sound_playback_lookup.h"
-#include "looping_sound_tag_control.h"
 #include "game_event_sounds.h"
 #include "camera_modes.h"
 #include "sound_definition_bounds.h"
+#include "sound_permutation_timing.h"
 #include "render_light_setup.h"
 
-struct s_sound_tag_flags
+enum
 {
-	byte flags;
+	k_ticks_past_sound_end = 10
 };
 
-/* An object that makes a sound. For a weapon, bit 0 of item_flags means that the unit unit_index holds it. */
-struct s_source_object
-{
-	byte unknown00[0x12c];
-	byte item_flags;
-	byte unknown12d[0x154 - 0x12d];
-	long unit_index;
-};
+#define k_seconds_per_millisecond 0.001f
+#define k_listener_center_tolerance 0.01f
 
-struct s_source_object_header
-{
-	byte unknown00[3];
-	byte type;
-	byte unknown04[4];
-	s_source_object *object;
-};
-
-/* A sound marker (s_sound_marker) as it is built here. With bit 1 of flags the sound goes to the left and
-   right channels at left_gain and right_gain, decibels as the bits of a real, instead of being placed in
-   space. */
+/* A sound marker (s_sound_marker) as it is built here. The gains are in decibels, as the bits of a real. */
 struct s_sound_source_description
 {
 	char node_index;
-	byte flags;
+	byte flags;	/* e_sound_marker_flag */
 	byte unknown02[2];
 	point3f position;
 	vector3f direction;
@@ -64,18 +48,25 @@ struct s_sound_source_description
 	long holder_index;
 };
 
-static inline s_source_object_header *source_object_header(long object_index)
+CHECK_SIZE(s_sound_source_description, sizeof(s_sound_marker));
+CHECK_OFFSET(s_sound_source_description, holder_index, 0x24);
+
+static inline s_object_header_datum *source_object_header(long object_index)
 {
-	return (s_source_object_header *)g_object_headers->data + (object_index & 0xffff);
+	return (s_object_header_datum *)g_object_headers->data + (object_index & 0xffff);
 }
 
-// Tells whether the object is a weapon and the sound's flag 0x40 ties the sound to the unit that holds it.
+// Tells whether the object is a weapon whose sound counts as made by the unit that holds it.
 // @retail 0x189010
 bool sound_source_is_weapon_linked(long tag_index, long object_index)
 {
 	bool result = false;
 
-	if (tag_index != NONE && (((s_sound_tag_flags *)g_tag_instances[tag_index & 0xffff].bytes)->flags & 0x40) && object_index != NONE)
+	// Only the low byte of the flags is read, to match the original's code.
+	if (tag_index != NONE &&
+		(*(byte *)&((s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes)->flags &
+		_sound_definition_follows_holder_flag) &&
+		object_index != NONE)
 	{
 		if ((1 << source_object_header(object_index)->type) & k_object_weapon_flag)
 		{
@@ -88,7 +79,8 @@ bool sound_source_is_weapon_linked(long tag_index, long object_index)
 // Sets the marker's node (NONE selects the first), node-relative position and direction.
 // Only a weapon with a linked sound and a holder supplies a holder_index. Otherwise it is NONE.
 // @retail 0x1892a0
-void sound_marker_initialize(short node_index, point3f const *position, vector3f const *direction, long tag_index, long object_index, s_sound_source_description *description)
+void sound_marker_initialize(short node_index, point3f const *position, vector3f const *direction,
+	long tag_index, long object_index, s_sound_source_description *description)
 {
 	description->position = *position;
 	description->direction = *direction;
@@ -104,61 +96,35 @@ void sound_marker_initialize(short node_index, point3f const *position, vector3f
 
 	if (object_index != NONE && sound_source_is_weapon_linked(tag_index, object_index))
 	{
-		s_source_object_header *header = source_object_header(object_index);
+		s_object_header_datum *header = source_object_header(object_index);
 		if ((1 << header->type) & k_object_weapon_flag)
 		{
-			s_source_object *object = header->object;
-			if (object->item_flags & 1)
+			s_weapon_firing_view *weapon = (s_weapon_firing_view *)header->object;
+			if (weapon->item_flags & k_item_carried)
 			{
-				long value154 = object->unit_index;
-				if (value154 != NONE)
+				long unit_index = weapon->unit_index;
+				if (unit_index != NONE)
 				{
-					description->holder_index = value154;
+					description->holder_index = unit_index;
 				}
 			}
 		}
 	}
 }
 
-/* The flags of a sound class. */
+// The short view keeps this a 16-bit load. The full class also loads the next flag word.
 struct s_sound_class_play_flags
 {
 	byte unknown00[8];
-	word flag0 : 1;
+	word unknown08_0 : 1;
 	word shares_object_voice : 1;
 	word extends_ambience_timers : 1;
-	word flag3 : 1;
-	word flag4 : 1;
-	word flag5 : 1;
-	word flag6 : 1;
-	word flag7 : 1;
-	word flag8 : 1;
-	word flag9 : 1;
-	word flag10 : 1;
-	word flag11 : 1;
-	word flag12 : 1;
-	word flag13 : 1;
-	word flag14 : 1;
-	word flag15 : 1;
-	word unknown0a : 7;
-	word adds_nonspatial_output : 1;
-	word : 8;
+	word unknown08_3 : 13;
 };
-
-/* A sound's definition; duration is in milliseconds. */
-struct s_sound_play_tag
-{
-	word flags;
-	char sound_class_index;
-	byte unknown03[0x10 - 3];
-	long duration;
-};
-
-struct s_unknown_5c;
 
 // Starts a sound and returns its index or NONE. A complete variant selects a pitch range and permutation.
 // Classes with both shares_object_voice and extends_ambience_timers can extend latest_sound_end_time
-// to ten ticks past the expected end. Forced audibility or nonspatial output also extends ducking_end_time.
+// to a little past the expected end. Forced audibility or nonspatial output also extends ducking_end_time.
 // @retail 0x189fe0
 long sound_play_request(s_sound_request const *request, long tag_index)
 {
@@ -166,14 +132,20 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 
 	if (tag_index != NONE)
 	{
-		s_sound_play_tag *sound = (s_sound_play_tag *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 		s_sound_source_callbacks const *source = request->source;
 		s_sound_play_state state;
-		long sound_flags = request->location.audible ? 3 : 1;
-		state.flags = 5;
-		source ? (state.flags |= 0x20) : (state.flags &= ~0x20);
-		request->object_index != NONE ? (state.flags |= 8) : (state.flags &= ~8);
-		request->platform_playback != NONE ? (state.flags |= 0x100) : (state.flags &= ~0x100);
+
+		// Tell playback which optional fields it can read from this request.
+		long sound_flags = request->location.spatialization ?
+			_sound_flag_common | _sound_flag_positional : _sound_flag_common;
+		state.flags = k_sound_play_state_common_flags;
+		source ? (state.flags |= _sound_play_state_has_source_flag) :
+			(state.flags &= ~_sound_play_state_has_source_flag);
+		request->object_index != NONE ? (state.flags |= _sound_play_state_has_object_flag) :
+			(state.flags &= ~_sound_play_state_has_object_flag);
+		request->platform_playback != NONE ? (state.flags |= _sound_play_state_has_platform_playback_flag) :
+			(state.flags &= ~_sound_play_state_has_platform_playback_flag);
 		// This writes the padding after sound_flags too. Written this way to match the original's code.
 		*(long *)&state.sound_flags = sound_flags;
 		state.location = request->location;
@@ -181,9 +153,11 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 		state.source = source;
 		state.platform_playback = request->platform_playback;
 
-		if (TEST_FIELD_BIT(((s_sound_class_play_flags *)sound_class_by_index(sound->sound_class_index))->adds_nonspatial_output) && !(sound->flags & 0x100))
+		// A class can send a second copy of a positioned sound to the nonspatial output.
+		if (TEST_FIELD_BIT(sound_class_by_index(sound->sound_class_index)->adds_nonspatial_output) &&
+			!(sound->flags & _sound_definition_ignores_class_output_flag))
 		{
-			state.location.flags |= 0x800;
+			state.location.flags |= 1 << (long)_sound_location_adds_nonspatial_output_bit;
 		}
 
 		if (request->marker)
@@ -196,26 +170,38 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 			state.source_data_size = 0;
 		}
 
-		char const *variant = request->variant;
-		if (variant && variant[1] != NONE && variant[0] != NONE)
+		// An incomplete choice leaves both indices to the sound system.
+		s_sound_permutation_choice const *variant = (s_sound_permutation_choice const *)request->variant;
+		if (variant && variant->permutation_index != NONE && variant->pitch_range_index != NONE)
 		{
-			state.flags |= 0x400;
-			state.pitch_range_index = request->variant[0];
-			state.permutation_index = request->variant[1];
+			state.flags |= _sound_play_state_has_permutation_flag;
+			// Keep the reads through the request after testing the local pointer.
+			state.pitch_range_index = ((s_sound_permutation_choice const *)request->variant)->pitch_range_index;
+			state.permutation_index = ((s_sound_permutation_choice const *)request->variant)->permutation_index;
 		}
 
+		// Extend the timers only after playback starts.
 		result = sound_play_with_effect(&state, tag_index);
 		if (result != NONE)
 		{
-			s_sound_class_play_flags *sound_class = (s_sound_class_play_flags *)sound_class_by_index(sound->sound_class_index);
-			if (TEST_FIELD_BIT(sound_class->shares_object_voice) && TEST_FIELD_BIT(sound_class->extends_ambience_timers))
+			s_sound_class_play_flags *sound_class =
+				(s_sound_class_play_flags *)sound_class_by_index(sound->sound_class_index);
+			if (TEST_FIELD_BIT(sound_class->shares_object_voice) &&
+				TEST_FIELD_BIT(sound_class->extends_ambience_timers))
 			{
-				long end_time = g_game_time_globals->game_time + real_to_long((real)g_game_time_globals->ticks_per_second * ((real)sound->duration * 0.001f)) + 10;
+				long end_time = g_game_time_globals->game_time +
+					real_to_long((real)g_game_time_globals->ticks_per_second *
+						((real)sound->duration * k_seconds_per_millisecond)) + k_ticks_past_sound_end;
 
-				g_object_looping_sound_globals->latest_sound_end_time = end_time > g_object_looping_sound_globals->latest_sound_end_time ? end_time : g_object_looping_sound_globals->latest_sound_end_time;
-				if (TEST_FIELD_BIT(state.location.forces_effect_audibility) || TEST_FIELD_BIT(state.location.adds_nonspatial_output) || !state.location.audible)
+				g_object_looping_sound_globals->latest_sound_end_time =
+					end_time > g_object_looping_sound_globals->latest_sound_end_time ?
+					end_time : g_object_looping_sound_globals->latest_sound_end_time;
+				if (TEST_FIELD_BIT(state.location.forces_effect_audibility) ||
+					TEST_FIELD_BIT(state.location.adds_nonspatial_output) || !state.location.spatialization)
 				{
-					g_object_looping_sound_globals->ducking_end_time = end_time > g_object_looping_sound_globals->ducking_end_time ? end_time : g_object_looping_sound_globals->ducking_end_time;
+					g_object_looping_sound_globals->ducking_end_time =
+						end_time > g_object_looping_sound_globals->ducking_end_time ?
+						end_time : g_object_looping_sound_globals->ducking_end_time;
 				}
 			}
 		}
@@ -229,12 +215,12 @@ long sound_play_at_position(s_sound_position const *position, real scale, long t
 {
 	s_sound_request request;
 
-	request.location.distance_mode = 0;
+	request.location.distance_mode = _sound_distance_from_point;
 	request.location.flags = 0;
 	request.location.spatial = *position;
 	request.location.scale = scale;
-	request.location.audible = 1;
-	request.location.requested_audible = 1;
+	request.location.spatialization = _sound_spatialization_in_world;
+	request.location.requested_spatialization = _sound_spatialization_in_world;
 	request.location.gain = 0;
 	request.object_index = NONE;
 	request.platform_playback = NONE;
@@ -244,8 +230,7 @@ long sound_play_at_position(s_sound_position const *position, real scale, long t
 	return sound_play_request(&request, tag_index);
 }
 
-/* A sound to play. label is the name of its platform playback settings, and variant, which may be NULL, its
-   pitch range and permutation. */
+// The label selects platform playback settings. Only the node and marker paths use the optional variant.
 struct s_sound_label_play
 {
 	long label;
@@ -261,12 +246,12 @@ long sound_play_position_with_label(s_sound_position const *position, s_sound_la
 {
 	s_sound_request request;
 
-	request.location.distance_mode = 0;
+	request.location.distance_mode = _sound_distance_from_point;
 	request.location.flags = 0;
 	request.location.spatial = *position;
 	request.location.scale = play->scale;
-	request.location.audible = 1;
-	request.location.requested_audible = 1;
+	request.location.spatialization = _sound_spatialization_in_world;
+	request.location.requested_spatialization = _sound_spatialization_in_world;
 	request.location.gain = 0;
 	request.object_index = NONE;
 	request.platform_playback = sound_platform_playback_from_label(play->label);
@@ -282,10 +267,10 @@ long sound_play_nonspatial(real scale, long tag_index)
 {
 	s_sound_request request;
 
-	request.location.distance_mode = 0;
+	request.location.distance_mode = _sound_distance_from_point;
 	request.location.flags = 0;
-	request.location.audible = 0;
-	request.location.requested_audible = 0;
+	request.location.spatialization = _sound_spatialization_none;
+	request.location.requested_spatialization = _sound_spatialization_none;
 	request.location.gain = 0;
 	request.marker = NULL;
 	request.source = NULL;
@@ -298,7 +283,10 @@ long sound_play_nonspatial(real scale, long tag_index)
 	return sound_play_request(&request, requested_tag_index);
 }
 
-extern s_sound_source_callbacks const g_sound_source_event_callback_table = { NULL, NULL, NULL, NULL, game_event_sound_on_stop, NULL, NULL, NULL };
+extern s_sound_source_callbacks const g_sound_source_event_callback_table =
+{
+	NULL, NULL, NULL, NULL, game_event_sound_on_stop, NULL, NULL, NULL
+};
 
 // Plays a sound of the game event queue. When it stops, game_event_sound_on_stop lets the next one start.
 // @retail 0x189710
@@ -306,10 +294,10 @@ long sound_play_queued_event(real scale, long tag_index)
 {
 	s_sound_request request;
 
-	request.location.distance_mode = 0;
+	request.location.distance_mode = _sound_distance_from_point;
 	request.location.flags = 0;
-	request.location.audible = 0;
-	request.location.requested_audible = 0;
+	request.location.spatialization = _sound_spatialization_none;
+	request.location.requested_spatialization = _sound_spatialization_none;
 	request.location.gain = 0;
 	request.marker = NULL;
 	request.variant = NULL;
@@ -328,10 +316,10 @@ long sound_play_nonspatial_with_label(s_sound_label_play const *play)
 {
 	s_sound_request request;
 
-	request.location.distance_mode = 0;
+	request.location.distance_mode = _sound_distance_from_point;
 	request.location.flags = 0;
-	request.location.audible = 0;
-	request.location.requested_audible = 0;
+	request.location.spatialization = _sound_spatialization_none;
+	request.location.requested_spatialization = _sound_spatialization_none;
 	request.location.scale = play->scale;
 	request.location.gain = 0;
 	request.object_index = NONE;
@@ -343,19 +331,21 @@ long sound_play_nonspatial_with_label(s_sound_label_play const *play)
 }
 
 // The source must supply an initial location or the request returns NONE. In first-person or following
-// view, world positioning (audible 1) switches to nonspatial playback (0) for the local player's unit
+// view, a sound in the world switches to playback without a position for the local player's unit
 // and any object above or below it in the attachment hierarchy.
 // @retail 0x189340
-long sound_play_from_object(long object_index, long tag_index, long audible, s_sound_marker const *marker, s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant)
+long sound_play_from_object(long object_index, long tag_index, long spatialization, s_sound_marker const *marker,
+	s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant)
 {
 	s_sound_request request;
 
+	// Keep both flag clears around the spatialization call for the original compiler.
 	request.location.flags = 0;
-	char local_audible = (char)audible;
-	sound_adjust_local_player_spatialization(object_index, &local_audible, NULL);
-	request.location.audible = local_audible;
-	request.location.requested_audible = local_audible;
-	request.location.distance_mode = 0;
+	char local_spatialization = (char)spatialization;
+	sound_adjust_local_player_spatialization(object_index, &local_spatialization, NULL);
+	request.location.spatialization = local_spatialization;
+	request.location.requested_spatialization = local_spatialization;
+	request.location.distance_mode = _sound_distance_from_point;
 	request.location.flags = 0;
 	request.location.gain = 0;
 	request.location.spatial.location.leaf_index = NONE;
@@ -375,12 +365,18 @@ long sound_play_from_object(long object_index, long tag_index, long audible, s_s
 	return NONE;
 }
 
-/* The gains of the left and right channel for a sound in front of, beside and behind the camera. */
+/* Each pair gives the channel gains in decibels, stored as real bits. */
+struct s_sound_stereo_gains
+{
+	long left;
+	long right;
+};
+
 struct s_sound_globals_side_view
 {
-	long front[2];
-	long side[2];
-	long back[2];
+	s_sound_stereo_gains on_left;
+	s_sound_stereo_gains centered;
+	s_sound_stereo_gains on_right;
 };
 
 struct s_tag_header_alt_sound_view
@@ -396,17 +392,8 @@ struct s_tag_header_globals_sound_view
 	s_tag_header_alt_sound_view *header_alt;
 };
 
-struct s_local_camera_view
-{
-	byte unknown00[0x18];
-	vector3f forward;
-	byte unknown24[0x30 - 0x24];
-	point3f position;
-};
-
-// For a local player's object in an active first-person or following view, uses nonspatial sound
-// unless flag 0x4 forces world positioning. The sound globals, if present, give front, side and rear
-// gains. Side means within 0.01 world units of the plane through the camera normal to its view.
+// An active first-person or follow camera can play the local unit's sound without a world position.
+// The signed distance along the listener's left axis selects a pair of stereo gains.
 // @retail 0x189400
 long sound_play_relative_to_camera(s_sound_position const *position, long object_index, long tag_index, real scale)
 {
@@ -415,13 +402,14 @@ long sound_play_relative_to_camera(s_sound_position const *position, long object
 
 	if (object_index != NONE)
 	{
-		char audible = 1;
-		if (!(((s_sound_play_tag *)g_tag_instances[tag_index & 0xffff].bytes)->flags & 4))
+		char spatialization = _sound_spatialization_in_world;
+		if (!(((s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes)->flags &
+			_sound_definition_stays_positioned_flag))
 		{
-			sound_adjust_local_player_spatialization(object_index, &audible, &local_player_index);
+			sound_adjust_local_player_spatialization(object_index, &spatialization, &local_player_index);
 		}
 
-		play_at_position = audible == 1;
+		play_at_position = spatialization == _sound_spatialization_in_world;
 		if (!play_at_position && local_player_index != NONE)
 			play_at_position = !local_camera_get(local_player_index)->active;
 	}
@@ -429,48 +417,52 @@ long sound_play_relative_to_camera(s_sound_position const *position, long object
 	if (play_at_position)
 		return sound_play_at_position(position, scale, tag_index);
 
+	// The directional callback reads the gains from the marker.
 	s_sound_source_description description;
 
 	description.flags = 0;
-	sound_marker_initialize(NONE, g_real_math_origin3d, (vector3f *)g_real_math_forward3d, tag_index, object_index, &description);
+	sound_marker_initialize(NONE, g_real_math_origin3d, (vector3f *)g_real_math_forward3d,
+		tag_index, object_index, &description);
 
 	s_tag_header_globals_sound_view *globals = (s_tag_header_globals_sound_view *)g_globals_tag;
 	s_tag_header_alt_sound_view *header = globals->header ? globals->header_alt : NULL;
 	long sound_globals_tag_index = header->sound_globals_tag_index;
 	if (sound_globals_tag_index != NONE)
 	{
-		s_sound_globals_side_view *sides = (s_sound_globals_side_view *)g_tag_instances[sound_globals_tag_index & 0xffff].bytes;
-		s_local_camera_view *camera = (s_local_camera_view *)local_camera_get(local_player_index);
+		s_sound_globals_side_view *sides =
+			(s_sound_globals_side_view *)g_tag_instances[sound_globals_tag_index & 0xffff].bytes;
+		s_local_camera *camera = local_camera_get(local_player_index);
 		plane3f plane;
 
-		plane.n = camera->forward;
+		plane.n = camera->left;
 		plane.d = dot3f((vector3f const *)&camera->position, &plane.n);
 		real distance = plane_distance_to_point(&plane, &position->position);
 
-		if ((real)fabs(distance) <= 0.01f)
+		if ((real)fabs(distance) <= k_listener_center_tolerance)
 		{
-			description.left_gain = sides->side[0];
-			description.right_gain = sides->side[1];
+			description.left_gain = sides->centered.left;
+			description.right_gain = sides->centered.right;
 		}
 		else if (distance > 0.0f)
 		{
-			description.left_gain = sides->front[0];
-			description.right_gain = sides->front[1];
+			description.left_gain = sides->on_left.left;
+			description.right_gain = sides->on_left.right;
 		}
 		else
 		{
-			description.left_gain = sides->back[0];
-			description.right_gain = sides->back[1];
+			description.left_gain = sides->on_right.left;
+			description.right_gain = sides->on_right.right;
 		}
-		description.flags |= 2;
+		description.flags |= (long)_sound_marker_own_gains_flag;
 	}
-	return sound_play_from_object(object_index, tag_index, 0, (s_sound_marker *)&description, &g_sound_source_directional_callback_table, scale, NONE, NULL);
+	return sound_play_from_object(object_index, tag_index, _sound_spatialization_none,
+		(s_sound_marker *)&description, &g_sound_source_directional_callback_table, scale, NONE, NULL);
 }
 
-// Plays a sound that follows a node of an object. value is the node, where NONE means the first, and
-// position and direction are relative to it.
+// Position and direction follow the selected node. NONE selects the first node.
 // @retail 0x189060
-long sound_play_on_node(long object_index, short node_index, point3f const *position, vector3f const *direction, real scale, long tag_index)
+long sound_play_on_node(long object_index, short node_index, point3f const *position,
+	vector3f const *direction, real scale, long tag_index)
 {
 	// Written this way to match the original's code.
 	short const *node_reference = &node_index;
@@ -478,29 +470,32 @@ long sound_play_on_node(long object_index, short node_index, point3f const *posi
 
 	description.flags = 0;
 	sound_marker_initialize(*node_reference, position, direction, tag_index, object_index, &description);
-	return sound_play_from_object(object_index, tag_index, 1, (s_sound_marker *)&description, sound_source_is_weapon_linked(tag_index, object_index) ? &g_sound_source_weapon_callback_table : &g_sound_source_object_callback_table, scale, NONE, NULL);
+	return sound_play_from_object(object_index, tag_index, _sound_spatialization_in_world,
+		(s_sound_marker *)&description, sound_source_is_weapon_linked(tag_index, object_index) ?
+			&g_sound_source_weapon_callback_table : &g_sound_source_object_callback_table, scale, NONE, NULL);
 }
 
 // The same as sound_play_on_node, with the variant and the platform playback settings of play.
 // @retail 0x1890c0
-long sound_play_node_with_label(s_sound_label_play const *play, long object_index, short node_index, point3f const *position, vector3f const *direction)
+long sound_play_node_with_label(s_sound_label_play const *play, long object_index, short node_index, point3f const *position,
+	vector3f const *direction)
 {
 	long result = NONE;
 	s_sound_source_description description;
 	s_sound_request request;
-	char audible;
+	char spatialization;
 
 	description.flags = 0;
-	audible = 1;
-	sound_adjust_local_player_spatialization(object_index, &audible, NULL);
+	spatialization = _sound_spatialization_in_world;
+	sound_adjust_local_player_spatialization(object_index, &spatialization, NULL);
 	sound_marker_initialize(node_index, position, direction, play->tag_index, object_index, &description);
-	request.location.audible = audible;
-	request.location.requested_audible = audible;
+	request.location.spatialization = spatialization;
+	request.location.requested_spatialization = spatialization;
 	request.location.spatial.location.leaf_index = NONE;
 	request.location.spatial.location.cluster_index = NONE;
 	request.location.spatial.location.bsp_index = g_scenario_loaded_structure;
 	request.variant = play->variant;
-	request.location.distance_mode = 0;
+	request.location.distance_mode = _sound_distance_from_point;
 	request.location.flags = 0;
 	request.location.gain = 0;
 	request.location.scale = play->scale;
@@ -510,7 +505,8 @@ long sound_play_node_with_label(s_sound_label_play const *play, long object_inde
 		request.object_index = object_index;
 		request.marker = (s_sound_marker *)&description;
 		request.platform_playback = sound_platform_playback_from_label(play->label);
-		request.source = sound_source_is_weapon_linked(play->tag_index, object_index) ? &g_sound_source_weapon_callback_table : &g_sound_source_object_callback_table;
+		request.source = sound_source_is_weapon_linked(play->tag_index, object_index) ?
+			&g_sound_source_weapon_callback_table : &g_sound_source_object_callback_table;
 		result = sound_play_request(&request, play->tag_index);
 	}
 	return result;
@@ -523,7 +519,8 @@ long sound_play_on_marker(long object_index, long marker_name, s_sound_label_pla
 	s_object_marker marker;
 
 	object_find_markers(object_index, marker_name, &marker, 1, false);
-	return sound_play_node_with_label(play, object_index, marker.node_index, &marker.node_matrix.position, &marker.node_matrix.forward);
+	return sound_play_node_with_label(play, object_index, marker.node_index,
+		&marker.node_matrix.position, &marker.node_matrix.forward);
 }
 
 // Plays a sound where a marker of an object is now; it does not follow the marker. Of play only the sound
@@ -546,12 +543,14 @@ long sound_play_at_marker_position(long object_index, s_sound_label_play const *
 #pragma inline_depth(0)
 /* Requests a flyby when the closest approach to an active camera falls within the audible radius
    and on this tick's path, including its start but excluding its end. In first-person and following
-   views, unit_index identifies the firing player so the player's own shots can be skipped. */
+   views, skip the local player's own shots. */
 // @retail 0x1897c0
-bool sound_play_projectile_flyby(long local_player_index, long firing_player_index, long tag_index, s_location const *location, point3f const *origin, vector3f const *direction)
+bool sound_play_projectile_flyby(long local_player_index, long firing_player_index, long tag_index,
+	s_location const *location, point3f const *origin, vector3f const *direction)
 {
-	bool is_started = false;
+	bool requested = false;
 	{
+		// Keep the camera lookup here while inlining is disabled.
 		s_local_camera *camera = &((s_local_cameras *)g_sound_system_globals)->cameras[local_player_index];
 
 		if (!camera->active)
@@ -559,7 +558,8 @@ bool sound_play_projectile_flyby(long local_player_index, long firing_player_ind
 			goto done;
 		}
 
-		if ((1 << camera_get_view_type(local_player_index)) & 3)
+		// Skip the firing player's own shot in views tied to their unit.
+		if ((1 << camera_get_view_type(local_player_index)) & k_camera_own_unit_view_mask)
 		{
 			long local_player_datum_index = NONE;
 			if (local_player_index != NONE)
@@ -570,6 +570,7 @@ bool sound_play_projectile_flyby(long local_player_index, long firing_player_ind
 			}
 		}
 
+		// Project the listener onto the line of flight to find the closest point.
 		real maximum_distance = sound_definition_get_audible_radius(tag_index);
 		vector3f to_camera;
 		vector3f perpendicular;
@@ -585,11 +586,11 @@ bool sound_play_projectile_flyby(long local_player_index, long firing_player_ind
 			real dot_product = direction->k * to_camera.k;
 			dot_product += direction->i * to_camera.i;
 			dot_product += direction->j * to_camera.j;
-			real t = dot_product / length_squared;
+			real path_fraction = dot_product / length_squared;
 
-			projection.i = direction->i * t;
-			projection.j = direction->j * t;
-			projection.k = direction->k * t;
+			projection.i = direction->i * path_fraction;
+			projection.j = direction->j * path_fraction;
+			projection.k = direction->k * path_fraction;
 			perpendicular.i = to_camera.i - projection.i;
 			perpendicular.j = to_camera.j - projection.j;
 			perpendicular.k = to_camera.k - projection.k;
@@ -602,10 +603,13 @@ bool sound_play_projectile_flyby(long local_player_index, long firing_player_ind
 			projection.k = 0.0f;
 		}
 
+		// Test the half-open segment so a flyby on a tick boundary plays just once.
 		real along = (direction->k * projection.k + direction->j * projection.j + direction->i * projection.i);
-		if (along >= 0.0f && (direction->j * direction->j + direction->k * direction->k + direction->i * direction->i) > along)
+		if (along >= 0.0f &&
+			(direction->j * direction->j + direction->k * direction->k + direction->i * direction->i) > along)
 		{
-			real distance_squared = (perpendicular.k * perpendicular.k + perpendicular.j * perpendicular.j + perpendicular.i * perpendicular.i);
+			real distance_squared = (perpendicular.k * perpendicular.k +
+				perpendicular.j * perpendicular.j + perpendicular.i * perpendicular.i);
 
 			if (maximum_distance * maximum_distance > distance_squared)
 			{
@@ -624,11 +628,11 @@ bool sound_play_projectile_flyby(long local_player_index, long firing_player_ind
 				position.location = *location;
 				sound_play_at_position(&position, 1.0f, tag_index);
 				// True means the request was made, even if playback failed.
-				is_started = true;
+				requested = true;
 			}
 		}
 	}
 done:
-	return is_started;
+	return requested;
 }
 #pragma inline_depth(255)

@@ -10,14 +10,32 @@
 
 class c_packet_link;
 
+/* What the link sends at most in one packet. */
+enum { k_maximum_packet_bytes = 1304 };
+
 void network_link_send_out_of_band(c_packet_link *link, s_bitstream const *stream, s_network_address_and_port const *address, long *size_out);
+
+// The writer pads game data to the same boundary used to estimate the wire size.
+enum
+{
+	k_link_payload_alignment = 8,
+	k_link_byte_alignment = 1
+};
+
+static inline bool link_address_is_loopback(s_network_address_and_port const *address)
+{
+	bool result = false;
+	if (address->address_length == k_ipv4_address_length)
+		result = address->ipv4_address == k_ipv4_loopback_address;
+	return result;
+}
 
 struct s_network_samples;
 
 void __fastcall network_samples_reset(s_network_samples *samples);
 
 /* The elapsed time is the age in milliseconds of the sample being replaced. */
-void __fastcall network_samples_add(s_network_samples *samples, long value);
+void __fastcall network_samples_add(s_network_samples *samples, long sample);
 
 void __fastcall network_link_close(c_packet_link *link);
 
@@ -29,7 +47,7 @@ bool __fastcall network_link_open(c_packet_link *link);
 bool __fastcall network_link_initialize(c_packet_link *link);
 
 long __fastcall network_link_find_connection(
-	c_packet_link *link, long kind, s_network_address_and_port const *address);
+	c_packet_link *link, long endpoint_index, s_network_address_and_port const *address);
 
 /* Adding the same connection twice succeeds. A different connection can replace one at the same address
    and loopback end only if its local sequence number differs. */
@@ -40,7 +58,7 @@ bool __fastcall network_link_add_route(
    connections can stay open even though the final count discards all routes. */
 void __fastcall network_link_close_connections(c_packet_link *link);
 
-/* After each update, a pending route closes the still-open connection with reason 9. */
+/* After each update, a route to a machine that cannot be reached closes its open connection. */
 void __fastcall network_link_update_connections(c_packet_link *link);
 
 /* Each end of a loopback connection sends to the other end's receiving port. A packet can carry voice data

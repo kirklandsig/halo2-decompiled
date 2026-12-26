@@ -58,18 +58,18 @@ s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray
 		__m128 const start = _mm_sub_ps(segment->start, centre);
 		__m128 const direction = _mm_sub_ps(end, start);
 		float const start_distance_squared = havok_multisphere_ray_dot3(start, start);
-		float const b = havok_multisphere_ray_dot3(direction, start) * 2.0f;
-		if (b >= 0.0f)
+		float const linear_term = havok_multisphere_ray_dot3(direction, start) * 2.0f;
+		if (linear_term >= 0.0f)
 		{
 			continue;
 		}
 		float const length_squared = havok_multisphere_ray_dot3(direction, direction);
-		float const discriminant = b * b - (start_distance_squared - spheres[i].radius * spheres[i].radius) * length_squared * 4.0f;
+		float const discriminant = linear_term * linear_term - (start_distance_squared - spheres[i].radius * spheres[i].radius) * length_squared * 4.0f;
 		if (discriminant <= 0.0f)
 		{
 			continue;
 		}
-		float const entry = (-b - sqrtf(discriminant)) * 0.5f;
+		float const entry = (-linear_term - sqrtf(discriminant)) * 0.5f;
 		if (entry >= length_squared)
 		{
 			continue;

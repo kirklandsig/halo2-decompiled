@@ -5,6 +5,8 @@
 #include <new>
 #include "havok_hull_description_defaults.h"
 
+#define k_havok_array_unowned_flag 0x80000000
+
 struct s_havok_shape_description
 {
 	long field_0;
@@ -37,10 +39,10 @@ struct s_havok_default_hull_info : s_havok_radius_description
 	{
 		vertices_data = 0;
 		vertex_count = 0;
-		vertices_capacity_flags = 0x80000000;
+		vertices_capacity_flags = k_havok_array_unowned_flag;
 		planes_data = 0;
 		planes_size = 0;
-		planes_capacity_flags = 0x80000000;
+		planes_capacity_flags = k_havok_array_unowned_flag;
 	}
 };
 

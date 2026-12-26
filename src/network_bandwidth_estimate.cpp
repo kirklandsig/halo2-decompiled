@@ -13,15 +13,24 @@
 #include <xtl.h>
 #include <string.h>
 #include "network_bandwidth_estimate.h"
+#include "network_qos.h"
+#include "network_session_records.h"
+#include "game_loop.h"
 
 /* Bandwidth estimates, session latency and connection quality use the same trimmed mean.
    The configured fraction comes off each end of the sorted samples. Callers must supply
-   at most 128 samples and leave at least one after trimming. */
+   at most k_trimmed_mean_maximum_samples and leave at least one after trimming. */
+enum
+{
+	k_trimmed_mean_maximum_samples = 128,
+	k_maximum_bandwidth_estimate = 1024 * 1024  /* bits per second */
+};
+
 // @retail 0x7f190
 long samples_trimmed_mean(const long *samples, long count)
 {
-	long sorted[128];
-	long trim = real_truncate(count * *g_transport_and_bandwidth_globals.estimate_configuration);
+	long sorted[k_trimmed_mean_maximum_samples];
+	long trim = real_truncate(count * g_transport_and_bandwidth_globals.estimate_configuration->trim);
 	long used;
 	long total;
 	long i;
@@ -30,14 +39,14 @@ long samples_trimmed_mean(const long *samples, long count)
 	{
 		for (used = 0; used < count; used++)
 		{
-			for (long j = used; j >= 0; j--)
+			for (long slot = used; slot >= 0; slot--)
 			{
-				if (j <= 0 || sorted[j - 1] <= samples[used])
+				if (slot <= 0 || sorted[slot - 1] <= samples[used])
 				{
-					sorted[j] = samples[used];
+					sorted[slot] = samples[used];
 					break;
 				}
-				sorted[j] = sorted[j - 1];
+				sorted[slot] = sorted[slot - 1];
 			}
 		}
 		used -= trim * 2;
@@ -54,18 +63,19 @@ long samples_trimmed_mean(const long *samples, long count)
 	return total / used;
 }
 
-// The trim fraction is the first field of the estimate settings. Online logon enables estimation.
+// Online logon enables the estimate.
 // @retail 0x7f020
-bool bandwidth_estimate_initialize(s_network_observer *observer, real *trim)
+bool bandwidth_estimate_initialize(s_network_observer *observer, s_estimate_configuration *configuration)
 {
 	g_transport_and_bandwidth_globals.observer = observer;
 	g_transport_and_bandwidth_globals.is_estimation_enabled = false;
 	g_transport_and_bandwidth_globals.has_measured_rate = false;
 	g_transport_and_bandwidth_globals.has_loaded_samples = false;
-	g_transport_and_bandwidth_globals.estimate_configuration = trim;
+	g_transport_and_bandwidth_globals.estimate_configuration = configuration;
 	g_transport_and_bandwidth_globals.estimated_bandwidth = NONE;
-	g_transport_and_bandwidth_globals.player_limit = 16;
-	memset(g_transport_and_bandwidth_globals.bandwidth_samples, 0, sizeof(g_transport_and_bandwidth_globals.bandwidth_samples));
+	g_transport_and_bandwidth_globals.player_limit = MAXIMUM_PLAYERS_PER_SESSION;
+	memset(g_transport_and_bandwidth_globals.bandwidth_samples, 0,
+		sizeof(g_transport_and_bandwidth_globals.bandwidth_samples));
 	g_transport_and_bandwidth_globals.is_estimator_initialized = true;
 	return true;
 }
@@ -85,93 +95,94 @@ void bandwidth_estimate_begin_measurement(void)
 	}
 }
 
-struct s_estimate_configuration
-{
-	real trim;
-	long minimum_samples;
-	long reserve;
-	long minimum;
-	long minimum_measurement_time;
-	long maximum_over_threshold_fraction;
-	long threshold;
-	long probe_growth_margin;
-	long step;
-};
-
-
-struct s_bandwidth_sample
-{
-	byte unknown00[0x10];
-	long value;
-};
-
-// Slots 1 through 8 hold probe upload rates, with their count in slot 0.
-// Slot 26 counts probes that beat the measured estimate by more than the configured margin.
+// Keeps the rate at which a probe says this machine can send. A full list loses its oldest rate.
 // @retail 0x7f0d0
-void __stdcall bandwidth_estimate_add_probe_result(const byte *data)
+void __stdcall bandwidth_estimate_add_probe_result(const s_qos_result *result)
 {
-	const s_bandwidth_sample *sample = (const s_bandwidth_sample *)data;
 	if (!g_transport_and_bandwidth_globals.has_loaded_samples)
 	{
-		memcpy(g_transport_and_bandwidth_globals.bandwidth_samples, global_preferences_globals.current.bandwidth_samples, sizeof(g_transport_and_bandwidth_globals.bandwidth_samples));
+		memcpy(g_transport_and_bandwidth_globals.bandwidth_samples, global_preferences_globals.current.bandwidth_samples,
+			sizeof(g_transport_and_bandwidth_globals.bandwidth_samples));
 		g_transport_and_bandwidth_globals.has_loaded_samples = true;
 		bandwidth_estimate_recalculate();
 	}
-	if (g_transport_and_bandwidth_globals.bandwidth_samples[0] >= 8)
+	if (g_transport_and_bandwidth_globals.bandwidth_samples[k_probe_rate_count_slot] >= k_bandwidth_sample_limit)
 	{
-		g_transport_and_bandwidth_globals.bandwidth_samples[0] = 7;
-		memmove(g_transport_and_bandwidth_globals.bandwidth_samples + 1, g_transport_and_bandwidth_globals.bandwidth_samples + 2, 7 * sizeof(long));
+		g_transport_and_bandwidth_globals.bandwidth_samples[k_probe_rate_count_slot] = k_bandwidth_sample_limit - 1;
+		memmove(g_transport_and_bandwidth_globals.bandwidth_samples + k_probe_rates_slot,
+			g_transport_and_bandwidth_globals.bandwidth_samples + k_probe_rates_slot + 1,
+			(k_bandwidth_sample_limit - 1) * sizeof(long));
 	}
-	g_transport_and_bandwidth_globals.bandwidth_samples[1 + g_transport_and_bandwidth_globals.bandwidth_samples[0]] = sample->value;
-	g_transport_and_bandwidth_globals.bandwidth_samples[0]++;
+	g_transport_and_bandwidth_globals.bandwidth_samples[k_probe_rates_slot +
+		g_transport_and_bandwidth_globals.bandwidth_samples[k_probe_rate_count_slot]] = result->upstream_bits_per_second;
+	g_transport_and_bandwidth_globals.bandwidth_samples[k_probe_rate_count_slot]++;
 	bandwidth_estimate_recalculate();
-	if (g_transport_and_bandwidth_globals.has_measured_rate && sample->value > g_transport_and_bandwidth_globals.estimated_bandwidth + ((s_estimate_configuration *)g_transport_and_bandwidth_globals.estimate_configuration)->probe_growth_margin)
+
+	// A probe must beat the estimate by more than the configured margin to count.
+	if (g_transport_and_bandwidth_globals.has_measured_rate && result->upstream_bits_per_second >
+		g_transport_and_bandwidth_globals.estimated_bandwidth +
+		g_transport_and_bandwidth_globals.estimate_configuration->probe_growth_margin)
 	{
-		g_transport_and_bandwidth_globals.bandwidth_samples[26]++;
+		g_transport_and_bandwidth_globals.bandwidth_samples[k_faster_probe_count_slot]++;
 		bandwidth_estimate_recalculate();
 	}
-	memcpy(global_preferences_globals.current.bandwidth_samples, g_transport_and_bandwidth_globals.bandwidth_samples, sizeof(g_transport_and_bandwidth_globals.bandwidth_samples));
+	memcpy(global_preferences_globals.current.bandwidth_samples, g_transport_and_bandwidth_globals.bandwidth_samples,
+		sizeof(g_transport_and_bandwidth_globals.bandwidth_samples));
 	global_preferences_globals.dirty = true;
 }
 
-// The observer puts the peak rate in sent and the smoothed rate in received, both in bits per second.
-// After the minimum time, the sample qualifies if both rates meet the estimate or the fraction
+// After the minimum time, save both rates if they meet the estimate or the fraction
 // of unconstrained periods is below the configured limit.
 // @retail 0x7f2a0
 void bandwidth_estimate_end_measurement(void)
 {
 	if (g_transport_and_bandwidth_globals.is_measuring)
 	{
-		long sent;
-		long received;
-		real ratio;
-		if (network_observer_get_bandwidth(g_transport_and_bandwidth_globals.observer, &sent, &ratio, &received))
+		long peak_rate;
+		long smoothed_rate;
+		real unconstrained_fraction;
+		if (network_observer_get_bandwidth(g_transport_and_bandwidth_globals.observer,
+			&peak_rate, &unconstrained_fraction, &smoothed_rate))
 		{
-			long last = g_transport_and_bandwidth_globals.measurement_start_time;
+			long start_time = g_transport_and_bandwidth_globals.measurement_start_time;
 			long now = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
-			bool elapsed = now - last >= ((s_estimate_configuration *)g_transport_and_bandwidth_globals.estimate_configuration)->minimum_measurement_time;
-			bool acceptable = ratio < *(real *)&((s_estimate_configuration *)g_transport_and_bandwidth_globals.estimate_configuration)->maximum_over_threshold_fraction;
+			bool long_enough = now - start_time >=
+				g_transport_and_bandwidth_globals.estimate_configuration->minimum_measurement_time;
+			bool constrained_often_enough = unconstrained_fraction <
+				g_transport_and_bandwidth_globals.estimate_configuration->maximum_over_threshold_fraction;
 			if (!g_transport_and_bandwidth_globals.has_loaded_samples)
 			{
-				memcpy(g_transport_and_bandwidth_globals.bandwidth_samples, global_preferences_globals.current.bandwidth_samples, sizeof(g_transport_and_bandwidth_globals.bandwidth_samples));
+				memcpy(g_transport_and_bandwidth_globals.bandwidth_samples, global_preferences_globals.current.bandwidth_samples,
+					sizeof(g_transport_and_bandwidth_globals.bandwidth_samples));
 				g_transport_and_bandwidth_globals.has_loaded_samples = true;
 				bandwidth_estimate_recalculate();
 			}
-			if (elapsed && (acceptable || (sent >= g_transport_and_bandwidth_globals.estimated_bandwidth && received >= g_transport_and_bandwidth_globals.estimated_bandwidth)))
+			if (long_enough && (constrained_often_enough ||
+				(peak_rate >= g_transport_and_bandwidth_globals.estimated_bandwidth &&
+				smoothed_rate >= g_transport_and_bandwidth_globals.estimated_bandwidth)))
 			{
-				// Slot 9 counts the pairs. Slots 10 through 17 hold peaks
-				// and slots 18 through 25 hold smoothed rates.
-				if (g_transport_and_bandwidth_globals.bandwidth_samples[9] >= 8)
+				// Remove the oldest peak and smoothed rate together.
+				if (g_transport_and_bandwidth_globals.bandwidth_samples[k_measurement_count_slot] >= k_bandwidth_sample_limit)
 				{
-					g_transport_and_bandwidth_globals.bandwidth_samples[9] = 7;
-					memmove(g_transport_and_bandwidth_globals.bandwidth_samples + 10, g_transport_and_bandwidth_globals.bandwidth_samples + 11, 7 * sizeof(long));
-					memmove(g_transport_and_bandwidth_globals.bandwidth_samples + 18, g_transport_and_bandwidth_globals.bandwidth_samples + 19, g_transport_and_bandwidth_globals.bandwidth_samples[9] * sizeof(long));
+					g_transport_and_bandwidth_globals.bandwidth_samples[k_measurement_count_slot] = k_bandwidth_sample_limit - 1;
+					memmove(g_transport_and_bandwidth_globals.bandwidth_samples + k_peak_rates_slot,
+						g_transport_and_bandwidth_globals.bandwidth_samples + k_peak_rates_slot + 1,
+						(k_bandwidth_sample_limit - 1) * sizeof(long));
+					memmove(g_transport_and_bandwidth_globals.bandwidth_samples + k_smoothed_rates_slot,
+						g_transport_and_bandwidth_globals.bandwidth_samples + k_smoothed_rates_slot + 1,
+						g_transport_and_bandwidth_globals.bandwidth_samples[k_measurement_count_slot] * sizeof(long));
 				}
-				g_transport_and_bandwidth_globals.bandwidth_samples[10 + g_transport_and_bandwidth_globals.bandwidth_samples[9]] = sent;
-				g_transport_and_bandwidth_globals.bandwidth_samples[18 + g_transport_and_bandwidth_globals.bandwidth_samples[9]] = received;
-				g_transport_and_bandwidth_globals.bandwidth_samples[9]++;
-				g_transport_and_bandwidth_globals.bandwidth_samples[26] = 0;
-				memcpy(global_preferences_globals.current.bandwidth_samples, g_transport_and_bandwidth_globals.bandwidth_samples, sizeof(g_transport_and_bandwidth_globals.bandwidth_samples));
+				g_transport_and_bandwidth_globals.bandwidth_samples[k_peak_rates_slot +
+					g_transport_and_bandwidth_globals.bandwidth_samples[k_measurement_count_slot]] = peak_rate;
+				g_transport_and_bandwidth_globals.bandwidth_samples[k_smoothed_rates_slot +
+					g_transport_and_bandwidth_globals.bandwidth_samples[k_measurement_count_slot]] = smoothed_rate;
+				g_transport_and_bandwidth_globals.bandwidth_samples[k_measurement_count_slot]++;
+
+				// Start counting faster probes against the new measurement.
+				g_transport_and_bandwidth_globals.bandwidth_samples[k_faster_probe_count_slot] = 0;
+				memcpy(global_preferences_globals.current.bandwidth_samples,
+					g_transport_and_bandwidth_globals.bandwidth_samples,
+					sizeof(g_transport_and_bandwidth_globals.bandwidth_samples));
 				global_preferences_globals.dirty = true;
 				bandwidth_estimate_recalculate();
 			}
@@ -181,7 +192,7 @@ void bandwidth_estimate_end_measurement(void)
 	}
 }
 
-// Measurement runs only while this machine hosts a distributed game in mode 5.
+// Measurement runs only while this machine hosts a distributed game.
 // @retail 0x7f070
 void bandwidth_estimate_update(void)
 {
@@ -189,12 +200,12 @@ void bandwidth_estimate_update(void)
 	{
 		long mode = g_current_game->simulation_mode;
 		// The range check and the switch together match the original code.
-		if (mode >= 4 && mode <= 5)
+		if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority)
 		{
 			switch (mode)
 			{
-			case 2:
-			case 4:
+			case _simulation_synchronous_client:
+			case _simulation_distributed_client:
 				break;
 			default:
 				if (!g_transport_and_bandwidth_globals.is_measuring)
@@ -207,20 +218,21 @@ void bandwidth_estimate_update(void)
 		bandwidth_estimate_end_measurement();
 }
 
-/* The observer limits the rate to a range from its configured minimum to 1,048,576 bits per second.
+/* The observer limits the rate to a range from its configured minimum to k_maximum_bandwidth_estimate.
    Without an estimate it treats the maximum as reliable. Each update resets the measurements
    and adjusts the number of players voice can reach. */
 static inline void observer_pin_rate(s_network_observer *observer, long bandwidth, bool reliable)
 {
 	if (bandwidth == NONE)
 	{
-		observer->estimated_bandwidth = 0x100000;
+		observer->estimated_bandwidth = k_maximum_bandwidth_estimate;
 		observer->estimate_is_reliable[0] = true;
 	}
 	else
 	{
-		long minimum = *(long *)((byte *)observer->configuration + 0x114);
-		observer->estimated_bandwidth = bandwidth < minimum ? minimum : (bandwidth > 0x100000 ? 0x100000 : bandwidth);
+		long minimum = observer->configuration->minimum_observer_bandwidth;
+		observer->estimated_bandwidth = bandwidth < minimum ? minimum :
+			(bandwidth > k_maximum_bandwidth_estimate ? k_maximum_bandwidth_estimate : bandwidth);
 		observer->estimate_is_reliable[0] = reliable;
 	}
 	network_observer_reset_bandwidth(observer);
@@ -234,55 +246,71 @@ static inline void observer_pin_rate(s_network_observer *observer, long bandwidt
 void bandwidth_estimate_recalculate(void)
 {
 	long estimate = NONE;
-	long level = 16;
+	long player_limit = MAXIMUM_PLAYERS_PER_SESSION;
 	bool measured = false;
 	if (!g_transport_and_bandwidth_globals.has_loaded_samples)
 	{
 		// Setting the flag before the recursive call limits the first load to one extra calculation.
-		memcpy(g_transport_and_bandwidth_globals.bandwidth_samples, global_preferences_globals.current.bandwidth_samples, sizeof(g_transport_and_bandwidth_globals.bandwidth_samples));
+		memcpy(g_transport_and_bandwidth_globals.bandwidth_samples, global_preferences_globals.current.bandwidth_samples,
+			sizeof(g_transport_and_bandwidth_globals.bandwidth_samples));
 		g_transport_and_bandwidth_globals.has_loaded_samples = true;
 		bandwidth_estimate_recalculate();
 	}
 	if (g_transport_and_bandwidth_globals.is_estimation_enabled)
 	{
-		long sent = 0;
-		long received = 0;
-		long single = 0;
-		if (g_transport_and_bandwidth_globals.bandwidth_samples[9] >= ((s_estimate_configuration *)g_transport_and_bandwidth_globals.estimate_configuration)->minimum_samples)
+		// Average the two hosting rates over the same measurements.
+		long peak_rate = 0;
+		long smoothed_rate = 0;
+		long probe_rate = 0;
+		if (g_transport_and_bandwidth_globals.bandwidth_samples[k_measurement_count_slot] >=
+			g_transport_and_bandwidth_globals.estimate_configuration->minimum_samples)
 		{
-			sent = samples_trimmed_mean(g_transport_and_bandwidth_globals.bandwidth_samples + 10, g_transport_and_bandwidth_globals.bandwidth_samples[9]);
-			received = samples_trimmed_mean(g_transport_and_bandwidth_globals.bandwidth_samples + 18, g_transport_and_bandwidth_globals.bandwidth_samples[9]);
+			peak_rate = samples_trimmed_mean(g_transport_and_bandwidth_globals.bandwidth_samples + k_peak_rates_slot,
+				g_transport_and_bandwidth_globals.bandwidth_samples[k_measurement_count_slot]);
+			smoothed_rate = samples_trimmed_mean(g_transport_and_bandwidth_globals.bandwidth_samples + k_smoothed_rates_slot,
+				g_transport_and_bandwidth_globals.bandwidth_samples[k_measurement_count_slot]);
 		}
-		if (g_transport_and_bandwidth_globals.bandwidth_samples[0] > 0)
-			single = samples_trimmed_mean(g_transport_and_bandwidth_globals.bandwidth_samples + 1, g_transport_and_bandwidth_globals.bandwidth_samples[0]);
-		if (sent > 0)
+		if (g_transport_and_bandwidth_globals.bandwidth_samples[k_probe_rate_count_slot] > 0)
+			probe_rate = samples_trimmed_mean(g_transport_and_bandwidth_globals.bandwidth_samples + k_probe_rates_slot,
+				g_transport_and_bandwidth_globals.bandwidth_samples[k_probe_rate_count_slot]);
+
+		// Leave a reserve below sustained throughput and cap the estimate at the measured peak.
+		if (peak_rate > 0)
 		{
-			estimate = sent <= received - ((s_estimate_configuration *)g_transport_and_bandwidth_globals.estimate_configuration)->reserve ?
-				sent : received - ((s_estimate_configuration *)g_transport_and_bandwidth_globals.estimate_configuration)->reserve;
-			long minimum = ((s_estimate_configuration *)g_transport_and_bandwidth_globals.estimate_configuration)->minimum;
+			estimate = peak_rate <= smoothed_rate - g_transport_and_bandwidth_globals.estimate_configuration->reserve ?
+				peak_rate : smoothed_rate - g_transport_and_bandwidth_globals.estimate_configuration->reserve;
+			long minimum = g_transport_and_bandwidth_globals.estimate_configuration->minimum;
 			if (estimate <= minimum)
 				estimate = minimum;
 			measured = true;
-			if (single > estimate && g_transport_and_bandwidth_globals.bandwidth_samples[26] > ((s_estimate_configuration *)g_transport_and_bandwidth_globals.estimate_configuration)->threshold)
+
+			// Count only faster probes beyond the grace period when raising the estimate.
+			if (probe_rate > estimate && g_transport_and_bandwidth_globals.bandwidth_samples[k_faster_probe_count_slot] >
+				g_transport_and_bandwidth_globals.estimate_configuration->probe_grace_count)
 			{
-				long grown = (g_transport_and_bandwidth_globals.bandwidth_samples[26] - ((s_estimate_configuration *)g_transport_and_bandwidth_globals.estimate_configuration)->threshold) * ((s_estimate_configuration *)g_transport_and_bandwidth_globals.estimate_configuration)->step + estimate;
-				if (grown > single) grown = single;
-				estimate = grown;
+				long increased_rate = (g_transport_and_bandwidth_globals.bandwidth_samples[k_faster_probe_count_slot] -
+					g_transport_and_bandwidth_globals.estimate_configuration->probe_grace_count) *
+					g_transport_and_bandwidth_globals.estimate_configuration->step + estimate;
+				if (increased_rate > probe_rate)
+					increased_rate = probe_rate;
+				estimate = increased_rate;
 			}
 		}
-		else if (single > 0)
+		else if (probe_rate > 0)
 		{
-			long minimum = ((s_estimate_configuration *)g_transport_and_bandwidth_globals.estimate_configuration)->minimum;
-			estimate = single > minimum ? single : minimum;
+			long minimum = g_transport_and_bandwidth_globals.estimate_configuration->minimum;
+			estimate = probe_rate > minimum ? probe_rate : minimum;
 		}
+
+		// Find the largest game this host can support.
 		if (estimate != NONE)
 		{
-			level = 0;
-			for (long i = 16; i > 0; i--)
+			player_limit = 0;
+			for (long players = MAXIMUM_PLAYERS_PER_SESSION; players > 0; players--)
 			{
-				if (estimate >= g_network_configuration.player_bandwidth_thresholds[i])
+				if (estimate >= g_network_configuration.player_bandwidth_thresholds[players])
 				{
-					level = i;
+					player_limit = players;
 					break;
 				}
 			}
@@ -290,6 +318,6 @@ void bandwidth_estimate_recalculate(void)
 	}
 	g_transport_and_bandwidth_globals.estimated_bandwidth = estimate;
 	g_transport_and_bandwidth_globals.has_measured_rate = measured;
-	g_transport_and_bandwidth_globals.player_limit = level;
+	g_transport_and_bandwidth_globals.player_limit = player_limit;
 	observer_pin_rate(g_transport_and_bandwidth_globals.observer, estimate, measured);
 }

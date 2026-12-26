@@ -3,9 +3,14 @@
    freeing a deflate stream. zlib is (C) 1995-2002 Jean-loup Gailly and Mark Adler. */
 
 #include "zlib_inflate_streams.h"
-#include "layout_checks.h"
 
-/* the state of a deflate stream, as far as it is read here */
+enum
+{
+	k_deflate_memory_level = 8,
+	_deflate_default_strategy = 0
+};
+
+// The state owns the pending output, history window and two match tables.
 struct s_deflate_state
 {
 	void *stream;
@@ -17,8 +22,8 @@ struct s_deflate_state
 	word *previous;
 	word *head;
 };
+CHECK_OFFSET(s_deflate_state, window, 0x30);
 
-/* the values of a deflate state's status */
 enum
 {
 	_deflate_init = 42,
@@ -26,7 +31,7 @@ enum
 	_deflate_finish = 666
 };
 
-/* the stream a deflate works on, with the same layout as s_inflate_stream */
+// The stream layout is shared with inflate. Only the state pointer has a different type.
 struct s_deflate_stream
 {
 	byte const *input;
@@ -46,10 +51,9 @@ struct s_deflate_stream
 };
 CHECK_SIZE(s_deflate_stream, 0x38);
 
-/* With flush 4, zlib_deflate_stream_compress tries to finish the stream and returns 1 when all
-   output has been written. */
-long __stdcall zlib_deflate_stream_initialize(s_deflate_stream *stream, long level, long method, long window_bits, long memory_level,
-	long strategy, char const *version, long stream_size);
+// A finish request succeeds only after the last byte of output has been written.
+long __stdcall zlib_deflate_stream_initialize(s_deflate_stream *stream, long level, long method, long window_bits,
+	long memory_level, long strategy, char const *version, long stream_size);
 long __stdcall zlib_deflate_stream_compress(s_deflate_stream *stream, long flush);
 long zlib_deflate_stream_free(s_deflate_stream *stream);
 
@@ -60,7 +64,7 @@ long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte 
 	long level, block_allocate allocate, block_free release, void *opaque)
 {
 	s_deflate_stream stream;
-	long error;
+	long result;
 
 	stream.input = source;
 	stream.input_left = source_size;
@@ -69,32 +73,32 @@ long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte 
 	stream.allocate = allocate;
 	stream.release = release;
 	stream.opaque = opaque;
-	error = zlib_deflate_stream_initialize(&stream, level, 8, 15, 8, 0, "1.1.4", sizeof(stream));
-	if (error != 0)
-		return error;
-	error = zlib_deflate_stream_compress(&stream, 4);
-	if (error != 1)
+	result = zlib_deflate_stream_initialize(&stream, level, _zlib_deflate_method, k_zlib_max_window_bits,
+		k_deflate_memory_level, _deflate_default_strategy, "1.1.4", sizeof(stream));
+	if (result != _zlib_ok)
+		return result;
+	result = zlib_deflate_stream_compress(&stream, _zlib_finish);
+	if (result != _zlib_stream_end)
 	{
 		zlib_deflate_stream_free(&stream);
-		return error == 0 ? -5 : error;
+		return result == _zlib_ok ? _zlib_buffer_error : result;
 	}
 	*destination_size = stream.total_output;
-	error = zlib_deflate_stream_free(&stream);
-	return error;
+	result = zlib_deflate_stream_free(&stream);
+	return result;
 }
 
-/* Returns -2 for a missing stream, missing state or unknown status. Otherwise frees the state and
-   returns -3 if compression was in progress or 0 if the stream was new or finished. */
+// Discarding a busy stream reports a data error after releasing its buffers.
 // @retail 0x2cbbf0
 long zlib_deflate_stream_free(s_deflate_stream *stream)
 {
 	long status;
 
 	if (stream == NULL || stream->state == NULL)
-		return -2;
+		return _zlib_stream_error;
 	status = stream->state->status;
 	if (status != _deflate_init && status != _deflate_busy && status != _deflate_finish)
-		return -2;
+		return _zlib_stream_error;
 	if (stream->state->pending_buffer)
 		stream->release(stream->opaque, stream->state->pending_buffer);
 	if (stream->state->head)
@@ -105,5 +109,5 @@ long zlib_deflate_stream_free(s_deflate_stream *stream)
 		stream->release(stream->opaque, stream->state->window);
 	stream->release(stream->opaque, stream->state);
 	stream->state = NULL;
-	return status == _deflate_busy ? -3 : 0;
+	return status == _deflate_busy ? _zlib_data_error : _zlib_ok;
 }

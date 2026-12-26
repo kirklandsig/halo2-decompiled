@@ -12,12 +12,12 @@
 #include "vocalization_selection.h"
 
 /* Written this way to match the original's code, which never inlines it. */
-__declspec(noinline) bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *vector);
+__declspec(noinline) bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *facing);
 
 // Gives the world point of a perch and a horizontal unit vector for its facing. Returns false if the
 // position is missing, its facing cannot be transformed or its horizontal component is too small.
 // @retail 0x262a90
-bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *vector)
+bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *facing)
 {
 	bool result = false;
 	s_path_node_position *node = (s_path_node_position *)firing_position_resolve_reference(reference);
@@ -25,10 +25,10 @@ bool firing_position_get_perch_target(s_reference reference, point3f *point, vec
 	if (node)
 	{
 		path_point_get_world_position(node, point);
-		if (firing_position_get_world_facing(vector, reference))
+		if (firing_position_get_world_facing(facing, reference))
 		{
-			vector->k = 0.0f;
-			if (vector3f_normalize_get_length(vector) > 0.0f)
+			facing->k = 0.0f;
+			if (vector3f_normalize_get_length(facing) > 0.0f)
 				result = true;
 		}
 	}

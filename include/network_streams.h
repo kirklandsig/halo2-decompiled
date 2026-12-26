@@ -23,24 +23,78 @@ struct s_sequence_window
 	long count;
 };
 
-/* Each outgoing entry holds one fragment. Bits 0 and 1 record delivery and transmission.
-   Bit 2 queues the fragment for sending and bit 3 marks the end of a message. */
+enum
+{
+	k_stream_window_size = 512,             /* fragments of messages that may wait, in each direction */
+	k_stream_fragment_size = 32,
+	k_stream_fragment_size_shift = 5,
+	k_stream_fragment_bits = k_stream_fragment_size * 8,
+	k_sent_packet_window_size = 128
+};
+
+/* A fragment on its way out. */
+enum e_stream_message_flags
+{
+	_stream_message_delivered_flag = 0x1,
+	_stream_message_sent_flag = 0x2,
+	_stream_message_queued_flag = 0x4,
+	_stream_message_last_flag = 0x8         /* the end of a message */
+};
+
+/* Each outgoing entry holds one fragment. */
 struct s_stream_message
 {
-	byte flags;
+	byte flags;                     /* e_stream_message_flags */
 	byte size;
 	word bit_count;
 	void *data;
 	long packet_sequence;
 };
 
-/* On receipt, bit 0 distinguishes a filled slot from a gap and bit 1 marks the final fragment. */
+/* A slot for a fragment that comes in. Without the first flag it is a gap. */
+enum e_stream_fragment_flags
+{
+	_stream_fragment_received_flag = 0x1,
+	_stream_fragment_last_flag = 0x2
+};
+
 struct s_stream_fragment
 {
-	byte flags;
+	byte flags;                     /* e_stream_fragment_flags */
 	byte size;
 	word bit_count;
 	void *data;
+};
+
+/* What has become of a packet. The last three are set in the order in which the packets were sent. */
+enum e_sent_packet_flags
+{
+	_sent_packet_acknowledged_flag = 0x1,
+	_sent_packet_reported_early_flag = 0x2,
+	_sent_packet_delivered_flag = 0x4,
+	_sent_packet_lost_flag = 0x8,
+	_sent_packet_processed_flag = 0x10
+};
+
+/* What the acknowledgement stream tells the connection about a packet. */
+enum e_packet_event
+{
+	_packet_event_none,
+	_packet_event_delivered,        /* in its turn */
+	_packet_event_early_turn,       /* the turn of a packet that was reported early */
+	_packet_event_lost,
+	_packet_event_delivered_early,  /* while an older packet still waits */
+	_packet_event_found_after_loss, /* acknowledged after all */
+	_packet_event_forgotten         /* the oldest one has left the window */
+};
+
+/* What came of reading a client's part of a packet. */
+enum e_packet_read_result
+{
+	_packet_read_done,
+	_packet_read_discard_rest,      /* the packet counts, but what follows is not read */
+	_packet_read_rejected,          /* outside the window, or no room for it */
+	_packet_read_malformed
 };
 
 /* A packet's size is in bytes and its send time and elapsed time are in milliseconds.
@@ -51,9 +105,7 @@ struct s_sent_packet
 	long size;
 	long elapsed_time;
 	word distance;
-	/* Bits 0 and 1 mark acknowledgement and early reporting. Bits 2 and 3 record delivery
-	   or loss in send order. Bit 4 marks a packet already processed in that order. */
-	word flags;
+	word flags;                     /* e_sent_packet_flags */
 };
 
 /* The connection calls these methods through c_connection_client. It reserves space for
@@ -61,35 +113,35 @@ struct s_sent_packet
 class c_network_stream
 {
 public:
-	virtual long v0() { return 0; }
-	virtual bool v1(long *reason) { return false; }
-	virtual bool v2(bool *pending) { return false; }
-	virtual long v3(long a, long b) { return 0; }
-	virtual bool v4(long identifier, s_bitstream *stream, long unused, long reserved_bits) { return false; }
-	virtual long v5(long const *identifier, s_bitstream *stream) { return 0; }
-	virtual void v6() { __asm { int 3 } __assume(0); }
-	virtual void v7(long identifier, bool delivered) {}
+	virtual long unused_slot() { return 0; }
+	virtual bool should_close(long *reason) { return false; }
+	virtual bool has_data(bool *pending) { return false; }
+	virtual long reserve_bits(long capacity, long available) { return 0; }
+	virtual bool write_packet(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits) { return false; }
+	virtual long read_packet(long const *identifier, s_bitstream *stream) { return 0; }
+	virtual void message_delivered() { __asm { int 3 } __assume(0); }
+	virtual void message_retired(long identifier, bool delivered) {}
 };
 
 /* The original virtual table for the message stream is at 0x450db8. */
 class c_network_message_stream : public c_network_stream
 {
 public:
-	virtual bool v1(long *reason);
-	virtual bool v2(bool *pending);
-	virtual long v3(long a, long b);
-	virtual void v7(long identifier, bool delivered);
-	virtual long v5(long const *identifier, s_bitstream *stream);
-	virtual bool v4(long identifier, s_bitstream *stream, long unused, long reserved_bits);
+	virtual bool should_close(long *reason);
+	virtual bool has_data(bool *pending);
+	virtual long reserve_bits(long capacity, long available);
+	virtual void message_retired(long identifier, bool delivered);
+	virtual long read_packet(long const *identifier, s_bitstream *stream);
+	virtual bool write_packet(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits);
 
 	bool m_active;
 	bool has_error;
 	long m_owner;
 	void *codec_table;
 	s_sequence_window m_message_window;
-	s_stream_message m_messages[512];
+	s_stream_message m_messages[k_stream_window_size];
 	s_sequence_window m_fragment_window;
-	s_stream_fragment m_fragments[512];
+	s_stream_fragment m_fragments[k_stream_window_size];
 	long m_message_bytes;
 	long m_fragment_bytes;
 };
@@ -98,20 +150,20 @@ public:
 class c_network_acknowledgement_stream : public c_network_stream
 {
 public:
-	virtual bool v4(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits);
-	virtual bool v1(long *reason);
-	virtual bool v2(bool *pending);
-	virtual long v3(long a, long b);
-	virtual long v5(long const *identifier, s_bitstream *stream);
-	virtual void v7(long identifier, bool delivered) { __asm { int 3 } __assume(0); }
+	virtual bool write_packet(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits);
+	virtual bool should_close(long *reason);
+	virtual bool has_data(bool *pending);
+	virtual long reserve_bits(long capacity, long available);
+	virtual long read_packet(long const *identifier, s_bitstream *stream);
+	virtual void message_retired(long identifier, bool delivered) { __asm { int 3 } __assume(0); }
 	void advance_acknowledgements();
-	bool get_next_send(long *type, long *sequence, long *size, long *time);
-	long get_next_event(long *sequence, long *size, long *time);
-	long allocate_sequence(long time);
-	long read_acknowledgement(long *message_sequence, long sequence, bool valid, long distance);
+	bool get_next_send(long *event_type, long *sequence, long *size, long *elapsed_time);
+	long get_next_event(long *sequence, long *size, long *elapsed_time);
+	long allocate_sequence(long send_time);
+	long read_acknowledgement(long *message_sequence, long sequence, bool has_sequence, long distance);
 	void mark_received(long sequence);
-	void update_round_trip(long type, long round_trip_time, long sequence, long time);
-	long apply_acknowledgements(long sequence, long bit_count, dword const *bits, bool complete);
+	void update_round_trip(long event_type, long round_trip_time, long sequence, long now);
+	long apply_acknowledgements(long sequence, long bit_count, dword const *missing_bits, bool complete);
 
 	bool m_active;
 	bool has_error;
@@ -120,16 +172,17 @@ public:
 	s_sequence_window m_message_window;
 	long m_next_sequence;
 	long m_bytes;
-	word m_acknowledgements[0x80];
-	s_sent_packet m_messages[0x80];
+	word m_acknowledgements[k_sent_packet_window_size];     /* one if the packet has come in */
+	s_sent_packet m_messages[k_sent_packet_window_size];
 	long m_last_sequence;
 	long last_ack_sent;
 	long peer_window_base;
 	bool is_peer_window_empty;
 	bool is_send_window_clear;
-	long m_unknown95c;
-	long m_unknown960;
-	long m_unknown964;
+	/* The last acknowledgement: when it came, its round trip and its packet. Nothing reads these three. */
+	long m_last_acknowledgement_time;
+	long m_last_round_trip;
+	long m_last_acknowledged_sequence;
 	long m_round_trip_minimum;
 	long m_round_trip_average;
 	long m_round_trip_deviation;
@@ -161,7 +214,7 @@ void __fastcall acknowledgement_stream_set_message_size(c_network_acknowledgemen
    extra retention time. Forced retirement skips the wait but still requires the connection to have
    processed the packet. */
 bool __stdcall acknowledgement_stream_retire_oldest(
-	c_network_acknowledgement_stream *stream, bool force, long *type, long *sequence);
+	c_network_acknowledgement_stream *stream, bool force, long *event_type, long *sequence);
 
 /* Wait for every fragment through the first end marker before removing any from the window. An incomplete
    message returns false. A bad checksum, header or payload also sets the stream error. */

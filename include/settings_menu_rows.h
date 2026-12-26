@@ -23,14 +23,16 @@ enum e_button_layout
 	_button_layout_default = 0,
 	_button_layout_swapped_triggers,
 	_button_layout_melee_on_left_trigger,
-	_button_layout_melee_on_right_stick
+	_button_layout_melee_on_right_stick,
+	k_button_layout_count
 };
 
 /* The rows of the online visibility. */
 enum
 {
 	_visibility_row_offline = 0,
-	_visibility_row_online
+	_visibility_row_online,
+	k_visibility_row_count
 };
 
 enum
@@ -43,7 +45,8 @@ enum
 enum
 {
 	_setting_row_on = 0,
-	_setting_row_off = 1
+	_setting_row_off = 1,
+	k_setting_row_count
 };
 
 /* s_player_profile_settings::subtitles. By default a cutscene has them where the map's language is not the
@@ -52,23 +55,16 @@ enum e_subtitle_setting
 {
 	_subtitle_setting_default = 0,
 	_subtitle_setting_on,
-	_subtitle_setting_off
-};
-
-/* s_player_profile_settings::voice_through_tv, where the voices of the others are heard. */
-enum e_voice_output
-{
-	_voice_output_automatic = 0,
-	_voice_output_speakers,
-	_voice_output_headset,
-	_voice_output_off
+	_subtitle_setting_off,
+	k_subtitle_setting_count
 };
 
 /* s_player_profile_settings::voice_mask */
 enum e_voice_disguise
 {
 	_voice_mask_none = 0,
-	_voice_mask_anonymous
+	_voice_mask_anonymous,
+	k_voice_mask_count
 };
 
 enum

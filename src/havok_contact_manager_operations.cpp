@@ -5,6 +5,9 @@
 #include "havok_simple_contact_manager.h"
 #include "havok_constraint_manager.h"
 
+#define k_contact_removed_payload_pointers_offset 4
+
+// The factory starts with one reference and saves the world for the managers it creates.
 // @retail 0x318b90
 c_havok_simple_contact_factory::c_havok_simple_contact_factory(void *owner)
 	: owner(owner)
@@ -29,19 +32,24 @@ void c_havok_contact_constraint_manager::remove(unsigned short id)
 	payload.a = first;
 	payload.b = second;
 	memcpy(event.contact_payload, &payload.id, sizeof(payload.id));
-	memcpy(event.contact_payload + 4, &payload.manager, 12);
+	memcpy(event.contact_payload + k_contact_removed_payload_pointers_offset, &payload.manager,
+		sizeof(payload) - k_contact_removed_payload_pointers_offset);
 	havok_world_notify_contact_removed((s_havok_contact_event_world *)world, &event);
 	if (first->constraint_or_contact_listeners.size)
+	{
 		havok_entity_notify_contact_removed(first, &event);
+	}
 	if (second->constraint_or_contact_listeners.size)
+	{
 		havok_entity_notify_contact_removed(second, &event);
+	}
 	contacts().remove(id);
 	if (contacts().property_count == 0)
 	{
-		long previous_flag = world->is_locked;
+		long was_locked = world->is_locked;
 		world->is_locked = 0;
 		world->havok_world_remove_constraint(&constraint);
-		world->is_locked = previous_flag;
+		world->is_locked = was_locked;
 	}
 }
 
@@ -50,9 +58,9 @@ void c_havok_contact_constraint_manager::remove(unsigned short id)
 // and the manager's reference count is left unset, as in the original.
 // @retail 0x318bb0
 c_havok_simple_contact_manager *c_havok_simple_contact_factory::havok_simple_contact_manager_create(
-    s_havok_contact_entity_body const *first, s_havok_contact_entity_body const *second, void const *input)
+	s_havok_contact_entity_body const *first, s_havok_contact_entity_body const *second, void const *input)
 {
-	s_havok_contact_entity *const a = first->entity;
-	s_havok_contact_entity *const b = second->entity;
-	return new c_havok_simple_contact_manager((s_havok_contact_event_world *)owner, a, b);
+	s_havok_contact_entity *const entity_a = first->entity;
+	s_havok_contact_entity *const entity_b = second->entity;
+	return new c_havok_simple_contact_manager((s_havok_contact_event_world *)owner, entity_a, entity_b);
 }

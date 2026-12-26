@@ -3,7 +3,9 @@
 // It reverses the plane normal and keeps the signed distance.
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+#define k_float_sign_bit_mask 0x80000000
+
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {k_float_sign_bit_mask, k_float_sign_bit_mask, k_float_sign_bit_mask, k_float_sign_bit_mask};
 
 struct s_havok_separating_plane
 {
@@ -38,7 +40,8 @@ public:
 };
 
 // A single vertex on the first shape takes priority. A vertex on the second shape projects along
-// the reversed normal. When neither feature is a vertex, the two shapes share the weight equally.
+// the reversed normal. Otherwise both features are edges; use the closest point on the first edge
+// and split the weight equally.
 // @retail 0x3032c0
 void c_havok_convex_contact_builder::havok_convex_extract_contact(void *unused, s_havok_separating_plane *plane, s_havok_convex_contact *out) const
 {
@@ -52,8 +55,8 @@ void c_havok_convex_contact_builder::havok_convex_extract_contact(void *unused, 
 	}
 	else if (second_vertex_count == 1)
 	{
-		__m128 const scalar = _mm_set_ss(plane->distance());
-		out->point = _mm_add_ps(second_origin, _mm_mul_ps(_mm_shuffle_ps(scalar, scalar, 0), normal));
+		__m128 const distance_scalar = _mm_set_ss(plane->distance());
+		out->point = _mm_add_ps(second_origin, _mm_mul_ps(_mm_shuffle_ps(distance_scalar, distance_scalar, 0), normal));
 		out->weight = 0.0f;
 	}
 	else

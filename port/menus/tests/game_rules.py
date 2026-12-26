@@ -98,7 +98,7 @@ def the_games_readings_are_where_the_source_keeps_them():
                                            ("offsetof(s_game_engine_globals, objects)", THINGS + 4),
                                            ("sizeof(s_game_engine_object_entry)", THING_SIZE),
                                            ("sizeof(((s_game_engine_globals *)0)->objects)", 8 * THING_SIZE)],
-               "cutscene_state": [("offsetof(s_cutscene_globals, unknown18)", LINE_AT),
+               "cutscene_state": [("offsetof(s_cutscene_globals, subtitle)", LINE_AT),
                                   ("offsetof(s_draw_string_globals, color)", 16),
                                   ("offsetof(s_draw_string_globals, justification)", 12),
                                   ("offsetof(s_draw_string_globals, shadow)", TEXT_SIZE)],
@@ -219,8 +219,8 @@ def the_hills_points_go_to_whom_its_settings_say():
                 teams, inside, contested, each)
     source = read_file(os.path.join(ROOT, "src", "hill_and_territories.cpp"))
     rule = source[source.index("void hill_update_scores()\n{"):]
-    assert rule.index("engine_flags & 1") < rule.index("((teams - 1) & teams)") < rule.index(
-            "!(g_current_game->engine_flags & 2)")
+    assert (rule.index("engine_flags & k_hill_uncontested_scoring_flag") < rule.index("((teams - 1) & teams)") <
+            rule.index("!(g_current_game->engine_flags & k_hill_team_all_occupants_score_flag)"))
     hidden, before = {}, (feet, player_at, Level)
 
     class LevelWithHill:

@@ -30,6 +30,40 @@ enum
 	k_variant_max_bomb_seconds = 0xf
 };
 
+/* s_game_variant::rule_flags. The functions of game_variant_fields.cpp tell what each rule is for. */
+enum e_variant_rule_bit
+{
+	_variant_teams_bit = 0,
+	_variant_motion_sensor_bit = 1,
+	_variant_camouflage_bit = 2,
+	_variant_map_reset_bit = 3,
+	_variant_tiebreaker_bit = 4,
+	_variant_optional_team_bit = 5,
+	_variant_team_switching_bit = 6,
+	_variant_friendly_fire_bit = 7,
+	_variant_shield_pickup_bit = 8,
+	_variant_single_pickup_bit = 9,
+	_variant_paired_pickups_bit = 10,
+	_variant_starting_grenades_bit = 11,
+	_variant_damage_boost_bit = 12,
+	_variant_damage_resistance_bit = 13,
+	_variant_respawn_balance_bit = 14
+};
+
+/* s_game_variant::engine_flags. The game types use the same bits for rules of their own. The names are those of capture
+   the flag and assault, or the first type that has the bit. */
+enum e_variant_engine_bit
+{
+	_variant_slayer_bonus_bit = 0,
+	_variant_objective_overtime_bit = 1,
+	_variant_touch_return_bit = 2,
+	_variant_home_flag_bit = 3,
+	_variant_carrier_vehicle_bit = 4,
+	_variant_retained_charge_bit = 5,
+	_variant_carrier_resistance_bit = 6,
+	_variant_carrier_camouflage_bit = 7
+};
+
 /* The settings of capture the flag (engine type 1) and assault (9). Times are in seconds. */
 struct s_game_variant_flag_settings
 {
@@ -70,24 +104,25 @@ struct s_game_variant_territories_settings
 };
 
 /* A game variant (0x130 bytes): its name, its engine type, the settings that all game types share, and the
-   settings of its own game type in the union at the end. game_variant_fields.cpp tells what each setting and
-   each bit of rule_flags is for. */
+   settings of its own game type in the union at the end. game_variant_fields.cpp tells what each setting is for. */
 struct s_game_variant
 {
 	word flags;
 	byte unknown02;
 	char preset_text_index;
 	wchar_t name[k_variant_name_capacity];
-	/* 1 capture the flag, 2 slayer, 3 oddball, 4 king of the hill, 7 juggernaut, 8 territories, 9 assault */
+	/* an e_match_engine */
 	long engine_type;
 	union
 	{
-		dword rule_flags;    // 15 bits
+		dword rule_flags;    // e_variant_rule_bit
 		struct
 		{
 			dword teams_enabled : 1;
 			dword motion_sensor_enabled : 1;
-			dword flags_bits2 : 30;
+			dword flags_bits2 : 3;
+			dword allows_no_team : 1;
+			dword flags_bits6 : 26;
 		};
 	};
 	long round_limit;
@@ -132,8 +167,9 @@ struct s_game_variant
 	};
 };
 
-CHECK_SIZE(s_game_variant, 0x130);
-CHECK_OFFSET(s_game_variant, rule_flags, 0x48);
+CHECK_SIZE(s_game_variant, k_game_variant_size);
+CHECK_OFFSET(s_game_variant, engine_type, k_game_variant_engine_offset);
+CHECK_OFFSET(s_game_variant, rule_flags, k_game_variant_rule_flags_offset);
 CHECK_OFFSET(s_game_variant, engine_settings, 0xf0);
 CHECK_OFFSET(s_game_variant, ball.ball_count, 0xf4);
 CHECK_OFFSET(s_game_variant, territories.capture_time, 0xf4);

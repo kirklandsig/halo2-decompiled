@@ -5,7 +5,7 @@
 #include "sound_mixbins.h"
 #include "sound_level_constants.h"
 
-s_decibel_constant const g_sound_silence_db = { -64.0f };
+s_decibel_constant const g_sound_silence_db = { k_sound_silence_db };
 extern real const g_math_real_one = 1.0f;
 
 /* new_hud_warning_icons_draw multiplies the delay of a pulse by it. */

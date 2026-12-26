@@ -4,29 +4,40 @@
 
 #include "havok_joint_solver.h"
 
-// Both bodies supply a pivot and an axle in local coordinates. Body A also supplies the
-// perpendicular direction for the two angular corrections. Only the pivots need translation.
+enum
+{
+	_hinge_vector_pivot = 0,
+	_hinge_body_a_first_perpendicular = 1,
+	_hinge_body_a_second_perpendicular = 2,
+	_hinge_body_b_axle = 1,
+	k_hinge_body_a_vector_count = 3,
+	k_hinge_body_b_vector_count = 2
+};
+
+// Rotates both bodies' local hinge vectors into world space, keeps body B's axle perpendicular
+// to body A's two basis axes, and constrains the two world pivots together.
 // @retail 0x313ef0
 void c_havok_hinge::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
-	s_havok_joint_body_view const *a = (s_havok_joint_body_view const *)body_a;
-	s_havok_joint_body_view const *b = (s_havok_joint_body_view const *)body_b;
-	__m128 world_a[3], world_b[2];
-	rotate_joint_vectors(world_a, &pivot_a, a->transform(), 3);
-	world_a[0] = _mm_add_ps(world_a[0], a->transform()->translation);
-	rotate_joint_vectors(world_b, &pivot_b, b->transform(), 2);
-	world_b[0] = _mm_add_ps(world_b[0], b->transform()->translation);
+	s_havok_joint_body_view const *first_body = (s_havok_joint_body_view const *)body_a;
+	s_havok_joint_body_view const *second_body = (s_havok_joint_body_view const *)body_b;
+	__m128 world_a[k_hinge_body_a_vector_count];
+	__m128 world_b[k_hinge_body_b_vector_count];
+	rotate_joint_vectors(world_a, &pivot_a, first_body->transform(), k_hinge_body_a_vector_count);
+	world_a[_hinge_vector_pivot] = _mm_add_ps(world_a[_hinge_vector_pivot], first_body->transform()->translation);
+	rotate_joint_vectors(world_b, &pivot_b, second_body->transform(), k_hinge_body_b_vector_count);
+	world_b[_hinge_vector_pivot] = _mm_add_ps(world_b[_hinge_vector_pivot], second_body->transform()->translation);
 	{
 		s_havok_angular_alignment_input angular;
-		angular.axis = world_a[1];
-		angular.error_a = world_a[2];
-		angular.error_b = world_b[1];
+		angular.axis = world_a[_hinge_body_a_first_perpendicular];
+		angular.error_a = world_a[_hinge_body_a_second_perpendicular];
+		angular.error_b = world_b[_hinge_body_b_axle];
 		havok_solver_add_angular_correction(&angular, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
-		angular.axis = world_a[2];
-		angular.error_a = world_a[1];
-		angular.error_b = _mm_xor_ps(world_b[1], *(__m128 const *)joint_sign_bits);
+		angular.axis = world_a[_hinge_body_a_second_perpendicular];
+		angular.error_a = world_a[_hinge_body_a_first_perpendicular];
+		angular.error_b = _mm_xor_ps(world_b[_hinge_body_b_axle], *(__m128 const *)joint_sign_bits);
 		havok_solver_add_angular_correction(&angular, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	}
-	havok_solver_constrain_world_pivots(&world_a[0], &world_b[0], (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+	havok_solver_constrain_world_pivots(&world_a[_hinge_vector_pivot], &world_b[_hinge_vector_pivot], (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 }

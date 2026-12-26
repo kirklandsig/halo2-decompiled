@@ -17,16 +17,31 @@ struct s_geometry_block_info
 	long resource_data_size;
 	long resource_count;
 	void *resources;
-	short owner_tag_index;
-	byte unknown1a[2];
+	// Loading uses the slot alone. Unloading compares the full tag index.
+	union
+	{
+		short owner_tag_index;
+		long owner_tag_datum_index;
+	};
 	short owner_tag_section_offset;
 	bool runtime_linked;
 	byte flags;
 	long cache_block_index;
 };
 
-/* Returns true when the block is ready. In the flags argument, bit 0 requests a wait, bit 1 starts
-   a read if needed, bit 2 makes the block optional and bit 3 requests a background read. */
+enum
+{
+	k_geometry_block_wait_flag = 1,
+	_geometry_block_read_bit = 1,
+	k_geometry_block_read_flag = 1 << _geometry_block_read_bit,  /* start a read if the block is not in memory */
+	_geometry_block_optional_bit = 2,
+	k_geometry_block_optional_flag = 1 << _geometry_block_optional_bit,
+	_geometry_block_in_background_bit = 3,
+	k_geometry_block_in_background_flag = 1 << _geometry_block_in_background_bit,
+	k_geometry_block_read_and_wait = k_geometry_block_read_flag | k_geometry_block_wait_flag,
+};
+
+/* Returns true when the block is ready. */
 bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags);
 
 #endif

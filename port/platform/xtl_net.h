@@ -126,7 +126,7 @@ int __stdcall closesocket(long s);
    sender's port is given less its base, and a peer's secure address
    (see XNetXnAddrToInAddr below) is sent to at the peer's host address.
    A datagram to 255.255.255.255 (the system link query, system_link_search_update
-   0xb2ea0, and a host's answer, network_message_handler_answer_search 0x93fa0, both on port
+   0xb2ea0, and a host's answer, network_message_answer_search 0x93fa0, both on port
    1001 from a socket with SO_BROADCAST set) goes to the broadcast address
    of every network the host has a card on, for the port's own base and
    each other base the settings list (port/online/README.md), and to each

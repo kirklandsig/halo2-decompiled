@@ -11,6 +11,7 @@ inline void havok_fixed_motion_clear_rows(__m128 *rows, __m128 zero)
 	rows[2] = zero;
 }
 
+// Keyframed and fixed bodies report zero inertia and inverse inertia in both local and world space.
 // @retail 0x31a750
 __forceinline void c_havok_keyframed_motion::inertia(__m128 *rows) const
 {
@@ -32,7 +33,7 @@ void *c_havok_fixed_motion::write_state(s_havok_motion_step const *, __m128 cons
 	out->rows[1] = zero;
 	havok_fixed_motion_clear_rows(&out->rows[3], zero);
 	out->rows[6] = zero;
-	return (char *)out + 0x80;
+	return (char *)out + (long)sizeof(s_havok_motion_output);
 }
 
 // Reading and writing must advance by the same 128 bytes even though no velocity is applied.
@@ -52,7 +53,7 @@ void c_havok_keyframed_motion::set_source(c_havok_keyframed_motion *new_source)
 	{
 		sweep_radius = new_source->sweep_radius;
 		local_centre_inverse_mass = new_source->local_centre_inverse_mass;
-		local_centre_inverse_mass.m128_f32[3] = 0.0f;
+		inverse_mass = 0.0f;
 		world_centre_and_fraction = new_source->world_centre_and_fraction;
 		previous_centre_and_sweep = new_source->previous_centre_and_sweep;
 	}

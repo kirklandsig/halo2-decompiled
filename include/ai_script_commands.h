@@ -97,44 +97,44 @@ long ai_index_resolve_actor(long ai_index);
 long ai_find_starting_location_vehicle(long ai_index);
 long ai_get_unit_actor_reference(long object_index);
 void ai_detach_list_actors(long list_index);
-void ai_set_death_prevention(long ai_index, bool flag);
+void ai_set_death_prevention(long ai_index, bool prevent_death);
 bool ai_is_at_vitality_floor(long ai_index);
-void ai_set_units_ignored(long list_index, bool flag);
-void ai_set_target_priority_bonus(long list_index, bool flag);
-void ai_set_cleanup_eligibility(long ai_index, bool flag);
-void ai_suppress_squad_hearing(long ai_index, bool flag);
+void ai_set_units_ignored(long list_index, bool ignore);
+void ai_set_target_priority_bonus(long list_index, bool give_bonus);
+void ai_set_cleanup_eligibility(long ai_index, bool allow_cleanup);
+void ai_suppress_squad_hearing(long ai_index, bool is_deaf);
 void ai_set_blindness(long ai_index, bool is_blind);
 void ai_reveal_object_to_squad(long ai_index, long object_index);
-void ai_set_close_approach(long ai_index, bool flag);
-long ai_get_population_statistics(long ai_index, short mode, long *actor_count, real *average_vitality);
+void ai_set_close_approach(long ai_index, bool allow_approach);
+long ai_get_population_statistics(long ai_index, short population_mode, long *actor_count, real *average_vitality);
 void ai_create_team_alliance(short team_a, short team_b);
-void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool load);
+void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool immediate);
 void ai_exit_vehicles(long ai_index, long filter_range);
-void ai_squads_set_always_active(long ai_index, bool flag);
-void ai_set_aggressive_pursuit(long ai_index, bool value);
-void ai_set_unassigned_actor_flag(long unit_index, bool flag);
+void ai_squads_set_always_active(long ai_index, bool always_active);
+void ai_set_aggressive_pursuit(long ai_index, bool enable);
+void ai_set_unassigned_actor_flag(long unit_index, bool enabled);
 short ai_get_spawn_count(long ai_index);
 long ai_find_current_transport(long ai_index);
-bool ai_set_seat_reserved(long vehicle_index, long seat_label, bool flag);
-bool ai_set_all_seats_reserved(long vehicle_index, bool flag);
+bool ai_set_seat_reserved(long vehicle_index, long seat_label, bool block_seat);
+bool ai_set_all_seats_reserved(long vehicle_index, bool block_seats);
 short ai_get_maximum_alertness(long ai_index);
-real ai_play_sound_and_wait(long actor_index, long script_index, long name, long sound_index, real scale, real pitch);
+real ai_play_sound_and_wait(long actor_index, long script_index, long label, long sound_index, real scale, real pitch);
 bool ai_request_cover_pose(long ai_index);
 void ai_enqueue_command_script(long ai_index, short script_index);
 void ai_push_command_script(long ai_index, short script_index);
 void ai_replace_command_scripts(long ai_index, short script_index);
-bool joint_command_script_start_pair(short script_index, long ai_index0, long ai_index1);
-bool joint_command_script_start_trio(short script_index, long ai_index0, long ai_index1, long ai_index2);
+bool joint_command_script_start_pair(short script_index, long first_ai_index, long second_ai_index);
+bool joint_command_script_start_trio(short script_index, long first_ai_index, long second_ai_index, long third_ai_index);
 void joint_command_script_select_role(long role_name);
 bool ai_is_command_script_running(long ai_index, long name_index);
 bool ai_has_command_script_queued(long ai_index, long name_index);
 short ai_command_script_count(long ai_index);
-void command_script_approach_object(long object_index, real a, real b, real c);
-void command_script_approach_nearest_player(real a, real b, real c);
+void command_script_approach_object(long object_index, real stop_distance, real acquisition_radius, real follow_radius);
+void command_script_approach_nearest_player(real stop_distance, real acquisition_radius, real follow_radius);
 
-/* Kills the units and swarms of the selected actors, silently if flag is set. Their actors are released,
+/* Kills the units and swarms of the selected actors, silently if requested. Their actors are released,
    except the one that is being updated. */
-void __fastcall ai_kill_selected_actors(long ai_index, bool flag);
+void __fastcall ai_kill_selected_actors(long ai_index, bool silent);
 
 /* Spawns the squads an ai index names, or one actor at a starting location, and records what was spawned
    last: the ai index, or for a starting location its squad. */
@@ -149,21 +149,21 @@ void __fastcall ai_transfer_to_squad(long ai_index, long squad_index);
 void __fastcall ai_spawn_aboard_transports(long ai_index, long squad_ai_index);
 
 /* Starts or stops active camouflage on the units of the selected actors. */
-void __fastcall ai_set_active_camouflage(long ai_index, bool flag);
+void __fastcall ai_set_active_camouflage(long ai_index, bool enable);
 
 /* Returns the stored combatant count for a squad or group, counting swarm creatures individually. An actor
    or starting location returns 1 if the resolved actor is in combat and 0 otherwise. */
 short __fastcall ai_get_combatant_count(long ai_index);
 
 /* Stops the thinking of the actors an ai index names, or starts it again. */
-void __fastcall ai_set_actors_braindead(long ai_index, bool flag);
+void __fastcall ai_set_actors_braindead(long ai_index, bool stop_thinking);
 
 /* Stops or restarts thinking for actors controlling listed units and their immediate unit children. */
-void __fastcall ai_set_list_braindead(long list_index, bool flag);
+void __fastcall ai_set_list_braindead(long list_index, bool stop_thinking);
 
 /* Gives an order of the scenario to a squad or squad group. An ai index of any type but squad is taken as
    a group. */
-void __fastcall ai_assign_orders(long ai_index, short index);
+void __fastcall ai_assign_orders(long ai_index, short order_index);
 
 /* Gives a unit an actor of the squad's character and puts that actor into the squad. */
 void __fastcall ai_attach_unit_to_squad(long unit_index, long squad_index);

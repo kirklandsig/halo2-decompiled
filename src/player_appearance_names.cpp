@@ -1,10 +1,14 @@
 // @flags /O1 /Oi /Gr
-/* The names, as string ids, of the choices for a player's appearance that the profile screens list: the
-   player colors, the emblems, and the emblem foregrounds and backgrounds. An index that fails the range test gives NONE.
+/* The color and emblem lists use the numbered string ids in string_id_numbers.cpp.
+   Foregrounds and backgrounds have separate sets of names.
    The range tests on the bytes are written the way they are to match the original's code. */
 
 #include "base_definitions.h"
 #include "player_appearance_names.h"
+#include "player_team_colors.h"
+
+// All three emblem lookups use the foreground limit, including the shorter background table.
+enum { k_last_emblem_index = k_player_emblem_foreground_count - 1 };
 
 /* Player colors run from 0 to 17, with NONE for no color. */
 struct s_player_color
@@ -15,25 +19,25 @@ struct s_player_color
 // @retail 0x14986f
 long player_color_get_string_id(s_player_color color)
 {
-	long string_ids[18] =
+	long string_ids[k_player_palette_count] =
 	{
 		0x100030a, 0x100030b, 0x100030c, 0x100030d, 0x100030e, 0x100030f, 0x1000310, 0x1000311, 0x1000312,
 		0x1000313, 0x2000314, 0x2000315, 0x2000316, 0x2000317, 0x2000318, 0x2000319, 0x200031a, 0x200031b
 	};
 	long result = NONE;
 
-	if (color.index != NONE && color.index >= NONE && color.index < 18)
+	if (color.index != NONE && color.index >= NONE && color.index < k_player_palette_count)
 	{
 		result = string_ids[color.index];
 	}
 	return result;
 }
 
-/* The first 18 of the 64 entries have the names of the player colors. */
+// These lookups take the address of the byte index to keep it on the stack.
 // @retail 0x14990f
 long player_emblem_list_get_string_id(byte index)
 {
-	long string_ids[64] =
+	long string_ids[k_player_emblem_foreground_count] =
 	{
 		0x100030a, 0x100030b, 0x100030c, 0x100030d, 0x100030e, 0x100030f, 0x1000310, 0x1000311,
 		0x1000312, 0x1000313, 0x2000314, 0x2000315, 0x2000316, 0x2000317, 0x2000318, 0x2000319,
@@ -47,7 +51,7 @@ long player_emblem_list_get_string_id(byte index)
 	byte const *index_reference = &index;
 	long result = NONE;
 
-	if ((*index_reference > 0x3f ? 0x3f : *index_reference) == *index_reference)
+	if ((*index_reference > k_last_emblem_index ? k_last_emblem_index : *index_reference) == *index_reference)
 	{
 		result = string_ids[*index_reference];
 	}
@@ -57,7 +61,7 @@ long player_emblem_list_get_string_id(byte index)
 // @retail 0x149b5a
 long player_emblem_foreground_get_string_id(byte index)
 {
-	long string_ids[64] =
+	long string_ids[k_player_emblem_foreground_count] =
 	{
 		0xb00036f, 0xb000370, 0xb000371, 0xb000372, 0xb000373, 0xb000374, 0xb000375, 0xb000376,
 		0xb000377, 0xb000378, 0xc000379, 0xc00037a, 0xc00037b, 0xc00037c, 0xc00037d, 0xc00037e,
@@ -71,7 +75,7 @@ long player_emblem_foreground_get_string_id(byte index)
 	byte const *index_reference = &index;
 	long result = NONE;
 
-	if ((*index_reference > 0x3f ? 0x3f : *index_reference) == *index_reference)
+	if ((*index_reference > k_last_emblem_index ? k_last_emblem_index : *index_reference) == *index_reference)
 	{
 		result = string_ids[*index_reference];
 	}
@@ -83,7 +87,7 @@ long player_emblem_foreground_get_string_id(byte index)
 // @retail 0x149da5
 long player_emblem_background_get_string_id(byte index)
 {
-	long string_ids[32] =
+	long string_ids[k_player_emblem_background_count] =
 	{
 		0xb0003af, 0xb0003b0, 0xb0003b1, 0xb0003b2, 0xb0003b3, 0xb0003b4, 0xb0003b5, 0xb0003b6,
 		0xb0003b7, 0xb0003b8, 0xc0003b9, 0xc0003ba, 0xc0003bb, 0xc0003bc, 0xc0003bd, 0xc0003be,
@@ -93,7 +97,7 @@ long player_emblem_background_get_string_id(byte index)
 	byte const *index_reference = &index;
 	long result = NONE;
 
-	if ((*index_reference > 0x3f ? 0x3f : *index_reference) == *index_reference)
+	if ((*index_reference > k_last_emblem_index ? k_last_emblem_index : *index_reference) == *index_reference)
 	{
 		result = string_ids[*index_reference];
 	}

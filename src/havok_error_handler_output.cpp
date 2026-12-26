@@ -17,11 +17,16 @@ public:
 
 #include "havok_stream_services.h"
 
+enum
+{
+	k_path_separator_count = 2
+};
+
 // The result points into the supplied path after the last slash or backslash.
 // @retail 0x2d7f70
 char const *c_havok_default_error_handler::file_name(char const *path) const
 {
-	for (int i = 0; i < 2; i++)
+	for (int i = 0; i < k_path_separator_count; i++)
 	{
 		char const *separator = havok_string_find_last_character(path, "/\\"[i]);
 		if (separator)
@@ -36,8 +41,8 @@ char const *c_havok_default_error_handler::file_name(char const *path) const
 // @retail 0x2d7fb0
 void c_havok_default_error_handler::havok_error_handler_write_text(char const *text) const
 {
-	c_havok_error_stream_source *reporter = (c_havok_error_stream_source *)g_havok_output_streams;
-	havok_text_stream_flush_and_return((c_havok_flushed_text_stream *)reporter->slot_2()->havok_text_stream_write_string(text));
+	c_havok_error_stream_source *streams = (c_havok_error_stream_source *)g_havok_output_streams;
+	havok_text_stream_flush_and_return((c_havok_flushed_text_stream *)streams->slot_2()->havok_text_stream_write_string(text));
 }
 
 // An enabled ID can still be silenced at a particular source location.

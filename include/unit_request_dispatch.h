@@ -74,6 +74,14 @@ enum e_unit_request_type
 	k_unit_request_count = 60
 };
 
+// The low five bits select a bit in a dword. The remaining bits select the word.
+enum
+{
+	k_unit_request_word_shift = 5,
+	k_unit_requests_per_word = 1 << k_unit_request_word_shift,
+	k_unit_request_bit_mask = k_unit_requests_per_word - 1
+};
+
 /* Masks in the two words of s_unit_actions::active. The second starts at request 32. */
 enum e_unit_request_flags
 {
@@ -83,12 +91,12 @@ enum e_unit_request_flags
 	k_unit_request_vehicle_entry_flag = 1 << _unit_request_vehicle_entry,
 	k_unit_request_vehicle_exit_flag = 1 << _unit_request_vehicle_exit,
 
-	k_unit_request_resume_flight_flag = 1 << (_unit_request_resume_flight - 32),
-	k_unit_request_leap_from_pose_flag = 1 << (_unit_request_leap_from_pose - 32),
-	k_unit_request_revival_hold_flag = 1 << (_unit_request_revival_hold - 32),
-	k_unit_request_squad_spawn_flag = 1 << (_unit_request_squad_spawn - 32),
-	k_unit_request_flinch_flag = 1 << (_unit_request_flinch - 32),
-	k_unit_request_plant_weapon_flag = 1 << (_unit_request_plant_weapon - 32)
+	k_unit_request_resume_flight_flag = 1 << (_unit_request_resume_flight - k_unit_requests_per_word),
+	k_unit_request_leap_from_pose_flag = 1 << (_unit_request_leap_from_pose - k_unit_requests_per_word),
+	k_unit_request_revival_hold_flag = 1 << (_unit_request_revival_hold - k_unit_requests_per_word),
+	k_unit_request_squad_spawn_flag = 1 << (_unit_request_squad_spawn - k_unit_requests_per_word),
+	k_unit_request_flinch_flag = 1 << (_unit_request_flinch - k_unit_requests_per_word),
+	k_unit_request_plant_weapon_flag = 1 << (_unit_request_plant_weapon - k_unit_requests_per_word)
 };
 #define k_unit_request_vehicle_board_flag 0x80000000
 

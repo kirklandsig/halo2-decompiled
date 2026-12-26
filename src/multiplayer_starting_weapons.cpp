@@ -14,7 +14,6 @@
 #include "multiplayer_starting_weapons.h"
 #include "shader_pass_parameters.h"
 #include "render_device.h"
-#include "record_pool.h"
 #include "game_engine_shared_rules.h"
 #include "unit_object_type.h"
 #include "object_transforms.h"
@@ -23,7 +22,14 @@
 #include "unit_script_queries.h"
 #include "object_deletion.h"
 
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
+#include <xtl.h>
+#include <math.h>
+#include "effects.h"
+#include "flexible_surface_calls.h"
+#include "geometry_materials.h"
+#include "shader_cache.h"
+#include "shader_pass_records.h"
+#include "vertex_inputs.h"
 
 // The variant numbers and the weapon list have different orders. Settings without
 // an identified weapon name the slot they select in the multiplayer globals.
@@ -54,6 +60,8 @@ enum
 
 enum
 {
+	k_weapon_rule_type_count = 4,
+	k_weapon_rule_choice_count = 5,
 	k_rule_no_grenades = 1,
 	k_rule_second_grenades_only = 2,
 	_starting_primary = 0,
@@ -64,11 +72,11 @@ enum
 // Zero and unrecognized settings keep the scenario weapon. A random draw skips
 // the last two settings and retries missing weapons and the other slot's weapon.
 // @retail 0x19eda0
-long __stdcall multiplayer_weapon_from_setting(long default_weapon, char setting, long excluded)
+long __stdcall multiplayer_weapon_from_setting(long default_weapon, char setting, long excluded_weapon)
 {
 	long result = default_weapon;
-	long index = g_globals_tag->index & 0xffff;
-	s_multiplayer_globals_data *runtime = ((s_multiplayer_globals_tag *)g_tag_instances[index].bytes)->data;
+	long globals_index = g_globals_tag->index & 0xffff;
+	s_multiplayer_globals_data *runtime = ((s_multiplayer_globals_tag *)g_tag_instances[globals_index].bytes)->data;
 	switch (setting)
 	{
 	// Resolve the two settings that do not select a fixed list slot.
@@ -81,65 +89,65 @@ long __stdcall multiplayer_weapon_from_setting(long default_weapon, char setting
 		{
 			result = multiplayer_weapon_from_setting(default_weapon,
 				(char)(random_index(&g_random_seeds->deterministic_seed, k_random_weapon_count) +
-					(long)_starting_weapon_battle_rifle), excluded);
-		} while (result == excluded && excluded != NONE || result == NONE);
+					(long)_starting_weapon_battle_rifle), excluded_weapon);
+		} while (result == excluded_weapon && excluded_weapon != NONE || result == NONE);
 		break;
 	}
 
 	// Each remaining setting selects one reference from the shared list.
 	case _starting_weapon_battle_rifle:
-		result = runtime->weapons[3].tag_index;
+		result = runtime->weapons[_listed_weapon_battle_rifle].tag_index;
 		break;
 	case _starting_weapon_pistol:
-		result = runtime->weapons[0].tag_index;
+		result = runtime->weapons[_listed_weapon_pistol].tag_index;
 		break;
 	case _starting_weapon_for_slot_1:
-		result = runtime->weapons[1].tag_index;
+		result = runtime->weapons[_listed_weapon_slot_1].tag_index;
 		break;
 	case _starting_weapon_plasma_pistol:
-		result = runtime->weapons[6].tag_index;
+		result = runtime->weapons[_listed_weapon_plasma_pistol].tag_index;
 		break;
 	case _starting_weapon_for_slot_7:
-		result = runtime->weapons[7].tag_index;
+		result = runtime->weapons[_listed_weapon_slot_7].tag_index;
 		break;
 	case _starting_weapon_rocket_launcher:
-		result = runtime->weapons[5].tag_index;
+		result = runtime->weapons[_listed_weapon_rocket_launcher].tag_index;
 		break;
 	case _starting_weapon_shotgun:
-		result = runtime->weapons[2].tag_index;
+		result = runtime->weapons[_listed_weapon_shotgun].tag_index;
 		break;
 	case _starting_weapon_sniper_rifle:
-		result = runtime->weapons[4].tag_index;
+		result = runtime->weapons[_listed_weapon_sniper_rifle].tag_index;
 		break;
 	case _starting_weapon_brute:
-		result = runtime->weapons[12].tag_index;
+		result = runtime->weapons[_listed_weapon_brute].tag_index;
 		break;
 	case _starting_weapon_needler:
-		result = runtime->weapons[9].tag_index;
+		result = runtime->weapons[_listed_weapon_needler].tag_index;
 		break;
 	case _starting_weapon_rifle:
-		result = runtime->weapons[10].tag_index;
+		result = runtime->weapons[_listed_weapon_rifle].tag_index;
 		break;
 	case _starting_weapon_for_slot_13:
-		result = runtime->weapons[13].tag_index;
+		result = runtime->weapons[_listed_weapon_slot_13].tag_index;
 		break;
 	case _starting_weapon_for_slot_11:
-		result = runtime->weapons[11].tag_index;
+		result = runtime->weapons[_listed_weapon_slot_11].tag_index;
 		break;
 	case _starting_weapon_for_slot_15:
-		result = runtime->weapons[15].tag_index;
+		result = runtime->weapons[_listed_weapon_slot_15].tag_index;
 		break;
 	case _starting_weapon_sword:
-		result = runtime->weapons[14].tag_index;
+		result = runtime->weapons[_listed_weapon_sword].tag_index;
 		break;
 	case _starting_weapon_for_slot_8:
-		result = runtime->weapons[8].tag_index;
+		result = runtime->weapons[_listed_weapon_slot_8].tag_index;
 		break;
 	case _starting_weapon_for_slot_16:
-		result = runtime->weapons[16].tag_index;
+		result = runtime->weapons[_listed_weapon_slot_16].tag_index;
 		break;
 	case _starting_weapon_for_slot_17:
-		result = runtime->weapons[17].tag_index;
+		result = runtime->weapons[_listed_weapon_slot_17].tag_index;
 		break;
 	}
 	return result;
@@ -162,6 +170,7 @@ struct s_weighted_choice_block
 	long count;
 	s_weighted_choice *choices;
 };
+CHECK_SIZE(s_weighted_choice_block, 8);
 
 // @retail 0x19f130
 real weighted_choices_total(s_weighted_choice_block *block)
@@ -259,13 +268,15 @@ struct s_weapon_rule_choice
 	long unknown04;
 };
 
+CHECK_SIZE(s_weapon_rule_choice, 8);
+
 struct s_weapon_rule
 {
 	byte flags;
 	byte unknown01[3];
-	short types[4];
+	short types[k_weapon_rule_type_count];
 	byte unknown0c[0x40 - 0x0c];
-	s_weapon_rule_choice choices[5];
+	s_weapon_rule_choice choices[k_weapon_rule_choice_count];
 	byte unknown68[0x9c - 0x68];
 };
 
@@ -367,15 +378,6 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_grenades,
 	}
 }
 
-#include <xtl.h>
-#include <math.h>
-#include "effects.h"
-#include "flexible_surface_calls.h"
-
-#include "geometry_materials.h"
-#include "shader_cache.h"
-#include "shader_pass_records.h"
-
 #define k_ring_radius_inset 0.0001f
 #define k_ring_fade_width_scale 2.0f
 #define k_ring_texture_aspect 1.2f
@@ -383,7 +385,6 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_grenades,
 enum
 {
 	k_shader_range_index_mask = 0x1ff,
-	_vertex_input_uv = 3,
 	_ring_vertex_format = 59,
 	_ring_position_register = 0,
 	_ring_color_register = 11,
@@ -391,20 +392,6 @@ enum
 	k_ring_scroll_seconds = 2
 };
 
-/* The first program in the pass supplies the vertex inputs used by the ring. */
-struct s_shader_pass_programs
-{
-	byte unknown00[4];
-	s_shader_pass_program_view *programs;
-};
-
-struct s_shader_pass_tag
-{
-	byte unknown00[0x20];
-	s_shader_pass_programs *records;
-};
-CHECK_OFFSET(s_shader_pass_tag, records, 0x20);
-CHECK_OFFSET(s_shader_pass_programs, programs, 4);
 CHECK_OFFSET(s_shader_entry, input_count, 4);
 CHECK_OFFSET(s_shader_entry, inputs, 8);
 
@@ -476,14 +463,14 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 		long pass_tag = ((s_shader_pass_entry *)((byte *)tables->passes +
 			(first_pass + pass) * (long)sizeof(s_shader_pass_entry)))->pass_tag;
 		s_shader_entry *program = ((s_shader_tag *)polygon_tag(
-			((s_shader_pass_tag *)polygon_tag(pass_tag))->records->programs[0].program))->entries;
+			((s_shader_pass_tag *)polygon_tag(pass_tag))->definition->variants[0].program))->entries;
 
 		// Only shaders with a texture input need scrolling coordinates.
 		long input_count = *(long *)&program->input_count;
 		long uv_register = NONE;
 		for (long i = 0; i < input_count; ++i)
 		{
-			if (((short *)program->inputs)[i] == _vertex_input_uv)
+			if (((short *)program->inputs)[i] == _vertex_input_type_texture_coordinates)
 			{
 				uv_register = i;
 				break;
@@ -498,6 +485,7 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 		vertex_shader_apply(g_shader_storage.binding_cache);
 		texture_stages_apply();
 		D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
+
 		// A whole number of repeats closes the texture at the seam. It scrolls one repeat every two seconds.
 		real repetitions = perimeter / (height * k_ring_texture_aspect);
 		long rounded = polygon_round(repetitions);
@@ -526,7 +514,7 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 			if (uv_register != NONE)
 				D3DDevice_SetVertexData2f(uv_register, texture_position, 0.0f);
 			D3DDevice_SetVertexData4f(_ring_position_register, top.x, top.y, top.z, 1.0f);
-			// The texture advances after each vertex by the length of the edge that ends there.
+			// Advance once per vertex pair by the length of the incoming edge.
 			long previous = index != 0 ? step - 1 : count - 1;
 			point2f const *vertex = &vertices[index];
 			double edge_x = (double)vertices[previous].x - (double)vertex->x;

@@ -1,0 +1,108 @@
+/* The messages that find sessions on the local network and open or close a connection, as they lie in memory.
+   network_messages_connection.cpp packs them. Most of them travel outside a connection, to an address. */
+
+#ifndef NETWORK_CONNECTION_MESSAGES_H
+#define NETWORK_CONNECTION_MESSAGES_H
+
+#include "base_definitions.h"
+#include "layout_checks.h"
+#include "network_session_records.h"
+#include "network_session_description.h"
+
+/* How many bits the messages use for a value. Whoever packs a value and whoever unpacks it must agree.
+   network_session_messages.h has the widths of the session's messages. */
+enum
+{
+	k_long_bits = 32,
+	k_session_id_bits = 64,
+	k_message_identifier_bits = 16,        /* a ping's identifier or a query's version */
+	k_pong_state_bits = 2,
+	k_connection_flag_bits = 8,
+	k_connect_refusal_bits = 3,
+	k_close_reason_bits = 5
+};
+
+/* The game answers a ping but never sends one. */
+struct s_network_message_ping
+{
+	word identifier;
+	byte unknown02[2];
+	long timestamp;
+	bool unknown08;
+};
+CHECK_SIZE(s_network_message_ping, 0xc);
+
+/* The answer repeats the identifier and the time of the ping. */
+struct s_network_message_pong
+{
+	word identifier;
+	byte unknown02[2];
+	long timestamp;
+	long state;                     /* always k_pong_state */
+};
+CHECK_SIZE(s_network_message_pong, 0xc);
+
+enum
+{
+	k_pong_state = 2,
+	k_pong_state_count
+};
+
+/* A search for sessions on the local network. The ID is a random one that the replies repeat. A request to
+   join starts with the same two fields and has the ID of the session. */
+struct s_network_message_session_query
+{
+	word version;                   /* k_session_query_version */
+	byte unknown02[2];
+	s_session_id session_id;
+};
+CHECK_SIZE(s_network_message_session_query, 0xc);
+
+enum { k_session_query_version = 2 };
+
+struct s_network_message_search_reply
+{
+	word version;                   /* k_session_query_version */
+	byte unknown02[2];
+	s_session_id search_id;
+	s_session_description description;
+};
+CHECK_SIZE(s_network_message_search_reply, 0x720);
+
+/* Each end of a connection counts the connections it opens. The number tells a message for this connection
+   from a late one for an earlier connection with the same machine. */
+struct s_network_message_connect_request
+{
+	dword sequence;
+	dword flags;                    /* e_link_connection_flags of the sender */
+};
+
+struct s_network_message_connect_refuse
+{
+	long receiver_sequence;
+	long reason;                    /* an e_connect_refusal */
+};
+
+enum e_connect_refusal
+{
+	_connect_refusal_invalid_request = 1,     /* from this machine itself, or with flags that do not fit */
+	_connect_refusal_unknown_machine = 3,     /* no channel waits for the sender */
+	_connect_refusal_address_not_ready = 4,
+
+	k_connect_refusal_count = 8
+};
+
+struct s_network_message_connect_establish
+{
+	long receiver_sequence;
+	long sender_sequence;
+};
+
+struct s_network_message_connect_closed
+{
+	long receiver_sequence;
+	long sender_sequence;
+	long reason;                    /* an e_link_connection_close_reason */
+};
+
+#endif

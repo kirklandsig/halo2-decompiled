@@ -42,7 +42,7 @@ c_replication_view_storage::c_replication_view_storage()
 // The candidate stores a control index in the event node slot. Roll back both parts
 // if the packet would have too little space for the remaining channels.
 // @retail 0x8b9e0
-void c_control_replicator::v3(s_replication_event_node *node, long entity_operation, long observers, long key,
+void c_control_replicator::write_item(s_replication_event_node *node, long entity_operation, long observers, long key,
 	s_bitstream *stream, long reserved_bits)
 {
 	long index = (long)node;
@@ -102,7 +102,7 @@ void simulation_aim_target_to_entity(s_object_relevance_source *source, s_aim_ta
 long c_simulation_event_dispatcher::decode_event(long event_type, long entity_references, long maximum_count,
 	long *count, s_replication_payload_item *items, void *stream)
 {
-	long result = _replication_read_success;
+	long result = _replication_read_ok;
 	if (event_type >= 0 && event_type < handlers->count)
 	{
 		c_simulation_event_definition *handler = handlers->handlers[event_type];
@@ -110,7 +110,7 @@ long c_simulation_event_dispatcher::decode_event(long event_type, long entity_re
 		if (size > 0)
 		{
 			void *block = network_heap_allocate(size);
-			long error = _replication_read_success;
+			long error = _replication_read_ok;
 			s_replication_payload_item *item;
 			if (block)
 			{
@@ -121,11 +121,11 @@ long c_simulation_event_dispatcher::decode_event(long event_type, long entity_re
 					item->size = (short)size;
 				}
 				else
-					error = _replication_invalid_data;
+					error = _replication_read_bad_data;
 			}
 			else
-				error = _replication_allocation_failed;
-			if (error == _replication_read_success)
+				error = _replication_read_failed;
+			if (error == _replication_read_ok)
 			{
 				item->type = _payload_event;
 			}
@@ -146,7 +146,7 @@ long c_simulation_event_dispatcher::decode_event(long event_type, long entity_re
 		}
 	}
 	else
-		result = _replication_invalid_data;
+		result = _replication_read_bad_data;
 	return result;
 }
 
@@ -192,7 +192,7 @@ void c_simulation_event_dispatcher::encode_event(long event_type, long data_size
 // Returns zero priority and size if the event does not apply to this machine or any entity handle is stale.
 // A local entity must be known to the recipient unless the event permits pending deletion.
 // @retail 0x8b2a0
-void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event, s_simulation_event_context *context,
+void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event, s_replication_observer_set *observers,
 	real *priority, long *size)
 {
 	c_simulation_event_definition *handler = handlers->handlers[event->type];
@@ -202,27 +202,26 @@ void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event,
 		long handle = event->handles[i];
 		if (handle != NONE)
 		{
-			// The relevance source points to the recipient's view.
-			s_replication_entity_channel_view *table = &context->world->a->block->table;
+			c_replication_entity_channel *channel = OBSERVERS_ENTITY_CHANNEL(observers);
 			long index = handle & k_entity_index_mask;
-			if (index >= 0 && (dword)index < k_entity_slot_count && table->slots[index].handle == handle)
+			if (index >= 0 && (dword)index < k_entity_slot_count && channel->entries[index].handle == handle)
 			{
-				byte flags = table->flags->entries[index].flags;
-				if (!(flags & k_entity_locally_owned_flag))
+				byte flags = channel->table->slots[index].flags;
+				if (!(flags & _replication_slot_locally_owned_flag))
 					continue;
-				if (table->slots[index].state == _replication_entity_known && !(flags & k_entity_pending_deletion_flag))
+				if (channel->entries[index].state == _replication_entity_known && !(flags & _replication_slot_marked_for_deletion_flag))
 					continue;
 			}
-			if (!handler->allows_pending_deletion() || !replication_entity_is_being_deleted(context->world, handle))
+			if (!handler->allows_pending_deletion() || !replication_entity_is_being_deleted(observers->owner, handle))
 				goto fail;
 		}
 	}
 
 	// Only eligible events need a size estimate or a relevance test.
-	if (handler->applies_to_recipient(event, context))
+	if (handler->applies_to_recipient(event, observers))
 	{
-		handler->estimate_bits(event, context, size);
-		s_simulation_event_configuration *definition = &g_network_configuration.event_definitions[event->type];
+		handler->estimate_bits(event, observers, size);
+		s_simulation_event_settings *definition = &g_network_configuration.simulation_event_settings[event->type];
 		real event_priority;
 		if (definition->fixed_priority > 0.0f)
 		{
@@ -233,7 +232,7 @@ void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event,
 			real difference = definition->maximum_priority - definition->minimum_priority;
 			real fraction = 0.0f;
 			if (difference > 0.0f)
-				fraction = handler->relevance(event, context, definition->maximum_distance);
+				fraction = handler->relevance(event, observers, definition->maximum_distance_bits);
 			event_priority = fraction * difference + definition->minimum_priority;
 		}
 		*priority = event_priority;
@@ -275,12 +274,12 @@ void c_simulation_event_dispatcher::describe_event(s_simulation_event_header *ev
 {
 	c_simulation_event_definition *handler = handlers->handlers[event->type];
 	long event_type = handler->event_type();
-	handler->describe(event, context, g_network_configuration.event_definitions[event_type].maximum_distance, buffer_size, buffer);
+	handler->describe(event, context, g_network_configuration.simulation_event_settings[event_type].maximum_distance_bits, buffer_size, buffer);
 }
 
 // Report work for this channel even if only motion has changed.
 // @retail 0x8b870
-bool c_control_replicator::v0()
+bool c_control_replicator::has_pending_work()
 {
 	return active_mask != 0 || pending_motion_mask != 0;
 }
@@ -289,7 +288,7 @@ bool c_control_replicator::v0()
 // Motion alone and stale controls have fixed priorities. Other controls use the unit's relevance,
 // scaled according to whether its update interval has elapsed.
 // @retail 0x8b890
-long c_control_replicator::v1(long observers, long max_count, void *entries)
+long c_control_replicator::list_candidates(long observers, long max_count, void *entries)
 {
 	long count = 0;
 	s_replication_update_candidate *next_entry = (s_replication_update_candidate *)entries;
@@ -344,7 +343,7 @@ long c_control_replicator::v1(long observers, long max_count, void *entries)
 
 // Stores a received control and motion until the simulation takes them.
 // @retail 0x8bf10
-void c_control_replicator::v6(s_replication_receive_block *block)
+void c_control_replicator::apply_block(s_replication_receive_block *block)
 {
 	long index = block->index;
 	if (block->items[_control_input_item].data != 0)
@@ -361,14 +360,14 @@ void c_control_replicator::v6(s_replication_receive_block *block)
 
 // A channel ends its part of a packet with one bit.
 // @retail 0x9c7c0
-long c_view_replicator::v2()
+long c_view_replicator::get_terminator_bits()
 {
 	return k_channel_terminator_bits;
 }
 
 // Ends the part of a packet with a 0 bit. The buffer is cleared, so moving on by one bit is enough.
 // @retail 0x8bbc0
-void c_view_replicator::v4(long key, s_replication_stream_cursor *stream)
+void c_view_replicator::write_terminator(long key, s_replication_stream_cursor *stream)
 {
 	stream->bit_position++;
 }
@@ -424,21 +423,21 @@ static __forceinline void release_input_block(void *block, long *size)
 // Returns 0 on success, 2 on allocation failure or 3 for invalid data or too many blocks.
 // Each index must carry a control, a motion or both.
 // @retail 0x8bbd0
-long c_control_replicator::v5(dword key, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count)
+long c_control_replicator::read_blocks(dword key, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count)
 {
-	long result = _replication_read_success;
+	long result = _replication_read_ok;
 	long block_count = 0;
 	while (stream_read_bit(stream))
 	{
 		long index = bitstream_read_number(stream, k_control_index_bits);
 		if (index < 0 || index >= k_control_count)
 		{
-			result = _replication_invalid_data;
+			result = _replication_read_bad_data;
 			break;
 		}
 		if (block_count >= max_blocks)
 		{
-			result = _replication_invalid_data;
+			result = _replication_read_bad_data;
 			break;
 		}
 
@@ -452,10 +451,10 @@ long c_control_replicator::v5(dword key, s_bitstream *stream, long max_blocks, s
 			if (input)
 			{
 				if (!simulation_read_player_control(stream, input))
-					result = _replication_invalid_data;
+					result = _replication_read_bad_data;
 			}
 			else
-				result = _replication_allocation_failed;
+				result = _replication_read_failed;
 		}
 		bool has_motion = stream_read_bit(stream);
 		if (has_motion)
@@ -464,15 +463,15 @@ long c_control_replicator::v5(dword key, s_bitstream *stream, long max_blocks, s
 			if (motion)
 			{
 				if (!simulation_read_player_motion(stream, motion))
-					result = _replication_invalid_data;
+					result = _replication_read_bad_data;
 			}
 			else
-				result = _replication_allocation_failed;
+				result = _replication_read_failed;
 		}
 
 		// A valid block owns both item slots, even if one has no payload.
 		if (!result && !has_input && !has_motion)
-			result = _replication_invalid_data;
+			result = _replication_read_bad_data;
 		if (!result)
 		{
 			s_replication_receive_block *block = &blocks[block_count++];
@@ -548,7 +547,7 @@ bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *acto
 	world_next_view((c_simulation_world_state *)(*actor_reference)->world, &iterator, &view);
 	if (view)
 	{
-		c_control_replicator *source = &((c_replication_view_storage *)view->data)->updates;
+		c_control_replicator *source = &VIEW_STORAGE(view)->control_channel;
 		if (source)
 		{
 			long index = actor->actor_index + k_player_control_count;

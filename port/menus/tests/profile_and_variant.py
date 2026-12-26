@@ -43,7 +43,7 @@ def the_settings_readings_are_where_the_source_keeps_them():
         assert settings[setting] == field, "setting 0x%x is %s, not %s" % (setting, settings[setting], field)
     offered = set(EVERY).union(*OFFERED.values())
     assert len(offered) == 92 and offered <= set(FIELDS), len(offered)
-    text = read("src", "player_slot_state.cpp")
+    text = source_in_numbers("src/player_slot_state.cpp")
     made = text[text.index("\nvoid player_slot_apply_gamepad_settings("):]
     made = made[:made.index("\n}")]
     for name, speeds in (("horizontal", SPEEDS_ACROSS), ("vertical", SPEEDS_UP)):

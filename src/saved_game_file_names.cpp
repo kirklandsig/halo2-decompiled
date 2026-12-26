@@ -3,6 +3,7 @@
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
+#include "languages.h"
 #include "game_variant_validation.h"
 #include "player_profile_storage.h"
 #include "input_gamepads.h"
@@ -26,14 +27,14 @@ bool __stdcall saved_game_find_free_name(long type, byte *buffer)
 	s_saved_game_drive drive = g_input_globals.saved_game_drive;
 	if (TEST_FIELD_BIT(drive.utility_drive))
 	{
-		char root[8] = "";
-		char path[256] = "";
+		char root[k_drive_root_capacity] = "";
+		char path[k_saved_game_path_capacity] = "";
 		char letter = TEST_FIELD_BIT(g_input_globals.saved_game_drive.utility_drive) ? 'u' : 0;
 		string_format_bounded(root, sizeof(root), "%c:\\", letter);
 		long index = 0;
 		do
 		{
-			unicode_string_snprintf(name, 128, L"Halo%04d", index + 1);
+			unicode_string_snprintf(name, k_saved_game_full_name_capacity, L"Halo%04d", index + 1);
 			s_saved_game_name full_name;
 			full_name.text[0] = 0;
 			full_name.fill(type, name, g_saved_game_storage_globals.language);
@@ -60,13 +61,14 @@ bool saved_game_name_is_available(word *string, long type)
 	char drive;
 	if (string && *string && g_saved_game_storage_cache && memory_unit_get_drive_letter(0, &drive))
 	{
-		char path[256] = "";
+		char path[k_saved_game_path_capacity] = "";
 		s_saved_game_name name;
-		char root[8];
+		char root[k_drive_root_capacity];
 		name.text[0] = 0;
 		if (name.fill(type, string, g_saved_game_storage_globals.language))
 		{
-			if (XCreateSaveGame(saved_game_storage_get_root(0, root, 8), name.text, OPEN_EXISTING, 0, path, sizeof(path)) != 0)
+			if (XCreateSaveGame(saved_game_storage_get_root(0, root, k_drive_root_capacity), name.text, OPEN_EXISTING,
+				0, path, sizeof(path)) != 0)
 				result = true;
 		}
 	}
@@ -90,9 +92,12 @@ word const *g_saved_game_name_separator = g_saved_game_type_separator_literal;
 char const *g_saved_game_hdmu_map_path = g_saved_game_hdmu_path_literal;
 char const *const *g_saved_game_hdmu_map_path_ref = &g_saved_game_hdmu_map_path;
 
+enum { k_localized_type_name_capacity = 256 };
+
+/* The name of a type of save, or of the default profile, in a language */
 struct s_localized_text
 {
-	word text[256];
+	word text[k_localized_type_name_capacity];
 
 	void fill(long string_handle, long language)
 	{
@@ -115,18 +120,18 @@ bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *dis
 		if (unicode_string_list_has_string(g_saved_game_storage_globals.type_names_index, string_handle))
 		{
 			text.fill(string_handle, language);
-			wcsncpy(name, text.text, 127);
-			name[127] = 0;
-			unicode_string_append(name, g_saved_game_name_separator, 128);
-			name[127] = 0;
+			wcsncpy(name, text.text, k_saved_game_full_name_capacity - 1);
+			name[k_saved_game_full_name_capacity - 1] = 0;
+			unicode_string_append(name, g_saved_game_name_separator, k_saved_game_full_name_capacity);
+			name[k_saved_game_full_name_capacity - 1] = 0;
 		}
 	}
-	unicode_string_append(name, display_name, 128);
-	name[127] = 0;
+	unicode_string_append(name, display_name, k_saved_game_full_name_capacity);
+	name[k_saved_game_full_name_capacity - 1] = 0;
 	return true;
 }
 
-// Identifies the language of a save type prefix and copies up to 16 characters of the remaining name.
+// Identifies the language of a save type prefix and copies the remaining name.
 // If no prefix matches, the language stays at -1 and the copy starts at the first character.
 // @retail 0x216e50
 void __stdcall saved_game_parse_display_name(word const *display_name, long type, char *language, word *name)
@@ -135,25 +140,25 @@ void __stdcall saved_game_parse_display_name(word const *display_name, long type
 	(void)&type;
 	(void)&language;
 	(void)&name;
-	*language = -1;
-	wcsncpy(name, display_name, 16);
-	name[16] = 0;
+	*language = NONE;
+	wcsncpy(name, display_name, k_saved_game_name_length);
+	name[k_saved_game_name_length] = 0;
 	long string_handle = saved_game_type_get_name_id(type);
 	long first_language = g_saved_game_storage_globals.language;
-	for (long i = 0; i < k_saved_game_name_language_count; i++)
+	for (long i = 0; i < k_language_count; i++)
 	{
-		long current_language = (first_language + i) % k_saved_game_name_language_count;
+		long current_language = (first_language + i) % k_language_count;
 		s_localized_text prefix;
 		prefix.text[0] = 0;
 		prefix.fill(string_handle, current_language);
-		unicode_string_append(prefix.text, g_saved_game_name_separator, 256);
-		prefix.text[255] = 0;
+		unicode_string_append(prefix.text, g_saved_game_name_separator, k_localized_type_name_capacity);
+		prefix.text[k_localized_type_name_capacity - 1] = 0;
 		long length = unicode_string_length_bounded(prefix.text);
 		if (!wcsncmp(display_name, prefix.text, length))
 		{
 			*language = (char)current_language;
-			wcsncpy(name, display_name + length, 16);
-			name[16] = 0;
+			wcsncpy(name, display_name + length, k_saved_game_name_length);
+			name[k_saved_game_name_length] = 0;
 			break;
 		}
 	}

@@ -9,11 +9,40 @@
 struct s_record_pool;
 struct s_network_observer;
 
+/* What the saved preferences keep of the bandwidth estimate, as places in one list of numbers: the last eight
+   rates of probes, and the peak and the smoothed rate of the last eight measurements while hosting. */
+enum
+{
+	k_bandwidth_sample_limit = 8,
+
+	k_probe_rate_count_slot = 0,
+	k_probe_rates_slot = 1,
+	k_measurement_count_slot = k_probe_rates_slot + k_bandwidth_sample_limit,
+	k_peak_rates_slot,
+	k_smoothed_rates_slot = k_peak_rates_slot + k_bandwidth_sample_limit,
+	/* counts the probes since the last measurement that beat the estimate by a margin */
+	k_faster_probe_count_slot = k_smoothed_rates_slot + k_bandwidth_sample_limit,
+
+	k_bandwidth_sample_slot_count
+};
+
+/* The settings of the estimate, from s_network_configuration::sample_trim_fraction on. Rates are in bits per
+   second. */
+struct s_estimate_configuration
+{
+	real trim;                      /* the share of samples left out at each end */
+	long minimum_samples;
+	long reserve;
+	long minimum;
+	long minimum_measurement_time;  /* in milliseconds */
+	real maximum_over_threshold_fraction;
+	long probe_grace_count;         /* faster probes that change nothing yet */
+	long probe_growth_margin;
+	long step;                      /* what each further one adds */
+};
+
 /* The title addresses belong to this console. Check has_own_address before using them because
-   transport_title_address_forget clears the flags but leaves the address bytes in place.
-   bandwidth_samples is what the saved preferences keep: [0] counts the probe rates in [1] to [8]; [9]
-   counts the measurements, whose peak rates are in [10] to [17] and smoothed rates in [18] to [25]; [26]
-   counts probes that exceed a measured estimate by a margin since the last accepted measurement. */
+   transport_title_address_forget clears the flags but leaves the address bytes in place. */
 struct s_transport_and_bandwidth_globals
 {
 	byte is_address_cache_ready;
@@ -42,13 +71,11 @@ struct s_transport_and_bandwidth_globals
 	byte field_151[3];
 	/* Points to the network observer whose traffic is measured and which receives the estimate */
 	s_network_observer *observer;
-	/* Points to the settings of the estimate, which begin with the share of samples trimmed at each end */
-	real *estimate_configuration;
+	s_estimate_configuration *estimate_configuration;
 	/* Tells whether the saved samples have been copied from the preferences */
 	bool has_loaded_samples;
 	byte field_15d[3];
-	/* Holds the last eight probe rates and the last eight measured pairs of rates, with their counts */
-	long bandwidth_samples[27];
+	long bandwidth_samples[k_bandwidth_sample_slot_count];
 	/* Tells whether the bandwidth is estimated, which is from online logon to logoff */
 	bool is_estimation_enabled;
 	/* set from bandwidth_estimate_begin_measurement to bandwidth_estimate_end_measurement */

@@ -6,17 +6,6 @@
 #include "layout_checks.h"
 #include "local_players.h"
 
-/* Parts of s_camera_mode_state that lie inside the update routine's own state or behind it. While the first is
-   set the player's look input has no effect, and while the second is set player_control_build_action drops all
-   input but the confirm button. The others are the last s_observer_command and four s_camera_axis_state. */
-enum
-{
-	k_camera_mode_blocks_look_offset = 0x55,
-	k_camera_mode_blocks_input_offset = 0x56,
-	k_camera_mode_command_offset = 0x5c,
-	k_camera_mode_axes_offset = 0x110
-};
-
 /* Who moves the cameras (s_camera_mode_globals::mode). */
 enum e_camera_control_mode
 {
@@ -37,27 +26,40 @@ enum e_camera_seat_phase
 	_camera_seat_phase_getting_out
 };
 
-/* mode_state_data is the first field of the update routine's own state, which each routine lays out in its
-   way. */
+/* The state of an input axis. Nothing reads it. */
+struct s_camera_axis_state
+{
+	dword initial_value; /* a real, copied as a word */
+	real current;
+	real target;
+};
+
+enum { k_camera_axis_count = 4 };
+
+/* The camera of a local player */
 struct s_camera_mode_state
 {
 	byte initialized[4];
 	real transition_time_remaining; /* seconds left of the transition to this camera */
 	byte unknown08[4];
 	void *proc; /* the update routine */
+	/* The update routine's own state, which each routine lays out in its way. These are its first two words. */
 	real mode_state_data;
 	real second_state_word;
-	byte unknown18[0x55 - 0x18];
-	byte blocks_look;
-	byte blocks_input;
+	byte unknown18[0x50 - 0x18];
+	long unknown50;
+	byte unknown54;
+	byte blocks_look;  /* the player's look input has no effect */
+	byte blocks_input; /* player_control_build_action drops all input but the confirm button */
 	byte unknown57;
-	word seat_phase;
-	byte unknown5a[0x108 - 0x5a];
+	word seat_phase; /* an e_camera_seat_phase */
+	byte unknown5a[2];
+	byte command[0xac]; /* the last s_observer_command */
 	/* set with each new routine; nothing reads them */
-	byte flag108;
+	byte unused108;
 	byte unknown109[3];
-	real value10c;
-	byte unknown110[0x140 - 0x110];
+	real unused10c;
+	s_camera_axis_state axes[k_camera_axis_count];
 };
 
 struct s_camera_mode_globals
@@ -77,8 +79,11 @@ struct s_camera_mode_globals
 };
 extern s_camera_mode_globals g_camera_modes;
 CHECK_SIZE(s_camera_mode_state, 0x140);
-CHECK_OFFSET(s_camera_mode_state, blocks_look, k_camera_mode_blocks_look_offset);
-CHECK_OFFSET(s_camera_mode_state, blocks_input, k_camera_mode_blocks_input_offset);
+CHECK_OFFSET(s_camera_mode_state, blocks_look, 0x55);
+CHECK_OFFSET(s_camera_mode_state, blocks_input, 0x56);
+CHECK_OFFSET(s_camera_mode_state, seat_phase, 0x58);
+CHECK_OFFSET(s_camera_mode_state, command, 0x5c);
+CHECK_OFFSET(s_camera_mode_state, axes, 0x110);
 CHECK_SIZE(s_camera_mode_globals, 0x50c);
 
 union point3f;
@@ -102,9 +107,12 @@ enum e_camera_view_type
    to it is over. */
 long __fastcall camera_get_view_type(long index);
 
+/* The views from the player's own unit, one bit for each kind. */
+enum { k_camera_own_unit_view_mask = (1 << _camera_view_first_person) | (1 << _camera_view_following) };
+
 /* Gives all local cameras to the scripted camera, or gives each player the view that suits its unit again.
    The second byte of the scripted camera's state marks a new command. */
-void __stdcall camera_scripting_set_enabled(byte value);
+void __stdcall camera_scripting_set_enabled(byte is_enabled);
 
 /* Lets the local player watch the unit fall to its death. The spectator tries to switch targets after two
    seconds, even in multiplayer. */

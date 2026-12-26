@@ -193,7 +193,7 @@ class c_vehicle_type : public c_object_type_definition
 public:
 	virtual long v0();
 	virtual const char *v1();
-	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
+	virtual void v10(s_creation_request *request, long observers, long size, char *buffer);
 	virtual void v36(long a, long b, long c, long d) {}
 };
 
@@ -209,14 +209,14 @@ struct s_object_update_flags
 	void object_minimum_update_bits(long *result_pointer, c_object_type_definition const *definition) const;
 };
 long simulation_object_get_owned_entity(long index);
-long simulation_object_collect_changes(long a, long b, long c, c_object_type_definition const *definition);
+long simulation_object_collect_changes(long object_index, long flags, long state_pointer, c_object_type_definition const *definition);
 void simulation_object_state_take_over(c_object_type_definition const *definition, long a, long b, long c);
 struct s_relevance_observers;
 void __stdcall simulation_object_write_creation(s_entity_info const *info, s_bitstream *stream, c_object_type_definition const *definition);
 bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c_object_type_definition const *definition);
 bool simulation_object_write_update(long is_creation, long requested_flags, long written_flags_address,
 	long state_address, long stream_address, bool keep_inside_world, long reserved_bits);
-bool simulation_object_states_match(long a, long b, c_object_type_definition const *definition);
+bool simulation_object_states_match(long first_address, long second_address, c_object_type_definition const *definition);
 bool simulation_object_fill_placement(void *placement, s_entity_info *info, long *flags, long state_address, c_object_type_definition const *definition);
 long __stdcall simulation_object_create_from_scenario(s_entity_info *info);
 
@@ -257,6 +257,12 @@ void __fastcall simulation_unit_release_actor_slot(long index);
 void __fastcall simulation_unit_remove_player(long index);
 
 void __fastcall simulation_weapon_mark_ammunition_changed(long index);
+
+enum
+{
+	_control_fallback_driver = 0,
+	_control_fallback_gunner = 1
+};
 
 /* Gets the player who controls a biped or vehicle in a network game: its own or, when it has none, that of
    its driver (which is 0) or gunner (which is 1). False when there is no player. */

@@ -11,9 +11,20 @@
 #include <xhv.h>
 #include "loop_allocator.h"
 
-/* Engine mode 1 supports voice mail only. Mode 2 also supports chat with remote players.
-   Each of the four controller ports uses port_modes to index g_voice_processing_mode_table.
-   Mode 0 turns processing off, 2 selects chat and 3 selects voice mail. */
+/* Voice chat has a channel for each of the 16 players of a session. */
+enum { k_maximum_voice_players = 16 };
+
+/* What the voice engine does with a controller port. The numbers are places in g_voice_processing_mode_table. */
+enum e_voice_port_mode
+{
+	_voice_port_off,
+	_voice_port_unused,        /* nothing chooses it */
+	_voice_port_chat,
+	_voice_port_voice_mail,
+	k_voice_port_mode_count
+};
+
+/* The voice engine with what the game keeps about it. mode is an e_voice_pool_mode. */
 class c_voice_xhv : public ITitleXHV
 {
 public:
@@ -27,7 +38,7 @@ public:
 	bool initialized;
 	byte unknown05[3];
 	long mode;
-	long processing_mode_mask;
+	long processing_mode_mask;      /* a bit for each e_voice_port_mode */
 	XHVEngine *engine;
 	XHV_VOICE_MASK masks[4];
 	long port_modes[4];
@@ -53,11 +64,11 @@ struct s_voice_effects
 extern s_voice_effects *g_sound_effects_image;
 
 extern c_voice_xhv g_voice_xhv;
-extern XHV_PROCESSING_MODE g_voice_processing_mode_table[4];
+extern XHV_PROCESSING_MODE g_voice_processing_mode_table[k_voice_port_mode_count];
 
 void __fastcall voice_xhv_reset_masks(c_voice_xhv *xhv);
 
-/* Gives every port its first mode: voice mail (3) when only voice mail is used, otherwise chat (2). */
+/* Gives every port its first mode: voice mail when only voice mail is used, otherwise chat. */
 void __fastcall voice_xhv_reset_port_modes(c_voice_xhv *xhv);
 
 /* Creates the voice engine, enables its processing modes and registers the four local ports. Once the
@@ -70,7 +81,7 @@ void __fastcall voice_xhv_dispose(c_voice_xhv *xhv);
 long __fastcall voice_get_port_mode(long port);
 
 /* Sets a controller's voice output: 0 headset or speakers as available, 1 speakers, 2 headset, 3 off. */
-void __fastcall voice_set_port_state(long controller_index, long voice_through_tv);
+void __fastcall voice_set_port_state(long controller_index, long output);
 
 bool __fastcall voice_is_enabled(void);
 
@@ -79,16 +90,20 @@ bool __fastcall voice_data_is_wave(const long *data, long size);
 
 void __fastcall voice_mail_stop(long port);
 
-/* What a port's voice hardware does. */
-enum e_voice_port_mode
-{
-	_voice_port_off = 0,
-	_voice_port_chat = 2,
-	_voice_port_voice_mail = 3
-};
-
-/* Switches a port between off (0), chat (2) and voice mail (3). */
+/* Switches a port to an e_voice_port_mode. */
 void __fastcall voice_set_port_mode(long port, long mode);
+
+/* Records a voice message into a buffer, for at most a time in milliseconds. The size and the time that
+   were recorded are stored through the last two pointers when it ends. */
+void __fastcall voice_record_voice_mail(
+	long port, DWORD maximum_time, DWORD buffer_size, BYTE *buffer, DWORD *size, DWORD *duration);
+
+/* Stops the voice mail of a port like voice_mail_stop, but leaves the engine alone when there is no
+   headset. */
+void __fastcall voice_mail_stop_if_present(long port);
+
+/* Lets the voice engine work for a frame. */
+void __fastcall voice_do_work(void);
 
 /* Applies one of the voice masks, none (0) or anonymous (1), to a controller's port. */
 void __fastcall voice_apply_player_voice_mask(long voice_mask, long controller_index);

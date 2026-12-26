@@ -14,14 +14,15 @@ enum
 	_placement_source_created_in_game = 2
 };
 
-struct s_object_partition_record_ab
+/* what each cluster that an object is in keeps about it */
+struct s_object_cluster_record
 {
 	short type;
 	word flags;
 	point3f center;
 	real radius;
 };
-CHECK_SIZE(s_object_partition_record_ab, 0x14);
+CHECK_SIZE(s_object_cluster_record, 0x14);
 
 // The garbage list counts only active members. The identifier counter also advances
 // when a named scenario placement is replaced during play.

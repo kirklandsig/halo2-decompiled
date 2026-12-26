@@ -3,16 +3,22 @@
    The blocks in it are managed by geometry_cache_blocks.cpp. */
 
 #include "base_definitions.h"
-#include "voice_memory.h"
+#include "physical_memory_stages.h"
 #include "physical_memory.h"
 #include "geometry_cache_memory.h"
+#include "game_memory_stage_callbacks.h"
 
 s_page_cache_allocator *g_geometry_cache_physical_memory;
 dword g_geometry_cache_memory;
 long g_geometry_cache_memory_size;
 
-// Allocates 4096-byte pages for the stage chosen by game_memory_select_stage.
-// Stages 2 and 4 get 6.5 MiB and the others get 7 MiB. Stages 3 and 5 are for cooperative games.
+enum
+{
+	k_geometry_cache_size = 0x700000,
+	k_campaign_geometry_cache_size = 0x680000
+};
+
+// Solo campaign stages reserve half a megabyte less than co-op and shared stages.
 // @retail 0x12d9f0
 void __stdcall geometry_cache_memory_initialize(long stage)
 {
@@ -24,27 +30,26 @@ void __stdcall geometry_cache_memory_initialize(long stage)
 	{
 		switch (stage)
 		{
-		case 3:
-		case 5:
-			size = 0x700000;
+		case _game_memory_stage_online_cooperative_campaign:
+		case _game_memory_stage_cooperative_campaign:
+			size = k_geometry_cache_size;
 			break;
-		case 0:
-		case 1:
-		case 2:
-		case 4:
-			size = (stage > 1) ? 0x680000 : 0x700000;
+		case _game_memory_stage_none:
+		case _game_memory_stage_shared:
+		case _game_memory_stage_online_campaign:
+		case _game_memory_stage_campaign:
+			size = (stage > _game_memory_stage_shared) ? k_campaign_geometry_cache_size : k_geometry_cache_size;
 			break;
 		default:
 			__assume(0);
 		}
 
-		pages = size / 4096;
-		bytes = pages * 4096;
+		pages = size / k_geometry_cache_page_size;
+		bytes = pages * k_geometry_cache_page_size;
 		g_geometry_cache_memory = (dword)physical_memory_malloc_fixed(bytes, PAGE_READWRITE);
 		g_geometry_cache_memory_size = bytes;
 		g_geometry_cache_physical_memory->set_page_count(pages);
-		/* In state 2 the allocator prefers spans with fewer pages per frame since last use. */
-		g_geometry_cache_physical_memory->state = 2;
+		g_geometry_cache_physical_memory->state = _page_cache_frees_fewest_pages;
 	}
 }
 

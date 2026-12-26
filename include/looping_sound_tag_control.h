@@ -5,12 +5,20 @@
 
 #include "base_definitions.h"
 
-/* Clear bit 5 on the previous instance. Set it on the replacement only if the tag matches. Passing NONE
-   for looping_sound_index leaves the previous instance unmarked. */
+/* How the active loop of a tag is told to stop. */
+enum e_looping_sound_ending
+{
+	_looping_sound_stop_with_end_tracks,	/* with the end of its tracks */
+	_looping_sound_stop_timed_fade,	/* looping_sound_get_fade_duration */
+	_looping_sound_stop_fast_fade
+};
+
+/* Makes another looping sound the active one of a tag, if it has that tag. NONE for looping_sound_index
+   leaves the tag without one. */
 void __fastcall looping_sound_set_active_instance(long tag_index, long looping_sound_index);
 
-/* Ambient sources (0) and detached sources (4) trigger a timed fade of the tag's active instance if any
-   track calls for detached playback. */
+/* Fades out the active instance of the tag of each ambient or detached sound, if a track of it calls for
+   detached playback. */
 void __fastcall looping_sound_fade_detached_sources(void);
 
 /* A timed stop uses the sound globals tag's fade duration in seconds, or four seconds for NONE. */

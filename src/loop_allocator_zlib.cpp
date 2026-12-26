@@ -6,23 +6,22 @@
 #include "base_definitions.h"
 #include "loop_allocator.h"
 #include "loop_allocator_zlib.h"
-#include "record_pool.h"
 
 // The callback returns the pointer without checking whether the allocation succeeded.
 // @retail 0x24f850
-void *__stdcall loop_allocator_zalloc(void *opaque, long count, long size)
+void *__stdcall loop_allocator_zalloc(void *pool_address, long count, long size)
 {
 	void *pointer;
 
-	loop_allocate(*(s_loop_allocator **)opaque, &pointer, count * size, NULL, 0);
+	loop_allocate(*(s_loop_allocator **)pool_address, &pointer, count * size, NULL, 0);
 	return pointer;
 }
 
 /* The callback inlines loop_free to match the original's code. */
 // @retail 0x24f880
-void __stdcall loop_allocator_zfree(void *opaque, void *address)
+void __stdcall loop_allocator_zfree(void *pool_address, void *address)
 {
-	s_loop_allocator *loop = *(s_loop_allocator **)opaque;
+	s_loop_allocator *loop = *(s_loop_allocator **)pool_address;
 	s_loop_block *block = (s_loop_block *)address - 1;
 
 	loop->free += block->size;

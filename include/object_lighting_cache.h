@@ -15,8 +15,8 @@ void __fastcall first_person_render_models_update();
 
 /* Returns the lighting to draw the object with: the scripted lighting, a record stored in the level, or
    that of its topmost parent, which attached objects share. Without a cache record it is worked out on
-   the spot. */
-s_lighting_record *__fastcall object_lighting_for_drawing(long object_index, real priority);
+   the spot. screen_size is the size of the object on the screen in pixels. */
+s_lighting_record *__fastcall object_lighting_for_drawing(long object_index, real screen_size);
 
 /* Reuses the object's render state or takes a free slot. */
 long __stdcall object_cached_state_acquire(long object_index);

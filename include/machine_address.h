@@ -4,7 +4,8 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* Machines are identified by comparing all six address bytes with memcmp. */
+/* The hardware address of a machine, which tells it from every other. It stays the same when the machine's network
+   address changes. */
 struct s_machine_address
 {
 	byte bytes[6];

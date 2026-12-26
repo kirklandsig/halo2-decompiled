@@ -1,8 +1,6 @@
 // @flags /O2 /Gr
-/* At shutdown, entry 54 in g_game_subsystem_callback_table frees the script node pool.
-   The game state owns the global values, so the script system only marks their pool invalid. */
+// The game state owns the global values. Only the node pool has a separate allocation to free.
 
-#include "base_definitions.h"
 #include "data_array.h"
 #include "hs_node_disposal.h"
 

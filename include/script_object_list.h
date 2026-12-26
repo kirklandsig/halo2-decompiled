@@ -25,12 +25,18 @@ struct s_script_object_reference
 
 extern s_record_pool *g_object_list_references;
 
-/* Each 12-byte header links to the most recently added reference, or to NONE for an empty list. */
+// A variable can hold a list even when it contains no objects.
 struct s_script_object_list
 {
-	byte unknown00[8];
+	byte unknown00[4];
+	short reference_count;  // Script variables holding this list.
+	short count;            // Objects in the list.
 	long first_reference_index;
 };
+CHECK_SIZE(s_script_object_list, 0xc);
+CHECK_OFFSET(s_script_object_list, reference_count, 4);
+CHECK_OFFSET(s_script_object_list, count, 6);
+CHECK_OFFSET(s_script_object_list, first_reference_index, 8);
 
 extern s_record_pool *g_object_list_headers;
 

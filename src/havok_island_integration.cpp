@@ -54,8 +54,8 @@ struct s_havok_integrated_actions
 	c_havok_integrated_action **end() { return data + size; }
 };
 
-void __cdecl havok_island_solve_constraints(void *step_10, void *step_20, void *step_50, void *world_info,
-	void *simulation, void *bodies, long body_count, long constraints, long constraint_count);
+void __cdecl havok_island_solve_constraints(void *step_timing, void *solver_parameters, void *constraint_input, void *gravity,
+	void *island, void *bodies, long body_count, long constraints, long constraint_count);
 
 class c_havok_island_integrator
 {
@@ -73,8 +73,8 @@ public:
 	void havok_island_integrate(s_havok_island_step_input *step);
 };
 
-// The direct path visits bodies in reverse order between timing marks. Each motion receives
-// the step timing again after integration.
+// The direct path visits bodies in reverse order between timing marks, applying gravity and
+// accumulated forces and torque before integrating each motion's pose.
 // @retail 0x316a20
 void c_havok_island_integrator::havok_island_integrate(s_havok_island_step_input *step)
 {

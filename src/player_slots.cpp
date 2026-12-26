@@ -7,13 +7,14 @@
 #include <string.h>
 #include <new>
 #include "player_slot_state.h"
-#include "record_pool.h"
 #include "saved_game_profile_references.h"
 #include "network_voice.h"
 #include "saved_game_locations.h"
 #include "online_mutelist.h"
 #include "game_loop_status.h"
 #include "saved_game_profile_writer.h"
+#include "session_local_users.h"
+
 
 static inline s_player_slot_view *player_slots(void)
 {
@@ -67,7 +68,8 @@ long player_slot_find_session_user(long session_user_index)
 		long index = 0;
 		do
 		{
-			if (TEST_FIELD_BIT(player_slots()[index].signed_in) && player_slots()[index].session_user_index == session_user_index)
+			if (TEST_FIELD_BIT(player_slots()[index].signed_in) &&
+				player_slots()[index].session_user_index == session_user_index)
 			{
 				result = index;
 				break;
@@ -113,7 +115,7 @@ short player_slot_count_signed_in_non_guests(void)
 	return count;
 }
 
-/* Returns the first signed-in slot or NONE. Only mode 1 skips guests. */
+/* Returns the first signed-in slot (e_signed_in_player) or NONE. */
 // @retail 0x18fa4d
 long player_slot_find_signed_in(long mode)
 {
@@ -123,7 +125,7 @@ long player_slot_find_signed_in(long mode)
 	do
 	{
 		bool guest = false;
-		if (mode == 1)
+		if (mode == _signed_in_player_not_guest)
 		{
 			guest = player_slot_is_guest(index);
 		}
@@ -147,7 +149,8 @@ long player_slot_find_online_user(XONLINE_USER *users)
 
 	do
 	{
-		if (users[index].xuid.qwUserID != 0 && users[index].szGamertag[0] && SUCCEEDED(users[index].hr) && !player_slot_is_guest(index))
+		if (users[index].xuid.qwUserID != 0 && users[index].szGamertag[0] && SUCCEEDED(users[index].hr) &&
+			!player_slot_is_guest(index))
 		{
 			result = index;
 			break;
@@ -249,10 +252,10 @@ long player_slot_get_team(long index)
 }
 
 // @retail 0x18ff47
-void player_slot_get_online_user(long player, dword *out)
+void player_slot_get_online_user(long player, dword *user)
 {
 	s_player_slot_view *slot = &player_slots()[player];
-	*(XONLINE_USER *)out = slot->user;
+	*(XONLINE_USER *)user = slot->user;
 }
 
 /* Either a clan lookup or a member lookup keeps the slot busy. */
@@ -261,7 +264,7 @@ bool player_slot_live_tasks_pending(long index)
 {
 	s_player_slot_view *slot = &player_slots()[index];
 
-	return slot->live_task != NONE || slot->live_task2 != NONE;
+	return slot->clan_task != NONE || slot->clan_member_task != NONE;
 }
 
 /* Copies the clan record. A zero clan ID clears the output and returns false. */
@@ -285,18 +288,18 @@ bool player_slot_get_clan(long index, s_local_clan_info *clan)
 /* Copies the user's membership record if the clan ID is set, even while the member lookup is pending.
    A zero clan ID clears the output and returns false. */
 // @retail 0x18ffc3
-bool player_slot_get_clan_roster_entry(long index, s_player_clan_roster_entry *block)
+bool player_slot_get_clan_roster_entry(long index, s_player_clan_roster_entry *membership)
 {
 	s_player_slot_view *slot = &player_slots()[index];
 	bool valid = slot->clan.clan_id != 0;
 
 	if (valid)
 	{
-		*block = slot->clan_roster_entry;
+		*membership = slot->clan_roster_entry;
 	}
 	else
 	{
-		memset(block, 0, sizeof(*block));
+		memset(membership, 0, sizeof(*membership));
 	}
 	return valid;
 }
@@ -304,8 +307,6 @@ bool player_slot_get_clan_roster_entry(long index, s_player_clan_roster_entry *b
 struct s_local_user_identifier;
 
 inline void machine_identifier_build(s_local_user_identifier *identifier, long index);
-/* Returns the session user index allocated for this user ID. */
-long __stdcall network_session_interface_allocate_user(dword *xuid);
 
 /* A new sign-in allocates a session user before applying controller, name and voice settings.
    When the profile changes, the slot releases the old file index and adds the new one, if any,
@@ -334,7 +335,8 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 	if (changed && slot->profile_index != NONE)
 	{
 		g_saved_game_storage_globals.table.count++;
-		g_saved_game_storage_globals.table.entries[g_saved_game_storage_globals.table.count - 1].file_index = (void *)slot->profile_index;
+		g_saved_game_storage_globals.table.entries[g_saved_game_storage_globals.table.count - 1].file_index =
+			(void *)slot->profile_index;
 	}
 	voice_apply_player_voice_mask(settings->voice_mask, index);
 	voice_set_port_state(index, settings->voice_through_tv);
@@ -365,14 +367,14 @@ void player_slots_refresh_profile_indices()
 // @retail 0x18f58c
 void player_slots_initialize()
 {
-	memset(g_player_slots, 0, 0x3208);
+	memset(g_player_slots, 0, (long)sizeof(s_player_slots_storage));
 	long index = 0;
 	do
 	{
 		s_player_slot_view *slot = &player_slots()[index];
 		slot->session_user_index = NONE;
-		slot->live_task = NONE;
-		slot->live_task2 = NONE;
+		slot->clan_task = NONE;
+		slot->clan_member_task = NONE;
 		online_mutelist_reset(index);
 		player_slot_sign_out(index);
 		index = player_slot_iterate_next(index);
@@ -382,12 +384,12 @@ void player_slots_initialize()
 
 void __stdcall player_slot_store_profile(long index, s_player_profile_settings *settings, long profile_index);
 
-/* During play, changes to a signed-in profile stay in the slot marked unsaved.
-   In the main menu (state 3) or outside a game, the slot requests a save immediately. */
+/* During play a signed-in slot keeps changed settings until they can be saved.
+   In the main menu or outside a game, save changed or previously unsaved settings now. */
 // @retail 0x18fcc4
 void __stdcall player_slot_change_profile(long index, s_player_profile *profile, long profile_index)
 {
-	if (game_loop_running() && g_current_game->game_type != 3)
+	if (game_loop_running() && g_current_game->game_type != _game_loop_state_main_menu)
 	{
 		s_player_slot_view *slot = &player_slots()[index];
 		if ((slot->flags & _player_slot_flag_signed_in) && memcmp(&slot->profile, profile, sizeof(s_player_profile)))
@@ -408,7 +410,8 @@ void __stdcall player_slot_store_profile(long index, s_player_profile_settings *
 	s_player_slot_view *slot = &player_slots()[index];
 	if (slot->flags & _player_slot_flag_signed_in)
 	{
-		if ((slot->flags & _player_slot_flag_profile_unsaved) || memcmp(&slot->profile, settings, sizeof(s_player_profile)))
+		if ((slot->flags & _player_slot_flag_profile_unsaved) ||
+			memcmp(&slot->profile, settings, sizeof(s_player_profile)))
 		{
 			player_slot_set_profile(index, settings, profile_index);
 			if (profile_index != NONE)

@@ -17,12 +17,14 @@ struct s_render_model_cache_entry
 	transform4x3f transforms[64];
 };
 
+enum { k_first_person_model_limit = 4 };
+
 /* The unit, or NONE, and its models. This is one record to match the original's code. */
 struct s_target_cache_storage
 {
-    long object_index;
-    long model_count;
-    s_render_model_cache_entry models[4];
+	long object_index;
+	long model_count;
+	s_render_model_cache_entry models[k_first_person_model_limit];
 };
 
 extern s_target_cache_storage g_target_cache_storage;

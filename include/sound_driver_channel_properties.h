@@ -4,6 +4,41 @@
 #ifndef SOUND_DRIVER_CHANNEL_PROPERTIES_H
 #define SOUND_DRIVER_CHANNEL_PROPERTIES_H
 
+/* The flags of a channel's properties. Most of them come from the sound class. */
+enum e_channel_property_flag
+{
+	_channel_source_mixed_flag = 0x1,	/* the sound has a mix bin or a speaker mode of its own */
+	_channel_equal_front_levels_flag = 0x2,
+	_channel_unread_flag = 0x4,	/* nothing reads it */
+	_channel_direct_speaker_bins_flag = 0x8,
+	_channel_split_sends_flag = 0x10,
+	_channel_speaker_gains_flag = 0x20,	/* speaker_gains take the place of the levels */
+	_channel_unity_send_gain_flag = 0x40
+};
+
+/* The flags of the effect sends (s_sound_send_parameters). From the third on they are flags of the channel's
+   properties, each at a bit of its own here. */
+enum e_sound_send_bit
+{
+	_sound_send_effects_bit,	/* level, level_offset, left_gain and right_gain are set */
+	_sound_send_voice_bit,	/* voice_gain is set */
+	_sound_send_equal_front_levels_bit,
+	_sound_send_direct_speaker_bins_bit,
+	_sound_send_split_bit,
+	_sound_send_speaker_gains_bit,	/* speaker_gains are set */
+	_sound_send_unity_gain_bit
+};
+
+/* The same flags of the properties by their number (e_channel_property_flag). */
+enum e_channel_property_bit
+{
+	_channel_equal_front_levels_bit = 1,
+	_channel_direct_speaker_bins_bit = 3,
+	_channel_split_sends_bit = 4,
+	_channel_speaker_gains_bit = 5,
+	_channel_unity_send_gain_bit = 6
+};
+
 struct s_looping_channel_properties;
 struct s_looping_effect_playback;
 

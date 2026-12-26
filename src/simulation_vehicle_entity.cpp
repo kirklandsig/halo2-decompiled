@@ -4,6 +4,9 @@
    The classes are in simulation_objects.h. */
 
 #include "simulation_types.h"
+#include "model_tag.h"
+#include "object_placement_data.h"
+#include "string_handles.h"
 #include "base_definitions.h"
 #include "object_tag_definitions.h"
 #include "object_datum.h"
@@ -16,27 +19,23 @@
 #include "object_creation.h"
 #include "object_attachment.h"
 
-c_vehicle_type g_simulation_entity_vehicle;
-
-#define OBJECT_FROM_INDEX(index) \
-	((byte *)((s_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-
-#define TAG_DATA_FROM_INDEX(index) \
-	(g_tag_instances[(index) & 0xffff].bytes)
-
-/* In the placement data, model_variant_id names the variant of the object's model. */
-struct s_object_data_view
+enum
 {
-	byte unknown00[0xc];
-	long model_variant_id;
-	byte unknown10[0xb4];
+	k_vehicle_creation_bits = 0x85,
+	k_model_variant_name_bits = 0x20,
+	k_no_model_variant = 0xff,
+	k_vehicle_relevance_count = 1,
+	k_byte_to_bit_shift = 3
 };
+
+c_vehicle_type g_simulation_entity_vehicle;
 
 static void object_state_clear(s_entity_state *state)
 {
 	memset(state, 0, sizeof(*state));
 }
 
+// The registry uses the type number and name to identify the vehicle definition.
 // @retail 0x9fe30
 long c_vehicle_type::v0()
 {
@@ -51,9 +50,9 @@ const char *c_vehicle_type::v1()
 
 // The creation size includes the 32 bits for the model variant.
 // @retail 0xa0880
-void c_object_type_definition::v9(long a, long b, long *result)
+void c_object_type_definition::v9(long entity, long observers, long *bits)
 {
-	*result = 0x85;
+	*bits = k_vehicle_creation_bits;
 }
 
 // Stores the identifier of the entity in its object, if there is one.
@@ -62,7 +61,7 @@ void c_object_type_definition::v21(s_simulation_entity *link)
 {
 	if (link->object_index != NONE)
 	{
-		s_object_common_datum *object = (s_object_common_datum *)OBJECT_FROM_INDEX(link->object_index);
+		s_object_common_datum *object = OBJECT_DATUM_AT(link->object_index);
 		object->replication_entity_index = link->identifier;
 	}
 }
@@ -70,50 +69,51 @@ void c_object_type_definition::v21(s_simulation_entity *link)
 // Takes the creation data from an object. Its last field is the name of the variant of the model, or 0 if the
 // object has none.
 // @retail 0xa0700
-void c_object_type_definition::v26(long object_index, long unused, s_entity_state *state)
+void c_object_type_definition::v26(long object_index, long data_size, s_entity_state *state)
 {
-	byte *first = OBJECT_FROM_INDEX(object_index);
+	// Keep the model lookup separate from the object read after the state is cleared.
+	s_object_common_datum *variant_source = OBJECT_DATUM_AT(object_index);
 	s_object_common_datum *object;
 	s_object_definition *definition;
 
 	object_state_clear(state);
 
-	object = (s_object_common_datum *)OBJECT_FROM_INDEX(object_index);
+	object = OBJECT_DATUM_AT(object_index);
 	state->definition_index = object->definition_index;
 	state->placement_index = object->scenario_placement_index;
 	state->map_item_index = object->map_item_code;
 	state->emblem_settings = object->emblem_settings;
 
-	definition = (s_object_definition *)TAG_DATA_FROM_INDEX(*(long *)first);
-	if (first[0xb1] != 0xff && definition->model_tag_index != NONE)
+	definition = (s_object_definition *)g_tag_instances[variant_source->definition_index & 0xffff].bytes;
+	if (*(byte *)&variant_source->variant_index != k_no_model_variant && definition->model_tag_index != NONE)
 	{
-		byte *tag = TAG_DATA_FROM_INDEX(definition->model_tag_index);
-		state->variant_or_parent_index = *(long *)(*(byte **)(tag + 0x54) + (char)first[0xb1] * 0x38);
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+		state->variant_or_parent_index = model->variants[(char)*(byte *)&variant_source->variant_index].name;
 	}
 	else
 	{
-		state->variant_or_parent_index = 0;
+		state->variant_or_parent_index = _string_id_none;
 	}
 }
 
 // Creates the object that another machine announced and puts its physics to rest. An object that has a
 // placement in the scenario is made from that instead. Returns the object index or NONE.
 // @retail 0xa07f0
-long c_object_type_definition::v29(long a, s_entity_info *info, long *c, long d, long e)
+long c_object_type_definition::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
-	s_object_data_view creation;
+	s_object_placement_data creation;
 	long index;
 
-	simulation_object_fill_placement(&creation, info, c, e, this);
-	creation.model_variant_id = info->identifier;
+	simulation_object_fill_placement(&creation, info, flags, state, this);
+	creation.model_variant_override = info->identifier;
 	if (info->placement_index != NONE)
 		index = simulation_object_create_from_scenario(info);
 	else
 		index = object_new_from_placement(&creation);
 	if (index != NONE)
 	{
-		byte *object = OBJECT_FROM_INDEX(index);
-		object[0xaf] = info->map_item_index;
+		s_object_common_datum *object = OBJECT_DATUM_AT(index);
+		object->map_item_code = info->map_item_index;
 		object_set_physics_at_rest(index, true);
 	}
 	return index;
@@ -121,41 +121,41 @@ long c_object_type_definition::v29(long a, s_entity_info *info, long *c, long d,
 
 // The 32-bit model variant name follows the shared creation data.
 // @retail 0xa0900
-void c_object_type_definition::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
+void c_object_type_definition::v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream)
 {
 	simulation_object_write_creation(info, stream, this);
-	bitstream_write_buffer(stream, info->subtype_data, 0x20);
+	bitstream_write_buffer(stream, info->subtype_data, k_model_variant_name_bits);
 }
 
 // Reads the creation data. Returns false if the shared part is not valid or the stream ended early.
 // @retail 0xa0a60
-bool c_object_type_definition::v13(long a, s_entity_info *info, s_bitstream *stream)
+bool c_object_type_definition::v13(long data_size, s_entity_info *info, s_bitstream *stream)
 {
-	bool ok = simulation_object_read_creation(info, stream, this);
+	bool creation_valid = simulation_object_read_creation(info, stream, this);
 
-	bitstream_read_buffer(stream, info->subtype_data, 0x20);
-	if (stream->bit_position <= (stream->size_in_bytes << 3) && ok)
-    {
-        return true;
-    }
-    return false;
+	bitstream_read_buffer(stream, info->subtype_data, k_model_variant_name_bits);
+	if (stream->bit_position <= (stream->size_in_bytes << (long)k_byte_to_bit_shift) && creation_valid)
+	{
+		return true;
+	}
+	return false;
 }
 
 // The creation report shows -1 for relevance when the vehicle type has a positive fixed weight.
 // @retail 0xa09f0
-void c_vehicle_type::v10(s_creation_request *request, long parameter, long size, char *buffer)
+void c_vehicle_type::v10(s_creation_request *request, long observers, long size, char *buffer)
 {
 	real relevance = -1.0f;
 	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
 
 	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
+		relevance = simulation_entities_get_relevance(k_vehicle_relevance_count, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)observers, NULL);
 	string_format_bounded(buffer, size, "vehicle creation: relevance=%5.3f", relevance);
 }
 
 // Tells whether an object stays in the game when its entity is removed. By default it is deleted.
 // @retail 0x2bcc80
-bool c_object_type_definition::v30(long a)
+bool c_object_type_definition::v30(long object_index)
 {
 	return false;
 }

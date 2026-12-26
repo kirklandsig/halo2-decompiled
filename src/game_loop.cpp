@@ -60,6 +60,7 @@
 #include "bitset.h"
 #include "cutscene_camera_motion.h"
 #include "ai.h"
+#include "cutscene_points.h"
 
 enum
 {
@@ -366,7 +367,7 @@ void game_focus_point_set(short point_index)
 	}
 
 	s_location location;
-	location_find_for_position(&location, &((s_scenario_points_view *)g_scenario)->points[point_index].position);
+	location_find_for_position(&location, &g_scenario->camera_points[point_index].position);
 	if (location.cluster_index == NONE)
 	{
 		g_current_game->focus_type = _game_focus_none;

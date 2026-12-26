@@ -76,7 +76,7 @@ public:
 	virtual void slot_1() {}
 	virtual void slot_2(c_havok_owned_island_constraint *member, s_havok_constraint_usage *description) {}
 	virtual void slot_3() {}
-	virtual void slot_4(long shape_value) {}
+	virtual void slot_4(long motion_state_bytes) {}
 
 	char unknown4[0x3c - 4];
 	s_havok_island_entity_array shaped_members;

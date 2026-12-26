@@ -8,20 +8,12 @@
 #include "animation_state.h"
 #include "biped_footstep_events.h"
 #include "bipeds.h"
-
-enum e_footstep_event
-{
-	_step_first_foot = 2,
-	_step_second_foot = 3,
-	_step_other_9 = 9,
-	_step_other_10 = 10
-};
+#include "animation_graph_lookups.h"
 
 enum e_footstep_effect
 {
 	_footstep_slow = 0,
 	_footstep_normal = 1,
-	_footstep_effect_for_event_9 = 3,
 	_footstep_boost = 6,
 	_footstep_effect_for_event_10 = 7
 };
@@ -30,9 +22,6 @@ enum
 {
 	_first_foot_marker = 0,
 	_second_foot_marker = 1,
-	_shared_footstep_marker = 2,
-	_movement_blend_channel = 1,
-	_biped_sprint_bit = 4,
 	k_maximum_footstep_scale = 0x7f
 };
 
@@ -60,11 +49,11 @@ PRIVATE __forceinline real footstep_blend_fraction(real blend)
 // @retail 0xe5040
 void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event const *event)
 {
-	s_biped_record *local_biped = (s_biped_record *)OBJECT_DATUM_AT(biped_index);
+	s_biped_record *unit = (s_biped_record *)OBJECT_DATUM_AT(biped_index);
 	// Keep the header address and the second lookup separate for the compiler.
-	s_object_header_datum *local_header = &((s_object_header_datum *)g_object_headers->data)[biped_index & 0xffff];
+	s_object_header_datum *biped_header = &((s_object_header_datum *)g_object_headers->data)[biped_index & 0xffff];
 
-	if (local_biped->animation_state_offset != NONE)
+	if (unit->animation_state_offset != NONE)
 	{
 		s_biped_record *biped = (s_biped_record *)OBJECT_DATUM_AT(biped_index);
 		vector3f const *velocity = &biped->linear_velocity;
@@ -75,8 +64,8 @@ void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event
 		long effect;
 		long saved_strength;
 
-		if (state->channels[_movement_blend_channel].graph_tag_index != NONE &&
-			state->channels[_movement_blend_channel].animation_id.index != NONE)
+		if (state->channels[_animation_channel_slow_movement].graph_tag_index != NONE &&
+			state->channels[_animation_channel_slow_movement].animation_id.index != NONE)
 		{
 			scale = 1.0f - footstep_blend_fraction(state->movement_blend);
 			scale = PIN(scale, 0.0f, 1.0f);
@@ -85,13 +74,15 @@ void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event
 				slow = true;
 			}
 		}
+
+		// Keep the unrounded scale for this sound and save a byte for the next pivot.
 		saved_strength = (long)(scale * k_footstep_scale_units);
 		biped->footstep_scale = (byte)PIN(saved_strength, 0, k_maximum_footstep_scale);
 
 		// A slow or faint step overrides the sprint effect.
 		if (!slow)
 		{
-			effect = TEST_FIELD_BIT((biped->biped_flags >> _biped_sprint_bit) & 1)
+			effect = TEST_FIELD_BIT((biped->biped_flags >> _biped_sprinting_bit) & 1)
 				? _footstep_boost : _footstep_normal;
 		}
 		else
@@ -102,17 +93,17 @@ void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event
 		// The two additional events use fixed effects at the same contact point.
 		switch (event->type)
 		{
-		case _step_first_foot:
+		case _animation_event_first_foot:
 			biped_play_footstep_effect(biped_index, effect, scale, _first_foot_marker);
 			break;
-		case _step_second_foot:
+		case _animation_event_second_foot:
 			biped_play_footstep_effect(biped_index, effect, scale, _second_foot_marker);
 			break;
-		case _step_other_9:
-			biped_play_footstep_effect(biped_index, _footstep_effect_for_event_9, scale, _shared_footstep_marker);
+		case _animation_event_other_step_9:
+			biped_play_footstep_effect(biped_index, _effect_pivot, scale, k_movement_contact_point);
 			break;
-		case _step_other_10:
-			biped_play_footstep_effect(biped_index, _footstep_effect_for_event_10, scale, _shared_footstep_marker);
+		case _animation_event_other_step_10:
+			biped_play_footstep_effect(biped_index, _footstep_effect_for_event_10, scale, k_movement_contact_point);
 			break;
 		}
 	}

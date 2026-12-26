@@ -20,27 +20,52 @@ struct s_sound_effect_marker
 	s_sound_effect_link link;
 };
 
-/* These flags identify the optional fields supplied in s_sound_play_state. The masks 0x40 and
-   0x200 select requested_buffer_index and mixbin respectively. */
 enum
 {
-	_sound_play_state_has_flags_bit = 0x2,
-	_sound_play_state_has_object_bit = 0x8,
-	_sound_play_state_has_controller_bit = 0x10,
-	_sound_play_state_has_source_bit = 0x20,
-	_sound_play_state_has_requested_buffer_bit = 0x40,
-	_sound_play_state_has_gain_bit = 0x80,
-	_sound_play_state_has_platform_playback_bit = 0x100,
-	_sound_play_state_has_mixbin_bit = 0x200,
-	_sound_play_state_has_variants_bit = 0x400,
+	k_maximum_sound_sources = 384,
+	k_maximum_sound_voices = 128,
+	k_sound_listener_count = 4,	/* one for each local player */
+	k_sound_environment_count = 2,	/* that are heard at a time */
+	k_sound_fade_out_milliseconds = 300,
+	k_maximum_obstruction_tests = 72,	/* in a frame (s_voice_position_batch) */
+	k_sound_output_crossfade_milliseconds = 1000
+};
+
+#define k_sound_silence_decibels -64.0f
+
+CHECK_SIZE(s_sound_playback_bounds, 0x38);
+CHECK_OFFSET(s_sound_playback_bounds, spatialization, 0x28);
+
+/* Which of its optional fields a s_sound_play_state gives. */
+enum e_sound_play_state_flag
+{
+	k_sound_play_state_common_flags = 0x5,	/* set in every state; nothing reads them */
+	_sound_play_state_has_flags_flag = 0x2,	/* playback_flags */
+	_sound_play_state_has_object_flag = 0x8,
+	_sound_play_state_has_controller_flag = 0x10,	/* controller_owner_key */
+	_sound_play_state_has_source_flag = 0x20,	/* source and source_data */
+	_sound_play_state_has_requested_buffer_flag = 0x40,
+	_sound_play_state_has_gain_flag = 0x80,
+	_sound_play_state_has_platform_playback_flag = 0x100,
+	_sound_play_state_has_mixbin_flag = 0x200,
+	_sound_play_state_has_permutation_flag = 0x400	/* pitch_range_index and permutation_index */
+};
+
+/* How a sound may be put out (sound_flags of a play state and of a playing sound). */
+enum e_sound_flag
+{
+	_sound_flag_common = 0x1,	/* nothing reads it */
+	_sound_flag_positional = 0x2,	/* placed in the world through a voice of the driver */
+	_sound_direct_bins_bit = 3,
+	_sound_flag_direct_bins = 1 << _sound_direct_bins_bit	/* asks for the direct speaker bins, which the driver does not heed */
 };
 
 /* What a sound is started from. gain is in decibels. pitch_range_index selects the range and permutation_index the
    permutation in it. */
 struct s_sound_play_state
 {
-	dword flags;
-	short sound_flags;
+	dword flags;	/* e_sound_play_state_flag */
+	short sound_flags;	/* e_sound_flag */
 	byte unknown06[2];
 	long playback_flags;
 	s_sound_source_location location;
@@ -63,6 +88,73 @@ struct s_sound_play_state
 	word permutation_index;
 };
 
+/* What part of a track a playing sound is, if a looping sound plays it. */
+enum e_sound_playback_state
+{
+	_sound_plays_once,	/* any other sound, and those that a loop plays over its tracks */
+	_sound_plays_loop_start,
+	_sound_plays_loop,
+	_sound_plays_loop_end,
+	_sound_plays_loop_last_chunks,	/* the end is queued; nothing follows */
+	k_sound_looping_state_mask = (1 << _sound_plays_loop_start) | (1 << _sound_plays_loop) |
+		(1 << _sound_plays_loop_end) | (1 << _sound_plays_loop_last_chunks)
+};
+
+/* The flags of a playing sound that the code changes by their number (s_sound_playback_flags). */
+enum e_sound_playback_bit
+{
+	_sound_playback_transition_pending_bit = 3,
+	_sound_playback_waits_for_chunk_bit = 4,
+	_sound_playback_stop_requested_bit = 6,
+	_sound_playback_fading_bit = 7,
+	_sound_playback_channel_initialized_bit = 9
+};
+
+/* Why a sound did not start (sound_can_be_heard, sound_playback_start). */
+enum e_sound_start_failure
+{
+	_sound_start_failure_none,
+	_sound_start_failure_skipped,	/* by chance, as its definition asks */
+	_sound_start_failure_rate_limited,
+	_sound_start_failure_not_created,
+	_sound_start_failure_inaudible,	/* no permutations, no listener or too quiet */
+	_sound_start_failure_unavailable	/* the sound system is off, or the format can not be played */
+};
+
+/* Why a sound stops (sound_playback_stop, s_sound_source_callbacks.stop). */
+enum e_sound_stop_reason
+{
+	_sound_stop_none,
+	_sound_stop_detached,	/* only its effect ends; the sound goes on */
+	_sound_stop_finished,
+	_sound_stop_source_lost,
+	_sound_stop_faded_out,
+	_sound_stop_source_voice_limit,
+	_sound_stop_definition_voice_limit,
+	_sound_stop_no_voice,
+	_sound_stop_pitch_range_left,
+	_sound_stop_outranked,	/* a sound that comes before it takes its voice */
+	_sound_stop_group_dropped,	/* all sounds of the group are dropped */
+	_sound_stop_replaced_on_object = 13,
+	_sound_stop_data_missing,
+	_sound_stop_later_rate_limit_stage
+};
+
+/* The curve of a fade. */
+enum e_sound_fade_curve
+{
+	_sound_fade_linear,	/* in gain */
+	_sound_fade_square_root
+};
+
+/* Which outputs a voice has: one without a position, and one that is placed in the world. */
+enum e_sound_output_flag
+{
+	_sound_output_plain_flag = 0x1,
+	_sound_output_positional_flag = 0x2,
+	_sound_output_speaker_gains_flag = 0x10	/* the gain of each speaker is given */
+};
+
 /* A delayed sound waits for propagation and a referenced chunk stays in the cache. */
 struct s_sound_playback_flags
 {
@@ -74,23 +166,24 @@ struct s_sound_playback_flags
 	word source_lost : 1;
 	word stop_requested : 1;
 	word fading : 1;
-	word unknown04 : 8;
+	word unknown04_8 : 1;
+	word channel_initialized : 1;
+	word unknown04_10 : 6;
 };
 
-/* Each entry in g_sound_sources holds a playing or pending sound. Bit 9 marks a started voice.
-   Gain is in decibels, pitch in cents and time in milliseconds. Fades interpolate between linear
-   gains before converting back to decibels. fade_curve selects linear (0) or square-root (1) timing. */
+/* Each entry in g_sound_sources holds a playing or pending sound. Gain is in decibels, pitch in cents and
+   time in milliseconds. Fades interpolate between linear gains before converting back to decibels. */
 struct s_sound_playback
 {
 	word identifier;
-	char state;
+	char state;	/* e_sound_playback_state */
 	char synch_count;
 	union
 	{
 		word flags;
 		s_sound_playback_flags playback_flags;
 	};
-	short sound_flags;
+	short sound_flags;	/* e_sound_flag */
 	long platform_playback;
 	long definition_index;
 	long object_index;
@@ -115,7 +208,7 @@ struct s_sound_playback
 	byte unknown_a5[3];
 	long controller_index;
 	short voice_index;
-	short fade_curve;
+	short fade_curve;	/* e_sound_fade_curve */
 	long fade_gain;	/* decibels, as the bits of a real */
 	long fade_start_time;
 	long fade_end_time;
@@ -142,7 +235,8 @@ struct s_sound_environment;
 struct s_looping_detail_request;
 struct s_sound_voice;
 
-/* A location override takes priority over the class minimum (flag 0x400) or playback minimum. */
+/* The location, the class or the playback bounds give the distance, in this order. The class only counts with
+   _sound_definition_class_minimum_distance_flag, and for the maximum with the flag of that. */
 real __fastcall sound_get_minimum_distance(s_sound_location_overrides const *sound, long definition_index);
 
 real __fastcall sound_get_maximum_distance(s_sound_location_overrides const *sound, long definition_index);
@@ -150,8 +244,8 @@ real __fastcall sound_get_maximum_distance(s_sound_location_overrides const *sou
 /* Shuts down the sound driver and forgets the pools when the last user of the sound system is gone. */
 void sound_system_dispose(void);
 
-/* Tells whether a sound has a format that can be played and permutations to choose from. Type 2 needs the
-   buffer of the WMA codec; the other types need format 1. */
+/* Tells whether a sound has a format that can be played and permutations to choose from. A WMA stream needs
+   the buffer of its codec; other sounds need the packed format. */
 long __fastcall sound_definition_can_play(long definition_index);
 
 /* Sets the ambience that ducks the sound classes, or NONE. An ambience that comes back while it is still
@@ -170,7 +264,7 @@ void __fastcall sound_source_get_position(
 void __fastcall sound_channel_clear(short channel_index);
 
 /* Fills the whole words that hold a number of bits with one byte value. */
-void __fastcall bit_vector_fill(dword *vector, long count, byte value);
+void __fastcall bit_vector_fill(dword *vector, long bit_count, byte fill_byte);
 
 /* Allocates the sound system, its voices and pools, and starts the driver, the first time it is called. */
 void sound_system_initialize(void);
@@ -209,9 +303,8 @@ long __fastcall sound_playback_get_fade_gain(long sound_index);
 /* Takes a playing one-shot sound from its source and fades it out over 300 ms from where its fade is. */
 void __fastcall sound_playback_fade_out(long sound_index);
 
-/* Fades one playing sound in and another out over a duration in seconds, along a curve (0 linear in gain,
-   1 its square root). Either sound can be NONE. A sound that is already fading goes on from its present
-   gain. */
+/* Fades one playing sound in and another out over a duration in seconds, along a curve. Either sound can be
+   NONE. A sound that is already fading goes on from its present gain. */
 void __fastcall sound_playbacks_crossfade(short curve, long fade_in_index, long fade_out_index, real duration);
 
 /* Chooses a voice to take over, or NONE. */
@@ -256,9 +349,15 @@ real __fastcall sound_listener_get_doppler_pitch(long listener_index, s_sound_po
 
 /* Zero pauses eligible voice streams and impulse sounds. One restarts the paused streams and impulses.
    Other values only clear the paused flag. A request that leaves the flag unchanged does nothing. */
-void __fastcall sound_system_pause_or_resume(long value);
+enum e_sound_pause_request
+{
+	_sound_pause_request_pause,
+	_sound_pause_request_resume,
+	_sound_pause_request_forget     /* only clears the paused flag */
+};
+void __fastcall sound_system_pause_or_resume(long request);
 
-/* Deletes the sound effects and stops the one-shot sounds (state 0). The sounds of looping sounds go on. */
+/* Deletes the sound effects and stops the sounds that play once. The sounds of looping sounds go on. */
 void __fastcall sound_playbacks_stop_one_shots(void);
 
 /* Keeps the voices and streams going while the game waits, at most once in the time of a tick. */

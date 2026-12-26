@@ -1,11 +1,11 @@
 // @flags /O2 /Gr /arch:SSE
-/* The step of the release creature behavior (type 0x77) that creates the creature. The rest of the behavior
-   is in actor_behavior_release_creature.cpp. */
+// After the delay in actor_behavior_release_creature.cpp, release a creature and kill its host.
 
 #include "string_handles.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "object_datum.h"
+#include "object_tag_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "object_markers.h"
@@ -14,8 +14,6 @@
 #include "ai_object_iterators.h"
 #include "swarm.h"
 #include "normalize3d.h"
-#include <math.h>
-#include <stddef.h>
 #include "actor_behavior_release_creature_spawn.h"
 #include "actor_behavior_formation.h"
 #include "render_light_setup.h"
@@ -26,24 +24,29 @@
 #include "actor_state_and_controls.h"
 #include "object_velocity_change.h"
 #include "simulation_entity_create.h"
-#include "fullscreen_passes.h"
-#include "layout_checks.h"
 
-struct s_swarm_placement;
-struct s_squad_starting_location;
+enum
+{
+	k_release_spawn_flags = 4,
+	k_character_swarm_flag = 1
+};
+
+#define k_swarm_join_distance_squared 25.0f
+#define k_release_speed 0.03f
+
 extern short g_actor_assault_and_release_done, g_actor_assault_and_release_continue;
 
 // Steps to the next swarm and returns its entry, or null at the end or while the AI is inactive.
-static inline byte *actor_creature_release_next_swarm(s_swarm_iterator *iterator)
+static inline s_swarm *actor_creature_release_next_swarm(s_swarm_iterator *iterator)
 {
-	byte *entry = NULL;
+	s_swarm *entry = NULL;
 	if (g_ai_shared_state->active)
 	{
 		/* Written this way to match the original's code. */
 		s_swarm_iterator *const *reference = &iterator;
 		s_data_datum_iterator *records = (s_data_datum_iterator *)*reference;
 		if (data_datum_iterator_next(records))
-			entry = records->datum;
+			entry = (s_swarm *)records->datum;
 		iterator->swarm_index = records->datum_index;
 	}
 	return entry;
@@ -52,7 +55,7 @@ static inline byte *actor_creature_release_next_swarm(s_swarm_iterator *iterator
 /* Bit 6 of the object's damage flags suppresses the death reaction. */
 struct s_creature_release_flags
 {
-	word unknown0 : 6;
+	word : 6;
 	word should_die_without_reaction : 1;
 };
 
@@ -64,10 +67,12 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_assault_and_release_continue;
-	short *timer = (short *)slot->local_variables;
-	--*timer;
-	if (*timer <= 0)
+	// The start callback stores the countdown first in the slot.
+	short *release_ticks = (short *)slot->local_variables;
+	--*release_ticks;
+	if (*release_ticks <= 0)
 	{
+		// Release at the marker if present, keeping the initial velocity horizontal.
 		s_object_marker marker;
 		point3f position;
 		long marker_object_index = actor->unit_index;
@@ -82,70 +87,85 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 			if (vector3f_normalize_get_length(&direction) == g_math_real_zero)
 				direction = *g_real_math_forward3d;
 		}
+
+		// Face the new creature along the launch direction.
 		s_actor_spawn_placement placement;
 		placement.position = position;
 		placement.output_index = NONE;
 		vector2f const *forward = (vector2f const *)g_real_math_unit_i2d;
 		placement.yaw = vector2f_signed_angle_between(forward, (vector2f const *)&direction);
 		placement.pitch = 0.0f;
-		placement.spawn_flags = 4;
+		placement.spawn_flags = k_release_spawn_flags;
 		placement.creature_count = 1;
+
+		// The biped names a character. That character supplies the creature object definition.
 		s_object_common_datum *unit = OBJECT_DATUM_AT(actor->unit_index);
-		byte *definition = g_tag_instances[unit->definition_index & 0xffff].bytes;
-		long definition_index = *(long *)(definition + 0x30c);
-		if (definition_index != NONE)
+		s_biped_definition *definition = (s_biped_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
+		long character_index = definition->biped.death_spawn_character.tag_index;
+		if (character_index != NONE)
 		{
-			long variant = *(long *)(g_tag_instances[definition_index & 0xffff].bytes + 0x18);
-			if (variant != NONE)
+			long creature_definition_index =
+				((s_character_definition *)g_tag_instances[character_index & 0xffff].bytes)->creature_definition_index;
+			if (creature_definition_index != NONE)
 			{
 				long object_index = NONE;
-				long selected = NONE;
-				byte *flags = (byte *)character_general_settings_get(definition_index);
-				if (flags && (flags[0] & 1))
+				long nearest_swarm_index = NONE;
+				byte *general_flags = (byte *)character_general_settings_get(character_index);
+
+				// Search existing swarms by distance to their center.
+				if (general_flags && (*general_flags & k_character_swarm_flag))
 				{
-					real minimum = 25.0f;
+					real nearest_distance_squared = k_swarm_join_distance_squared;
 					s_swarm_iterator iterator;
 					swarm_iterator_new(&iterator);
-					byte *entry;
+					s_swarm *entry;
 					while ((entry = actor_creature_release_next_swarm(&iterator)) != NULL)
 					{
 						vector3f delta;
-						vector3d_from_points3d((point3f const *)(entry + 8), &position, &delta);
-						real distance = length_sq3f(&delta);
-						if (minimum > distance)
+						vector3d_from_points3d(&entry->position, &position, &delta);
+						real distance_squared = length_sq3f(&delta);
+						if (nearest_distance_squared > distance_squared)
 						{
-							minimum = distance;
-							selected = iterator.swarm_index;
+							nearest_distance_squared = distance_squared;
+							nearest_swarm_index = iterator.swarm_index;
 						}
 					}
-					if (selected != NONE)
-						object_index = swarm_spawn_creature(selected, definition_index, variant, (s_swarm_placement const *)&placement, false);
+					if (nearest_swarm_index != NONE)
+						object_index = swarm_spawn_creature(nearest_swarm_index, character_index, creature_definition_index,
+							(s_swarm_placement const *)&placement, false);
 				}
-				if (selected == NONE)
+
+				// A new actor inherits the squad. Activate it immediately if it has no squad.
+				if (nearest_swarm_index == NONE)
 				{
-					long spawned = actor_create_from_placement(definition_index, actor->squad_index, (s_squad_starting_location const *)&placement, false);
-					if (spawned != NONE)
+					long spawned_actor_index = actor_create_from_placement(character_index, actor->squad_index,
+						(s_squad_starting_location const *)&placement, false);
+					if (spawned_actor_index != NONE)
 					{
-						byte *other = g_actors->data + (spawned & 0xffff) * 0x888;
+						// Keep the signed stride here for the original compiler.
+						s_actor_view *spawned_actor = (s_actor_view *)(g_actors->data +
+							(spawned_actor_index & 0xffff) * (long)sizeof(s_actor_view));
 						if (actor->squad_index == NONE)
-							actor_change_activation(spawned, true);
-						long swarm_index = *(long *)(other + 0x1c);
+							actor_change_activation(spawned_actor_index, true);
+						long swarm_index = spawned_actor->swarm_index;
 						if (swarm_index != NONE)
-							object_index = *(long *)(g_swarms->data + (swarm_index & 0xffff) * 0x34 + 0x18);
+							object_index = swarm_get(swarm_index)->first_creature_index;
 					}
 				}
+
+				// Launch only if the spawn supplied a creature object.
 				if (object_index != NONE)
 				{
-					// Launch the creature along the actor's horizontal facing.
 					vector3f velocity;
-					vector3f_scale(&direction, 0.03f, &velocity);
+					vector3f_scale(&direction, k_release_speed, &velocity);
 					object_change_velocities_and_wake(object_index, &velocity, 0);
 				}
 			}
 		}
-		// Even if spawning fails, the original unit or its swarm is marked to die without a reaction.
+
+		// Mark the host for a silent death even if the release failed.
 		actor = actor_get(actor_index);
-		if (((byte *)actor)[7])
+		if (*(byte *)&actor->is_swarm)
 		{
 			long swarm_index = actor->swarm_index;
 			if (swarm_index != NONE)
@@ -154,7 +174,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 		else
 		{
 			long unit_index = actor->unit_index;
-			s_creature_release_flags *flags = (s_creature_release_flags *)((byte *)OBJECT_DATUM_AT(unit_index) + 0x10a);
+			s_creature_release_flags *flags = (s_creature_release_flags *)&OBJECT_DATUM_AT(unit_index)->vitality_flags_word;
 			flags->should_die_without_reaction = true;
 			object_wake_with_parents(actor->unit_index);
 		}

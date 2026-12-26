@@ -14,7 +14,22 @@
 #include "damage.h"
 #include "object_attachment.h"
 #include "object_baked_lighting.h"
+#include "layout_checks.h"
 #include "object_queries.h"
+
+enum
+{
+	k_orientation_or_velocity_mask = k_object_orientation_flag | k_object_linear_velocity_flag | k_object_angular_velocity_flag,
+	k_clear_item_rest_on_object = 0xbf
+};
+
+// Items keep their support flags in the first byte after the common object fields.
+struct s_item_support_flags
+{
+	s_object_common_datum object;
+	byte flags_low;
+};
+CHECK_OFFSET(s_item_support_flags, flags_low, 0x12c);
 
 void object_set_region_states(long index, byte const *states);
 
@@ -23,19 +38,20 @@ PRIVATE byte *simulation_object_get_update_target(long index)
 	return (byte *)OBJECT_DATUM_AT(index);
 }
 
-// Applies the fields selected by mask in the shared object state.
-// Attached objects skip motion updates (0x36). For other objects, simulation_object_choose_correction
-// decides how to apply the motion.
+// Apply the fields sent by the host. An attached object follows its parent instead of taking motion updates.
 // @retail 0xa6430
 void simulation_object_state_take_over(c_object_type_definition const *definition, long mask, long object_index, long state_address)
 {
 	s_simulation_object_state *state = (s_simulation_object_state *)state_address;
-	if ((mask & 1) && state->dead_byte)
+	if ((mask & k_object_dead_flag) && state->dead_byte)
 		damage_force_object_death(object_index);
-	if ((mask & 2) || (mask & 0x34))
+
+	// Pass a null pointer for each part of the motion the host left unchanged.
+	if ((mask & k_object_position_flag) || (mask & k_orientation_or_velocity_mask))
 	{
-		byte *header = g_object_headers->data + (object_index & 0xffff) * 12;
-		byte *object = *(byte **)(header + 8);
+		// Keep byte addressing here to preserve the order of the object loads.
+		byte *header = g_object_headers->data + (object_index & 0xffff) * (long)sizeof(s_object_header_datum);
+		byte *object = *(byte **)(header + (long)offsetof(s_object_header_datum, object));
 		if (((s_object_common_datum *)object)->parent_index == NONE)
 		{
 			point3f const *position = NULL;
@@ -43,38 +59,43 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 			vector3f const *up = NULL;
 			vector3f const *linear = NULL;
 			vector3f const *angular = NULL;
-			if (mask & 2)
+			if (mask & k_object_position_flag)
 			{
 				position = &state->position;
 				// A position update clears the flag that says an item rests on another object.
-				if ((1 << header[3]) & k_object_item_mask)
-					object[0x12c] &= 0xbf;
+				if ((1 << header[(long)offsetof(s_object_header_datum, type)]) & k_object_item_mask)
+					object[(long)offsetof(s_item_support_flags, flags_low)] &= (long)k_clear_item_rest_on_object;
 			}
-			if (mask & 4)
+			if (mask & k_object_orientation_flag)
 			{
 				forward = &state->forward;
 				up = &state->up;
 			}
-			if (mask & 0x10) linear = &state->linear_velocity;
-			if (mask & 0x20) angular = &state->angular_velocity;
-			long mode = simulation_unit_is_local_on_client(object_index, 0) ? 1 : 0;
+			if (mask & k_object_linear_velocity_flag)
+				linear = &state->linear_velocity;
+			if (mask & k_object_angular_velocity_flag)
+				angular = &state->angular_velocity;
+			long mode = simulation_unit_is_local_on_client(object_index, 0) ? _motion_for_local_unit : _motion_from_host;
 			long selection = simulation_object_choose_correction(object_index, mode, position);
 			simulation_object_correct_motion(selection, object_index, linear, mode, position, forward, up, angular);
 		}
 	}
-	if (mask & 8)
+
+	// Scale and damage can change even while the object is attached.
+	if (mask & k_object_scale_flag)
 		object_change_scale(object_index, state->scale, 0.0f);
-	if (mask & 0x40)
+	if (mask & k_object_body_vitality_flag)
 	{
-		short value = state->can_recharge_body == 0;
+		short body_stun_ticks = state->can_recharge_body == 0;
 		byte *object = simulation_object_get_update_target(object_index);
 		((s_object_common_datum *)object)->body_vitality_bits = state->body_vitality_bits;
-		((s_object_common_datum *)object)->body_stun_ticks = value;
+		((s_object_common_datum *)object)->body_stun_ticks = body_stun_ticks;
 	}
-	if (mask & 0x80)
+	if (mask & k_object_shield_vitality_flag)
 		object_set_shield_vitality(object_index, state->shield_vitality, state->can_recharge_shield == 0);
+
 	// Region and constraint updates each require a count that matches the local model.
-	if (mask & 0x100)
+	if (mask & k_object_regions_flag)
 	{
 		long region_count;
 		object_get_region_arrays(object_index, &region_count, NULL, NULL, NULL);
@@ -83,24 +104,27 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 		if (region_count == expected)
 			object_set_region_states(object_index, state->region_states);
 	}
-	if (mask & 0x200)
+	if (mask & k_object_constraints_flag)
 	{
 		byte *object = simulation_object_get_update_target(object_index);
-		s_object_definition const *definition = (s_object_definition const *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes;
-		long count = 0;
-		if (definition->model_tag_index != NONE)
+		s_object_definition const *object_definition =
+			(s_object_definition const *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes;
+		long joint_count = 0;
+		if (object_definition->model_tag_index != NONE)
 		{
-			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[object_definition->model_tag_index & 0xffff].bytes;
 			if (model->damage_info_count > 0)
-				count = model->damage_info->joint_count;
+				joint_count = model->damage_info->joint_count;
 		}
-		if (state->joint_count == count)
+
+		// Wake the physics bodies when a joint breaks or loosens.
+		if (state->joint_count == joint_count)
 		{
-			word first = state->broken_constraint_mask;
-			if (first || state->loosened_constraint_mask)
+			word broken = state->broken_constraint_mask;
+			if (broken || state->loosened_constraint_mask)
 			{
-				word second = state->loosened_constraint_mask;
-				damage_apply_constraint_changes(object_index, first, second);
+				word loosened = state->loosened_constraint_mask;
+				damage_apply_constraint_changes(object_index, broken, loosened);
 				object_set_physics_at_rest(object_index, false);
 			}
 		}

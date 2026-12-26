@@ -7,13 +7,12 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "sound_sources.h"
+#include "sound_playback.h"
+#include "sound_permutation_timing.h"
 #include <string.h>
 #include "sound_source_callbacks.h"
 #include "object_surface_lighting.h"
 #include "object_queries.h"
-
-#define FALSE 0
-#define TRUE 1
 
 // Clears a sound that stopped from the animation state of the unit that made it.
 // @retail 0x18c8c0
@@ -21,7 +20,7 @@ void __stdcall sound_source_on_object_stop(long object_index, long source_index,
 {
 	if (g_object_looping_sounds->valid && object_try_get(object_index, k_object_unit_mask))
 	{
-		s_looping_sound_source *source = (s_looping_sound_source *)g_sound_sources->data + (source_index & 0xffff);
+		s_sound_playback *source = SOUND_PLAYBACK_GET(source_index);
 		unit_animation_clear_sound_trigger(object_index, source->definition_index);
 	}
 }
@@ -35,7 +34,7 @@ void __stdcall sound_impulse_slot_release_on_completion(long object_index, long 
 		sound_source_on_object_stop(object_index, source_index, unused);
 	}
 
-	for (long i = 0; i < 16; i++)
+	for (long i = 0; i < k_impulse_sound_slot_count; i++)
 	{
 		s_impulse_sound_slot *slot = &g_object_looping_sound_globals->slots[i];
 		if (slot->source_index == source_index)
@@ -49,53 +48,55 @@ void __stdcall sound_impulse_slot_release_on_completion(long object_index, long 
 
 // Tells whether two sound markers are the same in every byte. Sounds on equal markers can share a voice.
 // @retail 0x18c960
-bool __stdcall sound_marker_is_equal(void const *a, void const *b)
+bool __stdcall sound_marker_is_equal(void const *first_marker, void const *second_marker)
 {
-	return memcmp(a, b, 0x28) == 0;
+	return memcmp(first_marker, second_marker, sizeof(s_sound_marker)) == 0;
 }
 
 // Tells whether the same unit holds the weapons that make two sounds. The limits on how many voices one
 // source may use then count them as one source.
 // @retail 0x18c980
-bool __stdcall sound_source_has_same_holder(long a, s_sound_source_state const *state_a, long b, s_sound_source_state const *state_b)
+bool __stdcall sound_source_has_same_holder(long first_object_index, s_sound_source_state const *first,
+	long second_object_index, s_sound_source_state const *second)
 {
-	return state_a->holder_index != NONE && state_b->holder_index != NONE && state_a->holder_index == state_b->holder_index;
+	return first->holder_index != NONE && second->holder_index != NONE && first->holder_index == second->holder_index;
 }
 
-// Changes the gains of a sound as its marker asks. Flag 1 of the marker applies the overrides of the sound's
-// class. Flag 2 turns off the output with a position and plays at full gain without one, with the marker's
-// own left and right gains. Returns whether the marker has any flag.
+// Apply the definition's placement first. The marker's own stereo gains override it.
+// Any marker flag tells the caller to keep the result.
 // @retail 0x18c810
-bool __stdcall sound_source_on_spatialization(long object_index, long tag_index, s_sound_source_view const *source, s_sound_spatialization_view *spatialization)
+bool __stdcall sound_source_on_spatialization(long object_index, long tag_index, s_sound_source_view const *source,
+	s_sound_spatialization_view *spatialization)
 {
-	if (source->flags & 1)
+	if (source->flags & _sound_marker_definition_placement_flag)
 	{
-		s_sound_tag *sound = (s_sound_tag *)((s_tag_instance_view *)g_tag_instances)[tag_index & 0xffff].data;
-		s_sound_bounds_spatialization_view *playback_bounds = &((s_sound_globals_view *)g_sound_globals_definition)->playback_bounds[sound->playback_bounds_index];
-		s_sound_spatialization_settings *class_spatialization = sound_bounds_get_spatialization(playback_bounds);
+		s_sound_definition *sound = sound_definition_get(tag_index);
+		s_sound_playback_bounds *playback_bounds =
+			&g_sound_globals_definition->playback_bounds[sound->playback_bounds_index];
+		s_sound_spatialization_settings *placement = sound_bounds_get_spatialization(playback_bounds);
 
-		if (class_spatialization)
+		if (placement)
 		{
-			if (class_spatialization->flags & 1)
+			if (placement->flags & _sound_placement_angle_flag)
 			{
-				spatialization->flags |= 2;
+				spatialization->flags |= _sound_output_positional_flag;
 			}
-			if (TEST_FIELD_BIT(class_spatialization->bits.overrides_voice_gain))
+			if (TEST_FIELD_BIT(placement->bits.overrides_voice_gain))
 			{
-				spatialization->voice_gain = class_spatialization->voice_gain;
+				spatialization->voice_gain = placement->voice_gain;
 			}
-			if (TEST_FIELD_BIT(class_spatialization->bits.overrides_nonspatial_gain))
+			if (TEST_FIELD_BIT(placement->bits.overrides_nonspatial_gain))
 			{
-				spatialization->flags |= 1;
-				spatialization->nonspatial_gain = class_spatialization->nonspatial_gain;
+				spatialization->flags |= _sound_output_plain_flag;
+				spatialization->nonspatial_gain = placement->nonspatial_gain;
 			}
 		}
 	}
-	if (source->flags & 2)
+	if (source->flags & _sound_marker_own_gains_flag)
 	{
-		spatialization->flags = 1;
+		spatialization->flags = _sound_output_plain_flag;
 		spatialization->nonspatial_gain = 0.0f;
-		spatialization->voice_gain = -64.0f;
+		spatialization->voice_gain = k_sound_silence_decibels;
 		spatialization->left_gain = source->left_gain;
 		spatialization->right_gain = source->right_gain;
 	}
@@ -103,8 +104,51 @@ bool __stdcall sound_source_on_spatialization(long object_index, long tag_index,
 }
 
 /* Object and weapon sources compare markers for voice sharing. Impulse and directional sources can
-   use the class angle and marker gains. Only impulse sources release a slot on completion. */
-extern s_sound_source_callbacks const g_sound_source_object_callback_table = { sound_source_update_object, sound_source_on_voice_start, sound_source_on_voice_update, NULL, sound_source_on_object_stop, NULL, sound_marker_is_equal, NULL };
-extern s_sound_source_callbacks const g_sound_source_weapon_callback_table = { sound_source_update_object, sound_source_on_voice_start, sound_source_on_voice_update, NULL, sound_source_on_object_stop, NULL, sound_marker_is_equal, sound_source_has_same_holder };
-extern s_sound_source_callbacks const g_sound_source_impulse_callback_table = { sound_source_update_directional, sound_source_on_voice_start, sound_source_on_voice_update, sound_source_on_spatialization, sound_impulse_slot_release_on_completion, NULL, NULL, NULL };
-extern s_sound_source_callbacks const g_sound_source_directional_callback_table = { sound_source_update_directional, sound_source_on_voice_start, sound_source_on_voice_update, sound_source_on_spatialization, sound_source_on_object_stop, NULL, NULL, NULL };
+   use the definition's placement and marker gains. Only impulse sources release a slot on completion. */
+extern s_sound_source_callbacks const g_sound_source_object_callback_table =
+{
+	sound_source_update_object,
+	sound_source_on_voice_start,
+	sound_source_on_voice_update,
+	NULL,
+	sound_source_on_object_stop,
+	NULL,
+	sound_marker_is_equal,
+	NULL
+};
+
+extern s_sound_source_callbacks const g_sound_source_weapon_callback_table =
+{
+	sound_source_update_object,
+	sound_source_on_voice_start,
+	sound_source_on_voice_update,
+	NULL,
+	sound_source_on_object_stop,
+	NULL,
+	sound_marker_is_equal,
+	sound_source_has_same_holder
+};
+
+extern s_sound_source_callbacks const g_sound_source_impulse_callback_table =
+{
+	sound_source_update_directional,
+	sound_source_on_voice_start,
+	sound_source_on_voice_update,
+	sound_source_on_spatialization,
+	sound_impulse_slot_release_on_completion,
+	NULL,
+	NULL,
+	NULL
+};
+
+extern s_sound_source_callbacks const g_sound_source_directional_callback_table =
+{
+	sound_source_update_directional,
+	sound_source_on_voice_start,
+	sound_source_on_voice_update,
+	sound_source_on_spatialization,
+	sound_source_on_object_stop,
+	NULL,
+	NULL,
+	NULL
+};

@@ -21,16 +21,27 @@
 /* the character's melee settings (0x40 bytes), which actor_get_character_melee_settings returns */
 struct s_character_melee_settings
 {
-	long unknown00;
+	union { long unknown00; byte flags; };
 	real initiation_range;
 	real attack_probability;
 	real strike_range;
 	real pursuit_range;
-	long maximum_approach_time;
+	union { long maximum_approach_time; real maximum_pursuit_time; };
 	real cooldown_time;
-	byte unknown1c[0x3c - 0x1c];
+	real minimum_leap_distance;
+	real maximum_leap_distance;
+	real leap_probability;
+	real launch_speed;
+	real maximum_launch_speed;
+	byte unknown30[4];
+	real leap_cooldown_time;
+	byte unknown38[4];
 	long flinch_weapon_index;
 };
+CHECK_OFFSET(s_character_melee_settings, strike_range, 0xc);
+CHECK_OFFSET(s_character_melee_settings, maximum_pursuit_time, 0x14);
+CHECK_OFFSET(s_character_melee_settings, launch_speed, 0x28);
+CHECK_OFFSET(s_character_melee_settings, leap_cooldown_time, 0x34);
 CHECK_OFFSET(s_character_melee_settings, flinch_weapon_index, 0x3c);
 CHECK_SIZE(s_character_melee_settings, 0x40);
 
@@ -38,12 +49,18 @@ CHECK_SIZE(s_character_melee_settings, 0x40);
    On a hit, surface_type_index holds the material type. */
 struct s_collision_test_result
 {
-	byte type_and_fraction[8];
+	union
+	{
+		byte type_and_fraction[8];
+		struct { long type; real t; };
+	};
 	point3f point;
 	byte unknown14[0x24 - 0x14];
 	short surface_type_index;
 	byte unknown26[0x5c - 0x26];
 };
+CHECK_OFFSET(s_collision_test_result, t, 4);
+CHECK_SIZE(s_collision_test_result, 0x5c);
 
 inline s_scenario_script_point *scenario_script_point_get(long reference)
 {
@@ -68,14 +85,25 @@ struct s_firing_position_search
 	bool unknown19;
 	byte unknown1a[0x59 - 0x1a];
 	bool allows_perches;
-	byte unknown5a[0x70 - 0x5a];
+	byte unknown5a[0x64 - 0x5a];
+	s_object_marker *cover_markers;
+	byte unknown68[0x70 - 0x68];
 	long sphere_count;
 	s_firing_position_exclusion_sphere spheres[32];
-	byte unknown274[0x758 - 0x274];
+	byte unknown274[0x698 - 0x274];
+	bool uses_flag_bonus;
+	byte unknown699;
+	short preferred_flags;
+	byte unknown69c[0x758 - 0x69c];
 };
+CHECK_SIZE(s_firing_position_search, 0x758);
+CHECK_OFFSET(s_firing_position_search, cover_markers, 0x64);
+CHECK_OFFSET(s_firing_position_search, uses_flag_bonus, 0x698);
+CHECK_OFFSET(s_firing_position_search, preferred_flags, 0x69a);
 
 void actor_initialize_path_source(long actor_index, s_path_source *source);
-bool path_estimate_distance(byte *buffer, long unknown, s_actor_point_target const *target, real *distance, long a, long b);
+bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target const *target,
+	real *distance, long attractor_distance_out, long direction_out);
 s_reference firing_position_search_with_fallback(s_firing_position_search *search, long actor_index, s_firing_position_candidate_view *entry, long *displaced_actor_index_out, byte *buffer, bool *has_valid_search_path_out);
 void actor_refresh_target_scores(long actor_index);
 

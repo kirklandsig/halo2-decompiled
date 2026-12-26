@@ -59,7 +59,7 @@ public:
 	/* The original shares this method with c_legalese_acceptance_list. */
 	virtual void *get_item_data() { return items; }
 	/* The original shares this method with c_squad_privacy_setting_list. */
-	virtual long get_item_count() { return k_message_send_item_count; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -70,7 +70,7 @@ public:
 	c_ui_list_entry items[k_message_send_item_count];
 	/* An e_message_send_type. Only a plain message requires text or a valid recording. */
 	long type;
-	s_state_block *block;
+	s_online_message_block *block;
 	word text[0x100];
 	/* The clan and friends options lists supply recipients here. Without a list, the sender uses
 	   the selected player unless sending to a typed gamertag. */

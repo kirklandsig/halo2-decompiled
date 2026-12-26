@@ -6,83 +6,98 @@
 #include "base_definitions.h"
 #include <string.h>
 #include "globals.h"
-#include "slot_handler.h"
+#include "x87_round.h"
+#include "game_engine_shared_rules.h"
 #include "game_event_sounds.h"
 #include "sound_play_requests.h"
 
-/* A sound in the queue: id is the sound's tag index, playback_index the sound while it plays and value the
-   delay in ticks that is left. */
+enum
+{
+	k_event_sound_queue_capacity = 5,
+	k_event_history_capacity = 4,
+	k_sounds_per_event = 4,
+	k_unused_event_time = -1000,
+	_match_event_respawn_countdown = 0x14,
+	_match_event_respawning = 0x15
+};
+
+#define k_event_sound_start_delay_seconds 2.f
+#define k_event_sound_repeat_seconds 0.9f
+
 struct s_recent_entry
 {
-	long id;
+	long sound_index;
 	dword playback_index;
 	byte is_playing;
 	byte unknown09;
-	short value;
+	short delay_ticks;
 };
 
-/* Each event remembers up to four requested sounds, even if playback fails. */
+// A request counts even if playback fails or the queue is full.
 struct s_hash_entry
 {
 	dword hash;
-	long values[4];
-	long time;
+	long sound_indices[k_sounds_per_event];
+	long last_request_tick;
 };
 
-/* The queue, with count sounds in it, and the four latest events. */
 struct s_recent_globals
 {
-	s_recent_entry recent[5];
-	s_hash_entry hashes[4];
+	s_recent_entry queue[k_event_sound_queue_capacity];
+	s_hash_entry history[k_event_history_capacity];
 	long count;
 };
 
-/* The start of an event (s_event in game_engine_events.h): v0 is its type, v1 its subtype and v3 the player
-   who causes it. */
+// Read the event fields as unsigned words for the shifts that form the hash.
 struct s_hash_key
 {
-	dword v0;
-	dword v1;
-	dword unknown08;
-	dword v3;
+	dword type;
+	dword subtype;
+	dword recipient_player_index;
+	dword cause_player_index;
 	dword cause_team;
 	dword effect_player_index;
 	dword effect_team;
 };
 
+CHECK_SIZE(s_recent_entry, 0xc);
+CHECK_SIZE(s_hash_entry, 0x18);
+CHECK_SIZE(s_recent_globals, 0xa0);
+
 s_recent_globals g_game_event_sounds;
 
-void game_event_sound_enqueue(long id, short value);
+void game_event_sound_enqueue(long sound_index, short delay_ticks);
 s_hash_entry *game_event_sound_get_history(s_hash_key *key);
 
-/* Rejects repeats and a fifth distinct sound for the same event. Type 0 subtypes 0x14 and 0x15
-   bypass both checks. With flag set, the queue takes the sound and its delay in ticks if it has room.
-   With flag clear, the sound plays immediately and ignores the delay. */
+// Respawn cues can repeat. Other sounds must claim a free slot in the event's history.
+// Immediate playback ignores the queue delay.
 // @retail 0x23ef80
-void game_event_sound_request(long sound_index, long delay, s_event *event, bool flag)
+void game_event_sound_request(long sound_index, long delay_ticks, s_event *event, bool queue_sound)
 {
 	s_hash_key *key = (s_hash_key *)event;
 	s_hash_entry *entry = game_event_sound_get_history(key);
 	bool added = false;
 
-	for (long i = 0; i < 4; i++)
+	for (long slot = 0; slot < k_sounds_per_event; slot++)
 	{
-		if (entry->values[i] == sound_index)
+		if (entry->sound_indices[slot] == sound_index)
 		{
 			break;
 		}
-		if (entry->values[i] == NONE)
+		if (entry->sound_indices[slot] == NONE)
 		{
-			entry->values[i] = sound_index;
+			entry->sound_indices[slot] = sound_index;
 			added = true;
 			break;
 		}
 	}
-	if ((key->v0 == 0 && (key->v1 == 0x14 || key->v1 == 0x15) || added) && sound_index != NONE)
+	if (((key->type == _match_event_group &&
+		(key->subtype == _match_event_respawn_countdown || key->subtype == _match_event_respawning))
+		|| added) && sound_index != NONE)
 	{
-		if (flag)
+		if (queue_sound)
 		{
-			game_event_sound_enqueue(sound_index, (short)delay);
+			game_event_sound_enqueue(sound_index, (short)delay_ticks);
 		}
 		else
 		{
@@ -96,33 +111,33 @@ void game_event_sound_request(long sound_index, long delay, s_event *event, bool
 void game_event_sounds_initialize(void)
 {
 	memset(&g_game_event_sounds, 0, sizeof(g_game_event_sounds));
-	g_game_event_sounds.recent[0].is_playing = 0;
+	g_game_event_sounds.queue[0].is_playing = 0;
 	g_game_event_sounds.count = 1;
-	g_game_event_sounds.recent[0].id = NONE;
+	g_game_event_sounds.queue[0].sound_index = NONE;
 
-	g_game_event_sounds.recent[0].value = (short)real_to_long(g_game_time_globals->ticks_per_second * 2.f);
+	g_game_event_sounds.queue[0].delay_ticks = (short)real_to_long(
+		g_game_time_globals->ticks_per_second * k_event_sound_start_delay_seconds);
 
-	for (long i = 0; i < 4; i++)
-		g_game_event_sounds.hashes[i].time = -1000;
+	for (long i = 0; i < k_event_history_capacity; i++)
+		g_game_event_sounds.history[i].last_request_tick = k_unused_event_time;
 }
 
-// Called when a queued sound stops (g_sound_source_event_callback_table); b is its playback index. If it is
-// the first in the queue, the next one may move up.
+// Let the queue advance on the next tick if its first sound has stopped.
 // @retail 0x23f120
-void __stdcall game_event_sound_on_stop(long a, long b, long c)
+void __stdcall game_event_sound_on_stop(long object_index, long playback_index, long reason)
 {
-	if (g_game_event_sounds.recent[0].playback_index == b)
-		g_game_event_sounds.recent[0].is_playing = 0;
+	if (g_game_event_sounds.queue[0].playback_index == playback_index)
+		g_game_event_sounds.queue[0].is_playing = 0;
 }
 
 // Appends a sound and its delay in ticks if the five-entry queue has room.
 // @retail 0x23f140
-void game_event_sound_enqueue(long id, short recent_entry_value)
+void game_event_sound_enqueue(long sound_index, short recent_entry_value)
 {
-	if (g_game_event_sounds.count < 5)
+	if (g_game_event_sounds.count < k_event_sound_queue_capacity)
 	{
-		g_game_event_sounds.recent[g_game_event_sounds.count].id = id;
-		g_game_event_sounds.recent[g_game_event_sounds.count].value = recent_entry_value;
+		g_game_event_sounds.queue[g_game_event_sounds.count].sound_index = sound_index;
+		g_game_event_sounds.queue[g_game_event_sounds.count].delay_ticks = recent_entry_value;
 		g_game_event_sounds.count++;
 	}
 }
@@ -133,38 +148,40 @@ void game_event_sound_enqueue(long id, short recent_entry_value)
 s_hash_entry *game_event_sound_get_history(s_hash_key *key)
 {
 	s_game_time_globals *game_time = g_game_time_globals;
-	long threshold = real_to_long(game_time->ticks_per_second * 0.9f);
+	long repeat_ticks = real_to_long(game_time->ticks_per_second * k_event_sound_repeat_seconds);
 
-	dword hash = ((((key->v1 << 12) ^ key->cause_team) << 4) ^ ~(key->effect_team << 8)) ^ ~key->effect_player_index ^ key->v3 ^ key->v0;
+	dword hash = ((((key->subtype << 12) ^ key->cause_team) << 4) ^ ~(key->effect_team << 8))
+		^ ~key->effect_player_index ^ key->cause_player_index ^ key->type;
 	long now = game_time->game_time;
-	long best = NONE;
-	long best_age = NONE;
+	long history_index = NONE;
+	long oldest_age = NONE;
 	bool is_new = true;
 
-	for (long i = 0; i < 4; i++)
+	for (long i = 0; i < k_event_history_capacity; i++)
 	{
-		s_hash_entry *entry = &g_game_event_sounds.hashes[i];
-		if (entry->hash == hash && now - entry->time < threshold)
+		s_hash_entry *entry = &g_game_event_sounds.history[i];
+		if (entry->hash == hash && now - entry->last_request_tick < repeat_ticks)
 		{
-			best = i;
+			history_index = i;
 			is_new = false;
 			break;
 		}
-		long age = now - entry->time;
-		if (age > best_age)
+		long age = now - entry->last_request_tick;
+		if (age > oldest_age)
 		{
-			best_age = age;
-			best = i;
+			oldest_age = age;
+			history_index = i;
 		}
 	}
 
-	g_game_event_sounds.hashes[best].time = now;
+	g_game_event_sounds.history[history_index].last_request_tick = now;
 	if (is_new)
 	{
-		g_game_event_sounds.hashes[best].hash = hash;
-		memset(g_game_event_sounds.hashes[best].values, 0xff, sizeof(g_game_event_sounds.hashes[best].values));
+		g_game_event_sounds.history[history_index].hash = hash;
+		memset(g_game_event_sounds.history[history_index].sound_indices, 0xff,
+			sizeof(g_game_event_sounds.history[history_index].sound_indices));
 	}
-	return &g_game_event_sounds.hashes[best];
+	return &g_game_event_sounds.history[history_index];
 }
 
 /* Only the first entry counts down. Playback starts when the delay drops from zero to NONE.
@@ -174,29 +191,29 @@ void game_event_sound_queue_update(void)
 {
 	if (g_game_event_sounds.count)
 	{
-		if (g_game_event_sounds.recent[0].value >= 0)
+		if (g_game_event_sounds.queue[0].delay_ticks >= 0)
 		{
-			if (--g_game_event_sounds.recent[0].value == NONE)
+			if (--g_game_event_sounds.queue[0].delay_ticks == NONE)
 			{
-				long id = g_game_event_sounds.recent[0].id;
-				long handle = NONE;
+				long sound_index = g_game_event_sounds.queue[0].sound_index;
+				long playback_index = NONE;
 
-				if (id != NONE)
+				if (sound_index != NONE)
 				{
-					handle = sound_play_queued_event(1.0f, id);
+					playback_index = sound_play_queued_event(1.0f, sound_index);
 				}
-				g_game_event_sounds.recent[0].playback_index = handle;
-				if (handle != NONE)
+				g_game_event_sounds.queue[0].playback_index = playback_index;
+				if (playback_index != NONE)
 				{
-					g_game_event_sounds.recent[0].is_playing = true;
+					g_game_event_sounds.queue[0].is_playing = true;
 				}
 			}
 		}
-		else if (!g_game_event_sounds.recent[0].is_playing)
+		else if (!g_game_event_sounds.queue[0].is_playing)
 		{
 			for (long i = 1; i < g_game_event_sounds.count; i++)
 			{
-				g_game_event_sounds.recent[i - 1] = g_game_event_sounds.recent[i];
+				g_game_event_sounds.queue[i - 1] = g_game_event_sounds.queue[i];
 			}
 			g_game_event_sounds.count--;
 		}

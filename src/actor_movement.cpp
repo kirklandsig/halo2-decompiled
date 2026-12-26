@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* The movement update of an actor: it picks the direction to move in, runs the steering for the actor's
-   unit or the kind of vehicle it drives, notices when the actor stays in one place and decides whether
-   it crouches. */
+// Steering turns the path or a direct order into movement for the unit.
+// An actor that stops making progress can try another route.
 
 #include "object_kinds.h"
+#include "unit_record.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "globals.h"
@@ -24,24 +24,37 @@
 #include "actor_path_maneuvers.h"
 #include "actor_biped_steering.h"
 
+enum
+{
+	k_stationary_burst_flag = 1,
+	k_character_no_crouch_flag = 0x40,
+	k_last_path_exclusion_mask = 32,
+	k_isolated_search_limit = 5,
+	_insertion_after = 3
+};
+
+#define k_stuck_distance_squared 0.0009f
+#define k_stuck_seconds 2.0f
+
 // Direct movement bypasses path advancement. Otherwise the actor can reach several waypoints in one
 // tick while it keeps moving. Vehicle and flight steering save the previous tick's values on pass 0.
 // @retail 0x1f38c0
 void actor_update_movement(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short pass = 0;
+	short pass = k_first_steering_pass;
 
 	actor_update_movement_aim(actor_index);
 	actor->reference_facing = actor->forward;
 	actor->requires_precise_facing = false;
 	actor->can_look_freely = true;
 
-	vector3f normal;
-	if (actor->has_movement_override && actor_get_movement_override(actor_index, &normal))
+	// A direct order supplies its own direction and locks the actor's gaze.
+	vector3f override_direction;
+	if (actor->has_movement_override && actor_get_movement_override(actor_index, &override_direction))
 	{
 		actor->has_direct_movement = true;
-		actor->direct_movement_vector = normal;
+		actor->direct_movement_vector = override_direction;
 	}
 	if (actor->has_direct_movement)
 	{
@@ -50,6 +63,7 @@ void actor_update_movement(long actor_index)
 		actor->can_look_freely = false;
 	}
 
+	// A pause or a weapon that needs a stationary burst can stop the move.
 	if (actor->movement_pause_ticks > 0)
 	{
 		actor->movement_pause_ticks--;
@@ -64,34 +78,36 @@ void actor_update_movement(long actor_index)
 		long weapon_index = actor_find_active_weapon(actor_index);
 		if (weapon_index != NONE)
 		{
-			byte const *properties = (byte const *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
-			if (properties && (*properties & 1) && actor->firing_state == 2)
+			s_character_weapon_settings const *weapon = (s_character_weapon_settings const *)
+				actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
+			if (weapon && (weapon->flags_low & k_stationary_burst_flag) && actor->firing_state == _actor_firing_burst)
 				actor->is_moving = false;
 		}
 	}
 
-	/* actor_refresh_movement_state selects the steering mode. */
+	// Steer again if this tick carries the actor past an intermediate waypoint.
 	do
 	{
 		switch (actor->steering_mode)
 		{
-		case 5:
+		case _actor_steer_by_arc:
 			actor_vehicle_steer_by_arc(actor_index, actor->vehicle_index, &actor->path_direction, &actor->reference_facing,
 				&actor->movement_axis, (real *)&actor->movement, &actor->is_steering_blocked, &actor->has_reached_waypoint, pass);
 			break;
-		case 4:
+		case _actor_steer_forward_flight:
 			actor_update_forward_flight(actor_index, actor->vehicle_index, &actor->path_direction, &actor->reference_facing,
 				&actor->movement_axis, &actor->movement, &actor->is_steering_blocked, &actor->has_reached_waypoint, pass);
 			break;
-		case 2:
+		case _actor_steer_flight:
 			actor_update_flight_movement(actor_index, actor->vehicle_index, &actor->path_direction, &actor->reference_facing,
 				&actor->movement_axis, &actor->movement, &actor->is_steering_blocked, &actor->has_reached_waypoint, pass);
 			break;
-		case 3:
+		case _actor_steer_strafing_vehicle:
 			actor_update_strafing_vehicle(actor_index, actor->vehicle_index, &actor->path_direction, &actor->reference_facing,
 				&actor->movement_axis, &actor->movement, &actor->is_steering_blocked, &actor->has_reached_waypoint, pass);
 			break;
-		case 0:
+		case _actor_steer_unit:
+			// A biped can enter flight or a vertical climb through its physics mode.
 			if (actor->is_flying)
 			{
 				actor_update_flight_movement(actor_index, actor->unit_index, &actor->path_direction, &actor->reference_facing,
@@ -100,16 +116,16 @@ void actor_update_movement(long actor_index)
 			else
 			{
 				long unit_index = actor->unit_index;
-				byte const *unit = (byte const *)object_get(unit_index);
-				if (unit[0xaa] == _object_kind_biped)
+				s_biped_record const *unit = (s_biped_record const *)object_get(unit_index);
+				if (unit->object_type == _object_kind_biped)
 				{
-					switch (unit[0x3dc])
+					switch (unit->physics_mode)
 					{
-					case 2:
+					case _biped_physics_flying:
 						actor_update_flight_movement(actor_index, unit_index, &actor->path_direction, &actor->reference_facing,
 							&actor->movement_axis, &actor->movement, &actor->is_steering_blocked, &actor->has_reached_waypoint, pass);
 						break;
-					case 5:
+					case _biped_physics_vertical_animation:
 						actor_update_vertical_movement(actor_index, &actor->path_direction, &actor->reference_facing,
 							&actor->movement_axis, &actor->movement, &actor->has_reached_waypoint);
 						break;
@@ -124,23 +140,24 @@ void actor_update_movement(long actor_index)
 		default:
 			actor->is_moving = false;
 			actor->has_reached_waypoint = false;
-			actor->movement_axis = 0;
+			actor->movement_axis = _movement_axis_forward;
 			break;
 		}
 		pass++;
-	} while (!actor->has_direct_movement && actor->has_reached_waypoint && actor_path_advance(actor_index) && actor->is_moving);
+	}
+	while (!actor->has_direct_movement && actor->has_reached_waypoint && actor_path_advance(actor_index) && actor->is_moving);
 	if (actor->has_reached_waypoint)
 		actor->is_moving = false;
 
-	/* More than two seconds within 0.03 units of the reference position marks the actor as stuck.
-	   Only an actor following a path advances the exclusion mask (0 to 32) and restarts the timer. */
+	// Count ticks near the same spot, even on a direct move.
 	if (actor->is_moving)
 	{
-		vector3f delta;
-		delta.i = actor->stuck_reference_position.x - actor->position.x;
-		delta.j = actor->stuck_reference_position.y - actor->position.y;
-		delta.k = actor->stuck_reference_position.z - actor->position.z;
-		if (0.0009f > delta.k * delta.k + delta.j * delta.j + delta.i * delta.i)
+		vector3f displacement;
+		displacement.i = actor->stuck_reference_position.x - actor->position.x;
+		displacement.j = actor->stuck_reference_position.y - actor->position.y;
+		displacement.k = actor->stuck_reference_position.z - actor->position.z;
+		if (k_stuck_distance_squared > displacement.k * displacement.k +
+			displacement.j * displacement.j + displacement.i * displacement.i)
 		{
 			actor->stuck_ticks++;
 		}
@@ -149,12 +166,14 @@ void actor_update_movement(long actor_index)
 			actor->stuck_ticks = 0;
 			actor->stuck_reference_position = actor->position;
 		}
-		if (actor->stuck_ticks * g_game_time_globals->seconds_per_tick > 2.0f)
+
+		// Only path followers cycle through the saved link exclusions.
+		if (actor->stuck_ticks * g_game_time_globals->seconds_per_tick > k_stuck_seconds)
 		{
 			actor->is_stuck = true;
 			if (actor_is_following_path(actor_index))
 			{
-				if (++actor->path_exclusion_mask > 32)
+				if (++actor->path_exclusion_mask > k_last_path_exclusion_mask)
 					actor->path_exclusion_mask = 0;
 				actor->stuck_ticks = 0;
 			}
@@ -167,31 +186,35 @@ void actor_update_movement(long actor_index)
 		actor->stuck_ticks = 0;
 	}
 
-	/* After more than five isolated searches, the actor requests path recovery (0x81) for one second. */
-	if (actor->isolated_search_count > 5)
+	// Give path recovery one second in the top group after repeated isolated searches.
+	if (actor->isolated_search_count > k_isolated_search_limit)
 	{
-		actor_behavior_queue_request(actor_index, 0x81, (short)real_to_long((real)g_game_time_globals->ticks_per_second), 3, 1, 0x2f, 3);
+		actor_behavior_queue_request(actor_index, _behavior_path_recovery,
+			(short)real_to_long((real)g_game_time_globals->ticks_per_second), k_actor_priority_high,
+			_behavior_top, _behavior_dive_trigger, _insertion_after);
 		actor->isolated_search_count = 0;
 	}
 	if (actor->is_moving)
 		actor->can_look_freely = false;
 
-	byte const *character = (byte const *)character_movement_settings_get(actor->character_index);
-	/* Passengers and characters with movement flag 0x40 skip crouching. */
-	bool value = false;
-	if ((!character || !(*character & 0x40)) && !actor->is_passenger)
+	// Choose the moving or resting stance, then pass it to the unit.
+	s_character_movement_view const *character = (s_character_movement_view const *)
+		character_movement_settings_get(actor->character_index);
+	bool should_crouch = false;
+	if ((!character || !(character->flags & k_character_no_crouch_flag)) && !actor->is_passenger)
 	{
 		if (actor_get(actor_index)->has_valid_path && actor->is_moving)
-			value = actor->should_crouch_while_moving;
+			should_crouch = actor->should_crouch_while_moving;
 		else
-			value = actor->should_crouch_at_rest;
+			should_crouch = actor->should_crouch_at_rest;
 	}
+	// Fetch the actor again for the unit request to preserve the original lookup.
 	s_actor_view *current = actor_get(actor_index);
-	current->is_crouching = value;
-	if (value)
-		current->unit_action_requests |= 1;
+	current->is_crouching = should_crouch;
+	if (should_crouch)
+		current->unit_action_requests |= k_actor_crouch_request_flag;
 	else
-		current->unit_action_requests &= ~1;
+		current->unit_action_requests &= ~k_actor_crouch_request_flag;
 
 	actor_update_idle_animation(actor_index);
 }

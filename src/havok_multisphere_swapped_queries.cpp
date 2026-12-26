@@ -8,23 +8,23 @@ extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
 // The flip collector forwards each pair but does not copy back the caller's stop flag.
 // @retail 0x2e8880
-void __cdecl havok_multisphere_query_penetrations_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector)
+void __cdecl havok_multisphere_query_penetrations_swapped(s_havok_child_query_body const *other_body, s_havok_child_query_body const *multisphere_body, s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector)
 {
 	c_havok_flip_body_pair_collector flipped(collector);
-	havok_multisphere_query_penetrations(b, a, input, &flipped);
+	havok_multisphere_query_penetrations(multisphere_body, other_body, input, &flipped);
 }
 
 // @retail 0x2e88e0
-void __cdecl havok_multisphere_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, c_havok_collision_point_collector *collector)
+void __cdecl havok_multisphere_query_closest_points_swapped(s_havok_child_query_body const *other_body, s_havok_child_query_body const *multisphere_body, s_havok_dispatch *const *input, c_havok_collision_point_collector *collector)
 {
 	c_havok_flip_point_collector flipped(collector);
-	havok_multisphere_query_closest_points(b, a, input, &flipped);
+	havok_multisphere_query_closest_points(multisphere_body, other_body, input, &flipped);
 }
 
 // The multisphere moves along the opposite path from its starting position. Both the hit collector
 // and the optional collector for initial contacts use the original path to restore the caller's frame.
 // @retail 0x2e8940
-void __cdecl havok_multisphere_query_linear_cast_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector, c_havok_collision_point_collector *start_collector)
+void __cdecl havok_multisphere_query_linear_cast_swapped(s_havok_child_query_body const *other_body, s_havok_child_query_body const *multisphere_body, s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector, c_havok_collision_point_collector *start_collector)
 {
 	s_havok_linear_cast_query flipped_input;
 	flipped_input.collision = input->collision;
@@ -35,10 +35,10 @@ void __cdecl havok_multisphere_query_linear_cast_swapped(s_havok_child_query_bod
 	if (start_collector)
 	{
 		c_havok_flip_cast_collector flipped_start(input->path, start_collector);
-		havok_multisphere_query_linear_cast(b, a, &flipped_input.collision.dispatcher, &flipped, &flipped_start);
+		havok_multisphere_query_linear_cast(multisphere_body, other_body, &flipped_input.collision.dispatcher, &flipped, &flipped_start);
 	}
 	else
 	{
-		havok_multisphere_query_linear_cast(b, a, &flipped_input.collision.dispatcher, &flipped, 0);
+		havok_multisphere_query_linear_cast(multisphere_body, other_body, &flipped_input.collision.dispatcher, &flipped, 0);
 	}
 }

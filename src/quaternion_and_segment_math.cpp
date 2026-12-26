@@ -18,8 +18,6 @@
 
 enum
 {
-	_language_portuguese = 8,
-	k_language_code_count = 9,
 	k_box_corner_count = 8
 };
 
@@ -39,7 +37,7 @@ inline void decal_flatten_point(real const *point, short axis, bool side, point2
 /* The cached region is NONE until the first query. */
 long g_console_cached_region = NONE;
 
-// Returns the short letter code of a language (1 to 8), or an empty string for any other number.
+// Returns the short letter code of a language, or an empty string for English and for any other number.
 // @retail 0x11cb00
 char const *language_get_code(
 	long language)
@@ -48,7 +46,7 @@ char const *language_get_code(
 	{
 		long language;
 		char const *name;
-	} const names[k_language_code_count] =
+	} const names[k_language_count] =
 	{
 		{ _language_english, "" },
 		{ _language_japanese, "jpn" },
@@ -72,7 +70,7 @@ char const *language_get_code(
 		}
 		i++;
 	}
-	while (i < k_language_code_count);
+	while (i < k_language_count);
 	return name;
 }
 

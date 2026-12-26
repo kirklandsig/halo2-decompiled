@@ -14,11 +14,11 @@ struct s_property_input;
 /* Shortens the seven 64-bit attributes of a found session to its properties. */
 void __fastcall online_match_properties_from_attributes(s_long7 *properties, const __int64 *attributes);
 
-/* Returns 12 parameters for the playlist, average party level, optional level bounds and eight party sizes
+/* Returns the k_online_match_parameter_count parameters for the playlist, average party level, optional level bounds and eight party sizes
    (1 through 7 and 8 or more). */
 long __fastcall online_match_search_build_parameters(s_online_search_parameter *parameters, const s_range_input *input);
 
-/* Fills the fifteen attributes a session is listed with and returns their number: its six values, the mask
+/* Fills the k_online_match_attribute_count attributes a session is listed with and returns their number: its six values, the mask
    of party sizes that still fit, and that mask again as eight flags for 1 to 7 players and for 8 or
    more, which the flags of a search are compared with. */
 long __fastcall online_match_session_build_attributes(

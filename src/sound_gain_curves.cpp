@@ -1,31 +1,34 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Converts between linear gain and decibels and blends gains along a curve. The conversions limit
-   levels to -64 (silence) through 0 dB. Curve 0 interpolates the supplied decibels without clamping.
-   Functions returning decibels return the bits of a real. */
+   levels to -64 (silence) through 0 dB. Functions returning decibels return the bits of a real. */
 
 #include "base_definitions.h"
 #include <math.h>
 #include "sound_mixbins.h"
 #include "sound_gain_curves.h"
 
-/* limits decibels to -64 to 0 */
+#define k_decibels_per_decade 20.0f
+#define k_decades_per_decibel 0.05f
+#define k_natural_log_of_ten 2.3025851f
+
+/* Both clamps return the bits of a real. This one takes a real directly. */
 static inline long decibels_pin_bits(real decibels)
 {
-	if (decibels < -64.0f)
-		return 0xc2800000;
+	if (decibels < k_sound_silence_db)
+		return k_sound_silence_bits;
 	else if (decibels > 0.0f)
 		return 0;
 	else
 		return *(long *)&decibels;
 }
 
-/* the same for decibels that are held as the bits of a real */
+/* This form takes the level as bits too. */
 static inline long decibels_pin(long decibels)
 {
 	long result;
 
-	if (*(real *)&decibels < -64.0f)
-		result = 0xc2800000;
+	if (*(real *)&decibels < k_sound_silence_db)
+		result = k_sound_silence_bits;
 	else if (*(real *)&decibels > 0.0f)
 		result = 0;
 	else
@@ -39,75 +42,75 @@ real sound_decibels_to_gain(real decibels)
 {
 	long pinned = decibels_pin(*(long *)&decibels);
 
-	real scaled = *(real *)&pinned * 0.05f;
+	real scaled = *(real *)&pinned * k_decades_per_decibel;
 
-	return (real)exp(scaled * 2.3025851f);
+	return (real)exp(scaled * k_natural_log_of_ten);
 }
 
 // Converts linear gain to decibels and limits the result to the range from -64 to 0.
 // @retail 0x2197f0
 long sound_gain_to_decibels(real gain)
 {
-	real value = gain < 0.0f ? 0.0f : (gain > 1.0f ? 1.0f : gain);
+	real level = gain < 0.0f ? 0.0f : (gain > 1.0f ? 1.0f : gain);
 	real decibels;
 
-	if (gain > 0.0f && (value = (real)(20.0f * log10(value)), !(value < -64.0f)))
+	if (gain > 0.0f && (level = (real)(k_decibels_per_decade * log10(level)),
+		!(level < k_sound_silence_db)))
 	{
-		decibels = value > 0.0f ? 0.0f : value;
+		decibels = level > 0.0f ? 0.0f : level;
 	}
 	else
 	{
-		decibels = -64.0f;
+		decibels = k_sound_silence_db;
 	}
 
 	return decibels_pin_bits(decibels);
 }
 
+// Keep the lower bound on the left of the first comparison for the original compiler.
 #define PIN(value, lower, upper) ((lower) > (value) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
-/* Blends from lower to upper, both in decibels, as t goes from 0 to 1. curve: 0 even in decibels, 1 even in
-   linear gain, 2 along a square root, which changes fast at the quieter end, 3 a smooth step in linear gain.
-   Any other curve gives upper. */
+// Only the decibel curve blends levels directly. An unrecognized curve jumps to the end.
 // @retail 0x219650
-long sound_interpolate_gain(long curve, real lower, real upper, real t)
+long sound_interpolate_gain(long curve, real lower, real upper, real progress)
 {
 	long result = *(long *)&upper;
 
 	switch (curve)
 	{
-	case 0:
+	case _sound_gain_curve_decibels:
 	{
-		real decibels = (upper - lower) * t + lower;
+		real decibels = (upper - lower) * progress + lower;
 
 		result = *(long *)&decibels;
 		break;
 	}
-	case 2:
+	case _sound_gain_curve_square_root:
 	{
 		real lower_gain = sound_decibels_to_gain(lower);
 		real upper_gain = sound_decibels_to_gain(upper);
 		real fraction;
 
 		if (upper_gain > lower_gain)
-			fraction = (real)sqrt(t);
+			fraction = (real)sqrt(progress);
 		else
-			fraction = 1.0f - (real)sqrt(1.0f - t);
+			fraction = 1.0f - (real)sqrt(1.0f - progress);
 		result = sound_gain_to_decibels((upper_gain - lower_gain) * fraction + lower_gain);
 		break;
 	}
-	case 1:
+	case _sound_gain_curve_linear:
 	{
 		real lower_gain = sound_decibels_to_gain(lower);
 		real upper_gain = sound_decibels_to_gain(upper);
 
-		result = sound_gain_to_decibels((upper_gain - lower_gain) * t + lower_gain);
+		result = sound_gain_to_decibels((upper_gain - lower_gain) * progress + lower_gain);
 		break;
 	}
-	case 3:
+	case _sound_gain_curve_smooth_step:
 	{
 		real lower_gain = sound_decibels_to_gain(lower);
 		real upper_gain = sound_decibels_to_gain(upper);
-		real fraction = t * t * 3.0f - t * t * t * 2.0f;
+		real fraction = progress * progress * 3.0f - progress * progress * progress * 2.0f;
 
 		fraction = PIN(fraction, 0.0f, 1.0f);
 		result = sound_gain_to_decibels((upper_gain - lower_gain) * fraction + lower_gain);

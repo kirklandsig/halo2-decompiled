@@ -169,19 +169,19 @@ CHECK_OFFSET(s_ai_order_trigger_reference, unsigned_trigger_index, 0x4);
 
 struct s_ai_order_transition
 {
-	short result;
+	short next_order_index;
 	short combine_mode;
-	real delay;
-	short value;
+	real delay_seconds;
+	short dialogue;
 	short unknown0a;
 	long count;
 	s_ai_order_trigger_reference *entries;
 };
 CHECK_SIZE(s_ai_order_transition, 0x14);
-CHECK_OFFSET(s_ai_order_transition, result, 0x0);
+CHECK_OFFSET(s_ai_order_transition, next_order_index, 0x0);
 CHECK_OFFSET(s_ai_order_transition, combine_mode, 0x2);
-CHECK_OFFSET(s_ai_order_transition, delay, 0x4);
-CHECK_OFFSET(s_ai_order_transition, value, 0x8);
+CHECK_OFFSET(s_ai_order_transition, delay_seconds, 0x4);
+CHECK_OFFSET(s_ai_order_transition, dialogue, 0x8);
 CHECK_OFFSET(s_ai_order_transition, count, 0xc);
 CHECK_OFFSET(s_ai_order_transition, entries, 0x10);
 
@@ -228,7 +228,7 @@ struct s_scenario_order
 	long mask_count;
 	long *masks;
 	long transition_count;
-	s_ai_order_transition *groups;
+	s_ai_order_transition *transitions;
 };
 CHECK_SIZE(s_scenario_order, 0x7c);
 CHECK_OFFSET(s_scenario_order, style_index, 0x20);
@@ -243,7 +243,7 @@ CHECK_OFFSET(s_scenario_order, switches, 0x68);
 CHECK_OFFSET(s_scenario_order, mask_count, 0x6c);
 CHECK_OFFSET(s_scenario_order, masks, 0x70);
 CHECK_OFFSET(s_scenario_order, transition_count, 0x74);
-CHECK_OFFSET(s_scenario_order, groups, 0x78);
+CHECK_OFFSET(s_scenario_order, transitions, 0x78);
 
 struct s_candidate_position
 {

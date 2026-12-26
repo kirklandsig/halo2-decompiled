@@ -10,6 +10,7 @@
 #include "screen_widgets.h"
 #include "ui_widget_base.h"
 #include "online_message_entries.h"
+#include "ui_drawing_and_resources.h"
 #include "layout_checks.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -22,7 +23,7 @@ struct s_screen_request : s_screen_parameters
 {
 	s_screen_request()
 	{
-		field_c = 0;
+		unused0c = 0;
 	}
 
 	/* A non-null id receives the request's saved focus.
@@ -135,14 +136,14 @@ public:
 	bool preserves_history;
 };
 
-/* the menu windows of channel 5 */
+/* the windows of the menus */
 class c_menu_window_channel : public c_screen_history_channel
 {
 public:
 	c_menu_window_channel();
 };
 
-/* the window of channel 0, which takes input before all others */
+/* the window in front, which takes input before all others */
 class c_priority_dialog_channel : public c_window_channel
 {
 public:
@@ -150,19 +151,35 @@ public:
 
 	virtual void update();
 
-	/* update clears both when the first is set */
-	long m38;
-	long m3c;
+	/* update clears both when the first is set, but nothing sets it */
+	long unknown38;
+	long unknown3c;
+};
+
+/* The kinds of message a player is told of: the types of the service (e_online_message_type) in its order. */
+enum e_channel_message_type
+{
+	_channel_message_plain,
+	_channel_message_friend_request,
+	_channel_message_game_invite,
+	_channel_message_clan_invite,
+	_channel_message_type_5,
+	_channel_message_type_6,
+	_channel_message_type_7
 };
 
 /* a message the notification channel shows, filled in by online_notification_receive: its type picks the
    icon, its entry gives the sender's name */
 struct s_channel_message
 {
-	long type;
+	long type;                      /* an e_channel_message_type */
 	long id;
 	s_online_message_entry entry;
-	bool flags[4];
+	/* Nothing reads these four. */
+	bool has_text;
+	bool has_voice;
+	bool has_service_bit_8;         /* _online_message_service_bit_8_flag */
+	bool has_service_high_flags;    /* any of k_online_message_service_high_flags */
 	byte unknown4c[4];
 };
 
@@ -179,7 +196,7 @@ struct s_channel_slot
 	byte unknown59[7];
 };
 
-/* the window of channel 4: the prompt for the online menu and the notices of new messages */
+/* the window of the online menu: the prompt for the online menu and the notices of new messages */
 class c_online_notification_channel : public c_window_channel
 {
 public:
@@ -191,11 +208,11 @@ public:
 
 	c_ui_screen *online_prompt_screen;
 	c_ui_screen *notification_screen;
-	s_channel_slot slots[4];
+	s_channel_slot slots[4];  /* for each controller */
 	dword last_poll_time;
 };
 
-/* the windows of channel 1, for dialogs and waiting screens */
+/* the windows for dialogs and waiting screens */
 class c_dialog_window_channel : public c_window_channel
 {
 public:
@@ -262,6 +279,15 @@ struct s_menu_user_words
 	dword data[0x1c];
 };
 
+/* How a user follows a friend into a game, kept while the user's own game ends (online_friend_join_game). */
+enum e_pending_join
+{
+	_pending_join_none = 0,
+	_pending_join_alone,
+	_pending_join_leave_squad,
+	_pending_join_bring_squad
+};
+
 /* the main menu's music; main_menu_music.h describes these fields as s_main_menu_music */
 struct s_window_manager_music
 {
@@ -281,30 +307,23 @@ struct s_window_manager_music
 	long sound_index;
 };
 
-/* How a user follows a friend into a game, kept while the user's own game ends (online_friend_join_game). */
-enum e_pending_join
-{
-	_pending_join_none = 0,
-	_pending_join_alone,
-	_pending_join_leave_squad,
-	_pending_join_bring_squad
-};
-
 /* What can be drawn over the menus to check them. */
 enum e_debug_display
 {
 	_debug_display_safe_frame = 0,	/* a frame around the part that every television shows */
+	_debug_display_unused_1,	/* cleared at the start and never read */
 	_debug_display_widget_numbers = 2,	/* each widget's number in its definition */
 	k_debug_display_count
 };
 
 enum { k_removed_screen_limit = 0x23 };
 
-/* The window manager (g_window_manager, window_manager.cpp). Channels 1, 3 and 5 have five windows each, one
-   for each controller and a fifth, index 4, that all controllers share. Channels 0, 2 and 4 have only the
-   shared window. window_manager_get_channel_window finds the window for a channel and an index. The windows
-   are drawn in the order default, 5, 4, 3, 2, 1, 0, so that channel 0 is in front. The manager also keeps
-   what the menus have selected and the profile and game variant that are being edited. */
+/* The window manager (g_window_manager, window_manager.cpp). The menus, the submenus and the dialogs have
+   five windows each, one for each controller and a fifth, k_window_channel_shared_window, that all controllers share.
+   The other channels have only the shared window. window_manager_get_channel_window finds the window for a channel and
+   an index. The windows are drawn in this order: the background, the menus, the online menu, the submenus, the keyboard,
+   the dialogs and the priority dialog in front. The manager also keeps what the menus have selected and the profile and
+   game variant that are being edited. */
 class c_window_manager
 {
 public:
@@ -320,7 +339,7 @@ public:
 	byte unknown09[0xc - 0x09];
 	/* an e_pending_join, which window_manager_send_pending_join starts for the first signed in user */
 	long pending_join_type;
-	/* an e_shell_mode, or NONE while no map is loaded */
+	/* the e_map_type of the loaded scenario, or NONE while no map is loaded */
 	char shell_mode;
 	byte unknown11[0x14 - 0x11];
 	/* the near, reference and far depth of the widgets drawn, in this order */
@@ -330,15 +349,15 @@ public:
 	/* Records the UI time of the last controller event or initial screen opening for attract mode */
 	dword last_input_time;
 	long opening_fade_start_time;
-	c_menu_background_channel default_window;
-	c_menu_window_channel windows_5[k_windows_per_channel];
-	c_window_channel windows_3[k_windows_per_channel];
-	c_dialog_window_channel windows_1[k_windows_per_channel];
-	c_priority_dialog_channel window_0;
+	c_menu_background_channel background_window;
+	c_menu_window_channel menu_windows[k_windows_per_channel];
+	c_window_channel submenu_windows[k_windows_per_channel];
+	c_dialog_window_channel dialog_windows[k_windows_per_channel];
+	c_priority_dialog_channel priority_dialog_window;
 	byte unknown444[4];
-	c_online_notification_channel window_4;
+	c_online_notification_channel online_menu_window;
 	byte unknown60c[4];
-	c_window_channel window_2;
+	c_window_channel keyboard_window;
 	/* the screens that the next update frees */
 	c_ui_screen *removed_screens[k_removed_screen_limit];
 	s_target_player_selection target_player;
@@ -347,7 +366,8 @@ public:
 	long team_members_task;
 	s_target_clan_words team_details;
 	s_target_clan_member_words team_member_details;
-	byte clan_invite_sender[0xe94 - 0xe88];
+	/* the clan whose invitation the user answers (clan_invite_accept) */
+	XUID inviting_clan;
 	s_menu_user_words online_menu_user;
 	/* Identifies the saved variant file being edited, copied or deleted */
 	long edited_variant_file_index;
@@ -372,7 +392,8 @@ public:
 	long selected_challenge_level;
 	bool is_campaign_resume_requested;
 	byte was_campaign_chosen;
-	byte message_local_time[0x10];
+	/* when the message that the message screen shows was sent */
+	SYSTEMTIME message_local_time;
 	byte unknown1246[0x1248 - 0x1246];
 	s_window_manager_music main_menu_music;
 	byte music_and_content_status[0x1264 - 0x125c];
@@ -415,14 +436,14 @@ struct s_tag_reference_8
 	long tag_index;
 };
 
-/* the keyframes of one part of a widget animation: the time they take together in milliseconds, how many
-   there are, and their address in target */
+/* One part of a widget animation. playback_time is the time that all its keyframes take, in milliseconds, and keyframes
+   the address of the array. */
 struct s_widget_animation_keys
 {
-	long value;
-	short frames;
+	long playback_time;
+	short keyframe_count;
 	short pad;
-	long target;
+	long keyframes;
 };
 
 /* A widget animation. Its first part plays forward when a screen opens and backward when the user goes back
@@ -431,10 +452,11 @@ struct s_widget_animation_keys
 struct s_widget_animation_definition
 {
 	byte unknown00[4];
-	s_widget_animation_keys a;
-	s_widget_animation_keys b;
+	s_widget_animation_keys opening;
+	s_widget_animation_keys replacing;
 	long idle_playback_time;
-	short mode;
+	/* how the idle keyframes repeat (ui_widgets.cpp) */
+	short idle_playback;
 	short pad22;
 	short idle_keyframe_count;
 	short pad26;
@@ -451,19 +473,62 @@ struct s_widget_set
 	s_bitmap_block *bitmaps;
 };
 
+/* A dialog. A zero text handle or default choice takes the setting of its group. */
+struct s_dialog_entry
+{
+	long dialog_id;
+	byte flags;
+	byte unknown05;
+	char default_choice;
+	byte unknown07;
+	long title;
+	long message;
+	long first_choice;
+	long second_choice;
+};
+CHECK_SIZE(s_dialog_entry, 0x18);
+
+/* Dialogs that share a string list and default texts. */
+struct s_dialog_group
+{
+	byte unknown00[4];
+	byte flags;
+	byte unknown05;
+	char default_choice;
+	byte unknown07[5];
+	long string_list_index;
+	long title;
+	long message;
+	long first_choice;
+	long second_choice;
+	long dialog_count;
+	s_dialog_entry *dialogs;
+};
+CHECK_SIZE(s_dialog_group, 0x28);
+
 /* the user interface globals tag: what the screens of one shell mode share */
 struct s_ui_globals_definition
 {
 	byte unknown00[0x48];
-	short value48;
-	short value4a;
+	/* a text that is typed out: the delay for each character in milliseconds, and the character that shows as the
+	   cursor */
+	short typing_delay;
+	word cursor_character;
 	real typewriter_text_scale;
 	color4f progress_bar_color;
 	/* copied to the window manager's depth_range */
 	color3f depth_range;
 	/* laid over what is behind a screen, as strong as the screen has faded in */
 	color4f tint;
-	byte unknown7c[0x120 - 0x7c];
+	byte unknown7c[0x88 - 0x7c];
+	long dialog_group_count;
+	s_dialog_group *dialog_groups;
+	/* by e_ui_sound */
+	s_tag_reference_8 sounds[k_ui_sound_count];
+	byte unknownf8[0x110 - 0xf8];
+	s_tag_reference_8 cursor_bitmap;
+	/* the string list with the texts of the interface that belong to no one screen */
+	s_tag_reference_8 string_list;
 	long animation_count;
 	s_widget_animation_definition *animations;
 	long widget_set_count;
@@ -498,7 +563,14 @@ struct s_ui_globals_definition
 	/* how long the music stays silent before the menu moves on, in milliseconds */
 	long main_menu_music_silence_time;
 };
+CHECK_OFFSET(s_ui_globals_definition, typing_delay, 0x48);
+CHECK_OFFSET(s_ui_globals_definition, cursor_character, 0x4a);
 CHECK_OFFSET(s_ui_globals_definition, progress_bar_color, 0x50);
+CHECK_OFFSET(s_ui_globals_definition, dialog_group_count, 0x88);
+CHECK_OFFSET(s_ui_globals_definition, sounds, 0x90);
+CHECK_OFFSET(s_ui_globals_definition, cursor_bitmap, 0x110);
+CHECK_OFFSET(s_ui_globals_definition, string_list, 0x118);
+CHECK_OFFSET(s_ui_globals_definition, animation_count, 0x120);
 CHECK_OFFSET(s_ui_globals_definition, game_type_string_list_index, 0x14c);
 
 /* the screen rectangle that the screens are drawn in; only its address is passed down */

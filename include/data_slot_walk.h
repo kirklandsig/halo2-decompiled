@@ -55,4 +55,31 @@ static inline byte *slot_walk_advance(s_record_pool_iterator *iterator)
 	return result;
 }
 
+// Contrails and decals hold the bitmap and high water mark fixed for each search.
+// Keep this version separate from slot_walk_find_used, which reads the limit again in the loop.
+PRIVATE __forceinline long record_pool_find_used_index(s_record_pool *pool, long index)
+{
+	enum
+	{
+		k_slot_word_shift = 5,
+		k_slot_bit_mask = 31
+	};
+	if (index >= 0)
+	{
+		long count = pool->high_water_index;
+		if (index < count)
+		{
+			dword const *bits = pool->bitmap;
+			do
+			{
+				if (bits[index >> k_slot_word_shift] & (1 << (index & k_slot_bit_mask)))
+					return index;
+				++index;
+			}
+			while (index < count);
+		}
+	}
+	return NONE;
+}
+
 #endif

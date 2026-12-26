@@ -77,7 +77,7 @@ void havok_objects_detach_all()
    s_havok_object_iterator walk;
    walk.walk_state.type_mask = NONE;
    walk.walk_state.object_index = NONE;
-   walk.walk_state.signature = 0x86868686;
+   walk.walk_state.signature = k_object_iterator_signature;
    walk.walk_state.flags = 0;
    walk.walk_state.index = 0;
    s_object_table_cursor *iterator = &walk.walk_state;

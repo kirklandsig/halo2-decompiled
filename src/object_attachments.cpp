@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Script support for objects attached to each other: moving the children of one node onto another marker and
-   finding the child at a marker; also the script switch for an object's physics flag. */
+// Scripts can move attached objects between markers and toggle their physics.
 
 #include "object_masks_storage.h"
 #include "base_definitions.h"
@@ -11,21 +10,24 @@
 #include "object_attachment.h"
 #include "game_havok_world.h"
 
-/* Detaches every child attached to the node of the marker marker_name and attaches it again, with its own
-   marker child_marker_name at the marker parent_marker_name of the same object (script function 874). The
-   object masks mark the children already handled. */
+#define OBJECT_ATTACHMENT_GET(index) (((s_object_attachment_header *)g_object_headers->data)[(index) & 0xffff].object)
+
+#define k_child_marker_distance 1.0f
+
+// Move children on the source node to the new marker. Reattaching changes the sibling
+// chain, so save the next link first and stamp each child to avoid visiting it twice.
 // @retail 0x13c5a0
 void object_children_reattach(long object_index, long marker_name, long parent_marker_name, long child_marker_name)
 {
 	s_object_marker marker;
 	if (object_index != NONE && object_find_markers(object_index, marker_name, &marker, 1, false) == 1)
 	{
-		long child_index = ((s_object_attachment_header *)g_object_headers->data)[object_index & 0xffff].object->first_child_index;
+		long child_index = OBJECT_ATTACHMENT_GET(object_index)->first_child_index;
 		g_object_masks_storage.stamp++;
 		g_object_masks_storage.active = true;
 		while (child_index != NONE)
 		{
-			s_object_attachment_view *child = ((s_object_attachment_header *)g_object_headers->data)[child_index & 0xffff].object;
+			s_object_attachment_view *child = OBJECT_ATTACHMENT_GET(child_index);
 			long next_index = child->next_sibling_index;
 			if (g_object_masks_storage.marks[child_index & 0xffff] != g_object_masks_storage.stamp)
 			{
@@ -41,8 +43,6 @@ void object_children_reattach(long object_index, long marker_name, long parent_m
 		g_object_masks_storage.active = false;
 	}
 }
-
-#define OBJECT_ATTACHMENT_GET(index) (((s_object_attachment_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 /* Sets or clears the physics flag of an object and rebuilds its physics component when the flag changes
    (script function 63). */
@@ -86,7 +86,7 @@ long object_find_child_at_marker(long object_index, long marker_name)
 
 				real length_squared = dx * dx + dz * dz;
 				length_squared += dy * dy;
-				if (1.0f > sqrt(length_squared))
+				if (k_child_marker_distance > sqrt(length_squared))
 					return child_index;
 			}
 			child_index = child->next_sibling_index;

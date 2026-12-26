@@ -31,7 +31,7 @@ A new low round trip time resets the baseline and failure count. A cut during ba
 lowers the saved limits, so restoring them cannot undo the cut. Only a sufficiently long sample
 without loss penalties contributes to peak delivery.
 
-In `packet_received` the arguments after the connection index are size, then delay.
+In `packet_acknowledged` the arguments after the connection index are size, then delay.
 The observer adds the size to the receive statistics even for an inactive channel. An
 active channel also gets a sample with both the packet delay and a separate stream delay.
 

@@ -7,6 +7,9 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
+// The late player update consumes this request after the move succeeds.
+enum { k_player_teleport_effect = 0x2000 };
+
 /* The first pair of flags translates the players together. The second pair gives
    places to regroup after the switch. */
 struct s_bsp_switch_trigger

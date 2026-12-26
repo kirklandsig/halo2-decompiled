@@ -36,6 +36,13 @@
 #include "hud_messages.h"
 #include "actor_datum.h"
 #include "collision_test_points.h"
+#include "collision_result.h"
+#include "object_lifecycle.h"
+#include "object_memory_and_update.h"
+#include "object_function_lookup.h"
+#include "simulation_unit_events.h"
+#include "unit_object_type.h"
+#include "x87_round.h"
 #include "game_loop.h"
 #include "physics_model_body_assembly.h"
 #include "physics_constraint_iterator.h"
@@ -43,6 +50,7 @@
 #include "object_script_values.h"
 #include "bitstream_vectors.h"
 #include "string_handles.h"
+#include "collision_result.h"
 
 #define DAMAGE_OBJECT(index) ((s_damage_object *)OBJECT_DATUM_AT(index))
 
@@ -58,26 +66,22 @@ enum
 
 enum
 {
-	_object_hidden_bit = 0,
 	k_object_hidden_flag = 1 << _object_hidden_bit,
-	_object_permutation_child_bit = 26,
-	k_object_pending_deletion_flag = 0x10,
 	_region_shield_depleted_bit = 2,
 	_seat_reveal_occupant_bit = 19,
 	k_reveal_occupant_damage_state = 3,
-	_unit_ignore_reaction_bit = 19,
-	_unit_require_team_one_damage_bit = 31,
-	_unit_reaction_none = 0,
-	_damage_melee_3 = 3,
-	_damage_melee_14 = 0x14,
+	_battery_drain_melee = 0x14,
+	k_damage_pair_count = 2,
+	k_bits_per_dword = 32,
+	_damage_effect_object_marker = 2,
+	k_damage_effect_marker_count = 3,
+	_effect_mode_force_creation = 1,
 	k_player_shield_limit = 2,
 	k_permanent_shield_stun = 0x7fff,
 	k_damage_timer_limit = 0x7f,
 	k_melee_recharge_stun_ticks = 10,
 	k_maximum_game_teams = 16,
 	k_campaign_reference_team = 1,
-	_campaign_modifier_melee_recharge = 8,
-	_campaign_modifier_stronger_impulses = 10,
 	_campaign_enemy_damage = 0,
 	_campaign_creature_survival = 8,
 	_allegiance_body_capacity = 1,
@@ -85,6 +89,8 @@ enum
 	_allegiance_recharge = 3
 };
 
+#define k_damage_random_fraction (1.f / 65535.f)
+#define k_forced_death_base_damage 3.4028235e38f
 #define k_overcharged_shield 3.0f
 #define k_overcharge_gain 2.0f
 #define k_overcharge_seconds 2.0f
@@ -108,8 +114,7 @@ enum
 	k_pending_stage_mask = 7,
 	k_pending_ticks_shift = 3,
 	k_pending_ticks_mask = 0xfff8,
-	k_full_damage_level = 255,
-	_damage_delay_effect_only = 1
+	k_full_damage_level = 255
 };
 
 enum
@@ -148,11 +153,11 @@ enum
 struct s_damage_material
 {
 	byte unknown00[0x10];
-	long armor;
+	long armor_a;
 	long armor_b;
 };
 CHECK_SIZE(s_damage_material, 0x18);
-CHECK_OFFSET(s_damage_material, armor, 0x10);
+CHECK_OFFSET(s_damage_material, armor_a, 0x10);
 CHECK_OFFSET(s_damage_material, armor_b, 0x14);
 
 // The last array returned by object_get_region_arrays records the displayed choices.
@@ -231,7 +236,6 @@ enum e_damage_object_flag
 	_damage_object_flag_kill_requested_bit = 5,
 	_damage_object_flag_reactionless_kill_requested_bit = 6,
 	_damage_object_flag_body_recharging_bit = 8,
-	_damage_object_flag_shield_recharging_bit = 9,
 	_damage_object_flag_unscored_kill_requested_bit = 10,
 	_damage_object_flag_last_rider_died_bit = 13
 };
@@ -312,7 +316,7 @@ CHECK_OFFSET(s_damage_object, ai_combat_flags, 0x19);
 
 /* A blast searches around position and measures distance from origin. The scale interpolates from the
    minimum at 0 to the rolled amount at 1. damage_multiplier scales that result. feedback_scale controls
-   screen effects. in_unknown_radius allows the hit through the shield inside shield_bypass_radius.
+   screen effects. Inside the bypass radius the body can take the full hit through a shield.
    remaining_vitality records the shield or body fraction left after a hit. */
 struct s_damage_event
 {
@@ -337,7 +341,7 @@ struct s_damage_event
 	real damage_multiplier;
 	real distance;
 	real distance_scale;
-	bool in_unknown_radius;
+	bool in_shield_bypass_radius;
 	byte unknown69[3];
 	vector3f cone_direction;
 	real remaining_vitality;
@@ -355,6 +359,7 @@ struct s_damage_event
 CHECK_SIZE(s_damage_event, 0x88);
 CHECK_OFFSET(s_damage_event, ignored_object_index, 0x18);
 CHECK_OFFSET(s_damage_event, leaf_index, 0x1c);
+CHECK_OFFSET(s_damage_event, in_shield_bypass_radius, 0x68);
 CHECK_OFFSET(s_damage_event, material_index, 0x7c);
 CHECK_OFFSET(s_damage_event, shot_identifier, 0x7e);
 CHECK_OFFSET(s_damage_event, material_response, 0x80);
@@ -371,7 +376,7 @@ struct s_damage_info;
    fractions of their respective capacities. Constraint changes wait until both are done. */
 struct s_damage_region_accumulator
 {
-	s_model_material *region_entry;
+	s_model_material *hit_material;
 	s_damage_info *vitality_settings;
 	short reaction_animation_index;
 	byte unknown0a[2];
@@ -453,7 +458,7 @@ struct s_damage_info_permutation
 	long constraint_name;
 	long seat_name;
 	real skip_chance;
-	long child_permutation_name;
+	long child_attachment_marker;
 	real body_threshold;
 };
 
@@ -570,7 +575,6 @@ CHECK_OFFSET(s_damage_info, constraints, 0xe4);
 CHECK_SIZE(s_damage_info_permutation, 0x50);
 
 struct s_object;
-s_object *object_try_get(long object_index, dword type_mask);
 bool game_is_team_hostile(short team_a, short team_b);
 
 /* damage_can_instant_kill_creature checks bit 1 of the tag flags for creatures. */
@@ -659,8 +663,8 @@ real damage_get_armor_multiplier(long group_a, long group_b, long armor_a, long 
 {
 	s_damage_table *table = g_globals_tag->damage_table;
 	real result = 1.0f;
-	long groups[2] = { group_a, group_b };
-	long armors[2] = { armor_a, armor_b };
+	long groups[k_damage_pair_count] = { group_a, group_b };
+	long armors[k_damage_pair_count] = { armor_a, armor_b };
 
 	for (dword i = 0; i < NUMBEROF(groups); i++)
 	{
@@ -1005,7 +1009,7 @@ bool damage_can_affect_object(long object_index, s_damage_event const *event)
 	s_damage_object *object = (s_damage_object *)datum->object;
 	bool result = false;
 
-	if (!(datum->flags & k_object_pending_deletion_flag) && !(object->flags[0] & k_object_hidden_flag))
+	if (!(datum->flags & k_object_header_pending_deletion) && !(object->flags[0] & k_object_hidden_flag))
 	{
 		if (definition->area_flags & k_area_players_only)
 		{
@@ -1369,8 +1373,8 @@ void __stdcall damage_apply_area_to_object(s_damage_event *event, long object_in
 		}
 
 		// Check cover only for the first object in an attachment tree.
-		event->in_unknown_radius = definition->shield_bypass_radius > event->distance;
-		if (scale > 0.0f || event->in_unknown_radius || event->feedback_scale > 0.0f)
+		event->in_shield_bypass_radius = definition->shield_bypass_radius > event->distance;
+		if (scale > 0.0f || event->in_shield_bypass_radius || event->feedback_scale > 0.0f)
 		{
 			if (!child && damage_path_is_blocked(object_index, &surface_point, event))
 				return;
@@ -1416,10 +1420,9 @@ void __stdcall damage_apply_area_to_object(s_damage_event *event, long object_in
 		damage_apply_area_to_object(event, object->next_object_index, true);
 }
 
-/* Gets the material of a part of an object's model by the part's index, or no material if the object has no
-   model. */
+// Map a model material slot to its global surface material. A missing model gives NONE.
 // @retail 0xd8ae0
-short *object_lookup_model_material(long object_index, long region_index, short *material)
+short *object_lookup_model_material(long object_index, long model_material_index, short *material)
 {
 	/* Written this way to match the original's code. */
 	struct s_default_material
@@ -1437,7 +1440,7 @@ short *object_lookup_model_material(long object_index, long region_index, short 
 		{
 			s_model_material *materials = ((s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes)->materials;
 
-			*material = materials[region_index].material_index;
+			*material = materials[model_material_index].material_index;
 			return material;
 		}
 	}
@@ -1561,7 +1564,7 @@ void damage_choose_weighted_constraint(byte const *info, byte const *stage, word
 			total = entry->weight + total;
 	}
 
-	real fraction = (real)random_next(&g_random_seeds->deterministic_seed) * (1.f / 65535.f);
+	real fraction = (real)random_next(&g_random_seeds->deterministic_seed) * k_damage_random_fraction;
 	real choice = fraction * total;
 	long count = ((s_damage_info const *)info)->joint_count;
 	real sum = 0.0f;
@@ -1629,9 +1632,9 @@ void damage_apply_default_kill(long object_index, s_damage_owner const *owner, b
 		return;
 
 	/* Written this way to match the original's code. */
-	byte *pointer = g_globals_tag->falling_damage;
-	byte *const &kept = pointer;
-	long definition_index = ((s_falling_damage_settings *)kept)->default_kill_damage_index;
+	byte *settings_bytes = g_globals_tag->falling_damage;
+	byte *const &falling_damage = settings_bytes;
+	long definition_index = ((s_falling_damage_settings *)falling_damage)->default_kill_damage_index;
 	if (definition_index == NONE)
 		return;
 
@@ -1716,7 +1719,7 @@ real damage_apply_body_resistance(long object_index, s_damage_region_accumulator
 		s_damage_material *material_b = (s_damage_material *)global_material_get(event->material_index.m_index);
 
 		result = damage_get_armor_multiplier(definition->damage_group, definition->damage_group_b,
-			material_b->armor, material_a->armor_b) * result;
+			material_b->armor_a, material_a->armor_b) * result;
 	}
 	return result;
 }
@@ -1744,7 +1747,7 @@ void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_d
 			continue;
 
 		if (permutation->skip_chance != 0.0f &&
-			permutation->skip_chance > (real)random_next(&g_random_seeds->deterministic_seed) * (1.f / 65535.f))
+			permutation->skip_chance > (real)random_next(&g_random_seeds->deterministic_seed) * k_damage_random_fraction)
 			continue;
 		if (1.0f > permutation->body_threshold && (permutation->flags & k_damage_stage_at_most_threshold))
 			continue;
@@ -1814,19 +1817,6 @@ bool damage_permutation_can_advance_state(long region_index, long permutation_in
 struct s_globals_element;
 s_globals_element *global_material_get_by_index(c_surface_material_index index);
 
-/* Rounds to the nearest integer to match the original's code. */
-static __forceinline long damage_real_to_long(real value)
-{
-	long result;
-
-	__asm
-	{
-		fld value
-		fistp result
-	}
-	return result;
-}
-
 /* Charging to triple strength blocks the hit. Otherwise a vulnerable shield passes overflow to the body.
    Inside the bypass radius the body keeps the full hit as well as any overflow. Strong hits, damage
    through an empty shield and a shield drain inside that radius can delay recharge. */
@@ -1858,19 +1848,19 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 		real multiplier = 1.0f;
 
 		// Inside the bypass radius the body keeps its original damage.
-		if (!event->in_unknown_radius)
+		if (!event->in_shield_bypass_radius)
 			body_damage -= shield_damage;
 		if (shield_damage > 0.0f && material)
 		{
 			multiplier = damage_get_armor_multiplier(definition->damage_group, definition->damage_group_b,
-				material->armor, material->armor_b);
+				material->armor_a, material->armor_b);
 		}
 
 		shield_damage = multiplier * shield_damage;
 		real absorbed = inverse_maximum_shield * shield_damage;
 		accumulator->shield_damage = absorbed;
 		object->shield_vitality -= absorbed;
-		if (object->shield_vitality > 0.0f && definition->side_effect == _damage_side_effect_drain_shield && event->in_unknown_radius)
+		if (object->shield_vitality > 0.0f && definition->side_effect == _damage_side_effect_drain_shield && event->in_shield_bypass_radius)
 			object->shield_vitality = 0.0f;
 
 		// Undo the armor factor on overflow before passing it to the body.
@@ -1908,7 +1898,7 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 			s_damage_info *info = accumulator->vitality_settings;
 			if (shield_damage > info->shield_stun_damage_threshold ||
 				object->shield_vitality == 0.0f && body_damage > k_real_epsilon ||
-				definition->side_effect == _damage_side_effect_drain_shield && event->in_unknown_radius)
+				definition->side_effect == _damage_side_effect_drain_shield && event->in_shield_bypass_radius)
 			{
 				// Actor vitality settings can override the model's shield stun time.
 				real stun_time = info->shield_stun_time;
@@ -1927,7 +1917,8 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 				}
 				if (object->shield_stun_ticks != k_permanent_shield_stun)
 				{
-					object->shield_stun_ticks = (short)damage_real_to_long(g_game_time_globals->ticks_per_second * stun_time);
+					// Round stun time to the nearest tick as in the original.
+					object->shield_stun_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * stun_time);
 				}
 			}
 		}
@@ -2058,7 +2049,7 @@ void damage_advance_region_level(s_damage_info *info, long object_index, s_damag
 				}
 
 				if (!(permutation->skip_chance != 0.0f &&
-					permutation->skip_chance > (real)random_next(&g_random_seeds->deterministic_seed) * (1.f / 65535.f)))
+					permutation->skip_chance > (real)random_next(&g_random_seeds->deterministic_seed) * k_damage_random_fraction))
 				{
 					if (destroy)
 					{
@@ -2104,18 +2095,17 @@ void damage_advance_region_level(s_damage_info *info, long object_index, s_damag
 	}
 }
 
-/* Damages the region that the part of the model that was hit belongs to, or the default region. scale turns
-   the damage into a share of the body's maximum vitality. Returns the damage left for the body, which is 0 if
-   the region takes it in the body's place. */
+/* The hit material selects the region. Without a material, use the model's default.
+   Scale the hit by body capacity for region damage. An absorbing region leaves nothing for the body. */
 // @retail 0xdb090
-real damage_route_hit_to_region(s_damage_info *info, void const *region_entry, long object_index, s_damage_owner const *owner,
+real damage_route_hit_to_region(s_damage_info *info, s_model_material const *hit_material, long object_index, s_damage_owner const *owner,
 	real damage, real scale, s_damage_region_accumulator *accumulator)
 {
 	real region_damage = damage * scale;
 	long region_index = info->default_region_index;
 
-	if (region_entry)
-		region_index = ((s_model_material const *)region_entry)->damage_region_index;
+	if (hit_material)
+		region_index = hit_material->damage_region_index;
 	if (region_index >= 0 && region_index < info->region_count)
 	{
 		s_damage_info_region *region = &info->regions[region_index];
@@ -2150,7 +2140,7 @@ void damage_apply_to_body(long object_index, s_damage_effect_definition const *d
 		real maximum_body = object_body_capacity(object_index, ignore_difficulty);
 		real inverse_maximum_body = maximum_body > 0.0f ? 1.0f / maximum_body : 0.0f;
 
-		s_model_material *entry = accumulator->region_entry;
+		s_model_material *entry = accumulator->hit_material;
 
 		// A lethal region can bypass the ordinary roll except on player bipeds in campaign.
 		if (info && entry)
@@ -2168,7 +2158,7 @@ void damage_apply_to_body(long object_index, s_damage_effect_definition const *d
 		}
 
 		// Let the region absorb its share before reducing body vitality.
-		damage = damage_route_hit_to_region(info, accumulator->region_entry, object_index, &event->owner, damage, inverse_maximum_body,
+		damage = damage_route_hit_to_region(info, accumulator->hit_material, object_index, &event->owner, damage, inverse_maximum_body,
 			accumulator);
 
 		real body_damage = inverse_maximum_body * damage;
@@ -2250,14 +2240,14 @@ void damage_apply_to_body(long object_index, s_damage_effect_definition const *d
 }
 
 void effect_start_at_named_marker(s_effect_owner const *owner, long object_index, long marker_name, real scale_a,
-	long tag_index, short unknown18, real scale_b, point3f const *tint_color, vector3f const *direction);
+	long tag_index, short node_index, real scale_b, point3f const *tint_color, vector3f const *direction);
 void effect_new_moving_at_markers(s_effect_owner const *owner, vector3f const *velocity, long marker_count,
-	s_effect_marker *markers, long tag_index, long unknown30, real scale_a, real scale_b, point3f const *tint_color,
+	s_effect_marker *markers, long tag_index, long marker_name, real scale_a, real scale_b, point3f const *tint_color,
 	vector3f const *direction, long mode);
 void effect_markers_set_vertical(point3f const *point, s_effect_marker *markers);
 
-/* Starts the effect of a stage of a region at a marker: attached to the object or, with at_marker, only at
-   the marker's place and with the object's velocity. The order of the parameters matches the original. */
+/* A stage effect stays attached unless at_marker is set. A detached effect starts
+   at the marker with the object's velocity. The parameter order matches the original. */
 // @retail 0xd9d60
 void damage_start_permutation_effect(long object_index, long marker_name, long effect_index, s_damage_owner const *owner,
 	bool at_marker)
@@ -2271,19 +2261,20 @@ void damage_start_permutation_effect(long object_index, long marker_name, long e
 	{
 		s_object_marker marker;
 		vector3f velocity;
-		s_effect_marker markers[3];
+		s_effect_marker markers[k_damage_effect_marker_count];
 
 		if (!marker_name)
 			marker_name = _marker_effect_node_zero_fallback;
 		object_find_markers(object_index, marker_name, &marker, 1, false);
 		object_root_read_velocities(object_index, &velocity, NULL);
+		// The first two markers point down and up. The third follows the model.
 		effect_markers_set_vertical(&marker.matrix.position, markers);
-		markers[2].name = marker_name;
-		markers[2].position = marker.matrix.position;
-		markers[2].forward = marker.matrix.forward;
+		markers[_damage_effect_object_marker].name = marker_name;
+		markers[_damage_effect_object_marker].position = marker.matrix.position;
+		markers[_damage_effect_object_marker].forward = marker.matrix.forward;
 		effect_new_moving_at_markers((s_effect_owner const *)owner, &velocity, (long)NUMBEROF(markers), markers,
 			effect_index, marker_name, 1.0f, 1.0f,
-			NULL, NULL, 1);
+			NULL, NULL, _effect_mode_force_creation);
 	}
 }
 
@@ -2316,7 +2307,7 @@ void damage_apply_area_at_marker(long object_index, s_damage_owner const *owner,
 /* Searches all model variants for attachments at the named marker. For each matching tag, destroys
    every variant child with that tag, even if object_create_variant_objects put it at another marker. */
 // @retail 0xd9ff0
-void damage_destroy_permutation_children(long object_index, long name)
+void damage_destroy_permutation_children(long object_index, long parent_marker_name)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	long model_index = ((s_object_definition *)g_tag_instances[object->tag_index & 0xffff].bytes)->model_tag_index;
@@ -2336,7 +2327,7 @@ void damage_destroy_permutation_children(long object_index, long name)
 				s_model_variant_child *child_definition = (s_model_variant_child *)((byte *)variant->children + j *
 					sizeof(s_model_variant_child));
 
-				if (child_definition->name == name)
+				if (child_definition->parent_marker_name == parent_marker_name)
 				{
 					long child_tag_index = child_definition->child_tag_index;
 
@@ -2369,13 +2360,10 @@ struct s_unit_child_iterator
 	long next_index;
 };
 
-void attached_unit_iterator_begin(long object_index, s_unit_child_iterator *iterator);
-s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator);
 void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 void object_hide_or_show(long object_index, bool hide);
 void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool force);
 bool object_root_is_in_clusters(long object_index);
-void __stdcall object_relink_attached_lights(long object_index, long remove, long add, long siblings, bool own_flags);
 bool weapon_barrel_disable(long weapon_index, long barrel_index);
 bool weapon_barrel_set_damaged(long weapon_index, long barrel_index);
 void item_start_detonation(long object_index);
@@ -2576,7 +2564,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 			if (!already_set)
 			{
 				if (object_root_is_in_clusters(object_index))
-					object_relink_attached_lights(object_index, 1, 0, 0, false);
+					object_relink_attached_lights(object_index, k_remove_attached_lights, 0, 0, false);
 				bit_vector_set((dword *)current->flags, _object_hidden_bit, true);
 				object_refresh_cluster_record(object_index);
 			}
@@ -2594,7 +2582,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 		{
 			s_damage_object *child = DAMAGE_OBJECT(child_index);
 
-			bool is_child = bit_vector_test((dword *)child->flags, _object_permutation_child_bit);
+			bool is_child = bit_vector_test((dword *)child->flags, _object_variant_child_bit);
 
 			if (is_child)
 				object_mark_body_depleted(child_index, owner, true, false);
@@ -2690,11 +2678,11 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 		}
 	}
 
-	// Destroy the matching child of the model variant.
-	long child_name = permutation->child_permutation_name;
+	// Find the child tags attached at this parent marker across all variants.
+	long parent_marker_name = permutation->child_attachment_marker;
 
-	if (child_name != NONE && child_name)
-		damage_destroy_permutation_children(object_index, child_name);
+	if (parent_marker_name != NONE && parent_marker_name)
+		damage_destroy_permutation_children(object_index, parent_marker_name);
 }
 
 struct s_ai_scale_source;
@@ -2705,7 +2693,7 @@ struct s_game_allegiance_globals;
 struct s_damage_allegiance_view
 {
 	byte unknown00[0xc4];
-	dword peace_bits[k_maximum_game_teams * k_maximum_game_teams / 32];
+	dword peace_bits[k_maximum_game_teams * k_maximum_game_teams / k_bits_per_dword];
 };
 CHECK_OFFSET(s_damage_allegiance_view, peace_bits, 0xc4);
 extern s_game_allegiance_globals *g_game_allegiance_globals;
@@ -2779,7 +2767,7 @@ real damage_calculate_base_amount(s_damage_event *event, byte const *definition_
 
 		damage = scale * damage;
 		if (scale == 0.0f)
-			event->in_unknown_radius = false;
+			event->in_shield_bypass_radius = false;
 	}
 	else
 	{
@@ -2815,7 +2803,8 @@ void creature_on_lethal_damage(long object_index, dword flags, s_damage_report c
 			real maximum_time = tag->maximum_death_time;
 			real minimum_time = tag->minimum_death_time;
 			real ticks = ((maximum_time - minimum_time) * ((real)((g_random_seeds->deterministic_seed =
-				g_random_seeds->deterministic_seed * 0x19660d + 0x3c6ef35f) >> 16) * (1.f / 65535.f)) + minimum_time) *
+				g_random_seeds->deterministic_seed * k_object_random_multiplier +
+				k_object_random_increment) >> (long)k_object_random_shift) * k_damage_random_fraction) + minimum_time) *
 				g_game_time_globals->ticks_per_second;
 			long countdown;
 			__asm
@@ -2848,6 +2837,7 @@ void damage_build_object_report(s_damage_event const *event, s_damage_region_acc
 	report->shield_damage = accumulator->shield_damage;
 	report->origin = event->origin;
 	report->owner = event->owner;
+	// The hit multiplier scales the damage independently of screen feedback.
 	report->scale = event->damage_multiplier * event->scale;
 	report->feedback_scale = event->feedback_scale;
 	report->reaction_animation_index = accumulator->reaction_animation_index;
@@ -2860,7 +2850,7 @@ void damage_build_object_report(s_damage_event const *event, s_damage_region_acc
 		report->direction = event->direction;
 	report->damage_kind = event->attack_category;
 
-	// Translate the event and accumulated results into the flags sent to clients.
+	// Combine the hit rules and the outcome for this object. The network sends only some of these flags.
 	if (accumulator->flags & k_damage_result_body_depleted)
 		report->flags |= k_damage_report_body_depleted;
 	if (accumulator->flags & k_damage_result_delete_object)
@@ -2943,12 +2933,12 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 			{
 				byte kind = report->damage_kind & k_damage_reporting_mask;
 
-				if (kind == _damage_melee_14)
+				if (kind == _battery_drain_melee)
 				{
 					weapon_drain_battery_on_hit(weapon_index, object_index);
 				}
 				else if (owner->player_index != NONE && g_current_game->game_type == _game_state_campaign &&
-					g_campaign_modifiers_active[_campaign_modifier_melee_recharge] && kind == _damage_melee_3)
+					g_campaign_modifiers_active[_campaign_modifier_shields_by_melee] && kind == _melee_attack_category)
 				{
 					owner->shield_vitality += 1.0f;
 					if (owner->shield_vitality > k_overcharged_shield)
@@ -3006,7 +2996,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 				impulse.j = direction.j * scale;
 				impulse.k = direction.k * scale;
 				if (g_current_game->game_type == _game_state_campaign &&
-					g_campaign_modifiers_active[_campaign_modifier_stronger_impulses])
+					g_campaign_modifiers_active[_campaign_modifier_triple_impulse])
 					scale *= k_campaign_impulse_multiplier;
 
 				direction.k += k_blast_impulse_lift;
@@ -3158,7 +3148,7 @@ void __stdcall damage_distribute_across_markers(s_damage_event *event, real dama
 			if (global_material_get(event->material_index.m_index))
 			{
 				amount = damage_get_armor_multiplier(definition->damage_group, definition->damage_group_b,
-					((s_damage_material *)global_material_get_by_index(event->material_index))->armor,
+					((s_damage_material *)global_material_get_by_index(event->material_index))->armor_a,
 					((s_damage_material *)global_material_get_by_index(event->material_index))->armor_b) * amount;
 			}
 			if (amount > 0.0f)
@@ -3227,7 +3217,7 @@ enum
    The hit node and model entry indices refer to the original target and may be NONE. */
 // @retail 0xd7b80
 void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, short node_index, short hit_region_index,
-	short region_entry_index,
+	short model_material_index,
 	vector3f const *impact_normal)
 {
 	bool allow_parent_body_damage = true;
@@ -3301,17 +3291,17 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 					((s_damage_node *)(info->nodes + node_index * (long)sizeof(s_damage_node)))->reaction_animation_index;
 			if (current_index == object_index)
 			{
-				if (region_entry_index == NONE)
+				if (model_material_index == NONE)
 				{
 					event->material_index.m_index = info->default_material_index;
 				}
 				else
 				{
-					s_model_material *entry = (s_model_material *)((byte *)model->materials + region_entry_index *
+					s_model_material *entry = (s_model_material *)((byte *)model->materials + model_material_index *
 						sizeof(s_model_material));
 
 					event->material_index.m_index = entry->material_index;
-					accumulator.region_entry = entry;
+					accumulator.hit_material = entry;
 				}
 			}
 			else if (event->flags & k_damage_blast)
@@ -3333,7 +3323,7 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 			}
 
 			// An unshielded region can take a hit through a full shield.
-			long region_index = accumulator.region_entry ? accumulator.region_entry->damage_region_index :
+			long region_index = accumulator.hit_material ? accumulator.hit_material->damage_region_index :
 				info->default_region_index;
 
 			if (region_index >= 0 && region_index < info->region_count &&
@@ -3347,7 +3337,7 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 			}
 
 			// Record damage credit even for hits that only produce feedback.
-			if (damage > 0.0f || event->in_unknown_radius || event->feedback_scale > 0.0f)
+			if (damage > 0.0f || event->in_shield_bypass_radius || event->feedback_scale > 0.0f)
 			{
 				bool kill = (event->flags >> _damage_kill_outright_bit) & 1;
 				s_damage_object *current = DAMAGE_OBJECT(current_index);
@@ -3393,7 +3383,7 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 
 				// Let eligible shields absorb damage before passing the hit to riders and the body.
 				if (!(event->flags & k_damage_skip_shield) && !(definition->flags & k_hit_rule_skip_shield) &&
-					(!unshielded_region || event->in_unknown_radius) &&
+					(!unshielded_region || event->in_shield_bypass_radius) &&
 					object->maximum_shield_vitality > 0.0f)
 				{
 					if (i == 0 || allow_parent_shield_damage && (info->flags & k_damage_info_shield_covers_children))
@@ -3416,7 +3406,7 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 					damage_apply_to_body(current_index, definition, event, &accumulator);
 				}
 
-				// Keep the material and vitality of the first object to take damage.
+				// Record vitality once. A later hit on the original target can still replace the material.
 				if (!recorded_vitality &&
 					(accumulator.shield_damage > k_real_epsilon || accumulator.unknown24 > k_real_epsilon ||
 						accumulator.body_damage > k_real_epsilon))
@@ -3436,12 +3426,13 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 			}
 		}
 
-		// Apply joint changes, deliver the report and pass the remainder down the chain.
+		// Joint changes go to the original target even when this report is for a carrier.
 		if (object->havok_component_index != NONE && (accumulator.constraints_to_break || accumulator.constraints_to_loosen))
 			damage_apply_constraint_changes(object_index, accumulator.constraints_to_break, accumulator.constraints_to_loosen);
 
 		s_damage_report report;
 
+		// Deliver this report before passing the remaining damage to the next object.
 		damage_build_object_report(event, &accumulator, &report, current_index);
 		if (g_current_game->simulation_mode == _simulation_distributed_client)
 			report.flags &= ~k_damage_report_body_depleted;
@@ -3640,7 +3631,6 @@ void damage_apply_to_named_region(long object_index, long region_name, real dama
 	}
 }
 
-bool unit_is_playing_death_animation(long unit_index);
 void camera_start_fall_observer(long unit_index);
 
 /* Replays a death reported by the host using the default kill tag. The report counts a full body
@@ -3688,7 +3678,7 @@ void damage_force_object_death(long object_index)
 			accumulator.body_damage = 1.0f;
 			accumulator.reaction_animation_index = NONE;
 			accumulator.flags = (k_damage_result_body_depleted | k_damage_result_shield_depleted | k_damage_result_killed_outright);
-			accumulator.base_damage = 3.4028235e38f;
+			accumulator.base_damage = k_forced_death_base_damage;
 			damage_build_object_report(&event, &accumulator, &report, object_index);
 			if (playing_death_animation)
 				report.reaction_type = _unit_reaction_none;
@@ -3697,17 +3687,6 @@ void damage_force_object_death(long object_index)
 	}
 }
 
-struct s_collision_test_result
-{
-	byte unknown00[8];
-	point3f point;
-	byte unknown14[0x24 - 0x14];
-	short surface_type_index;
-	byte unknown26[0x5c - 0x26];
-};
-
-bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 vector3f *vector3f_get_any_perpendicular(vector3f const *vector, vector3f *perpendicular);
 /* Tests cover between the blast origin and the target point. For units with ray_spread above 0.0001,
    all four rays must be blocked. Each starts up to ray_spread units to one side of the origin, stopping
@@ -3738,7 +3717,7 @@ bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_ev
 		// Trace to each offset first so a ray cannot start on the far side of cover.
 		for (long i = 0; i < k_blast_ray_count; i++)
 		{
-			collision.surface_type_index = NONE;
+			collision.material_type = NONE;
 			switch (i)
 			{
 			case _blast_ray_side:
@@ -3785,7 +3764,7 @@ bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_ev
 	}
 	else
 	{
-		collision.surface_type_index = NONE;
+		collision.material_type = NONE;
 		return collision_test_points((k_collision_damage_mask | k_collision_any_hit_flag), &event->origin, point,
 			object_get_root(object_index), event->ignored_object_index,
 			&collision);
@@ -3924,7 +3903,7 @@ void damage_apply_remote_permutation(long region_index, long object_index, long 
 		owner.object_index = NONE;
 		owner.player_index = NONE;
 		owner.team = NONE;
-		if (mode == _damage_delay_effect_only)
+		if (mode == _damage_section_delay_effect)
 		{
 			s_damage_info_permutation *permutation = &info->regions[region_index].permutations[permutation_index];
 
@@ -3956,7 +3935,7 @@ bool object_advance_timers(long object_index)
 
 	// Melee recharge keeps normal player recharge stunned in campaign.
 	if (((1 << object->type) & k_object_unit_mask) && g_current_game->game_type == _game_state_campaign &&
-		g_campaign_modifiers_active[_campaign_modifier_melee_recharge] && object->player_index != NONE)
+		g_campaign_modifiers_active[_campaign_modifier_shields_by_melee] && object->player_index != NONE)
 		object->shield_stun_ticks = k_melee_recharge_stun_ticks;
 	if (info)
 	{
@@ -4299,12 +4278,12 @@ s_physics_node_body_lists *physics_model_build_node_body_lists(s_physics_node_bo
 
 long model_get_region_at(long model_index, long index);
 
-PRIVATE inline long damage_section_list_size(s_physics_node_body_lists *lists, long list_index)
+PRIVATE inline long damage_node_body_count(s_physics_node_body_lists *lists, long list_index)
 {
 	return list_index == NONE ? lists->unlisted.count : lists->lists[list_index].count;
 }
 
-PRIVATE inline long damage_section_list_entry(s_physics_node_body_lists *lists, long list_index, long entry_index)
+PRIVATE inline long damage_node_body_index(s_physics_node_body_lists *lists, long list_index, long entry_index)
 {
 	return list_index == NONE ? (char)lists->unlisted.body_indices[entry_index] : (char)lists->lists[list_index].body_indices[entry_index];
 }
@@ -4367,32 +4346,32 @@ dword damage_get_connected_regions(long object_index, long region_index)
 						break;
 					if (!damage_constraint_is_broken(object_index, iterator.type, iterator.index))
 					{
-						word list_a = ((s_damage_joint *)constraint)->node_a;
-						if (list_a != k_no_constraint_node)
+						word node_a = ((s_damage_joint *)constraint)->node_a;
+						if (node_a != k_no_constraint_node)
 						{
-							word list_b = ((s_damage_joint *)constraint)->node_b;
+							word node_b = ((s_damage_joint *)constraint)->node_b;
 
-							if ((short)list_b != NONE)
+							if ((short)node_b != NONE)
 							{
 								// A node can contain several bodies with different model regions.
-								for (long i = 0; i < damage_section_list_size(&lists, (short)list_a); i++)
+								for (long i = 0; i < damage_node_body_count(&lists, (short)node_a); i++)
 								{
-									for (long j = 0; j < damage_section_list_size(&lists, (short)list_b); j++)
+									for (long j = 0; j < damage_node_body_count(&lists, (short)node_b); j++)
 									{
-										long section_a = damage_section_list_entry(&lists, (short)list_a, i);
-										long section_b = damage_section_list_entry(&lists, (short)list_b, j);
+										long body_index_a = damage_node_body_index(&lists, (short)node_a, i);
+										long body_index_b = damage_node_body_index(&lists, (short)node_b, j);
 
-										if (section_a != NONE && section_b != NONE)
+										if (body_index_a != NONE && body_index_b != NONE)
 										{
-											byte *rows = (byte *)((s_shape_block_table *)physics)->rigid_bodies;
-											s_physics_rigid_body *row_a = (s_physics_rigid_body *)(rows + section_a *
+											byte *rigid_bodies = (byte *)((s_shape_block_table *)physics)->rigid_bodies;
+											s_physics_rigid_body *body_a = (s_physics_rigid_body *)(rigid_bodies + body_index_a *
 												(long)sizeof(s_physics_rigid_body));
-											s_physics_rigid_body *row_b = (s_physics_rigid_body *)(rows + section_b *
+											s_physics_rigid_body *body_b = (s_physics_rigid_body *)(rigid_bodies + body_index_b *
 												(long)sizeof(s_physics_rigid_body));
 											long region_a = damage_find_model_region(object_definition->model_tag_index,
-												row_a->region);
+												body_a->region);
 											long region_b = damage_find_model_region(object_definition->model_tag_index,
-												row_b->region);
+												body_b->region);
 
 											if (region_a != NONE && region_b != NONE)
 											{
@@ -4437,11 +4416,11 @@ long damage_find_physics_root_region(long object_index)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	long result = k_no_physics_node_rank;
-	long lowest_rank = k_no_physics_node_rank;
+	long lowest_node_index = k_no_physics_node_rank;
 	/* Written this way to match the original's code. */
-	byte *pointer = g_tag_instances[object->tag_index & 0xffff].bytes;
-	byte *const &kept = pointer;
-	long model_index = ((s_object_definition *)kept)->model_tag_index;
+	byte *tag_bytes = g_tag_instances[object->tag_index & 0xffff].bytes;
+	byte *const &object_tag = tag_bytes;
+	long model_index = ((s_object_definition *)object_tag)->model_tag_index;
 
 	if (model_index != NONE && object->havok_component_index != NONE)
 	{
@@ -4466,19 +4445,19 @@ long damage_find_physics_root_region(long object_index)
 
 					if (body_count > 0)
 					{
-						byte *rows = (byte *)((s_shape_block_table *)physics)->rigid_bodies;
+						byte *rigid_bodies = (byte *)((s_shape_block_table *)physics)->rigid_bodies;
 						char *body_indices = ((s_damage_body_nodes *)body_nodes)->indices;
 
 						do
 						{
-							s_physics_rigid_body *row = (s_physics_rigid_body *)(rows + body_indices[j] *
+							s_physics_rigid_body *body = (s_physics_rigid_body *)(rigid_bodies + body_indices[j] *
 								(long)sizeof(s_physics_rigid_body));
-							long node_index = row->node_index;
+							long node_index = body->node_index;
 
-							if (node_index < lowest_rank)
+							if (node_index < lowest_node_index)
 							{
-								lowest_rank = node_index;
-								result = model_get_region_at(model_index, row->region);
+								lowest_node_index = node_index;
+								result = model_get_region_at(model_index, body->region);
 							}
 						} while (++j < body_count);
 					}
@@ -4492,7 +4471,7 @@ long damage_find_physics_root_region(long object_index)
 /* Each bit in valid identifies a node with a saved transform and velocities. */
 struct s_havok_node_states
 {
-	dword valid[k_maximum_saved_nodes / 32];
+	dword valid[k_maximum_saved_nodes / k_bits_per_dword];
 	transform4x3f matrices[k_maximum_saved_nodes];
 	vector3f linear_velocities[k_maximum_saved_nodes];
 	vector3f angular_velocities[k_maximum_saved_nodes];
@@ -4527,6 +4506,11 @@ struct s_damage_object_creation
 	long leaf_index;
 	long cluster_and_bsp_indices;
 };
+CHECK_SIZE(s_damage_object_creation, 0xc4);
+CHECK_OFFSET(s_damage_object_creation, region_mask, 0xac);
+CHECK_OFFSET(s_damage_object_creation, break_mask, 0xb0);
+CHECK_OFFSET(s_damage_object_creation, loosen_mask, 0xb2);
+CHECK_OFFSET(s_damage_object_creation, has_location, 0xb8);
 
 /* Record broken and loosened constraints before rebuilding physics.
    Breaking constraints removes regions disconnected from the root. With a crate tag, each detached group
@@ -4541,9 +4525,9 @@ void __stdcall damage_apply_constraint_changes(long object_index, short break_ma
 	// Update both masks before testing which regions still connect to the root.
 	if (info)
 	{
-		long section_count = info->joint_count;
+		long joint_count = info->joint_count;
 
-		for (long i = 0; i < section_count; i++)
+		for (long i = 0; i < joint_count; i++)
 		{
 			if ((1 << i) & (word)break_mask)
 				object->broken_constraint_mask |= 1 << i;

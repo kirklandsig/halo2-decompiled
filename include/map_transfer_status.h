@@ -6,7 +6,7 @@
 #include "base_definitions.h"
 
 /* A queued or active copy counts as pending. The optional fraction runs from 0 to 1 and uses byte counts
-   only in states 11 and 12. Cleanup reports 1 even after a failed or cancelled copy. */
+   only while the data is copied. Cleanup reports 1 even after a failed or cancelled copy. */
 bool __fastcall cache_copy_is_pending(real *progress);
 
 /* A cached map counts as complete. Only the map being copied can report partial progress. */

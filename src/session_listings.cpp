@@ -2,14 +2,12 @@
 /* The session manager sets up and releases two online listings. The first advertises the
    match during matchmaking and the second advertises the party in the session browser. */
 
-#include "base_definitions.h"
-#include "session_states.h"
 #include "session_listings.h"
 #include "online_tasks.h"
+#include "xnet_key_registry.h"
 
 s_session_listings g_session_listings;
 
-// The type selects the registry slot for the listing, 4 for the match and 3 for the party.
 static inline void session_listing_initialize(c_session_listing *listing, s_session_owner *owner, long security_key_index)
 {
 	listing->source = (s_listing_owner_view *)owner;
@@ -45,9 +43,9 @@ static inline void session_listing_dispose(c_session_listing *listing)
 // @retail 0x72c80
 void session_listings_initialize(s_session_owner *owner, c_session_state_matchmaking *matchmaking)
 {
-	session_listing_initialize(&g_session_listings.match_listing, owner, 4);
+	session_listing_initialize(&g_session_listings.match_listing, owner, _session_key_match_listing);
 	g_session_listings.matchmaking = matchmaking;
-	session_listing_initialize(&g_session_listings.party_listing, owner, 3);
+	session_listing_initialize(&g_session_listings.party_listing, owner, _session_key_party_listing);
 	g_session_listings.initialized = true;
 }
 

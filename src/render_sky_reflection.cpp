@@ -23,7 +23,14 @@ struct s_reflection_projection
 	byte unknown68[0xc0 - 0x68];
 };
 
-/* Clears render target 21 to the given color and draws the sky into it with the view reflected in the plane
+/* The size of the target in pixels */
+enum
+{
+	k_sky_reflection_width = 512,
+	k_sky_reflection_height = 256,
+};
+
+/* Clears the sky reflection target to the given color and draws the sky into it with the view reflected in the plane
    z = height. Then the camera, the projection and the render target are set back. */
 // @retail 0x3bd00
 bool __stdcall render_sky_reflection(real height, dword color)
@@ -35,22 +42,22 @@ bool __stdcall render_sky_reflection(real height, dword color)
 	s_reflection_projection projection = saved_projection;
 	s_frame_camera saved_camera = g_frame_storage.camera;
 	s_frame_camera camera = saved_camera;
-	g_render_main_target_index = 21;
-	surface_select_with_viewport(21, 0, false);
+	g_render_main_target_index = _render_target_sky_reflection;
+	surface_select_with_viewport(_render_target_sky_reflection, 0, false);
 	if (g_frame_storage.scaled && !g_render_main_target_index)
 		render_target_clear_full_screen();
-	D3DDevice_Clear(0, NULL, 0xf0, color, 1.0f, 0);
-	/* The view fills the whole target, which is 512 by 256. */
+	D3DDevice_Clear(0, NULL, k_device_clear_color, color, 1.0f, 0);
+	/* The view fills the whole target. */
 	camera.left = 0;
-	camera.right = 512;
+	camera.right = k_sky_reflection_width;
 	camera.top = 0;
-	camera.bottom = 256;
+	camera.bottom = k_sky_reflection_height;
 	projection.transform.up.i = 0.0f - projection.transform.up.i;
 	projection.transform.up.j = 0.0f - projection.transform.up.j;
 	projection.transform.up.k = 0.0f - projection.transform.up.k;
 	projection.transform.position.z = height * 2.0f - projection.transform.position.z;
 	matrix4x3_invert(&projection.transform, &projection.inverse);
-	render_view_set_constants(false, (byte const *)&camera, (real const *)&projection, 21);
+	render_view_set_constants(false, (byte const *)&camera, (real const *)&projection, _render_target_sky_reflection);
 	sky_model_render();
 	surface_select_with_viewport((short)target, 0, true);
 	g_frame_storage.camera = saved_camera;

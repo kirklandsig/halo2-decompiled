@@ -8,15 +8,10 @@
 
 enum
 {
-	_matchmaking_hopper_map_status_unchecked = 0,
-	k_matchmaking_hopper_map_status_count = 4,
-	k_matchmaking_hopper_maximum_identifier = 100,
-	k_matchmaking_hopper_maximum_rating = k_matchmaking_hopper_rating_count - 1,
-	k_matchmaking_start_delay_disallowed = 0x7fffffff
+	k_matchmaking_hopper_maximum_identifier = 100
 };
 
-/* matchmaking_hopper_is_valid runs this check before the one for the hopper type.
-   Every rating must be able to match itself, and no rating can exceed 127. */
+// Before checking player and team limits, make sure each rating can match itself.
 // @retail 0x193560
 bool matchmaking_hopper_verify_common(s_matchmaking_hopper *hopper)
 {
@@ -28,16 +23,17 @@ bool matchmaking_hopper_verify_common(s_matchmaking_hopper *hopper)
 		hopper->type == _matchmaking_hopper_type_teams_party_limits ||
 		hopper->type == _matchmaking_hopper_type_teams ||
 		hopper->type == _matchmaking_hopper_type_teams_party_of_team) &&
-		hopper->map_status >= _matchmaking_hopper_map_status_unchecked && hopper->map_status < k_matchmaking_hopper_map_status_count &&
+		hopper->map_status >= _hopper_map_status_unknown && hopper->map_status < k_hopper_map_status_count &&
 		hopper->identifier > 0 && hopper->identifier <= k_matchmaking_hopper_maximum_identifier;
 	for (rating = 0; rating < k_matchmaking_hopper_rating_count; rating++)
 	{
-		valid = valid && hopper->highest_matched_rating[rating] >= (long)rating && hopper->highest_matched_rating[rating] <= k_matchmaking_hopper_maximum_rating;
+		valid = valid && hopper->highest_matched_rating[rating] >= (long)rating &&
+			hopper->highest_matched_rating[rating] <= k_matchmaking_hopper_maximum_rating;
 	}
 	return valid;
 }
 
-/* The same limits of 1 to 16 players apply to types 1 and 2, regardless of party size. */
+// Solo and party playlists without teams set limits for the whole game.
 // @retail 0x193610
 byte matchmaking_hopper_verify_players(s_matchmaking_hopper *hopper)
 {
@@ -53,8 +49,8 @@ byte matchmaking_hopper_verify_players(s_matchmaking_hopper *hopper)
 	return false;
 }
 
-/* Type 4 requires at least two players per team. Every permitted party must fit on one team,
-   and the permitted imbalance cannot exceed the difference between the team size limits. */
+// With explicit party limits, each team needs at least two players and room for the largest party.
+// The allowed imbalance must fit within the range of team sizes.
 // @retail 0x193630
 byte matchmaking_hopper_verify_teams_party_limits(s_matchmaking_hopper *hopper)
 {
@@ -86,7 +82,7 @@ byte matchmaking_hopper_verify_teams_party_limits(s_matchmaking_hopper *hopper)
 	return false;
 }
 
-/* Type 3 allows teams of one as long as all the teams together fit in the 16 player slots. */
+// Without explicit party limits, teams of one are allowed.
 // @retail 0x1936a0
 byte matchmaking_hopper_verify_teams(s_matchmaking_hopper *hopper)
 {
@@ -106,7 +102,7 @@ byte matchmaking_hopper_verify_teams(s_matchmaking_hopper *hopper)
 	return false;
 }
 
-/* Types 3 and 5 use the same team size check. They share one copy of this code in the original. */
+// Parties limited to one team use the same check. The original shares the two functions' code.
 byte matchmaking_hopper_verify_teams_party_of_team(s_matchmaking_hopper *hopper)
 {
 	long team_count = hopper->teams.count;
@@ -125,18 +121,18 @@ byte matchmaking_hopper_verify_teams_party_of_team(s_matchmaking_hopper *hopper)
 	return false;
 }
 
-/* In the table for 1 to 16 players, 0x7fffffff rules out counts outside the hopper's limits.
-   Within the limits each open slot adds an equal share of the longest delay in milliseconds.
-   A full game has no delay, even when the minimum and maximum are equal. */
+// Each open slot adds an equal share of the longest delay in milliseconds.
+// A full game skips the division because the minimum and maximum can be equal.
 // @retail 0x1939f0
-void matchmaking_hopper_build_player_start_delays(long longest_delay, long minimum_count, long maximum_count, long *start_delays)
+void matchmaking_hopper_build_player_start_delays(
+	long longest_delay, long minimum_count, long maximum_count, long *start_delays)
 {
 	for (long player_count = 1; player_count <= k_matchmaking_hopper_maximum_players; player_count++)
 	{
 		long start_delay;
 
 		if (player_count < minimum_count || player_count > maximum_count)
-			start_delay = k_matchmaking_start_delay_disallowed;
+			start_delay = k_matchmaking_hopper_no_start;
 		else if (player_count == maximum_count)
 			start_delay = 0;
 		else
@@ -148,7 +144,8 @@ void matchmaking_hopper_build_player_start_delays(long longest_delay, long minim
 /* The delay uses the average number of players per team rounded down. With two teams, six and
    seven players therefore have the same delay if both counts are allowed. */
 // @retail 0x193a50
-void matchmaking_hopper_build_team_start_delays(long *start_delays, long team_count, long maximum_size, long minimum_size, long longest_delay)
+void matchmaking_hopper_build_team_start_delays(
+	long *start_delays, long team_count, long maximum_size, long minimum_size, long longest_delay)
 {
 	long maximum_count = team_count * maximum_size;
 	long minimum_count = team_count * minimum_size;
@@ -158,7 +155,7 @@ void matchmaking_hopper_build_team_start_delays(long *start_delays, long team_co
 		long start_delay;
 
 		if (player_count < minimum_count || player_count > maximum_count)
-			start_delay = k_matchmaking_start_delay_disallowed;
+			start_delay = k_matchmaking_hopper_no_start;
 		else if (player_count == maximum_count)
 			start_delay = 0;
 		else

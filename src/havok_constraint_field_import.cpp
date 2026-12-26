@@ -5,31 +5,31 @@
 // Takes over the pivots, axes, limits and friction. The two bodies and the priority are left to the caller.
 // The result of the check is not used.
 // @retail 0x313420
-void c_havok_limited_hinge::import_fields(s_havok_limited_hinge_description const *d)
+void c_havok_limited_hinge::import_fields(s_havok_limited_hinge_description const *description)
 {
-	angle_min = d->angle_min;
-	angle_max = d->angle_max;
-	friction = d->friction;
-	pivot_a = d->pivot_a;
-	axle_a = d->axle_a;
-	perp_a = d->perp_a;
-	reference_a = d->reference_a;
-	pivot_b = d->pivot_b;
-	axle_b = d->axle_b;
-	reference_b = d->reference_b;
+	angle_min = description->angle_min;
+	angle_max = description->angle_max;
+	friction = description->friction;
+	pivot_a = description->pivot_a;
+	axle_a = description->axle_a;
+	perp_a = description->perp_a;
+	reference_a = description->reference_a;
+	pivot_b = description->pivot_b;
+	axle_b = description->axle_b;
+	reference_b = description->reference_b;
 	previous_angle = 0;
 	valid();
 }
 
 // Takes over the priority, the pivots and the axes. The result of the check is not used here either.
 // @retail 0x313ea0
-void c_havok_hinge::import_description(s_havok_hinge_description const *d)
+void c_havok_hinge::import_description(s_havok_hinge_description const *description)
 {
-	import_base(d);
-	pivot_a = d->pivot_a;
-	axle_a = d->axle_a;
-	perpendicular_a = d->perpendicular_a;
-	pivot_b = d->pivot_b;
-	axle_b = d->axle_b;
+	import_base(description);
+	pivot_a = description->pivot_a;
+	axle_a = description->axle_a;
+	perpendicular_a = description->perpendicular_a;
+	pivot_b = description->pivot_b;
+	axle_b = description->axle_b;
 	valid();
 }

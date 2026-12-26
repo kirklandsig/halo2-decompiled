@@ -9,7 +9,7 @@
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 // A queued or active copy counts as pending. The optional fraction runs from 0 to 1 and uses
-// byte counts only in states 11 and 12. Cleanup reports 1 even after a failed or cancelled copy.
+// byte counts only while the data is copied. Cleanup reports 1 even after a failed or cancelled copy.
 // @retail 0x2148b0
 bool cache_copy_is_pending(real *progress)
 {
@@ -18,11 +18,11 @@ bool cache_copy_is_pending(real *progress)
 
 	if (g_cache_copy_globals.state)
 	{
-		if (g_cache_copy_globals.state < 11)
+		if (g_cache_copy_globals.state < _cache_copy_state_copy_piece)
 		{
 			fraction = 0.0f;
 		}
-		else if (g_cache_copy_globals.state > 12)
+		else if (g_cache_copy_globals.state > _cache_copy_state_piece_copied)
 		{
 			fraction = 1.0f;
 		}
@@ -33,7 +33,7 @@ bool cache_copy_is_pending(real *progress)
 		}
 		result = true;
 	}
-	else if (g_cache_copy_globals.requests[1].map_name[0])
+	else if (g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name[0])
 	{
 		fraction = 0.0f;
 		result = true;
@@ -53,11 +53,11 @@ real cache_copy_progress_for_map(char const *map_name)
 	real result = 0.0f;
 	long location = map_location_get(map_name);
 
-	if (location == 3)
+	if (location == _map_location_cached)
 	{
 		return 1.0f;
 	}
-	if (location == 2)
+	if (location == _map_location_copying)
 	{
 		if (map_names_equal(g_cache_copy_globals.path, map_name))
 		{

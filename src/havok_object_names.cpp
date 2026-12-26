@@ -5,6 +5,14 @@
 #include "havok_memory_pools.h"
 #include "havok_string_duplicate.h"
 
+enum
+{
+	_havok_memory_class_service = 0x13
+};
+
+#define k_havok_object_has_name_flag 0x8000
+#define k_havok_object_size_mask 0x7fff
+
 c_reference_name_registry *g_havok_object_name_registry;
 
 // @retail 0x2d7270
@@ -23,13 +31,14 @@ c_reference_name_registry *__cdecl havok_object_name_registry_create()
 void __cdecl havok_service_free(void *object)
 {
 	g_havok_block_allocator->release_block(object,
-		((c_reference_name_registry *)object)->memory_size, 0x13);
+		((c_reference_name_registry *)object)->memory_size, _havok_memory_class_service);
 }
 
 // @retail 0x2d70f0 destructor s_havok_name_table
 
 // @retail 0x2d72c0 deleting c_reference_name_registry
 
+// Frees every copied name string still stored in the table.
 // @retail 0x2d72f0
 c_reference_name_registry::~c_reference_name_registry()
 {
@@ -87,27 +96,28 @@ void c_reference_name_registry::set_name(c_havok_object_base const *object, char
 	}
 }
 
-// Bit 15 lets unnamed objects skip the registry lookup.
+// Unnamed objects skip the registry lookup.
 // @retail 0x2d7210
 unsigned int c_havok_object_base::copy_name(char *buffer, unsigned int size)
 {
-	if (size_and_flags & 0x8000)
+	if (size_and_flags & k_havok_object_has_name_flag)
 	{
 		return g_havok_object_name_registry->copy_name(this, buffer, size);
 	}
 	return 0;
 }
 
+// Updates the registry and keeps the object's name flag in sync.
 // @retail 0x2d7240
 void c_havok_object_base::set_name(char const *name)
 {
 	g_havok_object_name_registry->set_name(this, name);
 	if (name)
 	{
-		size_and_flags |= 0x8000;
+		size_and_flags |= k_havok_object_has_name_flag;
 	}
 	else
 	{
-		size_and_flags &= 0x7fff;
+		size_and_flags &= k_havok_object_size_mask;
 	}
 }

@@ -5,6 +5,18 @@
 #include "object_datum.h"
 #include "layout_checks.h"
 
+// Bits of state_flags shared by scripts, units and damage handling.
+enum
+{
+	_unit_extended_camouflage_bit = 4,
+	_unit_suppress_idle_turn_bit = 11,
+	_unit_block_player_entry_bit = 12,
+	_unit_delete_drops_bit = 16,
+	_unit_suppress_function_bit = 18,
+	_unit_motion_stopped_bit = 20,
+	_unit_require_team_one_damage_bit = 31
+};
+
 enum { k_unit_damage_source_count = 4 };
 
 struct s_unit_damage_source
@@ -33,7 +45,18 @@ struct s_unit_record : s_object_common_datum
 {
 	long actor_index;
 	union { long actor_slot_index; short actor_slot; };
-	dword state_flags;
+	union
+	{
+		dword state_flags;
+		struct
+		{
+			dword : 16;
+			dword delete_dropped_items : 1;
+			dword : 2;
+			dword hit_reactions_disabled : 1;
+			dword : 12;
+		};
+	};
 	short team;
 	short last_noise_priority;
 	union { long controlling_player; short controlling_player_index; };
@@ -258,9 +281,24 @@ enum e_biped_physics_mode
 	_biped_physics_lunge = 6
 };
 
+/* s_biped_record.ragdoll_mode. A frozen body stays in its pose. */
+enum
+{
+	_ragdoll_inactive = 0,
+	_ragdoll_active = 1,
+	_ragdoll_frozen = 2
+};
+
+struct s_biped_motion_flags
+{
+	word is_airborne : 1;
+	word : 15;
+};
+CHECK_SIZE(s_biped_motion_flags, 2);
+
 struct s_biped_record : s_unit_record
 {
-	union { word biped_flags; byte biped_flags_low; };
+	union { word biped_flags; byte biped_flags_low; s_biped_motion_flags motion_flags; };
 	byte animation_movement_class;
 	byte ragdoll_mode;
 	short landing_kind;
@@ -330,7 +368,7 @@ struct s_vehicle_record : s_unit_record
 	byte trick;
 	byte trick_ticks;
 	byte unknown352[0x370 - 0x352];
-	real unknown370;
+	union { real traction_fraction; real lift_speed; };
 	byte unknown374[0x38e - 0x374];
 	word contact_flags; // Set for each contact that slides or misses the ground.
 	byte unknown390[0x3a0 - 0x390];
@@ -345,7 +383,7 @@ CHECK_SIZE(s_vehicle_record, 0x3ac);
 CHECK_OFFSET(s_vehicle_record, airborne_ticks, 0x34c);
 CHECK_OFFSET(s_vehicle_record, trick, 0x350);
 CHECK_OFFSET(s_vehicle_record, trick_ticks, 0x351);
-CHECK_OFFSET(s_vehicle_record, unknown370, 0x370);
+CHECK_OFFSET(s_vehicle_record, traction_fraction, 0x370);
 CHECK_OFFSET(s_vehicle_record, contact_flags, 0x38e);
 CHECK_OFFSET(s_vehicle_record, squad_index, 0x3a0);
 CHECK_OFFSET(s_vehicle_record, squad_index_low, 0x3a0);

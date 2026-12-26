@@ -5,51 +5,65 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
-#include <math.h>
+#include "object_script_values.h"
 #include "unit_facing_axes.h"
 #include "render_light_setup.h"
 #include "polygon_clip_and_projection.h"
 
-// Snaps direction to a movement axis of reference (0 forward, 1 back, 2 left, 3 right).
-// Without usable movement, axis 0 keeps direction in 3D. In planar mode it uses the normalized
-// horizontal direction or the current facing (fallback) if that fails. Either output may be null.
+enum
+{
+	_facing_axis_forward = 0,
+	_facing_axis_backward = 1,
+	_facing_axis_left = 2,
+	_facing_axis_right = 3,
+	k_facing_axis_count = 4
+};
+
+#define k_sideways_aim_limit 0.3f
+#define k_hold_sideways_aim_limit 0.4f
+#define k_sideways_facing_limit 0.5f
+#define k_vertical_aim_threshold 0.9f
+
+// Snap the aim to a movement axis, allowing a wider sideways range
+// when the unit already faces sideways. Either output may be null.
 // @retail 0xe64e0
 void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *direction, vector3f const *fallback,
 	bool three_dimensional, vector3f *result, short *axis_index)
 {
-	vector3f axes[4];
-	bool valid = true;
+	vector3f axes[k_facing_axis_count];
+	bool has_movement = true;
 
+	// Use the whole movement vector in 3D and only its horizontal part on the ground.
 	if (three_dimensional)
 	{
-		axes[0] = *reference;
-		if (vector3f_normalize_get_length(&axes[0]) == 0.0f)
+		axes[_facing_axis_forward] = *reference;
+		if (vector3f_normalize_get_length(&axes[_facing_axis_forward]) == 0.0f)
 		{
-			axes[0] = *fallback;
-			valid = false;
+			axes[_facing_axis_forward] = *fallback;
+			has_movement = false;
 		}
-		/* In three dimensions both sideways axes are zero, so a sideways choice returns axis 2
-		   and a zero vector. */
-		axes[2] = *g_real_math_zero_vector3d;
+		// In 3D both sideways axes are zero. A tie selects left.
+		axes[_facing_axis_left] = *g_real_math_zero_vector3d;
 	}
 	else
 	{
-		axes[0] = *reference;
-		axes[0].k = 0.0f;
-		if (vector3f_normalize_get_length(&axes[0]) == 0.0f)
+		axes[_facing_axis_forward] = *reference;
+		axes[_facing_axis_forward].k = 0.0f;
+		if (vector3f_normalize_get_length(&axes[_facing_axis_forward]) == 0.0f)
 		{
-			axes[0] = *fallback;
-			valid = false;
+			axes[_facing_axis_forward] = *fallback;
+			has_movement = false;
 		}
-		axes[2].i = -axes[0].j;
-		axes[2].j = axes[0].i;
-		axes[2].k = 0.0f;
+		axes[_facing_axis_left].i = -axes[_facing_axis_forward].j;
+		axes[_facing_axis_left].j = axes[_facing_axis_forward].i;
+		axes[_facing_axis_left].k = 0.0f;
 	}
 
-	if (!valid)
+	// Without movement, keep the aim. A vertical aim on the ground needs the old facing.
+	if (!has_movement)
 	{
 		if (axis_index)
-			*axis_index = 0;
+			*axis_index = _facing_axis_forward;
 		if (result)
 		{
 			if (three_dimensional)
@@ -60,7 +74,7 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 			{
 				*result = *direction;
 				result->k = 0.0f;
-				vector3f_normalize_or_default(result, &axes[0]);
+				vector3f_normalize_or_default(result, &axes[_facing_axis_forward]);
 			}
 		}
 	}
@@ -70,40 +84,42 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 		real direction_dot;
 		real perpendicular_dot;
 
-		for (long component = 0; component < 3; ++component)
-			axes[1].n[component] = -axes[0].n[component];
-		for (long component = 0; component < 3; ++component)
-			axes[3].n[component] = -axes[2].n[component];
+		// Complete the opposite axes and project the aim and current facing.
+		for (long component = 0; component < (long)NUMBEROF(axes[_facing_axis_forward].n); ++component)
+			axes[_facing_axis_backward].n[component] = -axes[_facing_axis_forward].n[component];
+		for (long component = 0; component < (long)NUMBEROF(axes[_facing_axis_forward].n); ++component)
+			axes[_facing_axis_right].n[component] = -axes[_facing_axis_left].n[component];
+
 		if (three_dimensional)
 		{
-			fallback_dot = dot3f(fallback, &axes[0]);
-			direction_dot = dot3f(direction, &axes[0]);
-			perpendicular_dot = dot3f(direction, &axes[2]);
+			fallback_dot = dot3f(fallback, &axes[_facing_axis_forward]);
+			direction_dot = dot3f(direction, &axes[_facing_axis_forward]);
+			perpendicular_dot = dot3f(direction, &axes[_facing_axis_left]);
 		}
 		else
 		{
-			fallback_dot = fallback->i * axes[0].i + fallback->j * axes[0].j;
-			direction_dot = direction->i * axes[0].i + direction->j * axes[0].j;
-			perpendicular_dot = direction->i * axes[2].i + direction->j * axes[2].j;
+			fallback_dot = fallback->i * axes[_facing_axis_forward].i + fallback->j * axes[_facing_axis_forward].j;
+			direction_dot = direction->i * axes[_facing_axis_forward].i + direction->j * axes[_facing_axis_forward].j;
+			perpendicular_dot = direction->i * axes[_facing_axis_left].i + direction->j * axes[_facing_axis_left].j;
 		}
 
 		/* A sideways choice requires nearly perpendicular aim away from the vertical.
 		   The range widens when the current facing is more than 60 degrees from
 		   both forward and backward along the movement axis. */
 		real up_dot = dot3f(g_real_math_up3d, direction);
-		real threshold = 0.3f;
+		real threshold = k_sideways_aim_limit;
 
-		if (fabs(fallback_dot) < 0.5f)
-			threshold = 0.4f;
+		if (fabs(fallback_dot) < k_sideways_facing_limit)
+			threshold = k_hold_sideways_aim_limit;
 
 		bool along = fabs(direction_dot) > threshold;
-		bool vertical = fabs(up_dot) > 0.9f;
+		bool vertical = fabs(up_dot) > k_vertical_aim_threshold;
 		long index;
 
 		if (along || vertical)
-			index = direction_dot >= 0.0f ? 0 : 1;
+			index = direction_dot >= 0.0f ? _facing_axis_forward : _facing_axis_backward;
 		else
-			index = perpendicular_dot >= 0.0f ? 2 : 3;
+			index = perpendicular_dot >= 0.0f ? _facing_axis_left : _facing_axis_right;
 
 		if (axis_index)
 			*axis_index = (short)index;

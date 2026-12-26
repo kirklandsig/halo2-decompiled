@@ -6,11 +6,11 @@
 union point3f;
 
 void __fastcall sound_adjust_local_player_spatialization(
-	long object_index, char *audible, long *local_player_index);
+	long object_index, char *spatialization, long *local_player_index);
 
 /* Bit 2 on the sound tag preserves the requested spatial mode and leaves local_player_index untouched. */
 char __fastcall sound_get_object_spatialization_mode(
-	long tag_index, char audible, long object_index, long *local_player_index);
+	long tag_index, char spatialization, long object_index, long *local_player_index);
 
 /* An active local camera exactly on the radius is close enough to hear the sound. */
 bool __fastcall sound_has_listener_in_range(point3f const *point, real radius);

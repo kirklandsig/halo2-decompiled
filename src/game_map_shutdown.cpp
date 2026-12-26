@@ -13,14 +13,6 @@
 #include "structure_location.h"
 #include "texture_cache_bitmaps.h"
 
-enum
-{
-	_main_map_no_heap = 0,
-	_main_map_caches_active = 2,
-	_main_map_unload_state_4 = 4,
-	_main_map_texture_cache_only = 5
-};
-
 // A restart keeps the simulation views for the next game.
 // @retail 0x18eb80
 void main_unload_current_map(void)

@@ -25,7 +25,7 @@ struct s_view_context_storage
     byte unknown16[2];
     long sky_index;
 
-    /* The fog of the view, as fog_state_compute_for_view fills it in (s_view_fog_state in
+    /* The fog of the view, as fog_state_compute_for_view fills it in (s_fog_state in
        fog_view_state.cpp). Saved frames keep these 0x120 bytes too. Intensities and opacities go from 0 to 1.
        The sheets are the drifting fog that fog_sheets.cpp draws. The planar fog lies behind a plane, and
        planar_fog_blend is how deep the viewer is in it. sky_fog_opacity is how much of the sky the fog hides.

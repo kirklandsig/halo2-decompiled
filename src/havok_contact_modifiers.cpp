@@ -5,6 +5,15 @@
 #include "havok_contact_modifiers.h"
 #include <string.h>
 
+enum
+{
+	k_velocity_bias_operation_bytes = 0x28,
+	k_mass_scale_operation_bytes = 0x88,
+	k_vector4_component_count = 4,
+	k_shuffle_broadcast_y = 0x55,
+	k_shuffle_broadcast_z = 0xaa
+};
+
 void *g_havok_unmodified_contact_table;
 void *g_havok_mass_scaled_contact_table;
 void *g_havok_velocity_bias_contact_table;
@@ -17,16 +26,16 @@ static __forceinline unsigned long modifier_scale_bits(float const &value)
 }
 
 static __forceinline void install_mass_scales(s_havok_contact_modifier_view *contact,
-	unsigned long const &a, unsigned long const &b)
+	unsigned long const &scale_a_bits, unsigned long const &scale_b_bits)
 {
 	// The scales pass through integer words to match the original's code.
-	contact->value.scale_a = *(float const *)&a;
+	contact->value.scale_a = *(float const *)&scale_a_bits;
 	s_havok_constraint_info sizes;
 	sizes.maximum_term_bytes = 0;
 	sizes.term_bytes = 0;
 	sizes.result_count = 0;
-	contact->scale_b = *(float const *)&b;
-	sizes.operation_bytes = 0x88;
+	contact->scale_b = *(float const *)&scale_b_bits;
+	sizes.operation_bytes = k_mass_scale_operation_bytes;
 	contact->owner->add((s_havok_contact_constraint_prefix *)contact, &sizes);
 	contact->table = g_havok_mass_scaled_contact_table;
 }
@@ -38,18 +47,19 @@ void __cdecl havok_contact_set_mass_scales(void *manager, hkEntity *first, hkEnt
 	s_havok_contact_modifier_view *contact = (s_havok_contact_modifier_view *)((unsigned char *)manager + 0x10);
 	if (contact->table == g_havok_unmodified_contact_table)
 	{
-		unsigned long a, b;
+		unsigned long scale_a_bits;
+		unsigned long scale_b_bits;
 		if (first == contact->body_a)
 		{
-			a = modifier_scale_bits(scale_first);
-			b = modifier_scale_bits(scale_second);
+			scale_a_bits = modifier_scale_bits(scale_first);
+			scale_b_bits = modifier_scale_bits(scale_second);
 		}
 		else
 		{
-			b = modifier_scale_bits(scale_first);
-			a = modifier_scale_bits(scale_second);
+			scale_b_bits = modifier_scale_bits(scale_first);
+			scale_a_bits = modifier_scale_bits(scale_second);
 		}
-		install_mass_scales(contact, a, b);
+		install_mass_scales(contact, scale_a_bits, scale_b_bits);
 	}
 }
 
@@ -65,7 +75,10 @@ void __cdecl havok_contact_set_velocity(void *manager, void *body, void const *v
 {
 	s_havok_contact_modifier_view *contact = (s_havok_contact_modifier_view *)((unsigned char *)manager + 0x10);
 	float sign = 1.0f;
-	if (contact->body_a == body) sign = -1.0f;
+	if (contact->body_a == body)
+	{
+		sign = -1.0f;
+	}
 	if (contact->table == g_havok_unmodified_contact_table)
 	{
 		contact->value.velocity = velocity;
@@ -74,7 +87,7 @@ void __cdecl havok_contact_set_velocity(void *manager, void *body, void const *v
 		sizes.maximum_term_bytes = 0;
 		sizes.term_bytes = 0;
 		sizes.result_count = 0;
-		sizes.operation_bytes = 0x28;
+		sizes.operation_bytes = k_velocity_bias_operation_bytes;
 		contact->owner->add((s_havok_contact_constraint_prefix *)contact, &sizes);
 		contact->table = g_havok_velocity_bias_contact_table;
 	}
@@ -86,20 +99,31 @@ void __cdecl havok_contact_set_velocity(void *manager, void *body, void const *v
 void __cdecl havok_contact_apply_velocity_bias(void *, s_havok_contact_velocity_bias *record)
 {
 	s_havok_contact_solver_row *terms = record->terms;
-	__m128 velocity, first, second;
-	for (int i = 0; i < 4; ++i) velocity.m128_f32[i] = record->velocity[i];
-	for (int i = 0; i < 4; ++i) first.m128_f32[i] = terms[0].linear[i];
-	for (int i = 0; i < 4; ++i) second.m128_f32[i] = terms[1].linear[i];
-	__m128 a = _mm_mul_ps(first, velocity);
-	__m128 ay = _mm_shuffle_ps(a, a, 0x55);
-	__m128 az = _mm_shuffle_ps(a, a, 0xaa);
+	__m128 velocity;
+	__m128 first_row_linear;
+	__m128 second_row_linear;
+	for (int i = 0; i < k_vector4_component_count; ++i)
+	{
+		velocity.m128_f32[i] = record->velocity[i];
+	}
+	for (int i = 0; i < k_vector4_component_count; ++i)
+	{
+		first_row_linear.m128_f32[i] = terms[0].linear[i];
+	}
+	for (int i = 0; i < k_vector4_component_count; ++i)
+	{
+		second_row_linear.m128_f32[i] = terms[1].linear[i];
+	}
+	__m128 first_product = _mm_mul_ps(first_row_linear, velocity);
+	__m128 first_product_y = _mm_shuffle_ps(first_product, first_product, k_shuffle_broadcast_y);
+	__m128 first_product_z = _mm_shuffle_ps(first_product, first_product, k_shuffle_broadcast_z);
 	float first_bias;
-	_mm_store_ss(&first_bias, _mm_add_ss(az, _mm_add_ss(ay, a)));
-	__m128 b = _mm_mul_ps(second, velocity);
-	__m128 by = _mm_shuffle_ps(b, b, 0x55);
-	__m128 bz = _mm_shuffle_ps(b, b, 0xaa);
+	_mm_store_ss(&first_bias, _mm_add_ss(first_product_z, _mm_add_ss(first_product_y, first_product)));
+	__m128 second_product = _mm_mul_ps(second_row_linear, velocity);
+	__m128 second_product_y = _mm_shuffle_ps(second_product, second_product, k_shuffle_broadcast_y);
+	__m128 second_product_z = _mm_shuffle_ps(second_product, second_product, k_shuffle_broadcast_z);
 	float second_bias;
-	_mm_store_ss(&second_bias, _mm_add_ss(bz, _mm_add_ss(by, b)));
+	_mm_store_ss(&second_bias, _mm_add_ss(second_product_z, _mm_add_ss(second_product_y, second_product)));
 	terms[0].linear[3] += first_bias;
 	terms[1].linear[3] += second_bias;
 }

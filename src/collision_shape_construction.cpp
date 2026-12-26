@@ -6,23 +6,36 @@
 
 #include "base_definitions.h"
 #include "matrix_transform.h"
-#include "normalize3d.h"
 #include "real_math_types.h"
-#include <math.h>
 #include "vector_products.h"
 #include "vector_magnitudes.h"
 #include "collision_shape_construction.h"
 #include "vector_dominant_axis.h"
 #include "ctf_assault.h"
-
+#include "structure_geometry.h"
 #include "collision_shape_tests.h"
 
-/* Leaves out one axis of a point; side is 1 when the plane's normal points along the positive axis. */
+enum
+{
+	_axis_x = 0,
+	_axis_y,
+	_axis_z
+};
+
+enum
+{
+	k_edge_strip_corner_count = 4
+};
+
+#define k_bsp_plane_flipped_bit 15
+#define k_real_epsilon 0.0001f
+
+// Dropping the dominant axis gives the largest projection. The side keeps the winding consistent.
 PRIVATE inline void collision_project_prism_vertex(point3f const *point, short axis,
 	byte side, point2f *out)
 {
-	real x = point->n[g_projection_axis_order_table[axis * 2 + side][0]];
-	real y = point->n[g_projection_axis_order_table[axis * 2 + side][1]];
+	real x = point->n[g_projection_axis_order_table[axis * (long)k_prism_projection_side_count + side][0]];
+	real y = point->n[g_projection_axis_order_table[axis * (long)k_prism_projection_side_count + side][1]];
 	out->x = x;
 	out->y = y;
 }
@@ -35,7 +48,7 @@ PRIVATE __forceinline void collision_store_projected_face(real thickness, short 
 	byte breakable_index, short material_index, s_collision_shape_collection *collection)
 {
 	point3f const *const *local_points = &points;
-	if (collection->prism_count < 256)
+	if (collection->prism_count < k_maximum_collision_shapes)
 	{
 		s_prism_shape *prism = &collection->prisms[collection->prism_count++];
 		prism->header.object_index = object_index;
@@ -56,11 +69,11 @@ PRIVATE __forceinline void collision_store_projected_face(real thickness, short 
 		if (height > 0.f && plane->k < 0.f)
 		{
 			prism->plane.d -= prism->plane.k * height;
-			if (prism->axis != 2)
+			if (prism->axis != _axis_z)
 			{
-				short axis = g_projection_axis_order_table[prism->axis * 2 + prism->side][1] == 2;
+				short z_coordinate_index = g_projection_axis_order_table[prism->axis * (long)k_prism_projection_side_count + prism->side][1] == _axis_z;
 				for (short i = 0; i < prism->point_count; ++i)
-					((real *)&prism->points[i])[axis] -= height;
+					((real *)&prism->points[i])[z_coordinate_index] -= height;
 			}
 		}
 	}
@@ -76,26 +89,13 @@ void collision_add_polygon_prism(real thickness, short count, point3f const *poi
 		surface_index, surface_flags, breakable_index, material_index, collection);
 }
 
-/* an edge as a cylinder: a start, the way to the end, and a radius */
-struct s_collision_edge_cylinder
-{
-	long object_index;
-	long bsp_key;
-	long surface_index;
-	byte surface_flags;
-	byte breakable_index;
-	short material_index;
-	point3f origin;
-	vector3f axis_vector;
-	real radius;
-};
-
-/* The same as collision_store_projected_face, with the plane given as four numbers. */
-PRIVATE __forceinline void collision_add_edge_prism(real thickness, short count, point3f const *points, real normal_i, real normal_j, real normal_k, real plane_distance,
+// Edge strips supply the plane as four scalars. Keep the separate stores for the original compiler.
+PRIVATE __forceinline void collision_add_edge_prism(real thickness, short count, point3f const *points,
+	real normal_i, real normal_j, real normal_k, real plane_distance,
 	real height, long object_index, long bsp_key, long surface_index, byte surface_flags,
 	byte breakable_index, short material_index, s_collision_shape_collection *collection)
 {
-	if (collection->prism_count < 256)
+	if (collection->prism_count < k_maximum_collision_shapes)
 	{
 		s_prism_shape *prism = &collection->prisms[collection->prism_count++];
 		prism->header.object_index = object_index;
@@ -120,17 +120,17 @@ PRIVATE __forceinline void collision_add_edge_prism(real thickness, short count,
 		if (height > 0.f && normal_k < 0.f)
 		{
 			prism->plane.d -= prism->plane.k * height;
-			if (prism->axis != 2)
+			if (prism->axis != _axis_z)
 			{
-				short axis = g_projection_axis_order_table[prism->axis * 2 + prism->side][1] == 2;
+				short z_coordinate_index = g_projection_axis_order_table[prism->axis * (long)k_prism_projection_side_count + prism->side][1] == _axis_z;
 				for (short i = 0; i < prism->point_count; ++i)
-					((real *)&prism->points[i])[axis] -= height;
+					((real *)&prism->points[i])[z_coordinate_index] -= height;
 			}
 		}
 	}
 }
 
-/* the direction turned to the left by a quarter turn in the horizontal plane; not normalized */
+// Turn left in the horizontal plane. A vertical edge gives a zero vector.
 PRIVATE __forceinline void collision_edge_horizontal_normal(vector3f const *direction, vector2f *perpendicular)
 {
 	perpendicular->i = -direction->j;
@@ -141,43 +141,47 @@ PRIVATE __forceinline void collision_edge_horizontal_normal(vector3f const *dire
    the upright strip between the two. A vertical edge has no such strip. */
 // @retail 0x244de0
 void collision_add_extruded_edge(point3f const *start, vector3f const *edge_vector, real height,
-	real edge_radius, long owner_object_index, long bsp_position, long surface_index, byte surface_flags,
+	real edge_radius, long owner_object_index, long bsp_key, long surface_index, byte surface_flags,
 	byte breakable_index, short material_index, s_collision_shape_collection *collection)
 {
-	if (collection->cylinder_count < 256)
+	if (collection->cylinder_count < k_maximum_collision_shapes)
 	{
-		s_collision_edge_cylinder *cylinder = &((s_collision_edge_cylinder *)((byte *)collection + 0x2008))[collection->cylinder_count++];
-		cylinder->object_index = owner_object_index;
-		cylinder->bsp_key = bsp_position;
-		cylinder->surface_index = surface_index;
-		cylinder->surface_flags = surface_flags;
-		cylinder->breakable_index = breakable_index;
-		cylinder->material_index = material_index;
+		s_cylinder_shape *cylinder = &collection->cylinders[collection->cylinder_count++];
+		cylinder->header.object_index = owner_object_index;
+		cylinder->header.bsp_key = bsp_key;
+		cylinder->header.surface_index = surface_index;
+		cylinder->header.surface_flags = surface_flags;
+		cylinder->header.breakable_index = breakable_index;
+		cylinder->header.material_index = material_index;
 		cylinder->origin = *start;
-		cylinder->axis_vector = *edge_vector;
+		cylinder->vector = *edge_vector;
 		cylinder->radius = edge_radius;
 	}
+
+	// The lower copy tests the upper end of the moving capsule.
 	if (height > 0.f)
 	{
-		if (collection->cylinder_count < 256)
+		if (collection->cylinder_count < k_maximum_collision_shapes)
 		{
-			s_collision_edge_cylinder *cylinder = &((s_collision_edge_cylinder *)((byte *)collection + 0x2008))[collection->cylinder_count++];
-			cylinder->object_index = owner_object_index;
-			cylinder->bsp_key = bsp_position;
-			cylinder->surface_index = surface_index;
-			cylinder->surface_flags = surface_flags;
-			cylinder->breakable_index = breakable_index;
-			cylinder->material_index = material_index;
+			s_cylinder_shape *cylinder = &collection->cylinders[collection->cylinder_count++];
+			cylinder->header.object_index = owner_object_index;
+			cylinder->header.bsp_key = bsp_key;
+			cylinder->header.surface_index = surface_index;
+			cylinder->header.surface_flags = surface_flags;
+			cylinder->header.breakable_index = breakable_index;
+			cylinder->header.material_index = material_index;
 			real_point3d_set(&cylinder->origin, start->x, start->y, start->z - height);
-			cylinder->axis_vector = *edge_vector;
+			cylinder->vector = *edge_vector;
 			cylinder->radius = edge_radius;
 		}
+
+		// Sweep the edge down to cover contacts between the two ends.
 		vector2f side_normal;
 		collision_edge_horizontal_normal(edge_vector, &side_normal);
 		if (normalize2d_fast(&side_normal) != 0.f)
 		{
 			real plane_distance = start->y * side_normal.j + start->x * side_normal.i;
-			point3f corners[4];
+			point3f corners[k_edge_strip_corner_count];
 			corners[0] = *start;
 			corners[1].x = start->x + edge_vector->i;
 			corners[1].y = start->y + edge_vector->j;
@@ -186,31 +190,27 @@ void collision_add_extruded_edge(point3f const *start, vector3f const *edge_vect
 			corners[2].z -= height;
 			corners[3] = *start;
 			corners[3].z -= height;
-			collision_add_edge_prism(edge_radius, 4, corners, side_normal.i, side_normal.j, 0.f, plane_distance, 0.f, owner_object_index, bsp_position, surface_index, surface_flags, breakable_index, material_index, collection);
+			collision_add_edge_prism(edge_radius, k_edge_strip_corner_count, corners,
+				side_normal.i, side_normal.j, 0.f, plane_distance, 0.f, owner_object_index, bsp_key,
+				surface_index, surface_flags, breakable_index, material_index, collection);
+
+			// Reverse the winding and the plane so the strip also blocks travel from the other side.
 			point3f swapped_corner = corners[1];
 			corners[1] = corners[3];
 			corners[3] = swapped_corner;
-			collision_add_edge_prism(edge_radius, 4, corners, 0.f - side_normal.i, 0.f - side_normal.j, 0.f, 0.f - plane_distance, 0.f, owner_object_index, bsp_position, surface_index, surface_flags, breakable_index, material_index, collection);
+			collision_add_edge_prism(edge_radius, k_edge_strip_corner_count, corners,
+				0.f - side_normal.i, 0.f - side_normal.j, 0.f, 0.f - plane_distance, 0.f, owner_object_index,
+				bsp_key, surface_index, surface_flags, breakable_index, material_index, collection);
 		}
 	}
 }
 
-/* A surface of the BSP. In plane_index the bit 0x8000 tells that the surface faces against its plane. */
-struct s_collision_bsp_face
-{
-	short plane_index;
-	short first_edge_index;
-	byte flags;
-	byte breakable_index;
-	short material_index;
-};
-
-/* an edge: its two ends and the surfaces on its two sides */
+// Each face follows its own chain of edges around its boundary.
 struct s_collision_bsp_edge
 {
 	word tail_vertex_index;
 	word head_vertex_index;
-	byte field_04[4];
+	word next_edge_indices[2];
 	short forward_surface_index;
 	short reverse_surface_index;
 };
@@ -219,144 +219,144 @@ struct s_collision_bsp_vertex
 {
 	point3f point;
 	word first_edge_index;
-	word field_0e;
+	word pad_0e;
 };
 
 struct s_collision_bsp_geometry
 {
-	byte field_00[0xc];
+	byte unknown00[8];
+	long plane_count;
 	plane3f *planes;
-	byte field_10[0x1c];
-	s_collision_bsp_face *surfaces;
-	long field_30;
+	byte unknown10[0x18];
+	long surface_count;
+	s_collision_bsp_surface_view *surfaces;
+	long edge_count;
 	s_collision_bsp_edge *edges;
-	long field_38;
+	long vertex_count;
 	s_collision_bsp_vertex *vertices;
 };
 
-PRIVATE inline point3f *collision_transform_vertex(transform4x3f const *matrix,
-	point3f const *point, point3f *out)
-{
-	real x = point->x;
-	real y = point->y;
-	real z = point->z;
-	if (matrix->scale != 1.f)
-	{
-		x = matrix->scale * x;
-		y = matrix->scale * y;
-		z = matrix->scale * z;
-	}
-	out->x = matrix->up.i * z + matrix->left.i * y + matrix->forward.i * x + matrix->position.x;
-	out->y = matrix->up.j * z + matrix->left.j * y + matrix->forward.j * x + matrix->position.y;
-	out->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
-	return out;
-}
+CHECK_SIZE(s_collision_bsp_edge, 0xc);
+CHECK_OFFSET(s_collision_bsp_edge, forward_surface_index, 8);
+CHECK_SIZE(s_collision_bsp_vertex, 0x10);
+CHECK_SIZE(s_collision_bsp_geometry, 0x40);
+CHECK_OFFSET(s_collision_bsp_geometry, planes, 0xc);
+CHECK_OFFSET(s_collision_bsp_geometry, surfaces, 0x2c);
+CHECK_OFFSET(s_collision_bsp_geometry, edges, 0x34);
+CHECK_OFFSET(s_collision_bsp_geometry, vertices, 0x3c);
 
 // Adds a vertex of the BSP as a sphere or, with a height, as an upright capsule that reaches down from it.
 // matrix places the BSP in the world, or is null if it is there already. The surface properties are those of
 // the first edge's forward surface. object_index is the object and bsp_key the packed key of the BSP.
 // @retail 0x245400
-void collision_bsp_build_vertex_capsule(s_collision_bsp_geometry const *source, long index,
+void collision_bsp_build_vertex_capsule(s_collision_bsp_geometry const *source, long vertex_index,
 	transform4x3f const *matrix, real height, real radius, long object_index,
 	long bsp_key, s_line_list *list)
 {
-	s_collision_bsp_vertex const *vertex = &source->vertices[index];
+	s_collision_bsp_vertex const *vertex = &source->vertices[vertex_index];
 	s_collision_bsp_edge const *edge = &source->edges[vertex->first_edge_index];
-	s_collision_bsp_face const *face = &source->surfaces[edge->forward_surface_index];
+	s_collision_bsp_surface_view const *face = &source->surfaces[edge->forward_surface_index];
 	point3f transformed;
 	point3f const *point = matrix ?
-		collision_transform_vertex(matrix, &vertex->point, &transformed) : &vertex->point;
+		matrix_transform_point(matrix, &vertex->point, &transformed) : &vertex->point;
 	collision_add_vertical_capsule(height, radius, list, object_index, bsp_key, edge->forward_surface_index,
 		face->flags, face->breakable_index, point, face->material_index);
 }
 
-// Skips edges between faces with identical oriented plane indices.
-// For distinct planes, the triple product rejects concave corners with a tolerance of 0.0001.
-// The edge uses the forward surface's properties and the same world transform as a vertex.
+// Expand exposed edges using the forward face's material. Flat joins and concave folds need no extra shape.
 // @retail 0x245540
 void collision_bsp_add_edge(s_collision_bsp_geometry const *source, long edge_index,
 	transform4x3f const *matrix, real height, real radius,
-	long object_index, long bsp_position, s_collision_shape_collection *collection)
+	long object_index, long bsp_key, s_collision_shape_collection *collection)
 {
 	s_collision_bsp_edge const *edge = &source->edges[edge_index];
-	s_collision_bsp_face const *surfaces = source->surfaces;
-	s_collision_bsp_face const *reverse_face = &surfaces[edge->reverse_surface_index];
-	short reverse_plane_index = reverse_face->plane_index;
-	long first_surface_index = edge->forward_surface_index;
-	s_collision_bsp_face const *forward_face = &surfaces[first_surface_index];
-	short forward_plane_index = forward_face->plane_index;
-	if (forward_plane_index != reverse_plane_index)
+	s_collision_bsp_surface_view const *surfaces = source->surfaces;
+	s_collision_bsp_surface_view const *reverse_face = &surfaces[edge->reverse_surface_index];
+	short reverse_plane_key = reverse_face->plane_index;
+	long forward_surface_index = edge->forward_surface_index;
+	s_collision_bsp_surface_view const *forward_face = &surfaces[forward_surface_index];
+	short forward_plane_key = forward_face->plane_index;
+	if (forward_plane_key != reverse_plane_key)
 	{
+		// The high bit reverses a face without changing which plane it uses.
 		s_collision_bsp_vertex const *vertices = source->vertices;
 		s_collision_bsp_vertex const *tail_vertex = &vertices[edge->tail_vertex_index];
 		point3f const *start = &tail_vertex->point;
 		point3f const *end = &vertices[edge->head_vertex_index].point;
-		long first_plane_reference = forward_plane_index;
-		long idx0 = first_plane_reference & 0x7fff;
-		long second_plane_reference = reverse_face->plane_index;
-		long idx1 = second_plane_reference & 0x7fff;
+		long forward_plane_reference = forward_plane_key;
+		long forward_plane_index = forward_plane_reference & k_bsp3d_plane_index_mask;
+		long reverse_plane_reference = reverse_face->plane_index;
+		long reverse_plane_index = reverse_plane_reference & k_bsp3d_plane_index_mask;
 		plane3f const *plane_table = source->planes;
-		plane3f const *first_plane = &plane_table[idx0];
-		plane3f const *second_plane = &plane_table[idx1];
-		bool first_is_flipped = ((dword)first_plane_reference >> 15) & 1;
-		bool second_is_flipped = ((dword)second_plane_reference >> 15) & 1;
+		plane3f const *forward_plane = &plane_table[forward_plane_index];
+		plane3f const *reverse_plane = &plane_table[reverse_plane_index];
+		bool forward_is_flipped = ((dword)forward_plane_reference >> k_bsp_plane_flipped_bit) & 1;
+		bool reverse_is_flipped = ((dword)reverse_plane_reference >> k_bsp_plane_flipped_bit) & 1;
 		vector3f edge_vector;
 		vector3d_from_points3d(&tail_vertex->point, end, &edge_vector);
-		if (idx0 != idx1)
+
+		// Reversing just one face swaps the sign of the convexity test.
+		if (forward_plane_index != reverse_plane_index)
 		{
-			if (!((first_is_flipped == second_is_flipped && triple_product3f(&first_plane->n, &second_plane->n, &edge_vector) > -0.0001f) ||
-			      (first_is_flipped != second_is_flipped && triple_product3f(&first_plane->n, &second_plane->n, &edge_vector) < 0.0001f)))
+			if (!((forward_is_flipped == reverse_is_flipped &&
+					triple_product3f(&forward_plane->n, &reverse_plane->n, &edge_vector) > -k_real_epsilon) ||
+				(forward_is_flipped != reverse_is_flipped &&
+					triple_product3f(&forward_plane->n, &reverse_plane->n, &edge_vector) < k_real_epsilon)))
 				return;
 		}
+
+		// Rotate and scale the edge into world space. Preserve the order of the sums on each axis.
 		point3f transformed_start;
 		if (matrix)
 		{
-			real vx = edge_vector.i;
-			real vy = edge_vector.j;
-			real vz = edge_vector.k;
+			real edge_x = edge_vector.i;
+			real edge_y = edge_vector.j;
+			real edge_z = edge_vector.k;
 			if (matrix->scale != 1.f)
 			{
-				vx = matrix->scale * vx;
-				vy = matrix->scale * vy;
-				vz = matrix->scale * vz;
+				edge_x = matrix->scale * edge_x;
+				edge_y = matrix->scale * edge_y;
+				edge_z = matrix->scale * edge_z;
 			}
-			real ui = matrix->up.i * vz;
-			real li = matrix->left.i * vy;
-			real fi = matrix->forward.i * vx;
-			edge_vector.i = (fi + li) + ui;
-			real uj = matrix->up.j * vz;
-			real lj = matrix->left.j * vy;
-			real fj = matrix->forward.j * vx;
-			edge_vector.j = (uj + fj) + lj;
-			real uk = matrix->up.k * vz;
-			real lk = matrix->left.k * vy;
-			real fk = matrix->forward.k * vx;
-			edge_vector.k = (fk + lk) + uk;
-			real px = start->x;
-			real py = start->y;
-			real pz = start->z;
+			real up_i = matrix->up.i * edge_z;
+			real left_i = matrix->left.i * edge_y;
+			real forward_i = matrix->forward.i * edge_x;
+			edge_vector.i = (forward_i + left_i) + up_i;
+			real up_j = matrix->up.j * edge_z;
+			real left_j = matrix->left.j * edge_y;
+			real forward_j = matrix->forward.j * edge_x;
+			edge_vector.j = (up_j + forward_j) + left_j;
+			real up_k = matrix->up.k * edge_z;
+			real left_k = matrix->left.k * edge_y;
+			real forward_k = matrix->forward.k * edge_x;
+			edge_vector.k = (forward_k + left_k) + up_k;
+
+			// Only the starting point also takes the translation.
+			real start_x = start->x;
+			real start_y = start->y;
+			real start_z = start->z;
 			if (matrix->scale != 1.f)
 			{
-				px = matrix->scale * px;
-				py = matrix->scale * py;
-				pz = matrix->scale * pz;
+				start_x = matrix->scale * start_x;
+				start_y = matrix->scale * start_y;
+				start_z = matrix->scale * start_z;
 			}
-			real rx = matrix->forward.i * px;
-			rx += matrix->up.i * pz;
-			rx += matrix->left.i * py;
-			transformed_start.x = rx + matrix->position.x;
-			real ry = matrix->forward.j * px;
-			ry += matrix->up.j * pz;
-			ry += matrix->left.j * py;
-			transformed_start.y = ry + matrix->position.y;
-			real rz = matrix->forward.k * px;
-			rz += matrix->up.k * pz;
-			rz += matrix->left.k * py;
-			transformed_start.z = rz + matrix->position.z;
+			real rotated_x = matrix->forward.i * start_x;
+			rotated_x += matrix->up.i * start_z;
+			rotated_x += matrix->left.i * start_y;
+			transformed_start.x = rotated_x + matrix->position.x;
+			real rotated_y = matrix->forward.j * start_x;
+			rotated_y += matrix->up.j * start_z;
+			rotated_y += matrix->left.j * start_y;
+			transformed_start.y = rotated_y + matrix->position.y;
+			real rotated_z = matrix->forward.k * start_x;
+			rotated_z += matrix->up.k * start_z;
+			rotated_z += matrix->left.k * start_y;
+			transformed_start.z = rotated_z + matrix->position.z;
 			start = &transformed_start;
 		}
-		collision_add_extruded_edge(start, &edge_vector, height, radius, object_index, bsp_position, first_surface_index,
-			forward_face->flags, forward_face->breakable_index,
-			forward_face->material_index, collection);
+
+		collision_add_extruded_edge(start, &edge_vector, height, radius, object_index, bsp_key, forward_surface_index,
+			forward_face->flags, forward_face->breakable_index, forward_face->material_index, collection);
 	}
 }

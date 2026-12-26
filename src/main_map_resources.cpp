@@ -30,27 +30,23 @@ enum
 	_main_map_caches_closed = 3,
 	_main_map_texture_cache_only = 5,
 
-	k_map_path_length = 0x104,
 	k_game_memory_stage_callback_count = 8,
 	k_texture_cache_initial_frame_index = 4,
 
-	_game_state_campaign = 1,
-	_game_loop_state_main_menu = 3,
 	_simulation_distributed_client = 4,
 	_simulation_distributed_authority = 5,
 
 	_game_memory_stage_none = 0,
-	_game_memory_stage_default = 1,
+	_game_memory_stage_shared = 1,
 
-	_session_state_in_game = 3,
-	_session_state_in_match = 8,
-
-	k_first_session_menu_reason = 2,
-	k_last_session_menu_reason = 6
+	k_main_menu_local_player_count = 1,
+	_menu_open_reason_statistics = 2,
+	_menu_open_reason_match_over = 6
 };
 
-#define _game_memory_stage_campaign_online 2
-#define _game_memory_stage_campaign_offline 4
+/* the stages of game_memory_stage_callbacks.h, which this file does not include */
+#define _game_memory_stage_online_campaign 2
+#define _game_memory_stage_campaign 4
 
 // Tracks the map heap and its caches. The unloaded state keeps a texture cache for the interface.
 long g_main_map_state;
@@ -77,11 +73,11 @@ void main_map_enter_unloaded_state(void)
 	g_main_map_state = _main_map_texture_cache_only;
 }
 
-/* The globals tag has one 0x1c-byte string table per language. */
+// The language selects one table in the variable-length array in the globals tag.
 struct s_main_game_string_table
 {
 	void *references;
-	void *data;
+	void *utf8_text;
 	byte unknown08[0x18 - 8];
 	bool loaded;
 	byte unknown19[3];
@@ -93,7 +89,7 @@ struct s_main_game_string_tables
 	s_main_game_string_table tables[1];
 };
 
-long language_from_console_setting(long value);
+long language_from_console_setting(long console_language);
 void sound_cache_unload_map(void);
 void texture_cache_dispose_from_old_map(void);
 void geometry_cache_dispose_from_old_map(void);
@@ -115,19 +111,8 @@ static inline long current_language()
 	return g_game_language;
 }
 
-static inline void main_game_string_table_unload()
-{
-	s_main_game_string_table *table = &((s_main_game_string_tables *)g_globals_tag)->tables[current_language()];
-
-	if (table->loaded)
-	{
-		table->references = NULL;
-		table->data = NULL;
-		table->loaded = false;
-	}
-}
-
-/* The repeated cleanup and the limits on inlining match the original's code. */
+/* The repeated cleanup and the limits on inlining match the original's code. In particular
+   both paths look up the current language here even though activation uses current_language. */
 #pragma inline_depth(0)
 // A failed load passes false to release the heap before the caches have become active.
 // A full unload first closes the caches and clears references to the scenario and its BSP.
@@ -150,9 +135,11 @@ void main_map_release_memory_stage(bool unload)
 		if (table->loaded)
 		{
 			table->references = NULL;
-			table->data = NULL;
+			table->utf8_text = NULL;
 			table->loaded = false;
 		}
+
+		// The scenario and its structure point into the tag memory we are releasing.
 		animation_cache_deactivate();
 		cache_files_dispose_map();
 		g_loaded_scenario_datum = NONE;
@@ -197,9 +184,11 @@ void main_map_unload_caches(void)
 	if (table->loaded)
 	{
 		table->references = NULL;
-		table->data = NULL;
+		table->utf8_text = NULL;
 		table->loaded = false;
 	}
+
+	// Invalidate outstanding animation requests before another map can use the cache.
 	if (g_animation_cache_initialized && g_animation_cache_active)
 	{
 		physical_memory_flush(g_animation_cache_physical_memory);
@@ -215,37 +204,24 @@ void main_map_unload_caches(void)
 }
 #pragma inline_depth(255)
 
-/* The start options select the memory stage and supply the main menu's opening reason. */
-struct s_game_options
-{
-	long game_type;
-	char simulation_mode;
-	bool has_network_session;
-	byte unknown06[0x1c - 6];
-	char map_path[k_map_path_length];
-	byte unknown120[0x12c - 0x120];
-	bool is_cooperative;
-	byte unknown12d[0x264 - 0x12d];
-	long menu_reason;
-	byte unknown268[0x1118 - 0x268];
-};
-
-// Non-distributed campaigns use stages 2 and 3 online or 4 and 5 offline, with the
-// higher stage in each pair for cooperative play. All other cases use the default stage.
+// Each campaign stage has a cooperative stage immediately after it. Distributed games
+// use the shared stage even in a campaign.
 // @retail 0x18eeb0
 long game_memory_select_stage(s_game_options const *options)
 {
-	long result = _game_memory_stage_default;
+	long result = _game_memory_stage_shared;
 
-	if (options && options->game_type == _game_state_campaign && !(options->simulation_mode >= _simulation_distributed_client && options->simulation_mode <= _simulation_distributed_authority))
+	if (options && options->game_type == _game_state_campaign &&
+		!(options->simulation_mode >= _simulation_distributed_client &&
+		options->simulation_mode <= _simulation_distributed_authority))
 	{
 		if (online_logon_connected())
 		{
-			result = (options->is_cooperative != 0) + _game_memory_stage_campaign_online;
+			result = (options->is_cooperative != 0) + _game_memory_stage_online_campaign;
 		}
 		else
 		{
-			result = (options->is_cooperative != 0) + _game_memory_stage_campaign_offline;
+			result = (options->is_cooperative != 0) + _game_memory_stage_campaign;
 		}
 	}
 	return result;
@@ -271,9 +247,10 @@ void game_memory_switch_stage(s_game_options const *options)
 	{
 		long i;
 
+		// The outgoing subsystems still need their heap during disposal.
 		if (g_game_memory_stage > _game_memory_stage_none)
 		{
-			for (i = 0; i < sizeof(g_game_memory_stage_callback_table) / sizeof(g_game_memory_stage_callback_table[0]); i++)
+			for (i = 0; i < NUMBEROF(g_game_memory_stage_callback_table); i++)
 			{
 				if (g_game_memory_stage_callback_table[i].dispose)
 				{
@@ -282,9 +259,11 @@ void game_memory_switch_stage(s_game_options const *options)
 			}
 			g_physical_memory_stages.heap_depth--;
 		}
+
+		// Give the new subsystems a common heap before the first allocation.
 		physical_memory_begin_nested_heap();
 		g_game_memory_stage = stage;
-		for (i = 0; i < sizeof(g_game_memory_stage_callback_table) / sizeof(g_game_memory_stage_callback_table[0]); i++)
+		for (i = 0; i < NUMBEROF(g_game_memory_stage_callback_table); i++)
 		{
 			if (g_game_memory_stage_callback_table[i].initialize)
 			{
@@ -294,15 +273,13 @@ void game_memory_switch_stage(s_game_options const *options)
 	}
 }
 
-
-struct s_session_options;
 void game_options_set_defaults(s_game_options *options);
-void __stdcall session_options_add_local_players(long count, s_session_options *options);
-void __stdcall window_manager_open_initial_screen(long value);
+void __stdcall session_options_add_local_players(long count, s_game_options *options);
+void __stdcall window_manager_open_initial_screen(long reason);
 void main_request_map_change(s_game_options const *options);
 
 #pragma inline_depth(0)
-// The menu map starts with one local player. If the map is already running,
+// The menu map starts with one local player. If the menu is already running,
 // the window manager opens the requested screen immediately.
 // @retail 0x18f1c0
 void __stdcall main_menu_request(long reason)
@@ -312,10 +289,11 @@ void __stdcall main_menu_request(long reason)
 	{
 		game_options_set_defaults(&options);
 		options.game_type = _game_loop_state_main_menu;
+		// With inlining disabled here the path copy has to stay in the caller.
 		strncpy(options.map_path, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options.map_path));
 		options.map_path[sizeof(options.map_path) - 1] = 0;
 		options.menu_reason = reason;
-		session_options_add_local_players(1, (s_session_options *)&options);
+		session_options_add_local_players(k_main_menu_local_player_count, &options);
 		main_request_map_change(&options);
 	}
 	else
@@ -346,15 +324,18 @@ void main_request_map_change(s_game_options const *options)
 	g_main_map_change_pending = true;
 	g_main_map_change_request_time = GetTickCount();
 
-	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == _session_state_in_game || g_session_lifecycle_state.state == _session_state_in_match))
+	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == _session_manager_state_in_game ||
+		g_session_lifecycle_state.state == _session_manager_state_in_match))
 	{
 		if (options)
 		{
-			if (options->has_network_session)
+			if (options->network_session_kind)
 			{
 				return;
 			}
-			if (options->game_type == _game_loop_state_main_menu && options->menu_reason >= k_first_session_menu_reason && options->menu_reason <= k_last_session_menu_reason)
+			if (options->game_type == _game_loop_state_main_menu &&
+				options->menu_reason >= _menu_open_reason_statistics &&
+				options->menu_reason <= _menu_open_reason_match_over)
 			{
 				return;
 			}
@@ -362,11 +343,6 @@ void main_request_map_change(s_game_options const *options)
 		network_session_manager_reset();
 	}
 }
-
-struct s_session_options;
-void game_options_set_defaults(s_game_options *options);
-void __stdcall session_options_add_local_players(long count, s_session_options *options);
-void __stdcall window_manager_open_initial_screen(long value);
 
 // Map failure recovery uses these options to enter the main menu with one local player.
 // @retail 0x18f170
@@ -376,7 +352,7 @@ void main_menu_build_game_options(s_game_options *options, long reason)
 	options->game_type = _game_loop_state_main_menu;
 	string_copy_bounded(options->map_path, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options->map_path));
 	options->menu_reason = reason;
-	session_options_add_local_players(1, (s_session_options *)options);
+	session_options_add_local_players(k_main_menu_local_player_count, options);
 }
 
 struct s_string_table;
@@ -413,4 +389,3 @@ void main_map_activate_caches(bool keep, char const *map_name)
 	g_main_map_state = _main_map_caches_active;
 	string_copy_bounded(g_main_active_map_path, map_name, sizeof(g_main_active_map_path));
 }
-

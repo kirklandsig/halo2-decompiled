@@ -7,6 +7,12 @@
 #include "havok_referenced_objects.h"
 #include "havok_motion_deactivator.h"
 
+enum e_havok_deactivator_kind
+{
+	_havok_deactivator_kind_shared = 1,
+	_havok_deactivator_kind_motion = 2
+};
+
 c_havok_shared_deactivator g_havok_shared_deactivator;
 
 class hkEntity;
@@ -34,22 +40,22 @@ struct s_havok_body_deactivator_slot
 class c_havok_entity_deactivator_view : public s_havok_body_deactivator_slot
 {
 public:
-	void update(long value);
+	void update(long deactivator_kind);
 };
 
-// A matching deactivator stays in place. Kind 1 uses the shared object, and kind 2 creates
-// a motion deactivator for this entity. Other values leave the selection unchanged.
+// Selects the entity's deactivator by kind, keeping the existing one if its kind already matches.
+// Other values leave the selection unchanged.
 // @retail 0x311690
-void c_havok_entity_deactivator_view::update(long value)
+void c_havok_entity_deactivator_view::update(long deactivator_kind)
 {
-	c_havok_deactivator_type *kind = (c_havok_deactivator_type *)deactivator;
-	if (kind && kind->kind() == value)
+	c_havok_deactivator_type *current_deactivator = (c_havok_deactivator_type *)deactivator;
+	if (current_deactivator && current_deactivator->kind() == deactivator_kind)
 	{
 		return;
 	}
-	switch (value)
+	switch (deactivator_kind)
 	{
-	case 1:
+	case _havok_deactivator_kind_shared:
 		g_havok_shared_deactivator.reference_count++;
 		if (deactivator)
 		{
@@ -57,11 +63,11 @@ void c_havok_entity_deactivator_view::update(long value)
 		}
 		deactivator = (c_havok_reference_counted *)&g_havok_shared_deactivator;
 		break;
-	case 2:
+	case _havok_deactivator_kind_motion:
 		{
-			c_havok_motion_deactivator *object = new c_havok_motion_deactivator((hkEntity *)this);
-			havok_body_set_deactivator((c_havok_reference_counted *)object);
-			havok_reference_remove((c_havok_reference_counted *)object);
+			c_havok_motion_deactivator *motion_deactivator = new c_havok_motion_deactivator((hkEntity *)this);
+			havok_body_set_deactivator((c_havok_reference_counted *)motion_deactivator);
+			havok_reference_remove((c_havok_reference_counted *)motion_deactivator);
 		}
 		break;
 	}

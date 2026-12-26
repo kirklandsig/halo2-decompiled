@@ -7,9 +7,25 @@
 #include "base_definitions.h"
 #include "bitstream.h"
 
-/* The five parts that are sent on their own, by update flag: 0 the fields about the teams, 1 the state of the
-   round, 2 whether the game has finished, 3 the number of the round, 4 the round clock in seconds. The fields
-   before team_indices except team_mask have a bit for each team; selectable_teams are among those of
+enum
+{
+	/* The five parts that are sent on their own: the fields about the teams, the state of the round, whether the
+	   game has finished, the number of the round, and its clock in seconds. */
+	_match_teams_bit = 0,
+	_match_round_state_bit,
+	_match_finished_bit,
+	_match_round_number_bit,
+	_match_round_timer_bit,
+	k_match_update_field_count,
+	k_match_update_mask = (1 << k_match_update_field_count) - 1,
+	k_match_update_teams = 1 << _match_teams_bit,
+	k_match_update_round_state = 1 << _match_round_state_bit,
+	k_match_update_game_finished = 1 << _match_finished_bit,
+	k_match_update_round_number = 1 << _match_round_number_bit,
+	k_match_update_round_clock = 1 << _match_round_timer_bit
+};
+
+/* The fields before team_indices except team_mask have a bit for each team; selectable_teams are among those of
    team_mapping0, teams_ever_present among the selectable ones and playing_teams among those ever present.
    team_mask has a bit for each of the nine entries of team_indices that is in use; the others are NONE. */
 struct s_game_engine_globals_update

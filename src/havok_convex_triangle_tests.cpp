@@ -7,6 +7,25 @@
 #include "havok_plane_priority.h"
 #include "havok_segment_closest_points.h"
 
+enum
+{
+	k_segment_endpoint_count = 2,
+	k_triangle_corner_count = 3
+};
+
+enum e_segment_triangle_result
+{
+	_segment_triangle_result_dropped_endpoint = 0,
+	_segment_triangle_result_crossing = 1,
+	_segment_triangle_result_dropped_corner = 2
+};
+
+// Bits of the edge inside-mask, one per edge opposite corners 0, 1 and 2.
+#define k_triangle_edge_opposite_0_flag 1
+#define k_triangle_edge_opposite_1_flag 2
+#define k_triangle_edge_opposite_2_flag 4
+#define k_triangle_all_edges_mask 7
+
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 static __declspec(align(16)) const float g_havok_vector_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
@@ -28,23 +47,23 @@ inline __m128 havok_convex_triangle_cross3(__m128 const &a, __m128 const &b)
 	return _mm_sub_ps(_mm_mul_ps(a_yzx, b_zxy), second);
 }
 
-inline void havok_convex_swap_vectors(__m128 &x, __m128 &y)
+inline void havok_convex_swap_vectors(__m128 &first, __m128 &second)
 {
-	__m128 t = x;
-	x = y;
-	y = t;
+	__m128 saved = first;
+	first = second;
+	second = saved;
 }
 
-inline void havok_triangle_swap_edge_dots(float &x, float &y)
+inline void havok_triangle_swap_edge_dots(float &first, float &second)
 {
-	float t = x;
-	x = y;
-	y = t;
+	float saved = first;
+	first = second;
+	second = saved;
 }
 
 struct s_havok_oriented_triangle
 {
-	__m128 vertices[3];
+	__m128 vertices[k_triangle_corner_count];
 	__m128 field_30;
 	__m128 first_source;
 	__m128 second_source;
@@ -53,17 +72,17 @@ struct s_havok_oriented_triangle
 // Each endpoint keeps its source so the search can swap or discard them together.
 struct s_havok_search_segment
 {
-	__m128 ends[2];
+	__m128 ends[k_segment_endpoint_count];
 	char unknown20[0x40 - 0x20];
-	__m128 sources[2];
+	__m128 sources[k_segment_endpoint_count];
 };
 
 // The source points follow their corners when the triangle changes orientation.
 struct s_havok_triangle_with_sources
 {
-	__m128 corners[3];
+	__m128 corners[k_triangle_corner_count];
 	__m128 field_30;
-	__m128 sources[3];
+	__m128 sources[k_triangle_corner_count];
 };
 
 inline __m128 havok_segment_triangle_sum_xyz(__m128 const &v)
@@ -95,7 +114,7 @@ public:
 	};
 
 	int havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient);
-	int havok_convex_reduce_segment_triangle(s_havok_search_segment *segment, s_havok_triangle_with_sources *triangle, int *segment_count, int *facet_total, s_havok_triangle_plane_priority own_plane, long value);
+	int havok_convex_reduce_segment_triangle(s_havok_search_segment *segment, s_havok_triangle_with_sources *triangle, int *segment_count, int *facet_total, s_havok_triangle_plane_priority own_plane, long segment_side);
 };
 
 // Bits 0, 1 and 2 test the edges opposite corners 0, 1 and 2. A mask of 7 means the point projects
@@ -104,41 +123,41 @@ public:
 // @retail 0x303360
 int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient)
 {
-	__m128 a = triangle->vertices[0];
-	__m128 b = triangle->vertices[1];
-	__m128 c = triangle->vertices[2];
-	__m128 cb = _mm_sub_ps(c, b);
-	__m128 ac = _mm_sub_ps(a, c);
-	__m128 ba = _mm_sub_ps(b, a);
-	__m128 n = havok_convex_triangle_cross3(cb, ac);
-	__m128 p = *point;
-	__m128 across_cb = havok_convex_triangle_cross3(_mm_sub_ps(p, b), cb);
-	__m128 across_ac = havok_convex_triangle_cross3(_mm_sub_ps(p, triangle->vertices[2]), ac);
-	__m128 across_ba = havok_convex_triangle_cross3(_mm_sub_ps(p, triangle->vertices[0]), ba);
+	__m128 corner_0 = triangle->vertices[0];
+	__m128 corner_1 = triangle->vertices[1];
+	__m128 corner_2 = triangle->vertices[2];
+	__m128 edge_12 = _mm_sub_ps(corner_2, corner_1);
+	__m128 edge_20 = _mm_sub_ps(corner_0, corner_2);
+	__m128 edge_01 = _mm_sub_ps(corner_1, corner_0);
+	__m128 face_normal = havok_convex_triangle_cross3(edge_12, edge_20);
+	__m128 query_point = *point;
+	__m128 across_edge_12 = havok_convex_triangle_cross3(_mm_sub_ps(query_point, corner_1), edge_12);
+	__m128 across_edge_20 = havok_convex_triangle_cross3(_mm_sub_ps(query_point, triangle->vertices[2]), edge_20);
+	__m128 across_edge_01 = havok_convex_triangle_cross3(_mm_sub_ps(query_point, triangle->vertices[0]), edge_01);
 
 	// Each lane pairs an edge cross product with the triangle normal for a sign test.
-	__m128 low = _mm_shuffle_ps(across_cb, across_ac, 0x44);
-	__m128 last_low = _mm_shuffle_ps(across_ba, across_ba, 0x44);
-	__m128 zs = _mm_shuffle_ps(_mm_shuffle_ps(across_cb, across_ac, 0xee), _mm_shuffle_ps(across_ba, across_ba, 0xee), 0x88);
+	__m128 low = _mm_shuffle_ps(across_edge_12, across_edge_20, 0x44);
+	__m128 last_low = _mm_shuffle_ps(across_edge_01, across_edge_01, 0x44);
+	__m128 zs = _mm_shuffle_ps(_mm_shuffle_ps(across_edge_12, across_edge_20, 0xee), _mm_shuffle_ps(across_edge_01, across_edge_01, 0xee), 0x88);
 	__m128 ys = _mm_shuffle_ps(low, last_low, 0xdd);
 	__m128 xs = _mm_shuffle_ps(low, last_low, 0x88);
 	__m128 dots = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(xs, _mm_shuffle_ps(n, n, 0x00)),
-		_mm_mul_ps(ys, _mm_shuffle_ps(n, n, 0x55))),
-		_mm_mul_ps(zs, _mm_shuffle_ps(n, n, 0xaa)));
+		_mm_mul_ps(xs, _mm_shuffle_ps(face_normal, face_normal, 0x00)),
+		_mm_mul_ps(ys, _mm_shuffle_ps(face_normal, face_normal, 0x55))),
+		_mm_mul_ps(zs, _mm_shuffle_ps(face_normal, face_normal, 0xaa)));
 
-	int inside_mask = _mm_movemask_ps(dots) & 7;
+	int inside_mask = _mm_movemask_ps(dots) & k_triangle_all_edges_mask;
 	edge_dots = dots;
 	if (orient)
 	{
-		normal = n;
-		if (inside_mask == 7)
+		normal = face_normal;
+		if (inside_mask == k_triangle_all_edges_mask)
 		{
-			__m128 d = _mm_mul_ps(n, _mm_sub_ps(first_vertex_b, first_vertex_a));
-			__m128 sum = _mm_add_ss(_mm_shuffle_ps(d, d, 0xaa), _mm_add_ss(_mm_shuffle_ps(d, d, 0x55), d));
-			if (_mm_movemask_ps(sum) & 1)
+			__m128 normal_dot_terms = _mm_mul_ps(face_normal, _mm_sub_ps(first_vertex_b, first_vertex_a));
+			__m128 alignment_dot = _mm_add_ss(_mm_shuffle_ps(normal_dot_terms, normal_dot_terms, 0xaa), _mm_add_ss(_mm_shuffle_ps(normal_dot_terms, normal_dot_terms, 0x55), normal_dot_terms));
+			if (_mm_movemask_ps(alignment_dot) & 1)
 			{
-				normal = _mm_xor_ps(n, *(__m128 const *)g_havok_vector_sign_mask);
+				normal = _mm_xor_ps(face_normal, *(__m128 const *)g_havok_vector_sign_mask);
 				havok_convex_swap_vectors(triangle->vertices[0], triangle->vertices[1]);
 				havok_convex_swap_vectors(triangle->first_source, triangle->second_source);
 				havok_triangle_swap_edge_dots(edge_dot[0], edge_dot[1]);
@@ -152,11 +171,12 @@ int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 cons
 // Return 1 if the segment crosses the triangle interior. Otherwise drop a segment endpoint
 // and return 0, or drop a triangle corner and return 2.
 // @retail 0x3037a0
-int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok_search_segment *segment, s_havok_triangle_with_sources *triangle, int *segment_count, int *facet_total, s_havok_triangle_plane_priority own_plane, long value)
+int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok_search_segment *segment, s_havok_triangle_with_sources *triangle, int *segment_count, int *facet_total, s_havok_triangle_plane_priority own_plane, long segment_side)
 {
 	// A new plane requires fresh height tests. For endpoints on the same side, try the nearer one first.
 	if (own_plane.value)
 	{
+		// Build the triangle plane normal and signed heights of both segment endpoints.
 		__m128 const second_edge = _mm_sub_ps(triangle->corners[1], triangle->corners[2]);
 		__m128 const first_edge = _mm_sub_ps(triangle->corners[0], triangle->corners[2]);
 		__m128 const plane = havok_convex_triangle_cross3(second_edge, first_edge);
@@ -164,31 +184,33 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 		__m128 const start_height = havok_segment_triangle_sum_xyz(_mm_mul_ps(plane, _mm_sub_ps(start, triangle->corners[0])));
 		__m128 const end = segment->ends[1];
 		__m128 const end_height = havok_segment_triangle_sum_xyz(_mm_mul_ps(plane, _mm_sub_ps(end, triangle->corners[0])));
+		// If the endpoints lie on opposite sides of the plane, test the plane crossing against the triangle.
 		if ((_mm_movemask_ps(end_height) ^ _mm_movemask_ps(start_height)) & 1)
 		{
 			__m128 fraction = _mm_div_ss(start_height, _mm_sub_ss(start_height, end_height));
 			fraction = _mm_shuffle_ps(fraction, fraction, 0);
 			__m128 crossing = havok_convex_segment_lerp(start, end, fraction);
-			if (havok_convex_test_triangle_edges(&crossing, (s_havok_oriented_triangle *)triangle, 0) == 7)
+			if (havok_convex_test_triangle_edges(&crossing, (s_havok_oriented_triangle *)triangle, 0) == k_triangle_all_edges_mask)
 			{
-				return 1;
+				return _segment_triangle_result_crossing;
 			}
 		}
 		else
 		{
-			float start_value;
-			_mm_store_ss(&start_value, start_height);
-			float end_value;
-			_mm_store_ss(&end_value, end_height);
-			if (fabs(start_value) > fabs(end_value))
+			// Both endpoints lie on the same side: place the nearer one first and drop the other if the nearer projects inside.
+			float start_signed_height;
+			_mm_store_ss(&start_signed_height, start_height);
+			float end_signed_height;
+			_mm_store_ss(&end_signed_height, end_height);
+			if (fabs(start_signed_height) > fabs(end_signed_height))
 			{
 				havok_convex_swap_vectors(segment->ends[0], segment->ends[1]);
 				havok_convex_swap_vectors(segment->sources[0], segment->sources[1]);
 			}
-			if (havok_convex_test_triangle_edges(&segment->ends[0], (s_havok_oriented_triangle *)triangle, 1) == 7)
+			if (havok_convex_test_triangle_edges(&segment->ends[0], (s_havok_oriented_triangle *)triangle, 1) == k_triangle_all_edges_mask)
 			{
 				(*segment_count)--;
-				return 0;
+				return _segment_triangle_result_dropped_endpoint;
 			}
 		}
 		// Keep the nearer of the two edges that meet at corner 2.
@@ -204,7 +226,7 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 		triangle->corners[dropped] = triangle->corners[2];
 		triangle->sources[dropped] = triangle->sources[2];
 		(*facet_total)--;
-		return 2;
+		return _segment_triangle_result_dropped_corner;
 	}
 	// Reuse the saved normal. Copy the first endpoint's edge tests before the next test overwrites
 	// edge_dots so both endpoints can guide the choice of corner to drop.
@@ -214,24 +236,26 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 	__m128 const end_height = havok_segment_triangle_sum_xyz(_mm_mul_ps(normal, _mm_sub_ps(end, corner)));
 	__m128 const start = segment->ends[0];
 	__m128 const start_height = havok_segment_triangle_sum_xyz(_mm_mul_ps(normal, _mm_sub_ps(start, corner)));
+	// If the endpoints straddle the plane, test whether the crossing lies inside the triangle.
 	if (_mm_movemask_ps(_mm_mul_ss(start_height, end_height)) & 1)
 	{
 		__m128 fraction = _mm_div_ss(start_height, _mm_sub_ss(start_height, end_height));
 		fraction = _mm_shuffle_ps(fraction, fraction, 0);
 		__m128 crossing = havok_convex_segment_lerp(start, end, fraction);
-		if (havok_convex_test_triangle_edges(&crossing, (s_havok_oriented_triangle *)triangle, 0) == 7)
+		if (havok_convex_test_triangle_edges(&crossing, (s_havok_oriented_triangle *)triangle, 0) == k_triangle_all_edges_mask)
 		{
-			return 1;
+			return _segment_triangle_result_crossing;
 		}
 	}
+	// If the second endpoint projects inside the triangle, keep only it and stop expanding its shape.
 	int const inside = havok_convex_test_triangle_edges(&segment->ends[1], (s_havok_oriented_triangle *)triangle, 0);
-	if (inside == 7)
+	if (inside == k_triangle_all_edges_mask)
 	{
 		(*segment_count)--;
 		segment->ends[0] = segment->ends[1];
 		segment->sources[0] = segment->sources[1];
-		restricted_side = value;
-		return 0;
+		restricted_side = segment_side;
+		return _segment_triangle_result_dropped_endpoint;
 	}
 	float const *old_dot = old_dots.m128_f32;
 #ifdef GAME_BUILD
@@ -241,19 +265,20 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 #else
 	typedef float kept;
 #endif
-	if (inside == 6)
+	// Outside a single edge: drop the opposite corner. Outside two edges: drop the corner opposite the edge crossed first.
+	if (inside == (k_triangle_edge_opposite_1_flag | k_triangle_edge_opposite_2_flag))
 	{
 		goto drop_first;
 	}
-	if (inside == 5)
+	if (inside == (k_triangle_edge_opposite_0_flag | k_triangle_edge_opposite_2_flag))
 	{
 		goto drop_second;
 	}
-	if (inside == 3)
+	if (inside == (k_triangle_edge_opposite_0_flag | k_triangle_edge_opposite_1_flag))
 	{
 		goto drop_third;
 	}
-	if (inside == 1)
+	if (inside == k_triangle_edge_opposite_0_flag)
 	{
 		if (((kept)edge_dot[1] - old_dot[1]) * old_dot[2] > ((kept)edge_dot[2] - old_dot[2]) * old_dot[1])
 		{
@@ -261,7 +286,7 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 		}
 		goto drop_second;
 	}
-	if (inside == 2)
+	if (inside == k_triangle_edge_opposite_1_flag)
 	{
 		if (((kept)edge_dot[2] - old_dot[2]) * old_dot[0] > ((kept)edge_dot[0] - old_dot[0]) * old_dot[2])
 		{
@@ -269,7 +294,7 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 		}
 		goto drop_third;
 	}
-	if (inside == 4)
+	if (inside == k_triangle_edge_opposite_2_flag)
 	{
 		if (((kept)edge_dot[0] - old_dot[0]) * old_dot[1] > ((kept)edge_dot[1] - old_dot[1]) * old_dot[0])
 		{
@@ -280,13 +305,13 @@ drop_first:
 	(*facet_total)--;
 	triangle->corners[0] = triangle->corners[2];
 	triangle->sources[0] = triangle->sources[2];
-	return 2;
+	return _segment_triangle_result_dropped_corner;
 drop_second:
 	(*facet_total)--;
 	triangle->corners[1] = triangle->corners[2];
 	triangle->sources[1] = triangle->sources[2];
-	return 2;
+	return _segment_triangle_result_dropped_corner;
 drop_third:
 	(*facet_total)--;
-	return 2;
+	return _segment_triangle_result_dropped_corner;
 }

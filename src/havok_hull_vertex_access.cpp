@@ -5,6 +5,15 @@
 #include "convex_hull_shape.h"
 #include "layout_checks.h"
 
+#define k_havok_hull_vertex_block_shift 2
+#define k_havok_hull_vertex_lane_mask 3
+#define k_havok_hull_vertex_index_half_bits 0x3f000000
+
+enum
+{
+	k_havok_hull_coordinate_count = 3
+};
+
 struct s_havok_hull_coordinate_rows
 {
 	long first_x;
@@ -31,6 +40,7 @@ public:
 	void get(s_havok_first_shape_vertex *out) const;
 };
 
+// Copy the first lane of each coordinate row and clear the fourth component.
 // @retail 0x2fd230
 void c_havok_hull_first_vertex::get(s_havok_first_shape_vertex *out) const
 {
@@ -42,7 +52,7 @@ void c_havok_hull_first_vertex::get(s_havok_first_shape_vertex *out) const
 
 struct s_havok_support_vertex_block
 {
-	__m128 coordinates[3];
+	__m128 coordinates[k_havok_hull_coordinate_count];
 };
 
 class c_havok_hull_vertex_queries
@@ -58,12 +68,12 @@ public:
 	// The fourth component combines the vertex index with the bit pattern of 0.5.
 	void fetch_vertex(int index, __m128 *const &vertex) const
 	{
-		s_havok_support_vertex_block const *block = &blocks[index >> 2];
-		int const lane = index & 3;
+		s_havok_support_vertex_block const *block = &blocks[index >> k_havok_hull_vertex_block_shift];
+		int const lane = index & k_havok_hull_vertex_lane_mask;
 		vertex->m128_f32[0] = block->coordinates[0].m128_f32[lane];
 		vertex->m128_f32[1] = block->coordinates[1].m128_f32[lane];
 		vertex->m128_f32[2] = block->coordinates[2].m128_f32[lane];
-		((int *)vertex)[3] = index | 0x3f000000;
+		((int *)vertex)[3] = index | k_havok_hull_vertex_index_half_bits;
 	}
 };
 

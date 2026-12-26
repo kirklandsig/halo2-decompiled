@@ -4,6 +4,9 @@
 #ifndef PACKED_GAME_RESULTS_H
 #define PACKED_GAME_RESULTS_H
 
+/* the size of an s_packed_grs in bytes */
+enum { k_packed_grs_size = 0x150bc };
+
 struct s_clc_source;
 struct s_packed_clc;
 struct s_grs_source;

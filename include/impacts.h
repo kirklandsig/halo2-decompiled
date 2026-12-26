@@ -86,14 +86,15 @@ real __fastcall impact_distance_squared_to_nearest_player(point3f const *point, 
 bool __fastcall impact_components_valid(long component_a, long component_b);
 
 void __fastcall impact_set_contact(
-	s_impact *impact, s_impact_data const *data, vector3f const *vector, real unknown44, bool unknownf);
+	s_impact *impact, s_impact_data const *contact, vector3f const *slip_direction,
+	real excess_slip_speed, bool braking_or_locked);
 
 /* A shared sound follows the vehicle as a whole. At rest it uses the vehicle's forward direction. */
 void __fastcall impact_set_contact_from_component(s_impact *impact);
 
 /* With position checking enabled, contacts closer than half a world unit need no normal test. From there
    to just under four units, their normals must also pass the alignment test. */
-bool __fastcall impact_matches_data(s_impact *impact, s_impact_data const *data, bool check_position);
+bool __fastcall impact_matches_data(s_impact *impact, s_impact_data const *contact, bool check_position);
 
 /* The last contact gives a brief impact a chance to play its peak before releasing it. */
 void __fastcall impact_release(long impact_index, s_impact *impact);
@@ -103,10 +104,10 @@ void __fastcall impact_delete(long impact_index);
 
 /* Starts an impact with the smaller of the two sound sizes. The caller links the new record to the first
    component and adds a reference for the contact. */
-long __fastcall impact_new(s_impact_data const *data, long type);
+long __fastcall impact_new(s_impact_data const *contact, long initial_type);
 
-/* Links each active component's joints to impacts using the material in the physics model. Bit 1 in the
-   material's entry for a joint suppresses its impact. */
+/* The link between the joint's nodes supplies both materials. Bit 1 in the link's entry
+   for the joint suppresses its impact. */
 void __fastcall impact_bind_shape_contacts(long component_index);
 
 /* Updates active impacts, merges nearby contacts and ranks the survivors. Inactive impacts can linger for

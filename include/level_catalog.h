@@ -14,6 +14,10 @@ struct s_campaign_path_entry
 /* The game's own campaign, the only one that the menus ask for. */
 enum { k_main_campaign_id = 1 };
 
+/* The byte of g_window_manager.music_and_content_status that tells the main menu that a search for downloaded content
+   or a map package failed */
+enum { k_content_failed_status = 4 };
+
 s_campaign_path_entry *level_find_campaign_scenario(long campaign_id, long map_id);
 s_campaign_path_entry *level_find_campaign_by_filename(const char *name);
 long level_next_campaign_map(long campaign_id, long map_id);

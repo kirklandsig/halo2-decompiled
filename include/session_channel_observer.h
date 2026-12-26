@@ -10,6 +10,7 @@
 #include "network_address_checks.h"
 #include "link_connection.h"
 #include "network_channel_owner.h"
+#include "network_session_records.h"
 #include "network_traffic_samples.h"
 #include "network_qos.h"
 #include <xtl.h>
@@ -17,10 +18,23 @@
 #define MAXIMUM_OBSERVER_OWNERS 4
 #define MAXIMUM_OBSERVER_CHANNELS 15
 
-struct s_network_session_id
+/* What a packet costs on the network besides its payload. */
+enum { k_packet_overhead_bytes = 45 };
+
+/* How far a channel's connection to its remote machine is. The observer waits between two tries,
+   first for the machine's address and then for the handshake. */
+enum e_network_observer_channel_state
 {
-	long a;
-	long b;
+	_network_observer_channel_state_free,
+	_network_observer_channel_state_closed,           /* gave up until the retry time or a new request */
+	_network_observer_channel_state_find_address,
+	_network_observer_channel_state_address_pending,  /* the transport connects the address */
+	_network_observer_channel_state_address_ready,    /* waits until an owner requests the channel */
+	_network_observer_channel_state_connect_wait,
+	_network_observer_channel_state_connecting,
+	_network_observer_channel_state_established,
+	_network_observer_channel_state_reconnecting,
+	_network_observer_channel_state_reconnect_wait
 };
 
 /* Each 0x24-byte owner record holds the session ID and the session key registered
@@ -30,33 +44,56 @@ struct s_network_observer_owner
 	c_network_channel_owner *active;
 	long key_index;
 	long local;
-	s_network_session_id id;
+	s_session_id id;
 	byte key[16];
+};
+
+/* What a channel remembers of its connection. */
+enum e_network_observer_channel_flags
+{
+	_network_observer_channel_requested_flag = 0x1,      /* a session wants the connection */
+	_network_observer_channel_connected_flag = 0x2,      /* the owners know of the connection */
+	_network_observer_channel_was_connected_flag = 0x4,  /* later attempts use the delays of a reconnection */
+	_network_observer_channel_probed_flag = 0x8,         /* the quality probe has ended */
+	_network_observer_channel_probe_valid_flag = 0x10    /* with a result */
+};
+
+/* Where a channel is in raising its send limits. A trial raises one of them and is judged by what the other
+   machine then receives and by the delay. */
+enum e_network_observer_probe_state
+{
+	_network_observer_probe_idle,
+	_network_observer_probe_ready,
+	_network_observer_probe_trial,
+	_network_observer_probe_succeeded
 };
 
 /* Each 0x528-byte channel serves one remote machine. Each set bit in owner_mask identifies
    a session using the channel. The connection index selects a 0xf8-byte record in
-   g_link_connections. A channel without a connection uses NONE. */
+   g_link_connections. A channel without a connection uses NONE.
+
+   A budget is in bits per second, a burst in bytes that may be on their way, and a rate in packets per
+   second. All times are in milliseconds. */
 struct s_network_observer_channel
 {
 	s_network_observer_channel()
 	{
-		*(long *)loss_samples = 0;
-		*(long *)congestion_samples = 0;
+		loss_samples.count = 0;
+		congestion_samples.count = 0;
 	}
 
-	long state;
-	long time;
-	byte flags;
+	long state;                     /* an e_network_observer_channel_state */
+	long time;                      /* when the state changed */
+	byte flags;                     /* e_network_observer_channel_flags */
 	byte owner_mask;
 	short attempts;
 	long connection_index;
 	long local_sequence;
 	dword remote_id[9];
-	dword owner_flags;
+	dword owner_flags;              /* the owners whose address did not work */
 	long owner_index;
 	long key_index;
-	s_network_session_id id;
+	s_session_id id;
 	XNKEY key;
 	s_network_address_and_port address;
 	long qos_handle;
@@ -66,50 +103,89 @@ struct s_network_observer_channel
 	long blocked_start_time;
 	s_network_statistics statistics_sent;
 	s_network_statistics statistics_received;
-	byte loss_samples[0x110];
-	byte congestion_samples[0x110];
-	byte unknown470[0x48c - 0x470];
+	s_network_samples loss_samples;
+	s_network_samples congestion_samples;
+
+	/* When the last packet went out, by the clock and by the count of screen refreshes. */
+	long last_send_time;
+	byte unknown474[4];
+	__int64 last_send_vblank_count;
+
+	/* The channel's share of the common budget, or NONE. It holds until the channel has limits of its own. */
+	long shared_budget;
+	real shared_rate;
+	long shared_burst;
+
+	/* Active channels measure and adjust their limits themselves. The rest of the record is for them. */
 	bool active;
-	byte unknown48d;
-	bool has_callback;
-	byte unknown48f[0x4a1 - 0x48f];
+	bool wanted;                    /* an owner trusts the machine, or voice goes through it */
+	bool has_callback;              /* the simulation uses the connection */
+	bool callback_active;           /* with this machine as the authority */
+	bool callback_inactive;
+	byte unknown491[3];
+	long budget;
+	long burst;
+	real rate;
+	bool rate_limited;              /* the last three limits held traffic back */
 	bool budget_limited;
-	byte unknown4a2[2];
+	bool burst_limited;
+	byte unknown4a3;
+
+	/* The current measurement cycle. */
 	long sent_bytes;
-	byte unknown4a8[0x4b0 - 0x4a8];
+	long received_bytes;
+	long stream_delay;
 	long smoothed_delay;
 	long smoothed_interval;
-	byte unknown4b8[0x4c0 - 0x4b8];
+	long loss_count;
+	dword loss_window;              /* a bit for each packet, set if it was lost */
+
+	/* After losses the limits drop for a while, and these come back. */
 	bool backoff;
-	byte unknown4c1[0x4d8 - 0x4c1];
+	byte unknown4c1[3];
+	long backoff_time;
+	long backoff_delay;
+	long backoff_budget;
+	long backoff_burst;
+	real backoff_rate;
 	long loss_penalty;
-	long probe_state;
+
+	/* The trials of higher limits, and the limits to return to if one fails. */
+	long probe_state;               /* an e_network_observer_probe_state */
 	long probe_reset_time;
-	byte unknown4e4[0x4f0 - 0x4e4];
+	long sample_time;
+	long probe_time;
+	long probe_failures;
 	long baseline_delay;
-	byte unknown4f4[0x518 - 0x4f4];
+	bool probe_pending;
+	byte unknown4f5[3];
+	long saved_budget;
+	long saved_burst;
+	real saved_rate;
+	long probe_delay;
+	long probe_received_rate;
+	bool probe_budget_limited;
+	bool probe_rate_limited;
+	bool probe_burst_limited;
+	byte unknown50f;
+	long measured_sent_rate;
+	long measured_received_rate;
 	long constrained_cycles;
 	long unconstrained_cycles;
 	/* Each set bit marks a message type waiting for space in the stream. */
 	unsigned __int64 message_mask;
 };
+CHECK_SIZE(s_network_observer_channel, 0x528);
+CHECK_OFFSET(s_network_observer_channel, loss_samples, 0x250);
+CHECK_OFFSET(s_network_observer_channel, last_send_time, 0x470);
+CHECK_OFFSET(s_network_observer_channel, shared_budget, 0x480);
+CHECK_OFFSET(s_network_observer_channel, active, 0x48c);
+CHECK_OFFSET(s_network_observer_channel, sent_bytes, 0x4a4);
+CHECK_OFFSET(s_network_observer_channel, probe_state, 0x4dc);
+CHECK_OFFSET(s_network_observer_channel, probe_pending, 0x4f4);
+CHECK_OFFSET(s_network_observer_channel, message_mask, 0x520);
 
-/* A connection reports traffic and delivery to its listener and asks it when to send a packet. */
-class c_link_connection_listener
-{
-public:
-	virtual void packet_sent(long connection_index, long size, bool flag) {}
-	virtual void connection_updated(long connection_index, long value) {}
-	virtual void packet_received(long connection_index, long size, long delay) {}
-	virtual void connection_v03(long connection_index, bool a, bool b) {}
-	virtual void connection_v04(long connection_index) {}
-
-	/* The inputs a, b and c report ordinary data, priority data and a request for reliable
-	   delivery, respectively. Returning false defers the packet. */
-	virtual bool connection_v05(long connection_index, bool a, bool b, bool c, bool *send_reliable, bool *pad, long *capacity, long *voice_size, long voice_capacity, byte *voice_data) { return false; }
-};
-
-struct s_network_observer : public c_link_connection_listener
+struct s_network_observer : public c_connection_owner
 {
 	/* A reduction cancels any pending bandwidth probe. With pass_on set, the observer
 	   also tries to reduce the busiest channel's budget first. */
@@ -117,18 +193,14 @@ struct s_network_observer : public c_link_connection_listener
 	void channel_advance_connection(long channel_index);
 	s_network_observer();
 	~s_network_observer();
-	void packet_sent(long connection_index, long size, bool flag);
-	void connection_updated(long connection_index, long value);
-	void packet_received(long connection_index, long size, long delay);
+	void packet_sent(long connection_index, long size, bool wrote);
+	void packet_arrived(long connection_index, long size);
+	void packet_acknowledged(long connection_index, long size, long delay);
+	void packet_retired(long connection_index, bool delivered, bool late);
 
-	/* A lost packet counts toward both loss and congestion. A late reply counts only
-	   toward congestion. */
-	void connection_v03(long connection_index, bool received, bool flag);
-
-	/* Returns true when a packet is due. Voice and stream data share 1,302 bytes.
-	   The observer writes the voice data first, then reports the remaining stream
-	   capacity in multiples of eight bytes and sets the reliability and padding flags. */
-	bool connection_v05(long connection_index, bool ordinary, bool priority, bool reliable, bool *send_reliable, bool *pad, long *capacity, long *voice_size, long voice_capacity, byte *voice_data);
+	/* Writes the voice data first, then reports the remaining stream capacity in multiples of eight bytes. */
+	bool build_packet(long connection_index, bool ordinary, bool priority, bool reliable,
+		bool *send_reliable, bool *pad, long *capacity, long *voice_size, long voice_capacity, void *voice_data);
 
 	void *packet_link;
 	void *link;
@@ -176,13 +248,16 @@ struct s_network_observer : public c_link_connection_listener
 	bool cycle_reset_pending;
 	bool undo_probes_pending;
 	bool should_sample_ceiling;
+	byte unknown4f3f;
+	long probe_count;                /* of trials in this round */
+	long probe_limit;
 };
 
 /* Both readings use milliseconds and respect the fixed network time when it is in effect. */
 long network_clock_now(void);
 long network_clock_elapsed(long time);
 
-void network_observer_set_owner_key(s_network_observer *observer, long owner, long key_index, const byte *key, const s_network_session_id *id, long local);
+void network_observer_set_owner_key(s_network_observer *observer, long owner, long key_index, const byte *key, const s_session_id *id, long local);
 
 /* Looks up the owner's channel by connection index and returns NONE if there is no match. */
 long network_observer_find_channel(s_network_observer *observer, long owner, long remote_index);
@@ -211,7 +286,7 @@ bool __fastcall link_connection_owner_active(s_link_connection *connection);
 bool __fastcall network_observer_get_bandwidth(
 	s_network_observer *observer, long *peak_bandwidth, real *ratio, long *smoothed_bandwidth);
 
-/* An unset address returns zero. Status 1 means the connection is pending and 2 means it is ready. */
+/* Returns an e_transport_connect_status. An unset address is idle. */
 long __fastcall network_observer_channel_connect_status(s_network_observer *observer, long channel_index);
 
 void __fastcall network_observer_dispose_channels(s_network_observer *observer);
@@ -231,8 +306,8 @@ long __fastcall network_observer_attach_channel(
 
 /* The observer clears all channel slots and starts with bandwidth control disabled. */
 bool __fastcall network_observer_initialize(
-	s_network_observer *observer, void *unknown04, s_network_observer_configuration *configuration,
-	void *unknown0c, void *link);
+	s_network_observer *observer, void *packet_link, s_network_observer_configuration *configuration,
+	void *protocol_registry, void *link);
 
 /* The shared budget starts at the estimated rate less a reserve, in units of 1,024 bits per second. Active
    channels get fresh limits on the next bandwidth update. */
@@ -244,19 +319,19 @@ bool __fastcall network_observer_channel_get_quality(
 	long index, s_network_observer *observer, long *delay, real *rate, long *received_rate,
 	long *loss_percent);
 
-/* The bandwidth tables allow up to 16 direct voice recipients. Voice mode 1 uses the active limit and
-   modes 2 and 3 use the passive limit. */
+/* The bandwidth tables allow up to 16 direct voice recipients. In a running game the active limit counts,
+   outside one the passive limit. */
 void __fastcall network_observer_set_voice_capacities(s_network_observer *observer);
 
 /* Before the network frees its connection pool, the observer releases the connections and keeps the
    channels so network_observer_recreate_connections can reconnect them. */
-void __stdcall network_observer_dispose_connections(void *p);
+void __stdcall network_observer_dispose_connections(void *context);
 
 /* An incoming handshake needs a channel with an owner for the remote machine. */
 void __stdcall network_observer_answer_connect_request(
-	void *unknown10, s_network_address_and_port const *address, void const *message);
+	void *observer_pointer, s_network_address_and_port const *address, void const *message);
 
-/* Bit 0 requests a handshake once the address is ready and the configured delay has elapsed. */
+/* The handshake starts once the address is ready and the configured delay has elapsed. */
 void __fastcall network_observer_request_channel(s_network_observer *observer, long index);
 
 /* Before the link sends this frame's packets, the observer retires unused channels, advances open

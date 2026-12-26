@@ -6,7 +6,6 @@
 
 #include "base_definitions.h"
 #include "campaign_players.h"
-#include "game_loop.h"
 #include "globals.h"
 #include "hs_game_evaluators.h"
 #include "hud_message_display.h"
@@ -14,7 +13,7 @@
 #include "object_deletion.h"
 #include "object_kinds.h"
 #include "object_list_creation.h"
-#include "object_memory_and_update.h"
+#include "object_datum.h"
 #include "object_queries.h"
 #include "player_datum.h"
 #include "player_lifecycle.h"
@@ -53,10 +52,7 @@ static long next_player_unit(s_data_datum_iterator *iterator)
 	return NONE;
 }
 
-/* ---- the start of a level ---- */
-
-/* A level has starting places for two players. For one who finds none free in a campaign of three or four: the
-   unit of the first teammate who has one, or NONE. */
+// Once both starts are taken, try the first teammate who has a unit.
 long campaign_find_unit_to_start_beside(long player_index)
 {
 	if (!campaign_has_extra_players())
@@ -67,8 +63,7 @@ long campaign_find_unit_to_start_beside(long player_index)
 	return iterator.datum_index == player_index ? next_player_unit(&iterator) : unit_index;
 }
 
-/* An initial spawn has no countdown to pick a teammate. Keep the new unit until every
-   place has been tried, then keep it for the next tick if none was clear. */
+// Try each live teammate before reserving the new unit for another attempt next tick.
 bool campaign_start_beside_teammate(long player_index)
 {
 	s_data_datum_iterator iterator;
@@ -91,65 +86,60 @@ bool campaign_start_beside_teammate(long player_index)
 	return false;
 }
 
-/* ---- who goes with whom ----
-   The third player goes with the first and the fourth with the second, also where one of the four has fallen. */
-
-/* the units of all players, each at the player's own place, and NONE for one who has none */
+// Preserve player order even when a player has no unit. Players 1 and 3 form one pair, 2 and 4 the other.
 static void campaign_player_units(long units[MAXIMUM_CAMPAIGN_PLAYERS])
 {
-	for (long place = 0; place < MAXIMUM_CAMPAIGN_PLAYERS; ++place)
-		units[place] = NONE;
+	for (long slot = 0; slot < MAXIMUM_CAMPAIGN_PLAYERS; ++slot)
+		units[slot] = NONE;
 	s_data_datum_iterator iterator;
 	players_iterator_begin(&iterator);
-	for (long place = 0; place < MAXIMUM_CAMPAIGN_PLAYERS && data_datum_iterator_next(&iterator); ++place)
-		units[place] = ((s_player_datum *)iterator.datum)->unit_index;
+	for (long slot = 0; slot < MAXIMUM_CAMPAIGN_PLAYERS && data_datum_iterator_next(&iterator); ++slot)
+		units[slot] = ((s_player_datum *)iterator.datum)->unit_index;
 }
 
-/* The two units that scripts know: one of each pair, its first player's or else the other's. Where a whole pair has
-   no unit, they are the two of the other pair. */
-static void campaign_script_units(long const units[MAXIMUM_CAMPAIGN_PLAYERS], long known[k_level_player_count])
+// Give each script slot the first available unit of its pair. If the pair is absent,
+// a full pair on the other side can supply both slots.
+static void campaign_script_units(long const units[MAXIMUM_CAMPAIGN_PLAYERS], long script_units[k_level_player_count])
 {
 	for (long pair = 0; pair < k_level_player_count; ++pair)
-		known[pair] = units[pair] != NONE ? units[pair] : units[pair + k_level_player_count];
-	if (known[0] == NONE && units[1] != NONE)
-		known[0] = units[1 + k_level_player_count];
-	if (known[1] == NONE && units[0] != NONE)
-		known[1] = units[0 + k_level_player_count];
+		script_units[pair] = units[pair] != NONE ? units[pair] : units[pair + k_level_player_count];
+	if (script_units[0] == NONE && units[1] != NONE)
+		script_units[0] = units[1 + k_level_player_count];
+	if (script_units[1] == NONE && units[0] != NONE)
+		script_units[1] = units[0 + k_level_player_count];
 }
 
-/* A script takes its two players from the first two entries of this list, the second player's ahead as in the
-   original. The others come behind them. */
+// Add the script pair last. Prepending puts the second player at the head of the list.
 bool campaign_list_player_units(long list_index)
 {
 	if (!campaign_has_extra_players())
 		return false;
-	long units[MAXIMUM_CAMPAIGN_PLAYERS], known[k_level_player_count];
+	long units[MAXIMUM_CAMPAIGN_PLAYERS], script_units[k_level_player_count];
 	campaign_player_units(units);
-	campaign_script_units(units, known);
-	for (long place = 0; place < MAXIMUM_CAMPAIGN_PLAYERS; ++place)
-		if (units[place] != NONE && units[place] != known[0] && units[place] != known[1])
-			object_list_prepend(list_index, units[place]);
+	campaign_script_units(units, script_units);
+	for (long slot = 0; slot < MAXIMUM_CAMPAIGN_PLAYERS; ++slot)
+		if (units[slot] != NONE && units[slot] != script_units[0] && units[slot] != script_units[1])
+			object_list_prepend(list_index, units[slot]);
 	for (long i = 0; i < k_level_player_count; ++i)
-		if (known[i] != NONE)
-			object_list_prepend(list_index, known[i]);
+		if (script_units[i] != NONE)
+			object_list_prepend(list_index, script_units[i]);
 	return true;
 }
 
-/* For the unit of the first or the second player: the unit of the one who goes along, or NONE. */
+// Find the extra player paired with one of the two original players.
 long campaign_script_partner(long unit_index)
 {
 	if (unit_index == NONE || !campaign_has_extra_players())
 		return NONE;
 	long units[MAXIMUM_CAMPAIGN_PLAYERS];
 	campaign_player_units(units);
-	for (long place = 0; place < k_level_player_count; ++place)
-		if (units[place] == unit_index)
-			return units[place + k_level_player_count];
+	for (long slot = 0; slot < k_level_player_count; ++slot)
+		if (units[slot] == unit_index)
+			return units[slot + k_level_player_count];
 	return NONE;
 }
 
-/* A script has put one of its players at a flag. The one who goes along follows, or tries the flag alone where the
-   first found no room and is kept back. */
+// Follow a teammate to a script flag. If the teammate lost control of the unit, try the flag directly.
 void campaign_player_follows_to_flag(long follower_unit, long placed_unit, short flag_index)
 {
 	s_unit_record *follower = (s_unit_record *)object_try_get(follower_unit, k_object_unit_mask);
@@ -173,9 +163,7 @@ void campaign_players_hide_with_unit(long unit_index, bool hidden)
 		object_hide_or_show(partner, hidden);
 }
 
-/* ---- players kept back without their unit ----
-   The unit is out of sight and out of the player's hands, but it stays the player's own. */
-
+// A unit waiting for a clear spawn stays hidden and belongs to its player.
 bool campaign_unit_is_kept(long unit_index)
 {
 	if (unit_index == NONE || !campaign_has_extra_players())
@@ -200,7 +188,7 @@ void campaign_release_kept_unit(long player_index)
 	}
 }
 
-/* Whether this one of three or four players has died: one without a unit, for whom none is kept either. */
+// Waiting for an initial spawn or for room to place a kept unit does not count as dying.
 bool campaign_player_has_fallen(long player_index)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -218,18 +206,17 @@ void campaign_retry_placement()
 	state->respawn_delay_ticks = 0;
 }
 
-/* A script has seated one of its two players in a machine, and has none for the others. Everybody without a unit now
-   waits until a teammate is on foot: those kept back here, one whom the script's last place had no room for, and one
-   who fell just before. The wait ends where the player has a unit again (player_spawn_unit). */
+// When a script seats a player, hold back extra riders until a teammate is on foot.
+// Players already without units wait too.
 void campaign_players_wait_for_rider(long rider_index)
 {
 	if (rider_index == NONE || !campaign_has_extra_players())
 		return;
 
-	long units[MAXIMUM_CAMPAIGN_PLAYERS], known[k_level_player_count];
+	long units[MAXIMUM_CAMPAIGN_PLAYERS], script_units[k_level_player_count];
 	campaign_player_units(units);
-	campaign_script_units(units, known);
-	if (rider_index != known[0] && rider_index != known[1])
+	campaign_script_units(units, script_units);
+	if (rider_index != script_units[0] && rider_index != script_units[1])
 		return;
 	s_data_datum_iterator iterator;
 	players_iterator_begin(&iterator);
@@ -238,7 +225,7 @@ void campaign_players_wait_for_rider(long rider_index)
 		s_player_datum *player = (s_player_datum *)iterator.datum;
 		if (player->unit_index != NONE)
 		{
-			if (player->unit_index == known[0] || player->unit_index == known[1])
+			if (player->unit_index == script_units[0] || player->unit_index == script_units[1])
 				continue;
 			player_reserve_unit_for_respawn(iterator.datum_index, rider_index);
 		}
@@ -251,12 +238,13 @@ void campaign_players_wait_for_rider(long rider_index)
 	players_start_countdown();
 }
 
+// One unattached unit is enough to let the waiting players return.
 bool campaign_all_players_ride()
 {
 	long units[MAXIMUM_CAMPAIGN_PLAYERS];
 	campaign_player_units(units);
-	for (long place = 0; place < MAXIMUM_CAMPAIGN_PLAYERS; ++place)
-		if (units[place] != NONE && object_get_root(units[place]) == units[place])
+	for (long slot = 0; slot < MAXIMUM_CAMPAIGN_PLAYERS; ++slot)
+		if (units[slot] != NONE && object_get_root(units[slot]) == units[slot])
 			return false;
 	return true;
 }

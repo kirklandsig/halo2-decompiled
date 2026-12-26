@@ -5,11 +5,50 @@
 #include "object_queries.h"
 #include "layout_checks.h"
 
+// Bits of object_flags. See object_lifecycle.h for the activation flags.
+enum
+{
+	_object_hidden_bit = 0,
+	_object_underwater_bit = 3,
+	_object_has_attached_light_bit = 4,
+	k_object_has_attached_light = 1 << _object_has_attached_light_bit,
+	_object_has_looping_sound_bit = 5,
+	k_object_has_looping_sound = 1 << _object_has_looping_sound_bit,
+	_object_is_collidable_bit = 9,  /* it is among the collidable objects of its clusters */
+	_object_is_mirrored_bit = 10,
+	_object_never_fades_bit = 19,
+	_object_collision_exclusion_bit = 20,
+	_object_all_clusters_bit = 21,
+	_object_uses_scripted_lighting_bit = 24,
+	_object_keeps_node_orientations_bit = 29,  /* they are not animated */
+	k_object_keeps_node_orientations = 1 << _object_keeps_node_orientations_bit,
+	_object_has_deferred_nodes_bit = 30,  /* some were left out when it was last animated */
+};
+
+// motion_state_flags is the high byte of rigid_body_flags.
+enum
+{
+	_object_motion_at_rest_bit = 0,
+	k_motion_at_rest = 1 << _object_motion_at_rest_bit
+};
+
 /* the data that every object starts with */
 struct s_object_common_datum
 {
 	long definition_index;
-	dword object_flags;
+	union
+	{
+		dword object_flags;
+		struct
+		{
+			dword is_hidden : 1;
+			dword : 3;
+			dword has_light_attachments : 1;
+			dword : 1;
+			dword has_node_lights : 1;
+			dword : 25;
+		};
+	};
 	byte unknown08[4];
 	long next_sibling_index;
 	long first_child_index;
@@ -17,7 +56,7 @@ struct s_object_common_datum
 	union { signed char attached_node_index; char parent_node; };
 	byte ai_combat_flags;
 	short scenario_placement_index;
-	byte unknown1c[4];
+	long next_garbage_index;
 	long garbage_time;
 	long emblem_settings;
 	union
@@ -89,11 +128,12 @@ struct s_object_common_datum
 	long credited_player_index;
 	long owner_object_index;
 	long lighting_cache_index;
-	short lighting_cluster_index;
+	short baked_lighting_index;
 	byte unknownd2[2];
 	long replication_entity_index;
 	byte smoothing_flags;
-	byte unknownd9[7];
+	byte unknownd9[3];
+	long widget_head;
 	short broken_constraint_mask;
 	short loosened_constraint_mask;
 	real maximum_body_vitality;
@@ -141,6 +181,7 @@ CHECK_OFFSET(s_object_common_datum, parent_index, 0x14);
 CHECK_OFFSET(s_object_common_datum, parent_node, 0x18);
 CHECK_OFFSET(s_object_common_datum, attached_node_index, 0x18);
 CHECK_OFFSET(s_object_common_datum, scenario_placement_index, 0x1a);
+CHECK_OFFSET(s_object_common_datum, next_garbage_index, 0x1c);
 CHECK_OFFSET(s_object_common_datum, garbage_time, 0x20);
 CHECK_OFFSET(s_object_common_datum, emblem_settings, 0x24);
 CHECK_OFFSET(s_object_common_datum, leaf_bits, 0x28);
@@ -155,6 +196,7 @@ CHECK_OFFSET(s_object_common_datum, bounds_center.x, 0x30);
 CHECK_OFFSET(s_object_common_datum, bounds_center.y, 0x34);
 CHECK_OFFSET(s_object_common_datum, bounds_center.z, 0x38);
 CHECK_OFFSET(s_object_common_datum, bounds_radius, 0x3c);
+CHECK_OFFSET(s_object_common_datum, world_bounding_sphere_center, 0x40);
 CHECK_OFFSET(s_object_common_datum, world_bounding_sphere_radius, 0x4c);
 CHECK_OFFSET(s_object_common_datum, cluster_partition_index, 0x60);
 CHECK_OFFSET(s_object_common_datum, position, 0x64);
@@ -200,9 +242,10 @@ CHECK_OFFSET(s_object_common_datum, owner_team, 0xc2);
 CHECK_OFFSET(s_object_common_datum, credited_player_index, 0xc4);
 CHECK_OFFSET(s_object_common_datum, owner_object_index, 0xc8);
 CHECK_OFFSET(s_object_common_datum, lighting_cache_index, 0xcc);
-CHECK_OFFSET(s_object_common_datum, lighting_cluster_index, 0xd0);
+CHECK_OFFSET(s_object_common_datum, baked_lighting_index, 0xd0);
 CHECK_OFFSET(s_object_common_datum, replication_entity_index, 0xd4);
 CHECK_OFFSET(s_object_common_datum, smoothing_flags, 0xd8);
+CHECK_OFFSET(s_object_common_datum, widget_head, 0xdc);
 CHECK_OFFSET(s_object_common_datum, broken_constraint_mask, 0xe0);
 CHECK_OFFSET(s_object_common_datum, loosened_constraint_mask, 0xe2);
 CHECK_OFFSET(s_object_common_datum, body_vitality_bits, 0xec);
@@ -235,7 +278,7 @@ CHECK_OFFSET(s_object_common_datum, change_colors_size, 0x124);
 CHECK_OFFSET(s_object_common_datum, change_colors_offset, 0x126);
 CHECK_OFFSET(s_object_common_datum, animation_state_offset, 0x12a);
 
-/* an element of the object header data (g_object_headers) */
+/* an element of the object header data (g_object_headers); its flags have names in object_lifecycle.h */
 struct s_object_header_datum
 {
 	short identifier;
@@ -244,6 +287,7 @@ struct s_object_header_datum
 	union
 	{
 		byte flags;
+		struct { byte : 7; byte has_parent : 1; };
 		struct { byte : 1; byte is_awake : 1; byte : 6; };
 	};
 	byte type;

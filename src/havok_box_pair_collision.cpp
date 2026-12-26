@@ -4,19 +4,44 @@
 // manifold of the pair's contacts up to date.
 #include <xmmintrin.h>
 
-// Sets bits 0, 1 and 2 of the mask when x, y and z of the vector are greater than the value.
-// @retail 0x305900
-void __cdecl havok_vector_threshold_mask(const __m128 *vector, const float *value, int *mask)
+#define k_havok_vector_xyz_mask 7
+
+enum
 {
-	__m128 limit = _mm_set_ss(*value);
+	k_havok_box_axis_count = 3,
+	k_havok_box_pose_column_count = 4,
+	k_havok_vector_lane_count = 4,
+	k_havok_box_first_face_last_index = 2,
+	k_havok_box_second_face_last_index = 5
+};
+
+enum e_havok_box_axis
+{
+	_havok_box_axis_x = 0,
+	_havok_box_axis_y = 1,
+	_havok_box_axis_z = 2
+};
+
+enum e_havok_box_feature_result
+{
+	_havok_box_feature_none = 0,
+	_havok_box_feature_existing = 1,
+	_havok_box_feature_new = 2
+};
+
+// Sets bits 0, 1 and 2 of the mask when x, y and z of the vector are greater than the threshold.
+// @retail 0x305900
+void __cdecl havok_vector_threshold_mask(const __m128 *vector, const float *threshold, int *mask)
+{
+	__m128 limit = _mm_set_ss(*threshold);
 	limit = _mm_shuffle_ps(limit, limit, 0);
-	*mask = _mm_movemask_ps(_mm_cmpgt_ps(*vector, limit)) & 7;
+	*mask = _mm_movemask_ps(_mm_cmpgt_ps(*vector, limit)) & k_havok_vector_xyz_mask;
 }
 
 // The first three columns give the box's axes and the fourth gives its world position.
 struct s_havok_box_pose
 {
-	__m128 columns[4];
+	__m128 columns[k_havok_box_pose_column_count];
 };
 
 // Turns the vectors into the transform's frame. The position of the transform is not used.
@@ -29,10 +54,10 @@ __forceinline void __cdecl havok_box_inverse_rotate_vectors(s_havok_box_pose con
 	_MM_TRANSPOSE4_PS(c0, c1, c2, c3);
 	for (; --count >= 0;)
 	{
-		__m128 const d = *input;
-		__m128 const z = _mm_mul_ps(c2, _mm_shuffle_ps(d, d, 0xaa));
-		__m128 const y = _mm_mul_ps(c1, _mm_shuffle_ps(d, d, 0x55));
-		__m128 const x = _mm_mul_ps(c0, _mm_shuffle_ps(d, d, 0x00));
+		__m128 const source = *input;
+		__m128 const z = _mm_mul_ps(c2, _mm_shuffle_ps(source, source, 0xaa));
+		__m128 const y = _mm_mul_ps(c1, _mm_shuffle_ps(source, source, 0x55));
+		__m128 const x = _mm_mul_ps(c0, _mm_shuffle_ps(source, source, 0x00));
 		*output = _mm_add_ps(_mm_add_ps(x, y), z);
 		output++;
 		input++;
@@ -53,10 +78,10 @@ struct s_havok_box_frame_vector
 		__m128 c2 = transform->columns[2];
 		__m128 c3 = c2;
 		_MM_TRANSPOSE4_PS(c0, c1, c2, c3);
-		__m128 const d = *direction;
-		__m128 const x = _mm_mul_ps(c0, _mm_shuffle_ps(d, d, 0x00));
-		__m128 const y = _mm_mul_ps(c1, _mm_shuffle_ps(d, d, 0x55));
-		__m128 const z = _mm_mul_ps(c2, _mm_shuffle_ps(d, d, 0xaa));
+		__m128 const source = *direction;
+		__m128 const x = _mm_mul_ps(c0, _mm_shuffle_ps(source, source, 0x00));
+		__m128 const y = _mm_mul_ps(c1, _mm_shuffle_ps(source, source, 0x55));
+		__m128 const z = _mm_mul_ps(c2, _mm_shuffle_ps(source, source, 0xaa));
 		value = _mm_add_ps(_mm_add_ps(x, y), z);
 	}
 };
@@ -71,7 +96,7 @@ public:
 	s_havok_box_pose const *first_transform;
 	s_havok_box_pose const *second_transform;
 	char unknown1c[0x54];
-	s_havok_box_frame_vector relative[4];
+	s_havok_box_frame_vector relative[k_havok_box_pose_column_count];
 	s_havok_box_frame_vector first_frame_center_offset;
 	s_havok_box_frame_vector second_frame_center_offset;
 
@@ -83,7 +108,7 @@ public:
 // @retail 0x306400
 void c_havok_box_pair_transform::havok_box_compute_relative_transform()
 {
-	havok_box_inverse_rotate_vectors(first_transform, second_transform->columns, &relative[0].value, 4);
+	havok_box_inverse_rotate_vectors(first_transform, second_transform->columns, &relative[0].value, k_havok_box_pose_column_count);
 	s_havok_box_frame_vector first_position;
 	first_position.set_inverse_rotated(first_transform, &first_transform->columns[3]);
 	first_frame_center_offset.value = relative[3].value;
@@ -94,7 +119,7 @@ void c_havok_box_pair_transform::havok_box_compute_relative_transform()
 	second_frame_center_offset.set_inverse_rotated((s_havok_box_pose const *)relative, &offset.value);
 }
 
-static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[k_havok_vector_lane_count] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
 // Whether two boxes overlap. It is a class to match the original's code, which returns it through a hidden
 // pointer.
@@ -156,15 +181,15 @@ public:
 	float tolerance;
 	char unknown64[0xc];
 	// These axes describe the second box in the first box's frame.
-	__m128 axes[3];
+	__m128 axes[k_havok_box_axis_count];
 	__m128 unknowna0;
 	// Both offsets point from the first centre to the second, one in each box's frame.
 	__m128 first_frame_center_offset;
 	__m128 second_frame_center_offset;
-	float first_faces[3];
-	float second_faces[3];
+	float first_faces[k_havok_box_axis_count];
+	float second_faces[k_havok_box_axis_count];
 	// The second box's axis selects the row and the first box's axis selects the column.
-	float edges[3][3];
+	float edges[k_havok_box_axis_count][k_havok_box_axis_count];
 
 	c_havok_box_overlap_result havok_box_pair_is_overlapping();
 };
@@ -175,7 +200,7 @@ struct s_havok_box_face_projections
 	__m128 second_extents;
 	char unknown10[0x80];
 	__m128 second_frame_center_offset;
-	float first_faces[3];
+	float first_faces[k_havok_box_axis_count];
 };
 
 // Returns true when no axis separates the boxes by more than the tolerance, and stores the separation along
@@ -189,19 +214,20 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 	__m128 const parallel_limit = _mm_set_ss(999.99994f);
 	__m128 const parallel_separation = _mm_set_ss(-1e17f);
 	int separated;
+	// Take the absolute values of the second box's axes in the first box's frame.
 	__m128 const mask = *(__m128 const *)g_havok_vector_absolute_value_mask;
-	__m128 a[3];
-	a[0] = _mm_and_ps(axes[0], mask);
-	a[1] = _mm_and_ps(axes[1], mask);
-	a[2] = _mm_and_ps(axes[2], mask);
+	__m128 absolute_axes[k_havok_box_axis_count];
+	absolute_axes[0] = _mm_and_ps(axes[0], mask);
+	absolute_axes[1] = _mm_and_ps(axes[1], mask);
+	absolute_axes[2] = _mm_and_ps(axes[2], mask);
 
 	// Project the second box onto the first box's face normals.
 	s_havok_box_axis_vector first_reach;
 	{
 		__m128 const second = second_extents;
-		__m128 const z = _mm_mul_ps(a[2], _mm_shuffle_ps(second, second, 0xaa));
-		__m128 const y = _mm_mul_ps(a[1], _mm_shuffle_ps(second, second, 0x55));
-		__m128 const x = _mm_mul_ps(a[0], _mm_shuffle_ps(second, second, 0x00));
+		__m128 const z = _mm_mul_ps(absolute_axes[2], _mm_shuffle_ps(second, second, 0xaa));
+		__m128 const y = _mm_mul_ps(absolute_axes[1], _mm_shuffle_ps(second, second, 0x55));
+		__m128 const x = _mm_mul_ps(absolute_axes[0], _mm_shuffle_ps(second, second, 0x00));
 		__m128 const span = _mm_add_ps(_mm_add_ps(_mm_add_ps(x, y), z), first_extents);
 		first_reach.value = _mm_sub_ps(_mm_and_ps(first_frame_center_offset, *(__m128 const *)g_havok_vector_absolute_value_mask), span);
 	}
@@ -219,13 +245,13 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 	// Project the first box onto the second box's face normals.
 	{
 		s_havok_box_axis_vector reach;
-		__m128 const t0 = _mm_shuffle_ps(a[0], a[1], 0x44);
-		__m128 const t2 = _mm_shuffle_ps(a[0], a[1], 0xee);
-		__m128 const t1 = _mm_shuffle_ps(a[2], a[2], 0x44);
-		__m128 const t3 = _mm_shuffle_ps(a[2], a[2], 0xee);
-		__m128 const row_0 = _mm_shuffle_ps(t0, t1, 0x88);
-		__m128 const row_1 = _mm_shuffle_ps(t0, t1, 0xdd);
-		__m128 const row_2 = _mm_shuffle_ps(t2, t3, 0x88);
+		__m128 const transpose_low_01 = _mm_shuffle_ps(absolute_axes[0], absolute_axes[1], 0x44);
+		__m128 const transpose_high_01 = _mm_shuffle_ps(absolute_axes[0], absolute_axes[1], 0xee);
+		__m128 const transpose_low_2 = _mm_shuffle_ps(absolute_axes[2], absolute_axes[2], 0x44);
+		__m128 const transpose_high_2 = _mm_shuffle_ps(absolute_axes[2], absolute_axes[2], 0xee);
+		__m128 const row_0 = _mm_shuffle_ps(transpose_low_01, transpose_low_2, 0x88);
+		__m128 const row_1 = _mm_shuffle_ps(transpose_low_01, transpose_low_2, 0xdd);
+		__m128 const row_2 = _mm_shuffle_ps(transpose_high_01, transpose_high_2, 0x88);
 		__m128 const first = first_extents;
 		__m128 const z = _mm_mul_ps(row_2, _mm_shuffle_ps(first, first, 0xaa));
 		__m128 const y = _mm_mul_ps(row_1, _mm_shuffle_ps(first, first, 0x55));
@@ -240,93 +266,93 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 		havok_box_overlap_store_xyz(&reach.value, second_faces);
 	}
 
-	// Squared axis components give the lengths of the edge cross products. The
+	// Squared axis components give the squared lengths of the edge cross products. The
 	// references and the changing order of the sums are there to match the original's code.
-	float const &first0 = first_extents.m128_f32[0];
+	float const &first_extent_x = first_extents.m128_f32[0];
 	s_havok_box_axis_vector squares_x;
 	squares_x.set(axes[2].m128_f32[0], axes[1].m128_f32[0], axes[0].m128_f32[0]);
 	s_havok_box_axis_vector squares_y;
 	squares_y.set(axes[2].m128_f32[1], axes[1].m128_f32[1], axes[0].m128_f32[1]);
 	s_havok_box_axis_vector squares_z;
-	float const &second2 = second_extents.m128_f32[2];
+	float const &second_extent_z = second_extents.m128_f32[2];
 	squares_z.set(axes[2].m128_f32[2], axes[1].m128_f32[2], axes[0].m128_f32[2]);
-	float const &second1 = second_extents.m128_f32[1];
+	float const &second_extent_y = second_extents.m128_f32[1];
 	squares_x.value = _mm_mul_ps(squares_x.value, squares_x.value);
 	squares_y.value = _mm_mul_ps(squares_y.value, squares_y.value);
 	squares_z.value = _mm_mul_ps(squares_z.value, squares_z.value);
 
 	// Cross the first box's x axis with each axis of the second box.
 	{
-		__m128 edge;
-		__m128 lengths;
+		__m128 edge_separation;
+		__m128 inverse_lengths;
 		s_havok_box_axis_vector reach;
-		((c_havok_edge_axis_projection const *)this)->havok_box_project_center_offset(&edge, 1, 2);
+		((c_havok_edge_axis_projection const *)this)->havok_box_project_center_offset(&edge_separation, _havok_box_axis_y, _havok_box_axis_z);
 		__m128 const sum = _mm_add_ps(squares_z.value, squares_y.value);
 		__m128 const &total = sum;
-		float y = a[0].m128_f32[0] * second2 + a[2].m128_f32[0] * second_extents.m128_f32[0] + a[1].m128_f32[1] * first_extents.m128_f32[2] + a[1].m128_f32[2] * first_extents.m128_f32[1];
-		float z = a[1].m128_f32[0] * second_extents.m128_f32[0] + a[2].m128_f32[1] * first_extents.m128_f32[2] + a[2].m128_f32[2] * first_extents.m128_f32[1] + a[0].m128_f32[0] * second1;
-		float x = a[0].m128_f32[1] * first_extents.m128_f32[2] + a[0].m128_f32[2] * first_extents.m128_f32[1] + a[1].m128_f32[0] * second2 + a[2].m128_f32[0] * second1;
+		float y = absolute_axes[0].m128_f32[0] * second_extent_z + absolute_axes[2].m128_f32[0] * second_extents.m128_f32[0] + absolute_axes[1].m128_f32[1] * first_extents.m128_f32[2] + absolute_axes[1].m128_f32[2] * first_extents.m128_f32[1];
+		float z = absolute_axes[1].m128_f32[0] * second_extents.m128_f32[0] + absolute_axes[2].m128_f32[1] * first_extents.m128_f32[2] + absolute_axes[2].m128_f32[2] * first_extents.m128_f32[1] + absolute_axes[0].m128_f32[0] * second_extent_y;
+		float x = absolute_axes[0].m128_f32[1] * first_extents.m128_f32[2] + absolute_axes[0].m128_f32[2] * first_extents.m128_f32[1] + absolute_axes[1].m128_f32[0] * second_extent_z + absolute_axes[2].m128_f32[0] * second_extent_y;
 		reach.set(z, y, x);
-		lengths = total;
-		havok_vector_inverse_sqrt_xyz((float *)&lengths);
-		edge = _mm_mul_ps(lengths, _mm_sub_ps(edge, reach.value));
-		havok_vector_threshold_mask(&edge, &tolerance, &separated);
+		inverse_lengths = total;
+		havok_vector_inverse_sqrt_xyz((float *)&inverse_lengths);
+		edge_separation = _mm_mul_ps(inverse_lengths, _mm_sub_ps(edge_separation, reach.value));
+		havok_vector_threshold_mask(&edge_separation, &tolerance, &separated);
 		if (separated)
 		{
 			return c_havok_box_overlap_result(false);
 		}
-		havok_vector_replace_above_limit(&edge, &parallel_separation, &lengths, &parallel_limit);
-		edges[0][0] = edge.m128_f32[0];
-		edges[1][0] = edge.m128_f32[1];
-		edges[2][0] = edge.m128_f32[2];
+		havok_vector_replace_above_limit(&edge_separation, &parallel_separation, &inverse_lengths, &parallel_limit);
+		edges[0][0] = edge_separation.m128_f32[0];
+		edges[1][0] = edge_separation.m128_f32[1];
+		edges[2][0] = edge_separation.m128_f32[2];
 	}
 
 	// Cross the first box's y axis with each axis of the second box.
 	{
-		__m128 edge;
-		__m128 lengths;
+		__m128 edge_separation;
+		__m128 inverse_lengths;
 		s_havok_box_axis_vector reach;
-		((c_havok_edge_axis_projection const *)this)->havok_box_project_center_offset(&edge, 2, 0);
-		float x = a[1].m128_f32[1] * second2 + a[0].m128_f32[0] * first_extents.m128_f32[2] + a[0].m128_f32[2] * first0 + a[2].m128_f32[1] * second1;
-		float y = a[0].m128_f32[1] * second2 + a[2].m128_f32[1] * second_extents.m128_f32[0] + a[1].m128_f32[0] * first_extents.m128_f32[2] + a[1].m128_f32[2] * first0;
-		float z = a[1].m128_f32[1] * second_extents.m128_f32[0] + a[2].m128_f32[0] * first_extents.m128_f32[2] + a[0].m128_f32[1] * second1 + a[2].m128_f32[2] * first0;
+		((c_havok_edge_axis_projection const *)this)->havok_box_project_center_offset(&edge_separation, _havok_box_axis_z, _havok_box_axis_x);
+		float x = absolute_axes[1].m128_f32[1] * second_extent_z + absolute_axes[0].m128_f32[0] * first_extents.m128_f32[2] + absolute_axes[0].m128_f32[2] * first_extent_x + absolute_axes[2].m128_f32[1] * second_extent_y;
+		float y = absolute_axes[0].m128_f32[1] * second_extent_z + absolute_axes[2].m128_f32[1] * second_extents.m128_f32[0] + absolute_axes[1].m128_f32[0] * first_extents.m128_f32[2] + absolute_axes[1].m128_f32[2] * first_extent_x;
+		float z = absolute_axes[1].m128_f32[1] * second_extents.m128_f32[0] + absolute_axes[2].m128_f32[0] * first_extents.m128_f32[2] + absolute_axes[0].m128_f32[1] * second_extent_y + absolute_axes[2].m128_f32[2] * first_extent_x;
 		reach.set(z, y, x);
-		lengths = _mm_add_ps(squares_z.value, squares_x.value);
-		havok_vector_inverse_sqrt_xyz((float *)&lengths);
-		edge = _mm_mul_ps(lengths, _mm_sub_ps(edge, reach.value));
-		havok_vector_threshold_mask(&edge, &tolerance, &separated);
+		inverse_lengths = _mm_add_ps(squares_z.value, squares_x.value);
+		havok_vector_inverse_sqrt_xyz((float *)&inverse_lengths);
+		edge_separation = _mm_mul_ps(inverse_lengths, _mm_sub_ps(edge_separation, reach.value));
+		havok_vector_threshold_mask(&edge_separation, &tolerance, &separated);
 		if (separated)
 		{
 			return c_havok_box_overlap_result(false);
 		}
-		havok_vector_replace_above_limit(&edge, &parallel_separation, &lengths, &parallel_limit);
-		edges[0][1] = edge.m128_f32[0];
-		edges[1][1] = edge.m128_f32[1];
-		edges[2][1] = edge.m128_f32[2];
+		havok_vector_replace_above_limit(&edge_separation, &parallel_separation, &inverse_lengths, &parallel_limit);
+		edges[0][1] = edge_separation.m128_f32[0];
+		edges[1][1] = edge_separation.m128_f32[1];
+		edges[2][1] = edge_separation.m128_f32[2];
 	}
 
 	// Cross the first box's z axis with each axis of the second box.
 	{
-		__m128 edge;
-		__m128 lengths;
+		__m128 edge_separation;
+		__m128 inverse_lengths;
 		s_havok_box_axis_vector reach;
-		((c_havok_edge_axis_projection const *)this)->havok_box_project_center_offset(&edge, 0, 1);
-		float x = a[1].m128_f32[2] * second2 + a[0].m128_f32[0] * first_extents.m128_f32[1] + a[0].m128_f32[1] * first0 + a[2].m128_f32[2] * second1;
-		float y = a[0].m128_f32[2] * second2 + a[2].m128_f32[2] * second_extents.m128_f32[0] + a[1].m128_f32[0] * first_extents.m128_f32[1] + a[1].m128_f32[1] * first0;
-		float z = a[1].m128_f32[2] * second_extents.m128_f32[0] + a[2].m128_f32[0] * first_extents.m128_f32[1] + a[0].m128_f32[2] * second1 + a[2].m128_f32[1] * first0;
+		((c_havok_edge_axis_projection const *)this)->havok_box_project_center_offset(&edge_separation, _havok_box_axis_x, _havok_box_axis_y);
+		float x = absolute_axes[1].m128_f32[2] * second_extent_z + absolute_axes[0].m128_f32[0] * first_extents.m128_f32[1] + absolute_axes[0].m128_f32[1] * first_extent_x + absolute_axes[2].m128_f32[2] * second_extent_y;
+		float y = absolute_axes[0].m128_f32[2] * second_extent_z + absolute_axes[2].m128_f32[2] * second_extents.m128_f32[0] + absolute_axes[1].m128_f32[0] * first_extents.m128_f32[1] + absolute_axes[1].m128_f32[1] * first_extent_x;
+		float z = absolute_axes[1].m128_f32[2] * second_extents.m128_f32[0] + absolute_axes[2].m128_f32[0] * first_extents.m128_f32[1] + absolute_axes[0].m128_f32[2] * second_extent_y + absolute_axes[2].m128_f32[1] * first_extent_x;
 		reach.set(z, y, x);
-		lengths = _mm_add_ps(squares_y.value, squares_x.value);
-		havok_vector_inverse_sqrt_xyz((float *)&lengths);
-		edge = _mm_mul_ps(lengths, _mm_sub_ps(edge, reach.value));
-		havok_vector_threshold_mask(&edge, &tolerance, &separated);
+		inverse_lengths = _mm_add_ps(squares_y.value, squares_x.value);
+		havok_vector_inverse_sqrt_xyz((float *)&inverse_lengths);
+		edge_separation = _mm_mul_ps(inverse_lengths, _mm_sub_ps(edge_separation, reach.value));
+		havok_vector_threshold_mask(&edge_separation, &tolerance, &separated);
 		if (separated)
 		{
 			return c_havok_box_overlap_result(false);
 		}
-		havok_vector_replace_above_limit(&edge, &parallel_separation, &lengths, &parallel_limit);
-		edges[0][2] = edge.m128_f32[0];
-		edges[1][2] = edge.m128_f32[1];
-		edges[2][2] = edge.m128_f32[2];
+		havok_vector_replace_above_limit(&edge_separation, &parallel_separation, &inverse_lengths, &parallel_limit);
+		edges[0][2] = edge_separation.m128_f32[0];
+		edges[1][2] = edge_separation.m128_f32[1];
+		edges[2][2] = edge_separation.m128_f32[2];
 	}
 	return c_havok_box_overlap_result(true);
 }
@@ -492,33 +518,33 @@ __forceinline char c_havok_box_box_query::havok_box_compute_deepest_contact(s_ha
 	((c_havok_box_pair_transform *)this)->havok_box_compute_relative_transform();
 	if (((c_havok_box_box_overlap_view *)this)->havok_box_pair_is_overlapping().value)
 	{
-		if (((c_havok_box_contact_generator *)this)->havok_box_select_contact_feature((c_havok_box_feature_table *)&manifold, &key, &feature) == 2)
+		if (((c_havok_box_contact_generator *)this)->havok_box_select_contact_feature((c_havok_box_feature_table *)&manifold, &key, &feature) == _havok_box_feature_new)
 		{
-		result = 1;
-		s_havok_first_face_contact deepest;
-		int const kind = feature.kind;
-		if (kind <= 2)
-		{
-			((c_havok_first_face_contact *)this)->havok_box_first_face_contact(&deepest, (s_havok_first_face_key const *)&key, (s_havok_first_face_feature const *)&feature);
-		}
-		else if (kind <= 5)
-		{
-			((c_havok_second_face_contact *)this)->havok_box_second_face_contact((s_havok_second_face_contact *)&deepest, (s_havok_second_face_key const *)&key, (s_havok_second_face_feature const *)&feature);
-		}
-		else
-		{
-			((c_havok_edge_contact_builder *)this)->havok_box_transform_edge_contact((s_havok_world_edge_contact *)&deepest, (s_havok_edge_contact_key const *)&key, (s_havok_local_edge_contact const *)&feature);
-		}
-		if (key.index > 2)
-		{
-			float const back = -deepest.point.m128_f32[w_component];
-			__m128 along = _mm_set_ss(back);
-			along = _mm_shuffle_ps(along, along, 0);
-			deepest.point = _mm_add_ps(deepest.point, _mm_mul_ps(along, deepest.normal));
-		}
-		contact->normal = deepest.normal;
-		contact->point = deepest.point;
-		contact->point.m128_f32[w_component] = deepest.point.m128_f32[w_component];
+			result = 1;
+			s_havok_first_face_contact deepest;
+			int const kind = feature.kind;
+			if (kind <= k_havok_box_first_face_last_index)
+			{
+				((c_havok_first_face_contact *)this)->havok_box_first_face_contact(&deepest, (s_havok_first_face_key const *)&key, (s_havok_first_face_feature const *)&feature);
+			}
+			else if (kind <= k_havok_box_second_face_last_index)
+			{
+				((c_havok_second_face_contact *)this)->havok_box_second_face_contact((s_havok_second_face_contact *)&deepest, (s_havok_second_face_key const *)&key, (s_havok_second_face_feature const *)&feature);
+			}
+			else
+			{
+				((c_havok_edge_contact_builder *)this)->havok_box_transform_edge_contact((s_havok_world_edge_contact *)&deepest, (s_havok_edge_contact_key const *)&key, (s_havok_local_edge_contact const *)&feature);
+			}
+			if (key.index > k_havok_box_first_face_last_index)
+			{
+				float const negated_separation = -deepest.point.m128_f32[w_component];
+				__m128 separation_offset = _mm_set_ss(negated_separation);
+				separation_offset = _mm_shuffle_ps(separation_offset, separation_offset, 0);
+				deepest.point = _mm_add_ps(deepest.point, _mm_mul_ps(separation_offset, deepest.normal));
+			}
+			contact->normal = deepest.normal;
+			contact->point = deepest.point;
+			contact->point.m128_f32[w_component] = deepest.point.m128_f32[w_component];
 		}
 		else
 		{
@@ -557,16 +583,16 @@ void c_havok_box_box_query::havok_box_update_contact_manifold(c_havok_box_contac
 	s_havok_box_feature_key key;
 	s_havok_box_contact_candidate feature;
 	key.id = 0;
-	int const found = ((c_havok_box_contact_generator *)this)->havok_box_select_contact_feature((c_havok_box_feature_table *)manifold, &key, &feature);
-	if (is_normal_stale.value && found)
+	int const feature_result = ((c_havok_box_contact_generator *)this)->havok_box_select_contact_feature((c_havok_box_feature_table *)manifold, &key, &feature);
+	if (is_normal_stale.value && feature_result)
 	{
-		((c_havok_box_normal_builder *)this)->havok_box_set_manifold_normal((__m128 *)manifold, &key.index, (s_havok_box_normal_source const *)&feature, s_havok_new_contact_flag(found == 2));
+		((c_havok_box_normal_builder *)this)->havok_box_set_manifold_normal((__m128 *)manifold, &key.index, (s_havok_box_normal_source const *)&feature, s_havok_new_contact_flag(feature_result == _havok_box_feature_new));
 		if (manifold->has_second_normal)
 		{
 			((c_havok_box_manifold_refresher *)this)->havok_box_prune_misaligned_contacts(manifold);
 		}
 	}
-	if (found == 2)
+	if (feature_result == _havok_box_feature_new)
 	{
 		((c_havok_box_contact_generator *)this)->havok_box_add_manifold_contact((c_havok_box_feature_table *)manifold, &feature, &key);
 		((c_havok_box_contact_generator *)this)->havok_box_expand_contact_manifold((c_havok_box_feature_table *)manifold, key);

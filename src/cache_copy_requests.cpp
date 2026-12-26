@@ -12,41 +12,28 @@
 #include "string_compare_ignore_case.h"
 #include "texture_cache_bitmaps.h"
 #include "cache_copy_state_machine.h"
+#include "cache_copy_requests.h"
+#include <stddef.h>
+#include "cache_file_record.h"
 
-/* an open cache file: its handle and the header of the map in it, with the path of the map at +0x24 */
-struct s_cache_file
-{
-	HANDLE handle;
-	byte unknown04[0x800];
-};
+/* the path of the map in a cache file */
+#define cache_file_map_name(index) \
+	((char const *)&g_cache_file_table.files[index] + (offsetof(s_cache_file, header) + offsetof(s_copy_header_view, path)))
 
-#include "cache_file_table.h"
-
-#define cache_file_map_name(index) ((char const *)&g_cache_file_table.files[index] + 0x24)
-
-/* Copy requests stop after three failures for a map. */
-enum
-{
-	_map_location_none = 0,
-	_map_location_queued,
-	_map_location_copying,
-	_map_location_cached,
-	_map_location_failed
-};
-
+// Keep the transition to cleanup out of line in map_copy_request.
 __declspec(noinline) void cache_copy_abort(void);
 
 // Copies a path in lower case and without its extension, which starts at the first dot after any leading
-// dots. name holds 256 characters.
+// dots. name holds k_cached_map_name_length characters.
 // @retail 0x214d40
 void map_name_from_path(char const *path, char *name)
 {
 	char *extension;
-	char *c;
+	char *cursor;
 	dword count;
 
-	strncpy(name, path, 0x100);
-	name[0xff] = 0;
+	strncpy(name, path, k_cached_map_name_length);
+	name[k_cached_map_name_length - 1] = 0;
 	extension = name + strspn(name, ".");
 	if (*extension)
 	{
@@ -56,15 +43,15 @@ void map_name_from_path(char const *path, char *name)
 			*extension = 0;
 		}
 	}
-	for (count = 0x100, c = name; *c && count-- > 0; c++)
+	for (count = k_cached_map_name_length, cursor = name; *cursor && count-- > 0; cursor++)
 	{
-		char character = *c;
+		char character = *cursor;
 
 		if (character >= 'A' && character <= 'Z')
 		{
 			character += 'a' - 'A';
 		}
-		*c = character;
+		*cursor = character;
 	}
 }
 
@@ -73,7 +60,7 @@ void map_name_from_path(char const *path, char *name)
 // @retail 0x214db0
 void s_map_name::map_file_path_get(char *path) const
 {
-	char name[256];
+	char name[k_cached_map_name_length];
 
 	if (text[0] == 't' && text[1] == ':' && text[2] == '\\' ||
 		text[0] == 'w' && text[1] == ':' && text[2] == '\\')
@@ -102,7 +89,7 @@ void s_map_name::map_file_path_get(char *path) const
 // @retail 0x214a60
 long cache_file_find(char const *map_name)
 {
-	char path[256];
+	char path[k_cached_map_name_length];
 	long result = NONE;
 	long index;
 
@@ -124,7 +111,7 @@ long cache_file_find(char const *map_name)
 s_cache_copy *cache_copy_find(char const *map_name)
 {
 	s_cache_copy *result;
-	char path[256];
+	char path[k_cached_map_name_length];
 	dword index;
 
 	path[0] = 0;
@@ -155,8 +142,7 @@ void cache_copy_forget(char const *map_name)
 	}
 }
 
-// Counts a failed copy of a map. A map without a record takes a free one, or the one that was used longest
-// ago. The result of the last call is not used, as in the original.
+// Count the failure, reusing the least recently used record if the table is full.
 // @retail 0x214100
 void __stdcall cache_copy_record_failure(char const *map_name)
 {
@@ -194,11 +180,12 @@ void __stdcall cache_copy_record_failure(char const *map_name)
 	{
 		copy->last_used = GetTickCount();
 		copy->failure_count++;
+		// The game repeats the lookup here and discards the result.
 		cache_copy_find(map_name);
 	}
 }
 
-// Tells whether the copy of a map has failed three times, so that it is not tried again.
+// Tells whether the copy of a map has failed so often that it is not tried again.
 // @retail 0x2141d0
 bool cache_copy_has_failed(char const *map_name)
 {
@@ -209,7 +196,7 @@ bool cache_copy_has_failed(char const *map_name)
 	{
 		failure_count = copy->failure_count;
 	}
-	return failure_count >= 3 ? true : false;
+	return failure_count >= k_maximum_map_copy_failures ? true : false;
 }
 
 // Gives the copy buffer back to the texture cache.
@@ -269,7 +256,7 @@ long cache_copy_current_priority(char const *map_name)
 	current_path.get(g_cache_copy_globals.path);
 	if (!string_compare_ignore_case(path.text, current_path.text))
 	{
-		result = g_cache_copy_globals.requests[0].priority;
+		result = g_cache_copy_globals.requests[_cache_copy_request_current].priority;
 	}
 	return result;
 }
@@ -285,10 +272,10 @@ long cache_copy_queued_priority(char const *map_name)
 	path.text[0] = 0;
 	path.get(map_name);
 	queued_path.text[0] = 0;
-	queued_path.get(g_cache_copy_globals.requests[1].map_name);
+	queued_path.get(g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name);
 	if (!string_compare_ignore_case(path.text, queued_path.text))
 	{
-		result = g_cache_copy_globals.requests[1].priority;
+		result = g_cache_copy_globals.requests[_cache_copy_request_waiting].priority;
 	}
 	return result;
 }
@@ -309,8 +296,8 @@ long cache_copy_priority(char const *map_name)
 	return result;
 }
 
-// A cached map takes precedence over the failure count, then active and queued requests are checked.
-// The final comparison yields 1 for _map_location_queued or 0 for _map_location_none.
+// Returns an e_map_location. A cached map takes precedence over the failure count, then the active and the queued
+// request are checked. The last comparison gives _map_location_queued or _map_location_none.
 // @retail 0x213f10
 long map_location_get(char const *map_name)
 {
@@ -324,7 +311,7 @@ long map_location_get(char const *map_name)
 		return _map_location_cached;
 	}
 	copy = cache_copy_find(map_name);
-	if (copy && copy->failure_count >= 3)
+	if (copy && copy->failure_count >= k_maximum_map_copy_failures)
 	{
 		return _map_location_failed;
 	}
@@ -354,54 +341,57 @@ bool map_names_equal(char const *map_name, char const *other_map_name)
 	return result;
 }
 
-// Stops the copy in progress, so that the waiting one can start: goes on with the steps that close it (0x11),
-// with the result 2.
+// Skip to cleanup so the waiting map can start once this file closes.
 // @retail 0x214990
 void cache_copy_abort(void)
 {
-	if (g_cache_copy_globals.state && g_cache_copy_globals.state < 0x11)
+	if (g_cache_copy_globals.state && g_cache_copy_globals.state < _cache_copy_state_clean_up)
 	{
-		g_cache_copy_globals.result = 2;
-		g_cache_copy_globals.state = 0x11;
+		g_cache_copy_globals.result = _cache_copy_result_stopped;
+		g_cache_copy_globals.state = _cache_copy_state_clean_up;
 	}
 }
 
 // Accepts cached maps and updates the priority of existing requests. A new request loses to a higher
-// priority waiting request or fails after three recorded failures. A waiting request with at least the
+// priority waiting request or is refused after too many failures. A waiting request with at least the
 // current priority stops the active copy before cleanup.
 // @retail 0x213d20
 bool map_copy_request(char const *map_name, long priority)
 {
 	bool result = false;
 	long location = map_location_get(map_name);
-	char path[256];
+	char path[k_cached_map_name_length];
 
 	path[0] = 0;
 	((s_map_name const *)map_name)->map_file_path_get(path);
+
+	// Only a new map competes for the waiting slot.
 	if (location == _map_location_none)
 	{
-		if (!g_cache_copy_globals.requests[1].map_name[0] || priority >= g_cache_copy_globals.requests[1].priority)
+		if (!g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name[0] ||
+			priority >= g_cache_copy_globals.requests[_cache_copy_request_waiting].priority)
 		{
-			memset(&g_cache_copy_globals.requests[1], 0, sizeof(g_cache_copy_globals.requests[1]));
-			strncpy(g_cache_copy_globals.requests[1].map_name, path, 0x100);
-			g_cache_copy_globals.requests[1].map_name[0xff] = 0;
-			g_cache_copy_globals.requests[1].priority = priority;
+			memset(&g_cache_copy_globals.requests[_cache_copy_request_waiting], 0,
+				sizeof(g_cache_copy_globals.requests[_cache_copy_request_waiting]));
+			strncpy(g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name, path, k_cached_map_name_length);
+			g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name[k_cached_map_name_length - 1] = 0;
+			g_cache_copy_globals.requests[_cache_copy_request_waiting].priority = priority;
 			result = true;
 		}
 	}
 	else if (location == _map_location_copying)
 	{
-		if (map_names_equal(path, g_cache_copy_globals.requests[0].map_name))
+		if (map_names_equal(path, g_cache_copy_globals.requests[_cache_copy_request_current].map_name))
 		{
-			g_cache_copy_globals.requests[0].priority = priority;
+			g_cache_copy_globals.requests[_cache_copy_request_current].priority = priority;
 		}
 		result = true;
 	}
 	else if (location == _map_location_queued)
 	{
-		if (map_names_equal(path, g_cache_copy_globals.requests[1].map_name))
+		if (map_names_equal(path, g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name))
 		{
-			g_cache_copy_globals.requests[1].priority = priority;
+			g_cache_copy_globals.requests[_cache_copy_request_waiting].priority = priority;
 		}
 		result = true;
 	}
@@ -409,7 +399,12 @@ bool map_copy_request(char const *map_name, long priority)
 	{
 		result = true;
 	}
-	if (g_cache_copy_globals.requests[0].map_name[0] && g_cache_copy_globals.requests[1].map_name[0] && g_cache_copy_globals.requests[1].priority >= g_cache_copy_globals.requests[0].priority)
+
+	// Recheck both priorities even if this request was refused.
+	if (g_cache_copy_globals.requests[_cache_copy_request_current].map_name[0] &&
+		g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name[0] &&
+		g_cache_copy_globals.requests[_cache_copy_request_waiting].priority >=
+			g_cache_copy_globals.requests[_cache_copy_request_current].priority)
 	{
 		cache_copy_abort();
 	}

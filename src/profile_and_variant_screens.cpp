@@ -20,6 +20,7 @@
 #include "saved_game_storage.h"
 
 #include "profile_and_variant_screens.h"
+#include "settings_and_options_screens.h"
 #include "squad_settings_screen.h"
 #include "window_manager.h"
 #include "screen_parameters.h"
@@ -45,6 +46,7 @@
 #include "player_configuration_checks.h"
 #include "object_baked_lighting.h"
 #include "level_catalog.h"
+#include "level_definitions.h"
 #include "localized_definition_text.h"
 #include "data_array.h"
 #include "network_session_leader_query.h"
@@ -66,6 +68,8 @@
 #include "render_lights_shadows_sky.h"
 #include "party_and_match_sessions.h"
 #include "main_map_resources.h"
+#include "screen_ids.h"
+#include "player_slot_online_status.h"
 
 c_ui_screen *__stdcall variant_category_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall variant_category_screen_load_session(s_screen_parameters *parameters);
@@ -81,8 +85,8 @@ c_ui_screen *__stdcall player_model_screen_load(s_screen_parameters *parameters)
 
 /* ---- opening screens ---- */
 
-/* the fields that the two functions below set in the screen they open: setting_index in one that shows a
-   setting's values, category_id in one that lists a category's settings */
+/* What the two functions below set in the list of the screen that they open: setting_index in a
+   c_variant_parameter_setting_screen, category_id in a c_variant_category_options_screen. */
 struct s_variant_screen_ids_view
 {
 	byte unknown00[0x9b4];
@@ -92,7 +96,8 @@ struct s_variant_screen_ids_view
 };
 
 // Opens the settings of one category (e_variant_settings_page). The lobby's categories show the variant of the
-// session, all others the variant being edited. The reference to category_id is there to match the original's code.
+// session, all others the variant being edited. The reference to category_id keeps it on the stack, as in the
+// original.
 // @retail 0x2c83e6 standard
 void __stdcall variant_category_screen_open(long category_id, long channel, long window_slot, word user_flags)
 {
@@ -113,7 +118,7 @@ void __stdcall variant_category_screen_open(long category_id, long channel, long
 	s_variant_screen_ids_view *screen;
 	long const *category_reference = &category_id;
 
-	parameters.field_c = 0;
+	parameters.unused0c = 0;
 	load = variant_category_screen_load;
 	for (dword i = 0; i < k_variant_page_type_count; i++)
 	{
@@ -123,22 +128,24 @@ void __stdcall variant_category_screen_open(long category_id, long channel, long
 			break;
 		}
 	}
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, channel, window_slot, (long)load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, channel, window_slot,
+		(long)load);
 	screen = (s_variant_screen_ids_view *)parameters.load(&parameters);
 	screen->category_id = *category_reference;
 }
 
-// Opens the screen with the values of one setting, for the variant being edited or, with alternate, the
-// session's.
+// Opens the screen with the values of one setting, of the variant being edited or that of the session.
 // @retail 0x2c8474
-void variant_setting_screen_open(long setting_index, long channel, long window_slot, word user_flags, bool alternate)
+void variant_setting_screen_open(long setting_index, long channel, long window_slot, word user_flags,
+	bool uses_session_variant)
 {
 	s_screen_parameters parameters;
 	s_variant_screen_ids_view *screen;
-	screen_load_proc load = alternate ? variant_setting_screen_load_session : variant_setting_screen_load;
+	screen_load_proc load = uses_session_variant ? variant_setting_screen_load_session : variant_setting_screen_load;
 
-	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, channel, window_slot, (long)load);
+	parameters.unused0c = 0;
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, channel, window_slot,
+		(long)load);
 	screen = (s_variant_screen_ids_view *)parameters.load(&parameters);
 	screen->setting_index = setting_index;
 }
@@ -182,24 +189,24 @@ void player_emblem_get_available_mask(dword *bits, long part)
 // @retail 0x2c4e9c
 long c_campaign_level_handles_list::get_item_count()
 {
-	return 15;
+	return NUMBEROF(items);
 }
 
 // @retail 0x2c55f4
 long c_game_engine_variant_category_list::get_item_count()
 {
-	return 9;
+	return NUMBEROF(items);
 }
 
 // @retail 0x2c6a7d
 long c_xbox_live_message_list::get_item_count()
 {
-	return 14;
+	return NUMBEROF(items);
 }
 
 /* ---- the settings of a variant's category ---- */
 
-/* the settings of one category; alternate is set for the variant of the session */
+/* the settings of one category, for the variant of the session or the one being edited */
 class c_variant_category_options_list : public c_ui_item_list
 {
 public:
@@ -216,9 +223,9 @@ public:
 
 	c_ui_list_entry items[12];
 	long category_id;
-	long category_options;
+	s_game_variant_setting_category *category;
 	c_list_item_handler handler;
-	bool alternate;
+	bool uses_session_variant;
 };
 
 // Lists the settings of one category of a game variant with their current values.
@@ -226,17 +233,17 @@ public:
 c_variant_category_options_list::c_variant_category_options_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	category_id(NONE),
-	category_options(0),
+	category(0),
 	handler(this, (list_item_method)&c_variant_category_options_list::handle_item)
 {
-	alternate = false;
+	uses_session_variant = false;
 }
 
-/* the item's datum: value points at the definition of the setting, which starts with the setting's index */
+/* the item's datum, with the definition of the setting */
 struct s_variant_category_option_datum
 {
 	byte unknown00[4];
-	long *value;
+	s_game_variant_setting_definition *definition;
 };
 
 // @retail 0x2c7d86
@@ -244,57 +251,46 @@ void c_variant_category_options_list::handle_item(s_controller_reference **contr
 {
 	s_variant_category_option_datum *datum = (s_variant_category_option_datum *)record_pool_lookup(data, *item);
 
-	if (datum && datum->value)
+	if (datum && datum->definition)
 	{
-		variant_setting_screen_open(*datum->value, _window_channel_3, k_window_channel_shared_window, user_flags, alternate);
+		variant_setting_screen_open(datum->definition->setting_index, _window_channel_submenu,
+			k_window_channel_shared_window,
+			user_flags,
+			uses_session_variant);
 	}
 }
-
-/* a category as game_variant_settings_find_category finds it: references to the tags of its settings */
-struct s_option_reference
-{
-	long group;
-	long index;
-};
-
-struct s_option_reference_list
-{
-	long id;
-	byte unknown04[4];
-	long count;
-	s_option_reference *references;
-};
-
-struct s_game_variant_setting_category;
 
 /* Makes a row for each setting of the category. A category without settings gets one empty row. */
 // @retail 0x2c7b7d
 void c_variant_category_options_list::attach_items()
 {
-	category_options = (long)(s_option_reference_list *)game_variant_settings_find_category(category_id);
-	if (category_options && ((s_option_reference_list *)category_options)->count > 0)
+	category = game_variant_settings_find_category(category_id);
+	if (category && category->setting_count > 0)
 	{
-		data = user_interface_data_new("variant category options list", ((s_option_reference_list *)category_options)->count, sizeof(s_variant_category_option_datum));
+		data = user_interface_data_new("variant category options list", category->setting_count,
+			sizeof(s_variant_category_option_datum));
 		record_pool_activate(data);
 		for (long i = 0; i < data->maximum_count; i++)
 		{
-			s_option_reference *reference = &((s_option_reference_list *)category_options)->references[i];
-			long *value = 0;
-			s_variant_category_option_datum *datum = &((s_variant_category_option_datum *)data->data)[record_pool_allocate(data) & 0xffff];
+			s_tag_reference_8 *reference = &category->settings[i];
+			s_game_variant_setting_definition *definition = 0;
+			s_variant_category_option_datum *datum =
+				&((s_variant_category_option_datum *)data->data)[record_pool_allocate(data) & 0xffff];
 
-			if (reference->index != NONE)
+			if (reference->tag_index != NONE)
 			{
-				value = (long *)g_tag_instances[reference->index & 0xffff].data;
+				definition = (s_game_variant_setting_definition *)g_tag_instances[reference->tag_index & 0xffff].data;
 			}
-			datum->value = value;
+			datum->definition = definition;
 		}
 		delegate_register(&item_handlers, &handler);
 	}
 	else
 	{
-		data = user_interface_data_new("EMPTY variant category options list", 1, sizeof(s_variant_category_option_datum));
+		data = user_interface_data_new("EMPTY variant category options list", 1,
+			sizeof(s_variant_category_option_datum));
 		record_pool_activate(data);
-		((s_variant_category_option_datum *)data->data)[record_pool_allocate(data) & 0xffff].value = 0;
+		((s_variant_category_option_datum *)data->data)[record_pool_allocate(data) & 0xffff].definition = 0;
 	}
 	((c_widget *)this)->c_widget::attach_items();
 }
@@ -305,26 +301,18 @@ void c_variant_category_options_list::attach_items()
 // @retail 0x2c7a9b
 long c_variant_category_options_list::get_item_count()
 {
-	return 12;
+	return NUMBEROF(items);
 }
 
 /* ---- the received messages ---- */
 
-#pragma pack(push, 4)
-struct s_clan_task_target
-{
-	unsigned __int64 xuid;
-	long unknown8;
-};
-#pragma pack(pop)
-
-/* a received message, laid out like s_online_message_entry in online_message_entries.h; flag13 to flag15 stand for the
-   service's message types 5 to 7 */
+/* a received message, laid out like s_online_message_entry in online_message_entries.h. The names of its fields are
+   there too. */
 #pragma pack(push, 4)
 struct s_online_message_view
 {
-	s_clan_task_target xuid;
-	byte unknown0c[0x1c - 0x0c];
+	XUID sender;
+	char name[0x10];
 	union
 	{
 		dword flags;
@@ -334,9 +322,9 @@ struct s_online_message_view
 			dword is_friend_request : 1;
 			dword is_game_invite : 1;
 			dword is_clan_invite : 1;
-			dword flag13 : 1;
-			dword flag14 : 1;
-			dword flag15 : 1;
+			dword is_type_5 : 1;
+			dword is_type_6 : 1;
+			dword is_type_7 : 1;
 			dword is_personal_message : 1;
 		} flag_bits;
 	};
@@ -344,10 +332,12 @@ struct s_online_message_view
 	dword title_id;
 	union
 	{
-		s_clan_task_target sender;
+		/* The clan that a clan invitation is for: the context of the message. The four bytes behind it, which the game
+		   copies too, are not a part of it. */
+		XUID clan;
 		struct
 		{
-			byte unknown28[8];
+			byte context[8];
 			FILETIME sent_time;
 		} times;
 	};
@@ -360,17 +350,6 @@ enum
 {
 	k_message_text_capacity = 0x400,
 	k_voice_mail_format = 1
-};
-
-/* The parts of a message that the service keeps (online_message_details_get_property). */
-enum e_online_message_property
-{
-	_message_property_voice_mail = 0,
-	_message_property_voice_format,
-	_message_property_voice_duration,
-	_message_property_text,
-	_message_property_text_language,
-	_message_property_session_id
 };
 
 /* Shows the messages of the selected player one after the other. menu_mode is the e_selected_player_source of the
@@ -423,25 +402,6 @@ public:
 /* the list whose question a dialog is asking, or null once the list is gone */
 c_xbox_live_message_list *g_online_message_confirmation_list;
 
-// @retail 0x2c6aa5
-c_xbox_live_message_list::c_xbox_live_message_list(word user_flags) :
-	c_ui_item_list(user_flags),
-	message(0),
-	handler(this, (list_item_method)&c_xbox_live_message_list::handle_item)
-{
-	data = user_interface_data_new("xbox live message list", 14, sizeof(s_list_item_datum));
-	record_pool_activate(data);
-	delegate_register(&item_handlers, &handler);
-}
-
-// @retail 0x2c6a3a
-c_xbox_live_message_list::~c_xbox_live_message_list()
-{
-	g_online_message_confirmation_list = 0;
-}
-
-// @retail 0x2c6a81 deleting c_xbox_live_message_list
-
 /* What can be done with a message. An invitation to a game of another title has rows of its own. */
 enum e_message_action
 {
@@ -461,6 +421,25 @@ enum e_message_action
 	_message_action_send_feedback,
 	k_message_action_count
 };
+
+// @retail 0x2c6aa5
+c_xbox_live_message_list::c_xbox_live_message_list(word user_flags) :
+	c_ui_item_list(user_flags),
+	message(0),
+	handler(this, (list_item_method)&c_xbox_live_message_list::handle_item)
+{
+	data = user_interface_data_new("xbox live message list", k_message_action_count, sizeof(s_list_item_datum));
+	record_pool_activate(data);
+	delegate_register(&item_handlers, &handler);
+}
+
+// @retail 0x2c6a3a
+c_xbox_live_message_list::~c_xbox_live_message_list()
+{
+	g_online_message_confirmation_list = 0;
+}
+
+// @retail 0x2c6a81 deleting c_xbox_live_message_list
 
 enum
 {
@@ -533,7 +512,7 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 	record_pool_release_all(data);
 	if (this->message)
 	{
-		bool not_in_session = !session_party_has_xuid((XUID const *)&message->xuid);
+		bool not_in_session = !session_party_has_xuid(&message->sender);
 		bool other_title;
 
 		if (TEST_FIELD_BIT(this->message->flag_bits.is_friend_request))
@@ -555,9 +534,9 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 		}
 		else
 		{
-			if (!TEST_FIELD_BIT(this->message->flag_bits.flag13) &&
-				!TEST_FIELD_BIT(this->message->flag_bits.flag14) &&
-				!TEST_FIELD_BIT(this->message->flag_bits.flag15) &&
+			if (!TEST_FIELD_BIT(this->message->flag_bits.is_type_5) &&
+				!TEST_FIELD_BIT(this->message->flag_bits.is_type_6) &&
+				!TEST_FIELD_BIT(this->message->flag_bits.is_type_7) &&
 				TEST_FIELD_BIT(this->message->flag_bits.is_personal_message))
 			{
 				can_reply = true;
@@ -578,9 +557,11 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 		if (can_block_clan)
 			list_item_add(this, _message_action_block_clan_invite);
 		if (can_accept_game)
-			list_item_add(this, other_title ? _message_action_accept_other_game_invite : _message_action_accept_game_invite);
+			list_item_add(this, other_title ? _message_action_accept_other_game_invite :
+				_message_action_accept_game_invite);
 		if (can_decline_game)
-			list_item_add(this, other_title ? _message_action_decline_other_game_invite : _message_action_decline_game_invite);
+			list_item_add(this, other_title ? _message_action_decline_other_game_invite :
+				_message_action_decline_game_invite);
 		list_item_add(this, _message_action_show_next);
 		if (can_reply)
 			list_item_add(this, _message_action_reply);
@@ -592,7 +573,7 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 	focus_first_child(child);
 }
 
-/* opens the composer for a reply and deletes the message at once */
+/* Opens the composer for a reply. The message is deleted at once, before the reply is written. */
 // @retail 0x2c6ea7
 void __stdcall message_list_reply(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
@@ -609,7 +590,7 @@ void message_list_decline_friend_request(c_xbox_live_message_list *list, s_contr
 	screen->start_animation(_widget_animation_close);
 }
 
-/* blocks the sender, once the user confirms */
+/* the user has confirmed to block the sender */
 // @retail 0x2c7008
 bool __stdcall message_list_block_friend_confirmed(long controller_index)
 {
@@ -626,11 +607,13 @@ bool __stdcall message_list_block_friend_confirmed(long controller_index)
 void message_list_ask_block_friend(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
 	g_online_message_confirmation_list = list;
-	dialog_choice_show(_window_channel_dialog, _dialog_block_sender, k_window_channel_shared_window, 1 << (*controller)->controller_index, message_list_block_friend_confirmed, 0, 0);
+	dialog_choice_show(_window_channel_dialog, _dialog_block_sender, k_window_channel_shared_window,
+		1 << (*controller)->controller_index, message_list_block_friend_confirmed, 0, 0);
 }
 
-/* The invitation's context identifies the clan to which the window manager sends the answer. */
-#define g_clan_invite_sender (*(s_clan_task_target *)g_window_manager.clan_invite_sender)
+/* The invitation's context identifies the clan to which the window manager sends the answer. config/globals.csv has its
+   address under this name. */
+#define g_clan_invite_sender g_window_manager.inviting_clan
 
 // @retail 0x2c7089
 void message_list_decline_clan_invite(c_xbox_live_message_list *list, s_controller_reference **controller)
@@ -638,7 +621,7 @@ void message_list_decline_clan_invite(c_xbox_live_message_list *list, s_controll
 	c_ui_screen *screen = list->get_screen();
 	s_online_message_view *message = list->message;
 
-	g_clan_invite_sender = message->sender;
+	g_clan_invite_sender = message->clan;
 	clan_invite_decline((*controller)->controller_index);
 	screen->start_animation(_widget_animation_close);
 }
@@ -662,14 +645,16 @@ void message_list_ask_block_clan(c_xbox_live_message_list *list, s_controller_re
 	g_online_message_confirmation_list = list;
 	s_online_message_view *message = list->message;
 
-	g_clan_invite_sender = message->sender;
-	dialog_choice_show(_window_channel_dialog, _dialog_block_sender, k_window_channel_shared_window, 1 << (*controller)->controller_index, message_list_block_clan_confirmed, 0, 0);
+	g_clan_invite_sender = message->clan;
+	dialog_choice_show(_window_channel_dialog, _dialog_block_sender, k_window_channel_shared_window,
+		1 << (*controller)->controller_index, message_list_block_clan_confirmed, 0, 0);
 }
 
 // @retail 0x2b54b2
 c_ui_screen *__stdcall message_display_screen_load(s_screen_parameters *parameters)
 {
-	c_xbox_live_message_display_screen *screen = new c_xbox_live_message_display_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_xbox_live_message_display_screen *screen = new c_xbox_live_message_display_screen(parameters->channel,
+		parameters->window_slot, parameters->user_flags);
 
 	if (screen)
 	{
@@ -680,8 +665,9 @@ c_ui_screen *__stdcall message_display_screen_load(s_screen_parameters *paramete
 }
 
 // @retail 0x2c7224
-c_xbox_live_message_display_screen::c_xbox_live_message_display_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xd3, channel, window_slot, user_flags, &list),
+c_xbox_live_message_display_screen::c_xbox_live_message_display_screen(long channel, long window_slot,
+	word user_flags) :
+	c_screen_with_menu(_screen_message_display, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 	details_task_index = NONE;
@@ -732,8 +718,8 @@ screen_load_proc c_xbox_live_message_display_screen::get_load_proc()
 
 bool online_message_download_get_results(long task_index, DWORD *received_size, BYTE **data, DWORD *total_size);
 
-/* the local time at which the shown message was sent; a field of the window manager */
-#define g_online_message_local_time (*(SYSTEMTIME *)g_window_manager.message_local_time)
+/* the local time at which the shown message was sent; config/globals.csv has its address under this name */
+#define g_online_message_local_time g_window_manager.message_local_time
 
 /* The texts of the message screen: the kind of the message, a standard text for one without its own, the time it was
    sent, and whether there is a voice mail. The service's kinds 5 to 7 have a title each and no more. */
@@ -877,10 +863,12 @@ __forceinline void c_xbox_live_message_display_screen::read_details()
 			DWORD required_size;
 
 			if (player_slot_can_use_voice(get_controller_index()) &&
-				online_message_details_get_property(details_task_index, _message_property_text, message_text, sizeof(message_text), &too_small, &required_size))
+				online_message_details_get_property(details_task_index, _message_property_text, message_text,
+					sizeof(message_text), &too_small, &required_size))
 			{
 				parse_replace_missing_characters(message_text, k_message_text_capacity);
-				if (online_message_details_get_property(details_task_index, _message_property_text_language, &text_language, sizeof(text_language), &too_small, &required_size))
+				if (online_message_details_get_property(details_task_index, _message_property_text_language,
+					&text_language, sizeof(text_language), &too_small, &required_size))
 				{
 					XGetLanguage();
 				}
@@ -892,21 +880,26 @@ __forceinline void c_xbox_live_message_display_screen::read_details()
 			{
 				shows_voice_status = true;
 			}
-			else if (online_message_details_get_property(details_task_index, _message_property_voice_format, &voice_format, sizeof(voice_format), &too_small, &required_size) &&
+			else if (online_message_details_get_property(details_task_index, _message_property_voice_format,
+				&voice_format, sizeof(voice_format), &too_small, &required_size) &&
 				voice_format == k_voice_mail_format &&
-				online_message_details_get_property(details_task_index, _message_property_voice_duration, &voice_mail_duration, sizeof(voice_mail_duration), &too_small, &required_size))
+				online_message_details_get_property(details_task_index, _message_property_voice_duration,
+					&voice_mail_duration, sizeof(voice_mail_duration), &too_small, &required_size))
 			{
-				if (online_message_details_get_property(details_task_index, _message_property_voice_mail, attachment, sizeof(attachment), &too_small, &required_size) || too_small)
+				if (online_message_details_get_property(details_task_index, _message_property_voice_mail, attachment,
+					sizeof(attachment), &too_small, &required_size) || too_small)
 				{
 					shows_voice_status = true;
 					if (too_small)
 					{
-						attachment_task_index = online_message_download_attachment(details_task_index, _message_property_voice_mail, attachment, sizeof(attachment));
+						attachment_task_index = online_message_download_attachment(details_task_index,
+							_message_property_voice_mail, attachment, sizeof(attachment));
 					}
 				}
 			}
 			session_id = 0;
-			online_message_details_get_property(details_task_index, _message_property_session_id, &session_id, sizeof(session_id), &too_small, &required_size);
+			online_message_details_get_property(details_task_index, _message_property_session_id, &session_id,
+				sizeof(session_id), &too_small, &required_size);
 		}
 		}
 		online_task_close(details_task_index);
@@ -931,7 +924,8 @@ void c_xbox_live_message_display_screen::update_attachment()
 		{
 			BYTE *data;
 			DWORD total_size;
-			bool success = online_message_download_get_results(attachment_task_index, &voice_mail_length, &data, &total_size);
+			bool success = online_message_download_get_results(attachment_task_index, &voice_mail_length, &data,
+				&total_size);
 
 			if (success)
 			{
@@ -984,10 +978,10 @@ void c_xbox_live_message_display_screen::show_next_message()
 	switch (selection.type)
 	{
 	case _target_player_user:
-		selected_player_id = (XUID const *)&selection.xuid;
+		selected_player_id = &selection.xuid;
 		break;
 	case _target_player_friend:
-		selected_player_id = (XUID const *)&selection.xuid;
+		selected_player_id = &selection.xuid;
 		break;
 	default:
 		__assume(0);
@@ -1008,7 +1002,7 @@ void c_xbox_live_message_display_screen::show_next_message()
 		byte other_title;
 
 		if (message)
-			xuid = (XUID const *)&message->xuid;
+			xuid = &message->sender;
 		if (details_task_index != NONE)
 		{
 			online_task_close(details_task_index);
@@ -1039,14 +1033,15 @@ void c_xbox_live_message_display_screen::show_next_message()
 				}
 				else if (TEST_FIELD_BIT(message->flag_bits.is_clan_invite))
 					string_handle = _text_message_title_clan_invite;
-				else if (TEST_FIELD_BIT(message->flag_bits.flag13))
+				else if (TEST_FIELD_BIT(message->flag_bits.is_type_5))
 					string_handle = _text_message_title_kind_5;
-				else if (TEST_FIELD_BIT(message->flag_bits.flag14))
+				else if (TEST_FIELD_BIT(message->flag_bits.is_type_6))
 					string_handle = _text_message_title_kind_6;
-				else if (TEST_FIELD_BIT(message->flag_bits.flag15))
+				else if (TEST_FIELD_BIT(message->flag_bits.is_type_7))
 					string_handle = _text_message_title_kind_7;
 				else
-					string_handle = TEST_FIELD_BIT(message->flag_bits.is_personal_message) ? _text_message_title_personal : _text_message_title_unknown;
+					string_handle = TEST_FIELD_BIT(message->flag_bits.is_personal_message) ?
+						_text_message_title_personal : _text_message_title_unknown;
 				title_text->widget_text_set_from_screen(string_handle);
 			}
 			details_task_index = online_message_details(controller_index, (const s_online_message_entry *)message);
@@ -1078,7 +1073,7 @@ void message_list_accept_clan_invite(c_xbox_live_message_list *list, s_controlle
 {
 	s_online_message_view *message = list->message;
 
-	g_clan_invite_sender = message->sender;
+	g_clan_invite_sender = message->clan;
 	clan_invite_begin_acceptance((*controller)->controller_index);
 	message_list_show_next(list);
 }
@@ -1109,7 +1104,8 @@ void message_list_accept_game_invite(c_xbox_live_message_list *list, s_controlle
 	if (g_current_game->game_type == _game_state_campaign)
 	{
 		g_online_message_confirmation_list = list;
-		dialog_choice_show(_window_channel_dialog, _dialog_leave_game_to_join, k_window_channel_shared_window, 1 << (*controller)->controller_index, message_list_join_game_confirmed, 0, 0);
+		dialog_choice_show(_window_channel_dialog, _dialog_leave_game_to_join, k_window_channel_shared_window,
+			1 << (*controller)->controller_index, message_list_join_game_confirmed, 0, 0);
 	}
 	else
 	{
@@ -1206,8 +1202,9 @@ void c_xbox_live_message_display_screen::update_tree()
 	{
 		s_screen_parameters parameters;
 
-		parameters.field_c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << get_controller_index()), _window_channel_3, k_window_channel_shared_window, (long)y_menu_load_default_actions);
+		parameters.unused0c = 0;
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << get_controller_index()),
+			_window_channel_submenu, k_window_channel_shared_window, (long)y_menu_load_default_actions);
 		switch (menu_mode)
 		{
 		case _selected_player_any:
@@ -1242,11 +1239,13 @@ bool __stdcall message_compare(const void *first, const void *second, const void
 	s_online_message_view const *second_message = (s_online_message_view const *)second;
 	bool result = false;
 
-	if (TEST_FIELD_BIT(second_message->flag_bits.is_game_invite) && !TEST_FIELD_BIT(first_message->flag_bits.is_game_invite))
+	if (TEST_FIELD_BIT(second_message->flag_bits.is_game_invite) &&
+		!TEST_FIELD_BIT(first_message->flag_bits.is_game_invite))
 	{
 		result = true;
 	}
-	else if (TEST_FIELD_BIT(first_message->flag_bits.is_game_invite) && !TEST_FIELD_BIT(second_message->flag_bits.is_game_invite))
+	else if (TEST_FIELD_BIT(first_message->flag_bits.is_game_invite) &&
+		!TEST_FIELD_BIT(second_message->flag_bits.is_game_invite))
 	{
 		result = false;
 	}
@@ -1342,11 +1341,12 @@ public:
 // @retail 0x2c7dc3
 c_ui_screen *__stdcall variant_category_screen_load(s_screen_parameters *parameters)
 {
-	c_variant_category_options_screen *screen = new c_variant_category_options_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_variant_category_options_screen *screen = new c_variant_category_options_screen(parameters->channel,
+		parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->screen_id = 0xdd;
-	screen->list.alternate = false;
+	screen->screen_id = _screen_variant_category;
+	screen->list.uses_session_variant = false;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -1355,11 +1355,12 @@ c_ui_screen *__stdcall variant_category_screen_load(s_screen_parameters *paramet
 // @retail 0x2c7e0f
 c_ui_screen *__stdcall variant_category_screen_load_session(s_screen_parameters *parameters)
 {
-	c_variant_category_options_screen *screen = new c_variant_category_options_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_variant_category_options_screen *screen = new c_variant_category_options_screen(parameters->channel,
+		parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->screen_id = 0xde;
-	screen->list.alternate = true;
+	screen->screen_id = _screen_variant_category_for_squad;
+	screen->list.uses_session_variant = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -1384,12 +1385,13 @@ bool c_variant_category_options_screen::handle_event(s_widget_event *event)
 		{
 		case _gamepad_button_b:
 		case _gamepad_button_back:
-			if (list.alternate)
+			if (list.uses_session_variant)
 			{
 				s_screen_parameters parameters;
 
-				parameters.field_c = 0;
-				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << event->controller_index, _window_channel_3, k_window_channel_shared_window, (long)squad_settings_screen_load);
+				parameters.unused0c = 0;
+				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << event->controller_index,
+					_window_channel_submenu, k_window_channel_shared_window, (long)squad_settings_screen_load);
 				parameters.load(&parameters);
 			}
 			break;
@@ -1401,56 +1403,24 @@ bool c_variant_category_options_screen::handle_event(s_widget_event *event)
 // @retail 0x2c7a9f
 screen_load_proc c_variant_category_options_screen::get_load_proc()
 {
-	return list.alternate ? variant_category_screen_load_session : variant_category_screen_load;
+	return list.uses_session_variant ? variant_category_screen_load_session : variant_category_screen_load;
 }
 
 /* ---- the values that one setting of a variant can take ---- */
-
-struct s_game_variant_setting_definition;
-struct s_game_variant_setting_option;
-
-struct s_list_item_iterator
-{
-	byte *item;
-	s_record_pool_iterator iterator;
-};
-
-bool list_item_iterator_next(s_list_item_iterator *iterator);
-
-/* a value that a setting can take, with the name it is shown by */
-struct s_variant_setting_option
-{
-	byte unknown00[4];
-	long value;
-	long string_handle;
-};
-
-/* the tag of a setting: the index of the field it edits, its strings and its values */
-struct s_variant_setting_definition
-{
-	long field_index;
-	byte unknown04[8];
-	long string_list_index;
-	long name_string_id;
-	long title_string_id;
-	long description_string_id;
-	long option_count;
-	s_variant_setting_option *options;
-};
 
 /* the item's datum: the value it stands for */
 struct s_variant_setting_datum
 {
 	byte unknown00[4];
-	s_variant_setting_option *option;
+	s_game_variant_setting_option *option;
 };
 
-/* Gets the variant being edited or, with alternate, a copy of the session's in buffer (null without one). */
-static __forceinline s_game_variant *variant_settings_get_variant(bool alternate, s_game_variant *buffer)
+/* Gets the variant being edited or a copy of the session's in buffer, null without one. */
+static __forceinline s_game_variant *variant_settings_get_variant(bool uses_session_variant, s_game_variant *buffer)
 {
-	s_game_variant *variant = alternate ? buffer : &g_window_manager.edited_variant;
+	s_game_variant *variant = uses_session_variant ? buffer : &g_window_manager.edited_variant;
 
-	if (alternate)
+	if (uses_session_variant)
 	{
 		byte *data = network_session_interface_get_game_variant();
 
@@ -1466,7 +1436,9 @@ static __forceinline s_game_variant *variant_settings_get_variant(bool alternate
 	return variant;
 }
 
-/* the values of one setting; alternate is set for the variant of the session */
+enum { k_visible_setting_value_count = 6 };
+
+/* the values of one setting, for the variant of the session or the one being edited */
 class c_variant_parameter_setting_list : public c_ui_item_list
 {
 public:
@@ -1477,18 +1449,18 @@ public:
 	/* the original shares this code with c_legalese_acceptance_list's */
 	virtual void *get_item_data() { return items; }
 	/* the original shares this code with c_profile_select_list's */
-	virtual long get_item_count() { return 6; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 	/* focuses the item of the setting's current value */
 	void select_current_value();
 
-	c_ui_list_entry items[6];
+	c_ui_list_entry items[k_visible_setting_value_count];
 	c_list_item_handler handler;
 	long setting_index;
-	s_variant_setting_definition *definition;
-	bool alternate;
+	s_game_variant_setting_definition *definition;
+	bool uses_session_variant;
 };
 
 /* The deleting destructor of c_variant_parameter_setting_screen shares code with that of
@@ -1513,34 +1485,35 @@ void c_variant_category_options_list::bind_item_row(c_ui_widget *item, long unus
 
 	if (datum_index != NONE)
 	{
-		s_variant_category_option_datum *datum = (s_variant_category_option_datum *)record_pool_lookup(data, datum_index);
+		s_variant_category_option_datum *datum = (s_variant_category_option_datum *)record_pool_lookup(data,
+			datum_index);
 		c_ui_widget *name_text = item->find_child(_ui_widget_label, 0, false);
 		c_ui_widget *value_text = item->find_child(_ui_widget_label, 1, false);
 
-		if (datum && datum->value && ((s_variant_setting_definition *)datum->value)->string_list_index != NONE)
+		if (datum && datum->definition && datum->definition->string_list_index != NONE)
 		{
 			if (name_text)
 			{
-				s_variant_setting_definition *definition = (s_variant_setting_definition *)datum->value;
-				word name[0x100];
+				s_game_variant_setting_definition *definition = datum->definition;
+				word name[k_localized_text_capacity];
 
 				name[0] = 0;
-				localized_text_copy(definition->string_list_index, definition->name_string_id, name);
+				localized_text_copy(definition->string_list_index, definition->name_string, name);
 				name_text->widget_get_text_buffer()->set_text(name);
 			}
 			if (value_text)
 			{
 				s_game_variant buffer;
-				s_game_variant *variant = variant_settings_get_variant(alternate, &buffer);
-				long value = game_variant_read_menu_option(variant, *datum->value);
-				s_variant_setting_definition *definition = (s_variant_setting_definition *)datum->value;
-				s_variant_setting_option *option = (s_variant_setting_option *)game_variant_setting_find_option((s_game_variant_setting_definition *)definition, value);
-				word text[0x100];
+				s_game_variant *variant = variant_settings_get_variant(uses_session_variant, &buffer);
+				long value = game_variant_read_menu_option(variant, datum->definition->setting_index);
+				s_game_variant_setting_definition *definition = datum->definition;
+				s_game_variant_setting_option *option = game_variant_setting_find_option(definition, value);
+				word text[k_localized_text_capacity];
 
 				text[0] = 0;
 				if (option)
 				{
-					localized_text_copy(definition->string_list_index, option->string_handle, text);
+					localized_text_copy(definition->string_list_index, option->name_string, text);
 				}
 				value_text->widget_get_text_buffer()->set_text(text);
 			}
@@ -1555,20 +1528,21 @@ c_variant_parameter_setting_list::c_variant_parameter_setting_list(word user_fla
 {
 	setting_index = NONE;
 	definition = 0;
-	alternate = false;
+	uses_session_variant = false;
 }
 
 // @retail 0x2c7f7f
 void c_variant_parameter_setting_list::attach_items()
 {
-	definition = (s_variant_setting_definition *)game_variant_settings_find_setting(setting_index);
+	definition = game_variant_settings_find_setting(setting_index);
 	if (definition && definition->option_count > 0)
 	{
-		data = user_interface_data_new("variant parameter setting list", definition->option_count, sizeof(s_variant_setting_datum));
+		data = user_interface_data_new("variant parameter setting list", definition->option_count,
+			sizeof(s_variant_setting_datum));
 		record_pool_activate(data);
 		for (long i = 0; i < data->maximum_count; i++)
 		{
-			s_variant_setting_option *option = &definition->options[i];
+			s_game_variant_setting_option *option = &definition->options[i];
 
 			((s_variant_setting_datum *)data->data)[record_pool_allocate(data) & 0xffff].option = option;
 		}
@@ -1596,10 +1570,10 @@ void c_variant_parameter_setting_list::bind_item_row(c_ui_widget *item, long unu
 
 		if (definition && definition->string_list_index != NONE && datum && text && datum->option)
 		{
-			word buffer[0x100];
+			word buffer[k_localized_text_capacity];
 
 			buffer[0] = 0;
-			localized_text_copy(definition->string_list_index, datum->option->string_handle, buffer);
+			localized_text_copy(definition->string_list_index, datum->option->name_string, buffer);
 			text->widget_get_text_buffer()->set_text(buffer);
 		}
 	}
@@ -1609,7 +1583,7 @@ void c_variant_parameter_setting_list::bind_item_row(c_ui_widget *item, long unu
 void c_variant_parameter_setting_list::select_current_value()
 {
 	s_game_variant buffer;
-	s_game_variant *variant = variant_settings_get_variant(alternate, &buffer);
+	s_game_variant *variant = variant_settings_get_variant(uses_session_variant, &buffer);
 
 	if (variant)
 	{
@@ -1621,7 +1595,7 @@ void c_variant_parameter_setting_list::select_current_value()
 		iterator.iterator.data = data;
 		while (list_item_iterator_next(&iterator))
 		{
-			s_variant_setting_option *option = ((s_variant_setting_datum *)iterator.item)->option;
+			s_game_variant_setting_option *option = ((s_variant_setting_datum *)iterator.item)->option;
 
 			if (option && option->value == value)
 			{
@@ -1664,7 +1638,8 @@ static __forceinline void open_game_engine_settings(long variant_engine, s_contr
 	default:
 		return;
 	}
-	variant_category_screen_open(type, _window_channel_3, k_window_channel_shared_window, 1 << (*controller)->controller_index);
+	variant_category_screen_open(type, _window_channel_submenu, k_window_channel_shared_window,
+		1 << (*controller)->controller_index);
 }
 
 // Gives the setting the chosen value. A change to the session's variant is sent to the session, and the
@@ -1677,12 +1652,12 @@ void c_variant_parameter_setting_list::handle_item(s_controller_reference **cont
 	if (datum && datum->option)
 	{
 		s_game_variant buffer;
-		s_game_variant *variant = variant_settings_get_variant(alternate, &buffer);
+		s_game_variant *variant = variant_settings_get_variant(uses_session_variant, &buffer);
 
 		if (variant)
 		{
 			game_variant_set_setting(setting_index, variant, datum->option->value);
-			if (alternate)
+			if (uses_session_variant)
 			{
 				session_lobby_set_variant(variant);
 				open_game_engine_settings(variant->engine_type, controller);
@@ -1693,8 +1668,9 @@ void c_variant_parameter_setting_list::handle_item(s_controller_reference **cont
 }
 
 // @retail 0x2c8252
-c_variant_parameter_setting_screen::c_variant_parameter_setting_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xdf, channel, window_slot, user_flags, &list),
+c_variant_parameter_setting_screen::c_variant_parameter_setting_screen(long channel, long window_slot,
+	word user_flags) :
+	c_screen_with_menu(_screen_variant_parameter, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -1702,11 +1678,11 @@ c_variant_parameter_setting_screen::c_variant_parameter_setting_screen(long chan
 // @retail 0x2c8287
 void c_variant_parameter_setting_screen::on_loaded()
 {
-	word buffer[0x100];
+	word buffer[k_localized_text_capacity];
 	c_ui_widget *title = find_child(_ui_widget_label, 0, false);
 	c_ui_widget *description = find_child(_ui_widget_label, 2, false);
 	long setting_index = list.setting_index;
-	s_variant_setting_definition *definition = (s_variant_setting_definition *)game_variant_settings_find_setting(setting_index);
+	s_game_variant_setting_definition *definition = game_variant_settings_find_setting(setting_index);
 
 	if (definition)
 	{
@@ -1716,13 +1692,13 @@ void c_variant_parameter_setting_screen::on_loaded()
 			if (title)
 			{
 				buffer[0] = 0;
-				localized_text_copy(string_list, definition->title_string_id, buffer);
+				localized_text_copy(string_list, definition->title_text, buffer);
 				title->widget_get_text_buffer()->set_text(buffer);
 			}
 			if (description)
 			{
 				buffer[0] = 0;
-				localized_text_copy(definition->string_list_index, definition->description_string_id, buffer);
+				localized_text_copy(definition->string_list_index, definition->description_string, buffer);
 				description->widget_get_text_buffer()->set_text(buffer);
 			}
 		}
@@ -1733,10 +1709,11 @@ void c_variant_parameter_setting_screen::on_loaded()
 
 // Sets whose variant a new setting screen edits and starts the screen with its parameters.
 // @retail 0x2c8349
-void variant_setting_screen_setup(c_variant_parameter_setting_screen *screen, bool m6c, s_screen_parameters *parameters, bool alternate)
+void variant_setting_screen_setup(c_variant_parameter_setting_screen *screen, bool is_heap_allocated,
+	s_screen_parameters *parameters, bool uses_session_variant)
 {
-	screen->is_heap_allocated = m6c;
-	screen->list.alternate = alternate;
+	screen->is_heap_allocated = is_heap_allocated;
+	screen->list.uses_session_variant = uses_session_variant;
 	screen->screen_queue_in_window(parameters);
 }
 
@@ -1744,7 +1721,8 @@ void variant_setting_screen_setup(c_variant_parameter_setting_screen *screen, bo
 // @retail 0x2c8362
 c_ui_screen *__stdcall variant_setting_screen_load(s_screen_parameters *parameters)
 {
-	c_variant_parameter_setting_screen *screen = new c_variant_parameter_setting_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_variant_parameter_setting_screen *screen = new c_variant_parameter_setting_screen(parameters->channel,
+		parameters->window_slot, parameters->user_flags);
 
 	variant_setting_screen_setup(screen, true, parameters, false);
 	return screen;
@@ -1754,7 +1732,8 @@ c_ui_screen *__stdcall variant_setting_screen_load(s_screen_parameters *paramete
 // @retail 0x2c83a4
 c_ui_screen *__stdcall variant_setting_screen_load_session(s_screen_parameters *parameters)
 {
-	c_variant_parameter_setting_screen *screen = new c_variant_parameter_setting_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_variant_parameter_setting_screen *screen = new c_variant_parameter_setting_screen(parameters->channel,
+		parameters->window_slot, parameters->user_flags);
 
 	variant_setting_screen_setup(screen, true, parameters, true);
 	return screen;
@@ -1763,7 +1742,7 @@ c_ui_screen *__stdcall variant_setting_screen_load_session(s_screen_parameters *
 // @retail 0x2c7ab3
 screen_load_proc c_variant_parameter_setting_screen::get_load_proc()
 {
-	return list.alternate ? variant_setting_screen_load_session : variant_setting_screen_load;
+	return list.uses_session_variant ? variant_setting_screen_load_session : variant_setting_screen_load;
 }
 
 /* ---- the player's appearance ---- */
@@ -1785,7 +1764,8 @@ public:
 };
 
 // @retail 0x2c87be abstract
-c_profile_setting_screen::c_profile_setting_screen(long screen_id, long channel, long window_slot, word user_flags, void *list) :
+c_profile_setting_screen::c_profile_setting_screen(long screen_id, long channel, long window_slot, word user_flags,
+	void *list) :
 	c_screen_with_menu(screen_id, channel, window_slot, user_flags, list),
 	changed(true)
 {
@@ -1802,12 +1782,13 @@ bool c_profile_setting_screen::handle_event(s_widget_event *event)
 		case _gamepad_button_b:
 		case _gamepad_button_back:
 			if (changed)
-				memcpy(&g_window_manager.profile_edit.settings, settings, sizeof(g_window_manager.profile_edit.settings));
+				memcpy(&g_window_manager.profile_edit.settings, settings,
+					sizeof(g_window_manager.profile_edit.settings));
 			break;
 		}
 	}
 
-	// Written this way to match the original's code.
+	// The original keeps this answer on the stack.
 	bool result = c_ui_screen::handle_event(event);
 	bool const &handled = result;
 
@@ -1835,7 +1816,8 @@ public:
 // @retail 0x2c8858
 c_ui_screen *__stdcall emblem_foreground_screen_load(s_screen_parameters *parameters)
 {
-	c_player_emblem_screen *screen = new c_player_emblem_screen(parameters->channel, parameters->window_slot, parameters->user_flags, _emblem_foreground);
+	c_player_emblem_screen *screen = new c_player_emblem_screen(parameters->channel, parameters->window_slot,
+		parameters->user_flags, _emblem_foreground);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -1846,7 +1828,8 @@ c_ui_screen *__stdcall emblem_foreground_screen_load(s_screen_parameters *parame
 // @retail 0x2c8896
 c_ui_screen *__stdcall emblem_background_screen_load(s_screen_parameters *parameters)
 {
-	c_player_emblem_screen *screen = new c_player_emblem_screen(parameters->channel, parameters->window_slot, parameters->user_flags, _emblem_background);
+	c_player_emblem_screen *screen = new c_player_emblem_screen(parameters->channel, parameters->window_slot,
+		parameters->user_flags, _emblem_background);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -1861,10 +1844,10 @@ static __forceinline long emblem_screen_id(long mode)
 	switch (mode)
 	{
 	case _emblem_foreground:
-		screen_id = 0x31;
+		screen_id = _screen_emblem_foreground;
 		break;
 	case _emblem_background:
-		screen_id = 0xe9;
+		screen_id = _screen_emblem_background;
 		break;
 	default:
 		__assume(0);
@@ -1928,16 +1911,13 @@ screen_load_proc c_player_emblem_screen::get_load_proc()
 // @retail 0x2c8936 deleting c_player_emblem_screen
 // @retail 0x2c8a7a destructor c_player_emblem_screen
 
-struct s_picture_widget_view;
-void emblem_widget_set_appearance(s_picture_widget_view *widget, short team_index, short bitmap_index, void const *appearance);
-
 // @retail 0x2cb174
 void c_player_emblem_screen::update_tree()
 {
 	if (!ANIMATION_FLAG(animation, _animation_closing_bit))
 	{
 		long datum = list.get_focused_datum();
-		s_picture_widget_view *emblem;
+		c_emblem_widget *emblem;
 
 		if (datum != NONE)
 		{
@@ -1953,7 +1933,7 @@ void c_player_emblem_screen::update_tree()
 				__assume(0);
 			}
 		}
-		emblem = (s_picture_widget_view *)find_child(_ui_widget_emblem, 0, false);
+		emblem = (c_emblem_widget *)find_child(_ui_widget_emblem, 0, false);
 		if (emblem)
 		{
 			emblem_widget_set_appearance(emblem, NONE, NONE, g_window_manager.profile_edit.settings.colors);
@@ -2035,7 +2015,8 @@ public:
 // @retail 0x2c8954
 c_ui_screen *player_color_screen_create(s_screen_parameters *parameters, long index)
 {
-	c_player_color_screen *screen = new c_player_color_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_player_color_screen *screen = new c_player_color_screen(parameters->channel, parameters->window_slot,
+		parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->index = index;
@@ -2075,7 +2056,7 @@ c_ui_screen *__stdcall player_color_screen_load_fourth(s_screen_parameters *para
 // Lets a player pick one of the four colors of the profile and shows it on the models.
 // @retail 0x2c8a02
 c_player_color_screen::c_player_color_screen(long channel, long window_slot, word user_flags) :
-	c_profile_setting_screen(0x32, channel, window_slot, user_flags, &list),
+	c_profile_setting_screen(_screen_player_color, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 	list.color_slot_index = _player_color_first;
@@ -2119,7 +2100,8 @@ public:
 // @retail 0x2c8a8f
 c_ui_screen *__stdcall player_model_screen_load(s_screen_parameters *parameters)
 {
-	c_player_model_screen *screen = new c_player_model_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_player_model_screen *screen = new c_player_model_screen(parameters->channel, parameters->window_slot,
+		parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -2128,7 +2110,7 @@ c_ui_screen *__stdcall player_model_screen_load(s_screen_parameters *parameters)
 
 // @retail 0x2c8acb
 c_player_model_screen::c_player_model_screen(long channel, long window_slot, word user_flags) :
-	c_profile_setting_screen(0x34, channel, window_slot, user_flags, &list),
+	c_profile_setting_screen(_screen_player_model, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -2177,15 +2159,15 @@ c_ui_screen *__stdcall button_settings_screen_load(s_screen_parameters *paramete
 c_ui_screen *__stdcall auto_level_settings_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall vibration_settings_screen_load(s_screen_parameters *parameters);
 
-/* opens a screen for these controllers in channel 3 */
-c_ui_screen *window_manager_open_channel_3_screen(word user_flags, long load);
+/* opens a screen for these controllers in the shared window for submenus */
+c_ui_screen *window_manager_open_submenu_screen(word user_flags, long load);
 
 // @retail 0x2c5b35
 c_xbox_live_appear_offline_list::c_xbox_live_appear_offline_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_xbox_live_appear_offline_list::handle_item)
 {
-	data = user_interface_data_new("xbox live appear offline list", 2, sizeof(s_list_item_datum));
+	data = user_interface_data_new("xbox live appear offline list", k_visibility_row_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2223,7 +2205,7 @@ void c_xbox_live_appear_offline_list::bind_item_row(c_ui_widget *widget, long in
 	{
 		long string_handle;
 
-		switch (((short)widget_item(widget)->datum_index))
+		switch ((short)widget_item(widget)->datum_index)
 		{
 		case _visibility_row_offline:
 			string_handle = _text_enabled;
@@ -2292,7 +2274,8 @@ c_controller_settings_edit_list::c_controller_settings_edit_list(word user_flags
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_controller_settings_edit_list::handle_item)
 {
-	data = user_interface_data_new("controller settings edit list", 6, sizeof(s_list_item_datum));
+	data = user_interface_data_new("controller settings edit list", k_controller_setting_count,
+		sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2314,9 +2297,10 @@ void c_controller_settings_edit_list::handle_item(s_controller_reference **contr
 		short index = *(short *)item;
 		s_screen_parameters parameters;
 
-		parameters.field_c = 0;
+		parameters.unused0c = 0;
 		long const &controller_mask = 1 << (*controller)->controller_index;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_mask, _window_channel_menu, k_window_channel_shared_window, 0);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_mask, _window_channel_menu,
+			k_window_channel_shared_window, 0);
 		switch (index)
 		{
 		case _controller_setting_thumbsticks:
@@ -2326,19 +2310,19 @@ void c_controller_settings_edit_list::handle_item(s_controller_reference **contr
 			parameters.load = button_settings_screen_load;
 			break;
 		case _controller_setting_look_sensitivity:
-			parameters.channel = _window_channel_3;
+			parameters.channel = _window_channel_submenu;
 			parameters.load = look_sensitivity_settings_screen_load;
 			break;
 		case _controller_setting_invert_look:
-			parameters.channel = _window_channel_3;
+			parameters.channel = _window_channel_submenu;
 			parameters.load = invert_look_settings_screen_load;
 			break;
 		case _controller_setting_auto_level:
-			parameters.channel = _window_channel_3;
+			parameters.channel = _window_channel_submenu;
 			parameters.load = auto_level_settings_screen_load;
 			break;
 		default:
-			parameters.channel = _window_channel_3;
+			parameters.channel = _window_channel_submenu;
 			parameters.load = vibration_settings_screen_load;
 			break;
 		}
@@ -2347,20 +2331,6 @@ void c_controller_settings_edit_list::handle_item(s_controller_reference **contr
 			parameters.load(&parameters);
 		}
 	}
-}
-
-// @retail 0x2c8b65
-c_multiplayer_settings_edit_list::c_multiplayer_settings_edit_list(word user_flags) :
-	c_ui_item_list(user_flags),
-	handler(this, (list_item_method)&c_multiplayer_settings_edit_list::handle_item)
-{
-	data = user_interface_data_new("multiplayer settings edit list", 7, sizeof(s_list_item_datum));
-	record_pool_activate(data);
-	for (long i = 0; i < data->maximum_count; i++)
-	{
-		record_pool_allocate(data);
-	}
-	delegate_register(&item_handlers, &handler);
 }
 
 /* The rows of the multiplayer settings: how the player looks. */
@@ -2372,8 +2342,24 @@ enum e_appearance_setting
 	_appearance_setting_third_color,
 	_appearance_setting_fourth_color,
 	_appearance_setting_emblem_foreground,
-	_appearance_setting_emblem_background
+	_appearance_setting_emblem_background,
+	k_appearance_setting_count
 };
+
+// @retail 0x2c8b65
+c_multiplayer_settings_edit_list::c_multiplayer_settings_edit_list(word user_flags) :
+	c_ui_item_list(user_flags),
+	handler(this, (list_item_method)&c_multiplayer_settings_edit_list::handle_item)
+{
+	data = user_interface_data_new("multiplayer settings edit list", k_appearance_setting_count,
+		sizeof(s_list_item_datum));
+	record_pool_activate(data);
+	for (long i = 0; i < data->maximum_count; i++)
+	{
+		record_pool_allocate(data);
+	}
+	delegate_register(&item_handlers, &handler);
+}
 
 enum
 {
@@ -2394,25 +2380,31 @@ void c_multiplayer_settings_edit_list::handle_item(s_controller_reference **cont
 		switch (*(short *)item)
 		{
 		case _appearance_setting_model:
-			window_manager_open_channel_3_screen(1 << (*controller)->controller_index, (long)player_model_screen_load);
+			window_manager_open_submenu_screen(1 << (*controller)->controller_index, (long)player_model_screen_load);
 			break;
 		case _appearance_setting_first_color:
-			window_manager_open_channel_3_screen(1 << (*controller)->controller_index, (long)player_color_screen_load_first);
+			window_manager_open_submenu_screen(1 << (*controller)->controller_index,
+				(long)player_color_screen_load_first);
 			break;
 		case _appearance_setting_second_color:
-			window_manager_open_channel_3_screen(1 << (*controller)->controller_index, (long)player_color_screen_load_second);
+			window_manager_open_submenu_screen(1 << (*controller)->controller_index,
+				(long)player_color_screen_load_second);
 			break;
 		case _appearance_setting_third_color:
-			window_manager_open_channel_3_screen(1 << (*controller)->controller_index, (long)player_color_screen_load_third);
+			window_manager_open_submenu_screen(1 << (*controller)->controller_index,
+				(long)player_color_screen_load_third);
 			break;
 		case _appearance_setting_fourth_color:
-			window_manager_open_channel_3_screen(1 << (*controller)->controller_index, (long)player_color_screen_load_fourth);
+			window_manager_open_submenu_screen(1 << (*controller)->controller_index,
+				(long)player_color_screen_load_fourth);
 			break;
 		case _appearance_setting_emblem_foreground:
-			window_manager_open_channel_3_screen(1 << (*controller)->controller_index, (long)emblem_foreground_screen_load);
+			window_manager_open_submenu_screen(1 << (*controller)->controller_index,
+				(long)emblem_foreground_screen_load);
 			break;
 		default:
-			window_manager_open_channel_3_screen(1 << (*controller)->controller_index, (long)emblem_background_screen_load);
+			window_manager_open_submenu_screen(1 << (*controller)->controller_index,
+				(long)emblem_background_screen_load);
 			break;
 		}
 	}
@@ -2433,7 +2425,7 @@ c_voice_mask_list::c_voice_mask_list(word user_flags) :
 	saves_on_selection(false),
 	handler(this, (list_item_method)&c_voice_mask_list::handle_item)
 {
-	data = user_interface_data_new("voice mask list", 2, sizeof(s_list_item_datum));
+	data = user_interface_data_new("voice mask list", k_voice_mask_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2458,7 +2450,7 @@ void c_voice_mask_list::bind_item_row(c_ui_widget *widget, long index)
 	{
 		long string_handle;
 
-		switch (((short)widget_item(widget)->datum_index))
+		switch ((short)widget_item(widget)->datum_index)
 		{
 		case _voice_mask_none:
 			string_handle = _text_none;
@@ -2502,7 +2494,7 @@ c_voice_through_tv_list::c_voice_through_tv_list(word user_flags) :
 	saves_on_selection(false),
 	handler(this, (list_item_method)&c_voice_through_tv_list::handle_item)
 {
-	data = user_interface_data_new("voice through tv list", 4, sizeof(s_list_item_datum));
+	data = user_interface_data_new("voice through tv list", k_voice_output_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2527,7 +2519,7 @@ void c_voice_through_tv_list::bind_item_row(c_ui_widget *widget, long index)
 	{
 		long string_handle;
 
-		switch (((short)widget_item(widget)->datum_index))
+		switch ((short)widget_item(widget)->datum_index)
 		{
 		case _voice_output_automatic:
 			string_handle = _text_voice_output_automatic;
@@ -2581,7 +2573,7 @@ c_thumbstick_settings_edit_list::c_thumbstick_settings_edit_list(word user_flags
 	saves_on_selection(false),
 	handler(this, (list_item_method)&c_thumbstick_settings_edit_list::handle_item)
 {
-	data = user_interface_data_new("thumbstick settings edit list", 4, sizeof(s_list_item_datum));
+	data = user_interface_data_new("thumbstick settings edit list", k_stick_layout_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2599,7 +2591,7 @@ void c_thumbstick_settings_edit_list::bind_item_row(c_ui_widget *widget, long in
 	{
 		long string_handle;
 
-		switch (((short)widget_item(widget)->datum_index))
+		switch ((short)widget_item(widget)->datum_index)
 		{
 		case _stick_layout_default:
 			string_handle = _string_id_default;
@@ -2659,7 +2651,8 @@ c_look_sensitivity_settings_edit_list::c_look_sensitivity_settings_edit_list(wor
 	saves_on_selection(false),
 	handler(this, (list_item_method)&c_look_sensitivity_settings_edit_list::handle_item)
 {
-	data = user_interface_data_new("look sensitivity settings edit list", 10, sizeof(s_list_item_datum));
+	data = user_interface_data_new("look sensitivity settings edit list", k_highest_look_sensitivity,
+		sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2750,7 +2743,7 @@ c_invert_look_settings_edit_list::c_invert_look_settings_edit_list(word user_fla
 	saves_on_selection(false),
 	handler(this, (list_item_method)&c_invert_look_settings_edit_list::handle_item)
 {
-	data = user_interface_data_new("invert look settings edit list", 2, sizeof(s_list_item_datum));
+	data = user_interface_data_new("invert look settings edit list", k_setting_row_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2768,7 +2761,7 @@ void c_invert_look_settings_edit_list::bind_item_row(c_ui_widget *widget, long i
 	{
 		long string_handle;
 
-		switch (((short)widget_item(widget)->datum_index))
+		switch ((short)widget_item(widget)->datum_index)
 		{
 		case _setting_row_on:
 			string_handle = _text_look_setting_on;
@@ -2816,7 +2809,7 @@ c_button_settings_edit_list::c_button_settings_edit_list(word user_flags) :
 	saves_on_selection(false),
 	handler(this, (list_item_method)&c_button_settings_edit_list::handle_item)
 {
-	data = user_interface_data_new("button settings edit list", 4, sizeof(s_list_item_datum));
+	data = user_interface_data_new("button settings edit list", k_button_layout_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2834,7 +2827,7 @@ void c_button_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
 	{
 		long string_handle;
 
-		switch (((short)widget_item(widget)->datum_index))
+		switch ((short)widget_item(widget)->datum_index)
 		{
 		case _button_layout_default:
 			string_handle = _string_id_default;
@@ -2894,7 +2887,7 @@ c_auto_level_settings_edit_list::c_auto_level_settings_edit_list(word user_flags
 	saves_on_selection(false),
 	handler(this, (list_item_method)&c_auto_level_settings_edit_list::handle_item)
 {
-	data = user_interface_data_new("auto level settings edit list", 2, sizeof(s_list_item_datum));
+	data = user_interface_data_new("auto level settings edit list", k_setting_row_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2912,7 +2905,7 @@ void c_auto_level_settings_edit_list::bind_item_row(c_ui_widget *widget, long in
 	{
 		long string_handle;
 
-		switch (((short)widget_item(widget)->datum_index))
+		switch ((short)widget_item(widget)->datum_index)
 		{
 		case _setting_row_on:
 			string_handle = _text_look_setting_on;
@@ -2960,7 +2953,7 @@ c_vibration_settings_edit_list::c_vibration_settings_edit_list(word user_flags) 
 	saves_on_selection(false),
 	handler(this, (list_item_method)&c_vibration_settings_edit_list::handle_item)
 {
-	data = user_interface_data_new("vibration settings edit list", 2, sizeof(s_list_item_datum));
+	data = user_interface_data_new("vibration settings edit list", k_setting_row_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -2978,7 +2971,7 @@ void c_vibration_settings_edit_list::bind_item_row(c_ui_widget *widget, long ind
 	{
 		long string_handle;
 
-		switch (((short)widget_item(widget)->datum_index))
+		switch ((short)widget_item(widget)->datum_index)
 		{
 		case _setting_row_on:
 			string_handle = _text_setting_on;
@@ -3028,7 +3021,7 @@ c_subtitle_setting_list::c_subtitle_setting_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_subtitle_setting_list::handle_item)
 {
-	data = user_interface_data_new("subtitle setting list", 3, sizeof(s_list_item_datum));
+	data = user_interface_data_new("subtitle setting list", k_subtitle_setting_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -3069,7 +3062,7 @@ void c_subtitle_setting_list::bind_item_row(c_ui_widget *widget, long index)
 	{
 		long string_handle;
 
-		switch (((short)widget_item(widget)->datum_index))
+		switch ((short)widget_item(widget)->datum_index)
 		{
 		case _subtitle_setting_default:
 			string_handle = _string_id_default;
@@ -3119,9 +3112,9 @@ c_choose_emblem_list::c_choose_emblem_list(word user_flags, long mode) :
 	handler(this, (list_item_method)&c_choose_emblem_list::handle_item),
 	mode(mode)
 {
-	dword available[2];
+	dword available[k_emblem_foreground_count / 32];
 
-	data = user_interface_data_new("choose emblem list", 64, sizeof(s_list_item_datum));
+	data = user_interface_data_new("choose emblem list", k_emblem_foreground_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	player_emblem_get_available_mask(available, this->mode);
 	for (long i = 0; i < data->maximum_count; i++)
@@ -3155,37 +3148,19 @@ void c_choose_emblem_list::handle_item(s_controller_reference **controller, long
 
 /* ---- the custom game maps list ---- */
 
-/* an entry of the level catalog's lists: a map's id and whether it is downloaded content */
-struct s_map_entry
-{
-	short salt;
-	bool downloaded;
-	byte unknown03;
-	long map_id;
-};
-
-/* the start of a multiplayer map's definition */
-struct s_map_definition
-{
-	long map_id;
-	byte unknown04[4];
-	long bitmap_tag_index;
-};
-
-
 // Lists the maps and loads their pictures in advance. Downloaded maps are there only once a signed-in player has
 // reached the last level of the campaign.
 // @retail 0x2c9928
 c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 	c_ui_item_list(user_flags),
-	coop(false),
+	follows_variant_choice(false),
 	handler(this, (list_item_method)&c_custom_game_maps_list::handle_item)
 {
 	s_record_pool *maps = level_get_multiplayer_list();
 	bool all_maps;
 	s_list_item_iterator iterator;
 
-	data = user_interface_data_new("custom game maps", maps->high_water_index, sizeof(s_map_entry));
+	data = user_interface_data_new("custom game maps", maps->high_water_index, sizeof(s_level_datum));
 	record_pool_activate(data);
 	all_maps = false;
 	if (player_slots_get_furthest_level() >= level_last_campaign_map(k_main_campaign_id))
@@ -3197,18 +3172,18 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 	iterator.iterator.data = maps;
 	while (list_item_iterator_next(&iterator))
 	{
-		s_map_entry *entry = (s_map_entry *)iterator.item;
+		s_level_datum *entry = (s_level_datum *)iterator.item;
 
-		if (!entry->downloaded || all_maps)
+		if (!entry->is_downloaded || all_maps)
 		{
-			s_map_entry *item = &((s_map_entry *)data->data)[record_pool_allocate(data) & 0xffff];
-			s_map_definition *map = (s_map_definition *)level_find_multiplayer_map(entry->map_id);
+			s_level_datum *item = &((s_level_datum *)data->data)[record_pool_allocate(data) & 0xffff];
+			s_multiplayer_level_entry *map = level_find_multiplayer_map(entry->map_id);
 
-			item->downloaded = entry->downloaded;
+			item->is_downloaded = entry->is_downloaded;
 			item->map_id = entry->map_id;
-			if (map && map->bitmap_tag_index != NONE)
+			if (map && map->picture.tag_index != NONE)
 			{
-				ui_preload_bitmap_group(map->bitmap_tag_index);
+				ui_preload_bitmap_group(map->picture.tag_index);
 			}
 		}
 	}
@@ -3218,7 +3193,7 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // @retail 0x2c9a3a deleting c_custom_game_maps_list
 // @retail 0x2bb3a2 destructor c_custom_game_maps_list
 
-/* Focuses the map chosen last. The preference is read twice to match the original's code. */
+/* Focuses the map chosen last. The original reads the preference twice. */
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {
@@ -3233,7 +3208,7 @@ void c_custom_game_maps_list::select_last_map()
 		iterator.data = data;
 		while (data_datum_iterator_next(&iterator))
 		{
-			if (((s_map_definition *)level_find_multiplayer_map(((s_map_entry *)iterator.datum)->map_id))->map_id == map_id)
+			if (level_find_multiplayer_map(((s_level_datum *)iterator.datum)->map_id)->map_id == map_id)
 			{
 				select_datum(iterator.datum_index);
 				break;
@@ -3246,7 +3221,7 @@ void c_custom_game_maps_list::select_last_map()
 void c_custom_game_maps_list::initialize()
 {
 	((c_widget *)this)->c_widget::initialize();
-	if (!coop)
+	if (!follows_variant_choice)
 	{
 		select_last_map();
 	}
@@ -3260,27 +3235,29 @@ void c_custom_game_maps_list::bind_item_row(c_ui_widget *widget, long index)
 
 	if (datum != NONE)
 	{
-		s_multiplayer_level_entry *map = level_find_multiplayer_map(((s_map_entry *)data->data)[datum & 0xffff].map_id);
+		s_multiplayer_level_entry *map =
+			level_find_multiplayer_map(((s_level_datum *)data->data)[datum & 0xffff].map_id);
 		c_ui_widget *text = widget->find_child(_ui_widget_label, 0, false);
 
 		if (text)
 		{
-			wchar_t *name = localized_short_name_get((s_localized_short_name *)map);
+			wchar_t *name = level_get_multiplayer_name(map);
 
 			text->widget_get_text_buffer()->set_text(name);
 		}
 	}
 }
 
-// Makes the map the squad's. The list that opens after a choice of variant only goes back to screen 0xb4.
+// Makes the map the squad's. The list that opens after a choice of variant only goes back to screen 0xb4, an
+// id that no screen has.
 // @retail 0x2c9b17
 void c_custom_game_maps_list::handle_item(s_controller_reference **controller, long *item)
 {
 	if (*item != NONE)
 	{
-		s_map_entry *map = &((s_map_entry *)data->data)[*item & 0xffff];
+		s_level_datum *map = &((s_level_datum *)data->data)[*item & 0xffff];
 
-		if (coop)
+		if (follows_variant_choice)
 		{
 			window_manager_return_to_screen(get_screen_channel(), get_screen_window_slot(), 0xb4);
 		}
@@ -3296,10 +3273,10 @@ void c_custom_game_maps_list::handle_item(s_controller_reference **controller, l
 c_difficulty_list::c_difficulty_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_difficulty_list::handle_item),
-	alternate(false),
+	is_for_squad(false),
 	unknown_2a1(false)
 {
-	data = user_interface_data_new("difficulty list", 4, sizeof(s_list_item_datum));
+	data = user_interface_data_new("difficulty list", k_game_difficulty_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -3308,7 +3285,7 @@ c_difficulty_list::c_difficulty_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-/* Focuses the difficulty chosen last, in the squad's lobby (alternate) or for the solo campaign, by moving
+/* Focuses the difficulty chosen last, in the squad's lobby (is_for_squad) or for the solo campaign, by moving
    down from the first item. */
 // @retail 0x2c9cad
 void c_difficulty_list::initialize()
@@ -3317,7 +3294,7 @@ void c_difficulty_list::initialize()
 	long i;
 
 	((c_widget *)this)->c_widget::initialize();
-	if (alternate)
+	if (is_for_squad)
 	{
 		global_preferences_get_lobby_difficulty(&difficulty);
 	}
@@ -3337,7 +3314,7 @@ void c_difficulty_list::bind_item_row(c_ui_widget *widget, long index)
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 	long string_handle;
 
-	switch (((short)widget_item(widget)->datum_index))
+	switch ((short)widget_item(widget)->datum_index)
 	{
 	case _game_difficulty_easy:
 		string_handle = _text_difficulty_easy;
@@ -3360,20 +3337,14 @@ void c_difficulty_list::bind_item_row(c_ui_widget *widget, long index)
 
 c_ui_screen *__stdcall campaign_loading_screen_load(s_screen_parameters *parameters);
 
-/* the campaign loading screen, whose mode the list below sets */
-struct s_campaign_load_screen_view
-{
-	byte unknown000[0x610];
-	long loading_mode;
-};
-
 /* Choosing a difficulty cancels the resume request. Only the leader updates the session difficulty.
    The lobby list closes, while the solo list opens the loading screen. */
 // @retail 0x2c9d38
 void c_difficulty_list::handle_item(s_controller_reference **controller, long *item)
 {
 	long index = *item & 0xffff;
-	long difficulty = index < _game_difficulty_easy ? _game_difficulty_easy : (index > _game_difficulty_legendary ? _game_difficulty_legendary : index);
+	long difficulty = index < _game_difficulty_easy ? _game_difficulty_easy :
+		(index > _game_difficulty_legendary ? _game_difficulty_legendary : index);
 
 	window_manager_set_campaign_difficulty(difficulty);
 	g_window_manager.is_campaign_resume_requested = false;
@@ -3381,7 +3352,7 @@ void c_difficulty_list::handle_item(s_controller_reference **controller, long *i
 	{
 		session_lobby_set_difficulty((short)difficulty);
 	}
-	if (alternate)
+	if (is_for_squad)
 	{
 		global_preferences_set_lobby_difficulty(difficulty);
 		get_screen()->start_animation(_widget_animation_close);
@@ -3389,12 +3360,13 @@ void c_difficulty_list::handle_item(s_controller_reference **controller, long *i
 	else
 	{
 		s_screen_parameters parameters;
-		s_campaign_load_screen_view *screen;
+		c_campaign_loading_screen *screen;
 
 		global_preferences_set_solo_difficulty(difficulty);
-		parameters.field_c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_menu, k_window_channel_shared_window, (long)campaign_loading_screen_load);
-		screen = (s_campaign_load_screen_view *)parameters.load(&parameters);
+		parameters.unused0c = 0;
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+			_window_channel_menu, k_window_channel_shared_window, (long)campaign_loading_screen_load);
+		screen = (c_campaign_loading_screen *)parameters.load(&parameters);
 		screen->loading_mode = _campaign_loading_chosen_map;
 	}
 }
@@ -3405,7 +3377,7 @@ c_choose_player_color_list::c_choose_player_color_list(word user_flags) :
 	handler(this, (list_item_method)&c_choose_player_color_list::handle_item)
 {
 	color_slot_index = _player_color_first;
-	data = user_interface_data_new("choose player color list", 18, sizeof(s_list_item_datum));
+	data = user_interface_data_new("choose player color list", k_player_color_choice_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -3417,23 +3389,26 @@ c_choose_player_color_list::c_choose_player_color_list(word user_flags) :
 // @retail 0x2cb30a
 void c_choose_player_color_list::handle_item(s_controller_reference **controller, long *item)
 {
-	short color = *(short *)item;
-	long value = 0;
+	short chosen_color = *(short *)item;
+	long color = 0;
 
-	if (color >= -1 && color < k_player_color_choice_count)
+	if (chosen_color >= -1 && chosen_color < k_player_color_choice_count)
 	{
-		value = color;
+		color = chosen_color;
 	}
-	g_window_manager.profile_edit.settings.colors[color_slot_index] = (byte)value;
+	g_window_manager.profile_edit.settings.colors[color_slot_index] = (byte)color;
 	window_manager_go_back(get_screen_channel(), get_screen_window_slot());
 }
+
+/* The player chooses between two models. */
+enum { k_model_choice_count = 2 };
 
 // @retail 0x2cb3e0
 c_choose_model_list::c_choose_model_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_choose_model_list::handle_item)
 {
-	data = user_interface_data_new("choose model list", 2, sizeof(s_list_item_datum));
+	data = user_interface_data_new("choose model list", k_model_choice_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -3455,67 +3430,52 @@ void c_choose_model_list::handle_item(s_controller_reference **controller, long 
 
 /* ---- the campaign level select screen and its list ---- */
 
-struct s_campaign_level_entry;
 long player_slot_get_single_profile_index(void);
 c_ui_screen *__stdcall difficulty_screen_load_campaign(s_screen_parameters *parameters);
-struct s_localized_name;
-struct s_picture_widget_view;
-void bitmap_widget_set_bitmap(s_picture_widget_view *widget, s_bitmap_element *bitmap);
-
-
-/* The start of a campaign level's records. map_name is the start of the name in the record of
-   level_find_campaign_scenario, bitmap_tag_index is the picture in that of level_find_campaign_definition. */
-struct s_campaign_level
-{
-	long campaign_id;
-	long map_id;
-	char map_name[4];
-	long bitmap_tag_index;
-};
 
 /* The squad can start with this level even if nobody has reached it, and with none before it. */
 enum { k_first_squad_level = 0x69 };
 
 /* Lists the levels up to the first that no signed-in player has reached.
-   The reference to alternate is there to match the original's code. */
+   The reference to is_for_squad keeps it on the stack, as in the original. */
 // @retail 0x2c4ea0 standard
-c_campaign_level_handles_list::c_campaign_level_handles_list(word user_flags, bool alternate) :
+c_campaign_level_handles_list::c_campaign_level_handles_list(word user_flags, bool is_for_squad) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_campaign_level_handles_list::handle_item)
 {
-	this->alternate = alternate;
+	this->is_for_squad = is_for_squad;
 	unlocked = false;
 	s_data_datum_iterator iterator;
 
 	s_record_pool *levels = level_get_campaign_list();
 	long last_level = player_slots_get_furthest_level();
 
-	bool const *alternate_reference = &alternate;
-	if (*alternate_reference && last_level <= k_first_squad_level - 1)
+	bool const *is_for_squad_reference = &is_for_squad;
+	if (*is_for_squad_reference && last_level <= k_first_squad_level - 1)
 	{
 		last_level = k_first_squad_level - 1;
 	}
 	g_window_manager.campaign_id = k_main_campaign_id;
-	data = user_interface_data_new("campaign level handles", levels->high_water_index, sizeof(s_map_entry));
+	data = user_interface_data_new("campaign level handles", levels->high_water_index, sizeof(s_level_datum));
 	record_pool_activate(data);
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	iterator.data = levels;
 	while (data_datum_iterator_next(&iterator))
 	{
-		s_map_entry *level = (s_map_entry *)iterator.datum;
+		s_level_datum *level = (s_level_datum *)iterator.datum;
 
-		if (!this->alternate || level->map_id >= k_first_squad_level)
+		if (!this->is_for_squad || level->map_id >= k_first_squad_level)
 		{
-			s_map_entry *item = &((s_map_entry *)data->data)[record_pool_allocate(data) & 0xffff];
-			s_campaign_level *definition = (s_campaign_level *)level_find_campaign_definition(level->map_id);
+			s_level_datum *item = &((s_level_datum *)data->data)[record_pool_allocate(data) & 0xffff];
+			s_campaign_level_entry *definition = level_find_campaign_definition(level->map_id);
 
-			item->downloaded = level->downloaded;
+			item->is_downloaded = level->is_downloaded;
 			item->map_id = level->map_id;
 			last_map_id = level->map_id;
-			if (definition && definition->bitmap_tag_index != NONE)
+			if (definition && definition->picture.tag_index != NONE)
 			{
-				ui_preload_bitmap_group(definition->bitmap_tag_index);
+				ui_preload_bitmap_group(definition->picture.tag_index);
 			}
 			if (level->map_id > last_level)
 			{
@@ -3544,7 +3504,7 @@ void c_campaign_level_handles_list::initialize()
 		iterator.data = data;
 		while (data_datum_iterator_next(&iterator))
 		{
-			if (map_id == ((s_map_entry *)iterator.datum)->map_id)
+			if (map_id == ((s_level_datum *)iterator.datum)->map_id)
 			{
 				select_datum(iterator.datum_index);
 				break;
@@ -3561,12 +3521,13 @@ void c_campaign_level_handles_list::bind_item_row(c_ui_widget *widget, long inde
 
 	if (datum != NONE)
 	{
-		s_campaign_level_entry *level = level_find_campaign_definition(((s_map_entry *)data->data)[datum & 0xffff].map_id);
+		s_campaign_level_entry *level =
+			level_find_campaign_definition(((s_level_datum *)data->data)[datum & 0xffff].map_id);
 
 		if (level)
 		{
 			c_ui_widget *text = widget->find_child(_ui_widget_label, 0, false);
-			wchar_t *name = localized_name_get((s_localized_name *)level);
+			wchar_t *name = level_get_campaign_name(level);
 
 			text->widget_get_text_buffer()->set_text((word *)name);
 		}
@@ -3591,22 +3552,24 @@ void c_campaign_level_handles_list::handle_item(s_controller_reference **control
 			}
 			else
 			{
-				dialog_ok_show(_window_channel_dialog, _dialog_no_space_for_campaign, k_window_channel_shared_window, 1 << (*controller)->controller_index, 0, 0);
+				dialog_ok_show(_window_channel_dialog, _dialog_no_space_for_campaign, k_window_channel_shared_window,
+					1 << (*controller)->controller_index, 0, 0);
 			}
 		}
-		if (unlocked || alternate)
+		if (unlocked || is_for_squad)
 		{
-			s_campaign_level *level = (s_campaign_level *)level_find_campaign_scenario(k_main_campaign_id, ((s_map_entry *)data->data)[*item & 0xffff].map_id);
+			s_campaign_path_entry *level = level_find_campaign_scenario(k_main_campaign_id,
+				((s_level_datum *)data->data)[*item & 0xffff].map_id);
 
-			char const *name = level->map_name;
+			char const *name = level->map_path;
 			g_window_manager.campaign_map_id = level->map_id;
 			if (network_session_manager_is_leader())
 			{
 				session_lobby_set_map(k_main_campaign_id, level->map_id);
 			}
 			player_slots_set_campaign_level(level->map_id);
-			map_request_and_wait(name, 0);
-			if (alternate)
+			map_request_and_wait(name, _map_request_in_background);
+			if (is_for_squad)
 			{
 				get_screen()->start_animation(_widget_animation_close);
 			}
@@ -3614,8 +3577,10 @@ void c_campaign_level_handles_list::handle_item(s_controller_reference **control
 			{
 				s_screen_parameters parameters;
 
-				parameters.field_c = 0;
-				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_menu, k_window_channel_shared_window, (long)difficulty_screen_load_campaign);
+				parameters.unused0c = 0;
+				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0,
+					1 << (*controller)->controller_index, _window_channel_menu, k_window_channel_shared_window,
+					(long)difficulty_screen_load_campaign);
 				parameters.load(&parameters);
 			}
 		}
@@ -3626,11 +3591,11 @@ void c_campaign_level_handles_list::handle_item(s_controller_reference **control
 // @retail 0x2c51a2
 void c_level_select_screen::update_tree()
 {
-	s_map_entry *datum = (s_map_entry *)record_pool_lookup(list.data, list.get_focused_datum());
+	s_level_datum *datum = (s_level_datum *)record_pool_lookup(list.data, list.get_focused_datum());
 
 	if (datum)
 	{
-		s_campaign_level *level = (s_campaign_level *)level_find_campaign_definition(datum->map_id);
+		s_campaign_level_entry *level = level_find_campaign_definition(datum->map_id);
 
 		if (level)
 		{
@@ -3639,9 +3604,10 @@ void c_level_select_screen::update_tree()
 
 			if (bitmap)
 			{
-				bitmap_widget_set_bitmap((s_picture_widget_view *)bitmap, bitmap_tag_get_bitmap(level->bitmap_tag_index, 0));
+				bitmap_widget_set_bitmap((c_ui_image *)bitmap,
+					bitmap_tag_get_bitmap(level->picture.tag_index, 0));
 			}
-			word *description = (word *)localized_description_get((s_localized_description *)level);
+			word *description = (word *)level_get_campaign_description(level);
 			text->widget_get_text_buffer()->set_text(description);
 		}
 	}
@@ -3650,16 +3616,19 @@ void c_level_select_screen::update_tree()
 
 /* ---- the game engine variant category list ---- */
 
+/* The rows of the game types are numbered from 0 to 8 (settings_menu_rows.h). */
+enum { k_game_type_row_limit = 9 };
+
 // Lists the game types. Juggernaut and territories are left out when online play is required.
 // @retail 0x2c55f8
 c_game_engine_variant_category_list::c_game_engine_variant_category_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	edit_settings(false),
 	create(false),
-	edit_alternate(false),
+	chooses_map_next(false),
 	handler(this, (list_item_method)&c_game_engine_variant_category_list::handle_item)
 {
-	data = user_interface_data_new("game engine variant category list", 9, sizeof(s_list_item_datum));
+	data = user_interface_data_new("game engine variant category list", k_game_type_row_limit, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	list_item_add(this, _game_type_row_slayer);
 	list_item_add(this, _game_type_row_king_of_the_hill);
@@ -3683,7 +3652,7 @@ c_game_engine_variant_category_list::c_game_engine_variant_category_list(word us
 void c_game_engine_variant_category_list::initialize()
 {
 	((c_widget *)this)->c_widget::initialize();
-	if (!edit_settings && !create && !edit_alternate)
+	if (!edit_settings && !create && !chooses_map_next)
 	{
 		select_variant_engine();
 	}
@@ -3746,11 +3715,13 @@ void c_game_engine_variant_category_list::select_variant_engine()
 	}
 }
 
+enum { k_offered_game_type_count = 7 };
+
 // Uses the game type stored in the row so that hiding game types does not shift the labels.
 // @retail 0x2c5823
 void c_game_engine_variant_category_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	s_list_item_text table[7];
+	s_list_item_text table[k_offered_game_type_count];
 
 	table[0].item = _game_type_row_slayer;
 	table[0].string_handle = _match_engine_label_slayer;
@@ -3766,7 +3737,7 @@ void c_game_engine_variant_category_list::bind_item_row(c_ui_widget *widget, lon
 	table[5].string_handle = _match_engine_label_assault;
 	table[6].item = _game_type_row_territories;
 	table[6].string_handle = _match_engine_label_territories;
-	list_item_set_table_text(this, widget, table, 0, 7);
+	list_item_set_table_text(this, widget, table, 0, k_offered_game_type_count);
 }
 
 // To create a variant, makes a saved file of the chosen type (the file types differ from the engine types)
@@ -3784,7 +3755,7 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 		{
 			// makes a saved variant with a free name, and asks for the name that the player wants
 			long file_type;
-			byte buffer[0x100];
+			byte name[k_saved_game_full_name_capacity * sizeof(word)];
 			s_game_variant variant;
 			long file_index;
 
@@ -3812,14 +3783,16 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 				file_type = _saved_game_type_territories;
 				break;
 			}
-			g_saved_game_storage_globals.last_error = 0;
-			if (saved_game_find_free_name(file_type, buffer) &&
-				(file_index = game_variant_create_saved_file(file_type, (*controller)->controller_index, buffer)) != NONE &&
+			g_saved_game_storage_globals.last_error = _saved_game_error_none;
+			if (saved_game_find_free_name(file_type, name) &&
+				(file_index = game_variant_create_saved_file(file_type, (*controller)->controller_index,
+					name)) != NONE &&
 				game_variant_load(file_index, &variant))
 			{
 				g_window_manager.edited_variant_file_index = file_index;
 				memcpy(&g_window_manager.edited_variant, &variant, sizeof(g_window_manager.edited_variant));
-				virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_new_variant_name, g_window_manager.edited_variant.name, k_variant_name_capacity);
+				virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_new_variant_name,
+					g_window_manager.edited_variant.name, k_variant_name_capacity);
 			}
 			else
 			{
@@ -3831,86 +3804,87 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 			// opens the variants of the type: to edit one, to choose one and then a map, or to choose one for the squad
 			s_screen_parameters parameters;
 
-			parameters.field_c = 0;
+			parameters.unused0c = 0;
 			long const &controller_mask = 1 << (*controller)->controller_index;
-			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_mask, _window_channel_menu, k_window_channel_shared_window, 0);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_mask,
+				_window_channel_menu, k_window_channel_shared_window, 0);
 			switch (row)
 			{
 			case _game_type_row_slayer:
 				if (edit_settings)
 					parameters.load = variant_slayer_screen_load_edit;
-				else if (edit_alternate)
+				else if (chooses_map_next)
 					parameters.load = variant_slayer_screen_load_maps;
 				else
 				{
 					parameters.load = variant_slayer_screen_load_squad;
-					parameters.channel = _window_channel_3;
+					parameters.channel = _window_channel_submenu;
 				}
 				break;
 			case _game_type_row_king_of_the_hill:
 				if (edit_settings)
 					parameters.load = variant_hill_screen_load_edit;
-				else if (edit_alternate)
+				else if (chooses_map_next)
 					parameters.load = variant_hill_screen_load_maps;
 				else
 				{
 					parameters.load = variant_hill_screen_load_squad;
-					parameters.channel = _window_channel_3;
+					parameters.channel = _window_channel_submenu;
 				}
 				break;
 			case _game_type_row_oddball:
 				if (edit_settings)
 					parameters.load = variant_oddball_screen_load_edit;
-				else if (edit_alternate)
+				else if (chooses_map_next)
 					parameters.load = variant_oddball_screen_load_maps;
 				else
 				{
 					parameters.load = variant_oddball_screen_load_squad;
-					parameters.channel = _window_channel_3;
+					parameters.channel = _window_channel_submenu;
 				}
 				break;
 			case _game_type_row_juggernaut:
 				if (edit_settings)
 					parameters.load = variant_juggernaut_screen_load_edit;
-				else if (edit_alternate)
+				else if (chooses_map_next)
 					parameters.load = variant_juggernaut_screen_load_maps;
 				else
 				{
 					parameters.load = variant_juggernaut_screen_load_squad;
-					parameters.channel = _window_channel_3;
+					parameters.channel = _window_channel_submenu;
 				}
 				break;
 			case _game_type_row_capture_the_flag:
 				if (edit_settings)
 					parameters.load = variant_ctf_screen_load_edit;
-				else if (edit_alternate)
+				else if (chooses_map_next)
 					parameters.load = variant_ctf_screen_load_maps;
 				else
 				{
 					parameters.load = variant_ctf_screen_load_squad;
-					parameters.channel = _window_channel_3;
+					parameters.channel = _window_channel_submenu;
 				}
 				break;
 			case _game_type_row_assault:
 				if (edit_settings)
 					parameters.load = variant_assault_screen_load_edit;
-				else if (edit_alternate)
+				else if (chooses_map_next)
 					parameters.load = variant_assault_screen_load_maps;
 				else
 				{
 					parameters.load = variant_assault_screen_load_squad;
-					parameters.channel = _window_channel_3;
+					parameters.channel = _window_channel_submenu;
 				}
 				break;
 			default:
 				if (edit_settings)
 					parameters.load = variant_territories_screen_load_edit;
-				else if (edit_alternate)
+				else if (chooses_map_next)
 					parameters.load = variant_territories_screen_load_maps;
 				else
 				{
 					parameters.load = variant_territories_screen_load_squad;
-					parameters.channel = _window_channel_3;
+					parameters.channel = _window_channel_submenu;
 				}
 				break;
 			}
@@ -3932,7 +3906,7 @@ c_clan_member_privileges_list::c_clan_member_privileges_list(word user_flags) :
 	handler(this, (list_item_method)&c_clan_member_privileges_list::handle_item)
 {
 	privilege = _clan_rank_may_invite;
-	data = user_interface_data_new("clan member privileges", 4, sizeof(s_list_item_datum));
+	data = user_interface_data_new("clan member privileges", k_clan_rank_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	list_item_add(this, _clan_rank_lowest);
 	list_item_add(this, _clan_rank_may_invite);
@@ -3947,18 +3921,6 @@ c_clan_member_privileges_list::~c_clan_member_privileges_list()
 	g_clan_member_privileges_list = 0;
 }
 
-/* The window manager stores the selected member on a two-byte boundary. This local copy uses
-   four-byte packing. */
-#pragma pack(push, 4)
-struct s_clan_member
-{
-	unsigned __int64 xuid;
-	byte unknown08[0x1c - 0x08];
-	long privilege;
-	byte unknown20[0x94 - 0x20];
-};
-#pragma pack(pop)
-
 // @retail 0x2c6905
 void c_clan_member_privileges_list::initialize()
 {
@@ -3969,13 +3931,14 @@ void c_clan_member_privileges_list::initialize()
 // @retail 0x2c6915
 void c_clan_member_privileges_list::select_current_privilege()
 {
+	/* The original gives this two bytes more than an s_local_clan_info has. */
 	byte clan[0x6a4];
-	s_clan_member member;
+	s_clan_membership member;
 
 	window_manager_get_target_clan((s_target_clan_words *)clan, (s_target_clan_member_words *)&member);
-	if (member.xuid)
+	if (member.member_id)
 	{
-		switch (member.privilege)
+		switch (member.rank)
 		{
 		case _clan_rank_lowest:
 			select_item(_clan_rank_lowest);
@@ -3996,7 +3959,7 @@ void c_clan_member_privileges_list::select_current_privilege()
 // @retail 0x2c6966
 void c_clan_member_privileges_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	s_list_item_text table[4];
+	s_list_item_text table[k_clan_rank_count];
 
 	table[0].item = _clan_rank_lowest;
 	table[0].string_handle = _text_clan_rank_lowest;
@@ -4006,7 +3969,7 @@ void c_clan_member_privileges_list::bind_item_row(c_ui_widget *widget, long inde
 	table[2].string_handle = _text_clan_rank_may_change_members;
 	table[3].item = _clan_rank_leader;
 	table[3].string_handle = _text_clan_rank_leader;
-	list_item_set_table_text(this, widget, table, 0, 4);
+	list_item_set_table_text(this, widget, table, 0, k_clan_rank_count);
 }
 
 /* gives the member the rank, once the user has confirmed it */
@@ -4033,7 +3996,8 @@ void c_clan_member_privileges_list::handle_item(s_controller_reference **control
 		{
 			privilege = datum->item;
 			g_clan_member_privileges_list = this;
-			dialog_choice_show(_window_channel_dialog, _dialog_change_clan_rank, k_window_channel_shared_window, 1 << (*controller)->controller_index, clan_member_privilege_confirmed, 0, 0);
+			dialog_choice_show(_window_channel_dialog, _dialog_change_clan_rank, k_window_channel_shared_window,
+				1 << (*controller)->controller_index, clan_member_privilege_confirmed, 0, 0);
 		}
 	}
 }
@@ -4139,7 +4103,8 @@ void c_controller_settings_edit_list::bind_item_row(c_ui_widget *widget, long in
 		byte sensitivity = g_window_manager.profile_edit.settings.look_sensitivity;
 
 		name_handle = _text_look_sensitivity;
-		switch (sensitivity < k_lowest_look_sensitivity ? (short)k_lowest_look_sensitivity : (sensitivity > k_highest_look_sensitivity ? (short)k_highest_look_sensitivity : (short)sensitivity))
+		switch (sensitivity < k_lowest_look_sensitivity ? (short)k_lowest_look_sensitivity :
+			(sensitivity > k_highest_look_sensitivity ? (short)k_highest_look_sensitivity : (short)sensitivity))
 		{
 		case 1:
 			value_handle = _text_look_sensitivity_1;
@@ -4179,15 +4144,18 @@ void c_controller_settings_edit_list::bind_item_row(c_ui_widget *widget, long in
 	}
 	case _controller_setting_invert_look:
 		name_handle = _text_invert_look;
-		value_handle = TEST_FIELD_BIT(g_window_manager.profile_edit.settings.controller_flags.invert_look) ? _text_look_setting_on : _text_look_setting_off;
+		value_handle = TEST_FIELD_BIT(g_window_manager.profile_edit.settings.controller_flags.invert_look) ?
+			_text_look_setting_on : _text_look_setting_off;
 		break;
 	case _controller_setting_auto_level:
 		name_handle = _text_auto_level;
-		value_handle = TEST_FIELD_BIT(g_window_manager.profile_edit.settings.controller_flags.auto_level) ? _text_look_setting_on : _text_look_setting_off;
+		value_handle = TEST_FIELD_BIT(g_window_manager.profile_edit.settings.controller_flags.auto_level) ?
+			_text_look_setting_on : _text_look_setting_off;
 		break;
 	case _controller_setting_vibration:
 		name_handle = _text_vibration;
-		value_handle = TEST_FIELD_BIT(g_window_manager.profile_edit.settings.controller_flags.vibration_disabled) ? _text_setting_off : _text_setting_on;
+		value_handle = TEST_FIELD_BIT(g_window_manager.profile_edit.settings.controller_flags.vibration_disabled) ?
+			_text_setting_off : _text_setting_on;
 		break;
 	default:
 		name_handle = NONE;
@@ -4255,7 +4223,7 @@ void c_campaign_loading_screen::dispose()
 	{
 		char *map_name = window_manager_campaign_map_name();
 		if (map_name && map_location_progress_get(map_name) == _map_copy_pending)
-			map_request_and_wait(map_name, 0);
+			map_request_and_wait(map_name, _map_request_in_background);
 	}
 	c_ui_widget::dispose();
 	screen_transition_reset();
@@ -4266,12 +4234,12 @@ void c_campaign_loading_screen::dispose()
 // @retail 0x2c55c4
 bool __stdcall campaign_load_failed_acknowledged(long unused)
 {
-	network_session_manager_leave_session_a(true);
-	network_session_manager_leave_session_b(true);
-	if (!window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window, 0xb))
+	network_session_manager_leave_party(true);
+	network_session_manager_leave_match(true);
+	if (!window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window, _screen_level_select))
 	{
 		player_slots_sign_out_all();
-		main_menu_request(0);
+		main_menu_request(_menu_open_reason_none);
 	}
 	return true;
 }

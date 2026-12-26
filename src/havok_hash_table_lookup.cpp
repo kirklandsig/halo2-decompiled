@@ -4,10 +4,13 @@
 
 #include "havok_hash_table.h"
 
+#define k_havok_hash_key_shift 4
+#define k_havok_hash_multiplier 0x9e3779b1
+
 // @retail 0x2d9370
 unsigned long c_havok_hash_table::find(unsigned long key) const
 {
-	for (unsigned long index = (key >> 4) * 0x9e3779b1 & mask; slots[index] != 0; index = (index + 1) & mask)
+	for (unsigned long index = (key >> k_havok_hash_key_shift) * k_havok_hash_multiplier & mask; slots[index] != 0; index = (index + 1) & mask)
 	{
 		if (slots[index] == key)
 		{
@@ -33,7 +36,7 @@ void c_havok_hash_table::havok_hash_table_remove_slot(unsigned long hole)
 	for (unsigned long index = (hole + 1) & mask; slots[index] != 0; index = (index + 1) & mask)
 	{
 		unsigned long const key = slots[index];
-		unsigned long const home = (key >> 4) * 0x9e3779b1 & mask;
+		unsigned long const home = (key >> k_havok_hash_key_shift) * k_havok_hash_multiplier & mask;
 		if ((index >= start && home > hole) || (index < hole && (home > hole || home <= index)) || (home > hole && home < start))
 		{
 			continue;

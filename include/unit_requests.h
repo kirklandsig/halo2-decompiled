@@ -210,6 +210,7 @@ struct s_unit_request
 CHECK_SIZE(s_unit_request, 0x20);
 CHECK_OFFSET(s_unit_request, throw_grenade.origin, 8);
 CHECK_OFFSET(s_unit_request, throw_grenade.direction, 0x14);
+CHECK_OFFSET(s_unit_request, weapon_switch.immediate, 4);
 CHECK_OFFSET(s_unit_request, weapon_switch.silent, 5);
 CHECK_OFFSET(s_unit_request, animation_impulse.target, 0x10);
 CHECK_OFFSET(s_unit_request, vehicle_entry.skips_entry_animation, 0xa);

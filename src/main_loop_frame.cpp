@@ -39,21 +39,13 @@
 #include "render_frame_views.h"
 #include "sound_playback.h"
 #include "link_connection.h"
+#include "saved_preferences.h"
+#include "async.h"
 
 void global_preferences_write_if_changed(void);
-long async_count_pending_tasks(void);
-
-// The PC version stores the dirty flag in the saved preferences.
-#include "saved_preferences.h"
-
-#include "async.h"
 
 enum
 {
-	_main_exit_request_disc_demo = 0,
-	_main_map_caches_active = 2,
-	_main_map_texture_cache_only = 5,
-	_main_menu_reason_default = 0,
 	_memory_unit_hard_disk = 0
 };
 
@@ -67,9 +59,10 @@ void main_loop_run_frame(void)
 		main_globals.exit_requests[_main_exit_request_disc_demo] = false;
 		xbox_start_disc_demo_menu();
 	}
-	// An active map and the unloaded state can both persist between frames.
-	if (g_main_map_state != _main_map_caches_active && g_main_map_state != _main_map_texture_cache_only && !g_main_map_change_pending)
-		main_menu_request(_main_menu_reason_default);
+	// Only an active map or the interface texture cache can stand alone between map changes.
+	if (g_main_map_state != _main_map_caches_active && g_main_map_state != _main_map_texture_cache_only &&
+		!g_main_map_change_pending)
+		main_menu_request(_menu_open_reason_none);
 	main_perform_pending_map_change();
 	if (main_globals.player_revert_pending)
 		main_start_player_revert();
@@ -90,15 +83,21 @@ void main_loop_run_frame(void)
 	}
 	if (main_globals.profile_save_pending)
 		main_perform_profile_save();
+
+	// Refresh input and the saved games shown by the menus.
 	input_update_all();
 	input_apply_layouts();
-	if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache && (g_saved_game_storage_globals.refresh_flags & k_saved_game_refresh_disk_flag))
+	if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache &&
+		(g_saved_game_storage_globals.refresh_flags & k_saved_game_refresh_disk_flag))
 	{
-		saved_game_storage_list_files(_memory_unit_hard_disk, (s_saved_game_directory_list *)&((s_saved_game_storage_cache *)g_saved_game_storage_cache)->locations);
+		saved_game_storage_list_files(_memory_unit_hard_disk,
+			(s_saved_game_directory_list *)&((s_saved_game_storage_cache *)g_saved_game_storage_cache)->locations);
 		g_saved_game_storage_globals.refresh_flags &= ~k_saved_game_refresh_disk_flag;
 	}
 	if (global_preferences_globals.dirty)
 		global_preferences_write_if_changed();
+
+	// Keep background loading moving even while the loop is suspended.
 	font_cache_update();
 	// Each frame starts the count at the number of tasks still queued. async_task_submit adds to it.
 	async_globals.tasks_added = async_count_pending_tasks();
@@ -109,15 +108,19 @@ void main_loop_run_frame(void)
 		cache_copy_advance();
 #endif
 	map_load_request_update();
+
 	if (!g_main_loop_suspended)
 	{
 		real elapsed = 0.0f;
 		long ticks = 0;
 		real frame_seconds = main_time_advance_frame();
+		// Check again after advancing the clock in case the loop was suspended.
 		real seconds = g_main_loop_suspended ? 0.0f : frame_seconds;
 
 		window_manager_update(frame_seconds);
 		bink_playback_poll_frame_and_skip(false);
+
+		// Receive packets before advancing the session and deciding whether to run ticks.
 		if (g_network_subsystems_running)
 		{
 			// All packets received in this pass share one timestamp.
@@ -130,6 +133,7 @@ void main_loop_run_frame(void)
 		network_update_services();
 		simulation_update();
 		network_session_manager_update();
+
 		if (simulation_is_running())
 		{
 			// Cameras use the full frame time even when a request cuts the tick loop short.
@@ -144,10 +148,12 @@ void main_loop_run_frame(void)
 		}
 		else
 		{
+			// Send pending changes even on a frame with no running simulation.
 			simulation_flush_watcher_changes();
 			network_send_frame_updates();
 			rumble_clear_all();
 		}
+
 		render_draw_and_present_frame();
 		sound_system_update();
 	}

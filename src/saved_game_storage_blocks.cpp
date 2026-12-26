@@ -76,7 +76,7 @@ static inline void saved_game_drive_root(char *root, long maximum_count)
 // @retail 0x216c70
 long saved_game_file_size_in_blocks(long size)
 {
-	char root[8];
+	char root[k_drive_root_capacity];
 
 	saved_game_drive_root(root, sizeof(root));
 	return (size + (long)XGetDiskClusterSize(root) * k_saved_game_overhead_clusters + k_saved_game_block_size - 1) / k_saved_game_block_size;
@@ -105,7 +105,7 @@ long saved_game_file_type_size_in_blocks(long type)
 bool saved_game_storage_has_free_blocks(long blocks)
 {
 	long bytes = blocks << k_saved_game_block_shift;
-	char root[8];
+	char root[k_drive_root_capacity];
 	ULARGE_INTEGER available;
 	ULARGE_INTEGER total;
 	ULARGE_INTEGER free;

@@ -142,9 +142,16 @@ struct s_actor_object_observation
 	long vehicle_index;
 	long excluded_object_index;
 	long sector_index;
-	point3f path_point;
-	short output_index;
-	byte unknown56[2];
+	union
+	{
+		s_path_node_position path_position;
+		struct
+		{
+			point3f path_point;
+			short output_index;
+			byte unknown56[2];
+		};
+	};
 	bool is_path_location_valid;
 	byte unknown59[3];
 	short depleted_body_ticks;
@@ -171,6 +178,10 @@ CHECK_OFFSET(s_actor_object_observation, cluster_and_bsp, 0x2c);
 CHECK_OFFSET(s_actor_object_observation, location.cluster_index, 0x2c);
 CHECK_OFFSET(s_actor_object_observation, sight_point, 0x30);
 CHECK_OFFSET(s_actor_object_observation, vehicle_index, 0x3c);
+CHECK_OFFSET(s_actor_object_observation, sector_index, 0x44);
+CHECK_OFFSET(s_actor_object_observation, path_position, 0x48);
+CHECK_OFFSET(s_actor_object_observation, output_index, 0x54);
+CHECK_OFFSET(s_actor_object_observation, is_path_location_valid, 0x58);
 CHECK_OFFSET(s_actor_object_observation, has_target_priority_bonus, 0x67);
 CHECK_OFFSET(s_actor_object_observation, depleted_body_ticks, 0x5c);
 CHECK_OFFSET(s_actor_object_observation, has_combat_behavior, 0x62);

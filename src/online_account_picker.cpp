@@ -25,6 +25,7 @@
 #include "input_gamepads.h"
 #include "dialog_callbacks.h"
 #include "settings_menu_rows.h"
+#include "screen_ids.h"
 
 bool online_user_requires_passcode(const XONLINE_USER *user);
 bool __stdcall dialog_callback_dashboard_account_signup(long controller_index);
@@ -77,7 +78,7 @@ public:
 	/* fills the list with the gamertags to choose from */
 	virtual void initialize();
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return k_visible_gamertag_count; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -116,7 +117,8 @@ void c_gamertag_select_list::handle_item(s_controller_reference **controller, lo
 
 		if (datum->type == _gamertag_entry_new_account)
 		{
-			dialog_choice_show(_window_channel_3, _dialog_create_account, k_window_channel_shared_window, 1 << (*controller)->controller_index, dialog_callback_dashboard_account_signup, 0, 0);
+			dialog_choice_show(_window_channel_submenu, _dialog_create_account, k_window_channel_shared_window,
+				1 << (*controller)->controller_index, dialog_callback_dashboard_account_signup, 0, 0);
 		}
 		else if (datum->type == _gamertag_entry_play_offline)
 		{
@@ -144,8 +146,10 @@ void c_gamertag_select_list::handle_item(s_controller_reference **controller, lo
 			{
 				s_screen_parameters parameters;
 
-				parameters.field_c = 0;
-				screen_parameters_initialize((s_screen_parameters *)&parameters, k_screen_skips_history_flag | k_screen_clears_history_flag, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, (long)passcode_screen_load);
+				parameters.unused0c = 0;
+				screen_parameters_initialize((s_screen_parameters *)&parameters,
+					k_screen_skips_history_flag | k_screen_clears_history_flag, 0, 1 << (*controller)->controller_index,
+					_window_channel_submenu, k_window_channel_shared_window, (long)passcode_screen_load);
 				parameters.load(&parameters);
 			}
 			else
@@ -341,8 +345,10 @@ void c_gamertag_select_list::reload_if_changed()
 	{
 		s_screen_parameters parameters;
 
-		parameters.field_c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, k_screen_skips_history_flag | k_screen_clears_history_flag, 0, (short)user_flags, _window_channel_3, k_window_channel_shared_window, (long)online_open_account_picker);
+		parameters.unused0c = 0;
+		screen_parameters_initialize((s_screen_parameters *)&parameters,
+			k_screen_skips_history_flag | k_screen_clears_history_flag, 0, (short)user_flags, _window_channel_submenu,
+			k_window_channel_shared_window, (long)online_open_account_picker);
 		parameters.load(&parameters);
 	}
 }
@@ -364,7 +370,8 @@ public:
 // @retail 0x24b4a9
 c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters)
 {
-	c_gamertag_select_screen *screen = new c_gamertag_select_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_gamertag_select_screen *screen = new c_gamertag_select_screen(parameters->channel, parameters->window_slot,
+		parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -373,7 +380,7 @@ c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameter
 
 // @retail 0x24b4e7
 c_gamertag_select_screen::c_gamertag_select_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x14, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_choose_account, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -387,7 +394,8 @@ bool c_gamertag_select_screen::handle_event(s_widget_event *event)
 {
 	bool result;
 
-	if (event->type == _widget_event_button && (event->param == _gamepad_button_back || event->param == _gamepad_button_b))
+	if (event->type == _widget_event_button && (event->param == _gamepad_button_back ||
+		event->param == _gamepad_button_b))
 	{
 		start_animation(_widget_animation_close);
 		if (g_window_manager.profile_edit.profile_index != NONE)

@@ -3,6 +3,11 @@
 // Each location has a count shared by all report levels.
 #include "havok_default_error_handler.h"
 
+enum
+{
+	_havok_report_level_error = 0
+};
+
 // @retail 0x2d8030
 void c_havok_default_error_handler::havok_error_handler_report_level2(char const *title, long id, char const *message, char const *file, long line)
 {
@@ -26,13 +31,12 @@ s_havok_boolean_flag c_havok_default_error_handler::is_silenced(char const *file
 	return s_havok_boolean_flag(false);
 }
 
-// Errors use report level zero.
 // @retail 0x2d82e0
 void c_havok_default_error_handler::havok_error_handler_report_error(char const *title, long id, char const *message, char const *file, long line)
 {
 	if (!is_silenced(file, line, id).value)
 	{
-		show(0, title, id, message, file, line, s_havok_boolean_flag(true));
+		show(_havok_report_level_error, title, id, message, file, line, s_havok_boolean_flag(true));
 	}
 }
 
@@ -65,6 +69,7 @@ void c_havok_default_error_handler::set_enabled(long id, bool enabled)
 	}
 }
 
+// Increments the silence count for a source location, adding an entry with count 1 if absent.
 // @retail 0x2d8640
 void c_havok_default_error_handler::count_location(char const *file, long line)
 {

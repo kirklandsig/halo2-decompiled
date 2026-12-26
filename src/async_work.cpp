@@ -3,23 +3,21 @@
    task queue (async.cpp). */
 
 #include "base_definitions.h"
-#include <xtl.h>
 #include <string.h>
 #include "async.h"
 
-// The callback of a work task: runs the work function, whose result tells whether the task has finished.
+// Only a return of 1 tells the worker to set done. Zero keeps the task in the queue.
 // @retail 0x1a17b0
 PRIVATE long __stdcall async_task_execute_work(s_async_task *task)
 {
 	return task->work.callback(task, task->work.parameters, task->work.parameters_size);
 }
 
-/* Queues a work function with a copy of its parameters and returns the task's number. Parameters of more than
-   35 bytes do not fit: then nothing is queued and the result is undefined, as in the original. */
+// If the parameters do not fit, the task stays unqueued and the return value is undefined.
 // @retail 0x1a17d0
 long async_task_add_work(async_task_work_function callback, long parameters_size, void *parameters, long priority, bool volatile *done)
 {
-	// Written this way to match the original's code.
+	// Keep the extra word in the stack frame to match the original's code.
 	struct
 	{
 		s_async_task task;
@@ -42,7 +40,8 @@ long async_task_add_work(async_task_work_function callback, long parameters_size
 		node->done = done;
 		node->priority = priority;
 		node->callback = async_task_execute_work;
-		node->category = 0;
+		// Generic work shares the queue category used for map slots, even for saved games.
+		node->category = _async_category_map_slots;
 		result = async_task_queue(node);
 	}
 	return result;

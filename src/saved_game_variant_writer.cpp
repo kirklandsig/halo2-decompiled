@@ -20,7 +20,8 @@
 void __stdcall saved_game_store_variant(long controller, long file_index, void *variant, long slots)
 {
 	s_storage_request *pending_request = NULL;
-	s_storage_request *request = saved_game_request_allocate((c_saved_game_request_group *)slots, _storage_request_variant);
+	s_storage_request *request = saved_game_request_allocate((c_saved_game_request_group *)slots,
+		_storage_request_variant);
 	pending_request = request;
 	if (request)
 	{

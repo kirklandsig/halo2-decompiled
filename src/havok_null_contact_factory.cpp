@@ -8,5 +8,5 @@
 // @retail 0x30c720
 c_havok_null_contact_manager *c_havok_null_contact_factory::havok_get_null_contact_manager(long first, long second, long input)
 {
-    return &manager;
+	return &manager;
 }

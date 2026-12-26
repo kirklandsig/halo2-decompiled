@@ -12,8 +12,24 @@
 #include <xtl.h>
 #include <string.h>
 #include "out_of_band_packets.h"
-#include "bitstream_reading_and_writing.h"
+#include "bitstream.h"
+#include "network_connection_messages.h"
+#include "bitstream_vectors.h"
 #include "link_endpoints_and_routes.h"
+
+// A connect request carries only the low byte of the flags.
+#define k_invalid_connection_flags 0xffffff00
+#define k_callback_client_flag 0x80000000
+#define k_client_index_mask 0x7fffffff
+
+enum
+{
+	k_padding_count_bits = 14,
+	k_decoded_message_bytes = 0x10000,
+	k_connection_client_limit = NUMBEROF(((s_link_connection *)0)->handlers) +
+		NUMBEROF(((s_connection_callback *)0)->handlers),
+	k_all_connection_clients = 0
+};
 
 /* The pool starts with free slots. Each slot acquires its streams and clients on initialization
    and its address when it connects. */
@@ -35,7 +51,7 @@ s_link_connection::s_link_connection()
 	owner = 0;
 	flags = 0;
 	state = _link_connection_state_free;
-	close_reason = 0;
+	close_reason = _link_connection_close_reason_none;
 	memset(&address, 0, sizeof(address));
 	handshake_next_time = 0;
 	link_connection_reset_timers(this);
@@ -56,12 +72,6 @@ static inline long network_time_now(void)
 static inline long network_ticks_since(long time)
 {
 	return network_time_now() - time;
-}
-
-static inline long network_stream_window_space(s_network_stream_header *stream)
-{
-	s_network_stream_window *window = &stream->window;
-	return (window->end - stream->window.next + 0x200) << 5;
 }
 
 static inline c_network_acknowledgement_stream *link_connection_acknowledgement_stream(s_link_connection *connection)
@@ -123,34 +133,32 @@ long network_message_stream_allocate(long owner)
 // @retail 0x880b0
 bool link_connection_flags_valid(dword flags)
 {
-	bool valid = !(flags & 0xffffff00) && (!(flags & 1) || !(flags & 2)) && (!(flags & 0x40) || !(flags & 0x80));
-	if (flags & 4)
-		valid = valid && !(flags & 8);
-	if (!(flags & 8))
-		valid = valid && !(flags & 0x30);
-	if (!(flags & 0x10))
-		valid = valid && !(flags & 0x20);
+	bool valid = !(flags & k_invalid_connection_flags) &&
+		(!(flags & _link_connection_near_end_flag) || !(flags & _link_connection_far_end_flag)) &&
+		(!(flags & _link_connection_loopback_first_flag) || !(flags & _link_connection_loopback_second_flag));
+	if (flags & _link_connection_unacknowledged_flag)
+		valid = valid && !(flags & _link_connection_acknowledgement_stream_flag);
+	if (!(flags & _link_connection_acknowledgement_stream_flag))
+		valid = valid && !(flags & (_link_connection_message_stream_flag | _link_connection_own_client_flag));
+	if (!(flags & _link_connection_message_stream_flag))
+		valid = valid && !(flags & _link_connection_own_client_flag);
 	return valid;
 }
 
-/* Only an established connection tells the peer why it closed. Reason 6 replaces an old
-   connection during a new handshake, so the peer gets no close message. */
+/* Only an established connection tells the peer why it closed. One that gives
+   way to a new handshake closes in silence. */
 // @retail 0x88650
 void link_connection_close(s_link_connection *connection, long reason)
 {
-	if (connection->state == _link_connection_state_established && reason != 6)
+	if (connection->state == _link_connection_state_established && reason != _link_connection_close_reason_replaced)
 	{
-		struct
-		{
-			long remote_sequence;
-			long local_sequence;
-			long reason;
-		} message;
+		s_network_message_connect_closed message;
 
-		message.local_sequence = connection->local_sequence;
-		message.remote_sequence = connection->remote_sequence;
+		message.sender_sequence = connection->local_sequence;
+		message.receiver_sequence = connection->remote_sequence;
 		message.reason = reason;
-		network_message_of_band_queue(connection->out_of_band_gateway, (long)&connection->address, 7, sizeof(message), &message);
+		network_message_of_band_queue(connection->out_of_band_gateway, (long)&connection->address,
+			_network_message_type_connect_closed, sizeof(message), &message);
 	}
 	if (connection->callback)
 		connection->callback->function(connection->callback->context);
@@ -167,7 +175,7 @@ void link_connection_close(s_link_connection *connection, long reason)
 void link_connection_dispose(s_link_connection *connection)
 {
 	if (connection->state > _link_connection_state_closed)
-		link_connection_close(connection, 3);
+		link_connection_close(connection, _link_connection_close_reason_disposed);
 	connection->owner = 0;
 	if (connection->message_stream_index != NONE)
 	{
@@ -211,7 +219,8 @@ long link_connection_get_reliable_bytes(s_link_connection *connection)
 {
 	long result = 0;
 
-	if (connection->state == _link_connection_state_established && (connection->flags & _link_connection_acknowledgement_stream_flag))
+	if (connection->state == _link_connection_state_established &&
+		(connection->flags & _link_connection_acknowledgement_stream_flag))
 		result = link_connection_acknowledgement_stream(connection)->m_bytes;
 	return result;
 }
@@ -222,7 +231,8 @@ long link_connection_get_reliable_pending(s_link_connection *connection)
 {
 	long result = 0;
 
-	if (connection->state == _link_connection_state_established && (connection->flags & _link_connection_acknowledgement_stream_flag))
+	if (connection->state == _link_connection_state_established &&
+		(connection->flags & _link_connection_acknowledgement_stream_flag))
 	{
 		c_network_acknowledgement_stream *stream = link_connection_acknowledgement_stream(connection);
 		result = stream->m_message_window.newest - stream->m_next_sequence;
@@ -237,10 +247,11 @@ long link_connection_get_reliable_window(s_link_connection *connection)
 {
 	long result = 0;
 
-	if (connection->state == _link_connection_state_established && (connection->flags & _link_connection_acknowledgement_stream_flag))
+	if (connection->state == _link_connection_state_established &&
+		(connection->flags & _link_connection_acknowledgement_stream_flag))
 	{
 		c_network_acknowledgement_stream *stream = link_connection_acknowledgement_stream(connection);
-		result = stream->m_last_sequence - stream->m_message_window.newest + 0x80;
+		result = stream->m_last_sequence - stream->m_message_window.newest + k_sent_packet_window_size;
 	}
 	return result;
 }
@@ -251,10 +262,11 @@ long link_connection_send_capacity(s_link_connection *connection)
 {
 	long result = 0;
 
-	if (connection->state == _link_connection_state_established && (connection->flags & _link_connection_message_stream_flag))
+	if (connection->state == _link_connection_state_established &&
+		(connection->flags & _link_connection_message_stream_flag))
 	{
 		s_network_stream_window *window = &network_message_stream_get(connection->message_stream_index)->window;
-		result = (window->end - window->next + 0x200) << 5;
+		result = (window->end - window->next + k_stream_window_size) << k_stream_fragment_size_shift;
 	}
 	return result;
 }
@@ -266,11 +278,13 @@ void link_connection_update_handshake(s_link_connection *connection)
 {
 	if (network_ticks_since(connection->handshake_time) >= connection->config->connect_timeout)
 	{
-		link_connection_close(connection, 4);
+		link_connection_close(connection, _link_connection_close_reason_connect_timeout);
 		return;
 	}
-	if (network_ticks_since(connection->handshake_next_time) >= 0 && connection->handshake_count < connection->config->retry_count)
+	if (network_ticks_since(connection->handshake_next_time) >= 0 &&
+		connection->handshake_count < connection->config->retry_count)
 	{
+		// Keep the signed local sequence here. The request codec reads the same bits as a dword.
 		struct
 		{
 			long sequence;
@@ -279,7 +293,8 @@ void link_connection_update_handshake(s_link_connection *connection)
 
 		message.flags = connection->flags;
 		message.sequence = connection->local_sequence;
-		network_message_of_band_queue(connection->out_of_band_gateway, (long)&connection->address, 4, sizeof(message), &message);
+		network_message_of_band_queue(connection->out_of_band_gateway, (long)&connection->address,
+			_network_message_type_connect_request, sizeof(message), &message);
 		connection->handshake_next_time = network_time_now() + connection->config->retry_interval;
 	}
 }
@@ -289,74 +304,76 @@ void link_connection_update_handshake(s_link_connection *connection)
 // @retail 0x89180
 void link_connection_send_acknowledge(s_link_connection *connection, bool reliable)
 {
-	struct
-	{
-		long remote_sequence;
-		long local_sequence;
-	} message;
+	s_network_message_connect_establish message;
 
-	message.local_sequence = connection->local_sequence;
-	message.remote_sequence = connection->remote_sequence;
+	message.sender_sequence = connection->local_sequence;
+	message.receiver_sequence = connection->remote_sequence;
 	if (connection->flags & _link_connection_message_stream_flag)
 	{
 		if (reliable)
-			message_stream_queue_message(network_message_stream_get(connection->message_stream_index), 6, sizeof(message), &message);
+			message_stream_queue_message(network_message_stream_get(connection->message_stream_index),
+				_network_message_type_connect_establish, sizeof(message), &message);
 	}
 	else
 	{
-		network_message_of_band_queue(connection->out_of_band_gateway, (long)&connection->address, 6, sizeof(message), &message);
+		network_message_of_band_queue(connection->out_of_band_gateway, (long)&connection->address,
+			_network_message_type_connect_establish, sizeof(message), &message);
 	}
 }
 
-/* After receiving the peer's sequence number, a connection with a message stream waits for
-   a packet acknowledgement before becoming established. Other connections are ready immediately. */
+// A connection with a message stream waits for a packet acknowledgement before becoming established.
 // @retail 0x88360
 void link_connection_establish(s_link_connection *connection, long remote_sequence)
 {
-	bool established = false;
+	bool first_handshake = false;
 
 	if (connection->state == _link_connection_state_connecting)
 	{
 		connection->state = _link_connection_state_establishing;
 		connection->establish_time = network_time_now();
 		connection->remote_sequence = remote_sequence;
-		established = true;
+		first_handshake = true;
 		link_connection_reset_timers(connection);
 		if (!(connection->flags & _link_connection_message_stream_flag))
 			connection->state = _link_connection_state_established;
 	}
-	link_connection_send_acknowledge(connection, established);
+	link_connection_send_acknowledge(connection, first_handshake);
 }
-
-#include "bitstream.h"
-#include "network_configuration_records.h"
 
 /* Each client reserves space before any client writes. The receiver visits the clients
    in the same order, with the acknowledgement stream supplying the sequence number to later clients. */
 class c_connection_client
 {
 public:
-	virtual void v0() {}
-	virtual bool should_close(long *reason) { return false; }
-	virtual bool has_data(bool *reliable) { return false; }
-	virtual long reserve_bits(long capacity, long available) { return 0; }
-	virtual bool write_packet(long sequence, s_bitstream *stream, long bits, long remaining) { return false; }
-	virtual long read_packet(long *sequence, s_bitstream *stream) { return 0; }
-	virtual void message_delivered(long sequence) {}
-	virtual void message_retired(long sequence, bool delivered) {}
-};
-
-/* The owner sets the packet budget and receives traffic and delivery reports for the whole connection. */
-class c_connection_owner
-{
-public:
-	virtual void packet_sent(long connection_id, long size, bool wrote) {}
-	virtual void packet_received(long connection_id, long packet_size) {}
-	virtual void message_acknowledged(long connection_id, long size, long time) {}
-	virtual void message_retired(long connection_id, bool delivered, bool late) {}
-	virtual void v4() {}
-	virtual bool build_packet(long connection_id, bool ordinary, bool priority, bool reliable,
-		bool *send_reliable, bool *pad, long *capacity, long *extra_size, long maximum_extra, void *extra) { return false; }
+	virtual void unused_slot()
+	{
+	}
+	virtual bool should_close(long *reason)
+	{
+		return false;
+	}
+	virtual bool has_data(bool *reliable)
+	{
+		return false;
+	}
+	virtual long reserve_bits(long capacity, long available)
+	{
+		return 0;
+	}
+	virtual bool write_packet(long sequence, s_bitstream *stream, long bits, long remaining)
+	{
+		return false;
+	}
+	virtual long read_packet(long *sequence, s_bitstream *stream)
+	{
+		return _packet_read_done;
+	}
+	virtual void message_delivered(long sequence)
+	{
+	}
+	virtual void message_retired(long sequence, bool delivered)
+	{
+	}
 };
 
 class c_session_message_dispatcher
@@ -365,15 +382,14 @@ public:
 	void dispatch_connection_message(long channel_index, long message_type, long message_size, const void *message);
 };
 
-/* As in bitstream_begin_reading, a leading debug marker sets the error flag.
-   Otherwise the first client starts at bit zero. */
+// Check for the debug marker inline so the first client can start at bit zero.
 static inline void stream_begin_reading(s_bitstream *stream)
 {
-	stream->mode = 3;
+	stream->mode = _bitstream_mode_reading;
 	stream->bit_position = 0;
 	stream->checkpoint_count = 0;
 	stream->error = false;
-	if (bitstream_read_number(stream, 32) == 0x64656267)
+	if (bitstream_read_number(stream, k_stream_dword_bits) == k_debug_marker)
 	{
 		stream->error = true;
 		return;
@@ -386,19 +402,19 @@ static inline void stream_begin_reading(s_bitstream *stream)
    The absolute index counts across both lists so each client has its own packet reservation. */
 struct s_connection_client_iterator
 {
-	dword type;
+	dword required_flags;
 	long index;
 	long absolute_index;
-	dword client_type;
+	dword client_flags;
 	c_connection_client *client;
 };
 
-static inline void connection_client_iterator_new(s_connection_client_iterator *iterator, dword type)
+static inline void connection_client_iterator_new(s_connection_client_iterator *iterator, dword required_flags)
 {
-	iterator->type = type;
+	iterator->required_flags = required_flags;
 	iterator->index = NONE;
 	iterator->absolute_index = NONE;
-	iterator->client_type = 0;
+	iterator->client_flags = 0;
 	iterator->client = NULL;
 }
 
@@ -411,22 +427,24 @@ bool link_connection_next_client(s_link_connection *connection, s_connection_cli
 	s_connection_handler *handler;
 	do
 	{
-		bool started = false;
+		bool advanced = false;
 		handler = NULL;
 		if (index == NONE)
 		{
 			index = 0;
 			absolute_index = 0;
-			started = true;
+			advanced = true;
 		}
-		if (!(index & 0x80000000))
+
+		// Exhaust the connection's own handlers before switching to the callback.
+		if (!(index & k_callback_client_flag))
 		{
-			long local_index = index & 0x7fffffff;
-			if (!started)
+			long local_index = index & k_client_index_mask;
+			if (!advanced)
 			{
 				local_index++;
-				started = true;
-				index = local_index & 0x7fffffff;
+				advanced = true;
+				index = local_index & k_client_index_mask;
 				absolute_index = local_index;
 			}
 			if (local_index >= 0 && local_index < connection->handler_count)
@@ -436,20 +454,22 @@ bool link_connection_next_client(s_link_connection *connection, s_connection_cli
 			else
 			{
 				absolute_index = connection->handler_count;
-				index = 0x80000000;
-				started = true;
+				index = k_callback_client_flag;
+				advanced = true;
 			}
 		}
-		if (!handler && (index & 0x80000000))
+
+		// On the first callback visit the index already points at its first handler.
+		if (!handler && (index & k_callback_client_flag))
 		{
 			s_connection_handler *handlers = NULL;
 			long count = 0;
-			long local_index = index & 0x7fffffff;
-			if (!started)
+			long local_index = index & k_client_index_mask;
+			if (!advanced)
 			{
 				absolute_index = connection->handler_count;
 				local_index++;
-				index = local_index | 0x80000000;
+				index = local_index | k_callback_client_flag;
 				absolute_index += local_index;
 			}
 			if (connection->callback)
@@ -467,62 +487,70 @@ bool link_connection_next_client(s_link_connection *connection, s_connection_cli
 				absolute_index = NONE;
 			}
 		}
-	} while (index != NONE && (handler->type & iterator->type) != iterator->type);
+	} while (index != NONE && (handler->type & iterator->required_flags) != iterator->required_flags);
+
+	// Keep the reservation index even when a filter skips intervening clients.
 	iterator->index = index;
 	iterator->absolute_index = absolute_index;
 	if (index == NONE)
 	{
 		iterator->client = NULL;
-		iterator->client_type = 0;
+		iterator->client_flags = 0;
 	}
 	else
 	{
 		iterator->client = handler->client;
-		iterator->client_type = handler->type;
+		iterator->client_flags = handler->type;
 	}
 	return iterator->index != NONE;
 }
 
-/* Delivery in order (event 1) and early delivery (event 4) both confirm the connection.
-   A packet reported early produces event 2 when its turn comes. Event 3 means loss. */
+// Delivery confirms the connection. An early delivery gets a second notification in send order.
 // @retail 0x88db0
 void link_connection_update_acknowledgement_stream(s_link_connection *connection)
 {
 	if (connection->flags & _link_connection_acknowledgement_stream_flag)
 	{
-		c_network_acknowledgement_stream *stream = (c_network_acknowledgement_stream *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index);
+		c_network_acknowledgement_stream *stream = (c_network_acknowledgement_stream *)
+			network_acknowledgement_stream_get(connection->acknowledgement_stream_index);
+
+		// Free old entries that no longer need to wait for a late acknowledgement.
 		{
-			long type;
+			long retired_event;
 			long sequence;
-			while (acknowledgement_stream_retire_oldest(stream, false, &type, &sequence))
+			while (acknowledgement_stream_retire_oldest(stream, false, &retired_event, &sequence))
 				;
 		}
+
+		// Report new deliveries immediately, even across a gap in the send window.
 		long message_sequence;
 		long size;
-		long time;
+		long round_trip_time;
 		long event;
-		for (event = stream->get_next_event(&message_sequence, &size, &time); event; event = stream->get_next_event(&message_sequence, &size, &time))
+		for (event = stream->get_next_event(&message_sequence, &size, &round_trip_time); event != _packet_event_none;
+			event = stream->get_next_event(&message_sequence, &size, &round_trip_time))
 		{
-			if (event == 4 || event == 1)
+			if (event == _packet_event_delivered_early || event == _packet_event_delivered)
 			{
 				connection->timers[_link_connection_timer_acknowledged].time = network_time_now();
 				connection->timers[_link_connection_timer_acknowledged].counter = g_main_time_last_frame_vblank_count;
 				if (connection->state == _link_connection_state_establishing)
 					connection->state = _link_connection_state_established;
 				if (connection->owner)
-					connection->owner->message_acknowledged(connection->id, size, time);
+					connection->owner->packet_acknowledged(connection->id, size, round_trip_time);
 			}
-			/* Only early delivery calls message_delivered. */
-			if (event == 4)
+
+			// An early notification leaves the packet in the window until its turn.
+			if (event == _packet_event_delivered_early)
 			{
 				s_connection_client_iterator iterator;
 				connection_client_iterator_new(&iterator, _connection_client_delivered_flag);
 				while (link_connection_next_client(connection, &iterator))
 					iterator.client->message_delivered(message_sequence);
 			}
-			else if (event == 1 || event == 2 || event == 3)
+			else if (event == _packet_event_delivered || event == _packet_event_early_turn || event == _packet_event_lost)
 			{
-				bool delivered = event != 3;
+				bool delivered = event != _packet_event_lost;
 				s_connection_client_iterator iterator;
 				connection_client_iterator_new(&iterator, _connection_client_lost_flag);
 				while (link_connection_next_client(connection, &iterator))
@@ -538,14 +566,14 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 						long padded = stream->m_round_trip_minimum + g_network_configuration.late_message_padding_time;
 						if (scaled > padded)
 							padded = scaled;
-						if (time >= padded)
+						if (round_trip_time >= padded)
 							late = true;
 					}
 					else
 					{
 						late = true;
 					}
-					connection->owner->message_retired(connection->id, delivered, late);
+					connection->owner->packet_retired(connection->id, delivered, late);
 				}
 			}
 		}
@@ -559,68 +587,79 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 {
 	long sequence = NONE;
 	bool result = false;
-	long status = 0;
+	long status = _packet_read_done;
 	long message_type;
 	long message_size;
 	s_connection_client_iterator iterator;
-	byte data[0x600];
-	byte message[0x10000];
+	byte padding[k_packet_payload_buffer_bytes];
+	byte message[k_decoded_message_bytes];
 
+
+	// The gateway has already positioned the stream for an out-of-band packet.
 	if (!out_of_band)
 		stream_begin_reading(stream);
-	dword type;
+	dword required_flags;
 	if (connection->callback && connection->callback->include_all_clients)
 	{
-		type = 0;
+		required_flags = k_all_connection_clients;
 		connection->read_by_all_clients = true;
 	}
 	else
 	{
-		type = 1;
+		required_flags = _connection_client_packets_flag;
 		connection->read_by_all_clients = false;
 	}
-	connection_client_iterator_new(&iterator, type);
+
+	// The first client to stop reading decides the fate of the rest of the packet.
+	connection_client_iterator_new(&iterator, required_flags);
 	while (link_connection_next_client(connection, &iterator))
 	{
 		status = iterator.client->read_packet(&sequence, stream);
-		if (status)
+		if (status != _packet_read_done)
 			break;
 	}
-	/* The optional padding starts with a 14-bit count of the bits to skip. */
-	if (!status && bitstream_read_flag(stream))
+
+	// Padding starts with a count of the bits to skip.
+	if (status == _packet_read_done && bitstream_read_flag(stream))
 	{
-		long size = bitstream_read_number(stream, 14);
-		if (size > 0 && size <= 0x3000)
+		long padding_bits = bitstream_read_number(stream, k_padding_count_bits);
+		if (padding_bits > 0 && padding_bits <= (long)sizeof(padding) * k_stream_bits_per_byte)
 		{
-			bitstream_read_buffer(stream, data, size);
+			bitstream_read_buffer(stream, padding, padding_bits);
 			if (bitstream_has_failed(stream))
-				status = 3;
+				status = _packet_read_malformed;
 		}
 		else
 		{
-			status = 3;
+			status = _packet_read_malformed;
 		}
 	}
 	if (stream_overflowed(stream))
-		status = 3;
-	/* Status 1 accepts the packet but discards the unread tail. Statuses 2 and 3 reject it. */
+		status = _packet_read_malformed;
+
+	// A discarded tail still counts as an accepted packet.
 	switch (status)
 	{
-	case 2:
+	case _packet_read_rejected:
 		break;
-	case 3:
+	case _packet_read_malformed:
 		break;
-	case 1:
-		stream->bit_position = 8 * stream->size_in_bytes;
-	case 0:
-		stream->mode = 5;
+	case _packet_read_discard_rest:
+		stream->bit_position = k_stream_bits_per_byte * stream->size_in_bytes;
+		// Fall through to acknowledge the packet.
+	case _packet_read_done:
+		stream->mode = _bitstream_mode_read;
 		result = true;
 		if (!out_of_band)
 		{
 			link_connection_reset_timer(connection, _link_connection_timer_packet_received);
 			link_connection_update_acknowledgement_stream(connection);
+			// Keep the lookup inline here as in the original packet reader.
 			if (connection->flags & _link_connection_acknowledgement_stream_flag)
-				((c_network_acknowledgement_stream *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index))->mark_received(sequence);
+				((c_network_acknowledgement_stream *)network_acknowledgement_stream_get(
+					connection->acknowledgement_stream_index))->mark_received(sequence);
+
+			// Dispatch all messages completed by the accepted fragments.
 			if (connection->flags & _link_connection_message_stream_flag)
 			{
 				s_network_stream_header *message_stream = network_message_stream_get(connection->message_stream_index);
@@ -632,16 +671,10 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 	default:
 		__assume(0);
 	}
-	if (connection->owner && !out_of_band)
-		connection->owner->packet_received(connection->id, packet_size);
-	return result;
-}
 
-static inline bool transport_address_is_loopback_inline(s_network_address_and_port const *address)
-{
-	bool result = false;
-	if (address->address_length == k_ipv4_address_length)
-		result = address->ipv4_address == 0x7f000001;
+	// The owner counts arrivals even when a client rejected the contents.
+	if (connection->owner && !out_of_band)
+		connection->owner->packet_arrived(connection->id, packet_size);
 	return result;
 }
 
@@ -656,14 +689,14 @@ static inline long link_next_sequence(s_link *link)
 }
 
 /* Both ends install a route and reset their streams. Only the initiator starts sending requests.
-   A route failure closes the connection with reason 2. */
+   Without a free route the connection closes again. */
 // @retail 0x88220
 void link_connection_connect(s_network_address_and_port const *address, s_link_connection *connection, bool initiator)
 {
 	connection->address = *address;
 	connection->state = _link_connection_state_connecting;
 	connection->initiator = initiator;
-	if (!transport_address_is_loopback_inline(address))
+	if (!link_address_is_loopback(address))
 		connection->flags &= ~_link_connection_loopback_flags;
 	long sequence = link_next_sequence(connection->packet_link);
 	connection->local_sequence = sequence;
@@ -685,14 +718,14 @@ void link_connection_connect(s_network_address_and_port const *address, s_link_c
 	}
 	else
 	{
-		link_connection_close(connection, 2);
+		link_connection_close(connection, _link_connection_close_reason_no_route);
 	}
 }
 
-static inline void connection_add_handler(s_link_connection *connection, dword type, c_connection_client *client)
+static inline void connection_add_handler(s_link_connection *connection, dword client_flags, c_connection_client *client)
 {
 	s_connection_handler *handler = &connection->handlers[connection->handler_count];
-	handler->type = type;
+	handler->type = client_flags;
 	handler->client = client;
 	connection->handler_count++;
 }
@@ -700,11 +733,12 @@ static inline void connection_add_handler(s_link_connection *connection, dword t
 /* The requested streams handle packets first, followed by the connection's own client.
    If a stream is unavailable, disposal returns any slots already claimed. */
 // @retail 0x88110
-bool link_connection_initialize(s_link_connection *connection, long id, dword flags, s_link *packet_link, void *out_of_band_gateway, c_session_message_dispatcher *handler, s_connection_config const *config)
+bool link_connection_initialize(s_link_connection *connection, long id, dword flags, s_link *packet_link,
+	void *out_of_band_gateway, c_session_message_dispatcher *handler, s_connection_config const *config)
 {
 	bool result = false;
 	connection->state = _link_connection_state_initialized;
-	connection->close_reason = 0;
+	connection->close_reason = _link_connection_close_reason_none;
 	memset(&connection->previous_address, 0, sizeof(connection->previous_address));
 	connection->id = id;
 	connection->flags = flags;
@@ -719,13 +753,17 @@ bool link_connection_initialize(s_link_connection *connection, long id, dword fl
 	connection->callback = 0;
 	connection->owner = 0;
 	result = true;
+
+	// Install the acknowledgement stream first so later clients can use its sequence number.
 	if (connection->flags & _link_connection_acknowledgement_stream_flag)
 	{
 		connection->acknowledgement_stream_index = network_acknowledgement_stream_allocate(0);
 		if (connection->acknowledgement_stream_index == NONE)
 			result = false;
 		else
-			connection_add_handler(connection, _connection_client_packets_flag | _connection_client_can_close_flag | _connection_client_priority_flag, (c_connection_client *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index));
+			connection_add_handler(connection,
+				_connection_client_packets_flag | _connection_client_can_close_flag | _connection_client_priority_flag,
+				(c_connection_client *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index));
 	}
 	if (result && (connection->flags & _link_connection_message_stream_flag))
 	{
@@ -733,7 +771,9 @@ bool link_connection_initialize(s_link_connection *connection, long id, dword fl
 		if (connection->message_stream_index == NONE)
 			result = false;
 		else
-			connection_add_handler(connection, _connection_client_packets_flag | _connection_client_lost_flag | _connection_client_can_close_flag, (c_connection_client *)network_message_stream_get(connection->message_stream_index));
+			connection_add_handler(connection,
+				_connection_client_packets_flag | _connection_client_lost_flag | _connection_client_can_close_flag,
+				(c_connection_client *)network_message_stream_get(connection->message_stream_index));
 	}
 	if (result && (connection->flags & _link_connection_own_client_flag))
 	{
@@ -798,20 +838,20 @@ inline void link_connection_callback_initialize(s_connection_callback *callback,
 /* The repeated mode tests match the original's code. */
 static __forceinline void packet_stream_begin_writing(s_bitstream *stream)
 {
-	stream->mode = 1;
-	stream->byte_alignment = 8;
+	stream->mode = _bitstream_mode_writing;
+	stream->byte_alignment = k_link_payload_alignment;
 	memset(stream->data, 0, stream->size_in_bytes);
 	stream->bit_position = 0;
 	stream->checkpoint_count = 0;
 	stream->error = false;
-	if (stream->mode == 1)
+	if (stream->mode == _bitstream_mode_writing)
 	{
 		stream->discarded_bit_count = 0;
 		stream->rollback_count = 0;
 	}
-	else if (stream->mode == 3 || stream->mode == 4)
+	else if (stream->mode == _bitstream_mode_reading || stream->mode == _bitstream_mode_skipping)
 	{
-		if (bitstream_read_number(stream, 32) == 0x64656267)
+		if (bitstream_read_number(stream, k_stream_dword_bits) == k_debug_marker)
 		{
 			stream->error = true;
 		}
@@ -823,6 +863,7 @@ static __forceinline void packet_stream_begin_writing(s_bitstream *stream)
 	}
 }
 
+// link_connection_send_packet needs both writers inline; the shared ones of bitstream.h change its code.
 static __forceinline void packet_stream_write_bit(s_bitstream *stream, bool value)
 {
 	if ((stream->size_in_bytes << 3) - stream->bit_position >= 1 && value)
@@ -849,65 +890,73 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 	long extra_size, const void *extra, long *packet_size, long *stream_size, long *sent_extra_size)
 {
 	long sequence = NONE;
-	bool wrote = false;
+	bool wrote_data = false;
 	long sent = 0;
 	long bytes = 0;
 	long extra_bytes = 0;
 	bool ready = true;
+
+	// Reliable packets need a free sequence number before any client can write.
 	if (reliable)
 	{
-		c_network_acknowledgement_stream *acknowledgement_stream = (c_network_acknowledgement_stream *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index);
+		c_network_acknowledgement_stream *acknowledgement_stream =
+			(c_network_acknowledgement_stream *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index);
 		sequence = acknowledgement_stream->allocate_sequence(network_time_now());
 		ready = sequence != NONE;
 	}
 	if (ready)
 	{
-		long total = 0;
+		long reserved_bits = 0;
 		packet_stream_begin_writing(stream);
-		long capacity = (stream->size_in_bytes << 3) - stream->bit_position;
-		dword type;
+		long capacity = (stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position;
+		dword required_flags;
 		if (connection->callback && connection->callback->include_all_clients)
 		{
-			type = 0;
+			required_flags = k_all_connection_clients;
 			connection->sent_to_all_clients = true;
 		}
 		else
 		{
-			type = 1;
+			required_flags = _connection_client_packets_flag;
 			connection->sent_to_all_clients = false;
 		}
-		long reserved[7];
+
+		// Give each client a share of the available bits in handler order.
+		long reserved[k_connection_client_limit];
 		s_connection_client_iterator iterator;
-		connection_client_iterator_new(&iterator, type);
+		connection_client_iterator_new(&iterator, required_flags);
 		memset(reserved, 0, sizeof(reserved));
 		while (link_connection_next_client(connection, &iterator))
 		{
-			long bits = iterator.client->reserve_bits(capacity, capacity - total);
-			total += bits;
+			long bits = iterator.client->reserve_bits(capacity, capacity - reserved_bits);
+			reserved_bits += bits;
 			reserved[iterator.absolute_index] = bits;
 		}
 		/* Even an unpadded packet needs one bit to say whether padding follows. */
-		total++;
-		if (total > capacity)
+		reserved_bits++;
+		if (reserved_bits > capacity)
 			goto done;
-		connection_client_iterator_new(&iterator, type);
+
+		// Each writer must leave enough room for the later clients and the padding flag.
+		connection_client_iterator_new(&iterator, required_flags);
 		while (link_connection_next_client(connection, &iterator))
 		{
 			long bits = reserved[iterator.absolute_index];
-			total -= bits;
-			if (iterator.client->write_packet(sequence, stream, bits, total))
-				wrote = true;
-			if ((stream->size_in_bytes << 3) - stream->bit_position < total)
+			reserved_bits -= bits;
+			if (iterator.client->write_packet(sequence, stream, bits, reserved_bits))
+				wrote_data = true;
+			if ((stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position < reserved_bits)
 				goto done;
 		}
-		/* Padding fills the space left after a one-bit flag and a 14-bit length. */
-		if (pad && (stream->size_in_bytes << 3) - stream->bit_position > 15)
+
+		// Padding fills the space left after its flag and length.
+		if (pad && (stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position > 1 + k_padding_count_bits)
 		{
-			long bits = (stream->size_in_bytes << 3) - stream->bit_position - 15;
-			long count = (bits + 7) / 8;
-			byte padding[0x600];
+			long bits = (stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position - (1 + k_padding_count_bits);
+			long count = (bits + (k_stream_bits_per_byte - 1)) / k_stream_bits_per_byte;
+			byte padding[k_packet_payload_buffer_bytes];
 			packet_stream_write_bit(stream, true);
-			packet_stream_write_value(stream, bits, 14);
+			packet_stream_write_value(stream, bits, k_padding_count_bits);
 			memset(padding, 0, count);
 			bitstream_write_buffer(stream, padding, bits);
 		}
@@ -915,22 +964,28 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 		{
 			packet_stream_write_bit(stream, false);
 		}
-		long size = (stream->bit_position + 7) / 8;
+
+		// Round up to whole bytes, then to the payload alignment used on the wire.
+		long size = (stream->bit_position + (k_stream_bits_per_byte - 1)) / k_stream_bits_per_byte;
 		long alignment = stream->byte_alignment;
 		stream->size_in_bytes = size;
 		if (size % alignment)
 			stream->size_in_bytes = size + alignment - size % alignment;
-		stream->mode = 2;
+		stream->mode = _bitstream_mode_written;
 		network_link_send_connection_packet((c_packet_link *)connection->packet_link, connection->id, stream, extra_size, extra, &sent);
 		if (sent > 0)
 		{
 			bytes = stream->size_in_bytes;
 			extra_bytes = extra_size;
 		}
+
+		// Charge the estimated wire size to the send window and the owner.
 		if (sequence != NONE)
-			acknowledgement_stream_set_message_size((c_network_acknowledgement_stream *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index), sequence, sent);
+			acknowledgement_stream_set_message_size(
+				(c_network_acknowledgement_stream *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index),
+				sequence, sent);
 		if (connection->owner)
-			connection->owner->packet_sent(connection->id, sent, wrote);
+			connection->owner->packet_sent(connection->id, sent, wrote_data);
 	}
 done:
 	if (packet_size)
@@ -947,88 +1002,101 @@ done:
 // @retail 0x883c0
 void __stdcall link_connection_update(s_link_connection *connection)
 {
- if (connection->state == _link_connection_state_connecting && connection->initiator)
-  link_connection_update_handshake(connection);
- if (connection->state == _link_connection_state_establishing && network_ticks_since(connection->establish_time) > connection->config->establish_timeout)
-  link_connection_close(connection, 7);
- if (connection->state >= _link_connection_state_establishing)
- {
-  s_connection_client_iterator iterator;
-  connection_client_iterator_new(&iterator, _connection_client_can_close_flag);
-  while (link_connection_next_client(connection, &iterator))
-  {
-   long reason = 0;
-   if (iterator.client->should_close(&reason))
-   {
-    link_connection_close(connection, reason);
-    break;
-   }
-  }
- }
- if (connection->state >= _link_connection_state_establishing)
- {
-  bool ordinary = false;
-  bool priority = false;
-  bool reliable = false;
-  s_connection_client_iterator iterator;
-  dword type = connection->callback && connection->callback->include_all_clients ? 0 : 1;
-  connection_client_iterator_new(&iterator, type);
-  while (link_connection_next_client(connection, &iterator))
-  {
-   bool client_reliable = false;
-   if (iterator.client->has_data(&client_reliable))
-   {
-    if (iterator.client_type & _connection_client_priority_flag)
-     priority = true;
-    else
-     ordinary = true;
-    if (client_reliable)
-     reliable = true;
-   }
-  }
-  if (!(connection->flags & _link_connection_acknowledgement_stream_flag) && reliable)
-   reliable = false;
-  bool send_reliable;
-  bool pad;
-  long capacity;
-  long extra_size;
-  byte extra[0x200];
-  bool send;
-  if (connection->owner)
-   send = connection->owner->build_packet(connection->id, ordinary, priority, reliable,
-    &send_reliable, &pad, &capacity, &extra_size, sizeof(extra), extra);
-  else
-  {
-   send = ordinary || priority;
-   send_reliable = reliable;
-   pad = false;
-   capacity = 0x600;
-   extra_size = 0;
-  }
-  if (send)
-  {
-   byte payload[0x600];
-   s_bitstream stream;
-   stream.data = payload;
-   stream.size_in_bytes = capacity;
-   stream.byte_alignment = 1;
-   stream.mode = 0;
-   stream.bit_position = 0;
-   stream.checkpoint_count = 0;
-   stream.error = false;
-   long packet_size;
-   long stream_size;
-   long sent_extra_size;
-   link_connection_send_packet(send_reliable, connection, &stream, pad, extra_size,
-    extra_size > 0 ? extra : 0, &packet_size, &stream_size, &sent_extra_size);
-   /* The send timers restart even if the packet builder reports zero bytes. */
-   link_connection_reset_timer(connection, _link_connection_timer_packet_sent);
-   if (send_reliable)
-    link_connection_reset_timer(connection, _link_connection_timer_reliable_sent);
-   if (extra_size > 0)
-    link_connection_reset_timer(connection, _link_connection_timer_extra_sent);
-  }
- }
- if (connection->state >= _link_connection_state_establishing)
-  link_connection_update_acknowledgement_stream(connection);
+	// Retry requests until the peer replies, then wait for confirmation.
+	if (connection->state == _link_connection_state_connecting && connection->initiator)
+		link_connection_update_handshake(connection);
+	if (connection->state == _link_connection_state_establishing &&
+		network_ticks_since(connection->establish_time) > connection->config->establish_timeout)
+		link_connection_close(connection, _link_connection_close_reason_establish_timeout);
+
+	// Let clients close the connection before any packet is scheduled.
+	if (connection->state >= _link_connection_state_establishing)
+	{
+		s_connection_client_iterator iterator;
+		connection_client_iterator_new(&iterator, _connection_client_can_close_flag);
+		while (link_connection_next_client(connection, &iterator))
+		{
+			long reason = _link_connection_close_reason_none;
+			if (iterator.client->should_close(&reason))
+			{
+				link_connection_close(connection, reason);
+				break;
+			}
+		}
+	}
+
+	// Collect requests for ordinary, priority and reliable delivery.
+	if (connection->state >= _link_connection_state_establishing)
+	{
+		bool ordinary = false;
+		bool priority = false;
+		bool reliable = false;
+		s_connection_client_iterator iterator;
+		dword required_flags = connection->callback && connection->callback->include_all_clients ?
+			k_all_connection_clients : _connection_client_packets_flag;
+		connection_client_iterator_new(&iterator, required_flags);
+		while (link_connection_next_client(connection, &iterator))
+		{
+			bool client_reliable = false;
+			if (iterator.client->has_data(&client_reliable))
+			{
+				if (iterator.client_flags & _connection_client_priority_flag)
+					priority = true;
+				else
+					ordinary = true;
+				if (client_reliable)
+					reliable = true;
+			}
+		}
+		if (!(connection->flags & _link_connection_acknowledgement_stream_flag) && reliable)
+			reliable = false;
+
+		// The owner chooses the packet budget and can add voice or padding.
+		bool send_reliable;
+		bool pad;
+		long capacity;
+		long extra_size;
+		byte extra[k_packet_voice_buffer_bytes];
+		bool send;
+		if (connection->owner)
+			send = connection->owner->build_packet(connection->id, ordinary, priority, reliable,
+				&send_reliable, &pad, &capacity, &extra_size, sizeof(extra), extra);
+		else
+		{
+			send = ordinary || priority;
+			send_reliable = reliable;
+			pad = false;
+			capacity = k_packet_payload_buffer_bytes;
+			extra_size = 0;
+		}
+
+		// Build one packet with the selected capacity.
+		if (send)
+		{
+			byte payload[k_packet_payload_buffer_bytes];
+			s_bitstream stream;
+			stream.data = payload;
+			stream.size_in_bytes = capacity;
+			stream.byte_alignment = k_link_byte_alignment;
+			stream.mode = _bitstream_mode_none;
+			stream.bit_position = 0;
+			stream.checkpoint_count = 0;
+			stream.error = false;
+			long packet_size;
+			long stream_size;
+			long sent_extra_size;
+			link_connection_send_packet(send_reliable, connection, &stream, pad, extra_size,
+				extra_size > 0 ? extra : 0, &packet_size, &stream_size, &sent_extra_size);
+			/* The send timers restart even if the packet builder reports zero bytes. */
+			link_connection_reset_timer(connection, _link_connection_timer_packet_sent);
+			if (send_reliable)
+				link_connection_reset_timer(connection, _link_connection_timer_reliable_sent);
+			if (extra_size > 0)
+				link_connection_reset_timer(connection, _link_connection_timer_extra_sent);
+		}
+	}
+
+	// A packet can time out even on a tick with no outgoing traffic.
+	if (connection->state >= _link_connection_state_establishing)
+		link_connection_update_acknowledgement_stream(connection);
 }

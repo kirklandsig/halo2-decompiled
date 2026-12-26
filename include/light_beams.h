@@ -30,6 +30,29 @@ CHECK_SIZE(s_light_beam_position, 0x8);
 CHECK_OFFSET(s_light_beam_position, start, 0x0);
 CHECK_OFFSET(s_light_beam_position, end, 0x4);
 
+enum
+{
+    /* in flags */
+    _light_beam_reads_scene_depth_bit = 3,  /* fades where it meets the scene */
+    k_light_beam_keeps_color_flag = 0x10,  /* it does not fade with the event of its effect */
+    k_light_beam_scales_with_marker_flag = 0x20,
+
+    /* in spacing_flags: how the sprites lie along the beam. With neither the positions of the group count. */
+    k_light_beam_spacing_follows_width_flag = 1,  /* closer where the beam is narrow */
+    k_light_beam_spacing_is_even_flag = 2,
+};
+
+/* A light beam that is to be drawn, the payload of light_beam_queue_draw */
+struct s_light_beam_request
+{
+    long object_index, tag_index;
+    point3f position;
+    vector3f direction, up;
+    real scale, opacity;
+    vector3f color;
+};
+CHECK_OFFSET(s_light_beam_request, direction, 0x14);
+
 struct s_light_beam_group
 {
     dword flags;

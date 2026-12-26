@@ -6,6 +6,9 @@
 #include "havok_components.h"
 #include "havok_body_drive_to_pose.h"
 
+#define k_pi 3.14159274f
+#define k_minimum_turn_angle_radians 0.001f
+
 // Copies the same number into all four components.
 inline __m128 havok_vector_from_one_number(float value)
 {
@@ -89,7 +92,7 @@ static inline float havok_angle_from_cosine(float cosine)
 		{
 			return 0.0f;
 		}
-		return 3.14159274f;
+		return k_pi;
 	}
 	return (float)acos(cosine);
 }
@@ -100,41 +103,41 @@ static inline float havok_angle_from_cosine(float cosine)
 // @retail 0x2db880
 void __cdecl havok_body_set_velocities_to_reach(hkVector4 const *position, c_component_rotation const *rotation, real frequency, hkRigidBody *body)
 {
-	__m128 linear;
+	__m128 linear_velocity;
 	c_havok_motion_velocity_control *motion = (c_havok_motion_velocity_control *)body->m_motion;
 	{
-		s_havok_quaternion_rotated_vector center;
-		center.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)rotation, motion->local_center_of_mass);
+		s_havok_quaternion_rotated_vector target_center_of_mass;
+		target_center_of_mass.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)rotation, motion->local_center_of_mass);
 		// Rotation can move the centre of mass even when the body's origin stays put.
-		center.v = _mm_add_ps(center.v, position->m_quad);
-		linear = _mm_sub_ps(center.v, motion->world_center_of_mass);
-		linear = _mm_mul_ps(havok_vector_from_one_number(frequency), linear);
+		target_center_of_mass.v = _mm_add_ps(target_center_of_mass.v, position->m_quad);
+		linear_velocity = _mm_sub_ps(target_center_of_mass.v, motion->world_center_of_mass);
+		linear_velocity = _mm_mul_ps(havok_vector_from_one_number(frequency), linear_velocity);
 	}
 	if (!body->body_is_simulating().m_bool && body->m_simulation_island)
 	{
 		body->activate();
 	}
-	s_havok_quaternion angular;
-	((c_havok_motion_velocity_control *)body->m_motion)->slot_20(&linear);
+	s_havok_quaternion angular_velocity;
+	((c_havok_motion_velocity_control *)body->m_motion)->slot_20(&linear_velocity);
 	{
-		s_havok_quaternion change;
-		change.havok_quaternion_get_difference(*(s_havok_quaternion const *)rotation, ((c_havok_motion_velocity_control *)body->m_motion)->rotation);
-		((s_havok_rotation_quaternion *)&change)->havok_quaternion_normalize();
+		s_havok_quaternion rotation_change;
+		rotation_change.havok_quaternion_get_difference(*(s_havok_quaternion const *)rotation, ((c_havok_motion_velocity_control *)body->m_motion)->rotation);
+		((s_havok_rotation_quaternion *)&rotation_change)->havok_quaternion_normalize();
 		// The scalar part is the cosine of half the angle. Its magnitude gives the shorter way round.
-		float const angle = havok_angle_from_cosine((float)fabs(change.v.m128_f32[3])) * 2.0f;
-		if (angle < 0.001f)
+		float const angle = havok_angle_from_cosine((float)fabs(rotation_change.v.m128_f32[3])) * 2.0f;
+		if (angle < k_minimum_turn_angle_radians)
 		{
-			angular.v = _mm_setzero_ps();
+			angular_velocity.v = _mm_setzero_ps();
 		}
 		else
 		{
-			change.havok_quaternion_get_axis(angular);
-			angular.v = _mm_mul_ps(havok_vector_from_one_number(frequency * angle), angular.v);
+			rotation_change.havok_quaternion_get_axis(angular_velocity);
+			angular_velocity.v = _mm_mul_ps(havok_vector_from_one_number(frequency * angle), angular_velocity.v);
 		}
 	}
 	if (!body->body_is_simulating().m_bool && body->m_simulation_island)
 	{
 		body->activate();
 	}
-	((c_havok_motion_velocity_control *)body->m_motion)->slot_21(&angular.v);
+	((c_havok_motion_velocity_control *)body->m_motion)->slot_21(&angular_velocity.v);
 }

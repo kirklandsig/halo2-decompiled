@@ -52,7 +52,8 @@ s_input_globals g_input_globals;
 
 /* Analog buttons select pressure bytes. Digital buttons select bits in the button mask. */
 extern byte const g_input_analog_button_index_table[k_gamepad_analog_button_count] = { 0, 1, 2, 3, 4, 5, 6, 7 };
-extern byte const g_input_digital_button_mask_table[k_gamepad_button_count] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
+extern byte const g_input_digital_button_mask_table[k_gamepad_button_count] =
+	{ 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
 
 // Sets up the gamepads and headsets and takes the first input sample.
 // @retail 0x1248b0
@@ -65,7 +66,7 @@ bool input_open_devices(void)
 		{ XDEVICE_TYPE_VOICE_HEADPHONE, k_maximum_gamepads }
 	};
 
-	XInitDevices(sizeof(device_types) / sizeof(device_types[0]), device_types);
+	XInitDevices(NUMBEROF(device_types), device_types);
 	memset(&g_input_globals, 0, sizeof(g_input_globals));
 	g_input_globals.memory_units |= 1; /* the utility drive, which is built in */
 	g_input_globals.initialized = true;
@@ -128,6 +129,7 @@ void input_update_device_changes(void)
 			}
 		}
 
+		/* bit n is the gamepad in port n */
 		if (removals & 1)
 			device_changes = k_gamepad_0_removed_flag;
 		if (removals & 2)
@@ -188,8 +190,10 @@ void input_read_gamepads(long milliseconds)
 			byte threshold;
 
 			gamepad->analog_buttons[j] = state.Gamepad.bAnalogButtons[g_input_analog_button_index_table[j]];
-			gamepad->analog_button_frames_down[j] = down ? MIN(gamepad->analog_button_frames_down[j] + 1, k_maximum_frames_down) : 0;
-			gamepad->analog_button_msec_down[j] = down ? MIN(gamepad->analog_button_msec_down[j] + milliseconds, k_maximum_msec_down) : 0;
+			gamepad->analog_button_frames_down[j] = down ? MIN(gamepad->analog_button_frames_down[j] + 1,
+				k_maximum_frames_down) : 0;
+			gamepad->analog_button_msec_down[j] = down ? MIN(gamepad->analog_button_msec_down[j] + milliseconds,
+				k_maximum_msec_down) : 0;
 
 			byte value = gamepad->analog_buttons[j];
 			if (down)
@@ -213,7 +217,8 @@ void input_read_gamepads(long milliseconds)
 			bool down = (word)(g_input_digital_button_mask_table[j] & state.Gamepad.wButtons) > 0;
 
 			gamepad->button_frames_down[j] = down ? MIN(gamepad->button_frames_down[j] + 1, k_maximum_frames_down) : 0;
-			gamepad->button_msec_down[j] = down ? MIN(gamepad->button_msec_down[j] + milliseconds, k_maximum_msec_down) : 0;
+			gamepad->button_msec_down[j] = down ? MIN(gamepad->button_msec_down[j] + milliseconds,
+				k_maximum_msec_down) : 0;
 		}
 
 		gamepad->thumbsticks[0] = input_thumbstick_dead_zone(state.Gamepad.sThumbLX);

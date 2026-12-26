@@ -22,7 +22,7 @@ void session_search_result_initialize(s_online_match_session_info const *match, 
 	entry->address = match->address;
 }
 
-/* The lookup can return a used slot of kind 0 before the probe finishes.
+/* The lookup can return a used slot before the probe finishes.
    network_squad_browser_rebuild_items also checks reply_received and skips the local address. */
 // @retail 0xb35e0
 s_session_search_result *session_search_results_get(long index)
@@ -32,7 +32,7 @@ s_session_search_result *session_search_results_get(long index)
 	if (index >= 0 && index < g_session_search_globals.entry_count)
 	{
 		s_session_search_result *candidate = &g_session_search_globals.sessions[index];
-		if (candidate->used && candidate->description.kind == 0)
+		if (candidate->used && !candidate->description.unlisted)
 			entry = candidate;
 	}
 

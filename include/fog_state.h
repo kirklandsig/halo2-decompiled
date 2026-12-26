@@ -8,16 +8,22 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* The last field gives the end distance for atmospheric layers and the depth of full fog below a plane. */
-struct s_fog_layer
+/* How the fog of a view is drawn */
+enum e_fog_mode
 {
-	color3f color;
-	real intensity;
-	real distance;
-	real end_distance_or_depth;
+	_fog_mode_none = 0,
+	_fog_mode_layers = 1,  /* either or both of the first two layers */
+	_fog_mode_flat = 2,  /* the third layer alone */
+	_fog_mode_plane = 3,
+	/* The viewer is so deep in the plane fog that it is drawn in the place of a layer. */
+	_fog_mode_plane_as_first_layer = 4,
+	_fog_mode_plane_as_second_layer = 5,
 };
 
-/* The third layer contributes only color and intensity and shares its unused tail with the flat color. */
+/* The fog of a view, which the renderer copies into g_frame_storage. The amounts go from 0 to 1. The third layer has
+   no distances. flat_color is the color of the plane fog and the third layer together. covers_sky means that the fog is also drawn over the sky. plane_viewer_depth is how deep the viewer is
+   in the plane fog, from 0 to 1, and layers_fraction the share that the first two layers keep beside it. The plane blend
+   is what the fogs of the clusters mix into the plane fog. */
 struct s_fog_state
 {
 	long fog_mode;
@@ -28,21 +34,14 @@ struct s_fog_state
 	real far_clip_distance;
 	bool has_far_clip;
 	byte field_19[3];
-	union
-	{
-		s_fog_layer layers[3];
-		struct
-		{
-			color3f first_layer_color;
-			real first_layer_amount, first_layer_start, first_layer_end;
-			color3f second_layer_color;
-			real second_layer_amount, second_layer_start, second_layer_end;
-			color3f third_layer_color;
-			real third_layer_amount;
-			color3f flat_color;
-			real flat_amount;
-		};
-	};
+	color3f first_layer_color;
+	real first_layer_amount, first_layer_start, first_layer_end;
+	color3f second_layer_color;
+	real second_layer_amount, second_layer_start, second_layer_end;
+	color3f third_layer_color;
+	real third_layer_amount;
+	color3f flat_color;
+	real flat_amount;
 	long sheets_tag_index;
 	color3f sheet_color;
 	color3f secondary_sheet_color;
@@ -51,15 +50,10 @@ struct s_fog_state
 	bool draws_sheets_early;
 	byte field_99[3];
 	long plane_tag_index;
-	union
-	{
-		s_fog_layer plane_fog;
-		struct
-		{
-			color3f plane_color;
-			real plane_amount, plane_full_distance, plane_full_depth;
-		};
-	};
+	color3f plane_color;
+	real plane_amount;
+	real plane_full_distance;  /* where the fog is full, along the view and below the plane */
+	real plane_full_depth;
 	real fade_start_distance, fade_end_distance;
 	bool uses_fallback_fade;
 	byte field_c1[3];
@@ -67,9 +61,10 @@ struct s_fog_state
 	color3f plane_blend_color;
 	real plane_blend_amount, plane_blend_offset, plane_blend_weight;
 	real gamma_weight;
-	byte field_e4[8];
+	real brightness_threshold;
+	real bloom_strength;
 	real target_gamma;
-	dword flags;
+	dword flags;  /* k_fog_without_ (fog_records.h) */
 	plane3f plane;
 	bool has_plane;
 	byte unknown105[3];
@@ -83,7 +78,8 @@ struct s_fog_state
 };
 
 CHECK_SIZE(s_fog_state, 0x120);
-CHECK_OFFSET(s_fog_state, plane_fog, 0xa0);
+CHECK_OFFSET(s_fog_state, sheets_tag_index, 0x6c);
+CHECK_OFFSET(s_fog_state, plane_color, 0xa0);
 CHECK_OFFSET(s_fog_state, plane_viewer_depth, 0x10c);
 CHECK_OFFSET(s_fog_state, plane_start_distance, 0x110);
 CHECK_OFFSET(s_fog_state, layers_fraction, 0x118);
@@ -91,16 +87,14 @@ CHECK_OFFSET(s_fog_state, layers_fraction, 0x118);
 /* Limits the colors, amounts and distances of the fog sheets, and clears them if they do not show. */
 void __fastcall fog_state_validate_sheets(s_fog_state *fog);
 
-/* Mode 0 has no fog, 1 uses either or both of the first two layers, 2 uses the third alone and 3 uses
-   plane fog. */
+/* Chooses how to draw the fog, an e_fog_mode. */
 long __fastcall fog_state_choose_mode(s_fog_state *fog);
 
-/* Clears the fogs that the flags switch off (bit 0 the first layer, bit 1 the second, bit 2 the plane fog)
-   and limits the colors, amounts and distances of the others. */
+/* Clears the fogs that the flags switch off and limits the colors, amounts and distances of the others. */
 void __fastcall fog_state_validate_layers(s_fog_state *fog);
 
 /* Depth blends the sheet settings and mixes plane fog with the third layer. */
 void __fastcall fog_state_blend_by_plane_depth(
-	point3f const *point, long cluster_index, s_fog_state *fog, bool force);
+	point3f const *point, long cluster_index, s_fog_state *fog, bool fills_cluster);
 
 #endif

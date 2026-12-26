@@ -2,6 +2,31 @@
 // Havok (third-party physics library): decides whether the manifold of a pair of boxes needs more contacts.
 // It counts contacts on each edge of both boxes, stopping at two per edge.
 
+enum
+{
+	k_havok_box_manifold_capacity = 8,
+	k_havok_box_min_complete_contacts = 3,
+	k_havok_box_complete_face_contacts = 4,
+	k_havok_box_first_face_kind_max = 2,
+	k_havok_box_face_kind_max = 5
+};
+
+enum e_havok_box_axis
+{
+	_havok_box_axis_x = 0,
+	_havok_box_axis_y = 1,
+	_havok_box_axis_z = 2
+};
+
+#define k_havok_box_edge_axis_mask 0xf
+#define k_havok_box_corner_bit_shift 4
+#define k_havok_box_axis_x_flag_mask 1
+#define k_havok_box_axis_y_flag_mask 2
+#define k_havok_box_edge_counter_bits 2
+#define k_havok_box_y_edge_base 4
+#define k_havok_box_z_edge_base 8
+#define k_havok_box_single_edge_count_mask 0x555555
+
 // For a face contact, kind gives the axis (0 to 2 on the first box, 3 to 5 on the second).
 // Bits 4 to 6 of key give the other box's corner and bit 11 records the sign along the face axis.
 // For two edges, kind has bit 14 set. Both kind and key encode an axis in bits 0 to 3 and a corner
@@ -25,7 +50,7 @@ class c_havok_box_coverage_manifold
 {
 public:
 	char unknown0[0x20];
-	s_havok_box_feature_contact entries[8];
+	s_havok_box_feature_contact entries[k_havok_box_manifold_capacity];
 	long face_contact_count;
 	int count;
 	c_havok_box_completion_flag done;
@@ -42,7 +67,7 @@ public:
 // x, 4 to 7 along y and 8 to 11 along z.
 inline void havok_box_increment_edge_count(long *counters, int edge)
 {
-	long const one = 1 << (edge * 2);
+	long const one = 1 << (edge * k_havok_box_edge_counter_bits);
 	if ((*counters & (one + one)) == 0)
 	{
 		*counters += one;
@@ -52,23 +77,23 @@ inline void havok_box_increment_edge_count(long *counters, int edge)
 // Counts the two edges at the corner perpendicular to the selected axis of the corner's own box.
 // The edge parallel to that axis does not count.
 // @retail 0x3056a0
-static void __cdecl havok_box_count_corner_edges(int corner, long *counters, int axis)
+static void __cdecl havok_box_count_corner_edges(int corner_key, long *counters, int axis)
 {
-	int const bits = corner >> 4;
-	int const x = ~bits & 1;
-	int const y = ~((unsigned int)bits >> 1) & 1;
-	int const z = ~((unsigned int)bits >> 2) & 1;
-	if (axis != 0)
+	int const corner_bits = corner_key >> k_havok_box_corner_bit_shift;
+	int const x = ~corner_bits & 1;
+	int const y = ~((unsigned int)corner_bits >> 1) & 1;
+	int const z = ~((unsigned int)corner_bits >> 2) & 1;
+	if (axis != _havok_box_axis_x)
 	{
 		havok_box_increment_edge_count(counters, y + z * 2);
 	}
-	if (axis != 1)
+	if (axis != _havok_box_axis_y)
 	{
-		havok_box_increment_edge_count(counters, x + z * 2 + 4);
+		havok_box_increment_edge_count(counters, x + z * 2 + k_havok_box_y_edge_base);
 	}
-	if (axis != 2)
+	if (axis != _havok_box_axis_z)
 	{
-		havok_box_increment_edge_count(counters, x + y * 2 + 8);
+		havok_box_increment_edge_count(counters, x + y * 2 + k_havok_box_z_edge_base);
 	}
 }
 
@@ -76,34 +101,34 @@ static void __cdecl havok_box_count_corner_edges(int corner, long *counters, int
 // @retail 0x305730
 static void __cdecl havok_box_count_edge_contact(int edge_key, long *counters)
 {
-	int const axis = edge_key & 0xf;
-	int const bits = edge_key >> 4;
-	int const x = ~bits & 1;
-	int const y = ~((unsigned int)bits >> 1) & 1;
-	int const z = ~((unsigned int)bits >> 2) & 1;
-	if (axis == 0)
+	int const axis = edge_key & k_havok_box_edge_axis_mask;
+	int const corner_bits = edge_key >> k_havok_box_corner_bit_shift;
+	int const x = ~corner_bits & 1;
+	int const y = ~((unsigned int)corner_bits >> 1) & 1;
+	int const z = ~((unsigned int)corner_bits >> 2) & 1;
+	if (axis == _havok_box_axis_x)
 	{
 		havok_box_increment_edge_count(counters, y + z * 2);
 	}
-	else if (axis == 1)
+	else if (axis == _havok_box_axis_y)
 	{
-		havok_box_increment_edge_count(counters, x + z * 2 + 4);
+		havok_box_increment_edge_count(counters, x + z * 2 + k_havok_box_y_edge_base);
 	}
 	else
 	{
-		havok_box_increment_edge_count(counters, x + y * 2 + 8);
+		havok_box_increment_edge_count(counters, x + y * 2 + k_havok_box_z_edge_base);
 	}
 }
 
 // Gives the axis that a mask of 0x10, 0x20 or 0x40 stands for.
 inline int havok_box_manifold_face_axis(long flags)
 {
-	int const bits = flags >> 4;
-	if (bits & 1)
+	int const axis_bits = flags >> k_havok_box_corner_bit_shift;
+	if (axis_bits & k_havok_box_axis_x_flag_mask)
 	{
-		return 0;
+		return _havok_box_axis_x;
 	}
-	return (bits & 2) ? 1 : 2;
+	return (axis_bits & k_havok_box_axis_y_flag_mask) ? _havok_box_axis_y : _havok_box_axis_z;
 }
 
 // Leaves the flag alone below three contacts. Otherwise the manifold is complete if at least four
@@ -112,11 +137,11 @@ inline int havok_box_manifold_face_axis(long flags)
 // @retail 0x305790
 void c_havok_box_manifold_completion::havok_box_check_manifold_completion(c_havok_box_coverage_manifold *manifold, long first_flags, long second_flags)
 {
-	if (manifold->count < 3)
+	if (manifold->count < k_havok_box_min_complete_contacts)
 	{
 		return;
 	}
-	if (manifold->face_contact_count >= 4)
+	if (manifold->face_contact_count >= k_havok_box_complete_face_contacts)
 	{
 		manifold->set_done(true);
 		return;
@@ -128,11 +153,11 @@ void c_havok_box_manifold_completion::havok_box_check_manifold_completion(c_havo
 	for (int i = 0; i < manifold->count; i++)
 	{
 		s_havok_box_feature_contact const *entry = &manifold->entries[i];
-		if (entry->kind <= 2)
+		if (entry->kind <= k_havok_box_first_face_kind_max)
 		{
 			havok_box_count_corner_edges(entry->key, &second_counters, second_axis);
 		}
-		else if (entry->kind <= 5)
+		else if (entry->kind <= k_havok_box_face_kind_max)
 		{
 			havok_box_count_corner_edges(entry->key, &first_counters, first_axis);
 		}
@@ -142,6 +167,6 @@ void c_havok_box_manifold_completion::havok_box_check_manifold_completion(c_havo
 			havok_box_count_edge_contact(entry->key, &second_counters);
 		}
 	}
-	c_havok_box_completion_flag const reached_once = (first_counters & 0x555555) > 0 || (second_counters & 0x555555) > 0;
+	c_havok_box_completion_flag const reached_once = (first_counters & k_havok_box_single_edge_count_mask) > 0 || (second_counters & k_havok_box_single_edge_count_mask) > 0;
 	manifold->set_done(!reached_once);
 }

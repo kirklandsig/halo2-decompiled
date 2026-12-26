@@ -38,6 +38,7 @@
 #include "unit_object_type.h"
 #include "radar_blips.h"
 #include "player_lifecycle.h"
+#include "game_option_records.h"
 #include "game_engine_player_colors.h"
 #include "resource_requests.h"
 #include "new_hud_state_and_layouts.h"
@@ -91,9 +92,7 @@ enum
 	k_player_machine_count = sizeof(((s_players_globals *)0)->machine_addresses) / sizeof(s_machine_address),
 	k_player_identifier_shift = 16,
 	k_campaign_team = 1,
-	k_maximum_hopper_level = 0x7f,
 	k_rated_playlist_count = 16,
-	k_maximum_rating_points = 0x3fffffff,
 	k_maximum_handicap = 3,
 	k_maximum_access_level = 7,
 	k_emblem_flag_0 = 1,
@@ -121,7 +120,6 @@ enum
 	k_boot_requested = 0x200,
 	k_clear_boot_requested = 0xfdff,
 	k_can_request_boot = 0x400,
-	k_player_teleport_effect = 0x2000,
 	k_can_request_boot_high = k_can_request_boot >> 8,
 	k_vehicle_ban_high = 8,
 	k_teleport_effect_high = k_player_teleport_effect >> 8
@@ -145,7 +143,6 @@ enum
 	k_healing_flash_curve = 1,
 	k_player_shield_limit = 2,
 	k_object_hidden_flag = 1,
-	k_biped_checkpoint_blocked = 1,
 	k_unit_active_flag = 1,
 	_initial_profile = 0,
 	_respawn_profile = 1,
@@ -310,7 +307,7 @@ static inline bool game_has_teams()
 // @retail 0x14bc80
 void player_configuration_verify(s_player_settings_block *configuration)
 {
-	s_scenario_starting_locations_view *scenario = (s_scenario_starting_locations_view *)g_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 	s_globals_representations_view *globals = (s_globals_representations_view *)g_globals_tag;
 
 	// The first start with a model overrides the campaign default.
@@ -320,7 +317,7 @@ void player_configuration_verify(s_player_settings_block *configuration)
 
 		for (long i = 0; i < scenario->starting_location_count; i++)
 		{
-			s_scenario_starting_location_view *starting_location = &scenario->starting_locations[i];
+			s_scenario_starting_location *starting_location = &scenario->starting_locations[i];
 
 			if (starting_location->representation_index != NONE)
 			{
@@ -340,19 +337,19 @@ void player_configuration_verify(s_player_settings_block *configuration)
 	}
 	if (configuration->active_hopper_level != NONE)
 	{
-		configuration->active_hopper_level = PIN(configuration->active_hopper_level, 0, k_maximum_hopper_level);
+		configuration->active_hopper_level = PIN(configuration->active_hopper_level, 0, k_maximum_matchmaking_level);
 	}
 	if (configuration->highest_hopper_level != NONE)
 	{
-		configuration->highest_hopper_level = PIN(configuration->highest_hopper_level, 0, k_maximum_hopper_level);
+		configuration->highest_hopper_level = PIN(configuration->highest_hopper_level, 0, k_maximum_matchmaking_level);
 	}
 
 	// Discard the whole rating if its playlist is invalid.
 	if (configuration->rated_playlist_index != NONE && configuration->rated_playlist_index >= 0 && configuration->rated_playlist_index < k_rated_playlist_count)
 	{
 		configuration->rating_points = PIN(configuration->rating_points, 0, k_maximum_rating_points);
-		configuration->adjusted_skill_level = PIN(configuration->adjusted_skill_level, 0, k_maximum_hopper_level);
-		configuration->hopper_skill_level = PIN(configuration->hopper_skill_level, 0, k_maximum_hopper_level);
+		configuration->adjusted_skill_level = PIN(configuration->adjusted_skill_level, 0, k_maximum_matchmaking_level);
+		configuration->hopper_skill_level = PIN(configuration->hopper_skill_level, 0, k_maximum_matchmaking_level);
 	}
 	else
 	{
@@ -799,6 +796,9 @@ struct s_unit_vehicle_view
 	byte airborne_ticks;
 };
 
+CHECK_OFFSET(s_unit_vehicle_view, biped_flags, offsetof(s_biped_record, biped_flags_low));
+CHECK_OFFSET(s_unit_vehicle_view, airborne_ticks, offsetof(s_vehicle_record, airborne_ticks));
+
 struct s_vehicle_definition_view
 {
 	byte unknown000[0x1ec];
@@ -854,7 +854,8 @@ bool __stdcall players_find_ungrounded_unit(long *unit_index)
 		{
 			if (unit_object->object_kind == _object_kind_biped)
 			{
-				if (biped_is_airborne(player->unit_index) || (unit_object->biped_flags & k_biped_checkpoint_blocked))
+				// Block a checkpoint even during the delay before biped_is_airborne becomes true.
+				if (biped_is_airborne(player->unit_index) || (unit_object->biped_flags & k_biped_airborne_flag))
 				{
 					*unit_index = player->unit_index;
 					return true;
@@ -1149,18 +1150,6 @@ void __stdcall player_update_controller_binding(long player_index, long controll
 
 long player_choose_spawn_location(long player_index, long tag_index, bool deterministic, bool preserve_counter);
 
-/* The starting profiles and starting locations of the scenario. */
-struct s_scenario_spawn_view
-{
-	byte unknown000[0x12];
-	byte scenario_flags;
-	byte unknown013[0xf8 - 0x13];
-	long starting_profile_count;
-	void *starting_profiles;
-	long starting_location_count;
-	s_scenario_starting_location_view *starting_locations;
-};
-
 static inline s_players_globals *players_get_globals()
 {
 	return (s_players_globals *)g_local_player_assignments;
@@ -1225,7 +1214,7 @@ bool __stdcall player_spawn_unit(long player_index)
 			player_get_representation(player_index, &tag_index, &model_variant);
 			short location_index = (short)player_choose_spawn_location(player_index, tag_index, true, false);
 #if GAME_BUILD /* a level has two starting places: a third and a fourth player begin beside a teammate */
-			if (location_index == NONE && ((s_scenario_spawn_view *)g_scenario)->starting_location_count > 0 &&
+			if (location_index == NONE && g_scenario->starting_location_count > 0 &&
 				campaign_find_unit_to_start_beside(player_index) != NONE)
 			{
 				location_index = 0;
@@ -1240,7 +1229,7 @@ bool __stdcall player_spawn_unit(long player_index)
 				// A reserved unit keeps its equipment. Move it to the chosen start and show it again.
 				if (globals->reserved_unit_index != NONE && object_try_get(globals->reserved_unit_index, k_object_unit_mask))
 				{
-					s_scenario_spawn_view *scenario = (s_scenario_spawn_view *)g_scenario;
+					s_loaded_scenario *scenario = g_scenario;
 					s_marker_position_angle const *location = (s_marker_position_angle const *)&scenario->starting_locations[location_index];
 					point3f position;
 					real facing;
@@ -1260,7 +1249,7 @@ bool __stdcall player_spawn_unit(long player_index)
 				}
 				else
 				{
-					s_scenario_spawn_view *scenario = (s_scenario_spawn_view *)g_scenario;
+					s_loaded_scenario *scenario = g_scenario;
 					s_marker_position_angle const *location = (s_marker_position_angle const *)&scenario->starting_locations[location_index];
 
 					// A new unit takes its model, emblem and colors from the player.
@@ -1298,7 +1287,7 @@ bool __stdcall player_spawn_unit(long player_index)
 					}
 					else if (!reused)
 					{
-						s_scenario_spawn_view *scenario = (s_scenario_spawn_view *)g_scenario;
+						s_loaded_scenario *scenario = g_scenario;
 						bool respawning = !TEST_FIELD_BIT(player->is_initial_spawn);
 						long profile_index = respawning ? _respawn_profile : _initial_profile;
 						bool loaded = false;
@@ -1309,7 +1298,7 @@ bool __stdcall player_spawn_unit(long player_index)
 						{
 							profile_index = scenario->starting_profile_count - 1;
 						}
-						if (!respawning && (scenario->scenario_flags & k_use_saved_loadout))
+						if (!respawning && (scenario->flags & k_use_saved_loadout))
 						{
 							s_player_loadout *loadout = player_get_saved_loadout(player_index);
 							if (loadout)
@@ -1824,7 +1813,7 @@ void __stdcall player_set_configuration(long player_index, dword const *configur
 long player_choose_spawn_location(long player_index, long tag_index, bool deterministic, bool preserve_counter)
 {
 	s_player_datum *player = player_get(player_index);
-	s_scenario_starting_locations_view *scenario = (s_scenario_starting_locations_view *)g_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 	s_current_game *options = g_current_game;
 	short result = NONE;
 	real best_score = k_spawn_score_floor;
@@ -1833,7 +1822,7 @@ long player_choose_spawn_location(long player_index, long tag_index, bool determ
 	spawn_influences_collect(player_index, &influences);
 	for (short index = 0; index < scenario->starting_location_count; ++index)
 	{
-		s_scenario_starting_location_view *starting_location = &scenario->starting_locations[index];
+		s_scenario_starting_location *starting_location = &scenario->starting_locations[index];
 		real score = spawn_point_score((point3f const *)starting_location, player_index, deterministic, &influences, &seed);
 		if (score > best_score && spawn_point_has_room(tag_index, (point3f const *)starting_location))
 		{
@@ -1864,7 +1853,7 @@ void player_predict_spawn_resources(long player_index)
 			long starting_location_index = player_choose_spawn_location(player_index, tag_index, false, true);
 			if (starting_location_index != NONE)
 			{
-				s_scenario_starting_locations_view *scenario = (s_scenario_starting_locations_view *)g_scenario;
+				s_loaded_scenario *scenario = g_scenario;
 				s_location location;
 				location_find_for_position(&location, (point3f const *)&scenario->starting_locations[starting_location_index]);
 				if (location.cluster_index != NONE)
@@ -1875,34 +1864,16 @@ void player_predict_spawn_resources(long player_index)
 	}
 }
 
-#pragma pack(push, 2)
-struct s_player_creation_record
-{
-	bool active;
-	bool has_left;
-	short user_index;
-	long controller_index;
-	s_machine_address machine;
-	dword key[sizeof(((s_player_datum *)0)->key) / sizeof(dword)];
-	byte unknown1a[2];
-	dword configuration[sizeof(s_player_settings_block) / sizeof(dword)];
-	byte unknownac[0xe4 - 0xac];
-};
-#pragma pack(pop)
-CHECK_SIZE(s_player_creation_record, 0xe4);
-CHECK_OFFSET(s_player_creation_record, key, 0xe);
-CHECK_OFFSET(s_player_creation_record, configuration, 0x1c);
-
 // Fills in the record of a new or returning player: its identity, machine and settings, and its local user
 // and controller if it plays on this machine. With reuse set, the player counts as not having spawned yet.
 // @retail 0x14c090
-void __stdcall player_initialize_from_record(long index, bool reuse, s_player_creation_record const *record)
+void __stdcall player_initialize_from_record(long index, bool reuse, s_session_player const *record)
 {
 	s_player_datum *player = (s_player_datum *)player_appearance_slot_get(index);
 	long machine_index = NONE;
 
 	// Resolve the address against the current machines. Departed players have no machine.
-	if (!record->has_left)
+	if (!record->has_left_game)
 	{
 		s_players_globals *globals = (s_players_globals *)g_local_player_assignments;
 		for (long i = 0; i < k_player_machine_count; ++i)
@@ -1930,11 +1901,11 @@ void __stdcall player_initialize_from_record(long index, bool reuse, s_player_cr
 		player->flags_word = k_player_initial_spawn_flag;
 	else
 		player->flags_word = 0;
-	memcpy((byte *)player + (long)offsetof(s_player_datum, key), record->key, sizeof(record->key));
+	memcpy((byte *)player + (long)offsetof(s_player_datum, key), &record->id, sizeof(record->id));
 	player->machine_index = (short)machine_index;
 	memcpy(&player->machine_address, &record->machine, sizeof(record->machine));
-	player->machine_user_index = record->user_index;
-	player->machine_controller_index = record->controller_index;
+	player->machine_user_index = record->index;
+	player->machine_controller_index = record->controller;
 	player->outside_world_ticks = 0;
 	player->sprint_rest_ticks = 0;
 	player->sprint_ticks = 0;
@@ -1967,12 +1938,12 @@ void __stdcall player_initialize_from_record(long index, bool reuse, s_player_cr
 	} while (--count);
 
 	// Apply the settings before binding any local controls.
-	player_set_configuration(index, record->configuration);
+	player_set_configuration(index, (dword const *)record->name);
 	if (player->machine_index != NONE &&
 		player->machine_index == ((s_players_globals *)g_local_player_assignments)->local_machine_index)
 	{
-		player_set_local_user(index, record->user_index);
-		long controller = record->controller_index;
+		player_set_local_user(index, record->index);
+		long controller = record->controller;
 		s_player_datum *current = (s_player_datum *)player_appearance_slot_get(index);
 		long old_controller = current->controller_index;
 		if (old_controller != controller)
@@ -1993,7 +1964,7 @@ void __stdcall player_initialize_from_record(long index, bool reuse, s_player_cr
 			}
 		}
 	}
-	if (record->has_left)
+	if (record->has_left_game)
 	{
 		player->flags_word |= (long)k_player_has_left_flag;
 		player->leave_time = g_game_time_globals->game_time;
@@ -2524,9 +2495,6 @@ enum
 	k_world_check_interval_ticks = 16,
 	_object_outside_bsp_bit = 18,
 	k_bsp_switch_timeout_ticks = 12,
-	k_random_result_shift = 16,
-	k_random_multiplier = 1664525,
-	k_random_increment = 1013904223,
 	k_teleporter_attack_category = 0x29,
 	_event_teleporter_blocked = 0x2e
 };
@@ -2549,24 +2517,6 @@ struct s_teleporter_damage_settings
 };
 CHECK_OFFSET(s_teleporter_damage_settings, damage_index, 0x28);
 
-struct s_cutscene_revert_view
-{
-	byte unknown00[6];
-	byte allows_player_revert;
-	byte unknown07[0x22 - 7];
-	byte requires_revert_check;
-};
-CHECK_OFFSET(s_cutscene_revert_view, allows_player_revert, 6);
-CHECK_OFFSET(s_cutscene_revert_view, requires_revert_check, 0x22);
-
-struct s_player_input_restrictions
-{
-	byte unknown00[6];
-	byte allow_actor_control;
-	byte keep_only_facing;
-};
-CHECK_OFFSET(s_player_input_restrictions, allow_actor_control, 6);
-CHECK_OFFSET(s_player_input_restrictions, keep_only_facing, 7);
 
 // The teleporter hands this event to damage_apply_to_object.
 struct s_damage_event
@@ -2592,7 +2542,7 @@ struct s_damage_event
 	real damage_multiplier;
 	real distance;
 	real distance_scale;
-	bool in_unknown_radius;
+	bool in_shield_bypass_radius;
 	byte unknown69[3];
 	vector3f cone_direction;
 	real remaining_vitality;
@@ -2908,7 +2858,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 		if (unit != NONE && (((s_unit_record *)object)->state_flags & k_unit_active_flag))
 		{
 			// A confirmed revert cancels pending saves and BSP changes.
-			s_cutscene_revert_view *cutscene = (s_cutscene_revert_view *)g_cutscene_globals;
+			s_cutscene_globals *cutscene = g_cutscene_globals;
 			if (action->flags & k_interaction_confirm)
 			{
 				byte revert = cutscene->allows_player_revert;
@@ -2923,11 +2873,11 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 			}
 
 			// Actor control bypasses player input. When local input is suppressed, preserve the view.
-			s_player_input_restrictions *restrictions = (s_player_input_restrictions *)g_local_player_assignments;
-			if (!restrictions->allow_actor_control)
+			s_players_globals *restrictions = (s_players_globals *)g_local_player_assignments;
+			if (!restrictions->control_disabled)
 			{
 				s_player_action current = *action;
-				if (restrictions->keep_only_facing && player_get(index)->user_index != NONE)
+				if (restrictions->allows_look_only && player_get(index)->user_index != NONE)
 				{
 					dword yaw = *(dword *)&current.facing_yaw;
 					dword pitch = *(dword *)&current.facing_pitch;

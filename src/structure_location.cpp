@@ -7,6 +7,7 @@
 #include "real_math_types.h"
 #include "object_queries.h"
 #include "structure_location.h"
+#include "structure_geometry.h"
 #include "structure_cluster_portals.h"
 #include "breakable_surface_groups.h"
 #include "map_tags_and_load_progress.h"
@@ -31,24 +32,12 @@ void scenario_release_and_structure(void)
 	g_structure_bsp3d = NULL;
 }
 
-struct s_structure_leaf
-{
-	short cluster_index;
-	byte unknown02[6];
-};
-
-struct s_structure_bsp_leaves_view
-{
-	byte unknown00[0x30];
-	s_structure_leaf *leaves;
-};
-
 // Fills in a location from a leaf of the structure: the leaf, its cluster and the current structure.
 // @retail 0x11be90
 void location_from_leaf(s_location *location, long leaf_index)
 {
 	location->leaf_index = leaf_index;
-	location->cluster_index = leaf_index != NONE ? ((s_structure_bsp_leaves_view *)g_loaded_level_section)->leaves[leaf_index].cluster_index : NONE;
+	location->cluster_index = leaf_index != NONE ? g_loaded_level_section->leaves[leaf_index].cluster_index : NONE;
 	location->bsp_index = g_scenario_loaded_structure;
 }
 
@@ -66,7 +55,7 @@ void location_find_for_position(s_location *location, point3f const *point)
 	{
 		long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)point);
 		location->leaf_index = leaf_index;
-		location->cluster_index = leaf_index != NONE ? ((s_structure_bsp_leaves_view *)g_loaded_level_section)->leaves[leaf_index].cluster_index : NONE;
+		location->cluster_index = leaf_index != NONE ? g_loaded_level_section->leaves[leaf_index].cluster_index : NONE;
 	}
 	location->bsp_index = g_scenario_loaded_structure;
 }

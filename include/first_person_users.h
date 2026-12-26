@@ -3,6 +3,15 @@
 #ifndef FIRST_PERSON_USERS_H
 #define FIRST_PERSON_USERS_H
 
+// Which frame ends the delay returned by first_person_weapon_animation_ticks.
+enum e_weapon_animation_timing
+{
+	_weapon_timing_full_length = 0,
+	_weapon_timing_event_four_or_end = 1,
+	_weapon_timing_primary = 2,
+	_weapon_timing_primary_or_end = 3
+};
+
 /* first_person_weapon_state_animation chooses the animation. unit_set_first_person_state
    selects the hand and weapon_reload_first_person_state distinguishes empty magazines. */
 enum e_held_weapon_view_state

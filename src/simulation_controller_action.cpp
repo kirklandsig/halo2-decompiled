@@ -29,7 +29,7 @@ bool __stdcall simulation_controller_get_action(s_simulation_controller *control
 			view = simulation_world_get_authority_view(world);
 		if (view)
 		{
-			c_control_replicator *source = &((c_replication_view_storage *)view->data)->updates;
+			c_control_replicator *source = &VIEW_STORAGE(view)->control_channel;
 			if (source)
 			{
 				long control_index = controller->player_index;

@@ -4,11 +4,16 @@
 #include "havok_body_motion_entity.h"
 #include "havok_motion_description.h"
 
+enum
+{
+	_havok_deactivator_type_shared = 1
+};
+
 // Gives the body's block back to the allocator with the tag 0x28.
 // @retail 0x311570 deleting c_havok_rigid_body
 
 // The motion keeps the inverse mass in the fourth component of its centre of mass. An inverse mass of 0 is
-// described as the mass 0. A body without a deactivator is described with the deactivator type 1.
+// described as the mass 0. A body without a deactivator is described with the shared deactivator type.
 // @retail 0x3115a0
 void c_havok_body_motion_view::havok_body_get_description(s_havok_body_motion_description *description) const
 {
@@ -26,15 +31,15 @@ void c_havok_body_motion_view::havok_body_get_description(s_havok_body_motion_de
 	description->linear_damping = motion->linear_damping;
 	description->angular_damping = motion->angular_damping;
 	description->restitution = restitution;
-	c_havok_deactivator_kind_query *const asker = query;
+	c_havok_deactivator_kind_query *const deactivator = query;
 	int allowed;
-	if (asker)
+	if (deactivator)
 	{
-		allowed = asker->slot_7();
+		allowed = deactivator->slot_7();
 	}
 	else
 	{
-		allowed = 1;
+		allowed = _havok_deactivator_type_shared;
 	}
 	description->deactivator_type = allowed;
 }

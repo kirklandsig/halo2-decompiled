@@ -6,12 +6,48 @@
 
 #include "base_definitions.h"
 
+/* The names of the components of sound effects, as string handles, by what the component does in the driver. */
+enum e_sound_effect_component
+{
+	_sound_effect_component_1 = 0x1300012d,	/* image effect 1, through a mix bin of its own */
+	_sound_effect_component_unsupported = 0xd00012e,	/* no image effect has it */
+	_sound_effect_component_impulse = 0x14000135,	/* the mix bin of the impulse buffers */
+	_sound_effect_component_front_speakers = 0x18000136,
+	_sound_effect_component_rear_speakers = 0x17000137,
+	_sound_effect_component_speakers = 0x11000138,	/* the four speakers, each with data of its own */
+	_sound_effect_component_mixbin_27 = 0x1600013c,	/* four components that only choose a mix bin */
+	_sound_effect_component_mixbin_28 = 0x1600013d,
+	_sound_effect_component_mixbin_29 = 0x1600013e,
+	_sound_effect_component_mixbin_30 = 0x1600013f
+};
+
+/* The effects of the sound processor that the image holds. */
+enum e_image_effect
+{
+	_image_effect_1 = 1,
+	_image_effect_front_left = 4,
+	_image_effect_front_right,
+	_image_effect_rear_left,
+	_image_effect_rear_right,
+	_image_effect_second_reverb,
+	_image_effect_first_reverb,
+	_image_effect_crosstalk,
+	k_image_effect_count = 15
+};
+
+/* The flags of a block of effect data (s_effect_data_header). */
+enum e_sound_effect_data_flag
+{
+	_sound_effect_data_whole_effect_flag = 0x1,	/* a description of the effect, not a part of its memory */
+	_sound_effect_data_skipped_flag = 0x2
+};
+
 /* Gets the mix bin an effect of the given name plays into, or NONE. */
 long __fastcall sound_effect_get_mixbin(long string_handle);
 
 dword __fastcall sound_effect_get_dsp_mask(long string_handle, long index);
 
-/* Puts the saved settings back into the four speaker effects, 4 to 7, and marks none of them as in use. */
+/* Puts the saved settings back into the four speaker effects and marks none of them as in use. */
 void __fastcall sound_effects_restore_defaults(void);
 
 /* Puts the saved settings back into the speaker effects that sounds changed in the last frame but not in

@@ -37,6 +37,13 @@ struct s_sphere_shape
 	real radius;
 };
 
+enum
+{
+	k_prism_vertex_limit = 8,
+	k_prism_projection_side_count = 2,
+	k_maximum_collision_shapes = 256
+};
+
 /* A slab that rises by thickness from a plane, with a convex polygon on that plane as its outline. The
    polygon is flattened onto two axes: axis is the one left out, and side is 1 if the plane's normal points
    along it. */
@@ -49,7 +56,7 @@ struct s_prism_shape
 	byte side;
 	byte padding;
 	long point_count;
-	point2f points[8];
+	point2f points[k_prism_vertex_limit];
 };
 /* The builders use named counts and the tests index the same counts by shape type. */
 struct s_collision_shape_collection
@@ -60,9 +67,9 @@ struct s_collision_shape_collection
 		struct { short sphere_count, cylinder_count, prism_count; };
 	};
 	byte unknown06[2];
-	s_sphere_shape spheres[256];
-	s_cylinder_shape cylinders[256];
-	s_prism_shape prisms[256];
+	s_sphere_shape spheres[k_maximum_collision_shapes];
+	s_cylinder_shape cylinders[k_maximum_collision_shapes];
+	s_prism_shape prisms[k_maximum_collision_shapes];
 };
 struct s_ray_shape_result
 {
@@ -80,10 +87,10 @@ CHECK_SIZE(s_collision_shape_collection, 0xb808);
 union point3f;
 struct s_shape_result;
 union vector3f;
-struct s_particle_emitter_offsets;
-struct s_particle_system_flags_view;
-struct s_particle_definition_flags_view;
-struct s_particle_emitter_frame;
+struct s_particle_emitter_definition;
+struct s_particle_emitter_datum;
+struct s_particle_system_datum;
+struct s_effect_particle_system_definition;
 struct transform4x3f;
 
 /* Finds the shape in which a point lies deepest. Returns false and leaves the result alone if the point is
@@ -95,20 +102,20 @@ bool __fastcall collision_trace_shapes(
 	s_collision_shape_collection const *shapes, point3f const *start, vector3f const *direction, s_ray_shape_result *result);
 
 /* Returns the emitter's offset, in the space of its source. */
-vector3f *__fastcall particle_emitter_local_translation(s_particle_emitter_offsets *object);
+vector3f *__fastcall particle_emitter_local_translation(s_particle_emitter_definition *definition);
 
 /* Returns the two angles that turn the emitter from its source: yaw, then pitch. */
-real *__fastcall particle_emitter_get_angles(s_particle_emitter_offsets *object);
+real *__fastcall particle_emitter_get_angles(s_particle_emitter_definition *definition);
 
 /* Tells whether the definition allows new particles to be spread along the way that the emitter moved. */
-long __fastcall particle_definition_can_interpolate(s_particle_definition_flags_view const *definition);
+long __fastcall particle_definition_can_interpolate(s_effect_particle_system_definition const *definition);
 
 /* Tells whether the system was emitting at the last update, so that its last position can be used. */
-long __fastcall particle_system_has_previous_emission(s_particle_system_flags_view const *system);
+long __fastcall particle_system_has_previous_emission(s_particle_system_datum const *system);
 
 /* Places the emitter by the transform of its source and the offset and angles of its definition. The scale
    of the transform is not used. Without a source the emitter stays where it is. */
 void __fastcall particle_emitter_set_transform(
-	s_particle_emitter_offsets *object, s_particle_emitter_frame *frame, transform4x3f const *source);
+	s_particle_emitter_definition *definition, s_particle_emitter_datum *emitter, transform4x3f const *source);
 
 #endif

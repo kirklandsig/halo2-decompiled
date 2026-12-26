@@ -1,5 +1,4 @@
 // @flags /O2 /Gr /arch:SSE
-/* The update of all flocks, once per tick of the ai. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,7 +11,7 @@ struct s_flock_update_iterator
 {
 	byte *flock;
 	s_record_pool_iterator iterator;
-	long field_10;
+	long flock_index;
 };
 
 __forceinline byte *flock_update_iterator_next(s_flock_update_iterator *walk)
@@ -26,7 +25,7 @@ __forceinline byte *flock_update_iterator_next(s_flock_update_iterator *walk)
 	return next_flock;
 }
 
-// Updates every flock. While the ai is not active the walk finds none.
+// Check for active AI at every step, including before the first read of the iterator.
 // @retail 0x293830
 void flock_update_all()
 {

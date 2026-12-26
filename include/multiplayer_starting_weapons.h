@@ -12,6 +12,30 @@ union point3f;
 struct s_multiplayer_equipment;
 struct s_map_item_constants;
 
+// Slots in the multiplayer globals. Unidentified weapons keep their list numbers.
+// The starting weapon settings and the map palettes use different numbers.
+enum
+{
+	_listed_weapon_pistol = 0,
+	_listed_weapon_slot_1 = 1,
+	_listed_weapon_shotgun = 2,
+	_listed_weapon_battle_rifle = 3,
+	_listed_weapon_sniper_rifle = 4,
+	_listed_weapon_rocket_launcher = 5,
+	_listed_weapon_plasma_pistol = 6,
+	_listed_weapon_slot_7 = 7,
+	_listed_weapon_slot_8 = 8,
+	_listed_weapon_needler = 9,
+	_listed_weapon_rifle = 10,
+	_listed_weapon_slot_11 = 11,
+	_listed_weapon_brute = 12,
+	_listed_weapon_slot_13 = 13,
+	_listed_weapon_sword = 14,
+	_listed_weapon_slot_15 = 15,
+	_listed_weapon_slot_16 = 16,
+	_listed_weapon_slot_17 = 17
+};
+
 /* Starting weapons and the map's weapon set both index the same list of tag references. */
 struct s_multiplayer_globals_data
 {

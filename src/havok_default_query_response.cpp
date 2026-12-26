@@ -6,5 +6,5 @@
 // @retail 0x2fe820
 void c_havok_stream_writer::seek_supported(bool *result)
 {
-    *result = false;
+	*result = false;
 }

@@ -14,9 +14,18 @@
 #include "user_interface_hud_functions.h"
 #include "shader_pass_parameters.h"
 #include "render_device.h"
-#include "record_pool.h"
+#include "depth_parameters_storage.h"
 
-struct s_widget_quad;
+enum
+{
+	k_widget_shader_stage = 1,
+	k_widget_vertex_shader = 20,
+	k_widget_texture_coordinate_input = 3,
+	k_widget_color_input = 9
+};
+
+#define k_widget_shader_scale 100.0f
+#define k_opaque_white 0xffffffff
 
 struct s_widget_bitmap_corner
 {
@@ -30,50 +39,60 @@ struct s_widget_bitmap_corner
 void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect const *coordinates,
 	long bitmap_tag_index, long bitmap_index, long shader_tag_index)
 {
-	s_widget_bitmap_corner vertices[4];
+	s_widget_bitmap_corner vertices[k_quad_corner_count];
 	s_bitmap_tag *tag = (s_bitmap_tag *)g_tag_instances[bitmap_tag_index & 0xffff].bytes;
 	s_bitmap_element *bitmap = &tag->bitmaps[bitmap_index];
 	if (bitmap_predict_texture((s_bitmap_data *)bitmap))
 	{
+		// The prediction view keeps the compiler from recomputing the bitmap address for the flag test.
 		real width = (((s_bitmap_predict_view *)bitmap)->flags & k_bitmap_linear_flag) ? (real)bitmap->width : 1.0f;
 		real height = (((s_bitmap_predict_view *)bitmap)->flags & k_bitmap_linear_flag) ? (real)bitmap->height : 1.0f;
 		point2f const *points = (point2f const *)quad;
+
 		// The volatile read keeps the original's order of operations.
 		real right = *(real const volatile *)&coordinates->x1;
-		vertices[0].screen_x = points[0].x;
-		vertices[0].screen_y = points[0].y;
-		vertices[1].screen_x = points[1].x;
-		vertices[1].screen_y = points[1].y;
-		vertices[2].screen_x = points[2].x;
-		vertices[2].screen_y = points[2].y;
-		vertices[3].screen_x = points[3].x;
-		vertices[3].screen_y = points[3].y;
-		vertices[0].depth = vertices[1].depth = vertices[2].depth = vertices[3].depth = 16777215.0f;
-		vertices[0].position_w = vertices[1].position_w = vertices[2].position_w = vertices[3].position_w = 16777215.0f;
-		vertices[0].vertex_color = vertices[1].vertex_color = vertices[2].vertex_color = vertices[3].vertex_color = 0xffffffff;
-		vertices[0].texture_u = coordinates->x0 * width;
-		vertices[1].texture_v = vertices[0].texture_v = coordinates->y0 * height;
-		vertices[2].texture_u = vertices[1].texture_u = right * width;
-		vertices[2].texture_v = coordinates->y1 * height;
-		vertices[3].texture_u = vertices[0].texture_u;
-		vertices[3].texture_v = vertices[2].texture_v;
+		vertices[_quad_top_left].screen_x = points[_quad_top_left].x;
+		vertices[_quad_top_left].screen_y = points[_quad_top_left].y;
+		vertices[_quad_top_right].screen_x = points[_quad_top_right].x;
+		vertices[_quad_top_right].screen_y = points[_quad_top_right].y;
+		vertices[_quad_bottom_right].screen_x = points[_quad_bottom_right].x;
+		vertices[_quad_bottom_right].screen_y = points[_quad_bottom_right].y;
+		vertices[_quad_bottom_left].screen_x = points[_quad_bottom_left].x;
+		vertices[_quad_bottom_left].screen_y = points[_quad_bottom_left].y;
+		vertices[_quad_top_left].depth = vertices[_quad_top_right].depth =
+			vertices[_quad_bottom_right].depth = vertices[_quad_bottom_left].depth = k_maximum_depth;
+		vertices[_quad_top_left].position_w = vertices[_quad_top_right].position_w =
+			vertices[_quad_bottom_right].position_w = vertices[_quad_bottom_left].position_w = k_maximum_depth;
+		vertices[_quad_top_left].vertex_color = vertices[_quad_top_right].vertex_color =
+			vertices[_quad_bottom_right].vertex_color = vertices[_quad_bottom_left].vertex_color = k_opaque_white;
+
+		// Map the bitmap region clockwise from its top left.
+		vertices[_quad_top_left].texture_u = coordinates->x0 * width;
+		vertices[_quad_top_right].texture_v = vertices[_quad_top_left].texture_v = coordinates->y0 * height;
+		vertices[_quad_bottom_right].texture_u = vertices[_quad_top_right].texture_u = right * width;
+		vertices[_quad_bottom_right].texture_v = coordinates->y1 * height;
+		vertices[_quad_bottom_left].texture_u = vertices[_quad_top_left].texture_u;
+		vertices[_quad_bottom_left].texture_v = vertices[_quad_bottom_right].texture_v;
+
+		// The shader reads the current bitmap through the HUD context.
 		g_interface_draw_inputs.bitmap_tag = bitmap_tag_index;
 		g_interface_draw_inputs.bitmap_index = bitmap_index;
 		shader_inputs_mark_light_changed();
 		shader_inputs_set_context(0);
 		shader_inputs_set_context(&g_new_hud_function_context);
-		shader_pass_set(shader_tag_index, 0, 1, 0, 0, 100.0f);
+		shader_pass_set(shader_tag_index, 0, k_widget_shader_stage, 0, 0, k_widget_shader_scale);
 		texture_stages_apply();
-		vertex_shader_select_global(20);
+		vertex_shader_select_global(k_widget_vertex_shader);
 		vertex_shader_apply_current();
+
 		D3DDevice_Begin(D3DPT_TRIANGLEFAN);
-		D3DDevice_SetVertexDataColor(9, 0xffffffff);
+		D3DDevice_SetVertexDataColor(k_widget_color_input, k_opaque_white);
 		s_widget_bitmap_corner const *vertex = vertices;
 		// The tag index now counts down the four vertices.
-		bitmap_tag_index = 4;
+		bitmap_tag_index = k_quad_corner_count;
 		do
 		{
-			D3DDevice_SetVertexData2f(3, vertex->texture_u, vertex->texture_v);
+			D3DDevice_SetVertexData2f(k_widget_texture_coordinate_input, vertex->texture_u, vertex->texture_v);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, vertex->screen_x,
 				vertex->screen_y, vertex->depth, vertex->position_w);
 			++vertex;

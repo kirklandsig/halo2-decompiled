@@ -4,13 +4,18 @@
 
 #include "box_shape.h"
 
+enum
+{
+	k_havok_box_vertex_count = 8
+};
+
 typedef s_havok_shape_vertex_layout s_havok_box_vertex_layout;
 
-// A box has eight vertices of 0x10 bytes each.
+// A box has eight vertices, each one 16-byte vector.
 // @retail 0x2fe330
 s_havok_shape_vertex_layout c_box_shape::get_descriptor() const
 {
-	return s_havok_box_vertex_layout(8, 0x10, true);
+	return s_havok_box_vertex_layout(k_havok_box_vertex_count, (long)sizeof(__m128), true);
 }
 
 struct s_havok_box_cast_result

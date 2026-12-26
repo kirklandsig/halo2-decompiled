@@ -6,11 +6,13 @@
 #include "recorded_animation_lookup.h"
 #include "string_compare_ignore_case.h"
 
+#define k_recorded_animation_name_length 0x20
+
 /* Each scenario recording occupies 0x34 bytes. Only its name is read here. */
 struct s_recorded_animation_entry
 {
-	char name[0x20];
-	byte unknown20[0x34 - 0x20];
+	char name[k_recorded_animation_name_length];
+	byte unknown20[0x34 - k_recorded_animation_name_length];
 };
 
 /* The recorded animation block starts at offset 0x110 in the scenario. */
@@ -23,13 +25,13 @@ struct s_scenario_recordings_view
 
 // Returns the index of the first entry with the name, or NONE. Upper and lower case count as the same.
 // @retail 0x2c0bf0
-short recorded_animation_find_by_name(s_scenario_recordings_view const *owner, char const *name)
+short recorded_animation_find_by_name(s_scenario_recordings_view const *scenario, char const *name)
 {
 	short result = NONE;
 
-	for (short i = 0; i < owner->count; i++)
+	for (short i = 0; i < scenario->count; i++)
 	{
-		s_recorded_animation_entry const *entry = &owner->entries[i];
+		s_recorded_animation_entry const *entry = &scenario->entries[i];
 
 		if (!string_compare_ignore_case(entry->name, name))
 		{

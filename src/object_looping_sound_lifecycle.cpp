@@ -4,10 +4,9 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "effects.h"
 #include "game_state_memory.h"
 #include <string.h>
-#include "object_queries.h"
-#include "object_surface_lighting.h"
 #include "game_state_module_callbacks.h"
 #include "sound_looping_paths.h"
 #include "sound_driver_voices_and_fades.h"
@@ -15,28 +14,36 @@
 #include "record_pool.h"
 #include "sound_level_constants.h"
 
-#define FALSE 0
-#define TRUE 1
-
-struct s_object;
-class c_game_engine_interface;
-
-extern s_record_pool *g_sound_sources;
-
-struct s_looping_sound_source
-{
-	byte unknown00[0xc];
-	long value0c;
-	byte unknown10[0xbc - 0x10];
-};
-
 void sound_classes_fade_in_map(void);
 
-static inline void data_make_valid_inlined(s_record_pool *data)
+// The pool also holds ambient loops. Their last two fields have a different meaning.
+struct s_object_looping_sound_slot
 {
-	data->valid = true;
-	record_pool_release_all(data);
-}
+	short salt;
+	byte playback_state;
+	char type;
+	word flags;
+	short attachment_index;
+	real scale;
+	long tag_index;
+	long source_index;
+	long function_name;
+};
+CHECK_SIZE(s_object_looping_sound_slot, 0x18);
+
+enum
+{
+	k_maximum_object_looping_sounds = 1024,
+	k_empty_index_byte = 0xff,
+	k_initial_filter_frequency = 8000,
+	k_full_portal_scale = 0xffff
+};
+
+#define k_match_end_fade_seconds 1.0f
+#define k_map_fade_in_seconds 2.0f
+#define k_source_angle_limit 3.1415927f
+#define k_source_angle_units_per_radian 20860.438f
+#define k_portal_scale_range 65535.0f
 
 static __forceinline short real_to_short(real value)
 {
@@ -53,37 +60,39 @@ static __forceinline short real_to_short(real value)
 // @retail 0x1887d0
 void object_looping_sounds_initialize(void)
 {
-	g_object_looping_sounds = data_new_inlined("object looping sounds", 0x400, 0x18, 0, g_game_state_allocator);
-	g_object_looping_sound_globals = (s_looping_sound_globals *)game_state_reserve_block("object looping sounds", NULL, sizeof(s_looping_sound_globals));
+	g_object_looping_sounds = data_new_inlined("object looping sounds", k_maximum_object_looping_sounds,
+		(long)sizeof(s_object_looping_sound_slot), 0, g_game_state_allocator);
+	g_object_looping_sound_globals = (s_looping_sound_globals *)game_state_reserve_block(
+		"object looping sounds", NULL, sizeof(s_looping_sound_globals));
 }
 
 // Empties the looping sounds for a new map and resets the portal scales, impulse slots, gains and filter.
 // @retail 0x188870
 void object_looping_sounds_initialize_for_new_map(void)
 {
-	s_record_pool *data = g_object_looping_sounds;
+	s_record_pool *sounds = g_object_looping_sounds;
 
-	if (data)
+	if (sounds)
 	{
-		data_make_valid_inlined(data);
+		data_make_valid_inlined(sounds);
 
 		s_looping_sound_globals *globals = g_object_looping_sound_globals;
-		memset(globals->indices, 0xff, sizeof(globals->indices));
+		memset(globals->indices, k_empty_index_byte, sizeof(globals->indices));
 		globals->latest_sound_end_time = 0;
 		globals->ducking_end_time = 0;
 
 		short scale = real_to_short(0.0f);
-		for (long j = 0; j < 0x80; j++)
+		for (long j = 0; j < (long)(sizeof(globals->scales) / sizeof(globals->scales[0])); j++)
 		{
 			globals->scales[j] = scale;
 		}
-		memset(globals->slots, 0xff, sizeof(globals->slots));
+		memset(globals->slots, k_empty_index_byte, sizeof(globals->slots));
 
-		for (long k = 0; k < 4; k++)
+		for (long k = 0; k < (long)(sizeof(globals->gains) / sizeof(globals->gains[0])); k++)
 		{
 			globals->gains[k] = 1.0f;
 		}
-		globals->filter_frequency = 8000;
+		globals->filter_frequency = k_initial_filter_frequency;
 		globals->filter_gain = 0.0f;
 		sound_driver_set_volumes((s_sound_driver_volumes const *)globals->gains);
 	}
@@ -93,12 +102,12 @@ void object_looping_sounds_initialize_for_new_map(void)
 // @retail 0x188940
 void object_looping_sounds_dispose_from_old_map(void)
 {
-	s_record_pool *data = g_object_looping_sounds;
+	s_record_pool *sounds = g_object_looping_sounds;
 
-	if (data && data->valid)
+	if (sounds && sounds->valid)
 	{
 		object_looping_sounds_before_load(0);
-		data->valid = false;
+		sounds->valid = false;
 		g_object_looping_sound_globals->latest_sound_end_time = 0;
 		g_object_looping_sound_globals->ducking_end_time = 0;
 	}
@@ -112,13 +121,14 @@ void object_looping_sounds_initialize_for_new_structure_bsp(void)
 		sound_listener_update_environments(0.0f);
 
 		short scale = real_to_short(0.0f);
-		for (long i = 0; i < 0x80; i++)
+		for (long i = 0; i < (long)(sizeof(g_object_looping_sound_globals->scales) / sizeof(word)); i++)
 		{
 			g_object_looping_sound_globals->scales[i] = scale;
 		}
 	}
 }
 
+// Each class reads the gain separately before converting it to decibels.
 PRIVATE real const volatile g_sound_match_end_ambient_gain = 0.2f;
 
 // At the end of a multiplayer match, three ambient classes fade to 0.2 gain and the rest to silence.
@@ -129,14 +139,14 @@ void sound_classes_fade_on_finish(void)
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
 		long decibels = sound_gain_to_decibels(0.0f);
-		long const &value = decibels;
-		sound_classes_fade_by_name("", value, 1.0f);
+		long const &silence = decibels;
+		sound_classes_fade_by_name("", silence, k_match_end_fade_seconds);
 		decibels = sound_gain_to_decibels(g_sound_match_end_ambient_gain);
-		sound_classes_fade_by_name("ambient_nature", decibels, 1.0f);
+		sound_classes_fade_by_name("ambient_nature", decibels, k_match_end_fade_seconds);
 		decibels = sound_gain_to_decibels(g_sound_match_end_ambient_gain);
-		sound_classes_fade_by_name("ambient_machinery", decibels, 1.0f);
+		sound_classes_fade_by_name("ambient_machinery", decibels, k_match_end_fade_seconds);
 		decibels = sound_gain_to_decibels(g_sound_match_end_ambient_gain);
-		sound_classes_fade_by_name("ambient_computers", decibels, 1.0f);
+		sound_classes_fade_by_name("ambient_computers", decibels, k_match_end_fade_seconds);
 	}
 }
 
@@ -151,11 +161,11 @@ void sound_classes_fade_in_map(void)
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
 		long decibels = sound_gain_to_decibels(0.0f);
-		long const &value = decibels;
-		sound_classes_fade_by_name("", value, 0.0f);
+		long const &silence = decibels;
+		sound_classes_fade_by_name("", silence, 0.0f);
 		decibels = sound_gain_to_decibels(g_math_real_one);
 		_ReadWriteBarrier();
-		sound_classes_fade_by_name("", decibels, 2.0f);
+		sound_classes_fade_by_name("", decibels, k_map_fade_in_seconds);
 		decibels = sound_gain_to_decibels(g_math_real_one);
 		sound_classes_fade_by_name("scripted_dialog_player", decibels, 0.0f);
 	}
@@ -167,9 +177,9 @@ void sound_classes_fade_in_map(void)
 // @retail 0x188790
 inline short sound_pack_source_angle(real angle)
 {
-	real clamped = angle < 0.0f ? 0.0f : (angle > 3.1415927f ? 3.1415927f : angle);
+	real clamped = angle < 0.0f ? 0.0f : (angle > k_source_angle_limit ? k_source_angle_limit : angle);
 
-	return real_to_short(clamped * 20860.438f);
+	return real_to_short(clamped * k_source_angle_units_per_radian);
 }
 
 // Returns the scale stored for a door portal, from 0 to 1, by which sound reaches the clusters behind it.
@@ -182,9 +192,9 @@ real sound_portal_get_obstruction(long index)
 	{
 		return 0.0f;
 	}
-	if (scale >= 0xffff)
+	if (scale >= k_full_portal_scale)
 	{
 		return 1.0f;
 	}
-	return ((real)(0xffff - scale) * 0.0f + (real)scale) * (1.0f / 65535.0f);
+	return ((real)(k_full_portal_scale - scale) * 0.0f + (real)scale) * (1.0f / k_portal_scale_range);
 }

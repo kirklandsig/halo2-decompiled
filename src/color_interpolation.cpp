@@ -6,74 +6,80 @@
 #include <math.h>
 #include "color_conversion.h"
 
-/* the flags of a blend: blend hue, saturation and value; go the long way round the circle of hues */
+#define k_tint_alpha_threshold 0.0001f
+#define k_half_hue_turn 0.5f
+
 enum
 {
 	_color_interpolation_hsv_bit = 0,
 	_color_interpolation_long_way_bit
 };
 
-// Blends from the color a (t = 0) to the color b (t = 1). By hue, the blend goes the short way round the
-// circle of hues, or the long way if that flag is set too. result may be a or b.
+// Blends from start_color (fraction = 0) to end_color (fraction = 1). By hue, the blend goes the short way
+// round the circle of hues, or the long way if that flag is set too. result may be start_color or end_color.
 // @retail 0x131c20
-color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, dword flags, real t)
+color3f *color_interpolate(color3f *result, color3f const *start_color, color3f const *end_color, dword flags, real fraction)
 {
-	real one_minus_t = 1.0f - t;
+	real start_weight = 1.0f - fraction;
 
 	if (flags & (1 << _color_interpolation_hsv_bit))
 	{
-		hsv3f hsv_a;
-		hsv3f hsv_b;
-		hsv3f hsv;
+		hsv3f start_hsv;
+		hsv3f end_hsv;
+		hsv3f blended_hsv;
 
-		red_green_blue_to_hue(a, &hsv_a);
-		red_green_blue_to_hue(b, &hsv_b);
-		if ((fabs(hsv_a.hue - hsv_b.hue) > 0.5f) != ((flags >> _color_interpolation_long_way_bit) & 1))
+		red_green_blue_to_hue(start_color, &start_hsv);
+		red_green_blue_to_hue(end_color, &end_hsv);
+
+		// Lift the smaller hue by one turn when the chosen arc crosses zero.
+		if ((fabs(start_hsv.hue - end_hsv.hue) > k_half_hue_turn) != ((flags >> _color_interpolation_long_way_bit) & 1))
 		{
-			if (hsv_b.hue > hsv_a.hue)
+			if (end_hsv.hue > start_hsv.hue)
 			{
-				hsv_a.hue += 1.0f;
+				start_hsv.hue += 1.0f;
 			}
 			else
 			{
-				hsv_b.hue += 1.0f;
+				end_hsv.hue += 1.0f;
 			}
 		}
-		hsv.hue = hsv_a.hue * one_minus_t + hsv_b.hue * t;
+		blended_hsv.hue = start_hsv.hue * start_weight + end_hsv.hue * fraction;
 		/* Exactly 1 stays unchanged, though hue_to_red_green_blue has no sector for it at nonzero saturation. */
-		if (hsv.hue > 1.0f)
+		if (blended_hsv.hue > 1.0f)
 		{
-			hsv.hue -= 1.0f;
+			blended_hsv.hue -= 1.0f;
 		}
-		hsv.saturation = hsv_a.saturation * one_minus_t + hsv_b.saturation * t;
-		hsv.value = hsv_a.value * one_minus_t + hsv_b.value * t;
-		hue_to_red_green_blue(&hsv, result);
+		blended_hsv.saturation = start_hsv.saturation * start_weight + end_hsv.saturation * fraction;
+		blended_hsv.value = start_hsv.value * start_weight + end_hsv.value * fraction;
+		hue_to_red_green_blue(&blended_hsv, result);
 	}
 	else
 	{
-		result->red = a->red * one_minus_t + b->red * t;
-		result->green = a->green * one_minus_t + b->green * t;
-		result->blue = a->blue * one_minus_t + b->blue * t;
+		result->red = start_color->red * start_weight + end_color->red * fraction;
+		result->green = start_color->green * start_weight + end_color->green * fraction;
+		result->blue = start_color->blue * start_weight + end_color->blue * fraction;
 	}
 
 	return result;
 }
 
 /* Written this way to match the original's code. */
-__declspec(noinline) color3f *color_interpolate_with_tint(color4f const *a, color4f const *b, dword flags, color3f *result, color3f const *tint, real t);
+__declspec(noinline) color3f *color_interpolate_with_tint(
+	color4f const *start_color, color4f const *end_color, dword flags, color3f *result, color3f const *tint, real fraction);
 
 // Blends two colors, then applies the tint, which may be null. The blended alpha tells how much of the
 // blended color stays. The rest is tint. If both alphas are at most 0.0001, the tint multiplies each
 // color channel instead.
 // @retail 0x131d60
-color3f *color_interpolate_with_tint(color4f const *a, color4f const *b, dword flags, color3f *result, color3f const *tint, real t)
+color3f *color_interpolate_with_tint(
+	color4f const *start_color, color4f const *end_color, dword flags, color3f *result, color3f const *tint, real fraction)
 {
-	color_interpolate(result, (color3f const *)&a->red, (color3f const *)&b->red, flags, t);
+	color_interpolate(result, &start_color->rgb, &end_color->rgb, flags, fraction);
 	if (tint)
 	{
-		if (a->alpha > 0.0001f || b->alpha > 0.0001f)
+		if (start_color->alpha > k_tint_alpha_threshold || end_color->alpha > k_tint_alpha_threshold)
 		{
-			real alpha = (1.0f - t) * a->alpha + b->alpha * t;
+			real alpha = (1.0f - fraction) * start_color->alpha + end_color->alpha * fraction;
 			real tint_weight = 1.0f - alpha;
 			result->red = tint->red * tint_weight + result->red * alpha;
 			result->green = tint->green * tint_weight + result->green * alpha;

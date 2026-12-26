@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* These subsystems share a heap for each memory stage. When the stage changes, game_memory_switch_stage
    calls the dispose functions and frees the old heap if there was one. It creates a new heap and calls
-   the initialize functions with the stage number from game_memory_select_stage (1 to 5). */
+   the initialize functions with the stage from game_memory_select_stage. */
 
 #include "base_definitions.h"
 #include "game_memory_stage_callbacks.h"
@@ -23,7 +23,7 @@ struct s_callback_pair
 	void (__stdcall *initialize)(long stage);
 };
 
-s_callback_pair g_game_memory_stage_callback_table[8] =
+s_callback_pair g_game_memory_stage_callback_table[] =
 {
 	{ network_memory_dispose, network_memory_initialize },
 	{ user_interface_memory_pool_release, user_interface_memory_pool_create },

@@ -43,16 +43,15 @@ long __fastcall sound_play_nonspatial_with_label(s_sound_label_play const *play)
 
 /* The source must supply an initial location or the request returns NONE. */
 long __fastcall sound_play_from_object(
-	long object_index, long tag_index, long audible, s_sound_marker const *marker,
+	long object_index, long tag_index, long spatialization, s_sound_marker const *marker,
 	s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant);
 
 /* For a local player's object in an active first-person or following view, uses nonspatial sound unless
-   flag 0x4 forces world positioning. */
+   the definition keeps it in the world. The listener's left axis selects the stereo gains. */
 long __fastcall sound_play_relative_to_camera(
 	s_sound_position const *position, long object_index, long tag_index, real scale);
 
-/* Plays a sound that follows a node of an object. value is the node, where NONE means the first, and
-   position and direction are relative to it. */
+/* Position and direction follow the selected node. NONE selects the first node. */
 long __fastcall sound_play_on_node(
 	long object_index, short node_index, point3f const *position, vector3f const *direction, real scale,
 	long tag_index);

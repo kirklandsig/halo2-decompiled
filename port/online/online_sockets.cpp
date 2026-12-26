@@ -256,7 +256,7 @@ void port_read_anew(void) { port_read_budget_count = 0; }
 /* ---- broadcasts ---- */
 
 /* the game's broadcast address, 255.255.255.255: system_link_search_update 0xb2ea0
-   writes 0xffffffff and network_message_handler_answer_search 0x93fa0 NONE, the
+   writes 0xffffffff and network_message_answer_search 0x93fa0 NONE, the
    same bytes */
 static bool port_is_broadcast(const port_net_address *plain)
 {
@@ -284,7 +284,7 @@ bool port_allowed(port_allowance *allowance, unsigned most, unsigned time)
 }
 
 /* The host broadcasts an answer of about 1 KB to every search it reads
-   (network_message_handler_answer_search 0x93fa0), and one datagram has room
+   (network_message_answer_search 0x93fa0), and one datagram has room
    for 99 searches, so a stranger could fill the whole network with answers. A
    searching machine asks every 1.5 seconds (system_link_search_update 0xb2ea0):
    20 answers a second are enough for twice as many as a session holds. */
@@ -526,7 +526,7 @@ static int port_send_to_peer(int s, const char *buffer, int length, const port_n
    console address. To a peer's secure address (first byte 0):
    port_send_to_peer. To the broadcast address 255.255.255.255 (the system
    link query of system_link_search_update 0xb2ea0 and the answer of
-   network_message_handler_answer_search 0x93fa0, both on the game's port
+   network_message_answer_search 0x93fa0, both on the game's port
    1001): to everybody (port_everybody), marked plain; it succeeds when one of
    them is sent. To any other address (a host address or 127.0.0.1): as it is,
    with this machine's base, marked plain. */

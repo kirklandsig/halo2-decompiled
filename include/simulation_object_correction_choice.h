@@ -6,8 +6,20 @@
 
 union point3f;
 
-/* Returns 0 to ignore the motion, 1 to apply it immediately or 2 to steer through physics. Attached
-   objects always return 0. Without a position, both distance tests are false. */
+enum e_motion_correction
+{
+	_correction_ignore,
+	_correction_move_at_once,
+	_correction_steer
+};
+
+enum e_host_motion_source
+{
+	_motion_from_host,
+	_motion_for_local_unit
+};
+
+// Attached objects ignore corrections. Without a position, both distance tests are false.
 long __stdcall simulation_object_choose_correction(long object_index, long mode, point3f const *position);
 
 #endif

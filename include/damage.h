@@ -26,6 +26,9 @@ struct s_object_region_state
 };
 CHECK_SIZE(s_object_region_state, 8);
 
+// In the object vitality flags. The low-shield hint also checks this bit.
+enum { _damage_object_flag_shield_recharging_bit = 9 };
+
 // Event flags travel with the hit. An unscored kill also skips notification of the parent.
 enum
 {
@@ -200,6 +203,8 @@ CHECK_OFFSET(s_damage_definition, impulse, 0x40);
 CHECK_OFFSET(s_damage_definition, ai_impulse_radius, 0x58);
 CHECK_OFFSET(s_damage_definition, ai_impulse_at_radius, 0x5c);
 CHECK_OFFSET(s_damage_definition, ai_impulse_at_center, 0x60);
+CHECK_OFFSET(s_damage_definition, player_radius, 0x64);
+CHECK_OFFSET(s_damage_definition, shield_bypass_radius, 0x68);
 CHECK_OFFSET(s_damage_definition, impact_sound_index, 0xac);
 CHECK_OFFSET(s_damage_definition, unsigned_category, 0x12);
 CHECK_OFFSET(s_damage_definition, hit_rules_low, 0x14);
@@ -237,9 +242,8 @@ void __stdcall damage_destroy_object(long object_index);
 /* Searches for up to 64 targets, including players in the wider feedback radius. */
 long __stdcall damage_apply_in_radius(s_damage_event *event, long ignore_object_index);
 
-/* Gets the material of a part of an object's model by the part's index, or no material if the object has
-   no model. */
-short *__fastcall object_lookup_model_material(long object_index, long region_index, short *material);
+// Map a model material slot to its global surface material. A missing model gives NONE.
+short *__fastcall object_lookup_model_material(long object_index, long model_material_index, short *material);
 
 /* Uses the default kill tag unless the body is already depleted. The owner can be null.
    The game sets bit 11 on some unscored kills but does not test it here. */
@@ -252,7 +256,7 @@ void __fastcall damage_apply_aftermath(s_damage_report const *report, long objec
 /* Direct hits visit carriers from the root down, passing on the remaining damage. */
 void __stdcall damage_apply_to_object(
 	s_damage_event *event, long object_index, short node_index, short hit_region_index,
-	short region_entry_index, vector3f const *impact_normal);
+	short model_material_index, vector3f const *impact_normal);
 
 /* Makes the objects of an object list, and the attached objects of their model variants, invulnerable or
    lets them take damage again. */

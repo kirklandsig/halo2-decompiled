@@ -4,8 +4,8 @@
 #ifndef GAME_OPTIONS_PLAYERS_H
 #define GAME_OPTIONS_PLAYERS_H
 
-struct s_player_settings_snapshot;
+struct s_game_options;
 
-void __fastcall game_options_store_players(s_player_settings_snapshot *snapshot);
+void __fastcall game_options_store_players(s_game_options *options);
 
 #endif

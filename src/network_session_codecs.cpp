@@ -22,25 +22,42 @@
 #include "network_session_host_and_peers.h"
 #include "team_balancing.h"
 #include "network_session_membership.h"
+#include "xnet_key_registry.h"
+#include "network_session_records.h"
+#include "network_session_codecs.h"
+#include "network_session_messages.h"
+#include "network_session_description.h"
+#include "network_configuration_records.h"
+#include "game_variant_validation.h"
+#include "saved_game_variant_types.h"
+#include "session_states.h"
+#include "network_session_summary.h"
+#include "online_clan_name_cache.h"
+#include "layout_checks.h"
+#include "matchmaking_hopper.h"
+#include "online_tasks.h"
 
-struct s_xnet_registry_entry
+enum
 {
-	bool valid;
-	byte unknown1[7];
-	XNKID kid;
-	XNKEY key;
+	k_maximum_qos_lookups = 32,
+	k_qos_alignment_bits = 0,
+	k_qos_reply_byte_alignment = 1,
+	k_transport_value_count = 2,   // Only zero and one are valid in the two-bit field.
+	k_solo_party_mask = 1,
+	k_user_flags_word = offsetof(XUID, dwUserFlags) / sizeof(dword)
 };
 
-/* A random identifier must differ from the first eight zero bytes of g_network_empty_identifier. */
+// The identifier generator rejects the all-zero session ID.
 const byte *g_transport_zero_identifier = g_network_empty_identifier;
 
 /* The probe pool and the online task list share this virtual memory allocator. */
 extern const void *g_virtual_memory_allocator;
 c_data_allocator *g_memory_virtual_allocator = (c_data_allocator *)&g_virtual_memory_allocator;
 
-static __inline dword byte_swap_long(dword v)
+// Convert an IPv4 address between host and network byte order.
+static __inline dword byte_swap_long(dword address)
 {
-	return (((v & 0xff0000) | (v >> 16)) >> 8) | (((v << 16) | (v & 0xff00)) << 8);
+	return (((address & 0xff0000) | (address >> 16)) >> 8) | (((address << 16) | (address & 0xff00)) << 8);
 }
 
 // Each call retries a pending or unsuccessful lookup. Once the console has an address,
@@ -53,8 +70,8 @@ bool transport_title_address_update(void)
 		XNADDR xna;
 		dword flags;
 
-		memset(&(*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address), 0, sizeof((*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address)));
-		memset(&(*(s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address), 0, sizeof((*(s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)));
+		memset(g_transport_and_bandwidth_globals.title_xnet_address, 0, sizeof(XNADDR));
+		memset(g_transport_and_bandwidth_globals.title_ip_address, 0, sizeof(s_network_address_and_port));
 
 		flags = XNetGetTitleXnAddr(&xna);
 		if (flags != XNET_GET_XNADDR_PENDING)
@@ -62,11 +79,15 @@ bool transport_title_address_update(void)
 			if (flags != XNET_GET_XNADDR_NONE)
 			{
 				g_transport_and_bandwidth_globals.has_own_address = true;
-				(*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address) = xna;
+				*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address = xna;
 				if (flags & (XNET_GET_XNADDR_STATIC | XNET_GET_XNADDR_DHCP | XNET_GET_XNADDR_PPPOE))
 				{
-					((s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)->address_length = k_ipv4_address_length;
-					((s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)->ipv4_address = (((xna.ina.s_addr & 0xff0000) | (xna.ina.s_addr >> 16)) >> 8) | (((xna.ina.s_addr << 16) | (xna.ina.s_addr & 0xff00)) << 8);
+					((s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)->address_length =
+						k_ipv4_address_length;
+					// The original has the byte swap written out here, not the helper above.
+					((s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)->ipv4_address =
+						(((xna.ina.s_addr & 0xff0000) | (xna.ina.s_addr >> 16)) >> 8) |
+						(((xna.ina.s_addr << 16) | (xna.ina.s_addr & 0xff00)) << 8);
 					((s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)->port = 0;
 				}
 				g_transport_and_bandwidth_globals.is_title_address_resolved = true;
@@ -81,7 +102,8 @@ bool transport_title_address_update(void)
 // A local address converts directly. A secure address can resolve even when the session
 // has no matching registry entry. In that case the returned index is NONE.
 // @retail 0x7ab60
-bool transport_security_resolve_address(const s_network_address_and_port *address, long local, long *index_out, XNKID *kid_out, XNKEY *key_out, XNADDR *xnaddr_out)
+bool transport_security_resolve_address(const s_network_address_and_port *address, long local,
+	long *index_out, XNKID *kid_out, XNKEY *key_out, XNADDR *xnaddr_out)
 {
 	bool result = false;
 	long index = NONE;
@@ -112,9 +134,9 @@ bool transport_security_resolve_address(const s_network_address_and_port *addres
 				s_xnet_registry_entry *entry;
 
 				result = true;
-				for (i = 0; i < 8; i++)
+				for (i = 0; i < k_session_key_count; i++)
 				{
-					entry = &(*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[i];
+					entry = SESSION_KEY_ENTRY(i);
 					if (entry->valid && memcmp(&entry->kid, &kid, sizeof(kid)) == 0)
 					{
 						index = i;
@@ -141,6 +163,7 @@ bool transport_security_resolve_address(const s_network_address_and_port *addres
 	return result;
 }
 
+// Keep the connection request out of line in the original compiler.
 __declspec(noinline) bool transport_security_connect(const s_network_address_and_port *address);
 
 // Success means the connection attempt has started. The observer checks its status separately.
@@ -162,8 +185,7 @@ bool transport_security_connect(const s_network_address_and_port *address)
 	return result;
 }
 
-// Connection states run from 0 through 3. An address that cannot be converted or an
-// unrecognized state returns 4.
+// The first four transport states have the same values in XNet.
 // @retail 0x7acf0
 long transport_security_get_connect_status(const s_network_address_and_port *address)
 {
@@ -176,18 +198,18 @@ long transport_security_get_connect_status(const s_network_address_and_port *add
 		in_addr.s_addr = ina;
 		switch (XNetGetConnectStatus(in_addr))
 		{
-		case 0:
-			return 0;
-		case 1:
-			return 1;
-		case 2:
-			return 2;
-		case 3:
-			return 3;
+		case _transport_connect_status_idle:
+			return _transport_connect_status_idle;
+		case _transport_connect_status_pending:
+			return _transport_connect_status_pending;
+		case _transport_connect_status_connected:
+			return _transport_connect_status_connected;
+		case _transport_connect_status_lost:
+			return _transport_connect_status_lost;
 		}
 	}
 
-	return 4;
+	return _transport_connect_status_invalid;
 }
 
 // @retail 0x7ad50
@@ -195,9 +217,9 @@ void transport_get_random_identifier(byte *buffer)
 {
 	do
 	{
-		transport_get_random_bytes(8, buffer);
+		transport_get_random_bytes(sizeof(XNKID), buffer);
 	}
-	while (memcmp(g_transport_zero_identifier, buffer, 8) == 0);
+	while (memcmp(g_transport_zero_identifier, buffer, sizeof(XNKID)) == 0);
 }
 
 // The transport keeps the console's six-byte Ethernet address separately from its network address.
@@ -208,15 +230,18 @@ void transport_store_hardware_address(void)
 
 	memset(&xna, 0, sizeof(xna));
 	XNetGetTitleXnAddr(&xna);
-	memcpy(g_transport_and_bandwidth_globals.hardware_address, xna.abEnet, 6);
+	memcpy(g_transport_and_bandwidth_globals.hardware_address, xna.abEnet, sizeof(xna.abEnet));
 }
 
-// The pool holds 32 lookups. The transport makes it available when network startup succeeds.
+// Clear the availability flag and pool pointer together. Startup enables the pool later.
 // @retail 0x7b3e0
 void qos_attempts_initialize(void)
 {
-	memset(&g_transport_and_bandwidth_globals.are_qos_attempts_available, 0, 8);
-	g_transport_and_bandwidth_globals.qos_attempts = data_new_inlined("transport qos attempts", 0x20, 8, 0, g_memory_virtual_allocator);
+	memset(&g_transport_and_bandwidth_globals.are_qos_attempts_available, 0,
+		offsetof(s_transport_and_bandwidth_globals, qos_attempts) + sizeof(g_transport_and_bandwidth_globals.qos_attempts) -
+		offsetof(s_transport_and_bandwidth_globals, are_qos_attempts_available));
+	g_transport_and_bandwidth_globals.qos_attempts = data_new_inlined("transport qos attempts", k_maximum_qos_lookups,
+		sizeof(s_qos_handle), k_qos_alignment_bits, g_memory_virtual_allocator);
 }
 
 // Shutdown releases every outstanding lookup before marking the pool unavailable.
@@ -241,43 +266,39 @@ void qos_attempts_release_all(void)
 	}
 }
 
-
-/* This view of s_game_variant groups the twelve vehicle and weapon choices together.
-   The game type determines how to read the settings in the final union. */
-struct s_session_packet
+// The range limits determine how many bits to send. Setting 0x0e has room for 3,
+// though game_variant_validate_or_reset accepts only 0 through 2.
+enum
 {
-	word flags;
-	byte unknown2;
-	char preset_text_index;
-	word name[32];
-	long type;
-	dword variant_flags;
-	dword round_limit;
-	dword score_to_win;
-	dword maximum_round_time;
-	dword field58;
-	byte unknown5c[0x18];
-	dword field74;
-	dword living_player_limit;
-	dword starting_life_count;
-	dword respawn_time;
-	dword suicide_penalty_time;
-	dword shield_mode;
-	byte unknown8c[0x18];
-	dword team_scoring;
-	dword team_respawn_mode;
-	dword betrayal_penalty_time;
-	byte unknownb0[4];
-	dword team_limit;
-	byte unknownb8[0x14];
-	char vehicle_and_weapon_settings[12];
-	byte unknownd8[0x18];
-	union
-	{
-		dword d[6];
-		short w[14];
-	} u;
-	byte unknown10c[0x130 - 0x10c];
+	k_variant_name_flag_bits = 1,
+	k_variant_text_index_bits = 7,                 /* an index plus one */
+	k_variant_rule_flag_bits = 15,
+	k_variant_number_bits = 16,                    /* scores and seconds */
+	k_variant_flag_mode_bits = 8,                  /* engine_flags, by game type */
+	k_variant_slayer_flag_bits = 3,
+	k_variant_ball_flag_bits = 3,
+	k_variant_king_flag_bits = 5,
+	k_variant_juggernaut_flag_bits = 7,
+
+	k_highest_round_limit = 6,
+	k_highest_encoded_setting_0e = 3,
+	k_highest_shield_mode = 2,
+	k_highest_team_scoring = 2,
+	k_highest_team_respawn_mode = 2,
+	k_highest_vehicle_respawn_rate = 3,
+	k_highest_vehicle_choice_1_to_2 = 7,
+	k_highest_vehicle_choice_3_to_5 = 4,
+	k_highest_vehicle_choice_6_to_7 = 6,
+	k_highest_pickup_palette = 19,
+	k_highest_weapon_respawn_rate = 3,
+	k_highest_starting_weapon = 20,
+	k_highest_carrier_speed = 2,
+	k_highest_carrier_damage = 1,
+	k_highest_marker_mode = 3,
+	k_highest_objective_mode = 2,
+	k_highest_ball_count = 3,
+	k_highest_juggernaut_speed = 2,
+	k_highest_territory_count = 8
 };
 
 /* Both ends use the fewest bits that can represent the inclusive maximum. */
@@ -292,93 +313,99 @@ struct s_session_packet
 		bitstream_write_number_checked((stream), (value), bits); \
 	}
 
-// Type 0 takes only the four type bits. Other variants send the shared rules followed by
-// the settings for their game type.
+// An inactive variant sends only the game type.
 // @retail 0x7cc50
-void __stdcall game_variant_encode(s_bitstream *stream, void *part)
+void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data)
 {
-	const s_session_packet *packet = (const s_session_packet *)part;
+	const s_game_variant *variant = (const s_game_variant *)variant_data;
 	long i;
 
-	stream_write_checked(stream, packet->type, 4);
-	if (packet->type)
+	stream_write_checked(stream, variant->engine_type, k_engine_type_bits);
+	if (variant->engine_type != _match_engine_inactive)
 	{
-		stream_write_checked(stream, packet->flags, 1);
+		// Send the name and preset before the rules.
+		stream_write_checked(stream, variant->flags, k_variant_name_flag_bits);
 		i = 0;
-		for (; i < 32; i++)
+		for (; i < k_variant_name_capacity; i++)
 		{
-			word c = packet->name[i];
-			bitstream_write_number(stream, c, 16);
-			if (c == 0)
-			{
+			word character = variant->name[i];
+			bitstream_write_number(stream, character, k_wide_character_bits);
+			if (character == 0)
 				break;
-			}
 		}
-		stream_write_checked(stream, packet->preset_text_index + 1, 7);
-		stream_write_checked(stream, packet->variant_flags, 15);
-		STREAM_WRITE_RANGE(stream, packet->round_limit, 6);
-		stream_write_checked(stream, packet->score_to_win, 16);
-		stream_write_checked(stream, packet->maximum_round_time, 16);
-		STREAM_WRITE_RANGE(stream, packet->field58, 3);
-		STREAM_WRITE_RANGE(stream, packet->field74, 0x10);
-		STREAM_WRITE_RANGE(stream, packet->living_player_limit, 0x10);
-		stream_write_checked(stream, packet->starting_life_count, 16);
-		stream_write_checked(stream, packet->respawn_time, 16);
-		stream_write_checked(stream, packet->suicide_penalty_time, 16);
-		STREAM_WRITE_RANGE(stream, packet->shield_mode, 2);
-		STREAM_WRITE_RANGE(stream, packet->team_scoring, 2);
-		STREAM_WRITE_RANGE(stream, packet->team_respawn_mode, 2);
-		stream_write_checked(stream, packet->betrayal_penalty_time, 16);
-		STREAM_WRITE_RANGE(stream, packet->team_limit, 8);
-		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[0], 3);
-		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[1], 7);
-		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[2], 7);
-		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[3], 4);
-		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[4], 4);
-		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[5], 4);
-		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[6], 6);
-		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[7], 6);
-		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[8], 0x13);
-		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[9], 3);
-		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[10], 0x14);
-		STREAM_WRITE_RANGE(stream, packet->vehicle_and_weapon_settings[11], 0x14);
+		stream_write_checked(stream, variant->preset_text_index + 1, k_variant_text_index_bits);
 
-		switch (packet->type)
+		// Round limits, lives and team rules apply across game types.
+		stream_write_checked(stream, variant->rule_flags, k_variant_rule_flag_bits);
+		STREAM_WRITE_RANGE(stream, variant->round_limit, k_highest_round_limit);
+		stream_write_checked(stream, variant->score_limit, k_variant_number_bits);
+		stream_write_checked(stream, variant->round_time_limit, k_variant_number_bits);
+		STREAM_WRITE_RANGE(stream, variant->unknown58, k_highest_encoded_setting_0e);
+		STREAM_WRITE_RANGE(stream, variant->unknown74, k_variant_setting_0f_limit);
+		STREAM_WRITE_RANGE(stream, variant->living_player_limit, k_variant_player_limit);
+		stream_write_checked(stream, variant->starting_lives, k_variant_number_bits);
+		stream_write_checked(stream, variant->respawn_time, k_variant_number_bits);
+		stream_write_checked(stream, variant->suicide_penalty_time, k_variant_number_bits);
+		STREAM_WRITE_RANGE(stream, variant->shield_mode, k_highest_shield_mode);
+		STREAM_WRITE_RANGE(stream, variant->team_scoring, k_highest_team_scoring);
+		STREAM_WRITE_RANGE(stream, variant->team_respawn_mode, k_highest_team_respawn_mode);
+		stream_write_checked(stream, variant->betrayal_penalty_time, k_variant_number_bits);
+		STREAM_WRITE_RANGE(stream, variant->team_limit, k_variant_team_limit);
+
+		// The map supplies vehicle slots with different ranges of replacement choices.
+		STREAM_WRITE_RANGE(stream, variant->vehicle_respawn_rate, k_highest_vehicle_respawn_rate);
+		STREAM_WRITE_RANGE(stream, variant->first_vehicle_choice, k_highest_vehicle_choice_1_to_2);
+		STREAM_WRITE_RANGE(stream, variant->second_vehicle_choice, k_highest_vehicle_choice_1_to_2);
+		STREAM_WRITE_RANGE(stream, variant->third_vehicle_choice, k_highest_vehicle_choice_3_to_5);
+		STREAM_WRITE_RANGE(stream, variant->fourth_vehicle_choice, k_highest_vehicle_choice_3_to_5);
+		STREAM_WRITE_RANGE(stream, variant->fifth_vehicle_choice, k_highest_vehicle_choice_3_to_5);
+		STREAM_WRITE_RANGE(stream, variant->sixth_vehicle_choice, k_highest_vehicle_choice_6_to_7);
+		STREAM_WRITE_RANGE(stream, variant->seventh_vehicle_choice, k_highest_vehicle_choice_6_to_7);
+
+		// Choose the weapons on the map and the ones each player starts with.
+		STREAM_WRITE_RANGE(stream, variant->map_pickup_palette, k_highest_pickup_palette);
+		STREAM_WRITE_RANGE(stream, variant->weapon_respawn_rate, k_highest_weapon_respawn_rate);
+		STREAM_WRITE_RANGE(stream, variant->primary_starting_weapon, k_highest_starting_weapon);
+		STREAM_WRITE_RANGE(stream, variant->secondary_starting_weapon, k_highest_starting_weapon);
+
+		// Only the selected game type uses the last fields of the variant.
+		switch (variant->engine_type)
 		{
 		// Assault sends the bomb arming and fuse times in seconds before the shared flag settings.
-		case 9:
-			stream_write_checked(stream, packet->u.w[12], 16);
-			stream_write_checked(stream, packet->u.w[13], 16);
-		case 1:
-			stream_write_checked(stream, packet->u.d[0], 8);
-			stream_write_checked(stream, packet->u.d[1], 16);
-			STREAM_WRITE_RANGE(stream, packet->u.d[2], 2);
-			STREAM_WRITE_RANGE(stream, packet->u.d[3], 1);
-			STREAM_WRITE_RANGE(stream, packet->u.d[4], 3);
-			STREAM_WRITE_RANGE(stream, packet->u.d[5], 2);
+		case _match_engine_assault:
+			stream_write_checked(stream, variant->flag.bomb_arming_time, k_variant_number_bits);
+			stream_write_checked(stream, variant->flag.bomb_fuse_time, k_variant_number_bits);
+		case _match_engine_capture_the_flag:
+			stream_write_checked(stream, variant->flag.flags, k_variant_flag_mode_bits);
+			stream_write_checked(stream, variant->flag.reset_time, k_variant_number_bits);
+			STREAM_WRITE_RANGE(stream, variant->flag.carrier_speed, k_highest_carrier_speed);
+			STREAM_WRITE_RANGE(stream, variant->flag.carrier_damage, k_highest_carrier_damage);
+			STREAM_WRITE_RANGE(stream, variant->flag.marker_mode, k_highest_marker_mode);
+			STREAM_WRITE_RANGE(stream, variant->flag.objective_mode, k_highest_objective_mode);
 			return;
-		case 2:
-			stream_write_checked(stream, packet->u.d[0], 3);
+		case _match_engine_slayer:
+			stream_write_checked(stream, variant->engine_flags, k_variant_slayer_flag_bits);
 			break;
-		case 3:
-			stream_write_checked(stream, packet->u.d[0], 3);
-			STREAM_WRITE_RANGE(stream, packet->u.w[2], 3);
-			STREAM_WRITE_RANGE(stream, packet->u.w[3], 1);
-			STREAM_WRITE_RANGE(stream, packet->u.w[4], 2);
-			STREAM_WRITE_RANGE(stream, packet->u.w[5], 3);
+		case _match_engine_oddball:
+			stream_write_checked(stream, variant->ball.flags, k_variant_ball_flag_bits);
+			STREAM_WRITE_RANGE(stream, variant->ball.ball_count, k_highest_ball_count);
+			STREAM_WRITE_RANGE(stream, variant->ball.carrier_damage, k_highest_carrier_damage);
+			STREAM_WRITE_RANGE(stream, variant->ball.carrier_speed, k_highest_carrier_speed);
+			STREAM_WRITE_RANGE(stream, variant->ball.marker_mode, k_highest_marker_mode);
 			break;
-		case 4:
-			stream_write_checked(stream, packet->u.d[0], 5);
-			stream_write_checked(stream, packet->u.w[2], 16);
+		// King and Juggernaut share a field for the hill move interval or the Juggernaut's speed.
+		case _match_engine_king_of_the_hill:
+			stream_write_checked(stream, variant->king.flags, k_variant_king_flag_bits);
+			stream_write_checked(stream, variant->king.mode_parameter, k_variant_number_bits);
 			return;
-		case 7:
-			stream_write_checked(stream, packet->u.d[0], 7);
-			STREAM_WRITE_RANGE(stream, packet->u.w[2], 2);
+		case _match_engine_juggernaut:
+			stream_write_checked(stream, variant->king.flags, k_variant_juggernaut_flag_bits);
+			STREAM_WRITE_RANGE(stream, variant->king.mode_parameter, k_highest_juggernaut_speed);
 			break;
-		case 8:
-			STREAM_WRITE_RANGE(stream, packet->u.w[0], 8);
-			stream_write_checked(stream, packet->u.w[1], 16);
-			stream_write_checked(stream, packet->u.w[2], 16);
+		case _match_engine_territories:
+			STREAM_WRITE_RANGE(stream, variant->territories.territory_count, k_highest_territory_count);
+			stream_write_checked(stream, variant->territories.neutralization_time, k_variant_number_bits);
+			stream_write_checked(stream, variant->territories.capture_time, k_variant_number_bits);
 			break;
 		default:
 			__assume(0);
@@ -386,40 +413,72 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *part)
 	}
 }
 
+#undef STREAM_WRITE_RANGE
+
+// Byte positions in s_player_appearance::model_and_emblem.
+enum
+{
+	_appearance_model,
+	_appearance_emblem_foreground,
+	_appearance_emblem_background,
+	_appearance_emblem_flags
+};
+
+enum
+{
+	k_appearance_color_bits = 5,                   /* a color plus one */
+	k_appearance_model_bits = 3,                   /* a model plus one */
+
+	k_player_team_bits = 4,
+	k_player_handicap_bits = 2,
+	k_player_access_level_bits = 3,
+	k_player_access_level_count = 1 << k_player_access_level_bits,
+
+	// The playlist index here has no extra code for NONE.
+	k_payload_hopper_index_bits = 4,
+	k_payload_group_count_bits = 4
+};
+
 // A zero color or model code decodes to NONE. The emblem indices and flags use their stored values.
 // @retail 0x7efa0
 bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearance)
 {
 	memset(appearance, 0, sizeof(*appearance));
-	appearance->colors[0] = (char)(bitstream_read_number(stream, 5) - 1);
-	appearance->colors[1] = (char)(bitstream_read_number(stream, 5) - 1);
-	appearance->colors[2] = (char)(bitstream_read_number(stream, 5) - 1);
-	appearance->colors[3] = (char)(bitstream_read_number(stream, 5) - 1);
-	appearance->model_and_emblem[0] = (byte)(bitstream_read_number(stream, 3) - 1);
-	appearance->model_and_emblem[1] = (byte)bitstream_read_number(stream, 6);
-	appearance->model_and_emblem[2] = (byte)bitstream_read_number(stream, 6);
-	appearance->model_and_emblem[3] = (byte)bitstream_read_number(stream, 4);
+	appearance->colors[0] = (char)(bitstream_read_number(stream, k_appearance_color_bits) - 1);
+	appearance->colors[1] = (char)(bitstream_read_number(stream, k_appearance_color_bits) - 1);
+	appearance->colors[2] = (char)(bitstream_read_number(stream, k_appearance_color_bits) - 1);
+	appearance->colors[3] = (char)(bitstream_read_number(stream, k_appearance_color_bits) - 1);
+	appearance->model_and_emblem[_appearance_model] = (byte)(bitstream_read_number(stream, k_appearance_model_bits) - 1);
+	appearance->model_and_emblem[_appearance_emblem_foreground] = (byte)bitstream_read_number(stream, k_emblem_index_bits);
+	appearance->model_and_emblem[_appearance_emblem_background] = (byte)bitstream_read_number(stream, k_emblem_index_bits);
+	appearance->model_and_emblem[_appearance_emblem_flags] = (byte)bitstream_read_number(stream, k_emblem_flag_bits);
 	return player_appearance_is_valid(appearance);
 }
 
+// The codec reads s_player_properties with signed levels so that NONE survives a round trip.
 struct s_player_message_properties
 {
-	word name[32];
+	word name[k_session_player_name_length];
 	s_player_appearance appearance;
-	word group_name[16];
-	byte identity[12];
-	char index;
-	byte flags;
-	char active_hopper_level;
+	word clan_name[k_clan_name_length];
+	s_message_identity clan_id;
+	char team;
+	byte handicap;
+	char displayed_level;
 	char highest_level;
 	bool has_reached_betrayal_limit;
 	char access_level;
 	byte unknown82[2];
-	long rated_playlist_index;
+	long matchmaking_list_index;
 	short adjusted_level;
-	short unadjusted_rank;
-	long rating;
+	short hopper_level;
+	long hopper_rating;
 };
+CHECK_SIZE(s_player_message_properties, sizeof(s_player_properties));
+CHECK_OFFSET(s_player_message_properties, clan_id, offsetof(s_player_properties, clan_id));
+CHECK_OFFSET(s_player_message_properties, team, offsetof(s_player_properties, team));
+CHECK_OFFSET(s_player_message_properties, handicap, offsetof(s_player_properties, handicap));
+CHECK_OFFSET(s_player_message_properties, hopper_rating, offsetof(s_player_properties, hopper_rating));
 
 // An absent clan ID clears both the ID and the clan name. Missing playlist and rating
 // values become NONE. The enclosing message checks for stream overflow.
@@ -427,79 +486,85 @@ struct s_player_message_properties
 byte player_properties_decode(s_bitstream *stream, void *destination)
 {
 	s_player_message_properties *properties = (s_player_message_properties *)destination;
-	read_word_string(stream, properties->name, 32);
+	read_word_string(stream, properties->name, k_session_player_name_length);
 	bool appearance_valid = player_appearance_decode(stream, &properties->appearance);
 	if (bitstream_read_flag(stream))
 	{
-		bitstream_read_buffer(stream, properties->identity, 96);
-		bitstream_read_wide_string(stream, properties->group_name, 16);
+		bitstream_read_buffer(stream, &properties->clan_id, k_user_id_bits);
+		bitstream_read_wide_string(stream, properties->clan_name, k_clan_name_length);
 	}
 	else
 	{
-		memset(properties->identity, 0, sizeof(properties->identity));
-		memset(properties->group_name, 0, sizeof(properties->group_name));
+		memset(&properties->clan_id, 0, sizeof(properties->clan_id));
+		memset(properties->clan_name, 0, sizeof(properties->clan_name));
 	}
+
+	// The team and both displayed levels can be absent independently.
 	if (bitstream_read_flag(stream))
-		properties->index = (char)bitstream_read_number(stream, 4);
+		properties->team = (char)bitstream_read_number(stream, k_player_team_bits);
 	else
-		properties->index = NONE;
+		properties->team = NONE;
 	if (bitstream_read_flag(stream))
-		properties->active_hopper_level = (char)bitstream_read_number(stream, 7);
+		properties->displayed_level = (char)bitstream_read_number(stream, k_hopper_level_bits);
 	else
-		properties->active_hopper_level = NONE;
+		properties->displayed_level = NONE;
 	if (bitstream_read_flag(stream))
-		properties->highest_level = (char)bitstream_read_number(stream, 7);
+		properties->highest_level = (char)bitstream_read_number(stream, k_hopper_level_bits);
 	else
 		properties->highest_level = NONE;
+
+	// Only a player with a playlist can send levels and a rating for it.
 	if (bitstream_read_flag(stream))
 	{
-		properties->rated_playlist_index = bitstream_read_number(stream, 4);
+		properties->matchmaking_list_index = bitstream_read_number(stream, k_payload_hopper_index_bits);
 		if (bitstream_read_flag(stream))
-			properties->adjusted_level = (short)bitstream_read_number(stream, 7);
+			properties->adjusted_level = (short)bitstream_read_number(stream, k_hopper_level_bits);
 		else
 			properties->adjusted_level = NONE;
 		if (bitstream_read_flag(stream))
-			properties->unadjusted_rank = (short)bitstream_read_number(stream, 7);
+			properties->hopper_level = (short)bitstream_read_number(stream, k_hopper_level_bits);
 		else
-			properties->unadjusted_rank = NONE;
+			properties->hopper_level = NONE;
 		if (bitstream_read_flag(stream))
-			properties->rating = bitstream_read_number(stream, 30);
+			properties->hopper_rating = bitstream_read_number(stream, k_hopper_rating_bits);
 		else
-			properties->rating = NONE;
+			properties->hopper_rating = NONE;
 	}
 	else
 	{
-		properties->rated_playlist_index = NONE;
-		properties->unadjusted_rank = NONE;
+		properties->matchmaking_list_index = NONE;
+		properties->hopper_level = NONE;
 		properties->adjusted_level = NONE;
-		properties->rating = NONE;
+		properties->hopper_rating = NONE;
 	}
-	properties->flags = (byte)bitstream_read_number(stream, 2);
+
+	properties->handicap = (byte)bitstream_read_number(stream, k_player_handicap_bits);
 	properties->has_reached_betrayal_limit = bitstream_read_flag(stream) != 0;
-	properties->access_level = (char)bitstream_read_number(stream, 3);
-	if (wcslen((const wchar_t *)properties->name) < 32 && appearance_valid &&
-		(properties->index == NONE || (properties->index >= 0 && properties->index < 16)) &&
-		properties->access_level >= 0 && properties->access_level < 8)
+	properties->access_level = (char)bitstream_read_number(stream, k_player_access_level_bits);
+	if (wcslen((const wchar_t *)properties->name) < k_session_player_name_length && appearance_valid &&
+		(properties->team == NONE || (properties->team >= 0 && properties->team < (1 << k_player_team_bits))) &&
+		properties->access_level >= 0 && properties->access_level < k_player_access_level_count)
 		return true;
 	return false;
 }
 
-#include "network_session_codecs.h"
-
-// Each build number may be NONE, and each player or slot count can be at most 16.
+// Either build number may be NONE. Each slot count is checked separately.
 // @retail 0x7da60
-bool matchmaking_session_is_valid(const s_session_description_payload *values)
+bool matchmaking_session_is_valid(const s_session_description_payload *description)
 {
-	if (values && values->uses_local_transport >= 0 && values->uses_local_transport < 2 &&
-		values->protocol >= 0 && values->protocol < 5 &&
-		(values->build == NONE || (values->build > 0 && values->build <= 0xfffe)) &&
-		(values->compatible_build == NONE || (values->compatible_build > 0 && values->compatible_build <= 0xfffe)) &&
-		values->public_player_count >= 0 && values->public_player_count <= 16 &&
-		values->private_player_count >= 0 && values->private_player_count <= 16 &&
-		values->open_public_slot_count >= 0 && values->open_public_slot_count <= 16 &&
-		values->available_slot_count >= 0 && values->available_slot_count <= 16 &&
-		values->party_size_mask < 0x10000 && values->team_size_mask < 0x10000 &&
-		values->matchmaking_list_index >= 0 && values->matchmaking_list_index < 16)
+	if (description && description->uses_local_transport >= 0 &&
+		description->uses_local_transport < k_transport_value_count &&
+		description->protocol >= 0 && description->protocol < k_network_session_protocol + 1 &&
+		(description->build == NONE || (description->build > 0 && description->build <= k_session_description_maximum_build)) &&
+		(description->compatible_build == NONE || (description->compatible_build > 0 &&
+			description->compatible_build <= k_session_description_maximum_build)) &&
+		description->public_player_count >= 0 && description->public_player_count <= MAXIMUM_PLAYERS_PER_SESSION &&
+		description->private_player_count >= 0 && description->private_player_count <= MAXIMUM_PLAYERS_PER_SESSION &&
+		description->open_public_slot_count >= 0 && description->open_public_slot_count <= MAXIMUM_PLAYERS_PER_SESSION &&
+		description->available_slot_count >= 0 && description->available_slot_count <= MAXIMUM_PLAYERS_PER_SESSION &&
+		description->party_size_mask < 1 << MAXIMUM_PLAYERS_PER_SESSION &&
+		description->team_size_mask < 1 << MAXIMUM_PLAYERS_PER_SESSION &&
+		description->matchmaking_list_index >= 0 && description->matchmaking_list_index < k_matchmaking_hopper_count)
 		return true;
 	return false;
 }
@@ -507,98 +572,94 @@ bool matchmaking_session_is_valid(const s_session_description_payload *values)
 // Matchmaking reads the host's bandwidth, open slots and player levels from the probe reply.
 // The four-bit group count selects the identities that follow. Unused entries are cleared.
 // @retail 0x7df00
-bool matchmaking_session_decode(s_bitstream *stream, s_session_description_payload *values)
+bool matchmaking_session_decode(s_bitstream *stream, s_session_description_payload *description)
 {
-	values->version = (short)bitstream_read_number(stream, 8);
-	values->uses_local_transport = (short)bitstream_read_number(stream, 2);
-	values->protocol = bitstream_read_number(stream, 3);
-	values->build = bitstream_read_number(stream, 16) - 1;
-	values->compatible_build = bitstream_read_number(stream, 16) - 1;
-	values->language = bitstream_read_number(stream, 4);
-	bitstream_read_buffer(stream, values->session_id, 64);
-	bitstream_read_buffer(stream, values->session_key, 128);
-	bitstream_read_buffer(stream, values->host_address, 288);
-	bitstream_read_buffer(stream, &values->host_downstream_bandwidth, 32);
-	bitstream_read_buffer(stream, &values->host_upstream_bandwidth, 32);
-	values->public_player_count = bitstream_read_number(stream, 5);
-	values->private_player_count = bitstream_read_number(stream, 5);
-	values->open_public_slot_count = bitstream_read_number(stream, 5);
-	values->available_slot_count = bitstream_read_number(stream, 5);
-	values->party_size_mask = bitstream_read_number(stream, 16);
-	values->team_size_mask = bitstream_read_number(stream, 16);
-	values->matchmaking_list_index = bitstream_read_number(stream, 4);
-	bitstream_read_buffer(stream, &values->elapsed_time, 32);
-	values->average_level = bitstream_read_number(stream, 7);
-	values->maximum_level = bitstream_read_number(stream, 7);
-	values->minimum_level = bitstream_read_number(stream, 7);
-	values->adjusted_minimum_level = bitstream_read_number(stream, 7);
-	values->group_count = bitstream_read_number(stream, 4);
-	for (long i = 0; i < 16; i++)
+	description->version = (short)bitstream_read_number(stream, k_description_version_bits);
+	description->uses_local_transport = (short)bitstream_read_number(stream, k_description_unlisted_bits);
+	description->protocol = bitstream_read_number(stream, k_description_protocol_bits);
+	description->build = bitstream_read_number(stream, k_description_build_bits) - 1;
+	description->compatible_build = bitstream_read_number(stream, k_description_build_bits) - 1;
+	description->language = bitstream_read_number(stream, k_language_bits);
+	bitstream_read_buffer(stream, description->session_id, k_session_id_bits);
+	bitstream_read_buffer(stream, description->session_key, k_session_key_bits);
+	bitstream_read_buffer(stream, description->host_address, k_member_identity_bits);
+	bitstream_read_buffer(stream, &description->host_downstream_bandwidth, k_long_bits);
+	bitstream_read_buffer(stream, &description->host_upstream_bandwidth, k_long_bits);
+
+	description->public_player_count = bitstream_read_number(stream, k_session_count_bits);
+	description->private_player_count = bitstream_read_number(stream, k_session_count_bits);
+	description->open_public_slot_count = bitstream_read_number(stream, k_session_count_bits);
+	description->available_slot_count = bitstream_read_number(stream, k_session_count_bits);
+	description->party_size_mask = bitstream_read_number(stream, k_session_mask_bits);
+	description->team_size_mask = bitstream_read_number(stream, k_session_mask_bits);
+
+	description->matchmaking_list_index = bitstream_read_number(stream, k_payload_hopper_index_bits);
+	bitstream_read_buffer(stream, &description->elapsed_time, k_long_bits);
+	description->average_level = bitstream_read_number(stream, k_hopper_level_bits);
+	description->maximum_level = bitstream_read_number(stream, k_hopper_level_bits);
+	description->minimum_level = bitstream_read_number(stream, k_hopper_level_bits);
+	description->adjusted_minimum_level = bitstream_read_number(stream, k_hopper_level_bits);
+
+	description->group_count = bitstream_read_number(stream, k_payload_group_count_bits);
+	for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 	{
-		if (i < values->group_count)
-			bitstream_read_buffer(stream, values->identities[i], 96);
+		if (i < description->group_count)
+			bitstream_read_buffer(stream, description->identities[i], k_user_id_bits);
 		else
-			memset(values->identities[i], 0, sizeof(values->identities[i]));
+			memset(description->identities[i], 0, sizeof(description->identities[i]));
 	}
-	if (!stream_overflowed(stream) && matchmaking_session_is_valid(values))
+	if (!stream_overflowed(stream) && matchmaking_session_is_valid(description))
 		return true;
 	return false;
 }
 
-// A probe supplies the reply size in bytes. An empty or truncated reply fails the search check.
+// An empty or truncated probe reply fails the search check.
 // @retail 0x7e080
-bool matchmaking_session_decode_buffer(const byte *data, long size, s_session_description_payload *values)
+bool matchmaking_session_decode_buffer(const byte *reply, long reply_size, s_session_description_payload *description)
 {
 	bool result = false;
-	if (size > 0 && data)
+	if (reply_size > 0 && reply)
 	{
 		s_bitstream stream;
-		stream.byte_alignment = 1;
-		stream_set_buffer(&stream, data, size);
+		stream.byte_alignment = k_qos_reply_byte_alignment;
+		stream_set_buffer(&stream, reply, reply_size);
 		bitstream_begin_reading(&stream);
-		result = matchmaking_session_decode(&stream, values) && stream.bit_position <= (stream.size_in_bytes << 3) && !stream.error;
+		result = matchmaking_session_decode(&stream, description) &&
+			stream.bit_position <= (stream.size_in_bytes << k_bits_per_byte_shift) && !stream.error;
 	}
 	return result;
 }
 
-struct s_message_player_identity
-{
-	s_message_identity identity;
-	byte unknown0c[0x13c - 0xc];
-};
-
-struct s_message_identities
-{
-	byte unknown00[0x10d0];
-	dword player_mask;
-	byte unknown10d4[0x11ec - 0x10d4];
-	s_message_player_identity players[16];
-};
+// The clan and host queries both receive a membership block starting at its version number.
+#define SESSION_MEMBERSHIP(block) ((const s_network_session_membership *)(block))
+#define ASSIGNED_CLAN_ID(block, index) \
+	(((const s_player_message_properties *)SESSION_MEMBERSHIP(block)->players[index].assigned_properties)->clan_id)
 
 // A party shares a clan only if it has players and every player has the same nonzero clan ID.
 // The two optional flags report missing IDs and conflicting IDs independently.
 // @retail 0x7ed20
-bool session_players_share_group(const s_message_identities *message, s_message_identity *common, bool *missing_out, bool *different_out)
+bool session_players_share_group(const s_message_identities *message, s_message_identity *common,
+	bool *missing_out, bool *different_out)
 {
 	bool found = false;
 	bool missing = false;
 	bool different = false;
-	s_message_identity first;
-	dword mask = message->player_mask;
-	for (long i = 0; i < 16; i++)
+	s_message_identity first_clan_id;
+	dword player_mask = SESSION_MEMBERSHIP(message)->player_mask;
+	for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 	{
-		if (mask & (1 << i))
+		if (player_mask & (1 << i))
 		{
-			if (memcmp(&message->players[i].identity, g_network_empty_identifier, sizeof(first)) != 0)
+			if (memcmp(&ASSIGNED_CLAN_ID(message, i), g_network_empty_identifier, sizeof(first_clan_id)) != 0)
 			{
 				if (found)
 				{
-					if (memcmp(&first, &message->players[i].identity, sizeof(first)) != 0)
+					if (memcmp(&first_clan_id, &ASSIGNED_CLAN_ID(message, i), sizeof(first_clan_id)) != 0)
 						different = true;
 				}
 				else
 				{
-					first = message->players[i].identity;
+					first_clan_id = ASSIGNED_CLAN_ID(message, i);
 					found = true;
 				}
 			}
@@ -612,21 +673,23 @@ bool session_players_share_group(const s_message_identities *message, s_message_
 	if (different_out)
 		*different_out = different;
 	if (result && common)
-		*common = first;
+		*common = first_clan_id;
 	return result;
 }
+
+#undef ASSIGNED_CLAN_ID
 
 // @retail 0x7ee10
 void player_appearance_encode(s_bitstream *stream, const s_player_appearance *appearance)
 {
-	stream_write_checked(stream, appearance->colors[0] + 1, 5);
-	stream_write_checked(stream, appearance->colors[1] + 1, 5);
-	stream_write_checked(stream, appearance->colors[2] + 1, 5);
-	stream_write_checked(stream, appearance->colors[3] + 1, 5);
-	stream_write_checked(stream, (char)appearance->model_and_emblem[0] + 1, 3);
-	stream_write_checked(stream, appearance->model_and_emblem[1], 6);
-	stream_write_checked(stream, appearance->model_and_emblem[2], 6);
-	stream_write_checked(stream, appearance->model_and_emblem[3], 4);
+	stream_write_checked(stream, appearance->colors[0] + 1, k_appearance_color_bits);
+	stream_write_checked(stream, appearance->colors[1] + 1, k_appearance_color_bits);
+	stream_write_checked(stream, appearance->colors[2] + 1, k_appearance_color_bits);
+	stream_write_checked(stream, appearance->colors[3] + 1, k_appearance_color_bits);
+	stream_write_checked(stream, (char)appearance->model_and_emblem[_appearance_model] + 1, k_appearance_model_bits);
+	stream_write_checked(stream, appearance->model_and_emblem[_appearance_emblem_foreground], k_emblem_index_bits);
+	stream_write_checked(stream, appearance->model_and_emblem[_appearance_emblem_background], k_emblem_index_bits);
+	stream_write_checked(stream, appearance->model_and_emblem[_appearance_emblem_flags], k_emblem_flag_bits);
 }
 
 /* While the transport runs, this tries to fill the cache before returning either address.
@@ -643,308 +706,312 @@ bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *add
 	return g_transport_and_bandwidth_globals.has_own_address;
 }
 
-#include "network_configuration_records.h"
-
-struct s_member_quality_entry
-{
-	byte unknown00[0x90];
-	long first;
-	long second;
-	long kind;
-	dword mask;
-	byte unknowna0[0x10c - 0xa0];
-};
-struct s_member_quality_collection
-{
-	byte unknown00[8];
-	long count;
-	s_member_quality_entry entries[16];
-};
-
 // The current host starts as the default. A replacement must reach every member, meet both
 // bandwidth minimums and improve on the best upload rate by the configured margin.
-// The upload thresholds give the player limit, subject to the configured minimum.
+// The upload estimate sets the player limit, subject to the configured minimum.
 // @retail 0x7e100
-void network_session_choose_best_host(long current, const s_member_quality_collection *collection,
-	long *selected, long *first, long *second, long *level)
+void network_session_choose_best_host(long current_host, const s_member_quality_collection *collection,
+	long *host_out, long *download_out, long *upload_out, long *player_limit_out)
 {
-	long best = NONE;
-	long best_first = 0;
-	long best_second = 0;
-	if (current != NONE)
+	long best_host = NONE;
+	long best_download = 0;
+	long best_upload = 0;
+	if (current_host != NONE)
 	{
-		best = current;
-		best_first = collection->entries[current].first;
-		best_second = collection->entries[current].second;
+		best_host = current_host;
+		best_download = SESSION_MEMBERSHIP(collection)->members[current_host].properties.downstream_bandwidth;
+		best_upload = SESSION_MEMBERSHIP(collection)->members[current_host].properties.estimated_bandwidth;
 	}
-	long count = collection->count;
-	for (long i = 0; i < count; i++)
+
+	long member_count = SESSION_MEMBERSHIP(collection)->member_count;
+	for (long i = 0; i < member_count; i++)
 	{
-		const s_member_quality_entry *entry = &collection->entries[i];
-		// Kind 3 indicates strict address translation, which the configuration can exclude.
-		if ((!g_network_configuration.is_strict_nat_restricted || entry->kind != 3) &&
-			entry->first >= g_network_configuration.minimum_host_download &&
-			entry->second >= g_network_configuration.minimum_host_upload &&
-			entry->mask == (dword)((1 << count) - 1) &&
-			entry->second >= best_second + g_network_configuration.host_bandwidth_margin)
+		const s_session_member *member = &SESSION_MEMBERSHIP(collection)->members[i];
+		if ((!g_network_configuration.is_strict_nat_restricted ||
+			member->properties.address_translation_mode != _online_nat_type_strict) &&
+			member->properties.downstream_bandwidth >= g_network_configuration.minimum_host_download &&
+			member->properties.estimated_bandwidth >= g_network_configuration.minimum_host_upload &&
+			((const dword *)member->properties.member_latency)[_reachable_member_mask] ==
+				(dword)((1 << member_count) - 1) &&
+			member->properties.estimated_bandwidth >= best_upload + g_network_configuration.host_bandwidth_margin)
 		{
-			best = i;
-			best_first = entry->first;
-			best_second = entry->second;
+			best_host = i;
+			best_download = member->properties.downstream_bandwidth;
+			best_upload = member->properties.estimated_bandwidth;
 		}
 	}
-	long quality = 0;
-	for (long j = 16; j > 0; j--)
+
+	// Find the largest player count the chosen upload rate supports.
+	long player_limit = 0;
+	for (long j = MAXIMUM_PLAYERS_PER_SESSION; j > 0; j--)
 	{
-		if (best_second >= g_network_configuration.player_bandwidth_thresholds[j])
+		if (best_upload >= g_network_configuration.player_bandwidth_thresholds[j])
 		{
-			quality = j;
+			player_limit = j;
 			break;
 		}
 	}
-	if (quality <= g_network_configuration.minimum_host_player_count)
-		quality = g_network_configuration.minimum_host_player_count;
-	if (selected)
-		*selected = best;
-	if (first)
-		*first = best_first;
-	if (second)
-		*second = best_second;
-	if (level)
-		*level = quality;
+	if (player_limit <= g_network_configuration.minimum_host_player_count)
+		player_limit = g_network_configuration.minimum_host_player_count;
+
+	if (host_out)
+		*host_out = best_host;
+	if (download_out)
+		*download_out = best_download;
+	if (upload_out)
+		*upload_out = best_upload;
+	if (player_limit_out)
+		*player_limit_out = player_limit;
 }
+
+#undef SESSION_MEMBERSHIP
 
 // The host advertises the party and team sizes it can accept. Bit zero in either mask
 // represents one player. The session age is in seconds.
 // @retail 0x7db10
 void matchmaking_session_encode(s_bitstream *stream, const s_session_description_payload *message)
 {
-	stream_write_checked(stream, message->version, 8);
-	stream_write_checked(stream, message->uses_local_transport, 2);
-	stream_write_checked(stream, message->protocol, 3);
-	stream_write_checked(stream, message->build + 1, 16);
-	stream_write_checked(stream, message->compatible_build + 1, 16);
-	stream_write_checked(stream, message->language, 4);
-	bitstream_write_buffer(stream, message->session_id, 64);
-	bitstream_write_buffer(stream, message->session_key, 128);
-	bitstream_write_buffer(stream, message->host_address, 288);
-	bitstream_write_buffer(stream, &message->host_downstream_bandwidth, 32);
-	bitstream_write_buffer(stream, &message->host_upstream_bandwidth, 32);
-	stream_write_checked(stream, message->public_player_count, 5);
-	stream_write_checked(stream, message->private_player_count, 5);
-	stream_write_checked(stream, message->open_public_slot_count, 5);
-	stream_write_checked(stream, message->available_slot_count, 5);
-	stream_write_checked(stream, message->party_size_mask, 16);
-	stream_write_checked(stream, message->team_size_mask, 16);
-	stream_write_checked(stream, message->matchmaking_list_index, 4);
-	bitstream_write_buffer(stream, &message->elapsed_time, 32);
-	stream_write_checked(stream, message->average_level, 7);
-	stream_write_checked(stream, message->maximum_level, 7);
-	stream_write_checked(stream, message->minimum_level, 7);
-	stream_write_checked(stream, message->adjusted_minimum_level, 7);
-	stream_write_checked(stream, message->group_count, 4);
-	for (long i = 0; i < message->group_count; i++)
-		bitstream_write_buffer(stream, message->identities[i], 96);
-}
+	stream_write_checked(stream, message->version, k_description_version_bits);
+	stream_write_checked(stream, message->uses_local_transport, k_description_unlisted_bits);
+	stream_write_checked(stream, message->protocol, k_description_protocol_bits);
+	stream_write_checked(stream, message->build + 1, k_description_build_bits);
+	stream_write_checked(stream, message->compatible_build + 1, k_description_build_bits);
+	stream_write_checked(stream, message->language, k_language_bits);
+	bitstream_write_buffer(stream, message->session_id, k_session_id_bits);
+	bitstream_write_buffer(stream, message->session_key, k_session_key_bits);
+	bitstream_write_buffer(stream, message->host_address, k_member_identity_bits);
+	bitstream_write_buffer(stream, &message->host_downstream_bandwidth, k_long_bits);
+	bitstream_write_buffer(stream, &message->host_upstream_bandwidth, k_long_bits);
 
-#include "game_variant_validation.h"
+	stream_write_checked(stream, message->public_player_count, k_session_count_bits);
+	stream_write_checked(stream, message->private_player_count, k_session_count_bits);
+	stream_write_checked(stream, message->open_public_slot_count, k_session_count_bits);
+	stream_write_checked(stream, message->available_slot_count, k_session_count_bits);
+	stream_write_checked(stream, message->party_size_mask, k_session_mask_bits);
+	stream_write_checked(stream, message->team_size_mask, k_session_mask_bits);
+
+	stream_write_checked(stream, message->matchmaking_list_index, k_payload_hopper_index_bits);
+	bitstream_write_buffer(stream, &message->elapsed_time, k_long_bits);
+	stream_write_checked(stream, message->average_level, k_hopper_level_bits);
+	stream_write_checked(stream, message->maximum_level, k_hopper_level_bits);
+	stream_write_checked(stream, message->minimum_level, k_hopper_level_bits);
+	stream_write_checked(stream, message->adjusted_minimum_level, k_hopper_level_bits);
+
+	stream_write_checked(stream, message->group_count, k_payload_group_count_bits);
+	for (long i = 0; i < message->group_count; i++)
+		bitstream_write_buffer(stream, message->identities[i], k_user_id_bits);
+}
 
 #define SESSION_READ_RANGE(destination, type, maximum) \
 	{ \
 		long bits = 0; \
-		do { bits++; } while (((1 << bits) - 1) < (maximum)); \
+		do \
+		{ \
+			bits++; \
+		} \
+		while (((1 << bits) - 1) < (maximum)); \
 		(destination) = (type)bitstream_read_number(stream, bits); \
 	}
 
-// Type 0 clears the variant. For a recognized game type, the decoder checks a copy because
-// game_variant_validate_or_reset resets invalid settings to their defaults.
+// An inactive game type clears the whole variant. An unrecognized type fails the read.
 // @retail 0x7d520
-bool game_variant_decode(s_bitstream *stream, void *part)
+bool game_variant_decode(s_bitstream *stream, void *variant_data)
 {
 	bool result = true;
-	s_session_packet *packet = (s_session_packet *)part;
-	packet->type = bitstream_read_number(stream, 4);
-	if (packet->type)
+	s_game_variant *variant = (s_game_variant *)variant_data;
+	variant->engine_type = bitstream_read_number(stream, k_engine_type_bits);
+	if (variant->engine_type != _match_engine_inactive)
 	{
-		packet->flags = (word)bitstream_read_number(stream, 1);
-		bitstream_read_wide_string(stream, packet->name, 32);
-		packet->preset_text_index = (char)(bitstream_read_number(stream, 7) - 1);
-		packet->variant_flags = (dword)bitstream_read_number(stream, 15);
-		SESSION_READ_RANGE(packet->round_limit, dword, 6);
-		packet->score_to_win = (dword)bitstream_read_number(stream, 16);
-		packet->maximum_round_time = (dword)bitstream_read_number(stream, 16);
-		SESSION_READ_RANGE(packet->field58, dword, 3);
-		SESSION_READ_RANGE(packet->field74, dword, 0x10);
-		SESSION_READ_RANGE(packet->living_player_limit, dword, 0x10);
-		packet->starting_life_count = (dword)bitstream_read_number(stream, 16);
-		packet->respawn_time = (dword)bitstream_read_number(stream, 16);
-		packet->suicide_penalty_time = (dword)bitstream_read_number(stream, 16);
-		SESSION_READ_RANGE(packet->shield_mode, dword, 2);
-		SESSION_READ_RANGE(packet->team_scoring, dword, 2);
-		SESSION_READ_RANGE(packet->team_respawn_mode, dword, 2);
-		packet->betrayal_penalty_time = (dword)bitstream_read_number(stream, 16);
-		SESSION_READ_RANGE(packet->team_limit, dword, 8);
-		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[0], char, 3);
-		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[1], char, 7);
-		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[2], char, 7);
-		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[3], char, 4);
-		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[4], char, 4);
-		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[5], char, 4);
-		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[6], char, 6);
-		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[7], char, 6);
-		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[8], char, 0x13);
-		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[9], char, 3);
-		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[10], char, 0x14);
-		SESSION_READ_RANGE(packet->vehicle_and_weapon_settings[11], char, 0x14);
+		// Read the name and preset. A zero preset code means NONE.
+		variant->flags = (word)bitstream_read_number(stream, k_variant_name_flag_bits);
+		bitstream_read_wide_string(stream, (word *)variant->name, k_variant_name_capacity);
+		variant->preset_text_index = (char)(bitstream_read_number(stream, k_variant_text_index_bits) - 1);
 
-		switch (packet->type)
+		// Round limits, lives and team rules apply across game types.
+		variant->rule_flags = (dword)bitstream_read_number(stream, k_variant_rule_flag_bits);
+		SESSION_READ_RANGE(variant->round_limit, dword, k_highest_round_limit);
+		variant->score_limit = (dword)bitstream_read_number(stream, k_variant_number_bits);
+		variant->round_time_limit = (dword)bitstream_read_number(stream, k_variant_number_bits);
+		SESSION_READ_RANGE(variant->unknown58, dword, k_highest_encoded_setting_0e);
+		SESSION_READ_RANGE(variant->unknown74, dword, k_variant_setting_0f_limit);
+		SESSION_READ_RANGE(variant->living_player_limit, dword, k_variant_player_limit);
+		variant->starting_lives = (dword)bitstream_read_number(stream, k_variant_number_bits);
+		variant->respawn_time = (dword)bitstream_read_number(stream, k_variant_number_bits);
+		variant->suicide_penalty_time = (dword)bitstream_read_number(stream, k_variant_number_bits);
+		SESSION_READ_RANGE(variant->shield_mode, dword, k_highest_shield_mode);
+		SESSION_READ_RANGE(variant->team_scoring, dword, k_highest_team_scoring);
+		SESSION_READ_RANGE(variant->team_respawn_mode, dword, k_highest_team_respawn_mode);
+		variant->betrayal_penalty_time = (dword)bitstream_read_number(stream, k_variant_number_bits);
+		SESSION_READ_RANGE(variant->team_limit, dword, k_variant_team_limit);
+
+		// The map supplies vehicle slots with different ranges of replacement choices.
+		SESSION_READ_RANGE(variant->vehicle_respawn_rate, char, k_highest_vehicle_respawn_rate);
+		SESSION_READ_RANGE(variant->first_vehicle_choice, char, k_highest_vehicle_choice_1_to_2);
+		SESSION_READ_RANGE(variant->second_vehicle_choice, char, k_highest_vehicle_choice_1_to_2);
+		SESSION_READ_RANGE(variant->third_vehicle_choice, char, k_highest_vehicle_choice_3_to_5);
+		SESSION_READ_RANGE(variant->fourth_vehicle_choice, char, k_highest_vehicle_choice_3_to_5);
+		SESSION_READ_RANGE(variant->fifth_vehicle_choice, char, k_highest_vehicle_choice_3_to_5);
+		SESSION_READ_RANGE(variant->sixth_vehicle_choice, char, k_highest_vehicle_choice_6_to_7);
+		SESSION_READ_RANGE(variant->seventh_vehicle_choice, char, k_highest_vehicle_choice_6_to_7);
+
+		// Choose the weapons on the map and the ones each player starts with.
+		SESSION_READ_RANGE(variant->map_pickup_palette, char, k_highest_pickup_palette);
+		SESSION_READ_RANGE(variant->weapon_respawn_rate, char, k_highest_weapon_respawn_rate);
+		SESSION_READ_RANGE(variant->primary_starting_weapon, char, k_highest_starting_weapon);
+		SESSION_READ_RANGE(variant->secondary_starting_weapon, char, k_highest_starting_weapon);
+
+		// Only the selected game type uses the last fields of the variant.
+		switch (variant->engine_type)
 		{
 		// After the two bomb timers, Assault uses the Capture the Flag settings.
-		case 9:
-			packet->u.w[12] = (short)bitstream_read_number(stream, 16);
-			packet->u.w[13] = (short)bitstream_read_number(stream, 16);
-		case 1:
-			packet->u.d[0] = (dword)bitstream_read_number(stream, 8);
-			packet->u.d[1] = (dword)bitstream_read_number(stream, 16);
-			SESSION_READ_RANGE(packet->u.d[2], dword, 2);
-			SESSION_READ_RANGE(packet->u.d[3], dword, 1);
-			SESSION_READ_RANGE(packet->u.d[4], dword, 3);
-			SESSION_READ_RANGE(packet->u.d[5], dword, 2);
+		case _match_engine_assault:
+			variant->flag.bomb_arming_time = (short)bitstream_read_number(stream, k_variant_number_bits);
+			variant->flag.bomb_fuse_time = (short)bitstream_read_number(stream, k_variant_number_bits);
+		case _match_engine_capture_the_flag:
+			variant->flag.flags = (dword)bitstream_read_number(stream, k_variant_flag_mode_bits);
+			variant->flag.reset_time = (dword)bitstream_read_number(stream, k_variant_number_bits);
+			SESSION_READ_RANGE(variant->flag.carrier_speed, dword, k_highest_carrier_speed);
+			SESSION_READ_RANGE(variant->flag.carrier_damage, dword, k_highest_carrier_damage);
+			SESSION_READ_RANGE(variant->flag.marker_mode, dword, k_highest_marker_mode);
+			SESSION_READ_RANGE(variant->flag.objective_mode, dword, k_highest_objective_mode);
 			break;
-		case 2:
-			packet->u.d[0] = (dword)bitstream_read_number(stream, 3);
+		case _match_engine_slayer:
+			variant->engine_flags = (dword)bitstream_read_number(stream, k_variant_slayer_flag_bits);
 			break;
-		case 3:
-			packet->u.d[0] = (dword)bitstream_read_number(stream, 3);
-			SESSION_READ_RANGE(packet->u.w[2], short, 3);
-			SESSION_READ_RANGE(packet->u.w[3], short, 1);
-			SESSION_READ_RANGE(packet->u.w[4], short, 2);
-			SESSION_READ_RANGE(packet->u.w[5], short, 3);
+		case _match_engine_oddball:
+			variant->ball.flags = (dword)bitstream_read_number(stream, k_variant_ball_flag_bits);
+			SESSION_READ_RANGE(variant->ball.ball_count, short, k_highest_ball_count);
+			SESSION_READ_RANGE(variant->ball.carrier_damage, short, k_highest_carrier_damage);
+			SESSION_READ_RANGE(variant->ball.carrier_speed, short, k_highest_carrier_speed);
+			SESSION_READ_RANGE(variant->ball.marker_mode, short, k_highest_marker_mode);
 			break;
-		case 4:
-			packet->u.d[0] = (dword)bitstream_read_number(stream, 5);
-			packet->u.w[2] = (short)bitstream_read_number(stream, 16);
+		// King and Juggernaut share a field for the hill move interval or the Juggernaut's speed.
+		case _match_engine_king_of_the_hill:
+			variant->king.flags = (dword)bitstream_read_number(stream, k_variant_king_flag_bits);
+			variant->king.mode_parameter = (short)bitstream_read_number(stream, k_variant_number_bits);
 			break;
-		case 7:
-			packet->u.d[0] = (dword)bitstream_read_number(stream, 7);
-			SESSION_READ_RANGE(packet->u.w[2], short, 2);
+		case _match_engine_juggernaut:
+			variant->king.flags = (dword)bitstream_read_number(stream, k_variant_juggernaut_flag_bits);
+			SESSION_READ_RANGE(variant->king.mode_parameter, short, k_highest_juggernaut_speed);
 			break;
-		case 8:
-			SESSION_READ_RANGE(packet->u.w[0], short, 8);
-			packet->u.w[1] = (short)bitstream_read_number(stream, 16);
-			packet->u.w[2] = (short)bitstream_read_number(stream, 16);
+		case _match_engine_territories:
+			SESSION_READ_RANGE(variant->territories.territory_count, short, k_highest_territory_count);
+			variant->territories.neutralization_time = (short)bitstream_read_number(stream, k_variant_number_bits);
+			variant->territories.capture_time = (short)bitstream_read_number(stream, k_variant_number_bits);
 			break;
 		default:
 			result = false;
 			break;
 		}
+
+		// Validate a copy so a reset to Slayer defaults leaves the received settings intact.
 		if (result)
 		{
 			s_game_variant checked;
-			memcpy(&checked, packet, sizeof(checked));
+			memcpy(&checked, variant, sizeof(checked));
 			result = game_variant_validate_or_reset(&checked);
 		}
 	}
 	else
-		memset(packet, 0, sizeof(s_game_variant));
+		memset(variant, 0, sizeof(s_game_variant));
 	return result;
 }
 
 #undef SESSION_READ_RANGE
 
 // The clan name travels only with a clan ID. The rated playlist has its own presence bit,
-// and its adjusted level, rank and rating can each be absent.
+// and its adjusted level, original level and rating can each be absent.
 // @retail 0x7c5a0
 void player_properties_encode(s_bitstream *stream, const void *source)
 {
 	const s_player_message_properties *properties = (const s_player_message_properties *)source;
-	for (long i = 0; i < 32; i++)
+	for (long i = 0; i < k_session_player_name_length; i++)
 	{
 		word character = properties->name[i];
-		bitstream_write_number(stream, character, 16);
-		if (!character) break;
+		bitstream_write_number(stream, character, k_wide_character_bits);
+		if (!character)
+			break;
 	}
 	player_appearance_encode(stream, &properties->appearance);
-	bool has_identity = memcmp(properties->identity, g_network_empty_identifier, sizeof(properties->identity)) != 0;
-	stream_write_bit(stream, has_identity);
-	if (has_identity)
+
+	bool has_clan = memcmp(&properties->clan_id, g_network_empty_identifier, sizeof(properties->clan_id)) != 0;
+	stream_write_bit(stream, has_clan);
+	if (has_clan)
 	{
-		bitstream_write_buffer(stream, properties->identity, 96);
-		for (long i = 0; i < 16; i++)
+		bitstream_write_buffer(stream, &properties->clan_id, k_user_id_bits);
+		for (long i = 0; i < k_clan_name_length; i++)
 		{
-			word character = properties->group_name[i];
-			bitstream_write_number(stream, character, 16);
-			if (!character) break;
+			word character = properties->clan_name[i];
+			bitstream_write_number(stream, character, k_wide_character_bits);
+			if (!character)
+				break;
 		}
 	}
-	stream_write_bit(stream, properties->index != NONE);
-	if (properties->index != NONE) stream_write_checked(stream, properties->index, 4);
-	stream_write_bit(stream, properties->active_hopper_level != NONE);
-	if (properties->active_hopper_level != NONE) stream_write_checked(stream, properties->active_hopper_level, 7);
+
+	stream_write_bit(stream, properties->team != NONE);
+	if (properties->team != NONE)
+		stream_write_checked(stream, properties->team, k_player_team_bits);
+	stream_write_bit(stream, properties->displayed_level != NONE);
+	if (properties->displayed_level != NONE)
+		stream_write_checked(stream, properties->displayed_level, k_hopper_level_bits);
 	stream_write_bit(stream, properties->highest_level != NONE);
-	if (properties->highest_level != NONE) stream_write_checked(stream, properties->highest_level, 7);
-	stream_write_bit(stream, properties->rated_playlist_index != NONE);
-	if (properties->rated_playlist_index != NONE)
+	if (properties->highest_level != NONE)
+		stream_write_checked(stream, properties->highest_level, k_hopper_level_bits);
+
+	stream_write_bit(stream, properties->matchmaking_list_index != NONE);
+	if (properties->matchmaking_list_index != NONE)
 	{
-		stream_write_checked(stream, properties->rated_playlist_index, 4);
+		stream_write_checked(stream, properties->matchmaking_list_index, k_payload_hopper_index_bits);
 		stream_write_bit(stream, properties->adjusted_level != NONE);
-		if (properties->adjusted_level != NONE) stream_write_checked(stream, properties->adjusted_level, 7);
-		stream_write_bit(stream, properties->unadjusted_rank != NONE);
-		if (properties->unadjusted_rank != NONE) stream_write_checked(stream, properties->unadjusted_rank, 7);
-		stream_write_bit(stream, properties->rating != NONE);
-		if (properties->rating != NONE) stream_write_checked(stream, properties->rating, 30);
+		if (properties->adjusted_level != NONE)
+			stream_write_checked(stream, properties->adjusted_level, k_hopper_level_bits);
+		stream_write_bit(stream, properties->hopper_level != NONE);
+		if (properties->hopper_level != NONE)
+			stream_write_checked(stream, properties->hopper_level, k_hopper_level_bits);
+		stream_write_bit(stream, properties->hopper_rating != NONE);
+		if (properties->hopper_rating != NONE)
+			stream_write_checked(stream, properties->hopper_rating, k_hopper_rating_bits);
 	}
-	stream_write_checked(stream, (char)properties->flags, 2);
+
+	stream_write_checked(stream, (char)properties->handicap, k_player_handicap_bits);
+	// The original tests the stored byte as a signed value.
 	stream_write_bit(stream, *(const char *)&properties->has_reached_betrayal_limit > 0);
-	stream_write_checked(stream, properties->access_level, 3);
+	stream_write_checked(stream, properties->access_level, k_player_access_level_bits);
 }
 
-#include "network_session_records.h"
-#include "session_states.h"
-#include "matchmaking_hopper.h"
-
-struct s_ratings_summary
-{
-	long machine_count;
-	s_session_id machine_ids[16];
-	s_message_identity machine_users[16];
-	long machine_times[16];
-	long player_count;
-	s_message_identity players[16];
-	long hopper_levels[16], hopper_ratings[16], machine_indices[16];
-};
-
-static inline long ratings_party_spread(s_matchmaking_hopper *variant)
+// A party that fills a team uses the team imbalance limit unless the playlist sets a separate spread.
+static inline long ratings_party_spread(s_matchmaking_hopper *hopper)
 {
 	long result = 0;
-	if (variant->type == 5)
+	if (hopper->type == _matchmaking_hopper_type_teams_party_of_team)
 	{
-		result = variant->teams.maximum_imbalance;
+		result = hopper->teams.maximum_imbalance;
 	}
-	else if (variant->type == 4 && variant->teams.party_team_limits)
+	else if (hopper->type == _matchmaking_hopper_type_teams_party_limits && hopper->teams.party_team_limits)
 	{
-		result = variant->teams.party_team_spread;
+		result = hopper->teams.party_team_spread;
 	}
 	return result;
 }
 
-/* This uses the same rule as session_summary_get_player_value. For a nonzero playlist index,
-   the highest level on a machine sets the lowest level its other players can count as.
-   An unrated player keeps NONE. */
-static inline long summary_get_player_value(s_session_summary *summary, long player_index, long variant_index)
+// Inline form of session_summary_get_player_value for the original compiler.
+// Except in the first playlist, the machine's highest level sets a floor for its other rated players.
+static inline long adjusted_player_level(s_session_summary *summary, long player_index, long hopper_index)
 {
-	const s_ratings_summary *ratings = (const s_ratings_summary *)summary;
-	long value = ratings->hopper_levels[player_index];
-	long result = value;
-	if (value != NONE)
+	// Keep the separate pointer for the original compiler's inline expansion.
+	const s_session_summary *ratings = summary;
+	long level = ratings->hopper_levels[player_index];
+	long result = level;
+	if (level != NONE)
 	{
-		s_matchmaking_hopper *variant = matchmaking_hopper_at(variant_index);
-		if (variant_index)
+		s_matchmaking_hopper *hopper = matchmaking_hopper_at(hopper_index);
+		if (hopper_index)
 		{
 			long highest = session_summary_get_machine_highest_value(summary, ratings->machine_indices[player_index]);
 			if (highest != NONE)
 				// The repeated lookup matches the original code.
-				result = value > matchmaking_hopper_lowest_matched_rating(highest, variant) ? value : matchmaking_hopper_lowest_matched_rating(highest, variant);
+				result = level > matchmaking_hopper_lowest_matched_rating(highest, hopper) ?
+					level : matchmaking_hopper_lowest_matched_rating(highest, hopper);
 		}
 	}
 	return result;
@@ -955,60 +1022,64 @@ static inline long summary_get_player_value(s_session_summary *summary, long pla
 // @retail 0x7e210
 bool matchmaking_session_rate_players(c_network_game_session *session, s_matchmaking_ratings *out)
 {
-	long variant_index = session->get_hopper_index();
-	s_matchmaking_hopper *variant = matchmaking_hopper_get(variant_index);
-	const s_ratings_summary *summary = (const s_ratings_summary *)session_get_roster_summary(session);
+	// Check the roster against the session capacity and the playlist's player limits.
+	long hopper_index = session->get_hopper_index();
+	s_matchmaking_hopper *hopper = matchmaking_hopper_get(hopper_index);
+	const s_session_summary *summary = (const s_session_summary *)session_get_roster_summary(session);
 	long capacity = network_session_get_maximum_players(session);
 	bool result = true;
 	memset(out, 0, sizeof(*out));
 	long player_count = summary ? summary->player_count : 0;
 	if (!summary || player_count > capacity)
 		result = false;
+
 	// The nested tests and the party loop match the original code.
 	if (result)
 	{
-		if (!variant)
+		if (!hopper)
 			result = false;
-		else if (capacity > matchmaking_hopper_get_player_capacity(variant))
+		else if (capacity > matchmaking_hopper_get_player_capacity(hopper))
 			result = false;
-		else if (capacity < matchmaking_hopper_get_minimum_players(variant))
+		else if (capacity < matchmaking_hopper_get_minimum_players(hopper))
 			result = false;
 	}
 	if (result)
 	{
-		if (variant->type == 5)
+		// Clan matches require a clan ID for every party.
+		if (hopper->type == _matchmaking_hopper_type_teams_party_of_team)
 		{
 			for (long i = 0; i < summary->machine_count; i++)
 			{
-				if (memcmp(&summary->machine_users[i], g_network_empty_identifier, sizeof(summary->machine_users[i])) == 0)
+				if (memcmp(&summary->machine_group_ids[i], g_network_empty_identifier,
+					sizeof(summary->machine_group_ids[i])) == 0)
 					result = false;
 			}
 		}
 		if (result)
 		{
-			long available = capacity - player_count;
-			bool complete = false;
+			// Record every player, but exclude guests from the level range and average.
+			long open_slots = capacity - player_count;
+			bool needs_more_party_teams = false;
+			// Keep the initial NONE stores before setting the bounds for the scan.
 			out->average = out->minimum = out->maximum = NONE;
 			out->player_count = summary->player_count;
 			out->rated_count = 0;
 			out->maximum = 0;
-			out->minimum = 127;
+			out->minimum = k_matchmaking_hopper_maximum_rating;
 			out->average = 0;
 			for (long i = 0; i < out->player_count; i++)
 			{
-				long value = summary->hopper_levels[i];
-				out->identities[i] = summary->players[i];
+				long level = summary->hopper_levels[i];
+				out->identities[i] = *(const s_message_identity *)&summary->player_users[i];
 				out->machine_indices[i] = summary->machine_indices[i];
-				out->hopper_levels[i] = value;
+				out->hopper_levels[i] = level;
 				out->hopper_ratings[i] = summary->hopper_ratings[i];
-				out->adjusted_levels[i] = summary_get_player_value((s_session_summary *)summary, i, variant_index);
-				// The low two bits give the guest number. Guests take slots
-				// but do not affect the level averages.
-				if (!(out->identities[i].words[2] & 3))
+				out->adjusted_levels[i] = adjusted_player_level((s_session_summary *)summary, i, hopper_index);
+				if (!(out->identities[i].words[k_user_flags_word] & k_user_guest_number_mask))
 				{
-					out->maximum = out->maximum > value ? out->maximum : value;
-					out->minimum = out->minimum > value ? value : out->minimum;
-					out->average += value;
+					out->maximum = out->maximum > level ? out->maximum : level;
+					out->minimum = out->minimum > level ? level : out->minimum;
+					out->average += level;
 					out->rated_count++;
 				}
 			}
@@ -1016,21 +1087,24 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 				out->average = out->minimum = out->maximum = NONE;
 			else
 				out->average /= out->rated_count;
-			s_session_id machine_ids[16];
+
+			// Each machine contributes one party. Include its guests when counting occupied slots.
+			s_session_id machine_ids[MAXIMUM_PLAYERS_PER_SESSION];
 			out->group_count = summary->machine_count;
 			for (long j = 0; j < out->group_count; j++)
 			{
+				// The original copies the machine IDs here even though the ratings omit them.
 				machine_ids[j] = summary->machine_ids[j];
 				out->averages[j] = out->rated_counts[j] = out->total_counts[j] = 0;
-				out->group_identities[j] = summary->machine_users[j];
+				out->group_identities[j] = *(const s_message_identity *)&summary->machine_group_ids[j];
 				for (long k = 0; k < out->player_count; k++)
 				{
 					if (out->machine_indices[k] == j)
 					{
-						long value = out->hopper_levels[k];
-						if (!(out->identities[k].words[2] & 3))
+						long level = out->hopper_levels[k];
+						if (!(out->identities[k].words[k_user_flags_word] & k_user_guest_number_mask))
 						{
-							out->averages[j] += value;
+							out->averages[j] += level;
 							out->rated_counts[j]++;
 						}
 						out->total_counts[j]++;
@@ -1043,7 +1117,10 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 				else
 					out->averages[j] /= out->rated_counts[j];
 			}
-			long party_counts[16];
+
+			// The original fills both size tables even though only the team count and spread are used.
+			// The first slot in each table counts parties of one.
+			long party_counts[MAXIMUM_PLAYERS_PER_SESSION];
 			long party = 0;
 			memset(party_counts, 0, sizeof(party_counts));
 			while (party < out->group_count)
@@ -1051,88 +1128,108 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 				party_counts[out->total_counts[party] - 1]++;
 				party++;
 			}
-			long largest = NONE;
-			long smallest = NONE;
+
+			// Count parties large enough to form teams and check the allowed difference in size.
+			long last_team_size = NONE;
+			long first_team_size = NONE;
 			long spread = 0;
-			long valid_count = 0;
-			long team_counts[16];
+			long party_team_count = 0;
+			long team_counts[MAXIMUM_PLAYERS_PER_SESSION];
 			memset(team_counts, 0, sizeof(team_counts));
-			if (matchmaking_hopper_has_party_teams(variant))
+			if (matchmaking_hopper_has_party_teams(hopper))
 			{
 				for (long k = 0; k < out->group_count; k++)
 				{
 					long size = out->total_counts[k];
-					if (size >= matchmaking_hopper_minimum_party_team(variant) && size <= matchmaking_hopper_maximum_party_team(variant))
+					if (size >= matchmaking_hopper_minimum_party_team(hopper) &&
+						size <= matchmaking_hopper_maximum_party_team(hopper))
 					{
 						team_counts[size - 1]++;
-						valid_count++;
+						party_team_count++;
 						// The spread uses the first and last qualifying parties.
-						if (smallest == NONE)
-							smallest = size;
-						largest = size;
-						spread = largest - smallest;
+						if (first_team_size == NONE)
+							first_team_size = size;
+						last_team_size = size;
+						spread = last_team_size - first_team_size;
 					}
 				}
-				if (spread > ratings_party_spread(variant))
+				if (spread > ratings_party_spread(hopper))
 					result = false;
-				if (valid_count > matchmaking_hopper_get_team_count(variant))
+				if (party_team_count > matchmaking_hopper_get_team_count(hopper))
 					result = false;
 			}
+
+			// If a party already occupies a team, advertise the sizes that can fill the remaining teams.
 			out->add_mask = out->group_mask = 0;
-			if (matchmaking_hopper_has_party_teams(variant) && valid_count > 0 && valid_count < matchmaking_hopper_get_team_count(variant))
+			if (matchmaking_hopper_has_party_teams(hopper) && party_team_count > 0 &&
+				party_team_count < matchmaking_hopper_get_team_count(hopper))
 			{
-				complete = true;
-				for (long size = matchmaking_hopper_minimum_party_team(variant); size <= matchmaking_hopper_maximum_party_team(variant); size++)
+				needs_more_party_teams = true;
+				for (long size = matchmaking_hopper_minimum_party_team(hopper);
+					size <= matchmaking_hopper_maximum_party_team(hopper); size++)
 				{
-					if (largest - size <= ratings_party_spread(variant) && size - smallest <= ratings_party_spread(variant))
+					if (last_team_size - size <= ratings_party_spread(hopper) &&
+						size - first_team_size <= ratings_party_spread(hopper))
 						out->group_mask |= 1 << (size - 1);
 				}
 				out->add_mask = out->group_mask;
 			}
+
+			// Test team balance, keeping parties together when the playlist requires it.
 			long team_count = NONE;
 			long team_size = NONE;
-			if (matchmaking_hopper_has_teams(variant))
+			if (matchmaking_hopper_has_teams(hopper))
 			{
-				team_count = matchmaking_hopper_get_team_count(variant);
+				team_count = matchmaking_hopper_get_team_count(hopper);
 				team_size = capacity / team_count;
 			}
-			if (matchmaking_hopper_has_teams(variant))
+			if (matchmaking_hopper_has_teams(hopper))
 			{
-				bool use_parties = matchmaking_hopper_is_party_limited(variant);
-				if (!balance_teams_by_count(team_count, team_size, matchmaking_hopper_has_party_teams(variant), matchmaking_hopper_minimum_party_team(variant),
-					matchmaking_hopper_maximum_party_team(variant), use_parties, out->player_count, out->machine_indices, &out->imbalance))
+				bool keep_parties_together = matchmaking_hopper_is_party_limited(hopper);
+				if (!balance_teams_by_count(team_count, team_size, matchmaking_hopper_has_party_teams(hopper),
+					matchmaking_hopper_minimum_party_team(hopper), matchmaking_hopper_maximum_party_team(hopper),
+					keep_parties_together, out->player_count, out->machine_indices, &out->imbalance))
 					result = false;
 			}
 			else
 				out->imbalance = 0;
-			if (!complete)
+
+			// Unless whole teams are still needed, open slots must cover any excess imbalance.
+			if (!needs_more_party_teams)
 			{
-				long excess = out->imbalance <= matchmaking_hopper_get_maximum_imbalance(variant) ? 0 : out->imbalance - matchmaking_hopper_get_maximum_imbalance(variant);
-				if (excess > available)
+				long excess = out->imbalance <= matchmaking_hopper_get_maximum_imbalance(hopper) ?
+					0 : out->imbalance - matchmaking_hopper_get_maximum_imbalance(hopper);
+				if (excess > open_slots)
 					result = false;
 			}
-			if (result && !complete && variant->type != 5)
+
+			// For ordinary openings, advertise every party size that still allows balanced teams.
+			if (result && !needs_more_party_teams && hopper->type != _matchmaking_hopper_type_teams_party_of_team)
 			{
-				if (matchmaking_hopper_is_party_limited(variant))
+				if (matchmaking_hopper_is_party_limited(hopper))
 				{
-					if (matchmaking_hopper_has_teams(variant))
+					if (matchmaking_hopper_has_teams(hopper))
 					{
-						long minimum = variant->type > 3 ? (variant->type != 4 ? variant->teams.minimum_size : variant->teams.minimum_party_size) : 1;
-						long maximum = matchmaking_hopper_maximum_party_size(variant);
-						if (matchmaking_hopper_has_party_teams(variant))
-							maximum = matchmaking_hopper_minimum_party_team(variant) - 1;
+						long minimum = hopper->type > _matchmaking_hopper_type_teams ?
+							(hopper->type != _matchmaking_hopper_type_teams_party_limits ?
+								hopper->teams.minimum_size : hopper->teams.minimum_party_size) : 1;
+						long maximum = matchmaking_hopper_maximum_party_size(hopper);
+						if (matchmaking_hopper_has_party_teams(hopper))
+							maximum = matchmaking_hopper_minimum_party_team(hopper) - 1;
 						for (long size = minimum; size <= maximum; size++)
 						{
-							if (size <= available && balance_teams_can_add(size, team_count, team_size, matchmaking_hopper_has_party_teams(variant),
-								matchmaking_hopper_minimum_party_team(variant), matchmaking_hopper_maximum_party_team(variant), true, matchmaking_hopper_get_maximum_imbalance(variant), out->player_count, out->machine_indices))
+							if (size <= open_slots && balance_teams_can_add(size, team_count, team_size,
+								matchmaking_hopper_has_party_teams(hopper), matchmaking_hopper_minimum_party_team(hopper),
+								matchmaking_hopper_maximum_party_team(hopper), true,
+								matchmaking_hopper_get_maximum_imbalance(hopper), out->player_count, out->machine_indices))
 								out->add_mask |= 1 << (size - 1);
 						}
 					}
-					else if (available > 0)
-						out->add_mask = 1;
+					else if (open_slots > 0)
+						out->add_mask = k_solo_party_mask;
 				}
 				else
-					out->add_mask = (1 << available) - 1;
+					out->add_mask = (1 << open_slots) - 1;
 			}
 		}
 	}

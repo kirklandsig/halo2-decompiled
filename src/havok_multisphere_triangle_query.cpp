@@ -7,6 +7,13 @@
 #include "havok_multisphere_triangle_query.h"
 #include "havok_triangle_distance_queries.h"
 
+enum
+{
+	k_triangle_corner_count = 3,
+	k_triangle_barycentric_term_count = 4,
+	k_multisphere_max_spheres = 8
+};
+
 struct c_query_transform
 {
 	__m128 axes[3];
@@ -14,14 +21,14 @@ struct c_query_transform
 };
 
 // This applies the same local-to-world transformation as c_transformed_point::transform.
-__forceinline void __cdecl havok_multisphere_query_place_points(c_query_transform const *m, __m128 *out, __m128 const *point, int count)
+__forceinline void __cdecl havok_multisphere_query_place_points(c_query_transform const *transform, __m128 *out, __m128 const *point, int count)
 {
 	while (--count >= 0)
 	{
-		__m128 p = *point;
-		__m128 z = _mm_add_ps(_mm_mul_ps(m->axes[2], _mm_shuffle_ps(p, p, 0xaa)), m->position);
-		__m128 y = _mm_mul_ps(m->axes[1], _mm_shuffle_ps(p, p, 0x55));
-		__m128 x = _mm_mul_ps(m->axes[0], _mm_shuffle_ps(p, p, 0x00));
+		__m128 local_point = *point;
+		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), transform->position);
+		__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(local_point, local_point, 0x55));
+		__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(local_point, local_point, 0x00));
 		*out = _mm_add_ps(_mm_add_ps(x, y), z);
 		out++;
 		point++;
@@ -41,7 +48,7 @@ struct s_havok_multisphere_query_triangle
 	long field_4;
 	long field_8;
 	float radius;
-	__m128 corners[3];
+	__m128 corners[k_triangle_corner_count];
 };
 
 // The fourth component of each centre vector holds the sphere's radius.
@@ -51,7 +58,7 @@ struct s_havok_multisphere_query_shape
 	long field_4;
 	long field_8;
 	long count;
-	__m128 spheres[8];
+	__m128 spheres[k_multisphere_max_spheres];
 };
 
 // The key identifies the part of the parent body used in this query.
@@ -89,23 +96,23 @@ public:
 // The timed query reports a point on the rounded triangle for every sphere whose surface
 // separation is below tolerance.
 // @retail 0x2f8110
-void __cdecl havok_multisphere_triangle_closest_points(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_multisphere_triangle_closest_points(void const *multisphere_body, void const *triangle_body, void const *input, void *collector)
 {
 	havok_timer_try_append("TtMultiSphereTriangle");
-	s_havok_multisphere_query_body const *side_a = (s_havok_multisphere_query_body const *)a;
-	s_havok_multisphere_query_body const *side_b = (s_havok_multisphere_query_body const *)b;
-	s_havok_multisphere_query_shape const *spheres = (s_havok_multisphere_query_shape const *)side_a->shape;
-	s_havok_multisphere_query_triangle const *triangle = (s_havok_multisphere_query_triangle const *)side_b->shape;
-	__m128 corners[3];
-	havok_multisphere_query_place_points(&side_b->placement->transform, corners, triangle->corners, 3);
+	s_havok_multisphere_query_body const *multisphere_side = (s_havok_multisphere_query_body const *)multisphere_body;
+	s_havok_multisphere_query_body const *triangle_side = (s_havok_multisphere_query_body const *)triangle_body;
+	s_havok_multisphere_query_shape const *spheres = (s_havok_multisphere_query_shape const *)multisphere_side->shape;
+	s_havok_multisphere_query_triangle const *triangle = (s_havok_multisphere_query_triangle const *)triangle_side->shape;
+	__m128 corners[k_triangle_corner_count];
+	havok_multisphere_query_place_points(&triangle_side->placement->transform, corners, triangle->corners, k_triangle_corner_count);
 	long const sphere_count = spheres->count;
 	__m128 const *sphere_values = spheres->spheres;
-	__m128 centres[8];
-	havok_multisphere_query_place_points(&side_a->placement->transform, centres, sphere_values, sphere_count);
-	float terms[4];
+	__m128 centres[k_multisphere_max_spheres];
+	havok_multisphere_query_place_points(&multisphere_side->placement->transform, centres, sphere_values, sphere_count);
+	float terms[k_triangle_barycentric_term_count];
 	s_havok_multisphere_query_contact contact;
-	contact.a = a;
-	contact.b = b;
+	contact.a = multisphere_body;
+	contact.b = triangle_body;
 	havok_triangle_prepare_barycentric_terms(triangle->corners, terms);
 	if (sphere_count > 0)
 	{
@@ -118,8 +125,8 @@ void __cdecl havok_multisphere_triangle_closest_points(void const *a, void const
 			havok_triangle_get_point_distance(centre, corners, terms, &closest);
 			if (radii + ((s_havok_multisphere_query_input const *)input)->tolerance > closest.distance)
 			{
-				__m128 const single = _mm_set_ss(triangle->radius - closest.distance);
-				__m128 const scale = _mm_shuffle_ps(single, single, 0);
+				__m128 const contact_offset = _mm_set_ss(triangle->radius - closest.distance);
+				__m128 const scale = _mm_shuffle_ps(contact_offset, contact_offset, 0);
 				contact.point = _mm_add_ps(*centre, _mm_mul_ps(scale, closest.normal));
 				contact.point.m128_f32[3] = closest.distance - radii;
 				contact.normal = closest.normal;

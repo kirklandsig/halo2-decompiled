@@ -26,7 +26,7 @@ void __fastcall lightmap_palette_select(long stage, long index);
 
 dword __fastcall lightmap_palette_get_color(long index, dword entry);
 
-extern long g_texture_hardware_format_table[2][24];
+extern long g_texture_hardware_format_table[2][24 /* k_bitmap_format_count */];
 extern long g_lightmap_stage_palette_indices[4];
 
 #endif

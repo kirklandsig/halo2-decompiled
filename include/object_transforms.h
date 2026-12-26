@@ -8,11 +8,11 @@
 struct transform4x3f;
 union vector3f;
 struct s_object_link_iterator;
-struct s_object_partition_record_ab;
+struct s_object_cluster_record;
 struct s_object_cluster_reference;
 struct s_object_cluster_iterator;
 struct s_effect_owner;
-struct s_scenario_identifier_ab;
+struct s_placement_identifier;
 union point3f;
 struct s_render_model_default_nodes;
 struct s_animation_state;
@@ -45,7 +45,7 @@ long __fastcall object_definition_attachment_marker(long object_index, short ent
 short __fastcall object_cluster_walk_advance(s_object_link_iterator *iterator);
 
 /* Fills the type, collision flags and bounding sphere kept for an object in each cluster it is in. */
-void __fastcall object_build_cluster_record(long object_index, s_object_partition_record_ab *record);
+void __fastcall object_build_cluster_record(long object_index, s_object_cluster_record *record);
 
 /* Rebuilds the record of a collidable object in the clusters it is in. */
 void __fastcall object_refresh_cluster_record(long object_index);
@@ -65,7 +65,14 @@ void __fastcall object_placement_set_defaults(
 
 /* Finds the scenario's placement entry that an identifier names, and its index, or NULL. Only identifiers
    of source 0 and 1 name a placement. */
-void *__stdcall scenario_find_placed_object(s_scenario_identifier_ab const *identifier, long *index_out);
+void *__stdcall scenario_find_placed_object(s_placement_identifier const *identifier, long *index_out);
+
+/* Which objects objects_search_by_radius looks at, or 0 for all */
+enum
+{
+	k_search_collidable_objects_flag = 1,
+	k_search_noncollidable_objects_flag = 2,
+};
 
 /* Returns the number of distinct objects stored whose bounds touch or overlap the search sphere. */
 short __stdcall objects_search_by_radius(
@@ -90,7 +97,7 @@ void __stdcall object_apply_impulse(
 /* A NULL point keeps the position. */
 void __fastcall object_set_position_and_axes(
 	long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
-	s_location const *location, bool unknown);
+	s_location const *location, bool forces_physics_update);
 
 /* Returns the node matrices for drawing. */
 transform4x3f const *__stdcall object_nodes_complete_for_rendering(
