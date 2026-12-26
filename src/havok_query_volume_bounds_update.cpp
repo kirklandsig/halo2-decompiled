@@ -15,12 +15,14 @@ inline bool havok_volume_corner_is_close(__m128 const &a, __m128 const &b, float
 		_mm_and_ps(_mm_sub_ps(a, b), *(__m128 const *)havok_vector_absolute_mask))) & 7) == 0;
 }
 
-// Both classes write the same box bounds, either from a description or from two corners.
-class c_havok_box_volume_writer : public c_havok_box_query_volume
+// This view of c_havok_box_volume_writer inherits the box bounds under the same linker name to match the original's code.
+#define c_havok_box_volume_writer_view c_havok_box_volume_writer
+class c_havok_box_volume_writer_view : public c_havok_box_query_volume
 {
 public:
 	void havok_bounds_volume_apply_description(void const *description);
 };
+#undef c_havok_box_volume_writer_view
 
 class c_havok_query_bounds_volume : public c_havok_box_query_volume
 {

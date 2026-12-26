@@ -1,14 +1,7 @@
 // @flags /O2 /GL-
 
 #include "havok_box_volume_callbacks.h"
-
-// These two callbacks in g_havok_box_volume_callback_table read and write the settings of an
-// axis-aligned query volume, including its collision filter, properties and two corners.
-class c_havok_bounds_volume_snapshot
-{
-public:
-	void havok_bounds_volume_get_description(c_contact_query_bounds_info *description) const;
-};
+#include "havok_bounds_description.h"
 
 // Export appends the volume's properties, so the description must start with an empty property list.
 // @retail 0x312280

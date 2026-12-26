@@ -1152,7 +1152,7 @@ bool visibility_volumes_clip_in_cluster(s_visible_cluster_collection const *filt
 				return false;
 			s_volume_overlap *overlap = TABLE_ENTRY(s_volume_overlap, overlaps->records, overlaps->record_count);
 			if (frustum_project_onto_view((s_view_frustum const *)filter_volume,
-				(s_view *)TABLE_ENTRY(s_planar_camera const, query_context->cameras, query_volume->camera_index),
+				(s_planar_camera_view *)TABLE_ENTRY(s_planar_camera const, query_context->cameras, query_volume->camera_index),
 				(s_projection_clip_bounds const *)query_volume, &overlap->projected_frustum, false))
 			{
 				long record_index = overlaps->record_count++;

@@ -11,24 +11,6 @@
 
 #define k_havok_box_minimum_width_scale 1.999f
 
-// The fourth component of point holds the contact distance.
-struct s_havok_box_box_contact
-{
-	__m128 point;
-	__m128 normal;
-	s_havok_transform_agent_side const *a;
-	s_havok_transform_agent_side const *b;
-	char unknown28[0x30 - 0x28];
-};
-
-class c_havok_box_contact_found
-{
-public:
-	c_havok_box_contact_found() {}
-
-	char value;
-};
-
 // The query sends the first contact it finds to slot_1.
 class c_havok_box_contact_collector
 {
@@ -134,27 +116,6 @@ void __cdecl havok_box_box_closest_points(void const *first_side, void const *se
 	}
 	havok_timer_try_append("Et");
 }
-
-class c_havok_box_overlap_result
-{
-public:
-	c_havok_box_overlap_result() {}
-
-	char value;
-};
-
-// The overlap test needs the transform from the second box into the first box's frame.
-class c_havok_box_pair_transform
-{
-public:
-	void havok_box_compute_relative_transform();
-};
-
-class c_havok_box_box_overlap_view
-{
-public:
-	c_havok_box_overlap_result havok_box_pair_is_overlapping();
-};
 
 // The query sends overlapping pairs to slot_1.
 class c_havok_box_overlap_collector

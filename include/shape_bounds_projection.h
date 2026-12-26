@@ -20,7 +20,7 @@ public:
 	virtual void slot_4() {}
 	virtual void slot_5() {}
 
-	/* Shapes supply their transformed bounding box here. A contact listener always returns a zero box. */
+	/* The tolerance expands the transformed bounding box. A contact listener always returns a zero box. */
 	virtual void slot_6(
 		s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &out) const {}
 

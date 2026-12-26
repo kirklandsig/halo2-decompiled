@@ -11,8 +11,6 @@
 
 enum
 {
-	k_havok_box_axis_count = 3,
-	k_havok_box_pose_column_count = 4,
 	k_havok_vector_lane_count = 4
 };
 
@@ -39,12 +37,6 @@ void __cdecl havok_vector_threshold_mask(const __m128 *vector, const float *thre
 	*mask = _mm_movemask_ps(_mm_cmpgt_ps(*vector, limit)) & k_havok_vector_xyz_mask;
 }
 
-// The first three columns give the box's axes and the fourth gives its world position.
-struct s_havok_box_pose
-{
-	__m128 columns[k_havok_box_pose_column_count];
-};
-
 // Turns the vectors into the transform's frame. The position of the transform is not used.
 __forceinline void __cdecl havok_box_inverse_rotate_vectors(s_havok_box_pose const *transform, __m128 const *input, __m128 *output, int count)
 {
@@ -65,45 +57,6 @@ __forceinline void __cdecl havok_box_inverse_rotate_vectors(s_havok_box_pose con
 	}
 }
 
-struct s_havok_box_frame_vector
-{
-	__m128 value;
-	__forceinline void subtract(s_havok_box_frame_vector const &other)
-	{
-		value = _mm_sub_ps(value, other.value);
-	}
-	__forceinline void set_inverse_rotated(s_havok_box_pose const *transform, __m128 const *direction)
-	{
-		__m128 c0 = transform->columns[0];
-		__m128 c1 = transform->columns[1];
-		__m128 c2 = transform->columns[2];
-		__m128 c3 = c2;
-		_MM_TRANSPOSE4_PS(c0, c1, c2, c3);
-		__m128 const source = *direction;
-		__m128 const x = _mm_mul_ps(c0, _mm_shuffle_ps(source, source, 0x00));
-		__m128 const y = _mm_mul_ps(c1, _mm_shuffle_ps(source, source, 0x55));
-		__m128 const z = _mm_mul_ps(c2, _mm_shuffle_ps(source, source, 0xaa));
-		value = _mm_add_ps(_mm_add_ps(x, y), z);
-	}
-};
-
-// The part of the query with the transforms. relative places the second box in the first box's frame. The
-// offset from the first box's centre to the second's is first_frame_center_offset in the first box's frame and
-// second_frame_center_offset in the second's.
-class c_havok_box_pair_transform
-{
-public:
-	char unknown0[0x14];
-	s_havok_box_pose const *first_transform;
-	s_havok_box_pose const *second_transform;
-	char unknown1c[0x54];
-	s_havok_box_frame_vector relative[k_havok_box_pose_column_count];
-	s_havok_box_frame_vector first_frame_center_offset;
-	s_havok_box_frame_vector second_frame_center_offset;
-
-	void havok_box_compute_relative_transform();
-};
-
 // Finds the second box's transform in the first box's frame, and the offset between the two centres in the
 // frame of each box. The tests and the contact search of the pair need this first.
 // @retail 0x306400
@@ -121,17 +74,6 @@ void c_havok_box_pair_transform::havok_box_compute_relative_transform()
 }
 
 static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[k_havok_vector_lane_count] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
-
-// Whether two boxes overlap. It is a class to match the original's code, which returns it
-// through a hidden pointer.
-class c_havok_box_overlap_result
-{
-public:
-	c_havok_box_overlap_result() {}
-	c_havok_box_overlap_result(bool value_) : value(value_) {}
-
-	char value;
-};
 
 // A vector set from three floats, with its fourth component cleared. set takes the components in reverse order, to
 // match the original's code. The vector stores x, y, z, 0.
@@ -169,33 +111,6 @@ __forceinline void havok_box_overlap_store_xyz(__m128 const *vector, float *out)
 	out[2] = vector->m128_f32[2];
 }
 
-// The part of the query that tests for overlap: the half extents of both boxes, the distance within which
-// they still count as touching (contact_tolerance), and how far apart they are along each of the fifteen axes that
-// can separate them. A negative separation is the depth by which they overlap along the axis.
-class c_havok_box_box_overlap_view
-{
-public:
-	char unknown0[0x20];
-	__m128 first_extents;
-	__m128 second_extents;
-	char unknown40[0x20];
-	float contact_tolerance;
-	float minimum_length;
-	char unknown68[8];
-	// These axes describe the second box in the first box's frame.
-	__m128 axes[k_havok_box_axis_count];
-	__m128 unknowna0;
-	// Both offsets point from the first centre to the second, one in each box's frame.
-	__m128 first_frame_center_offset;
-	__m128 second_frame_center_offset;
-	float first_faces[k_havok_box_axis_count];
-	float second_faces[k_havok_box_axis_count];
-	// The second box's axis selects the row and the first box's axis selects the column.
-	float edges[k_havok_box_axis_count][k_havok_box_axis_count];
-
-	c_havok_box_overlap_result havok_box_pair_is_overlapping();
-};
-
 // This view starts at second_extents in the same query. Its first_faces receives the separations
 // along the first box's axes, and its second_frame_center_offset is used for the next three tests.
 // It is used to match the original's code.
@@ -204,7 +119,7 @@ struct s_havok_box_face_projections
 	__m128 second_extents;
 	char unknown10[0x80];
 	__m128 second_frame_center_offset;
-	float first_faces[k_havok_box_axis_count];
+	float first_faces[k_havok_box_pair_axis_count];
 };
 
 // Returns true when no axis separates the boxes by more than the tolerance, and stores the separation along
@@ -220,7 +135,7 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 	int separated;
 	// Take the absolute values of the second box's axes in the first box's frame.
 	__m128 const mask = *(__m128 const *)g_havok_vector_absolute_value_mask;
-	__m128 absolute_axes[k_havok_box_axis_count];
+	__m128 absolute_axes[k_havok_box_pair_axis_count];
 	absolute_axes[0] = _mm_and_ps(axes[0], mask);
 	absolute_axes[1] = _mm_and_ps(axes[1], mask);
 	absolute_axes[2] = _mm_and_ps(axes[2], mask);
@@ -472,21 +387,6 @@ class c_havok_edge_contact_builder
 {
 public:
 	void havok_box_transform_edge_contact(s_havok_world_edge_contact *out, s_havok_edge_contact_key const *key, s_havok_local_edge_contact const *feature) const;
-};
-
-// The fourth component of the world point holds the signed separation at the contact.
-struct s_havok_box_box_contact
-{
-	__m128 point;
-	__m128 normal;
-};
-
-class c_havok_box_contact_found
-{
-public:
-	c_havok_box_contact_found() {}
-
-	char value;
 };
 
 // Starts with an empty manifold and tries up to eight axes in order of decreasing separation.

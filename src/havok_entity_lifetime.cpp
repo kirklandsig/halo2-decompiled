@@ -75,13 +75,15 @@ struct s_havok_entity_material
 
 // The rigid body view in havok_body_motion_entity.h leaves list construction and cleanup to this base.
 // The deleting destructor uses the shorter allocation view in havok_tagged_objects.h.
-class c_havok_physics_entity : public c_havok_world_shape_owner
+// This view of c_havok_physics_entity constructs the shape owner and listener arrays to match the original's code.
+#define c_havok_physics_entity_view c_havok_physics_entity
+class c_havok_physics_entity_view : public c_havok_world_shape_owner
 {
 public:
 	HAVOK_REFERENCED_NEW(k_havok_entity_allocation_tag)
 
-	c_havok_physics_entity(s_havok_body_description const *description);
-	virtual ~c_havok_physics_entity();
+	c_havok_physics_entity_view(s_havok_body_description const *description);
+	virtual ~c_havok_physics_entity_view();
 	HAVOK_ENTITY_REGISTRY
 
 	long motion;
@@ -97,6 +99,7 @@ public:
 	s_havok_entity_pointer_array constraints;
 	s_havok_entity_pointer_array actions;
 };
+#undef c_havok_physics_entity_view
 
 // The new entity starts outside any island. The description supplies the material kind and the number of
 // contact processing calls to skip between reports. Friction and restitution keep their defaults.

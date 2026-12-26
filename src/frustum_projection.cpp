@@ -249,25 +249,6 @@ void c_entry_list::swap(short index0, short index1)
 	cluster_mask_indices[index1] = cluster_mask_index;
 }
 
-/* A view of s_planar_camera in visible_clusters.h. Here matrix is the camera's inverse, from world to
-   camera space. The camera looks down its negative z axis. The two origins are the first far corner
-   and the eye of its volume. margin is the volume's distance, added to the caller's near clip distance. */
-struct s_view
-{
-	byte unknown00[4];
-	transform4x3f matrix;
-	byte unknown38[0x54 - 0x38];
-	point3f backward_direction;
-	byte unknown60[0x84 - 0x60];
-	byte has_far_clip;
-	byte clips_segments_at_depth;
-	byte unknown86[0xb0 - 0x86];
-	real margin;
-	vector3f far_plane_origin;
-	byte unknownc0[0xe4 - 0xc0];
-	vector3f near_plane_origin;
-};
-
 struct s_bounds3d
 {
 	real x0, x1, y0, y1, z0, z1;
@@ -297,7 +278,7 @@ static void transform_point(const transform4x3f *matrix, const point3f *point, p
 // 90-degree limit gives a bound of -10000 or 10000. Both bounds apply if the projected circle covers the
 // eye in that axis's plane. The depth range uses camera z, capped at -1.52588e-5.
 // @retail 0x1650a0
-bool view_project_sphere(const s_view *view, const point3f *point, s_bounds3d *bounds, real radius)
+bool view_project_sphere(const s_planar_camera_view *view, const point3f *point, s_bounds3d *bounds, real radius)
 {
 	bool result = true;
 	point3f camera_point;
@@ -369,8 +350,8 @@ CHECK_SIZE(s_view_frustum, sizeof(s_view_volume));
 CHECK_OFFSET(s_view_frustum, bounds, offsetof(s_view_volume, bounds));
 CHECK_OFFSET(s_view_frustum, planes, offsetof(s_view_volume, planes));
 
-/* The camera of s_view as frustum_build_from_camera reads it. matrix goes from the camera to the world, plane
-   is the near plane, if has_plane is set, and depth the distance of the far plane. */
+/* When building a frustum, the planar camera's matrix goes from camera to world space.
+   If has_plane is set, plane is the near plane. The far plane is at depth. */
 struct s_frustum_camera_view
 {
 	byte unknown00[0x38];
@@ -608,13 +589,13 @@ PRIVATE inline real ray_get_plane_distance(point3f const *origin, vector3f const
 // At least two segments must survive clipping and their projected bounds must overlap or touch the clip
 // rectangle. Only the x and y bounds are trimmed to that rectangle.
 // @retail 0x1648d0
-bool frustum_project_onto_view(s_view_frustum const *source, s_view *view,
+bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_view *view,
 	s_projection_clip_bounds const *clip, s_projected_frustum *result, bool make_hull)
 {
 	bool success = false;
 	/* The two arguments are used through pointers to match the original's code. */
 	s_projection_clip_bounds const * *clip_reference = &clip;
-	s_view * *view_reference = &view;
+	s_planar_camera_view * *view_reference = &view;
 
 	/* Indices 0..3 are the far corners. The pyramid uses 4 for the eye and the box uses 4..7 for the
 	   corresponding intersections with the portal plane. */
@@ -691,7 +672,7 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_view *view,
    enables far clipping only if the view has a far clip or clips segments at depth. The projected points
    and count are optional outputs. Returns false if no segment survives. */
 // @retail 0x1652e0
-bool view_clip_and_project_segments(s_view *view, real margin, const point3f *points, long point_count,
+bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, const point3f *points, long point_count,
 	point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool clip_near, bool clip_far)
 {
 	point3f local_points[k_maximum_clip_points];
