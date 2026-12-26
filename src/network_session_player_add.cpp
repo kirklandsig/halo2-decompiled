@@ -6,20 +6,19 @@
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
-#include "globals.h"
 #include "network_session_records.h"
 #include "session_channel_observer.h"
 #include "network_message_types.h"
 #include "network_session_messages.h"
 #include "session_states.h"
-#include "network_configuration_records.h"
 #include "network_session_player_add.h"
 #include "network_session_channel.h"
 #include "network_session_host_and_peers.h"
 
 // A true result means the host handled the request, even if it refused the player.
 // @retail 0x5efd0 standard
-bool __stdcall network_session_handle_player_add(c_network_game_session *session, long remote_index, const void *message_data)
+bool __stdcall network_session_handle_player_add(
+	c_network_game_session *session, long remote_index, const void *message_data)
 {
 	bool result = false;
 
@@ -31,7 +30,8 @@ bool __stdcall network_session_handle_player_add(c_network_game_session *session
 		{
 			const s_network_message_player_add *message = (const s_network_message_player_add *)message_data;
 			const dword *identity = message->identity;
-			long player_index = network_session_add_local_player(session, member_index, message->slot, (const XUID *)identity);
+			long player_index = network_session_add_local_player(
+				session, member_index, message->slot, (const XUID *)identity);
 			if (player_index != NONE)
 			{
 				s_network_session_player *player = &session->players[player_index];
@@ -48,10 +48,10 @@ bool __stdcall network_session_handle_player_add(c_network_game_session *session
 				refuse.identity[0] = identity[0];
 				refuse.identity[1] = identity[1];
 				refuse.identity[2] = identity[2];
-				s_network_session_member_state *state = &session->member_states[member_index];
-				if (state->has_channel)
-					network_observer_send_message(session->observer, session->owner_index, state->channel_index, false,
-						_network_message_type_player_refuse, sizeof(refuse), &refuse);
+				s_network_session_member_state *member_state = &session->member_states[member_index];
+				if (member_state->has_channel)
+					network_observer_send_message(session->observer, session->owner_index,
+						member_state->channel_index, false, _network_message_type_player_refuse, sizeof(refuse), &refuse);
 			}
 			result = true;
 		}

@@ -63,7 +63,7 @@ struct s_transport_endpoint
 };
 
 bool transport_endpoint_open_at_local_address(s_transport_endpoint *endpoint, s_network_address_and_port const *address);
-bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option, long value);
+bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option, long setting);
 void transport_endpoint_close(s_transport_endpoint *endpoint);
 short transport_endpoint_receive_from(s_transport_endpoint *endpoint, void *buffer, short length, s_network_address_and_port *address);
 short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buffer, short length, s_network_address_and_port const *address);

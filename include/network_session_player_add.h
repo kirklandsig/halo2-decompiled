@@ -6,6 +6,6 @@
 class c_network_game_session;
 
 bool __stdcall network_session_handle_player_add(
-	c_network_game_session *session, long remote_index, const void *data);
+	c_network_game_session *session, long remote_index, const void *message_data);
 
 #endif

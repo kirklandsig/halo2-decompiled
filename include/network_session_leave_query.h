@@ -7,6 +7,6 @@ class c_network_game_session;
 
 /* A host can hand over the session and stay in it. Then it counts as leaving only if it plans to leave
    after the handoff. */
-bool __fastcall network_session_has_begun_leaving(c_network_game_session *s);
+bool __fastcall network_session_has_begun_leaving(c_network_game_session *session);
 
 #endif

@@ -1,15 +1,16 @@
 // @flags /O2 /Ob0 /Gr
 // The session manager checks for a pending departure before starting another leave request.
 
-#include "session_states.h"
+#include "network_session_records.h"
+#include "network_session_leave_query.h"
 
 // A host can hand over the session and stay in it. Then it counts as leaving only if it plans to
 // leave after the handoff.
 // @retail 0x58d90
-inline bool network_session_has_begun_leaving(c_network_game_session *s)
+inline bool network_session_has_begun_leaving(c_network_game_session *session)
 {
 	bool result = false;
-	switch (s->state)
+	switch (session->state)
 	{
 	case _network_session_state_leaving_join:
 		result = true;
@@ -25,10 +26,10 @@ inline bool network_session_has_begun_leaving(c_network_game_session *s)
 		result = true;
 		break;
 	case _network_session_state_host_handoff:
-		result = s->is_leaving_after_handoff;
+		result = session->is_leaving_after_handoff;
 		break;
 	case _network_session_state_host_transition:
-		result = s->is_leaving_after_handoff;
+		result = session->is_leaving_after_handoff;
 		break;
 	}
 	return result;

@@ -117,7 +117,7 @@ public:
 	virtual bool should_close(long *reason) { return false; }
 	virtual bool has_data(bool *pending) { return false; }
 	virtual long reserve_bits(long capacity, long available) { return 0; }
-	virtual bool write_packet(long identifier, s_bitstream *stream, long unused, long reserved_bits) { return false; }
+	virtual bool write_packet(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits) { return false; }
 	virtual long read_packet(long const *identifier, s_bitstream *stream) { return 0; }
 	virtual void message_delivered() { __asm { int 3 } __assume(0); }
 	virtual void message_retired(long identifier, bool delivered) {}
@@ -132,7 +132,7 @@ public:
 	virtual long reserve_bits(long capacity, long available);
 	virtual void message_retired(long identifier, bool delivered);
 	virtual long read_packet(long const *identifier, s_bitstream *stream);
-	virtual bool write_packet(long identifier, s_bitstream *stream, long unused, long reserved_bits);
+	virtual bool write_packet(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits);
 
 	bool m_active;
 	bool has_error;
@@ -157,13 +157,13 @@ public:
 	virtual long read_packet(long const *identifier, s_bitstream *stream);
 	virtual void message_retired(long identifier, bool delivered) { __asm { int 3 } __assume(0); }
 	void advance_acknowledgements();
-	bool get_next_send(long *type, long *sequence, long *size, long *time);
-	long get_next_event(long *sequence, long *size, long *time);
-	long allocate_sequence(long time);
-	long read_acknowledgement(long *message_sequence, long sequence, bool valid, long distance);
+	bool get_next_send(long *event_type, long *sequence, long *size, long *elapsed_time);
+	long get_next_event(long *sequence, long *size, long *elapsed_time);
+	long allocate_sequence(long send_time);
+	long read_acknowledgement(long *message_sequence, long sequence, bool has_sequence, long distance);
 	void mark_received(long sequence);
-	void update_round_trip(long type, long round_trip_time, long sequence, long time);
-	long apply_acknowledgements(long sequence, long bit_count, dword const *bits, bool complete);
+	void update_round_trip(long event_type, long round_trip_time, long sequence, long now);
+	long apply_acknowledgements(long sequence, long bit_count, dword const *missing_bits, bool complete);
 
 	bool m_active;
 	bool has_error;
@@ -214,7 +214,7 @@ void __fastcall acknowledgement_stream_set_message_size(c_network_acknowledgemen
    extra retention time. Forced retirement skips the wait but still requires the connection to have
    processed the packet. */
 bool __stdcall acknowledgement_stream_retire_oldest(
-	c_network_acknowledgement_stream *stream, bool force, long *type, long *sequence);
+	c_network_acknowledgement_stream *stream, bool force, long *event_type, long *sequence);
 
 /* Wait for every fragment through the first end marker before removing any from the window. An incomplete
    message returns false. A bad checksum, header or payload also sets the stream error. */

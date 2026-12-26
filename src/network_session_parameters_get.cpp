@@ -9,7 +9,7 @@
 // @retail 0x5b040
 byte c_network_game_session::has_end_request()
 {
-	byte result = 0;
+	byte result = FALSE;
 
 	if (SESSION_STATE_IS_LIVE(state))
 	{
@@ -72,10 +72,10 @@ bool c_network_game_session::get_map_selection(long *campaign_id_out, long *map_
 // @retail 0x5b120
 __int64 c_network_game_session::get_game_id()
 {
-	__int64 values = NONE;
+	__int64 result = NONE;
 
 	if (SESSION_STATE_IS_LIVE(state))
-		values = value4da0_pair;
+		result = game_id;
 
-	return values;
+	return result;
 }

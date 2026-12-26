@@ -744,7 +744,7 @@ public:
 	byte unknown4d90[0x4da0 - 0x4d90];
 	union
 	{
-		__int64 value4da0_pair;
+		__int64 game_id;
 		struct
 		{
 			long game_id_low;
@@ -795,7 +795,7 @@ public:
 	byte unknown765d[3];
 	long previous_mode;
 	long mode_ack_start_time;
-	s_network_session_reservation reservations[16];
+	s_network_session_reservation reservations[MAXIMUM_PLAYERS_PER_SESSION];
 	/* The listener at offset 0x78a8 handles join requests and receives departure notices. */
 	class c_network_session_listener *listener;
 	bool has_clock_offset;
@@ -812,13 +812,13 @@ public:
 	__int64 get_game_id();
 
 	/* Only the host writes these settings directly. */
-	bool set_max_player_count(long value);
+	bool set_max_player_count(long player_limit);
 	bool set_game_id(long low, long high);
 	bool clear_end_requested();
-	bool write_initial_random_seed(long value);
+	bool write_initial_random_seed(long seed);
 	bool set_game_roster(const s_game_roster_machines *roster_machines, const s_game_roster_players *roster_players);
-	bool set_listing_id(const s_session_id *listing_id);
-	bool set_voice_relay_index(long value);
+	bool set_listing_id(const s_session_id *new_listing_id);
+	bool set_voice_relay_index(long member_index);
 
 	bool is_session_host();
 
