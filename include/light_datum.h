@@ -98,7 +98,7 @@ struct s_light_datum
 	};
 	real secondary_color_fade;
 	real shadow_filter_fade;
-	long unknown10c;  /* Set to NONE on creation. */
+	long unknown10c;  /* Set to NONE on creation, never read. */
 };
 
 /* The sizes of a light that is not a sphere */

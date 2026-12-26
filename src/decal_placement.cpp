@@ -48,6 +48,7 @@ long decal_find_nearby_instances(long excluded, short cluster_index, point3f con
 {
 	short clusters[k_decal_cluster_limit];
 	short count = 0;
+	// A zero radius keeps the search in the starting cluster.
 	if (cluster_index != NONE)
 	{
 		if (radius > 0.0f)
@@ -67,6 +68,7 @@ long decal_find_nearby_instances(long excluded, short cluster_index, point3f con
 		count = k_decal_cluster_limit;
 	long cluster_count = count;
 	long result = 0;
+	// An instance spanning several clusters counts only once.
 	dword visited[k_structure_instance_limit / 32];
 	memset(visited, 0, sizeof(visited));
 	if (excluded != NONE)
@@ -321,6 +323,7 @@ void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_project
 				bool clipped;
 				point_count = polygon2d_clip_with_vertex_mask(polygon_points, point_count, points, &clip,
 					k_decal_clip_vertex_limit, &point_mask, &clipped, 0.0f);
+				// Where the decal crosses an edge, try the neighboring face.
 				if (gather && clipped)
 					decal_queue_face_across_edge(mesh, edge, reverse, vertex, quad, radius, mode, adjacent, &queued_face_count);
 			}
@@ -367,6 +370,7 @@ void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_project
 	{
 		if (!gather)
 			return;
+		// Even a rejected face can lead to others within reach.
 		long edge_index = face->first_edge_index;
 		do
 		{
@@ -376,6 +380,7 @@ void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_project
 				mode, adjacent, &queued_face_count);
 			edge_index = edge->next_edge_indices[reverse];
 		} while (edge_index != face->first_edge_index);
+		// Folding can reach steeper faces than direct projection.
 		if (g_decal_wrap_settings_table[mode].adjacent_angle * k_radians_per_degree >= angle && fold_candidate_count < k_decal_face_limit)
 			secondary[fold_candidate_count++] = face_index;
 	}
@@ -849,6 +854,7 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 				}
 			}
 		}
+		// Even a failed attempt can use up a nearby slot.
 		long chosen = NONE;
 		dword oldest = 0;
 		for (dword j = 0; j < k_decal_recent_placement_count; ++j)
@@ -884,6 +890,7 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 		sine = 0.0f;
 		if (definition->flags & k_decal_snaps_direction_flag)
 		{
+			// Snap to whichever of eight directions best opposes the hit.
 			transform4x3f basis;
 			matrix4x3_on_plane(&placement->plane, &basis);
 			vector3f local;
@@ -928,6 +935,7 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 	}
 	else
 	{
+		// Chained decals can share the same random rotation.
 		if (!state->reuse)
 			state->angle = random_real_between(&g_random_seeds->seed, NULL, 0, 0.0f, k_radians_per_turn);
 		real angle = state->angle;
@@ -1045,6 +1053,7 @@ struct s_decal_mesh_record
 /* The seed of the random choices of a permanent decal, together with its place */
 #define k_decal_permanent_seed 0xdeadc0de
 
+// Places a decal chain on the hit surface and nearby geometry.
 // A level or instance hit needs a full s_collision_test_result. A missing or object hit starts a trace along vector.
 // Deterministic placement makes permanent decals, seeds choices from the point and restores the seed afterward.
 // sequence_index selects the sprite sequence (NONE for random). quad_points bypasses the nearby limit on the
@@ -1098,6 +1107,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 			}
 			else if (placement->type == _collision_hit_instance)
 			{
+				// Clip the decal in the instance's own coordinates.
 				s_structure_geometry_instance *bound = &g_loaded_level_section->instances[placement->geometry_instance_index];
 				s_decal_mesh_record const *mesh = &((s_decal_mesh_record const *)g_loaded_level_section->instance_definitions)[bound->definition_index];
 				transform4x3f const *matrix = (transform4x3f const *)bound;
@@ -1126,6 +1136,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 		real search_radius = radius_scale * definition->maximum_radius * k_decal_search_radius_scale;
 		s_structure_geometry_instance *nearby[k_structure_instance_limit];
 		long count = decal_find_nearby_instances(excluded, cluster, &center, search_radius, k_structure_instance_limit, nearby);
+		// Each ray must hit the instance it aims at.
 		for (long i = 0; i < count; ++i)
 		{
 			s_structure_geometry_instance *bound = nearby[i];
@@ -1153,6 +1164,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 				}
 			}
 		}
+		// From an instance, try up to six rays toward level geometry.
 		if (!world_hit)
 		{
 			vector3f axes[6] = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};

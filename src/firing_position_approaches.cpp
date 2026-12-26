@@ -48,6 +48,7 @@ bool __stdcall firing_position_find_cover_start(long actor_index, s_path_node_po
 		point3f start_point;
 		transform4x3f start_transform;
 		bool has_start = true;
+		// The entry animation determines where the actor must start.
 		if (actor_index != NONE)
 		{
 			s_actor_view *actor = actor_get(actor_index);
@@ -61,6 +62,7 @@ bool __stdcall firing_position_find_cover_start(long actor_index, s_path_node_po
 			start_point = *cover_point;
 		if (has_start)
 		{
+			// Use only the horizontal part of the animation's offset.
 			start_point.z = cover_point->z;
 			long reached_sector;
 			if (path_find_reachable_sector(&origin->point, &start_point, sector_index, &reached_sector))

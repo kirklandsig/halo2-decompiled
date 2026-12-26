@@ -100,7 +100,7 @@ struct s_surface_record
 {
 	short salt, unknown02;
 	long tag_index, object_index;
-	real unknown0c;
+	real unknown0c;  /* Zeroed on creation and before each update, never read. */
 	point3f origin;
 	real speed;
 	s_surface_vertex vertices[k_cloth_vertex_limit];

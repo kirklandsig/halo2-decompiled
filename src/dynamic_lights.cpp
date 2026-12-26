@@ -771,6 +771,7 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
 				long marker_name = object_definition_attachment_marker(light->owner_index, light->attachment_index);
 				s_object_marker markers[2];
 				long count = 0;
+				// Try the weapon's first-person marker before its world marker.
 				if (object->object_type == _object_kind_weapon && object->parent_index != NONE)
 					count = first_person_weapon_get_markers(light->owner_index, marker_name,
 						(s_first_person_marker *)markers, 1);
@@ -779,6 +780,7 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
 					long object_index = light->owner_index;
 					count = object_find_markers(object_index, marker_name, markers, 2, false);
 				}
+				// Only the first matching marker gets a flare.
 				if (count > 1)
 				{
 					if (!g_light_extra_markers_seen)
@@ -803,6 +805,7 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
 					&light->frame.position, LIGHT_AXIS(light, forward), &light->primary_color,
 					1.0f - light->camouflage_fade, light->fraction, 1.0f);
 		}
+		// The beam starts at the light even without a flare.
 		if ((light->flags_low & k_light_datum_lit_flag) && definition->beam_index != NONE)
 		{
 			real opacity = PIN((1.0f - light->camouflage_fade) * light->fraction, 0.0f, 1.0f);
@@ -825,6 +828,7 @@ void light_compute_bounding_sphere(long light_index)
 	light_get_shape(light_index, &shape);
 	if ((short)shape.kind == _light_kind_sphere)
 	{
+		// The sphere must reach as far as either color.
 		real radius = (definition->flags & k_light_without_second_color_flag) ? shape.sphere.radius_a :
 			(shape.sphere.radius_a > shape.sphere.radius_b ? shape.sphere.radius_a : shape.sphere.radius_b);
 		radius *= definition->radius_scale;
@@ -845,6 +849,7 @@ void light_compute_bounding_sphere(long light_index)
 	}
 	else
 	{
+		// Size the sphere from the directional light's farthest corner.
 		light_shape_compute_extents(&light->frame, &shape, definition);
 		real width = shape.cone.far_distance * shape.cone_render.slope_x * 2.0f + shape.cone_render.width;
 		real height = shape.cone_render.aspect * width;
@@ -874,6 +879,7 @@ void light_compute_bounding_sphere(long light_index)
 		}
 		light->location_point = light->centre;
 	}
+	// Distance fades use all eight corners of a directional light.
 	light_compute_fade_sphere(light_index);
 }
 
@@ -1559,6 +1565,7 @@ long light_create_for_effect(long tag_index, long object_index, long node_index,
 		light->attachment_index = NONE;
 		light->fraction = scale;
 		light->scale = scale;
+		// Only a positive duration makes the light expire.
 		light->flags = k_light_datum_enabled_flag;
 		if (definition->duration > 0.0f)
 			light->flags = k_light_datum_enabled_flag | k_light_datum_has_lifetime_flag;
@@ -1578,6 +1585,7 @@ long light_create_for_effect(long tag_index, long object_index, long node_index,
 		}
 		else
 		{
+			// Keep the offset and axes so they follow the node.
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 			light->attach_position = *position;
 			light->attach_forward = *forward;
@@ -1586,6 +1594,7 @@ long light_create_for_effect(long tag_index, long object_index, long node_index,
 			light->parent_node_index = (short)node_index;
 			object->object_flags |= k_object_has_effect_lights_flag;
 		}
+		// The first color update can connect the light to nearby clusters.
 		light_update_color_and_intensity(result);
 		light->stamp = g_light_marks_storage.stamp - 1;
 		light->unknown10c = NONE;

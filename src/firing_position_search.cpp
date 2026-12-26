@@ -334,6 +334,7 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long block
 				dword flags = range->flags;
 				if (in_vehicle == ((flags & k_area_vehicle_flag) != 0))
 				{
+					// Check perch restrictions before considering individual positions.
 					bool is_perch_area = (bool)((flags >> k_area_perch_bit) & 1);
 					bool searchable = true;
 					if (context)
@@ -357,6 +358,7 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long block
 								s_firing_position_candidate_view *entry = &entries[*count];
 								if (firing_position_candidate_initialize(reference, entry))
 								{
+									// Preferred areas give actors on foot a scoring bonus.
 									switch (area_type)
 									{
 									case _area_type_preferred:
@@ -376,6 +378,7 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long block
 								}
 							}
 						}
+						// Reaching a linked flight point can count as reaching the position.
 						if (context && context->uses_flight_paths)
 							path_collect_area_flight_points(&((s_firing_position_request *)context)->flight_point_cache,
 								(short)block_index, (short)range_index);
@@ -484,10 +487,12 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
 						vector3d_from_points3d(&start, &end, &delta);
 						distance_squared = (delta.j * delta.j + delta.k * delta.k) + delta.i * delta.i;
 					}
+					// Only positions strictly inside the radius need a route check.
 					if (distance_squared < radius * radius)
 					{
 						if (actor->flying)
 						{
+							// Flyers need a clear path from just above the point.
 							point3f raised;
 							path_point_get_world_position(point, &raised);
 							raised.z += k_flight_access_probe_height;
@@ -500,6 +505,7 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
 						}
 						else if (path_distance > 0.0f)
 						{
+							// A short straight distance can still mean a long walk.
 							real distance;
 							path_estimate_distance(buffer, candidate->sector_index, (s_actor_point_target *)candidate, &distance, 0, 0);
 							if (path_distance > distance)
@@ -674,6 +680,7 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 	s_firing_position_request *parameters = request;
 	s_firing_position_search_context *context = (s_firing_position_search_context *)request;
 
+	// How the actor travels sets the default search range.
 	if (actor->steering_mode > _actor_steer_unit)
 		context->travel_score_range = k_vehicle_driver_travel_score_range;
 	else if (actor->is_flying)
@@ -689,6 +696,7 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 		unit_index = actor->unit_index;
 	ai_object_get_position(unit_index, origin);
 
+	// Searches and inspections measure routes outward from the target.
 	parameters->needs_target_path = parameters->type == _firing_position_search_search ||
 		parameters->type == _firing_position_search_after_search ||
 		parameters->type == _firing_position_search_inspection;
@@ -714,6 +722,7 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 	}
 	else
 	{
+		// A retreat uses the threat in place of the current target.
 		long prop_ref_index;
 		if (parameters->type == _firing_position_search_retreat)
 			prop_ref_index = actor->threat_prop_ref_index;
@@ -772,6 +781,7 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 			parameters->type == _firing_position_search_cover || parameters->type == _firing_position_search_avoid_hazard))
 		parameters->needs_direct_target_direction = true;
 
+	// Sight checks can start at the weapon's aim offset.
 	byte *weapon = (byte *)actor_get_current_weapon_settings(actor_index);
 	if (weapon)
 	{
@@ -786,6 +796,7 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 	context->weapon_aim_offset[0] = 0;
 
 weapon_done:
+	// Nearby hazards can rule out otherwise suitable approaches.
 	if (actor->hazard_type > (int)_hazard_none)
 	{
 		s_prop_node_view *node = prop_node_get(actor->hazard_prop_ref_index);
@@ -863,6 +874,7 @@ weapon_done:
 					++context->firing_line_count;
 				}
 			}
+			// Fill any remaining slots with the other clump members' firing lines.
 			long group_index = actor->clump_index;
 			if (group_index != NONE)
 			{

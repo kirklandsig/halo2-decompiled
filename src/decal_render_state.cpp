@@ -54,6 +54,7 @@ void __stdcall decal_layer_set_render_state(long layer)
 	g_render_shader_state_dirty = true;
 	shader_state_reset((s_render_reset_state *)g_reset_storage.data);
 	surface_select_with_viewport((short)g_render_main_target_index, 0, true);
+	// Start with the default bitmap until a decal supplies its own.
 	long tag = render_globals_get()->default_bitmap.tag_index;
 	if (tag != NONE)
 	{
@@ -73,6 +74,7 @@ void __stdcall decal_layer_set_render_state(long layer)
 	sampler_state_write(0, D3DTSS_COLORSIGN, 0);
 	device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_rgb);
 	device_state_write_cached(D3DRS_ALPHATESTENABLE, 0);
+	// Only the test layer ignores the depth of other surfaces.
 	if (layer != _decal_layer_test)
 	{
 		device_state_write_cached(D3DRS_CULLMODE, D3DCULL_CCW);
@@ -192,6 +194,7 @@ void __stdcall decal_layer_set_render_state(long layer)
 	{
 		device_state_write_cached(D3DRS_SOLIDOFFSETENABLE, 0);
 	}
+	// All layers draw from the same decal vertex buffer.
 	vertex_shader_select_global(_global_vertex_shader_decal);
 	vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, (long)g_decal_vertex_buffer,
 		sizeof(s_decal_quad_vertex), 0, g_vertex_stream_descriptor_table[_vertex_layout_decal]);
