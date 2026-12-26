@@ -549,9 +549,7 @@ class FamilyTest:
         if self.test in output_checks.FILE_CHECKS:
             results.add(output_checks.FILE_CHECKS[self.test](root, output, mode))
         self.report(part, name, code, results, output)
-        if problems:
-            part.say("  FAIL %s: %s" % (name, "; ".join(problems)), True)
-        part.judge(name, results, output, code, STATUS.get(mode, 0) & 0xff)   # (Linux sees a status's lowest byte)
+        part.judge(name, results, output, code, STATUS.get(mode, 0) & 0xff, problems)   # (Linux sees a status's lowest byte)
         for folder in filter(None, (root, small)):
             shutil.rmtree(folder)
 

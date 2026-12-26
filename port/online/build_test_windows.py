@@ -22,8 +22,8 @@ import re
 import subprocess
 
 from build_test import (
-    CARDS_TEST, CARDS_WRAPS, HERE, HOST_SOURCES, NATIVE_FLAG, NATIVE_GAME_SIDE, NATIVE_SOURCES, SERVER_SOURCE, TEST_CLOCK, cards_runs, name_rule,
-    without_settings)
+    CARDS_TEST, CARDS_WRAPS, HERE, HOST_SOURCES, NATIVE_FLAG, NATIVE_GAME_SIDE, NATIVE_SOURCES, SERVER_SOURCE, TEST_CLOCK,
+    cards_runs, name_rule, without_settings)
 
 # A separate test for Windows socket, network adapter and headset behaviour that Wine misses.
 WINDOWS_TEST_SOURCE = "online_windows_test.c"

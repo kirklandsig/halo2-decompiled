@@ -103,9 +103,9 @@ class Part:
         self.bad.update(results.bad)
         self.failed = self.failed or wrong
 
-    def judge(self, name, results, output, code, status=0):
-        """counts a finished run, and tells of what is wrong with it beside its checks (run_faults)"""
-        faults = run_faults(results, output, code, status)
+    def judge(self, name, results, output, code, status=0, more=()):
+        """counts a finished run, and tells of what is wrong with it beside its checks: MORE, and run_faults"""
+        faults = [*more, *run_faults(results, output, code, status)]
         if faults:
             self.say("  FAIL %s: %s" % (name, "; ".join(faults)))
         self.count(results, bool(results.bad or faults), name)

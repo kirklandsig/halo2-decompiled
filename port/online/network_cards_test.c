@@ -22,6 +22,7 @@
 
 static int checks, passed;
 
+/* counts a check and prints how it went */
 static void check(int ok, const char *what)
 {
 	checks++;
@@ -57,9 +58,11 @@ static unsigned long this_thread(void)
 #endif
 }
 
+/* a number that both threads read and write */
 static int seen(const int *value) { return __atomic_load_n(value, __ATOMIC_ACQUIRE); }
 static void put(int *value, int to) { __atomic_store_n(value, to, __ATOMIC_RELEASE); }
 
+/* gives the made-up cards, and keeps another thread than the game's for as long as the test holds the answer back */
 int __wrap_port_net_host_cards(struct port_net_card *cards, int room)
 {
 	int count;
@@ -128,6 +131,7 @@ static int plays_until_asked(int networks)
 
 /* ---- the checks ---- */
 
+/* the game's first call has to have its list at once */
 static void first_list(void)
 {
 	check(frame_has(1) && asked_by_game == 1 && !seen(&asked_by_thread),
@@ -136,6 +140,7 @@ static void first_list(void)
 	port_net_keep(1);
 }
 
+/* the system takes three seconds over a list, in which a card has come */
 static void slow_answer(void)
 {
 	const int three = FRAMES_IN(3000);
@@ -171,6 +176,7 @@ static void card_in_the_menus(void)
 	put(&held, 0);
 }
 
+/* the system does not answer any more. (The log has to say so once: build_test.py counts the lines) */
 static void no_answer(void)
 {
 	const int long_wait = FRAMES_IN(15000);
@@ -183,6 +189,7 @@ static void no_answer(void)
 	check((unsigned int)before <= (clock_now - CLOCK_START) / 1000, "the system was asked once a second at most");
 }
 
+/* no thread starts, so the game asks for itself, as often as it did before there was one */
 static void without_a_thread(void)
 {
 	const int second = FRAMES_IN(1000);

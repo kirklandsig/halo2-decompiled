@@ -81,6 +81,7 @@ static struct port_net_card_list port_net_cards_coming;
 static pthread_mutex_t port_net_cards_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t port_net_cards_wanted = PTHREAD_COND_INITIALIZER;
 
+/* the thread: asks the host each time the game wants a list, and gives the turn back with the answer */
 static void *port_net_cards_run(void *unused)
 {
 	(void)unused;

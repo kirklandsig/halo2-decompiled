@@ -120,6 +120,7 @@ struct port_net_card
 };
 #define PORT_NET_CARDS_MAX 32
 
+/* whether an address is 0.0.0.0, which stands for none */
 static __inline int port_net_is_zero(const unsigned char *address)
 {
 	return !(address[0] | address[1] | address[2] | address[3]);
