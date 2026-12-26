@@ -949,8 +949,7 @@ class PC:
         if system:
             (self.base / "os-release").write_text(SYSTEMS[system])
             self.words += ["--ro-bind", str(self.base / "os-release"), os.path.realpath("/etc/os-release")]
-        subprocess.run(self.words + self.list_words + ["-C", self.OWN + "/list"], check=True, capture_output=True)
-        os.replace(self.base / "own" / "list", self.base / "list")
+        self.list_libraries()
         self.words += ["--ro-bind", str(self.base / "list"), "/etc/ld.so.cache", "--remount-ro", "/" + "home", "--chdir", "/"]
 
     def system(self, lacks):
@@ -965,6 +964,14 @@ class PC:
             if os.path.isdir(other):
                 words += ["--ro-bind", str(self.base / "none"), other]
         return words
+
+    def list_libraries(self):
+        """Makes this PC's own list of libraries, BASE/list, inside it. A sandbox that fails is told of with its own words."""
+        p = subprocess.run(self.words + self.list_words + ["-C", self.OWN + "/list"], capture_output=True, text=True, errors="replace")
+        if p.returncode:
+            raise RuntimeError("the made-up PC in %s made no list of its libraries: status %d, and it said: %s" % (
+                self.base.name, p.returncode, (p.stdout + p.stderr).strip()[-2000:] or "nothing"))
+        os.replace(self.base / "own" / "list", self.base / "list")
 
     def command(self, *words, **env):
         env = dict({"HOME": self.OWN, "PATH": self.path}, **env)
