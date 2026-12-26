@@ -196,7 +196,7 @@ enum
 		offsetof(s_player_control_action_state, interaction_targets)
 };
 
-// Keep the object lookup in this inline helper.
+// Inlining the pool expression by hand changes the code of the prompt switch.
 static __forceinline s_object_common_datum *hud_prompt_get_object(long index)
 {
 	return OBJECT_DATUM_AT(index);
@@ -213,12 +213,11 @@ static __forceinline byte *hud_prompt_get_object_definition(long index)
 // @retail 0x19188c
 void hud_update_action_prompt(long user_index)
 {
-	// Keep the reference. The player record uses the returned index, the HUD uses user_index.
+	// Keep the returned index in a stack slot for the player lookup.
 	long const &player_index = player_get_index(user_index);
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	short respawn_block_reason = ((s_players_globals *)g_local_player_assignments)->respawn_block_reason;
-	// Keep the byte offset. The interaction candidate occupies the start of this user's
-	// interaction_targets, before the separate melee target.
+	// Keep the byte address here. Indexing a typed control array changes the stack layout.
 	s_target_candidate *candidate = (s_target_candidate *)((byte *)g_player_control_globals +
 		user_index * sizeof(s_player_control_view) + k_player_control_target_offset);
 

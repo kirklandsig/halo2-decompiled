@@ -2909,7 +2909,7 @@ void __stdcall hs_on_object_deleted(long object_index)
 				{
 					if (list_index != NONE)
 					{
-						// Keep the list header address and its field offsets in bytes.
+						// Indexing the typed array changes the generated address calculation.
 						byte *list = g_object_list_headers->data +
 							(list_index & 0xffff) * (long)sizeof(s_script_object_list);
 

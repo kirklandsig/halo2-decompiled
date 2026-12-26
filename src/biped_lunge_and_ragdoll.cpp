@@ -736,8 +736,8 @@ PRIVATE inline bool direction_faces_up(vector3f const *direction)
 // Tracks support for a fallen biped using s_biped_physics_input.
 // While attached, the biped follows its stored pose relative to a platform node. It detaches if the
 // platform disappears, physics resumes, the up axis tilts at least 60 degrees from vertical or the forward axis
-// cannot be projected onto the support plane. Platform disappears or the biped's up axis tilts at least 60 degrees
-// from vertical. input is cast at each use: with a typed local the original compiler makes other code.
+// cannot be projected onto the support plane. input is cast at each use: with a typed local the original
+// compiler makes other code.
 // @retail 0x1ed4a0
 void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, byte const *input)
 {
@@ -913,7 +913,8 @@ counters_done:
 }
 
 /* Test each later dead-body sphere at its own offset, allowing for the contact margin.
-   A blocked sphere does not stop the search. Return the last clear index or NONE. */
+   A blocked sphere does not stop the search. Return the last clear index or NONE.
+   Kept separate from biped_ragdoll_update_motion to match the original's code. */
 static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_biped_ragdoll_state *state)
 {
 	s_biped_movement_input const *movement = (s_biped_movement_input const *)input;
@@ -971,10 +972,9 @@ static inline bool movement_point_sample(s_havok_component *component,
 }
 
 // Converts s_biped_movement_input into the fallen biped's velocity in s_biped_physics_move.
-// Ground friction and animation steering act before the platform velocity change is added.
-// The settling test runs before the platform velocity change and the reserved 40 percent of conveyor velocity are
-// added. The calculation sets aside 40 percent of the surface velocity and restores it at the end. input is cast at
-// each use: with a typed local the original compiler makes other code.
+// Ground friction, animation steering and the settling test run before the platform velocity change and the
+// reserved 40 percent of surface velocity are restored at the end. input is cast at each use: with a typed local
+// the original compiler makes other code.
 // @retail 0x1ec690
 inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state *state, byte *output)
 {

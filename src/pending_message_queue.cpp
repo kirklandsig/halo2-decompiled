@@ -128,7 +128,8 @@ long pending_message_add_received(s_pending_request *request, void *data, long s
 
 /* Returns the request's borrowed block to the texture cache. The caller has already checked
    that the request has no pending message, so the cancellation below is normally skipped.
-   offset counts longs from the start of the table, five per message. */
+   offset counts longs from the start of the table, five per message. The pragma matches the
+   original's code. */
 #pragma optimize("g", off)
 PRIVATE __forceinline void pending_message_free_payload(long offset)
 {
@@ -148,7 +149,8 @@ PRIVATE __forceinline void pending_message_free_payload(long offset)
 
 // Closes the task, reports the result to the request and removes the message from both queues.
 // Gives borrowed memory back unless the request has another pending message.
-// In each five-long entry the first four slots are header, task index, size and data.
+// In each five-long entry the first four slots are request, task index, size and data.
+// Reading the table as an array of longs matches the original's code.
 // @retail 0x8e0f0
 void __stdcall pending_message_finish(long index, long result)
 {

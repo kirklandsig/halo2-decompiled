@@ -66,8 +66,8 @@ bool program_initialize()
 #include "allocator_storage.h"
 #include "font_loading_storage.h"
 #if GAME_BUILD
-/* Close the same four handles that async_queue_start opens. The PC build must use
-   the fields of async_globals directly to avoid a second set of handles. */
+/* The job queue's thread, two locks and semaphore are fields of async_globals (async.h). As separate globals
+   they would be second copies that nothing sets. The other build has them to match the original's code. */
 #define g_async_worker_handle async_globals.thread
 #define g_async_unused_task_lock async_globals.free_list_mutex
 #define g_async_queued_task_lock async_globals.work_list_mutex

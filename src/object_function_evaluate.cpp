@@ -52,7 +52,7 @@ bool object_function_evaluate(s_object_function_ab const *function, long object_
 	}
 	else if (periodic)
 	{
-		// A periodic curve multiplies the input by a function of game time_seconds and keeps its on/off state.
+		// A periodic curve multiplies the input by a function of game time and keeps its on/off state.
 		// The optional offset is fixed for this object and ranges from zero to one second.
 		real time_seconds = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
 		if (function->flags & k_function_offset_by_object)

@@ -1503,6 +1503,7 @@ real havok_phantom_compute_velocity_change(bool allow_reverse, bool scale_by_mas
 {
 	// target is the distance or angle before subtracting the desired distance (position).
 	// The exponent applies to the full distance or angle. The stopping test uses the remainder.
+	// The tick length is read at each use to match the original's code.
 	real scaled_acceleration = component_acceleration_scale(target, acceleration, exponent);
 	real step;
 	if (scale_by_mass && mass > 0.001f)

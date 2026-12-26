@@ -511,7 +511,8 @@ PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_ra
 			lower *= k_extended_idle_time_scale;
 			upper *= k_extended_idle_time_scale;
 		}
-		// Draw a duration in seconds before converting to ticks and rounding.
+		/* The product is rounded to a whole tick only at the end. Written this way to match the original's
+		   code. */
 		real fraction = (real)random_next(&g_random_seeds->deterministic_seed) * (1.f / 65535.f);
 		real ticks = (lower + (upper - lower) * fraction) * g_game_time_globals->ticks_per_second;
 		long rounded;
@@ -676,7 +677,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 	}
 
 	case _actor_direction_target:
-		// Aim at a marker on the target root. Look at the player or the observed sight point.
+		// For a recent sighting, aim at the root marker or torso and look at the eyes or sight point.
 		if (actor->prop_ref_index == NONE)
 			goto done;
 		reference = prop_ref_get(actor->prop_ref_index);
@@ -1006,9 +1007,9 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 	return result;
 }
 
-// If the way ahead is blocked within 1.25 units, trace eight directions up to 5 units each.
-// Weight the clear fraction of each ray by its alignment with the forward direction.
-// Return the winner only if its dot product with that direction is below 0.7.
+// When the way ahead is blocked within 1.25 units, finds the most open of eight directions, traced up to 5
+// units, with a preference for those near the facing. It gives a direction only when the best one is more
+// than about 45 degrees off the facing. Written this way to match the original's code.
 // @retail 0x297d30
 PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_specification *specification)
 {

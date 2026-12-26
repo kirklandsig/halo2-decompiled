@@ -449,7 +449,7 @@ void font_header_load(long file_index, char const *name, bool wait)
 	s_font_cache_entry *entry = &g_font_loading_storage.entries[file_index];
 	s_async_task task;
 
-	// Set pending before submitting the task. A failed open clears it, but a successful read leaves it set.
+	// Keep the pending store ahead of task setup in the original build. A failed open clears it, while a successful read leaves it set.
 	*(volatile bool *)&entry->pending = true;
 	memset(&task, 0, sizeof(task));
 	csstrncpy(task.font_header_load.name, name, sizeof(task.font_header_load.name));
@@ -680,7 +680,7 @@ long font_character_decode_pixels(long size, void const *pixels, void *destinati
 			   high byte first, whose color carries over to subsequent pixels. */
 			if (run == 0 && type == _font_pixels_clear_run)
 			{
-				/* Written this way to match the original's code. */
+				/* The original reads the high byte through a reference. */
 				word high_bits = source[1] << 8;
 				word const &high = high_bits;
 				word literal_pixel = source[2] | high;

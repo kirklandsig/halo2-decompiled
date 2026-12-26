@@ -129,8 +129,8 @@ static inline void sound_track_start_impulse(long index, long handle)
 	}
 }
 
-/* After loading a saved state, restart each active impulse and restore the mix at the saved time.
-   The damage track gets its playback label from the screen response. The script track stores it directly. */
+/* Starts the impulse of each active track again after a saved state was loaded, then runs the update with no
+   time passed. The track for damage is tested twice, to match the original's code. */
 // @retail 0x225ab0
 void sound_effect_tracks_restore(void)
 {

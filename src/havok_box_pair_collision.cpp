@@ -196,6 +196,7 @@ public:
 
 // This view starts at second_extents in the same query. Its first_faces receives the separations
 // along the first box's axes, and its second_frame_center_offset is used for the next three tests.
+// It is used to match the original's code.
 struct s_havok_box_face_projections
 {
 	__m128 second_extents;

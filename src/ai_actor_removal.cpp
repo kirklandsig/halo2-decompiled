@@ -10,7 +10,8 @@
 #include "ai_actor_removal.h"
 #include "ai.h"
 
-/* actor_remove_with_objects in actor_lifecycle.cpp takes the actor index in the this pointer. */
+/* The this pointer is the index of the actor: it is a member function to match the original's calling
+   convention (actor_lifecycle.cpp). */
 class c_actor_removal
 {
 public:

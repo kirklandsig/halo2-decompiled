@@ -82,7 +82,7 @@ static inline byte *tag_get_data(long tag_index)
 	return tag_instances()[tag_index & 0xffff].data;
 }
 
-/* The sound tag indexes the platform playbacks in the sound globals. NONE means it has no default. */
+/* The inline default playback lookup keeps the original compiler's code. */
 static __forceinline s_sound_platform_playback_settings *sound_lookup_default_platform_playback(long tag_index)
 {
 	s_sound_platform_playback_settings *result = NULL;

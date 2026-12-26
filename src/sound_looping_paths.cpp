@@ -384,7 +384,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 		{
 			targets.count++;
 			s_loop_path_target *target = &targets.elements[targets.count - 1];
-			// The override leaves step, cluster, source and use_alternate_tracks unset.
+			// As in the original, step, cluster, source and use_alternate_tracks are not set here.
 			target->tag = definition->tag;
 			target->decibels = loop_path_logarithmic(definition->gain);
 			target->gain = 1.0f;

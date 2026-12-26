@@ -935,6 +935,7 @@ long creature_strike_enemy_in_path(long creature_index)
 					bounce_speed = k_creature_minimum_bounce_speed;
 
 				// Measure the impact with the root velocity, then add the bounce to the creature's stored velocity.
+				// Taking the field address directly combines the component loads.
 				vector3f_add_scaled((vector3f const *)((byte *)creature + (long)offsetof(s_creature_datum, linear_velocity)),
 					&hit_normal, bounce_speed, &velocity);
 				object_store_velocities(creature_index, &velocity, NULL, false);

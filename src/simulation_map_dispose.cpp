@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr /GL-
-/* Undo simulation_begin_map when leaving a map or rebuilding the simulation after a load. */
+/* Undo simulation_begin_map when leaving a map or rebuilding the simulation after a load.
+   It is in a file of its own to match the original's code. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -13,15 +14,15 @@
 CHECK_OFFSET(s_network_observer, owners, 0x14);
 CHECK_SIZE(s_network_observer_owner, 0x24);
 
-// Reading the watcher twice matches the original's code. Otherwise unregister the watcher as the observer's
-// simulation channel owner before disposing of the world and closing unfinished results.
+// A map restart keeps the watcher, world and results intact. Otherwise unregister the watcher as the
+// observer's simulation channel owner before disposing of the world and closing unfinished results.
+// Reading the watcher twice matches the original's code.
 // @retail 0x67f60
 void simulation_leave_map(void)
 {
 	if (!g_main_map_restart_in_progress)
 	{
 		s_simulation_world_owner *watcher = (s_simulation_world_owner *)g_simulation_session_tracker;
-		// Keep the second read of the watcher.
 		s_network_observer **monitor = &((s_simulation_world_owner *)g_simulation_session_tracker)->channel_monitor;
 		if (*monitor)
 		{

@@ -307,8 +307,8 @@ long __stdcall session_summary_find_player(s_session_summary *summary, long user
 	return result;
 }
 
-// A machine entry in the summary can represent a whole party. Its highest player level
-// sets the lower limit on the adjusted levels of the other players in that entry.
+// A machine entry in the summary can represent a whole party. Matchmaking uses its highest
+// player level to find the lowest compatible level for the other players in that entry.
 // @retail 0x631f0
 long session_summary_get_machine_highest_value(s_session_summary *summary, long machine_index)
 {
@@ -685,8 +685,8 @@ byte session_summary_decode(s_bitstream *stream, s_session_summary *summary)
 
 #define SUMMARY_MAX(a, b) ((a) > (b) ? (a) : (b))
 
-// Except in playlist zero, raise a known level if necessary to match the highest level
-// in the player's summary entry. The stored level stays unchanged.
+// Except in playlist zero, raise a known level to at least the lowest level that can match
+// the highest level in the player's machine entry. An unknown level stays NONE.
 // @retail 0x63220
 long session_summary_get_player_value(s_session_summary *summary, long player_index, long hopper_index)
 {

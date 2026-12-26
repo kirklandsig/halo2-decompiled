@@ -16,7 +16,7 @@ public:
 class c_havok_transform_agent_swapped_view : public c_havok_transform_agent_view
 {
 public:
-	void havok_transform_agent_linear_cast_swapped(c_havok_typed_shape_view **other, s_havok_transform_query_side const *description, s_havok_swapped_cast_query const *query, void *collector, void *second_collector);
+	void havok_transform_agent_linear_cast_swapped(c_havok_typed_shape_view **other, s_havok_transform_query_side const *description, s_havok_swapped_cast_query const *query, void *collector, void *start_collector);
 };
 
 // @retail 0x2ed4e0

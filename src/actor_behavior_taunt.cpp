@@ -151,7 +151,7 @@ short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *s
 			goto done;
 		}
 
-		// Select the primary weapon and clear the request for a secondary weapon.
+		// Select the primary weapon and clear the secondary request. Write both slot numbers as unsigned bytes.
 		*(byte *)&unit->desired_primary_slot = (byte)chosen_slot;
 		*(byte *)&unit->desired_secondary_slot = k_no_weapon_slot;
 	}

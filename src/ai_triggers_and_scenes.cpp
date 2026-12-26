@@ -87,7 +87,7 @@ CHECK_SIZE(s_ai_trigger_condition_parameters, 0x38);
 CHECK_OFFSET(s_ai_trigger_condition_parameters, script_index, 0x30);
 CHECK_OFFSET(s_ai_trigger_condition_parameters, flags, 0x34);
 
-/* Each condition occupies 0x38 bytes. See s_ai_trigger_condition_parameters for the fields. */
+// Keep the tag array byte-aligned. The two condition evaluators read it through a typed pointer.
 struct s_ai_trigger_condition
 {
 	byte parameters[sizeof(s_ai_trigger_condition_parameters)];

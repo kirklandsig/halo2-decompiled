@@ -71,7 +71,7 @@ bool simulation_entities_new(long *identifiers, long count, long const *handler_
 
 /* Detaches the entity from its object. For a locally owned entity, requests deletion of the whole
    chain at its head or of a single unchained entity. Later chain members send no request of their own.
-   The identifier alone selects the entry. object_index is unused. */
+   The unused object_index parameter matches the original's code. */
 // @retail 0xb5920
 void simulation_entity_delete(long identifier, long object_index)
 {

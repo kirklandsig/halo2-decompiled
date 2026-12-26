@@ -94,7 +94,7 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
-		if (view && view->search_mode == 0)
+		if (view && view->search_mode == _search_inactive)
 		{
 			real best_weight = 0.0f;
 			long nearest_ally_index = NONE;

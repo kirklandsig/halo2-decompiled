@@ -2112,7 +2112,7 @@ static __forceinline long sound_local_player_first_index(void)
 
 /* Tests only the nearest active listener for a world sound. If unreachable or out of range, it returns
    NONE. A location that forces audibility or adds the output without a position bypasses the range check and
-   falls back to the first local player.
+   falls back to the first local player if unreachable.
    Sounds outside world space use the first local player at distance zero. */
 // @retail 0x127d00
 long __stdcall sound_source_find_listener(s_sound_source_location const *source, real maximum_distance, real *distance)

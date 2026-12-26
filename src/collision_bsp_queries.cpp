@@ -438,6 +438,7 @@ real *point3f_project_along_axis(real const *point, short axis, byte side, real 
 
 // Skips broken surfaces. A vertex on the sphere counts, but an edge that only grazes it does not.
 // If neither test finds a hit, the projected center must lie inside the surface for it to count.
+// The volatile accesses are written this way to match the original's code.
 // @retail 0x1de2c0
 void collision_bsp_collect_surface_hits(s_bsp_sphere_query *query, long surface_index)
 {

@@ -40,8 +40,8 @@ struct s_switch_volume
 CHECK_OFFSET(s_switch_volume, corner, 0x24);
 CHECK_SIZE(s_switch_volume, 0x44);
 
-// This stride applies only to cutscene flags. A trigger volume's corner is at the same offset
-// in a larger record.
+// This stride applies only to cutscene flags; a trigger volume's corner is at the same offset in a
+// larger record. Keep byte strides when the compiler chooses between a flag and a volume.
 #define REGROUP_POSITION(markers, index) \
 	((point3f *)((markers) + (index) * (long)sizeof(s_cutscene_flag) + offsetof(s_cutscene_flag, position)))
 
@@ -90,7 +90,7 @@ static __forceinline void players_pending_creation_process(s_record_pool_iterato
 	{
 		byte *player = iterator_reference->data->data +
 			iterator_reference->data->size * absolute_index;
-		// Rebuild the player handle from the 16-bit identifier and the absolute slot.
+		// The byte cursor keeps the compiler from widening the identifier load.
 		long index = (*(short *)player << 16) | absolute_index;
 		iterator_reference->index = absolute_index;
 		if (!(((s_player_datum *)player)->flags & k_player_has_left_flag))
@@ -125,7 +125,7 @@ void players_prepare_for_map_reset()
 	iterator.data = g_player_records;
 	iterator.index = NONE;
 
-	// Keep the separate pointer to the iterator across the inlined loop.
+	// Keep the iterator address in the caller when the rejoin loop is inlined.
 	s_record_pool_iterator *iterator_reference = &iterator;
 	players_pending_creation_process(iterator_reference);
 }
@@ -255,7 +255,7 @@ void players_relocate_after_bsp_load()
 				iterator.datum_index = NONE;
 				while (data_datum_iterator_next(&iterator))
 				{
-					// Read the triggering player's handle again for each player in the new BSP.
+					// Byte addressing preserves both late accesses to the switch request.
 					if (iterator.datum_index != *(long *)((byte *)g_local_player_assignments +
 						offsetof(s_players_globals, bsp_switch_player_index)))
 					{

@@ -75,8 +75,10 @@ static inline real portal_path_pin(real fraction)
 	return 0.0f > fraction ? 0.0f : (fraction > 1.0f ? 1.0f : fraction);
 }
 
-/* These inline helpers follow the curves in sound_gain_curves.cpp. The smooth step blends linear
-   gains. The long returned to the caller holds the bits of the resulting level in decibels. */
+/* The gain of a sound along a portal path, from the helpers below. They do the same as
+   sound_decibels_to_gain (linear gain), real_inverse_lerp_clamped (fraction), sound_interpolate_gain (curve)
+   and sound_gain_from_silence (scale), and are forced inline to match the original's code. Gains are in
+   decibels from -64 (silence) to 0, returned as their raw bits in a long. */
 __forceinline s_decibels portal_path_decibels_pin(s_decibels decibels)
 {
 	s_decibels result;

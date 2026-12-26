@@ -348,7 +348,7 @@ real player_control_get_aim_score(long player_index)
 long player_control_find_aimed_player(long player_index)
 {
 	s_player_control_action_state *entry = &player_control_globals()->entries[player_index];
-	// The local slot is valid on entry. The stored target still needs its salt and unit checked.
+	// The caller supplies a local slot. Keep the compiler from adding an empty-entry check.
 	__assume(entry != NULL);
 	long result = NONE;
 	long target_player_index = entry->aim_target.player_index;

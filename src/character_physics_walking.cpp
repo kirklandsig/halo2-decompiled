@@ -1078,8 +1078,8 @@ void character_physics_update_ground_contact(byte const *request, s_shape_state 
     s_biped_physics_input const *test = (s_biped_physics_input const *)request;
     s_havok_component *component = (s_havok_component *)(g_havok_components->data + (test->havok_component_index & 0xffff) * 0xa0);
     dword flags = test->flags;
-    /* Skip the search during a jump or its brief contact delay (0x18). The skipped search
-       still clears the stored surface if the character is jumped_or_recently_jumped or jumping. */
+    /* Skip the search for preserve_ground, a resting body on the ground, or a jump or its brief
+       contact delay (0x18). Airborne and jumping characters still clear the stored surface. */
     bool preserve = (flags & k_contact_input_preserve_ground_flag) ||
         ((flags & k_contact_input_at_rest_flag) && !(flags & k_contact_input_airborne_flag)) || (flags & 0x18);
     real movement = (real)sqrt(history->platform_velocity.x * history->platform_velocity.x +

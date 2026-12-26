@@ -632,7 +632,7 @@ void __stdcall havok_object_attach(long object_index)
 					havok_component_add_to_world((s_havok_component *)component);
 				}
 				// Bit 12 marks phantom shapes or replacement bodies.
-				// This call must stay out of line.
+				// The pragmas keep this call out of line to match the original's code.
 #pragma inline_depth(0)
 				word_flag_set(&header->object->flags, 0xc,
 					TEST_FIELD_BIT(component->has_phantom_shapes) || TEST_FIELD_BIT(component->uses_replacement_bodies));
@@ -975,7 +975,7 @@ bool havok_evict_object(long attempt, bool search_active_islands, bool any_objec
 
 	if (!search_active_islands)
 	{
-		// The fixed island must be read through the global here.
+		// Reading the fixed island through the global matches the original's code.
 		c_havok_body_group *island = ((s_physics_world_view *)g_physics_simulation_world)->fixed_island;
 
 		for (i = 0; i < island->m_entity_count; i++)

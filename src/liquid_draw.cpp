@@ -393,7 +393,7 @@ void __stdcall liquid_draw(void *payload_data)
 					if (arc->period != 0.0f)
 						angle = draw->time_offsets[_liquid_noise_rotation_offset] * k_two_pi + angle;
 					double radius = tan(arc->cone_angle) * arc->length;
-					// Start each copy at the cone's base center, then offset along forward and negative left in this order.
+					// This order of operations matches the original's code.
 					point_offset_along_vector(&bases[_liquid_arc_start].position, marker_forward, arc->length,
 						&bases[_liquid_arc_end].position);
 					bases[_liquid_arc_end].position.x = forward->i * (real)(cos(angle) * radius) +

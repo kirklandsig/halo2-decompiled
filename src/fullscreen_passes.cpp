@@ -230,7 +230,7 @@ void render_player_view(s_render_player_view *view, bool enabled)
 	}
 	else
 		location.invalid = true;
-	// Once the sky's clear color has been copied into the fog, the four clip bounds can use its space.
+	// The union reuses the sky color's space for the four clip bounds once copied into the fog, to match the original's code.
 	union
 	{
 		vector3f color;

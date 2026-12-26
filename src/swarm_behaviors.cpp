@@ -76,7 +76,8 @@ void __stdcall actor_behavior_swarm_hold_distance_update_movement(long actor_ind
 short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
-// Each initializer copies the allowed actor states into its handler at startup.
+// The mask of a handler holds the states of an actor in which it may run. An initializer below each handler
+// copies the mask in at startup, to match the original.
 long g_actor_behavior_swarm_scatter_mask = k_swarm_behavior_state_mask;
 
 s_slot_handler_2 g_actor_behavior_swarm_scatter =
@@ -209,7 +210,7 @@ short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *
 			else
 			{
 				s_actor_object_observation *prop = prop_state_get_by_index(actor->prop_ref_index);
-				real completion_distance = character->scatter_distance * k_swarm_scatter_completion_fraction;
+				real range = character->scatter_distance * k_swarm_scatter_completion_fraction;
 				s_ai_object_iterator iterator;
 				s_handler_object_view *object;
 
@@ -229,7 +230,7 @@ short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *
 						double distance_squared = delta_z * delta_z;
 						distance_squared += delta_x * delta_x;
 						distance_squared += delta_y * delta_y;
-						if (completion_distance > (real)sqrt(distance_squared))
+						if (range > (real)sqrt(distance_squared))
 						{
 							break;
 						}

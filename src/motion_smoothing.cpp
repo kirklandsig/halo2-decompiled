@@ -77,7 +77,7 @@ bool real_approach_with_acceleration(
 	else
 	{
 		/* Before the speed cap, the stopping speed satisfies v * v = 2 * acceleration * |distance|.
-		   Keep the product in both the comparison and the square root. */
+		   The product appears twice to match the original's code. */
 		real desired_velocity = fabs(distance) * acceleration_limit * 2.0f >= speed_limit_squared ? speed_limit :
 			(real)sqrt(fabs(distance) * acceleration_limit * 2.0f);
 		if (0.f > distance)
@@ -96,7 +96,7 @@ bool real_approach_with_acceleration(
 		{
 			real velocity_change = accel * time_step;
 			next_velocity = velocity_change + initial_velocity;
-			// This step adds half the velocity change to the velocity after acceleration.
+			// The original adds half the velocity change to the new velocity for this step.
 			next_position = (velocity_change * 0.5f + next_velocity) * time_step + initial_position;
 		}
 
@@ -176,8 +176,7 @@ void vector3f_turn_with_acceleration(
 	desired_velocity.j = desired_velocity.j * desired_speed;
 	desired_velocity.k = desired_velocity.k * desired_speed;
 
-	// A small velocity difference allows an immediate change to the desired angular velocity.
-	// Snap the direction too if one step of acceleration can bring that speed to zero.
+	// Move angular_velocity toward the desired velocity, snapping when close enough to stop.
 	velocity_delta.i = desired_velocity.i - angular_velocity->i;
 	velocity_delta.j = desired_velocity.j - angular_velocity->j;
 	velocity_delta.k = desired_velocity.k - angular_velocity->k;

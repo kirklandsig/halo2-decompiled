@@ -42,7 +42,7 @@ void c_shape_arrays::havok_hull_set_vertices(float const *points, long stride_by
 		vertex_blocks->data[vertex_index >> k_hull_block_index_shift].z.m128_f32[vertex_index & k_hull_block_lane_mask] = last[2];
 	}
 
-	// The bounds use the original point count and stride_bytes.
+	// The bounds use the original point count and stride.
 	s_havok_hull_bounds bounds;
 	havok_compute_strided_point_bounds(points, count, stride_bytes, &bounds);
 	centre.set_add(bounds.lower, bounds.upper);

@@ -721,8 +721,9 @@ static inline void game_results_counters_apply_changes(
 	}
 }
 
-// Apply the changes to the previous snapshot. The counters of a pair of players are copied twice, and every loop
-// declares its own index, to match the original's code.
+/* Applies an update to a record. An update does not carry has_end_time, so the record keeps its own. The
+   counters of a pair of players are copied twice, and every loop declares its own index, to match the
+   original's code. */
 // @retail 0x001988e0
 void game_results_apply_update(s_game_results_snapshot *record, s_game_results_update *update)
 {
@@ -1087,7 +1088,8 @@ static __forceinline long game_results_read_running_team_score(long team)
 
 /* Updates teams, player settings and machines each tick. The local machine is marked as host if listed.
    A score change refreshes whole-game standings, but the team score here is the current round's
-   score, clamped to the nonnegative range of a short. game_engine_record_final_scores stores the totals. */
+   score, clamped to the nonnegative range of a short. game_engine_record_final_scores stores the totals.
+   The while loop, short team number and two ways to read a team's score match the original's code. */
 // @retail 0x195ed0
 void game_results_update(void)
 {
@@ -1189,7 +1191,7 @@ void game_results_update(void)
 					s_network_observer *observer;
 					bool connected;
 
-					// A remote machine needs both a watcher entry and an established simulation channel.
+					// Keep this channel check inline, as in the original update loop.
 					address->is_host = false;
 					observer = g_simulation_session_tracker->channel_monitor;
 					connected = false;
@@ -1687,7 +1689,7 @@ void game_results_start(void)
 						entry->standing = k_no_result_standing;
 						entry->score = 0;
 						memset(entry->identity, 0, sizeof(entry->identity));
-						// The first of the team's three rows contains its matchmaking level.
+						// Write the level through the first of the team's three rows of four shorts to match the original's code.
 						long row = team * (long)k_rows_per_team;
 						entry->matchmaking_rating = NONE;
 						((short (*)[k_team_row_columns])g_game_results.teams)[row][k_team_level_column] = NONE;

@@ -896,6 +896,7 @@ bool hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon)
 // @retail 0x2bf310
 bool c_territories_game_engine::initialize_for_map()
 {
+	// Keep the byte address so the compiler reloads the settings after each timer store.
 	s_territories_state *state =
 		(s_territories_state *)((byte *)g_multiplayer_match_state + (long)offsetof(s_multiplayer_match_state, stats));
 

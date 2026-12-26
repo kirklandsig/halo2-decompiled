@@ -200,7 +200,7 @@ void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_
 	}
 
 	// Project the entire sweep onto the starting normal. A negative projection closes the gap.
-	// If the gap is already within the solver tolerance, this plane gives the final hit fraction.
+	// If the gap is already within cast_tolerance, finish with this plane's fraction (or 0 if overlapping).
 	float const approach = havok_pair_cast_dot3(closest.hit.normal, input->direction);
 	float const end_distance = closest.hit.distance() + approach;
 	if (end_distance > 0.0f)

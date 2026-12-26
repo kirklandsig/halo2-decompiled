@@ -18,7 +18,6 @@ enum
 {
 	k_reposition_near_goal_flag = 2,
 	k_reposition_in_flight_flag = 4,
-	k_character_weapon_crouch_flag = 2,
 	_aim_origin_near_ground = 0,
 	_aim_origin_standing = 1,
 	_aim_origin_crouching = 2
@@ -33,6 +32,7 @@ enum
 // @retail 0x1af810
 bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 {
+	// Keep both pool lookups here so the compiler preserves the order of the loads.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 	s_actor_firing_position_state *attack_state = (s_actor_firing_position_state *)slot->local_variables;
 	bool result = true;
@@ -142,7 +142,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 			// At rest, suppress crouching if a near-ground or crouched line of fire is blocked.
 			s_character_weapon_settings *weapon = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
 			long aim_mode = _aim_origin_near_ground;
-			if (weapon && (weapon->flags_low & k_character_weapon_crouch_flag))
+			if (weapon && (weapon->flags_low & k_weapon_crouch_at_rest_flag))
 				aim_mode = _aim_origin_crouching;
 			attack_state->suppresses_crouch = (short)actor_rate_line_of_fire(
 				actor_index, actor->prop_ref_index, &actor->position, aim_mode) > 0;

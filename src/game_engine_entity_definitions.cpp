@@ -181,7 +181,7 @@ public:
 	}
 };
 
-/* Slayer and Oddball use s_stats as storage for the shared match settings alone. */
+/* Slayer and Oddball store only the shared match settings (s_game_engine_globals_update). */
 class c_slayer_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:

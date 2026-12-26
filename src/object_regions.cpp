@@ -158,6 +158,7 @@ void object_set_variant(long object_index, string_handle name)
 
 // The block holds the current permutation bytes, the bytes saved at creation, then one
 // variant choice per region. The count is required. Each array address is optional.
+// The parameter order matches the original's code.
 // @retail 0xba690
 void object_get_region_arrays(long object_index, long *region_count, byte **current_permutations,
 	long *saved_permutations, long *choices)

@@ -371,8 +371,8 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 	else
 		unit_index = NONE;
 
-	// The seat transform uses the second lookup unconditionally. camera_modes_update
-	// calls this routine only for an assigned local player.
+	// Keep the second lookup unconditionally for the seat transform to match the original's code.
+	// camera_modes_update calls this routine only for an assigned local player.
 	long player = player_get_index(((s_camera_update_input *)input)->local_player_index);
 	s_view_angles *angles = &g_player_control_globals->entries[((s_camera_update_input *)input)->local_player_index].angles;
 	vector3f forward;
@@ -522,7 +522,7 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 			follow->alternate = alternate;
 		}
 
-		// The extra yaw and pitch last only while target input is active.
+		// The extra yaw and pitch last only while camera input is active.
 		// camera_modes_update supplies zeroed input for these controls.
 		if (*(bool *)&controls->is_active)
 		{

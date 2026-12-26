@@ -90,7 +90,7 @@ struct s_replicated_device_group
 	short identifier;
 	word flags;
 	real value;
-	real desired_value;
+	real initial_value;
 };
 CHECK_SIZE(s_replicated_device_group, 12);
 CHECK_OFFSET(s_replicated_device_group, value, 4);

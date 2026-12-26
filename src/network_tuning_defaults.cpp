@@ -672,7 +672,7 @@ void network_configuration_set_observer_defaults()
 	OBSERVER_DEFAULTS.busiest_channel_margin = 6144;
 	OBSERVER_DEFAULTS.shared_reduction_wait_time = k_shared_reduction_wait_ms;
 
-	// Count sustained unconstrained periods and limit or rank bandwidth probes.
+	// Count sustained constrained or unconstrained periods and limit or rank bandwidth probes.
 	OBSERVER_DEFAULTS.qualifying_receive_rate = 30720;
 	OBSERVER_DEFAULTS.qualifying_channel_fraction = 0.75f;
 	OBSERVER_DEFAULTS.measurement_hold_time = k_measurement_hold_ms;

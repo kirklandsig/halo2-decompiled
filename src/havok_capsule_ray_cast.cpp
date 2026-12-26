@@ -163,7 +163,7 @@ __forceinline __m128 havok_capsule_normal_inverse_sqrt(__m128 const &value)
 	return _mm_mul_ss(_mm_mul_ss(half, estimate), _mm_sub_ss(three, _mm_mul_ss(_mm_mul_ss(value, estimate), estimate)));
 }
 
-// The direction calculation needs the same refinement with the constants loaded first.
+// The same with the constants loaded first. Written this way to match the original's code.
 __forceinline __m128 havok_capsule_direction_inverse_sqrt(__m128 const &value)
 {
 	__m128 const half = _mm_set_ss(0.5f);

@@ -387,6 +387,7 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 			}
 			// The saved motion supplies mass, inertia and damping. Take the current pose and velocities
 			// from the motion being replaced, then clear its saved pointer before destroying it.
+			// replacement, previous and placed are written this way to match the original's code.
 			c_havok_body_motion *const replacement = body->part;
 			old->slot_30(replacement);
 			old->slot_31(0);

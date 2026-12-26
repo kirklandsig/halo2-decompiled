@@ -66,16 +66,17 @@ struct s_unit_child_iterator
 	long next_index;
 };
 
-// Read the signed inventory slot of the chosen hand, then resolve it to a weapon object index.
+// Both lookups stay macros to preserve the original address calculations.
 #define player_hint_get_unit(object_index, headers) \
 	(*(byte **)((headers) + ((object_index) & 0xffff) * (long)sizeof(s_object_header_datum) + \
 		(long)offsetof(s_object_header_datum, object)))
 
+// Read the signed inventory slot of the chosen hand, then resolve it to a weapon object index.
 #define player_hint_get_weapon(player, secondary, headers) \
 	unit_inventory_weapon_index((player)->unit_index, *(signed char *)(player_hint_get_unit((player)->unit_index, (headers)) + \
 		(long)offsetof(s_unit_record, weapon_slots) + (secondary)))
 
-// Each read keeps its original width. Some tests use only the low byte of a field.
+// Direct member access changes the generated code in both tests. Each read keeps its original width.
 #define HINT_FIELD(type, member) (*(type *)(hint_bytes + (long)offsetof(s_player_hint_state, member)))
 
 // Looking, movement and zoom need a fresh starting point whenever they become current.
@@ -404,6 +405,7 @@ bool player_hint_has_met_goal(long local_index, long type)
 				}
 				break;
 
+			// Looking on foot uses the same yaw and pitch thresholds as looking while driving.
 			case _hint_look_on_foot:
 				if (HINT_FIELD(long, current_hint_index) == _hint_look_on_foot)
 				{
@@ -425,8 +427,6 @@ bool player_hint_has_met_goal(long local_index, long type)
 					}
 				}
 				break;
-
-			// Looking on foot uses the same yaw and pitch thresholds as looking while driving.
 
 			// On foot the unit has no parent, so its position already gives the world position.
 			case _hint_walk:

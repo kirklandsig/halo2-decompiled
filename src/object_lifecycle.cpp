@@ -262,7 +262,8 @@ void objects_system_end_map(void)
 	invalidate_record_pool(g_partition_noncolliding_storage.data_references);
 }
 
-// Keep this walk inline. The slot number and the header's salt together form the object index.
+// Keep the forced inline walk here. The pool iterator in data_array.h uses a different
+// search for the next occupied slot.
 static __forceinline s_object_header_datum *step_to_next_object_header(s_record_pool_iterator *iterator)
 {
 	s_record_pool *pool = iterator->data;

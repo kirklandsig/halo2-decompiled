@@ -125,7 +125,8 @@ void quaternion_blend_linear(
 	quaternion_make_unit(out);
 }
 
-/* The spherical blend reuses the angle's storage for the rounded fraction when the sine is near zero. */
+/* The working values of quaternion_blend_spherical, in one struct to match the original's code.
+   The angle's storage is reused for the rounded fraction when the sine is near zero. */
 struct s_quaternion_arc_terms
 {
 	real angle_cosine;
@@ -648,7 +649,8 @@ long box3f_get_corners(
 	return k_box_corner_count;
 }
 
-/* The distance calculation needs separate copies of cross3f_to_output and segment_get_point_at. */
+/* This and segment_distance_point_at do the same as cross3f_to_output and segment_get_point_at. They exist
+   twice to match the original's code. */
 PRIVATE __forceinline void segment_distance_cross_product(vector3f const *first, vector3f const *second, vector3f *out)
 {
 	out->i = first->j * second->k - second->j * first->k;

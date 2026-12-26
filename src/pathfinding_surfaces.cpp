@@ -69,7 +69,7 @@ enum e_contact_surface_type
 
 /* The flight fields of s_biped_movement_input in character_physics_records.h.
    character_physics_set_flight_input writes target as velocity along forward, left and up,
-   and rate as the acceleration or deceleration in the field called speed. */
+   and rate as the acceleration or deceleration in acceleration. */
 struct s_motion_adjustment
 {
 	byte unknown00[0x20];
@@ -434,7 +434,7 @@ struct s_bsp3d;
 long pathfinding_find_contact_sector(long structure_index, long surface_index, long object_index,
 	long bsp_key, point3f const *point)
 {
-	/* The references to node_index and the tree root match the original's code. */
+	/* The references to bsp_key and the tree root match the original's code. */
 	long const *bsp_key_reference = &bsp_key;
 	long result = NONE;
 	long type = object_index != NONE ? _contact_surface_object :

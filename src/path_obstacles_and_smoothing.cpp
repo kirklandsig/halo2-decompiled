@@ -1309,7 +1309,8 @@ struct s_avoidance_trace
 void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_path_step_view const *points,
 	short *result_count, s_path_step_view *result, bool *complete)
 {
-	/* Trace with the actor's radius. Leave an extra 0.05 units when rounding a corner. */
+	/* Trace with the actor's radius. Leave an extra 0.05 units when rounding a corner.
+	   Written this way to match the original's code. */
 	real source_radius = query->source.radius;
 	real radius = source_radius + 0.05;
 	s_pathfinding_data *data = (s_pathfinding_data *)pathfinding_get_current_block();

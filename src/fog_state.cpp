@@ -13,7 +13,8 @@
 
 /* A view of consecutive fields in s_fog_state. For the plane, start is plane_full_distance and
    end is plane_full_depth. The actual plane_start_distance is stored separately.
-   Only color and amount belong to the third layer. */
+   Only color and amount belong to the third layer. fog_state_choose_mode and
+   fog_state_validate_layers take them so, to match the original's code. */
 struct s_fog_layer
 {
 	color3f color;

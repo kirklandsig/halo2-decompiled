@@ -177,7 +177,7 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 	return joint_index;
 }
 
-// The report flag belongs to the shared prop, so it covers all actors searching for it.
+// Passing the index to an inline function keeps its load ahead of the pool lookup.
 inline s_ai_prop *prop_get_search_callout_view(long prop_index)
 {
 	return prop_get(prop_index);

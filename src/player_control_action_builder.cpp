@@ -70,7 +70,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 {
 	// The gamepad supplies one sample per frame, even while a menu has control.
 	s_player_datum *player_record = (s_player_datum *)g_player_records->data + (acting_player_index & 0xffff);
-	// The player handle selects the player record. Its local user index selects the control state.
+	// Casting before indexing keeps the control table load in order.
 	s_player_control_action_state *control_state =
 		(s_player_control_action_state *)g_player_control_globals->entries + player_record->user_index;
 	s_player_control_input_context input_context;
@@ -229,7 +229,8 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 		else
 			control_state->can_recenter_pitch = false;
 
-		// It stays here to match the original's code. Session kind 3 is online play, which blocks lowering.
+		// The first test is always true; it stays here to match the original's code.
+		// Session kind 3 is online play, which blocks lowering.
 		if ((byte *)g_current_game + offsetof(s_current_game, game_type) &&
 			g_current_game->network_session_kind != k_session_kind_blocks_lowering)
 		{

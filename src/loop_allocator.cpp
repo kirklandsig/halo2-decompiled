@@ -368,8 +368,6 @@ void loop_compact(s_loop_allocator *loop)
 					*block->owner = block + 1;
 				}
 			}
-
-			// Rebuild the links even if this block stayed put. Its predecessor may have moved.
 			block->previous = previous;
 			if (previous)
 			{

@@ -978,8 +978,8 @@ void structure_bsp_build_instance_shapes(long tag_index)
 
 real g_camera_observer_time_step;
 
-// Keep this flat view of the observer. command_velocity and times are the target command's
-// velocity and channel timers.
+// The curve fitter walks command_velocity and times (the target command's velocity and channel timers)
+// as flat arrays. Reaching them through the full command changes register allocation.
 struct s_camera_observer_curves
 {
 	byte unknown000[8];

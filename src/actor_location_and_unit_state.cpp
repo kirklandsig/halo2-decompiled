@@ -36,9 +36,9 @@ enum
 #define k_location_sample_height 0.1f
 #define k_end_camouflage_rate 1.0f
 
-/* Releases firing positions and returns whether the actor can activate in g_scenario_loaded_structure.
-   If so, it locates the actor and known props 0.1 units above their positions and marks mode 1
-   searches for restart. The references to the parameter and result match the original's code. */
+/* Clears BSP locations and mode 1 searches, releases firing positions and returns whether the actor
+   can activate in g_scenario_loaded_structure. If so, it locates the actor and its props 0.1 units
+   above their positions. The references to the parameter and result match the original's code. */
 // @retail 0x1e1500
 bool actor_update_bsp_locations(long actor_index)
 {

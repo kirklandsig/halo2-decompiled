@@ -245,7 +245,7 @@ real actor_get_remaining_path_length(long actor_index)
 }
 #pragma function(_ReadWriteBarrier)
 
-// Keep this inline copy of path_source_assign_origin.
+// This inline copy sets the origin without a call under /Ob1.
 static inline void path_source_set_point(s_path_source *source, s_path_node_position const *point, long start_sector_index)
 {
 	source->has_point = true;
@@ -325,7 +325,7 @@ void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f cons
 	}
 }
 
-/* unit_action_get_pose_mode returns this one-field record by value. */
+/* unit_action_get_pose_mode returns this one-field record by value to match the original's code. */
 struct s_unit_action_state
 {
 	short value;

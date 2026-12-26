@@ -723,7 +723,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 			{
 				s_sound_play_state state;
 				/* End entries leave controller_owner_key unset even though the flag tells
-				   sound_playback_new to read it. */
+				   sound_playback_new to read it; the original does the same. */
 				state.flags = k_sound_play_state_common_flags | _sound_play_state_has_controller_flag;
 				// The 32-bit store also clears the two bytes after sound_flags.
 				*(dword *)&state.sound_flags = (word)effect->sound_flags;

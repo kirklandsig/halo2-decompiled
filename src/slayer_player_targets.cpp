@@ -51,7 +51,7 @@ void c_kill_scoring_engine::on_player_joined(long player_index)
 	PLAYER_DATUM_AT(player_index)->slayer_target_player_index = NONE;
 }
 
-// Field a selects the player who just became ready. In a distributed game the host also sends
+// recipient_player_index selects the player who just became ready. In a distributed game the host also sends
 // the announcement to the clients for dispatch.
 // @retail 0x2bbfa0
 void c_kill_scoring_engine::on_player_ready(long player_index)

@@ -167,7 +167,7 @@ enum
 	k_unit_eye_target = 0x8000,
 	k_unit_eye_target_high = 0x80,
 	k_unit_watch_player = 1,
-	_unit_mode_death_delay = 0x7000039,
+	_unit_mode_skip_idle_turn = 0x7000039,
 	_animation_default_overlay = 0x10000551,
 	_animation_aim_raised = 0xc000026,
 	_animation_aim_lowered = 0xe000028,
@@ -227,8 +227,9 @@ struct s_unit_animation_object_header
 };
 
 /* The animation control of a unit.
-   flags, besides the named ones: bit 2 the unit stays at the end of its death animation, bit 4 a scripted
-   animation plays, bits 5 and 6 the limits of the aiming and the look angles are valid.
+   flags, besides the named ones: bit 2 the unit stays at the end of its death animation, bit 3 a fatal hit
+   came from behind, bit 4 a scripted animation plays, bits 5 and 6 the limits of the aiming and the look
+   angles are valid.
    weapon_class and weapon_type are set while the unit has two weapons: the class of the first one before
    that, and the type of the second one.
    action_channel plays the overlays of the unit's actions, secondary_action_channel those of the weapon in its other hand,
@@ -684,8 +685,9 @@ bool unit_animation_is_playing_name(long unit_index, long name)
 	return result;
 }
 
-// Tells whether the animation of a vehicle leaves its gun to the gunner. While the vehicle opens
-// that is before the primary event of the animation, while it closes from that event on.
+// Tells whether a unit's base animation leaves control to its gunner. While an unfinished opening
+// animation plays that is only before its primary event, and while an unfinished closing animation
+// plays, from that event on.
 // @retail 0x1143d0
 bool unit_animation_allows_gunner(long unit_index)
 {
@@ -816,8 +818,8 @@ PRIVATE __forceinline void unit_animation_fade_clear(s_unit_animation_slot *slot
 	slot->flags = 0;
 }
 
-// Clears the five layer fades of the unit and sets the curve of each: quintic, the smoother one, for the
-// change of the aiming pose, smoothstep for the others.
+// Clears the five layer fades and sets their curves: quintic (the smoother one) for raising and lowering
+// the weapon between the two aiming poses, smoothstep for the others.
 // @retail 0x113870
 void unit_animation_fades_reset(long unit_index)
 {
@@ -1136,6 +1138,7 @@ bool unit_animation_stop_name(long unit_index, long name)
 	return result;
 }
 
+/* Written this way to match the original's code. */
 __declspec(noinline) bool __stdcall unit_animation_play_name(long unit_index, long name, real blend,
 	c_animation_channel **output, long mode);
 
@@ -2164,8 +2167,8 @@ bool unit_dialogue_request_entry(short entry_index, short fallback_index, long u
 	return unit_dialogue_submit_fallback_then_entry(fallback_index, entry_index, unit_index, priority, extra);
 }
 
-// Selects an injury or death cry. The damage report supplies killed_outright in bit 6 and
-// was_lethal in bit 0. A severe hit blocks further injury cries for two seconds.
+// Death cries bypass the injury timers. A severe flinch that starts a line
+// blocks further injury cries for two seconds.
 // @retail 0x1147e0
 bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real recent_body_damage,
 	real recent_shield_damage, long definition_index, bool was_lethal)
@@ -2459,7 +2462,7 @@ void unit_dialogue_spoken_line_advance(long unit_index)
 	((s_unit_record *)unit)->default_overlay_weight += weight_change;
 }
 
-long unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_request);
+long unit_animation_mode_from_stance(long unit_index, bool crouched, bool no_request);
 long g_unit_animation_request_counter;
 
 PRIVATE __forceinline bool unit_channel_has_animation(c_animation_channel const *channel)
@@ -2521,7 +2524,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 				if (next_mode == _string_id_current)
 					next_mode = unit_animation_mode_from_stance(unit_index, ((bool *)animation_request)[k_animation_alternate_stance_byte], false);
 				if (((s_unit_record *)unit_data)->death_delay_ticks > 0)
-					next_mode = _unit_mode_death_delay;
+					next_mode = _unit_mode_skip_idle_turn;
 				if (control->next_mode != NONE)
 					next_mode = control->next_mode;
 			}
@@ -2583,7 +2586,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 								vector3f offset;
 								if (channel_data.has_animated_position((short)pelvis_node))
 								{
-									// The clip stores positions only for nodes whose bits are set.
+									// The clip stores animated positions only for nodes whose bits are set.
 									long position_index = bit_vector_count_bits(
 										(dword *)channel_data.get_animated_position_flags(), pelvis_node + 1) - 1;
 									transform4x3f world_transform;

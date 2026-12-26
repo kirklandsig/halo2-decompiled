@@ -74,7 +74,7 @@ PRIVATE inline bool score_has_teams(void)
 long game_engine_compare_team_criterion(long first, long second, char criterion, bool fallback)
 {
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-	// Keep the byte offset from the match state in both the team and player comparisons.
+	// Keep the byte base here and below. Taking the member address changes the generated team comparison.
 	s_statborg *table = 0;
 	if (engine)
 		table = (s_statborg *)((byte *)g_multiplayer_match_state + offsetof(s_game_engine_globals, statborg));
@@ -440,7 +440,7 @@ void game_engine_build_standings(s_score_display *display, long mode, bool fallb
 		display->player_ranks[i] = (char)scoreboard_get_player_rank(mode, display->players[i], display);
 	if (score_has_teams())
 	{
-		// Keep the four tests together. Include every team that took part, even if all its players left.
+		// Keep the four tests together so the compiler advances by a group of teams.
 		for (long team = 0; team < k_variant_team_limit; team += k_team_batch)
 		{
 			if (score_team_present(team))

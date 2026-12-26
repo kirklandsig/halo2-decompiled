@@ -7,7 +7,8 @@
 
 #define k_invalid_file_attributes 0xFFFFFFFF
 
-/* Makes a reference to a file or directory by its path. Written this way to match the original's code. */
+/* Makes a reference to a file, or to a directory, by its path. The flags are clear when they are tested, so
+   nothing is ever cut off. Written this way to match the original's code. */
 // @retail 0x136710
 s_file_location *file_ref_create(s_file_location *file, bool directory, const char *name)
 {

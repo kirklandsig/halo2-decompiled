@@ -106,6 +106,7 @@ bool unit_is_playing_hit_reaction(long unit_index)
 	return result;
 }
 
+/* Written this way to match the original's code. */
 __declspec(noinline) long unit_animation_get_overlay_name(long unit_index);
 
 // Returns the name of the action overlay (the control's first channel) that the unit plays, or NONE.
@@ -283,6 +284,7 @@ bool unit_animation_has_action(long unit_index, long mode, long set)
 	return false;
 }
 
+/* Written this way to match the original's code. */
 __declspec(noinline) byte unit_animation_has_overlay(long unit_index, long mode, long set);
 
 /* Tells whether the unit's graph has an overlay for a mode and set with the unit's weapon. For the current

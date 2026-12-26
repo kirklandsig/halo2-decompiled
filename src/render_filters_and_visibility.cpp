@@ -1617,7 +1617,7 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 bool g_bloom_mask_drawn;
 
 // Blurs color above the brightness threshold and adds it back at the given strength. The glow mask
-// in the view's alpha is scaled by composite_alpha when enabled. Cutscene scripts can override the settings.
+// in the view's alpha is scaled by first_factor when enabled. Cutscene scripts can override the settings.
 // Blending reduces bloom over bright colors.
 // @retail 0x214f0
 void __stdcall render_filter_bloom(real passes, real brightness_threshold, real strength, real falloff,

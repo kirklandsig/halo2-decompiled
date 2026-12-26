@@ -256,7 +256,7 @@ bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_va
 }
 
 // A target in a vehicle qualifies immediately. A target on foot must be a nonplayer with at least
-// three enemies of the gunner within six units of its position, counting swarm creatures individually.
+// three enemies of the gunner within six units of its position, adding each nearby swarm's creature count.
 PRIVATE __forceinline bool actor_has_special_fire_target(long actor_index)
 {
 	bool result = true;

@@ -94,8 +94,7 @@ bool c_damage_section_response_event_definition::v11(long entity_count, long con
 				if (model->damage_info_count > 0)
 				{
 					s_section_damage_region *region = &((s_section_damage_region *)model->damage_info->regions)[region_index];
-					// From here on event_data holds the permutation index, to match the original's code. The
-					// event_data argument now holds the permutation index.
+					/* From here on event_data holds the permutation index, to match the original's code. */
 					long permutation_index = event->response_index;
 					event_data = (void const *)permutation_index;
 					if (permutation_index >= 0 && permutation_index < region->permutation_count)
@@ -181,7 +180,7 @@ bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *en
 		surface_index = NONE;
 	}
 
-	// Clear an unknown damage kind but keep the two modifier bits.
+	// Byte addressing keeps this load ahead of the material lookup.
 	byte kind_and_modifier = ((byte const *)event)[offsetof(s_unit_melee_damage_event_data, kind_and_modifier)];
 	if ((kind_and_modifier & k_damage_reporting_mask) >= k_melee_damage_kind_limit)
 		kind_and_modifier &= (long)(k_damage_lethal_region | k_damage_from_behind_or_attachment);

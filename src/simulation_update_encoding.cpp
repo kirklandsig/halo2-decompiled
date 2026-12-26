@@ -266,7 +266,7 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 	}
 
 	// Only the slot crosses the network. Rebuild the player index with the local record's
-	// 16-bit identifier in the high half. Keep the short load.
+	// 16-bit identifier in the high half. A direct field read widens the local identifier load.
 	if (bitstream_read_flag(stream))
 	{
 		long player_slot = bitstream_read_number(stream, k_session_index_bits);

@@ -85,7 +85,8 @@ void sprite_strip_get_segment_midpoint(s_sprite_strip_point const *points, bool 
 		out->half_height = (points[1].half_height + points[0].half_height) * 0.5f;
 		out->color = points[0].color;
 
-		// Scale the width by the segment's apparent length at the midpoint's depth.
+		// Scale the width by the segment's apparent length: at the midpoint's depth in perspective,
+		// or perpendicular to camera forward otherwise.
 		if (perspective)
 		{
 			real apparent_x = (end_in_view.i * start_depth - start_in_view.i * end_depth) * 2.f;

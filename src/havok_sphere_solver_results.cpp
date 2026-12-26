@@ -17,8 +17,8 @@ struct s_havok_sphere_solver_result
 };
 
 // The product of the two arguments is the signed time to replay. The rewind passes
-// the step duration first and the forward pass gives the fraction first.
-// Rotating the local centre of mass recovers the body's origin from its world centre.
+// the negated step duration first and the forward pass gives the fraction first.
+// The quaternion rotates the local centre of mass to recover the body's origin from its world centre.
 __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(float duration, float fraction)
 {
 	float length = duration * fraction;

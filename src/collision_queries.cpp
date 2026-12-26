@@ -1122,10 +1122,8 @@ PRIVATE __forceinline void sweep_transform_vector(transform4x3f const *matrix, v
 }
 
 // The sphere at point with radius query_radius selects the instance's surfaces, edges and vertices. Expand them by
-// the upright capsule's dimensions. height separates its end centers and thickness is its radius. Adds the shapes of
-// the surfaces, edges and vertices of an instance that lie within a sphere (point and radius). height and thickness
-// are the length and the radius of the upright capsule that is to be tested against them. query_radius is there to
-// match the original's code.
+// the upright capsule's dimensions. height separates its end centers and thickness is its radius. query_radius is
+// there to match the original's code.
 // @retail 0x16a0a0
 void collision_gather_instance_shapes(long instance_index, dword flags, point3f const *point, real radius,
 	real height, real thickness, s_collision_shape_collection *collection)

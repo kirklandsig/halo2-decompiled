@@ -76,7 +76,7 @@ void animation_blend_counter_set(s_blend_counter *counter, char counts_up, real 
 
 			if (!(denominator > 1.0f))
 				denominator = 1.0f;
-			// Reuse duration for progress in ticks. Even full progress maps to one tick short of the new end.
+			// The parameter takes the new progress, to match the original's code.
 			duration = animation_blend_tick_fraction((real)counter->progress_ticks, denominator) * (real)(tick_count - 1);
 			progress_after = real_truncate(duration);
 		}

@@ -194,7 +194,7 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 			point->normal.rotate(&convex_body->motion->transform, &output.normal);
 			point->position_and_distance[3] = (output.fraction - 1.0f) * current_ray->start.m128_f32[3];
 
-			// Each hit appends a point. Only the first hit after a miss needs a new contact ID.
+			// Request a contact ID whenever this ray has no active one (initially, after a miss, or after a rejection).
 			if (entries[ray_index].valid == false)
 			{
 				entries[ray_index].id = manager->add_contact(multiray_body, convex_body, input, point);

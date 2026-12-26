@@ -97,8 +97,7 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 	s_havok_component *component = havok_component_get(object->havok_component_index);
 	s_havok_component_contact *contact = collision_damage_contact_get(component, contact_index);
 	bool result = false;
-	/* The second lookup through the component matches the original's code. Breakage uses the raw contact impulse
-	   before any mass weighting. */
+	/* The second lookup through the component matches the original's code. */
 	if (component->contacts.data[contact_index].impulse > k_breakable_surface_minimum_impulse)
 	{
 		s_collision_damage_location location;

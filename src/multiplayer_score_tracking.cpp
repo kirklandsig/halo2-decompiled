@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Multiplayer scoring uses the victim's damage history to credit kills, assists and betrayals.
    Player and team scores carry across rounds, and other machines receive changes by row.
-   This file also handles difficulty modifiers, loading progress and on-screen hints. */
+   This file also handles difficulty modifiers, loading progress and on-screen hints.
+   Taking the address of an argument keeps its stack slot for later reads. */
 
 #include "game_loop.h"
 #include "game_time_and_random.h"
@@ -195,8 +196,8 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long cha
 			game_results_set_statistic(NONE, team, k_longest_streak_counter, row->player.kill_streak);
 	}
 
-	// Keep the byte offsets here. The player starts four bytes into row, so last_kill_time
-	// is at 0x1c and kill_chain at 0x18.
+	// Keep the byte offsets because field access changes the generated code. The player starts
+	// four bytes into row, so last_kill_time is at 0x1c and kill_chain at 0x18.
 	if (*(long *)((byte *)row + 0x1c) >= chain_cutoff)
 		++*(short *)((byte *)row + 0x18);
 	else
@@ -573,8 +574,8 @@ void __stdcall game_engine_build_statistics_update(void *statistics_state, long 
 		}
 	}
 
-	// Keep the different pointer bases. The round score is two columns before kills in the
-	// source and eight columns before betrayal assists in the destination.
+	// Keep the two pointer bases for the compiler. The round score is two columns before kills
+	// in the source and eight columns before betrayal assists in the destination.
 	short const *source = table->team_values[0] + k_kills_field;
 	for (long team = 0; team < k_variant_team_limit; source += k_replicated_score_columns, team++)
 	{
@@ -803,7 +804,7 @@ real game_get_allegiance_modifier(short row, short team)
 	}
 	else if (g_current_game->game_type == _game_state_campaign && !team_is_enemy(k_ai_player_team, team))
 	{
-		// Reading the unsigned table entry as a signed short turns 0xffff back into NONE.
+		// Both row indices stay 16 bits wide to match the original code.
 		short alternate = g_game_friendly_modifier_table[(short)row];
 		if ((short)alternate == NONE)
 			difficulty = _game_difficulty_normal;
@@ -862,7 +863,7 @@ bool __stdcall player_hint_draw_background(s_hint_screen_bounds const *bounds)
 {
 	s_hud_globals_definition *definition = g_hud_tag_settings;
 	long shader_index = definition->hint_shader_index;
-	// Keep the byte offsets relative to the start of the HUD globals for both panel styles.
+	// Keep the byte base so the compiler selects offsets before loading the four tag indices.
 	byte *bitmaps = (byte *)definition;
 	bool result = true;
 	long diagonal, corner, edge, center;
@@ -1141,7 +1142,7 @@ void player_hint_draw(long local_player_index)
 }
 
 /* first_corner selects which point receives the top left corner. The remaining corners
-   follow clockwise, rotating the texture in quarter turns. */
+   follow clockwise, rotating the texture in quarter turns. The point pointers match the original's code. */
 // @retail 0x1e90b0
 void player_hint_build_quad(const s_hint_screen_bounds *bounds, point2f *points, long first_corner)
 {

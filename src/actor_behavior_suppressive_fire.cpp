@@ -85,7 +85,8 @@ short __stdcall actor_behavior_suppress_priority(long actor_index)
 }
 
 // Aim at sight height above the last seen position. The callout uses the general search grace
-// maximum plus up to two seconds. The distance check has its own suppression grace period.
+// maximum plus up to two seconds, drawn before the suppression grace period so the random
+// sequence stays in order, as in the original.
 // @retail 0x1b79d0
 bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 {
@@ -116,7 +117,7 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-
+/* Inlining is off here to match the original's code. */
 #pragma inline_depth(0)
 // Losing the target reference or search settings ends fire immediately. After the grace period,
 // require a tracking view and compare the object's actual world position with the last sighting.

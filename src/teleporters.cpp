@@ -239,8 +239,6 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 					event.recipient_player_index = closest_player;
 					game_engine_event_send(&event);
 
-					// Preserve the heading relative to the entrance and level the view at the exit.
-
 					// Preserve the player's heading relative to the entrance and discard pitch.
 					real angle = (real)atan2(forward.j, forward.i) + exit_angle - entrance_angle;
 					forward.i = (real)cos(angle);

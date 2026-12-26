@@ -1338,7 +1338,8 @@ struct s_ctf_engine_state
 	long engine_index;
 };
 
-/* A distributed client uses the current round state even when a change has been requested. */
+/* This inlines game_engine_is_round_active to match the original's code. A distributed client uses
+   the current round state even when a change has been requested. */
 static inline bool ctf_engine_running()
 {
 	s_ctf_engine_state *state = (s_ctf_engine_state *)g_multiplayer_match_state;

@@ -259,6 +259,7 @@ void ball_marker_color(long ball_index, s_color_bits *color)
 
 				if (local_player_index != NONE)
 				{
+					// Keep the viewer lookup here to preserve the order of the HUD color loads.
 					s_player_datum *viewer = PLAYER_DATUM_AT(local_player_index);
 
 					if (viewer->settings.representation_byte == k_first_alternate_style_model ||

@@ -47,7 +47,7 @@ public:
 };
 
 // Only an entry before the current hit and before the segment end counts. Tangencies and exits
-// from inside a sphere are ignored. The caller's fraction is the initial upper bound.
+// from inside a sphere are ignored. A hidden pointer carries the one-byte result back to the caller.
 // @retail 0x2fc670
 s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray(s_havok_multisphere_segment const *segment, s_havok_multisphere_ray_hit *hit) const
 {
@@ -61,7 +61,7 @@ s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray
 		__m128 const direction = _mm_sub_ps(end, start);
 		float const start_distance_squared = havok_multisphere_ray_dot3(start, start);
 		float const linear_term = havok_multisphere_ray_dot3(direction, start) * 2.0f;
-		// The segment starts by moving away from the centre or across the tangent plane.
+		// Skip segments that do not start moving towards the centre (any entry root is negative).
 		if (linear_term >= 0.0f)
 		{
 			continue;

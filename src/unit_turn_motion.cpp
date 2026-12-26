@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* unit_turn_direction_within_limits advances yaw and pitch separately through acceleration, coasting and braking. The
-   function has a file of its own, with its own build flags, to match the original's code, which calls it instead of
-   expanding it in place. */
+/* One step of the motion by which a unit turns its aim: speed up, coast, brake. It is applied to the yaw
+   and to the pitch by unit_turn_direction_within_limits. The function has a file of its own, with its own
+   build flags, to match the original's code, which calls it instead of expanding it in place. */
 
 #include "unit_motion.h"
 

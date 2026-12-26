@@ -615,7 +615,8 @@ void effect_parameters_set_markers(
 }
 
 // Pause an effect driven by object functions. When active again it restarts at the first event or,
-// with finishes_on_resume set, begins finishing. Other effects begin finishing immediately.
+// with finishes_on_resume set, begins finishing. Other effects begin finishing immediately. The pointer
+// to finishes_on_resume matches the original's code.
 // @retail 0x177260
 void effect_pause_or_finish(long effect_index, bool finishes_on_resume)
 {
@@ -1234,6 +1235,7 @@ enum
 };
 
 // Always check the biped mode. Check the camera view only when there is exactly one local user.
+// Read the definition as shorts to match the original's code.
 // @retail 0x17b270
 bool effect_particle_system_is_allowed(s_effect_datum *effect, short const *definition_words, long in_first_person)
 {

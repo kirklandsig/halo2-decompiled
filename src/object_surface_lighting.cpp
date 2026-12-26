@@ -1681,6 +1681,7 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sam
 						vector3f_scale(&transfer_direction, scale, &transfer_direction);
 					}
 					// Blend the unit directions by luminance, then restore the greater of their original lengths.
+					// Scaling through vector3f_scale matches the original's code.
 					vector3f *out = &sample->direction;
 					vector3f_scale(&mesh_direction, mesh_weight, &mesh_direction);
 					vector3f_scale(&transfer_direction, transfer_weight, &transfer_direction);

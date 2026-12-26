@@ -128,7 +128,7 @@ static inline void sound_driver_channel_flush(s_sound_stream *stream)
 }
 
 /* The flushing flag keeps the callback from submitting more data while the channel stops.
-   Keep the status read even though the result is unused. */
+   The unused status read matches the original's code. */
 static inline void sound_driver_channel_halt(s_sound_stream *stream)
 {
 	DWORD status;

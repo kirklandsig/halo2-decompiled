@@ -194,7 +194,7 @@ void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 // @retail 0x1b0020
 void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
 {
-	// Elapsed time and the forced retreat timer advance even while the unit is speaking.
+	// Keep the pool reads here so the compiler preserves the order of the timer updates.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 	++((s_retreat_slot_state *)slot)->route.elapsed_ticks;
 	if (((s_retreat_slot_state *)slot)->route.forced_retreat_ticks > 0)

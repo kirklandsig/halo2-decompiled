@@ -1236,7 +1236,8 @@ long __stdcall actor_create(long definition_index)
 			actor->location_record_owner_index = NONE;
 			actor->location_record_update_count = NONE;
 
-			// Keep a separate base for the history walk. The first insertion advances the index to zero.
+			// Keep a separate base for the history walk to preserve register allocation.
+			// The first insertion advances the index to zero.
 			s_actor_view *actor_view = (s_actor_view *)(pool->data + actor_offset);
 			actor_view->position_history_index = k_firing_position_history_count - 1;
 			long remaining = k_firing_position_history_count;
@@ -1267,7 +1268,7 @@ long __stdcall actor_create(long definition_index)
 			// Start with an empty stack so the root can choose its first child.
 			memset(actor->slots, 0, sizeof(actor->slots));
 			// Empty slots use NONE for both the behavior type and its start tick.
-			// Keep the byte offset for the start tick.
+			// Keep the byte offset for the start tick; indexing the records directly changes the stack frame in this function.
 			long slot_index = 0;
 			do
 			{
@@ -1406,6 +1407,7 @@ long __stdcall actor_create(long definition_index)
 			actor->player_attention_loss_ticks = 0;
 
 			// The first general settings block in the character's parent chain decides assault eligibility.
+			// Walk the parents here so the compiler keeps the eligibility test inline.
 			dword *tag_flags = NULL;
 			byte *lookup_actor_storage = g_actors->data;
 			long tag_index = ((s_actor_view *)(lookup_actor_storage + *(long const volatile *)&actor_offset))->character_index;

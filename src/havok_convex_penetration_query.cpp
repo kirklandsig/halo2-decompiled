@@ -436,7 +436,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 					result->direction.m128_f32[other_axis] = -segment_edge.m128_f32[across_axis];
 					result->direction = havok_penetration_normalize(result->direction);
 					__m128 const magnitude = _mm_and_ps(differences[0], *(__m128 const *)g_havok_vector_absolute_value_mask);
-					// Both terms deliberately use the sum of the absolute coordinates of differences[0].
+					// Both sizes use the first difference to match the original's code.
 					// The blend approaches one half as that sum grows relative to epsilon.
 					float second_size;
 					float first_size;

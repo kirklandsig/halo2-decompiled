@@ -682,7 +682,7 @@ PRIVATE inline void sound_obstruction_hit_point(point3f const *point, vector3f c
 // Sounds in the camera's leaf keep their current values. Otherwise the blocked part of the path
 // adds to obstruction. Sounds in a different valid cluster also get occlusion and portal attenuation.
 // @retail 0x221e30
-void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, real const *cluster_gains,
+void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, real const *cluster_occlusions,
 	s_local_camera const *camera)
 {
 	if (camera->leaf_index != test->leaf_index)
@@ -739,17 +739,17 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 		if (camera->cluster_index != NONE && test->cluster_index != NONE &&
 			camera->cluster_index != test->cluster_index)
 		{
-			// Non-spatial sounds use the cluster's door gain directly. Spatial sounds get zero
+			// Non-spatial sounds use the cluster's door occlusion directly. Spatial sounds get zero
 			// occlusion without a portal and use portal attenuation only across environment paths.
 			if (test->is_non_spatial)
 			{
 				test->portal_attenuation = 0.0f;
-				test->occlusion = cluster_gains[test->cluster_index];
+				test->occlusion = cluster_occlusions[test->cluster_index];
 			}
 			else
 			{
 				real portal_result[k_portal_result_count];
-				sound_portal_get_attenuation(camera->cluster_index, cluster_gains, &camera->position,
+				sound_portal_get_attenuation(camera->cluster_index, cluster_occlusions, &camera->position,
 					&test->position, test->cluster_index, portal_result);
 				s_level_cluster const *clusters = bsp->clusters;
 				if (clusters[camera->cluster_index].environment_path_index !=
@@ -770,16 +770,16 @@ struct s_voice_position_batch
 	s_sound_voice_obstruction_test entries[k_maximum_obstruction_tests];
 };
 
-/* The door gain of each cluster for one listener. It is cleared by a member function to match the original's
-   code. */
-struct s_cluster_gain_table
+/* The door occlusion of each cluster for one listener. It is cleared by a member function to match the
+   original's code. */
+struct s_cluster_occlusion_table
 {
-	real gains[k_maximum_clusters];
+	real occlusions[k_maximum_clusters];
 
 	real *clear()
 	{
-		memset(gains, 0, sizeof(gains));
-		return gains;
+		memset(occlusions, 0, sizeof(occlusions));
+		return occlusions;
 	}
 };
 
@@ -791,8 +791,8 @@ void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voic
 	if (camera && camera->cluster_index != NONE)
 	{
 		s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
-		s_cluster_gain_table gain_table;
-		real *cluster_gains = gain_table.clear();
+		s_cluster_occlusion_table occlusion_table;
+		real *cluster_occlusions = occlusion_table.clear();
 		if (bsp->audibility_count > 0)
 		{
 			// Visit only doors that can affect this listener.
@@ -807,7 +807,7 @@ void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voic
 					long machine_index = bsp->audibility->door_machine_indices[door_index];
 					if (machine_index != NONE)
 					{
-						real door_gain = sound_portal_get_obstruction(machine_index);
+						real door_occlusion = sound_portal_get_obstruction(machine_index);
 						dword side_masks[k_door_side_count][k_maximum_clusters / k_sound_mask_bits_per_word];
 						// The compiler constructs both masks with an empty constructor. The next call fills them.
 						vector_constructor_iterator(side_masks, sizeof(side_masks[0]), k_door_side_count,
@@ -829,8 +829,8 @@ void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voic
 							if (cluster_index != camera->cluster_index &&
 								(bit_vector_test(side_masks[far_side], cluster_index)))
 							{
-								real gain = cluster_gains[cluster_index];
-								cluster_gains[cluster_index] = gain > door_gain ? gain : door_gain;
+								real occlusion = cluster_occlusions[cluster_index];
+								cluster_occlusions[cluster_index] = occlusion > door_occlusion ? occlusion : door_occlusion;
 							}
 						}
 					}
@@ -843,7 +843,7 @@ void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voic
 		for (long entry_index = 0; entry_index < count; entry_index++)
 		{
 			if (batch->entries[entry_index].listener_index == listener_index)
-				sound_voice_test_source_transmission(&batch->entries[entry_index], cluster_gains, camera);
+				sound_voice_test_source_transmission(&batch->entries[entry_index], cluster_occlusions, camera);
 		}
 	}
 }

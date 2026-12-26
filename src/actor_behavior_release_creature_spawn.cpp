@@ -42,7 +42,7 @@ static inline s_swarm *actor_creature_release_next_swarm(s_swarm_iterator *itera
 	s_swarm *entry = NULL;
 	if (g_ai_shared_state->active)
 	{
-		// The word before iterator->records holds the current swarm pointer for data_datum_iterator_next.
+		/* Written this way to match the original's code. */
 		s_swarm_iterator *const *reference = &iterator;
 		s_data_datum_iterator *records = (s_data_datum_iterator *)*reference;
 		if (data_datum_iterator_next(records))

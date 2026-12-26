@@ -67,8 +67,8 @@ void __stdcall recorded_animation_on_movement(long controller, byte *control, lo
 	*cursor += k_movement_component_count;
 }
 
-// Addresses of the individual readers. The decoder dispatches by event type through
-// g_recorded_animation_event_handlers_table, where the secondary weapon is event 23.
+// The readers by address. Written this way to match the original's code, in which they are called only
+// through a table (g_recorded_animation_event_handlers_table, where the secondary weapon is event 23).
 void *const g_recorded_animation_control_field_readers[] =
 {
 	(void *)recorded_animation_on_stance,
@@ -80,7 +80,7 @@ void *const g_recorded_animation_control_field_readers[] =
 };
 
 // Adds signed yaw and pitch deltas in thousandths of a half turn. Outside [-1000, 1000],
-// yaw moves back by just half a turn. Pitch has no such adjustment.
+// yaw moves back by just half a turn (not a full one; the original does the same). Pitch has no such adjustment.
 // @retail 0x29ed00
 void recorded_animation_add_byte_angles(const char *deltas, short *angles)
 {

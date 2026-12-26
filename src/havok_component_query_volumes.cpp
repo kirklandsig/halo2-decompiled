@@ -150,7 +150,7 @@ bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index
 	((c_contact_query_world *)g_physics_simulation_world)->add(volume);
 	c_contact_presence presence;
 	bool goes_up = step_count > 0;
-	// remaining_steps is the offset to try after the current test, in steps.
+	// remaining_steps counts the tests left after the current one, with the sign of step_count.
 	long remaining_steps = step_count - (goes_up ? 1 : -1);
 	while (goes_up ? remaining_steps >= 0 : remaining_steps <= 0)
 	{

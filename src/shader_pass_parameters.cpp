@@ -1483,7 +1483,7 @@ void shader_load_input_pixel_colors(s_render_reset_state *shader, word const *ra
 				SHADER_CHANNELS_COMPONENT(target->channels), 0, SHADER_CHANNELS_WAVE(target->channels));
 			if (target->destination & k_shader_pixel_constant_signed_flag)
 			{
-				// Both loops remap all four channels. Only the masked channels reach the constant.
+				// Both loops use this form to keep the call to pack_color4f as in the original's code.
 				long j = 0;
 				while (j < 4)
 				{

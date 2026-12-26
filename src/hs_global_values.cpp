@@ -212,8 +212,7 @@ done:
 	}
 }
 
-// The low 16 bits select the object header. Follow its object pointer to the flags.
-// Keep both offsets in bytes.
+// The typed header lookup changes the loads in the list walk. Keep both displacements in bytes.
 #define HS_OBJECT_FLAGS(index) \
 	((dword *)(*(byte **)(g_object_headers->data + ((index) & 0xffff) * (long)sizeof(s_object_header_datum) + \
 		(long)offsetof(s_object_header_datum, object)) + (long)offsetof(s_object_common_datum, object_flags)))

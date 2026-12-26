@@ -1284,7 +1284,8 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 	s_visible_geometry_entry *source = &g_material_records_storage.visible_geometry_entries[index];
 	long mode = material_stage_choose_variant(tag, stage, pass, source->tag != NONE,
 		(bool)((source->render_flags >> _visible_entry_is_first_person_bit) & 1));
-	// These stages can override the material's choice of variant for this geometry entry.
+	// These stages can override the material's choice of variant for this geometry entry. Lookups and tests
+	// repeat to match the original's code.
 	switch (stage)
 	{
 	case _render_mode_lightmap:
@@ -1682,7 +1683,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 		visible_entry_begin_draw(entry_index, mode, compound);
 		bool strip = TEST_FIELD_BIT((entry->render_flags >> _visible_entry_has_strips_bit) & 1) &&
 			!(part->low_flags & k_geometry_part_is_list_flag);
-		// Without a subpart mask at draw_context + 4, draw the whole part.
+		// The second test is of VISIBLE_ENTRY_SUBPARTS, read as a number to match the original's code.
 		bool filtered = (entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit)) &&
 			*(long *)(entry->draw_context + 4) && draw->subpart_count;
 		geometry_part_draw_triangles(filtered, strip, draw,

@@ -850,7 +850,7 @@ struct s_lookup_ray_result
 	s_bsp_trace_result hit;
 };
 
-// The contact listener has no surface of its own. It shares the empty shape's ray miss.
+// No ray hits this shape. It uses the code of c_havok_empty_shape::cast_ray to match the original's code.
 void c_shape_contact_listener::clear_hit(byte *answer, long ray, long hit)
 {
 	((c_havok_empty_shape *)this)->c_havok_empty_shape::cast_ray(answer, ray, hit);

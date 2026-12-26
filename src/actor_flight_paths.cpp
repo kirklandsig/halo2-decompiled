@@ -276,7 +276,7 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 								{
 									point3f *current_position = &flight_group->points[current_point];
 									/* Score the straight entry-to-exit distance even when the route
-									   will visit intervening points in the group. */
+									   will visit intervening points in the group. The order of both sums matches the original's code. */
 									vector3f to_point;
 									vector3f to_exit;
 									vector3d_from_points3d(start_position, current_position, &to_point);

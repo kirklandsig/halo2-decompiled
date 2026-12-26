@@ -318,7 +318,6 @@ void sound_animation_follow_time(long tag_index, long object_index, long pitch_r
 {
 	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 
-	/* This view reads the second byte of the sound tag's flags. */
 	if (!(sound->flags & _sound_definition_leaves_unit_still_flag) &&
 		TEST_FIELD_BIT(sound_class_by_index(sound->sound_class_index)->shares_object_voice))
 	{

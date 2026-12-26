@@ -640,8 +640,8 @@ void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shap
 	shape->ready = true;
 }
 
-/* In ctf_touch_return.cpp. With respect_engine set, a multiplayer start with seven or more players
-   disables lights subject to this test. */
+/* Defined in ctf_touch_return.cpp to match the original's code. With respect_engine set, a multiplayer
+   start with seven or more players disables lights subject to this test. */
 bool lights_engine_enabled(bool respect_engine);
 
 /* Tells whether a light's shape covers anything. */
@@ -1113,7 +1113,8 @@ void __stdcall light_disconnect_and_release(long light_index, bool clear_object_
 #include "slot_handler.h"
 
 // Updates a lit light's position and enters it in the clusters its sphere reaches. A light without a shadow
-// can use its object's root location if its own position lies outside the level.
+// can use its object's root location if its own position lies outside the level. The local references and
+// single-use names match the original's code.
 // @retail 0xc2d00
 void __stdcall light_connect_to_map(long light_index)
 {

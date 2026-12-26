@@ -18,7 +18,7 @@ public:
 	char unknown44[0xc0 - 0x44];
 	s_havok_transform_volume_bodies items;
 
-	void havok_transform_volume_add_body(s_havok_entering_volume_body *item, bool check);
+	void havok_transform_volume_add_body(s_havok_entering_volume_body *item, bool check_duplicates);
 };
 
 // Ignore bodies without a shape. When duplicate checking is enabled, listeners still hear about

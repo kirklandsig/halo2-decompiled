@@ -1370,6 +1370,7 @@ void __stdcall biped_late_update(long biped_object_index)
 
 								// For scenery, surface packs a 5-bit model region and an 8-bit permutation.
 								// Their collision indices form the high two bytes of the BSP key.
+								// Read the region byte before sign extension to keep the BSP key calculation in order.
 								byte *region = (byte *)model->regions +
 									(surface & k_ground_region_mask) * (long)sizeof(s_model_region_mapping);
 								long permutation = (char)((byte *)((s_model_region_mapping *)region)->permutations)
@@ -1790,7 +1791,7 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 
 				s_object_header_view *header = object_header_get(biped->melee_target_index);
 
-				// Offset a flying target's z by center.z + max(radius, height / 2) minus the attacker's eye height.
+				// Subtract center.z + max(radius, height / 2) minus the attacker's eye height from a flying target's z.
 				if (((1 << header->type) & k_object_biped_flag) &&
 					((s_biped *)object_get(biped->melee_target_index))->physics_mode == _biped_physics_flying)
 				{

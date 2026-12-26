@@ -36,7 +36,7 @@ static __forceinline void havok_world_release_queued_reference(void *pointer)
 		}
 		else
 		{
-			// Call the deleting destructor directly to avoid a second null check.
+			// Calling slot 0 skips the null check in delete to match the original's code.
 			((c_havok_queued_world_reference *)object)->destroy(1);
 		}
 	}

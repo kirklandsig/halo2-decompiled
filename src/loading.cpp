@@ -310,7 +310,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 
 		if (wait)
 		{
-			// The session watcher uses this name to report that it is waiting for a map.
+			// The simulation watcher uses this name to report that it is waiting for a map.
 			g_loading_awaited_map_name = map_name;
 
 			// Try the intro just once, even if its movie file is missing.

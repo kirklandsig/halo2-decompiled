@@ -17,7 +17,7 @@
 #include "collision_instance_markers.h"
 #include "structure_geometry.h"
 
-// The tree uses the callback's fraction to shorten the line before visiting a farther branch.
+// The tree skips candidates beyond the callback's current fraction of the line.
 class c_collision_instance_query : public c_query_callback
 {
 public:
@@ -90,7 +90,7 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
 	dword flags, dword test_flags, s_collision_test_result *result)
 {
 	bool found = false;
-	// Keep the signed byte stride in TABLE_ENTRY.
+	// Keep the signed byte stride here. Array indexing changes the code for the trace.
 	s_level_cluster *cluster = TABLE_ENTRY(s_level_cluster, g_loaded_level_section->clusters, cluster_index);
 	if (cluster->instance_tree_count > 0)
 	{

@@ -1210,7 +1210,7 @@ void __stdcall firing_position_score_squad_spacing(
 
 	if (context->has_point)
 	{
-		/* Written this way to match the original's code. */
+		/* Keep this weapon lookup out of line to match the original's code. */
 #pragma inline_depth(0)
 		s_character_weapon_settings *weapon = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
 #pragma inline_depth()

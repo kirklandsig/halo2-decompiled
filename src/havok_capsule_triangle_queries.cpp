@@ -407,8 +407,8 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 				contacts[0].point(3) = tolerance;
 				contacts[1].point(3) = tolerance;
 				contacts[2].point(3) = tolerance;
-				__m128 segment[k_capsule_endpoint_count];
-				vector_constructor_iterator(segment, sizeof(__m128), k_capsule_endpoint_count, havok_noop_constructor);
+				__m128 segment[2];
+				vector_constructor_iterator(segment, sizeof(__m128), 2, havok_noop_constructor);
 				int mask = signs[0] | signs[1];
 				int bit = 1;
 				for (int edge = 0; edge < k_triangle_edge_count; bit <<= 1, edge++)
@@ -425,6 +425,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 				return;
 			}
 			// Jump straight to one edge search for both ends. The break below skips the second pass.
+			// The jump into the loop is written this way to match the original's code.
 			outside = true;
 			goto edges;
 		}

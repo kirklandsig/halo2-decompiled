@@ -89,7 +89,7 @@ void __stdcall particle_on_sprite_draw(s_particle_datum const *particle, s_parti
 	tint.green = color->green * tint.green;
 	tint.blue = color->blue * tint.blue;
 
-	// Clamp all four components before packing. Alpha comes first in color4f. Keep the while loop.
+	// Clamp all four components before packing. Alpha comes first in color4f. A while loop, to match the original's code.
 	real *components = &tint.alpha;
 	long channel = 0;
 	while (channel < 4)

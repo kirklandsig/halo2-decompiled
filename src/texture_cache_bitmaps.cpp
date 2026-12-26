@@ -701,7 +701,7 @@ struct s_tag_iterator
 bool g_texture_cache_shared_data_loaded;
 
 /* Reads the shared pixel data of the map into physical memory and waits for it. The allocation rounds up
-   to 4096 bytes and the read to 512 bytes. Keep the empty walk over the bitmap tags. */
+   to 4096 bytes and the read to 512 bytes. The empty bitmap walk matches the original's code. */
 // @retail 0x12c640
 void texture_cache_load_shared_data(void)
 {
@@ -774,7 +774,8 @@ CHECK_LAYOUT((1 << _bitmap_is_linear_bit) == k_bitmap_linear_flag);
 CHECK_LAYOUT((1 << _bitmap_fetch_full_size_bit) == k_bitmap_fetch_full_size_flag);
 
 /* Replaces the description in the bitmap tag with a texture header pointing into the shared pixels.
-   Read the dimensions before overwriting them with their base-2 logarithms in Format. */
+   The header reuses the description's storage, writing the dimensions as base-2 logarithms in Format
+   and clearing Size to zero. */
 // @retail 0x12c820
 void texture_cache_bitmap_build_texture(s_bitmap_data *bitmap)
 {
@@ -1088,8 +1089,8 @@ void __stdcall texture_cache_level_build_texture(s_bitmap_data const *bitmap, lo
 
 // Reserves space for a level and queues a read rounded up to 512 bytes. Returns false if no space fits.
 // Awaited or urgent loads protect blocks up to two frames old, other loads up to five. Busy blocks stay
-// protected in either case. Waiting raises the initial read priority to 7 unless the load is urgent.
-// An urgent read starts at the usual priority and is raised to 7 if the caller actually waits.
+// protected in either case. Waiting without urgent sets the initial read priority to
+// k_texture_read_priority_awaited; otherwise the supplied priority is used.
 // @retail 0x12d5a0
 bool texture_cache_level_begin_load(s_bitmap_data *bitmap_data, long level, bool wait, bool urgent, long priority)
 {
@@ -1313,7 +1314,8 @@ D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flag
 	if (!(bitmap->flags & k_bitmap_is_cached_flag))
 		return bitmap->texture;
 
-	// A shared texture normally cancels the wait. The bitmap flag and the map's load countdown can override it.
+	// A shared texture cancels the wait unless k_bitmap_waits_despite_shared_texture_flag is set;
+	// an active resource wait countdown overrides wait for matching loads.
 	if (!unscaled)
 	{
 		result = texture_cache_bitmap_get_shared_texture(bitmap);

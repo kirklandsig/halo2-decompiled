@@ -191,7 +191,7 @@ enum
 #define PROJECTILE_PLACEMENT(type, base, member) (*(type const *)((base) + offsetof(s_object_placement_data, member)))
 #define PROJECTILE_CHILD_LINK(base, member) (*(long *)((byte *)(base) + offsetof(s_object_common_datum, member)))
 
-void projectile_advance_flight(long projectile_index, vector3f *displacement);
+void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity);
 
 // Outside the campaign, use the second difficulty column.
 PRIVATE inline real projectile_difficulty_scale()
@@ -1920,7 +1920,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 }
 
 void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_collision_test_result const *collision,
-	point3f *end_point, vector3f *displacement, long collision_count);
+	point3f *end_point, vector3f *bounce_velocity, long collision_count);
 
 /* An arming step of zero allows immediate detonation at the end of a tick. */
 PRIVATE inline bool projectile_armed(s_projectile const *projectile)

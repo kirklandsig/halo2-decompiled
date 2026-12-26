@@ -343,6 +343,7 @@ void ai_assault_schedule_dialogue(bool ending_assault);
 
 // Three counted casualties start an assault. A gap of more than ten seconds resets the count.
 // The AI globals tag limits the assault's duration and how long its members can lose sight of their targets.
+// Read the shared state at each use so the compiler reloads it across dialogue calls.
 // @retail 0x2959c0
 void ai_assault_update()
 {
@@ -491,6 +492,7 @@ struct s_ai_assault_flags
 };
 
 // As in actor_create, stop at the first character with general settings, even if its assault bit is clear.
+// Keep the parent walk inline here so the speaker loop reads the eligibility bit directly.
 __forceinline s_ai_assault_flags *ai_assault_get_character_flags(long actor_index)
 {
 	long index = actor_get(actor_index)->character_index;

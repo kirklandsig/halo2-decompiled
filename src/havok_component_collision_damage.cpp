@@ -295,7 +295,7 @@ void havok_component_apply_collision_damage(long component_index)
 		}
 
 		/* Damage to this object requires model damage info (called material_count below).
-		   Even the initial zero object_impulse passes the impulse test. */
+		   As in the original, even the initial zero object_impulse passes the impulse test. */
 		if ((world_impulse >= k_minimum_collision_impulse || object_impulse >= 0.0f) && !TEST_FIELD_BIT(object->body_depleted) &&
 			definition->model_tag_index != NONE &&
 			((s_model_materials_view *)g_tag_instances[definition->model_tag_index & k_datum_index_mask].bytes)->material_count > 0)

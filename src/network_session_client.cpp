@@ -347,11 +347,11 @@ void c_session_state_matchmaking::session_state_matchmaking_initialize(s_session
 	c_session_state_matchmaking *state = this;
 	session_state_initialize((s_session_state_view *)state, (s_session_owner_view *)owner,
 		_session_manager_state_matchmaking, true, false);
-	// The search starts inactive with no current results, previous results or list of seen sessions.
+	// The references keep the order in which the original clears these fields.
 	byte &search_active = state->is_search_active;
 	search_active = false;
-	long &current_results = state->search_results;
-	current_results = 0;
+	long &search_results_address = state->search_results;
+	search_results_address = 0;
 	long &previous_results_address = state->previous_results;
 	previous_results_address = 0;
 	long &seen_session_ids_address = state->seen_session_ids;

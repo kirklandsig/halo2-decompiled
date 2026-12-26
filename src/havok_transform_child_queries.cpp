@@ -76,8 +76,7 @@ CHECK_OFFSET(c_havok_transform_distance_view, child_agent, 0xc);
 CHECK_OFFSET(c_havok_transform_overlap_view, child_agent, 0xc);
 CHECK_OFFSET(c_havok_transform_filter_view, child_agent, 0xc);
 
-// Each query reloads the placement pointer after copying both centers to match the original's code. Only the
-// transform changes when the query descends to the child.
+// Each query reloads the placement pointer after copying both centers to match the original's code.
 // @retail 0x2ecc80
 void c_havok_transform_agent_view::havok_transform_agent_collect_contacts(s_havok_transform_query_side const *description, long b, long input, long hits)
 {

@@ -87,7 +87,7 @@ void c_game_engine_markers::update_player(long player_index)
 			player_index, _player_bonus_camouflage) && !game_is_distributed_client())
 		player_weaken_camouflage(player_index);
 
-	// e[slot] holds charge in ticks. NONE starts the next arming attempt at zero on its first tick.
+	// charge_ticks[slot] holds charge in ticks. NONE starts the next arming attempt at zero on its first tick.
 	if (g_current_game->engine_index == _match_engine_assault &&
 		!(g_ctf_objective_table->flags[slot] & k_ctf_slot_fully_charged_flag))
 	{
@@ -122,7 +122,7 @@ void c_game_engine_markers::update_player(long player_index)
 		return;
 	}
 
-	// Scoring or planting requires the carrier to be within one unit of a goal goal_marker_index.
+	// Scoring or planting requires the carrier to be within one unit of a goal marker.
 	// The arming zone above uses the larger bounds computed for each goal.
 	object_get_world_position(player->unit_index, &position);
 	s_ctf_goal_query point = { &position };

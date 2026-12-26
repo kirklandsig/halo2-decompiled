@@ -190,8 +190,8 @@ void shadow_compare_states_begin(void)
 // @retail 0x49740
 void shadow_compare_states_end(void)
 {
-	// Here 0x200 turns off shadow comparison. It happens to equal the map width.
-	g_render_state_cache[D3DRS_SHADOWFUNC] = k_shadow_map_size;
+	// 0x200 turns off shadow comparison.
+	g_render_state_cache[D3DRS_SHADOWFUNC] = 0x200;
 	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x200);
 	g_render_state_cache[_render_state_depth_clip_control] = 0;
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);

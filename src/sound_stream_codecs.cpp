@@ -633,7 +633,7 @@ public:
 	s_sound_effect_buffers *m_buffers;
 };
 
-/* Inline form of sound_mixbins_add. The caller must leave room for the new pair. */
+/* The same as sound_mixbins_add, expanded in place to match the original's code. */
 __forceinline void sound_stream_append_mixbin(s_mixbin_settings *settings, long mixbin, s_decibels decibels)
 {
 	settings->pairs[settings->mixbins.dwMixBinCount].dwMixBin = mixbin;

@@ -66,8 +66,7 @@ long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *
 		deleted_creature_count += swarm->creature_count;
 		if (swarm_actor_index != NONE)
 		{
-			// Read the actor again and save its links before removing it.
-			// Save both indices before removing the actor, which unlinks its unit or swarm.
+			// Read the actor again and save both indices before removing it, which unlinks its unit or swarm.
 			s_actor_view *swarm_actor = actor_get(swarm_actor_index);
 			long own_unit_index = swarm_actor->unit_index;
 			long actor_swarm_handle = swarm_actor->swarm_index;

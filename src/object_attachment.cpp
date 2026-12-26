@@ -95,9 +95,7 @@ enum
 	k_simulation_rest_changed = 0x400,
 	k_object_deletion_callback_count = 8,
 	k_melee_damage_object_count = 2,
-	_object_bsp_policy_allow_transitions = 0,
-	k_attachment_first_node = 0,
-	k_motion_first_rigid_body = 0
+	_object_bsp_policy_allow_transitions = 0
 };
 
 #define k_cleanup_range_scale 1.2f
@@ -430,6 +428,7 @@ bool object_root_is_in_clusters(long object_index)
 // @retail 0xb9c60
 void object_hide_or_show(long object_index, bool hide)
 {
+	// Keep the flag addressable across the light and cluster calls.
 	bool const *hide_reference = &hide;
 	s_attachment_object_view *object = OBJECT_GET(object_index);
 	if (*hide_reference)
@@ -1308,7 +1307,7 @@ done:
 
 /* Creates the scenario object that a name refers to and returns its index, or NONE when the name has no
    placement or its object exists already. With force, an existing object first loses the name and gets a new
-   identifier, so that a second one can be made. Keep the two reads of the type definition. */
+   identifier, so that a second one can be made. The definition is read twice to match the original's code. */
 // @retail 0xbb670
 long __stdcall object_create_by_scenario_name(short name_index, bool force)
 {
@@ -1411,7 +1410,7 @@ void __stdcall object_copy_physics_motion(long object_index)
 		else
 			component->flags &= ~k_component_normalize_axes;
 
-		// A point-tracked or immovable object contributes no velocity here.
+		// A point-tracked or immovable component keeps its pose and zeroes its velocities.
 		if (component->rigid_bodies.size > 0)
 		{
 			if (!TEST_FIELD_BIT(component->is_point_tracked) && havok_component_main_rigid_body_movable(component))
@@ -1486,8 +1485,9 @@ PRIVATE __forceinline void object_attachment_point(transform4x3f const *matrix, 
 	result->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
 }
 
-// Attaches an object to a node of a parent, keeping its place in the world. It does nothing if the object has
-// a parent already, is held by another unit, or would become its own ancestor.
+// Attaches an object to a node of a parent, keeping its world pose while moving its updates and cluster links
+// to the root. It does nothing if the object has a parent or sibling link, is held by another unit, or would
+// become its own ancestor.
 // @retail 0xb93b0
 void __stdcall object_link_to_parent_node(long parent_index, long child_index, short node)
 {

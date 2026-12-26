@@ -204,8 +204,8 @@ dword sound_effect_get_dsp_mask(long string_handle, long speaker)
 
 s_voice_effects *g_sound_effects_image;
 
-// Restores all four speaker effects and clears both frames' use masks.
-// The image must already exist. The NULL check guards only the mask clears.
+// Puts the saved settings back into the four speaker effects and marks none of them as in use. The
+// original tests the image for NULL only after it has used it.
 // @retail 0x191270
 void sound_effects_restore_defaults(void)
 {

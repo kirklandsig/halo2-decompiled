@@ -121,7 +121,7 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 	joint_state *joint = (joint_state *)joint_state_get(state->joint_index);
 	short pending_invitees = 0;
 	s_actor_view *actor = actor_get(actor_index);
-
+	/* Written this way to match the original's code. */
 	bool waiting = false;
 
 	// Without a tracking record, only the target's visual detection level can rule it out here.

@@ -42,7 +42,7 @@
 #include "settings_menu_rows.h"
 #include "layout_checks.h"
 
-// Voice mail checks only these three fields in the 16-byte WAVE header.
+// Voice mail checks only riff, wave and format in the 16-byte WAVE header.
 struct s_voice_wave_header
 {
 	long riff;
@@ -1048,7 +1048,7 @@ void voice_reset_talkers(void)
 	memset(g_voice_globals.player_voice_flags, 0, sizeof(g_voice_globals.player_voice_flags));
 }
 
-// Tells if the user of a controller can talk: a headset is plugged in, voice is not off and the online
+// Tells if the user of a controller can talk: a headset is plugged in, voice is not off and any online
 // account allows it.
 // @retail 0x536b0
 bool voice_port_can_talk(long port)

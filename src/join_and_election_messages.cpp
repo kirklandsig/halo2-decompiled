@@ -10,8 +10,8 @@
 #include <string.h>
 #include <xtl.h>
 
-/* These messages carry only the session ID. In the original, messages carrying just a session ID share the code of
-   leave_session_encode. */
+/* In the original, messages carrying just a session ID share the code of leave_session_encode.
+   Their decoders share the code of leave_session_decode or session_disband_decode. */
 #define SESSION_ID_ENCODE(name) \
 	void __stdcall name##_encode(s_bitstream *stream, long size, s_session_id const *message) \
 	{ \

@@ -277,7 +277,7 @@ void cluster_predict_visible_resources(long cluster_index)
 
 // Request everything except bitmaps for cluster_index and for unseen neighbors of seen clusters that
 // cluster_index can potentially see. After a request, j continues in the neighbor's portal list,
-// but the test for which side of a portal to take still uses the seen cluster i.
+// but the test for which side of a portal to take still uses the seen cluster i, as the original does.
 // @retail 0x3f500
 void cluster_predict_adjacent_resources(long cluster_index)
 {
@@ -974,7 +974,7 @@ struct s_model_permutations
 #include "object_render_cache.h"
 
 /* Builds the matrix set for the selected sections, reserving extra_bytes after it.
-   Returns the render memory handle or NONE. */
+   Returns the render memory handle or NONE. The calling convention matches the original's code. */
 // @retail 0x3e380 standard
 long s_model_permutations::build_node_matrices(long model_index, byte lod, transform4x3f const *nodes, long *node_count, long extra_bytes)
 {
@@ -1156,7 +1156,8 @@ void object_render_batch_prepare(bool ignores_first_person, long query_mode, lon
 			{
 				if (batch->shader_inputs[slot] && !batch->uses_first_person_models && !fallback && !level_changed)
 				{
-					// Same layout as u_view_stamp in view_stamp_get. The high two bits identify the player view.
+					// The stamp of view_stamp_get, put together by hand to match the original's code.
+					// The high two bits identify the player view.
 					batch->shader_inputs[slot]->node_matrices_stamp.value =
 						(g_render_frame_number & 0x3fffffff) | ((dword)g_render_cache_view_index << 30);
 					batch->shader_inputs[slot]->node_matrices_index = batch->matrix_sets[slot];

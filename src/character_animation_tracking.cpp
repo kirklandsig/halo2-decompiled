@@ -122,6 +122,7 @@ void character_physics_end_animation_tracking(long object_index, s_tracked_point
 	{
 		local_rigid_body_linear_velocity_get(k_character_root_rigid_body_index, component, &linear_velocity);
 
+		// The compiler keeps these copies separate from the volatile direction reads.
 		real linear_i = linear_velocity.i;
 		real linear_j = linear_velocity.j;
 		real linear_k = linear_velocity.k;
@@ -248,6 +249,7 @@ void character_physics_track_animation_motion(s_tracked_point *tracked,
 	real correction_threshold;
 
 	// Check against the previous animation before recording this tick's animation below.
+	// Taking the address keeps the tracking pointer on the stack for the alignment check.
 	s_tracked_point *const *tracked_reference = &tracked;
 	character_physics_check_animation_alignment(*tracked_reference, state, output);
 

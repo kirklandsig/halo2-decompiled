@@ -254,7 +254,7 @@ PRIVATE __forceinline s_qos_handle *search_qos_handle(long handle)
 // @retail 0xb3200
 void online_search_update(void)
 {
-	// Copy the results into the browser slots before reusing this buffer for the probe targets.
+	// The sessions found give their space to the list of machines to probe, as in the original.
 	union
 	{
 		s_online_match_session_info results[k_qos_maximum_targets];

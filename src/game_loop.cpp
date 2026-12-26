@@ -132,6 +132,7 @@ void game_loop_run_ticks(long tick_count, real *elapsed_seconds)
 }
 
 // Each stride starts at facing_yaw, four bytes past the start of a player action.
+// The compiler walks the facing angles differently from the start of the action.
 struct s_game_input_view
 {
 	byte unknown00[8];
@@ -529,7 +530,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 	}
 	else
 	{
-		// Use the first occupied local slot for the menu camera. Keep the explicit search.
+		// Use the first occupied local slot for the menu camera. local_player_next_inline(NONE) finds the same one, but compiles differently here.
 		long local_index = NONE;
 		for (long i = 0; i < 4; i++)
 		{

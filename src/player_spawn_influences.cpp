@@ -219,8 +219,8 @@ void spawn_influences_initialize()
 	// Byte addressing keeps the two height loads separate and in this order.
 	globals->lower_height = *(real *)((byte *)definition + offsetof(s_spawn_defaults, lower_height));
 	globals->upper_height = *(real *)((byte *)definition + offsetof(s_spawn_defaults, upper_height));
-	// Copy six types at a time, dropping the extra 0x10 bytes of each tag entry.
-	// The source cursor points at the first outer radius of each batch.
+	// The compiler walks six entries at once, dropping the extra 0x10 bytes of each tag entry,
+	// with the source based at the outer radius.
 	byte *source = (byte *)&definition->types[0].values.outer_radius;
 	for (long offset = k_batch_start; offset < k_batch_end; offset += k_batch_bytes)
 	{
@@ -398,7 +398,7 @@ real spawn_point_score(point3f const *point, long player_index, bool determinist
 	s_spawn_influence_list *list, dword *seed)
 {
 	// player_choose_spawn_location already used the player index to seed the deterministic draws.
-	// Keep the address of the unused argument.
+	// Taking the address keeps the unused player index on the stack.
 	long *player_index_reference = &player_index;
 	point3f position = *point;
 	real weight = spawn_influences_get_weight(list, &position);

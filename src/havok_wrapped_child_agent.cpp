@@ -6,8 +6,8 @@
 #include "havok_wrapper_agents.h"
 #include "havok_wrapped_child_agent.h"
 
-// Agent creation sets the parent before the placement to match the original's code. Agent creation stores the parent
-// before the placement, while the query body constructor stores them in the opposite order.
+// Agent creation sets the parent before the placement to match the original's code,
+// while the query body constructor stores them in the opposite order.
 struct s_havok_wrapped_child_side : s_havok_child_query_body
 {
 	s_havok_wrapped_child_side(s_havok_child_query_body const *p, void const *where, s_havok_child_shape_wrapper const *wrapper)

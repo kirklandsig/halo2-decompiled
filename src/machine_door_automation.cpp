@@ -8,7 +8,7 @@
 #include "object_queries.h"
 #include "simulation_entity_create.h"
 
-#define k_machine_disable_automatic_opening_flag 1
+#define k_machine_not_automatic_flag 1
 #define k_machine_disable_automatic_closing_flag 2
 
 struct s_machine_flags_view
@@ -26,9 +26,9 @@ void machine_door_set_automatic_opening(long device_index, bool enabled)
 	if (machine)
 	{
 		if (!enabled)
-			machine->flags |= k_machine_disable_automatic_opening_flag;
+			machine->flags |= k_machine_not_automatic_flag;
 		else
-			machine->flags &= ~k_machine_disable_automatic_opening_flag;
+			machine->flags &= ~k_machine_not_automatic_flag;
 		object_wake_with_parents(device_index);
 	}
 }

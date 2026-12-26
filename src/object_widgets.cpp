@@ -53,7 +53,7 @@ CHECK_OFFSET(s_object_definition, widgets, 0x9c);
 
 #define WIDGET_GET(index) TABLE_ENTRY(s_widget, g_object_widgets->data, ((index) & 0xffff))
 
-/* for the functions that a cloth does not need */
+// Cloth needs neither a catch-up step nor a direct draw call.
 static void __stdcall widget_null_callback(long, long)
 {
 }
@@ -110,7 +110,7 @@ s_widget_type g_object_widget_type_table[k_object_widget_type_count] =
 	}
 };
 
-/* Finds the widget type with a tag group, or NONE. */
+// A definition can ask for a tag group that has no widget type.
 PRIVATE short widget_type_find(long group_tag)
 {
 	short i;

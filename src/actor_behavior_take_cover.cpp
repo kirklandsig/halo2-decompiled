@@ -1051,7 +1051,8 @@ done:
 }
 
 // Once the object markers have been projected, the search can overwrite their types
-// with the winning candidate. The markers themselves are still needed for the pose.
+// with the winning candidate; they share a union to match the original's stack.
+// The markers themselves are still needed for the pose.
 union s_cover_search_workspace
 {
 	short marker_types[k_cover_marker_capacity];

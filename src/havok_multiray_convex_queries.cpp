@@ -70,7 +70,7 @@ struct s_havok_multiray_query_cast_output
 	float fraction;
 };
 
-// The return value reports whether the ray hit. The output record supplies the fraction and normal.
+// The cast returns the hit flag through a hidden result pointer.
 class c_havok_multiray_query_ray_hit
 {
 public:

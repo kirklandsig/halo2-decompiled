@@ -446,7 +446,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
         // When building a list, keep shape trees (0x13) only if the first body is fixed or keyframed.
         bool preserve_wrapper = motion_kinds[first_index] == _havok_motion_fixed || motion_kinds[first_index] == _havok_motion_keyframed;
         c_havok_reference_counted *result;
-        long bodies_with_impact_flag_disabled;
+        long bodies_without_impacts;
         if (count == 1)
         {
             s_physics_rigid_body *first = (s_physics_rigid_body *)((byte *)owner->model->rigid_bodies + first_index * 0x90);
@@ -454,7 +454,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
             *center = first->center;
             *inertia = first->inertia;
             *highest_level = first->level;
-            bodies_with_impact_flag_disabled = ((dword)((byte *)first)[0x18] >> 2) & 1;
+            bodies_without_impacts = ((dword)((byte *)first)[0x18] >> 2) & 1;
             result = (c_havok_reference_counted *)first->shape;
             result->reference_count++;
             if (first->phantom_flags & 1)
@@ -490,7 +490,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
             physics_mass_identity(&array.data[0].transform);
             physics_mass_copy(first, &array, 0);
             *highest_level = first->level;
-            bodies_with_impact_flag_disabled = ((dword)((byte *)first)[0x18] >> 2) & 1;
+            bodies_without_impacts = ((dword)((byte *)first)[0x18] >> 2) & 1;
             for (long i = 1; i < *body_count; i++)
             {
                 s_physics_rigid_body *body = (s_physics_rigid_body *)((byte *)owner->model->rigid_bodies + body_indices[i] * 0x90);
@@ -531,7 +531,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
                 physics_mass_copy(body, &array, i);
                 long value = body->level;
                 *highest_level = *highest_level > value ? *highest_level : value;
-                bodies_with_impact_flag_disabled += ((dword)((byte *)body)[0x18] >> 2) & 1;
+                bodies_without_impacts += ((dword)((byte *)body)[0x18] >> 2) & 1;
             }
 
             // A nonpositive total mass leaves the zeroed aggregate unchanged.
@@ -551,7 +551,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
                     array.data, (array.capacity & 0x7fffffff) * 0x90, 0x12);
         }
         // The group can record impacts if any body lacks flag 4.
-        *can_record_impacts = bodies_with_impact_flag_disabled != *body_count;
+        *can_record_impacts = bodies_without_impacts != *body_count;
         return result;
     }
     return NULL;

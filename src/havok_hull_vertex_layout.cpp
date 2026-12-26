@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Hull and box queries return a vertex count, a validity flag and a stride in bytes.
-// The count occupies the word called data in the hull and kind in the box descriptor.
+// The hull passes its point count through the data field, which shares storage with point_count.
 // Each unpacked vertex occupies 16 bytes.
 
 #include "allocated_primitive_shapes.h"

@@ -27,8 +27,8 @@ enum
 #define k_lipsync_default_attack 0.95f
 #define k_frames_per_blend_channel 2.0f
 
-// layer_start is the start of periodic_layer in s_unit_animation_control.
-// Keep its address separate from the reads of periodic_animation.index and sound_tag_index.
+// layer_start is periodic_layer in s_unit_animation_control. Keep it separate from the index and tag reads:
+// taking the address of the whole member moves the address calculation across the scripted animation test.
 struct s_sound_animation_view
 {
 	byte unknown00[0x30];
@@ -69,7 +69,7 @@ void unit_animation_apply_sound_curves(long object_index, long sound_tag_index, 
 	}
 }
 
-// This view starts at periodic_layer.frames. The twelve signed blend weights follow the twelve frame numbers.
+// The pose reader uses plain char for both arrays. Keep its pointer into the middle of the layer (periodic_layer.frames).
 struct s_sound_animation_sample_tables
 {
 	char frames[k_lipsync_sample_count];

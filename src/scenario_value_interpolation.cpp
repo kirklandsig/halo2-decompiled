@@ -98,56 +98,56 @@ __forceinline real interpolator_sample(s_interpolator_state *state, real fractio
 // The next three samplers reuse the input slot for the sample before tag evaluation.
 // Keep those copies for the original compiler.
 // @retail 0x135530
-real interpolator_value_at_fraction(long name, real value, bool evaluate)
+real interpolator_value_at_fraction(long name, real fraction, bool evaluate)
 {
 	long index = NONE;
 	s_interpolator_state *state = interpolator_get(name, &index);
 	real result = 0.0f;
 	if (state)
 	{
-		result = interpolator_sample(state, value);
-		value = result;
+		result = interpolator_sample(state, fraction);
+		fraction = result;
 		if (evaluate)
-			result = interpolator_evaluate(index, value);
+			result = interpolator_evaluate(index, fraction);
 	}
 	return result;
 }
 
 /* The sample time is absolute game time in seconds. */
 // @retail 0x1355b0
-real interpolator_value_at_time(long name, real value, bool evaluate)
+real interpolator_value_at_time(long name, real time, bool evaluate)
 {
 	long index = NONE;
 	s_interpolator_state *state = interpolator_get(name, &index);
 	real result = 0.0f;
 	if (state && state->end_time > state->start_time)
 	{
-		value = 0.0f > (value - state->start_time) / (state->end_time - state->start_time) ?
-			0.0f : (value - state->start_time) / (state->end_time - state->start_time);
-		result = interpolator_sample(state, value);
-		value = result;
+		time = 0.0f > (time - state->start_time) / (state->end_time - state->start_time) ?
+			0.0f : (time - state->start_time) / (state->end_time - state->start_time);
+		result = interpolator_sample(state, time);
+		time = result;
 		if (evaluate)
-			result = interpolator_evaluate(index, value);
+			result = interpolator_evaluate(index, time);
 	}
 	return result;
 }
 
 /* The offset is in seconds from the last update, even while the ramp is stopped. */
 // @retail 0x135680
-real interpolator_value_after(long name, real value, bool evaluate)
+real interpolator_value_after(long name, real seconds, bool evaluate)
 {
 	long index = NONE;
 	s_interpolator_state *state = interpolator_get(name, &index);
 	real result = 0.0f;
 	if (state && state->end_time > state->start_time)
 	{
-		value += state->current_time;
-		value = 0.0f > (value - state->start_time) / (state->end_time - state->start_time) ?
-			0.0f : (value - state->start_time) / (state->end_time - state->start_time);
-		result = interpolator_sample(state, value);
-		value = result;
+		seconds += state->current_time;
+		seconds = 0.0f > (seconds - state->start_time) / (state->end_time - state->start_time) ?
+			0.0f : (seconds - state->start_time) / (state->end_time - state->start_time);
+		result = interpolator_sample(state, seconds);
+		seconds = result;
 		if (evaluate)
-			result = interpolator_evaluate(index, value);
+			result = interpolator_evaluate(index, seconds);
 	}
 	return result;
 }

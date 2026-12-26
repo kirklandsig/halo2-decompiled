@@ -617,7 +617,8 @@ CHECK_SIZE(s_object_allocation_header, 0xc);
 CHECK_OFFSET(s_object_allocation_header, size, 6);
 CHECK_OFFSET(s_object_allocation_header, object, 8);
 
-// Keep this inline lookup through the header. A reallocation can move the object.
+// Keep this lookup inline. Expanding it at the two block writes and at release changes the generated code.
+// A reallocation can move the object.
 inline s_object_common_datum *object_get_common_datum(long object_index)
 {
 	return OBJECT_DATUM_AT(object_index);

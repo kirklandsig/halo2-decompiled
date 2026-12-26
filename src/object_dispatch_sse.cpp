@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Calls the object's types base first for creation, updates, removal, queries and network entities.
    Missing callbacks are skipped. Queries stop at the first answer. Keep the separate index and
-   entry pointer in the loops that use both. See also object_dispatch.cpp and object_type_linking.cpp. */
+   entry pointer in the loops that use both to match the original's code. See also object_dispatch.cpp
+   and object_type_linking.cpp. */
 
 #include "object_dispatch.h"
 #include "object_dispatch_sse.h"

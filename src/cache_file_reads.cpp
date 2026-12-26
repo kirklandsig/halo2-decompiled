@@ -165,7 +165,7 @@ void cache_files_open_slots(void)
 			_async_file_flag_no_buffering, _async_category_map_slots, k_async_priority_waited_for, handle, &done);
 		cache_wait_for_completion(&done);
 
-		/* A slot can be ready for another copy even when it holds no map_valid map. */
+		/* A slot can be ready for another copy even when it holds no valid map. */
 		bool map_valid = false;
 		bool keep_open = false;
 		if (handle->handle != INVALID_HANDLE_VALUE)

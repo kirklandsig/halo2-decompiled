@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Multiplayer event messages and sounds. An event can identify a player and a team on either side of it.
-   For a team change, for instance, the cause team is the new team and the effect team is the old one.
-   The multiplayer globals supply responses by event type, subtype and audience. Each local player gets
-   the first matching response for their part in the event. */
+/* The messages and sounds with which a multiplayer game answers its events. An event names a cause (a player
+   and a team) and an effect (a player and a team). Each player gets the response that the multiplayer globals
+   have for the event's type and subtype and for the player's part in it: the cause, a teammate of the cause,
+   the one affected, a teammate of that one, or anyone else. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -628,8 +628,8 @@ void s_event_name_buffer::game_engine_event_player_name(long player_index)
 	text[k_event_text_limit] = 0;
 }
 
-/* NONE selects the ninth team name, for no team. It is inline to match the original's code, which has a copy of it in
-   game_engine_scoreboard_build. The scoreboard uses it too. */
+/* Fills the buffer with a team's name; NONE gives the ninth name, for no team. It is inline to match the
+   original's code, which has a copy of it in game_engine_scoreboard_build. */
 // @retail 0x19eae0
 inline void s_event_name_buffer::game_engine_event_team_name(long team)
 {

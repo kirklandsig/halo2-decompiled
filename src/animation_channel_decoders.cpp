@@ -203,9 +203,9 @@ void animation_codec_quantized_rotation_sample()
 	QUANTIZED_ROTATION_LOAD(source, result);
 }
 
-/* The frame numbers are bytes. Find the last rotation key at or before the requested frame, then
-   weight each key by the distance in frames to the other key, including the frame fraction.
-   Normalizing the rotation removes the common scale. The last key holds its value. */
+/* Byte keyframe codecs: finds the last rotation key of the node at or before the frame and blends it toward
+   the next key by the exact frame, fraction included. The two weights need not add up to 1, since the result
+   is normalized. After the last key the rotation stays. */
 // @retail 0x28c9e0
 void animation_codec_byte_keyframe_rotation_interpolate()
 {

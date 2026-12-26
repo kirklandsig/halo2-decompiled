@@ -33,7 +33,7 @@ public:
 };
 
 // The original calls the constructor for each BSP out of line.
-__declspec(noinline) void collision_bsp_construct_shapes(long shape_storage, void *block);
+__declspec(noinline) void collision_bsp_construct_shapes(long shape_storage, void *collision_bsp);
 
 // The tag supplies the tree code and space to construct all three shapes in place.
 struct s_bsp_shape_storage

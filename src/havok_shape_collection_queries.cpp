@@ -14,9 +14,8 @@ struct s_havok_collection_ray_body
 	s_havok_collection_ray_body const *parent;
 };
 
-// An empty collection has both corners at the origin. The first child sets the initial box and is queried again in
-// the merge loop to match the original's code. Its box initializes the result and is also the first box merged into
-// it.
+// An empty collection has both corners at the origin. The first child sets the initial box
+// and is queried again in the merge loop to match the original's code.
 // @retail 0x2fbcc0
 void c_havok_shape_collection::get_bounds(__m128 const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 {

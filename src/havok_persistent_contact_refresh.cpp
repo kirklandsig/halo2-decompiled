@@ -27,8 +27,6 @@ void c_havok_contact_constraint_manager::processed(s_havok_contact_entity_body c
 		point.position = entry->point.position;
 		point.normal = entry->point.normal;
 	}
-
-	// Refresh the solver on every call. Only the notifications wait for the countdown.
 	if (--remaining_update_count == 0)
 	{
 		s_havok_contact_entity *entity_a = first->entity;
@@ -39,7 +37,6 @@ void c_havok_contact_constraint_manager::processed(s_havok_contact_entity_body c
 		remaining_update_count = delay + 1;
 		s_havok_contact_event_header event;
 		s_havok_contact_processed_payload payload = {this, first, second, collision_output};
-		// The event starts with four pointers. The middle copy takes both bodies together.
 		memcpy(event.contact_payload,&payload.manager,4);
 		memcpy(event.contact_payload+4,&payload.a,8);
 		memcpy(event.contact_payload+12,&payload.input,4);

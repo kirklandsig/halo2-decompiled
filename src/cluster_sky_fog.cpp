@@ -174,6 +174,7 @@ CHECK_SIZE(s_fog_base_layer, 0x18);
 CHECK_OFFSET(s_fog_direction_tag, first_count, 0x48);
 CHECK_OFFSET(s_fog_direction_tag, directions, 0x7c);
 
+// Keep the angle pair together for the original compiler.
 __forceinline void fog_direction_from_angles(vector3f *out, s_fog_angles const *angles)
 {
 #if GAME_BUILD

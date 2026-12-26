@@ -197,7 +197,7 @@ long record_pool_allocate(s_record_pool *pool)
 			pool->high_water_index = slot_index + 1;
 		}
 
-		// The new salt distinguishes this occupant from the previous one at the same slot.
+		// Keep the salt assignment here so allocation needs no call to record_pool_clear_new_record.
 		memset(datum, 0, pool->size);
 		((s_record_pool_slot *)datum)->salt_bits = pool->next_salt;
 		pool->next_salt++;

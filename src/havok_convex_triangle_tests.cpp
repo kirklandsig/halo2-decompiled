@@ -114,7 +114,7 @@ public:
 	};
 
 	int havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient);
-	int havok_convex_reduce_segment_triangle(s_havok_search_segment *segment, s_havok_triangle_with_sources *triangle, int *segment_count, int *facet_total, s_havok_triangle_plane_priority own_plane, long segment_side);
+	int havok_convex_reduce_segment_triangle(s_havok_search_segment *segment, s_havok_triangle_with_sources *triangle, int *endpoint_count, int *triangle_corner_count, s_havok_triangle_plane_priority own_plane, long segment_side);
 };
 
 // Bits 0, 1 and 2 test the edges opposite corners 0, 1 and 2. A mask of 7 means the point projects
@@ -263,7 +263,8 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 	}
 	float const *old_dot = old_dots.m128_f32;
 #ifdef GAME_BUILD
-	// The PC build must keep the differences and products in double precision through the comparison.
+	// The PC build uses double precision to avoid rounding the products to floats before comparison
+	// and match the console's floating-point comparison.
 	typedef double kept;
 #else
 	typedef float kept;

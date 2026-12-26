@@ -19,7 +19,7 @@ void __cdecl havok_child_transform_free(void *block)
 	g_havok_memory_allocator->release_block((long)block, sizeof(c_child_transform), _havok_memory_tag_shape);
 }
 
-// The sweep and variable-sized shapes store their allocation size in bytes after the virtual table pointer.
+// Each allocation stores its size in bytes after its virtual table pointer.
 struct s_havok_allocation_header
 {
 	long field_0;

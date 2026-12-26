@@ -770,7 +770,7 @@ PRIVATE bool font_cache_character_allocate_pixels(long datum_index, bool wait)
 // @retail 0x141450
 PRIVATE byte *font_cache_pixels_get_buffer(long pixels_index)
 {
-	// The block offset counts pages from the start of the compressed pixel buffer.
+	// The block offset counts pages from the start of the compressed pixel buffer. Written this way to match the original's code.
 	return *(byte *const *)&g_font_cache_pixel_buffer +
 		(PHYSICAL_BLOCK(pixels_index)->offset << g_font_cache_pixel_allocator->page_shift);
 }

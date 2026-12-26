@@ -299,7 +299,7 @@ bool collision_trace_sphere(
 			real discriminant = direction_dot_to_center * direction_dot_to_center - direction_length_squared * quadratic_c;
 			if (discriminant >= 0.f)
 			{
-				/* Test the nearer intersection against the segment end before dividing to get its fraction. */
+				/* The order of the comparison and division matches the original's code. */
 				real root = direction_dot_to_center - sqrt(discriminant);
 				if (direction_length_squared >= root)
 				{
@@ -645,8 +645,8 @@ long particle_definition_can_interpolate(s_effect_particle_system_definition con
 	return definition->spreads_births;
 }
 
-/* Bit 9 of the flags at offset 0xc. particle_system_advance_tree copies the previous step's
-   has_current_emission here before clearing it. */
+/* The flags of a particle system on their own, to match the original's code. Bit 9 at offset 0xc:
+   particle_system_advance_tree copies the previous step's has_current_emission here before clearing it. */
 struct s_particle_system_flags_view
 {
 	byte unknown00[0xc];

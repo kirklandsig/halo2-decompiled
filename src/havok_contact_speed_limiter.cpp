@@ -249,7 +249,7 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 		}
 	}
 
-	// The second_root test sees any change to the first_root body's velocity. Both use the event's closing speed.
+	// The second test sees any change to the first body's velocity. Both use the event's closing speed.
 	if (contact->second->shape->slot_5() == _havok_shape_kind_swept)
 	{
 		hkEntity *entity = second_root->entity;

@@ -748,7 +748,8 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 				vector3f delta = { target.x - origin.x, target.y - origin.y, target.z - origin.z };
 				vector3f cross;
 				vector3f relative;
-				/* Project the vector from the player's head to the damage source onto right, forward and up. */
+				/* Project the vector from the player's head to the damage source onto right, forward and up.
+				   The cross and dot products are written this way to match the original's code. */
 				cross.i = axes->forward.j * axes->up.k - axes->forward.k * axes->up.j;
 				cross.j = axes->forward.k * axes->up.i - axes->up.k * axes->forward.i;
 				cross.k = (axes->forward.i * axes->up.j) - (forward->j * axes->up.i);
@@ -756,7 +757,8 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 				relative.j = forward->k * delta.k + forward->j * delta.j;
 				relative.j += forward->i * delta.i;
 				relative.k = up->k * delta.k + up->j * delta.j + up->i * delta.i;
-				/* Save the full displacement in side, up, forward order before normalizing it for the indicators. */
+				/* Save the full displacement in side, up, forward order before normalizing it for the indicators.
+				   The addresses are written out to match the original's code. */
 				*(real *)((byte *)slot + offsetof(s_player_camera_effects, damage_direction_side)) = relative.i;
 				*(real *)((byte *)slot + offsetof(s_player_camera_effects, damage_direction_up)) = relative.k;
 				*(real *)((byte *)slot + offsetof(s_player_camera_effects, damage_direction_forward)) = relative.j;

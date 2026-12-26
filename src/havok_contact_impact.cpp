@@ -29,7 +29,7 @@ static __forceinline void havok_entity_property_out(hkEntity const *entity, dwor
 }
 
 /* Looks up the moving entity's body index and the opposing entity's component index.
-   Keep the body lookup even though its result goes unused. */
+   Nothing reads the body index. Written this way to match the original's code. */
 struct s_contact_entity_lookup
 {
 	long *moving_body_index;
@@ -116,12 +116,12 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
 	// glances off a surface. Pairs without a surface pass the face-on test.
 	if (current && !current->ragdoll_mode)
 	{
-		real clamped_approach = closing_speed;
-		if (clamped_approach > speed)
+		real clamped_closing_speed = closing_speed;
+		if (clamped_closing_speed > speed)
 		{
-			clamped_approach = speed;
+			clamped_closing_speed = speed;
 		}
-		result = clamped_approach > limit;
+		result = clamped_closing_speed > limit;
 		if (!result && speed > limit && !havok_contact_is_face_on((s_havok_contact_alignment_test *)pair))
 		{
 			result = true;

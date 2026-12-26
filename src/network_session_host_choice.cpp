@@ -11,14 +11,14 @@
 
 inline long count_bits(dword value);
 
-// player_count here counts machines in the session. It selects the bandwidth cap.
-// A bandwidth advantage and a lower mean latency both favor the first member.
+// member_count selects the bandwidth cap.
+// The score combines capped bandwidth with the trimmed mean round-trip time.
 // The first member needs a lead of more than 0.3 points.
 static __forceinline bool session_member_score_order(const s_session_member *first,
-	const s_session_member *second, long player_count)
+	const s_session_member *second, long member_count)
 	{
 		long first_latency = ((const long *)first->properties.member_latency)[_average_latency];
-		long maximum = g_network_configuration.host_bandwidth_caps[player_count];
+		long maximum = g_network_configuration.host_bandwidth_caps[member_count];
 		long first_value = first->properties.estimated_bandwidth;
 		long second_latency = ((const long *)second->properties.member_latency)[_average_latency];
 		if (first_value > maximum) first_value = maximum;

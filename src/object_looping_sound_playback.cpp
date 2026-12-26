@@ -676,7 +676,7 @@ void __stdcall object_looping_sound_update(long datum_index)
 						vector3f forward;
 						object_get_world_position(owner, &controller_source.spatial.position);
 						object_get_facing_in_world(owner, &forward, NULL);
-						// This write leaves the controller's copy with the direction it already had.
+						// The original writes the direction to location after copying it to controller_source.
 						location.spatial.compressed_forward = vector3d_compress(&forward);
 						object_root_read_velocities(loop_update_owner(sound), &controller_source.spatial.velocity, NULL);
 					}

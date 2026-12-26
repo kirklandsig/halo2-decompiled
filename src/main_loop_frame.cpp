@@ -60,7 +60,7 @@ void main_loop_run_frame(void)
 		xbox_start_disc_demo_menu();
 	}
 
-	// Fall back to the main menu unless a map change is pending or the map or interface caches are ready.
+	// Only an active map or the interface texture cache can stand alone between map changes.
 	if (g_main_map_state != _main_map_caches_active && g_main_map_state != _main_map_texture_cache_only &&
 		!g_main_map_change_pending)
 		main_menu_request(_menu_open_reason_none);

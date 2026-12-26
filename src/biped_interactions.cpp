@@ -50,7 +50,7 @@ void biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type)
 
 				object_get_world_position(biped_index, &position);
 
-				// Keep the downward_velocity_change lookup through the byte offset.
+				// Select the offset before loading the scale. Direct field reads split the load.
 				switch (impulse_type)
 				{
 				case _seat_impulse_exit:

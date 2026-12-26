@@ -71,7 +71,7 @@ long sound_random_range(short lower, short upper)
 	dword *seed = &g_random_seeds->seed;
 
 	*seed = *seed * k_random_multiplier + k_random_increment;	/* Keep the step of random_next separate from the range calculation. */
-	return (short)(lower + (((dword)(upper - lower) * (*seed >> k_random_result_shift)) >> k_random_result_shift));
+	return (short)(lower + (((dword)(upper - lower) * (*seed >> k_random_result_shift)) >> 16));
 }
 
 /* Requires exactly one pitch range, otherwise both indices are NONE. A single permutation always
@@ -267,7 +267,7 @@ void sound_update_cooldowns(void)
 				if (bit_index != NONE)
 				{
 					long count = set->permutation_count;
-					// Skip the used mask and the previous choice to reach the replay timer.
+					// Written this way to match the original's code.
 					short const &previous_bits = (short)bit_count_for_index_range(count);
 					long timer_start = bit_index + count + previous_bits;
 					short timer = 0;

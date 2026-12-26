@@ -271,8 +271,9 @@ struct s_structure_bsp_planes_view
 	s_bsp3d *bsp;
 };
 
-/* Returns the distance to the portal disk. A point projected inside the disk is as far away as its
-   height above the plane. Outside the disk, the nearest point is on the rim. */
+/* Returns the distance to the portal disk: the distance from the plane when projected inside the
+   disk, or the distance to the rim outside it. The parts of the dot product are added one by one
+   to match the original's code. */
 // @retail 0x14b240
 real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point)
 {

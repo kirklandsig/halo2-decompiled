@@ -139,7 +139,8 @@ inline void command_script_set_aim_at_object(bool enable, long object_index)
 	}
 }
 
-/* Like command_script_get, with the caller's saved pool pointer. */
+/* As command_script_get, on a pool that the caller has read once. Written this way to match the original's
+   code. */
 inline s_command_script *command_script_pool_get(s_record_pool *scripts, long index)
 {
 	return &((s_command_script *)scripts->data)[index & 0xffff];
