@@ -2,26 +2,27 @@
 // The island's narrow phase searches for a time when two moving bodies have contacts that
 // meet the separation tolerance. It samples the pair at each trial time.
 #include <math.h>
-#include "havok_referenced_objects.h"
+#include "havok_contact_stack_storage.h"
 #include "contact_threshold_listener.h"
 #include "havok_timer_marks.h"
 
 #define k_havok_pair_member_offset 0x10
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
+
+#define k_contact_search_fallback_tolerance -1000.0f
+
+/* Both states bypass the time search. Only the second can return to step zero
+   when the next sample has no penetration or rejection. */
+enum e_contact_search_step
+{
+	_contact_search_step_failed = -3,
+	_contact_search_step_retry = -2
+};
 
 enum e_contact_search_result
 {
 	_contact_search_result_below_tolerance = 0,
 	_contact_search_result_acceptable = 1,
 	_contact_search_result_no_contacts = 2
-};
-
-enum
-{
-	k_havok_contact_buffer_entry_size = 0x30,
-	k_havok_array_allocation_tag = 0x12,
-	k_initial_contact_buffer_capacity = 0x40
 };
 
 // Motion times are fractions of a step. The second argument to move_to_time is the step length in seconds.
@@ -138,7 +139,7 @@ struct s_havok_contact_search_world
 	float tolerance_increment;
 	float smallest_step;
 	char unknown250[4];
-	c_havok_contact_threshold_listener *state;
+	c_havok_contact_threshold_listener *contact_threshold_listener;
 };
 
 class c_havok_contact_time_search
@@ -150,7 +151,7 @@ public:
 	// acceptable if all contacts pass, or no contacts if the list is empty.
 	__forceinline long classify(s_havok_contact_search_output const *output, float tolerance)
 	{
-		if (world->state->rejection_state == _contact_threshold_state_rejected)
+		if (world->contact_threshold_listener->rejection_state == _contact_threshold_state_rejected)
 		{
 			return _contact_search_result_below_tolerance;
 		}
@@ -202,8 +203,8 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 		c_havok_contact_search_motion *later = reached_a > reached_b ? first : second;
 		later->move_to_time(earliest, input->step_length);
 		output->contacts->size = 0;
-		world->state->rejection_state = k_contact_threshold_reset;
-		world->state->threshold = tolerance;
+		world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
+		world->contact_threshold_listener->threshold = tolerance;
 		pair->collector->collect((char *)pair->first - k_havok_pair_member_offset,
 			(char *)pair->second - k_havok_pair_member_offset, input, output);
 		switch (classify(output, tolerance))
@@ -218,8 +219,8 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 				{
 					later->move_to_time(time, input->step_length);
 					output->contacts->size = 0;
-					world->state->rejection_state = k_contact_threshold_reset;
-					world->state->threshold = tolerance;
+					world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
+					world->contact_threshold_listener->threshold = tolerance;
 					pair->collector->collect((char *)pair->first - k_havok_pair_member_offset,
 						(char *)pair->second - k_havok_pair_member_offset, input, output);
 					switch (classify(output, tolerance))
@@ -239,10 +240,10 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 				if (classify(output, tolerance) == _contact_search_result_below_tolerance)
 				{
 					later->move_to_time(earliest, input->step_length);
-					pair->search_step = -3;
+					pair->search_step = _contact_search_step_failed;
 					output->contacts->size = 0;
-					world->state->rejection_state = k_contact_threshold_reset;
-					world->state->threshold = -1000.0f;
+					world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
+					world->contact_threshold_listener->threshold = k_contact_search_fallback_tolerance;
 					pair->collector->collect((char *)pair->first - k_havok_pair_member_offset,
 						(char *)pair->second - k_havok_pair_member_offset, input, output);
 					return;
@@ -260,8 +261,8 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 	{
 		first->move_to_time(time, input->step_length);
 		second->move_to_time(time, input->step_length);
-		world->state->rejection_state = k_contact_threshold_reset;
-		world->state->threshold = tolerance;
+		world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
+		world->contact_threshold_listener->threshold = tolerance;
 		output->contacts->size = 0;
 		pair->collector->collect((char *)pair->first - k_havok_pair_member_offset,
 			(char *)pair->second - k_havok_pair_member_offset, input, output);
@@ -283,49 +284,16 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 	{
 		if (classify(output, tolerance) == _contact_search_result_below_tolerance)
 		{
-			pair->search_step = -3;
+			pair->search_step = _contact_search_step_failed;
 			first->move_to_time(reached_a, input->step_length);
 			second->move_to_time(reached_b, input->step_length);
-			world->state->threshold = -1000.0f;
+			world->contact_threshold_listener->threshold = k_contact_search_fallback_tolerance;
 			output->contacts->size = 0;
 			pair->collector->collect((char *)pair->first - k_havok_pair_member_offset,
 				(char *)pair->second - k_havok_pair_member_offset, input, output);
 		}
 	}
 }
-
-struct s_havok_contact_buffer_entry
-{
-	char bytes[k_havok_contact_buffer_entry_size];
-};
-
-// The stack array starts with 48 bytes per contact and can grow into a separately allocated block.
-struct s_havok_contact_scratch_array
-{
-	s_havok_contact_buffer_entry *data;
-	long size;
-	unsigned long capacity_and_flags;
-
-	s_havok_contact_scratch_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
-	~s_havok_contact_scratch_array()
-	{
-		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
-		{
-			g_havok_block_allocator->release_block(data,
-				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_contact_buffer_entry),
-				k_havok_array_allocation_tag);
-		}
-	}
-};
-
-struct s_havok_stack_contact_array : s_havok_contact_scratch_array
-{
-	s_havok_contact_buffer_entry *stack_block;
-	long stack_capacity;
-
-	s_havok_stack_contact_array(long capacity);
-	~s_havok_stack_contact_array();
-};
 
 class c_havok_island_collision_detection : public c_havok_contact_time_search
 {
@@ -375,8 +343,8 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 				if (tolerance_step >= 0)
 				{
 					float separation_tolerance = tolerance_step * world->tolerance_increment + world->base_separation_tolerance;
-					world->state->rejection_state = k_contact_threshold_reset;
-					world->state->threshold = separation_tolerance;
+					world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
+					world->contact_threshold_listener->threshold = separation_tolerance;
 					{
 						// The second body is read first to match the original's code.
 						void *body_b = (char *)pair->second - k_havok_pair_member_offset;
@@ -406,9 +374,9 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 				}
 				else
 				{
-					// Negative search steps bypass the time search and collect contacts at tolerance -1000.
-					world->state->rejection_state = k_contact_threshold_reset;
-					world->state->threshold = -1000.0f;
+					// Negative steps collect one sample at the fallback threshold.
+					world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
+					world->contact_threshold_listener->threshold = k_contact_search_fallback_tolerance;
 					{
 						void *body_b = (char *)pair->second - k_havok_pair_member_offset;
 						void *body_a = (char *)pair->first - k_havok_pair_member_offset;
@@ -416,8 +384,8 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 						s_havok_contact_search_output *out = &output;
 						pair->collector->collect(body_a, body_b, query, out);
 					}
-					// Only pairs marked -2 restart when the zero tolerance test passes.
-					if (pair->search_step == -2 && classify(&output, 0.0f) != _contact_search_result_below_tolerance)
+					// A pair marked for retry returns to the base tolerance once the zero tolerance test passes.
+					if (pair->search_step == _contact_search_step_retry && classify(&output, 0.0f) != _contact_search_result_below_tolerance)
 					{
 						pair->search_step = 0;
 					}

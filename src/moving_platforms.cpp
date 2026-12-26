@@ -65,7 +65,7 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 						(s_object_definition *)g_tag_instances[platform->definition_index & 0xffff].bytes;
 					long component_index = platform->havok_component_index;
 					if (component_index != NONE &&
-						havok_component_main_body_index((s_small_index *)(g_havok_components->data +
+						havok_component_main_body_index((s_havok_component *)(g_havok_components->data +
 							(component_index & 0xffff) * (long)sizeof(s_havok_component))) != NONE)
 					{
 						transform4x3f matrix;
@@ -275,9 +275,9 @@ void platform_update_motion(long object_index, long entry_index)
 			bool found_carrier_body = false;
 			for (long i = 0; i < component->rigid_bodies.size && !found_carrier_body; i++)
 			{
-				for (long j = 0; j < component->rigid_bodies.data[i].node_count; j++)
+				for (long j = 0; j < component->rigid_bodies.data[i].model_body_count; j++)
 				{
-					char physics_body_index = component->rigid_bodies.data[i].nodes[j];
+					char physics_body_index = component->rigid_bodies.data[i].model_body_indices[j];
 					if (definition->rigid_bodies[physics_body_index].flags & k_physics_body_carrier_motion_flag)
 					{
 						body_index = i;

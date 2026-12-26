@@ -7,10 +7,8 @@ enum
 {
 	k_limited_hinge_operation_bytes = 0x44,
 	k_limited_hinge_term_bytes = 0x110,
-	k_limited_hinge_result_count = 7,
 	k_hinge_operation_bytes = 0x2c,
-	k_hinge_term_bytes = 0xd0,
-	k_hinge_result_count = 5
+	k_hinge_term_bytes = 0xd0
 };
 
 // Import resets the previous angle to zero. The solver uses it to detect crossings of plus or minus pi.
@@ -45,7 +43,7 @@ void c_havok_limited_hinge::info(s_havok_constraint_info *output) const
 	output->maximum_term_bytes = 0;
 	output->operation_bytes = k_limited_hinge_operation_bytes;
 	output->term_bytes = k_limited_hinge_term_bytes;
-	output->result_count = k_limited_hinge_result_count;
+	output->result_count = c_havok_limited_hinge::k_result_count;
 }
 
 // @retail 0x313c40
@@ -60,5 +58,5 @@ void c_havok_hinge::info(s_havok_constraint_info *output) const
 	output->maximum_term_bytes = 0;
 	output->operation_bytes = k_hinge_operation_bytes;
 	output->term_bytes = k_hinge_term_bytes;
-	output->result_count = k_hinge_result_count;
+	output->result_count = c_havok_hinge::k_result_count;
 }

@@ -22,20 +22,6 @@ struct s_havok_world_constraint_view
 	void *havok_world_add_constraint(void *);
 };
 
-// Listeners can reject a new contact by setting rejected to 1.
-struct s_havok_constraint_contact_event
-{
-	unsigned short id;
-	c_havok_contact_constraint_manager *manager;
-	s_havok_contact_entity_body const *first;
-	s_havok_contact_entity_body const *second;
-	void *world;
-	s_havok_solver_contact_point *point;
-	s_havok_contact_property *properties;
-	float speed;
-	long rejected;
-};
-
 struct s_havok_contact_body_node
 {
 	unsigned char unknown0[0xc];
@@ -113,8 +99,8 @@ unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_bo
 	havok_contact_get_property_float(property, k_contact_property_restitution_offset) = sqrtf(material_b[2] * material_a[2]);
 	havok_contact_copy_point_geometry(added_point, point);
 
-	// The notification functions fill event.world with zero for the world and the receiving
-	// entity for each body. Rejection removes the point after all three notifications.
+	// World callbacks receive a null receiving_entity. Each body sets it to itself.
+	// Rejection removes the point after all three notifications.
 	// The event has its own block to match the original's code.
 	{
 		s_havok_constraint_contact_event event;

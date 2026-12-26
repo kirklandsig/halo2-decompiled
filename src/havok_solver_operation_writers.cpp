@@ -2,7 +2,7 @@
 // The solver writers append joint headers, contact modifiers and callbacks to the operation stream.
 // The term cursors let the solver revisit rows independently of the operation stream.
 // An opcode packs the class above bit 15, the byte size in bits 8 through 15 and the kind in the low byte.
-#include <xmmintrin.h>
+#include "havok_solver_operation_writers.h"
 #include "layout_checks.h"
 #include "havok_solver_rows.h"
 
@@ -19,18 +19,6 @@ struct s_havok_angular_term_cursor : s_havok_solver_angular_term
 {
 	s_havok_angular_term_cursor *offset(long index);
 };
-struct s_havok_contact_operation_cursors
-{
-	void *term;
-	unsigned long *ops;
-};
-struct s_havok_contact_modifier_pair { unsigned long a, b; };
-typedef void (__cdecl *t_havok_solver_callback)();
-struct s_havok_joint_operation_cursors
-{
-	__m128 *term;
-	unsigned char *ops;
-};
 struct s_havok_joint_operation_header
 {
 	unsigned long opcode;
@@ -40,7 +28,6 @@ struct s_havok_joint_operation_header
 	long body_b;
 	long result_stride;
 };
-struct s_havok_joint_solver_pair { long body_a, body_b; };
 CHECK_SIZE(s_havok_solver_angular_term, 32);
 CHECK_SIZE(s_havok_solver_linear_term, 48);
 CHECK_SIZE(s_havok_joint_operation_header, 24);

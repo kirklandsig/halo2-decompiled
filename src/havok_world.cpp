@@ -114,6 +114,7 @@ public:
 	}
 };
 
+// The allocator releases eight bytes. Only the stack view in havok_component_query_volumes.h has a trailing word.
 class c_contact_presence : public c_contact_callback
 {
 public:
@@ -1360,7 +1361,7 @@ PRIVATE inline void contact_motion_vector(vector3f *out, hkVector4 const *value)
 // Only a hit that reaches the main body returns true and supplies the owner and both velocities.
 // @retail 0x1c4c50
 bool __stdcall havok_object_apply_impulse(long object_index, long node_index, point3f const *point,
- vector3f const *impulse, vector3f const *linear_velocity_change,
+ vector3f const *impulse, vector3f const *spin,
  long *result_object, vector3f *linear, vector3f *angular)
 {
  s_velocity_object_header *headers = (s_velocity_object_header *)g_object_headers->data;
@@ -1379,8 +1380,8 @@ bool __stdcall havok_object_apply_impulse(long object_index, long node_index, po
   } changes;
   if (impulse)
    changes.a = *impulse;
-  if (linear_velocity_change)
-   changes.b = *linear_velocity_change;
+  if (spin)
+   changes.b = *spin;
   if (root->havok_component_index != NONE)
   {
    s_havok_component *component = havok_component_get(root->havok_component_index);
@@ -1400,7 +1401,7 @@ bool __stdcall havok_object_apply_impulse(long object_index, long node_index, po
       changes.a.j *= scale;
       changes.a.k *= scale;
      }
-     if (linear_velocity_change)
+     if (spin)
      {
       changes.b.i *= scale;
       changes.b.j *= scale;
@@ -1440,10 +1441,9 @@ selected:
      }
      else if (impulse)
       component->rigid_body_linear_velocity_change(index, &changes.a);
-     // Both inputs are velocity changes. The second always acts through the center of mass
-     // and is skipped when rotation is locked.
-     if (linear_velocity_change && !TEST_FIELD_BIT(component->is_rotation_locked))
-      component->rigid_body_linear_velocity_add(index, &changes.b);
+     // Rotation lock also suppresses the torque from spin.
+     if (spin && !TEST_FIELD_BIT(component->is_rotation_locked))
+      component->rigid_body_torque_add(index, &changes.b);
      if (havok_component_main_rigid_body_index_get(component) == index)
      {
       *result_object = component->object_index;
@@ -1511,7 +1511,9 @@ PRIVATE __forceinline void *contact_query_allocate(long size)
     return block;
 }
 
-// Game view of havok_bounds_description.h with hkVector4 corners and game property storage.
+// Game view of havok_bounds_description.h with hkVector4 corners and game property storage. Unlike in
+// havok_component_query_volumes.h, the transform description leaves the choice of inlining its
+// destructor to the compiler.
 struct c_contact_query_bounds_info
 {
     long collision_filter;
@@ -1531,17 +1533,18 @@ struct c_contact_query_bounds_info
 
 struct c_contact_query_transform_info
 {
-    long filter;
-    void *shape;
-    long unknown08;
-    s_havok_array properties;
+    long collision_filter;
+    void *collision_shape;
+    byte broadphase_type;
+    byte pad09[3];
+    s_havok_array pairs;
     byte unknown18[8];
     hkTransform transform;
     c_contact_query_transform_info();
     ~c_contact_query_transform_info()
     {
-        if (!(properties.capacity_and_flags & 0x80000000))
-            g_havok_memory_allocator->release_block((long)properties.data, (properties.capacity_and_flags & 0x7fffffff) * 8, 0x12);
+        if (!(pairs.capacity_and_flags & 0x80000000))
+            g_havok_memory_allocator->release_block((long)pairs.data, (pairs.capacity_and_flags & 0x7fffffff) * 8, 0x12);
     }
 };
 
@@ -1549,10 +1552,16 @@ class c_contact_query_bounds_volume
 {
 public:
     c_contact_query_bounds_volume(c_contact_query_bounds_info const *info);
-    byte unknown00[0x80];
-    s_contact_body_view **bodies;
-    long count;
-    byte unknown88[8];
+    byte unknown00[0x60];
+    real lower[4];
+    real upper[4];
+    struct
+    {
+        s_contact_body_view **data;
+        long size;
+        dword capacity_and_flags;
+    } overlapping_bodies;
+    byte pad8c[4];
     static void *operator new(size_t size) { return contact_query_allocate(size); }
 };
 
@@ -1616,9 +1625,9 @@ void havok_object_wake_neighbors(long object_index)
     info.maximum.set(center.x + radius, center.y + radius, center.z + radius);
     c_contact_query_bounds_volume *volume = new c_contact_query_bounds_volume(&info);
     ((c_contact_query_world *)g_physics_simulation_world)->add(volume);
-    for (long i = 0; i < volume->count; ++i)
+    for (long i = 0; i < volume->overlapping_bodies.size; ++i)
     {
-        s_contact_body_view *body = volume->bodies[i];
+        s_contact_body_view *body = volume->overlapping_bodies.data[i];
         if (body->type == 1 && body->entity && !((hkRigidBody *)body->entity)->m_fixed)
             ((hkRigidBody *)body->entity)->activate();
     }
@@ -1654,8 +1663,8 @@ bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excl
     c_contact_exclusion callback;
     callback.found_other = false;
     callback.excluded_component = excluded_component;
-    info.shape = shape;
-    info.filter = filter;
+    info.collision_shape = shape;
+    info.collision_filter = filter;
     component_matrix_frame(matrix, &info.transform);
     c_contact_query_transform_volume *volume = new c_contact_query_transform_volume(&info);
     // The query masks floating-point exceptions and clears the status flags after removing the volume.

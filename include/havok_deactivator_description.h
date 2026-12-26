@@ -4,6 +4,8 @@
 #ifndef HAVOK_DEACTIVATOR_DESCRIPTION_H
 #define HAVOK_DEACTIVATOR_DESCRIPTION_H
 
+#define k_havok_deactivator_tag 0x26
+
 /* The type registry constructs this base in place without writing any fields. */
 struct s_havok_shared_deactivator_description
 {

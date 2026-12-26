@@ -27,8 +27,8 @@ void c_havok_hinge::import_description(s_havok_hinge_description const *descript
 {
 	import_base(description);
 	pivot_a = description->pivot_a;
-	axle_a = description->axle_a;
-	perpendicular_a = description->perpendicular_a;
+	first_perpendicular_a = description->first_perpendicular_a;
+	second_perpendicular_a = description->second_perpendicular_a;
 	pivot_b = description->pivot_b;
 	axle_b = description->axle_b;
 	valid();

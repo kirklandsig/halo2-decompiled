@@ -93,8 +93,8 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 						c_contact_query_transform_info info;
 						transform4x3f matrix;
 						havok_component_object_matrix_get(component, &matrix);
-						info.shape = shape;
-						info.filter = ((component->object_index + 1) << k_collision_filter_group_shift) | _collision_layer_vehicle;
+						info.collision_shape = shape;
+						info.collision_filter = ((component->object_index + 1) << k_collision_filter_group_shift) | _collision_layer_vehicle;
 						havok_transform_from_matrix((s_havok_transform *)&info.transform, &matrix);
 						component->query_shape_volume = (hkRigidBody *)::new (
 							contact_query_allocate(sizeof(c_contact_query_transform_volume)))
@@ -141,10 +141,10 @@ bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index
 		c_contact_query_transform_info volume_info;
 		pose.set(havok_component_rigid_body_get(rigid_body_index, this)->m_motion->m_transform);
 		volume_info.transform.set(pose);
-		volume_info.shape = (void *)shape_address;
+		volume_info.collision_shape = (void *)shape_address;
 		// The volume starts at the body's current pose. Only the test pose moves to the far end.
 		((real *)&pose.m_translation.m_quad)[2] += (real)step_count * step_height;
-		volume_info.filter = ((object_index + 1) << k_collision_filter_group_shift) | collision_layer;
+		volume_info.collision_filter = ((object_index + 1) << k_collision_filter_group_shift) | collision_layer;
 		volume = new c_contact_query_transform_volume(&volume_info);
 	}
 	((c_contact_query_world *)g_physics_simulation_world)->add(volume);

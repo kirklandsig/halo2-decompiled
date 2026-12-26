@@ -190,7 +190,7 @@ struct s_havok_contact_event
 	s_havok_contact_collidable *first;
 	s_havok_contact_collidable *second;
 	char unknown10[0x18 - 0x10];
-	s_havok_new_contact_state *state;
+	s_havok_new_contact_state *properties;
 	float closing_speed;
 };
 
@@ -206,7 +206,7 @@ static __forceinline float havok_velocity_length_squared(hkVector4 const &vector
 
 // For each swept shape in an allowed pair, havok_contact_try_record_impact decides
 // whether to set the body's speed to the shape's limit minus its margin.
-// Changing either body's speed also removes restitution from the contact.
+// Both speed changes require contact properties to clear restitution. The simple manager supplies none.
 // @retail 0x2daae0
 void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contact_)
 {
@@ -245,7 +245,7 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(scale_scalar, scale_scalar, 0),
 				((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
 			((s_havok_body_motion_control *)entity)->havok_body_set_linear_velocity(velocity);
-			contact->state->restitution = 0;
+			contact->properties->restitution = 0;
 		}
 	}
 
@@ -266,7 +266,7 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(scale_scalar, scale_scalar, 0),
 				((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
 			((s_havok_body_motion_control *)entity)->havok_body_set_linear_velocity(velocity);
-			contact->state->restitution = 0;
+			contact->properties->restitution = 0;
 		}
 	}
 }

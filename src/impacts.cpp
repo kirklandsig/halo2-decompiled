@@ -44,14 +44,6 @@
 #include "havok_component_impacts.h"
 #include "polygon_clip_and_projection.h"
 
-enum e_impact_type
-{
-	_impact_hit = 0,
-	_impact_quiet = 1,
-	_impact_rolling = 2,
-	_impact_sliding = 3
-};
-
 // Each group has its own range of impulses that can produce a hit.
 enum e_impact_physics_type
 {
@@ -126,72 +118,6 @@ public:
 		c_surface_material_index material_b, c_surface_material_index impact_material_a,
 		c_surface_material_index impact_material_b);
 };
-
-// Playback can lag behind the contact. The three e_impact_type fields record the current
-// motion, the mode still playing and the change waiting for its timer.
-struct s_impact
-{
-	short salt;
-	union
-	{
-		byte flags;
-		struct
-		{
-			byte : 1;
-			byte component_b_faster : 1;
-			byte : 6;
-		};
-	};
-	char sort_index;
-	real priority;
-	short reference_count;
-	char inactive_ticks;
-	char sound_size;
-	char type;
-	char ground_contact_index;
-	bool is_shared_sound;
-	byte is_braking_or_locked;
-	char impulse_ticks;
-	bool has_pending_impulse;
-	byte unknown12[2];
-	real peak_impulse_strength;
-	real pending_impulse_strength;
-	char impulse_age_ticks;
-	char playback_mode;
-	char active_type_ticks;
-	char pending_type;
-	char pending_type_ticks;
-	byte unknown21[3];
-	long component_a;
-	long component_b;
-	c_surface_material_index material_a;
-	c_surface_material_index material_b;
-	long looping_sound_a;
-	long looping_sound_b;
-	long effect_a;
-	long effect_b;
-	real contact_impulse;
-	real tangential_speed;
-	real sliding_level;
-	real rolling_level;
-	vector3f motion_direction;
-	vector3f normal;
-	point3f position;
-	point3f local_position_a;
-	point3f local_position_b;
-	real peak_speed_squared;
-	char peak_speed_age_ticks;
-	char continuous_ticks;
-	byte unknown92[2];
-	long last_impulse_time;
-	real last_impulse_scale;
-	s_physics_model_shape_key shape;
-};
-
-CHECK_SIZE(s_impact, 0xa0);
-CHECK_OFFSET(s_impact, reference_count, 0x8);
-CHECK_OFFSET(s_impact, ground_contact_index, 0xd);
-CHECK_OFFSET(s_impact, material_a, 0x2c);
 
 PRIVATE inline s_object_header_datum *impact_object_header_get(long object_index)
 {
@@ -2236,7 +2162,7 @@ void impact_bind_shape_contacts(
 							&matrix.position, &matrix.forward, NONE, &shape);
 
 						// A joint can reuse an impact without a distance test.
-						impact_index = havok_component_impact_find(component, (s_havok_impact_contact const *)&contact, false);
+						impact_index = havok_component_impact_find(component, &contact, false);
 						if (impact_index == NONE)
 						{
 							// impact_index is NONE here, which skips the rigid body's permission check.
@@ -2347,12 +2273,12 @@ void impacts_assign_component_contacts(void)
 						c_surface_material_index(contact->material_a), contact->component_b,
 						contact->rigid_body_index_b, c_surface_material_index(contact->material_b),
 						&contact->position, &contact->normal, NONE, NULL);
-					impact_index = havok_component_impact_find(component, (s_havok_impact_contact const *)&candidate, true);
+					impact_index = havok_component_impact_find(component, &candidate, true);
 					if (impact_index == NONE)
 					{
 						// Avoid creating a second impact if the other body already owns one.
 						if ((!component_b || havok_component_impact_find(component_b,
-							(s_havok_impact_contact const *)&candidate, false) == impact_index) &&
+							&candidate, false) == impact_index) &&
 							impact_components_valid(candidate.component_a, candidate.component_b) &&
 							havok_component_impact_make_room(contact->rigid_body_index_a, component,
 								impact_distance_squared_to_nearest_player(&candidate.position, _impact_quiet) *
@@ -2552,10 +2478,10 @@ struct s_impact_sound_location
 static __forceinline bool impact_component_center_get(s_havok_component *component, point3f *center)
 {
 	if ((char)component->maximum_body_level <= k_maximum_sound_center_body_level &&
-		havok_component_main_body_index((s_small_index const *)component) != NONE)
+		havok_component_main_body_index(component) != NONE)
 	{
 		hkRigidBody *rigid_body =
-			component->rigid_bodies.data[havok_component_main_body_index((s_small_index const *)component)].rigid_body;
+			component->rigid_bodies.data[havok_component_main_body_index(component)].rigid_body;
 
 		point3f const *center_of_mass = &rigid_body->m_motion->m_center_of_mass;
 		real x = center_of_mass->x;

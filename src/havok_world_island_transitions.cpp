@@ -141,6 +141,7 @@ struct s_havok_queued_constraint
 	s_havok_queued_constraint_body *owner;
 };
 
+// Flushing needs only the queue. The removal view in havok_world_listener_registration.cpp also tests the lock.
 class c_havok_world_constraint_removal_view
 {
 public:

@@ -1,5 +1,5 @@
-/* Vehicle ground forces use one result per contact sphere. The fraction field in a batch
-   holds the contact distance plus the sphere radius. A ray callback uses a fraction of the ray.
+/* Vehicle ground forces use one result per contact sphere. A batch reports the signed
+   separation plus the sphere radius. A ray callback uses a fraction of the ray.
    A separate query finds the closest points on two physics components. */
 
 #ifndef HAVOK_CONTACT_QUERIES_H
@@ -26,7 +26,7 @@ struct s_query_batch_result
 {
 	bool found;
 	byte unknown01[3];
-	real fraction; // Distance from the sphere center in world units, FLT_MAX on a miss
+	real distance; // Distance from the sphere center in world units, FLT_MAX on a miss
 	c_surface_material_index material;
 	byte unknown0a[2];
 	point3f position;

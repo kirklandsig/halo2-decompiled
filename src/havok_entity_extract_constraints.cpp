@@ -45,6 +45,7 @@ public:
 	c_havok_indexed_island_entity *second;
 };
 
+// This typed list also reads the detached pointers in havok_constraint_stack_storage.h.
 HAVOK_GROWABLE_ARRAY(s_havok_removable_constraint_list, c_havok_removable_constraint *);
 
 class c_havok_world_constraint_list

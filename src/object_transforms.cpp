@@ -781,11 +781,11 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
 // this function to wake the owner and store both velocities.
 // @retail 0xb7880
 void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point,
-	vector3f const *impulse, vector3f const *linear_velocity_change)
+	vector3f const *impulse, vector3f const *spin)
 {
 	long result_object;
 	vector3f linear, angular;
-	if (havok_object_apply_impulse(object_index, node_index, point, impulse, linear_velocity_change,
+	if (havok_object_apply_impulse(object_index, node_index, point, impulse, spin,
 		&result_object, &linear, &angular))
 	{
 		s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[result_object & 0xffff].object;

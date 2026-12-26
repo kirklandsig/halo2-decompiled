@@ -3,6 +3,7 @@
    and lets go of the impacts of a vehicle's friction point. The impacts themselves are in src/impacts.cpp. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "data_array.h"
 #include "havok_components.h"
@@ -14,14 +15,6 @@
 #include "vehicle_contact_impacts.h"
 
 #define k_datum_index_mask 0xffff
-
-/* Each record in g_impact_arrays lists the impacts of one component. */
-struct s_havok_component_impacts
-{
-	short salt;
-	short count;
-	long impact_indices[MAXIMUM_IMPACTS_PER_COMPONENT];
-};
 
 // A vehicle supplies its friction point in friction_point_index and a missing shape clears both parts of the key.
 // @retail 0x2055f0
@@ -68,16 +61,16 @@ void havok_component_impact_add(
 	s_havok_component *component,
 	long impact_index)
 {
-	s_havok_component_impacts *impact_list;
+	s_havok_impact_list *impact_list;
 
 	if (component->impact_list_index == NONE)
 	{
 		long new_list_index = record_pool_allocate(g_impact_arrays);
 
-		((s_havok_component_impacts *)g_impact_arrays->data)[new_list_index & k_datum_index_mask].count = 0;
+		((s_havok_impact_list *)g_impact_arrays->data)[new_list_index & k_datum_index_mask].count = 0;
 		component->impact_list_index = new_list_index;
 	}
-	impact_list = &((s_havok_component_impacts *)g_impact_arrays->data)[component->impact_list_index & k_datum_index_mask];
+	impact_list = &((s_havok_impact_list *)g_impact_arrays->data)[component->impact_list_index & k_datum_index_mask];
 	impact_list->impact_indices[impact_list->count] = impact_index;
 	impact_list->count++;
 }
@@ -89,8 +82,8 @@ void vehicle_release_contact_impacts(long const *object_index, long friction_poi
 {
 	(void)&friction_point_index;
 	(void)&preserve;
-	s_impact_object_view *object = ((s_impact_object_header *)g_object_headers->data)[*object_index & k_datum_index_mask].object;
-	s_havok_component *component = havok_component_get(object->component_index);
+	s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[*object_index & k_datum_index_mask].object;
+	s_havok_component *component = havok_component_get(object->havok_component_index);
 	if (!preserve)
 	{
 		for (long list_slot = 0; ; list_slot++)
@@ -101,11 +94,11 @@ void vehicle_release_contact_impacts(long const *object_index, long friction_poi
 			{
 				break;
 			}
-			long impact_index = ((s_havok_component_impacts *)g_impact_arrays->data)[list_index & k_datum_index_mask].impact_indices[list_slot];
-			s_component_impact_view *impact = &((s_component_impact_view *)g_impacts->data)[impact_index & k_datum_index_mask];
-			if (impact->count > 0 && impact->type == friction_point_index)
+			long impact_index = ((s_havok_impact_list *)g_impact_arrays->data)[list_index & k_datum_index_mask].impact_indices[list_slot];
+			s_impact *impact = &((s_impact *)g_impacts->data)[impact_index & k_datum_index_mask];
+			if (impact->reference_count > 0 && impact->ground_contact_index == friction_point_index)
 			{
-				impact_release(impact_index, (s_impact *)impact);
+				impact_release(impact_index, impact);
 			}
 		}
 	}

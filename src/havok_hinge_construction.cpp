@@ -22,9 +22,8 @@ c_havok_limited_hinge::c_havok_limited_hinge(s_havok_limited_hinge_description c
 inline void c_havok_hinge::import_fields(s_havok_hinge_description const *description)
 {
 	pivot_a = description->pivot_a;
-	// In a free hinge, axle_a and perpendicular_a hold the two directions perpendicular to A's axle.
-	axle_a = description->axle_a;
-	perpendicular_a = description->perpendicular_a;
+	first_perpendicular_a = description->first_perpendicular_a;
+	second_perpendicular_a = description->second_perpendicular_a;
 	pivot_b = description->pivot_b;
 	axle_b = description->axle_b;
 	valid();

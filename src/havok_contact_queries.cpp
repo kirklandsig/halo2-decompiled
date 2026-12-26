@@ -12,6 +12,7 @@
 #include "dot_product_jki.h"
 #include <float.h>
 #include <xmmintrin.h>
+#include "havok_bounded_ray.h"
 #include "havok_bsp_surface_shapes.h"
 #include "game_havok_world.h"
 #include "breakable_surface_groups.h"
@@ -221,7 +222,7 @@ struct s_query_component
 	struct
 	{
 		dword unknown : 5;
-		dword has_shape : 1;
+		dword is_in_world : 1;
 		dword other : 26;
 	} flags;
 	byte unknown08[0x98 - 8];
@@ -236,12 +237,12 @@ void __stdcall havok_component_query_ground_contacts(long component_index, real 
 	s_query_batch_result *results, long count)
 {
 	s_query_component *component = &((s_query_component *)g_havok_components->data)[component_index & k_datum_index_mask];
-	// has_shape is the component's in-world bit. The query volume can still be null.
-	c_query_shape *shape = TEST_FIELD_BIT(component->flags.has_shape) ? component->shape : NULL;
+	// Even in the world, a component can lack a query volume.
+	c_query_shape *shape = TEST_FIELD_BIT(component->flags.is_in_world) ? component->shape : NULL;
 	for (long i = 0; i < count; i++)
 	{
 		results[i].found = false;
-		results[i].fraction = FLT_MAX;
+		results[i].distance = FLT_MAX;
 		results[i].hit_component_index = NONE;
 		results[i].hit_rigid_body_index = NONE;
 		// The pointer read reloads the default material on each pass to match the original's code.
@@ -264,13 +265,6 @@ void __stdcall havok_component_query_ground_contacts(long component_index, real 
 		_control87(k_x87_default_control_word, k_x87_all_control_bits_mask);
 	}
 }
-
-struct s_bounded_ray
-{
-	__m128 from;
-	__m128 to;
-	bool flag;
-};
 
 class c_havok_bounds_volume_ray_query
 {
@@ -305,7 +299,8 @@ bool c_havok_bounds_volume_ray_query::havok_bounded_ray_find_nearest(s_vehicle_r
 	end.y = result->origin.y + result->direction.j;
 	end.z = result->origin.z + result->direction.k;
 	s_bounded_ray ray;
-	ray.flag = false;
+	// The cast still copies the unset collision_filter word, as in the original.
+	ray.filter_children = false;
 	c_nearest_query_callback collector;
 	collector.fraction = 1.0f;
 	collector.result = result;
@@ -605,7 +600,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	real radius = query_body->shape->radius;
 	real distance = contact->distance + radius;
 	s_query_batch_result const *batch = results;
-	if (!(batch[result_index].fraction > distance))
+	if (!(batch[result_index].distance > distance))
 	{
 		return;
 	}
@@ -692,7 +687,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 		results[result_index].found = true;
 		results[result_index].position = hit;
 		vector3f_assign_from(&results[result_index].normal, &contact->normal);
-		results[result_index].fraction = distance;
+		results[result_index].distance = distance;
 		results[result_index].hit_component_index = hit_component_index;
 		results[result_index].hit_rigid_body_index = hit_rigid_body_index;
 	}

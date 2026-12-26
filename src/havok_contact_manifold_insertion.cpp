@@ -4,7 +4,7 @@
 
 #include <xmmintrin.h>
 #include "single_contact_pair.h"
-#include "havok_contact_manifold.h"
+#include "havok_convex_pair.h"
 #include "havok_contact_manifold_insertion.h"
 
 #define k_contact_normal_match_tolerance 0.1f
@@ -12,7 +12,6 @@
 
 enum
 {
-	k_maximum_manifold_points = 4,
 	k_manifold_reduction_point_count = 5,
 	k_invalid_contact_id = 0xffff
 };
@@ -177,23 +176,11 @@ struct s_havok_contact_merge_input
 	s_havok_contact_merge_tolerance const *tolerances;
 };
 
-// The fraction runs from the point on body B to the point on body A in world space.
-struct s_havok_contact_candidate
-{
-	char unknown0[0x10];
-	__m128 local_point_a;
-	float distance;
-	float fraction;
-	char unknown28[8];
-	__m128 local_point_b;
-	__m128 normal;
-};
-
 // Reuses the nearest ID within tolerance if the difference between normals has length below 0.1.
 // The owner can reject a new contact by returning 0xffff.
 // @retail 0x302c70
 void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_b, void const *input,
-	s_havok_contact_candidate const *candidate, c_havok_manifold_contact_owner *owner,
+	s_havok_convex_contact_candidate const *candidate, c_havok_manifold_contact_owner *owner,
 	s_havok_contact_manifold_point *points, int *count)
 {
 	// Search for an existing point within the position and normal tolerances.
@@ -203,10 +190,10 @@ void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_
 	int i;
 	for (i = 0; i < *count; i++)
 	{
-		float const distance_squared = havok_manifold_length_squared(_mm_sub_ps(points[i].local_point_a, candidate->local_point_a));
+		float const distance_squared = havok_manifold_length_squared(_mm_sub_ps(points[i].local_point_a, candidate->found.point));
 		if (distance_squared < nearest_distance_squared)
 		{
-			if (havok_manifold_length_squared(_mm_sub_ps(points[i].normal_and_distance, candidate->normal)) <
+			if (havok_manifold_length_squared(_mm_sub_ps(points[i].normal_and_distance, candidate->normal.value)) <
 				k_contact_normal_match_tolerance * k_contact_normal_match_tolerance)
 			{
 				nearest_distance_squared = distance_squared;
@@ -220,29 +207,29 @@ void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_
 	{
 		s_havok_contact_manifold_point *point = &points[found];
 		float const id = point->local_point_b.m128_f32[3];
-		point->local_point_a = candidate->local_point_a;
-		point->local_point_b = candidate->local_point_b;
-		point->normal_and_distance = candidate->normal;
-		point->normal_and_distance.m128_f32[3] = candidate->distance;
-		point->local_point_a.m128_f32[3] = candidate->fraction;
+		point->local_point_a = candidate->found.point;
+		point->local_point_b = candidate->local_point;
+		point->normal_and_distance = candidate->normal.value;
+		point->normal_and_distance.m128_f32[3] = candidate->found.distance;
+		point->local_point_a.m128_f32[3] = candidate->found.weight;
 		point->local_point_b.m128_f32[3] = id;
 		return;
 	}
 	// Transform the new point to world space, blend between both sides and register it with the owner.
 	s_havok_contact_manifold_point spare;
-	s_havok_contact_manifold_point *slot = i < k_maximum_manifold_points ? &points[i] : &spare;
-	slot->local_point_a = candidate->local_point_a;
-	slot->local_point_b = candidate->local_point_b;
-	slot->normal_and_distance = candidate->normal;
-	slot->local_point_a.m128_f32[3] = candidate->fraction;
-	slot->normal_and_distance.m128_f32[3] = candidate->distance;
+	s_havok_contact_manifold_point *slot = i < k_havok_pair_manifold_capacity ? &points[i] : &spare;
+	slot->local_point_a = candidate->found.point;
+	slot->local_point_b = candidate->local_point;
+	slot->normal_and_distance = candidate->normal.value;
+	slot->local_point_a.m128_f32[3] = candidate->found.weight;
+	slot->normal_and_distance.m128_f32[3] = candidate->found.distance;
 	void const *frame_b = ((s_havok_contact_body const *)body_b)->placement->transform;
 	void const *frame_a = ((s_havok_contact_body const *)body_a)->placement->transform;
 	c_transformed_point on_a;
 	on_a.transform(frame_a, &slot->local_point_a);
 	c_transformed_point on_b;
 	on_b.transform(frame_b, &slot->local_point_b);
-	float const fraction = candidate->fraction;
+	float const fraction = candidate->found.weight;
 	__m128 const scale = _mm_set_ss(fraction);
 	__m128 const splat = _mm_shuffle_ps(scale, scale, 0);
 	s_havok_manifold_contact_request contact;
@@ -257,7 +244,7 @@ void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_
 	{
 		// The high bits of 0.5f keep the identifier lane finite when the entire vector is used in arithmetic.
 		slot->id_and_flags = id | k_finite_float_id_high_bits;
-		if (++*count > k_maximum_manifold_points)
+		if (++*count > k_havok_pair_manifold_capacity)
 		{
 			s_havok_contact_manifold_point *list[k_manifold_reduction_point_count];
 			list[0] = &points[0];

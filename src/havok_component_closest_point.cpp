@@ -111,7 +111,7 @@ public:
 	virtual void function_2() {}
 	virtual void function_3() {}
 	virtual void function_4() {}
-	virtual long function_5() { return 0; }
+	virtual long shape_kind() { return 0; }
 };
 
 struct s_havok_query_body_view
@@ -205,7 +205,7 @@ bool havok_component_find_closest_point(long component_index, point3f const *que
 		volume_info.transform.m_translation.m_quad.m128_f32[1] = query_point->y;
 		volume_info.transform.m_translation.m_quad.m128_f32[2] = query_point->z;
 		volume_info.transform.m_translation.m_quad.m128_f32[3] = 0;
-		volume_info.shape = &sphere;
+		volume_info.collision_shape = &sphere;
 		c_contact_query_transform_volume volume(&volume_info);
 		c_havok_query_shape_view *volume_shape = (c_havok_query_shape_view *)volume.collidable.body.shape;
 		context.tolerance = FLT_MAX;
@@ -224,8 +224,8 @@ bool havok_component_find_closest_point(long component_index, point3f const *que
 				found_contacts.maximum = FLT_MAX;
 				// The shape pointer is the first field of the collidable body passed to the query.
 				c_havok_query_shape_view **body_shape = &component->rigid_bodies[body_index].rigid_body->collision_shape;
-				long body_shape_type = (*body_shape)->function_5();
-				long volume_shape_type = volume_shape->function_5();
+				long body_shape_type = (*body_shape)->shape_kind();
+				long volume_shape_type = volume_shape->shape_kind();
 				context.dispatcher->closest_point_queries[volume_shape_type][body_shape_type](
 					&volume.collidable.body, body_shape, &context, &found_contacts);
 

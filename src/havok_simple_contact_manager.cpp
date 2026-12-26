@@ -29,7 +29,7 @@ void c_havok_simple_contact_manager::remove(unsigned short id)
 // A stored delay of -1 is read as 65535, so two such entities report every 65536 calls.
 // @retail 0x3189f0
 void c_havok_simple_contact_manager::processed(s_havok_contact_entity_body const *first,
-	s_havok_contact_entity_body const *second, void const *, void const *input)
+	s_havok_contact_entity_body const *second, void const *, void const *collision_output)
 {
 	if (--remaining == 0)
 	{
@@ -40,10 +40,10 @@ void c_havok_simple_contact_manager::processed(s_havok_contact_entity_body const
 			delay = havok_contact_delay(entity_a);
 		remaining = delay + 1;
 		s_havok_contact_event_header event;
-		s_havok_contact_processed_payload payload = {this, first, second, input};
+		s_havok_contact_processed_payload payload = {this, first, second, collision_output};
 		memcpy(event.contact_payload,&payload.manager,4);
 		memcpy(event.contact_payload+4,&payload.a,8);
-		memcpy(event.contact_payload+12,&payload.input,4);
+		memcpy(event.contact_payload+12,&payload.collision_output,4);
 		havok_world_notify_contacts_processed(world,&event);
 		if (entity_a->constraint_or_contact_listeners.size)
 			havok_entity_notify_contacts_updated((s_havok_event_listener_groups *)entity_a,&event);

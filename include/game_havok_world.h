@@ -87,13 +87,13 @@ void __fastcall havok_entity_request_late_update(hkEntity const *entity);
    hold a minimum and maximum for X, then Y, then Z. */
 void __fastcall havok_wake_objects_in_bounds(real const *bounds);
 
-/* Both the hit object and its root need components. Both input vectors are optional velocity changes.
+/* Both the hit object and its root need components. The impulse and spin vectors are optional.
    A matching node on the root selects its body alone. Otherwise the change reaches all movable root bodies.
-   A world point lets impulse turn the body. Rotation lock makes impulse linear and skips linear_velocity_change.
+   A world point lets impulse turn the body. Rotation lock makes impulse linear and skips spin.
    Returns true and writes the owner and both velocities if the selected movable bodies include the main body. */
 bool __stdcall havok_object_apply_impulse(
 	long object_index, long node_index, point3f const *point, vector3f const *impulse,
-	vector3f const *linear_velocity_change, long *result_object, vector3f *linear, vector3f *angular);
+	vector3f const *spin, long *result_object, vector3f *linear, vector3f *angular);
 
 /* The island listener leaves first. The overlap listener keeps a reference until it receives the world
    destruction event, so the game drops its own reference last. */

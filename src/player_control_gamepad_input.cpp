@@ -284,7 +284,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 						if (havok_component_index != NONE)
 						{
 							s_havok_component *component = havok_component_get(havok_component_index);
-							long main_body_index = havok_component_main_body_index((s_small_index *)component);
+							long main_body_index = havok_component_main_body_index(component);
 							if (main_body_index != NONE)
 							{
 								transform4x3f carrier_transform;

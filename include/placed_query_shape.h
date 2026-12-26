@@ -249,6 +249,9 @@ CHECK_OFFSET(c_havok_placed_query_shape, overlap_listeners, 0x3c);
 CHECK_OFFSET(c_havok_placed_query_shape, destruction_listeners, 0x48);
 CHECK_SIZE(c_havok_placed_query_shape, 0xc0);
 
+/* The game views these descriptions with its own vector and transform types in
+   havok_component_query_volumes.h. Both use the same world object settings. */
+
 /* The description for a shape query starts with the identity transform. */
 struct c_contact_query_transform_info : s_havok_placed_shape_description
 {

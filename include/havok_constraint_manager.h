@@ -9,12 +9,16 @@
 #include "havok_contact_storage.h"
 #include "havok_contact_factories.h"
 #include "havok_boolean.h"
+#include "havok_contact_response.h"
 
-/* The manager uses this view of the world to remove its constraint. */
+/* The manager saves the lock byte while removing its constraint. havok_world_listener_registration.cpp
+   tests it as a bool and appends to the typed list at the same offset as in hkWorld. */
 class c_havok_world_constraint_removal_view
 {
 public:
-	char unknown0[0x12c];
+	char unknown0[0xfc];
+	s_havok_growable_array pending_constraint_removals;
+	char unknown108[0x12c - 0x108];
 	char is_locked;
 	/* Returns false if the locked world queues the removal. Otherwise notifies listeners and removes it. */
 	hkBool havok_world_remove_constraint(void *constraint);
@@ -28,7 +32,7 @@ public:
 	long remaining_update_count; // Updates until the next notification, initially one
 	c_havok_default_contact_constraint constraint;
 
-	HAVOK_REFERENCED_NEW(k_havok_contact_manager_tag)
+	HAVOK_REFERENCED_NEW(k_havok_contact_manager_memory_class)
 	c_havok_contact_constraint_manager(c_havok_world_constraint_removal_view *owner,
 		hkEntity *first, hkEntity *second);
 	virtual ~c_havok_contact_constraint_manager();
@@ -53,11 +57,25 @@ public:
 
 	/* Both lookups require a live ID. Removal shifts later properties and updates their IDs' slots.
 	   The geometry in those slots waits for the next processed call. */
-	virtual s_havok_contact_properties *property(unsigned short id);
-	virtual s_havok_stored_contact_point *point(unsigned short id);
+	virtual s_havok_contact_property *property(unsigned short id);
+	virtual s_havok_solver_contact_point *point(unsigned short id);
 
 	/* Appends the live IDs as unsigned shorts in ascending order. */
 	virtual void collect(s_havok_growable_array *out) const;
+};
+
+// Listeners can reject a new contact by setting rejected to 1.
+struct s_havok_constraint_contact_event
+{
+	unsigned short id;
+	c_havok_contact_constraint_manager *manager;
+	s_havok_contact_entity_body const *first;
+	s_havok_contact_entity_body const *second;
+	void *receiving_entity;
+	s_havok_solver_contact_point *point;
+	s_havok_contact_property *properties;
+	float speed;
+	long rejected;
 };
 
 #endif

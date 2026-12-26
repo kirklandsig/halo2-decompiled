@@ -2,6 +2,7 @@
 // Casting a ray against every body in the list of a box-shaped query volume. The game reaches it through
 // havok_bounded_ray_find_nearest, which keeps the ray inside the box. Havok is a third-party physics library.
 #include <xmmintrin.h>
+#include "havok_bounded_ray.h"
 
 class c_query_callback;
 
@@ -55,16 +56,6 @@ struct s_havok_bounded_ray_body
 	s_havok_ray_body_motion const *motion;
 };
 
-// The flag requests the world's filter for collection children. havok_bounded_ray_find_nearest
-// clears it and leaves collision_filter unset. The cast still copies that word into the local ray.
-struct s_bounded_ray
-{
-	__m128 from;
-	__m128 to;
-	bool flag;
-	long collision_filter;
-};
-
 // the physics world, for its collision filter
 struct s_havok_ray_filter_owner
 {
@@ -111,7 +102,7 @@ void c_havok_bounds_volume_ray_query::cast_ray(s_bounded_ray const *ray, c_query
 {
 	s_havok_shape_local_ray local;
 	local.collision_filter = ray->collision_filter;
-	if (ray->flag && filter_owner->filter != 0)
+	if (ray->filter_children && filter_owner->filter != 0)
 	{
 		// The world's collision filter has its ray-versus-child interface at offset 0x10.
 		local.filter_data = filter_owner->filter + 0x10;

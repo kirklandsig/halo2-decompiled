@@ -156,6 +156,7 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 		   original's code. */
 		short material_indices[2];
 		*material = *havok_surface_get_material_index((s_lookup_source *)shape, &material_indices[1]);
+		// An invalid material index leaves properties null for both reads, as in the original.
 		*friction = properties->friction;
 		*restitution = properties->restitution;
 		return;

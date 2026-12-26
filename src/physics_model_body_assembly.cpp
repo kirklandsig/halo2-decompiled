@@ -18,7 +18,6 @@
 
 enum
 {
-	_havok_motion_keyframed = 6,
 	_havok_motion_fixed = 7
 };
 

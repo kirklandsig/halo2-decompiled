@@ -9,7 +9,7 @@ enum
 	_contact_response_ignore = 3
 };
 
-enum
+enum e_contact_event_status
 {
 	_contact_event_accepted = 0,
 	_contact_event_rejected = 1

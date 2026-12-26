@@ -37,7 +37,8 @@ PRIVATE __forceinline void *contact_query_allocate(long size)
 	return block;
 }
 
-/* Game view of havok_bounds_description.h with hkVector4 corners and game property storage.
+/* Game view of havok_bounds_description.h with hkVector4 corners. It releases the property pairs itself.
+   Both descriptions here start with broad phase type 1. The volumes themselves use type 2.
    The box ignores collision_shape.
    For vehicle boxes, collision_filter holds the collision layer in the low 16 bits and the object slot plus one
    in the high 16 bits. */
@@ -66,11 +67,11 @@ struct c_contact_query_bounds_info
 /* The transform places the shape in the world. The filter uses the same packing as the box. */
 struct c_contact_query_transform_info
 {
-	long filter;
-	void *shape;
+	long collision_filter;
+	void *collision_shape;
 	byte broadphase_type;
 	byte pad09[3];
-	s_havok_array properties;
+	s_havok_array pairs;
 	byte unknown18[8];
 	hkTransform transform;
 
@@ -78,24 +79,31 @@ struct c_contact_query_transform_info
 	c_contact_query_transform_info();
 	__forceinline ~c_contact_query_transform_info()
 	{
-		if (!(properties.capacity_and_flags & k_havok_array_unowned_flag))
-			g_havok_memory_allocator->release_block((long)properties.data,
-				(properties.capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size,
+		if (!(pairs.capacity_and_flags & k_havok_array_unowned_flag))
+			g_havok_memory_allocator->release_block((long)pairs.data,
+				(pairs.capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size,
 				k_havok_array_tag);
 	}
 };
 
 struct s_contact_body_view;
 
-/* The box keeps a list of nearby bodies. */
+/* havok_bounds_volume.h includes the listeners and owns the overlap list. The game
+   only needs the box layout and its own allocation function. */
 class c_contact_query_bounds_volume
 {
 public:
 	c_contact_query_bounds_volume(c_contact_query_bounds_info const *info);
-	byte unknown00[0x80];
-	s_contact_body_view **bodies;
-	long count;
-	byte unknown88[8];
+	byte unknown00[0x60];
+	real lower[4];
+	real upper[4];
+	struct
+	{
+		s_contact_body_view **data;
+		long size;
+		dword capacity_and_flags;
+	} overlapping_bodies;
+	byte pad8c[4];
 	static void *operator new(size_t size) { return contact_query_allocate(size); }
 };
 
@@ -123,6 +131,7 @@ class c_contact_presence : public c_contact_callback
 public:
 	__forceinline c_contact_presence() : c_contact_callback(false) {}
 	virtual void hit(void const *query, s_contact_body_view const *body);
+	// Stack queries keep this extra word to match the original's code. The callback in havok_world.cpp ends at 8 bytes.
 	long unknown08;
 };
 

@@ -3,7 +3,7 @@
 #ifndef HAVOK_CONTACT_MANIFOLD_INSERTION_H
 #define HAVOK_CONTACT_MANIFOLD_INSERTION_H
 
-struct s_havok_contact_candidate;
+struct s_havok_convex_contact_candidate;
 class c_havok_manifold_contact_owner;
 struct s_havok_contact_manifold_point;
 
@@ -12,7 +12,7 @@ struct s_havok_contact_manifold_point;
    a new ID. Rejection leaves the saved points alone.
    A fifth point triggers reduction back to four or fewer. */
 void __cdecl havok_contact_manifold_insert(
-	void const *body_a, void const *body_b, void const *input, s_havok_contact_candidate const *candidate,
+	void const *body_a, void const *body_b, void const *input, s_havok_convex_contact_candidate const *candidate,
 	c_havok_manifold_contact_owner *owner, s_havok_contact_manifold_point *points, int *count);
 
 #endif

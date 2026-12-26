@@ -15,7 +15,6 @@
 
 struct s_havok_material_body;
 struct s_havok_cd_body;
-struct s_havok_impact_contact;
 struct s_havok_component_contact_view;
 
 // The surface index and flags are read only for a single collision surface (shape type 0x18).
@@ -93,19 +92,19 @@ long __stdcall havok_component_record_contact_and_impact(void *listener, bool is
                 &contact->normal, NONE, NULL);
             // A match here must pass the position test. A match on the other component skips
             // that test and prevents a new impact without linking this contact to the other impact.
-            long linked_impact_index = havok_component_impact_find(component, (s_havok_impact_contact const *)&impact_data, true);
+            long linked_impact_index = havok_component_impact_find(component, &impact_data, true);
             if (linked_impact_index == NONE)
             {
                 if ((!other_component || havok_component_impact_find(other_component,
-                    (s_havok_impact_contact const *)&impact_data, false) == NONE)
+                    &impact_data, false) == NONE)
                     && impact_components_valid(impact_data.component_a, impact_data.component_b))
                 {
                     // A new impact starts quiet (type 1). Its squared distance to the nearest
                     // local camera sets the threshold for displacing an existing impact.
-                    real camera_distance_squared = impact_distance_squared_to_nearest_player(&impact_data.position, 1);
+                    real camera_distance_squared = impact_distance_squared_to_nearest_player(&impact_data.position, _impact_quiet);
                     if (havok_component_impact_make_room(impact_data.rigid_body_index_a, component, camera_distance_squared))
                     {
-                        linked_impact_index = impact_new(&impact_data, 1);
+                        linked_impact_index = impact_new(&impact_data, _impact_quiet);
                         havok_component_impact_add(component, linked_impact_index);
                     }
                 }

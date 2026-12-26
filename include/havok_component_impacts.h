@@ -6,14 +6,14 @@
 #include "base_definitions.h"
 
 struct s_havok_component;
-struct s_havok_impact_contact;
+struct s_impact_data;
 
-/* contact points to an s_impact_data. Returns the first matching impact index or NONE.
+/* Returns the first matching impact index or NONE.
    Shared sounds match by material pair. Other impacts also need the same component pair, friction
    point and shape type. Bipeds must be using their physics model. With check_position the points must
    be less than 0.5 world units apart, or less than 4 apart with a normal dot product above about 0.525. */
 long __fastcall havok_component_impact_find(
-	s_havok_component *component, s_havok_impact_contact const *contact, bool check_position);
+	s_havok_component *component, s_impact_data const *contact, bool check_position);
 
 /* Returns false if the body cannot record impacts. NONE skips that test. Otherwise returns whether
    both the list and pool have room after any deletion. A full list loses the last entry in list order

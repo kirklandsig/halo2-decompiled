@@ -14,10 +14,14 @@
 enum
 {
 	k_havok_component_maximum_count = 0x200,
+	_havok_motion_keyframed = 6,
 	k_havok_model_body_inline_count = 4,
 	k_havok_contact_key_bytes = 8
 };
 
+#define k_contact_listener_offset 4
+#define k_havok_component_in_world_flag 0x20
+#define k_havok_component_uses_physics_model_flag 0x800
 #define k_havok_datum_index_mask 0xffff
 #define k_havok_array_tag 0x12
 #define k_havok_array_capacity_mask 0x7fffffff
@@ -166,7 +170,7 @@ public:
 	virtual void slot19(void) {}
 	virtual void slot1a(void) {}
 	virtual void slot1b(void) {}
-	virtual void applyLinearImpulse(hkVector4 const &impulse) {}
+	virtual void add_torque(hkVector4 const &added_torque) {}
 
 	/* Returns zero for zero inverse mass. */
 	real getMass(void) const
@@ -180,8 +184,12 @@ public:
 		return 1.0f / mass_inverse;
 	}
 
-	/* This view skips the motion parameters before the first aligned vector at offset 0x20. */
-	byte unknown10[0x20 - 0x10];
+	/* Alignment puts the first member at 0x10. c_havok_motion_parameter_base also exposes
+	   the reference fields, solver offset and sweep radius before it. */
+	real inverse_inertia;
+	real linear_damping;
+	real angular_damping;
+	long field_1c;
 	hkVector4 m_local_centre_inverse_mass; // Local center of mass in xyz, inverse mass in w
 	hkVector4 m_rotation; // Orientation quaternion
 	hkVector4 m_linear_velocity; // World units per second
@@ -192,6 +200,8 @@ public:
 	hkTransform m_transform;
 };
 
+CHECK_OFFSET(c_havok_body_motion_state, inverse_inertia, 0x10);
+CHECK_OFFSET(c_havok_body_motion_state, m_local_centre_inverse_mass, 0x20);
 CHECK_OFFSET(c_havok_body_motion_state, m_center_of_mass, 0x70);
 
 class c_havok_body_group;
@@ -301,10 +311,10 @@ struct s_havok_component_rigid_body
 	byte flags;
 	byte unknown46[0x48 - 0x46];
 	/* Each entry indexes a rigid body in the physics model. A character has a single entry of -1. */
-	char *nodes;
-	long node_count;
-	dword node_capacity_and_flags;
-	byte embedded_nodes[k_havok_model_body_inline_count]; // Short lists point here
+	char *model_body_indices;
+	long model_body_count;
+	dword model_body_capacity_and_flags;
+	byte embedded_model_body_indices[k_havok_model_body_inline_count]; // Short lists point here
 	byte pad58[8];
 };
 CHECK_SIZE(s_havok_component_rigid_body, 0x60);
@@ -530,8 +540,8 @@ struct s_havok_component
 		signed char signed_main_body_node_index;
 	};
 	/* Phantom forces write both levels as bytes from 0 to 255. Object functions read them as fractions. */
-	bool phantom_activity;
-	bool phantom_speed_ratio;
+	byte phantom_activity;
+	byte phantom_speed_ratio;
 	signed char maximum_body_level; // Highest level among the model bodies. Zero bypasses the phantom level test.
 	byte unknown1d[3];
 	long impact_list_index; // NONE until the first impact allocates a list
@@ -567,8 +577,8 @@ struct s_havok_component
 	real havok_component_body_radius_get(long rigid_body_index);
 	/* Writes the world pose with the component transform applied and scale one. */
 	void rigid_body_matrix_get(long rigid_body_index, struct transform4x3f *matrix);
-	/* Passes velocity times mass to motion slot 28, which accumulates torque on sphere and diagonal motions. */
-	void rigid_body_linear_velocity_add(long rigid_body_index, vector3f const *velocity);
+	/* Multiplies spin by the body mass and adds the result to the torque accumulator. */
+	void rigid_body_torque_add(long rigid_body_index, vector3f const *spin);
 	/* Sets the sum of the current velocity and change. Fixed bodies stay still. */
 	void rigid_body_linear_velocity_change(long rigid_body_index, vector3f const *change);
 	void rigid_body_transform_set(long rigid_body_index, hkTransform const *transform);
@@ -653,7 +663,7 @@ inline short havok_component_main_rigid_body_index_get(s_havok_component const *
 
 struct s_component_contact_pair;
 struct s_component_frame_owner;
-struct s_component_frame_map;
+struct s_list_rigid_bodies;
 struct s_component_frame_pair;
 struct s_havok_component_contact_view;
 class c_havok_contact_manager_view;
@@ -779,14 +789,14 @@ real __fastcall havok_phantom_compute_velocity_change(
 
 /* Removes the overlap on the last contact for this pair of bodies and phantom material. */
 void __fastcall havok_component_remove_phantom_overlap(
-	hkEntity const *entity, s_havok_component *component, long component_index, long own_body_index,
-	long shape_index);
+	hkEntity const *entity, s_havok_component *component, long component_index, long phantom_body_index,
+	long material_index);
 
-/* Counts another contact with a different component. shape_index selects the phantom material.
+/* Counts another contact with a different component.
    The first contact can make the owner a biped's carrier. */
 void __fastcall havok_component_add_phantom_overlap(
-	long component_index, s_havok_component *component, hkEntity const *entity, long own_body_index,
-	long shape_index);
+	long component_index, s_havok_component *component, hkEntity const *entity, long phantom_body_index,
+	long material_index);
 
 /* Lets go of the joints, the rigid bodies with their lists and a vehicle's query volumes, and clears all
    flags of the component. The bodies lose their component and body indices. */
@@ -832,7 +842,7 @@ void __fastcall havok_component_step_velocities(s_havok_component *component);
    at the current position of the first frame. */
 void __fastcall havok_constraint_resolve_body_frames(
 	hkTransform *frame_a, s_havok_component *component, s_component_frame_owner *owner,
-	s_component_frame_map const *mapping, hkTransform *frame_b, hkRigidBody **body_a, hkRigidBody **body_b,
+	s_list_rigid_bodies const *mapping, hkTransform *frame_b, hkRigidBody **body_a, hkRigidBody **body_b,
 	s_component_frame_pair const *pair);
 
 /* Refreshes geometry and impulse per unit mass. The second body reverses the normal and the first

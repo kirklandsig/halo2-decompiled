@@ -136,7 +136,6 @@ enum
 	k_ragdoll_body_word_shift = 5,
 	k_ragdoll_body_bit_mask = 0x1f,
 	k_ragdoll_joint_scale_count = 4,
-	k_node_body_capacity = 256,
 	k_melee_height_samples = 3,
 	k_biped_dialogue_priority = 0xd
 };
@@ -2556,13 +2555,6 @@ void biped_ragdoll_refresh_placement(long biped_object_index)
 	}
 }
 
-struct s_list_rigid_bodies
-{
-	long count;
-	char lists[k_node_body_capacity];
-	char unlisted;
-};
-
 bool __stdcall biped_ragdoll_place_body(long biped_object_index, point3f const *point, real radius, long rigid_body_index,
 	long constraint_index, long parent_body_index, bool parent_moved);
 bool __stdcall biped_ragdoll_place_linked_bodies(long biped_object_index, point3f const *point, real radius,
@@ -2584,7 +2576,7 @@ bool __stdcall biped_ragdoll_place_bodies(long biped_object_index, point3f const
 	bool result = false;
 	if (PIN(count, 1, k_max_ragdoll_bodies) == count && list.count > 0)
 	{
-		long root = list.lists[0];
+		long root = list.bodies[0];
 
 		if (PIN(root, 0, count - 1) == root)
 		{
@@ -2926,7 +2918,7 @@ bool __stdcall biped_update_ragdoll(long biped_object_index)
 
 									vector3f_scale(g_real_math_down3d, k_ragdoll_push_down, &change);
 									component->rigid_body_linear_velocity_change(
-										havok_component_main_body_index((s_small_index const *)component), &change);
+										havok_component_main_body_index(component), &change);
 								}
 							}
 							word_flags_set(&biped->biped_flags, _biped_ragdoll_failed_bit, false);

@@ -369,15 +369,11 @@ void __cdecl havok_solver_constrain_local_pivots(s_havok_joint_body_transform co
 	output->terms = (__m128 *)row;
 }
 
-struct s_havok_solver_contact_properties
-{
-	float impulse, bias, friction, unknown0c, unknown10, distance;
-	unsigned short flags, unknown1a;
-};
+// The solver loads both tangents of s_havok_contact_solver_data as aligned vectors.
 struct s_havok_contact_friction_state
 {
 	unsigned long flags;
-	float unknown04, tangent_bias_a, unknown0c, tangent_bias_b, unknown14;
+	float tangent_impulse_a, tangent_bias_a, tangent_impulse_b, tangent_bias_b, spin_impulse;
 	float angular_bias, radius;
 	__m128 tangent_a, tangent_b;
 };
@@ -389,13 +385,14 @@ struct s_havok_contact_operation_header
 {
 	unsigned long opcode;
 	__m128 *terms;
-	s_havok_solver_contact_properties *properties;
+	s_havok_contact_property *properties;
 	s_havok_jacobian_body_input const *a, *b;
 	long property_stride;
 };
-CHECK_SIZE(s_havok_solver_contact_properties, 28);
+CHECK_SIZE(s_havok_contact_operation_header, k_havok_contact_operation_header_bytes);
+CHECK_SIZE(s_havok_contact_property, 28);
 CHECK_SIZE(s_havok_contact_friction_state, 64);
-CHECK_OFFSET(s_havok_solver_contact_properties, flags, 24);
+CHECK_OFFSET(s_havok_contact_property, flags, 24);
 CHECK_OFFSET(s_havok_contact_friction_state, tangent_a, 32);
 
 // The aligned stores and inline helpers below match the original's code.
@@ -482,7 +479,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 	void *properties_, void *solver_data_, void const *input_, void *output_)
 {
 	s_havok_solver_contact_point const *points = (s_havok_solver_contact_point const *)points_;
-	s_havok_solver_contact_properties *properties = (s_havok_solver_contact_properties *)properties_;
+	s_havok_contact_property *properties = (s_havok_contact_property *)properties_;
 	s_havok_contact_friction_state *state = (s_havok_contact_friction_state *)solver_data_;
 	s_havok_contact_solver_input const *input = (s_havok_contact_solver_input const *)input_;
 	s_havok_solver_output_cursors *output = (s_havok_solver_output_cursors *)output_;
@@ -509,7 +506,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 	// The volatile accesses keep the cursor on the stack to match the original's code.
 	unsigned long *op = (unsigned long *)(header + 1);
 	s_havok_solver_contact_point const *point = points;
-	s_havok_solver_contact_properties *property = properties;
+	s_havok_contact_property *property = properties;
 	for (long remaining = count; --remaining >= 0; ++point, ++property, ++row)
 	{
 		s_havok_linear_jacobian_row *previous_row = row - 1;

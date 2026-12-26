@@ -56,7 +56,6 @@ enum
 	k_dword_index_shift = 5,
 	k_dword_bit_mask = 0x1f,
 	_marker_machine_one_sided = 0x7000686,
-	_havok_motion_keyframed = 6,
 };
 
 // The machine tag and the placement code number the obstacle policies in opposite orders.
@@ -704,14 +703,14 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immedia
 	for (long i = 0; i < component->rigid_bodies.size; i++)
 	{
 		if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() == _havok_motion_keyframed &&
-			component->rigid_bodies[i].node_count > 0)
+			component->rigid_bodies[i].model_body_count > 0)
 		{
 			byte *physics = matrices.physics_model_data;
 			// The component can combine several model bodies. The first supplies the driving node.
 			// Keep the byte addressing of the body table for the original load order.
 			short const *node_index_address = (short const *)(*(byte **)(physics +
 				(long)offsetof(s_shape_block_table, rigid_bodies)) +
-				component->rigid_bodies[i].nodes[0] * (long)sizeof(s_physics_rigid_body) +
+				component->rigid_bodies[i].model_body_indices[0] * (long)sizeof(s_physics_rigid_body) +
 				(long)offsetof(s_physics_rigid_body, node_index));
 
 			if (snap_immediately)

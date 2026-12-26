@@ -6,6 +6,8 @@
 
 #include "base_definitions.h"
 #include "data_array.h"
+#include "impacts.h"
+#include "layout_checks.h"
 
 #define MAXIMUM_IMPACTS_PER_COMPONENT 15
 #define k_havok_datum_index_mask 0xffff
@@ -14,34 +16,85 @@
    Deletion fills the gap with the last index and frees the list when it empties. */
 struct s_havok_impact_list
 {
-	short identifier;
+	short salt;
 	short count;
 	long impact_indices[MAXIMUM_IMPACTS_PER_COMPONENT];
 };
+CHECK_SIZE(s_havok_impact_list, 0x40);
 
-/* The vehicle supplies the component whose impacts belong to its friction points. */
-struct s_impact_object_view
+enum e_impact_type
 {
-	byte unknown00[0xb4];
-	long component_index;
+	_impact_hit = 0,
+	_impact_quiet = 1,
+	_impact_rolling = 2,
+	_impact_sliding = 3
 };
 
-/* Entry in g_object_headers for the vehicle. */
-struct s_impact_object_header
+/* Playback can lag behind the contact. The three e_impact_type fields record the current
+   motion, the mode still playing and the change waiting for its timer. */
+struct s_impact
 {
-	byte unknown00[8];
-	s_impact_object_view *object;
+	short salt;
+	union
+	{
+		byte flags;
+		struct
+		{
+			byte : 1;
+			byte component_b_faster : 1;
+			byte : 6;
+		};
+	};
+	char sort_index;
+	real priority; // Squared camera distance, scaled by 1.5 during updates for playing sounds or effects
+	short reference_count; // Contacts, joints and friction points can hold references
+	char inactive_ticks;
+	char sound_size;
+	char type;
+	char ground_contact_index; // Vehicle friction point index or NONE
+	bool is_shared_sound;
+	byte is_braking_or_locked;
+	char impulse_ticks;
+	bool has_pending_impulse;
+	byte unknown12[2];
+	real peak_impulse_strength;
+	real pending_impulse_strength;
+	char impulse_age_ticks;
+	char playback_mode;
+	char active_type_ticks;
+	char pending_type;
+	char pending_type_ticks;
+	byte unknown21[3];
+	long component_a;
+	long component_b;
+	c_surface_material_index material_a;
+	c_surface_material_index material_b;
+	long looping_sound_a;
+	long looping_sound_b;
+	long effect_a;
+	long effect_b;
+	real contact_impulse;
+	real tangential_speed;
+	real sliding_level;
+	real rolling_level;
+	vector3f motion_direction;
+	vector3f normal;
+	point3f position;
+	point3f local_position_a;
+	point3f local_position_b;
+	real peak_speed_squared;
+	char peak_speed_age_ticks;
+	char continuous_ticks;
+	byte unknown92[2];
+	long last_impulse_time;
+	real last_impulse_scale;
+	s_physics_model_shape_key shape;
 };
 
-/* A record in g_impacts as the vehicle sees it. */
-struct s_component_impact_view
-{
-	byte unknown00[8];
-	short count; // References held by contacts, joints or vehicle friction points
-	byte unknown0a[3];
-	char type; // Vehicle friction point index, or NONE
-	byte unknown0e[0xa0 - 0xe];
-};
+CHECK_SIZE(s_impact, 0xa0);
+CHECK_OFFSET(s_impact, reference_count, 0x8);
+CHECK_OFFSET(s_impact, ground_contact_index, 0xd);
+CHECK_OFFSET(s_impact, material_a, 0x2c);
 
 struct s_havok_component;
 

@@ -12,10 +12,6 @@ enum
 	_havok_constraint_kind_contact = 11
 };
 
-#define k_havok_array_tag 0x12
-#define k_havok_array_capacity_mask 0x7fffffff
-#define k_havok_array_unowned_flag 0x80000000
-
 /* Declares an array that frees its storage, with the usage tag 0x12, when it is destroyed. The sign bit of
    the capacity marks storage that the array does not own and so does not free. A macro and not a template,
    because the destructors have to be inline to match the original's code. */
@@ -30,7 +26,7 @@ struct name { \
 			type *block = data; \
 			g_havok_block_allocator->release_block(block, \
 				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(type), \
-				k_havok_array_tag); \
+				k_havok_array_block_tag); \
 		} \
 	} \
 }

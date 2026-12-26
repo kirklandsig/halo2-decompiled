@@ -51,7 +51,7 @@ enum
 #define k_sound_weight_step 0.3f
 #define k_sound_animation_tail_ticks 10.0f
 
-CHECK_SIZE(s_component_impact_view, 0xa0);
+CHECK_SIZE(s_impact, 0xa0);
 CHECK_SIZE(s_effect_datum, 0x190);
 CHECK_OFFSET(s_effect_datum, velocity, 0x30);
 
@@ -517,7 +517,7 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 		location->spatialization = _sound_spatialization_in_world;
 		if (!TEST_FIELD_BIT(sound->stop_requested))
 			impact_sound_location_get(
-				(s_impact *)((byte *)g_impacts->data + (sound->owner & 0xffff) * (long)sizeof(s_component_impact_view)),
+				(s_impact *)((byte *)g_impacts->data + (sound->owner & 0xffff) * (long)sizeof(s_impact)),
 				(s_impact_sound_location *)&location->spatial, &location->scale);
 		else
 			loop_location_clear(location);

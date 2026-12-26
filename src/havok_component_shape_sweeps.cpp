@@ -22,7 +22,6 @@ enum
 
 enum
 {
-	_motion_kind_keyframed = 6,
 	_motion_kind_fixed = 7
 };
 
@@ -209,7 +208,7 @@ s_havok_sweep_body_view *havok_component_enable_body_sweep(s_havok_sweep_body_vi
 	s_havok_sweep_builder *const *component_reference = &component;
 	if (g_havok_swept_collision_enabled &&
 		body->movement_state->kind_code() != _motion_kind_fixed &&
-		body->movement_state->kind_code() != _motion_kind_keyframed)
+		body->movement_state->kind_code() != _havok_motion_keyframed)
 	{
 		c_extent_shape *original_shape = body->collision_shape;
 		c_extent_shape *swept_shape = (*component_reference)->havok_shape_build_swept_tree(original_shape, body, width_fraction);

@@ -54,20 +54,6 @@ enum
 #define k_minimum_push_limit 8.0f
 #define k_ground_friction_scale 0.9f
 
-struct s_impact
-{
-	byte unknown00[8];
-	short reference_count;
-	byte unknown0a[3];
-	char ground_contact_index;
-	bool is_shared_sound;
-	byte unknown0f[0x2c - 0xf];
-	c_surface_material_index material_a;
-	c_surface_material_index material_b;
-	byte unknown30[0xa0 - 0x30];
-};
-CHECK_SIZE(s_impact, 0xa0);
-
 /* The component casts its rays within this part of the physics world. */
 class c_havok_bounds_volume_ray_query
 {

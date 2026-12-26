@@ -17,11 +17,6 @@
 #include "havok_world_body_access.h"
 #include "game_havok_world.h"
 
-enum
-{
-	k_maximum_physics_model_nodes = 256
-};
-
 enum e_physics_joint_kind
 {
 	_physics_joint_hinge = 0,
@@ -34,14 +29,6 @@ enum e_physics_joint_kind
 
 #define k_datum_index_mask 0xffff
 #define k_havok_component_constrained_to_world_flag 0x400
-
-/* Each node maps to a body index or NONE. The unlisted entry covers bodies without a node. */
-struct s_list_rigid_bodies
-{
-	long count;
-	char lists[k_maximum_physics_model_nodes];
-	char unlisted;
-};
 
 /* Each frame locates the joint in its node's coordinates. A world joint has node_b set to NONE. */
 struct s_component_frame_pair
@@ -59,13 +46,6 @@ struct s_component_frame_owner
 {
 	byte unknown00[0x48];
 	s_component_node_body_model *physics;
-};
-
-struct s_component_frame_map
-{
-	long unknown00;
-	char bodies[k_maximum_physics_model_nodes];
-	char fallback;
 };
 
 /* The joint's link lists overrides by kind and index. A nonzero strength replaces the friction
@@ -195,7 +175,7 @@ typedef c_havok_prismatic c_component_joint_5;
 
 static __forceinline char rigid_body_list_get(s_list_rigid_bodies const *bodies, long node)
 {
-	return node == NONE ? bodies->unlisted : bodies->lists[node];
+	return node == NONE ? bodies->unlisted : bodies->bodies[node];
 }
 
 /* Builds one joint in the coordinates of its two bodies. Angular limits may come in either
@@ -210,7 +190,7 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 	hkRigidBody *rigid_body_a, *rigid_body_b;
 	real strength = 0.0f;
 	havok_constraint_resolve_body_frames(&frame_a, component, (s_component_frame_owner *)owner,
-		(s_component_frame_map const *)bodies, &frame_b, &rigid_body_a, &rigid_body_b, &joint->frames);
+		bodies, &frame_b, &rigid_body_a, &rigid_body_b, &joint->frames);
 	for (long entry_index = 0; entry_index < group->count; entry_index++)
 	{
 		s_component_joint_override *entry = &group->entries[entry_index];

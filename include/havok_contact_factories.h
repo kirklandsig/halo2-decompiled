@@ -7,8 +7,6 @@
 #include "havok_reference_base.h"
 
 /* Both factories share the deleting destructor of c_havok_null_contact_manager in the original. */
-enum { k_havok_contact_manager_tag = 0x1d };
-
 class c_havok_simple_contact_manager;
 class c_havok_contact_constraint_manager;
 struct s_havok_contact_entity_body;
@@ -17,7 +15,7 @@ struct s_havok_contact_entity_body;
 class c_havok_simple_contact_factory : public c_havok_reference_base
 {
 public:
-	HAVOK_REFERENCED_NEW(k_havok_contact_manager_tag)
+	HAVOK_REFERENCED_NEW(k_havok_contact_manager_memory_class)
 
 	c_havok_simple_contact_factory(void *owner);
 	virtual c_havok_simple_contact_manager *havok_simple_contact_manager_create(
@@ -30,7 +28,7 @@ public:
 class c_havok_contact_constraint_factory : public c_havok_reference_base
 {
 public:
-	HAVOK_REFERENCED_NEW(k_havok_contact_manager_tag)
+	HAVOK_REFERENCED_NEW(k_havok_contact_manager_memory_class)
 
 	c_havok_contact_constraint_factory(void *owner);
 	virtual c_havok_contact_constraint_manager *create(

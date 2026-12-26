@@ -54,8 +54,8 @@ s_havok_hinge_defaults::s_havok_hinge_defaults()
 	pivot_a = _mm_setzero_ps();
 	pivot_b = _mm_setzero_ps();
 	axle_b = _mm_setzero_ps();
-	axle_a = _mm_setzero_ps();
-	perpendicular_a = _mm_setzero_ps();
+	first_perpendicular_a = _mm_setzero_ps();
+	second_perpendicular_a = _mm_setzero_ps();
 }
 
 // @retail 0x3129e0

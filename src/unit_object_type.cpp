@@ -2966,7 +2966,7 @@ bool __stdcall object_root_is_outside_world(long object_index)
 		TEST_FIELD_BIT((root->rigid_body_flags >> _unit_physics_active_bit) & 1) && root->havok_component_index != NONE)
 	{
 		s_havok_component *component = havok_component_get(root->havok_component_index);
-		long rigid_body_index = havok_component_main_body_index((s_small_index const *)component);
+		long rigid_body_index = havok_component_main_body_index(component);
 
 		if (rigid_body_index != NONE)
 		{

@@ -15,25 +15,9 @@
 #define k_datum_index_mask 0xffff
 #define k_rigid_body_can_record_impacts_flag 1
 
-/* Each record in g_impacts has a priority equal to the squared distance to the nearest local
-   player's camera, capped at 25,000,000. Smaller values take precedence. */
-struct s_havok_impact
+static inline s_impact *havok_impact_get(long impact_index)
 {
-	short identifier;
-	byte unknown02;
-	char unknown03;
-	real priority;
-	byte unknown08[0xa0 - 0x8];
-};
-
-struct s_havok_impact_contact;
-
-struct s_impact;
-struct s_impact_data;
-
-static inline s_havok_impact *havok_impact_get(long impact_index)
-{
-	return &((s_havok_impact *)g_impacts->data)[impact_index & k_datum_index_mask];
+	return &((s_impact *)g_impacts->data)[impact_index & k_datum_index_mask];
 }
 
 static inline long havok_component_impact_count(s_havok_component const *component)
@@ -41,10 +25,10 @@ static inline long havok_component_impact_count(s_havok_component const *compone
 	return component->impact_list_index == NONE ? 0 : havok_impact_list_get(component->impact_list_index)->count;
 }
 
-// Returns the first matching impact index or NONE. contact points to an s_impact_data.
+// Returns the first matching impact index or NONE.
 // check_position also tests separation and, for more distant contacts, normal alignment.
 // @retail 0x1d5460
-long havok_component_impact_find(s_havok_component *component, s_havok_impact_contact const *contact, bool check_position)
+long havok_component_impact_find(s_havok_component *component, s_impact_data const *contact, bool check_position)
 {
 	long list_index = component->impact_list_index;
 	long slot_index;
@@ -53,7 +37,7 @@ long havok_component_impact_find(s_havok_component *component, s_havok_impact_co
 	{
 		long impact_index = havok_impact_list_get(list_index)->impact_indices[slot_index];
 
-		if (impact_matches_data((s_impact *)havok_impact_get(impact_index), (s_impact_data const *)contact, check_position))
+		if (impact_matches_data(havok_impact_get(impact_index), contact, check_position))
 		{
 			return impact_index;
 		}

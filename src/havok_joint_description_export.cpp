@@ -85,8 +85,8 @@ void c_havok_hinge::export_description(s_havok_hinge_description *description) c
 	export_base(description);
 	description->pivot_a = pivot_a;
 	description->pivot_b = pivot_b;
-	description->axle_a = axle_a;
-	description->perpendicular_a = perpendicular_a;
+	description->first_perpendicular_a = first_perpendicular_a;
+	description->second_perpendicular_a = second_perpendicular_a;
 	description->axle_b = axle_b;
 }
 

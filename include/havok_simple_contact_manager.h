@@ -28,13 +28,13 @@ struct s_havok_contact_removed_payload
 
 struct s_havok_contact_entity_body;
 
-/* A processing report carries the two bodies. The field named input points to this call's contact results. */
+/* A processing report carries the two bodies and this call's contact results. */
 struct s_havok_contact_processed_payload
 {
 	void *manager;
 	s_havok_contact_entity_body const *a;
 	s_havok_contact_entity_body const *b;
-	void const *input;
+	void const *collision_output;
 };
 
 /* The manager finds entity listeners through each colliding body. */

@@ -6,14 +6,13 @@
 #include "havok_reference_base.h"
 #include "layout_checks.h"
 
+struct s_havok_constraint_contact_event;
+
 enum e_contact_threshold_state
 {
-	_contact_threshold_state_rejected = 0
+	_contact_threshold_state_rejected = 0,
+	_contact_threshold_state_reset = 2
 };
-
-#define k_contact_threshold_reset 2
-
-struct s_havok_contact_threshold_event;
 
 /* The listener leaves its reference count as supplied by the allocator. */
 class c_havok_listener_reference : public c_havok_reference_base
@@ -26,7 +25,7 @@ public:
 class c_havok_contact_event_interface
 {
 public:
-	virtual void havok_contact_reject_below_threshold(s_havok_contact_threshold_event *event) = 0;
+	virtual void havok_contact_reject_below_threshold(s_havok_constraint_contact_event *event) = 0;
 	virtual void slot_1(void *event) = 0;
 };
 
@@ -35,7 +34,7 @@ class __declspec(novtable) c_havok_contact_threshold_test : public c_havok_conta
 {
 public:
 	/* Marks both the event and the listener on rejection. Equality leaves both unchanged. */
-	virtual void havok_contact_reject_below_threshold(s_havok_contact_threshold_event *event);
+	virtual void havok_contact_reject_below_threshold(s_havok_constraint_contact_event *event);
 	virtual void slot_1(void *event) {}
 	virtual void slot_2(void *event) = 0;
 

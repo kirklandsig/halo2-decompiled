@@ -6,6 +6,7 @@
 
 #include "counted_reference_objects.h"
 #include "havok_referenced_objects.h"
+#include "havok_deactivator_description.h"
 
 /* Destruction goes straight to the reference base without changing the virtual table.
    Written this way to match the original's code. */
@@ -28,8 +29,7 @@ class c_havok_shared_deactivator : public c_havok_typed_reference_base
 public:
 	enum
 	{
-		_havok_deactivator_kind_shared = 1,
-		_havok_memory_tag_deactivator = 0x26
+		_havok_deactivator_kind_shared = 1
 	};
 
 	c_havok_shared_deactivator();
@@ -41,7 +41,7 @@ public:
 	static void operator delete(void *object)
 	{
 		g_havok_block_allocator->release_block(object, ((c_sized_reference *)object)->size_and_flags,
-			_havok_memory_tag_deactivator);
+			k_havok_deactivator_tag);
 	}
 };
 

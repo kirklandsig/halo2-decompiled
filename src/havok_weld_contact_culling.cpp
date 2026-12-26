@@ -53,10 +53,10 @@ struct s_havok_weld_candidate
 	long field_70;
 	long field_74;
 	long field_78;
-	// The welder sets state to 1 for a vertex or edge contact on the child part.
+	// The welder sets is_weldable to 1 for a vertex or edge contact on the child part.
 	// Other contacts can hide those candidates but cannot themselves be culled.
-	char state;
-	char field_7d;
+	char is_weldable;
+	char has_contact;
 };
 
 struct s_havok_weld_range
@@ -79,7 +79,7 @@ int c_havok_contact_welding_test::havok_weld_cull_hidden_contacts(s_havok_weldin
 	for (int i = first; i < end;)
 	{
 		s_havok_weld_candidate *data = entries->data;
-		if (data[i].state == 1 && !havok_weld_contact_is_visible(ray, &data[i].surface, limits).value)
+		if (data[i].is_weldable == 1 && !havok_weld_contact_is_visible(ray, &data[i].surface, limits).value)
 		{
 			s_havok_weld_candidate &last = data[end - 1];
 			s_havok_weld_candidate &current = data[i];

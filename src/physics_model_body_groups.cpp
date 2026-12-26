@@ -132,14 +132,6 @@ CHECK_SIZE(s_model_havok_component, sizeof(s_havok_component));
 CHECK_OFFSET(s_model_havok_component, rigid_bodies, offsetof(s_havok_component, rigid_bodies.data));
 CHECK_OFFSET(s_model_havok_component, rigid_body_count, offsetof(s_havok_component, rigid_bodies.size));
 
-/* the component's rigid body that moves each node, and the one that moves the bodies without a node */
-struct s_list_rigid_bodies
-{
-	long count;
-	char lists[k_maximum_physics_nodes];
-	char unlisted;
-};
-
 // Map each node to the simulated body that moves it. Unassigned nodes keep NONE.
 // @retail 0x181bd0
 s_list_rigid_bodies *havok_component_map_node_bodies(long object_index, s_list_rigid_bodies *rigid_bodies)
@@ -160,22 +152,22 @@ s_list_rigid_bodies *havok_component_map_node_bodies(long object_index, s_list_r
 			long component_body;
 
 			rigid_bodies->count = physics_model->node_count;
-			memset(rigid_bodies->lists, NONE, sizeof(rigid_bodies->lists));
-			// The nodes array lists the model bodies combined into one simulated body.
+			memset(rigid_bodies->bodies, NONE, sizeof(rigid_bodies->bodies));
+			// The model_body_indices array lists the model bodies combined into one simulated body.
 			// If several drive the same node, the last one visited wins.
 			for (component_body = 0; component_body < component->rigid_body_count; component_body++)
 			{
 				long member;
 
-				for (member = 0; member < component->rigid_bodies[component_body].node_count; member++)
+				for (member = 0; member < component->rigid_bodies[component_body].model_body_count; member++)
 				{
-					long model_body_index = component->rigid_bodies[component_body].nodes[member];
+					long model_body_index = component->rigid_bodies[component_body].model_body_indices[member];
 					if (model_body_index != NONE)
 					{
 						long node_index = physics_model->rigid_bodies[model_body_index].node_index;
 						if (node_index != NONE)
 						{
-							rigid_bodies->lists[node_index] = (char)component_body;
+							rigid_bodies->bodies[node_index] = (char)component_body;
 						}
 						else
 						{

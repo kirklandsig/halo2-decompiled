@@ -12,6 +12,7 @@
 #include "havok_diagonal_motion.h"
 
 #include "havok_motion_accessors.h"
+#include "havok_constraint_stack_storage.h"
 
 enum e_havok_motion_kind
 {
@@ -24,19 +25,12 @@ enum e_havok_motion_kind
 	_havok_motion_kind_fixed = 7
 };
 
-enum e_havok_memory_tag
-{
-	_havok_memory_tag_array = 0x12
-};
-
 enum
 {
 	k_havok_detached_constraint_stack_capacity = 0x10
 };
 
 #define k_havok_collision_motion_offset 0x60
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 
 // These slots read and change the motion while the body switches between motion kinds.
 class c_havok_body_motion
@@ -247,33 +241,6 @@ class c_havok_entity_inserter
 public:
 	void havok_world_reinsert_entity(s_havok_world_entity *member);
 	void havok_world_reinsert_constrained_entity(s_havok_world_entity *member, s_havok_entity_constraints const *added);
-};
-
-// A set high bit in the capacity means the array does not own the constraint storage.
-struct s_havok_detached_constraint_array
-{
-	long *data;
-	long size;
-	unsigned long capacity_and_flags;
-
-	s_havok_detached_constraint_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
-	~s_havok_detached_constraint_array()
-	{
-		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
-		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_memory_tag_array);
-		}
-	}
-};
-
-// The constraint array starts with borrowed stack storage (havok_constraint_stack_storage.cpp).
-struct s_havok_constraint_stack_array : s_havok_detached_constraint_array
-{
-	long *stack_block;
-	long stack_capacity;
-
-	s_havok_constraint_stack_array(long capacity);
-	~s_havok_constraint_stack_array();
 };
 
 // The old motion supplies the inertia matrix for the new motion.

@@ -2871,7 +2871,7 @@ void damage_build_object_report(s_damage_event const *event, s_damage_region_acc
 long unit_inventory_weapon_index(long unit_index, short equipped_slot_index);
 void weapon_drain_battery_on_hit(long weapon_index, long unit_index);
 void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point, vector3f const *impulse,
-	vector3f const *linear_velocity_change);
+	vector3f const *spin);
 void projectile_apply_impulse(long projectile_index, vector3f const *impulse);
 void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_effect);
 void __stdcall biped_apply_damage_impulse(long biped_object_index, vector3f const *impulse);
@@ -4365,14 +4365,14 @@ dword damage_get_connected_regions(long object_index, long region_index)
 	return region_mask;
 }
 
-// The loop steps from the nodes member of one component body to the next.
+// The loop steps from model_body_indices of one component body to the next.
 struct s_damage_body_nodes
 {
 	char *indices;
 	long count;
 };
-CHECK_OFFSET(s_havok_component_rigid_body, nodes, 0x48);
-CHECK_OFFSET(s_havok_component_rigid_body, node_count, 0x4c);
+CHECK_OFFSET(s_havok_component_rigid_body, model_body_indices, 0x48);
+CHECK_OFFSET(s_havok_component_rigid_body, model_body_count, 0x4c);
 CHECK_OFFSET(s_damage_body_nodes, count, 4);
 
 /* Chooses the model region of the lowest numbered physics node among the component's rigid bodies.
@@ -4402,7 +4402,7 @@ long damage_find_physics_root_region(long object_index)
 			// Each component body can represent several bodies from the physics model.
 			if (rigid_body_count > 0)
 			{
-				byte *body_nodes = (byte *)&component->rigid_bodies.data->nodes;
+				byte *body_nodes = (byte *)&component->rigid_bodies.data->model_body_indices;
 
 				for (long i = rigid_body_count; i > 0; i--, body_nodes += (long)sizeof(s_havok_component_rigid_body))
 				{
