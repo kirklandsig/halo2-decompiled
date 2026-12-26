@@ -59,8 +59,6 @@ enum
 #define k_flight_jitter_full_z 256
 #define k_flight_jitter_max_fraction 0.2f
 
-struct s_shape_contact;
-struct s_shape_side;
 struct s_flight_control_input;
 struct s_flight_direction_result;
 struct s_tracking_result;
@@ -69,7 +67,7 @@ struct s_tracking_target;
 
 struct s_biped_movement_input;
 struct s_biped_physics_input;
-struct s_shape_state;
+struct s_walker_state;
 
 /* The state of the current physics mode follows the header. */
 struct s_character_physics_component
@@ -131,7 +129,7 @@ void character_physics_set_mode(void *state, long mode)
 	switch (new_mode_byte)
 	{
 	case _biped_physics_walking:
-		character_physics_reset_walker((s_shape_state *)&physics_state->mode_state);
+		character_physics_reset_walker((s_walker_state *)&physics_state->mode_state);
 		break;
 
 	case _biped_physics_flying:
@@ -187,7 +185,7 @@ void character_physics_update_contacts(void *physics, s_biped_physics_result *re
 	switch (state->header.mode)
 	{
 	case _biped_physics_walking:
-		character_physics_update_ground_contact((byte const *)input, (s_shape_state *)&state->mode_state, (byte *)result);
+		character_physics_update_ground_contact((byte const *)input, (s_walker_state *)&state->mode_state, (byte *)result);
 		break;
 	case _biped_physics_flying:
 		break;
@@ -321,7 +319,7 @@ void character_physics_select_animation_direction(const byte *state, s_contact_d
 		switch (*state)
 		{
 		case _biped_physics_walking:
-			character_physics_select_step_direction((s_shape_side *)output, (const s_shape_contact *)movement_input);
+			character_physics_select_step_direction((s_biped_physics_move *)output, (s_biped_movement_input const *)movement_input);
 			break;
 		case _biped_physics_flying:
 			character_physics_select_flight_direction((const s_flight_control_input *)movement_input, (s_flight_direction_result *)output);
@@ -593,7 +591,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *state, 
 	memcpy(&state->facing, facing, sizeof(vector3f));
 	memcpy(&state->facing_goal, facing_goal, sizeof(vector3f));
 	memcpy(&state->body_velocity, body_velocity, sizeof(vector3f));
-	state->requested_shape = (c_z_shape_view *)requested_shape;
+	state->requested_shape = (c_shape_kind_view *)requested_shape;
 	memcpy(&state->velocity, g_real_math_zero_vector3d, sizeof(vector3f));
 	state->acceleration = k_default_movement_acceleration;
 	state->direct_acceleration = 0.0f;
@@ -640,7 +638,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *state, 
 	}
 }
 
-struct s_shape_state;
+struct s_walker_state;
 
 /* Turns the character's forward and up vectors according to its physics mode, despite the const qualifiers.
    Animation tracking and lunging leave both axes alone. The order of the parameters matches
@@ -652,7 +650,7 @@ void character_physics_update_orientation(void *physics, vector3f const *forward
 	switch (((s_character_motion_header *)physics)->mode)
 	{
 	case _biped_physics_walking:
-		character_physics_orient_walker((s_shape_state *)((byte *)physics + 0x10),
+		character_physics_orient_walker((s_walker_state *)((byte *)physics + 0x10),
 			(vector3f *)up, (vector3f *)forward, movement_input);
 		break;
 	case _biped_physics_flying:

@@ -52,7 +52,7 @@ long cluster_choose_fog_sky(s_level_cluster const *cluster, long *sky_index)
 		{
 			s_tag_reference *entry = &scenario->skies[cluster->sky_index];
 			if (entry->tag_index != NONE &&
-				!(((s_sky_tag *)g_tag_instances[entry->tag_index & 0xffff].bytes)->flags & k_sky_disallow_default_flag))
+				!(((s_sky_tag *)g_tag_instances[entry->tag_index & k_tag_index_mask].bytes)->flags & k_sky_disallow_default_flag))
 			{
 				*sky_index = cluster->sky_index;
 				result = entry->tag_index;
@@ -104,7 +104,7 @@ struct s_fog_base_layer
 CHECK_SIZE(s_fog_direction_sample, 0x2c);
 CHECK_SIZE(s_fog_base_layer, 0x18);
 
-// Keep the angle pair together for the original compiler.
+// Writes the unit vector for a heading and an elevation. Keep the angle pair together for the original compiler.
 __forceinline void fog_direction_from_angles(vector3f *out, s_angle_pair const *angles)
 {
 #if GAME_BUILD
@@ -119,6 +119,7 @@ __forceinline void fog_direction_from_angles(vector3f *out, s_angle_pair const *
 	out->k = (real)sin(angles->elevation);
 }
 
+// Reverses the horizontal part of a direction and drops the vertical part. The result is not normalized.
 __forceinline void fog_planar_opposite(vector3f *out, vector3f const *in)
 {
 	out->i = -in->i;
@@ -170,7 +171,7 @@ void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction,
 	s_fog_accumulator *first, s_fog_accumulator *second, s_fog_accumulator *third)
 {
 	// Each layer starts with its whole weight available to the base fog.
-	s_sky_tag *tag = (s_sky_tag *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_sky_tag *tag = (s_sky_tag *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	memset(first, 0, sizeof(*first));
 	first->remaining = 1.0f;
 	memset(second, 0, sizeof(*second));

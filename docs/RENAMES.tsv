@@ -36639,3 +36639,6 @@ identifier	_sound_type_3	_sound_70_percent_hearing
 identifier	_sound_type_4	_sound_20_percent_hearing
 identifier	ai.cpp::tag_flags	assault_definition
 field	s_prop_copy_view.unknown26	is_ignored
+field	s_portal_projection_cache.polygons	projections
+identifier	s_shape_state	s_walker_state
+identifier	c_z_shape_view	c_shape_kind_view

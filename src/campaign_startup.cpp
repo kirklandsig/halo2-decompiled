@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* What happens once a campaign map has started: the level is noted in the players' profiles, and a saved
-   campaign is resumed if the player asked for it. */
+/* What happens once a campaign map has started: the level is noted in the preferences and the players' profiles.
+   Then, outside cooperative play, the game tries to load the saved campaign if the player asked to resume it. */
 #include "base_definitions.h"
 #include "window_channels.h"
 #include "globals.h"
@@ -15,8 +15,8 @@
 long player_slot_get_single_signed_in_slot(void);
 
 // In the campaign, records a non-NONE map in preferences and indexed profiles. A resume request
-// outside cooperative play tries to load the sole signed-in player's save. The loader receives
-// NONE if there is no single signed-in slot.
+// outside cooperative play tries to load the sole signed-in player's save. Without exactly one
+// signed-in player who has a stored profile, the loader receives NONE and loads nothing.
 // @retail 0x18f0a0
 void __stdcall campaign_on_map_started(s_game_options const *options)
 {

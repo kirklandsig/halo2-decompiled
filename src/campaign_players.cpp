@@ -52,7 +52,7 @@ static long next_player_unit(s_data_datum_iterator *iterator)
 	return NONE;
 }
 
-// Return the first other player's unit, or NONE if there is no teammate to start beside.
+// Return the first other player's unit. Return NONE without extra players or if there is no teammate to start beside.
 long campaign_find_unit_to_start_beside(long player_index)
 {
 	if (!campaign_has_extra_players())
@@ -152,7 +152,7 @@ void campaign_player_follows_to_flag(long follower_unit, long placed_unit, short
 		hs_object_apply_cutscene_flag(follower_unit, flag_index, true, true);
 		return;
 	}
-	point3f position = ((s_object_common_datum *)placed)->bounds_center;
+	point3f position = placed->bounds_center;
 	if (!player_teleport_biped(follower->controlling_player, placed_unit, &position))
 		campaign_retry_placement();
 }

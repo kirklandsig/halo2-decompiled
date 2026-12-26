@@ -22,7 +22,8 @@
 struct s_clc_source;
 struct s_packed_clc;
 
-/* Only the first k_packed_level_result_size bytes go to the server. */
+/* Room for the packed result of the level. The result takes the first k_packed_level_result_size (827) bytes, and only
+   those go to the server. */
 struct s_campaign_result_buffer
 {
 	byte bytes[0x340];
