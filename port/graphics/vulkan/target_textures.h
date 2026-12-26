@@ -7,8 +7,9 @@
    format, so its pixels need not come to the memory. So is a
    swizzled target read as its swizzled texture (0x06 or 0x07, the twins
    of 0x12 and 0x1e) with no level past level 0 read: the image holds the
-   level in rows, as the texture's coordinates address it. NULL when it
-   is not such a texture. */
+   level in rows, as the texture's coordinates address it. With more levels
+   read, a copy of the images each level has (port_vk_target_levels). NULL
+   when it is not such a texture. */
 static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler const *s, uint64_t draw,
 	DWORD drawing)
 {
@@ -45,7 +46,9 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 		}
 		return port_vk_depth_colour(s, held, draw, format);
 	}
-	if (held->swizzled ? !s->swizzled || format == s->format || s->mip_reads :
+	if (held->swizzled && s->swizzled && format != s->format && s->mip_reads)
+		return port_vk_target_levels(s, held, draw, format);
+	if (held->swizzled ? !s->swizzled || format == s->format :
 		!s->linear || format != s->format || held->pitch != s->pitch)
 		return NULL;
 	/* the target this draw draws into: a copy of it */

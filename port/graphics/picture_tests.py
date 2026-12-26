@@ -44,9 +44,10 @@ DEPTH_FRAMES = 10       # presented in the run with the check
 # reported and no failure
 WATER_TEST = "water_test.cpp"
 WATER_MODES = ("headless", "vulkan", "vulkan-check")
-WATER_CHECKS = 6
-WATER_FRAMES = 14       # the rule's, the six random ones, four with a texture that was drawn into, three with shared memory
-WATER_PICTURES = 9      # (the four have one picture, the three one sum and the shared memory's)
+WATER_CHECKS = 7
+WATER_FRAMES = 18       # the rule's, the six random ones, four with a texture that was drawn into, three with shared memory,
+                        # four with pictures drawn a level at a time
+WATER_PICTURES = 10     # (each four have one picture, the three one sum and the shared memory's)
 # textures seen at a slant, read several times along it (spread_test.cpp): the software path, the same with one read,
 # the backend, and the backend with its check: as it is, with the levels' numbers settled in the shaders, with all of a
 # stage's numbers from the uniform buffer, and with the exact quotients a card gets

@@ -506,6 +506,12 @@ the software path has, so a texel's value is the same.
 - **Render targets are read from their own images**, without a copy, where the
   texture is the target's whole surface, also under a colour sign. A draw that
   reads the target it draws into reads a copy made on the card.
+- **A picture with levels of its own.** The light that water throws on a wall is a
+  small moving picture, drawn anew for each such light of each view, once for each of
+  its three levels; some materials have one too. Each level is a target with an image
+  of its own, and the texture is made of them on the card, again when one has changed.
+  Nothing of it comes back to the memory: that would be a wait for the card a level,
+  21 in one picture of three views, and every texture compared again after each.
 - **How many.** 1,024 images and 768 MB; past that the one unread for longest goes.
   Where the processor draws, past 384 MB those go that no draw has read for ten
   seconds, never what a view reads in every frame.
@@ -854,7 +860,7 @@ run that only turns a setting must leave the very same pictures and depth words.
 | equal depth | `depth_test.cpp`, ten runs | surfaces drawn, cleared or written through a lock, then drawn again where the depth is equal: no pixel is missed, on both depth formats, also when all shaders or some divide by the reciprocal; a depth offset of so many steps moves each word by that many, in each of the software path's loops too |
 | stipple, outside | `stipple_test.cpp`, `outside_test.cpp` | random patterns, with depth, stencil and counts; triangles left out change no pixel |
 | two sides, brightness | `twosided_test.cpp`, `gamma_test.cpp` | a colour for each side in every vertex form; the curve on the file and the window, once |
-| water | `water_test.cpp` | texture mode 6 against its rule, fed by a pair, a compressed texture and one of whole colours under every colour sign, and by one the frame has just drawn, also where that shares its memory with a target in rows: nothing comes back from the card for it |
+| water | `water_test.cpp` | texture mode 6 against its rule, fed by a pair, a compressed texture and one of whole colours under every colour sign, and by one the frame has just drawn, also where that shares its memory with a target in rows, and by pictures drawn a level at a time, two in one draw: nothing comes back from the card for any of them |
 | cards that are not here | `draw_test.cpp`, `pixel_test.cpp`, `twosided_test.cpp`, `water_test.cpp` under the watch, thirty-six runs; three of the programs on a card maker's own driver open without its card, eighteen runs, where one is installed | made-up cards that answer as the three big makers' usual ones and three phones' do, one whose first memory the processor sees is not coherent, all dividing by a reciprocal, one with the specification's least limits, no feature and no extension, its queues in one family or two: the same pictures, and nothing asked past what each promises; the driver makes every shader and pipeline for each generation of its cards (no pixel is looked at) |
 | the lighter way | `pixel_test.cpp`, `draw_test.cpp`, `twosided_test.cpp`, `frame_test.cpp`, sixteen runs, on the software driver and as three phones; six more cards choose | every scene within 8 steps of the exact picture, but for 64 pixels at edges; who takes it unasked |
 | what a player is told | `draw_test.cpp` under the watch, eleven runs | no loader, one without a call, layers of other programs', no driver, no device, a driver that does not start, two cards, a name neither has, a first card that cannot be opened: the log's line for each, and the processor draws wherever no card can |

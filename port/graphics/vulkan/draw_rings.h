@@ -83,10 +83,11 @@ struct port_vulkan_texture
 	int depth_colour;                    /* an image that holds the depth buffer's words as colour
 	                                        bytes, made on the host device (port_vk_depth_colour) */
 	int snapshot;                        /* an image of a render target's format that holds a copy of
-	                                        a target, made on the host device for a draw into that target */
-	struct port_vulkan_image const *snapshot_of;  /* the target it was last copied from, */
+	                                        a target, made on the host device for a draw into that target,
+	                                        or, with levels, of the targets its levels are */
+	struct port_vulkan_image const *snapshot_of;  /* the target it was last copied from (level 0's), */
 	uint64_t snapshot_at;                /* and the draw it was copied for */
-	unsigned long snapshot_changes;      /* and the target's change stamp then */
+	unsigned long snapshot_changes;      /* and the target's change stamp then (the levels' latest) */
 	int raw_depths;                      /* a shadow map's raw depths (a float a texel, read in all
 	                                        four parts: port_vk_depth_colour) */
 	DWORD texel_bytes;                   /* a texture's image: 4 bytes a texel (each channel a whole
