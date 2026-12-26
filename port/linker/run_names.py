@@ -73,13 +73,13 @@ def host_place(maps, addr, image=None):
 
 
 class RunNames:
-    """Names a run's addresses: code by function, offset and source file (sym_obj), data by its global, and what lies outside
-    the program by the run's memory map. unlink: {the linker's name: the real one}."""
+    """Names a run's addresses: code by function, offset and source file (symbol_sources), data by its global, and what
+    lies outside the program by the run's memory map. unlink: {the linker's name: the real one}."""
 
-    def __init__(self, image, unlink=None, sym_obj=None, maps=None):
+    def __init__(self, image, unlink=None, symbol_sources=None, maps=None):
         self.image = image
         self.unlink = unlink or {}
-        self.sym_obj = sym_obj or {}
+        self.symbol_sources = symbol_sources or {}
         self.maps = maps if maps is not None else []
         self.syms = [(a, self.unlink.get(n, n)) for a, n in text_symbols(image)]
         self.sdem = demangle_all(sorted(set(n for _, n in self.syms)))
@@ -97,7 +97,7 @@ class RunNames:
         if name is None or off >= 0x100000:
             host = host_place(self.maps, addr, self.image)
             return "0x%08x (outside the image's code%s)" % (addr, ": in " + host if host else "")
-        return "%s+0x%x (%s)" % (self.sdem.get(name, name), off, self.sym_obj.get(name, "the host's code")
+        return "%s+0x%x (%s)" % (self.sdem.get(name, name), off, self.symbol_sources.get(name, "the host's code")
                                  if not name.startswith("port_link_") else "stand-ins.s")
 
     def data_where(self, addr):
@@ -107,7 +107,7 @@ class RunNames:
         name, off = data_at(self.dsyms, addr)
         if name is not None:
             return "0x%08x, %s+0x%x (%s)" % (addr, demangle_all([name]).get(name, name), off,
-                                            self.sym_obj.get(name, "the port's or the host's data"))
+                                            self.symbol_sources.get(name, "the port's or the host's data"))
         host = host_place(self.maps, addr, self.image)
         return "0x%08x (not a global of the image: %s)" % (
             addr, host or "no mapping in the run's last memory map holds it")

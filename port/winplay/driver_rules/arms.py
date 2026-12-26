@@ -14,9 +14,9 @@ import struct
 
 from winplay.driver_rules import Rule, goal_now, step_at
 
-WEAPON, GRENADE = 2, 3          # an object's kind in the list of objects, of which so many are read
+WEAPON, EQUIPMENT = 2, 3        # an object's kind in the list of objects, of which so many are read
 LIST_MOST = 2048
-PARENT, PLACE, COUNTS, SPENT = 0x14, 0x64, 0x22a, 0x184     # who carries it, where it is, its rounds, the share of its charge spent
+PARENT, PLACE, COUNTS, CHARGE_SPENT = 0x14, 0x64, 0x22a, 0x184  # who carries it, where it is, its rounds, the share of its charge spent
 TABLE = "g_tag_instances"       # the watch that says where the table of the game's definitions is
 # a weapon definition's magazines, triggers and barrels (count and place of each); the most rounds loaded of a magazine; what a
 # pull of a trigger does, which is one shot for ONCE; a barrel's record, and in it the seconds before it fires again
@@ -76,7 +76,7 @@ def left_in(raw, make):
     """The rounds in a weapon's record, or the hundredths of its charge. One that fires from a charge has the counts of
     rounds too, and they can hold a number that means nothing."""
     spare, loaded = struct.unpack_from("<2h", raw, COUNTS)
-    spent, = struct.unpack_from("<f", raw, SPENT)
+    spent, = struct.unpack_from("<f", raw, CHARGE_SPENT)
     return int(100 * (1.0 - min(max(spent, 0.0), 1.0)) + 0.5) if make["charged"] else max(spare, 0) + max(loaded, 0)
 
 
@@ -272,7 +272,7 @@ class Arms(Rule):
             s["bomb"] = None
         elif self.looks_again("bombs_looked", tick):
             went, was = s.setdefault("bombs_went", {}), s.get("bomb")
-            near = [g[:2] for g in loose(self, reads.get(self.parts.watches.POOL), GRENADE, PLACE + 12)
+            near = [g[:2] for g in loose(self, reads.get(self.parts.watches.POOL), EQUIPMENT, PLACE + 12)
                     if beside(g[1], pos) and not lately(went, g[0], tick)]
             g = s["bomb"] = min(near, key=lambda g: math.dist(g[1], pos), default=None)
             if g and (not was or was[0] != g[0]):

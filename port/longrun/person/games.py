@@ -81,7 +81,7 @@ class Games:
     def leave_by_pause(self, pause, seconds):
         """The pause screen's last row and yes to its question; then SECONDS at the most until the game is left."""
         state = self.game.state
-        yield from self.onto(screens.PAUSE_LAST[pause])
+        yield from self.onto(screens.PAUSE_LEAVE_ROW[pause])
         self.tap("a-button")
         if (yield from self.until(lambda: self.shows(screens.CHOICE), 8)):
             yield from self.wait(1)
@@ -117,7 +117,7 @@ class Games:
 
     def campaign(self, new, seconds):
         """The campaign begun or gone on with, played for SECONDS, saved and left."""
-        yield from self.main_row(0, screens.CAMPAIGN_MENU)
+        yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
         self.stop("campaign menu")
         if new:
             yield from self.to_difficulty(1 if self.left_at else 0)
@@ -147,7 +147,7 @@ class Games:
         while self.game.state != CAMPAIGN:
             if self.now > begin + seconds:
                 raise GaveUp("the campaign did not start")
-            if self.now > begin + 20 and self.shows(screens.CAMPAIGN_WAIT, screens.DIFFICULTY):
+            if self.now > begin + 20 and self.shows(screens.CAMPAIGN_LOADING, screens.DIFFICULTY):
                 self.tap("a-button")
                 yield from self.wait(6)
             yield

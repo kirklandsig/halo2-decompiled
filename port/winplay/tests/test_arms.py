@@ -60,9 +60,9 @@ def level_arms_near():
     assert gone_to and gone_to[0]["taken"] and w.lying is None and [p[0] for p in w.passed] == [9, 12], (gone_to, w.passed)
     text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
     assert "a weapon gone to at" in text and "taken at" in text, text
-    empty, some = [armed_run(rounds=((left, 2), (90, 0)), foe=FAR, lying=lying())[0] for left in (0, 20)]
-    assert empty.lying is None and sorted(x[0] for x in empty.held_weapons) == [11, 12] and some.lying is not None, (
-        empty.held_weapons, some.held_weapons)
+    few_rounds, some = [armed_run(rounds=((left, 2), (90, 0)), foe=FAR, lying=lying())[0] for left in (0, 20)]
+    assert few_rounds.lying is None and sorted(x[0] for x in few_rounds.held_weapons) == [11, 12] and \
+        some.lying is not None, (few_rounds.held_weapons, some.held_weapons)
 
     class FixedWorld(ArmsWorld):
         """A weapon no hold of the action button takes."""
@@ -92,7 +92,7 @@ def weapon_held_by():
                                         object_type=lambda handle: kind if handle == holder else 99)
         assert weapons.lies_free(watcher, 0) == free, kind
     w, cells = object.__new__(memory.Watcher), {0x500000: 0x600000, 0x600044: 0x700000}
-    w.addresses, w.base, w.mem = {memory.UNIT_HEADERS: 0x500000}, image.IMAGE_BASE, 1
+    w.addresses, w.base, w.mem = {memory.OBJECT_HEADERS: 0x500000}, image.IMAGE_BASE, 1
     w._read = lambda mem, address, size: struct.pack("<I", cells[address]) if address in cells else \
         bytes([11]) if (address, size) == (0x700000 + 12 * 0x63 + 3, 1) else None
     assert w.object_type(holder) == 11 and w.object_type(holder + 1) is None and w.object_type(-1) is None
@@ -104,16 +104,16 @@ def weapon_heat():
     HEAT_GO or below once the game lets it fire; one that does not heat is never hot."""
     lv = answer_of(FightWorld([0.0, 0.0, 1.6], {}, (9,)), FightWatcher)
     lv.arms = {"slot": 0, "held": [{"slot": 0, "index": 10, "loaded": 50, "spare": 0, "kind": 0x770010}]}
-    lv.weapon_at, lv.heat_most, lv.cools = {10: 0x1000}, {}, set()
+    lv.weapon_at, lv.overheat_threshold, lv.cools = {10: 0x1000}, {}, set()
     now, most = {}, 2.0
     lv.watcher = types.SimpleNamespace(mem=1, read_at=lambda address, size: now.get(address),
                                        record=lambda group, handle: 0x8000 if handle == 0x770010 else None)
     for part, shut, hot in ((0.0, 0, False), (0.5, 0, False), (0.62, 0, True), (0.4, 0, True), (0.2, 0, False), (0.4, 0, False),
                             (0.3, 2, True), (0.1, 2, True), (0.1, 0, False)):
         now.update({0x8000 + arms.DEFINITION_HEAT: struct.pack("<f", most), 0x1000 + arms.WEAPON_HEAT: struct.pack("<f", most * part),
-                    0x1000 + arms.WEAPON_STATE: struct.pack("<H", shut)})
+                    0x1000 + arms.WEAPON_STATUS_FLAGS: struct.pack("<H", shut)})
         assert lv.hot() is hot, (part, shut)
-    lv.heat_most = {10: 0.0}
+    lv.overheat_threshold = {10: 0.0}
     assert not lv.hot()
 
 

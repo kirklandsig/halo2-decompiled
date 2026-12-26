@@ -125,7 +125,7 @@ class Plugs:
             self.note("answered pad %d: %s" % (asked[0], self.state_words()))
 
     def plugs_level(self):
-        yield from self.main_row(0, screens.CAMPAIGN_MENU)
+        yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
         yield from self.to_difficulty()
         self.tap("a-button")
         yield from self.campaign_begins()

@@ -251,7 +251,7 @@ static void port_kept_writes_forget(void)
 void port_pixel_kept_written(void const *bits, size_t bytes)
 {
 	BYTE const *from = (BYTE const *)bits, *to;
-	unsigned i, oldest = 0;
+	unsigned i, kept_slot = 0;
 	if (!bits || !bytes || !port_kept_mode())
 		return;
 	to = from + bytes;
@@ -266,16 +266,16 @@ void port_pixel_kept_written(void const *bits, size_t bytes)
 				__atomic_store_n(&port_kept_writes[i].at, port_kept_beats, __ATOMIC_RELAXED);
 				return;
 			}
-			oldest = i;
+			kept_slot = i;
 			break;
 		}
-		if (port_kept_write_age(i) > port_kept_write_age(oldest))
-			oldest = i;
+		if (port_kept_write_age(i) > port_kept_write_age(kept_slot))
+			kept_slot = i;
 	}
 	port_kept_take();
-	port_kept_writes[oldest].from = from;
-	port_kept_writes[oldest].to = to;
-	port_kept_writes[oldest].at = port_kept_beats;
+	port_kept_writes[kept_slot].from = from;
+	port_kept_writes[kept_slot].to = to;
+	port_kept_writes[kept_slot].at = port_kept_beats;
 	for (i = 0; i < PORT_KEPT_LEVELS; i++)
 		if (port_kept_levels[i].hash && port_kept_over(&port_kept_levels[i], from, to))
 			__atomic_store_n(&port_kept_levels[i].written, 1, __ATOMIC_RELEASE);
@@ -557,7 +557,7 @@ static enum port_kept_told port_kept_room_for(struct port_kept_level *k)
 /* Decides whether a changed level changes too often to keep in the cache.
    Returns 0 to decode it again or PORT_TOLD_LEFT_CHANGING to read memory directly.
    If right is set, check mode caught a stale copy still marked current. */
-static enum port_kept_told port_kept_has_changed(struct port_kept_level *k, int right)
+static enum port_kept_told port_kept_record_change(struct port_kept_level *k, int right)
 {
 	port_kept_tell(PORT_TOLD_CHANGED, 1);
 	if (right)
@@ -589,7 +589,7 @@ static enum port_kept_told port_kept_bring(struct port_kept_level *k, unsigned l
 	}
 	else
 	{
-		enum port_kept_told const left = k->texels ? port_kept_has_changed(k, right) : port_kept_room_for(k);
+		enum port_kept_told const left = k->texels ? port_kept_record_change(k, right) : port_kept_room_for(k);
 		if (left)
 			return left;
 		memcpy(k->from, k->bits, k->bytes);

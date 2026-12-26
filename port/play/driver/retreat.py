@@ -11,7 +11,7 @@ BACK, FAR_BACK = 4.0, 9.0   # how far back to look first, and on the later level
 TRAIL = 120                 # so many of the places the unit walked are kept
 OFF_TRAIL = 1.5             # so far above or below the newest of them, and steeper than a stair, it was lifted or fell
 # ticks a retreat may last, and those of a run with no way back after one that failed
-AT_COVER_FOR, RUN_ON_FOR = 900, 500
+RETREAT_FOR, RUN_ON_FOR = 900, 500
 HURTS = 0.15                # the loss of body and shield at a retreat's end that sends the unit farther back
 FORGOTTEN = ("return", "return_last", "return_stuck", "return_from")
 
@@ -174,7 +174,7 @@ class Retreat:
         if pend and tick < pend["t0"] + pend["n"] + 5:
             return True
         s.pop("pending", None)
-        if vitality[3] >= 0.95 or tick - s["retreat"] > AT_COVER_FOR:
+        if vitality[3] >= 0.95 or tick - s["retreat"] > RETREAT_FOR:
             back = s.pop("retreat_back", None) or []
             if back:
                 k = min(range(len(back)), key=lambda i: flat(pos, back[i]))

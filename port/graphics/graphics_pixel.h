@@ -391,7 +391,7 @@ struct port_pixel_counts
 	unsigned long guard_cut;            /* triangles cut at the guard lines (a corner far outside the window) */
 	/* stages set up with a depth texture, and the reads
 	   through the shadow compare */
-	unsigned long shadow_draws, shadow_lookups;
+	unsigned long shadow_stages, shadow_lookups;
 	/* triangles cut at the depth range on z (port_clip_depth_range) */
 	unsigned long depth_range_cut;
 	/* with no depth test or with the depth range cut on z, the triangles cut at the

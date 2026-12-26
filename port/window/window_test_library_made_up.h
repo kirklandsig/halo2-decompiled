@@ -45,7 +45,7 @@ static struct
 	double show_takes; /* the seconds the display takes for a frame */
 	/* the state */
 	uint32_t events[64][14], flags;
-	unsigned first, last;
+	unsigned first, next_event;
 	int width, height, textures;
 	int density; /* a scaled display's: its own pixels for each of the window's units, each way */
 	const char *driver_of; /* the renderer draws by OpenGL, and this is its driver's name */
@@ -213,7 +213,7 @@ static int my_update_surface(void *window)
 }
 static int my_event(uint32_t *event)
 {
-	if (library.first == library.last)
+	if (library.first == library.next_event)
 		return 0;
 	memcpy(event, library.events[library.first++ % 64], 56);
 	return 1;

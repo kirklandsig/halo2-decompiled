@@ -140,7 +140,7 @@ static bool vanishing(void)
 {
 	if (vanish_asked == VANISH_HOST)
 		return this_is_the_host();
-	return vanish_asked == VANISH_CLIENT && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == members_expected - 1;
+	return vanish_asked == VANISH_CLIENT && this_is_the_last_client();
 }
 
 /* ends this copy's program, once it has told the checks it made */
@@ -266,8 +266,7 @@ enum
 /* whether this copy is the late one */
 static bool late_one(void)
 {
-	return late_asked && !this_is_the_host() &&
-		port_link_test_setting_number("PORT_TEST_CLIENT", 1) == port_link_test_setting_number("PORT_TEST_MEMBERS", 2) - 1;
+	return late_asked && this_is_the_last_client();
 }
 
 /* the players with a unit in the last sample */

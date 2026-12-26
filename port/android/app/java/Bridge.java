@@ -25,7 +25,7 @@ final class Bridge {
     static native int stop();
 
     // True as soon as the game starts stopping. Still call stop() before another start.
-    static native boolean ended();
+    static native boolean stoppingOrEnded();
     // Show the preparation message after two seconds of waiting outside a film.
     static native boolean preparing();
     // The game's exit status once it has finished. The control calls above return their own status.

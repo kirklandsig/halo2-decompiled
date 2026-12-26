@@ -37,7 +37,7 @@ extern long moved, turned;            /* masks of units moved and units turned t
 extern real moved_to;                 /* x coordinate of the last successful move */
 extern long attempts;                 /* number of calls to object_move_to_clear_spot */
 extern long deleted;                  /* handle of the last unit requested for deletion, or NONE */
-extern long born;                     /* mask of players who try to spawn a new unit, even if the attempt fails */
+extern long spawn_tried;              /* mask of players who try to spawn a new unit, even if the attempt fails */
 
 /* the four arguments that the next script call gets */
 extern script_value arguments[4];

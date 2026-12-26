@@ -313,14 +313,14 @@ int port_pixel_begin(struct port_pixel_state *state)
 	if (state->blend && state->operation != 0x8006 && state->operation != 0x8007 && state->operation != 0x8008 &&
 		state->operation != 0x800a && state->operation != 0x800b)
 		port_pixel_note("graphics: a blend operation the pixel stage does not know: taken as adding");
-	/* the depth test: D3DRS_ZENABLE 1 tests the window z, 2 (what the
-	   game sets for its 3D draws: render_visibility_lists.cpp,
-	   view_projection_and_weather.cpp, fullscreen_passes.cpp) tests w. The game scales its projection so w is
+	/* the depth test: D3DRS_ZENABLE 1 tests the window z, 2 (D3DZB_USEW,
+	   which the game sets for its 3D draws, most of them in
+	   render_device.cpp) tests w. The game scales its projection so w is
 	   in 24-bit depth units: depth_range_apply_parameters sets the far clip plane to
 	   16777215 and the near one to near over far times 16777215, so w at
 	   the far plane is the largest depth word; the word holds w as it is.
-	   On a depth target the device can read (the 0x2a format, 24 bits of
-	   depth above the stencil byte). The stencil test works on that byte:
+	   On a depth target the device can read (the formats 0x2a and 0x2e, 24
+	   bits of depth above the stencil byte). The stencil test works on that byte:
 	   the reference and the byte go through D3DRS_STENCILMASK and are
 	   compared (the reference on the left: render_state_set_stencil_mode's modes 3 and 4
 	   ask for a byte equal or not equal to 0 under the mask), and one of
@@ -494,10 +494,10 @@ int port_dot_place(struct port_pixel_state const *state, DWORD stage, float cons
 	if (mode == 12)
 	{
 		float const eye[3] = { texture[1][3], texture[2][3], texture[3][3] };
-		float const length = place[0] * place[0] + place[1] * place[1] + place[2] * place[2];
+		float const length_squared = place[0] * place[0] + place[1] * place[1] + place[2] * place[2];
 		float along = place[0] * eye[0] + place[1] * eye[1] + place[2] * eye[2];
 		int c;
-		along = length > 0.0f ? 2.0f * along * (1.0f / length) : 0.0f;
+		along = length_squared > 0.0f ? 2.0f * along * (1.0f / length_squared) : 0.0f;
 		for (c = 0; c < 3; c++)
 			place[c] = place[c] * along - eye[c];
 	}

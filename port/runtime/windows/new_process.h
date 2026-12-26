@@ -29,8 +29,8 @@ __declspec(dllimport) int __stdcall CreateProcessW(const unsigned short *program
 	struct port_start_up *start, struct port_process *process);
 __declspec(dllimport) int __stdcall GetExitCodeProcess(void *process, unsigned long *status);
 
-/* lets a handle be handed on: MASK and FLAGS are both HANDLE_INHERITED */
+/* lets a handle be handed on: MASK and FLAGS are both HANDLE_INHERITABLE */
 __declspec(dllimport) int __stdcall SetHandleInformation(void *handle, unsigned long mask, unsigned long flags);
-#define HANDLE_INHERITED 1
+#define HANDLE_INHERITABLE 1
 
 #endif

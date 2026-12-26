@@ -33,7 +33,7 @@ DUPLICATE_RE = re.compile(r"duplicate symbol: (.*)\n((?:>>> .*\n?)*)")
 UNDEFINED_RE = re.compile(r"undefined symbol: (.*)\n((?:>>> .*\n?)*)")
 LINKER_ERROR_RE = re.compile(r"^\S*lld-link\S*: error: (.*)$", re.M)
 
-Image = collections.namedtuple("Image", "library file missing twice log")
+Image = collections.namedtuple("Image", "library file missing twice namesake_note")
 
 
 class WindowsLink:
@@ -292,7 +292,7 @@ class WindowsLink:
             "no image (windows/link-%s.log)" % image.library, len(image.missing),
             ", ".join("%s %d" % (g, counts[g]) for g in GROUPS if counts[g]) or "none", len(image.twice),
             " (windows/duplicates.tsv: %s)" % ", ".join(self.plain.get(n, n) for n in sorted(image.twice)[:3])
-            if image.twice else "", image.log)
+            if image.twice else "", image.namesake_note)
         for _, line in self.port_missing[image.library]:
             yield line
 

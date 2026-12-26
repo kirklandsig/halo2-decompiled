@@ -177,7 +177,7 @@ def way_from_another_line():
 
 
 @check
-def way_overhead_given_up():
+def way_below_given_up():
     """A unit above a way's place again and again: four tries from the nearest place, then the way is given up."""
     d, _, log = fighter([])
     for k in range(6):

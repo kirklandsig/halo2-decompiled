@@ -18,7 +18,7 @@ WRECK, CLOSED = (0x10a, 4), (0x135, 0x10)   # a wreck, or closed to players (veh
 # (include/weapon_definition.h) the magazines, the triggers and the barrels, a count and a place each; the most rounds
 # that a magazine holds loaded; a trigger's behavior and its barrel, and the behaviors of one shot a pull; and a
 # barrel's size and its recovery time in seconds
-CHARGE, ROUNDS = 0x184, 0x22a
+CHARGE_SPENT, ROUNDS = 0x184, 0x22a
 PARTS, LOADED = 0x2c0, 0xa
 BEHAVIOR, ONE_SHOT, BARREL, RECOVERY = 6, (1, 2, 4, 5), 0xec, 0x20
 PULL_LEAST = 6              # ticks from pull to pull of the trigger at the least
@@ -48,13 +48,13 @@ class Objects:
         driven or not. Of the first, wrecks and those closed to players are left out, and kept in s["barred"] as
         (handle, kind, place, why)."""
         pool, types = self.pool(reads), reads.get(watches.VEHICLE_TYPES)
-        used = [sort for _, listed, sort, _ in pool if listed]
+        used = [sort for _, object_active, sort, _ in pool if object_active]
         self.s["pool_seen"] = len(used), used.count(VEHICLE)
         if not pool or not isinstance(types, int):
             return []
         kinds, got, barred = self.vehicle_kinds(types, every), [], []
-        for handle, listed, sort, at in pool:
-            raw = self.memory(at, 0x138) if listed and sort == VEHICLE and at else None
+        for handle, object_active, sort, at in pool:
+            raw = self.memory(at, 0x138) if object_active and sort == VEHICLE and at else None
             if raw is None or struct.unpack_from("<I", raw)[0] not in kinds or \
                     struct.unpack_from("<I", raw, PARENT)[0] & NONE != NONE:
                 continue
@@ -77,8 +77,8 @@ class Objects:
     def weapons_lying(self, reads):
         """The weapons that nobody carries, but for blades, as (place, what is left in it)."""
         got, table = [], reads.get(watches.DEFINITIONS)
-        for _, listed, sort, at in self.pool(reads) if isinstance(table, int) else ():
-            raw = self.memory(at, ROUNDS + 4) if listed and sort == WEAPON and at else None
+        for _, object_active, sort, at in self.pool(reads) if isinstance(table, int) else ():
+            raw = self.memory(at, ROUNDS + 4) if object_active and sort == WEAPON and at else None
             if raw is None or struct.unpack_from("<I", raw, PARENT)[0] & NONE != NONE:
                 continue
             place, left = struct.unpack_from("<3f", raw, PLACE), self.left_in(raw, table)
@@ -93,7 +93,7 @@ class Objects:
         if make is None or not make.fires:
             return None
         if make.charged:
-            return int(100 * (1.0 - min(max(struct.unpack_from("<f", raw, CHARGE)[0], 0.0), 1.0)) + 0.5)
+            return int(100 * (1.0 - min(max(struct.unpack_from("<f", raw, CHARGE_SPENT)[0], 0.0), 1.0)) + 0.5)
         return sum(max(n, 0) for n in struct.unpack_from("<2h", raw, ROUNDS))
 
     def make_of(self, kind, table):
@@ -146,8 +146,8 @@ class Objects:
         """What stands round a place, for the log: the objects that no other one carries, nearest
         first, by sort and place."""
         got = []
-        for handle, listed, sort, at in self.pool(reads):
-            raw = self.memory(at, 0x100) if listed and at and sort in STANDING and handle != own else None
+        for handle, object_active, sort, at in self.pool(reads):
+            raw = self.memory(at, 0x100) if object_active and at and sort in STANDING and handle != own else None
             if raw is None or struct.unpack_from("<I", raw, PARENT)[0] & NONE != NONE:
                 continue
             place = struct.unpack_from("<3f", raw, PLACE)

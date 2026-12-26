@@ -750,7 +750,7 @@ static void probes(void)
 	memset(probe + length, 0, 8);
 	/* its answers come back to a socket of the test's */
 	int s = cn_socket("127.0.0.3", 40999);
-	unsigned asked = 0, answered = 0, bytes = 0, longest = 0, frames = 0, busy = cn_processor_microseconds(), sending = 0;
+	unsigned asked = 0, answered = 0, bytes = 0, longest = 0, frames = 0, busy = cn_processor_microseconds(), socket_time = 0;
 	unsigned start = cn_microseconds();
 	while (cn_microseconds() - start < 3000000)
 	{
@@ -761,7 +761,7 @@ static void probes(void)
 			if (cn_socket_send(s, "127.0.0.1", 1002 + (int)test_base, probe, length + 8) > 0)
 				asked++;
 		}
-		sending += cn_processor_microseconds() - t;
+		socket_time += cn_processor_microseconds() - t;
 		unsigned before = cn_microseconds();
 		transport_frame();
 		unsigned took = cn_microseconds() - before;
@@ -773,11 +773,11 @@ static void probes(void)
 			answered++;
 			bytes += (unsigned)read;
 		}
-		sending += cn_processor_microseconds() - t;
+		socket_time += cn_processor_microseconds() - t;
 		frames++;
 		cn_sleep(14);
 	}
-	busy = cn_processor_microseconds() - busy - sending;
+	busy = cn_processor_microseconds() - busy - socket_time;
 	printf("  asked %u times (%u bytes); answered %u times with %u bytes, %u.%u times as many; %u us of the processor a frame, the longest %u ms\n",
 		asked, asked * (unsigned)(length + 8), answered, bytes, bytes / (asked * (unsigned)(length + 8)),
 		bytes * 10 / (asked * (unsigned)(length + 8)) % 10, busy / frames, longest / 1000);

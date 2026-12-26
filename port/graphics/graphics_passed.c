@@ -863,18 +863,20 @@ static void port_passed_list_write(FILE *file)
 }
 
 /* the list in its file: written under a name beside it and put in its place
-   whole, so that a run stopped in the middle of a write leaves the list of
-   the time before. 0 where it could not be */
+   whole, so that a run stopped in the middle of a write, or a full disk,
+   leaves the list of the time before. 0 where it could not be */
 static int port_passed_file_write(void)
 {
 	char part[sizeof port_passed.path + 8];
 	FILE *file;
+	int whole;
 	snprintf(part, sizeof part, "%s.part", port_passed.path);
 	file = fopen(part, "w");
 	if (!file)
 		return 0;
 	port_passed_list_write(file);
-	if (fclose(file) == 0)
+	whole = !ferror(file); /* fclose does not tell of an earlier write that failed */
+	if (fclose(file) == 0 && whole)
 		return port_file_replace(part, port_passed.path);
 	remove(part);
 	return 0;

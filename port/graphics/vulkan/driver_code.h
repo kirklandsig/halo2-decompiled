@@ -28,7 +28,7 @@ static int port_vk_code_ends;            /* it is to end: 1 once it has written 
 static int port_vk_code_alive;           /* the thread has not ended yet */
 static int port_vk_gone;                 /* the open device was lost, also where it is not opened again (port_vk_broke) */
 /* pipelines made, and how many there were when the thread last began to write (also where the writing failed) */
-static unsigned long port_vk_code_made, port_vk_code_kept;
+static unsigned long port_vk_code_made, port_vk_code_taken;
 static size_t port_vk_code_size;         /* the object's bytes when they were last asked for (the thread's) */
 /* for the notes: the bytes this cache began with, those written last, how often */
 static unsigned long port_vk_code_counts[3];
@@ -83,7 +83,7 @@ static void port_vk_code_open(void)
 	}
 	free(bytes);
 	port_vk_code_counts[0] = (unsigned long)size;
-	port_vk_code_made = port_vk_code_kept = 0;
+	port_vk_code_made = port_vk_code_taken = 0;
 	port_vk_code_size = size;
 	port_vk_code_runs = port_vk_code_ends = 0;
 }
@@ -147,7 +147,7 @@ void port_android_keep_programs(void)
 	pthread_mutex_lock(&port_vk_code_lock);
 	if (port_vk_code_runs == 1 && !port_vk_code_ends && !port_vk_code_late)
 	{
-		port_vk_code_requested = port_vk_code_made != port_vk_code_kept;
+		port_vk_code_requested = port_vk_code_made != port_vk_code_taken;
 		pthread_cond_broadcast(&port_vk_code_signal);
 		while ((port_vk_code_requested || port_vk_code_writing) && !port_vk_code_late)
 			port_vk_code_late = pthread_cond_clockwait(&port_vk_code_signal, &port_vk_code_lock,
@@ -185,7 +185,7 @@ static void *port_vk_code_main(void *unused)
 	for (;;)
 	{
 		struct timespec until;
-		while (!port_vk_code_ends && port_vk_code_made == port_vk_code_kept)
+		while (!port_vk_code_ends && port_vk_code_made == port_vk_code_taken)
 			pthread_cond_wait(&port_vk_code_signal, &port_vk_code_lock);
 		clock_gettime(CLOCK_MONOTONIC, &until);
 #ifdef PORT_ANDROID_APP
@@ -208,9 +208,9 @@ static void *port_vk_code_main(void *unused)
 			pthread_cond_clockwait(&port_vk_code_signal, &port_vk_code_lock, CLOCK_MONOTONIC, &until) == 0)
 		{
 		}
-		if (port_vk_code_ends == 2 || port_vk_code_made == port_vk_code_kept)
+		if (port_vk_code_ends == 2 || port_vk_code_made == port_vk_code_taken)
 			break;
-		port_vk_code_kept = port_vk_code_made;
+		port_vk_code_taken = port_vk_code_made;
 #ifdef PORT_ANDROID_APP
 		port_vk_code_requested = 0;
 		port_vk_code_writing = 1;
@@ -250,7 +250,7 @@ static void port_vk_code_more(void)
 			port_vk_code_alive = 1;
 			port_vk_code_runs = pthread_create(&port_vk_code_thread, NULL, port_vk_code_main, NULL) == 0 ? 1 : 2;
 		}
-		if (port_vk_code_runs == 1 && port_vk_code_made == port_vk_code_kept + 1)
+		if (port_vk_code_runs == 1 && port_vk_code_made == port_vk_code_taken + 1)
 			pthread_cond_broadcast(&port_vk_code_signal);
 	}
 	pthread_mutex_unlock(&port_vk_code_lock);

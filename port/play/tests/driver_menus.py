@@ -122,7 +122,8 @@ def shared_menus():
     before its difficulty and its start."""
     for way, difficulty in (("shared", 1), ("shared:easy", 0), ("shared:legendary", 3)):
         m = SharedScreens(way).play()
-        assert m.through() and m.level == difficulty and m.players == {1, 2} and m.sec < 60.0, (way, m.wrong, m.sent)
+        assert m.through() and m.difficulty_row == difficulty, (way, m.wrong, m.sent)
+        assert m.players == {1, 2} and m.sec < 60.0, (way, m.wrong, m.sent)
         assert sum(pad == 2 for _, pad, _ in m.sent) == 4, m.sent
 
 
@@ -132,7 +133,8 @@ def each_press_lost(way, wanted, first=1, more=()):
     m = SharedScreens(way, more=more).play()
     for lost in range(first, len(m.sent) + 1):
         m = SharedScreens(way, lose=(lost,), more=more).play()
-        assert m.through() and (m.order, m.level) == wanted, (lost, m.order, m.level, m.wrong, m.sent[-8:])
+        assert m.through() and (m.order, m.difficulty_row) == wanted, (
+            lost, m.order, m.difficulty_row, m.wrong, m.sent[-8:])
 
 
 @check
@@ -157,7 +159,8 @@ def shared_menus_to_a_later_level():
     for goal, order, way in ((1079, 1, "shared:easy"), (level7.GOALS[0], 4, "shared"), (6011, 6, "shared:easy"),
                              ("down10a", 7, "shared"), (12048, 12, "shared:easy")):
         m = SharedScreens(way, more=["resume=%s" % goal]).play()
-        assert m.through() and (m.order, m.level) == (order, 0 if "easy" in way else 1), (goal, m.order, m.wrong)
+        assert m.through() and (m.order, m.difficulty_row) == (order, 0 if "easy" in way else 1), (
+            goal, m.order, m.wrong)
     each_press_lost("shared:easy", (12, 0), first=10, more=["resume=12048"])
     assert [menus.shared_row(g) for g in (-1, 28, 5008, "over15")] == [None, 0, 5, 12]
 
@@ -167,7 +170,7 @@ def shared_menus_with_kept_profiles():
     """Two kept profiles: each the list's second row, no name keyboard, none of the new profile's screens."""
     for more, order in (([], 0), (["resume=6011"], 6)):
         m = SharedScreens("shared-kept:easy", more=more).play()
-        assert m.through() and (m.order, m.level) == (order, 0) and m.players == {1, 2}, (m.wrong, m.sent)
+        assert m.through() and (m.order, m.difficulty_row) == (order, 0) and m.players == {1, 2}, (m.wrong, m.sent)
         assert not {KEYBOARD, NEW_PROFILE} & {s for s, _, _ in m.sent}, m.sent
         each_press_lost("shared-kept:easy", (order, 0), more=more)
 
@@ -176,9 +179,9 @@ def shared_menus_with_kept_profiles():
 def shared_menus_asked_and_slow():
     """A dialog on the way, its first press lost; and frames of 2.6 s."""
     m = SharedScreens("shared:easy", lose=(4,), asks=True).play()
-    assert m.through() and m.level == 0 and [s for s, _, _ in m.sent].count(QUESTION) == 2, (m.wrong, m.sent)
+    assert m.through() and m.difficulty_row == 0 and [s for s, _, _ in m.sent].count(QUESTION) == 2, (m.wrong, m.sent)
     m = SharedScreens("shared:easy", frame=2.6, made=True).play()
-    assert m.through() and m.level == 0, (m.wrong, m.sent)
+    assert m.through() and m.difficulty_row == 0, (m.wrong, m.sent)
 
 
 # ---- films

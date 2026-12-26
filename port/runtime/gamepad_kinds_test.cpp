@@ -234,7 +234,7 @@ static void end(HANDLE pad)
 
 /* the device's first report of its axes: each where it is with nobody at it,
    but for one that may be held to its first end */
-static void first_report(const kind *k, int held)
+static void first_axis_report(const kind *k, int held)
 {
 	for (int i = 0; i < 9; i++)
 		if (k->axes[i].most > k->axes[i].least)
@@ -253,7 +253,7 @@ static void check_kind(const kind *k)
 	report(g_pad, EV_KEY, k->keys[0], 0);
 	snprintf(what, sizeof(what), "%s: nor after a button, with no word on the sticks yet", k->name);
 	TEST_CHECK(g_call, what, has(pad, 0) && stays(pad, 0));
-	first_report(k, -1);
+	first_axis_report(k, -1);
 	snprintf(what, sizeof(what), "%s: nor when it has said that all is at rest", k->name);
 	TEST_CHECK(g_call, what, stays(pad, 0));
 	const int wrong = wrong_acts(g_pad, pad, &count);
@@ -267,7 +267,7 @@ static void check_kind(const kind *k)
 		return;
 	static const act left = {LEFT_X, -1, EV_ABS, ABS_X, 0};
 	pad = begin(k);
-	first_report(k, ABS_X);
+	first_axis_report(k, ABS_X);
 	snprintf(what, sizeof(what), "%s: a stick held to its first end as the pad first speaks is pushed", k->name);
 	TEST_CHECK(g_call, what, pad && has(pad, &left) && stays(pad, &left));
 	end(pad);

@@ -492,12 +492,13 @@ static __attribute__((noinline)) unsigned long PORT_W(even_run)(struct port_rast
    last of some groups is whole, so are those before (a triangle whose
    edges' values do not fit goes through its rows' kept columns alone: each
    group full of them is whole) */
-PORT_W_INLINE int PORT_W(whole_groups)(wide_ivec const at[3], wide_ivec const ahead[3], wide_ivec const least[3], long groups)
+PORT_W_INLINE int PORT_W(whole_groups)(wide_ivec const at[3], wide_ivec const ahead[3],
+	wide_ivec const edge_threshold[3], long groups)
 {
 	int by = (int)groups - 1, tries;
 	for (tries = 0; tries < 2 && by > 0; tries++, by--)
-		if (port_w_bits((at[0] - ahead[0] * by > least[0]) & (at[1] - ahead[1] * by > least[1]) &
-				(at[2] - ahead[2] * by > least[2])) == PORT_W_ALL)
+		if (port_w_bits((at[0] - ahead[0] * by > edge_threshold[0]) & (at[1] - ahead[1] * by > edge_threshold[1]) &
+				(at[2] - ahead[2] * by > edge_threshold[2])) == PORT_W_ALL)
 			return by + 1;
 	return 1;
 }
@@ -556,7 +557,7 @@ static __attribute__((noinline)) unsigned long PORT_W(still_run)(struct port_ras
 	}
 	pixel->counts->shaded += count * PORT_WIDE_LANES;
 	pixel->counts->blended += blend ? count * PORT_WIDE_LANES : 0;
-	PORT_TEST_STILL(&test_runs, count * PORT_WIDE_LANES);
+	PORT_TEST_STILL(&test_run_pixels, count * PORT_WIDE_LANES);
 #define PORT_W_BYTE_OF(value, word, shift) do { \
 		wide_vec v = (value) - nudge; \
 		wide_vec sum = v * most + large; \
@@ -750,7 +751,8 @@ PORT_W_INLINE unsigned PORT_W(wait)(struct PORT_W(waiting) *p, unsigned pending,
    the even rows alone; 2, those with a pixel kept in an even column */
 static __attribute__((noinline)) unsigned PORT_W(covered)(struct port_raster_corners const *c, int half)
 {
-	wide_ivec at[3], down[3], least[3], ahead[3], inside = PORT_W(count)() < port_w_splati((int)(c->right - c->left) + 1);
+	wide_ivec at[3], down[3], edge_threshold[3], ahead[3];
+	wide_ivec inside = PORT_W(count)() < port_w_splati((int)(c->right - c->left) + 1);
 	unsigned rows = 0, bit = 1, all = 2u << (c->bottom - c->top);
 	int turned = c->area < 0, i, two = c->right - c->left >= PORT_WIDE_LANES;
 	int order[3] = { 0, turned ? 2 : 1, turned ? 1 : 2 };
@@ -771,13 +773,14 @@ static __attribute__((noinline)) unsigned PORT_W(covered)(struct port_raster_cor
 			(c->y[b] - c->y[a]) * (c->left * PORT_RASTER_STEP - c->x[a])) - PORT_W(count)() * port_w_splati(across);
 		down[i] = port_w_splati((c->x[b] - c->x[a]) * PORT_RASTER_STEP);
 		ahead[i] = port_w_splati(across * PORT_WIDE_LANES);
-		least[i] = port_w_splati(port_top_left(c->x[a], c->y[a], c->x[b], c->y[b]) ? -1 : 0);
+		edge_threshold[i] = port_w_splati(port_top_left(c->x[a], c->y[a], c->x[b], c->y[b]) ? -1 : 0);
 	}
 	for (; bit != all; bit += bit)
 	{
-		if (port_w_bits((at[0] > least[0]) & (at[1] > least[1]) & (at[2] > least[2]) & inside) ||
-			(two && port_w_bits((at[0] - ahead[0] > least[0]) & (at[1] - ahead[1] > least[1]) &
-				(at[2] - ahead[2] > least[2]) & rest)))
+		if (port_w_bits((at[0] > edge_threshold[0]) & (at[1] > edge_threshold[1]) &
+				(at[2] > edge_threshold[2]) & inside) ||
+			(two && port_w_bits((at[0] - ahead[0] > edge_threshold[0]) & (at[1] - ahead[1] > edge_threshold[1]) &
+				(at[2] - ahead[2] > edge_threshold[2]) & rest)))
 			rows |= bit;
 		for (i = 0; i < 3; i++)
 			at[i] += down[i];
@@ -810,7 +813,7 @@ struct PORT_W(edges)
 	int fits, small;
 	int narrow_start[3], narrow_step[3], narrow_down[3];
 	double over_step[3];
-	wide_ivec steps[3], least[3], ahead[3];
+	wide_ivec steps[3], edge_threshold[3], ahead[3];
 };
 
 /* a row: its first and last column to check, from the box's left side, and
@@ -892,7 +895,7 @@ PORT_W_INLINE void PORT_W(edges_of)(struct port_raster_wide const *w, struct POR
 			e->narrow_step[i] = (int)e->step[i];
 		}
 		e->steps[i] = columns * port_w_splati(e->narrow_step[i]);
-		e->least[i] = port_w_splati(e->top_left[i] ? -1 : 0);
+		e->edge_threshold[i] = port_w_splati(e->top_left[i] ? -1 : 0);
 		e->ahead[i] = port_w_splati(span * e->narrow_step[i]);
 		e->over_step[i] = e->small || !e->narrow_step[i] ? 0.0 : 1.0 / (double)e->narrow_step[i];
 	}
@@ -1216,7 +1219,7 @@ PORT_W_INLINE unsigned long PORT_W(whole_out)(struct port_raster_wide const *w, 
 			return PORT_W(out_still)(w, whole);
 		if (free)
 			*run = !e->fits ? (int)((end - column + 1) / PORT_WIDE_LANES) :
-				PORT_W(whole_groups)(r->at, e->ahead, e->least, (end - column + 1) / PORT_WIDE_LANES);
+				PORT_W(whole_groups)(r->at, e->ahead, e->edge_threshold, (end - column + 1) / PORT_WIDE_LANES);
 		return PORT_W(still_run)(w, column, row, (unsigned long)*run);
 	}
 #if PORT_WIDE_LANES == 8
@@ -1227,7 +1230,7 @@ PORT_W_INLINE unsigned long PORT_W(whole_out)(struct port_raster_wide const *w, 
 			return PORT_W(out_even)(w, whole);
 		*run = (int)(((end < last ? end : last) - column + 1) / PORT_WIDE_LANES);
 		if (e->fits)
-			*run = PORT_W(whole_groups)(r->at, e->ahead, e->least, *run);
+			*run = PORT_W(whole_groups)(r->at, e->ahead, e->edge_threshold, *run);
 		return PORT_W(even_run)(w, column, row, (unsigned)*run);
 	}
 #endif
@@ -1301,7 +1304,8 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
 			int bits = end - column >= span - apart ? PORT_W_ALL : (1 << ((end - column) / apart + 1)) - 1;
 			wide_ivec depth = { 0 };
 			if (e.fits)
-				bits &= port_w_bits((r.at[0] > e.least[0]) & (r.at[1] > e.least[1]) & (r.at[2] > e.least[2]));
+				bits &= port_w_bits((r.at[0] > e.edge_threshold[0]) & (r.at[1] > e.edge_threshold[1]) &
+					(r.at[2] > e.edge_threshold[2]));
 			if (holes)
 				bits &= PORT_W(holes_keep)(w->holes[row & 31], column, apart);
 			if (meets && bits && (PORT_W(waits_here)(carry, column, rows_at, apart) & bits))

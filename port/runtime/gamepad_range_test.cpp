@@ -211,7 +211,7 @@ struct sweep
 	double first;    /* the nearest place tried that pushes right or up, as a part of the way */
 };
 
-static sweep sweep_axis(int code, int stick, int sign, int offset, int push_sign)
+static sweep sweep_axis(int code, int axis_index, int sign, int offset, int push_sign)
 {
 	const kind *k = g_kind;
 	const long steps = k->maximum - k->minimum, middle = (k->minimum + k->maximum + 1) / 2;
@@ -225,7 +225,7 @@ static sweep sweep_axis(int code, int stick, int sign, int offset, int push_sign
 		result.came = give(EV_ABS, code, value, &state);
 		input_update_all();
 		input_apply_layouts();
-		const short number = (&state.Gamepad.sThumbLX)[stick];
+		const short number = (&state.Gamepad.sThumbLX)[axis_index];
 		const double place = sign * ((value - k->minimum) * step - 1.0), push = push_sign * pushed(offset);
 		/* the console's pad at this place, its number cut as the device's */
 		const long console = (long)(place * 32767.5 + 32768.0) - 32768;

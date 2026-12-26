@@ -101,7 +101,7 @@ PORT_BUILT_FOR("sse4.1")
 static void test_steps(void)
 {
 	TEST_FLOATS("to floats", port_halves_cvtepi32_ps(ai));
-	TEST_WHOLES("nearest", port_halves_cvtps_epi32(a));
+	TEST_WHOLES("current rounding", port_halves_cvtps_epi32(a));
 	TEST_WHOLES("cut", port_halves_cvttps_epi32(a));
 	TEST_FLOATS("down", port_halves_round_ps(a, 1));
 	TEST_FLOATS("root", port_halves_sqrt_ps(a));

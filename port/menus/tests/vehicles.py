@@ -36,7 +36,7 @@ class MadeUpRoad:
         self.alone, self.goes_after = 0, left if goes_after is None else goes_after
         self.wait, self.stays, self.bars, self.sits, self.ahead, self.near = wait, stays, bars, False, 0.0, 6.0
         self.me, self.car, self.home, self.count = [8.0, 0.0], [0.0, 0.0], (0.0, 0.0, 0.0), 0
-        self.held, self.first = None, 0x10001
+        self.held, self.vehicle_now = None, 0x10001
         self.objects = {0x10001: self.car}
         self.game = PlayedGame(engine, variant, players=1)
         self.probe = probe = Probe(None, self.game.names.get, lambda mem: None)
@@ -73,7 +73,7 @@ class MadeUpRoad:
         # Movement runs every tick. The replacement clock advances once a second.
         if tick % 30:
             return
-        off = abs(self.car[0]) if self.first in self.objects and self.objects[self.first] is self.car else 0
+        off = abs(self.car[0]) if self.vehicle_now in self.objects and self.objects[self.vehicle_now] is self.car else 0
         if self.missed:
             near = self.sits or abs(self.me[0] - self.car[0]) < self.near or off <= 10
             self.alone = 0 if near else self.alone + 1
@@ -87,9 +87,9 @@ class MadeUpRoad:
                 self.count = 1
             elif self.count == 0:
                 if not self.stays:
-                    self.objects.pop(self.first)
-                self.first = 0x20002
-                self.objects[self.first] = [0.0, 0.0]
+                    self.objects.pop(self.vehicle_now)
+                self.vehicle_now = 0x20002
+                self.objects[self.vehicle_now] = [0.0, 0.0]
 
     # Stand-ins for the methods of measures.game.Level and measures.vehicles.Vehicle.
     def carried(self, unit):
@@ -106,7 +106,7 @@ class MadeUpRoad:
         return True
 
     def now(self):
-        return self.first, self.count, 0
+        return self.vehicle_now, self.count, 0
 
     def play(self, steps):
         """Advance the simulation one tick at a time. Resume STEPS when its last wait returns true.
@@ -116,7 +116,7 @@ class MadeUpRoad:
         class Stood:
             """The vehicle as it stood when the step first looked."""
             def __init__(this, level, index):
-                this.first, this.home = self.first, self.home
+                this.first, this.home = self.vehicle_now, self.home
                 for name in ("goes", "left", "missed", "index", "is_one", "now"):
                     setattr(this, name, getattr(self, name))
         with replaced(Level=lambda probe: self, Vehicle=Stood, is_there=lambda level, index: index in self.objects,

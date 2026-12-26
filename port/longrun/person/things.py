@@ -4,7 +4,7 @@ import math
 import struct
 
 from person.body import (
-    EITHER_HAND, KIND_FLAGS, OBJECTS, PARENT, PLACE, POOL_COUNT, POOL_DATA, PUT_DOWN_BY, WEAPON,
+    EITHER_HAND, KIND_FLAGS, OBJECTS, PARENT, PLACE, POOL_HIGH_WATER, POOL_DATA, IGNORED_BODY, WEAPON,
     Reading, definition, thing)
 from rules.presses import SWAPS, TAKES
 
@@ -14,7 +14,7 @@ class Things:
         """Every thing of a kind: its handle, its address and the beginning of its record."""
         m = self.game.memory
         table = m.pointed(OBJECTS, POOL_DATA)
-        for i in range(max(0, min(m.pointed(OBJECTS, POOL_COUNT, "<i") or 0, 2048))):
+        for i in range(max(0, min(m.pointed(OBJECTS, POOL_HIGH_WATER, "<i") or 0, 2048))):
             head = m.bytes(table + 12 * i, 12)
             salt, _, kind, _, address = struct.unpack("<HBBII", head) if head else (0,) * 5
             raw = m.bytes(address, 0x80) if salt and kind == wanted and address else None
@@ -44,7 +44,7 @@ class Things:
 
         def other(address, raw):
             return struct.unpack_from("<I", raw, 0)[0] not in mine and \
-                m.word(address + PUT_DOWN_BY, "<i") != at.unit and \
+                m.word(address + IGNORED_BODY, "<i") != at.unit and \
                 (m.word(definition(m, raw) + KIND_FLAGS) or 0) & flag == flag
         return self.about(WEAPON, other)
 

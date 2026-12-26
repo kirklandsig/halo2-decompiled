@@ -552,9 +552,9 @@ def check_source_record(link, out):
         record, index = tree.record, link.SourceIndex
         index().scan(record)
         whole = record.read_text()
-        # The record stores the digest of source_index.py under the key "link.py".
-        others = whole.replace('"link.py": "', '"link.py": "0', 1)
-        for what, text in (("another link.py's record", others), ("a cut-off record", whole[:len(whole) // 2]),
+        # (the record's first key is the digest of source_index.py)
+        others = whole.replace('"source_index.py": "', '"source_index.py": "0', 1)
+        for what, text in (("another source_index.py's record", others), ("a cut-off record", whole[:len(whole) // 2]),
                            ("a record of another shape", "[]")):
             record.write_text(text)
             tree.compare(what, 0)

@@ -16,11 +16,11 @@ from .case import ROOT, build_these, failed, fresh, options_with, passed, rel, v
 from .endings import press_ctrl_c
 
 
-LEFTOUT_TRIES = 6           # runs that end by themselves at the interrupt link.py gets
+INTERRUPT_AT_END_TRIES = 6  # runs that end by themselves at the interrupt link.py gets
 
 # a run that, unlike a run image, takes the interrupt itself and ends at once with status 7: its own end at the very moment
 # link.py is interrupted
-LEFTOUT_PROGRAM = ("import signal, sys, time\n"
+INTERRUPT_AT_END_PROGRAM = ("import signal, sys, time\n"
                    "signal.signal(signal.SIGINT, lambda *a: sys.exit(7))\n"
                    "sys.stdout.write('ready\\n'); sys.stdout.flush()\n"
                    "time.sleep(30)\n")
@@ -116,14 +116,14 @@ def check_interrupt_notes(link):
 
 
 def check_interrupt_at_end(link, out):
-    """A Ctrl+C that comes as a run ends by itself (LEFTOUT_PROGRAM), with notes of the caller's and without: the run's
-    own end first, and the interrupt left for the caller, or the interrupt first, and then the run's end.
+    """A Ctrl+C that comes as a run ends by itself (INTERRUPT_AT_END_PROGRAM), with notes of the caller's and without:
+    the run's own end first, and the interrupt left for the caller, or the interrupt first, and then the run's end.
     Sends SIGINT to all the main thread's children."""
     folder, faults, seen = fresh(out / "interrupt-at-end"), [], collections.Counter()
     program = folder / "ends_at_interrupt.py"
-    program.write_text(LEFTOUT_PROGRAM)
+    program.write_text(INTERRUPT_AT_END_PROGRAM)
     with interrupt_as_before():
-        for i in range(LEFTOUT_TRIES):
+        for i in range(INTERRUPT_AT_END_TRIES):
             signal.signal(signal.SIGINT, signal.default_int_handler)
             notes = link.InterruptNotes() if i % 2 == 0 else None
             run, timer = link.Run(sys.executable, folder, 30, [str(program)], notes=notes), threading.Timer(
@@ -150,7 +150,7 @@ def check_interrupt_at_end(link, out):
                 faults.append("try %d (%s): status %s, ended %s, notes %s" % (i + 1, "notes" if notes else "no notes", status, ended, late))
     shutil.rmtree(folder)
     return verdict("interrupt at the end", faults, "a run that ends by itself (status 7) at the interrupt, %d tries: %s" % (
-        LEFTOUT_TRIES, "; ".join("%d %s" % (n, words) for words, n in sorted(seen.items()))))
+        INTERRUPT_AT_END_TRIES, "; ".join("%d %s" % (n, words) for words, n in sorted(seen.items()))))
 
 
 SOURCE_FORM = r"""

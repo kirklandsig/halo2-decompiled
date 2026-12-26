@@ -102,10 +102,10 @@ struct port_evdev_bind
 	unsigned char target;   /* the element: a PORT_MAP_ button or axis */
 	unsigned char hat_mask; /* a hat input's directions, PORT_HAT_ */
 	int code;               /* the device's key or axis code, or a hat's number (0-3) */
-	int input_minimum;      /* an axis input's range, -32768 to 32767 or either half; reversed by ~ */
-	int input_maximum;
-	int output_minimum;     /* an axis output's range */
-	int output_maximum;
+	int input_start;        /* an axis input's range, -32768 to 32767 or either half; reversed by ~ */
+	int input_end;
+	int output_start;       /* an axis output's range */
+	int output_end;
 };
 
 #define PORT_MAP_AXIS_MIN (-32768)

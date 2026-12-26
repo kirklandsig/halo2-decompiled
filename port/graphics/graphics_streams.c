@@ -564,7 +564,7 @@ static void port_stream_rows_run(UINT const *at, UINT first, UINT *index, int n)
    places at[], in groups of four (the lanes past n up to the
    next multiple of four repeat lane 0 into a place whose result is not used) */
 static float port_stream_lanes[PORT_PROGRAM_BLOCK][PORT_VERTEX_REGISTERS][4];
-static void port_stream_four(UINT const at[PORT_PROGRAM_BLOCK], int n)
+static void port_stream_block(UINT const at[PORT_PROGRAM_BLOCK], int n)
 {
 	float const (*inputs[PORT_PROGRAM_BLOCK])[4];
 	struct port_vertex_out *outs[PORT_PROGRAM_BLOCK];
@@ -784,7 +784,7 @@ static int port_stream_run_blocks(UINT count, UINT start, WORD const *indices, i
 		else if (!port_stream_registers(index, port_stream_lanes[pending]))
 		{
 			if (pending)
-				port_stream_four(at, pending);
+				port_stream_block(at, pending);
 			return 0;
 		}
 		at[pending++] = i;
@@ -798,14 +798,14 @@ static int port_stream_run_blocks(UINT count, UINT start, WORD const *indices, i
 			if (filled)
 				port_stream_rows_run(at, 0, from, block);
 			else
-				port_stream_four(at, block);
+				port_stream_block(at, block);
 			pending = 0;
 		}
 	}
 	if (pending && filled)
 		port_stream_rows_run(at, 0, from, pending);
 	else if (pending)
-		port_stream_four(at, pending);
+		port_stream_block(at, pending);
 	for (k = 0; k < later; k++)
 	{
 		i = port_stream_later[k];

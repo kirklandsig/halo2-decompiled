@@ -35,9 +35,9 @@
 /* the picture: what drew it, by a graphics card, by the processor instead, or
    by a driver of Vulkan's that is a program on the processor */
 #define LOG_DRAWN "graphics: Vulkan backend o"
-#define LOG_BY_CARD "graphics: Vulkan backend on"
+#define LOG_VULKAN_ON "graphics: Vulkan backend on"
 #define LOG_BY_PROCESSOR "graphics: Vulkan backend off"
-#define LOG_BY_SOFTWARE LOG_BY_CARD " (llvmpipe"
+#define LOG_BY_SOFTWARE LOG_VULKAN_ON " (llvmpipe"
 #define LOG_FRAMES " frames shown ("
 
 /* the sound: no way to the speakers, asked for by name and with none named;
@@ -57,7 +57,7 @@
 #define LOG_KEYS_FILE "map: the file "
 
 /* the network */
-#define LOG_PORT_TAKEN "cannot bind the game's port"
+#define LOG_PORT_NOT_BOUND "cannot bind the game's port"
 #define LOG_OTHER_PORTS "port online: another program on this PC has the ports "
 #define LOG_OTHER_BUILD " was built from another state of the port: "
 

@@ -179,7 +179,7 @@ static int nothing_held(void)
 
 static uint32_t *event_of(uint32_t kind)
 {
-	uint32_t *event = library.events[library.last++ % 64];
+	uint32_t *event = library.events[library.next_event++ % 64];
 	memset(event, 0, 56);
 	event[0] = kind;
 	return event;

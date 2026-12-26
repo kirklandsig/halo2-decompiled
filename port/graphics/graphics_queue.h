@@ -95,7 +95,7 @@ void port_raster_drawn_told(void);
    texture or palette); for what it writes, how its pixels lie */
 enum port_range_kind
 {
-	PORT_RANGE_READ, PORT_RANGE_TARGET, PORT_RANGE_DEPTH, PORT_RANGE_CLEARED,
+	PORT_RANGE_READ, PORT_RANGE_TARGET, PORT_RANGE_DEPTH, PORT_RANGE_CLEAR_OR_COPY,
 	PORT_RANGE_SWIZZLED   /* a swizzled target's own memory, each band the pixels of its rows */
 };
 struct port_pipe_range

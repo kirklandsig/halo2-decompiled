@@ -30,7 +30,7 @@ SIDES = (GAME, RULED_PORT, ALWAYS_PORT)
 REACHED, NOT_REACHED = "reached", "not reached"
 
 # the sections for startup, shutdown and thread-local data
-CALLED_SECTIONS = (".init_array", ".preinit_array", ".fini_array", ".ctors", ".dtors", ".init", ".fini", ".CRT$", ".tls")
+ROOT_SECTIONS = (".init_array", ".preinit_array", ".fini_array", ".ctors", ".dtors", ".init", ".fini", ".CRT$", ".tls")
 NEAR_RE = re.compile(rb"[\xe8\xe9]|\x0f[\x80-\x8f]")
 
 
@@ -50,7 +50,7 @@ class Pieces:
         self.starts[section] = {0}
         if holds_code:
             self.code.add(section)
-        if title.startswith(CALLED_SECTIONS):
+        if title.startswith(ROOT_SECTIONS):
             self.roots.add(section)
 
     def cut(self, section, at, name=None):

@@ -53,11 +53,11 @@ def fourth_level_ways():
     assert len(set(level4.GOALS)) == len(level4.GOALS) and level4.GOALS[-1] == "end4"
     assert all(g in levels.WAYS and levels.DWELL[g] == 5 for g in fourth)
     # each way goes on from near a place on an earlier way (ways planned ahead have no hole between them)
-    ends = [level4.YARD]
+    recent_places = [level4.YARD]
     for g in fourth[1:]:
         way = levels.WAYS[g]
-        assert min(math.dist(way[0][:2], e[:2]) for e in ends) < 13.0, (g, way[0])
-        ends = (ends + [q[:3] for q in way])[-12:]
+        assert min(math.dist(way[0][:2], e[:2]) for e in recent_places) < 13.0, (g, way[0])
+        recent_places = (recent_places + [q[:3] for q in way])[-12:]
     assert set(level4.TOLD) < set(fourth) and set(level4.TOLD.values()) | {43, 44} <= set(watches.GLOBALS)
 
 
@@ -173,10 +173,10 @@ def weapon_that_fires_on():
     for step, pulled, held, pulls in ((3, 900, False, True), (3, 995, False, False), (3, 900, True, False),
                                       (0, 900, False, False), (60, 900, False, False)):
         d, sent, logs = a_driver()
-        d.s.update(pulled_at=pulled, trigger=held, rounds=(240, 0))
+        d.s.update(trigger_line_at=pulled, trigger=held, rounds=(240, 0))
         for n in range(1, 6):
             before, d.s["rounds"] = d.s["rounds"], (240 - step * n, 0)
-            d.s["prev_tick"] = 1000 + 6 * n
+            d.s["newest_tick"] = 1000 + 6 * n
             d.fires_on(1000 + 6 * n, before)
         assert sent == (["+0 press right-trigger 3t"] if pulls else []), (step, pulled, held, sent)
 

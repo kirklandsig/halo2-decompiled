@@ -134,7 +134,7 @@ static uint64_t port_vk_finished = PORT_VK_GIVEN_FROM;     /* every submission u
                                                      (a queue's fence is signalled after everything
                                                      given before it) */
 static int port_vk_current;                       /* the index of port_vk_commands */
-static int port_vk_in_flight;                     /* commands given without a wait since the last flush */
+static int port_vk_given_since_flush;             /* commands given without a wait since the last flush */
 /* The rings in parts, one for each command buffer. The corners' buffer, the
    uniform slots with their descriptor sets and the textures' staging each
    have PORT_VULKAN_SUBMITS parts, and what a command buffer's commands read

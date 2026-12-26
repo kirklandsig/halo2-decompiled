@@ -49,7 +49,7 @@ struct port_file
 	int no_wait;     /* and how many flushes skip the initial wait (PORT_FLUSH_NO_WAIT) */
 	char *side_target; /* set only while a side file claims this name */
 	char *save_target; /* final path, also for a save written in place */
-	enum { PORT_WAS_WHOLE, PORT_WAS_WAITING, PORT_WAS_NOTHING, PORT_WAS_ABSENT } before; /* what was there before one written in place */
+	enum { PORT_WAS_WHOLE, PORT_WAS_WAITING, PORT_WAS_INCOMPLETE, PORT_WAS_ABSENT } before; /* what was there before one written in place */
 	int may_have_room; /* the room kept for a full disk is for this file */
 	char *gathered;  /* what one written in place is to hold, until written out; NULL without */
 	off_t gathered_size; /* stays positive until close if the lock was made */

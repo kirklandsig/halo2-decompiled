@@ -46,7 +46,7 @@ static pthread_cond_t port_blank_told = PTHREAD_COND_INITIALIZER;
 #define PORT_BLANKS_FROM 0
 #endif
 static unsigned long port_blanks = PORT_BLANKS_FROM;
-static unsigned long port_shown_blank = PORT_BLANKS_FROM;
+static unsigned long port_pacing_blank = PORT_BLANKS_FROM;
 
 /* what port_host_fault_stack reports for the vertical blank's thread (1 room
    for a fault report, 0 none), -1 before the thread first runs, for the tests
@@ -534,17 +534,17 @@ static void port_present_wait(void)
 	if (blanks > 4)
 		blanks = 4;
 	pthread_mutex_lock(&port_blank_lock);
-	target = port_shown_blank + blanks;
+	target = port_pacing_blank + blanks;
 	/* by the difference of the two. With a 32-bit long the count comes
 	   round after 2^32 blanks, about 828 days at 60 Hz, and a frame late
 	   just there would wait for all of them again */
 	if ((long)(port_blanks - target) >= 0)
-		port_shown_blank = late_at_once ? port_blanks : port_blanks + 1;
+		port_pacing_blank = late_at_once ? port_blanks : port_blanks + 1;
 	else
 	{
 		while ((long)(port_blanks - target) < 0 && !port_vblank_stopping)
 			pthread_cond_wait(&port_blank_signal, &port_blank_lock);
-		port_shown_blank = port_blanks;
+		port_pacing_blank = port_blanks;
 	}
 	pthread_mutex_unlock(&port_blank_lock);
 }

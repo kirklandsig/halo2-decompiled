@@ -301,13 +301,14 @@ class Fight:
           away, want, level     how far it is, flat, and how many degrees left of the view and above it
           tilt                  the last with half of what a held trigger lifts the view by taken off
           aim, high             the degrees to the side, and up or down, by which the view is on it
-          hand, loaded, unarmed the weapon in hand, whether it is not known to be empty, whether all are empty
+          hand, unarmed         the weapon in hand, and whether all are empty
+          may_have_rounds       whether that one is not known to be empty
           pulls                 whether that is fired pull by pull
           keep                  whether the unit is to back away from it
           reach                 whether it is to be struck"""
         f, p, (pitch, yaw) = self.fight, r["point"], angles(r["direction"])
         hand, shield = self.in_hand(), o["index"] in self.strikers
-        pulls, loaded = self.pulls(hand), hand is None or not self.empty(hand)
+        pulls, may_have_rounds = self.pulls(hand), hand is None or not self.empty(hand)
         away = max(flat(p, o["at"]), 0.2)
         level = tilt = math.degrees(math.atan2(o["at"][2] - p[2], away)) - pitch
         low, weapon = f.pop("low", None), None if hand is None else hand["index"]
@@ -317,7 +318,7 @@ class Fight:
                 climb = self.climbs[weapon] = climb + 0.5 * (max(0.0, min(CLIMB_MOST, low[1] - level)) - climb)
             tilt -= climb / 2.0
         f["quick"] = pulls and self.triggers.get(hand.get("kind")) in TRIGGER_QUICK
-        keep = shield and o["distance"] <= KEEP_OFF and not unarmed and loaded and self.deck is None and \
+        keep = shield and o["distance"] <= KEEP_OFF and not unarmed and may_have_rounds and self.deck is None and \
             self.footing(r["unit centre"], bearing(o["at"], r["unit centre"]), FOOTING_BACK)
         # (a small enemy under the view is missed by blow after blow: after one that took nothing the unit fires instead)
         struck = f.pop("struck", None)
@@ -328,13 +329,14 @@ class Fight:
             enemy=o, away=away, want=off(yaw, bearing(p, o["at"])), level=level, tilt=tilt,
             aim=max(LEVEL_FIGHT_AIM, math.degrees(math.atan2(FIGHT_WIDE if shield else FIGHT_THIN, away))),
             high=max(FIGHT_PITCH, math.degrees(math.atan2(FIGHT_LOW, away))),
-            hand=hand, loaded=loaded, unarmed=unarmed, pulls=pulls, keep=keep,
-            reach=o["distance"] <= MELEE and not keep and (unarmed or not loaded or not f.get("missed")))
+            hand=hand, may_have_rounds=may_have_rounds, unarmed=unarmed, pulls=pulls, keep=keep,
+            reach=o["distance"] <= MELEE and not keep and (unarmed or not may_have_rounds or not f.get("missed")))
 
     def fight_push(self, view, pad, now, second, r, s, foes):
         """The next push at the enemy of the shot S: the view brought to it, or a blow, a charge, a grenade, a burst."""
         rule = self.look_rule(second)
-        throws = self.may_throw(s.enemy, foes, self.fight["note"], second, rule is not None and s.loaded and not s.unarmed)
+        fires = rule is not None and s.may_have_rounds and not s.unarmed
+        throws = self.may_throw(s.enemy, foes, self.fight["note"], second, fires)
         on_side, on = abs(s.want) <= s.aim, abs(s.want) <= s.aim and abs(s.tilt) <= s.high
         if rule is not None and self.vital_at is not None and not (
                 on_side and (s.reach or s.unarmed) or on and throws):
@@ -360,7 +362,8 @@ class Fight:
         """Whether the trigger is held or pulled in a push that turns the view by ANGLE. Counts the burst and records it
         if none awaits judgment. SURE: a burst that takes nothing counts against the enemy."""
         f, o, hand = self.fight, s.enemy, s.hand
-        if s.unarmed or not s.loaded or s.reach or abs(angle) > (PULL_SNAP if s.pulls and s.away > 2.0 else FIGHT_SNAP):
+        snap = PULL_SNAP if s.pulls and s.away > 2.0 else FIGHT_SNAP
+        if s.unarmed or not s.may_have_rounds or s.reach or abs(angle) > snap:
             return False
         f["note"]["bursts"] += 1
         if f["fired"] is None:
@@ -377,10 +380,10 @@ class Fight:
             reads = extra.get("reads") or FIGHT_NUDGE
             part = min(abs(s.tilt), max(self.pitch_rate, 0.5) * reads) if kind in ("tilt", "fire") else 0.0
             self.fight["low"] = (None if s.hand is None else s.hand["index"], s.level - math.copysign(part, s.tilt))
-        if held or self.trigger_on or any(step[1][:1] == ["right-trigger"] for step in steps):
+        if held or self.trigger_may_be_on or any(step[1][:1] == ["right-trigger"] for step in steps):
             extra["fired"] = True
         if held and any(step[0] == "down" for step in steps):
-            self.trigger_on = True
+            self.trigger_may_be_on = True
         self._push(view, pad, now, second, r, kind, steps, "the level: the fight, %s%s" % (
             words, ", backing away" if s.keep else ""), notes=notes, hold=held, go=s.keep, quick=True, **extra)
         return True
@@ -401,7 +404,7 @@ class Fight:
             steps.append(self.pull())
         elif firing and not through:
             steps.append(("down", ["right-trigger", "1"]))
-            if self.trigger_on:
+            if self.trigger_may_be_on:
                 steps.insert(0, ("up", ["right-trigger"]))
         return steps, firing and not s.pulls, " and a burst" if firing else ""
 
@@ -446,7 +449,7 @@ class Fight:
         f["note"]["blows"] += 1
         self.blows += 1
         steps = [("press", ["b-button", "%dr" % MELEE_HOLD])]
-        if s.hand is not None and s.loaded:
+        if s.hand is not None and s.may_have_rounds:
             steps.append(("press", ["right-trigger", "%dt" % (LEVEL_PULL_TICKS if s.pulls else BLOW_BURST)],
                           "+%dr" % (MELEE_HOLD + 1)))
         return self.give_push(view, pad, now, second, r, s, "fire", steps, False,

@@ -175,7 +175,7 @@ DASH = {4035: (1.2, 0.25), **dict.fromkeys(("ride7", "down7", "core8", 4049, "fa
         4068: (2.2, 0.0), 4067: (2.2, 0.0)}
 # and on these nothing is fired in passing: the view would follow the target, the feet follow the view, and there
 # is an edge beside the way
-NO_SHOTS = ("ride7", "cut7", "down7", 4050, 4051)
+NO_PASSING_SHOTS = ("ride7", "cut7", "down7", 4050, 4051)
 NEAR = {"boss7": 8.0}
 HIGH = {"boss7": 5.0}
 # goals whose script waits for these squads alone: nobody else is fought while one of theirs is there

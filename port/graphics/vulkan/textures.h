@@ -521,7 +521,7 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 		levels, regions);
 	port_vk_texture_layout(commands, texture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	port_vk_texture_staging_used = offset - PORT_VK_PART * PORT_VULKAN_STAGING_BYTES + need;
-	port_time_enter(PORT_TIME_HASH);
+	port_time_enter(PORT_TIME_COMPARE);
 	port_vk_texture_keep(texture, s, levels, runs);
 	port_time_leave();
 	texture->filled = 1;
@@ -582,7 +582,7 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 		!port_vk_carry_access(s->physical, (DWORD)span))
 		return NULL;
 	texture = port_vk_texture_find(s, levels, texel_bytes);
-	port_time_enter(PORT_TIME_HASH);
+	port_time_enter(PORT_TIME_COMPARE);
 	same = texture && texture->filled && port_vk_texture_unchanged(texture, s, levels, runs);
 	port_time_leave();
 	if (same)

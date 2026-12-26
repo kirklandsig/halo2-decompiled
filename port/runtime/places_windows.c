@@ -202,7 +202,7 @@ static void *port_again_handle(unsigned long which)
 {
 	void *handle = GetStdHandle(which);
 	if (handle && handle != (void *)-1)
-		SetHandleInformation(handle, HANDLE_INHERITED, HANDLE_INHERITED);
+		SetHandleInformation(handle, HANDLE_INHERITABLE, HANDLE_INHERITABLE);
 	return handle;
 }
 

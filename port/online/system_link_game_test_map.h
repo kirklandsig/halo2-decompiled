@@ -396,7 +396,7 @@ static void map_anew(long seconds, long acting)
 	memset(counted_at, 0, sizeof(counted_at));
 	check_try = NONE;
 	seat_check_end();
-	checks_printed_sat = game_refused_tries = game_offered_tries = 0;
+	checks_printed_sat = game_refused_tries = game_enterable_tries = 0;
 	safe_walk_held = 0;
 	safe_walk_told = false;
 	safe_walk_off = false;
@@ -474,9 +474,9 @@ static void check_seats(long own, bool hosting)
 	/* the try under way when the seat windows ended, and the game's own
 	   verdict on the tries with no seat (seat_check_frame) */
 	seat_check_end();
-	if (game_refused_tries || game_offered_tries)
+	if (game_refused_tries || game_enterable_tries)
 		printf("%sthe seat-entry test on this copy's tries with no seat: in %ld the game's own test (vehicle_seat_is_in_reach and vehicle_seat_can_take_unit) let its player into no seat in any frame with X down, in %ld it did in some frame\n",
-			who, game_refused_tries, game_offered_tries);
+			who, game_refused_tries, game_enterable_tries);
 	/* the tries at a vehicle no player got into in its window, while
 	   another was ridden in it: set apart (close_seat_window) */
 	if (seat_window != NONE)

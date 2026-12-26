@@ -170,9 +170,9 @@ static void read_pass(DWORD sums[SCENES])
    after the draws, until one after the first waited */
 static void present_pass(DWORD const sums[SCENES])
 {
-	double longest = 0;
+	double last_ms = 0;
 	int drawn = 0;
-	while (drawn < MOST && (drawn < 2 || longest < 10.0))
+	while (drawn < MOST && (drawn < 2 || last_ms < 10.0))
 	{
 		double began;
 		if (drawn)
@@ -180,13 +180,13 @@ static void present_pass(DWORD const sums[SCENES])
 		scene(drawn % SCENES);
 		began = now_ms();
 		D3DDevice_Swap(0);
-		longest = now_ms() - began;
+		last_ms = now_ms() - began;
 		frame_shown(sums[drawn % SCENES]);
 		drawn++;
 	}
-	printf("behind %d present(s) of pass 2, the last %d ms\n", drawn, (int)longest);
+	printf("behind %d present(s) of pass 2, the last %d ms\n", drawn, (int)last_ms);
 	TEST_CHECK("behind", "a present of pass 2 waited (10 ms or more) for the copy queued at the one before, so the "
-		"drawing thread was behind when that copy was handed on", longest >= 10.0 && drawn > 1);
+		"drawing thread was behind when that copy was handed on", last_ms >= 10.0 && drawn > 1);
 	/* the device's memory, once every draw is drawn, holds the last scene:
 	   pass 2 drew what pass 1 did */
 	TEST_CHECK("behind", "the last frame of pass 2 is pass 1's, byte for byte",

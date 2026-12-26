@@ -108,11 +108,11 @@ long port_test_none_index = -1;
 double port_test_double = 2.25;
 
 /* writes one node */
-static void port_test_node(int index, short function_index, unsigned char flags, long next, long value)
+static void port_test_node(int index, short index_or_type, unsigned char flags, long next, long value)
 {
 	unsigned char *n = port_test_nodes + index * 0x14;
 	*(short *)n = (short)(0x70 + index);
-	*(short *)(n + 2) = function_index;
+	*(short *)(n + 2) = index_or_type;
 	n[6] = flags;
 	*(long *)(n + 8) = next;
 	*(long *)(n + 0x10) = value;

@@ -20,7 +20,7 @@ ROWS_KEPT, HITS_KEPT, RECENT_KEPT = 800, 400, 6     # the reads and the hits the
 UNIT_STRIKES, UNIT_STRIKE_SIZE, STRIKE_AFTER = 0x2f0, 16, 6.0
 TRACK_STEP, TRACK_KEPT = 0.5, 240   # the places of the unit's track: this far apart, so many
 TRACK_DROP = 0.6                # a fall this high between two of them: nothing before it can be walked back to
-VEHICLE_NEAR, VEHICLES_KEPT, VEHICLE_SIZE = 40.0, 200, 0x138   # and the bytes of a vehicle that are read
+VEHICLE_NEAR, VEHICLES_KEPT, VEHICLE_READ_SIZE = 40.0, 200, 0x138  # and the bytes of a vehicle that are read
 
 
 def strike_words(strike):
@@ -161,7 +161,7 @@ class Vitals:
                     len(self.vehicles) >= VEHICLES_KEPT:
                 continue
             obj = next((a for i, _, a in w.objects((1,)) if i == o["index"]), None)
-            raw = w.read_at(obj, VEHICLE_SIZE) if obj else None
+            raw = w.read_at(obj, VEHICLE_READ_SIZE) if obj else None
             if raw is None:
                 continue
             child, parent = (h & 0xffff for h in struct.unpack_from("<II", raw, 0x10))
@@ -216,7 +216,7 @@ class Vitals:
         struck = self.strike if self.strike is not None and second - self.strike["second"] <= 15.0 else None
         self.deaths.append(dict(self.doing(), **{
             "run second": round(second, 1), "game time": [self.time_high, gt],
-            "last read": {k: last[k] for k in ("second", "body", "shield", "place", "others within", "team within", "nearest")},
+            "read near the lowest body": {k: last[k] for k in ("second", "body", "shield", "place", "others within", "team within", "nearest")},
             "lowest body read": round(lowest, 3),
             "hits in the last 30 s": sum(1 for h in self.hits if h["run second"] >= second - 30.0),
             "retreating": self.retreat is not None, "struck": struck}))

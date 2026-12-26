@@ -39,7 +39,7 @@ class Link:
                     made records success of a fresh link of image-run.elf.
     for Windows     windows_lacks, windows_lacking, windows_missing, windows_holds, needed_left_out, differ; windows_not_made, why
                     a program that was asked for is not there
-    a player's start    early, the EarlyRun; started, whether a Linux start was attempted; start_key; changed, files changed
+    a player's start    early, the EarlyRun; start_attempted, for a Linux start; start_key; changed, files changed
                         during the build
     the end         left_out, port-left-out.tsv's rows; interrupted, Ctrl+C during a run or its report; compiled_after,
                     seconds; lines, the summary's by their subject; record, for results.json"""
@@ -55,7 +55,7 @@ class Link:
         self.host_missing, self.image_defines, self.image_sizes = None, set(), {}
         self.lacks, self.lacking, self.must_be_whole, self.lack_refused = [], [], False, False
         self.rows, self.functions, self.stand_in_globals, self.unanswered = [], [], [], set()
-        self.linked, self.made, self.early, self.started = False, False, None, False
+        self.linked, self.made, self.early, self.start_attempted = False, False, None, False
         self.link_note, self.host_note, self.groups_note, self.run_note, self.debug_note = "no objects", "", "", "", ""
         self.windows_lacks, self.windows_lacking, self.windows_missing, self.windows_holds, self.differ = [], [], [], None, []
         self.windows_not_made = ""

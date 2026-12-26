@@ -116,12 +116,12 @@ int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, D
 	D3DCOLOR color);
 unsigned long port_vulkan_clear_some_done(void);
 /* the present's part of the backend: the memory's newer pixels to the back
-   buffer's image, with window set a copy of the image into a buffer of host
+   buffer's image, with copy_frame set a copy of the image into a buffer of host
    memory for the window recorded with the frame's commands (*copied 1 when it
    was), and the commands given to the host device without a wait (with the
    check: waited for, and the image compared with the memory, as
    port_vulkan_settle); 1 when there is an image */
-int port_vulkan_present(struct port_target const *target, int window, unsigned long frame, int *copied);
+int port_vulkan_present(struct port_target const *target, int copy_frame, unsigned long frame, int *copied);
 /* the commands recorded so far go to the host device without a
    wait, at the present of a frame left out. 1 when commands were given */
 int port_vulkan_give(void);
@@ -160,7 +160,7 @@ unsigned long port_vulkan_stipple_draws(void);
    often */
 void port_vulkan_code_counts(unsigned long counts[3]);
 /* a level's shapes worked out from the materials the game has
-   loaded for it and made before its first frame (graphics_vulkan.c). The
+   loaded for it and made before its first frame (vulkan/level_shapes.h). The
    device calls it at a clear; it looks at three pointers
    unless a level has just come */
 void port_vulkan_level(void);

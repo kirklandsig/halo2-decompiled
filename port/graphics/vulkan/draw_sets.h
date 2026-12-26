@@ -73,7 +73,7 @@ static void port_vk_word_color(DWORD word, float out[4])
 static int port_vk_texture_of_bytes(struct port_vulkan_texture const *texture)
 {
 	return texture && (texture->target || texture->snapshot || texture->texel_bytes == 4 ||
-		(texture->depth_colour && !texture->raw_depths));
+		(texture->depth_copy && !texture->raw_depths));
 }
 
 /* Fills one uniform slot with the draw's shader constants. Each PORT_U_ offset in graphics_shader.h

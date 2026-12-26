@@ -275,7 +275,7 @@ static int port_system_kind(uint32_t message)
 /* the queue's messages, each asked for, then dispatched to the window's
    procedure (each part timed: docs/scripts_and_counts.md "Where the events' time goes");
    then what the window needs after them */
-static void port_system_take_all(void)
+static void port_system_take_messages(void)
 {
 	struct port_system_message message;
 	int taken;
@@ -557,7 +557,7 @@ static void port_system_pump(void)
 {
 	if (!port_system_threaded)
 	{
-		port_system_take_all();
+		port_system_take_messages();
 		return;
 	}
 	if (!port_system_thread.going)

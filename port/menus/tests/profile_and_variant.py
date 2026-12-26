@@ -10,7 +10,7 @@ import tempfile
 from measures.gamepad import RUMBLE_AT, VIEWS_LEAST
 from measures.layout import (
     AXES, CONTROL_ANGLES, CONTROL_FIRST, CONTROL_SIZE, ENGINE, HEADER_SIZE, LOOKS_AT, LOOKS_SIZE, MAP_GLOBALS,
-    OBJECTS, POOL_COUNT, PROFILE_SIZE, RULES_DATA, RULES_OBJECTS, RULES_TAG, SCENARIO, TICKS)
+    OBJECTS, POOL_MAXIMUM, PROFILE_SIZE, RULES_DATA, RULES_OBJECTS, RULES_TAG, SCENARIO, TICKS)
 from measures.places import (
     ANY, CHOICES, NOTHING, PLACES, PLACE_GROUP, PLACE_KIND, PLACE_SECONDS, PLACE_SIZE, RESPAWN_AT, STATES_AT,
     STATE_SIZE, respawn_seconds, wait_right)
@@ -71,7 +71,7 @@ def the_settings_readings_are_where_the_source_keeps_them():
              ("sizeof(s_player_control_view)", CONTROL_SIZE),
              ("offsetof(s_player_control_view, yaw)", CONTROL_ANGLES),
              ("offsetof(s_input_globals, rumble)", RUMBLE_AT),
-             ("offsetof(s_record_pool, maximum_count)", POOL_COUNT), ("offsetof(s_record_pool, data)", POOL_DATA),
+             ("offsetof(s_record_pool, maximum_count)", POOL_MAXIMUM), ("offsetof(s_record_pool, data)", POOL_DATA),
              ("sizeof(s_object_header_view)", HEADER_SIZE),
              ("offsetof(c_window_manager, edited_variant)", EDITED_VARIANT),
              ("offsetof(s_game_variant, rule_flags)", FIELDS[0xb][1])]
@@ -304,7 +304,7 @@ def every_place_holds_what_its_setting_asks():
         game.put(at["data"] + RULES_OBJECTS, "<I", at["list"])
         for i in range(12):
             game.put(at["list"] + i * 8 + 4, "<I", 0xe0000100 + i)
-        game.put(at["pool"] + POOL_COUNT, "<I", 16)
+        game.put(at["pool"] + POOL_MAXIMUM, "<I", 16)
         game.put(at["pool"] + POOL_DATA, "<I", at["headers"])
         game.put(game.options + VARIANT_AT + RESPAWN_AT, "<B7B", respawn, *choices)
         game.put(at["scenario"] + PLACES, "<II", 9, at["places"])

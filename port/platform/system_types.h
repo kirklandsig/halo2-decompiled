@@ -82,12 +82,12 @@ typedef struct port_systemtime
 {
 	WORD wYear;
 	WORD wMonth;
-	WORD port_unused04;
+	WORD wDayOfWeek;
 	WORD wDay;
 	WORD wHour;
 	WORD wMinute;
 	WORD wSecond;
-	WORD port_unused0e;
+	WORD wMilliseconds;
 } SYSTEMTIME;
 
 /* waits and handles */

@@ -237,7 +237,7 @@ FRAME_WRITER = textwrap.dedent('''\
 
 
 @check
-def every_frame_reads_each_frame_once():
+def every_frame_reads_each_frame_at_most_once():
     """--every-frame: the runner reads each frame at most once, only while its note names it (a picture newer than
     the note is the next frame's), counts its pixels not black (the fourth byte ignored), and the table gives the frames
     read, the numbers missed and the frames without the backdrop by parity; the run asks the device for every frame on

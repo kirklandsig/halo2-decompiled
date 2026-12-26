@@ -36,8 +36,8 @@
      the levels before it, each half the size of the one before and never
      below one texel, or one block of four for a compressed bitmap).
      texture_stage_set_sampler_flags sets the mip filter with the other two (1 point or 2
-     linear), render_filter_depth_of_field and fullscreen_passes.cpp's draws set it to 0 (no
-     levels), and the level bias and the largest level are 0 wherever the
+     linear), render_filter_depth_of_field and most of fullscreen_passes.cpp's draws set it to 0
+     (no levels), and the level bias and the largest level are 0 wherever the
      code gives a value (shader_state_apply_samplers passes a material's own).
 
    What each format code's channels hold, and a cube map's faces, follow the public,
@@ -460,7 +460,7 @@ static void port_sampler_setup_format(struct port_sampler *s, DWORD stage, struc
 		s->linear = texture->Size != 0;
 		s->levels = 1;
 		s->shadow_function = D3D__RenderState[D3DRS_SHADOWFUNC];
-		port_pixel_counts.shadow_draws += counted;
+		port_pixel_counts.shadow_stages += counted;
 	}
 	s->swizzled = !s->linear && s->kind < PORT_TEXEL_DXT1;
 	if (s->kind == PORT_TEXEL_P8)
@@ -584,6 +584,6 @@ void port_pixel_kind_counts(unsigned long counts[7])
 	counts[2] = port_pixel_counts.flat_as_volume;
 	counts[3] = port_pixel_counts.volume_lookups;
 	counts[4] = port_pixel_counts.volume_as_cube;
-	counts[5] = port_pixel_counts.shadow_draws;
+	counts[5] = port_pixel_counts.shadow_stages;
 	counts[6] = port_pixel_counts.shadow_lookups;
 }

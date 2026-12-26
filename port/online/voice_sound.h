@@ -53,8 +53,8 @@ void port_voice_device_close(struct port_voice_device *device);
 /* ---- and what voice_sound.c gives the devices ---- */
 
 /* samples of a room in which nobody speaks, as loud as the headset takes one
-   to be at first, for a microphone that has none to give. They are never
-   sent, and after them the headset takes the room for as quiet as at first */
+   to be at first, for a microphone that has none to give. They never
+   begin a word, and after them the headset takes the room for as quiet as at first */
 void port_voice_quiet_room(short *samples, int count);
 
 /* tells the player what became of a device. told: how often this call was

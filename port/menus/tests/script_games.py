@@ -132,7 +132,7 @@ def lobby_problems(steps, game_start=False):
 
 
 @check
-def scripts_never_start_a_lobby_game():
+def scripts_start_a_lobby_game_only_when_allowed():
     """lobby_problems finds nothing in any script, and refuses A after a down on the lobby, A after two rights, A with
     no move, A after
     B from the squad settings, A after a move on the lobby once a game type's variant was picked, A on the squad

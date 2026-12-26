@@ -185,7 +185,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
 
     // Poll the game and motors every 50 ms while the activity can play.
     private void tick() {
-        if (Bridge.ended()) {
+        if (Bridge.stoppingOrEnded()) {
             end();
             return;
         }
@@ -243,7 +243,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
 
             // Decide who ended the game before stop() changes its state.
             LastRun.Ending ending = LastRun.Ending.GAME;
-            if (started && !Bridge.ended())
+            if (started && !Bridge.stoppingOrEnded())
                 ending = player ? LastRun.Ending.PLAYER : LastRun.Ending.INTERRUPTED;
             int stopped = Bridge.stop();
             int result = stopped == 0 ? Bridge.result() : -1;

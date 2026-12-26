@@ -197,7 +197,7 @@ def level_search():
     q = s["searches"][0]
     assert q["index"] == 12 and q["script"] == 40 and q["failed"] >= 3 and q["steps"] > q["failed"] and \
         q["inside at"] is not None and q["ended"] == "the wait passed" and 5.0 < q["away"] < 7.5 and \
-        q["cells"] >= 12 and q["solid"] > 0, q
+        q["places"] >= 12 and q["solid"] > 0, q
     assert s["steps aside"] == 0 and w.bumps > 0 and s["hops"][0]["search"] is q, s
     rows = [r["what"] for r in a.level.rows]
     # (the player went back from the wall, 2 or more behind where the search began)
@@ -209,7 +209,7 @@ def level_search():
     assert "A search for a way round to volume 12 (script 40's wait) from" in text and \
         "it ended: the wait passed" in text and "inside the box at" in text, text
     return "the way round a pocket found in %d steps (%d failed, %d places), inside at %.0f s" % (
-        q["steps"], q["failed"], q["cells"], q["inside at"])
+        q["steps"], q["failed"], q["places"], q["inside at"])
 
 
 @check
@@ -291,7 +291,7 @@ def level_floors():
     text = "\n".join(player_report.level_text(dict(lv, rows=a.level.rows)))
     assert "the box on floors +2, +3 of the search's first" in text and "above where it began" in text, text
     return "under the box at %.0f s, on the deck and inside at %.0f s: %d steps (%d failed), %d places on floors %s" % (
-        q["from"], q["inside at"], q["steps"], q["failed"], q["cells"],
+        q["from"], q["inside at"], q["steps"], q["failed"], q["places"],
         ", ".join("%+d" % k for k in q["floors stood on"]))
 
 

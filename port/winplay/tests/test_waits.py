@@ -909,7 +909,7 @@ def level_endless():
     for expr, want in ((out, True), (call(21, call(0, no, inside), ("value", 7, 15)), False), (call(21, inside), False),
                        (call(21, call(5, inside, no)), True), (call(21, call(6, inside, no)), False), (call(0, no), False),
                        (call(21, no), True), (call(21), False), (("global", 41), False), (None, False), (("...",), False)):
-        assert scripts_read.never_ends(expr) == want, (expr, want)
+        assert scripts_read.condition_never_true(expr) == want, (expr, want)
 
     class LookOut(LevelWorld):
         reads_of_threads = 0

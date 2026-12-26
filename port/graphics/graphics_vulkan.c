@@ -1,6 +1,6 @@
 /* port/graphics/graphics_vulkan.c: the port's second way to draw, by the host's graphics card
-   through Vulkan. It is on with HALO2_PORT_GRAPHICS=vulkan; docs/vulkan.md, "The Vulkan backend", has
-   the rules it draws by.
+   through Vulkan. It is on with HALO2_PORT_GRAPHICS=vulkan, and on Android where that is not set;
+   docs/vulkan.md, "The Vulkan backend", has the rules it draws by.
 
    For each colour target and depth buffer the device works on, the backend keeps an image on the
    card. The game reads and writes its targets' memory itself, so each image notes which of the two

@@ -48,8 +48,8 @@ def mix_reference():
     for name, value in (("left", (10000, 0)), ("right", (0, 10000)), ("centre", (surround, surround)),
                         ("lfe", (5000, 5000)), ("rear_l", (surround, 0)), ("rear_r", (0, surround)),
                         ("alt_l", (10000, 0)), ("alt_r", (0, 10000)), ("alt_rear_l", (surround, 0)),
-                        ("alt_rear_r", (0, surround)), ("bass_send", (0, 0)),
-                        ("impulse_send", (5000, 5000)), ("wet_only", (0, 0)),
+                        ("alt_rear_r", (0, surround)), ("room_send", (0, 0)),
+                        ("impulse_send", (5000, 5000)), ("unconnected_submix", (0, 0)),
                         # one sound at -6 and -3 dB on the left, front and rear, and at -12 on the right alone:
                         # the left is the root of the two squares
                         ("all_four", (round(10000 * math.hypot(10 ** -.3, 10 ** -.15)), round(10000 * 10 ** -.6))),

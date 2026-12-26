@@ -229,9 +229,9 @@ static int reach_assume(void)
    The console treats 2 as true. Clang's low-bit test reads it as false.
    One read site sees 5 and then 4, which warrant separate reports.
    Also call two functions through a pointer with the wrong parameter type. */
-extern "C" int __cdecl port_bool_places(void) PORT_RUNTIME(bool_places);
-extern "C" int __cdecl port_call_types(void) PORT_RUNTIME(call_types);
-extern "C" int __cdecl port_cast_places(void) PORT_RUNTIME(cast_places);
+extern "C" int __cdecl port_bool_reports(void) PORT_RUNTIME(bool_reports);
+extern "C" int __cdecl port_call_reports(void) PORT_RUNTIME(call_reports);
+extern "C" int __cdecl port_cast_reports(void) PORT_RUNTIME(cast_reports);
 
 struct type_check_pair
 {
@@ -323,7 +323,7 @@ static int reach_type_checks(void)
 		}
 	}
 	printf("type checks: reads %010d, sum %d, bool reports %d, call reports %d, float reports %d\n",
-	       read, sum, port_bool_places(), port_call_types(), port_cast_places());
+	       read, sum, port_bool_reports(), port_call_reports(), port_cast_reports());
 	return 0;
 }
 

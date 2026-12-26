@@ -8,10 +8,10 @@
 static s_random_globals port_random;
 static s_tag_instance port_tags[2];
 static byte port_definition[0x400];
-static transform4x3f port_identity;
+static transform4x3f port_zero_transform;
 s_random_globals *g_random_seeds = &port_random;
 s_tag_instance *g_tag_instances = port_tags;
-transform4x3f *g_real_math_identity_matrix4x3 = &port_identity;
+transform4x3f *g_real_math_identity_matrix4x3 = &port_zero_transform;
 
 /* The view initializer reads the fallback angle. layered_fog_update
    reads the frame globals and calls the geometry stubs below. */

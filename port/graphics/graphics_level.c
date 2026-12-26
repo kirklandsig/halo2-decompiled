@@ -116,7 +116,7 @@ struct port_level_use
 };
 
 /* whether the record sets the depth test off (1) or not; -1 where its tables do not hold */
-static int port_level_flat(unsigned char const *t, unsigned char const *record)
+static int port_level_depth_off(unsigned char const *t, unsigned char const *record)
 {
 	struct port_level_range const range = port_level_range_of(record + 2);
 	int flat = 0;
@@ -268,7 +268,7 @@ static void port_level_implementation(struct port_level_use const *use, int rank
 	e.layer = (unsigned char)use->layer;
 	e.rank = (unsigned char)rank;
 	e.kind = (unsigned char)(use->kind < 255 ? use->kind : 255);
-	flat = port_level_flat(t, record);
+	flat = port_level_depth_off(t, record);
 	more = flat < 0 ? -1 : port_level_stages(use, t, record, way, &e);
 	if (more < 0)
 		return;

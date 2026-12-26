@@ -106,7 +106,7 @@ static void measure_picture(const struct port_slow_frame *picture)
 	p->game += ns[PORT_TIME_GAME];
 	p->vertex += ns[PORT_TIME_VERTEX];
 	p->draw += ns[PORT_TIME_PUSH] + ns[PORT_TIME_DRAW] + ns[PORT_TIME_RECORD] +
-		ns[PORT_TIME_HASH] + ns[PORT_TIME_TEXTURE] + ns[PORT_TIME_MEMORY] +
+		ns[PORT_TIME_COMPARE] + ns[PORT_TIME_TEXTURE] + ns[PORT_TIME_MEMORY] +
 		ns[PORT_TIME_RASTER] + ns[PORT_TIME_CLEAR];
 	p->driver += ns[PORT_TIME_PIPELINE];
 	p->wait += ns[PORT_TIME_WAIT];

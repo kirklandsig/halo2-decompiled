@@ -72,8 +72,7 @@ static bool voice_radio_down;	/* this copy's gamepad holds the white button now 
 /* whether this copy's player is the one on the second team: the last client's */
 static bool radio_alone(void)
 {
-	return voice_radio && members_expected > 2 && who[1] != 'h' &&
-		port_link_test_setting_number("PORT_TEST_CLIENT", 1) == members_expected - 1;
+	return voice_radio && members_expected > 2 && this_is_the_last_client();
 }
 
 /* how far a talker's voice goes in a game, as
@@ -111,8 +110,8 @@ struct s_voice_heard
 	unsigned int lost;	/* numbers missing between them */
 	unsigned int swapped;	/* frames that came after a later one */
 	unsigned int changed;	/* frames that are not the headset's */
-	unsigned int first;	/* the first number, and the last, when there is a frame */
-	unsigned int last;
+	unsigned int first;	/* the first number, and the highest, when there is a frame */
+	unsigned int highest_number;
 	unsigned int behind;	/* since the copy began: the most numbers a frame out of order was behind, */
 	unsigned int late;	/* and the most milliseconds */
 };
@@ -128,7 +127,7 @@ static void voice_since(const s_voice_mark *mark, long talker, s_voice_heard *he
 	heard->swapped = now.out_of_order - then->out_of_order;
 	heard->changed = now.unknown - then->unknown;
 	heard->first = now.first;
-	heard->last = now.last;
+	heard->highest_number = now.highest_number;
 	heard->behind = now.behind;
 	heard->late = now.late;
 	/* a frame out of order was counted as missing when the later one came */
@@ -370,7 +369,7 @@ static void lobby_heard_from(const s_voice_mark *mark, const s_lobby_talk *talk,
 	voice_since(mark, player, &heard);
 	printf("%s  player %ld: heard %u frames, numbers %u to %u (%u missing between them, %u after a later one, %u changed); "
 		"the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after\n",
-		who, player, heard.frames, heard.first, heard.last, heard.lost, heard.swapped, heard.changed, talk->marked[player],
+		who, player, heard.frames, heard.first, heard.highest_number, heard.lost, heard.swapped, heard.changed, talk->marked[player],
 		talk->frames, talk->late[player], talk->late_frames);
 	if (heard.swapped)
 		printf("%s  player %ld: a frame out of order came at most %u numbers and %u ms after a later one\n", who, player, heard.behind, heard.late);

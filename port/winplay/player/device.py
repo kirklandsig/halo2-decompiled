@@ -41,7 +41,7 @@ DEVICE_AGAIN = 60.0             # which goes on this long at least before the ne
 DEVICE_SET = 0.99               # the group's value read as set
 CHANGES_KEPT = 50               # the changes of the power group the report keeps
 DEVICE_ROW_KEYS = ("run second", "what", "answered", "turned", "up-down change", "moved", "to the stand point",
-                   "to the control", "to the flag", "view on forward", "group", "position")
+                   "to the control", "to the flag", "view on forward", "group", "power group")
 
 
 def device_specs(obj=DEVICE_OBJECT, group=DEVICE_GROUP, flag=DEVICE_FLAG):
@@ -57,7 +57,7 @@ def device_specs(obj=DEVICE_OBJECT, group=DEVICE_GROUP, flag=DEVICE_FLAG):
             "type": "g_object_headers->0x44->0x%x:u8" % (header + 3),
             "centre": thing + "->0x30:f32x3", "radius": thing + "->0x3c:f32", "place": thing + "->0x64:f32x3",
             "forward": thing + "->0x70:f32x3", "device flags": thing + "->0x12c:u32",
-            "position group": thing + "->0x130:i32", "power group": thing + "->0x13c:i32",
+            "power group": thing + "->0x130:i32", "position group": thing + "->0x13c:i32",
             "control flags": thing + "->0x1cc:u32",
             "group flags": "g_device_groups->0x44->0x%x:u16" % (2 + 12 * group),
             "group": "g_device_groups->0x44->0x%x:f32" % (4 + 12 * group)}
@@ -105,9 +105,9 @@ class DeviceAnswer(Pushes):
         self.watcher = None         # the run's Watcher: the power group's value is read through it by the
                                     # handle the control holds (device_can_be_operated: the control can be used only
                                     # while that value is 1.0)
-        self.position_specs = None
-        self.position = None        # the power group's value and flags, newest
-        self.position_changes = []  # [(run second, value)] as it changed
+        self.power_specs = None
+        self.power_state = None     # the power group's value and flags, newest
+        self.power_changes = []     # [(run second, value)] as it changed
         self.usable_at = None       # run second the control was first usable (device_can_be_operated's tests)
         self.waiting_since, self.waited = None, 0.0     # stood before it until it is usable: since when, and in all
         self.last_second = 0.0
@@ -134,11 +134,11 @@ class DeviceAnswer(Pushes):
 
     def usable(self, r):
         """The game's own tests of whether the control can be used, as far as the reads tell; None where they do not."""
-        if not self.position or self.position[0] is None:
+        if not self.power_state or self.power_state[0] is None:
             return None
         flags = r.get("group flags")
         dev = r.get("device flags")
-        return self.position[0] == 1.0 and not (flags is not None and flags & 3 == 3) and \
+        return self.power_state[0] == 1.0 and not (flags is not None and flags & 3 == 3) and \
             not (dev is not None and dev & 2)
 
     def enter(self, second):
@@ -153,8 +153,8 @@ class DeviceAnswer(Pushes):
                         "to the control": round(flat(r["point"], r["centre"]), 2),
                         "to the flag": round(flat(r["point"], r["flag"]), 2),
                         "group": None if r.get("group") is None else round(r["group"], 3),
-                        "position": None if not self.position or self.position[0] is None
-                        else round(self.position[0], 3)})
+                        "power group": None if not self.power_state or self.power_state[0] is None
+                        else round(self.power_state[0], 3)})
             if r.get("forward") and r.get("direction"):
                 # the view against the control's forward vector: a one-sided control with a facing marker rejects a view
                 # pointing along the marker's forward vector (control_is_usable_from_direction)
@@ -186,20 +186,20 @@ class DeviceAnswer(Pushes):
         value = r["group"]
         self.first_group = value if self.first_group is None else self.first_group
         self.highest = value if self.highest is None else max(self.highest, value)
-        if self.indices is None and r.get("position group") is not None:
+        if self.indices is None and r.get("power group") is not None:
             self.indices = tuple(None if h is None or h == -1 else int(h) & 0xffff
-                                 for h in (r["position group"], r.get("power group")))
-            specs = [group_spec(r["position group"]), group_spec(r["position group"], 2, "u16")]
+                                 for h in (r["power group"], r.get("position group")))
+            specs = [group_spec(r["power group"]), group_spec(r["power group"], 2, "u16")]
             if specs[0]:
-                self.position_specs = watch_specs(specs)[0]
-        if self.position_specs is None or self.watcher is None or self.watcher.mem is None:
+                self.power_specs = watch_specs(specs)[0]
+        if self.power_specs is None or self.watcher is None or self.watcher.mem is None:
             return
-        position, flags = [self.watcher.value(spec) for spec in self.position_specs]
-        if position is not None:            # (a read that fails, at the run's end, keeps the last value)
-            self.position = (position, flags)
-            if (not self.position_changes or self.position_changes[-1][1] != position) and \
-                    len(self.position_changes) < CHANGES_KEPT:
-                self.position_changes.append((round(r["second"], 1), position))
+        power_now, flags = [self.watcher.value(spec) for spec in self.power_specs]
+        if power_now is not None:           # (a read that fails, at the run's end, keeps the last value)
+            self.power_state = (power_now, flags)
+            if (not self.power_changes or self.power_changes[-1][1] != power_now) and \
+                    len(self.power_changes) < CHANGES_KEPT:
+                self.power_changes.append((round(r["second"], 1), power_now))
         if self.usable_at is None and self.usable(r):
             self.usable_at = round(r["second"], 1)
         if value >= DEVICE_SET and self.set_at is None:
@@ -288,8 +288,8 @@ class DeviceAnswer(Pushes):
         """The player stands before the control until it can be used, and after a while tries the next stand point."""
         if self.waiting_since is None:
             self.waiting_since = second
-            self._row(second, "waiting: the control's position group reads %s, not 1.0" % (
-                "-" if not self.position or self.position[0] is None else "%g" % self.position[0]), r)
+            self._row(second, "waiting: the control's power group reads %s, not 1.0" % (
+                "-" if not self.power_state or self.power_state[0] is None else "%g" % self.power_state[0]), r)
         elif second - self.waiting_since >= DEVICE_WAIT_STEP:
             self._row(second, "not usable after %.0f s here: the next stand point" % (second - self.waiting_since), r)
             self.waited += second - self.waiting_since
@@ -382,11 +382,11 @@ class DeviceAnswer(Pushes):
                 "group": self.group, "object": self.obj, "group first read": self.first_group,
                 "group highest": self.highest, "group set at run second": self.set_at,
                 "group indices": self.indices,
-                "position group value": None if not self.position else self.position[0],
-                "position group flags": None if not self.position else self.position[1],
-                "position group changes": self.position_changes, "usable from run second": self.usable_at,
+                "power group value": None if not self.power_state else self.power_state[0],
+                "power group flags": None if not self.power_state else self.power_state[1],
+                "power group changes": self.power_changes, "usable from run second": self.usable_at,
                 "seconds waited": round(self.waited + (0.0 if self.waiting_since is None else
                                                       max(0.0, self.last_second - self.waiting_since)), 1),
-                "turn reads": round(self.turn_rate, 2),
+                "degrees per read": round(self.turn_rate, 2),
                 "walk per read": round(self.walk_rate, 3), "problem": self.problem,
-                "pushes": sum(1 for r in self.rows)}
+                "row count": sum(1 for r in self.rows)}

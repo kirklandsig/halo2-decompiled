@@ -291,11 +291,11 @@ static void try_dot9(result *r, long i)
 	SAME_REAL(dot9, (a, b));
 }
 
-static void try_distance(result *r, long i)
+static void try_squared_distance(result *r, long i)
 {
 	ALIGNED real a[16];
 	numbers(a, 6, i % 8 == 0);
-	SAME_REAL(distance, (a, a + 3));
+	SAME_REAL(squared_distance, (a, a + 3));
 }
 
 static void try_transform_points(result *r, long i)
@@ -434,7 +434,7 @@ static const struct { const char *name; void (*try_one)(result *r, long i); } su
 	{"pixel32_interpolate", try_pixel32_interpolate},
 	{"checksum", try_checksum},
 	{"dot9", try_dot9},
-	{"distance", try_distance},
+	{"squared_distance", try_squared_distance},
 	{"transform_points", try_transform_points},
 	{"transform_product", try_transform_product},
 	{"orientation_to_matrix", try_orientation_to_matrix},

@@ -24,11 +24,11 @@ int host_VirtualFree(void *address, DWORD size, DWORD type)
     (void)size, (void)type;
     return window_release(address);
 }
-void *host_XPhysicalAlloc(DWORD size, DWORD lowest, DWORD alignment, DWORD protection)
+void *host_XPhysicalAlloc(DWORD size, DWORD asked_address, DWORD alignment, DWORD protection)
 {
     (void)alignment, (void)protection;
-    void *block = window_pages(size, PHYSICAL | lowest);
-    printf("XPhysicalAlloc(%#x at %#x) -> %p\n", size, lowest, block);
+    void *block = window_pages(size, PHYSICAL | asked_address);
+    printf("XPhysicalAlloc(%#x at %#x) -> %p\n", size, asked_address, block);
     return block;
 }
 void host_MmFreeContiguousMemory(void *address) { window_release(address); }

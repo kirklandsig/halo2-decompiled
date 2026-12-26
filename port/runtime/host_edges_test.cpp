@@ -1,4 +1,4 @@
-/* port/runtime/host_review_test.cpp: tests of the runtime's edges (files.c,
+/* port/runtime/host_edges_test.cpp: tests of the runtime's edges (files.c,
    handles.c, clock_threads.c, times.c, paths.c, errors.c, memory.c): a handle
    closed while another thread is in a call on it, a stale one, reads and
    writes at and past a file's end, waits with no time and with a little, a

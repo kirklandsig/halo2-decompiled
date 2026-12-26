@@ -610,7 +610,7 @@ static void damage_part(int tries)
    bitmap is read (1 the nearest texel, 2 clamped across, 4 down) */
 enum { TRAILS = 20 };
 static int trail_blend(int t) { return t % 10; }
-static bool trail_twice(int t) { return t >= 10; }
+static bool trail_has_bright_core(int t) { return t >= 10; }
 static int trail_reads(int t) { return t * 3 % 8; }
 
 /* the level's own trails after its other tags */
@@ -624,7 +624,7 @@ static DWORD trails_build(void)
 		DWORD const one = take(0xf0);
 		dword_at(one + 0x34, handle_of(TAG_BITMAP + t % 2));
 		word_at(one + 0x60, 1);
-		word_at(one + 0x64, trail_twice(t) ? 2 : 0);
+		word_at(one + 0x64, trail_has_bright_core(t) ? 2 : 0);
 		word_at(one + 0x66, trail_blend(t));
 		word_at(one + 0x6a, trail_reads(t));
 		tag_at(tags, first + t, 0x636f6e74, one);
@@ -650,7 +650,7 @@ static void trail_draw(int t, int small)
 	p.PSAlphaOutputs[0] = 0xc4;
 	p.PSRGBOutputs[0] = 0xc0;
 	p.PSRGBInputs[0] = 0x08050000;
-	if (trail_twice(t))
+	if (trail_has_bright_core(t))
 	{
 		p.PSRGBInputs[0] = 0x08080000;
 		p.PSRGBInputs[1] = 0x0c0c0000;

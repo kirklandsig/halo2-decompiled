@@ -39,7 +39,7 @@ static long seat_wait_last;
 static long seat_dead;		/* the player is dead: the X button stays up */
 static long seat_dead_last;
 static long seat_try_vehicle;	/* the vehicle of the try's first press, until the player sits */
-static long seat_lost;		/* met every condition at first, and lost the vehicle before the player sat */
+static long seat_lost;		/* met every condition at first, and lost the vehicle, or the player died, before it sat */
 static long seat_lost_to;	/* who rides the last vehicle lost so, or NONE */
 
 /* how upright an object stands: the upward part of its up, 1 when it is level
@@ -158,7 +158,7 @@ static long vehicle_ridden[SEAT_FIRST_PLACES];	/* the frames of the game's tries
 static long window_ridden[SEAT_FIRST_PLACES];	/* and of this window's */
 static long window_tries_at[SEAT_FIRST_PLACES];	/* this copy's tries at it in this window that met every condition */
 static long counted_at[SEAT_FIRST_PLACES];	/* and those of the game that count */
-static long seat_window = NONE;		/* the window under way, counted from the game's start, or NONE */
+static long seat_window = NONE;		/* the window under way, counted from FIRST_CYCLE_TICK, or NONE */
 static long unentered_tries;		/* the tries set apart in this game, */
 static long unentered_windows;		/* the windows that had some, */
 static long unentered_vehicle = NONE;	/* and the first vehicle of such a try */

@@ -239,12 +239,12 @@ def ways_no_longer_than():
     steps = grid.steps
     grid.steps = lambda place: looked.append(place) or steps(place)
     q = {"at": grid.point((50, 5, 0)), "point": grid.point((55, 5, 0)), "near": 0.15, "structure": 0}
-    assert level.answer(dict(q, longest=20.0))["end"] == "there"
+    assert level.answer(dict(q, most_cost=20.0))["end"] == "there"
     round_the_wall, in_the_wall = dict(q, point=grid.point((66, 5, 0))), dict(q, point=(12.1, 1.1, 0.0))
     assert level.answer(round_the_wall)["end"] == "there"
     for question in (round_the_wall, in_the_wall):
         del looked[:]
-        assert level.answer(dict(question, longest=6.0))["end"] == "near" and len(looked) < 4000, len(looked)
+        assert level.answer(dict(question, most_cost=6.0))["end"] == "near" and len(looked) < 4000, len(looked)
 
 
 @check

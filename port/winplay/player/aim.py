@@ -37,21 +37,22 @@ class Aim:
         self.tracked = False                        # whether steps of the aim may still wait in the script
         self.look_lag = LOOK_LAG                    # seconds from the aim's steps to their making, learnt
         self.tracks = [0, 0, 0, 0.0]                # its samples, those on the enemy, those that call for fire, the seconds
-        self.trigger_on, self.left_on = False, False    # what may need letting go after a push: the trigger, the move stick
+        # what may need letting go after a push: the trigger, the move stick
+        self.trigger_may_be_on, self.left_on = False, False
         self.threw_at = None                        # when a grenade was last thrown
 
     def untrack(self):
         """The steps that end the aim: its waiting lines dropped, the trigger up and the look stick let go."""
         if not self.tracked:
             return []
-        self.tracked, self.trigger_on = False, False
+        self.tracked, self.trigger_may_be_on = False, False
         return [("drop", []), ("up", ["right-trigger"]), ("stick", ["right", "0", "0"])]
 
     def let_go(self, view, pad, now, why):
         """The trigger and the move stick a fight's last push left on are let go."""
-        steps = self.untrack() + ([("up", ["right-trigger"])] if self.trigger_on else []) + (
+        steps = self.untrack() + ([("up", ["right-trigger"])] if self.trigger_may_be_on else []) + (
             [("stick", ["left", "0", "0"])] if self.left_on else [])
-        self.trigger_on, self.left_on = False, False
+        self.trigger_may_be_on, self.left_on = False, False
         if steps:
             view._step(pad, now, steps, "the level: %s, the trigger and the stick let go" % why)
 
@@ -123,7 +124,7 @@ class Aim:
         on = abs(side) <= math.degrees(math.atan2(LOOK_WIDE, s.away)) + LOOK_OVER and \
             abs(up) <= math.degrees(math.atan2(LOOK_HIGH, s.away)) + LOOK_OVER
         begin = 0.0 if on else long if long <= max(LOOK_SOON, least) else None  # (when the trigger may go down)
-        firing = s.loaded and not (s.unarmed or s.reach) and begin is not None and not self.hot()
+        firing = s.may_have_rounds and not (s.unarmed or s.reach) and begin is not None and not self.hot()
         if firing and f["fired"] is None:
             self.fires(s, second, 0.0, sure=on)
         lines = self.look_lines(view, s, v, long) + self.trigger_lines(s, now, begin if firing else None)
@@ -132,7 +133,7 @@ class Aim:
             steps.append((action, words) if when <= at else (action, words, "+%.3f" % (when - at)))
             at = max(at, when)
         made = view._step(pad, now, steps, "the level: the fight, the view on an enemy")
-        self.tracked = self.trigger_on = True
+        self.tracked = self.trigger_may_be_on = True
         f["aim"] = {"at": now, "v": v, "long": long, "view": (yaw, pitch), "more": more, "held": held,
                     "near": max(abs(e) for e in wants) <= LOOK_CONE,
                     "lines": tuple(n for n, q in zip(made, steps) if q[0] == "stick" and q[1][0] == "right")}

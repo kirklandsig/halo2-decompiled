@@ -221,17 +221,17 @@ void __ubsan_handle_float_cast_overflow(struct port_cast_place *place, unsigned 
 	port_tell(message);
 }
 
-int port_bool_places(void)
+int port_bool_reports(void)
 {
 	return port_bool_count;
 }
 
-int port_call_types(void)
+int port_call_reports(void)
 {
 	return port_call_count;
 }
 
-int port_cast_places(void)
+int port_cast_reports(void)
 {
 	return port_cast_count;
 }

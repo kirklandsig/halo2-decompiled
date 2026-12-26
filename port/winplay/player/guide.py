@@ -171,7 +171,7 @@ class FollowAnswer(DeviceAnswer):
                 "walks": self.walks, "turns": self.turns, "steps aside": self.steps_aside,
                 "presses": self.presses if self.press else None,
                 "buttons": list(self.buttons) if self.press else None, "pressed": self.pressed,
-                "pushes": len(self.rows), "times near": self.times_near, "seconds near": round(near, 1),
+                "row count": len(self.rows), "times near": self.times_near, "seconds near": round(near, 1),
                 "nearest": None if self.nearest is None else round(self.nearest, 2),
                 "farthest": None if self.farthest is None else round(self.farthest, 2),
                 "guide read": self.guide_first is not None,
@@ -181,5 +181,5 @@ class FollowAnswer(DeviceAnswer):
                 "player path": round(self.player_path, 2),
                 "player from start": None if self.player_first is None else
                 round(flat(self.player_first, self.player_last), 2),
-                "turn reads": round(self.turn_rate, 2), "walk per read": round(self.walk_rate, 3),
+                "degrees per read": round(self.turn_rate, 2), "walk per read": round(self.walk_rate, 3),
                 "problem": self.problem}

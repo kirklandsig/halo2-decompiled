@@ -53,7 +53,7 @@ static int port_vk_flush(int why)
 	int i;
 	if (port_vk_hung)
 		return 0;
-	if (!port_vk_recording && !port_vk_in_flight)
+	if (!port_vk_recording && !port_vk_given_since_flush)
 	{
 		port_vk_pixel_flushed();
 		port_vk_queries_read();
@@ -79,7 +79,7 @@ static int port_vk_flush(int why)
 	port_vk_drain_ns[why] += port_time_clock() - from;
 	port_vk_finished = port_vk_submitted;
 	port_vk_draws_given_last = port_vk_draw_now;
-	port_vk_in_flight = 0;
+	port_vk_given_since_flush = 0;
 	for (i = 0; i < PORT_VULKAN_SUBMITS; i++)
 		port_vk_pending[i] = 0;
 	for (i = 0; i < PORT_VULKAN_IMAGES; i++)
@@ -130,7 +130,7 @@ static int port_vk_give(int present)
 	port_vk_pending[port_vk_current] = 1;
 	port_vk_numbers[port_vk_current] = ++port_vk_submitted;
 	port_vk_draws_given[port_vk_current] = port_vk_draws_given_last = port_vk_draw_now;
-	port_vk_in_flight = 1;
+	port_vk_given_since_flush = 1;
 	if (present)
 		port_vk_submits_unwaited++;
 	port_vk_current = (port_vk_current + 1) % PORT_VULKAN_SUBMITS;

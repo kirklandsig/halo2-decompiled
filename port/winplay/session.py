@@ -80,7 +80,7 @@ class Attempt:
         self.title = None               # (run second, frame, second before the pause) of the title screen's first frame
         self.title_over = False         # no title screen can be found any more
         self.first_press_judged = False
-        self.early = None               # when the first press began, if the title screen cannot have taken it
+        self.lost_press_at = None       # when the first press began, if the title screen cannot have taken it
         self.lost_why = None
         self.harness_stop = None
         self.proc, self.launched = None, None
@@ -224,8 +224,8 @@ class Attempt:
         self.first_press_judged = True
         self.lost_why = first_press_lost(self.progress, down, up, self.title)
         if self.lost_why is not None:
-            self.early = down
-        return self.early is not None
+            self.lost_press_at = down
+        return self.lost_press_at is not None
 
 
 class Run:
@@ -418,12 +418,12 @@ class Run:
         while True:
             attempt = Attempt(self)
             attempt.play()
-            if attempt.early is None:
+            if attempt.lost_press_at is None:
                 return attempt
             # this attempt's own title time joins the table, and the script moves by what the table now gives
-            self.note_title(attempt.title, attempt.early)
+            self.note_title(attempt.title, attempt.lost_press_at)
             self.settings["restarts"].append({
-                "title second": attempt.title[0], "frame": attempt.title[1], "first press began": attempt.early,
+                "title second": attempt.title[0], "frame": attempt.title[1], "first press began": attempt.lost_press_at,
                 "script delay": self.delay, "why": attempt.lost_why})
             self.delay, self.delay_why = self.script_delay()
             self.settings["script_delay"], self.settings["script_delay_why"] = self.delay, self.delay_why
@@ -450,7 +450,7 @@ class Run:
         if title and self.steps and first_press(self.steps) is not None:
             self.note_title(title, first_down(a.reader.lines, a.origin))
         places = Places(self.map_file)
-        record = a.fault.read(self.image, places, a.watcher.base if a.watcher else None, (
+        record = a.fault.take_report(self.image, places, a.watcher.base if a.watcher else None, (
             args.data, self.dir, os.path.dirname(os.path.abspath(args.xbe)) if args.xbe else None)) if a.fault else None
         steps = self.play.read_script(self.run_script)[0] if self.run_script != self.script else self.steps
         summary = summarise(self.dir, self.settings, places, letters, steps, a.proc.returncode, a.harness_stop,

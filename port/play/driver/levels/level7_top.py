@@ -200,7 +200,7 @@ class Top:
         self.tell_parts(tick, pos, found)
         left = dict((n, found.get(mark, found[n])["place"]) for n, mark in PARTS.items() if n in found and
                     found[n]["body"] > 0.0)
-        has, in_hand = self.has_blade()
+        has, in_hand = self.blade_carried_and_in_hand()
         if not has:
             self.take_blade(seconds, tick, pos, fw)
             return
@@ -257,7 +257,7 @@ class Top:
                 self.log("t%d object %d at %s, body %.3f, %.1f from the unit" % (
                     tick, n, self.where(now["place"]), now["body"], math.dist(now["place"], pos)))
 
-    def has_blade(self):
+    def blade_carried_and_in_hand(self):
         """Whether the unit carries a blade, and whether that is the weapon in its hand."""
         blades = self.s.get("blades") or ()
         return bool(blades), self.s.get("weapon") in blades
@@ -316,7 +316,7 @@ class Top:
         it on its level that see it, for 600 ticks at the most. True while it does."""
         s = self.s
         there = [a for a in self.foes(pos, 4.0, 0.6) if self.sees(a)]
-        if not there or self.has_blade()[1] or not (s.get("rounds") or (0,))[0]:
+        if not there or self.blade_carried_and_in_hand()[1] or not (s.get("rounds") or (0,))[0]:
             return False
         if not 0 <= tick - s.get("landing7", tick + 1) < 3000:
             s["landing7"] = tick
@@ -357,7 +357,7 @@ class Top:
         if self.swung(pos, True)[2] < 91.5:
             self.rest(fw, tick)             # (on its way down)
             return
-        has, in_hand = self.has_blade()
+        has, in_hand = self.blade_carried_and_in_hand()
         if has and (self.strike(tick, pos, fw, in_hand) or "stand7" in s and
                     self.awaits_crew("the last stand", s["stand7"], seconds, tick, pos, fw)):
             return

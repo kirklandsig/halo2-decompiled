@@ -66,23 +66,23 @@ def reverts_line(a):
 def device_text(d):
     """The control gone to and used."""
     lines = ["", "The device answer (--answer-device, object %d, group %d): %s; %d tries from near the flag, %d presses of the "
-             "action button, %d pushes; the group read %s first and %s at the highest%s%s" % (
+             "action button, %d rows below; the group read %s first and %s at the highest%s%s" % (
                  d["object"], d["group"], shown(d["group set at run second"], "the group set at run second %.0f",
                                                 "the group not set (the state at the end: %s)" % d["state at the end"]),
-                 d["tries"], d["presses"], d["pushes"], shown(d["group first read"], "%.2f"), shown(d["group highest"], "%.2f"),
-                 "; the control's position and power groups %s and %s" % tuple(d["group indices"]) if d["group indices"] else "",
+                 d["tries"], d["presses"], d["row count"], shown(d["group first read"], "%.2f"), shown(d["group highest"], "%.2f"),
+                 "; the control's power and position groups %s and %s" % tuple(d["group indices"]) if d["group indices"] else "",
                  "; " + d["problem"] if d["problem"] else "")]
     if d["group indices"]:
-        lines += ["", "The control's position group (device_can_be_operated lets the control be used only while its value is "
+        lines += ["", "The control's power group (device_can_be_operated lets the control be used only while its value is "
                   "1.0): value %s, flags %s at the end; its values as they changed: %s; %s" % (
-                      d["position group value"], d["position group flags"],
-                      ", ".join("%g from %.0f s" % (v, t) for t, v in d["position group changes"]) or "-",
+                      d["power group value"], d["power group flags"],
+                      ", ".join("%g from %.0f s" % (v, t) for t, v in d["power group changes"]) or "-",
                       shown(d["usable from run second"], "usable from run second %.0f", "never usable by the reads"))]
     rows = [["%.0f" % r["run second"], r["what"], {None: "-", True: "yes", False: "no"}[r.get("answered")]] +
             [shown(r.get(k)) for k in DEVICE_ROW_KEYS[3:]] for r in d["rows"]]
     return lines + [""] + table(
         ("Run second", "What", "Answered", "Turned", "Up-down", "Moved", "To the stand point", "To the control", "To the flag",
-         "View on forward", "Group", "Position group"), rows, ROWS_SHOWN, "device.tsv")
+         "View on forward", "Group", "Power group"), rows, ROWS_SHOWN, "device.tsv")
 
 
 def follow_text(f):

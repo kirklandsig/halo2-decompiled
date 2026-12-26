@@ -357,12 +357,12 @@ def a_film_holds_the_path_and_is_ended_where_the_game_lets_it():
     """No step is made while a film plays in front of the screens, its time counts for no wait, and the runner taps a
     button only for one the game ends by a button."""
     mem, base = FakeMemory(0x100), 0x40
-    for begun, movie, flags, over, wanted in ((0, 0x5000, 0x1c6, 1, None), (1, 0, 0x1c6, 1, None),
+    for begun, movie, flags, can_skip, wanted in ((0, 0x5000, 0x1c6, 1, None), (1, 0, 0x1c6, 1, None),
                                               (1, 0x5000, 0x1c6, 1, "may end"), (1, 0x5000, 0x1c6, 0, "goes on"),
                                               (1, 0x5000, 0xc6, 0, "may end"), (1, 0x5000, 0xc4, 1, "goes on")):
-        mem.data[base:base + 0x10] = struct.pack("<BBBBIII", begun, 0, 0, over, 0, flags, movie)
+        mem.data[base:base + 0x10] = struct.pack("<BBBBIII", begun, 0, 0, can_skip, 0, flags, movie)
         found = read_film(mem, base)
-        assert found == wanted, (begun, movie, flags, over, found)
+        assert found == wanted, (begun, movie, flags, can_skip, found)
     assert read_film(mem, None) is None
     for kind, length in (("may end", 60.0), ("goes on", 200.0)):
         steps = [{"line": n, "level": False, "press": True, "pad": 0, "button": "a-button", "screen": at, "row": None,

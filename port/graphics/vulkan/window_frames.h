@@ -138,7 +138,7 @@ static int port_vk_window_record(struct port_vulkan_image *image, struct port_ta
 	return 1;
 }
 
-int port_vulkan_present(struct port_target const *target, int window, unsigned long frame, int *copied)
+int port_vulkan_present(struct port_target const *target, int copy_frame, unsigned long frame, int *copied)
 {
 	struct port_vulkan_image *image;
 	int settled = 0;
@@ -148,7 +148,7 @@ int port_vulkan_present(struct port_target const *target, int window, unsigned l
 	if (image)
 	{
 		settled = port_vk_bring_memory(image);
-		if (settled && window)
+		if (settled && copy_frame)
 			*copied = port_vk_window_record(image, target, frame);
 		/* without the check the frame's commands go to the host device
 		   without a wait (the frame file can take the window's copy

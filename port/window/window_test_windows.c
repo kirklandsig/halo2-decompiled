@@ -22,8 +22,8 @@
    happens, as nothing outside ever has to stop it. Another writes "MOMENT display
    <when>" each time the display stops reading a size, as it does under Wine for a
    moment while another program of the prefix starts (docs/desktops.md, "Full screen and
-   the display's size"): test.py runs a mode that failed once more only when it had
-   such a moment. */
+   the display's size"): wine_test.py runs a mode that failed again, three times in all
+   at the most, only when it had such a moment. */
 
 #ifdef _WIN32
 

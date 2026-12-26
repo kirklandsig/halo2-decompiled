@@ -273,11 +273,11 @@ void port_texel_bytes(struct port_sampler const *s, BYTE const *p, float out[4])
 	default:
 		if (s->kind >= PORT_TEXEL_PAIR && s->kind < PORT_TEXEL_DXT1)
 		{
-			unsigned is_signed = (unsigned)s->kind - PORT_TEXEL_PAIR;
-			out[0] = is_signed & 2 ? port_pair_part(p[0]) : port_over_255[p[0]];
-			out[1] = is_signed & 4 ? port_pair_part(p[1]) : port_over_255[p[1]];
-			out[2] = is_signed & 8 ? port_pair_part(p[0]) : port_over_255[p[0]];
-			out[3] = is_signed & 1 ? port_pair_part(p[1]) : port_over_255[p[1]];
+			unsigned signed_parts = (unsigned)s->kind - PORT_TEXEL_PAIR;
+			out[0] = signed_parts & 2 ? port_pair_part(p[0]) : port_over_255[p[0]];
+			out[1] = signed_parts & 4 ? port_pair_part(p[1]) : port_over_255[p[1]];
+			out[2] = signed_parts & 8 ? port_pair_part(p[0]) : port_over_255[p[0]];
+			out[3] = signed_parts & 1 ? port_pair_part(p[1]) : port_over_255[p[1]];
 			break;
 		}
 		out[0] = out[1] = out[2] = out[3] = 0.0f;

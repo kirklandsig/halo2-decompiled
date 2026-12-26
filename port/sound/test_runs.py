@@ -20,7 +20,7 @@ HOLD_UPS_TOTAL_US = 1000000
 PACE_SPARE_US = 1
 # the stand-ins' word for a dry spell, and the lines left out of plain_calls
 DRY = {"alsa": "underrun", "pulse": "dry", "windows": "dry"}
-NO_CALLS = ("underrun", "dry", "recover", "pause", "restart", "late", "pace", "least")
+NOT_IN_PLAIN_CALLS = ("underrun", "dry", "recover", "pause", "restart", "late", "pace", "least")
 
 
 def numbered(count):
@@ -82,7 +82,7 @@ class OutputRun:
         return [tuple(map(int, line.split()[1:5])) for line in self.calls if line.startswith(DRY[kind] + " ")]
 
     def plain_calls(self):
-        return [line for line in self.calls if line.split(" ")[0] not in NO_CALLS]
+        return [line for line in self.calls if line.split(" ")[0] not in NOT_IN_PLAIN_CALLS]
 
     def counts(self, kind):
         """(underruns, dropped frames) by the output's first matching line, omitted when both are nothing"""

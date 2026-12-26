@@ -11,7 +11,7 @@ from .names import demangle_all
 
 
 WINDOWS_BASE = 0x400000            # the image base the linker gives a 32-bit program (the map's addresses)
-WINDOWS_GLOBAL_FLOOR = 65536       # a missing global whose size no Linux object gives
+WINDOWS_GLOBAL_DEFAULT_SIZE = 65536  # a missing global whose size no Linux object gives
 COFF_I386 = 0x14c                  # a COFF object's machine field for 32-bit x86
 
 # how the names of the objects begin that hold no game code: the port's, the start-up's, link.py's own

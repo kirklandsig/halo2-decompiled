@@ -192,10 +192,11 @@ static void sound_of_the_second_controller(XHVEngine *engine)
 	sound_talker_anew(engine);
 	engine->DoWork();
 	check(test_headset(engine, 1) && !test_headset(engine, 0), "sound: with the second controller named, that one has the headset alone");
-	DWORD first_port = test_voice.frames[0], second_port = test_voice.frames[1];
+	DWORD first_port_frames = test_voice.frames[0], second_port_frames = test_voice.frames[1];
 	s_sound_run run = sound_run(engine, five, 2200, 1700, 0, 0, 1);
 	sound_settings(engine, spoken, NULL);
-	check(run.given >= 35 && test_voice.frames[1] - second_port == run.given && test_voice.frames[0] == first_port,
+	check(run.given >= 35 && test_voice.frames[1] - second_port_frames == run.given &&
+			test_voice.frames[0] == first_port_frames,
 		"sound: its microphone's frames are the second controller's");
 	sound_word(spoken, heard, 44, 0, 80, "sound: and its earpiece plays the far talker");
 }

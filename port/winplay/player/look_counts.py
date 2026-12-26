@@ -49,7 +49,7 @@ class LookByCounts:
         self.tap = None             # the tap, turn or walk try that is out
         self.need_turn = False      # a walk try moved nothing: a turn comes next
         self.holding = False        # whether the view is held for the count
-        self.unmoved_taps = 0       # taps in a row that did not move the view
+        self.unanswered_taps = 0       # taps in a row with no clear answer, twice for one that moved nothing
         self.against = 0            # clean taps in a row that moved it against the stick's way taken
         self.way_known = False      # a test passed the normal way
         self.skip_next, self.control_seen = second, False   # the next skip; whether a tap has moved the player's own view
@@ -146,7 +146,7 @@ class LookByCounts:
             self.next_at = second + LOOK_TAP_GAP * self.pace
             return
         self.holding = False
-        reads = 1 if there >= LOOK_APPROACH or self.unmoved_taps else \
+        reads = 1 if there >= LOOK_APPROACH or self.unanswered_taps else \
             max(1, min(LOOK_TAP_MOST, int((LOOK_APPROACH - there) / max(self.look_rate, 0.5))))
         y = want * (-1 if self.inverted else 1) * LOOK_DEFLECT
         self.give_tap(pad, now, second, r, "look", held("right", ["0", "%.2f" % y], reads), reads, y,
@@ -193,8 +193,8 @@ class LookByCounts:
         if row["answered"] and "normal" in row["way"]:
             self.way_known = True
         else:
-            self.unmoved_taps += 1
-        return 2.0 * LOOK_TAP_GAP + self.frame_time if self.unmoved_taps else LOOK_TAP_GAP
+            self.unanswered_taps += 1
+        return 2.0 * LOOK_TAP_GAP + self.frame_time if self.unanswered_taps else LOOK_TAP_GAP
 
     def learn_look(self, t, after, row):
         """Which way the stick tilts the view, and by how much a read, from the camera before and AFTER the tap T."""
@@ -202,9 +202,9 @@ class LookByCounts:
         moved, turned = distance(t["before"][1], after[1]), abs(turn(t["before"][2], after[2])[1])
         row.update({"up-down change": round(change, 1), "moved": round(moved, 2), "turned": round(turned, 1)})
         if moved >= LOOK_STILL or abs(change) < LOOK_TAP_MOVED:
-            self.unmoved_taps += 1
+            self.unanswered_taps += 1
             return
-        self.view_seen, self.unmoved_taps = True, 0
+        self.view_seen, self.unanswered_taps = True, 0
         if abs(change) < LOOK_WAY_MOVED or turned >= LOOK_HELD or not t["quiet"]:
             return
         way = (change > 0) != (t["stick"] > 0)

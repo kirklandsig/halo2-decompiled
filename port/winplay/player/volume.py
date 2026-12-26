@@ -74,9 +74,9 @@ class VolumeAnswer(DeviceAnswer):
         self.state = "waiting"      # waiting, walk, inside, lifted, carried, on an object, no such volume,
                                     # another level
         self.lifted_at, self.lift_height, self.lift_still, self.lift_top = None, None, None, None
-        self.visited = [index]      # the volumes gone for, in turn
+        self.sought = [index]       # the volumes gone for, in turn
         self.hops = []              # --volume-next: [{index, distance, began, inside at}]
-        self.done_at = None         # run second the device test was answered (the volume answer first polled)
+        self.first_polled_at = None  # run second the device test was answered (the volume answer first polled)
         self.base, self.global_now = None, None     # the global's value then, and now
         self.began, self.began_why = None, None     # run second the walk began, and why
         self.way, self.at = [], 0   # the way points (flat, with the camera's height) and the one walked to
@@ -151,8 +151,8 @@ class VolumeAnswer(DeviceAnswer):
 
     def poll(self, view, pad, now, second, samples):
         self.last_second = second
-        if self.done_at is None:
-            self.done_at = second
+        if self.first_polled_at is None:
+            self.first_polled_at = second
         r = self.read(samples)
         if r is None:
             return
@@ -271,8 +271,9 @@ class VolumeAnswer(DeviceAnswer):
             return "at once"
         if self.base is not None and self.global_now != self.base:
             return "global %d changed from %d to %d" % (self.global_index, self.base, self.global_now)
-        if second - self.done_at >= self.wait_most:
-            return "%.0f s after the device test, global %d unchanged" % (second - self.done_at, self.global_index)
+        if second - self.first_polled_at >= self.wait_most:
+            return "%.0f s after the device test, global %d unchanged" % (
+                second - self.first_polled_at, self.global_index)
         return None
 
     def next_volume(self, second, r):
@@ -282,7 +283,7 @@ class VolumeAnswer(DeviceAnswer):
         for k, cols in sorted(self.volumes_watched.items()):
             box = dict((role, r["values"][c]) for role, c in cols.items())
             parts = box_parts(box)
-            if k in self.visited or count is not None and k >= count or parts is None or \
+            if k in self.sought or count is not None and k >= count or parts is None or \
                     box.get("volume object") not in (None, VOLUME_NONE):
                 continue
             x, y, z = volume_local(unit, *parts[:3])
@@ -298,7 +299,7 @@ class VolumeAnswer(DeviceAnswer):
         self._row(second, "the lift stopped %.2f above volume %d's floor: on to volume %d, %.2f away" % (
             self.lift_height, self.index, k, away), r)
         self.index = k
-        self.visited.append(k)
+        self.sought.append(k)
         self.cols.update(self.volumes_watched[k])
         self.centre, self.extents = box_centre(box), list(box["volume extents"])
         self.walk_straight(second, r)
@@ -359,16 +360,17 @@ class VolumeAnswer(DeviceAnswer):
                                         max(0.0, self.last_second - self.inside_since))
         return {"index": self.index, "state at the end": self.state, "global": self.global_index,
                 "global first": self.base, "global changes": self.global_changes,
-                "device answered at run second": None if self.done_at is None else round(self.done_at, 1),
+                "device answered at run second": None if self.first_polled_at is None
+                else round(self.first_polled_at, 1),
                 "began at run second": self.began, "began why": self.began_why,
                 "way points": len(self.way), "path points": self.path_points, "loops cut": self.loops_cut,
                 "walks": self.walks, "turns": self.turns, "steps aside": self.steps_aside, "stalls": self.stalls,
-                "pushes": len(self.rows), "inside at run second": self.inside_at, "times inside": self.times_inside,
+                "row count": len(self.rows), "inside at run second": self.inside_at, "times inside": self.times_inside,
                 "seconds inside": round(inside, 1), "volume": self.facts,
                 "lifted at run second": self.lifted_at, "another level at run second": self.level_changed_at,
                 "lift top": None if self.lift_top is None else round(self.lift_top, 2),
                 "carried at run second": self.carried_at,
                 "carried most": None if self.carry_most is None else round(self.carry_most, 2),
                 "next": bool(self.volumes_watched is not None or self.hops), "hops": self.hops,
-                "turn reads": round(self.turn_rate, 2), "walk per read": round(self.walk_rate, 3),
+                "degrees per read": round(self.turn_rate, 2), "walk per read": round(self.walk_rate, 3),
                 "problem": self.problem}

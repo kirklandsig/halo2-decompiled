@@ -96,7 +96,7 @@ PLACES = (
     ("a flag that comes to rest a second later", True, lying(lambda clock, place: (place[0] - 2 * (clock % 20000 < 1000),) + place[1:])),
     ("a copy that joined the running game", True, lying(begin=45000)),
     ("a flag 2 away, once", False, lying(lambda clock, place: (place[0] + 2 * (40000 <= clock < 60000),) + place[1:])),
-    ("a flag that never came to its second place", False, lying(lambda clock, place: (min(place[0], 3.0),) + place[1:])),
+    ("a flag that never came to its third place", False, lying(lambda clock, place: (min(place[0], 3.0),) + place[1:])),
     ("no flag any more after the middle", False, lying(until=END // 2)),
     ("a flag that falls through the ground", False, lying(falling)),
 )
@@ -298,8 +298,8 @@ ROOFS = (
     ("a vehicle turned over", True, ((0, 0), (10100, 1), (12600, 0), (30100, 1), (32600, 0))),
     ("one that a client's physics has over early, and the host's word puts back", True,
      ((0, 0), (10100, 1), (11000, 0), (11700, 1), (12600, 0), (30100, 1), (32600, 0))),
-    ("one that never lay on the client", False, ((0, 0), (30100, 1), (32600, 0))),
-    ("one that the client never sees turned over", False, ((0, 0), (10100, 1))),
+    ("one whose first time on its roof the client never showed", False, ((0, 0), (30100, 1), (32600, 0))),
+    ("one that the client never sees upright again", False, ((0, 0), (10100, 1))),
     ("one that lies on the client alone", False, ((0, 0), (10100, 1), (12600, 0), (20000, 1), (24000, 0), (30100, 1), (32600, 0))),
 )
 

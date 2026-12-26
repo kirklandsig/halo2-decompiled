@@ -28,7 +28,7 @@ SIDE int game_compare(const void *a, const void *b, unsigned long long count)
 	return memcmp(a, b, (unsigned)count);
 }
 
-SIDE int game_pointer_size() { return sizeof(void *) + 16 * sizeof(test_record); }
+SIDE int game_pointer_and_record_sizes() { return sizeof(void *) + 16 * sizeof(test_record); }
 SIDE void game_take(test_values *out, TEST_VALUES) { keep(out, a, b, c, d, e, f, g, h, i, j, k, l, m); }
 
 /* the same values the other way, straight and through a pointer that the C side gave */

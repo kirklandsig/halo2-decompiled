@@ -132,7 +132,7 @@ class Field:
         struct.pack_into("<I", raw, 0, kind)
         struct.pack_into("<I", raw, arms.PARENT, parent)
         struct.pack_into("<3f", raw, arms.PLACE, *place)
-        struct.pack_into("<f", raw, arms.SPENT, spent)
+        struct.pack_into("<f", raw, arms.CHARGE_SPENT, spent)
         struct.pack_into("<2h", raw, arms.COUNTS, *rounds)
         at = 0x20000 + 0x1000 * i
         self.records[at], self.heads[i] = bytes(raw), (0x100 + i, flags, sort, 0, at)
@@ -311,7 +311,7 @@ def arms_kinds():
                  charged2=False)
     assert b.rounds_now(count) == [(0, 1.0), (0, 0.25), (12, 0.0), (None, None)], b.rounds_now(count)
     raw = bytearray(0x240)
-    struct.pack_into("<f", raw, arms.SPENT, 0.25)
+    struct.pack_into("<f", raw, arms.CHARGE_SPENT, 0.25)
     struct.pack_into("<2h", raw, arms.COUNTS, 42, 3)
     assert [arms.left_in(bytes(raw), {"charged": c}) for c in (True, False)] == [75, 45]
     # (another level's definitions have the same numbers for other things)
@@ -335,9 +335,9 @@ def arms_grenades():
                  {"armoured": set(), "actors": [foe]}):
         d.s.update(more)
         assert d.throw({}, 300, HERE, 4.0, foe) == (None if d.s["armoured"] else "own"), more
-    field.lay(20, (3.0, 0.0, 0.0), sort=arms.GRENADE)
-    field.lay(21, (2.0, 0.0, 0.0), sort=arms.GRENADE, parent=0x1230005)
-    field.lay(22, (1.0, 0.0, 3.0), sort=arms.GRENADE)
+    field.lay(20, (3.0, 0.0, 0.0), sort=arms.EQUIPMENT)
+    field.lay(21, (2.0, 0.0, 0.0), sort=arms.EQUIPMENT, parent=0x1230005)
+    field.lay(22, (1.0, 0.0, 3.0), sort=arms.EQUIPMENT)
     hard, reads = [5, 62, 3, (0.0, 6.0, 0.0), 3, 0.8], field.reads
     m = field.unit(armoured={62}, grenades=(1, 0), actors=[hard], rounds=(90, 90), bombs_looked=-100)
     m.later_sample(0.0, 100, reads, None, HERE, HERE)

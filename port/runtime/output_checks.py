@@ -98,14 +98,14 @@ def fixup_report_checks(output, errors, mode):
     worded = [m for m in count_matched if m and m.group(3) == (
         "places or more" if int(m.group(2)) == FIXUP_PLACES_KEPT else "place" if int(m.group(2)) == 1 else "places")]
     said = set((m.group(1), m.group(2), m.group(3)) for m in worded)
-    checks.append(("PASS" if counts and len(worded) == len(counts) else "FAIL", "port_sse_fixup_moves",
+    checks.append(("PASS" if counts and len(worded) == len(counts) else "FAIL", "port_sse_fixup_count",
                    "each count line is whole, one place said \"place\" and more \"places\" (%d lines, %d worded so)"
                    % (len(counts), len(worded))))
     checks.append(("PASS" if ("1000", "1", "place") in said and ("10000", "2", "places") in said else "FAIL",
-                   "port_sse_fixup_moves", "the count at 1000 moves says \"at 1 place\" and at 10000 \"at 2 places\""))
+                   "port_sse_fixup_count", "the count at 1000 moves says \"at 1 place\" and at 10000 \"at 2 places\""))
     counted = re.search(r"^NOTE moves made: (\d+), at (\d+) places$", output, re.M)
     if counted:
-        checks.append(("PASS" if len(places) >= int(counted.group(2)) else "FAIL", "port_sse_fixup_moves",
+        checks.append(("PASS" if len(places) >= int(counted.group(2)) else "FAIL", "port_sse_fixup_count",
                        "the standard error names every place counted (%d named, %s counted)"
                        % (len(places), counted.group(2))))
     if mode == "crash":

@@ -125,25 +125,25 @@ static unsigned long own_made(void)
 static void ahead_part(void)
 {
 	unsigned long before[5], after[5], own;
-	enum { HALF = 12, WHOLE = 20 };          /* (the materials from parts have two ways: left out) */
+	enum { FIRST_PART = 12, WHOLE = 20 };    /* (the materials from parts have two ways: left out) */
 	load_level(0);
-	some_frames(0, 0, HALF, 0, 40);
-	settle(0, 0, HALF, 0);
+	some_frames(0, 0, FIRST_PART, 0, 40);
+	settle(0, 0, FIRST_PART, 0);
 	port_vulkan_pipeline_counts(before);
 	own = own_made();
 	/* eleven minutes in the same rooms */
 	for (int i = 0; i < 11; i++)
 	{
 		test_later(60);
-		some_frames(0, 0, HALF, 0, 40);
+		some_frames(0, 0, FIRST_PART, 0, 40);
 	}
 	port_vulkan_pipeline_counts(after);
 	printf("note made ahead and not drawn yet: %lu before the ten minutes, %lu after, %lu given back undrawn\n", before[4],
 		after[4], after[1] - before[1]);
 	/* and into the next */
-	some_frames(0, HALF, WHOLE, 0, 1);
+	some_frames(0, FIRST_PART, WHOLE, 0, 1);
 	own = own_made() - own;
-	printf("note %lu of %d materials first seen then were compiled by the drawing thread\n", own, WHOLE - HALF);
+	printf("note %lu of %d materials first seen then were compiled by the drawing thread\n", own, WHOLE - FIRST_PART);
 	TEST_CHECK("ahead", "a material first seen after ten minutes of a level finds the shape made ahead of it", own == 0);
 }
 

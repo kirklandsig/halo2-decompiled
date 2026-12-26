@@ -119,7 +119,7 @@ static bool house_mute_is_right(long part, const char *words, long talker, const
 	memset(&now, 0, sizeof(now));
 	port_voice_heard_from((unsigned int)talker, &now);
 	unsigned int came = now.frames - then->frames, played = came - (now.off[0] - then->off[0]);
-	bool good = (headset ? (played + house_frames_lost) * 10 > most * 9 : played == 0) &&
+	bool good = (headset ? (played + house_loss_allowance) * 10 > most * 9 : played == 0) &&
 		(speakers ? seen->loud[talker] * 10 > seen->looks * 9 : seen->loud[talker] == 0);
 	printf("%smuting with guests, part %ld, %s: player %ld: %u frames came of %u, the headset played %u (%s), the speakers had it in %ld of %ld "
 		"looks (%s)%s\n", who, part, words, talker, came, most, played, headset ? "is to" : "is not to", seen->loud[talker], seen->looks,

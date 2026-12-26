@@ -113,15 +113,15 @@ class Fight:
 
     def target(self, tick, f, foes, seeing, near):
         """The enemy that is aimed at, as (distance, actor): the last one, unless another is much nearer."""
-        s, arm, (nearest, _) = self.s, self.o["step_away"], foes[0]
+        s, arm, (first_away, _) = self.s, self.o["step_away"], foes[0]
         d, a = foes[0]
-        for far, foe in seeing if seeing and nearest > arm else foes:
-            if foe[0] == f.get("target") and (far <= max(1.5 * nearest, min(near, 2.0 * nearest)) or
-                                              tick - f.get("picked", -1000) <= KEEP_TARGET and far <= 2.0 * nearest):
+        for far, foe in seeing if seeing and first_away > arm else foes:
+            if foe[0] == f.get("target") and (far <= max(1.5 * first_away, min(near, 2.0 * first_away)) or
+                                              tick - f.get("picked", -1000) <= KEEP_TARGET and far <= 2.0 * first_away):
                 d, a = far, foe
         if d > arm and self.goal == "aboard5":
             # (by the platform the nearly beaten first: whoever turns to whole ones has the fire of all)
-            weak = [x for x in foes if x[0] <= nearest + 2.5 and self.left_of(x[1]) is not None and
+            weak = [x for x in foes if x[0] <= first_away + 2.5 and self.left_of(x[1]) is not None and
                     self.left_of(x[1]) <= 0.8]
             if weak:
                 d, a = min(weak, key=lambda x: self.left_of(x[1]) + (0.0 if x[1][0] == f.get("target") else 0.2))
@@ -165,11 +165,11 @@ class Fight:
         A stand or an ambush skips the rest, and one close or a hit since with one near cuts it short."""
         if not foes:
             return False
-        nearest, hit_at = foes[0][0], self.s.get("hit_at", -10000)
-        if tick < f.get("rest_until", 0) and not stand and not self.ambush(pos) and nearest > CLOSE and \
-                not (nearest <= near and hit_at > f.get("ended", 0)):
+        first_away, hit_at = foes[0][0], self.s.get("hit_at", -10000)
+        if tick < f.get("rest_until", 0) and not stand and not self.ambush(pos) and first_away > CLOSE and \
+                not (first_away <= near and hit_at > f.get("ended", 0)):
             return False
-        return tick - hit_at <= 150 or nearest <= near or len(seeing) >= CROWD
+        return tick - hit_at <= 150 or first_away <= near or len(seeing) >= CROWD
 
     def begin_fight(self, seconds, tick, pos, f, foes):
         """The walk's steps not made yet are dropped."""
@@ -179,20 +179,20 @@ class Fight:
         self.send(LET_GO)
         for k in ("turn", "pending", "climb", "rested"):
             s.pop(k, None)
-        self.log("%.1f s t%d: a fight begins at %s: %d enemies within %.1f, the nearest %.1f away%s" % (
+        self.log("%.1f s t%d: a fight begins at %s: %d enemies within %.1f, the first %.1f away%s" % (
             seconds, tick, self.where(pos), len(foes), FAR if self.early() else self.o["fight_range"], foes[0][0],
             ", the shield hit" if tick - s.get("hit_at", -10000) <= 150 else ""))
         return f
 
     def fight_done(self, tick, f, foes, near):
         """Why the fight ends now, or None. One that takes of its target lasts up to three times as long."""
-        s, long, nearest = self.s, tick - f["since"], foes[0][0] if foes else 1e9
+        s, long, first_away = self.s, tick - f["since"], foes[0][0] if foes else 1e9
         good = bool(foes) and tick - f.get("harm_at", -10000) <= 120
         if long > MOST * (3 if good else 1):
             return "its most ticks"
-        if long >= 100 and tick - s.get("hit_at", -10000) > 250 and not good and nearest > near:
+        if long >= 100 and tick - s.get("hit_at", -10000) > 250 and not good and first_away > near:
             return "the shield not hit for 250 ticks"
-        if foes and nearest > self.o["step_away"] and tick - max(f["since"], f.get("harm_at", 0)) >= NO_USE and \
+        if foes and first_away > self.o["step_away"] and tick - max(f["since"], f.get("harm_at", 0)) >= NO_USE and \
                 self.shield_now() >= 0.8 and self.goal not in level3.WAVES:
             return "the shield holds"
         return None

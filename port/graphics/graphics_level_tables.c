@@ -179,7 +179,7 @@ int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
 
 /* Groups bitmap formats by channel precision. The packed formats below
    each need their own group. All other formats share group 0. */
-static int port_level_steps(unsigned char const *b)
+static int port_level_precision_group(unsigned char const *b)
 {
 	switch ((short)port_level_word(b + 0xc))
 	{
@@ -204,9 +204,9 @@ DWORD port_level_other(DWORD tag, DWORD index)
 	bitmaps = port_level_table_of(entry + 0x44);
 	if (!(b = port_level_entry_of(bitmaps, index, 0x74)))
 		return PORT_LEVEL_NONE;
-	steps = port_level_steps(b);
+	steps = port_level_precision_group(b);
 	for (i = 0; i < bitmaps.count && i < 256 && (b = port_level_entry_of(bitmaps, i, 0x74)); i++)
-		if (port_level_steps(b) != steps)
+		if (port_level_precision_group(b) != steps)
 			return i;
 	return PORT_LEVEL_NONE;
 }

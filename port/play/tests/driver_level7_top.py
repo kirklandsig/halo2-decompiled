@@ -162,16 +162,16 @@ def blade_is_fetched_and_a_part_is_struck():
     d.s["dev"] = {372: 1.0}
     for n in range(8):
         d.cut7(1.0, 700 + 20 * n, reads, TOP_MIDDLE, NORTH)
-    assert set(w.walked) == {"a blade"} and not w.pressed, (w.walked, w.pressed)
+    assert set(w.walked) == {"a blade"} and not w.lines_sent, (w.walked, w.lines_sent)
     d.cut7(1.0, 900, reads, d.s["blade7"], NORTH)
-    assert w.presses("press x-button") == 1, w.pressed
+    assert w.presses("press x-button") == 1, w.lines_sent
 
     def cut(tick, at=level7_top.STANDS[378][0], **values):
-        w.pressed.clear()
+        w.lines_sent.clear()
         w.walked.clear()
         d.s["globals"].update((int(n[1:]), v) for n, v in values.items())
         d.cut7(1.0, tick, reads, at, NORTH)
-        return [l.split()[2] for l in w.pressed]
+        return [l.split()[2] for l in w.lines_sent]
     d.s.update(blades=[0x50003], weapon=0x40002)
     assert cut(1000) == ["y-button"] and w.walked == ["part 378"]               # (another weapon is in hand)
     d.s["weapon"] = 0x50003
@@ -216,14 +216,14 @@ def blows_at_the_crew():
     turned = []
     w.d.look_to = lambda place, *_: turned.append(place[:2]) or len(turned) == 1
     for tick, pulls in ((2000, 0), (2004, 1), (2008, 1), (2032, 1), (2036, 2)):
-        assert w.d.strike(tick, at, NORTH, True) and w.presses("right-trigger") == pulls, (tick, w.pressed)
+        assert w.d.strike(tick, at, NORTH, True) and w.presses("right-trigger") == pulls, (tick, w.lines_sent)
     assert set(turned) == {(1.5, 0.5)} and w.d.s["cutting"] == 2036, turned
-    assert w.d.strike(2040, at, NORTH, False) and "y-button" in w.pressed[-1], w.pressed
+    assert w.d.strike(2040, at, NORTH, False) and "y-button" in w.lines_sent[-1], w.lines_sent
     neck, narrow = (0.0, 6.3, 92.1), [(7, 68, 4, (1.3, 6.3, 92.1), 3, 1.0)]
     for rounds, blade, press in (((0, 80), True, "y-button"), ((80, 0), False, "right-trigger 24t"),
                                  ((0, 0), True, "right-trigger 6t"), ((0, 0), False, "y-button")):
         w.d.s.update(actors=narrow, rounds=rounds, swapped=0, struck7=0)
-        assert w.d.strike(3000, neck, NORTH, blade) and press in w.pressed[-1], (rounds, blade, w.pressed[-1])
+        assert w.d.strike(3000, neck, NORTH, blade) and press in w.lines_sent[-1], (rounds, blade, w.lines_sent[-1])
     mosts = []
     w.d.look_to = lambda *a: mosts.append(a[-1]) or True
     for what in ("a blow with the blade", "shots"):
@@ -270,19 +270,19 @@ def down_from_the_top_floor():
     w = Top("down7", objects, globals={3: 1}, dev={372: 1.0})
     plate = level7.CORE_LIFT[:2]
     w.d.down7(1.0, 1500, w.reads, (8.0, 6.0, 93.65), NORTH)
-    assert w.walked[-1] == "the plate" and not w.pressed
+    assert w.walked[-1] == "the plate" and not w.lines_sent
     w.walked.clear()
     w.d.s.update(blades=[0x50003], weapon=0x50003)
     w.d.s["actors"] = [(7, 70, 4, (8.6, 6.0, 93.65), 3, 1.0)]
     w.d.down7(1.0, 1540, w.reads, (8.0, 6.0, 93.65), NORTH)
-    assert w.presses("press right-trigger") == 1 and not w.walked, (w.pressed, w.walked)
+    assert w.presses("press right-trigger") == 1 and not w.walked, (w.lines_sent, w.walked)
     w.d.s.update(actors=[(7, 70, 4, (-8.0, 6.0, 93.65), 3, 1.0)], stand7=level7_top.STANDS[380][0])
     w.d.down7(1.0, 1550, w.reads, (8.0, 6.0, 93.65), NORTH)
     assert w.walked.pop() == "the last stand" and not w.walked
     w.d.s["actors"] = []
     for tick, presses in ((1600, 1), (1660, 1), (1730, 2)):
         w.d.down7(1.0, tick, w.reads, plate + (92.1,), NORTH)
-        assert w.presses("press x-button") == presses, (tick, w.pressed)
+        assert w.presses("press x-button") == presses, (tick, w.lines_sent)
     w.rested.clear()
     w.d.down7(1.0, 1790, w.reads, (0.0, 0.5, 88.0), NORTH)
     assert w.rested.pop() and w.presses("press x-button") == 2
@@ -312,8 +312,8 @@ def core_once_more():
     assert w.wait("fall7", (0.1, 14.7, 25.0), 5100) and pushed.pop()[1] > 15.0 and not w.stood
     assert w.passes("fall7", (0.1, 15.5, 15.0), 5200)
     w.d.s.update(passed=[("fly7", 5300)], seat=5)
-    w.pressed.clear()
-    assert w.wait("land7", (110.0, 0.0, 27.4), 5400) and not w.passed and w.pressed == ["+0 press a-button 4t"]
+    w.lines_sent.clear()
+    assert w.wait("land7", (110.0, 0.0, 27.4), 5400) and not w.passed and w.lines_sent == ["+0 press a-button 4t"]
     w.d.s["seat"] = None
     assert w.passes("land7", (114.7, -8.2, 26.5), 5420)
 

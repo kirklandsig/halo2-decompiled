@@ -89,7 +89,7 @@ def always_false(expr):
     return always_false(args[-1]) if function == LEVEL_BLOCK else function == LEVEL_ALL and any(map(always_false, args))
 
 
-def never_ends(expr):
+def condition_never_true(expr):
     """Whether a wait's condition is always false. A timeout can still end the wait."""
     kind, function, args = parts(expr)
     return kind == "call" and function == LEVEL_SLEEP_UNTIL and bool(args) and always_false(args[0])

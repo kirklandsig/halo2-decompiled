@@ -64,7 +64,7 @@ COUNTERS = {
               "the Vulkan backend's submissions", "about 550 days"),
     "queued": ("graphics_queue.c", "port_raster_number_from((unsigned long)start);", "the software path's queued draws",
                "3 to 11 days in a level"),
-    "blanks": ("graphics_device.c", "port_blanks = port_shown_blank = (unsigned long)start;",
+    "blanks": ("graphics_device.c", "port_blanks = port_pacing_blank = (unsigned long)start;",
                "the vertical blanks", "828 days"),
     "epoch": ("graphics_target.c", "port_memory_epoch = (unsigned long)start;", "the memory's epochs", "35 days at least"),
 }

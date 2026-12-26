@@ -147,9 +147,9 @@ int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *name, int fall
    any. The runtime names the first 64 places itself, at the first fix-up there */
 static void sse_fixup_summary(void)
 {
-	unsigned long places = 0, moves = port_sse_fixup_moves(&places);
-	if (moves)
-		fprintf(stderr, "sse fix-up: %lu aligned moves made unaligned, at %lu places\n", moves, places);
+	unsigned long places = 0, instructions = port_sse_fixup_count(&places);
+	if (instructions)
+		fprintf(stderr, "sse fix-up: %lu aligned moves made unaligned, at %lu places\n", instructions, places);
 }
 
 #ifdef _WIN32

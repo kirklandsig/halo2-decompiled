@@ -138,7 +138,7 @@ class SourceIndex:
         if record is not None and now != old:
             # in one step, so that a link stopped here leaves no half of it
             part = record.with_name(record.name + ".part")
-            part.write_text(json.dumps({"link.py": by, "files": now}))
+            part.write_text(json.dumps({"source_index.py": by, "files": now}))
             os.replace(part, record)
         return self
 
@@ -157,10 +157,11 @@ class SourceIndex:
 
     @staticmethod
     def record_counts(record):
-        """Check whether the record starts with the current hash of source_index.py under the key "link.py"."""
+        """Whether the record starts with the hash of source_index.py as it is now."""
         try:
             with open(record) as f:
-                return f.read(80).startswith('{"link.py": "%s"' % hashlib.sha1(Path(__file__).read_bytes()).hexdigest())
+                by = hashlib.sha1(Path(__file__).read_bytes()).hexdigest()
+                return f.read(80).startswith('{"source_index.py": "%s"' % by)
         except OSError:
             return False
 
@@ -178,7 +179,7 @@ class SourceIndex:
         Return {} if the record is unreadable or its scanner hash differs from by."""
         try:
             got = json.loads(record.read_text())
-            return got["files"] if got["link.py"] == by else {}
+            return got["files"] if got["source_index.py"] == by else {}
         except (OSError, ValueError, KeyError, TypeError):
             return {}
 

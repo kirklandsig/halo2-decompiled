@@ -132,7 +132,7 @@ class KeptRun:
         self.main_thread = self.header["pid"]
         self.sample_ms = self.header["interval_us"] / 1000.0        # the processor time a sample stands for
         # The last progress reading can come after the frame count stops changing.
-        self.last_frame = max([row.seconds for row in self.progress] + [0.0])
+        self.last_progress_second = max([row.seconds for row in self.progress] + [0.0])
         self.by_time = sorted(self.samples)
         self.times = [sample[0] for sample in self.by_time]
 

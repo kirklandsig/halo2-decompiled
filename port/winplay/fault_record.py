@@ -304,7 +304,7 @@ class FaultRecord:
             if len(self.names) < NAMES_MOST or int(thread) in self.names:
                 self.names[int(thread)] = (name, blocked)
 
-    def read(self, image, places, base=None, hide=()):
+    def take_report(self, image, places, base=None, hide=()):
         """Returns the fault report from the last accepted core file in name order, or None.
         Reads and deletes recent core files named core* in the process's folder, regardless of PID.
         Rejects records that contain process memory."""

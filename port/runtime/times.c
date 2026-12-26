@@ -66,8 +66,8 @@ static void port_system_time_store(SYSTEMTIME *system_time, const struct tm *par
 	system_time->wSecond = (WORD)parts->tm_sec;
 	/* the two words the game never reads keep the weekday (+4) and the
 	   milliseconds (+0xe) (the port's choice) */
-	system_time->port_unused04 = (WORD)parts->tm_wday;
-	system_time->port_unused0e = (WORD)milliseconds;
+	system_time->wDayOfWeek = (WORD)parts->tm_wday;
+	system_time->wMilliseconds = (WORD)milliseconds;
 }
 
 PORT_EXPORT(GetSystemTimeAsFileTime, "_GetSystemTimeAsFileTime@4");

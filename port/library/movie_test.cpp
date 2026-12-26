@@ -53,11 +53,11 @@ int main()
 	g_movie_player_state.movie = bink_open_movie("test.movie", 0);
 	CHECK("ordinary open fails", !g_movie_player_state.movie && !bink_playback_has_open_movie());
 	CHECK("large open fails", !bink_open_movie("test.movie", 0x8002000));
-	CHECK("empty name fails", !bink_open_movie(0, 0));
+	CHECK("no name fails", !bink_open_movie(0, 0));
 
 	/* the calls on no film */
 	CHECK("wait ends immediately", bink_is_frame_pending(0) == 0);
-	CHECK("frame has no output", bink_decode_current_frame(0) == 0);
+	CHECK("no frame is skipped", bink_decode_current_frame(0) == 0);
 	bink_advance_movie_frame(0);
 	byte pixels[] = { 15, 31, 47 };
 	CHECK("no frame copy", bink_copy_decoded_frame(0, pixels + 1, 1, 1, 0, 0, 0x80000003) == 0);

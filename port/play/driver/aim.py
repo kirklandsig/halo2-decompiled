@@ -30,7 +30,7 @@ class Aim:
         def off(target, eye):
             return (half_turn(bearing(eye, target) - yaw),
                     math.degrees(math.atan2(target[2] - eye[2] - MIDDLE, max(flat(target, eye), 0.3))) - pitch)
-        err, speed = off(a[3], pos), self.speeds(f, now, a, pos)
+        err, speed = off(a[3], pos), self.smoothed_velocities(f, now, a, pos)
         lag, more, held, slow = self.push_before(f, now, yaw, pitch, err, pace)
         v, long, near = (0.0, 0.0), LEAST / pace, False
 
@@ -50,7 +50,7 @@ class Aim:
         return (*self.look.stick(-v[0], v[1]), long, err)
 
     @staticmethod
-    def speeds(f, now, a, pos):
+    def smoothed_velocities(f, now, a, pos):
         """Return six smoothed velocities per second, x, y and z for the target followed by x, y and z for the unit.
         In a fight, drift predicts the unit's side steps because they can reverse during a push."""
         last, f["seen"] = f.get("seen"), (now, a[0], a[3], pos)

@@ -104,12 +104,12 @@ class Sampler(WatchList):
     to choose which threads get call chains.
     Initialization clears the watch log and any active module's log."""
 
-    def __init__(self, image, every, unlink=None, sym_obj=None, frame_file=None, watch=(), bodies=None, module=None,
-                 module_log=None, watch_file=None, watch_log=None):
+    def __init__(self, image, every, unlink=None, symbol_sources=None, frame_file=None, watch=(), bodies=None,
+                 module=None, module_log=None, watch_file=None, watch_log=None):
         self.every, self.frame_file, self.chains, self.held = every, frame_file, "all", []
         self.kept = {}                  # chain_rows: each thread's place, stack and callers at the last sample
         self.ends, self.ends_of = [], None      # mapping_ends: the last read, and the threads it was read for
-        self.code = ImageCode(image, unlink, sym_obj)
+        self.code = ImageCode(image, unlink, symbol_sources)
         self.script_addrs = script_globals(image)
         self.start_watches(image, None, watch, watch_file, watch_log)
         self.bodies = bodies                    # --script-body's ScriptBodies

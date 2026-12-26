@@ -62,8 +62,8 @@
 #define PORT_REPORT_BEFORE_MS 40     /* a copy seen before its press, by a busy PC */
 #define PORT_REPORT_AFTER_MS 150     /* how long to wait after a press before deciding */
 #define PORT_REPORT_SPREAD_MS 60     /* how far a copy's distances may differ */
-#define PORT_REPORT_SHARED_MOST 12   /* so many shared presses in a row, */
-#define PORT_REPORT_PUSHED_MOST 4    /* and so many of them with a stick pushed: the same pad */
+#define PORT_REPORT_SHARED_LEAST 12  /* so many shared presses in a row, */
+#define PORT_REPORT_PUSHED_LEAST 4   /* and so many of them with a stick pushed: the same pad */
 #define PORT_REPORT_PUSHED 12000     /* pushed: past the quarter by which the two may differ */
 #define PORT_REPORT_LATER 0x40000000ul /* opened so that a write does not wait, */
 #define PORT_REPORT_PENDING 997      /* the system's error for a write that goes on, */
@@ -261,7 +261,7 @@ static int port_report_compare(struct port_report_pad *pad, const struct port_re
 		pad->like_before = pad->like;
 	}
 	pad->pushed += pad->push;
-	return ++pad->shared >= PORT_REPORT_SHARED_MOST && pad->pushed >= PORT_REPORT_PUSHED_MOST;
+	return ++pad->shared >= PORT_REPORT_SHARED_LEAST && pad->pushed >= PORT_REPORT_PUSHED_LEAST;
 }
 
 /* the pad gives its port to the gamepad of the library that it is */

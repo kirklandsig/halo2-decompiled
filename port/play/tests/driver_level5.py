@@ -396,7 +396,7 @@ def crew_called_up():
     assert p.put(107.1, 20000 + CALL_QUIET, FRONT) and p.goes("call5", SLOPE_HEAD), p.asked
     p.sent.clear()
     for seconds, tick, thrown in ((107.2, 20400, 1), (107.3, 20440, 1), (107.4, 20480, 2)):
-        assert p.put(seconds, tick, HEAD) and p.pressed("left-trigger") == thrown == d.s["called"]["throws"], p.sent
+        assert p.put(seconds, tick, HEAD) and p.pressed("left-trigger") == thrown == d.s["called"]["call_tries"], p.sent
     assert p.put(107.5, 20500, HEAD) and d.s["called"] and p.put(107.6, 20530, HEAD) and not d.s["called"]
     assert (d.s["due"], d.s["calls"]) == (2, 1)
     assert p.put(107.7, 20540, HEAD) and p.goes("front5") and p.put(107.8, 20700, FRONT) and d.s["fronts"] == 2

@@ -625,7 +625,7 @@ def sights_are_read():
             (30, 0xe1230007, 2, 31), (31, 5, 1, 0xffff), (32, 5, 1, 32), (33, 5, 1, 90), (34, 0xe1230007, 0, 0xffff)]:
         struct.pack_into("<I3xB4xI", known, 60 * n + 0x20, what, sees, 0xe2000000 | after)
     d.memory = Memory(at5000=known)
-    reads = {watches.UNIT_INDEX: 0xe1230007 - (1 << 32), watches.KNOWN: 0x5000, watches.KNOWN_USED: 40}
+    reads = {watches.UNIT_INDEX: 0xe1230007 - (1 << 32), watches.KNOWN: 0x5000, watches.KNOWN_HIGH_WATER: 40}
     firsts = {0: 0, 1: 31, 2: 0xffff, 3: 32, 4: 33, 5: 34, 6: None}
     reads.update((watches.first_known(i), None if first is None else 0xe2000000 | first)
                  for i, first in firsts.items())

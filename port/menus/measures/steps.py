@@ -100,7 +100,7 @@ LOOKS = {"ends": game_ends, "places": game_places, "round": game_round, "holds":
 # what the step's player does in it, with a whole number of its own
 DEEDS = {"dies": end_own_lives, "kills": lambda probe, lives: FightForLives(probe, lives).run(),
          "spares": lambda probe, seconds: FightWithoutHarm(probe, seconds).run(),
-         "hits": lambda probe, shots: FightForHits(probe, shots).run(), "strikes": strike_for_points,
+         "hits": lambda probe, hits_wanted: FightForHits(probe, hits_wanted).run(), "strikes": strike_for_points,
          "spites": lambda probe, lives: strike_for_points(probe, lives, spites=True), "fires": fire_rounds,
          "runs": run_ahead, "takes": pick_up, "stands": stand_in_hill, "drops": drop_flag, "returns": send_home,
          "scores": bring_home, "extends": outlast_round,

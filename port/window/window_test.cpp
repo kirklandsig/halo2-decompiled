@@ -313,12 +313,12 @@ static void start_input()
 	XInitDevices(1, types);
 }
 
-static unsigned long g_frames_presented;
+static unsigned long g_test_frame_calls;
 
 static int present_test_frame()
 {
 	make_frame(320, 240, 320 * 4, 9);
-	g_frames_presented++;
+	g_test_frame_calls++;
 	return port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 }
 

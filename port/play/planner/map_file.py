@@ -102,7 +102,7 @@ class MapFile:
         kind, name = self.get(at, "<hh")
         return kind, name, self.get(at + 8, "<3f"), self.get(at + 0x14, "<f")[0], self.word(at + 0x3c)
 
-    def never_opens(self, index):
+    def looks_shut(self, index):
         """Whether a placed machine looks shut for good: not automatic, no script object number, no device
         group, and not placed open. A melee hit may still open it."""
         at, (_, name, _, _, flags) = self.machine_at(index), self.machine(index)

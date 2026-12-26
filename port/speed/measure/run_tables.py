@@ -47,7 +47,7 @@ class MainTable:
         self.run = run
         self.sample_seconds = run.header["interval_us"] / 1e6
         self.named, self.readable = run.names(run.samples)
-        self.end = max([run.last_frame] + [ms / 1000.0 for ms, _, _ in run.samples])
+        self.end = max([run.last_progress_second] + [ms / 1000.0 for ms, _, _ in run.samples])
 
     def stage(self, sample):
         return self.named[sample[2]][0]

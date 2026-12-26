@@ -445,7 +445,7 @@ void part_keyboards(void)
 	int (__stdcall *list)(int, void **) = NULL;
 	short (__stdcall *key_of)(port_wide, void *) = NULL;
 	void *layouts[MOST_LAYOUTS];
-	int count = 0, i, letters = 0, written = 0;
+	int count = 0, i, layouts_with_signs = 0, written = 0;
 	size_t k;
 	if (user)
 	{
@@ -463,21 +463,21 @@ void part_keyboards(void)
 			short key = key_of(signs[k], layouts[i]);
 			behind |= key != -1 && (key & WITH_CTRL_AND_ALT) == WITH_CTRL_AND_ALT;
 		}
-		letters += behind;
+		layouts_with_signs += behind;
 		written += language == CHINESE || language == JAPANESE || language == KOREAN;
 	}
 	if (stands_in("german"))
-		letters = 1;
+		layouts_with_signs = 1;
 	if (stands_in("japanese"))
 		written = 1;
-	if (count <= 0 && !letters && !written)
+	if (count <= 0 && !layouts_with_signs && !written)
 		return;
-	if (letters)
+	if (layouts_with_signs)
 		result(TO_KNOW, "A keyboard layout of this PC has signs behind the right alt key: please try item 22 of the list for you.");
 	if (written)
 		result(TO_KNOW, "A keyboard layout of this PC writes in a window of its own (Chinese, Japanese or Korean): please try item 22 "
 			"of the list for you.");
-	if (!letters && !written)
+	if (!layouts_with_signs && !written)
 	{
 		result(PASSED, "The keyboard layouts have no key that means two things to the game.");
 		needless(22);

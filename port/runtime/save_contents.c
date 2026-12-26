@@ -233,11 +233,11 @@ static char port_save_made[PORT_SAVES_MADE][9];
 
 void port_save_made_note(const char *folder_name)
 {
-	static unsigned int oldest;
+	static unsigned int next_to_replace;
 	int i;
 	for (i = 0; i < PORT_SAVES_MADE && port_save_made[i][0]; i++)
 		;
-	strcpy(port_save_made[i < PORT_SAVES_MADE ? (unsigned int)i : oldest++ % PORT_SAVES_MADE], folder_name);
+	strcpy(port_save_made[i < PORT_SAVES_MADE ? (unsigned int)i : next_to_replace++ % PORT_SAVES_MADE], folder_name);
 }
 
 void port_save_made_forget(const char *folder_name)

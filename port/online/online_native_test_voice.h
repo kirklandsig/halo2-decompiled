@@ -565,7 +565,7 @@ static void voice_comes_back(XHVEngine *engine, DWORD given)
 	port_voice_heard heard;
 	memset(&heard, 0, sizeof(heard));
 	check(port_voice_heard_from(5, &heard) == 0 && heard.frames == sent && heard.lost == 0 && heard.out_of_order == 0 &&
-		heard.unknown == 0 && heard.port == 0 && heard.last - heard.first == sent - 1,
+		heard.unknown == 0 && heard.port == 0 && heard.highest_number - heard.first == sent - 1,
 		"voice: the headset heard every frame, in order, none changed");
 	check(FAILED(engine->SubmitIncomingVoicePacket(five, test_voice.kept[0][0], 9)), "voice: a frame of another size is refused");
 	BYTE noise[10];
@@ -657,7 +657,7 @@ static void voice_order_shuffled(XHVEngine *engine, XUID seven)
 	port_voice_heard after = test_ear(7);
 	port_voice_order order = test_order(7);
 	check(after.frames - before.frames == 12 && after.out_of_order == before.out_of_order && after.lost == before.lost &&
-		after.unknown == before.unknown && after.last - after.first == 11,
+		after.unknown == before.unknown && after.highest_number - after.first == 11,
 		"voice order: the headset hears all twelve in the talker's order, none lost");
 	check(order.held == 4 && order.late == 0 && order.given_up == 0 && order.runs == 1,
 		"voice order: four of them waited for an earlier one, none dropped, one run");

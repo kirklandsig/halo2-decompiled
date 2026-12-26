@@ -103,14 +103,14 @@ static int port_map_parse_output(const char *key, size_t key_length, struct port
 			return 0;
 		bind->output = PORT_BIND_AXIS;
 		bind->target = (unsigned char)i;
-		bind->output_minimum = PORT_MAP_AXIS_MIN;
-		bind->output_maximum = PORT_MAP_AXIS_MAX;
+		bind->output_start = PORT_MAP_AXIS_MIN;
+		bind->output_end = PORT_MAP_AXIS_MAX;
 		if (i == PORT_MAP_LEFT_TRIGGER || i == PORT_MAP_RIGHT_TRIGGER || half_output == '+')
-			bind->output_minimum = 0;
+			bind->output_start = 0;
 		else if (half_output == '-')
 		{
-			bind->output_minimum = 0;
-			bind->output_maximum = PORT_MAP_AXIS_MIN;
+			bind->output_start = 0;
+			bind->output_end = PORT_MAP_AXIS_MIN;
 		}
 	}
 	return 1;
@@ -146,13 +146,13 @@ static int port_map_parse_input(const char *value, size_t value_length,
 		invert = after < value + value_length && *after == '~';
 		bind->input = PORT_BIND_AXIS;
 		bind->code = port_map_axis_code(description, number);
-		bind->input_minimum = half_input ? 0 : PORT_MAP_AXIS_MIN;
-		bind->input_maximum = half_input == '-' ? PORT_MAP_AXIS_MIN : PORT_MAP_AXIS_MAX;
+		bind->input_start = half_input ? 0 : PORT_MAP_AXIS_MIN;
+		bind->input_end = half_input == '-' ? PORT_MAP_AXIS_MIN : PORT_MAP_AXIS_MAX;
 		if (invert)
 		{
-			int swap = bind->input_minimum;
-			bind->input_minimum = bind->input_maximum;
-			bind->input_maximum = swap;
+			int swap = bind->input_start;
+			bind->input_start = bind->input_end;
+			bind->input_end = swap;
 		}
 	}
 	else if (*value == 'h' && after < value + value_length && *after == '.')
@@ -250,7 +250,7 @@ void port_map_key(struct port_evdev_pad *pad, int code, int value)
 		if (bind->input != PORT_BIND_BUTTON || bind->code != code)
 			continue;
 		if (bind->output == PORT_BIND_AXIS)
-			port_map_axis(pad, bind->target, value ? bind->output_maximum : bind->output_minimum);
+			port_map_axis(pad, bind->target, value ? bind->output_end : bind->output_start);
 		else
 			port_map_button(pad, bind->target, value != 0);
 		break;
@@ -274,7 +274,7 @@ void port_map_hat(struct port_evdev_pad *pad, int hat, int axis, int value)
 		if (!(mask & bind->hat_mask))
 			port_map_reset(pad, bind);
 		else if (bind->output == PORT_BIND_AXIS)
-			port_map_axis(pad, bind->target, bind->output_maximum);
+			port_map_axis(pad, bind->target, bind->output_end);
 		else
 			port_map_button(pad, bind->target, 1);
 	}
@@ -305,8 +305,8 @@ void port_map_abs(struct port_evdev_pad *pad, int code, int raw)
 	for (i = 0; i < pad->bind_count; i++)
 	{
 		const struct port_evdev_bind *bind = &pad->binds[i];
-		int low = bind->input_minimum < bind->input_maximum ? bind->input_minimum : bind->input_maximum;
-		int high = bind->input_minimum < bind->input_maximum ? bind->input_maximum : bind->input_minimum;
+		int low = bind->input_start < bind->input_end ? bind->input_start : bind->input_end;
+		int high = bind->input_start < bind->input_end ? bind->input_end : bind->input_start;
 		if (bind->input == PORT_BIND_AXIS && bind->code == code && value >= low && value <= high)
 		{
 			match = bind;
@@ -319,16 +319,16 @@ void port_map_abs(struct port_evdev_pad *pad, int code, int raw)
 		port_map_reset(pad, last);
 	if (match && match->output == PORT_BIND_AXIS)
 	{
-		if (match->input_minimum != match->output_minimum || match->input_maximum != match->output_maximum)
-			value = (int)(match->output_minimum + ((long long)value - match->input_minimum) *
-				(match->output_maximum - match->output_minimum) / (match->input_maximum - match->input_minimum));
+		if (match->input_start != match->output_start || match->input_end != match->output_end)
+			value = (int)(match->output_start + ((long long)value - match->input_start) *
+				(match->output_end - match->output_start) / (match->input_end - match->input_start));
 		port_map_axis(pad, match->target, value);
 	}
 	else if (match)
 	{
-		int threshold = match->input_minimum + (match->input_maximum - match->input_minimum) / 2;
+		int threshold = match->input_start + (match->input_end - match->input_start) / 2;
 		port_map_button(pad, match->target,
-			match->input_maximum < match->input_minimum ? value <= threshold : value >= threshold);
+			match->input_end < match->input_start ? value <= threshold : value >= threshold);
 	}
 	pad->axis_match[code] = (signed char)found;
 }

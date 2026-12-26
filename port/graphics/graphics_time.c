@@ -50,7 +50,7 @@
 
 /* the parts' names in the file's header and the notes, in their order */
 static char const *const port_time_names[PORT_TIME_PARTS] = {
-	"game", "push", "vertex", "draw", "record", "hash", "texture", "pipeline", "memory", "wait", "raster", "clear",
+	"game", "push", "vertex", "draw", "record", "compared", "texture", "pipeline", "memory", "wait", "raster", "clear",
 	"present", "check", "file", "pace", "second"
 };
 

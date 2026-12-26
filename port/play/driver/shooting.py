@@ -277,7 +277,7 @@ class Shooting:
         nor on a retreat until it stands, for the feet follow the view as that turns, and the unit would go
         back at half its pace."""
         s, goal = self.s, self.goal
-        if s.get("team") is None or goal in levels.NO_SHOTS or (s.get("fight") or {}).get("on") or \
+        if s.get("team") is None or goal in levels.NO_PASSING_SHOTS or (s.get("fight") or {}).get("on") or \
                 (s.get("pending") or {}).get("careful") or \
                 s.get("retreat") is not None and s.get("retreat_stood") != tick or \
                 0 <= tick - s.get("aligning", -1000) <= ALIGNED or \

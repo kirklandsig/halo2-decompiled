@@ -211,7 +211,7 @@ class LaterPlay:
         s, at = self.s, self.s.setdefault("later_step", {})
         if s.get("step_tick", tick) > tick + 50:
             at.clear()
-            self.forget(("stepped_back", "used_at", "leapt_at", "later_hop"))
+            self.forget(("stepped_at", "used_at", "leapt_at", "later_hop"))
         s["step_tick"] = tick
         n, since = at.get(goal, (0, tick + 1))
         if since > tick or n >= len(self.later_level()["waits"][goal]):

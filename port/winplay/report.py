@@ -103,11 +103,11 @@ def pad_text(settings, summary):
         if fp.get("found at run second") is None:
             what = "the runtime never said it reads the copy"
         else:
-            what = "it read the copy from run second %.1f%s; the harness added %d lines (%d steps%s), and the reader noted %d " \
-                "steps made" % (
+            what = "it read the copy from run second %.1f%s; the harness added %d lines (%d steps%s), and the reader wrote %d " \
+                "notes of steps" % (
                     fp["found at run second"], ", and said it follows it" if fp.get("followed") else
                     ", but did NOT say it follows it: the lines added were never read", fp["lines added"], fp["steps added"],
-                    "; %d rounds of the second script" % fp["rounds added"] if fp.get("rounds added") else "", fp["steps made"])
+                    "; %d rounds of the second script" % fp["rounds added"] if fp.get("rounds added") else "", fp["step notes"])
         return ["gamepad: port/runtime's script reader on the run's copy, which it follows (%s=1): %s" % (FOLLOW_SETTING, what)]
     return []
 

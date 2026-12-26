@@ -151,10 +151,10 @@ static LOD_T LOD_FN(cube_rho)(LOD_PARAM LOD_T const d[3][3], LOD_T width, LOD_T 
 static void LOD_FN(reflection)(LOD_PARAM LOD_T const n[3][3], LOD_T const e[3][3], LOD_T out[3][3])
 {
 	LOD_T zero = LOD_CONST(0.0f), two = LOD_CONST(2.0f);
-	LOD_T length = LOD_FN(dot3)(LOD_ARG n[0], n[0]);
+	LOD_T length_squared = LOD_FN(dot3)(LOD_ARG n[0], n[0]);
 	LOD_T product = LOD_FN(dot3)(LOD_ARG n[0], e[0]);
-	LOD_B has_length = LOD_GT(length, zero);
-	LOD_T over = LOD_OVER(LOD_SEL(has_length, length, LOD_CONST(1.0f)));
+	LOD_B has_length = LOD_GT(length_squared, zero);
+	LOD_T over = LOD_OVER(LOD_SEL(has_length, length_squared, LOD_CONST(1.0f)));
 	LOD_T along = LOD_SEL(has_length, LOD_MUL(LOD_MUL(two, product), over), zero);
 	int k, c;
 	for (c = 0; c < 3; c++)
@@ -165,9 +165,9 @@ static void LOD_FN(reflection)(LOD_PARAM LOD_T const n[3][3], LOD_T const e[3][3
 		   product's change, less that quotient times the squared length's change,
 		   over the squared length */
 		LOD_T product_change = LOD_ADD(LOD_FN(dot3)(LOD_ARG n[k], e[0]), LOD_FN(dot3)(LOD_ARG n[0], e[k]));
-		LOD_T length_change = LOD_MUL(two, LOD_FN(dot3)(LOD_ARG n[0], n[k]));
+		LOD_T length_squared_change = LOD_MUL(two, LOD_FN(dot3)(LOD_ARG n[0], n[k]));
 		LOD_T along_change = LOD_SEL(has_length,
-			LOD_MUL(LOD_SUB(LOD_MUL(two, product_change), LOD_MUL(along, length_change)), over), zero);
+			LOD_MUL(LOD_SUB(LOD_MUL(two, product_change), LOD_MUL(along, length_squared_change)), over), zero);
 		for (c = 0; c < 3; c++)
 			out[k][c] = LOD_SUB(LOD_ADD(LOD_MUL(n[k][c], along), LOD_MUL(n[0][c], along_change)), e[k][c]);
 	}

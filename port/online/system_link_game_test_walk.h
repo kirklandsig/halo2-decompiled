@@ -113,7 +113,7 @@ static bool player_unit_position(long player_index, real *position)
    ray that is (0 to 1), and the point */
 struct s_collision_test_result;
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
+	long ignore_object_index, long other_ignored_object_index, s_collision_test_result *result);
 
 /* each player's unit in the last sample, to see a new one */
 static long sampled_units[SAMPLED_PLAYERS] = {NONE, NONE, NONE, NONE};
@@ -234,7 +234,7 @@ static bool height_above_ground(long unit_index, const real *position, real *hei
 	return true;
 }
 
-/* no player hangs in the air: a unit that has not moved for the last
+/* no player hangs in the air: a unit on foot that has not moved for the last
    second of this copy's frames in the map must have the ground within half
    a unit under it. Called right after those frames, while the world is as
    the last sample has it. (A player can stop just past the top of a jump

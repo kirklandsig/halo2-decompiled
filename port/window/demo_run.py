@@ -151,7 +151,7 @@ class LinkRun:
         self.link = subprocess.Popen(command, cwd=tree, env=env, start_new_session=True)
         self.handled = 0                # the interrupts so far
         self.ends_by_link = False       # the game ignores an interrupt, so the link gets them
-        self.ends_by_both = False       # the link's process group gets them; a game on Wine's desktop may be outside it
+        self.ends_by_group = False      # the link's process group gets them; a game on Wine's desktop may be outside it
 
     def look(self):
         """What the next window says, printed once. False: it could not open. Remove the file for the next program."""
@@ -186,13 +186,13 @@ class LinkRun:
         if game and ignores_interrupt(game):
             self.ends_by_link = True
         elif first and not game and "windows" in self.images and windows_game(self.out):
-            self.ends_by_both = True
+            self.ends_by_group = True
         if self.ends_by_link and count <= 2:
             words = "ending the run (the interrupt goes to the link, which ends the run as at its time limit and writes " \
                 "its report)" if first else \
                 "ending the run at once (a second interrupt to the link; it still writes its report)"
             send, whom, number = os.kill, self.link.pid, signal.SIGINT
-        elif self.ends_by_both and count <= 2:
+        elif self.ends_by_group and count <= 2:
             # Under Wine the link expects the game to receive the interrupt too and waits for it before reporting.
             # A second interrupt makes the game's console handler end it immediately.
             words = self.windows_words(first)

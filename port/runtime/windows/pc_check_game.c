@@ -117,12 +117,12 @@ static long start_image(const char *image, unsigned long *status, long *took, ch
 	if (nowhere >= 0)
 	{
 		start.input = start.output = start.errors = (void *)_get_osfhandle(nowhere);
-		SetHandleInformation(start.output, HANDLE_INHERITED, HANDLE_INHERITED);
+		SetHandleInformation(start.output, HANDLE_INHERITABLE, HANDLE_INHERITABLE);
 	}
 	if (said && _pipe(ends, 0x10000, 0x8000 | O_CLOEXEC) == 0)
 	{
 		start.errors = (void *)_get_osfhandle(ends[1]);
-		SetHandleInformation(start.errors, HANDLE_INHERITED, HANDLE_INHERITED);
+		SetHandleInformation(start.errors, HANDLE_INHERITABLE, HANDLE_INHERITABLE);
 	}
 	clock_gettime(CLOCK_MONOTONIC, &began);
 	if (!CreateProcessW(program, line, NULL, NULL, 1, NO_WINDOW, NULL, NULL, &start, &process))
@@ -291,8 +291,8 @@ static int count_lines(const char *own, const char *name, const char *const *wor
 enum { BEGAN, FAULT, BY_CARD, BY_PROCESSOR, LOST_SOUND, SOUND_BACK, PORT_TAKEN, DISK_FULL, NOT_WRITABLE,
 	FOLDER_GONE, DISK_FAILS, STARTED_AGAIN, NO_PLACE, OTHER_PORTS, NO_MUSIC, FRAMES, BY_SOFTWARE,
 	SILENT, SILENT_BY_ITSELF, KEYS, KEYS_FILE, OTHER_BUILD, LOG_KINDS };
-static const char *const log_words[] = {LOG_BEGAN, LOG_CRASH, LOG_BY_CARD, LOG_BY_PROCESSOR, LOG_LOST_SOUND, LOG_SOUND_BACK,
-	LOG_PORT_TAKEN, LOG_DISK_FULL, LOG_NOT_WRITABLE, LOG_FOLDER_GONE, LOG_DISK_FAILS, LOG_STARTED_AGAIN, LOG_NO_PLACE,
+static const char *const log_words[] = {LOG_BEGAN, LOG_CRASH, LOG_VULKAN_ON, LOG_BY_PROCESSOR, LOG_LOST_SOUND, LOG_SOUND_BACK,
+	LOG_PORT_NOT_BOUND, LOG_DISK_FULL, LOG_NOT_WRITABLE, LOG_FOLDER_GONE, LOG_DISK_FAILS, LOG_STARTED_AGAIN, LOG_NO_PLACE,
 	LOG_OTHER_PORTS, LOG_NO_MUSIC, LOG_FRAMES, LOG_BY_SOFTWARE, LOG_SILENT, LOG_SILENT_BY_ITSELF, LOG_KEYS, LOG_KEYS_FILE,
 	LOG_OTHER_BUILD};
 

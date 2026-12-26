@@ -365,13 +365,13 @@ def fault_record_deleted():
         fr = fault_record.FaultRecord(run_dir)
         fr.folder = work
         fault_file(os.path.join(work, "core"), [(0xf0012345, 0x7f0ff000)], 1, 8, s.ranges, s.files)
-        got = fr.read(s.image, FaultMap(), None, (s.data,))
+        got = fr.take_report(s.image, FaultMap(), None, (s.data,))
         assert got and got["threads"] == 1 and got["address"] == "0x8" and os.listdir(work) == [], \
             (got, os.listdir(work))
         fault_file(os.path.join(work, "core.77"), [(0xf0012345, 0x7f0ff000)], 1, 8,
                    s.ranges[:2] + [(0x20000000, 0x20010000, 7, 0x3000)] + s.ranges[3:], s.files)
         fr.problem = None
-        got = fr.read(s.image, FaultMap(), None, (s.data,))
+        got = fr.take_report(s.image, FaultMap(), None, (s.data,))
         assert got is None and os.listdir(work) == [] and "12288 bytes of the process's memory: deleted unread" in \
             fr.problem, (got, fr.problem)
 
@@ -410,7 +410,7 @@ def fault_record_real():
         if keeper.problem is not None:
             raise Skip("no real record here (%s)" % keeper.problem)
         assert keeper.where() == {"on": True, "problem": None} and keeper.folder == os.path.realpath(work)
-        got = keeper.read(s.image, FaultMap(), None, (s.data,))
+        got = keeper.take_report(s.image, FaultMap(), None, (s.data,))
         assert got and got["signal"] == 11 and got["threads"] == 1 and got["memory kept"] == 0 and \
             os.listdir(work) == [], (got, os.listdir(work))
         # (its thread's name and blocked signals were read while it ran)

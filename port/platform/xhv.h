@@ -200,7 +200,7 @@ struct XHVEngine
      voice_player_is_speaking 0x53750 asks for the game's talker marks).
    - EnableProcessingMode and SetProcessingMode succeed and do nothing with
      what they are given. The game's table of modes (g_voice_processing_mode_table) holds the library's
-     own objects on the console and four stand-ins in a build from source
+     own objects on the console and stays empty in a build from source
      (src/view_limits.cpp), so the engine reads nothing behind a mode:
      the game itself drops the frames of a port that is off or not allowed
      (voice_send_local_chat_data 0x53a20).

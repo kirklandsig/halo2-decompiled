@@ -54,7 +54,7 @@ struct test_draw
 	DWORD target[TEST_WIDTH * TEST_HEIGHT];
 	DWORD expected[TEST_WIDTH * TEST_HEIGHT];
 	BYTE known[TEST_WIDTH * TEST_HEIGHT];
-	int is_signed, fed;    /* is_signed: the colour sign's top four bits */
+	int signed_parts, fed;    /* signed_parts: the colour sign's top four bits */
 };
 static struct test_draw test_draws[TEST_WAITING];
 
@@ -90,7 +90,7 @@ static void test_make_numbers(void)
 
 /* the texel of a stage at a place in texels, no filter; 0 when the place is
    too near an edge to say */
-static int test_texel(BYTE const *memory, int stage, double u, double v, int is_signed, double out[4])
+static int test_texel(BYTE const *memory, int stage, double u, double v, int signed_parts, double out[4])
 {
 	unsigned wide = 1u << test_bits[stage][0], high = 1u << test_bits[stage][1], column, row, at;
 	double x = u - floor(u / wide) * wide, y = v - floor(v / high) * high;
@@ -111,10 +111,10 @@ static int test_texel(BYTE const *memory, int stage, double u, double v, int is_
 			part[1][k] = number / 127.5;
 		}
 		/* (alpha, red, green, blue: the sign's bits from the lowest) */
-		out[0] = part[is_signed >> 1 & 1][0];
-		out[1] = part[is_signed >> 2 & 1][1];
-		out[2] = part[is_signed >> 3 & 1][0];
-		out[3] = part[is_signed & 1][1];
+		out[0] = part[signed_parts >> 1 & 1][0];
+		out[1] = part[signed_parts >> 2 & 1][1];
+		out[2] = part[signed_parts >> 3 & 1][0];
+		out[3] = part[signed_parts & 1][1];
 		return 1;
 	}
 	at = test_swizzled(column, row, test_bits[stage][0], test_bits[stage][1]);
@@ -210,7 +210,7 @@ static void test_corners(struct port_triangle t[2], struct test_pass const *pass
 
 /* what the pixel at X and Y must be by the rule; 0 when it is too near a
    texel's edge to say */
-static int test_expected(struct test_pass const *pass, BYTE const *memory, int is_signed, double x, double y, DWORD *expected)
+static int test_expected(struct test_pass const *pass, BYTE const *memory, int signed_parts, double x, double y, DWORD *expected)
 {
 	double texel[4][4], *own = texel[pass->given];
 	unsigned stage, c;
@@ -234,7 +234,7 @@ static int test_expected(struct test_pass const *pass, BYTE const *memory, int i
 			place[0] += (m[0] * fed[2] + m[2] * fed[1]) * (255.0 / 256.0) * (1u << test_bits[stage][0]);
 			place[1] += (m[1] * fed[2] + m[3] * fed[1]) * (255.0 / 256.0) * (1u << test_bits[stage][1]);
 		}
-		sure[stage] = test_texel(memory, (int)stage, place[0], place[1], is_signed, texel[stage]) &&
+		sure[stage] = test_texel(memory, (int)stage, place[0], place[1], signed_parts, texel[stage]) &&
 			(!stage || sure[pass->feeds[stage]]);
 	}
 	*expected = (DWORD)(own[3] * 255.0 + 0.5) << 24 | (DWORD)(own[0] * 255.0 + 0.5) << 16 |
@@ -259,11 +259,11 @@ static void test_one(struct test_draw *d)
 	port_pixel_kept_moved();
 	memset(D3D__TextureState, 0, sizeof(D3D__TextureState));
 	/* (the game's: every part but the alpha) */
-	d->is_signed = test_next(2) ? 14 : (int)test_next(16);
+	d->signed_parts = test_next(2) ? 14 : (int)test_next(16);
 	test_rows = test_next(4) == 0;
 	for (stage = 0; stage < 4; stage++)
 		test_random_stage(&pass, stage, memory);
-	D3D__TextureState[0][D3DTSS_COLORSIGN] = (DWORD)d->is_signed << 28;
+	D3D__TextureState[0][D3DTSS_COLORSIGN] = (DWORD)d->signed_parts << 28;
 	d->fed = pass.feeds[pass.given] != 0;
 	test_make_numbers();
 	test_set(test_numbers);
@@ -271,7 +271,7 @@ static void test_one(struct test_draw *d)
 	test_corners(triangles, &pass);
 	for (k = 0; k < TEST_WIDTH * TEST_HEIGHT; k++)
 	{
-		d->known[k] = (BYTE)test_expected(&pass, memory, d->is_signed, k % TEST_WIDTH + 0.5, k / TEST_WIDTH + 0.5, &d->expected[k]);
+		d->known[k] = (BYTE)test_expected(&pass, memory, d->signed_parts, k % TEST_WIDTH + 0.5, k / TEST_WIDTH + 0.5, &d->expected[k]);
 		d->target[k] = ~d->expected[k];
 	}
 	if (port_pixel_counts.formats_unknown != before)
@@ -305,12 +305,12 @@ int main(int argc, char **argv)
 					continue;
 				}
 				pixels++;
-				of_signed += (d->is_signed & 12) != 0;
+				of_signed += (d->signed_parts & 12) != 0;
 				fed += d->fed;
 				bad += d->target[k] != d->expected[k];
 			}
 			if (bad && told++ < 8)
-				fprintf(stderr, "water: draw %u: %u pixels wrong (signed %d, fed %d)\n", n - slot + i, bad, d->is_signed, d->fed);
+				fprintf(stderr, "water: draw %u: %u pixels wrong (signed %d, fed %d)\n", n - slot + i, bad, d->signed_parts, d->fed);
 			wrong += bad;
 		}
 	}

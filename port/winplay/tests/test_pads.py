@@ -258,7 +258,7 @@ def follow_run():
     assert env["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + path and env[follow_pad.FOLLOW_SETTING] == "1" and \
         "HALO2_PORT_GAMEPAD_LIBRARY" not in env, env
     fp, a, settings = report["summary"]["followed script"], report["summary"]["answer"], report["settings"]
-    assert fp["followed"] and fp["lines added"] >= 6 and fp["steps made"] >= 8, fp
+    assert fp["followed"] and fp["lines added"] >= 6 and fp["step notes"] >= 8, fp
     # (on a busy machine a walk try can come out short: one more look push then comes between two tries, and is answered too)
     assert game["tests"] == 3 and a["look answers"] >= 3 and a["walks from run second"] is not None, (game, a)
     # (--look-by counts is the default with --pad follow; the stand-in's map has no script globals, so the camera judges)

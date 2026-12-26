@@ -3,7 +3,7 @@
 run.py --drive names this file to port/link.py's --sample-module, which calls sample(view) after each of its looks at
 the running game. The driver decides what to press next and appends it to the run's followed gamepad script
 (HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW). It writes places, distances, ticks and counts to its log, nothing of the game's
-data. Its parts are in driver/, by subject; docs/driver.md, "The driver", has the rules."""
+data. Its parts are in driver/, by subject; docs/driver.md, "The driver's rules", has the rules."""
 import os
 import sys
 
@@ -99,7 +99,7 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
     def send(self, lines):
         """Appends the lines to the followed script; the last line number, or None if send_lines gives none."""
         if any("right-trigger" in l for l in lines):
-            self.s["pulled_at"] = self.s.get("prev_tick") or 0
+            self.s["trigger_line_at"] = self.s.get("newest_tick") or 0
         if self.s.get("trigger") and "+0 drop" in lines and not any("right-trigger" in l for l in lines):
             # (the drop takes the release of a held trigger with it)
             i = lines.index("+0 drop") + 1
@@ -160,7 +160,7 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         self.tell_game_state(seconds, tick, reads, pos)
         self.first_scenes(seconds, tick, count, pos)
         self.second_level(seconds, tick, count, reads, pos, fw, scripts)
-        prev_tick, s["prev_tick"] = s.get("prev_tick"), tick
+        prev_tick, s["newest_tick"] = s.get("newest_tick"), tick
         if s.get("saving") and self.saving(seconds, tick, prev_tick, count, pos):
             return
         if not isinstance(count, int) or count <= 40:

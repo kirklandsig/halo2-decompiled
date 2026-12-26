@@ -27,7 +27,7 @@ static struct
 	unsigned char *pixels;
 	size_t room;
 	unsigned width, height;
-	uint32_t shown_at;
+	uint32_t tried_at;
 } port_system_last;
 
 /* a frame drawn to the picture's own size, by the nearest pixel if the filter's tables
@@ -164,7 +164,7 @@ int port_system_show(const unsigned char *pixels, unsigned width, unsigned heigh
 	/* Copy the frame after drawing it so the copy does not delay its appearance. */
 	if (drawn)
 		port_system_keep(pixels, width, height, pitch);
-	port_system_last.shown_at = port_system_now();
+	port_system_last.tried_at = port_system_now();
 	pthread_mutex_unlock(&port_system_draw_lock);
 	return drawn;
 }
@@ -175,7 +175,7 @@ void port_system_draw_last(void)
 	struct port_window_picture picture;
 	if (!port_system_threaded || pthread_mutex_trylock(&port_system_draw_lock) != 0)
 		return; /* only the window's own thread needs this copy, and it must never wait for the lock */
-	if (port_system_last.width && port_system_now() - port_system_last.shown_at >= PORT_SYSTEM_STILL_MS)
+	if (port_system_last.width && port_system_now() - port_system_last.tried_at >= PORT_SYSTEM_STILL_MS)
 		port_system_draw(port_system_last.pixels, port_system_last.width, port_system_last.height,
 			port_system_last.width * 4, &picture, 0);
 	pthread_mutex_unlock(&port_system_draw_lock);

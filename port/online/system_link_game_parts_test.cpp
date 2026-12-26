@@ -169,6 +169,15 @@ static void the_microphone_goes_off(void)
 	microphone_on = false;
 }
 
+/* with two copies the client is the last one, though the host goes by the same number where none is set */
+static void the_last_client_is_no_host(void)
+{
+	begin_as("(host) ");
+	expect(!this_is_the_last_client(), "the host is not the last client, so it does not vanish in its place");
+	begin_as("(client) ");
+	expect(this_is_the_last_client(), "the one client is");
+}
+
 /* one of the two is not there when they are to talk */
 static void who_is_missing_is_told(void)
 {
@@ -215,6 +224,7 @@ extern "C" int __cdecl parts_test_main(void) __asm__("main");
 extern "C" int __cdecl parts_test_main(void)
 {
 	the_microphone_goes_off();
+	the_last_client_is_no_host();
 	who_is_missing_is_told();
 	a_full_disk_is_told();
 	the_end_of_the_samples_is_told();

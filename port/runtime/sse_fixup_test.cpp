@@ -395,13 +395,13 @@ static bool test_stored(unsigned long offset, const unsigned char *want)
 
 static unsigned long test_moves(void)
 {
-	return port_sse_fixup_moves(NULL);
+	return port_sse_fixup_count(NULL);
 }
 
 static unsigned long test_places(void)
 {
 	unsigned long places = 0;
-	port_sse_fixup_moves(&places);
+	port_sse_fixup_count(&places);
 	return places;
 }
 
@@ -902,9 +902,9 @@ static void test_in_place()
 	load_counted(test_source(0x101), result);
 	TEST_CHECK("port_sse_fixup_install", "the fix-up is in place when main begins (a load at 1 past a boundary)",
 		test_bytes_are(result, g_one, 16));
-	TEST_CHECK("port_sse_fixup_moves", "counts the move", test_moves() == moves + 1);
+	TEST_CHECK("port_sse_fixup_count", "counts the move", test_moves() == moves + 1);
 	load_base(test_source(0x100), result);
-	TEST_CHECK("port_sse_fixup_moves", "an aligned move is the processor's own: not counted",
+	TEST_CHECK("port_sse_fixup_count", "an aligned move is the processor's own: not counted",
 		test_bytes_are(result, g_one, 16) && test_moves() == moves + 1);
 	/* Linux: the runtime's alternate stack, given when the program
 	   started (looked at before the test calls port_host_fault_stack), kept by the
@@ -945,7 +945,7 @@ static void test_count_lines()
 	}
 	else
 		printf("NOTE before the count's moves: %lu moves at %lu places (1 at 1 expected)\n", made, at);
-	TEST_CHECK("port_sse_fixup_moves", "1000 moves at one place, then 10000 at two, each counted", counted);
+	TEST_CHECK("port_sse_fixup_count", "1000 moves at one place, then 10000 at two, each counted", counted);
 }
 
 /* a call through a pointer that holds nothing (volatile, so that the compiler makes nothing of it) */
@@ -1007,7 +1007,7 @@ static void test_loads()
 	TEST_CHECK("port_sse_fixup_install", "movaps, the stack pointer as base", test_bytes_are(result, g_one, 16));
 	load_frame(test_source(0x70d), result);
 	TEST_CHECK("port_sse_fixup_install", "movaps, the frame pointer as base", test_bytes_are(result, g_one, 16));
-	TEST_CHECK("port_sse_fixup_moves", "counts each load (12)", test_moves() == moves + 12);
+	TEST_CHECK("port_sse_fixup_count", "counts each load (12)", test_moves() == moves + 12);
 }
 
 /* the other registers and the flags */
@@ -1039,7 +1039,7 @@ static void test_stores()
 	TEST_CHECK("port_sse_fixup_install", "movdqa store", test_stored(0x90e, g_two));
 	store_movntdq(g_three, test_canvas(0x90f));
 	TEST_CHECK("port_sse_fixup_install", "movntdq store", test_stored(0x90f, g_three));
-	TEST_CHECK("port_sse_fixup_moves", "counts each store (6)", test_moves() == moves + 6);
+	TEST_CHECK("port_sse_fixup_count", "counts each store (6)", test_moves() == moves + 6);
 }
 
 /* the game's shape */
@@ -1052,7 +1052,7 @@ static void test_game_shapes()
 	unsigned long plain_moved = test_moves() - moves;
 	TEST_CHECK("port_sse_fixup_install", "an object in a char buffer read through __m128 at -O0 (stop 10's shape)",
 		plain == expected);
-	TEST_CHECK("port_sse_fixup_moves", "read through __m128, which states no alignment, it needs no move made "
+	TEST_CHECK("port_sse_fixup_count", "read through __m128, which states no alignment, it needs no move made "
 		"(-fmax-type-align)", plain_moved == 0);
 	moves = test_moves();
 	unsigned long places = test_places();
@@ -1063,8 +1063,8 @@ static void test_game_shapes()
 		first == expected && second == first);
 	printf("NOTE the game's shape: %lu moves made through __m128, %lu at %lu places through a declared "
 		"alignment, each time\n", plain_moved, moved, placed);
-	TEST_CHECK("port_sse_fixup_moves", "the declared type's reads are moves the fix-up makes", moved >= 2 && placed == moved);
-	TEST_CHECK("port_sse_fixup_moves", "a place made again is counted as a move, not as a place",
+	TEST_CHECK("port_sse_fixup_count", "the declared type's reads are moves the fix-up makes", moved >= 2 && placed == moved);
+	TEST_CHECK("port_sse_fixup_count", "a place made again is counted as a move, not as a place",
 		test_moves() - moves == 2 * moved && test_places() - places == placed);
 }
 
@@ -1120,7 +1120,7 @@ static void test_goes_on()
 		"movl $0, %[resume]"
 		: [resume] "=m"(g_resume) : : "xmm1", "memory");
 	TEST_CHECK("port_sse_fixup_install", "a load from an address with nothing there goes on", g_caught == caught + 2);
-	TEST_CHECK("port_sse_fixup_moves", "neither is counted", test_moves() == moves);
+	TEST_CHECK("port_sse_fixup_count", "neither is counted", test_moves() == moves);
 }
 
 /* pages that refuse: a read-only page, and a store whose end is on one */
@@ -1149,7 +1149,7 @@ static void test_refusing_pages()
 		load_base(pages + 0x0f01, result);
 		TEST_CHECK("port_sse_fixup_install", "a load inside the first page is still made",
 			g_caught == caught + 3 && test_bytes_all(result, 0x77, 16));
-		TEST_CHECK("port_sse_fixup_moves", "counts only the move made", test_moves() == moves + 1);
+		TEST_CHECK("port_sse_fixup_count", "counts only the move made", test_moves() == moves + 1);
 	}
 }
 
@@ -1455,7 +1455,7 @@ int main()
 	test_ends_that_never_finish(ends, exits, from);
 #endif
 	test_packed_instructions(); /* last, since it fills the list of places */
-	unsigned long places = 0, moves = port_sse_fixup_moves(&places);
+	unsigned long places = 0, moves = port_sse_fixup_count(&places);
 	printf("NOTE moves made: %lu, at %lu places\n", moves, places);
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;

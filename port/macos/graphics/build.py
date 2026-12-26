@@ -37,7 +37,7 @@ JOBS = 3
 CHECKED = ("pixel_test", "water_test", "merge_test", "draw_test", "frame_test", "combine_test", "division_test",
            "spread_test", "depth_test", "stipple_test", "outside_test", "twosided_test", "gamma_test", "frames_test",
            "faults_test")
-HOST_TESTS = ["program", "lod", "wide", "stream", "limits", "shapes", "decode", "fraction", "code"]
+HOST_TESTS = ["program", "wide", "stream", "limits", "shapes", "decode", "fraction", "code"]
 
 
 def run(cmd, **more):

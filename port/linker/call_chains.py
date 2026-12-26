@@ -20,10 +20,11 @@ SAMPLE_STACK_SPAN = 0x400000      # how far above a frame its caller's frame may
 
 
 class ImageCode:
-    """A program's code: the bytes of its executable segments, its code symbols and their source files (sym_obj), to
-    name an address and to tell a return address, just before which a call ends, from any other on a stack."""
+    """A program's code: the bytes of its executable segments, its code symbols and their source files
+    (symbol_sources), to name an address and to tell a return address, just before which a call ends, from any other
+    on a stack."""
 
-    def __init__(self, image, unlink=None, sym_obj=None):
+    def __init__(self, image, unlink=None, symbol_sources=None):
         self.segs = []
         data = Path(image).read_bytes()
         phoff, phsize, phnum = struct.unpack_from("<I", data, 0x1c)[0], struct.unpack_from(
@@ -37,7 +38,7 @@ class ImageCode:
         self.addrs = [a for a, _ in syms]
         self.names = [n for _, n in syms]
         self.dem = demangle_all(sorted(set(self.names)))
-        self.sym_obj = sym_obj or {}
+        self.symbol_sources = symbol_sources or {}
 
     def read(self, addr, n):
         for v, b in self.segs:
@@ -52,7 +53,7 @@ class ImageCode:
         if i < 0 or addr - self.addrs[i] >= 0x100000 or self.read(addr, 1) is None:
             return None
         n = self.names[i]
-        return self.addrs[i], self.dem.get(n, n), self.sym_obj.get(n, "")
+        return self.addrs[i], self.dem.get(n, n), self.symbol_sources.get(n, "")
 
     def call_before(self, ret):
         """What ends just before a return address: ('direct', target) for a call by displacement, ('indirect', None) for a

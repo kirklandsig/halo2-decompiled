@@ -39,7 +39,7 @@ extern "C" void __cdecl exit(int status);
 enum { PIECES = 16, WORDS = 64 };
 static const char save_mark[] = "WHOLE SAVE";
 
-static volatile bool g_half_way;
+static volatile bool g_ready_to_end;
 static DWORD g_end_begins;
 
 static bool save(const char *path, DWORD number, DWORD pause)
@@ -55,7 +55,7 @@ static bool save(const char *path, DWORD number, DWORD pause)
 		if (!WriteFile(file, piece, sizeof(piece), &written, NULL) || written != sizeof(piece))
 			return false;
 		if (i == PIECES / 2)
-			g_half_way = true;
+			g_ready_to_end = true;
 		Sleep(pause);
 	}
 	bool good = WriteFile(file, save_mark, sizeof(save_mark), &written, NULL) && written == sizeof(save_mark);
@@ -95,13 +95,13 @@ static DWORD WINAPI writer(void *)
 		{
 			SetFilePointer(map, 0, NULL, FILE_BEGIN);
 			WriteFile(map, bytes, sizeof(bytes), &count, NULL);
-			g_half_way = true;
+			g_ready_to_end = true;
 		}
 	}
 	if (mode_is("stuck"))
 	{
 		CreateFileA("u:\\stuck.bin", GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
-		g_half_way = true;
+		g_ready_to_end = true;
 		return 0;
 	}
 	if (mode_is("again"))
@@ -149,9 +149,9 @@ int main()
 	Sleep(400);
 	TEST_CHECK("port_host_saves_rest", "the time since a save was done",
 		port_host_saves_rest() >= 390 && port_host_saves_rest() < 60000);
-	g_half_way = false;
+	g_ready_to_end = false;
 	TEST_CHECK("CreateThread", "a thread writes", CreateThread(NULL, 0, writer, NULL, 0, NULL) != NULL);
-	while (!g_half_way)
+	while (!g_ready_to_end)
 		Sleep(1);
 	if (mode_is("stuck"))
 		TEST_CHECK("port_host_saves_rest", "none while a save is being written", port_host_saves_rest() == 0);

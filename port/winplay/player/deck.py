@@ -179,7 +179,7 @@ class Deck:
             if d["walk"] is not None:
                 d["walk"]["held"], d["walk"]["best"] = 0, None
             return True
-        if self.trigger_on or self.left_on:
+        if self.trigger_may_be_on or self.left_on:
             self.let_go(view, pad, now, "the fight on board is over")
         if d["called"] is not None and d["fought"] > d["called"]:
             d["calls"], d["called"] = 0, None   # (that call brought somebody)

@@ -25,8 +25,8 @@ DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
    itself) */
 DWORD D3D__TextureState[PORT_TEXTURE_STAGES][32];
 
-/* the dirty flags (on the console sprite_set_default_states sets bit 0 after it
-   changed stage 0's texture state itself) */
+/* the dirty flags (on the console sprite_set_default_states sets bit 0 itself, as
+   it changes stage 0's texture state) */
 DWORD D3D__DirtyFlags;
 
 /* the simple render states' method words, indexed by the render state

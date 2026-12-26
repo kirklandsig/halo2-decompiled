@@ -190,7 +190,7 @@ class Waits:
     at tick since."""
 
     def __init__(self, goal, since=100, **more):
-        self.d, self.pressed, self.logs = a_driver()
+        self.d, self.lines_sent, self.logs = a_driver()
         self.stood, self.passed, self.rested, self.looks, self.place = [], [], [], [], None
         d = self.d
         d.begin_level(1.0, 50, ORIGIN, goal, "a check")
@@ -200,7 +200,7 @@ class Waits:
         d.stand_at = lambda goal, place, *_: self.stood.append((goal, place))
         d.passed = lambda seconds, tick, pos, note: self.passed.append(note)
         d.rest = lambda *_: self.rested.append(1)
-        self.pressed.clear()
+        self.lines_sent.clear()
 
     def wait(self, goal, pos, tick=200):
         """Run one sample at pos and return whether the level's goal handler handled it."""
@@ -223,4 +223,4 @@ class Waits:
         self.d.look_to = lambda place, *_: self.looks.append(place) or len(self.looks) < looks
 
     def presses(self, button):
-        return sum(button in l for l in self.pressed)
+        return sum(button in l for l in self.lines_sent)

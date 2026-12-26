@@ -284,9 +284,9 @@ static void part_return_click(void)
 	push_focus(1);
 	push_focus(0);
 	push_focus(1);
-	library.events[(library.last - 1) % 64][1] = 60000;
+	library.events[(library.next_event - 1) % 64][1] = 60000;
 	push_button(1, 1);
-	library.events[(library.last - 1) % 64][1] = 60002;
+	library.events[(library.next_event - 1) % 64][1] = 60002;
 	present();
 	read_pad();
 	check("return-click",
@@ -298,16 +298,16 @@ static void part_return_click(void)
 	push_focus(0);
 	present();
 	push_focus(1);
-	library.events[(library.last - 1) % 64][1] = 70000;
+	library.events[(library.next_event - 1) % 64][1] = 70000;
 	push_button(1, 1);
-	library.events[(library.last - 1) % 64][1] = 70004;
+	library.events[(library.next_event - 1) % 64][1] = 70004;
 	present();
 	read_pad();
 	check("return-click", "the click that brings the player back to the window fires no shot", nothing_held());
 	push_button(1, 0);
-	library.events[(library.last - 1) % 64][1] = 70090;
+	library.events[(library.next_event - 1) % 64][1] = 70090;
 	push_button(1, 1);
-	library.events[(library.last - 1) % 64][1] = 70300;
+	library.events[(library.next_event - 1) % 64][1] = 70300;
 	present();
 	read_pad();
 	check("return-click", "the next one does", pad.analog[7] == 255);

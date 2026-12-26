@@ -1049,7 +1049,7 @@ static void test_many_threads(void)
 		started += pthread_create(&threads[i], NULL, i % 2 ? take_items : put_items, NULL) == 0;
 	for (i = 0; i < started; i++)
 		pthread_join(threads[i], NULL);
-	TEST_CHECK("pthread_cond_wait", "no signal is lost: four threads take what four put (6000 items)",
+	TEST_CHECK("pthread_cond_timedwait", "no signal is lost: four threads take what four put (6000 items)",
 		started == 8 && g_items == 0 && g_items_taken == 4 * ITEMS_EACH && g_items_late == 0);
 	for (i = started = 0; i < 8; i++)
 		started += pthread_create(&threads[i], NULL, call_first, NULL) == 0;
@@ -1319,10 +1319,10 @@ static int messages_are(int count)
 	return port_strict_boxes == count;
 }
 
-static void *close_message(void *seconds)
+static void *close_message(void *message_count)
 {
 	const struct timespec moment = {0, 300000000L};
-	messages_are(*(int *)seconds);
+	messages_are(*(int *)message_count);
 	nanosleep(&moment, NULL);
 	port_strict_box_open = 0;
 	return NULL;
@@ -1885,7 +1885,7 @@ static void test_standard_output(void)
 static void test_float_environment(void)
 {
 	fenv_t saved;
-	volatile double third;
+	volatile double two_thirds;
 	unsigned short narrow = 0x007f, restored = 0; /* x87 control word: 24-bit results, all exceptions masked */
 	int kept;
 	fegetenv(&saved);
@@ -1893,8 +1893,8 @@ static void test_float_environment(void)
 	fesetenv(&saved);
 	__asm__ volatile("fnstcw %0" : "=m"(restored));
 	kept = restored != narrow;
-	third = g_two / 3.0;
-	TEST_CHECK("fesetenv", "puts back the environment fegetenv stored", kept && third > 0.66 && third < 0.67);
+	two_thirds = g_two / 3.0;
+	TEST_CHECK("fesetenv", "puts back the environment fegetenv stored", kept && two_thirds > 0.66 && two_thirds < 0.67);
 }
 
 static void test_strings(void)
@@ -2086,10 +2086,10 @@ static void test_read_at(const char *path)
 	off_t length = fd >= 0 ? lseek(fd, 0, SEEK_END) : -1;
 	int short_read = length > 3 && lseek(fd, length - 3, SEEK_SET) == length - 3 && read(fd, tail, 3) == 3 &&
 		pread(fd, bytes, 8, length - 3) == 3 && memcmp(bytes, tail, 3) == 0 && tail[2] == '\n';
-	int at_end = length > 0 && pread(fd, bytes, 8, length + 100) == 0;
+	int past_end = length > 0 && pread(fd, bytes, 8, length + 100) == 0;
 	TEST_CHECK("O_NONBLOCK", "an open of a plain file with it succeeds", fd >= 0);
 	TEST_CHECK("pread", "reads at the offset and leaves the file's position", moved && got && stayed);
-	TEST_CHECK("pread", "gives fewer bytes at the file's end, 0 past it", short_read && at_end);
+	TEST_CHECK("pread", "gives fewer bytes at the file's end, 0 past it", short_read && past_end);
 	if (fd >= 0)
 		close(fd);
 }

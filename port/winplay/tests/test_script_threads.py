@@ -113,7 +113,7 @@ def script_thread_kinds():
         raise Skip("port/link.py is not there, or lacks the Windows run's script reader")
     with open(os.path.join(ROOT, "include", "hs_scheduler.h"), encoding="utf-8") as f:
         kinds = re.findall(r"^\s*_hs_thread_kind_(\w+)", f.read(), re.M)
-    assert [kind.replace("initialise", "initialize").replace(" ", "_") for kind in link.HS_THREAD_KINDS] == kinds, kinds
+    assert [kind.replace(" ", "_") for kind in link.HS_THREAD_KINDS] == kinds, kinds
 
 
 @check

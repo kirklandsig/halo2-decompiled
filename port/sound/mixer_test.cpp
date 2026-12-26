@@ -168,7 +168,7 @@ static void folds()
     b->Play(0, 0, 1);
     DWORD indices[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14, 27};
     const char *names[] = {"left", "right", "centre", "lfe", "rear_l", "rear_r", "alt_l", "alt_r",
-                           "alt_rear_l", "alt_rear_r", "bass_send", "impulse_send", "wet_only"};
+                           "alt_rear_l", "alt_rear_r", "room_send", "impulse_send", "unconnected_submix"};
     DSMIXBINVOLUMEPAIR pair = {};
     DSMIXBINS bins = {1, &pair};
     for (unsigned i = 0; i < sizeof(indices) / sizeof(indices[0]); ++i) {
@@ -425,7 +425,7 @@ int main(int argc, char **argv)
         test_at_frame(481);
         DirectSoundDoWork();
         IDirectSound_Release(device);
-        CHECK(test.host_closed, !test_sink_open() && !test_device_count());
+        CHECK(test.host_closed, !test_sink_open() && !test_device_references());
         return finish();
     }
     printf("OUTPUT %d %d\n", test_pulse_attempts(), test_sink_open());
@@ -440,6 +440,6 @@ int main(int argc, char **argv)
     sum_voices();
     advance("release", 2);
     IDirectSound_Release(device);
-    CHECK(test.final_frame, !test_device_count());
+    CHECK(test.final_frame, !test_device_references());
     return finish();
 }

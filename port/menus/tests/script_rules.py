@@ -120,7 +120,7 @@ def rows_named_fit_the_lists():
 
 
 @check
-def scripts_never_choose_the_campaign():
+def only_campaign_scripts_choose_the_campaign():
     """Checks that every script with --campaign names a campaign screen and that all other scripts avoid the campaign.
     The campaign has the focus on the first visit to the main menu, so A or start before a d-pad move selects it."""
     campaign = [path for path in scripts() if CAMPAIGN in script_settings(path)[0]]

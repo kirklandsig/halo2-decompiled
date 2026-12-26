@@ -25,7 +25,7 @@ extern "C" {
 
 /* Writes the host path for a console path ("d:\launch.txt",
    "z:\preferences.dat", or a name without a drive, which is on d:) into
-   host_path, which has size bytes. README.md has the rules ("Console paths"):
+   host_path, which has size bytes. docs/files.md has the rules ("Console paths"):
    the drive's folder under the root and never above it, slashes for
    backslashes, and the name in another case where the exact one is missing. A
    drive's folder that is missing is made, unless a setting names it as the

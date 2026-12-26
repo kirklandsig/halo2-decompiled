@@ -8,7 +8,8 @@ from driver.levels import level3, level4, level5, level6, level7
 SCENE_OVER = 4.0
 FIRST_SCENE, OPENING, CLOSING = "first level's scene", "third level's opening scene", "closing scene"
 # what is kept as a new level begins: the run's own state, not the last level's
-KEPT = ("difficulty", "last_log", "prev_tick", "every", "lvl", "lvl_tick", "gone", "l2", "pace", "menus_done", "clock",
+KEPT = ("difficulty", "last_log", "newest_tick", "every", "lvl", "lvl_tick", "gone", "l2", "pace", "menus_done",
+        "clock",
         "made", "apart")
 WALK = ("pending", "search", "inside_since", "straight_fail", "stood", "trail", "trail_full")
 

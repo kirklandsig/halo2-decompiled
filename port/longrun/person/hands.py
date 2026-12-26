@@ -144,7 +144,7 @@ class Hands:
             yield from self.onto(0)
             self.tap("a-button")
         elif self.shows(pause):
-            yield from self.onto(screens.PAUSE_LAST[pause])
+            yield from self.onto(screens.PAUSE_LEAVE_ROW[pause])
             self.tap("a-button")
         elif g.scene and g.state == CAMPAIGN:
             self.say("+0 press a-button 1")

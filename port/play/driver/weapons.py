@@ -59,7 +59,7 @@ class Weapons:
         Detects it by a steady drop in rounds over successive samples some time after the last trigger command."""
         s, now = self.s, (self.s.get("rounds") or (None,))[0]
         less = before[0] - now if before and None not in (before[0], now) else 0
-        if s.get("trigger") or not 0 < less <= 20 or not tick - 2000 < s.get("pulled_at", tick) <= tick - 60:
+        if s.get("trigger") or not 0 < less <= 20 or not tick - 2000 < s.get("trigger_line_at", tick) <= tick - 60:
             s["on"] = 0
             return
         s["on"] = s.get("on", 0) + 1
@@ -67,7 +67,7 @@ class Weapons:
             s["on"] = 0
             self.log("t%d the weapon fires on by itself, %d ticks after the trigger's last line, %d rounds left: one "
                      "pull to end it" % (
-                tick, tick - s["pulled_at"], now))
+                tick, tick - s["trigger_line_at"], now))
             self.send(["+0 press right-trigger 3t"])
 
     def makes_carried(self, reads):
@@ -206,7 +206,7 @@ class Weapons:
         need, or none is near, or the unit runs along an edge and fires at nobody. May change weapons even then."""
         s, calm = self.s, self.calm(tick)
         now, other = s.get("rounds") or (None, None)
-        if not self.o["take"] or self.goal in levels.NO_SHOTS:
+        if not self.o["take"] or self.goal in levels.NO_PASSING_SHOTS:
             return None
         if now == 0 and other and calm and tick - s.get("swapped", -1000) >= 60:
             # (a dry weapon in hand and the shield up after a quiet spell: the other one, before the next fight begins)

@@ -132,7 +132,7 @@ def no_fire_on_the_move():
                   {"actors": [(3, 60, 3, (0.0, 4.0, 0.0), 0, 2.0)]}, {"actors": [(3, 60, 1, (0.0, 4.0, 0.0), 3, 2.0)]}):
         d, sent = on_the_move(**state)
         assert not d.moving(106, ORIGIN) and not sent, (state, sent)
-    for name in levels.NO_SHOTS:
+    for name in levels.NO_PASSING_SHOTS:
         d, sent = on_the_move(level=7, goal=level7.GOALS.index(name), actors=[(3, 60, 4, (0.0, 4.0, 0.0), 2, 2.0)])
         assert d.goals[d.s["goal"]] == name and not d.moving(106, ORIGIN) and not sent, (name, sent)
         d.s["goal"] = level7.GOALS.index(4030)

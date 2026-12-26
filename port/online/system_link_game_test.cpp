@@ -460,7 +460,7 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 	port_net_lag_counts(&lag);
 	if (lag.read)
 		printf("%sthe worse link (PORT_ONLINE_LAG): %u datagrams came, %u of them dropped, %u overtook an earlier one\n", who,
-			lag.read, lag.dropped, lag.overtaken);
+			lag.read, lag.dropped, lag.overtaking);
 	printf("%s%d of %d checks pass\n", who, checks - failures, checks);
 	fflush(NULL);
 	port_link_test_exit(failures != 0);

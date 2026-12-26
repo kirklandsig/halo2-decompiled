@@ -14,7 +14,7 @@ SCRIPT_GLOBALS = ("g_hs_threads", "g_hs_expression_nodes", "g_game_time_globals"
 POOL_SIZE, POOL_HIGH_WATER, POOL_DATA = 0x24, 0x38, 0x44       # s_record_pool's size, high_water_index, data
 HS_THREAD_SIZE, HS_NODE_SIZE = 0x418, 0x14                     # s_hs_thread, s_hs_expression_node
 HS_THREAD_STACK = 0x18                                         # s_hs_thread::stack, the bottom frame
-HS_THREAD_KINDS = ("script", "global initialise", "runtime evaluate", "expression evaluate", "command script")
+HS_THREAD_KINDS = ("script", "global initialize", "runtime evaluate", "expression evaluate", "command script")
 GAME_TIME_OFFSET = 8                                           # s_game_time_globals::game_time
 HS_NODE_NEXT, HS_NODE_VALUE = 8, 0x10                          # s_hs_expression_node::next_node_index, value
 

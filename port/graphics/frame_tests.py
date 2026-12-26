@@ -114,7 +114,7 @@ def frame_times_fine(path, mode):
     header = lines[0].split("\t") if lines else []
     counted = ["waits", "draws", "triangles", "passes", "switches", "barriers", "copies", "cpu"]
     parts = header[2:-len(counted)]
-    wanted = ["game", "push", "vertex", "draw", "record", "hash", "texture", "pipeline", "memory", "wait", "raster",
+    wanted = ["game", "push", "vertex", "draw", "record", "compared", "texture", "pipeline", "memory", "wait", "raster",
               "clear", "present", "check", "file", "pace", "second"]
     if header[:2] != ["frame", "us"] or parts != wanted or header[-len(counted):] != counted:
         return False, "FAILS (header %r)" % header

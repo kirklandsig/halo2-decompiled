@@ -74,7 +74,7 @@ struct port_joy_state
 {
 	unsigned long size, asked;
 	unsigned long axis[6]; /* X, Y, Z, R, U, V */
-	unsigned long buttons, button_count;
+	unsigned long buttons, button_number;
 	unsigned long direction; /* in hundredths of a degree from up, to the right */
 	unsigned long rest[2];
 };

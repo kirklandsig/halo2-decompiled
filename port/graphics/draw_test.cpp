@@ -97,8 +97,8 @@ static void vertex(float x, float y, DWORD color, bool whole_vertex = true)
 		(240.0f - y) / 240.0f, 0.5f, 1.0f);
 }
 
-/* a rectangle as a list of quads, corner after corner (fullscreen_passes.cpp's
-   quads) */
+/* a rectangle as a list of quads, corner after corner, as the game gives the quad
+   it measures a water plane by (render_queue.cpp, submit_quad_vertices) */
 static void quad(float x0, float y0, float x1, float y1, DWORD color)
 {
 	D3DDevice_Begin(D3DPT_QUADLIST);
@@ -1069,24 +1069,25 @@ static void print_vertex_counts(void)
 
 static void seventh_frame(void)
 {
-	unsigned long drawn[2], read[2], undrawn[2];
+	unsigned long drawn[2], vertices_read[2], undrawn[2];
 	clear_viewport(0, 0, 640, 480, 0xff000000);
 	make_streams();
 	attributes_place_and_colour();
-	port_stream_counts(&drawn[0], &read[0], &undrawn[0]);
+	port_stream_counts(&drawn[0], &vertices_read[0], &undrawn[0]);
 	draw_streams();
 	draw_by_a_paired_result();
 	draw_from_no_memory();
 	present();
-	port_stream_counts(&drawn[1], &read[1], &undrawn[1]);
+	port_stream_counts(&drawn[1], &vertices_read[1], &undrawn[1]);
 	TEST_CHECK("draw", "D3DDevice_DrawVertices and D3DDevice_DrawIndexedVertices read the vertices from the streams "
 		"(the buffer word's data, the stride, the offset, the table's stream and place) and draw a quad from a "
 		"first vertex, a strip and a list through indices", shown_holds_expected());
 	TEST_CHECK("draw", "three stream draws drawn (14 vertices read), the one whose buffer the device cannot read "
-		"counted and not drawn", drawn[1] == drawn[0] + 3 && read[1] == read[0] + 14 && undrawn[1] == undrawn[0] + 1);
+		"counted and not drawn", drawn[1] == drawn[0] + 3 && vertices_read[1] == vertices_read[0] + 14 &&
+		undrawn[1] == undrawn[0] + 1);
 	TEST_CHECK("draw", "a scalar result paired with a vector operation that writes only an output goes to "
 		"temporary 1 (the test's own program places its quad through it)", shown_holds_expected());
-	printf("stream draws %lu vertices %lu undrawn %lu\n", drawn[1], read[1], undrawn[1]);
+	printf("stream draws %lu vertices %lu undrawn %lu\n", drawn[1], vertices_read[1], undrawn[1]);
 	print_vertex_counts();
 }
 

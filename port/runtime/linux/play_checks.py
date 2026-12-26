@@ -68,7 +68,7 @@ class Play:
         p = subprocess.run((command or [shutil.which(self.shell), str(self.folder / "play.sh")]) + list(words),
                            env=dict(env, **settings), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True,
                            cwd=str(cwd or self.base), timeout=60, pass_fds=(kept_open,))
-        self.waited = self.shown.exists()
+        self.shown_at_exit = self.shown.exists()
         os.close(kept_open)
         select.select([open_until], [], [], 60)
         os.close(open_until)
@@ -243,7 +243,7 @@ def after_checks(shell):
     play.game(130, log=GOOD_GAME + everything)
     play.window("exit 1", before="sleep 1")
     check("all of it is one message, after a game whose window was closed too, and the start file does not wait for it",
-          play.start(errors=subprocess.DEVNULL).status == 130 and not play.waited and
+          play.start(errors=subprocess.DEVNULL).status == 130 and not play.shown_at_exit and
           play.window_text.endswith(message([said for _, _, said in AFTER[1:]])), play)
     play.window("exit 1")
     quiet("where a program said that the game has a window", 130, HALO2_PORT_WINDOW="1")

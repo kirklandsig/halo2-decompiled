@@ -101,7 +101,7 @@ could not use Wine. For `pc_check_test.py` check for `0 not checked`.
 | `gamepad_script_test.cpp` | the scripted gamepad |
 | `sse_fixup_test.cpp`, `linux/sse_refused_test.c` | every form of an aligned move, every packed instruction against the processor's own; a stack overflow; the interrupt, and an end that never finishes; a system that refuses the calls the fix-up reads memory with |
 | `namesakes_test.cpp` | the calls Windows exports under the same names |
-| `host_review_test.cpp` | edges: a handle closed during a call on it, an empty path |
+| `host_edges_test.cpp` | edges: a handle closed during a call on it, an empty path |
 | `windows/host_layer_test.c` | the POSIX and C calls for host code, on both systems, and over a Windows as strict as its documents (`windows/strict_system.c`) |
 | `windows/start_test.c` | the Windows start, the ways a player starts the program and `play.cmd`, for each C library |
 | `linux/test.py` | in each shell the host has: `check-pc.sh` on made-up PCs (`linux/check_pc_checks.py`, its PCs in `check_pc_cases.py`), `play.sh` with a stand-in game (`play_checks.py`), `make-report.sh` (`report_checks.py`); the C library of an older Linux (`older_linux_checks.py`) |

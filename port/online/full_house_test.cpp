@@ -139,8 +139,8 @@ static struct
 static long scene;
 static long locals = 1;
 static long house_frames;		/* of all plays: every third is a sample */
-static long house_plays;		/* the frames of this play */
-static long slow_frames;		/* PORT_TEST_SLOW: milliseconds to sleep each frame of play_the_house, as on a PC that draws slowly */
+static long house_play_frames;		/* the frames of this play */
+static long frame_sleep_milliseconds;		/* PORT_TEST_SLOW: milliseconds to sleep each frame of play_the_house, as on a PC that draws slowly */
 static real house_path[PLAYERS];	/* how far each player went here, in steps of less than 2 */
 static real house_last[PLAYERS][3];
 static long house_seen[PLAYERS];	/* the frames it had a unit */
@@ -334,9 +334,9 @@ static void play_the_house(unsigned int milliseconds)
 		if (objective_looks())
 			objective_frame();
 		house_voice_frame();
-		house_plays++;
-		if (slow_frames)
-			port_link_test_sleep((int)slow_frames);
+		house_play_frames++;
+		if (frame_sleep_milliseconds)
+			port_link_test_sleep((int)frame_sleep_milliseconds);
 		if (port_link_test_milliseconds() - before > longest)
 			longest = port_link_test_milliseconds() - before;
 		pace();
@@ -355,8 +355,8 @@ static void play_the_house(unsigned int milliseconds)
 	house_pads_still();
 	unsigned int took = port_link_test_milliseconds() - start;
 	printf("%splayed for %u ms: %ld ticks of the game in %ld frames, the longest %u ms; owner state %ld\n", who, took,
-		(g_game_time_globals ? g_game_time_globals->game_time : 0) - ticks, house_plays, longest, g_session_lifecycle_state.state);
-	house_plays = 0;
+		(g_game_time_globals ? g_game_time_globals->game_time : 0) - ticks, house_play_frames, longest, g_session_lifecycle_state.state);
+	house_play_frames = 0;
 	fflush(NULL);
 }
 
@@ -437,7 +437,7 @@ static void write_results(const char *directory)
 			at += sprintf(text + at, " %ld", row->kills_against_player[other]);
 		text[at++] = '\n';
 	}
-	long other_points = 0;
+	long wrong_team_scores = 0;
 	for (long i = 0; objective_teams && i < g_postgame_team_count && i < PLAYERS; i++)
 	{
 		const s_postgame_team *row = &g_postgame_teams[i];
@@ -452,13 +452,13 @@ static void write_results(const char *directory)
 		}
 		text[at++] = '\n';
 		if (plain && row->color_index >= 0 && row->color_index < 8 && objective_known[NOTE_TEAM_SCORE + row->color_index])
-			other_points += points != objective_rounds[row->color_index] + objective_was[NOTE_TEAM_SCORE + row->color_index];
+			wrong_team_scores += points != objective_rounds[row->color_index] + objective_was[NOTE_TEAM_SCORE + row->color_index];
 	}
 	printf("%sthe results: %ld player(s), %ld team(s)\n", who, count, objective_teams ? g_postgame_team_count : 0L);
 	if (objective_teams)
 	{
 		check(g_postgame_team_count >= 2, "and both teams");
-		check(other_points == 0, "a team's row has the points the team had when the game was over, of all rounds");
+		check(wrong_team_scores == 0, "a team's row has the points the team had when the game was over, of all rounds");
 	}
 	check(count > 0, "this copy shows the game's results once the game is over");
 	char file[1024];
@@ -1005,10 +1005,10 @@ extern "C" int __cdecl full_house_test_main(int argc, char **argv)
 	switch_asked = port_link_test_setting_number("PORT_TEST_SWITCH", 0) != 0;
 	hits_asked = port_link_test_setting_number("PORT_TEST_HITS", 0) != 0;
 	hits_directory = argv[2];
-	slow_frames = port_link_test_setting_number("PORT_TEST_SLOW", 0);
+	frame_sleep_milliseconds = port_link_test_setting_number("PORT_TEST_SLOW", 0);
 	house_talks = port_link_test_setting_number("PORT_TEST_VOICE", 0) != 0;
 	house_mutes = house_talks && locals > 1 && port_link_test_setting_number("PORT_TEST_MUTE", 0) != 0;
-	house_frames_lost = (unsigned int)port_link_test_setting_number("PORT_TEST_VOICE_LOST", 0);
+	house_loss_allowance = (unsigned int)port_link_test_setting_number("PORT_TEST_VOICE_LOST", 0);
 	objective_kind = port_link_test_setting_number("PORT_TEST_VARIANT", KIND_SLAYER);
 	objective_teams = objective_kind >= KIND_FLAG;
 	if (objective_kind < 0 || objective_kind >= KINDS || members_expected < 2 || locals < 1 || locals > 4 || members_expected * locals > PLAYERS)

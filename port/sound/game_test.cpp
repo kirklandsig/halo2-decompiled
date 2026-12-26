@@ -284,6 +284,6 @@ int main(int argc, char **)
         CHECK(test.long_lifetimes, repeated_stream_endings(driver->channels));
     sound_driver_dispose();
     CHECK(test.shutdown, !driver->is_initialized && !driver->direct_sound && !driver->channel_count &&
-          !test_device_count() && !test_buffer_count() && !test_stream_count());
+          !test_device_references() && !test_buffer_count() && !test_stream_count());
     return finish();
 }

@@ -635,8 +635,8 @@ unsigned long port_program_row_plan_count(void)
 	return port_row_plans;
 }
 
-void port_program_wide_counts(unsigned long *wide, unsigned long *lanes)
+void port_program_wide_counts(unsigned long *wide, unsigned long *lane_steps)
 {
 	*wide = port_row_wide_steps;
-	*lanes = port_row_lane_steps;
+	*lane_steps = port_row_lane_steps;
 }

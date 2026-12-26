@@ -1,7 +1,7 @@
 """What a level has in it: vehicles, weapons and equipment, and what a player carries."""
 import struct
 
-from measures.layout import HEADER_SIZE, OBJECTS, POOL_COUNT, UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS
+from measures.layout import HEADER_SIZE, OBJECTS, POOL_MAXIMUM, UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS
 from runner.memory import read_block, read_word
 from runner.screens import POOL_DATA
 
@@ -12,7 +12,7 @@ def level_census(probe):
     """Count vehicles, weapons and equipment by tag number, or return None if the object pool is unreadable.
     Include the measured player's life, shield, weapons and grenades when available."""
     pool = read_word(probe.mem, probe.at(OBJECTS))
-    count, data = ((read_word(probe.mem, pool + POOL_COUNT), read_word(probe.mem, pool + POOL_DATA)) if pool
+    count, data = ((read_word(probe.mem, pool + POOL_MAXIMUM), read_word(probe.mem, pool + POOL_DATA)) if pool
                    else (None, None))
     raw = read_block(probe.mem, data, count * HEADER_SIZE) if count and count <= 0x1000 else None
     if raw is None:

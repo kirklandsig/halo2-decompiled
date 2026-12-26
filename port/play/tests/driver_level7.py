@@ -242,7 +242,7 @@ def core_is_won():
                                            (2470, [], "", 2, False), (2480, [], "f15,f21,f0", 2, True)):
         w.d.s.update(actors=who, threads={236: runs, 252: WAITING}, vit_now=(1, 1, 1.0, 0.5 if who else 1.0))
         assert w.passes("core7", level7.CORE_DOOR, tick) if done else w.stands("core7", level7.CORE_DOOR, tick), tick
-        assert w.presses("press a-button") == presses, (tick, w.pressed)
+        assert w.presses("press a-button") == presses, (tick, w.lines_sent)
     assert w.d.s["trail"] == [] == w.d.s["trail_full"]
 
 
@@ -266,7 +266,7 @@ def enemies_of_the_core():
 def places_that_are_run_through():
     """Run past the flying enemies and hold fire on the way to the core lift. In the last building a push
     can last up to 60 ticks. On the route to 4030 the limit is 14."""
-    assert levels.DASH[4035] == (1.2, 0.25) and 4053 not in levels.DASH and "ride7" in levels.NO_SHOTS
+    assert levels.DASH[4035] == (1.2, 0.25) and 4053 not in levels.DASH and "ride7" in levels.NO_PASSING_SHOTS
     assert all(levels.DASH[goal][0] < -50 for goal in ("ride7", "core8", 4049, "fall7", 4050, 4051))
     assert {4018, 4035} <= set(levels.NO_PEN)
     for goal, i, longest in ((4067, 2, 60), (4030, 1, 14)):
@@ -309,10 +309,10 @@ def lift_in_the_core():
         w.d.s["dev"] = {372: lift}
         assert w.wait("ride7", pos, tick) and not w.passed, tick
         assert [q[:2] for _, q in w.stood] == ([place[:2]] if place else []), (tick, w.stood)
-        assert w.presses("press x-button") == presses, (tick, w.pressed)
+        assert w.presses("press x-button") == presses, (tick, w.lines_sent)
         w.stood.clear()
-    first, step = w.pressed.index("+2t press x-button 30t"), "+0 stick left 0 0.6"
-    assert w.pressed.count(step) == 1 and w.pressed.index(step) > first, w.pressed
+    first, step = w.lines_sent.index("+2t press x-button 30t"), "+0 stick left 0 0.6"
+    assert w.lines_sent.count(step) == 1 and w.lines_sent.index(step) > first, w.lines_sent
     # After stepping toward the control, allow 240 ticks before returning to the middle of the plate.
     beside = (0.0, 1.2, 32.4)
     assert w.wait("ride7", beside, 3350) and not w.stood and w.stands("ride7", beside, 3600)

@@ -53,7 +53,7 @@ static struct
 	time_t written;
 	int rows;
 	struct port_record_row row[PORT_RECORD_ROWS];
-	unsigned long dropped_rows;
+	unsigned long missed_lookups;
 } port_record;
 
 int port_record_active(void)
@@ -103,7 +103,7 @@ static struct port_record_row *port_record_row_for(uintptr_t writer, DWORD metho
 	}
 	if (port_record.rows == PORT_RECORD_ROWS)
 	{
-		port_record.dropped_rows++;
+		port_record.missed_lookups++;
 		return NULL;
 	}
 	memset(&port_record.row[port_record.rows], 0, sizeof port_record.row[0]);
@@ -246,7 +246,7 @@ static int port_record_table(FILE *file)
 	whole = fprintf(file, "# what the game wrote into the push buffer itself (port/graphics/graphics_record.c)\n") > 0;
 	whole &= fprintf(file, "# frames %lu, space requests %llu, blocks %llu, words read %llu, words not read %llu, "
 		"headers with no row left %lu\n", port_record.frame, port_record.requests, port_record.blocks, port_record.words,
-		port_record.unread_words, port_record.dropped_rows) > 0;
+		port_record.unread_words, port_record.missed_lookups) > 0;
 	whole &= fprintf(file, "writer\tmethod\tsubchannel\tsame_method\tcount_min\tcount_max\ttimes\tdata_words\tframes\t"
 		"most_in_a_frame\tsmall_values\tlarge_values\n") > 0;
 	for (i = 0; i < port_record.rows; i++)

@@ -324,8 +324,8 @@ static const char *const host_names[n_count] = {
 	"atoi", "calloc", "free", "fclose", "fflush", "fgets", "fread", "fscanf", "fseek", "ftell",
 	"fwrite", "printf", "sprintf", "vsprintf", "strchr", "strcpy", "strncmp",
 };
-static int host_calls[n_count], host_bad_line[n_count];
-static bool host_sp_differs[n_count];
+static int game_calls[n_count], host_bad_line[n_count];
+static bool game_sp_differs[n_count];
 
 /* one call of a name by the game file, the stack pointer read around it */
 #define GAME_CALL(n, statement) \
@@ -334,9 +334,9 @@ static bool host_sp_differs[n_count];
 		PORT_TEST_SP(sp_a_); \
 		statement; \
 		PORT_TEST_SP(sp_b_); \
-		host_calls[n]++; \
+		game_calls[n]++; \
 		if (sp_a_ != sp_b_) \
-			host_sp_differs[n] = true; \
+			game_sp_differs[n] = true; \
 	} while (0)
 /* keeps the line of a name's first check that fails */
 #define CHECK(n, condition) \
@@ -952,7 +952,7 @@ static void t_host_names(void)
 			snprintf(detail, sizeof(detail), "against the host's: line %d differs", host_bad_line[n]);
 		else
 			snprintf(detail, sizeof(detail), "the host's results");
-		report(host_names[n], host_calls[n], host_calls[n] > 0 && !host_bad_line[n], !host_sp_differs[n], detail);
+		report(host_names[n], game_calls[n], game_calls[n] > 0 && !host_bad_line[n], !game_sp_differs[n], detail);
 	}
 }
 

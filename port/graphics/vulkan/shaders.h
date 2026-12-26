@@ -117,8 +117,8 @@ static uint32_t port_vk_stencil_operation(DWORD operation);
 
 /* the draw's depth compare function where its shader may test the depth early
    (struct port_shader_key's depth_read), else 0. The shader works out its own
-   depth (on z or on w); the draw is in the pass with the colour image
-   (depth_pass: a draw that writes no colour is in the depth buffer's pass
+   depth (on z or on w); the draw is in the pass with the color image
+   (color_pass: a draw that writes no color is in the depth buffer's pass
    alone, which has no input attachment); the host device reads the depth
    attachment in order; the function is one the test can fail a pixel under
    (less, equal, less or equal, greater, greater or equal: never, not equal and
@@ -126,10 +126,10 @@ static uint32_t port_vk_stencil_operation(DWORD operation);
    as it was (the stencil test off, or keep when it fails and when the depth
    test fails, as port_vk_stencil_operation maps them), since a pixel the shader
    leaves out changes no stencil */
-static DWORD port_vk_depth_read_of(struct port_pixel_state const *state, int depth_pass)
+static DWORD port_vk_depth_read_of(struct port_pixel_state const *state, int color_pass)
 {
 	DWORD function = state->depth_function;
-	if (!port_vk_depth_reads || !depth_pass || !(state->depth == 1 || state->depth == 2) ||
+	if (!port_vk_depth_reads || !color_pass || !(state->depth == 1 || state->depth == 2) ||
 		!(function >= 0x201 && function <= 0x206 && function != 0x205))
 		return 0;
 	if (state->stencil && (port_vk_stencil_operation(state->stencil_fail) != VK_STENCIL_OP_KEEP ||
@@ -139,9 +139,9 @@ static DWORD port_vk_depth_read_of(struct port_pixel_state const *state, int dep
 }
 
 /* the shape's key but for what its textures settle (port_vk_fixed_of).
-   depth_pass: the draw is in a pass with the color image
+   color_pass: the draw is in a pass with the color image
    (port_vk_depth_read_of) */
-static void port_vk_key_of(struct port_pixel_state const *state, int depth_pass, struct port_shader_key *key)
+static void port_vk_key_of(struct port_pixel_state const *state, int color_pass, struct port_shader_key *key)
 {
 	port_shader_key_of(state, key);
 	/* (the lighter way's depth is the card's: port_vk_draw_depth) */
@@ -152,7 +152,7 @@ static void port_vk_key_of(struct port_pixel_state const *state, int depth_pass,
 		return;
 	}
 	key->first_lane = (DWORD)port_vk_first_lane;
-	key->depth_read = port_vk_depth_read_of(state, depth_pass);
+	key->depth_read = port_vk_depth_read_of(state, color_pass);
 	if (port_vk_blend_reads && state->blend)
 	{
 		key->blend = 1;

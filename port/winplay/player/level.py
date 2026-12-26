@@ -137,9 +137,10 @@ class LevelAnswer(*PARTS, VolumeAnswer):
     def poll(self, view, pad, now, second, samples):
         """One look at the level, reading and noting what each part needs until one takes over."""
         self.last_second = second
-        if self.done_at is None:
-            self.done_at = second
-        if (self.trigger_on or self.left_on) and self.push is None and self.fight is None and not self.dashing(second):
+        if self.first_polled_at is None:
+            self.first_polled_at = second
+        if (self.trigger_may_be_on or self.left_on) and self.push is None and self.fight is None and \
+                not self.dashing(second):
             self.let_go(view, pad, now, "the fight is over")
         if self.save_step(view, pad, now, second):
             return
@@ -617,12 +618,12 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             "walk by the look": self.look_walk, "searches": self.searches, "set back": self.backs, "levels": self.levels,
             "saves": self.saves, "plans": self.plans, "sights": list(self.sights),
             "planner": None if self.planner is None else self.planner.problem or "at work",
-            "began at run second": None if self.done_at is None else round(self.done_at, 1),
+            "began at run second": None if self.first_polled_at is None else round(self.first_polled_at, 1),
             "waits": self.waits, "hops": self.hops, "passed": [list(t) for t in self.passed],
             "left alone": sorted(list(t) for t in self.left),
             "distances": [[k[0], k[1], d] for k, d in sorted(self.distances.items())],
             "walks": self.walks, "turns": self.turns, "steps aside": self.steps_aside, "stalls": self.stalls,
-            "seconds inside": round(inside, 1), "pushes": len(self.rows), "problem": self.problem, "stands": self.stands,
+            "seconds inside": round(inside, 1), "row count": len(self.rows), "problem": self.problem, "stands": self.stands,
             "struck down": list(self.cuts),
             "switches": [dict(volume=n["volume"], place=[round(x, 2) for x in n["place"]], presses=n["note"]["presses"],
                               moved=n["note"]["moved"], **{"run second": n["run second"]}) for n in self.switched],

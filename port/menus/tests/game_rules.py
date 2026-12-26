@@ -8,8 +8,9 @@ import types
 from measures.campaign import LINE_AT, TEXT_SIZE
 from measures.carrying import hill_points, stand_in_hill
 from measures.game import (
-    CLOCK, EXTRAS, GLOBALS_SIZE, GOING, GUEST, HILL_AT, HILL_MIDDLE, MODE_AT, NEAR_BY, NEAR_RULES, OWN_AT,
-    PLAYER_HANDICAP, PLAYER_INSIDE, PLAYER_LIVES, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_WAIT, ROUNDS_AT, ROUND_BEGAN,
+    CLOCK, EXTRAS, GLOBALS_READ_SIZE, GUEST, HILL_AT, HILL_MIDDLE, MODE_AT, NEAR_BY, NEAR_RULES, OWN_AT,
+    PLAYER_HANDICAP, PLAYER_INSIDE, PLAYER_LIVES, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_WAIT, REQUESTED_ROUND_STATE,
+    ROUNDS_AT, ROUND_BEGAN,
     ROUND_NUMBER, ROUND_STATE, SCORES, SCORE_SIZE, SCORE_TABLE, SCORE_WORDS, STATE_AT, TEAM_SCORES,
     TEAM_SCORE_SIZE, TERRITORIES_AT, THINGS, THINGS_MOST, THING_SIZE, UNIT_CAMOUFLAGE, WEAPONS_LISTED, WINS, Level,
     has_teams, player_at, read_game, start_choices, weapon_choices)
@@ -74,7 +75,7 @@ def the_games_readings_are_where_the_source_keeps_them():
         ("offsetof(s_game_engine_globals, current_round_index)", ROUND_NUMBER),
         ("offsetof(s_game_engine_globals, round_start_time)", ROUND_BEGAN),
         ("offsetof(s_game_engine_globals, round_time)", CLOCK),
-        ("offsetof(s_game_engine_globals, requested_round_state)", GOING),
+        ("offsetof(s_game_engine_globals, requested_round_state)", REQUESTED_ROUND_STATE),
         ("offsetof(s_game_engine_globals, engine_index) + 4", THINGS),
         ("offsetof(s_game_engine_globals, statborg.players)", SCORES), ("sizeof(s_statborg_player)", SCORE_SIZE),
         ("offsetof(s_game_engine_globals, statborg.teams)", TEAM_SCORES), ("sizeof(s_statborg_team)", TEAM_SCORE_SIZE),
@@ -105,7 +106,7 @@ def the_games_readings_are_where_the_source_keeps_them():
                "weapons": [("offsetof(s_weapon, magazines) + 6", ROUNDS_AT), ("sizeof(s_weapon_magazine)", 0x10)],
                "game_state_memory": [("offsetof(s_game_state_globals, has_selected_save)", STORE_SAVED),
                                      ("offsetof(s_game_state_globals, time)", STORE_TIME)],}
-    assert THINGS + 4 + THINGS_MOST * THING_SIZE <= GLOBALS_SIZE
+    assert THINGS + 4 + THINGS_MOST * THING_SIZE <= GLOBALS_READ_SIZE
     for name, holds in records.items():
         hold_places([os.path.join(ROOT, "src", name + ".cpp")], holds)
 
@@ -209,14 +210,14 @@ def a_running_game_shows_what_its_variant_sets():
 def the_hills_points_go_to_whom_its_settings_say():
     """{game stands N}: a player that walks into a made-up hill, in a game that keeps to the hill's settings and in ones
     that do not. The points are counted once a second, on teams and without."""
-    for teams, inside, contested, each, wants in (
+    for teams, inside, uncontested_only, each, wants in (
             (None, (0,), 1, 0, [((0,), 9), ((1,), 0)]), (None, (0, 1), 1, 0, [((0,), 0), ((1,), 0)]),
             (None, (0, 1), 0, 0, [((0,), 9), ((1,), 9)]), ([0, 0], (0, 1), 1, 0, [((0, 1), 9)]),
             ([0, 0], (0, 1), 1, 1, [((0,), 9), ((1,), 9)]), ([0, 1], (0, 1), 1, 1, [((0,), 0), ((1,), 0)]),
             ([0, 1], (0, 1), 0, 0, [((0,), 9), ((1,), 9)])):
         sides = dict(enumerate(teams or (0, 1)))
-        assert hill_points({0x26: contested, 0x27: each}, bool(teams), sides, inside, 9) == wants, (
-                teams, inside, contested, each)
+        assert hill_points({0x26: uncontested_only, 0x27: each}, bool(teams), sides, inside, 9) == wants, (
+                teams, inside, uncontested_only, each)
     source = read_file(os.path.join(ROOT, "src", "hill_and_territories.cpp"))
     rule = source[source.index("void hill_update_scores()\n{"):]
     assert (rule.index("engine_flags & k_hill_uncontested_scoring_flag") < rule.index("((teams - 1) & teams)") <
@@ -249,10 +250,10 @@ def the_hills_points_go_to_whom_its_settings_say():
                 probe.tick, probe.now, game.tick = tick, tick / 30.0, tick
                 # (the second player has stood in the hill all the time)
                 ticks = [ticks[0] + 1 if max(0.0, 9 - tick / 10.0) < 3 else 0, ticks[1] + 1]
-                sides = [i for i in (0, 1) if ticks[i]]
+                occupants = [i for i in (0, 1) if ticks[i]]
                 teams = keeps[0x5b]
-                if tick % 30 == 0 and (teams or not (keeps[0x26] and len(sides) > 1)):
-                    for i in sides if keeps[0x27] or not teams else [max(sides, key=lambda i: ticks[i])]:
+                if tick % 30 == 0 and (teams or not (keeps[0x26] and len(occupants) > 1)):
+                    for i in occupants if keeps[0x27] or not teams else [max(occupants, key=lambda i: ticks[i])]:
                         scores[i] += 1
                         if teams and not keeps[0x27]:
                             ticks[i] = 1
@@ -429,7 +430,7 @@ def a_guests_game_ends_by_what_a_guest_keeps():
         game.run(8)
         game.dies(1)
         game.run(7)
-        game.dies(1, score=0)
+        game.dies(1, scorer=0)
         game.over()
         assert game.wrongs("score") == [], (guest, judge_end(game.rules.games[-1], "score"))
         assert game.wrongs("time") and game.wrongs("menu")

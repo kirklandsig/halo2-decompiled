@@ -728,11 +728,11 @@ static void port_take_on_exit(void)
 }
 
 /* the exit-time functions of a run that ends on another thread or at an event */
-static void port_take_exit_functions(void (__cdecl *last)(void))
+static void port_take_exit_functions(void (__cdecl *second_to_run)(void))
 {
 	atexit(port_before);
 	port_take_on_exit();
-	atexit(last);
+	atexit(second_to_run);
 	atexit(port_where);
 	_flushall();
 }
@@ -816,9 +816,9 @@ static int mode_window_stuck(void)
 }
 
 /* The time limit: it ends the program through exit, on a thread that is not the main one. */
-static int port_wait_for_limit(void (__cdecl *last)(void))
+static int port_wait_for_limit(void (__cdecl *second_to_run)(void))
 {
-	port_take_exit_functions(last);
+	port_take_exit_functions(second_to_run);
 	SleepEx(30000, 0);
 	printf("the time limit did not come\n");
 	return 1;
@@ -877,9 +877,9 @@ static int mode_exit_in_exit(void)
 }
 
 /* Ctrl+C, typed by the test: the program ends through exit, on a thread that is neither the main one nor the event's. */
-static int port_wait_for_key(void (__cdecl *last)(void))
+static int port_wait_for_key(void (__cdecl *second_to_run)(void))
 {
-	port_take_exit_functions(last);
+	port_take_exit_functions(second_to_run);
 	printf("waiting for Ctrl+C\n");
 	_flushall();
 	SleepEx(20000, 0);

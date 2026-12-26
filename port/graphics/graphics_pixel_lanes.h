@@ -624,10 +624,11 @@ PORT_W_INLINE void PORT_W(shade_of)(struct port_pixel_plan *plan, unsigned band,
 	   may write the registers) */
 	if (__builtin_expect(plan->kill != 0, 0))
 	{
-		for (part = 0; plan->kill >> part; part++)
-			if (plan->kill >> part & 1)
-				left_out |= (s[PORT_REG_T0 + part][3] < port_w_splat(PORT_ALPHA_KILLED)) &
-					(s[PORT_REG_T0 + part][3] >= port_w_splat(-PORT_ALPHA_KILLED));
+		int killing_stage;
+		for (killing_stage = 0; plan->kill >> killing_stage; killing_stage++)
+			if (plan->kill >> killing_stage & 1)
+				left_out |= (s[PORT_REG_T0 + killing_stage][3] < port_w_splat(PORT_ALPHA_KILLED)) &
+					(s[PORT_REG_T0 + killing_stage][3] >= port_w_splat(-PORT_ALPHA_KILLED));
 		state->counts->shaded -= (unsigned long)__builtin_popcount((unsigned)port_w_bits(left_out) & ((1u << lanes) - 1));
 	}
 #if PORT_WIDE_LANES == 8

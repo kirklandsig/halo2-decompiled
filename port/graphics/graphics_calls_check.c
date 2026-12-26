@@ -72,7 +72,7 @@ void port_calls_check_target(struct D3DPixelContainer const *target)
 	port_kept_targets[port_kept_target_count++].bytes = bytes;
 }
 
-static int port_kept_drawn_into(struct port_kept_piece const *piece)
+static int port_kept_overlaps_target(struct port_kept_piece const *piece)
 {
 	DWORD const from = port_video_physical(piece->at);
 	unsigned i;
@@ -89,7 +89,7 @@ void port_calls_check_done(void)
 	{
 		struct port_kept_piece *piece = &port_kept_pieces[port_kept_places[i]];
 		port_kept_compared++;
-		if (port_hash64(PORT_HASH64, piece->at, piece->bytes) != piece->sum && !port_kept_drawn_into(piece) &&
+		if (port_hash64(PORT_HASH64, piece->at, piece->bytes) != piece->sum && !port_kept_overlaps_target(piece) &&
 			port_kept_changed++ < PORT_KEPT_LINES)
 			fprintf(stderr, "graphics: second thread check: %s at %08lx (%lu bytes) changed while queued draws needed it, "
 				"in picture %lu\n", piece->what, (unsigned long)port_video_physical(piece->at), (unsigned long)piece->bytes,

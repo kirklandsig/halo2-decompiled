@@ -44,7 +44,7 @@ enum
 static struct { unsigned int clock; long player; long whose; real step; real from[3]; real to[3]; } jump_notes[JUMP_NOTES];
 static long jump_count;
 static long jump_ticks[4];		/* looked at: another's player, an own one, another's vehicle, an own driver's */
-static struct { long vehicle; bool moves; real at[3]; real way[2]; } jump_drives[PLAYERS];
+static struct { long vehicle; bool has_way; real at[3]; real way[2]; } jump_drives[PLAYERS];
 static real jump_way[2], jump_fastest;	/* how far this copy's vehicles went and the others', and the fastest
 					   way in a tick that was not a jump */
 static real jump_last[PLAYERS][3];
@@ -96,7 +96,7 @@ static void jumps_of_a_drive(long player, long passed)
 	jump_drives[player].vehicle = vehicle;
 	if (vehicle == NONE)
 	{
-		jump_drives[player].moves = false;
+		jump_drives[player].has_way = false;
 		return;
 	}
 	point3f middle;
@@ -106,7 +106,7 @@ static void jumps_of_a_drive(long player, long passed)
 	{
 		way[0] = (at[0] - jump_drives[player].at[0]) / (real)passed;
 		way[1] = (at[1] - jump_drives[player].at[1]) / (real)passed;
-		if (jump_drives[player].moves)
+		if (jump_drives[player].has_way)
 		{
 			real x = way[0] - jump_drives[player].way[0], y = way[1] - jump_drives[player].way[1], step = sqrtf(x * x + y * y);
 			real went = sqrtf(way[0] * way[0] + way[1] * way[1]);
@@ -118,7 +118,7 @@ static void jumps_of_a_drive(long player, long passed)
 				jump_note(player, own ? JUMP_OWN_VEHICLE : JUMP_OTHERS_VEHICLE, step, jump_drives[player].at, at);
 		}
 	}
-	jump_drives[player].moves = looked;
+	jump_drives[player].has_way = looked;
 	memcpy(jump_drives[player].at, at, sizeof(at));
 	memcpy(jump_drives[player].way, way, sizeof(way));
 }

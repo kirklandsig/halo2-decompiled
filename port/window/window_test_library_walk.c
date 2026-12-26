@@ -44,7 +44,7 @@ static const struct
 } key[KEYS] = {{26, "W"}, {KEY_SPACE, "space"}, {225, "left shift"}, {224, "left control"}, {41, "escape"}};
 static int down[KEYS], button;      /* on the keyboard and the mouse */
 static int want[KEYS], want_button; /* the game should have it */
-static int focus = 1, minimised, full, mouse_moved;
+static int focus = 1, minimised, full, settle_mouse;
 static int wide, high, sized; /* the window as the player made it, once they did */
 static unsigned frame_width = 640, frame_height = 480;
 static unsigned char *walk_frame;
@@ -149,7 +149,7 @@ static int input_rules(void)
 
 static int library_rules(void)
 {
-	if (library.first != library.last)
+	if (library.first != library.next_event)
 		return broken("events are left in the library's list");
 	if (library.captured != focus)
 		return broken(focus ? "the mouse is not the window's with the focus" : "the mouse is held without the focus");
@@ -267,7 +267,7 @@ static void step(void)
 		did("the mouse moves by %d", 1 + i * 40);
 		if (focus)
 			push_motion(1 + i * 40, -i * 10);
-		mouse_moved = 1;
+		settle_mouse = 1;
 		break;
 	case 14:
 		if (!focus || minimised)
@@ -288,7 +288,7 @@ static void step(void)
 		did("the wheel");
 		if (focus)
 			push_wheel(pick(5) - 2);
-		mouse_moved = 1;
+		settle_mouse = 1;
 		break;
 	case 17:
 		if (pick(4))
@@ -338,11 +338,11 @@ int main(int count, char **words)
 		step_number++;
 		step();
 		frames_now(2);
-		if (mouse_moved) /* the view turns while the mouse does; then it must stand */
+		if (settle_mouse) /* the view turns while the mouse does; then it must stand */
 		{
 			pass(1);
 			frames_now(3);
-			mouse_moved = 0;
+			settle_mouse = 0;
 		}
 		kept = input_rules() && library_rules();
 	}

@@ -178,7 +178,7 @@ The same tower, from the landing's door in.
   ramps, round a post between them. Until a player is there script 251 sends squads 60
   to 63, up to 25 of them, from a room to its north, whose door (387) opens from inside
   only. Three that fly (squad 66) come down the shaft: the driver passes them by, and
-  does not fire on its way to the lift (`NO_SHOTS`), for a step of a fight there ends on
+  does not fire on its way to the lift (`NO_PASSING_SHOTS`), for a step of a fight there ends on
   the floor below.
 - **The core's lift** (372): its plate comes down to a ramp from the upper floor once a
   player has been on that floor, and goes up by the control on it (360, `ride7`),

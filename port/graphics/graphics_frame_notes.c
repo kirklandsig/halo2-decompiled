@@ -336,14 +336,14 @@ static void port_frame_notes_vertices(struct port_notes *file)
 			port_program_code_again_count());
 	}
 	{
-		unsigned long draws, checked, different;
+		unsigned long draws, blocks, checked, different;
 		port_stream_plan_counts(&draws, &checked, &different);
 		PORT_NOTE(file, "draws from the streams with their reads worked out once, vertices whose reads were checked "
 			"(the stream plan's check), of them that differed\t%lu, %lu, %lu\n", draws, checked, different);
-		port_stream_rows_counts(&draws, &checked, &different);
+		port_stream_rows_counts(&blocks, &checked, &different);
 		PORT_NOTE(file, "vertex blocks whose attributes were read straight into the vertex stage's rows "
 			"(HALO2_PORT_STREAM_ROWS), vertices whose registers were also read at the vertex and compared (its check), of "
-			"them that differed\t%lu, %lu, %lu\n", draws, checked, different);
+			"them that differed\t%lu, %lu, %lu\n", blocks, checked, different);
 	}
 }
 
@@ -451,7 +451,7 @@ static void port_frame_notes_pixels(struct port_notes *file)
 	PORT_NOTE(file, "pixels read through a dot-product texture mode\t%lu\n", port_pixel_counts.dot_lookups);
 	PORT_NOTE(file, "pixels read from a volume\t%lu\n", port_pixel_counts.volume_lookups);
 	PORT_NOTE(file, "draws that read a depth texture through the shadow compare, pixels so read\t%lu, %lu\n",
-		port_pixel_counts.shadow_draws, port_pixel_counts.shadow_lookups);
+		port_pixel_counts.shadow_stages, port_pixel_counts.shadow_lookups);
 	PORT_NOTE(file, "of the two, read under the minifying filter (past level 0), in memory\t%lu (%lu)\n",
 		port_pixel_counts.lookups_minified, port_pixel_counts.lookups_past_level0);
 	PORT_NOTE(file, "draws with fog on whose pixel program reads the fog register (the vertex program's fog factor)\t%lu\n",

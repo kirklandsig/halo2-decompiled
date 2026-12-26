@@ -8,13 +8,13 @@
 static s_camera_effects_globals port_effects;
 static s_rumble_globals port_rumble;
 static s_random_globals port_random;
-static transform4x3f port_identity;
+static transform4x3f port_zero_transform;
 static real port_angles[3];
 static point3f port_offset;
 s_camera_effects_globals *g_camera_effects_globals = &port_effects;
 s_rumble_globals *g_rumble_state = &port_rumble;
 s_random_globals *g_random_seeds = &port_random;
-transform4x3f *g_real_math_identity_matrix4x3 = &port_identity;
+transform4x3f *g_real_math_identity_matrix4x3 = &port_zero_transform;
 
 void matrix4x3_from_euler_angles(real a, real b, real c, transform4x3f *)
 {
@@ -31,7 +31,7 @@ int __fastcall matrix4x3_concatenate(transform4x3f const *, transform4x3f const 
 
 static void port_test(void)
 {
-	transform4x3f matrix = port_identity;
+	transform4x3f matrix = port_zero_transform;
 
 	port_effects.flags = k_camera_shake_active_flag;
 	*(real *)&port_effects.shake_strength = 1.0f;

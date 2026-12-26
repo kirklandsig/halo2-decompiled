@@ -41,7 +41,7 @@ public final class Main extends Activity {
         findViewById(R.id.play).setOnClickListener(v -> play());
         findViewById(R.id.resume).setOnClickListener(v -> copy(Uri.parse(preferences.getString("tree", "")), false,
                 preferences.getBoolean("packs", false)));
-        findViewById(R.id.stop).setOnClickListener(v -> copy.stopped = true);
+        findViewById(R.id.stop).setOnClickListener(v -> copy.stopRequested = true);
         findViewById(R.id.delete).setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setMessage(R.string.confirm).setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.delete, (dialog, which) -> delete()).show());
@@ -81,7 +81,7 @@ public final class Main extends Activity {
 
     protected void onStop() {
         if (copy != null)
-            copy.stopped = true;
+            copy.stopRequested = true;
         super.onStop();
     }
 
@@ -209,7 +209,7 @@ public final class Main extends Activity {
             } catch (Copy.NoRoom error) {
                 note = getString(R.string.space, Formatter.formatFileSize(this, error.shortfall));
             } catch (IOException | RuntimeException error) {
-                note = getString(copy.stopped ? R.string.stopped : R.string.failed);
+                note = getString(copy.stopRequested ? R.string.stopped : R.string.failed);
             }
             done(note);
         });

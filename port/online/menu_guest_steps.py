@@ -31,13 +31,13 @@ class GuestSteps:
     def guest_done(self, t, how):
         """The guest is in, or stays out; the next one's turn."""
         guest = self.guest[0]
-        self.guests_in.append((t, guest + 1, how))
+        self.guest_outcomes.append((t, guest + 1, how))
         self.guest = [guest + 1, "next", t, 0]
 
     def guest_fails(self, t, how, words):
         guest = self.guest[0]
         self.note(t, "guest %d: %s: the plan stops at step %d" % (guest + 1, words, self.index + 1))
-        self.guests_in.append((t, guest + 1, how))
+        self.guest_outcomes.append((t, guest + 1, how))
         self.halt()
 
     def guest_starts(self, t, screens, history, settled, make, home):
@@ -46,7 +46,7 @@ class GuestSteps:
         if guest >= count:
             if not make:
                 history.setdefault(self.copy.name, {})[GUESTS_MARK] = t
-                self.note(t, "the guests: %d of %d are in" % (sum(1 for _, _, how in self.guests_in if how == "in"), count))
+                self.note(t, "the guests: %d of %d are in" % (sum(1 for _, _, how in self.guest_outcomes if how == "in"), count))
             self.guest = None
             self.index += 1
         elif home in screens and PROFILE_LIST not in screens and settled:

@@ -28,7 +28,7 @@ static void house_turn_ends(void)
 			continue;
 		house_talk_since(&house_turn.mark[t], talker, &frames_heard, &spoiled);
 		unsigned int heard = frames_heard * PORT_VOICE_FRAME_MILLISECONDS, sure = house_turn.sure[t], maybe = house_turn.maybe[t];
-		bool right = (heard + house_frames_lost * PORT_VOICE_FRAME_MILLISECONDS) * 10 + 2000 >= sure * 9 && heard <= maybe + 400 && spoiled == 0;
+		bool right = (heard + house_loss_allowance * PORT_VOICE_FRAME_MILLISECONDS) * 10 + 2000 >= sure * 9 && heard <= maybe + 400 && spoiled == 0;
 		house_turns_heard++;
 		house_turns_near += sure >= 500;
 		house_turns_far += maybe == 0;

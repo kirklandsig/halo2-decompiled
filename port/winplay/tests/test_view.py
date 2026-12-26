@@ -314,9 +314,9 @@ def revert_answer():
     assert d.watcher == "the watcher" and d.keeper == "the keeper" and len(d.rows) == 2 and \
         "begun again" in d.rows[-1]["what"], d.rows
     v = volume.VolumeAnswer({"point": 0}, 3, -1, 120.0, {"x": 1})
-    v.state, v.visited, v.rows = "carried", [3, 4], []
+    v.state, v.sought, v.rows = "carried", [3, 4], []
     v.restart(60.0)
-    assert v.state == "waiting" and v.visited == [3] and v.index == 3 and v.wait_most == 120.0 and \
+    assert v.state == "waiting" and v.sought == [3] and v.index == 3 and v.wait_most == 120.0 and \
         v.volumes_watched == {"x": 1} and len(v.rows) == 1, vars(v)
     # the watches with --answer-revert; refused without the view answer or with the camera's look
     with Stage() as stage:

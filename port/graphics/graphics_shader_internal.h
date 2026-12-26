@@ -425,8 +425,8 @@ void port_fragment_lods(struct port_fragment *f, uint32_t entry);
 
 /* graphics_shader_texture.c */
 uint32_t port_shader_shadow_passes(struct port_fragment *f, uint32_t depth, int *always);
-void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int cube, uint32_t u, uint32_t v, uint32_t face,
-	uint32_t out[4]);
+void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int texture_kind, uint32_t u, uint32_t v,
+	uint32_t face_or_w, uint32_t out[4]);
 void port_shader_sample_flat(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t v, uint32_t out[4]);
 void port_shader_sample_shadow(struct port_fragment *f, DWORD stage, uint32_t const coord[4], uint32_t over,
 	uint32_t out[4]);

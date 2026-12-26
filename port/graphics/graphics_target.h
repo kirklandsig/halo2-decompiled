@@ -117,7 +117,7 @@ enum port_download_why
 	PORT_DOWNLOAD_SOFTWARE, /* a draw the software path took (its target, its depth buffer) */
 	PORT_DOWNLOAD_SWIZZLED, /* a swizzled target's copy in rows */
 	PORT_DOWNLOAD_TEXTURE,  /* a texture read from a target's memory (the software path's, or the backend's) */
-	PORT_DOWNLOAD_RETIRED,  /* an image parked, or leaving the table, as another target lies over its memory */
+	PORT_DOWNLOAD_RETIRED,  /* an image that gives way to another target over its memory, or goes with its card */
 	PORT_DOWNLOAD_ROOM,     /* the same, the table full: the image unused for longest */
 	PORT_DOWNLOAD_REASONS
 };

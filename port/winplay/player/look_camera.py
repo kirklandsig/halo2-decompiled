@@ -36,7 +36,7 @@ class LookByCamera:
     def begin_camera(self):
         """From the first look test on, at the start and after a set back."""
         self.target = LOOK_ORDER[0]     # the view direction asked for now
-        self.unmoved = 0            # pushes in a row with no clear answer from the view
+        self.unclear_pushes = 0     # pushes in a row with no clear answer from the view
         self.extra = False          # whether this is the look push between two walk tries
         self.leg = 0                # the walks of the spiral so far
 
@@ -131,7 +131,7 @@ class LookByCamera:
         answered = False
         if j and abs(j["swing"]) >= LOOK_ANSWER and j["moved"] < LOOK_STILL and j["turned"] < LOOK_TURN and j["quiet"] and \
                 j["held"]:
-            self.unmoved, self.evidence = 0, True
+            self.unclear_pushes, self.evidence = 0, True
             self.inverted = (j["swing"] > 0) != (p["stick"] > 0)
             row["way"] = "inverted" if self.inverted else "normal"
             if (j["swing"] > 0) == (self.target > 0):
@@ -139,16 +139,16 @@ class LookByCamera:
                 if not answered:
                     row["way"] += ", short of %g degrees: the same push again" % LOOK_REACH
         else:
-            self.unmoved += 1
-            if j and self.view_seen and self.unmoved >= LOOK_THERE_PUSHES and j["quiet"]:
+            self.unclear_pushes += 1
+            if j and self.view_seen and self.unclear_pushes >= LOOK_THERE_PUSHES and j["quiet"]:
                 if j["pitch"] * self.target >= LOOK_THERE:
                     answered, row["way"] = True, "already there"
                 elif not self.evidence and j["pitch"] * self.target <= -LOOK_THERE:
-                    self.inverted, self.unmoved = not self.inverted, 0
+                    self.inverted, self.unclear_pushes = not self.inverted, 0
                     row["way"] = "held the other way: the stick's other way next"
         row["answered"] = answered
         if answered:
-            self.unmoved = 0
+            self.unclear_pushes = 0
             self.answers += 1
             self.target = -self.target
             if self.answers == len(LOOK_ORDER) or self.answers > len(LOOK_ORDER) and self.extra:

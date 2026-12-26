@@ -219,7 +219,7 @@ def without_marks(text):
     return FLAGGED.sub(lambda m: m.group(1) + m.group(2).replace(SQUARE + " ", "").replace(READS_FIELD + " ", ""), text)
 
 
-def last_is_first(lines, inner, outer, first, second, third):
+def first_added_last(lines, inner, outer, first, second, third):
     """Rewrite (first + second) + third as (second + third) + first.
     Move the inner addition next to the outer one so that third is available."""
     a, b = STEP.match(lines[inner]), STEP.match(lines[outer])
@@ -279,7 +279,7 @@ def before(text):
                 for k in (body.line[first], at, i):
                     lines[k] = with_mark(lines[k])
             else:
-                last_is_first(lines, at, i, first, second, third)
+                first_added_last(lines, at, i, first, second, third)
 
     return functions(text, work)
 
@@ -316,7 +316,7 @@ def after(text):
                 continue
             uses = sum(len(re.findall(re.escape(value) + r'(?![-\w$.])', line)) for line in lines if line)
             if uses == 2:
-                last_is_first(lines, at[value], at[name], first, second, third)
+                first_added_last(lines, at[value], at[name], first, second, third)
 
     return functions(text, work)
 

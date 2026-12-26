@@ -36,7 +36,7 @@ static __declspec(noinline) dword port_fill_stack(dword value)
 static void port_test(void)
 {
 	static dword const left[] = { 0, 0xffffffff, 0x3f3f3f3f, 0x42000995 };
-	static vector3f const up = { 0.0f, 1.0f, 0.0f }, forward = { 0.0f, 0.0f, 1.0f };
+	static vector3f const forward = { 0.0f, 1.0f, 0.0f }, up = { 0.0f, 0.0f, 1.0f };
 	static point3f const position = { 0.0f, 0.0f, 0.0f };
 
 	for (int i = 0; i < (int)(sizeof(left) / sizeof(left[0])); i++)
@@ -44,7 +44,7 @@ static void port_test(void)
 		int fog = 0;
 
 		port_fill_stack(left[i]);
-		render_scene_in_rectangle(0, 0, 640, 240, &up, 1.0f, &forward, &position);
+		render_scene_in_rectangle(0, 0, 640, 240, &forward, 1.0f, &up, &position);
 		for (int j = 0; j < (int)sizeof(port_frame.fog_state); j++)
 			fog += port_frame.fog_state[j] != 0;
 		printf("over %08x: fog of its own %d, bytes of it that are not 0: %d; the whole picture cleared %d\n", left[i],

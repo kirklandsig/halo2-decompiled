@@ -7,8 +7,8 @@ from measures.carrying import run_ahead
 from measures.fights import (
     FightForHits, FightForLives, end_own_lives, fire_rounds, points_of_a_strike, strike_for_points)
 from measures.game import (
-    GOING, JUGGERNAUT, KING, OWN_AT, PLAYER_INSIDE, ROUNDS_AT, SCORES, SCORE_SIZE, SLAYER, THINGS, UNIT_PLACE,
-    read_game, trait_of)
+    JUGGERNAUT, KING, OWN_AT, PLAYER_INSIDE, REQUESTED_ROUND_STATE, ROUNDS_AT, SCORES, SCORE_SIZE, SLAYER, THINGS,
+    UNIT_PLACE, read_game, trait_of)
 from measures.layout import (
     HEADER_SIZE, MAP_NAME, OBJECTS, PLAYER_UNIT, PROBE_MOST, UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS)
 from measures.probe import Probe
@@ -360,10 +360,10 @@ def a_kill_that_ends_its_round_is_counted():
                 probe.tick, probe.now = tick, tick / 30.0
                 if tick == ends:
                     game.put(game.ENGINE + SCORES, "<h", point)
-                    game.put(game.ENGINE + GOING, "<i", 2)
+                    game.put(game.ENGINE + REQUESTED_ROUND_STATE, "<i", 2)
                 if tick == (ends or 0) + 180 and ends:         # (the next round, with nobody's death seen)
                     game.put(game.ENGINE + SCORES, "<h", 0)
-                    game.put(game.ENGINE + GOING, "<i", 1)
+                    game.put(game.ENGINE + REQUESTED_ROUND_STATE, "<i", 1)
                 if wait():
                     try:
                         wait = next(steps)

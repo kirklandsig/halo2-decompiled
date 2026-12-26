@@ -79,7 +79,7 @@ struct port_vulkan_texture
 	uint64_t used_at;                    /* the last draw that read it */
 	struct port_vulkan_image *target;    /* a render target's own image, read as it is: the view alone is this
 	                                        entry's (image and layout are the target's) */
-	int depth_colour;                    /* an image that holds the depth buffer's words as color
+	int depth_copy;                      /* an image that holds the depth buffer's words as color
 	                                        bytes or its raw depths, made on the host device (port_vk_depth_colour) */
 	int snapshot;                        /* an image of a render target's format that holds a copy of
 	                                        a target, made on the host device for a draw into that target,

@@ -68,7 +68,7 @@ static void expect_rectangle(long x0, long y0, long x1, long y1, DWORD mask, DWO
 #define LIGHT_STEPS 8
 #define LIGHT_PIXELS 64
 
-static bool light_way(void)
+static bool light_asked_for(void)
 {
 	char const *light = getenv("HALO2_PORT_VULKAN_LIGHT");
 	return light && *light == '1';
@@ -109,7 +109,7 @@ static bool backend_holds_expected(void)
 	unsigned bytes = g_width * g_height * 4;
 	if (port_backend_read_back_buffer(g_read, bytes) != bytes)
 		return false;
-	return light_way() ? nearly_expected() : memcmp(g_read, g_expected, bytes) == 0;
+	return light_asked_for() ? nearly_expected() : memcmp(g_read, g_expected, bytes) == 0;
 }
 
 /* tells the first pixel that differs, under this name */

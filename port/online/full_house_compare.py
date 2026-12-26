@@ -312,8 +312,9 @@ def on_its_way(rows, k, values):
 def passed_by(one, two, place):
     """How near the straight way from one look's place to the next goes."""
     way = [b - a for a, b in zip(one, two)]
-    length = sum(w * w for w in way)
-    part = min(1, max(0, sum((p - a) * w for p, a, w in zip(place, one, way)) / length)) if length else 0
+    length_squared = sum(w * w for w in way)
+    part = sum((p - a) * w for p, a, w in zip(place, one, way)) / length_squared if length_squared else 0
+    part = min(1, max(0, part))
     return math.dist(place, [a + part * w for a, w in zip(one, way)])
 
 
@@ -536,12 +537,12 @@ def meetings_of(path):
         return {int(number): dict(zip(MEETING, map(float, rest))) for number, *rest in (line.split() for line in f)}
 
 
-def came_about(fired, was_hit, on_leader, way):
+def came_about(on_shooter, on_victim, on_leader, way):
     """Whether a meeting counts: both copies heard of it in time, the player
     attacked and used a scope exactly when asked for, and nobody had
     pushed one of the two away or run between them."""
-    return fired and was_hit and fired["shot"] and on_leader["sees"] and 0 <= on_leader["apart"] < APART.get(way, 4) and \
-        fired["scope"] == (way == "scope")
+    return on_shooter and on_victim and on_shooter["shot"] and on_leader["sees"] and 0 <= on_leader["apart"] < APART.get(way, 4) and \
+        on_shooter["scope"] == (way == "scope")
 
 
 def saw_the_same(number, name, seen, leader, on_leader):
@@ -570,22 +571,22 @@ class Fights:
         self.went = self.shown = 0
         self.looks_on = []
 
-    def add(self, fired, was_hit, on_leader, others):
+    def add(self, on_shooter, on_victim, on_leader, others):
         self.meetings += 1
         self.hit += on_leader["hurt"] > 0
         self.killed += on_leader["dead"] > 0
-        self.rounds += fired["rounds"]
+        self.rounds += on_shooter["rounds"]
         self.hurts += on_leader["hurts"]
         for other in others:
-            self.went += fired["rounds"]
-            self.shown += min(other["rounds"], fired["rounds"])
+            self.went += on_shooter["rounds"]
+            self.shown += min(other["rounds"], on_shooter["rounds"])
             if other["shot"]:
-                self.looks_on.append(other["shot"] - fired["shot"])
+                self.looks_on.append(other["shot"] - on_shooter["shot"])
         if on_leader["hurt"]:
-            for times, seen, what in ((self.counts, on_leader, "hurt"), (self.seen, fired, "hurt"), (self.felt, was_hit, "hurt"),
-                                      (self.dies, on_leader, "dead"), (self.falls, fired, "dead")):
+            for times, seen, what in ((self.counts, on_leader, "hurt"), (self.seen, on_shooter, "hurt"), (self.felt, on_victim, "hurt"),
+                                      (self.dies, on_leader, "dead"), (self.falls, on_shooter, "dead")):
                 if seen[what]:
-                    times.append(seen[what] - fired["shot"])
+                    times.append(seen[what] - on_shooter["shot"])
 
     def tell(self, shooter, victim, runs):
         def middle(times):
@@ -629,14 +630,14 @@ def same_hits(exchange, names, far, later="", way="start"):
 
     for number, on_leader in sorted(lists[leader].items()):
         shooter, victim = (next((n for n in names if own[n] >> int(on_leader[who]) & 1), None) for who in ("shooter", "victim"))
-        fired, was_hit = lists.get(shooter, {}).get(number), lists.get(victim, {}).get(number)
-        if not came_about(fired, was_hit, on_leader, way):
+        on_shooter, on_victim = lists.get(shooter, {}).get(number), lists.get(victim, {}).get(number)
+        if not came_about(on_shooter, on_victim, on_leader, way):
             left_out += 1
             continue
-        for name, seen in ((shooter, fired), (victim, was_hit)):
+        for name, seen in ((shooter, on_shooter), (victim, on_victim)):
             good = saw_the_same(number, name, seen, leader, on_leader) and good
         others = [] if way in UNCOUNTED_WAYS else [lists[n][number] for n in names if n not in (shooter, victim) and number in lists[n]]
-        kinds.setdefault((side(shooter, fired["mouse"]), side(victim), on_leader["runs"]), Fights()).add(fired, was_hit, on_leader, others)
+        kinds.setdefault((side(shooter, on_shooter["mouse"]), side(victim), on_leader["runs"]), Fights()).add(on_shooter, on_victim, on_leader, others)
 
     for kind, fights in sorted(kinds.items()):
         fights.tell(*kind)

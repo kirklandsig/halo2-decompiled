@@ -46,7 +46,7 @@ class DeviceWorld:
 
     FRAME = 0.2
 
-    def __init__(self, start, turn=-6.0, pitch=4.0, kind=8, walk=0.06, yaw=0.0, position=1.0, switched_at=None,
+    def __init__(self, start, turn=-6.0, pitch=4.0, kind=8, walk=0.06, yaw=0.0, power_group=1.0, switched_at=None,
                  flag_side=0.0, forward=True, switch_within=None):
         import math
         self.math = math
@@ -65,7 +65,7 @@ class DeviceWorld:
         self.held, self.held_line = 0, None
         self.downs, self.pressed = set(), None      # the buttons held down until an up
         self.group, self.uses = 0.0, 0
-        self.position = position    # the control's position group's value: usable only at 1.0
+        self.power_group = power_group  # the control's power group's value: usable only at 1.0
         self.switched_at = switched_at  # and set to 1.0 at this second (the level's script switches it on)
         self.switch_within = switch_within  # or once the player stands this near its centre, on its front
         self.reads, self.t = 0, 0.0
@@ -122,13 +122,13 @@ class DeviceWorld:
         self.reads += 1
         self.t = round(self.t + self.FRAME, 3)
         if self.switched_at is not None and self.t >= self.switched_at:
-            self.position = 1.0
+            self.power_group = 1.0
         if self.switch_within is not None:
             m = self.math
             dx, dy = self.eye[0] - self.centre[0], self.eye[1] - self.centre[1]
             side = (m.degrees(m.atan2(dy, dx)) - self.front + 180.0) % 360.0 - 180.0
             if m.hypot(dx, dy) <= self.switch_within and abs(side) <= 30.0:
-                self.position = 1.0
+                self.power_group = 1.0
         while self.queue:
             if self.wait > 0:
                 self.wait -= 1
@@ -162,7 +162,7 @@ class DeviceWorld:
             self.eye[0], self.eye[1] = moved
         self.pressed = self.held_line if self.held else None    # the line of the press this read had down
         if self.held:
-            if self.target_taken() and self.kind == 8 and self.position == 1.0:
+            if self.target_taken() and self.kind == 8 and self.power_group == 1.0:
                 self.group = 1.0
                 self.uses += 1
             self.held -= 1
@@ -170,8 +170,8 @@ class DeviceWorld:
                 self._note(self.held_line)
 
     def values(self):
-        # by device_specs()'s roles: point, direction, flag, type, centre, radius, place, forward, device flags, position
-        # group (a handle: group 151 with a salt), power group, control flags, group flags, group
+        # by device_specs()'s roles: point, direction, flag, type, centre, radius, place, forward, device flags, power
+        # group (a handle: group 151 with a salt), position group, control flags, group flags, group
         a = self.math.radians(self.front)
         # (the level's control's forward tilts down: laid flat it is 0.71 long)
         forward = [0.71 * self.math.cos(a), 0.71 * self.math.sin(a), -0.71] if self.forward else None
@@ -181,7 +181,7 @@ class DeviceWorld:
 
 
 DEVICE_COLS = {"point": 0, "direction": 1, "flag": 2, "type": 3, "centre": 4, "radius": 5, "place": 6,
-               "forward": 7, "device flags": 8, "position group": 9, "power group": 10, "control flags": 11,
+               "forward": 7, "device flags": 8, "power group": 9, "position group": 10, "control flags": 11,
                "group flags": 12, "group": 13}
 
 

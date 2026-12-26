@@ -46,7 +46,7 @@ class FollowPad:
         self.followed = None        # whether it said that it follows it
         self.added, self.steps_added, self.by_others = 0, 0, 0  # lines and steps added, and lines somebody else added
         self.rounds, self.later_line = 0, None  # the rounds added; the copy's line at which the second one begins
-        self.made, self.made_lines = 0, {}  # the notes with a line number; a line: (when its newest note was seen, how many)
+        self.notes_seen, self.made_lines = 0, {}  # the notes with a line number; a line: (when its newest note was seen, how many)
         # the step whose note lets the next round go, and whether it is a button's coming up
         last = first_events[-1] if first_events else None
         self.wait = (last[2], last[3] == "up") if last else None
@@ -130,7 +130,7 @@ class FollowPad:
             m = PAD_STEP_RE.match(text)
             if not m:
                 continue
-            self.made += 1
+            self.notes_seen += 1
             line = int(m.group(2))
             self.made_lines[line] = (when, self.made_lines.get(line, (0, 0))[1] + 1)
             if self.wait and line == self.wait[0] and (not self.wait[1] or re.search(r" up( |$)", m.group(3))):
@@ -152,4 +152,4 @@ class FollowPad:
     def where(self):
         """What the report says of the pad."""
         return {"found at run second": self.found_at, "followed": self.followed, "lines added": self.added,
-                "steps added": self.steps_added, "rounds added": self.rounds, "steps made": self.made, "problem": self.problem}
+                "steps added": self.steps_added, "rounds added": self.rounds, "step notes": self.notes_seen, "problem": self.problem}

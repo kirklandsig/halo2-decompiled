@@ -81,7 +81,7 @@ class LyingAbout:
             struct.pack_into("<I", raw, 0, 0xab0000 + kind)
             struct.pack_into("<I", raw, objects.PARENT, held)
             struct.pack_into("<3f", raw, objects.PLACE, *place)
-            struct.pack_into("<f", raw, objects.CHARGE, spent)
+            struct.pack_into("<f", raw, objects.CHARGE_SPENT, spent)
             struct.pack_into("<2h", raw, objects.ROUNDS, spare, loaded)
             self.parts[at] = raw
         self.reads = {watches.POOL: self.POOL, watches.DEFINITIONS: self.TABLE}

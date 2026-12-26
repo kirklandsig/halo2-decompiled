@@ -283,7 +283,7 @@ def explore(probe, done, most):
         probe.pad_line(text)
 
 
-def is_steady(probe, unit):
+def read_in_one_tick(probe, unit):
     """Tries to read the game tick and the unit's state at the same moment.
     On a busy PC the game can advance between the two reads. Returns (tick, Level.carried(unit)),
     using the last pair if the clock changes on every attempt."""

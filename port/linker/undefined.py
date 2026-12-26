@@ -72,7 +72,7 @@ class Grouping:
         self.link, self.index, self.host, self.symbols, self.plain = link, link.index, link.host, link.symbols, link.plain
         self.built = set(link.source_of.values())
         self.status = dict((r["file"], r["status"]) for r in link.results)
-        self.by_address, self.by_library_name = load_functions_csv()
+        self.by_address, self.by_plain_name = load_functions_csv()
         # the built objects' definitions by their qualified name, without parameters
         self.defined_as = collections.defaultdict(set)
         for name in link.symbols.defined_in:
@@ -172,7 +172,7 @@ class Grouping:
             if source and (ROOT / source).exists():
                 return "game-not-compiled", "%s (functions.csv, %s)" % (source, self.status.get(source, "not probed"))
             return "game-no-source", "functions.csv: %s" % (source or "no source")
-        if ident in self.by_library_name and not game_owner(self.by_library_name[ident]):
+        if ident in self.by_plain_name and not game_owner(self.by_plain_name[ident]):
             return "platform", "library function in config/functions.csv"
         return None
 

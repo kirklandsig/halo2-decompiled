@@ -31,7 +31,7 @@ static unsigned device_channels;
 static int kept;
 
 static int (*open_stream)(struct alsa_stream **, const char *, int, int);
-static int (*set_waiting)(struct alsa_stream *, int);
+static int (*set_nonblocking)(struct alsa_stream *, int);
 static int (*set_shape)(struct alsa_stream *, int, int, unsigned, unsigned, int, unsigned);
 static long (*write_frames)(struct alsa_stream *, const void *, unsigned long);
 static int (*recover)(struct alsa_stream *, int, int);
@@ -252,7 +252,7 @@ int sound_alsa_open(void)
     if (!library)
         return -1;
     open_stream = dlsym(library, "snd_pcm_open");
-    set_waiting = dlsym(library, "snd_pcm_nonblock");
+    set_nonblocking = dlsym(library, "snd_pcm_nonblock");
     set_shape = dlsym(library, "snd_pcm_set_params");
     write_frames = dlsym(library, "snd_pcm_writei");
     recover = dlsym(library, "snd_pcm_recover");
@@ -265,11 +265,11 @@ int sound_alsa_open(void)
     stream = NULL;
     /* Opened without waiting, so a busy device fails at once, then
        switched to writes that wait for room. */
-    int usable = open_stream && set_waiting && set_shape && write_frames && recover && drain && close_stream;
+    int usable = open_stream && set_nonblocking && set_shape && write_frames && recover && drain && close_stream;
     if (usable &&
         open_stream(&stream, device ? device : "default", alsa_playback, alsa_no_wait) >= 0 &&
         stream) {
-        int opened = set_waiting(stream, 0) >= 0;
+        int opened = set_nonblocking(stream, 0) >= 0;
         device_channels = sound_output_channels();
         if (opened && !take_shape(device_channels)) {
             opened = device_channels == 6 && take_shape(2);

@@ -223,7 +223,7 @@ class WaySearch:
 
     def summary(self):
         return {"cell": self.cell, "floor": self.floor, "near": self.near, "steps": self.steps, "failed": self.failed,
-                "cells": len(self.visited), "shut": len(self.shut) // 2, "solid": sum(1 for c in self.fails if self.solid(c)),
+                "places": len(self.visited), "shut": len(self.shut) // 2, "solid": sum(1 for c in self.fails if self.solid(c)),
                 "forgiven": self.forgiven, "plans": self.plans, "floors": list(self.floors), "avoided": len(self.avoid),
                 "floors stood on": sorted(set(n[2] for n in self.visited)),
                 "height": [round(self.low, 2), round(self.high, 2)]}

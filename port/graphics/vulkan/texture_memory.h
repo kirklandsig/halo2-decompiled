@@ -34,7 +34,7 @@ static int port_vk_texture_unread(struct port_vulkan_texture const *texture)
    finished */
 static void port_vk_texture_settle(struct port_vulkan_texture const *texture)
 {
-	int k, last = -1;
+	int k, earliest = -1;
 	if (texture->used_at < port_vk_draws_given_last)
 	{
 		port_vk_finished_look();
@@ -45,11 +45,11 @@ static void port_vk_texture_settle(struct port_vulkan_texture const *texture)
 		}
 		for (k = 0; k < PORT_VULKAN_SUBMITS; k++)
 			if (port_vk_pending[k] && port_vk_draws_given[k] > texture->used_at &&
-				(last < 0 || port_vk_numbers[k] < port_vk_numbers[last]))
-				last = k;
-		if (last < 0 || port_vk_wait_number(port_vk_numbers[last]))
+				(earliest < 0 || port_vk_numbers[k] < port_vk_numbers[earliest]))
+				earliest = k;
+		if (earliest < 0 || port_vk_wait_number(port_vk_numbers[earliest]))
 		{
-			port_vk_texture_lets[last < 0 ? PORT_VK_WAITED_NONE : PORT_VK_WAITED_ONE]++;
+			port_vk_texture_lets[earliest < 0 ? PORT_VK_WAITED_NONE : PORT_VK_WAITED_ONE]++;
 			return;
 		}
 	}

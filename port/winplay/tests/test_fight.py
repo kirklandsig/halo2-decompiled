@@ -31,11 +31,12 @@ def level_vitality():
     lost["deaths"][0]["way aim"] = "a weapon"
     assert "way to a weapon place 3" in "\n".join(level_report.vitality_text(lost)), "a death on the way to a weapon"
     d = s["deaths"][0]
-    near = d["last read"]["nearest"]
+    near = d["read near the lowest body"]["nearest"]
     assert near and near[0][0] <= 3.7 and near[0][1] == 0 and abs(near[0][3][0] + 0.5) < 0.01 and \
         abs(near[0][3][1] - 7.2) < 0.01, d
-    assert d["last read"]["others within"][1] == 1 and d["last read"]["team within"][0] == 1, d
-    assert d["last read"]["body"] < 1.0 and d["hits in the last 30 s"] >= 1, d
+    lowest = d["read near the lowest body"]
+    assert lowest["others within"][1] == 1 and lowest["team within"][0] == 1, d
+    assert lowest["body"] < 1.0 and d["hits in the last 30 s"] >= 1, d
     assert not s["retreats"]
     text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
     assert "death at" in text and "enemies within 5, 10, 20: 1, 1, 1" in text and \
@@ -271,7 +272,7 @@ def level_look_pulls():
     seen = types.SimpleNamespace(inverted=False, frame_time=0.03,
                                  _step=lambda pad, now, steps, note: sent.append(steps) or list(range(len(steps))))
     o = {"index": 2, "at": [5.0, 0.0, 1.0], "distance": 5.0, "body": 1.0, "shield": 0.0}
-    shot = types.SimpleNamespace(enemy=o, away=5.0, want=0.0, pulls=True, loaded=True, unarmed=False, reach=False, keep=False)
+    shot = types.SimpleNamespace(enemy=o, away=5.0, want=0.0, pulls=True, may_have_rounds=True, unarmed=False, reach=False, keep=False)
     for quick, least, most in ((True, 0.22, 0.32), (False, 0.38, 0.49)):
         lv.fight = {"note": {}, "fired": {}, "quick": quick}
         del sent[:]
@@ -555,7 +556,7 @@ def level_few_rounds():
     """A weapon of few rounds is fired pull by pull at an enemy in reach, and no trigger stays held once the fight is over."""
     w, lv = in_hands(rounds=((36, 72), (0, 0)), fills=36, shield=0.05, body=0.02, hit=0.25)
     pulled = [r["what"] for r in lv.rows if "(a pull)" in r["what"]]
-    assert w.foe_gone is not None and pulled and not w.downs and not lv.trigger_on, (w.foe_gone, pulled, w.downs)
+    assert w.foe_gone is not None and pulled and not w.downs and not lv.trigger_may_be_on, (w.foe_gone, pulled, w.downs)
     told = lv.summary()["vitality"]["arms"]["told"]
     assert told and told[0][0] == 10 and sum(t[3] for t in told) > 0 and sum(t[4] for t in told) > 0.5, told
     return "%d pulls" % len(pulled)

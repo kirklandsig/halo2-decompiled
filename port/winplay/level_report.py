@@ -95,7 +95,7 @@ def vitality_text(vt):
 
 
 def death_line(d):
-    last, way = d["last read"], d.get("way place")
+    last, way = d["read near the lowest body"], d.get("way place")
     return "    death at %.1f s (game time %s to %s, %s%s): the last read at %.1f s, body %.2f, shield %.2f at %s; %d hits in " \
         "the 30 s before; enemies within 5, 10, 20: %s; nearest: %s%s" % (
             d["run second"], d["game time"][0], d["game time"][1],
@@ -329,7 +329,8 @@ def grid_words(q):
     """What a search's grid came to: its steps, and what they showed."""
     return "%d steps, %d of them failed; %d places stood in (floor%s %s, the unit %.2f below to %.2f above where it began), %d " \
         "steps found shut, %d places taken as solid; forgotten %d %s" % (
-            q["steps"], q["failed"], q["cells"], plural(len(q["floors stood on"])), listed(q["floors stood on"], "%+d"),
+            q["steps"], q["failed"], q["places"],
+            plural(len(q["floors stood on"])), listed(q["floors stood on"], "%+d"),
             -q["height"][0], q["height"][1], q["shut"], q["solid"], q["forgiven"], plural(q["forgiven"], "time"))
 
 

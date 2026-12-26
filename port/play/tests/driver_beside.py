@@ -144,7 +144,7 @@ def beside_a_sample():
     r.scripts = 77, []
     d = r.sample()
     assert r.beside.made == 3 and d.made_line == 3 and d.o["cell"] == 2.0 and r.sampler.chains == "main"
-    assert d.held == ["+1t stick left 0 0"] and d.s["prev_tick"] == 77, d.s
+    assert d.held == ["+1t stick left 0 0"] and d.s["newest_tick"] == 77, d.s
     assert "drive.py loaded\n" in r.log()
 
 

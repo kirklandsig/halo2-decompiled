@@ -83,7 +83,7 @@ class Flying:
     def peeked(self):
         """Whether the unit has been in the sixth level's volume 80 since the save it goes on from, which begins the
         waits before global 27."""
-        return 0 <= (self.s.get("prev_tick") or 0) - self.s.get("peek6", 1 << 30)
+        return 0 <= (self.s.get("newest_tick") or 0) - self.s.get("peek6", 1 << 30)
 
     def fly(self, seconds, tick, pos):
         """One sample of those levels' flights. True while the unit sits in the vehicle."""

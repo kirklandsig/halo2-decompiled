@@ -97,7 +97,7 @@ class Copy:
         self.windows = None       # --windows: (the image, its preferred load address)
         self.base = None          # where the Windows image is mapped in the copy's process
         self.asked_end = False    # --windows: the pad's "end" line has been written
-        self.saved_profiles = None  # the count of named save folders at the start (saved_profiles)
+        self.named_saves = None  # the count of named save folders at the start (named_saves)
         self.profiles_start = None  # each saved profile's name and remembered account (profile_accounts)
         self.state_log = []       # (seconds, the session's owner state) each time it changed (Session)
         self.results_log = []     # (seconds, results text) when the screen opens or the results change
@@ -205,7 +205,7 @@ def describe_accounts(profiles):
     return ", ".join("%s%s" % (n, " (remembers %s)" % a if a else "") for n, a in profiles) or "none"
 
 
-def saved_profiles(root):
+def named_saves(root):
     """Count save folders with a display name file on the copy's u:
     drive. These can hold game variants as well as profiles."""
     return len(glob.glob(os.path.join(root, "u", "*", SAVE_NAME_FILE)))

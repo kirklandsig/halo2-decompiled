@@ -57,7 +57,7 @@ include the headers alike. Each header's comments have the details.
 | | `port_host_player_unread()` | 1 where nobody reads the standard error |
 | | `port_host_player_no_window(why)` | the window could not be opened ([No window to open](linux.md#no-window-to-open)) |
 | `host_waits.h` | `port_host_game_waits(out)` | call from the game's thread. The first call starts counting waits in `SwitchToThread` loops. Each call gives the totals in nanoseconds, by kind of file work, and the processor time spent waiting |
-| `host_faults.h` | `port_sse_fixup_install()`, `port_sse_fixup_moves(places)` | the fix-up in front of whatever handles faults; its counts. Code that sets a SIGSEGV action of its own calls the first again after it |
+| `host_faults.h` | `port_sse_fixup_install()`, `port_sse_fixup_count(places)` | the fix-up in front of whatever handles faults; its counts. Code that sets a SIGSEGV action of its own calls the first again after it |
 | | `port_host_fault_stack()` | Linux: a signal stack for the calling thread. **Host code calls it first in each thread it starts with `pthread_create`** |
 | | `port_host_interrupt()`; `port_host_end_limit(status)` | ends the run as Ctrl+C does; Linux: an end by `exit` that is about to begin gets its 15 seconds |
 | `host_settings.h` | `port_setting(name)`, `port_setting_off(name)`, `port_setting_on(name)`, `port_setting_number(name, usual)` | the value after `settings.c` has read the settings file, or null for an empty or missing value. `_off` tests for `0`, `_on` for `1`. `_number` reads a whole number or returns `usual` |

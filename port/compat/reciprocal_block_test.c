@@ -163,9 +163,9 @@ static int same_unit(const unsigned char *a, const unsigned char *b)
 
 static const struct routine { const char *name; void (*code)(void); int from, reciprocal; } routines[] =
 {
-	{ "the root of four reals in a register", port_rsqrtps_xmm0, 0, 0 },
-	{ "the root of a register's first real", port_rsqrtss_xmm0, 0, 0 },
-	{ "the root of a real in memory", port_rsqrtss_xmm0_from, 1, 0 },
+	{ "the reciprocal root of four reals in a register", port_rsqrtps_xmm0, 0, 0 },
+	{ "the reciprocal root of a register's first real", port_rsqrtss_xmm0, 0, 0 },
+	{ "the reciprocal root of a real in memory", port_rsqrtss_xmm0_from, 1, 0 },
 	{ "the reciprocal of a register's first real, into another register", port_rcpss_xmm1_xmm0, 0, 1 },
 	{ "the reciprocal of a real in memory", port_rcpss_xmm0_from, 1, 1 }
 };

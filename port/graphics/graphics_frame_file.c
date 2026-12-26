@@ -148,8 +148,8 @@ static long long port_frame_interval;    /* nanoseconds between taking frames */
 static int port_frame_threaded;          /* later frames by the writer */
 static int port_frame_notes_only;        /* HALO2_PORT_FRAME_NOTES=1: the notes with no picture */
 static int port_frame_any;               /* the first frame is taken */
-/* The interval starts when we take a frame, before the writer finishes. */
-static struct timespec port_frame_written;
+/* when the last frame was taken: the interval starts there, before the writer finishes */
+static struct timespec port_frame_file_at;
 /* Number of the Vulkan frame whose pixels are still due, or 0 for none.
    port_frame_job already holds its notes. */
 static unsigned long port_frame_awaited;
@@ -345,7 +345,7 @@ enum port_frame_due port_frame_due(void)
 		port_frame_queued.queued)
 		return PORT_FRAME_NOT_DUE;
 	clock_gettime(CLOCK_MONOTONIC, &now);
-	if ((now.tv_sec - port_frame_written.tv_sec) * 1000000000LL + (now.tv_nsec - port_frame_written.tv_nsec) <
+	if ((now.tv_sec - port_frame_file_at.tv_sec) * 1000000000LL + (now.tv_nsec - port_frame_file_at.tv_nsec) <
 		port_frame_interval)
 		return PORT_FRAME_NOT_DUE;
 	if (port_frame_notes_only || !port_frame_threaded || !port_frame_writer_ready())
@@ -371,7 +371,7 @@ static int port_frame_file_queued(struct port_target const *target, size_t bytes
 	}
 	if (!port_raster_copy(target, port_frame_queued.pixels, &port_frame_queued.ticket))
 		return 0;
-	clock_gettime(CLOCK_MONOTONIC, &port_frame_written);
+	clock_gettime(CLOCK_MONOTONIC, &port_frame_file_at);
 	port_frame_queued.queued = 1;
 	port_frame_queued.frame = port_graphics.swaps + 1;
 	port_frame_queued.width = target->width;
@@ -438,7 +438,7 @@ void port_frame_file(struct port_target const *target, enum port_frame_due due, 
 	/* the file's pixels with every queued draw in them */
 	port_raster_wait(PORT_STEP_FRAME);
 	if (!port_frame_number)
-		clock_gettime(CLOCK_MONOTONIC, &port_frame_written);
+		clock_gettime(CLOCK_MONOTONIC, &port_frame_file_at);
 	if (due == PORT_FRAME_FOR_WRITER)
 	{
 		port_frame_file_writer(target, copied, bytes);

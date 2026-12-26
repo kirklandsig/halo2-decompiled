@@ -253,12 +253,13 @@ def check_replaced(link, compile_cmd, out, drv, asm, ms_names):
         t for t in ("llvm-objcopy-%d" % v for v in range(30, 10, -1)) if shutil.which(t)][:1]
     find = link.find_tool
     for tool in tools:
-        for marked in (True, False):
+        for weaken_game in (True, False):
             for order in ((0, 1), (1, 0)):
-                what = "%s, the %s's object first, %s" % (tool, ("game", "port")[order[0]], "marked" if marked else "not marked")
+                what = "%s, the %s's object first, the game's definition %s" % (
+                    tool, ("game", "port")[order[0]], "weakened" if weaken_game else "as it was")
                 with link.replaced(find_tool=lambda wanted: tool if wanted == "objcopy" else find(wanted)):
                     copies, _ = link.rename_objects([ROOT / keys[i] for i in order], [keys[i] for i in order], tables, names,
-                                                    rdir / "objects", 1, weaken if marked else None)
+                                                    rdir / "objects", 1, weaken if weaken_game else None)
                 kind = dict((n, t) for n, t, _ in link.read_symbols(copies[order.index(0)]))[names[name]]
                 image = rdir / "replaced.elf"
                 image.unlink(missing_ok=True)
@@ -268,8 +269,9 @@ def check_replaced(link, compile_cmd, out, drv, asm, ms_names):
                 said = subprocess.run([str(image)], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL).stdout.strip()
                 table = [list(r[:6]) for r in rows]
                 count = link.replaced_in_image(image, table, tables, port_built, unlink)
-                ours = marked or order[0] == 1
-                if kind != ("W" if marked else "T") or said != "port test: replaced %s" % ("101 40" if ours else "2 7") or \
+                ours = weaken_game or order[0] == 1
+                if kind != ("W" if weaken_game else "T") or \
+                        said != "port test: replaced %s" % ("101 40" if ours else "2 7") or \
                         count != ours or table[0][7].startswith("the port's") != ours:
                     return failed("replaced: %s: the game's definition is %s, the program says %r, the count is %d of 1, %s" % (
                         what, kind, said, count, table[0][6:]))

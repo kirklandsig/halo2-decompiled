@@ -17,7 +17,7 @@
 #include <math.h>
 #include <stdio.h>
 
-static unsigned long long test_runs, test_groups;    /* pixels in runs and groups the other way (graphics_raster.c's PORT_TEST_STILL) */
+static unsigned long long test_run_pixels, test_groups;  /* pixels in runs and groups the other way (graphics_raster.c's PORT_TEST_STILL) */
 #define PORT_TEST_STILL(count, pixels) __atomic_add_fetch((count), (pixels), __ATOMIC_RELAXED)
 #include "../../graphics/graphics_raster.c"
 #include "test_random.h"
@@ -189,6 +189,6 @@ int main(int argc, char **argv)
 			sum = test_sum(sum, test_after[1][0][k]);
 	}
 	printf("one_colour: %u scenes, %u draws, %llu pixels written in runs, %llu groups another way, sum %016llx, %llu wrong\n", scenes,
-		scenes * TEST_DRAWS, test_runs, test_groups, sum, wrong);
+		scenes * TEST_DRAWS, test_run_pixels, test_groups, sum, wrong);
 	return wrong != 0;
 }

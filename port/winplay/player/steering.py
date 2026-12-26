@@ -31,11 +31,11 @@ class Steering:
         Reset a held move stick before the next push unless its first step sets that stick."""
         steps, note = self.past_holes(r, steps, note, extra.get("reads"))
         first = self.untrack()
-        if hold != self.trigger_on:
+        if hold != self.trigger_may_be_on:
             first.append(("down", ["right-trigger", "1"]) if hold else ("up", ["right-trigger"]))
         if self.left_on and not (steps and steps[0][0] == "stick" and steps[0][1][0] == "left"):
             first.append(("stick", ["left", "0", "0"]))
-        self.trigger_on, self.left_on = hold, go
+        self.trigger_may_be_on, self.left_on = hold, go
         VolumeAnswer._push(self, view, pad, now, second, r, kind, first + list(steps), note, notes=notes, **extra)
 
     def past_holes(self, r, steps, note, reads):

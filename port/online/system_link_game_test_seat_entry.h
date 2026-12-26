@@ -363,11 +363,11 @@ static real check_eye[3];
 static real check_facing[3];
 static s_seat_marker_test check_nearest;
 static s_seat_marker_test check_open_nearest;
-static real check_speeds;	/* the most that the unit's and the vehicle's speeds were apart */
+static real check_max_relative_speed;	/* the most that the unit's and the vehicle's speeds were apart */
 /* and in this game: */
 static long checks_printed_sat;	/* the tries with a seat that were told of; three are, to compare */
 static long game_refused_tries;	/* the tries with no seat in which the game let the player into none in any frame */
-static long game_offered_tries;	/* and those in which it did in some frame */
+static long game_enterable_tries;	/* and those in which it did in some frame */
 
 /* the try is over: a line on it, and it is counted */
 static void seat_check_end(void)
@@ -380,14 +380,14 @@ static void seat_check_end(void)
 			who, check_try, (unsigned long)check_vehicle, check_sat ? "it got a seat" : "no seat", check_frames, check_offered,
 			check_priority, (unsigned long)check_object, check_seat, check_markers, check_refused, check_enterable, check_differs,
 			check_open, check_eye[0], check_eye[1], check_eye[2], check_facing[0], check_facing[1], check_facing[2], nearest,
-			check_speeds);
+			check_max_relative_speed);
 		if (check_sat)
 			checks_printed_sat++;
 	}
 	if (check_try != NONE && check_frames > 0 && !check_sat)
 	{
 		if (check_enterable)
-			game_offered_tries++;
+			game_enterable_tries++;
 		else
 			game_refused_tries++;
 	}
@@ -397,7 +397,7 @@ static void seat_check_end(void)
 	check_sat = false;
 	check_priority = 0;
 	check_seat = NONE;
-	check_speeds = 0.0f;
+	check_max_relative_speed = 0.0f;
 }
 
 /* a frame of a try. holding: the player holds X at that vehicle, and has no seat;
@@ -468,10 +468,10 @@ static void seat_check_frame(long own, long this_try, bool holding, long vehicle
 	object_root_read_velocities(vehicle, &vehicle_velocity, NULL);
 	real dx = unit_velocity.i - vehicle_velocity.i, dy = unit_velocity.j - vehicle_velocity.j,
 		dz = unit_velocity.k - vehicle_velocity.k;
-	real speeds = (real)sqrt((double)(dx * dx + dy * dy + dz * dz));
-	if (speeds > check_speeds)
-		check_speeds = speeds;
-	if ((markers && !place) || (place && !markers && speeds < 0.05f))
+	real relative_speed = (real)sqrt((double)(dx * dx + dy * dy + dz * dz));
+	if (relative_speed > check_max_relative_speed)
+		check_max_relative_speed = relative_speed;
+	if ((markers && !place) || (place && !markers && relative_speed < 0.05f))
 		check_differs++;
 }
 

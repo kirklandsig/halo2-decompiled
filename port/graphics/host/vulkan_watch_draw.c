@@ -172,7 +172,7 @@ EXPORT void vkCmdDraw(VkCommandBuffer c, uint32_t n, uint32_t in, uint32_t f, ui
 	{
 		if (pass_now->colour >= 0)
 			access_check(image_of_view(framebuffer_now->views[pass_now->colour]), 0x400, 0x100, 1, 0, ~0ull, "a draw");
-		if (pass_now->deep >= 0 && bound.pipeline && bound.pipeline->depth_test)
+		if (pass_now->deep >= 0 && bound.pipeline && bound.pipeline->depth_or_stencil_test)
 			access_check(image_of_view(framebuffer_now->views[pass_now->deep]), 0x300, 0x400, 1, 0, ~0ull,
 				"a draw's depth");
 	}

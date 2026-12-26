@@ -21,7 +21,7 @@ from .scripts import script_bodies
 from .streams import FileLines, say_data_line
 from .watches import watch_file_of
 from .windows_objects import (
-    WINDOWS_BASE, WINDOWS_GLOBAL_FLOOR, WINDOWS_PORT_OBJECTS, WindowsCode, windows_elf_name, windows_map
+    WINDOWS_BASE, WINDOWS_GLOBAL_DEFAULT_SIZE, WINDOWS_PORT_OBJECTS, WindowsCode, windows_elf_name, windows_map
 )
 from .windows_places import (
     WINDOWS_CRASH_RE, WINDOWS_PLACE_RE, WINDOWS_PLACES_FILE_SETTING, WINDOWS_STACK_WORDS_SETTING, WindowsPlaceRequests,
@@ -93,7 +93,7 @@ def missing_kinds(windows, library):
             continue
         if kinds[name] in "DBRGSCV" if name in kinds else \
                 row.mangled.startswith("?") and (MS_DATA_RE.match(row.mangled) or "(" not in row.name):
-            variables.append((row.mangled, max(16, sizes.get(name) or WINDOWS_GLOBAL_FLOOR)))
+            variables.append((row.mangled, max(16, sizes.get(name) or WINDOWS_GLOBAL_DEFAULT_SIZE)))
         else:
             functions.append((row.mangled, row.name, row.group))
     return functions, variables

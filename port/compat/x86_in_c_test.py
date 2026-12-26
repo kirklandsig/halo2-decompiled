@@ -59,7 +59,7 @@ BLOCKS = {
     "pixel32": ("color_between", 0, "first second zero t scale rounding"),
     "checksum": ("checksum", 0, "seed count buffer no_seed done next"),
     "dot9": ("dot_product9", 0, "a b result"),
-    "distance": ("distance_squared", 0, "result a b"),
+    "squared_distance": ("distance_squared", 0, "result a b"),
     "points": ("transform_points", 0, "matrix count done source destination again"),
     "product": ("transform_product", 0, "a b result"),
     "to_matrix": ("rotation_to_matrix", 0, "rotation matrix epsilon big one done sign"),

@@ -281,16 +281,16 @@ class Platform:
                 s["calls"] = 0
             if not self.walk_on_board("call5", SLOPE_HEAD[-1], SLOPE_HEAD, pos, fw, tick, seconds, 0.7):
                 return
-            c = s["called"] = {"tick": tick, "throws": 0, "at": -1000}
+            c = s["called"] = {"tick": tick, "call_tries": 0, "at": -1000}
             self.reset_walk()
             self.log("%.1f s t%d: at the slope's head, %s: %d on the lower floor, grenades %s" % (
                 seconds, tick, self.where(pos), len(self.crew(0.4, 2.5)), s.get("grenades")))
         held = sum(s.get("grenades") or (0, 0))
-        most = min(c["throws"] + 1, 1) if not held else 1 if s.get("call_at") else 2
-        if tick - c["at"] >= 75 and c["throws"] < most and tick - c["tick"] < 400:
+        most = min(c["call_tries"] + 1, 1) if not held else 1 if s.get("call_at") else 2
+        if tick - c["at"] >= 75 and c["call_tries"] < most and tick - c["tick"] < 400:
             if self.look_to(self.on_platform(SLOPE_FOOT), pos, fw, tick):
                 return
-            c["throws"], c["at"] = c["throws"] + 1, tick
+            c["call_tries"], c["at"] = c["call_tries"] + 1, tick
             self.send(["+0 stick left 0 0", "+0 press %s 4t" % ("left-trigger" if held else "right-trigger")])
             self.log("t%d %s down the slope from %s" % (tick, "a grenade" if held else "a shot", self.where(pos)))
         elif tick - c["at"] >= 45:
@@ -357,7 +357,7 @@ class Platform:
             return False
         if since is not None:
             return 0 <= tick - since <= 360
-        called = (s.get("called") or {}).get("throws", 0) > 0
+        called = (s.get("called") or {}).get("call_tries", 0) > 0
         if s.get("roof5") or at[2] >= 2.7 and not called or s.get("due", 1) > 40 or \
                 not any(self.sees(a) for a in self.foes(pos, 9.0)):
             return False

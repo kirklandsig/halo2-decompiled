@@ -337,14 +337,14 @@ static int kill_mode(int step)
 static int pair_mode()
 {
 	const double until = seconds_now() + 3;
-	int made = 0, wrong = 0;
+	int pairs_tried = 0, wrong = 0;
 	while (seconds_now() < until)
 	{
-		wrong += !save_campaign(1000 + made);
-		wrong += !save_profile(1000 + made);
-		made++;
+		wrong += !save_campaign(1000 + pairs_tried);
+		wrong += !save_profile(1000 + pairs_tried);
+		pairs_tried++;
 	}
-	printf("PAIR %d made, %d failed\ndone ok\n", made, wrong);
+	printf("PAIR %d made, %d failed\ndone ok\n", pairs_tried, wrong);
 	return 0;
 }
 

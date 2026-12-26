@@ -67,7 +67,7 @@
    and a count at 1000 moves and each power of ten after ("N moves made
    unaligned so far, at P places": "at 1 place" for one, and "places or
    more" once the list is full); the first 64 places are
-   kept (port_sse_fixup_moves). The text is made and written without the
+   kept (port_sse_fixup_count). The text is made and written without the
    C library's print (a fault can come in the middle of it).
 
    The switch. HALO2_PORT_SSE_FIXUP=0 turns it off (the moves fault as
@@ -396,7 +396,7 @@ PORT_IMPORT size_t __stdcall VirtualQuery(const void *address, void *information
 struct port_sse_region
 {
 	uintptr_t base;
-	uintptr_t region_base;
+	uintptr_t allocation_start;
 	unsigned long allocation_protection;
 	size_t size;
 	unsigned long state;
@@ -725,7 +725,7 @@ static void port_sse_made(uint32_t at, const struct port_sse_move *move, uint32_
 	}
 }
 
-unsigned long PORT_HOST_CALL port_sse_fixup_moves(unsigned long *places)
+unsigned long PORT_HOST_CALL port_sse_fixup_count(unsigned long *places)
 {
 	if (places)
 		*places = __atomic_load_n(&port_sse_places_kept, __ATOMIC_RELAXED);

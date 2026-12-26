@@ -658,9 +658,10 @@ def demo_sound_queue(log, dry, quiet):
     checks.append(("PASS" if p.returncode == 0 and s.get("HALO2_PORT_SOUND_OUTPUT") == "auto" and
                    queue_ok and "HALO2_PORT_SOUND_WAV" in dry_taken(p) and
                    "HALO2_PORT_SOUND_OUTPUT" not in dry_taken(p) else "FAIL", "demo",
-                   "demo.py --sound: the host's auto output with a queue of %s ms (the most the tree's sound takes, "
-                   "up to %d %s the device's own clock), the wave file's switch taken out (it would take the sound's "
-                   "place)" % (default, most_default, "with" if clock else "without")))
+                   "demo.py --sound: the host's auto output with %s, the wave file's switch taken out (it would take "
+                   "the sound's place)" % ("the output's own queue of %s ms" % (tree_whole or "?") if tree_whole is not None else
+                                           "a queue of %s ms (the most the tree's sound takes, up to %d %s the device's own clock)" %
+                                           (default, most_default, "with" if clock else "without"))))
     p = run(dry + ["--sound", "alsa", "--sound-queue", "500", "--", "--press", "a-button@60/1"], log, env=quiet)
     s = dry_settings(p)
     command = next((line for line in p.stdout.splitlines() if line.startswith("  command: ")), "")
@@ -675,7 +676,7 @@ def demo_sound_queue(log, dry, quiet):
                    s.get("HALO2_PORT_SOUND_QUEUE_MS") == "300" else "FAIL", "demo",
                    "demo.py --sound pulse: the environment's HALO2_PORT_SOUND_QUEUE_MS kept when --sound-queue "
                    "is not given"))
-    refused = []
+    not_refused = []
     for extra, why in ((["--sound", "--sound-queue", str(limits[0] - 1 if limits else 0)], "below the least"),
                        (["--sound", "--sound-queue", str(limits[1] + 1 if limits else 99999)], "above the most"),
                        (["--sound", "--sound-queue", "lots"], "not a number"),
@@ -683,10 +684,10 @@ def demo_sound_queue(log, dry, quiet):
                        (["--sound", "speakers"], "an output the sound does not have")):
         p = run(dry + extra, log, env=quiet)
         if p.returncode != 2 or p.stdout:
-            refused.append(why)
-    checks.append(("PASS" if not refused else "FAIL", "demo",
+            not_refused.append(why)
+    checks.append(("PASS" if not not_refused else "FAIL", "demo",
                    "demo.py refuses a sound queue below or above the tree's limits or not a number, a queue for a silent "
-                   "run and an unknown output%s" % (": not refused: " + ", ".join(refused) if refused else "")))
+                   "run and an unknown output%s" % (": not refused: " + ", ".join(not_refused) if not_refused else "")))
     p = run(dry + ["--sound", "--sound-queue", str(limits[1] if limits else 2000)], log,
             env=dict(quiet, HALO2_PORT_SOUND_QUEUE_MS="1"))
     checks.append(("PASS" if p.returncode == 0 and dry_settings(p).get("HALO2_PORT_SOUND_QUEUE_MS") ==

@@ -103,8 +103,8 @@ void port_evdev_remember(int port, const struct port_evdev_identity *who)
 		port_evdev_last[port].who = *who;
 }
 
-/* The port the gamepad last had when that is free, else the lowest free one;
-   called with the lock. A pad with a number of its own that is in another socket
+/* The port the gamepad last had when that is free, else the lowest free one, or
+   the one lent to the keyboard, else -1; called with the lock. A pad with a number of its own that is in another socket
    now is looked for by the number alone, after the ports whose last pad was in
    this one */
 int port_evdev_claim(const struct port_evdev_identity *who)

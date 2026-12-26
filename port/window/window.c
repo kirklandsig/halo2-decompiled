@@ -5,7 +5,8 @@
    The graphics device hands each presented frame to port_window_present (window.h). The
    first one opens the window through the system's backend (window_backend.h):
    window_library.c on Linux, window_system.c on Windows. With no library or no display
-   one line of the log says so, and the run goes on without a window.
+   one line of the log says so. The run then goes on without a window, or ends where nobody
+   reads the log (port_host_player_no_window).
 
    Threads. The presenting thread takes the events at frames and before the game's
    reads on that thread. A read on another thread uses the events taken so far.
@@ -321,8 +322,8 @@ void port_window_end(void)
 }
 
 /* Handles the player's request to close the window. It ends the run unless window_room.c
-   asks it to wait while the game leaves a campaign level to save it or leaves a session
-   to tell the other machines (docs/closing.md, "Closed in a campaign level"). */
+   asks it to wait while the game leaves a solo campaign level to save it or leaves a
+   session to tell the other machines (docs/closing.md, "Closed in a campaign level"). */
 void port_window_on_close(void)
 {
 	if (!port_window_close_waits(port_window_clock()))
@@ -410,7 +411,8 @@ static void port_window_limit_scale(unsigned width, unsigned height)
 }
 
 /* The window's first size: the first frame's size times the scale. With auto that is the
-   largest one whose window fits the display's free room (1 when the room is not known) */
+   largest scale, up to PORT_WINDOW_SCALE_MOST, whose window fits the display's free room
+   (1 when none fits or the room is not known) */
 void port_window_first_size(unsigned free_width, unsigned free_height, unsigned *width, unsigned *height)
 {
 	unsigned frame_width = port_window.opening_width, frame_height = port_window.opening_height;

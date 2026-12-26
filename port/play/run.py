@@ -152,7 +152,7 @@ class Plan:
                 "link_args": args.link_arg, "online_loopback": self.loopback, "steps": len(self.steps),
                 "cache": args.cache, "saves_from": args.saves_from, "xbe": bool(args.xbe),
                 "difficulty": args.difficulty or "normal", "difficulty_asked": args.difficulty,
-                "difficulty_opens": self.opens_on, "sample": args.sample, "film_ended": self.film}
+                "difficulty_opens": self.opens_on, "sample": args.sample, "film_taps_added": self.film}
         if self.drive:
             told["drive"] = {"opts": self.drive["opts"], "held": len(self.drive["held_lines"]),
                              "replaced": self.drive["replaced"]}

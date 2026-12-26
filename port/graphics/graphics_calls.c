@@ -599,20 +599,20 @@ void WINAPI port_game_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFOR
 struct port_call_texture
 {
 	DWORD stage;
-	struct D3DBaseTexture *texture;
+	struct D3DBaseTexture *texture_or_palette;
 };
 
 static void port_run_texture(void const *at)
 {
 	struct port_call_texture const *call = at;
-	port_graphics.textures[call->stage] = port_piece_copy(PORT_PIECE_TEXTURE + call->stage, call->texture);
-	port_looked_textures[call->stage] = call->texture;
+	port_graphics.textures[call->stage] = port_piece_copy(PORT_PIECE_TEXTURE + call->stage, call->texture_or_palette);
+	port_looked_textures[call->stage] = call->texture_or_palette;
 }
 
 static void port_run_palette(void const *at)
 {
 	struct port_call_texture const *call = at;
-	port_graphics.palettes[call->stage] = port_piece_copy(PORT_PIECE_PALETTE + call->stage, call->texture);
+	port_graphics.palettes[call->stage] = port_piece_copy(PORT_PIECE_PALETTE + call->stage, call->texture_or_palette);
 }
 
 /* 1 where the change is queued or the stage already has this texture or palette. Where the game has
@@ -636,7 +636,7 @@ static int port_game_stage(unsigned first, DWORD stage, void *header, void (*run
 	}
 	room = port_second_call(run, sizeof(*room));
 	room->stage = stage;
-	room->texture = header;
+	room->texture_or_palette = header;
 	port_looked_of[first + stage] = header;
 	return 1;
 }

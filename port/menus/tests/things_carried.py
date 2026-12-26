@@ -12,8 +12,8 @@ from measures.carrying import (
     bring_home, drop_flag, may_take, outlast_round, send_home)
 from measures.game import (
     ARMED, ASSAULT, BASES, BOUNDS_APART, CARRIERS, CHARGE_AT, CLOCK, CTF, FLAG_AWAY, FLAG_SECONDS, FLAG_STATE,
-    GOALS_AT, GOAL_BOUNDS, GOING, NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, PLANTED, SCORES, SCORE_SIZE, THINGS,
-    THING_SIZE, UNIT_CAMOUFLAGE, UNIT_PLACE)
+    GOALS_AT, GOAL_BOUNDS, NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, PLANTED, REQUESTED_ROUND_STATE, SCORES, SCORE_SIZE,
+    THINGS, THING_SIZE, UNIT_CAMOUFLAGE, UNIT_PLACE)
 from measures.layout import HEADER_SIZE, MAP_GLOBALS, OBJECTS, SCENARIO, UNIT_WEAPONS
 from measures.markers import (
     DRAWS_FOR, DRAWS_MOST, MARKS, MARK_HEIGHT, STACK_READ, marker_due, stack_ends, watch_markers)
@@ -227,7 +227,7 @@ class MadeUpField:
                 self.over = tick
             self.game.put(self.game.ENGINE + CLOCK, "<h", left // 30)
         put, at = self.game.put, self.game.ENGINE
-        put(at + GOING, "<i", 1 if self.over is None else 2)
+        put(at + REQUESTED_ROUND_STATE, "<i", 1 if self.over is None else 2)
         put(at + THINGS, "<I", len(self.things))
         for n, (side, (place, who)) in enumerate(sorted(self.things.items())):
             put(at + THINGS + 4 + n * THING_SIZE, "<ih2xii", 0x100 + side, side, 0, -1 if who is None else who)
@@ -320,7 +320,7 @@ def a_bomb_is_armed_and_let_fall_by_its_settings():
 
 
 @check
-def a_bomb_that_lies_about_goes_home_by_the_other_sides_touch():
+def a_bomb_that_lies_about_ignores_the_other_sides_touch():
     """{game returns N} for a bomb: the other side's player comes to it, but it waits for its time even when setting
     0x5c calls for it to go home at once."""
     for touch, does, wants in ((0, 0, []), (1, 0, ["a touch of the other side"])):

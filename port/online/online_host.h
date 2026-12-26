@@ -333,7 +333,7 @@ struct port_net_lag
 {
 	unsigned int read;         /* datagrams taken from the host */
 	unsigned int dropped;      /* of them dropped */
-	unsigned int overtaken;    /* datagrams that overtook an earlier one of their socket */
+	unsigned int overtaking;   /* datagrams that overtook an earlier one of their socket */
 };
 void PORT_NET_CALL port_net_lag_counts(struct port_net_lag *counts);
 
@@ -460,7 +460,7 @@ struct port_voice_heard
 	unsigned int lost;         /* numbers skipped between two frames */
 	unsigned int out_of_order; /* frames whose number is not above the highest so far */
 	unsigned int first;        /* the first number of the run */
-	unsigned int last;         /* and the highest number heard in the run */
+	unsigned int highest_number;  /* and the highest number heard in the run */
 	unsigned int port;         /* the sender's controller port, from the last frame */
 	unsigned int behind;       /* the most numbers a frame out of order came below the highest so far */
 	unsigned int late;         /* the most milliseconds a frame out of order came after the highest so far */

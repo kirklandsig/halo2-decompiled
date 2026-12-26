@@ -48,10 +48,10 @@ static int failure_count;
 unsigned long calls_failed, allocations_most, allocations_live, allocations_made, submissions_made;
 double megabytes_live, megabytes_most;
 long seen_buffers;
-unsigned long codes_compiled, codes_found, code_bytes_given, code_bytes_asked;
+unsigned long codes_compiled, codes_found, code_bytes_given, code_requests;
 VkPhysicalDevice open_card, last_card;
 pthread_t drawing_thread;
-int has_drawn;
+int has_submitted;
 enum { REPORTS_MOST = 256 };
 static struct { char text[200]; unsigned long count; } reports[REPORTS_MOST];
 static int report_count;
@@ -79,7 +79,7 @@ void write_log(void)
 		report_count, submissions_made, allocations_most, megabytes_most, allocations_made, calls_failed);
 	if (getenv("WATCH_CODE"))
 		fprintf(f, "CODE compiled %lu, found %lu, bytes given %lu, asked for %lu times\n", codes_compiled, codes_found,
-			code_bytes_given, code_bytes_asked);
+			code_bytes_given, code_requests);
 	if (option_no_draw)
 		fprintf(f, "DRIVER made %lu pipelines, %.1f ms each, %.1f the longest\n", driver_pipelines,
 			driver_pipelines ? driver_time / (double)driver_pipelines : 0.0, driver_longest);

@@ -92,7 +92,7 @@ public class Test {
 
         first.run(source, "one", () -> 1000000, (total, left) -> {
             if (left < 800000)
-                first.stopped = true;
+                first.stopRequested = true;
         });
     }
 
@@ -295,14 +295,14 @@ public class Test {
         Bridge.load();
         assert Bridge.start("/game/🎮", "/saves") == 0;
         Bridge.pad(2, pad.snapshot());
-        assert !Bridge.ended() && !Bridge.preparing();
+        assert !Bridge.stoppingOrEnded() && !Bridge.preparing();
         assert !Bridge.film(true) && Bridge.preparing();
         assert Bridge.film(true) && !Bridge.preparing();
         assert Bridge.rumble(2) == 65535;
         Bridge.pad(2, null);
         assert Bridge.rumble(2) == 0;
         assert Bridge.pause() == 0 && Bridge.resume() == 0;
-        assert Bridge.stop() == 0 && Bridge.ended() && Bridge.result() == 2;
+        assert Bridge.stop() == 0 && Bridge.stoppingOrEnded() && Bridge.result() == 2;
         String log = Report.tail(new String(Bridge.last(), java.nio.charset.StandardCharsets.UTF_8), 2);
         assert log.contains("fixed place 0x1+2");
         assert log.contains("low map (hex start+bytes) 123+abc 1000000+2000000(free list - test)") && log.contains("ended with status 2");

@@ -206,7 +206,7 @@ static bool board_presses(unsigned int asks)
 	return asks % 900 >= 100 && asks % 900 < 700;
 }
 
-static long board_turned;	/* offers to turn a vehicle over while this copy's players try, counted at most once in two seconds */
+static long board_flip_offers;	/* offers to turn a vehicle over while this copy's players try, counted at most once in two seconds */
 
 /* a player beside a vehicle on its roof turns it over: any side will do, it
    is offered to who stands near it */
@@ -219,7 +219,7 @@ static void board_turns_over(long player, unsigned int asks, s_pad_state *pad)
 	if (board_offers(player) == _interaction_flip_vehicle && asks % 900 >= 100 && now - counted > 2000)
 	{
 		counted = now;
-		board_turned++;
+		board_flip_offers++;
 	}
 }
 
@@ -765,14 +765,14 @@ static void board_ends(const char *directory)
 			board_roofs[2], board_roofs[3], board_roofs[4]);
 		check(board_roofs[1] > 0 && board_roofs[1] * 3 >= board_roofs[0] * 2, "a player turns a vehicle over, two times of three at least");
 	}
-	printf("%sthis copy's players asked %ld times to turn a vehicle over\n", who, board_turned);
+	printf("%sthis copy's players asked %ld times to turn a vehicle over\n", who, board_flip_offers);
 	board_tries = board_seated = board_boarded = board_taken = board_thrown = board_note_count = 0;
 	memset(board_between, 0, sizeof(board_between));
 	memset(board_moving, 0, sizeof(board_moving));
 	memset(board_roofs, 0, sizeof(board_roofs));
 	memset(board_roof, 0, sizeof(board_roof));
 	board_speeds[0] = board_speeds[1] = 0.0f;
-	board_turned = 0;
+	board_flip_offers = 0;
 	memset(&board_plan, 0, sizeof(board_plan));
 	board_known = false;
 }

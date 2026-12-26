@@ -93,8 +93,8 @@ static void wave_close(void)
 const struct sound_sink sound_wave_sink = {wave_write, wave_close};
 
 /* The file recorded last, and for how many speakers. A device made again goes
-   on with it when both are the same. An open that fails leaves the two, and
-   BYTES with them, for the device after it. */
+   on with it when both are the same. Where the file cannot be opened, the
+   two and BYTES stay for the device after it. */
 static char last_path[1024];
 static unsigned last_channels;
 

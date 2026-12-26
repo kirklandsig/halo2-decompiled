@@ -126,7 +126,7 @@ struct object
 	/* modules, pipelines, sets */
 	uint32_t bindings;
 	uint64_t words;   /* a module's, hashed */
-	int depth_test;
+	int depth_or_stencil_test;
 	struct slot slots[8];
 	uint64_t pool;
 	/* Indices 0 to 10 count descriptors by type. Index 11 counts sets.
@@ -211,17 +211,17 @@ extern unsigned long driver_pipelines;   /* the calls to the driver's pipeline c
 extern double driver_time, driver_longest;
 /* WATCH_CODE: the pipelines compiled and those whose code was there; the bytes
    the first device was given, and how often they were asked for */
-extern unsigned long codes_compiled, codes_found, code_bytes_given, code_bytes_asked;
+extern unsigned long codes_compiled, codes_found, code_bytes_given, code_requests;
 
 extern pthread_t drawing_thread;   /* the thread of the last submission */
-extern int has_drawn;              /* there was one */
+extern int has_submitted;          /* there was one */
 /* the devices opened so far, without those that no queue was asked of; the submissions of the one open now */
 extern int devices_opened;
 extern long device_submits;
 /* WATCH_LOST: the device open now is lost; WATCH_GONE: the openings still to refuse */
 extern int device_is_lost, openings_to_refuse;
 extern double first_loss_at;   /* when the first was, in milliseconds */
-/* WATCH_HANG: the device open now finishes nothing any more, and since when, in milliseconds */
+/* WATCH_HANG: the device open now finishes nothing any more (for good, or for WATCH_HANG_MS), and since when, in milliseconds */
 extern int device_hangs;
 extern double device_hangs_from;
 /* a wait for it ended without an answer: the thread that draws is to make nothing more on it */

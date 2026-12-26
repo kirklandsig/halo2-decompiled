@@ -20,7 +20,7 @@ final class Copy {
 
     private final File game, old, incoming, ready, parts, packs, oldPacks;
     private final byte[] buffer = new byte[256 * 1024];
-    volatile boolean stopped;
+    volatile boolean stopRequested;
 
     Copy(File parent) {
         game = new File(parent, "game");
@@ -83,7 +83,7 @@ final class Copy {
     }
 
     private void checkStop() throws InterruptedIOException {
-        if (stopped)
+        if (stopRequested)
             throw new InterruptedIOException();
     }
 

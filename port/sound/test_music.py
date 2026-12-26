@@ -150,13 +150,13 @@ def music_cases(bench):
                   MUSIC_STAND_IN_REFUSE="1"),
              Case("another rate", music_file(blocks, rate=32000), b"", said=NOT_READ),
              Case("another kind", music_file(blocks, kind=0x162), b"", said=NOT_READ),
-             Case("blocks spread over packets", music_file(blocks, span=4), b"", said=NOT_READ),
+             Case("a header that spreads a block over four packets", music_file(blocks, span=4), b"", said=NOT_READ),
              Case("a header cut short", whole[:200], b"", said=NOT_READ),
              # The callback supplies at most 7,000 bytes. read_plain treats the short read as the end
              # and fills the entire 65,536-byte request with silence.
              Case("no container: silence", bytes(range(256)) * 300, bytes(65536))]
     if bench.system == "windows":
-        cases.append(Case("a piece opens on another thread while the game waits", whole, sound, opened,
+        cases.append(Case("the decoder made ready on another thread while the game waits", whole, sound, opened,
                           MUSIC_TEST_OTHER_THREAD="1"))
     if bench.system == "linux":
         cases += [Case(f"samples of kind {kind}", whole, sound, opened, MUSIC_STAND_IN_KIND=kind) for kind in ("1", "3", "6")]

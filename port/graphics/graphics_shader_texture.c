@@ -654,10 +654,10 @@ static uint32_t port_shader_volume_level(struct port_fragment *f, DWORD stage, u
    the whole part names (the last at most) and, with the linear mip
    filter, a part left over and a level after it, on that level too, the
    two weighed by the part. The second level is behind a branch, so a
-   read of one level does none of it. The four parts. cube: 1 a cube map's
-   face, 2 a volume at u, v and face, its third coordinate. */
-void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int cube, uint32_t u, uint32_t v, uint32_t face,
-	uint32_t out[4])
+   read of one level does none of it. The four parts. texture_kind: 1 a
+   cube map's face, 2 a volume at u, v and face_or_w, its third coordinate. */
+void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int texture_kind, uint32_t u, uint32_t v,
+	uint32_t face_or_w, uint32_t out[4])
 {
 	struct port_spirv *s = &f->s;
 	int at = PORT_U_TEXEL + 3 * (int)stage, c;
@@ -670,8 +670,8 @@ void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int cube, uint
 	uint32_t lod = same == (PORT_FIXED_SET | PORT_FIXED_ONE_LEVEL) &&
 		(!filters || filters == (PORT_FIXED_MAG_LINEAR | PORT_FIXED_MIN_LINEAR)) ? zero : f->lods[stage];
 	int fours = (f->key->fixed[stage] & PORT_FIXED_FOURS) != 0;
-	uint32_t image = port_unary(s, OP_IMAGE_OF, (fours ? f->four_image_types : f->image_types)[cube != 0],
-		port_load(s, (fours ? f->four_sampled_types : f->sampled_types)[cube != 0], f->samplers[stage]));
+	uint32_t image = port_unary(s, OP_IMAGE_OF, (fours ? f->four_image_types : f->image_types)[texture_kind != 0],
+		port_load(s, (fours ? f->four_sampled_types : f->sampled_types)[texture_kind != 0], f->samplers[stage]));
 	uint32_t last = port_uniform(f, PORT_U_LOD + 2 * (int)stage, 3);
 	uint32_t mip_linear = port_relation(s, OP_FGREATER, port_uniform(f, PORT_U_LOD + 2 * (int)stage + 1, 3), half);
 	uint32_t minified = port_relation(s, OP_FGREATER, lod, zero);
@@ -688,23 +688,22 @@ void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int cube, uint
 	uint32_t first_block, second_block;   /* where each level's read ends (port_shader_level) */
 	part = port_select(s, port_binary_bool(s, OP_AND, port_binary_bool(s, OP_AND, minified, mip_linear),
 		port_relation(s, OP_FLESS, number, last)), part, zero);
-	if (cube == 1)
-		layer = port_to_whole(s, face);
+	if (texture_kind == 1)
+		layer = port_to_whole(s, face_or_w);
 	PORT_OP(s, &s->code, OP_BRANCH, here);
 	PORT_OP(s, &s->code, OP_LABEL, here);
 	first_block = here;
-	texel = cube == 2 ? port_shader_volume_level(f, stage, image, level, u, v, face, linear) :
-		port_shader_level(f, stage, cube, image, layer, level, u, v, linear, &first_block);
+	texel = texture_kind == 2 ? port_shader_volume_level(f, stage, image, level, u, v, face_or_w, linear) :
+		port_shader_level(f, stage, texture_kind, image, layer, level, u, v, linear, &first_block);
 	weighs = port_relation(s, OP_FGREATER, part, zero);
 	PORT_OP(s, &s->code, OP_MERGE, joined, 0);
 	PORT_OP(s, &s->code, OP_BRANCH_IF, weighs, blend, joined);
 	PORT_OP(s, &s->code, OP_LABEL, blend);
 	second_block = blend;
-	next = cube == 2 ? port_shader_volume_level(f, stage, image,
-		port_binary_int(s, OP_IADD, level, port_const_index(s, 1)), u, v, face, linear) :
-		port_shader_level(f, stage, cube, image, layer, port_binary_int(s, OP_IADD, level, port_const_index(s, 1)), u,
-			v, linear,
-			&second_block);
+	next = texture_kind == 2 ? port_shader_volume_level(f, stage, image,
+		port_binary_int(s, OP_IADD, level, port_const_index(s, 1)), u, v, face_or_w, linear) :
+		port_shader_level(f, stage, texture_kind, image, layer,
+			port_binary_int(s, OP_IADD, level, port_const_index(s, 1)), u, v, linear, &second_block);
 	weighed = port_shader_mix(s, texel, next, part);
 	PORT_OP(s, &s->code, OP_BRANCH, joined);
 	PORT_OP(s, &s->code, OP_LABEL, joined);

@@ -183,7 +183,7 @@ enum { PAIR, BLOCKS, WORDS };
    against the rule: 1 right, 0 wrong. NUMBER chooses the pair and the place,
    IS_SIGNED has a bit for each part that is signed: 8 blue, 4 green, 2 red, 1
    alpha */
-static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD is_signed, int kind)
+static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_parts, int kind)
 {
 	/* the pair's low byte (its blue, the first part) and its high one (its
 	   green, the second) */
@@ -214,14 +214,14 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD is_signed,
 		else
 			((WORD *)locked.pBits)[i] = (WORD)(high << 8 | low);
 	D3DTexture_UnlockRect(texture, 0);
-	double const a = part_of(low, (is_signed & 8) != 0), b = part_of(high, (is_signed & 4) != 0);
+	double const a = part_of(low, (signed_parts & 8) != 0), b = part_of(high, (signed_parts & 4) != 0);
 
 	/* the two stages */
 	D3DDevice_SetTexture(0, texture);
 	D3DDevice_SetTexture(stage, colors[stage - 1]);
 	for (DWORD i = 0; i < 4; i++)
 		sampler_states(i, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
-	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, is_signed << 28);
+	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, signed_parts << 28);
 	push_numbers(stage, m);
 	use_pixel_program(1u << stage, 0, 0, stage);
 
@@ -251,7 +251,7 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD is_signed,
 	DWORD const wanted = color_texel(stage, wrapped(s + m[0] * a + m[2] * b), wrapped(t + m[1] * a + m[3] * b));
 	if (((pixel ^ wanted) & 0xffffff) != 0)
 		printf("rule %lu: stage %lu, texture %d, signed %lx: %08lx, not %08lx\n", (unsigned long)number,
-			(unsigned long)stage, kind, (unsigned long)is_signed, (unsigned long)pixel, (unsigned long)wanted);
+			(unsigned long)stage, kind, (unsigned long)signed_parts, (unsigned long)pixel, (unsigned long)wanted);
 	return ((pixel ^ wanted) & 0xffffff) == 0;
 }
 
@@ -405,18 +405,18 @@ static void read_noise(D3DTexture *const textures[KINDS])
 {
 	float const m[4] = { 0.11f, -0.07f, 0.05f, 0.13f };
 	for (int k = 0; k < KINDS; k++)
-		for (DWORD is_signed = 0; is_signed < 16; is_signed++)
+		for (DWORD signed_parts = 0; signed_parts < 16; signed_parts++)
 			for (int shown = 0; shown < 2; shown++)
 			{
-				DWORD const filter = (is_signed ^ k) & 1 ? D3DTEXF_LINEAR : D3DTEXF_POINT;
+				DWORD const filter = (signed_parts ^ k) & 1 ? D3DTEXF_LINEAR : D3DTEXF_POINT;
 				D3DDevice_SetTexture(0, textures[k]);
 				D3DDevice_SetTexture(1, shown ? colors[0] : NULL);
 				sampler_states(0, filter, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
 				sampler_states(1, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
-				D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, is_signed << 28);
+				D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, signed_parts << 28);
 				push_numbers(1, m);
 				use_pixel_program(shown ? 2 : 0, 0, 0, shown);
-				plain_quad(is_signed * 40.0f, (k * 2 + shown) * 40.0f, 37.0f,
+				plain_quad(signed_parts * 40.0f, (k * 2 + shown) * 40.0f, 37.0f,
 					k < KINDS_IN_ROWS ? (float)SIDE : 1.0f);
 			}
 	D3DDevice_SetTexture(0, NULL);
@@ -572,12 +572,12 @@ static void reads_by_rule(void)
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
 	D3DDevice_SetRenderTarget(g_back, g_depth);
 	D3DDevice_SetViewport(&g_view);
-	for (DWORD is_signed = 0; is_signed < 16; is_signed++)
+	for (DWORD signed_parts = 0; signed_parts < 16; signed_parts++)
 		for (DWORD stage = 1; stage < 4; stage++)
 		{
-			right[stage - 1] += by_rule(g_back, is_signed, stage, is_signed, PAIR);
-			others[0] += by_rule(g_back, is_signed, stage, is_signed, BLOCKS);
-			others[1] += by_rule(g_back, is_signed, stage, is_signed, WORDS);
+			right[stage - 1] += by_rule(g_back, signed_parts, stage, signed_parts, PAIR);
+			others[0] += by_rule(g_back, signed_parts, stage, signed_parts, BLOCKS);
+			others[1] += by_rule(g_back, signed_parts, stage, signed_parts, WORDS);
 		}
 	D3DDevice_Swap(0);
 	D3DResource_Release(g_back);

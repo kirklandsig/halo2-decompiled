@@ -131,10 +131,10 @@ class ProfileSteps:
     def after_profile(self, t, screens):
         """What follows A on an item of the list."""
         dialog = any(n in screens for n in PROFILE_DIALOGS)
-        signed_in = any(PROFILE_TASK in shown for when, shown in self.copy.screen_log if when >= self.profile[2])
+        sign_in_tried = any(PROFILE_TASK in shown for when, shown in self.copy.screen_log if when >= self.profile[2])
         if PROFILE_NAME in screens:
             self.answer_profile_name(t, screens)
-        elif dialog and signed_in:
+        elif dialog and sign_in_tried:
             self.after_signin_at_once(t, screens)
         elif dialog:
             # asked before the list's leaving is read as a profile taken: a dialog is neither outcome
@@ -143,13 +143,13 @@ class ProfileSteps:
         elif PROFILE_LIST not in screens:
             self.note(t, "the list of profiles: no name screen, the list gone: a saved profile of the drive, taken as it "
                       "is" + (" and signed in at once with the account it remembers (the online task screen came after A)"
-                              if signed_in else ""))
-            self.saved_profile_taken(t, signed_in, "--profile new asked for a new profile (a drive seeded without u/ has "
+                              if sign_in_tried else ""))
+            self.saved_profile_taken(t, sign_in_tried, "--profile new asked for a new profile (a drive seeded without u/ has "
                                      "none saved)")
 
-    def saved_profile_taken(self, t, signed_in, not_new):
+    def saved_profile_taken(self, t, sign_in_tried, not_new):
         """The step's end, unless it was to take a new profile."""
-        self.profile_taken, self.profile_signed_in, self.profile = ("kept", t), signed_in, None
+        self.profile_taken, self.profile_sign_in_tried, self.profile = ("kept", t), sign_in_tried, None
         if self.profile_want == "new":
             self.give_up(t, not_new)
         else:
@@ -167,7 +167,7 @@ class ProfileSteps:
             self.note(t, "the list of profiles: the name screen follows: a new profile")
             self.press(t, "start-button", 2, "step %d, the name the game offers: done" % (self.index + 1))
             self.profile = ["named", screens, t, 1]
-        elif self.profile_moved or not self.copy.saved_profiles:
+        elif self.profile_moved or not self.copy.named_saves:
             self.give_up(t, "the list of profiles: the name screen follows, so the focus was on \"create new profile\" (%s), "
                          "where --profile kept asked for a saved one, no name taken" % (
                              "again, after the move down" if self.profile_moved else "the drive has no saved profile"))

@@ -28,8 +28,8 @@ WAYS, LEADS, DWELL = joined("WAYS"), joined("LEADS"), joined("DWELL")
 DOORS, COVER, SHELTER = joined("DOORS"), joined("COVER"), joined("SHELTER")
 ARMS, ARMS_UNDER, RUN_DRY, NO_FLOOR = joined("ARMS"), joined("ARMS_UNDER"), gathered("RUN_DRY"), gathered("NO_FLOOR")
 NEAR, HIGH, ONLY, ARMOURED, AMBUSH = (joined(name) for name in ("NEAR", "HIGH", "ONLY", "ARMOURED", "AMBUSH"))
-DASH, RUSH, RUSH_DRY, NO_BACK, NO_SHOTS = joined("DASH"), joined("RUSH"), gathered("RUSH_DRY"), gathered("NO_BACK"), \
-        gathered("NO_SHOTS")
+DASH, RUSH, RUSH_DRY, NO_BACK = joined("DASH"), joined("RUSH"), gathered("RUSH_DRY"), gathered("NO_BACK")
+NO_PASSING_SHOTS = gathered("NO_PASSING_SHOTS")
 TURNED_BACK, EDGES, NO_PEN, FIGHT_FOR = gathered("TURNED_BACK"), gathered("EDGES"), gathered("NO_PEN"), \
         gathered("FIGHT_FOR")
 NO_HOP = gathered("NO_HOP")

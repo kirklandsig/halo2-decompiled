@@ -137,7 +137,7 @@ static void port_net_lag_take(int s, unsigned int now)
 		for (item = item->next; item && item->s != s; item = item->next)
 			;
 		if (item)
-			port_net_lag_seen.overtaken++;
+			port_net_lag_seen.overtaking++;
 	}
 }
 

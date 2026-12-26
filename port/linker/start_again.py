@@ -127,7 +127,7 @@ def start_early(link):
     link.start_key = start_key(args.asked, args.defaults, link.compile_cmd)
     link.early = early_start(args, link.out, link.start_key) if not args.relink else None
     if link.early is not None:
-        link.started = True
+        link.start_attempted = True
         SAID_MOST[0] = 0            # its player has no use for the link's steps
     else:
         (link.out / START_RECORD).unlink(missing_ok=True)

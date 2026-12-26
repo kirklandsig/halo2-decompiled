@@ -129,7 +129,7 @@ int PORT_HOST_CALL port_sse_fixup_install(void)
 	return 0;
 }
 
-unsigned long PORT_HOST_CALL port_sse_fixup_moves(unsigned long *places)
+unsigned long PORT_HOST_CALL port_sse_fixup_count(unsigned long *places)
 {
 	if (places)
 		*places = 0;

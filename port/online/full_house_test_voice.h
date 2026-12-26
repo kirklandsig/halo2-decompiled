@@ -72,7 +72,7 @@ static s_house_turn house_turn;
 static bool house_turn_known;	/* house_turn is the turn under way */
 static bool house_turn_on;	/* and this copy judges it */
 static long house_turns_heard;		/* turns of others judged */
-static unsigned int house_frames_lost;	/* a network that loses datagrams (--loss) may take so many frames of a turn */
+static unsigned int house_loss_allowance;	/* so many frames of a turn may be lost (--loss: datagrams get lost) */
 static long house_turns_near;		/* of the turns judged those with the talker surely in reach for half a second and more, */
 static long house_turns_far;		/* with the talker never in reach, */
 static long house_turns_radio;		/* and with a talker of the own team heard by radio alone, never near */
@@ -194,7 +194,7 @@ static unsigned int house_talk_in_turns(unsigned int begin, long machines)
 		spoiled_in_all += spoiled;
 		if (frames_heard < least)
 			least = frames_heard;
-		if ((frames_heard + house_frames_lost) * 10 > (unsigned int)whole * 9)
+		if ((frames_heard + house_loss_allowance) * 10 > (unsigned int)whole * 9)
 			heard++;
 		else
 			printf("%svoice: player %ld alone: %u frames came of %d\n", who, house_talkers[k], frames_heard, whole);

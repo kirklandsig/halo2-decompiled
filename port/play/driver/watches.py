@@ -201,7 +201,7 @@ ACTORS_WATCHED = 32
 # what the actors know of (the pool g_prop_references; s_prop_node_view in include/slot_handler.h): its records, how
 # many of them may be in use, the size of one, and in it the object, how well the actor sees that, and the next one the
 # actor knows of (sights in enemies.py)
-KNOWN, KNOWN_USED, KNOWN_SIZE = "g_prop_references->0x44", "g_prop_references->0x38", 0x3c
+KNOWN, KNOWN_HIGH_WATER, KNOWN_SIZE = "g_prop_references->0x44", "g_prop_references->0x38", 0x3c
 KNOWN_FIELDS = "<32xI3xB4xI"
 
 
@@ -251,4 +251,4 @@ WATCHES = ([UNIT_INDEX, PLACE, FACING, UNIT + "0x30:float3", VOLUMES,
            + [w for n in DEVICES_WATCHED for w in device_specs(n)]
            + [w for pad in OTHER_PADS for w in other_specs(pad)]
            + [TEAM] + [w for i in range(ACTORS_WATCHED) for w in actor_specs(i)]
-           + [KNOWN, KNOWN_USED] + [first_known(i) for i in range(ACTORS_WATCHED)])
+           + [KNOWN, KNOWN_HIGH_WATER] + [first_known(i) for i in range(ACTORS_WATCHED)])

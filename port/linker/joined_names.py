@@ -266,8 +266,8 @@ def check_joined(link, image):
         link.not_joined.extend("%s is not at %s+0x%x in %s (%s)" % (name, record, at, image.name, where)
                                for name, record, at, where in off)
     link.tell("joined", *("  WRONG: " + words for words in link.not_joined))
-    link.record.update(joined=[[r.ident, r.record, r.at] for r in joined], joined_new=[r.ident for r in link.joined if r.state],
-                       apart_fails=join_refused(link))
+    link.record.update(joined=[[r.ident, r.record, r.at] for r in joined],
+                       joined_to_review=[r.ident for r in link.joined if r.state], apart_fails=join_refused(link))
     if join_refused(link):
         count = len(inside_failing(link.joined)) + len(link.not_joined)
         link.tell("apart", "failed: %d name%s inside a record not joined to it (the lines above; inside.tsv); link.py exits with "

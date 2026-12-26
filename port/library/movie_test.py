@@ -518,9 +518,9 @@ def run_cases(cases, check, play, films, drive, mac):
                                -PACKET - 0.001, WAIT)
         at = [float(p["at"]) for p in said["pictures"]]
         up = [b - a - PERIOD for a, b in zip(at, at[1:])]
-        long = [(i + 1, round(d, 2)) for i, d in enumerate(up) if abs(d) > WAIT]
-        if len(said["pictures"]) != count or long != stays:
-            problems.append("%d pictures; up longer or shorter than the others: %s" % (len(said["pictures"]), long))
+        uneven = [(i + 1, round(d, 2)) for i, d in enumerate(up) if abs(d) > WAIT]
+        if len(said["pictures"]) != count or uneven != stays:
+            problems.append("%d pictures; up longer or shorter than the others: %s" % (len(said["pictures"]), uneven))
         return problems
     cases.judged("a sound that is heard 0.25 s after the device took it: each picture comes when its sound is heard",
                  heard_later(play(plain, "behind=250", "samples=1"), [(2, 0.25)], [(1, 0.25)]))

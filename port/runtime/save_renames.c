@@ -117,14 +117,14 @@ static void port_save_give_back(struct port_save_pair *pair)
 /* Records a new save as a possible replacement for an old one during a rename. */
 void port_save_pair_begin(const char *folder)
 {
-	static unsigned int oldest;
+	static unsigned int next_to_replace;
 	int i;
 	for (i = 0; i < PORT_SAVE_PAIRS && *port_save_pairs[i].next; i++)
 		;
 	if (i == PORT_SAVE_PAIRS)
 	{
 		/* All slots are in use. Restore any old name before reusing a slot. */
-		i = (int)(oldest++ % PORT_SAVE_PAIRS);
+		i = (int)(next_to_replace++ % PORT_SAVE_PAIRS);
 		port_save_give_back(&port_save_pairs[i]);
 	}
 	snprintf(port_save_pairs[i].next, sizeof(port_save_pairs[i].next), "%s", folder);

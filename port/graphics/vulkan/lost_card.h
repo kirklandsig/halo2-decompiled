@@ -159,7 +159,7 @@ static void port_vk_release_commands(void)
 	port_vk_commands = NULL;
 	port_vk_current = 0;
 	port_vk_recording = port_vk_ahead_recording = 0;
-	port_vk_in_flight = 0;
+	port_vk_given_since_flush = 0;
 	memset(port_vk_pending, 0, sizeof(port_vk_pending));
 	port_vk_finished = port_vk_submitted;
 	port_vk_draws_given_last = port_vk_draw_now;

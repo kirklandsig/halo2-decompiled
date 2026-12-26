@@ -5,8 +5,8 @@ import math
 import struct
 
 from measures.game import (
-    CLOCK, GOING, GUEST, MODE_AT, PLAYER_DIED, PLAYER_LIVES, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_WAIT, ROUND_BEGAN,
-    ROUND_NUMBER, ROUND_STATE, SCORES, SCORE_SIZE, SHARED, STATE_AT)
+    CLOCK, GUEST, MODE_AT, PLAYER_DIED, PLAYER_LIVES, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_WAIT, REQUESTED_ROUND_STATE,
+    ROUND_BEGAN, ROUND_NUMBER, ROUND_STATE, SCORES, SCORE_SIZE, SHARED, STATE_AT)
 from measures.gamepad import FIRE, RUMBLE_AT
 from measures.layout import (
     AXES, CONTROL, CONTROL_ANGLES, CONTROL_FIRST, CONTROL_LEVELS, CONTROL_SIZE, ENGINE, GAMEPAD_PREFERENCES,
@@ -234,7 +234,7 @@ class PlayedGame(object):
             self.run(1)         # (a second in which the round has its number and still the start of the one before)
         self.put(self.ENGINE + ROUND_BEGAN, "<i", self.tick)
         self.number, self.began, self.waits = number, self.tick, {}
-        self.put(self.ENGINE + GOING, "<i", 1)
+        self.put(self.ENGINE + REQUESTED_ROUND_STATE, "<i", 1)
         self.put(self.ENGINE + ROUND_STATE, "<h", 1)
         for i in range(self.players):
             self.lives[i] = self.does[0x10] or -1
@@ -266,7 +266,7 @@ class PlayedGame(object):
             if self.tick % 3 == 0:
                 self.rules.look(self, self.tick)
 
-    def dies(self, i, own=False, score=None):
+    def dies(self, i, own=False, scorer=None):
         self.put(self.player(i) + PLAYER_UNIT, "<i", -1)
         if not self.guest:
             self.put(self.player(i) + PLAYER_DIED, "<i", self.tick - self.began)
@@ -280,12 +280,12 @@ class PlayedGame(object):
         self.run(0.2)
         if own:
             self.rules.suicide(i, self.tick)
-        if score is not None:
-            self.put(self.ENGINE + SCORES + score * SCORE_SIZE, "<h", 1)
+        if scorer is not None:
+            self.put(self.ENGINE + SCORES + scorer * SCORE_SIZE, "<h", 1)
 
     def over(self, last=True):
         if not self.guest:
-            self.put(self.ENGINE + GOING, "<i", 2)
+            self.put(self.ENGINE + REQUESTED_ROUND_STATE, "<i", 2)
         self.put(self.ENGINE + ROUND_STATE, "<h", 2)
         self.put(self.OPTIONS + FINISH_FLAG, "<B", last)
         self.run(0.2)

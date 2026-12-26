@@ -722,7 +722,7 @@ static int port_tail_allocated(void)
 }
 
 /* whether the range overlaps a place already in use by a view */
-static int port_twin_stands_in(uintptr_t from, uintptr_t to)
+static int port_twin_overlaps(uintptr_t from, uintptr_t to)
 {
 	int i;
 	for (i = PORT_PLACE_FIRST_VIEW; i < PORT_PLACES; i++)
@@ -769,7 +769,7 @@ int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 	first_place = port_twin_place(a - lead, size);
 	second_place = second ? port_twin_place(b - lead, size) : -1;
 	/* a place the block itself has already is no fault */
-	ours = port_twin_stands_in(a - lead, a + length) || (second && port_twin_stands_in(b - lead, b + length));
+	ours = port_twin_overlaps(a - lead, a + length) || (second && port_twin_overlaps(b - lead, b + length));
 	if (first_place == PORT_PLACE_FIRST_VIEW && port_tail &&
 		(a < port_reserved_start + port_reserved_length || port_tail_allocated()))
 	{

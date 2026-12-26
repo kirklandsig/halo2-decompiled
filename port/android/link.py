@@ -64,7 +64,7 @@ def check(compiler, path, bundled=None):
     imports = symbols(nm, path, "--undefined-only")
     # Only the game image may leave these hooks unresolved, and only as weak imports.
     hooks = {"port_host_end_limit", "port_link_signal_end", "port_link_thread_main",
-             "port_link_time_ready", "port_settings_place", "port_sse_fixup_moves"}
+             "port_link_time_ready", "port_settings_place", "port_sse_fixup_count"}
     optional = {name for name, kind in imports.items()
                 if path.name == "image.elf" and kind == "w" and name in hooks}
     required = sorted(set(imports) - optional)

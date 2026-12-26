@@ -39,7 +39,8 @@ def time_per_frame():
                 {"seconds": "29.50", "frames presented": "139"}, {"seconds": "40.00", "frames presented": "150"}]
     ft = frame_time.frame_time(samples, progress, 10.0, 29.5)
     assert ft["frames"] == 39 and ft["samples"] == 40 and abs(ft["ms per frame"] - 500.0) < 0.1, ft
-    assert ft["in every sample"] == ["main_loop_run_frame", "render_draw_game_views"], ft["in every sample"]
+    nearly_always = ft["in 95% of the samples or more"]
+    assert nearly_always == ["main_loop_run_frame", "render_draw_game_views"], nearly_always
     calls = dict((t["name"], (t["share"], t["ms per frame"])) for t in ft["game call into the port"])
     assert calls["c_text_widget::v4+0x1a8 -> port_vk_flush"] == (50.0, 250.0), calls
     assert calls["geometry_part_draw_triangles+0x2cd -> _D3DDevice_DrawIndexedVertices@12"] == (25.0, 125.0), calls

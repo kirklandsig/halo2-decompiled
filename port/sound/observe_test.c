@@ -82,7 +82,7 @@ void __wrap_free(void *address)
     __real_free(address);
 }
 
-int test_device_count(void) { return sound_device.references; }
+int test_device_references(void) { return sound_device.references; }
 
 int test_buffer_count(void)
 {

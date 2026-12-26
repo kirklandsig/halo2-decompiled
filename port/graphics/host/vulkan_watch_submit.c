@@ -126,7 +126,7 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 	check_driver_data("vkQueueSubmit");
 	FAIL_IF_ASKED(vkQueueSubmit);
 	drawing_thread = pthread_self();
-	has_drawn = 1;
+	has_submitted = 1;
 	if (n && ++device_submits == submission_asked("WATCH_LOST"))
 		device_lose();
 	FAIL_IF_LOST();

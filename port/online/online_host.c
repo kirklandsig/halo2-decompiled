@@ -70,7 +70,7 @@ void PORT_NET_CALL port_net_set_last(int reason, int detail)
    once a second for as long as it runs, so what was said is kept, and is said
    again only when it is something else: another set of ports, or another
    reason. One try can be refused two ports of a set, which is one thing. */
-static unsigned long port_net_bind_failures;
+static unsigned long port_net_bind_report_count;
 static struct
 {
 	int said;
@@ -79,7 +79,10 @@ static struct
 	int detail;
 } port_net_refused;
 
-unsigned long PORT_NET_CALL port_net_bind_reports(void) { return __atomic_load_n(&port_net_bind_failures, __ATOMIC_RELAXED); }
+unsigned long PORT_NET_CALL port_net_bind_reports(void)
+{
+	return __atomic_load_n(&port_net_bind_report_count, __ATOMIC_RELAXED);
+}
 
 void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_net_address *address)
 {
@@ -92,7 +95,7 @@ void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_ne
 	port_net_refused.port = host_port;
 	port_net_refused.set = port_net_base;
 	port_net_refused.detail = detail;
-	__atomic_fetch_add(&port_net_bind_failures, 1, __ATOMIC_RELAXED);
+	__atomic_fetch_add(&port_net_bind_report_count, 1, __ATOMIC_RELAXED);
 	port_net_host_error_text(detail, text, (int)sizeof(text));
 	fprintf(stderr, "port online: ERROR: cannot bind the game's port %u (the host's port %u): %s. ", game_port, host_port, text);
 	if (port_net_base_error)

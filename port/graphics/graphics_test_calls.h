@@ -101,7 +101,7 @@ void __cdecl port_program_code_counts(unsigned long counts[6]);
 void __cdecl port_program_four_counts(unsigned long *runs, unsigned long *lanes);
 /* the four-lane runs' scalar steps planned for all four lanes at
    once (operations 1 to 4 and some powers and logarithms) and lane by lane */
-void __cdecl port_program_wide_counts(unsigned long *wide, unsigned long *lanes);
+void __cdecl port_program_wide_counts(unsigned long *wide, unsigned long *lane_steps);
 /* of a draw's vertices through indices, those taken from the
    draw's own earlier run of the same index; with the vertex plan's check,
    those also run again and compared, and those that differed */

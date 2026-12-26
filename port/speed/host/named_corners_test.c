@@ -24,7 +24,7 @@
 
    Argument 1: how many draws; 2: a fault put in on purpose, which must be told:
    1 the places read before the step, 2 a triangle's corners turned round, 3 the
-   rectangle a pixel in.
+   rectangle a pixel narrower on its left and right.
 
    Prints "named_corners: <draws> draws, <given> given, <cut> of them with a
    cut triangle, <triangles> triangles, <past> past a side, <refused> refused,

@@ -59,7 +59,7 @@ extern "C" void __cdecl port_link_signal_end(void) __asm__("port_link_signal_end
 extern "C" void __cdecl port_link_thread_main(void) __asm__("port_link_thread_main") __attribute__((weak));
 /* the runtime's count of the misaligned moves it made for the game (host_faults.h).
    The line about it goes out by write: the game's headers have no standard error */
-extern "C" unsigned long __cdecl port_link_fixup_moves(unsigned long *places) __asm__("port_sse_fixup_moves")
+extern "C" unsigned long __cdecl port_link_fixup_count(unsigned long *places) __asm__("port_sse_fixup_count")
 	__attribute__((weak));
 extern "C" int __cdecl write(int fd, const void *data, unsigned long size);
 
@@ -112,11 +112,11 @@ static void __cdecl port_link_end(int status, void *data)
 	(void)data;
 	look_at_maps(1);
 #ifdef __ELF__
-	if (port_link_fixup_moves)
+	if (port_link_fixup_count)
 	{
 		/* port/link.py puts these counts into its note of the run */
 		char line[128], *at = line;
-		unsigned long places = 0, moves = port_link_fixup_moves(&places);
+		unsigned long places = 0, moves = port_link_fixup_count(&places);
 		port_link_put(&at, "port link: sse fix-up: ");
 		port_link_put_number(&at, moves);
 		port_link_put(&at, " moves made unaligned in the run, at ");

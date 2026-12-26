@@ -278,7 +278,7 @@ void port_pipe_ranges_of(struct port_pipe_draw *d)
 		port_pipe_swizzle_ranges(d);
 	else if (t->bits)
 		port_pipe_write_of(d, t->bits, t->pitch, t->width, t->height, t->format ^ (t->swizzled ? 0x80000000u : 0),
-			q->kind == PORT_QUEUED_DRAW ? PORT_RANGE_TARGET : PORT_RANGE_CLEARED, t->swizzled != 0);
+			q->kind == PORT_QUEUED_DRAW ? PORT_RANGE_TARGET : PORT_RANGE_CLEAR_OR_COPY, t->swizzled != 0);
 	if (q->pixel_on)
 	{
 		struct port_pixel_state const *p = &q->pixel;
@@ -317,13 +317,13 @@ static int port_pipe_banded(struct port_pipe_range const *read, struct port_pipe
 
 /* Do both writes assign the same bytes to the same band?
    The start and pitch must match. That suffices for two linear writes
-   or when either range is PORT_RANGE_CLEARED. Otherwise the kind,
+   or when either range is PORT_RANGE_CLEAR_OR_COPY. Otherwise the kind,
    dimensions and format must match too. */
 static int port_pipe_alike(struct port_pipe_range const *a, struct port_pipe_range const *b)
 {
 	if (a->from != b->from || a->pitch != b->pitch)
 		return 0;
-	if (a->kind == PORT_RANGE_CLEARED || b->kind == PORT_RANGE_CLEARED || (!a->swizzled && !b->swizzled))
+	if (a->kind == PORT_RANGE_CLEAR_OR_COPY || b->kind == PORT_RANGE_CLEAR_OR_COPY || (!a->swizzled && !b->swizzled))
 		return 1;
 	return a->kind == b->kind && a->width == b->width && a->height == b->height && a->format == b->format;
 }

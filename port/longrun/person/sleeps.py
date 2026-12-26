@@ -11,7 +11,7 @@ class Sleeps:
         yield from self.wait(3)
         yield from self.sleep("main menu")
         yield from self.to_level(kept)
-        yield from self.until(lambda: self.shows(screens.CAMPAIGN_WAIT), 20)
+        yield from self.until(lambda: self.shows(screens.CAMPAIGN_LOADING), 20)
         yield from self.wait(2)
         yield from self.sleep("loading screen", loading=True)
         yield from self.in_level()

@@ -81,7 +81,7 @@ class Careful(Player):
 
     def to_level(self, kept):
         """The campaign begun, or gone on with when an earlier start left it."""
-        yield from self.main_row(0, screens.CAMPAIGN_MENU)
+        yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
         if kept.place:
             where, tick = kept.place
             # Kept stores a map key across runs. Progress compares the letters assigned in this run.
@@ -94,7 +94,7 @@ class Careful(Player):
     def chosen_level(self, row):
         """The level on ROW of the campaign's list, on the easiest difficulty. The profile is given every level for that."""
         self.game.memory.poke(self.game.memory.at(SLOTS) + PROFILE_LEVELS, struct.pack("<4i", *LAST_LEVELS))
-        yield from self.main_row(0, screens.CAMPAIGN_MENU)
+        yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
         yield from self.choose(0, screens.LEVELS, seconds=20)
         yield from self.wait(1)
         yield from self.row(row)

@@ -45,7 +45,7 @@ struct test_memory
 };
 static struct test_memory test_memories[TEST_WAITING];
 static DWORD test_other[2][TEST_WORDS];
-static unsigned long long test_wrong, test_written, test_halves, test_counted;
+static unsigned long long test_wrong, test_words_changed, test_halves, test_counted;
 static int test_count_too;      /* "count": the draws' counts are compared as well */
 static int test_whole;          /* "whole": a form the setting does not reach */
 static int test_value = 1;      /* the setting's value: 2 with "columns" */
@@ -62,7 +62,7 @@ static void test_compare(struct test_memory const *m)
 			unsigned from = half && k / TEST_WIDTH % 2 ? k - TEST_WIDTH : k;
 			if (half && test_value == 2)
 				from -= from & 1;
-			test_written += m->half[part][k] != m->before[part][k];
+			test_words_changed += m->half[part][k] != m->before[part][k];
 			bad += m->half[part][k] != m->whole[part][from];
 		}
 	if (bad && test_wrong++ < 5)
@@ -158,7 +158,7 @@ int main(int argc, char **argv)
 	}
 	if (test_count_too && !test_counted)
 		test_wrong++;
-	printf("half_rows: %u draws, %llu with every second row, %llu pixels written, %llu wrong\n", d, test_halves, test_written,
+	printf("half_rows: %u draws, %llu with every second row, %llu words changed, %llu wrong\n", d, test_halves, test_words_changed,
 		test_wrong);
 	return test_wrong != 0;
 }

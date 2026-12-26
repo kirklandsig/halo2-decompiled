@@ -489,7 +489,7 @@ static void keys_with_twins(HANDLE script_pad, unsigned long mirrored, int &read
 	/* a frame every 10 ms; after each, one read of the gamepad script's
 	   port and one of the window's, as the game reads every port in a pass */
 	int differing = 0, held_reads = 0, quiet = 0;
-	unsigned int digital_seen = 0, analog_seen = 0, ends_seen = 0, together = 0;
+	unsigned int digital_seen = 0, analog_seen = 0, directions_seen = 0, together = 0;
 	while (reads < 600)
 	{
 		XINPUT_STATE pad, keys;
@@ -519,7 +519,7 @@ static void keys_with_twins(HANDLE script_pad, unsigned long mirrored, int &read
 			held_reads++;
 		digital_seen |= signature & 0xffu;
 		analog_seen |= (signature >> 8) & 0xffu;
-		ends_seen |= (signature >> 16) & 0xffu;
+		directions_seen |= (signature >> 16) & 0xffu;
 		/* two things at once: both triggers; A with the left stick up */
 		if ((signature & 0xc000u) == 0xc000u)
 			together |= 1;
@@ -537,7 +537,7 @@ static void keys_with_twins(HANDLE script_pad, unsigned long mirrored, int &read
 		"the key script's keys through the default map", differing == 0 && held_reads >= 60);
 	TEST_CHECK("keys", "the keys reached each of the pad's eight digital buttons", digital_seen == 0xffu);
 	TEST_CHECK("keys", "and each of its eight analog buttons, at 255", analog_seen == 0xffu);
-	TEST_CHECK("keys", "and both ends of each stick axis", ends_seen == 0xffu);
+	TEST_CHECK("keys", "and both ends of each stick axis", directions_seen == 0xffu);
 	TEST_CHECK("keys", "and two at once: both triggers, and A with the left stick up", together == 3);
 }
 

@@ -40,7 +40,7 @@ int PORT_HOST_CALL port_sse_fixup_install(void);
    of distinct instruction addresses in *places, up to 64. Repeated
    executions count towards the total. Thread-safe. Both counts are
    zero on ARM Linux. */
-unsigned long PORT_HOST_CALL port_sse_fixup_moves(unsigned long *places);
+unsigned long PORT_HOST_CALL port_sse_fixup_count(unsigned long *places);
 
 /* On Linux, give the calling thread an alternate signal stack so the
    fault handler can run even when the thread exhausts its own stack.

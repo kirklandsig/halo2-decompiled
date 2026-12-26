@@ -251,8 +251,8 @@ unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const 
 		break;
 	case D3DPT_QUADLIST:
 		/* a quad's four corners in order: two triangles over its first
-		   corner's diagonal (the quads in fullscreen_passes.cpp are
-		   rectangles given corner after corner) */
+		   corner's diagonal (submit_quad_vertices, render_queue.cpp, gives
+		   the water's quad so, corner after corner) */
 		for (i = 0; i + 3 < count && made + 1 < room; i += 4)
 		{
 			port_assemble_one(&out[made++], &vertices[i], &vertices[i + 1], &vertices[i + 2]);

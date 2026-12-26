@@ -181,9 +181,9 @@ int run_part(const char *name, char *text, size_t size, unsigned long *status, i
 	start.flags = START_USES_HANDLES;
 	start.output = (void *)_get_osfhandle(ends[1]);
 	start.errors = errors >= 0 ? (void *)_get_osfhandle(errors) : NULL;
-	SetHandleInformation(start.output, HANDLE_INHERITED, HANDLE_INHERITED);
+	SetHandleInformation(start.output, HANDLE_INHERITABLE, HANDLE_INHERITABLE);
 	if (start.errors)
-		SetHandleInformation(start.errors, HANDLE_INHERITED, HANDLE_INHERITED);
+		SetHandleInformation(start.errors, HANDLE_INHERITABLE, HANDLE_INHERITABLE);
 	if (CreateProcessW(program, line, NULL, NULL, 1, strcmp(name, "break-self") ? 0 : NO_WINDOW, NULL, NULL, &start, &process))
 	{
 		answer = 1;

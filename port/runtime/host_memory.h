@@ -98,8 +98,8 @@ int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length
      (render_target_create_temporary and render_target_create_permanent,
      render_targets.cpp: PAGE_READWRITE | PAGE_WRITECOMBINE);
    - a map gets a block of physical memory (physical_memory_malloc_low,
-     map_tags_and_load_progress.cpp and physical_memory_stages.h: the
-     protection its caller names);
+     map_tags_and_load_progress.cpp, and physical_memory_malloc_fixed,
+     physical_memory_stages.h: the protection its caller names);
    - the game state gets its memory (game_state_lifecycle.cpp,
      game_state_module_callbacks.cpp: PAGE_READWRITE, for its last 0x40000
      bytes PAGE_READWRITE | PAGE_WRITECOMBINE);

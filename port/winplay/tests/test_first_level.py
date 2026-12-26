@@ -12,7 +12,7 @@ from winplay.tests.worlds import DEVICE_COLS, DeviceWorld, FollowWorld, VOLUME_C
 
 
 class DeviceWatcher:
-    """The run's watcher as the device answer reads a group through it: the world's position group's value and flags."""
+    """The run's watcher as the device answer reads a group through it: the world's power group's value and flags."""
 
     def __init__(self, world, gone_at=None):
         self.world, self.mem, self.asked = world, True, []
@@ -22,7 +22,7 @@ class DeviceWatcher:
         self.asked.append(spec[0])
         if self.gone_at is not None and self.world.t >= self.gone_at:
             return None
-        return self.world.position if spec[3] == "f32" else 0
+        return self.world.power_group if spec[3] == "f32" else 0
 
 
 def device_answer_world(limit=400.0, inverted=False, gone_at=None, **world):
@@ -72,7 +72,7 @@ def device_answer():
         notes.append("%s: set at %.0f s, %d pushes" % (name, d.set_at, len(d.rows)))
         s = d.summary()
         assert s["group first read"] == 0.0 and s["group highest"] == 1.0 and s["group indices"] == (151, 6), s
-        assert s["position group value"] == 1.0 and s["usable from run second"] is not None, s
+        assert s["power group value"] == 1.0 and s["usable from run second"] is not None, s
         assert d.watcher.asked[:2] == ["g_device_groups->0x44->0x718:f32", "g_device_groups->0x44->0x716:u16"], d.watcher.asked[:2]
         text = "\n".join(player_report.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
         assert "the group set at run second" in text and "| Run second | What | Answered | Turned |" in text, text
@@ -82,28 +82,28 @@ def device_answer():
 
 @check
 def device_not_usable():
-    """A control whose position group is not 1.0 cannot be used: the player waits in front of it, facing it, with no press,
+    """A control whose power group is not 1.0 cannot be used: the player waits in front of it, facing it, with no press,
     then tries the next stand point, nearer; the report says so. One switched on only for a player that is nearer than the
     first stand point is pressed once at the next, one switched on later as soon as it is. Reads that fail at the run's end
     leave the last value in place."""
-    w, a = device_answer_world(limit=200.0, position=0.0)
+    w, a = device_answer_world(limit=200.0, power_group=0.0)
     d, said = a.device, [r["what"] for r in a.device.rows]
     assert d.state in ("face", "go") and w.group == 0.0 and d.presses == 0 and d.usable_at is None and d.stand >= 1, d.summary()
-    assert any(x.startswith("waiting: the control's position group reads 0") for x in said) and \
+    assert any(x.startswith("waiting: the control's power group reads 0") for x in said) and \
         any(x.startswith("not usable after 6") for x in said) and d.summary()["seconds waited"] > 100, (said, d.summary())
     text = "\n".join(player_report.answer_text(a.summary()))
     assert "never usable by the reads" in text and "value 0.0" in text, text
-    w, a = device_answer_world(limit=400.0, position=0.0, switch_within=0.65)
+    w, a = device_answer_world(limit=400.0, power_group=0.0, switch_within=0.65)
     d = a.device
     assert d.state == "done" and w.group == 1.0 and d.stand >= 1 and d.presses == 1 and d.usable_at > 60.0 and \
         any(r["what"].startswith("not usable after") for r in d.rows), d.summary()
-    w, a = device_answer_world(limit=300.0, position=0.0, switched_at=120.0)
+    w, a = device_answer_world(limit=300.0, power_group=0.0, switched_at=120.0)
     d = a.device
     assert d.state == "done" and w.group == 1.0 and d.presses == 1 and d.usable_at >= 119.0, d.summary()
     assert d.set_at - d.usable_at < 5.0 and any(r["what"].startswith("the control usable after") for r in d.rows)
-    _, a = device_answer_world(limit=150.0, position=0.0, gone_at=40.0)
+    _, a = device_answer_world(limit=150.0, power_group=0.0, gone_at=40.0)
     d = a.device
-    assert d.presses == 0 and d.usable_at is None and d.summary()["position group value"] == 0.0 and \
+    assert d.presses == 0 and d.usable_at is None and d.summary()["power group value"] == 0.0 and \
         not any(r["what"].startswith("the control usable") for r in d.rows), (d.summary(), [r["what"] for r in d.rows])
 
 
@@ -493,7 +493,7 @@ def volume_next():
     v = a.volume
     s = v.summary()
     assert v.state == "inside" and v.index == 2 and s["hops"] and s["hops"][0]["index"] == 2 and \
-        s["hops"][0]["inside at"] is not None and v.visited == [0, 2], (v.state, v.index, s["hops"], v.rows[-4:])
+        s["hops"][0]["inside at"] is not None and v.sought == [0, 2], (v.state, v.index, s["hops"], v.rows[-4:])
     pos, fwd, up = w.more[1][0]
     assert geometry.volume_inside(w.unit(), pos, fwd, up, w.more[1][1])[0], w.eye
     text = answer_lines(a)

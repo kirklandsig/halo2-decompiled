@@ -83,7 +83,8 @@ drives=$shares/halo2-port
 [ -d "$here/drives" ] && drives=$here/drives
 
 # ---- the player's settings file, by the game's own rules
-# (port/runtime/settings.c) ----
+# (port/runtime/settings.c; settings_test.py holds the two against each
+# other, and this part is the same in play.sh and check-pc.sh) ----
 
 # the value of the last line for a name, or nothing
 in_file()

@@ -239,7 +239,7 @@ static void test_waiting(unsigned ms, unsigned long second)
 	f.frame_ns = ms * MS;
 	f.ns[PORT_TIME_VERTEX] = 7 * MS;
 	f.ns[PORT_TIME_PUSH] = f.ns[PORT_TIME_DRAW] = f.ns[PORT_TIME_CLEAR] = 1 * MS;
-	f.ns[PORT_TIME_HASH] = 2 * MS + MS / 4;
+	f.ns[PORT_TIME_COMPARE] = 2 * MS + MS / 4;
 	f.ns[PORT_TIME_WAIT] = 11 * MS;
 	f.ns[PORT_TIME_GAME] = f.frame_ns - 23 * MS - MS / 4;
 	f.second = second;

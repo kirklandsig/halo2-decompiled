@@ -190,7 +190,7 @@ static struct port_window_copy
 	DWORD width, height, format;
 	int queued;
 } port_window_copies[2];
-static unsigned long port_window_shown;  /* the last frame taken for the window or the backend's file copy */
+static unsigned long port_window_taken;  /* the last frame taken for the window or the backend's file copy */
 
 static void port_window_frame_queued(struct port_target const *target, unsigned long number, size_t bytes)
 {
@@ -199,7 +199,7 @@ static void port_window_frame_queued(struct port_target const *target, unsigned 
 	{
 		port_raster_copy_wait(before->ticket);
 		port_window_show(before->pixels, before->width, before->height, before->width * 4, before->format, before->number);
-		port_window_shown = before->number;
+		port_window_taken = before->number;
 		before->queued = 0;
 	}
 	/* a copy of this slot's last turn still queued (no hand-over came
@@ -232,7 +232,7 @@ static void port_window_frame_queued(struct port_target const *target, unsigned 
 	/* no copy could be queued: the frame from the memory, after a wait */
 	port_raster_wait(PORT_STEP_FRAME);
 	port_window_show(target->bits, target->width, target->height, target->pitch, target->format, number);
-	port_window_shown = number;
+	port_window_taken = number;
 }
 
 /* the drawing backend's frame for the window and for the frame file. The backend copies the image into host memory
@@ -243,13 +243,13 @@ static void port_window_frame_copied(unsigned long number, int window)
 	unsigned char const *copy;
 	DWORD width, height, format;
 	unsigned long frame;
-	if (!port_vulkan_window_frame(number, port_window_shown, &copy, &width, &height, &format, &frame))
+	if (!port_vulkan_window_frame(number, port_window_taken, &copy, &width, &height, &format, &frame))
 		return;
 	if (window)
 		port_window_show(copy, width, height, width * 4, format, frame);
 	port_frame_copy(copy, width, height, frame);
 	port_vulkan_window_shown();
-	port_window_shown = frame;
+	port_window_taken = frame;
 }
 
 /* the frame read back with a wait, where the present's commands carried no copy of it (no image yet, or the
@@ -269,7 +269,7 @@ static void port_window_frame_read(struct port_target const *target, unsigned lo
 	if (port_backend_read_back_buffer(pixels, (unsigned)room) != bytes)
 		return;
 	port_window_show(pixels, target->width, target->height, target->width * 4, target->format, number);
-	port_window_shown = number;
+	port_window_taken = number;
 }
 
 /* the frame to the window or file. copied asks for a backend copy, possibly from an earlier present */

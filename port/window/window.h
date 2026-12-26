@@ -32,7 +32,8 @@ extern "C" {
    After drawing, the window handles input, focus, resizing, the full-screen key and closing.
    Closing ends the run as Ctrl+C does (docs/closing.md).
 
-   By default the largest picture that fits keeps the frame's shape and sits centered between black bars.
+   The largest picture that fits keeps the frame's shape, a third wider with HALO2_PORT_WIDESCREEN=1, and sits
+   centered between black bars. HALO2_PORT_WINDOW_FIT=whole takes the largest whole multiple of the frame.
    A change in frame size resizes the window only while it still has the size the frames gave it and
    is out of full screen.
 

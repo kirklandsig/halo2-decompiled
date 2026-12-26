@@ -58,7 +58,7 @@ class LaterSteps:
             self.step_to(pos, fw, side, max(3, min(12, int(flat(pos, side) / SPEED))), tick, pace=SLOW)
         elif side and flat(pos, side) > ARRIVED + 0.2 and flat(pos, place) > 0.3:
             self.later_go(seconds, tick, reads, pos, fw, key[0],
-                          {"point": side, "near": 0.15, "longest": flat(pos, place) + SIDE_WAY})
+                          {"point": side, "near": 0.15, "most_cost": flat(pos, place) + SIDE_WAY})
         elif flat(pos, place) > REACH:
             self.later_go(seconds, tick, reads, pos, fw, key[0], {"point": place, "near": 0.75})
         elif not self.step_before(tick, pos, fw, place, u) and not self.look_to(place, pos, fw, tick, 5.0) and \
@@ -111,16 +111,16 @@ class LaterSteps:
     def step_before(self, tick, pos, fw, place, u):
         """A step back from a control nearly stood upon, over which the view passes, or up to one just out of reach.
         True while one is made."""
-        s, d, since = self.s, flat(pos, place), tick - self.s.get("stepped_back", -1000)
+        s, d, since = self.s, flat(pos, place), tick - self.s.get("stepped_at", -1000)
         if d < 0.4 and not 0 <= since <= 40:
-            s["stepped_back"] = tick
+            s["stepped_at"] = tick
             away = [(pos[k] - place[k]) / d if d > 0.05 else -fw[k] for k in (0, 1)]
             self.step_to(pos, fw, (pos[0] + away[0], pos[1] + away[1], pos[2]), 6, tick)
             return True
         if 0 <= since < 20:
             return True
         if d > ANSWERS and u["closer"] < 6:
-            u["closer"], s["stepped_back"] = u["closer"] + 1, tick
+            u["closer"], s["stepped_at"] = u["closer"] + 1, tick
             self.step_to(pos, fw, place, max(3, int((d - 0.75) / 0.05)), tick, pace=SLOW)
             return True
         return False

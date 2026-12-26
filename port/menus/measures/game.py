@@ -17,9 +17,10 @@ from runner.source_numbers import source_in_numbers
 STATE_AT, CAMPAIGN, SHARED = 0x8, 1, 2
 # their part in a network game: 4 for a copy that is not the host
 MODE_AT, GUEST = 0xc, 4
-# In s_game_engine_globals, ROUND_STATE is the current state and GOING the requested state (1 means active).
+# In s_game_engine_globals, ROUND_STATE is the state now and REQUESTED_ROUND_STATE the one asked for (1 means active).
 # ROUND_BEGAN is a tick. CLOCK counts seconds down with a time limit and up without one.
-GLOBALS_SIZE, ROUND_STATE, ROUND_NUMBER, ROUND_BEGAN, CLOCK, GOING = 0xcb0, 0x6c, 0x6e, 0x70, 0xe0, 0xc04
+GLOBALS_READ_SIZE, ROUND_STATE, ROUND_NUMBER, ROUND_BEGAN, CLOCK = 0xcb0, 0x6c, 0x6e, 0x70, 0xe0
+REQUESTED_ROUND_STATE = 0xc04
 SCORES, SCORE_SIZE, TEAM_SCORES, TEAM_SCORE_SIZE, WINS, TEAMS_MOST = 0x308, 0x1c, 0x4c8, 0x12, 0xe, 8
 LEFT_FLAG, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_HANDICAP = 2, 0x28, 0xc0, 0xc1
 PLAYER_WAIT, PLAYER_OWES, PLAYER_LIVES, PLAYER_DIED = 0x164, 0x168, 0x1ac, 0x1b4
@@ -66,18 +67,18 @@ def read_game(mem, address):
     if not options or read_word(mem, options + STATE_AT) != SHARED:
         return None
     engine, pool = read_word(mem, address(ENGINE)), read_word(mem, address(PLAYERS))
-    raw, data = read_block(mem, engine, GLOBALS_SIZE), read_word(mem, pool and pool + POOL_DATA)
+    raw, data = read_block(mem, engine, GLOBALS_READ_SIZE), read_word(mem, pool and pool + POOL_DATA)
     players = read_block(mem, data, PLAYERS_MOST * PLAYER_SIZE)
     variant = read_block(mem, options + VARIANT_AT, VARIANT_SIZE)
     if raw is None or players is None or variant is None:
         return None
-    # (only the host keeps GOING and the tick of a death: a guest goes by the round's state,
+    # (only the host keeps REQUESTED_ROUND_STATE and the tick of a death: a guest goes by the round's state,
     # game_engine_update_round_clock)
     guest = (read_block(mem, options + MODE_AT, 1) or b"\0")[0] == GUEST
     state = struct.unpack_from("<h", raw, ROUND_STATE)[0]
     out = {"variant": variant, "state": state, "guest": guest, "round": struct.unpack_from("<H", raw, ROUND_NUMBER)[0],
            "began": struct.unpack_from("<i", raw, ROUND_BEGAN)[0], "clock": struct.unpack_from("<h", raw, CLOCK)[0],
-           "going": state if guest else struct.unpack_from("<i", raw, GOING)[0],
+           "going": state if guest else struct.unpack_from("<i", raw, REQUESTED_ROUND_STATE)[0],
            "finish": bool((read_block(mem, options + FINISH_FLAG, 1) or b"\0")[0]), "players": {}, "teams": {}}
     for i in range(PLAYERS_MOST):
         at = i * PLAYER_SIZE
@@ -106,7 +107,8 @@ def read_game(mem, address):
     count = min(struct.unpack_from("<I", raw, THINGS)[0], THINGS_MOST)
     things = [struct.unpack_from("<ih2xii", raw, THINGS + 4 + i * THING_SIZE) for i in range(count)]
     out["things"] = [side for thing, side, _, _ in things if thing != -1]
-    out["loose"] = [(thing, side, -1 if who == -1 else who & 0xffff) for thing, side, _, who in things if thing != -1]
+    out["objectives"] = [(thing, side, -1 if who == -1 else who & 0xffff)
+                         for thing, side, _, who in things if thing != -1]
     out["stands"] = [struct.unpack_from("<i", raw, STATES_AT + i * STATE_SIZE)[0] for i in range(PLACES_MOST)]
     for t in range(TEAMS_MOST):
         out["teams"][t] = [struct.unpack_from("<h", raw, TEAM_SCORES + t * TEAM_SCORE_SIZE + at)[0] for at in (0, WINS)]
@@ -222,7 +224,7 @@ def player_at(probe, pad=None):
 
 def carries_something(got, player):
     """Whether a player of the game GOT has its flag, bomb or ball."""
-    return any(who == player for _, _, who in got["loose"])
+    return any(who == player for _, _, who in got["objectives"])
 
 
 def in_hill(got, player):
@@ -253,7 +255,7 @@ def slot_state(probe, side):
 
 def held_by(got, player):
     """(the flag, bomb or ball a player has, its side or ball number), or (-1, -1)."""
-    return next(((t, s) for t, s, who in got["loose"] if who == player), (-1, -1))
+    return next(((t, s) for t, s, who in got["objectives"] if who == player), (-1, -1))
 
 
 def unit_of(probe, player):

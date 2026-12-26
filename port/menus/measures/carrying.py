@@ -7,7 +7,7 @@ from measures.game import (
     HILL_HIDES, JUGGERNAUT, NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, PLANTED, Level, carries_something, has_teams,
     held_by, in_hill, player_at, read_game, settings_of, slot_state, unit_of)
 from measures.layout import ENGINE, PROBE_MOST, SCENARIO, TICKS, WALK_MOST
-from measures.walking import Walker, explore, feet, ground_of, is_steady
+from measures.walking import Walker, explore, feet, ground_of, read_in_one_tick
 from runner.facts import VARIANT_ENGINE
 from runner.gamepads import BUTTONS
 from runner.memory import read_block, read_word
@@ -121,7 +121,7 @@ def pick_up(probe, seconds):
             yield probe.ticks(10)
             continue
         engine, = struct.unpack_from("<i", got["variant"], VARIANT_ENGINE)
-        places = [level.place(thing) for thing, side, who in got["loose"]
+        places = [level.place(thing) for thing, side, who in got["objectives"]
                   if who == -1 and may_take(engine, side, got["players"][me]["team"])]
         places = [p for p in places if p]
         if not places:
@@ -268,10 +268,10 @@ def drop_flag(probe, units):
                 ("the player", "walks %d units away from it" % units, "%.1f" % off, fell and off >= units)])
 
 
-def arm_bomb(probe, seconds, whole):
+def arm_bomb(probe, seconds_or_points, whole):
     """The player at the step's gamepad, who carries a bomb, goes to the other side's goal, where it is armed while its
     carrier stands within the goal's reach. With WHOLE it stays until it is, which takes setting 0x3f's seconds, puts it
-    down, and gains SECONDS points once it goes off. Else it stays for so many SECONDS and lets it fall: the charge
+    down, and gains so many points once it goes off. Else it stays for so many seconds and lets it fall: the charge
     stays with setting 0x61 and is gone without it."""
     got, walker, began = read_game(probe.mem, probe.at), Walker(probe, probe.pad), probe.tick
     me, values = player_at(probe), settings_of(got)[0]
@@ -279,13 +279,14 @@ def arm_bomb(probe, seconds, whole):
     points = got["players"][me]["score"]
     first, charge, near = None, -1, math.inf
     if thing != -1:
-        first, charge, near = yield from charge_bomb(probe, walker, me, side, math.inf if whole else seconds * TICKS)
+        most = math.inf if whole else seconds_or_points * TICKS
+        first, charge, near = yield from charge_bomb(probe, walker, me, side, most)
     out = [("the bomb", "its carrier comes to the other side's goal",
             "after %.0f s" % ((probe.tick - began) / TICKS) if first is not None else "no bomb" if thing == -1
             else "%.1f from it at the nearest" % near,
             first is not None)]
     if first is not None and whole:
-        out += yield from plant_bomb(probe, walker, me, side, first, values[0x3f], points, seconds)
+        out += yield from plant_bomb(probe, walker, me, side, first, values[0x3f], points, seconds_or_points)
     elif first is not None:
         out += yield from drop_charged_bomb(probe, walker, me, thing, side, charge)
     probe.said(out)
@@ -524,7 +525,7 @@ def send_home(probe, seconds):
     most = probe.now + WALK_MOST - 90
     got = read_game(probe.mem, probe.at)
     (values, engine), team = settings_of(got), got["players"][me]["team"]
-    thing, side = next(((t, s) for t, s, who in got["loose"]
+    thing, side = next(((t, s) for t, s, who in got["objectives"]
                         if who == -1 and s != NEUTRAL and (s == team) == (engine == CTF)),
                        (-1, team))
     away, touch, what = got["flags"][side][0], TOUCHES[engine], "the flag" if engine == CTF else "the bomb"
@@ -584,9 +585,9 @@ def run_ahead(probe, seconds):
     probe.pad_line("stick %s 0 1" % axes["ahead"][0])
     turning, each = False, []
     while probe.tick < end:
-        tick, before = is_steady(probe, unit)
+        tick, before = read_in_one_tick(probe, unit)
         yield probe.ticks(10)
-        then, after = is_steady(probe, unit)
+        then, after = read_in_one_tick(probe, unit)
         if not before or not after or then <= tick:
             break
         speed = math.dist(before[4][:2], after[4][:2]) * TICKS / (then - tick)

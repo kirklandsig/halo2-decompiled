@@ -289,15 +289,15 @@ static void port_fragment_dot_stage(struct port_fragment *f, DWORD stage, int re
 	}
 	else
 	{
-		uint32_t eye[3], reflection[3], length, along;
+		uint32_t eye[3], reflection[3], length_squared, along;
 		normal[2] = dots[3];
 		eye[0] = f->loaded[3][3];
 		eye[1] = f->loaded[4][3];
 		eye[2] = f->loaded[5][3];
-		length = port_shader_dot3(s, normal, normal);
+		length_squared = port_shader_dot3(s, normal, normal);
 		along = port_shader_dot3(s, normal, eye);
-		along = port_select(s, port_relation(s, OP_FGREATER, length, zero),
-			port_mul(s, port_mul(s, port_const_f(s, 2.0f), along), port_inverse(s, length)), zero);
+		along = port_select(s, port_relation(s, OP_FGREATER, length_squared, zero),
+			port_mul(s, port_mul(s, port_const_f(s, 2.0f), along), port_inverse(s, length_squared)), zero);
 		for (c = 0; c < 3; c++)
 			reflection[c] = port_sub(s, port_mul(s, normal[c], along), eye[c]);
 		f->lods[stage] = port_shader_lookup_lod(f, stage, mode, (uint32_t const (*)[3])vectors);

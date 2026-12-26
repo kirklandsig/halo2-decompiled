@@ -27,8 +27,8 @@ FLY_ASK = 6.0                   # seconds in a seat with nothing asked for until
 FLY_AWAY = 20.0                 # this near its end the flight is over; on foot from there the way file's way is walked
 FLY_TOLD = 2.0                  # seconds between two rows about a flight
 FLY_FAR, FLY_MID = 20.0, 8.0    # at the last two places, full ahead this far off, then less, and less again
-UNIT_SEAT, VEHICLE_SIZE = 0x1fc, 0x138
-VEHICLE_FACING, VEHICLE_UP, VEHICLE_SPEED = 0x70, 0x7c, 0x88
+UNIT_SEAT, VEHICLE_READ_SIZE = 0x1fc, 0x138
+VEHICLE_FACING, VEHICLE_UP, VEHICLE_VELOCITY = 0x70, 0x7c, 0x88
 VEHICLE_WRECK, VEHICLE_CLOSED = (0x10a, 4), (0x135, 0x10)   # flags: (the byte, its bit)
 
 
@@ -83,13 +83,13 @@ class Riding:
         NEAR), "off"}], those of the first place first."""
         got = []
         for index, _, obj in self.watcher.objects((1,)):
-            raw = self.watcher.read_at(obj, VEHICLE_SIZE)
-            if raw is None or len(raw) != VEHICLE_SIZE:
+            raw = self.watcher.read_at(obj, VEHICLE_READ_SIZE)
+            if raw is None or len(raw) != VEHICLE_READ_SIZE:
                 continue
-            at, facing, up, speed = (struct.unpack_from("<3f", raw, o) for o in (
-                UNIT_CENTRE, VEHICLE_FACING, VEHICLE_UP, VEHICLE_SPEED))
+            at, facing, up, velocity_vector = (struct.unpack_from("<3f", raw, o) for o in (
+                UNIT_CENTRE, VEHICLE_FACING, VEHICLE_UP, VEHICLE_VELOCITY))
             child, parent = struct.unpack_from("<2i", raw, 0x10)
-            if parent != -1 or up[2] <= 0.5 or math.hypot(*speed) >= 0.05 or \
+            if parent != -1 or up[2] <= 0.5 or math.hypot(*velocity_vector) >= 0.05 or \
                     any(raw[o] & bit for o, bit in (VEHICLE_WRECK, VEHICLE_CLOSED)) or any(x != x for x in at + facing):
                 continue
             away, place = min((flat(at, q), k) for k, q in enumerate(near))

@@ -132,7 +132,7 @@ class Floors:
         in): walls to the player."""
         got = []
         for i, (_, _, place, yaw, _) in enumerate(self.memory.machines()):
-            if i in self.level.get("open", ()) or not self.memory.never_opens(i):
+            if i in self.level.get("open", ()) or not self.memory.looks_shut(i):
                 continue                    # "open" lists doors that actors can pass through
             corners = [p for surface, _ in self.memory.shape(i) for p in surface]
             if not corners:
@@ -248,7 +248,7 @@ class Floors:
         st = q["structure"]
         search = Search(grid, [b for b, where in self.doors if where >> st & 1],
                         [self.boxes[n] for n in q.get("kill", ()) if self.boxes.get(n)], bool(q.get("no_jumps")),
-                        q.get("most_drop", math.inf), q.get("longest", math.inf))
+                        q.get("most_drop", math.inf), q.get("most_cost", math.inf))
         for point in q.get("held", ()):
             search.held_at(point)
         for foot, top in self.level.get("carried", {}).get(st, ()):

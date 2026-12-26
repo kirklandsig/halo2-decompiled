@@ -17,11 +17,11 @@ from winplay.image import IMAGE_BASE, image_header, read_map, symbol_address
 
 WATCH_SPEC_RE = re.compile(r"^(\w+)((?:(?:->|[+@#%!])(?:0x[0-9a-fA-F]+|\d+))*)(?::(\w+))?$")
 WATCH_STEP_RE = re.compile(r"(->|[+@#%!])(0x[0-9a-fA-F]+|\d+)")
-UNIT_HEADERS = "g_object_headers"
+OBJECT_HEADERS = "g_object_headers"
 # Each entry gives (global, uses pool, record size, pointer offset).
 # For a pool, follow its data pointer at POOL_DATA to find the table.
 # A pointer offset of None selects the record itself. Otherwise follow the pointer at that offset.
-WATCH_RECORDS = {"@": (UNIT_HEADERS, True, 12, 8), "#": (UNIT_HEADERS, True, 12, None),
+WATCH_RECORDS = {"@": (OBJECT_HEADERS, True, 12, 8), "#": (OBJECT_HEADERS, True, 12, None),
                  "%": ("g_device_groups", True, 12, None), "!": ("g_tag_instances", False, 16, 8)}
 # the kinds of value; "unit" is an object's handle, and its value that object's centre
 WATCH_KINDS = {"u8": "<B", "u16": "<H", "u32": "<I", "i32": "<i", "u64": "<Q", "i16": "<h", "f32": "<f", "f32x2": "<2f",
@@ -37,7 +37,7 @@ NAMED_OBJECTS, NAMED_MOST = "g_object_indices_by_name", 0x280
 OWN_NAMES = tuple(sorted(set(w[0] for w in WATCH_RECORDS.values()))) + (
     NAMED_OBJECTS, "g_globals_tag", "g_input_gamepad_globals", "g_player_control_globals")
 # Offsets in s_record_pool (include/data_array.h). No slot at or above the high-water index is in use.
-POOL_CAPACITY, POOL_HIGH_WATER, POOL_DATA = 0x20, 0x38, 0x44
+POOL_MAXIMUM, POOL_HIGH_WATER, POOL_DATA = 0x20, 0x38, 0x44
 HEADER_SIZE, HEADER_TYPE, UNIT_CENTRE = 12, 3, 0x30
 OBJECT_UNIT_TYPES = (0, 1)      # a biped and a vehicle
 OBJECT_MOST = 4096
@@ -111,7 +111,7 @@ class Watcher:
         rows = read_map(map_file)[0]
         wanted = set(name for _, name, _, _ in self.specs)
         wanted.update(WATCH_RECORDS[step][0] for _, _, steps, _ in self.specs for step, _ in steps if step in WATCH_RECORDS)
-        wanted.update(UNIT_HEADERS for _, _, _, kind in self.specs if kind == "unit")
+        wanted.update(OBJECT_HEADERS for _, _, _, kind in self.specs if kind == "unit")
         self.addresses = dict((name, symbol_address(rows, name)) for name in sorted(wanted))
         for name in OWN_NAMES:
             at = symbol_address(rows, name)
@@ -265,12 +265,12 @@ class Watcher:
 
     def objects(self, types=OBJECT_UNIT_TYPES, most=OBJECT_MOST):
         """The objects of these types that there are now: [(index, type, address)]."""
-        pool = self.chase(UNIT_HEADERS, 0)
+        pool = self.chase(OBJECT_HEADERS, 0)
         head = self._read(self.mem, pool, POOL_DATA + 4) if pool else None
         if head is None:
             return []
         capacity, high_water, data = (struct.unpack_from(form, head, at)[0] for form, at in (
-            ("<i", POOL_CAPACITY), ("<i", POOL_HIGH_WATER), ("<I", POOL_DATA)))
+            ("<i", POOL_MAXIMUM), ("<i", POOL_HIGH_WATER), ("<I", POOL_DATA)))
         n = max(0, min(capacity, high_water, most))
         rows = self._read(self.mem, data, HEADER_SIZE * n) if n and data else None
         got = []

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import test_settings
 
@@ -91,6 +92,16 @@ def check_settings(link, out):
                   "the script's own or of a tool are not" % (
                       len(given), ", ".join(sorted(said)), sum(v == "refused" for v in starts.values()),
                       sum(v != "refused" for v in starts.values())))
+
+
+def check_sources_of_names(link):
+    """The report's places name the file that defines a name, not one that only asks for it."""
+    made = SimpleNamespace(tables={"caller.o": [("step", "w", 0), ("look", "U", 0), ("own", "t", 0)],
+                                   "owner.o": [("step", "T", 0), ("look", "W", 0)]},
+                           file_of={"caller.o": "caller.c", "owner.o": "owner.c"}.get)
+    found, want = link.sources_of_names(made), {"step": "owner.c", "look": "owner.c", "own": "caller.c"}
+    return verdict("the files of a report's places", [] if found == want else [str(found)],
+                   "each name's is the one that defines it, also where another asks for it weakly first")
 
 
 def check_network(link):

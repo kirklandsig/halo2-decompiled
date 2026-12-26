@@ -109,7 +109,7 @@ def a_campaigns_steps_are_held_to_its_saves():
 
 
 @check
-def a_scene_is_skipped_only_when_the_level_goes_back():
+def a_scene_is_skipped_when_the_clock_goes_back_or_the_level_changes():
     """{campaign skips} on a made-up level: A leaves the scene out (the clock goes back) or brings
     the next level; a scene that takes no A, one that plays to its end, and a level without one are named."""
 

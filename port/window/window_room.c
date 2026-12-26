@@ -56,7 +56,7 @@ unsigned char port_room_requests[0x54] __asm__("?main_globals@@3Us_main_globals@
 #define PORT_ROOM_QUIT 0x49
 #define PORT_ROOM_CAMPAIGN 1
 #define PORT_ROOM_SHARED 2
-#define PORT_ROOM_TWO 0x134 /* whether the campaign is cooperative */
+#define PORT_ROOM_COOPERATIVE 0x134 /* whether the campaign is cooperative */
 
 /* The game time record holds the active flag at byte 0, the pause flag
    at byte 1 and the tick count at byte 8. A menu also has a map.
@@ -211,7 +211,7 @@ static int port_room_state(void)
 		memcpy(&state, PORT_LOAD(unsigned char *, port_room_options) + PORT_ROOM_STATE, sizeof(state));
 	/* main_perform_quit saves checkpoints only in solo campaigns.
 	   Treat cooperative campaigns as multiplayer here. */
-	if (state == PORT_ROOM_CAMPAIGN && PORT_LOAD(unsigned char *, port_room_options)[PORT_ROOM_TWO])
+	if (state == PORT_ROOM_CAMPAIGN && PORT_LOAD(unsigned char *, port_room_options)[PORT_ROOM_COOPERATIVE])
 		state = PORT_ROOM_SHARED;
 	return state;
 }

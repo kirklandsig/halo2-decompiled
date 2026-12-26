@@ -125,14 +125,14 @@ EXPORT VkResult vkGetPipelineCacheData(VkDevice d, VkPipelineCache c, size_t *si
 	FAIL_IF_ASKED(vkGetPipelineCacheData);
 	if (device_is_lost && out)
 		report("the finished code asked of a lost device");
-	if (out && has_drawn && pthread_equal(pthread_self(), drawing_thread))
+	if (out && has_submitted && pthread_equal(pthread_self(), drawing_thread))
 		report("the finished code asked for on the thread that draws");
 	if (!getenv("WATCH_CODE"))
 		return real_vkGetPipelineCacheData(d, c, size, out);
 	if (out)
 		call_slow("vkGetPipelineCacheData");
 	pthread_mutex_lock(&watch_lock);
-	code_bytes_asked += out != NULL;
+	code_requests += out != NULL;
 	whole = CODE_HEAD + (size_t)codes->count * CODE_BYTES;
 	if (!out)
 	{
@@ -607,7 +607,7 @@ EXPORT VkResult vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_
 			o->bindings |= m->bindings;
 	depth = i->pDepthStencilState;
 	if (depth)
-		o->depth_test = depth->depthTestEnable || depth->stencilTestEnable;
+		o->depth_or_stencil_test = depth->depthTestEnable || depth->stencilTestEnable;
 	pthread_mutex_unlock(&watch_lock);
 	return r;
 }

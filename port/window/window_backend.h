@@ -1,7 +1,8 @@
 /* port/window/window_backend.h: what the window's common part (window.c and the
    files of window_parts.h) and a backend say to each other. A backend is one way of
    making a window: window_library.c by the host's window library on Linux,
-   window_system.c by Windows's own calls. It fills in the calls of struct
+   window_system.c by Windows's own calls, port/android/host/window.c in the
+   window that Android gives the app. It fills in the calls of struct
    port_window_backend, and turns the system's events into calls of
    port_window_on_key and those after it.
 
@@ -152,11 +153,12 @@ int port_window_level_ticks(unsigned *ticks);
 
    The player may resize the window or switch it to full screen. The frame keeps its shape:
    the picture is the largest of the frame's shape (a third wider with
-   HALO2_PORT_WIDESCREEN=1) that fits the window's inside, centred, and the rest is black
-   bars. A backend draws it by port_window_draw, or has the system or the graphics card scale
+   HALO2_PORT_WIDESCREEN=1) that fits the window's inside, or with
+   HALO2_PORT_WINDOW_FIT=whole the largest whole multiple of the frame, centered, and the rest
+   is black bars. A backend draws it by port_window_draw, or has the system or the graphics card scale
    the frame to that place. */
 
-/* The window's first inside size (window.c), which a backend's open asks for once, before it
+/* The window's first inside size (window.c), which a backend's open asks for before it
    makes the window: the first frame's size times the scale, or with
    HALO2_PORT_WINDOW_SCALE=auto the largest whole scale whose window fits the free room. That
    room is the largest inside a window can have on its display, less the system's panels and

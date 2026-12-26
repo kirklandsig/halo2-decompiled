@@ -435,7 +435,8 @@ static struct
 static char const *const port_steady_words[PORT_TIME_PARTS] = {
 	[PORT_TIME_GAME] = "the game", [PORT_TIME_PUSH] = "triangles and clears", [PORT_TIME_VERTEX] = "vertices",
 	[PORT_TIME_DRAW] = "triangles and clears", [PORT_TIME_RECORD] = "draws handed to the card",
-	[PORT_TIME_HASH] = "textures compared", [PORT_TIME_TEXTURE] = "textures made ready", [PORT_TIME_PIPELINE] = "shaders",
+	[PORT_TIME_COMPARE] = "textures compared", [PORT_TIME_TEXTURE] = "textures made ready",
+	[PORT_TIME_PIPELINE] = "shaders",
 	[PORT_TIME_MEMORY] = "pictures moved between the card and the game's memory", [PORT_TIME_WAIT] = "waiting for the card",
 	[PORT_TIME_RASTER] = "drawing by the processor", [PORT_TIME_CLEAR] = "triangles and clears",
 	[PORT_TIME_PRESENT] = "the finished picture", [PORT_TIME_CHECK] = "the check", [PORT_TIME_FILE] = "the frame file",

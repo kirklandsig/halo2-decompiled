@@ -71,7 +71,7 @@ class BlockedSaves:
         """The campaign gone on with: (map, tick) it begins at, or None."""
         # Let judge_folder or judge_found check the resumed position against the last complete save.
         self.progress.out = None
-        yield from self.main_row(0, screens.CAMPAIGN_MENU)
+        yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
         yield from self.row(0)
         self.tap("a-button")
         if (yield from self.until(lambda: self.game.state == CAMPAIGN and self.game.tick, 420)):

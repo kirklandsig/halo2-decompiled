@@ -40,7 +40,7 @@ INSTANCES, INSTANCE_SIZE, INSTANCE_SECTION = 0x140, 0x58, 0x34
 MESH_PLANES, MESH_FACES, MESH_EDGES, MESH_VERTICES = 0x08, 0x28, 0x30, 0x38
 # the data arrays (include/data_array.h), a player (include/player_datum.h)
 # and an object (include/object_datum.h)
-POOL_HIGH, POOL_DATA = 0x38, 0x44
+POOL_HIGH_WATER, POOL_DATA = 0x38, 0x44
 PLAYER_SIZE, PLAYER_UNIT = 0x21c, 0x2c
 HEADER_SIZE, HEADER_OBJECT = 12, 8
 OBJECT_CENTRE, OBJECT_POSITION, OBJECT_VITALITY = 0x30, 0x64, 0xe4
@@ -55,11 +55,11 @@ CONTROL_ENTRY, CONTROL_FACING = 0x14, 0x10
 # src/game_engine_authority_transfer.cpp)
 SCORES, SCORE_SIZE, SCORE_PLAYERS = 0x304 + 4, 0x1c, 16
 OPTIONS_SCORE = 0x18c   # and the time limit, in seconds, behind it
-# Steer only while ROUND_STATE is ROUND_PLAYED and FINISH_STATE is not FINISHED.
+# Steer only while ROUND_STATE is ROUND_PLAYED and REQUESTED_ROUND_STATE is not FINISHED.
 # The first state governs scoring (game_engine_add_player_score). The second
 # is the requested round state (game_engine_win_round).
 ROUND_STATE, ROUND_PLAYED = 0x6c, 1
-FINISH_STATE, FINISHED = 0xc04, 2
+REQUESTED_ROUND_STATE, FINISHED = 0xc04, 2
 
 CELL = 0.2              # the grid's columns are this wide
 LAYER = 0.1             # and their solid parts are marked in layers this high
@@ -520,7 +520,7 @@ class Fighter:
         self.track = []             # recent (tick, world position) samples for detecting stalls
         self.jump_until = self.side_until = self.strike_after = -1
         self.side = 1
-        self.shots = self.strikes = self.deaths = self.stuck = self.lines = 0
+        self.trigger_lines = self.melee_lines = self.deaths = self.stuck = self.lines = 0
         self.alive = False
         self.why = None
         self.rounds = None          # the rounds its weapons hold
@@ -536,11 +536,11 @@ class Fighter:
 
     def begin(self, t):
         """A game has begun: a new record, and the steering is on."""
-        self.games.append({"from": t, "limits": None, "events": [], "ended": None, "deaths": 0, "shots": 0,
-                           "strikes": 0, "stuck": 0, "lines": 0})
+        self.games.append({"from": t, "limits": None, "events": [], "ended": None, "deaths": 0, "trigger_lines": 0,
+                           "melee_lines": 0, "stuck": 0, "lines": 0})
         self.ways = self.way = self.reads = None
         self.scores, self.track, self.alive = {}, [], False
-        self.shots = self.strikes = self.deaths = self.stuck = self.lines = 0
+        self.trigger_lines = self.melee_lines = self.deaths = self.stuck = self.lines = 0
         self.jump_until = self.side_until = self.strike_after = -1
         self.target = self.fell = None
         self.active = True
@@ -617,7 +617,7 @@ class Fighter:
         pool = m.pointer("g_player_records")
         if not pool:
             return False
-        high, data = m.word(pool + POOL_HIGH), m.word(pool + POOL_DATA)
+        high, data = m.word(pool + POOL_HIGH_WATER), m.word(pool + POOL_DATA)
         local = m.pointer("g_local_player_assignments")
         me = m.word(local + 0xc) if local else 0xffffffff
         if not data or high > 16 or me == 0xffffffff:
@@ -735,12 +735,12 @@ class Fighter:
         game = self.games[-1] if self.games else None
         engine = m.pointer("g_multiplayer_match_state")
         state, = (m.get(engine + ROUND_STATE, "<h") if engine else None) or (None,)
-        finish, = (m.get(engine + FINISH_STATE, "<i") if engine else None) or (None,)
+        finish, = (m.get(engine + REQUESTED_ROUND_STATE, "<i") if engine else None) or (None,)
         if game is not None and game["ended"] is not None:
             return False                    # the copy is on its way out of the map
         if game is not None:
-            game.update(limits=self.limits, deaths=self.deaths, shots=self.shots, strikes=self.strikes,
-                        stuck=self.stuck, lines=self.lines)
+            game.update(limits=self.limits, deaths=self.deaths, stuck=self.stuck, lines=self.lines,
+                        trigger_lines=self.trigger_lines, melee_lines=self.melee_lines)
         if self.scores != scores and (any(self.scores.values()) or scores):
             self.note(t, self.tick, "the scores (player: score): %s" % self.score_text())
         if state != ROUND_PLAYED or finish == FINISHED:
@@ -847,11 +847,11 @@ class Fighter:
         buttons = []
         if self.fires and away <= MELEE and abs(turn(yaw - self.yaw)) < 0.5 and self.tick >= self.strike_after:
             buttons.append("b-button")
-            self.strikes += 1
+            self.melee_lines += 1
             self.strike_after = self.tick + 20
         elif on:
             buttons.append("right-trigger")
-            self.shots += 1
+            self.trigger_lines += 1
         left = (0.0, 0.0)
         if away > 0.8 and not stay:
             left = self.walk(math.atan2(foe.at[1] - mine.at[1], foe.at[0] - mine.at[0]))
@@ -936,7 +936,7 @@ class Fighter:
             if on:
                 self.target = (foe.unit, foe.at)
                 buttons.append("right-trigger")
-                self.shots += 1
+                self.trigger_lines += 1
         self.steer(3, buttons, self.walk(push), self.look(view, tilt))
 
 

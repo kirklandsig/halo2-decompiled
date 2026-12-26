@@ -64,7 +64,7 @@ int __cdecl _open_osfhandle(intptr_t file, int flags);
 /* how the game ends (port/docs/trouble.md) */
 #define ENDED_BY_CLOSE 0xc000013aul /* Ctrl+C, and the close of a window */
 #define ENDED_AT_LIMIT 5            /* HALO2_PORT_WINDOWS_SECONDS were over */
-#define ENDED_AS_SECOND 2           /* another copy has one of the game's folders, or a memory reservation failed */
+#define ENDED_WITHOUT_PLACE 2       /* another copy has one of the game's folders, or a memory reservation failed */
 #define ENDED_AT_FAULT 3
 #define ENDED_WITHOUT_WINDOW 4
 #define ENDED_WITHOUT_COPY 6
@@ -365,7 +365,7 @@ static int __stdcall leave_it_to_the_game(unsigned long event)
 
 static void *handed_on(void *handle)
 {
-	SetHandleInformation(handle, HANDLE_INHERITED, HANDLE_INHERITED);
+	SetHandleInformation(handle, HANDLE_INHERITABLE, HANDLE_INHERITABLE);
 	return handle;
 }
 
@@ -471,7 +471,7 @@ static enum told say_end(unsigned long status)
 		}
 	if (say_lines("The game cannot run on this PC as it is now:\n", LOG_CANNOT_RUN))
 		return ask_for_help();
-	if (status == ENDED_AS_SECOND)
+	if (status == ENDED_WITHOUT_PLACE)
 	{
 		say("The game did not start: another copy of it runs with the same folder for its\n"
 			"saves. Close that one first.\n");

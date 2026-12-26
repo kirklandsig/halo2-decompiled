@@ -40,7 +40,7 @@ FAMILIES = [
     ("the drives' folders", "drives_test.cpp"),
     ("saves at the program's end", "finish_test.cpp"),
     ("a save cut off", "saves_test.cpp"),
-    ("the host layer's edges", "host_review_test.cpp"),
+    ("the host layer's edges", "host_edges_test.cpp"),
     ("memory", "memory_test.cpp"),
     ("the fixed places", "places_test.cpp"),
     ("the log's length", "log_test.cpp"),

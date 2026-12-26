@@ -49,7 +49,7 @@ class Enemies:
     def sights(self, reads):
         """How well each actor sees the player's unit, by its record: 0 for not at all, -1 where it knows nothing of it.
         Each has a chain of what it knows of, and the records of all of them are read in one go."""
-        unit, at, used = (reads.get(w) for w in (watches.UNIT_INDEX, watches.KNOWN, watches.KNOWN_USED))
+        unit, at, used = (reads.get(w) for w in (watches.UNIT_INDEX, watches.KNOWN, watches.KNOWN_HIGH_WATER))
         if not all(isinstance(v, int) for v in (unit, at, used)) or unit & NONE == NONE or not 0 < used <= KNOWN_MOST:
             return {}
         raw, got = self.memory(at, watches.KNOWN_SIZE * used), {}
@@ -167,9 +167,9 @@ class Enemies:
     def forget_spent(self, tick):
         """At a stand where a script waits for a group to fall and hunt finds nobody: after IDLE ticks of it those left
         alone (their places are in s["spent"]) are enemies again."""
-        s, idle = self.s, self.s.get("idle5")
+        s, idle = self.s, self.s.get("hunt_idle")
         if not idle or not 0 <= tick - idle[1] <= 60:
-            idle = s["idle5"] = [tick, tick]
+            idle = s["hunt_idle"] = [tick, tick]
         idle[1], waited = tick, tick - idle[0]
         if waited < IDLE:
             return
@@ -180,7 +180,7 @@ class Enemies:
         if s.get("spent"):
             self.log("t%d nobody to go to for %d ticks: the %d left alone are enemies again" % (
                 tick, waited, len(s["spent"])))
-            s.pop("idle5")
+            s.pop("hunt_idle")
             s.pop("spent")
 
     def hunt_when_healed(self, seconds, tick, pos, fw, reach):

@@ -14,7 +14,7 @@ UNIT_GRENADES = 0x23e           # the grenades of each kind it holds (two chars)
 WEAPON_ROUNDS = 0x22a           # two shorts of a weapon: the rounds to spare, the rounds loaded
 # Release the trigger at HEAT_STOP of the overheat threshold or when the game shuts the weapon down.
 # Resume at HEAT_GO or below once the shutdown flag clears.
-WEAPON_HEAT, WEAPON_STATE, WEAPON_SHUT, DEFINITION_HEAT = 0x180, 0x16c, 2, 0x154
+WEAPON_HEAT, WEAPON_STATUS_FLAGS, WEAPON_SHUT, DEFINITION_HEAT = 0x180, 0x16c, 2, 0x154
 HEAT_STOP, HEAT_GO = 0.6, 0.25
 MUTE_AFTER, MUTE_READS = 4.0, 20    # minimum elapsed seconds and firing reads with unchanged charge
 ARMS_DRY = 10                   # ineffective bursts before treating a weapon never seen with rounds as empty
@@ -38,7 +38,7 @@ class Arms:
         self.triggers = {}                          # a kind of weapon: what its trigger does while held
         self.with_rounds, self.most_loaded = set(), {}  # the weapons ever read with rounds; the most each was read loaded with
         self.weapon_at = {}                         # a weapon's index: its address
-        self.heat_most, self.cools = {}, set()      # the overheat threshold of each and those that cool now
+        self.overheat_threshold, self.cools = {}, set()  # the overheat threshold of each and those that cool now
         self.mute, self.tried = set(), None         # the kinds that fire nothing; the one in hand whose charge is watched
         self.swaps = 0                              # weapon switches requested
         self.loaded = 0                             # reloads confirmed by an increase in loaded rounds
@@ -135,12 +135,12 @@ class Arms:
         if obj is None:
             return False
         index = hand["index"]
-        if index not in self.heat_most:
-            self.heat_most[index] = (definition_field(w, hand.get("kind"), DEFINITION_HEAT, "<f") or (0.0,))[0]
-        heat, state = w.read_at(obj + WEAPON_HEAT, 4), w.read_at(obj + WEAPON_STATE, 2)
-        if not self.heat_most[index] > 0.0 or heat is None or state is None:
+        if index not in self.overheat_threshold:
+            self.overheat_threshold[index] = (definition_field(w, hand.get("kind"), DEFINITION_HEAT, "<f") or (0.0,))[0]
+        heat, state = w.read_at(obj + WEAPON_HEAT, 4), w.read_at(obj + WEAPON_STATUS_FLAGS, 2)
+        if not self.overheat_threshold[index] > 0.0 or heat is None or state is None:
             return False
-        part = struct.unpack("<f", heat)[0] / self.heat_most[index]
+        part = struct.unpack("<f", heat)[0] / self.overheat_threshold[index]
         if part >= HEAT_STOP or struct.unpack("<H", state)[0] & WEAPON_SHUT:
             self.cools.add(index)
         elif part <= HEAT_GO:

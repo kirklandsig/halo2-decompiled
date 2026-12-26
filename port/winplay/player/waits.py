@@ -10,7 +10,7 @@ from winplay.geometry import box_centre, flat
 from winplay.carriers import carried_box
 from winplay.script_threads import script_expression
 from winplay.player.common import LEVEL_GO_ON, LEVEL_LIVING, LEVEL_SLEEP_UNTIL, VOLUME_NONE, VOLUME_PLAYER, WAY_ELSE
-from winplay.player.scripts_read import expr_calls, never_ends, volume_tests, volumes_out
+from winplay.player.scripts_read import expr_calls, condition_never_true, volume_tests, volumes_out
 from winplay.player.volume import volume_specs
 
 CARRIED_STILL, CARRIED_FOR = 1.0, 2.0   # maximum drift of the box centre and seconds required to count it as still
@@ -110,7 +110,7 @@ class Waits:
             self.waiting_now[script] = "structure" if waits and expr and expr_calls(expr) & set(LEVEL_GO_ON) else \
                 "finished" if sleep == SLEEP_FINISHED else "other"
             volumes = volume_tests(expr, self.tests) if waits and expr else []
-            if volumes and never_ends(expr):
+            if volumes and condition_never_true(expr):
                 self.endless.setdefault(script, volumes)
                 continue
             if not waits or script in self.endless and self.endless[script] == volumes:

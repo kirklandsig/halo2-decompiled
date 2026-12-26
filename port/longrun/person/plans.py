@@ -86,7 +86,7 @@ class Plans:
 
     def campaign_again(self, key, tick):
         """Resume the campaign, check its map against KEY and log the starting tick alongside TICK."""
-        yield from self.main_row(0, screens.CAMPAIGN_MENU)
+        yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
         self.stop("campaign menu, started again")
         yield from self.row(0)
         self.tap("a-button")

@@ -41,7 +41,7 @@ def watch_unit_centre():
     """The first player's unit is read as its centre: its handle from the players' data, the unit through the object headers;
     none for no unit or an object that is not there."""
     mem = ScriptMemory()
-    w, d = watcher_of(mem, **{"g_player_records": 0x410000, memory.UNIT_HEADERS: 0x410010})
+    w, d = watcher_of(mem, **{"g_player_records": 0x410000, memory.OBJECT_HEADERS: 0x410010})
     mem.word(0x410000 + d, 0x600000)            # the players' pool
     mem.word(0x600000 + 0x44, 0x610000)         # its data: the first player
     mem.word(0x410010 + d, 0x620000)            # the object headers' pool

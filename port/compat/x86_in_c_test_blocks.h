@@ -99,11 +99,11 @@ BLOCK real dot9(real const *a, real const *b)
 	return result;
 }
 /* Both forms return the squared distance between two 3D points. */
-BLOCK real distance(real const *a, real const *b)
+BLOCK real squared_distance(real const *a, real const *b)
 {
 	real squared;
 	real *result = &squared;
-#include IN(distance)
+#include IN(squared_distance)
 	return squared;
 }
 BLOCK long points(real const *matrix, long count, real const *source, real *destination)

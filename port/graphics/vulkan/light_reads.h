@@ -39,12 +39,12 @@ static uint32_t port_vk_border_colour(DWORD word)
 /* Whether the shader has to make a read by hand, as the exact way does, but from
    level 0 alone: a target's bytes under the colour sign (graphics_shader_light.c
    says why), and an unsigned flat texture with a border of another color than those above.
-   target: the stage reads color bytes without a sign bias */
-static int port_vk_light_by_hand(struct port_sampler const *s, int target)
+   unbiased_bytes: the stage reads color bytes without a sign bias */
+static int port_vk_light_by_hand(struct port_sampler const *s, int unbiased_bytes)
 {
 	DWORD const black = s->border == 0 || s->border == 0xff000000u, white = (s->border & 0xffffffu) == 0xffffffu;
 	if (s->signs & 15)
-		return target;
+		return unbiased_bytes;
 	return (s->address_u == 4 || s->address_v == 4) && !black && !white && !s->cube && !s->volume &&
 		s->format != PORT_SHADOW_FORMAT;
 }

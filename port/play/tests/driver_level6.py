@@ -126,14 +126,14 @@ def lift_goes_down():
     """From its middle, its control looked at before each press and pressed once in 90 ticks until it goes; the ride is
     over below."""
     w = Waits("ride6", since=600)
-    assert w.stands("ride6", (124.0, 0.0, 64.9), 680) and not w.pressed
+    assert w.stands("ride6", (124.0, 0.0, 64.9), 680) and not w.lines_sent
     w.slow_look()
-    assert w.wait("ride6", ON_LIFT, 690) and w.wait("ride6", ON_LIFT, 692) and not w.pressed
+    assert w.wait("ride6", ON_LIFT, 690) and w.wait("ride6", ON_LIFT, 692) and not w.lines_sent
     assert w.looks == [level6.LIFT_CONTROL] * 2
     for tick, place, presses in ((700, 0.0, 1), (750, 0.0, 1), (795, 0.0, 2), (900, 0.2, 2), (1200, 0.9, 2)):
         w.d.s["dev"][222] = place
         assert w.wait("ride6", (122.9, 0.1, 64.9 - 22 * place), tick) and not w.passed
-        assert w.presses("x-button") == presses, (tick, w.pressed)
+        assert w.presses("x-button") == presses, (tick, w.lines_sent)
     assert w.passes("ride6", (122.9, 0.0, 42.7), 1300) and not w.wait(3010, (112.0, 0.0, 70.0))
 
 
@@ -143,14 +143,15 @@ def great_machine_is_started():
     0."""
     w = Waits("panel6", since=1400)
     w.d.s["dev"][242] = 0.0
-    assert w.stands("panel6", (131.0, -2.7, 40.0), 1500) and not w.pressed
+    assert w.stands("panel6", (131.0, -2.7, 40.0), 1500) and not w.lines_sent
     w.slow_look()
-    assert w.wait("panel6", AT_PANEL, 1590) and w.wait("panel6", AT_PANEL, 1592) and not w.pressed
+    assert w.wait("panel6", AT_PANEL, 1590) and w.wait("panel6", AT_PANEL, 1592) and not w.lines_sent
     assert w.looks == [level6.CONTROL] * 2
     for goal in ("panel6", "arena6"):
         for tick, presses in ((1600, 1), (1650, 1), (1730, 2)):
-            assert w.wait(goal, AT_PANEL, tick) and not w.passed and w.presses("x-button") == presses, (tick, w.pressed)
-        w.pressed.clear()
+            assert w.wait(goal, AT_PANEL, tick) and not w.passed, tick
+            assert w.presses("x-button") == presses, (tick, w.lines_sent)
+        w.lines_sent.clear()
         del w.d.s["pressed6"]
     w.d.s["dev"][242] = 0.3
     assert w.passes("panel6", AT_PANEL, 1800)
@@ -223,18 +224,18 @@ class Flight:
     def fly(self):
         """Simulates the flight from the last room until the driver asks to leave the seat.
         Returns the position at that request and the positions visited along the way."""
-        d, pressed = self.d, self.w.pressed
+        d, lines_sent = self.d, self.w.lines_sent
         pos, yaw, pitch, seen = (115.5, 3.0, 27.2), 180.0, 0.0, []
         d.s.update(goal=level6.GOALS.index("board6"), view=(yaw, pitch), fw_seen=(-1.0, 0.0, 0.0))
         assert d.by_road(pos)
-        pressed.clear()
+        lines_sent.clear()
         for k in range(1400):
             self.tick += 4
-            d.s.update(prev_tick=self.tick, seat={"seat": 0, "handle": 7, "place": pos})
+            d.s.update(newest_tick=self.tick, seat={"seat": 0, "handle": 7, "place": pos})
             assert d.fly(1.0, self.tick, pos) and (k or self.w.passed.pop())
             if self.w.presses("x-button"):
                 return pos, seen
-            ahead = next((float(l.split()[-1]) for l in pressed if "stick left" in l), 0.0)
+            ahead = next((float(l.split()[-1]) for l in lines_sent if "stick left" in l), 0.0)
             yaw += max(-9.0, min(9.0, self.turns[0]))
             pitch += max(-6.0, min(6.0, self.turns[1]))
             self.turns, d.s["view"] = [0.0, 0.0], (yaw, pitch)
@@ -242,7 +243,7 @@ class Flight:
             step = math.cos(h) * math.cos(v), math.sin(h) * math.cos(v), math.sin(v)
             pos = tuple(a + 0.7 * ahead * b for a, b in zip(pos, step))
             seen.append(pos)
-            pressed.clear()
+            lines_sent.clear()
         raise AssertionError("still in the air at %s" % (pos,))
 
 
@@ -292,7 +293,7 @@ def vehicles_for_the_flight():
     assert d.vehicle_for_wingman(1200, {})["handle"] == 7
     wingman.refused, d.s["board"] = [], {"handle": 9}
     assert d.vehicle_for_wingman(1200, {})["handle"] == 7
-    d.s.update(board=None, peek6=1210, prev_tick=1300)
+    d.s.update(board=None, peek6=1210, newest_tick=1300)
     assert not d.goes_to_fly() and d.vehicle_for_wingman(1300, {}) is None
     d.s["seat"] = seat
     assert d.vehicle_for_wingman(1300, {}) and not d.friends_take(parked[1])

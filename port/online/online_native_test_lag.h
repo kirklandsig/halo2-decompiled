@@ -41,7 +41,7 @@ static void lag_delay(void)
 		order = recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == 8 + i && buffer[0] == (char)i && order;
 	port_net_lag_counts(&after);
 	check(order && recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == -1, "lag: then all five come whole and in order");
-	check(after.read - before.read == 5 && after.dropped == before.dropped && after.overtaken == before.overtaken, "lag: and are counted");
+	check(after.read - before.read == 5 && after.dropped == before.dropped && after.overtaking == before.overtaking, "lag: and are counted");
 }
 
 /* jitter: some overtake, none is lost */
@@ -71,7 +71,7 @@ static void lag_jitter(void)
 	}
 	port_net_lag_counts(&after);
 	check(seen == 30 && mask == 0x3fffffff && after.dropped == before.dropped, "lag: with jitter every datagram comes, once");
-	check(behind > 0 && after.overtaken > before.overtaken, "lag: and some overtake earlier ones");
+	check(behind > 0 && after.overtaking > before.overtaking, "lag: and some overtake earlier ones");
 }
 
 /* loss: about the part asked for; a closed socket keeps nothing */

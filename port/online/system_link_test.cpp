@@ -162,7 +162,7 @@ static void host(const char *directory)
 	if (!ready)
 		return;
 	check(summary.version == k_session_description_version && summary.unlisted == 0 && summary.network_type == _network_session_type_system_link,
-		"the summary: version 2, offered (kind 0), a networked session (type 1)");
+		"the summary: version 2, listed, a networked session (type 1)");
 	path(file, directory, "summary.bin");
 	check(port_link_test_write(file, &summary, summary_size) == 0, "the summary is handed to the client");
 	printf("host: hosting; the summary's player count is %d\n", summary.player_count);

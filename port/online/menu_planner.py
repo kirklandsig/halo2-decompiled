@@ -91,7 +91,7 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
         self.moving_from = None    # the focus before the last of them: (its position, the profile of the item there)
         self.moving_button = None  # and its button
         self.profile_item = None   # the item A was pressed on, as the list read then
-        self.profile_signed_in = False  # the game signed the profile taken in at once (the online task screen after A)
+        self.profile_sign_in_tried = False  # the game went to sign the profile in at once (the online task screen)
         self.profile_auto_dialog = None  # when the automatic sign-in's dialog was answered with Cancel
         self.profile_retaken = False    # and the step reached the list again to take the profile
         self.read_accounts = None  # () -> the list of accounts as the copy's memory holds it (AccountList.read)
@@ -121,7 +121,7 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
         self.starting = None       # a "start-if-leader" step: [time, taps] of the leader's A, False for any other copy
         self.read_house = None     # () -> the session's players and the machine's own, as Session.house reads them
         self.guest = None          # a "guests" or "make-guests" step under way: [the guest, phase, time, presses]
-        self.guests_in = []        # (time, guest, how its sign-in ended)
+        self.guest_outcomes = []   # (time, guest, how its sign-in ended)
 
     def halt(self):
         """The plan stops where it is (its note says why): no step after

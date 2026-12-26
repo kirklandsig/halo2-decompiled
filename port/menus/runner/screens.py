@@ -21,7 +21,7 @@ DIALOG_SCREENS = (7, 8, 0xf0)
 SCREEN_DETAILS = {0xdd: (0xc9c, "category"), 0xde: (0xc9c, "category"), 0xdf: (0x9b4, "setting")}
 # Stop an unintended visit to the campaign before level selection.
 # Choosing Campaign on the main menu opens the options dialog (0xda).
-GUARD_SCREENS = {0xda: "campaign options", 0xd1: "campaign options", 0xb: "level select", 0xc: "difficulty"}
+GUARD_SCREENS = {0xda: "campaign options", 0xd1: "campaign loading", 0xb: "level select", 0xc: "difficulty"}
 
 # Follow the focused widget's parents to find its list item or button (c_ui_widget::has_focus_in_subtree).
 # Scrolling changes which record each visible item shows. Find the item's datum_index among the pool's

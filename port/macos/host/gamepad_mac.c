@@ -210,7 +210,7 @@ static void publish(int port)
 
 static void scan(void)
 {
-    static int last_port[PADS];
+    static int has_last_model[PADS];
     static uint16_t last_model[PADS][2];
     int count = sdl.NumJoysticks();
     for (int index = 0; index < count; ++index) {
@@ -228,7 +228,7 @@ static void scan(void)
         uint16_t vendor = sdl.GameControllerGetVendor(c), product = sdl.GameControllerGetProduct(c);
         /* the port this make of pad had, when that is free */
         for (int i = 0; i < PADS && port < 0; ++i)
-            if (last_port[i] && last_model[i][0] == vendor && last_model[i][1] == product)
+            if (has_last_model[i] && last_model[i][0] == vendor && last_model[i][1] == product)
                 port = port_gamepad_claim_port(i);
         if (port < 0)
             port = port_gamepad_claim();
@@ -241,7 +241,7 @@ static void scan(void)
         pads[port].controller = c;
         pads[port].instance = sdl.JoystickInstanceID(sdl.GameControllerGetJoystick(c));
         pads[port].swap_xy = setting_is("HALO2_PORT_GAMEPAD_SWAP_XY", '1');
-        last_port[port] = 1;
+        has_last_model[port] = 1;
         last_model[port][0] = vendor;
         last_model[port][1] = product;
         const char *name = sdl.GameControllerName(c);

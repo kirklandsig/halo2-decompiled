@@ -15,7 +15,7 @@ extern "C" void __cdecl port_qsort(void *, size_t, size_t, int (__cdecl *)(void 
 enum { k_test_objects = 64 };
 static byte port_objects[k_test_objects][0x200];
 static long port_actor[sizeof(s_actor_view) / 4];
-static bool port_taken[k_test_objects];
+static bool port_looked_up[k_test_objects];
 static dword port_visible[k_game_cluster_mask_words];
 static int port_next;
 
@@ -36,7 +36,7 @@ s_object *object_advance_walk(s_object_table_cursor *iterator)
    so the candidate scores zero. */
 s_object *object_try_get(long object_index, dword)
 {
-	port_taken[object_index & (k_test_objects - 1)] = true;
+	port_looked_up[object_index & (k_test_objects - 1)] = true;
 	return 0;
 }
 
@@ -74,7 +74,7 @@ static void port_test(void)
 		for (int j = 0; j < k_test_objects; j++)
 		{
 			((s_object_common_datum *)port_objects[j])->location.cluster_index = j & 1 ? NONE : (short)(port_step() >> 23);
-			port_taken[j] = false;
+			port_looked_up[j] = false;
 		}
 		port_next = 0;
 		port_dirty((long)port_step());
@@ -86,7 +86,7 @@ static void port_test(void)
 			   That word is the iterator signature, 0x86868686, so the bit is set. */
 			long console = cluster == NONE ? 1 :
 				(port_visible[cluster >> k_cluster_word_shift] >> (cluster & k_cluster_bit_mask)) & 1;
-			port_put(j & 1 ? 'b' : 'a', true, console, port_taken[j]);
+			port_put(j & 1 ? 'b' : 'a', true, console, port_looked_up[j]);
 		}
 	}
 }

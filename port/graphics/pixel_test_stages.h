@@ -564,7 +564,7 @@ static void test_border_colours(void)
 		D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, borders[i]);
 		slanted_quad((float)x, 450, (float)x + 32, 470, 1000, 1000, 0xffffffff, 0xffffffff, -1.0f, 1.0f);
 		/* The lighter path uses the card's opaque white border even for transparent white. */
-		DWORD opaque_alpha = light_way() && borders[i] == 0x00ffffff ? 0xff000000 : 0;
+		DWORD opaque_alpha = light_asked_for() && borders[i] == 0x00ffffff ? 0xff000000 : 0;
 		expect_rectangle(x, 450, x + 16, 470, 0xffffffffu, borders[i] | opaque_alpha);
 		expect_rectangle(x + 16, 450, x + 32, 470, 0xffffffffu, 0xffc02020);
 	}

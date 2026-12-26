@@ -140,7 +140,7 @@ struct port_seen_thread
 	/* 1 once its numbers are in; 1 once its line is claimed (by the
 	   thread itself, or by the start-up for a thread seen before the
 	   setting was read) */
-	volatile long ready, written;
+	volatile long ready, claimed;
 };
 static struct port_seen_thread port_seen[PORT_SEEN_THREADS];
 static volatile long port_seen_count;
@@ -151,7 +151,7 @@ static volatile long port_seen_lines = -1;
 static void port_seen_say(struct port_seen_thread *seen)
 {
 	char text[120], *at = text;
-	if (__atomic_exchange_n(&seen->written, 1, __ATOMIC_SEQ_CST) != 0)
+	if (__atomic_exchange_n(&seen->claimed, 1, __ATOMIC_SEQ_CST) != 0)
 		return;
 	at = port_text(at, "port windows: new thread ");
 	at = port_hex(at, seen->id);
@@ -195,7 +195,7 @@ static void __stdcall port_thread_seen(void *image, unsigned long reason, void *
 	place = __atomic_fetch_add(&port_seen_count, 1, __ATOMIC_SEQ_CST);
 	if (place < PORT_SEEN_THREADS)
 		seen = &port_seen[place];
-	seen->written = 0;
+	seen->claimed = 0;
 	__asm__ volatile("movl %%fs:0x24, %0" : "=r"(seen->id));
 	__asm__ volatile("movl %%fs:4, %0" : "=r"(seen->top));
 	__asm__ volatile("movl %%fs:0xe0c, %0" : "=r"(seen->low));

@@ -22,7 +22,7 @@ static struct port_vulkan_texture *port_vk_copy_kept(struct port_sampler const *
 		struct port_vulkan_texture *texture = &port_vk_textures[i];
 		if (texture->used && texture->format == s->format && texture->width == held->width &&
 			texture->height == held->height && texture->levels == (kind == PORT_VK_COPY_LEVELS ? s->mip_levels : 1) &&
-			(kind <= PORT_VK_COPY_LEVELS ? texture->snapshot : texture->depth_colour) &&
+			(kind <= PORT_VK_COPY_LEVELS ? texture->snapshot : texture->depth_copy) &&
 			(kind == PORT_VK_COPY_TARGET || texture->snapshot_of == held))
 			return texture;
 	}
@@ -90,7 +90,7 @@ static struct port_vulkan_texture *port_vk_copy_make(struct port_sampler const *
 	texture->used = 1;
 	texture->filled = 1;
 	texture->snapshot = kind <= PORT_VK_COPY_LEVELS;
-	texture->depth_colour = !texture->snapshot;
+	texture->depth_copy = !texture->snapshot;
 	texture->raw_depths = kind == PORT_VK_COPY_RAW;
 	texture->format = s->format;
 	texture->width = held->width;

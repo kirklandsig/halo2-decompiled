@@ -104,7 +104,7 @@ def watch_markers(probe, seconds):
             break
         values, engine = settings_of(got)
         own, things = got["players"][me]["team"], []
-        for thing, side, who in got["loose"]:
+        for thing, side, who in got["objectives"]:
             carrier = got["players"][who]["team"] if who in got["players"] else None
             due = marker_due(engine, values[MARKS[engine]], side,
                              slot_state(probe, side)[0] if engine != ODDBALL else 0, carrier, own)

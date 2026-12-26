@@ -49,7 +49,7 @@ class Movers:
         return any(m["speed"] >= MOVER_FAST and m["away"] <= MOVER_WARY and second - m["second"] <= MOVER_OLD
                    for m in self.movers.values())
 
-    def own_speed(self):
+    def own_velocity(self):
         """Estimate the unit's horizontal velocity [vx, vy] from positions 0.4 to 1.5 seconds apart.
         Return [0.0, 0.0] without a suitable pair."""
         got = [q for q in self.vital_recent if q.get("centre") is not None]
@@ -109,7 +109,7 @@ class Movers:
             return False
         place = k["places"][k["at"]] if k is not None and k["at"] < len(k["places"]) else None
         dash = place is not None and k["runs"][k["at"]] == "dash" and self.running()
-        wide, own = (DASH_WIDE, self.own_speed()) if dash else (MOVER_WIDE, (0.0, 0.0))
+        wide, own = (DASH_WIDE, self.own_velocity()) if dash else (MOVER_WIDE, (0.0, 0.0))
         coming = self.coming(u, second, wide, DASH_SOON if dash else MOVER_SOON, own)
         if coming is None:
             return False

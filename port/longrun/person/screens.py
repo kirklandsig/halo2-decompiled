@@ -4,9 +4,9 @@ TITLE, PROFILES, KEYBOARD, MAIN = 0x9, 0xa, 0xa7, 0x6
 SETTINGS, PROFILE_LIST, PROFILE_ACTIONS, EDIT, CONTROLLER = 0x13, 0xc1, 0xc2, 0x26, 0x27
 LOOK_SPEED, LOOK_INVERT, VIBRATION = 0x2a, 0x2b, 0xb7
 SIGN_IN, LOBBY, SQUAD, MAPS, TYPES, VARIANTS, STATISTICS = 0x1e, 0xe, 0x17, 0xce, 0xcf, 0xd0, 0x10
-CAMPAIGN_MENU, LEVELS, DIFFICULTY, CAMPAIGN_WAIT = 0xda, 0xb, 0xc, 0xd1
+CAMPAIGN_OPTIONS, LEVELS, DIFFICULTY, CAMPAIGN_LOADING = 0xda, 0xb, 0xc, 0xd1
 PAUSE, SHARED_PAUSE, CHOICE, OK = 0x12, 0xc3, 7, 8
-PAUSE_LAST = {PAUSE: 4, SHARED_PAUSE: 3}    # the rows used to leave, assuming no change of teams in split screen
+PAUSE_LEAVE_ROW = {PAUSE: 4, SHARED_PAUSE: 3}  # the rows used to leave, assuming no change of teams in split screen
 DIALOGS = (CHOICE, OK, 0xf0)
 PAD_DIALOG_BASE = 0x1b                      # Add the gamepad number (1 to 4) to get its reconnect dialog ID.
 

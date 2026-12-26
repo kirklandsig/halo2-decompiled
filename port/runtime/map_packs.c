@@ -512,7 +512,7 @@ struct port_pack
 	int several;                /* that is patch_v3.lvl */
 	unsigned char *bytes;       /* the file's */
 	long length;
-	int map_files, map_files_used; /* the maps in the folder, and the records that name a file there */
+	int map_files, records_with_files; /* the maps in the folder, and the records that name a file there */
 	int records;
 	int refused; /* the game is to say that something is wrong with it */
 	enum port_pack_fault fault;
@@ -616,7 +616,7 @@ static void port_pack_record(struct port_packs *found, struct port_pack *pack, l
 	LINE_ADD(&line, "pack %d, byte %ld: type %d, kind %d, sum right, map %lu.", found->packs, at, PATCH_TYPE, PATCH_NEW_MAP, map);
 	port_map_file_name(record, file_name, sizeof(file_name));
 	there = port_file_in(pack->folder, file_name, path);
-	pack->map_files_used += there;
+	pack->records_with_files += there;
 	if (there)
 		fault = port_say_map(&line, path);
 	else
@@ -742,9 +742,9 @@ static void port_pack_look(struct port_packs *found, const char *folder)
 		at = record + PATCH_BYTES;
 	}
 	free(pack.bytes);
-	if (pack.records && pack.map_files > pack.map_files_used)
+	if (pack.records && pack.map_files > pack.records_with_files)
 	{
-		const int more = pack.map_files - pack.map_files_used;
+		const int more = pack.map_files - pack.records_with_files;
 		LINE_ADD(&line, "pack %d: no record names %d of its map files.", found->packs, more);
 		port_line_end(&found->facts, &line);
 	}

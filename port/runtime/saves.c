@@ -82,7 +82,7 @@ static void port_side_name(const char *host_path, char *side, size_t size)
 
 /* ---- room for one more campaign ---- */
 
-static int port_save_room_given; /* no room kept yet, or given up and not made again */
+static int port_save_room_missing; /* no room kept yet, or given up and not made again */
 
 /* the room given up for a file of a save: whether there was any */
 static int port_save_room_give(const char *host_path)
@@ -92,7 +92,7 @@ static int port_save_room_give(const char *host_path)
 	snprintf(path, sizeof(path), "%.*s" PORT_SAVE_ROOM_FILE, (int)(name - host_path) - 8, host_path);
 	if (unlink(path) != 0)
 		return 0;
-	__atomic_store_n(&port_save_room_given, 1, __ATOMIC_RELAXED);
+	__atomic_store_n(&port_save_room_missing, 1, __ATOMIC_RELAXED);
 	return 1;
 }
 
@@ -110,7 +110,7 @@ void port_save_room_keep(const char *host_root)
 	snprintf(path, sizeof(path), "%s/" PORT_SAVE_ROOM_FILE, host_root);
 	if (lstat(path, &status) == 0 && status.st_size == PORT_SAVE_ROOM)
 		left = 0;
-	__atomic_store_n(&port_save_room_given, left != 0, __ATOMIC_RELAXED);
+	__atomic_store_n(&port_save_room_missing, left != 0, __ATOMIC_RELAXED);
 	if (statvfs(host_root, &disk) != 0)
 	{
 		errno = e;
@@ -119,7 +119,7 @@ void port_save_room_keep(const char *host_root)
 	room = (uint64_t)disk.f_bavail * disk.f_frsize;
 	/* never the room that the game misses then: with it the player signs in */
 	if (!left && room < PORT_SAVE_ROOM_WANTED && room + PORT_SAVE_ROOM >= PORT_SAVE_ROOM_WANTED && unlink(path) == 0)
-		__atomic_store_n(&port_save_room_given, 1, __ATOMIC_RELAXED);
+		__atomic_store_n(&port_save_room_missing, 1, __ATOMIC_RELAXED);
 	/* (no try where it cannot work: it would fill the disk for a moment) */
 	if (!left || room < PORT_SAVE_ROOM || (room >= PORT_SAVE_ROOM_WANTED && room - PORT_SAVE_ROOM < PORT_SAVE_ROOM_WANTED))
 	{
@@ -141,7 +141,7 @@ void port_save_room_keep(const char *host_root)
 		if (close(file) != 0 || left > 0)
 			unlink(path); /* no part of it: the player's own files need the room */
 		else
-			__atomic_store_n(&port_save_room_given, 0, __ATOMIC_RELAXED);
+			__atomic_store_n(&port_save_room_missing, 0, __ATOMIC_RELAXED);
 	}
 	errno = e;
 }
@@ -617,7 +617,7 @@ void port_save_file_end(struct port_file *file, int e)
 	}
 	else if (!file->side_target && file->before == PORT_WAS_ABSENT)
 		unlink(file->save_target); /* no part of a save that could not be written */
-	if (__atomic_load_n(&port_save_room_given, __ATOMIC_RELAXED))
+	if (__atomic_load_n(&port_save_room_missing, __ATOMIC_RELAXED))
 	{
 		char root[PORT_PATH_SIZE];
 		snprintf(root, sizeof(root), "%.*s", (int)(strrchr(file->save_target, '/') - file->save_target) - 9, file->save_target);
@@ -656,7 +656,7 @@ int port_save_open(struct port_file *file, const char *host_path, int open_flags
 			else if (stat(newest, &status) != 0)
 				file->before = PORT_WAS_ABSENT;
 			else
-				file->before = port_save_file_whole(newest) ? PORT_WAS_WHOLE : PORT_WAS_NOTHING;
+				file->before = port_save_file_whole(newest) ? PORT_WAS_WHOLE : PORT_WAS_INCOMPLETE;
 		}
 	}
 	if (descriptor < 0 && file->side_target)

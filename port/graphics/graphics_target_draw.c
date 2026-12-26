@@ -385,10 +385,10 @@ static void port_target_bias(struct port_triangle *triangles, unsigned count, st
    would draw something else by accident: the floor under an object, which the texture of the object's shadow darkens,
    black by the one and unchanged by the other.
 
-   The port's choice, for both paths (docs/picture_rules.md): the whole triangle reads a place far before the texture's
-   first texel, and each address mode answers as for any place out there. (The border mode gives the border's colour,
-   which for the shadow is the white that darkens nothing.) The fourth part, which divides the others, is 1. Only the
-   stages the draw reads are looked at */
+   The port's choice, for both paths (docs/picture_rules.md): that part of the coordinate lies, at all three corners, far
+   before the texture's first texel, and each address mode answers as for any place out there. (The border mode gives the
+   border's color, which for the shadow is the white that darkens nothing.) The fourth part, which divides the others,
+   becomes 1. Only the stages the draw reads are looked at */
 #define PORT_TARGET_NOWHERE -1073741824.0f
 
 static __attribute__((noinline)) void port_target_place(struct port_triangle *t, unsigned stage)
