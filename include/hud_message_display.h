@@ -53,7 +53,7 @@ struct s_hud_player
 
 	long event_set_time; /* Game tick when the line was set. */
 	word event_text[k_hud_message_length];
-	bool is_event_active; /* Set when the line is added. Drawing tests the start time and duration instead. */
+	bool was_event_set; /* Stays set. Drawing tests the start time and duration instead. */
 	byte event_sequence;
 	byte unknown4d4[4];
 	long event_start_time; /* First game tick of the fade. */

@@ -61,7 +61,7 @@ void fonts_initialize(void)
 {
 	for (long i = 0; i < k_font_table_slot_count; i++)
 		g_font_index_table[i] = k_unused_font_table_slot;
-	if (!g_fonts_loaded)
+	if (!g_font_table_load_attempted)
 	{
 		memset(g_font_loading_storage.entries, 0, k_maximum_font_count * sizeof(s_font_cache_entry));
 		if (!fonts_copy_to_utility_drive())
@@ -131,7 +131,7 @@ void fonts_initialize(void)
 			/* Written this way to match the original's code. */
 			do {} while (false);
 		}
-		g_fonts_loaded = true;
+		g_font_table_load_attempted = true;
 	}
 	font_cache_initialize();
 	font_cache_pixels_initialize();

@@ -162,7 +162,7 @@ long player_slot_find_online_user(XONLINE_USER *users)
 
 /* Returns a slot index only if exactly one slot is signed in. Otherwise returns NONE. */
 // @retail 0x18fada
-long player_slot_get_single_profile(void)
+long player_slot_get_single_signed_in_slot(void)
 {
 	long count;
 	long result;
@@ -190,7 +190,7 @@ long player_slot_get_single_profile(void)
 long player_slot_get_single_profile_index(void)
 {
 	long result = NONE;
-	long index = player_slot_get_single_profile();
+	long index = player_slot_get_single_signed_in_slot();
 
 	if (index != NONE)
 	{
@@ -339,7 +339,7 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 			(void *)slot->profile_index;
 	}
 	voice_apply_player_voice_mask(settings->voice_mask, index);
-	voice_set_port_state(index, settings->voice_through_tv);
+	voice_set_port_state(index, settings->voice_output);
 }
 
 /* A storage update can change file indices, so refresh signed-in profiles that have a file index. */

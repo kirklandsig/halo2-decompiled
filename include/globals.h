@@ -158,7 +158,7 @@ struct s_current_game
 	};
 	byte unknown135[0x138 - 0x135];  /* Starts with the single-player campaign flag. */
 
-	long variant_index;  /* Matchmaking hopper, or NONE. */
+	long hopper_index;  /* Matchmaking hopper, or NONE. */
 	byte variant_header[k_game_variant_engine_offset];
 	long engine_index;  /* e_match_engine. */
 	union
@@ -674,12 +674,12 @@ struct s_local_engine_state
 	byte unknown05[3];
 	real scoreboard_scroll[k_local_player_limit];  /* Vertical offset in pixels. */
 	s_local_engine_player players[k_local_player_limit];
-	short talking_frames[k_local_player_limit][k_variant_player_limit];  /* Ticks heard in a row. */
+	short talking_ticks[k_local_player_limit][k_variant_player_limit];  /* Ticks heard in a row. */
 };
 
 CHECK_OFFSET(s_local_engine_state, round_end_updates, 4);
 CHECK_OFFSET(s_local_engine_state, scoreboard_scroll, 8);
-CHECK_OFFSET(s_local_engine_state, talking_frames, 0x48);
+CHECK_OFFSET(s_local_engine_state, talking_ticks, 0x48);
 CHECK_SIZE(s_local_engine_state, 0xc8);
 
 enum { k_player_appearance_word_count = 4 };

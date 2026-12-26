@@ -75,7 +75,7 @@ PRIVATE __forceinline real player_hint_angle_delta(real angle, real previous)
 // @retail 0x1e7ab0
 bool player_hint_can_start(long local_index, long type)
 {
-	s_player_hint_state *state = &g_player_hint_globals->signed_in_players[local_index];
+	s_player_hint_state *state = &g_player_hint_globals->players[local_index];
 	byte *hint_bytes = (byte *)state;
 	bool result = false;
 	long player_index = player_get_index(local_index);
@@ -341,7 +341,7 @@ bool player_hint_can_start(long local_index, long type)
 // @retail 0x1e83c0
 bool player_hint_has_met_goal(long local_index, long type)
 {
-	s_player_hint_state *state = &g_player_hint_globals->signed_in_players[local_index];
+	s_player_hint_state *state = &g_player_hint_globals->players[local_index];
 	byte *hint_bytes = (byte *)state;
 	bool result = false;
 	long player_index = local_index == NONE ? NONE : g_local_player_assignments->entries[local_index];

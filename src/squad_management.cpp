@@ -1560,7 +1560,7 @@ PRIVATE __forceinline bool squad_transfer_request(long unit_index, long object_i
 			{
 				// The inlined seat request records its result with a call to match the original's code.
 #pragma inline_depth(0)
-				player_request_history_record(g_player_hint_globals->signed_in_players[controller].requests,
+				player_request_history_record(g_player_hint_globals->players[controller].requests,
 					(short)request.type, result);
 #pragma inline_depth(255)
 			}

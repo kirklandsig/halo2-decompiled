@@ -795,8 +795,8 @@ long c_ui_widget::new_widget_id()
 {
 	c_ui_screen *screen = get_screen();
 
-	screen->next_widget_id++;
-	return screen->next_widget_id;
+	screen->last_widget_id++;
+	return screen->last_widget_id;
 }
 
 /* s_widget_animation_definition::idle_playback. The first and the last do the same. */
@@ -1197,7 +1197,7 @@ c_ui_screen::c_ui_screen(long screen_id, long channel, long window_slot, word us
 	screen_id(screen_id),
 	channel(channel),
 	window_slot(window_slot),
-	next_widget_id(NONE),
+	last_widget_id(NONE),
 	title((word)0),
 	subtitle((word)0),
 	current_pane_index(NONE),
@@ -1207,7 +1207,7 @@ c_ui_screen::c_ui_screen(long screen_id, long channel, long window_slot, word us
 	delegate(this, &c_ui_screen::select_pane)
 {
 	type = _ui_widget_screen;
-	unique_id = ++next_widget_id;
+	unique_id = ++last_widget_id;
 	is_drawable = true;
 	*(s_screen_bounds *)&bounds = *(s_screen_bounds *)&g_render_display_setup.screen_rectangles.safe_area;
 }

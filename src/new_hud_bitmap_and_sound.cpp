@@ -91,7 +91,7 @@ struct s_interface_sound_entry
 {
 	s_tag_reference sound;
 	dword trigger_flags;
-	real gain;
+	real scale;
 	s_tag_reference alternate;
 };
 
@@ -122,12 +122,12 @@ void new_hud_apply_sound_flags(long local_player_index, dword state, s_interface
 				{
 					if (sounds[index] != NONE)
 						sound_playback_fade_out(sounds[index]);
-					sounds[index] = sound_play_nonspatial(entry->gain, sound->tag_index);
+					sounds[index] = sound_play_nonspatial(entry->scale, sound->tag_index);
 				}
 				break;
 			case _tag_code_looping_sound:
 				if (sounds[index] == NONE)
-					sounds[index] = looping_sound_create(sound->tag_index, NONE, entry->gain);
+					sounds[index] = looping_sound_create(sound->tag_index, NONE, entry->scale);
 				break;
 			}
 			*playing |= (word)(1 << index);

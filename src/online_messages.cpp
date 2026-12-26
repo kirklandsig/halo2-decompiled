@@ -385,7 +385,7 @@ static inline void local_clan_clear(void)
 
 static inline void online_task_screen_finish_inline(c_online_task_screen *screen)
 {
-	screen->finished = 0;
+	screen->poll_task = 0;
 	online_task_screen_dispose_task(screen);
 }
 

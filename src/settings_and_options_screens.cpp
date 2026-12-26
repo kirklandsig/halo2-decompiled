@@ -213,7 +213,7 @@ void bitmap_widget_set_frame(c_ui_image *widget, short frame_index)
 
 // The parent skips such an image when it measures its children.
 // @retail 0x2b0a48
-bool bitmap_widget_is_outside_bounds(c_ui_image *widget)
+bool bitmap_widget_is_excluded_from_bounds(c_ui_image *widget)
 {
 	s_bitmap_block *definition = widget->definition;
 
@@ -462,25 +462,25 @@ void bitmap_widget_set_screen_bitmap(long screen_bitmap_index, c_ui_image *widge
 
 // The parent skips such an emblem when it measures its children.
 // @retail 0x2b12ba
-bool emblem_widget_is_outside_bounds(c_emblem_widget *widget)
+bool emblem_widget_is_excluded_from_bounds(c_emblem_widget *widget)
 {
 	s_emblem_block *definition = widget->definition;
 
-	return definition ? (definition->flags & k_emblem_is_outside_bounds_flag) : false;
+	return definition ? (definition->flags & k_emblem_is_excluded_from_bounds_flag) : false;
 }
 
 // The widget stores the team index but draws the emblem in the player's own colors.
-// Some emblem widgets stay hidden without a bitmap index.
+// Some emblem widgets stay hidden without a range index.
 // @retail 0x2b12ca
-void emblem_widget_set_appearance(c_emblem_widget *widget, short team_index, short bitmap_index,
+void emblem_widget_set_appearance(c_emblem_widget *widget, short team_index, short range_index,
 	void const *appearance)
 {
 	bool disabled;
 
 	memcpy(widget->appearance, appearance, sizeof(widget->appearance));
 	widget->team_index = team_index;
-	widget->bitmap_index = bitmap_index;
-	if (bitmap_index == NONE && widget->definition && (widget->definition->flags & k_emblem_needs_bitmap_index_flag))
+	widget->range_index = range_index;
+	if (range_index == NONE && widget->definition && (widget->definition->flags & k_emblem_needs_range_index_flag))
 		disabled = true;
 	else
 		disabled = false;
@@ -721,7 +721,7 @@ screen_load_proc c_campaign_loading_screen::get_load_proc()
 	return campaign_loading_screen_load;
 }
 
-long player_slot_get_single_profile(void);
+long player_slot_get_single_signed_in_slot(void);
 long player_slot_get_single_profile_index(void);
 long __stdcall campaign_options_read_progress(void *context, long *description, real *fraction, long *error);
 
@@ -766,7 +766,7 @@ c_campaign_options_list::c_campaign_options_list(word user_flags) :
 
 	data = user_interface_data_new("campaign options list", k_shown_campaign_option_limit, sizeof(s_list_item_datum));
 	record_pool_activate(data);
-	index = player_slot_get_single_profile();
+	index = player_slot_get_single_signed_in_slot();
 	has_saved_game = index != NONE && player_slot_has_saved_campaign(index);
 	// This call replaces the slot index with the furthest level recorded in the profile.
 	player_slot_get_furthest_level(index, &index, &best_difficulty);
@@ -827,7 +827,7 @@ void c_campaign_options_list::handle_item(s_controller_reference **controller, l
 			return;
 		case _campaign_option_choose_level:
 		case _campaign_option_first_campaign:
-			if (player_slot_get_single_profile() == NONE)
+			if (player_slot_get_single_signed_in_slot() == NONE)
 			{
 				goto animate;
 			}
@@ -1651,12 +1651,12 @@ public:
 
 /* Pauses keyframe advancement on the widget and all its children. Interpolation continues. */
 // @retail 0x2b730e
-void __stdcall widget_mark_animated_in(c_ui_widget *widget)
+void __stdcall widget_pause_animation_tree(c_ui_widget *widget)
 {
 	widget->animation.flags.is_paused = true;
 	for (c_ui_widget *child = widget->child; child; child = child->next)
 	{
-		widget_mark_animated_in(child);
+		widget_pause_animation_tree(child);
 	}
 }
 
@@ -1677,7 +1677,7 @@ void c_default_channel_screen::load(void *parameters)
 	build(&layout);
 	c_ui_widget::initialize();
 	start_animation(_widget_animation_idle);
-	widget_mark_animated_in(this);
+	widget_pause_animation_tree(this);
 }
 
 // @retail 0x2b7263
@@ -5680,7 +5680,7 @@ finish:
 		s_target_player_selection selection;
 		window_manager_get_target_player((s_target_player_selection *)&selection);
 		online_friend_join_game(&selection.friend_record, (*controller)->controller_index,
-			_friend_join_after_new_leader);
+			_friend_join_after_leader_choice);
 	}
 animate:
 	get_screen()->start_animation(_widget_animation_close);
@@ -6049,7 +6049,7 @@ void c_campaign_loading_screen::update_tree()
 // @retail 0x2b11c9
 void c_emblem_widget::render(long screen_rect_address)
 {
-	if (definition && (!(definition->flags & k_emblem_needs_bitmap_index_flag) || bitmap_index != NONE))
+	if (definition && (!(definition->flags & k_emblem_needs_range_index_flag) || range_index != NONE))
 	{
 		real scale = animation.scale;
 		s_float_rect coordinates;
@@ -6070,7 +6070,7 @@ void c_emblem_widget::render(long screen_rect_address)
 		quad.corners[_quad_bottom_right].y = rectangle.y1;
 		quad.corners[_quad_bottom_left].x = rectangle.x0;
 		quad.corners[_quad_bottom_left].y = rectangle.y1;
-		state->quantity = bitmap_index;
+		state->quantity = range_index;
 		g_interface_draw_inputs.marker_opacity = scale;
 		interface_render_textured_widget(&quad, &coordinates, definition->tag_index,
 			definition->bitmap_index, definition->shader_tag_index);

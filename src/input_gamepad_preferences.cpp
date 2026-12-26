@@ -62,7 +62,7 @@ void input_preferences_set_defaults(s_gamepad_preferences *preferences)
 #if !GAME_BUILD
 dword g_input_gamepad_change_grace_start_time;
 #endif
-dword g_input_gamepad_first_change_time;
+dword g_input_gamepad_first_insertion_time;
 
 /* A gamepad change can end a movie once two seconds have passed since either the latest
    grace timer reset or the first recorded gamepad insertion. Movies allowed during map
@@ -75,8 +75,8 @@ void input_on_gamepad_change(dword device_changes)
 		if (device_changes)
 		{
 			if (GetTickCount() - g_input_gamepad_change_grace_start_time >= k_gamepad_change_grace_milliseconds ||
-				(g_input_gamepad_first_change_time &&
-				GetTickCount() - g_input_gamepad_first_change_time >= k_gamepad_change_grace_milliseconds))
+				(g_input_gamepad_first_insertion_time &&
+				GetTickCount() - g_input_gamepad_first_insertion_time >= k_gamepad_change_grace_milliseconds))
 			{
 				if (g_movie_player_state.initialized && !(g_movie_player_state.flags &
 					(k_movie_flag_allow_during_map_copy | k_movie_flag_ignores_gamepad_changes)))
@@ -85,9 +85,9 @@ void input_on_gamepad_change(dword device_changes)
 				}
 			}
 		}
-		if ((device_changes & k_gamepad_insertions_mask) && !g_input_gamepad_first_change_time)
+		if ((device_changes & k_gamepad_insertions_mask) && !g_input_gamepad_first_insertion_time)
 		{
-			g_input_gamepad_first_change_time = GetTickCount();
+			g_input_gamepad_first_insertion_time = GetTickCount();
 		}
 	}
 }

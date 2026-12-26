@@ -170,8 +170,8 @@ enum e_list_item_animation
 enum
 {
 	k_bitmap_is_progress_bar_flag = 1 << 2,
-	k_emblem_is_outside_bounds_flag = 1 << 0,
-	k_emblem_needs_bitmap_index_flag = 1 << 1
+	k_emblem_is_excluded_from_bounds_flag = 1 << 0,
+	k_emblem_needs_range_index_flag = 1 << 1
 };
 
 /* A group reads only the fields marked present in s_widget_item. */
@@ -229,7 +229,7 @@ struct s_player_profile_settings
 	byte appearance_tail[0x128 - 0x120];
 	dword hint_progress[k_hint_progress_word_count];
 	long voice_mask;
-	long voice_through_tv;
+	long voice_output;
 	byte appear_offline;
 	byte subtitles; /* Saved choices range from 0 to 2. */
 	byte unknown152[k_saved_profile_size - 0x152];
@@ -966,7 +966,7 @@ public:
 	long screen_id;
 	long channel;
 	long window_slot;
-	long next_widget_id; /* Incremented before each assignment. */
+	long last_widget_id; /* The ID given out last. */
 	c_long_label_widget title;
 	c_long_label_widget subtitle;
 	/* NONE means the screen has no current pane. */
@@ -1262,7 +1262,7 @@ public:
 	s_emblem_block *definition;
 	dword appearance[k_ui_appearance_words]; /* A copy of s_player_appearance. */
 	short team_index; /* NONE for no team. */
-	short bitmap_index;
+	short range_index;
 };
 
 /* Each grid cell owns a group. Initialization assigns IDs to the group and its children and hides the group. */

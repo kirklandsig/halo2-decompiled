@@ -159,7 +159,7 @@ c_xbox_live_message_send_screen::c_xbox_live_message_send_screen(long channel, l
 	list(user_flags)
 {
 	opener = _message_send_from_player;
-	sent = false;
+	send_attempted = false;
 }
 
 // @retail 0x2b8186 deleting c_xbox_live_message_send_screen
@@ -169,9 +169,9 @@ c_xbox_live_message_send_screen::c_xbox_live_message_send_screen(long channel, l
 // @retail 0x2b81b9
 bool c_xbox_live_message_send_screen::handle_event(s_widget_event *event)
 {
-	if (sent)
+	if (send_attempted)
 	{
-		return sent;
+		return send_attempted;
 	}
 	return c_ui_screen::handle_event(event);
 }
@@ -242,7 +242,7 @@ void c_xbox_live_message_send_screen::update_tree()
 		}
 	}
 	c_ui_widget::update_tree();
-	if (sent && !ANIMATION_FLAG(animation, _animation_closing_bit))
+	if (send_attempted && !ANIMATION_FLAG(animation, _animation_closing_bit))
 	{
 		if (list.task_index != NONE)
 		{
@@ -343,7 +343,7 @@ void c_xbox_live_message_send_list::bind_item_row(c_ui_widget *widget, long inde
 // @retail 0x2b7d40
 void c_xbox_live_message_send_list::handle_item(s_controller_reference **controller, long *item)
 {
-	if (!((c_xbox_live_message_send_screen *)get_screen())->sent && online_is_logged_on())
+	if (!((c_xbox_live_message_send_screen *)get_screen())->send_attempted && online_is_logged_on())
 	{
 		if (*item != NONE)
 		{
@@ -497,7 +497,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 		block = 0;
 		task_index = task;
 	}
-	((c_xbox_live_message_send_screen *)get_screen())->sent = true;
+	((c_xbox_live_message_send_screen *)get_screen())->send_attempted = true;
 }
 
 /* Loads the default text for this message type and expands its substitutions. */

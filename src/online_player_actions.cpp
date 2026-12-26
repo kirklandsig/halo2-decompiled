@@ -373,7 +373,7 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long contr
 	case _session_manager_state_in_game:
 	case _session_manager_state_post_game:
 	case _session_manager_state_post_match:
-		if (!is_leader && mode != _friend_join_after_new_leader)
+		if (!is_leader && mode != _friend_join_after_leader_choice)
 		{
 			if (machine_count > 1)
 			{
@@ -391,7 +391,7 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long contr
 			{
 				join_type = _pending_join_bring_squad;
 			}
-			else if (mode == _friend_join_after_new_leader)
+			else if (mode == _friend_join_after_leader_choice)
 			{
 			leave:
 				// Both leaving a squad and handing over leadership can bring us here.
@@ -837,7 +837,7 @@ void clan_invite_begin_acceptance(long controller_index)
 
 /* Gives the selected member the leader's rank in the user's clan, once the user has confirmed it. */
 // @retail 0x2399da
-bool __stdcall dialog_callback_transfer_clan_leadership(long controller_index)
+bool __stdcall dialog_callback_promote_clan_leader(long controller_index)
 {
 	// The selection supplies the member. The controller slot supplies the clan ID.
 	s_target_clan_words selected_team;
@@ -943,7 +943,7 @@ void __stdcall clan_member_change_rank(long controller_index, long rank)
 				{
 					dialog_choice_show(_window_channel_submenu, _dialog_transfer_clan_leadership,
 						k_window_channel_shared_window, 1 << controller_index,
-						dialog_callback_transfer_clan_leadership, 0, 0);
+						dialog_callback_promote_clan_leader, 0, 0);
 					return;
 				}
 				member.TeamMemberProperties.dwPrivileges = rank;

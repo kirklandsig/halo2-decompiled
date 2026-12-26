@@ -723,11 +723,11 @@ bool new_hud_widget_conditions_met(s_condition_masks const *masks, word unit_con
 	{
 		if (masks->battery_used_limit > weapon->battery_used_fraction)
 		{
-			weapon_conditions |= k_hud_weapon_battery_below_limit_flag;
+			weapon_conditions |= k_hud_weapon_battery_used_below_limit_flag;
 		}
 		else
 		{
-			weapon_conditions &= ~k_hud_weapon_battery_below_limit_flag;
+			weapon_conditions &= ~k_hud_weapon_battery_used_below_limit_flag;
 		}
 		if (weapon->loaded_round_count < masks->loaded_round_limit)
 		{

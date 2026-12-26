@@ -85,7 +85,7 @@ enum
 	_text_squad_line_difficulty = 0xa0005f6,
 	_text_squad_line_playlist = 0x60005f7,
 
-	_text_squad_buttons_online = 0xa0005f8,	/* X opens the privacy setting */
+	_text_squad_buttons_networked = 0xa0005f8,	/* X opens the privacy setting */
 	_text_squad_buttons_offline = 0xb0005f9
 };
 
@@ -194,7 +194,7 @@ void c_squad_settings_screen::load(void *parameters)
 		}
 		else
 		{
-			text->widget_text_set_from_screen(_text_squad_buttons_online);
+			text->widget_text_set_from_screen(_text_squad_buttons_networked);
 		}
 	}
 }

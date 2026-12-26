@@ -1614,10 +1614,10 @@ void game_results_start(void)
 		g_game_results.round_id_high = options->id_b;
 
 		// Copy matchmaking restrictions and localized hopper names.
-		g_game_results.variant_index = options->variant_index;
-		if (g_game_results.variant_index != NONE)
+		g_game_results.hopper_index = options->hopper_index;
+		if (g_game_results.hopper_index != NONE)
 		{
-			s_matchmaking_hopper *hopper = matchmaking_hopper_get(options->variant_index);
+			s_matchmaking_hopper *hopper = matchmaking_hopper_get(options->hopper_index);
 
 			if (hopper)
 			{

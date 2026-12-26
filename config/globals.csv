@@ -1407,7 +1407,7 @@ address,name,description
 004672bc,g_message_of_the_day_definition,File and handler definition for downloading and saving the message of the day.
 004672d8,g_online_result_upload_path,HTTP path on the upload server where online game result statistics are posted.
 004672dc,g_online_storage_test_prefix,Alternate server path prefix used instead of the numeric title ID in online storage.
-004672e0,g_online_error_string_table,Table mapping forty Xbox Live result codes to their error dialog string identifiers.
+004672e0,g_online_error_dialog_table,Table mapping forty Xbox Live result codes to their error dialog string identifiers.
 00467420,g_damage_owner_none,Pointer to a sentinel damage owner with all fields set to -1 for unattributed damage.
 00467430,g_unit_seat_entry_animation_table,Table of five animation state identifiers corresponding to unit vehicle seat entry.
 00467464,g_object_lighting_blend_enabled,Flag enabling smooth interpolation of cached object lighting toward newly sampled targets.
@@ -2306,7 +2306,7 @@ address,name,description
 004e0360,g_async_work_semaphore,Signals the asynchronous thread that a task is waiting.
 004e28f4,g_font_index_table,"Maps each of the 11 entries of the font table to a loaded font, so that repeated files are shared."
 004e2920,g_font_loading_storage,
-004e3b40,g_fonts_loaded,"Is set once the font table has been read, so that it is not read again."
+004e3b40,g_font_table_load_attempted,"Is set after the first attempt to load the font table, even a failed one."
 004e3b44,g_tag_instances,"Holds the table of the loaded map's tags, giving the group and address of each tag index."
 004e3b48,g_animation_cache_loads,"Holds one record for each block of the animation cache, with its resource and read state."
 004e3b4c,g_animation_cache_requests,Holds the animation resources that are expected to be needed and wait to be loaded.
@@ -2752,7 +2752,7 @@ address,name,description
 0054d5b0,g_window_manager_reference_depth,Sets the reference depth for widget projection and both drawing limits.
 0054d5b4,g_window_manager_far_depth,Sets the far limit for drawing widgets relative to the reference depth.
 0054d5b8,g_window_manager_time_ms,"Tracks elapsed interface time in milliseconds for animations, deadlines and idle checks."
-0054e420,g_clan_invite_sender,"Holds the sender identity used to accept, decline or block the selected clan invitation."
+0054e420,g_inviting_clan,"Holds the ID of the clan in the selected invitation, used to accept, decline or block it."
 0054e7ce,g_online_message_local_time,Holds the local send date and time shown for the selected message.
 0054e854,g_camera_default_fov,Supplies the default 70-degree field of view in radians for camera setup and projection.
 0054e858,g_camera_minimum_fov,Sets the lower field of view limit to one degree in radians.
@@ -2841,7 +2841,7 @@ address,name,description
 0055e756,g_effect_unknown_part_type_seen,Is set once an effect had a part of an unknown type; nothing reads it.
 0055e757,g_main_map_failure_recovery_active,"Is true while the main menu is loaded after a map failed, so that a second failure unloads instead."
 0055e758,g_controller_menu_directions,"Holds the last menu direction of each controller, when it was sent, and whether it is still held."
-0055e77c,g_input_gamepad_first_change_time,"Holds the tick count when a gamepad was first plugged in or out, or 0."
+0055e77c,g_input_gamepad_first_insertion_time,"Holds the tick count when a gamepad was first plugged in, or 0."
 0055e780,g_sound_voice_sharing_disabled,Keeps every sound on a voice of its own; nothing here sets it.
 0055e781,g_xbox_disc_downloader_found,Is true when the content downloader was found on the disc.
 0055e782,g_xbox_disc_demos_found,Is true when the demo menu was found on the disc.

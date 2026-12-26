@@ -37,8 +37,8 @@ void player_hint_state_initialize_for_new_map(void)
 	state->hints_enabled = k_hints_enabled;
 	for (long player = 0; player < k_local_player_limit; player++)
 	{
-		state->signed_in_players[player].current_hint_index = NONE;
-		state->signed_in_players[player].profile_index = NONE;
+		state->players[player].current_hint_index = NONE;
+		state->players[player].profile_index = NONE;
 	}
 	state->scripted_hint_string_id = _string_id_none;
 	state->is_hint_overridden = k_no_hint_override;

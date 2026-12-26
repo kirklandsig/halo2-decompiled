@@ -70,7 +70,7 @@ struct s_game_results
 	byte final;                                /* the results are ready for postgame queries */
 	byte is_incomplete;                        /* the map was left before the game ended */
 	byte unknown13;
-	long variant_index;                        /* the matchmaking hopper the game was started from, or NONE */
+	long hopper_index;                        /* the matchmaking hopper the game was started from, or NONE */
 	word names[k_language_count][k_matchmaking_hopper_name_length];  /* the hopper's name in each language */
 	bool is_party_limited;                     /* the hopper restricts party size */
 	bool hopper_has_teams;                     /* matchmaking puts players into teams */

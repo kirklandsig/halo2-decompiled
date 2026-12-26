@@ -199,7 +199,7 @@ CHECK_OFFSET(s_player_hint_state, turned_positive, 0x1ad);
 /* The states of the four local players and what the scripts set for all of them. */
 struct s_player_hint_globals
 {
-	s_player_hint_state signed_in_players[k_local_player_limit];
+	s_player_hint_state players[k_local_player_limit];
 	long scripted_hint_string_id;
 	union
 	{
@@ -214,7 +214,7 @@ struct s_player_hint_globals
 	byte unknown6c6[0x2];
 };
 CHECK_SIZE(s_player_hint_globals, 0x6c8);
-CHECK_OFFSET(s_player_hint_globals, signed_in_players, 0x0);
+CHECK_OFFSET(s_player_hint_globals, players, 0x0);
 CHECK_OFFSET(s_player_hint_globals, scripted_hint_string_id, 0x6c0);
 CHECK_OFFSET(s_player_hint_globals, is_hint_overridden, 0x6c4);
 CHECK_OFFSET(s_player_hint_globals, override_enabled, 0x6c4);

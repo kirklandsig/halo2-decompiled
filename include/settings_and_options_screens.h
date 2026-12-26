@@ -140,7 +140,7 @@ long __fastcall widget_item_get_color_icon_frame(s_widget_item *item);
 void __fastcall bitmap_widget_set_frame(c_ui_image *widget, short frame_index);
 
 /* The parent skips such an image when it measures its children. */
-bool __fastcall bitmap_widget_is_outside_bounds(c_ui_image *widget);
+bool __fastcall bitmap_widget_is_excluded_from_bounds(c_ui_image *widget);
 
 /* Frame 0 marks the focused row, 1 a row before it and 2 a row after it. */
 bool __fastcall bitmap_widget_has_focus_frames(c_ui_image *widget);
@@ -155,12 +155,12 @@ void __fastcall bitmap_widget_set_bitmap(c_ui_image *widget, s_bitmap_element *b
 void __fastcall bitmap_widget_set_screen_bitmap(long screen_bitmap_index, c_ui_image *widget, long bitmap_index);
 
 /* The parent skips such an emblem when it measures its children. */
-bool __fastcall emblem_widget_is_outside_bounds(c_emblem_widget *widget);
+bool __fastcall emblem_widget_is_excluded_from_bounds(c_emblem_widget *widget);
 
 /* The widget stores team_index but draws the emblem in the player's own colors.
-   Widgets that require a bitmap index are hidden when bitmap_index is NONE. */
+   Widgets that require a range index are hidden when range_index is NONE. */
 void __fastcall emblem_widget_set_appearance(
-	c_emblem_widget *widget, short team_index, short bitmap_index, void const *appearance);
+	c_emblem_widget *widget, short team_index, short range_index, void const *appearance);
 
 /* Return 1 if the corresponding tab has focus in the online Y menu, otherwise 0. */
 long __fastcall y_menu_friends_list_is_current(c_online_y_menu_screen *screen);

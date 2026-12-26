@@ -66,7 +66,7 @@ long __fastcall voice_get_recent_talker(long user_index);
 
 /* Counts for each local user the ticks in a row that each player of another machine has been heard
    talking. The counts of silent players and of users without a player go back to 0. */
-void __fastcall voice_update_talking_frames(void);
+void __fastcall voice_update_talking_ticks(void);
 
 /* Returns the ticks left including overtime. With announce_changes set, updates overtime and
    announces the first adjustment until an unadjusted reading resets the announcement. */

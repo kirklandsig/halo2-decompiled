@@ -404,7 +404,7 @@ long voice_get_recent_talker(long user_index)
 	iterator.datum_index = NONE;
 	while (player_iterator_next((long *)&iterator))
 	{
-		long talking_ticks = g_game_engine_local_state.talking_frames[user_index][iterator.datum_index & 0xffff];
+		long talking_ticks = g_game_engine_local_state.talking_ticks[user_index][iterator.datum_index & 0xffff];
 
 		if (talking_ticks >= k_minimum_talking_ticks && talking_ticks < shortest_run)
 		{
@@ -441,7 +441,7 @@ static inline bool voice_is_talker_audible(long listener_index, long talker_inde
 /* Counts for each local user the ticks in a row that each player of another machine has been heard talking.
    The counts of silent players and of users without a player go back to 0. */
 // @retail 0x162de0
-void voice_update_talking_frames(void)
+void voice_update_talking_ticks(void)
 {
 	struct
 	{
@@ -475,7 +475,7 @@ void voice_update_talking_frames(void)
 					{
 						if (voice_is_talker_audible(player_index & 0xffff, talker & 0xffff))
 						{
-							g_game_engine_local_state.talking_frames[user_index][talker & 0xffff]++;
+							g_game_engine_local_state.talking_ticks[user_index][talker & 0xffff]++;
 							state.talking |= 1 << (talker & 0xffff);
 						}
 					}
@@ -484,7 +484,7 @@ void voice_update_talking_frames(void)
 				{
 					if (!((word)state.talking & (1 << other_index)))
 					{
-						g_game_engine_local_state.talking_frames[user_index][other_index] = 0;
+						g_game_engine_local_state.talking_ticks[user_index][other_index] = 0;
 					}
 				}
 				state.users |= 1 << user_index;
@@ -493,7 +493,7 @@ void voice_update_talking_frames(void)
 	}
 	short (*row)[k_variant_player_limit];
 
-	for (user_index = 0, row = g_game_engine_local_state.talking_frames; user_index < k_player_slot_count; user_index++, row++)
+	for (user_index = 0, row = g_game_engine_local_state.talking_ticks; user_index < k_player_slot_count; user_index++, row++)
 	{
 		if (!((word)state.users & (1 << user_index)))
 		{

@@ -182,7 +182,7 @@ public:
 	virtual screen_load_proc get_load_proc();
 
 	c_player_profile_edit_list list;
-	bool is_new_profile;
+	bool assigns_profile_on_exit;
 };
 
 // The dialog describes the highlighted campaign option. It offers to resume a saved game
@@ -780,7 +780,7 @@ c_ui_screen *__stdcall profile_edit_screen_load_new(s_screen_parameters *paramet
 		parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->is_new_profile = true;
+	screen->assigns_profile_on_exit = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -801,7 +801,7 @@ c_profile_edit_menu_screen::c_profile_edit_menu_screen(long channel, long window
 	c_screen_with_menu(_screen_profile_edit_menu, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
-	is_new_profile = false;
+	assigns_profile_on_exit = false;
 }
 
 /* B or Back ends editing. On the new profile path, the controller that closes the editor switches
@@ -815,7 +815,7 @@ bool c_profile_edit_menu_screen::handle_event(s_widget_event *event)
 		{
 		case _gamepad_button_b:
 		case _gamepad_button_back:
-			if (is_new_profile)
+			if (assigns_profile_on_exit)
 			{
 				long controller = event->controller_index;
 

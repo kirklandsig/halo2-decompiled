@@ -103,7 +103,7 @@ public:
 
 	c_xbox_live_message_send_list list;
 	/* This flag can be set even if no send task starts. */
-	bool sent;
+	bool send_attempted;
 	byte unknowna4d[3];
 	/* The calling menu sets this e_message_send_opener for group messages. */
 	long opener;

@@ -66,7 +66,7 @@ struct s_player_profile
 			};
 			/* The first two words hold the progress bits described in player_hint_state.h. */
 			dword hint_progress[k_hint_progress_word_count];
-			byte voice_settings[0x150 - 0x148];  /* Voice mask followed by voice_through_tv. */
+			byte voice_settings[0x150 - 0x148];  /* Voice mask followed by voice_output. */
 			bool appear_offline;
 			byte subtitles;           /* 0 to 2. A larger value becomes 0 on load. */
 			byte unknown152[k_saved_profile_size - 0x152];

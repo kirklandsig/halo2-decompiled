@@ -98,7 +98,7 @@ public:
 	virtual screen_load_proc get_load_proc();
 
 	void update_selection();
-	void update_join_text();
+	void update_unavailable_text();
 	void update_friend_status(XONLINE_FRIEND const *friend_, s_friend_presence_status *session);
 	void update_friend_details(XONLINE_FRIEND const *friend_, s_friend_presence_status *session);
 
@@ -375,7 +375,7 @@ c_ui_screen *__stdcall y_menu_select_postgame_player(s_screen_parameters *parame
 /* When presence is unavailable, show the offline label for confirmed contacts and a separate
    message for everyone else. */
 // @retail 0x2b6e21
-void c_y_menu_player_selected_screen::update_join_text()
+void c_y_menu_player_selected_screen::update_unavailable_text()
 {
 	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, k_first_detail_label, false);
 
@@ -571,7 +571,7 @@ void c_y_menu_player_selected_screen::update_tree()
 			y_menu_show_friend_title(&friend_selection.friend_record, (c_widget *)screen);
 	}
 	else
-		screen->update_join_text();
+		screen->update_unavailable_text();
 	screen->c_ui_widget::update_tree();
 }
 

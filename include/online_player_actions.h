@@ -11,7 +11,7 @@ enum e_friend_join_mode
 	_friend_join_leave_squad,
 	_friend_join_bring_squad,
 	_friend_join_choose_leader,
-	_friend_join_after_new_leader
+	_friend_join_after_leader_choice
 };
 
 /* Opens the composer for a message, friend request, clan invite or game invite to the selected player.

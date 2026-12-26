@@ -17,7 +17,7 @@ public:
 	   a pending sign-in as failed and a pending sign-out as complete. */
 	virtual ~c_online_task_screen();
 
-	/* Calls finished on every update after refreshing the task text. Closes when finished is NULL. */
+	/* Calls poll_task on every update after refreshing the task text. Closes when poll_task is NULL. */
 	virtual void update_tree();
 
 	/* Handles B and Back only when cancelled is set. Calls it and ends the wait. */
@@ -33,7 +33,7 @@ public:
 	void set_title_from_block(long block_index, long string_index);
 	void set_description_from_block(long block_index, long string_index);
 
-	online_task_screen_callback finished;
+	online_task_screen_callback poll_task;
 	online_task_screen_callback cancelled;
 	byte callback_argument[sizeof(long)]; /* The caller can pass a profile or message pointer. */
 	long task_index; /* NONE when no task is attached. */

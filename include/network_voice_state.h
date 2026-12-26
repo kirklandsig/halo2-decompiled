@@ -40,7 +40,7 @@ enum e_voice_pool_mode
 	_voice_pool_chat
 };
 
-/* Where the user of a controller wants to hear the voices (s_player_profile_settings::voice_through_tv). */
+/* Where the user of a controller wants to hear the voices (s_player_profile_settings::voice_output). */
 enum e_voice_output
 {
 	_voice_output_automatic,        /* radio on the headset when able to talk, nearby voices on the speakers */

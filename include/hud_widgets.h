@@ -111,7 +111,7 @@ enum e_hud_weapon_conditions
 	k_hud_weapon_is_primary_flag = 1 << 0,
 	k_hud_weapon_is_secondary_flag = 1 << 1,
 	k_hud_weapon_is_stowed_flag = 1 << 2,
-	k_hud_weapon_battery_below_limit_flag = 1 << 3,
+	k_hud_weapon_battery_used_below_limit_flag = 1 << 3,
 	k_hud_weapon_loaded_below_limit_flag = 1 << 4,
 	k_hud_weapon_reserve_below_limit_flag = 1 << 5,
 	k_hud_weapon_overheated_flag = 1 << 6,

@@ -16,7 +16,7 @@ CHECK_OFFSET(s_ui_globals_definition, main_menu_music_silence_time, 0x1c0);
 struct s_main_menu_music
 {
 	/* The last request applied, even if starting the loop failed. Can lag behind wanted. */
-	long playing;
+	long applied_request;
 	long wanted;  /* The attract timer can override the screen request here. */
 	/* The focused screen sets this preference. */
 	long enabled;

@@ -393,7 +393,7 @@ void game_state_restore_from_core_file(char const *name)
 	}
 }
 
-long player_slot_get_single_profile(void);
+long player_slot_get_single_signed_in_slot(void);
 long player_slot_get_single_profile_index(void);
 
 // In a solo campaign, tries to restore the checkpoint and saves the resulting state to the player's profile
@@ -404,7 +404,7 @@ void game_state_save_to_profile(s_saved_game_read *task)
 {
 	if (g_current_game->game_type != _game_state_campaign || g_current_game->is_cooperative_byte)
 		return;
-	long slot_index = player_slot_get_single_profile();
+	long slot_index = player_slot_get_single_signed_in_slot();
 	long profile_index = player_slot_get_single_profile_index();
 	game_state_restore_last_save(k_revert_without_sounds);
 
