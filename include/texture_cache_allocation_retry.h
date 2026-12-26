@@ -1,5 +1,5 @@
-/* The movie player and physics pool borrow large blocks from the texture cache. Failed requests first
-   update the cache a fixed number of times, then check the time limit between attempts. */
+/* Movies, physics, saved games and network transfers borrow memory from the texture cache.
+   A failed loan gives the cache a chance to free pages before the borrower yields to other threads. */
 
 #ifndef TEXTURE_CACHE_ALLOCATION_RETRY_H
 #define TEXTURE_CACHE_ALLOCATION_RETRY_H
@@ -11,24 +11,10 @@
 #include "xbox_texture_cache_update.h"
 #include "timing_counters_and_fixups.h"
 
-/* How most borrowers try: so many updates of the cache first, then attempts until the time is over. */
+/* The long wait allows this many cache updates before the first deadline check.
+   See texture_cache_bitmaps.h for the short wait. */
 enum { k_texture_cache_borrow_attempts = 90 };
 #define k_texture_cache_borrow_timeout_seconds 1.0f
-
-extern s_page_cache_allocator *g_texture_cache_physical_memory;
-
-/* Reads the processor's time stamp counter. The instruction leaves the value where a function returns it. */
-static __forceinline __int64 time_stamp_counter_read(void)
-{
-	__asm rdtsc
-}
-
-static __forceinline __int64 timing_read_timestamp_counter(void)
-{
-	__int64 timestamp = 0;
-	timestamp = time_stamp_counter_read();
-	return timestamp;
-}
 
 /* The update of the cache between two attempts. havok_physical_pool_get has the update in place
    (texture_cache_update.h) instead of a call. */
@@ -36,11 +22,31 @@ static __forceinline __int64 timing_read_timestamp_counter(void)
 #define PHYSICAL_MEMORY_UPDATE texture_cache_update_frame
 #endif
 
-/* Returns the address of the block or 0. After each of the first maximum_pumps failed attempts the cache is
-   updated. Further retries yield to other threads until timeout seconds have elapsed since the start.
-   update and release are the block callbacks passed to texture_cache_borrow_memory. */
+/* The page allocator that holds both bitmap levels and loans. */
+extern s_page_cache_allocator *g_texture_cache_physical_memory;
+
+/* Read the processor's time stamp counter. The instruction leaves the ticks in the return registers. */
+static __forceinline __int64 time_stamp_counter_read(void)
+{
+	__asm rdtsc
+}
+
+/* Take a reading in ticks for timing_ticks_to_seconds. */
+static __forceinline __int64 timing_read_timestamp_counter(void)
+{
+	__int64 timestamp = 0;
+	timestamp = time_stamp_counter_read();
+	return timestamp;
+}
+
+/* Borrow size bytes. Return a 4 KB aligned address, or zero on failure, nonpositive size or no pages.
+   The cache passes the address and user_data to the update and release callbacks. A borrower with
+   no release callback must return its block before the cache is emptied.
+
+   Each of the first maximum_updates failures advances the cache and retries unconditionally.
+   Later failures yield and retry only while time remains. The timeout includes the cache updates. */
 static __forceinline long texture_cache_borrow_with_timeout(long size, long user_data, long update, long release,
-	long maximum_pumps, real timeout)
+	long maximum_updates, real timeout_seconds)
 {
 	__int64 start = timing_read_timestamp_counter();
 	long result = 0;
@@ -55,7 +61,7 @@ static __forceinline long texture_cache_borrow_with_timeout(long size, long user
 				result = texture_cache_borrow_memory(size, user_data, update, release);
 				if (result == 0)
 				{
-					if (pumps < maximum_pumps)
+					if (pumps < maximum_updates)
 					{
 						pumps++;
 						PHYSICAL_MEMORY_UPDATE();
@@ -65,7 +71,7 @@ static __forceinline long texture_cache_borrow_with_timeout(long size, long user
 						__int64 elapsed = timing_read_timestamp_counter() - start;
 						if (elapsed < 0)
 							elapsed = 0;
-						if (!((real)timing_ticks_to_seconds(elapsed) < timeout))
+						if (!((real)timing_ticks_to_seconds(elapsed) < timeout_seconds))
 							break;
 						D3DDevice_KickPushBuffer();
 						D3DDevice_IsBusy();

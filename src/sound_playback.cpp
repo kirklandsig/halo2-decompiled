@@ -611,10 +611,10 @@ real sound_source_get_listener_distance(long listener_index, s_sound_location_so
 
 // Marks a voice buffer of the sound driver as free again (see sound_channel_allocate).
 // @retail 0x12af90
-void sound_channel_clear(short channel_index)
+void sound_channel_clear(short buffer_index)
 {
-	if (channel_index != NONE)
-		SOUND_SYSTEM->channel_bits[channel_index >> 5] &= ~(1 << (channel_index & 31));
+	if (buffer_index != NONE)
+		SOUND_SYSTEM->channel_bits[buffer_index >> 5] &= ~(1 << (buffer_index & 31));
 }
 
 // Fills the whole words that hold a number of bits with one byte value.
@@ -1709,14 +1709,14 @@ void sound_playbacks_crossfade(short curve, long fade_in_index, long fade_out_in
    the class's preemption time. A sound at an earlier rate limit stage than the incoming sound always
    replaces the current choice, regardless of age. */
 // @retail 0x128a60
-short sound_playback_choose_preempted_voice(long sound_index, short count, short const *voice_indices)
+short sound_playback_choose_preempted_voice(long sound_index, short voice_count, short const *voice_indices)
 {
 	s_sound_playback *sound = SOUND_PLAYBACK_GET(sound_index);
 	s_sound_definition *definition = sound_definition_get(sound->definition_index);
 	long best_age = 0;
 	short best = NONE;
 
-	for (short i = 0; i < count; i++)
+	for (short i = 0; i < voice_count; i++)
 	{
 		short voice_index = voice_indices[i];
 		s_sound_playback *voice_sound = SOUND_PLAYBACK_GET(g_sound_voices[voice_index].sound_index);

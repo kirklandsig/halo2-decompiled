@@ -31919,3 +31919,5 @@ field	s_replication_relevance_view.unknown10	world_index
 field	c_replication_relevance_source.world	remote_view
 field	s_replication_world_player.unknown00	player_index
 field	c_replication_view_storage.unknown00	slot_header
+field	s_tag_instance_view.unknown04[4]	datum_index
+field	s_sound_source_view.unknown00	node_index

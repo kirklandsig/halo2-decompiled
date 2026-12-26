@@ -1,4 +1,5 @@
-/* How long sounds play, and which pitch range of a sound fits a pitch. */
+/* How much sample data a sound needs, how long a variation plays and which pitch range to use. */
+
 #ifndef SOUND_PERMUTATION_TIMING_H
 #define SOUND_PERMUTATION_TIMING_H
 
@@ -6,45 +7,52 @@
 #include "globals.h"
 #include "sound_definition_records.h"
 
+#define k_sound_tag_index_mask 0xffff
+
+/* The low half of a valid sound tag index selects its entry in the map. */
 static inline s_sound_definition *sound_definition_get(long definition_index)
 {
-	return (s_sound_definition *)g_tag_instances[definition_index & 0xffff].bytes;
+	return (s_sound_definition *)g_tag_instances[definition_index & k_sound_tag_index_mask].bytes;
 }
 
-/* The rate limit with an index, or NULL for NONE. */
-static inline s_sound_rate_limit *sound_rate_limit_get(char index)
+/* Return the indexed rate limit, or NULL for NONE. */
+static inline s_sound_rate_limit *sound_rate_limit_get(char rate_limit_index)
 {
-	if (index == NONE)
+	if (rate_limit_index == NONE)
 		return NULL;
-	return &g_sound_globals_definition->rate_limits[index];
+	return &g_sound_globals_definition->rate_limits[rate_limit_index];
 }
 
-/* Adds two gains in decibels, each kept as the bits of a real in a long. */
-static inline long decibels_add(long a, long b)
+/* Both gains and their sum are decibels stored as the bits of a real. */
+static inline long decibels_add(long first_gain, long second_gain)
 {
-	real result = *(real *)&a + *(real *)&b;
+	real result = *(real *)&first_gain + *(real *)&second_gain;
 
 	return *(long *)&result;
 }
 
-/* The size in bytes of the first chunk_count chunks of a permutation. */
+/* Total bytes in the first chunk_count chunks. The caller supplies a count within the permutation. */
 long __fastcall sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *permutation);
 
-/* The number of bytes that play for a duration in seconds, rounded down to whole blocks. */
+/* Convert seconds to bytes across all channels, truncating to whole blocks. The first three arguments
+   index the channel, format and sample rate tables. When restarting a stream the console passes
+   the format first and the channel type second. */
 long __fastcall sound_format_duration_to_bytes(
 	long channel_type, long format, long sample_rate_index, real duration);
 
-/* The time in milliseconds that a permutation plays. The natural pitch cancels out, and a higher pitch
-   makes the time longer, not shorter, as in the original; the only caller gives 0. */
+/* Milliseconds for one permutation within the selected range. The natural pitch cancels out.
+   Each 1200 cents added to pitch doubles the result. The game passes zero. */
 real __fastcall sound_definition_permutation_duration(
 	long definition_index, long pitch_range_index, long permutation_index, real pitch);
 
-/* The pitch range that a stage of the sound's rate limit plays from, or 0 if it names none. */
+/* Return the stage's pitch range, or zero if the sound has no rate limit or the stage names no range. */
 short __fastcall sound_definition_rate_limit_pitch_range(
 	long stage_index, s_sound_definition const *definition);
 
-/* Prefers the previous range if it still fits, then the first match, then the closest outer bounds.
-   Returns NONE if all ranges are empty. */
+/* Keep the previous range if its inner bounds still contain the pitch in cents. Otherwise use the
+   first inner match. For a pitch above the outer bounds the fallback score is pitch minus upper,
+   otherwise lower minus pitch. The lowest score wins, even if negative.
+   Pass NONE for no previous range. Skip empty ranges and return NONE if all are empty. */
 short __fastcall sound_definition_choose_pitch_range(
 	s_sound_definition *playback_definition, short previous, real pitch);
 
