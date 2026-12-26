@@ -620,6 +620,7 @@ struct s_havok_component
 		};
 	};
 	long object_index;
+	// The game never reads this value.
 	long unknown0c; // Initialized to NONE
 	long last_impact_time; // Game tick
 	real recent_impact_speed; // Peak speed in world units per second, scaled by restitution

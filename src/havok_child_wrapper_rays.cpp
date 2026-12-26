@@ -40,15 +40,15 @@ public:
 	virtual void slot5() = 0;
 	virtual void slot6() = 0;
 	virtual void slot7() = 0;
-	virtual c_havok_ray_test_result slot8(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) = 0;
-	virtual void slot9(void const *ray, const c_havok_wrapper_ray_body *child_body, void *collector) = 0;
+	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) = 0;
+	virtual void collect_hit(void const *ray, const c_havok_wrapper_ray_body *child_body, void *collector) = 0;
 };
 
 // Forwards the ray test to the wrapped child shape.
 // @retail 0x2fc080
 c_havok_ray_test_result c_havok_child_shape_wrapper::cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 {
-	return target->slot8(ray, hit);
+	return target->cast_ray(ray, hit);
 }
 
 // Passes the ray on with a new side for the child, so that a hit is reported on the child as a part of the
@@ -58,5 +58,5 @@ void c_havok_child_shape_wrapper::collect_hit(void const *ray, const s_shape_que
 {
 	c_havok_wrapper_ray_body child_body(body);
 	child_body.set_shape(target);
-	target->slot9(ray, &child_body, collector);
+	target->collect_hit(ray, &child_body, collector);
 }

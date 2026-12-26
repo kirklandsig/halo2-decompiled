@@ -117,7 +117,7 @@ class c_havok_collision_pair_filter
 {
 public:
 	virtual void slot_0() {}
-	virtual hkBool slot_1(void const *first, void const *second) { return hkBool(); }
+	virtual hkBool allows_contact_time_search(void const *first, void const *second) { return hkBool(); }
 };
 
 // Slot 5 identifies the shape kind.
@@ -129,7 +129,7 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual int slot_5() { return 0; }
+	virtual int shape_kind() { return 0; }
 
 	char unknown4[0x24 - 4];
 	float speed_limit;
@@ -192,11 +192,11 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 	{
 		return;
 	}
-	if (!((c_havok_collision_pair_filter *)((c_havok_collision_world_view *)world)->filter())->slot_1(first_root, second_root).m_bool)
+	if (!((c_havok_collision_pair_filter *)((c_havok_collision_world_view *)world)->filter())->allows_contact_time_search(first_root, second_root).m_bool)
 	{
 		return;
 	}
-	if (contact->first->shape->slot_5() == _havok_shape_type_convex_sweep)
+	if (contact->first->shape->shape_kind() == _havok_shape_type_convex_sweep)
 	{
 		hkEntity *entity = first_root->entity;
 		c_havok_sweep_distance_shape *shape = contact->first->shape;
@@ -217,7 +217,7 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 	}
 
 	// The second test sees any change to the first body's velocity. Both use the event's closing speed.
-	if (contact->second->shape->slot_5() == _havok_shape_type_convex_sweep)
+	if (contact->second->shape->shape_kind() == _havok_shape_type_convex_sweep)
 	{
 		hkEntity *entity = second_root->entity;
 		c_havok_sweep_distance_shape *shape = contact->second->shape;

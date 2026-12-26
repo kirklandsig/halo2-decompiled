@@ -182,6 +182,7 @@ bool s_collision_model_walk::advance()
 	s_permutation_physics_shapes *permutation = NULL;
 	bool search_next_region = true;
 
+	// The walk stays in this permutation until its last BSP.
 	if (bsp_key != NONE)
 	{
 		current_region = region_index;
@@ -199,6 +200,7 @@ bool s_collision_model_walk::advance()
 		}
 	}
 
+	// Each new region contributes only its chosen permutation.
 	if (search_next_region)
 	{
 		s_collision_model_regions_view *model = collision_model;
@@ -667,6 +669,7 @@ dword c_havok_level_surface_collection::next_key(dword key) const
 		}
 		index = NONE;
 	}
+	// One key covers all the surfaces of an instance.
 	if (kind == _level_key_kind_structure_surface || kind == _level_key_kind_instance)
 	{
 		s_surface_globals *structure_bsp = (s_surface_globals *)g_loaded_level_section;
@@ -683,6 +686,7 @@ dword c_havok_level_surface_collection::next_key(dword key) const
 		}
 		index = NONE;
 	}
+	// The current scenery object's remaining permutations come first.
 	long object_index;
 	long next_position = NONE;
 	if (index != NONE)
@@ -702,6 +706,7 @@ dword c_havok_level_surface_collection::next_key(dword key) const
 			next_position = havok_scenery_next_collision_permutation(object_index, NONE);
 		}
 	}
+	// The key records which model supplies the scenery shape.
 	if (index != NONE)
 	{
 		s_physics_node_matrices transforms;

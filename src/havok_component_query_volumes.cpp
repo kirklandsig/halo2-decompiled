@@ -35,7 +35,7 @@ public:
 	virtual void slot7() = 0;
 	virtual void slot8() = 0;
 	virtual void slot9() = 0;
-	virtual long slot10() = 0;
+	virtual long child_count() = 0;
 };
 
 __declspec(noinline) void havok_component_build_vehicle_bodies(s_havok_component *component);
@@ -67,7 +67,7 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 				if (*(long *)(shape + 0x38) > 0)
 				{
 					// A single sphere set serves as the shape without its enclosing list.
-					if (((c_havok_vehicle_shape_list *)shape)->slot10() <= 1)
+					if (((c_havok_vehicle_shape_list *)shape)->child_count() <= 1)
 						shape += 0x60;
 					if (shape)
 					{

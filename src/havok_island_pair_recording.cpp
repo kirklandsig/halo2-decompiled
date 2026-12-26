@@ -5,7 +5,7 @@
 
 // A new overlap goes into the island's pending additions.
 // @retail 0x30dad0
-void c_havok_pair_island_recorder::slot_1(void const *pair_input)
+void c_havok_pair_island_recorder::pair_added(void const *pair_input)
 {
 	s_havok_broadphase_collision_pair const *pair = (s_havok_broadphase_collision_pair const *)pair_input;
 	s_havok_pair_collidable *tracked_collidable = (s_havok_pair_collidable *)body;
@@ -22,7 +22,7 @@ void c_havok_pair_island_recorder::slot_1(void const *pair_input)
 
 // An overlap that ends goes into the island's removal queue.
 // @retail 0x30dba0
-void c_havok_pair_island_recorder::slot_2(void const *pair_input)
+void c_havok_pair_island_recorder::pair_removed(void const *pair_input)
 {
 	s_havok_broadphase_collision_pair const *pair = (s_havok_broadphase_collision_pair const *)pair_input;
 	s_havok_pair_collidable *tracked_collidable = (s_havok_pair_collidable *)body;

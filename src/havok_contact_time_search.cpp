@@ -215,6 +215,7 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 			return;
 		case _contact_search_result_no_contacts:
 			{
+				// Only the later body moves between these trials.
 				float step = (float)fabs(reached_a - reached_b) * 0.5f;
 				float time = earliest + step;
 				while (step > world->smallest_step)
@@ -239,6 +240,7 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 						break;
 					}
 				}
+				// Excess penetration sends the later body back to the earlier time.
 				if (classify(output, tolerance) == _contact_search_result_below_tolerance)
 				{
 					later->move_to_time(earliest, input->step_length);
@@ -284,6 +286,7 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 	}
 	if (step <= world->smallest_step)
 	{
+		// The fallback returns both bodies to their original times.
 		if (classify(output, tolerance) == _contact_search_result_below_tolerance)
 		{
 			pair->search_step = _contact_search_step_failed;

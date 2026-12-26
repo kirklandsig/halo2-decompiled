@@ -182,10 +182,10 @@ public:
 	virtual void remove_motion_state_bytes(long amount);
 
 	/* Merge a new overlap in key order or defer it to the chosen island. */
-	virtual void slot_1(void const *pair);
+	virtual void pair_added(void const *pair);
 
 	/* End the cached agent or cancel a pending addition. */
-	virtual void slot_2(void const *pair);
+	virtual void pair_removed(void const *pair);
 
 	long world;
 	long list_index; /* Index in the world's active or inactive list, NONE for the fixed island. */

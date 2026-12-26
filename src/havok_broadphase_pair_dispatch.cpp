@@ -41,23 +41,23 @@ void c_havok_overlap_dispatcher::havok_broadphase_dispatch_pair_changes(s_havok_
 		}
 		else if (less(*removed_pair, *added_pair))
 		{
-			havok_broadphase_get_pair_listener(this, removed_pair)->slot_2(removed_pair);
+			havok_broadphase_get_pair_listener(this, removed_pair)->pair_removed(removed_pair);
 			++removed_pair;
 		}
 		else
 		{
 			if (havok_broadphase_can_add_pair(filter, added_pair))
-				havok_broadphase_get_pair_listener(this, added_pair)->slot_1(added_pair);
+				havok_broadphase_get_pair_listener(this, added_pair)->pair_added(added_pair);
 			++added_pair;
 		}
 	}
 	for (; added_pair < added_end; ++added_pair)
 	{
 		if (havok_broadphase_can_add_pair(filter, added_pair))
-			havok_broadphase_get_pair_listener(this, added_pair)->slot_1(added_pair);
+			havok_broadphase_get_pair_listener(this, added_pair)->pair_added(added_pair);
 	}
 	for (; removed_pair < removed_end; ++removed_pair)
-		havok_broadphase_get_pair_listener(this, removed_pair)->slot_2(removed_pair);
+		havok_broadphase_get_pair_listener(this, removed_pair)->pair_removed(removed_pair);
 }
 
 // Sorts the pairs from first to last, both included, by the first object ID and then the second.

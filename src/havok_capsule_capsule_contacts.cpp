@@ -449,10 +449,12 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 	havok_timer_try_append("TtCapsCaps");
 	s_havok_capsule_segment_shape const *capsule = second_body->shape;
 	s_havok_capsule_segment_contact points[k_capsule_contact_slot_count];
+	// Untouched slots stay exactly at the separation limit.
 	float const tolerance = input->tolerance;
 	points[0].point.m128_f32[3] = tolerance;
 	points[1].point.m128_f32[3] = tolerance;
 	points[2].point.m128_f32[3] = tolerance;
+	// The contact test needs the second capsule's endpoints in world space.
 	{
 		__m128 segment[k_capsule_endpoint_count];
 		vector_constructor_iterator(segment, sizeof(__m128), k_capsule_endpoint_count, havok_noop_constructor);
@@ -475,6 +477,7 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 	{
 		if (point->point.m128_f32[3] < input->tolerance)
 		{
+			// Only new contacts need the manager's approval.
 			if (*id == k_havok_contact_id_none)
 			{
 				*id = ((c_havok_capsule_capsule_contact_owner *)contact_manager)->add_contact(

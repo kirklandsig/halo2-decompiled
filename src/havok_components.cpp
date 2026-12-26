@@ -1768,6 +1768,7 @@ void s_havok_component::havok_component_rebuild_node_subtree(long node_index, dw
 	if (parent != NONE)
 	{
 		dword mask = 1 << (node_index & 31);
+		// An updated node keeps its pose even when marked for restoration.
 		if (updated[node_index >> 5] & mask)
 		{
 			if (orientations)
@@ -1784,6 +1785,7 @@ void s_havok_component::havok_component_rebuild_node_subtree(long node_index, dw
 		}
 		else if (restore[node_index >> 5] & mask)
 		{
+			// Each restored node uses its default pose relative to its parent.
 			s_component_node_default *initial = &render_model->nodes[node_index];
 			transform4x3f *matrices = component_node_matrices(component->object_index);
 			transform4x3f *matrix = object_node_matrix(object_get(component->object_index), (short)node_index);
@@ -1803,6 +1805,7 @@ void s_havok_component::havok_component_rebuild_node_subtree(long node_index, dw
 			}
 		}
 	}
+	// The parent's matrix is ready before its children need it.
 	long child = node->child;
 	while (child != NONE)
 	{
@@ -2034,6 +2037,7 @@ bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component,
 				long model_body_count = component->rigid_bodies.data[i].model_body_count;
 				s_havok_component_rigid_body *body = &component->rigid_bodies.data[i];
 				void *shape = (byte *)body->rigid_body + 0xc;
+				// One rigid body can represent several model bodies.
 				real padding = 0.0f;
 				for (long j = 0; j < model_body_count; j++)
 				{
@@ -2051,6 +2055,7 @@ bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component,
 					bounds.lower.m128_f32[2] -= padding;
 					bounds.upper.m128_f32[2] += padding;
 				}
+				// The combined box grows to include each padded body.
 				if (i == 0)
 				{
 					combined.lower = bounds.lower;
@@ -2062,6 +2067,7 @@ bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component,
 					combined.upper = _mm_max_ps(combined.upper, bounds.upper);
 				}
 			}
+			// The sphere reaches just past the corners of the combined box.
 			__m128 middle = _mm_mul_ps(component_bounds_splat(0.5f), _mm_add_ps(combined.lower, combined.upper));
 			__m128 extent = _mm_mul_ps(component_bounds_splat(0.5f), _mm_sub_ps(combined.upper, combined.lower));
 			center->x = middle.m128_f32[0];
@@ -2675,6 +2681,7 @@ void havok_constraint_resolve_body_frames(hkTransform *frame_a, s_havok_componen
 		if (owner->physics->bodies[component->rigid_bodies.data[index_a].model_body_indices[child]].node == pair->node_a)
 			break;
 	}
+	// The first model body supplies the reference frame.
 	if (first->node != pair->node_a)
 	{
 		transform4x3f relative;
@@ -2686,6 +2693,7 @@ void havok_constraint_resolve_body_frames(hkTransform *frame_a, s_havok_componen
 	else
 		component_matrix_frame(&pair->frame_a, frame_a);
 	*body_a = component->rigid_bodies.data[index_a].rigid_body;
+	// A missing second node leaves the joint attached to the world.
 	long node_b = NONE;
 	long index_b = NONE;
 	if (pair->node_b != NONE)
@@ -2717,6 +2725,7 @@ void havok_constraint_resolve_body_frames(hkTransform *frame_a, s_havok_componen
 	}
 	else
 	{
+		// The anchor matches the first frame in world space.
 		((s_extent_transform *)frame_b)->compose(
 			(s_extent_transform const *)&(*body_a)->m_motion->m_transform,
 			(s_extent_transform const *)frame_a);

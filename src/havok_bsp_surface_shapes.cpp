@@ -219,6 +219,7 @@ s_ray_test_hit c_vertex_shape::ray_test(const s_shape_ray *ray, s_shape_ray_resu
 	real_point3d_set(&ray_start, ray->start.x, ray->start.y, ray->start.z);
 	vector3f direction;
 	vector3d_from_points3d(&ray_start, &ray_end, &direction);
+	// The first vertex serves as the origin for the plane test.
 	vector3f first, second;
 	point3f p1, p2;
 	real_point3d_set(&p1, vertices_raw[4], vertices_raw[5], vertices_raw[6]);
@@ -234,12 +235,14 @@ s_ray_test_hit c_vertex_shape::ray_test(const s_shape_ray *ray, s_shape_ray_resu
 	offset.i = ray_start.x - origin.x;
 	offset.j = ray_start.y - origin.y;
 	offset.k = ray_start.z - origin.z;
+	// A crossing outside the segment cannot replace the nearest hit.
 	real fraction = plane_ray_fraction(&plane.n, &direction, &offset);
 	if (fraction < result->fraction)
 	{
 		real bounded = fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction;
 		if (bounded == fraction)
 		{
+			// The point and polygon share the same two projection axes.
 			long const &dominant_axis = vector3f_get_dominant_axis(&plane.n);
 			short axis = (short)dominant_axis;
 			bool positive = plane.n.n[axis] > 0.0f;
