@@ -46,6 +46,7 @@ enum
 
 bool g_breakable_surface_effects_enabled = true;
 
+// A collision BSP with its faces, edges and vertices, as the walk across the shattered faces reads it.
 // This view of s_bsp_surface_geometry uses a signed plane index, an array for the edge sides
 // and a long for the vertex's first edge. The walk needs an unsigned first edge on each surface.
 struct s_collision_surface
@@ -207,7 +208,8 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 		}
 		while (edge_index != collision_surface->first_edge_index);
 
-		// Set the first grid's origin at the projected hit. Neighboring faces start at a vertex.
+		// The grid of the hit face starts at the damage origin, projected onto the face. Those of its
+		// neighbors start at a vertex.
 		point3f origin;
 		if (surface == surface_index)
 			point_offset_along_vector(&event->origin, &plane.n, 0.0f - plane_distance_to_point(&plane, &event->origin), &origin);

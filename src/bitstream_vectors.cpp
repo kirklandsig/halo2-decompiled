@@ -65,7 +65,8 @@ static __forceinline real normalize_decoded_direction(vector3f *direction)
 	return 0.f;
 }
 
-// Sets the bit for true if there is room. False leaves it alone. Moves the position on in any case.
+// Writes a flag as one bit. Sets the bit for true if there is room. False leaves it alone. Moves the position on in
+// any case.
 // @retail 0x194830
 void bitstream_write_flag(s_bitstream *stream, bool value)
 {
@@ -94,8 +95,9 @@ void bitstream_write_direction_and_length(s_bitstream *stream, vector3f const *v
 		bitstream_write_flag(stream, true);
 }
 
-/* Maps two coordinates to a 64 by 64 grid in the plane of the selected icosahedron face. Each
-   coordinate runs from 0 to 2, the length of an edge. The caller normalizes the result. */
+/* Turns a direction index into a point in the plane of an icosahedron face. The high bits of the index select
+   the face, and the low bits hold two places on a 64 by 64 grid. Both coordinates run from 0 to 2, the length
+   of an edge. The caller normalizes the result. */
 static __forceinline void decode_direction(long index, vector3f *direction)
 {
 	direction->k = 0.f;
@@ -158,7 +160,7 @@ void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, rea
 	if (!bitstream_read_flag(stream))
 	{
 		long index = (long)bitstream_read_number(stream, k_direction_bits);
-#if GAME_BUILD /* The bits can name 32 faces. One past the last counts as the last. */
+#if GAME_BUILD /* The bits can name 32 faces. Any index of faces 20 to 31 becomes the last valid index. */
 		if (index >= k_direction_face_count << (2 * k_face_coordinate_bits))
 			index = (k_direction_face_count << (2 * k_face_coordinate_bits)) - 1;
 #endif

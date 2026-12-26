@@ -55,8 +55,9 @@ public:
 
 	virtual void is_swapped(bool *result) { *result = false; }
 
-	/* The parameter types follow the reversed agent. Here the tree comes second.
-	   Keeps the child keys and replaces rejected agents with the shared empty agent. */
+	/* Checks each child against the changed collision filter. Accepted children get a new or refreshed agent,
+	   rejected ones the shared empty agent. The child keys stay the same.
+	   The parameter types are those of the reversed agent, which gets the tree first. Here it comes second. */
 	virtual void update_filter(s_havok_tree_body_view const *other_body, s_havok_tree_type_view **tree_body,
 		s_havok_tree_filter_context const *context)
 	{
@@ -112,8 +113,9 @@ protected:
 	}
 };
 
-/* For two MOPP shapes the agent factory chooses this agent to search the first tree when its code
-   is at least as large as the second's. Queries without an agent always search the second tree. */
+/* Searches the first of two MOPP shapes. A MOPP stores a collision tree as a sequence of commands. The agent
+   factory chooses this agent when the first tree has at least as many bytes of commands as the second.
+   Queries without an agent always search the second tree. */
 class c_havok_mopp_pair_agent_swapped : public c_havok_reversed_bounded_agent
 {
 public:

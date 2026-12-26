@@ -26,8 +26,8 @@
 #define k_damage_event_collision_flag_bit 8
 #define k_breakable_surface_collision_resistance_limit 10.0f
 
-// Radius comes from the start of the tag. The damage range belongs to the
-// same block that damage_apply_in_radius uses for hits on objects.
+// The parts of a damage effect tag that a blast on a surface needs: the radius at its start, and the block that
+// damage_apply_in_radius also uses for hits on objects.
 struct s_surface_hit_tag_view
 {
 	real minimum_radius;
@@ -75,7 +75,8 @@ struct s_breakable_surface_query_buffer
 };
 
 /* One breakable surface: the instanced geometry it belongs to (NONE for the structure itself), its bit among
-   the intact bits, its index in the collision bsp, and its world bounds. */
+   the intact bits, its index in the collision bsp (the tree of planes that holds the level's collision faces), and
+   its world bounds. */
 struct s_breakable_surface_bounds
 {
 	short instance_index;
@@ -107,7 +108,7 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 		return;
 	}
 
-	// Search the level's breakable surface tree with a sphere centered on the blast.
+	// Search the level's breakable surface tree with a sphere centered on the damage origin.
 	real blast_radius = blast_settings->maximum_radius;
 	bool any_surface_tried = false;
 	if (g_havok_bsp_surface_shape)
@@ -163,7 +164,8 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 	}
 }
 
-// Shatters an intact surface if the hit overcomes its material's resistance. NONE selects the structure.
+// Shatters an intact surface if the hit overcomes its material's resistance. A geometry instance of NONE selects the
+// structure itself.
 // The usual break chance is scaled damage times the armor multiplier divided by positive resistance.
 // Collision damage uses a fixed resistance limit instead. In distributed games the host reports the break.
 // @retail 0x184060

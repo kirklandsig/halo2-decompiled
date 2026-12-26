@@ -30,8 +30,8 @@ byte g_camera_director_scripting_enabled;
 
 void camera_update_player_mode(long local_index, bool reset);
 
-// Puts a local player back into first person view and forgets the seat phase. Does nothing unless the players move
-// their cameras.
+// Puts a local player back into first person view and forgets the seat phase. Does so only in the mode
+// _camera_control_player. _camera_control_player_1, which runs the same updates each frame, is left alone.
 // @retail 0x155710
 void camera_reset_player_view(long local_index)
 {
@@ -263,6 +263,7 @@ void __stdcall camera_scripting_set_enabled(byte is_enabled)
 		{
 			camera_update_seat_view(index, true);
 		}
+		/* A store to the bool fields themselves would first turn the byte into 0 or 1. */
 		((byte *)g_camera_scripting_globals)[offsetof(s_camera_scripting_storage, is_enabled)] = *value_reference;
 		((byte *)g_camera_scripting_globals)[offsetof(s_camera_scripting_storage, has_new_command)] = 1;
 	}
@@ -379,7 +380,8 @@ void camera_start_fall_observer(long unit_index)
 }
 
 /* How an input axis of the camera is set up: the indices of up to three inputs (-1 for none), their scale,
-   the value to start with and its limits. */
+   the value to start with and its limits. Only initial_value is ever read, by camera_modes_reset, and it is zero
+   for every axis. So nothing tells which inputs the indices below stand for. */
 struct s_camera_axis_defaults
 {
 	long indices[3];
@@ -422,6 +424,7 @@ static c_camera_axis_defaults_initializer initialize_camera_axis_defaults;
 
 // Sets up each local player's camera and input axes and clears the scripted camera's mode and object. Each
 // camera starts in first person: the players control the cameras here, and the other cases never run.
+// The casts and the pointers into records are there to match the original's code.
 // @retail 0x155380
 void camera_modes_reset(void)
 {
@@ -433,6 +436,7 @@ void camera_modes_reset(void)
 		s_camera_mode_state *entry = &g_camera_modes.entries[index];
 		if (!entry->initialized[0])
 		{
+			/* Clear unknown54, which follows unknown50, and then unknown50 itself. Nothing reads either. */
 			long *field = (long *)((byte *)entry + offsetof(s_camera_mode_state, unknown50));
 			((byte *)field)[4] = 0;
 			*field = 0;
@@ -495,9 +499,10 @@ __declspec(noinline) void camera_observer_submit_command(long user_index, s_obse
 // camera_modes_update calls camera_activate_free_view in the original, so it must not be expanded there.
 __declspec(noinline) void camera_activate_free_view(long local_index, bool force);
 
-// Runs the camera of each assigned local player and passes its command to the observer. Only the first assigned
-// slot sees a pending reset or runs the scripted callback directly. A camera that sets no view leaves the last
-// command without its flag for a view.
+// Runs the camera of each assigned local player and passes its command to the observer. Each update routine gets only
+// the index of the local player and the elapsed seconds: its movement, look and zoom input is always zero. Only the
+// first assigned slot sees a pending reset or runs the scripted callback directly. A camera that sets no view sends
+// its last command again, without the flag for a view.
 // @retail 0x1554b0
 void camera_modes_update(real elapsed)
 {
@@ -514,8 +519,8 @@ void camera_modes_update(real elapsed)
 		{
 			/* which camera it is now */
 			s_camera_update_input input;
-			((byte *)entry)[offsetof(s_camera_mode_state, blocks_look)] = false;
-			((byte *)entry)[offsetof(s_camera_mode_state, blocks_input)] = false;
+			entry->blocks_look = false;
+			entry->blocks_input = false;
 			memset(&input, 0, sizeof(input));
 			input.local_player_index = index;
 			input.elapsed_seconds = g_camera_modes.elapsed_seconds;

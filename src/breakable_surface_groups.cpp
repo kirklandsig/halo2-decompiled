@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /Gr
-/* Which breakable surfaces are still whole, and how a network game shares that. The surfaces of a structure
-   bsp get up to 256 slots, in eight groups of 32. Each group is one simulation entity, which sends the state
-   of its surfaces to the other machines. */
+/* Which breakable surfaces are still whole, and how a network game shares that.
+   The game reads the bits of the whole surfaces through breakable_surface_is_intact. For a network game
+   breakable_surface_build_groups, at the end, gives the surfaces of a structure bsp (one section of the level) up
+   to 256 slots, in eight groups of 32. Each group is one simulation entity, a record that the host keeps alike on
+   all machines, and sends the state of its surfaces to them. */
 
 #include "game_loop.h"
 #include "structure_geometry.h"
@@ -103,7 +105,8 @@ void breakable_surface_forget_groups(void)
 	}
 }
 
-// Check the breakable number on a collision face. NONE selects the structure itself.
+// Tells whether a collision face exists, is breakable and has the given breakable number. An instance of NONE
+// selects the structure itself.
 // @retail 0x183f50
 bool breakable_surface_matches_index(long instance_index, long surface_index, long breakable_index)
 {
@@ -139,9 +142,11 @@ bool breakable_surface_matches_index(long instance_index, long surface_index, lo
 }
 
 #if GAME_BUILD
-// Tells whether the tables have a place for a surface of an instance, or of the structure (NONE). They have 8 for each
-// of 1,024 instances. A higher number names a place of a later instance, as 255 does for each surface that cannot break,
-// and the game goes on with that one. Only a place behind the last instance is refused.
+// Tells whether the instance tables have a place for a surface. The structure itself (NONE) always passes.
+// The tables hold 8 bits for each of 1,024 instances, one instance after the other, and only the combined index
+// instance_index * 8 + breakable_index is checked. So a number above 7 can pass and then names a bit of a later
+// instance, as 255 does for each surface that cannot break. The game goes on with that bit. Only a place behind the
+// last instance is refused.
 bool breakable_surface_has_place(long instance_index, long breakable_index)
 {
 	long const surface_limit = s_slot_table_globals::k_instance_breakable_surface_limit;
@@ -158,7 +163,8 @@ byte *breakable_surface_intact_mask(long instance_index)
 	return bsp_bit_vector(instance_index);
 }
 
-// Tells whether a surface is still whole. A face without a breakable number always counts as intact.
+// Tells whether a surface is still whole. A bit of NONE (-1) always counts as intact. The number 255 of a face that
+// cannot break is not NONE here: it is looked up like any other.
 // @retail 0x184000
 long breakable_surface_is_intact(long instance_index, long bit)
 {

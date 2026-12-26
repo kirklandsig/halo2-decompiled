@@ -238,15 +238,15 @@ struct s_havok_overlap_removal_event
 
 // The world is being destroyed: the listener leaves the world's list and drops a reference to itself.
 // @retail 0x278ae0
-void c_havok_overlap_listener::slot4(void *context)
+void c_havok_overlap_listener::havok_on_world_destroyed(void *destroyed_world)
 {
-	library->detach(static_cast<c_havok_world_removal_listener *>(this));
+	world_listener_list->detach(static_cast<c_havok_world_removal_listener *>(this));
 	havok_reference_remove(this);
 }
 
 // A boundary volume reports a body removed: clears the mark on its component that havok_boundary_on_overlap set.
 // @retail 0x278a70
-void c_havok_overlap_listener::slot2(s_havok_overlap_removal_event *event)
+void c_havok_overlap_listener::havok_boundary_on_overlap_end(s_havok_overlap_removal_event *event)
 {
 	if (event->body->type == _havok_collidable_kind_rigid_body)
 	{

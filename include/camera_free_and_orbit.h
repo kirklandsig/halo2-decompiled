@@ -1,4 +1,5 @@
-/* The director can fly freely or orbit the player's viewpoint. */
+/* The two cameras of the camera director (camera_director_and_spectator.cpp): one flies freely, the other orbits
+   the point that the player looks from. */
 
 #ifndef CAMERA_FREE_AND_ORBIT_H
 #define CAMERA_FREE_AND_ORBIT_H
@@ -33,6 +34,9 @@ struct s_camera_director_state : s_camera_view_point
 
 /* Points to the position at the start of the first local user's director state, or NULL before setup. */
 extern point3f *g_camera_director_primary_state;
+
+/* Both update routines keep their camera in the s_camera_director_state at state, read the s_camera_update_input
+   at input and write the s_observer_command at output (camera_command.h). */
 
 /* Orbits the player's eye or, for some driving seats, the vehicle's center of mass. Zoom changes
    the distance even without active look input, down to 0.6 world units. Active look input blocks

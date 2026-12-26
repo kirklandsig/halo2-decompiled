@@ -17,7 +17,8 @@
 #include "cache_file_slots.h"
 
 // This view of s_cache_file in cache_file_record.h has the handle's wrapper and the typed header to match the
-// original's code: a union with the loader's raw bytes changes cache_copy_advance.
+// original's code: a union with the loader's raw bytes changes cache_copy_advance. The #define gives it the name
+// s_cache_file, under which cache_file_table.h looks for it.
 #define s_cache_file_copy_view s_cache_file
 struct s_cache_file_copy_view
 {
@@ -30,9 +31,19 @@ struct s_cache_file_copy_view
 
 s_cache_copy_globals g_cache_copy_globals;
 
+/* The priorities of a copy's file operations among those of the whole game. A higher one runs first (async.h). */
+enum
+{
+	_cache_copy_io_priority_lowest = 0,
+	_cache_copy_io_priority_usual = 2
+};
+
 /* The priority of the file operations and the size of the buffer in bytes, by the priority of the request
-   (e_map_copy_priority). A copy ahead of play uses the lowest priority for data transfers. */
-long const g_cache_copy_io_priority_table[k_map_copy_priority_count] = {0, 2, 2, 2, 2, 2, 2};
+   (e_map_copy_priority). A copy ahead of play lets everything else go first. Whatever the request, the final header
+   is written at the lowest priority and the source file is closed at k_async_priority_waited_for. */
+long const g_cache_copy_io_priority_table[k_map_copy_priority_count] = {_cache_copy_io_priority_lowest,
+	_cache_copy_io_priority_usual, _cache_copy_io_priority_usual, _cache_copy_io_priority_usual,
+	_cache_copy_io_priority_usual, _cache_copy_io_priority_usual, _cache_copy_io_priority_usual};
 long const g_cache_copy_buffer_size_table[k_map_copy_priority_count] = {0x40000, 0x100000, 0x100000, 0x100000,
 	0x100000, 0x100000, 0x100000};
 
@@ -215,8 +226,8 @@ bool cache_copy_advance(void)
 			s_cache_file *file = &g_cache_file_table.files[g_cache_copy_globals.slot];
 			file_ref_clock_time(&g_cache_copy_globals.header.copy_time);
 			g_cache_copy_globals.task = async_write_queue_task_no_flush(file->handle, &g_cache_copy_globals.header,
-				sizeof(s_cache_header), 0, _async_category_map_copy, 0, &g_cache_copy_globals.transfer_size,
-				&g_cache_copy_globals.done);
+				sizeof(s_cache_header), 0, _async_category_map_copy, _cache_copy_io_priority_lowest,
+				&g_cache_copy_globals.transfer_size, &g_cache_copy_globals.done);
 			state = _cache_copy_state_header_written;
 		}
 		break;

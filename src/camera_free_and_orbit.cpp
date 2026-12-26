@@ -1,7 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 /* The two cameras of the camera director (camera_director_and_spectator.cpp): one flies freely, alone or
    along with an object, the other orbits the point that a local player looks from. Each update turns the
-   input of the frame into a command for the camera observer. */
+   input of the frame into a command for the camera observer, which moves the view.
+   The game never uses them: the director belongs to the control mode _camera_control_director (camera_modes.h),
+   which nothing selects. Even then they would stand still, since camera_modes_update leaves the movement, look and
+   zoom input at zero. */
 #include "camera_modes.h"
 #include "camera_command.h"
 #include "projection_storage.h"

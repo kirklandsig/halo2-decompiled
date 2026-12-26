@@ -52,14 +52,14 @@ public:
 
 	c_havok_contact_speed_limiter(void *world_);
 	~c_havok_contact_speed_limiter();
-	void slot4(void *world_);
+	void havok_on_world_destroyed(void *world_);
 	void havok_contact_slow_swept_bodies(void *contact);
 };
 
 // Detaches both listeners and releases the world's reference to the speed limiter when the world is destroyed.
 // A cached limiter keeps one reference.
 // @retail 0x2da9f0
-void c_havok_contact_speed_limiter::slot4(void *world_)
+void c_havok_contact_speed_limiter::havok_on_world_destroyed(void *world_)
 {
 	((c_havok_world_listener_list *)world)->detach(static_cast<c_havok_world_release_listener *>(this));
 	((c_havok_world_contact_unsubscription *)world)->havok_world_remove_contact_listener(

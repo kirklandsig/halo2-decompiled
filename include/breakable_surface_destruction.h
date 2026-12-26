@@ -5,7 +5,9 @@
 
 struct s_damage_event;
 
-/* Pass the instance or NONE for the structure, the index of its intact bit and the collision face hit.
+/* Tries to shatter a surface. A hit that succeeds clears the surface's intact bit, plays the effects and reports
+   the break to the other machines.
+   Pass the instance or NONE for the structure, the index of its intact bit and the collision face hit.
    The bit must still be set, breaking enabled and both damage and breakable surface tags present.
    Collision damage breaks a surface with resistance above zero and at most 10. For other damage the
    chance is scaled damage times the armor multiplier divided by positive resistance. */

@@ -50,7 +50,8 @@ s_cache_file *cache_file_from_type(long dependency)
 	return result;
 }
 
-// Search by slot range. The rows do not follow the order of e_map_type.
+// The slots for one kind of map, and the largest map that fits in each. The table is searched by slot, since its
+// rows do not follow the order of e_map_type.
 struct s_cache_file_limits
 {
 	long first_slot;
@@ -173,8 +174,7 @@ bool cache_file_header_read(long slot_index)
 /* the time when the map was copied into the slot */
 __forceinline FILETIME const *cache_file_time(s_cache_file const *file)
 {
-	return (FILETIME const *)((byte const *)file +
-		(offsetof(s_cache_file, header) + offsetof(s_copy_header_view, copy_time)));
+	return &((s_copy_header_view const *)file->header)->copy_time;
 }
 
 __forceinline FILETIME cache_file_current_time(void)
@@ -187,9 +187,9 @@ __forceinline FILETIME cache_file_current_time(void)
 // The slot search calls the replacement test separately to match the original's code.
 __declspec(noinline) bool cache_file_slot_is_worse_than(long current_best, long candidate);
 
-// Prefers the second slot for replacement if it has an older timestamp, a higher size limit or a future
-// timestamp. A future timestamp on the first slot overrides all three tests. A first index of NONE
-// always returns true, even when both indices are NONE.
+// Tells whether the candidate is a better slot to overwrite than the best one so far. It is if its map was copied
+// earlier, if its size limit is higher or if its timestamp lies in the future. A future timestamp on the best slot
+// overrides all three tests. Without a best slot (NONE) the result is always true, even for a candidate of NONE.
 // @retail 0x214ac0
 bool cache_file_slot_is_worse_than(long current_best, long candidate)
 {
