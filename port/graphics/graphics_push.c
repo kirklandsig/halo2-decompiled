@@ -444,6 +444,10 @@ void port_push_run(void)
 		port_push_read = end;
 		return;
 	}
+	/* most calls of the device come with no new word: not even a look at the
+	   clock for those */
+	if (word == end)
+		return;
 	running = 1;
 	/* the push words' own time (their draws take theirs out) */
 	port_time_enter(PORT_TIME_PUSH);
