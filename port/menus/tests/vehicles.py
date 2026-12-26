@@ -256,7 +256,8 @@ def the_seat_a_player_is_offered_is_read():
     assert [place_read(interaction, words, "s_target_candidate")
             for words in ("candidate.priority", seat, "candidate.object_index")] == [0, 2, 4], seat
     code = text("include", "units.h")
-    assert (re.search(r"struct s_seat_definition_flags\s*\{\s*dword \w+ : 2;\s*dword can_steer : 1;", code)
+    assert (re.search(r"struct s_seat_definition_flags\s*\{\s*dword hides_rider : 1;"
+                      r"\s*dword \w+ : 1;\s*dword can_steer : 1;", code)
             and STEERS == 1 << 2)
     assert "CHECK_SIZE(s_unit_seat_definition, 0x%x);" % SEAT_SIZE in code
     assert ("CHECK_OFFSET(s_unit_definition, unit.seats.address, 0x%x);" % SEATS_LISTED

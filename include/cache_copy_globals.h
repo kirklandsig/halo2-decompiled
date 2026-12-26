@@ -1,5 +1,6 @@
-/* The state of the copy of a map from the disc into one of the cache files on the hard disk
-   (g_cache_copy_globals, 0xb40 bytes). One map is copied at a time, and one more can wait. */
+/* The game copies one map at a time from disc to the hard disk and keeps one request waiting.
+   A waiting map of equal or higher priority can interrupt the copy. */
+
 #ifndef CACHE_COPY_GLOBALS_H
 #define CACHE_COPY_GLOBALS_H
 
@@ -7,20 +8,20 @@
 #include "layout_checks.h"
 #include <xtl.h>
 #include "job_queue.h"
-#include "map_types.h"
+#include "map_tags_and_load_progress.h"
 
-/* The steps of the copy (cache_copy_advance). A step that has started a file operation hands over to the next one,
-   which looks at the result. The real header is written last, so the file of an unfinished copy has none. */
+/* After a step queues a file operation, the caller waits for it before calling cache_copy_advance again.
+   The copy clears the old header first and writes the new one only after checking the data. */
 enum e_cache_copy_state
 {
 	_cache_copy_state_idle,                /* takes the waiting request */
 	_cache_copy_state_open_map,
 	_cache_copy_state_map_opened,
 	_cache_copy_state_read_header,
-	_cache_copy_state_check_header,        /* and the shared maps that the map needs */
+	_cache_copy_state_check_header,        /* also checks the required shared maps */
 	_cache_copy_state_get_size,
 	_cache_copy_state_check_size,
-	_cache_copy_state_choose_slot,         /* and clear the header of its file. Waits until there is a slot. */
+	_cache_copy_state_choose_slot,         /* waits for a slot, then clears its header */
 	_cache_copy_state_header_cleared,
 	_cache_copy_state_flush_cleared_header,
 	_cache_copy_state_begin_data,
@@ -30,9 +31,9 @@ enum e_cache_copy_state
 	_cache_copy_state_write_header,
 	_cache_copy_state_header_written,
 	_cache_copy_state_finished,
-	_cache_copy_state_clean_up,            /* every failure goes on here */
+	_cache_copy_state_clean_up,            /* also reached after cancellation or failure */
 	_cache_copy_state_close_map,
-	_cache_copy_state_end                  /* asks for another try after a failure */
+	_cache_copy_state_end                  /* retries a failed copy up to the failure limit */
 };
 
 /* How a copy ended (s_cache_copy_globals::result). */
@@ -40,20 +41,11 @@ enum e_cache_copy_result
 {
 	_cache_copy_result_none,
 	_cache_copy_result_finished,
-	_cache_copy_result_stopped,            /* for a more important map */
+	_cache_copy_result_stopped,            /* cancelled without counting a failure */
 	_cache_copy_result_failed
 };
 
-/* The room for the name of a map in the cache: its path in lower case and without the extension. */
-enum { k_cached_map_name_length = 256 };
-
-struct s_cache_copy_request
-{
-	char map_name[k_cached_map_name_length];
-	long priority;                         /* an e_map_copy_priority */
-};
-
-/* The places of the two requests in s_cache_copy_globals. */
+/* Indices in s_cache_copy_globals::requests. */
 enum e_cache_copy_request
 {
 	_cache_copy_request_current,
@@ -62,60 +54,75 @@ enum e_cache_copy_request
 	k_cache_copy_request_count
 };
 
-/* Progress counts bytes from the start of the file, including the header. */
-struct s_cache_copy_progress
+enum
 {
-	long completed;
-	volatile dword total;
+	k_cached_map_name_length = k_cache_map_path_capacity,
+	k_cache_copy_path_bytes = 0x103
 };
 
-/* The parts of a map's header that the copy uses. path and last_used are filled in by the copy. The three
-   dependencies are the main menu, shared and campaign shared maps: a map that requires one names the
-   source_time that its cache file must have. */
+/* A request in the current or waiting slot. An empty path marks a free slot. */
+struct s_cache_copy_request
+{
+	char map_name[k_cached_map_name_length]; /* lowercase path including the .map extension */
+	long priority; /* e_map_copy_priority */
+};
+CHECK_SIZE(s_cache_copy_request, 0x104);
+
+/* The active copy reports progress to the loading screen in bytes, including the header. */
+struct s_cache_copy_progress
+{
+	long completed; /* offset of the next piece */
+	volatile dword total; /* source file size, or NONE if the size query failed */
+};
+CHECK_SIZE(s_cache_copy_progress, 8);
+
+/* The copy reads s_cache_header through this view and fills in path and last_used.
+   Each required map's source_time must match its entry in dependency_times, indexed by e_map_dependency. */
 struct s_copy_header_view
 {
 	long signature;
 	long version;
-	long size;
+	long size; /* file size in bytes used to choose a slot */
 	byte unknown00c[0x20 - 0xc];
 	char path[k_cached_map_name_length];
-	byte unknown120[0x20];
-	short type;
+	byte build_version[k_cache_build_version_capacity];
+	short type; /* e_map_type */
 	byte unknown142[0x14c - 0x142];
 	FILETIME last_used;
 	byte unknown154[0x174 - 0x154];
-	bool dependencies_required[3];
+	bool dependencies_required[k_map_dependency_count];
 	byte unknown177;
 	FILETIME source_time;
-	FILETIME dependency_times[3];
+	FILETIME dependency_times[k_map_dependency_count];
 	byte unknown198[0x2d0 - 0x198];
-	dword checksum;
-	byte unknown2d4[0x800 - 0x2d4];
+	dword checksum; /* expected checksum of the data after the header */
+	byte unknown2d4[sizeof(s_cache_header) - 0x2d4];
 };
+CHECK_SIZE(s_copy_header_view, sizeof(s_cache_header));
+CHECK_OFFSET(s_copy_header_view, build_version, offsetof(s_cache_header, build_version));
+CHECK_OFFSET(s_copy_header_view, checksum, offsetof(s_cache_header, checksum));
 
-/* task is the number of the last file operation, and done turns true when it has finished. state is an
-   e_cache_copy_state, result an e_cache_copy_result, and slot the cache file that is written. buffer is borrowed
-   from the texture cache, whose callback sets reclaim_requested to get it back. The checksum excludes the header. */
+/* cache_copy_advance keeps the source file, destination slot and outstanding operation here.
+   The file worker sets done when the operation finishes. */
 struct s_cache_copy_globals
 {
 	s_copy_header_view header;
-	dword transfer_size;
-	long chunk_size;
+	dword transfer_size; /* bytes actually read, written or copied */
+	long chunk_size; /* bytes requested for this piece */
 	s_cache_copy_progress progress;
-	long task;
-	long state;
-	long result;
+	long task; /* last file task, initially NONE */
+	long state; /* e_cache_copy_state */
+	long result; /* e_cache_copy_result */
 	bool done;
 	byte unknown81d[3];
-	long slot;
-	s_file_handle file;
-	long buffer;
-	long buffer_size;
-	bool reclaim_requested;
-	char path[0x103];
-	/* the map being copied and the map waiting to be */
+	long slot; /* destination in g_cache_file_table, or NONE before selection and after cleanup */
+	s_file_handle file; /* source map */
+	long buffer; /* address borrowed from the texture cache, or zero */
+	long buffer_size; /* bytes */
+	bool reclaim_requested; /* the texture cache wants its buffer back after this piece */
+	char path[k_cache_copy_path_bytes]; /* source path of the current copy */
 	s_cache_copy_request requests[k_cache_copy_request_count];
-	dword checksum;
+	dword checksum; /* running XOR of the pieces after the header */
 };
 
 CHECK_OFFSET(s_cache_copy_globals, state, 0x814);

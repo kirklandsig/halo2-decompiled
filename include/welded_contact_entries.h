@@ -1,5 +1,6 @@
-// The Havok convex welder keeps one entry per part it tests, even when it finds no contact.
-// The first four entries fit inside the array object.
+/* Havok keeps one candidate per convex part tested for contact, including misses. The first four
+   candidates fit inside the array itself. */
+
 #ifndef WELDED_CONTACT_ENTRIES_H
 #define WELDED_CONTACT_ENTRIES_H
 
@@ -7,13 +8,16 @@
 #include "havok_growable_array.h"
 #include "layout_checks.h"
 
+enum { k_havok_weld_inline_count = 4 };
+#define k_havok_weld_inline_capacity_and_flags 0x80000004
+
 struct s_havok_weld_candidate;
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_welds, s_havok_weld_entry_block);
 
+/* The welder appends blocks and reads them as candidates when comparing contacts. */
 class c_havok_weld_entry_array
 {
 public:
-	// Entries are appended as blocks of 0x80 bytes and read as candidates; both views share the array.
 	union
 	{
 		s_havok_welds blocks;
@@ -21,28 +25,36 @@ public:
 		{
 			s_havok_weld_candidate *data;
 			long size;
-			union { unsigned long capacity_and_flags; unsigned long capacity; };
+			union
+			{
+				unsigned long capacity_and_flags;
+				unsigned long capacity;
+			};
 		};
 	};
 
+	/* Return a new slot with both flags clear. Another append can move the array. */
 	s_havok_weld_entry_block *havok_weld_entry_append();
 };
 
-// The four slots start as raw storage. Each append constructs one entry.
-// The top bit of the capacity marks storage that the array must not free.
+/* Each append constructs one entry. The high capacity bit keeps the destructor from freeing storage
+   inside the array. */
 struct s_havok_inline_weld_array : c_havok_weld_entry_array
 {
-	__declspec(align(16)) float storage[4 * 0x80 / sizeof(float)];
+	__declspec(align(16)) float storage[
+		k_havok_weld_inline_count * sizeof(s_havok_weld_entry_block) / sizeof(float)];
 
 	s_havok_inline_weld_array()
 	{
 		data = (s_havok_weld_candidate *)storage;
 		size = 0;
-		capacity_and_flags = 0x80000004;
+		capacity_and_flags = k_havok_weld_inline_capacity_and_flags;
 	}
+
 	~s_havok_inline_weld_array();
 };
 
 CHECK_SIZE(s_havok_weld_entry_block, 0x80);
+
 #include "../src/havok_weld_array_release.cpp"
 #endif

@@ -1,4 +1,5 @@
-/* The types that quaternion_and_segment_math.cpp works on: a transform made with a quaternion, and a box. */
+/* Rotation blends and transforms, distances and intersections for lines, triangles and boxes.
+   The language code and console region also come from this part of the game. */
 
 #ifndef QUATERNION_AND_SEGMENT_MATH_H
 #define QUATERNION_AND_SEGMENT_MATH_H
@@ -17,9 +18,12 @@ struct real_quaternion_transform
 /* A box along the axes, with its lower and upper bound on each. */
 struct box3f
 {
-	real x0, x1;
-	real y0, y1;
-	real z0, z1;
+	real x0;
+	real x1;
+	real y0;
+	real y1;
+	real z0;
+	real z1;
 };
 
 union vector2f;
@@ -31,55 +35,62 @@ char const *__fastcall language_get_code(long language);
    world is 2 and manufacturing is 3. An unknown region counts as 0. */
 long __fastcall console_get_region();
 
-/* Mixes two quaternions linearly along the shorter way and normalizes the result. The rotation goes from b
-   at t = 0 to a at t = 1. A negative dot product makes the second endpoint the normalized negation of
-   a. */
-void __fastcall quaternion_blend_linear(quaternionf const *b, quaternionf const *a, quaternionf *out, real t);
+/* Blends from first at fraction 0 to second at 1, then normalizes. A negative dot product
+   flips the sign of second to take the shorter arc. */
+void __fastcall quaternion_blend_linear(
+	quaternionf const *first, quaternionf const *second, quaternionf *out, real fraction);
 
-/* Blends from a toward b without normalizing. */
+/* Blends without normalizing. A negative dot product keeps the longer angle
+   and reverses the weight of second.
+   If the sine of the angle has magnitude below 0.0001, rounds the fraction and clamps it
+   to 0 or 1 to choose an endpoint without a sign change. */
 void __fastcall quaternion_blend_spherical(
-	quaternionf const *a, quaternionf const *b, quaternionf *out, real t);
+	quaternionf const *first, quaternionf const *second, quaternionf *out, real fraction);
 
 /* Rotates a point by a unit quaternion. */
-void __fastcall quaternion_rotate_point(quaternionf const *q, point3f const *v, point3f *out);
+void __fastcall quaternion_rotate_point(quaternionf const *rotation, point3f const *point, point3f *out);
 
-/* Combines two transforms: the result does what b does and then what a does. out may be a or b. */
+/* Applies inner and then outer. The output may replace either input. */
 void __fastcall quaternion_transform_multiply(
-	real_quaternion_transform const *a, real_quaternion_transform *out,
-	real_quaternion_transform const *b);
+	real_quaternion_transform const *outer, real_quaternion_transform *out,
+	real_quaternion_transform const *inner);
 
 /* Inverts a transform. A scale of 0, which has no inverse, becomes 10000. */
 void __fastcall quaternion_transform_invert(
 	real_quaternion_transform const *in, real_quaternion_transform *out);
 
-/* Computes the yaw (i) and pitch (j) of a direction, in radians. */
-vector2f *__fastcall vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *v);
+/* Writes yaw (i) and pitch (j) in radians and returns angles. */
+vector2f *__fastcall vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *direction);
 
-/* Returns the squared distance from a point to a line segment. b is the point, a the start of the segment
-   and d the vector to its end. A segment of length 0.01 or less counts as its start point. */
-real __fastcall point_to_segment_distance_squared(point3f const *b, point3f const *a, vector3f const *d);
+/* Returns squared distance to the segment. A length of 0.01 or less counts as just the start point. */
+real __fastcall point_to_segment_distance_squared(
+	point3f const *point, point3f const *segment_start, vector3f const *displacement);
 
-/* Tells whether two line segments come within a radius of each other. a and b are the starts, u and v the
-   vectors to the ends. */
+/* Returns 1 for a separation within radius, otherwise 0. The vectors run from start to end.
+   The endpoint sphere tests require entry and exclude tangencies. */
 long __fastcall segments_are_within_radius(
-	point3f const *a, vector3f const *u, point3f const *b, vector3f const *v, real radius);
+	point3f const *first_start, vector3f const *first_vector,
+	point3f const *second_start, vector3f const *second_vector, real radius);
 
-/* Returns where a ray enters a sphere, as a multiple of direction: 0 when it starts inside, and the
-   largest real when it misses the sphere, only touches it or points away from it. */
+/* Returns the distance to entry in multiples of direction. Returns 0 from inside and the largest
+   real for a miss, a tangent or a ray pointing away from the sphere. */
 real __fastcall ray_get_sphere_entry(
 	point3f const *origin, vector3f const *direction, point3f const *center, real radius);
 
-/* Tells whether a point lies on the triangle a, b, c, within 0.01 of its plane, and gives the weights of b
-   (u) and c (v) for the point projected along the dominant axis of the normal. Only a hit sets u and v. */
+/* Tests a point less than 0.01 from the triangle plane by dropping the dominant normal axis.
+   Only a hit writes the projected point's weights for vertices B and C. */
 bool __fastcall point_is_on_triangle(
-	point3f const *p, point3f const *a, point3f const *b, point3f const *c, real *u, real *v);
+	point3f const *point, point3f const *vertex_a, point3f const *vertex_b, point3f const *vertex_c,
+	real *weight_b, real *weight_c);
 
 /* Lists the eight corners of a box and returns 8. The x bound changes fastest, then y, then z. The array
    must hold eight points, because maximum_vertex_count is not looked at. */
 long __fastcall box3f_get_corners(box3f const *rectangle, long maximum_vertex_count, point3f vertices[]);
 
-/* Returns squared distance for segments starting at a and b with displacements u and v. */
+/* Returns squared distance between segments. Each vector runs from start to end.
+   For nearly parallel segments the averaged projections can overestimate the distance. */
 real __fastcall segment_to_segment_distance_squared(
-	point3f const *a, vector3f const *u, point3f const *b, vector3f const *v);
+	point3f const *first_start, vector3f const *first_vector,
+	point3f const *second_start, vector3f const *second_vector);
 
 #endif

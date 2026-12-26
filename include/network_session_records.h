@@ -1,6 +1,6 @@
-/* A network session tracks the machines in a party or match and the players on each machine.
-   The host sends changes to the membership and game settings separately. The session keeps
-   a copy of each so it can send just the changes to peers that have the previous version. */
+/* A party or match has one member per machine and up to four players per member.
+   The leader chooses what to play. The host sends the roster and settings to the other machines.
+   If the host leaves, it can hand the session over or the remaining machines can elect a successor. */
 
 #ifndef NETWORK_SESSION_RECORDS_H
 #define NETWORK_SESSION_RECORDS_H
@@ -15,6 +15,10 @@
 #include "network_channel_owner.h"
 #include "machine_address.h"
 #include "game_option_records.h"
+#include "matchmaking_hopper.h"
+#include "online_clan_name_cache.h"
+#include "player_team_colors.h"
+#include "session_property_value.h"
 
 /* The three sessions of g_network_game_sessions. A session's owner_index is its place there and in the lists of the
    session interface. When a new party is ready, the session owner swaps its pointers to the first two. */
@@ -31,8 +35,8 @@ enum e_network_session_slot
 #define MAXIMUM_PLAYERS_PER_SESSION 16
 #define MAXIMUM_PLAYERS_PER_MACHINE 4
 
-/* The state of a session's link: how this machine takes part in it (c_network_game_session::state).
-   A peer goes from joining to established, a machine that opens a session starts as its host. */
+/* How this machine takes part in the session. A peer goes from joining to established.
+   A machine that opens a session starts as its host. */
 enum e_network_session_state
 {
 	_network_session_state_none,            /* closed */
@@ -52,7 +56,7 @@ enum e_network_session_state
 #define SESSION_STATE_IS_LIVE(state) \
 	((state) > _network_session_state_leaving_join && (state) <= _network_session_state_host_transition)
 
-/* This machine is the host, also while it disbands the session or hands it over. */
+/* This machine hosts the session, including while disbanding it or changing hosts. */
 #define SESSION_STATE_IS_HOSTING(state) \
 	((state) == _network_session_state_hosting || (state) == _network_session_state_disbanding || \
 	(state) == _network_session_state_host_handoff || (state) == _network_session_state_host_transition)
@@ -88,8 +92,7 @@ enum e_network_session_mode
 	k_network_session_mode_count
 };
 
-/* What the party gathers for (c_network_game_session::lobby_mode): a game that its leader sets up, or the
-   matchmaking. */
+/* The leader chooses between a game of the party's own and matchmaking. */
 enum e_party_purpose
 {
 	_party_purpose_none,
@@ -97,6 +100,16 @@ enum e_party_purpose
 	_party_purpose_matchmaking,
 
 	k_party_purpose_count
+};
+
+/* What a session is for. */
+enum e_network_session_kind
+{
+	_network_session_kind_none,
+	_network_session_kind_party,
+	_network_session_kind_match,
+
+	k_network_session_kind_count
 };
 
 /* The network a session runs on (c_network_game_session::network_type). */
@@ -109,7 +122,7 @@ enum e_network_session_type
 	k_network_session_type_count
 };
 
-/* How far a machine is with the selected map (s_session_parameters::map_load_status). */
+/* Each member reports its progress loading the selected map. */
 enum e_map_load_status
 {
 	_map_load_status_none,
@@ -131,7 +144,7 @@ enum e_network_session_privacy
 	k_network_session_privacy_count
 };
 
-/* A session's host puts it in the session's description, together with k_game_build_number. */
+/* The host advertises this protocol version alongside the game build number. */
 enum { k_network_session_protocol = 4 };
 
 /* What holds up a countdown in the lobby (c_network_game_session::countdown_mode). */
@@ -180,45 +193,13 @@ enum e_join_refusal
 	_join_refusal_group_already_listed = 15
 };
 
-/* The first 64 bits of each message identify the session. */
-struct s_message_header
-{
-	byte data[8];
-};
+/* Only matchmaking sets a nonzero join type. */
+enum { _join_type_matchmaking = 2 };
 
-/* The destination tells the party which session to join. It starts at offset 0x558 in
-   a parameter request and 0x1488 in an update. Both use the same destination codec. */
-struct s_session_join_destination
-{
-	long uses_local_key;
-	byte session_id[8];
-	byte session_key[16];
-	byte host_address[36];
-	long network_mode;
-};
-
-/* A machine in a session: its network address as the console's library keeps it (XNADDR). */
-struct s_session_member_identity
-{
-	union
-	{
-		dword words[9];
-		struct
-		{
-			byte unknown00[0xa];
-			s_machine_address machine;
-			byte unknown10[0x24 - 0x10];
-		};
-	};
-};
-CHECK_SIZE(s_session_member_identity, 0x24);
-CHECK_OFFSET(s_session_member_identity, machine, 0xa);
-
-struct s_session_id
-{
-	long low;
-	long high;
-};
+/* The flags of a user ID (XUID::dwUserFlags). An account's guests have a number in the two lowest bits. An ID
+   that a machine makes for a player without an account (machine_identifier_build) has the signature. */
+#define k_local_user_signature 0xbad00000
+enum { k_user_guest_number_mask = 3 };
 
 /* A member's name and description, with the zero at the end. */
 enum
@@ -227,56 +208,166 @@ enum
 	k_member_description_length = 32
 };
 
-/* Each member reports 0xc8 bytes of properties, including its map progress and connection quality. */
-struct s_session_parameters
-{
-	wchar_t name[k_member_name_length];
-	wchar_t description[k_member_description_length];
-	long map_load_status;           /* an e_map_load_status */
-	long map_load_percent;
-	long downstream_bandwidth;
-	long estimated_bandwidth;
-	long address_translation_mode;
-	/* The mask includes this machine and each peer with a probe result. The next three values
-	   give the minimum, trimmed mean and maximum of the peers' median round-trip times.
-	   Each median is clamped to 50 through k_member_latency_maximum milliseconds. */
-	byte member_latency[16];
-	long hopper_map_status[16];
-	long online_round_status;
-};
-
 /* The words of a member's latency. A message sends the mask in 16 bits and each round-trip time in 11. */
 enum e_member_latency_index
 {
 	_reachable_member_mask,
 	_minimum_latency,
 	_average_latency,
-	_maximum_latency
+	_maximum_latency,
+
+	k_member_latency_word_count
 };
 
 enum { k_member_latency_maximum = 2000 };  /* milliseconds */
 
-/* Each flag covers a group of member properties. A clear flag leaves that group unchanged. */
+/* The machine block ends where the player list begins in s_game_options. */
+enum
+{
+	k_game_roster_machine_bytes = offsetof(s_game_options, players) - offsetof(s_game_options, machine_mask)
+};
+
+enum
+{
+	k_member_identity_words = sizeof(XNADDR) / sizeof(dword),
+	k_join_nonce_words = sizeof(__int64) / sizeof(long),
+	k_hopper_status_columns = 4,            /* the decoder checks four playlists per row */
+	k_session_scenario_path_length = 0x80,  /* bytes including the terminator */
+	k_session_replicated_name_length = 32,  /* wide characters including the terminator */
+	k_session_summary_size = 0x308,         /* s_session_summary in network_session_summary.h */
+	k_session_parameters_snapshot_size = 0x14b0 /* s_session_parameters_snapshot in session_parameters_update.h */
+};
+
+/* All link states share enough room for the joining state, which keeps a complete request. */
+#define SESSION_STATE_DATA_SIZE 0x1f8
+
+/* A 64-bit identifier stored low half first. Sessions, listings and online rounds each have their own. */
+struct s_session_id
+{
+	long low;
+	long high;
+};
+
+/* The session ID starts each membership and settings update. */
+struct s_message_header
+{
+	byte data[sizeof(s_session_id)];
+};
+
+/* The party host publishes the new session's address and key so the other machines can follow. */
+struct s_session_join_destination
+{
+	long uses_local_key;            /* the destination session's uses_local_addresses flag */
+	byte session_id[sizeof(XNKID)];
+	byte session_key[sizeof(XNKEY)];
+	byte host_address[sizeof(XNADDR)];
+	long network_mode;              /* e_network_session_type */
+};
+CHECK_SIZE(s_session_join_destination, 0x44);
+
+/* The session stores the whole XNADDR. The election map lists machines by their six-byte addresses. */
+struct s_session_member_identity
+{
+	union
+	{
+		dword words[k_member_identity_words];
+		struct
+		{
+			byte ip_addresses_and_port[offsetof(XNADDR, abEnet)];
+			s_machine_address machine;
+			byte online_address_data[sizeof(((XNADDR *)0)->abOnline)];
+		};
+	};
+};
+CHECK_SIZE(s_session_member_identity, 0x24);
+CHECK_OFFSET(s_session_member_identity, machine, 0xa);
+CHECK_OFFSET(s_session_member_identity, online_address_data, 0x10);
+
+/* Each machine reports its names, map progress and connection quality to the host. */
+struct s_session_parameters
+{
+	wchar_t name[k_member_name_length];              /* machine name */
+	wchar_t description[k_member_description_length]; /* session name */
+	long map_load_status;           /* an e_map_load_status */
+	long map_load_percent;          /* 0 to 100 */
+	long downstream_bandwidth;      /* probe result in bits per second, zero before a result */
+	long estimated_bandwidth;       /* upload estimate in bits per second, initially NONE */
+	long address_translation_mode;  /* e_online_nat_type */
+	/* The mask includes this machine and each peer with a probe result. The next three values
+	   give the minimum, trimmed mean and maximum of the peers' median round-trip times.
+	   Each median is clamped to 50 through k_member_latency_maximum milliseconds. */
+	byte member_latency[k_member_latency_word_count * sizeof(long)];
+	long hopper_map_status[k_matchmaking_hopper_count]; /* one e_hopper_map_status per playlist */
+	long online_round_status;                           /* e_online_round_status for the session's round key */
+};
+CHECK_SIZE(s_session_parameters, 0xc8);
+
+/* Each group carries the corresponding fields of s_session_parameters. The host marks all groups
+   for a new member and only changed groups for an update. The message writer reads the flags as bytes. */
 struct s_session_parameters_update
 {
-	union { bool name_changed; byte has_names; };
+	union
+	{
+		bool name_changed;
+		byte has_names;
+	};
 	byte unknown01;
-	union { wchar_t name[k_member_name_length]; word name_words[k_member_name_length]; };
-	union { wchar_t description[k_member_description_length]; word description_words[k_member_description_length]; };
-	union { bool map_status_changed; byte has_map_status; };
+	union
+	{
+		wchar_t name[k_member_name_length];
+		word name_words[k_member_name_length];
+	};
+	union
+	{
+		wchar_t description[k_member_description_length];
+		word description_words[k_member_description_length];
+	};
+
+	union
+	{
+		bool map_status_changed;
+		byte has_map_status;
+	};
 	byte unknown63;
 	long map_load_status;
 	long map_load_percent;
-	union { bool network_quality_changed; byte has_network_quality; };
+
+	union
+	{
+		bool network_quality_changed;
+		byte has_network_quality;
+	};
 	byte unknown6d[3];
-	union { long downstream_bandwidth; dword downstream_bandwidth_bits; };
-	union { long estimated_bandwidth; dword estimated_bandwidth_bits; };
+	union
+	{
+		long downstream_bandwidth;
+		dword downstream_bandwidth_bits;
+	};
+	union
+	{
+		long estimated_bandwidth;
+		dword estimated_bandwidth_bits;
+	};
 	long address_translation_mode;
-	long member_latency[4];
-	union { bool hopper_map_status_changed; byte has_hopper_map_status; };
+	long member_latency[k_member_latency_word_count];
+
+	union
+	{
+		bool hopper_map_status_changed;
+		byte has_hopper_map_status;
+	};
 	byte unknown8d[3];
-	union { byte hopper_map_status[0x40]; long map_status[4][4]; };
-	union { bool online_round_status_changed; byte has_round_status; };
+	union
+	{
+		byte hopper_map_status[k_matchmaking_hopper_count * sizeof(long)];
+		long map_status[k_matchmaking_hopper_count / k_hopper_status_columns][k_hopper_status_columns];
+	};
+
+	union
+	{
+		bool online_round_status_changed;
+		byte has_round_status;
+	};
 	byte unknownd1[3];
 	long online_round_status;
 };
@@ -284,25 +375,33 @@ CHECK_SIZE(s_session_parameters_update, 0xd8);
 CHECK_OFFSET(s_session_parameters_update, member_latency, 0x7c);
 CHECK_OFFSET(s_session_parameters_update, hopper_map_status, 0x90);
 
-/* Each 0x10c-byte member record maps up to four local slots to indices in the session's player list. */
+/* One machine in the session roster. The host maps its local slots to session player indices. */
 struct s_session_member
 {
-	union { dword words[9]; s_session_member_identity identity; };
+	union
+	{
+		dword words[k_member_identity_words];
+		s_session_member_identity identity;
+	};
 	/* In a union, so that a compiler may not assume that nothing else reaches these bytes. The updates
 	   of the roster copy them as a block. */
 	union
 	{
 		struct
 		{
-			union { bool properties_valid; byte properties_valid_byte; };
+			union
+			{
+				bool properties_valid;
+				byte properties_valid_byte;
+			};
 			byte unknown25[3];
 			s_session_parameters properties;
 		};
-		byte properties_block[0xcc];
+		byte properties_block[sizeof(dword) + sizeof(s_session_parameters)];
 	};
-	s_session_id id;
+	s_session_id id;                /* party that brought this machine, zero if none supplied */
 	long player_count;
-	long player_indices[4];
+	long player_indices[MAXIMUM_PLAYERS_PER_MACHINE]; /* NONE for an empty local slot */
 };
 CHECK_SIZE(s_session_member, 0x10c);
 CHECK_OFFSET(s_session_member, words, 0x0);
@@ -310,55 +409,61 @@ CHECK_OFFSET(s_session_member, properties_valid, 0x24);
 CHECK_OFFSET(s_session_member, properties_valid_byte, 0x24);
 CHECK_OFFSET(s_session_member, properties, 0x28);
 
-/* The game roster starts with a machine mask followed by six-byte addresses in member order. */
+/* The host starts the game roster with a machine mask and addresses in member order.
+   Each console fills in its own local address after copying the block into the game options. */
 struct s_game_roster_machines
 {
-	long data[27];
+	long data[k_game_roster_machine_bytes / sizeof(long)];
 };
 
-/* The player part of the roster holds 16 records of type s_session_player. */
+/* The host builds the starting player list from session players with assigned controllers. */
 struct s_game_roster_players
 {
-	long data[0x390];
+	long data[MAXIMUM_PLAYERS_PER_SESSION * sizeof(s_session_player) / sizeof(long)];
 };
 
-/* The player's requested settings and the host's assigned settings each occupy 0x90 bytes. */
+/* Each session player keeps two copies, the settings requested by their machine and those
+   assigned by the host. A byte holding NONE reads as 0xff. */
 struct s_player_properties
 {
 	wchar_t name[k_session_player_name_length];
-	long appearance[4];
-	byte group_title[32];
-	long clan_id[3];
-	char team;
-	byte handicap;
-	byte displayed_level;
-	byte highest_level;
+	long appearance[sizeof(s_player_appearance) / sizeof(long)];
+	byte group_title[k_clan_name_length * sizeof(wchar_t)]; /* wide clan name */
+	long clan_id[sizeof(XUID) / sizeof(long)]; /* zero without a clan */
+	char team;                      /* NONE if unassigned */
+	byte handicap;                  /* 0 to 3 */
+	byte displayed_level;           /* saved playlist level, 0 to 127 or NONE */
+	byte highest_level;             /* highest ranked playlist level, 0 to 127 or NONE */
 	byte has_reached_betrayal_limit;
-	byte access_level;
+	byte access_level;              /* playlist access level, 0 to 7 */
 	byte unknown82[2];
-	long matchmaking_list_index;
-	short adjusted_level;
-	short hopper_level;
-	long hopper_rating;
+	long matchmaking_list_index;    /* NONE if no playlist was selected */
+	short adjusted_level;           /* level used for matching, or NONE */
+	short hopper_level;             /* playlist level, or NONE */
+	long hopper_rating;             /* playlist rating, or NONE */
 };
+CHECK_SIZE(s_player_properties, 0x90);
 
 #pragma pack(push, 1)
-/* The flags of a user ID (XUID::dwUserFlags). An account's guests have a number in the two lowest bits. An ID
-   that a machine makes for a player without an account (machine_identifier_build) has the signature. */
-#define k_local_user_signature 0xbad00000
-enum { k_user_guest_number_mask = 3 };
-
-/* The first 12 bytes of each 0x13c-byte player record identify the user by online ID and flags. */
+/* One occupied player slot in the session. The user ID and flags together form the player's XUID. */
 struct s_network_session_player
 {
 	unsigned __int64 user_id;
 	dword user_flags;
-	union { long member_index; short member_index_low; };
-	union { long slot; short slot_low; };
-	long controller_index;
-	byte requested_properties[0x90];
-	byte assigned_properties[0x90];
-	long voice_flags;
+	union
+	{
+		long member_index;
+		short member_index_low;
+	};
+	union
+	{
+		long slot;                  /* local user slot on the member machine, 0 to 3 */
+		short slot_low;
+	};
+	long controller_index;          /* NONE until the player supplies settings */
+	byte requested_properties[sizeof(s_player_properties)];
+	byte assigned_properties[sizeof(s_player_properties)];
+	long voice_flags;               /* low word holds the mute mask, high word the voice flags */
 };
 CHECK_SIZE(s_network_session_player, 0x13c);
 CHECK_OFFSET(s_network_session_player, member_index, 0xc);
@@ -372,18 +477,18 @@ CHECK_OFFSET(s_network_session_player, voice_flags, 0x138);
 
 #pragma pack(pop)
 
-/* The machines and players of a session. The session keeps this block from membership_version on, and
-   from baseline_membership_version on a copy of the one its host last sent. Peers get the changes. */
+/* The host keeps the current roster and a copy of the last one sent. A peer that lacks
+   the previous version receives the whole roster. */
 struct s_network_session_membership
 {
-	long version;
-	long leader_index;
+	long version;                   /* NONE without a roster */
+	long leader_index;              /* member that chooses the settings, possibly a peer */
 	long member_count;
-	s_session_member members[16];
+	s_session_member members[MAXIMUM_PLAYERS_PER_SESSION];
 	long player_count;
 	/* Member indices are consecutive. Player indices can have gaps, so each occupied slot has a bit. */
 	dword player_mask;
-	s_network_session_player players[16];
+	s_network_session_player players[MAXIMUM_PLAYERS_PER_SESSION];
 };
 CHECK_SIZE(s_network_session_membership, 0x2494);
 CHECK_OFFSET(s_network_session_membership, version, 0x0);
@@ -395,49 +500,48 @@ CHECK_OFFSET(s_network_session_membership, player_mask, 0x10d0);
 CHECK_OFFSET(s_network_session_membership, players, 0x10d4);
 
 #pragma pack(push, 1)
-/* The table at offset 0x72dc uses 0x14 bytes per member to track its channel and last updates. */
+/* The session tracks each member's channel separately from the roster it shares with peers. */
 struct s_network_session_member_state
 {
 	byte is_initialized;
 	bool has_channel;
-	bool owes_mode_ack;
-	bool needs_reestablishment;
-	long channel_index;
-	long last_membership_version;
-	long last_parameters_version;
-	long join_time;
+	bool owes_mode_ack;             /* the host is waiting for this member to confirm the new mode */
+	bool needs_reestablishment;     /* hold updates until the peer reestablishes its connection */
+	long channel_index;             /* observer channel, or NONE */
+	long last_membership_version;   /* NONE forces a full roster */
+	long last_parameters_version;   /* NONE forces a full settings update */
+	long join_time;                 /* network time in milliseconds when the slot was initialized */
 };
 
-/* A place held for a player of a party until the player joins. The timeout is in milliseconds. NONE
-   keeps the reservation from expiring. */
+/* The host holds a place for a party member. An active reservation costs an extra slot
+   only while the player is absent, including after the player leaves. */
 struct s_network_session_reservation
 {
 	bool active;
 	bool joined;
-	byte party_session_id[8];
-	byte identity[12];
+	byte party_session_id[sizeof(s_session_id)];
+	byte identity[sizeof(XUID)];
 	byte unknown16[2];
-	long hopper_level;
-	long time;
-	long timeout;
+	long hopper_level;              /* playlist level or NONE */
+	long time;                      /* network time in milliseconds when reserved */
+	long timeout;                   /* milliseconds, or NONE for no expiry */
 };
 
 #pragma pack(pop)
 
-/* How a machine found the session it asks to join. Any other join leaves the type at zero. */
-enum { _join_type_matchmaking = 2 };
-
+/* The searching party reports its host's bandwidth, search duration and player levels.
+   Only matchmaking requests send the fields after join_type. */
 struct s_matchmaking_join_details
 {
-	long join_type;
-	long host_downstream_bandwidth;
+	long join_type;                 /* _join_type_matchmaking or zero */
+	long host_downstream_bandwidth; /* bits per second for both rates */
 	long host_upstream_bandwidth;
-	long search_time;
-	long median_round_trip_time;
+	long search_time;               /* seconds since the search began */
+	long median_round_trip_time;    /* milliseconds to the selected session */
 	long average_level;
 	long maximum_level;
 	long minimum_level;
-	dword common_group_id[3];
+	dword common_group_id[sizeof(XUID) / sizeof(dword)]; /* shared clan ID or zero */
 };
 CHECK_SIZE(s_matchmaking_join_details, 0x2c);
 CHECK_OFFSET(s_matchmaking_join_details, join_type, 0x0);
@@ -447,20 +551,20 @@ CHECK_OFFSET(s_matchmaking_join_details, maximum_level, 0x18);
 CHECK_OFFSET(s_matchmaking_join_details, minimum_level, 0x1c);
 CHECK_OFFSET(s_matchmaking_join_details, common_group_id, 0x20);
 
-/* What a machine tells the host when it asks to join: its players, its party and itself. The nonce lets
-   the host recognize the request if the machine cancels it. */
+/* A joining machine lists its players and can reserve places for its whole party. The host
+   recognizes retries and cancellations by the nonce. */
 struct s_session_join_request
 {
 	long player_count;
 	XUID player_identities[MAXIMUM_PLAYERS_PER_SESSION];
-	long hopper_levels[16];
-	long hopper_ratings[16];
-	byte party_session_id[8];
+	long hopper_levels[MAXIMUM_PLAYERS_PER_SESSION];   /* playlist level per player, or NONE */
+	long hopper_ratings[MAXIMUM_PLAYERS_PER_SESSION];  /* playlist rating per player, or NONE */
+	byte party_session_id[sizeof(s_session_id)];
 	bool reserves_places;          /* for the whole party, whose members join later */
 	byte unknown14d[3];
-	long reservation_timeout;      /* in milliseconds, or NONE */
+	long reservation_timeout;      /* milliseconds, NONE for no expiry, ignored unless reserving */
 	s_matchmaking_join_details details;
-	long nonce[2];
+	long nonce[k_join_nonce_words];
 	s_session_member_identity member_identity;
 };
 CHECK_SIZE(s_session_join_request, 0x1ac);
@@ -482,10 +586,10 @@ struct s_session_peer_map
 	s_session_member_identity previous_host;
 	s_session_member_identity proposed_host;
 	long membership_version;
-	long host_member_index;
-	long host_bandwidth_estimate;
+	long host_member_index;         /* proposed host's index in the session roster */
+	long host_bandwidth_estimate;   /* proposed host's upload estimate in bits per second */
 	long machine_count;
-	s_machine_address machines[16];
+	s_machine_address machines[MAXIMUM_PLAYERS_PER_SESSION];
 	dword reachable_mask;
 	dword connected_mask;
 };
@@ -493,11 +597,9 @@ CHECK_SIZE(s_session_peer_map, 0xc0);
 CHECK_OFFSET(s_session_peer_map, membership_version, 0x48);
 CHECK_OFFSET(s_session_peer_map, reachable_mask, 0xb8);
 
-/* What a session keeps while its link is in one state. These records share one block, which starts
-   clear in every state. All times are in milliseconds. */
-#define SESSION_STATE_DATA_SIZE 0x1f8
+/* The session keeps one of the following records at a time. Times use the network clock in milliseconds. */
 
-/* joining: the host and the request, which is sent again until the host answers */
+/* A joining machine repeats the same request until the host answers. */
 struct s_network_session_joining_data
 {
 	long host_channel_index;
@@ -505,43 +607,43 @@ struct s_network_session_joining_data
 	s_network_address_and_port host_address;
 	s_session_join_request request;
 	long start_time;
-	long channel_connected_time;
+	long channel_connected_time;    /* zero until the connection opens */
 	long request_count;
-	long request_time;
+	long request_time;              /* last join request */
 };
 CHECK_SIZE(s_network_session_joining_data, SESSION_STATE_DATA_SIZE);
 
-/* leaving_join: the original nonce tells the host which request is taken back */
+/* After discarding its provisional roster, the machine can still cancel the join by its nonce. */
 struct s_network_session_leaving_join_data
 {
 	s_session_member_identity host_identity;
 	s_network_address_and_port host_address;
 	s_session_member_identity member_identity;
-	long nonce[2];
+	long nonce[k_join_nonce_words];
 	long join_start_time;
 	long start_time;
-	long last_send_time;
+	long last_send_time;            /* last cancellation request */
 };
 
-/* leaving: a peer repeats its request until the host lets it go */
+/* A departing peer repeats its request until the host releases it or the wait expires. */
 struct s_network_session_leaving_data
 {
 	long start_time;
-	long last_request_time;
+	long last_request_time;         /* NONE before the first request */
 };
 
-/* host_handoff: the host proposes a successor to its peers and gives it the session once they know it */
+/* The outgoing host proposes a successor and waits for acknowledgements before committing. */
 struct s_network_session_handoff_data
 {
 	bool is_leaving;                /* the host goes once another machine has taken over */
 	byte unknown01[3];
-	dword candidate_mask;
+	dword candidate_mask;           /* members still eligible for selection */
 	long search_start_time;
-	long selected_host_index;
+	long selected_host_index;       /* NONE while searching */
 	bool is_proposed;
 	byte unknown11[3];
 	long proposal_time;
-	dword acknowledged_mask;
+	dword acknowledged_mask;        /* members that accepted the proposal */
 	bool is_committed;
 	byte unknown1d[3];
 	long commit_time;
@@ -549,7 +651,7 @@ struct s_network_session_handoff_data
 CHECK_SIZE(s_network_session_handoff_data, 0x24);
 CHECK_OFFSET(s_network_session_handoff_data, acknowledged_mask, 0x18);
 
-/* host_transition: the new host counts the peers that it has told and that have answered */
+/* The new host tracks which members it has notified, which are ready and which plan to leave. */
 struct s_network_session_transition_data
 {
 	bool is_leaving;
@@ -564,19 +666,19 @@ struct s_network_session_transition_data
 CHECK_SIZE(s_network_session_transition_data, 0x18);
 CHECK_OFFSET(s_network_session_transition_data, ready_mask, 0x10);
 
-/* election: every peer sends its map around until all name the same host */
+/* After losing the host, each peer circulates its choice until the remaining machines agree. */
 struct s_network_session_election_data
 {
 	long start_time;
-	long send_time;
-	long selection_time;
+	long send_time;                 /* last proposal sent, initially zero */
+	long selection_time;            /* when the choice or agreement last changed */
 	long selected_host_index;
 	s_session_peer_map map;
 	dword pending_member_mask;      /* members that have answered lately */
-	dword failed_member_mask;
+	dword failed_member_mask;       /* members that refused or timed out */
 	union
 	{
-		long answer_times[16];      /* of each member's last message */
+		long answer_times[MAXIMUM_PLAYERS_PER_SESSION]; /* last message from each member */
 		__int64 stack_alignment;    /* the original aligns a local copy of this record to eight bytes */
 	};
 };
@@ -584,9 +686,8 @@ CHECK_SIZE(s_network_session_election_data, 0x118);
 CHECK_OFFSET(s_network_session_election_data, map, 0x10);
 CHECK_OFFSET(s_network_session_election_data, pending_member_mask, 0xd0);
 
-/* A local player that the host refused, by the slot on this machine. The user ID keeps the refusal from
-   applying to the next user of the slot. */
 #pragma pack(push, 1)
+/* The session remembers refusals by local slot and user ID so a replacement player can still join. */
 struct s_session_refused_player
 {
 	bool is_refused;
@@ -595,79 +696,86 @@ struct s_session_refused_player
 #pragma pack(pop)
 CHECK_SIZE(s_session_refused_player, 0xd);
 
-/* What a session is for. */
-enum e_network_session_kind
-{
-	_network_session_kind_none,
-	_network_session_kind_party,
-	_network_session_kind_match,
-
-	k_network_session_kind_count
-};
-
 #pragma pack(push, 1)
+/* The session manager keeps one of these for the party, one for a party being joined and one
+   for the match. Each owns its channels, roster, game settings and current link state. */
 class c_network_game_session : public c_network_channel_owner
 {
 public:
+	/* In a live session a peer accepts the host's channel. The host accepts any member's channel.
+	   Both tests use the same rule. */
 	bool channel_is_host_or_local(long channel_index);
 	bool channel_is_trusted(long channel_index);
+
+	/* Requires a member slot. Force lets the host send to a machine without players.
+	   A departing peer cannot send even with force set. */
 	bool channel_may_send(long channel_index, bool force);
+
+	/* Announce a connection to the host. On loss, the host clears the peer's saved versions
+	   and a peer losing the host resets refusals and clock requests. Ignores remote_index. */
 	void channel_connection_changed(long channel_index, long remote_index, bool connected);
+
+	/* Searches initialized slots even before the roster arrives. Returns NONE for no match. */
 	long find_member_by_channel(long channel_index);
 
 	void *out_of_band_sender;
 	struct s_network_observer *observer;
-	byte session_list[4];           /* a pointer to the list with the three sessions, s_network_session_list */
+	byte session_list[sizeof(c_network_game_session **)]; /* pointer to the session list */
 	long owner_index;               /* an e_network_session_slot */
 	long session_kind;              /* an e_network_session_kind */
-	long network_type;              /* an e_network_session_type */
+	long network_type;              /* e_network_session_type, initially NONE */
 	long session_id_low;
 	long session_id_high;
 	byte has_session_key;
-	byte session_key[16];
+	byte session_key[sizeof(XNKEY)];
 	byte unknown35[3];
-	long key_index;
-	long uses_local_addresses;
-	long host_member_index;
-	long pending_host_index;
-	bool has_membership_error;
+	long key_index;                 /* slot in the transport key registry */
+	long uses_local_addresses;      /* NONE when the session releases its key */
+	long host_member_index;         /* NONE without a host */
+	long pending_host_index;        /* proposed successor, or NONE */
+	bool has_membership_error;      /* a bad roster update closes the session without a leave request */
 	byte unknown49[3];
-	/* These fields are an s_network_session_membership. */
-	long membership_version;
-	/* The leader can change lobby settings from another machine. */
-	long leader_index;
+
+	/* The live s_network_session_membership starts here. A second copy starts at
+	   baseline_membership_version. A peer with that version needs only the changes. */
+	long membership_version;        /* NONE before the first roster */
+	long leader_index;              /* member that chooses the settings */
 	long member_count;
-	s_session_member members[16];
+	s_session_member members[MAXIMUM_PLAYERS_PER_SESSION];
 	long player_count;
 	dword player_mask;
-	s_network_session_player players[16];
-	long baseline_membership_version;
-	byte baseline_membership_data[0x4974 - 0x24e4];
+	s_network_session_player players[MAXIMUM_PLAYERS_PER_SESSION];
+	long baseline_membership_version; /* NONE forces a full roster */
+	byte baseline_membership_data[sizeof(s_network_session_membership) - sizeof(long)];
 	byte unknown4974[4];
-	/* The host's settings. These fields up to unknown5e24 are an s_session_parameters_snapshot. */
-	long update_count;
-	long mode_change_count;
+
+	/* The host keeps two copies of s_session_parameters_snapshot. The current settings begin
+	   at update_count and the last ones sent begin at baseline_parameters_version. */
+	long update_count;              /* settings version, NONE before the first update */
+	long mode_change_count;         /* identifies which change a peer acknowledges */
 	long session_mode;              /* an e_network_session_mode */
-	long mode_start_time;
+	long mode_start_time;           /* network time in milliseconds when this mode began */
 	long language;
 	long privacy;                   /* an e_network_session_privacy */
-	long max_member_count;
-	long max_player_count;
+	long max_member_count;          /* machine limit, 1 to 16 */
+	long max_player_count;          /* player limit across all machines, 1 to 16 */
 	byte has_listing_id;
-	s_session_id listing_id;
-	byte leader_is_editing[3];
+	s_session_id listing_id;        /* valid only while has_listing_id is set */
+	byte leader_is_editing[3];      /* editing flag in the first byte, then two bytes of padding */
 	long lobby_mode;                /* an e_party_purpose */
+
 	bool is_countdown_active;
 	byte unknown49a9[3];
-	long countdown_time;
+	long countdown_time;            /* seconds remaining */
 	long countdown_mode;            /* an e_countdown_delay */
-	long delay_start_time;
-	byte delaying_player_id[12];
-	byte is_end_requested;
+	long delay_start_time;          /* countdown seconds remaining when delayed, or NONE */
+	byte delaying_player_id[sizeof(XUID)]; /* only for _countdown_delay_by_player */
+	byte is_end_requested;          /* the leader asked to end the game */
 	byte unknown49c5[3];
-	long matchmaking_list_index;
-	dword matchmaking_progress[7];
-	bool has_round_id;
+
+	long matchmaking_list_index;    /* playlist index, or NONE */
+	dword matchmaking_progress[sizeof(s_session_property_value) / sizeof(dword)];
+	bool has_round_id;              /* the next ID is the registration key for the online round */
 	byte unknown49e9[7];
 	long round_id_low;
 	long round_id_high;
@@ -675,95 +783,127 @@ public:
 	bool is_matchmaking_stop_requested;
 	byte has_roster_summary;
 	byte unknown49fe[2];
-	byte roster_summary[0x308];
-	long campaign_id;
-	long map_id;
+	byte roster_summary[k_session_summary_size]; /* parties expected in the match, including reservations */
+
+	long campaign_id;               /* NONE for multiplayer */
+	long map_id;                    /* NONE without a selection */
 	union
 	{
 		byte scenario_path_start;
-		char scenario_path[0x80];
+		char scenario_path[k_session_scenario_path_length];
 	};
 	byte unknown4d90[0x4da0 - 0x4d90];
 	union
 	{
-		__int64 game_id;
+		__int64 game_id;            /* identifies this game in its results */
 		struct
 		{
 			long game_id_low;
 			long game_id_high;
 		};
 	};
-	long initial_random_state;
-	long simulation_kind;
-	byte multiplayer_rules[0x130];
-	wchar_t replicated_name[32];
-	byte has_game_roster;
+	long initial_random_state;      /* seed shared by all machines */
+	long simulation_kind;           /* e_session_simulation_kind */
+	byte multiplayer_rules[k_game_variant_size]; /* s_game_variant */
+	wchar_t replicated_name[k_session_replicated_name_length];
+	byte has_game_roster;           /* the host has built the starting roster below */
 	byte unknown4f21[3];
 	s_game_roster_machines game_machines;
 	s_game_roster_players game_players;
-	short selected_difficulty;
+	short selected_difficulty;      /* 0 to 3 for campaign, NONE for multiplayer */
 	byte unknown5dd2[6];
 	bool has_join_destination;
 	byte unknown5dd9[3];
 	s_session_join_destination join_destination;
-	long voice_relay_index;
+	long voice_relay_index;         /* member relaying chat, or NONE for no relay */
 	byte unknown5e24[4];
-	long baseline_parameters_version;
-	byte baseline_parameters_data[0x72d8 - 0x5e2c];
-	/* The host can move this machine to a new index when another member leaves. */
+	long baseline_parameters_version; /* NONE forces a full settings update */
+	byte baseline_parameters_data[k_session_parameters_snapshot_size - sizeof(long)];
+
+	/* Removing a member can move this machine to a new roster index. NONE means no local slot. */
 	long local_member_index;
-	s_network_session_member_state member_states[16];
-	/* An e_network_session_state. It determines which of these records is valid. */
+	s_network_session_member_state member_states[MAXIMUM_PLAYERS_PER_SESSION];
+
+	/* The link state (e_network_session_state) selects one of the records below. */
 	long state;
 	union
 	{
 		byte state_data[SESSION_STATE_DATA_SIZE];
-		long established_time;
+		long established_time;         /* network time in milliseconds when this peer joined */
 		s_network_session_joining_data joining;
 		s_network_session_leaving_join_data leaving_join;
 		s_network_session_leaving_data leaving;
 		s_network_session_handoff_data handoff;
 		s_network_session_transition_data transition;
 		s_network_session_election_data election;
-		long disconnect_reason;
+		long disconnect_reason;        /* e_network_session_disconnect_reason */
 		bool is_leaving_after_handoff;  /* the first field of both states of a change of host */
 	};
-	long membership_change_count;
+
+	long membership_change_count;   /* local count of roster changes */
 	s_session_refused_player refused_players[MAXIMUM_PLAYERS_PER_MACHINE];
-	long user_reset_count;
-	long last_sync_reply_time;
-	long last_sync_request_time;
-	union { bool is_awaiting_mode_acks; byte awaiting_mode_acks_byte; };
+	long user_reset_count;          /* the session interface drops old request timers and refusals */
+	long last_sync_reply_time;      /* network time in milliseconds, NONE until a reply arrives */
+	long last_sync_request_time;    /* network time in milliseconds, NONE before the first request */
+	union
+	{
+		bool is_awaiting_mode_acks;
+		byte awaiting_mode_acks_byte;
+	};
 	byte unknown765d[3];
-	long previous_mode;
-	long mode_ack_start_time;
+	long previous_mode;             /* session mode before the change awaiting acknowledgement */
+	long mode_ack_start_time;       /* network time in milliseconds when the host began waiting */
 	s_network_session_reservation reservations[MAXIMUM_PLAYERS_PER_SESSION];
-	/* The listener at offset 0x78a8 handles join requests and receives departure notices. */
+
+	/* The optional listener handles join requests and receives departure notices. */
 	class c_network_session_listener *listener;
 	bool has_clock_offset;
 	byte unknown78ad[3];
-	long clock_offset_ticks;
-	long creation_time;
+	long clock_offset_ticks;        /* add to the network clock to get session time in milliseconds */
+	long creation_time;             /* host creation time in seconds from time(NULL) */
 
-	/* The map, roster and game ID are available only in a live session. */
+	/* True only for a live session whose leader has requested the end of the game. */
 	byte has_end_request();
+
+	/* Returns the selected playlist or NONE, including when the session is not live. */
 	long get_hopper_index();
+
+	/* Returns the host's s_session_summary or NULL if the session is inactive or the summary is missing. */
 	byte *get_roster_summary();
+
+	/* Returns the relay member index or NONE if the session is inactive or no relay is selected. */
 	long get_voice_relay_index();
+
+	/* Writes both IDs and a pointer into the session. Returns false and leaves all three outputs
+	   untouched unless the session is live with a map ID and a nonempty scenario path. */
 	bool get_map_selection(long *campaign_id_out, long *map_id_out, byte **scenario_path_out);
+
+	/* Returns NONE outside a live session. */
 	__int64 get_game_id();
 
-	/* Only the host writes these settings directly. */
+	/* Only a live host can make the following changes. Each advances update_count and returns
+	   true on success, except for set_voice_relay_index. The limit includes split-screen players. */
 	bool set_max_player_count(long player_limit);
 	bool set_game_id(long low, long high);
 	bool clear_end_requested();
 	bool write_initial_random_seed(long seed);
-	bool set_game_roster(const s_game_roster_machines *roster_machines, const s_game_roster_players *roster_players);
+
+	/* Copies both parts of the starting roster. Passing NULL for roster_machines clears both. */
+	bool set_game_roster(
+		const s_game_roster_machines *roster_machines, const s_game_roster_players *roster_players);
+
+	/* NULL clears has_listing_id but leaves the stored ID intact. */
 	bool set_listing_id(const s_session_id *new_listing_id);
+
+	/* NONE removes the relay. Always returns false, even when the host changes the relay. */
 	bool set_voice_relay_index(long member_index);
 
+	/* Includes disbanding, handoff and the new host's transition. */
 	bool is_session_host();
 
+	/* A peer cancels a join or asks to leave. A host seeks a successor or disbands if immediately
+	   is set. During a transition the new host waits for it to finish. During an election an immediate
+	   departure sends a refusal. Closed sessions, pending departures and membership errors do nothing. */
 	void leave(bool immediately);
 };
 #pragma pack(pop)
@@ -774,9 +914,10 @@ CHECK_OFFSET(c_network_game_session, state_data, 0x7420);
 CHECK_OFFSET(c_network_game_session, membership_change_count, 0x7618);
 CHECK_OFFSET(c_network_game_session, awaiting_mode_acks_byte, 0x765c);
 
-
-/* The new state may use less space than the previous one, so the entire block starts clear. */
-static inline void network_session_enter_state_with_data(c_network_game_session *session, long state, void const *data, long size)
+/* Clear the shared state block before copying size bytes of the new link state. A smaller
+   record leaves the rest zero. The caller supplies at most SESSION_STATE_DATA_SIZE bytes. */
+static inline void network_session_enter_state_with_data(
+	c_network_game_session *session, long state, void const *data, long size)
 {
 	memset(session->state_data, 0, SESSION_STATE_DATA_SIZE);
 	memcpy(session->state_data, data, size);
@@ -787,19 +928,58 @@ inline void network_session_leave(c_network_game_session *session, bool immediat
 {
 	session->leave(immediately);
 }
-bool network_session_stop_countdown(c_network_game_session *session);
-bool __stdcall network_session_delegate_leader(c_network_game_session *session, const s_session_member_identity *identity);
-bool __stdcall network_session_boot_machine(c_network_game_session *session, const s_session_member_identity *identity);
+
+/* Only the leader of a live session can delegate leadership or boot another machine. Both return
+   false for a missing member or the leader's own machine. A peer requests the change from the host.
+   Delegating leadership leaves the host in place. */
+bool __stdcall network_session_delegate_leader(
+	c_network_game_session *session, const s_session_member_identity *identity);
+bool __stdcall network_session_boot_machine(
+	c_network_game_session *session, const s_session_member_identity *identity);
+
+/* Only the leader of a live session can change these settings. Other calls return false.
+   A leader who hosts the session applies the change directly. On a peer, true means the leader
+   requested the change, even if the host channel is missing. */
+
+/* Choose between a campaign or custom game and matchmaking (e_party_purpose). */
 bool network_session_parameters_set_lobby_mode(c_network_game_session *session, long lobby_mode);
+
+/* Ask to end the current game. The host clears the request before the next game. */
 bool network_session_parameters_request_end(c_network_game_session *session);
-bool network_session_parameters_set_map_selection(c_network_game_session *session, long campaign_id, long map_id, const char *scenario_path);
+
+/* Both IDs travel with the scenario path. The copy truncates the path to leave room for a terminator. */
+bool network_session_parameters_set_map_selection(
+	c_network_game_session *session, long campaign_id, long map_id, const char *scenario_path);
+
+/* Only the first byte tells other members whether the leader is editing settings. */
 bool network_session_parameters_set_leader_editing_flags(c_network_game_session *session, const byte *leader_edits);
+
+/* A difficulty of 0 to 3 selects campaign. NONE selects multiplayer. */
 bool network_session_parameters_set_campaign_difficulty(c_network_game_session *session, short difficulty);
+
+/* Set who can join (e_network_session_privacy). */
 bool network_session_parameters_set_privacy(c_network_game_session *session, long privacy);
-bool network_session_start_countdown(c_network_game_session *session, bool start, long countdown, long mode, const long *delaying_player_id);
-bool network_session_get_key(c_network_game_session *session, s_session_id *id, byte *key, long *key_index, long *uses_local_addresses);
-struct s_session_join_destination;
+
+/* Returns true on a live host, even if the countdown had already stopped. */
+bool network_session_stop_countdown(c_network_game_session *session);
+
+/* Returns false only outside a live session. A peer asks the host to apply the request.
+   Only the leader can start or stop the countdown. Other members can delay it. Supply seconds
+   remaining, an e_countdown_delay and, for a player delay, a pointer to that player's XUID. */
+bool network_session_start_countdown(
+	c_network_game_session *session, bool start, long countdown, long mode, const long *delaying_player_id);
+
+/* Copies the session ID, XNKEY, registry slot and local address flag. All outputs are optional.
+   A closed session or one without a key returns false and leaves the outputs alone. */
+bool network_session_get_key(
+	c_network_game_session *session, s_session_id *id, byte *key, long *key_index, long *uses_local_addresses);
+
+/* Copies the destination and returns true only for a live session with a published destination. */
 bool network_session_get_join_destination(c_network_game_session *session, s_session_join_destination *destination);
-bool network_session_host_set_join_destination(c_network_game_session *session, const s_session_join_destination *destination);
+
+/* Only a live host can publish the destination, even when another member leads. NULL clears it.
+   Returns false for the current session's own ID. */
+bool network_session_host_set_join_destination(
+	c_network_game_session *session, const s_session_join_destination *destination);
 
 #endif

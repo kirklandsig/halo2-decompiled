@@ -39,7 +39,7 @@ static __forceinline s_qos_handle *qos_handle_get(long handle)
 /* Returns NONE on failure. A bandwidth of NONE selects the default of the kind. Results follow the
    order of the targets. */
 // @retail 0x7b4c0
-long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targets)
+long qos_lookup(long kind, long target_count, long bits_per_second, s_qos_target *targets)
 {
 	long handle = NONE;
 
@@ -57,19 +57,20 @@ long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targe
 			bandwidth = g_qos_lookup_bits_per_second[kind];
 		}
 
-		if (count > k_qos_maximum_targets)
+		if (target_count > k_qos_maximum_targets)
 		{
-			count = k_qos_maximum_targets;
+			target_count = k_qos_maximum_targets;
 		}
 
-		for (long i = 0; i < count; i++)
+		for (long i = 0; i < target_count; i++)
 		{
 			session_ids[i] = &targets[i].session_id;
 			keys[i] = &targets[i].key;
 			addresses[i] = &targets[i].address;
 		}
 
-		if (XNetQosLookup(count, addresses, session_ids, keys, 0, 0, 0, probes, bandwidth, 0, 0, &qos) == 0)
+		if (XNetQosLookup(target_count, addresses, session_ids, keys, 0, 0, 0,
+			probes, bandwidth, 0, 0, &qos) == 0)
 		{
 			handle = record_pool_allocate(g_transport_and_bandwidth_globals.qos_attempts);
 			if (handle != NONE)
@@ -164,7 +165,7 @@ inline bool qos_is_complete(long handle)
 
 /* Returns an e_qos_target_status. A missing or stale handle counts as no contact. */
 // @retail 0x7b720
-long qos_target_status(long handle, long index)
+long qos_target_status(long handle, long target_index)
 {
 	long result = _qos_target_no_contact;
 
@@ -174,7 +175,7 @@ long qos_target_status(long handle, long index)
 
 		if (lookup)
 		{
-			XNQOSINFO *info = &lookup->qos->axnqosinfo[index];
+			XNQOSINFO *info = &lookup->qos->axnqosinfo[target_index];
 
 			if (info->bFlags & XNET_XNQOSINFO_COMPLETE)
 			{
@@ -205,7 +206,7 @@ long qos_target_status(long handle, long index)
 /* A reply can supply measurements before the lookup finishes. The result points into the
    probe's data, so callers such as online_search_update read the reply before calling qos_release. */
 // @retail 0x7b7b0
-bool qos_target_result(long handle, long index, s_qos_result *result)
+bool qos_target_result(long handle, long target_index, s_qos_result *result)
 {
 	bool success = false;
 
@@ -215,7 +216,7 @@ bool qos_target_result(long handle, long index, s_qos_result *result)
 
 		if (lookup)
 		{
-			XNQOSINFO *info = &lookup->qos->axnqosinfo[index];
+			XNQOSINFO *info = &lookup->qos->axnqosinfo[target_index];
 
 			if ((info->bFlags & XNET_XNQOSINFO_TARGET_CONTACTED) &&
 				(info->bFlags & (XNET_XNQOSINFO_COMPLETE | XNET_XNQOSINFO_PARTIAL_COMPLETE)))

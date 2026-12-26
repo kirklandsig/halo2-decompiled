@@ -2197,7 +2197,7 @@ void c_xbox_live_appear_offline_list::initialize()
 }
 
 // @retail 0x2c5c23
-void c_xbox_live_appear_offline_list::bind_item_row(c_ui_widget *widget, long index)
+void c_xbox_live_appear_offline_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
@@ -2442,7 +2442,7 @@ void c_voice_mask_list::initialize()
 }
 
 // @retail 0x2c5e02
-void c_voice_mask_list::bind_item_row(c_ui_widget *widget, long index)
+void c_voice_mask_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
@@ -2511,7 +2511,7 @@ void c_voice_through_tv_list::initialize()
 }
 
 // @retail 0x2c5f56
-void c_voice_through_tv_list::bind_item_row(c_ui_widget *widget, long index)
+void c_voice_through_tv_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
@@ -2583,7 +2583,7 @@ c_thumbstick_settings_edit_list::c_thumbstick_settings_edit_list(word user_flags
 }
 
 // @retail 0x2c60c3
-void c_thumbstick_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
+void c_thumbstick_settings_edit_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
@@ -2662,7 +2662,7 @@ c_look_sensitivity_settings_edit_list::c_look_sensitivity_settings_edit_list(wor
 }
 
 // @retail 0x2c6264
-void c_look_sensitivity_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
+void c_look_sensitivity_settings_edit_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
@@ -2753,7 +2753,7 @@ c_invert_look_settings_edit_list::c_invert_look_settings_edit_list(word user_fla
 }
 
 // @retail 0x2c63f1
-void c_invert_look_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
+void c_invert_look_settings_edit_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
@@ -2819,7 +2819,7 @@ c_button_settings_edit_list::c_button_settings_edit_list(word user_flags) :
 }
 
 // @retail 0x2c6512
-void c_button_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
+void c_button_settings_edit_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
@@ -2897,7 +2897,7 @@ c_auto_level_settings_edit_list::c_auto_level_settings_edit_list(word user_flags
 }
 
 /* the original shares this code with c_invert_look_settings_edit_list's */
-void c_auto_level_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
+void c_auto_level_settings_edit_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
@@ -2963,7 +2963,7 @@ c_vibration_settings_edit_list::c_vibration_settings_edit_list(word user_flags) 
 }
 
 // @retail 0x2c6797
-void c_vibration_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
+void c_vibration_settings_edit_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
@@ -3054,7 +3054,7 @@ void c_subtitle_setting_list::initialize()
 }
 
 // @retail 0x2c8eaa
-void c_subtitle_setting_list::bind_item_row(c_ui_widget *widget, long index)
+void c_subtitle_setting_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
@@ -3229,7 +3229,7 @@ void c_custom_game_maps_list::initialize()
 
 /* shows the map's name */
 // @retail 0x2c9ac4
-void c_custom_game_maps_list::bind_item_row(c_ui_widget *widget, long index)
+void c_custom_game_maps_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	long datum = widget_item(widget)->datum_index;
 
@@ -3309,7 +3309,7 @@ void c_difficulty_list::initialize()
 }
 
 // @retail 0x2c9ce7
-void c_difficulty_list::bind_item_row(c_ui_widget *widget, long index)
+void c_difficulty_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 	long string_handle;
@@ -3515,7 +3515,7 @@ void c_campaign_level_handles_list::initialize()
 
 /* shows the level's name */
 // @retail 0x2c5049
-void c_campaign_level_handles_list::bind_item_row(c_ui_widget *widget, long index)
+void c_campaign_level_handles_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	long datum = widget_item(widget)->datum_index;
 
@@ -3719,7 +3719,7 @@ enum { k_offered_game_type_count = 7 };
 
 // Uses the game type stored in the row so that hiding game types does not shift the labels.
 // @retail 0x2c5823
-void c_game_engine_variant_category_list::bind_item_row(c_ui_widget *widget, long index)
+void c_game_engine_variant_category_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	s_list_item_text table[k_offered_game_type_count];
 
@@ -3957,7 +3957,7 @@ void c_clan_member_privileges_list::select_current_privilege()
 }
 
 // @retail 0x2c6966
-void c_clan_member_privileges_list::bind_item_row(c_ui_widget *widget, long index)
+void c_clan_member_privileges_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	s_list_item_text table[k_clan_rank_count];
 
@@ -4010,7 +4010,7 @@ struct s_player_color
 
 /* shows the color's name */
 // @retail 0x2cb2d5
-void c_choose_player_color_list::bind_item_row(c_ui_widget *widget, long index)
+void c_choose_player_color_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
@@ -4024,7 +4024,7 @@ void c_choose_player_color_list::bind_item_row(c_ui_widget *widget, long index)
 }
 
 // @retail 0x2cb0d3
-void c_choose_emblem_list::bind_item_row(c_ui_widget *widget, long index)
+void c_choose_emblem_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
@@ -4035,7 +4035,7 @@ void c_choose_emblem_list::bind_item_row(c_ui_widget *widget, long index)
 }
 
 // @retail 0x2cb470
-void c_choose_model_list::bind_item_row(c_ui_widget *widget, long index)
+void c_choose_model_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
@@ -4047,7 +4047,7 @@ void c_choose_model_list::bind_item_row(c_ui_widget *widget, long index)
 
 /* shows the setting's name and the edited profile's value of it */
 // @retail 0x2c8548
-void c_controller_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
+void c_controller_settings_edit_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *name = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 	c_label_widget_base *value = (c_label_widget_base *)widget->find_child(_ui_widget_label, 1, false);
@@ -4174,7 +4174,7 @@ void c_controller_settings_edit_list::bind_item_row(c_ui_widget *widget, long in
 
 /* shows the setting's name and the edited profile's value of it */
 // @retail 0x2c8bf5
-void c_multiplayer_settings_edit_list::bind_item_row(c_ui_widget *widget, long index)
+void c_multiplayer_settings_edit_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *name = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 	c_label_widget_base *value = (c_label_widget_base *)widget->find_child(_ui_widget_label, 1, false);

@@ -5,24 +5,24 @@
 
 #include "vector_magnitudes.h"
 
-static inline real dot_product2d(vector2f const *a, vector2f const *b)
+static inline real dot_product2d(vector2f const *first, vector2f const *second)
 {
-	return a->i * b->i + a->j * b->j;
+	return first->i * second->i + first->j * second->j;
 }
 
 /* Accumulates the i product before the j product to match the original's code. */
-static inline real dot_product2d_stepwise(vector2f const *a, vector2f const *b)
+static inline real dot_product2d_stepwise(vector2f const *first, vector2f const *second)
 {
-	real dot = a->i * b->i;
+	real dot = first->i * second->i;
 
-	dot += a->j * b->j;
+	dot += first->j * second->j;
 	return dot;
 }
 
-/* Returns the z component of a x b, positive for a counterclockwise turn of less than half a turn. */
-static inline real cross_product2d(vector2f const *a, vector2f const *b)
+/* Returns the z component of the cross product, positive for a counterclockwise turn under 180 degrees. */
+static inline real cross_product2d(vector2f const *first, vector2f const *second)
 {
-	return a->i * b->j - a->j * b->i;
+	return first->i * second->j - first->j * second->i;
 }
 
 /* Rotates in place using the supplied sine and cosine. Positive angles turn counterclockwise. */

@@ -1,3 +1,6 @@
+/* Dialogue rules choose a speaker and a line for an event. Each side queues the chosen recordings and
+   keeps track of when it can use each line again. */
+
 #ifndef VOCALIZATION_RECORDS_H
 #define VOCALIZATION_RECORDS_H
 
@@ -9,6 +12,7 @@
 enum
 {
 	k_dialogue_seat_limit = 64,
+	k_vocalization_type_limit = 500,
 	k_first_player_representation = 0,
 	k_second_player_representation = 1,
 	k_immediate_dialogue_priority = 13,
@@ -18,10 +22,11 @@ enum
 	_vocalization_subject_source = 1
 };
 
+#define k_dialogue_tag_index_mask 0xffff
 #define k_dialogue_look_seconds 1.5f
 #define k_dialogue_look_extra_seconds 1.0f
 
-// Event rules select a speaker independently of the subject of the line.
+/* The speaker can be a bystander even when the subject is one of the participants. */
 enum e_vocalization_speaker
 {
 	_speaker_target = 0,
@@ -38,34 +43,35 @@ enum e_vocalization_speaker
 	_speaker_nearby_nonenemy_of_same_type = 11
 };
 
-// A candidate pairs a line and its speaker with a subject, a sound and a weight for the draw.
+/* One candidate in the list the event or reply builds for a weighted draw. */
 struct s_vocalization_selection
 {
 	short type;
 	short unknown02;
 	long speaker_index;
-	long target_index;
+	long target_index;  /* subject of the line, or NONE */
 	long sound_tag_index;
 	real weight;
 };
 CHECK_SIZE(s_vocalization_selection, 0x14);
 CHECK_OFFSET(s_vocalization_selection, weight, 0x10);
 
+/* A line in the shared record pool. Its side's queue links records in order of scheduled start tick. */
 struct s_vocalization_record
 {
-	byte unknown00[0x2];
+	byte salt[0x2];  /* record pool salt in the high half of the record index */
 	short type;
-	long object_index;
+	long object_index;  /* speaker */
 	long sound_tag_index;
 	short side;
-	byte reply_to_same_side;
+	byte reply_to_same_side;  /* must follow its parent immediately in the queue */
 	byte unknown0f[0x1];
-	long requested_time;
-	long scheduled_time;
+	long requested_time;  /* game tick including the start delay */
+	long scheduled_time;  /* game tick after resolving overlaps */
 	short notification_delay_ticks;
 	short post_playback_delay_ticks;
-	short duration;
-	short allowed_delay_ticks;
+	short duration;  /* ticks of playback plus the pause afterwards */
+	short allowed_delay_ticks;  /* maximum slip from requested_time */
 	union
 	{
 		s_sound_permutation_choice permutation;
@@ -76,11 +82,11 @@ struct s_vocalization_record
 	byte has_started;
 	byte listeners_notified;
 	byte unknown42[0x2];
-	long parent;
+	long parent;  /* record this line answers, or NONE */
 	byte marked_for_release;
 	byte unknown49[0x3];
-	long dialogue_name;
-	long next;
+	long dialogue_name;  /* exclude this voice when choosing a reply */
+	long next;  /* next record on this side, or NONE */
 };
 CHECK_SIZE(s_vocalization_record, 0x54);
 CHECK_OFFSET(s_vocalization_record, type, 0x2);
@@ -105,18 +111,14 @@ CHECK_OFFSET(s_vocalization_record, marked_for_release, 0x48);
 CHECK_OFFSET(s_vocalization_record, dialogue_name, 0x4c);
 CHECK_OFFSET(s_vocalization_record, next, 0x50);
 
-static __forceinline s_vocalization_record *vocalization_record_get(long index)
-{
-	return (s_vocalization_record *)(g_vocalization_records->data + (index & 0xffff) * sizeof(s_vocalization_record));
-}
-
+/* One side of g_vocalization_queues. Clearing its lines preserves the cooldowns and the filter. */
 struct s_vocalization_queue
 {
-	long cooldown_end_times[500];
-	long first;
+	long cooldown_end_times[k_vocalization_type_limit];  /* first eligible game tick by line type */
+	long first;  /* record index, or NONE for an empty queue */
 	short count;
 	byte unknown7d6[0x2];
-	long filter_object_index;
+	long filter_object_index;  /* if set, this object must speak or be the subject. NONE accepts all */
 };
 CHECK_SIZE(s_vocalization_queue, 0x7dc);
 CHECK_OFFSET(s_vocalization_queue, cooldown_end_times, 0x0);
@@ -124,14 +126,15 @@ CHECK_OFFSET(s_vocalization_queue, first, 0x7d0);
 CHECK_OFFSET(s_vocalization_queue, count, 0x7d4);
 CHECK_OFFSET(s_vocalization_queue, filter_object_index, 0x7d8);
 
+/* A line definition can name a reply directly or ask for an event on the listener. */
 struct s_vocalization_reply
 {
-	long unknown00;
+	long unknown00;  /* copied to the temporary rule for a direct reply */
 	byte flags;
 	byte unknown05[0x1];
-	short type;
-	short speaker;
-	short event_type;
+	short type;  /* direct reply, or NONE to test the event flag */
+	short speaker;  /* how to choose the speaker of a direct reply */
+	short event_type;  /* group of rules for the listener, or NONE */
 };
 CHECK_SIZE(s_vocalization_reply, 0xc);
 CHECK_OFFSET(s_vocalization_reply, unknown00, 0x0);
@@ -140,38 +143,41 @@ CHECK_OFFSET(s_vocalization_reply, type, 0x6);
 CHECK_OFFSET(s_vocalization_reply, speaker, 0x8);
 CHECK_OFFSET(s_vocalization_reply, event_type, 0xa);
 
+/* One event rule in the dialogue tag. A direct reply builds the same record for the speaker tests. */
 struct s_vocalization_rule
 {
 	short unknown00;
 	short type;
 	long unknown04;
-	short speaker;
+	short speaker;  /* e_vocalization_speaker */
 	union
 	{
 		short signed_flags;
 		word flags;
 		byte low_flags;
 	};
-	short subject;
+	short subject;  /* event target or source */
 	byte unknown0e[0x6];
-	short relation;
-	short detail;
-	short minimum_threat;
-	short variant;
+	short relation;  /* required team relation, zero for any */
+	short detail;  /* event detail, zero for any */
+	short minimum_threat;  /* positive values select a threat threshold */
+	short variant;  /* speaker's style default index, zero allows other styles */
 	byte unknown1c[0x4];
+	/* One-based behavior classes. Zero allows any class. */
 	short target_actor_type;
 	short source_actor_type;
+	/* Conditions for vocalization_is_object_match. */
 	short source_test;
 	short target_test;
 	long source_object_type;
-	short distance_test;
+	short distance_test;  /* separation or direction from target to source, zero skips the test */
 	byte unknown2e[0x2];
 	long target_object_type;
 	byte unknown34[0x8];
 	union
 	{
 		long signed_behavior_mask;
-		dword behavior_mask;
+		dword behavior_mask;  /* must include all bits of the speaker's behavior state */
 	};
 };
 CHECK_SIZE(s_vocalization_rule, 0x40);
@@ -196,28 +202,30 @@ CHECK_OFFSET(s_vocalization_rule, distance_test, 0x2c);
 CHECK_OFFSET(s_vocalization_rule, target_object_type, 0x30);
 CHECK_OFFSET(s_vocalization_rule, signed_behavior_mask, 0x3c);
 
+/* One line type in the dialogue tag. Delays and movement pauses are in seconds. */
 struct s_vocalization_definition
 {
 	byte unknown00[0x8];
-	short parent_type;
-	short priority;
+	short parent_type;  /* less specific line to try for sounds and replies, or NONE */
+	short priority;  /* at k_immediate_dialogue_priority and above the line bypasses the queue */
 	byte unknown0c[0x8];
-	short listener_report;
+	short listener_report;  /* report to send in the absence of a supplied event */
 	short maximum_alert_state;
-	short animation;
-	short overlap_priority;
-	real cooldown_minutes;
-	real allowed_delay;
+	short animation;  /* speaker gesture, zero for none */
+	short overlap_priority;  /* compared with the priority of the preceding line */
+	real cooldown_minutes;  /* sound cooldown after all recordings have been used */
+	real allowed_delay;  /* how late the queue may start this line */
 	real start_delay;
 	real notification_delay;
 	real post_playback_delay;
-	real cooldown_seconds;
+	real cooldown_seconds;  /* side cooldown for this line type, starting at submission */
 	real weight;
 	real speaker_pause;
 	real target_pause;
+	/* One-based animation channels for the speaker and listener. Zero disables the animation. */
 	short playing_channel;
 	short response_animation_channel;
-	real player_silence_probability;
+	real player_silence_probability;  /* used when the target or source is player controlled */
 	real silence_probability;
 	byte unknown4c[0x4];
 	long reply_count;
@@ -228,7 +236,6 @@ CHECK_SIZE(s_vocalization_definition, 0x60);
 CHECK_OFFSET(s_vocalization_definition, parent_type, 0x8);
 CHECK_OFFSET(s_vocalization_definition, priority, 0xa);
 CHECK_OFFSET(s_vocalization_definition, listener_report, 0x14);
-CHECK_OFFSET(s_vocalization_definition, response_animation_channel, 0x42);
 CHECK_OFFSET(s_vocalization_definition, maximum_alert_state, 0x16);
 CHECK_OFFSET(s_vocalization_definition, animation, 0x18);
 CHECK_OFFSET(s_vocalization_definition, overlap_priority, 0x1a);
@@ -242,14 +249,13 @@ CHECK_OFFSET(s_vocalization_definition, weight, 0x34);
 CHECK_OFFSET(s_vocalization_definition, speaker_pause, 0x38);
 CHECK_OFFSET(s_vocalization_definition, target_pause, 0x3c);
 CHECK_OFFSET(s_vocalization_definition, playing_channel, 0x40);
+CHECK_OFFSET(s_vocalization_definition, response_animation_channel, 0x42);
 CHECK_OFFSET(s_vocalization_definition, player_silence_probability, 0x44);
 CHECK_OFFSET(s_vocalization_definition, silence_probability, 0x48);
 CHECK_OFFSET(s_vocalization_definition, reply_count, 0x50);
 CHECK_OFFSET(s_vocalization_definition, replies, 0x54);
 
-// These reads need byte addressing to keep the compiler's register allocation in the speaker and reply loops.
-#define VOCALIZATION_FIELD(line, type, member) (*(type *)((byte *)(line) + offsetof(s_vocalization_definition, member)))
-
+/* The consecutive rules for one event in the dialogue table. */
 struct s_vocalization_rule_group
 {
 	short first_rule;
@@ -257,6 +263,7 @@ struct s_vocalization_rule_group
 };
 CHECK_SIZE(s_vocalization_rule_group, 4);
 
+/* The dialogue tag named by the first AI globals block, shared by all speakers. */
 struct s_vocalization_table
 {
 	long count;
@@ -265,7 +272,7 @@ struct s_vocalization_table
 	s_vocalization_rule *rules;
 	byte unknown10[0xc];
 	long group_count;
-	short *groups;
+	short *groups;  /* pairs of shorts, one s_vocalization_rule_group per event */
 };
 CHECK_SIZE(s_vocalization_table, 0x24);
 CHECK_OFFSET(s_vocalization_table, count, 0x0);
@@ -274,7 +281,17 @@ CHECK_OFFSET(s_vocalization_table, rules, 0xc);
 CHECK_OFFSET(s_vocalization_table, group_count, 0x1c);
 CHECK_OFFSET(s_vocalization_table, groups, 0x20);
 
-// The first AI globals block names the dialogue tag shared by all speakers.
+/* These reads need byte addressing to keep the compiler's register allocation in the speaker and reply loops. */
+#define VOCALIZATION_FIELD(line, type, member) (*(type *)((byte *)(line) + offsetof(s_vocalization_definition, member)))
+
+/* Resolve a live record index without checking the salt. */
+static __forceinline s_vocalization_record *vocalization_record_get(long index)
+{
+	return (s_vocalization_record *)(g_vocalization_records->data + (index & k_record_pool_index_mask) *
+		sizeof(s_vocalization_record));
+}
+
+/* Returns NULL if the game globals have no AI block or it names no dialogue tag. */
 static __forceinline s_vocalization_table *vocalization_get_definitions(void)
 {
 	s_vocalization_table *result = NULL;
@@ -283,7 +300,7 @@ static __forceinline s_vocalization_table *vocalization_get_definitions(void)
 	{
 		long tag_index = globals->ai_globals->dialogue_tag_index;
 		if (tag_index != NONE)
-			result = (s_vocalization_table *)g_tag_instances[tag_index & 0xffff].bytes;
+			result = (s_vocalization_table *)g_tag_instances[tag_index & k_dialogue_tag_index_mask].bytes;
 	}
 	return result;
 }

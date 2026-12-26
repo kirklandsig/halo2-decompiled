@@ -1,27 +1,34 @@
+/* A section of a model or level supplies vertex streams and runs of indices. Visibility tests
+   select the subparts of each material to draw. */
+
 #ifndef RENDER_GEOMETRY_H
 #define RENDER_GEOMETRY_H
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "geometry_fixups.h"
 #include "real_math_types.h"
 
-// The decal cache and the map loader both build vertex buffer headers.
+/* The decal cache and the map loader both build vertex buffer headers. */
 enum
 {
 	k_vertex_buffer_one_reference = 1,
 	k_vertex_buffer_physical_address_mask = 0x0fffffff
 };
 
+enum { k_no_subpart_bound = 0xffff };
+
+/* The loader gives the processor and graphics device separate addresses for the same stream. */
 struct s_stream_description
 {
 	byte format;  /* e_vertex_layout */
-	byte stride;
+	byte stride; /* Bytes per vertex. */
 	word vertex_count;
-	/* Where the vertices begin in data, for the processor, and in the buffer, for the graphics device */
+	/* Byte offsets to the first vertex from data and buffer respectively. */
 	long data_offset;
 	long offset;
 	byte *data;
-	long buffer;
+	long buffer; /* Address of the device resource header. */
 };
 CHECK_SIZE(s_stream_description, 0x14);
 CHECK_OFFSET(s_stream_description, format, 0);
@@ -31,39 +38,39 @@ CHECK_OFFSET(s_stream_description, offset, 8);
 CHECK_OFFSET(s_stream_description, data, 0xc);
 CHECK_OFFSET(s_stream_description, buffer, 0x10);
 
-/* A stream of vertices of a geometry. Its description is all that the renderer reads. */
+/* The geometry cache builds a resource header immediately after the stream description. */
 struct s_geometry_stream
 {
 	s_stream_description description;
-	byte unknown14[0xc];
+	s_fixup_trailer inline_trailer;
 };
 CHECK_SIZE(s_geometry_stream, 0x20);
 
 /* A run of indices that is drawn only if it can be seen. A bound_index of k_no_subpart_bound means that
-   nothing bounds it, so it always counts as seen. */
+   the sphere test accepts it without testing a bound. */
 struct s_draw_subpart
 {
-	word first, count;
+	word first; /* Start in the section index array. */
+	word count;
 	word bound_index;
 	word unknown06;
 };
 CHECK_SIZE(s_draw_subpart, 8);
-enum { k_no_subpart_bound = 0xffff };
 
-/* The sphere around a subpart, in the space of the node that it follows */
+/* The visibility test uses this sphere in the space of the node the subpart follows. */
 struct s_visibility_bound_record
 {
 	point3f center;
 	real radius;
-	byte transform_index;
+	byte transform_index; /* Model node used to transform the test point. */
 	byte unknown11[3];
 };
 CHECK_SIZE(s_visibility_bound_record, 0x14);
 
 struct s_geometry_part_range;
 
-/* The geometry of a section: its parts, each with a material, the subparts of those, and the vertices. For the
-   search for visible subparts it has a tree or, without one, a sphere for each subpart. */
+/* Each section groups its vertices into parts by material. The renderer finds visible subparts
+   with a tree or, when the tree is absent, a sphere test. */
 struct s_draw_geometry
 {
 	long part_count;
@@ -77,8 +84,8 @@ struct s_draw_geometry
 	word *indices;
 	byte unknown28[4];
 	byte *visibility_tree;
-	/* The numbers in the leaves of the tree: the subparts, then for each subpart its place in the first
-	   list, then the parts and for each part its place in that list */
+	/* Tree leaves list subparts and the position of each subpart in that list,
+	   followed by parts and their positions. */
 	long tree_index_count;
 	word *tree_indices;
 	long stream_count;

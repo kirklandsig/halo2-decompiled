@@ -96,10 +96,10 @@ inline bool xuid_equal(XUID const *left, XUID const *right, bool compare_guest_n
 }
 
 // @retail 0x63d50
-bool network_session_interface_initialize(void *session_manager)
+bool network_session_interface_initialize(void *session_list)
 {
 	memset(&g_network_session_interface_globals, 0, sizeof(g_network_session_interface_globals));
-	g_network_session_interface_globals.session_manager = session_manager;
+	g_network_session_interface_globals.session_manager = session_list;
 	g_network_session_interface_globals.initialized = true;
 	g_network_session_interface_globals.matchmaking_list_index = NONE;
 	return true;
@@ -967,12 +967,12 @@ bool network_session_interface_set_privacy(long privacy)
 }
 
 // @retail 0x642a0
-bool network_session_interface_set_leader_editing_flags(const byte *flags)
+bool network_session_interface_set_leader_editing_flags(const byte *leader_edits)
 {
 	bool result = false;
 	c_network_game_session *session = network_session_get_current();
 	if (session && session_is_established(session))
-		result = network_session_parameters_set_leader_editing_flags(session, flags);
+		result = network_session_parameters_set_leader_editing_flags(session, leader_edits);
 	return result;
 }
 

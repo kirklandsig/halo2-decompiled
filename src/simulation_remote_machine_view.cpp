@@ -820,7 +820,7 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
 		}
 		packet_client->source = 0;
 		packet_client->is_initialized = true;
-		VIEW_STORAGE(view)->relevance_source.world = (s_replication_relevance_view *)view;
+		VIEW_STORAGE(view)->relevance_source.remote_view = (s_replication_relevance_view *)view;
 		VIEW_STORAGE(view)->packet_client.source = &VIEW_STORAGE(view)->relevance_source;
 
 		// Register this view with the event queue so it can receive events.

@@ -159,10 +159,10 @@ public:
 
 // The walk tests node boxes against up to 32 planes, four at a time. A view frustum supplies six.
 // @retail 0x2dd930
-void __cdecl havok_tree_collect_in_planes(void *data, s_visibility_plane_query const *query,
+void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_query const *query,
 	s_visibility_query_list *leaf_indices, s_visibility_query_list *enclosed_ranges)
 {
-	s_havok_tree_header const *tree = (s_havok_tree_header const *)data;
+	s_havok_tree_header const *tree = (s_havok_tree_header const *)tree_data;
 	c_havok_tree_plane_query walk;
 	walk.scale = 1.0f / tree->origin.m128_f32[3];
 	void const *root = tree->root;

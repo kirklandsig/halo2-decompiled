@@ -415,8 +415,10 @@ def data_names_agree(source):
     slots = [(shared[k], slot[v]) for k, v in re.findall(r"case (_map_dependency_\w+):\s*result = (\w+);", copies)]
     named = re.findall(r'\{"(\w+)\.map", "', ours)
     kinds = {slot[k]: limits[v] for k, v in re.findall(r"\{(\w+), \1, (k_maximum_\w+)\}", copies)}
-    if not re.search(r"0x%x - 0x[0-9a-f]+\];\s*bool dependencies_required\[3\];\s*byte \w+;\s*FILETIME source_time;\s*FILETIME "
-                     r"dependency_times\[3\];" % needs, view) or (made, times) != (needs + 4, needs + 12) or \
+    if shared["k_map_dependency_count"] != 3 or not re.search(
+            r"0x%x - 0x[0-9a-f]+\];\s*bool dependencies_required\[k_map_dependency_count\];\s*byte \w+;\s*"
+            r"FILETIME source_time;\s*FILETIME dependency_times\[k_map_dependency_count\];" % needs, view) or \
+            (made, times) != (needs + 4, needs + 12) or \
             slots != [(0, 2), (1, 0), (2, 1)] or named != ["mainmenu", "shared", "single_player_shared"] or \
             [kinds.get(place) for _, place in slots] != [sizes.get(kind) for kind in (2, 3, 4)]:
         wrong.append("the shared files a map goes with")

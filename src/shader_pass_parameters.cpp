@@ -555,11 +555,11 @@ void shader_inputs_mark_light_changed(void)
 // The context supplies the object's function values and lighting. Clearing it always marks both
 // sets of inputs for refresh, even when the context was already empty.
 // @retail 0x1bd50
-void shader_inputs_set_context(void *state)
+void shader_inputs_set_context(void *context)
 {
-	if (g_shader_input_context != state || !state)
+	if (g_shader_input_context != context || !context)
 	{
-		g_shader_input_context = (s_shader_input_context *)state;
+		g_shader_input_context = (s_shader_input_context *)context;
 		g_reset_storage.input_masks[0] |= g_shader_input_change_masks.object_scalar_mask[0];
 		g_reset_storage.input_masks[1] |= g_shader_input_change_masks.object_scalar_mask[1];
 		g_reset_storage.input_masks[2] |= g_shader_input_change_masks.object_vector_mask[0];

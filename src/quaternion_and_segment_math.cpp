@@ -104,24 +104,24 @@ long console_get_region()
 }
 
 // Mixes two quaternions linearly along the shorter way and normalizes the result. The rotation goes from
-// first at t = 0 to second at t = 1. A negative dot product makes the second endpoint the normalized
+// first at fraction = 0 to second at fraction = 1. A negative dot product makes the second endpoint the normalized
 // negation of second.
 // @retail 0x11d950
 void quaternion_blend_linear(
 	quaternionf const *first,
 	quaternionf const *second,
 	quaternionf *out,
-	real t)
+	real fraction)
 {
-	real first_weight = 1.f - t;
+	real first_weight = 1.f - fraction;
 	real dot = second->k * first->k + second->j * first->j + first->w * second->w + first->i * second->i;
 
 	if (dot < 0.f)
-		t = 0.f - t;
-	out->i = first->i * first_weight + second->i * t;
-	out->j = second->j * t + first_weight * first->j;
-	out->k = second->k * t + first_weight * first->k;
-	out->w = first->w * first_weight + t * second->w;
+		fraction = 0.f - fraction;
+	out->i = first->i * first_weight + second->i * fraction;
+	out->j = second->j * fraction + first_weight * first->j;
+	out->k = second->k * fraction + first_weight * first->k;
+	out->w = first->w * first_weight + fraction * second->w;
 	quaternion_make_unit(out);
 }
 
@@ -139,17 +139,17 @@ struct s_quaternion_arc_terms
 };
 
 // Blends from first toward second without normalizing. A negative dot product negates second's weight but
-// keeps the longer angle, so t = 1 yields -second. If the angle's sine has magnitude below 0.0001, the
-// function instead rounds t and clamps it to 0 or 1 to select first or second without changing signs.
+// keeps the longer angle, so fraction = 1 yields -second. If the angle's sine has magnitude below 0.0001, the
+// function instead rounds fraction and clamps it to 0 or 1 to select first or second without changing signs.
 // @retail 0x11da10
 void quaternion_blend_spherical(
 	quaternionf const *first,
 	quaternionf const *second,
 	quaternionf *out,
-	real t)
+	real fraction)
 {
 	s_quaternion_arc_terms arc_terms;
-	arc_terms.first_weight = 1.f - t;
+	arc_terms.first_weight = 1.f - fraction;
 	arc_terms.angle_cosine = first->j * second->j + first->k * second->k + second->i * first->i + first->w * second->w;
 	real angle_sine;
 	real second_weight;
@@ -164,7 +164,7 @@ void quaternion_blend_spherical(
 	{
 		real inverse_sine = 1.f / angle_sine;
 
-		second_weight = (real)sin(arc_terms.angle * t) * inverse_sine;
+		second_weight = (real)sin(arc_terms.angle * fraction) * inverse_sine;
 		arc_terms.first_weight = (real)sin(arc_terms.angle * arc_terms.first_weight) * inverse_sine;
 		if (arc_terms.angle_cosine < 0.f)
 			second_weight = 0.f - second_weight;
@@ -174,7 +174,7 @@ void quaternion_blend_spherical(
 		// The repeated rounding matches the original's code.
 		__asm
 		{
-			fld t
+			fld fraction
 			fistp arc_terms.rounded_fraction
 		}
 		if (0.f > (real)arc_terms.rounded_fraction)
@@ -185,7 +185,7 @@ void quaternion_blend_spherical(
 		{
 			__asm
 			{
-				fld t
+				fld fraction
 				fistp arc_terms.rounded_fraction
 			}
 			if ((real)arc_terms.rounded_fraction > 1.f)
@@ -196,7 +196,7 @@ void quaternion_blend_spherical(
 			{
 				__asm
 				{
-					fld t
+					fld fraction
 					fistp arc_terms.rounded_fraction
 				}
 				second_weight = (real)arc_terms.rounded_fraction;
@@ -309,32 +309,33 @@ vector2f *vector3f_get_yaw_and_pitch(
 	return angles;
 }
 
-// Returns the squared distance from point to a line segment starting at segment_start with displacement d.
+// Returns the squared distance from point to a line segment starting at segment_start with the given displacement.
 // A segment of length 0.01 or less counts as its start point.
 // @retail 0x11e000
 real point_to_segment_distance_squared(
 	point3f const *point,
 	point3f const *segment_start,
-	vector3f const *d)
+	vector3f const *displacement)
 {
 	real result;
 
 #if GAME_BUILD // The console adds the products in these orders, and the last digits of segment_start sum depend on its order.
-	real length_squared = d->j * d->j + d->k * d->k + d->i * d->i;
+	real length_squared = displacement->j * displacement->j + displacement->k * displacement->k +
+		displacement->i * displacement->i;
 	if (length_squared > 0.0001f)
 #else
-	if (length_sq3f(d) > 0.0001f)
+	if (length_sq3f(displacement) > 0.0001f)
 #endif
 	{
 		vector3f v;
 		vector3d_from_points3d(segment_start, point, &v);
 #if GAME_BUILD
-		real t = (v.i * d->i + v.k * d->k + v.j * d->j) / length_squared;
+		real t = (v.i * displacement->i + v.k * displacement->k + v.j * displacement->j) / length_squared;
 #else
-		real t = dot3f(&v, d) / length_sq3f(d);
+		real t = dot3f(&v, displacement) / length_sq3f(displacement);
 #endif
 		vector3f offset;
-		vector3f_add_scaled(&v, d, -(t < 0.f ? 0.f : (t > 1.f ? 1.f : t)), &offset);
+		vector3f_add_scaled(&v, displacement, -(t < 0.f ? 0.f : (t > 1.f ? 1.f : t)), &offset);
 		result = length_sq3f(&offset);
 	}
 	else

@@ -2356,26 +2356,26 @@ dword voice_player_settings_get_lobby_recipients(s_voice_player_settings *settin
 
 // Tells if a local and a remote player are on the same side, or the game has no sides.
 // @retail 0x57270
-bool voice_players_on_same_side(long player, long other)
+bool voice_players_on_same_side(long local_player, long remote_player)
 {
 	bool result = false;
 	s_network_session_player *players = voice_get_players_inlined();
 	dword local_mask = voice_get_local_player_mask();
 	dword mask = voice_get_player_mask_inlined();
-	if ((mask & (1 << player)) && (mask & (1 << other)) &&
-		(local_mask & (1 << player)) && !(local_mask & (1 << other)))
+	if ((mask & (1 << local_player)) && (mask & (1 << remote_player)) &&
+		(local_mask & (1 << local_player)) && !(local_mask & (1 << remote_player)))
 	{
 		if (!voice_game_has_sides())
 			result = true;
 		else if (voice_game_is_juggernaut())
 		{
-			if (!juggernaut_is((short)player) && !juggernaut_is((short)other))
+			if (!juggernaut_is((short)local_player) && !juggernaut_is((short)remote_player))
 				result = true;
 		}
 		else
 		{
-			long team = ((s_player_properties *)players[player].assigned_properties)->team;
-			long other_team = ((s_player_properties *)players[other].assigned_properties)->team;
+			long team = ((s_player_properties *)players[local_player].assigned_properties)->team;
+			long other_team = ((s_player_properties *)players[remote_player].assigned_properties)->team;
 			if (team != NONE && other_team != NONE && team == other_team)
 				result = true;
 		}

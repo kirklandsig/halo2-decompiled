@@ -1,4 +1,5 @@
-/* Chooses variations of a sound within a pitch range. */
+/* Choosing a variation of a sound. A class can keep its history in g_sound_permutation_history.
+   Otherwise the pitch range and the map's used bits record the choices. */
 
 #ifndef SOUND_PERMUTATION_SELECTION_H
 #define SOUND_PERMUTATION_SELECTION_H
@@ -9,31 +10,38 @@ struct s_sound_definition;
 struct s_sound_pitch_range;
 struct s_sound_permutation;
 
-/* Each random pick of an unused permutation marks it used, even if chance rejects it. */
+/* Return an index within a nonempty range. Each draw advances the seed. Repeats cost only a draw.
+   A new choice counts toward used_mask even if rejected. Mirroring replaces skip chances of at least
+   half with one minus the chance. The last draw wins after twice as many rejections as choices.
+
+   Reset a full mask before testing a draw. The first reset keeps previous marked if another choice
+   exists and previous isn't NONE. Optional all_used reports whether any draw filled the mask.
+   At 32 choices the console treats the mask as full on every draw. */
 short __fastcall sound_choose_unused_permutation(
 	s_sound_definition *definition, short pitch_range_index, dword *used_mask, short previous, dword *seed,
 	bool *all_used, bool mirror_skip_chance);
 
-/* The index of the chunk after the given one, or NONE if there is none or no permutation is given. */
+/* The next index within the permutation, or NONE at the end or for a NULL permutation. */
 long __fastcall sound_permutation_next_chunk(s_sound_permutation *permutation, short chunk_index);
 
-/* The last choice, or NONE when the sound class keeps a separate history. */
+/* The last choice within this range, or NONE for a class with separate history. */
 short __fastcall sound_get_previous_permutation(s_sound_pitch_range *pitch_range, s_sound_definition *definition);
 
-/* The permutation to play next, or NONE if none is set or the sound class keeps a separate history. */
+/* A choice saved for the next play, or NONE if absent or the class has separate history. */
 long __fastcall sound_get_pending_permutation(s_sound_pitch_range *pitch_range, s_sound_definition *definition);
 
-/* The first bit of the pitch range in g_sound_permutation_history, or NONE if it has no history there. */
+/* The range's first bit in g_sound_permutation_history, or NONE if it has no entry there. */
 long __fastcall sound_permutation_history_bit_offset(s_sound_pitch_range *pitch_range, s_sound_definition *definition);
 
-/* The platform playback settings of a sound, or NULL if it has none. */
+/* The sound tag's default platform playback settings, or NULL if it has none. */
 byte *__fastcall sound_definition_get_platform_playback(s_sound_definition *definition);
 
-/* The mask of used permutations of a pitch range. It is 0 if the sound class keeps a separate history or
-   there is only one permutation. */
+/* Read the range's used bits from the sound globals. Ranges with at most one choice and classes
+   with separate history return zero. */
 dword __fastcall sound_permutation_get_used_mask(s_sound_definition *definition, s_sound_pitch_range *range);
 
-/* Stores the mask that sound_permutation_get_used_mask reads, in the same cases. */
+/* Save the used bits in the sound globals unless the class has separate history or the range
+   has at most one choice. */
 void __fastcall sound_permutation_set_used_mask(s_sound_pitch_range *range, s_sound_definition *definition,
 	dword used_mask);
 

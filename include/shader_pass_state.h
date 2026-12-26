@@ -8,6 +8,7 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 #include "texture_stage_storage.h"
+#include "shader_pass_records.h"
 
 #include <xtl.h>
 
@@ -22,7 +23,6 @@
 enum
 {
 	k_shader_pass_pointer_count = 5,
-	k_shader_input_mask_words = 2,
 	k_shader_scalar_count = 43,
 	k_shader_vector_count = 42,
 	k_shader_switch_count = 8,

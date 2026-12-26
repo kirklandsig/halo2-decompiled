@@ -1,5 +1,5 @@
-/* The requests for files in online storage (pending_message_requests.cpp) and the messages that are queued
-   for them (pending_message_queue.cpp). */
+/* Online file transfers for player settings, the daily message and matchmaking.
+   Uploads and downloads share a message table but wait in separate queues. */
 
 #ifndef PENDING_MESSAGES_H
 #define PENDING_MESSAGES_H
@@ -7,25 +7,17 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* The online identity of the owner of a file, in the order of an XUID, or zeros. */
-struct s_online_file_owner
-{
-	long id_low;
-	long id_high;
-	long flags;
-};
-
-/* Where the file of a request is kept (s_pending_request::kind). */
+/* Where a request keeps its file. Both fixed buffer kinds follow the same transfer rules. */
 enum e_pending_request_kind
 {
 	_pending_request_kind_none,
 	_pending_request_kind_buffer,          /* a fixed buffer */
-	_pending_request_kind_buffer_2,        /* treated like the kind before it */
+	_pending_request_kind_buffer_2,        /* a second fixed buffer kind */
 	_pending_request_kind_file,            /* on the hard disk */
 	_pending_request_kind_borrowed_buffer  /* capacity bytes from the texture cache, for as long as needed */
 };
 
-/* What a request does (s_pending_request::state). */
+/* A request stays busy from the time its message is queued until the transfer ends. */
 enum e_pending_request_state
 {
 	_pending_request_state_idle,
@@ -35,21 +27,22 @@ enum e_pending_request_state
 
 enum e_pending_request_flag
 {
-	_pending_request_initialized_flag = 0x1,      /* set for every request when the program starts; nothing reads it */
+	_pending_request_initialized_flag = 0x1,      /* set at startup */
 	_pending_request_has_data_flag = 0x2,
-	_pending_request_service_error_5_flag = 0x4,  /* a download ended so. Only an accepted success clears it. */
-	_pending_request_has_defaults_flag = 0x8,     /* the data is not the file but default contents */
-	_pending_request_unread_flag = 0x10           /* a success clears it, and nothing sets it */
+	_pending_request_service_error_5_flag = 0x4,  /* set on download error 5 until an accepted success */
+	_pending_request_has_defaults_flag = 0x8,     /* the owner supplied a fallback */
+	_pending_request_unread_flag = 0x10           /* cleared on success */
 };
 
+/* The two decisions are independent. An incomplete transfer can already be back in the queue
+   by the time the owner sees its result. */
 enum e_pending_request_retry_flag
 {
 	_pending_request_no_quick_retry_flag = 0x1,   /* an incomplete transfer is not tried again at once */
-	_pending_request_no_retry_flag = 0x2          /* no default contents and no new try after a failure */
+	_pending_request_no_retry_flag = 0x2          /* after the callback, neither fall back nor retry */
 };
 
-/* How a transfer ended. The errors of the service come in groups, of which pending_message_request_finish
-   singles out the last. */
+/* The request records the transfer result before the owner can accept or reject the file. */
 enum e_pending_message_result
 {
 	_pending_message_result_succeeded = 1,
@@ -67,22 +60,32 @@ enum e_pending_message_result
 	_pending_message_result_canceled
 };
 
+enum { k_maximum_pending_messages = 32 };
+
+/* The request carries the owner's XUID. Shared game files use all zeros. */
+struct s_online_file_owner
+{
+	long id_low;
+	long id_high;
+	long flags;
+};
+
 struct s_pending_request;
 
 typedef bool (__stdcall *pending_request_handler)(s_pending_request *request);
 
-/* The start of every file in online storage. crc covers all that follows it, and size counts the header too. */
+/* A download to memory must match this header before the owner can use the file. */
 struct s_online_file_header
 {
-	dword crc;
+	dword crc;      /* checked over all bytes following this word */
 	dword version;
-	dword size;
+	dword size;     /* total bytes including this header */
 	dword unknown0c;
 };
 
-/* A file in online storage and what is called when a transfer of it has ended. sent and received are also called
-   without success; they return false to refuse the result. set_defaults is called after a failure and returns true
-   when it has set default contents, so that no new try is needed. */
+/* Each file has a definition shared across attempts. The sent and received callbacks run even on failure.
+   Returning false rejects the result. After rejection or failure, set_defaults can return true to
+   accept a fallback and skip the usual retry. */
 struct s_online_file_definition
 {
 	long owner;                            /* an e_online_storage_owner */
@@ -94,7 +97,9 @@ struct s_online_file_definition
 	pending_request_handler received;
 };
 
-/* A request sends or receives the file of its definition. */
+CHECK_SIZE(s_online_file_definition, 0x1c);
+
+/* The owner keeps one request across transfers. The queue holds its data only while a message is pending. */
 struct s_pending_request
 {
 	const s_online_file_definition *definition;
@@ -111,32 +116,33 @@ struct s_pending_request
 	short state;                           /* an e_pending_request_state */
 	short last_operation;                  /* the e_pending_request_state of the last transfer */
 	short last_result;                     /* its e_pending_message_result */
-	long controller_index;
+	long controller_index;                 /* signed-in controller for this transfer, initially NONE */
 	s_online_file_owner owner;
-	long pending_index;
-	void *data;
-	long size;
-	long capacity;
+	long pending_index;                    /* index in g_pending_messages, or NONE */
+	void *data;                            /* fixed buffer or current texture cache loan */
+	long size;                             /* buffer bytes, an upper bound for a borrowed download */
+	long capacity;                         /* bytes to borrow when the download starts */
 };
-
-CHECK_SIZE(s_online_file_definition, 0x1c);
 CHECK_SIZE(s_pending_request, 0x30);
 
-/* a queued message; request is null in a free one, and task_index is NONE until the transfer starts */
+/* Each queue holds indices into the shared table. A null request marks a free slot. */
 struct s_pending_message
 {
 	s_pending_request *request;
-	long task_index;
-	long size;
-	void *data;
+	long task_index;  /* NONE until the online task starts */
+	long size;        /* bytes to send or room to receive */
+	void *data;       /* filled at transfer start for a borrowed buffer */
 	long unknown10;
 };
 
-enum { k_maximum_pending_messages = 32 };
-
 extern s_pending_message g_pending_messages[k_maximum_pending_messages];
 
+/* Both calls return a message index and require space in the table and the corresponding queue.
+   For a fixed buffer the upload replaces the first word with a checksum over all size bytes,
+   computed with the first four bytes set to 0xff. */
 long pending_message_add(long size, s_pending_request *request, void *data);
+
+/* Queues a download into data with room for size bytes. A borrowed buffer can start with NULL and zero. */
 long pending_message_add_received(s_pending_request *request, void *data, long size);
 
 #endif

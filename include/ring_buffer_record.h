@@ -1,22 +1,26 @@
-/* A ring buffer: used bytes from start on, which go on at the beginning of data when they reach its end. */
+/* A simulation view queues game state and subsequent updates for a joining machine.
+   The queue wraps from the end of its storage back to the beginning. */
 
 #ifndef RING_BUFFER_RECORD_H
 #define RING_BUFFER_RECORD_H
 
 #include "base_definitions.h"
 
+/* The view supplies the storage and advances start as it takes bytes out. */
 struct s_ring_buffer
 {
-	/* These two copy bytes at an offset, in two parts where they wrap. They leave start and used alone. */
+	long size;   /* capacity in bytes */
+	byte *data;
+	long start;  /* byte offset of the first unread byte */
+	long used;   /* unread bytes, from zero to size */
+
+	/* Copies count bytes starting at data + offset, wrapping once. Neither copy changes start or used. */
 	void write_wrapped(long count, long offset, const void *source);
 	void read_wrapped(long offset, long count, void *destination);
-	/* Returns the offset of the appended block, or NONE if it does not fit. */
-	long write(long count, const void *source);
 
-	long size;
-	byte *data;
-	long start;
-	long used;
+	/* Appends count bytes and returns their starting offset. If they do not fit, leaves the queue
+	   unchanged and returns NONE. A zero count gives the next write offset. */
+	long write(long count, const void *source);
 };
 
 #endif

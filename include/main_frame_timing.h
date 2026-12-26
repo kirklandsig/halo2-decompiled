@@ -5,21 +5,24 @@
 
 #include "base_definitions.h"
 
-/* The frame clock and the display callback start before the first frame. */
+enum { k_default_video_refresh_rate = 60 };
+
+/* The display sets this to 50 or 60 Hz. The frame clock uses the default for a nonpositive rate. */
+extern short g_video_refresh_rate;
+
+/* Reset the clock and swap history and register the display callback before the first frame. */
 void __fastcall main_frame_timing_reset(void);
 
-/* The wait ends one blank before the target so the buffers can swap on the next blank. Both samples
-   include that next blank. A late frame leaves frame_due clear. */
+/* Wait until one blank before the target so the buffers can swap on the next blank.
+   A frame already at or past its target skips the wait and leaves frame_due clear. */
 void __fastcall main_time_wait_for_vblank(void);
 
-/* Movie playback can override synchronization once a game is running with a display interval set. */
+/* Return false without a running game or a display interval. Otherwise sync unless movie playback
+   overrides the setting. */
 bool __fastcall main_time_is_synced_to_vblank(void);
 
-/* The next interval starts at the later of the last target and the first blank after the wait. */
+/* Schedule the next frame from the later of the last target and the first blank after the wait.
+   Return the elapsed seconds between targets, clamped to 0 through 10. */
 real __fastcall main_time_advance_frame(void);
-
-/* The rate of the display in hertz. The game takes the default while it is 0 or less. */
-enum { k_default_video_refresh_rate = 60 };
-extern short g_video_refresh_rate;
 
 #endif

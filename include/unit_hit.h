@@ -1,24 +1,23 @@
+/* A melee strike can damage an object or shatter a surface. Clients send the hit to the host. */
+
 #ifndef UNIT_HIT_H
 #define UNIT_HIT_H
-/* What a unit's melee attack hit, for unit_apply_melee_damage and for the report of a client to the host. */
+
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* object_index is the object that was hit. If it is NONE, the hit is on a breakable surface, which
-   shatter_bit_slot, level_instance_slot and bsp_surface_index name. damage_scale goes from 0, the lowest
-   damage, to 1, the full damage. damage_reporting_type is the kind of damage, the attack_category of
-   s_damage_event. */
+/* The attacker records the collision for unit_apply_melee_damage. */
 struct s_unit_melee_hit
 {
-	long object_index;
-	long shatter_bit_slot;
+	long object_index; /* NONE for a surface hit. */
+	long shatter_bit_slot; /* Bit in the breakable surface group, or NONE. */
 	long level_instance_slot;
 	long bsp_surface_index;
 	short material_index;
 	byte unknown12[2];
-	real damage_scale;
+	real damage_scale; /* Fraction of full damage, from 0 to 1. */
+	/* The whole byte becomes the damage event's attack category, even in the console bool field. */
 #if GAME_BUILD
-	/* A byte in the PC version, because it holds more values than a bool can. */
 	byte damage_reporting_type;
 #else
 	bool damage_reporting_type;

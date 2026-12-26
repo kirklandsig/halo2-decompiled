@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Search the scenario markers in table order. key_a is the marker type. The other keys
-   depend on the type. Flag goals use key_b for the base and key_c for the goal number.
-   Teleporters use key_c to pair an entrance with an exit. */
+/* Search scenario markers in table order. Flag goals have a base and a goal number.
+   Teleporters pair an entrance and exit by marker number. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -35,11 +34,11 @@ long marker_find_matching(
 	{
 		s_marker_entry *entry = &scenario->marker_entries[marker_index];
 
-		if (marker_type == NONE || marker_type == entry->key_a)
+		if (marker_type == NONE || marker_type == entry->marker_type)
 		{
-			if (team_designator == NONE || team_designator == entry->key_b)
+			if (team_designator == NONE || team_designator == entry->team_designator)
 			{
-				if (marker_number == NONE || marker_number == entry->key_c)
+				if (marker_number == NONE || marker_number == entry->marker_number)
 				{
 					real distance_squared = 0.0f;
 

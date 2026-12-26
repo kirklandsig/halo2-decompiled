@@ -1,10 +1,10 @@
-/* Unit request dispatch. */
+/* A unit can run several actions at once. Each request number selects its handlers and the bit
+   that keeps the action active between ticks. */
 
 #ifndef UNIT_REQUEST_DISPATCH_H
 #define UNIT_REQUEST_DISPATCH_H
 
-/* The index in g_unit_request_definition_table is also the bit in the unit's active
-   requests. unit_action_play_weapon_animation distinguishes the two hands. */
+/* The primary and offhand weapons have separate requests, including separate overheat recovery. */
 enum e_unit_request_type
 {
 	_unit_request_reload_0 = 0,
@@ -74,7 +74,7 @@ enum e_unit_request_type
 	k_unit_request_count = 60
 };
 
-// The low five bits select a bit in a dword. The remaining bits select the word.
+/* The low five bits select a bit within a 32-bit mask. The remaining bits select the mask. */
 enum
 {
 	k_unit_request_word_shift = 5,
@@ -82,7 +82,7 @@ enum
 	k_unit_request_bit_mask = k_unit_requests_per_word - 1
 };
 
-/* Masks in the two words of s_unit_actions::active. The second starts at request 32. */
+/* Masks in the two entries of s_unit_actions::active. The second starts at request 32. */
 enum e_unit_request_flags
 {
 	k_unit_request_throw_grenade_flag = 1 << _unit_request_throw_grenade,
@@ -115,6 +115,7 @@ enum e_unit_pose
 
 struct s_unit_request_definition;
 
+/* Entries may share a handler. The request type still identifies the hand and action. */
 extern s_unit_request_definition *g_unit_request_definition_table[k_unit_request_count];
 
 #endif

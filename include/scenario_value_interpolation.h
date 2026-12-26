@@ -13,7 +13,7 @@ enum
 	k_maximum_interpolators = 16
 };
 
-/* Each scenario interpolator occupies 0x18 bytes. */
+/* One named ramp in the scenario. Both links are indices in the same list. */
 struct s_scenario_interpolator
 {
 	long name; /* A string ID of zero means no name. */
@@ -26,6 +26,7 @@ CHECK_SIZE(s_scenario_interpolator, 0x18);
 CHECK_OFFSET(s_scenario_interpolator, function, 0xc);
 CHECK_OFFSET(s_scenario_interpolator, scale_index, 0x16);
 
+/* The loaded scenario supplies the ramp definitions in state array order. */
 struct s_scenario_interpolators_view
 {
 	byte unknown000[0x3c0];
@@ -34,10 +35,10 @@ struct s_scenario_interpolators_view
 };
 CHECK_OFFSET(s_scenario_interpolators_view, interpolator_count, 0x3c0);
 
-/* Each 0x20-byte state records time in game seconds. */
+/* Game state keeps one transition per definition. Times are absolute game seconds. */
 struct s_interpolator_state
 {
-	real value;
+	real value; /* Last raw sample, before adding input or applying the tag function. */
 	real start_value;
 	real target_value;
 	real current_time; /* Time stays fixed while stopped. */
@@ -56,31 +57,60 @@ CHECK_OFFSET(s_interpolator_state, accumulated_input, 0x18);
 /* The last successful lookup selects the interpolator for the toggle command. */
 struct s_interpolator_globals
 {
-	long last_name;
+	long last_name; /* Zero until a name is found on this map. */
 	s_interpolator_state states[k_maximum_interpolators];
 };
 CHECK_SIZE(s_interpolator_globals, 0x204);
 
 extern s_interpolator_globals *g_interpolator_globals;
 
+/* Sample active ramps at game time, then accumulate input over delta seconds from ramps with no links.
+   A ramp with zero or negative duration samples as zero. */
 void interpolators_update(real delta);
+
+/* Freeze the ramps at their last update. Resuming shifts both endpoints by the time spent stopped. */
 void interpolators_stop_all(void);
 void interpolators_resume_all(void);
+
+/* Move the last ramp found to one if below half, otherwise to zero, over two seconds. */
 void interpolators_toggle_last_used(void);
 
+/* Look up a string ID and remember it for the next toggle. On failure return NULL and write NONE
+   to index_out if supplied. */
 s_interpolator_state *interpolator_get(long name, long *index_out);
-real __stdcall interpolator_evaluate(long index, real input);
-real interpolator_evaluate_current(long index);
+
+/* A match selects the ramp for the next toggle. The return value is always false. */
+bool interpolator_exists(long name);
+
+/* Start a linear or cosine transition from the current value and clear accumulated input.
+   Both return the scenario index or NONE for an unknown name. */
 long interpolator_start(long name, real target, real seconds);
 long interpolator_start_eased(long name, real target, real seconds);
+
+/* Resume a stopped ramp without losing progress. Return its index even if active, or NONE if absent. */
 long interpolator_resume(long name);
-bool interpolator_exists(long name);
+
+/* Given a scenario index, add accumulated input and apply the tag function to the supplied or current
+   value. A scale ramp multiplies the fraction before mapping to scalar bounds. Nested scaling gives zero. */
+real __stdcall interpolator_evaluate(long index, real input);
+real interpolator_evaluate_current(long index);
+
+/* Named queries return zero for a missing ramp. Set evaluate to apply the tag function to a raw sample. */
 real interpolator_current_value(long name, bool evaluate);
 real interpolator_accumulated_input(long name);
+
+/* Linear progress can exceed one. Eased progress stays between zero and one. No duration gives zero. */
 real interpolator_progress(long name);
+
+/* Transition endpoints in game seconds. */
 real interpolator_start_time(long name);
 real interpolator_get_end_time(long name);
+
+/* Sample between the start (0) and target (1) without advancing the ramp. */
 real interpolator_value_at_fraction(long name, real fraction, bool evaluate);
+
+/* Sample at absolute game time in seconds or relative to the last update, even while stopped.
+   Both return zero for a nonpositive duration. */
 real interpolator_value_at_time(long name, real time, bool evaluate);
 real interpolator_value_after(long name, real seconds, bool evaluate);
 

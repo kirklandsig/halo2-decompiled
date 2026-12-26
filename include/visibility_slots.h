@@ -1,14 +1,13 @@
-/* Gives back the slots of the visibility tests, which count the visible pixels of lens flares and the
-   water. */
+/* Releases the renderer's pending pixel counts for lens flares and water. */
 
 #ifndef VISIBILITY_SLOTS_H
 #define VISIBILITY_SLOTS_H
 
-/* Clears a slot and its bits in the sets of the three frames. The clear slot has no linked slot, for which
-   the value is 0x1ff. */
+/* Clears the slot and discards its pending results in all three frames. */
 void __fastcall visibility_slot_release(long index);
 
-/* Object creation releases slots with a matching owner index. */
+/* On object creation, release matching owner indices unless object_index is NONE. The kind mask selects
+   light and sky flares and leaves object flares alone. */
 void __fastcall visibility_slots_release_object(long object_index);
 
 #endif

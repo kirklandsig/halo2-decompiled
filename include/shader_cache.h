@@ -1,8 +1,9 @@
-// The vertex shader cache tracks the program, stream layouts and buffers for each draw.
-// The graphics device only needs the parts that have changed since the last draw.
+/* The renderer keeps the vertex program, stream layouts and buffers between draws.
+   It sends the graphics device only the parts that have changed. */
 
 #ifndef SHADER_CACHE_H
 #define SHADER_CACHE_H
+
 #include "base_definitions.h"
 #include "shader_storage.h"
 #include "render_device.h"
@@ -11,48 +12,56 @@ enum
 {
 	k_vertex_shader_binding_count = 8,
 	k_vertex_stream_count = 16,
+	k_vertex_attribute_format_bytes = 0x100, /* Sixteen input descriptions for the device. */
 };
 
-/* A slot for a vertex program: the tag it is from, NONE for a built in one, and its number there */
+/* One vertex program slot in the renderer's cache. Loading a program selects slot zero. */
 struct s_shader_binding
 {
-	long field_00;
-	long tag;
-	long index;
-	long field_0c;
+	long field_00; /* Set to zero on load. */
+	long tag; /* NONE selects the built-in program table. */
+	long index; /* Entry in the tag or built-in table, NONE for an empty slot. */
+	long field_0c; /* Zero on load, NONE on release. */
 };
+CHECK_SIZE(s_shader_binding, 0x10);
 
+/* One vertex buffer supplied to the graphics device for the next draw. */
 struct s_shader_stream
 {
 	long vertex_source;
-	long stride;
-	long offset;
+	long stride; /* Bytes between vertices. */
+	long offset; /* Bytes to the first vertex. */
 };
+CHECK_SIZE(s_shader_stream, 0xc);
 
-/* wanted holds the vertex layouts of the streams for the next draw, current those that the inputs were last
-   worked out for (vertex_shader_build_inputs). */
+/* g_shader_storage.binding_cache holds this cache. vertex_shader_build_inputs builds the device
+   attributes from the wanted layouts and records those layouts in current. */
 struct s_shader_cache
 {
 	s_shader_binding bindings[k_vertex_shader_binding_count];
-	long active;
-	long program_start;
+	long active; /* Binding index, NONE before the first load. */
+	long program_start; /* First instruction on the device. */
 	bool program_changed;
 	byte field_89[3];
 	byte const *wanted[k_vertex_stream_count];
 	byte const *current[k_vertex_stream_count];
-	byte vertex_attributes[0x100];
+	byte vertex_attributes[k_vertex_attribute_format_bytes];
 	bool descriptors_changed;
 	byte field_20d[3];
 	s_shader_stream streams[k_vertex_stream_count];
-	long stream_count;
+	long stream_count; /* Applying the streams resets the count for the next draw. */
 	bool streams_changed;
 	byte field_2d5[3];
 
 	s_shader_cache();
 };
+CHECK_SIZE(s_shader_cache, 0x2d8);
+CHECK_OFFSET(s_shader_cache, wanted, 0x8c);
+CHECK_OFFSET(s_shader_cache, current, 0xcc);
+CHECK_OFFSET(s_shader_cache, streams, 0x210);
 
-// Immediate draws use the first stream's layout without binding a vertex buffer.
-// Resetting the streams also clears the layouts from the previous draw.
+/* Immediate draws clear the previous streams and apply one layout without a vertex buffer.
+   layout indexes g_vertex_stream_descriptor_table. */
 PRIVATE __forceinline void select_immediate_descriptor(long layout)
 {
 	byte const *descriptor = g_vertex_stream_descriptor_table[layout];
@@ -63,4 +72,5 @@ PRIVATE __forceinline void select_immediate_descriptor(long layout)
 		state->descriptors_changed = true;
 	vertex_shader_apply(g_shader_storage.binding_cache);
 }
+
 #endif

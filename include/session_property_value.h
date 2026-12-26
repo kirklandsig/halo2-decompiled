@@ -1,9 +1,10 @@
+/* The party and match report search progress and countdowns to the matchmaking menu. */
+
 #ifndef SESSION_PROPERTY_VALUE_H
 #define SESSION_PROPERTY_VALUE_H
 
 #include "layout_checks.h"
 
-/* What a party or match waits for while it looks for players. The menus show it with its values. */
 enum e_matchmaking_progress
 {
 	_matchmaking_progress_none,
@@ -15,15 +16,16 @@ enum e_matchmaking_progress
 	k_matchmaking_progress_count
 };
 
+/* The session parameters carry the values for the current stage. Changing stages clears the rest. */
 struct s_session_property_value
 {
 	long kind;                      /* an e_matchmaking_progress */
-	long search_step;
+	long search_step;               /* Both step numbers range from 0 to 15. */
 	long maximum_search_step;
-	long valid_result_count;
-	long public_player_count;
-	long remaining_gather_time;
-	long remaining_start_time;
+	long valid_result_count;        /* Up to 63 results. */
+	long public_player_count;       /* Up to 1023 players across the search results. */
+	long remaining_gather_time;     /* Seconds, 0 to 1023. */
+	long remaining_start_time;      /* Seconds, 0 to 1023. */
 };
 CHECK_SIZE(s_session_property_value, 0x1c);
 CHECK_OFFSET(s_session_property_value, kind, 0x0);

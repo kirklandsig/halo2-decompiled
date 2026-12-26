@@ -82,13 +82,13 @@ long replication_table_allocate(s_replication_entity_table *entities)
 
 // Advances the slot sequence and queues the new local entity for creation on every attached channel.
 // @retail 0x89cc0
-long replication_table_create(s_replication_entity_table *entities, long index)
+long replication_table_create(s_replication_entity_table *entities, long slot_index)
 {
-	entities->slots[index].flags |= _replication_slot_locally_owned_flag;
-	entities->slots[index].next_entity_index = NONE;
-	byte sequence = (entities->slots[index].sequence + 1) % k_entity_salt_count;
-	entities->slots[index].sequence = sequence;
-	long handle = (sequence << k_entity_salt_shift) | index;
+	entities->slots[slot_index].flags |= _replication_slot_locally_owned_flag;
+	entities->slots[slot_index].next_entity_index = NONE;
+	byte sequence = (entities->slots[slot_index].sequence + 1) % k_entity_salt_count;
+	entities->slots[slot_index].sequence = sequence;
+	long handle = (sequence << k_entity_salt_shift) | slot_index;
 	for (short i = 0; i < k_replication_entity_channel_count; i++)
 	{
 		if (entities->channels[i])

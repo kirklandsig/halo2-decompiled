@@ -1,5 +1,5 @@
-/* The seats of units: what a unit's tag says about them, and the functions that list them and look up who
-   sits in one. A seat is a place in a vehicle, or on another unit, that a unit can take. */
+/* Bipeds and vehicles can carry riders. A seat defines how to enter, what the rider can control
+   and where the camera sits. A controller keeps a living unit active. */
 
 #ifndef UNITS_H
 #define UNITS_H
@@ -8,7 +8,8 @@
 #include "real_math_types.h"
 #include "tag_links.h"
 
-// Project acceleration onto forward, left and up. Either limit can be disabled with zero.
+/* The seat scales rider acceleration along forward, left and up. Any axis can trigger a
+   reaction or dislodge the rider. A nonpositive limit disables that test. */
 struct s_unit_seat_acceleration
 {
 	vector3f axis_scale;
@@ -19,32 +20,45 @@ CHECK_OFFSET(s_unit_seat_acceleration, action_limit, 0xc);
 CHECK_OFFSET(s_unit_seat_acceleration, attach_limit, 0x10);
 CHECK_SIZE(s_unit_seat_acceleration, 0x14);
 
-// A rider uses the seat camera in place of the one on the unit.
+/* A unit or one of its seats supplies the camera markers and pitch limits. */
 struct s_unit_definition_camera
 {
-	long camera_marker_name;                            /* +0x00 */
-	long camera_submerged_marker_name;                  /* +0x04 */
-	real pitch_auto_level;                              /* +0x08 */
-	real_bounds vertical_aim_bounds;                            /* +0x0c */
-	s_tag_array camera_tracks;                          /* +0x14, tag references */
+	long camera_marker_name;
+	long camera_submerged_marker_name;
+	real pitch_auto_level; /* Target pitch in radians. */
+	real_bounds vertical_aim_bounds; /* Radians. Two zeroes leave the default limits in place. */
+	s_tag_array camera_tracks; /* Tag references. */
 };
 CHECK_SIZE(s_unit_definition_camera, 0x1c);
 
+/* The unit tag assigns controls and entry restrictions per seat. */
 struct s_seat_definition_flags
 {
-	dword unknown0 : 2;
+	dword hides_rider : 1;
+	dword unknown1 : 1;
 	dword can_steer : 1;
 	dword controls_weapon : 1;
 	dword uses_vehicle_center : 1;
-	dword unknown5 : 2;
+	dword allows_weapons : 1;
+	dword third_person : 1;
 	dword uses_camera_marker : 1;
-	dword unknown8 : 3;
+	dword unknown8 : 1;
+	dword requires_driver : 1;
+	dword unknown10 : 1;
 	dword is_boarding_seat : 1;
-	dword bit12 : 1;
-	dword unknown13 : 19;
+	dword interrupts_fire_on_acceleration : 1;
+	dword takes_target_seat : 1;
+	dword requires_enemy : 1;
+	dword opens_and_closes : 1;
+	dword excludes_players : 1;
+	dword excludes_nonplayers : 1;
+	dword player_gunner : 1;
+	dword hides_rider_by_region : 1;
+	dword unknown20 : 12;
 };
+CHECK_SIZE(s_seat_definition_flags, 4);
 
-/* Each seat occupies 0xb0 bytes in the unit tag. */
+/* One seat in the unit definition. Its label names the animation mode a rider needs. */
 struct s_unit_seat_definition
 {
 	union
@@ -60,11 +74,11 @@ struct s_unit_seat_definition
 	long grenade_message;
 	long boarding_message;
 	real flinch_weight;
-	real inverted_exit_delay;
+	real inverted_exit_delay; /* Seconds upside down before exit. */
 	s_unit_seat_acceleration acceleration;
 	real combat_strength;
-	short squad_seat_type;  // Matched against the squad placement mode.
-	short boarding_target_seat;
+	short squad_seat_type; /* Matched against the squad placement mode. */
+	short boarding_target_seat; /* Seat to board, or NONE for no specific target. */
 	byte unknown40[4];
 	/* These rates are in degrees per second at full stick deflection. The seated unit's parent
 	   supplies the speed used to blend each pair. The player's setting applies on an axis unless
@@ -81,15 +95,15 @@ struct s_unit_seat_definition
 	s_unit_definition_camera camera_settings;
 	byte unknown7c[0x84 - 0x7c];
 	long entry_message;
-	real minimum_yaw;
+	real minimum_yaw; /* Yaw bounds in radians. Two zeroes leave yaw unrestricted by the seat. */
 	real maximum_yaw;
 	byte unknown90[0x98 - 0x90];
-	real entry_distance;
-	real maximum_approach_angle;
-	real maximum_aim_angle;
-	real maximum_relative_speed;
+	real entry_distance; /* World units from the entry marker. */
+	real maximum_approach_angle; /* Radians from the entry direction. */
+	real maximum_aim_angle; /* Radians between aim and the direction to the seat. */
+	real maximum_relative_speed; /* World units per second. */
 	byte unknowna8[4];
-	long affected_part_index;
+	long affected_part_index; /* Damage region controlling rider visibility, or NONE. */
 };
 CHECK_OFFSET(s_unit_seat_definition, marker_name, 0x8);
 CHECK_OFFSET(s_unit_seat_definition, entry_marker_name, 0xc);
@@ -113,7 +127,7 @@ CHECK_OFFSET(s_unit_seat_definition, maximum_relative_speed, 0xa4);
 CHECK_OFFSET(s_unit_seat_definition, affected_part_index, 0xac);
 CHECK_SIZE(s_unit_seat_definition, 0xb0);
 
-/* Each entry from unit_collect_seats identifies the object that owns the seat. */
+/* A seat in the caller's list. The index is local to its owner, which may be a variant child. */
 struct s_object_seat
 {
 	long object_index;
@@ -122,8 +136,8 @@ struct s_object_seat
 	s_unit_seat_definition *definition;
 };
 
-/* Adds the seats of an object to the list, and those of the units attached to it as parts of its variant.
-   count is the number of entries in the list before and after. */
+/* Append seats of living units, visiting the owner before its variant children.
+   Start at *count, update it for each entry and stop at maximum_count. */
 void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short *count, short maximum_count);
 
 /* The seat must exist. Only vehicles can skip the check for a matching animation mode. */
@@ -135,7 +149,8 @@ long unit_seat_find_seated_child(long unit_index, short seat_index);
 /* Flag 0 of a unit tells that it is active (see unit_set_active). */
 bool __fastcall unit_is_active(long unit_index);
 
-/* Death forces flags 0 and 1 off even if the unit has an actor, an actor slot or a player. */
+/* A player, actor or actor slot forces both active and controlled on. Death forces both off.
+   Refresh held weapons and the vehicle's crew after setting the flags. */
 void __stdcall unit_set_active(long unit_index, bool active);
 
 #endif

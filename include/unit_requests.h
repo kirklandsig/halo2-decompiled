@@ -1,5 +1,5 @@
-/* The request that makes a unit act, and the calls that send one. The request types and their handlers are in
-   unit_request_dispatch.cpp. */
+/* A unit request pairs an action with the arguments it needs. The unit uses the request type
+   to choose a handler from g_unit_request_definition_table. */
 
 #ifndef UNIT_REQUESTS_H
 #define UNIT_REQUESTS_H
@@ -8,8 +8,14 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* A request to a unit (0x20 bytes): its type, an index in g_unit_request_definition_table, and the
-   arguments that this type takes. */
+enum
+{
+	k_unit_request_argument_bytes = 0x1c,
+	k_unit_impulse_facing_components = 2
+};
+
+/* The caller fills only the member selected by e_unit_request_type in unit_request_dispatch.h.
+   The handler copies any state needed on later ticks into the unit's action block. */
 struct s_unit_request
 {
 	long type;
@@ -25,7 +31,7 @@ struct s_unit_request
 			vector3f facing;
 			point3f point;
 		} exit_vertical;
-		// Vaulting, climbing onto an obstacle and landing use the same pose.
+		/* Vaulting, climbing onto an obstacle and landing share a position and facing. */
 		struct
 		{
 			point3f point;
@@ -48,13 +54,13 @@ struct s_unit_request
 		} weapon_switch;
 		struct
 		{
-			bool cancel;
+			bool cancel; /* Applies to animated throws. An immediate throw uses origin and direction. */
 			bool immediate;
 			byte unknown06[2];
 			point3f origin;
 			vector3f direction;
 		} throw_grenade;
-		/* type 0x1a; the variant (0 to 3) picks the strike */
+		/* On the ground, variants 0 to 3 select the melee animation. */
 		struct
 		{
 			short animation_variant;
@@ -62,33 +68,32 @@ struct s_unit_request
 			byte unknown07;
 			vector3f facing;
 		} melee_animation;
-		/* For types 0x17 and 0x18, finish_immediately finishes matching animations on the unit and
+		/* When opening or closing, finish_immediately finishes matching animations on the unit and
 		   its children at once. Otherwise should_hold_animation pauses the playing channels. */
 		struct
 		{
 			bool finish_immediately;
 			bool should_hold_animation;
 		} playback_options;
-		/* type 0x1d; true when the unit leaves in a hurry */
+		/* A hurried exit changes the velocity on dismount. */
 		struct
 		{
 			bool hurried;
 		} dismount;
-		/* For type 0x20, true requests death after animated ejection via the bit hs_unit_request_kill
-		   sets. A nonzero byte at +5 ends the ejection immediately without saving this flag. */
+		/* Immediate ejection bypasses the saved request for death after the animation. */
 		struct
 		{
 			bool request_death;
 			bool eject_immediately;
 		} vehicle_ejection;
-		/* Type 0x35 turns the unit toward the horizontal part of vector if has_vector is set. */
+		/* Turn toward the horizontal part of vector before planting the weapon if has_vector is set. */
 		struct
 		{
 			bool has_vector;
 			byte unknown5[3];
 			vector3f vector;
 		} weapon_deployment;
-		/* For type 0x19, mode 1 blends for 0.1 seconds and 2 for 0.2. Other modes skip the blend.
+		/* Impulse mode 1 blends for 0.1 seconds and 2 for 0.2. Other modes skip the blend.
 		   An unparented unit turns toward the horizontal direction in target if has_impulse_facing is set. */
 		struct
 		{
@@ -101,17 +106,17 @@ struct s_unit_request
 			long animation;
 			bool has_impulse_facing;
 			byte unknownd[3];
-			long target[2];
+			long target[k_unit_impulse_facing_components]; /* Bits of the two horizontal components. */
 		} animation_impulse;
-		/* For types 0x24 and 0x25, cover_mode 1 to 3 selects a pose. Mode 0 derives it from the
-		   current animation, as do requests to take cover in pose 7 or peek in pose 6. */
+		/* For cover and peeking, cover_mode 1 to 3 selects a pose. Mode 0 derives it from the
+		   current animation, as do requests to take cover while peeking or peek while in cover. */
 		struct
 		{
 			point3f point;
 			vector3f facing;
 			short cover_mode;
 		} cover_pose;
-		/* type 0x2d; the variant (0 to 3) picks the pose */
+		/* Perch variants 0 to 3 pick the pose. */
 		struct
 		{
 			short animation_variant;
@@ -119,7 +124,7 @@ struct s_unit_request
 			point3f point;
 			vector3f vector;
 		} perch_pose;
-		/* type 0x1c */
+		/* The seat index belongs to object_index, which may be a variant child. */
 		struct
 		{
 			long object_index;
@@ -127,7 +132,7 @@ struct s_unit_request
 			bool skips_entry_animation;
 			bool forces_seat_entry;
 		} vehicle_entry;
-		/* type 0x1b */
+		/* Mode 0 follows up, 1 strikes and 2 lunges. A nonzero flags byte suppresses hit damage. */
 		struct
 		{
 			short mode;
@@ -135,18 +140,18 @@ struct s_unit_request
 			byte unknown7;
 			long target_index;
 		} melee_attack;
-		/* type 0x14 */
+		/* The pickup mode selects the hand and whether to replace its weapon. */
 		struct
 		{
 			long weapon_index;
 			short mode;
 		} weapon_pickup;
-		/* type 0x15 */
+		/* The player offering a weapon to this unit. */
 		struct
 		{
 			long player_index;
 		} weapon_trade;
-		/* type 0x21 */
+		/* The unit flipping the vehicle supplies the damage owner. */
 		struct
 		{
 			long flipper_index;
@@ -158,13 +163,13 @@ struct s_unit_request
 			point2f facing;
 			byte immediate;
 		} vertical;
-		/* type 0x26 */
+		/* The pose mode and the name of the animation state to enter. */
 		struct
 		{
 			long mode;
 			long state_name;
 		} named_pose;
-		/* type 0x29 */
+		/* Smash the target ahead (0), to the left (1) or to the right (2). */
 		struct
 		{
 			union
@@ -175,7 +180,7 @@ struct s_unit_request
 			byte unknown06[2];
 			long target_index;
 		} obstacle;
-		/* type 0x2e */
+		/* Destination for a leap out of a pose. */
 		struct
 		{
 			union
@@ -184,13 +189,13 @@ struct s_unit_request
 				vector3f target_vector;
 			};
 		} leap;
-		/* type 0x31 */
+		/* Hold at revival marker 0 or 1. A nonpositive duration selects two seconds. */
 		struct
 		{
 			short hold_ticks;
 			short animation_variant;
 		} revival;
-		/* type 0x32 */
+		/* The vehicle releases a member of this squad at the requested placement. */
 		struct
 		{
 			union
@@ -204,7 +209,7 @@ struct s_unit_request
 				short signed_placement_index;
 			};
 		} squad_spawn;
-		byte arguments[0x20 - 0x4];
+		byte arguments[k_unit_request_argument_bytes];
 	};
 };
 CHECK_SIZE(s_unit_request, 0x20);
@@ -247,9 +252,11 @@ CHECK_OFFSET(s_unit_request, perch_pose.animation_variant, 0x4);
 CHECK_OFFSET(s_unit_request, perch_pose.point, 0x8);
 CHECK_OFFSET(s_unit_request, perch_pose.vector, 0x14);
 
-/* sends a request; returns whether the unit performs it */
+/* Wake the unit and its parents, run the handler and report its result to the controlling
+   player's hints. Return whether the handler accepted the request. */
 bool unit_request_dispatch(long unit_index, s_unit_request *request);
-/* a request with no arguments */
+
+/* Dispatch with all argument bytes zero and return the same result. */
 bool unit_request_by_type(long unit_index, long type);
 
 #endif

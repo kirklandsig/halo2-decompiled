@@ -857,7 +857,7 @@ c_ui_screen *__stdcall screen_load_none(s_screen_parameters *request)
 
 // The quit label changes when more than one player is active.
 // @retail 0x231f6c
-void c_pause_game_list::bind_item_row(c_ui_widget *widget, long index)
+void c_pause_game_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 

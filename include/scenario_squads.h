@@ -1,3 +1,6 @@
+/* The scenario places squads at starting locations and gives them orders. Orders tell the actors
+   where to fight and which triggers change their orders or the areas they use. */
+
 #ifndef SCENARIO_SQUADS_H
 #define SCENARIO_SQUADS_H
 
@@ -5,16 +8,18 @@
 #include "layout_checks.h"
 #include "vector_magnitudes.h"
 #include "path_point_positions.h"
+#include "hs_scheduler.h"
 
-/* A starting location of a squad. placement_index is the placed vehicle that the actor comes out of, or NONE.
-   vehicle_seat_mode is the kind of seat in a vehicle of its own: 6 creates the vehicle without the actor, and
-   7 the actor without a vehicle. */
+enum { k_squad_area_tail_words = 19 };
+
+/* One place the squad can spawn. NONE for a character, weapon or vehicle uses the squad's choice.
+   A placed vehicle can take over the spawn and release the actor later. */
 #pragma pack(push, 2)
 struct s_squad_starting_location
 {
-	long location_name;
+	long location_name; /* Scripts identify actors and vehicles by this string ID. */
 	s_path_node_position position;
-	vector2f facing;
+	vector2f facing; /* Yaw and pitch in radians. */
 	byte flags;
 	byte unknown1d[0x3];
 	short character_type_index;
@@ -22,15 +27,20 @@ struct s_squad_starting_location
 	short secondary_weapon_index;
 	byte unknown26[2];
 	short vehicle_type_index;
-	union { word vehicle_seat_mode; short signed_vehicle_seat_mode; };
-	short grenade_type;
-	short creature_count;
-	long variant;
-	long vehicle_variant;
-	real movement_distance;
-	short placement_index;
-	short movement_mode;
-	char command_script_name[32];
+	/* Seat choice, with 6 for the vehicle alone and 7 for the actor alone. */
+	union
+	{
+		word vehicle_seat_mode;
+		short signed_vehicle_seat_mode;
+	};
+	short grenade_type; /* One-based choice, zero inherits from the squad. */
+	short creature_count; /* A positive count overrides the default swarm size. */
+	long variant; /* Zero lets the character choose its model variant. */
+	long vehicle_variant; /* Zero uses the squad's vehicle variant. */
+	real movement_distance; /* Initial move along facing in world units, if positive. */
+	short placement_index; /* Scenario vehicle placement, or NONE. */
+	short movement_mode; /* Can start the actor in flight or already climbing. */
+	char command_script_name[k_hs_name_capacity];
 	short command_script_index;
 	byte unknown62[0x2];
 };
@@ -55,38 +65,39 @@ CHECK_OFFSET(s_squad_starting_location, placement_index, 0x3c);
 CHECK_OFFSET(s_squad_starting_location, command_script_name, 0x40);
 CHECK_OFFSET(s_squad_starting_location, command_script_index, 0x60);
 
-/* The squad supplies a command script for starting locations without a valid script of their own. */
+/* The scenario supplies defaults for a squad's starting locations. A command script needs both a
+   nonempty name and a valid script index. Try the location first, then the squad. */
 struct s_squad_placement_definition
 {
 	byte unknown00[0x20];
-	dword flags;
+	dword flags; /* Includes initial blindness, deafness and whether to spawn at map start. */
 	union
 	{
-		short team;
+		short team; /* Zero lets the character determine the team. */
 		byte team_byte;
 	};
 	union
 	{
-		short parent;
+		short parent; /* Parent squad group or NONE. */
 		word parent_group;
 	};
 	byte unknown28[0x4];
-	short normal_count;
+	short normal_count; /* Easy and Normal. Heroic averages this with legendary_count. */
 	short legendary_count;
-	short substitution_mode;
+	short substitution_mode; /* Controls whether a substitute character can spawn. */
 	byte unknown32[0x2];
 	short vehicle_type_index;
 	short character_type_index;
-	short starting_zone;
+	short starting_zone; /* Default source of firing positions, or NONE. */
 	byte unknown3a[0x2];
 	short primary_weapon_index;
 	short secondary_weapon_index;
-	short grenade_type;
-	short order_index;
-	long vehicle_variant;
-	long count;
+	short grenade_type; /* One-based choice, zero supplies no grenade type. */
+	short order_index; /* Initial order or NONE. */
+	long vehicle_variant; /* Zero leaves the default model variant in place. */
+	long count; /* Number of starting locations. */
 	s_squad_starting_location *entries;
-	char command_script_name[32];
+	char command_script_name[k_hs_name_capacity];
 	short command_script_index;
 	byte unknown72[0x2];
 };
@@ -112,16 +123,18 @@ CHECK_OFFSET(s_squad_placement_definition, entries, 0x4c);
 CHECK_OFFSET(s_squad_placement_definition, command_script_name, 0x50);
 CHECK_OFFSET(s_squad_placement_definition, command_script_index, 0x70);
 
+/* A scenario group passes orders to its child groups and squads. */
 struct s_squad_tree_group_definition
 {
 	byte unknown00[0x20];
-	short parent;
-	short order_index;
+	short parent; /* Parent squad group or NONE. */
+	short order_index; /* Initial order or NONE. */
 };
 CHECK_SIZE(s_squad_tree_group_definition, 0x24);
 CHECK_OFFSET(s_squad_tree_group_definition, parent, 0x20);
 CHECK_OFFSET(s_squad_tree_group_definition, order_index, 0x22);
 
+/* An order selects a firing area by zone and area index. The area's type filters searches. */
 struct s_squad_selection
 {
 	union
@@ -130,8 +143,8 @@ struct s_squad_selection
 		word unsigned_type;
 	};
 	byte unknown02[0x2];
-	short palette_index;
-	short entry_index;
+	short palette_index; /* Zone in the scenario. */
+	short entry_index; /* Area in the zone. */
 };
 CHECK_SIZE(s_squad_selection, 0x8);
 CHECK_OFFSET(s_squad_selection, type, 0x0);
@@ -139,6 +152,7 @@ CHECK_OFFSET(s_squad_selection, unsigned_type, 0x0);
 CHECK_OFFSET(s_squad_selection, palette_index, 0x4);
 CHECK_OFFSET(s_squad_selection, entry_index, 0x6);
 
+/* The order keeps separate lists for its usual and alternate areas. */
 struct s_candidate_range_list
 {
 	long count;
@@ -148,6 +162,7 @@ CHECK_SIZE(s_candidate_range_list, 0x8);
 CHECK_OFFSET(s_candidate_range_list, count, 0x0);
 CHECK_OFFSET(s_candidate_range_list, entries, 0x4);
 
+/* One condition of an order or scene. An inverted trigger counts when false. */
 struct s_ai_order_trigger_reference
 {
 	union
@@ -159,7 +174,11 @@ struct s_ai_order_trigger_reference
 			dword others : 31;
 		};
 	};
-	union { short trigger_index; word unsigned_trigger_index; };
+	union
+	{
+		short trigger_index; /* NONE never counts as a match. */
+		word unsigned_trigger_index;
+	};
 	short unknown06;
 };
 CHECK_SIZE(s_ai_order_trigger_reference, 0x8);
@@ -167,12 +186,13 @@ CHECK_OFFSET(s_ai_order_trigger_reference, flags, 0x0);
 CHECK_OFFSET(s_ai_order_trigger_reference, trigger_index, 0x4);
 CHECK_OFFSET(s_ai_order_trigger_reference, unsigned_trigger_index, 0x4);
 
+/* The last matching transition in the order supplies the new order, delay and dialogue. */
 struct s_ai_order_transition
 {
-	short next_order_index;
-	short combine_mode;
+	short next_order_index; /* NONE supplies no new order. */
+	short combine_mode; /* Zero requires any trigger, other modes require all. */
 	real delay_seconds;
-	short dialogue;
+	short dialogue; /* Zero requests no squad line. */
 	short unknown0a;
 	long count;
 	s_ai_order_trigger_reference *entries;
@@ -185,10 +205,11 @@ CHECK_OFFSET(s_ai_order_transition, dialogue, 0x8);
 CHECK_OFFSET(s_ai_order_transition, count, 0xc);
 CHECK_OFFSET(s_ai_order_transition, entries, 0x10);
 
+/* The squad tests the first switch to decide when to start using the alternate areas. */
 struct s_order_area_switch
 {
-	short combine_mode;
-	short dialogue;
+	short combine_mode; /* Zero requires any trigger, other modes require all. */
+	short dialogue; /* Zero requests no squad line. */
 	union
 	{
 		long count;
@@ -203,30 +224,29 @@ CHECK_OFFSET(s_order_area_switch, count, 0x4);
 CHECK_OFFSET(s_order_area_switch, short_count, 0x4);
 CHECK_OFFSET(s_order_area_switch, entries, 0x8);
 
-/* An order of the scenario. Its flags are at +0x24: 1 keeps it when the group gets another order, 2 keeps the
-   squad awake, 0x10 makes a player's unit the target, and 0x20 uses the areas of the squad at +0x4e. The
-   areas are at +0x54, with a second list at +0x5c that the squad can switch to. */
+/* A scenario order sets the squad's style, alertness and areas. Its flags can protect it from group
+   orders, keep the squad awake, target a player or borrow another squad's areas. */
 struct s_scenario_order
 {
 	byte unknown00[0x20];
-	short style_index;
+	short style_index; /* Scenario style or NONE. */
 	byte unknown22[0x2];
 	union
 	{
 		dword flags;
 		byte low_flags;
 	};
-	short minimum_alertness;
+	short minimum_alertness; /* One-based alert state, zero leaves it unchanged. */
 	byte unknown2a[0x22];
-	short script_index;
-	short area_squad_index;
-	real area_reach;
+	short script_index; /* Script to run on taking the order, or NONE. */
+	short area_squad_index; /* Linked squad or NONE. */
+	real area_reach; /* Extra world units beyond an area radius when choosing target areas. */
 	s_candidate_range_list areas;
 	s_candidate_range_list alternate_areas;
 	long switch_count;
 	s_order_area_switch *switches;
 	long mask_count;
-	long *masks;
+	long *masks; /* The first mask restricts path surfaces in place of the order style. */
 	long transition_count;
 	s_ai_order_transition *transitions;
 };
@@ -245,28 +265,33 @@ CHECK_OFFSET(s_scenario_order, masks, 0x70);
 CHECK_OFFSET(s_scenario_order, transition_count, 0x74);
 CHECK_OFFSET(s_scenario_order, transitions, 0x78);
 
+/* A zone's firing position. The search uses the point and sector to estimate travel distance. */
 struct s_candidate_position
 {
 	s_path_node_position point;
 	short area_index;
-	byte unknown12[0x2];
-	long sector;
-	byte unknown18[0x8];
+	short cluster_index;
+	long sector; /* NONE outside the pathfinding sectors. */
+	vector2f facing_angles; /* Yaw and pitch in radians. */
 };
 CHECK_SIZE(s_candidate_position, 0x20);
 CHECK_OFFSET(s_candidate_position, point, 0x0);
 CHECK_OFFSET(s_candidate_position, area_index, 0x10);
+CHECK_OFFSET(s_candidate_position, cluster_index, 0x12);
 CHECK_OFFSET(s_candidate_position, sector, 0x14);
+CHECK_OFFSET(s_candidate_position, facing_angles, 0x18);
 
+/* A firing area groups consecutive positions in a zone. Its cluster mask can wake a squad. */
 struct s_candidate_range
 {
 	byte unknown00[0x20];
-	dword flags;
+	dword flags; /* Bit zero marks a vehicle area. */
 	s_path_node_position center;
-	real radius;
-	short first;
+	real radius; /* World units. */
+	short first; /* First index in the zone's positions. */
 	short count;
-	dword clusters[19];
+	/* The cluster mask starts here. The last two words hold the flight links in s_firing_area_path_links. */
+	dword clusters[k_squad_area_tail_words];
 };
 CHECK_SIZE(s_candidate_range, 0x88);
 CHECK_OFFSET(s_candidate_range, flags, 0x20);
@@ -276,6 +301,7 @@ CHECK_OFFSET(s_candidate_range, first, 0x38);
 CHECK_OFFSET(s_candidate_range, count, 0x3a);
 CHECK_OFFSET(s_candidate_range, clusters, 0x3c);
 
+/* A scenario zone owns the firing positions and areas for one structure BSP. */
 struct s_candidate_block
 {
 	byte unknown00[0x24];

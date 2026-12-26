@@ -60,8 +60,8 @@ void breakable_surface_clear_mappings(void)
 {
 	for (long i = 0; i < k_breakable_surface_slot_count; i++)
 	{
-		g_breakable_surface_slot_tables.slot_pairs[i].b = NONE;
-		g_breakable_surface_slot_tables.slot_pairs[i].a = NONE;
+		g_breakable_surface_slot_tables.slot_pairs[i].breakable_index = NONE;
+		g_breakable_surface_slot_tables.slot_pairs[i].instance_index = NONE;
 	}
 	memset(g_breakable_surface_slot_tables.entry_slots, k_breakable_surface_slot_none,
 		sizeof(g_breakable_surface_slot_tables.entry_slots));
@@ -225,9 +225,9 @@ __forceinline void slot_assign(long instance_index, long breakable_index, long s
 	{
 		g_breakable_surface_slot_tables.owner_entry_slots[instance_index][breakable_index] = (byte)slot_index;
 	}
-	// The reverse lookup stores the instance in a and its intact bit in b.
-	g_breakable_surface_slot_tables.slot_pairs[slot_index].b = breakable_index;
-	g_breakable_surface_slot_tables.slot_pairs[slot_index].a = instance_index;
+	// Keep the reverse lookup for updates from the network.
+	g_breakable_surface_slot_tables.slot_pairs[slot_index].breakable_index = breakable_index;
+	g_breakable_surface_slot_tables.slot_pairs[slot_index].instance_index = instance_index;
 	if (!group_used[group_index])
 	{
 		breakable_surface_group_create_entity(group_index);

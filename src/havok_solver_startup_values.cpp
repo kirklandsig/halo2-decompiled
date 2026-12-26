@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // The fixed-width text hash used by the solver's validation gate.
-#include "solver_validation_31c540.h"
+#include "havok_solver_startup.h"
 
 // Validation data is supplied separately; no retail key material is embedded.
 char g_415448[64];

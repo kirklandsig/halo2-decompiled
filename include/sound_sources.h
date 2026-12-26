@@ -1,5 +1,7 @@
-/* The types that describe where a sound comes from: its marker on an object, its location in the world, the
-   request that starts it, and the callbacks through which a playing sound follows its source. */
+/* A sound can follow a marker on an object, stay in the world or play relative to the listener.
+   The play request supplies its first location. Source callbacks keep it up to date and can
+   move a unit's animation in time with the sound. */
+
 #ifndef SOUND_SOURCES_H
 #define SOUND_SOURCES_H
 
@@ -8,18 +10,6 @@
 #include "real_math_types.h"
 #include "object_queries.h"
 #include "sound_definition_records.h"
-
-struct s_object;
-
-extern s_record_pool *g_sound_sources;
-
-struct s_tag_instance_view
-{
-	dword group_tag;
-	byte unknown04[4];
-	byte *data;
-	byte unknown0c[4];
-};
 
 /* Where a sound plays (spatialization in s_sound_source_location). */
 enum e_sound_spatialization
@@ -43,76 +33,7 @@ enum e_sound_marker_flag
 	_sound_marker_own_gains_flag = 0x2	/* without a position, at left_gain and right_gain */
 };
 
-/* A sound marker, as the callback for the gains reads it. */
-struct s_sound_source_view
-{
-	byte unknown00;
-	byte flags;	/* e_sound_marker_flag */
-	byte unknown02[0x1a];
-	long left_gain;
-	long right_gain;
-};
-
-/* The gains of a playing sound, in decibels: voice_gain with a position, nonspatial_gain without. */
-struct s_sound_spatialization_view
-{
-	dword flags;	/* e_sound_output_flag */
-	real voice_gain;
-	real nonspatial_gain;
-	long left_gain;
-	long right_gain;
-};
-
-static inline s_sound_spatialization_settings *sound_bounds_get_spatialization(s_sound_playback_bounds *playback_bounds)
-{
-	return (playback_bounds->spatialization.flags & k_sound_placement_flags) ? &playback_bounds->spatialization : NULL;
-}
-
-/* A marker places a sound relative to an object node and records its stereo gains and weapon holder. */
-struct s_sound_marker
-{
-	byte node_index;
-	byte uses_definition_placement : 1;	/* e_sound_marker_flag */
-	byte uses_own_gains : 1;
-	byte unknown01 : 6;
-	byte unknown02[2];
-	point3f position;
-	vector3f forward;
-	long left_gain;
-	long right_gain;
-	long holder_index;
-};
-
-/* where in the world a sound plays */
-struct s_sound_position
-{
-	point3f position;
-	dword compressed_forward;
-	vector3f velocity;
-	s_location location;
-};
-
-struct s_looping_source_tail
-{
-	long height;
-	real minimum_distance;
-	real maximum_distance;
-	short inner_cone_angle;
-	short outer_cone_angle;
-	union
-	{
-		long outer_cone_gain_bits;
-		real outer_cone_gain;
-	};
-};
-CHECK_SIZE(s_looping_source_tail, 0x14);
-CHECK_OFFSET(s_looping_source_tail, minimum_distance, 4);
-CHECK_OFFSET(s_looping_source_tail, maximum_distance, 8);
-CHECK_OFFSET(s_looping_source_tail, inner_cone_angle, 0xc);
-CHECK_OFFSET(s_looping_source_tail, outer_cone_angle, 0xe);
-CHECK_OFFSET(s_looping_source_tail, outer_cone_gain, 0x10);
-
-/* The flags of a location, by their number where the code tests them so. */
+/* Location flags and the bit numbers used to test individual settings. */
 enum e_sound_location_flag
 {
 	_sound_location_overrides_maximum_distance_bit = 3,
@@ -123,17 +44,107 @@ enum e_sound_location_flag
 	_sound_location_ambient_flag = 0x1,
 	_sound_location_has_no_position_flag = 0x2,
 	_sound_location_overrides_minimum_distance_flag = 0x4,
-	_sound_location_overrides_maximum_distance_flag = 0x8,
+	_sound_location_overrides_maximum_distance_flag = 1 << _sound_location_overrides_maximum_distance_bit,
 	_sound_location_overrides_inner_cone_angle_flag = 0x10,
 	_sound_location_overrides_outer_cone_angle_flag = 0x20,
 	_sound_location_overrides_outer_cone_gain_flag = 0x40,
 	_sound_location_unread_flag = 0x400	/* set for impulse sounds and for the active loop of a tag */
 };
 
-/* Where a sound plays, as the update callbacks fill it in. requested_spatialization is the mode that was
-   asked for; a sound of the local player's own unit can get another one. gain is in decibels, as float bits.
-   has_no_position: there is nothing left to follow. inverts_gain: the sound is loudest where it would be
-   silent. */
+/* Sound and device lookups read the tag group and data pointer from the map's g_tag_instances. */
+struct s_tag_instance_view
+{
+	dword group_tag;
+	long datum_index;	/* full tag index, NONE for an empty slot */
+	byte *data;
+	byte unknown0c[4];
+};
+CHECK_SIZE(s_tag_instance_view, sizeof(s_tag_instance));
+CHECK_OFFSET(s_tag_instance_view, datum_index, 0x4);
+CHECK_OFFSET(s_tag_instance_view, data, 0x8);
+
+/* sound_play_request copies the marker into the playing sound. Position and forward are relative
+   to the object node. The two stereo gains hold the bits of real values in decibels. */
+struct s_sound_marker
+{
+	byte node_index;	/* 0xff falls back to the first node */
+	byte uses_definition_placement : 1;	/* e_sound_marker_flag */
+	byte uses_own_gains : 1;
+	byte unknown01 : 6;
+	byte unknown02[2];
+	point3f position;
+	vector3f forward;
+	long left_gain;
+	long right_gain;
+	long holder_index;	/* unit carrying the linked weapon, otherwise NONE */
+};
+CHECK_SIZE(s_sound_marker, 0x28);
+
+/* The part of the marker that sound_source_on_spatialization reads for stereo playback.
+   The left and right gains have the same representation as in s_sound_marker. */
+struct s_sound_source_view
+{
+	byte node_index;
+	byte flags;	/* e_sound_marker_flag */
+	byte unknown02[0x1a];
+	long left_gain;
+	long right_gain;
+};
+CHECK_OFFSET(s_sound_source_view, left_gain, offsetof(s_sound_marker, left_gain));
+
+/* The weapon callback compares the holders in two markers when counting voices per source. */
+struct s_sound_source_state
+{
+	byte unknown00[0x24];
+	long holder_index;	/* NONE never counts as a shared holder */
+};
+CHECK_OFFSET(s_sound_source_state, holder_index, offsetof(s_sound_marker, holder_index));
+
+/* The part of a voice's mix that marker callbacks can change. All gains are in decibels.
+   The two stereo gains are stored as real bits. */
+struct s_sound_spatialization_view
+{
+	dword flags;	/* e_sound_output_flag */
+	real voice_gain;	/* positioned output */
+	real nonspatial_gain;	/* output without a position */
+	long left_gain;
+	long right_gain;
+};
+
+/* The source location carries the position, direction and motion used by the listener. */
+struct s_sound_position
+{
+	point3f position;	/* world coordinates or an offset from the listener */
+	dword compressed_forward;	/* vector3d_compress */
+	vector3f velocity;	/* world units per second */
+	s_location location;
+};
+CHECK_SIZE(s_sound_position, 0x24);
+
+/* Sound scenery supplies these overrides at the end of a loop's location. Distances are in world
+   units. The cone angles pack zero through pi radians into unsigned values from 0 through 65535. */
+struct s_looping_source_tail
+{
+	long height;	/* column height above the source, stored as real bits */
+	real minimum_distance;
+	real maximum_distance;
+	short inner_cone_angle;
+	short outer_cone_angle;
+	union
+	{
+		long outer_cone_gain_bits;
+		real outer_cone_gain;	/* decibels */
+	};
+};
+CHECK_SIZE(s_looping_source_tail, 0x14);
+CHECK_OFFSET(s_looping_source_tail, minimum_distance, 4);
+CHECK_OFFSET(s_looping_source_tail, maximum_distance, 8);
+CHECK_OFFSET(s_looping_source_tail, inner_cone_angle, 0xc);
+CHECK_OFFSET(s_looping_source_tail, outer_cone_angle, 0xe);
+CHECK_OFFSET(s_looping_source_tail, outer_cone_gain, 0x10);
+
+/* The request and the playing sound each keep a location. An object update can change the
+   requested mode to nonspatial playback for the local player's own unit. */
 struct s_sound_source_location
 {
 	union
@@ -141,7 +152,7 @@ struct s_sound_source_location
 		struct
 		{
 			word is_ambient : 1;
-			word has_no_position : 1;
+			word has_no_position : 1;	/* an impact or effect has ended */
 			word override_minimum_distance : 1;
 			word override_maximum_distance : 1;
 			word override_inner_cone_angle : 1;
@@ -149,22 +160,22 @@ struct s_sound_source_location
 			word override_outer_cone_gain : 1;
 			word ignores_obstruction : 1;
 			word forces_effect_audibility : 1;
-			word inverts_gain : 1;
-			word unknown00_10 : 1;
+			word inverts_gain : 1;	/* use one minus the combined distance and cone gain */
+			word unknown00_10 : 1;	/* _sound_location_unread_flag */
 			word adds_nonspatial_output : 1;
 			word attenuates_across_portals : 1;
 			word unknown00_13 : 3;
 		};
 		struct
 		{
-			word flags;
+			word flags;	/* e_sound_location_flag */
 			byte distance_mode;	/* e_sound_distance_mode */
 			char spatialization : 4;	/* e_sound_spatialization */
-			char requested_spatialization : 4;
+			char requested_spatialization : 4;	/* mode before the object update */
 		};
 	};
-	real scale;
-	dword gain;
+	real scale;	/* zero selects the lower playback values, one the upper */
+	dword gain;	/* decibels stored as real bits */
 	s_sound_position spatial;
 	s_looping_source_tail spatial_overrides;
 };
@@ -172,48 +183,73 @@ CHECK_SIZE(s_sound_source_location, 0x44);
 CHECK_OFFSET(s_sound_source_location, spatial, 0xc);
 CHECK_OFFSET(s_sound_source_location, spatial_overrides, 0x30);
 
-/* a sound marker, as the callback for weapons reads it */
-struct s_sound_source_state
-{
-	byte unknown00[0x24];
-	long holder_index;
-};
-
-/* All callbacks are optional. update supplies the location and can reject the source. While the sound
-   has a voice, on_voice_start receives the sound index and marker address. on_voice_update receives
-   the current permutation address and the playback time in seconds as float bits.
-   A true result from spatialize tells the caller to keep the returned settings. stop runs when the
-   sound stops and detach when it is released to fade out. compare tests markers for voice sharing.
-   same_source groups objects when applying voice limits. */
+/* Each source kind supplies a table of callbacks. A loop passes its own index in object_index
+   and uses the marker storage for track links or a detail offset. Unused callbacks are NULL. */
 struct s_sound_source_callbacks
 {
-	bool (__stdcall *update)(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location);
+	/* Fill in the current location. False means the source is gone. */
+	bool (__stdcall *update)(long object_index, long tag_index, s_sound_marker const *marker,
+		s_sound_source_location *location);
+
+	/* on_voice_start also runs when a sound keeps its voice. on_voice_update supplies the
+	   current permutation address and playback time in seconds as real bits. */
 	void (__stdcall *on_voice_start)(long object_index, long tag_index, long sound_index, long marker_address);
-	void (__stdcall *on_voice_update)(long object_index, long source_data, long tag_index, long pitch_range_index,
-		long permutation_address, long playback_time_bits);
-	bool (__stdcall *spatialize)(long object_index, long tag_index, s_sound_source_view const *source, s_sound_spatialization_view *spatialization);
+	void (__stdcall *on_voice_update)(long object_index, long marker_address, long tag_index,
+		long pitch_range_index, long permutation_address, long playback_time_bits);
+
+	/* Return true to keep the changes to the voice's mix. */
+	bool (__stdcall *spatialize)(long object_index, long tag_index, s_sound_source_view const *source,
+		s_sound_spatialization_view *spatialization);
+
+	/* stop receives an e_sound_stop_reason. detach releases an effect as its sound fades out. */
 	void (__stdcall *stop)(long object_index, long source_index, long reason);
 	void (__stdcall *detach)(long object_index, long source_index);
+
+	/* compare tests markers for voice sharing. same_source groups objects for voice limits. */
 	bool (__stdcall *compare)(void const *first_marker, void const *second_marker);
 	bool (__stdcall *same_source)(long first_object_index, s_sound_source_state const *first,
 		long second_object_index, s_sound_source_state const *second);
 };
 
-/* what a sound is started from */
+/* Callers give sound_play_request the starting location and optional settings for one sound. */
 struct s_sound_request
 {
 	s_sound_source_location location;
-	long platform_playback;
-	long object_index;
-	s_sound_source_callbacks const *source;
-	s_sound_marker const *marker;
-	char const *variant;
+	long platform_playback;	/* NONE uses the sound tag's settings */
+	long object_index;	/* NONE for an unattached sound */
+	s_sound_source_callbacks const *source;	/* NULL for no callbacks */
+	s_sound_marker const *marker;	/* NULL if the source needs no marker */
+	char const *variant;	/* s_sound_permutation_choice, ignored if NULL or either index is NONE */
 };
 
-bool __stdcall sound_source_update_directional(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location);
-bool __stdcall sound_source_update_object(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location);
+/* The pool of playing and pending sounds, one s_sound_playback per slot. */
+extern s_record_pool *g_sound_sources;
+
+/* Return NULL unless the playback bounds override the angle or at least one output gain. */
+static inline s_sound_spatialization_settings *sound_bounds_get_spatialization(s_sound_playback_bounds *playback_bounds)
+{
+	return (playback_bounds->spatialization.flags & k_sound_placement_flags) ?
+		&playback_bounds->spatialization : NULL;
+}
+
+/* Follow the object if supplied, returning false if its update fails. A placement angle makes
+   the sound ambient and puts it one unit from the listener, measured from forward toward the left. */
+bool __stdcall sound_source_update_directional(long object_index, long tag_index,
+	s_sound_marker const *marker, s_sound_source_location *location);
+
+/* Transform the marker into world space and update velocity, cluster and spatialization.
+   Return false for a missing or hidden object, a root outside the clusters or a depleted body
+   whose sound class stops on death. */
+bool __stdcall sound_source_update_object(long object_index, long tag_index,
+	s_sound_marker const *marker, s_sound_source_location *location);
+
+/* For a unit, request any animation data without waiting if the sound class shares voices on the object.
+   This callback ignores sound_index and marker_address. */
 void __stdcall sound_source_on_voice_start(long object_index, long tag_index, long sound_index, long marker_address);
-void __stdcall sound_source_on_voice_update(long object_index, long source_data, long tag_index, long pitch_range_index,
-	long permutation_address, long playback_time_bits);
+
+/* For a unit and a nonzero permutation address, follow the curves at playback_time_bits (seconds
+   as real bits) if the class shares voices and the sound allows animation. The marker is unused. */
+void __stdcall sound_source_on_voice_update(long object_index, long marker_address, long tag_index,
+	long pitch_range_index, long permutation_address, long playback_time_bits);
 
 #endif

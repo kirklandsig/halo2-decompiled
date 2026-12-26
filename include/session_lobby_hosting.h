@@ -3,11 +3,11 @@
 #ifndef SESSION_LOBBY_HOSTING_H
 #define SESSION_LOBBY_HOSTING_H
 
-/* Hosts an online game if is_online is set, whatever offline says, an offline one if only offline is set, and
-   otherwise one on the system link. */
+/* Closes both sessions and returns whether hosting succeeded. Online takes precedence over
+   offline. With neither flag set the game uses system link. */
 bool __fastcall session_lobby_host_new_game(bool offline, bool is_online);
 
-/* A true close flag ends both sessions immediately. Otherwise each follows its normal exit process. */
+/* Leaves each active session, closing it immediately if close is true. */
 void __fastcall session_lobby_leave_both(bool close);
 
 #endif

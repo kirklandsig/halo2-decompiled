@@ -1,26 +1,28 @@
-/* The view that a simulation world has of one other machine: how the two agree step by step that a client
-   is in the game, how a joining client gets the game state in chunks, and how tick updates, player
-   input and game results travel between them. */
+/* The host and client agree on a view ID as they join a game. In a synchronous game the host
+   queues a saved game and the ticks the client needs to catch up. */
 
 #ifndef SIMULATION_REMOTE_MACHINE_VIEW_H
 #define SIMULATION_REMOTE_MACHINE_VIEW_H
 
 class c_simulation_view;
 
-/* the message of _network_message_type_view_establishment: the state of a view and its id */
+/* Each machine announces its own progress in a view establishment message. */
 struct s_simulation_view_establishment
 {
-	long state;                     /* an e_simulation_view_state */
-	long id;
+	long state;  /* e_simulation_view_state in simulation_view_records.h */
+	long id;     /* NONE until the host assigns an ID at establishment. */
 };
 
-/* Takes a view off its network channel and out of the replication tables, and resets its state. */
+/* Makes the view inactive, unregisters its replication channels and releases its observer channel.
+   The view remains attached to the world. */
 void __fastcall simulation_view_close_channel(c_simulation_view *view);
 
-/* Fills the join queue of a view with the number of the next tick and the compressed game state. */
+/* Counts a send attempt and queues the next tick number followed by the compressed game state.
+   Returns false if borrowing memory, compressing the save or queuing it fails. */
 bool __fastcall simulation_view_start_sending_state(c_simulation_view *view);
 
-// A synchronized view sends ticks directly. While joining, ticks need space in the join queue.
+/* Sends one s_simulation_block_data directly once synchronized. Earlier ticks join the queue
+   behind the save. A missing queue drops the tick and a failed enqueue fails the view. */
 void __fastcall simulation_view_send_update(c_simulation_view *view, void *block);
 
 #endif

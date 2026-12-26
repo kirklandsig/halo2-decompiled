@@ -1225,9 +1225,9 @@ PRIVATE inline void apply_vertex_alpha(real alpha)
 
 // Gets the stipple pattern for an opacity from 0 to 1.
 // @retail 0x1c290
-dword *opacity_mask_for_value(real value)
+dword *opacity_mask_for_value(real opacity)
 {
-	long index = real_to_long(value * 16.0f);
+	long index = real_to_long(opacity * 16.0f);
 	if (index < 0)
 		index = 0;
 	else if (index > k_stipple_pattern_pixels)
@@ -1434,9 +1434,9 @@ dword vertex_shader_get_input_mask(long tag, long index)
 // Sends the changed streams, inputs and vertex program to the device. The streams of the next draw are then
 // added from the first one again.
 // @retail 0x1c710
-void __stdcall vertex_shader_apply(void *memory)
+void __stdcall vertex_shader_apply(void *shader_cache)
 {
-	s_shader_cache *state = (s_shader_cache *)memory;
+	s_shader_cache *state = (s_shader_cache *)shader_cache;
 	bool changed = false;
 	if (state->descriptors_changed)
 		vertex_shader_build_inputs(state, (s_vertex_input_attribute *)state->vertex_attributes);
@@ -1486,9 +1486,9 @@ s_shader_cache::s_shader_cache()
 
 // Clears all vertex streams and their layouts and marks them as changed.
 // @retail 0x1c6b0
-void vertex_streams_reset(void *memory)
+void vertex_streams_reset(void *shader_cache)
 {
-	s_shader_cache *state = (s_shader_cache *)memory;
+	s_shader_cache *state = (s_shader_cache *)shader_cache;
 	state->stream_count = 0;
 	state->streams_changed = true;
 	state->descriptors_changed = true;
@@ -2177,15 +2177,15 @@ void __stdcall bloom_get_current_settings(real *strength, real *adjustment)
 
 // Sets the device's depth clip planes to the current near and far values, ignoring its arguments.
 // @retail 0x15720
-void __stdcall render_depth_planes_apply(real x, real y)
+void __stdcall render_depth_planes_apply(real near_depth, real far_depth)
 {
 	struct { real near_value; real far_value; } planes;
 	planes.near_value = g_render_near_depth;
 	planes.far_value = g_render_far_depth;
-	x = planes.near_value;
-	y = planes.far_value;
-	real const *near_plane = &x;
-	real const *far_plane = &y;
+	near_depth = planes.near_value;
+	far_depth = planes.far_value;
+	real const *near_plane = &near_depth;
+	real const *far_plane = &far_depth;
 	D3DDevice_SetDepthClipPlanes(*near_plane, *far_plane, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
 }
 
@@ -6705,7 +6705,7 @@ bool __stdcall weather_layer_draw(void *context)
 	}
 	// The strength of each layer, which the pixel shader takes as the green of its color, and the final color
 	s_weather_layer_ramp configuration;
-	real gain = *WEATHER_VIEW_VALUES(real, view, time) * *WEATHER_VIEW_VALUES(real, view, gain);
+	real gain = *WEATHER_VIEW_VALUES(real, view, weather_fade) * *WEATHER_VIEW_VALUES(real, view, gain);
 	real red = WEATHER_VIEW_VALUES(real, view, fades)[0] * gain;
 	real green = WEATHER_VIEW_VALUES(real, view, fades)[1] * gain;
 	real blue = WEATHER_VIEW_VALUES(real, view, fades)[2] * gain;
@@ -7914,15 +7914,15 @@ dword g_vblank_last_swap_count;
 // (main_frame_timing.cpp). Returns the blanks since the last swap of the buffers when a new swap has
 // happened, else 0. The device calls it outside the main thread, so the counts are volatile.
 // @retail 0x14280
-long __fastcall render_device_count_vblanks(void const *data)
+long __fastcall render_device_count_vblanks(void const *vblank_data)
 {
 	long result = 0;
 	++*(volatile unsigned __int64 *)&g_counters_storage.current;
-	if (((dword const *)data)[1] != g_vblank_last_swap_count)
+	if (((dword const *)vblank_data)[1] != g_vblank_last_swap_count)
 	{
 		result = (long)(*(volatile unsigned __int64 *)&g_counters_storage.current - *(volatile unsigned __int64 *)&g_counters_storage.previous);
 		*(unsigned __int64 *)&g_counters_storage.previous = *(volatile unsigned __int64 *)&g_counters_storage.current;
-		g_vblank_last_swap_count = ((dword const *)data)[1];
+		g_vblank_last_swap_count = ((dword const *)vblank_data)[1];
 	}
 	return result;
 }

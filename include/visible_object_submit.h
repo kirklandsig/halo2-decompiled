@@ -1,5 +1,5 @@
-/* Prepares the objects that a visibility query found for drawing: their size on the screen, their fade and
-   their overlays for shields and camouflage. */
+/* The renderer uses each visible object's size on screen and fade to prepare its model and any
+   shield or camouflage overlays for drawing. */
 
 #ifndef VISIBLE_OBJECT_SUBMIT_H
 #define VISIBLE_OBJECT_SUBMIT_H
@@ -11,8 +11,8 @@ struct s_bit_vector_pool;
 void __fastcall visibility_submit_objects(s_bit_vector_pool *query, bool includes_children);
 
 /* Returns whether the batch selected first-person models, even if no models are submitted. A fully faded
-   object gets list flag 1. Light and shadow passes skip camouflaged batches. group_counter counts the
-   depth groups in use. */
+   object gets k_visible_item_is_faded_out_flag. Light and shadow passes skip camouflaged batches.
+   group_index starts the object in a depth group or is NONE. Overlays can advance *group_counter. */
 bool __fastcall visibility_submit_object(
 	s_bit_vector_pool *query, short list_index, bool only_casts_shadow, long *group_counter,
 	long group_index, bool includes_children);

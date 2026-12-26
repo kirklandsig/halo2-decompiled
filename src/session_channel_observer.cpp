@@ -76,14 +76,14 @@ long network_clock_now(void)
 }
 
 // @retail 0x75890
-long network_clock_elapsed(long time)
+long network_clock_elapsed(long start_time)
 {
 	long now;
 	if (g_network_time_is_fixed)
 		now = g_network_time_fixed_value;
 	else
 		now = GetTickCount();
-	return now - time;
+	return now - start_time;
 }
 
 s_network_session_list *g_session_channel_session_list;
@@ -132,13 +132,13 @@ bool link_connection_get_address(s_link_connection *connection, s_network_addres
 // Passing NONE disables the owner's credentials but leaves the stored ID and key in place.
 // @retail 0x75a90
 void network_observer_set_owner_key(s_network_observer *observer, long owner, long key_index,
-	const byte *key, const s_session_id *id, long local)
+	const byte *key, const s_session_id *id, long uses_local_addresses)
 {
 	if (key_index != NONE)
 	{
 		observer->owners[owner].key_index = key_index;
 		s_network_observer_owner *record = &observer->owners[owner];
-		record->local = local;
+		record->local = uses_local_addresses;
 		record->id = *id;
 		*(XNKEY *)record->key = *(const XNKEY *)key;
 	}
@@ -1624,14 +1624,14 @@ PRIVATE __forceinline long real_to_nearest_long(real value)
 // With pass_on set, the busiest channel may also take a cut. During backoff the saved
 // limits fall too, so recovery cannot restore the old budget.
 // @retail 0x79c00
-void s_network_observer::channel_reduce_bandwidth(long index, bool pass_on)
+void s_network_observer::channel_reduce_bandwidth(long channel_index, bool pass_on)
 {
 	s_network_observer *observer = this;
-	s_observer_bandwidth_channel *channel = (s_observer_bandwidth_channel *)&observer->channels[index];
+	s_observer_bandwidth_channel *channel = (s_observer_bandwidth_channel *)&observer->channels[channel_index];
 	if (pass_on)
-		network_observer_reduce_busiest_channel(observer, index);
+		network_observer_reduce_busiest_channel(observer, channel_index);
 	if (channel->probe_pending)
-		network_observer_channel_undo_probe(observer, index);
+		network_observer_channel_undo_probe(observer, channel_index);
 	channel->probe_failures = 0;
 
 	// During backoff, base the cut on the limits that would return after recovery.
@@ -1668,20 +1668,21 @@ void s_network_observer::channel_reduce_bandwidth(long index, bool pass_on)
 			limited_budget = channel->budget;
 		long limited_burst = channel->burst > burst ? burst : channel->burst;
 		real limited_rate = channel->rate > rate ? rate : channel->rate;
-		network_observer_channel_set_rate(observer, index, limited_budget, limited_burst, (real)(long)limited_rate);
+		network_observer_channel_set_rate(observer, channel_index, limited_budget, limited_burst,
+			(real)(long)limited_rate);
 		channel->backoff_budget = budget;
 		channel->backoff_burst = burst;
 		channel->backoff_rate = rate;
 	}
 	else
-		network_observer_channel_set_rate(observer, index, budget, burst, rate);
+		network_observer_channel_set_rate(observer, channel_index, budget, burst, rate);
 
 	// Other probes can no longer compare their results against the old traffic mix.
 	observer->cycle_reset_pending = true;
 	observer->undo_probes_pending = true;
 	if (pass_on)
 		observer->should_sample_ceiling = true;
-	network_observer_channel_reset_probe(observer, index);
+	network_observer_channel_reset_probe(observer, channel_index);
 }
 
 // At the configured failure interval the observer cuts the budget and resets the count.
@@ -1893,13 +1894,14 @@ void network_observer_channel_reset_probe(s_network_observer *observer, long ind
 // Active channels report round-trip delay in milliseconds, packets per second,
 // bits delivered per second and the percentage of packets lost in the sample window.
 // @retail 0x78a10
-bool network_observer_channel_get_quality(long index, s_network_observer *observer, long *delay, real *rate,
+bool network_observer_channel_get_quality(long channel_index, s_network_observer *observer, long *delay, real *rate,
 	long *received_rate, long *loss_percent)
 {
 	bool result = false;
-	if (index >= 0 && index < MAXIMUM_OBSERVER_CHANNELS)
+	if (channel_index >= 0 && channel_index < MAXIMUM_OBSERVER_CHANNELS)
 	{
-		s_observer_bandwidth_channel *channel = (s_observer_bandwidth_channel *)&observer->channels[index];
+		s_observer_bandwidth_channel *channel =
+			(s_observer_bandwidth_channel *)&observer->channels[channel_index];
 		if (channel->state && channel->active)
 		{
 			*delay = channel->smoothed_delay;
@@ -2950,20 +2952,21 @@ send_refusal:
 
 // The handshake starts once the address is ready and the configured delay has elapsed.
 // @retail 0x76a40
-void network_observer_request_channel(s_network_observer *observer, long index)
+void network_observer_request_channel(s_network_observer *observer, long channel_index)
 {
-	s_network_observer_channel *channel = &observer->channels[index];
+	s_network_observer_channel *channel = &observer->channels[channel_index];
 	if (channel->connection_index != NONE)
 	{
 		if (channel->state == _network_observer_channel_state_closed)
 		{
-			network_observer_set_channel_state(observer, _network_observer_channel_state_find_address, index);
+			network_observer_set_channel_state(observer, _network_observer_channel_state_find_address,
+				channel_index);
 			channel->attempts = 0;
 		}
 		channel->flags |= _network_observer_channel_requested_flag;
-		network_observer_channel_check_connect(observer, index);
-		network_observer_update_connection(observer, index);
-		observer->channel_advance_connection(index);
+		network_observer_channel_check_connect(observer, channel_index);
+		network_observer_update_connection(observer, channel_index);
+		observer->channel_advance_connection(channel_index);
 	}
 }
 

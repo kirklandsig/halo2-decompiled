@@ -1,12 +1,12 @@
-/* Expands special characters in screen text. */
+/* Menu and HUD text can contain pictures of controls and weapons, emoticons and tokens
+   for live values such as player names, scores and the lobby countdown. */
 
 #ifndef USER_INTERFACE_TEXT_PARSER_H
 #define USER_INTERFACE_TEXT_PARSER_H
 
 #include "base_definitions.h"
 
-/* The characters of the private use area that a text can hold. The game's fonts have a picture for each of the
-   glyphs. */
+/* Private-use characters that the font draws as pictures. */
 enum e_text_glyph
 {
 	_text_glyph_wink = 0xe000,
@@ -14,7 +14,7 @@ enum e_text_glyph
 	_text_glyph_straight_face = 0xe002,
 	_text_glyph_tongue_out = 0xe004,
 	_text_glyph_new_content = 0xe007,
-	_text_glyph_e008 = 0xe008,        /* no text of the code has it */
+	_text_glyph_e008 = 0xe008,        /* Takes the text color. */
 	_text_glyph_a_button = 0xe100,
 	_text_glyph_b_button = 0xe101,
 	_text_glyph_x_button = 0xe102,
@@ -67,8 +67,7 @@ enum e_text_glyph
 	_text_glyph_right_stick_frame_2 = 0xe131
 };
 
-/* These stand for a value and are replaced by its text (parse_text_substitutions). The names are those of the table in
-   user_interface_text_parser.cpp. */
+/* The substitution table maps these characters to functions that supply the text or control glyph. */
 enum e_text_token
 {
 	_text_token_map_name = 0xe408,
@@ -159,13 +158,16 @@ enum e_text_token
 	_text_token_dual_fire_binding = 0xe45e
 };
 
-/* Turns the private use characters among the first count characters of a string into boxes. */
+/* Replaces private-use characters with hollow squares up to count or the first zero. */
 void __fastcall parse_replace_missing_characters(word *string, long count);
 
-/* Expands special characters and converts emoticons to glyphs in place. */
+/* Expands tokens and converts emoticons in place. Skips each change that would leave no room
+   for the final zero within maximum_length words. Scanning resumes one character after the start
+   of each change, even when the replacement is empty. */
 void __fastcall parse_text_substitutions(word *string, long maximum_length);
 
-/* Expands the first 255 characters in place. The destination needs room for 256 including the zero. */
+/* Copies up to 255 characters, expands them and writes back to the same 256-word buffer.
+   The final word is always zero. */
 void __fastcall parse_text(word *string);
 
 #endif

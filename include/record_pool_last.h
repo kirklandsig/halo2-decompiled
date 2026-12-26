@@ -1,9 +1,11 @@
+/* Finding the last occupied slot when a list wraps from its first item to its last. */
+
 #ifndef RECORD_POOL_LAST_H
 #define RECORD_POOL_LAST_H
 
 struct s_record_pool;
 
-/* Returns the index of the last element in use of a data array, or NONE if it is empty. */
-long __fastcall data_last_index(s_record_pool *data);
+/* Returns the datum index of the highest occupied slot, or NONE for an empty pool. */
+long __fastcall data_last_index(s_record_pool *pool);
 
 #endif

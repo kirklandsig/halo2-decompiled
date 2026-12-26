@@ -9,22 +9,26 @@ class c_havok_multiray_agent_collector;
 class c_havok_multiray_cleanup_owner;
 struct s_havok_multiray_cleanup_entry;
 
+/* The agent receives the ray body first, including when the dispatcher swaps the pair. */
 class c_havok_multiray_closest_view
 {
 public:
-	/* Casts each ray of a against the convex shape of b and reports each hit in world coordinates. */
-	void havok_multiray_convex_agent_closest(s_havok_multiray_agent_body const *a, s_havok_multiray_agent_body const *b, void const *input, c_havok_multiray_agent_collector *collector);
+	/* Reports each hit in world coordinates. The fourth position component gives signed distance
+	   from the ray end, negative before the end. The query input is unused. */
+	void havok_multiray_convex_agent_closest(
+		s_havok_multiray_agent_body const *ray_body, s_havok_multiray_agent_body const *convex_body,
+		void const *input, c_havok_multiray_agent_collector *collector);
 };
 
+/* The agent keeps one contact entry per ray. The contact manager owns the active IDs. */
 class c_havok_multiray_cleanup_view
 {
 public:
 	/* Calling the destructor with 1 also frees the memory. */
 	virtual void slot0(int flags) = 0;
 
-	long field_4;
+	long size_and_reference_count; /* The two shorts of c_sized_reference_base. */
 	c_havok_multiray_cleanup_owner *owner;
-	/* Each ray has one entry. */
 	s_havok_multiray_cleanup_entry *entries;
 	int count;
 

@@ -1,19 +1,16 @@
 /* A visibility query stores the clusters, geometry instances, objects and lights that a camera sees,
-   a light reaches or an object may cast a shadow on. See src/visibility_query.cpp. */
+   a light reaches or an object may cast a shadow on. */
 
 #ifndef VISIBILITY_STORAGE_H
 #define VISIBILITY_STORAGE_H
 
-#include <stddef.h>
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "object_queries.h"
 #include "layout_checks.h"
 #include "visible_item_list.h"
-
-struct s_masked_list;
-struct s_visible_cluster_collection;
-struct s_object_render_request;
+#include "visible_clusters.h"
+#include "cluster_marks_storage.h"
 
 /* Whose view a query is made for */
 enum e_visibility_query_mode
@@ -38,7 +35,7 @@ enum
 	k_visibility_query_skips_geometry_flag = 0x20,  /* clusters and instances */
 	k_visibility_query_skips_objects_flag = 0x40,
 	_visibility_query_keeps_all_bit = 7,
-	k_visibility_query_keeps_all_flag = 1 << _visibility_query_keeps_all_bit,  /* items out of reach too, and for the camera all clusters by the level's bits */
+	k_visibility_query_keeps_all_flag = 1 << _visibility_query_keeps_all_bit,  /* include distant items and use level bits for camera clusters */
 	k_visibility_query_always_uses_portals_flag = 0x100,  /* even for a reach of less than 3 units */
 	k_visibility_query_has_plane_flag = 0x200,
 	k_visibility_query_only_machines_flag = 0x400,  /* of the objects in the first partition */
@@ -60,7 +57,11 @@ enum
 	k_visible_item_is_behind_flag = 0x8000,
 };
 
-/* The first part of a query with its lists by name */
+struct s_masked_list;
+struct s_object_render_request;
+struct s_volume_overlap;
+
+/* Light and shadow passes read the start of s_bit_vector_pool with a name for each list. */
 struct s_visibility_object_lists
 {
 	s_visible_cluster_collection *context;
@@ -81,22 +82,21 @@ enum e_visibility_list
 	k_visibility_list_count
 };
 
-/* the sizes of the four lists of a query and of its overlap records */
+/* Allocation limits for the camera query and the shared light and shadow query. */
 struct s_bit_vector_pool_sizes
 {
 	short camera_limit;
-	short list_sizes[k_visibility_list_count];
-	short record_count;
+	short list_sizes[k_visibility_list_count];  /* clusters, lights, objects, instances */
+	short record_count;  /* zero skips allocation of overlap records */
 };
 
-/* Where the view volumes of a query overlap those of its filter: the number of overlaps in all and for each camera
-   of the query, the first one for each camera, and the records themselves */
-struct s_volume_overlap;
+/* The query records where its view volumes overlap those of the filter camera. */
 struct s_volume_overlap_records
 {
 	long record_count;
-	long camera_overlap_counts[6];
-	long first_overlap_indices[6];
+	long camera_overlap_counts[k_search_camera_limit];
+	/* Initialized to zero. The clipper only writes a first index if it finds NONE here. */
+	long first_overlap_indices[k_search_camera_limit];
 	s_volume_overlap *records;
 };
 
@@ -117,41 +117,42 @@ struct s_bit_vector_pool
 			s_masked_list *filtered;  /* The renderer uses these lights for lighting and lens flares. */
 		} legacy_lists;
 	};
-	/* read as bytes: the place in context of each found cluster */
-	long indices[0x80];
-	/* a bit for each cluster that was found */
-	dword flags[0x10];
+	/* One byte per level cluster gives its position in context, or -1 if absent. */
+	long indices[k_structure_cluster_limit / sizeof(long)];
+	dword flags[k_structure_cluster_limit / 32];  /* one bit per level cluster found */
 	/* memory for the bit vectors that mark the visible parts of the drawn geometry */
 	dword pool[k_visibility_query_pool_words];
-	word pool_used;
-	word entry_count;
+	word pool_used;  /* dwords allocated */
+	word entry_count;  /* cluster masks allocated */
 	/* masks of the found clusters that an item lies in, with a bit for each place in context */
-	dword entries[k_visibility_cluster_mask_limit][4];
+	dword entries[k_visibility_cluster_mask_limit][k_visible_cluster_limit / 32];
 	dword query_flags;  /* k_visibility_query_*_flag */
 	short frustum_count;
 	byte unknown2a66[2];
 	point3f center;
-	real radius;
+	real radius;  /* reach from center in world units */
 	long mode;  /* e_visibility_query_mode */
 	long query_type;  /* e_visibility_query_type */
 	byte unknown2a80[4];
-	real plane_offset;
+	real plane_offset;  /* added to the first camera's near plane distance */
 	plane3f plane;
 	s_volume_overlap_records overlaps;
 	/* the camera's query, for a light or a shadow that only matters where the camera sees it, or NULL */
 	s_bit_vector_pool *filter;
 	s_bit_vector_pool_sizes sizes;
 
-	void submit_object_with_children(s_object_render_request *entry, bool includes_children, bool is_overlay, bool ignores_first_person);
+	/* Submit overlays before the model. First-person models skip attachments even with includes_children. */
+	void submit_object_with_children(s_object_render_request *entry, bool includes_children, bool is_overlay,
+		bool ignores_first_person);
 };
-
-/* the query of the view that is being drawn */
-extern s_bit_vector_pool g_visibility_camera_query;
-
 CHECK_SIZE(s_bit_vector_pool, 0x2ae0);
 CHECK_OFFSET(s_bit_vector_pool, legacy_lists.visible, 0xc);
 CHECK_OFFSET(s_bit_vector_pool, legacy_lists.filtered, 0x10);
 CHECK_OFFSET(s_bit_vector_pool, flags, 0x21c);
 CHECK_OFFSET(s_bit_vector_pool, overlaps, 0x2a98);
 CHECK_OFFSET(s_bit_vector_pool, sizes, 0x2ad4);
+
+/* The query for the view being drawn. */
+extern s_bit_vector_pool g_visibility_camera_query;
+
 #endif

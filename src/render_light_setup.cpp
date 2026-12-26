@@ -32,11 +32,12 @@ PRIVATE inline real bounds_vector_length(vector3f const *vector)
 // Expands a cylinder centered at origin along a unit axis to enclose the bounding spheres of this object,
 // its following siblings and their descendants. The outputs are the radius and half length.
 // @retail 0x31f50
-void __stdcall object_shadow_bounds_extend(long index, point3f const *origin, vector3f const *axis, real *radial, real *axial)
+void __stdcall object_shadow_bounds_extend(
+	long object_index, point3f const *origin, vector3f const *axis, real *radius, real *half_length)
 {
-	if (index != NONE)
+	if (object_index != NONE)
 	{
-		s_object_common_datum *object = (s_object_common_datum *)OBJECT_DATUM_AT(index);
+		s_object_common_datum *object = (s_object_common_datum *)OBJECT_DATUM_AT(object_index);
 		vector3f perpendicular;
 		vector3f parallel;
 		vector3f delta;
@@ -46,14 +47,14 @@ void __stdcall object_shadow_bounds_extend(long index, point3f const *origin, ve
 
 		real width = bounds_vector_length(&perpendicular);
 		real length = bounds_vector_length(&parallel);
-		if (object->bounds_radius + width > *radial)
-			*radial = object->bounds_radius + width;
-		if (object->bounds_radius + length > *axial)
-			*axial = object->bounds_radius + length;
+		if (object->bounds_radius + width > *radius)
+			*radius = object->bounds_radius + width;
+		if (object->bounds_radius + length > *half_length)
+			*half_length = object->bounds_radius + length;
 		if (object->next_sibling_index != NONE)
-			object_shadow_bounds_extend(object->next_sibling_index, origin, axis, radial, axial);
+			object_shadow_bounds_extend(object->next_sibling_index, origin, axis, radius, half_length);
 		if (object->first_child_index != NONE)
-			object_shadow_bounds_extend(object->first_child_index, origin, axis, radial, axial);
+			object_shadow_bounds_extend(object->first_child_index, origin, axis, radius, half_length);
 	}
 }
 
@@ -288,20 +289,20 @@ bool render_project_displacement(vector3f const *displacement, point3f const *po
 	return valid && (delta.x != 0.f || delta.y != 0.f);
 }
 
-__declspec(noinline) real vector3f_normalize_get_length(vector3f *v);
+__declspec(noinline) real vector3f_normalize_get_length(vector3f *vector);
 
 // Scales the vector to length 1 and returns its old length. A vector shorter than 0.0001 is kept and gives 0.
 // Declared first and then defined inline to match the original's code.
 // @retail 0x30bf0
-inline real vector3f_normalize_get_length(vector3f *v)
+inline real vector3f_normalize_get_length(vector3f *vector)
 {
-	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
+	real m = (real)sqrt(vector->i * vector->i + vector->j * vector->j + vector->k * vector->k);
 	if (!(fabs(m) < k_real_epsilon))
 	{
 		real inv = 1.f / m;
-		v->i = v->i * inv;
-		v->j = inv * v->j;
-		v->k = inv * v->k;
+		vector->i = vector->i * inv;
+		vector->j = inv * vector->j;
+		vector->k = inv * vector->k;
 		return m;
 	}
 	return 0.f;
@@ -309,9 +310,9 @@ inline real vector3f_normalize_get_length(vector3f *v)
 
 // Sets or clears one of the flags that describe the light being drawn.
 // @retail 0x30ca0
-void light_pass_flag_set(long bit, bool value)
+void light_pass_flag_set(long bit, bool enabled)
 {
-	if (value)
+	if (enabled)
 		g_render_view_storage.flags |= 1 << bit;
 	else
 		g_render_view_storage.flags &= ~(1 << bit);
@@ -429,7 +430,7 @@ void object_shadow_marker_set(long object_index, long marker_name, bool add, rea
 	}
 }
 
-real vector3f_normalize_get_length(vector3f *v);
+real vector3f_normalize_get_length(vector3f *vector);
 
 /* Turns vector, in the plane of both, until it is perpendicular to axis, and scales it to length 1. The
    result is that of vector3f_normalize_get_length, 0 when the two are parallel. */

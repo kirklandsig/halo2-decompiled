@@ -5,9 +5,9 @@
 
 #include "base_definitions.h"
 
-/* What the keyboard asks for. The kinds up to 11, 15 and 16 are names of at most 16 characters. The first four name
-   a new profile and differ in what follows: the user gets it and edits it, signs in with it, only edits it, or only
-   gets it. Nothing in the game opens kinds 8 to 11 and 20. */
+/* The first four choices create a profile. They differ in whether the user takes the profile,
+   edits it or signs in. Profile and variant names, session names and new clan names use the short
+   limit of 16 characters. No caller opens kinds 8 through 11 or 20. */
 enum e_virtual_keyboard_type
 {
 	_virtual_keyboard_new_profile = 0,
@@ -33,12 +33,14 @@ enum e_virtual_keyboard_type
 	_virtual_keyboard_kind_20
 };
 
-/* Opens the shared keyboard window for one controller. The caller's buffer stays in use until the keyboard
-   closes. */
+/* Open the shared keyboard for one controller. Keep name alive until the keyboard closes.
+   For both calls maximum_count includes the terminating zero. Insertion stops at 16 characters
+   for short names and 149 otherwise, or sooner for a smaller buffer. A new clan can supply NULL
+   to use the keyboard's own name buffer. */
 void __fastcall virtual_keyboard_open(long controller, long type, word *name, long maximum_count);
 
-/* The mode is an e_virtual_keyboard_type for a new variant, a save or a copy. The file type determines which saved names
-   can conflict with the proposed name. */
+/* mode selects a new, saved or copied variant. type selects the files to check for name conflicts.
+   For a copy, trim the last two characters from names of at least three characters before editing. */
 void __fastcall virtual_keyboard_open_for_variant(
 	long controller, long mode, long type, word *name, long maximum_count);
 

@@ -239,7 +239,7 @@ void camera_effects_initialize(void)
 
 	memset(camera_effects, 0, sizeof(*camera_effects));
 	camera_effects->duration = NONE;
-	camera_effects->time2c = g_game_time_globals->game_time;
+	camera_effects->initialization_tick = g_game_time_globals->game_time;
 	g_screen_fade_uses_scenario_color = false;
 	g_screen_fade_color = *g_color_rgb_black;
 	if (g_current_game->game_type == _game_state_campaign)

@@ -1571,7 +1571,7 @@ bool c_breakable_surface_group_entity_definition::v20(s_entity_slot *entity, dwo
 		// Start on the surface number. Its instance is the preceding word of the pair.
 		// Keep the byte stride here so the two group offsets are computed separately.
 		long *surface_bit_index = (long *)((byte *)g_breakable_surface_slot_tables.slot_pairs
-			+ (group_index << k_surface_group_byte_shift) + (long)offsetof(s_slot_pair, b));
+			+ (group_index << k_surface_group_byte_shift) + (long)offsetof(s_slot_pair, breakable_index));
 		for (; i < k_surface_group_size; i++, surface_bit_index += (long)(sizeof(s_slot_pair) / sizeof(long)), index++)
 		{
 			if (index != NONE && index < k_surface_slot_count)
@@ -1611,8 +1611,8 @@ bool c_breakable_surface_group_entity_definition::v23(s_entity_slot *entity, lon
 			long index = entity->slot * k_surface_group_size + i;
 			if (index != NONE && index < k_surface_slot_count)
 			{
-				long instance_index = g_breakable_surface_slot_tables.slot_pairs[index].a;
-				long bit = g_breakable_surface_slot_tables.slot_pairs[index].b;
+				long instance_index = g_breakable_surface_slot_tables.slot_pairs[index].instance_index;
+				long bit = g_breakable_surface_slot_tables.slot_pairs[index].breakable_index;
 				if (instance_index != NONE || bit != instance_index)
 				{
 					if ((byte)breakable_surface_is_intact(instance_index, bit) && *g_breakable_surface_state)

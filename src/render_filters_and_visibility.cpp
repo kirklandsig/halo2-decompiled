@@ -559,23 +559,22 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 	return index;
 }
 
-// Links the slot at index to the one at value, whose visible fraction then multiplies its own; NONE clears
-// the link.
+// Links slot_index to linked_index, whose visible fraction then multiplies its own. NONE clears the link.
 // @retail 0x20b40
-void visibility_slot_set_link(long value, long index)
+void visibility_slot_set_link(long linked_index, long slot_index)
 {
 	if (g_visibility_test_storage.active && g_visibility_test_storage.player_index != NONE)
 	{
 		long count = g_visibility_test_storage.visibility.count;
 
-		if (PIN(index, 0, count - 1) == index)
+		if (PIN(slot_index, 0, count - 1) == slot_index)
 		{
-			if (PIN(value, 0, count - 1) == value || value == NONE)
+			if (PIN(linked_index, 0, count - 1) == linked_index || linked_index == NONE)
 			{
-				s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[index];
+				s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[slot_index];
 
-				if (value != NONE)
-					slot->linked_slot_index = value;
+				if (linked_index != NONE)
+					slot->linked_slot_index = linked_index;
 				else
 					slot->linked_slot_index = NONE;
 			}
@@ -583,11 +582,11 @@ void visibility_slot_set_link(long value, long index)
 	}
 }
 
-// Returns visibility from 0 to 1, or 1 for an unused or invalid slot. Unless skip is set, multiply
+// Returns visibility from 0 to 1, or 1 for an unused or invalid slot. Unless skip_link is set, multiply
 // by the linked slot's fraction if it is valid, in use, belongs to the same player and has no link
 // of its own.
 // @retail 0x20d80
-real visibility_slot_get_fraction(s_visibility_slot *slot, bool skip)
+real visibility_slot_get_fraction(s_visibility_slot *slot, bool skip_link)
 {
 	real result = 1.0f;
 
@@ -595,7 +594,7 @@ real visibility_slot_get_fraction(s_visibility_slot *slot, bool skip)
 	{
 		result = PIN(slot->visible_fraction * g_visibility_slot_byte_scale, 0.0f, 1.0f);
 
-		if (!skip && slot->linked_slot_index != k_no_visibility_slot)
+		if (!skip_link && slot->linked_slot_index != k_no_visibility_slot)
 		{
 			if (PIN(slot->linked_slot_index, 0, g_visibility_test_storage.visibility.count - 1) == slot->linked_slot_index)
 			{
@@ -781,15 +780,15 @@ bool render_view_is_full_screen(void)
 	return result;
 }
 
-/* Blends two sets of size * size lighting coefficients; t runs from 0, the first set, to 1, the second.
+/* Blends two sets of order * order lighting coefficients. The fraction runs from 0, the first set, to 1, the second.
    Inline to match the original's code. */
 // @retail 0x22750
-inline void spherical_harmonics_interpolate(const real *first, const real *second, long size, real t, real *out)
+inline void spherical_harmonics_interpolate(const real *first, const real *second, long order, real fraction, real *out)
 {
-	long count = size * size;
+	long count = order * order;
 
 	for (long i = 0; i < count; i++)
-		out[i] = (second[i] - first[i]) * t + first[i];
+		out[i] = (second[i] - first[i]) * fraction + first[i];
 }
 
 /* Returns how far c lies along the line from a, which gives 0, to b, which gives 1. The result is not limited
@@ -1319,7 +1318,7 @@ extern "C" void _ReadWriteBarrier(void);
 // With a slot, keep drawing until the set read this frame has a test bit and the valid slot's
 // stored visible fraction is zero.
 // @retail 0x3c270
-bool __stdcall water_test_visibility(dword water_plane_address)
+bool __stdcall water_test_visibility(dword water_state)
 {
 	s_slot_key key;
 	memset(&key, 0, sizeof(key));
@@ -1329,7 +1328,7 @@ bool __stdcall water_test_visibility(dword water_plane_address)
 	key.kind = _visibility_slot_water;
 	key.owner_index = 0;
 	key.flare_index = 0;
-	long index = visibility_slot_find_or_add(&key, &water_plane_address, sizeof(water_plane_address));
+	long index = visibility_slot_find_or_add(&key, &water_state, sizeof(water_state));
 	if (index != NONE)
 	{
 		bool valid = false;
@@ -1561,7 +1560,8 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 			sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
 			configure_filter_copy();
 			screen_quad_draw_textures(_render_target_half_size_first, _blend_mode_off, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
-			long filtered = render_filter_blur(_render_target_half_size_first, near_passes, 1.0f, 0.0f, _render_target_half_size_second, NONE, NONE, 1, 0, 0.0f, 0.0f);
+			long filtered = render_filter_blur(_render_target_half_size_first, near_passes, 1.0f, 0.0f,
+				_render_target_half_size_second, NONE, NONE, 1, 0, 0.0f, 0.0f);
 			real amount = PIN(pow(near_passes > 1.0f ? 1.0f : near_passes, 0.33f), 0.0f, 1.0f);
 			texture_stage_bind_render_target(0, (short)filtered);
 			texture_stage_set_sampling_mode(0, _texture_sampling_clamp_one_level);
@@ -1587,7 +1587,8 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 			texture_stage_set_sampling_mode(0, _texture_sampling_clamp_one_level);
 			configure_filter_copy();
 			screen_quad_draw_textures(_render_target_half_size_first, _blend_mode_off, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
-			long filtered = render_filter_blur(_render_target_half_size_first, far_passes, 1.0f, 0.0f, _render_target_half_size_second, NONE, NONE, 1, 0, 0.0f, 0.0f);
+			long filtered = render_filter_blur(_render_target_half_size_first, far_passes, 1.0f, 0.0f,
+				_render_target_half_size_second, NONE, NONE, 1, 0, 0.0f, 0.0f);
 			real amount = PIN(pow(far_passes > 1.0f ? 1.0f : far_passes, 0.33f), 0.0f, 1.0f);
 			texture_stage_bind_render_target(0, (short)filtered);
 			texture_stage_set_sampling_mode(0, _texture_sampling_clamp_one_level);

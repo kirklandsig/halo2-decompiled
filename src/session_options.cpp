@@ -315,9 +315,9 @@ void __stdcall session_options_add_local_players(long count, s_game_options *opt
 		// The three fill bytes keep even slot zero distinct from an empty ID.
 		memset(&options->players[i].id, 0, sizeof(options->players[i].id));
 		options->players[i].id.index = (byte)i;
-		options->players[i].id.unknown1 = k_local_player_id_fill;
-		options->players[i].id.unknown2 = k_local_player_id_fill;
-		options->players[i].id.unknown3 = k_local_player_id_fill;
+		options->players[i].id.local_id_fill_1 = k_local_player_id_fill;
+		options->players[i].id.local_id_fill_2 = k_local_player_id_fill;
+		options->players[i].id.local_id_fill_3 = k_local_player_id_fill;
 		wcsncpy(options->players[i].name, L"", k_session_player_name_length - 1);
 		options->players[i].name[k_session_player_name_length - 1] = 0;
 		memset(options->players[i].appearance, 0, sizeof(options->players[i].appearance));

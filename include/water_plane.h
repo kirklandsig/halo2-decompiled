@@ -1,3 +1,5 @@
+/* The renderer places a sheet of water under the camera and turns the ripples with the view. */
+
 #ifndef WATER_PLANE_H
 #define WATER_PLANE_H
 
@@ -6,31 +8,39 @@
 #include "geometry_cache.h"
 #include "real_math_types.h"
 
+enum
+{
+	k_water_color_components = 3,
+	k_water_ripple_count = 3,
+	k_water_wave_parameter_count = 4
+};
+
 struct s_draw_geometry;
 
+/* The level's first water plane supplies the mesh, shader and depth fade. Angles are in radians. */
 struct s_water_plane_view
 {
-    byte unknown00[4];
-    long material_tag;
-    byte unknown08[4];
-    s_draw_geometry *geometry;
-    s_geometry_block_info block;
-    real color[3];
-    byte unknown40[0x58 - 0x40];
-    color3f fog_color;
-    real direction_w;
-    real ripple_strength[3];
-    real azimuth;
-    real polar_angle;
-    real mesh_angle;
-    real width_scale;
-    real height;
-    real far_distance;
-    real ripple_angle;
-    real wave_parameters[4];
-    real fade_start;
-    real fade_end;
-    real height_offset_scale;
+	byte unknown00[4];
+	long material_tag;  /* NONE skips the draw */
+	byte unknown08[4];
+	s_draw_geometry *geometry;
+	s_geometry_block_info block;
+	real color[k_water_color_components];
+	byte unknown40[0x58 - 0x40];
+	color3f fog_color;
+	real direction_w;  /* fourth component sent with the direction from azimuth and polar_angle */
+	real ripple_strength[k_water_ripple_count];  /* one per bump map stage */
+	real azimuth;
+	real polar_angle;
+	real mesh_angle;  /* zero disables the water plane */
+	real width_scale;
+	real height;  /* world z of the surface */
+	real far_distance;  /* world distance used to map the fade interval to depth values */
+	real ripple_angle;  /* offset from the camera heading */
+	real wave_parameters[k_water_wave_parameter_count];
+	real fade_start;
+	real fade_end;
+	real height_offset_scale;  /* lower the mesh by this fraction of the camera distance from the surface */
 };
 CHECK_SIZE(s_water_plane_view, 0xac);
 CHECK_OFFSET(s_water_plane_view, material_tag, 0x4);

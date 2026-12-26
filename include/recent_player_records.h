@@ -1,5 +1,5 @@
-/* The players that the cache of recently met players remembers, and the statistics by which the online service keeps
-   them (recent_players_cache.cpp). */
+/* The recent players list keeps names, appearances and levels on disk. The online service
+   exchanges the same details as a name and three numbers. */
 
 #ifndef RECENT_PLAYER_RECORDS_H
 #define RECENT_PLAYER_RECORDS_H
@@ -18,12 +18,41 @@ enum
 	k_offline_account_mark = 0xfefe
 };
 
-/* An online account: its id, then its flags, of which the low two bits are the number of a guest. */
-struct s_cached_player_identity
+/* s_player_configuration_cache_entry::flags */
+enum e_recent_player_flags
 {
-	dword values[3];
+	k_recent_player_changed_flag = 1 << 0, /* a local player whose changes must be written to the statistics */
+	k_recent_player_due_flag = 1 << 1,     /* to be read from the statistics */
+	k_recent_player_local_flag = 1 << 2,
+	k_recent_player_unknown_flag = 1 << 3, /* only the identifier is known */
+	k_recent_player_met_flag = 1 << 4
 };
 
+/* s_cache_property::type, the online service's numbers for the types of a value (XONLINE_STAT_LONG is 1) */
+enum e_cache_property_type
+{
+	_cache_property_none = 0,
+	_cache_property_number = 1,
+	_cache_property_text = 4
+};
+
+/* One statistics board holds the player's name and the three numbers starting at s_recent_player::colors. */
+enum
+{
+	k_recent_player_statistics_board = 0x61,
+	k_recent_player_name_statistic = -3,
+	k_recent_player_first_number_statistic = 2,
+	k_recent_player_number_count = 3,
+	k_recent_player_statistic_count = 1 + k_recent_player_number_count
+};
+
+/* The online account ID precedes its flags. The low two flag bits give the guest number. */
+struct s_cached_player_identity
+{
+	dword values[sizeof(XUID) / sizeof(dword)];
+};
+
+/* The cache copies these details from session properties or a complete statistics reply. */
 struct s_recent_player
 {
 	union
@@ -31,7 +60,7 @@ struct s_recent_player
 		s_cached_player_identity identity;
 		struct
 		{
-			dword xuid[2];
+			dword xuid[sizeof(unsigned __int64) / sizeof(dword)];
 			dword xuid_flags;
 		};
 	};
@@ -43,7 +72,11 @@ struct s_recent_player
 	byte emblem_background;
 	byte emblem_flags;
 	byte unknown54[2];
-	union { signed char highest_level; byte highest_level_byte; }; /* -1 when unknown */
+	union
+	{
+		signed char highest_level; /* NONE when unknown. */
+		byte highest_level_byte;
+	};
 	byte unknown57;
 };
 CHECK_SIZE(s_recent_player, 0x58);
@@ -51,18 +84,8 @@ CHECK_OFFSET(s_recent_player, name, 0xc);
 CHECK_OFFSET(s_recent_player, colors, 0x4c);
 CHECK_OFFSET(s_recent_player, highest_level, 0x56);
 
-/* s_player_configuration_cache_entry::flags */
-enum e_recent_player_flags
-{
-	k_recent_player_changed_flag = 1 << 0, /* a local player whose changes must be written to the statistics */
-	k_recent_player_due_flag = 1 << 1,     /* to be read from the statistics */
-	k_recent_player_local_flag = 1 << 2,
-	k_recent_player_unknown_flag = 1 << 3, /* only the identifier is known */
-	k_recent_player_met_flag = 1 << 4
-};
-
-/* An entry of the cache. Two chains run through the entries, one in the order in which the players were met and one in
-   the order in which their entries were used, the newest first; -1 ends a chain. */
+/* The cache links each entry by last meeting and by last use. Both chains run newest first.
+   A previous link leads to a newer entry, a next link to an older one. NONE ends either chain. */
 struct s_player_configuration_cache_entry
 {
 	s_recent_player player;
@@ -75,28 +98,6 @@ struct s_player_configuration_cache_entry
 };
 CHECK_SIZE(s_player_configuration_cache_entry, 0x68);
 CHECK_OFFSET(s_player_configuration_cache_entry, flags, 0x60);
-
-/* The entries of g_recent_players_file, sorted by the players' identifiers */
-#define RECENT_PLAYER_ENTRIES (*(s_player_configuration_cache_entry (*)[k_recent_player_limit])g_recent_players_file.entries)
-
-/* s_cache_property::type, the online service's numbers for the types of a value (XONLINE_STAT_LONG is 1) */
-enum e_cache_property_type
-{
-	_cache_property_none = 0,
-	_cache_property_number = 1,
-	_cache_property_text = 4
-};
-
-/* The statistics that the service keeps of a player, all on one board: the name and the three numbers that lie in
-   s_recent_player from colors on. */
-enum
-{
-	k_recent_player_statistics_board = 0x61,
-	k_recent_player_name_statistic = -3,
-	k_recent_player_first_number_statistic = 2,
-	k_recent_player_number_count = 3,
-	k_recent_player_statistic_count = 1 + k_recent_player_number_count
-};
 
 /* A statistic to read or write (XONLINE_STAT) */
 struct s_cache_property
@@ -112,11 +113,19 @@ CHECK_SIZE(s_cache_property, 0x10);
 /* The statistics of a player or a team on one board (XONLINE_STAT_SPEC) */
 struct s_cache_property_record
 {
-	union { byte identity[12]; XUID xuid; };
+	union
+	{
+		byte identity[sizeof(s_cached_player_identity)];
+		XUID xuid;
+	};
 	long board; /* k_recent_player_statistics_board, or for the ratings the identifier of the hopper */
 	dword count;
 	s_cache_property *properties;
 };
 CHECK_SIZE(s_cache_property_record, 0x18);
+
+/* Entries in account order, with the most recent at the head of each linked list. */
+#define RECENT_PLAYER_ENTRIES \
+	(*(s_player_configuration_cache_entry (*)[k_recent_player_limit])g_recent_players_file.entries)
 
 #endif

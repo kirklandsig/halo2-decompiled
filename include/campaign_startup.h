@@ -6,7 +6,9 @@
 
 struct s_game_options;
 
-/* In the campaign, records a non-NONE map in preferences and indexed profiles. */
+/* In the campaign, notes the level in the preferences and in the players' profiles. Then, unless the game is
+   cooperative, loads the saved campaign if the player asked to resume it: that of the only player's profile,
+   or one without a profile. */
 void __stdcall campaign_on_map_started(s_game_options const *options);
 
 #endif

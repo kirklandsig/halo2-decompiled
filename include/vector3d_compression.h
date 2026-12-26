@@ -1,4 +1,5 @@
-/* Packs a unit vector into 32 bits and unpacks it again. */
+/* Sound sources and projectiles pack a direction into 32 bits.
+   From low to high, i and j take 11 bits each and k takes 10. */
 
 #ifndef VECTOR3D_COMPRESSION_H
 #define VECTOR3D_COMPRESSION_H
@@ -10,7 +11,7 @@ union vector3f;
 /* Packs the vector. Components outside -1..1 are clamped first. */
 dword __fastcall vector3d_compress(vector3f const *vector);
 
-/* Unpacks a vector and makes it unit length again, because the rounding changes its length. */
+/* Unpacks the direction into vector, restores unit length after rounding and returns vector. */
 vector3f *__fastcall vector3d_decompress(dword compressed, vector3f *vector);
 
 #endif

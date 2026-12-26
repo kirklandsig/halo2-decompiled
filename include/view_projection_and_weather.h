@@ -1,5 +1,5 @@
-/* The camera of a view: its field of view, its clip rectangle and its projection, and the place of each
-   view on a split screen. */
+/* Places split-screen views and projects the world onto each one. The camera also guides resource
+   requests, lens flares, drifting fog sheets and weather particles. */
 
 #ifndef VIEW_PROJECTION_AND_WEATHER_H
 #define VIEW_PROJECTION_AND_WEATHER_H
@@ -16,19 +16,23 @@ struct s_grid_pair;
 struct box2f;
 struct transform4x3f;
 
+/* Horizontal angle in radians for a camera without a placement. */
+extern real g_view_default_horizontal_fov;
+
 /* Adds the lens flares of the visible lights and of the sky to the view, if world effects are on. */
 void __fastcall lens_flares_submit_for_view(bool enabled);
 
-/* Returns true and writes left, right, bottom and top in clip space. */
+/* Writes left, right, bottom and top in clip space. A crop takes precedence over an offset.
+   Either one, or a main menu scene, enables the detail override. Always returns true. */
 bool __fastcall render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *clip_bounds);
 
-/* Builds a camera from a placement, defaulting to the origin if none is supplied. cell_extent gives the
-   cells covered within grid_size. */
+/* Builds a camera from a placement, defaulting to the origin if none is supplied. With both grid arguments,
+   adjusts the vertical field of view and its scale for a wide or tall span of cells. */
 void __fastcall view_camera_from_placement(
 	s_view_camera_fields *view, s_camera_placement const *source, s_view_grid_size const *cell_extent,
 	s_view_grid_size const *grid_size);
 
-/* Rounds a real up to a whole number, from its bits. */
+/* Rounds sizes below 2^24 up to a whole number. */
 long __fastcall real_ceiled_to_long(real value);
 
 double __cdecl real_absolute_value(real value);
@@ -42,31 +46,36 @@ real __fastcall normalize2d(point2f *vector);
 /* Returns one if two points are no farther apart than a radius, else zero. */
 long __fastcall points_are_within_distance(point3f const *first_point, point3f const *second_point, real radius);
 
-/* Finds the smallest grid of columns (x) and rows (y) that holds a number of views. */
+/* Writes the grid width and height in cells. For two views, the standard layout stacks them.
+   Other layouts put them side by side. */
 void __fastcall split_screen_choose_grid(long view_count, long layout, s_grid_pair *grid);
 
-/* Finds the grid cell of a view and the number of cells it covers. */
+/* Writes the starting cell and extent for a zero-based view index. With three players, view zero
+   spans two columns in the standard layout or two rows in the other layouts. */
 void __fastcall split_screen_place_view(
 	long view_index, s_grid_pair const *dimensions, s_grid_pair *extent, long view_count, long layout,
 	s_grid_pair *cell);
 
-/* Builds the view transform, its inverse, the frustum edges and the projection matrix of a camera. */
+/* Writes the camera transform, its inverse, frustum edges and projection into s_projection_storage.
+   NULL clip uses the full rectangle. A zero near distance selects the camera's own clipping plane. */
 void __fastcall view_compute_projection_matrices(
 	s_view_camera_fields const *view, box2f const *clip, byte *projection_buffer);
 
-/* Requests resources for clusters visible from the given camera. */
+/* Requests resources for clusters in an expanded view from the given camera transform.
+   Temporarily releases the physics scratch pool if it shares the visibility buffer. */
 void __fastcall camera_request_visible_resources(transform4x3f const *matrix);
 
-/* Moves four fog sheets and sets their animation, weights and texture coordinates for full screen passes. */
+/* Animates four fog sheets for the previous view and updates wind for the current view.
+   Skips a fog tag of zero or NONE. */
 void __fastcall layered_fog_update(void);
 
-/* Moves particles in a box ahead of the camera and wraps them at its edges. */
+/* Moves this player's particles in a box ahead of the camera. A positive distance from a portal
+   fades nearby points over the weather definition's fade distance. Always returns true, even if
+   only elapsed time advances because the geometry is unavailable. */
 bool __stdcall weather_particles_update(byte *state, byte const *definition, real portal_distance);
 
-/* Draws the weather particles of the current view as points with a bitmap or, for type 2, as lines. A line
-   runs from a place back along the particle's path to the particle, with an opacity for each end. */
+/* Draws particles of positive age as textured points or, for type 2, as lines with opacity at each end.
+   Returns the shader setup result or true if the geometry is unavailable and nothing is drawn. */
 bool __stdcall weather_particles_render(void *state_address);
-
-extern real g_view_default_horizontal_fov;
 
 #endif

@@ -37,9 +37,9 @@ static inline long network_session_time_since(long time)
    reservations first. The client mode determines whether to hold the remaining requests,
    refuse them all or admit the highest-scoring party and score the queue again. */
 // @retail 0x6d4c0
-void __stdcall session_client_update_requests(void *object)
+void __stdcall session_client_update_requests(void *session_client)
 {
-	c_session_client *client = (c_session_client *)object;
+	c_session_client *client = (c_session_client *)session_client;
 	s_session_summary *summary = (s_session_summary *)session_get_roster_summary(client->session);
 	if (!client->session->is_session_host())
 	{

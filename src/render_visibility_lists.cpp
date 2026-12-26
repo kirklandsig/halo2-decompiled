@@ -713,22 +713,25 @@ PRIVATE __forceinline void mark_visible_part(s_draw_geometry *geometry, long ind
 
 // Marks all subparts of each visible part. Only the first list can specify inclusive ranges.
 // @retail 0x45a80
-void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility_list const *first, s_geometry_visibility_list const *second)
+void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility_list const *enclosed_ranges,
+	s_geometry_visibility_list const *leaf_indices)
 {
 	short const *index_reference = &index;
 	s_draw_geometry *geometry = visible_entry_geometry(*index_reference);
 	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*index_reference];
 	dword *mask = VISIBLE_ENTRY_SUBPARTS(entry);
-	if (first->count > 0 || second->count > 0)
+	if (enclosed_ranges->count > 0 || leaf_indices->count > 0)
 		entry->render_flags |= VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit);
-	for (long i = 0; i < first->count; ++i)
+	for (long i = 0; i < enclosed_ranges->count; ++i)
 	{
 		if (!ranges)
-			mark_visible_part(geometry, (word)first->indices[i], mask);
+			mark_visible_part(geometry, (word)enclosed_ranges->indices[i], mask);
 		else
 		{
-			word end = geometry->tree_indices[(short)first->indices[i + 1] + geometry->part_count + 2 * geometry->subpart_count];
-			for (long j = geometry->tree_indices[(short)first->indices[i] + geometry->part_count + 2 * geometry->subpart_count]; j <= end; ++j)
+			word end = geometry->tree_indices[(short)enclosed_ranges->indices[i + 1]
+				+ geometry->part_count + 2 * geometry->subpart_count];
+			for (long j = geometry->tree_indices[(short)enclosed_ranges->indices[i]
+				+ geometry->part_count + 2 * geometry->subpart_count]; j <= end; ++j)
 			{
 				long part = geometry->tree_indices[(short)j + 2 * geometry->subpart_count];
 				mark_visible_part(geometry, part, mask);
@@ -736,8 +739,8 @@ void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility
 			++i;
 		}
 	}
-	for (long i = 0; i < second->count; ++i)
-		mark_visible_part(geometry, second->indices[i], mask);
+	for (long i = 0; i < leaf_indices->count; ++i)
+		mark_visible_part(geometry, leaf_indices->indices[i], mask);
 }
 
 struct s_planar_camera_source

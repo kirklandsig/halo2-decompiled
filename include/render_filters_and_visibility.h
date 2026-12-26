@@ -1,33 +1,11 @@
-/* Shader state, render filters and visibility tests. */
+/* Shader passes set the device state for drawing a view. Visibility tests measure how much
+   of the water and lens flares to show. Screen filters add blur, glow and fades. */
 
 #ifndef RENDER_FILTERS_AND_VISIBILITY_H
 #define RENDER_FILTERS_AND_VISIBILITY_H
 
 #include "base_definitions.h"
 #include <xtl.h>
-
-struct s_render_reset_state;
-struct s_slot_key;
-struct s_visibility_slot;
-struct s_light_sample_source;
-union vector3f;
-union point3f;
-struct color4f;
-struct s_screen_point;
-struct hash_table;
-
-/* Binds the textures of the stages in texture_stage_mask. A stage binds again only for a finer level. */
-void __stdcall shader_state_bind_textures(s_render_reset_state *state);
-
-/* Writes a range of the render states of a shader pass to the device. */
-void __stdcall shader_state_apply_render_states(s_render_reset_state const *source, word const *range);
-
-/* Puts back the render states that the current shader pass changed and forgets the pass and its textures. */
-void __fastcall shader_state_reset(s_render_reset_state *state);
-
-/* Fills the textures of the shader state from the bitmaps of the material: tag, frame and detail bias. A
-   material without a bitmap gets the default one of the render globals. */
-void __fastcall shader_state_load_bitmaps(s_render_reset_state *state, word const *range);
 
 enum e_render_stencil_mode
 {
@@ -40,10 +18,6 @@ enum e_render_stencil_mode
 	_stencil_mode_bits_0_and_1_clear = 6,
 };
 
-/* Sets the stencil states of a mode and remembers the mode. The first modes write a value where something is
-   drawn, the others draw only where some bits have a value. */
-void __fastcall render_state_set_stencil_mode(short mode);
-
 /* Stippling leaves out pixels by a pattern (opacity_mask_for_value) to stand for opacity. */
 enum e_render_stipple_mode
 {
@@ -52,41 +26,62 @@ enum e_render_stipple_mode
 	_stipple_mode_sample_alpha = 2,
 };
 
-/* Sets the states of a stipple mode. Each but _stipple_mode_off turns on just one of the two states. */
-void __fastcall render_state_set_stipple_mode(short mode);
+struct s_render_reset_state;
+struct s_slot_key;
+struct s_visibility_slot;
+struct s_light_sample_source;
+union vector3f;
+union point3f;
+struct color4f;
+struct s_screen_point;
+struct hash_table;
 
-/* Allocates the values with which scripts override the bloom of a cutscene, in the saved game state. -1
-   means that a value is not set. */
-void __fastcall bloom_overrides_allocate(void);
+extern hash_table *g_transparent_plane_table;
+extern real g_visibility_slot_byte_scale; /* Converts a stored byte to a visible fraction. */
+extern bool g_light_samples_animated;
+extern real g_stipple_opacity; /* Fraction of pixels to draw, from 0 to 1. */
+extern long g_immediate_primitive_type;
+extern bool g_immediate_draw_active;
 
-/* Marks all visibility slots as not asked for in the new frame. A slot that nobody asks for again is
-   released by visibility_slots_read_results. The unused frame modes may draw the same frame once more
-   and read no results. */
-void __fastcall visibility_slots_begin_frame(void);
+/* Shader passes and device state */
 
-/* Returns the present value, 0 to 1, of one of the 32 timed effect values. It moves in a straight line
-   from the start to the end value; with equal start and end times it stays at the start value. */
-real __fastcall timed_effect_get_value(long index);
+/* Copies each material bitmap's tag, frame and detail bias into the shader state.
+   A missing bitmap selects the default from the render globals. */
+void __fastcall shader_state_load_bitmaps(s_render_reset_state *state, word const *range);
 
-/* Names the player whose slots this view uses, or releases all slots when the tests are off or the view is
-   drawn in depth layers. */
-void __fastcall visibility_slots_begin_view(long player);
+/* Binds stages selected by texture_stage_mask. Animation wraps at the bitmap count.
+   A bound stage changes only for a finer detail level (0 is finest, 2 coarsest). */
+void __stdcall shader_state_bind_textures(s_render_reset_state *state);
 
-/* Reads the player's test set from two frames ago. */
-void __fastcall visibility_slots_read_results(void);
+/* Writes one sampler entry per stage in the packed range, starting with stage zero. */
+void __fastcall shader_state_apply_samplers(s_render_reset_state const *state, word const *range);
 
-/* Returns the matching slot index or allocates one of 511 slots. */
-long __fastcall visibility_slot_find_or_add(s_slot_key *key, const void *data, long size);
+/* Writes the pass states selected by the packed starting index and count in *range. */
+void __stdcall shader_state_apply_render_states(s_render_reset_state const *source, word const *range);
 
-/* Links the slot at index to the one at value, whose visible fraction then multiplies its own; NONE clears
-   the link. */
-void __fastcall visibility_slot_set_link(long value, long index);
+/* Puts the pixel program of a pass together from the combiner blocks that its switches select, and notes in
+   remapping the stage at which each part starts. */
+void __fastcall shader_state_build_combiners(s_render_reset_state *state);
 
-/* Returns visibility from 0 to 1, or 1 for an unused or invalid slot. */
-real __fastcall visibility_slot_get_fraction(s_visibility_slot *slot, bool skip);
+/* Puts back the render states that the current shader pass changed and forgets the pass and its textures. */
+void __fastcall shader_state_reset(s_render_reset_state *state);
 
 /* Sets a render state on the device and keeps its value in the table of current states. */
 void __fastcall device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
+
+/* Applies and remembers the stencil mode. Modes 1 and 2 write a value, modes 3 to 6 test bits. */
+void __fastcall render_state_set_stencil_mode(short mode);
+
+/* Sets the states of a stipple mode. Each but _stipple_mode_off turns on just one of the two states. */
+void __fastcall render_state_set_stipple_mode(short mode);
+
+/* Restores stipple, palette and shadow settings for the pass and clears the active mode. */
+void __fastcall render_mode_end(void);
+
+/* Level geometry and lighting */
+
+/* Loads lightmap palettes and transparent planes and resets the weather for a new structure bsp. */
+void render_bsp_begin(void);
 
 /* Empties the table of transparent planes when a structure bsp is let go. */
 void render_bsp_end(void);
@@ -97,58 +92,91 @@ bool __fastcall lightmap_matches_structure(void);
 /* Tests for a full 640 by 480 viewport with at most one player view. */
 bool __fastcall render_view_is_full_screen(void);
 
+/* Blends order squared coefficients. A fraction of 0 selects first and 1 selects second. */
 void __fastcall spherical_harmonics_interpolate(
-	const real *first, const real *second, long size, real t, real *out);
+	const real *first, const real *second, long order, real fraction, real *out);
 
-/* Blends the nearest light sample with the nearest on the opposite side of the point, using the point's
-   projection onto their line. */
+/* Blends the nearest sample and the nearest on the opposite side using the projected position.
+   With no opposite sample, copies the first. Each sampled color has order squared coefficients.
+   Animated lighting copies the global coefficients. It and the no-sample fallback leave direction alone. */
 void __stdcall light_samples_evaluate_at_point(
 	s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
 	vector3f *direction, point3f const *position);
 
-void __fastcall render_mode_end(void);
+/* Visibility of water and lens flares */
 
-/* Ends the open primitive and leaves the immediate drawing mode. */
-void __fastcall immediate_draw_finish(void);
+/* Marks all visibility slots as not asked for in the new frame. A slot that nobody asks for again is
+   released by visibility_slots_read_results. The unused frame modes may draw the same frame once more
+   and read no results. */
+void __fastcall visibility_slots_begin_frame(void);
 
-/* Writes the sampler states of each texture stage of a shader pass to the device. The range has one entry
-   for each stage. */
-void __fastcall shader_state_apply_samplers(s_render_reset_state const *state, word const *range);
+/* Selects the player for this view. Disabled tests or a depth layer release the slots.
+   Passing NONE leaves the slots and player selection alone. */
+void __fastcall visibility_slots_begin_view(long player);
 
-/* Sets the pixel shader for weather particles: textured points, or plain lines when alternate is set. The
-   result is always true. */
-bool __fastcall weather_particles_set_shader(bool alternate);
+/* Reads tests from two frames ago at most once per player per frame. Water takes the measured
+   fraction directly. Flares fade toward it. Releases slots the player no longer requests. */
+void __fastcall visibility_slots_read_results(void);
+
+/* Reuses a matching slot or claims one of 511. The first request each frame copies size bytes
+   of callback data (at most 24). Returns NONE for a full table without a match, disabled tests,
+   no current player, a scaled frame or a depth layer. */
+long __fastcall visibility_slot_find_or_add(s_slot_key *key, const void *data, long size);
+
+/* Multiplies this slot's visibility by the linked slot's fraction when read. NONE clears the link.
+   Ignores invalid indices and requests outside an active player view. */
+void __fastcall visibility_slot_set_link(long linked_index, long slot_index);
+
+/* Returns a fraction in [0, 1], or 1 for an invalid or unused slot. Unless skip_link is set,
+   includes a valid, used slot of the same player if that slot has no further link. */
+real __fastcall visibility_slot_get_fraction(s_visibility_slot *slot, bool skip_link);
+
+/* Requests a test for this view's water and passes the water state address to the draw callback.
+   Returns false without a slot or when a completed test shows no visible pixels. */
+bool __stdcall water_test_visibility(dword water_state);
+
+/* Immediate drawing and weather */
 
 /* Draws a line strip of one color through a list of screen points. The device takes the color with red and
    blue exchanged. */
 void __fastcall immediate_draw_line_strip(color4f const *color, s_screen_point const *points, short count);
 
-/* Puts the pixel program of a pass together from the combiner blocks that its switches select, and notes in
-   remapping the stage at which each part starts. */
-void __fastcall shader_state_build_combiners(s_render_reset_state *state);
+/* Ends the open primitive and leaves the immediate drawing mode. */
+void __fastcall immediate_draw_finish(void);
 
-/* Sets the states and the pixel shader that turn the view into gray levels to measure its brightness: 0.30
-   of the red, 0.59 of the green and 0.11 of the blue. */
+/* Selects the pixel shader for textured weather points or, with alternate set, plain lines.
+   Always returns true. */
+bool __fastcall weather_particles_set_shader(bool alternate);
+
+/* Timed effects and screen filters */
+
+/* Interpolates one of 32 values and clamps it to [0, 1]. Equal times give the start value.
+   Returns zero for an invalid index or missing effect state. */
+real __fastcall timed_effect_get_value(long index);
+
+/* Allocates the values with which scripts override the bloom of a cutscene, in the saved game state. -1
+   means that a value is not set. */
+void __fastcall bloom_overrides_allocate(void);
+
+/* Sets up a brightness measurement using 30 percent red, 59 percent green and 11 percent blue.
+   Ignores context and returns true. */
 bool __stdcall luminance_filter_set_states(void *context);
 
-/* Passes value to the water draw callback for a new test. */
-bool __stdcall water_test_visibility(dword value);
-
-/* Loads lightmap palettes and transparent planes and resets the weather for a new structure bsp. */
-void render_bsp_begin(void);
-
-/* Draws the saved copy of the screen over the view. Its opacity is strength, 0 to 1, raised to
-   exponent. */
+/* Draws the saved screen with opacity equal to strength capped at 1 raised to a nonnegative exponent.
+   Nonpositive strength skips the draw. */
 void __stdcall render_filter_fade_saved_frame(real strength, real exponent);
 
-/* Blurs a target in passes along lines from its center, doubling the distance each time. */
+/* Doubles the sampling radius each pass. Different low and high values vary the weights with
+   distance from the center. Draws to target and alternate in turn (NONE reuses source).
+   Copies the result (source for zero passes) to output unless NONE. Returns the target holding the result. */
 long __fastcall render_filter_radial_blur(
 	long count, long source, real radius, real low, real high, long target, long alternate, long output,
 	bool configure, bool full_surface, real scale);
 
-/* Blurs a target in passes of four samples, spread by distortion and 1 + falloff times wider in each
-   further pass. passes can have a fraction, which narrows the last pass. The targets work as in
-   render_filter_radial_blur. */
+/* Takes four samples per pass. Distortion grows by a factor of 1 + falloff. A fractional last
+   pass narrows the spread. Targets and return value follow render_filter_radial_blur.
+   For both blurs full_surface selects the entire target. Configure sets the shader's brightness
+   weight from scale and its alpha boost from offset (zero for radial blur), each clamped to [0, 1]. */
 long __fastcall render_filter_blur(
 	long source, real passes, real distortion, real falloff, long target, long alternate, long output,
 	long configure, long full_surface, real scale, real offset);
@@ -156,17 +184,15 @@ long __fastcall render_filter_blur(
 /* Blurs the shadow of an object with two passes to give it soft edges. */
 void __fastcall shadow_map_blur(void);
 
-/* first and second are the blur pass counts of the near layer and of the far layer. */
-void __stdcall render_filter_depth_of_field(real first, real second, real depth);
+/* Uses depth to separate the near and far layers. Pass counts between 0 and 1 mix the sharp and
+   blurred images. Does nothing if neither count is positive. */
+void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, real depth);
 
+/* Blurs brightness above the threshold and adds the glow back at the given strength (0 to 1).
+   Blend reduces glow over bright colors. Discarding the destination leaves just the glow.
+   Cutscene settings can override the arguments. */
 void __stdcall render_filter_bloom(
-	real passes, real brightness_threshold, real strength, real falloff, real scale, bool blend, bool discard_destination);
-
-extern hash_table *g_transparent_plane_table;
-extern real g_visibility_slot_byte_scale;
-extern bool g_light_samples_animated;
-extern real g_stipple_opacity;
-extern long g_immediate_primitive_type;
-extern bool g_immediate_draw_active;
+	real passes, real brightness_threshold, real strength, real falloff, real scale,
+	bool blend, bool discard_destination);
 
 #endif

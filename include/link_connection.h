@@ -11,65 +11,32 @@
 #include "simulation_event_dispatch_and_controls.h"
 #include "layout_checks.h"
 
-/* Each route stores a connection ID. Removing a route moves the last entry into its place. */
-struct s_link_entry
-{
-	long id;
-	byte unknown04[0x1c];
-};
-
-struct s_link
-{
-	byte unknown00[4];
-	long sequence;
-	byte unknown08[0x18];
-	long entry_count;
-	s_link_entry entries[1];
-};
-
-class c_connection_client;
-
-/* The owner of a connection sets the size of each packet and hears of the traffic and of what became of each
-   packet. The session observer is the only one. */
-class c_connection_owner
-{
-public:
-	virtual void packet_sent(long connection_index, long size, bool wrote) {}
-	virtual void packet_arrived(long connection_index, long size) {}
-
-	/* The other machine has received a packet of this size. The delay is the round trip in milliseconds. */
-	virtual void packet_acknowledged(long connection_index, long size, long delay) {}
-
-	/* Late is a packet whose answer took much longer than the quickest one, and also a lost one. */
-	virtual void packet_retired(long connection_index, bool delivered, bool late) {}
-	virtual void unused_slot(long connection_index) {}
-
-	/* The connection asks whether to send now. Its clients may have ordinary or priority data, or ask for
-	   reliable delivery. False puts the packet off. */
-	virtual bool build_packet(long connection_index, bool ordinary, bool priority, bool reliable,
-		bool *send_reliable, bool *pad, long *capacity, long *extra_size, long maximum_extra, void *extra) { return false; }
-};
-
-/* Each handler's type selects the operations its client takes part in. A priority client
-   can request a priority packet even when the other clients have no data. */
-enum e_connection_client_flags
-{
-	_connection_client_packets_flag = 0x1,
-	_connection_client_unused_flag = 0x2,          /* the view of a machine has it, and nothing asks for it */
-	_connection_client_delivered_flag = 0x4,
-	_connection_client_lost_flag = 0x8,
-	_connection_client_can_close_flag = 0x10,
-	_connection_client_priority_flag = 0x20
-};
-
 enum
 {
+	k_maximum_link_connections = 15, /* one to each other machine in a full session */
+	k_connection_handler_capacity = 3, /* two streams and the connection's own client */
+	k_connection_callback_handler_capacity = 4,
 	k_packet_payload_buffer_bytes = 0x600,
 	k_packet_voice_buffer_bytes = 0x200
 };
 
-/* Nothing sets the first three. The machine at the other end sees the first two exchanged, and only one of
-   them may be set. The loopback flags tell the two ends of a connection within one machine apart. */
+/* The stream pools use the full record sizes checked in network_streams.h. */
+#define k_acknowledgement_stream_bytes 0x97c
+#define k_message_stream_bytes 0x2850
+
+/* The connection selects clients by these flags each time it polls for work or reports delivery. */
+enum e_connection_client_flags
+{
+	_connection_client_packets_flag = 0x1,
+	_connection_client_unused_flag = 0x2,     /* set by the view but never tested */
+	_connection_client_delivered_flag = 0x4, /* early delivery, while an earlier packet still waits */
+	_connection_client_lost_flag = 0x8,      /* both delivery and loss, in send order */
+	_connection_client_can_close_flag = 0x10,
+	_connection_client_priority_flag = 0x20  /* request a priority packet when this client has data */
+};
+
+/* A connection request swaps near and far at the receiving end. At most one may be set.
+   The two loopback flags distinguish the ends of a connection on the same machine. */
 enum e_link_connection_flags
 {
 	_link_connection_near_end_flag = 0x1,
@@ -95,17 +62,16 @@ enum e_link_connection_state
 	_link_connection_state_established
 };
 
-/* Why a connection closed. An established one tells the other machine. The session observer decides by the
-   reason whether it tries again. */
+/* The observer uses the close reason to decide whether to try the connection again. */
 enum e_link_connection_close_reason
 {
 	_link_connection_close_reason_none,
 	_link_connection_close_reason_link_closed,         /* the link gave up all its connections */
-	_link_connection_close_reason_no_route,            /* the link's table of routes is full */
+	_link_connection_close_reason_no_route,            /* the link could not install the route */
 	_link_connection_close_reason_disposed,
 	_link_connection_close_reason_connect_timeout,
 	_link_connection_close_reason_refused,
-	_link_connection_close_reason_replaced,            /* a new handshake began: no message goes out */
+	_link_connection_close_reason_replaced,            /* a new handshake replaces this one silently */
 	_link_connection_close_reason_establish_timeout,
 	_link_connection_close_reason_host_unreachable = 9,
 	_link_connection_close_reason_closed_by_peer,
@@ -122,7 +88,7 @@ enum e_link_connection_close_reason
 	k_link_connection_close_reason_count
 };
 
-/* Timer 5 restarts when the link receives voice data, even in a packet with no game payload. */
+/* The link restarts the voice timer even if the packet has no game data or the clients reject it. */
 enum e_link_connection_timer
 {
 	_link_connection_timer_packet_sent,
@@ -135,9 +101,59 @@ enum e_link_connection_timer
 	k_link_connection_timer_count
 };
 
+/* The connection sees the link's s_link_route as a connection index and the rest of the route.
+   Removing an entry copies the whole last route into its place. */
+struct s_link_entry
+{
+	long id;
+	byte route_data[0x1c]; /* local sequence, unreachable flag and address */
+};
+
+/* The start of c_packet_link in network_lifecycle.h. The connection assigns sequence numbers
+   here and uses entry_count to walk the routes starting at entries[0]. */
+struct s_link
+{
+	byte initialized_and_padding[sizeof(long)];
+	long sequence; /* next local handshake number, skipping NONE */
+	byte endpoint_data[0x18]; /* open flag, endpoints and out-of-band consumer */
+	long entry_count;
+	s_link_entry entries[1];
+};
+
+class c_connection_client;
+
+/* The session observer schedules packets and tracks delivery. All sizes here are in bytes. */
+class c_connection_owner
+{
+public:
+	/* Charge the estimated wire size. If a client deferred data on an active channel,
+	   the observer marks that channel as limited by its budget. */
+	virtual void packet_sent(long connection_index, long size, bool client_deferred_data) {}
+
+	/* Even a rejected in-band packet reaches the observer. */
+	virtual void packet_arrived(long connection_index, long size) {}
+
+	/* The other machine has received a packet of this size. The delay is the round trip in milliseconds. */
+	virtual void packet_acknowledged(long connection_index, long size, long delay) {}
+
+	/* Count losses and late replies in send order. A lost packet always counts as late. */
+	virtual void packet_retired(long connection_index, bool delivered, bool late) {}
+	virtual void unused_slot(long connection_index) {}
+
+	/* Given the clients' requests, return false to defer transmission. On success choose reliability
+	   and padding, write up to voice_capacity bytes of voice and report the voice size and space
+	   left for the stream. */
+	virtual bool build_packet(long connection_index, bool ordinary, bool priority, bool reliable,
+		bool *send_reliable, bool *pad, long *capacity, long *voice_size, long voice_capacity, void *voice_data)
+	{
+		return false;
+	}
+};
+
+/* One client registered by a connection or by the simulation view attached to it. */
 struct s_connection_handler
 {
-	dword type;
+	dword type; /* e_connection_client_flags */
 	c_connection_client *client;
 };
 
@@ -150,19 +166,20 @@ struct s_connection_callback
 	void *context;
 	void (__stdcall *function)(void *context);
 	long handler_count;
-	s_connection_handler handlers[4];
-	bool active;
-	/* When set, even clients without the packet flag take part in reading and writing. */
+	s_connection_handler handlers[k_connection_callback_handler_capacity];
+	bool active; /* The machine running the authoritative simulation sets this for the observer. */
+	/* The view sets is_established here, enabling even clients without the packet flag. */
 	bool include_all_clients;
 };
 
+/* The display and the connection timers keep the two halves of a 64-bit vertical blank count. */
 struct s_connection_counter
 {
 	long low;
 	long high;
 };
 
-/* Each timer records network time in milliseconds and the last frame's vertical blank count. */
+/* Each connection event records network time in milliseconds and the last scheduled frame boundary. */
 struct s_connection_timer
 {
 	long time;
@@ -170,15 +187,18 @@ struct s_connection_timer
 	s_connection_counter counter;
 };
 
-/* The packet link holds routes and the gateway sends out-of-band messages.
-   The local and remote sequence numbers identify this handshake at each end. */
+/* One slot in the link's connection pool. The observer can reuse it for another handshake
+   after the connection closes. */
 struct s_link_connection
 {
+	/* Start free, with no streams, sequence numbers or clients. */
 	s_link_connection();
+
 	s_link *packet_link;
 	void *out_of_band_gateway;
 	class c_session_message_dispatcher *handler;
 	s_connection_config const *config;
+	/* Each index is NONE until the connection acquires that stream. */
 	long acknowledgement_stream_index;
 	long message_stream_index;
 	/* The connection's own client sends one bit so the receiver can check whether both
@@ -188,77 +208,103 @@ struct s_link_connection
 	bool read_by_all_clients;
 	byte unknown1e[2];
 	long handler_count;
-	s_connection_handler handlers[3];
-	s_connection_callback *callback;
-	c_connection_owner *owner;
-	long id;
-	dword flags;
-	long local_sequence;
-	long remote_sequence;
-	long state;
-	long close_reason;
-	s_network_address_and_port previous_address;
+	s_connection_handler handlers[k_connection_handler_capacity];
+	s_connection_callback *callback; /* NULL until a simulation view attaches */
+	c_connection_owner *owner; /* NULL until the observer takes the connection */
+	long id; /* index in g_link_connections */
+
+	dword flags; /* e_link_connection_flags */
+	long local_sequence;  /* NONE until a handshake starts */
+	long remote_sequence; /* NONE until the peer supplies its number */
+	long state;           /* e_link_connection_state */
+	long close_reason;    /* e_link_connection_close_reason */
+	s_network_address_and_port previous_address; /* saved on close */
 	s_network_address_and_port address;
 	bool initiator;
 	byte unknown85[3];
+
+	/* Network times in milliseconds. Only the initiator schedules requests. */
 	long handshake_time;
 	long handshake_next_time;
-	long handshake_count;
-	long establish_time;
+	long handshake_count; /* Checked against retry_count but never incremented on send. */
+	long establish_time; /* start of the wait for a packet acknowledgement */
 	s_connection_timer timers[k_link_connection_timer_count];
 };
 
 CHECK_SIZE(s_link_connection, 0xf8);
 
-/* In the outgoing fragment window, next is the newest sequence and end is the sequence
-   just before the oldest fragment. Their difference gives the number of occupied slots. */
+/* The start of the message stream's outgoing s_sequence_window. The number of occupied
+   fragment slots is next minus end. */
 struct s_network_stream_window
 {
-	long unknown00;
-	long unknown04;
-	long next;
-	long end;
+	long valid_and_padding; /* the first byte is s_sequence_window::valid */
+	long capacity;          /* maximum sequence span */
+	long next;              /* newest sequence */
+	long end;               /* sequence just before the oldest fragment */
 };
 
 /* Both streams share the fields through owner. Only the message stream has the codec
    table and outgoing window at the offsets shown here. */
 struct s_network_stream_header
 {
-	byte unknown00[4];
-	bool active;
-	byte unknown05[3];
-	long owner;
+	byte vtable_bytes[sizeof(void *)];
+	bool active; /* true while a connection holds the slot */
+	byte error_and_padding[3]; /* first byte is the stream's has_error flag */
+	long owner; /* The connection passes zero for both streams. */
 	void *codec_table;
 	s_network_stream_window window;
 };
 
-/* The three pools have the same capacity. Each connection takes 0xf8 bytes, each acknowledgement
-   stream takes 0x97c bytes and each message stream takes 0x2850 bytes. */
+/* The memory stage gives each pool 15 slots for distributed play or one for a single connection. */
 extern void *g_link_connections;
 extern void *g_network_acknowledgement_streams;
 extern void *g_network_message_streams;
-enum
-{
-	k_maximum_link_connections = 15 /* one to each other machine of a session */
-};
-
 extern long g_link_connection_capacity;
 
-bool link_remove_entry(s_link *link, long id);
+extern bool g_network_subsystems_running;
+extern s_connection_counter g_main_time_last_frame_vblank_count;
 
-void __stdcall message_stream_queue_message(void *stream, long message_type, long message_size, const void *message);
+/* Remove the first route for connection_index. Return false if there is none. */
+bool link_remove_entry(s_link *link, long connection_index);
 
+/* Encode message_size bytes and queue the checksum, header and body in fragments.
+   A full window or a failed allocation sets the stream error. */
+void __stdcall message_stream_queue_message(
+	void *header, long message_type, long message_size, void const *message_data);
+
+/* Reset the first free stream and record its owner. Both return NONE if networking is off
+   or the pool is full. The message stream also takes the shared message type table. */
 long network_acknowledgement_stream_allocate(long owner);
 long network_message_stream_allocate(long owner);
+
+/* Only the low byte is valid. An unacknowledged connection cannot use an acknowledgement stream.
+   A message stream needs acknowledgements and the connection's own client needs both streams.
+   Each pair of end flags is mutually exclusive. */
 bool link_connection_flags_valid(dword flags);
+
+/* Notify the view, remove the route and save the address. An established connection also tells
+   the peer its close reason unless a new handshake is replacing it. */
 void link_connection_close(s_link_connection *connection, long reason);
+
+/* Close an open connection, free queued fragments and return its streams and slot to their pools. */
 void link_connection_dispose(s_link_connection *connection);
+
+/* Stamp all timers, or one e_link_connection_timer, with the network and frame clocks. */
 void link_connection_reset_timers(s_link_connection *connection);
 void link_connection_reset_timer(s_link_connection *connection, long index);
-long link_connection_send_capacity(s_link_connection *connection);
-void link_connection_update_handshake(s_link_connection *connection);
-void link_connection_send_acknowledge(s_link_connection *connection, bool reliable);
 
+/* Return free bytes in the outgoing fragment window, or zero without an established message stream. */
+long link_connection_send_capacity(s_link_connection *connection);
+
+/* Close on timeout. Otherwise queue a request if the retry time has arrived and the count allows it. */
+void link_connection_update_handshake(s_link_connection *connection);
+
+/* With a message stream, queue a reply only when first_handshake is true. Without that stream,
+   answer every request through the gateway. */
+void link_connection_send_acknowledge(s_link_connection *connection, bool first_handshake);
+
+/* All three lookups take a pool index from zero through g_link_connection_capacity - 1.
+   They do not check the index or whether the slot is in use. */
 static inline s_link_connection *link_connection_get(long index)
 {
 	return &((s_link_connection *)g_link_connections)[index];
@@ -266,46 +312,49 @@ static inline s_link_connection *link_connection_get(long index)
 
 static inline s_network_stream_header *network_acknowledgement_stream_get(long index)
 {
-	return (s_network_stream_header *)((byte *)g_network_acknowledgement_streams + index * 0x97c);
+	return (s_network_stream_header *)((byte *)g_network_acknowledgement_streams +
+		index * k_acknowledgement_stream_bytes);
 }
 
 static inline s_network_stream_header *network_message_stream_get(long index)
 {
-	return (s_network_stream_header *)((byte *)g_network_message_streams + index * 0x2850);
+	return (s_network_stream_header *)((byte *)g_network_message_streams +
+		index * k_message_stream_bytes);
 }
 
-/* The observer uses the bytes still outstanding to limit bursts. A packet leaves this total when the
-   acknowledgement stream reports its outcome in send order. */
+/* The next three counts are zero unless the connection is established and tracks acknowledgements.
+   Outstanding bytes leave the total when the stream reports the packet's outcome in send order. */
 long __fastcall link_connection_get_reliable_bytes(s_link_connection *connection);
 
 /* The pending count includes packets acknowledged ahead of a gap until their turn in send order. */
 long __fastcall link_connection_get_reliable_pending(s_link_connection *connection);
 
-/* The observer limits the send rate as the 128-packet window fills. This count measures space from the
-   highest acknowledged sequence, even if earlier packets are still pending. */
+/* Return the free slots in the 128-packet send window, measured from the highest acknowledged
+   sequence even if earlier packets are still pending. The observer uses this to limit the send rate. */
 long __fastcall link_connection_get_reliable_window(s_link_connection *connection);
 
-/* After receiving the peer's sequence number, a connection with a message stream waits for a packet
-   acknowledgement before becoming established. Other connections are ready immediately. */
+/* On the first handshake, save the peer's sequence number and reset the timers. With a message
+   stream, wait for a packet acknowledgement before becoming established. Otherwise establish
+   at once. A repeat can still trigger an out-of-band reply. */
 void __fastcall link_connection_establish(s_link_connection *connection, long remote_sequence);
 
-/* Clients read the packet first. Only accepted in-band packets reset the receive timer and pass complete
-   messages from the message stream to the session. */
+/* Return true for an accepted packet, even if a client discards its tail. In-band reads start at
+   bit zero and report packet_size in wire bytes. Only accepted ones reset the receive timer and
+   dispatch messages. Out-of-band reads start at the current bit position. */
 bool __fastcall link_connection_read_packet(
 	s_link_connection *connection, s_bitstream *stream, long packet_size, bool out_of_band);
 
-/* Both ends install a route and reset their streams. Only the initiator starts sending requests. A route
-   failure closes the connection with reason 2. */
+/* Install a route and reset the streams. Only the initiator sends requests. If the address and
+   sequence conflict with another connection or the table is full, close with the no-route reason. */
 void __fastcall link_connection_connect(
 	s_network_address_and_port const *address, s_link_connection *connection, bool initiator);
 
-/* Only the first free slot is tried. Allocation returns NONE if setup fails or no slot is free. */
-long __fastcall link_connection_allocate(long unused_owner, dword flags);
+/* Try the first free slot and acquire the streams requested by flags. Return its index, or NONE
+   if networking is off, no slot is free or setup fails. The formatted connection name is unused. */
+long __fastcall link_connection_allocate(long unused_connection_name, dword flags);
 
-/* The connection checks handshake deadlines and client requests to close before polling for data. */
+/* Check handshake deadlines and client requests to close. While establishing or established,
+   poll clients, send at most one data packet and check delivery even if nothing went out. */
 void __stdcall link_connection_update(s_link_connection *connection);
-
-extern bool g_network_subsystems_running;
-extern s_connection_counter g_main_time_last_frame_vblank_count;
 
 #endif

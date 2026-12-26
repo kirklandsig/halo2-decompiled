@@ -1,5 +1,4 @@
-/* The hud functions: values that the widgets and shaders of the hud read by name while they are drawn,
-   such as a color, an opacity or a part of the player's emblem. */
+/* HUD widgets and shaders look up draw inputs, HUD style and player emblem values by name. */
 
 #ifndef USER_INTERFACE_HUD_FUNCTIONS_H
 #define USER_INTERFACE_HUD_FUNCTIONS_H
@@ -8,14 +7,13 @@
 
 struct s_shader_input_context;
 
-/* The name's string ID selects the local user's HUD style, a draw input, a quantity in 64ths or a player
-   appearance value. */
+extern s_shader_input_context g_new_hud_function_context;
+
+/* Looks up a string ID for the current view. Quantity is in 64ths. With no player selected,
+   appearance comes from the HUD. Unknown names return 1. The callback ignores context. */
 real __stdcall new_hud_function_evaluate(long context, long name);
 
-/* Sets up the hud's function context, which belongs to no object and takes its values from
-   new_hud_function_evaluate. */
+/* Installs the lookup in a shader context with no object. */
 void __fastcall new_hud_function_context_initialize(void);
-
-extern s_shader_input_context g_new_hud_function_context;
 
 #endif

@@ -742,7 +742,7 @@ short path_get_object_node_index(long object_index, long node_index)
 // Returns the index in g_path_node_bindings of the object node that a sector moves with, or -1 for a sector
 // that belongs to no object.
 // @retail 0x2108a0
-inline short path_get_sector_node_index(long index)
+inline short path_get_sector_node_index(long sector_index)
 {
 	short result = NONE;
 	s_path_sector_tables_view *globals = (s_path_sector_tables_view *)g_loaded_level_section;
@@ -751,9 +751,9 @@ inline short path_get_sector_node_index(long index)
 	{
 		s_pair_table *table = globals->table;
 
-		if (index >= 0 && index < table->count)
+		if (sector_index >= 0 && sector_index < table->count)
 		{
-			if (table->sectors[index].flags & k_path_object_sector_flag)
+			if (table->sectors[sector_index].flags & k_path_object_sector_flag)
 			{
 				short i;
 
@@ -761,7 +761,8 @@ inline short path_get_sector_node_index(long index)
 				{
 					s_path_object_sectors *entry = &table->objects[i];
 
-					if (TEST_FIELD_BIT(entry->has_node_bindings) && index >= entry->lower && index <= entry->upper)
+					if (TEST_FIELD_BIT(entry->has_node_bindings) &&
+						sector_index >= entry->lower && sector_index <= entry->upper)
 					{
 						short j;
 
@@ -769,7 +770,7 @@ inline short path_get_sector_node_index(long index)
 						{
 							s_path_node_sector_range *range = &entry->ranges[j];
 
-							if (index >= range->lower && index <= range->upper)
+							if (sector_index >= range->lower && sector_index <= range->upper)
 							{
 								short node_index = range->node_index;
 
@@ -1083,18 +1084,19 @@ struct s_wind_noise_settings
 // Gets the wind of a source at a position: its direction mixed with noise. Bit 0 of flags keeps the direction
 // at full strength under the noise, bit 1 applies the tag's damping. A source that is not active gives zero.
 // @retail 0x211b70
-void level_wind_sample_cell(short index, real const *position, byte flags, vector3f *out)
+void level_wind_sample_cell(short cell_index, real const *position, byte flags, vector3f *out)
 {
 	// Keep the flags byte on the stack while sampling the noise.
 	byte const *flags_reference = &flags;
 	byte mode = *flags_reference;
-	if (index >= 0 && index < g_level_wind.cell_field.cell_count)
+	if (cell_index >= 0 && cell_index < g_level_wind.cell_field.cell_count)
 	{
-		s_wind_cell *cell = &g_level_wind.cell_field.cells[index];
+		s_wind_cell *cell = &g_level_wind.cell_field.cells[cell_index];
 		if (cell->active)
 		{
 			s_level_wind_sources *globals = (s_level_wind_sources *)g_loaded_level_section;
-			s_wind_noise_settings *tag = (s_wind_noise_settings *)g_tag_instances[globals->sources[index].wind_tag_index & 0xffff].bytes;
+			s_wind_noise_settings *tag = (s_wind_noise_settings *)
+				g_tag_instances[globals->sources[cell_index].wind_tag_index & 0xffff].bytes;
 			real noise_scale = 0.0f;
 			if (!(mode & k_wind_keep_direction_flag))
 				noise_scale = tag->noise_scale;
@@ -2602,7 +2604,7 @@ static inline real vocalization_distance_squared(point3f const *target, point3f 
 // the event gives more detail. Cast request at each use to avoid an extra stack slot.
 // @retail 0x20c440
 void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request, long target_index,
-	long source, long previous_index, long ai_index, short team_relation, short target_type,
+	long source_index, long previous_index, long ai_index, short team_relation, short target_type,
 	short source_type, short event_detail, s_vocalization_selection *results, short *count)
 {
 	long chosen = NONE;
@@ -2613,8 +2615,9 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 	real weight = 0.0f;
 	real player_weight = 0.0f;
 	long source_unit = NONE;
-	if (source != NONE && ((1 << ((s_object_header_datum *)g_object_headers->data)[source & 0xffff].type) & k_object_unit_mask))
-		source_unit = source;
+	if (source_index != NONE &&
+		((1 << ((s_object_header_datum *)g_object_headers->data)[source_index & 0xffff].type) & k_object_unit_mask))
+		source_unit = source_index;
 	bool eligible;
 	s_vocalization_definition *definition;
 	short line_type = ((s_vocalization_rule const *)request)->type;
@@ -2663,23 +2666,25 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 		}
 		// Check the role of each object before testing its tag.
 		if (eligible)
-			eligible = vocalization_is_object_match(((s_vocalization_rule const *)request)->source_test, source, &scale);
+			eligible = vocalization_is_object_match(
+				((s_vocalization_rule const *)request)->source_test, source_index, &scale);
 	}
 	if (eligible)
 		eligible = vocalization_is_object_match(((s_vocalization_rule const *)request)->target_test, target_index, &scale);
 	if (eligible && ((s_vocalization_rule const *)request)->source_object_type)
-		eligible = vocalization_has_object_type(source, ((s_vocalization_rule const *)request)->source_object_type, &scale);
+		eligible = vocalization_has_object_type(
+			source_index, ((s_vocalization_rule const *)request)->source_object_type, &scale);
 	if (eligible && ((s_vocalization_rule const *)request)->target_object_type)
 		eligible = vocalization_has_object_type(target_index, ((s_vocalization_rule const *)request)->target_object_type, &scale);
 	if (eligible && ((s_vocalization_rule const *)request)->distance_test)
 	{
 		eligible = false;
-		if (target_index != NONE && source != NONE)
+		if (target_index != NONE && source_index != NONE)
 		{
 			point3f target_position;
 			point3f source_position;
 			object_get_world_position(target_index, &target_position);
-			object_get_world_position(source, &source_position);
+			object_get_world_position(source_index, &source_position);
 			real squared = vocalization_distance_squared(&target_position, &source_position);
 			// Direction is relative to the target. Height uses world coordinates.
 			switch (((s_vocalization_rule const *)request)->distance_test)
@@ -2738,7 +2743,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 			response_target = target_index;
 			break;
 		case _vocalization_subject_source:
-			response_target = source;
+			response_target = source_index;
 			break;
 		default:
 			response_target = NONE;
@@ -2751,7 +2756,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 			if (target_index != NONE)
 			{
 				chosen = target_index;
-				chosen_type = vocalization_evaluate_speaker(source, table, request, target_index,
+				chosen_type = vocalization_evaluate_speaker(source_index, table, request, target_index,
 					target_index, previous_index, &tag, &weight);
 				if (weight > 0.0f)
 					player_weight = vocalization_get_player_weight(target_index);
@@ -2761,34 +2766,34 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 			if (source_unit != NONE)
 			{
 				chosen = source_unit;
-				chosen_type = vocalization_evaluate_speaker(source, table, request, source_unit,
+				chosen_type = vocalization_evaluate_speaker(source_index, table, request, source_unit,
 					target_index, previous_index, &tag, &weight);
 				if (weight > 0.0f)
 					player_weight = vocalization_get_player_weight(source_unit);
 			}
 			break;
 		case _speaker_nearby_nonenemy:
-			chosen = vocalization_choose_nearby_speaker(true, ai_index, table, request, target_index, source, previous_index,
-				false, false, &tag, &chosen_type, &weight, &player_weight);
+			chosen = vocalization_choose_nearby_speaker(true, ai_index, table, request, target_index,
+				source_index, previous_index, false, false, &tag, &chosen_type, &weight, &player_weight);
 			break;
 		case _speaker_nearby_nonenemy_of_same_type:
-			chosen = vocalization_choose_nearby_speaker(true, ai_index, table, request, target_index, source, previous_index,
-				false, true, &tag, &chosen_type, &weight, &player_weight);
+			chosen = vocalization_choose_nearby_speaker(true, ai_index, table, request, target_index,
+				source_index, previous_index, false, true, &tag, &chosen_type, &weight, &player_weight);
 			break;
 		case _speaker_none:
 			break;
 		case _speaker_nearby_enemy:
-			chosen = vocalization_choose_nearby_speaker(false, ai_index, table, request, target_index, source, previous_index,
-				false, false, &tag, &chosen_type, &weight, &player_weight);
+			chosen = vocalization_choose_nearby_speaker(false, ai_index, table, request, target_index,
+				source_index, previous_index, false, false, &tag, &chosen_type, &weight, &player_weight);
 			break;
 		case _speaker_vehicle_occupant:
 			if (target_index != NONE)
-				chosen = vocalization_choose_vehicle_speaker(table, request, target_index, source, previous_index,
+				chosen = vocalization_choose_vehicle_speaker(table, request, target_index, source_index, previous_index,
 					&tag, &chosen_type, &weight, &player_weight);
 			break;
 		case _speaker_joint_partner:
 			if (target_index != NONE)
-				chosen = vocalization_choose_joint_speaker(target_index, table, request, source, previous_index,
+				chosen = vocalization_choose_joint_speaker(target_index, table, request, source_index, previous_index,
 					false, &tag, &chosen_type, &weight, &player_weight);
 			break;
 		case _speaker_group:
@@ -2797,15 +2802,15 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 					&tag, &chosen_type, &weight, &player_weight);
 			break;
 		case _speaker_nearby_leader:
-			chosen = vocalization_choose_nearby_speaker(true, ai_index, table, request, target_index, source, previous_index,
-				true, false, &tag, &chosen_type, &weight, &player_weight);
+			chosen = vocalization_choose_nearby_speaker(true, ai_index, table, request, target_index,
+				source_index, previous_index, true, false, &tag, &chosen_type, &weight, &player_weight);
 			break;
 		case _speaker_joint_leader_type:
-			chosen = vocalization_choose_joint_speaker(target_index, table, request, source, previous_index,
+			chosen = vocalization_choose_joint_speaker(target_index, table, request, source_index, previous_index,
 				true, &tag, &chosen_type, &weight, &player_weight);
 			break;
 		case _speaker_clump:
-			chosen = vocalization_choose_clump_speaker(table, request, target_index, source, previous_index,
+			chosen = vocalization_choose_clump_speaker(table, request, target_index, source_index, previous_index,
 				&tag, &chosen_type, &weight, &player_weight);
 			break;
 		}
@@ -2827,7 +2832,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 // rule's target and the other object is its source. Stop when the candidate list fills.
 // @retail 0x20cbd0
 void vocalization_collect_event_candidates(short group_index, s_vocalization_table *table, long target_index,
-	long source_index, long previous_index, long ai_index, short category,
+	long source_index, long previous_index, long ai_index, short event_detail,
 	s_vocalization_selection *results, short maximum_count, short *count)
 {
 	long target_team = NONE;
@@ -2877,7 +2882,7 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
 				if (*count >= maximum_count)
 					break;
 				vocalization_evaluate_rule(table, (byte *)&table->rules[index], target_index, source_index, previous_index,
-					ai_index, (short)relation, target_type, source_type, category, results, count);
+					ai_index, (short)relation, target_type, source_type, event_detail, results, count);
 			}
 		}
 	}

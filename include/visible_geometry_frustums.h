@@ -12,6 +12,16 @@
 #include "structure_geometry.h"
 #include "geometry_materials.h"
 
+enum
+{
+	k_visibility_index_allocation = 0x12,
+	k_subpart_word_shift = 5,
+	k_subpart_bit_mask = 31
+};
+
+#define k_visibility_list_is_callers_flag 0x80000000
+
+/* The renderer reads the object pointer from each entry in g_object_headers. */
 struct s_render_object_header
 {
 	byte identity_and_flags[8];
@@ -25,14 +35,14 @@ struct s_geometry_visibility_list
 	long count;
 };
 
-struct s_frustum_set_view;
+/* Bounding planes of one view volume in the geometry tree's coordinates. */
 struct s_visibility_plane_query
 {
 	long count;
 	plane3f *planes;
 };
-/* The top bit of capacity stays set while indices points to the caller's storage. */
-#define k_visibility_list_is_callers_flag 0x80000000
+
+/* The tree can grow the list. The top bit of capacity marks storage owned by the caller. */
 struct s_visibility_query_list
 {
 	dword *indices;
@@ -40,28 +50,25 @@ struct s_visibility_query_list
 	long capacity;
 };
 
-enum
-{
-	k_visibility_index_allocation = 0x12,
-	k_subpart_word_shift = 5,
-	k_subpart_bit_mask = 31
-};
-
-// The tree can replace a caller's array with a larger allocation.
-PRIVATE __forceinline void release_visibility_list(s_visibility_query_list *list)
-{
-	if (!(list->capacity & k_visibility_list_is_callers_flag))
-		g_havok_memory_allocator->release_block((long)list->indices, (list->capacity & ~k_visibility_list_is_callers_flag) * (long)sizeof(dword),
-			k_visibility_index_allocation);
-}
-
-void __cdecl havok_tree_collect_in_planes(void *tree, s_visibility_plane_query const *query,
-	s_visibility_query_list *leaf_indices, s_visibility_query_list *enclosed_ranges);
+/* Initial index storage on the caller's stack for a plane query. */
 template<long N> struct __declspec(align(16)) s_visibility_plane_storage
 {
 	s_visibility_query_list list;
 	dword indices[N];
 };
+
+/* Free only the replacement array, if the tree outgrew the caller's storage. */
+PRIVATE __forceinline void release_visibility_list(s_visibility_query_list *list)
+{
+	if (!(list->capacity & k_visibility_list_is_callers_flag))
+		g_havok_memory_allocator->release_block((long)list->indices,
+			(list->capacity & ~k_visibility_list_is_callers_flag) * (long)sizeof(dword),
+			k_visibility_index_allocation);
+}
+
+/* Collect individual leaves and pairs of endpoints for branches entirely inside the planes. */
+void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_query const *query,
+	s_visibility_query_list *leaf_indices, s_visibility_query_list *enclosed_ranges);
 
 /* Returns the geometry of an entry by its index, or NULL if it is not loaded. */
 PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(long index)
@@ -70,7 +77,8 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(long index)
 	s_draw_geometry *geometry;
 	if (entry->tag != NONE)
 	{
-		s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[entry->tag & 0xffff].bytes;
+		s_render_model_tag_view *definition =
+			(s_render_model_tag_view *)g_tag_instances[entry->tag & k_model_tag_index_mask].bytes;
 		s_model_section_record *sections = definition->sections;
 		geometry = TABLE_ENTRY(s_model_section_record, sections, VISIBLE_ENTRY_SECTION(entry->flags))->geometry;
 	}
@@ -79,14 +87,21 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(long index)
 		s_structure_bsp_tag *structure = g_loaded_level_section;
 		if (!((byte)(entry->render_flags >> _visible_entry_is_instance_bit) & 1))
 		{
-			s_structure_section *cluster = &TABLE_ENTRY(s_level_cluster, structure->clusters, VISIBLE_ENTRY_SECTION(entry->flags))->section;
+			s_structure_section *cluster =
+				&TABLE_ENTRY(s_level_cluster, structure->clusters,
+					VISIBLE_ENTRY_SECTION(entry->flags))->section;
 			geometry = cluster->geometry;
 		}
 		else
 		{
 			s_structure_geometry_instance *instances = structure->instances;
-			short definition_index = TABLE_ENTRY(s_structure_geometry_instance, instances, VISIBLE_ENTRY_INSTANCE(entry->flags))->definition_index;
-			geometry = (s_draw_geometry *)*(dword const *)&TABLE_ENTRY(s_structure_instance_definition, structure->instance_definitions, definition_index)->section.geometry;
+			short definition_index =
+				TABLE_ENTRY(s_structure_geometry_instance, instances,
+					VISIBLE_ENTRY_INSTANCE(entry->flags))->definition_index;
+			geometry =
+				(s_draw_geometry *)*(dword const *)
+				&TABLE_ENTRY(s_structure_instance_definition, structure->instance_definitions,
+					definition_index)->section.geometry;
 		}
 	}
 	return geometry;
@@ -99,7 +114,8 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(s_visible_geometry
 	s_draw_geometry *geometry;
 	if (entry->tag != NONE)
 	{
-		s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[entry->tag & 0xffff].bytes;
+		s_render_model_tag_view *definition =
+			(s_render_model_tag_view *)g_tag_instances[entry->tag & k_model_tag_index_mask].bytes;
 		s_model_section_record *sections = definition->sections;
 		geometry = TABLE_ENTRY(s_model_section_record, sections, VISIBLE_ENTRY_SECTION(entry->flags))->geometry;
 	}
@@ -108,20 +124,28 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(s_visible_geometry
 		s_structure_bsp_tag *structure = g_loaded_level_section;
 		if (!((byte)(entry_flags >> _visible_entry_is_instance_bit) & 1))
 		{
-			s_structure_section *cluster = &TABLE_ENTRY(s_level_cluster, structure->clusters, VISIBLE_ENTRY_SECTION(entry->flags))->section;
+			s_structure_section *cluster =
+				&TABLE_ENTRY(s_level_cluster, structure->clusters,
+					VISIBLE_ENTRY_SECTION(entry->flags))->section;
 			geometry = cluster->geometry;
 		}
 		else
 		{
 			s_structure_geometry_instance *instances = structure->instances;
-			short definition_index = TABLE_ENTRY(s_structure_geometry_instance, instances, VISIBLE_ENTRY_INSTANCE(entry->flags))->definition_index;
-			s_structure_section *definition = &TABLE_ENTRY(s_structure_instance_definition, structure->instance_definitions, definition_index)->section;
+			short definition_index =
+				TABLE_ENTRY(s_structure_geometry_instance, instances,
+					VISIBLE_ENTRY_INSTANCE(entry->flags))->definition_index;
+			s_structure_section *definition =
+				&TABLE_ENTRY(s_structure_instance_definition, structure->instance_definitions,
+					definition_index)->section;
 			geometry = definition->geometry;
 		}
 	}
 	return geometry;
 }
 
+/* Mark all subparts of each hit part. With ranges set, the first list holds inclusive tree ranges.
+   Otherwise both lists hold individual part indices. */
 void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility_list const *enclosed_ranges,
 	s_geometry_visibility_list const *leaf_indices);
 

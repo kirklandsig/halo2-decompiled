@@ -42,10 +42,10 @@ c_replication_view_storage::c_replication_view_storage()
 // The candidate stores a control index in the event node slot. Roll back both parts
 // if the packet would have too little space for the remaining channels.
 // @retail 0x8b9e0
-void c_control_replicator::write_item(s_replication_event_node *node, long entity_operation, long observers, long key,
-	s_bitstream *stream, long reserved_bits)
+void c_control_replicator::write_item(s_replication_event_node *control_slot, long entity_operation, long observers,
+	long key, s_bitstream *stream, long reserved_bits)
 {
-	long index = (long)node;
+	long index = (long)control_slot;
 	stream_save_position(stream);
 	stream_write_bit(stream, true);
 	stream_write_checked(stream, index, k_control_index_bits);
@@ -270,11 +270,14 @@ void c_simulation_event_dispatcher::release_entity_holds(s_simulation_event_head
 
 // Formats the event description using the maximum distance configured for its type.
 // @retail 0x8b410
-void c_simulation_event_dispatcher::describe_event(s_simulation_event_header *event, long context, long buffer_size, long buffer)
+void c_simulation_event_dispatcher::describe_event(s_simulation_event_header *event, long observers,
+	long buffer_size, long buffer)
 {
 	c_simulation_event_definition *handler = handlers->handlers[event->type];
 	long event_type = handler->event_type();
-	handler->describe(event, context, g_network_configuration.simulation_event_settings[event_type].maximum_distance_bits, buffer_size, buffer);
+	handler->describe(event, observers,
+		g_network_configuration.simulation_event_settings[event_type].maximum_distance_bits,
+		buffer_size, buffer);
 }
 
 // Report work for this channel even if only motion has changed.
@@ -423,7 +426,8 @@ static __forceinline void release_input_block(void *block, long *size)
 // Returns 0 on success, 2 on allocation failure or 3 for invalid data or too many blocks.
 // Each index must carry a control, a motion or both.
 // @retail 0x8bbd0
-long c_control_replicator::read_blocks(dword key, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count)
+long c_control_replicator::read_blocks(dword key, s_bitstream *stream, long max_blocks,
+	s_replication_receive_block *blocks, long *count_out)
 {
 	long result = _replication_read_ok;
 	long block_count = 0;
@@ -501,7 +505,7 @@ long c_control_replicator::read_blocks(dword key, s_bitstream *stream, long max_
 		if (result)
 			break;
 	}
-	*count = block_count;
+	*count_out = block_count;
 	return result;
 }
 

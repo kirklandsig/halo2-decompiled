@@ -343,7 +343,7 @@ void sound_animation_follow_time(long tag_index, long object_index, long pitch_r
 // The voice supplies a permutation address. Subtract the first permutation of its pitch range
 // to get the index within that range. The playback time is a float in seconds passed as bits.
 // @retail 0x18c6a0
-void __stdcall sound_source_on_voice_update(long object_index, long source_data, long tag_index,
+void __stdcall sound_source_on_voice_update(long object_index, long marker_address, long tag_index,
 	long pitch_range_index, long permutation_address, long playback_time_bits)
 {
 	if (object_index != NONE && permutation_address && object_try_get(object_index, k_object_unit_mask))

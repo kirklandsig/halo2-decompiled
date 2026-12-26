@@ -5,11 +5,11 @@
 
 #include "real_math_types.h"
 
-static inline void vector3f_scale_in_place(vector3f *v, real scale)
+static inline void vector3f_scale_in_place(vector3f *vector, real scale)
 {
-	v->i *= scale;
-	v->j *= scale;
-	v->k *= scale;
+	vector->i *= scale;
+	vector->j *= scale;
+	vector->k *= scale;
 }
 
 #endif

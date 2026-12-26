@@ -6,13 +6,12 @@
 
 #include "base_definitions.h"
 
-/* Returns the line type for one of the lines that units say by themselves, such as cries of pain or death,
-   or NONE if there is none. The dialogue tag that the game globals name holds the table. */
-short __fastcall unit_dialogue_get_fallback_entry(short index);
+/* Maps a unit's fallback cry to a dialogue line. Returns NONE if the table is missing or the index is
+   outside it. */
+short __fastcall unit_dialogue_get_fallback_entry(short fallback_index);
 
-/* Tests an object against a vocalization rule. Condition 0 accepts any object and multiplies its weight by
-   0.8 to favor more specific rules. With no object only condition 0 passes and the weight stays
-   unchanged. */
+/* Condition 0 accepts any object and multiplies the weight by 0.8 to favor more specific rules.
+   With no object only condition 0 passes and the weight stays unchanged. */
 bool __stdcall vocalization_is_object_match(short condition, long object_index, real *weight);
 
 #endif

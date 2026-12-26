@@ -52,7 +52,20 @@ enum e_replication_read_error
 	_replication_read_bad_data = 3
 };
 
-/* A failed allocation gets one more attempt after the network heap is compacted. */
+/* The flags of an entity slot (s_replication_entity_slot::flags). */
+enum e_replication_slot_flag
+{
+	_replication_slot_used_flag = 0x1,
+	k_replication_slot_marked_for_deletion_bit = 1,
+	_replication_slot_marked_for_deletion_flag = 1 << k_replication_slot_marked_for_deletion_bit,
+	_replication_slot_locally_owned_flag = 0x4,
+	k_replication_slot_chain_head_bit = 3,
+	_replication_slot_chain_head_flag = 1 << k_replication_slot_chain_head_bit,
+	_replication_slot_chain_member_flag = 0x10     /* not the head */
+};
+
+/* Requests size bytes. On failure compacts the heap and tries once more. Counts only successful
+   allocations and returns NULL if both attempts fail. */
 inline void *allocator_globals_allocate(s_allocator_globals *globals, long size)
 {
 	void *block = globals->allocator->allocate(size, 0, 0);
@@ -66,6 +79,7 @@ inline void *allocator_globals_allocate(s_allocator_globals *globals, long size)
 	return block;
 }
 
+/* Passes even a null block to the allocator. Only a real block reduces the count. */
 inline void allocator_globals_release(s_allocator_globals *globals, void *block)
 {
 	globals->allocator->release(block, NONE);
@@ -73,13 +87,13 @@ inline void allocator_globals_release(s_allocator_globals *globals, void *block)
 		globals->count--;
 }
 
+/* Allocates size bytes from the network heap for a packet record. */
 inline void *handle_allocate(long size)
 {
 	return allocator_globals_allocate(g_network_heap.allocator, size);
 }
 
-/* A creation or deletion that a packet carried. It is under way until the packet is known to have arrived or to be
-   lost. */
+/* The packet keeps a creation or deletion for each affected entity until delivery or loss. */
 struct s_replication_sent_operation
 {
 	long handle;
@@ -90,19 +104,19 @@ struct s_replication_sent_operation
 	static void *operator new(size_t size) { return handle_allocate(size); }
 };
 
-/* The fields of an entity that a packet carried. later is the next update of the same entity that is under way. */
+/* The packet keeps a mask of sent fields for each update so a lost packet can be retried. */
 struct s_replication_sent_update
 {
 	long handle;
 	dword fields;
-	s_replication_sent_update *later;
-	s_replication_sent_update *next;
+	s_replication_sent_update *later;  /* next outstanding update of this entity */
+	s_replication_sent_update *next;   /* next update in this packet */
 
 	s_replication_sent_update() : later(0), next(0) {}
 	static void *operator new(size_t size) { return handle_allocate(size); }
 };
 
-/* What the entity channel put into a packet that is under way. key is the packet's sequence number. */
+/* One entry in the channel's list of packets awaiting delivery reports. */
 struct s_replication_sent_packet
 {
 	long key;                    /* the packet sequence, shared by all its items */
@@ -111,39 +125,58 @@ struct s_replication_sent_packet
 	s_replication_sent_packet *next;
 };
 
-/* The owner reads and writes entity data and releases handles through free_entry. */
+/* The channel calls the simulation database through these slots. The observers argument points to the
+   other machine's s_replication_observer_set. Field masks select parts of the state. */
 class c_replication_entity_owner
 {
 public:
-	virtual bool write_creation(long handle, dword mask, long observers, s_bitstream *stream, long reserved_bits, long *written_fields) = 0;
-	virtual long read_creation(long handle, void *handler_index, void *update_mask, long max_items, long *produced, void *items, s_bitstream *stream) = 0;
+	/* Writes the type, creation data and allowed initial fields. Fails on a partial initial update. */
+	virtual bool write_creation(long handle, dword mask, long observers, s_bitstream *stream,
+		long reserved_bits, long *written_fields) = 0;
+
+	/* Appends two items at *produced, sets the type and initial field mask and returns a read status.
+	   The caller supplies room for both items, even when the creation data is empty. */
+	virtual long read_creation(long handle, void *handler_index, void *update_mask, long max_items,
+		long *produced, void *items, s_bitstream *stream) = 0;
+
+	/* Takes ownership of the two blocks and clears their entries in the packet. */
 	virtual void create(long handle, long handler_index, long update_mask, long item_count, void *items) = 0;
-	virtual void creation_relevance(long handle, dword mask, long context, real *priority, long *size) = 0;
+
+	/* Estimates the priority and bit cost, both zero if the view cannot receive this creation. */
+	virtual void creation_relevance(long handle, dword mask, long observers, real *priority, long *bits) = 0;
+
+	/* The database's description slot is unused by the channel. */
 	virtual void describe_creation() = 0;
-	virtual bool write_update(long handle, dword mask, long observers, s_bitstream *stream, long reserved_bits, long *written_fields) = 0;
-	virtual long read_update(long handle, void *update_mask, long max_items, long *produced, void *items, s_bitstream *stream) = 0;
+
+	/* Returns true if the writer succeeded and written_fields names at least one field. */
+	virtual bool write_update(long handle, dword mask, long observers, s_bitstream *stream,
+		long reserved_bits, long *written_fields) = 0;
+
+	/* Decodes a separate copy of the state and appends it at *produced. Returns a read status. */
+	virtual long read_update(long handle, void *update_mask, long max_items, long *produced,
+		void *items, s_bitstream *stream) = 0;
+
+	/* Stores the received state and applies only the fields in update_mask to the game. */
 	virtual void apply_update(long handle, long update_mask, long item_count, void *items) = 0;
-	virtual void update_relevance(long handle, dword mask, dword time, long context, real *priority, long *size) = 0;
-	virtual void deletion_relevance(long handle, long context, real *priority) = 0;
+
+	/* Uses the last send time in milliseconds. Priority and bit cost are zero until synchronization. */
+	virtual void update_relevance(long handle, dword mask, dword last_send_time, long observers,
+		real *priority, long *bits) = 0;
+
+	/* An event holding the entity keeps deletion priority at zero. */
+	virtual void deletion_relevance(long handle, long observers, real *priority) = 0;
+
+	/* The entry survives removal until all views have finished with it. */
 	virtual void remove_from_game(long handle) = 0;
+
+	/* Called before releasing a previous occupant. The simulation database takes no action. */
 	virtual void on_entity_replaced(long old_handle, long new_handle, long handler_index, void const *payloads) = 0;
+
+	/* Releases the entry's creation data and state. */
 	virtual void free_entry(long handle) = 0;
 };
 
-/* The flags of an entity slot (s_replication_entity_slot::flags). */
-enum e_replication_slot_flag
-{
-	_replication_slot_used_flag = 0x1,
-	k_replication_slot_marked_for_deletion_bit = 1,
-	_replication_slot_marked_for_deletion_flag = 1 << k_replication_slot_marked_for_deletion_bit,
-	_replication_slot_locally_owned_flag = 0x4,
-	k_replication_slot_chain_head_bit = 3,
-	_replication_slot_chain_head_flag = 1 << k_replication_slot_chain_head_bit,
-	_replication_slot_chain_member_flag = 0x10     /* not the head */
-};
-
-/* An entity's slot. sequence counts the entities that had it and is the salt of the handle. deletion_views has a bit for
-   each channel that still has to delete the entity on its machine. */
+/* The shared table keeps the slot until every machine that needs a deletion has acknowledged it. */
 struct s_replication_entity_slot
 {
 	union
@@ -151,15 +184,17 @@ struct s_replication_entity_slot
 		byte flags;
 		struct
 		{
-			byte flag0 : 1;
+			byte is_used : 1;
 			byte is_marked_for_deletion : 1;
 			byte is_locally_owned : 1;
-			byte flag3 : 5;
+			byte is_chain_head : 1;
+			byte is_chain_member : 1;  /* excludes the head */
+			byte : 3;
 		};
 	};
-	byte sequence;
-	word deletion_views;
-	dword next_entity_index;
+	byte sequence;  /* four-bit salt in the handle */
+	word deletion_views;  /* one bit per channel still responsible for deletion */
+	dword next_entity_index;  /* full handle of the next member, or NONE at the tail */
 };
 
 class c_replication_entity_channel;
@@ -170,93 +205,129 @@ struct s_replication_entity_table
 {
 	c_replication_entity_owner *owner;
 	c_replication_entity_channel *channels[k_replication_entity_channel_count];
-	dword channel_mask;
+	dword channel_mask;  /* one bit per attached sender */
 	s_replication_entity_slot slots[k_entity_slot_count];
-	long next_free;
+	long next_free;  /* first slot to search, possibly occupied */
 };
 
-/* What a channel keeps of an entity: how much of it the other machine knows. */
+/* Each channel keeps one entry per slot to track what the other machine knows. */
 struct s_replication_channel_entity
 {
-	long handle;
-	dword dirty_fields;
+	long handle;  /* NONE when absent */
+	dword dirty_fields;  /* fields waiting to be sent */
 	word state;                     /* an e_replication_entity_state */
-	short next_active_index;
-	dword last_send_time;
-	word was_creation_sent;
+	short next_active_index;  /* next slot in this view, or NONE */
+	dword last_send_time;     /* network milliseconds at the last update, initially zero */
+	word was_creation_sent;   /* bit zero stays set across retries until the entity becomes absent */
 	word unknown12;
 };
 
-/* The entity channel uses the same 128-byte receive block as the event and control channels. */
+/* One received message names one entity or the members of one chain, in order. */
 struct s_replication_entity_block_info
 {
-	long count;
+	long count;  /* number of handles */
 	dword handles[k_maximum_replication_chain_length];
-	dword handler_indices[k_maximum_replication_chain_length];
+	dword handler_indices[k_maximum_replication_chain_length];  /* entity types for creation */
 	dword update_masks[k_maximum_replication_chain_length];
 };
 
+/* Creations supply two items per member, updates one state and deletions none. */
 struct s_replication_entity_block_data
 {
 	s_update_block payloads[k_replication_payload_capacity];
 };
 CHECK_SIZE(s_replication_entity_block_data, 0x40);
 
+/* The packet client's s_replication_receive_block as the entity channel fills it. The client
+   applies the blocks only after all channels have read the packet successfully. */
 struct s_replication_entity_block
 {
 	long type;                      /* an e_replication_entity_message */
-	long first_handle;
+	long first_handle;  /* head for a chain */
 	s_replication_entity_block_info info;
-	long count;
+	long count;  /* number of payloads in data */
 	s_replication_entity_block_data data;
 };
 CHECK_SIZE(s_replication_entity_block, 0x80);
 
-/* The channel of the entities. Its functions stand in the same order as those of c_view_replicator, through which the
-   packet client calls them. pending counts what waits to be sent; completed and acknowledged what has arrived. */
+/* One machine's view keeps this channel. The packet client calls its methods through c_view_replicator. */
 class c_replication_entity_channel
 {
 public:
 	c_replication_entity_channel() : is_initialized(0) {}
 	~c_replication_entity_channel();
+
+	/* Pending counts matter only while sending is enabled. */
 	virtual bool has_pending_work();
-	virtual long list_candidates(long observers, long max_count, void *entries);
-	// The room for the message that ends the packet.
+
+	/* Writes up to max_count positive-priority candidates and returns the count, zero if sending is off.
+	   A chain takes its highest member priority, but any nonpositive priority blocks the whole chain. */
+	virtual long list_candidates(long observers, long max_count, void *output);
+
+	/* Room for the end marker, even in an empty packet. */
 	virtual long get_terminator_bits() { return k_replication_entity_message_bits; }
+
+	/* Tries the candidate's operation at this slot index. Rewinds the whole message if it would use
+	   reserved bits. The key is the packet sequence and stream points to the channel's bitstream. */
 	virtual void write_item(long index, long operation, long observers, long key, long stream, long reserved_bits);
+
+	/* Ends the message list and closes the current packet. */
 	virtual void write_terminator(long key, s_bitstream *stream);
-	virtual long read_blocks(dword key, s_bitstream *stream, long max_blocks, s_replication_entity_block *blocks, long *count_out);
+
+	/* Reads through the end marker. Returns an e_replication_read_error and reports complete blocks
+	   even on error. An update must name the current occupant of a known slot. */
+	virtual long read_blocks(dword key, s_bitstream *stream, long max_blocks,
+		s_replication_entity_block *blocks, long *count_out);
+
+	/* Applies one complete message. A stale deletion is ignored. A chain creation can displace old
+	   occupants even if a different member prevents the new chain from being created. */
 	virtual void apply_block(s_replication_entity_block *block);
-	virtual void packet_delivered(void *) {}
+
+	/* Delivery alone changes nothing until the packet retires. */
+	virtual void packet_delivered(void *packet_key) {}
+
+	/* Acknowledges the packet or queues lost changes again, except fields in later outstanding packets.
+	   The last view to confirm a deletion frees the slot. An unknown key does nothing. */
 	virtual void packet_retired(long key, bool is_delivered);
 
+	/* Treats outstanding packets as lost and removes this view from deletion masks. Clears the active
+	   list and the creation and update counts. The deletion counts stand as they were after packet loss. */
 	void release_all_entities();
+
+	/* Adds pending fields. Counts a new update only for a known entity with no pending update or deletion. */
 	void mark_entity_changed(long handle, dword mask);
 
-	byte child_index[4];
+	byte child_index[sizeof(long)];  /* the packet client writes _packet_channel_entities here */
 	byte is_initialized;
 	byte can_send;
-	byte has_allocation_error;
+	byte has_allocation_error;  /* stops writing items and makes subsequent reads fail */
 	byte unknown0b;
-	long view_index;                /* the number of the view, its bit in the masks of the slots */
-	long view_bit;
+	long view_index;  /* slot in the world's table of remote machines */
+	long view_bit;    /* this view's bit in deletion_views */
 	s_replication_entity_table *table;
-	s_replication_sent_packet *sent_packets;
-	s_replication_sent_packet *open_packet;      /* the one that is being written */
+	s_replication_sent_packet *sent_packets;  /* oldest first */
+	s_replication_sent_packet *open_packet;   /* receives items until write_terminator */
 	long unknown20;
 	s_replication_channel_entity entries[k_entity_slot_count];
-	long first_active_index;
+	long first_active_index;  /* NONE for an empty list */
+
+	/* Pending counts cover work waiting to be sent. Acknowledgements count delivered changes. */
 	long acknowledged_creation_count;
 	long pending_creation_count;
 	long acknowledged_update_count;
 	long pending_update_count;
-	long completed_deletion_count;
+	long completed_deletion_count;  /* includes entities dropped before their first creation went out */
 	long pending_deletion_count;
 };
 
-c_replication_entity_channel *replication_entity_set_state(c_replication_entity_channel *self, long handle, long new_state);
+/* Updates the active list and pending counts for a change of state. Returns self, unchanged if the
+   state is the same. A pending deletion takes precedence over an update. */
+c_replication_entity_channel *replication_entity_set_state(
+	c_replication_entity_channel *self, long handle, long new_state);
 
-/* Subtracts the old four-bit sequence from the new one, adding 16 only for differences of -8 or less. */
+/* Returns true for a free slot. Otherwise subtracts the old sequence from the new, adding 16 for
+   differences of -8 or less. Only -7 through -4 and 0 through 3 allow replacement. Replacing one
+   member releases its entire chain. A rejected replacement returns false. */
 bool __fastcall replication_entity_replace_older(
 	c_replication_entity_channel *self, long handle, long handler_index, void const *payloads);
 
@@ -275,7 +346,7 @@ void __fastcall replication_entity_record_deletion_sent(c_replication_entity_cha
 
 /* Moves the sent fields out of the pending mask and records them for recovery if the packet is lost. */
 void __fastcall replication_entity_record_update_sent(
-	long handle, c_replication_entity_channel *self, dword mask);
+	long handle, c_replication_entity_channel *self, dword fields);
 
 /* Forgets the packets sent to a machine and takes it off every event, freeing events nobody else waits
    for. */

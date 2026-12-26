@@ -377,7 +377,7 @@ PRIVATE __forceinline void entity_received_block_free(s_allocator_globals *sourc
 // Reusing result for the mask matches the original's code.
 // @retail 0x8a6f0
 long c_simulation_entity_database::read_creation(long identifier, long *handler_index_out, dword *mask_out,
-	long block_capacity, long *count, s_update_block *blocks, s_bitstream *stream)
+	long block_capacity, long *block_count, s_update_block *blocks, s_bitstream *stream)
 {
 	long result = _replication_read_bad_data;
 	long handler_index = bitstream_read_number(stream, k_entity_type_bits);
@@ -412,13 +412,13 @@ long c_simulation_entity_database::read_creation(long identifier, long *handler_
 				{
 					*handler_index_out = handler_index;
 					*mask_out = result;
-					blocks[*count].type = _payload_entity_creation;
-					blocks[*count].size = (short)creation_size;
-					blocks[*count].block = creation_data;
-					blocks[*count + 1].type = _payload_entity_state;
-					blocks[*count + 1].size = (short)state_size;
-					blocks[*count + 1].block = state;
-					*count += k_creation_block_count;
+					blocks[*block_count].type = _payload_entity_creation;
+					blocks[*block_count].size = (short)creation_size;
+					blocks[*block_count].block = creation_data;
+					blocks[*block_count + 1].type = _payload_entity_state;
+					blocks[*block_count + 1].size = (short)state_size;
+					blocks[*block_count + 1].block = state;
+					*block_count += k_creation_block_count;
 					return _replication_read_ok;
 				}
 			}
@@ -436,13 +436,14 @@ long c_simulation_entity_database::read_creation(long identifier, long *handler_
 // Adds an entity that another machine created and makes what it stands for in the game. The entry takes
 // over the blocks and clears the list, so that the caller does not free them.
 // @retail 0x8a920
-void c_simulation_entity_database::create(dword identifier, long handler_index, long update_flags, long count, s_update_block *blocks)
+void c_simulation_entity_database::create(dword identifier, long handler_index, long update_flags,
+	long block_count, s_update_block *blocks)
 {
 	long creation_size = blocks[0].size;
 	void *creation_data = blocks[0].block;
 	long state_size = blocks[1].size;
 	void *state = blocks[1].block;
-	memset(blocks, 0, count * sizeof(s_update_block));
+	memset(blocks, 0, block_count * sizeof(s_update_block));
 	c_simulation_entity_definition *handler = handlers->handlers[handler_index];
 	fill_entry(identifier, handler_index, creation_size, (long)creation_data, state_size, (long)state);
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
@@ -524,7 +525,7 @@ bool c_simulation_entity_database::write_update(dword identifier, dword flags, l
 // Allocation failure here returns the same error as an invalid update.
 // @retail 0x8aac0
 long c_simulation_entity_database::read_update(dword identifier, long *updated_flags_out,
-	long block_capacity, long *count, s_update_block *blocks, s_bitstream *stream)
+	long block_capacity, long *block_count, s_update_block *blocks, s_bitstream *stream)
 {
 	long result = _replication_read_bad_data;
 	s_simulation_entity *entry = 0;
@@ -566,10 +567,10 @@ long c_simulation_entity_database::read_update(dword identifier, long *updated_f
 				if (handler->read_update(false, (dword *)&updated_flags, entry->state_size, state, stream))
 				{
 					*updated_flags_out = updated_flags;
-					blocks[*count].type = _payload_entity_state;
-					blocks[*count].size = (short)entry->state_size;
-					blocks[*count].block = state;
-					(*count)++;
+					blocks[*block_count].type = _payload_entity_state;
+					blocks[*block_count].size = (short)entry->state_size;
+					blocks[*block_count].block = state;
+					(*block_count)++;
 					result = _replication_read_ok;
 				}
 				else
@@ -602,7 +603,7 @@ void c_simulation_entity_database::apply_update(dword identifier, long update_fl
 // Gets the priority of sending an entity's update, and the fewest bits it takes. Both are 0 while the other
 // machine is not synchronized.
 // @retail 0x8a9c0
-void c_simulation_entity_database::update_relevance(dword identifier, dword flags, long time,
+void c_simulation_entity_database::update_relevance(dword identifier, dword flags, long last_send_time,
 	s_replication_observer_set const *observers, real *relevance, long *bits)
 {
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
@@ -616,7 +617,7 @@ void c_simulation_entity_database::update_relevance(dword identifier, dword flag
 	{
 		s_update_state state;
 		state.flags = flags;
-		state.time = time;
+		state.time = last_send_time;
 		state.observers = (s_relevance_observers const *)observers;
 		handler->estimate_update_bits(entry, &state, bits);
 		*relevance = simulation_entity_get_update_relevance(0, (struct s_creation_request const *)entry, &state, 0);

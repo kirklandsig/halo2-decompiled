@@ -567,7 +567,8 @@ static inline real transition_cosine(real fraction)
 // @retail 0x134c50
 real cosine_transition_evaluate(real fraction)
 {
-	return 0.0f > transition_cosine(fraction) ? 0.0f : (transition_cosine(fraction) > 1.0f ? 1.0f : transition_cosine(fraction));
+	return 0.0f > transition_cosine(fraction) ? 0.0f :
+		(transition_cosine(fraction) > 1.0f ? 1.0f : transition_cosine(fraction));
 }
 
 /* Tells which sides of the query's plane a sphere touches. Both sides count if the sphere touches or crosses

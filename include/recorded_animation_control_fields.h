@@ -1,4 +1,5 @@
-/* The readers of the single fields in a recorded animation of the current format. */
+/* Current recordings change one unit control at a time. Each field reader advances cursor
+   past the payload. Only turn events need the direction controller and event header. */
 
 #ifndef RECORDED_ANIMATION_CONTROL_FIELDS_H
 #define RECORDED_ANIMATION_CONTROL_FIELDS_H
@@ -6,26 +7,25 @@
 #include "base_definitions.h"
 
 /* Reads a signed byte into the unit stance identifier and advances the recording by one byte. */
-void __stdcall recorded_animation_on_stance(long a, byte *dest, long c, char **cursor);
+void __stdcall recorded_animation_on_stance(long controller, byte *control, long header, char **cursor);
 
 /* Reads a signed byte into the aiming mode and advances the recording by one byte. */
-void __stdcall recorded_animation_on_aiming_mode(long a, byte *dest, long c, char **cursor);
+void __stdcall recorded_animation_on_aiming_mode(long controller, byte *control, long header, char **cursor);
 
 /* Replaces the unit control flags with the next four bytes of the recording. */
-void __stdcall recorded_animation_on_control_flags(long a, byte *dest, long c, long **cursor);
+void __stdcall recorded_animation_on_control_flags(long controller, byte *control, long header, long **cursor);
 
 /* Reads the requested primary weapon slot from the first byte of a two-byte payload. */
-void __stdcall recorded_animation_on_primary_weapon(long a, byte *dest, long c, byte **cursor);
+void __stdcall recorded_animation_on_primary_weapon(long controller, byte *control, long header, byte **cursor);
 
 /* Reads the requested secondary weapon slot from the first byte of a two-byte payload. */
-void __stdcall recorded_animation_on_secondary_weapon(long a, byte *dest, long c, byte **cursor);
+void __stdcall recorded_animation_on_secondary_weapon(long controller, byte *control, long header, byte **cursor);
 
 /* Reads two movement components and sets vertical movement to zero. */
-void __stdcall recorded_animation_on_movement(long a, byte *dest, long c, real **cursor);
+void __stdcall recorded_animation_on_movement(long controller, byte *control, long header, real **cursor);
 
-/* Adds two signed bytes to a yaw and a pitch. The unit is a thousandth of half a turn. A yaw that passes
-   1000 or -1000 is changed by 1000, which is half a turn and not a full one; the original does the
-   same. */
-void __fastcall recorded_animation_add_byte_angles(const char *data, short *controller);
+/* Adds signed yaw and pitch deltas in units of 1/1000 of a half turn. If yaw leaves [-1000, 1000],
+   shift it back by one half turn. Pitch has no such correction. */
+void __fastcall recorded_animation_add_byte_angles(const char *deltas, short *angles);
 
 #endif

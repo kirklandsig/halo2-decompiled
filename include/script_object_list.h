@@ -8,6 +8,31 @@
 #include "globals.h"
 #include <xmmintrin.h>
 
+/* One link in the pool shared by all script lists. Both pools reserve the first bytes for the slot salt. */
+struct s_script_object_reference
+{
+	byte unknown00[4];
+	long object_index;
+	long next_reference_index; /* NONE ends the chain. */
+};
+CHECK_SIZE(s_script_object_reference, 0xc);
+
+/* The script keeps this header until no variable holds the list, even when the list is empty. */
+struct s_script_object_list
+{
+	byte unknown00[4];
+	short reference_count; /* Variables holding this list. Zero allows garbage collection. */
+	short count; /* A prepend adds one even if the pool has no free link. */
+	long first_reference_index; /* NONE for an empty chain. */
+};
+CHECK_SIZE(s_script_object_list, 0xc);
+CHECK_OFFSET(s_script_object_list, reference_count, 4);
+CHECK_OFFSET(s_script_object_list, count, 6);
+CHECK_OFFSET(s_script_object_list, first_reference_index, 8);
+
+extern s_record_pool *g_object_list_headers;
+extern s_record_pool *g_object_list_references;
+
 /* Returns the first object index and leaves reference_index at the next link.
    Both an empty list and a missing list return NONE. Only the missing list leaves
    reference_index untouched. */
@@ -16,30 +41,6 @@ long script_list_head_object(long list_index, long *reference_index);
 /* Returns the object at the current link and advances to the next link, or returns NONE at the end. */
 long object_list_advance_reference(long *reference_index);
 
-struct s_script_object_reference
-{
-	byte unknown00[4];
-	long object_index;
-	long next_reference_index;
-};
-
-extern s_record_pool *g_object_list_references;
-
-// A variable can hold a list even when it contains no objects.
-struct s_script_object_list
-{
-	byte unknown00[4];
-	short reference_count;  // Script variables holding this list.
-	short count;            // Objects in the list.
-	long first_reference_index;
-};
-CHECK_SIZE(s_script_object_list, 0xc);
-CHECK_OFFSET(s_script_object_list, reference_count, 4);
-CHECK_OFFSET(s_script_object_list, count, 6);
-CHECK_OFFSET(s_script_object_list, first_reference_index, 8);
-
-extern s_record_pool *g_object_list_headers;
-
 /* Some script functions inline script_list_head_object but call object_list_advance_reference
    to read the first link. */
 inline long object_list_get_first_inlined(long list_index, long *reference_index)
@@ -47,7 +48,9 @@ inline long object_list_get_first_inlined(long list_index, long *reference_index
 	long object_index = NONE;
 	if (list_index != NONE)
 	{
-		*reference_index = ((s_script_object_list *)g_object_list_headers->data)[list_index & 0xffff].first_reference_index;
+		*reference_index =
+			((s_script_object_list *)g_object_list_headers->data)
+				[list_index & k_record_pool_index_mask].first_reference_index;
 		object_index = object_list_advance_reference(reference_index);
 	}
 	return object_index;
@@ -61,11 +64,12 @@ inline long script_list_advance_reference(long *reference_index)
 	{
 		long size = g_object_list_references->size;
 		byte *data = g_object_list_references->data;
-		s_script_object_reference *reference = (s_script_object_reference *)(data + (*reference_index & 0xffff) * size);
+		s_script_object_reference *reference =
+			(s_script_object_reference *)(data + (*reference_index & k_record_pool_index_mask) * size);
 		long next = reference->next_reference_index;
 
 		if (next != NONE)
-			_mm_prefetch((const char *)(data + (next & 0xffff) * size), _MM_HINT_T0);
+			_mm_prefetch((const char *)(data + (next & k_record_pool_index_mask) * size), _MM_HINT_T0);
 
 		*reference_index = next;
 		object_index = reference->object_index;

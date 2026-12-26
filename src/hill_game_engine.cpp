@@ -101,7 +101,7 @@ bool c_hill_game_engine::initialize_for_map()
 		s_marker_entry const *const entry = &scenario->marker_entries[marker];
 		/* The extra indirection matches the original's code. */
 		s_marker_entry const *const *entry_reference = &entry;
-		short type = (*entry_reference)->key_a;
+		short type = (*entry_reference)->marker_type;
 
 		if (type >= k_hill_first_marker_type && type <= k_hill_last_marker_type)
 		{

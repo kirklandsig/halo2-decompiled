@@ -73,7 +73,7 @@ void c_menu_push_button::widget_text_set_from_screen(long string_handle)
 /* Sets a text up as its definition describes it. A text that is typed out starts at its first character, in font 1 and
    with the scale typewriter_text_scale of the user interface globals. */
 // @retail 0x253765
-void widget_text_apply_definition(c_label_widget_base *widget, short index, s_text_block const *definition)
+void widget_text_apply_definition(c_label_widget_base *widget, short definition_index, s_text_block const *definition)
 {
 	c_ui_screen *screen = widget->get_screen();
 	struct s_string_buffer
@@ -84,7 +84,7 @@ void widget_text_apply_definition(c_label_widget_base *widget, short index, s_te
 	long justification;
 	long font;
 
-	widget->definition_index = index;
+	widget->definition_index = definition_index;
 	widget->animation_delay_time = definition->intro_delay;
 	buffer.text[0] = 0;
 	long text_flags = 0;
@@ -465,7 +465,7 @@ s_text_block *widget_text_get_definition(c_ui_widget *text)
 /* Treats the selected entry in the screen's value block as a string handle.
    A missing entry or a handle of NONE leaves the label unchanged. */
 // @retail 0x253c3a
-void widget_text_show_block_string(long block_index, long index, c_label_widget_base *widget)
+void widget_text_show_block_string(long block_index, long string_index, c_label_widget_base *widget)
 {
 	c_ui_screen *screen = widget->get_screen();
 
@@ -477,9 +477,9 @@ void widget_text_show_block_string(long block_index, long index, c_label_widget_
 		{
 			s_screen_value_block *block = &definition->value_blocks[block_index];
 
-			if (block && index >= 0 && index < block->count)
+			if (block && string_index >= 0 && string_index < block->count)
 			{
-				long *value = &block->values[index];
+				long *value = &block->values[string_index];
 
 				if (value)
 				{

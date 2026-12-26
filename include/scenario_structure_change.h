@@ -4,8 +4,8 @@
 #ifndef SCENARIO_STRUCTURE_CHANGE_H
 #define SCENARIO_STRUCTURE_CHANGE_H
 
-/* Pass NONE to leave the current BSP. The game index can change during game_bsp_end, so read it again
-   before deciding whether to start the requested BSP. */
+/* Pass NONE to leave the current BSP. unload_previous also releases the old BSP from the cache.
+   Return true if already there or the switch succeeds, false for an invalid index or failed load. */
 bool __stdcall structure_change(short bsp_index, bool unload_previous);
 
 #endif

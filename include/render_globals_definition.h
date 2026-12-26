@@ -1,14 +1,36 @@
+/* The map supplies the renderer's shared bitmaps, vertex shaders and default material.
+   Screen transitions use the filter, ring, slide and overlay bitmaps. */
+
 #ifndef RENDER_GLOBALS_DEFINITION_H
 #define RENDER_GLOBALS_DEFINITION_H
 
 #include "tag_links.h"
 #include "layout_checks.h"
 
+/* The entries of vertex_shaders, named by what is drawn with them */
+enum e_global_vertex_shader
+{
+	_global_vertex_shader_four_textures = 1,  /* each with a transform of its own */
+	_global_vertex_shader_world_shapes = 2,  /* untextured */
+	_global_vertex_shader_decal = 3,
+	_global_vertex_shader_textured_shapes = 4,  /* such as contrails */
+	_global_vertex_shader_sprite = 10,
+	_global_vertex_shader_screen_filter = 12,
+	_global_vertex_shader_screen_shapes = 13,  /* untextured */
+	_global_vertex_shader_interface_quad = 14,
+	_global_vertex_shader_sprite_at_depth = 16,
+	_global_vertex_shader_bitmap_quad = 20,
+	_global_vertex_shader_weather_layer = 21,
+	_global_vertex_shader_weather_particles = 22,
+	_global_vertex_shader_ground_shadow = 23,
+};
+
+/* The first render globals block of the loaded map. Shader slots use e_global_vertex_shader. */
 struct s_render_globals_definition
 {
-	s_tag_reference bitmap04;
-	s_tag_reference bitmap0c;
-	s_tag_reference bitmap14;
+	s_tag_reference bitmap04; /* Also stands in for a light bitmap when no light is active. */
+	s_tag_reference bitmap0c; /* Engine texture source _engine_texture_globals_0c. */
+	s_tag_reference bitmap14; /* Two engine texture sources select frames 0 and 1. */
 	s_tag_reference first_filter;
 	s_tag_reference rings;
 	s_tag_reference last_filter;
@@ -19,8 +41,9 @@ struct s_render_globals_definition
 	long vertex_shader_count;
 	s_tag_reference *vertex_shaders;
 	s_tag_reference default_bitmap;
-	/* for a volume and for a cube map; read as further entries after default_bitmap, by e_bitmap_type */
-	s_tag_reference default_volume_bitmap, default_cube_map_bitmap;
+	/* The renderer indexes these from default_bitmap by e_bitmap_type. */
+	s_tag_reference default_volume_bitmap;
+	s_tag_reference default_cube_map_bitmap;
 	byte unknown78[0xcc - 0x78];
 	s_tag_reference default_material;
 };
@@ -41,24 +64,7 @@ CHECK_OFFSET(s_render_globals_definition, vertex_shaders, 0x5c);
 
 extern byte *g_render_globals_definition;
 
-/* The entries of vertex_shaders, named by what is drawn with them */
-enum e_global_vertex_shader
-{
-	_global_vertex_shader_four_textures = 1,  /* each with a transform of its own */
-	_global_vertex_shader_world_shapes = 2,  /* untextured */
-	_global_vertex_shader_decal = 3,
-	_global_vertex_shader_textured_shapes = 4,  /* such as contrails */
-	_global_vertex_shader_sprite = 10,
-	_global_vertex_shader_screen_filter = 12,
-	_global_vertex_shader_screen_shapes = 13,  /* untextured */
-	_global_vertex_shader_interface_quad = 14,
-	_global_vertex_shader_sprite_at_depth = 16,
-	_global_vertex_shader_bitmap_quad = 20,
-	_global_vertex_shader_weather_layer = 21,
-	_global_vertex_shader_weather_particles = 22,
-	_global_vertex_shader_ground_shadow = 23,
-};
-
+/* Returns null after map teardown or when the map has no render globals. */
 inline s_render_globals_definition *render_globals_get()
 {
 	return (s_render_globals_definition *)g_render_globals_definition;

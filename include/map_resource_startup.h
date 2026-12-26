@@ -5,8 +5,9 @@
 
 struct s_game_options;
 
-/* The loader waits for a copy unless the map is already cached or has failed three times. A copy failure
-   requests an unload. A failure reading the cached map releases its memory stage. */
+/* Waits until the map is copied to the hard disk, unless it lies there already, then loads it. Returns whether
+   it is loaded. If the copy fails, the disc error is shown and the map is unloaded. If the copied map cannot be
+   read, its memory is given back. */
 bool __fastcall main_load_from_options(s_game_options const *options);
 
 #endif

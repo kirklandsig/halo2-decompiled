@@ -1,39 +1,41 @@
-/* The two passes over the module callbacks of the game state, one before a load and one after it. */
+/* Checkpoints and network joins use the same callbacks to prepare the game state for copying
+   and to reconnect physics, players, cameras and sounds after a load. */
 
 #ifndef GAME_STATE_MODULES_H
 #define GAME_STATE_MODULES_H
 
 #include "base_definitions.h"
 
-/* The first callbacks of g_game_state_module_callback_table get the game ready for a save, and the one after them brings
-   it back. */
+/* The save callbacks come first in g_game_state_module_callback_table. The single callback
+   after a save puts the physics bodies back. globals.h gives the two load ranges. */
 enum
 {
 	k_before_save_callback_count = 4,
-	_after_save_callback = 4
+	_after_save_callback = k_before_save_callback_count
 };
 
-/* Profile and core loads start a local game with the controllers signed in now.
-   Reverts can keep sounds from the game that was running. */
+/* The same flags go to every callback in a pass. */
 enum
 {
-	k_save_load_skip_objects_and_sync_flag = 1,
-	k_save_load_detach_bsp_flag = 2,
-	k_load_local_machine_only = 4,
-	k_load_rebind_players_flag = 8,
-	k_load_local_game_flags = k_load_local_machine_only | k_load_rebind_players_flag,
-	_save_keep_camera_clusters_bit = 4,
+	k_save_load_skip_objects_and_sync_flag = 1, /* leave object bodies in place and skip the save notice to peers */
+	k_save_load_detach_bsp_flag = 2, /* remove the level's physics body and rebuild it afterward */
+	k_load_local_machine_only = 4, /* disconnect from the network and resume locally */
+	k_load_rebind_players_flag = 8, /* use the controllers and profiles signed in now */
+	k_load_local_game_flags = k_load_local_machine_only | k_load_rebind_players_flag, /* profile and core files */
+	_save_keep_camera_clusters_bit = 4, /* leave the saved BSP and camera clusters unchanged */
 	_load_keep_sounds_bit = 5,
 	_load_keep_cinematic_music_bit = 6,
-	k_load_keep_sounds_flag = 1 << _load_keep_sounds_bit,
-	k_load_keep_cinematic_music_flag = 1 << _load_keep_cinematic_music_bit,
-	k_load_keep_pending_checkpoint_flag = 0x80
+	k_load_keep_sounds_flag = 1 << _load_keep_sounds_bit, /* let music and loops with split sends continue */
+	k_load_keep_cinematic_music_flag = 1 << _load_keep_cinematic_music_bit, /* cinematic music needs both flags */
+	k_load_keep_pending_checkpoint_flag = 0x80 /* leave a checkpoint waiting for a safe moment */
 };
 
-/* Prepare for the game state to be overwritten. */
+/* Runs the callbacks in table order before overwriting the game state. They prepare physics and memory,
+   clear active sound links, stop movie playback and suspend player change reports. */
 void __fastcall game_state_modules_call_before_load(dword flags);
 
-/* Bring the rest of the game in line with the loaded state. */
+/* Pass the same flags after loading. The callbacks rebuild the allocator and physics, restore sound and
+   camera state, refresh the players and resume the simulation. */
 void __fastcall game_state_modules_call_after_load(dword flags);
 
 #endif

@@ -642,31 +642,31 @@ void camera_observer_cameras_reset_all(void)
 }
 
 // Reports the part that a strip index belongs to and the offset within it. A miss sets the part to NONE and leaves
-// offset alone. zero always gets 0.
+// part_offset alone. zero_out always gets 0.
 // @retail 0x16e1b0
 void geometry_part_list_find_index(long strip_index, s_geometry_part_list const *list,
-	long *zero, long *range_index, long *offset)
+	long *zero_out, long *part_index, long *part_offset)
 {
 	long i;
 
-	*zero = 0;
+	*zero_out = 0;
 	for (i = 0; i < list->count; i++)
 	{
 		s_geometry_part_range const *range = &list->ranges[i];
 
 		if (range->first <= strip_index && range->first + range->count > strip_index)
 		{
-			*offset = strip_index - range->first;
+			*part_offset = strip_index - range->first;
 			break;
 		}
 	}
 	if (i == list->count)
 	{
-		*range_index = NONE;
+		*part_index = NONE;
 	}
 	else
 	{
-		*range_index = i;
+		*part_index = i;
 	}
 }
 
@@ -792,29 +792,29 @@ CHECK_OFFSET(s_structure_bsp_resources_view, instance_definitions, offsetof(s_st
 
 // Asks for the resources of a cluster or the geometry of an instance definition of the current structure.
 // @retail 0x16e510
-void structure_bsp_request_resources(short bsp_index, long index, bool request_instance_definition)
+void structure_bsp_request_resources(short bsp_index, long resource_index, bool request_instance_definition)
 {
 	if (bsp_index == g_scenario_loaded_structure)
 	{
 		s_structure_bsp_resources_view *bsp = (s_structure_bsp_resources_view *)g_loaded_level_section;
 
-		if (index == NONE)
+		if (resource_index == NONE)
 		{
 			// NONE requests neither a cluster nor an instance definition.
 		}
 		else if (!request_instance_definition)
 		{
-			if (PIN(index, 0, bsp->cluster_count - 1) == index)
+			if (PIN(resource_index, 0, bsp->cluster_count - 1) == resource_index)
 			{
-				predicted_resources_request(&bsp->clusters[index].predicted_resources,
+				predicted_resources_request(&bsp->clusters[resource_index].predicted_resources,
 					_predicted_resources_without_instances);
 			}
 		}
 		else
 		{
-			if (PIN(index, 0, bsp->instance_definition_count - 1) == index)
+			if (PIN(resource_index, 0, bsp->instance_definition_count - 1) == resource_index)
 			{
-				s_structure_instance_definition *definition = &bsp->instance_definitions[index];
+				s_structure_instance_definition *definition = &bsp->instance_definitions[resource_index];
 
 				geometry_block_touch_or_request(&definition->section.block);
 			}

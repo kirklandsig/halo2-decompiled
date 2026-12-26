@@ -1,4 +1,4 @@
-/* Reads the unit control that a recorded animation starts with. */
+/* The initial controls of a recorded unit have their own version, independent of the event format. */
 
 #ifndef RECORDED_ANIMATION_VERSION_LAYOUTS_H
 #define RECORDED_ANIMATION_VERSION_LAYOUTS_H
@@ -7,9 +7,9 @@
 
 struct playback_unit_control_view;
 
-/* Clears the control, fills it with the fields of all versions up to the recording's own and moves the
-   cursor past them. Version 0 is read as version 1. Recordings before version 4 have no zoom level and
-   keep NONE. */
+/* Clears the controls and reads each version through the one supplied. The caller must pass 0 to 4.
+   Version 0 uses version 1. Versions 2, 3 and 4 add trigger pull, grenade and zoom in turn.
+   Skipped fields still advance cursor. Earlier recordings leave zoom at NONE. */
 void __fastcall recorded_animation_read_unit_control(
 	playback_unit_control_view *control, byte const **cursor, byte version);
 

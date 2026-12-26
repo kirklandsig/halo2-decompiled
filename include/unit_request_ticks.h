@@ -1,4 +1,5 @@
-/* Advancing a unit's active requests by one tick. */
+/* A unit keeps track of actions between ticks, from the grenade in its hand to the timing of a
+   melee blow or a rider leaving a seat. */
 
 #ifndef UNIT_REQUEST_TICKS_H
 #define UNIT_REQUEST_TICKS_H
@@ -7,6 +8,14 @@
 #include "layout_checks.h"
 #include "real_math_types.h"
 #include "unit_request_dispatch.h"
+
+enum e_grenade_throw_state
+{
+	_grenade_idle,
+	_grenade_waiting,
+	_grenade_in_hand,
+	_grenade_released
+};
 
 struct s_unit_request;
 
@@ -25,14 +34,14 @@ struct s_unit_request_definition
 	t_unit_request_end_proc interrupted;
 };
 
-// Each grenade type supplies a throw effect and the projectile to create in the hand.
+/* One grenade type in the globals tag. The inventory pickup and thrown projectile use different tags. */
 struct s_unit_action_grenade
 {
 	short maximum_count;
 	byte unknown02[6];
 	long throw_effect_index;
 	byte unknown0c[0x20 - 0xc];
-	long object_to_load; // The pickup dropped from inventory.
+	long object_to_load; /* Pickup dropped from inventory. */
 	byte unknown24[4];
 	long projectile_tag_index;
 };
@@ -43,48 +52,46 @@ CHECK_OFFSET(s_unit_action_grenade, throw_effect_index, 8);
 CHECK_OFFSET(s_unit_action_grenade, object_to_load, 0x20);
 CHECK_OFFSET(s_unit_action_grenade, projectile_tag_index, 0x28);
 
-enum e_grenade_throw_state
-{
-	_grenade_idle,
-	_grenade_waiting,
-	_grenade_in_hand,
-	_grenade_released
-};
-
-// The action block follows the fixed part of a unit. Times are in ticks.
+/* Each unit keeps this block at actions_offset. All times are in game ticks. */
 struct s_unit_actions
 {
-	long flags; /* hurried exit and death on ejection */
+	long flags; /* Bit 0 hurried exit, bit 1 death after ejection. */
 	dword active[(k_unit_request_count + k_unit_request_bit_mask) / k_unit_requests_per_word];
+
 	union
 	{
-		byte grenade_state;
+		byte grenade_state; /* e_grenade_throw_state */
 		char grenade_state_code;
 	};
 	bool grenade_cancelled;
-	char grenade_throw_count;
-	char grenade_throw_maximum; /* when the grenade leaves the hand */
-	long grenade_projectile_index;
+	char grenade_throw_count; /* Elapsed since the throw began. */
+	char grenade_throw_maximum; /* Tick of release. */
+	long grenade_projectile_index; /* NONE without a projectile in hand. */
 	short grenade_type;
-	char point_mode; /* direction of the blow */
+
+	char point_mode; /* Smash ahead (0), left (1) or right (2). */
 	byte unknown17;
-	long point_target; /* the obstacle */
-	short point_ticks; /* until the blow */
+	long point_target; /* Object index of the obstacle. */
+	short point_ticks; /* Ticks until the blow. */
 	short revival_hold_ticks;
 	vector3f leap_target;
-	long melee_name;
-	byte suppress_melee_hit_damage; // A replicated strike still plays its impact.
-	char melee_damage_scale; /* read unsigned, 0xff for the full scale */
-	char melee_counter; /* since the attack began */
-	char melee_damage_ticks; /* when the blow falls, or NONE */
-	char melee_end_ticks; /* when the next attack may start, or NONE */
-	char melee_ticks; /* when the attack is over */
-	short pose_mode;
-	short squad_spawn_ticks; /* until a squad member comes out of the vehicle */
-	short squad_index; /* the squad */
-	short squad_placement_index; /* the squad's placement */
-	short flinch_ticks; /* until the flinch checks for weapon loss */
-	bool weapon_planted;
+
+	long melee_name; /* Strike animation or NONE. */
+	byte suppress_melee_hit_damage; /* A replicated strike still plays its impact. */
+	char melee_damage_scale; /* Read unsigned, 0xff for full damage. */
+	char melee_counter; /* Elapsed since the attack began. */
+	char melee_damage_ticks; /* Tick of the blow, or NONE. */
+	char melee_end_ticks; /* Earliest next attack, or NONE. */
+	char melee_ticks; /* Duration of the attack. */
+
+	short pose_mode; /* e_unit_pose */
+
+	short squad_spawn_ticks; /* Ticks until the squad member emerges, or NONE before timing starts. */
+	short squad_index;
+	short squad_placement_index;
+
+	short flinch_ticks; /* Ticks until the flinch checks for weapon loss. */
+	bool weapon_planted; /* Set after the deployment attempt, even if creation failed. */
 };
 
 CHECK_SIZE(s_unit_actions, 0x44);
@@ -95,8 +102,9 @@ CHECK_OFFSET(s_unit_actions, pose_mode, 0x36);
 
 #define UNIT_ACTIONS_GET(unit) ((s_unit_actions *)((byte *)(unit) + (unit)->actions_offset))
 
-/* Updates each active action and clears those whose update handler returns false. Returns whether any goes
-   on. Actions without an update handler stay active here and do not count. */
+/* Visit requests in number order, checking each bit after earlier handlers have run.
+   A false update clears its bit without calling finished. Return true if any update asked for
+   another tick. Active requests without an update handler stay set and do not count. */
 bool __stdcall unit_action_advance_active_requests(long unit_index);
 
 #endif

@@ -1,5 +1,5 @@
-/* Views of shared data for the update of the game (src/game_loop.cpp): the options of the running game, the
-   players, the scenario, the clusters of the map and the input of a tick. */
+/* Each frame runs the simulation ticks due, then updates the picture and effects.
+   The game decides which parts of the map stay active and when to revert or end the match. */
 
 #ifndef GAME_LOOP_H
 #define GAME_LOOP_H
@@ -9,6 +9,7 @@
 #include "object_queries.h"
 #include "layout_checks.h"
 
+/* The session chooses the simulation mode. The host takes the authority role. */
 enum
 {
 	_simulation_local = 1,
@@ -18,6 +19,8 @@ enum
 	_simulation_distributed_authority = 5,
 	k_first_network_simulation_mode = _simulation_synchronous_client,
 	k_last_network_simulation_mode = _simulation_distributed_authority,
+
+	/* Campaign difficulty, in increasing order. */
 	_game_difficulty_easy = 0,
 	_game_difficulty_normal = 1,
 	_game_difficulty_heroic = 2,
@@ -25,14 +28,7 @@ enum
 	k_game_difficulty_count = 4
 };
 
-/* Outside the campaign, queries return the lowest difficulty. */
-__forceinline short game_options_difficulty(s_current_game const *options)
-{
-	return options->game_type == _game_state_campaign ? options->difficulty : _game_difficulty_easy;
-}
-
-/* What scripts ask the game to keep active besides the surroundings of the players
-   (g_current_game->focus_type): the clusters seen from an object or from a chosen cluster. */
+/* A script can keep extra clusters active by choosing a viewpoint. An attached object uses its root's cluster. */
 enum e_game_focus
 {
 	_game_focus_none = 0,
@@ -40,27 +36,26 @@ enum e_game_focus
 	_game_focus_cluster
 };
 
-/* The length of the countdowns, and how long before the end of the second one the sounds fade out. */
+/* The campaign counts down to a revert. Multiplayer counts down to the end of the match. */
 #define k_game_revert_countdown_seconds 5.0f
 #define k_game_finish_countdown_seconds 7.0f
 #define k_game_finish_sound_fade_seconds 2.0f
 
-/* The part of the scripted camera's state (g_camera_scripting_globals) that each tick moves on: the seconds
-   since the field of view began to change, and the ticks left of the camera's movement. */
+/* The tick loop advances these two timers in g_camera_scripting_globals. Pans use a separate clock. */
 struct s_game_loop_tick_timer
 {
-	byte unknown00[4];
-	real elapsed_seconds;
-	byte unknown08[0x14 - 0x8];
-	long ticks_left;
+	byte camera_mode_bytes[4]; /* enable flag, command flag and mode in s_camera_scripting_storage */
+	real elapsed_seconds; /* since the field of view began changing */
+	/* Duration in seconds and starting and target angles in radians. A zero target selects the default. */
+	byte field_of_view_change[0x14 - 0x8];
+	long ticks_left; /* point transition or animation, stops at zero */
 };
 CHECK_OFFSET(s_game_loop_tick_timer, elapsed_seconds, 0x4);
 CHECK_OFFSET(s_game_loop_tick_timer, ticks_left, 0x14);
 CHECK_SIZE(s_game_loop_tick_timer, 0x18);
 
-/* The loaded part of the map (g_loaded_level_section), as the cluster masks read it. cluster_visibility has
-   a row of (cluster_count + 31) / 32 dwords for each cluster, with a bit for each cluster that can be seen
-   from it. */
+/* The loaded structure BSP keeps one visibility row per cluster. Each bit marks a cluster that may be
+   visible from there. Each row starts on a dword boundary. */
 struct s_game_cluster_bsp
 {
 	byte unknown00[0x58];
@@ -71,23 +66,22 @@ struct s_game_cluster_bsp
 CHECK_OFFSET(s_game_cluster_bsp, cluster_visibility, 0x58);
 CHECK_SIZE(s_game_cluster_bsp, 0xa0);
 
-// The revert countdown uses both flags. A player awaiting the initial spawn counts as alive.
-// In campaign play a unit kept for later counts toward neither side of this test.
+/* players_update_dead_flags records deaths in g_local_player_assignments for the revert countdown.
+   Players awaiting their first spawn count as alive. In the port a unit kept for later affects neither flag. */
 struct s_game_players_view
 {
-	byte unknown00[4];
+	byte player_count_bytes[sizeof(long)]; /* s_players_globals::player_count */
 	bool every_player_is_dead;
 	bool any_player_dead;
 	byte unknown06[0xc - 0x6];
-	long local_player_indices[4];
+	long local_player_indices[k_local_player_limit]; /* player index by local user, or NONE */
 };
 CHECK_OFFSET(s_game_players_view, every_player_is_dead, 0x4);
 CHECK_OFFSET(s_game_players_view, any_player_dead, 0x5);
 CHECK_OFFSET(s_game_players_view, local_player_indices, 0xc);
 CHECK_SIZE(s_game_players_view, 0x1c);
 
-/* The start of the camera of a local player (the state in g_camera_observer_cameras): where it is on the
-   map. */
+/* The menu uses the first occupied local user's camera in g_camera_observer_cameras to find visible clusters. */
 struct s_game_local_player_location
 {
 	point3f position;
@@ -95,10 +89,10 @@ struct s_game_local_player_location
 };
 CHECK_OFFSET(s_game_local_player_location, location.cluster_index, 0x10);
 
-/* An object up to its location, which is valid only with has_location. */
+/* The scripted focus reads the root object's location from the object pool only when has_location is set. */
 struct s_object_location_view
 {
-	byte unknown00[4];
+	byte definition_index_bytes[sizeof(long)]; /* s_object_common_datum::definition_index */
 	dword : 8;
 	dword has_location : 1;
 	dword : 23;
@@ -107,36 +101,52 @@ struct s_object_location_view
 };
 CHECK_OFFSET(s_object_location_view, location, 0x28);
 
-/* Effects advance even on a frame with no game time. */
+/* Outside the campaign, queries return the lowest difficulty. */
+__forceinline short game_options_difficulty(s_current_game const *options)
+{
+	return options->game_type == _game_state_campaign ? options->difficulty : _game_difficulty_easy;
+}
+
+/* Updates the frame using elapsed game time. Even at zero seconds, effects receive a frame update. */
 void __fastcall game_loop_frame_update(real seconds);
 
-/* Subtract the time of any ticks skipped for a pending main loop request. */
+/* Runs up to tick_count ticks. A pending main loop request cuts the run short.
+   In that case, subtracts skipped time from *elapsed_seconds down to zero, or clears it if no tick ran. */
 void __fastcall game_loop_run_ticks(long tick_count, real *elapsed_seconds);
 
-/* A paused tick still applies and distributes the simulation update. */
+/* Applies and distributes one simulation update. Only a running tick advances the world and clock. */
 void __fastcall game_loop_tick(void);
 
+/* True only for a cooperative campaign. */
 bool __fastcall game_is_cooperative();
+
+/* Both clients and hosts use the network in synchronous and distributed play. */
 bool __fastcall game_mode_uses_network();
 bool __fastcall game_is_distributed_client();
+
+/* Only a distributed client leaves event outcomes to the host. */
 bool __fastcall game_decides_own_outcomes();
+
+/* False in a campaign on Legendary or with cooperative respawns disabled by a modifier.
+   In either case one death in co-op starts the revert countdown. */
 bool __fastcall game_allows_cooperative_respawn();
 
-/* Starts or stops the countdown of five seconds to a return to the last checkpoint (main_perform_revert).
-   Does nothing if the countdown is already in that state. */
+/* Starts or cancels the five-second countdown to a checkpoint revert. Only a new start counts
+   toward switching to the older checkpoint. Repeating the same request has no effect. */
 void __fastcall game_revert_countdown_set(bool start);
 
-/* Starts the countdown of seven seconds to the end of a multiplayer game, once. */
+/* Starts the seven-second countdown to the end of the match. Further calls leave the deadline alone. */
 void __fastcall game_finish_countdown_start();
 
 /* Whether the countdown to the end of the game has started and run out. */
 bool __fastcall game_finish_countdown_done();
 
-/* Focuses the game on the cluster that holds a camera point of the scenario. NONE, or a point outside the
-   map, ends the focus. */
+/* Keeps clusters visible from the given scenario camera point active. Pass a valid point index or NONE.
+   NONE or a point outside all clusters clears the focus. */
 void __fastcall game_focus_point_set(short point_index);
 
-/* bipeds.cpp passes !held. Only a held biped can take the last ragdoll slot. */
+/* Allows up to three active ragdolls in games with at most eight players still present.
+   Pass 0 for a held biped or 1 otherwise. Only a held biped can take the last slot. */
 bool __fastcall game_can_start_ragdoll(long is_not_held);
 
 /* Skips two whitespace-separated words in d:\launch.txt and the whitespace after them. Wakes the script

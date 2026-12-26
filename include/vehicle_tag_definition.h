@@ -1,3 +1,6 @@
+/* A vehicle tag adds driving controls, gears and ground contacts to a unit.
+   Its physics block also holds the shapes used to find the ground under the vehicle. */
+
 #ifndef VEHICLE_TAG_DEFINITION_H
 #define VEHICLE_TAG_DEFINITION_H
 
@@ -9,13 +12,21 @@ enum
 	k_vehicle_type_without_driver_controls = 6
 };
 
-// The hints only distinguish these groups by the controls they ask the driver to use.
+/* The hints distinguish vehicles by the controls they ask the driver to use. */
 enum e_vehicle_hint_type
 {
 	_vehicle_hint_none = 0,
 	_vehicle_hint_offhand_trigger = 1,
 	_vehicle_hint_fire_and_boost = 3,
 	_vehicle_hint_tricks = 4
+};
+
+enum
+{
+	k_vehicle_disable_physics_step = 1,
+	k_vehicle_has_query_bounds = 1,
+	k_vehicle_shape_children = 4,
+	k_vehicle_shape_list_header_size = 0x18
 };
 
 struct s_vehicle_gear;
@@ -33,13 +44,7 @@ struct s_vehicle_rates
 	real deceleration;
 };
 
-enum
-{
-	k_vehicle_disable_physics_step = 1,
-	k_vehicle_has_query_bounds = 1,
-	k_vehicle_shape_children = 4
-};
-
+/* One set of up to eight contact spheres in the tag's shape list. Map loading clears the filter. */
 struct s_vehicle_sphere_set_child
 {
 	c_physics_model_sphere_set *sphere_set;
@@ -47,7 +52,7 @@ struct s_vehicle_sphere_set_child
 };
 CHECK_SIZE(s_vehicle_sphere_set_child, 8);
 
-// Each local axis contributes a lower and an upper limit, in x, y, z order.
+/* Local bounds of the contact query box that moves with the vehicle. */
 struct s_vehicle_query_bounds
 {
 	real_bounds x;
@@ -56,11 +61,11 @@ struct s_vehicle_query_bounds
 };
 CHECK_SIZE(s_vehicle_query_bounds, 0x18);
 
-// The list is constructed over its header and inline children at map load.
-// Its sphere sets occupy the storage immediately after this record.
+/* Map loading builds the tag's shape list over its header and inline children.
+   Its sphere sets occupy the storage immediately after this record. */
 struct s_vehicle_contact_geometry
 {
-	byte list_header[0x18];
+	byte list_header[k_vehicle_shape_list_header_size];
 	s_vehicle_sphere_set_child children[k_vehicle_shape_children];
 	long sphere_set_count;
 	union
@@ -69,7 +74,7 @@ struct s_vehicle_contact_geometry
 		byte flags_low;
 	};
 	byte unknown40[8];
-	s_vehicle_query_bounds bounds;
+	s_vehicle_query_bounds bounds;  /* Valid only with k_vehicle_has_query_bounds. */
 };
 CHECK_OFFSET(s_vehicle_contact_geometry, children, 0x18);
 CHECK_OFFSET(s_vehicle_contact_geometry, sphere_set_count, 0x38);
@@ -77,8 +82,9 @@ CHECK_OFFSET(s_vehicle_contact_geometry, flags, 0x3c);
 CHECK_OFFSET(s_vehicle_contact_geometry, bounds, 0x48);
 CHECK_SIZE(s_vehicle_contact_geometry, 0x60);
 
-// At rest, a contact compressed by ground_depth supports the weight of the vehicle.
-// The slope thresholds are the vertical components of the normal at full and zero grip.
+/* The tag supplies the contact settings for each physics step. At rest, compression by ground_depth
+   supports the vehicle's weight. slope_full and slope_none are the vertical components of the ground
+   normal at full and zero grip. */
 struct s_vehicle_physics_definition
 {
 	union
@@ -93,7 +99,7 @@ struct s_vehicle_physics_definition
 	real slope_full;
 	real slope_none;
 	byte unknown1c[0x2c - 0x1c];
-	real bank_lift;
+	real bank_lift;  /* Changes the reach of the hover probes on opposite sides. */
 	real bank_scale;
 	real lift;
 	byte unknown38[4];
@@ -114,12 +120,12 @@ struct s_vehicle_tag_definition : s_unit_definition
 	short type;
 	short steering_mode;
 	s_vehicle_rates speed;
-	real_bounds steering_angles;
-	real wheel_spin_limit;
+	real_bounds steering_angles;  /* Wheel limits in degrees. lo holds the upper limit, hi the lower. */
+	real wheel_spin_limit;  /* The wheel animation wraps at this value. */
 	real maximum_turn_rate;
 	real region_switch_speed;
 	short specific_type;
-	short hint_type;  // Selects the driving hints independently of the physics type.
+	short hint_type;  /* e_vehicle_hint_type, independent of the physics type */
 	long flip_prompt;
 	real steering_scale;
 	byte unknown224[8];
@@ -128,10 +134,10 @@ struct s_vehicle_tag_definition : s_unit_definition
 	short ai_hazard_rank;  /* Zero also selects a different seat when boarding a transport. */
 	byte unknown246[6];
 	real unmanned_pitch;
-	real maximum_steering_angle;
-	real steering_exponent;
+	real maximum_steering_angle;  /* Zero uses one degree. */
+	real steering_exponent;  /* Zero gives a linear response. */
 	byte unknown258[4];
-	real crouch_transition_rate;
+	real crouch_transition_rate;  /* Change in crouch fraction per second. */
 	real engine_inertia;
 	real maximum_angular_velocity;
 	long gear_count;
@@ -142,9 +148,9 @@ struct s_vehicle_tag_definition : s_unit_definition
 	real idle_friction_scale;
 	real traction;
 	byte unknown284[4];
-	long suspension_sound_index;
+	long suspension_sound_index;  /* NONE for no sound */
 	byte unknown28c[0x2a0 - 0x28c];
-	long engine_wash_effect_index;
+	long engine_wash_effect_index;  /* NONE for no wash */
 	byte unknown2a4[8];
 	s_vehicle_physics_definition physics;
 };

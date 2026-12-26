@@ -84,7 +84,7 @@ c_ui_image::c_ui_image(s_bitmap_block *definition) :
 		bounds.right = this->definition->x;
 		bounds.left = this->definition->x;
 		bounds.top = this->definition->y;
-		edge.bottom = this->definition->height;
+		edge.bottom = this->definition->progress_bottom;
 		goto set_bottom;
 	}
 	else if (shown)

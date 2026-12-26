@@ -437,7 +437,7 @@ void bitmap_widget_set_bitmap(c_ui_image *widget, s_bitmap_element *bitmap)
 
 /* The first index picks a bitmap tag from the screen. The second picks an image in that tag. */
 // @retail 0x2b0ad3
-void bitmap_widget_set_screen_bitmap(long index, c_ui_image *widget, long bitmap_index)
+void bitmap_widget_set_screen_bitmap(long screen_bitmap_index, c_ui_image *widget, long bitmap_index)
 {
 	c_ui_screen *screen = widget->get_screen();
 
@@ -445,9 +445,9 @@ void bitmap_widget_set_screen_bitmap(long index, c_ui_image *widget, long bitmap
 	{
 		s_screen_definition *definition = screen_get_definition(screen);
 
-		if (definition && index >= 0 && index < definition->bitmap_count)
+		if (definition && screen_bitmap_index >= 0 && screen_bitmap_index < definition->bitmap_count)
 		{
-			s_tag_reference *reference = &definition->bitmaps[index];
+			s_tag_reference *reference = &definition->bitmaps[screen_bitmap_index];
 
 			if (reference)
 			{
@@ -1776,19 +1776,19 @@ c_notification_screen::c_notification_screen(long channel, long window_slot, wor
 }
 
 // @retail 0x2b7460
-void c_notification_screen::set_text(const char *string)
+void c_notification_screen::set_text(const char *sender_name)
 {
-	ascii_string_to_unicode(string, text, k_notification_name_length);
+	ascii_string_to_unicode(sender_name, text, k_notification_name_length);
 }
 
 // @retail 0x2b746e
-void c_notification_screen::set_bitmap(short index)
+void c_notification_screen::set_bitmap(short frame_index)
 {
 	c_ui_image *bitmap = (c_ui_image *)find_child(_ui_widget_image, 0, false);
 
 	if (bitmap)
 	{
-		bitmap_widget_set_frame(bitmap, index);
+		bitmap_widget_set_frame(bitmap, frame_index);
 	}
 }
 
@@ -3749,7 +3749,7 @@ c_actions_list::c_actions_list(word user_flags) :
 
 // Profiles and variants share the same three labels for editing, renaming and deleting a file.
 // @retail 0x2ba798
-void c_actions_list::bind_item_row(c_ui_widget *widget, long index)
+void c_actions_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
@@ -4458,8 +4458,8 @@ enum
 c_friends_options_list::c_friends_options_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	name(0),
-	entries(0),
-	entry_count(0),
+	recipient_buffer(0),
+	recipient_capacity(0),
 	source(0),
 	handler(this, (list_item_method)&c_friends_options_list::handle_item)
 {
@@ -4565,8 +4565,8 @@ enum
 c_clan_options_list::c_clan_options_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	name(0),
-	entries(0),
-	entry_count(0),
+	recipient_buffer(0),
+	recipient_capacity(0),
 	source(0),
 	handler(this, (list_item_method)&c_clan_options_list::handle_item)
 {
@@ -4685,7 +4685,7 @@ void c_clan_options_list::handle_item(s_controller_reference **controller, long 
 				iterator.iterator.data = source;
 				iterator.iterator.index = NONE;
 				iterator.iterator.datum_index = NONE;
-				while (count < entry_count)
+				while (count < recipient_capacity)
 				{
 					s_friend *member;
 
@@ -4701,7 +4701,7 @@ void c_clan_options_list::handle_item(s_controller_reference **controller, long 
 						!(member->status_flags & k_friend_open_clan_invite_flags) &&
 							(member->status_flags & k_friend_is_online_flag))
 					{
-						XUID *recipient = &((XUID *)entries)[count];
+						XUID *recipient = &((XUID *)recipient_buffer)[count];
 						++count;
 						*recipient = member->xuid;
 					}
@@ -4717,7 +4717,7 @@ void c_clan_options_list::handle_item(s_controller_reference **controller, long 
 					screen = (c_xbox_live_message_send_screen *)parameters.load(&parameters);
 					if (screen)
 					{
-						XUID *recipients = (XUID *)entries;
+						XUID *recipients = (XUID *)recipient_buffer;
 
 						screen->opener = _message_send_from_clan_options;
 						screen->list.recipients = recipients;
@@ -4742,7 +4742,7 @@ void c_clan_options_list::handle_item(s_controller_reference **controller, long 
 				iterator.iterator.index = NONE;
 				iterator.iterator.datum_index = NONE;
 				count = 0;
-				while (count < entry_count)
+				while (count < recipient_capacity)
 				{
 					s_friend *member;
 
@@ -4754,7 +4754,7 @@ void c_clan_options_list::handle_item(s_controller_reference **controller, long 
 
 					if (member->xuid.qwUserID && !(member->status_flags & k_friend_open_clan_invite_flags))
 					{
-						XUID *recipient = &((XUID *)entries)[count];
+						XUID *recipient = &((XUID *)recipient_buffer)[count];
 						++count;
 						*recipient = member->xuid;
 					}
@@ -4770,7 +4770,7 @@ void c_clan_options_list::handle_item(s_controller_reference **controller, long 
 					screen = (c_xbox_live_message_send_screen *)parameters.load(&parameters);
 					if (screen)
 					{
-						XUID *recipients = (XUID *)entries;
+						XUID *recipients = (XUID *)recipient_buffer;
 
 						screen->opener = _message_send_from_clan_options;
 						screen->list.recipients = recipients;
@@ -4846,7 +4846,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 				iterator.iterator.index = NONE;
 				iterator.iterator.datum_index = NONE;
 				count = 0;
-				while (count < entry_count)
+				while (count < recipient_capacity)
 				{
 					s_friend *member;
 
@@ -4861,7 +4861,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 						!(member->status_flags & k_friend_open_request_flags) &&
 							(member->status_flags & k_friend_is_online_flag))
 					{
-						XUID *recipient = &((XUID *)entries)[count];
+						XUID *recipient = &((XUID *)recipient_buffer)[count];
 						++count;
 						*recipient = member->xuid;
 					}
@@ -4877,7 +4877,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 					screen = (c_xbox_live_message_send_screen *)parameters.load(&parameters);
 					if (screen)
 					{
-						XUID *recipients = (XUID *)entries;
+						XUID *recipients = (XUID *)recipient_buffer;
 
 						screen->opener = _message_send_from_friends_options;
 						screen->list.recipients = recipients;
@@ -4908,7 +4908,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 				iterator.iterator.datum_index = NONE;
 				count = 0;
 				iterator.iterator.data = source;
-				while (count < entry_count)
+				while (count < recipient_capacity)
 				{
 					s_friend *member;
 
@@ -4919,7 +4919,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 					member = (s_friend *)iterator.item;
 					if (member->xuid.qwUserID && !(member->status_flags & k_friend_open_request_flags))
 					{
-						XUID *recipient = &((XUID *)entries)[count];
+						XUID *recipient = &((XUID *)recipient_buffer)[count];
 						++count;
 						*recipient = member->xuid;
 					}
@@ -4935,7 +4935,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 					screen = (c_xbox_live_message_send_screen *)parameters.load(&parameters);
 					if (screen)
 					{
-						XUID *recipients = (XUID *)entries;
+						XUID *recipients = (XUID *)recipient_buffer;
 
 						screen->opener = _message_send_from_friends_options;
 						screen->list.recipients = recipients;
@@ -5088,7 +5088,7 @@ void c_mp_change_teams_list::handle_item(s_controller_reference **controller, lo
 }
 
 // @retail 0x2b1d6e
-void c_profile_variant_menu::bind_item_row(c_ui_widget *widget, long index)
+void c_profile_variant_menu::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
 
@@ -5107,7 +5107,7 @@ void c_profile_variant_menu::bind_item_row(c_ui_widget *widget, long index)
 }
 
 // @retail 0x2b52e4
-void c_squad_privacy_setting_list::bind_item_row(c_ui_widget *widget, long index)
+void c_squad_privacy_setting_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	s_list_item_text table[k_lobby_privacy_count];
 
