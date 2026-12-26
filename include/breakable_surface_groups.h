@@ -7,6 +7,8 @@
 
 struct s_collision_surface_list;
 
+extern s_collision_surface_list *g_structure_collision_bsp;
+
 /* Deletes the entities of the groups, except on a client, and forgets them. */
 void __fastcall breakable_surface_release_groups(void);
 
@@ -23,16 +25,14 @@ bool __fastcall breakable_surface_has_slot(long instance_index, long surface_ind
 /* Returns the bits of the surfaces that are still whole, for the structure (NONE) or one of its instances. */
 byte *__fastcall breakable_surface_intact_mask(long instance_index);
 
-/* Tells whether a surface is still whole. bit is the number of the surface; for NONE the answer is always
-   yes. */
+/* Tells whether a surface is still whole. A bit of NONE always counts as intact. */
 long __fastcall breakable_surface_is_intact(long instance_index, long bit);
 
-/* Looks up the group entity for a surface in an instance (NONE for the structure). */
+/* Returns the group entity for an assigned breakable surface, or NONE before the group has an entity. */
 long __fastcall breakable_surface_get_group_entity(long breakable_index, long instance_index);
 
-/* Numbers the structure's breakable surfaces first, then those of its instances by cluster. */
+/* Groups up to 32 slots per entity, numbering structure surfaces first and then instances by cluster.
+   A client waits for the host to supply entity identifiers. */
 void __fastcall breakable_surface_build_groups();
-
-extern s_collision_surface_list *g_structure_collision_bsp;
 
 #endif

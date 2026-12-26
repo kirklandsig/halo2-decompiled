@@ -62,19 +62,20 @@ void __cdecl havok_tree_query_linear_cast_swapped(void const *a, void const *b, 
 // The agent updates its child agents along the reversed path. The optional second collector
 // receives contacts within tolerance at the starting position.
 // @retail 0x2eb3f0
-void c_havok_reversed_bounded_agent::linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void c_havok_reversed_bounded_agent::linear_cast(
+	void const *tree_body, void const *other_body, void const *input, void *collector, void *start_collector)
 {
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
 	c_havok_reversed_cast_collector first(query->direction, collector);
-	if (second_collector)
+	if (start_collector)
 	{
-		c_havok_reversed_cast_collector second(query->direction, second_collector);
-		havok_tree_agent_linear_cast(b, a, &swapped, &first, &second);
+		c_havok_reversed_cast_collector second(query->direction, start_collector);
+		havok_tree_agent_linear_cast(other_body, tree_body, &swapped, &first, &second);
 	}
 	else
 	{
-		havok_tree_agent_linear_cast(b, a, &swapped, &first, 0);
+		havok_tree_agent_linear_cast(other_body, tree_body, &swapped, &first, 0);
 	}
 }

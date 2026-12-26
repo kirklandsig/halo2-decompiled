@@ -1,4 +1,4 @@
-/* The two cameras of the camera director: one flies freely, the other orbits the player's viewpoint. */
+/* The director can fly freely or orbit the player's viewpoint. */
 
 #ifndef CAMERA_FREE_AND_ORBIT_H
 #define CAMERA_FREE_AND_ORBIT_H
@@ -16,7 +16,7 @@ struct s_camera_view_point
 		struct
 		{
 			real unused_x;
-			real distance;
+			real distance; /* Orbit radius in world units. */
 			real unused_z;
 		};
 	};
@@ -24,24 +24,26 @@ struct s_camera_view_point
 	real pitch;
 };
 
-/* The state of either camera */
+/* The director keeps these angles in radians alongside the free position or orbit distance. */
 struct s_camera_director_state : s_camera_view_point
 {
 	real roll;
 	real field_of_view;
 };
 
-/* Orbits the player's viewpoint at a distance of at least 0.6 units. */
+/* Points to the position at the start of the first local user's director state, or NULL before setup. */
+extern point3f *g_camera_director_primary_state;
+
+/* Orbits the player's viewpoint at a distance of at least 0.6 world units. Active look input blocks
+   player control. Only sets a view when the player has a unit. */
 void __stdcall camera_orbit_on_update(void *state, void *input, void *output);
 
-/* Active look input limits pitch to just short of vertical. */
+/* Flies along the horizontal heading and moves vertically with move_up. Active look input limits
+   pitch to just short of vertical. An attached camera moves with its reference object. */
 void __stdcall camera_free_on_update(void *state, void *input, void *output);
 
 /* Attaches the free camera to an object, or detaches it with NONE. The camera's present position is stored
    in the space of the object, so the view stays where it is. */
 void __fastcall camera_free_set_reference_object(long object_index);
-
-/* the state of the director's camera for the first local user, which begins with its position; NULL before there is one */
-extern point3f *g_camera_director_primary_state;
 
 #endif

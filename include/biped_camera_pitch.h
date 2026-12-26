@@ -12,7 +12,8 @@ union point3f;
 void __fastcall biped_camera_get_horizontal_axes(
 	vector3f const *forward, vector3f const *up, vector2f *forward2d, vector2f *left2d);
 
-/* Moves the eye towards the saved head offset. */
+/* Moves position towards the saved head offset as downward pitch crosses the range in the biped tag.
+   Leaves position alone without an offset or a rising pitch range. The view axes stay unchanged. */
 void __fastcall biped_camera_apply_pitch_offset(
 	long unit_index, point3f *position, vector3f *forward, vector3f *up);
 

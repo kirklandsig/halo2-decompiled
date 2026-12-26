@@ -104,9 +104,9 @@ struct s_camera_observer_motion
 // Computes the acceleration of each camera channel. A channel that would accelerate too hard ends its blend
 // at once, together with the channels that have the same time left.
 // @retail 0x1701f0
-void camera_observer_step_acceleration(long player_index)
+void camera_observer_step_acceleration(long user_index)
 {
-	s_camera_observer_motion *state = (s_camera_observer_motion *)g_camera_observer_cameras + player_index;
+	s_camera_observer_motion *state = (s_camera_observer_motion *)g_camera_observer_cameras + user_index;
 	real *out = state->second_derivative;
 	real *fifth = state->fifth;
 	real *fourth = state->fourth;
@@ -148,10 +148,10 @@ void camera_observer_step_acceleration(long player_index)
 // turned. When time runs out under a command that sets a view, it is the velocity of the last step, or zero for a
 // cut. Without such a command the previous velocity stays in effect after the blend.
 // @retail 0x1703f0
-void camera_observer_step_velocity(long player_index)
+void camera_observer_step_velocity(long user_index)
 {
 	real inverse_dt = (real)(1.0 / g_camera_observer_time_step);
-	s_camera_observer_motion *state = (s_camera_observer_motion *)g_camera_observer_cameras + player_index;
+	s_camera_observer_motion *state = (s_camera_observer_motion *)g_camera_observer_cameras + user_index;
 	real *delta = state->delta;
 	real *out = state->first_derivative;
 	real *fifth = state->fifth;
@@ -292,9 +292,9 @@ PRIVATE inline bool camera_axis_error_is_small(real value)
    channel takes its target value. Otherwise it continues at its stored velocity. The last step corrects drift in
    the forward and up vectors. */
 // @retail 0x170630
-void camera_observer_step_state(long player_index)
+void camera_observer_step_state(long user_index)
 {
-	s_camera_observer_motion *state = (s_camera_observer_motion *)g_camera_observer_cameras + player_index;
+	s_camera_observer_motion *state = (s_camera_observer_motion *)g_camera_observer_cameras + user_index;
 	real *current = state->current;
 	real values[k_camera_curve_value_count];
 	real *value = values;

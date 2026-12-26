@@ -331,7 +331,7 @@ void bloom_overrides_allocate(void)
 	state->discards_destination = false;
 	state->composite_alpha = -1.0f;
 	state->blur_offset = -1.0f;
-	state->flag1a = false;
+	state->unused_script_flag = false;
 }
 
 // Marks all visibility slots as not asked for in the new frame. A slot that nobody asks for again is released
@@ -1635,7 +1635,7 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 			state->discards_destination = false;
 			state->composite_alpha = -1.0f;
 			state->blur_offset = -1.0f;
-			state->flag1a = false;
+			state->unused_script_flag = false;
 		}
 		else if (state->is_enabled)
 		{

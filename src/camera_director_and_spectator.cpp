@@ -798,7 +798,7 @@ static inline long next_index(long index, long maximum)
 
 // Tells whether a button is held down on any of the four gamepads.
 // @retail 0x23e400
-bool input_is_button_down(long index)
+bool input_is_button_down(long button_index)
 {
 	bool result = false;
 
@@ -806,7 +806,7 @@ bool input_is_button_down(long index)
 	{
 		short slot = (short)i;
 		s_input_state *state = camera_get_gamepad_state(slot);
-		if (state && state->values[index])
+		if (state && state->values[button_index])
 			result = true;
 	}
 	return result;

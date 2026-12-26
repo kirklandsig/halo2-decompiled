@@ -1,6 +1,5 @@
-/* The part of the bit stream that packs reals, unit vectors and orientations, and the functions that turn a
-   direction into a 17 bit index and back. The functions are in src/bitstream_reading_and_writing.cpp,
-   src/bitstream_vectors.cpp, src/direction_quantization.cpp and src/direction_dequantization.cpp. */
+/* Network messages encode a direction as a point on an icosahedron. A roll angle completes an orientation,
+   and a logarithmic length turns a direction into a velocity. */
 
 #ifndef BITSTREAM_VECTORS_H
 #define BITSTREAM_VECTORS_H
@@ -19,32 +18,48 @@
 
 #define k_roll_angle_bits 8
 
+enum { k_direction_face_count = 20, k_direction_axis_count = 3 };
+
 /* One face of the icosahedron that directions are projected onto. axes[0] and axes[1] lie in the face,
    axes[2] is its normal, and origin is one of its corners. */
 struct s_direction_face
 {
-	real scale;
-	vector3f axes[3];
+	real scale; /* Multiplies face coordinates before adding origin. */
+	vector3f axes[k_direction_axis_count];
 	vector3f origin;
 };
 
-extern s_direction_face g_icosahedron_face_frames_table[20];
+extern s_direction_face g_icosahedron_face_frames_table[k_direction_face_count];
 
 /* Returns the index of a direction: the face in the highest 5 of the 17 bits, then 6 bits for each of the two
    coordinates on it. */
 long __fastcall direction_pack_unit_vector(vector3f const *direction);
 
-/* Writes the unit vector to direction and returns its length before normalization. */
+/* Requires a face index from 0 to 19. Writes the unit direction and returns its length before normalization. */
 real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction);
 
-/* in src/bitstream_reading_and_writing.cpp */
+/* Builds two unit axes perpendicular to direction. Returns the second axis length before normalization. */
 real vector3f_build_perpendicular_axes(vector3f const *direction, vector3f *first_axis, vector3f *second_axis);
+
+/* Returns the angle of up around forward in radians, from -pi to pi. */
 real direction_get_roll_angle(vector3f const *forward, vector3f const *up);
+
+/* Rotates the first perpendicular axis by angle radians. Returns its length before normalization. */
 real direction_roll_to_up_vector(vector3f const *axis, real angle, vector3f *out);
+
+/* Quantizes a value between positive bounds lo and hi in equal steps of its logarithm. Does not clamp. */
 void bitstream_write_logarithmic_real(s_bitstream *stream, real value, real lo, real hi, long bits);
+
+/* Reads at most count words including the terminator. Truncates an unterminated string and sets error. */
 void bitstream_read_wide_string(s_bitstream *stream, word *buffer, long count);
+
+/* Decodes with the same positive bounds and bit count. The extreme codes give lo and hi exactly. */
 real bitstream_read_logarithmic_real(s_bitstream *stream, real lo, real hi, long bits);
+
+/* Reads forward first, then reconstructs up from the roll about forward. */
 void bitstream_read_forward_and_up(s_bitstream *stream, vector3f *up, vector3f *forward);
+
+/* Tests whether the logarithms differ by less than one step. Negative inputs fail. */
 bool logarithmic_reals_match(real value_a, real value_b, real lo, real hi, long bits);
 
 /* Writes one bit if there is room, and moves the position on in any case. */
@@ -55,8 +70,8 @@ void __fastcall bitstream_write_flag(s_bitstream *stream, bool value);
 void __fastcall bitstream_write_direction_and_length(
 	s_bitstream *stream, vector3f const *vector, real lo, real hi, long bits);
 
-/* A single set bit represents straight up if each forward component differs from world up by less than
-   0.0001. */
+/* A set bit replaces the forward index when all components are within 0.0001 of world up.
+   The eight bits of roll about the decoded forward direction follow in either case. */
 void __fastcall bitstream_write_forward_and_up(
 	s_bitstream *stream, vector3f const *up, vector3f const *forward);
 
@@ -65,6 +80,8 @@ void __fastcall bitstream_write_forward_and_up(
 void __fastcall bitstream_read_direction_and_length(
 	s_bitstream *stream, vector3f *out, real lo, real hi, long bits);
 
+/* Two lengths below lo match regardless of direction. Otherwise directions must agree after quantization
+   and lengths must be within one logarithmic step. A length just below lo can match one just above it. */
 bool __fastcall vectors_match_when_encoded(vector3f const *first, vector3f const *second, real lo, real hi, long bits);
 
 #endif

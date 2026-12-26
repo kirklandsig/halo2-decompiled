@@ -9,17 +9,25 @@
 struct s_object_placement_data;
 union vector3f;
 
-// Discard cached ground contacts before unloading the BSP.
+/* Discards cached ground contacts before unloading the BSP. */
 void __stdcall biped_on_bsp_unload(long biped_index);
 
+/* Raises a centered, nonflying biped by one radius along its placement up axis. */
 void __stdcall biped_offset_spawn_by_radius(s_object_placement_data *placement);
+
+/* Drops an active ragdoll from the game count. */
 void __stdcall biped_on_remove(long biped_index);
+
+/* Forgets the melee target if it was the removed object. */
 void __stdcall biped_on_object_removed(long biped_index, long removed_object_index);
 
-// On success, return the magnitude clamped to [0, 1] and whether the value is positive.
+/* Reports flight, stun or the fraction of maximum flight speed. Clamps magnitude to [0, 1] and sets active
+   for a positive value. An unknown name, an absent stun or a speed query without a positive maximum
+   returns false and leaves both outputs untouched. */
 bool __stdcall biped_query_function_value(long biped_index, long function_name, real *magnitude, bool *active);
 
-// Position is unchanged. Either axis may be null.
+/* Levels forward and restores world up unless attached, aligned to surfaces or in ragdoll mode.
+   Either axis may be null. The position is unchanged. */
 void __stdcall biped_stay_upright_on_move(long biped_index, long position_address, vector3f *forward, vector3f *up);
 
 #endif

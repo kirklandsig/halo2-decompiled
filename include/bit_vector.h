@@ -1,14 +1,17 @@
-/* Tests individual bits in a dword or an array of dwords. The setters change one bit in an array,
-   byte or word, clearing it when value is false. Callers must supply an index within the storage. */
+/* Tests and sets individual flags and intersects two bit vectors. Bits start at zero in the low end of
+   the first dword. Pass false to clear a bit. Indices must be within the storage. */
 
 #ifndef BIT_VECTOR_H
 #define BIT_VECTOR_H
 
 #include "base_definitions.h"
 
+#define k_bit_vector_dword_shift 5
+#define k_bit_vector_dword_mask 31
+
 static inline bool bit_vector_test(dword const *vector, long bit)
 {
-	return (vector[bit >> 5] & (1 << (bit & 31))) != 0;
+	return (vector[bit >> k_bit_vector_dword_shift] & (1 << (bit & k_bit_vector_dword_mask))) != 0;
 }
 
 static inline bool field_bit_test(dword flags, long bit)
@@ -19,11 +22,11 @@ static inline bool field_bit_test(dword flags, long bit)
 
 static inline void bit_vector_set(dword *vector, long bit, bool value)
 {
-	dword *word = &vector[bit >> 5];
+	dword *word = &vector[bit >> k_bit_vector_dword_shift];
 	if (value)
-		*word |= 1 << (bit & 31);
+		*word |= 1 << (bit & k_bit_vector_dword_mask);
 	else
-		*word &= ~(1 << (bit & 31));
+		*word &= ~(1 << (bit & k_bit_vector_dword_mask));
 }
 
 static inline void byte_flags_set(byte *flags, long bit, bool value)
@@ -42,7 +45,7 @@ static inline void word_flags_set(word *flags, long bit, bool value)
 		*flags &= ~(1 << bit);
 }
 
-/* Keeps the bits that are set in both a and b. bit_count is rounded up to whole dwords. */
-void __fastcall bit_vector_intersect(dword *result, dword *a, dword *b, long bit_count);
+/* Keeps the bits that are set in both inputs. bit_count is rounded up to whole dwords. */
+void __fastcall bit_vector_intersect(dword *result, dword *first_bits, dword *second_bits, long bit_count);
 
 #endif

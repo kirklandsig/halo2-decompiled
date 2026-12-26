@@ -689,9 +689,9 @@ PRIVATE __forceinline D3DTexture *fetch_bitmap_texture(s_bitmap_view *bitmap, dw
 	if (!texture)
 	{
 		_mm_prefetch((char const *)&view->flags, _MM_HINT_T0);
-		_mm_prefetch((char const *)&view->data_offset, _MM_HINT_T0);
-		_mm_prefetch((char const *)&view->data_offset1, _MM_HINT_T0);
-		_mm_prefetch((char const *)&view->data_offset2, _MM_HINT_T0);
+		_mm_prefetch((char const *)&view->block_index_0, _MM_HINT_T0);
+		_mm_prefetch((char const *)&view->block_index_1, _MM_HINT_T0);
+		_mm_prefetch((char const *)&view->block_index_2, _MM_HINT_T0);
 		_mm_prefetch((char const *)view->texture, _MM_HINT_T0);
 		texture = texture_cache_bitmap_get_texture((s_bitmap_data *)bitmap, flags, priority);
 		if (!texture)
@@ -7894,7 +7894,7 @@ void render_map_begin()
 	BLOOM_OVERRIDE(byte, discards_destination) = false;
 	BLOOM_OVERRIDE(real, composite_alpha) = -1.0f;
 	BLOOM_OVERRIDE(real, blur_offset) = -1.0f;
-	BLOOM_OVERRIDE(byte, flag1a) = false;
+	BLOOM_OVERRIDE(byte, unused_script_flag) = false;
 	memset(&g_visibility_test_storage, 0, sizeof(g_visibility_test_storage));
 	for (long i = 0; i < k_visibility_slot_count; ++i)
 		visibility_slot_release(i);

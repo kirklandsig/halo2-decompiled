@@ -1,5 +1,5 @@
-/* The parts of a bitmap tag that the HUD and the interface read to draw a picture of it: its sequences, the
-   sprites of each sequence, and the size of each bitmap. */
+/* A bitmap tag groups images into sequences for the HUD, menus and effects. Each image describes
+   its pixels, the levels the texture cache can load and the texture used for drawing. */
 
 #ifndef BITMAP_SEQUENCES_H
 #define BITMAP_SEQUENCES_H
@@ -8,7 +8,11 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-struct D3DResource;
+/* Sprite tags select parts of images. */
+enum e_bitmap_kind
+{
+	_bitmap_kind_sprites = 3,
+};
 
 enum e_bitmap_type
 {
@@ -17,8 +21,7 @@ enum e_bitmap_type
 	_bitmap_type_cube_map = 2,
 };
 
-/* How the pixels are stored. bitmap_decode_pixel (src/bitmap_pixels.cpp) reads them. No format has the
-   numbers left out. */
+/* Pixel formats used by bitmap_decode_pixel. The gaps are unused. */
 enum e_bitmap_format
 {
 	_bitmap_format_alpha_8 = 0,
@@ -50,7 +53,7 @@ enum
 	k_bitmap_is_compressed_flag = 2,
 	k_bitmap_has_palette_flag = 4,
 	k_bitmap_is_swizzled_flag = 8,
-	k_bitmap_linear_flag = 0x10,  /* its texture coordinates are pixels, not 0 to 1 */
+	k_bitmap_linear_flag = 0x10,  /* texture coordinates in pixels */
 	k_bitmap_has_own_color_format_flag = 0x20,  /* its 32-bit colors have a device format of their own */
 	k_bitmap_waits_despite_shared_texture_flag = 0x80,  /* in texture_cache_bitmap_fetch_texture */
 	k_bitmap_is_allocated_flag = 0x100,  /* made at run time */
@@ -59,28 +62,64 @@ enum
 	k_bitmap_without_pixels_flag = 0x800,  /* made without memory for its pixels */
 };
 
-/* One bitmap. mipmap_count does not count the full size level. */
+struct D3DResource;
+
+/* One image in a bitmap tag or a runtime allocation. The texture cache reads the same record as
+   s_bitmap_data in texture_cache_bitmaps.cpp. Each cache level can contain several mipmaps. */
 struct s_bitmap_element
 {
-	dword signature;
-	short width;
+	enum { k_bitmap_level_count = 3, k_registration_axis_count = 2 };
+
+	dword signature; /* _tag_code_bitmap */
+	short width; /* Full size in pixels. */
 	short height;
-	char depth;
+	char depth; /* Slices in a volume, one for a flat image. */
 	byte more_flags;
 	short type;
 	short format;
-	union { word flags; byte low_flags; };
-	short registration_point[2];
-	short mipmap_count;
-	byte unknown16[0x34 - 0x16];
-	long level_sizes[3];
-	byte unknown40[0x10];
-	D3DResource *resource;
-	void *base_address;
-	byte unknown58[0x74 - 0x58];
+	union
+	{
+		word flags;
+		byte low_flags;
+	};
+	short registration_point[k_registration_axis_count]; /* Horizontal and vertical pivot in pixels. */
+	short mipmap_count; /* Excludes the full image. */
+	byte level_bias; /* Added to the requested scale in hundredths. */
+	byte cache_format; /* Selects which images may use shared pixels while loading. */
+	byte unknown18[4];
+	long data_offsets[k_bitmap_level_count]; /* Byte offsets in the map files, or NONE. */
+	long block_indices[k_bitmap_level_count]; /* Cache entries, or NONE. */
+	long level_sizes[k_bitmap_level_count]; /* Bytes per load. */
+	long level_addresses[k_bitmap_level_count + 1]; /* The last slot has no corresponding load. */
+	D3DResource *resource; /* Full-size texture. */
+	void *base_address; /* Pixel data, null until allocated or loaded. */
+	real minimum_scale; /* At this bias or above, prefer the shared texture if available. */
+
+	/* The cache builds the shared texture header over the format and dimensions in the tag. */
+	long hardware_common;
+	dword hardware_data;
+	long hardware_lock;
+	union
+	{
+		dword hardware_format;
+		struct
+		{
+			short shared_format;
+			short shared_width;
+		};
+	};
+	union
+	{
+		dword hardware_size;
+		struct
+		{
+			short shared_height;
+			short shared_depth;
+		};
+	};
+	long last_valid_frame; /* Last cache frame for which the full-size texture is valid. */
 };
 CHECK_SIZE(s_bitmap_element, 0x74);
-CHECK_OFFSET(s_bitmap_element, registration_point, 0x10);
 CHECK_OFFSET(s_bitmap_element, signature, 0x0);
 CHECK_OFFSET(s_bitmap_element, width, 0x4);
 CHECK_OFFSET(s_bitmap_element, height, 0x6);
@@ -89,24 +128,29 @@ CHECK_OFFSET(s_bitmap_element, type, 0xa);
 CHECK_OFFSET(s_bitmap_element, format, 0xc);
 CHECK_OFFSET(s_bitmap_element, flags, 0xe);
 CHECK_OFFSET(s_bitmap_element, low_flags, 0xe);
+CHECK_OFFSET(s_bitmap_element, registration_point, 0x10);
 CHECK_OFFSET(s_bitmap_element, mipmap_count, 0x14);
+CHECK_OFFSET(s_bitmap_element, data_offsets, 0x1c);
+CHECK_OFFSET(s_bitmap_element, block_indices, 0x28);
 CHECK_OFFSET(s_bitmap_element, level_sizes, 0x34);
+CHECK_OFFSET(s_bitmap_element, level_addresses, 0x40);
 CHECK_OFFSET(s_bitmap_element, resource, 0x50);
 CHECK_OFFSET(s_bitmap_element, base_address, 0x54);
+CHECK_OFFSET(s_bitmap_element, last_valid_frame, 0x70);
 
-/* a part of a bitmap; the bounds are texture coordinates, 0 to 1 for the whole bitmap */
+/* One frame in a sprite sequence. Bounds run from 0 to 1 across the whole bitmap. */
 struct s_bitmap_sprite
 {
-	short bitmap_index;
+	short bitmap_index; /* NONE makes the sequence lookup fall back to the frame number. */
 	byte unknown02[6];
 	box2f bounds;
-	point2f pivot;  /* the point that stands on the place where the sprite is drawn */
+	point2f pivot;  /* The point placed at the drawing position. */
 };
 CHECK_SIZE(s_bitmap_sprite, 0x20);
 CHECK_OFFSET(s_bitmap_sprite, bitmap_index, 0x0);
 CHECK_OFFSET(s_bitmap_sprite, bounds, 0x8);
 
-/* a sequence shows its sprites if it has any, and else a run of whole bitmaps */
+/* A positive bitmap_count selects a run starting at first_bitmap. Otherwise the lookup uses sprites. */
 struct s_bitmap_sequence
 {
 	byte unknown00[0x20];
@@ -122,17 +166,12 @@ CHECK_OFFSET(s_bitmap_sequence, bitmap_count, 0x22);
 CHECK_OFFSET(s_bitmap_sequence, sprite_count, 0x34);
 CHECK_OFFSET(s_bitmap_sequence, sprites, 0x38);
 
-/* What a bitmap tag is for */
-enum e_bitmap_kind
-{
-	_bitmap_kind_sprites = 3,
-};
-
+/* The tag owns the sequences and the images their indices select. */
 struct s_bitmap_tag
 {
 	short kind;
 	byte unknown02[0x38 - 2];
-	short sprite_border;
+	short sprite_border; /* Pixels on each side. */
 	byte unknown3a[2];
 	long sequence_count;
 	s_bitmap_sequence *sequences;

@@ -31121,3 +31121,16 @@ field	s_graph_pair_iterator.b	target_marker_name
 field	s_animation_data_sizes.unknown08	additional_data_size
 field	s_flag_bits.d	words
 field	s_graph_suspension_animation.unknown00	set_id
+field	s_bitmap_element.unknown16	level_bias
+field	s_bitmap_element.unknown40	level_addresses
+field	s_bitmap_element.unknown58	minimum_scale
+field	s_bitmap_predict_view.data_offset	block_index_0
+field	s_bitmap_predict_view.data_offset1	block_index_1
+field	s_bitmap_predict_view.data_offset2	block_index_2
+field	s_bloom_overrides.flag1a	unused_script_flag
+field	s_surface_shatter_event.unknown08	owner
+field	s_surface_shatter_event.unknown24	position
+field	s_surface_shatter_event.unknown48	node_direction
+field	s_camera_scripting_storage.unknown00	is_enabled
+field	s_camera_scripting_storage.unknown14	ticks
+field	s_camera_mode_state.unknown18	mode_state_tail

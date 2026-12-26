@@ -34,28 +34,28 @@ void camera_update_player_mode(long local_index, bool reset);
 // Puts a local player back into first person view and forgets the seat phase. Does nothing unless the players move
 // their cameras.
 // @retail 0x155710
-void camera_reset_player_view(long index)
+void camera_reset_player_view(long local_index)
 {
 	if (g_camera_modes.mode == _camera_control_player)
 	{
-		g_camera_modes.entries[index].seat_phase = _camera_seat_phase_none;
-		camera_update_player_mode(index, true);
+		g_camera_modes.entries[local_index].seat_phase = _camera_seat_phase_none;
+		camera_update_player_mode(local_index, true);
 	}
 }
 
 // Tells whether a local player watches others, without a unit of its own.
 // @retail 0x155d60
-bool camera_is_observer(long index)
+bool camera_is_observer(long local_index)
 {
-	return g_camera_modes.entries[index].proc == camera_spectator_on_update;
+	return g_camera_modes.entries[local_index].proc == camera_spectator_on_update;
 }
 
 // Returns the e_camera_view_type of a local player. A first person view counts as another one until the transition to
 // it is over.
 // @retail 0x155760
-long camera_get_view_type(long index)
+long camera_get_view_type(long local_index)
 {
-	s_camera_mode_state *entry = g_camera_modes.entries + index;
+	s_camera_mode_state *entry = g_camera_modes.entries + local_index;
 	long result = _camera_view_other;
 
 	if (entry->proc == camera_apply_player_look)

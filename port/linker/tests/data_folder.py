@@ -381,8 +381,11 @@ def data_names_agree(source):
         wrong.append("the builds the game loads")
     header = text("include/map_tags_and_load_progress.h")
     types = source_enum(text("include/map_types.h"), "e_map_type")
-    limits = {k: int(v) * 0x100000 for k, v in re.findall(r"(k_maximum_\w+_map_size) = (\d+) \* 0x100000",
-                                                          text("include/cache_file_size_limits.h"))}
+    size_limits = text("include/cache_file_size_limits.h")
+    unit = re.search(r"k_bytes_per_megabyte = (0x[0-9a-f]+)", size_limits)
+    megabyte = int(unit.group(1), 0) if unit else 0
+    limits = {k: int(v) * megabyte for k, v in
+              re.findall(r"(k_maximum_\w+_map_size) = (\d+) \* k_bytes_per_megabyte\b", size_limits)}
     sizes = {types[k]: limits[v] for k, v in re.findall(r"case (_map_type_\w+):\s*result = (\w+);",
                                                         text("src/cache_file_size_limits.cpp"))}
     said = re.search(r"largest\[\] = \{([^}]*)\}", ours)

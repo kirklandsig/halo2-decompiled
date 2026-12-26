@@ -1,6 +1,6 @@
-// When a body overlaps a boundary volume, the listener marks its component as outside the physics world.
-// It requests deletion of the owning object unless the object is a client copy.
-// Havok is a third-party physics library.
+/* Six volumes surround the physics world. A body entering one marks its component outside and requests
+   deletion of the owning object unless it is a client copy. */
+
 #ifndef BOUNDARY_OVERLAP_LISTENER_H
 #define BOUNDARY_OVERLAP_LISTENER_H
 
@@ -12,44 +12,62 @@ struct s_havok_overlap_removal_event;
 class c_havok_boundary_world_view;
 class c_havok_world_listener_list;
 
+/* The world calls its registered listeners when it is destroyed. */
 class c_havok_world_removal_listener
 {
 public:
 	virtual ~c_havok_world_removal_listener() {}
-	// called when the world is destroyed
 	virtual void slot4(void *context) = 0;
 };
 
 typedef c_havok_world_removal_listener c_havok_world_destruction_listener;
 
+/* Boundary volumes call these methods as bodies enter and leave. */
 class c_havok_overlap_callbacks
 {
 public:
 	virtual void havok_boundary_on_overlap(s_havok_boundary_overlap_event *event) = 0;
-	// When the overlap ends, the listener clears the outside flag on the component.
+
+	/* Clears the outside flag when the overlap ends. */
 	virtual void slot2(s_havok_overlap_removal_event *event) = 0;
 };
 
+/* The creator holds the first reference. */
 class c_havok_overlap_listener_base : public c_havok_reference_counted
 {
 public:
 	c_havok_overlap_listener_base() { reference_count = 1; }
 };
 
-// The world-removal listener is at +8, and the overlap listener is at +0xc.
-class c_havok_overlap_listener : public c_havok_overlap_listener_base, public c_havok_world_removal_listener, public c_havok_overlap_callbacks
+/* The world holds an extra reference until destruction. The six volumes share this listener. */
+class c_havok_overlap_listener :
+	public c_havok_overlap_listener_base,
+	public c_havok_world_removal_listener,
+	public c_havok_overlap_callbacks
 {
 public:
-	c_havok_overlap_listener(c_havok_boundary_world_view *world);
+	enum { k_havok_boundary_memory_class = 0x10 };
+
+	c_havok_overlap_listener(c_havok_boundary_world_view *owner_world);
+
+	/* Detaches from the dying world and releases its reference. */
 	virtual void slot4(void *context);
+
 	virtual void havok_boundary_on_overlap(s_havok_boundary_overlap_event *event);
+
+	/* Clears the outside flag on the returning body. */
 	virtual void slot2(s_havok_overlap_removal_event *event);
 
-	union { c_havok_boundary_world_view *world; c_havok_world_listener_list *library; };
+	union
+	{
+		c_havok_boundary_world_view *world;
+		c_havok_world_listener_list *library; /* The same world as seen by the detach callback. */
+	};
 
 	static void operator delete(void *block)
 	{
-		g_havok_memory_allocator->release_block((long)block, ((c_havok_overlap_listener *)block)->allocation_size, 0x10);
+		g_havok_memory_allocator->release_block((long)block,
+			((c_havok_overlap_listener *)block)->allocation_size, k_havok_boundary_memory_class);
 	}
 };
 

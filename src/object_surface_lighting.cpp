@@ -1251,9 +1251,9 @@ PRIVATE __forceinline D3DTexture *surface_bitmap_texture(s_bitmap_data *bitmap, 
 	if (!texture)
 	{
 		_mm_prefetch((char const *)&view->flags, _MM_HINT_T0);
-		_mm_prefetch((char const *)&view->data_offset, _MM_HINT_T0);
-		_mm_prefetch((char const *)&view->data_offset1, _MM_HINT_T0);
-		_mm_prefetch((char const *)&view->data_offset2, _MM_HINT_T0);
+		_mm_prefetch((char const *)&view->block_index_0, _MM_HINT_T0);
+		_mm_prefetch((char const *)&view->block_index_1, _MM_HINT_T0);
+		_mm_prefetch((char const *)&view->block_index_2, _MM_HINT_T0);
 		_mm_prefetch((char const *)view->texture, _MM_HINT_T0);
 		texture = texture_cache_bitmap_get_texture(bitmap, flags, bias);
 		if (!texture)

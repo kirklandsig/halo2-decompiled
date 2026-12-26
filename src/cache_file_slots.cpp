@@ -86,10 +86,10 @@ static __forceinline s_cache_file_limits const *cache_file_limits_find(long inde
 }
 
 // Returns the slot capacity in bytes, or zero for an unknown slot.
-__forceinline long cache_file_size_limit(long index)
+__forceinline long cache_file_size_limit(long slot_index)
 {
 	long result = 0;
-	s_cache_file_limits const *limits = cache_file_limits_find(index);
+	s_cache_file_limits const *limits = cache_file_limits_find(slot_index);
 
 	if (limits)
 	{
@@ -111,9 +111,9 @@ char const *g_map_slot_suffix = ".map";
 
 // Writes the path of the file of a slot. The shared maps are on drive z, the others on drive n.
 // @retail 0x214cc0
-void cache_file_path_from_slot(long index, char *path, long path_size)
+void cache_file_path_from_slot(long slot_index, char *path, long path_size)
 {
-	s_cache_file_limits const *limits = cache_file_limits_find(index);
+	s_cache_file_limits const *limits = cache_file_limits_find(slot_index);
 
 	strncpy(path, "", path_size);
 	path[path_size - 1] = 0;
@@ -121,15 +121,15 @@ void cache_file_path_from_slot(long index, char *path, long path_size)
 	{
 		char const *drive = NULL;
 
-		if (index >= _cache_file_slot_shared && index <= _cache_file_slot_campaign_shared)
+		if (slot_index >= _cache_file_slot_shared && slot_index <= _cache_file_slot_campaign_shared)
 		{
 			drive = "z:\\";
 		}
-		else if (index >= _cache_file_slot_main_menu && index <= _cache_file_slot_campaign_1)
+		else if (slot_index >= _cache_file_slot_main_menu && slot_index <= _cache_file_slot_campaign_1)
 		{
 			drive = "n:\\";
 		}
-		string_format_bounded(path, path_size, "%scache%03d%s", drive, index, g_map_slot_suffix);
+		string_format_bounded(path, path_size, "%scache%03d%s", drive, slot_index, g_map_slot_suffix);
 	}
 }
 
@@ -140,9 +140,9 @@ __forceinline s_cache_header *cache_file_get_header(s_cache_file *file)
 
 // Reads the map header of a slot's file and waits for it. Returns false if the header is not valid.
 // @retail 0x2149c0
-bool cache_file_header_read(long index)
+bool cache_file_header_read(long slot_index)
 {
-	s_cache_file *file = &g_cache_file_table.files[index];
+	s_cache_file *file = &g_cache_file_table.files[slot_index];
 	// The asynchronous reader updates the byte count and completion flag.
 	bool volatile done = false;
 	dword volatile bytes_read = 0;
@@ -151,7 +151,7 @@ bool cache_file_header_read(long index)
 	char path[k_file_path_capacity];
 
 	// The path is still built here even though the read uses the open handle.
-	cache_file_path_from_slot(index, path, sizeof(path));
+	cache_file_path_from_slot(slot_index, path, sizeof(path));
 	s_cache_header *header = cache_file_get_header(file);
 	async_read_queue_task(*(s_file_handle *)&file->handle, header, sizeof(*header), 0,
 		_async_category_map_slots, k_async_priority_waited_for, (dword *)&bytes_read, &done);

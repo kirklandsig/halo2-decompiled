@@ -3130,9 +3130,9 @@ void texture_cache_request_bitmap_group(long bitmap_index)
 			if (bitmap->last_frame <= g_texture_cache_frame_index || !bitmap->texture)
 			{
 				_mm_prefetch((char const *)&bitmap->flags, _MM_HINT_T0);
-				_mm_prefetch((char const *)&bitmap->data_offset, _MM_HINT_T0);
-				_mm_prefetch((char const *)&bitmap->data_offset1, _MM_HINT_T0);
-				_mm_prefetch((char const *)&bitmap->data_offset2, _MM_HINT_T0);
+				_mm_prefetch((char const *)&bitmap->block_index_0, _MM_HINT_T0);
+				_mm_prefetch((char const *)&bitmap->block_index_1, _MM_HINT_T0);
+				_mm_prefetch((char const *)&bitmap->block_index_2, _MM_HINT_T0);
 				_mm_prefetch((char const *)bitmap->texture, _MM_HINT_T0);
 				if (!texture_cache_bitmap_get_texture((s_bitmap_data *)bitmap, k_bitmap_fetch_load_flag, 0.0f))
 					texture_cache_bitmap_fetch_texture((s_bitmap_data *)bitmap, k_bitmap_fetch_load_flag, 0.0f);
@@ -13133,7 +13133,7 @@ void __stdcall hs_bloom_set_unused_flag(short function_index, long thread_index,
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_bloom_overrides->flag1a = *(bool *)&arguments[0];
+		g_bloom_overrides->unused_script_flag = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }

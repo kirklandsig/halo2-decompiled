@@ -258,11 +258,11 @@ void camera_effects_initialize(void)
 
 // Ends the flash of a local player at once.
 // @retail 0x153b80
-void camera_effects_clear_flash(long index)
+void camera_effects_clear_flash(long local_index)
 {
-	if (index != NONE)
+	if (local_index != NONE)
 	{
-		s_player_camera_effects *slot = (g_camera_effects_globals)->slots + index;
+		s_player_camera_effects *slot = (g_camera_effects_globals)->slots + local_index;
 
 		memset(&slot->flash, 0, sizeof(s_screen_flash_request));
 		slot->flash_ticks = 0;
@@ -275,11 +275,11 @@ void camera_effects_request_shake(s_camera_shake_settings *settings, s_player_ca
 // Warns a player who blocks a teleporter, before the damage that follows after three seconds: a white flash,
 // a shake and rumble that grow with scale, the part of that time that has passed. It is called each tick.
 // @retail 0x153bd0
-void camera_effects_warn_of_damage(long index, real scale)
+void camera_effects_warn_of_damage(long local_index, real scale)
 {
-	if (index != NONE)
+	if (local_index != NONE)
 	{
-		s_player_camera_effects *slot = &g_camera_effects_globals->slots[index];
+		s_player_camera_effects *slot = &g_camera_effects_globals->slots[local_index];
 		s_screen_flash_request request;
 		s_camera_shake_settings shake;
 
@@ -294,7 +294,7 @@ void camera_effects_warn_of_damage(long index, real scale)
 		request.duration = 1.0f;
 		request.amount = scale;
 		request.color = *(s_screen_flash_color const *)g_color_argb_white;
-		s_player_rumble_state *entry = &g_rumble_state->entries[index];
+		s_player_rumble_state *entry = &g_rumble_state->entries[local_index];
 		entry->base_left_motor = scale;
 		entry->base_right_motor = scale;
 		camera_effects_request_flash(&request, slot, scale);
@@ -362,7 +362,7 @@ void screen_fade_to_color(short duration_in_thirtieths, real red, real green, re
 // Gets the color over the screen of a local player and its strength. The fade of the whole screen goes before
 // the flash of the player.
 // @retail 0x154310
-void screen_fade_evaluate(long index, s_screen_fade_result *result)
+void screen_fade_evaluate(long local_index, s_screen_fade_result *result)
 {
 	s_camera_effects_globals *camera_effects = g_camera_effects_globals;
 
@@ -412,9 +412,9 @@ void screen_fade_evaluate(long index, s_screen_fade_result *result)
 		}
 		result->amount = (0.0f > result->amount) ? 0.0f : ((result->amount > 1.0f) ? 1.0f : result->amount);
 	}
-	else if (index != NONE)
+	else if (local_index != NONE)
 	{
-		s_player_camera_effects *slot = camera_effects->slots + index;
+		s_player_camera_effects *slot = camera_effects->slots + local_index;
 
 		if (slot->flash_ticks > 0 || (slot->flags & k_camera_new_flash_flag))
 		{

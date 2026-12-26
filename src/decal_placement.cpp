@@ -991,9 +991,9 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 		if (!texture)
 		{
 			_mm_prefetch((char const *)&data->flags, _MM_HINT_T0);
-			_mm_prefetch((char const *)&data->data_offset, _MM_HINT_T0);
-			_mm_prefetch((char const *)&data->data_offset1, _MM_HINT_T0);
-			_mm_prefetch((char const *)&data->data_offset2, _MM_HINT_T0);
+			_mm_prefetch((char const *)&data->block_index_0, _MM_HINT_T0);
+			_mm_prefetch((char const *)&data->block_index_1, _MM_HINT_T0);
+			_mm_prefetch((char const *)&data->block_index_2, _MM_HINT_T0);
 			_mm_prefetch((char const *)data->texture, _MM_HINT_T0);
 			if (!texture_cache_bitmap_get_texture((s_bitmap_data *)data, k_bitmap_fetch_load_flag, 0.0f)
 				&& !texture_cache_bitmap_fetch_texture((s_bitmap_data *)data, k_bitmap_fetch_load_flag, 0.0f))

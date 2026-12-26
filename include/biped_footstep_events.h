@@ -5,7 +5,8 @@
 
 struct s_animation_frame_event;
 
-/* For the biped indexed by biped_index, events 2 and 3 select foot markers 0 and 1. */
+/* Events 2 and 3 use the two foot markers. Speed and the animation blend can override a sprint with a slow step.
+   Events 9 and 10 share the movement contact point. Does nothing without animation state. */
 void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event const *event);
 
 #endif
