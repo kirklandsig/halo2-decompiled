@@ -71,6 +71,7 @@ in the Windows terminal or a Linux message when nobody reads the log.
 | the disk is full | a dirty or damaged disc, and the program ends; in a lobby, to all, that somebody failed to load the map, and no match begins with that map until the next start; a checkpoint that finds no room is not mentioned, and a death then begins the level anew | that it is full, and at the start how much room there is and how much the copies of the maps may still take |
 | the drives' folder may not be written to | the same | the folder, and what to do |
 | the profiles' folder may not be written to | too many profiles | the folder, and that the game's reason is not the true one |
+| the profiles' folder may not be listed | no profile and no saved game | that your account has no right to it, or that another program holds it |
 | the folder of the game's files goes away | problems reading the disc; that map is not tried again until the next start | that the folder is no longer there |
 | too little room for a save, and the player takes the game's offer to make some (its first choice) | nothing more: the program ends | which folder's disk is full, how much the game wants, how much is free and missing, and how many saves lie there and their size |
 | the same page, for as many saves as the game can list (4,096) | the same | their number, and how to get rid of some |

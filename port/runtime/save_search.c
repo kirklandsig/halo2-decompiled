@@ -65,16 +65,21 @@ static int port_save_order(const void *a, const void *b)
 
 /* Collect and sort the saves matching pattern under root. Return 1 for
    a nonempty list, 0 for no results or a failed search open, and -1 if
-   the result array cannot grow. */
+   the result array cannot grow. The game shows a folder that cannot be
+   listed as one with no saves, so the player is told of it here. */
 static int port_save_list(struct port_save_search *search, const char *root, const char *pattern)
 {
 	XGAME_FIND_DATA entry;
 	size_t room = 0;
 	void *find;
 	memset(&entry, 0, sizeof(entry));
+	errno = 0;
 	find = port_find_open(pattern, &entry.wfd);
 	if (!find)
+	{
+		port_drive_fault(port_path_drive(root), errno, PORT_DRIVE_READ);
 		return 0;
+	}
 	do
 	{
 		if (!port_save_fill(find, root, &entry))

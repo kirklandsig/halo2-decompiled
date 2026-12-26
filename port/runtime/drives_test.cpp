@@ -6,8 +6,9 @@
 
    test.py makes these folders under HALO2_PORT_ROOT before the run, since a
    Windows program cannot make them: "full", whose files are links to a
-   device that is always full; "forbidden", which nobody may write in; and
-   "held", with a file nobody may open.
+   device that is always full; "forbidden", which nobody may write in;
+   "held", with a file nobody may open; and "unlisted", which this user may
+   not list.
 
    HALO2_PORT_TEST_MODE:
    - none: the game's start on folders with nothing wrong, then every reason;
@@ -324,6 +325,19 @@ static void a_forbidden_folder()
 		INVALID_HANDLE_VALUE);
 }
 
+#ifdef __ELF__
+/* a folder that the user has no right to list: to the game it has no saves.
+   Not under Wine, which says of such a folder that it is not there, where
+   Windows says that the right is missing */
+static void an_unlisted_folder()
+{
+	XGAME_FIND_DATA found;
+	put("HALO2_PORT_DRIVE_U", "unlisted");
+	TEST_CHECK("XFindFirstSaveGame", "finds no save in a folder that cannot be listed",
+		XFindFirstSaveGame("u:\\", &found) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
+}
+#endif
+
 /* a disk that fails as it is read: a file whose first bytes cannot be (a
    link to the program's own memory, at address 0) */
 static void a_failing_disk()
@@ -385,6 +399,9 @@ static void the_reasons()
 	no_fault_of_a_disk();
 	a_full_disk();
 	a_forbidden_folder();
+#ifdef __ELF__
+	an_unlisted_folder();
+#endif
 	a_failing_disk();
 	the_players_folder_goes();
 	another_folder_goes();
