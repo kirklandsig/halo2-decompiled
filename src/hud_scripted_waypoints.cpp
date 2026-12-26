@@ -168,6 +168,7 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 				point3f destination;
 				long ignore_index = NONE;
 				unit_locate_head(unit_index, &origin);
+				// A waypoint stays on a flag or follows an object's center.
 				switch (point->target_type)
 				{
 				case _nav_point_target_cutscene_flag:
@@ -190,6 +191,7 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 					break;
 				}
 				}
+				// The sight test ignores the target object itself.
 				destination.z += point->vertical_offset;
 				point->occlusion = hud_nav_point_get_occlusion(&origin, &destination, ignore_index, local_player_index);
 			}

@@ -51,7 +51,7 @@ enum e_link_endpoint
 struct s_link_packet
 {
 	long endpoint_index;            /* an e_link_endpoint */
-	bool unknown04;
+	bool unknown04;                 /* Connection packets clear this flag. Nothing reads it. */
 	byte unknown05[3];
 	s_network_address_and_port address;
 	long payload_size;

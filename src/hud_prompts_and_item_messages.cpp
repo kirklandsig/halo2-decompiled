@@ -396,6 +396,7 @@ void hud_update_action_prompt(long user_index)
 				}
 				else
 				{
+					// With no hand action flagged, the pickup prompt stays silent.
 					message = *(long *)(definition + offsetof(s_item_definition, pickup_prompt));
 					has_sound = false;
 				}
@@ -404,6 +405,7 @@ void hud_update_action_prompt(long user_index)
 			}
 			else
 			{
+				// The main hand determines which offhand prompt appears.
 				if (flags & k_interaction_pickup_flag)
 				{
 					message = *(long *)(definition + offsetof(s_item_definition, pickup_or_second_hand_prompt));

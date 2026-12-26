@@ -43,7 +43,7 @@
 #include "transport.h"
 
 /* Nothing calls this empty function. */
-PRIVATE void function_12b691(void)
+PRIVATE void main_loop_unused_noop(void)
 {
 }
 

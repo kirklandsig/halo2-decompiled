@@ -454,7 +454,7 @@ struct s_looping_track_links
 	char track_index;
 	byte flags;
 	char synch_state;	/* NONE until the first chunk is queued, or throughout a one-shot */
-	char unknown07;
+	char unknown07;	/* Overlapping pitch ranges set this to NONE. Nothing tests it. */
 	dword permutation_generator_state;
 	dword permutations;
 	long next_sound_index;
@@ -870,6 +870,7 @@ bool __stdcall looping_sound_detail_get_source(long looping_sound_index, long de
 			source->spatial.velocity = sound->source.spatial.velocity;
 			source->spatial.compressed_forward = sound->source.spatial.compressed_forward;
 			source->spatial.location = sound->source.spatial.location;
+			// The detail inherits the loop's distance limits and sound cone.
 			if (TEST_FIELD_BIT(((s_looping_source_flags *)&sound->source)->overrides_minimum_distance))
 				((s_looping_source_flags *)source)->overrides_minimum_distance = true;
 			else
@@ -903,6 +904,7 @@ bool __stdcall looping_sound_detail_get_source(long looping_sound_index, long de
 			source->spatial.compressed_forward = vector3d_compress(g_real_math_forward3d);
 			source->spatial.velocity = *g_real_math_zero_vector3d;
 		}
+		// Only world sounds measure the offset from the loop.
 		source->spatial.position = *(point3f const *)source_marker;
 		if (source->spatialization == _sound_spatialization_in_world)
 		{
@@ -1203,6 +1205,7 @@ bool looping_sound_prepare_detail(s_looping_detail_definition const *detail, lon
 	source->distance_mode = _sound_distance_from_point;
 	request->sound_flags = definition->type != _sound_channel_type_mono ? 0 : _sound_flag_positional;
 	request->playback_flags = 1 << _sound_playback_waits_for_chunk_bit;
+	// The detail keeps its random offset as the loop moves.
 	if (sound->source.spatialization == _sound_spatialization_in_world)
 	{
 		source->spatialization = _sound_spatialization_in_world;
@@ -1220,6 +1223,7 @@ bool looping_sound_prepare_detail(s_looping_detail_definition const *detail, lon
 	}
 	else if (sound->source.spatialization != _sound_spatialization_in_world)
 	{
+		// Otherwise a random local player supplies the camera position.
 		long player_count = g_local_player_assignments->user_count;
 		if (player_count > 0)
 		{

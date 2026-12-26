@@ -676,6 +676,7 @@ void impact_rigid_body_indices_get(
 	{
 		long constraint_index = NONE;
 
+		// The last matching joint supplies both bodies.
 		for (index = 0; index < component->constraints.size; index++)
 		{
 			s_havok_component_constraint *constraint = &component->constraints.data[index];
@@ -698,6 +699,7 @@ void impact_rigid_body_indices_get(
 	{
 		*rigid_body_index_a = NONE;
 		*rigid_body_index_b = NONE;
+		// Different contacts can supply the two lowest indices.
 		for (index = 0; index < component->contacts.size; index++)
 		{
 			s_havok_component_contact *contact = &component->contacts.data[index];

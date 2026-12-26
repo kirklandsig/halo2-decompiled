@@ -42,7 +42,7 @@ struct s_liquid_instance
 {
 	short salt;
 	byte flags;
-	byte field_3;
+	byte field_3;	/* Creation clears this byte. Nothing reads it. */
 	real time;
 	long tag_index;
 	long object_index;
@@ -295,6 +295,7 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
 			byte weapon_view = 0;
 			s_object_marker marker;
 			long marker_count;
+			// The arc starts on the model visible to this player.
 			if (object_is_in_first_person_view(liquid->object_index))
 			{
 				long marker_name = definition->marker_name;
@@ -311,6 +312,7 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
 			}
 			if (marker_count > 0)
 			{
+				// Retargeting restarts the fade at full opacity.
 				real opacity;
 				if (definition->kind != _liquid_kind_effect_driven)
 				{

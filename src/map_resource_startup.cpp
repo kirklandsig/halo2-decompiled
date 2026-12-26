@@ -45,11 +45,13 @@ bool main_load_from_options(s_game_options const *options)
 			goto copy_failed;
 	case _map_location_cached:
 	load_cached_map:
+		// The load timer excludes time spent copying the map.
 		g_main_map_load_in_progress = true;
 		g_main_map_load_start_time = GetTickCount();
 		main_map_enter_loading_state(false);
 		if (cache_files_load_map(map_name))
 		{
+			// The map's tags supply the shapes for collision tests.
 			map_construct_physics_shapes();
 			main_map_activate_caches(false, map_name);
 			loaded = true;
@@ -62,6 +64,7 @@ bool main_load_from_options(s_game_options const *options)
 		break;
 	case _map_location_failed:
 	copy_failed:
+		// A failed copy triggers the disc error overlay.
 		g_disc_error_active = true;
 		main_globals.has_load_error = true;
 		g_main_map_unload_requested = true;

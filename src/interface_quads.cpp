@@ -33,6 +33,7 @@ void split_screen_draw_dividers(void)
 		short_rectangle2d divider;
 		if (g_render_split_screen_layout == 1)
 		{
+			// A horizontal divider separates the rows across the full screen.
 			divider.top = k_screen_middle_y - k_divider_half_width;
 			divider.left = 0;
 			divider.bottom = k_screen_middle_y + k_divider_half_width;
@@ -60,6 +61,7 @@ void split_screen_draw_dividers(void)
 		}
 		else
 		{
+			// A vertical divider runs the full height between columns.
 			divider.top = 0;
 			divider.left = k_screen_middle_x - k_divider_half_width;
 			divider.bottom = k_screen_height;
