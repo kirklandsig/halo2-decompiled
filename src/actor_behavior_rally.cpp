@@ -7,14 +7,12 @@
 #include "actor_behavior.h"
 #include "actor_behavior_retreat.h"
 #include "props.h"
-#include "object_script_values.h"
 #include "unit_dialogue_state.h"
 #include "ai_joint_behaviors.h"
 #include "ai_actor.h"
 #include "actor_path_settings.h"
 #include "hud_messages.h"
 #include <string.h>
-
 #include "actor_behavior_rally.h"
 #include "vocalization_selection.h"
 #include "character_tag_accessors.h"
@@ -30,14 +28,7 @@
 
 enum
 {
-	_behavior_priority_high = 3,
-	_joint_rally_active = 1,
-	k_minimum_rally_participants = 2,
-	k_rally_is_joint_behavior = 1,
-	k_rally_invitation_priority = 3,
-	k_rally_trigger_states = 0xff0,
-	k_any_alert_on_foot_or_driving = 0xfff,
-	k_vehicle_grenade_states = 0x7f0,
+	k_rally_trigger_states = 0xff0, // Alert states 4 through 9 on foot or driving.
 	_rally_retry_timer = 11,
 	k_move_while_crouched_flag = 1,
 	_grenade_chance_modifier = 0x17,
@@ -48,6 +39,7 @@ enum
 	k_retreat_dialogue_priority = 0xd
 };
 
+#define k_rally_invitation_score 1.0f
 #define k_rally_invitation_seconds 1.0f
 #define k_rally_retry_seconds 2.0f
 #define k_frequent_infantry_throw_chance 0.5f
@@ -64,6 +56,7 @@ struct s_actor_retreat_wait_state
 	byte unknown07;
 	s_path_node_position watch_point;
 };
+CHECK_SIZE(s_actor_retreat_wait_state, 0x18);
 CHECK_OFFSET(s_actor_retreat_wait_state, watch_point, 8);
 
 /* A slot with that state. The start of the wait writes through the slot itself, to match the original's code. */
@@ -72,6 +65,7 @@ struct s_retreat_wait_slot
 	s_slot_header header;
 	s_actor_retreat_wait_state wait;
 };
+CHECK_SIZE(s_retreat_wait_slot, 0x24);
 CHECK_OFFSET(s_retreat_wait_slot, wait, offsetof(s_slot, local_variables));
 
 // The initiator signals the other participants through the joint.
@@ -109,12 +103,14 @@ struct s_character_crouch_thresholds
 	real stand_threshold;
 };
 
+CHECK_SIZE(s_character_rally_settings, 0x2c);
+CHECK_SIZE(s_character_crouch_thresholds, 0xc);
 CHECK_OFFSET(s_character_rally_settings, minimum_delay_time, 0x14);
 CHECK_OFFSET(s_character_rally_settings, rally_distance, 0x24);
 CHECK_OFFSET(s_character_rally_settings, attention_threshold, 0x28);
 CHECK_OFFSET(s_character_crouch_thresholds, crouch_threshold, 4);
 
-/* A random number from 0 to 1 from the game's deterministic seed; a macro to match the original's code. */
+/* Draw from 0 to 1 with the deterministic seed. Keep the macro to match the original's code. */
 #define AI_RANDOM_REAL() \
 	(g_random_seeds->deterministic_seed = 1664525 * g_random_seeds->deterministic_seed + 1013904223, \
 	(real)(g_random_seeds->deterministic_seed >> 16) * (1.f / 65535.f))
@@ -133,15 +129,15 @@ short __stdcall actor_behavior_rally_range_trigger(long actor_index, s_slot *slo
 		s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
 		if (prop->visibility >= _detection_clear)
 		{
-			s_character_rally_settings *entry = (s_character_rally_settings *)actor_get_character_retreat_settings(actor_index);
-			if (entry && entry->rally_distance >= prop->distance)
+			s_character_rally_settings *retreat = (s_character_rally_settings *)actor_get_character_retreat_settings(actor_index);
+			if (retreat && retreat->rally_distance >= prop->distance)
 				result = _behavior_rally;
 		}
 	}
 	return result;
 }
 
-// Returns the view of the prop's tracking data, or NULL if the prop is not tracked.
+// Keep this lookup inline for the original compiler. Only tracked props have attention scores.
 PRIVATE __forceinline s_prop_tracking_view *prop_node_find_perception(s_prop_node_view *prop)
 {
 	s_prop_tracking_view *view = NULL;
@@ -163,12 +159,12 @@ short __stdcall actor_behavior_rally_attention_trigger(long actor_index, s_slot 
 
 	if (actor->prop_ref_index != NONE)
 	{
-		s_character_rally_settings *entry = (s_character_rally_settings *)actor_get_character_retreat_settings(actor_index);
-		if (entry)
+		s_character_rally_settings *retreat = (s_character_rally_settings *)actor_get_character_retreat_settings(actor_index);
+		if (retreat)
 		{
 			s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
 			s_prop_tracking_view *view = prop_node_find_perception(prop);
-			if (view && prop->visibility > _detection_none && entry->attention_threshold > view->enemy_attention)
+			if (view && prop->visibility > _detection_none && retreat->attention_threshold > view->enemy_attention)
 				result = _behavior_rally;
 		}
 	}
@@ -178,7 +174,7 @@ short __stdcall actor_behavior_rally_attention_trigger(long actor_index, s_slot 
 // @retail 0x1adcd0
 short __stdcall actor_behavior_priority_high(long actor_index)
 {
-	return _behavior_priority_high;
+	return k_actor_priority_high;
 }
 
 // Once invitations close, the initiator signals a rally if at least two actors have joined, or gives up.
@@ -192,9 +188,9 @@ short __stdcall actor_behavior_joint_rally_evaluate(long actor_index, s_slot *sl
 
 	if (state->is_initiator)
 	{
-		if (joint->state == _joint_rally_active)
+		if (joint->state == _joint_running)
 		{
-			if (joint->participant_count < k_minimum_rally_participants)
+			if (joint->participant_count < k_joint_pair_size)
 			{
 				result = g_actor_behavior_result_none;
 			}
@@ -222,17 +218,18 @@ long __stdcall actor_behavior_joint_rally_join(long actor_index, s_slot *slot)
 {
 	s_joint_behavior_state *state = (s_joint_behavior_state *)slot;
 	s_slot_entry_iterator iterator;
-	s_slot_memory_entry *entry;
+	s_slot_memory_entry *invitation;
 	long joint_index;
 
 	iterator.actor_index = actor_index;
 	iterator.reference.block_or_type = _behavior_joint_rally;
 	iterator.reference.entry_index = NONE;
-	for (entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
+	for (invitation = joint_next_unexpired_invitation(&iterator); invitation;
+		invitation = joint_next_unexpired_invitation(&iterator))
 	{
 		if (joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
 		{
-			joint_index = entry->joint_index;
+			joint_index = invitation->joint_index;
 			if (joint_index != NONE)
 				return joint_index;
 			break;
@@ -247,26 +244,6 @@ long __stdcall actor_behavior_joint_rally_join(long actor_index, s_slot *slot)
 	return joint_index;
 }
 
-/* Goes through the actors of a clump. */
-struct s_rally_member_iterator
-{
-	long next_index;
-	long index;
-};
-
-static inline s_actor_view *actor_rally_next_member(s_rally_member_iterator *iterator)
-{
-	s_actor_view *member = 0;
-
-	if (iterator->next_index != NONE)
-	{
-		member = actor_get(iterator->next_index);
-		iterator->index = iterator->next_index;
-		iterator->next_index = member->next_index;
-	}
-	return member;
-}
-
 // Invites the other actors in the clump to rally and returns the number invited.
 // @retail 0x1addd0
 short __stdcall actor_behavior_joint_rally_invite(long actor_index, long joint_index, s_slot *slot, long invitation_request)
@@ -276,13 +253,14 @@ short __stdcall actor_behavior_joint_rally_invite(long actor_index, long joint_i
 
 	if (actor->clump_index != NONE)
 	{
-		s_rally_member_iterator iterator;
-		s_actor_view *other;
+		s_clump_member_iterator iterator;
+		s_actor_view *member;
 		iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
 		iterator.index = NONE;
-		while ((other = actor_rally_next_member(&iterator)) != 0)
+		while ((member = clump_next_member(&iterator)) != NULL)
 		{
-			if (actor != other && joint_add_candidate(joint_index, iterator.index, k_rally_invitation_priority, 1.0f))
+			if (actor != member &&
+				joint_add_candidate(joint_index, iterator.index, k_joint_invitation_priority, k_rally_invitation_score))
 				count++;
 		}
 	}
@@ -325,18 +303,18 @@ bool __stdcall actor_behavior_retreat_wait_start(long actor_index, s_slot *slot)
 {
 	s_retreat_wait_slot *waiting = (s_retreat_wait_slot *)slot;
 	bool result = true;
-	s_character_rally_settings *entry = (s_character_rally_settings *)actor_get_character_retreat_settings(actor_index);
+	s_character_rally_settings *retreat = (s_character_rally_settings *)actor_get_character_retreat_settings(actor_index);
 
-	if (entry)
+	if (retreat)
 	{
-		real delay = actor_random_wait_duration(entry->minimum_delay_time, entry->maximum_delay_time);
-		real duration = actor_random_wait_duration(entry->minimum_wait_time, entry->maximum_wait_time);
+		real delay = actor_random_wait_duration(retreat->minimum_delay_time, retreat->maximum_delay_time);
+		real duration = actor_random_wait_duration(retreat->minimum_wait_time, retreat->maximum_wait_time);
 		waiting->wait.initial_delay_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * delay);
 		{
-			long rounded = real_to_long(g_game_time_globals->ticks_per_second * duration);
+			long timeout_ticks = real_to_long(g_game_time_globals->ticks_per_second * duration);
 			waiting->wait.dialogue_delay_ticks = 0;
 			waiting->wait.has_watch_point = false;
-			waiting->wait.rally_timeout_ticks = (short)rounded;
+			waiting->wait.rally_timeout_ticks = (short)timeout_ticks;
 		}
 	}
 	else
@@ -360,19 +338,19 @@ short __stdcall actor_behavior_squad_area_trigger(long actor_index, s_slot *slot
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (actor->is_pursuing_aggressively && actor_behavior_squad_area_priority(actor_index) > 0)
+	if (actor->is_pursuing_aggressively && actor_behavior_squad_area_priority(actor_index) > k_actor_priority_none)
 		result = _behavior_squad_area;
 	return result;
 }
 
 // Between the two thresholds the actor keeps its current stance.
-PRIVATE __forceinline bool actor_crouch_is_requested(s_actor_view *view, s_character_crouch_thresholds *entry)
+PRIVATE __forceinline bool actor_crouch_is_requested(s_actor_view *actor, s_character_crouch_thresholds *thresholds)
 {
-	bool crouch = view->is_crouching;
-	real threat = view->smoothed_threat;
-	if (!crouch && threat > entry->crouch_threshold)
+	bool crouch = actor->is_crouching;
+	real threat = actor->smoothed_threat;
+	if (!crouch && threat > thresholds->crouch_threshold)
 		return true;
-	if (view->is_crouching && entry->stand_threshold > threat)
+	if (actor->is_crouching && thresholds->stand_threshold > threat)
 		return false;
 	return crouch;
 }
@@ -382,11 +360,12 @@ PRIVATE __forceinline bool actor_crouch_is_requested(s_actor_view *view, s_chara
 short __stdcall actor_behavior_crouch_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_character_crouch_thresholds *entry = (s_character_crouch_thresholds *)actor_get_character_crouch_settings(actor_index);
+	s_character_crouch_thresholds *thresholds =
+		(s_character_crouch_thresholds *)actor_get_character_crouch_settings(actor_index);
 
-	if (entry)
+	if (thresholds)
 	{
-		bool crouch = actor_crouch_is_requested(actor, entry);
+		bool crouch = actor_crouch_is_requested(actor, thresholds);
 		actor->should_crouch_at_rest = crouch;
 		actor->should_crouch_while_moving = crouch;
 		if (crouch && !(((s_character_movement_view *)character_movement_settings_get(actor->character_index))->flags &
@@ -402,7 +381,8 @@ s_slot_handler_0 g_actor_behavior_rally_range =
 {
 	_behavior_rally_range, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_rally_range_trigger
 };
-static c_slot_mask_initializer actor_rally_range_initialize_mask(g_actor_behavior_rally_range.mask, g_actor_behavior_rally_range_trigger_mask);
+static c_slot_mask_initializer actor_rally_range_initialize_mask(
+	g_actor_behavior_rally_range.mask, g_actor_behavior_rally_range_trigger_mask);
 
 long g_actor_behavior_rally_attention_trigger_mask = k_rally_trigger_states;
 
@@ -410,9 +390,10 @@ s_slot_handler_0 g_actor_behavior_rally_attention =
 {
 	_behavior_rally_attention, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_rally_attention_trigger
 };
-static c_slot_mask_initializer actor_rally_attention_initialize_mask(g_actor_behavior_rally_attention.mask, g_actor_behavior_rally_attention_trigger_mask);
+static c_slot_mask_initializer actor_rally_attention_initialize_mask(
+	g_actor_behavior_rally_attention.mask, g_actor_behavior_rally_attention_trigger_mask);
 
-long g_actor_behavior_joint_rally_mask = k_any_alert_on_foot_or_driving;
+long g_actor_behavior_joint_rally_mask = k_any_alert_on_foot_or_driver_mask;
 
 s_slot_handler_2x g_actor_behavior_joint_rally =
 {
@@ -420,14 +401,15 @@ s_slot_handler_2x g_actor_behavior_joint_rally =
 		{
 			_behavior_joint_rally, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
 			actor_behavior_priority_high, actor_behavior_joint_rally_evaluate, joint_initiate, joint_leave, NONE, {0},
-			0, 0, 0, 0, 0, 0, k_rally_is_joint_behavior
+			0, 0, 0, 0, 0, 0, k_joint_behavior_flag
 		},
 		(t_slot_proc)joint_update, joint_activate, joint_deactivate
 	},
 	(t_slot_proc)actor_behavior_joint_rally_join, 0, 0, 0, 0, (t_slot_proc4)actor_behavior_joint_rally_invite,
-	k_minimum_rally_participants, k_maximum_joint_participants, k_rally_invitation_seconds, 0
+	k_joint_pair_size, k_maximum_joint_participants, k_rally_invitation_seconds, 0
 };
-static c_slot_mask_initializer actor_joint_rally_initialize_mask(g_actor_behavior_joint_rally.base.head.mask, g_actor_behavior_joint_rally_mask);
+static c_slot_mask_initializer actor_joint_rally_initialize_mask(
+	g_actor_behavior_joint_rally.base.head.mask, g_actor_behavior_joint_rally_mask);
 
 s_slot_child g_actor_behavior_retreat_wait_child_table[] =
 {
@@ -449,7 +431,8 @@ s_slot_handler_1 g_actor_behavior_retreat_wait =
 	actor_behavior_retreat_wait_choose, (long)NUMBEROF(g_actor_behavior_retreat_wait_child_table),
 	g_actor_behavior_retreat_wait_child_table
 };
-static c_slot_mask_initializer actor_retreat_wait_initialize_mask(g_actor_behavior_retreat_wait.head.mask, g_actor_behavior_retreat_wait_mask);
+static c_slot_mask_initializer actor_retreat_wait_initialize_mask(
+	g_actor_behavior_retreat_wait.head.mask, g_actor_behavior_retreat_wait_mask);
 
 s_slot_handler_0 g_actor_behavior_squad_area_trigger =
 {
@@ -462,11 +445,11 @@ s_slot_handler_0 g_actor_behavior_crouch_trigger =
 {
 	_behavior_crouch_trigger, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_crouch_trigger
 };
-static c_slot_mask_initializer actor_crouch_trigger_initialize_mask(g_actor_behavior_crouch_trigger.mask, g_actor_behavior_crouch_trigger_mask);
+static c_slot_mask_initializer actor_crouch_trigger_initialize_mask(
+	g_actor_behavior_crouch_trigger.mask, g_actor_behavior_crouch_trigger_mask);
 
-// Plans a throw at a target on foot, after the cooldown and by chance, both scaled by difficulty.
-// In campaign, the frequent grenades modifier removes the cooldown and sets the chance to one half.
-// The throw tracks the target until release.
+// For a target on foot, scale the chance before converting it to a per-tick probability.
+// Frequent grenades bypass the cooldown and give a one-half chance each tick.
 // @retail 0x1ae680
 short __stdcall actor_behavior_infantry_grenade_trigger(long actor_index, s_slot *slot)
 {
@@ -480,7 +463,8 @@ short __stdcall actor_behavior_infantry_grenade_trigger(long actor_index, s_slot
 			long unit_index = actor->unit_index;
 			if (!unit_animation_blocks_new_action(unit_index))
 			{
-				s_character_grenade_settings *settings = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
+				s_character_grenade_settings *settings =
+					(s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 				if (g_ai_shared_state->grenades_enabled && settings && settings->throw_setting != NONE)
 				{
 					long current_time = g_game_time_globals->game_time;
@@ -493,8 +477,10 @@ short __stdcall actor_behavior_infantry_grenade_trigger(long actor_index, s_slot
 							game_get_campaign_modifier(_grenade_chance_modifier) * settings->infantry_throw_chance);
 						if (campaign_modifier_is_active(_campaign_frequent_grenades))
 							throw_chance = k_frequent_infantry_throw_chance;
-						if (throw_chance > random_draw_fraction(&g_random_seeds->deterministic_seed) && actor->clump_index != NONE)
+						if (throw_chance > random_draw_fraction(&g_random_seeds->deterministic_seed) &&
+							actor->clump_index != NONE)
 						{
+							// Keep tracking the target while preparing the throw.
 							prop_update_path_location(actor->prop_ref_index);
 							actor_plan_grenade_throw(actor_index, &prop_node_state(node)->location, actor->prop_ref_index, true);
 						}
@@ -512,11 +498,11 @@ s_slot_handler_0 g_actor_behavior_infantry_grenade =
 {
 	_behavior_infantry_grenade, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_infantry_grenade_trigger
 };
-static c_slot_mask_initializer actor_infantry_grenade_initialize_mask(g_actor_behavior_infantry_grenade.mask, g_actor_behavior_infantry_grenade_trigger_mask);
+static c_slot_mask_initializer actor_infantry_grenade_initialize_mask(
+	g_actor_behavior_infantry_grenade.mask, g_actor_behavior_infantry_grenade_trigger_mask);
 
-// Plans a throw at the place a target in a vehicle reaches in a second and a half, and calls out if it can.
-// Difficulty scales the chance after conversion to a per-tick probability. In campaign,
-// the frequent grenades modifier removes the cooldown and sets the chance to one.
+// For a vehicle, scale the chance after converting it to a per-tick probability.
+// Frequent grenades bypass the cooldown and raise the chance to one.
 // @retail 0x1ae440
 short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot *slot)
 {
@@ -530,7 +516,8 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot 
 			s_prop_state_view *target_state = prop_node_state(node);
 			if (node->state >= _prop_perceived && node->state <= _prop_just_lost && target_state->vehicle_index != NONE)
 			{
-				s_character_grenade_settings *settings = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
+				s_character_grenade_settings *settings =
+					(s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 				if (settings && settings->throw_setting != NONE)
 				{
 					real cooldown_seconds = game_get_campaign_modifier(_grenade_cooldown_modifier) * settings->throw_cooldown_time;
@@ -542,12 +529,15 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot 
 							game_get_campaign_modifier(_grenade_chance_modifier);
 						if (campaign_modifier_is_active(_campaign_frequent_grenades))
 							throw_chance = k_frequent_vehicle_throw_chance;
-						if (throw_chance > random_draw_fraction(&g_random_seeds->deterministic_seed) && actor->clump_index != NONE)
+						if (throw_chance > random_draw_fraction(&g_random_seeds->deterministic_seed) &&
+							actor->clump_index != NONE)
 						{
+							// Lead the vehicle in the path node's frame and aim at that fixed point.
 							prop_update_path_location(actor->prop_ref_index);
 							s_actor_object_observation *target_motion = (s_actor_object_observation *)target_state;
 							vector3f path_velocity;
-							path_node_vector_from_world(target_state->location.output_index, &target_motion->velocity, &path_velocity);
+							path_node_vector_from_world(target_state->location.output_index,
+								&target_motion->velocity, &path_velocity);
 							s_path_node_position predicted_location = target_state->location;
 							predicted_location.point.x += path_velocity.i * k_vehicle_grenade_lead_seconds;
 							predicted_location.point.y += path_velocity.j * k_vehicle_grenade_lead_seconds;
@@ -563,13 +553,14 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot 
 	return g_actor_behavior_result_none;
 }
 
-long g_actor_behavior_vehicle_grenade_trigger_mask = k_vehicle_grenade_states;
+long g_actor_behavior_vehicle_grenade_trigger_mask = k_grenade_probe_or_vehicle_states;
 
 s_slot_handler_0 g_actor_behavior_vehicle_grenade =
 {
 	_behavior_vehicle_grenade, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_vehicle_grenade_trigger
 };
-static c_slot_mask_initializer actor_vehicle_grenade_initialize_mask(g_actor_behavior_vehicle_grenade.mask, g_actor_behavior_vehicle_grenade_trigger_mask);
+static c_slot_mask_initializer actor_vehicle_grenade_initialize_mask(
+	g_actor_behavior_vehicle_grenade.mask, g_actor_behavior_vehicle_grenade_trigger_mask);
 
 struct s_retreat_path_destination
 {
@@ -581,6 +572,7 @@ struct s_retreat_path_destination
 	real destination_radius;
 };
 
+CHECK_SIZE(s_retreat_path_destination, 0x70);
 CHECK_OFFSET(s_retreat_path_destination, destination, 0x58);
 CHECK_OFFSET(s_retreat_path_destination, destination_radius, 0x6c);
 
@@ -591,6 +583,8 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 	s_actor_view *actor = actor_get(actor_index);
 	s_actor_retreat_wait_state *wait_state = (s_actor_retreat_wait_state *)actor->slots[level].local_variables;
 	short result = g_actor_behavior_result_none;
+
+	// Count down both timers before checking whether to retreat again.
 	actor->should_crouch_at_rest = true;
 	if (wait_state->initial_delay_ticks > 0)
 		wait_state->initial_delay_ticks--;
@@ -600,7 +594,8 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 	// Search from the threat towards the actor to find where the threat could appear.
 	if (actor->can_update_path && actor->threat_prop_ref_index != NONE)
 	{
-		s_character_movement_view *movement_settings = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
+		s_character_movement_view *movement_settings =
+			(s_character_movement_view *)character_movement_settings_get(actor->character_index);
 		s_prop_node_view *threat_prop = prop_node_get(actor->threat_prop_ref_index);
 		s_prop_state_view *threat_state = prop_node_state(threat_prop);
 		wait_state->has_watch_point = false;
@@ -672,7 +667,8 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 		else
 		{
 			unit_dialogue_request_entry(NONE, k_retreat_wait_dialogue_entry, speaker_index, k_retreat_dialogue_priority, NULL);
-			wait_state->dialogue_delay_ticks = (short)real_to_long((AI_RANDOM_REAL() + k_minimum_wait_callout_seconds) * g_game_time_globals->ticks_per_second);
+			wait_state->dialogue_delay_ticks = (short)real_to_long(
+				(AI_RANDOM_REAL() + k_minimum_wait_callout_seconds) * g_game_time_globals->ticks_per_second);
 			result = _behavior_at_rest;
 		}
 	}

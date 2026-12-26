@@ -57,6 +57,9 @@ enum
 	_group_start_timer = -2
 };
 
+// The group start check compares ticks directly and ignores the child's delay in seconds.
+#define k_group_start_unused_delay -1.0f
+
 // Handler masks use bits 0 to 9 for alertness, 10 for walking, 11 for driving and 12 for riding.
 enum
 {
@@ -67,6 +70,7 @@ enum
 	k_retreat_wait_states = 0x1ffc,
 	k_behavior_alert_states = 0x1ff8, // Alert states 3 through 9 in any movement mode.
 	k_alert_on_foot_mask = 0x7fe,
+	k_grenade_probe_or_vehicle_states = 0x7f0, // Alert states 4 through 9 on foot.
 	k_vehicle_seat_capacity = 0x40
 };
 

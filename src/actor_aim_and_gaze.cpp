@@ -5,6 +5,7 @@
 
 #include "collision_flags.h"
 #include "object_kinds.h"
+#include "unit_requests.h"
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -17,7 +18,6 @@
 #include "vector_magnitudes.h"
 #include "normalize3d.h"
 #include "layout_checks.h"
-
 #include "actor_aim_and_gaze.h"
 #include "actor_behavior.h"
 #include "actor_datum.h"
@@ -55,17 +55,38 @@ enum
 	_actor_aim_idle = 1,
 	_actor_look_default = 0,
 	_actor_look_idle = 1,
-	_actor_look_requested = 2,
 	_aim_origin_head = 1,
 	k_first_weapon_barrel = 0,
 	k_default_idle_seconds = 3,
 	k_idle_direction_attempts = 10,
+	k_default_override_priority = 0,
 	k_fire_override_priority = 1,
 	k_idle_choice_bit_mask = 0x8000,
 	k_precise_facing_flag = 8,
 	k_look_point_flag = 0x8000
 };
 
+// Character angles and the corresponding cosine outputs are paired in this order.
+enum
+{
+	_idle_aim = 0,
+	_idle_look = 1,
+	k_idle_direction_count = 2
+};
+
+#define k_minimum_heading_length 0.0001f
+#define k_recent_body_interest 1.8f
+#define k_old_body_interest 0.4f
+#define k_hostile_interest 2.f
+#define k_nonhostile_interest 1.f
+#define k_remembered_hostile_interest 1.5f
+#define k_vehicle_interest_scale 1.5f
+#define k_slow_motion_interest 0.5f
+#define k_fast_motion_interest 2.f
+#define k_recent_fire_interest 2.f
+#define k_close_interest_scale 0.6f
+#define k_far_interest_scale 0.4f
+#define k_distant_interest_scale 0.2f
 #define k_recent_body_seconds 7.f
 #define k_extended_idle_time_scale 1.5f
 #define k_idle_ray_length 3.f
@@ -97,6 +118,7 @@ struct s_actor_look_path
 };
 
 CHECK_SIZE(s_actor_look_path, 0xac);
+CHECK_OFFSET(s_actor_look_path, points, 0x3c);
 
 // This view keeps the path nodes together and the idle targets as whole vectors.
 struct s_actor_looking_view
@@ -106,9 +128,9 @@ struct s_actor_looking_view
 	byte unknown01c[0x40 - 0x1c];
 	bool can_update_path;
 	byte unknown041[0x54 - 0x41];
-	long character_definition_index;
+	long character_index;
 	byte unknown058[0x84 - 0x58];
-	short activity_state;
+	short activity_mode;
 	short alert_state;
 	byte unknown088[0x229 - 0x88];
 	bool is_flying;
@@ -140,13 +162,13 @@ struct s_actor_looking_view
 	byte unknown41e[2];
 	short aiming_direction_type;
 	byte unknown422[2];
-	long aiming_prop_index;
+	long aiming_prop_ref_index;
 	byte unknown428[0x430 - 0x428];
 	short looking_mode;
 	byte unknown432[2];
 	short looking_direction_type;
 	byte unknown436[2];
-	long looking_prop_index;
+	long looking_prop_ref_index;
 	byte unknown43c[0x48a - 0x43c];
 	bool ignores_firing_direction;
 	byte unknown48b[0x50c - 0x48b];
@@ -159,7 +181,7 @@ struct s_actor_looking_view
 	vector3f movement_aiming_direction;
 	byte unknown604[0x684 - 0x604];
 	short override_priority;
-	short override_timer;
+	short override_ticks;
 	short override_direction_type;
 	byte unknown68a[2];
 	vector3f override_target;
@@ -175,7 +197,7 @@ struct s_actor_looking_view
 	short dialogue_animation_ticks;
 	byte unknown6d0;
 	bool can_look_freely;
-	bool attention_selected;
+	bool requires_precise_facing;
 	byte unknown6d3;
 	vector3f reference_vector;
 	vector3f aiming_direction;
@@ -184,7 +206,7 @@ struct s_actor_looking_view
 	byte unknown6f9[0x758 - 0x6f9];
 	vector3f combat_direction;
 	byte unknown764[0x80c - 0x764];
-	short output_mode;
+	short output_aiming_mode;
 	byte unknown80e[2];
 	dword output_flags;
 	byte unknown814[0x828 - 0x814];
@@ -195,9 +217,11 @@ struct s_actor_looking_view
 	byte unknown858[0x888 - 0x858];
 };
 
-CHECK_SIZE(s_actor_looking_view, 0x888);
+CHECK_SIZE(s_actor_looking_view, sizeof(s_actor_view));
 CHECK_OFFSET(s_actor_looking_view, route, 0x50c);
 CHECK_OFFSET(s_actor_looking_view, idle_aiming_direction, 0x6a4);
+CHECK_OFFSET(s_actor_looking_view, requires_precise_facing, offsetof(s_actor_view, requires_precise_facing));
+CHECK_OFFSET(s_actor_looking_view, output_aiming_mode, offsetof(s_actor_view, output_aiming_mode));
 CHECK_OFFSET(s_actor_looking_view, output_point, 0x84c);
 
 static inline s_actor_looking_view *actor_looking_get(long actor_index)
@@ -214,7 +238,7 @@ bool actor_is_aiming_at_target(long actor_index)
 	if (actor->aiming && actor->aiming_mode >= _actor_aim_requested)
 	{
 		if (actor->aiming_direction_type == _actor_direction_target ||
-			(actor->aiming_direction_type == _actor_direction_prop && actor->aiming_prop_index == actor->prop_ref_index))
+			(actor->aiming_direction_type == _actor_direction_prop && actor->aiming_prop_ref_index == actor->prop_ref_index))
 			result = true;
 	}
 	return result;
@@ -231,10 +255,10 @@ bool actor_is_looking_at_target(long actor_index)
 		if (actor->alert_state >= k_alert_fast_notice)
 			return actor_is_aiming_at_target(actor_index);
 	}
-	else if (actor->looking_mode == _actor_look_requested)
+	else if (actor->looking_mode == k_behavior_look_requested)
 	{
 		if (actor->looking_direction_type == _actor_direction_target ||
-			(actor->looking_direction_type == _actor_direction_prop && actor->looking_prop_index == actor->prop_ref_index))
+			(actor->looking_direction_type == _actor_direction_prop && actor->looking_prop_ref_index == actor->prop_ref_index))
 			result = true;
 	}
 	return result;
@@ -267,10 +291,10 @@ PRIVATE void actor_count_down_idle_look(long actor_index)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
 	/* The limit is applied to floating point values. Written this way to match the original's code. */
-	real aiming = (real)(actor->idle_aiming_timer - 1);
-	actor->idle_aiming_timer = (long)(aiming > 0.f ? aiming : 0.f);
-	real looking = (real)(actor->idle_looking_timer - 1);
-	actor->idle_looking_timer = (long)(looking > 0.f ? looking : 0.f);
+	real aim_ticks = (real)(actor->idle_aiming_timer - 1);
+	actor->idle_aiming_timer = (long)(aim_ticks > 0.f ? aim_ticks : 0.f);
+	real look_ticks = (real)(actor->idle_looking_timer - 1);
+	actor->idle_looking_timer = (long)(look_ticks > 0.f ? look_ticks : 0.f);
 }
 
 // Tells whether an aim lies within a cone around a reference direction. The cosine is that of the angle
@@ -290,17 +314,15 @@ PRIVATE bool actor_direction_is_within_cone(real cosine, vector3f const *referen
 		if (normalize2d_fast(&aim_horizontal) > 0.f &&
 			normalize2d(&reference_horizontal) > 0.f)
 		{
-			real aim_y = aim_horizontal.j;
-			if (reference_horizontal.x * aim_horizontal.i + reference_horizontal.y * aim_y > cosine)
+			real aim_horizontal_y = aim_horizontal.j;
+			if (reference_horizontal.x * aim_horizontal.i + reference_horizontal.y * aim_horizontal_y > cosine)
 				result = true;
 		}
 	}
 	return result;
 }
 
-// Scores how much a prop draws the actor's attention. A body scores more in its first seven seconds. The
-// first part of the score is dropped for the actor's own vehicle and for anyone in it, but also when both are
-// on foot, since neither has a vehicle then.
+// A recent death or a known enemy can attract attention even before movement and gunfire add to the score.
 // @retail 0x296600
 PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 {
@@ -319,49 +341,56 @@ PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 	{
 		if (state->has_depleted_body)
 		{
-			short ticks = state->depleted_body_ticks;
-			interest = k_recent_body_seconds > (real)ticks * g_game_time_globals->seconds_per_tick ? 1.8f : 0.4f;
+			short ticks_since_death = state->depleted_body_ticks;
+			interest = k_recent_body_seconds > (real)ticks_since_death * g_game_time_globals->seconds_per_tick
+				? k_recent_body_interest : k_old_body_interest;
 		}
 		else
-			interest = prop_get(reference->prop_index)->is_hostile ? 2.f : 1.f;
+			interest = prop_get(reference->prop_index)->is_hostile ? k_hostile_interest : k_nonhostile_interest;
 	}
 	else if (prop_get(reference->prop_index)->is_hostile && reference->state >= _prop_remembered)
-		interest = 1.5f;
+		interest = k_remembered_hostile_interest;
+
+	// Sharing a vehicle cancels the base score. Two actors on foot also share the index NONE.
 	if (reference->object_index == actor->vehicle_index || state->vehicle_index == actor->vehicle_index)
 		interest = 0.f;
-	real scale = state->vehicle_index == NONE ? 1.f : 1.5f;
+
+	// Riding in a vehicle amplifies the bonuses for motion and gunfire.
+	real bonus_scale = state->vehicle_index == NONE ? 1.f : k_vehicle_interest_scale;
 	if (view)
 	{
 		switch (view->speed_category)
 		{
 		case _prop_speed_slow:
-			interest += scale * 0.5f;
+			interest += bonus_scale * k_slow_motion_interest;
 			break;
 		case _prop_speed_moderate:
-			interest += scale;
+			interest += bonus_scale;
 			break;
 		case _prop_speed_fast:
-			interest += scale * 2.f;
+			interest += bonus_scale * k_fast_motion_interest;
 			break;
 		}
 	}
 	if (state->has_fired_recently)
-		interest += scale * 2.f;
+		interest += bonus_scale * k_recent_fire_interest;
+
+	// Untracked props get the same discount as distant ones.
 	if (view)
 	{
 		switch (view->distance_category)
 		{
 		case _prop_distance_close:
-			return interest * 0.6f;
+			return interest * k_close_interest_scale;
 		case _prop_distance_far:
-			return interest * 0.4f;
+			return interest * k_far_interest_scale;
 		case _prop_distance_distant:
 			break;
 		default:
 			return interest;
 		}
 	}
-	return interest * 0.2f;
+	return interest * k_distant_interest_scale;
 }
 
 /* The looking settings of a character: angles in radians, times in seconds. */
@@ -385,30 +414,35 @@ struct s_actor_looking_properties
 	real_bounds alternate_alert_idle_time;
 };
 
+CHECK_SIZE(s_actor_looking_properties, 0x50);
+CHECK_OFFSET(s_actor_looking_properties, idle_looking_angle, 0x24);
+CHECK_OFFSET(s_actor_looking_properties, moving_looking_angle, 0x2c);
+
 // Passing the index to a function keeps its load ahead of the object table lookup.
-static inline s_unit_record *actor_looking_object_get(long index)
+static inline s_unit_record *actor_looking_object_get(long object_index)
 {
-	return UNIT_RECORD_AT(index);
+	return UNIT_RECORD_AT(object_index);
 }
 
 // Drivers use the character's vehicle entry. Passengers use the wider side of the seat's yaw range.
 // Only the alert activity selects the moving angles.
 // @retail 0x2973f0
-PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real *aiming_cosine, real *idle_aiming_cosine, real *idle_looking_cosine)
+PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real *aiming_cosine,
+	real *idle_aiming_cosine, real *idle_looking_cosine)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
 	bool result = false;
-	s_actor_looking_properties *properties = character_looking_settings_get(actor->character_definition_index);
+	s_actor_looking_properties *properties = character_looking_settings_get(actor->character_index);
 	if (properties)
 	{
 		*aiming_cosine = properties->aiming_cosine;
 		result = true;
 		if (actor->is_driver)
 		{
-			s_unit_record *object = actor_looking_object_get(actor->vehicle_index);
-			s_tag_element *element = actor_get_character_vehicle_entry(actor_index, object->definition_index);
-			if (element)
-				*aiming_cosine = (real)cos(element->aiming_angle);
+			s_unit_record *vehicle = actor_looking_object_get(actor->vehicle_index);
+			s_tag_element *vehicle_settings = actor_get_character_vehicle_entry(actor_index, vehicle->definition_index);
+			if (vehicle_settings)
+				*aiming_cosine = (real)cos(vehicle_settings->aiming_angle);
 		}
 		else if (actor->is_passenger)
 		{
@@ -418,12 +452,12 @@ PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real 
 				s_unit_record *parent = actor_looking_object_get(unit->parent_index);
 				s_unit_definition *definition = (s_unit_definition *)g_tag_instances[parent->definition_index & 0xffff].bytes;
 				s_unit_seat_definition *seat = &((s_unit_seat_definition *)definition->unit.seats.address)[unit->parent_seat_index];
-				real yaw = 0.f - seat->minimum_yaw;
-				*aiming_cosine = (real)cos(yaw > seat->maximum_yaw ? yaw : seat->maximum_yaw);
+				real negative_yaw_extent = 0.f - seat->minimum_yaw;
+				*aiming_cosine = (real)cos(negative_yaw_extent > seat->maximum_yaw ? negative_yaw_extent : seat->maximum_yaw);
 			}
 		}
 		*looking_cosine = properties->looking_cosine;
-		if (actor->activity_state == _activity_alert)
+		if (actor->activity_mode == _activity_alert)
 		{
 			*idle_aiming_cosine = (real)cos(properties->moving_aiming_angle);
 			*idle_looking_cosine = (real)cos(properties->moving_looking_angle);
@@ -437,14 +471,14 @@ PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real 
 	return result;
 }
 
-// Draws the time in ticks for which an idle direction is held. The character has separate ranges for actors
-// at alert state 2 or more; extended makes the time half as long again. Without settings it is three seconds.
+// Choose how long to hold a direction. The character supplies separate ranges for each alert band.
+// Extend the hold by half when requested. Without settings, use three seconds.
 // @retail 0x297c10
 PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_range, bool extended)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
 	long result = g_game_time_globals->ticks_per_second * k_default_idle_seconds;
-	s_actor_looking_properties *properties = character_looking_settings_get(actor->character_definition_index);
+	s_actor_looking_properties *properties = character_looking_settings_get(actor->character_index);
 	if (properties)
 	{
 		real lower, upper;
@@ -478,8 +512,8 @@ PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_ra
 		}
 		/* The product is rounded to a whole tick only at the end. Written this way to match the original's
 		   code. */
-		real random = (real)random_next(&g_random_seeds->deterministic_seed) * (1.f / 65535.f);
-		real ticks = (lower + (upper - lower) * random) * g_game_time_globals->ticks_per_second;
+		real fraction = (real)random_next(&g_random_seeds->deterministic_seed) * (1.f / 65535.f);
+		real ticks = (lower + (upper - lower) * fraction) * g_game_time_globals->ticks_per_second;
 		long rounded;
 		__asm
 		{
@@ -504,7 +538,7 @@ PRIVATE bool actor_can_choose_idle_direction(long actor_index)
 		s_unit_record *unit = actor_looking_object_get(actor->unit_index);
 		if (unit->object_type == _object_kind_biped && ((s_biped_record *)unit)->physics_mode == _biped_physics_vertical_animation)
 			result = false;
-		else if (actor->activity_state >= _activity_alert && actor->is_moving)
+		else if (actor->activity_mode >= _activity_alert && actor->is_moving)
 			result = false;
 		else if (unit_animation_blocks_new_action(actor->unit_index))
 			result = false;
@@ -512,10 +546,11 @@ PRIVATE bool actor_can_choose_idle_direction(long actor_index)
 	return result;
 }
 
+// Keep the call to magnitude3d here. The inline normalizer computes its own length.
 static inline real actor_looking_normalize3d(vector3f *vector)
 {
 	real magnitude = magnitude3d(vector);
-	if (!(fabs(magnitude) < 0.0001f))
+	if (!(fabs(magnitude) < k_minimum_heading_length))
 	{
 		vector3f_scale(vector, 1.f / magnitude, vector);
 		return magnitude;
@@ -558,7 +593,8 @@ PRIVATE bool actor_sample_clear_direction(point3f const *origin, vector3f const 
 			collision.result.surface_type_index = NONE;
 			vector3f ray;
 			vector3f_scale(&candidate, k_idle_ray_length, &ray);
-			clear = !collision_trace_line((k_collision_level_flag | k_collision_entering_solid_flag | k_collision_any_hit_flag), origin, &ray, NONE, NONE, &collision.result);
+			clear = !collision_trace_line((k_collision_level_flag | k_collision_entering_solid_flag |
+				k_collision_any_hit_flag), origin, &ray, NONE, NONE, &collision.result);
 			if (clear)
 			{
 				actor_looking_normalize3d(&candidate);
@@ -596,20 +632,22 @@ struct s_actor_direction_specification
 	};
 };
 
+CHECK_SIZE(s_actor_direction_specification, 0x10);
+CHECK_OFFSET(s_actor_direction_specification, vector, 4);
+
 // Keep the pointer at the type field, just before the request's payload.
 #define ACTOR_DIRECTION(actor, field) ((s_actor_direction_specification *)&(actor)->field##_direction_type)
 
-// Turns a request into a unit vector and, when wanted, gives the target point. An aim is solved for the
-// barrel of the active weapon; a look goes to the eyes or head of a unit. A target out of sight is taken at
-// its last known position. False means no direction.
+// Resolve a path, direction or target to a unit vector. For a point target, return its position too
+// when both outputs are supplied. A failed request leaves the point outputs alone.
 // @retail 0x2967b0
 PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specification *specification,
 	bool aiming, vector3f *direction, bool *has_target_point, point3f *aim_position)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
 	bool result;
-	bool point_valid;
-	point_valid = result = false;
+	bool targets_point;
+	targets_point = result = false;
 	point3f point;
 	s_prop_datum *reference;
 	s_actor_object_observation *state;
@@ -625,7 +663,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 		*direction = actor->waypoint_delta;
 		// Near a turn, look ahead along the next leg of the path.
 		if (actor_is_following_path(actor_index) && actor->vehicle_index == NONE &&
-			actor->activity_state == _activity_alert && actor->route.index < actor->route.count - 1 &&
+			actor->activity_mode == _activity_alert && actor->route.index < actor->route.count - 1 &&
 			magnitude3d(&actor->waypoint_delta) < k_next_leg_distance)
 		{
 			s_actor_look_path const *route = &actor->route;
@@ -636,12 +674,12 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 	}
 
 	case _actor_direction_target:
-		// Aim at a marker on the target root. Look at the player or the observed sight point.
+		// For a recent sighting, aim at the root marker or torso and look at the eyes or sight point.
 		if (actor->prop_ref_index == NONE)
 			goto done;
 		reference = prop_ref_get(actor->prop_ref_index);
 		state = prop_state_get_from_ref(reference);
-		point_valid = true;
+		targets_point = true;
 		if (reference->state >= _prop_perceived && reference->state <= _prop_just_lost)
 		{
 			if (aiming)
@@ -669,6 +707,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 		}
 		else if (state->sample_ticks != NONE)
 		{
+			// Recover the last known position even if the path node has moved.
 			path_point_get_world_position(&state->path_position, &point);
 			if (!aiming)
 				actor_predict_aim_origin(reference->object_index, _aim_origin_head, &point, NULL, NULL, &point);
@@ -683,7 +722,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 		if (!reference)
 			goto done;
 		state = prop_state_get_from_ref(reference);
-		point_valid = true;
+		targets_point = true;
 		if (reference->state >= _prop_perceived && reference->state <= _prop_just_lost)
 		{
 			long object_index = reference->object_index;
@@ -711,7 +750,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 
 	case _actor_direction_point:
 		point = specification->point;
-		point_valid = true;
+		targets_point = true;
 		goto aim_at_point;
 
 	case _actor_direction_vector:
@@ -722,7 +761,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 		if (actor->hazard_type <= _hazard_none)
 			goto done;
 		point = actor->hazard_position;
-		point_valid = true;
+		targets_point = true;
 		goto aim_at_point;
 
 	case _actor_direction_object:
@@ -743,7 +782,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 			}
 			else
 				ai_object_get_position(object_index, &point);
-			point_valid = true;
+			targets_point = true;
 			goto aim_at_point;
 		}
 	default:
@@ -759,8 +798,8 @@ aim_at_point:
 		{
 			actor_get_aim_origin(actor_index, &origin);
 			// The volatile read is written this way to match the original's code.
-			result = actor_aim_weapon_barrel(*(long const volatile *)&actor_index, weapon_index, k_first_weapon_barrel, &origin, &point, false, direction,
-				NULL, NULL, NULL, NULL);
+			result = actor_aim_weapon_barrel(*(long const volatile *)&actor_index, weapon_index,
+				k_first_weapon_barrel, &origin, &point, false, direction, NULL, NULL, NULL, NULL);
 			if (!result)
 			{
 				vector3d_from_points3d(&origin, &point, direction);
@@ -777,7 +816,7 @@ normalize_direction:
 	result = vector3f_normalize_get_length(direction) > 0.f;
 	if (!result)
 		goto done;
-	if (!point_valid)
+	if (!targets_point)
 		goto done;
 output_point:
 	if (has_target_point && aim_position)
@@ -794,6 +833,7 @@ done:
 void actor_update_movement_aim(long actor_index)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
+	// Keep the second lookup for the original compiler.
 	if (actor->aiming_direction_type == _actor_direction_path && !actor_looking_get(actor_index)->route.active)
 	{
 		actor->aiming_mode = _actor_aim_default;
@@ -814,7 +854,7 @@ PRIVATE bool actor_is_within_look_limits(long actor_index, bool aiming, s_actor_
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
 	bool result = true;
-	s_actor_looking_properties *properties = character_looking_settings_get(actor->character_definition_index);
+	s_actor_looking_properties *properties = character_looking_settings_get(actor->character_index);
 	if (actor->can_look_freely)
 		return result;
 	vector3f direction;
@@ -834,17 +874,19 @@ PRIVATE bool actor_is_within_look_limits(long actor_index, bool aiming, s_actor_
 			real yaw = vector2f_signed_angle_between((vector2f *)&forward, (vector2f *)&horizontal);
 			if (aiming)
 			{
-				if (fabs(yaw) > properties->aiming_yaw + k_look_limit_tolerance || fabs(pitch) > properties->aiming_pitch + k_look_limit_tolerance)
+				if (fabs(yaw) > properties->aiming_yaw + k_look_limit_tolerance ||
+					fabs(pitch) > properties->aiming_pitch + k_look_limit_tolerance)
 					result = false;
 			}
-			else if (fabs(yaw) > properties->looking_yaw + k_look_limit_tolerance || fabs(pitch) > properties->looking_pitch + k_look_limit_tolerance)
+			else if (fabs(yaw) > properties->looking_yaw + k_look_limit_tolerance ||
+				fabs(pitch) > properties->looking_pitch + k_look_limit_tolerance)
 				result = false;
 		}
 	}
 	return result;
 }
 
-/* 10, 10 and 5 degrees in radians. They are set at start-up, as in the original. */
+// Set the pitch limit and yaw range to ten degrees and the pitch range to five.
 real g_actor_idle_look_pitch_limit, g_actor_idle_look_yaw_range, g_actor_idle_look_pitch_range;
 static bool const initialize_actor_look_limits =
 	(g_actor_idle_look_pitch_limit = k_idle_pitch_limit,
@@ -861,7 +903,7 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 	bool result = false;
 	real yaw_lower = 0.f, yaw_upper = 0.f, pitch_lower = 0.f, pitch_upper = 0.f;
 	real scale = 1.f;
-	s_actor_looking_properties *properties = character_looking_settings_get(actor->character_definition_index);
+	s_actor_looking_properties *properties = character_looking_settings_get(actor->character_index);
 	if (properties)
 	{
 		vector3f base;
@@ -885,6 +927,7 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 		}
 		else
 		{
+			// Center the glance on the current aim or the last idle aim.
 			if (use_aiming_direction)
 				base = actor->aiming_direction;
 			else if (!actor_resolve_direction(actor_index,
@@ -898,12 +941,14 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 				aiming_horizontal.k = 0.f;
 				if (vector3f_normalize_get_length(&aiming_horizontal) != 0.f)
 				{
-					real *angles = actor->activity_state == _activity_alert ? &properties->moving_aiming_angle : &properties->idle_aiming_angle;
+					// Each aiming angle is followed by its matching look angle.
+					real *angles = actor->activity_mode == _activity_alert
+						? &properties->moving_aiming_angle : &properties->idle_aiming_angle;
 					if (use_aiming_direction)
 					{
-						// The negative side uses the aim angle, the positive side the look angle.
-						yaw_lower = 0.f - angles[0];
-						yaw_upper = angles[1];
+						// Allow the full asymmetric sweep around the current aim.
+						yaw_lower = 0.f - angles[_idle_aim];
+						yaw_upper = angles[_idle_look];
 						pitch_lower = -k_idle_pitch_limit;
 						pitch_upper = k_idle_pitch_limit;
 					}
@@ -920,7 +965,7 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 						real yaw_maximum = yaw + g_actor_idle_look_yaw_range;
 						real pitch_minimum = pitch - g_actor_idle_look_pitch_range;
 						real pitch_maximum = pitch + g_actor_idle_look_pitch_range;
-						real yaw_limit = angles[0] * scale;
+						real yaw_limit = angles[_idle_aim] * scale;
 						real negative_yaw_limit = 0.f - yaw_limit;
 						if (!(yaw_minimum > negative_yaw_limit))
 							yaw_minimum = negative_yaw_limit;
@@ -932,6 +977,8 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 						real pitch_upper_limit = scale * k_idle_pitch_limit;
 						if (pitch_maximum > pitch_upper_limit)
 							pitch_maximum = pitch_upper_limit;
+
+						// The sampler takes offsets from the chosen direction.
 						yaw_lower = yaw_minimum - yaw;
 						yaw_upper = yaw_maximum - yaw;
 						pitch_lower = pitch_minimum - pitch;
@@ -940,10 +987,13 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 				}
 			}
 		}
+
 		specification->type = _actor_direction_vector;
 		result = actor_sample_clear_direction(&actor->head_position, &base, true,
 			yaw_lower, yaw_upper, pitch_lower, pitch_upper, &specification->vector);
 	}
+
+	// Fall back to the facing if no ray advances.
 	if (!result)
 	{
 		specification->type = _actor_direction_vector;
@@ -984,37 +1034,39 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 				bool blocked = *(byte *)&trace.blocked != 0;
 				if (blocked)
 				{
+					// Score each eighth turn by its clear distance and alignment.
 					long const direction_count = 8;
 					vector3f directions[direction_count];
 					short best_index = NONE;
 					real best_score = 0.f;
-					for (short i = 0; i < direction_count; ++i)
+					for (short turn = 0; turn < direction_count; ++turn)
 					{
-						directions[i] = *facing;
+						directions[turn] = *facing;
 						real fraction = 1.f;
-						real angle = (real)i * k_open_direction_step;
-						vector3d_apply_axis_rotation(&directions[i], g_real_math_up3d, (real)sin(angle), (real)cos(angle));
+						real angle = (real)turn * k_open_direction_step;
+						vector3d_apply_axis_rotation(&directions[turn], g_real_math_up3d, (real)sin(angle), (real)cos(angle));
 						path_trace_sectors(actor->path_location.sector_index, NULL, &trace, pathfinding,
-							origin, NONE, &directions[i], k_open_direction_distance, 0);
+							origin, NONE, &directions[turn], k_open_direction_distance, 0);
 						blocked = *(byte *)&trace.blocked != 0;
 						if (blocked)
 						{
 							real distance = trace.distance;
 							fraction = distance * k_inverse_open_direction_distance;
 						}
-						real score = dot3f(&directions[i], &forward);
+						real score = dot3f(&directions[turn], &forward);
 						score = (k_minimum_facing_weight > score ? k_minimum_facing_weight : score) * fraction;
 						if (score > best_score)
 						{
 							best_score = score;
-							best_index = i;
+							best_index = turn;
 						}
 					}
 					if (best_index != NONE)
 					{
 						if (k_open_direction_cosine > dot3f(&directions[best_index], &forward))
 						{
-							path_node_vector_to_world(actor->path_location.point.output_index, &directions[best_index], &directions[best_index]);
+							path_node_vector_to_world(actor->path_location.point.output_index,
+								&directions[best_index], &directions[best_index]);
 							specification->type = _actor_direction_vector;
 							specification->vector = directions[best_index];
 							result = true;
@@ -1033,17 +1085,21 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool use_character_bounds, vector3f *direction)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
+
+	// Turn both aim and gaze toward an opening when the path ahead is blocked.
 	if (use_character_bounds && actor->can_look_freely && actor->can_update_path &&
 		actor_find_open_direction(actor_index, ACTOR_DIRECTION(actor, idle_aiming)))
 	{
 		actor->idle_aiming_timer = actor_choose_idle_look_duration(actor_index, use_character_bounds, true);
 		actor->idle_looking_timer = actor_choose_idle_look_duration(actor_index, use_character_bounds, false);
 		*ACTOR_DIRECTION(actor, idle_looking) = *ACTOR_DIRECTION(actor, idle_aiming);
-		actor->attention_selected = true;
+		actor->requires_precise_facing = true;
 	}
 	else
 	{
-		if (actor->idle_aiming_timer == 0 || !actor_is_within_look_limits(actor_index, use_character_bounds, ACTOR_DIRECTION(actor, idle_aiming)))
+		// A new idle aim can inherit a glance with more than a second left.
+		if (actor->idle_aiming_timer == 0 ||
+			!actor_is_within_look_limits(actor_index, use_character_bounds, ACTOR_DIRECTION(actor, idle_aiming)))
 		{
 			if (use_character_bounds && (random_next(&g_random_seeds->deterministic_seed) & k_idle_choice_bit_mask) > 0 &&
 				actor->idle_looking_timer > g_game_time_globals->ticks_per_second &&
@@ -1055,6 +1111,8 @@ PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool us
 			actor->idle_looking_timer = actor_choose_idle_look_duration(actor_index, use_character_bounds, false);
 			*ACTOR_DIRECTION(actor, idle_looking) = *ACTOR_DIRECTION(actor, idle_aiming);
 		}
+
+		// A glance can expire before the aim it started from.
 		if (looking && (actor->idle_looking_timer == 0 ||
 			!actor_is_within_look_limits(actor_index, use_character_bounds, ACTOR_DIRECTION(actor, idle_looking))))
 		{
@@ -1062,12 +1120,15 @@ PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool us
 			actor->idle_looking_timer = actor_choose_idle_look_duration(actor_index, use_character_bounds, false);
 		}
 	}
-	bool decoded;
+
+	bool resolved;
 	if (looking)
-		decoded = actor_resolve_direction(actor_index, ACTOR_DIRECTION(actor, idle_looking), use_character_bounds, direction, NULL, NULL);
+		resolved = actor_resolve_direction(actor_index, ACTOR_DIRECTION(actor, idle_looking),
+			use_character_bounds, direction, NULL, NULL);
 	else
-		decoded = actor_resolve_direction(actor_index, ACTOR_DIRECTION(actor, idle_aiming), use_character_bounds, direction, NULL, NULL);
-	if (!decoded)
+		resolved = actor_resolve_direction(actor_index, ACTOR_DIRECTION(actor, idle_aiming),
+			use_character_bounds, direction, NULL, NULL);
+	if (!resolved)
 		*direction = actor->forward;
 	return true;
 }
@@ -1076,17 +1137,9 @@ PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool us
 struct s_unit_action_state
 {
 	short value;
-	s_unit_action_state(short state) : value(state) {}
-};
-
-// A perch turn repeats the current position and facing with the other side selected.
-struct s_actor_looking_turn_request
-{
-	long type;
-	short side;
-	byte unknown06[2];
-	point3f position;
-	vector3f forward;
+	s_unit_action_state(short state) : value(state)
+	{
+	}
 };
 
 // Chooses aim and gaze for the unit. Cover, firing, an eligible override and the aiming mode take
@@ -1097,10 +1150,10 @@ void actor_update_looking(long actor_index)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
 	long unit_index;
-	bool idle = false;
+	bool using_idle_direction = false;
 	bool peeking_with_requested_aim = false;
 	bool has_target_point = false;
-	s_unit_action_state action(unit_action_get_pose_mode(actor->unit_index).value);
+	s_unit_action_state pose(unit_action_get_pose_mode(actor->unit_index).value);
 	point3f look_point;
 
 	actor_count_down_idle_look(actor_index);
@@ -1108,15 +1161,17 @@ void actor_update_looking(long actor_index)
 	actor->looking_direction = actor->forward;
 
 	real looking_cosine, aiming_cosine;
-	real idle_cosines[2];
-	bool unrestricted = false;
-	if (actor_get_look_limits(actor_index, &looking_cosine, &aiming_cosine, &idle_cosines[0], &idle_cosines[1]))
+	// Keep both idle outputs for the call. Only the aiming cone is tested below.
+	real idle_cosines[k_idle_direction_count];
+	bool ignore_aim_cone = false;
+	if (actor_get_look_limits(actor_index, &looking_cosine, &aiming_cosine,
+		&idle_cosines[_idle_aim], &idle_cosines[_idle_look]))
 	{
 		vector3f direction;
-		bool found = false;
+		bool has_aim_direction = false;
 
 		// In cover the head marker sets the aim. Otherwise a shot takes precedence.
-		if (action.value == _unit_pose_cover)
+		if (pose.value == _unit_pose_cover)
 		{
 			s_object_marker marker;
 			unit_index = actor->unit_index;
@@ -1124,47 +1179,47 @@ void actor_update_looking(long actor_index)
 			{
 				direction = marker.matrix.forward;
 				direction.k = 0.f;
-				found = vector3f_normalize_get_length(&direction) > 0.f;
+				has_aim_direction = vector3f_normalize_get_length(&direction) > 0.f;
 				aiming_cosine = -1.f;
 			}
 		}
 		else if (actor_is_firing_at_target(actor_index) && !actor->ignores_firing_direction)
 		{
 			direction = actor->combat_direction;
-			found = vector3f_normalize_get_length(&direction) > 0.f;
+			has_aim_direction = vector3f_normalize_get_length(&direction) > 0.f;
 		}
-		else if (actor->activity_state < _activity_alert && actor->override_timer > 0 &&
+		else if (actor->activity_mode < _activity_alert && actor->override_ticks > 0 &&
 			(actor->aiming_mode < _actor_aim_to_fire || actor->override_priority >= k_fire_override_priority))
 		{
 			if (actor_resolve_direction(actor_index, ACTOR_DIRECTION(actor, override),
 				true, &direction, NULL, NULL))
 			{
-				found = true;
-				unrestricted = true;
+				has_aim_direction = true;
+				ignore_aim_cone = true;
 			}
 		}
 		else
 		{
-			// The default aim follows movement when idle glances are blocked.
+			// Follow the path during alert movement. Otherwise the default can choose an idle aim.
 			switch (actor->aiming_mode)
 			{
 			case _actor_aim_default:
-				if (actor->activity_state >= _activity_alert && actor->is_moving)
+				if (actor->activity_mode >= _activity_alert && actor->is_moving)
 				{
 					s_actor_direction_specification movement;
 					movement.type = _actor_direction_path;
 					if (actor_resolve_direction(actor_index, &movement, true, &direction, NULL, NULL))
 					{
-						found = true;
-						unrestricted = true;
+						has_aim_direction = true;
+						ignore_aim_cone = true;
 					}
 				}
 				/* fall through */
 			case _actor_aim_idle:
 				if (actor_can_choose_idle_direction(actor_index) && actor_update_idle_direction(actor_index, false, true, &direction))
 				{
-					found = true;
-					idle = true;
+					has_aim_direction = true;
+					using_idle_direction = true;
 				}
 				break;
 			case _actor_aim_requested:
@@ -1173,8 +1228,8 @@ void actor_update_looking(long actor_index)
 				if (actor_resolve_direction(actor_index, ACTOR_DIRECTION(actor, aiming),
 					true, &direction, NULL, NULL))
 				{
-					found = true;
-					if (action.value == _unit_pose_peek)
+					has_aim_direction = true;
+					if (pose.value == _unit_pose_peek)
 					{
 						peeking_with_requested_aim = true;
 						aiming_cosine = k_peeking_aim_cosine;
@@ -1185,13 +1240,13 @@ void actor_update_looking(long actor_index)
 		}
 
 		// A peeking actor may leave its pose to keep an aim outside the cone.
-		if (found && (actor->can_look_freely || unrestricted ||
+		if (has_aim_direction && (actor->can_look_freely || ignore_aim_cone ||
 			actor_direction_is_within_cone(aiming_cosine, &actor->forward, &direction, actor->is_flying)))
 		{
 			actor->aiming_direction = direction;
 			actor->aiming = true;
 		}
-		else if (found && peeking_with_requested_aim)
+		else if (has_aim_direction && peeking_with_requested_aim)
 		{
 			unit_index = actor->unit_index;
 			if (!unit_animation_blocks_new_action(unit_index))
@@ -1207,19 +1262,20 @@ void actor_update_looking(long actor_index)
 
 		// Gaze can follow an override even during alert activity.
 		vector3f looking;
-		bool looked = false;
-		if (action.value == _unit_pose_cover)
+		bool has_look_direction = false;
+		if (pose.value == _unit_pose_cover)
 		{
 			looking = actor->aiming_direction;
-			looked = true;
+			has_look_direction = true;
 		}
-		else if (actor->override_timer > 0 && (actor->aiming_mode < _actor_aim_to_fire || actor->override_priority >= k_fire_override_priority))
+		else if (actor->override_ticks > 0 &&
+			(actor->aiming_mode < _actor_aim_to_fire || actor->override_priority >= k_fire_override_priority))
 		{
 			if (actor_resolve_direction(actor_index, ACTOR_DIRECTION(actor, override),
 				false, &direction, &has_target_point, &look_point))
 			{
 				looking = direction;
-				looked = true;
+				has_look_direction = true;
 			}
 		}
 		else
@@ -1228,37 +1284,38 @@ void actor_update_looking(long actor_index)
 			{
 			case _actor_look_default:
 			case _actor_look_idle:
+				// Keep the eyes on the aim while engaged or unable to glance around.
 				if (actor->aiming_mode >= _actor_aim_to_fire || actor->threat_level >= _threat_remembered ||
-					(actor->activity_state >= _activity_alert && actor->is_moving) ||
-					!actor_can_choose_idle_direction(actor_index) || (idle && actor->alert_state >= k_alert_fast_notice))
+					(actor->activity_mode >= _activity_alert && actor->is_moving) ||
+					!actor_can_choose_idle_direction(actor_index) || (using_idle_direction && actor->alert_state >= k_alert_fast_notice))
 				{
 					looking = actor->aiming_direction;
-					looked = true;
+					has_look_direction = true;
 				}
 				else if (actor_update_idle_direction(actor_index, true, false, &direction))
 				{
 					looking = direction;
-					looked = true;
-					idle = true;
+					has_look_direction = true;
+					using_idle_direction = true;
 				}
 				break;
-			case _actor_look_requested:
+			case k_behavior_look_requested:
 				if (actor_resolve_direction(actor_index, ACTOR_DIRECTION(actor, looking),
 					false, &direction, &has_target_point, &look_point))
 				{
 					looking = direction;
-					looked = true;
+					has_look_direction = true;
 				}
 				break;
 			}
 		}
-		if (looked)
+		if (has_look_direction)
 			actor->looking_direction = looking;
 		else
 			actor->looking_direction = actor->forward;
 
 		// A free turn establishes the reference for the next tick.
-		if (!idle)
+		if (!using_idle_direction)
 			actor_reset_idle_directions(actor_index);
 		if (actor->can_look_freely)
 		{
@@ -1274,27 +1331,28 @@ void actor_update_looking(long actor_index)
 		if (vector3f_normalize_get_length(&actor->reference_vector) == 0.f)
 			actor->reference_vector = actor->forward;
 	}
-	if (actor->override_timer > 0 && --actor->override_timer <= 0)
-		actor->override_priority = 0;
+	if (actor->override_ticks > 0 && --actor->override_ticks <= 0)
+		actor->override_priority = k_default_override_priority;
 
-	// A stationary perch turn needs the side of the current animation.
+	// Off the path, use the perch animation to tell which way the actor faces.
 	if (actor->aiming)
 	{
 		unit_index = actor->unit_index;
-		if (!unit_animation_blocks_new_action(unit_index) && !actor_is_following_path(actor_index) && action.value == _unit_pose_perch)
+		if (!unit_animation_blocks_new_action(unit_index) && !actor_is_following_path(actor_index) &&
+			pose.value == _unit_pose_perch)
 		{
 			long mode_name, action_name;
 			unit_index = actor->unit_index;
 			if (unit_animation_get_current_names(unit_index, &mode_name, &action_name))
 			{
-				bool current_side;
+				bool on_perch_zero;
 				switch (mode_name)
 				{
 				case _animation_perch_0:
-					current_side = true;
+					on_perch_zero = true;
 					break;
 				case _animation_perch_1:
-					current_side = false;
+					on_perch_zero = false;
 					break;
 				default:
 					goto turn_done;
@@ -1305,21 +1363,24 @@ void actor_update_looking(long actor_index)
 				if (normalize2d(&aiming) > 0.f && normalize2d(&forward) > 0.f)
 				{
 					real yaw = vector2f_signed_angle_between((vector2f *)&forward, (vector2f *)&aiming);
-					bool desired_side = yaw > 0.f;
-					if (desired_side != current_side && fabs(yaw) > k_perch_turn_angle)
+					bool wants_perch_zero = yaw > 0.f;
+					if (wants_perch_zero != on_perch_zero && fabs(yaw) > k_perch_turn_angle)
 					{
-						s_actor_looking_turn_request request;
+						s_unit_request request;
 						request.type = _unit_request_perch_pose;
-						request.side = !desired_side;
-						object_get_world_position(unit_index, &request.position);
-						request.forward = actor->forward;
-						unit_request_dispatch(unit_index, (s_unit_request *)&request);
+						// Positive yaw selects perch variant zero.
+						request.perch_pose.animation_variant = !wants_perch_zero;
+						object_get_world_position(unit_index, &request.perch_pose.point);
+						// Keep the byte address for the vector copy into the request union.
+						*(vector3f *)((byte *)&request + (long)offsetof(s_unit_request, perch_pose.vector)) = actor->forward;
+						unit_request_dispatch(unit_index, &request);
 					}
 				}
 			}
 		}
 	}
 turn_done:
+	// Fade out all animation channels when the dialogue timer expires.
 	if (actor->dialogue_animation_ticks > 0 && --actor->dialogue_animation_ticks <= 0)
 		unit_animation_channel_blend_set(actor->unit_index, NONE, 1.f, k_dialogue_blend_time);
 
@@ -1327,8 +1388,9 @@ turn_done:
 	actor->output_reference = actor->reference_vector;
 	actor->output_aiming = actor->aiming_direction;
 	actor->output_looking = actor->looking_direction;
+	// Keep the separate lookup for the facing flag in the original compiler.
 	s_actor_looking_view *output = actor_looking_get(actor_index);
-	if (actor->attention_selected)
+	if (actor->requires_precise_facing)
 		output->output_flags |= (long)k_precise_facing_flag;
 	else
 		output->output_flags &= ~(long)k_precise_facing_flag;
@@ -1337,5 +1399,5 @@ turn_done:
 		actor->output_flags |= (long)k_look_point_flag;
 		actor->output_point = look_point;
 	}
-	actor->output_mode = actor->alert_state < k_alert_hazard;
+	actor->output_aiming_mode = actor->alert_state < k_alert_hazard;
 }

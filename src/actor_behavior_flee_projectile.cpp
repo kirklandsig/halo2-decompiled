@@ -19,7 +19,6 @@
 #include "animation_graph_lookups.h"
 #include "object_tag_definitions.h"
 #include "axis_rotation.h"
-
 #include "actor_behavior_flee_projectile.h"
 #include "vocalization_selection.h"
 #include "render_light_setup.h"
@@ -38,8 +37,6 @@
 
 enum
 {
-	_flee_done = -1,
-	_flee_continue = -2,
 	k_flee_seconds = 10,
 	k_flee_direction_count = 8,
 	k_unit_wander_flag = 0x200000,
@@ -48,7 +45,8 @@ enum
 	_smash_ahead = 0,
 	_smash_left = 1,
 	_smash_right = 2,
-	k_smash_passable_edge_high_flag = 4
+	k_smash_passable_edge_high_flag = 4,
+	k_datum_salt_shift = 16
 };
 
 #define k_flee_trace_distance 5.f
@@ -70,14 +68,15 @@ struct s_flee_projectile_slot
 	real unknown1c;
 };
 
+CHECK_SIZE(s_flee_projectile_slot, 0x20);
 CHECK_OFFSET(s_flee_projectile_slot, remaining_ticks, 0xc);
 CHECK_OFFSET(s_flee_projectile_slot, run_direction, 0x10);
 CHECK_OFFSET(s_animation_state, graph_tag_index, 0x68);
 CHECK_OFFSET(s_animation_state, stored_names.mode, 0x70);
 CHECK_OFFSET(s_animation_state, stored_names.weapon_type, 0x78);
 
-short g_actor_behavior_flee_projectile_done = _flee_done;
-short g_actor_behavior_flee_projectile_continue = _flee_continue;
+short g_actor_behavior_flee_projectile_done = NONE;
+short g_actor_behavior_flee_projectile_continue = k_actor_result_continue;
 
 short __stdcall actor_behavior_flee_projectile_priority(long actor_index);
 short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool active);
@@ -99,7 +98,7 @@ s_slot_handler_2 g_actor_behavior_flee_projectile =
 // @retail 0x2551c0
 short __stdcall actor_behavior_flee_projectile_priority(long actor_index)
 {
-	short priority = 0;
+	short priority = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 	priority = actor->unit_index == NONE ? priority : k_flee_request_priority;
 	return priority;
@@ -108,6 +107,7 @@ short __stdcall actor_behavior_flee_projectile_priority(long actor_index)
 // Weight the fraction of the trace completed by how closely the turn follows the original heading.
 static inline real direction_score(vector3f const *forward_direction, vector3f const *turned_direction, real distance)
 {
+	// Keep both pointer copies for the original compiler.
 	vector3f const *forward = forward_direction;
 	vector3f const *direction = turned_direction;
 	real alignment = dot3f(forward, direction) + 1.f;
@@ -245,13 +245,14 @@ void __stdcall actor_behavior_flee_projectile_update_movement(long actor_index, 
 	actor->has_direct_movement = true;
 }
 
-// Measure room beside the obstacle. A flagged edge lets the swing use the full reach.
+// A swing can pass an edge with bit 10 set. Report the available reach even on a blocked side.
 // @retail 0x2556b0
 bool actor_obstacle_side_is_clear(point3f const *origin, vector3f const *direction, long sector_index, real *reach)
 {
 	s_pathfinding_data *pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
 	s_sector_trace_result trace;
-	path_trace_sectors(pathfinding, origin, sector_index, NONE, direction, k_smash_side_probe_distance, NULL, (s_path_trace_result *)&trace);
+	path_trace_sectors(pathfinding, origin, sector_index, NONE, direction,
+		k_smash_side_probe_distance, NULL, (s_path_trace_result *)&trace);
 	if (trace.blocked)
 	{
 		long blocking_edge = trace.edge_index;
@@ -304,7 +305,7 @@ PRIVATE __forceinline s_clump *clump_datum_walk_next(s_clump_datum_walk *iterato
 		{
 			datum = pool->data + pool->size * index;
 			iterator->iterator.index = index;
-			iterator->iterator.datum_index = (*(short *)datum << 16) | index;
+			iterator->iterator.datum_index = (*(short *)datum << k_datum_salt_shift) | index;
 		}
 		else
 		{
@@ -322,7 +323,8 @@ PRIVATE __forceinline s_clump *clump_datum_walk_next(s_clump_datum_walk *iterato
 
 // Count enemies in the blast radius. Check friends, including the thrower, against the larger radius.
 // @retail 0x255d60
-bool actor_has_friend_near_point(long actor_index, point3f const *point, real enemy_radius, real friend_radius, short *enemy_count)
+bool actor_has_friend_near_point(
+	long actor_index, point3f const *point, real enemy_radius, real friend_radius, short *enemy_count)
 {
 	real friend_range = enemy_radius > friend_radius ? enemy_radius : friend_radius;
 	s_actor_view *actor = actor_get(actor_index);
@@ -391,11 +393,11 @@ bool actor_has_friend_near_point(long actor_index, point3f const *point, real en
 			{
 				break;
 			}
-			long player_unit = player->unit_index;
-			if (player_unit != NONE)
+			long player_unit_index = player->unit_index;
+			if (player_unit_index != NONE)
 			{
 				vector3f player_offset;
-				vector3d_from_points3d(point, &object_get(player_unit)->bounds_center, &player_offset);
+				vector3d_from_points3d(point, &object_get(player_unit_index)->bounds_center, &player_offset);
 				if (friend_range_squared > length_sq3f(&player_offset))
 				{
 					is_friend_near = true;
@@ -411,46 +413,54 @@ bool actor_has_friend_near_point(long actor_index, point3f const *point, real en
 	return is_friend_near;
 }
 
-// Requires a clump and a throw animation. A point directly to either side is allowed, but one behind
-// the actor or at the same horizontal position is not. Checks range, target validity and nearby friends
-// before preparing the throw.
+// Plan a throw only if the actor has a clump and a throw animation and the blast area is safe.
 // @retail 0x255b10
-bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *target_point, long prop_ref_index, bool tracks_target)
+bool actor_plan_grenade_throw(
+	long actor_index, s_path_node_position const *target_point, long prop_ref_index, bool tracks_target)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
-	long target_vehicle = NONE;
+	long target_vehicle_index = NONE;
 	point3f world_point;
-	if (target_point->output_index == NONE || !path_node_point_to_world(target_point->output_index, &target_point->point, &world_point))
+	if (target_point->output_index == NONE ||
+		!path_node_point_to_world(target_point->output_index, &target_point->point, &world_point))
 	{
 		world_point = target_point->point;
 	}
-	long thrower_unit = actor->unit_index;
-	s_object_common_datum *unit = (s_object_common_datum *)object_get(thrower_unit);
+
+	// Prefer a throw overlay for the current weapon, then try the unit's action.
+	long thrower_unit_index = actor->unit_index;
+	s_object_common_datum *unit = (s_object_common_datum *)object_get(thrower_unit_index);
 	s_animation_state *animation = (s_animation_state *)((byte *)unit + unit->animation_state_offset);
 	long animation_mode = animation->stored_names.mode;
 	if (animation_mode == NONE)
 	{
 		animation_mode = _animation_mode_default;
 	}
-	c_animation_in_graph throw_animation = ((s_graph_tag *)g_tag_instances[animation->graph_tag_index & 0xffff].bytes)->overlay_get(
-		animation_mode, animation->stored_names.weapon_class, animation->stored_names.weapon_type, _animation_throw_grenade, NULL, NULL, NULL);
-	if ((throw_animation.index != NONE || unit_animation_has_action(thrower_unit, _string_id_current, _animation_throw_grenade)) &&
+	c_animation_in_graph throw_animation =
+		((s_graph_tag *)g_tag_instances[animation->graph_tag_index & 0xffff].bytes)->overlay_get(
+			animation_mode, animation->stored_names.weapon_class, animation->stored_names.weapon_type,
+			_animation_throw_grenade, NULL, NULL, NULL);
+	if ((throw_animation.index != NONE ||
+		unit_animation_has_action(thrower_unit_index, _string_id_current, _animation_throw_grenade)) &&
 		actor->clump_index != NONE)
 	{
+		// A point directly to either side qualifies. Reject points behind or directly above or below.
 		point2f direction;
 		direction.x = world_point.x - actor->position.x;
 		direction.y = world_point.y - actor->position.y;
 		if (normalize2d(&direction) > 0.f &&
 			actor->forward.i * direction.x + actor->forward.j * direction.y >= 0.f)
 		{
-			s_character_grenade_settings *grenade_settings = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
-			if (grenade_settings && actor_is_grenade_target_valid(actor_index, prop_ref_index, &world_point, &target_vehicle))
+			s_character_grenade_settings *grenade_settings =
+				(s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
+			if (grenade_settings &&
+				actor_is_grenade_target_valid(actor_index, prop_ref_index, &world_point, &target_vehicle_index))
 			{
 				short enemy_count;
 				if (!actor_has_friend_near_point(actor_index, &world_point, grenade_settings->enemy_radius,
 					grenade_settings->friend_radius, &enemy_count) &&
-					actor_prepare_grenade_throw(target_point, actor_index, prop_ref_index, target_vehicle, tracks_target))
+					actor_prepare_grenade_throw(target_point, actor_index, prop_ref_index, target_vehicle_index, tracks_target))
 				{
 					result = true;
 				}
@@ -507,7 +517,8 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 			if (heading_length > 0.f)
 			{
 				// The obstacle must lie ahead and close enough to the middle of the path.
-				real actor_radius = ((s_character_movement_view *)character_movement_settings_get(actor->character_index))->radius;
+				real actor_radius =
+					((s_character_movement_view *)character_movement_settings_get(actor->character_index))->radius;
 				vector3f obstacle_offset;
 				vector3d_from_points3d(&actor->position, &obstacle->bounds_center, &obstacle_offset);
 				real forward_distance = dot3f(&obstacle_offset, &path_heading);
@@ -526,7 +537,8 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 							// Measure the gap between the biped and the obstacle along the path.
 							s_slot_object_view *unit = object_get(actor->unit_index);
 							if (unit->type == _object_kind_biped)
-								forward_distance -= ((s_biped_definition *)g_tag_instances[unit->tag_index & 0xffff].bytes)->biped.physics.radius;
+								forward_distance -=
+									((s_biped_definition *)g_tag_instances[unit->tag_index & 0xffff].bytes)->biped.physics.radius;
 							forward_distance -= obstacle->bounds_radius;
 							if (dot3f(&facing, &path_heading) > k_smash_facing_cosine)
 							{
@@ -551,7 +563,8 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 										if (actor_obstacle_side_is_clear(&obstacle_location.point.point, &right_direction,
 											obstacle_sector, &right_reach) && side_offset < 0.f)
 											smash_side = _smash_right;
-										else if ((left_reach > right_reach ? left_reach : right_reach) > k_smash_minimum_side_reach)
+										else if ((left_reach > right_reach ? left_reach : right_reach) >
+											k_smash_minimum_side_reach)
 										{
 											left_reach += side_offset;
 											right_reach -= side_offset;

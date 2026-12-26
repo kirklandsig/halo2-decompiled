@@ -9,20 +9,17 @@
 
 enum
 {
-	_behavior_cover_melee = 0x32,
-	k_assault_child_count = 4,
-	k_group_assault_priority = 3,
-	k_assault_continue = -2
+	_behavior_cover_melee = 0x32
 };
 
 short g_actor_assault_and_release_done = NONE;
-short g_actor_assault_and_release_continue = k_assault_continue;
+short g_actor_assault_and_release_continue = k_actor_result_continue;
 
 short __stdcall actor_behavior_group_assault_priority(long actor_index);
 short __stdcall actor_behavior_group_assault_evaluate(long actor_index, s_slot *slot, bool active);
 short __stdcall actor_behavior_group_assault_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
-s_slot_child g_actor_behavior_group_assault_children_table[k_assault_child_count] =
+s_slot_child g_actor_behavior_group_assault_children_table[] =
 {
 	{_behavior_cover_melee, k_reconsider_child_flag, NONE, {0}, 0.f, 0, 0},
 	{_behavior_evade_trigger, k_reconsider_child_flag, NONE, {0}, 0.f, 0, 0},
@@ -37,18 +34,19 @@ s_slot_handler_1 g_actor_behavior_group_assault =
 		actor_behavior_group_assault_priority, actor_behavior_group_assault_evaluate, slot_start_true, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	actor_behavior_group_assault_choose, k_assault_child_count, g_actor_behavior_group_assault_children_table
+	actor_behavior_group_assault_choose, (long)NUMBEROF(g_actor_behavior_group_assault_children_table),
+	g_actor_behavior_group_assault_children_table
 };
 
 // @retail 0x257070
 short __stdcall actor_behavior_group_assault_priority(long actor_index)
 {
-	short result = 0;
+	short result = k_actor_priority_none;
 
 	if (((s_ai_assault_state *)g_ai_assault_state)->phase == _assault_active &&
 		actor_get(actor_index)->prop_ref_index != NONE)
 	{
-		result = k_group_assault_priority;
+		result = k_actor_priority_high;
 	}
 	return result;
 }
