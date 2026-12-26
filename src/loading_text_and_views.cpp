@@ -145,7 +145,8 @@ void render_view_initialize(long for_interface, long view_number, long player_sl
 		s_render_camera_source const *placement = source;
 		// In the menu scenario the camera looks down from the origin once the main menu
 		// has been out of focus for 200 milliseconds.
-		if (g_current_game && g_current_game->is_running && g_current_game->game_type == _game_loop_state_main_menu && (byte)window_manager_away_from_main_menu())
+		if (g_current_game && g_current_game->is_running && g_current_game->game_type == _game_loop_state_main_menu &&
+			(byte)window_manager_away_from_main_menu())
 		{
 			menu_camera = *source;
 			menu_camera.position = *g_real_math_origin3d;
@@ -157,7 +158,8 @@ void render_view_initialize(long for_interface, long view_number, long player_sl
 		split_screen_place_view(view_number, &grid, &span, view_count, layout, &grid_position);
 		split_screen_get_view_bounds((s_view_grid_point *)&grid_position, (s_view_grid_point *)&grid,
 			(s_view_grid_point *)&span, &view->outer_bounds, &view->inner_bounds);
-		view_camera_from_placement((s_view_camera_fields *)view->camera, (s_camera_placement *)placement, (s_view_grid_size *)&span, (s_view_grid_size *)&grid);
+		view_camera_from_placement((s_view_camera_fields *)view->camera, (s_camera_placement *)placement,
+			(s_view_grid_size *)&span, (s_view_grid_size *)&grid);
 		render_set_split_screen_detail(view_count);
 		// After a profile load, the source camera's cluster determines which resources to request.
 		if (g_geometry_cache_wait_frame_count <= 0)

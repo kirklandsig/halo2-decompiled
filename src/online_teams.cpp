@@ -94,7 +94,8 @@ long online_team_answer_recruit(XUID const *team, long controller_index, long an
 			default:
 				__assume(0);
 			}
-			if (SUCCEEDED(XOnlineTeamMemberAnswerRecruit(controller_index, *team, type, NULL, (XONLINETASK_HANDLE *)&task->handle)))
+			if (SUCCEEDED(XOnlineTeamMemberAnswerRecruit(controller_index, *team, type, NULL,
+				(XONLINETASK_HANDLE *)&task->handle)))
 			{
 				task->flags = _online_task_started_flag;
 				task->type = _online_task_type_team_answer_recruit;
@@ -141,7 +142,8 @@ long online_team_member_set_rank(long controller_index, XUID const *team, XONLIN
 			default:
 				__assume(0);
 			}
-			if (SUCCEEDED(XOnlineTeamMemberSetProperties(controller_index, *team, member->xuidTeamMember, &properties, NULL, (XONLINETASK_HANDLE *)&task->handle)))
+			if (SUCCEEDED(XOnlineTeamMemberSetProperties(controller_index, *team, member->xuidTeamMember, &properties,
+				NULL, (XONLINETASK_HANDLE *)&task->handle)))
 			{
 				task->flags = _online_task_started_flag;
 				task->type = _online_task_type_team_member_set_rank;
@@ -169,7 +171,8 @@ long online_team_member_remove(long controller_index, XUID const *team, XUID con
 
 		if (task)
 		{
-			if (SUCCEEDED(XOnlineTeamMemberRemove(controller_index, *team, *member, NULL, (XONLINETASK_HANDLE *)&task->handle)))
+			if (SUCCEEDED(XOnlineTeamMemberRemove(controller_index, *team, *member, NULL,
+				(XONLINETASK_HANDLE *)&task->handle)))
 			{
 				task->flags = _online_task_started_flag;
 				task->type = _online_task_type_team_member_remove;
@@ -272,7 +275,8 @@ long online_team_members_enumerate(long controller_index, XUID const *team)
 
 		if (task)
 		{
-			if (SUCCEEDED(XOnlineTeamMembersEnumerate(controller_index, *team, 1, NULL, (XONLINETASK_HANDLE *)&task->handle)))
+			if (SUCCEEDED(XOnlineTeamMembersEnumerate(controller_index, *team, 1, NULL,
+				(XONLINETASK_HANDLE *)&task->handle)))
 			{
 				task->flags = _online_task_started_flag;
 				task->type = _online_task_type_team_members_enumerate;

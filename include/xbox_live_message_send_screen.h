@@ -59,7 +59,7 @@ public:
 	/* The original shares this method with c_legalese_acceptance_list. */
 	virtual void *get_item_data() { return items; }
 	/* The original shares this method with c_squad_privacy_setting_list. */
-	virtual long get_item_count() { return k_message_send_item_count; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);

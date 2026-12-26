@@ -9,8 +9,6 @@
 #include "texture_cache_bitmaps.h"
 #include "loading.h"
 
-enum { _map_request_wait_required = 2 };
-
 // Keeps the loading screen and network active until the map is available on the
 // utility drive. Three failed copy attempts make the request return false.
 // @retail 0x18f100

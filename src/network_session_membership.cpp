@@ -18,8 +18,6 @@
 #include "matchmaking_hopper.h"
 #include "matchmaking_hopper_list.h"
 
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
-
 /* How the summary of a search goes over the network. A level or rating has the widest value of its bits. */
 enum
 {

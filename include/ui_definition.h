@@ -8,15 +8,7 @@
 #include "game_variant_validation.h"
 #include "game_variant_settings.h"
 #include "layout_checks.h"
-
-/* The game modes. The mode of the scenario picks the shared globals (ui_mode_definition_get), that of the
-   window manager picks the handler of its events (window_manager_handle_event). */
-enum e_shell_mode
-{
-	_shell_mode_campaign = 0,
-	_shell_mode_multiplayer,
-	_shell_mode_main_menu
-};
+#include "map_types.h"
 
 /* Only the first entry supplies the three references to shared globals. */
 struct s_ui_tag_references
@@ -40,15 +32,8 @@ struct s_global_interface_tags_view
 };
 CHECK_SIZE(s_global_interface_tags_view, 0x118);
 
-/* The shell_mode field of g_scenario holds an e_shell_mode value. */
-struct s_scenario_shell_mode_view
-{
-	byte unknown00[0x10];
-	short shell_mode;
-};
-CHECK_OFFSET(s_scenario_shell_mode_view, shell_mode, 0x10);
-
-/* Each game mode has its own shared globals tag. */
+/* The campaign, multiplayer and the main menu each have a shared globals tag of their own. The type of the loaded
+   scenario picks it. */
 struct s_user_interface_shared_globals
 {
 	/* This reference points to an s_ui_globals_definition. */
@@ -64,7 +49,7 @@ struct s_user_interface_shared_globals
 CHECK_SIZE(s_user_interface_shared_globals, 0x20);
 CHECK_OFFSET(s_user_interface_shared_globals, game_variant_settings.tag_index, 0x14);
 
-/* Gets the shared globals for the current shell mode. */
+/* Gets the shared globals for the type of the loaded scenario. */
 s_user_interface_shared_globals *ui_mode_definition_get(void);
 void ui_game_variant_build_default(s_game_variant *variant, long engine_type);
 

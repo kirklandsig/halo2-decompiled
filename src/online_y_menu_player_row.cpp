@@ -74,7 +74,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 		return;
 	}
 	struct s_string_buffer
-		{
+	{
 		word text[k_row_text_length];
 		void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
 	};
@@ -421,11 +421,11 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 			invite->is_visible = true;
 			if (received)
 			{
-				bitmap_widget_set_frame((s_picture_widget_view *)invite, _message_frame_many_messages_with_invite);
+				bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_many_messages_with_invite);
 			}
 			else
 			{
-				bitmap_widget_set_frame((s_picture_widget_view *)invite, _message_frame_many_messages);
+				bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_many_messages);
 			}
 		}
 		else if (invitations > 1)
@@ -433,39 +433,39 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 			invite->is_visible = true;
 			if (received)
 			{
-				bitmap_widget_set_frame((s_picture_widget_view *)invite,
+				bitmap_widget_set_frame((c_ui_image *)invite,
 					(short)(invitations + k_message_frame_invite_count_offset));
 			}
 			else
 			{
-				bitmap_widget_set_frame((s_picture_widget_view *)invite,
+				bitmap_widget_set_frame((c_ui_image *)invite,
 					(short)(invitations + k_message_frame_count_offset));
 			}
 		}
 		else if ((player_pending && !friends) || (pending && friends))
 		{
 			invite->is_visible = true;
-			bitmap_widget_set_frame((s_picture_widget_view *)invite, _message_frame_received_request);
+			bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_received_request);
 		}
 		else if (received && invitations > 0)
 		{
 			invite->is_visible = true;
-			bitmap_widget_set_frame((s_picture_widget_view *)invite, _message_frame_game_invite);
+			bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_game_invite);
 		}
 		else if (has_waiting_message)
 		{
 			invite->is_visible = true;
-			bitmap_widget_set_frame((s_picture_widget_view *)invite, _message_frame_one_message);
+			bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_one_message);
 		}
 		else if ((player_outgoing && !friends) || (outgoing && friends))
 		{
 			invite->is_visible = true;
-			bitmap_widget_set_frame((s_picture_widget_view *)invite, _message_frame_sent_request);
+			bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_sent_request);
 		}
 		else if (has_pending_sent_invite)
 		{
 			invite->is_visible = true;
-			bitmap_widget_set_frame((s_picture_widget_view *)invite, _message_frame_sent_game_invite);
+			bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_sent_game_invite);
 		}
 		else
 		{
@@ -481,15 +481,15 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 			session->is_visible = true;
 			if (is_on_leader_machine)
 			{
-				bitmap_widget_set_frame((s_picture_widget_view *)session, _session_frame_on_leader_machine);
+				bitmap_widget_set_frame((c_ui_image *)session, _session_frame_on_leader_machine);
 			}
 			else if (active)
 			{
-				bitmap_widget_set_frame((s_picture_widget_view *)session, _session_frame_in_party);
+				bitmap_widget_set_frame((c_ui_image *)session, _session_frame_in_party);
 			}
 			else
 			{
-				bitmap_widget_set_frame((s_picture_widget_view *)session, _session_frame_online);
+				bitmap_widget_set_frame((c_ui_image *)session, _session_frame_online);
 			}
 		}
 		else
@@ -506,17 +506,17 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 			if (muted)
 			{
 				voice->is_visible = true;
-				bitmap_widget_set_frame((s_picture_widget_view *)voice, _voice_frame_muted);
+				bitmap_widget_set_frame((c_ui_image *)voice, _voice_frame_muted);
 			}
 			else if (voice_disabled)
 			{
 				voice->is_visible = true;
-				bitmap_widget_set_frame((s_picture_widget_view *)voice, _voice_frame_cannot_talk);
+				bitmap_widget_set_frame((c_ui_image *)voice, _voice_frame_cannot_talk);
 			}
 			else if (voice_available)
 			{
 				voice->is_visible = true;
-				bitmap_widget_set_frame((s_picture_widget_view *)voice, _voice_frame_can_talk);
+				bitmap_widget_set_frame((c_ui_image *)voice, _voice_frame_can_talk);
 			}
 			else
 			{
@@ -526,7 +526,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 		else if (voice_enabled)
 		{
 			voice->is_visible = true;
-			bitmap_widget_set_frame((s_picture_widget_view *)voice, _voice_frame_can_talk);
+			bitmap_widget_set_frame((c_ui_image *)voice, _voice_frame_can_talk);
 		}
 		else
 		{

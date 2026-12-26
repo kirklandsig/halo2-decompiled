@@ -690,8 +690,8 @@ void online_connection_lost_leave_sessions(void)
 		dialog_id = _dialog_connection_lost_in_campaign;
 		accept = pause_game_quit_confirmed;
 	}
-	bool is_shown = session_dialog_is(g_window_manager.windows_1[k_window_channel_shared_window].current, dialog_id);
-	if (!session_dialog_is(g_window_manager.windows_1[k_window_channel_shared_window].next, dialog_id) && !is_shown)
+	bool is_shown = session_dialog_is(g_window_manager.dialog_windows[k_window_channel_shared_window].current, dialog_id);
+	if (!session_dialog_is(g_window_manager.dialog_windows[k_window_channel_shared_window].next, dialog_id) && !is_shown)
 	{
 		if (has_choice)
 			dialog_choice_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window, (word)-1, accept,

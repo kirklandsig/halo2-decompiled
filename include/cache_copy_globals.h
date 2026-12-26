@@ -7,6 +7,7 @@
 #include "layout_checks.h"
 #include <xtl.h>
 #include "job_queue.h"
+#include "map_types.h"
 
 /* The steps of the copy (cache_copy_advance). A step that has started a file operation hands over to the next one,
    which looks at the result. The real header is written last, so the file of an unfinished copy has none. */
@@ -43,13 +44,10 @@ enum e_cache_copy_result
 	_cache_copy_result_failed
 };
 
-/* A waiting request can stop the current copy if its priority is equal or higher. */
-enum { k_map_copy_priority_count = 7 };
-
 struct s_cache_copy_request
 {
 	char map_name[256];
-	long priority;
+	long priority;                         /* an e_map_copy_priority */
 };
 
 /* The places of the two requests in s_cache_copy_globals. */

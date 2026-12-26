@@ -41,7 +41,8 @@ void pause_game_list_choose_revert(c_ui_widget *screen)
 // @retail 0x23217b
 void pause_game_list_choose_restart_level(c_ui_widget *screen, s_controller_reference **controller)
 {
-	dialog_choice_show(_window_channel_3, _dialog_restart_level, k_window_channel_shared_window, 1 << (*controller)->controller_index, pause_game_restart_level_confirmed, 0, 0);
+	dialog_choice_show(_window_channel_submenu, _dialog_restart_level, k_window_channel_shared_window,
+		1 << (*controller)->controller_index, pause_game_restart_level_confirmed, 0, 0);
 	screen->start_animation(_widget_animation_close);
 }
 
@@ -54,10 +55,11 @@ void pause_game_list_choose_settings(c_ui_screen *screen, s_controller_reference
 	long channel;
 
 	screen->start_animation(_widget_animation_close);
-	parameters.field_c = 0;
+	parameters.unused0c = 0;
 	window = screen->get_window_slot();
 	channel = screen->get_channel();
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)mp_controller_settings_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+		channel, window, (long)mp_controller_settings_screen_load);
 	parameters.load(&parameters);
 }
 
@@ -71,7 +73,8 @@ void pause_game_list_choose_quit(c_ui_widget *screen, s_controller_reference **c
 	{
 		dialog_id += _dialog_quit_campaign_of_several - _dialog_quit_campaign;
 	}
-	dialog_choice_show_default(_window_channel_3, k_window_channel_shared_window, 1 << (*controller)->controller_index, pause_game_quit_confirmed, dialog_id);
+	dialog_choice_show_default(_window_channel_submenu, k_window_channel_shared_window,
+		1 << (*controller)->controller_index, pause_game_quit_confirmed, dialog_id);
 	screen->start_animation(_widget_animation_close);
 }
 

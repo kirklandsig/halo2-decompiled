@@ -36,6 +36,7 @@
 #include "render_device.h"
 #include "user_interface_text_parser.h"
 #include "game_engine_shared_rules.h"
+#include "player_lifecycle.h"
 
 /* The original uses the intrinsic form of pow. */
 #pragma intrinsic(pow)
@@ -90,13 +91,6 @@ struct s_hud_tag_data
 	word (*flags)[1];
 	byte unknown10[4];
 	s_hud_element *elements;
-};
-
-/* The part of the scenario that names the tag of the map's messages. */
-struct s_entry_globals_view
-{
-	byte unknown00[0x20c];
-	long message_tag_index;
 };
 
 /* The fonts of the messages, as text_set_style numbers them. */
@@ -169,11 +163,11 @@ s_hud_globals_definition *hud_get_globals_definition(void)
 // @retail 0x24c831
 void hud_set_tutorial_message(short index)
 {
-	s_entry_globals_view *globals = (s_entry_globals_view *)g_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 
-	if (g_hud_visibility_flags->tutorials_enabled && globals->message_tag_index != NONE)
+	if (g_hud_visibility_flags->tutorials_enabled && scenario->hud_messages_tag_index != NONE)
 	{
-		long tag_index = globals->message_tag_index;
+		long tag_index = scenario->hud_messages_tag_index;
 		s_hud_tag_data *data = (s_hud_tag_data *)g_tag_instances[tag_index & 0xffff].bytes;
 		g_hud_state->tutorial_message = data->elements + index;
 	}
@@ -184,7 +178,7 @@ void hud_set_tutorial_message(short index)
 // @retail 0x24c878
 void hud_start_timed_message(short index)
 {
-	long tag_index = ((s_entry_globals_view *)g_scenario)->message_tag_index;
+	long tag_index = g_scenario->hud_messages_tag_index;
 
 	if (tag_index != NONE)
 	{
@@ -308,7 +302,7 @@ s_hud_message *hud_message_select_slot(s_hud_player *player, word const *text, w
 	long oldest_time = LONG_MAX;
 	short oldest_index = 0;
 
-	for (short i = 0; i < sizeof(player->messages) / sizeof(player->messages[0]); i++)
+	for (short i = 0; i < NUMBEROF(player->messages); i++)
 	{
 		s_hud_message *message = &player->messages[i];
 
@@ -507,7 +501,7 @@ bool __stdcall hud_prompt_on_quad_draw(real *vertices, long flash_bits)
 		real center_x = (quad[0].position.x + quad[2].position.x) * 0.5f;
 		real center_y = (quad[0].position.y + quad[2].position.y) * 0.5f;
 
-		for (long i = 0; i < 4; i++)
+		for (long i = 0; i < 4; i++) /* the corners */
 		{
 			point2f delta;
 			delta.x = (quad[i].position.x - center_x) * flash * 0.5f;
@@ -519,13 +513,6 @@ bool __stdcall hud_prompt_on_quad_draw(real *vertices, long flash_bits)
 
 	return true;
 }
-
-/* The part of g_local_player_assignments that counts the local players. */
-struct s_local_player_table_view
-{
-	byte unknown00[8];
-	short count;
-};
 
 /* Measures from the given top left corner. Both outputs receive the first measured rectangle. */
 // @retail 0x24ce9d
@@ -552,7 +539,7 @@ void hud_draw_player_messages(long local_player_index)
 	if (settings && local_player_index != NONE && !cutscene_is_playing() &&
 		game_engine_can_draw_hud(player_get_index(local_player_index)))
 	{
-		bool split_screen = ((s_local_player_table_view *)g_local_player_assignments)->count > 1;
+		bool split_screen = ((s_players_globals *)g_local_player_assignments)->user_count > 1;
 		long font = split_screen ? k_hud_split_screen_message_font : k_hud_message_font;
 		long line_height = font_table_entry_line_spacing(font);
 		point2f origin;
@@ -638,7 +625,6 @@ void hud_draw_player_messages(long local_player_index)
 				g_text_draw_state.vertex_proc = hud_prompt_on_quad_draw;
 				g_text_draw_state.vertex_proc_parameter = *(long *)&flash;
 			}
-
 
 			bounds.left = position.x;
 			bounds.right = g_render_view_storage.camera.outer.right - g_render_view_storage.camera.left;

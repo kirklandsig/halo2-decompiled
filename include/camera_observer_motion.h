@@ -11,6 +11,7 @@
 
 struct s_observer_command;
 struct s_visible_cluster_collection;
+struct s_planar_camera;
 struct box2f;
 
 /* A view as the camera observer gives it out. screen_shift_x and screen_shift_y move the view on the screen, as parts of
@@ -53,13 +54,14 @@ bool __fastcall point3f_is_in_world_bounds(point3f const *point);
 /* Repairs a camera command by limiting its parts, or resets it if that is not enough. */
 void __fastcall camera_command_make_valid(s_observer_command *command);
 
-/* Tests whether any local camera is strictly inside the radius. */
+/* Tests whether any local camera is strictly inside the radius. Mode 1 scales the distance by the ratio of the
+   field of view to the default one, so a zoomed-in camera counts as nearer. */
 bool __fastcall camera_observer_is_near_point(long mode, point3f const *point, real radius);
 
 /* Lists all clusters that may be seen from a cluster, by the visibility bits stored with the level, each
    with the whole view volume of the camera. */
 void __fastcall visibility_find_potential_clusters(
-	long cluster_index, s_visible_cluster_collection *collection, byte const *camera);
+	long cluster_index, s_visible_cluster_collection *collection, s_planar_camera const *camera);
 
 /* Fills a view from a position and axes, with the default field of view and a 4 to 3 screen. */
 void __fastcall camera_view_build_from_axes(
@@ -67,7 +69,7 @@ void __fastcall camera_view_build_from_axes(
 
 /* Finds the clusters each camera sees through portals and the view volumes they are seen through. */
 void __stdcall visibility_find_clusters_through_portals(
-	long camera_count, byte *cameras, long cluster_index, s_visible_cluster_collection *collection);
+	long camera_count, s_planar_camera const *cameras, long cluster_index, s_visible_cluster_collection *collection);
 
 /* Writes the clear fraction on a hit and returns false on a miss. The narrow test skips fog planes when
    the starting point is inside fog. */

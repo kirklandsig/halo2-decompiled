@@ -172,21 +172,6 @@ s_camera_state_procs const g_camera_director_state_table[k_camera_director_mode_
 	{ camera_orbit_on_exit, camera_orbit_on_enter }
 };
 
-/* a place in the scenario where players start */
-struct s_camera_start_location
-{
-	point3f position;
-	real yaw;
-};
-
-/* the part of a scenario that lists them */
-struct s_camera_scenario_starts
-{
-	byte unknown00[0x100];
-	long start_location_count;
-	s_camera_start_location *start_locations;
-};
-
 // Starts the director at the place where it was last or, the first time, at the first start location of the
 // scenario and keeps the first local user's view relative to an object.
 // @retail 0x23cea0
@@ -194,10 +179,10 @@ void camera_director_initialize(s_camera_director_state *state, long local_user_
 {
 	if (!g_camera_director_start_initialized)
 	{
-		s_camera_scenario_starts *scenario = (s_camera_scenario_starts *)g_scenario;
-		if (scenario->start_location_count && scenario->start_locations)
+		s_loaded_scenario *scenario = g_scenario;
+		if (scenario->starting_location_count && scenario->starting_locations)
 		{
-			s_camera_start_location const *start = scenario->start_locations;
+			s_scenario_starting_location const *start = scenario->starting_locations;
 			g_camera_director_start_pose.position = start->position;
 			g_camera_director_start_pose.yaw = start->yaw;
 		}
@@ -944,7 +929,7 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 		(first_pass + pass) * (long)sizeof(s_shader_pass_entry)))->pass_tag;
 	/* the first variant of the pass */
 	s_shader_pass_program_view *shader =
-		*(s_shader_pass_program_view **)(*(byte **)(g_tag_instances[shader_tag & 0xffff].bytes + 0x20) + 4);
+		((s_shader_pass_tag *)g_tag_instances[shader_tag & 0xffff].bytes)->definition->variants;
 	g_particle_sprite_pass_active = true;
 	g_render_state_cache[_render_state_stipple_enabled] = 0;
 	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);

@@ -81,7 +81,7 @@ void c_saved_game_request_group::saved_game_batch_add_request(void *entry)
 	}
 }
 
-// Releases completed requests and returns one when the batch is empty.
+// Releases completed requests and tells whether the batch is empty.
 // @retail 0x215561
 long c_saved_game_request_group::saved_game_batch_is_done(void)
 {
@@ -121,8 +121,10 @@ extern dword g_window_manager_time_ms;
 #endif
 class c_campaign_options_list;
 /* The save callback receives the storage request as context and the address of the description handle. */
-typedef bool (__stdcall *storage_progress_callback)(c_campaign_options_list *context, long description_address, real *fraction, long *error);
-void __stdcall progress_screen_show(long window_slot, long user_flags, long title, storage_progress_callback progress, long cleanup, c_campaign_options_list *context);
+typedef bool (__stdcall *storage_progress_callback)(c_campaign_options_list *context, long description_address,
+	real *fraction, long *error);
+void __stdcall progress_screen_show(long window_slot, long user_flags, long title, storage_progress_callback progress,
+	long cleanup, c_campaign_options_list *context);
 
 // Reports a save result when the display delay permits, suppressing errors for cancelled requests.
 // @retail 0x215593
@@ -194,7 +196,8 @@ s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_gr
 
 // The batch message changes after one second. The same display delay applies to single saves.
 // @retail 0x2155f4
-long __stdcall saved_game_batch_on_poll(c_saved_game_request_group *slots, long *description, real *fraction, long *error)
+long __stdcall saved_game_batch_on_poll(c_saved_game_request_group *slots, long *description, real *fraction,
+	long *error)
 {
 	c_saved_game_request_group *const *slots_reference = &slots;
 	long result = 0;

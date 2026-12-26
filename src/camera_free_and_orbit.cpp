@@ -72,7 +72,8 @@ void __stdcall camera_orbit_on_update(void *state, void *input, void *output)
 	{
 		values->yaw += controls->yaw;
 		real pitch = values->pitch + controls->pitch;
-		values->pitch = pitch < -k_orbit_maximum_pitch ? -k_orbit_maximum_pitch : pitch > k_orbit_maximum_pitch ? k_orbit_maximum_pitch : pitch;
+		values->pitch = pitch < -k_orbit_maximum_pitch ? -k_orbit_maximum_pitch : pitch > k_orbit_maximum_pitch ?
+			k_orbit_maximum_pitch : pitch;
 		g_camera_modes.entries[controls->local_player_index].blocks_input = true;
 	}
 	real distance = values->distance - controls->zoom * k_orbit_zoom_scale;
@@ -114,7 +115,8 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 	{
 		camera->yaw += controls->yaw;
 		real pitch = camera->pitch + controls->pitch;
-		camera->pitch = pitch < -k_free_maximum_pitch ? -k_free_maximum_pitch : pitch > k_free_maximum_pitch ? k_free_maximum_pitch : pitch;
+		camera->pitch = pitch < -k_free_maximum_pitch ? -k_free_maximum_pitch : pitch > k_free_maximum_pitch ?
+			k_free_maximum_pitch : pitch;
 		if (g_camera_free_roll_enabled)
 			camera->roll += controls->roll;
 		else

@@ -32,26 +32,6 @@ public:
 	session_choice_method method;
 };
 
-/* The lobby reads these fields from the variant returned by network_session_interface_get_game_variant. */
-struct s_session_lobby_session_view
-{
-	byte unknown00[0x44];
-	long kind;	/* The screen ignores the variant if the game type is zero. */
-	byte flags;	/* Bit 0 enables teams. */
-};
-CHECK_OFFSET(s_session_lobby_session_view, kind, 0x44);
-CHECK_OFFSET(s_session_lobby_session_view, flags, 0x48);
-
-/* The lobby sorts players by the team in each 0x90-byte record from session_party_get_player_properties. */
-struct s_session_lobby_player_properties
-{
-	byte unknown00[0x7c];
-	char team;
-	byte unknown7d[0x90 - 0x7d];
-};
-CHECK_SIZE(s_session_lobby_player_properties, 0x90);
-CHECK_OFFSET(s_session_lobby_player_properties, team, 0x7c);
-
 /* c_session_lobby_screen::mode, the pane that the lobby shows. */
 enum e_lobby_pane
 {
@@ -60,7 +40,38 @@ enum e_lobby_pane
 	_lobby_pane_matchmaking
 };
 
-/* Screen 0xe keeps its controls, team choices and text buffers in 0x1474 bytes. */
+/* The labels and the images of the lobby. The campaign's pane has fewer labels than the other two. */
+enum
+{
+	_lobby_label_help = 1,
+	_lobby_label_status = 2,
+	_lobby_label_game_type = 3,
+	_lobby_label_variant = 4,
+	k_first_lobby_setting_label = 6,
+	k_lobby_setting_count = 5,
+	_lobby_label_privacy = 12,
+	_lobby_label_privacy_in_campaign = 7,
+	_lobby_label_wait_for_leader = 45,
+	_lobby_label_wait_for_leader_in_campaign = 40,
+	_lobby_label_last_results = 47,
+	_lobby_label_last_results_in_campaign = 42,
+	_lobby_label_alone_in_custom_game = 48,
+	_lobby_label_alone_in_campaign = 43,
+	_lobby_label_alone_in_matchmaking = 49,
+
+	_lobby_image_map = 2,
+	_lobby_image_game = 4
+};
+
+/* Texts that the definitions of the lobby and of the matchmaking screen have in their first block. */
+enum
+{
+	k_screen_text_block = 0,
+	_screen_text_setting_separator = 0,    /* between the name of a setting and its value */
+	_screen_text_too_many_players = 3
+};
+
+/* The lobby. */
 class c_session_lobby_screen : public c_ui_screen
 {
 public:
@@ -83,8 +94,8 @@ public:
 	   if fewer than 16 party slots are occupied. */
 	virtual bool handle_event(s_widget_event *event);
 
-	c_menu_push_button button0;
-	c_menu_push_button button1;
+	c_menu_push_button start_button;
+	c_menu_push_button settings_button;
 	bool leader_buttons_enabled;
 	bool was_start_button_focused;
 	byte was_team_game;
@@ -95,8 +106,8 @@ public:
 	dword countdown_time;	/* The lobby records the time in milliseconds when three seconds remain. */
 	short mode;		/* an e_lobby_pane */
 	bool settings_invalid;	/* The selected game failed validation on entry. */
-	c_session_choice_handler choice0;
-	c_session_choice_handler choice1;
+	c_session_choice_handler start_handler;
+	c_session_choice_handler settings_handler;
 	bool unused1460;
 	long unused1464;
 	bool task_active;	/* The screen calls session_search_menu_close on exit if this flag is set. */
@@ -111,9 +122,7 @@ inline void c_session_choice_handler::invoke(s_controller_reference **controller
 	(owner->*method)(controller, item);
 }
 
-struct s_session_screen_state;
-
 /* An open team selector keeps the Start and Settings buttons from taking focus. */
-long __fastcall session_lobby_screen_any_team_valid(s_session_screen_state const *screen);
+long __fastcall session_lobby_screen_any_team_valid(c_session_lobby_screen const *screen);
 
 #endif

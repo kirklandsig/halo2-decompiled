@@ -16,7 +16,7 @@ bool hud_marker_has_occlusion_variant(s_marker_list const *list)
 	if (list->count > 0)
 	{
 		long count = list->count;
-		s_list_item const *item = list->items;
+		s_marker_icon const *item = list->items;
 		do
 		{
 			s_hud_globals_definition *globals = g_hud_tag_settings;

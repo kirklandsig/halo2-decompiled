@@ -18,6 +18,9 @@
 
 void sound_system_update_while_waiting(void);
 
+/* The generation that the first cache gets. The original gives no reason for the number. */
+enum { k_first_cache_generation = 123 };
+
 s_saved_game_storage_globals g_saved_game_storage_globals;
 
 s_saved_game_initialization_state g_saved_game_storage_initialization;
@@ -38,7 +41,7 @@ void saved_game_storage_initialize(void)
 	g_saved_game_storage_globals.file_lock.free = true;
 	g_saved_game_storage_globals.refresh_flags = k_saved_game_refresh_all_flags;
 	g_saved_game_storage_globals.type_names_index = NONE;
-	g_saved_game_storage_globals.next_cache_generation = 123;
+	g_saved_game_storage_globals.next_cache_generation = k_first_cache_generation;
 	g_saved_game_storage_globals.is_memory_active = false;
 	g_saved_game_storage_globals.language = get_current_language();
 }
@@ -115,7 +118,7 @@ const char *saved_game_type_get_storage_name(long type)
 		"playlist"
 	};
 
-	if (type >= _saved_game_type_profile && type < sizeof(names) / sizeof(names[0]))
+	if (type >= _saved_game_type_profile && type < NUMBEROF(names))
 	{
 		name = names[type];
 	}
@@ -133,7 +136,7 @@ long saved_game_type_get_name_id(long type)
 		_saved_game_label_oddball, _saved_game_label_juggernaut, _saved_game_label_headhunter, _saved_game_label_capture_the_flag,
 		_saved_game_label_assault, _saved_game_label_territories, _saved_game_label_playlist
 	};
-	if (type >= _saved_game_type_profile && type < sizeof(name_ids) / sizeof(name_ids[0]))
+	if (type >= _saved_game_type_profile && type < NUMBEROF(name_ids))
 		name_id = name_ids[type];
 	return name_id;
 }

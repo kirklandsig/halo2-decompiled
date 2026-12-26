@@ -4,28 +4,22 @@
 
 #include "base_definitions.h"
 #include "x87_round.h"
+#include "curve_tables.h"
 #include <math.h>
 
 #define k_periodic_samples_per_unit 36.57143f
 #define k_curve_sample_mask 0x3ff
 #define k_curve_sample_maximum 255.0f
-#define k_periodic_ramp_curve_mask 0xc0
+#define k_periodic_ramp_curve_mask 0xc0	/* the two ramps */
 #define k_curve_last_sample_real 1023.0f
 
 enum
 {
-	k_periodic_curve_count = 12,
-	k_transition_curve_count = 8,
 	k_curve_sample_count = 1024,
-	k_curve_last_sample_index = k_curve_sample_count - 1,
-	_periodic_curve_one = 0,
-	_transition_curve_linear = 0
+	k_curve_last_sample_index = k_curve_sample_count - 1
 };
 
-/* The periodic curves. A table spans 28 units of input, and a regular curve has one cycle in a unit: 0 always
-   1, 1 always 0, 2 cosine, 3 cosine of varying period, 4 triangle, 5 triangle of varying period, 6 rising
-   ramp, 7 rising ramp of varying period, 8 to 10 noise from rough to smooth, 11 a rise that gets faster and
-   drops to 0 at irregular times. */
+/* The periodic curves (e_periodic_curve). A table spans 28 units of input. */
 byte g_curve_periodic_sample_table[k_periodic_curve_count][k_curve_sample_count] =
 {
 	{
@@ -438,8 +432,7 @@ byte g_curve_periodic_sample_table[k_periodic_curve_count][k_curve_sample_count]
 	},
 };
 
-/* The transition curves: 0 linear, 1 square root, 2 fourth root, 3 square, 4 fourth power, 5 cosine (slow at
-   both ends), 6 always 1, 7 always 0. */
+/* The transition curves (e_transition_curve) */
 byte g_curve_transition_sample_table[k_transition_curve_count][k_curve_sample_count] =
 {
 	{
@@ -685,15 +678,15 @@ byte g_curve_transition_sample_table[k_transition_curve_count][k_curve_sample_co
 	},
 };
 
-__declspec(noinline) real curve_evaluate_periodic(short function_type, real input);
+__declspec(noinline) real curve_evaluate_periodic(short curve, real input);
 
-// For nonnegative input the result lies between 0 and 1. Ramps 6 and 7 interpolate across a drop
+// For nonnegative input the result lies between 0 and 1. The two ramps interpolate across a drop
 // from above 0.75 to below 0.25 by adding 1 to the next sample and wrapping results above 1.
 // Negative fractional positions extrapolate because the remainder is negative.
 // @retail 0x17c900
-real curve_evaluate_periodic(short function_type, real input)
+real curve_evaluate_periodic(short curve, real input)
 {
-	if (function_type == _periodic_curve_one)
+	if (curve == _periodic_curve_one)
 		return 1.0f;
 
 	real scaled = input * k_periodic_samples_per_unit;
@@ -701,11 +694,11 @@ real curve_evaluate_periodic(short function_type, real input)
 	scaled -= fraction;
 
 	long index = real_to_long(scaled) & k_curve_sample_mask;
-	byte const *table = g_curve_periodic_sample_table[function_type];
+	byte const *table = g_curve_periodic_sample_table[curve];
 	real first_sample = table[index] * (1.0f / k_curve_sample_maximum);
 	real next_sample = table[(index + 1) & k_curve_sample_mask] * (1.0f / k_curve_sample_maximum);
 
-	if ((1 << function_type) & k_periodic_ramp_curve_mask)
+	if ((1 << curve) & k_periodic_ramp_curve_mask)
 	{
 		if (first_sample > 0.75f && 0.25f > next_sample)
 			next_sample += 1.0f;
@@ -720,7 +713,7 @@ real curve_evaluate_periodic(short function_type, real input)
 	return (1.0f - fraction) * first_sample + next_sample * fraction;
 }
 
-// Clamps the input to [0, 1]. Curve 0 returns the clamped value. Rounding the scaled position minus 0.1
+// Clamps the input to [0, 1]. The linear curve returns the clamped value. Rounding the scaled position minus 0.1
 // starts interpolation one sample ahead for fractions above 0.6, using the original fraction.
 // At index 1023 the last sample is used alone.
 // @retail 0x17ca10

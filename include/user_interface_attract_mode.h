@@ -4,11 +4,13 @@
 #ifndef USER_INTERFACE_ATTRACT_MODE_H
 #define USER_INTERFACE_ATTRACT_MODE_H
 
-/* In the main menu (state 3), screen 6 (main menu) or 9 (Press Start) must have focus. */
+/* The main menu or Press Start must have the focus. */
 bool __fastcall attract_movie_due(void);
 
-/* Writes the path of a movie on the disc into path, which has room for 256 characters. The file is looked
-   for, but the answer is ignored: the result is always true. */
+enum { k_movie_path_length = 256 };
+
+/* Writes the path of a movie on the disc into path, which has room for k_movie_path_length characters. The file is
+   looked for, but the answer is ignored: the result is always true. */
 bool __fastcall attract_mode_movie_path(char *path, char const *name);
 
 /* Plays the attract movie. The random type has a range of only one value, so it is always 0. If the movie

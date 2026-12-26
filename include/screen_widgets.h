@@ -94,14 +94,14 @@ enum e_screen_open_flags
 	k_screen_clears_history_flag = 1 << 2
 };
 
-/* The windows in which the screens show, from the front to the back. Channels 1, 3 and 5 have a window for each
-   controller and one that all controllers share. The others have only the shared one. */
+/* The windows in which the screens show, from the front to the back. The dialogs, the submenus and the menus have a
+   window for each controller and one that all controllers share. The others have only the shared one. */
 enum e_window_channel
 {
 	_window_channel_priority_dialog = 0,
 	_window_channel_dialog,
-	_window_channel_2,
-	_window_channel_3,
+	_window_channel_keyboard,
+	_window_channel_submenu, /* screens that are opened over a menu and close again, without a history */
 	_window_channel_online_menu,
 	_window_channel_menu,
 	_window_channel_background,
@@ -125,7 +125,7 @@ struct s_screen_parameters
 	word user_flags;
 	long channel;
 	long window_slot;
-	dword field_c;                  /* set to 0 by whoever fills in the rest, and never read */
+	dword unused0c;                 /* set to 0 by whoever fills in the rest, and never read */
 	dword id[3];
 	screen_load_proc load;
 };
@@ -336,6 +336,13 @@ struct s_screen_definition
 	s_tag_reference *bitmaps;
 };
 
+/* The room for the text of a label or a button, with the zero at the end. */
+enum
+{
+	k_ui_text_capacity = 0x100,
+	k_short_ui_text_capacity = 0x20
+};
+
 /* Like s_lobby_text_buffer, this buffer starts empty and holds 256 characters including the terminator. */
 struct s_ui_string_buffer
 {
@@ -344,7 +351,7 @@ struct s_ui_string_buffer
 		text[0] = 0;
 	}
 
-	word text[0x100];
+	word text[k_ui_text_capacity];
 	void load(long string_handle);
 };
 
@@ -400,7 +407,7 @@ enum e_widget_animation_kind
 	_widget_animation_idle
 };
 
-/* s_ui_transition_state::transition_options: which kind of animation runs. */
+/* s_ui_transition_state::kind_flags: which kind of animation runs. */
 enum
 {
 	_animation_opening_bit = 0,
@@ -410,7 +417,7 @@ enum
 };
 
 /* Widening the flags before the shift matches the original's code. */
-#define ANIMATION_FLAG(animation, bit) ((bool)(((dword)(animation).transition_options >> (bit)) & 1))
+#define ANIMATION_FLAG(animation, bit) ((bool)(((dword)(animation).kind_flags >> (bit)) & 1))
 
 /* What an animation does when it reaches its last keyframe. */
 enum e_animation_loop
@@ -421,19 +428,20 @@ enum e_animation_loop
 	_animation_loop_back_and_forth
 };
 
-/* Each widget keeps 0x34 bytes of animation state. c_ui_widget::set_animation copies
-   the definition and starts the clock. The duration field delays the first step in
-   milliseconds, and end_time then tracks the time of the last step. */
+/* The animation of a widget. c_ui_widget::set_animation copies the definition and starts the clock. All times are in
+   milliseconds. */
 struct s_ui_transition_state
 {
+	/* an e_widget_animation_kind */
 	long type;
-	long target;
+	/* the address of an array of s_widget_animation_key (ui_widgets.cpp) */
+	long keyframes;
 	short keyframe_count;
 	short keyframe_index;
 	short direction;
 	union
 	{
-		short transition_options;
+		short kind_flags;
 		/* Window channels test these flags at widget offset 0x42. */
 		struct
 		{
@@ -443,11 +451,14 @@ struct s_ui_transition_state
 			word is_paused : 1;
 		} flags;
 	};
-	long duration;
+	/* how long the animation waits before its first step */
+	long delay;
 	/* an e_animation_loop */
 	long loop_mode;
 	long start_time;
-	long end_time;
+	/* when it last went on to the next keyframe; at first, the end of the delay */
+	long last_step_time;
+	/* how long all keyframes take together */
 	long cycle_time;
 	/* The x and y offsets move the widget. Larger z values place it farther away. */
 	point3f offset;
@@ -575,7 +586,7 @@ public:
 			text[0] = 0;
 		}
 
-		word text[0x20];
+		word text[k_short_ui_text_capacity];
 	} buffer;
 };
 
@@ -923,6 +934,14 @@ public:
 
 class c_ui_item_list;
 
+/* The animations that a list's skin has for its rows. */
+enum e_list_item_animation
+{
+	_list_item_gets_focus = 0,
+	_list_item_loses_focus,
+	_list_item_without_focus
+};
+
 /* A container holds the child screens when several panes are built together.
    Each entry supplies buttons or a list for one pane. A count of NONE requests a rebuild. */
 struct s_screen_layout
@@ -990,7 +1009,7 @@ public:
 	s_list_definition *get_list_definition();
 	long get_skin_index();
 
-	/* The skin uses animation 0 for focus, 1 for loss of focus and 2 for other rows. */
+	/* Gets the s_list_item_animation for an e_list_item_animation from the list's skin. */
 	void *get_item_animation(long index);
 	c_ui_widget *find_item(long datum);
 	c_ui_widget *get_focused_item();
@@ -1053,7 +1072,8 @@ struct s_bitmap_block
 	short animation_index;
 	short intro_delay;
 	short draw_mode;
-	short sequence;
+	/* the image of the tag that shows first */
+	short frame_index;
 	short x;
 	short y;
 	real scroll_speed_x;
@@ -1077,8 +1097,7 @@ CHECK_OFFSET(s_bitmap_block, progress_right, 0x28);
 
 struct s_bitmap_element;
 
-/* A bitmap widget (type 8) occupies 0x90 bytes. The bitmap helpers in
-   settings_and_options_screens.cpp access the same fields through s_picture_widget_view. */
+/* An image. Its helper functions (bitmap_widget_...) are in settings_and_options_screens.cpp. */
 class c_ui_image : public c_ui_widget
 {
 public:
@@ -1100,22 +1119,37 @@ public:
 	real scroll_offset_x;
 	real scroll_offset_y;
 	real fill_fraction;
-	short sequence;
+	/* which image of the definition's tag shows, unless the screen supplies another in bitmap */
+	short frame_index;
 	byte unknown8a[2];
 	s_bitmap_element *bitmap;
 };
 
-/* The pane reserves 0x4c bytes per model, including the bounds of the preview. */
+/* The definition of a model view: the objects and the lights of the menu's scene that it shows, by their names in the
+   scenario, and its camera. field_of_view is in degrees. An animation of the widget moves the camera by its offset
+   times camera_shift. The record is aligned to 2 bytes, on which the code that reads its first fields depends. */
+#pragma pack(push, 2)
 struct s_model_block
 {
 	byte unknown00[4];
 	short animation_index;
 	short intro_delay;
 	short layer;
-	byte unknown0a[0x38 - 0x0a];
+	byte unknown0a[2];
+	long object_count;
+	char (*objects)[32];
+	long light_count;
+	char (*lights)[32];
+	real camera_shift[3];
+	point3f camera_position;
+	real field_of_view;
 	s_widget_bounds bounds;
 	byte unknown40[0x4c - 0x40];
 };
+#pragma pack(pop)
+CHECK_SIZE(s_model_block, 0x4c);
+CHECK_OFFSET(s_model_block, object_count, 0xc);
+CHECK_OFFSET(s_model_block, bounds, 0x38);
 
 /* A model view (type 7) occupies 0x74 bytes. It draws the named scene objects
    only in window 4, the window shared by all controllers. */

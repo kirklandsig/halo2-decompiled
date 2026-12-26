@@ -29,6 +29,8 @@ struct unicode_escape
    only the time is kept. */
 dword g_unicode_escape_warning_time;
 
+enum { k_escape_warning_interval_milliseconds = 60000 };
+
 /* Appends source to destination. maximum_count is the size of the destination in characters, with the
    terminator; what does not fit is left out. */
 // @retail 0x13fa70
@@ -155,7 +157,7 @@ void unicode_string_to_ascii(const word *source, char *destination, long maximum
 }
 
 /* Gets what an escape stands for, which is written as '|' and a character: l, r and c align the text that
-   follows to the left, right and center (the codes 0xe405 to 0xe407), n ends the line and t is a tab. An
+   follows to the left, right and center, n ends the line and t is a tab. An
    unknown escape gives '|' and clears found. */
 // @retail 0x13fbd0
 long unicode_escape_character_lookup(word character, bool *found)
@@ -164,11 +166,11 @@ long unicode_escape_character_lookup(word character, bool *found)
 	unicode_escape table[] =
 	{
 		{ '|', '|' },
-		{ 'l', 0xe405 },
-		{ 'r', 0xe406 },
-		{ 'c', 0xe407 },
-		{ 'n', 0xd },
-		{ 't', 9 },
+		{ 'l', _text_character_left },
+		{ 'r', _text_character_right },
+		{ 'c', _text_character_center },
+		{ 'n', '\r' },
+		{ 't', '\t' },
 		{ 0, 0 }
 	};
 	dword result;
@@ -189,7 +191,7 @@ long unicode_escape_character_lookup(word character, bool *found)
 		unsigned long time = GetTickCount();
 		if (time > g_unicode_escape_warning_time)
 		{
-			g_unicode_escape_warning_time = time + 60000;
+			g_unicode_escape_warning_time = time + k_escape_warning_interval_milliseconds;
 		}
 	}
 
@@ -300,7 +302,7 @@ bool unicode_line_break_allowed(utf32 previous, utf32 character)
 	{
 		bool non_beginning = unicode_character_cannot_begin_line(character);
 		bool non_ending = unicode_character_cannot_end_line(previous);
-		if ((unicode_ranges_contain(sizeof(g_unicode_white_space_ranges) / sizeof(g_unicode_white_space_ranges[0]),
+		if ((unicode_ranges_contain(NUMBEROF(g_unicode_white_space_ranges),
 			previous, g_unicode_white_space_ranges) ||
 			unicode_character_is_east_asian(previous) || unicode_character_is_east_asian(character)) &&
 			!non_beginning && !non_ending)

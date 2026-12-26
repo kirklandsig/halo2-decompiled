@@ -142,7 +142,7 @@ enum
 	_player_text_in_match_used_slots = 0x16000272,
 
 	_player_text_campaign = 0xe000276,
-	_player_text_variant_1 = 0x12000273,
+	_player_text_custom_game = 0x12000273,
 	_player_text_variant_3 = 0xe000274,
 	_player_text_variant_other = 0xf000275,
 	_player_text_level = 0x30005f4,

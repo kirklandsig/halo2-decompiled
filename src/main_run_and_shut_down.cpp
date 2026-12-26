@@ -42,14 +42,10 @@
 #include "hs_node_disposal.h"
 #include "transport.h"
 
+/* Nothing calls this empty function. */
 PRIVATE void function_12b691(void)
 {
 }
-
-enum
-{
-	_main_exit_request_quit = 1
-};
 
 // The compiler needs the reverse walk to start at the callback itself and step by whole rows.
 struct s_subsystem_dispose_view

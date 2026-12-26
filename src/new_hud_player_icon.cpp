@@ -24,7 +24,8 @@ inline void point2f_set(point2f *point, real x, real y)
 // Draws a whole bitmap inside a rectangle of the screen, in the colors of a player. Draws nothing when a tag
 // or the player is missing or the opacity is zero or less.
 // @retail 0x22bbca
-void new_hud_draw_player_icon(s_bitmap_quad_bounds const *bounds, long shader_index, long bitmap_tag_index, long bitmap_index,
+void new_hud_draw_player_icon(s_bitmap_quad_bounds const *bounds, long shader_index, long bitmap_tag_index,
+	long bitmap_index,
 	long player_index, real opacity)
 {
 	point2f corners[k_quad_corner_count];

@@ -107,7 +107,7 @@ void network_session_interface_update_map_status(void)
 					status = _map_load_status_failed;
 					break;
 				default:
-					map_request_and_wait((char const *)scenario_path, 1);
+					map_request_and_wait((char const *)scenario_path, _map_request_soon);
 					break;
 				}
 			}

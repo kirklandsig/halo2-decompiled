@@ -31,7 +31,6 @@ void global_preferences_get_lobby_difficulty(long *difficulty);
 /* These settings open separate screens defined in settings_and_options_screens.cpp. */
 void squad_settings_open_maps(s_controller_reference **controller);
 
-struct s_picture_widget_view;
 
 /* The settings of the list. The last four change what the squad plays. */
 enum e_squad_setting
@@ -149,7 +148,8 @@ long squad_settings_get_focused_item(c_squad_setting_list *list);
 // @retail 0x2bbacb
 c_ui_screen *__stdcall squad_settings_screen_load(s_screen_parameters *parameters)
 {
-	c_squad_settings_screen *screen = new c_squad_settings_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_squad_settings_screen *screen = new c_squad_settings_screen(parameters->channel, parameters->window_slot,
+		parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -214,7 +214,7 @@ void c_squad_settings_screen::update_tree()
 	c_label_widget_base *name_text = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
 	c_label_widget_base *description_text = (c_label_widget_base *)find_child(_ui_widget_label, 3, false);
 	c_label_widget_base *line_text = (c_label_widget_base *)find_child(_ui_widget_label, 4, false);
-	s_picture_widget_view *bitmap = (s_picture_widget_view *)find_child(_ui_widget_image, 4, false);
+	c_ui_image *bitmap = (c_ui_image *)find_child(_ui_widget_image, 4, false);
 	long name;
 	long description;
 	long line;
@@ -530,7 +530,8 @@ void squad_settings_open_variant_rules(s_controller_reference **controller)
 	default:
 		return;
 	}
-	variant_category_screen_open(page, _window_channel_3, k_window_channel_shared_window, 1 << (*controller)->controller_index);
+	variant_category_screen_open(page, _window_channel_submenu, k_window_channel_shared_window,
+		1 << (*controller)->controller_index);
 }
 
 /* Switches the lobby to the campaign, with the difficulty from the preferences, and closes the screen. While
@@ -540,7 +541,8 @@ void __stdcall squad_settings_switch_to_campaign(c_squad_setting_list *list, s_c
 {
 	if (g_window_manager.requires_online_play)
 	{
-		dialog_ok_show(_window_channel_dialog, _dialog_online_play_required, k_window_channel_shared_window, 1 << (*controller)->controller_index, 0, 0);
+		dialog_ok_show(_window_channel_dialog, _dialog_online_play_required, k_window_channel_shared_window,
+			1 << (*controller)->controller_index, 0, 0);
 	}
 	else
 	{

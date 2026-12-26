@@ -79,7 +79,7 @@ void clan_name_cache_update(s_clan_name_cache *cache)
 	}
 	if (cache->task_index == NONE)
 	{
-		long controller = player_slot_find_signed_in(1);
+		long controller = player_slot_find_signed_in(_signed_in_player_not_guest);
 		if (controller >= 0 && controller < MAXIMUM_PLAYERS_PER_MACHINE)
 		{
 			for (long i = 0; i < k_clan_name_cache_size; i++)

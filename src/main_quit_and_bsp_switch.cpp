@@ -51,7 +51,7 @@ void main_perform_change_bsp(void)
 		word text[k_hud_message_buffer_length];
 		text[0] = 0;
 		if (g_hud_tag_settings && g_hud_tag_settings->string_list != NONE)
-			localized_text_copy(g_hud_tag_settings->string_list, 0xf0006a3, text);
+			localized_text_copy(g_hud_tag_settings->string_list, _hud_string_bsp_switch_finished, text);
 		hud_message_queue_text(first_player, text);
 	}
 	if (!succeeded)
@@ -110,7 +110,8 @@ void main_perform_quit(void)
 	if (g_current_game->game_type == _game_state_campaign && !g_current_game->is_cooperative)
 	{
 		#pragma inline_depth(0)
-		game_state_save_to_profile((s_saved_game_read *)saved_game_request_allocate((c_saved_game_request_group *)saves, _storage_request_campaign));
+		game_state_save_to_profile((s_saved_game_read *)saved_game_request_allocate((c_saved_game_request_group *)saves,
+			_storage_request_campaign));
 		#pragma inline_depth()
 	}
 	#pragma inline_depth(0)
@@ -121,7 +122,7 @@ void main_perform_quit(void)
 	if (!g_game_time_globals->active || !g_game_time_globals->is_paused)
 		g_game_time_globals->is_paused = true;
 	s_screen_parameters parameters;
-	parameters.field_c = 0;
+	parameters.unused0c = 0;
 	parameters.type = 0;
 	#pragma inline_depth(0)
 	parameters.user_flags = player_slots_signed_in_mask();

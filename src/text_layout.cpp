@@ -225,14 +225,6 @@ enum
 	_text_token_character,
 };
 
-/* the characters that change the justification, which the escapes |l, |r and |c stand for */
-enum
-{
-	_text_character_left = 0xe405,
-	_text_character_right,
-	_text_character_center
-};
-
 #pragma pack(push, 2)
 /* A walk over a string of utf32 characters, token by token. can_break tells whether a line may end before the
    current character, which is only found out if check_breaks is set. */

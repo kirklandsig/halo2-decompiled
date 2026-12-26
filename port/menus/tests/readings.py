@@ -95,10 +95,10 @@ enum e_screen
                                         0x44: "c_plain"}, screen_names(source)
 
 
-MEMBERS = {"0": "window_0", "1.4": "windows_1[4]", "1.0": "windows_1[0]", "2": "window_2",
-           "3.4": "windows_3[4]", "3.0": "windows_3[0]", "4": "window_4", "5.4": "windows_5[4]",
-           "5.3": "windows_5[3]", "5.2": "windows_5[2]", "5.1": "windows_5[1]",
-           "5.0": "windows_5[0]", "other": "default_window"}
+MEMBERS = {"0": "priority_dialog_window", "1.4": "dialog_windows[4]", "1.0": "dialog_windows[0]", "2": "keyboard_window",
+           "3.4": "submenu_windows[4]", "3.0": "submenu_windows[0]", "4": "online_menu_window", "5.4": "menu_windows[4]",
+           "5.3": "menu_windows[3]", "5.2": "menu_windows[2]", "5.1": "menu_windows[1]",
+           "5.0": "menu_windows[0]", "other": "background_window"}
 
 
 @check

@@ -154,9 +154,9 @@ void main_menu_music_check_campaign(s_main_menu_music *music)
 // @retail 0x235bfa
 void main_menu_music_check_screen(s_main_menu_music *music)
 {
-	s_scenario_shell_mode_view *scenario = (s_scenario_shell_mode_view *)g_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 
-	if (scenario && scenario->shell_mode == _shell_mode_main_menu)
+	if (scenario && scenario->type == _map_type_main_menu)
 	{
 		switch (window_manager_focused_screen_id())
 		{

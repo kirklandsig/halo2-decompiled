@@ -43,6 +43,7 @@ void camera_reset_player_view(long index)
 	}
 }
 
+// Tells whether a local player watches others, without a unit of its own.
 // @retail 0x155d60
 bool camera_is_observer(long index)
 {
@@ -204,7 +205,7 @@ struct s_camera_follow_state
 {
 	byte initialized;
 	byte unknown01;
-	byte is_constrained;
+	byte constrained;
 	byte unknown03;
 	byte alternate;
 	byte unknown05;
@@ -249,7 +250,7 @@ void camera_update_seat_view(long local_index, bool force)
 
 				state->initialized = 0;
 				state->unknown01 = 0;
-				state->is_constrained = 0;
+				state->constrained = 0;
 				state->unknown03 = 0;
 				state->unknown06 = 0;
 				state->unit_index = NONE;

@@ -15,8 +15,8 @@
    share, then the first player's own. */
 #define PORT_GAME_WINDOWS_SIZE 0x648
 #define PORT_GAME_WINDOWS(X) \
-	X(0x404, window_0) X(0x3cc, windows_1[4]) X(0x610, window_2) X(0x2b4, windows_3[4]) X(0x448, window_4) \
-	X(0x194, windows_5[4]) X(0x2ec, windows_1[0]) X(0x1d4, windows_3[0]) X(0x94, windows_5[0])
+	X(0x404, priority_dialog_window) X(0x3cc, dialog_windows[4]) X(0x610, keyboard_window) X(0x2b4, submenu_windows[4]) X(0x448, online_menu_window) \
+	X(0x194, menu_windows[4]) X(0x2ec, dialog_windows[0]) X(0x1d4, submenu_windows[0]) X(0x94, menu_windows[0])
 
 /* a window (c_window_channel): the screen it shows, the one that comes next,
    and the widget that has the focus */

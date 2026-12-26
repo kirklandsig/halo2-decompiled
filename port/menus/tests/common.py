@@ -225,10 +225,12 @@ def bit_place(file, record, name):
 
 def variant_setting_fields():
     """The place of each of a variant's settings, by its number: (its kind, its offset, its bit). The source names
-    them (game_variant_fields.cpp), and the compiler says where they are under the console's layout."""
+    them (game_variant_fields.cpp, their bits in game_variant_validation.h), and the compiler says where they are under
+    the console's layout."""
     text = read_file(os.path.join(ROOT, "src", "game_variant_fields.cpp"))
     constants = dict((name, int(number, 0)) for name, number in re.findall(
-        r"\b(\w*variant_\w+) = (0x[0-9a-f]+|\d+)\b", text))
+        r"\b(\w*variant_\w+) = (0x[0-9a-f]+|\d+)\b",
+        read_file(os.path.join(ROOT, "include", "game_variant_validation.h")) + text))
     callbacks = re.findall(
         r"void __stdcall (\w+)\(long \*type, long \*offset, u_variant_field_parameter \*parameter\)\s*"
         r"\{\s*\*type = (\w+);\s*\*offset = offsetof\(s_game_variant, ([\w.]+)\);\s*"

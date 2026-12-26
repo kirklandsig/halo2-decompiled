@@ -162,32 +162,11 @@ s_controller_input_globals g_controller_menu_directions;
 long player_slot_iterate_next(long value);
 void online_get_logon_users(XONLINE_USER *users);
 
-/* The network session keeps this record for each local player. The other files of the network know it as
-   s_player_properties (network_session_records.h). */
-struct s_profile_record
-{
-	word name[k_session_player_name_length];
-	dword appearance[4];
-	byte clan_data[0x20];
-	XUID clan_xuid;
-	char team;
-	char handicap;
-	char displayed_level;
-	char highest_level;
-	char has_reached_betrayal_limit;
-	char bungienet_user_level;
-	byte unknown82[2];
-	long matchmaking_list_index;
-	short adjusted_level;
-	short hopper_level;
-	long hopper_rating;
-};
-
 /* Either output may be NULL. The record starts with the session's current properties or defaults.
    The slot supplies the name, appearance, clan, handicap, betrayal limit flag and user level.
    The team stays NONE or is clamped to 0 through k_highest_session_team. */
 // @retail 0x18fd94
-void player_slot_get_session_record(long index, dword *xuid, s_profile_record *record)
+void player_slot_get_session_record(long index, dword *xuid, s_player_properties *record)
 {
 	s_player_slot_view *controller = controller_get(index);
 	bool valid = controller->session_user_index >= 0 && controller->session_user_index < k_player_slot_count;
@@ -212,17 +191,17 @@ void player_slot_get_session_record(long index, dword *xuid, s_profile_record *r
 		memcpy(record->appearance, controller->profile.appearance_words, sizeof(record->appearance));
 		if (controller->clan.xuid.qwUserID != 0)
 		{
-			record->clan_xuid = controller->clan.xuid;
-			memcpy(record->clan_data, controller->clan.data, sizeof(record->clan_data));
+			*(XUID *)record->clan_id = controller->clan.xuid;
+			memcpy(record->group_title, controller->clan.data, sizeof(record->group_title));
 		}
 		else
 		{
-			memset(&record->clan_xuid, 0, sizeof(record->clan_xuid));
-			memset(record->clan_data, 0, sizeof(record->clan_data));
+			memset(record->clan_id, 0, sizeof(record->clan_id));
+			memset(record->group_title, 0, sizeof(record->group_title));
 		}
 		record->handicap = (char)controller->handicap;
 		record->has_reached_betrayal_limit = controller->betrayal_limit_reached;
-		record->bungienet_user_level = (char)controller->bungienet_user_level;
+		record->access_level = (char)controller->bungienet_user_level;
 		team = controller->team;
 		if (team == NONE)
 		{
@@ -247,7 +226,7 @@ void player_slot_send_session_record(long index)
 
 	if (controller->session_user_index != NONE)
 	{
-		s_profile_record record;
+		s_player_properties record;
 		dword xuid[3];
 
 		player_slot_get_session_record(index, xuid, &record);
@@ -734,7 +713,7 @@ void player_slot_open_profile_screen(long controller, bool online)
 	}
 	else
 	{
-		window_manager_open_channel_3_screen(1 << controller,
+		window_manager_open_submenu_screen(1 << controller,
 			(long)(online ? profile_mode_screen_load_online : profile_mode_screen_load));
 	}
 }
@@ -764,9 +743,10 @@ void player_slot_sign_in_profile(long controller, long profile_index)
 	{
 		s_screen_parameters parameters;
 
-		parameters.field_c = 0;
+		parameters.unused0c = 0;
 		screen_parameters_initialize((s_screen_parameters *)&parameters,
-			(long)(k_screen_skips_history_flag | k_screen_clears_history_flag), 0, 1 << controller, _window_channel_3,
+			(long)(k_screen_skips_history_flag | k_screen_clears_history_flag), 0, 1 << controller,
+				_window_channel_submenu,
 			k_window_channel_shared_window, (long)online_open_account_picker);
 		parameters.load(&parameters);
 	}

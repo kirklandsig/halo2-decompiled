@@ -36,6 +36,7 @@ bool saved_game_compose_file_path(const char *directory, char *path, long type)
 	return true;
 }
 
+/* An s_file_location whose last two fields are one, as the original's code needs it here. */
 struct s_storage_file_reference
 {
 	dword signature;
@@ -125,7 +126,7 @@ void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list
 					memset(&file, 0, sizeof(file));
 					file.signature = FILE_REFERENCE_SIGNATURE;
 					file.location = NONE;
-					if (file.flags & 1)
+					if (file.flags & _file_reference_flag_is_file)
 					{
 						short length = (short)strlen(file.path);
 						while (length > 0 && file.path[length] != '\\')
@@ -145,14 +146,16 @@ void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list
 						strncpy(end, path, sizeof(file.path) - length);
 						file.path[sizeof(file.path) - 1] = 0;
 					}
-					file.flags |= 1;
+					file.flags |= (long)_file_reference_flag_is_file;
 					if (file_ref_exists((s_file_location *)&file))
 						goto found;
 				}
 				{
 					/* The game writes this message nowhere. */
 					word description[256];
-					unicode_string_snprintf(description, 256, L"unrecognized saved game file found by XFindNextSaveGame(): display name= '%s' path= '%hs'", data.szSaveGameName, data.wfd.cFileName);
+					unicode_string_snprintf(description, 256,
+						L"unrecognized saved game file found by XFindNextSaveGame(): display name= '%s' path= '%hs'",
+						data.szSaveGameName, data.wfd.cFileName);
 					char text[256];
 					unicode_string_to_ascii(description, text, 256);
 				}

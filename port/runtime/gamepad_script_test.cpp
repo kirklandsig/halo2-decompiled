@@ -107,7 +107,7 @@ static s_game_time_globals g_time;
 /* game_screens.h against the game's own headers */
 #define HOLDS(name, what) typedef char holds_##name[(what) ? 1 : -1];
 #define X(offset, member) && offsetof(c_window_manager, member) == offset
-HOLDS(windows, sizeof(c_window_channel) + offsetof(c_window_manager, window_2) == PORT_GAME_WINDOWS_SIZE PORT_GAME_WINDOWS(X))
+HOLDS(windows, sizeof(c_window_channel) + offsetof(c_window_manager, keyboard_window) == PORT_GAME_WINDOWS_SIZE PORT_GAME_WINDOWS(X))
 #undef X
 HOLDS(window, offsetof(c_window_channel, current) == PORT_GAME_WINDOW_SCREEN && offsetof(c_window_channel, next) == PORT_GAME_WINDOW_NEXT &&
 	offsetof(c_window_channel, focus) == PORT_GAME_WINDOW_FOCUS)
@@ -134,7 +134,7 @@ struct s_test_widget
 };
 static s_test_widget g_screen, g_dialog, g_list, g_item, g_pool;
 static unsigned g_used;
-enum { WINDOW_SHARED = 0x194, WINDOW_FRONT = 0x404 }; /* windows_5[4], where the menus are, and window_0 */
+enum { WINDOW_SHARED = 0x194, WINDOW_FRONT = 0x404 }; /* menu_windows[4], where the menus are, and priority_dialog_window */
 
 /* a screen in one of the windows, opening or open; its focus on row ROW of
    ROWS of a list of records, or on none */

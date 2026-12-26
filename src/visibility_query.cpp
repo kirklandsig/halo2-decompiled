@@ -1070,7 +1070,7 @@ s_bit_vector_pool *visibility_query_run(long mode, long flags, s_planar_camera c
 	switch (type)
 	{
 	case _visibility_query_through_portals:
-		visibility_find_clusters_through_portals(camera_count, (byte *)cameras, data->location.cluster_index, data->context);
+		visibility_find_clusters_through_portals(camera_count, cameras, data->location.cluster_index, data->context);
 		if (data->filter)
 			visibility_intersect_queries(data, data->context, data->filter->context);
 		break;
@@ -1078,7 +1078,7 @@ s_bit_vector_pool *visibility_query_run(long mode, long flags, s_planar_camera c
 		visibility_find_clusters_in_sphere(data);
 		break;
 	case _visibility_query_from_level:
-		visibility_find_potential_clusters(cluster, data->context, (byte const *)cameras);
+		visibility_find_potential_clusters(cluster, data->context, cameras);
 		break;
 	}
 	g_cluster_marks_storage.current_instance_stamp++;

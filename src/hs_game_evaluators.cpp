@@ -127,7 +127,6 @@
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 #define DEGREES_TO_RADIANS (3.14159265358979323846f / 180.0f)
 
 /* These object fields let scripts test position, attachments and vitality.
@@ -9675,11 +9674,11 @@ extern s_hs_builtin_signature const g_hs_disable_controller_rumble_signature = {
 // @retail 0x2ab8c0
 void __stdcall hs_movie_play_credits(short function_index, long thread_index, bool initialize)
 {
-	char path[256];
+	char path[k_movie_path_length];
 
 	path[0] = 0;
 	if (attract_mode_movie_path(path, "credits"))
-		bink_playback_open_movie(path, 0x40c);
+		bink_playback_open_movie(path, k_credits_movie_flags);
 	hs_thread_return_value(thread_index, 0);
 }
 

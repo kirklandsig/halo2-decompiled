@@ -197,12 +197,12 @@ bool marker_list_add_point(s_marker_list *list, s_color_bits const *color)
 {
 	if (list->count < k_marker_icon_limit)
 	{
-		list->b0 = true;
+		list->never_fades = true;
 		list->items[list->count].kind = k_ball_marker_icon;
-		list->items[list->count].a = *color;
-		list->items[list->count].b = *color;
-		list->items[list->count].r = 0.0f;
-		list->items[list->count].index = NONE;
+		list->items[list->count].primary_color = *color;
+		list->items[list->count].secondary_color = *color;
+		list->items[list->count].timer_fraction = 0.0f;
+		list->items[list->count].player_index = NONE;
 		list->count++;
 	}
 	return true;
@@ -212,8 +212,8 @@ bool marker_list_add_point(s_marker_list *list, s_color_bits const *color)
 // @retail 0x2bcf90
 bool marker_list_build_for_item(s_marker_list *list, s_color_bits const *color, long item_index)
 {
-	list->b0 = true;
-	list->b1 = false;
+	list->never_fades = true;
+	list->has_border = false;
 	list->label_index = k_player_marker_label;
 	item_get_carried_position(item_index, &list->position);
 	list->base_height = k_ball_marker_height;

@@ -25,17 +25,6 @@
 #include "movie_player.h"
 #include "game_loop.h"
 
-enum
-{
-	_hud_string_checkpoint_saving = 0x120006a0,
-	_hud_string_checkpoint_saved = 0x100006a1,
-	_hud_string_bsp_switch_started = 0x110006a2,
-	_hud_string_profile_saving = 0x100006a4,
-	_hud_string_profile_saved = 0xe0006a5,
-	k_movie_path_length = 256,
-	k_intro_movie_flags = 0x1c6
-};
-
 extern long g_geometry_cache_wait_frame_count;
 
 s_main_globals main_globals;
@@ -56,7 +45,10 @@ bool main_has_pending_request(void)
 	{
 		result = true;
 	}
-	if (main_globals.switch_structure_bsp || main_globals.reset_map || main_globals.revert_pending || main_globals.player_revert_pending || main_globals.save_map || main_globals.quit_game || main_globals.profile_save_pending || g_texture_cache_wait_frame_count > 0 || g_geometry_cache_wait_frame_count > 0)
+	if (main_globals.switch_structure_bsp || main_globals.reset_map || main_globals.revert_pending ||
+		main_globals.player_revert_pending || main_globals.save_map || main_globals.quit_game ||
+		main_globals.profile_save_pending || g_texture_cache_wait_frame_count > 0 ||
+		g_geometry_cache_wait_frame_count > 0)
 	{
 		result = true;
 	}
@@ -69,7 +61,8 @@ __declspec(noinline) void main_perform_level_restart(void);
 // @retail 0x12ba90
 void main_perform_level_restart(void)
 {
-	if (g_current_game && g_current_game->is_running && (!g_game_time_globals->active || !g_game_time_globals->is_paused))
+	if (g_current_game && g_current_game->is_running && (!g_game_time_globals->active ||
+		!g_game_time_globals->is_paused))
 	{
 		main_restart_current_map();
 		main_globals.reset_map = false;
@@ -117,7 +110,8 @@ void main_request_map_unload(void)
 	g_main_map_unload_requested = true;
 	g_main_map_change_pending = true;
 	g_main_map_change_request_time = GetTickCount();
-	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == _session_manager_state_in_game || g_session_lifecycle_state.state == _session_manager_state_in_match))
+	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == _session_manager_state_in_game ||
+		g_session_lifecycle_state.state == _session_manager_state_in_match))
 	{
 		network_session_manager_reset();
 	}
@@ -177,7 +171,7 @@ void main_ask_to_change_bsp(short bsp_index)
 				if (g_current_game->game_type == _game_state_campaign)
 				{
 					hud_messages_clear_all();
-					main_print_message(local_player_first_index(), 0xf0006a3);
+					main_print_message(local_player_first_index(), _hud_string_bsp_switch_finished);
 				}
 			}
 		}

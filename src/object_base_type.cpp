@@ -28,6 +28,7 @@
 #include "color_interpolation.h"
 #include "object_render_cache.h"
 #include "object_function_lookup.h"
+#include "map_types.h"
 
 #include <math.h>
 
@@ -60,7 +61,6 @@ enum
 
 enum
 {
-	_scenario_type_campaign = 0,
 	k_emblem_appearance_bit_0 = 1,
 	k_emblem_appearance_bit_1 = 2,
 	k_emblem_appearance_bit_2 = 4,
@@ -155,7 +155,7 @@ bool object_value_from(long object_index, long name, real *value_out)
 	{
 		s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 		s_loaded_scenario *scenario = g_scenario;
-		if ((object->export_flags & k_emblem_export_in_campaign) || !scenario || scenario->type != _scenario_type_campaign)
+		if ((object->export_flags & k_emblem_export_in_campaign) || !scenario || scenario->type != _map_type_campaign)
 		{
 			switch (name)
 			{

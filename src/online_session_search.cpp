@@ -311,12 +311,15 @@ long online_match_session_delete(s_search_session const *session, bool *unavaila
 	return task_index;
 }
 
+enum { k_match_session_find_limit = 2 };
+
 // Starts looking up a listed session by its id. Returns the task index, or NONE. The limit on running lookups
 // never applies, because online_task_exists counts no further than 1.
 // @retail 0x900e0
 long online_match_session_find(XNKID const *session_id)
 {
-	if (online_task_exists(_online_task_type_match_session_find, k_online_task_any_controller) > 2)
+	if (online_task_exists(_online_task_type_match_session_find,
+		k_online_task_any_controller) > k_match_session_find_limit)
 		return NONE;
 	long task_index = online_task_new_if_logged_on();
 	s_online_operation_record *task = online_task_from_index(task_index);

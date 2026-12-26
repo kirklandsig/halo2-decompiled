@@ -47,7 +47,8 @@ struct s_screen_offset
 	short y;
 };
 
-extern s_screen_offset const g_new_hud_motion_sensor_offset_table[k_hud_layout_size_count] = { { 41, -42 }, { 31, -31 }, { 31, -31 } };
+extern s_screen_offset const g_new_hud_motion_sensor_offset_table[k_hud_layout_size_count] =
+	{ { 41, -42 }, { 31, -31 }, { 31, -31 } };
 
 /* The original puts no function in line from here on. */
 #pragma inline_depth(0)
@@ -61,7 +62,8 @@ void new_hud_render_current_view(void)
 	{
 		long user_index = g_render_view_storage.view_context.local_user;
 		long player_index = player_get_index(user_index);
-		new_hud_set_opacity(user_index, game_engine_get_hud_opacity(user_index) * ((s_new_hud_globals *)g_new_hud_state)->opacity);
+		new_hud_set_opacity(user_index,
+			game_engine_get_hud_opacity(user_index) * ((s_new_hud_globals *)g_new_hud_state)->opacity);
 		render_mode_begin_pass(_render_mode_interface);
 		if (!game_engine_is_active() || game_engine_can_draw_hud(player_index))
 		{
@@ -82,8 +84,10 @@ void new_hud_render_current_view(void)
 				point2f corner;
 				new_hud_get_anchor_position(_hud_anchor_bottom_left, &corner);
 				short origin[2];
-				origin[0] = (short)(long)((real)g_new_hud_motion_sensor_offset_table[layout_size].x + corner.x - (real)g_render_view_storage.camera.left);
-				origin[1] = (short)(long)((real)g_new_hud_motion_sensor_offset_table[layout_size].y + corner.y - (real)g_render_view_storage.camera.top);
+				origin[0] =
+					(short)(long)((real)g_new_hud_motion_sensor_offset_table[layout_size].x + corner.x - (real)g_render_view_storage.camera.left);
+				origin[1] =
+					(short)(long)((real)g_new_hud_motion_sensor_offset_table[layout_size].y + corner.y - (real)g_render_view_storage.camera.top);
 				if (user_index != NONE)
 					motion_sensor_render(user_index, origin);
 			}

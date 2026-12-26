@@ -31,8 +31,6 @@
 #include "shader_pass_records.h"
 #include "vertex_inputs.h"
 
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
-
 // The variant numbers and the weapon list have different orders. Settings without
 // an identified weapon name the slot they select in the multiplayer globals.
 enum

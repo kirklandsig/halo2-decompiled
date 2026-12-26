@@ -133,7 +133,7 @@ bool c_press_start_screen::handle_event(s_widget_event *event)
 }
 
 /* Builds the screen around its button. It then ends the online logon, signs all players out, restarts the wait for
-   the attract mode and resets the windows of all channels but those of dialogs (1) and menus (5). The volatile variable
+   the attract mode and resets all windows but those of the dialogs and the menus. The volatile variable
    matches the original's code. */
 // @retail 0x22f1f7
 void c_press_start_screen::load(void *parameters)
@@ -159,11 +159,11 @@ void c_press_start_screen::load(void *parameters)
 	online_logon_end();
 	player_slots_sign_out_all();
 	g_attract_mode_idle_start_time = g_window_manager_time_ms;
-	window_manager_reset_windows_except_channels_1_and_5();
+	window_manager_reset_windows_except_dialogs_and_menus();
 }
 
 /* Opens the main menu for the first signed-in player once this screen finishes its transition and
-   the shared window of channel 3 has no current or pending screen. Every update requests the screen's bitmap
+   the shared window for submenus has no current or pending screen. Every update requests the screen's bitmap
    textures to keep them loaded. */
 // @retail 0x22f28c
 void c_press_start_screen::update_tree()
@@ -171,7 +171,8 @@ void c_press_start_screen::update_tree()
 	s_screen_definition *definition;
 	long bitmap_index;
 
-	if (!window_channel_has_screen(&g_window_manager.windows_3[k_window_channel_shared_window]) && !widget_is_transitioning((c_widget *)this))
+	if (!window_channel_has_screen(&g_window_manager.submenu_windows[k_window_channel_shared_window]) &&
+		!widget_is_transitioning((c_widget *)this))
 	{
 		long user_index = 0;
 
@@ -181,8 +182,9 @@ void c_press_start_screen::update_tree()
 			{
 				s_screen_parameters parameters;
 
-				parameters.field_c = 0;
-				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << user_index, _window_channel_menu, k_window_channel_shared_window, (long)main_menu_open);
+				parameters.unused0c = 0;
+				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << user_index,
+					_window_channel_menu, k_window_channel_shared_window, (long)main_menu_open);
 				parameters.load(&parameters);
 				ui_play_sound(_ui_sound_skip_start_prompt);
 				break;
@@ -207,8 +209,9 @@ bool __stdcall press_start_join_invite_confirmed(void *data)
 {
 	s_screen_parameters parameters;
 
-	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, player_slots_signed_in_mask(), _window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_join_invite);
+	parameters.unused0c = 0;
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, player_slots_signed_in_mask(),
+		_window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_join_invite);
 	parameters.load(&parameters);
 	return true;
 }
@@ -236,7 +239,8 @@ void c_press_start_screen::handle_start(s_controller_reference **controller, lon
 
 		GetSystemTimeAsFileTime((FILETIME *)&now);
 		unsigned __int64 accepted = *(unsigned __int64 *)&invite.InviteAcceptTime;
-		if (now > accepted && now - accepted < (unsigned __int64)XONLINE_ACCEPTED_GAMEINVITE_EXPIRATION_INTERVAL * k_file_time_per_second)
+		if (now > accepted &&
+			now - accepted < (unsigned __int64)XONLINE_ACCEPTED_GAMEINVITE_EXPIRATION_INTERVAL * k_file_time_per_second)
 		{
 			s_target_player_selection request;
 
@@ -244,7 +248,8 @@ void c_press_start_screen::handle_start(s_controller_reference **controller, lon
 			request.friend_record = invite.InvitingFriend;
 			request.friend_record.gameinviteTime = invite.InviteAcceptTime;
 			window_manager_set_target_player(&request, _target_player_clan_forget);
-			dialog_choice_show(_window_channel_3, _dialog_join_accepted_invite, k_window_channel_shared_window, 1 << (*controller)->controller_index, (dialog_choice_callback)press_start_join_invite_confirmed, 0, 0);
+			dialog_choice_show(_window_channel_submenu, _dialog_join_accepted_invite, k_window_channel_shared_window,
+				1 << (*controller)->controller_index, (dialog_choice_callback)press_start_join_invite_confirmed, 0, 0);
 			return;
 		}
 	}
@@ -259,7 +264,9 @@ void c_press_start_screen::handle_start(s_controller_reference **controller, lon
 		}
 		else
 		{
-			dialog_choice_show(_window_channel_3, _dialog_no_space_to_play, k_window_channel_shared_window, 1 << (*controller)->controller_index, dialog_callback_dashboard_memory_for_minimum_storage, press_start_sign_in, 0);
+			dialog_choice_show(_window_channel_submenu, _dialog_no_space_to_play, k_window_channel_shared_window,
+				1 << (*controller)->controller_index, dialog_callback_dashboard_memory_for_minimum_storage,
+				press_start_sign_in, 0);
 		}
 	}
 }

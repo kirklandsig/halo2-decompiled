@@ -306,7 +306,7 @@ static inline bool game_has_teams()
 // @retail 0x14bc80
 void player_configuration_verify(s_player_settings_block *configuration)
 {
-	s_scenario_starting_locations_view *scenario = (s_scenario_starting_locations_view *)g_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 	s_globals_representations_view *globals = (s_globals_representations_view *)g_globals_tag;
 
 	// The first start with a model overrides the campaign default.
@@ -316,7 +316,7 @@ void player_configuration_verify(s_player_settings_block *configuration)
 
 		for (long i = 0; i < scenario->starting_location_count; i++)
 		{
-			s_scenario_starting_location_view *starting_location = &scenario->starting_locations[i];
+			s_scenario_starting_location *starting_location = &scenario->starting_locations[i];
 
 			if (starting_location->representation_index != NONE)
 			{
@@ -1149,18 +1149,6 @@ void __stdcall player_update_controller_binding(long player_index, long controll
 
 long player_choose_spawn_location(long player_index, long tag_index, bool deterministic, bool preserve_counter);
 
-/* The starting profiles and starting locations of the scenario. */
-struct s_scenario_spawn_view
-{
-	byte unknown000[0x12];
-	byte scenario_flags;
-	byte unknown013[0xf8 - 0x13];
-	long starting_profile_count;
-	void *starting_profiles;
-	long starting_location_count;
-	s_scenario_starting_location_view *starting_locations;
-};
-
 static inline s_players_globals *players_get_globals()
 {
 	return (s_players_globals *)g_local_player_assignments;
@@ -1225,7 +1213,7 @@ bool __stdcall player_spawn_unit(long player_index)
 			player_get_representation(player_index, &tag_index, &model_variant);
 			short location_index = (short)player_choose_spawn_location(player_index, tag_index, true, false);
 #if GAME_BUILD /* a level has two starting places: a third and a fourth player begin beside a teammate */
-			if (location_index == NONE && ((s_scenario_spawn_view *)g_scenario)->starting_location_count > 0 &&
+			if (location_index == NONE && g_scenario->starting_location_count > 0 &&
 				campaign_find_unit_to_start_beside(player_index) != NONE)
 			{
 				location_index = 0;
@@ -1240,7 +1228,7 @@ bool __stdcall player_spawn_unit(long player_index)
 				// A reserved unit keeps its equipment. Move it to the chosen start and show it again.
 				if (globals->reserved_unit_index != NONE && object_try_get(globals->reserved_unit_index, k_object_unit_mask))
 				{
-					s_scenario_spawn_view *scenario = (s_scenario_spawn_view *)g_scenario;
+					s_loaded_scenario *scenario = g_scenario;
 					s_marker_position_angle const *location = (s_marker_position_angle const *)&scenario->starting_locations[location_index];
 					point3f position;
 					real facing;
@@ -1260,7 +1248,7 @@ bool __stdcall player_spawn_unit(long player_index)
 				}
 				else
 				{
-					s_scenario_spawn_view *scenario = (s_scenario_spawn_view *)g_scenario;
+					s_loaded_scenario *scenario = g_scenario;
 					s_marker_position_angle const *location = (s_marker_position_angle const *)&scenario->starting_locations[location_index];
 
 					// A new unit takes its model, emblem and colors from the player.
@@ -1298,7 +1286,7 @@ bool __stdcall player_spawn_unit(long player_index)
 					}
 					else if (!reused)
 					{
-						s_scenario_spawn_view *scenario = (s_scenario_spawn_view *)g_scenario;
+						s_loaded_scenario *scenario = g_scenario;
 						bool respawning = !TEST_FIELD_BIT(player->is_initial_spawn);
 						long profile_index = respawning ? _respawn_profile : _initial_profile;
 						bool loaded = false;
@@ -1309,7 +1297,7 @@ bool __stdcall player_spawn_unit(long player_index)
 						{
 							profile_index = scenario->starting_profile_count - 1;
 						}
-						if (!respawning && (scenario->scenario_flags & k_use_saved_loadout))
+						if (!respawning && (scenario->flags & k_use_saved_loadout))
 						{
 							s_player_loadout *loadout = player_get_saved_loadout(player_index);
 							if (loadout)
@@ -1824,7 +1812,7 @@ void __stdcall player_set_configuration(long player_index, dword const *configur
 long player_choose_spawn_location(long player_index, long tag_index, bool deterministic, bool preserve_counter)
 {
 	s_player_datum *player = player_get(player_index);
-	s_scenario_starting_locations_view *scenario = (s_scenario_starting_locations_view *)g_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 	s_current_game *options = g_current_game;
 	short result = NONE;
 	real best_score = k_spawn_score_floor;
@@ -1833,7 +1821,7 @@ long player_choose_spawn_location(long player_index, long tag_index, bool determ
 	spawn_influences_collect(player_index, &influences);
 	for (short index = 0; index < scenario->starting_location_count; ++index)
 	{
-		s_scenario_starting_location_view *starting_location = &scenario->starting_locations[index];
+		s_scenario_starting_location *starting_location = &scenario->starting_locations[index];
 		real score = spawn_point_score((point3f const *)starting_location, player_index, deterministic, &influences, &seed);
 		if (score > best_score && spawn_point_has_room(tag_index, (point3f const *)starting_location))
 		{
@@ -1864,7 +1852,7 @@ void player_predict_spawn_resources(long player_index)
 			long starting_location_index = player_choose_spawn_location(player_index, tag_index, false, true);
 			if (starting_location_index != NONE)
 			{
-				s_scenario_starting_locations_view *scenario = (s_scenario_starting_locations_view *)g_scenario;
+				s_loaded_scenario *scenario = g_scenario;
 				s_location location;
 				location_find_for_position(&location, (point3f const *)&scenario->starting_locations[starting_location_index]);
 				if (location.cluster_index != NONE)

@@ -182,7 +182,7 @@ void player_slots_update()
 			if (status > _online_task_started && status <= _online_task_finished)
 			{
 				XUID teams[8];
-				DWORD count = (long)(sizeof(teams) / sizeof(teams[0]));
+				DWORD count = (long)NUMBEROF(teams);
 
 				online_teams_enumerate_get_results(slot->clan_task, &count, teams);
 				if ((long)count > 0)

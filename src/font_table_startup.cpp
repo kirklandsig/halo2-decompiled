@@ -70,8 +70,9 @@ void fonts_initialize(void)
 			g_main_map_unload_requested = true;
 			g_main_map_change_pending = true;
 			g_main_map_change_request_time = GetTickCount();
-			/* State 3 is a running game, state 8 a running match. */
-			if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == 3 || g_session_lifecycle_state.state == 8))
+			if (g_session_lifecycle_state.initialized &&
+				(g_session_lifecycle_state.state == _session_manager_state_in_game ||
+				g_session_lifecycle_state.state == _session_manager_state_in_match))
 				network_session_manager_reset();
 		}
 		char path[256];
@@ -85,7 +86,8 @@ void fonts_initialize(void)
 		bool done;
 		bool is_loaded;
 		dword volatile text_size;
-		async_load_whole_queue_task(path, text, sizeof(text) - 1, _async_category_fonts, k_font_waited_read_priority, &text_size, &is_loaded, &done);
+		async_load_whole_queue_task(path, text, sizeof(text) - 1, _async_category_fonts, k_font_waited_read_priority,
+			&text_size, &is_loaded, &done);
 		async_wait_until_done(&done, false);
 		if (is_loaded)
 		{
@@ -125,7 +127,7 @@ void fonts_initialize(void)
 		}
 		else
 		{
-			/* Written this way to match the original's code. */
+			/* The original does nothing here, in a loop that runs once. */
 			do {} while (false);
 		}
 		g_fonts_loaded = true;

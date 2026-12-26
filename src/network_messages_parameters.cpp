@@ -10,7 +10,6 @@
 #include <string.h>
 #include "network_session_codecs.h"
 
-#define NUMBEROF(array) ((long)(sizeof(array) / sizeof((array)[0])))
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 #include "session_parameters_update.h"
@@ -141,7 +140,7 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 			if (!character)
 				break;
 			i++;
-		} while (i < NUMBEROF(message->scenario_path));
+		} while (i < (long)NUMBEROF(message->scenario_path));
 	}
 
 	stream_write_bit(stream, message->has_game_id);
@@ -163,7 +162,7 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 	stream_write_bit(stream, message->has_name);
 	if (message->has_name)
 	{
-		for (i = 0; i < NUMBEROF(message->replicated_name); i++)
+		for (i = 0; i < (long)NUMBEROF(message->replicated_name); i++)
 		{
 			word value = message->replicated_name[i];
 			bitstream_write_number(stream, value, k_wide_character_bits);
@@ -343,7 +342,7 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 		valid = valid && game_variant_decode(stream, message->game_variant);
 	message->has_name = bitstream_read_flag(stream);
 	if (message->has_name)
-		bitstream_read_wide_string(stream, message->replicated_name, NUMBEROF(message->replicated_name));
+		bitstream_read_wide_string(stream, message->replicated_name, (long)NUMBEROF(message->replicated_name));
 	message->has_roster_update = bitstream_read_flag(stream);
 	if (message->has_roster_update)
 	{
@@ -544,7 +543,7 @@ void __stdcall message_parameters_request_encode(s_bitstream *stream, long size,
 	{
 		bitstream_write_number(stream, message->campaign_id, k_long_bits);
 		bitstream_write_number(stream, message->map_id, k_long_bits);
-		for (long i = 0; i < NUMBEROF(message->scenario_path); i++)
+		for (long i = 0; i < (long)NUMBEROF(message->scenario_path); i++)
 		{
 			byte character = message->scenario_path[i];
 			bitstream_write_number(stream, character, k_character_bits);
@@ -561,7 +560,7 @@ void __stdcall message_parameters_request_encode(s_bitstream *stream, long size,
 	stream_write_bit(stream, message->change_name);
 	if (message->change_name)
 	{
-		for (long i = 0; i < NUMBEROF(message->name_words); i++)
+		for (long i = 0; i < (long)NUMBEROF(message->name_words); i++)
 		{
 			word character = message->name_words[i];
 			bitstream_write_number(stream, character, k_wide_character_bits);
@@ -641,7 +640,7 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 		valid = valid && game_variant_decode(stream, message->multiplayer_rules);
 	message->change_name = bitstream_read_flag(stream);
 	if (message->change_name)
-		bitstream_read_wide_string(stream, message->name_words, NUMBEROF(message->name_words));
+		bitstream_read_wide_string(stream, message->name_words, (long)NUMBEROF(message->name_words));
 	message->change_editing_status = bitstream_read_flag(stream);
 	if (message->change_editing_status)
 		message->leader_is_editing_flag = bitstream_read_flag(stream);

@@ -52,7 +52,8 @@ struct s_message_of_the_day_definition;
 extern s_message_of_the_day_definition g_message_of_the_day_definition;
 s_pending_message_header g_online_daily_message_request =
 {
-	(dword)&g_message_of_the_day_definition, 0, 0, _pending_request_kind_borrowed_buffer, _pending_request_state_idle, 0, NONE,
+	(dword)&g_message_of_the_day_definition, 0, 0, _pending_request_kind_borrowed_buffer, _pending_request_state_idle,
+		0, NONE,
 	{NONE, NONE, 0}, NONE, 0, 0, k_daily_message_request_capacity
 };
 char const *g_message_of_the_day_filename = "message_of_the_day.dat";
@@ -238,7 +239,8 @@ s_message_of_the_day_definition g_message_of_the_day_definition =
 bool __stdcall message_of_the_day_received(const byte *request)
 {
 	volatile bool result = false;
-	if (REQUEST_FIELD(short, kind) && (request[offsetof(s_pending_message_header, flags)] & _pending_request_has_data_flag))
+	if (REQUEST_FIELD(short, kind) &&
+		(request[offsetof(s_pending_message_header, flags)] & _pending_request_has_data_flag))
 	{
 		short transfer_result = REQUEST_RESULT(request);
 		if (transfer_result == _pending_message_result_succeeded)
@@ -249,11 +251,13 @@ bool __stdcall message_of_the_day_received(const byte *request)
 			dword size = REQUEST_FIELD(dword, size) - k_daily_message_header_size;
 			if (source && size > 0 && zlib_block_get_unpacked_size(source, size) == sizeof(s_daily_message_data))
 			{
-				byte *allocation = (byte *)texture_cache_borrow_with_timeout(sizeof(s_daily_message_data), 0, 0, 0, 90, 1.0f);
+				byte *allocation = (byte *)texture_cache_borrow_with_timeout(sizeof(s_daily_message_data), 0, 0, 0, 90,
+					1.0f);
 				if (allocation)
 				{
 					long decompressed = 0;
-					if (zlib_block_decompress(source, size, allocation, &decompressed) && message_of_the_day_save(allocation))
+					if (zlib_block_decompress(source, size, allocation, &decompressed) &&
+						message_of_the_day_save(allocation))
 						result = true;
 					texture_cache_take_back_block((long)allocation);
 				}

@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 
 struct s_player_appearance;
-struct s_profile_record;
+struct s_player_properties;
 
 /* Tells whether the colors, the model and the emblem of an appearance are all in range. A color or a model
    of -1 passes. */
@@ -16,7 +16,7 @@ bool __fastcall player_appearance_is_valid(s_player_appearance *appearance);
 /* Writes the 12 bytes of an identity as hex pairs with colons between them. All calls share one buffer. */
 char *__stdcall player_identity_to_string(byte const *address);
 
-void __fastcall player_configuration_reset(s_profile_record *record);
+void __fastcall player_configuration_reset(s_player_properties *record);
 
 /* Tells whether a player model is -1 or one of the four models. */
 bool __fastcall player_model_is_valid(byte *model);

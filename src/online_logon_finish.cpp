@@ -18,8 +18,6 @@
 #include "online_friends.h"
 #include "online_feedback.h"
 
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
-
 /* the three files that a logon downloads, each starting with a request: the network configuration, the
    matchmaking playlists and the message of the day */
 struct s_online_file;
@@ -90,7 +88,8 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 			bungienet_user_settings_request_all();
 			if (task->type == _online_task_type_logon)
 			{
-				online_file_request_receive((s_pending_message_header *)&g_network_configuration_online_file, controller);
+				online_file_request_receive((s_pending_message_header *)&g_network_configuration_online_file,
+					controller);
 				online_file_request_receive((s_pending_message_header *)&g_matchmaking_hopper_request, controller);
 				online_file_request_receive(&g_online_daily_message_request, controller);
 				online_friends_startup();

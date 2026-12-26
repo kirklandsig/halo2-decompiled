@@ -24,11 +24,6 @@
 #include "bitmap_sequences.h"
 #include "sound_mixbins.h"
 
-#define k_movie_flag_keep_open 1
-#define k_movie_flag_skippable 2
-#define k_movie_flag_request_main_menu 0x20
-#define k_movie_flag_allow_during_map_copy 0x100
-#define k_movie_flag_start_unskippable 0x200
 #define k_bink_borrow_timeout_seconds 0.1f
 
 enum
@@ -580,7 +575,7 @@ void bink_playback_open_movie(char const *name, dword flags)
 					g_bink_bitmap.base_address = NONE;
 					((s_interface_quad_request *)g_movie_player_state.material)->bitmaps[0] = (s_bitmap_element *)&g_bink_bitmap;
 					g_movie_player_state.flags = flags;
-					if (flags & 4)
+					if (flags & k_movie_flag_measures_memory)
 					{
 						// The two consecutive checks match the original's code.
 						bink_refresh_available_memory();

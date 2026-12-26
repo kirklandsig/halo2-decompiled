@@ -29,7 +29,8 @@ void online_mutelist_reset(long controller_index)
 {
 	g_online_mutelist_globals.startup_task = NONE;
 	g_online_mutelist_globals.tasks[controller_index] = NONE;
-	memset(g_online_mutelist_globals.users[controller_index], 0, sizeof(g_online_mutelist_globals.users[controller_index]));
+	memset(g_online_mutelist_globals.users[controller_index], 0,
+		sizeof(g_online_mutelist_globals.users[controller_index]));
 	g_online_mutelist_globals.user_counts[controller_index] = NONE;
 }
 
@@ -75,7 +76,8 @@ void online_mutelist_dispose(long controller_index)
 		online_task_close(g_online_mutelist_globals.tasks[controller_index]);
 		g_online_mutelist_globals.tasks[controller_index] = NONE;
 		g_online_mutelist_globals.user_counts[controller_index] = NONE;
-		memset(g_online_mutelist_globals.users[controller_index], 0, sizeof(g_online_mutelist_globals.users[controller_index]));
+		memset(g_online_mutelist_globals.users[controller_index], 0,
+			sizeof(g_online_mutelist_globals.users[controller_index]));
 	}
 	if (startup_task != NONE && !online_task_exists(_online_task_type_mutelist_get, k_online_task_any_controller))
 	{
@@ -89,7 +91,8 @@ void online_mutelist_dispose(long controller_index)
 // @retail 0x58b70
 void online_mutelist_get(long controller_index)
 {
-	if (g_online_mutelist_globals.tasks[controller_index] == NONE || !online_task_from_index(g_online_mutelist_globals.tasks[controller_index]))
+	if (g_online_mutelist_globals.tasks[controller_index] == NONE ||
+		!online_task_from_index(g_online_mutelist_globals.tasks[controller_index]))
 	{
 		long task_index = online_task_new_if_logged_on();
 		if (task_index != NONE)
@@ -98,8 +101,10 @@ void online_mutelist_get(long controller_index)
 			if (task)
 			{
 				g_online_mutelist_globals.user_counts[controller_index] = NONE;
-				if (SUCCEEDED(XOnlineMutelistGet(controller_index, MAX_MUTELISTUSERS, NULL, (PXONLINETASK_HANDLE)&task->handle,
-					g_online_mutelist_globals.users[controller_index], (DWORD *)&g_online_mutelist_globals.user_counts[controller_index])))
+				if (SUCCEEDED(XOnlineMutelistGet(controller_index, MAX_MUTELISTUSERS, NULL,
+					(PXONLINETASK_HANDLE)&task->handle,
+					g_online_mutelist_globals.users[controller_index],
+						(DWORD *)&g_online_mutelist_globals.user_counts[controller_index])))
 				{
 					task->controller_index = controller_index;
 					task->flags = _online_task_started_flag | _online_task_closes_itself_flag;

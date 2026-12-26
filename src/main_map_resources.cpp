@@ -233,7 +233,9 @@ long game_memory_select_stage(s_game_options const *options)
 {
 	long result = _game_memory_stage_shared;
 
-	if (options && options->game_type == _game_state_campaign && !(options->simulation_mode >= _simulation_distributed_client && options->simulation_mode <= _simulation_distributed_authority))
+	if (options && options->game_type == _game_state_campaign &&
+		!(options->simulation_mode >= _simulation_distributed_client &&
+		options->simulation_mode <= _simulation_distributed_authority))
 	{
 		if (online_logon_connected())
 		{
@@ -342,7 +344,8 @@ void main_request_map_change(s_game_options const *options)
 	g_main_map_change_pending = true;
 	g_main_map_change_request_time = GetTickCount();
 
-	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == _session_manager_state_in_game || g_session_lifecycle_state.state == _session_manager_state_in_match))
+	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == _session_manager_state_in_game ||
+		g_session_lifecycle_state.state == _session_manager_state_in_match))
 	{
 		if (options)
 		{
@@ -350,7 +353,9 @@ void main_request_map_change(s_game_options const *options)
 			{
 				return;
 			}
-			if (options->game_type == _game_loop_state_main_menu && options->menu_reason >= k_first_session_menu_reason && options->menu_reason <= k_last_session_menu_reason)
+			if (options->game_type == _game_loop_state_main_menu &&
+				options->menu_reason >= k_first_session_menu_reason &&
+				options->menu_reason <= k_last_session_menu_reason)
 			{
 				return;
 			}

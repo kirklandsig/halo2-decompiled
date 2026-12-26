@@ -7,10 +7,10 @@
 #include "base_definitions.h"
 #include "screen_widgets.h"
 
-/* Every list keeps its entries in a data pool and shows them in its item widgets (items). get_item_count is
-   the number of these widgets, so a list can have more or fewer entries than that. A list can override initialize
-   to focus the current setting or the last choice when it opens. update_tree runs at each update, bind_item_row fills
-   in one widget, and handle_item acts on the chosen entry.
+/* Every list keeps its entries in a data pool and shows them in its item widgets (items), one for each row that is in
+   view. get_item_count is the number of these widgets, so a list can have more or fewer entries than that. A list can
+   override initialize to focus the current setting or the last choice when it opens. update_tree runs at each update,
+   bind_item_row fills in one widget, and handle_item acts on the chosen entry.
    In the comments the name in quotes is the one that a list gives to its data pool, and the address is the
    place of the virtual table in the original. The original has one copy of the methods that are equal in
    several lists (user_interface_list_methods.cpp). */
@@ -30,7 +30,8 @@ public:
 
 	c_ui_list_entry items[3];
 	c_list_item_handler handler;
-	bool extended;
+	/* never set: the list has no third entry */
+	bool has_third_row;
 };
 
 /* "squad privacy setting list" (vtable 0x45ba38; settings_and_options_screens.cpp): who may join the squad.
@@ -61,7 +62,7 @@ public:
 
 	virtual bool handle_event(s_widget_event *event);
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 4; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -78,7 +79,7 @@ public:
 	c_mp_controller_settings_game_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 5; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -95,7 +96,7 @@ public:
 	c_handicap_settings_edit_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 4; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -112,7 +113,7 @@ public:
 	c_variant_editing_options_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 6; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -129,7 +130,7 @@ public:
 	c_player_profile_edit_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 6; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -146,7 +147,7 @@ public:
 	c_friends_options_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 6; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -189,7 +190,7 @@ public:
 	c_pause_game_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 5; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -206,7 +207,7 @@ public:
 	c_mp_player_settings_game_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 4; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -223,7 +224,7 @@ public:
 	c_clan_options_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 4; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -256,7 +257,7 @@ public:
 	c_mp_change_teams_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 5; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -282,7 +283,7 @@ public:
 	virtual void initialize();
 	virtual void update_tree();
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return k_visible_variant_count; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -297,7 +298,7 @@ public:
 	long variants[k_listed_variant_limit];
 	/* an e_saved_game_type, 1 to 9 */
 	long game_type;
-	long value49a0;
+	long unused49a0;	/* set to NONE and never read */
 	long previous_edit_file_index;
 	/* Edit mode offers actions for a saved variant and makes a copy of a built-in one.
 	   Outside edit mode, a choice opens the map list if opens_map_selection is set.
@@ -317,7 +318,7 @@ public:
 
 	virtual void initialize();
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 2; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -339,7 +340,7 @@ public:
 
 	virtual void initialize();
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 4; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -358,7 +359,7 @@ public:
 	c_thumbstick_settings_edit_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 4; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -377,7 +378,7 @@ public:
 	c_look_sensitivity_settings_edit_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 4; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -396,7 +397,7 @@ public:
 	c_invert_look_settings_edit_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 2; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -415,7 +416,7 @@ public:
 	c_button_settings_edit_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 4; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -434,7 +435,7 @@ public:
 	c_auto_level_settings_edit_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 2; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -453,7 +454,7 @@ public:
 	c_vibration_settings_edit_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 2; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -473,7 +474,7 @@ public:
 
 	virtual void initialize();
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 3; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -489,7 +490,7 @@ public:
 	c_choose_model_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 2; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -507,7 +508,7 @@ public:
 
 	virtual void initialize();
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 2; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -524,7 +525,7 @@ public:
 	c_controller_settings_edit_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 6; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -541,7 +542,7 @@ public:
 	c_multiplayer_settings_edit_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 7; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -558,7 +559,7 @@ public:
 	c_choose_player_color_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 4; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -577,7 +578,7 @@ public:
 	c_choose_emblem_list(word user_flags, long mode);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 4; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -594,7 +595,7 @@ public:
 	c_legalese_acceptance_list(word user_flags);
 
 	virtual void *get_item_data();
-	virtual long get_item_count() { return 2; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -637,7 +638,7 @@ public:
 	c_mp_pause_game_list(word user_flags);
 
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 5; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -655,7 +656,7 @@ public:
 	virtual void initialize();
 	virtual bool handle_event(s_widget_event *event) { return c_ui_item_list::handle_event(event); }
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 4; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -663,7 +664,7 @@ public:
 	c_ui_list_entry items[4];
 	c_list_item_handler handler;
 	/* set for the difficulty of a squad's campaign, clear for the solo campaign */
-	bool alternate;
+	bool is_for_squad;
 	bool unknown_2a1;
 };
 
@@ -676,25 +677,25 @@ public:
 
 	virtual void initialize();
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 14; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 	void select_last_map();
 
 	c_ui_list_entry items[14];
-	/* set where a choice goes back to screen 0xb4 and leaves the squad's map as it is */
-	bool coop;
+	/* set where the list opened after the choice of a variant: picking a map leaves the squad's map as it is */
+	bool follows_variant_choice;
 	c_list_item_handler handler;
 };
 
 /* "campaign level handles" (vtable 0x45ca68; profile_and_variant_screens.cpp): the campaign's levels, up to
-   the one after the furthest that a signed in player has reached. alternate is set for the levels of a squad,
-   which start at map 0x69. */
+   the one after the furthest that a signed in player has reached. is_for_squad is set for the levels of a
+   squad, which start at map 0x69. */
 class c_campaign_level_handles_list : public c_ui_item_list
 {
 public:
-	c_campaign_level_handles_list(word user_flags, bool alternate);
+	c_campaign_level_handles_list(word user_flags, bool is_for_squad);
 
 	/* Focuses the last level chosen if it appears in the list. */
 	virtual void initialize();
@@ -707,7 +708,7 @@ public:
 
 	c_ui_list_entry items[15];
 	c_list_item_handler handler;
-	bool alternate;
+	bool is_for_squad;
 	/* Reserving a save file unlocks solo level selection. Squad play skips this requirement. */
 	bool unlocked;
 	/* the map of the last level in the list */
@@ -716,7 +717,7 @@ public:
 
 /* "game engine variant category list" (vtable 0x45cad8; profile_and_variant_screens.cpp): the game types. A
    choice makes a new variant of the type (create) or opens the list of its variants: to edit them
-   (edit_settings), to choose one and then a map (edit_alternate), or, with no flag set, to choose the variant
+   (edit_settings), to choose one and then a map (chooses_map_next), or, with no flag set, to choose the variant
    of the squad. */
 class c_game_engine_variant_category_list : public c_ui_item_list
 {
@@ -735,16 +736,17 @@ public:
 	c_ui_list_entry items[9];
 	bool edit_settings;
 	bool create;
-	bool edit_alternate;
+	bool chooses_map_next;
 	c_list_item_handler handler;
 };
 
 /* The game type screen (vtable 0x45aff0, settings_and_options_screens.cpp) copies its flags
-   to the list in attach_items. */
+   to the list in before_load. */
 class c_variant_game_engine_type_screen : public c_screen_with_menu
 {
 public:
-	c_variant_game_engine_type_screen(long channel, long window_slot, word user_flags, long screen_id, bool edit_settings, bool create, bool edit_alternate);
+	c_variant_game_engine_type_screen(long channel, long window_slot, word user_flags, long screen_id,
+		bool edit_settings, bool create, bool chooses_map_next);
 
 	virtual void before_load();
 	virtual screen_load_proc get_load_proc();
@@ -752,7 +754,7 @@ public:
 	c_game_engine_variant_category_list list;
 	bool edit_settings;
 	bool create;
-	bool edit_alternate;
+	bool chooses_map_next;
 };
 
 /* "clan member privileges" (vtable 0x45bab0; profile_and_variant_screens.cpp): the rank to give to a clan
@@ -766,7 +768,7 @@ public:
 	/* focuses the member's present rank */
 	virtual void initialize();
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 4; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -814,12 +816,12 @@ public:
 };
 
 /* The screen that picks a level of the campaign (vtable 0x45ae38; settings_and_options_screens.cpp).
-   The alternate parameter selects the squad level list. */
+   is_for_squad selects the level list of a squad. */
 class c_level_select_screen : public c_screen_with_menu
 {
 public:
-	c_level_select_screen(long channel, long window_slot, word user_flags, bool alternate);
- __forceinline c_level_select_screen(long channel, long window_slot, word user_flags);
+	c_level_select_screen(long channel, long window_slot, word user_flags, bool is_for_squad);
+	__forceinline c_level_select_screen(long channel, long window_slot, word user_flags);
 
 	/* shows the focused level's picture and description */
 	virtual void update_tree();
@@ -864,7 +866,7 @@ public:
 	c_actions_list(word user_flags);
 
 	virtual void *get_item_data();
-	virtual long get_item_count() { return 3; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);

@@ -48,8 +48,6 @@
 #include "online_player_status_texts.h"
 #include "game_loop.h"
 
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
-
 enum
 {
 	k_parse_buffer_length = 0x100
@@ -518,7 +516,8 @@ void __stdcall parse_qos(long string_handle, word *buffer)
 	long value = 0;
 	real kilobits;
 
-	if (network_session_interface_get_connection_probe((byte *)&qos, &nat_type, &estimated_bandwidth, &maximum_machines))
+	if (network_session_interface_get_connection_probe((byte *)&qos, &nat_type, &estimated_bandwidth,
+		&maximum_machines))
 	{
 		switch (string_handle)
 		{
@@ -1250,7 +1249,8 @@ void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
 	s_clan_membership membership;
 	long name_id = 0;
 
-	if (player_slot_get_clan_roster_entry(g_online_player_data.controller_index, (s_player_clan_roster_entry *)&membership) && membership.member_id)
+	if (player_slot_get_clan_roster_entry(g_online_player_data.controller_index,
+		(s_player_clan_roster_entry *)&membership) && membership.member_id)
 	{
 		switch (membership.rank)
 		{
@@ -1276,7 +1276,7 @@ void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
 // @retail 0x22e148
 void __stdcall parse_hour(long string_handle, word *buffer)
 {
-	short hour = (*(SYSTEMTIME *)g_window_manager.message_local_time).wHour;
+	short hour = g_window_manager.message_local_time.wHour;
 	short shown = hour;
 
 	if (string_handle == _text_token_hour_12 && (word)hour > 12)
@@ -1289,25 +1289,25 @@ void __stdcall parse_hour(long string_handle, word *buffer)
 // @retail 0x22e179
 void __stdcall parse_minute(long string_handle, word *buffer)
 {
-	unicode_string_format(buffer, (const word *)L"%02d", (*(SYSTEMTIME *)g_window_manager.message_local_time).wMinute);
+	unicode_string_format(buffer, (const word *)L"%02d", g_window_manager.message_local_time.wMinute);
 }
 
 // @retail 0x22e196
 void __stdcall parse_day(long string_handle, word *buffer)
 {
-	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_window_manager.message_local_time).wDay);
+	unicode_string_format(buffer, (const word *)L"%d", g_window_manager.message_local_time.wDay);
 }
 
 // @retail 0x22e1b3
 void __stdcall parse_month(long string_handle, word *buffer)
 {
-	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_window_manager.message_local_time).wMonth);
+	unicode_string_format(buffer, (const word *)L"%d", g_window_manager.message_local_time.wMonth);
 }
 
 // @retail 0x22e1d0
 void __stdcall parse_year(long string_handle, word *buffer)
 {
-	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_window_manager.message_local_time).wYear);
+	unicode_string_format(buffer, (const word *)L"%d", g_window_manager.message_local_time.wYear);
 }
 
 /* The faces that unicode has. The game's fonts have the others. */
@@ -1512,7 +1512,8 @@ s_text_parse_entry g_ui_text_substitutions_table[] =
 	{ g_parse_player2_gamertag_token, _text_token_player2_gamertag, parse_player_gamertag },
 	{ g_parse_player3_gamertag_token, _text_token_player3_gamertag, parse_player_gamertag },
 	{ g_parse_lobby_countdown_token, _text_token_lobby_countdown, parse_countdown },
-	{ g_parse_countdown_delay_player_token, _text_token_countdown_delay_player, parse_name_of_last_person_to_delay_countdown },
+	{ g_parse_countdown_delay_player_token, _text_token_countdown_delay_player,
+		parse_name_of_last_person_to_delay_countdown },
 	{ g_parse_build_number_token, _text_token_build_number, parse_nothing },
 	{ g_parse_party_leader_token, _text_token_party_leader, parse_leader },
 	{ g_parse_qos_probes_sent_token, _text_token_qos_probes_sent, parse_qos },
@@ -1665,7 +1666,8 @@ replace:
 
 			if (replacement_length - replaced_length + length < maximum_length)
 			{
-				memmove(character + replacement_length, character + replaced_length, (length - (character - string)) * sizeof(word));
+				memmove(character + replacement_length, character + replaced_length,
+					(length - (character - string)) * sizeof(word));
 				memcpy(character, replacement, replacement_length * sizeof(word));
 				string[replacement_length - replaced_length + length] = 0;
 				length = replacement_length - replaced_length + length;

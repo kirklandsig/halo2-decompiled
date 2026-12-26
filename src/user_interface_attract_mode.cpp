@@ -35,7 +35,7 @@ extern dword g_window_manager_time_ms;
 bool g_attract_mode_music_allowed = true;
 dword g_attract_mode_delay = 75000;
 
-/* Tells whether the movie should start. Screen 6 (main menu) or 9 (Press Start) must have focus.
+/* Tells whether the movie should start. The main menu or Press Start must have the focus.
    The delay runs from the later of the last input and the last idle timer reset. Map copying
    and open movies block playback. A party session blocks it until this machine starts leaving. */
 // @retail 0x223976
@@ -43,11 +43,15 @@ bool attract_movie_due(void)
 {
 	bool result = false;
 
-	if (game_loop_running() && g_current_game->game_type == _game_loop_state_main_menu && map_copy_is_idle() && !network_session_manager_has_active_party() &&
+	if (game_loop_running() && g_current_game->game_type == _game_loop_state_main_menu && map_copy_is_idle() &&
+		!network_session_manager_has_active_party() &&
 		!bink_playback_has_open_movie())
 	{
-		dword idle_time = g_window_manager_time_ms - (g_attract_mode_idle_start_time > g_window_manager.last_input_time ? g_attract_mode_idle_start_time : g_window_manager.last_input_time);
-		bool idle_screen = window_manager_focused_screen_id() == _screen_title || window_manager_focused_screen_id() == _screen_top_menu;
+		dword idle_time =
+			g_window_manager_time_ms - (g_attract_mode_idle_start_time > g_window_manager.last_input_time ?
+			g_attract_mode_idle_start_time : g_window_manager.last_input_time);
+		bool idle_screen = window_manager_focused_screen_id() == _screen_title ||
+			window_manager_focused_screen_id() == _screen_top_menu;
 		dword delay = main_menu_music_silence_time();
 
 		g_attract_mode_music_allowed = !(idle_time >= g_attract_mode_delay - delay && idle_screen);
@@ -59,7 +63,7 @@ bool attract_movie_due(void)
 	return result;
 }
 
-/* Writes the path of a movie on the disc into path, which has room for 256 characters. The file is looked
+/* Writes the path of a movie on the disc into path, which has room for k_movie_path_length characters. The file is looked
    for, but the answer is ignored: the result is always true. */
 // @retail 0x223aa8
 bool attract_mode_movie_path(char *path, char const *name)
@@ -91,13 +95,13 @@ bool attract_mode_movie_path_by_type(long type, char *path)
 // @retail 0x223a21
 void attract_mode_play_movie(void)
 {
-	char path[256];
+	char path[k_movie_path_length];
 	long type = random_index(&g_random_seeds->seed, 1);
 
 	path[0] = 0;
 	if (attract_mode_movie_path_by_type(type, path))
 	{
-		bink_playback_open_movie(path, 14);
+		bink_playback_open_movie(path, k_attract_movie_flags);
 	}
 	if (!bink_playback_has_open_movie())
 	{

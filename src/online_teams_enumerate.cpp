@@ -22,7 +22,8 @@ long online_teams_enumerate(long controller_index, XUID const *xuid)
 
 		if (task)
 		{
-			if (SUCCEEDED(XOnlineTeamEnumerateByUserXUID(controller_index, *xuid, NULL, (XONLINETASK_HANDLE *)&task->handle)))
+			if (SUCCEEDED(XOnlineTeamEnumerateByUserXUID(controller_index, *xuid, NULL,
+				(XONLINETASK_HANDLE *)&task->handle)))
 			{
 				task->flags = _online_task_started_flag;
 				task->type = _online_task_type_teams_enumerate;

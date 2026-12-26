@@ -63,7 +63,8 @@ c_ui_screen *__stdcall profile_mode_screen_load(s_screen_parameters *parameters)
 	c_profile_mode_screen *screen;
 	void *memory = user_interface_memory_allocate(sizeof(c_profile_mode_screen));
 	if (memory)
-		screen = ::new (memory) c_profile_mode_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+		screen = ::new (memory) c_profile_mode_screen(parameters->channel, parameters->window_slot,
+			parameters->user_flags);
 	else
 		screen = 0;
 	screen->is_heap_allocated = true;
@@ -79,7 +80,8 @@ c_ui_screen *__stdcall profile_mode_screen_load_online(s_screen_parameters *para
 	c_profile_mode_screen *screen;
 	void *memory = user_interface_memory_allocate(sizeof(c_profile_mode_screen));
 	if (memory)
-		screen = ::new (memory) c_profile_mode_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+		screen = ::new (memory) c_profile_mode_screen(parameters->channel, parameters->window_slot,
+			parameters->user_flags);
 	else
 		screen = 0;
 	screen->is_heap_allocated = true;

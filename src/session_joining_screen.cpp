@@ -1,5 +1,5 @@
 // @flags /O1 /arch:SSE /Gr
-/* Screen 0xe7 shows the connection stage while the network simulation waits to start.
+/* The screen that shows the connection stage while the network simulation waits to start.
    In multiplayer, all named sound classes fade out as the screen opens and back in
    when it closes. Each fade takes one second. */
 
@@ -37,7 +37,7 @@ screen_load_proc c_session_joining_screen::get_load_proc()
 	return session_joining_screen_load;
 }
 
-/* Bit 2 clears the window's screen history so Back cannot return to the previous menu. */
+/* Clears the window's history of screens, so that Back cannot return to the previous menu. */
 // @retail 0x2521f8
 c_ui_screen *__stdcall session_joining_screen_load(s_screen_parameters *parameters)
 {

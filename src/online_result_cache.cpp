@@ -194,7 +194,8 @@ void online_result_query_finish(s_online_operation_record *task)
 	if (result >= 0 && g_online_result_cache.list.count > 0)
 	{
 		text.clear();
-		online_result_format(text.text_start(), "online:stats: XOnlineQuerySearchGetResults succeeded with %d servers: ", g_online_result_cache.list.count);
+		online_result_format(text.text_start(),
+			"online:stats: XOnlineQuerySearchGetResults succeeded with %d servers: ", g_online_result_cache.list.count);
 		for (dword i = 0; i < g_online_result_cache.list.count; i++)
 		{
 			online_result_append(text.text_start(), "|Server %d)  ", i);
@@ -231,7 +232,8 @@ bool online_result_register(s_online_cached_result *record, IN_ADDR *address)
 			}
 			XNetUnregisterKey(&record->key_id);
 			g_online_result_cache.list.key_count--;
-			online_result_format(text.text_start(), "XNetTsAddrToInAddr() failed in register_ip_and_key() with error code %s.  ", 0);
+			online_result_format(text.text_start(),
+				"XNetTsAddrToInAddr() failed in register_ip_and_key() with error code %s.  ", 0);
 			online_result_describe(&text, record);
 		}
 	}
@@ -244,7 +246,8 @@ void online_result_registration_clear(void)
 {
 	if (g_online_result_cache.list.registered_index != NONE)
 	{
-		s_online_cached_result *record = &g_online_result_cache.list.results[g_online_result_cache.list.registered_index];
+		s_online_cached_result *record =
+			&g_online_result_cache.list.results[g_online_result_cache.list.registered_index];
 		if (g_online_result_cache.list.registered_address.s_addr)
 		{
 			XNetConnect(g_online_result_cache.list.registered_address);

@@ -85,7 +85,8 @@ void __stdcall hud_message_item_announce_single(long definition_index, long play
 {
 	if (player_index != NONE)
 	{
-		s_item_message_definition *definition = (s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
+		s_item_message_definition *definition =
+			(s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 		word text[k_hud_message_text_length];
 		word plural_text[k_hud_message_text_length];
 
@@ -103,7 +104,8 @@ void __stdcall hud_message_item_announce_quantity(long player_index, long defini
 {
 	if (player_index != NONE)
 	{
-		s_item_message_definition *definition = (s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
+		s_item_message_definition *definition =
+			(s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 		word text[k_hud_message_text_length];
 		word plural_text[k_hud_message_text_length];
 
@@ -121,7 +123,8 @@ void __stdcall hud_message_expire_item_count(long player_index, long definition_
 {
 	if (player_index != NONE)
 	{
-		s_item_message_definition *definition = (s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
+		s_item_message_definition *definition =
+			(s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 		word text[k_hud_message_text_length];
 		word plural_text[k_hud_message_text_length];
 
@@ -133,12 +136,14 @@ void __stdcall hud_message_expire_item_count(long player_index, long definition_
 	}
 }
 
+// Tells a player what item was picked up, without a count.
 // @retail 0x191fab
 void __stdcall hud_message_show_item_pickup(long definition_index, long player_index)
 {
 	if (player_index != NONE)
 	{
-		s_item_message_definition *definition = (s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
+		s_item_message_definition *definition =
+			(s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 
 		hud_message_queue_string_id(player_index, definition->message);
 	}
@@ -262,12 +267,15 @@ void hud_update_action_prompt(long user_index)
 			if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
 			{
 				s_unit_definition *parent = (s_unit_definition *)hud_prompt_get_object_definition(unit->parent_index);
-				s_unit_seat_definition *seat = (s_unit_seat_definition *)parent->unit.seats.address + unit->parent_seat_index;
+				s_unit_seat_definition *seat =
+					(s_unit_seat_definition *)parent->unit.seats.address + unit->parent_seat_index;
 				dword flags = seat->flag_bits;
-				allow_weapon_switch = !((bool)((flags >> _seat_controls_weapon_bit) & 1) || (bool)((flags >> _seat_steer_bit) & 1));
+				allow_weapon_switch = !((bool)((flags >> _seat_controls_weapon_bit) & 1) ||
+					(bool)((flags >> _seat_steer_bit) & 1));
 				if ((bool)((flags >> _seat_boarding_bit) & 1))
 				{
-					if (unit_grenades_left_of_type(unit_index, unit_get_selected_grenade_type(unit_index)) > 0 && seat->grenade_marker_name)
+					if (unit_grenades_left_of_type(unit_index, unit_get_selected_grenade_type(unit_index)) > 0 &&
+						seat->grenade_marker_name)
 					{
 						s_object_marker marker;
 						if (object_find_markers(unit->parent_index, seat->grenade_marker_name, &marker, 1, false) == 1)
@@ -277,13 +285,15 @@ void hud_update_action_prompt(long user_index)
 					if (message)
 					{
 						hud_prompt_set_from_string(user_index, message,
-							(unit->parent_index & 0xffff) + k_prompt_key_board_with_grenade, g_hud_tag_settings->alternate_prompt_sound);
+							(unit->parent_index & 0xffff) + k_prompt_key_board_with_grenade,
+								g_hud_tag_settings->alternate_prompt_sound);
 						return;
 					}
 					if (seat_message)
 					{
 						hud_prompt_set_from_string(user_index, seat_message,
-							(unit->parent_index & 0xffff) + k_prompt_key_board, g_hud_tag_settings->alternate_prompt_sound);
+							(unit->parent_index & 0xffff) + k_prompt_key_board,
+								g_hud_tag_settings->alternate_prompt_sound);
 						return;
 					}
 				}
@@ -312,7 +322,8 @@ void hud_update_action_prompt(long user_index)
 							{
 								hud_prompt_set_from_string(user_index,
 									((s_item_message_definition *)hud_prompt_get_object_definition(weapon))->switch_prompt,
-									(weapon & 0xffff) + k_prompt_key_switch_weapon, g_hud_tag_settings->alternate_prompt_sound);
+									(weapon & 0xffff) + k_prompt_key_switch_weapon,
+										g_hud_tag_settings->alternate_prompt_sound);
 								return;
 							}
 						}
@@ -469,7 +480,8 @@ void hud_draw_teammate_marker(long player_index)
 	transform4x3f_apply_point((transform4x3f const *)camera, &position, &transformed);
 	if (render_project_point_to_screen(camera, NULL, (vector3f const *)&transformed, &projected, view))
 	{
-		s_bitmap_element *bitmap = bitmap_tag_get_sequence_bitmap(interface_globals_tag_at(_interface_tag_teammate_marker), 0, 0);
+		s_bitmap_element *bitmap =
+			bitmap_tag_get_sequence_bitmap(interface_globals_tag_at(_interface_tag_teammate_marker), 0, 0);
 		if (bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f))
 		{
 			s_bitmap_screen_position screen;
@@ -503,7 +515,8 @@ void hud_draw_for_current_player(void)
 		if (g_hud_visibility_flags->draw_items)
 		{
 			bool draw_markers = false;
-			if (view_type != _camera_view_other && view_type != _camera_view_scripted && PLAYER_DATUM_AT(player_index)->unit_index != NONE)
+			if (view_type != _camera_view_other && view_type != _camera_view_scripted &&
+				PLAYER_DATUM_AT(player_index)->unit_index != NONE)
 				draw_markers = true;
 			hud_update_action_prompt(local_player_index);
 			if (draw_markers)
@@ -538,7 +551,8 @@ void hud_draw_teammate_markers(long local_player_index)
 			if (g_current_game->game_type == _game_state_campaign)
 				is_opponent = other->team_byte != player->team_byte;
 			else
-				is_opponent = game_engine_is_opposing_team((signed char)other->team_byte, (signed char)player->team_byte);
+				is_opponent = game_engine_is_opposing_team((signed char)other->team_byte,
+					(signed char)player->team_byte);
 			if (iterator.datum_index != player_index && !is_opponent && other->unit_index != NONE)
 				hud_draw_teammate_marker(iterator.datum_index);
 		}

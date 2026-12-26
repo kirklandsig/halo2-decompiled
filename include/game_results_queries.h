@@ -41,14 +41,45 @@ enum e_game_statistic
 	_game_statistic_territories_lost = 44
 };
 
-/* Two groups of medals, of which the match report shows only the highest one that the player has. */
-enum
+/* The medals of a match. The report has texts for the first 24, but nothing gives 10 and 23. */
+enum e_game_medal
 {
-	k_first_rapid_kill_medal = 0,
-	k_last_rapid_kill_medal = 5,
-	k_first_kill_streak_medal = 13,
-	k_last_kill_streak_medal = 17,
-	k_game_medal_count = 32
+	/* two to seven kills in quick succession */
+	_medal_chain_2 = 0,
+	_medal_chain_3,
+	_medal_chain_4,
+	_medal_chain_5,
+	_medal_chain_6,
+	_medal_chain_7,
+
+	/* the way of a kill */
+	_medal_damage_pair,                    /* one of two types of damage */
+	_medal_collision,
+	_medal_melee,
+	_medal_stealth,
+	_medal_boarding = 11,                  /* for boarding a vehicle, without a kill */
+	_medal_stuck,
+
+	/* so many kills without a death */
+	_medal_streak_5,
+	_medal_streak_10,
+	_medal_streak_15,
+	_medal_streak_20,
+	_medal_streak_25,
+
+	_medal_ctf_flag_grab,
+	_medal_ctf_flag_carrier_kill,
+	_medal_ctf_flag_returned,
+	_medal_assault_bomb_planted,
+	_medal_assault_bomb_carrier_kill,
+
+	k_game_medal_count = 32,
+
+	/* Two groups of which the match report shows only the highest medal that the player has. */
+	k_first_rapid_kill_medal = _medal_chain_2,
+	k_last_rapid_kill_medal = _medal_chain_7,
+	k_first_kill_streak_medal = _medal_streak_5,
+	k_last_kill_streak_medal = _medal_streak_25
 };
 
 long __fastcall game_results_get_player_medal_count(long player, long medal);

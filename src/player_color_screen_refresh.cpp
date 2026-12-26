@@ -15,6 +15,8 @@
 #include "settings_and_options_screens.h"
 #include "record_pool.h"
 
+enum { k_last_player_color = 17 };
+
 /* A screen that edits the profile settings. It keeps a copy of them to restore. */
 class c_profile_setting_screen : public c_screen_with_menu
 {
@@ -26,7 +28,8 @@ public:
 
 	bool changed;
 	byte unknown615[3];
-	dword settings[0x78];
+	/* a s_player_profile_settings */
+	dword settings[sizeof(s_player_profile_settings) / sizeof(dword)];
 };
 
 /* The player color screen. index says which of the four colors it edits. */
@@ -45,7 +48,7 @@ public:
 };
 
 // Puts the focused color into the edited profile, unless the screen is closing, and shows the profile's
-// colors on the two player models. A value outside -1 to 17 leaves the color as it was.
+// colors on the two player models. A value that is no color leaves it as it was.
 // @retail 0x2cb350
 void c_player_color_screen::update_tree()
 {
@@ -54,15 +57,15 @@ void c_player_color_screen::update_tree()
 		short color = (short)list.get_focused_datum();
 		long index = this->index;
 		long previous_color = (char)g_window_manager.profile_edit.settings.colors[index];
-		long valid_color = color < -1 ? -1 : (color > 17 ? 17 : color);
+		long valid_color = color < -1 ? -1 : (color > k_last_player_color ? k_last_player_color : color);
 		if (valid_color == color)
 			previous_color = color;
 		g_window_manager.profile_edit.settings.colors[index] = (byte)previous_color;
 	}
-	c_ui_model_view *model = (c_ui_model_view *)find_child(7, 0, false);
+	c_ui_model_view *model = (c_ui_model_view *)find_child(_ui_widget_model, 0, false);
 	if (model)
 		model_widget_show_player(model, (dword const *)g_window_manager.profile_edit.settings.colors, 0);
-	model = (c_ui_model_view *)find_child(7, 1, false);
+	model = (c_ui_model_view *)find_child(_ui_widget_model, 1, false);
 	if (model)
 		model_widget_show_player(model, (dword const *)g_window_manager.profile_edit.settings.colors, 1);
 	c_ui_widget::update_tree();

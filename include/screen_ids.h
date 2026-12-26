@@ -85,7 +85,7 @@ enum e_screen_id
 	_screen_button_layout_choice_of_one_user = 0xea,
 	_screen_thumbstick_settings_of_one_user = 0xeb,
 	_screen_clan_rights = 0xec,
-	_screen_playlists_in_channel_3 = 0xed,
+	_screen_playlists_as_submenu = 0xed,
 	_screen_progress = 0xee,
 	_screen_subtitle_setting = 0xf2
 };

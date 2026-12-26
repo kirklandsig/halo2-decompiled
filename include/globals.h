@@ -1040,12 +1040,26 @@ struct s_weapon_rule;
 struct s_fog_entry;
 struct s_planar_fog_entry;
 
+/* A place where players start. */
+struct s_scenario_starting_location
+{
+	point3f position;
+	real yaw;
+	byte unknown10[0x2c - 0x10];
+	/* The model that a player of the campaign has, or NONE. That of the first location also tells which of a player's two
+	   loadouts carries over between levels. */
+	short representation_index;
+	byte unknown2e[0x34 - 0x2e];
+};
+CHECK_SIZE(s_scenario_starting_location, 0x34);
+CHECK_OFFSET(s_scenario_starting_location, representation_index, 0x2c);
+
 struct s_loaded_scenario
 {
 	byte unknown00[8];
 	long sky_count;
 	s_tag_reference *skies;
-	short type;
+	short type;                            /* an e_map_type (map_types.h) */
 	byte flags;
 	byte unknown13[0x1c - 0x13];
 	real north_angle;
@@ -1065,7 +1079,9 @@ struct s_loaded_scenario
 	s_placed_light_kind *light_palette;
 	long starting_profile_count;
 	byte *starting_profiles;
-	byte unknown100[0x10c - 0x100];
+	long starting_location_count;
+	s_scenario_starting_location *starting_locations;
+	byte unknown108[0x10c - 0x108];
 	union
 	{
 		s_scenario_trigger_volume *trigger_volume_entries;
@@ -1107,7 +1123,8 @@ struct s_loaded_scenario
 	s_cutscene_title_definition *cutscene_titles;
 	byte unknown1f8[0x204 - 0x1f8];
 	long title_strings_index;
-	byte unknown208[0x210 - 0x208];
+	byte unknown208[0x20c - 0x208];
+	long hud_messages_tag_index;  /* the texts and timed messages of the map, or NONE */
 	long structure_count;
 	union { s_structure_bsp_reference *structure_references; byte *structures; };
 	byte unknown218[0x230 - 0x218];
@@ -1132,7 +1149,8 @@ struct s_loaded_scenario
 	byte unknown380[0x3b0 - 0x380];
 	long ai_dialogue_globals_count;
 	s_tag_reference *dialogue_tag_references;
-	byte unknown3b8[0x3c0 - 0x3b8];
+	byte unknown3b8[0x3bc - 0x3b8];
+	long objectives_string_list_index;  /* the texts of the mission's objectives, or NONE */
 	long interpolator_count;  /* of the values that change over time (scenario_value_interpolation.h) */
 	byte unknown3c4[0x3d0 - 0x3c4];
 	long filter_count;
@@ -1160,6 +1178,8 @@ CHECK_OFFSET(s_loaded_scenario, weapon_palette, 0x9c);
 CHECK_OFFSET(s_loaded_scenario, light_placement_count, 0xe8);
 CHECK_OFFSET(s_loaded_scenario, starting_profile_count, 0xf8);
 CHECK_OFFSET(s_loaded_scenario, starting_profiles, 0xfc);
+CHECK_OFFSET(s_loaded_scenario, starting_locations, 0x104);
+CHECK_OFFSET(s_loaded_scenario, objectives_string_list_index, 0x3bc);
 CHECK_OFFSET(s_loaded_scenario, trigger_volume_entries, 0x10c);
 CHECK_OFFSET(s_loaded_scenario, trigger_volumes, 0x10c);
 CHECK_OFFSET(s_loaded_scenario, marker_count, 0x118);
@@ -1195,6 +1215,7 @@ CHECK_OFFSET(s_loaded_scenario, global_count, 0x1c0);
 CHECK_OFFSET(s_loaded_scenario, global_data, 0x1c4);
 CHECK_OFFSET(s_loaded_scenario, globals, 0x1c4);
 CHECK_OFFSET(s_loaded_scenario, cutscene_flags, 0x1e4);
+CHECK_OFFSET(s_loaded_scenario, hud_messages_tag_index, 0x20c);
 CHECK_OFFSET(s_loaded_scenario, cutscene_titles, 0x1f4);
 CHECK_OFFSET(s_loaded_scenario, title_strings_index, 0x204);
 CHECK_OFFSET(s_loaded_scenario, structure_count, 0x210);
@@ -1327,17 +1348,27 @@ struct s_range
 
 extern s_range g_render_clip_distances;
 
-/* where the camera of a local user is, with the location of that point in the map */
+/* Where the camera of a local user is and what it shows: an s_view_setup (camera_observer_motion.h) and what follows it. */
 struct s_camera_observer_view
 {
 	point3f position;
-	byte location[0x48 - 0xc];
+	byte location[8];  /* an s_location (object_queries.h) */
+	vector3f velocity;
+	vector3f forward;
+	vector3f up;
+	real field_of_view;
+	real aspect;
+	real screen_shift_x;
+	real screen_shift_y;
 	/* how far the shift of the view on the screen moves the point one unit ahead of the camera */
 	real deviation;
-	byte unknown4c[4];
+	real vertical_field_of_view;
 	real field_of_view_ratio;
 	byte unknown54[0xa0 - 0x54];
 };
+CHECK_SIZE(s_camera_observer_view, 0xa0);
+CHECK_OFFSET(s_camera_observer_view, forward, 0x20);
+CHECK_OFFSET(s_camera_observer_view, deviation, 0x48);
 
 /* the camera of a local user; s_camera_observer_motion (camera_observer_motion.cpp) shows more of it */
 struct s_camera_observer_state_view

@@ -46,7 +46,8 @@ void online_match_search_get_results(long task_index, s_online_match_session_inf
 				if (results[i]->dwNumAttributes == k_online_match_property_count)
 				{
 					__int64 properties[k_online_match_property_count];
-					if (SUCCEEDED(XOnlineMatchSearchParse(results[i], results[i]->dwNumAttributes, g_online_match_attribute_spec_table, properties)))
+					if (SUCCEEDED(XOnlineMatchSearchParse(results[i], results[i]->dwNumAttributes,
+						g_online_match_attribute_spec_table, properties)))
 					{
 						online_match_properties_from_attributes(&found_session->output.received_properties, properties);
 						written++;
@@ -113,7 +114,9 @@ long online_match_session_create(const s_online_match_session_info *session)
 			s_online_session_attribute attributes[k_online_match_attribute_count];
 			long attribute_count = online_match_session_build_attributes(k_online_match_attribute_count, attributes,
 				&session->output.properties);
-			if (SUCCEEDED(XOnlineMatchSessionCreate(session->output.public_filled_count, session->output.public_open_count, session->output.private_filled_count, session->output.private_open_count,
+			if (SUCCEEDED(XOnlineMatchSessionCreate(session->output.public_filled_count,
+				session->output.public_open_count, session->output.private_filled_count,
+				session->output.private_open_count,
 				attribute_count, (PXONLINE_ATTRIBUTE)attributes, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
 				/* Written this way to match the original's code. */
@@ -184,7 +187,9 @@ long online_match_session_update(const s_online_match_session_info *session)
 			s_online_session_attribute attributes[k_online_match_attribute_count];
 			long attribute_count = online_match_session_build_attributes(k_online_match_attribute_count, attributes,
 				&session->output.properties);
-			if (SUCCEEDED(XOnlineMatchSessionUpdate(session->session_id, session->output.public_filled_count, session->output.public_open_count, session->output.private_filled_count, session->output.private_open_count,
+			if (SUCCEEDED(XOnlineMatchSessionUpdate(session->session_id, session->output.public_filled_count,
+				session->output.public_open_count, session->output.private_filled_count,
+				session->output.private_open_count,
 				attribute_count, (PXONLINE_ATTRIBUTE)attributes, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
 				/* Written this way to match the original's code. */

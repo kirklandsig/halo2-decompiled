@@ -647,7 +647,7 @@ void online_check_development_address(void)
 {
 	bool development = false;
 
-	for (dword i = 0; i < sizeof(g_online_development_address_table) / sizeof(g_online_development_address_table[0]); i++)
+	for (dword i = 0; i < NUMBEROF(g_online_development_address_table); i++)
 	{
 		if (!memcmp(g_transport_and_bandwidth_globals.hardware_address, &g_online_development_address_table[i],
 			sizeof(s_online_address)))

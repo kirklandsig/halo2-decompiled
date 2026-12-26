@@ -53,7 +53,8 @@ CHECK_SIZE(s_hud_message_globals, 0x138);
 // @retail 0x1df3e0
 void hud_message_show_once(long message_index)
 {
-	if (message_index >= 0 && message_index < k_campaign_modifier_message_count && !g_campaign_modifiers_active[message_index])
+	if (message_index >= 0 && message_index < k_campaign_modifier_message_count &&
+		!g_campaign_modifiers_active[message_index])
 	{
 		long sound_index;
 

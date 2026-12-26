@@ -52,7 +52,8 @@ void ui_definition_get_subtitle_text(long subtitle_type, word *buffer)
 		{ 22, 0x40006e3 }
 	};
 
-	if (subtitle_type >= 0 && subtitle_type < k_ui_subtitle_count && ui_definition && ui_definition->subtitle_string_list_index != NONE)
+	if (subtitle_type >= 0 && subtitle_type < k_ui_subtitle_count && ui_definition &&
+		ui_definition->subtitle_string_list_index != NONE)
 	{
 		localized_text_copy(ui_definition->subtitle_string_list_index, strings[subtitle_type].string_handle, buffer);
 	}

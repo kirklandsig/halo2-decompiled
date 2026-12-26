@@ -18,10 +18,8 @@
 #include "record_pool.h"
 #include "color_conversion.h"
 
-c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index, s_widget_grid_block *definition);
-
-/* tests of the bitmap and emblem widgets (settings_and_options_screens.cpp) */
-struct s_picture_widget_view;
+c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index,
+	s_widget_grid_block *definition);
 
 #if !GAME_BUILD // in the PC version, a field of the window manager (globals.h)
 extern dword g_window_manager_time_ms;
@@ -55,7 +53,7 @@ c_ui_image::c_ui_image(s_bitmap_block *definition) :
 	memset(&scroll_offset_x, 0, 2 * sizeof(real));
 	scroll_offset_x = 0.0f;
 	fill_fraction = 0.0f;
-	sequence = 0;
+	frame_index = 0;
 	bitmap = 0;
 	scroll_offset_y = 0.0f;
 	s_bitmap_element *shown = 0;
@@ -71,17 +69,17 @@ c_ui_image::c_ui_image(s_bitmap_block *definition) :
 		group = loaded_group;
 		if (have_group)
 		{
-			shown = &loaded_group->bitmaps[sequence];
+			shown = &loaded_group->bitmaps[frame_index];
 		}
 	}
 	memset(&bounds, 0, sizeof(bounds));
 	struct { short bottom; } edge;
 	struct scale_test
 	{
-		static __forceinline bool enabled(s_picture_widget_view *widget)
+		static __forceinline bool enabled(c_ui_image *widget)
 		{ return (byte)bitmap_widget_is_progress_bar(widget) != 0; }
 	};
-	if (scale_test::enabled((s_picture_widget_view *)this))
+	if (scale_test::enabled(this))
 	{
 		bounds.right = this->definition->x;
 		bounds.left = this->definition->x;
@@ -101,12 +99,13 @@ c_ui_image::c_ui_image(s_bitmap_block *definition) :
 set_bottom:
 	bounds.bottom = edge.bottom;
 bounds_done:
-	sequence = 0;
+	frame_index = 0;
 	this->bounds = bounds;
 	struct { s_bitmap_tag *value; } checked_group = { group };
-	if (checked_group.value && this->definition->sequence >= 0 && this->definition->sequence < checked_group.value->bitmap_count)
+	if (checked_group.value && this->definition->frame_index >= 0 &&
+		this->definition->frame_index < checked_group.value->bitmap_count)
 	{
-		sequence = this->definition->sequence;
+		frame_index = this->definition->frame_index;
 	}
 	layer = definition->layer;
 }
@@ -165,11 +164,11 @@ void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds)
 
 		if (child->type == _ui_widget_image)
 		{
-			hidden = bitmap_widget_is_outside_bounds((s_picture_widget_view *)child);
+			hidden = bitmap_widget_is_outside_bounds((c_ui_image *)child);
 		}
 		else if (child->type == _ui_widget_emblem)
 		{
-			hidden = emblem_widget_is_outside_bounds((s_picture_widget_view *)child);
+			hidden = emblem_widget_is_outside_bounds((c_emblem_widget *)child);
 		}
 		else
 		{
@@ -254,7 +253,8 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 		s_widget_group_definition *definition = (s_widget_group_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 		long team_index = widget_item_get_team(item);
 		word *text_address = (word *)widget_item_record_text_pointer(item);
-		s_player_appearance const *appearance = TEST_FIELD_BIT(item->has_appearance) ? (s_player_appearance const *)item->appearance : NULL;
+		s_player_appearance const *appearance = TEST_FIELD_BIT(item->has_appearance) ?
+			(s_player_appearance const *)item->appearance : NULL;
 		long text_id = widget_item_get_text_id(item);
 		word *text = TEST_FIELD_BIT(item->has_inline_text) ? (word *)item->inline_text : NULL;
 		byte shows_placeholder = widget_item_shows_placeholder(item);
@@ -290,7 +290,8 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 			case _ui_widget_emblem:
 				if (appearance)
 				{
-					emblem_widget_set_appearance((s_picture_widget_view *)widget, (short)team_index, (short)range_index, appearance);
+					emblem_widget_set_appearance((c_emblem_widget *)widget, (short)team_index, (short)range_index,
+						appearance);
 				}
 				else
 				{
@@ -314,7 +315,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 							}
 							widget->color = colors[0];
 							widget->is_visible = true;
-							bitmap_widget_set_frame((s_picture_widget_view *)widget, (short)frame);
+							bitmap_widget_set_frame((c_ui_image *)widget, (short)frame);
 						}
 						else
 						{
@@ -324,7 +325,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 					case _widget_role_range_icon:
 						if ((short)range_index != NONE)
 						{
-							bitmap_widget_set_frame((s_picture_widget_view *)widget, (short)range_index);
+							bitmap_widget_set_frame((c_ui_image *)widget, (short)range_index);
 							widget->is_visible = true;
 						}
 						else
@@ -464,7 +465,8 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 				short height;
 
 				child->get_bounds(&child_bounds);
-				height = (short)(child_bounds.bottom - child_bounds.top >= 0 ? child_bounds.bottom - child_bounds.top : child_bounds.top - child_bounds.bottom);
+				height = (short)(child_bounds.bottom - child_bounds.top >= 0 ? child_bounds.bottom - child_bounds.top :
+					child_bounds.top - child_bounds.bottom);
 				child_bounds.top += height;
 				child_bounds.bottom += height;
 				child->definition_index = (short)i;
@@ -497,7 +499,8 @@ void c_widget_group::place(s_widget_point *origin)
 {
 	if (definition->tag_index != NONE)
 	{
-		s_widget_group_definition *group = (s_widget_group_definition *)g_tag_instances[definition->tag_index & 0xffff].bytes;
+		s_widget_group_definition *group =
+			(s_widget_group_definition *)g_tag_instances[definition->tag_index & 0xffff].bytes;
 		long columns;
 		long rows;
 
@@ -550,7 +553,8 @@ void c_widget_group::place(s_widget_point *origin)
 
 // Creates the group for one cell of a grid, adds it to the parent and builds its widgets.
 // @retail 0x2baf5d
-c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index, s_widget_grid_block *definition)
+c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index,
+	s_widget_grid_block *definition)
 {
 	c_widget_group *widget = new c_widget_group(index, definition);
 

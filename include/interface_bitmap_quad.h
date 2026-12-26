@@ -3,7 +3,8 @@
 #ifndef INTERFACE_BITMAP_QUAD_H
 #define INTERFACE_BITMAP_QUAD_H
 
-struct s_widget_quad;
+#include "real_math_types.h"
+
 struct s_float_rect;
 
 /* The corners of a quad, clockwise. */
@@ -14,6 +15,12 @@ enum e_quad_corner
 	_quad_bottom_right,
 	_quad_bottom_left,
 	k_quad_corner_count
+};
+
+struct s_widget_quad
+{
+	/* e_quad_corner gives the index */
+	point2f corners[k_quad_corner_count];
 };
 
 /* A linear bitmap (k_bitmap_linear_flag) takes its texture coordinates in pixels. */

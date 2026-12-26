@@ -36,13 +36,15 @@ public:
 	c_list_item_handler selection_callback;
 };
 
-/* Each cached row holds the profile's file index, its settings and space for the display name. */
+/* A saved profile as a list keeps it while an item shows it: the profile's file index, a copy of its settings and the
+   name as it is displayed. */
+enum { k_profile_display_name_length = 50 };
 struct s_profile_list_entry
 {
 	s_profile_list_entry();
 	long profile_index;
 	s_player_profile_settings settings;
-	byte unknown1e4[0x248 - 0x1e4];
+	word display_name[k_profile_display_name_length];
 };
 
 /* The profiles that the two lists show at a time. */
@@ -85,14 +87,14 @@ public:
 /* The screen builds its copy of s_profile_list_entry inline to match the original's code. */
 struct s_profile_list_entry_inline
 {
-    __forceinline s_profile_list_entry_inline()
-    {
-        profile_index = NONE;
-        memset(&settings, 0, sizeof(settings));
-    }
-    long profile_index;
-    s_player_profile_settings settings;
-    byte unknown1e4[0x248 - 0x1e4];
+	__forceinline s_profile_list_entry_inline()
+	{
+		profile_index = NONE;
+		memset(&settings, 0, sizeof(settings));
+	}
+	long profile_index;
+	s_player_profile_settings settings;
+	word display_name[k_profile_display_name_length];
 };
 
 /* The screen keeps the last focused profile for times when no saved profile has focus.
@@ -100,15 +102,15 @@ struct s_profile_list_entry_inline
 class c_profile_select_screen : public c_screen_with_menu
 {
 public:
-    c_profile_select_screen(long channel, long window_slot, word user_flags);
-    virtual void update_tree();
-    virtual void restore_focus(s_screen_focus *focus);
-    virtual screen_load_proc get_load_proc();
-    s_profile_list_cached_entry *profile_select_get_current_entry();
-    bool profile_select_is_new_entry();
-    c_profile_select_list profile_choices;
-    s_profile_list_entry_inline selected;
-    bool is_new_entry_focused;
+	c_profile_select_screen(long channel, long window_slot, word user_flags);
+	virtual void update_tree();
+	virtual void restore_focus(s_screen_focus *focus);
+	virtual screen_load_proc get_load_proc();
+	s_profile_list_cached_entry *profile_select_get_current_entry();
+	bool profile_select_is_new_entry();
+	c_profile_select_list profile_choices;
+	s_profile_list_entry_inline selected;
+	bool is_new_entry_focused;
 };
 
 class c_profile_mode_screen : public c_screen_with_menu

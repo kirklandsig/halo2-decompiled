@@ -189,7 +189,8 @@ screen_load_proc c_voice_message_record_screen::get_load_proc()
 // @retail 0x2c9012
 c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *parameters)
 {
-	c_voice_message_record_screen *screen = new c_voice_message_record_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_voice_message_record_screen *screen = new c_voice_message_record_screen(parameters->channel,
+		parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -358,7 +359,7 @@ void c_voice_message_record_screen::update_progress()
 			elapsed = stop_time - start_time;
 			break;
 		}
-		fraction = (real)elapsed / 15000.0f;
+		fraction = (real)elapsed / (real)k_longest_voice_message_milliseconds;
 		if (fraction < 0.0f)
 		{
 			fraction = 0.0f;
@@ -371,7 +372,7 @@ void c_voice_message_record_screen::update_progress()
 	}
 }
 
-// For button presses (type 5), B (1) and Back (13) discard the recording and close the screen.
+// B and Back discard the recording and close the screen.
 // @retail 0x2c9501
 bool c_voice_message_record_screen::handle_event(s_widget_event *event)
 {
@@ -408,7 +409,8 @@ bool c_voice_message_record_screen::record(s_controller_reference *controller)
 		{
 			*duration = 0;
 		}
-		voice_record_voice_mail(controller->controller_index, k_longest_voice_message_milliseconds, buffer_size, buffer, size, duration);
+		voice_record_voice_mail(controller->controller_index, k_longest_voice_message_milliseconds, buffer_size, buffer,
+			size, duration);
 		state = _voice_record_state_recording;
 		start_time = user_interface_time();
 		stop_time = 0;
@@ -456,7 +458,8 @@ bool c_voice_message_record_screen::play(s_controller_reference *controller)
 
 	if (state == _voice_record_state_recorded)
 	{
-		voice_play_voice_mail((*controller_reference)->controller_index, (const long *)buffer, size ? *size : buffer_size);
+		voice_play_voice_mail((*controller_reference)->controller_index, (const long *)buffer, size ? *size :
+			buffer_size);
 		state = _voice_record_state_playing;
 		start_time = user_interface_time();
 		stop_time = 0;

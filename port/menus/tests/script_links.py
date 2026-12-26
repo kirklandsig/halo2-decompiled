@@ -198,7 +198,7 @@ def the_lead_is_handed_on_by_the_games_rules():
                      r"session_lobby_leader_ask_to_leave\(controller, players == 2\);",
                      source_function(screens, "session_lobby_back_pressed")), "a leader's B opens another screen"
     leave = source_function(screens, "session_lobby_leader_ask_to_leave")
-    assert 0 <= leave.find("dialog_choice_show(") < leave.find("window_manager_open_channel_3_screen("), \
+    assert 0 <= leave.find("dialog_choice_show(") < leave.find("window_manager_open_submenu_screen("), \
         "two players in the session do not get the leave choice"
     leaves = source_function("mp_pause_game.cpp", "mp_pause_game_quit_confirmed")
     assert "(alone || player_slots_count_online_accounts() == 1)" in leaves and 0 <= leaves.find(
@@ -519,7 +519,7 @@ def a_lobby_back_from_a_game_takes_a_guest_or_a_new_type():
     paths = scripts_by_name()
     source = read_file(os.path.join(ROOT, "src", "network_session_screens.cpp"))
     m = re.search(r"\nvoid c_session_lobby_screen::handle_lobby_choice\(.*?\n\{(.*?)\n\}", source, re.S)
-    assert m and re.search(r"signed_in\) && network_session_manager_is_leader\(\)\)",
+    assert m and re.search(r"signed_in\) &&\s+network_session_manager_is_leader\(\)\)",
                            m.group(1)), "the lobby's entries are not the leader's"
     source = source_in_numbers("src/mp_pause_game.cpp")
     m = re.search(r"\nc_mp_pause_game_list::c_mp_pause_game_list\(.*?\n\{(.*?)\n\}", source, re.S)

@@ -36,8 +36,6 @@
 #include "network_session_host_choice.h"
 #include "party_and_match_sessions.h"
 
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
-
 /* The listener of a session decides who can join and receives departure notices. */
 class c_network_session_listener
 {

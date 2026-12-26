@@ -114,7 +114,7 @@ short player_slot_count_signed_in_non_guests(void)
 	return count;
 }
 
-/* Returns the first signed-in slot or NONE. Only mode 1 skips guests. */
+/* Returns the first signed-in slot (e_signed_in_player) or NONE. */
 // @retail 0x18fa4d
 long player_slot_find_signed_in(long mode)
 {
@@ -124,7 +124,7 @@ long player_slot_find_signed_in(long mode)
 	do
 	{
 		bool guest = false;
-		if (mode == 1)
+		if (mode == _signed_in_player_not_guest)
 		{
 			guest = player_slot_is_guest(index);
 		}

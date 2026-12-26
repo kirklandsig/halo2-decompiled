@@ -54,7 +54,7 @@ public:
 	/* the original shares the code of c_legalese_acceptance_list here */
 	virtual void *get_item_data() { return items; }
 	/* the original shares the code of c_profile_select_list here */
-	virtual long get_item_count() { return 6; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);

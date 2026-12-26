@@ -106,7 +106,7 @@ enum
 	_text_medal_chain_5 = 0xf000744,
 	_text_medal_chain_6 = 0xf000745,
 	_text_medal_chain_7 = 0xf000746,
-	/* the way of a kill (the _medal_ numbers in game_engine_shared_rules.cpp): one of two types of damage, a
+	/* the way of a kill (e_game_medal): one of two types of damage, a
 	   collision, a blow, a blow by stealth, one that nothing gives, boarding a vehicle, a charge that sticks */
 	_text_medal_damage_pair = 0xb000747,
 	_text_medal_collision = 0xe000748,
@@ -201,7 +201,7 @@ public:
 	/* the original shares the code of c_legalese_acceptance_list here (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	/* the original shares the code of c_matchmaking_list here (user_interface_list_methods.cpp) */
-	virtual long get_item_count() { return k_postgame_row_limit; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 	virtual bool focus_is_on_item(c_ui_widget *item);
 	/* writes the row's statistics into the texts of the item */
@@ -896,7 +896,7 @@ void postgame_update_voice_icon(c_postgame_statistics_list *list, long row, c_ui
 			{
 				index = 2;
 			}
-			bitmap_widget_set_frame((s_picture_widget_view *)bitmap, index);
+			bitmap_widget_set_frame((c_ui_image *)bitmap, index);
 			bitmap->is_visible = true;
 		}
 		else
@@ -1026,7 +1026,7 @@ void c_postgame_statistics_list::handle_item(s_controller_reference **controller
 		s_target_player_selection request;
 		s_screen_parameters message;
 
-		message.field_c = 0;
+		message.unused0c = 0;
 		memset(&request, 0, sizeof(request));
 		request.type = _target_player_user;
 		request.id = g_postgame_players[index].id;
@@ -1035,7 +1035,7 @@ void c_postgame_statistics_list::handle_item(s_controller_reference **controller
 		window_manager_set_target_player(&request, _target_player_clan_forget);
 		if (request.id.b | request.id.a)
 		{
-			screen_parameters_initialize(&message, 0, 0, 1 << (*controller)->controller_index, _window_channel_3,
+			screen_parameters_initialize(&message, 0, 0, 1 << (*controller)->controller_index, _window_channel_submenu,
 				k_window_channel_shared_window, (long)y_menu_select_postgame_player);
 			message.load(&message);
 		}
@@ -1770,7 +1770,7 @@ bool c_postgame_statistics_screen::handle_back(s_widget_event *event)
 		}
 		else
 		{
-			dialog_choice_show(_window_channel_3, _dialog_leave_match_results, k_window_channel_shared_window,
+			dialog_choice_show(_window_channel_submenu, _dialog_leave_match_results, k_window_channel_shared_window,
 				1 << event->controller_index, postgame_on_leave_confirmed, 0, 0);
 		}
 		result = true;

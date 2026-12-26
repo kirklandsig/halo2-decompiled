@@ -75,7 +75,8 @@ enum
 // @retail 0x2b8045
 c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long type, bool to_gamertag)
 {
-	c_xbox_live_message_send_screen *screen = new c_xbox_live_message_send_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_xbox_live_message_send_screen *screen = new c_xbox_live_message_send_screen(parameters->channel,
+		parameters->window_slot, parameters->user_flags);
 
 	if (screen)
 	{
@@ -132,7 +133,8 @@ screen_load_proc c_xbox_live_message_send_screen::get_load_proc()
 	switch (list.type)
 	{
 	case _message_send_friend_request:
-		return list.to_gamertag ? xbox_live_message_send_screen_load_friend_request_to_gamertag : xbox_live_message_send_screen_load_friend_request;
+		return list.to_gamertag ? xbox_live_message_send_screen_load_friend_request_to_gamertag :
+			xbox_live_message_send_screen_load_friend_request;
 	case _message_send_clan_invite:
 		if (list.to_gamertag)
 		{
@@ -304,7 +306,8 @@ c_xbox_live_message_send_list::~c_xbox_live_message_send_list()
 // @retail 0x2b7cd8
 void c_xbox_live_message_send_list::initialize()
 {
-	s_online_message_block *memory = (s_online_message_block *)user_interface_memory_allocate(sizeof(s_online_message_block));
+	s_online_message_block *memory =
+		(s_online_message_block *)user_interface_memory_allocate(sizeof(s_online_message_block));
 	s_online_message_block *allocated_block;
 
 	if (memory)
@@ -377,7 +380,8 @@ void c_xbox_live_message_send_list::open_text_editor(s_controller_reference **co
 	{
 		set_default_text();
 	}
-	virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_message_text, text, k_online_message_text_length);
+	virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_message_text, text,
+		k_online_message_text_length);
 }
 
 /* Drops the last recording and opens the voice recording screen, if the controller's user can talk. */
@@ -389,8 +393,9 @@ void xbox_live_message_send_record_voice(s_controller_reference **controller)
 		s_screen_parameters parameters;
 		s_voice_record_screen_view *screen;
 
-		parameters.field_c = 0;
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_dialog, k_window_channel_shared_window, (long)voice_message_record_screen_load);
+		parameters.unused0c = 0;
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+			_window_channel_dialog, k_window_channel_shared_window, (long)voice_message_record_screen_load);
 		screen = (s_voice_record_screen_view *)parameters.load(&parameters);
 		g_voice_message_size = 0;
 		g_voice_message_length = 0;
@@ -454,7 +459,8 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 
 	/* the message itself */
 	voice = false;
-	if (g_voice_message_size > 0 && g_voice_message_length > 0 && voice_data_is_wave((const long *)g_voice_message_data, g_voice_message_size))
+	if (g_voice_message_size > 0 && g_voice_message_length > 0 &&
+		voice_data_is_wave((const long *)g_voice_message_data, g_voice_message_size))
 	{
 		voice = true;
 	}
@@ -470,7 +476,8 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 		online_message_block_set_text(block, (const wchar_t *)text);
 		if (voice)
 		{
-			online_message_block_set_voice(block, (long)g_voice_message_size, (long)g_voice_message_data, g_voice_message_length);
+			online_message_block_set_voice(block, (long)g_voice_message_size, (long)g_voice_message_data,
+				g_voice_message_length);
 		}
 		block->message_kind = type;
 		if (!to_gamertag)
@@ -480,7 +487,8 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 		else
 		{
 			window_manager_get_target_player(&gamertag_selection);
-			task = online_message_send_to_gamertag(block, (*controller)->controller_index, window_manager_get_target_gamertag((s_target_player_selection *)&gamertag_selection));
+			task = online_message_send_to_gamertag(block, (*controller)->controller_index,
+				window_manager_get_target_gamertag((s_target_player_selection *)&gamertag_selection));
 		}
 		block = 0;
 		task_index = task;

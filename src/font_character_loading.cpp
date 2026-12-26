@@ -152,7 +152,8 @@ PRIVATE bool font_cache_character_update(long datum_index, bool wait);
 PRIVATE void *font_cache_pixels_get(long pixels_index, bool wait);
 PRIVATE bool font_cache_character_allocate_pixels(long datum_index, bool wait);
 PRIVATE byte *font_cache_pixels_get_buffer(long pixels_index);
-PRIVATE long font_cache_read(long font_index, void *buffer, long size, dword offset, long priority, dword *bytes_read, bool volatile *done);
+PRIVATE long font_cache_read(long font_index, void *buffer, long size, dword offset, long priority, dword *bytes_read,
+	bool volatile *done);
 
 /* Starts a new frame for the pixel buffer: its clock advances, and sizes for which there was no room in the
    last frame may be asked for again. */
@@ -167,7 +168,7 @@ static inline void font_pixels_memory_new_frame(s_page_cache_allocator *physical
 		physical->time++;
 	}
 
-	for (short i = 0; i < (long)(sizeof(physical->limits) / sizeof(physical->limits[0])); i++)
+	for (short i = 0; i < (long)NUMBEROF(physical->limits); i++)
 	{
 		physical->limits[i] = 0x7fffffff;
 	}
@@ -303,7 +304,8 @@ bool font_cache_character_copy_pixels(long datum_index, void *destination)
 	{
 		s_font_character *character = font_character_at_index(datum_index);
 
-		font_character_decode_pixels(character->header.pixels_size, font_cache_pixels_get_buffer(character->pixels_index), destination);
+		font_character_decode_pixels(character->header.pixels_size,
+			font_cache_pixels_get_buffer(character->pixels_index), destination);
 	}
 
 	return result;
@@ -315,9 +317,13 @@ PRIVATE bool __stdcall font_cache_compare(const void *key_a, const void *key_b);
 // @retail 0x1409d0
 void font_cache_initialize(void)
 {
-	g_font_glyph_records = data_new_inlined("character data", k_maximum_cached_characters, sizeof(s_font_character), 0, g_memory_virtual_allocator);
-	g_font_cache_predictions = data_new_inlined("predicted data", k_maximum_predicted_characters, sizeof(s_font_prediction), 0, g_memory_virtual_allocator);
-	g_font_glyph_lookup_table = fixed_hash_table_allocate("font character hash table", sizeof(long), k_character_hash_bucket_count, font_cache_hash, font_cache_compare, k_maximum_cached_characters, g_memory_virtual_allocator);
+	g_font_glyph_records = data_new_inlined("character data", k_maximum_cached_characters, sizeof(s_font_character), 0,
+		g_memory_virtual_allocator);
+	g_font_cache_predictions = data_new_inlined("predicted data", k_maximum_predicted_characters,
+		sizeof(s_font_prediction), 0, g_memory_virtual_allocator);
+	g_font_glyph_lookup_table = fixed_hash_table_allocate("font character hash table", sizeof(long),
+		k_character_hash_bucket_count, font_cache_hash, font_cache_compare, k_maximum_cached_characters,
+		g_memory_virtual_allocator);
 
 	data_make_valid_inlined(g_font_glyph_records);
 	data_make_valid_inlined(g_font_cache_predictions);
@@ -472,7 +478,8 @@ PRIVATE bool font_cache_character_in_use(long datum_index)
 PRIVATE void font_cache_character_read_header_offset(s_font_character *character, bool wait)
 {
 	character->task = font_cache_read(character->key.font_index, &character->header_offset, sizeof(long),
-		character->key.character * sizeof(long) + k_font_file_characters_offset, wait ? k_font_waited_read_priority : k_font_read_priority, 0, &character->header_offset_ready);
+		character->key.character * sizeof(long) + k_font_file_characters_offset, wait ? k_font_waited_read_priority :
+			k_font_read_priority, 0, &character->header_offset_ready);
 	character->state = _font_character_state_reading_header_offset;
 }
 
@@ -485,9 +492,12 @@ PRIVATE void font_character_header_verify(s_font_character_header *header)
 		header->height < 0 || header->height > k_maximum_character_dimension ||
 		header->pixels_size <= 0 || header->pixels_size > k_maximum_character_pixels_size)
 	{
-		header->width = header->width < 0 ? 0 : header->width > k_maximum_character_dimension ? k_maximum_character_dimension : header->width;
-		header->height = header->height < 0 ? 0 : header->height > k_maximum_character_dimension ? k_maximum_character_dimension : header->height;
-		header->pixels_size = header->pixels_size < 1 ? 1 : header->pixels_size > k_maximum_character_pixels_size ? k_maximum_character_pixels_size : header->pixels_size;
+		header->width = header->width < 0 ? 0 : header->width > k_maximum_character_dimension ?
+			k_maximum_character_dimension : header->width;
+		header->height = header->height < 0 ? 0 : header->height > k_maximum_character_dimension ?
+			k_maximum_character_dimension : header->height;
+		header->pixels_size = header->pixels_size < 1 ? 1 : header->pixels_size > k_maximum_character_pixels_size ?
+			k_maximum_character_pixels_size : header->pixels_size;
 
 		if (global_preferences_globals.current.font_cache_language != NONE)
 		{
@@ -520,7 +530,8 @@ PRIVATE void font_cache_character_wait_header_offset(s_font_character *character
 PRIVATE void font_cache_character_read_header(s_font_character *character, bool wait)
 {
 	character->task = font_cache_read(character->key.font_index, &character->header, sizeof(s_font_character_header),
-		(character->header_offset + k_font_file_first_character_unit) << k_font_file_unit_shift, wait ? k_font_waited_read_priority : k_font_read_priority, 0, &character->header_ready);
+		(character->header_offset + k_font_file_first_character_unit) << k_font_file_unit_shift, wait ?
+			k_font_waited_read_priority : k_font_read_priority, 0, &character->header_ready);
 	character->state = _font_character_state_reading_header;
 }
 
@@ -599,7 +610,8 @@ PRIVATE bool __stdcall font_cache_pixels_locked(long pixels_index);
 static __forceinline s_page_cache_allocator *font_pixels_memory_create(c_data_allocator *allocator)
 {
 	s_page_cache_allocator *physical = (s_page_cache_allocator *)allocator->allocate(k_font_pixels_allocator_size);
-	physical_memory_allocator_setup(physical, "font pixel data", k_font_pixels_page_count, k_font_pixels_page_shift, k_maximum_cached_characters,
+	physical_memory_allocator_setup(physical, "font pixel data", k_font_pixels_page_count, k_font_pixels_page_shift,
+		k_maximum_cached_characters,
 		font_cache_pixels_delete, font_cache_pixels_locked, 0, allocator);
 	return physical;
 }
@@ -615,7 +627,8 @@ void font_cache_pixels_initialize(void)
 	}
 	g_font_cache_pixel_buffer = buffer;
 
-	g_font_cache_pixel_records = data_new_inlined("font pixel data", k_maximum_cached_characters, sizeof(s_font_pixels), 0, g_memory_virtual_allocator);
+	g_font_cache_pixel_records = data_new_inlined("font pixel data", k_maximum_cached_characters, sizeof(s_font_pixels),
+		0, g_memory_virtual_allocator);
 
 	s_page_cache_allocator *physical = font_pixels_memory_create(g_memory_virtual_allocator);
 	g_font_cache_pixel_allocator = physical;
@@ -633,7 +646,8 @@ void font_cache_pixels_dispose(void)
 	if (g_font_cache_pixel_allocator)
 	{
 		// the allocator field, read this way to match the original's code
-		(*(c_data_allocator **)((byte *)g_font_cache_pixel_allocator + offsetof(s_page_cache_allocator, allocator)))->deallocate(g_font_cache_pixel_allocator);
+		(*(c_data_allocator **)((byte *)g_font_cache_pixel_allocator + offsetof(s_page_cache_allocator,
+			allocator)))->deallocate(g_font_cache_pixel_allocator);
 		g_font_cache_pixel_allocator = NULL;
 	}
 
@@ -729,7 +743,8 @@ PRIVATE bool font_cache_character_allocate_pixels(long datum_index, bool wait)
 
 				character->pixels_index = pixels_index;
 				pixels->character_index = datum_index;
-				pixels->task = font_cache_read(character->key.font_index, buffer, size, character->header.pixels_offset, wait ? k_font_waited_read_priority : k_font_read_priority, 0, &pixels->ready);
+				pixels->task = font_cache_read(character->key.font_index, buffer, size, character->header.pixels_offset,
+					wait ? k_font_waited_read_priority : k_font_read_priority, 0, &pixels->ready);
 
 				if (wait)
 				{
@@ -753,7 +768,8 @@ PRIVATE byte *font_cache_pixels_get_buffer(long pixels_index)
 
 // Queues a read from a font file. The callers give it priority 2, or 6 if they wait for it.
 // @retail 0x141480
-PRIVATE long font_cache_read(long font_index, void *buffer, long size, dword offset, long priority, dword *bytes_read, bool volatile *done)
+PRIVATE long font_cache_read(long font_index, void *buffer, long size, dword offset, long priority, dword *bytes_read,
+	bool volatile *done)
 {
 	s_file_handle file;
 	/* The copy is there to match the original's code. */
@@ -796,7 +812,8 @@ bool font_cache_predict_character(s_font_prediction_argument font_index, s_font_
 			long datum_index = record_pool_allocate(g_font_cache_predictions);
 			if (datum_index != NONE)
 			{
-				prediction = (s_font_prediction *)&((s_font_prediction *)g_font_cache_predictions->data)[datum_index & 0xffff];
+				prediction =
+					(s_font_prediction *)&((s_font_prediction *)g_font_cache_predictions->data)[datum_index & 0xffff];
 				prediction->font_index = font_index;
 				prediction->character = character;
 			}

@@ -143,7 +143,7 @@ void s_player_slot_profile::sign_in(player_sign_in_callback callback)
 void s_player_slot_profile::show_dialog(player_sign_in_callback callback, long dialog_id)
 {
 	this->callback = callback;
-	dialog_choice_show_default(_window_channel_3, k_window_channel_shared_window, 1 << player,
+	dialog_choice_show_default(_window_channel_submenu, k_window_channel_shared_window, 1 << player,
 		dialog_callback_sign_out_player, dialog_id);
 }
 

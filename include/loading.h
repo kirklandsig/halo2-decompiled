@@ -3,6 +3,8 @@
 #ifndef LOADING_H
 #define LOADING_H
 
+#include "map_types.h"
+
 /* A copy_only request applies only to a missing map. Other requests can change the priority of a queued or
    active copy. */
 void __fastcall map_load_request_update(void);
@@ -15,19 +17,10 @@ void map_copy_advance_for_picture(void);
 /* A queued map keeps the copier busy even between transfers. */
 bool __fastcall map_copy_is_idle(void);
 
-/* Modes 0 and 1 request a minimum priority of 0 or 1 and return immediately. */
+/* Asks for the copy of a map as the e_map_request_mode says. False is for a map that was waited for in vain. */
 bool __stdcall map_request_and_wait(char const *map_name, long mode);
 
-/* What map_location_progress_get tells about the copy of a map on the utility drive. A copy has failed after
-   three attempts. */
-enum e_map_copy_state
-{
-	_map_copy_missing = 0,
-	_map_copy_pending,
-	_map_copy_ready,
-	_map_copy_failed
-};
-
+/* Returns an e_map_copy_state. */
 long __fastcall map_location_progress_get(char const *map_name);
 
 /* A missing map counts as pending even before it enters the queue. Three failed copies end the wait. */

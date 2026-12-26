@@ -407,8 +407,8 @@ s_player_loadout *player_get_saved_loadout(long player_index)
 	s_player_datum *player = interaction_player_get(player_index);
 	bool alternate = false;
 
-	if (((s_scenario_starting_locations_view *)g_scenario)->starting_location_count > 0 &&
-		((s_scenario_starting_locations_view *)g_scenario)->starting_locations[0].representation_index == k_alternate_representation)
+	if (g_scenario->starting_location_count > 0 &&
+		g_scenario->starting_locations[0].representation_index == k_alternate_representation)
 		alternate = true;
 	long i = 0;
 	byte const *identifier = (byte const *)player->key;
@@ -831,7 +831,7 @@ void players_save_loadouts(s_tail_transfer_options *options)
 	for (long i = 0; i < k_options_player_count; i++)
 		memcpy(options->players[i].loadouts, ((s_game_loadout_options *)g_current_game)->players[i].loadouts,
 			sizeof(options->players[i].loadouts));
-	s_scenario_starting_locations_view *scenario = (s_scenario_starting_locations_view *)g_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 	if (scenario->starting_location_count > 0 &&
 		scenario->starting_locations[0].representation_index == k_alternate_representation)
 		alternate = true;

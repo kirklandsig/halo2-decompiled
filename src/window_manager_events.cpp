@@ -47,25 +47,28 @@ bool window_manager_channel_window_in_use(long channel, long index)
 	switch (channel)
 	{
 	case _window_channel_priority_dialog:
-		channel_slot_busy = index == k_window_channel_shared_window && WINDOW_IN_USE(&g_window_manager.window_0);
+		channel_slot_busy = index == k_window_channel_shared_window &&
+			WINDOW_IN_USE(&g_window_manager.priority_dialog_window);
 		break;
 	case _window_channel_dialog:
-		channel_slot_busy = WINDOW_IN_USE(&g_window_manager.windows_1[index]);
+		channel_slot_busy = WINDOW_IN_USE(&g_window_manager.dialog_windows[index]);
 		break;
-	case _window_channel_2:
-		channel_slot_busy = index == k_window_channel_shared_window && WINDOW_IN_USE(&g_window_manager.window_2);
+	case _window_channel_keyboard:
+		channel_slot_busy = index == k_window_channel_shared_window && WINDOW_IN_USE(&g_window_manager.keyboard_window);
 		break;
-	case _window_channel_3:
-		channel_slot_busy = WINDOW_IN_USE(&g_window_manager.windows_3[index]);
+	case _window_channel_submenu:
+		channel_slot_busy = WINDOW_IN_USE(&g_window_manager.submenu_windows[index]);
 		break;
 	case _window_channel_online_menu:
-		channel_slot_busy = index == k_window_channel_shared_window && WINDOW_IN_USE(&g_window_manager.window_4);
+		channel_slot_busy = index == k_window_channel_shared_window &&
+			WINDOW_IN_USE(&g_window_manager.online_menu_window);
 		break;
 	case _window_channel_menu:
-		channel_slot_busy = WINDOW_IN_USE(&g_window_manager.windows_5[index]);
+		channel_slot_busy = WINDOW_IN_USE(&g_window_manager.menu_windows[index]);
 		break;
 	default:
-		channel_slot_busy = index == k_window_channel_shared_window && WINDOW_IN_USE(&g_window_manager.default_window);
+		channel_slot_busy = index == k_window_channel_shared_window &&
+			WINDOW_IN_USE(&g_window_manager.background_window);
 		break;
 	}
 	return channel_slot_busy;
@@ -82,28 +85,28 @@ bool window_manager_channel_in_use(long channel)
 		switch (channel)
 		{
 		case _window_channel_priority_dialog:
-			result = WINDOW_IN_USE(&g_window_manager.window_0);
+			result = WINDOW_IN_USE(&g_window_manager.priority_dialog_window);
 			index = k_windows_per_channel;
 			break;
 		case _window_channel_dialog:
-			result = WINDOW_IN_USE(&g_window_manager.windows_1[index]);
+			result = WINDOW_IN_USE(&g_window_manager.dialog_windows[index]);
 			break;
-		case _window_channel_2:
-			result = WINDOW_IN_USE(&g_window_manager.window_2);
+		case _window_channel_keyboard:
+			result = WINDOW_IN_USE(&g_window_manager.keyboard_window);
 			index = k_windows_per_channel;
 			break;
-		case _window_channel_3:
-			result = WINDOW_IN_USE(&g_window_manager.windows_3[index]);
+		case _window_channel_submenu:
+			result = WINDOW_IN_USE(&g_window_manager.submenu_windows[index]);
 			break;
 		case _window_channel_online_menu:
-			result = WINDOW_IN_USE(&g_window_manager.window_4);
+			result = WINDOW_IN_USE(&g_window_manager.online_menu_window);
 			index = k_windows_per_channel;
 			break;
 		case _window_channel_menu:
-			result = WINDOW_IN_USE(&g_window_manager.windows_5[index]);
+			result = WINDOW_IN_USE(&g_window_manager.menu_windows[index]);
 			break;
 		case _window_channel_background:
-			result = WINDOW_IN_USE(&g_window_manager.default_window);
+			result = WINDOW_IN_USE(&g_window_manager.background_window);
 			index = k_windows_per_channel;
 			break;
 		}
@@ -112,13 +115,17 @@ bool window_manager_channel_in_use(long channel)
 }
 
 /* Tells whether any window of any channel has a screen or one coming. */
-// window_manager_has_any_screen tests the same windows at a separate retail entry point.
+// window_manager_has_any_screen tests the same windows; the original has both.
 // @retail 0x149227
 bool window_manager_any_window_in_use(void)
 {
-	if (window_manager_channel_in_use(_window_channel_priority_dialog) || window_manager_channel_in_use(_window_channel_dialog) || window_manager_channel_in_use(_window_channel_3) ||
-		window_manager_channel_in_use(_window_channel_menu) || window_manager_channel_in_use(_window_channel_background) || window_manager_channel_in_use(_window_channel_online_menu) ||
-		window_manager_channel_in_use(_window_channel_2))
+	if (window_manager_channel_in_use(_window_channel_priority_dialog) ||
+		window_manager_channel_in_use(_window_channel_dialog) ||
+			window_manager_channel_in_use(_window_channel_submenu) ||
+		window_manager_channel_in_use(_window_channel_menu) ||
+			window_manager_channel_in_use(_window_channel_background) ||
+			window_manager_channel_in_use(_window_channel_online_menu) ||
+		window_manager_channel_in_use(_window_channel_keyboard))
 	{
 		return true;
 	}
@@ -134,7 +141,8 @@ bool screen_is_dialog(c_ui_screen *screen)
 	{
 		long screen_id = screen->screen_id;
 
-		if (screen_id >= k_choice_dialog_screen_id && (screen_id <= k_ok_dialog_screen_id || screen_id == k_choice_dialog_other_screen_id))
+		if (screen_id >= k_choice_dialog_screen_id && (screen_id <= k_ok_dialog_screen_id ||
+			screen_id == k_choice_dialog_other_screen_id))
 		{
 			result = true;
 		}
@@ -185,15 +193,16 @@ bool window_manager_window_has_dialog(long channel, long index, long dialog_id)
 	return result;
 }
 
-/* Tells whether channel 1's shared window has one of three dialogs that report a lost or failed connection.
+/* Tells whether the shared window for dialogs has one of three dialogs that report a lost or failed connection.
    A pending map change waits until they are closed. */
 // @retail 0x149318
-bool window_manager_has_listed_dialog(void)
+bool window_manager_has_lost_connection_dialog(void)
 {
-	long dialog_ids[3] = { _dialog_network_session_lost, _dialog_connection_unavailable, _dialog_online_connection_lost };
+	long dialog_ids[3] = { _dialog_network_session_lost, _dialog_connection_unavailable,
+		_dialog_online_connection_lost };
 	bool result = false;
 
-	for (dword i = 0; i < sizeof(dialog_ids) / sizeof(dialog_ids[0]); i++)
+	for (dword i = 0; i < NUMBEROF(dialog_ids); i++)
 	{
 		if (window_manager_window_has_dialog(_window_channel_dialog, k_window_channel_shared_window, dialog_ids[i]))
 		{
@@ -203,14 +212,16 @@ bool window_manager_has_listed_dialog(void)
 	return result;
 }
 
-/* Opens a user's online menu in channel 4's window. */
+/* Opens a user's online menu. */
 // @retail 0x1496c7
 void window_manager_online_menu_open(long user_index)
 {
 	s_screen_parameters parameters;
 
-	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, k_screen_skips_history_flag | k_screen_clears_history_flag, 0, 1 << user_index, _window_channel_online_menu, k_window_channel_shared_window, (long)online_y_menu_open);
+	parameters.unused0c = 0;
+	screen_parameters_initialize((s_screen_parameters *)&parameters,
+		k_screen_skips_history_flag | k_screen_clears_history_flag, 0, 1 << user_index, _window_channel_online_menu,
+		k_window_channel_shared_window, (long)online_y_menu_open);
 	parameters.load(&parameters);
 }
 
@@ -219,32 +230,41 @@ void window_manager_online_menu_open(long user_index)
 // @retail 0x1494af
 void window_manager_handle_main_menu_event(s_widget_event const *event)
 {
-	if (event->type == _widget_event_button && event->param == _gamepad_button_y && online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[event->controller_index].is_live_user) &&
-		!player_slot_is_guest(event->controller_index) && !window_manager_channel_in_use(_window_channel_online_menu) && !window_manager_channel_in_use(_window_channel_2) &&
-		!window_manager_channel_in_use(_window_channel_priority_dialog) && !window_manager_channel_in_use(_window_channel_dialog) && !window_manager_channel_in_use(_window_channel_3) &&
-		session_matchmaking_get_stage() != _matchmaking_stage_match_ready && session_matchmaking_get_stage() != _matchmaking_stage_starting && !g_filter_storage.state.changed)
+	if (event->type == _widget_event_button && event->param == _gamepad_button_y && online_is_logged_on() &&
+		TEST_FIELD_BIT(g_player_slots[event->controller_index].is_live_user) &&
+		!player_slot_is_guest(event->controller_index) && !window_manager_channel_in_use(_window_channel_online_menu) &&
+			!window_manager_channel_in_use(_window_channel_keyboard) &&
+		!window_manager_channel_in_use(_window_channel_priority_dialog) &&
+			!window_manager_channel_in_use(_window_channel_dialog) &&
+			!window_manager_channel_in_use(_window_channel_submenu) &&
+		session_matchmaking_get_stage() != _matchmaking_stage_match_ready &&
+			session_matchmaking_get_stage() != _matchmaking_stage_starting && !g_filter_storage.state.changed)
 	{
 		window_manager_online_menu_open(event->controller_index);
 	}
 }
 
+/* Opens a screen for these controllers in the shared window for submenus. */
 // @retail 0x149ef3
-c_ui_screen *window_manager_open_channel_3_screen(word user_flags, long load)
+c_ui_screen *window_manager_open_submenu_screen(word user_flags, long load)
 {
 	s_screen_parameters parameters;
 
-	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, _window_channel_3, k_window_channel_shared_window, load);
+	parameters.unused0c = 0;
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, _window_channel_submenu,
+		k_window_channel_shared_window, load);
 	return parameters.load(&parameters);
 }
 
+/* Opens a screen for these controllers in the shared window for menus. */
 // @retail 0x149f1e
-c_ui_screen *window_manager_open_channel_5_screen(short user_flags, long load)
+c_ui_screen *window_manager_open_menu_screen(short user_flags, long load)
 {
 	s_screen_parameters parameters;
 
-	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, _window_channel_menu, k_window_channel_shared_window, load);
+	parameters.unused0c = 0;
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, _window_channel_menu,
+		k_window_channel_shared_window, load);
 	return parameters.load(&parameters);
 }
 
@@ -258,7 +278,7 @@ void window_manager_send_pending_join(void)
 	{
 		if (online_is_logged_on())
 		{
-			long user_index = player_slot_find_signed_in(0);
+			long user_index = player_slot_find_signed_in(_signed_in_player_any);
 
 			if (user_index != NONE)
 			{
@@ -288,9 +308,14 @@ void window_manager_send_pending_join(void)
 // @retail 0x14a0d7
 bool window_manager_online_menu_can_open(long user_index)
 {
-	if (online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[user_index].is_live_user) && !player_slot_is_guest(user_index) &&
-		!window_manager_channel_in_use(_window_channel_online_menu) && !window_manager_channel_in_use(_window_channel_2) && !window_manager_channel_in_use(_window_channel_priority_dialog) &&
-		!window_manager_channel_in_use(_window_channel_dialog) && !window_manager_channel_in_use(_window_channel_3) && window_manager_channel_in_use(_window_channel_menu) &&
+	if (online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[user_index].is_live_user) &&
+		!player_slot_is_guest(user_index) &&
+		!window_manager_channel_in_use(_window_channel_online_menu) &&
+			!window_manager_channel_in_use(_window_channel_keyboard) &&
+			!window_manager_channel_in_use(_window_channel_priority_dialog) &&
+		!window_manager_channel_in_use(_window_channel_dialog) &&
+			!window_manager_channel_in_use(_window_channel_submenu) &&
+			window_manager_channel_in_use(_window_channel_menu) &&
 		window_manager_can_accept_input(user_index))
 	{
 		return true;
@@ -298,62 +323,62 @@ bool window_manager_online_menu_can_open(long user_index)
 	return false;
 }
 
+/* Closes the screens of all windows, including the background. */
 // @retail 0x14a152
 void window_manager_reset_all_windows(void)
 {
-	c_window_channel *window = &g_window_manager.default_window;
+	c_window_channel *window = &g_window_manager.background_window;
 
 	window->dispose();
 	for (long index = 0; index < k_windows_per_channel; index++)
 	{
-		g_window_manager.windows_5[index].reset();
-		window = &g_window_manager.windows_3[index];
+		g_window_manager.menu_windows[index].reset();
+		window = &g_window_manager.submenu_windows[index];
 		window->reset();
-		window = &g_window_manager.windows_1[index];
+		window = &g_window_manager.dialog_windows[index];
 		window->reset();
 		if (index == k_window_channel_shared_window)
 		{
-			window = &g_window_manager.window_0;
+			window = &g_window_manager.priority_dialog_window;
 			window->dispose();
-			window = &g_window_manager.window_4;
+			window = &g_window_manager.online_menu_window;
 			window->dispose();
-			window = &g_window_manager.window_2;
+			window = &g_window_manager.keyboard_window;
 			window->dispose();
 		}
 	}
 }
 
-/* Keeps the dialogs of channel 1 and the menus. All other windows close, including the background. */
+/* Keeps the dialogs and the menus. All other windows close, including the background. */
 // @retail 0x14a1c3
-void window_manager_reset_windows_except_channels_1_and_5(void)
+void window_manager_reset_windows_except_dialogs_and_menus(void)
 {
-	c_window_channel *window = &g_window_manager.default_window;
+	c_window_channel *window = &g_window_manager.background_window;
 
 	window->dispose();
 	for (long index = 0; index < k_windows_per_channel; index++)
 	{
-		g_window_manager.windows_3[index].reset();
+		g_window_manager.submenu_windows[index].reset();
 		if (index == k_window_channel_shared_window)
 		{
-			window = &g_window_manager.window_0;
+			window = &g_window_manager.priority_dialog_window;
 			window->dispose();
-			window = &g_window_manager.window_4;
+			window = &g_window_manager.online_menu_window;
 			window->dispose();
-			window = &g_window_manager.window_2;
+			window = &g_window_manager.keyboard_window;
 			window->dispose();
 		}
 	}
 }
 
-/* Starts the closing animation of channel 2's screen. */
+/* Starts the closing animation of the keyboard. */
 // @retail 0x14935c
-void window_manager_window_2_start_animation(void)
+void window_manager_keyboard_close(void)
 {
-	window_channel_close_current_screen(&g_window_manager.window_2);
+	window_channel_close_current_screen(&g_window_manager.keyboard_window);
 }
 
-/* Tells whether the game is at the main menu: the focused screen of channel 5 is the main menu (6) or the
-   press start screen. */
+/* Tells whether the game is at the main menu: the focused screen is the main menu or the press start screen. */
 // @retail 0x14a224
 bool window_manager_main_menu_focused(void)
 {
@@ -381,7 +406,8 @@ enum { k_menu_focus_lost_milliseconds = 200 };
 // @retail 0x14a250
 long window_manager_away_from_main_menu(void)
 {
-	if (!window_manager_main_menu_focused() && g_window_manager_time_ms - g_window_manager.last_menu_focus_time >= k_menu_focus_lost_milliseconds)
+	if (!window_manager_main_menu_focused() &&
+		g_window_manager_time_ms - g_window_manager.last_menu_focus_time >= k_menu_focus_lost_milliseconds)
 	{
 		return true;
 	}
@@ -411,11 +437,12 @@ void window_manager_update_team_task(void)
 			online_teams_enumerate_get_results(g_window_manager.team_task, &count, teams);
 			if ((long)count > 0)
 			{
-				long controller_index = player_slot_find_signed_in(1);
+				long controller_index = player_slot_find_signed_in(_signed_in_player_not_guest);
 
 				if (controller_index >= 0 && controller_index < k_player_slot_count)
 				{
-					online_team_get_details(g_window_manager.team_task, &teams[0], (XONLINE_TEAM *)&g_window_manager.team_details);
+					online_team_get_details(g_window_manager.team_task, &teams[0],
+						(XONLINE_TEAM *)&g_window_manager.team_details);
 					g_window_manager.team_members_task = online_team_members_enumerate(controller_index, &teams[0]);
 				}
 			}
@@ -457,7 +484,8 @@ void window_manager_update_team_members_task(void)
 			}
 			count = k_clan_maximum_members;
 			online_team_members_enumerate_get_results(g_window_manager.team_members_task, &count, members);
-			online_team_member_get_details(g_window_manager.team_members_task, xuid, (XONLINE_TEAM_MEMBER *)&g_window_manager.team_member_details);
+			online_team_member_get_details(g_window_manager.team_members_task, xuid,
+				(XONLINE_TEAM_MEMBER *)&g_window_manager.team_member_details);
 			break;
 		}
 		}
@@ -516,7 +544,7 @@ void window_manager_handle_campaign_event(s_widget_event const *event)
 				}
 				else if (!cutscene_is_playing())
 				{
-					window_manager_open_channel_5_screen(1 << user, (long)campaign_pause_screen_create);
+					window_manager_open_menu_screen(1 << user, (long)campaign_pause_screen_create);
 				}
 			}
 			break;
@@ -526,7 +554,7 @@ void window_manager_handle_campaign_event(s_widget_event const *event)
 			{
 				for (long i = 0; i < k_windows_per_channel; i++)
 				{
-					c_window_channel *window = &g_window_manager.windows_5[i];
+					c_window_channel *window = &g_window_manager.menu_windows[i];
 					window->dispose();
 				}
 				window_manager_online_menu_open(event->controller_index);
@@ -560,8 +588,9 @@ void window_manager_handle_multiplayer_event(s_widget_event const *event)
 					if (player >= 0 && player <= k_player_slot_count - 1)
 					{
 						s_screen_parameters parameters;
-						parameters.field_c = 0;
-						screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << user, _window_channel_menu, player, (long)mp_pause_game_open);
+						parameters.unused0c = 0;
+						screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << user,
+							_window_channel_menu, player, (long)mp_pause_game_open);
 						parameters.load(&parameters);
 					}
 				}
@@ -573,7 +602,7 @@ void window_manager_handle_multiplayer_event(s_widget_event const *event)
 			{
 				for (long i = 0; i < k_windows_per_channel; i++)
 				{
-					c_window_channel *window = &g_window_manager.windows_5[i];
+					c_window_channel *window = &g_window_manager.menu_windows[i];
 					window->dispose();
 				}
 				window_manager_online_menu_open(event->controller_index);
@@ -589,13 +618,13 @@ void window_manager_handle_event(s_widget_event const *event)
 {
 	switch (g_window_manager.shell_mode)
 	{
-	case _shell_mode_campaign:
+	case _map_type_campaign:
 		window_manager_handle_campaign_event(event);
 		break;
-	case _shell_mode_multiplayer:
+	case _map_type_multiplayer:
 		window_manager_handle_multiplayer_event(event);
 		break;
-	case _shell_mode_main_menu:
+	case _map_type_main_menu:
 		window_manager_handle_main_menu_event(event);
 		break;
 	}

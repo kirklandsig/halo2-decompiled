@@ -771,14 +771,6 @@ static __forceinline void *copy_bytes(void *destination, void const *source, lon
 	return memcpy(destination, source, size);
 }
 
-/* Rules that the built-in list turns off: bits of s_game_variant::rule_flags (e_variant_rule_bit in
-   game_variant_fields.cpp) */
-enum
-{
-	_variant_tiebreaker_bit = 4,
-	_variant_optional_team_bit = 5
-};
-
 /* the one choice of a slot without a list */
 enum
 {

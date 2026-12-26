@@ -380,7 +380,7 @@ def data_names_agree(source):
             said.group(1) != build.group(1) or DATA_BUILD.decode() != build.group(1):
         wrong.append("the builds the game loads")
     header = text("include/map_tags_and_load_progress.h")
-    types = source_enum(header, "e_map_type")
+    types = source_enum(text("include/map_types.h"), "e_map_type")
     limits = {k: int(v) * 0x100000 for k, v in re.findall(r"(k_maximum_\w+_map_size) = (\d+) \* 0x100000",
                                                           text("include/cache_file_size_limits.h"))}
     sizes = {types[k]: limits[v] for k, v in re.findall(r"case (_map_type_\w+):\s*result = (\w+);",

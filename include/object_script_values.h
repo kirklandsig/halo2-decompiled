@@ -8,11 +8,6 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-#ifndef NUMBEROF
-// The number of elements of an array. It must not be used on a pointer.
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
-#endif
-
 /* Blends one named value of one object. start_time and duration are in ticks. */
 struct s_interpolated_value
 {

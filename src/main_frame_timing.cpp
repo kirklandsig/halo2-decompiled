@@ -162,7 +162,8 @@ real main_time_advance_frame(void)
 	real frame_seconds;
 	// The two clock reads match the original's code.
 	dword now = GetTickCount();
-	__int64 target = LAST_FRAME_VBLANK_COUNT > g_main_time_wait_end_vblank_count ? LAST_FRAME_VBLANK_COUNT : g_main_time_wait_end_vblank_count;
+	__int64 target = LAST_FRAME_VBLANK_COUNT > g_main_time_wait_end_vblank_count ? LAST_FRAME_VBLANK_COUNT :
+		g_main_time_wait_end_vblank_count;
 	__int64 next;
 	__int64 ticks;
 	long game_time;
@@ -178,8 +179,10 @@ real main_time_advance_frame(void)
 	{
 		g_frame_timing.requested_interval = g_runtime_device_configuration.interval;
 		// Gameplay, the main menu and the Press Start screen all require at least two blanks.
-		if (g_current_game->is_running && (g_current_game->game_type != _game_loop_state_main_menu || window_manager_main_menu_focused()))
-			g_frame_timing.requested_interval = g_frame_timing.requested_interval > k_minimum_vblank_interval ? g_frame_timing.requested_interval : k_minimum_vblank_interval;
+		if (g_current_game->is_running && (g_current_game->game_type != _game_loop_state_main_menu ||
+			window_manager_main_menu_focused()))
+			g_frame_timing.requested_interval = g_frame_timing.requested_interval > k_minimum_vblank_interval ?
+				g_frame_timing.requested_interval : k_minimum_vblank_interval;
 		g_frame_timing.frame_interval = g_frame_timing.requested_interval;
 		next = target + g_frame_timing.frame_interval;
 	}

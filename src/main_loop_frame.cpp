@@ -50,7 +50,6 @@ long async_count_pending_tasks(void);
 
 enum
 {
-	_main_exit_request_disc_demo = 0,
 	_memory_unit_hard_disk = 0
 };
 
@@ -65,7 +64,8 @@ void main_loop_run_frame(void)
 		xbox_start_disc_demo_menu();
 	}
 	// An active map and the unloaded state can both persist between frames.
-	if (g_main_map_state != _main_map_caches_active && g_main_map_state != _main_map_texture_cache_only && !g_main_map_change_pending)
+	if (g_main_map_state != _main_map_caches_active && g_main_map_state != _main_map_texture_cache_only &&
+		!g_main_map_change_pending)
 		main_menu_request(_menu_open_reason_none);
 	main_perform_pending_map_change();
 	if (main_globals.player_revert_pending)
@@ -89,9 +89,11 @@ void main_loop_run_frame(void)
 		main_perform_profile_save();
 	input_update_all();
 	input_apply_layouts();
-	if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache && (g_saved_game_storage_globals.refresh_flags & k_saved_game_refresh_disk_flag))
+	if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache &&
+		(g_saved_game_storage_globals.refresh_flags & k_saved_game_refresh_disk_flag))
 	{
-		saved_game_storage_list_files(_memory_unit_hard_disk, (s_saved_game_directory_list *)&((s_saved_game_storage_cache *)g_saved_game_storage_cache)->locations);
+		saved_game_storage_list_files(_memory_unit_hard_disk,
+			(s_saved_game_directory_list *)&((s_saved_game_storage_cache *)g_saved_game_storage_cache)->locations);
 		g_saved_game_storage_globals.refresh_flags &= ~k_saved_game_refresh_disk_flag;
 	}
 	if (global_preferences_globals.dirty)

@@ -46,9 +46,6 @@ struct s_upload_buffer_header
 	long version;                              /* k_upload_buffer_version */
 };
 
-struct s_http_connection;
-extern s_http_connection g_online_result_upload_connection;
-
 // Allocates the upload buffer for a memory stage. A campaign has a small one if the user is online, else none.
 // @retail 0xb3d30
 void __stdcall online_result_upload_memory_initialize(long stage)
@@ -180,34 +177,6 @@ bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t con
 	return result;
 }
 
-#include "network_socket.h"
-
-/* the connection of an upload, as http_connection.cpp has it */
-struct s_http_connection
-{
-	s_network_address_and_port address;
-	char hostname[16];
-	s_transport_endpoint internal_endpoint;
-	s_transport_endpoint *endpoint;
-	byte upload_kind[4];
-	char path[0x80];
-	byte unknownb4[0x634 - 0xb4];
-	long upload_header_length;
-	long upload_part_length;
-	long upload_ending_length;
-	byte unknown640[0x96c - 0x640];
-	long upload_file_length;
-	long upload_position;
-	char response[0x200];
-	long response_length;
-	long attempt_count;
-	long state;
-	s_http_connection();
-	bool connect(long address, word port, char const *path, bool use_connect_option);
-	bool receive(bool *complete);
-	bool send();
-};
-
 /* Startup constructs the game results connection and clears the following 0x1c bytes,
    which include g_upload_storage. */
 s_http_connection g_online_result_upload_connection;
@@ -242,7 +211,7 @@ bool online_result_upload_connect()
 // @retail 0xb3fc0
 void online_result_upload_advance()
 {
-	if (!g_online_result_upload_connection.state)
+	if (g_online_result_upload_connection.state == _http_connection_idle)
 	{
 		if (!g_online_result_cache.valid || !online_result_upload_connect())
 			online_result_upload_record_failure();
@@ -534,11 +503,6 @@ s_upload_storage g_upload_storage;
 
 byte g_online_result_upload_blocked;
 
-/* The part of the connection that keeps what is sent: it begins with the four bytes before path. */
-#define UPLOAD_STATE \
-	(((s_transaction_storage *)((byte *)&g_online_result_upload_connection + \
-		offsetof(s_http_connection, upload_kind)))->state)
-
 // Compresses a block into the upload buffer and marks it to be sent within two minutes, if no other upload is
 // waiting.
 // @retail 0xb3ed0
@@ -555,12 +519,13 @@ bool __stdcall online_result_upload_start(s_packed_clc const *data, long size_in
 			header->size = g_upload_storage.bytes_written + (long)sizeof(s_upload_buffer_header);
 			header->version = k_upload_buffer_version;
 			g_upload_storage.bytes_written += (long)sizeof(s_upload_buffer_header);
-			UPLOAD_STATE.kind = _http_upload_kind_memory;
-			UPLOAD_STATE.memory = (byte *)g_upload_storage.buffer;
-			UPLOAD_STATE.file_length = g_upload_storage.bytes_written;
-			http_upload_rewind((s_http_upload *)&UPLOAD_STATE.kind);
-			strncpy(UPLOAD_STATE.content_type, content_type, sizeof(UPLOAD_STATE.content_type));
-			UPLOAD_STATE.content_type[sizeof(UPLOAD_STATE.content_type) - 1] = 0;
+			g_online_result_upload_connection.upload.kind = _http_upload_kind_memory;
+			g_online_result_upload_connection.upload.memory = (byte *)g_upload_storage.buffer;
+			g_online_result_upload_connection.upload.file_length = g_upload_storage.bytes_written;
+			http_upload_rewind(&g_online_result_upload_connection.upload);
+			strncpy(g_online_result_upload_connection.upload.content_type, content_type,
+				sizeof(g_online_result_upload_connection.upload.content_type));
+			g_online_result_upload_connection.upload.content_type[sizeof(g_online_result_upload_connection.upload.content_type) - 1] = 0;
 			g_upload_storage.attempt_count = 0;
 			g_upload_storage.expires = GetTickCount() + k_upload_timeout;
 			g_upload_storage.upload_pending = true;

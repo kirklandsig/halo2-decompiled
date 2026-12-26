@@ -84,7 +84,7 @@ screen_load_proc c_dialog_ok_screen::get_load_proc()
 // @retail 0x19b51d
 long c_dialog_choice_list::get_item_count()
 {
-	return 2;
+	return NUMBEROF(items);
 }
 
 // @retail 0x19b521
@@ -95,13 +95,15 @@ screen_load_proc c_dialog_choice_screen::get_load_proc()
 
 /* Opens the "ok" dialog. user_flags has a bit for each controller that can answer. */
 // @retail 0x19b527
-void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed)
+void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_flags, dialog_choice_callback chosen,
+	dialog_closed_callback closed)
 {
 	s_screen_parameters parameters;
 	c_dialog_ok_screen *screen;
 
-	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, channel, window_slot, (long)dialog_ok_screen_load);
+	parameters.unused0c = 0;
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, channel, window_slot,
+		(long)dialog_ok_screen_load);
 	screen = (c_dialog_ok_screen *)parameters.load(&parameters);
 	if (screen)
 	{
@@ -117,7 +119,8 @@ void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_f
 
 /* opens the ok/cancel dialog with a callback for the first choice only */
 // @retail 0x19b590
-void dialog_choice_show_default(long channel, long window_slot, short user_flags, dialog_choice_callback first_chosen, long dialog_id)
+void dialog_choice_show_default(long channel, long window_slot, short user_flags, dialog_choice_callback first_chosen,
+	long dialog_id)
 {
 	dialog_choice_show(channel, dialog_id, window_slot, user_flags, first_chosen, 0, 0);
 }
@@ -125,13 +128,15 @@ void dialog_choice_show_default(long channel, long window_slot, short user_flags
 /* Opens the ok/cancel dialog. A choice without a callback just closes it. The volatile casts match the
    original's code. */
 // @retail 0x19b5af
-void dialog_choice_show(long channel, long dialog_id, long window_slot, short user_flags, dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_closed_callback closed)
+void dialog_choice_show(long channel, long dialog_id, long window_slot, short user_flags,
+	dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_closed_callback closed)
 {
 	s_screen_parameters parameters;
 	c_dialog_choice_screen *screen;
 
-	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, channel, window_slot, (long)dialog_choice_screen_load);
+	parameters.unused0c = 0;
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, channel, window_slot,
+		(long)dialog_choice_screen_load);
 	screen = (c_dialog_choice_screen *)parameters.load(&parameters);
 	if (screen)
 	{
@@ -152,7 +157,8 @@ c_dialog_screen::c_dialog_screen(long screen_id, long channel, long window_slot,
 	c_ui_screen(screen_id, channel, window_slot, user_flags),
 	dialog_id(0)
 {
-	struct { word *title; word *message; word *first; word *second; } buffers = { title, message, first_choice, second_choice };
+	struct { word *title; word *message; word *first; word *second; } buffers =
+		{ title, message, first_choice, second_choice };
 	buffers.title[0] = 0;
 	buffers.message[0] = 0;
 	buffers.first[0] = 0;
@@ -161,8 +167,7 @@ c_dialog_screen::c_dialog_screen(long screen_id, long channel, long window_slot,
 	default_choice = 0;
 }
 
-/* Updates the title and message. If the callback requests closure, starts the closing animation
-   unless animation flag 1 is set. */
+/* Updates the title and message, and closes the dialog when the callback says so. */
 // @retail 0x19b682
 void c_dialog_screen::update_tree()
 {
@@ -235,7 +240,8 @@ void c_dialog_screen::set_dialog(long dialog_id, bool unused)
 // @retail 0x19b7f8
 c_ui_screen *__stdcall dialog_ok_screen_load(s_screen_parameters *parameters)
 {
-	c_dialog_ok_screen *screen = new c_dialog_ok_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_dialog_ok_screen *screen = new c_dialog_ok_screen(parameters->channel, parameters->window_slot,
+		parameters->user_flags);
 
 	if (screen)
 	{
@@ -381,7 +387,8 @@ void c_dialog_choice_list::handle_item(s_controller_reference **controller, long
 // @retail 0x19bb66
 c_ui_screen *__stdcall dialog_choice_screen_load(s_screen_parameters *parameters)
 {
-	c_dialog_choice_screen *screen = new c_dialog_choice_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_dialog_choice_screen *screen = new c_dialog_choice_screen(parameters->channel, parameters->window_slot,
+		parameters->user_flags);
 
 	if (screen)
 	{

@@ -3,9 +3,7 @@
 // one step of the copy for each picture, which kept a console's disc busy. In a level it is still one step.
 
 #include "../../../src/main_loop_frame.cpp"
-#define c_network_game_session c_loading_session /* loading.cpp has a short view of its own of the class */
 #include "../../../src/loading.cpp"
-#undef c_network_game_session
 #include "check.h"
 
 /* a made-up map of 100 pieces, a disk that needs 3 milliseconds for each, and a display with 60 pictures a second */

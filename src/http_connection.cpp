@@ -12,6 +12,7 @@
 #include "network_socket.h"
 #include "network_address_checks.h"
 #include "http_upload_read.h"
+#include "http_connection.h"
 
 enum
 {
@@ -19,19 +20,12 @@ enum
 	k_string_256_max_length = 0xff,
 	k_string_1024_max_length = 0x3ff,
 	k_http_ending_max_length = 0x7f,
-	k_http_response_buffer_size = 0x200,
-	k_http_hostname_size = 16,
-	k_http_send_buffer_size = 0x518,
-	_transport_error_would_block = -2,
-	_http_connection_idle = 0,
-	_http_connection_connecting,
-	_http_connection_sending,
-	_http_connection_receiving
+	k_http_send_buffer_size = 0x518
 };
 
+/* with room for the zero at the end */
 #define k_http_response_max_length 0x1ff
 #define k_http_header_terminator_length 4
-#define k_transport_endpoint_connect_option_flag 0x40
 
 // The fixed-size formatters reserve the last byte for a terminator even when the text is too long.
 // @retail 0x000b66c0
@@ -222,9 +216,12 @@ void http_upload_build_headers(s_http_upload *upload)
 			break;
 	}
 	upload->ending_length = length;
-	csprintf_256(upload->part, "--BUNGIEr0x0rz\r\nContent-Disposition: form-data; name=\"upload\"; filename=\"%s\"\r\nContent-Type: %s\r\n\r\n", upload->filename, upload->content_type);
+	csprintf_256(upload->part,
+		"--BUNGIEr0x0rz\r\nContent-Disposition: form-data; name=\"upload\"; filename=\"%s\"\r\nContent-Type: %s\r\n\r\n", upload->filename, upload->content_type);
 	upload->part_length = string_length_255(upload->part);
-	csprintf_1024(upload->header, "POST %s HTTP/1.0\r\nContent-type: multipart/form-data; boundary=BUNGIEr0x0rz\r\nContent-Length: %d\r\n%s\r\n", upload->path, upload->part_length + upload->ending_length + upload->file_length, upload->extra_headers);
+	csprintf_1024(upload->header,
+		"POST %s HTTP/1.0\r\nContent-type: multipart/form-data; boundary=BUNGIEr0x0rz\r\nContent-Length: %d\r\n%s\r\n",
+		upload->path, upload->part_length + upload->ending_length + upload->file_length, upload->extra_headers);
 	length = 0;
 	string = upload->header;
 	for (; length < k_string_1024_max_length; length++)
@@ -234,7 +231,6 @@ void http_upload_build_headers(s_http_upload *upload)
 	}
 	upload->header_length = length;
 }
-
 
 static char g_http_content_length_header[] = "Content-Length: ";
 
@@ -272,36 +268,9 @@ bool http_response_check_done(char const *response, bool *complete)
 	return result;
 }
 
-/* The upload starts at byte 48 of the connection. The result uploader fills that same
-   storage through g_online_result_upload_connection before opening the connection. */
-struct s_http_connection
-{
-	s_network_address_and_port address;
-	char hostname[k_http_hostname_size];
-	s_transport_endpoint internal_endpoint;
-	s_transport_endpoint *endpoint;
-	byte unknown30[4];
-	char path[0x80];
-	byte unknownb4[0x634 - 0xb4];
-	long upload_header_length;
-	long upload_part_length;
-	long upload_ending_length;
-	byte unknown640[0x96c - 0x640];
-	long upload_file_length;
-	long upload_position;
-	char response[k_http_response_buffer_size];
-	long response_length;
-	long attempt_count;
-	long state;
-	s_http_connection();
-	bool connect(long address, word port, char const *path, bool use_connect_option);
-	bool receive(bool *complete);
-	bool send();
-};
-
 /* The caller supplies the IPv4 address and port in network byte order. The game counts the
    attempt and saves the path as soon as the connection starts, even when it is still pending.
-   The optional flag asks the transport to apply option 5 before connecting. */
+   use_connect_option asks the transport to set an option of its own before it connects. */
 // @retail 0xb5d40
 bool s_http_connection::connect(long address, word port, char const *path, bool use_connect_option)
 {
@@ -310,7 +279,8 @@ bool s_http_connection::connect(long address, word port, char const *path, bool 
 	connection->address.ipv4_address = htonl(address);
 	connection->address.port = htons(port);
 	connection->hostname[0] = 0;
-	csprintf_16(connection->hostname, "%d.%d.%d.%d", (byte)address, (byte)(address >> 8), (byte)(address >> 16), (byte)(address >> 24));
+	csprintf_16(connection->hostname, "%d.%d.%d.%d", (byte)address, (byte)(address >> 8), (byte)(address >> 16),
+		(byte)(address >> 24));
 	if (transport_address_is_set(&connection->address))
 	{
 		// The local endpoint pointer and repeated test of opened match the original's code.
@@ -319,7 +289,7 @@ bool s_http_connection::connect(long address, word port, char const *path, bool 
 		endpoint->flags = 0;
 		endpoint->type = _transport_endpoint_tcp;
 		if (use_connect_option)
-			connection->endpoint->flags |= k_transport_endpoint_connect_option_flag;
+			connection->endpoint->flags |= _transport_endpoint_connect_option_flag;
 		bool opened = transport_endpoint_begin_connection(connection->endpoint, &connection->address);
 		if (opened)
 			connection->attempt_count++;
@@ -328,7 +298,7 @@ bool s_http_connection::connect(long address, word port, char const *path, bool 
 		if (opened)
 		{
 			connection->state = _http_connection_connecting;
-			upload_copy_text(connection->path, path, sizeof(connection->path));
+			upload_copy_text(connection->upload.path, path, sizeof(connection->upload.path));
 			return true;
 		}
 	}
@@ -341,9 +311,9 @@ bool __stdcall http_connection_close(void *context)
 {
 	s_http_connection *connection = (s_http_connection *)context;
 	bool result = true;
-	if (connection->state)
+	if (connection->state != _http_connection_idle)
 	{
-		if (!http_upload_rewind((s_http_upload *)((byte *)connection + 0x30)))
+		if (!http_upload_rewind(&connection->upload))
 			result = false;
 		transport_endpoint_close(connection->endpoint);
 		connection->attempt_count--;
@@ -358,7 +328,8 @@ bool __stdcall http_connection_on_transport_shutdown(void *context)
 	return http_connection_close(context);
 }
 
-void transport_register_transition_functions(transport_transition_function startup, transport_transition_function shutdown, transport_transition_function reset, void *context);
+void transport_register_transition_functions(transport_transition_function startup,
+	transport_transition_function shutdown, transport_transition_function reset, void *context);
 
 /* At startup g_online_result_upload_connection registers a shutdown callback so the
    transport can close an unfinished upload. The connection starts idle. */
@@ -366,14 +337,15 @@ void transport_register_transition_functions(transport_transition_function start
 s_http_connection::s_http_connection()
 {
 	hostname[0] = 0;
-	http_upload_initialize((s_http_upload *)((byte *)this + 0x30));
+	http_upload_initialize(&upload);
 	memset(&internal_endpoint, 0, sizeof(internal_endpoint));
 	endpoint = &internal_endpoint;
 	state = _http_connection_idle;
-	transport_register_transition_functions(0, (transport_transition_function)http_connection_on_transport_shutdown, 0, this);
+	transport_register_transition_functions(0, (transport_transition_function)http_connection_on_transport_shutdown, 0,
+		this);
 }
 
-// A read that would block (-2) leaves the upload pending. The response can grow to 511 bytes.
+// A read that would block leaves the upload pending. The response can grow to 511 bytes.
 // The upload fails if the body differs from DONE or the buffer fills before the body is complete.
 // @retail 0xb60e0
 bool s_http_connection::receive(bool *complete)
@@ -403,7 +375,7 @@ bool s_http_connection::receive(bool *complete)
 	return result;
 }
 
-/* A short send leaves the position at the first unsent byte. If the send would block (-2),
+/* A short send leaves the position at the first unsent byte. If the send would block,
    the sender restores the buffer's starting position and returns true so the next update retries it.
    Only a complete request moves the connection on to the response. */
 // @retail 0xb6000
@@ -414,10 +386,10 @@ bool s_http_connection::send()
 	long position;
 	do
 	{
-		position = upload_position;
+		position = upload.position;
 		long written = 0;
 		result = false;
-		if (!http_upload_read_next((s_http_upload *)((byte *)this + 0x30), buffer, sizeof(buffer), &written))
+		if (!http_upload_read_next(&upload, buffer, sizeof(buffer), &written))
 			goto return_exit;
 		short sent;
 		if (!written)
@@ -432,8 +404,8 @@ bool s_http_connection::send()
 		}
 		result = true;
 		if (sent < written)
-			upload_position = position + sent;
-	} while (upload_position != upload_file_length + upload_ending_length + upload_part_length + upload_header_length);
+			upload.position = position + sent;
+	} while (upload.position != upload.file_length + upload.ending_length + upload.part_length + upload.header_length);
 	if (result)
 	{
 		response_length = 0;
@@ -441,7 +413,7 @@ bool s_http_connection::send()
 	}
 	else
 	{
-		upload_position = position;
+		upload.position = position;
 		result = true;
 	}
 

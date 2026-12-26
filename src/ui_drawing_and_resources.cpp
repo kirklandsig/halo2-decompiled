@@ -384,7 +384,7 @@ void __stdcall player_slots_list_local_players(void *player_entries, void *machi
 			entry->address = *address;
 			entry->session_user_index = (short)((s_player_slot_view *)g_player_slots)[index].session_user_index;
 			entry->index = index;
-			player_slot_get_session_record(index, (dword *)entry->xuid, (s_profile_record *)entry->record);
+			player_slot_get_session_record(index, (dword *)entry->xuid, (s_player_properties *)entry->record);
 		}
 		index = next_controller_index(index);
 	}
@@ -429,7 +429,8 @@ void campaign_start_selected_map(void)
 	s_campaign_path_entry *entry = window_manager_get_campaign_map();
 	char const *map_name;
 
-	if (entry && (map_name = (char const *)entry + offsetof(s_campaign_path_entry, map_path)) != NULL && map_location_progress_get(map_name) == _map_copy_ready)
+	if (entry && (map_name = (char const *)entry + offsetof(s_campaign_path_entry, map_path)) != NULL &&
+		map_location_progress_get(map_name) == _map_copy_ready)
 	{
 		s_game_options options;
 		s_machine_address address;
@@ -532,7 +533,8 @@ void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 						definition->default_choice = entry->default_choice;
 					}
 					long screen_id;
-					if ((group->flags & k_dialog_uses_other_screen_flag) || (entry->flags & k_dialog_uses_other_screen_flag))
+					if ((group->flags & k_dialog_uses_other_screen_flag) ||
+						(entry->flags & k_dialog_uses_other_screen_flag))
 					{
 						screen_id = k_choice_dialog_other_screen_id;
 					}
@@ -563,7 +565,7 @@ enum { k_rectangle_outline_point_count = 5 };
 // Projects the corners of a rectangle at one depth and draws its outline.
 // @retail 0x235d69
 void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
-    short_rectangle2d const *screen, color4f const *color)
+	short_rectangle2d const *screen, color4f const *color)
 {
 	point3f a, b, c, d;
 	a.x = (real)rectangle->left;
@@ -607,7 +609,8 @@ struct s_texture_rect
 /* Draws a part of an image in a rectangle of the screen, if the image's texture is loaded. The scales are 1,
    so the texture coordinates are used as they are. */
 // @retail 0x23675a
-void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *texture, dword color, short mode, s_float_rect const *bounds)
+void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *texture, dword color, short mode,
+	s_float_rect const *bounds)
 {
 	__assume(bounds != NULL);
 	point2f corners[4];
@@ -681,7 +684,8 @@ void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect 
    meet: the four parts around that point are drawn one by one, and a part under one pixel wide or high is
    left out. */
 // @retail 0x235f31
-void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *from, point2f const *split, dword color, short mode)
+void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *from, point2f const *split, dword color,
+	short mode)
 {
 	/* The original keeps these parameters on the stack; taking the address does that here. */
 	(void)&color;
@@ -693,7 +697,7 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *fro
 	{
 		switch (i)
 		{
-		case 0:
+		case 0: /* above and left of the point */
 			bounds.x0 = from->x0;
 			bounds.x1 = (from->x1 - from->x0) * split->x + from->x0;
 			bounds.y0 = from->y0;
@@ -703,7 +707,7 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *fro
 			texture.right = 1.0f;
 			texture.bottom = 1.0f;
 			break;
-		case 1:
+		case 1: /* above and right */
 			bounds.x0 = (from->x1 - from->x0) * split->x + from->x0;
 			bounds.x1 = from->x1;
 			bounds.y0 = from->y0;
@@ -713,7 +717,7 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *fro
 			texture.right = 1.0f - split->x;
 			texture.bottom = 1.0f;
 			break;
-		case 2:
+		case 2: /* below and left */
 			bounds.x0 = from->x0;
 			bounds.x1 = (from->x1 - from->x0) * split->x + from->x0;
 			bounds.y0 = (from->y1 - from->y0) * split->y + from->y0;
@@ -723,7 +727,7 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *fro
 			texture.right = 1.0f;
 			texture.bottom = 1.0f - split->y;
 			break;
-		case 3:
+		case 3: /* below and right */
 			bounds.x0 = (from->x1 - from->x0) * split->x + from->x0;
 			bounds.x1 = from->x1;
 			bounds.y0 = (from->y1 - from->y0) * split->y + from->y0;

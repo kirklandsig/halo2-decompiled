@@ -192,9 +192,9 @@ struct s_list_item_animation
 {
 	long unknown00;
 	long playback_time;
-	short frame_count;
+	short keyframe_count;
 	short unknown0a;
-	long target;
+	long keyframes;
 };
 
 /* A list's skin: the bitmap tag of its scroll arrows, the place of each arrow from the left and bottom of the
@@ -208,7 +208,7 @@ struct s_sprite_placement
 	short second_x;
 	short second_y;
 	byte unknown14[4];
-	/* an array of s_list_item_animation: 0 for the row with the focus, 1 for one that loses it and 2 for the others */
+	/* an array of s_list_item_animation; e_list_item_animation gives the index */
 	byte *item_animations;
 };
 

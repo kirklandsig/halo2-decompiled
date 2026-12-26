@@ -40,7 +40,7 @@ static inline void csstrncpy(char *destination, char const *source, long size)
 static inline void file_ref_clear(s_file_location *reference)
 {
 	memset(reference, 0, sizeof(*reference));
-	reference->signature = 'filo';
+	reference->signature = FILE_REFERENCE_SIGNATURE;
 	reference->location = NONE;
 }
 
@@ -188,10 +188,12 @@ bool file_read_string(s_file_location const *reference, long size, char *buffer)
 	long bytes_read = 0;
 	bool volatile done;
 
-	async_create_file_blocking((s_file_location const *)reference, _async_file_access_read, _async_file_open_existing, _async_file_flag_sequential_access, _async_category_fonts, &file);
+	async_create_file_blocking((s_file_location const *)reference, _async_file_access_read, _async_file_open_existing,
+		_async_file_flag_sequential_access, _async_category_fonts, &file);
 	if (file.handle != (void *)NONE)
 	{
-		async_read_queue_task(file, buffer, size, 0, _async_category_fonts, k_font_waited_read_priority, (dword *)&bytes_read, &done);
+		async_read_queue_task(file, buffer, size, 0, _async_category_fonts, k_font_waited_read_priority,
+			(dword *)&bytes_read, &done);
 		async_wait_until_done(&done, false);
 		async_close_queue_task(file, _async_category_fonts, k_font_waited_read_priority, &done);
 		async_wait_until_done(&done, false);
@@ -326,7 +328,8 @@ bool fonts_copy_to_utility_drive(void)
 			if (file_ref_exists(&destination))
 			{
 				s_file_location old_files[k_font_table_slot_count];
-				long old_count = file_search_list_files(0, (s_file_location *)&destination, k_font_table_slot_count, (s_file_location *)old_files);
+				long old_count = file_search_list_files(0, (s_file_location *)&destination, k_font_table_slot_count,
+					(s_file_location *)old_files);
 				for (long i = 0; i < old_count; i++)
 					file_ref_delete(&old_files[i]);
 			}
@@ -342,9 +345,11 @@ bool fonts_copy_to_utility_drive(void)
 			}
 			file_ref_clear(&output);
 			file_ref_set_name(&output, path);
-			async_create_file_blocking((s_file_location *)&output, _async_file_access_write, _async_file_only_if_absent, _async_file_flag_sequential_access, _async_category_fonts, &input);
+			async_create_file_blocking((s_file_location *)&output, _async_file_access_write, _async_file_only_if_absent,
+				_async_file_flag_sequential_access, _async_category_fonts, &input);
 			dword text_size = strlen(text) + 1;
-			async_write_queue_task_no_flush(input, text, text_size, 0, _async_category_fonts, k_font_waited_read_priority, &bytes_written, &done);
+			async_write_queue_task_no_flush(input, text, text_size, 0, _async_category_fonts,
+				k_font_waited_read_priority, &bytes_written, &done);
 			font_copy_wait(&done);
 			async_flush_file_blocking(input, _async_category_fonts);
 			async_close_queue_task(input, _async_category_fonts, k_font_waited_read_priority, &done);
@@ -354,11 +359,13 @@ bool fonts_copy_to_utility_drive(void)
 			{
 				s_file_handle target;
 
-				async_create_file_blocking((s_file_location *)&source_files[i], _async_file_access_read, _async_file_open_existing, _async_file_flag_sequential_access, _async_category_fonts, &input);
+				async_create_file_blocking((s_file_location *)&source_files[i], _async_file_access_read,
+					_async_file_open_existing, _async_file_flag_sequential_access, _async_category_fonts, &input);
 				result = input.handle != INVALID_HANDLE_VALUE;
 				if (!result)
 					goto failed;
-				async_create_file_blocking((s_file_location *)&destination_files[i], _async_file_access_write, _async_file_only_if_absent, _async_file_flag_sequential_access, _async_category_fonts, &target);
+				async_create_file_blocking((s_file_location *)&destination_files[i], _async_file_access_write,
+					_async_file_only_if_absent, _async_file_flag_sequential_access, _async_category_fonts, &target);
 				result = target.handle != INVALID_HANDLE_VALUE;
 				if (!result)
 					goto failed;
@@ -431,11 +438,13 @@ void font_header_load(long font_index, char const *name, bool wait)
 	csstrncpy(task.font_header_load.name, name, sizeof(task.font_header_load.name));
 	task.font_header_load.font_index = font_index;
 	entry->file.handle = INVALID_HANDLE_VALUE;
-	entry->task = async_task_submit(wait ? k_font_waited_read_priority : k_font_read_priority, &task, _async_category_fonts, font_header_read_work, &entry->done);
+	entry->task = async_task_submit(wait ? k_font_waited_read_priority : k_font_read_priority, &task,
+		_async_category_fonts, font_header_read_work, &entry->done);
 	if (wait)
 	{
 		async_wait_until_done(&entry->done, false);
-		if (entry->header.version != k_font_header_version && global_preferences_globals.current.font_cache_language != NONE)
+		if (entry->header.version != k_font_header_version &&
+			global_preferences_globals.current.font_cache_language != NONE)
 		{
 			global_preferences_globals.current.font_cache_language = NONE;
 			global_preferences_globals.dirty = true;
@@ -486,7 +495,8 @@ short font_get_kerning(s_font_header const *header, dword first_character, dword
 {
 	short result = 0;
 
-	if (header && first_character && second_character && first_character <= k_last_character_with_kerning && second_character <= k_last_character_with_kerning &&
+	if (header && first_character && second_character && first_character <= k_last_character_with_kerning &&
+		second_character <= k_last_character_with_kerning &&
 		(header->kerning_characters[first_character >> 5] & (1 << (first_character & 31))))
 	{
 		long index = 0;
@@ -507,7 +517,8 @@ short font_get_kerning(s_font_header const *header, dword first_character, dword
 						}
 						index++;
 					}
-					while (index < header->kerning_pair_count && header->kerning_pairs[index].first_character == first_character);
+					while (index < header->kerning_pair_count &&
+						header->kerning_pairs[index].first_character == first_character);
 				}
 				break;
 			}
@@ -634,7 +645,7 @@ long font_character_decode_pixels(long size, void const *pixels, void *destinati
 			   high byte first, whose color carries over to subsequent pixels. */
 			if (run == 0 && type == _font_pixels_clear_run)
 			{
-				/* Written this way to match the original's code. */
+				/* The original reads the high byte through a reference. */
 				word high_bits = source[1] << 8;
 				word const &high = high_bits;
 				word value = source[2] | high;

@@ -24,7 +24,8 @@ long camera_scripting_get_first_person_unit(void)
 	long result = NONE;
 	s_camera_scripting_object_view *state = (s_camera_scripting_object_view *)g_camera_scripting_globals;
 
-	if (state->is_enabled && state->mode == _camera_scripting_mode_first_person && object_try_get(state->object_index, k_object_unit_mask))
+	if (state->is_enabled && state->mode == _camera_scripting_mode_first_person &&
+		object_try_get(state->object_index, k_object_unit_mask))
 	{
 		result = state->object_index;
 	}
@@ -109,7 +110,8 @@ void __stdcall camera_scripting_set_field_of_view(real degrees, short ticks)
 	state->duration = (real)ticks * k_seconds_per_script_tick;
 	state->target = degrees * k_radians_per_script_degree;
 	state->time = 0.0f;
-	if (!(real_is_finite(state->target) && state->target >= g_camera_minimum_fov && state->target <= g_camera_maximum_fov))
+	if (!(real_is_finite(state->target) && state->target >= g_camera_minimum_fov &&
+		state->target <= g_camera_maximum_fov))
 	{
 		memset(transition, 0, 4 * sizeof(real));
 	}

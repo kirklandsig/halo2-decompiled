@@ -16,6 +16,7 @@
 #include <stdarg.h>
 #include "record_pool.h"
 #include "multiplayer_map_packages.h"
+#include "map_types.h"
 
 /* The campaign levels and the multiplayer maps are two lists in the same block of the globals tag. */
 struct s_campaign_level_table
@@ -456,16 +457,13 @@ static inline void data_make_valid_inlined(s_record_pool *data)
 bool content_find_first(s_content_item *item, void **find_handle);
 bool content_find_next(void *find_handle, s_content_item *item);
 
-/* s_loaded_scenario::type of the main menu */
-enum { _scenario_type_main_menu = 2 };
-
 // Only the main menu scenario loads patch.lvl from each content directory.
 // A failed patch sets the menu error flag and the search continues with the next package.
 // @retail 0x19c120
 void level_load_content_maps(void)
 {
 	g_window_manager.music_and_content_status[k_content_failed_status] = false;
-	if (g_scenario->type == _scenario_type_main_menu)
+	if (g_scenario->type == _map_type_main_menu)
 	{
 		void *handle;
 		s_content_item item;

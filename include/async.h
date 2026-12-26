@@ -77,7 +77,7 @@ void async_work_list_insert(s_job_node *node);
 long async_task_queue(s_job_node *node);
 bool async_category_has_tasks(long category);
 long async_task_submit(long priority, s_async_task *task, long category, async_work_callback callback, bool volatile *done);
-void async_wait_until_done(bool volatile *done, bool update_sound);
+void async_wait_until_done(bool volatile *done, bool keeps_sound_running);
 unsigned long __stdcall async_thread_proc(void *unused);
 
 /* The nonblocking file operations return a task number. */

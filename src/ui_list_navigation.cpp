@@ -105,7 +105,7 @@ void c_ui_widget::set_subtree_animation(s_widget_event *event)
 	}
 }
 
-/* build_animation uses this delay in milliseconds for animation types 0 and 1. */
+/* The delay in milliseconds before the items of the list move when its screen opens (build_animation). */
 // @retail 0x230130
 long c_ui_item_list::get_intro_delay()
 {
@@ -175,22 +175,28 @@ bool c_widget::widget_has_overlying_window()
 
 	switch (screen->get_channel())
 	{
-	case _window_channel_3:
-		result = window_manager_channel_window_in_use(_window_channel_dialog, index) || g_window_manager.window_0.current || g_window_manager.window_0.next ||
-			window_manager_channel_window_in_use(_window_channel_2, k_window_channel_shared_window);
+	case _window_channel_submenu:
+		result = window_manager_channel_window_in_use(_window_channel_dialog, index) ||
+			g_window_manager.priority_dialog_window.current || g_window_manager.priority_dialog_window.next ||
+			window_manager_channel_window_in_use(_window_channel_keyboard, k_window_channel_shared_window);
 		break;
 	case _window_channel_menu:
 	case _window_channel_background:
-		result = window_manager_channel_window_in_use(_window_channel_dialog, index) || g_window_manager.window_0.current || g_window_manager.window_0.next ||
-			window_manager_channel_window_in_use(_window_channel_3, index) || window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
-			window_manager_channel_window_in_use(_window_channel_2, k_window_channel_shared_window);
+		result = window_manager_channel_window_in_use(_window_channel_dialog, index) ||
+			g_window_manager.priority_dialog_window.current || g_window_manager.priority_dialog_window.next ||
+			window_manager_channel_window_in_use(_window_channel_submenu, index) ||
+				window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
+			window_manager_channel_window_in_use(_window_channel_keyboard, k_window_channel_shared_window);
 		break;
 	case _window_channel_online_menu:
-		result = window_manager_channel_window_in_use(_window_channel_dialog, index) || g_window_manager.window_0.current || g_window_manager.window_0.next ||
-			window_manager_channel_window_in_use(_window_channel_3, index) || window_manager_channel_window_in_use(_window_channel_2, k_window_channel_shared_window);
+		result = window_manager_channel_window_in_use(_window_channel_dialog, index) ||
+			g_window_manager.priority_dialog_window.current || g_window_manager.priority_dialog_window.next ||
+			window_manager_channel_window_in_use(_window_channel_submenu, index) ||
+				window_manager_channel_window_in_use(_window_channel_keyboard, k_window_channel_shared_window);
 		break;
-	case _window_channel_2:
-		result = window_manager_channel_window_in_use(_window_channel_dialog, index) || g_window_manager.window_0.current || g_window_manager.window_0.next;
+	case _window_channel_keyboard:
+		result = window_manager_channel_window_in_use(_window_channel_dialog, index) ||
+			g_window_manager.priority_dialog_window.current || g_window_manager.priority_dialog_window.next;
 		break;
 	case _window_channel_dialog:
 		result = window_manager_channel_window_in_use(_window_channel_priority_dialog, index);
@@ -225,7 +231,8 @@ bool c_ui_item_list::handle_event(s_widget_event *event)
 	case _widget_event_button:
 		{
 			long button = event->param;
-			if ((button == _gamepad_button_a || button == _gamepad_button_start) && !((c_widget *)(void *)this)->widget_has_overlying_window())
+			if ((button == _gamepad_button_a || button == _gamepad_button_start) &&
+				!((c_widget *)(void *)this)->widget_has_overlying_window())
 			{
 				c_ui_widget *item = get_focused_item();
 				if (item)
@@ -342,7 +349,8 @@ void c_ui_item_list::render(long screen_rect_address)
 		s_sprite_element *element = &tag->sprite->main;
 		if (tag->sprite)
 		{
-			ui_list_draw_scroll_indicator(element, placement->main_x + bounds.left, placement->main_y + bounds.bottom, x, y, scale, opacity,
+			ui_list_draw_scroll_indicator(element, placement->main_x + bounds.left, placement->main_y + bounds.bottom,
+				x, y, scale, opacity,
 				(short_rectangle2d const *)screen_rect_address);
 		}
 	}
@@ -358,7 +366,8 @@ void c_ui_item_list::render(long screen_rect_address)
 		s_sprite_element *element = &tag->sprite->second;
 		if (element)
 		{
-			ui_list_draw_scroll_indicator(element, placement->second_x + bounds.left, placement->second_y + bounds.bottom, x, y, scale, opacity,
+			ui_list_draw_scroll_indicator(element, placement->second_x + bounds.left,
+				placement->second_y + bounds.bottom, x, y, scale, opacity,
 				(short_rectangle2d const *)screen_rect_address);
 		}
 	}

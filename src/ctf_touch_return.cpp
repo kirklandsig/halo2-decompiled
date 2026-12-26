@@ -25,7 +25,6 @@ enum
 	_simulation_distributed_client = 4,
 	_statistic_ctf_flag_returns = 0x11,
 	_statistic_ctf_bomb_returns = 0x16,
-	_medal_ctf_flag_returned = 0x14,
 	_event_type_capture_the_flag = 3,
 	_event_type_assault = 10,
 	_objective_event_returned_by_player = 3

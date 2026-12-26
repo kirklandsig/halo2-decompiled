@@ -85,8 +85,6 @@ struct s_structure_bsp_view
 
 s_collision_surface_list *g_structure_collision_bsp;
 
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
-
 /* the bits of the structure (NONE) or of an instance, in the loaded structure bsp */
 static inline byte *bsp_bit_vector(long instance_index)
 {

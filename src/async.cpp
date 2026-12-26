@@ -280,7 +280,7 @@ static __forceinline bool async_done_flag_read(bool volatile *done)
 
 // While waiting for the worker, the caller can keep sound playing.
 // @retail 0x120d50
-inline void async_wait_until_done(bool volatile *done, bool update_sound)
+inline void async_wait_until_done(bool volatile *done, bool keeps_sound_running)
 {
 	// Keep the initial volatile read separate from the loop test.
 	if (!async_done_flag_read(done))
@@ -288,7 +288,7 @@ inline void async_wait_until_done(bool volatile *done, bool update_sound)
 		while (!*done)
 		{
 			SwitchToThread();
-			if (update_sound)
+			if (keeps_sound_running)
 				sound_system_update_while_waiting();
 		}
 	}

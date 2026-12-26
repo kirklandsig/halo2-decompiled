@@ -15,7 +15,8 @@ struct s_saved_game_file;
 #pragma inline_depth(1)
 // A rename holds the file lock while the copy task uses the shared buffer in the save cache.
 // @retail 0x2173d0
-bool saved_game_file_write_async(long file_index, wchar_t const *new_name, void *buffer, dword size, s_saved_game_file_task *task)
+bool saved_game_file_write_async(long file_index, wchar_t const *new_name, void *buffer, dword size,
+	s_saved_game_file_task *task)
 {
 	(void)&buffer;
 	(void)&size;
@@ -34,14 +35,18 @@ bool saved_game_file_write_async(long file_index, wchar_t const *new_name, void 
 				goto return_result;
 			bool *lock_free;
 			saved_game_file_acquire_lock(file_index, &lock_free);
-			s_saved_game_file *file_storage = (s_saved_game_file *)((byte *)write_task + offsetof(s_saved_game_file_task, path));
+			s_saved_game_file *file_storage =
+				(s_saved_game_file *)((byte *)write_task + offsetof(s_saved_game_file_task, path));
 			if (!file_storage)
 				goto return_result;
-			file = saved_game_file_new_from_id(file_storage, file_index, new_name, (s_saved_game_file_location const *)&location, ((s_saved_game_storage_cache *)g_saved_game_storage_cache)->copy_buffer, lock_free);
+			file = saved_game_file_new_from_id(file_storage, file_index, new_name,
+				(s_saved_game_file_location const *)&location,
+				((s_saved_game_storage_cache *)g_saved_game_storage_cache)->copy_buffer, lock_free);
 		}
 		else
 		{
-			s_saved_game_file *file_storage = (s_saved_game_file *)((byte *)write_task + offsetof(s_saved_game_file_task, path));
+			s_saved_game_file *file_storage =
+				(s_saved_game_file *)((byte *)write_task + offsetof(s_saved_game_file_task, path));
 			if (!file_storage)
 				goto return_result;
 			file = saved_game_file_new(file_storage, file_index, (s_saved_game_file_location const *)&location);

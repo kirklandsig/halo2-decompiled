@@ -88,6 +88,7 @@ long c_ui_item_list::get_skin_index()
 	return k_list_default_skin_index;
 }
 
+/* index is an e_list_item_animation. A list without a definition uses skin zero. */
 // @retail 0x24bd3b
 void *c_ui_item_list::get_item_animation(long index)
 {

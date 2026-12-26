@@ -23,19 +23,16 @@
 #include "ui_widgets.h"
 #include "record_pool.h"
 
-struct s_y_menu_recent_players_screen_view;
-inline __declspec(noinline) long y_menu_recent_players_list_is_current(s_y_menu_recent_players_screen_view *screen);
+inline __declspec(noinline) long y_menu_recent_players_list_is_current(c_online_y_menu_screen *screen);
 
 enum { k_recent_player_name_length = 256 };
-
-/* s_online_message_entry::flags: the message is an invitation to a game. */
 
 /* Fills in a recent player's row, only while the tab shows. The session icon needs the player to be in the
    user's session. */
 // @retail 0x2b3a9d
 void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long index)
 {
-	if (!(byte)y_menu_recent_players_list_is_current((s_y_menu_recent_players_screen_view *)parent->parent->parent) || !data)
+	if (!(byte)y_menu_recent_players_list_is_current((c_online_y_menu_screen *)parent->parent->parent) || !data)
 		return;
 	c_ui_widget *name = item->find_child(_ui_widget_label, _row_label_name, false);
 	c_label_widget_base *status = (c_label_widget_base *)item->find_child(_ui_widget_label, _row_label_status, false);
@@ -124,22 +121,22 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long index)
 			if (in_session && muted)
 			{
 				voice->is_visible = true;
-				bitmap_widget_set_frame((s_picture_widget_view *)voice, _voice_frame_muted);
+				bitmap_widget_set_frame((c_ui_image *)voice, _voice_frame_muted);
 			}
 			else if (in_session && speaking)
 			{
 				voice->is_visible = true;
-				bitmap_widget_set_frame((s_picture_widget_view *)voice, _voice_frame_speaking);
+				bitmap_widget_set_frame((c_ui_image *)voice, _voice_frame_speaking);
 			}
 			else if (in_session && unavailable)
 			{
 				voice->is_visible = true;
-				bitmap_widget_set_frame((s_picture_widget_view *)voice, _voice_frame_cannot_talk);
+				bitmap_widget_set_frame((c_ui_image *)voice, _voice_frame_cannot_talk);
 			}
 			else if (in_session && has_voice)
 			{
 				voice->is_visible = true;
-				bitmap_widget_set_frame((s_picture_widget_view *)voice, _voice_frame_can_talk);
+				bitmap_widget_set_frame((c_ui_image *)voice, _voice_frame_can_talk);
 			}
 			else
 				voice->is_visible = false;
@@ -150,14 +147,14 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long index)
 			{
 				session->is_visible = true;
 				if (is_on_leader_machine)
-					bitmap_widget_set_frame((s_picture_widget_view *)session, _session_frame_on_leader_machine);
+					bitmap_widget_set_frame((c_ui_image *)session, _session_frame_on_leader_machine);
 				else
-					bitmap_widget_set_frame((s_picture_widget_view *)session, _session_frame_in_party);
+					bitmap_widget_set_frame((c_ui_image *)session, _session_frame_in_party);
 			}
 			else if (in_session)
 			{
 				session->is_visible = true;
-				bitmap_widget_set_frame((s_picture_widget_view *)session, _session_frame_online);
+				bitmap_widget_set_frame((c_ui_image *)session, _session_frame_online);
 			}
 			else
 				session->is_visible = false;
@@ -167,12 +164,12 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long index)
 			if (has_game_invite)
 			{
 				invite->is_visible = true;
-				bitmap_widget_set_frame((s_picture_widget_view *)invite, _message_frame_game_invite);
+				bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_game_invite);
 			}
 			else if (has_sent_friend_request)
 			{
 				invite->is_visible = true;
-				bitmap_widget_set_frame((s_picture_widget_view *)invite, _message_frame_sent_request);
+				bitmap_widget_set_frame((c_ui_image *)invite, _message_frame_sent_request);
 			}
 			else
 				invite->is_visible = false;

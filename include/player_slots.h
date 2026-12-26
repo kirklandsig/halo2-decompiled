@@ -115,7 +115,14 @@ short __fastcall player_slot_count_active(void);
 
 short __fastcall player_slot_count_signed_in_non_guests(void);
 
-/* Returns the first signed-in slot or NONE. Only mode 1 skips guests. */
+/* Whom player_slot_find_signed_in looks for. */
+enum e_signed_in_player
+{
+	_signed_in_player_any = 0,
+	_signed_in_player_not_guest
+};
+
+/* Returns the first signed-in slot (e_signed_in_player) or NONE. */
 long __fastcall player_slot_find_signed_in(long mode);
 
 /* Copies the profile and file index. A slot index of NONE or a signed-out slot yields zeros and NONE. */

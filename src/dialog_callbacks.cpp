@@ -121,7 +121,7 @@ bool __stdcall dialog_callback_split_screen_sign_in(long controller)
 	{
 		s_screen_parameters parameters;
 
-		parameters.field_c = 0;
+		parameters.unused0c = 0;
 		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, player_slots_signed_in_mask(), _window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_split_screen);
 		parameters.load(&parameters);
 	}
@@ -142,7 +142,7 @@ bool __stdcall dialog_callback_system_link_sign_in(long controller)
 	{
 		s_screen_parameters parameters;
 
-		parameters.field_c = 0;
+		parameters.unused0c = 0;
 		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, player_slots_signed_in_mask(), _window_channel_menu, k_window_channel_shared_window, (long)signin_screen_load_system_link);
 		parameters.load(&parameters);
 	}

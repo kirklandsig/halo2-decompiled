@@ -88,8 +88,9 @@ void online_message_open_composer(long controller_index, long type)
 {
 	s_screen_parameters parameters;
 
-	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller_index, _window_channel_3,
+	parameters.unused0c = 0;
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller_index,
+		_window_channel_submenu,
 		k_window_channel_shared_window, 0);
 	switch (type)
 	{
@@ -117,8 +118,9 @@ void live_feedback_open_for_player(long controller_index)
 {
 	s_screen_parameters parameters;
 
-	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller_index, _window_channel_3,
+	parameters.unused0c = 0;
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller_index,
+		_window_channel_submenu,
 		k_window_channel_shared_window, (long)live_feedback_dialog_load_player);
 	parameters.load(&parameters);
 }
@@ -129,9 +131,10 @@ void live_feedback_open_for_message(long controller_index)
 {
 	s_screen_parameters parameters;
 
-	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller_index, _window_channel_3,
-		k_window_channel_shared_window, (long)live_feedback_dialog_load_clan);
+	parameters.unused0c = 0;
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller_index,
+		_window_channel_submenu,
+		k_window_channel_shared_window, (long)live_feedback_dialog_load_message);
 	parameters.load(&parameters);
 }
 
@@ -253,7 +256,7 @@ void online_friend_request_cancel(long controller_index)
 // @retail 0x2397b9
 void online_friend_show_other_title(long controller_index)
 {
-	dialog_ok_show(_window_channel_3, _dialog_friend_plays_other_title, k_window_channel_shared_window,
+	dialog_ok_show(_window_channel_submenu, _dialog_friend_plays_other_title, k_window_channel_shared_window,
 		1 << controller_index, 0, 0);
 }
 
@@ -289,7 +292,7 @@ void online_friend_prompt_leave_squad(long controller_index)
 
 	string_ids[0] = _text_leave_squad_yes;
 	string_ids[1] = _text_leave_squad_no;
-	dialog_multiple_choice_show(_window_channel_3, k_window_channel_shared_window, 1 << controller_index,
+	dialog_multiple_choice_show(_window_channel_submenu, k_window_channel_shared_window, 1 << controller_index,
 		dialog_callback_leave_squad, _text_leave_squad_title, 2, string_ids);
 }
 
@@ -321,7 +324,7 @@ void online_friend_prompt_squad_leader(long controller_index)
 	string_ids[0] = _text_leader_joins_with_squad;
 	string_ids[1] = _text_leader_joins_alone;
 	string_ids[2] = _text_leader_stays;
-	dialog_multiple_choice_show(_window_channel_3, k_window_channel_shared_window, 1 << controller_index,
+	dialog_multiple_choice_show(_window_channel_submenu, k_window_channel_shared_window, 1 << controller_index,
 		dialog_callback_leader_join_choice, _text_leader_joins_title, 3, string_ids);
 }
 
@@ -398,7 +401,7 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_
 			}
 			else if (mode == _friend_join_choose_leader)
 			{
-				((s_join_screen_view *)window_manager_open_channel_3_screen((word)(1 << controller_index),
+				((s_join_screen_view *)window_manager_open_submenu_screen((word)(1 << controller_index),
 					(long)squad_leader_screen_load))->should_join_friend = true;
 				return;
 			}
@@ -548,23 +551,13 @@ void __stdcall online_message_join_invited_game(long controller_index, void *mes
 	online_friend_join_game(&selection.friend_record, controller_index, _friend_join_ask);
 }
 
-/* the clan of the invitation that the user answers: an XUID, kept in g_window_manager.clan_invite_sender */
-#pragma pack(push, 4)
-struct s_clan_task_target
-{
-	unsigned __int64 xuid;
-	long xuid_flags;
-};
-#pragma pack(pop)
-
 // Accepts the selected clan invitation and opens the task screen if the request starts.
 // @retail 0x239300
 void __stdcall clan_invite_accept(long controller_index)
 {
-	if ((*(s_clan_task_target *)g_window_manager.clan_invite_sender).xuid)
+	if (g_window_manager.inviting_clan.qwUserID)
 	{
-		long task_index = online_team_answer_recruit(
-			(XUID const *)&(*(s_clan_task_target *)g_window_manager.clan_invite_sender), controller_index,
+		long task_index = online_team_answer_recruit(&g_window_manager.inviting_clan, controller_index,
 			_clan_invite_answer_yes);
 
 		if (task_index != NONE)
@@ -578,10 +571,9 @@ void __stdcall clan_invite_accept(long controller_index)
 // @retail 0x23933a
 void __stdcall clan_invite_decline(long controller_index)
 {
-	if ((*(s_clan_task_target *)g_window_manager.clan_invite_sender).xuid)
+	if (g_window_manager.inviting_clan.qwUserID)
 	{
-		long task_index = online_team_answer_recruit(
-			(XUID const *)&(*(s_clan_task_target *)g_window_manager.clan_invite_sender), controller_index,
+		long task_index = online_team_answer_recruit(&g_window_manager.inviting_clan, controller_index,
 			_clan_invite_answer_no);
 
 		if (task_index != NONE)
@@ -595,10 +587,9 @@ void __stdcall clan_invite_decline(long controller_index)
 // @retail 0x239374
 void __stdcall clan_invite_block(long controller_index)
 {
-	if ((*(s_clan_task_target *)g_window_manager.clan_invite_sender).xuid)
+	if (g_window_manager.inviting_clan.qwUserID)
 	{
-		long task_index = online_team_answer_recruit(
-			(XUID const *)&(*(s_clan_task_target *)g_window_manager.clan_invite_sender), controller_index,
+		long task_index = online_team_answer_recruit(&g_window_manager.inviting_clan, controller_index,
 			_clan_invite_answer_never);
 
 		if (task_index != NONE)
@@ -624,17 +615,17 @@ bool online_squad_can_form(long controller_index)
 			network_session_manager_current_state() == _session_manager_state_start_match ||
 			network_session_manager_current_state() == _session_manager_state_in_match)
 		{
-			dialog_ok_show(_window_channel_3, _dialog_squad_is_in_match, k_window_channel_shared_window,
+			dialog_ok_show(_window_channel_submenu, _dialog_squad_is_in_match, k_window_channel_shared_window,
 				1 << controller_index, 0, 0);
 		}
 		else if (!session_party_free_slots())
 		{
-			dialog_ok_show(_window_channel_3, _dialog_squad_is_full, k_window_channel_shared_window,
+			dialog_ok_show(_window_channel_submenu, _dialog_squad_is_full, k_window_channel_shared_window,
 				1 << controller_index, 0, 0);
 		}
 		else if (session_lobby_get_privacy() == _lobby_privacy_closed)
 		{
-			dialog_ok_show(_window_channel_3, _dialog_squad_is_closed, k_window_channel_shared_window,
+			dialog_ok_show(_window_channel_submenu, _dialog_squad_is_closed, k_window_channel_shared_window,
 				1 << controller_index, 0, 0);
 		}
 		else
@@ -644,7 +635,7 @@ bool online_squad_can_form(long controller_index)
 	}
 	else
 	{
-		dialog_ok_show(_window_channel_3, _dialog_no_online_squad, k_window_channel_shared_window,
+		dialog_ok_show(_window_channel_submenu, _dialog_no_online_squad, k_window_channel_shared_window,
 			1 << controller_index, 0, 0);
 	}
 	return result;
@@ -715,7 +706,7 @@ bool __stdcall dialog_callback_remove_friend(long controller_index)
 // @retail 0x239277
 void online_friend_prompt_removal(long controller_index)
 {
-	dialog_choice_show(_window_channel_3, _dialog_remove_friend, k_window_channel_shared_window,
+	dialog_choice_show(_window_channel_submenu, _dialog_remove_friend, k_window_channel_shared_window,
 		1 << controller_index, dialog_callback_remove_friend, 0, 0);
 }
 
@@ -930,7 +921,7 @@ void __stdcall clan_member_change_rank(long controller_index, long rank)
 			{
 				if (rank == _clan_rank_leader)
 				{
-					dialog_choice_show(_window_channel_3, _dialog_transfer_clan_leadership,
+					dialog_choice_show(_window_channel_submenu, _dialog_transfer_clan_leadership,
 						k_window_channel_shared_window, 1 << controller_index,
 						dialog_callback_transfer_clan_leadership, 0, 0);
 					return;

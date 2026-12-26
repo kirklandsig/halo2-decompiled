@@ -37,6 +37,9 @@ public:
 	long controller_index;
 };
 
+/* The most players of a list that one message goes to */
+enum { k_message_recipient_limit = 100 };
+
 /* The friends list (vtable 0x45b3e0). */
 class c_y_menu_friends_list : public c_y_menu_list
 {
@@ -56,8 +59,8 @@ public:
 	word name[0x10];
 	c_ui_list_entry items[8];
 	long item_count;
-	/* filled in by the friends options screen */
-	byte entries[100][0xc];
+	/* the ids of the friends that a message goes to, filled in by the friends options screen */
+	byte entries[k_message_recipient_limit][0xc];
 	c_list_item_handler handler;
 };
 
@@ -72,7 +75,7 @@ public:
 	virtual void bind_item_row(c_ui_widget *item, long index);
 	/* Both lists share these three accessors in the original. */
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 8; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void *get_items(long *count);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -81,8 +84,8 @@ public:
 	word name[0x10];
 	c_ui_list_entry items[8];
 	long item_count;
-	/* filled in by the clan options screen */
-	byte entries[100][0xc];
+	/* the ids of the members that a message goes to, filled in by the clan options screen */
+	byte entries[k_message_recipient_limit][0xc];
 	c_list_item_handler handler;
 };
 
@@ -96,7 +99,7 @@ public:
 	/* the original shares the code of c_actions_list here */
 	virtual void *get_item_data() { return items; }
 	/* the original shares the code of c_y_menu_friends_list here */
-	virtual long get_item_count() { return 8; }
+	virtual long get_item_count() { return NUMBEROF(items); }
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -212,5 +215,9 @@ public:
 	long message_count;
 	bool strangers_messages_deleted;
 };
+CHECK_OFFSET(c_online_y_menu_screen, tab_bar.focused, 0x684);
+CHECK_OFFSET(c_online_y_menu_screen, friends, 0x688);
+CHECK_OFFSET(c_online_y_menu_screen, clan, 0x1818);
+CHECK_OFFSET(c_online_y_menu_screen, recent_players, 0x29a8);
 
 #endif

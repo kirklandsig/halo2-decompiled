@@ -25,6 +25,8 @@
 #include "render_frame_views.h"
 #include "loading_progress_frame.h"
 #include "link_connection.h"
+#include "map_types.h"
+#include "network_session_records.h"
 
 struct s_map_load_request
 {
@@ -33,23 +35,8 @@ struct s_map_load_request
 	bool copy_only;
 };
 
-struct s_loading_scenario_view
-{
-	byte unknown00[0x10];
-	short type;
-};
-
-struct s_network_session_state_view
-{
-	byte unknown00[0x741c];
-	long session_state;
-};
-
-class c_network_game_session
-{
-public:
-	bool get_map_selection(long *campaign_id_out, long *map_id_out, byte **scenario_path_out);
-};
+/* the campaign's first level is the introduction */
+enum { k_introduction_map_id = 1 };
 
 char const *g_map_shared_path = g_map_shared_path_literal;
 char const *g_map_campaign_shared_path = g_map_campaign_shared_path_literal;
@@ -64,28 +51,29 @@ char const *g_loading_awaited_map_name;
 extern dword g_input_gamepad_change_grace_start_time;
 #endif
 
-// The main menu and shared map come first. In the menu or with no scenario loaded, selecting
-// level 1 gives the introduction priority over the shared campaign map unless a session supplies a map.
+// Chooses the map to copy next. The main menu and the shared map come first. In the menu or with no scenario loaded,
+// having the first level selected gives the introduction priority over the shared campaign map unless a session supplies a map.
 // If the introduction is already queued, map_load_request_update leaves its priority unchanged.
 // @retail 0x163680
 bool map_load_request_get(s_map_load_request *request)
 {
-	s_loading_scenario_view *scenario = (s_loading_scenario_view *)g_scenario;
-	bool should_cache_intro = player_slots_get_campaign_level() == 1;
+	s_loaded_scenario *scenario = g_scenario;
+	bool should_cache_intro = player_slots_get_campaign_level() == k_introduction_map_id;
 	bool has_scenario = scenario != NULL;
 	bool is_main_menu = false;
 	bool is_campaign = false;
 	long location = map_location_get(g_map_introduction_path);
-	s_network_session_state_view *session = NULL;
+	c_network_game_session *session = NULL;
 	s_map_load_request result;
 
-	if (network_session_manager_get_active(&session) && session->session_state > 2 && session->session_state <= 8)
+	if (network_session_manager_get_active((s_network_session_state_view **)&session) &&
+		SESSION_STATE_IS_LIVE(session->state))
 	{
-		long a;
-		long b;
-		byte *c;
+		long campaign_id;
+		long map_id;
+		byte *scenario_path;
 
-		if (((c_network_game_session *)session)->get_map_selection(&a, &b, &c))
+		if (session->get_map_selection(&campaign_id, &map_id, &scenario_path))
 		{
 			should_cache_intro = false;
 		}
@@ -94,22 +82,22 @@ bool map_load_request_get(s_map_load_request *request)
 	{
 		short type = scenario->type;
 
-		is_main_menu = type == 2;
-		is_campaign = type == 0;
+		is_main_menu = type == _map_type_main_menu;
+		is_campaign = type == _map_type_campaign;
 	}
 
 	result.copy_only = true;
 	result.map_name = NULL;
-	result.priority = 0;
+	result.priority = _map_copy_priority_next_level;
 	if (map_location_get(g_map_main_menu_path) == _map_location_none)
 	{
 		result.map_name = g_map_main_menu_path;
-		result.priority = 6;
+		result.priority = _map_copy_priority_main_menu;
 	}
 	else if (map_location_get(g_map_shared_path) == _map_location_none)
 	{
 		result.map_name = g_map_shared_path;
-		result.priority = 5;
+		result.priority = _map_copy_priority_shared;
 	}
 	else
 	{
@@ -117,19 +105,20 @@ bool map_load_request_get(s_map_load_request *request)
 			(location == _map_location_none || location == _map_location_queued))
 		{
 			result.map_name = g_map_introduction_path;
-			result.priority = 4;
+			result.priority = _map_copy_priority_introduction;
 		}
-		else if (is_main_menu && !should_cache_intro && cache_copy_priority(g_map_introduction_path) == 4)
+		else if (is_main_menu && !should_cache_intro && cache_copy_priority(g_map_introduction_path) ==
+			_map_copy_priority_introduction)
 		{
 			// The introduction can finish at low priority once the menu no longer needs it.
 			result.map_name = g_map_introduction_path;
 			result.copy_only = should_cache_intro;
-			result.priority = 0;
+			result.priority = _map_copy_priority_next_level;
 		}
 		else if (map_location_get(g_map_campaign_shared_path) == _map_location_none)
 		{
 			result.map_name = g_map_campaign_shared_path;
-			result.priority = 3;
+			result.priority = _map_copy_priority_campaign_shared;
 		}
 		else
 		{
@@ -146,7 +135,7 @@ bool map_load_request_get(s_map_load_request *request)
 			if (name)
 			{
 				result.map_name = name;
-				result.priority = 0;
+				result.priority = _map_copy_priority_next_level;
 			}
 		}
 	}
@@ -189,15 +178,16 @@ void map_load_request_update(void)
 /* The two steps of cache_copy_advance that copy a map's data, a piece at a time. */
 static bool map_copy_is_in_data(void)
 {
-	return g_cache_copy_globals.state == _cache_copy_state_copy_piece || g_cache_copy_globals.state == _cache_copy_state_piece_copied;
+	return g_cache_copy_globals.state == _cache_copy_state_copy_piece ||
+		g_cache_copy_globals.state == _cache_copy_state_piece_copied;
 }
 
 // The copy's step for one picture. A piece of data takes two steps, and a PC's disk is done with it long before
 // the next picture. So in the menus the step that ends a piece asks for the next one at once.
 void map_copy_advance_for_picture(void)
 {
-	s_loading_scenario_view *scenario = (s_loading_scenario_view *)g_scenario;
-	bool in_menus = !scenario || scenario->type == 2;
+	s_loaded_scenario *scenario = g_scenario;
+	bool in_menus = !scenario || scenario->type == _map_type_main_menu;
 	bool piece_came = g_cache_copy_globals.state == _cache_copy_state_piece_copied;
 
 	cache_copy_advance();
@@ -279,9 +269,9 @@ static inline long cache_copy_priority_inlined(char const *map_name)
 	return result;
 }
 
-// Modes 0 and 1 request a minimum priority of 0 or 1 and return immediately.
-// All other modes request at least priority 2 and show the intro or copy progress while waiting.
-// Only mode 2 returns false after three failed attempts to copy the map.
+// Asks for the copy of a map with at least the priority of the e_map_request_mode. The first two modes return at once. The
+// others show the intro or the progress of the copy until it has ended, and only _map_request_wait_required returns false
+// if three attempts have failed.
 // @retail 0x163890
 bool __stdcall map_request_and_wait(char const *map_name, long mode)
 {
@@ -295,14 +285,14 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 
 		switch (mode)
 		{
-		case 0:
-			priority = 0;
+		case _map_request_in_background:
+			priority = _map_copy_priority_next_level;
 			break;
-		case 1:
-			priority = 1;
+		case _map_request_soon:
+			priority = _map_copy_priority_soon;
 			break;
 		default:
-			priority = 2;
+			priority = _map_copy_priority_waited_for;
 			wait = true;
 			break;
 		}
@@ -315,7 +305,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 			g_loading_awaited_map_name = map_name;
 			if (main_globals.intro_movie_pending)
 			{
-				char path[256];
+				char path[k_movie_path_length];
 
 				if (g_input_globals.initialized)
 				{
@@ -324,7 +314,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				path[0] = 0;
 				if (attract_mode_movie_path(path, "intro"))
 				{
-					bink_playback_open_movie(path, 0x3c6);
+					bink_playback_open_movie(path, k_loading_intro_movie_flags);
 				}
 				main_globals.intro_movie_pending = false;
 			}
@@ -376,7 +366,8 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				}
 				location = map_location_get(map_name);
 			}
-			while (location == _map_location_copying || location == _map_location_queued || location == _map_location_none);
+			while (location == _map_location_copying || location == _map_location_queued ||
+				location == _map_location_none);
 
 			g_input_gamepad_change_grace_start_time = GetTickCount();
 			input_update_all();
@@ -392,7 +383,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 			location = map_location_get(map_name);
 		}
 	}
-	if (mode == 2 && location == _map_location_failed)
+	if (mode == _map_request_wait_required && location == _map_location_failed)
 	{
 		result = false;
 	}
@@ -400,8 +391,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 	return result;
 }
 
-// The progress code is 0 for a missing map, 1 for a queued or active copy, 2 for a cached map
-// and 3 after three failed attempts.
+// Returns an e_map_copy_state.
 // @retail 0x163b20
 long map_location_progress_get(char const *map_name)
 {
@@ -410,19 +400,19 @@ long map_location_progress_get(char const *map_name)
 	switch (map_location_get(map_name))
 	{
 	case _map_location_none:
-		result = 0;
+		result = _map_copy_missing;
 		break;
 	case _map_location_queued:
-		result = 1;
+		result = _map_copy_pending;
 		break;
 	case _map_location_copying:
-		result = 1;
+		result = _map_copy_pending;
 		break;
 	case _map_location_cached:
-		result = 2;
+		result = _map_copy_ready;
 		break;
 	case _map_location_failed:
-		result = 3;
+		result = _map_copy_failed;
 		break;
 	default:
 		__assume(0);

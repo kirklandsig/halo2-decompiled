@@ -315,27 +315,6 @@ enum
 	_kill_bonus_group = 1
 };
 
-enum
-{
-	_medal_chain_2 = 0,
-	_medal_chain_3 = 1,
-	_medal_chain_4 = 2,
-	_medal_chain_5 = 3,
-	_medal_chain_6 = 4,
-	_medal_chain_7 = 5,
-	_medal_damage_pair = 6,
-	_medal_collision = 7,
-	_medal_melee = 8,
-	_medal_stealth = 9,
-	_medal_boarding = 11,
-	_medal_stuck = 12,
-	_medal_streak_5 = 13,
-	_medal_streak_10 = 14,
-	_medal_streak_15 = 15,
-	_medal_streak_20 = 16,
-	_medal_streak_25 = 17
-};
-
 /* An object, with the fields of units and items that this file reads. netgame_entry is the map item placement
    that created it, or NONE; for an item, unit_index is the unit that holds it. */
 struct s_engine_object

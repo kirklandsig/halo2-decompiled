@@ -47,10 +47,10 @@ void window_channel_draw_screen(c_ui_screen *screen, long window);
 
 /* ---- the base channel ---- */
 
-// Each window starts at the shared index 4 until window_manager_initialize assigns its index.
+// Each window starts with the shared index until window_manager_initialize assigns its index.
 // @retail 0x234e43
 c_window_channel::c_window_channel() :
-	controller_slot_index(4),
+	controller_slot_index(k_window_channel_shared_window),
 	current(0),
 	next(0),
 	previous(0),
@@ -144,9 +144,12 @@ void c_window_channel::update()
 		previous->update_tree();
 }
 
+/* Not a member of e_screen_id: no screen has this number. */
+enum { k_untinted_screen_id = 0xd4 };
+
 // Adds the fades of screens that pass screen_has_underlying_window and caps the tint and blur at
 // full strength. The campaign and multiplayer have no blur. If no screen passes the test there,
-// the current screen still tints the view unless it is screen 0xd4, an id that no screen has.
+// the current screen still tints the view, whatever screen it is: k_untinted_screen_id is no screen's.
 // @retail 0x234f8c
 void c_window_channel::render(long window)
 {
@@ -171,16 +174,16 @@ void c_window_channel::render(long window)
 		fading = true;
 	}
 
-	/* Written this way to match the original's code. */
+	/* The mode is widened once and read through a pointer, as the original's code does. */
 	bool tint = fading;
 	long widened_mode = mode;
 	long const *mode_reference = &widened_mode;
-	if (*mode_reference >= _shell_mode_campaign && *mode_reference <= _shell_mode_multiplayer)
+	if (*mode_reference >= _map_type_campaign && *mode_reference <= _map_type_multiplayer)
 	{
 		if (!tint && current)
 		{
 			fade += screen_get_fade(current);
-			tint = current->screen_id != 0xd4;
+			tint = current->screen_id != k_untinted_screen_id;
 		}
 		fading = false;
 	}
@@ -278,7 +281,8 @@ void c_window_channel::unload_screens()
 		long load = (long)current->get_load_proc();
 		long window_slot = current->get_window_slot();
 		long channel = current->get_channel();
-		screen_parameters_initialize((s_screen_parameters *)&request, k_screen_reload_type, 0, users, channel, window_slot, load);
+		screen_parameters_initialize((s_screen_parameters *)&request, k_screen_reload_type, 0, users, channel,
+			window_slot, load);
 	}
 	dispose();
 }
@@ -291,7 +295,8 @@ void c_window_channel::reload_screen()
 	{
 		s_screen_request new_request;
 		request.type = 0;
-		new_request.build(0, (dword *)&request.id, request.user_flags, request.channel, request.window_slot, (long)request.load);
+		new_request.build(0, (dword *)&request.id, request.user_flags, request.channel, request.window_slot,
+			(long)request.load);
 		c_ui_screen *screen = request.load(&new_request);
 		set_next(screen, &new_request);
 	}
@@ -340,7 +345,8 @@ bool window_channel_can_accept_input(c_window_channel *channel)
 	if (channel->focus)
 	{
 		c_ui_screen *root = channel->focus->get_screen();
-		if (root && root == channel->current && !ANIMATION_FLAG(root->animation, _animation_closing_bit) && !TEST_FIELD_BIT(root->animation.flags.is_opening))
+		if (root && root == channel->current && !ANIMATION_FLAG(root->animation, _animation_closing_bit) &&
+			!TEST_FIELD_BIT(root->animation.flags.is_opening))
 			result = true;
 	}
 	return result;
@@ -436,7 +442,7 @@ void c_menu_background_channel::dispose()
 // @retail 0x234ccd
 void c_menu_background_channel::update()
 {
-	if (g_window_manager_shell_mode == _shell_mode_main_menu && !current)
+	if (g_window_manager_shell_mode == _map_type_main_menu && !current)
 	{
 		window_channel_load_menu_background(this);
 	}
@@ -535,7 +541,7 @@ void window_channel_load_menu_background(c_window_channel *channel)
 	request.window_slot = k_window_channel_shared_window;
 	memset(&request.id, NONE, sizeof(request.id));
 	request.load = 0;
-	if (g_window_manager_shell_mode == _shell_mode_main_menu)
+	if (g_window_manager_shell_mode == _map_type_main_menu)
 	{
 		request.load = main_menu_background_screen_load;
 		if (request.load)
@@ -625,7 +631,8 @@ void c_screen_history_channel::set_next(c_ui_screen *screen, s_screen_parameters
 			screen_load_proc load = active->get_load_proc();
 			long window = active->get_window_slot();
 			long channel = active->get_channel();
-			screen_parameters_initialize((s_screen_parameters *)&previous_request, k_screen_skips_history_flag, 0, flags, channel, window, (long)load);
+			screen_parameters_initialize((s_screen_parameters *)&previous_request, k_screen_skips_history_flag, 0,
+				flags, channel, window, (long)load);
 			active->save_focus((s_screen_focus *)&previous_request.id);
 			window_channel_push_request(this, &previous_request, active->screen_id);
 		}
@@ -706,19 +713,19 @@ void c_screen_history_channel::unload_screens()
 
 /* ---- the window in front, for dialogs such as the one to reconnect a controller ---- */
 
-// The same eight bytes are cleared twice to match the original's code.
+// The original clears the same eight bytes twice.
 // @retail 0x235795
 c_priority_dialog_channel::c_priority_dialog_channel()
 {
-	memset(&m38, 0, 8);
-	memset(&m38, 0, 8);
+	memset(&unknown38, 0, 8);
+	memset(&unknown38, 0, 8);
 }
 
 // @retail 0x2357b6
 void c_priority_dialog_channel::update()
 {
-	if (m38)
-		memset(&m38, 0, 8);
+	if (unknown38)
+		memset(&unknown38, 0, 8);
 	c_window_channel::update();
 }
 
@@ -916,7 +923,8 @@ void c_online_notification_channel::dispose()
 void window_channel_show_online_prompt(c_online_notification_channel *channel)
 {
 	s_screen_request request;
-	screen_parameters_initialize((s_screen_parameters *)&request, 0, 0, player_slots_online_mask(), _window_channel_online_menu, k_window_channel_shared_window, (long)online_menu_prompt_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&request, 0, 0, player_slots_online_mask(),
+		_window_channel_online_menu, k_window_channel_shared_window, (long)online_menu_prompt_screen_load);
 	c_ui_screen *screen = request.load(&request);
 	channel->online_prompt_screen = screen;
 	if (screen)
@@ -929,7 +937,8 @@ void window_channel_show_online_prompt(c_online_notification_channel *channel)
 void window_channel_update_online_prompt(c_online_notification_channel *channel)
 {
 	if (!window_channel_has_screen(channel) && online_is_logged_on() && !g_filter_storage.state.changed &&
-		session_matchmaking_get_stage() != _matchmaking_stage_match_ready && session_matchmaking_get_stage() != _matchmaking_stage_starting)
+		session_matchmaking_get_stage() != _matchmaking_stage_match_ready &&
+			session_matchmaking_get_stage() != _matchmaking_stage_starting)
 	{
 		if (!channel->online_prompt_screen)
 		{
@@ -964,7 +973,8 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 
 					if (online_notification_receive(index, &message))
 					{
-						if (CompareFileTime((FILETIME const *)&message.entry.sent_time_low, (FILETIME const *)&channel->slots[index].message.entry.sent_time_low) == 1)
+						if (CompareFileTime((FILETIME const *)&message.entry.sent_time_low,
+							(FILETIME const *)&channel->slots[index].message.entry.sent_time_low) == 1)
 						{
 							channel->slots[index].message = message;
 						}
@@ -988,7 +998,7 @@ void window_channel_poll_notifications(c_online_notification_channel *channel)
 // @retail 0x235816
 void c_online_notification_channel::update()
 {
-	if (g_window_manager_shell_mode == _shell_mode_main_menu)
+	if (g_window_manager_shell_mode == _map_type_main_menu)
 		window_channel_update_online_prompt(this);
 	window_channel_poll_notifications(this);
 	window_channel_update_notification(this);

@@ -31,7 +31,8 @@ enum
 	_hud_font_selector_first = 0,
 	_hud_font_selector_second = 1,
 
-	k_hud_two_digit_limit = 99
+	k_hud_two_digit_limit = 99,
+	k_hud_three_digit_limit = 999
 };
 
 // Gives the font for a selector of a text widget, or NONE for a selector that is not known.
@@ -80,7 +81,7 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 			}
 			else if (widget->flags & k_hud_text_three_digits_flag)
 			{
-				value = value < 0 ? 0 : value > 999 ? 999 : value;
+				value = value < 0 ? 0 : value > k_hud_three_digit_limit ? k_hud_three_digit_limit : value;
 				if (value < 10)
 				{
 					unicode_string_format(text, (word const *)L"00%d", value);

@@ -5,6 +5,7 @@
 #define GAME_RESULTS_RECORDING_H
 
 #include "base_definitions.h"
+#include "game_results_queries.h"
 
 struct s_game_results_appearance;
 
@@ -23,7 +24,7 @@ void __fastcall game_results_add_category_statistic(long player_index, long stat
 /* Turns a damage code into the category its statistics are kept under. */
 long __fastcall game_results_category_from_damage_type(byte damage_code);
 
-// Clamp the medal count to its range in the results table.
+/* Adds to how many of a medal (e_game_medal) a player has earned, held within its limits. */
 void __fastcall game_results_add_medal(long player_index, long medal_index, long delta);
 
 // Record the flag slot and the position of the player who scored.

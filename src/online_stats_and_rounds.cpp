@@ -34,7 +34,8 @@ static inline s_online_operation_record *online_task_try_and_get(long task_index
 		long absolute_index = task_index & 0xffff;
 		if (absolute_index < data->high_water_index)
 		{
-			s_online_operation_record *candidate = (s_online_operation_record *)(data->data + data->size * absolute_index);
+			s_online_operation_record *candidate =
+				(s_online_operation_record *)(data->data + data->size * absolute_index);
 			if (candidate->salt != 0 && candidate->salt == (task_index >> 16))
 				task = candidate;
 		}
@@ -82,13 +83,15 @@ done:
 
 /* The read fills the buffers referenced by specs and uses extra_buffer for additional data. */
 // @retail 0x92330
-bool online_stats_read_result(long task_index, XONLINE_STAT_SPEC *specs, word count, byte *extra_buffer, word extra_size)
+bool online_stats_read_result(long task_index, XONLINE_STAT_SPEC *specs, word count, byte *extra_buffer,
+	word extra_size)
 {
 	s_online_operation_record *task = (s_online_operation_record *)datum_get_inlined(g_online_tasks, task_index);
 	bool result = false;
 	if (task && online_logon_connected() && (task->flag_bits.has_results || task->flag_bits.finished))
 	{
-		if (SUCCEEDED(XOnlineStatReadGetResult((XONLINETASK_HANDLE)task->handle, count, specs, extra_size, extra_buffer)))
+		if (SUCCEEDED(XOnlineStatReadGetResult((XONLINETASK_HANDLE)task->handle, count, specs, extra_size,
+			extra_buffer)))
 			result = true;
 	}
 	return result;
@@ -135,7 +138,8 @@ bool online_stats_write_succeeded(long task_index)
 {
 	s_online_operation_record *task = online_task_try_and_get(task_index);
 	bool result = false;
-	if (task && online_logon_connected() && (task->flags & (_online_task_has_results_flag | _online_task_finished_flag)))
+	if (task && online_logon_connected() &&
+		(task->flags & (_online_task_has_results_flag | _online_task_finished_flag)))
 	{
 		HANDLE result_handle;
 		PXONLINE_STAT_ATTACHMENT_REFERENCE references;
@@ -202,7 +206,8 @@ static __forceinline long online_task_allocate_if_logged_on()
    the supplied operations must pass the checks for guests, invalid users and their number.
    Each operation must be a replacement, increment or condition so that it supplies a user. */
 // @retail 0x925c0
-long online_round_report(XNKID const *session_id, ULONGLONG const *round_key, long count, XONLINE_STAT_PROC const *procedures, bool is_local_host, bool skip_statistics)
+long online_round_report(XNKID const *session_id, ULONGLONG const *round_key, long count,
+	XONLINE_STAT_PROC const *procedures, bool is_local_host, bool skip_statistics)
 {
 	long task_index = NONE;
 	for (long i = 0; i < count; i++)
@@ -225,8 +230,10 @@ long online_round_report(XNKID const *session_id, ULONGLONG const *round_key, lo
 			XONLINE_ARB_ID id;
 			id.SessionID = *session_id;
 			id.qwRoundID = *round_key;
-			dword flags = (is_local_host ? k_round_report_host_flag : 0) | (skip_statistics ? k_round_report_no_statistics_flag : 0);
-			if (SUCCEEDED(XOnlineArbitrationReport(&id, skip_statistics ? 0 : count, procedures, NULL, flags, NULL, (PXONLINETASK_HANDLE)&task->handle)))
+			dword flags = (is_local_host ? k_round_report_host_flag : 0) | (skip_statistics ?
+				k_round_report_no_statistics_flag : 0);
+			if (SUCCEEDED(XOnlineArbitrationReport(&id, skip_statistics ? 0 : count, procedures, NULL, flags, NULL,
+				(PXONLINETASK_HANDLE)&task->handle)))
 			{
 				task->flags = _online_task_started_flag;
 				task->type = _online_task_type_stats_read;

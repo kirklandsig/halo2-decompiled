@@ -13,12 +13,14 @@
 #define k_marker_border_thickness 2.0f
 #define k_marker_border_padding 1.0f
 
-// Draws a frame around the icons of a marker, if its list asks for one (b1). Only onscreen markers get it. The
-// offset is the height of the pointer below the icons. The frame fades with the marker unless b0 is set.
+// Draws a frame around the icons of a marker, if its list asks for one. Only onscreen markers get it. The
+// offset is the height of the pointer below the icons. The frame fades with the marker unless the marker never fades.
 // @retail 0x24f0fc
-void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset, long count)
+void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset,
+	long count)
 {
-	if (!g_hud_tag_settings || list->label_index < 0 || list->label_index >= g_hud_tag_settings->label_count || !list->b1)
+	if (!g_hud_tag_settings || list->label_index < 0 || list->label_index >= g_hud_tag_settings->label_count ||
+		!list->has_border)
 		return;
 	s_hud_marker_label_definition const *kind = &g_hud_tag_settings->labels[list->label_index];
 	if (kind->bitmap_index == NONE || kind->shader_index == NONE || kind->border_bitmap == NONE ||
@@ -43,12 +45,14 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 	g_interface_draw_inputs.marker_input = 0.0f;
 	g_interface_draw_inputs.marker_fill_fraction = list->fill_fraction;
 	// The repeated test of is_at_edge matches the original's code.
-	if (list->b0)
-		g_interface_draw_inputs.marker_opacity = g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->alpha;
+	if (list->never_fades)
+		g_interface_draw_inputs.marker_opacity =
+			g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->alpha;
 	else if (placement->is_at_edge)
 		g_interface_draw_inputs.marker_opacity = 0.0f;
 	else
-		g_interface_draw_inputs.marker_opacity = (1.0f - placement->fade) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->alpha;
+		g_interface_draw_inputs.marker_opacity =
+			(1.0f - placement->fade) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->alpha;
 
 	// The top half of the bitmap supplies all four corners. The bottom half supplies the edges.
 	box2f bounds;

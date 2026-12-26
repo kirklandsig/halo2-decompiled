@@ -7,6 +7,7 @@
 #include <string.h>
 #include "player_configuration_checks.h"
 #include "player_team_colors.h"
+#include "network_session_records.h"
 
 enum
 {
@@ -63,44 +64,22 @@ char *__stdcall player_identity_to_string(byte const *address)
 	return g_player_identity_text;
 }
 
-// Keep the two boolean stores used by reset. The session reads these bytes as team and handicap.
-struct s_profile_record
-{
-	word name[0x20];
-	dword appearance[sizeof(s_player_appearance) / sizeof(dword)];
-	byte clan_data[0x20];
-	dword group_identity[k_player_identity_bytes / sizeof(dword)];
-	bool team_index;
-	bool handicap;
-	char lobby_level;
-	char highest_level;
-	byte unknown80[4];
-	long rated_playlist_index;
-	short adjusted_level;
-	short matchmaking_level;
-	long matchmaking_rating;
-};
-
-CHECK_OFFSET(s_profile_record, appearance, 0x40);
-CHECK_OFFSET(s_profile_record, group_identity, 0x70);
-CHECK_OFFSET(s_profile_record, handicap, 0x7d);
-CHECK_SIZE(s_profile_record, 0x90);
-
-// Clears a profile record. The levels, the rating and the rated playlist become -1, for none.
-// The repeated clears match the original's code.
+// Clears the properties of a player. The levels, the rating and its playlist become -1, for none. The original clears
+// some fields twice.
 // @retail 0x1537f0
-void player_configuration_reset(s_profile_record *record)
+void player_configuration_reset(s_player_properties *record)
 {
 	memset(record, 0, sizeof(*record));
 	memset(record->appearance, 0, sizeof(record->appearance));
-	memset(record->group_identity, 0, sizeof(record->group_identity));
-	record->team_index = false;
-	record->lobby_level = NONE;
-	record->highest_level = NONE;
-	record->rated_playlist_index = NONE;
-	record->matchmaking_rating = NONE;
+	memset(record->clan_id, 0, sizeof(record->clan_id));
+	record->team = 0;
+	// The levels are stored as signed bytes, as the original does here.
+	*(char *)&record->displayed_level = NONE;
+	*(char *)&record->highest_level = NONE;
+	record->matchmaking_list_index = NONE;
+	record->hopper_rating = NONE;
 	record->adjusted_level = NONE;
-	record->matchmaking_level = NONE;
+	record->hopper_level = NONE;
 	record->handicap = false;
 }
 

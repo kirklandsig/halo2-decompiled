@@ -44,6 +44,7 @@
 #include "render_device.h"
 #include "selected_source_pass.h"
 #include "render_filters_and_visibility.h"
+#include "map_types.h"
 
 enum
 {
@@ -54,7 +55,6 @@ enum
 	_clip_bound_bottom = 2,
 	_clip_bound_top = 3,
 
-	_scenario_type_main_menu = 2,
 	_split_screen_layout_standard = 1,
 
 	k_view_double_aspect_percent = 200,
@@ -172,7 +172,7 @@ bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *c
 	clip_bounds[_clip_bound_top] = (center_y - view->top) * vertical_scale;
 	g_render_view_storage.uses_detail_override = view->has_crop || view->has_offset;
 	if (g_scenario)
-		g_render_view_storage.uses_detail_override |= g_scenario->type == _scenario_type_main_menu;
+		g_render_view_storage.uses_detail_override |= g_scenario->type == _map_type_main_menu;
 	if (view->has_crop)
 	{
 		real width = clip_bounds[_clip_bound_right] - clip_bounds[_clip_bound_left];
@@ -633,7 +633,7 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 	// Keep the cluster in a local across the camera conversion.
 	long const &start_cluster = cluster_index;
 	planar_camera_from_view((s_planar_camera_source const *)&view, &camera, projection);
-	visibility_find_clusters_through_portals(1, (byte *)&camera, start_cluster, collection);
+	visibility_find_clusters_through_portals(1, &camera, start_cluster, collection);
 	s_structure_bsp_tag *structure = g_loaded_level_section;
 	for (long i = 0; i < collection->cluster_count; ++i)
 	{

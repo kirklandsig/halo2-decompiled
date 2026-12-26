@@ -67,7 +67,8 @@ bool saved_game_name_is_available(word *string, long type)
 		name.text[0] = 0;
 		if (name.fill(type, string, g_saved_game_storage_globals.language))
 		{
-			if (XCreateSaveGame(saved_game_storage_get_root(0, root, k_drive_root_capacity), name.text, OPEN_EXISTING, 0, path, sizeof(path)) != 0)
+			if (XCreateSaveGame(saved_game_storage_get_root(0, root, k_drive_root_capacity), name.text, OPEN_EXISTING,
+				0, path, sizeof(path)) != 0)
 				result = true;
 		}
 	}

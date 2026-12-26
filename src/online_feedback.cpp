@@ -41,7 +41,8 @@ void online_feedback_send(const XUID *xuid, DWORD controller_index, long kind)
 	{
 		XONLINE_FEEDBACK_PARAMS params;
 		params.lpStringParam = NULL;
-		if (SUCCEEDED(XOnlineFeedbackSend(controller_index, *xuid, types[kind], &params, NULL, (PXONLINETASK_HANDLE)&task->handle)))
+		if (SUCCEEDED(XOnlineFeedbackSend(controller_index, *xuid, types[kind], &params, NULL,
+			(PXONLINETASK_HANDLE)&task->handle)))
 		{
 			task->flags = _online_task_started_flag | _online_task_closes_itself_flag;
 			task->type = _online_task_type_feedback;

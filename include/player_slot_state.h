@@ -5,10 +5,10 @@
 
 #include "base_definitions.h"
 
-struct s_profile_record;
+struct s_player_properties;
 
 /* Either output may be NULL. */
-void __fastcall player_slot_get_session_record(long index, dword *xuid, s_profile_record *record);
+void __fastcall player_slot_get_session_record(long index, dword *xuid, s_player_properties *record);
 
 /* Sends the slot's record and voice flags only if it has a session user. */
 void __fastcall player_slot_send_session_record(long index);

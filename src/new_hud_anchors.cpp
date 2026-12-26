@@ -68,22 +68,26 @@ void new_hud_get_anchor_position(long anchor, point2f *point)
 			unit_index = NONE;
 		point->x = (real)((g_render_view_storage.camera.outer.left + g_render_view_storage.camera.outer.right) / 2);
 		point->y = (real)((g_render_view_storage.camera.outer.top + g_render_view_storage.camera.outer.bottom) / 2);
-		if (unit_index != NONE && camera_get_view_type(g_render_view_storage.view_context.local_user) == _camera_view_first_person)
+		if (unit_index != NONE &&
+			camera_get_view_type(g_render_view_storage.view_context.local_user) == _camera_view_first_person)
 		{
 			point3f ahead;
 			ahead.x = g_render_view_storage.camera.position.x + g_render_view_storage.camera.forward.i;
 			ahead.y = g_render_view_storage.camera.position.y + g_render_view_storage.camera.forward.j;
 			ahead.z = g_render_view_storage.camera.position.z + g_render_view_storage.camera.forward.k;
-			s_camera_observer_view *view = camera_observer_player_get_view_state(g_render_view_storage.view_context.local_user);
+			s_camera_observer_view *view =
+				camera_observer_player_get_view_state(g_render_view_storage.view_context.local_user);
 			point3f unshifted;
 			unshifted.x = (0.0f - view->deviation) * g_render_view_storage.camera.up.i + ahead.x;
 			unshifted.y = (0.0f - view->deviation) * g_render_view_storage.camera.up.j + ahead.y;
 			real const &height = 0.0f - view->deviation;
 			unshifted.z = g_render_view_storage.camera.up.k * height + ahead.z;
 			point3f transformed;
-			transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &unshifted, &transformed);
+			transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &unshifted,
+				&transformed);
 			point2f screen;
-			if (render_project_point_to_screen(&g_render_view_storage.projection.camera, 0, (vector3f const *)&transformed, &screen, (s_view const *)&g_render_view_storage.camera))
+			if (render_project_point_to_screen(&g_render_view_storage.projection.camera, 0,
+				(vector3f const *)&transformed, &screen, (s_view const *)&g_render_view_storage.camera))
 				point->y = screen.y;
 		}
 		point->x = (real)real_floor(point->x + 0.5f);
@@ -96,10 +100,12 @@ void new_hud_get_anchor_position(long anchor, point2f *point)
 		if (status->primary_weapon.is_locking_on || status->primary_weapon.has_target_lock)
 		{
 			point3f transformed;
-			transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &status->primary_weapon.target_position, &transformed);
+			transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera,
+				&status->primary_weapon.target_position, &transformed);
 			vector3f_normalize_get_length((vector3f *)&transformed);
 			point2f screen;
-			if (render_project_point_to_screen(&g_render_view_storage.projection.camera, 0, (vector3f const *)&transformed, &screen, (s_view const *)&g_render_view_storage.camera))
+			if (render_project_point_to_screen(&g_render_view_storage.projection.camera, 0,
+				(vector3f const *)&transformed, &screen, (s_view const *)&g_render_view_storage.camera))
 			{
 				point->x = (real)real_floor(screen.x + 0.5f);
 				point->y = (real)real_floor(screen.y + 0.5f);

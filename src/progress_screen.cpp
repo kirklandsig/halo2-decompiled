@@ -17,15 +17,18 @@ screen_load_proc c_progress_screen::get_load_proc()
 }
 
 class c_campaign_options_list;
-typedef bool (__stdcall *campaign_progress_poll)(c_campaign_options_list *context, long description_address, real *fraction, long *error);
+typedef bool (__stdcall *campaign_progress_poll)(c_campaign_options_list *context, long description_address,
+	real *fraction, long *error);
 
 // The progress screen passes the same context to the poll and optional cleanup callbacks.
 // @retail 0x2acab4
-void __stdcall progress_screen_show(long window_slot, long user_flags, long string_handle, campaign_progress_poll progress, long cleanup, c_campaign_options_list *context)
+void __stdcall progress_screen_show(long window_slot, long user_flags, long string_handle,
+	campaign_progress_poll progress, long cleanup, c_campaign_options_list *context)
 {
 	s_screen_parameters parameters;
-	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, NULL, (word)user_flags, _window_channel_dialog, window_slot, (long)progress_screen_load);
+	parameters.unused0c = 0;
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, NULL, (word)user_flags, _window_channel_dialog,
+		window_slot, (long)progress_screen_load);
 	c_progress_screen *screen = (c_progress_screen *)parameters.load(&parameters);
 	screen->configure(string_handle, (progress_screen_poll)progress, (progress_screen_cleanup)cleanup, context);
 }
@@ -48,14 +51,16 @@ c_progress_screen::c_progress_screen(long channel, long window_slot, word user_f
 // @retail 0x2acb64
 c_ui_screen *__stdcall progress_screen_load(s_screen_parameters *parameters)
 {
-	c_progress_screen *screen = new c_progress_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_progress_screen *screen = new c_progress_screen(parameters->channel, parameters->window_slot,
+		parameters->user_flags);
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
 // @retail 0x2acba0
-void c_progress_screen::configure(long string_handle, progress_screen_poll poll, progress_screen_cleanup cleanup, void *context)
+void c_progress_screen::configure(long string_handle, progress_screen_poll poll, progress_screen_cleanup cleanup,
+	void *context)
 {
 	this->string_handle = string_handle;
 	this->poll = poll;
@@ -70,8 +75,8 @@ inline bool progress_fraction_visible(real const *fraction)
 	return false;
 }
 
-// Polls until the task finishes, then calls cleanup once if supplied and starts the closing animation
-// (type 3) unless animation flag 1 is set. The text and bar follow what the task reported last.
+// Asks the task how far it is until it is done, then calls cleanup once and closes the screen. The text and the
+// bar follow what the task reported last.
 // @retail 0x2acbc7
 void c_progress_screen::update_tree()
 {
@@ -100,7 +105,7 @@ void c_progress_screen::update_tree()
 	}
 }
 
-// Swallows every button press (event type 5), so that the player cannot leave the screen.
+// Swallows every button press, so that the player cannot leave the screen.
 // @retail 0x2acc8c
 bool c_progress_screen::handle_event(s_widget_event *event)
 {

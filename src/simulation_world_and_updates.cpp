@@ -47,7 +47,6 @@
 #include "object_queries.h"
 #include "simulation_player_updates.h"
 
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 #define k_all_view_types 0xffffffff
 #define k_join_buffer_timeout_seconds 0.1f
 #define k_bits_per_kibibit_real 1024.0f

@@ -24,26 +24,26 @@ bool __fastcall window_manager_channel_has_dialog(long channel);
 /* Tells whether a window shows the dialog with this ID or has it coming. */
 bool __fastcall window_manager_window_has_dialog(long channel, long index, long dialog_id);
 
-/* Tells whether channel 1's shared window has one of three dialogs that report a lost or failed
+/* Tells whether the shared window for dialogs has one of three dialogs that report a lost or failed
    connection. A pending map change waits until they are closed. */
-bool __fastcall window_manager_has_listed_dialog(void);
+bool __fastcall window_manager_has_lost_connection_dialog(void);
 
-c_ui_screen *__fastcall window_manager_open_channel_3_screen(word user_flags, long load);
-c_ui_screen *__fastcall window_manager_open_channel_5_screen(short user_flags, long load);
+/* Open a screen for these controllers in the shared window for submenus or for menus. */
+c_ui_screen *__fastcall window_manager_open_submenu_screen(word user_flags, long load);
+c_ui_screen *__fastcall window_manager_open_menu_screen(short user_flags, long load);
 
 /* Starts the pending join for the first signed in user. It is dropped if nobody is logged on. */
 void __fastcall window_manager_send_pending_join(void);
 
 void __fastcall window_manager_reset_all_windows(void);
 
-/* Keeps channel 1 dialogs and channel 5 menus. All other windows close, including the background. */
-void __fastcall window_manager_reset_windows_except_channels_1_and_5(void);
+/* Keeps the dialogs and the menus. All other windows close, including the background. */
+void __fastcall window_manager_reset_windows_except_dialogs_and_menus(void);
 
-/* Starts the closing animation of channel 2's screen. */
-void __fastcall window_manager_window_2_start_animation(void);
+/* Starts the closing animation of the keyboard. */
+void __fastcall window_manager_keyboard_close(void);
 
-/* Tells whether the game is at the main menu: the focused screen of channel 5 is the main menu (6) or the
-   press start screen. */
+/* Tells whether the game is at the main menu: the focused screen is the main menu or the press start screen. */
 bool __fastcall window_manager_main_menu_focused(void);
 
 /* Tells whether the main menu has been out of focus for at least 200 milliseconds. */

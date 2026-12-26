@@ -99,6 +99,7 @@ s_shader_player_values g_interface_draw_inputs;
 
 s_hud_player_status g_new_hud_drawn_statuses[k_hud_user_count];
 
+// Sets the opacity of the HUD of a local player.
 // @retail 0x139296
 void new_hud_set_opacity(long user_index, real opacity)
 {
@@ -387,7 +388,7 @@ void new_hud_build_condition_masks(byte const *status_data, long user_index, lon
 	SET_CONDITION(unit_conditions, k_hud_unit_not_zoomed_flag, status->magnification_step == NONE);
 	SET_CONDITION(unit_conditions, k_hud_unit_first_zoom_step_flag, status->magnification_step == 0);
 	SET_CONDITION(unit_conditions, k_hud_unit_second_zoom_step_flag, status->magnification_step == 1);
-	/* The original tests the zoom step against 1 twice for the same bit. */
+	/* The original does this twice. */
 	SET_CONDITION(unit_conditions, k_hud_unit_second_zoom_step_flag, status->magnification_step == 1);
 	SET_CONDITION(unit_conditions, k_hud_unit_seat_disallows_weapons_flag, status->seat_disallows_weapons);
 	SET_CONDITION(unit_conditions, k_hud_unit_zoom_without_weapon_flag, status->zoom_without_weapon);
@@ -504,13 +505,6 @@ void new_hud_set_player_colors(s_player_appearance const *appearance)
 	((s_new_hud_globals *)g_new_hud_state)->appearance = **appearance_reference;
 }
 
-/* The part of an s_player_datum with the player's appearance. */
-struct s_new_hud_player
-{
-	byte unknown00[0x84];
-	s_player_appearance appearance;
-};
-
 // Selecting NONE clears the player index but keeps the stored appearance and colors.
 // @retail 0x1392c5
 void new_hud_set_colored_player(long player_index)
@@ -518,9 +512,9 @@ void new_hud_set_colored_player(long player_index)
 	((s_new_hud_globals *)g_new_hud_state)->player_index = player_index;
 	if (player_index != NONE)
 	{
-		s_new_hud_player *player =
-			(s_new_hud_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum));
-		new_hud_set_player_colors(&player->appearance);
+		s_player_datum *player =
+			(s_player_datum *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum));
+		new_hud_set_player_colors((s_player_appearance const *)player->appearance);
 	}
 }
 

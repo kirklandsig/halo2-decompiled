@@ -450,7 +450,7 @@ def a_marker_is_found_where_its_setting_wants_one():
                                                                     "%g" % MARK_HEIGHT[CTF]]
     assert ("list->ignored_object_index = object_index;" in built
             and [FIELDS[n] for n in (0x3a, 0x43, 0x2f)] == [("long", 0x100)] * 2 + [("word", 0xfa)])
-    places = field_places("map_marker_lists.h", "s_marker_list", ["b0", "label_index", "base_height", "maximum_lift",
+    places = field_places("map_marker_lists.h", "s_marker_list", ["never_fades", "label_index", "base_height", "maximum_lift",
                                                                   "screen_height_offset", "ignored_object_index"])
     assert not places or list(places.values()) == [0, 4, 0x14, 0x18, 0x1c, 0x20], places
     calls = [name for name in glob.glob(os.path.join(ROOT, "src", "*.cpp")) if "->draw_player_hud(" in read_file(name)]

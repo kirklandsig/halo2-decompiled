@@ -3274,7 +3274,7 @@ struct s_effect_menu_screen
 	byte unknown14[0x70 - 0x14];
 	long screen_id;
 };
-CHECK_LAYOUT(offsetof(c_window_manager, windows_5) + k_window_channel_shared_window * sizeof(c_menu_window_channel)
+CHECK_LAYOUT(offsetof(c_window_manager, menu_windows) + k_window_channel_shared_window * sizeof(c_menu_window_channel)
 	 + offsetof(c_window_channel, focus) == 0x1c8);
 
 PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *array, long index)
@@ -3285,20 +3285,20 @@ PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *array, long in
 	return datum;
 }
 
-// For the title and the top menu on channel 4, queues visible active effects and every effect's particle
+// For the title and the top menu, queues visible active effects and every effect's particle
 // systems, even those of hidden effects. A focused screen without children counts only if it has no parent.
 // @retail 0x176cb0
 void effects_submit_for_menu(void)
 {
-	if (g_current_game && g_current_game->is_running && g_current_game->game_type == 3 && ((s_effect_menu_screen *)g_window_manager.windows_5[k_window_channel_shared_window].focus))
+	if (g_current_game && g_current_game->is_running && g_current_game->game_type == 3 && ((s_effect_menu_screen *)g_window_manager.menu_windows[k_window_channel_shared_window].focus))
 	{
-		s_effect_menu_screen *screen = ((s_effect_menu_screen *)g_window_manager.windows_5[k_window_channel_shared_window].focus)->child;
+		s_effect_menu_screen *screen = ((s_effect_menu_screen *)g_window_manager.menu_windows[k_window_channel_shared_window].focus)->child;
 		for (;;)
 		{
 			if (!screen)
 			{
-				if (!((s_effect_menu_screen *)g_window_manager.windows_5[k_window_channel_shared_window].focus)->parent)
-					screen = ((s_effect_menu_screen *)g_window_manager.windows_5[k_window_channel_shared_window].focus);
+				if (!((s_effect_menu_screen *)g_window_manager.menu_windows[k_window_channel_shared_window].focus)->parent)
+					screen = ((s_effect_menu_screen *)g_window_manager.menu_windows[k_window_channel_shared_window].focus);
 				break;
 			}
 			if (!screen->child)

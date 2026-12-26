@@ -45,48 +45,48 @@ long __stdcall hs_cast_create_singleton_list(long object_index)
 typedef long (__stdcall *t_runtime_cast)(long);
 extern t_runtime_cast g_hs_type_cast_table[k_hs_type_count * k_hs_type_count];
 
-#define HS_CAST(destination, source) g_hs_type_cast_table[(destination) * k_hs_type_count + (source)]
+#define SCRIPT_VALUE_CONVERSION(destination, source) g_hs_type_cast_table[(destination) * k_hs_type_count + (source)]
 
 // The table starts empty. Only the listed pairs have a conversion.
 // @retail 0x20a1a0
 void hs_cast_table_initialize(void)
 {
 	for (long source = _hs_type_boolean; source < k_hs_type_count; source++)
-		HS_CAST(_hs_type_void, source) = callback_return_zero;
+		SCRIPT_VALUE_CONVERSION(_hs_type_void, source) = callback_return_zero;
 
 	// A real or long integer converts to true only when all 32 bits are zero. Negative zero gives false.
-	HS_CAST(_hs_type_boolean, _hs_type_real) = (t_runtime_cast)hs_cast_dword_is_zero;
-	HS_CAST(_hs_type_boolean, _hs_type_long_integer) = (t_runtime_cast)hs_cast_dword_is_zero;
+	SCRIPT_VALUE_CONVERSION(_hs_type_boolean, _hs_type_real) = (t_runtime_cast)hs_cast_dword_is_zero;
+	SCRIPT_VALUE_CONVERSION(_hs_type_boolean, _hs_type_long_integer) = (t_runtime_cast)hs_cast_dword_is_zero;
 
 	// Enum values start at zero, but their real equivalents start at one.
-	HS_CAST(_hs_type_real, _hs_type_game_difficulty) = (t_runtime_cast)hs_cast_one_based_enum_value;
-	HS_CAST(_hs_type_real, _hs_type_team) = (t_runtime_cast)hs_cast_one_based_enum_value;
-	HS_CAST(_hs_type_real, _hs_type_actor_type) = (t_runtime_cast)hs_cast_one_based_enum_value;
-	HS_CAST(_hs_type_real, _hs_type_hud_corner) = (t_runtime_cast)hs_cast_one_based_enum_value;
-	HS_CAST(_hs_type_real, _hs_type_model_state) = (t_runtime_cast)hs_cast_one_based_enum_value;
-	HS_CAST(_hs_type_real, _hs_type_network_event) = (t_runtime_cast)hs_cast_one_based_enum_value;
+	SCRIPT_VALUE_CONVERSION(_hs_type_real, _hs_type_game_difficulty) = (t_runtime_cast)hs_cast_one_based_enum_value;
+	SCRIPT_VALUE_CONVERSION(_hs_type_real, _hs_type_team) = (t_runtime_cast)hs_cast_one_based_enum_value;
+	SCRIPT_VALUE_CONVERSION(_hs_type_real, _hs_type_actor_type) = (t_runtime_cast)hs_cast_one_based_enum_value;
+	SCRIPT_VALUE_CONVERSION(_hs_type_real, _hs_type_hud_corner) = (t_runtime_cast)hs_cast_one_based_enum_value;
+	SCRIPT_VALUE_CONVERSION(_hs_type_real, _hs_type_model_state) = (t_runtime_cast)hs_cast_one_based_enum_value;
+	SCRIPT_VALUE_CONVERSION(_hs_type_real, _hs_type_network_event) = (t_runtime_cast)hs_cast_one_based_enum_value;
 
-	HS_CAST(_hs_type_object_list, _hs_type_object) = (t_runtime_cast)hs_cast_create_singleton_list;
-	HS_CAST(_hs_type_object_list, _hs_type_unit) = (t_runtime_cast)hs_cast_create_singleton_list;
-	HS_CAST(_hs_type_object_list, _hs_type_vehicle) = (t_runtime_cast)hs_cast_create_singleton_list;
-	HS_CAST(_hs_type_object_list, _hs_type_weapon) = (t_runtime_cast)hs_cast_create_singleton_list;
-	HS_CAST(_hs_type_object_list, _hs_type_device) = (t_runtime_cast)hs_cast_create_singleton_list;
-	HS_CAST(_hs_type_object_list, _hs_type_scenery) = (t_runtime_cast)hs_cast_create_singleton_list;
+	SCRIPT_VALUE_CONVERSION(_hs_type_object_list, _hs_type_object) = (t_runtime_cast)hs_cast_create_singleton_list;
+	SCRIPT_VALUE_CONVERSION(_hs_type_object_list, _hs_type_unit) = (t_runtime_cast)hs_cast_create_singleton_list;
+	SCRIPT_VALUE_CONVERSION(_hs_type_object_list, _hs_type_vehicle) = (t_runtime_cast)hs_cast_create_singleton_list;
+	SCRIPT_VALUE_CONVERSION(_hs_type_object_list, _hs_type_weapon) = (t_runtime_cast)hs_cast_create_singleton_list;
+	SCRIPT_VALUE_CONVERSION(_hs_type_object_list, _hs_type_device) = (t_runtime_cast)hs_cast_create_singleton_list;
+	SCRIPT_VALUE_CONVERSION(_hs_type_object_list, _hs_type_scenery) = (t_runtime_cast)hs_cast_create_singleton_list;
 
-	HS_CAST(_hs_type_boolean, _hs_type_short_integer) = (t_runtime_cast)hs_cast_short_is_zero;
-	HS_CAST(_hs_type_boolean, _hs_type_string) = (t_runtime_cast)hs_cast_string_is_empty;
-	HS_CAST(_hs_type_real, _hs_type_short_integer) = (t_runtime_cast)hs_cast_float_from_int16;
-	HS_CAST(_hs_type_real, _hs_type_long_integer) = (t_runtime_cast)hs_cast_float_from_int32;
-	HS_CAST(_hs_type_short_integer, _hs_type_real) = (t_runtime_cast)hs_cast_truncate_float_to_int16;
-	HS_CAST(_hs_type_short_integer, _hs_type_long_integer) = (t_runtime_cast)hs_cast_narrow_integer;
-	HS_CAST(_hs_type_long_integer, _hs_type_real) = (t_runtime_cast)hs_cast_truncate_float_to_int32;
-	HS_CAST(_hs_type_long_integer, _hs_type_short_integer) = (t_runtime_cast)hs_cast_sign_extend_integer;
+	SCRIPT_VALUE_CONVERSION(_hs_type_boolean, _hs_type_short_integer) = (t_runtime_cast)hs_cast_short_is_zero;
+	SCRIPT_VALUE_CONVERSION(_hs_type_boolean, _hs_type_string) = (t_runtime_cast)hs_cast_string_is_empty;
+	SCRIPT_VALUE_CONVERSION(_hs_type_real, _hs_type_short_integer) = (t_runtime_cast)hs_cast_float_from_int16;
+	SCRIPT_VALUE_CONVERSION(_hs_type_real, _hs_type_long_integer) = (t_runtime_cast)hs_cast_float_from_int32;
+	SCRIPT_VALUE_CONVERSION(_hs_type_short_integer, _hs_type_real) = (t_runtime_cast)hs_cast_truncate_float_to_int16;
+	SCRIPT_VALUE_CONVERSION(_hs_type_short_integer, _hs_type_long_integer) = (t_runtime_cast)hs_cast_narrow_integer;
+	SCRIPT_VALUE_CONVERSION(_hs_type_long_integer, _hs_type_real) = (t_runtime_cast)hs_cast_truncate_float_to_int32;
+	SCRIPT_VALUE_CONVERSION(_hs_type_long_integer, _hs_type_short_integer) = (t_runtime_cast)hs_cast_sign_extend_integer;
 
-	HS_CAST(_hs_type_object_list, _hs_type_object_name) = (t_runtime_cast)hs_cast_name_to_list;
-	HS_CAST(_hs_type_object_list, _hs_type_unit_name) = (t_runtime_cast)hs_cast_name_to_list;
-	HS_CAST(_hs_type_object_list, _hs_type_vehicle_name) = (t_runtime_cast)hs_cast_name_to_list;
-	HS_CAST(_hs_type_object_list, _hs_type_weapon_name) = (t_runtime_cast)hs_cast_name_to_list;
-	HS_CAST(_hs_type_object_list, _hs_type_device_name) = (t_runtime_cast)hs_cast_name_to_list;
-	HS_CAST(_hs_type_object_list, _hs_type_scenery_name) = (t_runtime_cast)hs_cast_name_to_list;
-	HS_CAST(_hs_type_object_list, _hs_type_ai) = (t_runtime_cast)ai_build_object_list;
+	SCRIPT_VALUE_CONVERSION(_hs_type_object_list, _hs_type_object_name) = (t_runtime_cast)hs_cast_name_to_list;
+	SCRIPT_VALUE_CONVERSION(_hs_type_object_list, _hs_type_unit_name) = (t_runtime_cast)hs_cast_name_to_list;
+	SCRIPT_VALUE_CONVERSION(_hs_type_object_list, _hs_type_vehicle_name) = (t_runtime_cast)hs_cast_name_to_list;
+	SCRIPT_VALUE_CONVERSION(_hs_type_object_list, _hs_type_weapon_name) = (t_runtime_cast)hs_cast_name_to_list;
+	SCRIPT_VALUE_CONVERSION(_hs_type_object_list, _hs_type_device_name) = (t_runtime_cast)hs_cast_name_to_list;
+	SCRIPT_VALUE_CONVERSION(_hs_type_object_list, _hs_type_scenery_name) = (t_runtime_cast)hs_cast_name_to_list;
+	SCRIPT_VALUE_CONVERSION(_hs_type_object_list, _hs_type_ai) = (t_runtime_cast)ai_build_object_list;
 }

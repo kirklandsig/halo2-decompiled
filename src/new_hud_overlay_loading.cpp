@@ -51,7 +51,8 @@ bool new_hud_overlay_is_ready(byte const *widget_bytes, long local_player_index)
 	}
 	if (effect_index != NONE && widget->bitmap_tag_index != NONE)
 	{
-		s_new_hud_overlay_bitmap *tag = (s_new_hud_overlay_bitmap *)g_tag_instances[widget->bitmap_tag_index & 0xffff].bytes;
+		s_new_hud_overlay_bitmap *tag =
+			(s_new_hud_overlay_bitmap *)g_tag_instances[widget->bitmap_tag_index & 0xffff].bytes;
 		long sequence_index = 0;
 		switch (layout_size)
 		{
@@ -76,7 +77,8 @@ bool new_hud_overlay_is_ready(byte const *widget_bytes, long local_player_index)
 					long index = 0;
 					if (sequence->sprite_count > 1 && new_hud_is_alternate_style(local_player_index))
 						index++;
-					s_bitmap_element *bitmap = &((s_bitmap_element *)tag->bitmaps)[sequence->sprites[index].bitmap_index];
+					s_bitmap_element *bitmap =
+						&((s_bitmap_element *)tag->bitmaps)[sequence->sprites[index].bitmap_index];
 					if (!bitmap_predict_texture((s_bitmap_data *)bitmap))
 						result = false;
 				}

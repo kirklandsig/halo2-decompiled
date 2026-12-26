@@ -428,7 +428,7 @@ void player_configuration_cache_reset(void)
 	{
 		s_cached_player_record record;
 		memset(&record.identity, 0, sizeof(record.identity));
-		player_configuration_reset((s_profile_record *)record.source_bytes);
+		player_configuration_reset((s_player_properties *)record.source_bytes);
 		player_configuration_build(&RECENT_PLAYER_ENTRIES[index].player, &record.identity,
 			(const s_cached_player_source *)record.source_bytes, NULL);
 		RECENT_PLAYER_ENTRIES[index].previous_met = RECENT_PLAYER_ENTRIES[index].previous_used = NONE;
@@ -707,7 +707,7 @@ void player_configuration_cache_update_player(const s_cached_player_identity *id
 long __stdcall player_configuration_cache_insert_unknown(const s_cached_player_identity *identity, long position)
 {
 	s_cached_player_source source;
-	player_configuration_reset((s_profile_record *)&source);
+	player_configuration_reset((s_player_properties *)&source);
 	((byte *)&source.colors)[2] = 0;
 	((byte *)&source.colors)[3] = 0;
 	source.emblem_foreground = 0;

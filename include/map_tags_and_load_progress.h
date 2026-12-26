@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 #include <stddef.h>
 #include "layout_checks.h"
+#include "map_types.h"
 
 struct s_cache_tag_group;
 struct s_cache_tag_instance;
@@ -28,18 +29,6 @@ struct s_current_map
 	char short_name[32];
 	byte unknown74[4];
 	char map_name[0x100];
-};
-
-/* What a map is for (s_cache_header::type). Other maps use data of the last three. */
-enum e_map_type
-{
-	_map_type_campaign,
-	_map_type_multiplayer,
-	_map_type_main_menu,
-	_map_type_shared,
-	_map_type_campaign_shared,
-
-	k_map_type_count
 };
 
 /* What map_load_get_progress returns. */

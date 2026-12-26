@@ -124,7 +124,6 @@ void *model_get_render_model(long model_index)
 }
 
 #define k_maximum_model_nodes 255
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
 /* Uses the given position and axes as the parent transform for the root's local pose.
    The queue ensures that each parent has its matrix before its children need it. */

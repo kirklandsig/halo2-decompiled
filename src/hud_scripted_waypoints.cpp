@@ -23,16 +23,19 @@ static inline s_player_datum *nav_point_player_get(long player_index)
 	return (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum));
 }
 
+// Reserves the marks of the local players in the game state.
 // @retail 0x24d6c7
 void hud_nav_points_initialize()
 {
-	g_hud_player_waypoints = (s_nav_points *)game_state_reserve_block("unknown", "unknown", k_hud_user_count * sizeof(s_nav_points));
+	g_hud_player_waypoints = (s_nav_points *)game_state_reserve_block("unknown", "unknown",
+		k_hud_user_count * sizeof(s_nav_points));
 }
 
 // Marks a target for a player. An existing target keeps its slot when its type or height changes. A new target
 // takes the last free slot and is ignored if all slots are full.
 // @retail 0x24d6d7
-void hud_nav_set_player_waypoint(long player_index, short type, short target_type, long target_index, real vertical_offset)
+void hud_nav_set_player_waypoint(long player_index, short type, short target_type, long target_index,
+	real vertical_offset)
 {
 	if (player_index != NONE)
 	{
@@ -73,7 +76,8 @@ void hud_nav_set_player_waypoint(long player_index, short type, short target_typ
 
 // Marks a target for each local player of a team.
 // @retail 0x24d7ac
-void __stdcall hud_set_team_waypoint(short type, short player_team, short target_type, long target_index, real vertical_offset)
+void __stdcall hud_set_team_waypoint(short type, short player_team, short target_type, long target_index,
+	real vertical_offset)
 {
 	s_data_datum_iterator iterator;
 
@@ -89,6 +93,7 @@ void __stdcall hud_set_team_waypoint(short type, short player_team, short target
 	}
 }
 
+// Removes the mark of a target for a player.
 // @retail 0x24d806
 void hud_nav_remove_player_waypoint(long player_index, short target_type, long target_index)
 {
@@ -170,7 +175,8 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 				switch (point->target_type)
 				{
 				case _nav_point_target_cutscene_flag:
-					destination = ((s_nav_point_cutscene_flag *)g_scenario->cutscene_flags)[point->target_index].position;
+					destination =
+						((s_nav_point_cutscene_flag *)g_scenario->cutscene_flags)[point->target_index].position;
 					break;
 				case _nav_point_target_object:
 				{
@@ -244,8 +250,8 @@ void hud_nav_points_draw(long local_player_index)
 					}
 					target.z += point->vertical_offset;
 					s_marker_list markers;
-					markers.b0 = true;
-					markers.b1 = true;
+					markers.never_fades = true;
+					markers.has_border = true;
 					markers.label_index = k_waypoint_label_index;
 					markers.position = target;
 					markers.base_height = 0.0f;
@@ -258,10 +264,12 @@ void hud_nav_points_draw(long local_player_index)
 					markers.fill_fraction = 1.0f;
 					markers.count = 1;
 					markers.items[0].kind = 0;
-					markers.items[0].a = *player_get_marker_color(g_render_view_storage.view_context.local_user);
-					markers.items[0].b = *player_get_marker_color(g_render_view_storage.view_context.local_user);
-					markers.items[0].r = 1.0f;
-					markers.items[0].index = NONE;
+					markers.items[0].primary_color =
+						*player_get_marker_color(g_render_view_storage.view_context.local_user);
+					markers.items[0].secondary_color =
+						*player_get_marker_color(g_render_view_storage.view_context.local_user);
+					markers.items[0].timer_fraction = 1.0f;
+					markers.items[0].player_index = NONE;
 					hud_marker_draw_list(&markers);
 				}
 				else

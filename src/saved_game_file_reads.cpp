@@ -64,7 +64,8 @@ bool saved_game_file_read_async(long file_index, void *buffer, long size, s_save
 	{
 		s_saved_game_storage_cache *files = (s_saved_game_storage_cache *)g_saved_game_storage_cache;
 		long index = SAVED_GAME_INDEX_SLOT(file_index);
-		long bounded_index = index < 0 ? 0 : index > files->builtin_file_count - 1 ? files->builtin_file_count - 1 : index;
+		long bounded_index = index < 0 ? 0 : index > files->builtin_file_count - 1 ? files->builtin_file_count - 1 :
+			index;
 		if (bounded_index == index && (dword)size <= sizeof(files->builtin_files[index].data))
 		{
 			memcpy(buffer, files->builtin_files[index].data, size);

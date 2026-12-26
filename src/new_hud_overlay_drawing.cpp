@@ -24,7 +24,8 @@ enum { k_overlay_grid_size = 3 };
 // hud style. The effect covers the view with a grid of three by three points; the middle one is the widget's
 // anchor. Each point is a screen position and a texture coordinate: 1 at the anchor, less towards the edges.
 // @retail 0x22b8e2
-void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *widget, long local_player_index, color4f const *widget_inputs)
+void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *widget, long local_player_index,
+	color4f const *widget_inputs)
 {
 	long layout_size = new_hud_get_layout_size(widget->anchor);
 	long effect_index;
@@ -156,5 +157,6 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *widget, long lo
 	g_interface_draw_inputs.bitmap_tag = widget->bitmap_tag_index;
 	g_interface_draw_inputs.bitmap_index = selected_bitmap;
 	g_interface_draw_inputs.packed_widget_inputs = *widget_inputs;
-	screen_effect_draw(effect_index, (real const *)widget_inputs, k_overlay_grid_size, k_overlay_grid_size, (s_filter_vector const *)grid);
+	screen_effect_draw(effect_index, (real const *)widget_inputs, k_overlay_grid_size, k_overlay_grid_size,
+		(s_filter_vector const *)grid);
 }

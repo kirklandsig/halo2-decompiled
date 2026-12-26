@@ -138,10 +138,11 @@ struct s_saved_game_cached_profile
 
 /* The file lock follows the fourth entry. After moving an entry, saved_game_forget_profile_index
    reads the count again from this table. */
+enum { k_retained_profile_limit = 4 }; /* one for each local player */
 struct s_saved_game_profile_cache
 {
 	long count;
-	s_saved_game_cached_profile entries[4];
+	s_saved_game_cached_profile entries[k_retained_profile_limit];
 };
 CHECK_SIZE(s_saved_game_profile_cache, 0x114);
 

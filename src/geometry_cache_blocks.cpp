@@ -634,7 +634,7 @@ void geometry_cache_recover_from_failed_loads(void)
 					if (g_current_game->game_type == _game_state_campaign)
 					{
 						hud_messages_clear_all();
-						main_print_message(local_player_first_index(), 0xf0006a3);
+						main_print_message(local_player_first_index(), _hud_string_bsp_switch_finished);
 					}
 					geometry_cache_free_all_blocks();
 					g_geometry_cache_wait_mode = _cache_wait_for_everything;

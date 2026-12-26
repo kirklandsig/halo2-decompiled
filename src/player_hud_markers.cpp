@@ -82,8 +82,8 @@ bool player_marker_build(long player_index, s_marker_list *list)
 
 	// Start with a single icon and shift it up by one line of text.
 	list->base_height = k_head_marker_lift;
-	list->b0 = false;
-	list->b1 = false;
+	list->never_fades = false;
+	list->has_border = false;
 	list->label_index = k_player_marker_label;
 	list->maximum_lift = 0.0f;
 	list->screen_height_offset = (real)height;
@@ -92,16 +92,16 @@ bool player_marker_build(long player_index, s_marker_list *list)
 	list->fill_fraction = 1.0f;
 	list->count = 1;
 	list->items[0].kind = k_player_marker_icon;
-	list->items[0].a = *(s_color_bits *)g_color_rgb_black;
-	list->items[0].b = *(s_color_bits *)g_color_rgb_black;
-	list->items[0].r = 0.0f;
-	list->items[0].index = player_index;
+	list->items[0].primary_color = *(s_color_bits *)g_color_rgb_black;
+	list->items[0].secondary_color = *(s_color_bits *)g_color_rgb_black;
+	list->items[0].timer_fraction = 0.0f;
+	list->items[0].player_index = player_index;
 
 	if (player->unit_index != NONE)
 	{
 		s_object_marker marker;
 
-		list->b0 = info->waypoint_action != k_no_marker_activity;
+		list->never_fades = info->waypoint_action != k_no_marker_activity;
 		object_find_markers(player->unit_index, _marker_head, &marker, 1, false);
 		list->position = marker.matrix.position;
 
@@ -125,7 +125,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 		// Speech takes precedence over the activity border.
 		if (game_voice_is_active() && voice_player_is_speaking(absolute_index))
 		{
-			list->b1 = true;
+			list->has_border = true;
 			list->secondary_color = *(s_color_bits *)g_color_rgb_white;
 		}
 		else
@@ -136,27 +136,27 @@ bool player_marker_build(long player_index, s_marker_list *list)
 				list->secondary_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
 				break;
 			case k_marker_activity_firing:
-				list->b1 = true;
+				list->has_border = true;
 				list->secondary_color = *(s_color_bits *)g_color_rgb_yellow;
 				break;
 			case k_marker_activity_white:
-				list->b1 = true;
+				list->has_border = true;
 				list->secondary_color = *(s_color_bits *)g_color_rgb_white;
 				break;
 			case k_marker_activity_damaged:
-				list->b1 = true;
+				list->has_border = true;
 				list->secondary_color = *(s_color_bits *)g_color_rgb_red;
 				break;
 			case k_marker_activity_lean_right:
-				list->b1 = true;
+				list->has_border = true;
 				list->secondary_color = *(s_color_bits *)g_color_rgb_blue;
 				break;
 			case k_marker_activity_lean_left:
-				list->b1 = true;
+				list->has_border = true;
 				list->secondary_color = *(s_color_bits *)g_color_rgb_gray;
 				break;
 			default:
-				list->b1 = true;
+				list->has_border = true;
 				list->secondary_color = *(s_color_bits *)g_color_rgb_red;
 				break;
 			}
@@ -170,8 +170,8 @@ bool player_marker_build(long player_index, s_marker_list *list)
 		list->secondary_color = *(s_color_bits *)g_color_rgb_red;
 		list->fill_fraction = 1.0f - (real)(short)info->death_marker_remaining_ticks / (real)(short)info->death_marker_duration_ticks;
 		list->items[0].kind = k_death_marker_icon;
-		list->items[0].a = *(s_color_bits *)g_color_rgb_red;
-		list->items[0].b = *(s_color_bits *)g_color_rgb_red;
+		list->items[0].primary_color = *(s_color_bits *)g_color_rgb_red;
+		list->items[0].secondary_color = *(s_color_bits *)g_color_rgb_red;
 	}
 	else
 	{

@@ -49,7 +49,8 @@ PRIVATE __forceinline real new_hud_clamp_shield_fraction(real fraction)
 // Draws a bitmap widget: places the image's pivot at the anchor, moved by the offset for the layout size,
 // applies the widget's functions and gives the shader the colors that the widget selects from the status.
 // @retail 0x22aff1
-void new_hud_draw_bitmap_widget(long local_player_index, byte const *status_data, byte const *widget_data, real const *widget_inputs)
+void new_hud_draw_bitmap_widget(long local_player_index, byte const *status_data, byte const *widget_data,
+	real const *widget_inputs)
 {
 	s_hud_player_status const *status = (s_hud_player_status const *)status_data;
 	s_new_hud_bitmap_widget const *widget = (s_new_hud_bitmap_widget const *)widget_data;
@@ -80,19 +81,22 @@ void new_hud_draw_bitmap_widget(long local_player_index, byte const *status_data
 			case _hud_layout_full_screen:
 				origin.x += widget->full_x;
 				origin.y += *(short const *)(widget_data + offsetof(s_new_hud_bitmap_widget, full_y));
-				pivot.x = coordinates.x0 + (coordinates.x1 - coordinates.x0) * *(real const *)(widget_data + offsetof(s_new_hud_bitmap_widget, full_pivot.x));
+				pivot.x =
+					coordinates.x0 + (coordinates.x1 - coordinates.x0) * *(real const *)(widget_data + offsetof(s_new_hud_bitmap_widget, full_pivot.x));
 				pivot.y = coordinates.y0 + (coordinates.y1 - coordinates.y0) * widget->full_pivot.y;
 				break;
 			case _hud_layout_half_screen:
 				origin.x += widget->half_x;
 				origin.y += *(short const *)(widget_data + offsetof(s_new_hud_bitmap_widget, half_y));
-				pivot.x = coordinates.x0 + (coordinates.x1 - coordinates.x0) * *(real const *)(widget_data + offsetof(s_new_hud_bitmap_widget, half_pivot.x));
+				pivot.x =
+					coordinates.x0 + (coordinates.x1 - coordinates.x0) * *(real const *)(widget_data + offsetof(s_new_hud_bitmap_widget, half_pivot.x));
 				pivot.y = coordinates.y0 + (coordinates.y1 - coordinates.y0) * widget->half_pivot.y;
 				break;
 			case _hud_layout_quarter_screen:
 				origin.x += widget->quarter_x;
 				origin.y += *(short const *)(widget_data + offsetof(s_new_hud_bitmap_widget, quarter_y));
-				pivot.x = coordinates.x0 + (coordinates.x1 - coordinates.x0) * *(real const *)(widget_data + offsetof(s_new_hud_bitmap_widget, quarter_pivot.x));
+				pivot.x =
+					coordinates.x0 + (coordinates.x1 - coordinates.x0) * *(real const *)(widget_data + offsetof(s_new_hud_bitmap_widget, quarter_pivot.x));
 				pivot.y = coordinates.y0 + (coordinates.y1 - coordinates.y0) * widget->quarter_pivot.y;
 				break;
 			}
@@ -182,8 +186,10 @@ void new_hud_draw_bitmap_widget(long local_player_index, byte const *status_data
 					{
 						if (new_hud_is_alternate_style(local_player_index))
 						{
-							unpack_color3f(k_alternate_style_shield_color, &g_interface_draw_inputs.secondary_bitmap_color);
-							unpack_color3f(k_alternate_style_shield_second_color, &g_interface_draw_inputs.tertiary_bitmap_color);
+							unpack_color3f(k_alternate_style_shield_color,
+								&g_interface_draw_inputs.secondary_bitmap_color);
+							unpack_color3f(k_alternate_style_shield_second_color,
+								&g_interface_draw_inputs.tertiary_bitmap_color);
 						}
 						else
 						{
@@ -196,7 +202,8 @@ void new_hud_draw_bitmap_widget(long local_player_index, byte const *status_data
 						unpack_color3f(*palette, &g_interface_draw_inputs.secondary_bitmap_color);
 						unpack_color3f(*palette, &g_interface_draw_inputs.tertiary_bitmap_color);
 					}
-					interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
+					interface_render_textured_widget((s_widget_quad const *)vertices,
+						(s_float_rect const *)&coordinates,
 						widget->bitmap_tag, bitmap_index, widget->shader_index);
 					++palette;
 				}
@@ -218,7 +225,8 @@ void new_hud_draw_bitmap_widget(long local_player_index, byte const *status_data
 					{
 						unpack_color3f(status->zone_colors[zone_index], &g_interface_draw_inputs.primary_bitmap_color);
 						g_interface_draw_inputs.widget_inputs[0] = status->zone_progress[zone_index];
-						interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
+						interface_render_textured_widget((s_widget_quad const *)vertices,
+							(s_float_rect const *)&coordinates,
 							widget->bitmap_tag, bitmap_index, widget->shader_index);
 						for (long advanced_corner = 0; advanced_corner < k_quad_corner_count; ++advanced_corner)
 							vertices[advanced_corner].x += (real)(width + 1);
@@ -259,7 +267,8 @@ void new_hud_draw_bitmap_widget(long local_player_index, byte const *status_data
 					for (long side_corner = 0; side_corner < k_quad_corner_count; ++side_corner)
 						if (side_corner != _quad_top_right && side_corner != _quad_bottom_right)
 							vertices[side_corner].x += quad_width * 2.0f;
-					interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
+					interface_render_textured_widget((s_widget_quad const *)vertices,
+						(s_float_rect const *)&coordinates,
 						widget->bitmap_tag, bitmap_index, widget->shader_index);
 				}
 				memcpy(vertices, drawn_vertices, sizeof(drawn_vertices));
@@ -268,11 +277,13 @@ void new_hud_draw_bitmap_widget(long local_player_index, byte const *status_data
 					for (long upper_corner = 0; upper_corner < k_quad_corner_count; ++upper_corner)
 						if (upper_corner <= _quad_top_right)
 							vertices[upper_corner].y += quad_height * 2.0f;
-					interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
+					interface_render_textured_widget((s_widget_quad const *)vertices,
+						(s_float_rect const *)&coordinates,
 						widget->bitmap_tag, bitmap_index, widget->shader_index);
 				}
 				memcpy(vertices, drawn_vertices, sizeof(drawn_vertices));
-				if ((widget->flags & k_hud_bitmap_mirror_right_flag) && (widget->flags & k_hud_bitmap_mirror_below_flag))
+				if ((widget->flags & k_hud_bitmap_mirror_right_flag) &&
+					(widget->flags & k_hud_bitmap_mirror_below_flag))
 				{
 					for (long opposite_corner = 0; opposite_corner < k_quad_corner_count; ++opposite_corner)
 					{
@@ -282,7 +293,8 @@ void new_hud_draw_bitmap_widget(long local_player_index, byte const *status_data
 						if (!is_lower_corner)
 							vertices[opposite_corner].y += quad_height * 2.0f;
 					}
-					interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
+					interface_render_textured_widget((s_widget_quad const *)vertices,
+						(s_float_rect const *)&coordinates,
 						widget->bitmap_tag, bitmap_index, widget->shader_index);
 				}
 			}

@@ -14,7 +14,8 @@
 
 PRIVATE __forceinline s_hud_warning_icon_definition *new_hud_get_warning_definition(byte *hud_settings, long icon_index)
 {
-	s_hud_warning_icon_definition *definitions = *(s_hud_warning_icon_definition **)(hud_settings + offsetof(s_hud_globals_definition, warning_icons));
+	s_hud_warning_icon_definition *definitions =
+		*(s_hud_warning_icon_definition **)(hud_settings + offsetof(s_hud_globals_definition, warning_icons));
 	return &definitions[icon_index];
 }
 
@@ -53,7 +54,8 @@ void new_hud_flash_warning_icon(long user_index, long icon_index, long flash_cou
 	{
 		if (icon_index >= 0 && icon_index < g_hud_tag_settings->warning_icon_count)
 		{
-			s_hud_warning_icon_definition *icon = new_hud_get_warning_definition((byte *)g_hud_tag_settings, icon_index);
+			s_hud_warning_icon_definition *icon = new_hud_get_warning_definition((byte *)g_hud_tag_settings,
+				icon_index);
 			long warning_sound = *(volatile long *)&icon->sound_index;
 			if (warning_sound != NONE && !pulse->is_fading)
 				sound_play_nonspatial(1.0f, warning_sound);

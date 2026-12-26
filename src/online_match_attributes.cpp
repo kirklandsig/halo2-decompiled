@@ -114,7 +114,8 @@ long online_match_search_build_parameters(s_online_search_parameter *parameters,
    party sizes that still fit, and that mask again as eight flags for 1 to 7 players and for 8 or more, which
    the flags of a search are compared with. */
 // @retail 0xb4b80
-long online_match_session_build_attributes(long count, s_online_session_attribute *attributes, const s_property_input *properties)
+long online_match_session_build_attributes(long count, s_online_session_attribute *attributes,
+	const s_property_input *properties)
 {
 	memset(attributes, 0, count * sizeof(s_online_session_attribute));
 
@@ -162,7 +163,8 @@ long online_match_session_build_attributes(long count, s_online_session_attribut
 	attributes[13].value = (long)((properties->party_size_mask >> 6) & 1);
 	attributes[14].attribute_id = _online_match_attribute_fits_party_of_8;
 	attributes[14].changed = true;
-	attributes[14].value = (long)((properties->party_size_mask & ~(dword)((1 << (k_largest_flagged_party_size - 1)) - 1)) != 0);
+	attributes[14].value =
+		(long)((properties->party_size_mask & ~(dword)((1 << (k_largest_flagged_party_size - 1)) - 1)) != 0);
 
 	return k_online_match_attribute_count;
 }

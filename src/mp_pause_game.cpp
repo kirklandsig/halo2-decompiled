@@ -266,7 +266,7 @@ void mp_pause_game_list_choose_settings(c_ui_screen *screen, s_controller_refere
 	long window;
 	long channel;
 
-	parameters.field_c = 0;
+	parameters.unused0c = 0;
 	if (mp_pause_game_controller_settings_only((*controller)->controller_index))
 	{
 		window = screen->get_window_slot();
@@ -290,7 +290,7 @@ void mp_pause_game_list_choose_handicap(c_ui_screen *screen, s_controller_refere
 	long channel;
 
 	screen->start_animation(_widget_animation_close);
-	parameters.field_c = 0;
+	parameters.unused0c = 0;
 	window = screen->get_window_slot();
 	channel = screen->get_channel();
 	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)handicap_settings_screen_load);
@@ -324,7 +324,7 @@ void mp_pause_game_list_choose_change_teams(c_ui_screen *screen, s_controller_re
 		long window;
 		long channel;
 
-		parameters.field_c = 0;
+		parameters.unused0c = 0;
 		window = screen->get_window_slot();
 		channel = screen->get_channel();
 		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)mp_change_teams_screen_load);
@@ -339,7 +339,7 @@ void mp_pause_game_list_choose_squad_privacy(c_ui_screen *screen, s_controller_r
 	long window;
 	long channel;
 
-	parameters.field_c = 0;
+	parameters.unused0c = 0;
 	window = screen->get_window_slot();
 	channel = screen->get_channel();
 	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)squad_privacy_screen_load);

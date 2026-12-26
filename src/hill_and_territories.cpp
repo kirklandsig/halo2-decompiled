@@ -819,8 +819,8 @@ void hill_marker(long local_player, s_hill_polygon *hill)
 			player_index = g_local_player_assignments->entries[local_player];
 		}
 		hill_color(player_index, &color);
-		list.b0 = 1;
-		list.b1 = 0;
+		list.never_fades = 1;
+		list.has_border = 0;
 		list.label_index = k_hud_marker_label_index;
 		list.position = *(point3f *)&hill->center_x;
 		list.base_height = 0.0f;
@@ -833,10 +833,10 @@ void hill_marker(long local_player, s_hill_polygon *hill)
 		list.fill_fraction = 1.0f;
 		list.count = 1;
 		list.items[0].kind = _hud_marker_icon_hill;
-		list.items[0].a = color;
-		list.items[0].b = color;
-		list.items[0].r = 1.0f;
-		list.items[0].index = NONE;
+		list.items[0].primary_color = color;
+		list.items[0].secondary_color = color;
+		list.items[0].timer_fraction = 1.0f;
+		list.items[0].player_index = NONE;
 		hud_marker_draw_list(&list);
 	}
 }
@@ -1767,8 +1767,8 @@ void c_territories_game_engine::draw_player_hud(long local_player)
 			territory_marker_color(player_index, i, &color);
 			s_marker_list list;
 			s_marker_entry const &marker = g_scenario->marker_entries[(short)state->marker_indices[i]];
-			list.b0 = 0;
-			list.b1 = 0;
+			list.never_fades = 0;
+			list.has_border = 0;
 			list.label_index = k_hud_marker_label_index;
 			list.position = marker.position;
 			long holder = state->holder_indices[i];
@@ -1782,10 +1782,10 @@ void c_territories_game_engine::draw_player_hud(long local_player)
 			list.fill_fraction = 1.0f;
 			list.count = 1;
 			list.items[0].kind = _hud_marker_icon_territory;
-			list.items[0].a = color;
-			list.items[0].b = color;
-			list.items[0].r = 1.0f;
-			list.items[0].index = NONE;
+			list.items[0].primary_color = color;
+			list.items[0].secondary_color = color;
+			list.items[0].timer_fraction = 1.0f;
+			list.items[0].player_index = NONE;
 			list.primary_color = color;
 			list.secondary_color = color;
 			hud_marker_draw_list(&list);

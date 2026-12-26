@@ -187,7 +187,8 @@ bool session_lobby_is_matchmaking(void)
 // @retail 0x19997f
 bool session_mode_is_campaign(long mode)
 {
-	return mode == _lobby_mode_local_campaign || mode == _lobby_mode_system_link_campaign || mode == _lobby_mode_online_campaign;
+	return mode == _lobby_mode_local_campaign || mode == _lobby_mode_system_link_campaign ||
+		mode == _lobby_mode_online_campaign;
 }
 
 // @retail 0x199994
@@ -223,7 +224,8 @@ bool session_lobby_is_system_link(void)
 // @retail 0x1999e3
 bool session_mode_is_online(long mode)
 {
-	return mode == _lobby_mode_online_campaign || mode == _lobby_mode_online_custom_game || mode == _lobby_mode_matchmaking;
+	return mode == _lobby_mode_online_campaign || mode == _lobby_mode_online_custom_game ||
+		mode == _lobby_mode_matchmaking;
 }
 
 // @retail 0x1999f9
@@ -416,10 +418,12 @@ void session_refresh_recent_players(void)
 	s_session_id id;
 
 	if (network_session_manager_get_session(&session)
-		&& network_session_get_membership(session, &membership_version, &local_member_index, NULL, NULL, NULL, NULL, NULL, &player_mask, &players)
+		&& network_session_get_membership(session, &membership_version, &local_member_index, NULL, NULL, NULL, NULL,
+			NULL, &player_mask, &players)
 		&& network_session_interface_get_id(&id, NULL))
 	{
-		if (!g_session_lobby_state.has_cached_membership || memcmp(&id, g_session_lobby_state.session_id, sizeof(id)) != 0 || membership_version != g_session_lobby_state.membership_value)
+		if (!g_session_lobby_state.has_cached_membership || memcmp(&id, g_session_lobby_state.session_id,
+			sizeof(id)) != 0 || membership_version != g_session_lobby_state.membership_value)
 		{
 			long index;
 
@@ -564,7 +568,8 @@ long session_party_local_player_count(void)
 		dword player_mask;
 		s_network_session_player *players;
 
-		if (network_session_get_membership(session, NULL, &local_member_index, NULL, NULL, NULL, NULL, NULL, &player_mask, &players))
+		if (network_session_get_membership(session, NULL, &local_member_index, NULL, NULL, NULL, NULL, NULL,
+			&player_mask, &players))
 		{
 			long index;
 
@@ -593,7 +598,8 @@ bool session_party_has_player(long player_index)
 
 		dword player_mask;
 
-		if (network_session_manager_get_party(&session) && network_session_get_membership(session, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &player_mask, NULL))
+		if (network_session_manager_get_party(&session) && network_session_get_membership(session, NULL, NULL, NULL,
+			NULL, NULL, NULL, NULL, &player_mask, NULL))
 		{
 			if (index >= 0 && index < MAXIMUM_PLAYERS_PER_SESSION && (player_mask & (1 << index)))
 			{
@@ -620,7 +626,8 @@ bool session_match_has_player(long player_index)
 
 		dword player_mask;
 
-		if (network_session_manager_get_match(&session) && network_session_get_membership(session, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &player_mask, NULL))
+		if (network_session_manager_get_match(&session) && network_session_get_membership(session, NULL, NULL, NULL,
+			NULL, NULL, NULL, NULL, &player_mask, NULL))
 		{
 			if (index >= 0 && index < MAXIMUM_PLAYERS_PER_SESSION && (player_mask & (1 << index)))
 			{
@@ -651,7 +658,8 @@ long session_party_find_controller_player(long controller)
 		dword player_mask;
 		s_network_session_player *players;
 
-		if (network_session_get_membership(session, NULL, &local_member_index, NULL, NULL, &member_count, &members, &player_count, &player_mask, &players))
+		if (network_session_get_membership(session, NULL, &local_member_index, NULL, NULL, &member_count, &members,
+			&player_count, &player_mask, &players))
 		{
 			long index;
 
@@ -682,7 +690,8 @@ byte *session_party_get_player_properties(long player_index)
 		dword player_mask;
 		s_network_session_player *players;
 
-		if (network_session_get_membership(session, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &player_mask, &players) && (player_mask & (1 << index)))
+		if (network_session_get_membership(session, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &player_mask, &players) &&
+			(player_mask & (1 << index)))
 		{
 			result = players[index].assigned_properties;
 		}
@@ -702,7 +711,8 @@ byte *session_match_get_player_properties(long player_index)
 		dword player_mask;
 		s_network_session_player *players;
 
-		if (network_session_get_membership(session, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &player_mask, &players) && (player_mask & (1 << index)))
+		if (network_session_get_membership(session, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &player_mask, &players) &&
+			(player_mask & (1 << index)))
 		{
 			result = players[index].assigned_properties;
 		}
@@ -723,7 +733,8 @@ bool session_party_player_is_local(long player_index)
 		dword player_mask;
 		s_network_session_player *players;
 
-		if (network_session_get_membership(session, NULL, &local_member_index, NULL, NULL, NULL, NULL, NULL, &player_mask, &players) &&
+		if (network_session_get_membership(session, NULL, &local_member_index, NULL, NULL, NULL, NULL, NULL,
+			&player_mask, &players) &&
 			(player_mask & (1 << index)) && players[index].member_index == local_member_index)
 		{
 			result = true;
@@ -746,7 +757,8 @@ bool session_leader_has_player(long player_index)
 		dword player_mask;
 		s_network_session_player *players;
 
-		if (network_session_get_membership(session, NULL, NULL, NULL, &leader_member_index, NULL, NULL, NULL, &player_mask, &players) &&
+		if (network_session_get_membership(session, NULL, NULL, NULL, &leader_member_index, NULL, NULL, NULL,
+			&player_mask, &players) &&
 			(player_mask & (1 << index)) && players[index].member_index == leader_member_index)
 		{
 			result = true;
@@ -768,7 +780,8 @@ short session_party_get_leader(void)
 		dword player_mask;
 		s_network_session_player *players;
 
-		if (network_session_get_membership(session, NULL, NULL, NULL, &leader_member_index, NULL, NULL, NULL, &player_mask, &players))
+		if (network_session_get_membership(session, NULL, NULL, NULL, &leader_member_index, NULL, NULL, NULL,
+			&player_mask, &players))
 		{
 			short index;
 
@@ -913,7 +926,8 @@ bool session_party_boot_player(long player_index)
 {
 	bool result = false;
 
-	if (session_party_can_boot_player() && session_party_has_player(player_index) && !session_party_player_is_local(player_index))
+	if (session_party_can_boot_player() && session_party_has_player(player_index) &&
+		!session_party_player_is_local(player_index))
 	{
 		result = network_session_interface_boot_player_machine(player_index);
 	}
@@ -932,7 +946,8 @@ bool session_party_transfer_leadership(long player_index)
 		{
 			player_index = session_party_first_remote_player();
 		}
-		if (player_index != NONE && session_party_has_player(player_index) && !session_party_player_is_local(player_index))
+		if (player_index != NONE && session_party_has_player(player_index) &&
+			!session_party_player_is_local(player_index))
 		{
 			result = network_session_interface_delegate_leader(player_index);
 		}
@@ -1108,7 +1123,8 @@ void session_lobby_join_target(const void *target, long controller, bool is_invi
 	}
 	else
 	{
-		dialog_ok_show(_window_channel_dialog, _dialog_join_failed, k_window_channel_shared_window, 1 << controller, 0, 0);
+		dialog_ok_show(_window_channel_dialog, _dialog_join_failed, k_window_channel_shared_window, 1 << controller, 0,
+			0);
 	}
 }
 
@@ -1275,7 +1291,7 @@ void session_lobby_on_state_change(long menu, long session_menu_state, long scre
 		screen_load_proc load;
 
 		g_session_lobby_pending_mode = NONE;
-		parameters.field_c = 0;
+		parameters.unused0c = 0;
 		switch (menu)
 		{
 		case _session_menu_none:
@@ -1284,7 +1300,8 @@ void session_lobby_on_state_change(long menu, long session_menu_state, long scre
 			break;
 		case _session_menu_matchmaking:
 			network_session_manager_request_matchmaking_stop();
-			if (window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window, _screen_xbox_live_menu))
+			if (window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window,
+				_screen_xbox_live_menu))
 			{
 				return;
 			}
@@ -1313,7 +1330,8 @@ void session_lobby_on_state_change(long menu, long session_menu_state, long scre
 				{
 					if (window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window,
 						_screen_find_party) ||
-						window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window, _screen_signin))
+						window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window,
+							_screen_signin))
 					{
 						return;
 					}
@@ -1338,7 +1356,7 @@ void session_lobby_on_state_change(long menu, long session_menu_state, long scre
 						_screen_xbox_live_menu);
 				}
 				else if (focused_screen_id == _screen_playlists ||
-					focused_screen_id == _screen_playlists_in_channel_3 || focused_screen_id == _screen_saved_playlists)
+					focused_screen_id == _screen_playlists_as_submenu || focused_screen_id == _screen_saved_playlists)
 				{
 					handled = true;
 				}
@@ -1461,7 +1479,8 @@ void session_lobby_on_state_change(long menu, long session_menu_state, long scre
 			if (online_is_logged_on())
 			{
 				load = xbox_live_menu_screen_load;
-				screen_parameters_initialize((s_screen_parameters *)&parameters, k_screen_starts_over_flags, 0, user_flags,
+				screen_parameters_initialize((s_screen_parameters *)&parameters, k_screen_starts_over_flags, 0,
+					user_flags,
 				_window_channel_menu, k_window_channel_shared_window, (long)load);
 				parameters.load(&parameters);
 			}
@@ -1541,7 +1560,7 @@ long session_lobby_classify_screen(long screen_id)
 			break;
 		case _screen_playlist_editing:
 		case _screen_playlists:
-		case _screen_playlists_in_channel_3:
+		case _screen_playlists_as_submenu:
 			result = _session_menu_none;
 			break;
 		case _screen_matchmaking:
@@ -1562,7 +1581,7 @@ void session_lobby_sync_menu(long screen_id, long menu, long state)
 		// The game waits on the joining screen until the simulation can run.
 		if (screen_id != _screen_joining)
 		{
-			window_manager_open_channel_5_screen(player_slots_signed_in_mask(), (long)session_joining_screen_load);
+			window_manager_open_menu_screen(player_slots_signed_in_mask(), (long)session_joining_screen_load);
 		}
 	}
 	else if (!state || state == menu)
@@ -1602,7 +1621,8 @@ void session_lobby_sync_menu(long screen_id, long menu, long state)
 				break;
 			case _session_menu_matchmaking:
 				if (menu != _session_menu_matchmaking)
-					stay = window_manager_open_channel_5_screen(player_slots_signed_in_mask(), (long)matchmaking_screen_load) != 0;
+					stay = window_manager_open_menu_screen(player_slots_signed_in_mask(),
+						(long)matchmaking_screen_load) != 0;
 				break;
 			case _session_menu_lobby:
 			{
@@ -1628,7 +1648,7 @@ void session_lobby_sync_menu(long screen_id, long menu, long state)
 
 				if (outside_lobby_or_game & players)
 				{
-					window_manager_open_channel_5_screen(NONE, (long)session_lobby_screen_load);
+					window_manager_open_menu_screen(NONE, (long)session_lobby_screen_load);
 					return;
 				}
 				stay = false;
@@ -1642,7 +1662,8 @@ void session_lobby_sync_menu(long screen_id, long menu, long state)
 			case _session_menu_joining:
 				if (screen_id != _screen_join_status)
 				{
-					window_manager_open_channel_5_screen(player_slots_signed_in_mask(), (long)session_join_status_screen_load);
+					window_manager_open_menu_screen(player_slots_signed_in_mask(),
+						(long)session_join_status_screen_load);
 				}
 				return;
 			default:
@@ -2047,7 +2068,8 @@ bool session_lobby_advance_countdown(long controller, long countdown, long minim
 		{
 			long seconds = session_lobby_countdown_seconds();
 
-			if (seconds > minimum && network_session_interface_start_countdown(user, true, seconds - 1, _countdown_delay_none))
+			if (seconds > minimum && network_session_interface_start_countdown(user, true, seconds - 1,
+				_countdown_delay_none))
 			{
 				result = true;
 			}
@@ -2268,7 +2290,8 @@ long network_session_find_xuid(c_network_game_session *session, XUID const *xuid
 
 		for (index = 0; index < MAXIMUM_PLAYERS_PER_SESSION; index++)
 		{
-			if ((session->player_mask & (1 << index)) && xuid_equal((XUID const *)&session->players[index].user_id, xuid, true))
+			if ((session->player_mask & (1 << index)) && xuid_equal((XUID const *)&session->players[index].user_id,
+				xuid, true))
 			{
 				result = index;
 				break;

@@ -665,7 +665,6 @@ void ai_scratch_buffer_release(byte *address)
 	}
 }
 
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
 // Sorts older times first and, for equal times, actors before squads. True means that first goes after second.
 // @retail 0x1c86d0

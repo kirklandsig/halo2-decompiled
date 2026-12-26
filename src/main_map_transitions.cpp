@@ -52,12 +52,14 @@ struct s_map_restart_options
 		double field_8;
 	};
 };
+
 struct s_simulation_map_start_view
 {
-	byte field_0[0x2f];
+	byte unknown00[0x2f];
 	bool views_created;
 };
-long g_4ed3a4;
+/* cleared with each change of map, and read by nothing */
+long g_main_map_change_unused;
 bool g_main_map_failure_recovery_active;
 
 // The game sets up objects, lights and players before it activates the starting BSP.
@@ -81,7 +83,8 @@ bool main_start_loaded_map(s_map_start_options_view const *options)
 		// Campaign and multiplayer games spawn squads here unless this machine is a distributed client.
 		long simulation_mode = g_current_game->simulation_mode;
 		long game_type = g_current_game->game_type;
-		if (simulation_mode != _simulation_distributed_client && (game_type == _game_state_campaign || game_type == _game_state_multiplayer))
+		if (simulation_mode != _simulation_distributed_client &&
+			(game_type == _game_state_campaign || game_type == _game_state_multiplayer))
 			squad_spawn_on_map_start();
 		started = true;
 	}
@@ -138,11 +141,13 @@ bool __stdcall main_change_map(s_session_options const *requested_options)
 		goto done;
 	}
 	memset(g_input_globals.gamepad_states, 0, sizeof(g_input_globals.gamepad_states));
-	if (main_load_from_options((s_game_options_map_path const *)options) && main_start_loaded_map((s_map_start_options_view const *)options))
+	if (main_load_from_options((s_game_options_map_path const *)options) &&
+		main_start_loaded_map((s_map_start_options_view const *)options))
 	{
 		if (((s_map_start_options_view const *)options)->game_type == _game_state_campaign)
 			campaign_on_map_started((s_campaign_start_options_view const *)options);
-		else if (((s_map_start_options_view const *)options)->game_type == _game_loop_state_main_menu && !main_play_intro_movie())
+		else if (((s_map_start_options_view const *)options)->game_type == _game_loop_state_main_menu &&
+			!main_play_intro_movie())
 			window_manager_open_initial_screen(((s_map_start_options_view const *)options)->menu_reason);
 		succeeded = true;
 		goto done;
@@ -183,7 +188,7 @@ void main_perform_pending_map_change(void)
 	bool change_ready = g_main_map_change_pending;
 	if (g_main_map_change_pending && !g_main_map_unload_requested && g_saved_game_request_count > 0)
 		change_ready = false;
-	if (!window_manager_has_listed_dialog() && change_ready)
+	if (!window_manager_has_lost_connection_dialog() && change_ready)
 	{
 		if (g_main_map_unload_requested)
 		{
@@ -204,6 +209,6 @@ void main_perform_pending_map_change(void)
 			main_change_map((s_session_options const *)&g_main_pending_game_options);
 		g_main_map_change_pending = false;
 		g_main_map_unload_requested = false;
-		g_4ed3a4 = 0;
+		g_main_map_change_unused = 0;
 	}
 }

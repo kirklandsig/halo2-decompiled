@@ -15,9 +15,11 @@
 // synchronously if the write fails to start. Otherwise its progress screen handles cleanup.
 // Grouped saves leave cleanup to the batch even when the write fails to start.
 // @retail 0x2153dd
-void __stdcall player_game_store_profile(long controller, long file_index, s_player_profile_settings *settings, long slots)
+void __stdcall player_game_store_profile(long controller, long file_index, s_player_profile_settings *settings,
+	long slots)
 {
-	s_storage_request *request = saved_game_request_allocate((c_saved_game_request_group *)slots, _storage_request_profile);
+	s_storage_request *request = saved_game_request_allocate((c_saved_game_request_group *)slots,
+		_storage_request_profile);
 	if (request)
 	{
 		s_player_profile *profile_copy = (s_player_profile *)request->data;

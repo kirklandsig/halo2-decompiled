@@ -22,22 +22,22 @@ s_user_interface_shared_globals *ui_mode_definition_get(void)
 
 	if (g_scenario && g_globals_tag)
 	{
-		s_scenario_shell_mode_view *scenario = (s_scenario_shell_mode_view *)g_scenario;
+		s_loaded_scenario *scenario = g_scenario;
 		s_global_interface_tags_view *global_tags = (s_global_interface_tags_view *)g_globals_tag;
 		s_ui_tag_references *references = global_tags->interface_tag_count ? global_tags->interface_tags : 0;
 
 		if (references)
 		{
 			long tag_index;
-			switch (scenario->shell_mode)
+			switch (scenario->type)
 			{
-			case _shell_mode_campaign:
+			case _map_type_campaign:
 				tag_index = references->campaign_shared_globals.tag_index;
 				break;
-			case _shell_mode_multiplayer:
+			case _map_type_multiplayer:
 				tag_index = references->multiplayer_shared_globals.tag_index;
 				break;
-			case _shell_mode_main_menu:
+			case _map_type_main_menu:
 				tag_index = references->main_menu_shared_globals.tag_index;
 				break;
 			default:
@@ -63,7 +63,8 @@ s_ui_globals_definition *ui_definition_get(void)
 
 	if (shared_globals && shared_globals->ui_definition.tag_index != NONE)
 	{
-		ui_definition = (s_ui_globals_definition *)g_tag_instances[shared_globals->ui_definition.tag_index & 0xffff].bytes;
+		ui_definition =
+			(s_ui_globals_definition *)g_tag_instances[shared_globals->ui_definition.tag_index & 0xffff].bytes;
 	}
 	return ui_definition;
 }
@@ -88,8 +89,8 @@ s_sprite_placement *ui_definition_get_skin(short index)
 }
 
 /* Applies the loaded shared globals' settings to the built-in defaults, then resets an invalid variant.
-   saved_game_type is a saved game file type (1, 2, 4, 5, 7, 8 or 9). It selects the settings at
-   saved_game_type - 1, while saved_game_get_variant_index maps it to the built-in preset. */
+   saved_game_type is the e_saved_game_type of a variant. The settings of the first type are at 0, and
+   saved_game_get_variant_index maps the type to the built-in preset. */
 // @retail 0x1489b5
 void ui_game_variant_build_default(s_game_variant *variant, long saved_game_type)
 {
@@ -97,7 +98,8 @@ void ui_game_variant_build_default(s_game_variant *variant, long saved_game_type
 	long settings_tag_index = ui_mode_definition_get()->game_variant_settings.tag_index;
 	if (settings_tag_index != NONE)
 	{
-		s_game_variant_settings *settings = (s_game_variant_settings *)g_tag_instances[settings_tag_index & 0xffff].bytes;
+		s_game_variant_settings *settings =
+			(s_game_variant_settings *)g_tag_instances[settings_tag_index & 0xffff].bytes;
 		s_game_engine_default_settings *defaults = &settings->engines[saved_game_type - 1];
 		for (long i = 0; i < defaults->setting_count; i++)
 			game_variant_set_setting(defaults->settings[i].setting_index, variant, defaults->settings[i].value);
