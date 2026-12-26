@@ -6,47 +6,30 @@
 #include "timed_effect.h"
 #include <string.h>
 #include "cutscene_begin_end.h"
-#include "object_default_placement.h"
+#include "object_base_type.h"
 #include "cutscene_state.h"
 #include "camera_lifecycle.h"
 #include "hs_game_evaluators.h"
 #include "projectile_cleanup.h"
 
-struct s_object_globals;
-struct s_cutscene_globals;
 byte *g_bloom_settings;
-
-/* These flags control the final pose and sound curves during a cutscene. */
-struct s_object_reset_flags
-{
-	byte unknown00[0x80];
-	bool holds_final_pose;
-	bool filters_sound_curves;
-};
-
-/* The first value in g_cutscene_globals is the current letterbox fade. */
-struct s_interface_reset_flags
-{
-	real value;
-	bool shows_letterbox;
-	bool is_playing;
-};
 
 // Restores player control and AI vocalizations and starts fading out the letterbox.
 // Resets the screen effect, cancels the scripted field of view and restores the gameplay bloom fades.
 // @retail 0x13ca80
 void cutscene_end(void)
 {
-	s_object_reset_flags *objects = (s_object_reset_flags *)g_object_globals;
+	s_object_globals *objects = g_object_globals;
 	s_index_table *players = g_local_player_assignments;
 	objects->filters_sound_curves = false;
 	objects->holds_final_pose = false;
 	g_current_game->includes_camera_visibility = false;
-	s_interface_reset_flags *interface_state = (s_interface_reset_flags *)g_cutscene_globals;
-	interface_state->shows_letterbox = false;
+	s_cutscene_globals *cutscene = g_cutscene_globals;
+	cutscene->shows_letterbox = false;
 	players->control_disabled = false;
 	g_ai_shared_state->vocalizations_enabled = true;
-	interface_state->is_playing = false;
+	cutscene->is_playing = false;
+
 	if (g_timed_effect_globals)
 	{
 		memset(g_timed_effect_globals, 0, sizeof(*g_timed_effect_globals));
@@ -58,7 +41,7 @@ void cutscene_end(void)
 		g_timed_effect_globals->near_clip_distance = 0.0f;
 	}
 	*g_bloom_settings = false;
-	memset((byte *)g_camera_scripting_globals + 4, 0, 4 * sizeof(long));
+	memset(&g_camera_scripting_globals->field_of_view, 0, sizeof(g_camera_scripting_globals->field_of_view));
 	g_cutscene_object_shadows_enabled = false;
 }
 
@@ -67,15 +50,15 @@ void cutscene_end(void)
 // @retail 0x13bff0
 void cutscene_begin(void)
 {
-	s_object_reset_flags *objects = (s_object_reset_flags *)g_object_globals;
+	s_object_globals *objects = g_object_globals;
 	s_ai_globals *ai_state = g_ai_shared_state;
 	objects->filters_sound_curves = true;
 	objects->holds_final_pose = true;
 	g_local_player_assignments->control_disabled = true;
-	s_interface_reset_flags *interface_state = (s_interface_reset_flags *)g_cutscene_globals;
+	s_cutscene_globals *cutscene = g_cutscene_globals;
 	ai_state->vocalizations_enabled = false;
-	interface_state->shows_letterbox = true;
-	interface_state->is_playing = true;
+	cutscene->shows_letterbox = true;
+	cutscene->is_playing = true;
 	projectile_delete_all();
 	*g_bloom_settings = true;
 	g_current_game->includes_camera_visibility = true;

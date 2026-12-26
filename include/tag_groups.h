@@ -10,6 +10,7 @@ enum e_tag_code
 	_tag_code_vehicle = 'vehi',
 	_tag_code_creature = 'crea',
 	_tag_code_item = 'item',
+	_tag_code_equipment = 'eqip',
 	_tag_code_weapon = 'weap',
 	_tag_code_projectile = 'proj',
 	_tag_code_collision_model = 'coll',

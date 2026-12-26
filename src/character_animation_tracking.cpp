@@ -9,8 +9,8 @@
 #include "real_math_types.h"
 #include "slot_handler.h"
 #include "havok_components.h"
-#include "bitstream_vectors.h"
-#include "object_default_placement.h"
+#include "unit_record.h"
+#include "object_transforms.h"
 #include "vector_products.h"
 #include <math.h>
 #include "character_animation_tracking.h"
@@ -24,7 +24,6 @@ enum
 	_movement_direction_idle = 1,
 	_movement_direction_up = 0xa,
 	_movement_direction_down = 0xb,
-	k_unit_weapon_slot_count = 4,
 	k_weapon_primary_barrel_index = 0
 };
 
@@ -87,13 +86,13 @@ struct s_tracked_point
 // Starts moving a character by its animation from its present position. is_vertical tells whether the
 // movement is vertical. The stores through volatile pointers match the original's code.
 // @retail 0x1fc2f0
-void character_physics_begin_animation_tracking(s_tracked_point *tracked, point3f const *point, bool unknown)
+void character_physics_begin_animation_tracking(s_tracked_point *tracked, point3f const *point, bool is_vertical)
 {
 	tracked->offset = *g_real_math_zero_vector3d;
 	tracked->point = *point;
 	tracked->has_pending_offset = false;
 	tracked->velocity = *g_real_math_zero_vector3d;
-	*(volatile bool *)&tracked->is_vertical = unknown;
+	*(volatile bool *)&tracked->is_vertical = is_vertical;
 	*(volatile short *)&tracked->location.graph_index = NONE;
 	*(volatile short *)&tracked->location.animation_index = NONE;
 }
@@ -122,23 +121,24 @@ void character_physics_end_animation_tracking(long object_index, s_tracked_point
 	{
 		local_rigid_body_linear_velocity_get(k_character_root_rigid_body_index, component, &linear_velocity);
 
+		// The compiler keeps these copies separate from the volatile direction reads.
 		real linear_i = linear_velocity.i;
 		real linear_j = linear_velocity.j;
 		real linear_k = linear_velocity.k;
 
-		real dot =
+		real speed_along_animation =
 			((vector3f volatile *)velocity)->k * linear_velocity.k +
 			((vector3f volatile *)velocity)->j * linear_velocity.j +
 			((vector3f volatile *)velocity)->i * linear_velocity.i;
 
-		if (dot > k_animation_exit_speed_threshold)
+		if (speed_along_animation > k_animation_exit_speed_threshold)
 		{
 			magnitude -= k_animation_exit_speed_threshold;
-			if (dot > magnitude)
-				dot = magnitude;
+			if (speed_along_animation > magnitude)
+				speed_along_animation = magnitude;
 
 			vector3f correction;
-			local_scale3d(velocity, dot, &correction);
+			local_scale3d(velocity, speed_along_animation, &correction);
 
 			linear_velocity.i -= correction.i;
 			linear_velocity.j -= correction.j;
@@ -166,14 +166,14 @@ struct s_tracking_target
 /* the start of the move that the character physics computes */
 struct s_tracking_result
 {
-	long unknown0;
+	long flags;
 	long direction;
 };
 
-// Chooses the direction of the movement animation from the vertical control when the movement is vertical: 1
-// idle, 0xa up, 0xb down.
+// Vertical animations use the sign of the climb control to choose up, down or idle.
 // @retail 0x1fc620
-void character_physics_choose_vertical_direction(s_tracking_result *result, s_tracking_source const *source, s_tracking_target const *target)
+void character_physics_choose_vertical_direction(s_tracking_result *result,
+	s_tracking_source const *source, s_tracking_target const *target)
 {
 	if (source->is_vertical)
 	{
@@ -211,12 +211,13 @@ struct s_tracking_output
 	point3f point;
 };
 
-// Sets bit 2 of the move's flags when the body is more than 0.1 from where the animation has it, unless the
-// animation has just changed. Then turns a pending offset into a new position, once.
+// End tracking if the same animation has drifted too far from the body. Apply any queued offset once.
 // @retail 0x1fc660
-void character_physics_check_animation_alignment(s_tracked_point *tracked, s_tracking_state const *state, s_tracking_output *output)
+void character_physics_check_animation_alignment(s_tracked_point *tracked,
+	s_tracking_state const *state, s_tracking_output *output)
 {
-	if (tracked->location.graph_index == state->location.graph_index && tracked->location.animation_index == state->location.animation_index)
+	if (tracked->location.graph_index == state->location.graph_index &&
+		tracked->location.animation_index == state->location.animation_index)
 	{
 		vector3f delta;
 
@@ -238,19 +239,25 @@ void character_physics_check_animation_alignment(s_tracked_point *tracked, s_tra
    and the required velocity differs from the animation velocity by at least 0.5 times the tick length
    in seconds, the correction is exactly 0.5 units per second, even if less would do. */
 // @retail 0x1fc4b0
-void character_physics_track_animation_motion(s_tracked_point *tracked, s_tracking_output *output, s_tracking_state const *state)
+void character_physics_track_animation_motion(s_tracked_point *tracked,
+	s_tracking_output *output, s_tracking_state const *state)
 {
 	vector3f velocity;
 	vector3f delta;
 	real limit;
 
+	// Taking the address keeps the tracking pointer on the stack for the alignment check.
 	s_tracked_point *const *tracked_reference = &tracked;
 	character_physics_check_animation_alignment(*tracked_reference, state, output);
-	real rate = g_game_time_globals->seconds_per_tick;
-	long ticks = g_game_time_globals->ticks_per_second;
-	vector3f_add_scaled((vector3f const *)&state->target_position, &state->velocity, rate, &velocity);
+
+	// Find the velocity that would reach the next animation position in one tick.
+	real tick_seconds = g_game_time_globals->seconds_per_tick;
+	long ticks_per_second = g_game_time_globals->ticks_per_second;
+	vector3f_add_scaled((vector3f const *)&state->target_position, &state->velocity, tick_seconds, &velocity);
 	vector3d_from_points3d(&state->physics_origin, (point3f const *)&velocity, &velocity);
-	local_scale3d(&velocity, (real)ticks, &velocity);
+	local_scale3d(&velocity, (real)ticks_per_second, &velocity);
+
+	// Limit the correction while the same animation continues.
 	vector3d_from_points3d((point3f const *)&state->velocity, (point3f const *)&velocity, &delta);
 	(void)delta.i; /* read without effect, to match the original's code */
 	real length_squared = length_sq3f(&delta);
@@ -275,25 +282,16 @@ void character_physics_track_animation_motion(s_tracked_point *tracked, s_tracki
 	tracked->location = state->location;
 }
 
-/* the weapons of a unit: the index of the one in use and the four it can carry */
-struct s_actor_aim_unit
-{
-	byte unknown000[0x212];
-	char current_weapon_index;
-	byte unknown213[0x218 - 0x213];
-	long weapons[k_unit_weapon_slot_count];
-};
-
 /* gets the muzzle of the weapon that the unit uses; false without a weapon */
 PRIVATE inline bool actor_weapon_position(long unit_index, point3f *position)
 {
-	s_actor_aim_unit *unit = (s_actor_aim_unit *)object_get(unit_index);
+	s_unit_record *unit = (s_unit_record *)object_get(unit_index);
 	short slot = unit->current_weapon_index;
 	bool result = false;
 
 	if (slot != NONE)
 	{
-		long weapon_index = unit->weapons[slot];
+		long weapon_index = unit->weapon_object_indices[slot];
 		if (weapon_index != NONE)
 			result = weapon_barrel_get_position(weapon_index, k_weapon_primary_barrel_index, position);
 	}
@@ -301,7 +299,7 @@ PRIVATE inline bool actor_weapon_position(long unit_index, point3f *position)
 }
 
 /* Uses the weapon holder's muzzle when weapon_holder_index is set, falling back to the unit's eyes.
-   Otherwise uses the unit's own muzzle or its position last recorded by the actor. */
+   Otherwise uses the unit's own muzzle or its head position last recorded by the actor. */
 // @retail 0x1fc710
 void actor_get_aim_origin(long actor_index, point3f *position)
 {

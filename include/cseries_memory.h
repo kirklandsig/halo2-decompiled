@@ -3,6 +3,6 @@
 #ifndef CSERIES_MEMORY_H
 #define CSERIES_MEMORY_H
 
-long __fastcall memory_compare_blocks(void const *a, void const *b, long size);
+long __fastcall memory_compare_blocks(void const *left, void const *right, long byte_count);
 
 #endif

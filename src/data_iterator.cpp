@@ -1,8 +1,6 @@
 // @flags /O2 /Gr
-/* The step of a walk over the records in use of a record pool that also keeps the address of the current
-   record. */
+// The iterator keeps both the index and the address of the current record.
 
-#include "base_definitions.h"
 #include "data_array.h"
 
 /* Steps to the next record in use and returns false after the last one. Written this way to match the

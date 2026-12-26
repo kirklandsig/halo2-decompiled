@@ -45,7 +45,7 @@ struct s_creature_datum : s_object_common_datum
 	byte ground_ticks;
 	byte unknown132[2];
 	long controller_type;
-	byte unknown138[2];
+	short ai_size;
 	short ai_offset;
 	s_creature_control_request request;
 	vector3f turn_velocity;
@@ -85,6 +85,7 @@ CHECK_OFFSET(s_creature_datum, team, 0x12e);
 CHECK_OFFSET(s_creature_datum, airborne_ticks, 0x130);
 CHECK_OFFSET(s_creature_datum, ground_ticks, 0x131);
 CHECK_OFFSET(s_creature_datum, controller_type, 0x134);
+CHECK_OFFSET(s_creature_datum, ai_size, 0x138);
 CHECK_OFFSET(s_creature_datum, ai_offset, 0x13a);
 CHECK_OFFSET(s_creature_datum, request, 0x13c);
 CHECK_OFFSET(s_creature_datum, turn_velocity, 0x16c);

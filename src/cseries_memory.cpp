@@ -3,11 +3,10 @@
    file of its own to match the original's code, which works out the sign even where a caller only asks
    whether the blocks are equal. */
 
-#include "base_definitions.h"
 #include <string.h>
 #include "cseries_memory.h"
 
-long memory_compare_blocks(void const *a, void const *b, long size)
+long memory_compare_blocks(void const *left, void const *right, long byte_count)
 {
-	return memcmp(a, b, size);
+	return memcmp(left, right, byte_count);
 }

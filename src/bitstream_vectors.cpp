@@ -8,16 +8,24 @@
 #include "bitstream.h"
 #include "bitstream_vectors.h"
 #include "normalize3d.h"
-#include "slot_handler.h"
 #include <math.h>
-
-#include <string.h>
 #include "x87_round.h"
 #include "bitstream_reading_and_writing.h"
 
+enum
+{
+	k_icosahedron_face_count = 20,
+	k_face_coordinate_bits = 6,
+	k_face_coordinate_mask = (1 << k_face_coordinate_bits) - 1
+};
+
+#define k_direction_grid_max 63.f
+#define k_direction_face_edge_length 2.f
+#define k_roll_angle_steps_per_radian 40.42535400390625f    /* 254 for a turn */
+
 /* The 20 faces of an icosahedron, in the order of g_icosahedron_face_planes_table: a scale, the two axes in
    the face, its normal, and one of its corners. */
-s_direction_face g_icosahedron_face_frames_table[20] =
+s_direction_face g_icosahedron_face_frames_table[k_icosahedron_face_count] =
 {
 	{ 1.0f, { { { 0.0f, 0.0f, 1.0f } }, { { 0.934171975f, -0.356822014f, 0.0f } }, { { 0.356822014f, 0.934171975f, 0.0f } } }, { { 0.0f, 1.61803401f, -1.0f } } },
 	{ 1.0f, { { { 0.0f, 0.0f, -1.0f } }, { { -0.934171975f, -0.356822014f, 0.0f } }, { { -0.356822014f, 0.934171975f, 0.0f } } }, { { 0.0f, 1.61803401f, 1.0f } } },
@@ -43,16 +51,17 @@ s_direction_face g_icosahedron_face_frames_table[20] =
 
 /* Brings a vector to unit length and returns its old length. One shorter than 0.0001 is kept and gives 0.
    Written this way to match the original's code. */
-static __forceinline real normalize_decoded_direction(vector3f *v)
+static __forceinline real normalize_decoded_direction(vector3f *direction)
 {
-	real m = (real)sqrt(v->i * v->i + (v->j * v->j + v->k * v->k));
-	if (!(fabs(m) < k_real_epsilon))
+	real length = (real)sqrt(direction->i * direction->i +
+		(direction->j * direction->j + direction->k * direction->k));
+	if (!(fabs(length) < k_real_epsilon))
 	{
-		real inv = 1.f / m;
-		v->i = inv * v->i;
-		v->j = inv * v->j;
-		v->k = v->k * inv;
-		return m;
+		real inverse_length = 1.f / length;
+		direction->i = inverse_length * direction->i;
+		direction->j = inverse_length * direction->j;
+		direction->k = direction->k * inverse_length;
+		return length;
 	}
 	return 0.f;
 }
@@ -61,8 +70,9 @@ static __forceinline real normalize_decoded_direction(vector3f *v)
 // @retail 0x194830
 void bitstream_write_flag(s_bitstream *stream, bool value)
 {
-	if (stream->size_in_bytes * 8 - stream->bit_position >= 1 && value)
-		stream->data[stream->bit_position / 8] |= (byte)(1 << (stream->bit_position % 8));
+	if (stream->size_in_bytes * k_stream_bits_per_byte - stream->bit_position >= 1 && value)
+		stream->data[stream->bit_position / k_stream_bits_per_byte] |=
+			(byte)(1 << (stream->bit_position % k_stream_bits_per_byte));
 	stream->bit_position++;
 }
 
@@ -85,22 +95,15 @@ void bitstream_write_direction_and_length(s_bitstream *stream, vector3f const *v
 		bitstream_write_flag(stream, true);
 }
 
-enum
-{
-	k_face_coordinate_bits = 6,
-	k_face_coordinate_mask = (1 << k_face_coordinate_bits) - 1,
-	k_roll_angle_bits = 8
-};
-
 /* Maps two coordinates to a 64 by 64 grid in the plane of the selected icosahedron face. Each
    coordinate runs from 0 to 2, the length of an edge. The caller normalizes the result. */
 static __forceinline void decode_direction(long index, vector3f *direction)
 {
 	direction->k = 0.f;
-	direction->i = (real)(index & k_face_coordinate_mask) * (1.f / 63.f);
-	direction->j = (real)((index >> k_face_coordinate_bits) & k_face_coordinate_mask) * (1.f / 63.f);
-	direction->i = direction->i * 2.f;
-	direction->j = direction->j * 2.f;
+	direction->i = (real)(index & k_face_coordinate_mask) * (1.f / k_direction_grid_max);
+	direction->j = (real)((index >> k_face_coordinate_bits) & k_face_coordinate_mask) * (1.f / k_direction_grid_max);
+	direction->i = direction->i * k_direction_face_edge_length;
+	direction->j = direction->j * k_direction_face_edge_length;
 	real x = direction->i;
 	real y = direction->j;
 	real z = direction->k;
@@ -116,8 +119,6 @@ static __forceinline void decode_direction(long index, vector3f *direction)
 	direction->k = z * face->axes[2].k + y * face->axes[1].k + x * face->axes[0].k + face->origin.k;
 }
 
-#define k_roll_angle_steps_per_radian 40.42535400390625f    /* 254 for a turn */
-
 // A single set bit represents straight up if each forward component differs from world up by less than
 // 0.0001. Otherwise a clear bit precedes the direction index. The roll angle uses 254 steps per turn
 // and is measured around the direction as the reader will unpack it.
@@ -125,13 +126,15 @@ static __forceinline void decode_direction(long index, vector3f *direction)
 void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *up, vector3f const *forward)
 {
 	vector3f direction;
-	if (!(fabs(forward->i - g_real_math_up3d->i) < k_real_epsilon && fabs(forward->j - g_real_math_up3d->j) < k_real_epsilon && fabs(forward->k - g_real_math_up3d->k) < k_real_epsilon))
+	if (!(fabs(forward->i - g_real_math_up3d->i) < k_real_epsilon &&
+		fabs(forward->j - g_real_math_up3d->j) < k_real_epsilon &&
+		fabs(forward->k - g_real_math_up3d->k) < k_real_epsilon))
 	{
 		long index = direction_pack_unit_vector(forward);
 		bitstream_write_flag(stream, false);
 		if ((dword)index >= k_direction_limit)
 		{
-			char message[256];
+			char message[k_stream_message_capacity];
 			message[0] = 0;
 			csprintf_256(message, "%u exceeds max value of %u", index, k_direction_limit);
 		}
@@ -166,14 +169,15 @@ void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, rea
 		*out = *g_real_math_zero_vector3d;
 }
 
-// Two lengths below lo always match. Otherwise the directions must pass quantized_equal and the lengths
-// must differ by less than one logarithmic step before clamping to hi. If only one length is below lo,
+// Two lengths below lo always match. Otherwise the directions must pass quantized_equal and the unclamped lengths
+// must differ by less than one logarithmic step. If only one length is below lo,
 // the other must also be within one step of lo.
 // @retail 0x195370
-bool __fastcall vectors_match_when_encoded(vector3f const *a, vector3f const *b, real lo, real hi, long bits)
+bool __fastcall vectors_match_when_encoded(vector3f const *first, vector3f const *second,
+	real lo, real hi, long bits)
 {
-	vector3f direction_a = *a;
-	vector3f direction_b = *b;
+	vector3f direction_a = *first;
+	vector3f direction_b = *second;
 	real magnitude_a = normalize3d(&direction_a);
 	real magnitude_b = normalize3d(&direction_b);
 	bool short_a = lo > magnitude_a;

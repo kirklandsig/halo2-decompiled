@@ -13,7 +13,7 @@ struct s_tracking_output;
 struct s_tracking_state;
 
 void __fastcall character_physics_begin_animation_tracking(
-	s_tracked_point *tracked, point3f const *point, bool unknown);
+	s_tracked_point *tracked, point3f const *point, bool is_vertical);
 
 /* An unparented object takes its body's position when tracking ends. */
 void __fastcall character_physics_end_animation_tracking(long object_index, s_tracked_point *tracked);
@@ -28,7 +28,7 @@ void __fastcall character_physics_track_animation_motion(
 	s_tracked_point *tracked, s_tracking_output *output, s_tracking_state const *state);
 
 /* Uses the weapon holder's muzzle when weapon_holder_index is set, falling back to the unit's eyes.
-   Otherwise uses the unit's own muzzle or its position last recorded by the actor. */
+   Otherwise uses the unit's own muzzle or its head position last recorded by the actor. */
 void __fastcall actor_get_aim_origin(long actor_index, point3f *position);
 
 #endif

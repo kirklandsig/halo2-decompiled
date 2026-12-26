@@ -30178,3 +30178,4 @@ field	s_animation_output.vector	translation
 field	s_animation_codec.unknown04	storage
 field	s_animation_codec.unknown08	key_frame_number_size
 identifier	s_anim_header	s_animation_data_sizes
+field	s_creature_datum.unknown138	ai_size

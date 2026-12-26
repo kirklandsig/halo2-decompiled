@@ -6,6 +6,8 @@
 #include "real_math_types.h"
 #include "color_packing.h"
 
+#define k_color_channel_scale 255.0f
+
 /* The blocks keep plain numbers: the port for other processors knows each block by its text
    (port/compat/not_x86/source.py). A pixel has blue in its lowest byte, then green, red and alpha. */
 
@@ -14,7 +16,7 @@
 dword __cdecl pack_color4f(const color4f *color)
 {
 	long blue, green, red, alpha;
-	real scale = 255.0f;
+	real scale = k_color_channel_scale;
 	dword pixel = 0;
 
 	__asm
@@ -48,11 +50,11 @@ dword __cdecl pack_color4f(const color4f *color)
 	return pixel;
 }
 
-// Packs a color without alpha; the top byte of the pixel is 0. Each component keeps only its low 8 bits.
+// Packs a color with a zero alpha byte. Each component keeps only its low 8 bits.
 // @retail 0x131ed0
 dword __cdecl pack_color3f(const color3f *color)
 {
-	real scale = 255.0f;
+	real scale = k_color_channel_scale;
 	dword pixel = 0;
 
 	__asm
@@ -85,7 +87,7 @@ dword __cdecl pack_color3f(const color3f *color)
 // @retail 0x131f40
 dword __cdecl pack_alpha_and_color3f(real alpha, const color3f *color)
 {
-	real scale = 255.0f;
+	real scale = k_color_channel_scale;
 	dword pixel = 0;
 
 	__asm
@@ -119,11 +121,11 @@ dword __cdecl pack_alpha_and_color3f(real alpha, const color3f *color)
 	return pixel;
 }
 
-// Packs an alpha alone; the color is black.
+// Packs alpha into the high byte of a black pixel.
 // @retail 0x131fc0
 dword __cdecl pack_alpha(real alpha)
 {
-	real scale = 255.0f;
+	real scale = k_color_channel_scale;
 	dword pixel = 0;
 
 	__asm

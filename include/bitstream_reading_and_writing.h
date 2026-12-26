@@ -24,7 +24,7 @@ void __fastcall bitstream_write_direction(s_bitstream *stream, vector3f const *d
 /* The forward directions must pass quantized_equal. Both up angles are measured around the first forward
    direction and must differ by less than 1/254 of a turn, allowing for wraparound. */
 bool __fastcall forward_and_up_match(
-	vector3f const *up_a, vector3f const *a, vector3f const *up_b, vector3f const *b);
+	vector3f const *up_a, vector3f const *forward_a, vector3f const *up_b, vector3f const *forward_b);
 
 /* Writes a number in the given number of bits, as far as there is room. */
 void __fastcall bitstream_write_number(s_bitstream *stream, dword value, long count);

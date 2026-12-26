@@ -8,14 +8,22 @@
 #include "cache_file_slots.h"
 #include "string_format_and_virtual_memory.h"
 
+enum { k_cache_file_path_capacity = 0x100 };
+
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
 // Waits for each kind of read from the current map to end, in turn. Earlier categories are not checked again.
 // @retail 0x213890
 void cache_files_wait_for_reads(void)
 {
-	long categories[] = { _async_category_map_tags, _async_category_textures, _async_category_geometry,
-		_async_category_sounds, _async_category_animations };
+	long categories[] =
+	{
+		_async_category_map_tags,
+		_async_category_textures,
+		_async_category_geometry,
+		_async_category_sounds,
+		_async_category_animations
+	};
 
 	for (long i = 0; i < NUMBEROF(categories); i++)
 	{
@@ -29,8 +37,9 @@ void cache_files_wait_for_reads(void)
 // @retail 0x2138f0
 void __stdcall cache_files_delete_range(long first, long last)
 {
+	// Taking the address keeps the upper bound on the stack.
 	(void)&last;
-	char path[0x100];
+	char path[k_cache_file_path_capacity];
 	for (long index = first; index < last; index++)
 	{
 		string_format_bounded(path, sizeof(path), "%scache%03d%s", "z:\\", index, g_map_slot_suffix);

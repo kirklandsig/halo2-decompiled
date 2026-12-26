@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
 /* The start-up callback of the camera observer, which moves the view of each local player. */
 
-#include "base_definitions.h"
 #include "game_state_memory.h"
 #include "globals.h"
 #include "camera_observer_initialize.h"
@@ -11,5 +10,6 @@
 // @retail 0x16efb0
 void camera_observer_initialize(void)
 {
-	g_camera_observer_saved_clusters = (long *)game_state_reserve_block("unknown", "unknown", 0x14);
+	g_camera_observer_saved_clusters = (long *)game_state_reserve_block("unknown", "unknown",
+		(1 + k_local_player_limit) * (long)sizeof(long));
 }

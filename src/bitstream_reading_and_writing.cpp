@@ -14,11 +14,22 @@
 #include "bitstream_reading_and_writing.h"
 #include "render_light_setup.h"
 
+#define k_stream_byte_offset_mask 7
+#define k_stream_dword_offset_mask 0x1f
+#define k_bits_per_dword_shift 5
+#define k_stream_byte_mask 0xff
+#define k_stream_dword_mask 0xffffffff
+#define k_wide_character_bits 16
+
+#define k_roll_angle_steps 254
+#define k_roll_angle_steps_real 254.f
+#define k_roll_angle_step_radians 0.024736950173974037f
+
 // Tells whether the stream went past the end of its data or met an error.
 // @retail 0x1946f0
 bool bitstream_has_failed(s_bitstream *stream)
 {
-	bool result = stream->bit_position > (stream->size_in_bytes << 3);
+	bool result = stream->bit_position > (stream->size_in_bytes << k_bits_per_byte_shift);
 	if (stream->error)
 		result = true;
 	return result;
@@ -36,13 +47,13 @@ void s_bitstream::bitstream_pop_saved_position(bool discard)
 		{
 			rollback_count++;
 			discarded_bit_count = bit_position - saved;
-			if (saved / 8 < size_in_bytes)
-				data[saved / 8] &= (byte)((1 << (saved % 8)) - 1);
-			long count = size_in_bytes - saved / 8 - 1;
+			if (saved / k_stream_bits_per_byte < size_in_bytes)
+				data[saved / k_stream_bits_per_byte] &= (byte)((1 << (saved % k_stream_bits_per_byte)) - 1);
+			long count = size_in_bytes - saved / k_stream_bits_per_byte - 1;
 			if (count >= 0)
 			{
 				if (count > 0)
-					memset(data + saved / 8 + 1, 0, count);
+					memset(data + saved / k_stream_bits_per_byte + 1, 0, count);
 			}
 		}
 		bit_position = saved;
@@ -57,7 +68,7 @@ void bitstream_begin_reading(s_bitstream *stream)
 	stream->bit_position = 0;
 	stream->checkpoint_count = 0;
 	stream->error = false;
-	if (bitstream_read_number(stream, 32) == k_debug_marker)
+	if (bitstream_read_number(stream, k_stream_dword_bits) == k_debug_marker)
 	{
 		stream->error = true;
 		return;
@@ -66,26 +77,26 @@ void bitstream_begin_reading(s_bitstream *stream)
 	stream->error = false;
 }
 
-// Writes a number in the given number of bits. One that does not fit loses its high bits; the message about
-// it is made but goes nowhere.
+// Writes a number in the given number of bits. An oversized value loses its high bits.
+// The game formats the warning and discards it.
 // @retail 0x1947e0
 void bitstream_write_number_checked(s_bitstream *stream, dword value, long bits)
 {
-	if (bits < 32 && value >= (dword)(1 << bits))
+	if (bits < k_stream_dword_bits && value >= (dword)(1 << bits))
 	{
-		char message[256];
+		char message[k_stream_message_capacity];
 		message[0] = 0;
 		csprintf_256(message, "%u exceeds max value of %u", value, 1 << bits);
 	}
 	bitstream_write_number(stream, value, bits);
 }
 
-/* Computes the cross product of v and axis. */
-PRIVATE __forceinline void vector_basis_cross(vector3f const *v, vector3f const *axis, vector3f *out)
+// Keep this product order when constructing the two axes used to measure roll.
+PRIVATE __forceinline void vector_basis_cross(vector3f const *direction, vector3f const *axis, vector3f *out)
 {
-	real k = axis->j * v->i - v->j * axis->i;
-	real j = v->k * axis->i - v->i * axis->k;
-	real i = v->j * axis->k - axis->j * v->k;
+	real k = axis->j * direction->i - direction->j * axis->i;
+	real j = direction->k * axis->i - direction->i * axis->k;
+	real i = direction->j * axis->k - axis->j * direction->k;
 	out->i = i;
 	out->j = j;
 	out->k = k;
@@ -95,25 +106,29 @@ PRIVATE __forceinline void vector_basis_cross(vector3f const *v, vector3f const 
 // left axis, whichever is less parallel to the direction, decides how they are turned. The return value
 // is the length of the second cross product before normalization.
 // @retail 0x194870
-real vector3f_build_perpendicular_axes(vector3f const *v, vector3f *a, vector3f *b)
+real vector3f_build_perpendicular_axes(vector3f const *direction, vector3f *first_axis, vector3f *second_axis)
 {
-	if ((real)fabs(g_real_math_forward3d->i * v->i + g_real_math_forward3d->j * v->j + g_real_math_forward3d->k * v->k) < (real)fabs(g_real_math_left3d->i * v->i + g_real_math_left3d->j * v->j + g_real_math_left3d->k * v->k))
-		vector_basis_cross(v, g_real_math_forward3d, a);
+	if ((real)fabs(g_real_math_forward3d->i * direction->i + g_real_math_forward3d->j * direction->j +
+		g_real_math_forward3d->k * direction->k) <
+		(real)fabs(g_real_math_left3d->i * direction->i + g_real_math_left3d->j * direction->j +
+		g_real_math_left3d->k * direction->k))
+		vector_basis_cross(direction, g_real_math_forward3d, first_axis);
 	else
-		vector_basis_cross(g_real_math_left3d, v, a);
-	vector3f_normalize_get_length(a);
-	vector_basis_cross(v, a, b);
-	return vector3f_normalize_get_length(b);
+		vector_basis_cross(g_real_math_left3d, direction, first_axis);
+	vector3f_normalize_get_length(first_axis);
+	vector_basis_cross(direction, first_axis, second_axis);
+	return vector3f_normalize_get_length(second_axis);
 }
 
-// Computes the angle of the vector w around the direction v, from -pi to pi. It is measured from the first
+// Computes the angle of up around forward, from -pi to pi. It is measured from the first
 // axis that vector3f_build_perpendicular_axes gives for the direction.
 // @retail 0x1949b0
-real direction_get_roll_angle(vector3f const *v, vector3f const *w)
+real direction_get_roll_angle(vector3f const *forward, vector3f const *up)
 {
-	vector3f a, b;
-	vector3f_build_perpendicular_axes(v, &a, &b);
-	return (real)atan2(b.i * w->i + b.k * w->k + b.j * w->j, a.i * w->i + a.j * w->j + a.k * w->k);
+	vector3f first_axis, second_axis;
+	vector3f_build_perpendicular_axes(forward, &first_axis, &second_axis);
+	return (real)atan2(second_axis.i * up->i + second_axis.k * up->k + second_axis.j * up->j,
+		first_axis.i * up->i + first_axis.j * up->j + first_axis.k * up->k);
 }
 
 // Rotates the first perpendicular axis by angle radians around a unit axis to undo direction_get_roll_angle.
@@ -121,18 +136,18 @@ real direction_get_roll_angle(vector3f const *v, vector3f const *w)
 // @retail 0x194a10
 real direction_roll_to_up_vector(vector3f const *axis, real angle, vector3f *out)
 {
-	vector3f a, b;
-	vector3f_build_perpendicular_axes(axis, &a, &b);
-	real s = (real)sin(angle);
-	*out = a;
-	real c = (real)cos(angle);
-	real k = (axis->i * out->i + axis->k * out->k + axis->j * out->j) * (1.f - c);
+	vector3f first_axis, second_axis;
+	vector3f_build_perpendicular_axes(axis, &first_axis, &second_axis);
+	real sine = (real)sin(angle);
+	*out = first_axis;
+	real cosine = (real)cos(angle);
+	real axial_scale = (axis->i * out->i + axis->k * out->k + axis->j * out->j) * (1.f - cosine);
 	real cross_j = out->k * axis->i - axis->k * out->i;
 	real cross_k = axis->j * out->i - out->j * axis->i;
 	real cross_i = axis->k * out->j - out->k * axis->j;
-	out->i = axis->i * k + out->i * c - cross_i * s;
-	out->j = out->j * c + axis->j * k - cross_j * s;
-	out->k = out->k * c + axis->k * k - cross_k * s;
+	out->i = axis->i * axial_scale + out->i * cosine - cross_i * sine;
+	out->j = out->j * cosine + axis->j * axial_scale - cross_j * sine;
+	out->k = out->k * cosine + axis->k * axial_scale - cross_k * sine;
 	return vector3f_normalize_get_length(out);
 }
 
@@ -141,11 +156,11 @@ real direction_roll_to_up_vector(vector3f const *axis, real angle, vector3f *out
 // @retail 0x194b60
 void bitstream_write_logarithmic_real(s_bitstream *stream, real value, real lo, real hi, long bits)
 {
-	long n = (1 << bits) - 1;
+	long steps = (1 << bits) - 1;
 	real log_lo = (real)log(lo);
-	real a = (real)log(value) - log_lo;
-	real b = (real)log(hi) - log_lo;
-	bitstream_write_number(stream, real_to_long(a / (b / (real)n)), bits);
+	real log_offset = (real)log(value) - log_lo;
+	real log_range = (real)log(hi) - log_lo;
+	bitstream_write_number(stream, real_to_long(log_offset / (log_range / (real)steps)), bits);
 }
 
 // Writes a unit vector as the 17 bit index that direction_pack_unit_vector gives it.
@@ -155,7 +170,7 @@ void bitstream_write_direction(s_bitstream *stream, vector3f const *direction)
 	long index = direction_pack_unit_vector(direction);
 	if ((dword)index >= k_direction_limit)
 	{
-		char message[256];
+		char message[k_stream_message_capacity];
 		message[0] = 0;
 		csprintf_256(message, "%u exceeds max value of %u", index, k_direction_limit);
 	}
@@ -170,7 +185,7 @@ void bitstream_read_wide_string(s_bitstream *stream, word *buffer, long count)
 	long i;
 	for (i = 0; i < count; i++)
 	{
-		buffer[i] = (word)bitstream_read_number(stream, 16);
+		buffer[i] = (word)bitstream_read_number(stream, k_wide_character_bits);
 		if (buffer[i] == 0)
 			break;
 	}
@@ -204,12 +219,12 @@ void bitstream_read_forward_and_up(s_bitstream *stream, vector3f *up, vector3f *
 		*forward = *g_real_math_up3d;
 	else
 		direction_unpack_unit_vector(bitstream_read_number(stream, k_direction_bits), forward);
-	long value = (long)bitstream_read_number(stream, 8);
+	long value = (long)bitstream_read_number(stream, k_roll_angle_bits);
 	real angle;
 	if (value == 0)
 		angle = -k_pi;
-	else if (value < 254)
-		angle = ((real)value * k_pi - (real)(254 - value) * k_pi) * (1.f / 254.f);
+	else if (value < k_roll_angle_steps)
+		angle = ((real)value * k_pi - (real)(k_roll_angle_steps - value) * k_pi) * (1.f / k_roll_angle_steps_real);
 	else
 		angle = k_pi;
 	direction_roll_to_up_vector(forward, angle, up);
@@ -223,8 +238,8 @@ bool logarithmic_reals_match(real value_a, real value_b, real lo, real hi, long 
 	bool result = false;
 	if (value_a >= 0.f && value_b >= 0.f)
 	{
-		long n = (1 << bits) - 1;
-		if (fabs(log(value_b) - log(value_a)) < (log(hi) - (real)log(lo)) / (real)n)
+		long steps = (1 << bits) - 1;
+		if (fabs(log(value_b) - log(value_a)) < (log(hi) - (real)log(lo)) / (real)steps)
 			result = true;
 	}
 	return result;
@@ -233,18 +248,19 @@ bool logarithmic_reals_match(real value_a, real value_b, real lo, real hi, long 
 // The forward directions must pass quantized_equal. Both up angles are measured around the first forward
 // direction and must differ by less than 1/254 of a turn, allowing for wraparound.
 // @retail 0x195560
-bool forward_and_up_match(vector3f const *up_a, vector3f const *a, vector3f const *up_b, vector3f const *b)
+bool forward_and_up_match(vector3f const *up_a, vector3f const *forward_a,
+	vector3f const *up_b, vector3f const *forward_b)
 {
 	bool result = false;
-	if (a->quantized_equal(b))
+	if (forward_a->quantized_equal(forward_b))
 	{
-		real angle_a = direction_get_roll_angle(a, up_a);
-		real angle_b = direction_get_roll_angle(a, up_b);
+		real angle_a = direction_get_roll_angle(forward_a, up_a);
+		real angle_b = direction_get_roll_angle(forward_a, up_b);
 		real difference = (real)fabs(angle_b - angle_a);
-		if (difference < 0.024736950173974037f)
+		if (difference < k_roll_angle_step_radians)
 			result = true;
 		else
-			result = fabs(difference - k_two_pi) < 0.024736950173974037f;
+			result = fabs(difference - k_two_pi) < k_roll_angle_step_radians;
 	}
 	return result;
 }
@@ -254,41 +270,49 @@ bool forward_and_up_match(vector3f const *up_a, vector3f const *a, vector3f cons
 void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits)
 {
 	long position = stream->bit_position;
-	long remaining = stream->size_in_bytes * 8 - position;
-	long n;
+	long remaining = stream->size_in_bytes * k_stream_bits_per_byte - position;
+	long copy_bits;
 	if (remaining > bits)
-		n = bits;
+		copy_bits = bits;
 	else
-		n = remaining;
-	if (n > 0)
+		copy_bits = remaining;
+	if (copy_bits > 0)
 	{
-		if (position % 8 == 0)
+		if (position % k_stream_bits_per_byte == 0)
 		{
-			memcpy(stream->data + (position >> 3), source, (n + 7) >> 3);
-			if (((stream->bit_position + n) & 7) != 0)
-				stream->data[(stream->bit_position + n) >> 3] &= (byte)(0xff >> (8 - ((stream->bit_position + n) & 7)));
+			// Copy whole bytes and clear any extra bits in the last one.
+			memcpy(stream->data + (position >> k_bits_per_byte_shift), source,
+				(copy_bits + k_stream_byte_offset_mask) >> k_bits_per_byte_shift);
+			if (((stream->bit_position + copy_bits) & k_stream_byte_offset_mask) != 0)
+				stream->data[(stream->bit_position + copy_bits) >> k_bits_per_byte_shift] &=
+					(byte)(k_stream_byte_mask >> (k_stream_bits_per_byte -
+					((stream->bit_position + copy_bits) & k_stream_byte_offset_mask)));
 		}
 		else
 		{
-			long shift = position % 32;
-			dword *end = stream->buffer + ((position + n - 1) >> 5) + 1;
-			dword *destination = stream->buffer + (position >> 5);
-			dword const *s = (dword const *)source;
-			*destination++ |= *s << shift;
+			long shift = position % k_stream_dword_bits;
+			dword *end = stream->buffer + ((position + copy_bits - 1) >> k_bits_per_dword_shift) + 1;
+			dword *destination = stream->buffer + (position >> k_bits_per_dword_shift);
+			dword const *source_word = (dword const *)source;
+			// Preserve the prefix, then join adjacent source words across each boundary.
+			*destination++ |= *source_word << shift;
 			if (destination < end)
 			{
 				do
 				{
-					*destination = *s >> (32 - shift);
-					s++;
-					*destination++ |= *s << shift;
+					*destination = *source_word >> (k_stream_dword_bits - shift);
+					source_word++;
+					*destination++ |= *source_word << shift;
 				}
 				while (destination < end);
 			}
-			if (((stream->bit_position + n) & 0x1f) != 0)
+
+			// The loop can read an extra source word. Mask off everything past the requested bits.
+			if (((stream->bit_position + copy_bits) & k_stream_dword_offset_mask) != 0)
 			{
-				dword *last = stream->buffer + ((stream->bit_position + n) >> 5);
-				*last &= 0xffffffff >> (32 - ((stream->bit_position + n) & 0x1f));
+				dword *last = stream->buffer + ((stream->bit_position + copy_bits) >> k_bits_per_dword_shift);
+				*last &= k_stream_dword_mask >> (k_stream_dword_bits -
+					((stream->bit_position + copy_bits) & k_stream_dword_offset_mask));
 			}
 		}
 	}
@@ -301,26 +325,26 @@ void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits)
 // @retail 0x195720
 void bitstream_write_number(s_bitstream *stream, dword value, long count)
 {
-	long remaining = (stream->size_in_bytes << 3) - stream->bit_position;
-	long n;
+	long remaining = (stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position;
+	long write_bits;
 	if (remaining > count)
-		n = count;
+		write_bits = count;
 	else
-		n = remaining;
-	if (0 < n)
+		write_bits = remaining;
+	if (0 < write_bits)
 	{
-		value &= 0xffffffff >> (32 - n);
+		value &= k_stream_dword_mask >> (k_stream_dword_bits - write_bits);
 		long first;
-		first = stream->bit_position >> 5;
-		long last = (stream->bit_position + n - 1) >> 5;
-		long offset = stream->bit_position & 0x1f;
-		value &= 0xffffffff >> (32 - n);
+		first = stream->bit_position >> k_bits_per_dword_shift;
+		long last = (stream->bit_position + write_bits - 1) >> k_bits_per_dword_shift;
+		long offset = stream->bit_position & k_stream_dword_offset_mask;
+		value &= k_stream_dword_mask >> (k_stream_dword_bits - write_bits);
 		if (first == last)
 			stream->buffer[first] |= value << offset;
 		else
 		{
 			stream->buffer[first] |= value << offset;
-			stream->buffer[first + 1] = value >> (32 - offset);
+			stream->buffer[first + 1] = value >> (k_stream_dword_bits - offset);
 		}
 	}
 	stream->bit_position += count;
@@ -332,8 +356,8 @@ bool bitstream_read_flag(s_bitstream *stream)
 {
 	long position = stream->bit_position;
 	bool bit = false;
-	if (position <= (stream->size_in_bytes << 3))
-		bit = (stream->data[position / 8] & (1 << (position % 8))) != 0;
+	if (position <= (stream->size_in_bytes << k_bits_per_byte_shift))
+		bit = (stream->data[position / k_stream_bits_per_byte] & (1 << (position % k_stream_bits_per_byte))) != 0;
 	stream->bit_position = position + 1;
 	return bit;
 }
@@ -343,43 +367,51 @@ bool bitstream_read_flag(s_bitstream *stream)
 // @retail 0x195820
 void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits)
 {
-	long remaining = stream->size_in_bytes * 8 - stream->bit_position;
-	long n = remaining > bits ? bits : remaining;
-	if (n > 0)
+	long remaining = stream->size_in_bytes * k_stream_bits_per_byte - stream->bit_position;
+	long copy_bits = remaining > bits ? bits : remaining;
+	if (copy_bits > 0)
 	{
 		long position = stream->bit_position;
-		if (position % 8 == 0)
+		if (position % k_stream_bits_per_byte == 0)
 		{
-			byte const *source = stream->data + (position >> 3);
-			memcpy(destination, source, (n + 7) >> 3);
-			long tail = n & 7;
+			byte const *source = stream->data + (position >> k_bits_per_byte_shift);
+			memcpy(destination, source,
+				(copy_bits + k_stream_byte_offset_mask) >> k_bits_per_byte_shift);
+			long tail = copy_bits & k_stream_byte_offset_mask;
 			if (tail != 0)
-				((byte *)destination)[n >> 3] = ((byte *)destination)[n >> 3] & (byte)(0xff >> (8 - tail));
+				((byte *)destination)[copy_bits >> k_bits_per_byte_shift] =
+					((byte *)destination)[copy_bits >> k_bits_per_byte_shift] &
+					(byte)(k_stream_byte_mask >> (k_stream_bits_per_byte - tail));
 		}
 		else
 		{
-			long shift = position % 32;
-			dword const *s = stream->buffer + (position >> 5);
-			dword *end = (dword *)destination + ((n - 1) >> 5) + 1;
-			dword *d = (dword *)destination;
-			long tail = n & 0x1f;
-			dword saved = 0;
+			long shift = position % k_stream_dword_bits;
+			dword const *source_word = stream->buffer + (position >> k_bits_per_dword_shift);
+			dword *end = (dword *)destination + ((copy_bits - 1) >> k_bits_per_dword_shift) + 1;
+			dword *destination_word = (dword *)destination;
+			long tail = copy_bits & k_stream_dword_offset_mask;
+
+			// The word stores below must leave later bytes of the destination intact.
+			dword saved_bytes = 0;
 			if (tail > 0)
 			{
-				dword bytes = (tail + 7) >> 3;
-				if (bytes < 4)
-					saved = (0xffffffff << (bytes * 8)) & d[n >> 5];
+				dword bytes = (tail + k_stream_byte_offset_mask) >> k_bits_per_byte_shift;
+				if (bytes < (long)sizeof(dword))
+					saved_bytes = (k_stream_dword_mask << (bytes * k_stream_bits_per_byte)) &
+						destination_word[copy_bits >> k_bits_per_dword_shift];
 			}
-			while (d < end)
+
+			// Join the low and high parts of each unaligned word.
+			while (destination_word < end)
 			{
-				*d = *s >> shift;
-				s++;
-				*d++ |= *s << (32 - shift);
+				*destination_word = *source_word >> shift;
+				source_word++;
+				*destination_word++ |= *source_word << (k_stream_dword_bits - shift);
 			}
 			if (tail != 0)
 			{
-				dword *last = (dword *)destination + (n >> 5);
-				*last = (*last & (0xffffffff >> (32 - tail))) | saved;
+				dword *last = (dword *)destination + (copy_bits >> k_bits_per_dword_shift);
+				*last = (*last & (k_stream_dword_mask >> (k_stream_dword_bits - tail))) | saved_bytes;
 			}
 		}
 	}
@@ -391,23 +423,23 @@ void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits)
 dword bitstream_read_number(s_bitstream *stream, long count)
 {
 	long position = stream->bit_position;
-	long remaining = (stream->size_in_bytes << 3) - position;
+	long remaining = (stream->size_in_bytes << k_bits_per_byte_shift) - position;
 	dword result = 0;
-	long n;
+	long read_bits;
 	if (remaining > count)
-		n = count;
+		read_bits = count;
 	else
-		n = remaining;
-	if (n > 0)
+		read_bits = remaining;
+	if (read_bits > 0)
 	{
-		long first = position >> 5;
-		long last = (position + n - 1) >> 5;
-		long offset = position & 0x1f;
+		long first = position >> k_bits_per_dword_shift;
+		long last = (position + read_bits - 1) >> k_bits_per_dword_shift;
+		long offset = position & k_stream_dword_offset_mask;
 		if (first == last)
 			result = stream->buffer[first] >> offset;
 		else
-			result = (stream->buffer[first + 1] << (32 - offset)) | (stream->buffer[first] >> offset);
-		result &= 0xffffffff >> (32 - n);
+			result = (stream->buffer[first + 1] << (k_stream_dword_bits - offset)) | (stream->buffer[first] >> offset);
+		result &= k_stream_dword_mask >> (k_stream_dword_bits - read_bits);
 	}
 	stream->bit_position = position + count;
 	return result;

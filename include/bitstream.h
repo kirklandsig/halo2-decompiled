@@ -10,6 +10,11 @@
 #include "bitstream_reading_and_writing.h"
 #include "http_connection.h"
 
+#define k_stream_bits_per_byte 8
+#define k_bits_per_byte_shift 3
+#define k_stream_dword_bits 32
+#define k_stream_message_capacity 256
+
 /* What a stream is used for at the moment. */
 enum e_bitstream_mode
 {

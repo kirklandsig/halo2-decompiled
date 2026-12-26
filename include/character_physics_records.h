@@ -9,6 +9,21 @@ struct s_biped_movement;
 struct s_animation_state;
 class c_z_shape_view;
 
+// The state of the current physics mode follows this header.
+struct s_character_motion_header
+{
+	byte mode;
+	byte lunge_countdown;
+	byte unknown02[2];
+	long object_index;
+	long support_object_index;
+	long carrier_object_index;
+};
+CHECK_SIZE(s_character_motion_header, 0x10);
+CHECK_OFFSET(s_character_motion_header, object_index, 4);
+CHECK_OFFSET(s_character_motion_header, support_object_index, 8);
+CHECK_OFFSET(s_character_motion_header, carrier_object_index, 0xc);
+
 /* s_character_physics_contact_input::flags. These and the next are macros to match the original's code. */
 #define k_contact_input_at_rest_flag 1
 #define k_contact_input_airborne_flag 2
@@ -112,7 +127,7 @@ struct s_biped_movement_input
 	long component_index;
 	s_animation_state *animation;
 	real scale;
-	long value;
+	long value; // Collision layer passed to the standing clearance test.
 	real bank_angle;
 	byte unknown2c[0x24];
 	short animation_graph_index;

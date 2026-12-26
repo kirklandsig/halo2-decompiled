@@ -6,10 +6,7 @@
 #include "bitstream.h"
 #include "flags_writer.h"
 
-#define k_bits_per_byte_shift 3
-
-/* Starts a field and saves the stream's position before it. If the field was requested this writes its bit,
-   1, and returns true, and the caller then writes the field. flags_writer_end must follow in both cases. */
+// Save the position before the presence bit. Even a skipped field needs flags_writer_end.
 // @retail 0xb56e0
 bool flags_writer_begin(s_flags_writer *writer, long index, char const *name)
 {
@@ -29,9 +26,8 @@ bool flags_writer_begin(s_flags_writer *writer, long index, char const *name)
 	return flag_slot_requested;
 }
 
-/* Ends the current field. If the caller gave it up, or the stream has less room left than the reserve, the
-   stream goes back to the position before the field. A field that is not written leaves its bit at 0, by
-   moving the stream on by one bit. */
+// Rewind a discarded field or one that leaves too little room for the remaining presence bits.
+// A skipped field consumes just its zero bit in the cleared buffer.
 // @retail 0xb5760
 void flags_writer_end(s_flags_writer *writer)
 {
