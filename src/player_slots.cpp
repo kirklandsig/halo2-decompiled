@@ -340,9 +340,9 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 	player_slot_update_name(index);
 	if (update_profile_references && slot->profile_index != NONE)
 	{
-		g_saved_game_storage_globals.table.count++;
-		g_saved_game_storage_globals.table.entries[g_saved_game_storage_globals.table.count - 1].file_index =
-			(void *)slot->profile_index;
+		g_saved_game_storage_globals.signed_in_profiles.count++;
+		g_saved_game_storage_globals.signed_in_profiles.entries
+			[g_saved_game_storage_globals.signed_in_profiles.count - 1].file_index = (void *)slot->profile_index;
 	}
 	voice_apply_player_voice_mask(settings->voice_mask, index);
 	voice_set_port_state(index, settings->voice_output);

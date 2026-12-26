@@ -9,20 +9,21 @@
 // @retail 0x2172a0
 void saved_game_forget_profile_index(long file_index)
 {
-	long count = g_saved_game_storage_globals.table.count;
+	long count = g_saved_game_storage_globals.signed_in_profiles.count;
 	long i;
 
 	for (i = 0; i < count; i++)
 	{
-		long retained_index = (long)g_saved_game_storage_globals.table.entries[i].file_index;
+		long retained_index = (long)g_saved_game_storage_globals.signed_in_profiles.entries[i].file_index;
 
 		if (retained_index != NONE && retained_index == file_index)
 		{
 			long last = count - 1;
 
 			if (i != last)
-				g_saved_game_storage_globals.table.entries[i] = g_saved_game_storage_globals.table.entries[last];
-			g_saved_game_storage_globals.table.count--;
+				g_saved_game_storage_globals.signed_in_profiles.entries[i] =
+					g_saved_game_storage_globals.signed_in_profiles.entries[last];
+			g_saved_game_storage_globals.signed_in_profiles.count--;
 			return;
 		}
 	}

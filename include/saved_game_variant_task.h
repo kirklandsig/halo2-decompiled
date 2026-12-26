@@ -6,9 +6,9 @@
 struct s_game_variant;
 struct s_saved_game_file_task;
 
-/* A file index of NONE succeeds without touching variant or task. Otherwise replaces an invalid variant
-   with Slayer defaults in place and returns whether the write was queued. Keep variant and task alive
-   until the write finishes. */
+/* Queues the write of a variant and returns whether it was queued. First replaces an invalid variant with
+   Slayer defaults in place. The worker reads variant and updates task, so both must stay valid until the write
+   finishes. A file index of NONE succeeds without touching either. */
 bool __fastcall game_variant_store_async(
 	long file_index, s_game_variant *variant, s_saved_game_file_task *task);
 

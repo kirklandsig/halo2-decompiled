@@ -38382,3 +38382,6 @@ field	s_light_settings.external_index_2	shader_switch_2
 field	s_light_projection_definition.external_index_3	shader_switch_3
 field	s_light_projection_definition.external_index_2	shader_switch_2
 field	s_light_projection_constants.f6c	unknown6c
+field	s_saved_game_storage_globals.table	signed_in_profiles
+field	s_saved_game_initialization_state.field_0	unknown00
+field	s_storage_request.option	kind
