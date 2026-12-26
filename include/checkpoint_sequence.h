@@ -1,4 +1,4 @@
-/* Checkpoints: the sequence that waits for a safe moment and then asks for the game to be saved. */
+/* Checkpoint requests wait for a safe moment, force a save or save during a cutscene. */
 
 #ifndef CHECKPOINT_SEQUENCE_H
 #define CHECKPOINT_SEQUENCE_H
@@ -13,7 +13,8 @@ void checkpoint_sequence_reset(void);
    blocking_object_index records it. Checks such as the cooldown leave the index at NONE. */
 bool __fastcall checkpoint_can_save(void);
 
-/* Stage 0 is idle. */
+/* Checks pending requests each tick. Ordinary saves need three safe checks in a row.
+   Forced saves skip the checks. During a cutscene only a cutscene save can proceed. */
 void __fastcall checkpoint_sequence_update(void);
 
 #endif

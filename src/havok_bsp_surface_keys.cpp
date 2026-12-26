@@ -230,12 +230,13 @@ struct s_table_holder
 
 // Returns the collision BSP at a position of s_collision_model_walk. The lowest byte, the node, is not needed for that.
 // @retail 0x1efd80
-void *collision_model_object_resolve_bsp_key(s_table_holder *holder, dword position)
+void *collision_model_object_resolve_bsp_key(s_table_holder *holder, dword bsp_key)
 {
-	s_group *region = &holder->table->groups[position >> k_collision_bsp_key_region_shift];
-	s_sub *permutation = &region->subs[(position >> k_collision_bsp_key_permutation_shift) & k_collision_bsp_key_field_mask];
+	s_group *region = &holder->table->groups[bsp_key >> k_collision_bsp_key_region_shift];
+	s_sub *permutation =
+		&region->subs[(bsp_key >> k_collision_bsp_key_permutation_shift) & k_collision_bsp_key_field_mask];
 
-	return permutation->items[(position >> k_collision_bsp_key_bsp_shift) & k_collision_bsp_key_field_mask].data;
+	return permutation->items[(bsp_key >> k_collision_bsp_key_bsp_shift) & k_collision_bsp_key_field_mask].data;
 }
 
 // Goes to the next BSP of the permutation, or to the first one of the next region whose chosen permutation

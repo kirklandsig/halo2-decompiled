@@ -326,7 +326,8 @@ void havok_component_apply_collision_damage(long component_index)
 		}
 		for (i = 0; i < surface_damage_count; i++)
 		{
-			breakable_surface_try_shatter(surface_damage_entries[i].instance_index, surface_damage_entries[i].material_index, (s_damage_event *)&surface_damage_entries[i],
+			breakable_surface_try_shatter(surface_damage_entries[i].instance_index,
+				surface_damage_entries[i].breakable_index, (s_damage_event *)&surface_damage_entries[i],
 				surface_damage_entries[i].surface_index);
 		}
 		for (i = 0; i < world_collision_count; i++)

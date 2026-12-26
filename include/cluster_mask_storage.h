@@ -5,15 +5,18 @@
 
 #include "layout_checks.h"
 #include "base_definitions.h"
+#include "globals.h"
 
+/* The renderer sets bits as clusters become visible. Effects and particles test them before drawing. */
 struct s_cluster_mask_storage
 {
-    dword bits[16];
+	dword bits[k_game_cluster_mask_words];
 };
 
-extern s_cluster_mask_storage g_cluster_mask_storage;
 CHECK_OFFSET(s_cluster_mask_storage, bits, 0x0);
 
 CHECK_SIZE(s_cluster_mask_storage, 0x40);
+
+extern s_cluster_mask_storage g_cluster_mask_storage;
 
 #endif

@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 
 struct plane3f;
+struct s_collision_model_lookup;
 struct s_biped_ground_collision;
 union point3f;
 union vector3f;
@@ -26,11 +27,14 @@ bool __fastcall collision_trace_single_object(
 	long flags, s_biped_ground_collision *output, long object_index, point3f const *point,
 	vector3f const *vector, long ignore_object_index, long other_ignored_object_index);
 
-/* Tells whether a point, the start of ray, lies in something solid: outside the level or, as the flags
-   ask, behind a fog plane that has a material, inside an instance or inside an object. */
+/* Tests the ray origin. Outside the level always counts as solid. Flags can add fog with a material,
+   instances and objects. Object tests here require explicit object types. */
 bool __stdcall collision_point_is_inside_solid(
 	long flags, s_vehicle_ray const *ray, long ignore_object_index, long other_ignored_object_index);
 
+/* Traces from point through the full displacement vector. Returns the nearest hit, or any hit
+   if requested. A miss writes the endpoint and fraction 1. With no direction bits both crossings
+   count. With no object type bits all types count. Use NONE for either unused exclusion. */
 bool __stdcall collision_trace_line(
 	long flags, point3f const *point, vector3f const *vector, long ignore_object_index,
 	long other_ignored_object_index, s_collision_test_result *collision);
@@ -46,7 +50,8 @@ bool __fastcall collision_trace_single_instance(
 	dword flags, s_collision_test_result *collision, long instance_index, point3f const *point,
 	vector3f const *vector);
 
-/* Moves a point toward another until something is in the way, and stops 0.01 units before that. */
+/* Writes the destination or a point 0.01 world units back from a hit. Returns false and leaves
+   result untouched if the hit lies outside all clusters. */
 bool __fastcall collision_move_point_until_blocked(
 	point3f const *from, point3f const *to, long ignore_object_index, long other_ignored_object_index,
 	point3f *result);
@@ -57,16 +62,18 @@ bool __fastcall collision_trace_instance(
 	long instance_index, dword flags, dword test_flags, point3f const *point, vector3f const *vector,
 	s_collision_test_result *collision);
 
+/* Clears the counts and gathers nearby geometry within extent plus 1/16 world unit.
+   The shapes allow for an upright capsule of the given radius and center separation (height).
+   Returns false if the collection is empty. */
 bool __stdcall collision_gather_shapes_in_sphere(
 	dword flags, point3f const *position, real extent, real height, real radius, long ignore_object_index,
 	long other_ignored_object_index, s_collision_shape_collection *shapes);
 
-/* Fits a sphere by tracing from its center against nearby shapes. */
+/* Averages the midpoints of free segments and fits the radius to the shortest. Returns false
+   and copies the input center and radius if the radius is nonpositive or no prism qualifies. */
 bool __stdcall collision_fit_sphere_in_free_space(
-	long flags, point3f const *point, real radius, long ignore_object_index, long other_ignored_object_index, point3f *out,
-	real *out_radius);
-
-struct s_collision_model_lookup;
+	long flags, point3f const *point, real radius, long ignore_object_index, long other_ignored_object_index,
+	point3f *out, real *out_radius);
 
 /* Tests a sphere against each BSP of an object's collision model, in the frame of the node that the BSP
    hangs on, and adds shapes for the surfaces, edges and vertices it touches to the collection. True if

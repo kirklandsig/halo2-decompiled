@@ -6,11 +6,27 @@
 #define CHARACTER_TAG_ACCESSORS_H
 
 #include "base_definitions.h"
+#include "actor_firing_update.h"
 #include "slot_handler.h"
 #include <stddef.h>
 #include "layout_checks.h"
 
-/* a block of a character tag: its element count and its elements */
+#define k_character_tag_index_mask 0xffff
+
+/* The general settings can mark a character as flying regardless of its current physics mode. */
+enum { k_character_flying_flag = 2 };
+
+enum { k_weapon_crouch_at_rest_flag = 2 };
+
+/* Tables in the character tag. */
+enum
+{
+	k_character_style_block_count = 10,
+	k_character_situation_entry_size = 0x34,
+	k_character_notice_duration_count = 3
+};
+
+/* A character tag block. An empty block lets the actor inherit the settings. */
 struct s_character_block
 {
 	long count;
@@ -18,22 +34,27 @@ struct s_character_block
 };
 CHECK_SIZE(s_character_block, 8);
 
-// The general settings can mark a character as flying regardless of its current physics mode.
-enum { k_character_flying_flag = 2 };
-
-// The path search uses radius for clearance and arrival_radius to stop at the goal.
+/* The path search uses radius for clearance and arrival_radius to stop at the goal. */
 struct s_character_movement_view
 {
 	byte flags;
 	byte unknown01[3];
 	real radius;
 	real arrival_radius;
-	byte unknown0c[0x1a - 0xc];
-	short jump_height_class;
+	real dive_chance;
+	short min_jump_priority;
+	short max_jump_priority;
+	short max_ignore_priority;
+	short max_smash_priority;
+	byte unknown18[2];
+	short jump_height_class; /* 1 through 6 allow jumps up to that class, higher values bypass the mask */
 };
 CHECK_SIZE(s_character_movement_view, 0x1c);
 CHECK_OFFSET(s_character_movement_view, radius, 4);
 CHECK_OFFSET(s_character_movement_view, arrival_radius, 8);
+CHECK_OFFSET(s_character_movement_view, dive_chance, 0xc);
+CHECK_OFFSET(s_character_movement_view, min_jump_priority, 0x10);
+CHECK_OFFSET(s_character_movement_view, max_smash_priority, 0x16);
 CHECK_OFFSET(s_character_movement_view, jump_height_class, 0x1a);
 
 /* The limits for difficulty 3 also enter the average for difficulty 2. Times are in seconds. */
@@ -93,7 +114,7 @@ CHECK_OFFSET(s_character_vitality_settings, minimum_range, 0x64);
 CHECK_OFFSET(s_character_vitality_settings, body_recharge_rate, 0x68);
 CHECK_OFFSET(s_character_vitality_settings, shield_recharge_rate, 0x6c);
 
-// Target scoring uses the distance at which a melee attack can begin.
+/* Target scoring uses the distance at which a melee attack can begin. */
 struct s_character_melee_range
 {
 	byte flags;
@@ -102,6 +123,7 @@ struct s_character_melee_range
 };
 CHECK_OFFSET(s_character_melee_range, attack_start_distance, 4);
 
+/* How long a character waits before each line when a player stares. */
 struct s_player_stare_delays
 {
 	real first_line_seconds;
@@ -109,15 +131,16 @@ struct s_player_stare_delays
 };
 CHECK_SIZE(s_player_stare_delays, 8);
 
-enum { k_weapon_crouch_at_rest_flag = 2 };
-
-// Each entry in the weapons block is keyed by its weapon tag.
+/* The character's ranges, aim and ammunition for one weapon. Distances are in world units. */
 struct s_character_weapon_settings
 {
 	union
 	{
 		byte flags_low;
-		struct { byte requires_stationary_fire : 1; };
+		struct
+		{
+			byte requires_stationary_fire : 1;
+		};
 	};
 	byte unknown01[7];
 	long weapon_tag_index;
@@ -132,24 +155,29 @@ struct s_character_weapon_settings
 	real second_override_minimum_range;
 	real second_override_maximum_range;
 	byte unknown34[4];
-	// At each end of this range the actor subtracts the fraction from the flight time scale.
+	/* At each end of this range the actor subtracts the fraction from the flight time scale. */
 	real aim_minimum_distance;
 	real aim_maximum_distance;
 	real aim_minimum_fraction;
 	real aim_maximum_fraction;
 	byte unknown48[0x58 - 0x48];
 	real death_fire_chance;
-	real death_fire_duration;
-	byte unknown60[0x7a - 0x60];
+	real death_fire_duration; /* seconds */
+	vector3f weapon_aim_offset; /* firing position search ignores a near-zero offset */
+	byte unknown6c[0x78 - 0x6c];
+	short special_mode;
 	short special_type;
-	byte unknown7c[0x84 - 0x7c];
+	real special_chance;
+	real special_delay; /* seconds before random variation */
 	real special_damage_scale;
 	real special_projectile_error;
 	real minimum_ammunition_fraction;
 	real maximum_ammunition_fraction;
 	short minimum_rounds;
 	short maximum_rounds;
-	byte unknown98[0xcc - 0x98];
+	s_combat_ramp difficulty[k_firing_ramp_count]; /* Easy and Normal share the first firing pattern ramp */
+	byte unknownbc[0xc8 - 0xbc];
+	long melee_damage_index; /* NONE keeps the unit's melee damage */
 };
 CHECK_OFFSET(s_character_weapon_settings, flags_low, 0x0);
 CHECK_OFFSET(s_character_weapon_settings, maximum_firing_range, 0xc);
@@ -168,39 +196,46 @@ CHECK_OFFSET(s_character_weapon_settings, aim_minimum_fraction, 0x40);
 CHECK_OFFSET(s_character_weapon_settings, aim_maximum_fraction, 0x44);
 CHECK_OFFSET(s_character_weapon_settings, death_fire_chance, 0x58);
 CHECK_OFFSET(s_character_weapon_settings, death_fire_duration, 0x5c);
+CHECK_OFFSET(s_character_weapon_settings, weapon_aim_offset, 0x60);
+CHECK_OFFSET(s_character_weapon_settings, special_mode, 0x78);
 CHECK_OFFSET(s_character_weapon_settings, special_type, 0x7a);
+CHECK_OFFSET(s_character_weapon_settings, special_chance, 0x7c);
+CHECK_OFFSET(s_character_weapon_settings, special_delay, 0x80);
 CHECK_OFFSET(s_character_weapon_settings, special_damage_scale, 0x84);
 CHECK_OFFSET(s_character_weapon_settings, special_projectile_error, 0x88);
 CHECK_OFFSET(s_character_weapon_settings, minimum_ammunition_fraction, 0x8c);
 CHECK_OFFSET(s_character_weapon_settings, maximum_ammunition_fraction, 0x90);
 CHECK_OFFSET(s_character_weapon_settings, minimum_rounds, 0x94);
 CHECK_OFFSET(s_character_weapon_settings, maximum_rounds, 0x96);
+CHECK_OFFSET(s_character_weapon_settings, difficulty, 0x98);
+CHECK_OFFSET(s_character_weapon_settings, melee_damage_index, 0xc8);
 CHECK_SIZE(s_character_weapon_settings, 0xcc);
 
-/* an element of the weapon_extras block, keyed by the weapon's tag: the firing patterns for that weapon */
+/* The weapon_extras block supplies firing patterns by weapon tag. */
 struct s_character_weapon_extra
 {
 	long unknown00;
 	long weapon_tag_index;
-	byte unknown08[8];
+	s_character_block firing_patterns; /* actor_blend_firing_patterns blends the first two */
 };
 CHECK_SIZE(s_character_weapon_extra, 0x10);
+CHECK_OFFSET(s_character_weapon_extra, firing_patterns, 8);
 
-/* an element of the grenades block, keyed by the type of grenade that a unit has selected */
+/* The grenades block sets the ranges and chances of a throw for each grenade type. */
 struct s_character_grenade_settings
 {
 	byte unknown00[4];
 	short grenade_type;
-	short throw_setting; // NONE rules out a throw at a target, during retreat or at a last sighting.
+	short throw_setting; /* NONE rules out a throw at a target, during retreat or at a last sighting */
 	byte unknown08[0xc - 0x8];
 	real enemy_radius;
 	byte unknown10[0x14 - 0x10];
-	real throw_speed;
+	real throw_speed; /* world units per second */
 	real minimum_distance;
 	real maximum_distance;
 	real friend_radius;
 	real infantry_throw_chance;
-	real throw_cooldown_time;
+	real throw_cooldown_time; /* seconds between throws */
 	real probe_throw_chance;
 	real vehicle_throw_chance;
 	short minimum_count;
@@ -222,13 +257,7 @@ CHECK_OFFSET(s_character_grenade_settings, maximum_count, 0x36);
 CHECK_OFFSET(s_character_grenade_settings, discard_chance, 0x38);
 CHECK_SIZE(s_character_grenade_settings, 0x3c);
 
-/* the number of style_blocks, and the size of an element of situation_entries */
-enum
-{
-	k_character_style_block_count = 10,
-	k_character_situation_entry_size = 0x34
-};
-
+/* The general settings block supplies the actor type and its strength in a fight. */
 struct s_actor_creation_definition
 {
 	dword flags;
@@ -240,7 +269,8 @@ CHECK_SIZE(s_actor_creation_definition, 0xc);
 CHECK_OFFSET(s_actor_creation_definition, type, 4);
 CHECK_OFFSET(s_actor_creation_definition, combat_strength, 8);
 
-/* Sight range falls from the forward range at near_angle to the peripheral range at far_angle. */
+/* One entry in the character's perception block. Sight falls from forward_range at near_angle
+   to peripheral_range at far_angle. Angles are in radians and distances in world units. */
 struct s_sight_range_settings
 {
 	byte flags;
@@ -252,7 +282,7 @@ struct s_sight_range_settings
 	real peripheral_range;
 	real hearing_range;
 	byte unknown1c[8];
-	real notice_durations[3];
+	real notice_durations[k_character_notice_duration_count]; /* seconds, nonpositive means immediate */
 	real surprise_distance;
 };
 CHECK_SIZE(s_sight_range_settings, k_character_situation_entry_size);
@@ -261,10 +291,11 @@ CHECK_OFFSET(s_sight_range_settings, hearing_range, 0x18);
 CHECK_OFFSET(s_sight_range_settings, notice_durations, 0x24);
 CHECK_OFFSET(s_sight_range_settings, surprise_distance, 0x30);
 
+/* The actor's character_index selects this tag. Each block can come from a different parent. */
 struct s_character_definition
 {
 	byte unknown00[8];
-	long parent_index;                       /* the character it inherits from, or -1 */
+	long parent_index;                       /* the character it inherits from, or NONE */
 	byte unknown0c[0x10 - 0xc];
 	long unit_definition_index;
 	byte unknown14[0x18 - 0x14];
@@ -298,37 +329,7 @@ CHECK_OFFSET(s_character_definition, style_blocks, 0x64);
 CHECK_OFFSET(s_character_definition, weapons, 0xcc);
 CHECK_SIZE(s_character_definition, 0xec);
 
-inline s_character_definition *character_definition_get(long character_index)
-{
-	return (s_character_definition *)g_tag_instances[character_index & 0xffff].bytes;
-}
-
-struct s_actor_looking_properties;
-
-/* The character's general settings; the first byte holds flags. Like the next six, it gives 0 if neither
-   the character nor any that it inherits from has the block. */
-long __fastcall character_general_settings_get(long character_index);
-
-long __fastcall character_get_difficulty_values(long character_index);
-long __fastcall character_vitality_settings_get(long character_index);
-long __fastcall character_movement_settings_get(long character_index);
-long __fastcall character_get_player_stare_delays(long character_index);
-long __fastcall character_vehicle_settings_get(long character_index);
-long __fastcall character_taunt_settings_get(long character_index);
-
-/* These ten lookups search the character and its parents for the first nonempty block, or return NULL. */
-void *__fastcall actor_get_character_swarm_settings(long actor_index);
-
-/* the settings for crouching (block 2) */
-void *__fastcall actor_get_character_crouch_settings(long actor_index);
-
-/* the settings for evasion (block 4) */
-void *__fastcall actor_get_character_evasion_settings(long actor_index);
-
-/* the settings for taking cover (block 5) */
-void *__fastcall actor_get_character_cover_settings(long actor_index);
-
-// The search draws its duration in seconds. Inspection uses the same block to score distances.
+/* The search draws its duration in seconds. Inspection uses the same block to score distances. */
 struct s_character_tracking_settings
 {
 	union
@@ -344,14 +345,8 @@ struct s_character_tracking_settings
 CHECK_SIZE(s_character_tracking_settings, 0x14);
 CHECK_OFFSET(s_character_tracking_settings, minimum_inspection_distance, 0xc);
 
-/* the settings for tracking a target (block 7) */
-void *__fastcall actor_get_character_tracking_settings(long actor_index);
-
-/* the settings for searching (block 8) */
-void *__fastcall actor_get_character_search_settings(long actor_index);
-
-// Retreat triggers use the threat thresholds and loss chances. On foot the actor
-// can weave as it withdraws and switch weapons for the retreat animation.
+/* Retreat triggers use the threat thresholds and loss chances. On foot the actor
+   can weave as it withdraws and switch weapons for the retreat animation. */
 struct s_character_retreat_settings
 {
 	byte unknown00[4];
@@ -359,35 +354,65 @@ struct s_character_retreat_settings
 	real strength_gap_threshold;
 	real threat_threshold;
 	real proximity_threshold;
-	byte unknown14[0x2c - 0x14]; // Rally settings in actor_behavior_rally.cpp.
+	/* The rally behavior draws the delay and wait in seconds. */
+	real minimum_delay_time;
+	real maximum_delay_time;
+	real minimum_wait_time;
+	real maximum_wait_time;
+	real rally_distance; /* world units */
+	real attention_threshold;
 	real leader_loss_chance;
 	real peer_loss_chance;
 	real repeated_loss_chance;
-	real weave_angle;
+	real weave_angle; /* radians */
 	real weave_period_seconds;
 	real grenade_throw_chance;
 	byte unknown44[4];
 	long weapon_tag_index;
 };
 CHECK_SIZE(s_character_retreat_settings, 0x4c);
+CHECK_OFFSET(s_character_retreat_settings, minimum_delay_time, 0x14);
+CHECK_OFFSET(s_character_retreat_settings, rally_distance, 0x24);
+CHECK_OFFSET(s_character_retreat_settings, attention_threshold, 0x28);
 CHECK_OFFSET(s_character_retreat_settings, leader_loss_chance, 0x2c);
 CHECK_OFFSET(s_character_retreat_settings, weave_angle, 0x38);
 CHECK_OFFSET(s_character_retreat_settings, weave_period_seconds, 0x3c);
 CHECK_OFFSET(s_character_retreat_settings, grenade_throw_chance, 0x40);
 CHECK_OFFSET(s_character_retreat_settings, weapon_tag_index, 0x48);
 
-/* the settings for retreat (block 6) */
+struct s_actor_looking_properties;
+
+/* Direct lookup of a valid character tag. Only the low word selects the tag slot. */
+inline s_character_definition *character_definition_get(long character_index)
+{
+	return (s_character_definition *)g_tag_instances[character_index & k_character_tag_index_mask].bytes;
+}
+
+/* These seven lookups return the address of the first nonempty block as a long, or zero
+   for NONE or a missing block. Each search starts with the character and continues up its parents. */
+long __fastcall character_general_settings_get(long character_index);
+long __fastcall character_get_difficulty_values(long character_index);
+long __fastcall character_vitality_settings_get(long character_index);
+long __fastcall character_movement_settings_get(long character_index);
+long __fastcall character_get_player_stare_delays(long character_index);
+long __fastcall character_vehicle_settings_get(long character_index);
+long __fastcall character_taunt_settings_get(long character_index);
+
+/* These ten lookups use the first nonempty style block in the inheritance chain, or return NULL.
+   A style choice counts from one. Zero selects the style's zero-based default. A missing style
+   or an index past the block selects its first entry. */
+void *__fastcall actor_get_character_swarm_settings(long actor_index);
+void *__fastcall actor_get_character_crouch_settings(long actor_index);
+void *__fastcall actor_get_character_evasion_settings(long actor_index);
+void *__fastcall actor_get_character_cover_settings(long actor_index);
+void *__fastcall actor_get_character_tracking_settings(long actor_index);
+void *__fastcall actor_get_character_search_settings(long actor_index);
 void *__fastcall actor_get_character_retreat_settings(long actor_index);
-
-/* the settings for melee attacks (block 3) */
 void *__fastcall actor_get_character_melee_settings(long actor_index);
-
-/* the range of seconds that the wait behavior lasts (block 1) */
 void *__fastcall actor_get_character_wait_range(long actor_index);
-
-/* the settings for idle animations (block 9) */
 void *__fastcall actor_get_idle_animation_settings(long actor_index);
 
+/* Looks up the weapon in weapon_extras independently of weapons. Returns the entry or NULL. */
 void *__fastcall actor_get_character_firing_pattern_settings(long actor_index, long weapon_tag_index);
 
 /* Returns settings for the active weapon or NULL. For a gunner, actor_find_active_weapon checks the weapon
@@ -397,12 +422,18 @@ void *__fastcall actor_get_current_weapon_settings(long actor_index);
 /* Looks up the weapon tag in the actor's character and its parents. Returns the matching settings or null. */
 void *__fastcall actor_get_character_weapon_settings(long actor_index, long weapon_tag_index);
 
+/* Returns the selected grenade's settings or NULL without a unit, selection or matching entry. */
 void *__fastcall actor_get_current_grenade_settings(long actor_index);
+
+/* Returns the first match by grenade type in the character or its parents, or NULL. */
 void *__fastcall character_grenade_settings_get(long character_index, short grenade_type);
+
+/* Returns the first nonempty looking block in the inheritance chain, or NULL. */
 s_actor_looking_properties *__fastcall character_looking_settings_get(long character_index);
 
-/* The perception settings of the actor's character for its situation: the second entry in a vehicle, the
-   third at alert state 4 or more, the fourth at alert state 1 or less, else the first. */
+/* In the first nonempty perception block, try the vehicle entry (second), then high alert
+   (third, state 4 or higher) or low alert (fourth, state 1 or lower). Fall back to the first
+   entry in that block. Returns NULL only if the whole chain lacks settings. */
 void *__fastcall actor_get_character_perception_settings(long actor_index);
 
 #endif

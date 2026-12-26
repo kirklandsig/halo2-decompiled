@@ -930,7 +930,7 @@ static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_b
 		matrix.position.x = transform.m_translation(0);
 		matrix.position.y = transform.m_translation(1);
 		matrix.position.z = transform.m_translation(2);
-		if (!havok_shape_has_contact(&matrix, &sphere, movement->component_index, movement->value))
+		if (!havok_shape_has_contact(&matrix, &sphere, movement->component_index, movement->collision_layer))
 			last_clear_index = index;
 	}
 	return last_clear_index;
@@ -1042,7 +1042,8 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
 		vector2d_from_points2d((point2f const *)&((s_biped_movement_input const *)input)->ground_velocity, &desired, (point2f *)&delta);
 		real length = magnitude2d(&delta);
 		real acceleration = (((s_biped_movement_input const *)input)->low_flags & k_movement_airborne) ?
-			((s_biped_movement_input const *)input)->direct_acceleration : ((s_biped_movement_input const *)input)->speed;
+			((s_biped_movement_input const *)input)->direct_acceleration :
+			((s_biped_movement_input const *)input)->acceleration;
 		real maximum = component_time_step() * acceleration;
 		if (length > maximum)
 			planar_scale(&delta, maximum / length, &delta);

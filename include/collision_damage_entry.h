@@ -3,31 +3,51 @@
 
 #ifndef COLLISION_DAMAGE_ENTRY_H
 #define COLLISION_DAMAGE_ENTRY_H
+
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "layout_checks.h"
 
-/* The damage event is followed by the instance, breakable number and collision surface.
+/* Physics saves a damage event (s_damage_event in damage.cpp) and the surface to shatter.
    An uninstanced level surface uses NONE for the instance. */
 struct s_collision_damage_entry
 {
 	long definition_index;
 	dword flags;
-	byte unknown08[0x1c - 8];
+	byte owner[0x14 - 0x8]; /* s_damage_owner holds the player, object and team credited with the hit */
+	long owner_object_index;
+	long ignored_object_index; /* NONE to exclude no object */
 	long leaf_index;
-	long cluster_and_bsp;
-	point3f position;
+	long cluster_and_bsp; /* cluster in the low word and BSP in the high word */
+	point3f position; /* both positions start at the contact point */
 	point3f origin;
-	vector3f direction;
-	byte unknown48[0x7c - 0x48];
-	short material;
-	byte unknown7e[0x84 - 0x7e];
-	byte kind;
+	vector3f direction; /* contact normal */
+	vector3f node_direction;
+	real scale; /* fraction of the rolled damage */
+	real feedback_scale; /* scales screen effects */
+	real damage_multiplier;
+	real distance;
+	real distance_scale;
+	bool in_shield_bypass_radius;
+	byte unknown69[3];
+	vector3f cone_direction;
+	real remaining_vitality; /* fraction of shield or body left */
+	short material; /* contact material, initially NONE */
+	short shot_identifier; /* NONE when initialized */
+	void const *material_response;
+	byte kind; /* _damage_collision */
 	byte unknown85[3];
 	long instance_index;
-	long material_index;  /* The shatter test takes the surface's breakable_index here. */
+	long breakable_index; /* index within the breakable surfaces */
 	long surface_index;
 };
+CHECK_OFFSET(s_collision_damage_entry, owner, 8);
+CHECK_OFFSET(s_collision_damage_entry, node_direction, 0x48);
+CHECK_OFFSET(s_collision_damage_entry, material, 0x7c);
+CHECK_OFFSET(s_collision_damage_entry, material_response, 0x80);
+CHECK_OFFSET(s_collision_damage_entry, breakable_index, 0x8c);
 
-/* sets the material of a new entry to NONE and returns the entry */
+/* Sets only the contact material to NONE and returns the entry. */
 void *__fastcall collision_damage_entry_initialize(void *entry);
+
 #endif

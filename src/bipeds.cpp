@@ -4536,9 +4536,9 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *anima
 		biped->up = move.up;
 		character_physics_update_orientation(&biped->physics_mode, &biped->forward, &biped->up, movement_input);
 
-		// move.value carries permission to interrupt the current animation.
+		// move.may_interrupt carries permission to interrupt the current animation.
 		biped_choose_movement_animation(biped_object_index, &animation_request[0], &animation_request[1],
-			move.direction, move.value, (byte *)&animation_request[2]);
+			move.direction, move.may_interrupt, (byte *)&animation_request[2]);
 		long const mode = biped->physics_mode;
 
 		// Animation-driven movement can supply the new position directly.

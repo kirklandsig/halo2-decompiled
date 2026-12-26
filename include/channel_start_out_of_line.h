@@ -1,17 +1,19 @@
-/* Starts an animation channel through s_animation_state::channel_start as a call, for the places where the
-   original calls that function instead of expanding it. animation_state.cpp explains its parameters. */
+/* Starting an animation channel from a clip and its source in the animation graph. */
 
 #ifndef CHANNEL_START_OUT_OF_LINE_H
 #define CHANNEL_START_OUT_OF_LINE_H
 
 #include "animation_state.h"
 
+/* The depth limit keeps channel_start as a call where the original calls it. */
 #pragma inline_depth(0)
+/* Returns false without a graph or if the channel rejects the clip. The two indices are NONE
+   for a clip selected by name. The flags control variant selection, frame and playback rate. */
 static __forceinline bool channel_start_out_of_line(s_animation_state *state, c_animation_channel *channel,
-	c_animation_in_graph animation_id, long unknown08, char unknown0c, char unknown0d, char unknown0e,
+	c_animation_in_graph animation_id, long set_id, char item_index, char animation_index, char source_kind,
 	dword channel_flags)
 {
-	return state->channel_start(channel, animation_id, unknown08, unknown0c, unknown0d, unknown0e, channel_flags);
+	return state->channel_start(channel, animation_id, set_id, item_index, animation_index, source_kind, channel_flags);
 }
 #pragma inline_depth(255)
 

@@ -1325,12 +1325,13 @@ hkBool c_contact_rule_filter::accepts(void const *query, s_contact_body_view con
  return ((c_contact_rule_fallback *)((byte *)this - 0xc))->accepts(root->filter_key, key_b);
 }
 
-hkBool c_havok_bsp_collision_filter::havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *query, s_havok_filtered_shape_chain const *a,
- long b, c_havok_filtered_collection const *container, long key)
+hkBool c_havok_bsp_collision_filter::havok_mask_filter_test_child(
+	s_havok_shape_kind_flags const *const *query, s_havok_filtered_shape_chain const *first_body,
+	long second_body_address, c_havok_filtered_collection const *container, long key)
 {
  pair_collection_filter *collection = this;
  return ((c_contact_rule_filter *)collection)->c_contact_rule_filter::accepts(query,
-  (s_contact_body_view const *)a, (s_contact_body_view const *)b,
+  (s_contact_body_view const *)first_body, (s_contact_body_view const *)second_body_address,
   (c_contact_shape_container *)container, key);
 }
 

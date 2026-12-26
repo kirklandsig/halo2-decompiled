@@ -227,7 +227,7 @@ struct s_physics_movement_settings
 // The limited setting scales only positive forward input by limited_speed.
 // @retail 0x1e6120
 void character_physics_set_walking_input(s_biped_movement_input *movement_input, void *physics,
-	bool scripted_animation, bool limited, bool has_external_force, real rate, real crouch)
+	bool scripted_animation, bool limited, bool has_external_force, real stun_fraction, real crouch)
 {
 	s_biped_movement_input *state = movement_input;
 	bool is_limited = limited;
@@ -235,7 +235,7 @@ void character_physics_set_walking_input(s_biped_movement_input *movement_input,
 	state->support_component_index = walker_state->index;
 	state->matrix = walker_state->matrix;
 	state->support_normal = walker_state->vector;
-	state->rate = rate;
+	state->stun_fraction = stun_fraction;
 	state->has_external_force = has_external_force;
 	state->direction = state->forward;
 	state->enabled = true;
@@ -260,7 +260,7 @@ void character_physics_set_walking_input(s_biped_movement_input *movement_input,
 			state->velocity.i = settings->backward * remaining + settings->crouched_backward * blend;
 		state->velocity.j = settings->sideways * remaining + settings->crouched_sideways * blend;
 		state->velocity.k = 0.0f;
-		state->speed = settings->speed * remaining + settings->crouched_speed * blend;
+		state->acceleration = settings->speed * remaining + settings->crouched_speed * blend;
 		state->airborne_acceleration = settings->airborne_acceleration;
 		if (is_limited)
 		{
@@ -272,7 +272,7 @@ void character_physics_set_walking_input(s_biped_movement_input *movement_input,
 		state->direction = state->facing_goal;
 	}
 	else if (!(state->flags & k_movement_input_slipping_flag) && !(state->flags & k_movement_input_airborne_flag))
-		state->speed = k_unlimited_walking_acceleration;
+		state->acceleration = k_unlimited_walking_acceleration;
 }
 
 /* the start of the move that the character physics computes */
@@ -493,10 +493,10 @@ void character_physics_set_flight_input(s_biped_movement_input *movement_input, 
 	limits.i = (definition->flying_physics.max_velocity * state->scale) * factor;
 	limits.j = (definition->flying_physics.max_sidestep_velocity * state->scale) * factor;
 	limits.k = (definition->flying_physics.max_sidestep_velocity * state->scale) * factor;
-	state->speed = ((1.0f - input_fraction) * definition->flying_physics.acceleration +
+	state->acceleration = ((1.0f - input_fraction) * definition->flying_physics.acceleration +
 		definition->flying_physics.deceleration * input_fraction) * state->scale * factor;
 	/* The separate factors and the read back from speed match the original's code. */
-	state->direct_acceleration = state->speed;
+	state->direct_acceleration = state->acceleration;
 	state->velocity.i = state->control.i * limits.i;
 	state->velocity.j = state->control.j * limits.j;
 	state->velocity.k = state->control.k * limits.k;
@@ -567,7 +567,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *state, 
 	state->component_index = component_index;
 	state->support_object_index = ((s_character_physics_state_header *)physics)->support_object_index;
 	state->carrier_object_index = ((s_character_physics_state_header *)physics)->carrier_object_index;
-	state->value = collision_layer;
+	state->collision_layer = collision_layer;
 	state->flags = 0;
 	state->animation = animation;
 	state->scale = speed_scale;
@@ -594,7 +594,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *state, 
 	memcpy(&state->ground_velocity, ground_velocity, sizeof(vector3f));
 	state->requested_shape = (c_z_shape_view *)requested_shape;
 	memcpy(&state->velocity, g_real_math_zero_vector3d, sizeof(vector3f));
-	state->speed = k_default_movement_acceleration;
+	state->acceleration = k_default_movement_acceleration;
 	state->direct_acceleration = 0.0f;
 	state->enabled = false;
 	if (animation->graph_tag_index != NONE && animation->channels[0].graph_tag_index != NONE &&

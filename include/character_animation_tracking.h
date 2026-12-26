@@ -1,5 +1,5 @@
-/* Moves a character along with its animation instead of by its controls (the physics modes 4 and 5): the
-   velocity that keeps the body where the animation has it, and the checks on how far it strays. */
+/* When an animation moves a character, physics tracks its position and corrects the velocity each tick.
+   Actors also use the weapon or head position to aim. */
 
 #ifndef CHARACTER_ANIMATION_TRACKING_H
 #define CHARACTER_ANIMATION_TRACKING_H
@@ -12,18 +12,20 @@ struct s_tracking_target;
 struct s_tracking_output;
 struct s_tracking_state;
 
+/* Starts at the current world position with no previous clip, velocity or pending correction. */
 void __fastcall character_physics_begin_animation_tracking(
 	s_tracked_point *tracked, point3f const *point, bool is_vertical);
 
-/* An unparented object takes its body's position when tracking ends. */
+/* Moves an unparented object to its body. Reduces speed along the animation when both the clip
+   and the body exceed one world unit per second in that direction. */
 void __fastcall character_physics_end_animation_tracking(long object_index, s_tracked_point *tracked);
 
-/* Chooses the direction of the movement animation from the vertical control when the movement is vertical:
-   1 idle, 0xa up, 0xb down. */
+/* Selects up, down or idle by the sign of vertical control. Leaves other movement modes alone. */
 void __fastcall character_physics_choose_vertical_direction(
 	s_tracking_result *result, s_tracking_source const *source, s_tracking_target const *target);
 
-/* Aims the body at the animation's predicted position one tick ahead. */
+/* Writes the velocity toward the next tick's predicted position. Limits the correction while the
+   same clip continues and remembers its velocity for the end of tracking. */
 void __fastcall character_physics_track_animation_motion(
 	s_tracked_point *tracked, s_tracking_output *output, s_tracking_state const *state);
 

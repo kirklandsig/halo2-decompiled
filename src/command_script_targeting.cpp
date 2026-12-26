@@ -311,14 +311,14 @@ long g_command_script_animation_mode_table[k_command_script_animation_mode_count
 
 // Selects one of seven animation modes by index or clears the override for an invalid index.
 // @retail 0x2775d0
-void command_script_set_animation_mode(short index)
+void command_script_set_animation_mode(short mode_index)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		if (index >= 0 && index < k_command_script_animation_mode_count)
-			script->animation_mode_name = g_command_script_animation_mode_table[index];
+		if (mode_index >= 0 && mode_index < k_command_script_animation_mode_count)
+			script->animation_mode_name = g_command_script_animation_mode_table[mode_index];
 		else
 			script->animation_mode_name = NONE;
 	}

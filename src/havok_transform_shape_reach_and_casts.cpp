@@ -87,8 +87,8 @@ public:
 
 // With no placement supplied, the child starts with the identity transform.
 // @retail 0x2de890
-c_child_transform::c_child_transform(c_havok_reference_counted *child_)
-	: child(child_)
+c_child_transform::c_child_transform(c_havok_reference_counted *child_shape)
+	: child(child_shape)
 {
 	transform.load_unit_columns();
 	child->reference_count++;

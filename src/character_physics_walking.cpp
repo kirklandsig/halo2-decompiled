@@ -568,14 +568,14 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b)
 	return (a.k * b.k + a.j * b.j) + a.i * b.i;
 }
 
-PRIVATE __forceinline void vector3f_cross_product(vector3f const *a, vector3f const *b, vector3f *out)
+PRIVATE __forceinline void vector3f_cross_product(vector3f const *first, vector3f const *second, vector3f *product)
 {
-	real cross_i = a->j * b->k - a->k * b->j;
-	real cross_j = a->k * b->i - a->i * b->k;
-	real cross_k = a->i * b->j - a->j * b->i;
-	out->i = cross_i;
-	out->j = cross_j;
-	out->k = cross_k;
+	real cross_i = first->j * second->k - first->k * second->j;
+	real cross_j = first->k * second->i - first->i * second->k;
+	real cross_k = first->i * second->j - first->j * second->i;
+	product->i = cross_i;
+	product->j = cross_j;
+	product->k = cross_k;
 }
 
 // Computes next tick's velocity relative to the support. The single-use locals and order of flag

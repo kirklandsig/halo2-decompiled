@@ -1,12 +1,20 @@
-/* Tests points and lines against a collection of collision shapes: spheres, cylinders and prisms. */
+/* Testing points and segments against spheres, cylinders and prisms. Particle emitters also use
+   this file to place new particles as their source moves. */
 
 #ifndef COLLISION_SHAPE_TESTS_H
 #define COLLISION_SHAPE_TESTS_H
 
 #include "base_definitions.h"
-
 #include "real_math_types.h"
 #include "layout_checks.h"
+
+enum
+{
+	k_prism_vertex_limit = 8,
+	k_prism_projection_side_count = 2,
+	k_collision_shape_array_count = 3,
+	k_maximum_collision_shapes = 256
+};
 
 /* What a shape comes from, copied into the result of a test: the object, the packed key of the BSP in its
    collision model, the surface, the surface's flags, its breakable surface number and its material. */
@@ -30,18 +38,12 @@ struct s_cylinder_shape
 	real radius;
 };
 
+/* A sphere in the collection can also cap a cylinder to form a capsule. */
 struct s_sphere_shape
 {
 	s_shape_header header;
 	point3f center;
 	real radius;
-};
-
-enum
-{
-	k_prism_vertex_limit = 8,
-	k_prism_projection_side_count = 2,
-	k_maximum_collision_shapes = 256
 };
 
 /* A slab that rises by thickness from a plane, with a convex polygon on that plane as its outline. The
@@ -58,23 +60,31 @@ struct s_prism_shape
 	long point_count;
 	point2f points[k_prism_vertex_limit];
 };
+
 /* The builders use named counts and the tests index the same counts by shape type. */
 struct s_collision_shape_collection
 {
 	union
 	{
-		short counts[3];
-		struct { short sphere_count, cylinder_count, prism_count; };
+		short counts[k_collision_shape_array_count];
+		struct
+		{
+			short sphere_count;
+			short cylinder_count;
+			short prism_count;
+		};
 	};
 	byte unknown06[2];
 	s_sphere_shape spheres[k_maximum_collision_shapes];
 	s_cylinder_shape cylinders[k_maximum_collision_shapes];
 	s_prism_shape prisms[k_maximum_collision_shapes];
 };
+
+/* The segment test copies the nearest qualifying shape and its contact plane here. */
 struct s_ray_shape_result
 {
 	s_shape_header header;
-	real time;
+	real time; /* fraction of the displacement */
 	point3f position;
 	plane3f plane;
 };
@@ -84,27 +94,28 @@ CHECK_SIZE(s_sphere_shape, 0x20);
 CHECK_SIZE(s_cylinder_shape, 0x2c);
 CHECK_SIZE(s_prism_shape, 0x6c);
 CHECK_SIZE(s_collision_shape_collection, 0xb808);
-union point3f;
+
 struct s_shape_result;
-union vector3f;
 struct s_particle_emitter_definition;
 struct s_particle_emitter_datum;
 struct s_particle_system_datum;
 struct s_effect_particle_system_definition;
-struct transform4x3f;
 
 /* Finds the shape in which a point lies deepest. Returns false and leaves the result alone if the point is
    outside all of them. In the types, 0 is a sphere, 1 a cylinder and 2 a prism. */
 bool __fastcall collision_find_deepest_penetration(
 	s_collision_shape_collection const *shapes, point3f const *point, s_shape_result *result);
 
+/* Returns the nearest hit whose normal opposes direction with a dot product below -0.0001.
+   A miss writes time 1 and the endpoint, leaving the header and plane untouched. */
 bool __fastcall collision_trace_shapes(
-	s_collision_shape_collection const *shapes, point3f const *start, vector3f const *direction, s_ray_shape_result *result);
+	s_collision_shape_collection const *shapes, point3f const *start, vector3f const *direction,
+	s_ray_shape_result *result);
 
 /* Returns the emitter's offset, in the space of its source. */
 vector3f *__fastcall particle_emitter_local_translation(s_particle_emitter_definition *definition);
 
-/* Returns the two angles that turn the emitter from its source: yaw, then pitch. */
+/* Returns the two angles that turn the emitter from its source: yaw, then pitch, in radians. */
 real *__fastcall particle_emitter_get_angles(s_particle_emitter_definition *definition);
 
 /* Tells whether the definition allows new particles to be spread along the way that the emitter moved. */

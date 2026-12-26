@@ -82,7 +82,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	move->velocity = *zero;
 	vector3f &velocity = move->velocity;
 	move->direction = _movement_direction_none;
-	move->value = false;
+	move->may_interrupt = false;
 	move->placement_valid = false;
 	move->placement_vector = *(vector3f *)g_real_math_origin3d;
 	move->ground_velocity = *zero;
@@ -151,7 +151,8 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 			transform4x3f matrix;
 			component->rigid_body_matrix_get(k_character_root_rigid_body_index, &matrix);
 			matrix.position.z += margin * 0.5f;
-			if (!havok_shape_has_contact(&matrix, &capsule, movement_input->component_index, movement_input->value))
+			if (!havok_shape_has_contact(
+				&matrix, &capsule, movement_input->component_index, movement_input->collision_layer))
 				move->flags |= k_move_can_stand;
 			else
 				move->flags &= ~k_move_can_stand;

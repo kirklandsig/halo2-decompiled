@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 
+/* Clamps the cosine to [-1, 1] and returns the angle in radians from zero to pi. */
 real __fastcall arccosine_clamped(real cosine);
 
 #endif

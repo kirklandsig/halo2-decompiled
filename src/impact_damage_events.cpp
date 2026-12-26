@@ -114,7 +114,7 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 		entry->cluster_and_bsp = object->cluster_and_bsp;
 		entry->flags |= k_damage_collision;
 		entry->instance_index = location.instance;
-		entry->material_index = location.breakable_index;
+		entry->breakable_index = location.breakable_index;
 		entry->surface_index = location.surface;
 		result = true;
 	}

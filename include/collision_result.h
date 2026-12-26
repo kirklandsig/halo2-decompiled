@@ -1,3 +1,5 @@
+/* Where a collision trace started and ended, what it struck and which surface it found. */
+
 #ifndef COLLISION_RESULT_H
 #define COLLISION_RESULT_H
 
@@ -6,7 +8,9 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* where a point is: the leaf, the cluster and the structure */
+enum { k_bsp_surface_flag_bytes = 2 };
+
+/* The trace records level locations by leaf, cluster and structure BSP. Missing indices are NONE. */
 struct s_collision_location
 {
 	long leaf_index;
@@ -14,31 +18,34 @@ struct s_collision_location
 	short bsp_index;
 };
 
-/* The result of a query. type is what was hit (e_collision_hit). t is the fraction of the line. fog_plane_index is the
-   fog plane that was hit, and geometry_instance_index the instance; the indices of what was not hit are NONE. For an object,
-   hit_region_index holds the region and the node as shorts and then the packed key of the BSP.
-   bsp_surface_reference holds the leaf, the surface and the plane index, bsp_surface_flags the surface's
-   flags and its breakable surface number, and bsp_material_index its material. */
+/* A line query fills this record. Only a hit supplies a plane and material. A closer hit in
+   a cluster can shorten the segment without changing the last level leaf recorded. */
 struct s_collision_test_result
 {
-	long type;
-	real t;
+	long type; /* e_collision_hit */
+	real t; /* fraction along the segment, 1 on a miss */
 	point3f point;
 	s_collision_location start_location;
 	s_collision_location end_location;
 	short material_type;
 	byte unknown26[2];
 	plane3f plane;
+	/* Only the index matching the hit type is set. The others are NONE. */
 	long fog_plane_index;
 	long geometry_instance_index;
 	long struck_object_index;
 	union
 	{
 		byte hit_region_index[0x4c - 0x44];
-		struct { short region_index, node_index; dword bsp_key; };
+		struct
+		{
+			short region_index;
+			short node_index;
+			dword bsp_key; /* packed key from s_collision_model_walk for an object hit */
+		};
 	};
-	long bsp_surface_reference[3];
-	byte bsp_surface_flags[2];
+	long bsp_surface_reference[k_bsp_link_count]; /* leaf, surface and oriented plane */
+	byte bsp_surface_flags[k_bsp_surface_flag_bytes]; /* surface flags followed by the breakable index */
 	short bsp_material_index;
 };
 
