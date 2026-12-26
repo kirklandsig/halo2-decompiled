@@ -50,7 +50,7 @@ void matrix4x3_invert(
 		z = 0.f - in->position.z;
 		if (in->scale != 1.f)
 		{
-			// Keep the reciprocal at single precision for all three components.
+			// All three coordinates use the same single-precision reciprocal to match the original's code.
 			real const &inverse = 1.f / in->scale;
 			out->scale = inverse;
 			x = (real)(x * inverse);
@@ -642,7 +642,7 @@ vector3f *matrix4x3_unapply_vector(
 inline bool vector3f_is_unit_length(vector3f const *vector);
 __declspec(noinline) bool real_is_nearly_equal(real first, real second);
 
-// Keep the intermediate products and summation order for each pair of axes.
+// The dot products use temporary variables and sum in x, z, y or x, y, z order to match the original's code.
 static __forceinline real basis_dot_xzy_vertical(vector3f const *first, vector3f const *second)
 {
 	real result = first->i * second->i;

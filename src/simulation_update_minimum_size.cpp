@@ -64,9 +64,9 @@ long game_engine_globals_minimum_update_bits(c_game_engine_entity_definition con
 	return result;
 }
 
-// Gets the size in bits of the smallest part of an object that waits to be sent, or 0 for none. Each size
-// includes ten presence bits for body depletion, position, orientation, scale, linear and angular velocity,
-// body and shield vitality, model regions and constraints, in that order.
+// Return the smallest fixed estimate among pending common fields, or zero for none.
+// Each estimate includes ten presence bits. The actual encoding can vary. For example,
+// the constraint estimate allows two 16-bit masks, but each mask uses one bit per joint.
 // @retail 0xa6900
 void s_object_update_flags::object_minimum_update_bits(long *result_pointer, c_object_type_definition const *definition) const
 {

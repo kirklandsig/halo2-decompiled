@@ -801,7 +801,7 @@ void __stdcall biped_build_contact_input(long biped_object_index, s_biped_physic
 		facing = BIPED_GET(biped_object_index)->aiming_direction;
 	}
 
-	// Keep the platform from this tick or the last. The physics state supplies
+	// The contact input uses the platform from this tick or the last. The physics state supplies
 	// its own support history separately.
 	character_physics_initialize_contact_input(input, (s_character_physics_state_header *)&biped->physics_mode,
 		(long)&definition->biped.physics, biped->havok_component_index,
@@ -1162,7 +1162,7 @@ bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 		}
 		biped_camera_update_offset(biped_object_index);
 
-		// Keep a resting body awake only until the last animation finishes.
+		// A resting body stays awake only until its last animation finishes.
 		if (TEST_FIELD_BIT(((s_biped_vitality_flags *)&biped->vitality_flags)->body_depleted) &&
 			(((s_object_common_datum *)biped)->motion_state_flags & k_biped_at_rest))
 		{
@@ -2229,7 +2229,7 @@ bool __stdcall biped_probe_ground(point3f const *point, vector3f const *directio
 		hit = collision_trace_line(k_collision_pathfinding_mask, &start, &vector, NONE, NONE, (s_collision_test_result *)&collision);
 	}
 
-	// Leave all requested outputs untouched on a miss.
+	// A missed ground probe leaves all requested outputs untouched.
 	if (hit)
 	{
 		if (surface_index)
@@ -2516,7 +2516,7 @@ void biped_ragdoll_scale_joints(long biped_object_index)
 			scales[3] = 1.666f;
 			scale = (1.0f - biped_ragdoll_get_settle_fraction(&biped->fallen)) *
 				scales[biped_object_index & ((long)NUMBEROF(scales) - 1)] + 1.0f;
-			// Keep the byte address here. A direct member read changes the loop.
+			// The joint loop reads the constraint count by byte offset to match the original's code.
 			for (i = 0; i < *(long *)((byte *)component + (long)offsetof(s_havok_component, constraints.size)); i++)
 			{
 				havok_component_scale_joint_limits(component, i, scale);
@@ -4118,7 +4118,7 @@ void __stdcall biped_advance_touchdown_recovery(long biped_object_index, long *a
 	s_biped *biped = BIPED_GET(biped_object_index);
 	char ticks = (char)++biped->landing_ticks;
 	char duration = (char)biped->landing_duration_ticks;
-	// Keep the touchdown effect when a one-tick recovery clears before the check.
+	// Saving the one-tick case lets the touchdown effect play even after biped_clear_landing resets the counter.
 	bool one_tick_recovery = (ticks < duration ? duration : (ticks > 1 ? 1 : ticks)) == ticks;
 
 	if (ticks >= duration)
@@ -4606,7 +4606,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *anima
 			}
 		}
 
-		// Keep lunge physics through the damage frame of the melee attack.
+		// Lunge physics stays active through the damage frame of the melee attack.
 		if (move.flags & k_move_end_mode)
 		{
 			switch (biped->physics_mode)

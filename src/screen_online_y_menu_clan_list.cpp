@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /Gr
-/* The online Y menu displays clan members and provides a row for entering a gamertag. Its tab bar moves
-   focus among visible tabs. */
+/* The online Y menu lists clan members and players who sent clan invitations. The empty row lets
+   the user invite a player or start a clan. The tab bar moves focus among visible tabs. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -49,7 +49,7 @@ void c_y_menu_clan_list::initialize()
 	((c_widget *)this)->c_widget::initialize();
 }
 
-/* Reassign rows when the number of clan members changes. */
+/* Reassign rows when the pool count changes. It includes invitation senders and the empty row. */
 // @retail 0x2b3f90
 void c_y_menu_clan_list::update_tree()
 {
@@ -230,7 +230,8 @@ bool c_y_menu_tab_bar::handle_event(s_widget_event *event)
 	return result;
 }
 
-/* The menu three levels above the list holds the user's pending online messages. */
+/* get_items supplies the menu's messages so each row can count those from its player.
+   The player records themselves come from the list's data pool. */
 void *c_y_menu_clan_list::get_items(long *count)
 {
 	c_online_y_menu_screen *screen = (c_online_y_menu_screen *)parent->parent->parent;

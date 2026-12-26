@@ -32,8 +32,7 @@ struct s_sound_label_play
 	char const *variant;
 };
 
-/* This function and the next are sound_play_on_marker and sound_play_nonspatial_with_label again, inlined to
-   match the original's code. */
+/* sound_play_on_marker and sound_play_nonspatial_with_label are copied inline to match the original's code. */
 static inline long sound_play_on_object_marker(long object_index, long marker_name, s_sound_label_play const *play)
 {
 	s_object_marker marker;
@@ -77,25 +76,24 @@ struct s_local_cameras_matrix_view
 	s_local_camera_matrix_view cameras[k_sound_listener_count];
 };
 
-/* Places a sound at its minimum distance in the first local camera's coordinates, then applies the
-   camera's scale and rotation. The angle is in degrees from forward toward the left. Without a local
-   player it reads the record before the first camera, as the original does. */
+/* Uses the first assigned player's camera, even if another camera is active. The angle is in degrees
+   from forward toward the left. With no assigned player, NONE indexes the memory before the cameras. */
 // @retail 0x189b20
-void sound_play_at_camera_angle(long tag_index, real angle, real scale)
+void sound_play_at_camera_angle(long tag_index, real angle_degrees, real scale)
 {
 	s_local_camera_matrix_view *camera =
 		&((s_local_cameras_matrix_view *)g_sound_system_globals)->cameras[local_player_next_inline(NONE)];
 
 	if (camera->active)
 	{
-		real radians = angle * k_sound_radians_per_degree;
+		real radians = angle_degrees * k_sound_radians_per_degree;
 		vector3f direction;
 		s_sound_definition *definition = sound_definition_get(tag_index);
 		real distance;
 		point3f point;
 		s_sound_position position;
 
-		// Place the sound on the circle where distance attenuation begins.
+		// The camera's forward and left axes span the circle at the sound's minimum distance.
 		direction.i = (real)cos(radians);
 		direction.j = (real)sin(radians);
 		direction.k = 0.0f;
@@ -104,7 +102,7 @@ void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 			distance = sound_class_by_index(definition->sound_class_index)->minimum_distance;
 		else
 		{
-			// Calling the bounds helper here changes the generated code.
+			// The sound's own playback bounds are indexed directly to match the original's code.
 			distance = g_sound_globals_definition->playback_bounds[
 				definition->playback_bounds_index].minimum_distance;
 		}

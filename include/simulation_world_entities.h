@@ -30,6 +30,7 @@ struct s_simulation_world_view
 	s_simulation_distribution_view *database;
 };
 
+/* Address of the network's s_simulation_definition_registry, or zero after simulation disposal. */
 extern long g_simulation_definition_registry;
 
 #endif

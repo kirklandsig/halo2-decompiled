@@ -630,7 +630,7 @@ short prop_ref_get_event_priority(long prop_ref_index)
 // @retail 0x25d420
 void prop_search_finish(long prop_ref_index, short reason, long actor_index)
 {
-	// Keep the actor index on the stack.
+	// The actor index stays on the stack to match the original's code.
 	long const *actor_reference = &actor_index;
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (*actor_reference & 0xffff) * sizeof(s_actor_view));
 

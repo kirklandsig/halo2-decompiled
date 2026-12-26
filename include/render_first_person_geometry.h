@@ -7,7 +7,8 @@
 
 struct s_planar_camera_source;
 
-/* Uses the current view's cluster regardless of identifier. Adds the viewer's unit if object_index
+/* Searches for visible geometry using the camera in source and its projection in view.
+   Uses the current view's cluster regardless of identifier. Adds the viewer's unit if object_index
    is not NONE, the search missed it and there is room before the list's last slot. */
 void __fastcall visibility_build_for_camera(
 	s_planar_camera_source const *source, byte const *view, long object_index, long identifier);

@@ -1,0 +1,94 @@
+# The C library
+
+This page explains which C library the game calls and where the port supplies its own functions.
+On x86 the game uses fastcall by default. The small headers in `compat/` declare the C library calls
+`__cdecl` so the game passes their arguments on the stack.
+
+Most calls go to the host's library. On Linux, `port/link/game_runtime.c` aligns the stack before
+passing calls on. `compat/msvc_runtime.c` and its private headers in `compat/runtime/` supply the
+following functions.
+
+- **Microsoft's names.** The port supplies length-limited printing, case-insensitive comparisons
+  and access to the floating-point control word. For `%e`, `%f` and `%g` it rounds half up twice,
+  first to 17 significant digits, then to the requested precision. It uses `1.#INF` for infinity
+  and three digits in the exponent.
+- **16-bit text.** A Linux C library's wide text has 32 bits a letter, so the wide calls go to the
+  port's own there, under `port_` names.
+- **`new` and `delete`.** `new` returns null if allocation fails. The port records the addresses
+  it returns. If `delete` gets a non-null address absent from that record, it prints the address
+  and the caller and stops the program. The object may belong to a game pool or have been deleted already.
+
+## The 64-bit helpers
+
+For 64-bit division on 32-bit x86, clang calls `_alldiv` for signed numbers and `_aulldiv` for
+unsigned ones. The corresponding remainder calls are `_allrem` and `_aullrem`. Windows supplies
+all four. On Linux the port supplies them and reads the arguments separately. A single aligned
+16-byte read of both can fault because the game's stack is aligned to only 4 bytes.
+
+## The host's C library
+
+The game's headers redirect `fopen` and `qsort` on both Linux and Windows. On Linux they also
+redirect `rand` and variable-size `memcpy` calls. `compat/string.h` handles constant-size copies
+on both systems. The port's own C code keeps the host's library calls.
+
+| Call | What the game relies on | The host |
+| --- | --- | --- |
+| `rand` | 0 to 32767, by the generator Microsoft publishes | Linux: another one, up to 2,147,483,647 |
+| `memcpy` | a copy of a fixed size goes forward, so a cleared first entry can be spread over a table; any other may overlap | Linux: neither is promised |
+| `fopen` | the console's paths, `d:\...` | cannot open them, on either system |
+| `qsort` | the order of equal entries, which a player sees | each library has its own |
+
+## The sort
+
+All 11 game files that call `qsort` use `port_qsort`. It bounds each scan even when the comparison
+gives inconsistent answers. For ties it follows the game's own quicksort (`src/array_sort.cpp`).
+Four players on the same team appear in slot order 2, 3, 4, 1. With nine or more equal entries,
+the first and the middle entry trade places. The order in a real console's lobby is still unverified.
+
+## Host differences
+
+`python3 port/compat/host_differences_test.py` measures how the 32-bit Linux C library orders ties
+and rounds mathematical results. It repeats the calculations at the game's 53-bit x87 precision.
+It prints differences for inspection. Exit 0 means the builds and runs succeeded.
+
+On x86 the game's sines, arc tangents and logarithms use the processor's own instructions
+(`compat/math.h`). The Linux and Windows builds both call `pow` for powers of two.
+
+Approximate reciprocals and reciprocal square roots can differ between processors. On x86,
+`HALO2_PORT_RECIPROCAL=table` makes the vector calls and assembly replacements use tables from
+one Intel processor (`compat/reciprocal.h`). ARM uses the tables by default. The console's results
+are unknown.
+
+The runtime also supplies the [processor's time stamp counter](#the-processors-time-stamp-counter).
+
+The game also fixes values that would otherwise depend on earlier uses of the stack.
+
+- `src/hs_evaluation.cpp` zero-extends byte results and sign-extends short results from script functions.
+- `src/render_single_views.cpp` sets the menu model's fog flag so it draws clear of earlier fog.
+- `src/sound_play_requests.cpp` fills the location marks compared byte for byte when sharing a voice.
+- `src/havok_weld_entry_append.cpp` gives a contact without a place the distance 0, by which contacts are sorted.
+
+## The processor's time stamp counter
+
+The game reads the processor's time stamp counter with `rdtsc`. Its timing code
+assumes 733,333,333 ticks a second. A PC's counter can run at a different rate.
+Here is how the game uses the count.
+
+| Reader | What it does with the count |
+| --- | --- |
+| the waits for memory from the texture cache (`include/texture_cache_allocation_retry.h`, which 13 files include) | try again for a tenth of a second or a whole one, then give up. On a 3 GHz PC they would give up after a quarter of it |
+| the game's timing counter (`src/timing_counters_and_fixups.cpp`) | gives seconds |
+| the physics library's clock (`src/havok_processor_clock.cpp`) | measures the counter's rate itself, so it was right with any |
+| the physics library's marks (`include/havok_timer_marks.h` and five files with a copy) | write the count beside the name of each phase of a step, while the library's own profiler is attached. Nothing in the game attaches it |
+
+If the counter resets during sleep, the texture cache treats a negative elapsed time as zero.
+Its wait can then continue until the counter catches up.
+
+`port_time_stamp` in `port/runtime/clock_threads.c` uses the steady clock and counts 11 ticks
+per 15 nanoseconds. On x86 the `rdtsc` macro in `msvc.h` calls `port_time_stamp_in_place`
+immediately after the instruction. It replaces the count in EDX:EAX and preserves the other
+registers and flags. On ARM, `x86_rdtsc` calls `port_time_stamp` directly.
+
+`python3 port/runtime/test.py --family time_stamp_test.cpp` runs the game's own timer,
+wait and physics clock against the steady clock, and builds every game file that names
+the instruction to see that the call follows each one.

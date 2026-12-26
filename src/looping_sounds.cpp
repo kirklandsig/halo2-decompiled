@@ -1575,7 +1575,7 @@ void looping_sounds_update(bool sources_updated)
 						for (long i = 0, count = playback->pitch_range_count; i < count; ++i)
 						{
 							s_sound_pitch_range *set = &g_sound_globals_definition->pitch_ranges[playback->pitch_range_base + i];
-							// Keep the pointer to the adjacent lower and upper limits.
+							// The pitch limits are indexed from the lower limit to match the original's code.
 							short const *range = &g_sound_globals_definition->pitch_bounds[
 								set->bounds_index].outer.lower;
 							gains[i] = looping_sound_pitch_attenuation(playback, set, pitch);
@@ -2055,7 +2055,7 @@ prepare_chunk:
 	if (primary)
 	{
 
-		// Keep a copy of the track's choices in case another sound takes over as primary.
+		// The sound saves the track's seed and permutation mask in case another sound takes over as primary.
 		playing->loop.permutation_generator_state = track->permutation_generator_state;
 		playing->loop.permutations = track->permutations;
 	}
@@ -2107,7 +2107,7 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 			{
 				s_looping_sound_instance *sound = (s_looping_sound_instance *)LOOPING_SOUNDS->data +
 					(looping_sound_index & 0xffff);
-				// Keep the previous source when a request supplies no position.
+				// Range checks use the previous source when a request supplies no position.
 				sound->sound_flags = (short)sound_flags;
 				if (!TEST_FIELD_BIT(source->has_no_position))
 					sound->source = *source;
@@ -2161,7 +2161,7 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 					sound->sound_flags &= ~_sound_flag_positional;
 				}
 
-				// Keep a stopping loop alive until its last sound has finished.
+				// A stopping loop stays alive until its last sound has finished.
 				sound->update_phase = SOURCE_UPDATE_COUNT;
 				if ((state == _looping_sound_request_end || (sound->flags & _looping_sound_ended_flag)) &&
 					sound->playing_sound_count == 0)
@@ -2181,7 +2181,7 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 						if (definition->flags & k_looping_sound_needs_controller_flags)
 							seed = &track->permutation_generator_state;
 
-						// Keep the normal version unless the track supplies alternate sounds or transitions.
+						// A track ignores requests for an alternate unless it has alternate sounds or transitions.
 						bool use_alternate = alternate;
 						if (track_definition->alternate_start_sound_index == NONE &&
 							track_definition->alternate_loop_sound_index == NONE &&

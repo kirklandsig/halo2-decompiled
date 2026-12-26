@@ -1,16 +1,15 @@
 /* port/runtime/gamepad_twice_test.cpp: one gamepad that is there twice, as
    itself and as a device a program made, on the Linux backend
-   (gamepad_evdev_twice.c). The devices are stand-ins: a
-   socket's end carries the kernel's input events, or a pty stands in the
-   folder the backend searches, and this test answers the backend's ioctl
-   calls (test.py links it with the linker's --wrap for the name the
-   backend's object calls, HOST_IOCTL). The events carry times of the
-   test's own choosing, as a real device's carry the kernel's, so nothing
-   here hangs on how busy the PC is.
+   (gamepad_evdev_twice.c). No real pad is needed. A stand-in's input events
+   come through a socket, or it is a pty in the folder that the backend
+   searches, and this test answers what the backend asks of it by ioctl
+   (test.py has the linker's --wrap hand those calls over, HOST_IOCTL). The
+   test chooses the time that each event carries, so no result depends on how
+   busy the PC is.
 
-   A second run ("taken", HALO2_PORT_TEST_MODE) has a program's pad and the
-   real one that the program has closed to everybody else. test.py reads that
-   the log does not send the player to mend that. */
+   A second run ("taken", HALO2_PORT_TEST_MODE) has a program's pad beside the
+   real one, which the program has closed to everybody else. test.py then looks
+   that the log does not ask the player to mend that. */
 
 #include "test.h"
 #include "test_root.h"
@@ -97,6 +96,7 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
 }
 #endif
 
+/* a stand-in that is not plugged in yet */
 static stand_in *make(unsigned short vendor, unsigned short product)
 {
 	stand_in *pad = &g_pads[g_pad_count++];
@@ -152,7 +152,11 @@ static bool told(DWORD want_in, DWORD want_out, long most)
 	}
 	return g_in == want_in && g_out == want_out;
 }
-#define NOTHING told(0, 0, 150) /* long after the thread has read a press */
+/* whether the game is told of nothing, until long after a press was read */
+static bool nothing_told(void)
+{
+	return told(0, 0, 150);
+}
 
 /* whether the game reads A as down (or up) in a port, at most three seconds */
 static bool a_in(int port, bool down)
@@ -267,7 +271,7 @@ static int run_taken(const char *root)
 		printf("NOTE unreadable: not tried, the host has no device that this user may not read\n");
 	XInitDevices(0, NULL);
 	TEST_CHECK(g_call, "a program's pad plays beside the real one that it has closed", told(1, 0, 6000));
-	Sleep(5000);
+	Sleep(5000); /* (the log names a closed pad after three seconds, where it does) */
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }
@@ -278,7 +282,7 @@ static void check_search(void)
 	searched(getenv("HALO2_PORT_ROOT"));
 	XInitDevices(0, NULL);
 	TEST_CHECK(g_call, "of three pads the search finds, the two real ones play, a wired one and one without a cable", told(3, 0, 6000));
-	TEST_CHECK(g_call, "and the one a program made waits, though its number is the lowest", NOTHING && !plays(2));
+	TEST_CHECK(g_call, "and the one a program made waits, though its number is the lowest", nothing_told() && !plays(2));
 	for (int k = 0; k < 3; k++) /* (another program may be given the same ptys next) */
 	{
 		char path[300];
@@ -297,7 +301,7 @@ static void check_copy(stand_in *pad, stand_in *copy)
 	long t = now() + 3000; /* (ahead, so that no pause of this test makes a press late) */
 	for (int i = 0; i < 20; i++)
 		both(pad, copy, t + i * 200, 4 + i % 3);
-	TEST_CHECK(g_call, "twenty presses that both have bring no second player", a_in(0, false) && NOTHING);
+	TEST_CHECK(g_call, "twenty presses that both have bring no second player", a_in(0, false) && nothing_told());
 	/* (each time until the press could be seen to be the copy's own) */
 	t = now() + 1000;
 	send(copy, EV_KEY, BTN_A, 1, t);
@@ -316,7 +320,7 @@ static void check_copy(stand_in *pad, stand_in *copy)
 	send(pad, EV_KEY, BTN_A, 0, t + 100);
 	send(pad, EV_KEY, BTN_B, 1, t + 400); /* (the program has no use for this one) */
 	send(pad, EV_KEY, BTN_B, 0, t + 500);
-	const bool quiet = NOTHING;
+	const bool quiet = nothing_told();
 	send(copy, EV_KEY, BTN_A, 1, t + 5);
 	send(copy, EV_KEY, BTN_A, 0, t + 105);
 	TEST_CHECK(g_call, "nor one that is read late, after another press of the pad's", quiet && told(0, 0, 500));
@@ -331,7 +335,7 @@ static void check_another_pad(stand_in *pad, stand_in *copy)
 	send(copy, EV_KEY, BTN_A, 0, now());
 	for (int i = 0; i < 30; i++)
 		both(pad, copy, now() - 9000 + i * 200, 5);
-	TEST_CHECK(g_call, "and stays, whatever they press together", a_in(1, false) && NOTHING);
+	TEST_CHECK(g_call, "and stays, whatever they press together", a_in(1, false) && nothing_told());
 	close(copy->end);
 	told(0, 2, 3000);
 	close(pad->end);
@@ -344,7 +348,7 @@ static void check_distances(stand_in *pad, stand_in *copy)
 	const long t = now() + 3000; /* (ahead, so that no pause of this test makes a press late) */
 	for (int i = 0; i < 30; i++)
 		both(pad, copy, t + i * 200, i * 37 % 140);
-	TEST_CHECK(g_call, "two players who press together, now closer and now further apart, stay two", a_in(0, false) && NOTHING);
+	TEST_CHECK(g_call, "two players who press together, now closer and now further apart, stay two", a_in(0, false) && nothing_told());
 	DWORD in = 0, out = 0;
 	for (int i = 0; i < 200 && !(in == 2 && out == 3); i++) /* (one by one: of several read at once the copy's count as one) */
 	{
@@ -382,16 +386,51 @@ static void check_program_first(void)
 }
 
 /* a program that keeps the real pad for itself: the third port's says nothing,
-   and nobody ever has in that port */
-static void check_kept(void)
+   and nobody ever has in that port. IN_PORT: whose each port is at the end */
+static void check_kept(stand_in *in_port[4])
 {
-	stand_in *others[2] = {make(0x045e, 0x02ea), make(0x045e, 0x02ea)}, *kept = make(0x045e, 0x02ea), *shown = make(0x28de, 0x11ff);
-	const bool ports = plug(others[0]) == 0 && plug(others[1]) == 1 && plug(kept) == 2 && plug(shown) == WAITS && told(7, 0, 3000);
+	stand_in *kept = make(0x045e, 0x02ea), *shown = make(0x28de, 0x11ff);
+	in_port[0] = make(0x045e, 0x02ea);
+	in_port[1] = make(0x045e, 0x02ea);
+	const bool ports = plug(in_port[0]) == 0 && plug(in_port[1]) == 1 && plug(kept) == 2 && plug(shown) == WAITS && told(7, 0, 3000);
 	send(shown, EV_KEY, BTN_A, 1, now() - 1000);
 	TEST_CHECK(g_call, "a real pad that has never said anything makes room for the program's, whose press nobody shares",
 		ports && told(4, 4, 3000) && a_in(2, true) && !plays(3));
 	send(kept, EV_KEY, BTN_A, 1, now() - 500);
 	TEST_CHECK(g_call, "and plays in the next port from its own first press on", told(8, 0, 3000) && a_in(3, true));
+	in_port[2] = shown;
+	in_port[3] = kept;
+}
+
+/* one more of a program's pads while four play. It has the second port at the end */
+static void check_full(stand_in *in_port[4])
+{
+	stand_in *fifth = make(0x28de, 0x11ff);
+	const bool waits = plug(fifth) == WAITS;
+	send(fifth, EV_KEY, BTN_A, 1, now() - 20000); /* (a time when no other pad had a press) */
+	send(fifth, EV_KEY, BTN_A, 0, now() - 19900);
+	TEST_CHECK(g_call, "a program's pad that is pressed while four play has no port", waits && told(0, 0, 500));
+	close(in_port[1]->end);
+	const bool gone = told(0, 2, 3000);
+	send(fifth, EV_KEY, BTN_A, 1, now() - 19000);
+	TEST_CHECK(g_call, "and plays with its next press once one of them is gone", gone && told(2, 0, 3000) && a_in(1, true));
+	in_port[1] = fifth;
+}
+
+/* a pad of another model in a port where one has played, and a program that keeps
+   it for itself */
+static void check_kept_after_another(stand_in *in_port[4])
+{
+	send(in_port[0], EV_KEY, BTN_A, 1, now());
+	const bool played = a_in(0, true);
+	for (int k = 0; k < 4; k++)
+		close(in_port[k]->end);
+	const bool empty = told(0, 15, 3000);
+	stand_in *kept = make(0x045e, 0x0b12), *shown = make(0x28de, 0x11ff);
+	const bool ports = plug(kept) == 0 && plug(shown) == WAITS && told(1, 0, 3000);
+	send(shown, EV_KEY, BTN_A, 1, now() - 20000);
+	TEST_CHECK(g_call, "what one pad said in a port does not count for the next one there: that one makes room too",
+		played && empty && ports && told(1, 1, 3000) && a_in(0, true) && !plays(1));
 }
 
 int main()
@@ -405,7 +444,10 @@ int main()
 	check_copy(pad, copy);
 	check_another_pad(pad, copy);
 	check_program_first();
-	check_kept();
+	stand_in *in_port[4];
+	check_kept(in_port);
+	check_full(in_port);
+	check_kept_after_another(in_port);
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }

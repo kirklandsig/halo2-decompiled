@@ -348,7 +348,7 @@ void __stdcall bitmap_widget_draw_bitmap(c_ui_image *widget, long screen_rect_ad
 		rectangle.y0 += offset_y;
 		rectangle.x1 += offset_x;
 		rectangle.y1 += offset_y;
-		// a switch with one case, since the original's code tests the mode like that
+		// Draw mode 1 multiplies the colors. All other modes use alpha blending.
 		switch (widget->definition->draw_mode)
 		{
 		case 1:
@@ -466,8 +466,8 @@ bool emblem_widget_is_outside_bounds(c_emblem_widget *widget)
 	return definition ? (definition->flags & k_emblem_is_outside_bounds_flag) : false;
 }
 
-// Shows the emblem of a player's appearance, in the colors of a team if there is one. Some emblem widgets show
-// nothing without a bitmap index.
+// The widget stores the team index but draws the emblem in the player's own colors.
+// Some emblem widgets stay hidden without a bitmap index.
 // @retail 0x2b12ca
 void emblem_widget_set_appearance(c_emblem_widget *widget, short team_index, short bitmap_index,
 	void const *appearance)
@@ -761,7 +761,7 @@ c_campaign_options_list::c_campaign_options_list(word user_flags) :
 	handler(this, (list_item_method)&c_campaign_options_list::handle_item),
 	reading(false)
 {
-	long key;
+	long best_difficulty;
 	long index;
 	bool has_saved_game;
 
@@ -770,7 +770,7 @@ c_campaign_options_list::c_campaign_options_list(word user_flags) :
 	index = player_slot_get_single_profile();
 	has_saved_game = index != NONE && player_slot_has_saved_campaign(index);
 	// This call replaces the slot index with the furthest level recorded in the profile.
-	player_slot_get_furthest_level(index, &index, &key);
+	player_slot_get_furthest_level(index, &index, &best_difficulty);
 	if (has_saved_game)
 	{
 		list_item_add(this, _campaign_option_resume);
@@ -2880,8 +2880,8 @@ c_ui_screen *__stdcall custom_game_maps_screen_load(s_screen_parameters *paramet
 	return screen;
 }
 
-// This list opens after the choice of a variant. Picking a map returns to an earlier screen and leaves the squad's
-// map unchanged.
+// After a variant choice, picking a map asks to return to screen 0xb4 and leaves the squad's map unchanged.
+// The menu goes back only if its history contains that screen.
 // @retail 0x2bb31d
 c_ui_screen *__stdcall custom_game_maps_screen_load_after_variant(s_screen_parameters *parameters)
 {
@@ -3186,7 +3186,8 @@ void c_playlist_saved_game_file_list::fill()
 		{
 			if (matchmaking_hopper_index_is_valid(i) &&
 				(matchmaking_hopper_is_always_listed(i) ||
-					((s_player_slot_view *)g_player_slots)[get_controller_index()].bungienet_user_level >= matchmaking_hopper_get_required_level(i)))
+					((s_player_slot_view *)g_player_slots)[get_controller_index()].bungienet_user_level >=
+						matchmaking_hopper_get_required_level(i)))
 			{
 				byte block[k_matchmaking_hopper_map_block_size];
 
@@ -3347,7 +3348,7 @@ bool __stdcall dialog_callback_delete_unreadable_playlist(long controller_index)
 }
 
 /* The leader can reuse the current session for matchmaking. Other players leave and try to host.
-   The global preference changes only if the session accepts the playlist. A signed-in player's
+   The window manager saves the global preference before the session accepts or rejects the playlist. A signed-in player's
    profile records the choice even if the session rejects it. */
 // @retail 0x2b2181
 void playlist_list_choose_playlist(c_playlist_saved_game_file_list *list, long controller_index, long index)
@@ -3401,8 +3402,8 @@ c_playlist_listing_screen::c_playlist_listing_screen(long channel, long window_s
 // @retail 0x230e2f deleting c_playlist_listing_screen
 // @retail 0x230e83 destructor c_playlist_listing_screen
 
-/* Shows the name and the description of the focused hopper. The index is not checked for a row that is no hopper.
-   Without a name or a description the old text stays. */
+/* The preview treats every focused index except NONE as a hopper slot, even on the saved playlist screen.
+   Each failed lookup leaves the corresponding text unchanged. */
 // @retail 0x2b225a
 void c_playlist_listing_screen::update_tree()
 {
@@ -5700,7 +5701,7 @@ struct s_main_menu_music;
 // @retail 0x2c52e7
 void __stdcall campaign_loading_update_progress(char const *map_name)
 {
-	real progress = map_load_get_progress((byte *)map_name, 0, 0);
+	real progress = map_load_get_progress((byte *)map_name, _map_load_progress_fraction, _map_type_campaign);
 	real step = 1.0f;
 	real duration = (real)(long)main_menu_music_silence_time();
 	dword now = GetTickCount();
@@ -5725,7 +5726,8 @@ void __stdcall campaign_loading_update_progress(char const *map_name)
 	}
 	else progress = 1.0f;
 	real target =
-		main_menu_music_silence_fraction((s_main_menu_music const *)&g_window_manager.main_menu_music) * k_music_share_of_loading_bar + progress * k_map_share_of_loading_bar;
+		main_menu_music_silence_fraction((s_main_menu_music const *)&g_window_manager.main_menu_music) *
+			k_music_share_of_loading_bar + progress * k_map_share_of_loading_bar;
 	// A lower estimate leaves the bar in place.
 	if (target >= g_campaign_loading_bar_fraction)
 	{
@@ -5799,7 +5801,7 @@ void model_widget_show_player(c_ui_model_view *widget, dword const *appearance, 
 	widget->is_visible = visible;
 	if (visible)
 	{
-		color3f colors[4];
+		color3f colors[k_appearance_color_count];
 		player_get_appearance_colors(NONE, false, (s_player_appearance const *)appearance, colors);
 		model_widget_set_emblem(widget, (dword const *)&((s_player_appearance const *)appearance)->emblem_foreground);
 		model_widget_set_tint_color(widget, 0, (point3f *)&colors[0]);
@@ -5930,8 +5932,8 @@ PRIVATE void y_menu_player_update_actions(c_y_menu_player_selected_list *list)
 	list->has_built_actions = true;
 }
 
-// The menu builds the list once, when the friends task is running and lower channels
-// are clear for this window.
+// The menu builds the list once the friends task has its first results or has finished,
+// provided the lower channels are clear for this window.
 // @retail 0x2b557a
 void c_y_menu_player_selected_list::update_tree()
 {
@@ -5994,14 +5996,14 @@ void c_campaign_loading_screen::update_tree()
 			// a byte pointer, since the test of the name below disappears with a typed one
 			byte *entry = (byte *)window_manager_get_campaign_map();
 			char *map_name = 0;
-			long progress = _map_copy_failed;
+			long copy_state = _map_copy_failed;
 			if (entry)
 			{
 				map_name = (char *)(entry + offsetof(s_campaign_path_entry, map_path));
 				if (map_name)
-					progress = map_location_progress_get(map_name);
+					copy_state = map_location_progress_get(map_name);
 			}
-			switch (progress)
+			switch (copy_state)
 			{
 			case _map_copy_ready:
 				if (window_manager_main_menu_music_silence_done() &&
@@ -6042,8 +6044,8 @@ void c_campaign_loading_screen::update_tree()
 	}
 }
 
-// Draws the emblem through the HUD's shader inputs: its colors come from the appearance that the HUD holds, its
-// bitmap index from the HUD's quantity and its opacity from the widget's animation.
+// The definition selects the bitmap to draw. The widget supplies its own bitmap index as the HUD quantity,
+// the player's appearance for the shader colors and the animation scale for opacity.
 // @retail 0x2b11c9
 void c_emblem_widget::render(long screen_rect_address)
 {

@@ -7,12 +7,12 @@ running game, and is made again (and counted as lost) when the game shows no ans
 
     PLAN PAD_FILE OUT_FOLDER [SECONDS]
 
-PLAN is one of README.md's ("An evening, played by a program"); "again" has an earlier evening's OUT_FOLDER in place of
+PLAN is one of docs/evening.md; "again" has an earlier evening's OUT_FOLDER in place of
 SECONDS. PAD_FILE is the gamepad script the runtime follows (HALO2_PORT_GAMEPAD_SCRIPT, with
 HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1). With no such script and HALO2_PORT_INPUT_DIR naming an empty folder, the gamepads are
 pads.py's instead: devices the runtime's own Linux backend finds, reads and loses (Linux only; PAD_FILE is then "-").
 
-OUT_FOLDER gets the tables README.md lists and, with HALO2_PORT_FRAME_FILE set, pictures of the measured places in
+OUT_FOLDER gets the tables docs/evening.md lists and, with HALO2_PORT_FRAME_FILE set, pictures of the measured places in
 pictures/. The pictures are the user's data: look, then delete.
 
 Maps are named by letters, in the order seen. No name out of a map or a profile is printed or kept.

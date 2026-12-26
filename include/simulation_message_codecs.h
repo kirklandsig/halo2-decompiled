@@ -1,4 +1,5 @@
-/* Game results messages carry an identifier, a sequence number and an update to the match results. */
+/* The host sends changes to the match results with the view's establishment ID.
+   The sequence number starts at zero for each establishment of the view. */
 
 #ifndef SIMULATION_MESSAGE_CODECS_H
 #define SIMULATION_MESSAGE_CODECS_H

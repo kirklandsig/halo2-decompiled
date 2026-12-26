@@ -930,7 +930,7 @@ void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_
 // @retail 0x10ca80
 void item_set_owner_unit(long object_index, long owner_index)
 {
-	// Keep the owner argument addressable across the pickup callbacks.
+	// The owner index is read through a pointer across the pickup callbacks to match the original's code.
 	long const *owner_reference = &owner_index;
 	s_record_pool *objects = g_object_headers;
 	byte *headers = objects->data;
@@ -1090,7 +1090,7 @@ void item_attach_to_unit_marker(long weapon_index, long unit_index, long parent_
 	}
 }
 
-// Keep the pose while physics moves the item. Rebuild orientations from the matrices on release.
+// Keeps the pose while physics moves the item. Rebuilds orientations from the matrices on release.
 static inline void item_node_orientations_set_valid(long object_index, bool valid)
 {
 	s_item *item = ITEM_GET(object_index);

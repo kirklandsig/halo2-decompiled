@@ -1152,7 +1152,7 @@ long weapon_reload_first_person_state(short reload_state, bool empty)
 void weapon_animation_clear(long weapon_index)
 {
 	s_weapon *weapon = WEAPON_GET(weapon_index);
-	// Keep both clears relative to the same animation record.
+	// Both indices are cleared through one reference to the current animation to match the original's code.
 	c_animation_in_graph &animation = weapon->current_animation;
 
 	animation.graph_index = NONE;
@@ -2186,7 +2186,8 @@ bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 			if (slot != NONE)
 				current_weapon_index =
 					((s_weapon_unit_header *)units->data)[put_away->unit_index & 0xffff].unit->weapon_object_indices[slot];
-			// Keep the comparison even though stowing ignores its result.
+			// Stowing checks whether this is the current weapon to match the original's code.
+			// It ignores the result.
 			volatile bool is_current = weapon_index == current_weapon_index;
 		}
 		weapon->state_ticks = first_person_weapon_animation_ticks(weapon_index, _animation_put_away, _weapon_timing_event_four_or_end);
@@ -2205,7 +2206,8 @@ bool weapon_consume_reserve_rounds(long magazine_index, long weapon_index, long 
 	long available = weapon_get_reserve_rounds(magazine_index, weapon_index, false);
 	bool result = false;
 
-	// Keep the second rules query here even though only the reserve count decides the transfer.
+	// The second check for unlimited ammunition is here to match the original's code.
+	// Only the reserve count decides the transfer.
 	weapon_has_infinite_ammunition(weapon_index);
 	if (available >= count)
 	{
@@ -3403,7 +3405,7 @@ bool __stdcall weapon_take_ammunition_from_object(long weapon_index, long other_
 void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 {
 	s_weapon *weapon = WEAPON_GET(weapon_index);
-	// Keep the byte displacement for the second lookup after notifying the view.
+	// After notifying the view, the code fetches the weapon again and reuses this byte offset for the shot pulse.
 	long barrel_offset = barrel_index * (long)sizeof(s_weapon_barrel);
 	s_weapon_barrel *barrel = (s_weapon_barrel *)((byte *)weapon->barrels + barrel_offset);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
@@ -3619,7 +3621,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 		weapon_explode_and_delete(weapon_index);
 	barrel->timer = 0;
 
-	// Keep the firing effect on the same muzzle as the pending shot.
+	// On a cycling barrel, the firing effect and the pending shot use the same counter to select the muzzle.
 	if (TEST_FIELD_BIT(barrel_tag->cycles_markers))
 	{
 		s_object_marker markers[k_weapon_marker_capacity];

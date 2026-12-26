@@ -1,6 +1,6 @@
 """port/window/demo_sound.py: choose the sound output and queue length for a demo.py run.
 Read the queue limits and clock support from the sound source in the tree being run
-(port/sound/README.md, "From the mixer to the sound card")."""
+(port/sound/docs/output.md, "From the mixer to the sound card")."""
 
 import pathlib
 import re

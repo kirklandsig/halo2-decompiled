@@ -1,4 +1,5 @@
-/* Each collision shape copies a user value to and from the first word of its description. */
+/* The first word of a collision shape's description holds its user value, initially zero.
+   A vehicle, for example, uses the value to number its sets of friction spheres from one. */
 
 #ifndef SHAPE_USER_VALUE_H
 #define SHAPE_USER_VALUE_H

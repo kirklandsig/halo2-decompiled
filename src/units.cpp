@@ -62,7 +62,7 @@ struct s_unit_object_header
 	s_unit_object *object;
 };
 
-// Keep the typed seat pointer here. Casting the generic tag array changes the seat lookup.
+// A view of s_unit_definition::unit.seats. The seats member is a typed pointer to match the original's code.
 struct s_unit_seats
 {
 	byte unknown000[0x1c8];
@@ -75,8 +75,8 @@ CHECK_OFFSET(s_unit_seats, seats, 0x1cc);
 #define UNIT_OBJECT(index) (UNIT_OBJECT_HEADER(index)->object)
 #define UNIT_DEFINITION(object) ((s_unit_seats *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
 
-// Tells whether a unit can take a seat of an object. The object must have the seat, and the unit's animations
-// must have the mode that the seat's label names. A vehicle that takes a seat needs no such mode.
+// The seat must exist. A vehicle can take it without an animation check. For other riders,
+// finding the seat label in the animation graph also requests the resources for that mode.
 // @retail 0xc8200
 bool unit_is_seat_compatible(long unit_index, long object_index, short seat_index)
 {
@@ -104,9 +104,8 @@ bool unit_is_seat_compatible(long unit_index, long object_index, short seat_inde
 	return result;
 }
 
-// Adds the seats of an object to a list that already has count entries, until it has maximum_count. A dead
-// unit's seats are left out. Then it does the same for the units attached to the object as parts of its
-// variant.
+// Append seats up to maximum_count, visiting each unit before its variant children.
+// A dead unit contributes no seats of its own, but its variant children are still searched.
 // @retail 0xc8a40
 void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short *count, short maximum_count)
 {

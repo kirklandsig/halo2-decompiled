@@ -1,11 +1,11 @@
 /* port: the online service calls the offline stand-ins record
    (online_offline.cpp's PORT_CALLED), by address and name, for the tests
    that read the record (online_offline_test.cpp, online_service_test.cpp).
-   Include it after xonline.h; the two calls the game declares itself are
-   declared here as online_result_cache.cpp declares them. */
+   It is included after xonline.h, which declares all of these calls but two. */
 #ifndef PORT_ONLINE_SERVICE_CALLS_H
 #define PORT_ONLINE_SERVICE_CALLS_H
 
+/* the two that the game declares itself, as online_result_cache.cpp does */
 extern "C" long __stdcall XOnlineQuerySearch(DWORD procedure, DWORD query,
 	DWORD flags, DWORD maximum_results, DWORD attribute_count,
 	const void *attributes, DWORD parameter_count, const void *parameters,

@@ -68,7 +68,7 @@ c_window_manager::c_window_manager()
 {
 }
 
-/* the last screen that had no definition, so that each is noted once */
+/* A missing screen ID is recorded again only after a different ID has been missing. */
 long g_window_manager_last_missing_screen = NONE;
 
 void __stdcall player_slot_store_profile(long player, s_player_profile_settings *settings, long profile_index);
@@ -238,8 +238,9 @@ bool window_manager_has_any_screen()
 	return active;
 }
 
-/* Closes the online menu, if it is open, with what may have been opened from it: all submenus, and the
-   dialogs of the list below that show or are coming. The keyboard closes even without the online menu. */
+/* If the online menu is open or queued, starts closing the current online menu and submenus.
+   A listed dialog, current or queued, also starts the current screen closing in its window.
+   The keyboard closes even without the online menu. */
 // @retail 0x148523
 void window_manager_online_menu_close()
 {
@@ -390,8 +391,8 @@ void dialog_show_online_logon_error(long error, bool keep_sessions)
 		break;
 	}
 
-	bool in_game = game_loop_running() && g_current_game->game_type == _game_state_campaign && !game_is_cooperative();
-	if (dialog_id == _dialog_online_connection_lost && in_game)
+	bool in_solo_campaign = game_loop_running() && g_current_game->game_type == _game_state_campaign && !game_is_cooperative();
+	if (dialog_id == _dialog_online_connection_lost && in_solo_campaign)
 	{
 		choice = false;
 		dialog_id = _dialog_connection_lost_in_campaign;
@@ -796,7 +797,7 @@ void window_manager_set_hopper_index(long hopper_index)
 	global_preferences_set_playlist(hopper_index);
 }
 
-// Stores the difficulty chosen for the campaign, kept within those that there are.
+// Clamps the selected campaign difficulty to the range from Easy to Legendary.
 // @retail 0x148d42
 void window_manager_set_campaign_difficulty(long difficulty)
 {
@@ -818,7 +819,7 @@ s_campaign_path_entry *window_manager_get_campaign_map()
 	return level_find_campaign_scenario(g_window_manager.campaign_id, g_window_manager.campaign_map_id);
 }
 
-// Returns the selected campaign map name, or null if the map or its name is missing.
+// Returns the selected campaign map's file path, or null if the entry is missing or the path is empty.
 // @retail 0x148d73
 char *window_manager_campaign_map_name()
 {
@@ -877,7 +878,7 @@ void window_manager_sign_out()
 	online_logon_end();
 }
 
-/* Opens the screen that waits for an online task, for one controller, or for all if the index names none.
+/* Opens the wait screen for one controller. An index of k_player_slot_count or greater selects all controllers.
    finished and cancelled are the screen's callbacks (online_task_screen_callback). */
 // @retail 0x1487c3
 void online_task_screen_open(long controller_index, long task_index, long finished, long cancelled,
@@ -1121,8 +1122,8 @@ void window_manager_set_focused_widget(long channel, long index, c_ui_screen *sc
 	window_channel_set_focus(window_manager_get_window(channel, index), screen);
 }
 
-/* Tells whether the focused widget of the first window that is ready for input takes this user's input. The
-   user's own windows are asked first, then the shared ones, each in the order of the channels. */
+/* Checks the first window ready for input in the controller's own windows. If its focus excludes this
+   controller, or no window is ready, tries the shared windows in the same channel order. */
 // @retail 0x148e6d
 bool __stdcall window_manager_can_accept_input(long user_index)
 {
@@ -1303,11 +1304,11 @@ long player_slot_find_session_user(long session_user_index);
 bool session_user_has_ui_focus(long session_user_index)
 {
 	bool result = false;
-	long user = player_slot_find_session_user(session_user_index);
+	long controller_index = player_slot_find_session_user(session_user_index);
 
-	if (user != NONE)
+	if (controller_index != NONE)
 	{
-		result = window_manager_can_accept_input(user);
+		result = window_manager_can_accept_input(controller_index);
 	}
 	return result;
 }
@@ -1573,8 +1574,8 @@ PRIVATE inline long saved_game_next_controller(long index)
 	return result;
 }
 
-// Deletes a saved file and adjusts the profile indices of the player slots that its removal shifts. The original reads
-// the index once more before the call, which the volatile read keeps.
+// Deletes a saved file and adjusts the indices of profiles stored after it on the same storage unit.
+// Keep the second read of the profile index.
 // @retail 0x148b27
 void __stdcall saved_game_delete_and_reindex(long index)
 {

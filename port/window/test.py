@@ -243,13 +243,13 @@ def windows_build(probe, log):
 
 
 def names_check():
-    """the names a player may write in a line of keys: README.md's two tables have each one of window_map.c and no other, and the
+    """the names a player may write in a line of keys: docs/controls.md's two tables have each one of window_map.c and no other, and the
     player's page (port/link/player_folder.py) no other"""
     code = (WINDOW / "window_map.c").read_text()
     known = {name for pair in re.findall(r'\{"([^"]+)", "([^"]+)"\}', code) for name in pair} | \
         set(re.findall(r'\{"(\w+)", PORT_WINDOW_\w+, \d+\}', code)) | set(re.findall(r'\(key\.at, key\.length, "(\w+)"\)', code))
     numbered = re.compile(r"[a-z0-9]|f\d+|kp\d|key(N|\d+)")      # (told as "a to z" and the like)
-    guide = (WINDOW / "README.md").read_text()
+    guide = (WINDOW / "docs" / "controls.md").read_text()
     guide = guide[guide.index("| Button | The game's |"):guide.index("The key for the full screen can be no button's")]
     told = {name.rstrip("~") for name in re.findall(r"`([^` :]+)`", guide) if not name.startswith("HALO2_")}      # (back:none is a pair)
     told |= {name.replace("leftstick", "rightstick") for name in told if name.startswith("leftstick")}      # ("the same with rightstick")
@@ -274,7 +274,7 @@ def default_signals():
 
 
 def title_runs(exe, driver, log):
-    """the title mode's five runs (README.md, "The frame rate in the
+    """the title mode's five runs (docs/picture.md, "The frame rate in the
     title"): HALO2_PORT_WINDOW_TITLE_RATE=1 on the dummy and the off-screen
     drivers, unset, 0, and a word that is neither, with the window's lines
     of each: (checks, notes). driver(name) gives a run's environment for a
@@ -310,7 +310,7 @@ def vsync_runs(exe, driver, offscreen_auto, accelerates, log):
     """the vsync mode's six runs and the checks of their lines: (checks,
     notes). driver(name) gives a run's environment for a driver"""
     checks, notes = Checks(), []
-    # the wait for the display's refresh (README.md, "Waiting for
+    # the wait for the display's refresh (docs/picture.md, "Waiting for
     # the display's refresh"): the library's software renderer
     # waits by its own clock at the display's rate (timed), the
     # off-screen driver's accelerated renderer takes the wait (its
@@ -719,7 +719,7 @@ def shown_runs(exe, log, checks):
 def script_runs(exe, log, checks, notes):
     """a scripted gamepad, and the scripted keyboard and mouse, beside the window"""
     # a gamepad script beside the window: the script keeps the first
-    # port (README.md, "A gamepad script beside the window")
+    # port (docs/scripts_and_counts.md, "A gamepad script beside the window")
     script = OUT / "gamepad-script.txt"
     script.write_text(SCRIPT_LINES)
     for label in ("script", "script-first"):
@@ -733,7 +733,7 @@ def script_runs(exe, log, checks, notes):
         checks.append(("PASS" if "port runtime: gamepad script: " in err and "a gamepad in the first port" in err
                        else "FAIL", "script", "%s: the runtime's script ran in the first port" % label))
     # the scripted keyboard and mouse beside the scripted
-    # gamepad, the same steps: every read the same state (README.md,
+    # gamepad, the same steps: every read the same state (docs/scripts_and_counts.md,
     # "A scripted keyboard and mouse")
     pad_script = OUT / "keys-gamepad-script.txt"
     pad_script.write_text(keys_scripts()[0])
@@ -779,7 +779,7 @@ def script_runs(exe, log, checks, notes):
 
 def walk_runs(exe, log, checks):
     """the walk key"""
-    # the walk key (README.md "Your own keys"): the default map's
+    # the walk key (docs/controls.md "Your own keys"): the default map's
     # left shift (position 225) at the default half on both drivers,
     # the setting's values, the values it refuses, and two maps
     said = "HALO2_PORT_WINDOW_WALK is not a number above 0 and up to 1"
@@ -1001,7 +1001,7 @@ def accelerates_here(exe, log, notes):
 
 
 def renderer_runs(exe, log, checks, notes, offscreen_auto):
-    """the two ways to draw (README.md, "Two ways to draw"): each setting on both drivers, the renderer it must give
+    """the two ways to draw (docs/picture.md): each setting on both drivers, the renderer it must give
     there (OFFSCREEN_AUTO: the off-screen driver's own), and the one line it must say (none: no line of its own)"""
     for label, name, setting, expect, said in (
             ("renderer-auto-offscreen", "offscreen", None, offscreen_auto, None),
@@ -1034,7 +1034,7 @@ def renderer_runs(exe, log, checks, notes, offscreen_auto):
 
 
 def filter_runs(exe, log, checks, notes, offscreen_auto):
-    """the picture's filter (README.md, "Sharp or smooth pixels"): linear and sharp by each way to draw, sharp with
+    """the picture's filter (docs/picture.md): linear and sharp by each way to draw, sharp with
     another shape, nearest by the renderer, an unknown word. The opening line names the filter (none for nearest), and
     the unknown word is said once"""
     for label, name, setting, word, expect, extra in (

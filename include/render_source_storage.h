@@ -12,7 +12,8 @@ enum e_render_queue
 	_render_queue_lit = 1,
 	_render_queue_shadow_casters = 2,
 	k_render_queue_count = 3,
-	/* Only for render_queue_add_visible_part. Lights the part without adding it as a caster. */
+	/* A selection for render_queue_add_visible_part, never an index into groups. Queues lit parts
+	   as receivers only and skips parts that only cast shadows. */
 	_render_queue_lit_only = 3,
 };
 

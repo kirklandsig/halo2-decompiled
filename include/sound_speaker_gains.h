@@ -7,7 +7,8 @@
 
 union point3f;
 
-/* The speakers, by their directions. */
+/* In listener coordinates, the four corner speakers lie on the horizontal unit circle.
+   The center uses just the forward component of a front corner's direction. */
 enum e_sound_speaker
 {
 	_sound_speaker_front_left,
@@ -20,7 +21,8 @@ enum e_sound_speaker
 };
 
 /* For a positive minimum and a maximum at least 0.0001 higher, gain is 1 up to the minimum and 0 from the
-   maximum on. Between them the linear fade is multiplied by minimum / distance. */
+   maximum on. Between them the linear fade is multiplied by minimum / distance.
+   If the bounds differ by less than 0.0001, the fade steps to zero at maximum. */
 real __fastcall sound_distance_get_gain(real minimum, real maximum, real distance);
 
 /* The speakers use the distance d between the tips of the sound and speaker vectors. With linear

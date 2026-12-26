@@ -25,22 +25,24 @@ enum e_sound_ambience
 	k_sound_ambience_count
 };
 
-/* The sound classes that the code picks out. g_sound_driver_category_labels_table has the names of all. */
+/* The sound classes singled out as music. g_sound_driver_category_labels_table lists the class names,
+   with empty strings for unnamed classes. */
 enum e_sound_class
 {
 	_sound_class_music = 32,
 	_sound_class_cinematic_music = 38
 };
 
-/* How to handle a sound due to start before its first chunk has loaded. */
+/* How to handle a sound due to start before its first chunk has loaded.
+   A playback request with waits_for_chunk set always waits. */
 enum e_sound_class_pending_mode
 {
 	_sound_class_pending_stop,
 	_sound_class_pending_wait
 };
 
-/* Which of the levels of the sound mix the effect sends of a class use. The looping sounds of a class with split
-   levels also go on when a saved game is loaded (sounds_after_load). */
+/* Selects direct or split mix levels for the class's effect sends. When k_load_keep_sounds_flag
+   is set, sounds_after_load also keeps nonmusic loops with split sends playing. */
 enum e_sound_class_send_mode
 {
 	_sound_class_send_direct,
@@ -60,7 +62,7 @@ struct s_sound_class_ducking
 	s_decibels gain;
 	real fade_in_time;
 	real hold_time;
-	real fade_out_time;
+	real fade_out_time; /* When releasing the previous ambience, this divides hold_time. The fade lasts one second. */
 };
 
 /* One entry per class. Voice limits apply to the same sound definition across all sources
@@ -112,8 +114,8 @@ struct s_sound_class_settings
 	char send_mode;	/* e_sound_class_send_mode */
 	byte unknown4d[3];
 	real obstruction_attenuation_scale;
-	real obstruction_rate; /* maximum change per second */
-	real occlusion_rate; /* maximum change per second */
+	real obstruction_rate; /* maximum change per second, no limit at zero or below */
+	real occlusion_rate; /* maximum change per second, no limit at zero or below */
 };
 CHECK_SIZE(s_sound_class_ducking, 0x10);
 CHECK_SIZE(s_sound_class_settings, 0x5c);

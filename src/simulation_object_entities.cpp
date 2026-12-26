@@ -146,7 +146,7 @@ CHECK_OFFSET(s_magazine_round_limits, rounds_total_maximum, 0xc);
 #define WEAPON_TAG_BYTES(index) (*(byte **)((byte *)g_tag_instances + \
 	((index) & 0xffff) * (int)sizeof(s_tag_instance) + offsetof(s_tag_instance, bytes)))
 
-// Keep separate accesses to the firing player's unit and team for each owner.
+// The firing player's unit and team are read twice, for the placement and its owner, to match the original's code.
 #define FIRING_PLAYER_FIELD(record, type, field) (*(type *)((record) + offsetof(s_player_datum, field)))
 #define PLACEMENT_FIELD(placement, type, field) (*(type *)((placement) + offsetof(s_object_placement_data, field)))
 
@@ -464,7 +464,7 @@ bool c_object_type_definition::v25(s_simulation_entity *entity)
 	bool result = false;
 	if (index != NONE)
 	{
-		// Keep the second load of the object index for the virtual call.
+		// The volatile read reloads the object index for v32 to match the original's code.
 		result = v32(*(long volatile *)&entity->object_index);
 	}
 	return result;

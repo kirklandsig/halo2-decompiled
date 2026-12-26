@@ -830,7 +830,7 @@ void __stdcall unit_action_create_held_grenade(long unit_index)
 	actions->grenade_state = _grenade_released;
 }
 
-// Keep the byte stride here. Indexing a typed seat array changes the inlined seat checks.
+// Vehicle seats are addressed by byte offset to match the original's code.
 #define VEHICLE_SEAT_AT(tag, index) \
 	((s_unit_seat_definition *)(*(byte **)((tag) + offsetof(s_unit_definition, unit.seats.address)) + (index) * sizeof(s_unit_seat_definition)))
 
@@ -1757,7 +1757,7 @@ bool __stdcall unit_action_begin_closing(long unit_index, s_unit_request *reques
 	return unit_action_pause(unit_index, request, _animation_close);
 }
 
-// Keep these calls out of line in the impulse and facing handlers.
+// The impulse and facing handlers call these helpers out of line to match the original's code.
 __declspec(noinline) void unit_action_set_horizontal_facing(long unit_index, point2f const *facing);
 __declspec(noinline) void object_cancel_pose_blend(long unit_index);
 
@@ -1799,7 +1799,7 @@ bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request
 	return result;
 }
 
-// Keep this call out of line in the melee fallback chain.
+// The melee fallbacks call unit_action_play_facing_animation out of line to match the original's code.
 __declspec(noinline) bool unit_action_play_facing_animation(long unit_index, long animation_name, bool keep_blend,
 	vector3f const *facing, c_animation_channel **channel_out);
 
@@ -2255,7 +2255,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 	if (force || vehicle_seat_can_take_unit(unit_index, vehicle_index, seat_index, NULL, NULL))
 	{
 		s_unit_record *unit = UNIT_RECORD_AT(unit_index);
-		// Keep a reference to the header slot alongside the saved unit pointer.
+		// The pose check uses a reference to the header's unit pointer to match the original's code.
 		s_unit_record *const &unit_ref = UNIT_ACTION_HEADER_GET(unit_index)->unit;
 
 		if (unit->parent_index == NONE)
@@ -3023,7 +3023,8 @@ void __stdcall biped_begin_vertical_movement(long unit_index, point3f const *poi
 bool __stdcall unit_action_start_positioned_pose(long unit_index, long state_name, long pose_mode, long action_name, point3f const *point,
 	vector3f const *facing);
 
-// Keep the request base and the bool read here. The shared vertical request stores a byte.
+// This view reads immediate as a bool relative to the start of the request to match the original's code.
+// The shared vertical request stores a byte.
 struct s_unit_request_move
 {
 	long type;

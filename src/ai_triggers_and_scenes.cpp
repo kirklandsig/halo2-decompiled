@@ -87,7 +87,8 @@ CHECK_SIZE(s_ai_trigger_condition_parameters, 0x38);
 CHECK_OFFSET(s_ai_trigger_condition_parameters, script_index, 0x30);
 CHECK_OFFSET(s_ai_trigger_condition_parameters, flags, 0x34);
 
-// Keep the tag array byte-aligned. The two condition evaluators read it through a typed pointer.
+// The trigger condition array is byte-aligned to match the original's code.
+// The two condition evaluators read it through a typed pointer.
 struct s_ai_trigger_condition
 {
 	byte parameters[sizeof(s_ai_trigger_condition_parameters)];
@@ -317,7 +318,7 @@ short ai_trigger_find_by_name(char const *name)
 		short trigger_index;
 		for (trigger_index = 0; trigger_index < scenario->ai_trigger_count; trigger_index++)
 		{
-			// Keep the per-entry scenario lookup separate from the loop bound.
+			// Each trigger lookup rereads g_scenario to match the original's code.
 			s_ai_trigger *trigger = &g_scenario->ai_triggers[trigger_index];
 			if (!_strnicmp(trigger->name, name, sizeof(trigger->name)))
 			{
@@ -497,7 +498,7 @@ bool ai_scene_try_start(long name, short command_script_index, long first_ai_ind
 				short condition_index;
 
 				// Use the first argument's squad or group for the scene conditions.
-				// Keep the type extraction inline with the squad lookup.
+				// The switch extracts the AI index type inline to match the original's code.
 				switch ((dword)first_ai_index >> k_ai_index_type_shift)
 				{
 				case _ai_index_type_squad:
@@ -581,7 +582,8 @@ bool ai_scene_try_start(long name, short command_script_index, long first_ai_ind
 								((s_object_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes)->model_tag_index & 0xffff].bytes;
 							if (model_variant_index >= 0 && model_variant_index < model->variant_count)
 							{
-								// Keep the second object lookup for the stores.
+								// The unit is fetched again for the dialogue writes
+								// to match the original's code.
 								s_unit_record *written_unit = (s_unit_record *)object_get(actor->unit_index);
 								s_unit_dialogue_state *dialogue = (s_unit_dialogue_state *)((byte *)written_unit + written_unit->dialogue_offset);
 								dialogue->tag_index = model->variants[model_variant_index].dialogue_tag_index;
@@ -816,8 +818,8 @@ done:
 	return is_met;
 }
 
-// Keep this view for the two bool reads. Using the byte fields in s_squad_group_datum
-// changes the register allocation in ai_group_condition_is_met.
+// This view reads orders_initialized and in_combat as bools to match the original's code.
+// Using the byte fields in s_squad_group_datum changes the register allocation in ai_group_condition_is_met.
 struct s_ai_trigger_group_state
 {
 	byte unknown00[0x18];

@@ -96,7 +96,7 @@ struct s_sound_track_definition
 	s_tag_block_view entries;
 };
 
-// Keep the byte stride here. Direct indexing changes the code that samples the damage curve.
+// The damage track computes the entry's offset in bytes to match the original's code.
 static inline void *tag_block_entry_address(s_tag_block_view const *block, long index, long element_size)
 {
 	return (byte *)block->address + index * element_size;

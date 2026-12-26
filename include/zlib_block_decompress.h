@@ -1,13 +1,15 @@
-/* Unpacks game state, playlists and other blocks written by zlib_block_compress. */
+/* Unpacks game state, playlists, the message of the day and disc error pictures in the block
+   format used by zlib_block_compress. */
 
 #ifndef ZLIB_BLOCK_DECOMPRESS_H
 #define ZLIB_BLOCK_DECOMPRESS_H
 
 #include "base_definitions.h"
 
-/* The destination needs room for the unpacked length in the prefix. The decoder skips the prefix
-   but still receives the full block size as its input length. Returns true with the actual byte count
-   on success. On failure decompressed_size holds the advertised length, or stays unchanged if the
+/* size counts the whole block in bytes. The decoder starts after the four-byte prefix but receives
+   size as its input length, overstating the available input by four bytes. The prefix gives the
+   destination capacity. Returns true and sets decompressed_size to the actual byte count on success.
+   On failure it holds the advertised length, or zero for a short prefix. It stays unchanged if the
    texture cache could not lend the workspace. */
 bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size);
 

@@ -3,7 +3,9 @@
 #ifndef VEHICLE_SPHERE_SHAPES_H
 #define VEHICLE_SPHERE_SHAPES_H
 
-/* At map load, builds the first geometry entry's list in place and numbers its sphere sets from one.
+/* At map load, vehicle_physics points to the tag's s_vehicle_physics_definition.
+   Builds the first geometry entry's list in place and numbers its sphere sets from one.
+   For numbered hits, each preceding set adds eight to the sphere index to give the friction point index.
    Does nothing if the physics definition has no geometry or the list has no sets. */
 void __fastcall vehicle_construct_sphere_shapes(void *vehicle_physics);
 

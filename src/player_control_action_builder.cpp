@@ -256,7 +256,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 		}
 	}
 
-	// Keep the current targets and inputs for the next frame.
+	// The control state saves the current targets and inputs for the next frame.
 	player_find_interaction_target(acting_player_index, &control_state->interaction_targets);
 	memcpy(&control_state->aim_target, &input_sample.aim_target, sizeof(control_state->aim_target));
 	control_state->action_buttons = input_sample.action_buttons;

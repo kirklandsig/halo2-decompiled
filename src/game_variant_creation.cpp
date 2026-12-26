@@ -14,7 +14,8 @@ enum { k_new_variant_flags_mask = 0xfffe };
 // @retail 0x212380
 long game_variant_create_saved_file(long saved_type, long controller_index, byte *variant_name)
 {
-	// Keep the address of the unused controller index. The file goes on the hard disk.
+	// The address of the unused controller index is taken to match the original's code.
+	// The file goes on the hard disk.
 	long const *controller_index_reference = &controller_index;
 	long file_index = saved_game_file_allocate_disk_slot(saved_type, (wchar_t const *)variant_name);
 	if (file_index != NONE)

@@ -38,7 +38,7 @@ struct s_map_load_request
 enum { k_default_campaign_level = 1 };
 
 #if GAME_BUILD
-// Leave time for the disk between progress pictures.
+// The interval between progress pictures gives the disk thread time to copy map data.
 enum { k_loading_copy_milliseconds = 12 };
 #endif
 
@@ -217,13 +217,14 @@ bool map_copy_is_idle(void)
 	return result;
 }
 
-// Keep the movie test inline in the wait loop. The background selector calls bink_playback_has_open_movie.
+// The wait loop tests for an open movie inline to match the original's code.
+// The background selector calls bink_playback_has_open_movie.
 static inline bool loading_bink_playing(void)
 {
 	return g_movie_player_state.movie && g_movie_player_state.initialized;
 }
 
-// Keep the network and interface running while the movie plays. Packets in one batch share a timestamp.
+// The network and interface stay active while the movie plays. Packets in one batch share a timestamp.
 static __forceinline void loading_screen_idle(void)
 {
 	if (g_network_subsystems_running)

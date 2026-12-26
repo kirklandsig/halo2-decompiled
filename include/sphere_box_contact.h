@@ -51,7 +51,7 @@ struct s_havok_rounded_box_geometry
 /* Each body's motion supplies its current transform. */
 struct s_havok_sphere_box_placement
 {
-	char previous_and_current_positions[0x20]; // Two world centers with sweep data in the fourth lanes.
+	char previous_and_current_positions[0x20]; // Two vectors before the transform. A placed query uses its bounds here.
 	c_query_transform transform;
 };
 
@@ -59,7 +59,7 @@ struct s_havok_sphere_box_placement
 struct s_havok_sphere_box_body
 {
 	void const *shape;
-	long key; // Identifies a child within its parent shape.
+	long key; // Child key in the parent shape, -1 for a standalone shape.
 	s_havok_sphere_box_placement const *motion;
 };
 
@@ -111,7 +111,8 @@ __forceinline __m128 havok_sphere_box_inverse_sqrt(__m128 const &value)
 {
 	__m128 const estimate = _mm_rsqrt_ss(value);
 	__m128 const product = _mm_mul_ss(_mm_mul_ss(value, estimate), estimate);
-	__m128 const refined = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), estimate), _mm_sub_ss(_mm_set_ss(3.0f), product));
+	__m128 const refined = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), estimate),
+		_mm_sub_ss(_mm_set_ss(3.0f), product));
 	return _mm_shuffle_ps(refined, refined, 0);
 }
 
@@ -122,8 +123,9 @@ inline __m128 havok_sphere_box_broadcast_scalar(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-/* Return false and leave contact untouched if the centre is outside and the gap exceeds
-   the tolerance. A centre inside or on the box always produces a contact. */
+/* Test the centre against the box before rounding. Outside, subtract both radii from the
+   distance to the nearest point. Return false and leave contact untouched if this gap exceeds
+   the tolerance. Inside or on the box, always return a contact on the nearest rounded face. */
 __forceinline bool havok_sphere_box_compute_contact(void const *sphere_body, void const *box_body,
 	void const *query, s_havok_sphere_box_contact &contact)
 {
@@ -153,8 +155,8 @@ __forceinline bool havok_sphere_box_compute_contact(void const *sphere_body, voi
 		{
 			return false;
 		}
-		// The normal is the offset to the nearest point of the box, with the signs of the centre in the frame
-		// of the box. It is reversed to point at the centre and turned out of that frame.
+		// Restore the signs of the local coordinates to get the direction from the centre to the box.
+		// Reverse it to point out of the box, then rotate it into world space.
 		__m128 const sign = _mm_and_ps(local.value, *(__m128 const *)g_havok_sign_mask);
 		__m128 const direction = _mm_xor_ps(_mm_mul_ps(inverse, outside), sign);
 		contact.normal = havok_sphere_box_rotate_normal(&b->motion->transform,

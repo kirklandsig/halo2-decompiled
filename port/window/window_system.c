@@ -10,7 +10,7 @@
    into the window, and what else it asks (a size, full screen, the title) goes to
    the window's thread as a message, which the system's loops hand on as well.
    With HALO2_PORT_WINDOW_THREAD=0 the game's thread opens the window and takes
-   its messages at its frames and reads. README.md, "Held by its title bar".
+   its messages at its frames and reads. docs/desktops.md, "Held by its title bar".
 
    Alt or F10 alone do not open the window's menu, whose loop would hold its
    messages too; Alt+F4 still closes. */
@@ -269,7 +269,7 @@ static int port_system_kind(uint32_t message)
 }
 
 /* the queue's messages, each asked for, then dispatched to the window's
-   procedure (each part timed: README.md "Where the events' time goes");
+   procedure (each part timed: docs/scripts_and_counts.md "Where the events' time goes");
    then what the window needs after them */
 static void port_system_take_all(void)
 {
@@ -561,7 +561,7 @@ static void port_system_pump(void)
 	}
 }
 
-/* Whether the queue may hold a message (README.md, "Where the events' time goes"): by the
+/* Whether the queue may hold a message (docs/scripts_and_counts.md, "Where the events' time goes"): by the
    system's status of it, whose high half has the kinds that wait, read without a turn of
    Wine's server. Once a second the answer is yes all the same: only an ask of the queue
    tells the system that the program still answers, and the pointer's hold is looked at then */

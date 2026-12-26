@@ -1,6 +1,6 @@
 /* port/window/window_test_windows_held.h: tests for window_test_windows.c
    while the player holds the title bar or opens the system menu
-   (README.md, "Held by its title bar").
+   (docs/desktops.md, "Held by its title bar").
 
    Windows runs its own message loop on the thread that owns the window.
    A helper thread starts and ends the drag or menu. Meanwhile the test

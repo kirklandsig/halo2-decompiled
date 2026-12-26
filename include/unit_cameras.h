@@ -1,4 +1,4 @@
-/* First-person views, camera commands and player look controls. */
+/* First-person and following cameras for a unit or its vehicle, and the player's look controls. */
 
 #ifndef UNIT_CAMERAS_H
 #define UNIT_CAMERAS_H
@@ -22,7 +22,7 @@ void __fastcall camera_build_unit_view_command(long object_index, s_observer_com
    in radians at previous_fov and start a transition if it changed. The limits are 1 and 110 degrees. */
 void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_observer_command *command);
 
-/* Pitch selects a point on the camera track. Rotate it with the unit and add it to the eye position.
+/* Aim pitch selects a point on the camera track. Aim yaw turns the offset around the eye.
    The view follows the unit's aim. _unit_alternate_camera_bit selects the alternate track. */
 void __fastcall camera_get_follow_view(long unit_index, point3f *position, vector3f *forward);
 

@@ -72,8 +72,8 @@ void __stdcall text_measure_add_glyph(long iterator, long font, long character, 
 	}
 }
 
-// Measures decoded characters laid out in a rectangle. ink_bounds is the rectangle around the characters, and
-// line_bounds is one pixel wide and as high as the font, at the place where the text ends.
+// ink_bounds encloses the visible glyphs. If none show, its left and top stay at SHRT_MAX and its
+// right and bottom at SHRT_MIN. line_bounds is the one-pixel-wide cursor at the end of the text.
 // @retail 0x13ea60
 void text_measure_characters(short_rectangle2d const *bounds, short_rectangle2d *ink_bounds,
 	short_rectangle2d *line_bounds, dword const *text, real scale)
@@ -534,7 +534,7 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 
 	do
 	{
-		bool wrapped = false;
+		bool rewound_to_break = false;
 		text_iterator_next(iterator);
 		if (iterator->token == _text_token_character)
 		{
@@ -547,7 +547,7 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 					iterator->character) * scale;
 				real bearing_x = header->bearing_x * scale;
 				real advance = (short)header->advance_width * scale;
-				// The repeated calculation matches the original's code.
+				// The right-edge test repeats the glyph advance calculation to match the original's code.
 				real edge_advance = (short)header->advance_width * scale;
 
 				// Save the width before this glyph in case the next word does not fit.
@@ -566,7 +566,7 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 						{
 							resume_index = break_index;
 							width = break_width;
-							wrapped = true;
+							rewound_to_break = true;
 						}
 						done = true;
 					}
@@ -582,7 +582,7 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 			done = true;
 
 		// A saved break may be earlier than the token that ended measurement.
-		if (!wrapped)
+		if (!rewound_to_break)
 			resume_index = iterator->index;
 	} while (!done);
 	s_text_line_measurement result = { width, resume_index };

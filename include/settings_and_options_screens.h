@@ -46,7 +46,7 @@ public:
 };
 
 /* The caller keeps this view of s_saved_game_file_task until the background job finishes.
-   The campaign menu reads the header alone. A profile save can also transfer the full game state. */
+   The campaign menu keeps only the header. The reader still reads the body to verify the signature. */
 struct s_saved_game_read
 {
 	bool volatile done;
@@ -149,14 +149,15 @@ long __fastcall bitmap_widget_is_progress_bar(c_ui_image *widget);
 /* Passing null restores the image from the definition. The widget takes the size of the image it shows. */
 void __fastcall bitmap_widget_set_bitmap(c_ui_image *widget, s_bitmap_element *bitmap);
 
-/* Select an image from a bitmap tag on the screen. A missing screen or invalid tag slot leaves the image alone. */
+/* screen_bitmap_index selects a tag on the screen. A missing screen or invalid tag slot leaves the image alone.
+   An out-of-range bitmap_index within the tag restores the image from the widget's definition. */
 void __fastcall bitmap_widget_set_screen_bitmap(long screen_bitmap_index, c_ui_image *widget, long bitmap_index);
 
 /* The parent skips such an emblem when it measures its children. */
 bool __fastcall emblem_widget_is_outside_bounds(c_emblem_widget *widget);
 
-/* Shows the emblem of a player's appearance, in the colors of a team if there is one. Some emblem widgets show
-   nothing without a bitmap index. */
+/* The widget stores team_index but draws the emblem in the player's own colors.
+   Widgets that require a bitmap index are hidden when bitmap_index is NONE. */
 void __fastcall emblem_widget_set_appearance(
 	c_emblem_widget *widget, short team_index, short bitmap_index, void const *appearance);
 

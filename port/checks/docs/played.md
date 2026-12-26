@@ -1,0 +1,27 @@
+# What has been played under the checkers, and what they cost
+
+Under both, unless a row says otherwise. Every finding is in the list.
+
+| Played | How far |
+| --- | --- |
+| The menus and the films | 37 of `port/menus`' 38 paths of one copy with no game (profiles, every kind of variant, a player's and a gamepad's pages, the lobbies), four of the campaign's five and eight that start a game (the ball, the bomb, rounds, extra time, gamepads pulled out at the end, the statistics); the three films, each to its end |
+| The campaign alone, each level | its start, a checkpoint and the change to the next, with the unit put from trigger volume to trigger volume by a test's hand; a saved game loaded and saved again |
+| The campaign alone, from the third level on | stretches of each level along its own way, driven by `play/`'s driver with a unit that nothing harms, so that scripts, fights, lifts, doors and checkpoints run as in play; five of the levels with one that can be killed, four of them on the hardest difficulty |
+| The campaign for two on one screen | the third level, the first that two can choose, to its end by its own way, on the hardest difficulty too, where one death sends both back; stretches of the twelve behind it, by the tick on the hardest difficulty too. The players are killed one at a time and together, come back beside each other or at the last checkpoint, and go on in a later sitting from the level they had come to |
+| The campaign for four on one screen, an experiment of the port's | the third level to its end by its own way, into the fourth; the seventh's first hall; stretches of all 13 levels, by the tick, and each level's trigger volumes with the first player put into them by a test's hand; each player's pause screen, and the way back to the last save |
+| Games of four on one screen | one of each of the seven types, each on another map; on the Vulkan renderer with the wide picture under the undefined-behaviour checker alone |
+| System link, two and three copies | twelve maps, the seven types: both weapons, grenades and blows on foot; a player who joins a game in progress; a host that vanishes, and one that leaves by its pause list; games that end by score, by time and by the host, the results and a second game |
+| Vehicles, on one screen and over system link | a driver with a gunner, with a passenger and with both: driven, fired from, blown up with all aboard, and taken over by another player, who may be thrown out in turn |
+| A stranger on the network | damaged and made-up packets by the ten thousand, sent at a host and at a client |
+
+## What it costs
+
+A build of the whole game takes a third to nearly twice as long again. The program's file grows from 7 MB to 50 with
+both checkers. They cost the game's own thread two to three times its processor time, and the address checker 0.4 GB of
+memory. With software graphics the picture sets the pace, so a run shows little of it.
+
+A 32-bit program has 4 GB of addresses, and the address checker and a Vulkan driver that draws on the processor can
+use them up between them. A new campaign on a loaded machine ended so, in the driver's library, as the second map
+began: the checked game held 3.0 GB with no free piece above 16 MB, the port's own build 2.3 GB with one of 1.2 GB.
+The report is `out of memory`, and `--sort` calls it new: it is no fault of the game's. `--graphics software` behind
+the `--` draws without that driver, and the same campaign goes on in 1.5 GB.

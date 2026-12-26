@@ -128,7 +128,8 @@ struct matrix3x3
 	vector3f up;
 };
 
-/* A scale, three axes and a position, 13 reals in all. */
+/* Maps a local point into the other frame by applying a uniform scale, rotating it
+   onto the three axes and adding the position. A displacement skips the last step. */
 struct transform4x3f
 {
 	real scale;
@@ -315,8 +316,9 @@ static __forceinline void quaternion_unit_or_identity(quaternionf *rotation)
 	}
 }
 
-/* These are the seed constants in globals.h, which includes this header. Keep both orders
-   of the product below. The two paths return the high half of the same new seed. */
+/* These are the seed constants in globals.h, which includes this header.
+   random_next and _random use opposite orders for the seed and multiplier to match the original's code.
+   The two paths return the high half of the same new seed. */
 #define k_random_multiplier 0x19660d
 #define k_random_increment 0x3c6ef35f
 #define k_random_result_shift 16
@@ -359,7 +361,8 @@ static inline bool real_value_is_finite(real value)
 	return (*(long *)&value & k_real_math_exponent_mask) != k_real_math_exponent_mask;
 }
 
-/* Advances the seed once and interpolates between the bounds. Either endpoint is possible. */
+/* Advances the seed once and interpolates between the bounds. Either endpoint is possible.
+   file and line have no effect. */
 real random_real_between(dword *seed, char const *file, long line, real lower_bound, real upper_bound);
 
 #endif

@@ -237,7 +237,7 @@ static bool height_above_ground(long unit_index, const real *position, real *hei
    second of this copy's frames in the map must have the ground within half
    a unit under it. Called right after those frames, while the world is as
    the last sample has it. (A player can stop just past the top of a jump
-   and stay there, which the walking checks do not see: README.md, "What can
+   and stay there, which the walking checks do not see: docs/system_link_game.md, "What can
    stop a game or a player". The actions step after each jump, so a player
    still hanging here is one that its own stick did not wake.) */
 static void none_hangs(void)

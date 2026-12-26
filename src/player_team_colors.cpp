@@ -60,8 +60,8 @@ color3f team_get_color(short team)
 	return result;
 }
 
-// Defaults take priority over the team. Otherwise a team color moves the player's
-// first color to the second slot and leaves the last two slots alone.
+// Defaults make the first two colors white. Otherwise NONE keeps the player's colors,
+// and a team puts its color first and the player's first color second.
 // @retail 0x7f790
 void player_get_appearance_colors(short team_index, bool use_default, s_player_appearance const *appearance, color3f *colors)
 {
@@ -119,22 +119,24 @@ bool player_name_choose_random(word *name, long capacity)
 }
 
 // Tries the requested name first if nonempty, then random names until one is unique after truncation.
-// Returns false after 100 collisions or if a random name is needed and the list is unavailable.
+// Returns false after 100 collisions or if the random name list is needed but unavailable.
+// On failure the buffer holds the last candidate, or an empty string if none was tried.
 // @retail 0x7f660
-bool __stdcall player_name_choose_unique(wchar_t *name, long length, const wchar_t *requested, long count, const wchar_t **names)
+bool __stdcall player_name_choose_unique(
+	wchar_t *name, long capacity, const wchar_t *requested, long count, const wchar_t **names)
 {
 	long attempt = 0;
 	bool result = false;
-	wcsncpy(name, L"", length - 1);
-	name[length - 1] = 0;
+	wcsncpy(name, L"", capacity - 1);
+	name[capacity - 1] = 0;
 	for (; attempt < k_player_name_attempt_limit; attempt++)
 	{
 		if (attempt == 0 && requested && wcslen(requested) > 0)
 		{
-			wcsncpy(name, requested, length - 1);
-			name[length - 1] = 0;
+			wcsncpy(name, requested, capacity - 1);
+			name[capacity - 1] = 0;
 		}
-		else if (!player_name_choose_random((word *)name, length))
+		else if (!player_name_choose_random((word *)name, capacity))
 			break;
 		result = true;
 		for (long player = 0; player < count; player++)

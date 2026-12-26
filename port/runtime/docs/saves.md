@@ -1,0 +1,59 @@
+# Saves
+
+How the runtime protects a save, when a full disk puts the old save at risk, and how the program ends.
+For the folders to back up see [Where the saves are](../../docs/saves.md).
+
+## Saved games
+
+A save is a folder of `u:` named by 8 hex digits, with its display name in `savename.port` beside the game's own
+files. A new save takes the first free number, and a search gives them in the order of their folders' names, so the
+game lists the profiles in one order on every system.
+
+- **Replacing a file.** Normally the runtime writes `NAME.port-new-NUMBER` beside the old file. When the game
+  closes it the runtime flushes it to disk and renames it to `NAME.port-whole`. From then on a reader can use
+  the new file even if the last rename to `NAME` has to wait. If another program holds the old name, the runtime
+  retries for a second, then copies the file over the old one; a copy cut off is made again at the next start. A new
+  file that a virus scanner holds for longer than six seconds gets its place when the game next opens the save or lists
+  the saves.
+- **A new name.** The game makes a new save, deletes the old one, and only then writes the new one's file. The runtime
+  keeps the old one until that is whole: with its name put away (`savename.old-` and the new folder's number), or still
+  listed where another program holds the name. After an end in between it has its name back at the next start.
+- **A new save that cannot be made** (a full disk, no room for another open file) leaves nothing, and the game says so.
+- **A delete** takes the name first and finishes at the next start when it was cut off. While another program holds the
+  name the save stays, whole. The game takes no notice, so the runtime tells the player.
+- **A full disk.** The game's screen says the same thing whether a campaign was saved or not. The runtime tries
+  to keep about 4 MB in `u:\port~saves.room` for a campaign or a replacement of an existing nonempty file.
+  It avoids taking free space below the 4.6 MB the game checks for at sign-in. After using the reserve it tries
+  to make it again.
+  If there is no room for a separate file, the runtime may overwrite the old one. For files up to 4 MB
+  `port_save_gather` tries to collect the changes in memory and write them at close. If it cannot, writes go
+  straight to the file. An interruption during an overwrite can damage the old save.
+- **One call at a time.** `port_save_begin` in `save_folders.c` serialises creates, deletes and searches with a
+  lock shared by the program's threads. For a folder another program has locked it waits up to two seconds, then
+  goes on without the folder lock. The [lock held for the whole game](files.md#when-a-drive-fails) is separate.
+- **Leftovers.** A search hides an unfinished save from another run once the folder's time differs from the
+  current time by at least 200 ms (`port_save_half_made`). The name is then free. Cleanup waits a day because a
+  folder shared between PCs can get a save's name long before its files. At startup, with the folder locked,
+  the runtime removes abandoned save folders that hold only a name, a picture, empty or zero-filled files,
+  or a copy of another save's campaign left by a rename.
+- **Signatures** are SHA-1 of a fixed prefix, the non-roamable flag and the data.
+
+A missing or empty `savename.port` keeps a save out of the list. Its files stay. A nonempty name the game does
+not recognise can still reach the game, which calls the save damaged and offers to delete it.
+
+## The program's end
+
+- **Waiting for writes.** At the window's close, Ctrl+C and the game's own end, `port_files_finish` in `files.c`
+  waits for all writes to finish and for 250 ms to pass since the last save write. After one second it stops
+  other threads from beginning writes and drops the 250 ms requirement. After three seconds it stops waiting
+  even if a write is still running. The rest of shutdown follows.
+- **Stopping the motors** is covered in [Rumble](gamepads.md#rumble).
+- **An end has 15 seconds.** A library that waits for a thread of its own would keep the program,
+  unseen, and with it its folders. So on Windows no library is told of the end (`port_end_process`
+  in `windows/start.c`). On Linux the program's own `exit` (`port/link/time_limit.c`) begins the limit, so
+  each end that goes through it has it, a closed terminal too. Past it the process ends and says so.
+- **The dashboard.** The port has none. When the game asks for it the program logs the page requested and ends
+  with status 0. Requests for disk space, network settings or online accounts also tell the player what to do.
+  Asking for the dashboard's main menu just leaves the game.
+
+[The statuses](../../docs/trouble.md) that a game ends with are in the page for players.

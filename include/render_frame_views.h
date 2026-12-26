@@ -1,5 +1,6 @@
-/* A frame contains one view per local player and a separate view for the interface.
-   The renderer draws them all before it shows the frame. */
+/* A game frame has one to four player views and a separate view for the interface.
+   All players share one view during a cutscene. While waiting for the game to run,
+   the renderer draws only the interface view. */
 
 #ifndef RENDER_FRAME_VIEWS_H
 #define RENDER_FRAME_VIEWS_H
@@ -33,9 +34,9 @@ struct s_render_frame_view
 	s_camera_storage frame_camera;
 	/* Current and smoothed brightness, each in low, high, average order. */
 	real histogram_range[k_exposure_range_count][k_exposure_measure_count];
-	real *histogram; /* Exposure readback counts 256 brightness levels. */
-	long histogram_index; /* Exposure curve table index, clamped to 0 or 1. */
-	dword frame_count; /* Exposure samples brightness every eighth frame. */
+	real *histogram; /* Shared buffer for the fractions of pixels at 256 brightness levels. */
+	long histogram_index; /* View index, clamped to 0 or 1 when selecting the exposure curve. */
+	dword frame_count; /* Measurement modes sample every eighth frame. screen_effects_draw uses reset mode. */
 };
 CHECK_SIZE(s_render_frame_view, 0x118);
 CHECK_OFFSET(s_render_frame_view, camera, 0xc);

@@ -792,7 +792,7 @@ struct s_scenario_object_bits
 	}
 };
 
-// Keep this copy of object_placement_can_spawn_here inline in the BSP pass under /Ob1.
+// Under /Ob1 the BSP pass inlines this copy of object_placement_can_spawn_here to match the original's code.
 PRIVATE __forceinline bool object_placement_is_bsp_eligible(s_scenario_object_placement const *record, bool force)
 {
 	bool creatable = !(record->flags & k_scenario_placement_skip_automatic_flag);

@@ -15,8 +15,8 @@
 # back to the pause screen), B. The second copy ends the game: B on the
 # post-game statistics gives this copy (not the leader) the leave choice
 # (0x98), up and A leave the session; B out of the games list, the sign-in and
-# the sign-out dialog. Needs the player's executable (port/menus/README.md, "A
-# game start").
+# the sign-out dialog. Needs the player's executable (port/menus/README.md,
+# "Running it").
 # menus: --seconds 1150 --tag menus-e --online-loopback 51700,51500,51600 --game-start --cache menus-game-e
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

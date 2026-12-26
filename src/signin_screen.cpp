@@ -102,7 +102,7 @@ void c_4way_signin_screen::update_tree()
 		dword const *appearance = 0;
 		s_player_profile profile;
 		long profile_index;
-		/* the name and the look, which the groups of widgets show */
+		/* Each item copies the appearance but keeps only a pointer to the profile name. */
 		if (signed_in)
 		{
 			player_slot_get_profile(controller, &profile, &profile_index);
@@ -220,8 +220,8 @@ void c_4way_signin_screen::update_tree()
 		{
 			model_widget_show_player((c_ui_model_view *)model, appearance, 1);
 		}
-		/* the mark of a signed-in player, or the picture of the gamepad: frame 0 without one, 1 for the alternate model and 2
-		   for the standard one */
+
+		/* An empty slot shows the gamepad in place of the signed-in player's mark. */
 		c_ui_widget *bitmap = find_child(_ui_widget_image, (short)signed_in_bitmap, false);
 		if (bitmap)
 		{
@@ -233,6 +233,7 @@ void c_4way_signin_screen::update_tree()
 			bitmap->is_visible = !signed_in;
 			if (!signed_in)
 			{
+				/* Frame 0 means disconnected, 1 alternate and 2 standard. */
 				short frame = input_get_gamepad_type((short)controller) > _gamepad_type_standard ?
 					(short)(connected != 0) : (short)(connected ? 2 : 0);
 				bitmap_widget_set_frame((c_ui_image *)bitmap, frame);
@@ -330,7 +331,7 @@ screen_load_proc c_4way_signin_screen::get_load_proc()
 	return signin_screen_load_join_invite;
 }
 
-/* The screen starts with no game variant selected. Players choose profiles when they join. */
+/* Opening the sign-in screen clears the window manager's choice of matchmaking hopper. */
 // @retail 0x2524f8
 void c_4way_signin_screen::load(void *parameters)
 {
@@ -369,15 +370,15 @@ bool __stdcall signin_screen_back_confirmed(long controller)
 // @retail 0x252a67
 bool signin_screen_join_pressed(c_4way_signin_screen *screen, s_widget_event *event)
 {
-	long param = event->param;
+	long button = event->param;
 
-	if (param == _gamepad_button_a || param == _gamepad_button_start)
+	if (button == _gamepad_button_a || button == _gamepad_button_start)
 	{
 		bool live = online_is_logged_on() || screen->mode == _signin_mode_join_invite;
 
 		player_slot_open_profile_screen(event->controller_index, live);
 	}
-	else if ((param == _gamepad_button_b || param == _gamepad_button_back) && player_slot_count_active() == 0)
+	else if ((button == _gamepad_button_b || button == _gamepad_button_back) && player_slot_count_active() == 0)
 	{
 		dialog_choice_show(_window_channel_submenu, _dialog_nobody_signed_in, k_window_channel_shared_window,
 			1 << event->controller_index, signin_screen_back_confirmed, 0, 0);
@@ -392,9 +393,9 @@ bool signin_screen_join_pressed(c_4way_signin_screen *screen, s_widget_event *ev
 bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event *event)
 {
 	bool result = true;
-	long param = event->param;
+	long button = event->param;
 
-	if (param == _gamepad_button_a || param == _gamepad_button_start)
+	if (button == _gamepad_button_a || button == _gamepad_button_start)
 	{
 		s_screen_parameters parameters;
 
@@ -451,7 +452,7 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 			parameters.load(&parameters);
 		}
 	}
-	else if (param == _gamepad_button_b || param == _gamepad_button_back)
+	else if (button == _gamepad_button_b || button == _gamepad_button_back)
 	{
 		if (player_slot_count_active() == 1)
 		{
@@ -497,8 +498,8 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 	return result;
 }
 
-// A dialog or progress screen blocks input here. Otherwise, button presses go to the join or continue handler
-// according to the controller's sign-in state.
+// A dialog or progress screen blocks input here. A signed-out controller consumes every button press.
+// A signed-in controller passes buttons other than A, Start, B and Back to the base screen.
 // @retail 0x252ad7
 bool c_4way_signin_screen::handle_event(s_widget_event *event)
 {

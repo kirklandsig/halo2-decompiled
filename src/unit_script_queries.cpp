@@ -13,7 +13,8 @@
 #include "unit_record.h"
 #include "unit_object_type.h"
 
-// The angle is in radians. This test ignores obstacles between the head and the point.
+// Compare the look vector with the direction from the head marker, or the first node if the
+// marker is missing. The angle must be strictly below the limit in radians. Obstacles are ignored.
 // @retail 0xcc2b0
 bool unit_is_facing_point(long unit_index, point3f const *point, real angle)
 {

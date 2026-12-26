@@ -72,7 +72,7 @@ static struct
    rectangle, or the system's metrics when that is empty. (Under Wine's
    desktop without a display driver the width metric can read 0, at about
    half of all readings in a small program, the desktop window's
-   rectangle never; README.md, "Full screen and the display's size".) */
+   rectangle never; docs/desktops.md, "Full screen and the display's size".) */
 static int port_system_main_display(struct port_system_rect *whole)
 {
 	whole->left = whole->top = whole->right = whole->bottom = 0;

@@ -1,4 +1,4 @@
-"""The scripts: each keeps the format and the rules of README.md's "Writing a path", and names rows its lists have."""
+"""The scripts: each keeps the format and the rules of docs/writing_a_path.md, and names rows its lists have."""
 import glob
 import os
 import re

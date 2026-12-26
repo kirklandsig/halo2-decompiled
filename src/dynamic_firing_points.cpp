@@ -315,7 +315,7 @@ failed:
 long dynamic_firing_points_find(long owner, short type)
 {
 	long result = NONE;
-	// Keep the owner on the stack across the pool walk.
+	// The pool walk reads the owner through a pointer to its stack slot to match the original's code.
 	long const *owner_reference = &owner;
 	s_record_pool_iterator iterator;
 	iterator.data = g_ai_dynamic_firing_points;

@@ -3,7 +3,7 @@
 put back and pressed by a program (host/stand_in_pads.c says how).
 
 Pads(folder) keeps the folder HALO2_PORT_INPUT_DIR names; run the game with build(folder)'s library in LD_PRELOAD. do()
-takes the lines of the runtime's gamepad script (port/runtime/README.md, "A scripted gamepad"): "+0 pad 2 tap a-button",
+takes the lines of the runtime's gamepad script (port/runtime/docs/gamepad_script.md): "+0 pad 2 tap a-button",
 "+1 press start-button 0.5", "+0 stick left 0 1", "down", "up", "release", "unplug", "plug". A tap is held for TAP or
 STEP seconds, below, and on until the game has read it where Pads.read can tell. A press comes to the game through the
 backend's thread and its search, with their delays.

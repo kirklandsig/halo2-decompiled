@@ -113,7 +113,7 @@ bool link_connection_owner_active(s_link_connection *connection)
 	return callback && callback->active;
 }
 
-// Keep this call out of line here and in the session message dispatcher.
+// The observer and session message dispatcher call the address lookup out of line to match the original's code.
 inline __declspec(noinline) bool link_connection_get_address(s_link_connection *connection, s_network_address_and_port *address);
 
 // A closed connection still holds its last address. Free and newly allocated slots have none.
@@ -596,7 +596,7 @@ void network_observer_channel_check_connect(s_network_observer *observer, long c
 // @retail 0x78330
 bool network_observer_channel_find_address(s_network_observer *observer, long channel_index)
 {
-	// Keep the failure result on the stack while trying each owner.
+	// The owner search keeps its failure result on the stack to match the original's code.
 	volatile bool result = false;
 	s_network_observer_channel *channel = &observer->channels[channel_index];
 	long status = network_observer_channel_connect_status(observer, channel_index);
@@ -767,7 +767,7 @@ finish_host_check:
 	return result;
 }
 
-// Direct access changes the code in the connection and budget updates. Keep the byte addressing.
+// The connection and budget updates address channel fields by byte offset to match the original's code.
 #define CHANNEL_MEMBER(type, channel, field) (*(type *)((byte *)(channel) + offsetof(s_network_observer_channel, field)))
 
 static inline void observer_statistics_reset(s_network_statistics *statistics);
@@ -1258,7 +1258,7 @@ void network_observer_channel_probe(s_network_observer *observer, long channel_i
 	if (handle != NONE && qos_is_complete(handle))
 	{
 		s_qos_result *result = &channel->probe_metrics;
-		// Preserve the result pointer on the stack for the query.
+		// Taking the address of the QoS result pointer keeps it on the stack to match the original's code.
 		s_qos_result *const *result_reference = &result;
 		if (qos_target_result(handle, 0, *result_reference))
 		{
@@ -1578,7 +1578,7 @@ void network_observer_channel_start_bandwidth(s_network_observer *observer, long
 	long minimum_delay = observer->configuration->initial_delay_floor_time;
 	if (delay > minimum_delay)
 		minimum_delay = delay;
-	// Keep both writes to the baseline, even when the floor has no effect.
+	// The baseline delay is written twice, even when the floor has no effect, to match the original's code.
 	channel->baseline_delay = minimum_delay;
 	channel->probe_failures = 0;
 	channel->smoothed_delay = minimum_delay;
@@ -2170,7 +2170,7 @@ void network_observer_update_bandwidth_cycle(s_network_observer *observer)
 				{
 					sample_count++;
 					long rate = 0;
-					// Keep the send rate calculation inline for this sample.
+					// This sample computes the send rate inline to match the original's code.
 					long start = observer->cycle_start_time;
 					long age = observer_time_get() - start;
 					if (age > 0)
@@ -2313,7 +2313,7 @@ void network_observer_control_bandwidth(s_network_observer *observer)
 		if (channel->state)
 		{
 			s_link_connection *connection = link_connection_get(base->connection_index);
-			// Keep the explicit bool conversions on both sides of each callback test.
+			// Both sides of each callback test are cast to bool to match the original's code.
 			if (channel->active && (!enabled || connection->state != _link_connection_state_established ||
 				(bool)(connection->callback != NULL) != (bool)channel->has_callback ||
 				(bool)(connection->callback && connection->callback->active ? 1 : 0) != (bool)channel->callback_active))
@@ -2479,7 +2479,8 @@ static __forceinline real observer_budget_rate(s_network_observer *observer, lon
 	return result;
 }
 
-// These loops advance a pointer to a field inside each channel. Keep that field as the base.
+// These loops advance a pointer to a field inside each channel.
+// Offsets to the other fields are measured from that field to match the original's code.
 #define CHANNEL_FIELD(type, pointer, stands_at, field) (*(type *)((pointer) + \
 	((long)offsetof(s_network_observer_channel, field) - (long)offsetof(s_network_observer_channel, stands_at))))
 

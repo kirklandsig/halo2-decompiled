@@ -6,6 +6,8 @@
 
 #include "simulation_aim_target.h"
 
+/* Projectile creation uses the first two widths for the firing player and guidance marker.
+   Weapon fire and projectile impacts use k_impact_node_bits for the node struck. */
 enum
 {
 	k_firing_player_bits = 4,
@@ -19,8 +21,8 @@ enum
 struct s_projectile_impact_payload
 {
 	long definition_index;
-	real first_scale; /* both effect scales run from 0 to 1 */
-	real second_scale;
+	real first_scale; /* Effect scale from impact angle or damage, 0 to 1. Defaults to 1. */
+	real second_scale; /* Remaining target vitality, 0 to 1. Defaults to 0. */
 	vector3f direction;
 	vector3f position; /* world point of impact */
 	vector3f normal;
@@ -50,11 +52,11 @@ struct s_weapon_fire_event_data
 		real position[sizeof(point3f) / sizeof(real)];
 	};
 	vector3f direction;
-	s_aim_target_result relevance;
+	s_aim_target_result relevance; /* Aim target and strengths of the gunner or weapon carrier. */
 	bool has_lock_target;
 	byte unknown39[3];
 	long target_entity_index;
-	long target_marker_index; /* NONE for a lock without a marker */
+	long target_marker_index; /* With a lock, the receiver reads 0 to 31. A sender's NONE decodes as 31. */
 };
 CHECK_SIZE(s_weapon_fire_event_data, 0x44);
 CHECK_OFFSET(s_weapon_fire_event_data, has_relative_aim_point, 0xc);
@@ -66,8 +68,9 @@ CHECK_OFFSET(s_weapon_fire_event_data, target_marker_index, 0x40);
 
 struct s_collision_test_result;
 
-/* Skips barrels fired locally from the controls. A client sends only for a locally controlled shot.
-   A target other than NONE requires the impact point relative to node_index. */
+/* Skips barrels fired solely from the controls. A client sends only locally controlled shots.
+   The host excludes the firing player's machine. For an immediate attachment, target_index names
+   the object and point is relative to node_index. With target_index NONE, both are ignored. */
 void __fastcall simulation_event_send_weapon_fire(
 	long weapon_index, long barrel_index, long target_index, long node_index, point3f const *point);
 

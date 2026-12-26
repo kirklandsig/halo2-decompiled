@@ -199,7 +199,7 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 		bit_vector_set(valid, cluster->sound_index, true);
 	}
 
-	// Keep the nearest exit for the local cluster and the shortest incoming path for each other source.
+	// Keeps the nearest exit for the local cluster and the shortest incoming path for each other source.
 	s_portal_path_list *paths = &bsp->sound_paths[cluster->sound_path_index];
 	for (long i = 0; i < paths->count; i++)
 	{
@@ -318,7 +318,7 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 		bit_vector_set(valid, cluster->environment_index, true);
 	}
 
-	// Keep the nearest exit for the local cluster and the shortest incoming path for each other source.
+	// Keeps the nearest exit for the local cluster and the shortest incoming path for each other source.
 	s_portal_path_list *paths = &bsp->environment_paths[cluster->environment_path_index];
 	for (long i = 0; i < paths->count; i++)
 	{

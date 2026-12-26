@@ -1,7 +1,7 @@
 # port/link/reach_known.tsv: the variables port/link.py --reach listed (port/link/reach.py, the port's compiler) when
-# the list was last read through, each with why it is or is not a fault (port/link/README.md, "Variables shorter than
-# their use"). --reach marks each row of reach.tsv against it, and port/link/link_test.py's default run fails when the
-# game's files have a variable this list lacks, or one reached farther than it says.
+# the list was last read through, each with why it is or is not a fault (port/link/docs/checks.md, "Variables shorter
+# than their use"). --reach marks each row of reach.tsv against it, and port/link/link_test.py's default run fails when
+# the game's files have a variable this list lacks, or one reached farther than it says.
 # A row: kind (local, parameter, global); the file (a global's: the one that defines it); the function (bare name;
 # '-' for a global, which any function may reach past); the variable (as reach.py names it; a global's bare name);
 # its size and the farthest byte reached (the byte after the last), in bytes; why.

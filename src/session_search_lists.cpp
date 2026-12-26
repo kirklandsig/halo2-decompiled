@@ -33,7 +33,7 @@ enum
 #define k_datum_index_mask 0xffff
 #define k_datum_salt_shift 16
 
-// Keep the byte stride when indexing the shared list.
+// Entries in the shared search list are addressed by byte offset to match the original's code.
 #define SEARCH_RESULT(entries, index) TABLE_ENTRY(s_session_search_result, entries, index)
 
 PRIVATE __forceinline long search_time(void)
@@ -43,7 +43,7 @@ PRIVATE __forceinline long search_time(void)
 
 s_online_search_globals g_online_search_globals = { 0 };
 
-// Keep task cleanup out of line when ending a search.
+// session_search_end calls online_search_stop out of line to match the original's code.
 __declspec(noinline) void online_search_stop(void);
 
 // The online search closes its task and probes here. session_search_end frees the shared list.
@@ -193,7 +193,7 @@ void __stdcall system_link_search_store_reply(s_network_message_search_reply con
 	}
 }
 
-// Keep the shared cleanup out of line for both close and restart.
+// Closing or stopping a search calls session_search_end out of line to match the original's code.
 __declspec(noinline) void session_search_end(void);
 
 // If the search fails to start after allocation, the next attempt reuses the list.

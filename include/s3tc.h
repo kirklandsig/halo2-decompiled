@@ -12,7 +12,7 @@ struct S3TCBlockRGBA_interpolated;
    clears all 16 output colors even though a normal call writes just one. */
 void __fastcall s3tc_decode_dxt1_pixel(S3TCBlockRGB const *block, S3TC_COLOR *pixel, short column, short row);
 
-/* Expands the DXT3 alpha to eight bits by repeating its four bits. */
+/* Takes the color from the DXT1 decoder and replaces its alpha with the four DXT3 alpha bits repeated twice. */
 void __fastcall s3tc_decode_dxt3_pixel(
 	S3TCBlockRGBA_explicit const *block, S3TC_COLOR *pixel, short column, short row);
 

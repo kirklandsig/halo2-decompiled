@@ -332,7 +332,7 @@ PRIVATE __forceinline void sound_effect_release(long effect_index)
 /* From here on the pool walks use the inline release. */
 #define sound_effect_delete sound_effect_release
 
-// Keep this single-exit form of sound_effect_new inline for standalone effects.
+// Standalone effects use an inline version of sound_effect_new with one return to match the original's code.
 PRIVATE __forceinline long sound_effect_allocate(s_sound_companion_event_group *effect_definition)
 {
 	long effect_index = NONE;

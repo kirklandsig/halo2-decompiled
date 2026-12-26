@@ -86,7 +86,7 @@ static void __cdecl late(void)
 
 static DWORD WINAPI writer(void *)
 {
-	DWORD pause = 0, count;
+	DWORD count;
 	if (mode_is("copy"))
 	{
 		HANDLE map = CreateFileA("z:\\copy.bin", GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
@@ -121,7 +121,7 @@ static DWORD WINAPI writer(void *)
 		test_copy(path + test_length(path), "profile");
 		save(path, 3, 5);
 	}
-	return pause;
+	return 0;
 }
 
 /* registered before the first write, so it runs once the end has waited */

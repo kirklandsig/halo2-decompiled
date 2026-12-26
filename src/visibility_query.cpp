@@ -1095,7 +1095,7 @@ void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *query)
 		for (long i = 0; i < count; i++)
 		{
 			long index = indices[i];
-			// Keep the cluster lookup separate from the stamp test.
+			// The light's cluster is looked up separately from its stamp to match the original's code.
 			s_light_datum *light = &((s_light_datum *)g_lights->data)[index & k_datum_index_mask];
 			if (((s_light_datum *)g_lights->data)[index & k_datum_index_mask].location.cluster_index == NONE &&
 				light_is_bright_enough(index) && light->stamp != g_light_marks_storage.stamp)

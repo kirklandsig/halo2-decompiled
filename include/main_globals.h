@@ -31,7 +31,7 @@ struct s_main_globals
 	byte quit_game;  /* Save and return to the menus. The main loop keeps running. */
 	byte player_revert_pending;  /* The cutscene must allow this before it becomes revert_pending. */
 	byte switch_structure_bsp;
-	byte preserves_revert_sounds;  /* Keep music and loops with split sends across a checkpoint restore. */
+	byte preserves_revert_sounds;  /* Keeps music and loops with split sends across a checkpoint restore. */
 	byte preserves_cinematic_music;  /* Cinematic music needs both flags to keep playing. */
 	byte profile_save_pending;
 	byte unknown77;

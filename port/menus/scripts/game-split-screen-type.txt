@@ -10,7 +10,7 @@
 # pause screen now lists change teams (its fourth entry), A opens it (0xc6), B
 # and B close both. End game again, the post-game statistics' B to the lobby, B
 # out to the main menu and its dialog. Needs the player's executable
-# (port/menus/README.md, "A game start").
+# (port/menus/README.md, "Running it").
 # menus: --seconds 1410 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

@@ -51,7 +51,7 @@ long c_replication_packet_client::read_packet(dword *sequence, s_bitstream *stre
 	}
 	starts[k_packet_channel_count] = total;
 
-	// Apply only a complete packet, in channel order.
+	// In skipping mode the reads advance the stream without changing the simulation.
 	if (error == _replication_read_ok && stream->mode != _bitstream_mode_skipping)
 	{
 		for (long channel_index = 0; channel_index < k_packet_channel_count; channel_index++)
@@ -62,7 +62,7 @@ long c_replication_packet_client::read_packet(dword *sequence, s_bitstream *stre
 		}
 	}
 
-	// Each channel can leave allocated payloads behind even on a failed read.
+	// Applying a block clears the pointers to payloads it takes over. Free everything left, even on a read error.
 	for (long block_index = 0; block_index < total; block_index++)
 	{
 		s_replication_receive_block *block = &blocks[block_index];
@@ -100,7 +100,7 @@ void c_replication_packet_client::message_delivered(void *packet_key)
 // @retail 0x97f30
 void c_replication_packet_client::message_retired(long sequence, long was_delivered)
 {
-	// Keep the full argument load before walking the channels.
+	// The full sequence number is read before the channel loop to match the original's code.
 	long packet_key = *(volatile long *)&sequence;
 	for (long channel_index = 0; channel_index < k_packet_channel_count; channel_index++)
 	{
@@ -159,10 +159,10 @@ void c_replication_entity_channel::release_all_entities()
 		{
 			long handle = entry->handle;
 			s_replication_entity_slot *slot_state = &table->slots[handle & k_entity_index_mask];
-			word mask = slot_state->deletion_views;
-			if (mask & (1 << view_index))
+			word deletion_mask = slot_state->deletion_views;
+			if (deletion_mask & (1 << view_index))
 			{
-				slot_state->deletion_views = mask & ~(1 << view_index);
+				slot_state->deletion_views = deletion_mask & ~(1 << view_index);
 				s_replication_entity_table *entities = table;
 				if (entities->slots[handle & k_entity_index_mask].deletion_views == 0)
 				{
@@ -185,9 +185,10 @@ void c_replication_entity_channel::release_all_entities()
 	first_active_index = NONE;
 }
 
-// Counts a new pending update only if the known entity has no earlier changes or pending deletion.
+// Record changed fields even before creation. Only a known entity with no dirty fields or pending deletion
+// adds to the pending update count.
 // @retail 0x980d0
-void c_replication_entity_channel::mark_entity_changed(long handle, dword mask)
+void c_replication_entity_channel::mark_entity_changed(long handle, dword changed_fields)
 {
 	long index = handle & k_entity_index_mask;
 	s_replication_channel_entity *entry = &entries[index];
@@ -196,7 +197,7 @@ void c_replication_entity_channel::mark_entity_changed(long handle, dword mask)
 		if (!((1 << view_index) & table->slots[index].deletion_views) && entry->dirty_fields == 0)
 			pending_update_count++;
 	}
-	entry->dirty_fields |= mask;
+	entry->dirty_fields |= changed_fields;
 }
 
 // Reports pending work only while the channel can send.

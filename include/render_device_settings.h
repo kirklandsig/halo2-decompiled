@@ -30,7 +30,8 @@ struct s_device_setup_storage
 CHECK_OFFSET(s_device_setup_storage, settings, 0x0);
 CHECK_SIZE(s_device_setup_storage, 0xc);
 
-/* The device keeps the same settings with the two option bytes packed into flags. */
+/* The device copies the requested settings with the two option bytes packed into flags.
+   It stores an invalid interval as 1 but sends 0 to the device. The requested settings stay unchanged. */
 struct s_runtime_device_configuration
 {
 	union

@@ -1045,7 +1045,8 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
 	return false;
 }
 
-// Keep the products in this order. The shared cross3f reverses the second pair of factors.
+// Each product for the mirrored left axis puts the up component first to match the original's code.
+// The shared cross3f reverses the second pair of factors.
 static inline void animation_mirror_cross_product(vector3f const *up, vector3f const *forward, vector3f *result)
 {
 	result->i = up->j * forward->k - up->k * forward->j;

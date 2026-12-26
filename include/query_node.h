@@ -10,11 +10,11 @@
 struct s_node
 {
 	void const *shape;
-	long instance_index;
-	void const *placement; /* Transform shared with the parent for an untransformed child. */
+	long instance_index; /* Shape key. The root of a cluster trace has NONE. */
+	void const *placement; /* Points to the body's placement, which includes its transform. */
 	s_node *next; /* Parent, null at the root. */
 
-	/* On a tree shape the same slot points to the collection that supplies its children. */
+	/* Returns next. A tree shape uses the same slot for the collection that supplies its children. */
 	s_node *get_next_event() const;
 
 	/* Returns the root, which can be this node. */

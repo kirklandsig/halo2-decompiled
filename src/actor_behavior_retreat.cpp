@@ -102,7 +102,8 @@ bool actor_has_reached_retreat_position(long actor_index)
 
 		if (target)
 		{
-			// Arrival at a different goal does not count. Keep the second pool lookup here.
+			// Arrival at a different goal does not count. The route status uses a second lookup
+			// in the actor pool to match the original's code.
 			if (((s_actor_view *)actors->data)[actor_index & 0xffff].route_status == k_route_arrived &&
 				(actor->goal_type == _goal_firing_position || actor->goal_type == _goal_perch ||
 					actor->goal_type == _goal_direct_firing_position) &&

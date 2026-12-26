@@ -99,7 +99,8 @@ struct s_simulation_entity_settings
 
 /* The update part of s_simulation_entity_settings. As relevance rises between the thresholds,
    the interval falls from update_times[1] to update_times[0] milliseconds. Each priority pair
-   gives the values at relevance 0 and 1, early before the interval expires and due afterwards. */
+   gives the values at relevance 0 and 1. Use early_priority before the interval expires,
+   then due_priority until stale_update_time, then stale_update_priority. */
 struct s_update_weight
 {
 	real fixed_update_priority; /* A positive value bypasses the relevance and timing checks. */
@@ -147,7 +148,8 @@ struct s_network_configuration
 	long probe_growth_margin;
 	long estimate_growth_step;
 
-	/* Host selection, player capacity and voice routing. Both tables use the player count as index. */
+	/* Host selection, player capacity and voice routing. Player bandwidth thresholds use the
+	   player count. Host bandwidth caps use the number of machines in the session. */
 	real host_bandwidth_weight;
 	real host_latency_scale;
 	real host_latency_exponent;
@@ -191,7 +193,7 @@ struct s_network_configuration
 	long rewarded_level_gap;
 	long equal_level_bonus;
 	long level_bonus_baseline;
-	long language_scores[k_language_count][k_language_count];
+	long language_scores[k_language_count][k_language_count]; /* searching party's language, then host's */
 	long exact_fit_bonus;
 	long maximum_scored_session_time; /* seconds */
 	double session_age_weight;
@@ -210,8 +212,11 @@ struct s_network_configuration
 	short win_points[k_level_difference_count];
 	short loss_points[k_level_difference_count];
 
-	/* The player's own level selects the percentage and the adjustment added after scaling. */
+	/* Rating points needed to reach each level. On a drop of one level, keep the old level
+	   while the rating is above the midpoint between the two thresholds. */
 	long level_thresholds[k_maximum_matchmaking_level + 1];
+
+	/* The player's own level selects the percentage and the adjustment added after scaling. */
 	byte loss_percentages[k_maximum_matchmaking_level + 1];
 	byte win_percentages[k_maximum_matchmaking_level + 1];
 	short loss_adjustments[k_maximum_matchmaking_level + 1];
@@ -360,8 +365,8 @@ struct s_network_configuration
 	dword betrayal_decay_time;
 	dword boot_count_decay_time;
 	real betrayal_score_threshold;
-	long maximum_prior_boot_count;
-	real betrayal_assist_weight;
+	long maximum_prior_boot_count; /* A player with this many prior boot requests may still make another. */
+	real betrayal_assist_weight; /* The score is truncated before and after adding this. The default 0.5 adds nothing. */
 
 	long distributed_heap_size; /* bytes */
 	long single_connection_heap_size; /* bytes */

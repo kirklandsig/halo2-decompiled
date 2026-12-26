@@ -13,9 +13,11 @@ bool __fastcall vector3f_is_finite(vector3f const *vector);
 /* Shortens a longer vector to maximum and returns true. Otherwise leaves it alone and returns false. */
 bool __stdcall vector3f_limit_length(vector3f *vector, real maximum);
 
-/* Rejects null input. Yaw spans 0 to one turn and pitch a quarter turn either way, in radians.
+/* Checks the start of s_simulation_control_packet through zoom_level. Rejects null input.
+   Yaw spans 0 to one turn and pitch a quarter turn either way, in radians.
    Movement must be in [-1, 1] on each axis and only the low four button bits may be set.
-   Zoom and weapon slots must be NONE or 0 to 3. The hands cannot select the same occupied slot. */
+   Zoom and weapon slots must be NONE or 0 to 3. The hands cannot select the same occupied slot.
+   The two-bit zoom field in a network message can supply only NONE or 0 to 2. */
 bool __fastcall player_input_state_is_valid(s_player_input_state const *state);
 
 #endif

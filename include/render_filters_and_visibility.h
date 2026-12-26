@@ -97,8 +97,10 @@ void __fastcall spherical_harmonics_interpolate(
 	const real *first, const real *second, long order, real fraction, real *out);
 
 /* Blends the nearest sample and the nearest on the opposite side using the projected position.
-   With no opposite sample, copies the first. Each sampled color has order squared coefficients.
-   Animated lighting copies the global coefficients. It and the no-sample fallback leave direction alone. */
+   Both searches stop at 1024 world units. The first defaults to sample zero. Without an opposite
+   sample, copies the first. Each color gets order squared coefficients, except that animated
+   lighting always copies nine. Animated lighting and the green fallback for missing samples
+   leave direction alone. */
 void __stdcall light_samples_evaluate_at_point(
 	s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
 	vector3f *direction, point3f const *position);
@@ -119,8 +121,8 @@ void __fastcall visibility_slots_begin_view(long player);
 void __fastcall visibility_slots_read_results(void);
 
 /* Reuses a matching slot or claims one of 511. The first request each frame copies size bytes
-   of callback data (at most 24). Returns NONE for a full table without a match, disabled tests,
-   no current player, a scaled frame or a depth layer. */
+   of callback data. The caller must keep size at or below 24. Returns NONE for a full table
+   without a match, disabled tests, no current player, a scaled frame or a depth layer. */
 long __fastcall visibility_slot_find_or_add(s_slot_key *key, const void *data, long size);
 
 /* Multiplies this slot's visibility by the linked slot's fraction when read. NONE clears the link.
@@ -132,7 +134,8 @@ void __fastcall visibility_slot_set_link(long linked_index, long slot_index);
 real __fastcall visibility_slot_get_fraction(s_visibility_slot *slot, bool skip_link);
 
 /* Requests a test for this view's water and passes the water state address to the draw callback.
-   Returns false without a slot or when a completed test shows no visible pixels. */
+   Returns false without a slot or when the test bit from two frames ago is set and the
+   slot's stored visible fraction is zero. */
 bool __stdcall water_test_visibility(dword water_state);
 
 /* Immediate drawing and weather */
@@ -184,8 +187,9 @@ long __fastcall render_filter_blur(
 /* Blurs the shadow of an object with two passes to give it soft edges. */
 void __fastcall shadow_map_blur(void);
 
-/* Uses depth to separate the near and far layers. Pass counts between 0 and 1 mix the sharp and
-   blurred images. Does nothing if neither count is positive. */
+/* Blurs the near layer in the screen copy and the far layer in the main target. Depth is the
+   split distance from the camera in world units. Pass counts between 0 and 1 mix the sharp
+   and blurred images. Does nothing if neither count is positive. */
 void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, real depth);
 
 /* Blurs brightness above the threshold and adds the glow back at the given strength (0 to 1).

@@ -1,5 +1,6 @@
-/* A clump shares one prop per known object. Each actor links its own references to those props
-   from first_prop_ref_index and keeps a tracking record for each object it follows closely. */
+/* A group of AI actors (a clump) shares one prop per known object or swarm. Each actor links
+   its own references to those props from first_prop_ref_index and keeps a tracking record
+   for each object it follows closely. */
 
 #ifndef PROPS_H
 #define PROPS_H
@@ -184,7 +185,7 @@ struct s_actor_object_observation
 	bool is_vehicle_gunner;
 	bool drives_collision_hazard;
 	bool has_target_priority_bonus;
-	byte has_perception_update; /* Set after rating sight, sound and events. */
+	byte has_perception_update; /* Set on notice, a perception check, contact or heard gunfire. */
 	bool is_submerged;
 	byte unknown6a[2];
 };
@@ -207,7 +208,8 @@ CHECK_OFFSET(s_actor_object_observation, has_combat_behavior, 0x62);
 
 /* The actor scores each tracked target and remembers where to search after losing sight.
    Visibility is 0 for a clear line of sight, 1 for partial cover and 2 through 4 for a blocked view.
-   Times are in game ticks, with NONE for never. */
+   Times are in game ticks. The sighting, lost contact and unreachable times start at NONE.
+   last_detection_time starts at zero and records the last detection at level clear or higher. */
 struct s_prop_tracking_view
 {
 	short threat_level;
@@ -256,7 +258,7 @@ struct s_prop_tracking_view
 	byte unknown89;
 	short last_position_detection;
 	short last_position_visibility;
-	short memory_remaining_ticks;
+	short memory_remaining_ticks; /* Starts at 30 seconds. The current target loses none until the search ends. */
 	short position_check_ticks;
 	byte unknown92[2];
 	vector3f search_direction;
@@ -430,7 +432,8 @@ CHECK_OFFSET(s_prop_tracking, state, 0x4);
 CHECK_OFFSET(s_prop_tracking, view, 0x70);
 
 /* A prop type, indexed by s_prop_datum::type. sight_priority_increment is the priority gained on ticks
-   without a full sight check. A tracking_mode of 2 marks the types that need a tracking. */
+   without a full sight check. Types with tracking_mode _prop_track_by_priority compete for
+   the actor's eight tracking slots. */
 struct s_prop_type_entry
 {
 	short id;

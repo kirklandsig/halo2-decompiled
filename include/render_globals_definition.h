@@ -28,7 +28,7 @@ enum e_global_vertex_shader
 /* The first render globals block of the loaded map. Shader slots use e_global_vertex_shader. */
 struct s_render_globals_definition
 {
-	s_tag_reference bitmap04; /* Also stands in for a light bitmap when no light is active. */
+	s_tag_reference bitmap04; /* _engine_texture_globals_04 and _engine_texture_light_bitmap for spherical lights. */
 	s_tag_reference bitmap0c; /* Engine texture source _engine_texture_globals_0c. */
 	s_tag_reference bitmap14; /* Two engine texture sources select frames 0 and 1. */
 	s_tag_reference first_filter;
@@ -40,8 +40,8 @@ struct s_render_globals_definition
 	byte unknown48[0x58 - 0x48];
 	long vertex_shader_count;
 	s_tag_reference *vertex_shaders;
+	/* The renderer indexes these three defaults by e_bitmap_type, starting with the flat bitmap. */
 	s_tag_reference default_bitmap;
-	/* The renderer indexes these from default_bitmap by e_bitmap_type. */
 	s_tag_reference default_volume_bitmap;
 	s_tag_reference default_cube_map_bitmap;
 	byte unknown78[0xcc - 0x78];

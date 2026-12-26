@@ -45,7 +45,7 @@ struct s_search_result_details
 CHECK_SIZE(s_search_result_details, 0x150);
 CHECK_OFFSET(s_search_result_details, description, 4);
 
-// Keep the listing even after a probe. Its session ID identifies results seen in earlier queries.
+// Each result retains its listing after a probe. Its session ID identifies results seen in earlier queries.
 struct s_search_result
 {
 	bool valid;
@@ -156,7 +156,8 @@ CHECK_SIZE(s_search_session, 0x44);
 #define SEARCH_LONG(search, field) (*(long *)((byte *)(search) + offsetof(s_session_search, field)))
 #define SEARCH_FLAG(search, field) (*(bool *)((byte *)(search) + offsetof(s_session_search, field)))
 
-// Keep the signed reads of the listing and the host's reply, including the party size masks.
+// Fields in the listing and the host's reply, including the party size masks, are read as signed longs
+// to match the original's code.
 #define RESULT_LISTING_OFFSET(field) ((long)offsetof(s_search_result, listing.field))
 #define RESULT_DESCRIPTION_OFFSET(field) ((long)offsetof(s_search_result, details.description.field))
 #define RESULT_HAS_DESCRIPTION(entry) (*(bool *)((byte *)(entry) + offsetof(s_search_result, details.valid)))
@@ -985,7 +986,7 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 		search->results = (s_search_result *)buffer;
 	}
 
-	// Keep a second copy to detect changes between updates.
+	// The previous results let the search skip scoring and sorting when nothing has changed.
 	{
 		long buffer_size = search->result_buffer_size;
 		c_allocator *allocation_interface = g_network_heap.allocator->allocator;

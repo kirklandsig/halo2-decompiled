@@ -5,8 +5,9 @@
 
 #include "layout_checks.h"
 
-/* Impulse slots keep this pair for playback and animation timing. NONE in either field leaves
-   the choice to playback. Both indices are relative to the start of their respective lists. */
+/* Impulse slots and dialogue requests keep this pair for playback and timing. The pitch range
+   is relative to the sound and the permutation to that range. NONE in either field leaves both
+   choices to playback and uses the whole sound's duration for timing. */
 struct s_sound_permutation_choice
 {
 	char pitch_range_index;

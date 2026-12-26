@@ -28,7 +28,7 @@ enum e_pending_request_state
 enum e_pending_request_flag
 {
 	_pending_request_initialized_flag = 0x1,      /* set at startup */
-	_pending_request_has_data_flag = 0x2,
+	_pending_request_has_data_flag = 0x2,         /* includes defaults and can outlast a borrowed buffer */
 	_pending_request_service_error_5_flag = 0x4,  /* set on download error 5 until an accepted success */
 	_pending_request_has_defaults_flag = 0x8,     /* the owner supplied a fallback */
 	_pending_request_unread_flag = 0x10           /* cleared on success */
@@ -142,7 +142,8 @@ extern s_pending_message g_pending_messages[k_maximum_pending_messages];
    computed with the first four bytes set to 0xff. */
 long pending_message_add(long size, s_pending_request *request, void *data);
 
-/* Queues a download into data with room for size bytes. A borrowed buffer can start with NULL and zero. */
+/* Queues a download into data with room for size bytes. A borrowed buffer can start with NULL and zero.
+   File transfers in either direction use the definition's directory and ignore data and size. */
 long pending_message_add_received(s_pending_request *request, void *data, long size);
 
 #endif

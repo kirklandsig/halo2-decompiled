@@ -24,7 +24,8 @@ enum
 
 /* Types 1 and 2 match individuals. Types 3 through 5 form teams.
    Types 1 and 3 accept any party that fits in a game. Type 2 accepts only solo players.
-   Type 4 sets explicit party limits. Type 5 accepts parties up to the size of a team. */
+   Type 4 sets explicit party limits. Type 5 requires a party from one clan, within the team's
+   minimum and maximum sizes. Each such party forms a team. */
 enum e_matchmaking_hopper_type
 {
 	_matchmaking_hopper_type_players = 1,
@@ -70,7 +71,7 @@ struct s_matchmaking_hopper_teams
 	byte unknown605[3];
 	long party_team_minimum;
 	long party_team_maximum;
-	long party_team_spread; /* largest allowed difference in players between these teams */
+	long party_team_spread; /* limit on the last qualifying party's size minus the first one's */
 };
 
 /* One playlist in the loaded list. The game keeps these settings in memory and reads the
@@ -85,15 +86,18 @@ struct s_matchmaking_hopper
 	char names[k_language_count][k_matchmaking_hopper_name_length];
 	char descriptions[k_language_count][k_matchmaking_hopper_description_length];
 
-	/* Each rating from 0 to 127 indexes the highest rating it can match. */
+	/* Here a rating is a matchmaking level from 0 to 127. Each entry gives the highest level it can match. */
 	char highest_matched_rating[k_matchmaking_hopper_rating_count];
+
+	/* Only a new high in player count restarts both the gather timeout and the start delay. */
 	long gather_time_limit_milliseconds; /* The host can extend the wait for more players. */
 	long maximum_start_delay_milliseconds; /* Built-in playlists scale the delays below from this value. */
 	/* Milliseconds by player count minus one. A full game starts at once.
 	   k_matchmaking_hopper_no_start marks counts outside the allowed range. */
 	long start_delays[k_matchmaking_hopper_maximum_players];
-	long required_level; /* Minimum Bungie.net user level to see this playlist in the menu. */
-	bool is_always_listed; /* Show it even below the required level. */
+
+	long required_level; /* Minimum Bungie.net access level for every player in the party. */
+	bool is_always_listed; /* Show the playlist below that level without waiving the entry requirement. */
 	byte unknown5e9[3];
 
 	union

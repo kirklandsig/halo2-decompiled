@@ -7,7 +7,8 @@
 #include "base_definitions.h"
 
 /* Update ambient loops and up to two environments if that camera is active and in a cluster.
-   elapsed is in seconds. Play exit and entry cues when the listener's environment changes. */
+   elapsed is in seconds. Clear each local player's previous environment tag and play its exit cue
+   if present. The new cue tags stay NONE, so no entry cue plays. */
 void __stdcall sound_listener_update_environments(real elapsed);
 
 #endif

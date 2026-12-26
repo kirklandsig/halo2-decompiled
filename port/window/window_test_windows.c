@@ -21,7 +21,7 @@
    the test's script could read. A thread ends the program after 90 s whatever
    happens, as nothing outside ever has to stop it. Another writes "MOMENT display
    <when>" each time the display stops reading a size, as it does under Wine for a
-   moment while another program of the prefix starts (README.md, "Full screen and
+   moment while another program of the prefix starts (docs/desktops.md, "Full screen and
    the display's size"): test.py runs a mode that failed once more only when it had
    such a moment. */
 
@@ -282,7 +282,7 @@ static int load_system(void)
 }
 
 /* the window's handle. When the window has a thread of its own (the +own
-   modes, README.md "Held by its title bar") the two threads share one
+   modes, docs/desktops.md "Held by its title bar") the two threads share one
    state of the keyboard, so that this program can take the window's focus
    away and give it back, as it does with a window of its own thread */
 static void *find_test_window(void)

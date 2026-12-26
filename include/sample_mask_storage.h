@@ -1,4 +1,5 @@
-/* When a pose can wait for some nodes, animation samples only the nodes selected in this mask. */
+/* For an object that stores its node orientations, this mask selects the nodes to animate now.
+   The renderer can have the remaining nodes sampled when it needs them. */
 
 #ifndef SAMPLE_MASK_STORAGE_H
 #define SAMPLE_MASK_STORAGE_H

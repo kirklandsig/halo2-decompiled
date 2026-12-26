@@ -34,7 +34,7 @@ On Linux a double click on the program runs the neighbouring play.sh
 (port/runtime/start_beside.c). This script adds LOGGED to play.sh to keep
 the log in the saves folder and link to it beside play.sh.
 
-    --set NAME=VALUE   a setting (port/README.md, "Settings") that a player's
+    --set NAME=VALUE   a setting (port/docs/settings.md) that a player's
                        start gives the game where the player has set none
     --build-name TEXT  this build's name, such as "test build 5": the window's
                        title, the first line of log.txt, the page and
@@ -78,7 +78,7 @@ PAGE, LICENCE, BUILT_FROM = "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"
 WINDOWS_IMAGE = "image-msvcrt.exe"         # as the link names it
 WINDOWS_PROGRAM, LINUX_PROGRAM = "halo2-port.exe", "halo2-port"
 WINDOWS_START = "play.cmd"
-LAUNCHER = ROOT / "recomplauncher.json"    # the folder as RecompLauncher installs it (port/window/README.md, "On a Windows PC")
+LAUNCHER = ROOT / "recomplauncher.json"    # the folder as RecompLauncher installs it (port/window/docs/demo.md)
 WINDOWS_CHECK, BY_HAND = "check-pc.exe", "by-hand.txt"
 # what a Linux program may be linked with: both are of the C library's package, whose version is 2.35 on Ubuntu 22.04 and
 # 2.36 on Debian 12

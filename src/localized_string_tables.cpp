@@ -15,7 +15,7 @@
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-// Keep the search out of line when converting a translation to UTF-16.
+// The UTF-16 conversion calls string_table_find out of line to match the original's code.
 __declspec(noinline) const char *string_table_find(s_string_table *table, long first, long count, long string_handle);
 
 /* Search only the list's range in a loaded table. A missing handle yields an empty string. */

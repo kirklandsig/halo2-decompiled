@@ -21,7 +21,7 @@ enum
 {
 	k_wma_packet_count = 2,
 	k_wma_packet_size = 0x10000,
-	k_wma_output_capacity = 0x4000,	/* in all games but the main menu, which fills whole packets */
+	k_wma_output_capacity = 0x4000,	/* maximum decoded bytes per packet outside the main menu */
 	k_wma_main_menu_output_capacity = k_wma_packet_size
 };
 
@@ -63,12 +63,14 @@ struct s_sound_stream
 	s_sound_chunk *chunks[k_maximum_stream_chunks];
 	IDirectSoundStream *stream;
 	long controller_index; /* NONE if the stream starts on its own */
-	long offset; /* bytes to skip in the next ADPCM packet */
+	long offset; /* requested ADPCM byte skip, reduced to leave at least 72 bytes if available */
 	c_sound_stream_codec *codec;
 };
 
 /* When the device is ready and can_submit allows it, get_packet tries to supply a packet.
-   The stream reports the result through packet_submitted or packet_failed and repeats on success. */
+   The stream reports the device's result through packet_submitted or packet_failed and repeats
+   on success. submitted tells can_submit whether this update has already sent a packet.
+   WMA allows one per update. ADPCM can submit all remaining chunks. */
 class c_sound_stream_codec
 {
 public:
@@ -106,7 +108,8 @@ extern c_pcm_codec g_sound_stream_pcm_codec;
 /* Unless stopped, resume a paused stream, start an asynchronous release and stop the codec. */
 void sound_stream_flush(s_sound_stream *stream);
 
-/* Lock and append the chunk if there is room. Start the codec if no chunk has started. */
+/* Clear is_last_chunk even if the queue is full. Lock and append the chunk if there is room.
+   Start the codec if no chunk has started. */
 void sound_stream_add_chunk(s_sound_stream *stream, s_sound_chunk *chunk);
 
 /* Unlock the first started chunk and shift the queue. The caller must pass that first chunk. */
@@ -129,7 +132,7 @@ void sound_stream_set_envelope(s_sound_stream *stream, real attack, real release
 /* Feed packets while both codec and device are ready. Signal a discontinuity if any were submitted. */
 void sound_stream_update(s_sound_stream *stream);
 
-/* Unlock all remaining chunks from the tail and clear chunk_count. Leave started_count and state alone. */
+/* Unlock all remaining chunks from the tail and clear chunk_count. Neither started_count nor state changes. */
 void sound_stream_release_chunks(s_sound_stream *stream);
 
 #endif

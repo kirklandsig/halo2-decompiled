@@ -56,8 +56,9 @@ static inline byte *slot_walk_advance(s_record_pool_iterator *iterator)
 	return result;
 }
 
-/* Contrails and decals hold the bitmap and high water mark fixed for each search. Keep this version
-   separate from slot_walk_find_used, which reads the limit again in the loop. */
+/* Contrails and decals hold the bitmap and high water mark fixed for each search.
+   This search is separate from slot_walk_find_used to match the original's code.
+   slot_walk_find_used reads the limit again in the loop. */
 PRIVATE __forceinline long record_pool_find_used_index(s_record_pool *pool, long index)
 {
 	if (index >= 0)

@@ -29,8 +29,9 @@ struct s_scenery_definition
 
 extern s_scenery_type_definition g_object_type_scenery;
 
-/* Placement policy zero inherits the tag policy. Translate the overrides to tag policies.
-   A missing definition or an unrecognized override gives the default policy. */
+/* Placement policy zero inherits the tag policy. Overrides 1, 2 and 3 respectively keep the obstacle,
+   skip it or use the BSP's pathfinding owner. The corresponding tag policies are 2, 0 and 1.
+   A definition index of NONE or an unrecognized override gives the default policy (3). */
 short __fastcall scenery_get_pathfinding_policy(long definition_index, s_scenery_placement *placement);
 
 /* Read the lightmap policy from the scenery tag. */
@@ -40,14 +41,16 @@ short __fastcall scenery_get_lightmap_policy(long scenery_index);
    Return zero for NONE, other object types, no clip or two frames or fewer left. */
 long __fastcall scenery_get_animation_frames_left(long object_index);
 
-/* Try to start the idle loop on the current graph. Set the default animation flag only on success. */
+/* Clear the default animation flag and set it again only if the idle loop starts on the current graph.
+   Scenery creation clears the flag again even if the loop started. */
 void __fastcall scenery_play_default_animation(long scenery_index);
 
 /* Remove the surface mapping once, waking nearby bodies first if the BSP shape collection is present. */
 void __stdcall scenery_unregister(long scenery_index);
 
 /* Require a cluster and either bound physics transforms or at least one mapped region with permutations.
-   In the latter case every permutation in every mapped region must have exactly one collision BSP. */
+   In the latter case every permutation in every mapped region must map to a collision permutation
+   with exactly one BSP tree. */
 bool __fastcall scenery_has_collision_surfaces(long object_index);
 
 #endif

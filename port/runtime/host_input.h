@@ -174,7 +174,7 @@ void PORT_HOST_CALL port_windows_gamepads_motors_off(void);
    naming a plain-text file of timed button presses and stick positions,
    the game's XInitDevices plugs a gamepad into the first port and replays
    the file into it, in place of the event-device search (the file's form
-   is in gamepad_script.c and the README). port_gamepad_script_check reads
+   is in docs/gamepad_script.md). port_gamepad_script_check reads
    a script without running it and reports each line it cannot read on the
    standard error: the number of steps it would make (a press is two, its
    down and its up; a tap one, its release following the game's read), or

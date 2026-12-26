@@ -16,7 +16,8 @@ enum
 
 struct utf32;
 
-/* Append as much as fits, terminate the string and return destination. */
+/* maximum_count includes the text already in destination and its terminator.
+   destination must already be terminated. Append as much as fits, terminate and return destination. */
 word *__fastcall unicode_string_append(word *destination, const word *source, long maximum_count);
 
 /* Uppercase ASCII letters and acute e and o in place through index maximum_count inclusive. Return string. */
@@ -27,13 +28,13 @@ word *__fastcall unicode_string_upper(word *string, long maximum_count);
    themselves. */
 int __cdecl unicode_string_vsnprintf(word *buffer, long maximum_count, const word *format, ...);
 
-/* Formats into the buffer, cuts off what does not fit and always terminates the text. */
+/* maximum_count must be positive. Format up to maximum_count - 1 words and always terminate the text. */
 void __cdecl unicode_string_snprintf(word *buffer, long maximum_count, const word *format, ...);
 
 /* Replace non-ASCII characters with '?'. Write nothing for a nonpositive capacity. */
 void __fastcall unicode_string_to_ascii(const word *source, char *destination, long maximum_count);
 
-/* Decode the character after '|'. Besides alignment, || gives a bar, |n a line break and |t a tab.
+/* Decode the character after '|'. Besides alignment, || gives a bar, |n a carriage return and |t a tab.
    An unknown escape returns the bar and clears found so the caller can reuse the character. */
 long __fastcall unicode_escape_character_lookup(word character, bool *found);
 
@@ -48,7 +49,7 @@ bool __fastcall unicode_line_break_allowed(utf32 previous, utf32 character);
 bool __fastcall unicode_character_is_private_use(word character);
 
 /* Skip invalid lead bytes and retry after a bad sequence one byte at a time. Overlong sequences pass.
-   Keep only the low word of each character. A full buffer loses its last word to the terminator. */
+   Only the low word of each character is stored. A full buffer loses its last word to the terminator. */
 void __fastcall utf8_string_to_utf16_string(const char *source, word *destination, long destination_count);
 
 /* Return the full byte count even if only a prefix fits, or zero for values above 0x1fffff.

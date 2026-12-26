@@ -44,7 +44,7 @@ enum e_simulation_view_failure
 	_view_failure_none,
 	_view_failure_connection_closed,
 	_view_failure_out_of_sync,
-	_view_failure_send_limit,              /* the game state was sent too often without success */
+	_view_failure_send_limit,              /* the host exhausted its attempts to queue the saved game */
 	_view_failure_stalled,                 /* the client held up the game for too long */
 	_view_failure_join_data,               /* no room for it, or it is damaged */
 	_view_failure_restarted,               /* the other machine began anew */
@@ -52,7 +52,7 @@ enum e_simulation_view_failure
 	_view_failure_missing_player,          /* the client does not know a player that the host confirmed */
 	_view_failure_no_memory_for_entities,
 	_view_failure_no_memory_for_events,
-	_view_failure_results_gap              /* an update of the game results is missing */
+	_view_failure_results_gap              /* a nonzero results sequence number arrived out of order */
 };
 
 /* The world role is derived from the simulation mode in simulation_world_initialize.
@@ -168,8 +168,9 @@ public:
 	/* True if game results have to wait or the channel is closed. */
 	bool channel_is_backed_up(void);
 
-	/* Announces a change or fails the view on an invalid transition. After establishment
-	   each step must advance one state and keep the same ID. */
+	/* Announces a change or fails the view on an invalid transition. Inactive and handshake
+	   require NONE. Establishment accepts any nonnegative ID. Transfer, delivery and
+	   synchronization must advance one state at a time with the same ID. */
 	void set_state(long new_state, long id);
 
 	/* Makes the view inactive and keeps the first reason until the channel reopens. */
@@ -196,12 +197,14 @@ public:
 	/* Checks distributed views for allocation failures and gaps in results before sending changes. */
 	void update_baseline(void);
 
-	/* Returns false until established. Keeps matching keys in both masks. Missing confirmed
-	   players fail a distributed view from transfer onward and a synchronous client view
-	   from synchronization onward, even though the message counts as handled. */
+	/* Returns false until established. Records only slots in both the client's occupied and
+	   active masks whose keys match the world and watcher. Missing confirmed players fail a
+	   distributed view from transfer onward and a synchronous client view from synchronization
+	   onward, even though the message counts as handled. */
 	bool update_player_mask(dword player_mask, dword valid_mask, const t_player_key *keys);
 
-	/* Once synchronized, sends the selected user slots and the last host tick received. */
+	/* Once synchronized, sends the selected users' actions and acknowledges expected_tick_sequence
+	   minus one. Newer ticks may still be waiting in the queue. */
 	void send_player_update(dword controller_mask, const struct s_simulation_player_state *states);
 
 	/* Rejects backwards sequences or acknowledgements of future ticks. Only a running world
@@ -222,8 +225,9 @@ public:
 	   in offset. Returns false outside a transfer or on failure. */
 	bool join_data_receive(long offset, const void *compressed_bytes, long size);
 
-	/* Applies results for this ID only while receiving. Sequence zero restarts numbering.
-	   Older IDs succeed without changes. Newer IDs and gaps fail. */
+	/* Older IDs return true without changes. Newer IDs return false. For the current ID,
+	   returns false unless receiving results. Sequence zero restarts numbering. Any other
+	   unexpected sequence returns false and marks the results stale for the next view check. */
 	bool baseline_update(long id, long sequence, const struct s_game_results_update *update);
 
 	bool established(void) const

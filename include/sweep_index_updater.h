@@ -5,8 +5,9 @@
 
 struct s_havok_sweep_box_slots;
 
-/* Update count boxes in place. The limits array holds the other box's lower and upper
-   slots for X in words 4 and 5, Y in 0 and 2, and Z in 1 and 3. */
+/* Adjust the endpoint slots of count boxes in place, preserving their owners. On insertion count
+   excludes the new box. On removal it still includes the departing box. Its lower and upper slots
+   are in limits at words 4 and 5 for X, 0 and 2 for Y, and 1 and 3 for Z. */
 class c_havok_sweep_index_updater
 {
 public:

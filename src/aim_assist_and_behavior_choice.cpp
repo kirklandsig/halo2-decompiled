@@ -2456,7 +2456,8 @@ bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *
 		{
 			vector3f result_direction;
 #if GAME_BUILD
-			// Keep the full-strength target for actors that hear the shot.
+			// A tracking-only shot skips aim correction but still records an accepted full-strength target
+			// for actors that hear the shot.
 			if (shot_tracks_only(player_index, target->flags))
 				result_direction = aim_direction;
 			else

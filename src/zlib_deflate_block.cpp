@@ -72,6 +72,8 @@ long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte 
 		8, 0, "1.1.4", sizeof(stream));
 	if (result != _zlib_ok)
 		return result;
+
+	// This is the only compression call. Even _zlib_ok means the output buffer was too small to finish.
 	result = zlib_deflate_stream_compress(&stream, _zlib_finish);
 	if (result != _zlib_stream_end)
 	{

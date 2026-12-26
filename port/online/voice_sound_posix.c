@@ -1,10 +1,9 @@
-/* port: the sound headset's device on a POSIX desktop: the last four calls
-   of voice_sound.h, on the desktop's sound server (voice_sound.c has the headset
-   itself, and voice_sound_windows.c is this file's twin for Windows). The
-   server is reached through its simple client library, loaded at run time as
-   port/sound's output is, so the port needs nothing of it to build or to run
-   without. PORT_ONLINE_HEADSET_LIBRARY names another library with the same
-   calls to load in its place (a test's). Host code. */
+/* port: the sound headset's microphone and earpiece on a POSIX desktop
+   (voice_sound.h, "the host's own sound"): two streams of the desktop's sound
+   server. voice_sound.c has the headset itself, and voice_sound_windows.c does
+   the same for Windows. The server's simple client library is loaded at run
+   time, as port/sound's output is, so the port builds and runs without it. Host
+   code. */
 
 #if defined(PORT_ONLINE_NATIVE) && !defined(_WIN32)
 
@@ -65,12 +64,12 @@ static int server_library(void)
 	return 0;
 }
 
-/* A device is the library's stream. The headset's own thread asks for it, the
-   first time too: a server that does not answer, or a wireless headset that
-   changes over to its microphone, holds an open up for seconds or for ever,
-   and the game's thread must not wait for that. A stream ends for good when
-   the sound server does (it is started anew, or the user signs out of it), so
-   one that failed is let go and asked for again every DEVICE_AGAIN blocks */
+/* A device is a stream of the library's. The headset's own thread asks for it,
+   the first time too: a server that does not answer, or a wireless headset that
+   changes over to its microphone, holds an open up for seconds or for ever, and
+   the game's thread must not wait for that. A stream ends for good when the sound
+   server is started anew. So one that failed is let go, and another is asked for
+   every DEVICE_AGAIN blocks */
 #define DEVICE_AGAIN (2000 / BLOCK_MILLISECONDS)
 
 struct port_voice_device

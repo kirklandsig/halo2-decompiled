@@ -8,7 +8,8 @@
 #include "globals.h"
 #include "layout_checks.h"
 
-/* The host tells clients which players are blocking exits. */
+/* The host reports a player as blocking an exit while the player's damage warning timer is positive.
+   The entrance and trip flags govern when the player can teleport again. */
 enum e_teleporter_player_flags
 {
 	_teleporter_player_blocking_teleporter_bit = 2, /* stands on an exit someone tried to use */
@@ -34,7 +35,7 @@ struct s_teleporter_player
 		};
 	};
 	byte unknown04[0x28 - 0x4];
-	short local_index; /* the local player's index, NONE when remote */
+	short local_index; /* local user index for the HUD and camera, NONE when unassigned */
 	byte unknown2a[0x2c - 0x2a];
 	long unit_index; /* NONE until the player has a unit */
 	byte unknown30[0x21c - 0x30];
@@ -82,7 +83,9 @@ struct s_teleporter_object_header
 };
 CHECK_SIZE(s_teleporter_object_header, 0xc);
 
-/* The exit test gets the object whose shape contains the exit point most deeply, or NONE. */
+/* Test the center of the arriving unit's lower capsule end, one radius above the exit marker.
+   A hit gives the object index of the deepest obstruction, or NONE if it has no object.
+   A miss leaves this record untouched. */
 struct s_teleporter_exit_shape
 {
 	long object_index;
@@ -121,12 +124,14 @@ CHECK_SIZE(s_teleporter_globals_definition, 0x10);
 /* Shows a local player the message that the exit of the teleporter is blocked. */
 void __fastcall teleporter_display_blocked_message(long player_index);
 
-/* Keep complete pairs in key order and reset both timers. */
+/* Search keys 0 through 15, keep complete pairs in key order and reset both timers. */
 void __fastcall teleporters_initialize();
 
-/* Each ready entrance tries only the nearest player on foot within half a world unit.
-   Test every entrance before moving anyone. A tick without an entrance mark allows another trip.
-   A blocked exit sends a warning. A successful trip starts the recharge timer. */
+/* Mark players at all ready entrances before moving anyone. A tick without a mark allows another trip.
+   Each entrance then tries only the nearest player on foot less than half a world unit away,
+   even if that player cannot travel again yet. A successful trip starts the recharge timer.
+   A blocked exit warns the waiting player, then skips four seconds of blocked ticks before
+   warning again, even if a different player is waiting. */
 void __fastcall teleporters_update(void);
 
 #endif

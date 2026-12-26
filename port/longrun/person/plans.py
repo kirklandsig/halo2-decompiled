@@ -1,4 +1,4 @@
-"""What an evening is made of: each plan of README.md, "An evening, played by a program"."""
+"""What an evening is made of: each plan of docs/evening.md, "An evening, played by a program"."""
 
 import os
 

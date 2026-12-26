@@ -33,7 +33,8 @@ void unit_close(long unit_index);
 /* A missing or dead unit returns false. */
 bool unit_is_spawning_squad(long unit_index);
 
-/* Blend over ticks at 30 per second. An actor can fire with its weapon raised and holds fire when lowered. */
+/* Each tick here is 1/30 second. The blend lasts at most 127 game ticks.
+   An actor can fire with its weapon raised and holds fire when lowered. */
 void unit_aim_raise_weapon(long unit_index, short ticks);
 void unit_aim_lower_weapon(long unit_index, short ticks);
 
@@ -41,18 +42,21 @@ void unit_aim_lower_weapon(long unit_index, short ticks);
 bool unit_is_in_vehicle_seat(long vehicle_index, long label, long unit_index);
 bool vehicle_seat_has_unit_from_list(long vehicle_index, long label, long list_index);
 
-/* With a nonzero label, a living rider first requests immediate exit. Try the first free compatible
-   seat with that label on the vehicle itself, even if the entry request then fails. */
+/* With a nonzero label, a living rider first requests immediate exit. Only a unit without a parent
+   then tries the first free compatible seat with that label on the vehicle itself. Stop even on refusal. */
 void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label);
 
 /* A nonzero label must exist on the vehicle. The current seat determines which seat to board. */
 void unit_board_seat_of_current_vehicle(long unit_index, long label);
 
 /* For a seated unit, 0 requests normal exit, 1 ejection, 2 ejection with death and 3 hurried exit.
-   Other modes do nothing. The ejection requests leave eject_immediately unset. */
+   Other modes do nothing. Both ejection requests leave eject_immediately uninitialized.
+   Immediate ejection uses the previously saved death request. */
 void unit_leave_seat_by_mode(long unit_index, short mode);
 
-/* Try free compatible seats on the vehicle and its variant children. Count accepted entries.
+/* Try free compatible seats on the vehicle and its variant children until each rider gets in or
+   runs out of seats. A rider with a parent requests immediate exit before each attempt.
+   Return the number of accepted entries.
    Both load and unload use the scenario filter range from unit_seat_is_allowed, or NONE for all seats. */
 short vehicle_load_units_from_list(long vehicle_index, long filter_range, long list_index);
 
@@ -65,10 +69,11 @@ void local_player_force_melee(void);
 void biped_set_stationary_turn_disabled(long unit_index, bool disabled);
 void vehicle_set_player_entry_allowed(long unit_index, bool allowed);
 
-/* In campaign, damage without an owner still gets through. */
+/* In campaign, restrict damage from units to the players' team (1). A gunner supplies the
+   attacking vehicle's team for this test. Damage without a unit owner still gets through. */
 void unit_set_only_hurt_by_player_team(long unit_index, bool only_player_team);
 
-/* Return true if the graph starts playback. Keep the unit active and optionally blend from its old pose.
+/* Return true if the graph starts playback. The unit stays active and can blend from its old pose.
    With an attached object other than NONE, detach the unit and play in that object's frame. */
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool interpolate,
 	long attached_object_index, bool loop);

@@ -48,7 +48,7 @@ struct s_record_pool;
 long __fastcall path_collect_placed_objects(s_path_object_counts *counts, long *objects, long maximum_count);
 
 /* Start the map in the waiting phase with no counted actors, casualties or pending calls.
-   Leave unseen_ticks and was_target_seen untouched. */
+   The reset leaves unseen_ticks and was_target_seen untouched. */
 void __fastcall ai_assault_reset(void);
 
 /* Allocate a pool for maximum_count references. record_size counts payload bytes only.

@@ -464,7 +464,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 					turn->score *= k_turn_blocked_side_multiplier;
 			}
 
-			// Keep the angle of the blocked step, but score only the steps before it.
+			// The arc includes the blocked step's angle, but only earlier steps count toward the score.
 			if (middle_blocked || (left_blocked && right_blocked))
 			{
 				turn->arc_angle = turn->uses_left_circle ? step_angle : -step_angle;
@@ -562,7 +562,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 	return true;
 }
 
-// Keep the horizontal component unscaled when it is too short to normalize.
+// The horizontal component stays unscaled when it is too short to normalize.
 __forceinline void vector3f_normalize_horizontal(vector3f *vector)
 {
 	vector->k = 0.0f;

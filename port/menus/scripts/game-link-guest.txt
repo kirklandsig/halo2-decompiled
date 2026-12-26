@@ -11,7 +11,7 @@
 # takes this copy out of the host's game while the host plays on; then B back
 # out of whatever the game shows (the games list, the sign-in and the main
 # menu's sign-out dialog). Each step in the game is a tap. Needs the player's
-# executable (port/menus/README.md, "A game start").
+# executable (port/menus/README.md, "Running it").
 # menus: --seconds 1700 --tag menus-d --online-loopback 51600,51500 --game-start --cache menus-game-d --ends any
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

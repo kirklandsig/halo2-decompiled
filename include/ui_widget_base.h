@@ -123,7 +123,8 @@ public:
 	bool widget_is_in_focus_chain() { return ((c_ui_widget *)(void *)this)->has_focus_in_subtree(); }
 	c_widget *widget_get_screen() { return (c_widget *)((c_ui_widget *)(void *)this)->get_screen(); }
 
-	/* A current or pending screen on a higher channel can block activation. */
+	/* Return true if a current or pending screen in front of this widget blocks activation.
+	   The widget must belong to a screen. */
 	bool widget_has_overlying_window();
 
 	/* At either end of the list, continue from the other end. */
@@ -185,10 +186,10 @@ public:
 	s_record_pool *data; /* records shown in the rows */
 	word up_arrow_flash_ticks; /* arrows stay opaque while their counters run */
 	word down_arrow_flash_ticks;
-	long animation_delay_time; /* milliseconds before the rows move */
-	byte can_wrap_focus;
-	byte wraps;
-	byte notify_screen;
+	long animation_delay_time; /* milliseconds before the opening animation starts */
+	byte can_wrap_focus; /* focus can jump between the first and last rows */
+	byte wraps; /* records can cycle through the rows while focus stays put */
+	byte notify_screen; /* assigning records also selects the pane for the focused record */
 	byte owns_record_pool; /* dispose frees the records only for an owned pool */
 	byte focus_handlers[sizeof(s_list_head)];
 	byte item_handlers[sizeof(s_list_head)];
@@ -208,7 +209,8 @@ CHECK_OFFSET(c_widget, items, 0x88);
 CHECK_OFFSET(c_widget, selection_disabled, 0x8a0);
 CHECK_SIZE(c_widget, 0x8ac);
 
-/* The list reads the first fields of a bitmap element to size its arrows in pixels. */
+/* The list reads this prefix of s_bitmap_element to size its arrows in pixels.
+   Drawing requires the full bitmap element, including the flags beyond this prefix. */
 struct s_sprite_element
 {
 	byte signature[sizeof(dword)]; /* _tag_code_bitmap */
@@ -264,7 +266,8 @@ struct s_float_rect
 	real y1;
 };
 
-/* Give focus handlers the selected record index. Missing and empty rows send nothing. */
+/* Give focus handlers a pointer to a temporary copy of the row's record index.
+   A missing row or a record index of NONE sends nothing. */
 void list_notify_focus(void *item, c_widget *widget);
 
 /* A scroll arrow needs a filled end row with another record beyond it. */
@@ -277,7 +280,8 @@ inline c_widget *list_find_selected_row(c_widget *widget)
 	return (c_widget *)((c_ui_item_list *)(void *)widget)->get_focused_item();
 }
 
-/* Move split-screen widgets inward in pixels. Full-screen windows get zero on both axes. */
+/* Return the inward offset in pixels. Half screens move 16 vertically and quarter screens also
+   move 20 horizontally. Positive y points up. Full-screen windows get zero on both axes. */
 void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short *y);
 
 /* A list without a definition uses skin zero. */

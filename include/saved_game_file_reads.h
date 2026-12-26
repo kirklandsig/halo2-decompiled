@@ -3,8 +3,9 @@
 #ifndef SAVED_GAME_FILE_READS_H
 #define SAVED_GAME_FILE_READS_H
 
-/* Reads size bytes into buffer. Disk reads require a location with a recognized language. Returns false if the
-   read cannot start or fails, recording the task error in the latter case. */
-bool __fastcall saved_game_file_read_blocking(long file_index, void *buffer, long size);
+/* Reads data_size_bytes into buffer. Disk reads require a recognized language and check the signature
+   immediately after those bytes. Keeps sound playing while waiting. Returns false if the read cannot start
+   or fails. Only a failed task sets last_error. */
+bool __fastcall saved_game_file_read_blocking(long file_index, void *buffer, long data_size_bytes);
 
 #endif

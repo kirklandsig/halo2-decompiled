@@ -26,7 +26,7 @@ enum e_button_layout
 	k_button_layout_count
 };
 
-/* How the player appears to others online. */
+/* The first row enables Appear Offline. The second disables it. */
 enum
 {
 	_visibility_row_offline = 0,
@@ -36,7 +36,7 @@ enum
 
 enum
 {
-	k_lowest_look_sensitivity = 1,
+	k_lowest_look_sensitivity = 1, /* The profile stores the menu row index plus one. */
 	k_highest_look_sensitivity = 10
 };
 
@@ -158,7 +158,7 @@ enum e_game_type_row
 };
 
 /* Add the game type below to the first page of a set to find its category in multiplayer globals.
-   These offsets skip 4 and 5. The game type rows above skip different numbers. */
+   The named game types skip offsets 4 and 5. The lobby counts both in k_variant_page_type_count. */
 enum e_variant_settings_page_type
 {
 	_variant_page_type_capture_the_flag = 0,

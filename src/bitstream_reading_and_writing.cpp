@@ -91,7 +91,7 @@ void bitstream_write_number_checked(s_bitstream *stream, dword value, long bits)
 	bitstream_write_number(stream, value, bits);
 }
 
-// Keep this product order when constructing the two axes used to measure roll.
+// The two roll axes use this order of factors in each cross product to match the original's code.
 PRIVATE __forceinline void vector_basis_cross(vector3f const *v, vector3f const *axis, vector3f *out)
 {
 	real k = axis->j * v->i - v->j * axis->i;

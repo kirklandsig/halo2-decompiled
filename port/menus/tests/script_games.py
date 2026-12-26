@@ -234,7 +234,7 @@ def native_network_stays_on_loopback():
     """A script that turns the native network on keeps it on the loopback address, with a port base of its own: through
     port/play's --online-loopback (which puts the game on 127.0.0.1 and refuses a base whose ports another process
     holds), on a base that none of port/play's files uses (its two-copy runs take 47300 to 47600)."""
-    its_bases = read_file(os.path.join(ROOT, "port", "play", "README.md"))
+    its_bases = read_file(os.path.join(ROOT, "port", "play", "docs", "running.md"))
     its_bases += read_file(PLAY_RUN)
     taken = set(int(x) for x in re.findall(r"\b(4[5-9]\d\d\d)\b", its_bases))
     native = 0

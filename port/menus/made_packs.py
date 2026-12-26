@@ -3,7 +3,7 @@
 A pack with one map is what the game reads (src/multiplayer_map_packages.cpp): a folder with a file `patch.lvl`, which
 says what the map is called and shows its picture, and the map's own file. A pack with several maps is what a player
 told us of real ones: a `patch_v3.lvl` with as many bytes as a `patch.lvl` for each map, and a `patch.lvl` for a map
-that is not there. That such a file holds just those, one behind the other, is a guess (port/runtime/README.md, "Map
+that is not there. That such a file holds just those, one behind the other, is a guess (port/docs/map_packs.md, "Map
 packs"). The maps are copies of the player's own multiplayer maps under made-up names, so a match on them can be played;
 the other files are made up as a whole. Nothing of the game's is printed or kept: whoever makes a pack makes it in a
 folder of its own and deletes that at the end (packs.py)."""

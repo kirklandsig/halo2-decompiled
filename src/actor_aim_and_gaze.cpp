@@ -549,7 +549,7 @@ PRIVATE bool actor_can_choose_idle_direction(long actor_index)
 	return result;
 }
 
-// Keep the call to magnitude3d here. The inline normalizer computes its own length.
+// This helper calls magnitude3d to match the original's code. The inline normalizer computes its own length.
 static inline real actor_looking_normalize3d(vector3f *vector)
 {
 	real magnitude = magnitude3d(vector);
@@ -638,7 +638,7 @@ struct s_actor_direction_specification
 CHECK_SIZE(s_actor_direction_specification, 0x10);
 CHECK_OFFSET(s_actor_direction_specification, vector, 4);
 
-// Keep the pointer at the type field, just before the request's payload.
+// The pointer starts at the type field so the resolver can tell how to read the payload four bytes later.
 #define ACTOR_DIRECTION(actor, field) ((s_actor_direction_specification *)&(actor)->field##_direction_type)
 
 // Resolve a path, direction or target to a unit vector. For a point target, return its position too
@@ -1166,7 +1166,7 @@ void actor_update_looking(long actor_index)
 	actor->looking_direction = actor->forward;
 
 	real looking_cosine, aiming_cosine;
-	// Keep both idle outputs for the call. Only the aiming cone is tested below.
+	// actor_get_look_limits writes both idle cosines on success. Only the aiming cone is tested below.
 	real idle_cosines[k_idle_direction_count];
 	bool ignore_aim_cone = false;
 	if (actor_get_look_limits(actor_index, &looking_cosine, &aiming_cosine,
@@ -1378,7 +1378,8 @@ void actor_update_looking(long actor_index)
 						// Positive yaw selects perch variant zero.
 						request.perch_pose.animation_variant = !wants_perch_zero;
 						object_get_world_position(unit_index, &request.perch_pose.point);
-						// Keep the byte address for the vector copy into the request union.
+						// The copy of actor->forward uses a byte offset
+						// to match the original's code.
 						*(vector3f *)((byte *)&request + (long)offsetof(s_unit_request, perch_pose.vector)) = actor->forward;
 						unit_request_dispatch(unit_index, &request);
 					}

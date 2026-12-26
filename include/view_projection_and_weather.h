@@ -19,15 +19,16 @@ struct transform4x3f;
 /* Horizontal angle in radians for a camera without a placement. */
 extern real g_view_default_horizontal_fov;
 
-/* Adds the lens flares of the visible lights and of the sky to the view, if world effects are on. */
+/* When enabled, queues the visible lights' lens flares and beams and the sky's lens flares. */
 void __fastcall lens_flares_submit_for_view(bool enabled);
 
 /* Writes left, right, bottom and top in clip space. A crop takes precedence over an offset.
    Either one, or a main menu scene, enables the detail override. Always returns true. */
 bool __fastcall render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *clip_bounds);
 
-/* Builds a camera from a placement, defaulting to the origin if none is supplied. With both grid arguments,
-   adjusts the vertical field of view and its scale for a wide or tall span of cells. */
+/* Multiplies the placement's vertical field of view and its scale by 0.785. With both grid arguments,
+   the factor is 0.5 for twice the screen aspect ratio or 0.8 for half. Without a placement, uses
+   the origin, the default horizontal field of view converted to a vertical angle and a scale of 1. */
 void __fastcall view_camera_from_placement(
 	s_view_camera_fields *view, s_camera_placement const *source, s_view_grid_size const *cell_extent,
 	s_view_grid_size const *grid_size);
@@ -46,7 +47,7 @@ real __fastcall normalize2d(point2f *vector);
 /* Returns one if two points are no farther apart than a radius, else zero. */
 long __fastcall points_are_within_distance(point3f const *first_point, point3f const *second_point, real radius);
 
-/* Writes the grid width and height in cells. For two views, the standard layout stacks them.
+/* Writes the grid width and height in cells. For two views, the standard layout (1) stacks them.
    Other layouts put them side by side. */
 void __fastcall split_screen_choose_grid(long view_count, long layout, s_grid_pair *grid);
 
@@ -69,9 +70,10 @@ void __fastcall camera_request_visible_resources(transform4x3f const *matrix);
    Skips a fog tag of zero or NONE. */
 void __fastcall layered_fog_update(void);
 
-/* Moves this player's particles in a box ahead of the camera. A positive distance from a portal
-   fades nearby points over the weather definition's fade distance. Always returns true, even if
-   only elapsed time advances because the geometry is unavailable. */
+/* Moves this player's share of an s_weather_particle_volume in a box ahead of the camera.
+   portal_distance is the distance to the portal plane in world units, -1 in the weather's own cluster.
+   A positive distance fades points within 0.2 units of the camera that did not wrap around the box.
+   Always returns true, even if only elapsed time advances because the geometry is unavailable. */
 bool __stdcall weather_particles_update(byte *state, byte const *definition, real portal_distance);
 
 /* Draws particles of positive age as textured points or, for type 2, as lines with opacity at each end.

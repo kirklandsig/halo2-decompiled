@@ -50,8 +50,9 @@ c_window_channel *__fastcall window_manager_get_channel_window(long channel, lon
 /* True if any window has a current or queued screen. A previous screen closing alone does not count. */
 bool __fastcall window_manager_has_any_screen();
 
-/* Closes the keyboard. If the online menu is open or queued, also starts closing the menu,
-   submenus and related dialogs and plays the back sound. */
+/* Starts closing the current keyboard. If the online menu is open or queued, plays the back sound
+   and starts closing the current online menu, submenus and dialogs whose current or queued screen
+   matches a related dialog ID. Queued screens stay queued. */
 void __fastcall window_manager_online_menu_close();
 
 /* Ignores connecting and connected states. Shows each failure dialog once while open and leaves
@@ -106,6 +107,7 @@ void __fastcall dialog_show_variant_storage_error(long error, word controller_fl
 /* Stops editing the profile without saving it. */
 void __fastcall profile_edit_cancel();
 
+/* Returns the space reserved for one saved film in 16 KB blocks, including six disk clusters of overhead. */
 long __fastcall saved_film_size_in_blocks();
 
 /* Returns the blocks that a player profile, a game variant and a saved film take together, and one more. */
@@ -138,8 +140,9 @@ void __fastcall profile_edit_end();
 void __fastcall window_manager_sign_out();
 
 /* Opens a shared wait screen for one controller (0 through 3) or all controllers (4 or higher).
-   task_index may be NONE. The screen calls finished on updates and cancelled on B or Back if supplied.
-   Both callbacks receive the screen, which holds callback_argument. */
+   task_index may be NONE. Each update calls finished or starts closing the screen if finished is null.
+   B or Back ends the wait only if cancelled is supplied. Both callbacks receive the screen,
+   which holds callback_argument. */
 void __fastcall online_task_screen_open(
 	long controller_index, long task_index, long finished, long cancelled, long callback_argument);
 
@@ -175,8 +178,8 @@ void __fastcall window_manager_set_focused_widget(long channel, long index, c_ui
    this user, tries the same check in the shared slot. */
 bool __stdcall window_manager_can_accept_input(long user_index);
 
-/* Uses the same search as window_manager_can_accept_input. A widget accepting everyone
-   does not require any particular controller. */
+/* Uses the same search as window_manager_can_accept_input. A mask of NONE requires no controller.
+   Any other mask requires each controller whose bit is set, even if all four bits are set. */
 bool __stdcall window_manager_is_controller_required(long controller);
 
 /* Checks the focused widget in the frontmost occupied window of the personal slot, then the
@@ -205,8 +208,8 @@ void __fastcall window_fill_rectangle(s_short_rectangle_edges const *window, dwo
 /* Removes the saved file and adjusts any player slot whose profile index shifted. */
 void __stdcall saved_game_delete_and_reindex(long index);
 
-/* Adds elapsed seconds to the UI clock in milliseconds. Removes queued screens before updating
-   the windows. Restores a missing main menu, resumes play when the windows are empty and checks
+/* Adds elapsed seconds to the UI clock in milliseconds. Frees screens queued for removal before
+   updating the windows. Reopens the initial menu if needed, resumes play when the windows are empty and checks
    the attract movie and menu music. */
 void __stdcall window_manager_update(real elapsed);
 

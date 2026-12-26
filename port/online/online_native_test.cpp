@@ -860,6 +860,33 @@ static void qos(void)
 	set_base(0);
 }
 
+/* another program has the probe port when a session begins to listen
+   (network_session_set_key 0x5fb00 does not read whether it could): the key
+   is listened under all the same, and answered once the port is free */
+static void qos_port_taken(void)
+{
+	qos_start();
+	XNetCleanup();
+	long other = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	test_socket_address probe_port = test_ipv4(0, 1002);
+	check(other != -1 && bind(other, (const sockaddr *)&probe_port, 0x10) == 0, "another socket has the probe port");
+	XNetStartupParams parameters = test_parameters();
+	XNetStartup(&parameters);
+	check(XNetRegisterKey(&qos_test.kid, &qos_test.key) == 0 &&
+		XNetQosListen(&qos_test.kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0 &&
+		XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0,
+		"a session's key is listened under all the same");
+	closesocket(other);
+	XNetGetEthernetLinkStatus();           /* a frame, in which the port is asked for again */
+	XNQOS *probe = NULL;
+	check(XNetQosLookup(1, qos_test.addresses, qos_test.kids, qos_test.keys, 0, 0, 0, 8, 16384, 0, 0, &probe) == 0 && qos_wait(probe, 4000) &&
+		probe->axnqosinfo[0].cProbesRecv == 8 && probe->axnqosinfo[0].cbData == sizeof(test_description),
+		"and answers all 8 probes, with its data, once the port is free");
+	XNetQosRelease(probe);
+	XNetCleanup();
+	set_base(0);
+}
+
 /* waits for a datagram on s and reads it (the port drops one that is not
    its own and goes on); its size, or -1 */
 static int receive_one(long s, char *buffer, int size, test_socket_address *from)
@@ -1446,6 +1473,7 @@ int __cdecl main(void)
 	connections();
 	addresses();
 	qos();
+	qos_port_taken();
 	peers();
 	last_word();
 	outsiders();

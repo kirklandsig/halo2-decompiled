@@ -1,4 +1,4 @@
-/* Checking a player's appearance, printing the player's identity and resetting profile settings. */
+/* Checking a player's appearance, printing the player's identity and resetting session properties. */
 
 #ifndef PLAYER_CONFIGURATION_CHECKS_H
 #define PLAYER_CONFIGURATION_CHECKS_H
@@ -13,9 +13,10 @@ struct s_player_properties;
 bool __fastcall player_appearance_is_valid(s_player_appearance *appearance);
 
 /* Returns the 12 identity bytes as lowercase hex pairs separated by colons. The next call reuses the buffer. */
-char *__stdcall player_identity_to_string(byte const *address);
+char *__stdcall player_identity_to_string(byte const *identity);
 
-/* Clears the record and sets the levels, matchmaking list index and rating to NONE. */
+/* Clears the record, then sets the displayed, highest, adjusted and hopper levels, matchmaking
+   list index and rating to NONE. The access level and team stay zero. */
 void __fastcall player_configuration_reset(s_player_properties *record);
 
 /* Accepts the byte for NONE or a model from 0 through 3. */

@@ -156,7 +156,7 @@ s_slot_handler_2 g_actor_behavior_idle =
 	0, 0, 0
 };
 
-// Behavior numbers index this table directly. Keep the empty entries in place.
+// Behavior numbers index this table directly. Empty entries keep later handlers at their assigned indices.
 s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count] =
 {
 	/* 0x00 */ NULL,

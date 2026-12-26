@@ -101,7 +101,8 @@ public:
 	/* Callers restore this handler after using a temporary one. */
 	s_havok_pair_callback_interface own_handler;
 
-	/* Both lists must be sorted. Skips pairs present in both and tests only additions against the filter. */
+	/* When both lists have entries, prepare each with havok_broadphase_prepare_pair_list
+	   so matching additions and removals cancel. Only additions go through the filter. */
 	void havok_broadphase_dispatch_pair_changes(
 		s_havok_stack_pair_entry const *added, long added_count,
 		s_havok_stack_pair_entry const *removed, long removed_count,
@@ -191,9 +192,12 @@ public:
 	/* Zero selects a box and one selects a placed shape. */
 	virtual long kind() = 0;
 	virtual void get_bounds(__m128 *out) const = 0;
-	/* With check set, listeners hear about duplicates but the volume keeps only one entry. */
-	virtual void add_body(void *item, bool check) = 0;
-	/* Removes the last matching entry, filling its place from the end of the list. */
+	/* Listeners can reject an entering body. With duplicate checking on, they still hear
+	   about a duplicate but the volume skips insertion. Placed shapes ignore bodies without
+	   a shape on both entry and removal. */
+	virtual void add_body(void *item, bool check_duplicates) = 0;
+	/* Notifies listeners even for an absent body. A box removes the first match and a placed
+	   shape removes the last. The last entry fills the gap. */
 	virtual void remove_body(void *entry) = 0;
 	virtual void slot_9();
 	/* The world passes a bounds record, which begins with the two corners. */
@@ -228,7 +232,8 @@ public:
 #if GAME_BUILD
 	/* The PC game calls these methods through the placed shape. Derived classes supply all but get_bounds. */
 	virtual void get_bounds(__m128 *out) const;
-	/* Sweeps from start to the cast destination. The optional start collector gets initial contacts. */
+	/* Places the volume at start and updates its overlaps for the whole path to cast->end
+	   in world space. The volume stays at start. The optional start collector gets initial contacts. */
 	virtual void cast_bodies(
 		__m128 const *start, s_havok_volume_cast_request const *cast,
 		void *collector, void *start_collector) = 0;
@@ -238,8 +243,8 @@ public:
 	virtual void set_shape(c_havok_query_volume_shape *shape) = 0;
 #endif
 
-	void *shape_kind;
-	s_havok_query_volume_bounds bounds;
+	void *shape_kind; /* Integer shape kind used as a row index in the world's query tables. */
+	s_havok_query_volume_bounds bounds; /* Start of body.placement. Queries compute fresh bounds separately. */
 	s_havok_query_transform transform;
 
 	/* The caller supplies an empty property list because the object appends its properties. */
@@ -248,8 +253,9 @@ public:
 	/* Computes both corners using the current transform and the owning world's tolerance. */
 	void havok_query_shape_get_bounds(s_havok_query_volume_bounds *bounds_out) const;
 
-	/* Applies the filter and properties. Changes within 0.0001 leave the current pose intact.
-	   Larger changes need a world to recompute bounds and report overlaps. */
+	/* Replaces the filter and properties, keeping the current shape. Updates the pose only
+	   if an x, y or z component of a rotation column or the translation differs by more than
+	   0.0001. That update requires a world to recompute bounds and report overlaps. */
 	void havok_query_shape_apply_description(s_havok_placed_shape_description const *description);
 
 	/* Retains the new shape before releasing the old one. Only a volume in a world updates overlaps. */

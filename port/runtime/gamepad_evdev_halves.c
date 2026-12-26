@@ -14,8 +14,6 @@
 
 #include "gamepad_evdev.h"
 
-#define PORT_EVDEV_NINTENDO 0x057e
-
 /* By what it has and not by its model, since the two halves in a charging grip
    have the grip's number. (Nintendo's other pads have both sticks, or the four
    buttons beside the left one) */

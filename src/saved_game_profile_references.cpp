@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* The retained list keeps one 0x44-byte record per signed-in profile across cache changes.
+/* The retained list keeps one record per signed-in slot with a file index. Slots with NONE have no record.
    Removing a file index moves the last record into its place, so the order can change. */
 
 #include "base_definitions.h"

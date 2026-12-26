@@ -11,7 +11,7 @@
 
 enum { k_cutscene_title_slot_count = 4 };
 
-/* Each title reserves a slot in the cutscene even while it waits to appear. */
+/* Each title reserves a slot even while it waits to appear. A new title is dropped if all slots are busy. */
 struct s_title_state
 {
 	short index; /* scenario title, or NONE for a free slot */
@@ -44,10 +44,11 @@ struct s_cutscene_title_definition
 {
 	long text_id; /* entry in the scenario title strings */
 	short_rectangle2d text_bounds; /* pixels, with zero width or height selecting the default HUD bounds */
-	short justification;
-	short font_index;
-	dword foreground_tint;
-	dword backdrop_tint; /* shadow color */
+	short justification; /* e_text_justification */
+	short font_index; /* slot in g_font_index_table */
+	/* The fade supplies the opacity of both colors. */
+	dword foreground_tint; /* text RGB */
+	dword backdrop_tint; /* shadow RGB */
 	real fade_in_time;
 	real fade_out_start_time; /* measured from the scheduled start of the title */
 	real fade_out_time;
@@ -59,7 +60,7 @@ extern s_cutscene_globals *g_cutscene_globals;
 /* Reserves and clears the cutscene state in the saved game. */
 void cutscene_initialize(void);
 
-/* Clears the state and frees every title slot. Campaign maps start with the bars fully visible. */
+/* Clears the state and frees every title slot. Campaign maps start with the letterbox fade at 1. */
 void cutscene_state_reset(void);
 
 /* Stops playback and clears the revert check at map end. Only campaign maps keep the letterbox request. */

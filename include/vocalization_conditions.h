@@ -1,5 +1,5 @@
-/* The conditions that the rules for spoken lines put on the speaker, the target and other objects, and the
-   lookup of the lines that units say by themselves. */
+/* Dialogue rules test the source and target of an event before choosing a speaker.
+   Units also look up fallback lines here, such as cries of pain or death. */
 
 #ifndef VOCALIZATION_CONDITIONS_H
 #define VOCALIZATION_CONDITIONS_H
@@ -10,8 +10,9 @@
    outside it. */
 short __fastcall unit_dialogue_get_fallback_entry(short fallback_index);
 
-/* Condition 0 accepts any object and multiplies the weight by 0.8 to favor more specific rules.
-   With no object only condition 0 passes and the weight stays unchanged. */
+/* Tests an e_vocalization_object_condition from vocalization_conditions.cpp. Condition 0 accepts any
+   object and multiplies *weight by 0.8 if supplied. With object_index NONE only condition 0 passes
+   and the weight stays unchanged. */
 bool __stdcall vocalization_is_object_match(short condition, long object_index, real *weight);
 
 #endif

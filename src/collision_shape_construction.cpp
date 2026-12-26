@@ -308,7 +308,7 @@ void collision_bsp_add_edge(s_collision_bsp_geometry const *source, long edge_in
 				return;
 		}
 
-		// Rotate and scale the edge into world space. Preserve the order of the sums on each axis.
+		// Rotate and scale the edge into world space. The y terms are reordered to match the original's code.
 		point3f transformed_start;
 		if (matrix)
 		{

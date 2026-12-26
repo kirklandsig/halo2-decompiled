@@ -410,7 +410,8 @@ real spawn_point_score(point3f const *point, long player_index, bool determinist
 			((s_spawn_globals_tag_view *)g_tag_instances[header->index & 0xffff].flags)->runtime;
 
 		real *random_weight_pointer = &globals->constants->random_weight;
-		// Keep the weight pointer on the stack and read the seed choice before the weight.
+		// The random weight pointer stays on the stack and the seed choice is read before the weight
+		// to match the original's code.
 		real *const *random_weight_reference = &random_weight_pointer;
 		bool use_seed = *(volatile bool *)&deterministic;
 		double random_weight = **random_weight_reference;

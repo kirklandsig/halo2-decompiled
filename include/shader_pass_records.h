@@ -13,8 +13,8 @@
 enum
 {
 	_vertex_shader_variant_mesh = 1,  /* placed models and particle models */
-	_vertex_shader_variant_quad = 7,  /* particles and placed quads */
-	_vertex_shader_variant_second_quad = 8,  /* effect beams, and placed quads that stand in another way */
+	_vertex_shader_variant_quad = 7,  /* particles and _placement_quads */
+	_vertex_shader_variant_second_quad = 8,  /* effect beams and _placement_quads_second */
 };
 
 /* A packed range gives the first table index in the low nine bits and the count in the top seven. */
@@ -35,7 +35,8 @@ enum
 enum { k_combiner_block_has_final_stage = 1 };
 
 /* The low four bits select a vertex slot. Bit 4 selects a constant instead of an attribute.
-   The next five bits select components. Texture stages in the high bits count from 1. */
+   Bits 5 to 9 select components. Animated values use bits 10 to 12 for a material texture, counting from 0.
+   Shader inputs use bits 13 to 15 for a texture stage, counting from 1. Zero gives a size of 1 by 1. */
 #define k_shader_vertex_value_index_mask 15
 #define k_shader_vertex_value_component_shift 5
 #define k_shader_vertex_value_component_mask 31
@@ -83,7 +84,8 @@ enum e_shader_value_component
 	_shader_value_offset_uv_in_xy,
 	_shader_value_offset_uv_in_zw,
 	_shader_value_scale_and_offset_uv,
-	/* For a flat texture each row holds two factors, zero and the offset. */
+	/* A flat texture row has two factors and an offset in w. Fixed values leave z alone.
+	   Animated transforms and shader inputs set z to zero. */
 	_shader_value_row_u,
 	_shader_value_row_v,
 	_shader_value_scale_uvw,
@@ -113,9 +115,9 @@ enum e_shader_input_type
 	_shader_input_switch = 3,
 };
 
-/* The textures that the engine supplies to a shader. texture_stage_set_engine_source binds them all but the
-   lightmap, which shader_load_textures binds itself. The numbered globals are bitmaps of
-   s_render_globals_definition. */
+/* The textures that the engine supplies to a shader. shader_load_textures selects the lightmap for
+   shader_state_bind_textures to bind. texture_stage_set_engine_source handles the other sources.
+   The numbered globals are bitmaps of s_render_globals_definition. */
 enum e_engine_texture
 {
 	_engine_texture_none = 0,
@@ -354,8 +356,8 @@ struct s_shader_combiner_stage
 CHECK_SIZE(s_shader_combiner_stage, 0x20);
 CHECK_OFFSET(s_shader_combiner_stage, constant0, 0x10);
 
-/* A pass binds a material texture to a stage. With k_shader_binding_no_texture it uses an
-   engine texture instead. */
+/* A pass binds a material texture to a stage. With k_shader_binding_no_texture it looks at
+   engine_texture. If that too is empty (_engine_texture_none), it sets the stage's bitmap tag to NONE. */
 struct s_shader_texture_binding
 {
 	byte texture;
@@ -364,6 +366,7 @@ struct s_shader_texture_binding
 	byte flags;
 };
 CHECK_SIZE(s_shader_texture_binding, 4);
+
 /* A render state of the graphics device, by its number, and its value */
 #pragma pack(push, 1)
 struct s_shader_render_state

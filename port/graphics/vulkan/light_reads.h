@@ -1,4 +1,4 @@
-/* port/graphics/vulkan/light_reads.h: how the lighter way (README.md) reads
+/* port/graphics/vulkan/light_reads.h: how the lighter way (../docs/shaders.md) reads
    textures. The card's own samplers filter them, one made for each set of a
    stage's states. Here are those samplers, which reads the shader has to make by
    hand all the same, and the numbers that make a filtered texel the game's value. */

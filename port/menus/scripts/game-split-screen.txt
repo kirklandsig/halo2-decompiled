@@ -12,7 +12,7 @@
 # no fixed time), each a tap (one read, one press at any frame rate). A start
 # here is a game, never the campaign: the guard still stops the run at a
 # campaign screen. Needs the player's executable for the physics library's
-# start-up values (port/menus/README.md, "A game start").
+# start-up values (port/menus/README.md, "Running it").
 # menus: --seconds 1000 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

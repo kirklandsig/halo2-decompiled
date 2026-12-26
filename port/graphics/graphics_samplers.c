@@ -256,7 +256,7 @@ static void port_block_texel(struct port_sampler const *s, DWORD x, DWORD y, flo
    which adds the light) under 0x204, greater: so a place nothing stands in
    front of, where the texel holds the clear or the offset depth of the
    place itself, gives 1, lit (a choice the game's own passes support; see
-   the README) */
+   docs/picture_rules.md) */
 static int port_shadow_test(DWORD function, DWORD depth, float reference)
 {
 	float d = (float)depth;

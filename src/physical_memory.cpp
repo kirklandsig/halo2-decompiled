@@ -132,7 +132,7 @@ PRIVATE __forceinline byte *physical_memory_next_block(s_record_pool_iterator *i
 	{
 		record = pool->data + pool->size * next_index;
 		iterator->index = next_index;
-		// Keep the 16-bit read. The salt forms the high half of the block handle.
+		// The salt forms the high half of the block handle. It is read as a short to match the original's code.
 		iterator->datum_index = (*(short *)(record + (long)offsetof(s_physical_block, salt)) << k_block_salt_shift) | next_index;
 	}
 	else
@@ -367,6 +367,8 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physica
 						best = *candidate;
 						have_best = true;
 					}
+					// Earlier starts have at least as many pages, so the spans that fit
+					// always come off the head of the ring.
 					// Earlier starts have at least as many pages, so the spans that fit
 					// always come off the head of the ring.
 					head = (head + 1) % k_candidate_ring_size;

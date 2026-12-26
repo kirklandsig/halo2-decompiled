@@ -23,8 +23,8 @@ enum
 	_second_zoom_level = 1
 };
 
-// The observer list starts at the first entity index, just past that player's index.
-// The stride includes room for a player index between successive entries.
+// This view of s_replication_observer starts just past player_index. Its forward vector is
+// the observer's aim_goal. The stride includes the next player's index.
 struct s_relevance_observer
 {
 	long entity_index;
@@ -44,8 +44,8 @@ struct s_relevance_observers
 	s_relevance_observer observers[1];
 };
 
-/* The object an entity stands for, or NONE. The same as simulation_entity_get_object, written out here to
-   match the original's code. */
+/* Keep this lookup inline. The identifier must still match the slot and the definition's
+   v7 must say the entity has a live object. */
 static inline long simulation_entity_get_object_index(long entity_index)
 {
 	long object_index = NONE;
@@ -198,17 +198,18 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_creation_requ
 			return weight->death_update_priority;
 	}
 
-	// Higher relevance shortens the interval between updates.
+	// High relevance uses update_times[0], the shortest period. Low relevance uses update_times[1].
+	// Interpolate between the two thresholds.
 	real relevance_hi = weight->relevance_thresholds[1];
-	long period_hi = weight->update_times[1];
+	long max_period = weight->update_times[1];
 	long period = weight->update_times[0];
 	real relevance_lo = weight->relevance_thresholds[0];
 	if (!(relevance >= relevance_hi))
 	{
 		if (relevance_lo >= relevance)
-			period = period_hi;
+			period = max_period;
 		else
-			period = (long)(period_hi - (relevance - relevance_lo) / (relevance_hi - relevance_lo) * (period_hi - period));
+			period = (long)(max_period - (relevance - relevance_lo) / (relevance_hi - relevance_lo) * (max_period - period));
 	}
 	if (period_out)
 		*period_out = period;
@@ -235,7 +236,7 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_creation_requ
 	return result;
 }
 
-// Use the best score across observers. A nearby point or one straight ahead can score 1.
+// Use the best score across observers. A point straight ahead can score 1 even beyond maximum_distance.
 // Points outside the viewing cone still count at close range.
 // @retail 0xaa7c0
 real simulation_position_get_relevance(s_relevance_observers const *observers, point3f const *position, real maximum_distance)

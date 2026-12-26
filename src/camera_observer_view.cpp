@@ -4,7 +4,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-// Keep the view lookup out of line in callers.
+// The local player's view is looked up in a separate call to match the original's code.
 __declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_state(long user_index);
 
 // Returns the view of a local player, or 0 if the index is NONE or no level part is loaded.

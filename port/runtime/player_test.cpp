@@ -2,11 +2,11 @@
    ways a Linux desktop starts a game with no terminal (player.c): its
    standard streams closed, on the null device, on the system's log, on a
    pipe whose reader has ended; with and without a desktop to show a
-   message on.
+   message on. player_checks.py has the runs, and looks at what the player
+   finds after each (the log, the saved games, the message), since most of
+   them have nowhere to print to.
 
-   HALO2_PORT_TEST_MODE says what it does; what the player finds after it
-   (the log, the saved games, the message) test.py looks at
-   (player_checks), since most of these runs have nowhere to print to:
+   HALO2_PORT_TEST_MODE says what the program does:
 
    - root: the folder of the drives' folders, by the variables a desktop
      sets and leaves out;
@@ -15,10 +15,11 @@
    - play: a line, the game's begin, and four saved games written with a
      line between their pieces;
    - say, note: a line for the player, with and without a message;
+   - window: the game's window cannot be opened;
    - hold: the game's begin, and the end once the standard input ends;
    - crash, crash-library, crash-nowhere, crash-thread, divide, abort: the
-     ends by a fault; with PORT_TEST_HANDLER the program has its own handler of a bad
-     address, put in before the runtime's. */
+     ends by a fault; with PORT_TEST_HANDLER the program has its own handler
+     of a bad address, put in before the runtime's. */
 
 #include "test.h"
 #include "test_root.h"
@@ -63,7 +64,7 @@ extern "C" int __cdecl __wrap_getpwuid_r(unsigned int user, void *entry, char *w
 	return 0;
 }
 
-/* test.py has the same */
+/* player_checks.py has the same */
 static const char message[] = "a message with \"quotes\", 'more', $HOME, `ls`, 100%s & <b>letters</b>: \xc3\xa9.";
 
 static bool mode_is(const char *mode)

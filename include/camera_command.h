@@ -13,7 +13,7 @@ enum e_camera_command_flags
 	_camera_command_sets_view_bit = 0,
 	_camera_command_cuts_bit = 3, /* Discard the old blend time for channels using the common timer. */
 	_camera_command_ignores_walls_bit = 4,
-	_camera_command_holds_blend_bit = 5, /* Leave the blended view and its countdowns where they are. */
+	_camera_command_holds_blend_bit = 5, /* Leaves the blended view and its countdowns where they are. */
 	_camera_command_uses_object_matrix_bit = 6, /* position and axes are relative to object_matrix */
 	k_camera_command_sets_view_flag = 1 << _camera_command_sets_view_bit,
 	k_camera_command_cuts_flag = 1 << _camera_command_cuts_bit,

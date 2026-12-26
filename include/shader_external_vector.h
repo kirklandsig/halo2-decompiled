@@ -14,7 +14,8 @@ struct s_default_color_view;
 extern s_shader_input_context *g_shader_input_context;
 extern s_default_color_view *g_color_argb_black;
 
-/* Write three components for a vector key from the shader input table. Missing tints default to white.
+/* Write three components for a key from e_shader_external_vector in src/shader_external_vector.cpp.
+   Only keys 0, 3 through 6, 14 through 19 and 21 through 41 are handled. Missing tints default to white.
    Without a context, the object's lighting vectors default to zero. Biped transparency needs a context. */
 void __fastcall shader_external_vector_get(long selector, vector3f *out);
 

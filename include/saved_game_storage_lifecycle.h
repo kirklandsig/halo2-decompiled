@@ -11,7 +11,8 @@ void saved_game_on_map_unload(void);
    exists. */
 void __fastcall saved_game_initialize_for_menu(long saved_game_type_strings);
 
-/* If initialized, waits for pending storage work and resets the subsystem. Always disposes of save memory. */
+/* If initialized, waits for is_idle, clears both initialization flags and drops the type name string list.
+   Always disposes of save memory. */
 void saved_game_storage_dispose(void);
 
 #endif

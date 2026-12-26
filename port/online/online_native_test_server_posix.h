@@ -1,12 +1,23 @@
-/* port: the stand-in for a POSIX desktop's sound server library
-   (online_native_test_server.c) */
+/* port: the stand-in for a POSIX desktop's sound server library: its five calls
+   that voice_sound_posix.c and port/sound's output make.
+   online_native_test_server.c includes this file and nothing else does, and says
+   what the settings do. */
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_SERVER_POSIX_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_SERVER_POSIX_H
 
 #include <signal.h>
 
+/* the library's numbers for the two directions and for signed 16-bit little-endian
+   samples, and its record of a stream's form (voice_sound_posix.c has the same) */
+enum { server_play = 1, server_record = 2, server_s16le = 3 };
 
-struct format { int format; uint32_t rate; uint8_t channels; };
+struct format
+{
+	int format;
+	uint32_t rate;
+	uint8_t channels;
+};
+
 struct pa_simple
 {
 	FILE *file;
@@ -35,9 +46,8 @@ static int stand_in_deeper(int depth)
 	return stand_in_deeper(depth + 1) + stand_in_frame[0] + frame[999];
 }
 
-/* at a stream's first read or write, on the thread that makes it: the
-   line for PORT_TEST_SERVER_STACKS, then PORT_TEST_SERVER_OVERFLOW's end
-   of the thread's stack (the top of the file) */
+/* at a stream's first read or write, on the thread that makes it: the line for
+   PORT_TEST_SERVER_STACKS, then the end of its stack for PORT_TEST_SERVER_OVERFLOW */
 static void stand_in_thread_stack(struct pa_simple *stream)
 {
 	const char *name = getenv("PORT_TEST_SERVER_STACKS"), *overflow = getenv("PORT_TEST_SERVER_OVERFLOW");
@@ -71,23 +81,23 @@ struct pa_simple *pa_simple_new(const char *server, const char *name, int direct
 	const char *file;
 	struct pa_simple *stream;
 	(void)server; (void)device; (void)map; (void)buffer; (void)error;
-	/* 16-bit little-endian samples: the headset's 8,000 a second of one
-	   channel, or the sound output's form */
-	if (!name || !stream_name || (direction != 1 && direction != 2) || format->format != 3)
+	if (!name || !stream_name || (direction != server_play && direction != server_record) || format->format != server_s16le)
 		return NULL;
-	file = stand_in_file(direction == 2, format->rate, format->channels);
+	file = stand_in_file(direction == server_record, format->rate, format->channels);
 	if (!file)
 		return NULL;
 	stream = (struct pa_simple *)calloc(1, sizeof(*stream));
-	stream->file = fopen(file, direction == 2 ? "rb" : "wb");
+	if (!stream)
+		return NULL;
+	stream->file = fopen(file, direction == server_record ? "rb" : "wb");
 	if (!stream->file)
 	{
 		free(stream);
 		return NULL;
 	}
-	if (direction == 2)
-		fseek(stream->file, 44, SEEK_SET);
-	stream->recording = direction == 2;
+	if (direction == server_record)
+		fseek(stream->file, SOUND_FILE_HEADER, SEEK_SET);
+	stream->recording = direction == server_record;
 	stream->rate = format->rate;
 	stream->step = 2 * (unsigned long)format->channels;
 	clock_gettime(CLOCK_MONOTONIC, &stream->start);
@@ -103,8 +113,8 @@ void pa_simple_free(struct pa_simple *stream)
 	free(stream);
 }
 
-/* until the stream's clock has reached the samples handled, less those a
-   device would hold */
+/* until the stream's clock has reached the samples handled, less the ones that a
+   device would hold ahead */
 static void keep_pace(struct pa_simple *stream, unsigned long ahead)
 {
 	for (;;)

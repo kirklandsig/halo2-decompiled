@@ -236,7 +236,8 @@ struct s_havok_convex_penetration_result
 // @retail 0x303dd0
 int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape, c_query_transform const *transform, s_havok_convex_search_state *state)
 {
-	// Keep each support point in its own shape's frame and form the differences in the first frame.
+	// The simplex stores each support point in its own shape's frame to preserve its vertex ID.
+	// The differences use the second shape's points transformed into the first shape's frame.
 	// Start with one pair unless at least one feature has three or more vertices.
 	s_havok_convex_search_features &s = *(s_havok_convex_search_features *)this;
 	s_havok_penetration_seed simplex;

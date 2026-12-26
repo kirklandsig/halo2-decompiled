@@ -87,7 +87,7 @@ bool campaign_start_beside_teammate(long player_index)
 	return false;
 }
 
-// Preserve player order even when a player has no unit. Players 1 and 3 form one pair, 2 and 4 the other.
+// Players without units retain their slots so the pairs stay intact. Players 1 and 3 form one pair, 2 and 4 the other.
 static void campaign_player_units(long units[MAXIMUM_CAMPAIGN_PLAYERS])
 {
 	for (long slot = 0; slot < MAXIMUM_CAMPAIGN_PLAYERS; ++slot)

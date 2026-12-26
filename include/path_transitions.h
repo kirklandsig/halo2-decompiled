@@ -15,13 +15,15 @@ struct s_path_node_position;
 struct s_path_search_state;
 struct s_pathfinding_data;
 
-/* Tests the jump arc and any nonzero drop limit. If both alternate points are supplied,
+/* Tests the high arc at the jump type's launch speed and any nonzero drop limit.
+   If both alternate points are supplied,
    the jump must work for that pair too. A drop equal to the limit fails. */
 bool __fastcall path_is_jump_feasible(
 	short jump_type, point3f const *start, point3f const *alternate_start, point3f const *end,
 	point3f const *alternate_end);
 
-/* The launch speed of a jump type (0 to 5), or zero for an invalid type or missing AI globals. */
+/* Launch speed in world units per second for jump types 0 to 5, or zero for an invalid type
+   or missing AI globals. */
 real __fastcall path_get_jump_speed(short jump_type);
 
 /* Whether the height from start to end is within the range of a climb type that the settings allow. Only
@@ -50,8 +52,9 @@ short __fastcall path_collect_climb_markers(
 	long object_index, s_object_marker *markers, short capacity, word flags);
 
 /* Each choice returns false without a usable upright marker. On success it copies the marker and,
-   if point is supplied, projects the actor onto its span, leaving margin at each end when possible.
-   For a leap, the nearest marker origin wins. */
+   if point is supplied, projects the actor onto its span. The span runs from the marker origin
+   along its up axis for the length of its scale. The projection keeps margin from each end only
+   if the span is longer than twice margin. For a leap, the nearest marker origin wins. */
 bool __fastcall path_choose_leap_marker(
 	long actor_index, long object_index, real margin, void *marker_out, point3f *point);
 
@@ -71,16 +74,18 @@ bool __fastcall path_build_animation_start_transform(
 	transform4x3f *out);
 
 /* Places the second animation so both start in the same world pose. Returns false if either is missing.
-   All four outputs are optional. A missed ground probe gives the placement as an s_path_node_position
-   in location and NONE in node_index. */
+   All four outputs are optional. out_position and out_forward give the second animation's placement.
+   location receives the ground hit as an s_path_node_position and node_index its sector.
+   A missed probe gives the placement in location and NONE in node_index. */
 bool __fastcall path_align_animation_starts(
 	long actor_index, long mode, long set, long target_mode, long target_set, point3f const *position,
 	vector3f const *forward, point3f *out_position, long *location, vector3f *out_forward,
 	long *node_index);
 
 /* Overwrites the search node's entry point despite its const type. parent_node_index_out gets the
-   starting sector, out and out_node_index the destination point and sector. Climbs and vertical moves
-   require parent_point. A jump without it or an unsupported surface returns false. */
+   starting sector and out the destination point. out_node_index gets the surface's destination sector
+   for jumps and climbs, but parent_node_index for vertical moves. Climbs and vertical moves require
+   parent_point. A jump without it or an unsupported surface returns false. */
 bool __fastcall path_build_transition_endpoints(
 	long actor_index, s_path_node_position const *entry, s_path_search_state *state,
 	s_pathfinding_data *pathfinding, long surface_index, s_path_node_position const *parent_point,

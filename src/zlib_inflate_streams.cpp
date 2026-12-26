@@ -56,6 +56,7 @@ s_block_state *zlib_block_decoder_create(s_inflate_stream *stream, block_checksu
 
 	if ((blocks = (s_block_state *)stream->allocate(stream->opaque, 1, sizeof(s_block_state))) == NULL)
 		return blocks;
+	// The allocator receives the entry size as count and the table capacity as size. Their product is in bytes.
 	if ((blocks->tables = stream->allocate(stream->opaque, k_inflate_table_entry_size, k_inflate_table_capacity)) == NULL)
 	{
 		stream->release(stream->opaque, blocks);
@@ -69,6 +70,7 @@ s_block_state *zlib_block_decoder_create(s_inflate_stream *stream, block_checksu
 	}
 	blocks->window_end = blocks->window + window_length;
 	blocks->checksum_function = checksum_function;
+	// Reset inspects the old mode to decide what to free. A new decoder owns no tree or codes yet.
 	blocks->mode = _block_type;
 	zlib_block_decoder_reset(blocks, stream, NULL);
 	return blocks;

@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-// The seven presets have their own order. The file type table also reserves
-// entries for profiles, Race, Headhunter and playlists.
+// Convert between the seven game type defaults and their saved file types.
+// Profiles, Race, Headhunter and playlists have file types with no corresponding defaults index.
 
 #include "saved_game_variant_types.h"
 

@@ -64,7 +64,8 @@ enum
 enum e_saved_game_error
 {
 	_saved_game_error_none = 0,
-	/* The device holds the most saves that the game can list, or every default name is taken. */
+	/* The cached list or the count of all save directories has reached k_saved_game_location_count,
+	   or every default name is taken. */
 	_saved_game_error_too_many_files = 1,
 	/* Too few free blocks, or a file that opened could not be written. */
 	_saved_game_error_no_space = 2,
@@ -89,7 +90,7 @@ struct s_saved_game_file_location
 	wchar_t display_name[k_saved_game_display_name_capacity];
 	long type;  /* e_saved_game_type */
 	byte unknown3c;
-	char language;  /* e_language of the prefix, or NONE when none matched */
+	char language;  /* e_language used when saving, or the prefix language on a scan. NONE if unmatched. */
 	byte unknown3e[2];
 };
 CHECK_SIZE(s_saved_game_file_location, 0x40);
@@ -125,7 +126,7 @@ struct s_saved_game_storage_cache
 	long builtin_file_count;
 	s_saved_game_builtin_file builtin_files[k_saved_game_builtin_file_count];
 	s_saved_game_location_table locations;
-	long generation;  /* wraps every 512 allocations */
+	long generation;  /* wraps every k_saved_game_cache_generation_count allocations */
 	byte copy_buffer[k_saved_game_copy_chunk_size];  /* shared by rename tasks under the file lock */
 };
 CHECK_SIZE(s_saved_game_storage_cache, 0x6bf00);
@@ -149,7 +150,7 @@ struct s_saved_game_profile_cache
 CHECK_SIZE(s_saved_game_profile_cache, 0x114);
 
 /* During a rename only a different thread can update the locked location. The lock blocks
-   changes to other locations. The copy task sets free when it finishes. */
+   changes to other locations. The worker sets free after the copy, before writing the main save. */
 struct s_saved_game_file_lock
 {
 	bool free;
@@ -173,7 +174,7 @@ struct s_saved_game_storage_globals
 	long refresh_flags;
 	/* e_saved_game_error */
 	long last_error;
-	/* NONE means that no map string list supplies the file type names. */
+	/* The map's string list determines which type prefixes to use. NONE disables all prefixes. */
 	long type_names_index;
 	long next_cache_generation;  /* assigned at the next allocation, initially 123 */
 	s_saved_game_profile_cache table;

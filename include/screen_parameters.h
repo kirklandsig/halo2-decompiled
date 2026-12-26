@@ -8,8 +8,10 @@
 
 struct s_screen_parameters;
 
-/* Set the opening flags, controller mask, destination and load procedure. If id is supplied,
-   copy the request's saved focus out to it. Otherwise clear all three focus words to NONE. */
+/* type holds the opening flags and user_flags has one bit per controller. window_slot selects
+   a controller's window or k_window_channel_shared_window. See screen_widgets.h.
+   If id is supplied, copy the request's saved focus out to its three dwords.
+   Otherwise clear the request's saved focus to NONE. */
 void __fastcall screen_parameters_initialize(
 	s_screen_parameters *message, word type, dword *id, short user_flags, long channel, long window_slot,
 	long load_proc);

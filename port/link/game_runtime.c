@@ -1,7 +1,7 @@
 /* port/link/game_runtime.c: the C library functions the game's objects call by
    their plain names, for the Linux program. Each is named port_game_NAME and
    hands the call to the PC's own NAME; port/link.py points the game's objects at
-   it, and the port's own code calls the PC's library itself (port/link/README.md,
+   it, and the port's own code calls the PC's library itself (port/link/docs/names.md,
    "The game's C runtime calls"). What means something else on a PC than on the
    console (rand, fopen, qsort, the wide text) is not here but in port/compat.
 
@@ -189,7 +189,7 @@ PORT_GAME int port_game_atoi(const char *text)
 /* ------------------------------------------------------------------ math
 
    The C standard's functions of doubles; port/compat/math.h makes the game's float
-   forms of them. The last bits of a result are the PC's (port/README.md, "Host
+   forms of them. The last bits of a result are the PC's (port/compat/docs/c_library.md, "Host
    differences"). Sines, arc tangents and logarithms are not here: math.h there
    writes the processor's instructions for them. No game file calls exp2: clang
    writes it for pow(2.0, x) unless a flag of port/probe.py stops it, and a link

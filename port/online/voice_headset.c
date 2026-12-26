@@ -2,7 +2,7 @@
    listens through (online_host.h, "the headset" and "the speakers"): which
    ports have a headset, the scripted headset, whose frames carry numbers in
    place of sound, and the talkers' way to the speakers. The headset with sound
-   is voice_sound.c. Host code. Built only with PORT_ONLINE_NATIVE. */
+   is voice_sound.c. Host code; the game's main loop makes every call. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -27,22 +27,25 @@
 /* a scripted frame's first byte: this marker and the port */
 #define PORT_VOICE_MARKER 0xa4
 
+/* the settings */
 static int port_voice_ports[PORT_VOICE_PORTS];        /* the port has a headset */
 static int port_voice_sounds;                         /* the headsets are sound ones */
-static int port_voice_sound_port;                     /* and this port has the microphone */
+static int port_voice_sound_port;                     /* the port with the one microphone and earpiece */
 static int port_voice_talk_always;                    /* PORT_ONLINE_HEADSET_TALK is "on" */
+/* what each port says */
 static int port_voice_talking[PORT_VOICE_PORTS];      /* port_voice_talk's last word */
-static int port_voice_running[PORT_VOICE_PORTS];      /* frames are being counted */
-static unsigned int port_voice_due[PORT_VOICE_PORTS]; /* when the next frame is due */
-static unsigned int port_voice_number[PORT_VOICE_PORTS];
-static unsigned int port_voice_given[PORT_VOICE_PORTS];
+static int port_voice_running[PORT_VOICE_PORTS];      /* scripted: frames are being counted */
+static unsigned int port_voice_due[PORT_VOICE_PORTS]; /* scripted: when the next frame is due */
+static unsigned int port_voice_number[PORT_VOICE_PORTS]; /* scripted: the next frame's number */
+static unsigned int port_voice_given[PORT_VOICE_PORTS];  /* the frames handed over */
+/* what is heard of each talker */
 static struct port_voice_heard port_voice_ears[PORT_VOICE_TALKERS];
-static int port_voice_ears_used[PORT_VOICE_TALKERS];
+static int port_voice_ears_used[PORT_VOICE_TALKERS];  /* a run has begun */
 static unsigned int port_voice_ears_time[PORT_VOICE_TALKERS]; /* when the last number came */
 
-/* The game takes a headset for a whole one and gives it the talk that the
-   speakers have without it. So one that lacks an end is told of, once, for
-   the player who looks in the log for why nobody is heard */
+/* The game takes a headset for a whole one, and the talk of the lobby and the
+   radio goes there and not to the speakers. So the log says once which end is
+   missing, for the player who wonders why nobody is heard */
 static void port_voice_tell_missing(void)
 {
 	static int told;
@@ -73,10 +76,11 @@ void port_voice_read_settings(void)
 			list++;
 	}
 	port_voice_talk_always = talk && !strcmp(talk, "on");
-	/* one microphone: the first port's that has a headset, the first port
-	   of all when the list names none */
+	/* the one microphone and earpiece are the first port's that has a headset,
+	   or the first port's of all when the list names none */
 	port_voice_sounds = port_voice_sound_settings();
-	for (port_voice_sound_port = 0; port_voice_sound_port < PORT_VOICE_PORTS && !port_voice_ports[port_voice_sound_port];)
+	port_voice_sound_port = 0;
+	while (port_voice_sound_port < PORT_VOICE_PORTS && !port_voice_ports[port_voice_sound_port])
 		port_voice_sound_port++;
 	if (port_voice_sounds && port_voice_sound_port == PORT_VOICE_PORTS)
 	{
@@ -106,6 +110,7 @@ void PORT_NET_CALL port_voice_talk(int port, int on)
 		port_voice_talking[port] = on != 0;
 }
 
+/* each port's voice mask: the pitch and the whisper, less than 0 for none */
 static float port_voice_masks[PORT_VOICE_PORTS][2] = { { -1.0f, -1.0f }, { -1.0f, -1.0f }, { -1.0f, -1.0f }, { -1.0f, -1.0f } };
 
 void PORT_NET_CALL port_voice_mask(int port, float pitch, float whisper)
@@ -170,8 +175,8 @@ unsigned int PORT_NET_CALL port_voice_captured(int port)
 	return port >= 0 && port < PORT_VOICE_PORTS ? port_voice_given[port] : 0;
 }
 
-/* the headsets the game has a talker off (online_host.h), a bit for each port;
-   a port's own voice mail is never off */
+/* on which headsets the game has turned a talker off: a bit for each port. Voice
+   mail is never off */
 static unsigned char port_voice_headset_off[PORT_VOICE_TALKERS];
 
 void PORT_NET_CALL port_voice_headset_enable(unsigned int talker, int port, int on)
@@ -195,8 +200,9 @@ void PORT_NET_CALL port_voice_headset_anew(unsigned int talker)
 		port_voice_headset_off[talker] = 0;
 }
 
-/* a frame heard: counted on the talker's ear */
-static void port_voice_hear(unsigned int talker, const unsigned char *frame)
+/* a frame heard: counted on the talker's ear, and played in the sound headset's
+   earpiece when it is for that one */
+static void port_voice_hear(unsigned int talker, const unsigned char *frame, int for_earpiece)
 {
 	struct port_voice_heard *ear = &port_voice_ears[talker];
 	unsigned int port, number;
@@ -204,7 +210,7 @@ static void port_voice_hear(unsigned int talker, const unsigned char *frame)
 		ear->off[port] += port_voice_headset_off[talker] >> port & 1;
 	if (port_voice_sounds)
 	{
-		if (port_voice_headset_on(talker, port_voice_sound_port))
+		if (for_earpiece)
 			port_voice_sound_play(talker, frame);
 		if (frame)
 			ear->frames++;
@@ -249,17 +255,16 @@ static void port_voice_hear(unsigned int talker, const unsigned char *frame)
 }
 
 /* ---- the speakers (online_host.h) ----
-   Each talker's frames that carry speech are decoded with a decoder of
-   the talker's own and fed to the sound device's voice source, which
-   plays them only while the game has the talker on (port 4's priority; a
-   voice mail talker is on from the start). A frame the engine gave up
-   (NULL) is filled in by the decoder, as the headset fills it, once the
-   talker has spoken. Every frame goes, whether a headset takes it too or
-   not: the game decides by the priorities which of them plays. */
+   Each talker has a decoder of its own. Its frames of speech are decoded and
+   fed to the sound device's voice source, which plays them only while the game
+   has the talker on the speakers; voice mail is on from the start. Where a frame
+   is missing (NULL) the decoder goes on from the last one, if there was any. */
+
 static struct port_voice_decoder port_voice_speaker_decoders[PORT_VOICE_TALKERS];
 static unsigned char port_voice_speaker_started[PORT_VOICE_TALKERS];
 static unsigned int port_voice_speaker_frames[PORT_VOICE_TALKERS];
 static unsigned char port_voice_speaker_on[PORT_VOICE_MAIL_EAR];
+
 /* the game's mix bin list (DSMIXBINS in the platform layer's sound
    header, 8 bytes on both builds): a count and a pointer to
    that many pairs of a bin and a volume */
@@ -362,7 +367,7 @@ void PORT_NET_CALL port_voice_play(unsigned int talker, const unsigned char *fra
 {
 	if (talker < PORT_VOICE_MAIL_EAR)
 	{
-		port_voice_hear(talker, frame);
+		port_voice_hear(talker, frame, port_voice_headset_on(talker, port_voice_sound_port));
 		port_voice_speak(talker, frame);
 	}
 }
@@ -389,7 +394,7 @@ void PORT_NET_CALL port_voice_play_mail(int port, int speakers, const unsigned c
 		port_voice_ears[PORT_VOICE_MAIL_EAR + port].speakers++;
 		port_voice_speak((unsigned int)(PORT_VOICE_MAIL_EAR + port), frame);
 	}
-	port_voice_hear((unsigned int)(PORT_VOICE_MAIL_EAR + port), frame);
+	port_voice_hear((unsigned int)(PORT_VOICE_MAIL_EAR + port), frame, !speakers && port == port_voice_sound_port);
 }
 
 void PORT_NET_CALL port_voice_heard_anew(unsigned int talker)

@@ -258,7 +258,7 @@ void __stdcall simulation_after_load(dword flags)
 				if (engine)
 					game_engine_on_authority_change(engine);
 			}
-			// Keep the signed bit field for the range check after taking authority.
+			// The range check reads the simulation mode as a signed bit field to match the original's code.
 			s_game_options_mode_view *options_view = (s_game_options_mode_view *)g_current_game;
 			long simulation_mode = options_view->simulation_mode;
 			if (simulation_mode >= _simulation_distributed_client && simulation_mode <= _simulation_distributed_authority)
@@ -487,7 +487,8 @@ void __stdcall resource_loading_wait_after_load(dword flags)
 		g_resource_loading_full_wait_requested = 1;
 }
 
-// Find the first occupied slot at or after index. Keep the bitmap and upper bound fixed during the scan.
+// Find the first occupied slot at or after index.
+// The scan saves the bitmap pointer and upper bound in local variables to match the original's code.
 static __forceinline long record_pool_next_used_index(s_record_pool *array, long index)
 {
 	if (index >= 0 && index < array->high_water_index)

@@ -92,20 +92,23 @@ public:
 	/* Close profile, account and passcode screens as the game starts. */
 	void close_settings_screens();
 
-	/* Open to preview the current team. Closing sends the choice to the party. Cancel discards it separately. */
+	/* In a custom game with teams, opening copies the player's current team and closing sends the choice
+	   to the party. Cancelling discards the choice without calling this method. */
 	void set_team_choice_open(long controller, bool open);
 
 	/* Step an open selector forward or back, wrapping at the map limit and including NONE when allowed. */
 	void change_team(long controller, long delta);
 
-	/* Show why the search ended once. The leader clears the status after three seconds. */
+	/* Show why the search ended once, unless the player confirmed leaving. The leader clears the status
+	   after three seconds even when the cancellation dialog was skipped. */
 	void show_session_state();
 
 	/* Sound each second from three through zero. If the game cannot start, the machine leading
 	   the party tries to stop the countdown through its first controller in the session. */
 	void update_countdown(bool leads_party);
 
-	/* When team play changes, close the selectors and fit saved teams to the new limit. */
+	/* When team play turns on or off, close the selectors and fit saved teams to the variant's team limit.
+	   A change of limit alone leaves the selectors alone. */
 	void reset_teams_on_game_change(byte *variant);
 
 	/* Show the privacy hint for an online party on one machine. */
@@ -114,8 +117,8 @@ public:
 	/* Start or open Settings for the leader. Opening Settings stops the countdown. */
 	void handle_lobby_choice(s_controller_reference **controller, long *item);
 
-	/* Back cancels a team choice first. Before the countdown, A or Start on a free controller
-	   opens sign-in if the party has room. */
+	/* B or Back cancels a team choice first. A or Start confirms it or asks to shorten a running countdown.
+	   Before the countdown, A or Start on a free controller opens sign-in if the lobby has a free slot. */
 	virtual bool handle_event(s_widget_event *event);
 
 	c_menu_push_button start_button;
@@ -125,7 +128,7 @@ public:
 	byte was_team_game;
 	bool closed_settings_screens;
 	c_session_lobby_local_team teams[k_maximum_gamepads];
-	s_lobby_text_buffer text[k_lobby_text_buffer_count]; /* Five settings are shown. */
+	s_lobby_text_buffer text[k_lobby_text_buffer_count]; /* The lobby uses the first five for variant settings. */
 	long countdown_stage;	/* Seconds left, or NONE when idle. */
 	dword countdown_time;	/* The lobby records the time in milliseconds when three seconds remain. */
 	short mode;		/* an e_lobby_pane */

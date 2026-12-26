@@ -32,8 +32,9 @@ struct s_players_globals
 	byte unknown97;
 	long local_machine_index;  /* NONE until the address matches an entry */
 
-	/* Zero allows a cooperative respawn. A cutscene (2), the delay (3), an attacking or dying unit (4),
-	   enemies (5), an airborne teammate (6) or a revert (8) can hold it up. */
+	/* Cooperative respawn delay shown on the HUD. Zero means no block. A cutscene (2), the delay (3),
+	   an attacking or dying unit (4), enemies (5) or a revert (8) block the attempt.
+	   An airborne teammate (6) still allows a respawn beside another grounded teammate. */
 	short respawn_block_reason;
 	bool is_respawn_pending;
 	bool bypass_respawn_checks;  /* retry without the delay or danger checks, still wait for cutscenes */
@@ -79,7 +80,7 @@ bool __fastcall player_get_function_value(long player_index, long name, real *va
 
 /* Writes the foreground index divided by 64, the background divided by 32 or an emblem flag value.
    Bit 0 gives 1 when clear and 0 when set. Bits 1 and 2 give -1 when clear and 1 when set.
-   Always returns true, even for an unknown function name, which gives 0. */
+   _hud_function_appearance_one gives 1. Unknown names give 0. Always returns true. */
 bool __fastcall player_appearance_get_function_value(
 	long name, s_player_appearance const *appearance, real *value);
 
@@ -107,8 +108,8 @@ long __fastcall unit_get_player_index(long unit_index);
 bool __stdcall players_find_shield_depleted_unit(long *unit_index);
 
 /* Finds the first player unit that holds back a checkpoint because it is in the air or outside the BSP.
-   For a rider of an airborne vehicle that its riders can fall from, the index is that of the unit's
-   parent object. */
+   Outside the BSP, writes the player's unit index. Otherwise, for a rider of an airborne vehicle
+   that its riders can fall from, writes the index of the unit's parent object. */
 bool __stdcall players_find_ungrounded_unit(long *unit_index);
 
 /* Requests a two-second screen flash for a local player who picks up a shield overcharge. */
@@ -129,7 +130,8 @@ void __stdcall player_set_local_user(long player_index, long user_index);
 void __stdcall player_update_controller_binding(long player_index, long controller_index);
 
 /* Restores a living campaign unit or places a reserved or new unit at a spawn point.
-   A successful spawn grants one second of protection and returns true. */
+   Distributed clients can return true while waiting for the host to supply the unit.
+   Success grants one second of protection. */
 bool __stdcall player_spawn_unit(long player_index);
 
 /* Sets which machine is the local one, NULL for none. When that changes, all players lose their local
@@ -146,7 +148,7 @@ void __fastcall player_release_slot(long player_index);
 
 /* Swaps two slots, either of which may be empty. Match statistics follow the slot swap. The game engine
    and AI receive each moved player's new index. */
-void __fastcall players_swap_slots(long first, long second);
+void __fastcall players_swap_slots(long first_slot_index, long second_slot_index);
 
 /* Copies all 16 addresses. Each set bit in valid_mask selects a machine. Players follow their machine
    to its new slot by address. Players whose machines disappeared leave the game. */

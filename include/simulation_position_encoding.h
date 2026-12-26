@@ -10,7 +10,8 @@
 
 struct s_bitstream;
 
-/* A tick update carries one address per occupied machine slot, in mask order. */
+/* When the machine list changes, the tick carries a 16-bit mask and one six-byte address per set bit,
+   starting with the lowest slot. In memory each address stays at its slot index. */
 struct s_simulation_machine_list
 {
 	dword mask;

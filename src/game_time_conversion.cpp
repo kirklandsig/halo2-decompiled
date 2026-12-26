@@ -5,7 +5,7 @@
 #include "x87_round.h"
 #include "globals.h"
 
-// Keep this conversion out of line.
+// The conversion from seconds to ticks is never inlined to match the original's code.
 __declspec(noinline) long game_time_seconds_to_ticks(real seconds);
 
 // @retail 0x1469f0

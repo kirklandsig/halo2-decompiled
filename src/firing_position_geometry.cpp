@@ -21,7 +21,7 @@ enum
 };
 
 #define k_firing_position_faces_up_flag 0x80
-// The corner flags are in the high byte of edge->flags. Keep the byte offset; direct indexing changes the corner test's code.
+// The corner flags are in the high byte of edge->flags. Both tests use a byte offset to match the original's code.
 enum
 {
 	k_edge_corner_flags_offset = (long)offsetof(s_pathfinding_edge, flags_and_surface_index) + 1

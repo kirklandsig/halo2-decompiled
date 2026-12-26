@@ -7,6 +7,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "game_startup.h"
 #include "game_subsystem_callbacks.h"
 #include <xtl.h>
 #include <float.h>
@@ -26,17 +27,22 @@ void network_send_frame_updates(void);
 extern c_packet_link *g_network_packet_transport;
 extern bool g_network_subsystems_running;
 
+/* how many of the game's subsystems are started, the first ones in their order.
+   The last of these is the simulation world, which the network's frame reads */
+enum { subsystems_started = 24 };
+
 static void start_the_network(void)
 {
 	physical_memory_reserve_game_range();
 	XMountSecondaryUtilityDrive();
-	_control87(0x9001f, 0xfffff);
+	_control87(k_game_x87_control, k_game_x87_control_mask);
 	async_queue_start();
 	game_state_allocate_storage();
-	for (int i = 0; i < 24; i++)
+	for (int i = 0; i < subsystems_started; i++)
 		g_game_subsystem_callback_table[i].initialize();
 }
 
+/* the network's part of a frame of the game (main_loop_run_frame 0x12b450) */
 static void network_frame(void)
 {
 	if (g_network_subsystems_running)

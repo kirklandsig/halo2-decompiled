@@ -368,7 +368,8 @@ short __stdcall actor_behavior_joint_search_choose(long actor_index, short level
 }
 #pragma inline_depth()
 
-// Keep the two indices separate here. clump_next_member takes an iterator record.
+// The current and next actor indices are passed separately to match the original's code.
+// clump_next_member takes an iterator record.
 static inline s_actor_view *actor_search_next_clump_member(long &next, long &current)
 {
 	s_actor_view *member = NULL;
@@ -538,7 +539,8 @@ short __stdcall actor_behavior_retreat_proximity_trigger(long actor_index, s_slo
 	return result;
 }
 
-// Keep the forced inline draw here. Other retreat checks use the ordinary inline slot_random.
+// The random draw for retreat after a leader dies is forced inline to match the original's code.
+// Other retreat checks use the ordinary inline slot_random.
 PRIVATE __forceinline real actor_retreat_random_fraction(void)
 {
 	s_random_globals *random_globals = g_random_seeds;

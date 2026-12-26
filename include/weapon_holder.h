@@ -23,7 +23,8 @@ long __fastcall weapon_get_inventory_slot(long object_index);
    inherits weapon control, use its parent unit and gunner instead. */
 long __fastcall weapon_find_operating_unit(long object_index);
 
-/* Return whether another shot is due and accumulate shots owed above one per tick. can_end_burst
+/* Return whether another shot is due and accumulate shots owed above one per tick. Identical weapons
+   in both hands wait for each other's matching barrel to advance past tick zero. can_end_burst
    permits stopping on release. must_end_burst forces a stop even while held, including on dry fire. */
 bool __fastcall weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_end_burst,
 	bool *must_end_burst);

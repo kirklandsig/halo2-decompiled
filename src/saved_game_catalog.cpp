@@ -218,7 +218,7 @@ void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant)
 	if (g_saved_game_storage_cache &&
 		((s_saved_game_storage_cache *)g_saved_game_storage_cache)->builtin_file_count != k_saved_game_builtin_file_count)
 	{
-		// The union aligns the entry to eight bytes, as the original's code does.
+		// The union gives the entry eight-byte alignment.
 		union
 		{
 			s_saved_game_builtin_file entry;
@@ -258,9 +258,9 @@ void __stdcall saved_game_list_by_type(long controller, long type, word *capacit
 	if (g_saved_game_storage_cache)
 	{
 		count = 0;
-		// The hard disk comes first, then the two memory units of the controller.
+		// Probe the hard disk first, then the controller's two sockets. Only the hard disk has a cache table.
 		long units = controller == NONE || controller == k_saved_game_no_controller ? 1 : 3;
-		long unit = 0;
+		long unit = k_saved_game_hard_disk;
 		for (long pass = 0; pass < units && count < *capacity; pass++)
 		{
 			char drive_letter;
@@ -280,8 +280,10 @@ void __stdcall saved_game_list_by_type(long controller, long type, word *capacit
 					if (location.type == type)
 					{
 						indices[count++] =
-							(((((saved_game_storage_get_cache()->generation & k_saved_game_index_generation_mask) << (k_saved_game_index_generation_shift - k_saved_game_index_slot_shift)) |
-							(current & k_saved_game_index_slot_mask)) << (k_saved_game_index_slot_shift - k_saved_game_index_unit_shift) |
+							(((((saved_game_storage_get_cache()->generation & k_saved_game_index_generation_mask) <<
+								(k_saved_game_index_generation_shift - k_saved_game_index_slot_shift)) |
+							(current & k_saved_game_index_slot_mask)) <<
+								(k_saved_game_index_slot_shift - k_saved_game_index_unit_shift) |
 							(unit & k_saved_game_index_unit_mask)) << k_saved_game_index_unit_shift) |
 							SAVED_GAME_INDEX_TYPE(type);
 					}
@@ -346,7 +348,7 @@ bool game_variant_load(long file_index, s_game_variant *variant)
 	bool result = false;
 	if (file_index != NONE && saved_game_file_read_blocking(file_index, variant, sizeof(*variant)))
 	{
-		// The union aligns the copy to eight bytes, as the original's code does.
+		// The union gives the copy eight-byte alignment.
 		union
 		{
 			s_game_variant value;
@@ -714,8 +716,8 @@ void __stdcall saved_game_file_remove_from_storage(long file_index)
 				{
 					save_record.name.text[0] = 0;
 					long type = SAVED_GAME_INDEX_TYPE(file_index);
-					long const &kept = type;
-					save_record.name.fill(kept, location.display_name, location.language);
+					long const &type_reference = type;
+					save_record.name.fill(type_reference, location.display_name, location.language);
 					XDeleteSaveGame(saved_game_storage_get_root(unit, root, k_drive_root_capacity),
 						save_record.name.text);
 				}
@@ -735,11 +737,13 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 	async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
 	if (g_saved_game_storage_cache)
 	{
-		long count = saved_game_storage_count_directories(0);
+		// Unrecognized directories count against the disk limit even though the catalog omits them.
+		long count = saved_game_storage_count_directories(k_saved_game_hard_disk);
 		if ((!g_saved_game_storage_cache ||
 			((s_saved_game_storage_cache *)g_saved_game_storage_cache)->locations.count < k_saved_game_location_count) &&
 			count < k_saved_game_location_count)
 		{
+			// index holds the language until saved_game_storage_add_location replaces it with the new slot.
 			long index = g_saved_game_storage_globals.language;
 			s_saved_game_name name;
 			name.text[0] = 0;
@@ -747,7 +751,7 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 			{
 				char directory[k_saved_game_path_capacity] = "";
 				char root[k_drive_root_capacity];
-				saved_game_storage_get_root(0, root, k_drive_root_capacity);
+				saved_game_storage_get_root(k_saved_game_hard_disk, root, k_drive_root_capacity);
 				if (!XCreateSaveGame(root, name.text, CREATE_NEW, 0, directory, sizeof(directory)))
 				{
 					struct
@@ -777,11 +781,13 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 					if (file_ref_create((s_file_location *)&file, false, path) &&
 						file_ref_create_on_disk((s_file_location *)&file) &&
 						saved_game_file_write_save_image(type, (s_saved_game_file_location *)directory) &&
-						saved_game_storage_add_location(0, (c_location_record const *)&location, &index))
+						saved_game_storage_add_location(k_saved_game_hard_disk,
+							(c_location_record const *)&location, &index))
 					{
 						// The device bits stay 0, which is the hard disk.
 						long generation = ((s_saved_game_storage_cache *)g_saved_game_storage_cache)->generation;
-						result = (((generation & k_saved_game_index_generation_mask) << (k_saved_game_index_generation_shift - k_saved_game_index_slot_shift) |
+						result = (((generation & k_saved_game_index_generation_mask) <<
+							(k_saved_game_index_generation_shift - k_saved_game_index_slot_shift) |
 							(index & k_saved_game_index_slot_mask)) << k_saved_game_index_slot_shift) |
 							SAVED_GAME_INDEX_TYPE(type);
 					}
@@ -853,8 +859,10 @@ bool game_variant_store(s_game_variant *variant, long file_index)
 	bool success = true;
 	if (*selected_file != NONE)
 	{
+		// A failed check replaces the caller's variant with Slayer defaults, which are then saved.
 		game_variant_validate_or_reset(variant);
-		// The union aligns the copy to eight bytes, as the original's code does.
+
+		// The union gives the copy eight-byte alignment.
 		union
 		{
 			s_game_variant variant;

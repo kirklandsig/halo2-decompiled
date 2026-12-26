@@ -1,26 +1,16 @@
-/* port/runtime/start_beside.c: a start of the game's program that names no
-   folder of the player's files, on Linux.
+/* port/runtime/start_beside.c: a double click on the game's program, on Linux.
 
    A player's folder (port/link/player_folder.py) holds the program and its
-   start file, play.sh, which has it look for the player's own files and asks
-   for the window, the graphics card and the sound. A file manager opens play.sh
-   as a text at a double click, and starts the program at one: so the program
-   itself is what most players start. Started that way it had no folder of
-   files, no window and no sound.
+   start file, play.sh, which finds the player's copy of the game and asks for
+   the window, the graphics card and the sound. A file manager opens play.sh as
+   a text and starts the program itself, which then has none of these. So where
+   play.sh lies beside the program and the environment names no copy of the
+   game (HALO2_PORT_DRIVE_D), the program becomes play.sh, which starts it
+   again with that setting.
 
-   So where the environment does not name the folder of files
-   (HALO2_PORT_DRIVE_D) and play.sh lies beside the program, the program
-   becomes play.sh, with the words it was started with. play.sh starts the
-   program again with its settings, that one always among them, and that
-   start stays the program. Only that one is asked for: a player may have
-   another of the port's settings in the whole desktop's environment (the
-   window's size, say), and play.sh leaves those as they are.
-
-   memory.c's start-up function calls it before anything else, and it is no
-   start-up function of its own: two of the same number run in the order the
-   files were linked, and behind player.c's part play.sh would get a standard
-   error that is a file in memory. It would then take the player for somebody
-   who reads its lines, and show no message window. */
+   Only that setting is asked for: a player may have another one of the port's
+   in the whole desktop's environment (the window's size, say), and play.sh
+   leaves those as they are. */
 #ifdef __linux__
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -29,6 +19,9 @@
 
 #include "runtime.h"
 
+/* memory.c's start-up function calls this before anything else. Behind
+   port_player_start, play.sh would get a file in memory for its standard error,
+   take it for one that somebody reads, and show no message window */
 void port_start_beside(int argc, char **argv, char **envp)
 {
 	char place[4096], *name;

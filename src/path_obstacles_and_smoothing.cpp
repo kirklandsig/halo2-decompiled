@@ -1469,7 +1469,7 @@ emit:
 				s_path_step_view *out = &result[emitted_count++];
 				out->node_index = sector;
 				s_path_node_position *out_point = &out->point;
-				/* Keep the height of the step where the scan began. */
+				/* The smoothed step takes its height from the step where the scan began. */
 				real_point3d_set(&out_point->point, origin.x, origin.y, step->point.point.z);
 				out->point.output_index = output_index;
 				out->unknown02 = step->unknown02;

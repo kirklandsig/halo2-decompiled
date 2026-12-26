@@ -37,7 +37,8 @@ long __fastcall sound_permutation_history_bit_offset(s_sound_pitch_range *pitch_
 byte *__fastcall sound_definition_get_platform_playback(s_sound_definition *definition);
 
 /* Read the range's used bits from the sound globals. Ranges with at most one choice and classes
-   with separate history return zero. */
+   with separate history return zero. Both mask functions copy whole bytes starting at the byte
+   containing history_bit_offset. The stored mask must fit in a dword. */
 dword __fastcall sound_permutation_get_used_mask(s_sound_definition *definition, s_sound_pitch_range *range);
 
 /* Save the used bits in the sound globals unless the class has separate history or the range

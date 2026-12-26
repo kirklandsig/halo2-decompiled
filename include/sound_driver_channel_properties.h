@@ -13,14 +13,14 @@ enum e_channel_property_flag
 	_channel_direct_speaker_bins_flag = 0x8,
 	_channel_split_sends_flag = 0x10,
 	_channel_speaker_gains_flag = 0x20,	/* speaker_gains take the place of the levels */
-	_channel_unity_send_gain_flag = 0x40
+	_channel_unity_send_gain_flag = 0x40	/* use 0 dB in place of the mix's stereo send level */
 };
 
 /* The flags of the effect sends (s_sound_send_parameters). From the third on they are flags of the channel's
    properties, each at a bit of its own here. */
 enum e_sound_send_bit
 {
-	_sound_send_effects_bit,	/* level, level_offset, left_gain and right_gain are set */
+	_sound_send_effects_bit,	/* level, level_offset and the left and right send gains are set */
 	_sound_send_voice_bit,	/* voice_gain is set */
 	_sound_send_equal_front_levels_bit,
 	_sound_send_direct_speaker_bins_bit,
@@ -42,8 +42,9 @@ enum e_channel_property_bit
 struct s_looping_channel_properties;
 struct s_looping_effect_playback;
 
-/* Update routing and effects. Once initialized, skip gain changes below 0.1 dB and pitch changes
-   below 1.5 device steps. With keep_pitch, leave the pitch alone. */
+/* Update routing and effects. Once initialized, skip stream gain changes below 0.1 dB and pitch changes
+   below 1.5 device steps. The left and right send gains are compared with zero each time.
+   With keep_pitch, leave the pitch alone even on the first update. NULL effects leaves the effects alone. */
 void __fastcall sound_driver_channel_update(
 	long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects, bool keep_pitch);

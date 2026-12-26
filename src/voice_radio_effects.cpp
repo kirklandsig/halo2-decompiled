@@ -251,7 +251,7 @@ void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer)
 {
 	dword local_mask = voice_get_local_player_mask();
-	// Keep the address of the player array for the null test below.
+	// If the player array pointer is null, the recipient masks stay clear and the talk buttons are skipped.
 	byte *players = 0;
 	if (voice_available())
 	{
@@ -382,7 +382,7 @@ void voice_observer_compute_mix_bins(long listener_index, c_voice_observer *obse
 				}
 			}
 
-			// Keep each gain in the same order as its output bin.
+			// Each gain shares its output bin's index so the volume loop applies it to the right speaker.
 			if (quietest_speaker != _sound_speaker_front_left)
 			{
 				selected_gains[bin_count] = gains[_sound_speaker_front_left];

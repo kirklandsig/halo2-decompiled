@@ -3,7 +3,7 @@
    and title against the test's own measurements and the library's reports. */
 
 /* ---- the wait for the display's refresh (HALO2_PORT_WINDOW_VSYNC,
-   README.md "Waiting for the display's refresh") ----
+   docs/picture.md "Waiting for the display's refresh") ----
 
    test.py sets WINDOW_TEST_RENDERER to the expected renderer and
    WINDOW_TEST_REFRESH to "waits" or "none". It sets WINDOW_TEST_REFRESH_TIMED
@@ -305,7 +305,7 @@ static void mode_events()
 	read_pad(g_pad);
 	TEST_CHECK("events", "the next read: nothing held", analog_is(0, 0, 0, 0, 0, 0, 0, 0) &&
 		g_state.Gamepad.wButtons == 0 && g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0);
-	/* a pause with answers every 20 ms (README.md "While the game loads"):
+	/* a pause with answers every 20 ms (docs/picture.md "While the game loads"):
 	   after a rate or two the title says that the game loads, and is then
 	   left alone until frames come */
 	port_window_read_status(&a);

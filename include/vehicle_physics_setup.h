@@ -7,7 +7,8 @@
 struct s_vehicle_physics_state;
 
 /* Returns false without filling state if the vehicle lacks a component or rigid body, or its tag
-   disables the physics step. On success the drive still has to set steering and rolling speeds. */
+   disables the physics step. Missing markers use the first node's transform, so a missing hover
+   marker still counts as active. Setup clears steering and rolling speeds for the drive to fill in. */
 bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, long vehicle_index);
 
 #endif

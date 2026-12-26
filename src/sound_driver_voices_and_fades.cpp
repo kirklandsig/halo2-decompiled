@@ -174,9 +174,10 @@ void sound_driver_create_impulse_buffer(LPDIRECTSOUNDBUFFER *buffer_reference)
 	sound_driver_create_silent_loop(1, 0, buffer_reference);
 }
 
-/* If the bins match the current list in order, the stream normally gets only volumes, and nothing if
-   those match too. A changed duplicate can force a full update. As in the original, the duplicate test
-   reads by list position even though the first volume was stored by bin number. */
+/* list holds the stream's current settings. If the bins match in order, send only volumes, and
+   nothing if those match too. Stereo can put the same bin in the list twice. A changed duplicate
+   can force a full update. The duplicate test reads first_volume by list position even though
+   the first volume was stored by bin number. */
 // @retail 0x2215d0
 void s_mixbin_settings::set_on_stream(
 	s_mixbin_list *list,
@@ -249,8 +250,8 @@ set_all:
 	IDirectSoundStream_SetMixBins(stream, &mixbins);
 }
 
-/* The same for a buffer. A difference sets a flag here instead of jumping to the last call, to match the
-   original's code. The duplicate check also reads first_volume by list position. */
+/* The same checks as set_on_stream, including the lookup of first_volume by list position.
+   The loop sets the set_all flag instead of jumping to the final call, to match the original's code. */
 // @retail 0x2216f0
 void s_mixbin_settings::set_on_buffer(
 	s_mixbin_list *list,
@@ -360,8 +361,8 @@ void sound_class_fades_dispose(void)
 	g_sound_class_fades = NULL;
 }
 
-// Moves the level of each class toward its target over the elapsed seconds. One variable holds
-// both the fraction of the step and the time left. Written this way to match the original's code.
+// Moves each class toward its target in decibels. For a partial step, time_left temporarily holds
+// the fraction of the remaining fade covered by delta, then the seconds still to go.
 // @retail 0x221900
 void sound_class_fades_update(real delta)
 {
@@ -409,7 +410,8 @@ void __stdcall sound_classes_fade_by_name(
 			strstr(g_sound_driver_category_labels_table[i], search_text))
 		{
 			s_sound_class_fade *fade = &g_sound_class_fades[i];
-			/* The level goes through the storage of name to match the original's code. */
+			/* The target level's bits are stored in name to match the original's code.
+			   search_text still holds the string for later classes. */
 			*(long volatile *)&name = target_bits;
 			real target_db = *(real *)&name;
 			dword target;
@@ -600,7 +602,8 @@ short sound_driver_voice_new(
 			else
 			{
 				result = NONE;
-				// Keep the second lookup after the device call for the original compiler.
+				// Release the reserved voice.
+				// The driver pointer is read again after the device call to match the original's code.
 				SOUND_DRIVER_GLOBALS->voice_count--;
 			}
 		}
@@ -612,8 +615,8 @@ short sound_driver_voice_new(
 	return result;
 }
 
-// Stores the volumes the game sets, limited to 0 to 1, hands them to the effects processor with the next
-// sound_driver_end_frame and marks every voice, so that its next update sends everything.
+// Limits all four gains to 0 through 1. The first three and the filter settings go to the effect
+// sends at sound_driver_end_frame. Each voice takes the new settings on its next update.
 // @retail 0x220fd0
 void sound_driver_set_volumes(s_sound_driver_volumes const *volumes)
 {
@@ -664,7 +667,7 @@ void sound_driver_voice_environment_set(
 	s_sound_driver_voice *voice = &globals->voices[voice_index];
 	DSI3DL2BUFFER parameters;
 	DSFILTERDESC filter;
-	real attenuation;
+	real reverb_level_fraction;
 
 	memset(&parameters, 0, sizeof(parameters));
 
@@ -673,9 +676,9 @@ void sound_driver_voice_environment_set(
 	parameters.flRoomRolloffFactor = 0.0f;
 	parameters.Obstruction.flLFRatio = 0.0f;
 	parameters.Occlusion.flLFRatio = k_occlusion_low_frequency_ratio;
-	attenuation = sound_decibels_to_fraction(decibels);
+	reverb_level_fraction = sound_decibels_to_fraction(decibels);
 	long room = sound_gain_to_volume(globals->reverb_gain) -
-		(long)(k_sound_volume_range - attenuation * k_sound_volume_range);
+		(long)(k_sound_volume_range - reverb_level_fraction * k_sound_volume_range);
 	parameters.lRoom = CLAMP_TO_RANGE(room, k_minimum_volume, 0);
 	parameters.lRoomHF = parameters.lRoom;
 	parameters.Obstruction.lHFLevel = sound_gain_to_volume(1.0f - voice->obstruction);
@@ -712,7 +715,7 @@ struct s_sound_voice_listener_flags
 	byte unknown_1 : 7;
 };
 
-// This path limits the change before adding it. Keep the inline helper for the original compiler.
+// rate is the largest change allowed in this frame. The occlusion clamp is inlined to match the original's code.
 static __forceinline real sound_voice_limit_occlusion_change(real delta, real rate)
 {
 	return CLAMP_TO_RANGE(delta, -rate, rate);
@@ -753,7 +756,7 @@ void sound_driver_voice_update(
 		goto mark_updated;
 	}
 
-	// Apply the limits only while the listener's zone flag stays the same.
+	// Each positive rate limits one level. A zero or negative rate takes the new level at once.
 	if (!force && (voice->flags & _sound_driver_voice_submerged_flag) == submerged &&
 		!(0.0f >= parameters->obstruction_rate))
 	{

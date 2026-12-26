@@ -1,5 +1,7 @@
-/* The builders of constraints turn the transforms and masses of two bodies into Jacobian rows and solver
-   operations for the pivots, the friction and the limits of a joint. */
+/* The builders of joints and contacts describe each constraint to the physics solver by rows. A row is one direction
+   in which two bodies act on each other. It tells how fast they move along it, how an impulse along it changes them,
+   and how far they are from where they should be. Beside the rows the builders write a stream of operations, which
+   tell the solver how to use them. */
 
 #ifndef HAVOK_SOLVER_ROWS_H
 #define HAVOK_SOLVER_ROWS_H
@@ -7,37 +9,211 @@
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
-// The fourth component of inverse inertia holds inverse mass. The transform starts with the center
-// position followed by the three rotation vectors.
+/* What a body's motion wrote for the solver (s_havok_motion_output), as the builders read it. The rotation turns a
+   vector of the world into the body's own coordinates. */
 struct s_havok_jacobian_body_input
 {
 	unsigned char unknown00[12];
-	unsigned char axes_already_local;
-	unsigned char unknown0d[35];
-	__m128 inverse_inertia;
+	unsigned char axes_already_local; /* Set when an axis can be used without the rotation. */
+	unsigned char unknown0d[3];
+	__m128 linear_velocity;
+	__m128 angular_velocity;
+	__m128 inverse_inertia; /* The fourth component is the inverse mass. */
 	__m128 center;
 	__m128 rotation[3];
 };
+
+/* The two bodies of a constraint, and the share of the simulation step that one iteration of the solver stands for. */
 struct s_havok_constraint_row_input
 {
 	s_havok_jacobian_body_input const *a;
 	s_havok_jacobian_body_input const *b;
-	float velocity_scale;
-	float error_scale;
+	float substep_time; /* In seconds. It turns the limit of a force into the limit of an impulse. */
+	float error_scale; /* One divided by substep_time. It turns a distance into the velocity that covers it. */
 };
+
+/* Where the next row and the next operation go. */
 struct s_havok_solver_output_cursors
 {
 	__m128 *terms;
 	unsigned long *operations;
 };
-struct s_havok_angular_jacobian_row { __m128 a, b; };
-struct s_havok_linear_jacobian_row { __m128 linear, a, b; };
-struct s_havok_friction_limit_operation { unsigned long opcode; float value; };
-struct s_havok_angular_limit_operation { unsigned long opcode; float minimum, maximum, softness; };
 
-struct s_havok_angular_alignment_input { __m128 error_a, error_b, axis; };
-struct s_havok_angular_limit_input { __m128 axis; float minimum, maximum, error; };
-struct s_havok_friction_axis_result { float unused, error; };
+/* The sizes of the two kinds of rows, in vectors. */
+#define k_havok_angular_row_vectors 2
+#define k_havok_linear_row_vectors 3
+
+/* A row that only turns the bodies. a and b are its axis in the coordinates of body A and, reversed, of body B.
+   Their fourth components hold two numbers of the row. In a: its mass, the impulse that changes the velocity along
+   the row by one. In b: its error, as the velocity that would make up for it in one iteration. */
+struct s_havok_angular_jacobian_row
+{
+	__m128 a;
+	__m128 b;
+};
+
+/* A row along an axis of the world. a and b tell how an impulse along it turns body A and body B, each in the body's
+   own coordinates. The fourth components: in linear the row's error, in a its mass, both as above. In b lies one
+   divided by the mass. Two rows that are solved together have a number of the pair there instead: the impulse on this
+   row is its own error times that number, and the other row's error times the number in the operation. */
+struct s_havok_linear_jacobian_row
+{
+	__m128 linear;
+	__m128 a;
+	__m128 b;
+};
+
+/* The stream of operations. The low byte of an operation's first word is its kind, the next its size in bytes, and the
+   third tells which rows it uses. */
+#define k_havok_operation_size_byte 1
+#define k_havok_operation_rows_byte 2
+
+/* The kinds. Nothing in the source writes the two bounded ones and the two that change the scales. */
+#define _havok_operation_end 0
+#define _havok_operation_header 1 /* names the two bodies and the first row of those that follow */
+#define _havok_operation_contact_normal 2 /* a contact, which only pushes the bodies apart */
+#define _havok_operation_contact_normal_pair 3 /* two contacts, solved together */
+#define _havok_operation_bounded_angular 4 /* turns the bodies with an impulse between two limits */
+#define _havok_operation_bounded_linear 5 /* moves the bodies with an impulse between two limits */
+#define _havok_operation_linear_friction 6
+#define _havok_operation_contact_friction 7 /* along both directions of the surface */
+#define _havok_operation_contact_friction_with_spin 8 /* and against turning around its normal */
+#define _havok_operation_angular_friction 9
+#define _havok_operation_angular_limits 10 /* keeps an angle between two limits */
+#define _havok_operation_linear_limits 11 /* keeps a distance between two limits */
+#define _havok_operation_angular_correction 12 /* brings an angle to its place, in both directions */
+#define _havok_operation_linear_correction 13 /* brings a distance to its place, in both directions */
+#define _havok_operation_callback 14 /* calls a function between two rows */
+#define _havok_operation_set_scales 15 /* other scales for the operations that follow */
+#define _havok_operation_restore_scales 16 /* the scales from before that */
+
+/* The rows that an operation uses. */
+#define _havok_rows_end 0 /* none, and the stream ends */
+#define _havok_rows_header 1 /* none, and another header begins */
+#define _havok_rows_none 2
+#define _havok_rows_linear 3
+#define _havok_rows_angular 4
+#define _havok_rows_linear_pair 5
+#define _havok_rows_linear_pair_and_angular 6
+
+/* The first words that the builders write. 0x51407 has rows 5, a size of 0x14 bytes and kind 7. The size of a callback
+   is added when it is written. */
+#define k_havok_end_opcode 0x400
+#define k_havok_header_opcode 0x11801
+#define k_havok_contact_normal_opcode 0x30402
+#define k_havok_contact_normal_pair_opcode 0x50803
+#define k_havok_linear_friction_opcode 0x30806
+#define k_havok_contact_friction_opcode 0x51407
+#define k_havok_contact_friction_with_spin_opcode 0x61808
+#define k_havok_angular_friction_opcode 0x40809
+#define k_havok_angular_limits_opcode 0x4100a
+#define k_havok_linear_limits_opcode 0x30c0b
+#define k_havok_angular_correction_opcode 0x4040c
+#define k_havok_linear_correction_opcode 0x3040d
+#define k_havok_callback_opcode 0x2000e
+
+/* The sizes of the operations in bytes. A plain one is the first word alone. */
+#define k_havok_plain_operation_size 4
+#define k_havok_operation_header_size 24
+#define k_havok_normal_pair_operation_size 8
+#define k_havok_friction_limit_operation_size 8
+#define k_havok_linear_limit_operation_size 12
+#define k_havok_angular_limit_operation_size 16
+#define k_havok_contact_friction_operation_size 20
+#define k_havok_spin_friction_operation_size 24
+#define k_havok_bounded_impulse_operation_size 16
+#define k_havok_scales_operation_size 12
+
+/* Friction of one row. value is the largest impulse of one iteration in either direction. */
+struct s_havok_friction_limit_operation
+{
+	unsigned long opcode;
+	float value;
+};
+
+/* The errors at the two ends of the range. softness stands in for the step's error_scale. */
+struct s_havok_angular_limit_operation
+{
+	unsigned long opcode;
+	float minimum;
+	float maximum;
+	float softness;
+};
+
+struct s_havok_linear_limit_operation
+{
+	unsigned long opcode;
+	float minimum;
+	float maximum;
+};
+
+/* coupling is the factor of the other row's error in the impulse on either row of a pair. */
+struct s_havok_normal_pair_operation
+{
+	unsigned long opcode;
+	float coupling;
+};
+
+/* Friction of the contacts of two bodies. It has a place of its own for its results. maximum is the largest impulse of
+   all its rows together. radius, the mean distance of the contacts from their middle, is there only with spin. */
+struct s_havok_contact_friction_operation
+{
+	unsigned long opcode;
+	void *results;
+	float coupling;
+	float maximum;
+	long result_stride;
+	float radius;
+};
+
+/* The impulse of one iteration stays between minimum and maximum. */
+struct s_havok_bounded_impulse_operation
+{
+	unsigned long opcode;
+	float maximum;
+	float minimum;
+	unsigned long unknown0c;
+};
+
+struct s_havok_scales_operation
+{
+	unsigned long opcode;
+	float error_scale;
+	float velocity_scale;
+};
+
+/* The function gets the address of the next row and that of data, which is as long as the function needs it. */
+struct s_havok_callback_operation
+{
+	unsigned long opcode;
+	void *function;
+	unsigned long data[1];
+};
+
+/* The bodies turn around axis until error_a and error_b stand at a right angle. */
+struct s_havok_angular_alignment_input
+{
+	__m128 error_a;
+	__m128 error_b;
+	__m128 axis;
+};
+
+/* The bodies may turn around axis from minimum to maximum. error is where they are now. */
+struct s_havok_angular_limit_input
+{
+	__m128 axis;
+	float minimum;
+	float maximum;
+	float error;
+};
+
+/* What the solver left for a row at the end of the last step (s_havok_solver_result). */
+struct s_havok_friction_axis_result
+{
+	float impulse;
+	float error;
+};
+
 struct s_havok_angular_friction_input
 {
 	__m128 const *axes;
@@ -45,21 +221,49 @@ struct s_havok_angular_friction_input
 	float friction_limit;
 	long count;
 };
+
+/* result points at the row's result of the last step: the impulse, then the error that was left. */
 struct s_havok_linear_friction_input
 {
-	__m128 point, axis;
+	__m128 point;
+	__m128 axis;
 	float friction_limit;
 	float const *result;
 };
-struct s_havok_linear_axis_input { __m128 point_a, point_b, axis; };
-struct s_havok_linear_limit_input : s_havok_linear_axis_input { float minimum, maximum; };
-struct s_havok_joint_body_transform { __m128 rotation[3], translation; };
+
+struct s_havok_linear_axis_input
+{
+	__m128 point_a;
+	__m128 point_b;
+	__m128 axis;
+};
+
+struct s_havok_linear_limit_input : s_havok_linear_axis_input
+{
+	float minimum;
+	float maximum;
+};
+
+struct s_havok_joint_body_transform
+{
+	__m128 rotation[3];
+	__m128 translation;
+};
 
 CHECK_OFFSET(s_havok_jacobian_body_input, inverse_inertia, 0x30);
 CHECK_OFFSET(s_havok_jacobian_body_input, rotation, 0x50);
 CHECK_SIZE(s_havok_jacobian_body_input, 0x80);
 CHECK_SIZE(s_havok_angular_jacobian_row, 0x20);
 CHECK_SIZE(s_havok_linear_jacobian_row, 0x30);
+CHECK_SIZE(s_havok_friction_limit_operation, k_havok_friction_limit_operation_size);
+CHECK_SIZE(s_havok_angular_limit_operation, k_havok_angular_limit_operation_size);
+CHECK_SIZE(s_havok_linear_limit_operation, k_havok_linear_limit_operation_size);
+CHECK_SIZE(s_havok_normal_pair_operation, k_havok_normal_pair_operation_size);
+CHECK_OFFSET(s_havok_contact_friction_operation, radius, k_havok_contact_friction_operation_size);
+CHECK_SIZE(s_havok_contact_friction_operation, k_havok_spin_friction_operation_size);
+CHECK_SIZE(s_havok_bounded_impulse_operation, k_havok_bounded_impulse_operation_size);
+CHECK_SIZE(s_havok_scales_operation, k_havok_scales_operation_size);
+CHECK_OFFSET(s_havok_callback_operation, data, 8);
 
 /* Each builder writes its rows at output->terms and its operation at output->operations, and moves both on. */
 

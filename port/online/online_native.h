@@ -1,5 +1,5 @@
 /* port: what is between the files of the native networking's game side
-   (README.md, "The native families"):
+   (docs/how_it_works.md):
    - online_native.cpp: start-up, clean-up and the link;
    - online_machines.cpp: the session keys, this machine's address, the
      others' and the ways to them;

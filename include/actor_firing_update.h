@@ -175,7 +175,7 @@ CHECK_OFFSET(s_combat_weapon_entry, special_type, 0x7a);
 CHECK_OFFSET(s_combat_weapon_entry, special_damage_scale, 0x84);
 CHECK_OFFSET(s_combat_weapon_entry, difficulty, 0x98);
 
-/* Keep the target during a burst and mirror the trigger commands on the offhand weapon.
+/* Keeps the target during a burst and mirrors the trigger commands on the offhand weapon.
    A blocked firing line extends the burst. Even a failed grenade attempt takes priority this tick. */
 void __stdcall actor_update_weapon_fire(long actor_index);
 

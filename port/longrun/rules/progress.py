@@ -1,5 +1,5 @@
 """Check campaign saves, restarts and changes of level against samples from the running game.
-See README.md, "A campaign, held against the game's own rules"."""
+See docs/campaign.md, "A campaign, held against the game's own rules"."""
 
 from person.reading import CAMPAIGN
 

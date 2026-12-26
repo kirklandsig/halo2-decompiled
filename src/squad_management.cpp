@@ -306,7 +306,7 @@ void squad_storage_initialize(void)
 // @retail 0x202420
 void __stdcall squad_group_propagate_activity(long group_index)
 {
-	// Keep the argument on the stack across recursive calls.
+	// The group index stays on the stack across recursive calls to match the original's code.
 	long const *group_reference = &group_index;
 	s_squad_group_datum *group = squad_group_get(*group_reference);
 	bool active = false;
@@ -1101,7 +1101,7 @@ void actor_add_to_unassigned_list(long actor_index)
 // @retail 0x202310
 bool __stdcall squad_has_actor_in_clusters(long squad_index, dword const *clusters, long cluster_count)
 {
-	// Keep the unused count on the stack.
+	// The unused cluster count stays on the stack to match the original's code.
 	long const *cluster_count_reference = &cluster_count;
 	(void)cluster_count_reference;
 	bool result = false;
@@ -1268,7 +1268,7 @@ PRIVATE __forceinline s_squad_datum *next_squad_record(s_squad_record_iterator *
 // @retail 0x205320
 void __stdcall squad_on_object_deleted(long object_index)
 {
-	// Keep the argument on the stack during the walk.
+	// The object index stays on the stack during the squad walk to match the original's code.
 	long const *object_reference = &object_index;
 	s_squad_record_iterator iterator;
 	if (g_ai_shared_state->active)
@@ -1314,7 +1314,7 @@ PRIVATE __forceinline void reset_actor_position(s_actor_spawn_placement *state)
 // @retail 0x200e60
 s_actor_spawn_placement::s_actor_spawn_placement() : location_name(0)
 {
-	// Keep the separate pointer and both writes to the volatile location name.
+	// The constructor uses a separate pointer and clears volatile location_name twice to match the original's code.
 	s_actor_spawn_placement *state = this;
 	reset_actor_position(state);
 	state->output_index = NONE;
@@ -1367,7 +1367,7 @@ void squad_suspend_members(long squad_index)
 	s_actor_datum *actor;
 	while ((actor = squad_actors_next(&iterator)) != NULL)
 	{
-		// Keep both awake tests around the second actor lookup.
+		// is_awake is tested before and after the second actor lookup to match the original's code.
 		if (ACTOR_FIELD(actor, bool, is_awake))
 		{
 			actor = actor_datum_get(iterator.actor_index);
@@ -1599,7 +1599,7 @@ PRIVATE __forceinline bool squad_transfer_request(long unit_index, long object_i
 			short controller = ((s_player_datum *)player)->user_index;
 			if (controller != NONE)
 			{
-				// Keep the history write out of the inlined seat request.
+				// The inlined seat request records its result with a call to match the original's code.
 #pragma inline_depth(0)
 				player_request_history_record(g_player_hint_globals->signed_in_players[controller].requests,
 					(short)request.type, result);
@@ -1627,7 +1627,7 @@ PRIVATE inline s_actor_datum *squad_transfer_next_actor(s_squad_actor_iterator *
 // @retail 0x204010
 void squad_board_transport_vehicles(long squad_index, long other_squad_index)
 {
-	// Keep the source squad index on the stack.
+	// The source squad index stays on the stack to match the original's code.
 	(void)&other_squad_index;
 	if (other_squad_index != NONE && squad_index != NONE)
 	{
@@ -1745,7 +1745,8 @@ void squad_select_target_areas(long order_index, long squad_index)
 						else if (distance < nearest)
 						{
 							nearest = distance;
-							// Keep the two stores in this order here and reversed in the starting zone loop.
+							// The two area loops store the fields of best in opposite
+							// orders to match the original's code.
 							best.block_or_type = entry->entry_index;
 							best.entry_index = entry->palette_index;
 						}
@@ -1836,7 +1837,7 @@ void squad_select_target_areas(long order_index, long squad_index)
 bool squad_wake_members(long squad_index)
 {
 	s_squad_datum *squad = squad_get(squad_index);
-	// Keep the flags address across the calls that may remove members.
+	// The return test reads the flags through this pointer so it sees the active bit set after the member walk.
 	short *flags = (short *)((byte *)squad + offsetof(s_squad_datum, signed_flags));
 
 	// Check the binding before waking any members.
@@ -2278,7 +2279,8 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
 	}
 }
 
-// Keep both the salted datum index and the slot used to look up scenario data.
+// The search for the next allocated squad is written out here to match the original's code.
+// The iterator saves the salted datum index and uses its low 16 bits as the slot in the scenario.
 PRIVATE __forceinline s_squad_datum *squad_find_next_allocated(s_squad_record_iterator *iterator)
 {
 	s_squad_datum *result = NULL;
@@ -2366,11 +2368,11 @@ void __stdcall squad_group_initialize_orders(long group_index, dword *handled_gr
 // @retail 0x203120
 void __stdcall squad_group_propagate_orders(long group_index, short order_index, long is_own_order)
 {
-	// Keep both indices on the stack across recursive calls.
+	// The group and order indices stay on the stack across recursive calls to match the original's code.
 	long const *group_reference = &group_index;
 	short const *order_reference = &order_index;
 	s_squad_group_datum *group = squad_group_get(*group_reference);
-	// Keep the protection test in a byte on the stack.
+	// The order's protection flag is stored in a byte on the stack to match the original's code.
 	byte protected_order;
 	byte *protected_order_reference = &protected_order;
 	if (!(byte)is_own_order && GROUP_FIELD(group, byte, has_own_order) && GROUP_FIELD(group, short, order_index) != NONE)

@@ -1,7 +1,7 @@
 /* port/graphics/vulkan/device.h: open a Vulkan device, choose its features and formats,
    and create the command buffers, fences and render passes shared by all frames.
 
-   Vulkan 1.0 is enough. See "What it asks of the card" in ../README.md for optional
+   Vulkan 1.0 is enough. See "What it asks of the card" in ../docs/vulkan.md for optional
    features and their fallbacks. */
 
 #define PORT_VK_COLOUR_USES (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | \
@@ -98,7 +98,7 @@ static VkResult port_vk_instance_make(VkInstance *instance, int *version_11)
 /* HALO2_PORT_VULKAN_LIGHT selects lighter shading with 1 and exact shading with 0.
    Otherwise choose lighter shading for a small phone chip by three signs together:
    lazily allocated memory, no 64-bit shader integers and a subgroup size below 64
-   or unavailable. See "The lighter way" in ../README.md. */
+   or unavailable. See "The lighter way" in ../docs/shaders.md. */
 static void port_vk_light_choose(void)
 {
 	char const *asked = getenv("HALO2_PORT_VULKAN_LIGHT");

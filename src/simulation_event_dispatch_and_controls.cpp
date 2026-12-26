@@ -134,7 +134,7 @@ long c_simulation_event_dispatcher::decode_event(long event_type, long entity_re
 				result = error;
 				if (block)
 				{
-					// Keep the size query before release even though the size is unused.
+					// The unused size is queried before release to match the original's code.
 					s_allocator_globals *globals;
 					unsigned long allocation_size;
 					g_network_heap.allocator->allocator->get_info(block, &allocation_size);
@@ -412,7 +412,8 @@ void c_control_replicator::set_pending_motion(long index, s_player_object_motion
 	pending_motion_mask |= 1 << index;
 }
 
-// A failed block never reaches packet cleanup. Keep the allocator query even though its result is unused.
+// A failed block never reaches packet cleanup.
+// The allocator is queried for the unused block size before release to match the original's code.
 static __forceinline void release_input_block(void *block, long *size)
 {
 	if (!g_network_heap.allocator->allocator->get_info(block, size))
@@ -544,7 +545,7 @@ void simulation_aim_target_to_object(const s_aim_target_result *source, s_object
 bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *actor, long *object_index, s_unit_control_input *output)
 {
 	bool result = false;
-	// Keep the actor argument on the stack across the view lookup.
+	// The actor pointer stays on the stack across the view lookup to match the original's code.
 	s_simulation_world_actor *const *actor_reference = &actor;
 	c_simulation_view *view = 0;
 	s_view_iterator iterator = { k_authority_view_mask, 0 };

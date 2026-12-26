@@ -1,4 +1,4 @@
-/* Removing an item carried by a unit. */
+/* Using a power-up empties the unit's equipment slot even if the power-up has no effect. */
 
 #ifndef UNIT_CARRIED_ITEM_REMOVAL_H
 #define UNIT_CARRIED_ITEM_REMOVAL_H

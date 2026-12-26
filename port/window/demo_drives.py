@@ -1,5 +1,5 @@
-"""port/window/demo_drives.py: the console's writable drives, kept between two runs of demo.py (README.md, "Kept between
-runs"): what is in their folder, and whether a run or a game still uses it."""
+"""port/window/demo_drives.py: the console's writable drives, kept between two runs of demo.py (docs/demo.md,
+"Kept between runs"): what is in their folder, and whether a run or a game still uses it."""
 
 import os
 import pathlib

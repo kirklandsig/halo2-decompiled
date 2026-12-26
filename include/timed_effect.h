@@ -10,8 +10,8 @@
 
 enum { k_timed_effect_value_count = 32 };
 
-/* What a frame shows. Nothing in the program sets the modes from 4 to 7, for which the renderer draws without
-   stippling and reads no visibility tests, and from 5 on without screen effects. */
+/* The game sets only modes 1 through 3. Modes 4 through 7 disable stippling and visibility test reads.
+   Modes 5 through 7 also skip depth blur and scenario screen effects. */
 enum e_frame_mode
 {
 	_frame_mode_interface = 1,
@@ -43,7 +43,7 @@ struct s_timed_effect_globals
 	byte unknown08[8];
 	real primary_fade_strength;
 	real secondary_fade_strength;
-	point3f tint_color;
+	point3f tint_color; /* timed_effect_update replaces black with green */
 	byte unknown24[0x18];
 	byte is_depth_blur_active;
 	real depth_split_distance; /* distance from the camera separating near and far blur */
@@ -60,8 +60,8 @@ struct s_timed_effect_globals
 
 	byte is_capture_requested; /* set on the first active frame of a saved-screen fade */
 	byte unknowna1[3];
-	real fade_strength; /* fraction of the saved frame remaining, from 1 to 0 */
-	real current_fade_exponent;
+	real fade_strength; /* fraction of the fade time remaining, from 1 to 0 */
+	real current_fade_exponent; /* raise the fraction to this power to get the saved frame's opacity */
 
 	byte is_enabled;
 	bool is_initialized; /* hs_effect_begin clears the current values on first use or on request */
@@ -87,6 +87,7 @@ struct s_timed_effect_globals
 	real far_blur_start_time;
 	real far_blur_end_time;
 
+	/* A zero-length color transition keeps the initial parameter and all four initial scales. */
 	real initial_color_parameter;
 	real target_color_parameter;
 	real initial_first_color_scale;
@@ -135,7 +136,7 @@ struct s_timed_effect_globals
 	   interval in times and clamps the result to the range 0 to 1. */
 	real values[k_timed_effect_value_count][k_timed_effect_endpoint_count];
 	real times[k_timed_effect_value_count][k_timed_effect_endpoint_count];
-	real screen_gamma; /* scripts clamp this to 0 through 5 */
+	real screen_gamma; /* scripts clamp to 0 through 5. After fog adjustment, gamma below 0.1 becomes 1. */
 };
 
 CHECK_OFFSET(s_timed_effect_globals, is_initialized, 0xad);

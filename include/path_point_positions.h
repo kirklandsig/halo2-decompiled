@@ -7,7 +7,8 @@
 #include "real_math_types.h"
 
 /* When output_index is NONE, the point is in world space. Otherwise output_index selects the
-   entry in g_path_node_bindings for the object node the point is relative to. */
+   entry in g_path_node_bindings for the object node the point is relative to (indices 0 to 99).
+   Conversion to world space keeps the stored coordinates if the object or node is missing. */
 struct s_path_node_position
 {
 	point3f point;
@@ -33,7 +34,7 @@ struct s_scenario_point_set
 	s_scenario_script_point *points;
 	short bsp_index;
 	byte unknown2a[2];
-	byte flags;
+	byte flags; /* Bit 1 marks a set for weapon deployment in the loaded BSP. */
 	byte unknown2d[3];
 };
 

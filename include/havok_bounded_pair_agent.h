@@ -96,7 +96,7 @@ public:
 	/* Releases the agent of each child, then destroys this agent. */
 	void havok_tree_agent_cleanup();
 
-	/* Keep the child keys and create, refresh or release their agents when the collision filter changes. */
+	/* Keeps the child keys and creates, refreshes or releases their agents when the collision filter changes. */
 	void havok_tree_agent_update_filter(
 		s_havok_tree_type_view **other, s_havok_tree_body_view const *tree_body,
 		s_havok_tree_filter_context const *context);

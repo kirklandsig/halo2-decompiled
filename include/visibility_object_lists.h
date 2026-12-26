@@ -8,9 +8,10 @@
 
 struct s_visibility_object_lists;
 
-/* Only the selected object can cast. It can receive its own shadow if receives_self_shadow is set.
-   Other objects need lightmap models or a type in type_mask to receive it. NONE changes nothing.
-   A missing model clears the cluster list. A model without a render model loses all flags on the object. */
+/* Only the selected object can keep its shadow-casting flag. Clusters and instances can still receive
+   the shadow. The caster can receive it if receives_self_shadow is set. Other objects need lightmap
+   models or their type bit in type_mask. An object_index of NONE changes nothing. A missing model
+   clears only the cluster list. A model without a render model loses all flags on the selected object. */
 void __fastcall visibility_object_lists_update_flags(
 	s_visibility_object_lists *lists, long object_index, bool receives_self_shadow, dword type_mask);
 

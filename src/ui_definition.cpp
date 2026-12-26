@@ -65,8 +65,8 @@ s_ui_globals_definition *ui_definition_get(void)
 	return ui_definition;
 }
 
-/* Gets a skin of the menu lists, or null if there is none with this index. A skin has the bitmap and the
-   places of the scroll arrows and the animations of the list's items. */
+/* Gets a menu list skin, or null if the index has no skin. The skin supplies the scroll arrows,
+   item animations and the widget group used to build each row. */
 // @retail 0x14837a
 s_sprite_placement *ui_definition_get_skin(short index)
 {
@@ -84,8 +84,9 @@ s_sprite_placement *ui_definition_get_skin(short index)
 	return result;
 }
 
-// Start with the built-in preset, then apply the map's overrides and validate the result.
-// The tag lists settings in saved file order starting with Slayer. Presets use a different order.
+// Start with the built-in preset, then apply the map's overrides. The tag lists settings in saved
+// file order starting with Slayer. Presets use a different order. If validation changes any setting,
+// the whole variant reverts to the built-in Slayer defaults.
 // @retail 0x1489b5
 void ui_game_variant_build_default(s_game_variant *variant, long saved_game_type)
 {

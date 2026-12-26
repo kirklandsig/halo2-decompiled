@@ -7,7 +7,7 @@
 #include <string.h>
 #include "visibility_slots.h"
 
-// The packed words keep their original load and store widths.
+// In s_visibility_slot, kind starts at bit 3 of the first word and linked_slot_index at bit 7 of the second.
 enum
 {
 	_visibility_slot_kind_word = 0,

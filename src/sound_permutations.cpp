@@ -70,7 +70,8 @@ long sound_random_range(short lower, short upper)
 {
 	dword *seed = &g_random_seeds->seed;
 
-	*seed = *seed * k_random_multiplier + k_random_increment;	/* Keep the step of random_next separate from the range calculation. */
+	/* The seed update from random_next is written out separately to match the original's code. */
+	*seed = *seed * k_random_multiplier + k_random_increment;
 	return (short)(lower + (((dword)(upper - lower) * (*seed >> k_random_result_shift)) >> 16));
 }
 

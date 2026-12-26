@@ -1,6 +1,8 @@
-/* Render elapsed host time once for all voices, including packet and loop
-   boundaries, on the game's calls and, while a host output plays, on the
-   device's own clock between them. */
+/* The mixer. One counter of output frames follows the PC's steady clock.
+   Each of the game's calls first renders the frames that are due, all voices
+   together, and while a host output plays a thread of the device's own does
+   so between the calls. The sums become 16-bit samples here and go to the
+   output (output.c). */
 #define _GNU_SOURCE
 #include "state.h"
 #include "music.h"
@@ -8,33 +10,43 @@
 #include "voice_source.h"
 #include "waits.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
+#include "../runtime/host_settings.h"
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include "../runtime/host_settings.h"
 #include <time.h>
 
+/* The mixer's state, under the device's lock. A callback of the game's can
+   call the device while a render is under way (RENDERING), and can end the
+   device and make it again: SESSION counts the starts. */
 static int running, rendering;
 static unsigned session;
+/* The clock at the last look, and the part of a frame left over then, in
+   thousand millionths. */
 static uint64_t last_ns, clock_fraction;
 
-/* The device's clock. The console's sound hardware plays between the
+/* The device's clock. The console's sound hardware plays on between the
    game's calls. Here the device renders when it is called, and the game
    calls once a frame, so a long frame would leave the sound card dry.
-   While a host output plays, a thread of the device's own therefore takes
-   the device's lock every tick (HALO2_PORT_SOUND_TICK_MS; 0: never), which
-   renders the time since the last call, as each of the game's calls does.
-   It calls none of the game's completion callbacks: those wait for the
-   game's own thread, at its work call (but where that thread waits for the
-   graphics driver: waits.h). With a wave file or no output there is no such
-   thread, and the mixer's pace is the game's. The thread stays for the rest
-   of the process, waiting while no output plays: under Wine a process that
-   ends just as one of its threads starts or ends can fault. */
+   While a host output plays, a thread therefore takes the device's lock
+   every tick (HALO2_PORT_SOUND_TICK_MS; 0: never), and taking the lock
+   renders what is due.
+
+   The game's completion callbacks are left to the game's own thread, at its
+   work call. Only while that thread is held up in the graphics driver does
+   this one make the call in its place (waits.h).
+
+   With a wave file or no output there is no such thread, and the game's
+   calls alone set the pace. Once started it stays for the rest of the
+   process, waiting while no output plays: under Wine a process that ends
+   just as one of its threads starts or ends can fault. */
 enum { default_tick_ms = 10, most_tick_ms = 1000 };
 static pthread_mutex_t tick_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t tick_wake = PTHREAD_COND_INITIALIZER;
-static unsigned tick_ms; /* 0: the thread waits */
+/* 0: the thread waits. Set under the device's lock and tick_lock together,
+   so either is enough to read it. */
+static unsigned tick_ms;
 static int tick_started;
 
 static void *tick_thread(void *unused)
@@ -55,9 +67,8 @@ static void *tick_thread(void *unused)
         if (tick_ms) {
             pthread_mutex_unlock(&tick_lock);
 #ifdef PORT_APP
-			port_app_wait();
+            port_app_wait();
 #endif
-            /* Taking the sound lock mixes all frames due since the last tick. */
             sound_lock_and_mix();
             sound_unlock();
             sound_waits_tick((unsigned)pause.tv_sec * 1000 + (unsigned)(pause.tv_nsec / 1000000));
@@ -79,7 +90,9 @@ static unsigned tick_setting(void)
     return ms > most_tick_ms ? most_tick_ms : (unsigned)ms;
 }
 
-/* Under the device's lock, as the mixer starts or stops. */
+/* The thread's tick from now on, 0 to let it wait. It is started when it is
+   first needed. Called under the device's lock, as the mixer starts or
+   stops. */
 static void set_tick(unsigned ms)
 {
     pthread_mutex_lock(&tick_lock);
@@ -88,7 +101,7 @@ static void set_tick(unsigned ms)
         tick_started = pthread_create(&thread, NULL, tick_thread, NULL) == 0;
         if (tick_started) {
 #ifdef __linux__
-            /* named, so a run's per-thread figures can tell it apart */
+            /* so that a run's figures for each thread can tell it apart */
             pthread_setname_np(thread, "sound clock");
 #endif
             pthread_detach(thread);
@@ -138,6 +151,9 @@ double sound_format_pitch(const struct sound_format *format)
     return 4096 * log2((double)format->wave.nSamplesPerSec / sound_output_rate);
 }
 
+/* What a voice's phase moves on for each output frame, frame_unit for one
+   frame of its source. The limits are the game's own
+   (sound_driver_channel_properties.cpp): eight octaves down, two up. */
 uint64_t sound_rate(double pitch)
 {
     if (pitch < -32767) pitch = -32767;
@@ -147,11 +163,14 @@ uint64_t sound_rate(double pitch)
     return step ? step : 1;
 }
 
+/* The phase over one block of the format, nBlockAlign bytes. */
 static uint64_t block_units(const struct sound_format *format)
 {
     return (uint64_t)(format->samples_per_block ? format->samples_per_block : 1) * frame_unit;
 }
 
+/* The phase of a place in bytes, rounded up, so that sound_cursor gives the
+   same place back. */
 uint64_t sound_seek(const struct sound_format *format, DWORD offset)
 {
     unsigned align = format->wave.nBlockAlign;
@@ -161,6 +180,7 @@ uint64_t sound_seek(const struct sound_format *format, DWORD offset)
     return (offset / align) * units + ((offset % align) * units + align - 1) / align;
 }
 
+/* The place in bytes that a phase has reached, the span's end at most. */
 DWORD sound_cursor(const struct sound_format *format, uint64_t phase, const struct sound_span *span)
 {
     if (phase >= span->frames * frame_unit)
@@ -171,9 +191,9 @@ DWORD sound_cursor(const struct sound_format *format, uint64_t phase, const stru
     return bytes < span->bytes ? (DWORD)bytes : span->bytes;
 }
 
-/* The source frames the span's loop reads at a time, with one more after
-   them for interpolation. A voice faster than the output by more than
-   this allows reads again part way. */
+/* How many source frames are read at a time. One more is read behind them,
+   for the line from the last of them to the next. A fast voice needs more
+   for a block and reads again on the way. */
 enum { source_chunk = 512 };
 
 /* The source frames from FIRST (always inside the span) up to LAST, or
@@ -196,8 +216,11 @@ static void source_frames(const struct sound_format *format, struct sound_player
     }
 }
 
-/* The caller supplies the first frame after the span for interpolation at a
-   loop or packet boundary. A one-shot holds its last sample until its end. */
+/* Renders at most FRAMES output frames of the span into SAMPLES (NULL: only
+   the player moves on) and gives how many there were before the span ended.
+   NEXT is what plays after it, the next packet or the same span for a loop:
+   the last line goes to its first frame. With none the last sample is held
+   until its end. */
 unsigned sound_mix_span(const struct sound_format *format, struct sound_player *player,
                         const struct sound_span *span, const struct sound_span *next,
                         struct sound_pair *samples, unsigned frames)
@@ -209,14 +232,12 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
     if (remaining < frames)
         frames = (unsigned)remaining;
     if (samples) {
-        /* Every source frame the output frames read (each one's own and
-           the one after it) is read first, all together, so the loop
-           below takes its two frames with no test or call: whether the
-           source frame moves on is a test the processor cannot guess. The
-           phase's frame (as K frames from BASE) and its fraction are
-           carried from one output frame to the next with no 64-bit division
-           (a library call on a 32-bit host). A frame with no fraction adds
-           its difference times zero, which leaves its sample as it is. */
+        /* All source frames are read first, so that the loop below needs no
+           call for each output frame, and no test whether the source has
+           moved on, which a processor cannot guess. The place in the source
+           is carried along as K frames from BASE and a FRACTION: working it
+           out anew would take a 64-bit division each time, a library call
+           on a 32-bit host. */
         uint64_t base = player->phase / frame_unit;
         uint64_t last = (player->phase + (uint64_t)(frames - 1) * player->step) / frame_unit + 1;
         unsigned whole = (unsigned)(player->step / frame_unit);
@@ -224,9 +245,10 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
         int16_t source[source_chunk + 1][2];
         unsigned k = 0;
         source_frames(format, player, span, next, base, last, source);
-        /* At the output rate a voice on a frame boundary stays on it.
-           Keep the arithmetic under downward rounding, where adding
-           a negative difference times zero to silence makes -0. */
+        /* At the output's own rate a voice that is on a frame stays on one,
+           and its samples can be copied. Not while the processor rounds
+           down: there the loop makes -0 of a zero with a smaller sample
+           behind it, and both ways have to give the same bits. */
         enum { MXCSR_RC_MASK = 0x6000, MXCSR_RC_DOWN = 0x2000 };
         if (player->step == frame_unit && !fraction && frames <= source_chunk &&
             (__builtin_ia32_stmxcsr() & MXCSR_RC_MASK) != MXCSR_RC_DOWN) {
@@ -267,11 +289,14 @@ static int16_t quantize(double value)
     return (int16_t)lrint(value);
 }
 
-/* The six speakers' own sums and samples (struct sound_mix). The mixer
-   renders one block at a time under the device's lock. */
+/* The four further speakers' sums and all six speakers' samples of the one
+   block that is being rendered (struct sound_mix; under the device's lock). */
 static struct sound_pair centre_low[sound_block_frames], rear[sound_block_frames];
 static int16_t speakers[sound_output_most * sound_block_frames];
 
+/* The next COUNT frames of everything that plays. Without an output, or
+   with a COUNT of 0, nothing is summed: the voices only move on, and packets
+   that are over are given back. */
 static void render(unsigned count)
 {
     struct sound_mix sums;
@@ -318,16 +343,18 @@ static void render(unsigned count)
     sound_device.frame += count;
 }
 
-/* The most time one call renders, in seconds. Only a program that was
-   stopped, or a machine that slept (Windows' clock counts the sleep), comes
-   back to more, and rendering a night would hold the game up for many
-   minutes for sound nobody hears. What is beyond this is left out, and every
-   sound goes on from where it is.
-   While the clock thread runs, the device looks at the time every 10 ms,
-   so more than asleep_s between two looks is such a stop: none of it is
-   rendered, and a line being spoken goes on at the word it had reached. */
+/* A program that was stopped, or a PC that slept (Windows' clock counts the
+   sleep), comes back to a clock that is far ahead. Rendering a night would
+   hold the game up for minutes, for sound that nobody hears.
+   - While the clock thread runs, the device looks at the time every tick. More
+     than asleep_s between two looks is such a stop: none of it is rendered,
+     and a line being spoken goes on at the word it had reached.
+   - Without the thread one call renders most_elapsed_s at most, and every
+     sound goes on from there. */
 enum { most_elapsed_s = 60, asleep_s = 2 };
 
+/* Renders what is due by now. CALLBACKS: this is the game's work call, so
+   the game is told of each packet at the frame it ended. */
 void sound_mix_update(int callbacks)
 {
     if (!running || rendering)
@@ -345,8 +372,9 @@ void sound_mix_update(int callbacks)
     unsigned active_session = session;
     rendering = 1;
     if (callbacks || sound_device.flush_due) {
-        /* Deliver previously observed completions and zero-time flushes. Reentry
-           sees this output frame even if the host is already several frames ahead. */
+        /* First what ended before this call, and flushes for this moment. A
+           call that a callback makes finds the device at this frame, even if
+           the clock is some frames ahead. */
         sound_device.flush_due = 0;
         render(0);
         if (callbacks)

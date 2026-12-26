@@ -12,13 +12,15 @@ union point3f;
    is the group number for breakable surfaces and NONE for game engine globals. */
 long __fastcall simulation_entity_new(long handler_index, long object_index);
 
-/* On the distributed host, links up to four joined objects to a chain of entities. No object gets an
-   entity unless the whole chain succeeds. */
+/* On the distributed host, reserves a chain for an object and its variant children, two to four
+   objects in all. Returns true and fills identifiers only if the whole chain succeeds.
+   The caller attaches the identifiers to the objects and captures their initial state. */
 bool __fastcall simulation_entities_new(
 	long *identifiers, long count, long const *handler_indices, long const *object_indices);
 
-/* In a distributed game, clears the object link. Queues deletion for an owned single entity or a whole
-   chain at its head. The identifier selects the slot and object_index is unused. */
+/* In a distributed game, clears the entity's link to the object. Only the slot bits of identifier
+   select the entry. object_index is unused. For locally owned entities, queues deletion of a single
+   entity or a whole chain at its head. Other chain members make no deletion request. */
 void __fastcall simulation_entity_delete(long identifier, long object_index);
 
 /* On the host, marks fields of a locally owned entity for comparison with the game at the next flush.
@@ -36,14 +38,16 @@ point3f *__fastcall object_get_world_position(long object_index, point3f *result
    and weapons get no entity. Scenery needs a model with damage regions or joints. */
 long __fastcall simulation_entity_type_from_definition(long tag_index, bool is_root);
 
-/* Both senders take the address of up to two object indices, a payload size in bytes and a timeout in
-   milliseconds or NONE. If supplied, the first object must have an entity. Only the host excludes the
-   player's machine. NONE or an unknown machine leaves all recipients eligible. */
+/* Both senders take the address of up to two object indices, a payload size in bytes and a timeout
+   in milliseconds or NONE. The host looks up owned entities and a client looks up received ones.
+   A missing first entity cancels the event. A missing second entity is allowed.
+   Only the host excludes the player's machine. NONE or an unknown machine leaves all views eligible. */
 void __stdcall simulation_event_send_excluding_player(
 	long player_index, long type, long count, long object_indices, long size, void const *data,
 	long timeout);
 
-/* Only the host sends to one player. Skips the event if the watcher cannot find the machine. */
+/* Only the distributed host sends to the player's machine. Skips the event if player_index is NONE
+   or the machine cannot be found. */
 void __stdcall simulation_event_send_to_player(
 	long player_index, long type, long count, long object_indices, long size, void const *data,
 	long timeout);

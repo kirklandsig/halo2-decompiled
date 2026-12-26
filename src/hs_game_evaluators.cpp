@@ -1080,7 +1080,7 @@ long player_slot_get_selected_level(short index)
 	s_hs_player_slot_view *slot = player_slot_get(index);
 	if (slot && (slot->flags & _player_slot_flag_signed_in))
 	{
-		// Keep the profile copy before the saved index check.
+		// The profile is copied before its saved index is checked to match the original's code.
 		s_hs_player_profile_view profile = slot->profile;
 		if (slot->profile_index != NONE)
 			result = profile.campaign_level;

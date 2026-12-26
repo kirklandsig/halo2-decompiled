@@ -14,11 +14,11 @@ void __fastcall main_recover_from_map_failure(void);
    only if the requested map loads and starts, even if recovery opens the menu. */
 bool __stdcall main_change_map(s_game_options const *requested_options);
 
-/* Restart with the same options, players and simulation. Keep the starting BSP in memory if it
+/* Restart with the same options, players and simulation. The starting BSP stays in memory if it
    is still loaded. If startup fails, try to return to the menu. */
 void __fastcall main_restart_current_map(void);
 
-/* Process a queued change once the shared window has no lost connection dialog. Loads also wait
+/* Defer a queued change while the shared window reports a lost or unavailable connection. Loads also wait
    for saved game requests. An unload with only the texture cache active just clears the request. */
 void __fastcall main_perform_pending_map_change(void);
 

@@ -40,7 +40,8 @@ enum
 	k_flock_volume_axis_count = 3
 };
 
-// active_spawn_mask marks the sources in active clusters. nearby_player_mask follows player iteration order.
+// Spawn bits follow the definition's source order. Player bits follow iteration order, including
+// players without units. The spawning and avoidance code reads these masks as signed shorts.
 struct s_flock
 {
 	short salt;
@@ -194,7 +195,8 @@ void flock_on_member_death(long object_index)
 			s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
 			if (flock->disturbance_ticks <= 0)
 			{
-				flock->disturbance_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * k_flock_disturbance_duration_seconds);
+				flock->disturbance_ticks = (short)real_to_long(
+					(real)g_game_time_globals->ticks_per_second * k_flock_disturbance_duration_seconds);
 				flock->disturbance_position = position;
 				flock->disturbance_scale = k_flock_death_disturbance_scale;
 			}
@@ -338,9 +340,10 @@ inline void flock_move_point(point3f *point, vector3f const *axis, real distance
 
 // Steer away from nearby faces and optionally move a stray member back inside the volume.
 // @retail 0x293d30
-void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f *point, real *strength, vector3f *direction, bool horizontal_only, bool *moved)
+void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f *point, real *strength,
+	vector3f *direction, bool horizontal_only, bool *moved)
 {
-	/* Written this way to match the original's code. */
+	// The axis count uses an indirect read of horizontal_only to match the original's code.
 	bool const *horizontal_reference = &horizontal_only;
 	real boundary_range = k_flock_default_boundary_distance;
 	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_scenario;
@@ -369,7 +372,8 @@ void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f
 				real distance = vector3d_dot_product_zyx(axis, &relative);
 				if (boundary_range >= distance)
 				{
-					real push_strength = flock_boundary_clip(boundary_range - distance, boundary_range) / boundary_range * k_flock_maximum_boundary_strength;
+					real push_strength = flock_boundary_clip(boundary_range - distance, boundary_range) /
+						boundary_range * k_flock_maximum_boundary_strength;
 					flock_add_direction(axis, push_strength, direction);
 					if (push_strength > maximum_strength)
 						maximum_strength = push_strength;
@@ -381,7 +385,8 @@ void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f
 				}
 				if (distance >= extents[(short)axis_index] - boundary_range)
 				{
-					real push_strength = (1.0f - flock_boundary_clip(extents[(short)axis_index] - distance, boundary_range) / boundary_range) * k_flock_maximum_boundary_strength;
+					real push_strength = (1.0f - flock_boundary_clip(extents[(short)axis_index] - distance,
+						boundary_range) / boundary_range) * k_flock_maximum_boundary_strength;
 					flock_add_direction(axis, 0.0f - push_strength, direction);
 					if (push_strength > maximum_strength)
 						maximum_strength = push_strength;
@@ -485,7 +490,8 @@ PRIVATE __forceinline s_flock *flock_datum_walk_next(s_flock_datum_walk *walk, b
 	return flock;
 }
 
-// Makes nearby active flocks avoid the event location for three seconds.
+// A nearby event replaces any current disturbance and restarts the three-second timer.
+// A member's death can start a disturbance only when this timer has expired.
 // @retail 0x295320
 void flock_on_nearby_event(point3f const *point)
 {
@@ -512,8 +518,8 @@ void flock_on_nearby_event(point3f const *point)
 	}
 }
 
-/* Scripts get NONE if the AI is inactive or no live flock has this name. The iterator is passed by
-   pointer to match the original's code. */
+/* Returns the live flock's pool index. Scripts get NONE if the AI is inactive or no live flock
+   has this name. The iterator is passed by pointer to match the original's code. */
 // @retail 0x2958a0
 long flock_find_by_name(long name)
 {
@@ -548,7 +554,8 @@ __forceinline real ai_wander_random_real(real lower, real upper)
 	return fraction * (upper - lower) + lower;
 }
 
-// Blends between random vectors over a random duration and optionally limits motion to the horizontal plane.
+// The time limits are in seconds. The wander state counts ticks. A new member starts with
+// duration NONE so it picks its first direction immediately.
 // @retail 0x295600
 void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magnitude,
 	real minimum_time, real maximum_time, vector3f *result)
@@ -587,7 +594,7 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magn
 		result->k = state->previous.k + fraction * (state->current.k - state->previous.k);
 }
 
-// Keep byte addressing in the spawn loop. Direct fields change the code for the walk.
+// The spawn loop uses byte offsets for the mask and the definition's sources to match the original's code.
 #define FLOCK_FIELD(type, base, record, field) (*(type *)((byte *)(base) + (long)offsetof(record, field)))
 
 // An active member or an enabled spawn point in an active cluster keeps the flock active.

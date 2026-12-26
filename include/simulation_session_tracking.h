@@ -1,5 +1,5 @@
-/* The simulation watcher (g_simulation_session_tracker), which follows the machines and players of the
-   network session for the simulation world. */
+/* The simulation watcher (g_simulation_session_tracker) follows changes of host, machines and
+   players in the network session and updates the simulation world. */
 
 #ifndef SIMULATION_SESSION_TRACKING_H
 #define SIMULATION_SESSION_TRACKING_H
@@ -35,7 +35,7 @@ void __fastcall simulation_watcher_initialize_machines(s_simulation_world_owner 
 /* Returns an e_connection_stage, from which session_join_get_progress chooses a message. */
 long __fastcall simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher);
 
-/* Finds the machine with an address among those of the watcher, or NONE. */
+/* Returns the last occupied machine slot with this address, or NONE if there is no match. */
 long __fastcall simulation_watcher_find_machine(
 	const s_simulation_world_owner *watcher, const s_machine_address *address);
 
@@ -54,13 +54,15 @@ void __fastcall simulation_watcher_rebuild_players(s_simulation_world_owner *wat
    synchronous client always returns false, since its changes come in queued ticks. */
 bool __fastcall simulation_watcher_changed(s_simulation_world_owner *watcher);
 
-/* Appends changes to updates and increments count for each. Records departures before settings and
-   additions. Skips a new player without a gamepad or with either input index in use on that machine. */
+/* Does nothing unless a live in-game session has a new membership change count. Appends changes
+   to updates and increments count for each. Records departures before settings and additions.
+   Skips a new player without a gamepad or with either input index in use on that machine. */
 void __stdcall simulation_watcher_collect_player_updates(
 	s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates);
 
-/* Follows host changes and updates membership and views. Local games succeed immediately. A session
-   that is no longer live disconnects the world. Missing session state or a failed transition returns false. */
+/* Follows host changes and updates membership and views. Local games succeed immediately.
+   A session in a nonzero state that is no longer live disconnects the world and returns true.
+   Returns false without a world, without the required session state or if a transition or update fails. */
 bool __fastcall simulation_watcher_update(s_simulation_world_owner *watcher);
 
 #endif

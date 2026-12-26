@@ -1,0 +1,98 @@
+# What a player and a PC do to it
+
+`trouble.py` checks what survives a closed window, sleep, a lost sound card or a failed save.
+It starts an existing program with no visible window. `keys.py` uses the same start.
+
+1. From the repository's root, [build the program](../../docs/building.md#what-each-command-makes).
+   `TAG` is the name you gave `--tag`. For Windows keep the `.map` beside the `.exe` and use
+   [a Wine prefix you have started](../../link/docs/running.md#running-under-wine) for `WINEFOLDER`.
+2. `FOLDER` is the folder containing your `maps` folder. `FILE` is your `default.xbe`.
+3. Use the first command for Linux or the second for Windows under Wine. The third lists the cases.
+
+    python3 port/longrun/trouble.py --image build/port/TAG/image-run.elf --data FOLDER --xbe FILE
+    python3 port/longrun/trouble.py --image build/port/TAG/windows/image-ucrtbase.exe \
+        --wine-prefix WINEFOLDER --data FOLDER --xbe FILE
+    python3 port/longrun/trouble.py --list
+
+`--only` takes case names from the tables below. `--place` selects a place within a `closes` case,
+for example `--only closes-menus --place title`. `rules/places.py` lists the exact spellings.
+`--jobs` sets how many copies can run at once, two by default.
+
+`--out DIR` gives each start a folder with the program's output and the player's `events.tsv`.
+A case with a fault gives the script status 1. The script deletes the drives it made unless you give `--keep`.
+
+**The window closed.** One start after another on the same drives; each finds the player, the settings and
+the campaign as the start before left them, goes on to the next place and closes the window there.
+
+| Case | Where | What must come of it |
+| --- | --- | --- |
+| `closes-menus` | while a new player's name is typed, the title, the list of players, the main menu, the settings, the controller's page with a change taken, the moment the profile is written, the sign-in, the lobby, its list of maps | the program ends as at Ctrl+C within 10 seconds, no crash; the next start finds the settings as before the change or with it, nothing else; no half written file lies beside the saves |
+| `closes-campaign` | the campaign's menu, the difficulty, the loading screen, the opening scene, a level that is played, a scene in the middle of it, its pause screen, the question behind "save and quit" | from the opening scene onwards the game [leaves the level first](../../window/docs/closing.md#closed-in-a-campaign-level). The test allows 45 seconds for the program to end. The next start resumes at [the expected save](campaign.md) |
+| `closes-own-scene` | a scene of a level's own in its middle, two seconds into it; and in the next start, which goes on without the scene | the same; the level is played on, and the scene, which had made a save as it began, is not shown again |
+| `closes-together` | a level; in the next start a level that two play on one screen, which the game never saves; and once more the first player's own | the second close ends the program at once, and the player's own campaign goes on where it was left before |
+| `closes-shared` | a split screen game's loading screen, the game, its pause screen, the statistics | as in the menus |
+
+**The PC.**
+
+| Case | What is done | What must come of it |
+| --- | --- | --- |
+| `sleep-stop` | the program stopped for 40 seconds and let go again, as a laptop's lid does it: in the main menu, a loading screen, the opening scene, a level with the stick held, its pause screen, a split screen game | the game is where it was, at 30 ticks a second at the most: it neither goes on in its sleep nor makes up for it; the pause screen still stands |
+| `sleep-night` | the steady clock eight hours further on in the same places, the program not stopped (Windows counts a sleep that way) | the same |
+| `card` | the sound card gone in a level for 8 seconds and back; gone for 3 and back with six speakers; and back with two | the game goes on meanwhile, one line says that the card is gone and one that a card plays again (the first time; all are counted at the end), sounds play after it |
+
+**The saves.** In the folder cases a level is left with room for its save, gone on with, and left again with
+the folder as the table says; then a setting is changed. After that the folder is as before, and the
+campaign goes on.
+
+| Case | What is done | What must come of it |
+| --- | --- | --- |
+| `folder-closed` | the saves' folder and its files made read-only | the player is told; the save from before is whole and the campaign goes on with it; then saving works again |
+| `folder-no-new` | the folder alone: no new file, but those there can be written | the save gets its place all the same, in the file that is there, and the campaign goes on with it |
+| `folder-full` | a small disk that is filled | the save from before is not lost; where a write failed, the player is told |
+| `killed-saving` | the program gone at once as a level's save is written, as the list of tasks ends it: 0, 5 and 40 ms after the save's new file is there, in three starts | each next start goes on with the save from before or with the new one, whole, and no file of the saves is gone; the last start, left as usual, clears away what the ended ones left |
+
+A full disk need not cause a failed save. The runtime can give up its reserve or write over the existing
+file. The game's menus look the same after a failed campaign save. Look for `port runtime: drives:` in
+the program's output. [Saved games](../../runtime/docs/saves.md#saved-games) explains the fallback and
+what can still be lost if the program ends during that write.
+
+**How it is done.**
+
+- The player closes the window by adding a `close` step to the window's key script while the game runs.
+- The opening scene in `closes-campaign` is the game's own. For the scene in the middle of the level,
+  the player sets the same nine flags as `cutscene_begin`. The camera stays where it is, but the game
+  sees a scene playing.
+- The scene in `closes-own-scene` is the level's: its camera, its figures, its words. A level is chosen from
+  the campaign's list (the profile is given the levels it needs for that), and its first script's thread is
+  given the level's own script for beginning at that part, which nothing in the game calls. The volume that
+  begins the scene when a player steps into it is made as large as the level. All else the level does itself.
+- `host/stand_in_clock.c` is loaded before the C library and adds the seconds in a file to the steady clock,
+  for its readers and its waits.
+- `host/stand_in_card.c` is the sound test's stand-in for the sound server's library, or for Windows's wave
+  output, with a card that is taken away when a file asks for it. The same file can ask it to end the
+  program in the middle of a save. So the program ends itself, and nothing has to be ended from outside.
+
+**The Windows program** needs Wine and a Wine folder of yours that has been started before. Each case gets
+one of its own, with that folder's registry copied and its drive C: linked, so that cases side by side and
+other Wine programs do not disturb each other. The game runs on a desktop of Wine's own that shows nothing,
+and ends itself: by the window's close, or at the time limit it is given (`HALO2_PORT_WINDOWS_SECONDS`)
+when something went wrong. Nothing of Wine is ever stopped. The clock is moved for Wine's own server too,
+which counts the game's waits.
+
+## What the game asks for when a gamepad goes
+
+The [plugs plan](evening.md) tries these cases. A gamepad is required if a player is signed in on it
+or a window needs it (`controller_flag_for_reconnect` in `src/player_slot_state.cpp`).
+
+| where | a required gamepad | a gamepad nobody needs |
+| --- | --- | --- |
+| menus, lobby, statistics | a dialog names the port and asks for it back; A closes it, once every gamepad asked for is in again | nothing |
+| split screen game | the same dialog; the game goes on behind it | nothing |
+| campaign level, and its pause screen | the same dialog, and the level stands still | nothing |
+| a campaign scene | the scene goes on. The question waits until the scene ends and comes only if the gamepad is still missing | nothing |
+
+With two out, the dialog names one at a time. A closes it once both are back.
+When the [keyboard shares a gamepad's port](../../window/docs/controls.md), a key can answer for it.
+Out and in again within one look of the game: nothing is asked. A gamepad
+that arrives in a game is seen, and its start button does nothing there:
+players join in the lobby.

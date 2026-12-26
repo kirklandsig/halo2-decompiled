@@ -2654,7 +2654,7 @@ void player_extend_timed_effect(long player_index, short effect)
 	{
 		long unit_index = engine_player_get(player_index)->unit_index;
 		s_engine_unit_effect *unit = (s_engine_unit_effect *)effect_object_get(unit_index);
-		/* Keep the second unit lookup separate from the first. */
+		/* The unit is looked up again for the secondary fade flag to match the original's code. */
 		s_engine_unit_effect *same_unit = (s_engine_unit_effect *)effect_object_get(unit_index);
 
 		unit->has_active_camouflage = true;
@@ -3364,7 +3364,8 @@ struct s_engine_dirty_world
 	long state;
 };
 
-/* Send the new speed factor. Keep both simulation state tests here as in simulation_entity_mark_changed. */
+/* Marks the speed factor of a player as changed, so that it is sent to the other machines.
+   Both state tests from simulation_entity_mark_changed are inlined here to match the original's code. */
 static __forceinline void engine_player_scale_mark_dirty(short index)
 {
 	if (game_engine_get())
@@ -3512,7 +3513,7 @@ void game_engine_update_respawn_holds(void)
 	}
 }
 
-// Keep the short views here and in the timer update. The full player record changes the loads.
+// Name fading and the timer update use short views of the player record to match the original's code.
 struct s_engine_player_fade
 {
 	byte unknown00[0x2c];
@@ -3752,7 +3753,7 @@ bool game_engine_get_status_text(long player_index, word *buffer, long size, lon
 long game_engine_choose_status_message(long player_index)
 {
 	long const *player_reference = &player_index;
-	// Keep the two status outputs in adjacent stack bytes.
+	// override_status and tied occupy adjacent bytes on the stack to match the original's code.
 	struct
 	{
 		byte padding[2];
@@ -5359,7 +5360,7 @@ void game_engine_update_round_clock()
 	s_game_engine_globals *globals = game_engine_multiplayer_state();
 	if (game_engine_get() && globals->round_state == _match_round_active)
 	{
-		/* Keep the two mode loads separate and promote each to long. */
+		/* Each test reads the simulation mode separately and casts it to long to match the original's code. */
 		long const &first_mode = (long)g_current_game->simulation_mode;
 		if (first_mode == _simulation_distributed_client || globals->requested_round_state == _match_round_active)
 		{
@@ -5484,7 +5485,7 @@ void player_name_draw_above_unit(long player_index, real alpha)
 	}
 }
 
-/* Keep the angle conversion out of the placement routine. */
+/* The pragmas keep the call of angles_get_forward_and_up from being inlined, to match the original's code. */
 #pragma inline_depth(0)
 PRIVATE __forceinline void placement_angles_get_vectors(vector3f const *rotation, vector3f *forward, vector3f *up)
 {

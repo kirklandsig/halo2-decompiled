@@ -19,7 +19,8 @@ struct s_swarm_observer_context
 };
 CHECK_OFFSET(s_swarm_observer_context, position, 0xc);
 
-// Keep the link traversal inline here. swarm_creature_iterator_next is an out-of-line call.
+// The walk through the creature links is inlined here to match the original's code.
+// swarm_creature_iterator_next is an out-of-line call.
 __forceinline s_handler_object_view *swarm_perception_iterator_next(s_ai_object_iterator *iterator)
 {
 	s_handler_object_view *object = NULL;

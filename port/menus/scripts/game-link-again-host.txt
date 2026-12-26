@@ -15,7 +15,7 @@
 # leader's dialog (0xa1), B closes it; then end game again. The guest leaves
 # through the post-game statistics; B there then takes this copy back to its
 # lobby, B leaves it alone, and B out to the main menu and its dialog. Needs
-# the player's executable (port/menus/README.md, "A game start").
+# the player's executable (port/menus/README.md, "Running it").
 # menus: --seconds 1210 --tag menus-f --online-loopback 51800,51900 --game-start --cache menus-game-f
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

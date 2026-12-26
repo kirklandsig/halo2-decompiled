@@ -1,7 +1,7 @@
 /* port/window/window_title.c: what the window's title says beside the game's name:
-   that the game loads where its picture says nothing (README.md, "While the game
+   that the game loads where its picture says nothing (docs/picture.md, "While the game
    loads"), the game's frame rate once a second, where that is asked for
-   (HALO2_PORT_WINDOW_TITLE_RATE=1; README.md, "The frame rate in the title"), and at
+   (HALO2_PORT_WINDOW_TITLE_RATE=1; docs/picture.md, "The frame rate in the title"), and at
    the player's close that the level is saved or the other players' game left.
 
    It is given after a frame's events, and after those of an answer within a long frame,
@@ -79,12 +79,12 @@ static int port_window_title_closing(void)
 	return words != NULL;
 }
 
-/* The title says that the game loads from PORT_WINDOW_LOADS on, until two frames that are
-   not black come within half a second. A black picture at the game's own pace is the
-   game's, and the loads it has a picture of its own for are left to that picture. The
-   menus' map and a level run their time from their first frames on, which a slow PC still
-   makes ready then: only a time of PORT_WINDOW_YOUNG updates or more is a game that is
-   played, however slowly the PC draws it */
+/* The title says that the game loads from PORT_WINDOW_LOADS on, until a frame that is not
+   black comes within half a second of the frame before it. A black picture at the game's
+   own pace is the game's, and the loads it has a picture of its own for are left to that
+   picture. The menus' map and a level run their time from their first frames on, which a
+   slow PC still makes ready then: only a time of PORT_WINDOW_YOUNG updates or more is a
+   game that is played, however slowly the PC draws it */
 static void port_window_title_loading(int source)
 {
 	const double now = port_window_clock(), since = now - port_window_title.frame_at;
@@ -125,7 +125,7 @@ static void port_window_title_loading(int source)
    second. A rate whose text the title already reads is given without asking the system:
    the title is right as it is, and a title call is the slowest part of the events under
    Wine's own desktop, which draws the window's caption again, tens of milliseconds on a
-   busy machine (README.md, "Where the events' time goes"). A way of making a window that
+   busy machine (docs/scripts_and_counts.md, "Where the events' time goes"). A way of making a window that
    cannot set the title ends the rate; its note says why */
 static void port_window_title_give_rate(int source)
 {

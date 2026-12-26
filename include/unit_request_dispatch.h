@@ -4,7 +4,8 @@
 #ifndef UNIT_REQUEST_DISPATCH_H
 #define UNIT_REQUEST_DISPATCH_H
 
-/* The primary and offhand weapons have separate requests, including separate overheat recovery. */
+/* The primary and offhand weapons have separate requests, including separate overheat recovery.
+   The suffix 0 or 1 selects a magazine for reload and chamber, a barrel for fire and a trigger for charge. */
 enum e_unit_request_type
 {
 	_unit_request_reload_0 = 0,
@@ -32,17 +33,20 @@ enum e_unit_request_type
 	_unit_request_pickup_weapon = 20,
 	_unit_request_trade_weapons = 21,
 	_unit_request_throw_grenade = 22,
+
 	_unit_request_open = 23,
 	_unit_request_close = 24,
 	_unit_request_play_impulse = 25,
-	_unit_request_melee = 26,
-	_unit_request_melee_attack = 27,
+	_unit_request_melee = 26, /* Animation events deal area damage. */
+	_unit_request_melee_attack = 27, /* A timed strike or lunge can lead into another blow. */
+
 	_unit_request_vehicle_entry = 28,
 	_unit_request_vehicle_exit = 29,
 	_unit_request_vehicle_exit_immediate = 30,
 	_unit_request_vehicle_board = 31,
 	_unit_request_vehicle_ejection = 32,
 	_unit_request_vehicle_flip = 33,
+
 	_unit_request_enter_vertical = 34,
 	_unit_request_exit_vertical = 35,
 	_unit_request_take_cover = 36,
@@ -58,6 +62,7 @@ enum e_unit_request_type
 	_unit_request_leap_from_pose = 46,
 	_unit_request_land = 47,
 	_unit_request_prepare_jump = 48,
+
 	_unit_request_revival_hold = 49,
 	_unit_request_squad_spawn = 50,
 	_unit_request_flinch = 51,

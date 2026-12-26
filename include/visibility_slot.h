@@ -13,7 +13,7 @@ enum e_visibility_slot_kind
 	_visibility_slot_effect_flare = 1,
 	_visibility_slot_light_flare = 2,
 	_visibility_slot_sky_flare = 3,
-	_visibility_slot_second_flare_test = 4,
+	_visibility_slot_second_flare_test = 4,  /* a smaller test whose result multiplies the flare's visibility */
 	_visibility_slot_water = 5,
 
 	/* masks for visibility_slots_draw */
@@ -36,20 +36,21 @@ struct s_visibility_slot
 	dword for_first_person : 1;
 	dword player_index : 2;
 	dword kind : 3;  /* e_visibility_slot_kind */
-	dword owner_index : 12;
-	dword flare_index : 6;
+	dword owner_index : 12;  /* object, effect or light index, zero for sky and water */
+	dword flare_index : 6;  /* place of the flare within its owner */
 	dword visible_fraction : 8;  /* 0 to 255, smoothed for flares */
 	dword used : 1;  /* assigned to an owner */
 	dword valid : 1;  /* requested this frame */
 	dword size : 5;  /* bytes in data */
-	dword linked_slot_index : 9;  /* multiply by this slot's visible fraction, or k_no_visibility_slot */
+	dword linked_slot_index : 9;  /* second test for this flare, or k_no_visibility_slot */
 	dword total_pixels : 16;  /* area of the test before occlusion, capped at 65535 */
 	byte data[k_visibility_slot_data_size];  /* flare record or pointer to the water plane */
 };
 
 /* The renderer shares the slots among players. count is one past the highest slot allocated so far.
    Releasing a slot leaves count unchanged.
-   Three bitsets take turns marking the slots tested each frame. Results are read two frames later. */
+   Three bitsets take turns marking the slots tested each frame. The renderer checks for results
+   two frames later. A slot's bits stay set until the slot is released. */
 struct s_visibility_storage
 {
 	s_visibility_slot slots[k_visibility_slot_count];

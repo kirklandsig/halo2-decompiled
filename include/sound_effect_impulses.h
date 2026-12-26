@@ -20,8 +20,9 @@ struct s_looping_impulse_parameters
 	long identifier;
 };
 
-/* Use the first template and entry, preferring the first override curve. Without a curve, set data
-   to NULL and mixbin and identifier to NONE. The caller supplies the buffer index. */
+/* A handle of NONE selects the sound tag's default playback. Use the first template and entry,
+   preferring the first function of the first override. Without an entry, set data to NULL and
+   mixbin and identifier to NONE, leaving data_size alone. The caller supplies the buffer index. */
 void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_impulse_parameters *parameters);
 
 #endif

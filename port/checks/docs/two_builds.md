@@ -1,0 +1,91 @@
+# Two builds compared
+
+A checker names a place where the source breaks a rule. `states.py` looks from the other end: it plays the same thing
+on two builds of the game, the usual one and one at another optimisation level, and names the first tick at which their
+states part. What the language leaves open, a compiler may answer another way when it optimises more.
+
+    python3 port/checks/states.py --data DIR                             # builds, plays, compares
+    python3 port/checks/states.py --play 2 --levels 3000 --data DIR --xbe FILE -- --seconds 1500
+    python3 port/checks/states.py --rounded --play 2 --levels 3000 --data DIR --xbe FILE -- --seconds 1500
+    python3 port/checks/states.py --windows --play 2 --levels 3000 --data DIR --xbe FILE -- --seconds 1500
+    python3 port/checks/states.py --checked --split-screen --levels 900 --data DIR --xbe FILE -- --seconds 1500
+    python3 port/checks/states.py --game-opt 0 --flag=-ftrivial-auto-var-init=zero --data DIR
+    python3 port/checks/states.py --compare FIRST.tsv OTHER.tsv [AGAIN.tsv]
+
+The first plays the campaign's opening with nothing pressed, up to the second map. In the second two gamepads play, and
+each level of the campaign is won after 3,000 ticks by the game's own function, so that one run goes through them all.
+The menus' presses are a script's, each made as its screen comes: `port/play`'s for one player, one put together from
+the parts in `host/menus.txt` for several, or the one named behind the `--`. `--play 3` or `4` is the port's experiment
+with as many players in a campaign; `--difficulty legendary` chooses another difficulty than normal for two and more.
+
+With `--split-screen` four gamepads play one game of each of the seven types on one screen, each on another map.
+
+`--checked` compares nothing. It plays the same levels or games once on a build with both checkers, and sorts the
+reports as `run.py` does: after a change the quick way to have the checkers see every level and every type of game.
+`--checked --windows` does it on the Windows program ([The Windows program
+checked](how_it_works.md#the-windows-program-checked)).
+
+The game is built with `host/states.cpp` beside its start-up, which writes a line after every tick: the map's number,
+the random seed, for each table of the game's state the number of its records and a sum of their bytes, a sum of the
+objects and one of their places, and the places of the cameras that players aim through. The usual build plays twice:
+what differs between those two runs is the clock's or the machine's doing and is left out. What differs between the two
+builds alone is named with its first tick, and each level gets a line that says whether the seed and the objects' places
+stayed the same in it. Each run also writes its whole state once, at the tick `--whole` names, and the fields that
+differ there are named by their table, record and place; where a table parts earlier than that, the three are played
+once more with the whole state written at that tick. Those files hold what the game made of the player's data and are
+deleted. The exit status is 1 when a table's lines differ between the builds alone; the whole state also has addresses
+of code in it, which are others in any two builds. `build/checks/states/` keeps the lines and `summary.txt`.
+
+What the clock would decide is held still in every run (`host/states.cpp` says how for each):
+
+| What | Why |
+| --- | --- |
+| a frame is one tick long, and in a level no frame waits for the screen | how many ticks a second there are does not matter to the play, and a run takes less time |
+| the random seeds are set until a map's first tick has ended, and with them the number by which several players get their starting places | the game takes them from the clock |
+| the second seed, for what is only seen and heard, is set again before each tick, for each object and before a tick's shots; and a seed of its own has whatever draws for the play, or as often as there is room for it: a hit on a player, the shaking of a player's camera, the effects, their particles, a sound, a unit's next idle movement, the choice of an animation and of a sound's recording | pictures, particles and sounds draw from it too, as often as the clock lets them, and one draw more moves every draw behind it. But an actor waits for as long as its line of speech lasts, a shot starts where the drawn movement of its weapon has the muzzle, a hit turns the player's view by a drawn angle, the help with the aim measures from the place of the camera, and an actor sees another by a line to its head |
+| a voice moves nobody's face or hands | how far it has played is the sound device's time, and its data comes from the disk when it comes. The head goes with the face, and what an actor sees of another is a line to its head |
+| while a frame's gamepads are read the clock says one tick after the last reading | a button held for so many milliseconds takes a weapon or a seat |
+| with `--play`, what each gamepad holds on a tick is worked out from the tick alone (`host/states_play.h`: walks, turns, fire, grenades, blows, jumps, seats, a new choice every 24 ticks) | a person's or a script's press is read a frame earlier or later |
+
+**The console's roundings.** An optimised build of the game rounds its floats where the console did
+(`port/compat/float_unit.py`), by rules that it applies to what the optimiser has left, and an unoptimised one does not.
+So the two differ in the last digit of some number from a level's first tick on, and that would hide everything else.
+The other build is therefore made without that step (`-DPORT_PLAIN_FLOATS`), unless `--rounded` asks about the step
+itself: then both builds are optimised and have it.
+
+**What it shows today**, at normal difficulty; two gamepads play the levels that two can choose, unless a row says
+otherwise:
+
+| Compared | Played | The random seed and every object's place |
+| --- | --- | --- |
+| the unoptimised build and `-O2`, each float rounded as clang does it | all 13 levels, 7,799 ticks | the same |
+| the player's Linux program and the player's Windows program under Wine | all 13 levels, 39,000 ticks | the same |
+| the same two programs with one player | all 15 levels, 29,156 ticks | the same |
+| the same two programs, on the hardest difficulty | all 13 levels, 11,700 ticks | the same |
+| the same two programs, the campaign for four | all 13 levels, 11,700 ticks | the same, every whole object and the cameras too |
+| the same two programs, four players on one screen | one game of each of the seven types, each on another map, 22,260 ticks | the same, and so is every table but those of what is only seen and heard |
+| the unoptimised build and `-O2`, as in the first row, four players on one screen | the same games, 7,560 ticks | the same, and so is every table but those |
+| `-O1` and `-O2`, both with the console's roundings | the third to the fifth level | apart within 64 to 315 ticks |
+
+The last row says that the rounding step's answer hangs on the level its file is optimised at. Only `-O2`, a player's,
+has been held against the console's results.
+
+One place in the game's source came to light this way: a contact block whose distance nobody set, so that crates which
+settle on each other lay elsewhere in each build. The console's stack holds 0 there, and
+`src/havok_weld_entry_append.cpp` sets it.
+
+**The Windows program.** `--windows` plays the player's Linux program and the player's Windows program, both at `-O2`
+with the console's roundings, the Windows one under Wine, in the prefix that `port/winplay` keeps. The program is
+`port/link.py`'s own Windows link made once more with `host/states.cpp` in it. The linker for Windows has nothing that
+puts a function in front of a C++ one, so the game's ones get another name in copies of their objects.
+
+The last but one command compares the usual build with one in which every variable that a function makes and does not
+set is cleared: what differs then was made from whatever the stack held.
+
+No two runs agree in the tables of what is only seen and heard (lights, decals, particles, effects, trails, cloth,
+looping sounds, lines of speech): the summary names them in one line, and they never count as a difference between the
+builds. An object is summed without what only a picture makes of it: some of a biped's bones are worked out when it is
+drawn and not before. The tables of the actors, of what they follow and know (`tracking`, `prop`) and of the firing
+points hold copied places, whose last two bytes nobody sets and nothing reads. Two runs of one build can also agree by
+chance where the clock decides, and a late difference is the clock's more often than the compiler's: play the pair
+again.

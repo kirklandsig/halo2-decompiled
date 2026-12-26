@@ -12,8 +12,8 @@ PLAY_START = (1.08, 136.01)
 RIDES, RIDE_SIZE = {}, {}                   # no vehicle is driven here by the road's rules
 FRIENDS = (3, 7)                            # the teams that are no enemies here
 # A corridor with two walls across it, each open at one end; a room (volume 14) whose waves come until thirty have been
-# there or 8,000 ticks are over, while its far door 370 is shut; a shaft with a lift, 385, that goes down in steps, each
-# of which waits for the unit on it; round by the west side to a hall 24 long; the core, up its ramps to its own lift,
+# there or 8,000 ticks are over, while its far door 370 is shut; a shaft with a lift, 385, that goes down in steps once
+# the unit has been on it; round by the west side to a hall 24 long; the core, up its ramps to its own lift,
 # and what hangs at that one's top; down again and under the core to the landing; the flight to the building the sixth
 # level ends in, and up through that
 GOALS = (4013, 4014, "hall7", 4016, "mouth7", "lift7", 4018, 4019, 4020, 4021, "yard7", 4022, "door7",

@@ -1,6 +1,7 @@
 /* The numbers the game gives the device, one at a time, over a known sound:
-   for test.py, which measures what comes out (frequency, level and time) and
-   compares it with what the number stands for.
+   for test.py's "the game's numbers" (test_numbers.py), which measures the
+   frequency, the level or the time that comes out and compares it with what the
+   number stands for.
 
      numbers_test WHAT RATE HZ MS [NUMBER ...]
 
@@ -15,13 +16,15 @@
      bus_filter MODE Q W0 W1      the same on the buffer a stream feeds
      both DELAY DELTA CUTOFF AMPLITUDE | vibrato DELAY DELTA PITCH
                                   a stream's two oscillators
-     envelope ATTACK RELEASE AT   the envelope, and the flush after AT ms
+     envelope ATTACK RELEASE AT   the envelope, and the flush after AT ms,
+                                  a multiple of 10
      source DIRECT HF ROOM ROOMHF BLOCKED THROUGH THROUGH_LF
                                   a 3D buffer's room settings (the last in
                                   thousandths); it plays to the front left
      room LEVEL HF DECAY RATIO EARLY EARLY_AT LATE LATE_AT DIFFUSION DENSITY REFERENCE
                                   the first room, heard alone (times and
-                                  ratios in thousandths)
+                                  ratios in thousandths, DIFFUSION and DENSITY
+                                  in hundredths)
 
    HZ 0 is one click in place of the sine. The device is on the test clock,
    with the output and the channels the environment names, and gets the game's
@@ -57,7 +60,7 @@ enum { step_ms = 10, loud = 8000, most_numbers = 11, room_effect = 9 };
 
 static long number[most_numbers];
 
-/* HZ of a sound that is sampled RATE times a second; 0: one click. */
+/* A sine of HZ, sampled RATE times a second, or for 0 one click. */
 static int16_t *make(unsigned rate, double hz, unsigned frames)
 {
     int16_t *sound = calloc(frames, sizeof(*sound));
@@ -182,7 +185,8 @@ int main(int argc, char **argv)
     unsigned rate = (unsigned)atoi(argv[2]), lasts_ms = (unsigned)atoi(argv[4]);
     for (int i = 5; i < argc; ++i)
         number[i - 5] = strtol(argv[i], NULL, 0);
-    /* twice the time and more: a pitch of two octaves up reads that much sooner */
+    /* nine times as long: at the highest pitch a voice reads four times the output's 48,000 frames a second, and the
+       lowest rate a sound has is 22,050 */
     unsigned frames = (unsigned)((uint64_t)rate * lasts_ms / 1000 * 9) + 1;
     int16_t *sound = make(rate, atof(argv[3]), frames);
     test_clock(1000);

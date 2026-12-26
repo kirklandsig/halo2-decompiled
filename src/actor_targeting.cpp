@@ -420,7 +420,7 @@ bool __stdcall actor_adjust_throw_at_release(long actor_index, point3f const *or
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_grenade_settings *settings = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
-	// Keep the prepared throw if the settings are gone or the new trajectory fails.
+	// The actor keeps the prepared throw if the settings are gone or the new trajectory fails.
 	if (!settings)
 		goto done;
 	{

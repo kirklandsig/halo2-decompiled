@@ -17,7 +17,8 @@ struct s_script_object_reference
 };
 CHECK_SIZE(s_script_object_reference, 0xc);
 
-/* The script keeps this header until no variable holds the list, even when the list is empty. */
+/* Garbage collection frees lists held by no script variable. Deleting an object also frees
+   a global variable's list if removing the object brings its count to zero. */
 struct s_script_object_list
 {
 	byte unknown00[4];
@@ -34,8 +35,8 @@ extern s_record_pool *g_object_list_headers;
 extern s_record_pool *g_object_list_references;
 
 /* Returns the first object index and leaves reference_index at the next link.
-   Both an empty list and a missing list return NONE. Only the missing list leaves
-   reference_index untouched. */
+   An empty list returns NONE and sets reference_index to NONE.
+   A list_index of NONE returns NONE and leaves reference_index untouched. */
 long script_list_head_object(long list_index, long *reference_index);
 
 /* Returns the object at the current link and advances to the next link, or returns NONE at the end. */

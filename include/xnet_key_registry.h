@@ -22,10 +22,10 @@ enum e_session_key_index
 struct s_xnet_registry_entry
 {
 	bool valid;
-	bool host; /* Set when this machine creates the host key. */
+	bool host; /* Set for a host slot, even when local addresses use a zero key. */
 	byte unknown2[2];
 	long local; /* Nonzero for local addresses, which skip registration with XNet. */
-	XNKID kid;
+	XNKID kid; /* Session or listing ID used to look up the key. */
 	XNKEY key;
 };
 
@@ -33,8 +33,9 @@ struct s_xnet_registry_entry
 #define SESSION_KEY_ENTRY(index) \
 	(&(*(s_xnet_registry_entry (*)[k_session_key_count])g_transport_and_bandwidth_globals.key_registry)[index])
 
-/* Replaces the host key in this slot. Local sessions store zeros. Otherwise online selects Xbox Live
-   when true and System Link when false. Returns the registration result even if key creation failed. */
+/* Replaces the key at index with a host key. Local sessions store a zero ID and key and return true.
+   Otherwise online selects Xbox Live when true and System Link when false. Even if key creation fails,
+   registration is attempted. Returns false and leaves the slot invalid if registration fails. */
 bool __fastcall transport_security_create_key(long uses_local_addresses, long index, bool online);
 
 #endif

@@ -43,8 +43,9 @@ void __fastcall simulation_event_request_player_boot(long betrayer_index, long v
 /* Asks the host to let the unit of a local player enter a seat of a vehicle. */
 void __fastcall simulation_event_request_vehicle_entry(long unit_index, long vehicle_index, short seat_index);
 
-/* A trick is a left roll (1), right roll (2) or loop (3). The driver's client sends it to the host.
-   The host sends it to everyone except the driver's machine. */
+/* trick selects no trick (0), a left roll (1), a right roll (2) or a loop (3).
+   The controlling client sends it to the host, which excludes that machine when forwarding.
+   A vehicle without a controlling player of its own uses the driver's player. */
 void __stdcall simulation_event_send_vehicle_trick(long vehicle_index, long trick);
 
 /* Asks the host to let the unit of a local player leave its seat. */
@@ -63,7 +64,8 @@ void __fastcall simulation_event_send_pickup_grenade(long unit_index, long defin
 /* Reports a powerup pickup to the controlling player. */
 void __fastcall simulation_event_send_pickup_powerup(long unit_index, long definition_index);
 
-/* Requests a weapon pickup using the modes of unit_pickup_request. */
+/* A local player requests a weapon for the main hand (3) or offhand (5).
+   Modes 4 and 6 replace the weapon in the corresponding hand. */
 void __fastcall simulation_event_request_weapon_pickup(long unit_index, long weapon_index, short pickup_mode);
 
 /* The host reports the seat the unit is leaving. Both the vehicle and seat must still be set. */
@@ -86,22 +88,24 @@ void __fastcall simulation_event_request_weapon_drop(long unit_index, short hand
    a replicated weapon of the flag or bomb kind. */
 void __fastcall simulation_event_send_weapon_effect(long weapon_index, long effect_kind, point3f const *position);
 
-/* Reports the number of rounds picked up to the controlling player. Names the source item if it
-   is a weapon, otherwise the weapon that takes the ammunition. */
+/* Reports the number of rounds picked up to the controlling player. Both definitions must be present.
+   Names the source item if it is a weapon, otherwise the weapon that takes the ammunition. */
 void __fastcall simulation_event_send_pickup_ammunition(
 	long unit_index, long source_definition, long weapon_definition, long rounds);
 
 /* Reports a reload from the local client or from the host excluding the controlling player's machine. */
 void __fastcall simulation_event_send_weapon_reload(long unit_index);
 
-/* The host or the controlling client reports a melee attack on the target. strike_type is 1 or 2. */
+/* The host or the controlling client reports a normal strike (1) or a lunge (2).
+   target_index can be NONE. Damage travels in a separate event. */
 void __stdcall simulation_event_send_melee_start(long unit_index, long target_index, long strike_type);
 
 /* The host or the controlling client reports the start of a throw with the selected grenade type. */
 void __stdcall simulation_event_send_grenade_start(long unit_index);
 
-/* For a replicated projectile, the host sends its world position, facing and surface normal.
-   Only k_material_effect_flag requires a material index. */
+/* For a replicated projectile, the host sends its world position and facing. Flags select a
+   detonation (1), attached detonation (2), material effects (4) and detonation sound (8).
+   Only k_material_effect_flag requires and sends both material and surface_normal. */
 void __stdcall simulation_event_send_projectile_effect(
 	long projectile_index, short *material, vector3f const *surface_normal, dword flags);
 

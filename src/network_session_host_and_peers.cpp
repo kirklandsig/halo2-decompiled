@@ -4229,7 +4229,7 @@ void __stdcall network_session_build_parameters_update(c_network_game_session *s
 		memcpy(update->round_id, current->round_id, sizeof(update->round_id));
 	}
 
-	// Keep the map IDs and path together. The seed and rules can change independently.
+	// One update flag covers the campaign ID, map ID and path. The seed and rules can change independently.
 	if (!previous || (current->campaign_id != previous->campaign_id || current->map_id != previous->map_id) ||
 		strncmp(current->scenario_path, previous->scenario_path, sizeof(current->scenario_path)))
 	{
@@ -4493,7 +4493,8 @@ bool __stdcall network_session_handle_election(c_network_game_session *session,
 				dword bit = 1 << sender;
 				election->pending_member_mask |= bit;
 				election->failed_member_mask &= ~bit;
-				// Keep this clock read inline. The stability timer below uses an out-of-line call.
+				// The sender's reply time is read inline to match the original's code.
+				// The stability timer below uses an out-of-line call.
 				election->answer_times[sender] = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 
 				// Record agreement with the current choice or adopt the better proposal.
@@ -4867,7 +4868,7 @@ bool __stdcall network_session_handle_membership_update(c_network_game_session *
 						change->previous_member_index < previous.member_count &&
 						change->new_member_index >= 0 && change->new_member_index < MAXIMUM_PLAYERS_PER_SESSION)
 					{
-						// Keep the old properties unless the host supplies replacements.
+						// A member that moves to a new slot keeps its properties unless the host replaces them.
 						const s_session_member *previous_member = &previous.members[change->previous_member_index];
 						if (!memcmp(previous_member->words, change->machine_identity, sizeof(change->machine_identity)))
 						{
@@ -5151,7 +5152,7 @@ void network_session_run_state(c_network_game_session *session)
 			break;
 		}
 
-		// Leave the roster in place during a change of host or while disbanding.
+		// During a host change or disbanding, the host skips the check for members with closed channels.
 		if (session->is_session_host())
 		{
 			network_session_expire_reservations(session);

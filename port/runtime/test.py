@@ -149,6 +149,7 @@ LINUX_TEST_RUNS = {
     "gamepad_test.cpp": [
         (None, {}),
         ("a gamepad the user may not read", {"HALO2_PORT_TEST_MODE": "unreadable"}),
+        ("a start with no room for one more open file", {"HALO2_PORT_TEST_MODE": "no-files"}),
     ],
     "gamepad_twice_test.cpp": [
         (None, {}),
@@ -165,6 +166,10 @@ LINUX_TEST_RUNS = {
         ("lines in a file of 16-bit letters", {"HALO2_PORT_TEST_MODE": "editors-16", "HALO2_PORT_GAMEPAD_MAP": "a:b0"}),
     ],
     "gamepad_first_test.cpp": output_checks.FIRST_RUNS,
+    "gamepad_script_test.cpp": [
+        (None, {}),
+        ("a step that never comes", {"HALO2_PORT_TEST_MODE": "never"}),
+    ],
     "drives_test.cpp": output_checks.DRIVES_RUNS,
     "finish_test.cpp": output_checks.FINISH_RUNS,
     "places_test.cpp": output_checks.PLACES_RUNS_LINUX,
@@ -174,7 +179,7 @@ LINUX_TEST_RUNS = {
 LINUX_TEST_STATUS = {**output_checks.DRIVES_STATUS, **output_checks.PLACES_STATUS, **output_checks.FINISH_STATUS,
                      "window": -2, "crash": -11}
 # the system's calls that a test puts its own in place of, by the linker's --wrap
-LINUX_TEST_WRAPS = {"places_test.cpp": ["personality"], "player_test.cpp": ["getpeername", "getpwuid_r"],
+LINUX_TEST_WRAPS = {"places_test.cpp": ["personality", "execve"], "player_test.cpp": ["getpeername", "getpwuid_r"],
                     "log_test.cpp": ["ftruncate64"],
                     "drives_test.cpp": ["unlink", "port_player_say_end"],
                     "settings_file_test.cpp": ["fsync", "close", "ftruncate64"],

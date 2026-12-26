@@ -370,7 +370,8 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 			}
 			break;
 		}
-		/* Now the point belongs to the second shape. Keep the same normal direction. */
+		/* Now the point belongs to the second shape. The orientation signs and the cross product
+		   order are reversed so the normal still points from the first shape toward the second. */
 		case _search_tetrahedron_point:
 		{
 			int index = havok_tetrahedron_select_separating_face(features.b, features.a, 1.0f);

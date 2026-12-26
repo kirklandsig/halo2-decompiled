@@ -17,7 +17,7 @@ GCC_OBJECT_FLAGS = ["-fcheck-new", "-fno-rtti", "-fno-exceptions", "-fno-stack-p
 # --game-opt LEVEL limits optimisations that conflict with the game's use of pointer aliasing, signed wraparound,
 # offsets from null pointers, missing returns, deliberate endless loops and waits that reread shared memory.
 # The final flag keeps frame pointers so a fault report can name the callers.
-# See port/link/README.md, "An optimised game build".
+# See port/link/docs/program.md, "An optimised game build".
 GAME_OPT_FLAGS = {
     "clang": ["-fno-strict-aliasing", "-fwrapv", "-fno-delete-null-pointer-checks", "-fno-strict-return",
               "-fno-finite-loops", "-mllvm", "-enable-load-in-loop-pre=false", "-fno-omit-frame-pointer"],
@@ -177,8 +177,8 @@ def with_port_opt(cmd, level):
     return [f for f in cmd if not re.fullmatch(r"-O[0-3sz]?", f)] + ["-O" + level]
 
 
-# The port's own C files do their floating point in SSE2 registers on both systems (port/link/README.md, "The port's C files
-# in SSE2"): clang's i686 targets pick a processor without SSE unless they are told.
+# The port's own C files do their floating point in SSE2 registers on both systems (port/link/docs/program.md, "The
+# port's C files in SSE2"): clang's i686 targets pick a processor without SSE unless they are told.
 HOST_FP_FLAGS = ["-msse2", "-mfpmath=sse"]
 
 

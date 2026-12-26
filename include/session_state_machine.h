@@ -1,4 +1,5 @@
-/* The session manager handles queued join requests once, then runs states until one has no more work. */
+/* The session manager checks queued join requests once per call. It then runs the current state
+   until update returns false and no state change is pending. */
 
 #ifndef SESSION_STATE_MACHINE_H
 #define SESSION_STATE_MACHINE_H

@@ -26,7 +26,8 @@ enum e_saved_game_type
 	k_saved_game_file_last_variant_type = _saved_game_type_territories
 };
 
-/* Indices in g_game_engine_table. Validation marks slots 5 and 6 as _match_engine_invalid. */
+/* Indices in g_game_engine_table. Validation rejects engine numbers 5 and 6 and resets the variant
+   to Slayer defaults. */
 enum e_match_engine
 {
 	_match_engine_inactive = 0,
@@ -66,7 +67,8 @@ enum
 /* Returns the save type for a preset index from 0 through 6. */
 long __fastcall game_variant_get_file_type(long defaults_index);
 
-/* Returns the preset index for a playable save type. Profiles, Race, Headhunter and playlists have no preset. */
+/* Returns the preset index for a playable save type. The caller must exclude profiles, Race, Headhunter
+   and playlists. There is no fallback index. */
 long __fastcall saved_game_get_variant_index(long file_type);
 
 #endif

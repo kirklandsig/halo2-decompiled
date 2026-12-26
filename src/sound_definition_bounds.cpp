@@ -24,7 +24,8 @@ real sound_permutation_get_duration(long definition_index, long pitch_range_inde
 // @retail 0x218d30
 real sound_definition_get_audible_radius(long definition_index)
 {
-	/* The lookup of sound_definition_get is written out to match the original's code. */
+	/* The tag lookup in sound_definition_get is written out here to match the original's code.
+	   The sound can select its class's distance limit instead of its own. */
 	s_sound_definition *definition = (s_sound_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 	if (definition->flags & _sound_definition_class_maximum_distance_flag)
 	{
@@ -34,8 +35,8 @@ real sound_definition_get_audible_radius(long definition_index)
 }
 #pragma inline_depth(255)
 
-/* The class and playback gains add in decibels. The copies are there to match the original's code.
-   Copy each class gain as a whole and return the bits of the sum. */
+/* Both gain limits add the class and playback values in decibels. Each class gain is copied as a whole
+   to match the original's code. The returned long holds the bits of the floating-point sum. */
 // @retail 0x218d70
 long sound_definition_gain_lower(s_sound_definition const *definition)
 {

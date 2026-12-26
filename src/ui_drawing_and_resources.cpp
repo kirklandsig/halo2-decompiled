@@ -82,10 +82,10 @@ void ui_definition_get_string(long string_handle, word *buffer)
 	}
 }
 
-/* Kept out of line to match the original's code. */
+/* ui_preload_bitmap_group stays out of line to match the original's code. */
 __declspec(noinline) void ui_preload_bitmap_group(long tag_index);
 
-// Requests the textures of all images of a bitmap tag, so that they are loaded before a screen shows them.
+// Requests every image of the bitmap tag without waiting for the textures to load.
 // @retail 0x23625d
 void ui_preload_bitmap_group(long tag_index)
 {
@@ -195,21 +195,21 @@ static __forceinline bool real_is_tiny(real value)
 }
 
 // Projects centered widget coordinates with y increasing upward into window coordinates measured
-// from the top left with y increasing downward. The scale is depth divided by depth + z.
+// from the top left with y increasing downward. The scale is reference_depth / (reference_depth + z).
 // Distances within one unit of the eye become -1 behind it and 1 otherwise, also changing the returned z.
 // @retail 0x2360c3
 void ui_project_point(point3f *point, short_rectangle2d const *bounds)
 {
 	real half_width = (real)(bounds->right - bounds->left) * 0.5f;
 	real half_height = (real)(bounds->bottom - bounds->top) * 0.5f;
-	real depth = g_window_manager.depth_range.green;
+	real reference_depth = g_window_manager.depth_range.green;
 	real scale;
 
 	if (real_is_tiny(g_window_manager.depth_range.green))
 	{
-		depth = 1.0f;
+		reference_depth = 1.0f;
 	}
-	point->z += depth;
+	point->z += reference_depth;
 	if (point->z >= 0.0f)
 	{
 		point->z = point->z > 1.0f ? point->z : 1.0f;
@@ -218,11 +218,11 @@ void ui_project_point(point3f *point, short_rectangle2d const *bounds)
 	{
 		point->z = -1.0f < point->z ? -1.0f : point->z;
 	}
-	scale = 1.0f / depth;
+	scale = 1.0f / reference_depth;
 	scale = 1.0f / (scale * point->z);
 	point->x = point->x * scale + half_width;
 	point->y = half_height - point->y * scale;
-	point->z -= depth;
+	point->z -= reference_depth;
 }
 
 /* Projects two opposite corners of a rectangle that lies at one depth, in place, and returns the
@@ -332,29 +332,29 @@ void __stdcall player_slots_list_local_players(void *player_entries, void *machi
 	long entry_count = 0;
 	memset(entries, 0, k_variant_player_limit * sizeof(s_session_player));
 	s_session_player *cursor = entries;
-	long index = 0;
+	long controller_index = 0;
 	do
 	{
-		if (TEST_FIELD_BIT(((s_player_slot_view *)g_player_slots)[index].signed_in))
+		if (TEST_FIELD_BIT(((s_player_slot_view *)g_player_slots)[controller_index].signed_in))
 		{
 			entry_count++;
 			s_session_player *entry = cursor++;
 
 			entry->active = true;
 			entry->machine = *address;
-			entry->index = (short)((s_player_slot_view *)g_player_slots)[index].session_user_index;
-			entry->controller = index;
-			player_slot_get_session_record(index, (dword *)&entry->id, (s_player_properties *)entry->name);
+			entry->index = (short)((s_player_slot_view *)g_player_slots)[controller_index].session_user_index;
+			entry->controller = controller_index;
+			player_slot_get_session_record(controller_index, (dword *)&entry->id, (s_player_properties *)entry->name);
 		}
-		index = next_controller_index(index);
+		controller_index = next_controller_index(controller_index);
 	}
-	while (index != NONE);
+	while (controller_index != NONE);
 	*count = entry_count;
 }
 
 /* Starts the campaign map chosen in the menus with the players signed in on this machine, on a split screen
-   if there are more than one. Does nothing until the map is in the cache. The volatile reads match the
-   original's code. */
+   if there are more than one. Does nothing until the map is in the cache. The map ID and difficulty
+   are read through volatile variables to match the original's code. */
 // @retail 0x23643f
 void campaign_start_selected_map(void)
 {
@@ -398,7 +398,8 @@ enum { k_dialog_uses_other_screen_flag = 1 };
 enum { k_fallback_dialog_id = 1 };
 
 /* Uses the first matching dialog and inherits missing text and initial focus from its group. A failed lookup retries
-   with the fallback dialog. If that also fails, the result keeps its ID, the usual screen and no string list. */
+   with the fallback dialog. If that also fails, the result has the fallback ID, the usual choice
+   screen and no string list. */
 // @retail 0x23661f
 void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 {
@@ -619,10 +620,10 @@ void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect 
    meet: the four parts around that point are drawn one by one, and a part under one pixel wide or high is
    left out. */
 // @retail 0x235f31
-void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *from, point2f const *split, dword color,
+void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *destination, point2f const *split, dword color,
 	short mode)
 {
-	/* The original keeps these parameters on the stack; taking the address does that here. */
+	/* Taking their addresses keeps color and mode on the stack to match the original's code. */
 	(void)&color;
 	(void)&mode;
 	s_float_rect bounds;
@@ -633,40 +634,40 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *fro
 		switch (i)
 		{
 		case 0: /* above and left of the point */
-			bounds.x0 = from->x0;
-			bounds.x1 = (from->x1 - from->x0) * split->x + from->x0;
-			bounds.y0 = from->y0;
-			bounds.y1 = (from->y1 - from->y0) * split->y + from->y0;
+			bounds.x0 = destination->x0;
+			bounds.x1 = (destination->x1 - destination->x0) * split->x + destination->x0;
+			bounds.y0 = destination->y0;
+			bounds.y1 = (destination->y1 - destination->y0) * split->y + destination->y0;
 			texture.left = 1.0f - split->x;
 			texture.top = 1.0f - split->y;
 			texture.right = 1.0f;
 			texture.bottom = 1.0f;
 			break;
 		case 1: /* above and right */
-			bounds.x0 = (from->x1 - from->x0) * split->x + from->x0;
-			bounds.x1 = from->x1;
-			bounds.y0 = from->y0;
-			bounds.y1 = (from->y1 - from->y0) * split->y + from->y0;
+			bounds.x0 = (destination->x1 - destination->x0) * split->x + destination->x0;
+			bounds.x1 = destination->x1;
+			bounds.y0 = destination->y0;
+			bounds.y1 = (destination->y1 - destination->y0) * split->y + destination->y0;
 			texture.left = 0.0f;
 			texture.top = 1.0f - split->y;
 			texture.right = 1.0f - split->x;
 			texture.bottom = 1.0f;
 			break;
 		case 2: /* below and left */
-			bounds.x0 = from->x0;
-			bounds.x1 = (from->x1 - from->x0) * split->x + from->x0;
-			bounds.y0 = (from->y1 - from->y0) * split->y + from->y0;
-			bounds.y1 = from->y1;
+			bounds.x0 = destination->x0;
+			bounds.x1 = (destination->x1 - destination->x0) * split->x + destination->x0;
+			bounds.y0 = (destination->y1 - destination->y0) * split->y + destination->y0;
+			bounds.y1 = destination->y1;
 			texture.left = 1.0f - split->x;
 			texture.top = 0.0f;
 			texture.right = 1.0f;
 			texture.bottom = 1.0f - split->y;
 			break;
 		case 3: /* below and right */
-			bounds.x0 = (from->x1 - from->x0) * split->x + from->x0;
-			bounds.x1 = from->x1;
-			bounds.y0 = (from->y1 - from->y0) * split->y + from->y0;
-			bounds.y1 = from->y1;
+			bounds.x0 = (destination->x1 - destination->x0) * split->x + destination->x0;
+			bounds.x1 = destination->x1;
+			bounds.y0 = (destination->y1 - destination->y0) * split->y + destination->y0;
+			bounds.y1 = destination->y1;
 			texture.left = 0.0f;
 			texture.top = 0.0f;
 			texture.right = 1.0f - split->x;

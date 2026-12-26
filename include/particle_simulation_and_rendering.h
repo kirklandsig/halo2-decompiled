@@ -26,7 +26,7 @@ long __fastcall particle_system_is_in_sky(s_particle_system_datum *particle_syst
 /* Advance each root and its children by dt seconds. Delete finished systems. */
 void __stdcall particle_systems_advance_roots(real dt);
 
-/* For each set bit n in mask, store particle input n in values[n]. Leave the other entries alone.
+/* For each set bit n in mask, store particle input n in values[n]. Other entries stay unchanged.
    Use only bits in k_particle_inputs_all. The caller supplies room for k_particle_input_count values. */
 void __stdcall particle_evaluate_inputs(
 	dword mask, s_particle_system_datum *system, s_particle_location_datum *location,

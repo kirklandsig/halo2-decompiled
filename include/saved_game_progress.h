@@ -19,7 +19,8 @@ enum e_storage_request_kind
 class c_saved_game_request_group;
 
 /* The progress screen or its batch owns the request. The worker sees the first part as a
-   s_saved_game_file_task. The profile or variant copy follows the timing and controller fields. */
+   s_saved_game_file_task. data holds a profile or variant copy. A campaign save keeps its checkpoint
+   in a separate buffer borrowed from the texture cache. */
 struct s_storage_request
 {
 	bool done;
@@ -28,7 +29,7 @@ struct s_storage_request
 	byte unknown03;
 	/* e_saved_game_error */
 	long result;
-	/* The worker stores a path or copy record, followed by progress. */
+	/* The rest of s_saved_game_file_task holds a path or copy record, followed by progress. */
 	byte task_data[sizeof(s_saved_game_file_task) - offsetof(s_saved_game_file_task, path)];
 	char controller;  /* set when showing progress for a single request */
 	/* e_storage_request_kind */
@@ -47,8 +48,9 @@ CHECK_SIZE(s_storage_request, 0x2f4);
    slots if supplied and space remains. Starts marked done so cleanup can release it if no write starts. */
 s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *slots, byte kind);
 
-/* Shows one save in the shared window at the main menu or in the controller's window during play. title is the
-   message identifier. */
+/* Shows one save in the shared window at the main menu or for controller NONE. During play controllers
+   0 through 3 use their own windows. title is the message identifier. Cleanup waits for the save and
+   frees the request. */
 void __fastcall saved_game_show_progress(long controller, s_storage_request *request, long title);
 
 /* Releases finished requests and sets the message, changing it after one second. Returns 1 for an empty batch

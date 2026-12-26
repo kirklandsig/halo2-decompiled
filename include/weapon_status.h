@@ -16,11 +16,12 @@ struct s_weapon_status_magazine
 	short loaded_round_count;
 	short magazine_capacity;
 	short reserve_round_count;
-	short reserve_capacity;
+	short reserve_capacity;  /* this weapon's limit alone, even when reserve_round_count includes other weapons */
 };
 CHECK_SIZE(s_weapon_status_magazine, 0xa);
 
-/* The HUD gets lock information only for a lock-on trigger with ammunition in the first magazine. */
+/* The HUD gets lock information only if the first trigger supports lock-on and the first magazine
+   has at least one round loaded. */
 struct s_weapon_status
 {
 	real heat;
@@ -29,12 +30,12 @@ struct s_weapon_status
 	bool is_trigger_pressed;  /* primary input */
 	byte unknown0a[2];
 	real barrel_cycle_fraction;  /* wrapping barrel accumulator scaled to 0 through 1 */
-	bool is_charged;  /* first press-and-hold trigger has reached full charge */
+	bool is_charged;  /* the first trigger uses press-and-hold, charges on hold and is fully charged */
 	bool target_available;  /* recent target while the trigger is idle */
 	bool target_charging;
 	bool target_ready;  /* lock complete */
 	real target_fraction;  /* progress during target_charging, zero once locked */
-	point3f target_position;  /* world position of the marker, zero if unavailable */
+	point3f target_position;  /* marker's world position while locking on or locked, zero if missing or idle */
 	short magazine_count;
 	s_weapon_status_magazine magazines[k_weapon_magazine_slots];
 };

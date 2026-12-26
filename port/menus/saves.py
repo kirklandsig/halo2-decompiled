@@ -44,7 +44,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 LIBRARY = os.path.join(HERE, "disk_test_library.c")
 BUILT = os.path.join(ROOT, "build", "menus", "disk.so")
 NAME_FILE = "savename.port"
-# the runtime writes a save's file beside the old one (port/runtime/README.md,
+# the runtime writes a save's file beside the old one (port/runtime/docs/saves.md,
 # "Saved games"): NAME.port-new-NUMBER is not the save yet, whatever it holds,
 # and NAME.port-whole is, before the file NAME itself
 COPIES = re.compile(r"\.new$|\.port-new(-[0-9a-f]+)?$", re.I)

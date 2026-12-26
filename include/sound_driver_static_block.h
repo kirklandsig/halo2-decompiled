@@ -1,4 +1,5 @@
-/* The sound driver reserves one 0xcc-byte block from the static memory pool at startup. */
+/* The sound driver reserves one 0xcc-byte block from the static memory pool at startup.
+   Every type 1 request to the sound driver allocator gets this same block, even while it is in use. */
 
 #ifndef SOUND_DRIVER_STATIC_BLOCK_H
 #define SOUND_DRIVER_STATIC_BLOCK_H

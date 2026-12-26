@@ -25,7 +25,8 @@ void __fastcall text_set_color(color4f const *color);
 /* Resets the style to the first font, left justified, with no tab stops and brightness-limited white. */
 void __fastcall text_style_reset();
 
-/* Copy up to sixteen horizontal positions in unscaled pixels. A count of zero clears the stops. */
+/* Copy up to sixteen horizontal positions in unscaled pixels, measured from x = 0 rather than
+   the left edge of the text rectangle. A count of zero clears the stops. */
 void __fastcall text_set_tab_stops(short const *tab_stops, short count);
 
 /* Sets the text color with each channel kept from 0 to 1, but without the limit on brightness. */
@@ -34,7 +35,8 @@ void __fastcall text_set_color_unlimited(color4f const *color);
 /* Sets the shadow color of text, or turns the shadow off when none is given. */
 void __fastcall text_set_shadow_color(color4f const *shadow_color);
 
-/* Waits for a pending font load and selects the font even if no load has started. */
+/* Font arguments select slots 0 through 10 in g_font_index_table. Wait for a pending load
+   and select the slot even if no load has started. */
 void __fastcall text_set_font(long font);
 
 /* Set the draw style without changing indents or tab stops. A null shadow color disables the shadow. */
@@ -47,10 +49,11 @@ bool __fastcall text_string_is_ready(word const *string, long font);
 /* Does the same as text_string_is_ready with the font of the text style. */
 bool __fastcall text_string_is_ready_as_styled(word const *string);
 
-/* Lay out the scaled text inside bounds. ink_bounds encloses the glyphs. line_bounds marks the end
-   of the text with a rectangle one pixel wide and as tall as the font. */
+/* Lay out the scaled text inside bounds. ink_bounds encloses the visible glyphs, with an extra pixel
+   at the right and bottom. With no visible glyphs, left and top remain SHRT_MAX, right and bottom SHRT_MIN.
+   line_bounds marks the final pen position with a rectangle one pixel wide and the unscaled font height. */
 void __fastcall text_measure_string(
-	word const *text, short_rectangle2d const *bounds, short_rectangle2d *ink_bounds, short_rectangle2d *line_bounds,
-	real scale);
+	word const *text, short_rectangle2d const *bounds, short_rectangle2d *ink_bounds,
+	short_rectangle2d *line_bounds, real scale);
 
 #endif

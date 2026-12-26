@@ -12,7 +12,7 @@
 # dialog's first choice: this copy leaves for its main menu, and the third
 # copy's player keeps team 1 in the game, so the game goes on; B and B on the
 # main menu's sign-out dialog. Needs the player's executable
-# (port/menus/README.md, "A game start").
+# (port/menus/README.md, "Running it").
 # menus: --seconds 1250 --tag menus-d --online-loopback 51600,51500,51700 --game-start --cache menus-game-d
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

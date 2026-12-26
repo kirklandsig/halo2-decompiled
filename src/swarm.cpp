@@ -78,7 +78,7 @@ inline s_object_ai_data *object_ai_data(s_handler_object_view *object)
 	return object->unit_flags ? NULL : (s_object_ai_data *)((byte *)object + object->ai_offset);
 }
 
-// Keep the next link before changing a creature. The compiler inlines this form of the walk.
+// Inline form of swarm_creature_iterator_next. Save the next link before the caller changes the creature.
 __forceinline s_handler_object_view *swarm_creature_iterator_step(s_ai_object_iterator *iterator)
 {
 	s_handler_object_view *object = NULL;
@@ -125,7 +125,7 @@ void swarm_set_team(long swarm_handle, short team)
 	}
 }
 
-/* Clears matching references to a prop in both the creature's target and its body claim. */
+/* Forget the removed prop reference wherever a creature stores it, including its assigned body. */
 // @retail 0x28fd90
 void swarm_forget_prop(long swarm_handle, long prop_ref_index)
 {
@@ -181,7 +181,8 @@ bool swarm_creature_get_pending_velocity(long object_index, point3f *velocity)
 
 s_swarm_spawn_slot *g_swarm_spawn_slots;
 
-/* Deletes a swarm and its creatures. The actor and the spawn slots that name the swarm let go of it. */
+/* Marks the creatures for deletion, detaches the actor and clears the swarm handle in its spawn slots.
+   A slot's remaining count survives the deletion. */
 // @retail 0x28e200
 void __stdcall swarm_delete(long swarm_handle)
 {
@@ -218,6 +219,7 @@ bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool 
 {
 	bool removed = false;
 	s_swarm *swarm = swarm_get(swarm_handle);
+	// link points to the head or to the preceding creature's next index, so either can be spliced out.
 	long *link = &swarm->first_creature_index;
 	while (*link != NONE)
 	{
@@ -418,7 +420,8 @@ void swarm_reset_orientations(long swarm_handle)
 		swarm_creature_reset_orientation(iterator.index);
 }
 
-/* Returns the target's world position and the point a creature aims for when it leaps. */
+/* Steering uses position to approach the target and aim_point for a leap. A prop supplies the
+   observer's stored position and sight point. An actor supplies its position and head position. */
 // @retail 0x28e4b0
 bool swarm_target_get_location(long target_index, short target_type, long *object_index,
 	point3f *position, vector3f *aim_point)

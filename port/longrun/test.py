@@ -13,7 +13,7 @@ no wait more, and no run that never ends. One more run stops the program for
 some seconds, as a PC's sleep does, and counts the vertical blanks that come
 at once after it.
 
-README.md has the list of the counters and what each edge would do. Python 3
+docs/counters.md has the list of the counters and what each edge would do. Python 3
 and clang, no game data, no window.
 """
 import argparse
@@ -51,7 +51,7 @@ static void __attribute__((constructor)) longrun_%(name)s(void)
 	}
 }
 """
-# name: the file, what is set, what it counts, when a game reaches 2^32 (README.md has the sums)
+# name: the file, what is set, what it counts, when a game reaches 2^32 (docs/counters.md has the sums)
 COUNTERS = {
     "draws": ("graphics_vulkan.c", "port_vk_draw_now = start - 1;", "the Vulkan backend's pixel stage draws", "about 3 days in a level"),
     "images": ("graphics_vulkan.c", "port_vulkan_clock = start;", "uses of the Vulkan backend's images",

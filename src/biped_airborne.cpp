@@ -27,7 +27,7 @@ bool biped_is_airborne(long object_index)
 		biped->parent_index == NONE;
 }
 
-// The inline declaration supplies a copy here. Keep the calls out of line.
+// The inline declaration supplies a copy here. Calls stay out of line to match the original's code.
 inline __declspec(noinline) real real_inverse_lerp_clamped(real start, real end, real sample, bool rising_step);
 
 // For nearly equal endpoints, a rising step returns one at or above start.

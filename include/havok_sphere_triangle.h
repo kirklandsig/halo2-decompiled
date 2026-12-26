@@ -40,7 +40,7 @@ public:
 	virtual void get_closest_points(void const *sphere_body, void const *triangle_body, void const *query,
 		void *collector);
 
-	/* Keep the point only if the owner accepts it. A miss releases any previous ID. */
+	/* Keeps the point only if the owner accepts it. A miss releases any previous ID. */
 	virtual void process_contacts(void const *sphere_body, void const *triangle_body, void const *query,
 		s_havok_collision_output *collector);
 };

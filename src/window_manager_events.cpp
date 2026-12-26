@@ -74,7 +74,7 @@ bool window_manager_channel_window_in_use(long channel, long index)
 	return channel_slot_busy;
 }
 
-/* Tells whether any window of a channel has a screen or one coming. The background channel is the default window. */
+/* Checks for a current or queued screen in any window of the channel. An unknown channel returns false. */
 // @retail 0x14917c
 bool window_manager_channel_in_use(long channel)
 {
@@ -268,7 +268,8 @@ c_ui_screen *window_manager_open_menu_screen(short user_flags, long load)
 	return parameters.load(&parameters);
 }
 
-/* Starts the pending join for the first signed in user. It is dropped if nobody is logged on. */
+/* Resumes the join saved when the game ended, using the first signed-in controller.
+   Clears the request even if there is no online connection or no signed-in controller. */
 // @retail 0x14a08f
 void window_manager_send_pending_join(void)
 {
@@ -303,8 +304,8 @@ void window_manager_send_pending_join(void)
 	}
 }
 
-/* Tells whether Y may open the online menu during a game: for a connected user who is not a guest, while the pause menu
-   and nothing else is open and takes this user's input. */
+/* During play, Y requires a connected non-guest user whose menu accepts input.
+   The online menu, keyboard, dialogs and submenus must all be clear. */
 // @retail 0x14a0d7
 bool window_manager_online_menu_can_open(long user_index)
 {
@@ -349,7 +350,7 @@ void window_manager_reset_all_windows(void)
 	}
 }
 
-/* Keeps the dialogs and the menus. All other windows close, including the background. */
+/* Keeps the regular dialog and menu windows. Closes the priority dialog and all other channels. */
 // @retail 0x14a1c3
 void window_manager_reset_windows_except_dialogs_and_menus(void)
 {
@@ -419,15 +420,15 @@ void online_team_member_get_details(long task_index, XUID const *member_user_id,
 
 enum { k_looked_up_clan_limit = 8 };
 
-/* Once the selected player's clans are listed, reads the details of the first one and starts listing its
-   members. */
+/* The first results suffice to read the first clan and start listing its members.
+   The clan lookup then closes even if more results could follow. */
 // @retail 0x1495aa
 void window_manager_update_team_task(void)
 {
 	if (g_window_manager.team_task != NONE)
 	{
 		long status = online_task_poll(g_window_manager.team_task);
-		bool finished = status != _online_task_started;
+		bool close_task = status != _online_task_started;
 
 		if (status > _online_task_started && status <= _online_task_finished)
 		{
@@ -448,7 +449,7 @@ void window_manager_update_team_task(void)
 			}
 		}
 
-		if (finished)
+		if (close_task)
 		{
 			online_task_close(g_window_manager.team_task);
 			g_window_manager.team_task = NONE;
@@ -456,14 +457,15 @@ void window_manager_update_team_task(void)
 	}
 }
 
-/* Once the clan members are listed, the selected player's ID identifies the membership to read. */
+/* Waits for the full member list, then asks for the selected player's details by XUID.
+   The returned array of member IDs is never searched here. */
 // @retail 0x14963e
 void window_manager_update_team_members_task(void)
 {
 	if (g_window_manager.team_members_task != NONE)
 	{
 		long status = online_task_poll(g_window_manager.team_members_task);
-		bool finished = status != _online_task_started && status != _online_task_has_first_results;
+		bool close_task = status != _online_task_started && status != _online_task_has_first_results;
 
 		switch (status)
 		{
@@ -490,7 +492,7 @@ void window_manager_update_team_members_task(void)
 		}
 		}
 
-		if (finished)
+		if (close_task)
 		{
 			online_task_close(g_window_manager.team_members_task);
 			g_window_manager.team_members_task = NONE;
@@ -514,9 +516,9 @@ void window_manager_update_online(void)
 
 	if (online_get_logon_status(&status))
 	{
-		bool connected = status == _online_logon_in_progress || status == _online_logon_connected;
+		bool update_clan_lookups = status == _online_logon_in_progress || status == _online_logon_connected;
 		dialog_show_online_logon_error(status, false);
-		if (connected)
+		if (update_clan_lookups)
 		{
 			window_manager_update_team_task();
 			window_manager_update_team_members_task();
@@ -564,8 +566,8 @@ void window_manager_handle_campaign_event(s_widget_event const *event)
 	}
 }
 
-/* As in the campaign, but the pause screen opens in the user's own window, and not while the simulation waits to run
-   (there are no cutscenes). */
+/* Start opens the multiplayer pause screen in the controller's own window once the simulation
+   is ready. A screen in any window blocks it. Y works as in the campaign. */
 // @retail 0x1493ef
 void window_manager_handle_multiplayer_event(s_widget_event const *event)
 {
@@ -584,13 +586,13 @@ void window_manager_handle_multiplayer_event(s_widget_event const *event)
 				}
 				else if (!simulation_is_waiting_to_run())
 				{
-					long player = controller_get_window_index(user);
-					if (player >= 0 && player <= k_player_slot_count - 1)
+					long user_window = controller_get_window_index(user);
+					if (user_window >= 0 && user_window <= k_player_slot_count - 1)
 					{
 						s_screen_parameters parameters;
 						parameters.unused0c = 0;
 						screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << user,
-							_window_channel_menu, player, (long)mp_pause_game_open);
+							_window_channel_menu, user_window, (long)mp_pause_game_open);
 						parameters.load(&parameters);
 					}
 				}

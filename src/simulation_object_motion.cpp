@@ -71,8 +71,9 @@ void simulation_object_correct_motion(long selection, long object_index, vector3
 					difference.i = angular->i - desired_angular.i;
 					difference.j = angular->j - desired_angular.j;
 					difference.k = angular->k - desired_angular.k;
-					if (mode == _motion_from_controlling_player && !(difference.k * difference.k + difference.j * difference.j +
-						difference.i * difference.i > k_angular_change_squared))
+					if (mode == _motion_from_controlling_player &&
+						!(difference.k * difference.k + difference.j * difference.j +
+							difference.i * difference.i > k_angular_change_squared))
 						change_angular = false;
 					else
 						desired_angular = *angular;
@@ -112,10 +113,14 @@ void simulation_object_move_at_once(long object_index, point3f const *position, 
 		bool beyond_smoothing_distance = (real)(delta.j * delta.j) + (real)(delta.k * delta.k) +
 			(real)(delta.i * delta.i) > k_smoothing_distance_squared;
 		bool has_parent = object->parent_index != NONE;
+		// The second argument selects the fallback seat. Zero means the driver.
 		bool locally_controlled = simulation_unit_is_local_on_client(object_index, false);
 		smooth = !beyond_smoothing_distance && !has_parent && !locally_controlled && is_biped;
 	}
+
 	vehicle_discount_correction(object_index, position, linear);
+
+	// Save the old pose for display before changing the object's actual position and axes.
 	if (smooth)
 	{
 		if (position)

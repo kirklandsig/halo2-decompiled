@@ -82,13 +82,14 @@ enum e_link_connection_close_reason
 	_link_connection_close_reason_address_lost,
 	_link_connection_close_reason_channel_unused,      /* no session uses the channel any more */
 	_link_connection_close_reason_attempt_failed,
-	_link_connection_close_reason_peer_silent,         /* packets went out, but none came in */
+	_link_connection_close_reason_peer_silent,         /* sustained sending without an accepted game packet */
 	_link_connection_close_reason_session_request,     /* a session is done with the machine */
 
 	k_link_connection_close_reason_count
 };
 
-/* The link restarts the voice timer even if the packet has no game data or the clients reject it. */
+/* The send timers restart even if the packet builder reports zero bytes.
+   Incoming voice restarts its own timer even if the packet has no game data or the clients reject it. */
 enum e_link_connection_timer
 {
 	_link_connection_timer_packet_sent,
@@ -268,7 +269,8 @@ extern s_connection_counter g_main_time_last_frame_vblank_count;
 bool link_remove_entry(s_link *link, long connection_index);
 
 /* Encode message_size bytes and queue the checksum, header and body in fragments.
-   A full window or a failed allocation sets the stream error. */
+   A full window or an allocation that still fails after compaction sets the stream error.
+   Fragments already queued stay in the window. */
 void __stdcall message_stream_queue_message(
 	void *header, long message_type, long message_size, void const *message_data);
 
@@ -329,8 +331,9 @@ long __fastcall link_connection_get_reliable_bytes(s_link_connection *connection
 /* The pending count includes packets acknowledged ahead of a gap until their turn in send order. */
 long __fastcall link_connection_get_reliable_pending(s_link_connection *connection);
 
-/* Return the free slots in the 128-packet send window, measured from the highest acknowledged
-   sequence even if earlier packets are still pending. The observer uses this to limit the send rate. */
+/* Return 128 minus the gap between the newest send and the highest acknowledged sequence.
+   The count starts at 127. The observer uses it to limit the send rate even when earlier
+   packets are still pending. */
 long __fastcall link_connection_get_reliable_window(s_link_connection *connection);
 
 /* On the first handshake, save the peer's sequence number and reset the timers. With a message
@@ -344,8 +347,9 @@ void __fastcall link_connection_establish(s_link_connection *connection, long re
 bool __fastcall link_connection_read_packet(
 	s_link_connection *connection, s_bitstream *stream, long packet_size, bool out_of_band);
 
-/* Install a route and reset the streams. Only the initiator sends requests. If the address and
-   sequence conflict with another connection or the table is full, close with the no-route reason. */
+/* Install a route and reset the streams. Only the initiator sends requests. At the same address
+   and receiving endpoint, a different local sequence replaces the old connection. An equal
+   sequence on another connection or a full route table closes this one with the no-route reason. */
 void __fastcall link_connection_connect(
 	s_network_address_and_port const *address, s_link_connection *connection, bool initiator);
 

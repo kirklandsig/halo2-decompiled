@@ -15,7 +15,8 @@ enum
 	_control_remote_on_client = 5
 };
 
-/* The world's player slot as the controller sees it. The game player index includes the datum salt. */
+/* The controller's view of s_simulation_world_player. The game player index includes the datum salt.
+   Both indices and control_mode are NONE in a vacant slot. */
 struct s_simulation_controller
 {
 	long player_index; /* slot in the world and control channel */
@@ -25,7 +26,7 @@ struct s_simulation_controller
 	s_machine_address machine;
 	byte field_1e[2];
 	c_simulation_world_state *world;
-	bool has_left_game;
+	bool has_left_game; /* The watcher invalidated this slot, preventing confirmation. */
 	bool is_confirmed;
 	byte field_26[2];
 	long state_time; /* game tick of the cached action, NONE before the first */

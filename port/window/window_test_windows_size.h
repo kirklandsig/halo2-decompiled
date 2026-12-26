@@ -678,7 +678,7 @@ static unsigned expected_scale(int display_width, int display_height)
 
 /* the window over the rectangle; NULL: over the desktop window's
    rectangle as it reads now (it can read otherwise for a moment while
-   another program of the prefix starts, README.md) */
+   another program of the prefix starts, docs/desktops.md) */
 static int over_expected(const struct test_rect *expect)
 {
 	struct test_rect desktop;

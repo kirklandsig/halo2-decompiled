@@ -12,8 +12,8 @@
 
 enum
 {
-	/* The type of most transparent items. Those of a lower type are drawn before all others, and the materials of parts
-	   can ask for the types 0 to 2 (render_sort_type_from_flags). */
+	/* Most transparent items have this type. Materials can select types 0 to 2 instead
+	   (render_sort_type_from_flags). Lower types draw first. */
 	k_transparent_type_usual = 3,
 };
 
@@ -36,7 +36,8 @@ struct s_water_plane_view;
 
 /* What one source draws in one stage. index is the place of the source in its queue, key the low word of
    its material's tag index. shader_block is the address of the shader variant, and geometry_key groups
-   records by geometry for sorting. object is the first word of the draw context, or 0. */
+   records by geometry for sorting. object points to the shader inputs of a visible part or the shared
+   shader input context of a beam. Other sources set it to 0. */
 struct s_sort_record
 {
 	word index;
@@ -63,7 +64,8 @@ typedef bool (__stdcall *t_record_fill)(
 
 typedef void (__stdcall *t_transparent_draw_callback)(void *payload);
 
-/* An item of the transparent queue, whose items are drawn from back to front. */
+/* The transparent queue draws lower types first. Within a type, items across a sort plane from the
+   camera draw before the plane. Without a plane, the farthest draws first and flags break depth ties. */
 struct s_transparent_material_item
 {
 	long type;
@@ -120,27 +122,31 @@ void __fastcall render_queues_initialize(void);
 /* Frees each allocated queue and clears its pointer. The counts and capacities stay unchanged. */
 void __fastcall render_queues_dispose(void);
 
-/* Selects a pass by screen size and detail level. Queues its fill and draw callbacks with the stage mask (stages
-   & and_mask) | or_mask. Skips group NONE, missing passes and full queues. Ignores kind. */
+/* Supply the screen size in pixels in screen_size_or_pass. The selected detail pass replaces it locally.
+   Queues the callbacks with the stage mask (stages & and_mask) | or_mask. Skips group NONE and full queues.
+   Ignores kind. */
 void __fastcall render_queue_add_material(
 	short group, long tag, real screen_size_or_pass, long detail_level, long kind,
 	dword and_mask, dword or_mask, t_record_fill fill, dword draw, void *context);
 
-/* Queues a visible part for the view, where its transparent stage gets an item of its own unless force is
-   set, or for a light, where it can be both a receiver and a caster. */
+/* Queues a part of visible geometry entry index. weight is a quarter of its projected diameter in pixels,
+   rounded down and clamped to a byte. NONE for material_override keeps the part's own material.
+   For the view, force keeps even a purely transparent part in the regular queue and skips its separate
+   transparent item. For a light, the part can be both a receiver and a caster. */
 void __fastcall render_queue_add_visible_part(
 	long index, long part_index, long group, byte weight, s_visible_part_sort_context const *context,
 	long material_override, bool force, dword and_mask, dword or_mask);
 
-/* Queues the callback at the depth of position. The queue copies size bytes of data into a 64-byte buffer.
-   Returns false when full. */
+/* Queues the callback at the depth of position. The callback gets a copy of size bytes of data.
+   size must be between 0 and 64 bytes. The queue does not check it. Returns false when full. */
 bool __fastcall transparent_queue_add_callback(
 	long size, point3f const *position, t_transparent_draw_callback callback, void const *data);
 
 /* Returns true if no source in this batch requests the stage. */
 bool __fastcall render_queue_stage_is_empty(long stage, s_record_sources const *sources);
 
-/* Draws the queued materials of the current render mode after resetting the shader state. */
+/* Resets the shader state and draws the queue if the current mode uses one. The fog stage draws only
+   for a separate fog plane, transparent objects or first-person geometry. */
 void __fastcall render_mode_draw_queue(void);
 
 /* Picks the shader variant a material uses in a stage, or NONE when it draws nothing there. */
@@ -166,7 +172,8 @@ bool __stdcall placement_quads_fill_record(
 void __fastcall planar_camera_from_view(
 	s_planar_camera_source const *source, s_planar_camera *camera, byte const *projection);
 
-/* Requests the full-size bitmap at raised priority and returns the texture from the cache. */
+/* Requests the full-size bitmap at raised priority without waiting. Returns the texture or NULL
+   if it is not ready. */
 D3DTexture *__fastcall bitmap_predict_texture(s_bitmap_data *bitmap);
 
 /* Sets the direction, distance fade, waves and color for the water plane's vertex shader. Also sets its fog

@@ -160,10 +160,10 @@ struct s_animation_state
 	s_graph_tag *graph_get();
 
 	/* The base stride sends events below 0.45 movement_blend, the slow stride above 0.55.
-	   Keep the previous choice in between. Without a movement blend the base stride sends them. */
+	   In between, the same stride keeps sending events. Without a movement blend the base stride sends them. */
 	void update_blend_flags();
 	void channels_clear();
-	/* Keep only the base channel. */
+	/* Clears all channels except the base channel. */
 	void secondary_channels_clear();
 	/* Prefer the transition, then a nearly full slow stride, then the base clip. NONE if empty. */
 	c_animation_in_graph current_animation_get();

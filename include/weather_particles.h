@@ -61,7 +61,7 @@ struct s_weather_layers
 	byte unknown54[0x24];
 	real nearest;  /* near and far distances from the camera in world units */
 	real farthest;
-	real ramp_start;
+	real ramp_start;  /* start and end of the fog's fade across scene depth, in world units */
 	real ramp_end;
 	real strengths[k_weather_layer_count];
 	struct
@@ -72,7 +72,7 @@ struct s_weather_layers
 	} flags;
 	color3f final_color;
 	byte unknowna4[0x18];
-	real inertias[k_weather_layer_count];  /* divide the wind and gravity by each positive inertia */
+	real inertias[k_weather_layer_count];  /* divide wind and gravity by the inertia only when it exceeds 0.0001 */
 	s_weather_layer_view views[k_local_player_limit];
 };
 CHECK_SIZE(s_weather_layers, 0x3a8);
@@ -127,7 +127,8 @@ CHECK_OFFSET(s_weather_particle_block, count, 0x0);
 CHECK_OFFSET(s_weather_particle_block, vertices, 0x4);
 CHECK_OFFSET(s_weather_particle_block, particles, 0xc);
 
-/* Half extents of the particle box in world units. Particles wrap at the edges. */
+/* Box dimensions in world units. Particles wrap across the full width and height about the view
+   center and from the camera to depth ahead. Spawning uses these same values as half extents. */
 struct s_weather_particle_extent
 {
 	real width;
@@ -164,7 +165,7 @@ struct s_weather_particle_volume
 	real second_alpha;  /* current particle position */
 	real trail_length;  /* multiple of the distance traveled this frame */
 	real width;  /* line width in pixels */
-	real elapsed;  /* seconds since initialization */
+	real elapsed;  /* seconds accumulated across updates of this volume, once per view that updates it */
 	byte unknown84[0x2];
 	byte initialized;
 	byte unknown87[0x1];
@@ -261,7 +262,7 @@ struct s_weather_definition
 {
 	s_weather_groups groups;
 	s_vector_perturbation wind;
-	real fade_distance;  /* portal distance in world units at which point particles fade out */
+	real fade_distance;  /* portal distance in world units at which nearby, unwrapped points fade out */
 };
 CHECK_SIZE(s_weather_definition, 0xb0);
 CHECK_OFFSET(s_weather_definition, groups, 0x0);

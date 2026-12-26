@@ -208,7 +208,7 @@ void __stdcall cloths_update(real elapsed)
 		cloth_move_vertices(index);
 		cloth_update_normals(index);
 		cloth_delete_if_owner_dead(index);
-		// Keep the iterator restart case even though the loop excludes NONE.
+		// The cloth loop includes the unreachable restart at slot zero for NONE to match the original's code.
 		long next = index == NONE ? 0 : slot + 1;
 		index = data_datum_index(g_cloths, data_find_index(g_cloths, next));
 	}

@@ -49,8 +49,8 @@ void c_ui_item_list::attach_items()
 	}
 }
 
-/* Gives the list and its items their IDs and fills the items with the first records. Unless the focus is in
-   the list already, the first item takes it and the list's focus handlers are told. */
+/* Assigns widget IDs and fills the rows with the first records. Unless the list already contains
+   the focus, the first row takes it. Focus handlers are called only if that row has a record. */
 // @retail 0x24bb9c
 void c_ui_item_list::initialize()
 {
@@ -173,42 +173,42 @@ void c_ui_widget::focus_previous_sibling()
 	}
 }
 
-/* Tells whether a window in front of the widget's own has a screen or one coming, so that the widget may not act. The
-   channels with a window for each controller count at the screen's index. */
+/* A current or pending screen in front can block list activation. Dialogs and submenus are checked
+   at the widget's window slot. A lookup of a shared-only channel succeeds only at the shared slot. */
 // @retail 0x22ef1b
 bool c_widget::widget_has_overlying_window()
 {
 	bool result;
 	c_ui_screen *screen = (c_ui_screen *)widget_get_screen();
-	long index = screen->get_window_slot();
+	long window_slot = screen->get_window_slot();
 
 	switch (screen->get_channel())
 	{
 	case _window_channel_submenu:
-		result = window_manager_channel_window_in_use(_window_channel_dialog, index) ||
+		result = window_manager_channel_window_in_use(_window_channel_dialog, window_slot) ||
 			g_window_manager.priority_dialog_window.current || g_window_manager.priority_dialog_window.next ||
 			window_manager_channel_window_in_use(_window_channel_keyboard, k_window_channel_shared_window);
 		break;
 	case _window_channel_menu:
 	case _window_channel_background:
-		result = window_manager_channel_window_in_use(_window_channel_dialog, index) ||
+		result = window_manager_channel_window_in_use(_window_channel_dialog, window_slot) ||
 			g_window_manager.priority_dialog_window.current || g_window_manager.priority_dialog_window.next ||
-			window_manager_channel_window_in_use(_window_channel_submenu, index) ||
-			window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
+			window_manager_channel_window_in_use(_window_channel_submenu, window_slot) ||
+			window_manager_channel_window_in_use(_window_channel_online_menu, window_slot) ||
 			window_manager_channel_window_in_use(_window_channel_keyboard, k_window_channel_shared_window);
 		break;
 	case _window_channel_online_menu:
-		result = window_manager_channel_window_in_use(_window_channel_dialog, index) ||
+		result = window_manager_channel_window_in_use(_window_channel_dialog, window_slot) ||
 			g_window_manager.priority_dialog_window.current || g_window_manager.priority_dialog_window.next ||
-			window_manager_channel_window_in_use(_window_channel_submenu, index) ||
+			window_manager_channel_window_in_use(_window_channel_submenu, window_slot) ||
 			window_manager_channel_window_in_use(_window_channel_keyboard, k_window_channel_shared_window);
 		break;
 	case _window_channel_keyboard:
-		result = window_manager_channel_window_in_use(_window_channel_dialog, index) ||
+		result = window_manager_channel_window_in_use(_window_channel_dialog, window_slot) ||
 			g_window_manager.priority_dialog_window.current || g_window_manager.priority_dialog_window.next;
 		break;
 	case _window_channel_dialog:
-		result = window_manager_channel_window_in_use(_window_channel_priority_dialog, index);
+		result = window_manager_channel_window_in_use(_window_channel_priority_dialog, window_slot);
 		break;
 	case _window_channel_priority_dialog:
 		result = false;
@@ -220,9 +220,9 @@ bool c_widget::widget_has_overlying_window()
 	return result;
 }
 
-/* Up and down move the selection. With no window in front, a press of A or Start counts as handled even
-   without a focused item. If present, its record goes to the item handlers. Other events go to the parent.
-   The two stores to key match the original's code. */
+/* Up and down always request a move. With no window in front, A and Start count as handled even
+   without a focused row. If a row has focus, the handlers receive its datum index, which can be NONE.
+   Other events go to the parent. */
 // @retail 0x24c024
 bool c_ui_item_list::handle_event(s_widget_event *event)
 {
@@ -281,7 +281,7 @@ long c_ui_widget::get_screen_window_slot()
 	return k_window_channel_shared_window;
 }
 
-/* A list that gets the focus passes it on to its first item and tells its focus handlers. */
+/* Passes focus to the first row and notifies the focus handlers if that row has a record. */
 // @retail 0x24c09d
 void c_ui_item_list::on_focus()
 {
@@ -368,8 +368,8 @@ void c_ui_item_list::render(long screen_rect_address)
 		{
 			opacity = k_idle_arrow_opacity;
 		}
-		/* The original tests the address of the image here, not the tag's pointer, so the test always
-		   passes. */
+		/* second lies 0x74 bytes into the image array. Testing its address here does not guard
+		   against a null tag->sprite, unlike the up-arrow test above. */
 		s_sprite_element *element = &tag->sprite->second;
 		if (element)
 		{

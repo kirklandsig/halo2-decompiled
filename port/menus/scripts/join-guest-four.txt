@@ -18,8 +18,8 @@
 # host's copy still in, asks whether to leave (two members: choice dialog
 # 0x8b); up and A leave, and B goes back out of the games list and the sign-in,
 # B on the main menu opens the sign-out dialog and B keeps the profile signed
-# in. A step for another gamepad has "pad N" (port/menus/README.md, "A second
-# player"). Times are seconds after the game's input start-up; each step's
+# in. A step for another gamepad has "pad N" (port/menus/docs/writing_a_path.md,
+# "Writing a path"). Times are seconds after the game's input start-up; each step's
 # comment names the screen the press is meant for and, in brackets, the screen
 # id the game source gives it (port/menus/README.md). A d-pad move is a tap:
 # down for exactly one of the game's reads, so it moves the focus once at any

@@ -51,7 +51,7 @@ struct s_function_linear_keys
 };
 CHECK_SIZE(s_function_linear_keys, k_key_parameters * sizeof(real));
 
-// Keep the parameter pointer in units of reals when stepping to the second range.
+// Field offsets are converted to counts of reals because parameters advances by k_key_parameters to the second range.
 #define KEY_TERM(field, index) parameters[(long)offsetof(s_function_linear_keys, field) / (long)sizeof(real) + (index)]
 
 // The spline tests compare squared lengths against the same threshold as exponents and inputs.

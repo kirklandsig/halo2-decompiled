@@ -5,7 +5,9 @@
 
 #include "base_definitions.h"
 
-/* sound_set_cooldown stores a timer of up to 31 steps after the permutation history bits. */
+/* sound_set_cooldown scales the requested seconds to 0 through 31 steps, rounding down.
+   The timer follows one used bit per permutation and the index of the last choice.
+   k_sound_cooldown_step_seconds is the interval between decrements in campaign. */
 enum
 {
 	k_sound_cooldown_bit_count = 5
@@ -15,15 +17,18 @@ enum
 
 struct s_sound_permutation_choice;
 
-/* Return seconds, or zero for a missing sound. NONE in either field selects the duration of the whole sound. */
+/* Return seconds, or zero for definition_index NONE. NONE in either field selects the whole sound's
+   duration. For a particular permutation, cooperative campaign uses its stored duration and other
+   modes calculate the duration from its sample data. */
 real __fastcall sound_permutation_choice_duration(
 	long definition_index, s_sound_permutation_choice const *reference);
 
 /* A random number from lower to upper - 1. Steps g_random_seeds->seed. */
 long __fastcall sound_random_range(short lower, short upper);
 
-/* For one pitch range, pick a variation and update separate history if present. Otherwise write NONE
-   to both indices. The optional all_used reports a single choice or a pick that filled the history mask. */
+/* Write NONE to both indices unless the sound has exactly one pitch range. A single permutation
+   wins without changing history. With several choices, use and update separate history if present,
+   otherwise draw uniformly. Optional all_used reports a single choice or any draw that filled the mask. */
 void __fastcall sound_choose_permutation(
 	long definition_index, s_sound_permutation_choice *reference, bool *all_used);
 

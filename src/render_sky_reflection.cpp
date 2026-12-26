@@ -14,7 +14,7 @@
 #include "matrix4x3.h"
 #include "render_lights_shadows_sky.h"
 
-// Keep both transforms together with the rest of the frame projection.
+// The reflection pass saves and restores both transforms and the remaining projection parameters together.
 struct s_reflection_projection
 {
 	transform4x3f world_to_camera;

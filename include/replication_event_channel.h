@@ -1,4 +1,5 @@
-/* Replication events, simulation entities and stream fragments share the network heap. */
+/* Replication events, simulation entities and stream fragments share the network heap.
+   simulation_event_dispatch_and_controls.h declares the event channel itself. */
 
 #ifndef REPLICATION_EVENT_CHANNEL_H
 #define REPLICATION_EVENT_CHANNEL_H

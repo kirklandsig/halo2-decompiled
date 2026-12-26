@@ -1,8 +1,8 @@
-/* The kernel sound library's calls that alsa.c makes, for test.py
-   (outputs_test_host.h). */
+/* The calls of the kernel's sound library that alsa.c makes, with a device that
+   outputs_test_host.h's settings describe. */
 #include "outputs_test_host.h"
 
-struct stand_in_stream { int dry; };
+struct stand_in_stream { int dry; }; /* dry: it refuses writes until it is recovered */
 static struct stand_in_stream stream;
 static unsigned long buffer_frames;
 static unsigned opened_channels;
@@ -18,7 +18,8 @@ struct stand_in_offered { int kind; struct stand_in_map map; };
 static struct stand_in_map offered_maps[4];
 static unsigned offered_count;
 
-/* "FEWEST-MOST/MAP/MAP...", or a stereo device when unset. */
+/* SOUND_STAND_IN_SPEAKERS, "FEWEST-MOST/MAP/MAP...", or a stereo device when
+   unset. */
 static void device_setting(struct stand_in_shape *shape)
 {
     const char *setting = speakers_setting();
@@ -231,8 +232,10 @@ int snd_pcm_close(struct stand_in_stream *s)
     return 0;
 }
 
+/* Not listed: it is called before a device opens and after it closed, and the
+   list goes with the device. */
 int snd_lib_error_set_handler(void *handler)
 {
-    note(handler ? "messages quiet" : "messages default");
+    (void)handler;
     return 0;
 }

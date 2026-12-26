@@ -106,7 +106,7 @@ static inline void sequence_window_extend(s_sequence_window *window, long sequen
 	}
 }
 
-// Keep this form inline in the packet loops. Retirement calls sequence_window_advance_to.
+// The packet loops inline the window advance to match the original's code. Retirement calls sequence_window_advance_to.
 static inline void sequence_window_advance(s_sequence_window *window, long sequence)
 {
 	long advance = sequence - window->oldest;
@@ -192,7 +192,7 @@ void message_stream_reset(s_network_stream_header *header)
 	if (stream->m_active)
 	{
 		// Release outgoing fragments, including any still waiting for a delivery report.
-		// Keep the block queries inline in both loops even though the results are discarded.
+		// Both loops query each block inline to match the original's code. The results are discarded.
 		if (sequence_window_count(&stream->m_message_window))
 		{
 			for (long sequence = stream->m_message_window.oldest + 1; sequence <= stream->m_message_window.newest; sequence++)
@@ -358,7 +358,8 @@ bool c_network_message_stream::write_packet(
 					message = &m_messages[index];
 				if (message->flags & _stream_message_queued_flag)
 				{
-					// Save the position before trying this fragment. Keep the two checkpoint writes separate.
+					// Save the position before trying this fragment.
+					// The position and count are written separately to match the original's code.
 					long delta = sequence - previous_sequence;
 					stream->checkpoints[stream->checkpoint_count] = stream->bit_position;
 					stream->checkpoint_count++;
@@ -960,7 +961,7 @@ bool c_network_acknowledgement_stream::get_next_send(long *event_type, long *seq
 			}
 		}
 
-		// Leave the sequence and byte total alone while this packet still has time to arrive.
+		// Only delivery or loss advances the sequence and subtracts the packet size from the byte total.
 		word pending_flags = message->flags;
 		if (pending_flags & (_sent_packet_delivered_flag | _sent_packet_lost_flag))
 		{
@@ -1439,7 +1440,7 @@ bool c_network_acknowledgement_stream::write_packet(
 		}
 		else if (sequence_window_count(&m_acknowledgement_window) <= k_gap_mask_bits + 1)
 		{
-			// Keep the first gap separately in case it is the only one.
+			// The first gap's offset is saved separately so a lone gap can be sent without the mask.
 			long cursor = ack_cursor;
 			dword missing_mask;
 			// Volatile keeps the separate reads for the range check and the write.

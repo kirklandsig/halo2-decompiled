@@ -1,34 +1,12 @@
-/* port: the sound headset's devices on a Windows host (voice_sound.h's
-   last four calls; voice_sound.c has the headset itself, and voice_sound_posix.c is
-   this file's twin): the system's default microphone and its default
-   output, through the wave calls of the system's multimedia library.
+/* port: the sound headset's microphone and earpiece on Windows (voice_sound.h,
+   "the host's own sound"): the system's default devices, through the wave calls
+   of its multimedia library. voice_sound.c has the headset itself, and
+   voice_sound_posix.c does the same for a POSIX desktop.
 
-   A device here is a few blocks of 20 ms that go round. To record, every
-   block is handed to the system, which fills them in turn and marks each
-   as done; a read waits for the next one's mark, takes its samples and
-   hands the block back. To play, a write copies its samples into the next
-   block and hands it over; with three blocks out (60 ms) it waits for the
-   oldest one's mark. The marks are looked at every 2 ms: the system would
-   call a function instead, but from a thread of its own in which little
-   is allowed, and a wait object needs calls whose names the game has too.
-   A device that gives no mark for two seconds has failed, and one that is
-   pulled out refuses its next block. The headset's thread must outlive
-   both (a player pulls a headset out and puts it back, or plugs one in
-   after the game has started), so a device lost is let go, and the system's
-   default one is asked for again every two seconds. Until it opens, a write
-   takes as long as its samples would and drops them, and a read gives a
-   quiet room (port_voice_quiet_room). The blocks of a device that does not
-   give them back stay the system's: they are not freed.
-
-   The library is loaded at run time and its calls found by name by the
-   runtime's host layer (port_host_wave_calls in port/runtime/host_wave.h,
-   which the sound device's output shares; a library is loaded once and
-   kept), so a host without it has a silent headset and nothing else is
-   lost. PORT_ONLINE_HEADSET_LIBRARY names another library with the same
-   calls to load in its place (a test's). The calls' forms are the host
-   layer's; no Windows header is used.
-
-   Built only for Windows, and only when PORT_ONLINE_NATIVE is defined. */
+   The runtime's host layer loads the library and finds its calls
+   (port_host_wave_calls, port/runtime/host_wave.h; the sound device's output
+   shares them), so a PC without it has a silent headset and loses nothing else.
+   No Windows header is used. */
 
 #if defined(PORT_ONLINE_NATIVE) && defined(_WIN32)
 
@@ -43,8 +21,7 @@
 #include "../runtime/host_settings.h"
 #include "../runtime/host_wave.h"
 
-/* ---- the multimedia library's wave calls, from the runtime's host
-   layer: each 0 when it worked ---- */
+/* ---- the wave calls: each gives 0 when it worked ---- */
 
 static const struct port_wave_calls *wave;
 
@@ -62,7 +39,22 @@ static int wave_library(void)
 	return 1;
 }
 
-/* ---- a device ---- */
+/* ---- a device ----
+   It is a few blocks of 20 ms that go round. To record, every block is handed to
+   the system, which fills them in turn and marks each as done. A read waits for
+   the next one's mark, takes its samples and hands the block back. To play, a
+   write copies its samples into the next block and hands it over; with three
+   blocks out it waits for the oldest one's mark. The marks are looked at every
+   2 ms: the system would call a function instead, but from a thread of its own in
+   which little is allowed, and a wait object needs calls whose names the game has
+   too.
+
+   A device that gives no mark for two seconds has failed, and one that is pulled
+   out refuses its next block. The headset's thread outlives both: it lets the
+   device go and asks for the system's default one again every two seconds, since a
+   player pulls a headset out and puts it back, or plugs one in after the game has
+   started. The blocks that a failed device does not give back stay the system's:
+   they are not freed. */
 
 #define BLOCK PORT_VOICE_CODEC_SAMPLES
 #define RECORD_BLOCKS 4
@@ -123,9 +115,8 @@ static int wave_wait(const struct port_wave_block *block, unsigned long mask, un
 	return 0;
 }
 
-/* every block asked back at once and let go, and the device closed. A
-   block the system still has after that is its to write to, so the stream
-   is then left to it */
+/* every block asked back at once and let go, and the device closed. The system
+   may still write to a block that it keeps, so the memory is then left to it */
 static void wave_stream_close(struct wave_stream *stream, int record)
 {
 	int i, kept = 0;
@@ -202,11 +193,11 @@ static void wave_lost(struct port_voice_device *device)
 	port_voice_device_tell(device->record, port_voice_device_lost, &device->told);
 }
 
-/* the time of one block without a device; 1 when a device is there after
-   it. The headset's own thread asks for it, the first time too: a wireless
-   headset that changes over to its microphone holds the open up for seconds,
-   and the game's thread must not wait for that. The first ask after a loss
-   comes with the time between two */
+/* asks for a device when it is time to: 1 with one, else 0 after the time of one
+   block. The headset's own thread asks, the first time too: a wireless headset
+   that changes over to its microphone holds the open up for seconds, and the
+   game's thread must not wait for that. After a loss the first ask is two seconds
+   later, as between any two */
 static int wave_none(struct port_voice_device *device)
 {
 	unsigned int now = port_net_milliseconds();
@@ -236,8 +227,7 @@ static int wave_none(struct port_voice_device *device)
 	return 0;
 }
 
-/* NULL only when the library or one of its calls is missing. The device
-   itself is opened at the first block (wave_none) */
+/* the device itself is opened at the first block (wave_none) */
 struct port_voice_device *port_voice_device_open(int record, const char *what)
 {
 	struct port_voice_device *device;

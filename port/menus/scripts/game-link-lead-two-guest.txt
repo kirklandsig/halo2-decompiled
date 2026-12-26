@@ -22,9 +22,9 @@
 # own player out while two are signed in (the first player's B alone would
 # leave the second in the lobby), so the second player's B comes first, then
 # the first player's B leaves the lobby alone, and B out to the main menu and
-# its dialog. A step for the second gamepad has "pad 2" (port/menus/README.md,
-# "A second player"). Needs the player's executable (port/menus/README.md, "A
-# game start").
+# its dialog. A step for the second gamepad has "pad 2" (port/menus/docs/writing_a_path.md,
+# "Writing a path"). Needs the player's executable (port/menus/README.md,
+# "Running it").
 # menus: --seconds 1300 --tag menus-d --online-loopback 51600,51500,51700 --game-start --cache menus-game-d
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

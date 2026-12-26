@@ -47,7 +47,7 @@ struct s_sound_chunk
 	long cache_index;	/* the cache entry that holds the chunk, or NONE */
 };
 
-/* A cache entry stays in memory while the read is pending or either count is nonzero. */
+/* A pending read or either nonzero count protects the entry from eviction until the map unload timeout. */
 struct s_sound_cache_entry
 {
 	short salt;
@@ -96,8 +96,8 @@ extern s_sound_cache_allocator *g_sound_cache_allocator;
    releases a lock by decrementing lock_count. */
 dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk, dword flags);
 
-/* Returns the cached bytes without waiting. Counts a reference up to 255.
-   The caller decrements reference_count when done. */
+/* Requires a valid cache_index. Returns the chunk's buffer without checking whether the read
+   has finished. Counts a reference up to 255. The caller decrements reference_count when done. */
 byte *sound_cache_chunk_get_data(s_sound_chunk *chunk);
 
 /* Allocates the entry pool, page allocator and three megabytes of sample storage. */

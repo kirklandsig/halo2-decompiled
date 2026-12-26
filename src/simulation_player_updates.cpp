@@ -378,7 +378,7 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 	s_record_pool *pool = g_player_records;
 	long index = update->player_index;
 	s_player_datum *existing = simulation_player_at_index(pool, index);
-	// Keep the result on the stack across the early returns.
+	// The result stays on the stack across the early returns to match the original's code.
 	volatile bool result = false;
 	long machine_index = NONE;
 
@@ -460,7 +460,8 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 	else if (!memcmp(existing->key, record.key, sizeof(record.key)) && existing->connection.has_left)
 	{
 		long player_handle = NONE;
-		// Keep the short read here. A direct field access widens it to four bytes.
+		// The player identifier is read as a short to match the original's code.
+		// A direct field access widens it to four bytes.
 		if (index != NONE)
 			player_handle = (*(short *)(pool->data + pool->size * index +
 				(long)offsetof(s_player_datum, identifier)) << k_player_identifier_shift) | index;

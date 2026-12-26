@@ -23,7 +23,7 @@ enum
 	_view_light_fits_shadow_map_bit = 6,
 };
 
-/* The four flags that tell how the light casts its shadow */
+/* First-person lighting clears bits 2 through 5 with this mask. The fitted shadow map bit is separate. */
 #define k_view_light_shadow_flags 0x3cUL
 
 /* The renderer sets up one camera per view. Cropped and offset views, menu scenes and the main menu map
@@ -33,7 +33,7 @@ struct s_render_view_storage
 	s_camera_storage camera;
 	s_projection_storage projection;
 	s_view_context_storage view_context;
-	bool is_interface_scene;
+	bool is_interface_scene;  /* a menu scene whose lights run visibility queries without a parent camera query */
 	byte unknown_271[3];
 	dword flags;  /* current light, while is_rendering_light is set */
 	byte is_rendering_light;

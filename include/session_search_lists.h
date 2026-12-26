@@ -14,7 +14,7 @@ class c_data_allocator;
 /* The online query and the probes that follow it share the browser's result slots. */
 struct s_online_search_globals
 {
-	bool active;
+	bool active;                    /* Stays true after the query and probes finish, until online_search_stop. */
 	byte unknown01[3];
 	s_range_input input;            /* The browser sets hopper_identifier to NONE. */
 	long task_index;                /* the query of the online service, or NONE */
@@ -29,11 +29,13 @@ extern s_online_search_globals g_online_search_globals;
 /* The online search closes its task and probes here. session_search_end frees the shared list. */
 void __fastcall online_search_stop(void);
 
-/* While active, broadcasts after 1500 ms and drops hosts silent for more than 2000 ms. */
+/* While active, broadcasts when more than 1500 ms have passed since the last query.
+   The first query uses zero as the previous time. Drops hosts silent for more than 2000 ms. */
 void __fastcall system_link_search_update(void);
 
-/* During a search, refresh the same host or take the first free slot. In a full list a public game
-   with a nonzero state can replace the last entry with a higher session manager state number. */
+/* During a search, match the host address in the description or take the first free slot.
+   If neither is possible, a public game with a nonzero state can replace the last entry
+   with a higher session manager state number. */
 void __stdcall system_link_search_store_reply(s_network_message_search_reply const *message);
 
 /* Once the search returns, each result and its probe share the same index. The probe owns the reply data,
@@ -50,7 +52,8 @@ bool __fastcall session_search_open(long count, c_data_allocator *allocator, boo
 /* The last caller to close the search releases the list and its allocator reference. */
 void __fastcall session_search_close(void);
 
-/* The menu can stop and restart the search without changing the number of callers that have it open. */
+/* False frees the results. True starts a stopped search or keeps the current results if already active.
+   Neither changes the number of callers that have the search open. */
 void __fastcall session_search_set_running(bool start);
 
 #endif

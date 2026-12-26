@@ -18,7 +18,7 @@
 # the teams with an active player, not the players: fewer than two ends the
 # round, game_engine_find_last_side_in_play). The post-game statistics' B back to the lobby, the
 # third player's B there (it signs out), B out to the main menu. Needs the
-# player's executable (port/menus/README.md, "A game start").
+# player's executable (port/menus/README.md, "Running it").
 # menus: --seconds 1750 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

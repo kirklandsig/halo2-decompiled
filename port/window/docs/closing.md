@@ -1,0 +1,82 @@
+# When the game is closed, and when it closes itself
+
+Close the game's window once and wait. Leave the text window open.
+Here is when the game saves a checkpoint, when it tells other players
+it is leaving, and what it does if it runs short of memory addresses.
+
+## Closed in a campaign level
+
+In a solo campaign the game keeps checkpoints in memory. Leaving the level
+writes the last one to the player's profile (`main_perform_quit` in
+`src/main_quit_and_bsp_switch.cpp`).
+
+The title bar's cross, Alt+F4 and the desktop's close command all ask for
+the same quit as the pause screen's "save and quit". The title says
+"saving your campaign, then closing". Once the level ends, the program
+waits 6 seconds in the menus for the save. This works during a scene
+and on the pause screen too.
+
+In a system link session with another machine, the first close asks the
+game to leave the session. The title says "leaving the other players' game,
+then closing". The game can tell the others and hand over the lead if
+needed. Once the session ends, the program waits another half second for
+the last message to go out.
+
+| When | What the close does |
+| --- | --- |
+| a solo campaign level, including a scene in one | leaves the level first to save the last checkpoint |
+| an active system link session with other machines | leaves the session first, even in a lobby |
+| anywhere else, including a local split screen game or a [cooperative campaign](../../docs/saves.md) | ends at once. A cooperative campaign keeps no checkpoint in the profile |
+| a second close before a frame has handled the first | ignored for 30 seconds after the first close. After that it ends the game at once |
+| a second close after a frame has handled the first | ignored for the first half second after the first close. After that it ends the game at once, even during a save |
+| the level has not ended after 30 seconds or the session after 12 seconds | ends anyway. The log says whether the save was missed or the other machines may not have been told |
+| the user signs out of Windows or Windows shuts down | skips the save and session waits. Windows gets up to 4 seconds for the program's exit functions |
+| Ctrl+C where the game was started | ends at once |
+| `HALO2_PORT_WINDOW_CLOSE=now` | ends at once everywhere |
+
+The waits for a level, a save or a session count at most one second
+between frames. A PC that sleeps for an hour cannot use up the wait
+in its sleep. The time between two close requests uses the clock
+directly.
+
+When the wait is over, `port_window_end` hides the window, frees the
+pointer and leaves the keyboard's gamepad plugged in with nothing held.
+The window takes no more events and shows no more frames. The program
+then ends as at Ctrl+C, by the interrupt signal on Linux or through the
+start-up code's exit functions on Windows.
+
+## When the addresses run out
+
+The 32-bit Linux and Windows programs have at most 4 GB of address space
+each, shared with the graphics driver. A software Vulkan driver can run
+out of addresses during a long session and crash the game. `window_room.c`
+checks for room while the game can still save or tell the other players.
+The check is off in a 64-bit program.
+
+1. At the first frame the window tries to reserve 48 MB of address space.
+   A software Vulkan driver is asked to hold a block of its own too.
+2. Once a second the window asks the system whether another 48 MB would
+   fit in one block. It asks the driver too, even if the system said no.
+   The driver can free things it can make again. If the driver then says
+   yes, the window retries a failed system check.
+3. If either check fails or the port reports a failed allocation, the
+   window releases the reserves. What happens next depends on the game.
+
+These are the defaults. `HALO2_PORT_WINDOW_ROOM=FITS,HELD` sets the
+sizes in MB of the block tested and the block reserved, in that order.
+`HALO2_PORT_WINDOW_ROOM=0` turns off the address checks.
+
+| What is played | What happens |
+| --- | --- |
+| a solo campaign level | the game asks to leave and save as above. If the level has not ended after a minute, the game closes without saving |
+| a multiplayer game or a cooperative campaign | play continues until the game ends, an allocation fails or a smaller block no longer fits. The block is a quarter of `FITS`, rounded down, plus 1 MB (13 MB by default). The game tells any other machines before closing |
+| the menus | the game closes, other machines in the lobby told first |
+
+The reason goes to the log. Windows normally shows a message window too.
+On Linux the port can show a message when nobody is reading the terminal.
+
+**Why the driver has to map the block.** A software Vulkan driver can
+accept an allocation and look for addresses only when the block is
+mapped. Even that call can report success with all the address bits set.
+`port_vk_reached` in `port/graphics/vulkan/memory.h` rejects that address
+and a null address.

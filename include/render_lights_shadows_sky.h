@@ -65,16 +65,18 @@ extern s_octree_output g_placement_visible_cells[k_placement_visible_cell_limit]
    passes around the lights. */
 void __fastcall render_set_split_screen_detail(long view_count);
 
-/* Sets the depth layer and draws the passes for this view. The layer modes select geometry and depth range at
-   split_distance. A transition or blackout skips the scene. _view_passes_none builds queues only. */
+/* Draws the passes selected by e_view_passes. queue_layer_mode selects the geometry and layer_mode
+   sets the depth range. Both use e_depth_layer_mode. split_distance is in world units from the camera.
+   A transition or blackout skips the scene. _view_passes_none builds queues only. */
 void __stdcall render_view_passes(
-	long passes, bool draw_transparent, bool show_lens_flares, bool draw_bloom, long queue_layer_mode, long layer_mode,
-	real split_distance);
+	long passes, bool draw_transparent, bool show_lens_flares, bool draw_bloom,
+	long queue_layer_mode, long layer_mode, real split_distance);
 
 /* Ends the transition and clears both its timing and its drawing state. */
 void __fastcall screen_transition_reset(void);
 
-/* Starts a transition now. Pass zero or the address of a progress fraction from 0 to 1. */
+/* Starts a transition now. Zero selects timed progress. Otherwise the renderer reads a real
+   at progress_address each frame, clamps it to [0, 1] and keeps the transition active even at 1. */
 void __fastcall screen_transition_start(long progress_address);
 
 /* Turns g_camera_tumbling_axes about the camera's forward axis by 0.5 radians and about its up axis by 0.3
@@ -123,8 +125,9 @@ bool __fastcall lens_flare_queue_for_view(
    zero attenuation. Always returns zero. */
 long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const *record);
 
-/* Sets the light's colors, constants, screen bounds and shader for the following passes. Uses the whole
-   viewport if the projected sphere gives no usable overlap or there is no light record. */
+/* Sets the light's colors, constants, screen bounds and shader for the following passes.
+   For a game light, light_frame points at s_light_datum.frame and the renderer also reads the
+   fades that follow it. Uses the whole viewport for light_index NONE or no usable sphere overlap. */
 void __fastcall light_begin_rendering(
 	long light_index, s_light_frame_view *light_frame, s_light_shape_view *light_shape,
 	s_light_projection_definition *light_definition, real unused_scale, bool casts_shadow, real light_strength);
@@ -141,16 +144,17 @@ real __fastcall object_get_biped_transparency(long index);
 /* Returns the opacity of an object and of its shadow, each from 0 to 255. */
 void __fastcall object_get_distance_fades(long object_index, real distance, byte *object_opacity, byte *shadow_opacity);
 
-/* Chooses level 0 (farthest) to 5 (nearest) using the model's distances or defaults. Writes the fraction through
-   the distance band, clamped to [0, 0.9999], before allowing the previous level to persist near a boundary. */
+/* Chooses level 0 (farthest) to 5 (nearest). definition points at the model tag's visibility_range.
+   Missing or invalid distances use defaults. Writes the fraction from the far end of the distance band
+   toward the near end, clamped to [0, 0.9999], before allowing the previous level to persist. */
 long __fastcall object_choose_detail_level(
 	long object_index, real distance, real const *definition, real *fraction);
 
 /* Returns the node of section element_index, or NONE without a render model. */
 long __fastcall render_model_section_get_node(long element_index, long tag_index);
 
-/* Submits widgets and effects to the render group for each listed object, its following siblings and their
-   descendants. */
+/* Submits widgets for each listed object, its following siblings and their descendants.
+   Only group 0, the camera view, also queues attached lens flares, sprite beams and liquids. */
 void __fastcall visible_objects_submit_attachments(short group, s_visible_lists_view const *lists);
 
 /* Draws one depth-sorted group for an object with an extra overlay shader, over a copy of the scene. */
@@ -165,7 +169,8 @@ void __stdcall placement_octree_find_visible(byte const *tree, point3f const *ce
 /* Queues placed models in visible octree cells with loaded geometry and a visible cluster and sphere. */
 void __fastcall placement_submit_visible(void);
 
-/* Unpacks an instance's light and color and applies the settings' tint to them. */
+/* Unpacks an instance's light and color. Tints the color between the two settings colors
+   and fades the light toward gray. */
 void __fastcall placement_get_instance_colors(
 	s_placement_tint_settings const *settings, byte const *instance, color3f *light, color3f *color);
 

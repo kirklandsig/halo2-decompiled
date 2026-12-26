@@ -247,7 +247,8 @@ public:
 	virtual long v4();
 	virtual long v5();
 
-	/* v6 asks v28 whether a peer without observers needs the object. v7 requires a live object.
+	/* v6 asks v28 whether a joining machine must receive the object before synchronization.
+	   v7 requires both an object index and successful creation in the game.
 	   The base v8 allows creation without waiting for other entities. */
 	virtual bool v6(s_simulation_entity *entity);
 	virtual bool v7(s_simulation_entity *entity);
@@ -292,8 +293,8 @@ public:
 	virtual bool v24(s_simulation_entity *entity);
 	virtual bool v25(s_simulation_entity *entity);
 
-	/* Fill creation data, collect the changed fields and decide whether to create without observers.
-	   The base v28 skips dead objects created during play. */
+	/* Fill creation data, collect the changed fields and decide whether a join must wait for the object.
+	   The base v28 lets a join finish without dead objects created during play. */
 	virtual void v26(long object_index, long data_size, s_entity_state *state);
 	virtual long v27(long object_index, long requested_flags, long state_size, long state);
 	virtual bool v28(long object_index);
@@ -363,7 +364,7 @@ bool simulation_object_read_update(long flags_address, long state_address, s_bit
 long simulation_object_get_owned_entity(long object_index);
 
 /* Copies changes selected by flags into the saved state and returns the changed mask. Attached objects
-   skip pose and velocity checks. Joint damage accumulates until the state is reset. */
+   skip only the position and orientation checks. Joint damage accumulates until the state is reset. */
 long simulation_object_collect_changes(long object_index, long flags, long state_pointer,
 	c_object_type_definition const *definition);
 
@@ -395,8 +396,9 @@ bool simulation_object_states_match(long first_address, long second_address,
 bool simulation_object_fill_placement(void *placement, s_entity_info *info, long *flags, long state_address,
 	c_object_type_definition const *definition);
 
-/* Deletes any previous object at this placement before checking the palette. Returns the new object
-   index or NONE if the placement or definition does not match or creation fails. */
+/* Before checking the palette, requests deletion of the old object if it has an entity. The entity
+   survives. Returns the new object index or NONE if the placement or definition fails to match
+   or creation fails. */
 long __stdcall simulation_object_create_from_scenario(s_entity_info *info);
 
 /* Returns the entity in this slot, or null if the identifier is stale. */
@@ -439,8 +441,8 @@ bool __fastcall simulation_unit_get_controlling_player(long unit_index, long fal
    with the player index and uses the same fallback seat as simulation_unit_get_controlling_player. */
 bool __fastcall simulation_unit_is_local_on_client(long unit_or_player_index, long fallback_seat);
 
-/* Host corrections leave a biped alone if it is dead and grounded, playing a death animation
-   or hit in a lethal region (state bit 27). */
+/* Returns true for a biped that is dead and grounded, playing a death animation or hit in a lethal
+   region (state bit 27). This suppresses steering but still allows an immediate position correction. */
 bool __fastcall biped_is_moving_freely(long object_index);
 
 /* Adjusts the positions used to measure ride acceleration for the vehicle and its riders. */
@@ -450,7 +452,8 @@ void __fastcall vehicle_discount_correction(
 /* Rejects a missing tag. Distributed clients also leave creation of replicated types to the host. */
 bool __fastcall simulation_object_can_create_here(s_object_placement_data *placement);
 
-/* Ends the simulation entity of an object and clears the link between them. */
+/* Detaches the object and clears its smoothing flags. Only a locally owned entity outside a chain
+   or at its head queues deletion. At the head, deletion covers the whole chain. */
 void __fastcall simulation_object_release_entity(long object_index);
 
 /* Creates and announces the simulation entity for the globals of the current game engine. */
@@ -471,7 +474,8 @@ void __fastcall simulation_object_update_smoothing(long object_index);
    the slot and activates the unit. */
 bool __fastcall simulation_unit_assign_actor_slot(long unit_index, long actor_slot_index);
 
-/* Gives the unit of a new actor a simulation actor slot and creates its entities, on the host only. */
+/* The distributed host takes the first free actor slot. Even if none is free, it activates the unit
+   and tries to create its entities. */
 void __fastcall simulation_unit_begin_actor(long unit_index);
 
 /* Puts a player in control of a unit, whose actor slot is freed first. False if the player has left the

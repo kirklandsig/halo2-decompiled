@@ -65,7 +65,7 @@ int PORT_WINDOW_CALL port_window_wanted(void);
    costs a few milliseconds); 1 when they were taken now. Cheap. */
 int PORT_WINDOW_CALL port_window_answer(void);
 
-/* Aiming with the mouse itself (HALO2_PORT_WINDOW_MOUSE_AIM=1, README.md),
+/* Aiming with the mouse itself (HALO2_PORT_WINDOW_MOUSE_AIM=1, docs/mouse_aim.md),
    for mouse_look.cpp: whether the player of a gamepad port does so, and what
    the mouse's motion between the game's last two reads of that port turns
    the view by, in radians, right and down positive. A read's turn is given
@@ -73,7 +73,7 @@ int PORT_WINDOW_CALL port_window_answer(void);
 int PORT_WINDOW_CALL port_window_mouse_aims(int port);
 void PORT_WINDOW_CALL port_window_mouse_turn(float *right, float *down);
 
-/* The room for addresses (window_room.c, README.md "When the addresses run
+/* The room for addresses (window_room.c, docs/closing.md "When the addresses run
    out"). The window asks once a second, from port_window_present, whether
    one more piece would fit, tells the player when none does and ends the
    game where nothing is lost. */
@@ -93,7 +93,7 @@ void PORT_WINDOW_CALL port_window_room_refused(void);
    let go. Called on the presenting thread. The device has to map what it
    asks for and look at the address: the software driver finds a piece's
    addresses only then, and with none left says success all the same, the
-   address being all bits set (README.md, "When the addresses run out"). */
+   address being all bits set (docs/closing.md, "When the addresses run out"). */
 enum
 {
 	PORT_WINDOW_ROOM_FITS = 0,
@@ -125,7 +125,7 @@ struct port_window_status
 	unsigned long switches;   /* full-screen switches made (on and off) */
 	unsigned long redraws;    /* frames shown again at once because the window changed size or was uncovered */
 	unsigned long refits;     /* full screen put over its display again: the display's size changed, or the
-	                             window was left off it (the system's backend, README.md "Full screen and the
+	                             window was left off it (the system's backend, docs/desktops.md "Full screen and the
 	                             display's size") */
 	int port;                 /* the gamepad port the keyboard and mouse fill; -1 none */
 	int script_port;          /* the port left to a gamepad script (HALO2_PORT_GAMEPAD_SCRIPT); -1 none */
@@ -166,7 +166,7 @@ struct port_window_status
 	                                   asked */
 	char title[64];           /* the title as the window last set it (empty before the window opens) */
 	int hidden_at_close;      /* 1 once the player's close has hidden the window (state PORT_WINDOW_CLOSED;
-	                             README.md "Closed in a campaign level") */
+	                             docs/closing.md "Closed in a campaign level") */
 	unsigned long answers;    /* the times port_window_answer took the events (within frames) */
 	unsigned long answer_microseconds; /* and the time it took for them (wall clock) */
 	/* the showing's time by its parts (parts of show_microseconds,
@@ -179,7 +179,7 @@ struct port_window_status
 	unsigned long handover_microseconds; /* the hand-over to the display (the surface's update, the renderer's
 	                                        present, the system's device context let go) */
 	/* the events' time by where they were taken and by part
-	   (README.md "Where the events' time goes"), microseconds, indexed
+	   (docs/scripts_and_counts.md "Where the events' time goes"), microseconds, indexed
 	   [PORT_WINDOW_AT_...][PORT_WINDOW_EVENT_...]; the takings, and the
 	   messages taken from the queue by kind [PORT_WINDOW_AT_...]
 	   [PORT_WINDOW_MESSAGE_...] */
@@ -189,13 +189,13 @@ struct port_window_status
 	unsigned long left_to_read; /* frames whose events were left to the game's next read: it reads the window's
 	                               port every frame and the system's queue held nothing (the system's own calls
 	                               only) */
-	/* how long the window went unanswered (README.md "Answered
+	/* how long the window went unanswered (docs/desktops.md "Answered
 	   within a long frame"): the stretches between two takings of the
 	   backend's events (a frame's, a read's, an answer's; a frame left to
 	   the read is not a taking), from the window's first taking on */
 	unsigned long unanswered_longest_microseconds; /* the longest stretch */
 	unsigned long unanswered_half_seconds;         /* the stretches of half a second or more */
-	/* the scripted keyboard and mouse (HALO2_PORT_WINDOW_KEY_SCRIPT, README.md
+	/* the scripted keyboard and mouse (HALO2_PORT_WINDOW_KEY_SCRIPT, docs/scripts_and_counts.md
 	   "A scripted keyboard and mouse") */
 	int key_script_steps;                /* the steps read from the file; 0 with no script; -1 a file not read */
 	unsigned long key_script_made;       /* the steps made so far (a press's release is not a step) */
@@ -209,7 +209,7 @@ struct port_window_status
 	   (Whole numbers, not a double: the game's objects, which read this
 	   too, align a double otherwise than the window's own code does) */
 	unsigned long event_part_nanoseconds[3][6];
-	/* a thread of the window's own (README.md
+	/* a thread of the window's own (docs/desktops.md
 	   "Held by its title bar"; Windows's own window calls only) */
 	int own_thread;                      /* 1 when the window has one: the takings above then take nothing */
 	unsigned long thread_messages[3];    /* the messages it took, by kind [PORT_WINDOW_MESSAGE_...] */

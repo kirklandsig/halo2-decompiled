@@ -1,10 +1,11 @@
 /* port/macos/host/metal_source.c: the shaders' sums and products inlined, in the Metal source MoltenVK makes.
 
-   The backend marks every sum and product to be done as it is written (SPIR-V's NoContraction: port/graphics/README.md,
-   "What the shaders keep to"). MoltenVK writes each of those as a call of a helper, spvFAdd, spvFSub or spvFMul, that it
-   keeps the compiler away from with [[clang::optnone]]. That word also forbids inlining, so a pixel shader makes some
-   hundreds of calls for a sum each. Here the three helpers keep their one fma, which is what rounds, and lose the word:
-   they are inlined, and the compiler is told in each to do the sum as written (strict mode, nothing contracted).
+   The backend marks every sum and product to be done as it is written (SPIR-V's NoContraction, which
+   port/graphics/docs/shaders.md explains). MoltenVK writes each of those as a call of a helper, spvFAdd, spvFSub or
+   spvFMul, that it keeps the compiler away from with [[clang::optnone]]. That word also forbids inlining, so a pixel
+   shader makes some hundreds of calls for a sum each. Here the three helpers keep their one fma, which is what
+   rounds, and lose the word: they are inlined, and the compiler is told in each to do the sum as written (strict
+   mode, nothing contracted).
 
    MoltenVK hands the text to the device's newLibraryWithSource:options:completionHandler:, which is replaced by one that
    changes the text and passes it on. A text without the helpers as they are known here goes through as it is.

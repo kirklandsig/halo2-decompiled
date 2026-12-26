@@ -18,8 +18,8 @@ enum
 	k_vertex_attribute_decal_second_color = 11,  /* black */
 };
 
-/* The registers of the vertex programs where the constants of each subject start. The registers from
-   _vertex_constant_screen_transform on have other uses in other vertex programs. */
+/* First register of each block of vertex constants. Different programs reuse registers.
+   For example, the weather offsets occupy three of the shader pass's eight texture transform rows. */
 enum e_vertex_constant
 {
 	_vertex_constant_view = -96,  /* 12 rows from render_view_set_constants, projection first */
@@ -74,11 +74,11 @@ enum e_vertex_layout
 	_vertex_layout_packed_position = 2,
 	_vertex_layout_position_and_node = 3,
 	_vertex_layout_packed_position_and_node = 4,
-	_vertex_layout_texture_coordinates = 24,  /* two numbers, as for the next one */
-	_vertex_layout_lightmap_coordinates = 30,
+	_vertex_layout_texture_coordinates = 24,  /* two reals for attribute 3 */
+	_vertex_layout_lightmap_coordinates = 30,  /* two reals for attribute 9 */
 	_vertex_layout_packed_lightmap_coordinates = 31,  /* two 16-bit values for -1 to 1 */
 	_vertex_layout_screen_quad = 36,  /* position, texture coordinates, both as two numbers, and color */
-	_vertex_layout_sprite = 39,
+	_vertex_layout_sprite = 39,  /* screen sprite with a 3D position, packed texture coordinates and color */
 	_vertex_layout_textured_shape = 40,  /* position, texture coordinates as two numbers, and color */
 	_vertex_layout_effect_sprite = 43,  /* the quad of a particle or a beam (effect_sprite_draw_quad) */
 	_vertex_layout_decal = 45,  /* position and the packed texture coordinates and luminance */
@@ -88,7 +88,8 @@ enum e_vertex_layout
 	_vertex_layout_packed_light_transfer = 57,  /* a 16-bit block number and four 16-bit weights */
 };
 
-/* A program lists these types in register order. */
+/* A program lists these types in register order. The type identifies an attribute in a vertex
+   layout. Its position in the program's list gives the register. */
 enum e_vertex_input_type
 {
 	_vertex_input_type_texture_coordinates = 3,

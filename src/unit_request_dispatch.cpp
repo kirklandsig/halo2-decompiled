@@ -109,7 +109,7 @@ s_unit_request_definition g_unit_request_melee_flurry =
 s_unit_request_definition g_unit_request_plant_weapon =
 	UNIT_REQUEST_DEFINITION(unit_action_plant_weapon, unit_action_plant_weapon_update, unit_action_plant_weapon_finished, 0);
 
-// Keep the order of e_unit_request_type. Each index also selects a bit in s_unit_actions::active.
+// The values of e_unit_request_type index this table. Each index also selects a bit in s_unit_actions::active.
 // Each hand has its own requests. The 0 and 1 select a magazine for reload and chamber,
 // a barrel for fire and a trigger for charge.
 s_unit_request_definition *g_unit_request_definition_table[k_unit_request_count] =

@@ -14,7 +14,7 @@
    request; its first size chosen by window.c from the free room of the
    first display, which the library's usable-bounds call gives, less an
    allowance for the window's frame), each frame drawn in it one of two
-   ways (HALO2_PORT_WINDOW_RENDERER, README.md "Two ways to draw"): by the
+   ways (HALO2_PORT_WINDOW_RENDERER, docs/picture.md "Two ways to draw"): by the
    library's 2-D renderer, which takes the frame at its own size into a
    texture and has the graphics card scale it to the picture's place and
    clear the bars (auto, the default, takes an accelerated renderer when
@@ -22,7 +22,7 @@
    surface of the window, each pixel by this code (the picture fitted with
    bars, window_draw.c), handed to the window system (surface; also auto's way
    when no accelerated renderer is made). The picture's filter
-   (HALO2_PORT_WINDOW_FILTER, README.md "Sharp or smooth pixels") is the
+   (HALO2_PORT_WINDOW_FILTER, docs/picture.md "Sharp or smooth pixels") is the
    renderer's scaling of the frame's texture, nearest or linear, and for
    the sharp filter a pass of the renderer's into a texture at the whole
    factors' size first; the surface's is window_draw.c's drawing. With
@@ -911,7 +911,7 @@ static int port_library_draw_picture(void *texture, const struct port_window_pic
 	   then writes every pixel again, with no blend, so nothing of the clear would be seen.
 	   A renderer on a graphics card keeps it: there a clear costs next to nothing, and a
 	   card that draws in tiles reads the old picture back in when a frame starts with none
-	   (README.md "The window's own cost") */
+	   (docs/scripts_and_counts.md "The window's own cost") */
 	const int covered = port_library_renderer_software && to.x == 0 && to.y == 0 &&
 		picture->width == picture->area_width && picture->height == picture->area_height;
 	port_library_viewport(port_library_renderer, NULL);
@@ -1272,7 +1272,7 @@ static void port_library_pump(void)
 	port_library_place_back();
 	port_library_anew();
 	/* at most this many a frame, so a flood cannot hold the game; each ask of the
-	   library's queue and each event's handling is timed (README.md "Where the events'
+	   library's queue and each event's handling is timed (docs/scripts_and_counts.md "Where the events'
 	   time goes") */
 	for (taken = 0; taken < 4096; taken++)
 	{

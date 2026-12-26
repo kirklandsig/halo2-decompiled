@@ -1,10 +1,13 @@
-/* An actor can board an occupied vehicle through a seat aimed at a particular rider or at any rider. */
+/* An actor boards through a seat other than the rider's seat, target_seat_index.
+   A boarding seat can target that seat specifically or serve any rider. */
 
 #ifndef VEHICLE_BOARDING_SEATS_H
 #define VEHICLE_BOARDING_SEATS_H
 
-/* Returns the first seat with the highest positive approach score and an entry animation, or NONE.
-   A general boarding seat gets half its score. A vertical approach uses the full distance to the entry point. */
+/* Among available boarding seats with entry animations, returns the first with the highest positive
+   approach score, or NONE. A general boarding seat gets half its score, including bonuses.
+   Distance is horizontal to the nearer of the seat marker and entry point, or the full distance
+   to the entry point when vertical is set. */
 short __fastcall vehicle_choose_boarding_seat(
 	long actor_index, long object_index, short target_seat_index, bool vertical);
 

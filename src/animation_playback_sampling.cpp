@@ -159,7 +159,7 @@ void c_animation_channel_node_position_get(c_animation_channel const *channel, p
 	c_animation_channel_data_get(channel, &data);
 	animated_data = data.data + data.sizes->static_data_size;
 	frame_index = real_truncate(frame);
-	// Keep the channel index in its argument slot until the clip is ready.
+	// The translation channel index is read from its argument slot after clip setup to match the original's code.
 	long translation_channel_index = *(volatile short const *)&position_index;
 	g_sampling_settings.frame_index = frame_index;
 	g_sampling_settings.next_frame_index = frame_index;

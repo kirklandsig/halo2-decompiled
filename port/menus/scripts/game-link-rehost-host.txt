@@ -16,7 +16,7 @@
 # and the quit entry (0x37: this copy leads no more), B. The third copy ends
 # the second game: B on the post-game statistics gives this copy the leave
 # choice (0x98), up and A leave the session; B out to the main menu and its
-# dialog. Needs the player's executable (port/menus/README.md, "A game start").
+# dialog. Needs the player's executable (port/menus/README.md, "Running it").
 # menus: --seconds 1570 --tag menus-c --online-loopback 51500,51600,51700 --game-start --cache menus-game-c
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

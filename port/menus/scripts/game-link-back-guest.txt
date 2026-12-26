@@ -10,7 +10,7 @@
 # screen's first entry (quit): the dialog of a copy that does not lead (0x37),
 # B closes it; the same again, up and A on its first choice: this copy leaves,
 # to the main menu, where B and B open and close the sign-out dialog, twice.
-# Needs the player's executable (port/menus/README.md, "A game start").
+# Needs the player's executable (port/menus/README.md, "Running it").
 # menus: --seconds 1450 --tag menus-g --online-loopback 51900,51800 --game-start --cache menus-game-g
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

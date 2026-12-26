@@ -1,0 +1,63 @@
+# A scripted gamepad
+
+To play back input on Linux or Windows, set `HALO2_PORT_GAMEPAD_SCRIPT` to the path of a text file before starting
+the game. With [a run from `port/link.py`](../../link/docs/running.md) use `--pad-script FILE`. The first pad
+starts plugged in. The runtime does not look for real pads. Look for `port runtime: gamepad script:` in the log
+with the number of lines and steps.
+
+These are examples of individual steps. Put one per line. `#` starts a comment. An absolute time can come due
+before an earlier line in the file.
+
+    # seconds after the game's input start-up
+    8     press start-button 6     # down at 8 s, up 6 s later (0.5 where no time is given)
+    +40   press a-button           # at 48 s, 40 s after the start of the press above
+    100   down left-trigger 0.5    # held from 100 s, half down (1 where none is given)
+    105   up left-trigger
+    120   stick left 0 1           # x and y from -1 to 1, right and up positive
+    130   release                  # every button up, the sticks centred
+    140   unplug
+    145   plug                     # use seconds here, since an unplugged pad gets no reads
+    150   tap dpad-down            # down for exactly one of the game's reads
+    +3r   tap dpad-down            # 3 of the game's reads after the line before
+    600r  press a-button 4r        # after its 600th read, down for exactly 4
+    700   pad 2 tap a-button       # the second port's gamepad, plugged in here
+    screen:0x6 focus 4             # the main menu in front: its focus brought to row 4
+    screen:0x6:4 tap a-button      # and there: a press
+    level mark                     # the next level's start, its tick 0
+    +525t tap a-button             # that level's tick 525
+    # now drop                     # uncomment to cancel this pad's pending steps above
+
+Buttons: `a-button`, `b-button`, `x-button`, `y-button`, `black-button`, `white-button`, `left-trigger`,
+`right-trigger`, `dpad-up`, `dpad-down`, `dpad-left`, `dpad-right`, `start-button`, `back-button`, `left-thumb`,
+`right-thumb`.
+
+| A time | Counts |
+| --- | --- |
+| `N`, `+N` | seconds, from the start or from the line before |
+| `Nr`, `+Nr` | the game's reads of the first pad, about one a frame. The step is made just before the read, so it lands there however slow the frames are |
+| `Nt`, `+Nt` | the game's ticks, 30 a second at its own pace, added up over the levels |
+| `level`, `levelN` | the next level's start after the line before; the Nth level's since the script began |
+| `screen:ID`, `screen:ID:ROW` | after the previous step, the first read with that [screen ID](../../menus/docs/screens.md#the-screens-and-their-ids) in front and ready for input. If given, `ROW` must have the focus. Rows start at 1 |
+| `maybe:ID`, `maybe:ID:ROW` | as above, but skip this step if the screen required by the next `screen:` line appears first |
+| `players:N` | after the previous step, the first read with at least N players in the session |
+| `now`, `now+N` | from the moment the line was read, on any of the three clocks |
+
+- **Steps** at one time reach the game as one state. The log has each as it is made, and each line that cannot be read.
+- **`tap`** is down for exactly one of the game's reads. Taps on one pad wait for each other.
+- **`focus ROW`** taps the direction pad up or down to reach that row. It waits for a row that is missing and
+  moves the focus back if the game moves it. It stops when the screen changes or the pad takes a step other than `mark`.
+- **A screen** counts by the game's own rule: not while it opens or closes, nor behind a dialog or a
+  film. A line that has waited for half a minute says what is in front instead.
+- **`drop`** cancels earlier steps on this pad that have yet to run. A press already down still gets its release.
+- **`mark`** gives the next line a time to count from without changing the pad.
+- **`pad N`** (1 to 4) chooses the port for this line. The first step plugs that pad in unless it is `unplug` or
+  `drop`. Reads, screen waits and player counts depend on the first pad. Use seconds to plug that pad back in.
+- **A level** counts as begun when the game's tick count is set up again or goes back into a
+  level's first 30 ticks. So a level with an opening scene counts twice: at the opening, and where
+  the play begins. A save restored further on is no new level, and the log says so.
+- **A film or a slow frame** can put timed presses on the wrong screen. Wait for a screen, read, tick or level.
+- **To add steps during a run**, set `HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1` before starting. Append each line
+  with its newline. If the first step read in a batch begins with `+TIME`, it counts from when the batch was read.
+  Begin a batch with `now mark` to give the next step that starting time.
+- **Ports.** The script reserves port 1 and the ports named in the initial file. The keyboard takes a free port
+  if there is one. A pad first named in an appended line may have to share its port.

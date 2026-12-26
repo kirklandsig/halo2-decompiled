@@ -18,12 +18,13 @@ void __fastcall player_control_point_view(long player_index, vector3f const *for
    Skips NONE users and, after initialization, unchanged assignments. */
 void __fastcall player_control_set_unit(long player_index, long unit_index);
 
-/* Fills in the unit or seat camera and the unit's eye position. A driver seat can use the vehicle's
-   center of mass instead. Without a unit the camera is NULL and the position is untouched. */
+/* Returns the unit's camera and eye position. In a seat, unit_index becomes the vehicle and the
+   camera comes from the seat. A driver's seat can use the vehicle's center of mass for the position.
+   Without a unit both indices are NONE, the camera is NULL and the position is untouched. */
 void __fastcall player_control_get_camera(long player_index, s_player_control_camera *camera);
 
-/* Returns the field of view of a local player at its zoom level, in radians. A zoomed angle that is not
-   between 1.8 and 178.2 degrees is ignored. Without a unit the result is the camera's default. */
+/* Returns the field of view in radians. Uses the unit's base angle unless the angle divided by
+   magnification lies strictly between 1.8 and 178.2 degrees. Without a unit returns the camera default. */
 real __fastcall player_control_zoomed_view_angle(long player_index);
 
 /* Clears the script flags and the units of all local players, and marks the control state as set up. */
@@ -36,7 +37,8 @@ real __fastcall player_control_sample_response_curve(short count, real const *sa
 /* Returns the higher of the two scores of a local player's aim target. */
 real __fastcall player_control_get_aim_score(long player_index);
 
-/* Returns the aimed player index, or NONE if the player record is missing, reused or has no unit. */
+/* Returns the handle of the player being aimed at, including the slot's identifier.
+   Returns NONE for no target or if the player record is missing, reused or has no unit. */
 long __fastcall player_control_find_aimed_player(long player_index);
 
 /* Returns the requested zoom level, or NONE for no zoom or a NONE user. */
@@ -46,7 +48,8 @@ short __fastcall player_control_current_magnification_index(long player_index);
 void __fastcall player_control_on_object_deleted(long datum_index);
 
 /* Records actions including Start and Back in action_mask before applying script restrictions.
-   Filters the sample in place. Use, confirm and cancel can stay blocked until their input clears. */
+   Filters the sample in place. Confirm and cancel locks last until release. The use lock tests
+   the press bit, which the gamepad has yet to set. Suppressing use leaves its down bit intact. */
 void __fastcall player_control_update_action_flags(
 	s_player_input_sample_view *action, s_player_menu_buttons const *menu_buttons);
 

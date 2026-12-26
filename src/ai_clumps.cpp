@@ -732,7 +732,7 @@ void clump_unlink_actor_reference(s_clump_link_view *node)
 {
 	s_actor_view *actor = actor_get(node->actor_index);
 	long removed;
-	// Keep the actor head and predecessor link as byte offsets. Field access changes the inlined prune.
+	// Byte offsets locate the actor's list head and the preceding node's next link to match the original's code.
 	if (node->previous_for_actor == NONE)
 	{
 		removed = *(long *)((byte *)actor + (long)offsetof(s_actor_view, first_prop_ref_index));
@@ -1008,7 +1008,7 @@ short clump_score_prop_candidate(long object_index, s_clump const *clump, long p
 				}
 				break;
 			case _object_kind_creature:
-				// Keep the byte base here. A creature pointer changes the scoring loop.
+				// Scoring reads creature fields by byte offset to match the original's code.
 				if (*(long *)((byte *)object + (long)offsetof(s_creature_datum, controller_type)) == _creature_ai_controller)
 				{
 					byte *creature_ai = (byte *)object + *(short *)((byte *)object + (long)offsetof(s_creature_datum, ai_offset));
@@ -1269,7 +1269,7 @@ void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index
 	prop->state = g_ai_prop_types_table[type].awareness_sharing_mode == _prop_share_immediately;
 	prop->forced_priority_end_time = NONE;
 	prop->first_node_index = NONE;
-	// Keep separate reads of the object while the prop is being filled.
+	// Prop initialization reads the object's fields separately to match the original's code.
 	s_slot_object_view volatile *object = object_get(object_index);
 	object->ai_flags |= (long)k_object_has_prop_flag;
 

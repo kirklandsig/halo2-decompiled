@@ -37,7 +37,7 @@ struct s_reset_storage
 	/* The light definition pointer and input masks occupy the same block. After shader_inputs_set_context
 	   changes the masks, light_apply_shader_constants reloads the pointer. */
 	s_light_projection_definition *light_definition;
-	/* Light shape 0 has no projected bitmap or cone. */
+	/* An e_light_kind. A spherical light has no projected bitmap or cone. */
 	short light_kind;
 	byte unknown_4858ca[0x4858cc - 0x4858ca];
 	/* The object index is NONE when the light has no marker attachment. */
@@ -51,7 +51,8 @@ struct s_reset_storage
 	/* The shader constants use both colors multiplied by this intensity. */
 	real intensity;
 	real unknown_485960;
-	real light_screen_bounds[k_light_screen_bound_count];  /* x and y limits in pixels, then camera depth limits */
+	/* Left, right, top and bottom in pixels, then the far and near limits in camera z. */
+	real light_screen_bounds[k_light_screen_bound_count];
 	/* Holds the light's origin, texture projection, falloff and colors as nine vertex shader constants */
 	real projection_constants[k_light_projection_reals];
 	/* During light_begin_rendering, light_build_projection_constants saves two projection rows
@@ -70,7 +71,7 @@ struct s_reset_storage
 	byte shadow_border_mode;  /* set by light_shadow_set_constants */
 	/* g_shader_input_context and g_render_model_transform_table lie in this range. */
 	byte unknown184[0x485a60 - 0x485a48];
-	long bitmap_index;
+	long bitmap_index;  /* bitmap within the current lightmap's bitmap tag, or NONE */
 	long secondary_color_mode;
 	long material_switch;
 	real primary_light_scale;
@@ -88,7 +89,8 @@ struct s_reset_storage
 			byte unknown_0[0x30];  /* material, shader pass and scale in s_render_reset_state */
 			dword input_masks[k_changed_input_mask_words];  /* changed scalars, vectors and switches */
 			byte unknown_44[0x1740 - 0x44];  /* inputs, textures, shader program and constants */
-			dword texture_masks[k_stipple_pattern_count][k_stipple_pattern_rows];  /* empty to fully opaque */
+			/* Stipple patterns from empty to fully opaque. Each word holds one row of pixels. */
+			dword texture_masks[k_stipple_pattern_count][k_stipple_pattern_rows];
 		};
 	};
 };

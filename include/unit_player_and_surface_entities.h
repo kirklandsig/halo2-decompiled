@@ -36,7 +36,7 @@ struct s_unit_entity_state
 {
 	long scenario_index; /* Scenario placement, or NONE for a unit created during play without one. */
 	long definition_index;
-	byte map_item_index;
+	byte map_item_index; /* Scenario equipment index, or 0xff for none. */
 	byte unknown09[3];
 	long emblem_settings;
 	s_player_appearance appearance; /* Copied from the controlling player, zeroed without one. */
@@ -77,13 +77,14 @@ public:
 	virtual void v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
 	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
 
-	/* Leave the vehicle out until the receiving machine knows its entity. */
+	/* Omits the vehicle and seat until the receiving machine knows the vehicle entity. */
 	virtual bool v14(long is_creation, long requested_flags, long written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
 	/* Set bits through read_flags. Reject invalid fields, conflicting controllers or a truncated update. */
 	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
 
-	/* Compare aim, battery use and camouflage at network precision and clear them in both states. */
+	/* Compare motion, scale, vitality, aim, battery use and camouflage at network precision.
+	   Clear these fields and the smoothing data in both states even on a mismatch. */
 	virtual bool v16(long first_state, long second_state, long unused);
 
 	/* Start on foot, unarmed, aiming forward, with the grenades from the unit definition. */
@@ -96,7 +97,7 @@ public:
 	virtual void v26(long object_index, long data_size, s_entity_state *state);
 	/* Refresh requested groups from the live unit and return the mask of changes. */
 	virtual long v27(long object_index, long requested_flags, long state_size, long state);
-	/* Skip dead units on machines without observers. */
+	/* Return true for a living unit. A joining machine must receive it before synchronization finishes. */
 	virtual bool v28(long object_index);
 	/* Create the unit without weapons for the updates to fill in. Return its object index or NONE. */
 	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
@@ -142,7 +143,8 @@ public:
 
 	/* Ask the current game engine for the player's initial state. */
 	virtual bool v19(long data_size, short *creation, long state_size, long state);
-	/* Collect changes from the game engine. Return false without an owning player. */
+	/* flags is the address of the requested field mask. The game engine replaces it with the
+	   fields written. Return false without an owning player. */
 	virtual bool v20(s_entity_slot *entity, long flags, long state_size, long state);
 
 	/* Refresh the identifier only in the slot that still refers to this entity index. */
@@ -195,7 +197,7 @@ public:
 
 	/* Start with every surface intact. */
 	virtual bool v19(long data_size, long creation, long state_size, long *state);
-	/* Rebuild the mask only when requested. Leave the update bit set even if nothing changed. */
+	/* Rebuild the mask only when requested. The update bit stays set even if nothing changed. */
 	virtual bool v20(s_entity_slot *entity, dword *flags, long state_size, dword *mask);
 
 	/* Refresh the stored identifier if the entity index still matches. */
@@ -203,7 +205,7 @@ public:
 
 	/* Remember the group number and apply the initial mask if supplied. */
 	virtual bool v22(s_entity_slot *entity, long data_size, short *slot, long flags, long state_size, long state);
-	/* Break the indicated surfaces silently. Clear bits never repair surfaces. */
+	/* Break the indicated surfaces silently if breaking is enabled. Clear bits never repair surfaces. */
 	virtual bool v23(s_entity_slot *entity, long flags, long state_size, long state);
 	/* Reset the entity's group number to NONE. */
 	virtual bool v24(s_entity_slot *entity);

@@ -11,7 +11,7 @@
    player's gamepad stands still there, holds X to take a thing, or turns to
    the juggernaut and fires, and the game's own rules say who has it, what it
    counts and when it goes home. The host's move of another machine's player
-   holds only when it is longer than 3 (README.md, "The host's moves of a
+   holds only when it is longer than 3 (docs/system_link_game.md, "The host's moves of a
    client's player"), so one who stands nearer is passed over.
 
    The lists. DIR/NAME-objective has a line for each change that the copy saw:

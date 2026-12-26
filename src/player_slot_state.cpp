@@ -74,7 +74,7 @@ enum
 // The upper two bits of s_online_presence hold the multiplayer mode.
 #define PRESENCE_MULTIPLAYER_MODE_MASK 0xc0000000
 
-// Keep the controls based at profile.type_flags, where the original compiler starts its reads.
+// The controller settings start at profile.type_flags. The rumble code reads vibration_disabled separately.
 struct s_controller_settings
 {
 	dword invert_look : 1;
@@ -172,7 +172,8 @@ void online_get_logon_users(XONLINE_USER *users);
 
 /* Either output may be NULL. The record starts with the session's current properties or defaults.
    The slot supplies the name, appearance, clan, handicap, betrayal limit flag and user level.
-   The team stays NONE or is clamped to 0 through k_highest_session_team. */
+   The requested team stays NONE or is clamped to 0 through k_highest_session_team.
+   The party host applies its own team limit when assigning teams. */
 // @retail 0x18fd94
 void player_slot_get_session_record(long index, dword *xuid, s_player_properties *record)
 {
@@ -190,7 +191,7 @@ void player_slot_get_session_record(long index, dword *xuid, s_player_properties
 		long voice_flags;
 		long team;
 
-		// Discard any partial result when the session lookup fails.
+		// A successful lookup preserves the matchmaking fields that the slot does not supply.
 		player_configuration_reset(record);
 		if (!has_session_user || !network_session_interface_get_user_properties(controller->session_user_index,
 			&controller_index, (byte *)record, &voice_flags))
@@ -546,7 +547,7 @@ void player_slot_set_presence(long index, long state, long multiplayer_mode, lon
 	{
 		s_online_presence_source source;
 		s_online_presence presence;
-		// Keep the pointer for the comparison and copy the packed word from the local.
+		// Compare the four bytes friends receive. Several minute counts can have the same encoding.
 		s_online_presence *packed_presence = &presence;
 
 		memset(&source, 0, sizeof(source));
@@ -709,7 +710,7 @@ long player_slots_get_furthest_level(void)
 }
 
 // Opens the screen where the player chooses a profile, or a dialog when online play is required and the
-// network is not running. With online set, the chosen profile is signed in online too.
+// network is not running. With online set, choosing a profile starts online sign-in.
 // @retail 0x1905bf
 void player_slot_open_profile_screen(long controller, bool online)
 {
@@ -834,7 +835,7 @@ void player_slot_refresh_clan(long index)
 	}
 }
 
-// This declaration lets the original compiler inline the repeat test in the menu scan.
+// Only the directional pad uses this test. controller_send_direction_event times subsequent repeats.
 inline bool controller_button_is_repeating(byte frames_down, word msec_down);
 
 // Tells whether a button was pressed in this frame or has been held long enough to act again.
@@ -913,8 +914,7 @@ done:
 	*(dword *)g_controller_menu_directions.last_direction[controller] = *(dword *)direction;
 }
 
-// Tells the menus that the player pressed a button. The pad's four directions are not among the cases, since
-// controller_send_direction_event sends those. The original has a switch that gives each button its own number.
+// Button events carry the gamepad button number. controller_send_direction_event handles the four pad directions.
 // @retail 0x190b65
 void controller_send_button_event(long controller, byte button)
 {
@@ -1253,7 +1253,7 @@ void player_slot_apply_gamepad_settings(long index)
 	short horizontal_index;
 
 	input_preferences_set_defaults(&preferences);
-	// Both tables start at sensitivity one. Keep the two index calculations separate.
+	// Both tables start at sensitivity one. Each index is calculated separately to match the original's code.
 	vertical_index = PIN(settings->sensitivity, (long)k_lowest_look_sensitivity, (long)k_highest_look_sensitivity) -
 		(long)k_lowest_look_sensitivity;
 	horizontal_index = PIN(settings->sensitivity, (long)k_lowest_look_sensitivity, (long)k_highest_look_sensitivity) -
@@ -1300,8 +1300,8 @@ long controller_get_window_index(long controller)
 	return k_window_channel_shared_window;
 }
 
-// Gets the campaign level chosen last, from the first signed in slot or the global preferences, or the
-// default one when neither has one.
+// Only the first signed-in slot counts. With no profile file index it supplies the default level.
+// Use the global preference if no slot is signed in or that slot's saved level is NONE.
 // @retail 0x1910d9
 long player_slots_get_campaign_level(void)
 {
@@ -1370,7 +1370,7 @@ done:
 /* Retargets the dialog to the last missing controller required by a signed-in slot or a window.
    Campaign play pauses again even if the loop finds no missing controller. */
 // @retail 0x19119c
-bool __stdcall controller_reconnect_dialog_closed(c_ui_screen *screen, long dialog_id)
+bool __stdcall controller_reconnect_dialog_on_update(c_ui_screen *screen, long dialog_id)
 {
 	long index;
 
@@ -1427,7 +1427,7 @@ void controller_reconnect_dialog_update(void)
 
 				dialog_ok_show(_window_channel_priority_dialog, controller_dialog_id(index),
 					k_window_channel_shared_window, 1 << index, controller_reconnect_dialog_accepted,
-					controller_reconnect_dialog_closed);
+					controller_reconnect_dialog_on_update);
 				map_type = g_scenario ? g_scenario->type : NONE;
 				if (map_type == _map_type_campaign && !(byte)game_time_is_paused())
 				{

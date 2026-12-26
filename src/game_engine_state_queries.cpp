@@ -9,7 +9,7 @@
 #include "game_variant_validation.h"
 #include "game_loop.h"
 
-// Keep the call boundary here. The survivor check has its own inline test.
+// The round check is never inlined to match the original's code. The survivor check has its own inline test.
 __declspec(noinline) bool game_engine_is_round_active();
 
 /* Tells whether a round is being played. It is over as soon as another state is requested, but on a distributed
@@ -38,7 +38,8 @@ bool game_engine_is_team_game()
 	return result;
 }
 
-// Read the same team bit as game_engine_is_team_game. Keep the volatile copy.
+// Read the same team bit as game_engine_is_team_game.
+// The volatile copy forces the compiler to store the team setting on the stack to match the original's code.
 PRIVATE __forceinline byte standings_use_teams()
 {
 	byte result = 0;

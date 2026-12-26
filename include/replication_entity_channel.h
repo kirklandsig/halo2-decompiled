@@ -32,7 +32,7 @@ enum e_replication_entity_state
    entities that are created and deleted together. */
 enum e_replication_entity_message
 {
-	_replication_entity_message_end,               /* no more messages in this packet */
+	_replication_entity_message_end,               /* no more entity messages in this packet */
 	_replication_entity_message_creation,
 	_replication_entity_message_deletion,
 	_replication_entity_message_chain_creation,
@@ -48,8 +48,8 @@ enum e_replication_entity_message
 enum e_replication_read_error
 {
 	_replication_read_ok = 0,
-	_replication_read_failed = 2,                  /* out of memory, or an update of an entity it does not know */
-	_replication_read_bad_data = 3
+	_replication_read_failed = 2,                  /* allocation failure or an update for an unknown handle */
+	_replication_read_bad_data = 3                 /* also covers failure to allocate an update's state */
 };
 
 /* The flags of an entity slot (s_replication_entity_slot::flags). */
@@ -176,7 +176,7 @@ public:
 	virtual void free_entry(long handle) = 0;
 };
 
-/* The shared table keeps the slot until every machine that needs a deletion has acknowledged it. */
+/* The shared table keeps the slot until every view owed a deletion acknowledges it or leaves the game. */
 struct s_replication_entity_slot
 {
 	union
@@ -260,8 +260,9 @@ public:
 	/* Pending counts matter only while sending is enabled. */
 	virtual bool has_pending_work();
 
-	/* Writes up to max_count positive-priority candidates and returns the count, zero if sending is off.
-	   A chain takes its highest member priority, but any nonpositive priority blocks the whole chain. */
+	/* Writes up to max_count entries of s_replication_update_candidate with positive priority.
+	   Returns the count, zero if sending is off. Chain creation and deletion take the highest member
+	   priority unless a nonpositive one blocks the chain. Members receive updates independently. */
 	virtual long list_candidates(long observers, long max_count, void *output);
 
 	/* Room for the end marker, even in an empty packet. */
@@ -286,7 +287,8 @@ public:
 	/* Delivery alone changes nothing until the packet retires. */
 	virtual void packet_delivered(void *packet_key) {}
 
-	/* Acknowledges the packet or queues lost changes again, except fields in later outstanding packets.
+	/* Acknowledges the packet or queues lost changes again. A pending deletion supersedes a lost
+	   creation. Fields in later outstanding packets need no retry.
 	   The last view to confirm a deletion frees the slot. An unknown key does nothing. */
 	virtual void packet_retired(long key, bool is_delivered);
 

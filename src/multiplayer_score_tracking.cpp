@@ -113,7 +113,7 @@ void game_engine_record_death(byte damage_code, long player_index, s_statborg *s
 	long killer_index, bool suicide, bool betrayal)
 {
 	long damage_category = game_results_category_from_damage_type(damage_code);
-	// Keep the statistics pointer and the other player's slot on the stack.
+	// The statistics pointer and the killer's slot stay on the stack to match the original's code.
 	s_statborg *const volatile *statistics_reference = &statistics;
 	long volatile killer_slot = killer_index & 0xffff;
 	long index = player_index & 0xffff;

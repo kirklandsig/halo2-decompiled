@@ -1,5 +1,5 @@
-/* The sound server's calls that pulse.c makes, for test.py
-   (outputs_test_host.h). */
+/* The calls of the sound server's library that pulse.c makes, with a server and
+   a device that outputs_test_host.h's settings describe. */
 #include "outputs_test_host.h"
 
 struct stand_in_spec { int format; uint32_t rate; uint8_t channels; };
@@ -79,12 +79,11 @@ void pa_simple_free(struct stand_in_connection *c)
     finish("free");
 }
 
-/* The server's main client library's calls the speaker question makes: a
-   main loop, a context that connects as the loop turns (ready, or failed
-   for "fail" or a refused server, or never for "never"), and the default
-   sink's description, given on the next turn after it is asked, then the
-   end of the list. The sink is described by the public description's
-   first fields. */
+/* The calls that the question for the speakers makes: a loop that it turns, a
+   connection that comes as the loop turns (or fails for "fail" and a refused
+   server, or never comes for "never"), and the description of the default
+   device, the "sink", on the turn after it was asked for, with the end of the
+   list behind it. The sink's record has the first fields of the library's. */
 enum { context_connecting = 1, context_ready = 4, context_failed = 5 };
 struct stand_in_sink {
     const char *name;

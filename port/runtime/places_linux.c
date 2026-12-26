@@ -3,6 +3,7 @@
    retry count and the first occupant's name through the environment. */
 #ifndef _WIN32
 #define _GNU_SOURCE
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,7 +20,7 @@
 void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, char *words, size_t size)
 {
 	const unsigned long first = (unsigned long)start, end = first + (unsigned long)length;
-	char line[512];
+	char line[PATH_MAX + 128]; /* a mapping's addresses and marks, and its file's whole path */
 	FILE *map = fopen("/proc/self/maps", "r");
 #ifdef PORT_APP
 	snprintf(words, size, "%s", map ? "mapping no longer present" : "owner unavailable");
@@ -48,8 +49,6 @@ void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, cha
 		fclose(map);
 }
 
-extern char **environ;
-
 /* the most starts the program makes by itself; one is the rule */
 #define PORT_AGAIN_MOST 20
 /* the stack's usual room. Linux lays a program's libraries out below the
@@ -60,30 +59,24 @@ extern char **environ;
 /* Starts the program again, with its arguments: the libraries then lie
    elsewhere. First with the host's address randomisation off, where they
    sit above 0xf4000000; should that not be allowed (a container may forbid
-   it) or not help, with it on, as often as it takes. Returns when the
-   program cannot be started again. Before main, and before anything is
-   written to the console. */
+   it) or not help, with it on, as often as it takes. It returns only when
+   the program cannot be started again, and then all is as it was. */
 static void port_start_again(char **argv, int attempts, char *holder)
 {
 	int count;
 	const struct port_host_place *places = port_host_places(&count);
 	int persona = personality(0xffffffff);
-	struct rlimit stack;
+	struct rlimit stack, usual;
 	char left[PORT_PLACE_HOLDER + 16];
 	int i, lower;
-	if (persona != -1 && attempts >= PORT_AGAIN_MOST)
-		/* no start helped. The graphics folder starts the program again
-		   too when its views have no place, unless the randomisation is
-		   off (graphics_memory.c): off, so that the two do not start it
-		   for ever */
-		personality((unsigned long)persona | ADDR_NO_RANDOMIZE);
 	if (!argv || !argv[0] || attempts >= PORT_AGAIN_MOST)
 		return;
 	lower = getrlimit(RLIMIT_STACK, &stack) == 0 && stack.rlim_cur != RLIM_INFINITY && stack.rlim_cur > PORT_STACK_USUAL;
 	if (lower)
 	{
-		stack.rlim_cur = PORT_STACK_USUAL;
-		lower = setrlimit(RLIMIT_STACK, &stack) == 0;
+		usual = stack;
+		usual.rlim_cur = PORT_STACK_USUAL;
+		lower = setrlimit(RLIMIT_STACK, &usual) == 0;
 	}
 	if (persona != -1 && !attempts && !(persona & ADDR_NO_RANDOMIZE))
 		personality((unsigned long)persona | ADDR_NO_RANDOMIZE);
@@ -93,12 +86,17 @@ static void port_start_again(char **argv, int attempts, char *holder)
 		if (!places[i].held)
 			port_host_place_holder(places[i].start, places[i].length, holder, PORT_PLACE_HOLDER);
 	snprintf(left, sizeof(left), "%d %s", attempts + 1, holder);
-	if (setenv(PORT_AGAIN_SETTING, left, 1) != 0)
-		return;
-	fflush(NULL);
-	execve("/proc/self/exe", argv, environ);
+	if (setenv(PORT_AGAIN_SETTING, left, 1) == 0)
+	{
+		fflush(NULL);
+		execve("/proc/self/exe", argv, environ);
+		unsetenv(PORT_AGAIN_SETTING);
+	}
+	/* no new start: the run goes on as it was */
+	if (lower)
+		setrlimit(RLIMIT_STACK, &stack);
 	if (persona != -1)
-		personality((unsigned long)persona); /* the run goes on as it is */
+		personality((unsigned long)persona);
 }
 
 /* A restart via /proc/self/exe gives the process the name "exe". Restore

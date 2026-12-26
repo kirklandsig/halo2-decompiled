@@ -14,7 +14,8 @@ struct s_upload_storage
 	long bytes_written;    /* Includes the eight-byte header once the file is ready. */
 	byte upload_pending;   /* Stays set during retries. */
 	byte unknown_d[0x3];
-	long attempt_count;    /* Failures so far. Selects the next server in rotation. */
+	long attempt_count;    /* Failures since packing or the last change in service connectivity.
+	                          Selects the next server in rotation. */
 	dword expires;         /* GetTickCount deadline in milliseconds, two minutes after packing. */
 };
 CHECK_OFFSET(s_upload_storage, buffer, 0x0);

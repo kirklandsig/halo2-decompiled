@@ -6,7 +6,8 @@
 class c_ui_screen;
 struct s_screen_parameters;
 
-/* Queue the screen in the requested window and return it. The sender supplies the recording buffer. */
+/* Queue the screen in the requested window and return it. After this call the sender supplies the buffer,
+   its capacity in bytes and pointers to receive the recorded byte count and duration in milliseconds. */
 c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *parameters);
 
 #endif

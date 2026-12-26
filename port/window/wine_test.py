@@ -32,7 +32,7 @@ WINE_MODES = ("no-display", "frames", "input", "resize", "wide", "scale-auto", "
               "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer",
               "events", "keys", "changes", "walk", "walk-quarter", "pc", "pc-old", "pc-refused",
               "session-end", "text-window-front", "text-window-owner", "text-window-key", "text-window-late")
-# the window's own thread (README.md, "Held
+# the window's own thread (docs/desktops.md, "Held
 # by its title bar"). The modes above post a message and look at the next
 # frame's or read's answer, so they run twice: once with the events taken there,
 # by the presenting thread (HALO2_PORT_WINDOW_THREAD=0), and, named with OWN,
@@ -569,7 +569,7 @@ class WineModes:
     def beside_another(self, mode, started):
         """during its hold, another program of Wine's on another desktop
         of another size: the moment a program starts in the same
-        prefix is when the display can read as another's (README.md,
+        prefix is when the display can read as another's (docs/desktops.md,
         "Full screen and the display's size")"""
         result, status_file = self.out / (mode + ".out"), self.out / (mode + ".status")
         holds = lambda: result.exists() and "hold begins" in result.read_text(errors="replace")
@@ -593,7 +593,7 @@ class WineModes:
         """The programs of one Wine prefix share the display's size,
         and while another of them starts (anybody's on this machine) it reads
         as none for some 30 to 150 ms, and a window the system places in that
-        moment is cut to nothing (README.md, "Full screen and the display's
+        moment is cut to nothing (docs/desktops.md, "Full screen and the display's
         size"). The test program writes a MOMENT line each time that happens.
         A mode with a check that failed and such a moment in its run is run
         again, at most WINE_TRIES times in all, and a note says what failed;

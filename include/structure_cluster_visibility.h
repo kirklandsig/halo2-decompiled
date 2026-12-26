@@ -5,7 +5,8 @@
 
 #include "base_definitions.h"
 
-/* Test the target column in the source row. Both must be valid cluster indices. */
+/* Test the target column in the source cluster's visibility row. Both indices must be valid.
+   This lookup ignores the current state of doors. */
 bool structure_cluster_can_see_cluster(short row, short column);
 
 /* A missing cluster (NONE) on either side counts as visible. */

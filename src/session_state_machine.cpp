@@ -40,10 +40,10 @@ void session_owner_update(s_session_owner_view *owner)
 		{
 			owner->is_updating_state = true;
 
-			bool busy = owner->states[owner->state]->update();
+			bool update_again = owner->states[owner->state]->update();
 
 			owner->is_updating_state = false;
-			if (!busy && !owner->state_change_pending)
+			if (!update_again && !owner->state_change_pending)
 				break;
 		}
 	}

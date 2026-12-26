@@ -780,7 +780,7 @@ void port_window_on_wheel(int steps)
    fourth gamepad where four were there before the window. With a gamepad script, never in
    the script's: that port is plugged in here for the script, whose own plug-in at the
    game's input start then finds it plugged and keeps it, so the state the window gives
-   after every frame never covers the script's presses (README.md, "A gamepad script beside
+   after every frame never covers the script's presses (docs/scripts_and_counts.md, "A gamepad script beside
    the window"). With HALO2_PORT_WINDOW_PLAYER=first the first gamepad's player has the
    keyboard too, unless a script plays the gamepads. The runtime's call before each read of
    the window's port is one call per port, so the gamepad backends keep their own */

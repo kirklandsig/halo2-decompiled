@@ -4,6 +4,8 @@
 // An opcode packs the class above bit 15, the byte size in bits 8 through 15 and the kind in the low byte.
 #include <xmmintrin.h>
 #include "layout_checks.h"
+#include "havok_solver_rows.h"
+
 struct s_havok_solver_linear_term
 {
 	__m128 linear, angular_a, angular_b;
@@ -66,7 +68,7 @@ void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair c
 	ops[3] = values.a;
 	ops[4] = values.b;
 	ops[1] = (unsigned long)term;
-	ops[0] = 0x11801;
+	ops[0] = k_havok_header_opcode;
 	ops[2] = 0;
 	ops[5] = 0;
 	output->ops = ops + 6;
@@ -78,7 +80,7 @@ void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, lon
 	void const *input, s_havok_contact_operation_cursors *output)
 {
 	unsigned long *ops = output->ops;
-	ops[0] = ((payload_bytes + 8) << 8) | 0x2000e;
+	ops[0] = ((payload_bytes + 8) << 8) | k_havok_callback_opcode;
 	ops[1] = (unsigned long)callback;
 	unsigned char *payload = (unsigned char *)(ops + 2);
 	output->ops = (unsigned long *)(payload + payload_bytes);
@@ -105,7 +107,7 @@ void __cdecl havok_solver_begin_joint(s_havok_joint_solver_pair const *input, s_
 	ops->results = results;
 	ops->body_b = b;
 	ops->result_stride = result_stride;
-	ops->opcode = 0x11801;
+	ops->opcode = k_havok_header_opcode;
 	ops->term = term;
 	output->ops = (unsigned char *)(ops + 1);
 }

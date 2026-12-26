@@ -103,6 +103,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 
 		list->never_fades = info->waypoint_action != k_no_marker_activity;
 		// A missing head marker still gives us the position of the unit's first node.
+		// A missing head marker still gives us the position of the unit's first node.
 		object_find_markers(player->unit_index, _marker_head, &marker, 1, false);
 		list->position = marker.matrix.position;
 

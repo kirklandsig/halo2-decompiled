@@ -506,14 +506,14 @@ byte *s_animation_data::get_animated_position_flags()
 bool s_animation_data::has_animated_position(short node_index)
 {
 	s_animation_data_sizes *layout = sizes;
-	// Keep the word index in the byte offset into the variable-length clip.
+	// The node's word index is folded into the clip's byte offset to match the original's code.
 	long position_word_offset = NODE_FLAGS_SIZE(node_count) + (node_index >> 5) * (long)sizeof(dword) +
 		layout->static_data_size + layout->animated_data_size + layout->static_node_flags_size;
 	return (*(dword *)(data + position_word_offset) & (1 << (node_index & 0x1F))) != 0;
 }
 
 // Reset clears the seven cached poses as an array, from raised aim through look.
-// Keep the byte access to the ride flag and the unsigned delay store in this view.
+// Reset uses byte access for the ride flag and an unsigned byte for the stance delay to match the original's code.
 struct s_unit_overlay_reset
 {
 	byte : 1;

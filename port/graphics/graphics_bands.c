@@ -139,7 +139,9 @@ static void port_pipe_hold(struct port_raster_queued const *q)
    another thread is preparing that draw, hand-over stops until it is ready.
 
    Setup uses the saved draw state. It can run while earlier draws still
-   write the textures and target because it reads none of their pixels.
+   write the textures and target. The only texels it reads are those of a
+   kept level that it compares with memory (port_kept_ahead), and a level
+   that a queued draw may write is left to memory.
 
    HALO2_PORT_RASTER_AHEAD=0 leaves setup to the thread handing draws to
    bands. Otherwise the queue's notes count draws set up ahead. */

@@ -8,17 +8,19 @@ enum string_handle
 {
 	_string_id_none = 0,
 
-	/* Marker directions for effects without an object. Attached particle systems also use up and down. */
+	/* Directions supplied at an impact. Attached particle systems also use up and down. */
 	_marker_effect_normal = 0x60000b8,  /* away from the surface */
 	_marker_effect_direction = 0x700054c,
 	_marker_effect_reverse = 0x8000550,
 	_marker_effect_reflection = 0xa0000bf,
 	_marker_effect_down = 0x70000c0,
 	_marker_effect_up = 0x20000ca,
-	_marker_effect_node_zero_fallback = 0x400054f,
+
+	/* Special marker names in effect_create_locations. */
+	_marker_effect_node_zero_fallback = 0x400054f,  /* Uses node zero if the object has no such marker. */
 	_marker_effect_given_at_start = 0x700054e,  /* Use s_effect_parameters.marker_name. */
 
-	/* Inputs supplied by particle systems and beams. */
+	/* Particle systems supply all three inputs. Beams supply only age, the progress of the effect event. */
 	_shader_input_system_age = 0x3000577,  /* 0 to 1 */
 	_shader_input_system_random_0 = 0xd00069e,
 	_shader_input_system_random_1 = 0xd00069f,
@@ -28,7 +30,7 @@ enum string_handle
 	_string_id_default = 0x7000001,
 	_string_id_any = 0x30000d9,
 
-	/* Stances and movement in unit_animation_mode_from_stance and creature_choose_move_animation. */
+	/* Unit stances, the menu preview, weapon classes and turns in place. */
 	_animation_mode_default = 0x6000086,
 	_animation_mode_after_script = 0x6000085,
 	_animation_mode_crouched = 0x6000087,
@@ -58,8 +60,8 @@ enum string_handle
 	_animation_prepare_jump = 0xa00003e,
 	_animation_rising = 0xd00003f,
 	_animation_airborne = 0x800001e,
-	_animation_landing_0 = 0x900001f,
-	_animation_landing_1 = 0x9000020,
+	_animation_landing_0 = 0x900001f,  /* soft landing */
+	_animation_landing_1 = 0x9000020,  /* hard landing */
 	_animation_landing_attack = 0x90006b2,
 	_animation_mode_flying = 0x6000542,
 	_animation_takeoff = 0x7000543,

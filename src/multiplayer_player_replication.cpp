@@ -121,7 +121,7 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 			written_mask |= k_player_update_teleporter_flag;
 		}
 
-		// Keep the local scoreboard in sync with the connection samples sent to clients.
+		// The local scoreboard uses the same connection samples sent to clients.
 		if (*mask & k_player_update_statistics_flag)
 		{
 			if (simulation_update_player_connection_statistics(player_index,

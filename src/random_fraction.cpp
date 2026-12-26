@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* A random fraction drawn from a seed. random_next_real in real_math_types.h does the same and is expanded in
-   place; some callers call this function instead. It is marked inline to match the original's code in its
-   callers. */
+/* Like random_next_real in real_math_types.h, this scales the upper 16 bits of the new seed to a
+   fraction that can include both 0 and 1. It is marked inline to match the original's code in its callers. */
 
 #include "globals.h"
 

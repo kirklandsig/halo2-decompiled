@@ -4,7 +4,8 @@
 #define PHYSICS_ALLOCATOR_H
 
 /* Both allocation calls take a byte count and a tag identifying the use of the memory.
-   Pass the block size and tag to release. The three intervening slots are unused here. */
+   Pair allocate_block with release, passing the original size and tag. Memory from allocate
+   goes through deallocate in c_havok_abstract_allocator (slot 1). Slots 1 to 3 are unused here. */
 class c_havok_allocator
 {
 public:

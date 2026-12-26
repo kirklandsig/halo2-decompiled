@@ -96,7 +96,7 @@ struct s_weapon_trigger_definition
 	short behavior;  /* _trigger_behavior_* */
 	short barrel_index;
 	short primary_barrel;
-	short replication_mode;  /* which trigger state to send in the control packet */
+	short replication_mode;  /* 1 sends a fire request for local projectiles, 2 sends charging or charged */
 	byte unknown0e[2];
 	real hold_detection_time;
 	real hold_pull_threshold;  /* fraction of a full pull */
@@ -107,7 +107,7 @@ struct s_weapon_trigger_definition
 	short charge_expired_action;
 	byte unknown26[0x28 - 0x26];
 	real charge_output_scale;  /* contribution of a full charge to the model function */
-	real charging_time;  /* positive values delay firing after release */
+	real charging_time;  /* positive values start timed release. The trigger stays there even at zero ticks */
 	byte unknown30[0x34 - 0x30];
 	long effect_tag_index;  /* effect started when charging begins */
 	byte unknown38[0x40 - 0x38];
@@ -189,7 +189,7 @@ struct s_weapon_definition
 		};
 	};
 	byte unknown130[0x138 - 0x130];
-	real draw_delay;  /* seconds before the weapon is ready */
+	real draw_delay;  /* seconds before the model can show battery ready. The draw animation times firing separately */
 	byte unknown13c[0x144 - 0x13c];
 	long draw_effect;
 	byte unknown148[0x150 - 0x148];
@@ -237,12 +237,12 @@ struct s_weapon_definition
 	byte unknown274[0x278 - 0x274];
 	long zoom_out_sound;
 	real camouflage_weakening;
-	real camouflage_limit;
+	real camouflage_limit;  /* maximum camouflage recovery per second after firing, or 0 for the default of 0.25 */
 	long hand_marker_name;
 	long animation_weapon_class;
 	long animation_weapon_type;
 	short objective_type;  /* zero for ordinary weapons, see weapon_get_special_kind */
-	short reload_style;
+	short reload_style;  /* 1 allows staged reloads, 2 blends the ammo display, 3 overheats after barrel 1 fires */
 	short tracking_mode;  /* nonzero counts a fully charged trigger as tracking */
 	byte unknown296[0x2a8 - 0x296];
 	long player_animation_count;

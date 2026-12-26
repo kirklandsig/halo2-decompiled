@@ -41,8 +41,8 @@ enum e_widget_role
 #define k_item_text_brightness 0.7916667f
 
 // A progress bar starts with zero width and uses the definition's height directly as its bottom edge.
-// A bitmap uses the first image's size even if another image is selected. Its bottom is below its top
-// by the image height because y increases upward. The jumps, small structs and volatile match the original.
+// A bitmap starts with the first image's size. update_tree sizes it to the selected frame.
+// Keep the jumps, small structs and volatile pointer.
 // @retail 0x2b01eb
 c_ui_image::c_ui_image(s_bitmap_block *definition) :
 	c_ui_widget(_ui_widget_image, 0),
@@ -56,7 +56,7 @@ c_ui_image::c_ui_image(s_bitmap_block *definition) :
 	frame_index = 0;
 	bitmap = 0;
 	scroll_offset_y = 0.0f;
-	s_bitmap_element *shown = 0;
+	s_bitmap_element *first_bitmap = 0;
 	s_bitmap_tag *volatile group = 0;
 	s_widget_bounds bounds;
 
@@ -69,7 +69,7 @@ c_ui_image::c_ui_image(s_bitmap_block *definition) :
 		group = loaded_group;
 		if (have_group)
 		{
-			shown = &loaded_group->bitmaps[frame_index];
+			first_bitmap = &loaded_group->bitmaps[frame_index];
 		}
 	}
 	memset(&bounds, 0, sizeof(bounds));
@@ -87,12 +87,12 @@ c_ui_image::c_ui_image(s_bitmap_block *definition) :
 		edge.bottom = this->definition->progress_bottom;
 		goto set_bottom;
 	}
-	else if (shown)
+	else if (first_bitmap)
 	{
 		bounds.top = this->definition->y;
 		bounds.left = this->definition->x;
-		bounds.right = this->definition->x + shown->width;
-		edge.bottom = this->definition->y - shown->height;
+		bounds.right = this->definition->x + first_bitmap->width;
+		edge.bottom = this->definition->y - first_bitmap->height;
 		goto set_bottom;
 	}
 	goto bounds_done;
@@ -146,9 +146,9 @@ c_widget_group::c_widget_group(long index, s_widget_grid_block *definition) :
 {
 }
 
-/* Gets the box around the widget's children, without the bitmaps and emblems whose definitions leave them
-   out. The test at the end is kept as the original has it: it clears only the top and left. With no child to
-   measure, the differences wrap round to 1 as shorts, so the inverted starting box is returned. */
+/* Measures children even when invisible, except for bitmaps and emblems excluded by their definitions.
+   A negative width or height as a short clears only top and left. With no child to measure, both
+   differences wrap to 1, leaving the inverted starting box intact. */
 // @retail 0x2bafa4
 void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds)
 {
@@ -160,21 +160,21 @@ void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds)
 	bounds->bottom = 0x7fff;
 	for (child = widget->child; child; child = child->next)
 	{
-		bool hidden;
+		bool excluded_from_bounds;
 
 		if (child->type == _ui_widget_image)
 		{
-			hidden = bitmap_widget_is_outside_bounds((c_ui_image *)child);
+			excluded_from_bounds = bitmap_widget_is_outside_bounds((c_ui_image *)child);
 		}
 		else if (child->type == _ui_widget_emblem)
 		{
-			hidden = emblem_widget_is_outside_bounds((c_emblem_widget *)child);
+			excluded_from_bounds = emblem_widget_is_outside_bounds((c_emblem_widget *)child);
 		}
 		else
 		{
-			hidden = false;
+			excluded_from_bounds = false;
 		}
-		if (!hidden)
+		if (!excluded_from_bounds)
 		{
 			s_widget_bounds child_bounds;
 
@@ -252,7 +252,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 	{
 		s_widget_group_definition *definition = (s_widget_group_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 		long team_index = widget_item_get_team(item);
-		word *text_address = (word *)widget_item_record_text_pointer(item);
+		word *display_text = (word *)widget_item_record_text_pointer(item);
 		s_player_appearance const *appearance = TEST_FIELD_BIT(item->has_appearance) ?
 			(s_player_appearance const *)item->appearance : NULL;
 		long text_id = widget_item_get_text_id(item);
@@ -262,7 +262,8 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 		long color_icon_frame = widget_item_get_color_icon_frame(item);
 		color3f colors[k_appearance_color_count];
 
-		/* the colors: the player's, or white, with the team's first where there is one */
+		/* With an appearance, default colors take precedence over the team color.
+		   Without one, start with white and use the team color first if available. */
 		if (appearance)
 		{
 			player_get_appearance_colors((short)team_index, widget_item_uses_default_colors(item), appearance, colors);
@@ -308,6 +309,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 					case _widget_role_color_icon:
 						if (appearance || (short)team_index != NONE)
 						{
+							// Color icon frames start at 1. A missing frame also selects bitmap 0.
 							long frame = 0;
 							if (color_icon_frame > 1)
 							{
@@ -351,7 +353,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 						break;
 					case _widget_role_item_text:
 						{
-							if (text_id == NONE && !text && !text_address)
+							if (text_id == NONE && !text && !display_text)
 							{
 								widget->is_visible = false;
 								break;
@@ -367,7 +369,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 							}
 							else
 							{
-								widget->widget_get_text_buffer()->set_text((word *)text_address);
+								widget->widget_get_text_buffer()->set_text((word *)display_text);
 							}
 
 							/* Without an explicit text color, only the hue comes from the first color. */
@@ -399,7 +401,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 
 /* Positions the group's children relative to the given point. Bitmaps and emblems also move up by
    their height. Nested groups place themselves. The extra height adjustment for them affects only
-   a local copy of their bounds, as in the original. */
+   a local copy of their bounds. */
 // @retail 0x2bacbc
 void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition *group, s_widget_point *point)
 {

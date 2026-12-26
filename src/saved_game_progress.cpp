@@ -78,7 +78,7 @@ void c_saved_game_request_group::saved_game_batch_add_request(void *request)
 	}
 }
 
-// Releases completed requests and tells whether the batch is empty.
+// Release every completed request, including failed saves. The batch reports only whether all are done.
 // @retail 0x215561
 long c_saved_game_request_group::saved_game_batch_is_done(void)
 {
@@ -103,10 +103,10 @@ long c_saved_game_request_group::saved_game_batch_is_done(void)
 
 // Both deadlines run from the start of the request or batch.
 // @retail 0x215651
-long __stdcall saved_game_progress_can_finish(dword elapsed)
+long __stdcall saved_game_progress_can_finish(dword elapsed_ms)
 {
 	long result;
-	if (elapsed > k_quick_save_limit_ms && elapsed < k_progress_finish_time_ms)
+	if (elapsed_ms > k_quick_save_limit_ms && elapsed_ms < k_progress_finish_time_ms)
 		result = 0;
 	else
 		result = 1;
@@ -168,8 +168,8 @@ void saved_game_show_progress(long controller, s_storage_request *request, long 
 		(long)saved_game_request_on_cleanup, (c_campaign_options_list *)request);
 }
 
-// Only a running game loop can allocate a request. The display delay starts at allocation.
-// A new request starts marked complete so a batch can release it even if no write starts.
+// Only a running game loop can allocate a request. A single save's display delay starts here.
+// Queueing work clears done. Until then it stays set so a batch can release a request that never starts.
 // @retail 0x215454
 s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *slots, byte kind)
 {
@@ -192,7 +192,8 @@ s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_gr
 	return request;
 }
 
-// The batch message changes after one second. The same display delay applies to single saves.
+// The batch clock starts when the group is created. It controls both the message change after
+// one second and the same closing deadlines used for single saves.
 // @retail 0x2155f4
 long __stdcall saved_game_batch_on_poll(c_saved_game_request_group *slots, long *description, real *fraction,
 	long *error)
@@ -201,9 +202,9 @@ long __stdcall saved_game_batch_on_poll(c_saved_game_request_group *slots, long 
 	c_saved_game_request_group *const *slots_reference = &slots;
 	long result = 0;
 	bool done = (*slots_reference)->saved_game_batch_is_done() == 1;
-	dword elapsed = g_window_manager_time_ms - (*slots_reference)->start_time;
-	if (done && (byte)saved_game_progress_can_finish(elapsed))
+	dword elapsed_ms = g_window_manager_time_ms - (*slots_reference)->start_time;
+	if (done && (byte)saved_game_progress_can_finish(elapsed_ms))
 		result = 1;
-	*description = elapsed > k_batch_message_change_ms ? k_batch_later_message : k_batch_first_message;
+	*description = elapsed_ms > k_batch_message_change_ms ? k_batch_later_message : k_batch_first_message;
 	return result;
 }

@@ -12,7 +12,9 @@ void __fastcall visibility_submit_objects(s_bit_vector_pool *query, bool include
 
 /* Returns whether the batch selected first-person models, even if no models are submitted. A fully faded
    object gets k_visible_item_is_faded_out_flag. Light and shadow passes skip camouflaged batches.
-   group_index starts the object in a depth group or is NONE. Overlays can advance *group_counter. */
+   group_index starts the object in a depth group or is NONE. Overlays can advance *group_counter.
+   includes_children requests attached objects. Function and camouflage overlays request them even
+   when it is false. Shield overlays and first-person batches skip the walk through attachments. */
 bool __fastcall visibility_submit_object(
 	s_bit_vector_pool *query, short list_index, bool only_casts_shadow, long *group_counter,
 	long group_index, bool includes_children);

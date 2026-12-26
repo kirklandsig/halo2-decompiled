@@ -31,8 +31,8 @@ struct s_swarm_spawn_slot
 	real minimum_launch_speed;       /* both speeds in world units per second */
 	real maximum_launch_speed;
 	long swarm_handle;               /* NONE once the swarm is deleted */
-	short event_delay_ticks;         /* zero or less marks a free slot */
-	short spawn_interval_ticks;
+	short event_delay_ticks;         /* active duration of the effect event, zero or less for a free slot */
+	short spawn_interval_ticks;      /* random interval of 0.1 to 0.5 seconds converted to ticks */
 };
 CHECK_OFFSET(s_swarm_spawn_slot, transform, 0x8);
 CHECK_OFFSET(s_swarm_spawn_slot, character_index, 0x3c);
@@ -66,10 +66,10 @@ CHECK_OFFSET(s_character_swarm_settings, high_alert_threshold, 0x24);
    precedence over bit 6, which selects swarm_destination. */
 struct s_swarm_script_order
 {
-	short ticks;                     /* time left on the order */
-	byte wait_flags;
+	short ticks;                     /* swarm movement orders finish by distance and leave this timer unused */
+	byte wait_flags;                 /* unused by swarm orders */
 	byte action_flags;
-	short order_result;              /* zero while running */
+	short order_result;              /* 0 running, 1 done, 2 failed */
 	byte unknown06[2];
 	union
 	{
@@ -181,7 +181,8 @@ struct s_swarm_object
 CHECK_OFFSET(s_swarm_object, team, 0x12e);
 CHECK_OFFSET(s_swarm_object, orientation, 0x13c);
 
-/* A prop node remembers the object's position and where the observer saw it. */
+/* The swarm reads the object's position and sight point from the actor's tracking record or the
+   shared observation on the prop. */
 struct s_swarm_prop_state
 {
 	byte observation_time[4];        /* game tick in s_prop_state_view */
@@ -271,7 +272,8 @@ void swarm_iterator_new(s_swarm_iterator *iterator);
 /* Requests deletion of all members, clears the leader and spawn slot links and releases the swarm. */
 void __stdcall swarm_delete(long swarm_handle);
 
-/* Returns false if the creature is missing. Unlinks it and requests deletion if remove_from_world is set.
+/* Returns false if the creature is absent from the chain. Otherwise unlinks it and clears its control flag.
+   If remove_from_world is set, also requests deletion of the object.
    With delete_when_empty, removing the last member also releases the leader and the swarm. */
 bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool remove_from_world,
 	bool delete_when_empty);
@@ -285,7 +287,7 @@ void swarm_leader_detach(long actor_index);
 /* Sets the team on every creature in the chain. */
 void swarm_set_team(long swarm_handle, short team);
 
-/* Clears matching targets and claims on dead bodies throughout the swarm. */
+/* Clears matching target and body references on the creatures. Leaves the prop's is_body_claimed flag alone. */
 void swarm_forget_prop(long swarm_handle, long prop_ref_index);
 
 /* Sets index20 to NONE on every creature when the actor gives up its BSP references. */

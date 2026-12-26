@@ -2,40 +2,27 @@
    the voice engine, each either the host's own sound or a sound file.
    Host code, written against C's library and POSIX's threads, which a
    Windows build gets from the runtime's host layer (port/runtime/windows).
-   The host's own sound is a device of voice_sound.h's: voice_sound_posix.c
-   has the sound server of a POSIX desktop, voice_sound_windows.c the wave
-   devices of Windows.
-   The two threads it starts call the runtime's port_host_fault_stack
-   (port/runtime/host_faults.h) first of all, as every host thread the
-   port starts itself does: on Linux that gives the thread an alternate
-   signal stack, so a stack overflow on it is reported instead of ending
-   the run with nothing written; on Windows the host layer's thread start
-   keeps the room already, and the call does nothing. A
-   program that links this file therefore links the runtime's file with
-   that call too (on Linux its fix-up of aligned SSE moves, on Windows
-   its host layer).
 
-   - The microphone gives 20 ms blocks at 8,000 samples a second. A block
-     is sent only while somebody speaks: while its level is well above the
-     quiet of the room (which is followed all the time), and a little after,
-     so words keep their ends. The two blocks before a word begins are sent
-     with it, so it keeps its start too. voice_codec.c packs a block into
-     the nine bytes of a frame.
-   - The earpiece plays every talker at once, each with a decoder and a
-     queue of its own. The game sends voice about 12 times a second, so a
-     talker's frames come several at a time: a talk begins to play when
-     enough has come to last until the next ones (port_voice_lead_least to
-     _most blocks, more after each time it ran dry in the middle of a word,
-     less after talks that did not). When more waits than that, quiet blocks
-     are left out until it has caught up. A frame that was lost is played as
-     the last one going on and fading.
-   - The host's own sound ("host" in the two settings) is a device that is
-     read or written in blocks, and both wait, so each has a thread.
-   - A file: 16-bit samples, one channel, 8,000 a second. The microphone's
-     is spoken from its start each time the port's talk goes on, at the
-     pace of the clock; the earpiece's is written at the same pace, with
-     silence where nobody talks, and its header is right at every second,
-     so it can be read however the program ends. */
+   - The microphone gives blocks of 20 ms at 8,000 samples a second. A block is
+     sent only while somebody speaks: while it is well above the quiet of the
+     room, which is followed all the time, and a little after, so that words keep
+     their ends. The two blocks before a word go with it, so that it keeps its
+     start too. voice_codec.c packs a block into the nine bytes of a frame.
+   - The earpiece plays every talker at once, each with a decoder and a queue of
+     its own. The game sends voice about 12 times a second, so a talker's frames
+     come several at a time: a talk begins to play when enough has come to last
+     until the next ones. That is port_voice_lead_least to _most blocks, more
+     after each time it ran dry in the middle of a word, less after talks that
+     did not. When more waits, quiet blocks are left out until it has caught up.
+     For a frame that was lost the last one goes on and fades.
+   - The host's own sound ("host" in the two settings) is a device of
+     voice_sound.h's that is read or written in blocks. Both wait, so each has a
+     thread.
+   - A file has 16-bit samples, one channel, 8,000 a second. The microphone's is
+     spoken from its start each time the port's talk goes on, at the pace of the
+     clock. The earpiece's is written at the same pace, with silence where nobody
+     talks. Its header is right at every second, so it can be read however the
+     program ends. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -71,7 +58,8 @@ enum port_voice_sound_kind
 	port_voice_sound_device
 };
 
-/* everything below, except where a thread's own part is named */
+/* The game's thread and the two devices' threads share the microphone's blocks
+   and the earpiece's talkers. Whoever touches them holds this lock */
 static pthread_mutex_t port_voice_sound_lock = PTHREAD_MUTEX_INITIALIZER;
 
 /* ---- the microphone's blocks ---- */
@@ -79,10 +67,10 @@ static pthread_mutex_t port_voice_sound_lock = PTHREAD_MUTEX_INITIALIZER;
 #define MICROPHONE_ROOM 12
 static const int port_voice_before_word = 2;          /* blocks kept while nobody speaks */
 static const int port_voice_after_word = 15;          /* blocks sent after the last loud one */
-static const float port_voice_above_quiet = 9.0f;     /* decibels */
-static const float port_voice_loud_least = 33.0f;     /* decibels over one step of a sample */
-
-static const float port_voice_quiet_at_first = 30.0f; /* decibels: port_voice_quiet_room's */
+/* levels, in decibels over one step of a sample */
+static const float port_voice_above_quiet = 9.0f;     /* speech is so much louder than the room, */
+static const float port_voice_loud_least = 33.0f;     /* and never less than this */
+static const float port_voice_quiet_at_first = 30.0f; /* the room, until it is known: port_voice_quiet_room's */
 
 static struct
 {
@@ -114,6 +102,7 @@ static void microphone_drop(void)
 	port_voice_microphone.count--;
 }
 
+/* one more block from the microphone: is it speech, and what is kept */
 static void microphone_block(const short *samples)
 {
 	float middle = 0.0f, energy = 0.0f, level;
@@ -143,10 +132,11 @@ static void microphone_block(const short *samples)
 
 /* ---- the earpiece's talkers ---- */
 
-#define EAR_ROOM 40
-static const int port_voice_lead_least = 6;
+/* all of these in blocks */
+#define EAR_ROOM 40                                   /* a talker's queue */
+static const int port_voice_lead_least = 6;           /* what waits before a talk begins to play */
 static const int port_voice_lead_most = 20;
-static const int port_voice_talk_over = 25;           /* blocks of silence after which a talk is over */
+static const int port_voice_talk_over = 25;           /* so much silence and a talk is over */
 
 struct port_voice_ear
 {
@@ -164,6 +154,7 @@ struct port_voice_ear
 
 static struct port_voice_ear port_voice_sound_ears[EARS];
 
+/* how loud the block just played is, beside the talk's loudest of late */
 static void ear_level(struct port_voice_ear *ear, const short *block)
 {
 	int i, level = 0;
@@ -176,6 +167,7 @@ static void ear_level(struct port_voice_ear *ear, const short *block)
 	ear->loud = level > 60 && level * 4 > ear->peak;
 }
 
+/* one more frame for a talker's queue; NULL: a lost one */
 static void ear_block(struct port_voice_ear *ear, const unsigned char *frame)
 {
 	if (ear->count == EAR_ROOM)
@@ -414,9 +406,11 @@ struct port_voice_device_loop
 
 static struct port_voice_device_loop port_voice_recording, port_voice_playing;
 
-/* the two threads: each waits in the device, and takes the lock only for
-   a block in memory. First of all each asks the runtime for its alternate
-   signal stack (host_faults.h), so a stack overflow on it is reported */
+/* The two threads. Each waits in the device, and takes the lock only for a block
+   in memory. First of all it asks the runtime for a stack for a fault's report
+   (port/runtime/host_faults.h), as every thread that host code starts does. So a
+   program that links this file links the runtime's file with that call too:
+   sse_fixup.c on Linux, the host layer on Windows. */
 static void *device_record_thread(void *unused)
 {
 	short samples[BLOCK];
@@ -460,7 +454,8 @@ static void *device_play_thread(void *unused)
 	return NULL;
 }
 
-/* called with the lock held; the thread waits for it at its first block */
+/* 1 with the device's thread running. Called with the lock held: the thread waits
+   for it at its first block */
 static int device_start(struct port_voice_device_loop *loop, int record, const char *what, void *(*thread)(void *))
 {
 	loop->device = port_voice_device_open(record, what);
@@ -503,7 +498,7 @@ void port_voice_device_tell(int record, enum port_voice_device_news news, int *t
 
 /* ---- the settings ---- */
 
-static char *port_voice_names[2];                     /* as they were read last */
+static char *port_voice_names[2];                     /* the microphone's and the earpiece's, as read last */
 static enum port_voice_sound_kind port_voice_in_kind;
 static int port_voice_sound_on;
 
@@ -512,7 +507,8 @@ static int same_name(const char *a, const char *b)
 	return a == b || (a && b && !strcmp(a, b));
 }
 
-/* what the end of the program leaves: a whole file */
+/* at the end of the program the earpiece's file is made whole. The app unloads the
+   game's code after that, so there the threads end first */
 static void port_voice_sound_end(void)
 {
 #ifdef PORT_APP
@@ -533,7 +529,7 @@ static char *copy_name(const char *name)
 	return name ? strdup(name) : NULL;
 }
 
-/* the microphone, and the earpiece, that the setting names, called with the lock
+/* the microphone and the earpiece that the settings name. Called with the lock
    held; each says why it is silent when there is none */
 static void microphone_open(const char *name)
 {

@@ -26,6 +26,7 @@ void particle_location_update_emitters(s_particle_location_datum *location, bool
 
 	// Test the near and far fade ranges at each viewer's zoom level.
 	// During a cutscene or in the sky, each viewer contributes full visibility.
+	// During a cutscene or in the sky, each viewer contributes full visibility.
 	if (!for_first_person)
 	{
 		location->distance_fade = 0.f;

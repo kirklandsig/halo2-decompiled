@@ -1,5 +1,5 @@
-/* The driver places voices in the world and adjusts their levels as walls or water muffle them.
-   Scripts can fade whole classes of sounds or keep them at full level during a cutscene. */
+/* The driver places voices around the listener and muffles them behind walls and doors.
+   Scripts can fade whole classes of sounds or prevent a cutscene from lowering their volume. */
 
 #ifndef SOUND_DRIVER_VOICES_AND_FADES_H
 #define SOUND_DRIVER_VOICES_AND_FADES_H
@@ -36,11 +36,14 @@ void __fastcall sound_classes_set_ducking(char const *name, bool enable_ducking)
    Disable device rolloff and Doppler. Return false if the device cannot create the buffer. */
 bool __fastcall sound_driver_voice_create_buffer(long voice_index);
 
-/* Clamp volumes to [0, 1] for the next sound_driver_end_frame. Mark each voice for a full update. */
+/* Clamp all four linear gains to [0, 1]. Only the first three affect the mix.
+   Copy the filter cutoff in hertz and gain in decibels. Update the sends at frame end
+   and mark each voice for a full update. */
 void __fastcall sound_driver_set_volumes(s_sound_driver_volumes const *volumes);
 
-/* Send position changes of at least 0.05 world units on any axis. Update obstruction and occlusion
-   separately, bypassing their rate limits when the listener enters or leaves water. */
+/* Send position changes of at least 0.05 world units on any axis. A change of at least 0.001 in
+   either obstruction or occlusion updates both, each at its own rate. A reverb gain change alone does nothing.
+   A forced update or a change in the listener's submerged flag bypasses both rate limits. */
 void __fastcall sound_driver_voice_update(long voice_index, s_sound_driver_voice_parameters const *parameters);
 
 #endif

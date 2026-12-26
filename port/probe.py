@@ -55,7 +55,7 @@ GCC_FLAGS = ["-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only", "-fms-e
 # takes the old float unit. (On Linux it needs -mstackrealign besides, wherever the game calls it.)
 HOST_FP_FLAGS = ["-msse2", "-mfpmath=sse"]
 
-# clang for every target. port/README.md, "The compiler", has more on each.
+# clang for every target. port/compat/docs/compiler.md, "The compiler", has more on each.
 CLANG_COMMON = [
     "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
     "-fms-extensions", "-fms-compatibility", "-fasm-blocks",   # Microsoft's keywords, rules and __asm blocks

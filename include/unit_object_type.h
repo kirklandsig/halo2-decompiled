@@ -159,8 +159,8 @@ extern s_unit_type_definition_view g_object_type_unit;
    driver and gunner. */
 void __stdcall unit_on_creation_finished(long unit_index);
 
-/* Updates the unit for one tick. Only controls, weapons, aim and look, seat power and damage timers
-   contribute to the return value. */
+/* Update the unit for one tick. Return true if controls, weapons, aim and look, seat power or
+   damage timers need to keep the object awake. */
 bool __stdcall unit_on_update(long unit_index);
 
 /* Apply the button mask for the next ticks of control input. Forced primary fire pulses every quarter second. */
@@ -241,7 +241,8 @@ short __fastcall unit_find_unstowable_weapon_slot(long unit_index);
    Direction zero tries it first. Start at type 0 for NONE. Return NONE if all counts are empty. */
 short __fastcall unit_find_next_grenade_type(long unit_index, short grenade_type, short direction);
 
-/* Restart acceleration measurements at the current position with zero previous velocity. */
+/* Zero the previous velocity. Record the unit's position on foot or its parent's position when
+   seated. A missing seat marker leaves the previous position unchanged. */
 void __fastcall unit_reset_ride_acceleration(long unit_index);
 
 /* Return the seat occupied by this rider, or null if it has no seat on a parent unit. */
@@ -287,8 +288,9 @@ void __stdcall unit_attach_weapon_to_hand(long weapon_index, long unit_index, lo
 /* Put away both hands immediately and delete every weapon in the inventory. */
 void __stdcall unit_strip_weapons(long unit_index);
 
-/* End player-activated camouflage. Otherwise subtract amount, keeping active strength at least 0.05.
-   Cap recovery at limit per second, using 0.25 for a zero limit. */
+/* End player-activated camouflage or do nothing if it is already recovering. In the ready state,
+   subtract amount, keeping active strength at least 0.05. Cap the fade rate at limit per second,
+   using 0.25 for a zero limit. */
 void __fastcall unit_camouflage_weaken(long unit_index, real amount, real limit);
 
 /* Tells whether the unit holds one weapon or two, and whether its seat keeps it from using them. */
@@ -342,7 +344,7 @@ void __fastcall unit_apply_starting_profile(
    Neither weapon may have a magazine waiting to chamber or chambering a round. */
 bool __fastcall unit_can_zoom(long unit_index);
 
-/* Applies the scenario's placement to the unit. A unit placed dead loses its weapons, equipment and
+/* Pass the unit member of s_scenario_unit_placement. A unit placed dead loses its weapons, equipment and
    grenades. If it plays the ground death animation, playback jumps to 0.1 seconds before the end. */
 void __stdcall unit_apply_placement(long unit_index, void const *placement);
 
@@ -411,8 +413,10 @@ bool __stdcall unit_get_function_value(long unit_index, long name, real *functio
    Refresh attached units and notify the AI when the driver changes. */
 void __stdcall vehicle_update_driver_and_gunner(long vehicle_index);
 
-/* Try up to three placements near position or the current location. Double radius on failure
-   and search below only if allowed. A player can ignore a root object named by ignore_index.
+/* Search around position or the current location at up to three radii, doubling radius on failure.
+   A positive minimum_radius skips vertical and zero directions. Search below only if allowed.
+   For a player, if ignore_index names a root object, require a clear path from its center of mass,
+   ignoring that object's body along the path.
    On success, move the object and optionally write result. With physics off, move directly to
    a supplied position and copy it to result if present, but return false. */
 bool __stdcall object_move_to_clear_spot(
@@ -453,8 +457,9 @@ bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode);
 bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index, bool *options);
 
 /* Turn current toward desired for one tick. Limits are minimum and maximum yaw, then pitch, in
-   radians in the optional frame. A full yaw range wraps. Keep velocity between calls as the local
-   axis times radians per second. Acceleration is in radians per second squared. */
+   radians in the optional frame. A full yaw range wraps. The next call uses velocity to predict
+   the turn already in progress. velocity is the local axis times radians per second.
+   Acceleration is in radians per second squared. */
 void __fastcall unit_turn_direction_within_limits(
 	transform4x3f const *frame, vector3f *current, vector3f const *desired, real tick_seconds, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration);

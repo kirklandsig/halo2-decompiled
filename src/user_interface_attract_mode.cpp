@@ -30,8 +30,8 @@ enum e_disc_movie
 extern dword g_window_manager_time_ms;
 #endif
 
-/* Whether the main menu's music may play. It stops a while before the attract movie starts, so that the movie
-   follows a silence. The delay is how long the menu waits for the movie, in milliseconds. */
+/* The idle timer requests silence before the attract movie is due. The music player decides
+   when to stop the loop. The delay is the total idle time before the movie, in milliseconds. */
 bool g_attract_mode_music_allowed = true;
 dword g_attract_mode_delay = 75000;
 
@@ -52,9 +52,9 @@ bool attract_movie_due(void)
 			g_attract_mode_idle_start_time : g_window_manager.last_input_time);
 		bool idle_screen = window_manager_focused_screen_id() == _screen_title ||
 			window_manager_focused_screen_id() == _screen_top_menu;
-		dword delay = main_menu_music_silence_time();
+		dword silence_ms = main_menu_music_silence_time();
 
-		g_attract_mode_music_allowed = !(idle_time >= g_attract_mode_delay - delay && idle_screen);
+		g_attract_mode_music_allowed = !(idle_time >= g_attract_mode_delay - silence_ms && idle_screen);
 		if (idle_time >= g_attract_mode_delay && idle_screen)
 		{
 			result = true;
@@ -90,8 +90,8 @@ bool attract_mode_movie_path_by_type(long type, char *path)
 	}
 }
 
-/* Plays the attract movie. The random type has a range of only one value, so it is always 0. If the movie
-   does not open, the idle time starts again. */
+/* The random draw advances the seed even though it always selects _disc_movie_attract.
+   If the movie does not open, the idle time starts again. */
 // @retail 0x223a21
 void attract_mode_play_movie(void)
 {

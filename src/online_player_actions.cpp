@@ -890,7 +890,7 @@ void __stdcall clan_member_change_rank(long controller_index, long rank)
 
 		if (has_member_record)
 		{
-			// Keep the roster entry. Only a pending invite can substitute for a missing one.
+			// The roster entry takes precedence. Only a pending invite can substitute for a missing one.
 		}
 		else if (invitation_pending)
 		{

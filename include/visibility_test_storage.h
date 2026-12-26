@@ -1,4 +1,5 @@
-/* The renderer reads each player's flare and water tests once per frame, two frames after drawing them. */
+/* The renderer checks each player's flare and water tests at most once per frame,
+   two frames after drawing them. */
 
 #ifndef VISIBILITY_TEST_STORAGE_H
 #define VISIBILITY_TEST_STORAGE_H

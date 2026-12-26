@@ -203,7 +203,7 @@ bool replication_entity_replace_older(c_replication_entity_channel *self, long h
 	return result;
 }
 
-// Keep the heap size query before release even though the caller discards the size.
+// The heap is queried for the block's size before release to match the original's code. The caller discards the size.
 static inline void free_block(void *block)
 {
 	long allocation_size;
@@ -636,7 +636,7 @@ static inline void sent_update_unlink(s_replication_sent_packet *first, s_replic
 // @retail 0x992d0
 void c_replication_entity_channel::packet_retired(long key, bool is_delivered)
 {
-	// Keep the head address for relinking earlier updates while the other link advances.
+	// Only link advances. sent_update_unlink scans from the head to relink updates in earlier packets.
 	s_replication_sent_packet **head_link = &sent_packets;
 	s_replication_sent_packet **link = &sent_packets;
 	s_replication_sent_packet *packet = *link;

@@ -1,26 +1,13 @@
-/* port: the host side of the system link test (system_link_test.cpp): a
-   pause, a steady clock, whole-file writes and reads, which the two
-   copies of the game use to hand each other the host's session summary
-   and to say they are done, a look at the environment for the tests'
-   switches and numbers, an end without exit-time destructors, and a
-   fault report (the game test's: where a copy stops), behind the runtime's
-   fix-up of aligned SSE moves (port/runtime/host_faults.h). Host code, built
-   for the host's own 32-bit ABI with the online folder's RUNTIME_CC
-   (build_test.py); every function is a plain C call with the cdecl convention
-   written out, since the test is built as a game file is, with the fastcall
-   default.
+/* port: the host side of the whole-game tests (system_link_test_host.h says
+   what each call is for): the clocks, the files that the copies of the game
+   hand each other, numbers from the environment, the program's end and the
+   report of a fault. Plain C, built with this folder's RUNTIME_CC
+   (build_test.py).
 
-   On Windows (_WIN32: the tests' --windows mode, which links the test with
-   the port's Windows image) the file is built as the Windows image builds
-   a port C file, over the runtime's stand-in headers (port/runtime/windows,
-   whose C and POSIX names come from the runtime's host layer), so the
-   pause, the clock, the files and the environment are the same code. The
-   rest has a Windows part of its own (below): the end and the fault report
-   (an unhandled exception filter in place of the signal handlers). Like the
-   rest of the host side (README.md, "On Windows: the host side"), it imports no
-   system call the game's objects also define.
-
-   Built only when PORT_ONLINE_NATIVE is defined, as the test is. */
+   A Windows program takes the C library's names from the runtime's host layer
+   (port/runtime/windows), so only the end and the report have a part for
+   Windows here. Like every host file it imports no call of the system's that
+   the game's objects define too (docs/how_it_works.md, "On Windows: the host side"). */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -58,14 +45,11 @@ unsigned int PORT_LINK_TEST_CALL port_link_test_milliseconds(void)
 	return (unsigned int)now.tv_sec * 1000u + (unsigned int)(now.tv_nsec / 1000000);
 }
 
-/* the machine's own clock in milliseconds: the wall clock, cut to 32 bits,
-   for times that copies on one machine compare (the game test's late
-   client). Every copy reads the same one, POSIX and Windows programs
-   alike; the steady clock above is not shared so: under Wine a Windows
-   program's steady clock is the host's raw monotonic clock, which drifts
-   from the POSIX programs' (by 67 s on a machine up 64 days).
-   A step of the wall clock during a run would move such times; the steady
-   clock stays the one for waits. */
+/* The wall clock in milliseconds, cut to 32 bits, for times that copies on one
+   machine compare. The steady clock above does not serve for that: under Wine
+   a Windows program's is the raw monotonic one, which drifts from the POSIX
+   programs' (by 67 s on a machine up 64 days). It is the one for waits, since
+   somebody may set the wall clock during a run. */
 unsigned int PORT_LINK_TEST_CALL port_link_test_shared_milliseconds(void)
 {
 	struct timespec now;
@@ -73,11 +57,9 @@ unsigned int PORT_LINK_TEST_CALL port_link_test_shared_milliseconds(void)
 	return (unsigned int)((unsigned long long)now.tv_sec * 1000u + (unsigned long long)(now.tv_nsec / 1000000));
 }
 
-/* the file from put in the place of to, replacing it; 1 when done. On
-   Windows a file another copy has open for reading at that moment cannot
-   be replaced (the C library opens files without the sharing that would
-   allow it), so the rename is tried again for up to 2 s: a reader keeps a
-   file open only for one read. */
+/* the file from put in the place of to, replacing it; 1 when done. On Windows
+   another program, such as a virus scanner, may hold a file for a moment, and
+   the rename fails meanwhile: it is tried again for up to 2 s */
 static int rename_whole(const char *from, const char *to)
 {
 #ifdef _WIN32
@@ -94,8 +76,8 @@ static int rename_whole(const char *from, const char *to)
 #endif
 }
 
-/* writes size bytes to path whole: to a file beside it first, then
-   renamed, so a reader never sees part of it; 0, or -1 */
+/* the bytes go to a file beside it first, which is then renamed, so that a
+   reader never sees part of them */
 int PORT_LINK_TEST_CALL port_link_test_write(const char *path, const void *data, int size)
 {
 	char temporary[4096];
@@ -128,8 +110,6 @@ int PORT_LINK_TEST_CALL port_link_test_write(const char *path, const void *data,
 	return 0;
 }
 
-/* reads up to size bytes of path: the count read, or -1 when there is no
-   such file */
 int PORT_LINK_TEST_CALL port_link_test_read(const char *path, void *data, int size)
 {
 	char *bytes = (char *)data;
@@ -150,9 +130,6 @@ int PORT_LINK_TEST_CALL port_link_test_read(const char *path, void *data, int si
 	return total;
 }
 
-/* a whole number from the environment, or fallback when the name is not
-   set, is empty or does not start with a number (the game test's seconds
-   in the map) */
 int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *name, int fallback)
 {
 	const char *text = getenv(name);
@@ -164,8 +141,8 @@ int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *name, int fall
 	return end == text ? fallback : (int)value;
 }
 
-/* the last line on the runtime's fix-up of aligned SSE moves, when it made
-   any: it reports each place itself, as it makes the first move there */
+/* the count of the aligned SSE moves that the runtime made unaligned, when
+   there were any. The runtime names each place itself, at the first move there */
 static void sse_fixup_summary(void)
 {
 	unsigned long places = 0, moves = port_sse_fixup_moves(&places);
@@ -176,21 +153,17 @@ static void sse_fixup_summary(void)
 #ifdef _WIN32
 
 /* ---- on Windows: the end and the fault report ----
-
-   The system's calls here are ones the port's start-up calls too
-   (port/runtime/windows/start.c), none a name the game's objects define;
-   the C library's two are in both C library DLLs. */
+   The port's start-up makes the same calls (port/runtime/windows/start.c). */
 
 __declspec(dllimport) __declspec(noreturn) void __stdcall ExitProcess(unsigned int status);
 __declspec(dllimport) void *__stdcall SetUnhandledExceptionFilter(long (__stdcall *filter)(void *information));
 int __cdecl _flushall(void);
 
-/* the image's own first byte, its PE header behind it (the linker's) */
+/* the image's first byte, where its header begins (the linker's name) */
 extern char __ImageBase[];
 
-/* ends the process with the status once the output is out, without the
-   exit-time functions (the game's static destructors never run on the
-   console) */
+/* without the exit-time functions: the game's static destructors, which are
+   among them, never run on the console */
 void PORT_LINK_TEST_CALL port_link_test_exit(int status)
 {
 	sse_fixup_summary();
@@ -198,11 +171,11 @@ void PORT_LINK_TEST_CALL port_link_test_exit(int status)
 	ExitProcess((unsigned int)status);
 }
 
-/* the time limit ends the program through exit, on a thread of its own
-   (port/runtime/windows/start.c). The start-up object the test takes the
-   place of (port/link/start.cpp) leaves there before the game's static
-   destructors, which would close the connections of a game that is still
-   being played; so does this */
+/* The time limit ends the program through exit, on a thread of its own
+   (port/runtime/windows/start.c), and exit would run the destructors, which
+   close the connections of a game that is still being played. As in the port's
+   own start-up (port/link/start.cpp), whose place the test takes, a function
+   registered for the end leaves before them */
 extern int __cdecl on_exit(void (__cdecl *function)(int status, void *data), void *data);
 
 static void __cdecl end_before_destructors(int status, void *data)
@@ -211,36 +184,34 @@ static void __cdecl end_before_destructors(int status, void *data)
 	port_link_test_exit(status);
 }
 
-/* the filter in place before the test's: the start-up's crash report */
+/* the filter in place before this one: the start-up's crash report */
 static long (__stdcall *next_filter)(void *information);
 
-/* The fault report: the exception, the registers, and every word on the
-   faulting thread's stack, up to its top, that is an address in the
-   image's code, each on a line of its own (the POSIX part's lines, with the
-   exception's code where that part has the signal). Then the start-up's
-   crash report, which says it in its own words, stops the gamepads'
-   motors and ends the program with its status (3). An unhandled exception
-   filter, so an exception the game's own code handles never comes here,
-   and the runtime's fix-up (a vectored handler) has had every aligned move
-   first. */
+/* The report of an exception that nobody handled: its code, the registers, and
+   a line for every word on the faulting thread's stack that is an address in
+   the program's code, for system_link_game_test.py to name the functions. Then
+   the start-up's crash report says it in words, stops the gamepads' motors and
+   ends the program with status 3. An aligned move never comes here: the
+   runtime's fix-up has it first. */
 static long __stdcall fault_report(void *information)
 {
-	/* EXCEPTION_POINTERS: the record (its code at offset 0, its address at
-	   12, its word count at 16, for an access violation the address it
-	   reached for at 24) and the context (x86: edi at 0x9c, then esi, ebx,
-	   edx, ecx, eax, ebp, eip, cs, eflags and esp at 0xc4) */
+	/* two pointers. The record's words: 0 the code, 3 where it happened, 4 how
+	   many words follow, 6 the address an access violation reached for. The
+	   registers begin at 0x9c of the context: edi, esi, ebx, edx, ecx, eax,
+	   ebp, eip, cs, eflags, esp */
 	unsigned long *record = ((unsigned long **)information)[0];
 	unsigned long *r = (unsigned long *)(((unsigned char **)information)[1] + 0x9c);
-	/* the image's code, from its PE header: the optional header 24 bytes
-	   past the signature, with SizeOfCode at 4 and BaseOfCode at 20 */
+	/* where the program's code begins and ends. The image's header says it: its
+	   optional part, 24 bytes behind the signature, has the code's size at 4
+	   and its start at 20 */
 	unsigned long base = (unsigned long)__ImageBase;
 	const char *optional = __ImageBase + *(unsigned long *)(__ImageBase + 0x3c) + 24;
 	unsigned long low = base + *(const unsigned long *)(optional + 20);
 	unsigned long high = low + *(const unsigned long *)(optional + 4);
 	unsigned long *word = (unsigned long *)r[10], upper, limit;
 	int i;
-	/* the thread's stack, from its thread information block (StackBase at
-	   4, StackLimit at 8): the scan stays inside it */
+	/* the top and the bottom of this thread's stack, from its own block of
+	   information: the search stays between them */
 	__asm__ volatile("movl %%fs:4, %0" : "=r"(upper));
 	__asm__ volatile("movl %%fs:8, %0" : "=r"(limit));
 	fprintf(stderr, "fault: exception 0x%08lx at 0x%08lx, address 0x%08lx\n", record[0], record[3],
@@ -272,8 +243,8 @@ void PORT_LINK_TEST_CALL port_link_test_report_faults(void)
 
 #else
 
-/* ends the process with the status once the output is out, without the
-   exit-time destructors (the game's never run on the console) */
+/* without the exit-time functions: the game's static destructors, which are
+   among them, never run on the console */
 void PORT_LINK_TEST_CALL port_link_test_exit(int status)
 {
 	sse_fixup_summary();
@@ -281,21 +252,48 @@ void PORT_LINK_TEST_CALL port_link_test_exit(int status)
 	_exit(status);
 }
 
-/* a fault report for the tests (the game test's stops): the signal, the
-   registers, and every word on the stack, up to its top, that is an
-   address in the program's code, each on a line of its own, then an end
-   with status 99. It runs on the alternate signal stack that the runtime
-   gives each thread (host_faults.h). */
+/* the end of the memory that holds the address and can be read, or 0 where there
+   is none. By plain reads, into room of its own: the fault may have come in the
+   middle of an allocation */
+static unsigned long readable_end(unsigned long address)
+{
+	static char map[0x100000];
+	int size = port_link_test_read("/proc/self/maps", map, (int)sizeof(map) - 1);
+	char *line = map;
+	map[size < 0 ? 0 : size] = 0;
+	/* a line is "start-end rwxp ...", in hexadecimal */
+	while (line && *line)
+	{
+		char *rest;
+		unsigned long start = strtoul(line, &rest, 16), end;
+		if (*rest != '-')
+			return 0;
+		end = strtoul(rest + 1, &rest, 16);
+		if (address >= start && address < end)
+			return rest[1] == 'r' ? end : 0;
+		line = strchr(rest, '\n');
+		if (line)
+			line++;
+	}
+	return 0;
+}
+
+/* the program's code, by the linker's names */
 extern char __executable_start[], etext[];
 
-static unsigned long stack_ceiling;
-
+/* The report of a fault: the signal, the registers, and a line for every word on
+   the faulting thread's stack that is an address in the program's code, for
+   system_link_game_test.py to name the functions; then the end, with status 99.
+   It runs on the stack that the runtime gives each thread for this
+   (host_faults.h). Where the thread's own stack has run out, the stack pointer is
+   outside it and there are no such lines. */
 static void fault_report(int signal_number, siginfo_t *info, void *context)
 {
 	ucontext_t *state = (ucontext_t *)context;
 	greg_t *r = state->uc_mcontext.gregs;
 	unsigned int *word = (unsigned int *)r[REG_ESP];
 	unsigned int low = (unsigned int)__executable_start, high = (unsigned int)etext;
+	unsigned long top = readable_end((unsigned long)word);
 	int i;
 	fprintf(stderr, "fault: signal %d at 0x%08x, address %p\n", signal_number, (unsigned int)r[REG_EIP],
 		info->si_addr);
@@ -303,7 +301,7 @@ static void fault_report(int signal_number, siginfo_t *info, void *context)
 		(unsigned int)r[REG_EAX], (unsigned int)r[REG_EBX], (unsigned int)r[REG_ECX],
 		(unsigned int)r[REG_EDX], (unsigned int)r[REG_ESI], (unsigned int)r[REG_EDI],
 		(unsigned int)r[REG_EBP], (unsigned int)r[REG_ESP]);
-	for (i = 0; i < 65536 && (unsigned long)&word[i] + 4 <= stack_ceiling; i++)
+	for (i = 0; i < 65536 && (unsigned long)&word[i] + 4 <= top; i++)
 	{
 		if (word[i] >= low && word[i] < high)
 			fprintf(stderr, "fault: stack +0x%05x 0x%08x\n", i * 4, word[i]);
@@ -316,19 +314,6 @@ static void fault_report(int signal_number, siginfo_t *info, void *context)
 void PORT_LINK_TEST_CALL port_link_test_report_faults(void)
 {
 	struct sigaction action;
-	char line[512];
-	unsigned long here = (unsigned long)&action, start, end;
-	/* the end of the calling thread's stack (the main thread's), from the
-	   process's own map */
-	FILE *maps = fopen("/proc/self/maps", "r");
-	stack_ceiling = here;
-	if (maps)
-	{
-		while (fgets(line, sizeof(line), maps))
-			if (sscanf(line, "%lx-%lx", &start, &end) == 2 && here >= start && here < end)
-				stack_ceiling = end;
-		fclose(maps);
-	}
 	memset(&action, 0, sizeof(action));
 	action.sa_sigaction = fault_report;
 	action.sa_flags = SA_SIGINFO | SA_ONSTACK;
@@ -343,7 +328,7 @@ void PORT_LINK_TEST_CALL port_link_test_report_faults(void)
 
 #else
 
-/* an empty file is not valid C; the test needs the native families */
+/* an empty file is not valid C; the tests need the native families */
 typedef int port_link_test_host_offline;
 
 #endif

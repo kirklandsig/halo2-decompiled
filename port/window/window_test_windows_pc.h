@@ -2,7 +2,7 @@
    It tests Windows behaviour that Wine alone cannot reproduce, the end
    of a session and the game's response when its console comes to the front. */
 
-/* ---- what a real PC does (README.md, "What a real Windows PC does") ----
+/* ---- what a real PC does (docs/desktops.md, "What a real Windows PC does") ----
 
    Stand-ins for Windows calls let the test change the display density,
    unplug a display, set key states, report absolute mouse positions,

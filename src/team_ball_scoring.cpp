@@ -70,7 +70,7 @@ c_ball_possession_engine g_ball_possession_engine_object;
 // The game engine table uses this pointer at startup.
 c_game_engine *g_ball_possession_mode_engine = &g_ball_possession_engine_object;
 
-// Keep the marker lookup out of line in both the spawn and return paths.
+// The home marker lookup stays out of line for both spawning and returning the ball to match the original's code.
 __declspec(noinline) bool oddball_get_home_position(point3f *position, long ball_index);
 
 // Tells whether a ball has a home marker, and copies the marker's position if position is given.

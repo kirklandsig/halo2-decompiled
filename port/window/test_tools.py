@@ -55,7 +55,7 @@ def changes_check(lines, where):
 SCRIPT_LINES = "# the window test's gamepad script\n30r   press start-button 60r\n"
 
 
-# the walk key (README.md "Your own keys"): what a held key of the
+# the walk key (docs/controls.md "Your own keys"): what a held key of the
 # left stick gives with the walk key down, for a part of the stick's travel
 # as the game sees it: past the game's dead zone (9000 of 32767 on each
 # axis, input_gamepads.cpp), cut to a whole number as window_player.c cuts it; at
@@ -67,7 +67,7 @@ def walk_value(part):
 # the default half as the gamepad script's stick number (-1 to 1 of 32767,
 # which that script rounds to the nearest whole number)
 WALK_STICK = "%.6f" % (walk_value(0.5) / 32767.0)
-# the keys mode (README.md "A scripted keyboard and mouse"): the
+# the keys mode (docs/scripts_and_counts.md "A scripted keyboard and mouse"): the
 # same steps for the runtime's scripted gamepad (port 0) and for the
 # window's scripted keyboard and mouse (port 1), timed on the game's reads:
 # (time, the gamepad script's action, the key script's). The key script's
@@ -115,7 +115,7 @@ KEYS_TWINS = (
     ("+1r", "stick left 0 1", "down w"),
     ("+3r", "stick left 0 0", "up w"),
 ) + tuple((t, pad.replace("H", WALK_STICK), keys) for t, pad, keys in (
-    # the walk key (README.md "Your own keys"; left shift in the
+    # the walk key (docs/controls.md "Your own keys"; left shift in the
     # default map): while it is down the left stick's keys push it half the
     # travel the game sees, which the gamepad script gives as the stick's
     # own number H (WALK_STICK); the key alone moves nothing, and let go

@@ -173,7 +173,7 @@ public:
 	};
 	/* The background fade lasts 250 milliseconds by default. */
 	long transition_time;
-	/* The focused screen selects a fade state from 0 to 3. The initial state is NONE. */
+	/* The focused screen selects hidden (0), fade out (1), fade in (2) or shown (3). Starts at NONE. */
 	long state;
 };
 
@@ -262,7 +262,8 @@ struct s_channel_slot
 	dword time;
 	byte unknown04[4];
 	s_channel_message message;
-	/* An incoming message sets this flag. Starting the display timer clears it. */
+	/* An incoming message sets this flag. The first poll with no new message and no running
+	   timer starts the five-second display timer and clears the flag. */
 	bool has_pending_message;
 	byte unknown59[7];
 };
@@ -359,11 +360,11 @@ struct s_window_manager_music
 		enabled = 0;
 	}
 
-	long playing; /* Last playback state applied. */
+	long playing; /* Last request applied, even if starting the loop failed. */
 	long wanted; /* The attract timer can override the screen preference. */
 	long enabled; /* Whether the focused screen requests music. */
-	long time; /* UI milliseconds at the last playback change. */
-	long sound_index; /* NONE when there is no loop. */
+	long time; /* UI milliseconds when the last request was applied. Zero allows an immediate change. */
+	long sound_index; /* Loop index, cleared to NONE as soon as a stop is requested. */
 };
 
 /* The window manager draws the background, menus, online menu, submenus, keyboard, dialogs and
@@ -439,7 +440,7 @@ public:
 	SYSTEMTIME message_local_time;
 	byte unknown1246[0x1248 - 0x1246];
 	s_window_manager_music main_menu_music;
-	/* The first dword is the system tick when music stopped. The next byte flags a content failure
+	/* The first dword is the system tick when the menu requested a stop. The next byte flags a content failure
 	   (k_content_failed_status in level_catalog.h). */
 	byte music_and_content_status[0x1264 - 0x125c];
 	/* Last UI time in milliseconds with Main Menu or Press Start focused. Zero on map load. */
@@ -450,7 +451,8 @@ CHECK_OFFSET(c_window_manager, last_input_time, 0x24);
 CHECK_OFFSET(c_window_manager, last_menu_focus_time, 0x1264);
 CHECK_SIZE(c_window_manager, 0x1268);
 
-/* The renderer sorts visible widgets by decreasing depth, then increasing layer and decreasing widget type. */
+/* The renderer draws visible widgets from far to near. Depths within 0.001 of each other count
+   as equal, so lower layers come first, then higher widget types within a layer. */
 struct s_screen_sort_entry
 {
 	c_ui_widget *widget;

@@ -49,10 +49,12 @@ public:
 	/* Follow online tasks, publish changes and refresh the reply to probes from other machines. */
 	virtual void update();
 
-	/* The party lists open places and the sizes of parties that fit. */
+	/* The party puts its free places in available_slot_count and leaves the public and private counts zero.
+	   Bit zero of party_size_mask admits one player, bit one admits two, and so on. */
 	virtual void fill_properties(s_session_listing_properties *out);
 
-	/* Milliseconds between updates. A change to party sizes or level limits goes out immediately. */
+	/* Minimum milliseconds between changes to the listed properties. The first update and changes
+	   to the party size mask or either level limit bypass the wait. */
 	virtual long get_update_interval();
 
 	/* Return the bytes written, rounded up, or zero to omit the description. */
@@ -67,7 +69,7 @@ public:
 	s_listing_owner_view *source;
 	bool is_initialized;
 	bool is_online;                    /* The online logon is connected. */
-	bool is_active;                    /* The listing is active on this machine. */
+	bool is_active;                    /* This machine has registered the listing's key with the transport. */
 	byte unknownb;
 	long create_task_index;
 	long last_create_time;
@@ -93,8 +95,8 @@ public:
 	virtual long write_probe_reply(long buffer_size, void *buffer);
 	virtual long get_probe_bandwidth();
 
-	/* Advertise while gathering online if this machine hosts both sessions and the match
-	   fits the playlist's player limit. */
+	/* Advertise while gathering online if this machine hosts both sessions and the match's
+	   maximum player count fits the playlist's capacity. */
 	virtual bool should_advertise();
 };
 
@@ -107,7 +109,8 @@ public:
 	virtual void initialize_party_listing(long owner);
 };
 
-/* Both listings share the session owner. The match listing follows the matchmaking state. */
+/* Both listings share the session owner. The manager saves the matchmaking state pointer here,
+   but the match listing checks the owner's mode and the two sessions to decide when to advertise. */
 struct s_session_listings
 {
 	bool initialized;

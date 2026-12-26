@@ -27,7 +27,7 @@ long first_person_find_user_of_weapon(long weapon_index)
 	return matching_group_index;
 }
 
-// Keep the ownership test as a separate call in the effects code.
+// Effects check weapon ownership in a separate call to match the original's code.
 __declspec(noinline) bool first_person_user_has_weapon(long user_index, long weapon_index);
 
 // Checks the stored weapon index even when the user is outside first person view.

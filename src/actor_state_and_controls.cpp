@@ -164,7 +164,7 @@ bool actor_request_grenade_throw(long actor_index)
 void actor_on_actor_removed(long actor_index, long removed_actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	// Keep the removed index on the stack across behavior callbacks.
+	// The removed actor's index stays on the stack across behavior callbacks to match the original's code.
 	const long *removed_actor_reference = &removed_actor_index;
 	if (actor->support_ally_index == *removed_actor_reference)
 		actor->support_ally_index = NONE;
@@ -320,7 +320,7 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
 // @retail 0x1e4570
 void actor_apply_squad_orders(long actor_index, s_scenario_order const *order)
 {
-	// Keep the actor index on the stack while releasing its firing position.
+	// The actor index stays on the stack as the actor releases its firing position to match the original's code.
 	const long *index_reference = &actor_index;
 	s_actor_view *actor = actor_get(*index_reference);
 	bool enables_close_approach = false;

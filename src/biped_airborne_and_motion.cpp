@@ -54,7 +54,8 @@ void biped_apply_animation_offset(long object_index, vector3f const *offset, boo
 	{
 		if (move_now)
 		{
-			// Keep the separate address for the y and z reads.
+			// The y and z reads use a separate address to match the original's code.
+			// Byte addressing keeps the compiler from combining the x and y additions.
 			point3f const *position =
 				(point3f const *)((byte *)biped + offsetof(s_object_common_datum, position));
 			point3f destination;

@@ -170,14 +170,16 @@ bool __fastcall scene_restore_main_target(void);
 
 /* Bitmap storage and texture stages */
 
-/* Reuses the cached texture or asks the bitmap cache to load it with the given flags and priority.
-   Returns null if no texture is available. */
+/* Reuses the cached texture or asks the bitmap cache for it. Here and below, priority is a
+   bias toward smaller textures, one level per halving of each dimension. The flags control
+   loading, waiting, full size and read priority. Returns null if no texture is available. */
 D3DTexture *__fastcall fetch_bitmap_texture(s_bitmap_view *bitmap, dword flags, real priority);
 
 /* Gets the bitmap's texture, loading it and waiting for it when it is not in the cache. */
 D3DTexture *__fastcall bitmap_get_texture_wait(s_bitmap_view *bitmap, real priority);
 
-/* Returns the cached texture or requests it without waiting. A pending request returns null. */
+/* Requests the texture without asking to wait. While it loads, returns another resident level
+   or a shared texture if available, otherwise null. */
 D3DTexture *__fastcall bitmap_request_texture(s_bitmap_view *bitmap, real priority);
 
 /* Gets the bitmap's texture in its full size, waiting for it to load. */
@@ -309,8 +311,9 @@ void __fastcall shader_load_textures(s_render_reset_state *state, word const *ra
    k_shader_scale_for_full_detail. */
 void __fastcall shader_pass_set(long tag, long group, long stage, long pass_index, long variant, real scale);
 
-/* Draws the requested pass or every pass for NONE, skipping variants without a vertex program.
-   With copy set, fills the target's levels. Returns true if at least one pass ran. */
+/* Sets up the requested pass or every pass for NONE, skipping variants without a vertex program.
+   With copy set, draws a quad into each target level. Otherwise only selects the target for drawing.
+   Returns true if at least one pass was set up. */
 bool __stdcall shader_draw_to_target(
 	long tag, long stage, long wanted_pass, long variant, long target, bool copy);
 
@@ -354,7 +357,7 @@ void __fastcall visible_entry_set_transform(s_render_transform_record const *rec
    section has water data, also uploads the ripple matrices and water constants. */
 void __stdcall visible_entry_begin_draw(short index, long mode, bool setup);
 
-/* Sets opacity, depth scale and stencil back after a visible entry was drawn. */
+/* Sets opacity, depth scale and stencil back after a visible entry was drawn. Ignores texture_applied. */
 void __fastcall visible_entry_end_draw(short index, long mode, bool texture_applied);
 
 /* Returns the stipple pattern for the nearest sixteenth of opacity, clamped to 0 through 1. */
@@ -378,7 +381,8 @@ bool __fastcall transparent_queue_add_geometry(
    back. */
 void __fastcall transparent_queue_draw(void);
 
-/* Draws and removes the queued items for this view. Always returns true. */
+/* Draws and removes the items from first_draw_index on, leaving earlier items in the queue.
+   Always returns true. */
 bool __fastcall transparent_queue_draw_and_empty(void);
 
 /* Models and scenery */
@@ -405,11 +409,14 @@ void __stdcall placement_draw_flat_shapes(
 
 /* Sprites, beams and weather */
 
-/* Draws a rotated sprite of a width and a height at a point in the world. */
+/* Draws a rotated sprite centered on point. Width and height are half sizes in world units.
+   Skips the draw if either is nonpositive or the point cannot be projected. */
 void __stdcall sprite_draw(point3f const *point, real width, real height, real cosine, real sine, dword color);
 
-/* Draws up to 256 sprites at the points or at segment midpoints aligned with the projected
-   segments. A tag of NONE selects the round spot. Returns false if the bitmap is pending.
+/* Draws one sprite per point or one per segment, aligned with the projected segment.
+   The caller must keep the sprite count at or below 256. With perspective set, segment
+   midpoints are halfway between the projected endpoints. A tag of NONE selects the round spot.
+   Returns false if the bitmap is pending.
    Filtered sprites draw only when the depth ramp changes their depth. */
 bool __stdcall sprite_strip_draw(
 	long tag, s_sprite_strip_point const *points, long count, long bitmap, real cosine, real sine,
@@ -444,7 +451,7 @@ void __fastcall lens_flares_test_visibility();
 void __fastcall screen_effect_draw(
 	long tag, real const *weights, long columns, long rows, s_filter_vector const *grid);
 
-/* Updates exposure when available, draws optional bloom, applies the scenario's screen effects
+/* Resets exposure when available, draws optional bloom, applies the scenario's screen effects
    and finally adds lens flares if requested. */
 void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom);
 
@@ -472,13 +479,16 @@ void __fastcall solid_rectangle_draw(short_rectangle2d const *rectangle, color4f
    shader setup. */
 void __stdcall interface_quad_set_material(void *material);
 
-/* Draws a quad from four corners with position, texture coordinates and color. */
+/* Draws a quad from four corners with position, texture coordinates and color.
+   Does nothing outside the screen view. */
 void __stdcall interface_quad_draw_corners(void *vertices);
 
 /* Draws a screen quad with up to three bitmaps. Does nothing outside the screen view. */
 void __stdcall interface_quad_draw(void const *request, void const *vertices);
 
-/* Replaces a string's escape characters and draws it with the given clip, scale, color and shadow. */
+/* Expands escapes and draws the string in the screen view. A nonzero color is the address of
+   a color3f tint. The text style supplies the shadow. If supplied, position must point to two
+   writable shorts for the final x coordinate and baseline. */
 void __fastcall text_draw_string(
 	short_rectangle2d const *bounds, word const *string, void const *clip, void const *position,
 	long line_gap, real scale, long color, void const *shadow);

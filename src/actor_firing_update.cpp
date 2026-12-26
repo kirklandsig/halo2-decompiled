@@ -190,7 +190,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	else
 		actor_set_weapon_lowered(actor_index, actor->alert_state < k_raise_weapon_alertness);
 
-	// Keep the first readiness result for the range test. Read it again after the timers advance.
+	// The range test uses the first readiness result. The actor checks again after the timers advance.
 	bool can_fire = actor_can_fire(actor_index);
 
 	if (actor->firing_state_ticks > 0)
@@ -287,7 +287,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			{
 				bool has_required_barrel = true;
 
-				// Keep the difficulty lookups even though the actor discards their results.
+				// Special fire looks up unused difficulty modifiers to match the original's code.
 				game_get_allegiance_modifier(k_special_fire_row, actor->team);
 				switch (settings->special_mode)
 				{

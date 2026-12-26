@@ -157,7 +157,8 @@ PRIVATE inline s_decibels decibels_pin(s_decibels decibels)
 	return decibels;
 }
 
-// Keep both conversions here to pass s_decibels by value in the channel update.
+// The local gain conversions let the channel update pass each speaker level and receive the combined
+// level as s_decibels by value.
 PRIVATE inline real decibels_to_gain(s_decibels decibels)
 {
 	s_decibels pinned = decibels_pin(decibels);

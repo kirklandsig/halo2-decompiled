@@ -27,7 +27,8 @@ struct s_session_listing_properties
 	};
 };
 
-/* The online service supplies the listing ID, key and host address used to probe a game. */
+/* The host fills output to create or update its listing. A search returns the listing with
+   the ID, key and host address the browser needs to probe the game. */
 struct s_online_match_session_info
 {
 	XNKEY key;
@@ -46,7 +47,8 @@ struct s_session_search_result
 	XNKID session_id;
 	XNKEY key;
 	XNADDR address;
-	/* Every system link reply sets this flag. Online probes also set it for a disabled target. */
+	/* Set for a system link reply or a partial, answered or disabled online probe.
+	   The browser can list the game even if it could not decode a description. */
 	bool reply_received;
 	bool qos_valid;            /* The online probe returned measurements. */
 	byte unknown46[2];
@@ -71,7 +73,7 @@ struct s_network_search_globals
 	long active_count;         /* Successful opens still awaiting a close, even while stopped. */
 	bool online;
 	byte unknown05[3];
-	long session_capacity;
+	long session_capacity;        /* Requested slots. Kept while stopped so the search can restart. */
 	c_data_allocator *allocator;
 	long entry_count;          /* This counts allocated slots, including empty ones. */
 	s_session_search_result *sessions;

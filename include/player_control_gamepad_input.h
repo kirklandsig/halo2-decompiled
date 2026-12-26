@@ -28,7 +28,8 @@ enum
 
 enum { k_restrict_look = 1 };
 
-/* The action builder carries these bits into s_player_action::flags. */
+/* The gamepad reports down and held for use and weapon switching, plus the first frame of confirm.
+   On each simulation tick player_action_update_latches derives presses and releases in s_player_action::flags. */
 enum
 {
 	_interaction_use_down_bit = 0,
@@ -77,7 +78,7 @@ struct s_player_look_settings
 	real aim_slowdown; /* both assist weights are clamped between 0 and 1 */
 	real aim_tracking;
 	byte unknown08[0x18 - 8];
-	point2f screen_shift;
+	point2f screen_shift; /* Both camera offsets are fractions of half the view height. */
 	real sprint_delay; /* seconds of forward movement before speed starts to rise */
 	real sprint_duration; /* seconds to reach full sprint speed */
 	real sprint_rest_scale; /* sprint ticks lost per tick of rest */
@@ -88,7 +89,7 @@ struct s_player_look_settings
 	real ramp_threshold; /* absolute stick deflection needed to build up turn speed */
 	s_player_turn_ramp yaw_ramp;
 	s_player_turn_ramp pitch_ramp;
-	real pitch_recenter_rate;
+	real pitch_recenter_rate; /* radians toward level per unit of travel at 90 degrees of pitch error */
 	byte unknown60[0x6e - 0x60];
 	short recenter_delay_frames; /* pitch can recenter once the frame count exceeds this */
 	real minimum_up_angle; /* vehicle up angle above horizontal in radians, below which players can flip it */
@@ -171,7 +172,7 @@ struct s_player_control_action_state
 	byte unknown0a[2];
 	union
 	{
-		word blocked_buttons;
+		word blocked_buttons; /* Both masks below use one bit per e_gamepad_action. */
 		short signed_blocked_buttons;
 	};
 	union
@@ -221,7 +222,7 @@ struct s_player_control_action_state
 		bool is_zoom_held;
 		byte zoom_held_byte;
 	};
-	short previous_zoom_level; /* restored on release after a long press */
+	short previous_zoom_level; /* restored on release if zoom_hold_frame_count exceeds 15 */
 	short zoom_hold_frame_count;
 	byte is_weapon_switch_held;
 	byte is_switch_blocked;

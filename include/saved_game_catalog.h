@@ -51,6 +51,9 @@ enum e_matchmaking_preset
 };
 
 struct s_game_variant;
+
+/* Both auxiliary reads and writes use this view of s_saved_game_file_task. The caller keeps the
+   task and the buffers in use until the job finishes. */
 struct s_saved_game_read;
 
 /* Appends a default profile with its localized name if the cache exists and has room. */
@@ -59,9 +62,10 @@ void __fastcall saved_game_add_default_profile(void);
 /* Stores a game variant and its file type in the built-in file list if there is space. */
 void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant);
 
-/* Fills indices up to the supplied capacity and replaces capacity with the count. Searches the hard disk and both
-   memory units of controller 0 through 3. NONE and k_saved_game_no_controller skip memory units. Including
-   built-ins sorts by index with stored saves first. */
+/* Fills indices up to *capacity and replaces *capacity with the count, zero without a cache.
+   Checks the hard disk and the two mounted memory unit slots of the selected controller (0 to 3).
+   NONE and k_saved_game_no_controller skip memory units. Including built-ins sorts each group
+   by file index, with stored saves first. */
 void __stdcall saved_game_list_by_type(
 	long controller, long type, word *capacity, long *indices, bool include_builtin);
 
@@ -97,12 +101,13 @@ bool __stdcall saved_game_auxiliary_write_begin(
    read. Skips file index NONE. */
 bool __fastcall game_variant_load(long file_index, s_game_variant *variant);
 
-/* Searches disk and built-ins without regard to case. With a variant buffer the match must also load. An empty
-   name succeeds only with a buffer, which gets Slayer defaults. The optional index receives NONE without a
-   match. */
+/* Searches disk and built-ins without regard to case. Tries only the first match of each file type.
+   With a variant buffer, a failed load continues the search at the next type. An empty name succeeds
+   only with a buffer, which gets Slayer defaults. The optional index receives NONE without a match. */
 bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *variant, long *file_index);
 
-/* Builds one of 28 named matchmaking variants by applying preset rules to the game type defaults. */
+/* Applies preset rules to the game type defaults. preset must be an e_matchmaking_preset
+   from zero through k_matchmaking_preset_count - 1. */
 void __fastcall game_variant_build_matchmaking_preset(long preset, s_game_variant *variant);
 
 /* For file index NONE returns true immediately. Otherwise validates or resets the variant in place and returns

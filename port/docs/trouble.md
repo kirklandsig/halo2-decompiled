@@ -1,0 +1,70 @@
+# When something fails
+
+A message says what is wrong and what to do. For more start the check, `check-pc.sh` on Linux,
+`check-pc.exe` on Windows: it says what the PC lacks.
+
+**To ask for help, send one file.** Double-click `make-report.cmd` on Windows; on Linux right-click
+`make-report.sh`, "Run as a Program". If that file is missing, open a terminal in the program's
+folder and run `check-pc.exe --report` on Windows or `sh check-pc.sh --report` on Linux.
+Look for `report.txt` beside the program. If the folder cannot be written to, look in `%TEMP%`
+on Windows or [with the saves](saves.md) on Linux. The report gives the build, the settings
+you changed, what the last two games said, and the check's answer. Names, folders, network addresses
+and serial numbers are taken out of it, and nothing in it comes out of the game's files. Read it
+before you send it. Make it before you play twice more: the words of two games are kept.
+
+| What you see | What it is |
+| --- | --- |
+| nothing happens at a double click | on Linux try `sh play.sh` in a terminal in the program's folder. Run `sh check-pc.sh` there to check the 32-bit libraries. On Windows unpack the whole ZIP file and check that `halo2-port.exe` is still there |
+| the menu says that downloaded content is damaged | something in one of your [map packs](map_packs.md) cannot be used. The log's lines "port runtime: map packs: ..." say which and why |
+| a black window and no more | the game cannot use your copy of its files. Its lines, "port link: game data: ...", say which file is missing, cut short or of another build |
+| the menus work and the game stops as a level begins | `default.xbe` is not beside the `maps` folder ("Physics library start-up values were not found") |
+| the picture stands still for some seconds, mostly the first time a level or a match begins on this PC | the graphics driver may be making shaders. [The log](../graphics/docs/slow_frames.md) says what took the time. Sound goes on except during scenes. To quit, [close the window once and wait](../window/docs/closing.md#closed-in-a-campaign-level). In system link a PC silent for more than 22 seconds drops out of the match and can join again |
+| a second or more for each picture | look for "graphics: Vulkan backend" in the log. Both "off" and "on (llvmpipe" mean the processor draws. Run the PC check to see whether a 32-bit program can use the card's Vulkan driver |
+| the game says that the disc is dirty or damaged, that you failed to load the map, or that there are too many profiles | look for "port runtime: drives:" in the log. It names a full disk, a folder the game cannot write to or a drive that has gone away. In system link also check that everyone has the [map pack](map_packs.md) |
+| the game has run out of blocks and offers the dashboard | the disk of the folder `u` is full. The first choice ends the game, and a message says how much is missing; the other one goes on, and a campaign you have is still saved |
+| after a death the level begins anew, not at its last checkpoint | the disk was full as the game started, so the checkpoint had no place. The log says so. Leaving the level saves it where you are |
+| a gamepad does nothing | if you began with the keyboard, return to the title and press Start on the pad. Check the log and the PC check. A pad shown through another program may need a button press of its own. On Linux check read access to `/dev/input`. If the log asks for a controller line, put it in `HALO2_PORT_GAMEPAD_MAP` in `settings.txt`. See [how to give a pad a layout](../runtime/docs/gamepads.md#maps-for-pads-with-another-layout) and [which pads Windows knows](../runtime/docs/gamepads.md#gamepads-on-windows) |
+| the voices are there and the music is not | the decoder is missing: `check-pc` says so, and what to install |
+| no sound at all | the start files and `demo.py` use `auto`. Check the log and the PC check for a missing library or device. With `demo.py`, remove `--no-sound`. The drivers `dummy` and `offscreen` need `--sound auto` to play sound. For a direct run set `HALO2_PORT_SOUND_OUTPUT=auto` |
+| the first start asks for your copy again and again | read the reason above the question. Choose the disc image or `default.xbe` beside the `maps` folder. If copying stopped halfway through, choose the same image again. The game keeps the files it finished ([the first start](../link/docs/first_start.md)) |
+| "a fixed place of the program was taken" | another program, often one that draws over games, sits where the game needs its memory. The game starts again by itself and mostly gets it. Where it does not, end that program |
+| "The game's program ... is not the one of ..." | `play.cmd` or `play.sh` and the program are of two builds: one stayed from an older version, or a virus scanner took the new program away. Unpack the whole file into a new folder |
+| black bars beside the picture, and above and below a scene | no fault: a console that was told nothing else shows 4:3, and its scenes have bars. `HALO2_PORT_WIDESCREEN = 1` in `settings.txt` is the console's wide picture, without either |
+| in split screen, flat and pale patches with straight edges on rock and walls, which come and go with the distance; or a large machine that is one flat grey shape in the second window | no fault of the port: from two players on the console draws a wall in a cheaper form until it is large in its window, and lights a machine for the first window alone. `HALO2_PORT_SPLIT_SCREEN_DETAIL = 1` in `settings.txt` draws both as for one player |
+| the picture tears | an X11 desktop on Linux that shows windows as they are drawn: `HALO2_PORT_WINDOW_VSYNC=1 sh play.sh` has each picture wait for the display |
+| a setting does nothing | remove the `#` at the start of its line in [settings.txt](saves.md) and restart the game. Check the settings near the start of the log and look for "port runtime: settings:". A value set in the environment can override the file |
+| the game is gone | the log says why, in words: its last line, or the one with "the game crashed" or "the program crashed". Where Linux ended it, mostly for want of memory, a message or `check-pc.sh` says so. Send `report.txt`, not the log itself: that has names of your folders in it |
+
+The log is `log.txt`: beside the program on Windows, with the saves on Linux; a game started in a
+terminal says its lines there. Among the first are the build's name and the settings of that start.
+These are the game's exit statuses. On Windows the program that starts the game reports the result
+in words. Its own status is 0 for a normal end, 1 when it reports a failure, or 2 if `play.cmd`
+belongs to another build.
+
+| Status | Meaning |
+| --- | --- |
+| 0 | it ended by itself |
+| 2 | another copy runs on one of the same folders, or a fixed place in memory could not be had |
+| 3 | a crash, on Windows |
+| 4 | no window could be opened |
+| 5 | a time limit that was asked for |
+| 6 | no copy of the game's files was given |
+| 99 | a fault on Linux, or a call to a missing function in a test build |
+| 130, or -1073741510 on Windows | you ended it, by its window or by Ctrl+C |
+
+## When a virus scanner takes the program away
+
+The port is a new program that few PCs have, so a scanner may guess. Windows's own did on a tester's
+PC: it said that it had found a threat, and `halo2-port.exe` was gone from the folder. A threat's name
+with `!ml` at its end stands for such a guess by machine learning; a guess can be right or wrong.
+
+1. **Leave the scanner on.** Never switch it off for the game.
+2. **Compare the ZIP file with the release page before you take anything back.** In a command prompt
+   `certutil -hashfile "%USERPROFILE%\Downloads\NAME.zip" SHA256`, with the file's own name and place,
+   shows its checksum. It must be the one on the release page, letter for letter.
+3. **If they differ,** or the page has none, take nothing back. Delete the ZIP file and its folder and
+   say so in [the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316).
+4. **If they are the same,** it is the file that was put there. That is no promise that it is safe: the
+   choice is yours, and the source is here to read and to build from. The scanner's list is in Windows
+   Security, "Virus & threat protection", "Protection history"; "Restore" is among the entry's
+   actions. Let only that one file through, and tell the issue the name the scanner gave.

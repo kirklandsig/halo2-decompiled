@@ -100,7 +100,7 @@ void main_loop_run_frame(void)
 	if (global_preferences_globals.dirty)
 		global_preferences_write_if_changed();
 
-	// Keep background loading moving even while the loop is suspended.
+	// Background loading continues even while the main loop is suspended.
 	font_cache_update();
 	// Count pending tasks, including the running one. async_task_submit adds new tasks to this count.
 	async_globals.tasks_added = async_count_pending_tasks();

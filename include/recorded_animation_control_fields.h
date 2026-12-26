@@ -1,5 +1,6 @@
-/* Current recordings change one unit control at a time. Each field reader advances cursor
-   past the payload. Only turn events need the direction controller and event header. */
+/* In version 4 recordings these readers change one field of the unit's controls.
+   The decoder has already skipped the header and delay. Each reader advances cursor
+   past its payload and ignores controller and header. */
 
 #ifndef RECORDED_ANIMATION_CONTROL_FIELDS_H
 #define RECORDED_ANIMATION_CONTROL_FIELDS_H

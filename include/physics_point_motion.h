@@ -9,11 +9,14 @@
 struct s_location;
 
 /* Advances position and velocity by dt seconds using the point's physics definition and optional
-   force. Radius is in world units. Updates location when the new leaf is known. Stops after three
-   bounces. Optional normal and material_type receive the last hit and stay untouched without a hit.
-   Flag 1 samples wind at cell_slot and takes water from flag 2. Otherwise the location gives wind
-   in air. Flag 4 skips collisions. Returns 1 for air or 2 for water, plus 4 for a level hit and 8
-   for a fog plane hit. A zero time step changes nothing and returns zero. */
+   force. Radius is in world units. Zero mass skips the force. A zero time step changes nothing
+   and returns zero.
+   Flag 1 samples wind at cell_slot and uses flag 2 to select water. Without flag 1 the point
+   is always in air and its location selects the wind. Flag 4 skips collisions.
+   Updates location when the new leaf is known. Stops after three bounces. Optional normal and
+   material_type receive the last hit and stay untouched without a hit.
+   Returns 1 for air or 2 for water, plus 4 for a level hit and 8 for a fog plane hit.
+   A geometry instance can cause a bounce without setting either hit bit. */
 long physics_move_point(dword flags, void const *mover_settings, s_location *location, long cell_slot,
 	point3f *position, vector3f *velocity, vector3f const *force, vector3f *normal,
 	short *material_type, real radius, real dt);

@@ -156,7 +156,7 @@ long squad_choose_vehicle_for_seat(long object_index, short palette_index, short
 	short best_seat;
 	if (mode != k_mode_for_seat_type_5 && mode != k_spawn_vehicle_only && object_index != NONE)
 	{
-		// Keep the byte stride. Indexing a typed palette changes the generated loop.
+		// The vehicle palette entry is addressed by byte offset to match the original's code.
 		byte *palette_entry = g_scenario->vehicle_palette + *palette_reference * (long)sizeof(s_scenario_palette_entry);
 		do
 		{
@@ -192,7 +192,7 @@ long squad_choose_vehicle_for_seat(long object_index, short palette_index, short
 bool unit_seat_is_allowed(long filter_range, long object_index, long seat_index)
 {
 	bool result = false;
-	// Keep the seat index on the stack for the bit test.
+	// The seat index stays on the stack for the filter's bit test to match the original's code.
 	long const *seat_reference = &seat_index;
 	long definition_index = object_get(object_index)->tag_index;
 
@@ -285,7 +285,7 @@ long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_t
 // @retail 0x211680
 bool creature_get_pending_launch_velocity(long object_index, point3f *velocity)
 {
-	// Keep the output argument on the stack.
+	// The velocity output pointer is stored on the stack to match the original's code.
 	point3f *const *velocity_reference = &velocity;
 	s_creature_datum *creature = (s_creature_datum *)OBJECT_DATUM_AT(object_index);
 	bool result = false;

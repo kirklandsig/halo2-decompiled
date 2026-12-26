@@ -43,7 +43,7 @@ enum
 	_voice_record_state_playing
 };
 
-/* The title of the screen in each of these states. */
+/* The status label's string handle in each recording or playback state. */
 enum
 {
 	_text_voice_record_none = 0x13000603,
@@ -132,7 +132,8 @@ public:
 	long state;
 	dword start_time;
 	dword stop_time;
-	// The caller receives the byte count and duration when recording ends.
+	// The sender fills these four fields through s_voice_record_screen_view.
+	// VoiceMailDataReady writes the final byte count and duration through the two pointers.
 	byte *buffer;
 	dword buffer_size;
 	dword *recorded_bytes;
@@ -210,7 +211,7 @@ c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *par
 	return screen;
 }
 
-// Binds the five button handlers. The sender supplies the recording buffer after loading the screen.
+// Each handler remembers its screen method here. load registers the handlers with the buttons.
 // @retail 0x2c9054
 c_voice_message_record_screen::c_voice_message_record_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(_screen_leave_voice_message, channel, window_slot, user_flags),
@@ -256,7 +257,8 @@ c_voice_message_record_screen::~c_voice_message_record_screen()
 // @retail 0x2c9285
 void c_voice_message_record_screen::load(void *parameters)
 {
-	// Keep the screen tag lookup and stack store even though build reads the layout separately.
+	// The screen tag index is looked up and stored on the stack to match the original's code.
+	// build reads the layout separately.
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	c_ui_widget *buttons[k_voice_button_count] =
 	{
@@ -298,8 +300,8 @@ void c_voice_message_record_screen::dispose()
 	c_ui_widget::dispose();
 }
 
-// Notices that a recording or a playback has ended by itself, and updates the text and the bar. The jump into
-// the second block is written this way to match the original's code.
+// When the port goes idle, both paths return to the recorded state and freeze the progress bar.
+// Keep the jump past the recording flags when playback ends.
 // @retail 0x2c93ca
 void c_voice_message_record_screen::update_tree()
 {
@@ -428,6 +430,7 @@ bool c_voice_message_record_screen::record(s_controller_reference *controller)
 		}
 		voice_record_voice_mail(controller->controller_index, k_longest_voice_message_milliseconds,
 			buffer_size, buffer, recorded_bytes, recorded_milliseconds);
+		// The request returns no success flag. update_tree checks whether the port is active.
 		state = _voice_record_state_recording;
 		start_time = user_interface_time();
 		stop_time = 0;
@@ -467,7 +470,8 @@ bool c_voice_message_record_screen::finish_recording(s_controller_reference *con
 	return true;
 }
 
-// Plays the recording. The controller is read through a reference to match the original's code.
+// Play the recorded byte count, or the whole buffer if the caller supplied no count.
+// Keep the indirect read of the controller.
 // @retail 0x2c961d
 bool c_voice_message_record_screen::play(s_controller_reference *controller)
 {
@@ -623,7 +627,8 @@ void c_voice_message_record_screen::handle_stop(s_controller_reference **control
 	}
 }
 
-// The two buttons bind separate handlers that share the same code in the original.
+// Either stop button ends whichever operation is active.
+// The buttons bind separate handlers with identical bodies to match the original's code.
 void c_voice_message_record_screen::handle_stop_playing(s_controller_reference **controller, long *item)
 {
 	switch (state)

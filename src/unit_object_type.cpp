@@ -1382,7 +1382,8 @@ long unit_create_profile_weapon(s_unit_starting_weapon const *weapon, long unit_
 			}
 			if (campaign_cleanup)
 			{
-				// Cleanup is in the high byte. Preserve the word write across both flag bytes.
+				// Cleanup is in the high byte.
+				// Both flag bytes are written as one word to match the original's code.
 				*(word *)((byte *)object + offsetof(s_weapon_firing_view, item_flags)) |= k_item_campaign_cleanup;
 			}
 		}
@@ -2286,7 +2287,8 @@ void unit_apply_starting_profile(long unit_index, short starting_profile_index, 
 }
 
 /* Attachment, melee, grenade throws, weapon switches and reloads block zoom, as does a magazine
-   waiting to chamber a round or chambering one. Keep the separate lookups for the two hands. */
+   waiting to chamber a round or chambering one.
+   The unit is looked up separately for each hand to match the original's code. */
 // @retail 0xc85c0
 bool unit_can_zoom(long unit_index)
 {
@@ -2401,7 +2403,7 @@ bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_index)
 	return result;
 }
 
-// Keep the unit pointer alongside the object cursor.
+// The iterator stores the unit pointer alongside the cursor that holds its index to match the original's code.
 struct s_unit_list_iterator
 {
 	s_unit_record *datum;
@@ -2842,7 +2844,7 @@ void unit_camouflage_update(long unit_index)
 }
 
 // Drop held weapons through the action system and stowed weapons directly from their slots.
-// Keep the first hand dispatch inline across the player history update.
+// The first hand's dispatch is written out and the pragma disables inlining to match the original's code.
 #pragma inline_depth(0)
 // @retail 0xce520
 void unit_drop_weapon(long unit_index, long weapon_index, bool select_next)
@@ -2877,7 +2879,7 @@ void unit_drop_weapon(long unit_index, long weapon_index, bool select_next)
 			{
 				s_player_datum *player = (s_player_datum *)((byte *)g_player_records->data + (requester->controlling_player & 0xffff) * sizeof(s_player_datum));
 
-				// Keep both reads of the local user index.
+				// The local user index is read twice to match the original's code.
 				if (player->user_index != NONE)
 				{
 					player_request_history_record((s_player_request_history_entry *)((byte *)g_player_hint_globals +
@@ -3334,7 +3336,7 @@ void unit_apply_weapon_recoil_damage(long unit_index, long definition_index)
 				} owner = { NONE, NONE, NONE, 0 };
 				vector3f direction;
 
-				// Keep the two consecutive clears before writing the recoil direction.
+				// The recoil vector's j and k are cleared first to match the original's code.
 				memset(&direction.j, 0, 2 * sizeof(real));
 
 				direction.i = 0.0f - unit->aim_direction.i;
@@ -4324,7 +4326,7 @@ bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, p
 				long root_index = NONE;
 				point3f root_origin;
 
-				// Keep the offset from the object origin to the center of mass.
+				// The search uses this offset to check that the center of mass lies outside solids.
 				object_get_world_position(object_index, &center);
 				object_get_center_of_mass(object_index, &target);
 				offset.i = target.x - center.x;
@@ -4739,7 +4741,7 @@ void unit_find_best_seat(long unit_index, long vehicle_index, long *object_index
 	}
 }
 
-// Keep the array at a byte offset. Indexing the field directly changes the order of the stores.
+// The damage source array is addressed by byte offset to match the original's code.
 #define UNIT_DAMAGE_SOURCES(unit) ((s_unit_damage_source *)((byte *)(unit) + offsetof(s_unit_record, damage_sources)))
 
 /* Accumulates damage by player or object. A full list loses its oldest entry except the largest
@@ -6476,7 +6478,7 @@ bool __stdcall unit_update_aim_and_look(long unit_index)
 
 /* a direction from a yaw and a pitch */
 #if GAME_BUILD
-// Keep the trigonometric terms in double precision until the final components.
+// Only the three final direction components are rounded to float to match the original's code.
 static void unit_direction_from_angles(vector3f *direction, double yaw, double pitch)
 {
 	double cosine = cos(pitch);
@@ -6604,7 +6606,7 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	{
 		vector3f predicted;
 #if GAME_BUILD
-		// Keep the prediction and the next angles in double precision.
+		// The predicted turn angle, next yaw and next pitch use double precision to match the original's code.
 		double angle = (double)speed_magnitude * tick_seconds;
 #else
 		real angle = speed_magnitude * tick_seconds;
@@ -6719,7 +6721,7 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 	cross3f(&direction, &next, velocity);
 	vector3f_normalize_get_length(velocity);
 #if GAME_BUILD
-	// Keep the clamped angle in double precision.
+	// The division of acos(dot) by tick_seconds uses double precision to match the original's code.
 	real turn = (real)(acos(dot) / tick_seconds);
 #else
 	real turn = arccosine_clamped(dot) / tick_seconds;
@@ -7238,7 +7240,7 @@ void __stdcall unit_strike_melee(long unit_index, long animation_name, byte supp
 	if (weapon_index != NONE)
 	{
 		s_weapon_definition const *weapon_definition = (s_weapon_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
-		// Keep the byte base here. Direct member access changes the generated strike code.
+		// The weapon's melee box is addressed by byte offset to match the original's code.
 		s_unit_melee_box const *melee_box =
 			(s_unit_melee_box const *)((byte const *)weapon_definition + offsetof(s_weapon_definition, melee));
 		short hit_type = NONE;

@@ -30,7 +30,7 @@ void s_particle_emitter_datum::particle_emitter_update_emission(real time_step, 
 		real const *turn = particle_emitter_get_angles(definition);
 		if ((byte)particle_system_is_in_sky(particle_system))
 			position_scale = source_transform->scale;
-		// Keep the empty loop in this unoptimized function for the original compiler.
+		// The unoptimized emitter update includes this empty loop to match the original's code.
 		do
 		{
 		} while (false);

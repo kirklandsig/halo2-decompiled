@@ -139,8 +139,8 @@ struct s_player_datum
 	short user_index;
 	short cluster_index;
 	long unit_index; /* NONE between lives */
-	long previous_unit_index;
-	long kept_unit_index; /* unit saved for an initial spawn, or NONE */
+	long previous_unit_index; /* last unit or relocation target, or NONE */
+	long kept_unit_index; /* campaign unit saved for a later spawn, or NONE */
 	/* Buttons and interaction flags remembered across ticks to detect presses and releases. */
 	dword latched_buttons;
 	word latched_flags;
@@ -158,7 +158,7 @@ struct s_player_datum
 		byte secondary_melee_ticks_byte;
 	};
 #if GAME_BUILD
-	bool waits_for_ride; /* a third or a fourth player of a campaign, until a teammate leaves a machine */
+	bool waits_for_ride; /* delays a campaign respawn while all teammates with units are riding */
 	byte unknown42[2];
 #else
 	byte unknown41[3];
@@ -193,8 +193,8 @@ struct s_player_datum
 	s_player_settings_block submitted_settings; /* before verification */
 	long respawn_ticks;
 	long respawn_penalty_ticks; /* added for a suicide or betrayal */
-	long death_warning_ticks;
-	long respawn_seconds;
+	long death_warning_ticks; /* builds up while blocking a teleporter, falls one tick at a time otherwise */
+	long respawn_seconds; /* whole seconds left on the respawn countdown, sent to clients */
 	long last_shot_target_index;
 	long last_shot_target_time; /* game tick */
 	short sprint_ticks;
@@ -222,7 +222,7 @@ struct s_player_datum
 	short remaining_life_count; /* NONE for unlimited lives */
 	byte unknown1ae[2];
 	long betrayer_player_index; /* cleared to NONE at the start of a life */
-	long death_round_ticks;
+	long death_round_ticks; /* ticks from the start of the round to the player's death */
 	/* The current game type owns these bytes. Slayer tracks its target here. */
 	union
 	{
@@ -230,7 +230,7 @@ struct s_player_datum
 		short ticks_in_hill;
 	};
 	byte unknown1bc[0x1c4 - 0x1bc];
-	short uncredited_kills;
+	short uncredited_kills; /* kills for which the victim was friendly or had no player */
 	byte unknown1c6[0x1d8 - 0x1c6];
 	s_player_shot marks[k_shot_log_capacity];
 	short spawn_count;

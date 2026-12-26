@@ -23,7 +23,7 @@ enum e_placement_type
 	_placement_flat_quads = 1,  /* lying on the surface */
 	_placement_flat_triangles = 2,
 	_placement_quads = 3,
-	/* The next two are drawn like _placement_quads. */
+	/* The next two share the quad draw routine but select different vertex shader variants. */
 	_placement_quads_second = 4,
 	_placement_quads_third = 5,
 };
@@ -44,10 +44,11 @@ CHECK_OFFSET(s_placement_block, block, 0x0);
 CHECK_OFFSET(s_placement_block, geometry, 0x28);
 
 /* One draw batch in a leaf cell. Its group and variant select a material and draw distance.
-   first and count select model instances, first_vertex and vertex_count select streamed geometry. */
+   first and count select model instances. first_vertex and vertex_count select streamed geometry.
+   Even a batch of streamed geometry needs a positive count to enter the render queue. */
 struct s_placement_batch
 {
-	signed char model; /* Index in the placement definitions. A negative index skips the batch. */
+	signed char model; /* Index in the scenario's tag references. An out-of-range index skips the batch. */
 	byte group_index;
 	byte variant_index;
 	byte packed_radius;  /* 8 units at 255 */
@@ -97,7 +98,7 @@ struct s_placement_instance
 	dword coordinates;
 	dword color;
 	dword light;
-	dword direction;
+	dword direction; /* The vertex shader gets x, y and z from 11, 11 and 10 bits, each scaled to -1 through 1. */
 	real distance; /* The renderer scales distance minus fade_start to get opacity. */
 };
 
@@ -134,7 +135,7 @@ struct s_placement_index_range
 CHECK_SIZE(s_placement_index_range, 8);
 
 /* One set of draw settings within a group. The instance tint selects a blend between the
-   two colors in seven steps. The renderer clamps the color and light amounts to 0 through 1. */
+   two colors, from 0 for first_tint to 7 for second_tint. Both amounts are clamped to 0 through 1. */
 struct s_placement_variant
 {
 	byte unknown00[4];

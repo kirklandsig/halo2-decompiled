@@ -1,4 +1,4 @@
-/* Camera field of view in radians and distance from the point the camera follows, in world units. */
+/* Horizontal field of view in radians and distance from the point the camera follows, in world units. */
 
 #ifndef VIEW_LIMITS_H
 #define VIEW_LIMITS_H

@@ -43,8 +43,9 @@ bool __fastcall word_bit_iterator_next(s_word_bit_iterator *iterator, long *bit_
    indices are valid, otherwise sets both to NONE. */
 bool __fastcall camera_find_cluster(point3f *point, long *cluster, long *leaf);
 
-/* Includes the viewer's unit in the first-person camera query and records the clusters seen. Placed
-   objects have a separate visibility test when enabled. */
+/* local_player_index is a local user slot from 0 to 3, or NONE. Includes that user's unit in the
+   first-person camera query and records the clusters seen. Placed objects have a separate visibility
+   test when enabled. */
 void __fastcall render_view_build_visibility(long local_player_index);
 
 /* Requests all predicted resources for the cluster and every cluster potentially visible from it. Skips NONE. */
@@ -66,7 +67,8 @@ void __fastcall visible_geometry_reset(void);
 /* Builds the list from visible clusters, instances and objects. includes_children also submits attached objects. */
 void __stdcall visible_geometry_collect(bool includes_children);
 
-/* Locates the section for a model, a cluster or an instance of level geometry. */
+/* Returns the s_geometry_part_summary of visible geometry entry index. A model uses its own section.
+   For level geometry, instance selects an instance's definition instead of a cluster. */
 void *__fastcall visible_geometry_get_section_info(short index, bool instance);
 
 /* Marks individual leaf indices and the enclosed subparts. With ranges set, each pair in enclosed gives the
@@ -83,11 +85,16 @@ bool __fastcall visible_geometry_part_is_visible(dword const *mask, short index,
    compressed positions. Clears the constants if the entry has no model or bounds. */
 void __fastcall visible_geometry_set_vertex_bounds(s_visible_geometry_entry const *source, word const *part_type);
 
-/* Returns the baked lighting source. With no matching level lightmap, only objects lit by script get object
-   lighting. Others get _lightmap_kind_none. */
+/* Returns the baked lighting source. With a render model tag, instance is the object's lightmap entry.
+   With tag NONE, it is a level geometry instance. k_no_visible_instance selects ordinary object lighting
+   or a cluster lightmap respectively. Without a matching level lightmap, only objects lit by script
+   get object lighting. Others get _lightmap_kind_none. */
 long __fastcall visible_geometry_get_lightmap_kind(long object_index, long tag, long instance);
 
-/* Gives the value of a switch of the shader inputs, from the light or the material that is drawn. */
+/* Returns shader input switch 0 to 7. Switches 0 and 1 count halvings of the light colors, 2 and 3
+   come from the light tag, 4 and 5 give the secondary color mode and material switch. Switch 6 tests
+   for an enabled second color in the second-color stage of stage_mask. Switch 7 tests whether the
+   light tag permits a second color. */
 long __fastcall shader_external_index_get(long switch_index, dword stage_mask);
 
 /* Empties the lists of first-person geometry and of the lights that fall on it, for a new view. */
@@ -99,8 +106,8 @@ bool __fastcall object_is_in_first_person_view(long object_index);
 /* Returns the cached first-person model count, or checks for a render model on the object. */
 short __fastcall object_get_render_model_count(long object_index, bool uses_first_person_models);
 
-/* Requests and waits for every selected section, skipping k_no_render_model_section. Returns true if all requests
-   succeed. */
+/* section_indices holds one section index per region of the render model tag. Requests and waits for
+   every selected section, skipping k_no_render_model_section. Returns true if all requests succeed. */
 bool __fastcall render_model_sections_are_loaded(long tag, byte const *section_indices);
 
 /* For a single model, copies each region's transparent sort level from the object's variant. Without a variant or
@@ -119,7 +126,8 @@ void __fastcall object_render_batch_prepare(
 void __fastcall visibility_object_lists_add_light_carrier(
 	s_bit_vector_pool *query, bool casts_shadow, long object_index);
 
-/* Tells whether a light may be seen, as some shine only in first person and some only in third person. */
+/* Tests the light's first-person and third-person restrictions. Only a light attached by a marker
+   to an object in the viewer's first-person view counts as first-person. NONE returns false. */
 bool __fastcall light_allowed_in_view_mode(long index);
 
 /* Prepares the shape if the light is bright enough and allowed in this view. Returns true only if preparation and

@@ -33,7 +33,7 @@ static inline long player_slot_next(long index)
 	return next;
 }
 
-/* player_slot_get.cpp keeps this function separate to match the original's code. */
+/* Defined in player_slot_get.cpp. Unlike indexing player_slots(), this accepts NONE and returns NULL. */
 s_player_slot_view *player_slot_get(long index);
 
 /* Only sign_in_profile runs a constructor. The other fields retain their contents. */
@@ -52,7 +52,7 @@ s_player_slot_view *__stdcall player_slots_construct(s_player_slot_view *slots)
 // @retail 0x18f8b8
 bool controller_is_connected(short index)
 {
-	// Written this way to match the original's code.
+	// The controller index is read through a pointer to match the original's code.
 	short const *index_reference = &index;
 	return g_input_globals.gamepads[*index_reference] != 0;
 }
@@ -115,7 +115,7 @@ short player_slot_count_signed_in_non_guests(void)
 	return count;
 }
 
-/* Returns the first signed-in slot (e_signed_in_player) or NONE. */
+/* Returns the first signed-in slot index or NONE. The mode (e_signed_in_player) determines whether guests count. */
 // @retail 0x18fa4d
 long player_slot_find_signed_in(long mode)
 {
@@ -252,9 +252,9 @@ long player_slot_get_team(long index)
 }
 
 // @retail 0x18ff47
-void player_slot_get_online_user(long player, dword *user)
+void player_slot_get_online_user(long controller_index, dword *user)
 {
-	s_player_slot_view *slot = &player_slots()[player];
+	s_player_slot_view *slot = &player_slots()[controller_index];
 	*(XONLINE_USER *)user = slot->user;
 }
 
@@ -308,14 +308,14 @@ struct s_local_user_identifier;
 
 inline void machine_identifier_build(s_local_user_identifier *identifier, long index);
 
-/* A new sign-in allocates a session user before applying controller, name and voice settings.
-   When the profile changes, the slot releases the old file index and adds the new one, if any,
-   to g_saved_game_storage_globals.table. */
+/* A new sign-in allocates a session user with a local ID. Online sign-in replaces that ID later.
+   Only a new sign-in or a change of file index updates the saved profile references.
+   Changes to settings alone still take effect immediately. */
 // @retail 0x18fb34
 void __stdcall player_slot_set_profile(long index, s_player_profile_settings *settings, long profile_index)
 {
 	s_player_slot_view *slot = &player_slots()[index];
-	bool changed = !(slot->flags & _player_slot_flag_signed_in) || slot->profile_index != profile_index;
+	bool update_profile_references = !(slot->flags & _player_slot_flag_signed_in) || slot->profile_index != profile_index;
 
 	if (!(slot->flags & _player_slot_flag_signed_in))
 	{
@@ -323,7 +323,7 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 		slot->session_user_index = network_session_interface_allocate_user((dword *)&slot->xuid);
 		slot->profile_index = NONE;
 	}
-	if (changed && slot->profile_index != NONE)
+	if (update_profile_references && slot->profile_index != NONE)
 	{
 		saved_game_forget_profile_index(slot->profile_index);
 	}
@@ -332,7 +332,7 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 	slot->profile_index = profile_index;
 	player_slot_apply_gamepad_settings(index);
 	player_slot_update_name(index);
-	if (changed && slot->profile_index != NONE)
+	if (update_profile_references && slot->profile_index != NONE)
 	{
 		g_saved_game_storage_globals.table.count++;
 		g_saved_game_storage_globals.table.entries[g_saved_game_storage_globals.table.count - 1].file_index =

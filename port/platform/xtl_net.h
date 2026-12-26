@@ -115,7 +115,7 @@ int __stdcall closesocket(long s);
    0xb2ea0, and a host's answer, network_message_answer_search 0x93fa0, both on port
    1001 from a socket with SO_BROADCAST set) goes to the broadcast address
    of every network the host has a card on, for the port's own base and
-   each other base the settings list (port/online/README.md), and to each
+   each other base the settings list (port/docs/settings.md), and to each
    copy of the port heard lately where it was heard; the far end takes the
    first that comes. It succeeds when one is sent. Streams carry no header and take ports as
    they are. */

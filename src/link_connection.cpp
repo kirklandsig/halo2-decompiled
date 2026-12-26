@@ -284,7 +284,8 @@ void link_connection_update_handshake(s_link_connection *connection)
 	if (network_ticks_since(connection->handshake_next_time) >= 0 &&
 		connection->handshake_count < connection->config->retry_count)
 	{
-		// Keep the signed local sequence here. The request codec reads the same bits as a dword.
+		// The request stores the local sequence as a signed long to match the original's code.
+		// The request codec reads the same bits as a dword.
 		struct
 		{
 			long sequence;
@@ -490,7 +491,7 @@ bool link_connection_next_client(s_link_connection *connection, s_connection_cli
 		}
 	} while (index != NONE && (handler->type & iterator->required_flags) != iterator->required_flags);
 
-	// Keep the reservation index even when a filter skips intervening clients.
+	// The absolute index counts skipped clients so each packet writer can find its reserved bits.
 	iterator->index = index;
 	iterator->absolute_index = absolute_index;
 	if (index == NONE)

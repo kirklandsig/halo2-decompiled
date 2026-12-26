@@ -158,7 +158,7 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 	s_projectile *projectile = (s_projectile *)object;
 	bool driver_perceived = false;
 	bool attached = false;
-	// Keep both prop state tests as short loads. Reading the field directly widens them.
+	// Both prop state tests use 16-bit loads to match the original's code. Reading the field directly widens them.
 	bool perceived = *(short *)(reference + (long)offsetof(s_prop_datum, state)) >= _prop_perceived &&
 		*(short *)(reference + (long)offsetof(s_prop_datum, state)) <= _prop_just_lost;
 	switch (actor->hazard_type)
@@ -381,7 +381,7 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 	long time = g_game_time_globals->game_time;
 	if ((1 << object->object_type) & k_object_unit_mask)
 		unit = (s_unit_record *)object;
-	// Keep sampling briefly after losing sight. Later updates require detection or an explicit request.
+	// Sampling continues briefly after sight is lost. Later updates require detection or an explicit request.
 	if ((reference->state >= _prop_perceived && reference->state <= _prop_just_lost) || force ||
 		(reference->state >= _prop_perceived && reference->detection_level > _detection_none))
 		update = true;
@@ -445,7 +445,8 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 		object_root_read_velocities(reference->object_index, &velocity, NULL);
 		real speed = (real)sqrt(velocity.i * velocity.i + velocity.j * velocity.j + velocity.k * velocity.k);
 		s_prop_tracking_view *categories = view;
-		// Keep the speed stores byte-relative. Field stores change this routine and its caller.
+		// The speed category is stored at a byte offset to match the original's code.
+		// Field stores change this routine and its caller.
 		if (speed < k_slow_speed)
 			((byte *)categories)[offsetof(s_prop_tracking_view, speed_category)] = _prop_speed_still;
 		else if (speed < k_moderate_speed)

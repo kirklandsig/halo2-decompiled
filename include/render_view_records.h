@@ -7,7 +7,8 @@
 #include "projection_storage.h"
 #include "object_shadow_markers.h"
 
-/* The start of the current view's s_camera_storage. Bounds are in pixels. */
+/* The start of the current view's s_camera_storage. Bounds are in pixels.
+   The s_view in src/frustum_projection.cpp describes a different camera, s_planar_camera. */
 struct s_view
 {
 	point3f position;

@@ -8,7 +8,8 @@
 
 enum { k_machine_address_bytes = 6 };
 
-/* Session members and player records keep the same address even when the console's IP address changes. */
+/* Session members and players share the six Ethernet address bytes. In game options the address
+   is zero for a player who left. A game set up with local players also uses zero for its machine. */
 struct s_machine_address
 {
 	byte bytes[k_machine_address_bytes];

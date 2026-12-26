@@ -184,7 +184,7 @@ void vocalization_queue_remove_speaker(long object_index)
 // @retail 0x210020
 void vocalization_on_object_deleted(long object_index)
 {
-	// Keep the deleted index on the stack across both queue walks.
+	// Both queue walks read the deleted object's index through a pointer to match the original's code.
 	long const *object_reference = &object_index;
 	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[*object_reference & 0xffff];
 	if ((1 << header->type) & (k_object_unit_mask | k_object_projectile_flag | k_object_creature_flag))

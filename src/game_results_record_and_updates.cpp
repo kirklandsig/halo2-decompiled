@@ -1026,7 +1026,7 @@ void game_results_update_player_machines(byte *results)
 	long i;
 	dword j;
 
-	// Keep the machine slots still referenced by active players.
+	// The mask marks machine slots used by active players so the next loop clears only abandoned slots.
 	for (i = 0; i < (long)k_results_slot_count; i++)
 	{
 		s_player_datum *player = machine_player_try_get(i);

@@ -95,9 +95,9 @@ struct s_variant_screen_ids_view
 	long category_id;
 };
 
-// Opens the settings of one category (e_variant_settings_page). The lobby's categories show the variant of the
-// session, all others the variant being edited. The reference to category_id keeps it on the stack, as in the
-// original.
+// The lobby's categories show the session variant. They include offsets 4 and 5, which
+// e_variant_settings_page_type skips. All other categories show the variant being edited.
+// Keep the reference to category_id so it stays on the stack.
 // @retail 0x2c83e6 standard
 void __stdcall variant_category_screen_open(long category_id, long channel, long window_slot, word user_flags)
 {
@@ -512,7 +512,7 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 	record_pool_release_all(data);
 	if (this->message)
 	{
-		bool not_in_session = !session_party_has_xuid(&message->sender);
+		bool sender_not_in_party = !session_party_has_xuid(&message->sender);
 		bool other_title;
 
 		if (TEST_FIELD_BIT(this->message->flag_bits.is_friend_request))
@@ -523,7 +523,7 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 		}
 		else if (TEST_FIELD_BIT(this->message->flag_bits.is_game_invite))
 		{
-			can_accept_game = not_in_session;
+			can_accept_game = sender_not_in_party;
 			can_decline_game = true;
 		}
 		else if (TEST_FIELD_BIT(this->message->flag_bits.is_clan_invite))
@@ -873,6 +873,8 @@ __forceinline void c_xbox_live_message_display_screen::read_details()
 					XGetLanguage();
 				}
 			}
+
+			// The meter uses the duration in milliseconds. Only update_attachment gets the byte count for playback.
 			voice_mail_length = 0;
 			voice_format = 0;
 			voice_mail_duration = 0;
@@ -2074,7 +2076,7 @@ void c_player_color_screen::on_loaded()
 {
 	char color = (char)g_window_manager.profile_edit.settings.colors[_player_color_first];
 
-	if (color >= -1 && color < k_player_color_choice_count)
+	if (color >= NONE && color < k_player_color_choice_count)
 	{
 		list.select_item((char)g_window_manager.profile_edit.settings.colors[index]);
 	}
@@ -2230,7 +2232,7 @@ void c_xbox_live_appear_offline_list::handle_item(s_controller_reference **contr
 	long controller_index = (*controller)->controller_index;
 	c_xbox_live_appear_offline_list *list = this;
 	bool end_edit = true;
-	bool begin_edit = true;
+	bool resume_edit_after_save = true;
 	s_player_profile profile;
 	long profile_index;
 
@@ -2238,7 +2240,7 @@ void c_xbox_live_appear_offline_list::handle_item(s_controller_reference **contr
 	if (g_window_manager.profile_edit.profile_index == NONE)
 	{
 		profile_edit_begin(controller_index, (s_player_profile_settings *)&profile, profile_index);
-		begin_edit = false;
+		resume_edit_after_save = false;
 	}
 	else if (g_window_manager.profile_edit.profile_index != profile_index)
 	{
@@ -2256,7 +2258,7 @@ void c_xbox_live_appear_offline_list::handle_item(s_controller_reference **contr
 	if (end_edit)
 	{
 		profile_edit_end();
-		if (begin_edit)
+		if (resume_edit_after_save)
 		{
 			controller_index = (*controller)->controller_index;
 			player_slot_get_profile(controller_index, &profile, &profile_index);
@@ -3081,7 +3083,7 @@ void c_subtitle_setting_list::bind_item_row(c_ui_widget *widget, long unused)
 	}
 }
 
-// The subtitles show as soon as one of the signed-in players wants them.
+// Records this profile's choice. Cutscenes check all signed-in profiles and, for the default, the map's language.
 // @retail 0x2c8ef5
 void c_subtitle_setting_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -3248,8 +3250,8 @@ void c_custom_game_maps_list::bind_item_row(c_ui_widget *widget, long unused)
 	}
 }
 
-// Makes the map the squad's. The list that opens after a choice of variant only goes back to screen 0xb4, an
-// id that no screen has.
+// The squad list sets the map and closes. After a variant choice the menu searches its history for
+// screen 0xb4. No screen here has that ID, so the list stays open and the squad's map stays unchanged.
 // @retail 0x2c9b17
 void c_custom_game_maps_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -3392,7 +3394,7 @@ void c_choose_player_color_list::handle_item(s_controller_reference **controller
 	short chosen_color = *(short *)item;
 	long color = 0;
 
-	if (chosen_color >= -1 && chosen_color < k_player_color_choice_count)
+	if (chosen_color >= NONE && chosen_color < k_player_color_choice_count)
 	{
 		color = chosen_color;
 	}
@@ -3658,8 +3660,8 @@ void c_game_engine_variant_category_list::initialize()
 	}
 }
 
-/* Tells whether a row is that of a game engine. The rows, the engines and the types of saved files have three
-   orders. */
+/* Matches a menu row to its game engine. The saved file types follow the row order, starting at 1
+   instead of 0. The engines have a different order. */
 static __forceinline bool variant_category_is_game_engine(short row, long engine_type)
 {
 	bool result;
@@ -3972,7 +3974,7 @@ void c_clan_member_privileges_list::bind_item_row(c_ui_widget *widget, long unus
 	list_item_set_table_text(this, widget, table, 0, k_clan_rank_count);
 }
 
-/* gives the member the rank, once the user has confirmed it */
+/* Requests the confirmed rank change. Transferring leadership requires a second confirmation. */
 // @retail 0x2c69b3
 bool __stdcall clan_member_privilege_confirmed(long controller)
 {
@@ -4189,27 +4191,33 @@ void c_multiplayer_settings_edit_list::bind_item_row(c_ui_widget *widget, long u
 			break;
 		case _appearance_setting_fourth_color:
 			name->widget_text_set_from_screen(_text_appearance_fourth_color);
-			value->widget_text_set_from_screen(player_color_get_string_id(*(s_player_color *)&g_window_manager.profile_edit.settings.colors[_player_color_fourth]));
+			value->widget_text_set_from_screen(player_color_get_string_id(
+				*(s_player_color *)&g_window_manager.profile_edit.settings.colors[_player_color_fourth]));
 			break;
 		case _appearance_setting_third_color:
 			name->widget_text_set_from_screen(_text_appearance_third_color);
-			value->widget_text_set_from_screen(player_color_get_string_id(*(s_player_color *)&g_window_manager.profile_edit.settings.colors[_player_color_third]));
+			value->widget_text_set_from_screen(player_color_get_string_id(
+				*(s_player_color *)&g_window_manager.profile_edit.settings.colors[_player_color_third]));
 			break;
 		case _appearance_setting_second_color:
 			name->widget_text_set_from_screen(_text_appearance_second_color);
-			value->widget_text_set_from_screen(player_color_get_string_id(*(s_player_color *)&g_window_manager.profile_edit.settings.colors[_player_color_second]));
+			value->widget_text_set_from_screen(player_color_get_string_id(
+				*(s_player_color *)&g_window_manager.profile_edit.settings.colors[_player_color_second]));
 			break;
 		case _appearance_setting_first_color:
 			name->widget_text_set_from_screen(_text_appearance_first_color);
-			value->widget_text_set_from_screen(player_color_get_string_id(*(s_player_color *)&g_window_manager.profile_edit.settings.colors[_player_color_first]));
+			value->widget_text_set_from_screen(player_color_get_string_id(
+				*(s_player_color *)&g_window_manager.profile_edit.settings.colors[_player_color_first]));
 			break;
 		case _appearance_setting_emblem_foreground:
 			name->widget_text_set_from_screen(_text_appearance_emblem_foreground);
-			value->widget_text_set_from_screen(player_emblem_foreground_get_string_id(g_window_manager.profile_edit.settings.emblems[_emblem_foreground]));
+			value->widget_text_set_from_screen(player_emblem_foreground_get_string_id(
+				g_window_manager.profile_edit.settings.emblems[_emblem_foreground]));
 			break;
 		case _appearance_setting_emblem_background:
 			name->widget_text_set_from_screen(_text_appearance_emblem_background);
-			value->widget_text_set_from_screen(player_emblem_background_get_string_id(g_window_manager.profile_edit.settings.emblems[_emblem_background]));
+			value->widget_text_set_from_screen(player_emblem_background_get_string_id(
+				g_window_manager.profile_edit.settings.emblems[_emblem_background]));
 			break;
 		}
 	}

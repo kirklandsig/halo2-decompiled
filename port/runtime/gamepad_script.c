@@ -1,10 +1,17 @@
-/* Read a gamepad script and publish its pads through input.c. A press
-   becomes two steps. Steps can wait on other steps, clocks, a menu or
-   the players in a session. The worker resolves those waits, applies
-   actions and follows appended lines. See README.md for the grammar. */
+/* port/runtime/gamepad_script.c: the scripted gamepad, a text file of timed
+   steps played into the game's gamepad ports (input.c). README.md, "A
+   scripted gamepad", has the file's form.
+
+   The file becomes a list of steps; a press is two of them, its down and its
+   up. A step waits for its time on one of four clocks, for the step before
+   it, for a screen of the game or for players. Two threads make the steps
+   that are due, under one lock: the script's own, and the game's just before
+   it reads a gamepad. The script's thread also reads the lines that are added
+   to a followed file. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
+int __cdecl ferror(FILE *file); /* (the C library's; the host layer has not needed it) */
 #else
 #define _GNU_SOURCE
 #include <errno.h>
@@ -23,7 +30,7 @@
 
 #define PORT_SCRIPT_PORT 0          /* the first pad's port */
 #define PORT_SCRIPT_PADS 4          /* the game's four ports */
-#define PORT_SCRIPT_LINE 512        /* the longest line read whole */
+#define PORT_SCRIPT_LINE 512        /* a longer line is left out */
 #define PORT_SCRIPT_ROWS 0x2000     /* the most rows a list can have */
 #define PORT_SCRIPT_DEFAULT_HOLD 0.5
 #define PORT_SCRIPT_POLL 0.002      /* how often the thread looks again while
@@ -33,6 +40,8 @@
 #define PORT_SCRIPT_LEVELS_POLL 0.05 /* how often the levels are counted
                                        when nothing waits on them yet */
 #define PORT_SCRIPT_FOLLOW_POLL 0.05 /* how often a followed file is read */
+#define PORT_SCRIPT_LONGEST_SLEEP 3600.0 /* a step's time may be more than a
+                                            sleep can last (inf is a number) */
 #define PORT_SCRIPT_WAIT_TOLD 30.0  /* how often the log says what a step
                                        that waits for a screen waits for */
 
@@ -143,10 +152,10 @@ struct port_script
 	struct port_script_step *steps;
 	int count;
 	int capacity;
-	/* the line before (its first step), which a +TIME counts from; -1:
-	   the moment the lines were read, at base on each clock, which a now
-	   counts from on every line */
+	/* the first step of the line before, which a +TIME counts from; -1 for
+	   the first of the lines read together, whose +TIME counts from base */
 	int previous;
+	/* each clock's count when these lines were read: a now counts from it */
 	double base[PORT_SCRIPT_CLOCKS];
 	int quiet;       /* lines it cannot read not reported (the ports' look) */
 	unsigned pads;   /* the ports its steps name, by bit */
@@ -463,16 +472,15 @@ static int port_script_parse_line(char *text, struct port_script_step *steps, st
 	return port_script_parse_control(action, extra, step, words[0], when->clock, problem, word_at);
 }
 
-/* a step's time from the file's: an absolute time is known at once, and so
-   is one that counts from the moment the lines were read; a relative one
-   counts from the step it follows (anchor, or that moment too when -1):
-   from its time when that is known and on the
-   same clock, from the moment it was made when it has been, and otherwise
-   once it is made (port_script_resolve) */
+/* gives a step its time. One that counts from a clock's start, or from the
+   moment its line was read, is known at once. One that counts from the step
+   ANCHOR (-1: from that moment too) is known when that step's own time is
+   known on the same clock; otherwise port_script_resolve finds it once that
+   step is made */
 static void port_script_place(struct port_script *script, struct port_script_step *step,
 	const struct port_script_time *time, int anchor)
 {
-	const struct port_script_step *a = anchor >= 0 ? &script->steps[anchor] : NULL;
+	const struct port_script_step *before = anchor >= 0 ? &script->steps[anchor] : NULL;
 	step->clock = time->clock;
 	step->resolved = 1;
 	step->anchor = -1;
@@ -488,12 +496,10 @@ static void port_script_place(struct port_script *script, struct port_script_ste
 	}
 	else if (time->from == PORT_SCRIPT_FROM_START)
 		step->at = time->value;
-	else if (time->from == PORT_SCRIPT_FROM_READ || !a)
+	else if (time->from == PORT_SCRIPT_FROM_READ || !before)
 		step->at = script->base[time->clock] + time->value;
-	else if (a->resolved && a->clock == time->clock)
-		step->at = a->at + time->value;
-	else if (a->made)
-		step->at = a->made_at[time->clock] + time->value;
+	else if (before->resolved && before->clock == time->clock)
+		step->at = before->at + time->value;
 	else
 	{
 		step->resolved = 0;
@@ -548,46 +554,45 @@ static int port_script_take_line(struct port_script *script, const char *path, c
 }
 
 /* a file's bytes from offset to its end, with a 0 after them; NULL when
-   the file cannot be read (reported when loud) */
+   they cannot all be read (reported when loud) */
 static char *port_script_load(const char *path, long offset, long *size, int loud)
 {
 	FILE *file = path ? fopen(path, "rb") : NULL;
 	char *data = NULL;
 	long length = 0, capacity = 0;
-	if (!file)
-	{
-		if (loud)
-			fprintf(stderr, "port runtime: gamepad script: %s cannot be read (%s); no gamepad plugged in\n",
-				path ? path : "(none)", strerror(errno));
-		return NULL;
-	}
-	if (offset > 0 && fseek(file, offset, SEEK_SET) != 0)
-		length = -1; /* nothing past the offset */
-	for (;;)
+	int whole = file && (offset == 0 || fseek(file, offset, SEEK_SET) == 0);
+	while (whole)
 	{
 		size_t got;
 		if (capacity - length < 4096)
 		{
 			long more = capacity * 2 + 4096;
 			char *grown = (char *)realloc(data, (size_t)more);
-			if (!grown)
+			whole = grown != NULL;
+			if (!whole)
 				break;
 			data = grown;
 			capacity = more;
 		}
-		if (length < 0)
-		{
-			length = 0;
-			break;
-		}
 		got = fread(data + length, 1, (size_t)(capacity - length - 1), file);
 		if (got == 0)
+		{
+			/* its end, or a read that failed: a folder opens on Linux too */
+			whole = !ferror(file);
 			break;
+		}
 		length += (long)got;
 	}
-	fclose(file);
-	if (!data)
+	if (!whole && loud)
+		fprintf(stderr, "port runtime: gamepad script: %s cannot be read (%s); no gamepad plugged in\n",
+			path ? path : "(none)", strerror(errno));
+	if (file)
+		fclose(file);
+	if (!whole)
+	{
+		free(data);
 		return NULL;
+	}
 	data[length] = 0;
 	*size = length;
 	return data;
@@ -645,41 +650,34 @@ static int port_script_read(const char *path, struct port_script *script, int fo
 
 /* ---- the game's ticks and levels ---- */
 
-/* The game's time globals (include/globals.h, s_game_time_globals): the
-   game's own g_game_time_globals points to them once its start-up has made them. Their
-   first byte (active) is set while a level runs: the game sets them up at
-   each level's start (game_time_globals_initialize, its tick count at 0)
-   and clears the byte at the level's end (game_time_stop). The long at +8
-   (game_time) counts the level's ticks. Named by the game's symbol in its
-   Microsoft form, as port/library names the globals it fills, and defined
-   here weakly, null: in the game's image the game's own definition (the
-   same four zero bytes) takes its place and the game fills it, and a
-   program without the game (the runtime's tests) links with this one,
-   which stays null. A definition, not a weak reference: GNU ld takes a
-   name with "@@" for a symbol version, and an undefined one without a
-   version section stops the link. Either way the game and the script
-   read one pointer. A GCC-built game names it g_game_time_globals, so there the
-   script's stays null. */
+/* The game's pointer to its time globals (include/globals.h,
+   s_game_time_globals), null until the game's start-up has made them. Their
+   first byte (active) is set while a level runs, and the long at +8
+   (game_time) counts the level's ticks: game_time_globals_initialize sets
+   both at a level's start, and game_time_stop clears the byte at its end.
+
+   The pointer has the game's Microsoft name for it and is defined here
+   weakly, as null. In the game the game's own definition takes its place; a
+   program without the game, such as the runtime's tests, links with this one.
+   It is no weak reference, since GNU ld takes the "@@" in the name for a
+   symbol's version and stops at one that nobody defines. A game that GCC
+   built has another name for the pointer, so there this one stays null. */
 volatile port_game_address port_script_game_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A")
 	__attribute__((weak)) = 0;
 #define PORT_SCRIPT_GAME_TICK 8 /* game_time's offset in the globals */
 #define PORT_SCRIPT_GAME_RATE 2 /* the ticks a second (a short) */
 #define PORT_SCRIPT_GAME_SCALE 12 /* the game's speed scale (a float) */
-/* A level's start: its first second at the game's own 30 ticks a second. A
-   tick count that goes back into these ticks is a level begun again (a
-   state saved at the level's start restored: the play after an opening
-   scene). The one such save seen in the whole game was made at its
-   level's tick 1 (the count back to 1 from 6,416);
-   a save made at a level's ticks 2 to 4 would be counted or not by the
-   look's timing without these ticks. */
+/* A level's start: its first second, at the game's own 30 ticks a second. A
+   tick count that goes back into these ticks is a level begun again: after an
+   opening scene the game restores the state it saved in the level's first
+   ticks. */
 #define PORT_SCRIPT_LEVEL_START_TICKS 30
 
 /* ---- the game's screens ---- */
 
-/* The game's window manager (g_window_manager) and its count of the players in its
-   session, named by the game's symbols and defined here weakly, as the time
-   globals above: a program without the game has no screen and no session. The
-   count is the game's long, which has 4 bytes on every system: an int here. */
+/* The game's window manager (g_window_manager) and its count of the players in
+   its session, by the game's names and defined weakly, as the time globals
+   above: a program without the game has no screen and no session. */
 unsigned char port_script_windows[PORT_GAME_WINDOWS_SIZE] __asm__("?g_window_manager@@3Vc_window_manager@@A")
 	__attribute__((weak)) = {0};
 LONG __attribute__((fastcall)) port_script_players(void) __asm__("?session_party_player_count@@Y" PORT_CC("I") "JXZ")
@@ -753,7 +751,9 @@ static void port_script_look_front(struct port_script_front *front)
 	if (!screen)
 		return;
 	front->screen = port_script_long(screen, PORT_GAME_SCREEN_ID);
-	/* the game's own rule (window_channel_can_accept_input) */
+	/* the game's own rule (window_channel_can_accept_input): the focus lies
+	   within the screen, which is neither opening nor closing. (The counts of
+	   32 and, below, of 256 are for a chain of widgets that does not end) */
 	for (root = widget, depth = 0; root && root != screen && depth < 32; depth++)
 	{
 		type = port_script_long(root, PORT_GAME_WIDGET_TYPE);
@@ -861,15 +861,15 @@ static void port_script_sleep_until(double at)
 		;
 }
 
-/* The most ticks the game can have run in SECONDS of the host's time: at
-   its pace, the ticks a second times its speed scale (the game's frame
-   update, src/game_time_and_random.cpp's game_time_compute_frame_ticks; 30 a second at its
-   own speed, and 30 when the globals give no pace), one more for the part
-   of a tick a frame carries to the next, and one frame's most, twice the
-   scale held to 1..5 (a game not on the network's ticks), since a frame's
-   ticks count the time from the frame before it, which may have begun
-   before the last look. A frame the game lets run without that most (the
-   network's ticks, or the game's unlimited flag) can run more. */
+/* The most ticks the game can have run in SECONDS of the host's time, by the
+   rule of its frames (src/game_time_and_random.cpp,
+   game_time_compute_frame_ticks). They are the sum of:
+   - its pace: its ticks a second times its speed scale, or 30 where the
+     globals give none;
+   - one, for the part of a tick that a frame carries to the next;
+   - the most one frame runs, twice the scale held to 1..5, since the frame
+     may have begun before the last look.
+   In a network game or a cutscene a frame can run more. */
 static double port_script_ticks_within(const unsigned char *globals, double seconds)
 {
 	short per_second = __atomic_load_n((const short *)(globals + PORT_SCRIPT_GAME_RATE), __ATOMIC_RELAXED);
@@ -916,22 +916,16 @@ static void port_script_level_begins(enum port_script_beginning how, long tick, 
 }
 
 /* the game's ticks and levels brought up to now. A level begins:
-   - when the time globals are set up after none ran (the first one seen
-     too);
-   - when a level's end and the next one's start both came between two
-     looks (the game clears the globals' first byte at a level's end and
-     sets every field up again at the next one's start, its tick count at
-     0, so the byte can be clear for less than a look's time): the tick
-     count goes back to no more than the ticks the game can have run since
-     the last look;
-   - when the game restores a state saved at a level's start (the play's
-     start after an opening scene: the save made at the level's first
-     ticks is restored when the opening ends): the tick count goes back to
-     no more than a level's first PORT_SCRIPT_LEVEL_START_TICKS ticks and
-     the ticks the game can have run since the last look.
-   A tick count that grows adds to the ticks; one that goes back further
-   (a later saved state restored) adds nothing and is written to the log.
-   The lock is held. */
+   - when a level runs and none did at the last look;
+   - when the last level's end and this one's start both came between two
+     looks: the tick count goes back to no more than the game can have run
+     since the last look;
+   - when the game restores the state it saved at the level's start, as it
+     does after an opening scene: the tick count goes back to no more than
+     PORT_SCRIPT_LEVEL_START_TICKS above that.
+   A tick count that grows adds to the ticks. One that goes back to a later
+   place is a checkpoint restored: it adds nothing, and the log says so. The
+   lock is held. */
 static void port_script_game_look(void)
 {
 	const port_game_address address = __atomic_load_n(&port_script_game_time, __ATOMIC_ACQUIRE);
@@ -1173,14 +1167,14 @@ static void port_script_resolve(struct port_script *script)
 		for (i = port_script_first; i < script->count; i++)
 		{
 			struct port_script_step *step = &script->steps[i];
-			const struct port_script_step *a;
+			const struct port_script_step *before;
 			if (step->resolved || step->wait)
 				continue; /* (a waiting step: port_script_look_waiting) */
-			a = &script->steps[step->anchor];
-			if (a->resolved && a->clock == step->clock)
-				step->at = a->at + step->offset;
-			else if (a->made)
-				step->at = a->made_at[step->clock] + step->offset;
+			before = &script->steps[step->anchor];
+			if (before->resolved && before->clock == step->clock)
+				step->at = before->at + step->offset;
+			else if (before->made)
+				step->at = before->made_at[step->clock] + step->offset;
 			else
 				continue;
 			step->resolved = 1;
@@ -1205,9 +1199,9 @@ static int port_script_next(const struct port_script *script, int clock)
 	return best;
 }
 
-/* whether a step still to be made waits on the game's reads, or on its
-   ticks or levels (wanted: those clocks): timed on one of them, or its
-   time not known yet */
+/* whether a step still to be made waits on the game: on its reads, or with
+   GAME on its ticks or levels. A step whose time is not known yet may come to
+   wait on any of them, so it counts for both */
 static int port_script_waits_on(const struct port_script *script, int game)
 {
 	int i;
@@ -1246,7 +1240,8 @@ static void port_script_say_front(const struct port_script_front *front, char *t
 			front->ready ? "" : ", opening or closing");
 }
 
-/* a screen of a maybe that did not come: its line's steps count as made */
+/* a screen of a maybe that did not come: its line's steps count as made now,
+   and the next line may count its time from them */
 static void port_script_pass_over(struct port_script *script, int at, double now, int screen)
 {
 	int line = script->steps[at].line;
@@ -1256,8 +1251,10 @@ static void port_script_pass_over(struct port_script *script, int at, double now
 	{
 		struct port_script_step *step = &script->steps[at];
 		port_script_note_made(step, now);
+		step->at = step->made_at[step->clock];
 		step->resolved = step->dropped = 1;
 	}
+	port_script_resolve(script);
 }
 
 /* the log's word, every half a minute, on a step that still waits */
@@ -1348,6 +1345,13 @@ static double port_script_clock_now(int clock, double seconds)
 	}
 }
 
+/* whether a pad's last tap waits for a read of the game's: of its press, or of
+   its release. One that is out is not read, and nothing waits for it */
+static int port_script_tap_waits(int pad)
+{
+	return port_script_pads[pad].plugged && (port_script_taps_down[pad] || port_script_release_unread[pad]);
+}
+
 /* whether a tap among the steps of CLOCK's time AT has to wait: the last one
    on its pad is not pressed, released and read yet */
 static int port_script_taps_wait(const struct port_script *script, int clock, double at)
@@ -1357,7 +1361,7 @@ static int port_script_taps_wait(const struct port_script *script, int clock, do
 	{
 		const struct port_script_step *step = &script->steps[i];
 		if (!step->made && step->resolved && step->clock == clock && step->at == at && step->action == PORT_SCRIPT_TAP &&
-			(port_script_taps_down[step->pad] || port_script_release_unread[step->pad]))
+			port_script_tap_waits(step->pad))
 			return 1;
 	}
 	return 0;
@@ -1520,7 +1524,7 @@ static int port_script_any_tap_waits(void)
 {
 	int pad;
 	for (pad = 0; pad < PORT_SCRIPT_PADS; pad++)
-		if (port_script_taps_down[pad] || port_script_release_unread[pad])
+		if (port_script_tap_waits(pad))
 			return 1;
 	return 0;
 }
@@ -1529,7 +1533,7 @@ static int port_script_any_tap_down(void)
 {
 	int pad;
 	for (pad = 0; pad < PORT_SCRIPT_PADS; pad++)
-		if (port_script_taps_down[pad])
+		if (port_script_pads[pad].plugged && port_script_taps_down[pad])
 			return 1;
 	return 0;
 }
@@ -1543,7 +1547,7 @@ static void port_script_move_focus(void)
 	struct port_script_front front;
 	struct port_script_step tap;
 	int pad = port_script_focus.pad;
-	if (!port_script_focus.line || port_script_taps_down[pad] || port_script_release_unread[pad] ||
+	if (!port_script_focus.line || !port_script_pads[pad].plugged || port_script_tap_waits(pad) ||
 		port_gamepad_film_shown())
 		return;
 	port_script_look_front(&front);
@@ -1613,17 +1617,19 @@ static void port_script_take_added(struct port_script *script, const char *added
 			script->count - before, port_script_lines);
 }
 
-/* When the thread looks again: at the next step in seconds, soon when that
-   is due but waits for a tap before it. While a tap waits for the game's read
-   every 2 ms; while a step waits on the reads every 10 ms (the game's call
-   before a read makes those: this is only the thread's own look), or on the
-   game's ticks or levels; and every 50 ms to count the levels for a step that
-   comes later. The lock is held. */
+/* When the thread looks again: at the next step in seconds, or sooner:
+   - after PORT_SCRIPT_POLL while a tap waits for the game's read;
+   - after PORT_SCRIPT_READS_POLL while a step waits on the reads, since what
+     follows it may count in seconds;
+   - after PORT_SCRIPT_GAME_POLL while a step waits on the game's ticks or
+     levels, and after PORT_SCRIPT_LEVELS_POLL to count them for later steps.
+   The lock is held. */
 static double port_script_next_look(const struct port_script *script)
 {
 	const int next = port_script_next(script, PORT_SCRIPT_SECONDS);
 	const double now = port_script_now();
-	double wake = next >= 0 ? script->steps[next].at : now + 3600.0;
+	const double longest = now + PORT_SCRIPT_LONGEST_SLEEP;
+	double wake = next >= 0 && script->steps[next].at < longest ? script->steps[next].at : longest;
 	if (wake <= now || port_script_any_tap_waits())
 		return wake > now && wake < now + PORT_SCRIPT_POLL ? wake : now + PORT_SCRIPT_POLL;
 	if (port_script_waits_on(script, 0) && wake > now + PORT_SCRIPT_READS_POLL)
@@ -1735,7 +1741,8 @@ static void port_script_start_once(void)
 	pthread_attr_init(&attributes);
 	pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
 	if (pthread_create(&thread, &attributes, port_script_thread, NULL) != 0)
-		fprintf(stderr, "port runtime: gamepad script: no thread for it; only the steps timed in reads are made\n");
+		fprintf(stderr, "port runtime: gamepad script: no thread for it; its steps are made only as the game reads its "
+			"gamepads%s\n", port_script_follow ? ", and no line added to the file is read" : "");
 	pthread_attr_destroy(&attributes);
 }
 

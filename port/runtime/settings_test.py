@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """port/runtime/settings_test.py: the port's settings agree with each other:
-the table of all of them (settings_table.h), what the code reads, the READMEs,
-and the player's settings file as each program reads and writes it.
+the table of all of them (settings_table.h), what the code reads, the page
+that explains them (port/docs/settings.md), and the player's settings file as each program reads and writes it.
 
     python3 port/runtime/settings_test.py            # the checks: a second or two
-    python3 port/runtime/settings_test.py --write    # the two tables in port/README.md, made anew from settings_table.h
+    python3 port/runtime/settings_test.py --write    # the two tables in port/docs/settings.md, made anew from settings_table.h
     python3 port/runtime/settings_test.py --file     # the settings file the game writes at its first start
 
 **What the code reads.** A setting is an environment variable whose name
@@ -12,9 +12,10 @@ begins with one of BEGINNINGS. The code reads one where its name stands as a
 text of its own in a C file (outside a comment), where a script expands it, or
 where a Python program asks the environment for it. What only sets one (a test,
 a program that starts the game) does not count, and neither does a test
-program's own reading. Each must be in the table or named in the README of a
-folder whose code reads it; the tests' own names (TESTS_OWN) need neither. The
-other way round, each name in the table must be read by something.
+program's own reading. Each must be in the table or stand in the page,
+under a group that names a folder whose code reads it; the tests' own names (TESTS_OWN) need neither. The
+other way round, each name in the table must be read by something, and each
+name that the page adds by one of the folders its group names.
 
 **What a player may set.** The settings file is for what a PC needs to be told
 and the console did not, and for the few choices that settings_table.h names.
@@ -56,8 +57,10 @@ PLAYERS = {"HALO2_PORT_" + name for name in (
     "WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_MAP GAMEPAD_MAP_FILE CAMPAIGN_PLAYERS LOG LOG_MB").split()} | {
         "PORT_ONLINE_HEADSET", "PORT_ONLINE_HEADSET_MICROPHONE", "PORT_ONLINE_HEADSET_EARPIECE", "PORT_ONLINE_ADDRESS",
         "PORT_ONLINE_BROADCAST"}
-# the parts of port/README.md with a table of the settings, and whether those are the player's
-TABLES = (("## Settings", True), ("### Variables for work on the port", False))
+# the page with every setting, below port/, and its parts with a table made from settings_table.h: whether those are the player's
+PAGE = pathlib.PurePath("docs/settings.md")
+TABLES = (("## The player's settings", True), ("## Variables for work on the port", False))
+GROUP = re.compile(r"\| \*\*.*\(((?:`\w+/`(?:, )?)+)\)\*\* \|")      # (a table's row that names the folders of those below it)
 
 READS = {
     ".c": re.compile(r'"(%s[A-Z0-9_]+)(?:%%c)?"' % BEGINNINGS),   # not a bare beginning, which code compares names with
@@ -118,7 +121,7 @@ def readme_part(readme, heading):
 
 
 def readme_table(groups, players):
-    """a table of port/README.md, from settings_table.h's: the player's settings, or all the others"""
+    """a table of the page, from settings_table.h's: the player's settings, or all the others"""
     lines = ["| %s | Values, and what they do | By itself |" % ("Setting" if players else "Variable"), "| --- | --- | --- |"]
     for title, folders, in_file, rows in groups:
         if in_file != players:
@@ -131,6 +134,18 @@ def readme_table(groups, players):
             lines.append("| %s | %s | %s |" % (", ".join("`%s`" % setting.name for setting in row), words, ", ".join(
                 "`%s`" % value if value else "-" for value in usual) if any(usual) else ""))
     return "\n".join(lines) + "\n"
+
+
+def said_by_folder(page):
+    """{folder: the names that the page's rows have under a group with that folder}"""
+    said, folders = collections.defaultdict(set), ()
+    for line in page.splitlines():
+        group = GROUP.match(line)
+        if group or not line.startswith("|"):
+            folders = re.findall(r"`(\w+)/`", group.group(1)) if group else ()
+        for folder in folders:
+            said[folder].update(one_name(name) for name in NAME.findall(line.split("|")[1]))
+    return said
 
 
 def list_mark(groups):
@@ -177,13 +192,16 @@ def faults(files, groups, players=PLAYERS):
     files = list(files)
     read, known = read_names(files), settings.known(groups)
     offered = {one_name(name) for name in known}
-    said = {path.parent.as_posix(): {one_name(name) for name in NAME.findall(text)}
-            for path, text in files if path.name == "README.md"}
+    page = "".join(text for path, text in files if path == PAGE)
+    said = said_by_folder(page)
     found = []
     for name, folders in sorted(read.items()):
         if not name.startswith(TESTS_OWN) and name not in offered and not any(name in said.get(folder, ()) for folder in folders):
-            found.append("%s is read in port/%s, and neither settings_table.h nor that folder's README has it" % (
-                name, ", port/".join(sorted(folders))))
+            found.append("%s is read in port/%s, and neither settings_table.h has it nor port/%s under that folder" % (
+                name, ", port/".join(sorted(folders)), PAGE))
+    added = {name: {folder for folder in said if name in said[folder]} for names in said.values() for name in names - offered}
+    found += ["%s stands in port/%s and none of the folders its group names reads it" % (name, PAGE)
+              for name, folders in sorted(added.items()) if not folders & read.get(name, set())]
     found += ["%s has a line in settings_table.h and nothing reads it" % name for name, setting in sorted(known.items())
               if one_name(name) not in read]
     found += ["%s has the value %s by itself, which is none it takes" % (name, setting.usual) for name, setting in known.items()
@@ -196,11 +214,11 @@ def faults(files, groups, players=PLAYERS):
     kinds = [in_file for _, _, in_file, _ in groups]
     if kinds != sorted(kinds, reverse=True):
         found.append("the groups of the player's file do not come first in settings_table.h")
-    readme = "".join(text for path, text in files if path.as_posix() == "README.md")
     for heading, own in TABLES:
-        start, end = readme_part(readme, heading)
-        if readme[start:end] != readme_table(groups, own):
-            found.append("the table under \"%s\" in port/README.md is not settings_table.h's: settings_test.py --write makes it anew" % heading.strip("# "))
+        start, end = readme_part(page, heading)
+        if page[start:end] != readme_table(groups, own):
+            found.append("the table under \"%s\" in port/%s is not settings_table.h's: settings_test.py --write makes it anew" % (
+                heading.strip("# "), PAGE))
     return found
 
 
@@ -235,22 +253,25 @@ def own_check():
     def of(row, name, readme="", other=None, **more_of):
         groups = groups_of(row, **more_of)
         text = "".join("%s\nwords\n\n%s\nmore\n" % (heading, readme_table(other or groups, own)) for heading, own in TABLES) + "## Next\n"
-        return [" ".join(line.split()[:4]) for line in faults([(path("README.md"), text), (path("x/a.c"), code % name),
-                                                               (path("x/README.md"), readme)] + more, groups, players)]
+        return [" ".join(line.split()[:5]) for line in faults([(PAGE, text + readme), (path("x/a.c"), code % name),
+                                                               (path("x/README.md"), "`HALO2_PORT_%s`" % name)] + more, groups, players)]
 
     names = lambda found: [line.split()[0] for line in found]
     return [what for what, good in (
         ("a tree in order", of("B", "B") == []),
-        ("a name in its folder's README", names(of("A2", "B", "`HALO2_PORT_B`")) == ["HALO2_PORT_A2"]),
+        ("a name in the page, under its folder", names(of("A2", "B", "| **t (`y/`, `x/`)** | |\n| `HALO2_PORT_B` | |\n")) == ["HALO2_PORT_A2"]),
+        ("a name in the page, under another folder", names(of("A2", "B", "| **t (`y/`)** | |\n| `HALO2_PORT_B` | |\n")) ==
+         ["HALO2_PORT_B", "HALO2_PORT_B", "HALO2_PORT_A2"]),
+        ("a name in the page that nothing reads", names(of("B", "B", "| **t (`x/`)** | |\n| `HALO2_PORT_GONE` | |\n")) == ["HALO2_PORT_GONE"]),
         ("a name nobody explains", names(of("B", "D")) == ["HALO2_PORT_D", "HALO2_PORT_B"]),
         ("a value by itself that the setting does not take", names(of("B", "B", usual="2")) == ["HALO2_PORT_B"]),
         ("a player's setting whose values the game's reader does not know",
          names(of("DRIVE_Z", "DRIVE_Z", takes="1..", kind="GROUP")) == ["HALO2_PORT_DRIVE_Z"] * 2),
         ("a variable in the player's file", names(of("B", "B", kind="GROUP")) == ["HALO2_PORT_B"]),
-        ("a player's group behind the others", of("B", "B", first='GROUP_VARIABLES("f", "x")\n') == ["the groups of the"]),
-        ("a README with other tables", of("B", "B", other=groups_of("B", usual="0")) == ["the table under \"Variables"] and
+        ("a player's group behind the others", of("B", "B", first='GROUP_VARIABLES("f", "x")\n') == ["the groups of the player's"]),
+        ("a page with other tables", of("B", "B", other=groups_of("B", usual="0")) == ["the table under \"Variables for"] and
          of("B", "B", other=settings.table('GROUP("g", "x")\nGROUP_VARIABLES("h", "x")\nROW("words")\nSETTING("HALO2_PORT_B", "0|1", "1")\n')) ==
-         ["the table under \"Settings\""])) if not good]
+         ["the table under \"The player's"])) if not good]
 
 
 # ---- the settings file ----
@@ -618,7 +639,7 @@ def first_difference(a, b):
 
 def tree_files():
     for path in sorted(PORT.rglob("*")):
-        if (path.suffix in READS or path.name == "README.md") and path.is_file():
+        if (path.suffix in READS or path == PORT / PAGE) and path.is_file():
             yield path.relative_to(PORT), path.read_text(encoding="utf-8", errors="replace")
 
 
@@ -632,13 +653,13 @@ def check():
         "%d faults" % len(found) if found else "all in order")
 
 
-def write_readme():
-    path = PORT / "README.md"
+def write_page():
+    path = PORT / PAGE
     text = path.read_text(encoding="utf-8")
     for heading, own in TABLES:
         start, end = readme_part(text, heading)
         if not end:
-            print("port/README.md has no table under \"%s\"" % heading.strip("# "))
+            print("port/%s has no table under \"%s\"" % (PAGE, heading.strip("# ")))
             return 1
         text = text[:start] + readme_table(settings.table(), own) + text[end:]
     path.write_text(text, encoding="utf-8")
@@ -647,7 +668,7 @@ def write_readme():
 
 def main():
     if sys.argv[1:] == ["--write"]:
-        return write_readme()
+        return write_page()
     if sys.argv[1:] == ["--file"]:
         print(file_text(settings.table()), end="")
         return 0

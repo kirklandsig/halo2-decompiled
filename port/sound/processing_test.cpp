@@ -1,4 +1,11 @@
-/* Exercise the audible voice controls through the game ABI on an exact frame clock. */
+/* What shapes a sound, on an exact clock: filters, oscillators and envelopes,
+   what stands between a source and the listener, the rooms, and pitch and
+   Doppler shift. The numbers come from the game's own writers, called through
+   parameters_test.cpp and velocity_test.cpp. SPAN names each stretch of frames,
+   and test_reference.py works out what has to be in it.
+
+   With any word behind it the program calls the device at odd times instead of
+   once for a span. The recording has to be the same. */
 #include "checks.h"
 #include "sound_mixbins.h"
 #include "sound_driver.h"
@@ -10,9 +17,10 @@ void program_voice_room(LPDIRECTSOUNDBUFFER);
 void sound_driver_set_reverb(long effect, const s_sound_driver_reverb *room);
 void program_velocity(LPDIRECTSOUNDSTREAM, real, real, real);
 void program_pitch(LPDIRECTSOUNDSTREAM, long, real);
+
 static LPDIRECTSOUND device;
-static DWORD frame;
-static bool split_clock;
+static DWORD frame;      /* where the test clock is */
+static bool split_clock; /* a span in several calls */
 
 static WAVEFORMATEX pcm(unsigned channels)
 {
@@ -51,6 +59,8 @@ static void submit(LPDIRECTSOUNDSTREAM s, short *data, DWORD bytes)
     CHECK(stream.Process, SUCCEEDED(s->Process(&p, NULL)));
 }
 
+/* A filter's words: 1,200 and 6,000 Hz, with the gains that MODE takes. ENDPOINTS:
+   frequencies and a gain beyond the ends of what the game's writers give. */
 static DSFILTERDESC description(DWORD mode, bool endpoints = false)
 {
     DSFILTERDESC d = {mode, endpoints ? 7ul : 2ul};
@@ -63,6 +73,8 @@ static DSFILTERDESC description(DWORD mode, bool endpoints = false)
     return d;
 }
 
+/* Each kind of filter over a click on a stream, a filter that is switched off or
+   rings on after the last sample, and one that two streams share. */
 static void filters()
 {
     const DWORD modes[] = {DSFILTER_MODE_BYPASS, DSFILTER_MODE_DLS2, DSFILTER_MODE_PARAMEQ,
@@ -130,12 +142,16 @@ static void filters()
     IDirectSoundBuffer_Release(b);
 }
 
+/* A triangle wave of 750 Hz. */
 static short tone(unsigned index)
 {
     int phase = index % 64;
     return (phase < 32 ? phase - 16 : 48 - phase) * 512;
 }
 
+/* The oscillators, by the pitch and by the corner and the level together, over a
+   pause too, and the envelope: a rise, a fall, and a fall in the middle of the
+   rise. */
 static void modulation()
 {
     WAVEFORMATEX wave = pcm(1);
@@ -191,6 +207,8 @@ static void modulation()
     s->Release();
 }
 
+/* A source that is hidden, then behind a wall as well, then silent on the direct
+   way. */
 static void environment()
 {
     WAVEFORMATEX wave = pcm(1);
@@ -428,6 +446,7 @@ static void game_rates()
     }
 }
 
+/* The game's own Doppler shift, by the speeds of the source and the listener. */
 static void velocities()
 {
     WAVEFORMATEX wave = pcm(1);
@@ -448,6 +467,7 @@ static void velocities()
     }
 }
 
+/* The room settings of a voice as the game's own driver works them out. */
 static void game_environment()
 {
     load_image();

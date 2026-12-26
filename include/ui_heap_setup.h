@@ -7,11 +7,12 @@ struct s_loop_allocator;
 
 extern s_loop_allocator *g_ui_heap;
 
-/* Create a pool that reuses gaps without moving widgets. Shared menus get 1 MB, online campaign
-   gets 384 KB and offline campaign gets 96 KB. A failed allocation leaves g_ui_heap null. */
+/* Create a pool for an e_game_memory_stage. Menus, multiplayer and distributed campaigns share the
+   1 MB stage. Local campaigns get 384 KB while connected to the online service and 96 KB otherwise.
+   The pool reuses gaps without moving widgets. A failed allocation leaves g_ui_heap null. */
 void __stdcall user_interface_memory_pool_create(long stage);
 
-/* Destroy the pool if present and clear g_ui_heap. */
+/* Destroy the pool if present and clear g_ui_heap. Its pages become available when the memory stage ends. */
 void __fastcall user_interface_memory_pool_release(void);
 
 #endif

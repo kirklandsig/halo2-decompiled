@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Reads the curve stored with a permutation of a sound that moves the animation of the unit it plays on. */
+/* Samples the animation weight of a sound permutation. sound_animation_follow_time checks that
+   the animation data is available and applies the permutation's other animation curves separately. */
 
 #include "base_definitions.h"
 #include "globals.h"

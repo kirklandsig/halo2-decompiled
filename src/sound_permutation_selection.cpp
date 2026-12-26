@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Chooses variations of a sound within a pitch range. Classes with uses_separate_history store
-   their choices in g_sound_permutation_history (sound_permutations.cpp). Other classes keep the last
-   and pending choices in the pitch range and the mask of used choices in the sound globals. */
+/* Chooses variations of a sound within a pitch range. The caller supplies the mask of used choices.
+   Normally the sound globals hold the mask and the pitch range holds the last and pending choices.
+   For classes with uses_separate_history, sound_permutations.cpp manages a separate bit array.
+   A looping track with a controller can also keep its own mask (looping_sound_get_permutations). */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -24,7 +25,8 @@ enum
 
 // Each random pick of an unused permutation marks it used, even if chance rejects it. When mirrored,
 // skip chances of at least 0.5 become 1 minus the chance, making rare choices more likely.
-// If supplied, all_used records whether any pick filled the mask, even if a later pick resets it.
+// If supplied, all_used stays true once a pick fills the mask, even if a later draw resets it.
+// At 32 permutations the same shift that forces a reset also makes every pick report all_used.
 // @retail 0x219110
 short sound_choose_unused_permutation(
 	s_sound_definition *definition,
@@ -115,7 +117,8 @@ struct s_sound_history_class_table
 	s_sound_class_settings *entries;
 };
 
-// Keep the two header lookups here so the original compiler reads the class table in this order.
+// header and header_alt are the count and address of the sound globals block.
+// Its datum_index names the sound classes tag. The count is read before the address to match the original's code.
 PRIVATE s_sound_class_settings *sound_get_class_history_view(s_sound_definition *definition)
 {
 	s_tag_header_globals *globals = g_globals_tag;

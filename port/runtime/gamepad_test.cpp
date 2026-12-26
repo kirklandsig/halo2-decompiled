@@ -1,22 +1,17 @@
 /* port/runtime/gamepad_test.cpp: tests of the Linux event-device backend
-   (gamepad_evdev.c) through the game's declarations. No event device can be
-   made without privileges, so a pipe carries the kernel's input events in
-   (port_evdev_attach), and the game's XGetDeviceChanges, XInputOpen and
-   XInputGetState must see the gamepad, its buttons where the game reads
-   them (input_read_gamepads: analog A, B, X, Y, black, white, left and right
-   trigger; digital dpad up, down, left, right, start, back, left and right
-   thumb), its sticks up-positive, and the stream's end as a removal.
-   test.py runs it with HALO2_PORT_INPUT_DIR set to an empty folder, so the
-   device search finds nothing of the machine's own.
+   (gamepad_evdev.c) through the calls the game makes. Nobody but root can make
+   an event device, so a pipe carries the kernel's input events in
+   (port_evdev_attach), and the rumble goes to the stand-in device of
+   test_rumble.h. test.py names an empty folder for the search
+   (HALO2_PORT_INPUT_DIR), so that it finds nothing of the PC's own.
 
-   Rumble (the game's XInputSetState, input_send_rumble) goes to the
-   stand-in device of test_rumble.h.
+   A second run ("unreadable", HALO2_PORT_TEST_MODE) has two devices that a
+   plain user may not read (on ARM64, files with mode 000): a gamepad, and a
+   keyboard that claims a gamepad's button too. test.py looks in the log that the
+   first is named, once, and the second is not.
 
-   A second run ("unreadable", HALO2_PORT_TEST_MODE) has two devices
-   a plain user may not read (on ARM64, files with mode 000), and a
-   list of their keys and axes as the kernel gives it: a gamepad's and a
-   keyboard's that claims the gamepad's button too. test.py reads that the
-   first is named, once, and the second is not. */
+   A third ("no-files") starts the backend while the program can open no more
+   files. test.py reads that the log says why no gamepad plays. */
 
 #include "test.h"
 #include "test_root.h"
@@ -93,43 +88,36 @@ static bool analog_only(BYTE a0, BYTE a1, BYTE a2, BYTE a3, BYTE a4, BYTE a5, BY
 /* the folders of a made-up system, each in the one before it */
 static void made_folders(char *path, const char *root, const char *names)
 {
-	int length = 0;
-	while (*root)
-		path[length++] = *root++;
+	test_copy(path, root);
+	char *end = path + test_length(path);
 	while (*names)
 	{
-		path[length++] = '/';
+		*end++ = '/';
 		while (*names && *names != '/')
-			path[length++] = *names++;
-		path[length] = 0;
+			*end++ = *names++;
+		*end = 0;
 		mkdir(path, 0755);
 		names += *names == '/';
 	}
 }
 
+/* a file in the folder PATH, which stays as it is */
 static void made_file(char *path, const char *name, const char *text)
 {
-	int end = 0;
-	while (path[end])
-		end++;
-	const int folder = end;
-	for (; (path[end] = *name) != 0; end++, name++)
-		;
+	char *const end = path + test_length(path);
+	test_copy(end, name);
 	int file = creat(path, 0644);
 	write(file, text, (unsigned int)test_length(text));
 	close(file);
-	path[folder] = 0;
+	*end = 0;
 }
 
+/* a device EVENT, which leads to TARGET, and the lists of its KEYS and AXES in the folder NAMES */
 static void made_device(const char *root, const char *names, const char *target, const char *event, const char *keys, const char *axes)
 {
 	char path[1024];
 	made_folders(path, root, "dev/input");
-	int end = 0;
-	while (path[end])
-		end++;
-	for (path[end++] = '/'; (path[end] = *event) != 0; end++, event++)
-		;
+	test_copy(path + test_length(path), event);
 #ifdef PORT_ARM64_32
 	/* Use the real permission check even on hosts without either device.
 	   The test's stat wrapper supplies just the type and device number. */
@@ -176,21 +164,54 @@ static int run_unreadable()
 	const char *root = getenv("HALO2_PORT_ROOT");
 	char input[1024];
 #ifndef PORT_ARM64_32
+	/* (4: may it be read; 0: is it there) */
 	if (access("/dev/mem", 4) == 0 || access("/dev/port", 4) == 0 || access("/dev/mem", 0) != 0 || access("/dev/port", 0) != 0)
 		printf("NOTE unreadable: not tried, the host has no two devices that this user may not read\n");
 	else
 #endif
 	{
-		made_device(root, "sys/class/input/event7/device/capabilities", "/dev/mem", "event7", pad, "3003f\n");
-		made_device(root, "sys/class/input/event8/device/capabilities", "/dev/port", "event8", keyboard, "0\n");
+		made_device(root, "sys/class/input/event7/device/capabilities", "/dev/mem", "/event7", pad, "3003f\n");
+		made_device(root, "sys/class/input/event8/device/capabilities", "/dev/port", "/event8", keyboard, "0\n");
 		made_folders(input, root, "dev/input");
 		made_other_devices(input);
 		setenv("HALO2_PORT_INPUT_DIR", input, 1);
 		XInitDevices(1, device_types);
-		Sleep(6500);
+		Sleep(6500); /* (the log's line comes after three seconds, and must not come again) */
 		TEST_CHECK("XGetDeviceChanges", "a gamepad that may not be read is in no port",
 			!XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals));
 	}
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}
+
+/* The system's own long, four bytes or eight */
+#ifdef PORT_ARM64_32
+typedef unsigned long long host_word;
+#else
+typedef unsigned long host_word;
+#endif
+extern "C" int __cdecl getrlimit(int resource, host_word limits[2]);
+extern "C" int __cdecl setrlimit(int resource, const host_word limits[2]);
+extern "C" int __cdecl dup(int fd);
+
+/* the backend's start with room for no more open files: its thread cannot be
+   woken, so there is none */
+static int run_no_files()
+{
+	enum { OPEN_FILES = 7 }; /* the system's number for the limit */
+	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
+	host_word usual[2], full[2];
+	int stream[2];
+	pipe(stream);
+	const int next = dup(0);
+	close(next);
+	getrlimit(OPEN_FILES, usual);
+	full[0] = (host_word)next;
+	full[1] = usual[1];
+	setrlimit(OPEN_FILES, full);
+	XInitDevices(1, device_types);
+	setrlimit(OPEN_FILES, usual);
+	TEST_CHECK("port_evdev_attach", "takes no gamepad when the backend could not start", port_evdev_attach(stream[0]) == -1);
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }
@@ -544,6 +565,8 @@ int main()
 	const char *mode = getenv("HALO2_PORT_TEST_MODE");
 	if (mode && test_same(mode, "unreadable"))
 		return run_unreadable();
+	if (mode && test_same(mode, "no-files"))
+		return run_no_files();
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
 	DWORD insertions, removals;
 

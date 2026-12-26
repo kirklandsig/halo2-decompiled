@@ -10,6 +10,8 @@
 #include "render_light_setup.h"
 #include "polygon_clip_and_projection.h"
 
+/* These axes describe facing relative to travel. Facing left of the path means walking
+   right relative to the body, so _facing_axis_left has the value of _movement_axis_right. */
 enum
 {
 	_facing_axis_forward = 0,
@@ -82,9 +84,9 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 	}
 	else
 	{
-		real fallback_dot;
-		real direction_dot;
-		real perpendicular_dot;
+		real facing_forward_dot;
+		real aim_forward_dot;
+		real aim_left_dot;
 
 		// Complete the opposite axes and project the aim and current facing.
 		for (long component = 0; component < (long)NUMBEROF(axes[_facing_axis_forward].n); ++component)
@@ -94,15 +96,15 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 
 		if (three_dimensional)
 		{
-			fallback_dot = dot3f(fallback, &axes[_facing_axis_forward]);
-			direction_dot = dot3f(direction, &axes[_facing_axis_forward]);
-			perpendicular_dot = dot3f(direction, &axes[_facing_axis_left]);
+			facing_forward_dot = dot3f(fallback, &axes[_facing_axis_forward]);
+			aim_forward_dot = dot3f(direction, &axes[_facing_axis_forward]);
+			aim_left_dot = dot3f(direction, &axes[_facing_axis_left]);
 		}
 		else
 		{
-			fallback_dot = fallback->i * axes[_facing_axis_forward].i + fallback->j * axes[_facing_axis_forward].j;
-			direction_dot = direction->i * axes[_facing_axis_forward].i + direction->j * axes[_facing_axis_forward].j;
-			perpendicular_dot = direction->i * axes[_facing_axis_left].i + direction->j * axes[_facing_axis_left].j;
+			facing_forward_dot = fallback->i * axes[_facing_axis_forward].i + fallback->j * axes[_facing_axis_forward].j;
+			aim_forward_dot = direction->i * axes[_facing_axis_forward].i + direction->j * axes[_facing_axis_forward].j;
+			aim_left_dot = direction->i * axes[_facing_axis_left].i + direction->j * axes[_facing_axis_left].j;
 		}
 
 		/* A sideways choice requires nearly perpendicular aim away from the vertical.
@@ -111,17 +113,17 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 		real up_dot = dot3f(g_real_math_up3d, direction);
 		real threshold = k_sideways_aim_limit;
 
-		if (fabs(fallback_dot) < k_sideways_facing_limit)
+		if (fabs(facing_forward_dot) < k_sideways_facing_limit)
 			threshold = k_hold_sideways_aim_limit;
 
-		bool along = fabs(direction_dot) > threshold;
+		bool along = fabs(aim_forward_dot) > threshold;
 		bool vertical = fabs(up_dot) > k_vertical_aim_threshold;
 		long index;
 
 		if (along || vertical)
-			index = direction_dot >= 0.0f ? _facing_axis_forward : _facing_axis_backward;
+			index = aim_forward_dot >= 0.0f ? _facing_axis_forward : _facing_axis_backward;
 		else
-			index = perpendicular_dot >= 0.0f ? _facing_axis_left : _facing_axis_right;
+			index = aim_left_dot >= 0.0f ? _facing_axis_left : _facing_axis_right;
 
 		if (axis_index)
 			*axis_index = (short)index;

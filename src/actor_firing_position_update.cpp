@@ -106,7 +106,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 
 				if (!should_reposition)
 				{
-					// Preserve the byte result of the obstruction test.
+					// The obstruction result is stored as a byte to match the original's code.
 					*(byte *)&should_reposition = (byte)actor_has_obstructed_fire(actor_index);
 					if (!should_reposition)
 					{

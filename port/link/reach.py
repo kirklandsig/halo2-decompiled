@@ -6,7 +6,7 @@ writes 8 bytes, or a cast lets a function read a global as a larger type.
 Why the link needs it: what lies behind a short variable is the compiler's
 choice. The game's own compiler may have left padding there, and so may an
 unoptimised build, while the next build puts the return address or a saved
-register there (port/link/README.md, "An optimised game build").
+register there (port/link/docs/program.md, "An optimised game build").
 
 Compile each file to LLVM text with its own flags. Read two versions, one
 after mem2reg and one with additional passes that unroll small loops.

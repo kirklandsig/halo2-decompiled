@@ -10,7 +10,7 @@
 # by itself (18 s later, one player left), and the post-game statistics' B
 # takes the host back to the lobby; B out of the lobby, the sign-in and the
 # main menu's sign-out dialog. Each step in the game is a tap. Needs the
-# player's executable (port/menus/README.md, "A game start"). Nothing is
+# player's executable (port/menus/README.md, "Running it"). Nothing is
 # pressed between the leave and the statistics: the game has ended by then, and
 # a press would meet them.
 # menus: --seconds 1100 --game-start --cache menus-game

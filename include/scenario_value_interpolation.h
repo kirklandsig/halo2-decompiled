@@ -38,7 +38,7 @@ CHECK_OFFSET(s_scenario_interpolators_view, interpolator_count, 0x3c0);
 /* Game state keeps one transition per definition. Times are absolute game seconds. */
 struct s_interpolator_state
 {
-	real value; /* Last raw sample, before adding input or applying the tag function. */
+	real value; /* Raw value from the last update or a script, before adding input or applying the tag function. */
 	real start_value;
 	real target_value;
 	real current_time; /* Time stays fixed while stopped. */
@@ -64,8 +64,9 @@ CHECK_SIZE(s_interpolator_globals, 0x204);
 
 extern s_interpolator_globals *g_interpolator_globals;
 
-/* Sample active ramps at game time, then accumulate input over delta seconds from ramps with no links.
-   A ramp with zero or negative duration samples as zero. */
+/* Sample active ramps at game time. A nonpositive duration gives a raw value of zero.
+   Each active ramp then adds its source's raw value times delta seconds to its accumulated input.
+   The source can be stopped but must have neither an input nor a scale. */
 void interpolators_update(real delta);
 
 /* Freeze the ramps at their last update. Resuming shifts both endpoints by the time spent stopped. */
@@ -106,7 +107,8 @@ real interpolator_progress(long name);
 real interpolator_start_time(long name);
 real interpolator_get_end_time(long name);
 
-/* Sample between the start (0) and target (1) without advancing the ramp. */
+/* Clamp fraction to [0, 1] and sample between the start and target without advancing the ramp.
+   This works even for a ramp with no duration. */
 real interpolator_value_at_fraction(long name, real fraction, bool evaluate);
 
 /* Sample at absolute game time in seconds or relative to the last update, even while stopped.

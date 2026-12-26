@@ -269,13 +269,18 @@ def map_letters_side_by_side():
 
 @check
 def readme_is_a_document():
-    """Check the README's length, line widths, file and script names, and sections cited by scripts.
-    Also check the README and the folder's Python and text files for references to numbered rounds or lanes
+    """Check the length of the README and of its pages in docs/, their line widths, that they name each file and script, and that the
+    README has each section that a script cites, as a heading or as the words of a link.
+    Also check them and the folder's Python and text files for references to numbered rounds or lanes
     and lettered runs."""
-    text = open(os.path.join(HERE, "README.md")).read()
-    lines = text.split("\n")
-    assert len(lines) <= 900, "%d lines" % len(lines)
-    wide = [l for l in lines if len(l) > 100 and not l.startswith("|")]
+    readme = open(os.path.join(HERE, "README.md")).read()
+    pages = {name: open(os.path.join(HERE, "docs", name)).read() for name in os.listdir(os.path.join(HERE, "docs"))}
+    assert len(readme.split("\n")) <= 200, "README.md: %d lines" % len(readme.split("\n"))
+    for name, text in pages.items():
+        assert len(text.split("\n")) <= 400, "%s: %d lines" % (name, len(text.split("\n")))
+        assert "(docs/%s)" % name in readme, "README.md has no link to docs/%s" % name
+    text = readme + "".join(pages.values())
+    wide = [l for l in text.split("\n") if len(l) > 120 and not l.startswith("|")]
     assert not wide, wide[:3]
     found = re.findall(r"(?i)\b(?:rounds? \d+|lanes? \d+|runs? [a-z] (?:and|was|had|came|did)\b|run [b-z]\b)", text)
     assert not found, found[:5]
@@ -284,11 +289,11 @@ def readme_is_a_document():
             dated = re.findall(r"(?i)\brounds? [1-9]\d\d|\blanes? [1-9]\d?\b|\b[Rr]uns? [b-z]\b",
                                open(os.path.join(folder, name)).read())
             assert not dated or name == "reports.py", (name, dated[:5])
-            assert name in text or "scripts" in folder or name == "__init__.py", "%s is not in README.md" % name
+            assert name in text or "scripts" in folder or name == "__init__.py", "%s is not in README.md or docs/" % name
     for name in os.listdir(os.path.join(HERE, "scripts")):
         stem = name[:-4]
-        assert stem in text or stem.endswith("-slow") and stem[:-5] in text, "%s is not in README.md" % name
-    heads = [l.lstrip("#").strip() for l in lines if l.startswith("#")] + re.findall(r"\*\*([^*]+?)\.?\*\*", text)
+        assert stem in text or stem.endswith("-slow") and stem[:-5] in text, "%s is not in README.md or docs/" % name
+    heads = [l.lstrip("#").strip() for l in readme.split("\n") if l.startswith("#")] + re.findall(r"\[([^\]]+)\]\(", readme)
     cited = set()
     for folder, _, files in os.walk(os.path.join(ROOT, "port")):
         for name in files:

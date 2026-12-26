@@ -57,13 +57,14 @@ c_havok_temporary_capsule::~c_havok_temporary_capsule()
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #endif
 
-// Keep the inline declaration for the transform used in the contact test.
+// The world transform used in the contact test is declared inline to match the original's code.
 inline transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
 
 class c_part;
 struct s_physics_transformed_sphere;
 struct s_physics_capsule_element;
-/* get_shape looks up a physics shape by index in the definition. */
+/* The three blocks hold dead spheres, capsules and spheres. get_shape uses the capsules
+   if there are any, otherwise the last block of spheres. */
 struct s_part_table
 {
 	byte unknown00[0x20];
@@ -96,31 +97,33 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 
 	if (position)
 	{
-		real near_distance = k_small_error;
+		real small_limit = k_small_error;
 		// Allow more drift for a dying or lethally hit biped.
 		if (biped_is_moving_freely(object_index))
 		{
 			s_unit_record *active = (s_unit_record *)OBJECT_DATUM_AT(object_index);
-			near_distance = field_bit_test(active->state_flags, _unit_hit_lethal_region_bit) ?
+			small_limit = field_bit_test(active->state_flags, _unit_hit_lethal_region_bit) ?
 				k_lethal_hit_small_error : k_free_biped_small_error;
 		}
 
 		// Tolerate larger errors on vehicles and on units controlled here.
-		real far_distance;
+		real large_limit;
 		if (mode == _motion_for_local_unit)
 		{
-			far_distance = is_vehicle ? k_local_vehicle_large_error : k_local_unit_large_error;
+			large_limit = is_vehicle ? k_local_vehicle_large_error : k_local_unit_large_error;
 		}
 		else
 		{
-			far_distance = is_vehicle ? k_vehicle_large_error : k_large_error;
+			large_limit = is_vehicle ? k_vehicle_large_error : k_large_error;
 		}
-		// Computing the difference twice matches the original's code. Both tests mean above the limit.
+
+		// The position difference is computed twice to match the original's code.
+		// An error exactly at either limit is within it.
 		vector3f delta;
 		vector3d_from_points3d(&current, position, &delta);
-		above_large_limit = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k > far_distance * far_distance;
+		above_large_limit = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k > large_limit * large_limit;
 		vector3d_from_points3d(&current, position, &delta);
-		above_small_limit = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k > near_distance * near_distance;
+		above_small_limit = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k > small_limit * small_limit;
 	}
 
 	// Attached objects follow their parents. Otherwise the motion mode determines which errors to accept.
@@ -169,8 +172,8 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 		selection = _correction_ignore;
 	}
 
-	// For small errors only bipeds, vehicles and crates select steering. simulation_object_correct_motion
-	// skips steering for free-moving bipeds and when neither velocity is supplied.
+	// A missing position also takes the small-error path. Only bipeds, vehicles and crates can steer.
+	// simulation_object_correct_motion skips steering for free-moving bipeds or when both velocities are absent.
 	if (check_steering_support)
 	{
 		s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];

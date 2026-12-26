@@ -25,8 +25,10 @@ struct s_path_trace_result
 	byte jump_transition_data[0x24 - 0x1c];
 };
 
-/* The trace writes only the first byte of blocked in s_path_trace_result. This view names the
-   fields it writes. edge_index is 0xffff when the trace does not stop at an edge.
+/* At a blocking edge, sector_index is the sector being left and point keeps the origin's height.
+   Otherwise edge_index is 0xffff. A clear trace gives the requested end point and distance even
+   if it reaches the target sector early. A target missed at the distance limit gives that end
+   point but distance zero.
    jump_transition_distance records the first crossing of an edge with bit 9 set into a sector
    without the +z flag. It is -0.1 if the first sector examined lacks that flag and stays at the
    largest real if the trace records no transition. */
@@ -45,7 +47,9 @@ struct s_sector_trace_result
 
 /* Traces from origin, which lies in sector_index, along direction up to distance or until it reaches
    target_sector_index (NONE for no target). Returns true for a blockage, including a target missed
-   at the distance limit. An optional location can rule out individual edges.
+   at the distance limit. A target starting less than 0.01 units beyond the limit still counts.
+   An optional location can rule out edges with bit 7 set. A crossing more than 0.1 units behind
+   the previous one or another clear crossing after 201 crossings ends the trace as clear.
    The trace is clear if pathfinding is null, the start sector is invalid
    or the horizontal component of direction has length at most 0.00001. */
 bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *origin, long sector_index,
@@ -73,10 +77,12 @@ bool path_trace_horizontal_segment(
 bool __fastcall line_plane_intersection_parameter(
 	point3f const *point, vector3f const *direction, plane3f const *plane, real *distance);
 
-/* Returns true for a missing start sector or a blocked route. Tests the center and both sides at
-   radius unless skip_edge_checks is set. The optional obstacle list excludes ignored_obstacle and, if
-   requested, flagged obstacles. stop_at_goal discounts the last radius except for a blocked center
-   outside the requested sector. trace records the nearest obstruction and the sector on the center line. */
+/* Returns true for a missing start sector or a blocked route. Unless skip_edge_checks is set,
+   requires a +z start sector and tests the center and both sides at radius. A side hit counts only
+   if the center or the way from the hit to the end is blocked. Obstacle tests still run with edge
+   checks off. They skip ignored_obstacle and, with ignore_flagged, obstacles with bit 0 set.
+   stop_at_goal discounts the last radius except for a blocked center outside the requested sector.
+   trace records the nearest obstruction and the sector on the center line. */
 bool __stdcall avoidance_trace_clearance(
 	s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles, short ignored_obstacle,
 	point2f const *origin, long sector, long target_sector, point2f const *direction, real radius,
@@ -88,9 +94,10 @@ bool __stdcall avoidance_trace_clearance(
 bool __fastcall path_find_reachable_sector(
 	point3f const *origin, point3f const *target, long sector_index, long *output_sector);
 
-/* Casts four units down from half a unit above point along the supplied axis. Returns the contact
-   sector or NONE. If supplied, point_out receives an s_path_node_position in object coordinates when
-   possible, otherwise in world space. On a miss it receives the original point. */
+/* Casts four units down from half a unit above point along the supplied axis. Uses the ray start
+   for the sector lookup and returns the sector or NONE. collision holds the collision test result.
+   If supplied, point_out receives the hit as an s_path_node_position relative to the object's node
+   when possible, otherwise in world space. On a miss it receives the original point. */
 long __fastcall path_probe_ground_along_axis(
 	vector3f const *up, point3f const *point, long *point_out, s_collision_test_result *collision);
 

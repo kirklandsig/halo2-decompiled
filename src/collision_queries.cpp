@@ -1410,7 +1410,7 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 	bool result = false;
 	if (radius > 0.0f)
 	{
-		// Keep one-sided normal traces separate from traces in both directions.
+		// Two-way traces determine the sphere fit only if there are no one-sided normal traces.
 		point3f normal_trace_sum;
 		point3f two_way_trace_sum;
 		two_way_trace_sum = *g_real_math_origin3d;

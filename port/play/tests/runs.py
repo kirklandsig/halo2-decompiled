@@ -499,7 +499,7 @@ def online_loopback():
 def network_bases():
     """port/play names the network port bases its runs take (PLAY_BASES) and those other folders' runs take
     (OTHER_BASES); no two clash (a base takes the game's ports 1000 to 1006 above it), every base a command in the
-    README or run.py gives is one of port/play's, and the README's table lists them all."""
+    guides or run.py give is one of port/play's, and the table in docs/running.md lists them all."""
     assert network.bases_clash(48300, 48306) and not network.bases_clash(48300, 48307)
     assert network.bases_clash(48306, 48300) and network.bases_clash(48300, 48300)
     for a, b in itertools.combinations(list(network.PLAY_BASES) + list(network.OTHER_BASES), 2):
@@ -507,8 +507,10 @@ def network_bases():
     for b in list(network.PLAY_BASES) + list(network.OTHER_BASES):
         assert 0 <= b <= network.LOOPBACK_BASE_MAX, b
     assert 48400 not in network.PLAY_BASES and 48300 not in network.PLAY_BASES
-    readme = open(os.path.join(HERE, "README.md")).read()
-    text = readme + open(os.path.join(HERE, "run.py")).read()
+    pages = {name: open(os.path.join(HERE, name)).read() for name in ["README.md"] + [
+        os.path.join("docs", name) for name in sorted(os.listdir(os.path.join(HERE, "docs")))]}
+    readme = pages[os.path.join("docs", "running.md")]
+    text = "".join(pages.values()) + open(os.path.join(HERE, "run.py")).read()
     given = [int(b) for m in re.finditer(r"--online-loopback (\d+(?:,\d+)*)", text) for b in m.group(1).split(",")]
     assert given, "no command with --online-loopback found"
     for b in given:
@@ -516,4 +518,4 @@ def network_bases():
     table = readme[readme.index("**Network port bases**"):]
     table = table[:table.index("\n\n", table.index("| Base |"))]
     for b in list(network.PLAY_BASES) + list(network.OTHER_BASES):
-        assert str(b) in table, "the README's bases table leaves out %d" % b
+        assert str(b) in table, "the bases table of docs/running.md leaves out %d" % b

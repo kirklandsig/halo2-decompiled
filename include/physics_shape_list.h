@@ -22,7 +22,8 @@ enum
 	_shape_list_kind = 10
 };
 
-/* The list retains the child shape. Its collision filter is optional. */
+/* The list retains the child shape. It copies the optional collision filter key without
+   taking a reference to it. */
 struct s_havok_referenced_child
 {
 	union
@@ -62,7 +63,7 @@ public:
 	/* Retains each nonnull shape. A missing filter array gives it a null filter.
 	   A null shape still counts but leaves the corresponding entry untouched. */
 	void havok_shape_list_set_children(
-		c_havok_referenced_object **shapes, long count, c_havok_referenced_object **filters);
+		c_havok_referenced_object **shapes, long child_count, c_havok_referenced_object **filters);
 };
 
 class c_havok_reference_counted;
@@ -116,10 +117,14 @@ public:
 	{
 		list().c_havok_shape_list::get_bounds((__m128 const *)transform, tolerance, out);
 	}
+	/* Returns the greatest projection of any child along direction. */
 	virtual float reach(__m128 const &direction) const
 	{
 		return list().c_havok_shape_collection::havok_collection_get_maximum_projection(&direction);
 	}
+	/* Both ray queries visit every child the ray's filter accepts. cast_ray returns whether
+	   any child hit and records the last child key that reported a hit. collect_hit passes
+	   the collector to each accepted child. */
 	virtual c_havok_ray_test_result cast_ray(
 		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 	{

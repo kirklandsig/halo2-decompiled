@@ -292,7 +292,7 @@ long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
 	iterator.reference.block_or_type = _behavior_stalk;
 	iterator.reference.entry_index = NONE;
 	s_slot_memory_entry *entry;
-	// Keep the slot pointer in a register across the invitation loop.
+	// The stalk slot pointer stays in a register across the invitation loop to match the original's code.
 	register s_stalk_slot *state = (s_stalk_slot *)slot;
 	long joint_index = NONE;
 	while ((entry = joint_next_unexpired_invitation(&iterator)) != NULL)

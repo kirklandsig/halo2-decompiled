@@ -34,7 +34,8 @@ void input_gamepad_state_initialize(void)
 	memset(g_input_gamepad_globals, 0, sizeof(g_input_gamepad_globals));
 	for (long index = 0; index != NONE; )
 	{
-		// Keep the index on the stack across the call to input_preferences_set_defaults.
+		// The gamepad index stays on the stack across the call to input_preferences_set_defaults
+		// to match the original's code.
 		long const *index_reference = &index;
 		input_preferences_set_defaults(&((s_player_gamepad_storage *)g_input_gamepad_globals)->preferences[*index_reference]);
 		((s_player_gamepad_storage *)g_input_gamepad_globals)->has_mapped_state[index] =

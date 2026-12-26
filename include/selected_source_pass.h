@@ -1,4 +1,5 @@
-/* Each render pass draws from the queue for the view, a light or its shadow casters.
+/* Most render passes draw from the queue for the view, a light or its shadow casters.
+   The HUD uses the same pass setup and draws its own elements.
    The pass settings select the target and tell the renderer what to clear before drawing. */
 
 #ifndef SELECTED_SOURCE_PASS_H
@@ -21,8 +22,8 @@ extern byte g_transparent_objects_rendering;
 extern byte g_first_person_rendering;
 extern bool g_bloom_mask_drawn;
 
-extern long g_render_active_mode; /* e_render_mode, or _render_mode_none when a pass is skipped. */
-extern long g_render_mode_target;
+extern long g_render_active_mode; /* e_render_mode, or _render_mode_none after a skipped or finished pass. */
+extern long g_render_mode_target; /* The pass's target. render_mode_end resets it to NONE. */
 extern long g_render_main_target_index;
 extern void *g_render_active_mode_group; /* The source group number stored as a pointer. */
 extern s_record_sources *g_render_active_mode_sources;

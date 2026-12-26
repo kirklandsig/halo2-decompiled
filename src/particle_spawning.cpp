@@ -61,7 +61,7 @@ void particle_emitter_spawn_at_point(s_particle_emitter_datum *emitter, s_partic
 			(_random(&g_random_seeds->seed, 0, 0) * k_particle_collision_test_interval) >> (long)k_random_result_shift;
 		added_particle->normalized_age = 0.f;
 
-		// Keep four random seeds for this particle throughout its lifetime.
+		// Each particle keeps the same four random seeds throughout its lifetime.
 		t_particle_random_fraction random_fraction;
 		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
 		added_particle->horizontal_flip_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
@@ -181,7 +181,7 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 		added_particle->collision_countdown = random_index(&g_random_seeds->seed, k_particle_collision_test_interval);
 		added_particle->normalized_age = 0.f;
 
-		// Keep four random seeds for this particle throughout its lifetime.
+		// Each particle keeps the same four random seeds throughout its lifetime.
 		t_particle_random_fraction random_fraction;
 		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
 		added_particle->horizontal_flip_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
@@ -191,6 +191,9 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 		added_particle->property_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
 		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
 		added_particle->mesh_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
+
+		// Shape births keep the zero rotation phase supplied by record_pool_allocate.
+		// All births in this step take the same system age, regardless of step_fraction.
 
 		// Shape births keep the zero rotation phase supplied by record_pool_allocate.
 		// All births in this step take the same system age, regardless of step_fraction.

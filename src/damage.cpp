@@ -2991,7 +2991,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 				vector3f lifted_impulse;
 				vector3f thrown_impulse;
 
-				// Keep the direct impulse and build two progressively higher throws.
+				// Only the two progressively higher throws use the campaign multiplier.
 				impulse.i = direction.i * scale;
 				impulse.j = direction.j * scale;
 				impulse.k = direction.k * scale;
@@ -4546,7 +4546,7 @@ void __stdcall damage_apply_constraint_changes(long object_index, short break_ma
 			(object->havok_component_index & 0xffff) * (long)sizeof(s_havok_component));
 		s_havok_node_states states;
 
-		// Keep the node poses and velocities across the physics rebuild.
+		// The detached pieces and the rebuilt object inherit the saved node poses and velocities.
 		havok_component_node_states_get(component, &states);
 		if (break_mask)
 		{

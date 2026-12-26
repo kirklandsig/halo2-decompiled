@@ -7,9 +7,11 @@
 union point3f;
 struct s_path_node_position;
 
-/* On the ground, probes below the target or a sideways detour. Returns false if no path sector is found.
-   A vertical approach always succeeds and leaves sector_index alone. It aims one unit above the target
-   until within two horizontal units. Both sector_index and is_detour are optional. */
+/* On the ground, probes below the target or a sideways detour. Writes sector_index only on success.
+   Even if no sector is found, approach_point receives the hit or, on a miss, the chosen destination.
+   A vertical approach always succeeds without a probe. It aims one unit above the target until within
+   two horizontal units. is_detour marks either a sideways or an upward offset. Both sector_index and
+   is_detour are optional. */
 bool __stdcall vehicle_find_approach_point(
 	long actor_index, long object_index, point3f const *target_point, s_path_node_position *approach_point,
 	long *sector_index, bool can_approach_vertically, bool *is_detour);

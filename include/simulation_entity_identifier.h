@@ -14,12 +14,14 @@ enum
 	k_entity_slot_count = 1 << k_entity_index_bits
 };
 
-/* What a channel reads from a packet comes in blocks of up to eight payloads. Each is an address and a size. */
+/* A received block holds up to eight payloads, each with a byte count, a type and an address.
+   A chain of four entities needs all eight for creation data and state. */
 enum { k_replication_payload_capacity = 8 };
 
 struct s_bitstream;
 
-/* Writes the low 10 bits of the identifier (slot), then its high 4 bits (salt). */
+/* Writes the low 10 bits of the identifier (slot), then its high 4 bits (salt).
+   The receiver clears the intervening bits, so NONE cannot be transmitted this way. */
 void __fastcall simulation_write_entity_identifier(long identifier, s_bitstream *stream);
 
 #endif

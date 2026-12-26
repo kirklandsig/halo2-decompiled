@@ -36,15 +36,16 @@ void __stdcall sound_driver_synchronize_controller_streams(long controller_index
    other than 22050 and 44100 Hz use the pitch adjustment for 32000 Hz. */
 real __fastcall sound_driver_channel_playback_rate(long channel_index, long sample_rate_index);
 
-/* Fill in the inclusive channel ranges by type, the channels in each stream state and the free voices. */
+/* Fill in the inclusive channel ranges by type and the channel masks by stream state.
+   Read the free voice mask only up to standard_voice_count. The last word can have spare bits set. */
 void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usage);
 
 /* Stops the channel and saves a nonnegative byte offset for the next ADPCM chunk. WMA ignores it. A
    channel with a controller stays paused until sound_driver_synchronize_controller_streams starts it. */
 void __fastcall sound_driver_reset_channel(long channel_index, long offset);
 
-/* Copy front and rear levels for direct and split sends and the following 48 bytes of settings.
-   Reinitialize the sends with the new mix. */
+/* Copy front and rear levels for direct and split sends, in decibels stored as real bits.
+   Copy k_sound_effect_settings_bytes from settings and reinitialize the sends with the new mix. */
 void __stdcall sound_driver_apply_mix(dword const *direct_levels, dword const *split_levels, void const *settings);
 
 /* Ignore invalid mix bins or buffer indices. Restart the loop at full volume on bin 14.
@@ -54,20 +55,23 @@ void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *
 /* Release streams, voices, the sound device and the WMA decoder. */
 void __fastcall sound_driver_dispose(void);
 
-/* Skip the component count and apply the blocks that follow it to the sound processor. */
+/* size counts bytes including the first dword, which counts components. One component can supply
+   four speaker blocks. Walk the blocks by size, skipping those marked to be skipped.
+   A NULL buffer or zero size does nothing. */
 void __fastcall sound_driver_apply_effect_blocks(dword size, dword const *buffer);
 
-/* Ignore NULL parameters. Send effect data and update the filter for interpolation changes of
-   at least 0.0001. With force, always update the filter, set oscillators and clear unused settings. */
+/* Ignore NULL parameters. Send effect data even when the filter stays the same. Update the filter
+   if interpolation has changed by at least 0.0001 since the previous call with parameters.
+   With force, set the filter and oscillators and clear unused settings. Only mono accepts both filters together. */
 void __fastcall sound_driver_apply_channel_effects(
 	long channel_index, s_sound_channel_parameters const *parameters, bool force);
 
 /* Send changed room and reverb settings, commit deferred changes and feed the streams. */
 void __fastcall sound_driver_end_frame(void);
 
-/* Takes over the listener's direction and the environments around it. Reverb settings that differ are
-   marked, and sound_driver_end_frame sends them. The position goes to the sound device only while the
-   driver starts up. */
+/* Use the listener in sound_driver_listener.h. Send its position only at startup and both direction
+   vectors whenever any component changes by at least 0.05. The driver uses its two reverb slots for the first
+   two environments and silences unused slots. sound_driver_end_frame sends the changed reverb settings. */
 void __fastcall sound_driver_set_listener(s_sound_listener const *listener);
 
 /* Reload effects after a device reset, service the device and flush stopped streams with no chunks. */

@@ -6,12 +6,13 @@
 
 struct s_session_player;
 
-/* Restores a returning player in the old slot and notifies the game engine. The simulation adds the player
-   only if it is initialized and is not loading a saved game. */
+/* Takes the returning player's existing handle, restores the player in that slot and notifies the
+   game engine. The simulation adds the player only if initialized and not loading a saved game. */
 void __stdcall player_rejoin(long player_index, s_session_player const *record);
 
-/* Returns the new player's handle, or NONE for an occupied or out-of-range slot. A player who has left only
-   reserves a slot. For active players, notifies the AI, the game engine and, when ready, the simulation. */
+/* Returns the new player's handle, or NONE for an occupied or out-of-range slot. A player who has
+   left keeps a slot with identity and settings but does not count toward the active player total.
+   For active players, notifies the AI, the game engine and, when ready, the simulation. */
 long __fastcall player_create(long slot_index, s_session_player const *record);
 
 /* Rejoins active players in place with their submitted settings. Unless the simulation is restarting,

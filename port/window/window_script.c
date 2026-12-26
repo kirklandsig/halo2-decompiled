@@ -1,7 +1,7 @@
 /* port/window/window_script.c: the keyboard and the mouse played by a script.
-   HALO2_PORT_WINDOW_KEY_SCRIPT names a text file of timed steps (README.md, "A
+   HALO2_PORT_WINDOW_KEY_SCRIPT names a text file of timed steps (docs/scripts_and_counts.md, "A
    scripted keyboard and mouse"), in the form of the runtime's gamepad script
-   (port/runtime/README.md, "A scripted gamepad") with the names of a map's keys
+   (port/runtime/docs/gamepad_script.md, "A scripted gamepad") with the names of a map's keys
    and mouse buttons in place of the gamepad's.
 
    It is for a run with nobody at the keyboard whose input must still come the

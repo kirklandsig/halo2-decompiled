@@ -94,7 +94,7 @@ struct s_object_location_view
 {
 	byte definition_index_bytes[sizeof(long)]; /* s_object_common_datum::definition_index */
 	dword : 8;
-	dword has_location : 1;
+	dword has_location : 1; /* _object_in_clusters_bit. The cluster index can still be NONE. */
 	dword : 23;
 	byte unknown08[0x20];
 	s_location location;
@@ -128,7 +128,8 @@ bool __fastcall game_is_distributed_client();
 bool __fastcall game_decides_own_outcomes();
 
 /* False in a campaign on Legendary or with cooperative respawns disabled by a modifier.
-   In either case one death in co-op starts the revert countdown. */
+   In either case one death in co-op starts the revert countdown. Distributed clients leave it to the host.
+   Returns true outside the campaign. */
 bool __fastcall game_allows_cooperative_respawn();
 
 /* Starts or cancels the five-second countdown to a checkpoint revert. Only a new start counts
@@ -146,7 +147,8 @@ bool __fastcall game_finish_countdown_done();
 void __fastcall game_focus_point_set(short point_index);
 
 /* Allows up to three active ragdolls in games with at most eight players still present.
-   Pass 0 for a held biped or 1 otherwise. Only a held biped can take the last slot. */
+   Pass 0 for a biped hit in a lethal region whose ragdoll has not been delayed, or 1 otherwise.
+   Only the first case can take the last slot. */
 bool __fastcall game_can_start_ragdoll(long is_not_held);
 
 /* Skips two whitespace-separated words in d:\launch.txt and the whitespace after them. Wakes the script

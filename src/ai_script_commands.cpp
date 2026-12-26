@@ -1027,7 +1027,7 @@ void ai_set_squad_team(long ai_index, short team)
 			squad_actor_iterator_new_inlined(&members, iterator.squad_index);
 			while ((actor = squad_actor_iterator_next_inlined(&members)) != NULL)
 			{
-				// Preserve the separate lookup of the actor after the iterator advances.
+				// Each actor is fetched again after the iterator advances to match the original's code.
 				s_actor_view *actor_view = (s_actor_view *)actor_datum_get(members.actor_index);
 				actor_view->team = team;
 				if (actor_view->is_swarm)
@@ -1048,7 +1048,7 @@ void ai_set_squad_team(long ai_index, short team)
 // @retail 0x275d10
 bool ai_named_trigger_is_true(char const *name, long ai_index)
 {
-	// Keep the fallback on the stack across the lookup.
+	// The fallback value false stays on the stack during the trigger lookup to match the original's code.
 	volatile bool result = false;
 	long trigger_index = ai_trigger_find_by_name(name);
 
@@ -1559,7 +1559,7 @@ short ai_get_spawn_count(long ai_index)
 }
 
 // Scripts block seats even when the actor can ignore temporary reservations.
-// Keep the signed long here for the all-seats assignment.
+// The all-seats assignment uses a signed long for the seat mask to match the original's code.
 struct s_ai_script_seat_unit
 {
 	byte unknown000[0x3b0];
@@ -1923,7 +1923,7 @@ struct s_scenario_flock_table
 // @retail 0x2763f0
 bool flock_create_by_name(long name)
 {
-	// Keep the fallback on the stack across the lookup.
+	// The fallback value false stays on the stack during the flock lookup to match the original's code.
 	volatile bool result = false;
 	short definition_index = flock_definition_find(name);
 	if (definition_index != NONE &&
@@ -2334,7 +2334,7 @@ void command_script_teleport_actor(long point_reference, long facing_point_refer
 		pose.unit_index = actor->unit_index;
 
 		path_point_get_world_position(scenario_point_get(point_reference), &pose.destination);
-		// Keep the unit index in the pose across the point lookup.
+		// The pose holds the unit index during the destination lookup to match the original's code.
 		long unit_index = pose.unit_index;
 		object_get_facing_vector(unit_index, &pose.forward);
 		if (command_script_point_is_valid(facing_point_reference))
@@ -2403,7 +2403,7 @@ void command_script_approach_object(long object_index, real stop_distance, real 
 			((s_command_script volatile *)target)->lowers_weapon = false;
 			target->aim_target_type = _script_target_object;
 			target->aim_target_index = object_index;
-			// Keep the second lookup for the gaze settings.
+			// Setting the look target uses a second script lookup to match the original's code.
 			s_command_script *look_script = command_script_get(script_index);
 			look_script->has_look_target = true;
 			look_script->look_target_type = _script_target_object;

@@ -1,5 +1,5 @@
 // @flags /O1 /Gr
-// Save requests use the interface memory pool. Releasing a request also lowers the outstanding count.
+// A pending map load waits for the last save request to be freed, even if its write has already finished.
 
 #include "saved_game_request_release.h"
 #include "ui_heap_release_block.h"

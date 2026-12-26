@@ -1,4 +1,5 @@
-/* The simulation registers this definition for vehicles that move independently of a mount. */
+/* The simulation uses this definition for a vehicle at the root of an object hierarchy.
+   A vehicle attached as a variant child uses the turret definition. */
 
 #ifndef SIMULATION_VEHICLE_ENTITY_H
 #define SIMULATION_VEHICLE_ENTITY_H

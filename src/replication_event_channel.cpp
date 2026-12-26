@@ -194,7 +194,7 @@ void c_replication_event_channel::write_item(s_replication_event_node *node, lon
 			(s_replication_packet_events *)network_heap_allocate(sizeof(s_replication_packet_events));
 		if (block)
 		{
-			// Keep the initial stores before linking the packet into the list.
+			// The key and both pointers are initialized before the packet is linked to match the original's code.
 			block->key = NONE;
 			block->links = 0;
 			block->next = 0;

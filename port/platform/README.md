@@ -1,8 +1,8 @@
 # port/platform: the headers in the place of the console's libraries
 
-The game's source includes the console's headers by their names: `xtl.h`, `xonline.h`, `xhv.h`, `d3d8.h`. The
-port has none of those. This folder has headers of the same names that declare what the game uses of them, and
-nothing else. There is no code here: each call is made in the folder that the table names.
+The game includes `xtl.h`, `xonline.h`, `xhv.h` and `d3d8.h`. For a port build the compiler finds this folder's
+headers under those names. They declare what the game uses and have a few inline functions. The table shows where
+to find the implementations of the library calls.
 
 | Header | What it declares | Where the calls are made |
 | --- | --- | --- |
@@ -22,12 +22,12 @@ nothing else. There is no code here: each call is made in the folder that the ta
 From the game alone: never from the console SDK's headers, samples or documents, and not from memory of them.
 
 - **A name** is here because the game's source uses it.
-- **Its arguments** are those that the game's calls push; what a call gives back is `void` where the game never
-  reads it.
+- **Its arguments** come from the game's calls. Where the game never reads the result, the declaration can
+  give `void`. Some calls still have a result the game ignores, as the comments in `xhv.h` show.
 - **A number or a field's place** was read from the game's compiled code. The function that shows it stands
   beside it.
-- **A field the game never touches** is padding, called `port_unused` and its place. Where the game's build
-  folds a number away, it is the port's own choice, and the comment says so.
+- **A field the game never touches** is padding. Its name gives its byte offset in hexadecimal, as in
+  `port_unused0c`. Where the compiler folded a number away, the port chooses the value and the comment says so.
 
 So a new name needs a use in the game first, and then the function that shows how it is used.
 
@@ -36,8 +36,11 @@ without: what the game does with a failure is in its callers, which the notes na
 
 ## Who reads them
 
-The game's C++ files, in every build, and the port's own C files, which use the host's calling rules and C library.
-Both must see the same records, or the game and the port would read different words. The test compiles 107 sizes
-and places in all five forms, and runs nothing:
+The game's C++ files and the port's C files must agree on the sizes of shared records and the offsets of their
+fields. Otherwise they read different words. To check a change, run this from the repository's root:
 
     python3 port/platform/test.py
+
+The test compiles `layout_test.c` as C++ with three Clang targets and with GCC, then as C with Clang. It runs
+no game code. Look for five `ok` lines and `0 of 5 forms failed`. The file has 107 checks. The last two,
+for `xhv.h`, apply only to C++.

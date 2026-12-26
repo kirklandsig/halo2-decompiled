@@ -3,8 +3,9 @@
 #ifndef UNIT_GRENADE_STATE_H
 #define UNIT_GRENADE_STATE_H
 
-/* Returns 0 for no throw, 1 when the throw has started, 2 with the grenade in the hand, and 3 once it has
-   left the hand (or none could be made), until the throw animation ends. */
+/* Returns the e_grenade_throw_state from unit_request_ticks.h. 0 means idle, 1 waiting to create
+   the grenade, 2 in hand and 3 released or creation failed. An animated throw stays at 3 until
+   the animation ends or the throw is interrupted. An immediate throw skips the animation. */
 long __fastcall unit_action_get_grenade_state(long unit_index);
 
 #endif

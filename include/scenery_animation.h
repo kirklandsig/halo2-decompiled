@@ -22,13 +22,15 @@ CHECK_OFFSET(s_scenery_object_datum, lightmap_entry_index, 0x134);
 CHECK_OFFSET(s_scenery_object_datum, attached_object_index, 0x138);
 CHECK_SIZE(s_scenery_object_datum, 0x13c);
 
-/* Start the named clip at frame (30 frames per second) and refresh the pose on success.
+/* Start the named clip at frame, counted from zero at 30 frames per second and clamped to the clip.
    Scripted playback selects the requested clip directly. Other playback can choose a variant.
-   Follow the first node of attached_object_index, or play in place for NONE. Return false on failure. */
+   With a reference object, detach the scenery and reset it to the origin to follow the object's first node.
+   NONE plays in place. Refresh the pose and bounds on success. Return false on failure. */
 bool scenery_animation_begin(long scenery_index, long animation_name, short frame, long attached_object_index,
 	bool scripted, bool loop, long animation_graph_index);
 
-/* Return true if the graph exists and has as many nodes as the supplied model. */
+/* Return false for a graph index of NONE. Otherwise supply valid graph and model tags.
+   Return true if their node counts match. */
 bool __fastcall animation_graph_fits_model(long graph_tag_index, long model_tag_index);
 
 #endif

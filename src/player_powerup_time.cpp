@@ -9,7 +9,7 @@
 #include "unit_player_and_surface_entities.h"
 #include "game_engine_shared_rules.h"
 
-// Keep the stride on the typed pointer. Byte arithmetic changes how the timer is addressed.
+// The power-up timer lookup advances an s_player_datum pointer to match the original's code.
 static inline s_player_datum *effect_player_get(long player_index)
 {
 	return (s_player_datum *)g_player_records->data + (player_index & 0xffff);

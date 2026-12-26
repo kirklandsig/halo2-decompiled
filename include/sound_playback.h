@@ -177,7 +177,7 @@ struct s_sound_playback_flags
 	word has_distance_delay : 1;	/* travel time postpones the start and prevents source updates */
 	word holds_reference : 1;	/* the sound has a lock on its current cache entry */
 	word has_no_listener : 1;	/* fading out after losing the listener */
-	word transition_pending : 1;	/* a loop has chosen a chunk but has yet to queue it */
+	word transition_pending : 1;	/* a one-shot or loop has selected its next chunk but has yet to queue it */
 	word waits_for_chunk : 1;	/* wait even if the class normally drops a late start */
 	word source_lost : 1;
 	word stop_requested : 1;	/* let the queued chunks finish */
@@ -223,13 +223,13 @@ struct s_sound_playback
 	short requested_buffer_index;	/* NONE lets playback choose */
 	char mixbin;	/* NONE for default routing */
 	byte unknown_a5[3];
-	long controller_index;	/* NONE for no synchronization group */
+	long controller_index;	/* one-shot synchronization group or NONE. Tracks keep theirs in source_data. */
 	short voice_index;	/* NONE until a voice is assigned */
 	short fade_curve;	/* e_sound_fade_curve */
 	long fade_gain;	/* starting decibels as real bits */
 
-	/* NONE marks the endpoint to set to the current time on first use. The other holds
-	   the duration until then. A later start than end means a fade out. */
+	/* If either endpoint is NONE, first use adds the current time plus one millisecond to both.
+	   NONE thus becomes the current time. A later start than end means a fade out. */
 	long fade_start_time;
 	long fade_end_time;
 };
@@ -329,8 +329,8 @@ long __stdcall sound_playback_request_chunk(s_looping_track_sound *track);
    The first call converts relative endpoints to sound clock times. */
 long __fastcall sound_playback_get_fade_gain(long sound_index);
 
-/* For a live one-shot, call its detach callback if present and fade from the current gain over
-   300 milliseconds. Ignore missing sounds and looping tracks. */
+/* For a live one-shot, call its detach callback if present and start a linear fade from the
+   current fade gain using k_sound_fade_out_milliseconds. Ignore missing sounds and looping states. */
 void __fastcall sound_playback_fade_out(long sound_index);
 
 /* Fade one sound in and the other out over duration seconds using an e_sound_fade_curve.
@@ -370,7 +370,8 @@ bool __fastcall sound_can_be_heard(
 
 /* Return NONE if the randomized gain after adjustments is at most -64 dB or the pool is full.
    Otherwise select the requested variation or choose by rate limit stage (by pitch for NONE).
-   Schedule arrival at the listener, request the first chunk and return the sound index. */
+   Delay the start only for travel times over 100 ms, and only if the location neither forces
+   audibility nor adds nonspatial output. Request the first chunk immediately and return the sound index. */
 long __fastcall sound_playback_new(
 	long tag_index, long listener_index, s_sound_play_state *state, long rate_limit_stage);
 

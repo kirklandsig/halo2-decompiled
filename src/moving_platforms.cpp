@@ -155,7 +155,7 @@ void platform_mark_carried_objects(long object_index)
 			s_object_common_datum *child = header->object;
 			if (!TEST_FIELD_BIT(child->carried_by_platform))
 			{
-				// Keep the second lookup for the stores through the object header.
+				// The stores use a second lookup through the rider's header to match the original's code.
 				s_object_common_datum *attached = ((s_object_header_datum *)pool->data)[index & 0xffff].object;
 				attached->carried_by_platform = true;
 				attached->platform_index = object_index;
@@ -252,7 +252,8 @@ void platform_update_motion(long object_index, long entry_index)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 	s_object_common_datum *object = headers[object_index & 0xffff].object;
-	// Keep the signed byte stride. Direct indexing changes the stack frame and the motion calculation.
+	// The carrier entry is located by a signed byte offset to match the original's code.
+	// Direct indexing changes the stack frame and the motion calculation.
 	s_object_carrier_list_entry *entry = (s_object_carrier_list_entry *)((byte *)g_object_carrier_list->entries +
 		entry_index * (long)sizeof(s_object_carrier_list_entry));
 	long component_index = object->havok_component_index;
@@ -301,7 +302,7 @@ void platform_update_motion(long object_index, long entry_index)
 			entry->valid = true;
 		}
 
-		// Keep the separate body lookups for each part of the new sample.
+		// The two velocities and the center of mass use separate body lookups to match the original's code.
 		component->rigid_body_matrix_get(body_index, &entry->current_transform);
 		carrier_body_velocity_get(havok_component_rigid_body_get(body_index, component), &entry->linear_velocity);
 		carrier_body_angular_velocity_get(havok_component_rigid_body_get(body_index, component), &entry->angular_velocity);

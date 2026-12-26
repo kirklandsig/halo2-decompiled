@@ -263,7 +263,7 @@ static unsigned long port_raster_span_out(struct port_pixel_state *pixel, struct
 
    Which bit is whose: a pixel of the target at COLUMN and ROW has the word
    ROW modulo 32 and in it bit 31 - COLUMN modulo 32, whatever triangle or
-   draw it is in (port/graphics/README.md says how that is known). The
+   draw it is in (docs/picture_rules.md says how that is known). The
    words are kept here turned round, so a column's bit is its number.
 
    A draw's pattern is read when the device draws or queues it, and only

@@ -96,7 +96,7 @@ int main(int argc, char **argv)
         s_havok_constraint_operation_header header;
         unsigned char end[4];
     } batch = {};
-    step.iterations = 1;
+    step.iteration_count = 1;
     last_body.kind = 3;
     batch.header.terms = terms;
     batch.header.bodies.a = &pair[0];

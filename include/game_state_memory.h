@@ -41,13 +41,13 @@ CHECK_OFFSET(s_arena_header, session_options, 0x130);
 CHECK_OFFSET(s_arena_header, loaded_level_part, 0x1248);
 
 /* The game keeps both checkpoint headers and the allocation counters outside the block being saved.
-   The cache tracks whether each slot's file has finished writing. */
+   The cache's slot_valid flags record which files were written in full. */
 struct s_game_state_globals
 {
 	bool initialized;
 	bool flag1; /* set at map start */
 	bool has_valid_save; /* a checkpoint has been selected, possibly still being written */
-	bool has_previous_save; /* the other slot holds an earlier checkpoint */
+	bool has_previous_save; /* the other slot was previously selected, even if its write failed */
 	short slot; /* selected checkpoint, 0 or 1 */
 	short unknown6;
 	s_arena_header saved_headers[k_checkpoint_slot_count];
@@ -92,18 +92,20 @@ void *game_state_reserve_block(char const *name, char const *type, long size);
    interval before rounding the address up. The allocator ignores name and type. */
 void *game_state_malloc_aligned(char const *name, char const *type, long size, long alignment_bits);
 
-/* On first use, clears the game state, opens both checkpoint files and reserves the header and allocator. */
+/* On first use, clears the game state, tries to open both checkpoint files and reserves the header
+   and allocator even if a file could not be opened or resized. */
 void game_state_allocate_storage(void);
 
 /* If initialized, closes both files and clears the globals. The memory itself stays allocated. */
 void game_state_release_storage(void);
 
-/* Selects the other slot and starts writing a checkpoint there. Keeps the old checkpoint for quick reverts. */
+/* Selects the other slot and writes a checkpoint there, keeping the old one for quick reverts.
+   Waits for any previous write and, if the texture cache cannot lend space for a copy, for this write too. */
 void __fastcall game_state_write_next_copy(void);
 
 /* Restores the selected checkpoint or requests a map restart if it is unavailable or incompatible.
    Bit 0 of revert_flags keeps eligible sounds. Cinematic music also needs bit 1.
-   Once loading begins, reads repeat until the header matches. */
+   Once loading begins, reads repeat until the header matches. A short read with a matching header ends the loop. */
 void __fastcall game_state_restore_last_save(dword revert_flags);
 
 /* Reads the saved game for this profile file index. A compatible header resets the network session.

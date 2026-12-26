@@ -3,9 +3,9 @@
 #ifndef XBOX_TEXTURE_CACHE_UPDATE_H
 #define XBOX_TEXTURE_CACHE_UPDATE_H
 
-/* Updates borrowed blocks, loads predicted bitmaps and advances the frame counter. The first call past
-   the deadline adjusts the mipmap bias and sets the next deadline 200 milliseconds ahead. Every call
-   clears the frame load count. */
+/* Calls the update callbacks of borrowed blocks. Handles up to five predicted bitmap requests
+   unless the read queue is busy. Every call advances the frame counter and clears the load count.
+   The first call past the deadline updates the mipmap bias and sets the next deadline 200 milliseconds ahead. */
 void __fastcall texture_cache_update_frame(void);
 
 #endif

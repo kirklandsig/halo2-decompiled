@@ -16,7 +16,8 @@ enum
 
 struct s_vehicle_sphere_set_child;
 
-/* Loading a physics model replaces each child's shape key with a pointer to the shape. */
+/* The stored key names a shape by type and index in the physics model. Loading replaces it with
+   the shape's address and clears the filter. Queries use the child's position in the list as their key. */
 struct s_list_child
 {
 	union
@@ -64,8 +65,9 @@ struct s_havok_indexed_child_shape
 	long collision_filter;
 };
 
-/* The child array can use the four entries in the list or a separate block.
-   When the high bit of capacity_and_flags is set, the list does not own that memory. */
+/* A physics model uses the inline entries if the capacity is at most k_inline_shape_children.
+   Larger lists share the model's separate array of children. The high bit of capacity_and_flags
+   means the list does not own the memory and is excluded from the capacity. */
 struct s_shape_child_storage
 {
 	union
@@ -121,7 +123,7 @@ public:
 	virtual void const *havok_shape_list_get_child(long index) const;
 	virtual void slot_16(long unused) {}
 
-	/* The key after the last child is -1. */
+	/* Returns the next child index, or NONE after the last child. */
 	int next(int index) const;
 };
 

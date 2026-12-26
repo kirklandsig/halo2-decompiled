@@ -16,8 +16,8 @@ struct s_transparent_queue_state
 	dword first_draw_index; /* First-person draws leave earlier items in the queue. */
 	s_transparent_queue_item *records;
 	void *buffer; /* Word indices into records, sorted back to front. */
-	byte is_depth_layer_active;
-	bool available; /* Cleared on the first failed request for a full queue. */
+	byte is_depth_layer_active; /* Set even for an unsplit view, cleared by scene_restore_main_target. */
+	bool available; /* Set at the start of a layer, cleared on the first request when the queue is full. */
 	byte unknown12[2];
 };
 

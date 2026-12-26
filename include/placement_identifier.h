@@ -6,12 +6,13 @@
 
 #include "layout_checks.h"
 
-/* Scenario sources 0 and 1 name placements. Objects created during play get source 2 and
-   a new unique ID. Clearing an identifier sets its source, origin BSP and unique ID to NONE. */
+/* Sources 0 and 1 identify scenario placements. Creating an object with source NONE assigns
+   source 2 and a new unique ID. Otherwise the object keeps the supplied identifier.
+   Deletion clears the source, origin BSP and unique ID to NONE and leaves the type alone. */
 struct s_placement_identifier
 {
 	long unique_id;
-	short origin_bsp; /* NONE for objects created during play. */
+	short origin_bsp; /* NONE for a newly assigned in-game ID and for some source 1 placements. */
 	char type; /* Selects the scenario block for this object type. */
 	char source;
 };

@@ -47,7 +47,8 @@ struct s_inspection_state
 	byte unknown30[sizeof(s_slot) - sizeof(s_slot_header) - 0x30];
 };
 
-// Keep whole-slot access in start and evaluate. The other callbacks address local_variables.
+// The start and evaluate callbacks use the whole slot to match the original's code.
+// The other callbacks address local_variables.
 struct s_inspection_slot
 {
 	s_slot_header header;

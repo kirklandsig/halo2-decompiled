@@ -27,13 +27,14 @@ s_saved_game_storage_globals g_saved_game_storage_globals;
 
 s_saved_game_initialization_state g_saved_game_storage_initialization;
 
-// Prepare the save directory and use the current language for new saves.
+// Prepare the directory named in the hdmu.map path and remember the language for new saves.
+// The hard disk save directories themselves use the drive letter from memory_unit_get_drive_letter.
 // @retail 0x215690
 void saved_game_storage_initialize(void)
 {
 	saved_game_storage_ensure_directory("n:\\sgf");
 	memset(&g_saved_game_storage_globals, 0, sizeof(g_saved_game_storage_globals));
-	// The repeated clears of the retained and active flags follow this order to match the original code.
+	// After memset, has_retained_locations and is_memory_active are cleared again to match the original's code.
 	g_saved_game_storage_globals.has_retained_locations = false;
 	g_saved_game_storage_globals.is_idle = true;
 	memset(&g_saved_game_storage_initialization, 0, sizeof(g_saved_game_storage_initialization));
@@ -47,7 +48,8 @@ void saved_game_storage_initialize(void)
 	g_saved_game_storage_globals.language = get_current_language();
 }
 
-// A pending refresh waits until the cache is available.
+// A new cache starts with an empty location table and requests a disk scan.
+// Leave the request pending until the cache is available.
 // @retail 0x215790
 void saved_game_storage_update(void)
 {
@@ -60,8 +62,8 @@ void saved_game_storage_update(void)
 	}
 }
 
-/* Queues a write and keeps sound running while it waits.
-   If the task finishes unsuccessfully, g_saved_game_storage_globals.last_error receives its state. */
+/* Keeps sound running while waiting for a queued write. Only a completed, unsuccessful task
+   updates last_error. A failure to queue the write leaves the previous error in place. */
 // @retail 0x216240
 bool saved_game_file_write_synchronous(long file_index, void *buffer, long size, wchar_t *display_name)
 {
@@ -405,7 +407,8 @@ PRIVATE byte const g_saved_game_image[k_saved_game_image_size] =
 	0x07, 0x19, 0xa4, 0x08, 0xf8, 0xff, 0xff, 0xff, 0x06, 0x19, 0xa5, 0x08, 0xeb, 0xff, 0xff, 0xff,
 };
 
-/* Only game variants need a dashboard image. Other types succeed without writing a file. */
+/* Only game variants get a dashboard image. The directory is the first field of a location
+   and the only field used here, so slot allocation passes its directory buffer directly. */
 // @retail 0x216f80
 bool saved_game_file_write_save_image(long type, s_saved_game_file_location *location)
 {

@@ -27,7 +27,8 @@ struct s_transport_endpoint;
 class c_out_of_band_packet_consumer;
 class c_session_message_dispatcher;
 
-/* The packet link uses the sender's address and the receiving endpoint to find a connection. */
+/* The link matches the sender's address without the port. The receiving endpoint tells the two
+   ends of a loopback connection apart. */
 struct s_link_route
 {
 	long connection_index; /* slot in g_link_connections */
@@ -191,11 +192,11 @@ public:
 	virtual bool slot0(long channel_index) { return true; }
 	virtual bool slot1(long channel_index) { return true; }
 
-	/* The watcher never authorizes a send on its own, even when forced. */
+	/* The watcher always leaves retries to the other owners. The observer sets force when reconnecting. */
 	virtual bool channel_may_send(long channel_index, long force);
 
 	/* Ignore connection changes and closures. The watcher supplies no member index. */
-	virtual void slot3(long channel_index, long remote_index, long connected) {}
+	virtual void slot3(long channel_index, long local_sequence, long connected) {}
 	virtual void slot4(long channel_index) {}
 	virtual long slot5(long channel_index) { return NONE; }
 

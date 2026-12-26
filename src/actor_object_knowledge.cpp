@@ -73,7 +73,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 			goto not_found;
 	}
 
-	// Keep a current or just-lost sighting instead of applying a report, sample or heard notice.
+	// A current or just-lost sighting takes precedence over a report, sample or heard notice.
 	s_prop_datum *prop_ref = prop_ref_get(listener_prop_ref_index);
 	s_actor_object_observation *state = prop_state_get_from_ref(prop_ref);
 	s_prop_tracking_view *view = prop_ref_tracking_view(prop_ref);

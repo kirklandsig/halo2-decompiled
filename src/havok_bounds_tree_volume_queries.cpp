@@ -22,7 +22,7 @@ enum
 };
 
 // Subtracting the first opcode of a group gives the axis, inline leaf offset or value slot.
-// Keep these bases as literal macros.
+// Macros supply the opcode bases as integer literals to match the original's code.
 #define _havok_tree_command_split_x 0x10
 #define _havok_tree_command_single_split_x 0x20
 #define _havok_tree_command_wide_split_x 0x23

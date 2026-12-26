@@ -15,8 +15,9 @@ enum
 	k_scoreboard_title_capacity = 80
 };
 
-/* The scoreboard keeps one cell per column. initialize marks it valid and copies at most
-   text_length - 1 characters. Pass the capacity including the terminator. */
+/* Each scoreboard row has one cell per column. initialize marks the cell valid and copies at most
+   text_length - 1 characters. Pass a limit from 1 through the cell's capacity, including the terminator.
+   The player icon and connection cells reuse text[0] for the icon choice and the number of bars. */
 #define TEXT_WIDGET(name, count) \
 struct name \
 { \

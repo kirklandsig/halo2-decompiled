@@ -9,8 +9,8 @@ extern const void *g_null_memory_allocator;
 /* Write formatted text and return buffer. maximum_count must include at least one byte for the final zero. */
 char *__cdecl string_format_bounded(char *buffer, long maximum_count, const char *format, ...);
 
-/* Append to a terminated string and return buffer. maximum_count counts all bytes, including the
-   existing text and final zero. Both formatting calls truncate text to fit. */
+/* Append formatted text and return buffer. The existing string and its final zero must already fit
+   in maximum_count bytes. Both formatting calls truncate to fit and zero buffer[maximum_count - 1]. */
 char *__cdecl string_append_formatted(char *buffer, long maximum_count, const char *format, ...);
 
 /* Ignores its argument and returns 0. It stands in callback tables where nothing is to be done. */

@@ -1,5 +1,5 @@
 /* port/window/mouse_look.cpp: aiming with the mouse itself, the half that
-   knows the game (HALO2_PORT_WINDOW_MOUSE_AIM=1; README.md, "Aiming with the
+   knows the game (HALO2_PORT_WINDOW_MOUSE_AIM=1; docs/mouse_aim.md, "Aiming with the
    mouse itself"). window_player.c adds up the mouse's motion between two of the
    game's reads; here it becomes a part of the turn of the picture that read
    was for, under the game's own rules for when a player may turn. The game's

@@ -16,12 +16,12 @@
 #include "host_settings.h"
 #include "monotonic.h"
 
-/* the devices that a search met and the game does not have: by device number
-   and the node's inode, since the kernel gives a number freed by an unplugged
-   device to the next one and the node is made anew for it. A search drops
-   those it no longer met, so the list is never longer than the folder. The
-   backend's thread alone uses it. */
-enum port_evdev_state_met
+/* The devices that a search met and the game does not have. A device is known by
+   its number and its node's inode: the kernel gives the number of an unplugged
+   device to the next one, and makes the node anew. A search drops those it no
+   longer met, so the list is never longer than the folder. The backend's thread
+   alone uses it. */
+enum port_evdev_met_state
 {
 	PORT_EVDEV_NO_GAMEPAD,  /* it was opened, and needs no other look */
 	PORT_EVDEV_CLOSED,      /* the user may not read it: tried again at each search */
@@ -31,9 +31,9 @@ struct port_evdev_met
 {
 	dev_t device;
 	ino_t node;
-	enum port_evdev_state_met state;
+	enum port_evdev_met_state state;
 	long long since;        /* when it was met first (milliseconds) */
-	int now;                /* by the search now running */
+	int now;                /* the search that runs has met it */
 };
 static struct port_evdev_met *port_evdev_met;
 static int port_evdev_met_count;
@@ -67,9 +67,9 @@ static int port_evdev_known(const struct stat *status)
 	return met && met->state == PORT_EVDEV_NO_GAMEPAD;
 }
 
-/* a device that the game does not have; NULL with no memory for it: it is
+/* Notes a device that the game does not have. NULL with no memory for it: it is
    looked at anew at the next search */
-static struct port_evdev_met *port_evdev_note_met(const struct stat *status, enum port_evdev_state_met state)
+static struct port_evdev_met *port_evdev_note_met(const struct stat *status, enum port_evdev_met_state state)
 {
 	struct port_evdev_met *met = port_evdev_find_met(status);
 	if (!met && port_evdev_met_count == port_evdev_met_capacity)
@@ -110,9 +110,9 @@ static void port_evdev_drop_unmet(void)
 	port_evdev_met_count = kept;
 }
 
-/* gamepads and joysticks that number their buttons in a way of their own and
-   have no line, so that nobody can say which is which: those the search met,
-   each model once. The backend's thread alone uses the list */
+/* The gamepads and joysticks met that number their buttons in a way of their own
+   and have no line, so that nobody can say which button is which: each model
+   once. The backend's thread alone uses the list */
 static struct { unsigned int ids; int told; } port_evdev_unknown[8];
 static int port_evdev_unknown_count;
 
@@ -128,7 +128,7 @@ static void port_evdev_note_unknown(const struct port_evdev_description *descrip
 		port_evdev_unknown[port_evdev_unknown_count++].ids = description->ids;
 }
 
-/* whether a gamepad is plugged in, or one that a program shows */
+/* whether a gamepad is plugged in. SHOWN: one that a program shows */
 static int port_evdev_any(int shown)
 {
 	int i, any = 0;

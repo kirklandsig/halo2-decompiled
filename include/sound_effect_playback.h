@@ -50,7 +50,7 @@ struct s_sound_effect
 		struct
 		{
 			word is_pending_deletion : 1;
-			word was_interrupted : 1;	/* its sound stopped before the end */
+			word was_interrupted : 1;	/* includes detaching the effect while its sound continues */
 			word : 1;
 			word is_unmanaged : 1;
 			word is_stopped : 1;
@@ -63,8 +63,8 @@ struct s_sound_effect
 			word : 11;
 		};
 	};
-	short sound_flags;
-	long controller_index;
+	short sound_flags;	/* e_sound_flag passed on to companion sounds and loops */
+	long controller_index;	/* NONE uses the fallback controller */
 	union
 	{
 		long sound_index;
@@ -76,15 +76,17 @@ CHECK_SIZE(s_sound_effect, 0x14);
 CHECK_OFFSET(s_sound_effect, flags, 4);
 CHECK_OFFSET(s_sound_effect, scale, 0xc);
 
-/* Starts the effect of a platform playback on its own, without a sound and without a position. The result
-   is NONE if the playback has no effect or no effect is free. */
+/* Start the first companion group of a platform playback handle without a parent sound or position.
+   Its entries inherit scale and sound_flags. Return the effect index, or NONE if the first group
+   is missing or empty or the effect pool is full. */
 long __fastcall sound_effect_start_standalone(long platform_playback, real scale, short sound_flags);
 
 /* Tells the entries of an effect to end. The next sound_effects_update deletes the effect. */
 void __fastcall sound_effect_stop(long effect_index);
 
-/* Delete stopped effects marked for removal. Continue active standalone effects and those whose
-   sound source still updates. Looping sounds handle their own effects. */
+/* Delete effects marked for removal. Continue active standalone effects and effects attached to sounds,
+   skipping a frame if the original source refuses the update. Unmanaged effects continue without
+   asking the source. Effects attached to looping sounds get no updates here. */
 void __fastcall sound_effects_update(void);
 
 /* Reserve the effect pool in static memory. Return false if allocation fails. */

@@ -27,7 +27,7 @@ bool __stdcall unit_action_advance_active_requests(long unit_index)
 					still_updating = true;
 				else
 				{
-					// Keep the byte offset in a local across the update of the active word.
+					// A local holds the active word's byte offset to match the original's code.
 					long byte_offset = (type >> k_unit_request_word_shift) * sizeof(dword);
 					*(dword *)(byte_offset + (byte *)actions->active) &= ~mask;
 				}

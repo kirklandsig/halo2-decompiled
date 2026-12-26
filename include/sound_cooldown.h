@@ -5,8 +5,9 @@
 
 #include "base_definitions.h"
 
-/* Clamp seconds to 0 through 1800 and store the timer in 31 steps. Return false for NONE,
-   multiple or missing pitch ranges, or a range without separate history. */
+/* Clamp seconds to 0 through 1800, scale to 0 through 31 and truncate. Storing zero succeeds.
+   Campaign time takes off one step every 56.25 seconds, rounded to ticks.
+   Return false for NONE, multiple or missing pitch ranges, or a range without separate history. */
 bool __fastcall sound_set_cooldown(long definition_index, real seconds);
 
 #endif

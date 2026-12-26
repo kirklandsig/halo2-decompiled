@@ -8,8 +8,8 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* The interaction chosen for the action. The low half of type is the interaction kind (0 for none).
-   The upper half holds a seat index or the weapon pickup and swap flags. */
+/* The low half of type holds e_interaction_kind (0 for none). In the upper half, slot selects a
+   vehicle seat and value holds e_interaction_weapon_flags for a weapon. See player_interaction.h. */
 struct s_player_action_target_reference
 {
 	union
@@ -85,12 +85,12 @@ struct s_player_action_buttons
 	dword secondary_fire_held : 1;
 	dword main_replicated_primary : 1;
 	dword main_replicated_secondary : 1;
-	dword light_20 : 1;
-	dword offhand_trigger_21 : 1;
-	dword : 1;
+	dword light_20 : 1; /* Toggles the main weapon's switch. */
+	dword offhand_trigger_21 : 1; /* Offhand primary fire. */
+	dword : 1; /* Offhand secondary fire. */
 	dword offhand_replicated_primary : 1;
 	dword offhand_replicated_secondary : 1;
-	dword light_25 : 1;
+	dword light_25 : 1; /* Toggles the offhand weapon's switch. */
 	dword grenade_requested : 1;
 	dword unit_weapon_lowered : 1;
 	dword reload_requested : 1;
@@ -137,7 +137,7 @@ struct s_player_action
 	real offhand_weapon_pressure;
 	union
 	{
-		dword interaction_bits;
+		dword interaction_bits; /* flags in the low half, weapon_set_identifier in the high half */
 		struct
 		{
 			union
@@ -153,7 +153,7 @@ struct s_player_action
 			{
 				struct
 				{
-					short weapon_set_identifier;
+					short weapon_set_identifier; /* The unit accepts both slots only for its current inventory version. */
 					union
 					{
 						char weapon_index;
@@ -168,7 +168,7 @@ struct s_player_action
 				};
 				s_unit_weapon_set desired_weapons; /* distinct slots 0 to 3, or NONE for either hand */
 			};
-			short next_grenade_index; /* grenade type 0 or 1, or NONE */
+			short next_grenade_index; /* grenade type 0 or 1, or NONE to keep the unit's selection */
 		};
 	};
 	union

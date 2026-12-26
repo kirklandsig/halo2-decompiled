@@ -1,4 +1,5 @@
-/* The first-person view draws the player's arms and weapons in place of the unit's world model. */
+/* The first-person view draws the player's arms, weapons and sometimes a separate body model
+   in place of the unit's world model. */
 
 #ifndef TARGET_CACHE_STORAGE_H
 #define TARGET_CACHE_STORAGE_H
@@ -10,12 +11,13 @@
 
 enum { k_first_person_model_limit = 4 };
 
-/* first_person_weapons_get_models writes one entry per model in drawing order. */
+/* first_person_weapons_get_models reserves the first slot for the arms shared by both weapons,
+   then adds the visible weapons and finally the body if visible. */
 struct s_render_model_cache_entry
 {
 	long tag; /* render model tag index */
 	long object_index; /* object that supplies this model */
-	long flags; /* render flags */
+	long flags; /* 1 for arms and weapons, 0 for the body */
 	transform4x3f transforms[MAXIMUM_FIRST_PERSON_NODES];
 };
 

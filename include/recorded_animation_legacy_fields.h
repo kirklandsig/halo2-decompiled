@@ -1,5 +1,6 @@
-/* Legacy recordings change a unit's controls one event at a time. Each reader takes event
-   at the start of the header and advances cursor by the size of the whole event. */
+/* Recordings of versions 1 to 3 change a unit's controls one event at a time.
+   Each reader gets event and *cursor at the start of the header and advances cursor
+   past the whole event. */
 
 #ifndef RECORDED_ANIMATION_LEGACY_FIELDS_H
 #define RECORDED_ANIMATION_LEGACY_FIELDS_H
@@ -10,7 +11,7 @@
 /* The start of an event with its type and its delay in ticks after the event before it. */
 struct s_recorded_animation_legacy_header
 {
-	short type;
+	short type; /* Index 0 to 23 in the reader table. Type 1 ends playback. */
 	unsigned short ticks;
 };
 
@@ -26,7 +27,7 @@ struct s_recorded_animation_short_event
 		char stance;
 		char aiming_mode;
 		word control_flags;
-		byte weapon_slot;
+		byte weapon_slot; /* 0 to 3, or 0xff (NONE) for an empty hand. */
 	};
 };
 CHECK_SIZE(s_recorded_animation_short_event, 0x6);

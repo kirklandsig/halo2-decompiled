@@ -20,7 +20,7 @@ struct s_saved_view_effects
 	bool sets_fog;
 	byte unknown01[3];
 	long flash_blend_mode;  /* e_screen_flash_blend */
-	real flash_amount;
+	real flash_amount;  /* flash strength from 0 to 1 */
 	color4f flash_color;
 	long unknown1c;
 	byte unknown20[4];
@@ -37,10 +37,10 @@ struct s_saved_frame_view
 	short mode;  /* e_view_mode */
 	word unknown04;
 	byte flag06;
-	bool scaled;
+	bool scaled;  /* enables viewport scaling */
 	short clears_target;  /* nonzero requests a clear when the view is activated */
 	byte unknown0a[2];
-	point3f clear_color;  /* red, green, blue */
+	point3f clear_color;  /* red, green, blue. A running filter clears to black instead. */
 	byte view[sizeof(s_frame_camera)];
 	byte projection[k_frame_projection_reals * sizeof(real)];
 	byte fog_state[sizeof(s_fog_state)];

@@ -4,7 +4,7 @@
 #define STRUCTURE_LOCATION_H
 
 /* A fog reference names a scenario fog filling the cluster or, with the high bit set,
-   a BSP plane with fog below it. Test for no fog before masking the index. */
+   a BSP plane with fog on its negative side. Test for k_cluster_without_fog before masking the byte. */
 #define k_fog_reference_plane_flag 0x80
 #define k_fog_reference_index_mask 0x7f
 enum { k_cluster_without_fog = 0xff };
@@ -19,11 +19,12 @@ extern s_bsp3d *g_structure_bsp3d;
 /* Release the map and clear the scenario, globals, structure and baked lighting pointers. */
 void __fastcall scenario_release_and_structure(void);
 
-/* Record the leaf and its cluster. A leaf of NONE gives cluster NONE and keeps the current BSP index. */
+/* Record the leaf and its cluster. Always set bsp_index to g_scenario_loaded_structure.
+   A leaf of NONE gives cluster NONE. */
 void __fastcall location_from_leaf(s_location *location, long leaf_index);
 
-/* Fills in a location with the leaf and cluster that a point lies in, both NONE outside the structure or
-   while none is loaded. */
+/* Record the loaded BSP index and the leaf and cluster containing point. Outside the structure,
+   the leaf and cluster are NONE. With no structure loaded, all three indices are NONE. */
 void __fastcall location_find_for_position(s_location *location, point3f const *point);
 
 #endif

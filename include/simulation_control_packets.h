@@ -32,23 +32,27 @@ struct s_unit_control_input;
    for other riders, a missing unit or an object without a received entity. */
 bool __fastcall simulation_player_get_motion(long player_index, s_player_object_motion *result);
 
-/* Clears trigger, dry fire and target data first, stopping there for NONE. Checks held weapons before
-   vehicle and turret weapons. Consumes each barrel's pending dry fire once and shares one aim target. */
+/* Clears trigger, dry fire and target data first, stopping there if object_index is NONE.
+   Tries held weapons, vehicle weapons and mounted turrets in order, stopping at the first pair
+   with either hand occupied. Reports charging or fire requests, consumes pending dry fires
+   and takes the shared aim target from source for fire requests that need it. */
 void __fastcall simulation_control_read_weapon_triggers(
 	long object_index, s_object_relevance_source *source, s_simulation_control_packet *result);
 
-/* Reads an s_player_action. Uses the unit's slots for a stale weapon set and its zoom for a request
-   of NONE. If both hands select the same slot, the offhand goes empty. */
+/* Reads an s_player_action. Starts with the unit's weapon set and zoom, or NONE for both if
+   object_index is NONE. Accepts requested slots only for a matching set identifier and a requested
+   zoom only if it differs from NONE. If both hands select the same slot, the offhand goes empty. */
 void __fastcall simulation_control_from_player_action(
 	s_simulation_control_packet *output, const byte *input_data, long object_index);
 
 /* The actor uses the same transmitted direction for facing, aiming and looking. The packet carries no
-   vertical throttle, so the unit receives zero on that axis. */
+   vertical throttle, so the unit receives zero on that axis. The actor ignores dry fire and motion
+   sensor flags. An aim target needs a positive strength and a local object for its entity. */
 void __fastcall simulation_control_to_actor_state(
 	const s_simulation_control_packet *input, s_unit_control_input *state);
 
 /* The update applies to the player's living unit or the vehicle it drives. The object must have no parent.
-   Large jumps reported by the controlling player are ignored. */
+   Ignores position errors greater than 2 world units for a biped or 5 for a vehicle. */
 void __fastcall simulation_player_apply_motion(long player_index, s_player_object_motion *motion);
 
 #endif

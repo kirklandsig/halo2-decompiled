@@ -63,7 +63,8 @@ public:
 	c_part_registry() {}
 	c_part_registry(void *element) : c_part(element) {}
 
-	/* Returns the full name length even if the copy is shorter, or zero for an unnamed shape. */
+	/* Returns the full name length. A name of size bytes or more leaves no terminator.
+	   An unnamed shape returns zero and leaves the buffer untouched. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size);
 	/* A null name removes the entry. */
 	virtual void set_name(char const *name);
@@ -73,7 +74,9 @@ public:
 };
 
 /* Collision tests expand a point or segment by the radius. Bounds also include the supplied
-   tolerance. A ray test reports a hit through the result and fills in the hit record. */
+   tolerance. cast_ray reports entry along the segment and writes the fraction and outward
+   normal on a hit. Starts inside miss. Only a capsule side can count a hit at fraction 1.
+   collect_hit sends the body's shape key and the world-space normal to the collector. */
 class __declspec(novtable) c_radius_part : public c_part_registry
 {
 public:
@@ -111,7 +114,8 @@ public:
 	virtual s_havok_sphere_cast_answer cast_ray(
 		s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const;
 	virtual s_havok_sphere_vertex_layout get_descriptor() const;
-	/* The only vertex is the origin. Support ignores direction and gather repeats it for every index. */
+	/* get_vertices returns out with the origin and the radius in the fourth lane.
+	   The other vertex queries write zero in all four lanes, regardless of direction or index. */
 	virtual __m128 *get_vertices(__m128 *out) const;
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 	virtual void gather(unsigned short const *indices, int count, __m128 *out) const;
@@ -128,8 +132,8 @@ public:
 	c_part *owner;
 };
 
-/* The second shape of a pair: it places the first by a transform. Constructed without a shape, it keeps the
-   pointer it holds. */
+/* Places a sphere or box in the body. When restoring a tag, the default constructor leaves
+   the existing child pointer and transform in place. */
 class c_physics_transform_shape : public c_part_linked
 {
 public:
@@ -185,6 +189,7 @@ public:
 	   Its fourth lane encodes the byte offset from the first endpoint for gather. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
+	/* The initial vertex for a capsule is endpoint_b. */
 	virtual void get_first_vertex(__m128 *out) const;
 	virtual long vertex_count() const { return k_physics_capsule_endpoint_count; }
 };

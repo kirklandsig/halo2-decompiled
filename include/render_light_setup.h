@@ -1,4 +1,5 @@
-/* Light and shadow projection and the vector operations used to set them up. */
+/* Chooses which objects and parts of the level a light illuminates and which cast shadows.
+   Selects the shaders for each pass and projects points, spheres and motion onto the screen. */
 
 #ifndef RENDER_LIGHT_SETUP_H
 #define RENDER_LIGHT_SETUP_H
@@ -63,10 +64,11 @@ bool __fastcall render_project_point_to_screen(
 
 /* Projects motion from point, defaulting to the origin and the current camera and scale.
    In perspective, tries the opposite motion if the endpoint is within 0.0001 of the eye plane.
-   Only negate applies scale and reverses the result. Failure or zero motion gives (0, 0) and false. */
+   Only scale_and_negate applies scale and reverses the result. Failure or zero screen motion gives
+   (0, 0) and false. */
 bool __fastcall render_project_displacement(
 	vector3f const *displacement, point3f const *point, s_camera const *camera, point2f const *scale,
-	bool perspective, bool negate, point2f *out);
+	bool perspective, bool scale_and_negate, point2f *out);
 
 /* Scales the vector to length 1 and returns its old length. A vector shorter than 0.0001 is kept and gives
    0. */
@@ -87,12 +89,13 @@ long __fastcall light_shadow_receiver_pass_variant(
 /* Selects the shader variant that adds the color of the light (_light_color_*). */
 long __fastcall light_color_pass_variant(bool uses_secondary_color, bool allows_shadows);
 
-/* Gives 0, the only shader variant of the extra pass for the second color of a light that shines to all sides, or
-   NONE for other lights. */
+/* Returns 0 if the light is omnidirectional, has a second color and the material uses it.
+   Otherwise returns NONE to skip the pass. */
 long __fastcall light_second_color_pass_variant(bool uses_secondary_color);
 
-/* Adds or updates the finer shadow around a named marker, or removes it when add is false.
-   Ignores NONE and rejects new objects when all 16 slots are in use. */
+/* Sets one marker per object for finer shadows during cutscenes. radius is in world units.
+   With add false, removes the object's entry regardless of marker_name. Ignores object_index
+   NONE and rejects new objects when all 16 slots are in use. */
 void __fastcall object_shadow_marker_set(long object_index, long marker_name, bool add, real radius);
 
 /* Turns vector, in the plane of both, until it is perpendicular to axis, and scales it to length 1. The
@@ -100,7 +103,8 @@ void __fastcall object_shadow_marker_set(long object_index, long marker_name, bo
 real __fastcall vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector);
 
 /* Applies the light tag's lighting and shadow exceptions to level geometry, objects and the
-   carrier and its root. The caller supplies a nonnull shadow flag, which stays unchanged. */
+   carrier and its root. A light with k_light_has_full_shadow_flag gets full shadow opacity
+   when it reaches more than one cluster. The caller's nonnull casts_shadow stays unchanged. */
 void __fastcall light_mark_shadow_casters(
 	long light_index, long light_tag_index, s_visibility_object_lists *state, long parent_index, long root_index,
 	bool is_spherical, bool *casts_shadow);

@@ -1236,7 +1236,7 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 	real elapsed_seconds = 0.0f;
 	real leftover = 0.0f;
 
-	// Keep the clock's boolean reads of the running byte.
+	// The clock reads the is_running byte as a bool in both tests to match the original's code.
 	if (options && *(bool *)&options->is_running)
 	{
 		// Advance a speed change in real time, even during a pause.

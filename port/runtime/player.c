@@ -34,8 +34,9 @@
 #ifndef _WIN32
 
 #define PORT_PLAYER_PATH 1024
-/* the name of the memory the lines are kept in at first: a program that
-   starts itself again (memory.c) knows its own lines by it */
+/* the name of the memory the lines are kept in at first, with the system's
+   log's descriptor behind it (-1: none): a program that starts itself again
+   (places_linux.c) knows both by it */
 #define PORT_PLAYER_MEMORY "halo2-port-log"
 
 enum port_player_lines
@@ -155,8 +156,16 @@ static int port_player_open(const char **name)
 			return open(port_player_second, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
 		}
 		*name = port_player_log;
-		if (turn || fstat(file, &status) != 0 || status.st_size == 0 || rename(port_player_log, port_player_before) != 0)
+		if (turn || fstat(file, &status) != 0 || status.st_size == 0)
 			break;
+		if (rename(port_player_log, port_player_before) != 0)
+		{
+			/* the last game's log cannot be put away: its lines go, else
+			   they would stand behind this game's */
+			if (ftruncate(file, 0) != 0)
+				lseek(file, 0, SEEK_END);
+			break;
+		}
 		close(file); /* that was the last game's: a new one */
 	}
 	return file;
@@ -253,13 +262,13 @@ static int port_player_unread(const struct stat *status)
 	unsigned long long device, node;
 	ssize_t length;
 	if (S_ISCHR(status->st_mode))
-		/* the null device, or one of the text screens (4, 1 to 63) with a
-		   desktop in front of it */
+		/* the null device (1, 3), or one of the text screens (4, 0 to 63)
+		   with a desktop in front of it */
 		return status->st_rdev == makedev(1, 3) || (major(status->st_rdev) == 4 && minor(status->st_rdev) < 64 &&
 			(getenv("DISPLAY") || getenv("WAYLAND_DISPLAY")));
 	if (S_ISSOCK(status->st_mode) && port_player_journal())
 		return 1;
-	if (S_ISSOCK(status->st_mode))
+	if (S_ISSOCK(status->st_mode)) /* systemd names the stream that goes to its log */
 		return journal && sscanf(journal, "%llu:%llu", &device, &node) == 2 && device == (unsigned long long)status->st_dev &&
 			node == (unsigned long long)status->st_ino;
 	if (!S_ISREG(status->st_mode) || (length = readlink("/proc/self/fd/2", name, sizeof(name) - 1)) <= 0)
@@ -310,14 +319,15 @@ static void port_player_mend_files(void)
 /* the standard error to a memory of the program's own; 0 when that fails */
 static int port_player_to_memory(int system_log)
 {
-	const int memory = memfd_create(PORT_PLAYER_MEMORY, MFD_CLOEXEC);
-	int changed;
-	if (memory < 0)
-		return 0;
+	char name[sizeof(PORT_PLAYER_MEMORY) + 16];
+	int memory, changed;
 	if (system_log)
-		port_player_system_log = fcntl(2, F_DUPFD_CLOEXEC, 3);
-	changed = dup2(memory, 2) >= 0;
-	close(memory);
+		port_player_system_log = fcntl(2, F_DUPFD, 3); /* (a new start of the program keeps it) */
+	snprintf(name, sizeof(name), PORT_PLAYER_MEMORY " %d", port_player_system_log);
+	memory = memfd_create(name, MFD_CLOEXEC);
+	changed = memory >= 0 && dup2(memory, 2) >= 0;
+	if (memory >= 0)
+		close(memory);
 	if (!changed && port_player_system_log >= 0)
 	{
 		close(port_player_system_log);
@@ -336,12 +346,16 @@ static enum port_player_lines port_player_find_lines(void)
 	ssize_t length;
 	if (fstat(2, &status) != 0)
 		return PORT_LINES_READ;
-	/* the program started itself again: its lines are where the start before
-	   this one put them */
+	/* the program started itself again: its lines are in the memory of the
+	   start before this one */
 	length = readlink("/proc/self/fd/2", name, sizeof(name) - 1);
 	name[length > 0 ? length : 0] = 0;
 	if (strncmp(name, again, sizeof(again) - 1) == 0)
+	{
+		port_player_system_log = (int)strtol(name + sizeof(again) - 1, NULL, 10);
 		return PORT_LINES_MEMORY;
+	}
+	/* whoever started the program sends its lines to the log itself */
 	if (stat(port_player_log, &log) == 0 && log.st_dev == status.st_dev && log.st_ino == status.st_ino)
 	{
 		port_player_named = port_player_log;
@@ -409,7 +423,6 @@ void port_player_crashed(void)
 char ***__cdecl __p__environ(void);
 #define PORT_ENVIRONMENT (*__p__environ())
 #else
-extern char **environ;
 #define PORT_ENVIRONMENT environ
 #endif
 
@@ -428,15 +441,20 @@ static int port_only(const char *text, const char *letters)
 static int port_setting_plain(const char *name, const char *value)
 {
 	static const char *const named[] = {"ROOT", "DRIVE_", "XBE", "FILE", "DIR", "LIBRARY", "SCRIPT", "MAP", "DEVICE", "DRIVER",
-		"ACCOUNT", "ADDRESS", "BROADCAST", "PREFIX", "WAV", "SHAPES", "MICROPHONE", "EARPIECE", "RECORD", "TIMES", "LOGON"};
+		"ACCOUNT", "ADDRESS", "BROADCAST", "PREFIX", "WAV", "SHAPES", "MICROPHONE", "EARPIECE", "RECORD", "TIMES", "LOGON",
+		"MENU_PAD", "CENSUS", "VISIBILITY_LOG", "PASSED_OVER"};
 	const size_t length = strlen(value);
 	size_t i;
 	int marks = 0;
 	if (length <= 24 && port_only(value, "0123456789.,:-+"))
 	{
 		for (i = 0; i < length; i++)
-			if ((marks = value[i] == '.' || value[i] == ':' ? marks + 1 : value[i] == ',' ? 0 : marks) > 1)
+		{
+			/* counted within one number: a comma begins the next */
+			marks = value[i] == '.' || value[i] == ':' ? marks + 1 : value[i] == ',' ? 0 : marks;
+			if (marks > 1)
 				return 0;
+		}
 		return 1;
 	}
 	for (i = 0; i < sizeof(named) / sizeof(named[0]); i++)
@@ -547,6 +565,13 @@ static void port_player_say(const char *prefix, const char *text, int ends)
 #endif
 }
 
+/* what a player can do about a window that does not open */
+#ifdef _WIN32
+#define PORT_NO_WINDOW_HELP "Restart the PC and try again; check-pc.exe, beside the game, says what the game lacks on this PC."
+#else
+#define PORT_NO_WINDOW_HELP "check-pc.sh, beside the game, says what the game lacks on this PC."
+#endif
+
 void PORT_HOST_CALL port_host_player_no_window(const char *why)
 {
 	const char *setting = port_setting("HALO2_PORT_WINDOW_NEEDED");
@@ -554,11 +579,7 @@ void PORT_HOST_CALL port_host_player_no_window(const char *why)
 	char text[640];
 	if (ends)
 		snprintf(text, sizeof(text), "the game's window could not be opened, so the game has ended. The reason: %s. "
-#ifdef _WIN32
-			"Restart the PC and try again; check-pc.exe, beside the game, says what the game lacks on this PC.", why);
-#else
-			"check-pc.sh, beside the game, says what the game lacks on this PC.", why);
-#endif
+			PORT_NO_WINDOW_HELP, why);
 	else
 #ifdef _WIN32
 		snprintf(text, sizeof(text), "the game's window could not be opened. The reason: %s. The game runs on without one: "

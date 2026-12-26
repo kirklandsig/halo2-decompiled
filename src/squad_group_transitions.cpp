@@ -12,7 +12,7 @@
 // @retail 0x202e30
 void squad_group_set_orders(short order_index, long group_index, byte is_own_order)
 {
-	// Keep the ownership byte on the stack.
+	// is_own_order is read from the stack through a pointer to match the original's code.
 	byte const *own_order_reference = &is_own_order;
 	group_index &= 0xffff;
 	s_squad_group_datum *group = (s_squad_group_datum *)(g_squad_groups->data + group_index * sizeof(s_squad_group_datum));

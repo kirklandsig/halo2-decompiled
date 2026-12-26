@@ -70,7 +70,8 @@ bool __fastcall simulation_is_running(void);
 /* An active world waits in every connection state except running, unless the simulation has halted. */
 bool __fastcall simulation_is_waiting_to_run(void);
 
-/* On the authority, copies a unit control state and stamps it with the game tick. Skips empty slots. */
+/* On the authority, copies one s_unit_control_input from state and stamps it with the game tick.
+   actor_index is a control slot from 0 to 15. Empty slots are skipped. */
 void __fastcall simulation_world_set_actor_control(
 	c_simulation_world_state *world, long actor_index, const dword *state);
 
@@ -98,6 +99,7 @@ c_simulation_view *__fastcall simulation_world_find_view_by_address(
    requires a synchronized client view for any other machine. */
 bool __fastcall simulation_machine_is_ready(const s_machine_address *address);
 
+/* Returns true only if the simulation is initialized and has halted. */
 bool __fastcall simulation_is_halted();
 
 /* Changes the connection state. Leaving running stops catch-up and ticks. A failed join releases any
@@ -114,9 +116,9 @@ void __fastcall simulation_world_suspend_client(c_simulation_world_state *world)
 /* Detaches and frees every view of the world. */
 void __stdcall simulation_world_dispose_views(c_simulation_world_state *world);
 
-/* Queues the next tick while running or catching up. Skips old ticks. Join data in progress, a gap
-   or a tick in the wrong state marks the world out of sync. A failed push requests a halt. Returns
-   true only after a successful push, which can also run catch-up ticks. */
+/* Any tick received during a save transfer marks the world out of sync. Otherwise old ticks are
+   ignored, and a gap or a new tick outside running or catch-up marks the world out of sync.
+   Returns true only after a successful push, which can also run catch-up ticks. A failed push requests a halt. */
 bool __fastcall simulation_world_queue_block(
 	c_simulation_world_state *world, const s_simulation_block_data *data);
 
@@ -140,13 +142,15 @@ bool __fastcall simulation_update_write_to_buffer(long capacity, byte *destinati
 /* Clears the tick block and decodes size bytes. Returns false for a debug marker or an invalid update. */
 bool __fastcall simulation_update_read_from_buffer(void *block, byte *source, long size);
 
-/* Hands the actions of the players at this machine's controllers to the world, or on a synchronous client
-   sends them to the authority. mask has a bit for each of the four controllers. */
+/* Each bit of mask selects the action at the same local user slot, 0 to 3. A synchronous client
+   sends the selected actions to the authority once synchronized. Other machines give them to the
+   players' simulation controllers. */
 void __fastcall simulation_world_submit_local_actions(
 	c_simulation_world_state *world, s_player_action *actions, dword mask);
 
-/* The host sends the whole tick in synchronous games and only unit controls in distributed games.
-   Every machine advances its expected sequence to the tick after this one. */
+/* A synchronous host sends the tick without the running flag or actor controls. A distributed
+   host sends player and actor controls. Every machine advances its expected sequence to the
+   tick after this one. */
 void __fastcall simulation_distribute_tick_update(byte *block);
 
 /* Disconnects the world, releases its views and clears the player and actor slots. Distributed games also

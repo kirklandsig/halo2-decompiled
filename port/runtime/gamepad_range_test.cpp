@@ -1,20 +1,16 @@
-/* port/runtime/gamepad_range_test.cpp: every place of a stick and a trigger,
-   for the kinds of gamepad a Linux PC has, from the device's own number to
-   what the game makes of it, beside what the console's pad gives for the
-   same place. test.py links it with the game's own input code
-   (input_gamepads.cpp: the dead zone; input_gamepad_mapping.cpp: the push that
-   moves and turns the player) and the runtime with its event-device
-   backend.
+/* port/runtime/gamepad_range_test.cpp: five kinds of gamepad over the whole way
+   of their sticks and triggers, on the Linux backend, held against what the
+   console's pad gives for the same place. A stand-in device of each kind (one
+   end of a socket pair, whose ioctl calls this test answers) sends the numbers,
+   one axis at a time. test.py links the game's own input code: its dead zone
+   (input_gamepads.cpp) and the push that moves and turns the player
+   (input_gamepad_mapping.cpp).
 
-   The console's pad gives a stick's place as -32768 to 32767 on each axis,
-   up and right positive, and a trigger's as 0 to 255; the game's constants
-   say so (a dead zone of 9000, a full push at 32767). A PC's pads count
-   otherwise: 256, 65536 or 65535 steps to an axis, y down, 256 or 1024
-   steps to a trigger. A stand-in device of each kind (one end of a socket
-   pair, whose ioctl calls this test answers) sends every number it can, one
-   axis at a time; no gamepad and no right to make a device is needed. The
-   last lines give, for each kind, how far the game's push is from the
-   console's at the worst place. */
+   The console's pad gives a stick's place as -32768 to 32767 on each axis, up
+   and right positive, and a trigger's as 0 to 255. A PC's pads have 256, 65536
+   or 65535 steps to an axis, y down, and 256 or 1024 to a trigger. A NOTE line
+   for each kind says how far the push is from the console's at the worst
+   place. */
 
 #include "test.h"
 #include "test_root.h"
@@ -224,10 +220,8 @@ static sweep sweep_axis(int code, int stick, int sign, int offset, int push_sign
 	sweep result = { true, true, true, true, 0.0, 0, 2.0 };
 	XINPUT_STATE state;
 	double last = sign > 0 ? -2.0 : 2.0;
-	for (long value = k->minimum; result.came; value = value + by > k->maximum && value != k->maximum ? k->maximum : value + by)
+	for (long value = k->minimum;; value = value + by < k->maximum ? value + by : k->maximum)
 	{
-		if (value > k->maximum)
-			break;
 		result.came = give(EV_ABS, code, value, &state);
 		input_update_all();
 		input_apply_layouts();
@@ -243,15 +237,19 @@ static sweep sweep_axis(int code, int stick, int sign, int offset, int push_sign
 			result.worst = wrong;
 		if (value == k->minimum || value == k->maximum)
 			result.ends = result.ends && push == (place > 0 ? 1.0 : -1.0) && number == (place > 0 ? 32767 : -32768);
-		if (value == middle && push != 0)
-			result.rest = false;
 		if (push > 0 && place < result.first)
 			result.first = place;
 		if (sign > 0 ? push < last : push > last)
 			result.even = false; /* a push further on is never a smaller one */
 		last = push;
+		if (!result.came || value == k->maximum)
+			break;
 	}
+	/* back to the middle, which the steps above may have passed over */
 	give(EV_ABS, code, middle, &state);
+	input_update_all();
+	input_apply_layouts();
+	result.rest = pushed(offset) == 0;
 	return result;
 }
 
@@ -331,7 +329,7 @@ static void check_sticks(const kind *k)
 static void check_triggers(const kind *k)
 {
 	XINPUT_STATE state;
-	bool came = true, same = true, half = true;
+	bool came = true, same = true, pull = true; /* (pull: what the game makes of the left one's number) */
 	if (k->trigger)
 	{
 		for (long value = 0; value <= k->trigger; value++)
@@ -343,7 +341,7 @@ static void check_triggers(const kind *k)
 			input_apply_layouts();
 			same = same && left == trigger_place(value * 256 / (k->trigger + 1)) &&
 				state.Gamepad.bAnalogButtons[7] == trigger_place((k->trigger - value) * 256 / (k->trigger + 1));
-			half = half && absolute(pushed(LEFT_TRIGGER) - left / 255.0) < 1e-6;
+			pull = pull && absolute(pushed(LEFT_TRIGGER) - left / 255.0) < 1e-6;
 		}
 		give(EV_ABS, k->right_trigger, 0, &state);
 		give(EV_ABS, k->left_trigger, 0, &state);
@@ -355,7 +353,7 @@ static void check_triggers(const kind *k)
 		same = give(EV_KEY, BTN_TL2, 0, &state) && state.Gamepad.bAnalogButtons[6] == 0 && same;
 		same = give(EV_KEY, BTN_TR2, 0, &state) && state.Gamepad.bAnalogButtons[7] == 0 && same;
 	}
-	TEST_CHECK("XInputGetState", "each place of a trigger past its rest is one of the console's 256, or a key all the way", came && same && half);
+	TEST_CHECK("XInputGetState", "each place of a trigger past its rest is one of the console's 256, or a key all the way", came && same && pull);
 }
 
 /* the buttons the console's pad has and a bumper stands for */
@@ -400,6 +398,8 @@ int main()
 #ifdef HOST_IOCTL
 	for (int i = 0; i < KINDS; i++)
 		check_kind(&g_kinds[i]);
+#else
+	TEST_CHECK("port_evdev_attach", "test.py names the backend's ioctl (HOST_IOCTL), so the stand-in devices answer", false);
 #endif
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;

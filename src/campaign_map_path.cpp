@@ -12,7 +12,7 @@
 char *campaign_get_next_map_path()
 {
 	char *result = NULL;
-	// Keep the pointer into the current game for the test and for both lookups by filename.
+	// The campaign test and both filename lookups use the same game options pointer to match the original's code.
 	s_game_options *map = (s_game_options *)&g_current_game->game_type;
 	if (map && map->game_type == _game_state_campaign)
 	{

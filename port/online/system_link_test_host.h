@@ -1,7 +1,7 @@
-/* port: the host side of the whole-game tests, as those tests call it
-   (system_link_test_host.c): the test programs are built as game files, whose
-   functions have another convention, and the game's own headers declare no
-   clock, no environment and no end without destructors. */
+/* port: what the whole-game tests ask of the host (system_link_test_host.c).
+   They are built as game files, and the game's own headers declare no clock, no
+   environment and no end without destructors. The convention is written out,
+   since a game file's own is another. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_TEST_HOST_H
 #define PORT_ONLINE_SYSTEM_LINK_TEST_HOST_H
 
@@ -12,6 +12,7 @@ extern "C" {
 #endif
 
 void PORT_LINK_TEST_CALL port_link_test_sleep(int milliseconds);
+/* a steady clock, for waits; it comes round after 49.7 days */
 unsigned int PORT_LINK_TEST_CALL port_link_test_milliseconds(void);
 /* the clock that every copy on this machine shares, Windows programs under
    Wine too */

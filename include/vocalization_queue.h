@@ -1,4 +1,5 @@
-/* The two sides schedule dialogue independently and share a pool of spoken lines. */
+/* The player's side and the other side schedule dialogue independently and share a pool of spoken
+   lines. ai_team_get_side assigns each speaker's team to a queue. */
 
 #ifndef VOCALIZATION_QUEUE_H
 #define VOCALIZATION_QUEUE_H
@@ -10,14 +11,15 @@ extern s_vocalization_queue *g_vocalization_queues;
 /* Allocates the two queues and the pool of 15 records in the game state, which is saved with the game. */
 void __fastcall vocalization_queues_initialize(void);
 
-/* Empties both queues and frees all records for a new map. */
+/* Frees all records and resets both queues, including their cooldowns and speaker filters, for a new map. */
 void __fastcall vocalization_queues_initialize_for_map(void);
 
-/* Free the line only if it is in the speaker's queue. NONE leaves the queue alone. */
+/* object_index selects the speaker's side. Free node_index only if it is in that queue.
+   A node_index of NONE does nothing. */
 void __fastcall vocalization_queue_remove_record(long object_index, long node_index);
 
 /* Clears both queues when a player's unit dies. If the game is going back to its last checkpoint,
-   only lines by this unit or meant for it are let in from then on. */
+   both queues then accept only lines with this unit as speaker or subject. */
 void __stdcall vocalization_on_player_death(long unit_index);
 
 /* Marks this line for release, then marks each later reply in that queue whose parent is marked. This also catches

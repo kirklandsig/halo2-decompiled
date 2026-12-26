@@ -75,7 +75,8 @@ static __forceinline long unit_weapon_in_slot(s_unit_weapon_view const *unit, sh
 	return result;
 }
 
-/* A gunner first tries the parent and its attached units. Falls back to the primary weapon or NONE. */
+/* A gunner tries the parent's primary weapon, then searches children that share weapons,
+   depth first. Otherwise return the unit's own primary weapon or NONE. */
 long unit_find_controlled_weapon(long unit_index);
 
 #endif

@@ -21,7 +21,8 @@ void __fastcall main_time_wait_for_vblank(void);
    overrides the setting. */
 bool __fastcall main_time_is_synced_to_vblank(void);
 
-/* Schedule the next frame from the later of the last target and the first blank after the wait.
+/* Start from the later of the last target and the first blank after the wait. Add the display
+   interval only when synchronized. If the display has passed the new target, use its count.
    Return the elapsed seconds between targets, clamped to 0 through 10. */
 real __fastcall main_time_advance_frame(void);
 

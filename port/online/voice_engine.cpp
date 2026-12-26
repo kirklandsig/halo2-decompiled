@@ -1,147 +1,60 @@
-/* port: the voice engine: who can talk, the order of a remote talker's frames,
-   and voice mail (README.md, "The native families"). */
+/* port: the voice engine, which the game makes once (voice_xhv_create 0x55810)
+   and runs in every frame (voice_do_work 0x53580): which ports can talk, the
+   talkers of other PCs and the order of their frames, and voice mail. The sound
+   itself is the host side's (online_host.h, "the headset" and "the speakers").
+   port/platform/xhv.h says what the game needs of each answer.
+
+   A frame is 10 bytes for 20 ms of talk: the one size that the game queues
+   (voice_channels_add_packet 0x56130), and it sends them whole. The first byte
+   is the engine's running number for the port, which comes round at 256. The
+   other nine are the headset's (PORT_VOICE_HEADSET_SIZE). */
 
 #ifdef PORT_ONLINE_NATIVE
 
 #include "online_native.h"
 
-/* ---- voice: the engine ------------------------------------------------
+/* ---- the numbers the engine goes by ---- */
 
-   The game creates one engine (voice_xhv_create 0x55810) once the sound
-   layer has its effects image, and from then on runs it every frame
-   (voice_do_work 0x53580, from the voice update voice_run_frame 0x53610).
-   Natively the engine keeps what the game tells it and makes the game's
-   callbacks; the headset itself is the host side's (online_host.h). What
-   the callers named here need, and get:
-
-   - A port with a headset reports "inserted" (voice_xhv_create reads it
-     once into communicator_present; a later change comes through the
-     game's CommunicatorStatusUpdate callback, 0x555b0, made from DoWork).
-     The game then marks its player as one that can talk
-     (voice_port_can_talk 0x536b0, voice_update_local_talker 0x541a0) and publishes
-     that with the player's properties; without a headset nothing below
-     happens, as offline.
-   - Every other machine then registers that player as a remote talker
-     (voice_update_remote_talker 0x54410, by the player's index as the id)
-     after asking for the list (voice_xhv_has_remote_talker 0x55130: up to
-     30 ids, compared with XOnlineAreUsersIdentical). The list is what was
-     registered, whole ids. Registering fails when the list is full (the
-     count the game gave at creation, 15, or 30); unregistering never
-     fails.
-   - DoWork hands the game each frame the headset has ready, one call of
-     LocalChatDataReady (0x555f0) a frame, 10 bytes each: the game takes no
-     other size (voice_channels_add_packet 0x56130). The game routes it to
-     the members its player talks to and queues it on the player's channel
-     (voice_send_local_chat_data 0x53a20); its own network sends it. At most
-     port_voice_frames_a_call frames go in one DoWork, since the game's
-     queue for a channel holds 15 between two sends and empties itself at
-     the 16th (voice_channel_add_packet 0x55b40).
-   - The 10 bytes are the engine's own: the game copies them whole and
-     sends nothing with them that counts (a packet holds, for each frame,
-     one byte of the game's, a two-byte mask on the way to the host, and
-     the 10 bytes: voice_channel_write_entries 0x55c40). The first byte is the
-     engine's running number for the port (it wraps at 256); the other nine are
-     the headset's (PORT_VOICE_HEADSET_SIZE).
-   - The far end's game hands each frame to SubmitIncomingVoicePacket
-     (voice_xhv_submit_packet 0x553b0, from voice_channel_read_entries 0x55e10),
-     only for a registered talker. The engine passes the headset's nine bytes on
-     in the talker's order and succeeds; for an unknown talker or another size
-     it fails, which the game only notes.
-   - The order. With three machines or more the game sends some members'
-     frames itself and leaves others to the host to relay, and a few of a
-     talker's frames come after later ones (measured with three and four
-     machines: up to 7 numbers and 84 ms behind, the time of one of the
-     game's sends, about 12 a second). So the engine keeps, for each remote
-     talker, the number the headset plays next. A frame that comes early
-     waits, at most port_voice_hold - 1 of them (room for a whole queue of
-     the game's), until the ones before it have come, or until one of them
-     has waited port_voice_wait_milliseconds (about two sends) or the
-     headset has less than port_voice_left_least milliseconds of the talk
-     left to play; then the missing numbers are given up, and the headset
-     is told of each. Frames that come in order never wait.
-     A frame whose place has gone is dropped. The first frame, the first
-     after port_voice_silence_milliseconds without one, and a frame the
-     game's out-of-sync distance or more away from the expected number
-     (dwOutOfSyncThreshold, 32 from voice_xhv_get_runtime_parameters
-     0x55780; the port's reading of it) begin a new run: a talker's game
-     sends a listener only the frames meant for it, in a game only while
-     the listener is in reach, so the numbers jump.
-   - IsTalking (voice_xhv_is_talking 0x551c0, behind the game's talker
-     marks, voice_player_is_speaking 0x53750) is true while a talker's last frame
-     came no more than port_voice_talking_milliseconds ago.
-   - The speakers are port 4: the game turns a talker on them
-     with playback priority 0 and off with -1, and gives the talker's mix
-     bins for them (voice_talker_apply_routes 0x57eb0,
-     voice_talker_set_speaker_mix 0x58590). The engine passes both to the host
-     side (port_voice_speakers_enable, port_voice_speakers_route), which feeds
-     every frame of speech it is handed (port_voice_play) to the sound device's
-     voice source; that plays a talker only while it is on. The headsets are
-     ports 0 to 3, turned on and off in the same way
-     (voice_talker_set_headset_listeners 0x583c0, port_voice_headset_enable): in
-     a map a talker near by comes from the speakers alone, and one by radio from
-     the headset alone.
-   - The processing modes are the game's own table
-     (g_voice_processing_mode_table), four pointers the engine only gets back.
-     The console's library has an object of its own behind each; a build from
-     source fills the table with four that only stand for them
-     (src/view_limits.cpp). So the engine reads nothing behind a mode: it keeps
-     every one as given, succeeds, and leaves the decision to the game, which
-     drops a port's frames itself when the port is off or not allowed
-     (voice_send_local_chat_data tests the player's flags before it routes).
-   - Voice mail, for the voice message screen (record 0x2c9532,
-     stop_recording 0x2c95ac, play 0x2c961d). VoiceMailRecord takes the
-     port's headset frames into the game's buffer (0x499a bytes, the
-     message's) in place of chat, up to the longest time the game gives
-     (15000 ms) of frames or the buffer's end, or until that time and
-     port_voice_mail_grace_milliseconds more have gone by (a headset that
-     gives nothing while nobody talks). Then, or at VoiceMailStop, it writes
-     the buffer's header and makes VoiceMailDataReady (0x55640) with the
-     time recorded in milliseconds (the screen's bar is that time over
-     15000, update_progress 0x2c9482) and the size; that clears
-     voice_mail_active. The game sets the pointers that callback writes
-     through only after VoiceMailRecord returns
-     (voice_xhv_record_voice_mail 0x55520), so the callback never comes
-     from VoiceMailRecord itself. At a stop the game clears the flag
-     itself before it waits (voice_mail_stop_if_present 0x539e0) and then
-     plays the size the callback wrote, so that callback comes from
-     within VoiceMailStop.
-     The buffer is a RIFF file, since the game checks "RIFF", "WAVE" and
-     "fmt " at 0, 8 and 12 before it plays or sends one
-     (voice_data_is_wave 0x53db0, voice_xhv_play_voice_mail 0x554c0): a
-     fmt chunk that names the port's own frame format, then a data chunk
-     of the headset's nine-byte frames, one for every 20 ms.
-     VoiceMailPlay hands such a buffer's frames to the host side, one for
-     every 20 ms from DoWork, on the port's headset or, when the game
-     forces it (a port that cannot talk, voice_play_voice_mail 0x538e0),
-     on the speakers, and makes VoiceMailStopped (0x55680) at the end or
-     at VoiceMailStop. A buffer in any other format (a message made
-     elsewhere) fails, as offline, and the game then never marks the port
-     as playing. */
-
+/* the most talkers of other PCs: the game's lists of them have room for 30 ids
+   (voice_xhv_has_remote_talker 0x55130) */
 const int port_voice_remote_room = 30;
+/* so long after its last frame a talker still counts as talking */
 const unsigned int port_voice_talking_milliseconds = 250;
+/* the most frames of a port that go to the game in one DoWork. The game's queue
+   for a channel holds 15 between two sends and empties itself at the 16th
+   (voice_channel_add_packet 0x55b40) */
 const int port_voice_frames_a_call = 8;
+
+/* The next five are for the order of a talker's frames, below. The places for
+   frames that wait: one that is 15 numbers early still has one, and 15 is all
+   that the game's queue holds */
 const int port_voice_hold = 16;
+/* a frame waits so long, about two of the game's sends, */
 const unsigned int port_voice_wait_milliseconds = 200;
+/* and no longer once less than so many milliseconds of the talk are left to play */
 const int port_voice_left_least = 60;
+/* the first frame after a pause this long begins a new run, */
 const unsigned int port_voice_silence_milliseconds = 500;
+/* and so does one whose number is this far from the expected one, unless the game
+   names another distance */
 const int port_voice_sync_default = 32;
-/* a talker's frames are 20 ms apart, but a datagram holds about 46 of them
-   and each costs the host's decoder its time, as does each number given up
-   between them, so a talker gets no more played than one for each 20 ms
-   that went by, with this many saved up (a little over 10 seconds: a long
-   stop of the game loses nothing the headset would still play) */
+
+/* A datagram holds about 46 frames, and each costs the host's decoder its time,
+   as does each number that is given up. So a talker has no more played than one
+   for each 20 ms that went by, with this many saved up: a little over 10
+   seconds, more than the headset would still play after a long stop of the
+   game */
 const unsigned int port_voice_burst = 512;
 
-/* the voice mail buffer: a RIFF file of PORT_VOICE_HEADSET_SIZE-byte
-   frames, one for every PORT_VOICE_FRAME_MILLISECONDS; the format word
-   is the port's own and names that frame format */
+/* a message's file: the format word that names the port's own frames, and the
+   bytes in front of the first one */
 const unsigned int port_voice_mail_format = 0x7076;
 const DWORD port_voice_mail_header = 44;
-/* a recording also ends when its longest time and this much more have
-   gone by, with what it has: a headset gives frames only while someone
-   talks */
+/* so much longer than its longest time a recording may take: a headset gives
+   frames only while someone talks */
 const unsigned int port_voice_mail_grace_milliseconds = 250;
+
+/* ---- what the engine keeps ---- */
 
 enum port_voice_mail_state
 {
@@ -155,12 +68,12 @@ struct port_voice_mail
 	port_voice_mail_state state;
 	BYTE *buffer;              /* recording: the game's buffer */
 	DWORD limit;               /* recording: the most frames it may take */
-	DWORD timeout;             /* recording time with grace, in milliseconds */
+	DWORD timeout;             /* recording: the milliseconds after which it ends, whatever it has */
 	const BYTE *frames;        /* playing: the first frame of the buffer */
 	DWORD count;               /* frames recorded, or frames to play */
 	DWORD played;
 	unsigned int start;        /* the host's clock when it began */
-	int speakers;
+	int speakers;              /* playing: on the speakers, not the port's headset */
 };
 
 struct port_voice_local
@@ -210,7 +123,25 @@ static port_voice_remote *port_voice_find(const XUID *xuid)
 	return NULL;
 }
 
-/* ---- the order of a remote talker's frames ---- */
+/* ---- the order of a remote talker's frames ----
+   With three machines or more the game sends some members a talker's frames
+   itself and leaves others to the host to relay, so a few come after later ones
+   (measured with three and four machines: up to 7 numbers and 84 ms behind, the
+   time of one of the game's sends, about 12 a second). So the engine keeps for
+   each talker the number that is played next.
+   - A frame with that number is played at once, and then those that waited for
+     it, as far as they follow each other.
+   - A frame that comes early waits. When it has waited for
+     port_voice_wait_milliseconds, or less than port_voice_left_least
+     milliseconds of the talk are left to play, the missing numbers are given up,
+     and the host side is told of each.
+   - A frame whose place has gone is dropped.
+   - The first frame, the first after port_voice_silence_milliseconds without
+     one, and one too far from the expected number begin a new run. Numbers do
+     jump: a talker's game sends a listener only the frames meant for it, in a
+     map only while the listener is in reach. The game says how far is too far
+     (dwOutOfSyncThreshold, 32 from voice_xhv_get_runtime_parameters 0x55780);
+     that the number means this is the port's reading of it. */
 
 /* one frame goes out to be played, unless the talker has had its share
    (port_voice_burst); frame NULL: the number was given up */
@@ -269,9 +200,9 @@ static void port_voice_drain(port_voice_remote *entry)
 		port_voice_skip(entry);
 }
 
-/* frames that have waited long enough for a missing one stop waiting: when
-   the headset is about to run out of the talk's sound, so a lost frame
-   makes no pause, or, when it plays none, after the fixed time */
+/* frames that have waited long enough for a missing one stop waiting: before
+   the talk's sound runs out, so that a lost frame makes no pause, and in any case
+   after the fixed time */
 static void port_voice_wait_out(port_voice_remote *entry, unsigned int now)
 {
 	while (entry->held > 0)
@@ -294,6 +225,7 @@ static void port_voice_wait_out(port_voice_remote *entry, unsigned int now)
 	}
 }
 
+/* a frame has come: it is played, waits or is dropped */
 static void port_voice_take(port_voice_remote *entry, unsigned char number, const unsigned char *frame, unsigned int now)
 {
 	int distance = (signed char)(unsigned char)(number - entry->next);
@@ -337,7 +269,32 @@ static void port_voice_take(port_voice_remote *entry, unsigned char number, cons
 	port_voice_follow(entry);
 }
 
-/* ---- voice mail ---- */
+/* ---- voice mail ----
+   For the game's voice message screens (record 0x2c9532, stop_recording
+   0x2c95ac, play 0x2c961d), which belong to the online service.
+
+   Recording. VoiceMailRecord takes the port's frames into the game's buffer in
+   place of chat. The recording ends at VoiceMailStop, or by itself: when it has
+   the longest time the game gives (15 seconds) or the buffer is full, or once
+   that time and port_voice_mail_grace_milliseconds have gone by. Then the buffer
+   gets its header, and the game hears the time and the size by
+   VoiceMailDataReady (0x55640). Never from VoiceMailRecord itself: only after it
+   does the game set the pointers which that callback writes through
+   (voice_xhv_record_voice_mail 0x55520). At a stop it comes from within
+   VoiceMailStop: the game waits for nothing after it
+   (voice_mail_stop_if_present 0x539e0) and plays the message by that size.
+
+   The buffer is a RIFF file: before it plays or sends one the game looks for
+   "RIFF", "WAVE" and "fmt " at 0, 8 and 12 (voice_data_is_wave 0x53db0). A fmt
+   chunk names the port's own format, and a data chunk has the headset's frames of
+   nine bytes, one for every 20 ms.
+
+   Playing. DoWork hands a buffer's frames to the host side, one every 20 ms, for
+   the port's headset, or for the speakers when the game forces it
+   (voice_play_voice_mail 0x538e0: the player chose them or cannot talk).
+   VoiceMailStopped (0x55680) comes at the end or from VoiceMailStop. A buffer in
+   another format fails, as offline, and the game then never marks the port as
+   playing. */
 
 /* the recording ends: the header goes in and the game hears how long and
    how big it is */
@@ -415,6 +372,8 @@ static void port_voice_mail_play(DWORD port, unsigned int now)
 		port_voice_mail_stopped(port);
 }
 
+/* ---- the engine itself ---- */
+
 extern "C" int PORT_NET_CALL port_voice_order_of(unsigned int talker, port_voice_order *order)
 {
 	XUID xuid;
@@ -445,6 +404,12 @@ HRESULT __stdcall XHVEngineCreate(XHV_RUNTIME_PARAMS *parameters, XHVEngine **en
 	return S_OK;
 }
 
+/* The modes are pointers out of the game's own table
+   (g_voice_processing_mode_table). The console's library has an object of its own
+   behind each, a build from source four that only stand for them
+   (src/view_limits.cpp). So the engine takes any mode and does nothing with it.
+   The game itself drops the frames of a player whose voice is off or not allowed
+   (voice_send_local_chat_data 0x53a20). */
 HRESULT __stdcall XHVEngine::EnableProcessingMode(XHV_PROCESSING_MODE mode) { (void)mode; return S_OK; }
 
 HRESULT __stdcall XHVEngine::SetCallbackInterface(ITitleXHV *callback)
@@ -458,6 +423,12 @@ HRESULT __stdcall XHVEngine::SetMaxPlaybackStreamsCount(DWORD count)
 	(void)count;
 	return S_OK;
 }
+
+/* ---- this PC's ports ----
+   A port with a headset reports "inserted". The game reads that once, as it makes
+   the engine, and hears of a later change by CommunicatorStatusUpdate (0x555b0),
+   which DoWork calls. It then marks the port's player as one that can talk
+   (voice_port_can_talk 0x536b0) and tells the other machines. */
 
 HRESULT __stdcall XHVEngine::RegisterLocalTalker(DWORD port)
 {
@@ -492,6 +463,12 @@ HRESULT __stdcall XHVEngine::GetLocalTalkerStatus(DWORD port, XHV_LOCAL_TALKER_S
 	status->communicatorStatus = headset ? XHV_VOICE_COMMUNICATOR_STATUS_INSERTED : XHV_VOICE_COMMUNICATOR_STATUS_REMOVED;
 	return S_OK;
 }
+
+/* ---- the talkers of other PCs ----
+   The game registers each player elsewhere that can talk, by the player's index
+   as the id (voice_update_remote_talker 0x54410), after it has looked for the id
+   in the list, which gives the ids back whole. Registering fails when as many are
+   there as the game asked for, 15; unregistering never does. */
 
 HRESULT __stdcall XHVEngine::GetRemoteTalkers(DWORD *count, XUID *talkers)
 {
@@ -551,12 +528,15 @@ HRESULT __stdcall XHVEngine::SetVoiceMask(DWORD port, const XHV_VOICE_MASK *mask
 	return S_OK;
 }
 
-/* the speakers are port 4 (PORT_VOICE_SPEAKERS): the game gives a
-   talker's mix bins for them (voice_talker_apply_routes 0x57eb0,
-   voice_talker_set_speaker_mix 0x58590, voice_talker_set_headset_listeners),
-   and the host side passes them on to the sound device's voice source; a
-   headset's port has no bins of its own. The talker is the id's low dword, the
-   player's index (voice_xuid) */
+/* ---- where a talker is played ----
+   The headsets are ports 0 to 3 and the speakers port 4 (PORT_VOICE_SPEAKERS). The
+   game turns a talker on and off on each of them (voice_talker_apply_routes
+   0x57eb0): in a map one near by comes from the speakers alone, one by radio from
+   the headset alone. The host side gets every frame and plays it only where the
+   talker is on. */
+
+/* the speakers' mix bins (voice_talker_set_speaker_mix 0x58590); a headset has
+   none */
 HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void *bins)
 {
 	if (port == PORT_VOICE_SPEAKERS)
@@ -564,10 +544,7 @@ HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void 
 	return S_OK;
 }
 
-/* the game turns a talker on with priority 0 and off with -1, on a
-   headset's port or on the speakers (port 4); the speakers' word goes to
-   the sound device's voice source, and a headset's to the earpiece: each
-   plays the talker only while it is on there */
+/* priority 0 turns the talker on and -1 off; the game gives no other */
 HRESULT __stdcall XHVEngine::SetPlaybackPriority(XUID xuid, DWORD port, XHV_PLAYBACK_PRIORITY priority)
 {
 	bool on = priority != (XHV_PLAYBACK_PRIORITY)-1;
@@ -578,6 +555,8 @@ HRESULT __stdcall XHVEngine::SetPlaybackPriority(XUID xuid, DWORD port, XHV_PLAY
 	return S_OK;
 }
 
+/* a frame that another PC sent (voice_xhv_submit_packet 0x553b0); the game only
+   notes a failure */
 HRESULT __stdcall XHVEngine::SubmitIncomingVoicePacket(XUID xuid, void *data, DWORD size)
 {
 	port_voice_remote *entry = port_voice_find(&xuid);
@@ -645,6 +624,9 @@ HRESULT __stdcall XHVEngine::VoiceMailStop(DWORD port)
 	return S_OK;
 }
 
+/* one frame of the game: what the headsets have goes to the game or into a
+   message, messages are played on or ended, and the talkers' frames that have
+   waited long enough are played */
 HRESULT __stdcall XHVEngine::DoWork(void)
 {
 	unsigned int now = port_net_milliseconds();

@@ -6,7 +6,9 @@
 /* Assign up to 16 players to one to four teams. With use_parties, equal party indices (0 to 15)
    keep players together. Otherwise each player forms a party. With flag_parties, parties in the
    inclusive size range flag_minimum to flag_maximum can swap only with others in that range.
-   optimize tries swaps to balance counts and weights. Write team indices in player order on success.
+   Assign the largest parties first to the smallest teams. Matchmaking uses each player's playlist
+   level as the weight. optimize tries swaps to balance player counts first, then team totals and
+   weights at each rank. Write team indices in player order on success.
    If the initial assignment exceeds maximum_team_size, return false and leave team_indices alone. */
 bool __fastcall balance_teams(
 	long team_count, long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum,
@@ -19,8 +21,10 @@ bool __fastcall balance_teams_by_count(
 	long team_count, long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum,
 	bool use_parties, long player_count, long const *party_indices, long *imbalance);
 
-/* Tests whether the extra players fit as one new party, or individually if use_parties is false. Each
-   remaining open slot offsets one player of imbalance before the maximum_imbalance test. */
+/* Tests whether the extra players fit as one new party, or individually if use_parties is false.
+   The combined count must fit in 16 slots. Always supply the existing party indices. With parties
+   enabled, leave room for an index one greater than the largest existing one.
+   Each remaining open slot offsets one player of imbalance before the maximum_imbalance test. */
 bool __fastcall balance_teams_can_add(
 	long extra_count, long team_count, long maximum_team_size, bool flag_parties, long flag_minimum,
 	long flag_maximum, bool use_parties, long maximum_imbalance, long player_count,

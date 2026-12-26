@@ -1,5 +1,6 @@
-/* The host and client agree on a view ID as they join a game. In a synchronous game the host
-   queues a saved game and the ticks the client needs to catch up. */
+/* A view represents one remote machine. The host and client agree on its ID as they join.
+   In a synchronous game already in progress, the host queues a saved game and the ticks
+   the client needs to catch up. */
 
 #ifndef SIMULATION_REMOTE_MACHINE_VIEW_H
 #define SIMULATION_REMOTE_MACHINE_VIEW_H
@@ -21,8 +22,9 @@ void __fastcall simulation_view_close_channel(c_simulation_view *view);
    Returns false if borrowing memory, compressing the save or queuing it fails. */
 bool __fastcall simulation_view_start_sending_state(c_simulation_view *view);
 
-/* Sends one s_simulation_block_data directly once synchronized. Earlier ticks join the queue
-   behind the save. A missing queue drops the tick and a failed enqueue fails the view. */
+/* Sends one s_simulation_block_data directly once the local view reaches _view_synchronized.
+   Earlier ticks go behind the save, then the host tries to send queued data. A missing queue
+   drops the tick and a failed enqueue fails the view. */
 void __fastcall simulation_view_send_update(c_simulation_view *view, void *block);
 
 #endif

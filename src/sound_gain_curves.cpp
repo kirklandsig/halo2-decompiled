@@ -70,7 +70,8 @@ long sound_gain_to_decibels(real gain)
 // Keep the lower bound on the left of the first comparison for the original compiler.
 #define PIN(value, lower, upper) ((lower) > (value) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
-// Only the decibel curve blends levels directly. An unrecognized curve jumps to the end.
+// Both endpoints are in decibels. Only the decibel curve blends them directly, without clamping.
+// The other curves blend linear gains. An unrecognized curve returns the end level.
 // @retail 0x219650
 long sound_interpolate_gain(long curve, real lower, real upper, real progress)
 {
@@ -91,6 +92,7 @@ long sound_interpolate_gain(long curve, real lower, real upper, real progress)
 		real upper_gain = sound_decibels_to_gain(upper);
 		real fraction;
 
+		// Reverse the curve on a fade out so the gain changes fastest at the quieter end.
 		if (upper_gain > lower_gain)
 			fraction = (real)sqrt(progress);
 		else
@@ -122,8 +124,8 @@ long sound_interpolate_gain(long curve, real lower, real upper, real progress)
 
 /* Blends from silence to a gain in decibels along a curve, as scale goes from 0 to 1. */
 // @retail 0x2197b0
-long __stdcall sound_gain_from_silence(long curve, real gain, real scale)
+long __stdcall sound_gain_from_silence(long curve, real target_db, real scale)
 {
 	scale = PIN(scale, 0.0f, 1.0f);
-	return sound_interpolate_gain(curve, g_sound_silence_db.value, gain, scale);
+	return sound_interpolate_gain(curve, g_sound_silence_db.value, target_db, scale);
 }

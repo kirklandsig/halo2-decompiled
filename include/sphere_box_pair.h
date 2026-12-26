@@ -15,7 +15,8 @@ class c_havok_sphere_box_overlap
 {
 public:
 	void havok_sphere_box_agent_penetrations(s_havok_sphere_box_body const *sphere_body,
-		s_havok_sphere_box_body const *box_body, void const *input, c_havok_sphere_box_overlap_collector *collector);
+		s_havok_sphere_box_body const *box_body, void const *input,
+		c_havok_sphere_box_overlap_collector *collector);
 	void havok_box_sphere_agent_penetrations(s_havok_sphere_box_body const *box_body,
 		s_havok_sphere_box_body const *sphere_body, void const *input, long collector_address);
 };
@@ -36,18 +37,21 @@ public:
 			(c_havok_sphere_box_overlap_collector *)collector);
 	}
 
-	/* Report the point on the box for gaps up to and including the tolerance. */
-	virtual void get_closest_points(void const *sphere_body, void const *box_body, void const *input, void *collector)
+	/* Report the point on the box for gaps up to and including the tolerance.
+	   A sphere centre inside or on the box bypasses the tolerance test. */
+	virtual void get_closest_points(void const *sphere_body, void const *box_body, void const *input,
+		void *collector)
 	{
 		((c_havok_sphere_box_closest_view *)this)->havok_sphere_box_agent_closest(sphere_body, box_body, input,
 			collector);
 	}
 
-	/* Keep the contact if the owner accepts it. Release its ID on a miss. */
+	/* Keeps the contact if the owner accepts it. Releases its ID on a miss. */
 	virtual void process_contacts(void const *sphere_body, void const *box_body, void const *input,
 		s_havok_collision_output *collector)
 	{
-		((c_havok_sphere_box_update *)this)->havok_sphere_box_agent_update(sphere_body, box_body, input, collector);
+		((c_havok_sphere_box_update *)this)->havok_sphere_box_agent_update(
+			sphere_body, box_body, input, collector);
 	}
 
 protected:
@@ -64,8 +68,9 @@ protected:
 	}
 };
 
-/* Run the sphere query in reverse. Restore the body order for collectors and reverse
-   the normal of each new contact, leaving earlier contacts alone. */
+/* Run the sphere query in reverse and restore the caller's body order for collectors.
+   The closest-point collector moves the point onto the sphere and reverses the normal.
+   Contact updates leave the point on the box and reverse only the newly added normals. */
 class c_havok_box_sphere_agent : public c_havok_sphere_box_agent
 {
 public:
@@ -78,7 +83,10 @@ public:
 			(s_havok_sphere_box_body const *)box_body, (s_havok_sphere_box_body const *)sphere_body, input,
 			(long)collector);
 	}
-	virtual void get_closest_points(void const *box_body, void const *sphere_body, void const *input, void *collector);
+
+	virtual void get_closest_points(void const *box_body, void const *sphere_body, void const *input,
+		void *collector);
+
 	virtual void process_contacts(void const *box_body, void const *sphere_body, void const *input,
 		s_havok_collision_output *collector);
 };

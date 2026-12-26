@@ -155,7 +155,8 @@ public:
 	/* Typing replaces the entire initial string while it is selected. */
 	bool is_all_selected;
 	c_keyboard_key_widget keys[k_keyboard_key_count];
-	/* The message editor ignores on-screen keys while a team task is pending. */
+	/* A non-NONE value blocks press_key for messages. This screen initializes it to NONE
+	   and never assigns it a task. */
 	long team_task;
 	/* The kinds for a clan edit its name, description, motto and URL in this record. */
 	XONLINE_TEAM_PROPERTIES team;
@@ -207,7 +208,7 @@ const s_keyboard_type g_virtual_keyboard_type_rules_table[] =
 	{ k_keyboard_allows_empty_text_flag, 0 }
 };
 
-/* the labels of the keys that type nothing */
+/* These keys perform an action instead of inserting their label. Space inserts one space. */
 enum
 {
 	_text_key_done = 0x4000517,
@@ -340,8 +341,8 @@ void virtual_keyboard_set_string(c_virtual_keyboard_screen *keyboard, word *stri
 	{
 		keyboard->string[length - 2] = 0;
 	}
-	/* A short name is cut to its limit. The limit of the longer fields restricts insertion without truncating
-	   existing text. */
+	/* Short names normally have room for 16 characters and a terminator. A new clan gets
+	   16 slots including the terminator. Longer fields keep existing text even past the insertion limit. */
 	if (keyboard->type >= 0 && (keyboard->type <= _virtual_keyboard_last_short_name ||
 		keyboard->type > _virtual_keyboard_message_text && keyboard->type <= _virtual_keyboard_new_clan_name))
 	{
@@ -504,7 +505,7 @@ c_virtual_keyboard_screen::c_virtual_keyboard_screen(long channel, long window_s
 		keys[key].button_index = key;
 		keys[key].user_flags = user_flags;
 	}
-	/* Clearing the team twice matches the original's code. */
+	/* The team is cleared again after the keys are set up to match the original's code. */
 	memset(&team, 0, sizeof(team));
 }
 
@@ -761,7 +762,7 @@ bool c_virtual_keyboard_screen::handle_event(s_widget_event *event)
 	if (event->type == _widget_event_up || event->type == _widget_event_left || event->type == _widget_event_down ||
 		event->type == _widget_event_right)
 	{
-		/* moves the focus, and asks for the glyphs that the key under it would show */
+		/* Moving focus only precaches glyphs. Pressing a layout key changes the labels. */
 		char key = move_focus(event->type);
 		long const *string_ids;
 
@@ -797,7 +798,9 @@ replace_labels:
 		virtual_keyboard_precache_key_glyphs(this, string_ids, k_keyboard_key_count);
 labels_done:
 		/* The focus goes past Symbols and Extra when the entry allows no symbols. */
-		if (g_virtual_keyboard_type_rules_table[type].flags & (k_keyboard_allows_no_symbols_flag | k_keyboard_wants_gamertag_flag) && (key == _keyboard_key_symbols || key == _keyboard_key_extra))
+		if (g_virtual_keyboard_type_rules_table[type].flags &
+			(k_keyboard_allows_no_symbols_flag | k_keyboard_wants_gamertag_flag) &&
+			(key == _keyboard_key_symbols || key == _keyboard_key_extra))
 		{
 			key = move_focus(event->type);
 		}
@@ -1035,7 +1038,7 @@ bool finish_variant_save(c_virtual_keyboard_screen *keyboard);
 bool finish_friend_request_gamertag(c_virtual_keyboard_screen *keyboard);
 bool finish_clan_invite_gamertag(c_virtual_keyboard_screen *keyboard);
 
-/* The entries with nothing to do have a case of their own in the original's code. */
+/* These entries need no further action on Done. Their text is already in the edit buffer. */
 PRIVATE inline void finish_nothing(c_virtual_keyboard_screen *keyboard)
 {
 }
@@ -1125,7 +1128,7 @@ bool c_virtual_keyboard_screen::insert(word character)
 			}
 			*end = character;
 			end++;
-			if (key_flags & 1)
+			if (key_flags & k_keyboard_shift_flag)
 			{
 				toggle_shift();
 			}
@@ -1246,9 +1249,9 @@ void c_virtual_keyboard_screen::toggle_extra()
 // @retail 0x238b4a
 void c_virtual_keyboard_screen::update_keys()
 {
-	bool accents = (bool)(((dword)key_flags >> 1) & 1);
-	bool symbols = (bool)(((dword)key_flags >> 2) & 1);
-	bool extra = (bool)(((dword)key_flags >> 3) & 1);
+	bool accents = (bool)(((dword)key_flags >> _keyboard_accents_bit) & 1);
+	bool symbols = (bool)(((dword)key_flags >> _keyboard_symbols_bit) & 1);
+	bool extra = (bool)(((dword)key_flags >> _keyboard_extra_bit) & 1);
 	bool shift = (bool)(key_flags & k_keyboard_shift_flag);
 	c_keyboard_key_widget *key = keys;
 

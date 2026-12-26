@@ -213,7 +213,7 @@ struct s_havok_tree_position
 
 HAVOK_GROWABLE_ARRAY(s_havok_tree_leaf_offsets, long);
 
-// Keep the caller's position until the first write, then direct later changes to the same local copy.
+// Each walk copies the position on the first write and reuses that copy so the caller's position stays unchanged.
 __forceinline s_havok_tree_position *havok_tree_get_writable_position(s_havok_tree_position const *&position, s_havok_tree_position &copy)
 {
 	if (position != &copy)

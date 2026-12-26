@@ -23,7 +23,7 @@ bool scenery_animation_begin(long scenery_index, long animation_name, short fram
 
 	if (scenery_index != NONE && animation_graph_index != NONE && animation_name)
 	{
-		// Keep the header offset for the lookup after detaching the scenery.
+		// The lookup after detachment reuses this header offset to find the scenery's placement flags.
 		long header_offset = (scenery_index & 0xffff) * sizeof(s_object_header_datum);
 		s_scenery_object_datum *scenery = (s_scenery_object_datum *)
 			((s_object_header_datum *)(g_object_headers->data + header_offset))->object;

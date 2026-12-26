@@ -14,9 +14,9 @@ enum
 	k_slot_request_count = 3
 };
 
-/* Each slot holds one behavior. State 0 means running and 1 means stopped. For a group, child_index
-   is the position of the selected child in its list, or NONE. The time field records the game tick
-   when the behavior started. The rest belongs to the behavior. */
+/* An empty slot has type NONE. State 0 means running, 1 stopped and 2 failed. For a group,
+   child_index is the position of the selected child in its list, or NONE. The time field records
+   the game tick when the behavior started. The rest belongs to the behavior. */
 struct s_slot
 {
 	short type;
@@ -27,17 +27,17 @@ struct s_slot
 	byte local_variables[k_slot_local_bytes];
 };
 
-/* A behavior requested for the actor (actor_behavior_queue_request). For remaining_ticks it is offered as an
-   extra child of the group whose type is group_type. insertion_mode says where among the children it goes,
-   for some values relative to the child of type reference_behavior_type. */
+/* actor_behavior_queue_request offers this behavior as an extra child of group_type.
+   insertion_mode puts it first (0), before (1), in place of (2), after (3) or last (4).
+   Modes 1 to 3 refer to the child of type reference_behavior_type. */
 struct s_slot_entry
 {
 	short type; /* NONE for an empty request */
 	short insertion_mode;
 	short group_type;
 	short reference_behavior_type;
-	short remaining_ticks;
-	short priority; /* A higher priority request can replace this one. */
+	short remaining_ticks; /* Counts down after each successful behavior decision. */
+	short priority; /* Determines which request a full queue drops. The child has its own priority. */
 };
 
 /* The actor keeps this until it accepts, declines or loses its place in the joint. */
@@ -46,7 +46,7 @@ struct s_joint_invitation
 	short type; /* behavior type, or NONE for an empty invitation */
 	short participant_index; /* index in joint_state::participants */
 	long joint_index;
-	long expiration_time; /* first game tick on which the invitation no longer counts */
+	long expiration_time; /* Stops counting on this tick. The slot is treated as expired on the next tick. */
 };
 
 /* The behavior stack and movement fields of one s_actor_view. Groups precede their selected children. */

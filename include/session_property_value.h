@@ -1,4 +1,5 @@
-/* The party and match report search progress and countdowns to the matchmaking menu. */
+/* The party host reports how the search for a match is going.
+   The match host reports the wait for players and the delay before starting. */
 
 #ifndef SESSION_PROPERTY_VALUE_H
 #define SESSION_PROPERTY_VALUE_H
@@ -20,12 +21,13 @@ enum e_matchmaking_progress
 struct s_session_property_value
 {
 	long kind;                      /* an e_matchmaking_progress */
-	long search_step;               /* Both step numbers range from 0 to 15. */
-	long maximum_search_step;
-	long valid_result_count;        /* Up to 63 results. */
-	long public_player_count;       /* Up to 1023 players across the search results. */
+	/* Each step widens the range of player levels. Both step numbers are clamped to 0 through 15. */
+	long search_step;
+	long maximum_search_step;       /* Includes an extra step if the playlist allows a search at any level. */
+	long valid_result_count;        /* Valid sessions in this query, including those already seen. Clamped to 63. */
+	long public_player_count;       /* Filled public slots in those sessions. Clamped to 1023. */
 	long remaining_gather_time;     /* Seconds, 0 to 1023. */
-	long remaining_start_time;      /* Seconds, 0 to 1023. */
+	long remaining_start_time;      /* Seconds left in the playlist's start delay, clamped to 0 through 1023. */
 };
 CHECK_SIZE(s_session_property_value, 0x1c);
 CHECK_OFFSET(s_session_property_value, kind, 0x0);

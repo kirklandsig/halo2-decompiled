@@ -8,7 +8,8 @@
 
 #pragma pack(push, 2)
 /* The unit accepts a choice only for the current inventory version. Each hand names a slot
-   from 0 to 3, with NONE (0xff in the unsigned view) for an empty hand. */
+   from 0 to 3, with NONE (0xff in the unsigned view) for an empty hand.
+   The two hands cannot select the same occupied slot. */
 struct s_unit_weapon_set
 {
 	union
@@ -16,7 +17,7 @@ struct s_unit_weapon_set
 		long bits;
 		struct
 		{
-			short identifier; /* Inventory version. */
+			short identifier; /* Inventory version, wrapping from 15 to 0. NONE if no unit is selected. */
 			union
 			{
 				char primary_index;

@@ -57,12 +57,12 @@ struct s_simulation_control_packet
 	};
 	union
 	{
-		real facing_pitch; /* radians, -pi to pi on the wire */
+		real facing_pitch; /* radians, -pi to pi on the wire, only -pi/2 to pi/2 accepted */
 		long facing_pitch_bits;
 	};
 	union
 	{
-		real throttle_i; /* horizontal movement, -1 to 1 on each axis */
+		real throttle_i; /* i is forward, j is left, each from -1 to 1 */
 		long throttle_i_bits;
 	};
 	union
@@ -78,7 +78,7 @@ struct s_simulation_control_packet
 	s_unit_weapon_set weapons;
 	union
 	{
-		short zoom_level; /* NONE or a zero-based magnification step */
+		short zoom_level; /* NONE or a magnification step from 0 to 2 on the wire */
 		word zoom_bits;
 	};
 	union
@@ -98,7 +98,7 @@ struct s_simulation_control_packet
 	union
 	{
 		bool motion_sensor_active_bool;
-		byte motion_sensor_active;
+		byte motion_sensor_active; /* The player's unit moves fast enough to show on the motion sensor. */
 	};
 	byte unknown33[0x1];
 };

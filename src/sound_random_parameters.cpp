@@ -24,8 +24,8 @@ static inline real sound_random_range(dword *seed, real lower, real upper)
 	return lower + (upper - lower) * ((real)(*seed >> k_random_result_shift) * (1.0f / 65535.0f));
 }
 
-// Interpolates between the bounds and adds the fixed offset and a random variation. Each call advances the
-// seed once, so the same starting seed gives a group of parameters the same values again.
+// Interpolates between the bounds and adds the fixed offset and a random variation. Each call advances
+// the seed once. Repeating the sequence from the same seed keeps the random offsets as interpolation changes.
 // @retail 0x219880
 real sound_evaluate_random_parameter(s_sound_random_parameter const *parameter, dword *seed, real interpolation)
 {

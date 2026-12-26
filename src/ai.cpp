@@ -715,7 +715,7 @@ PRIVATE inline s_actor_view *ai_importance_actor_iterator_next(s_squad_actor_ite
 	return actor;
 }
 
-// Keep the absolute squad index even though the pool iterator builds a full handle.
+// The importance list uses the absolute squad index from the low 16 bits of the pool iterator's full handle.
 struct s_ai_importance_squad_iterator
 {
 	s_squad_datum *squad;
@@ -1187,7 +1187,7 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 // @retail 0x1dfb90
 long __stdcall actor_create(long definition_index)
 {
-	// Keep the argument on the stack. Its low byte holds the assault test below.
+	// The definition index is on the stack to match the original's code. Its low byte holds the assault test below.
 	long const *definition_reference = &definition_index;
 	long result = NONE;
 	if (*definition_reference != NONE)
@@ -1268,7 +1268,7 @@ long __stdcall actor_create(long definition_index)
 			// Start with an empty stack so the root can choose its first child.
 			memset(actor->slots, 0, sizeof(actor->slots));
 			// Empty slots use NONE for both the behavior type and its start tick.
-			// Keep the byte offset for the start tick; indexing the records directly changes the stack frame in this function.
+			// The loop writes each slot's start tick by byte offset to match the original's code.
 			long slot_index = 0;
 			do
 			{

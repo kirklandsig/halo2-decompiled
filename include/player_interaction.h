@@ -81,6 +81,7 @@ void __fastcall player_leave_game(long player_index);
 
 /* Copies both loadouts to the next level's options. For the representation at the first start,
    saves weapons and grenades by player identity or clears the loadout if there is no unit.
+   A seated player keeps only the two most recently readied weapons and the grenades.
    The port uses the kept unit when the player has no current unit. */
 void __fastcall players_save_loadouts(s_game_options *options);
 
@@ -96,7 +97,8 @@ bool __fastcall player_interaction_flip_vehicle(long player_index, s_target_cand
    when a client asks the host. For hand actions, primary selects the main hand, false the offhand. */
 bool __fastcall player_drop_hand_weapon(long player_index, bool primary);
 
-/* Adds to the mask the clusters visible from where each player is, or from the local players only. */
+/* Adds the clusters visible from each player's last known cluster to bits. Skips players with no
+   known cluster. With local_only, includes only players assigned to a local user. */
 void __fastcall players_add_visible_clusters(dword *bits, bool local_only);
 
 /* Returns true if the unit puts the weapon away or the client asks the host. Requires an occupied
@@ -108,8 +110,8 @@ bool __fastcall player_put_away_hand_weapon(long player_index, bool primary);
 bool __fastcall player_interaction_pick_up_weapon(
 	long player_index, bool primary, s_target_candidate *candidate);
 
-/* Requests control use, seat entry or a weapon trade. A blocked seat also returns true if a blocker is
-   identified, even though the player does not enter. Distributed clients skip trades. */
+/* Returns true on requesting control use or seat entry, or on identifying a seat blocker.
+   For a weapon trade, returns the unit's answer. Distributed clients skip trades and return false. */
 bool __fastcall player_interaction_use_target(long player_index, s_target_candidate *candidate);
 
 /* Checks and applies each player's submitted settings again after the teams in play change. */
@@ -123,7 +125,8 @@ bool __fastcall unit_apply_loadout(s_player_loadout const *loadout, long unit_in
 void __fastcall player_apply_action_to_unit(long player_index, long unit_index, s_player_action const *input);
 
 /* Writes an s_player_action_target with the best nearby offer and a separate enemy in melee reach.
-   A rider or a player without a unit gets NONE for both object indices. */
+   The search considers up to 64 objects including attached children. A player whose unit has a
+   parent, or who has no unit, gets NONE for both object indices. */
 void __stdcall player_find_interaction_target(long player_index, void *output);
 
 /* On foot, checks up to 16 nearby objects for weapons and equipment to touch. Children of crates and machines share

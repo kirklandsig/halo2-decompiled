@@ -172,7 +172,7 @@ bool replication_entity_write_update(c_replication_entity_channel *self, long in
 	stream->checkpoint_count++;
 	bitstream_write_number(stream, _replication_entity_message_update, k_replication_entity_message_bits);
 	simulation_write_entity_identifier(handle, stream);
-	// Keep the field mask load after the identifier write.
+	// The dirty field mask is read after writing the entity identifier to match the original's code.
 	dword pending_fields = *(volatile dword *)&self->entries[index].dirty_fields;
 	if (self->table->owner->write_update(handle, pending_fields, observers, stream, reserved_bits, &written_fields) &&
 		(stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position >= reserved_bits)

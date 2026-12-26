@@ -28,7 +28,7 @@ port's start-up (whole_game.py). Then:
    with a short step forward and back, a grenade, a melee, a reload, the
    other weapon, a crouch), and the game must make objects while they do
    (the step wakes a player the physics put to sleep at the top of the jump,
-   README.md, "What can stop a game or a player"); --actions 2 walks both
+   docs/system_link_game.md, "What can stop a game or a player"); --actions 2 walks both
    players one way without end instead (off the map, on most maps);
    --actions 3 is the varied cycle (forty seconds of game time): the
    gamepads strafe, crouch, turn and fire on foot, then the host puts each
@@ -38,7 +38,7 @@ port's start-up (whole_game.py). Then:
    player that had a try which met those conditions must then have sat in a
    vehicle (give it --map-seconds 60 or more). In every cycle a copy presses
    X only while its own player is alive (a dead player's X asks for the
-   game's betrayal boot: README.md); --actions 4 is the vehicle fire (thirty
+   game's betrayal boot: docs/system_link_game.md); --actions 4 is the vehicle fire (thirty
    seconds of game time a turn): the players take turns as the shooter, each
    put beside a vehicle with a weapon until its X button gives it a gunner's
    seat, the host puts the others 8 from that vehicle on a clear line, and

@@ -1262,7 +1262,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			actor_request_jump(actor_index);
 		if (actor->orders.jump.has_direction)
 		{
-			// Keep both paired stores. actor_apply_jump_velocity uses the heading and both launch speeds.
+			// The heading and launch speeds are stored as two pairs to match the original's code.
+			// actor_apply_jump_velocity uses the heading and both launch speeds.
 			actor->control.leap.has_jump_velocity = true;
 			*(point2f *)&actor->control.leap.jump_direction_x = actor->orders.jump.direction;
 			*(point2f *)&actor->control.leap.launch_horizontal_speed = *(point2f const *)&actor->orders.jump.horizontal_jump_speed;

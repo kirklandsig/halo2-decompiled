@@ -1,0 +1,180 @@
+# How the program is put together
+
+By default `port/link.py` builds `src/*.cpp` with clang's `msvc-elf` target. It uses Microsoft's C++ conventions
+for names, member calls, class layouts, structure packing and stack alignment, in ELF objects a Linux linker
+can read. The port's C++ files use the game's command. For C files the Linux build looks for `RUNTIME_CC`
+in the folder's Python files and uses `PORT_C_FLAGS` in `port/linker/commands.py` if it finds no command.
+
+To follow a build, look in `build/port/TAG/`. `--tag` names the folder. The default is `link`.
+
+1. The game's files and the port's compile side by side. `link.py` then makes the extra copies of inline
+   functions and [prepares the names in the objects](names.md).
+2. `image.elf` links the objects alone, allowing missing names.
+3. `image-host.elf` adds the host's libraries to see which names they supply.
+4. With `--windows`, `link.py` builds the [Windows programs](#the-windows-image) now.
+5. `image-run.elf` is the Linux program to run. It includes the [stand-ins](#stand-ins-and-missing-names)
+   for missing functions and variables.
+
+## How the link program is laid out
+
+Begin with `main()` in `port/link.py`. The steps share one `Link` object, defined in `port/linker/state.py`.
+Each step reads the earlier results, adds its own and leaves lines for `report.py` to put in the summary.
+The files below are in `port/linker/`.
+
+| Files | What they do |
+| --- | --- |
+| `options.py`, `tools_needed.py`, `tag_folder.py` | the command line, the tools looked for before anything is built, the folder one link works in |
+| `commands.py`, `compiles.py`, `reuse.py`, `leftovers.py`, `compiler_errors.py` | how a file is compiled, several at once, when an earlier object is kept and when it is deleted, and what a compiler said |
+| `game_files.py`, `port_files.py`, `inline_units.py` | the objects: the game's, the port's, the units for inline functions |
+| `source_index.py`, `names.py`, `objects.py`, `host.py` | what is read: the source's text, the names' spellings, objects and programs, the PC's libraries |
+| `linux_names.py`, `runtime_calls.py`, `replacements.py`, `own_copies.py`, `link_copies.py`, `doubled.py`, `joined_names.py` | [what changes in the copies the linkers take](names.md) |
+| `host_link.py`, `missing_code.py` (with `missing_code.s`), `missing_globals.py` | the links of the Linux program, and stand-ins for what it lacks |
+| `undefined.py`, `definitions.py`, `agreement.py`, `type_check.py`, `code_lists.py`, `compare.py` | the lists |
+| `run_program.py` with `run_*.py`, `start_again.py`, `streams.py`, `progress.py`, `fault_report.py` | a run: its settings, its start and end, its report, the start with nothing changed |
+| `samples.py`, `call_chains.py`, `scripts.py`, `watches.py`, `sample_report.py` | what is read from the program while it runs |
+| `windows_*.py`, `wine.py` | the Windows program: its files, its link, its run and samples |
+| `common.py`, `report.py` | what every step uses; the summary, `results.json` and the exit status |
+| `tests/` | the checks of `link_test.py` |
+
+| List in the tag's folder | What it holds |
+| --- | --- |
+| `undefined.tsv`, `missing.tsv` | every name no object defines, by group and with who asks for it; those the program can come to, or not, with the way there |
+| `duplicates.tsv`, `doubled.tsv`, `bodies.tsv`, `type-clashes.tsv`, `signatures.tsv` | a name defined twice; by the game and by the port; with two bodies; with two types; with two signatures (`--reach`) |
+| `inside.tsv`, `past.tsv`, `reach.tsv`, `alignment.tsv` | names inside a record; places past a variable's end, in the objects and, with `--reach`, in the code; the globals' alignment |
+| `keep.tsv`, `runtime-calls.tsv`, `linux-names.tsv`, `globals.tsv` | the inline functions kept; the C library's names the game calls; the bridge; the missing globals' sizes |
+| `loops.tsv` | the loops only another thread, or nothing, can end |
+| `port-resolved.tsv`, `shadows.tsv`, `host-check.tsv`, `port-left-out.tsv`, `codegen-fail.txt` | names only the port supplies to the game, names also defined by the host's libraries, disagreements between `undefined.tsv` and the link with those libraries, port files left out and game files that failed to compile |
+| `summary.txt`, `results.json`, `link.log`, `obj/`, `keep/` | the report, the same for a program, the linkers' words, the objects each with its log |
+
+## The order at the linker, and three things arranged as it runs
+
+On Linux the game's objects come first, then the port's. On Windows the port's come first. Both links put
+the libraries last. A Linux linker will not take a member out of an archive for a weak reference alone.
+So the port supplies its code as individual objects. On Windows the port's definitions of names such as
+`new` are already there when the linker reaches the C library.
+
+Where the game and the port both define a name, [a separate rule](names.md#a-name-the-port-and-the-game-both-have)
+decides which definition to keep. For other ELF links `compat/msvc.h` also marks the game's `zlib_pack_buffer` weak.
+
+Three things are arranged at run time:
+
+- **The end.** The console never ran the destructors of the game's globals: it restarted. Run at a
+  program's end some of them fault. So the port ends the process itself, after its own functions
+  for the end have run and before the game's would.
+- **Misaligned vectors.** The game reads some vectors with an instruction that needs a 16-byte
+  boundary, in buffers the port's compiler places elsewhere. The runtime catches the fault, does the
+  instruction itself and goes on, with one line in the log for each place ([how](../../runtime/docs/crashes.md)).
+- **Memory with a new user.** When the game lends memory from one part to another it tells the
+  console; the runtime passes that on, so that the graphics card's copies of the old contents are
+  dropped.
+
+## An optimised game build
+
+`--game-opt 1|2|3|s` optimises the game's files and the port's C++ files. The player's build uses
+`--game-opt 2 --port-opt 3`. The second option sets the speed of the port's C build.
+[What takes time in a frame](../../speed/docs/numbers.md) depends on how the picture is drawn.
+
+Plain `-O2` would hang before the title screen: the game waits in places for memory that another thread writes, plain
+memory by the language's rules, and the compiler may read it once and keep the answer. The console's compiler did
+not. With `--game-opt`, `link.py` adds these flags to clang's command.
+
+| Flag | What it keeps |
+| --- | --- |
+| `-mllvm -enable-load-in-loop-pre=false` | a fresh read each time round a wait loop |
+| `-fno-finite-loops` | an endless loop written on purpose |
+| `-fno-strict-aliasing` | reads through pointers to other types |
+| `-fwrapv` | signed sums that wrap |
+| `-fno-delete-null-pointer-checks` | a null test after a use |
+| `-fno-strict-return` | the code after a function's end with no return |
+| `-fno-omit-frame-pointer` | a frame pointer so a fault report can name the callers |
+
+`--flag` comes after these and can undo each. One flag is left out on purpose: `-fno-strict-float-cast-overflow`.
+The console's conversion of a number too large for its type keeps the low bits; with that flag clang gives the type's
+largest number instead.
+
+`--loops` asks `port/link/loops.py` to look for possible hangs in the compiled game. `--game-opt` asks for
+the same check unless you give `--no-loops`. In `loops.tsv`, `wait` means a test depends on a value the loop
+reads from outside the stack. Another thread can change it. `endless` means no test depends on such a read.
+
+With `--compare TAG`, look in `compare.txt` for functions whose wait has become endless. The check stops
+at calls and indirect jumps and skips loops of more than 40 instructions, ignoring no-ops.
+
+## The port's C files in SSE2
+
+For a 32-bit PC clang 18 picks a processor without SSE (clang 21 one that has it), so a folder's command that names no
+SSE flag would have its arithmetic done by the old floating-point unit. link.py adds `-msse2 -mfpmath=sse` to the
+commands of the port's C files, for Linux and for Windows, unless a command names its own. `--host-fp folder` leaves
+the commands as they are.
+
+The Linux commands also get `-fno-pic`: the program lies at a fixed address, and clang's Linux target otherwise reads
+each variable of the port through a table. Each command has `-mstackrealign`, since the game's stack is aligned to 4
+bytes.
+
+## The program's size and its start
+
+`summary.txt` gives the size of `image-run.elf` and the shared libraries it needs. Where available, the Linux
+link takes static copies of the C++ library and the compiler's support library. `objcopy` puts the debug
+information in `image-run.elf.debug` beside the program and leaves a link to it for the debugger.
+
+With `--reuse --run`, `link.py` can start the last Linux program while it checks the objects. The first such
+build writes `start.json` beside the program. The next start looks for the same command, build options,
+compiler settings and files. `START_OPTIONS` in `port/linker/start_again.py` lists the options allowed on
+this path. `--relink` makes the program again before starting it.
+
+If the check rebuilds an object beside the running game, `link.py` warns you. Start again to use the change.
+The checks on the files are as follows.
+
+| What | How it is known |
+| --- | --- |
+| a file of the tree | its size, its change time, and the time the system itself noted the last change, which copying and unpacking cannot set; added and missing files count, texts for people (`.md`, `.txt`) do not |
+| the compilers and the linker | the same, of the program behind the name, of every library it loads (a compiler's own code is in one) and of the host's 32-bit libraries and start-up objects |
+| the program | the same; another file in its place is not started |
+| the record itself | it is written last and in one step, when the program is on the disk, and deleted before anything is built |
+| a file changed while the link ran | it is read before the first compile and looked at again after the last: the objects made from it are not kept, no record is written, and link.py says so |
+
+## Stand-ins and missing names
+
+In `image-run.elf` a stand-in for a missing function reports its name and caller and ends the program with
+status 99. A missing global gets zero-filled storage where `link.py` can identify it. `globals.tsv` gives
+the size and how it was measured or estimated. The summary counts any names left at address zero.
+
+To try a Linux run with a reachable missing function, give `--allow-missing --run --run-through`.
+A stand-in that knows how many argument bytes to take off the stack reports its first call and returns zero.
+The others still stop the program. `run-order.tsv` lists the first calls in order.
+
+`undefined.tsv` groups names no object defines, including those the host's libraries supply. For a game name,
+check whether its file compiled, whether the compiler emitted a definition and whether the signatures agree.
+The other groups cover names without source, platform calls, runtime calls and compiler helpers. The summary
+also names optional calls the port skips because no file supplies them.
+
+## The Windows image
+
+`python3 port/link.py --windows` builds the Windows programs on Linux. The commands and lists of files
+come from `port/probe.py` and `port/runtime/test.py`.
+
+1. clang compiles the game's files for `i686-pc-windows-msvc` with the generated units for inline functions.
+2. Where a port C file needs headers Windows lacks, the build can try again with `-Iport/runtime/windows`.
+   The headers there lead to `runtime/host_windows*.c`.
+3. `runtime/windows/start.c` handles arguments, constructors, Ctrl+C, thread-local variables and crash reports.
+   `start_msvcrt.c` or `start_ucrtbase.c` supplies the part for the chosen C library.
+4. The build makes import libraries from the export lists of Wine's 32-bit DLLs or a PC's own DLLs.
+   It adds the argument size to each system call's name.
+5. `lld-link` uses `probe.py`'s `WINDOWS_LINK_FLAGS`. By default it makes `windows/image-msvcrt.exe` and
+   `windows/image-ucrtbase.exe` where both libraries are available. `--windows-library` selects one.
+
+A missing tool caught before the build gives status 1. A port file that fails to compile gives status 3.
+`--allow-left-out` can excuse that failure except in the compiler layer and the runtime files every Windows
+program needs. A missing name used by a port file gives status 4 even if the game cannot reach the call.
+`--allow-missing` lets the link go on ([the game's missing names](names.md#a-program-with-a-function-missing)).
+If the Windows program cannot be made for another reason, such as two strong definitions, look for status 7
+and the reason on the last line.
+
+**The two builds must agree for network play.** `two_programs_test.py` compares the game functions in the
+Linux and Windows objects. It checks for different library calls, which may round differently. In an
+unoptimised build it also checks the order of calls. For example, if `a()` and `b()` in `memcpy(a(), b(), size)`
+run in different orders, put the calls on separate lines. A full build also warns if fewer than 98% of the
+functions compared have the same instructions. Look for `NOT THE SAME GAME ON BOTH SYSTEMS` in the summary.
+The warning alone does not fail the link.
+
+The program needs only what every Windows has: one C library, `kernel32`, `ntdll`, `winmm`, and for the window
+`user32`, `gdi32` and `imm32`. It looks for the graphics driver, the sockets, the sound and the gamepads as it runs.

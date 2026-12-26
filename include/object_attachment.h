@@ -153,8 +153,8 @@ long __fastcall object_create_from_scenario(
    Without active physics the object inherits its parent's rest state or rests if it has no parent. */
 void __stdcall object_copy_physics_motion(long object_index);
 
-/* Keep the world pose when joining a parent. Reject an existing parent or sibling link,
-   an item carried by someone else, or a cycle in the parent chain. */
+/* The child's pose is stored relative to the parent node so its world pose stays the same.
+   Reject an existing parent or sibling link, an item carried by someone else, or a cycle in the parent chain. */
 void __stdcall object_link_to_parent_node(long parent_index, long child_index, short node);
 
 /* Attaches the child at the parent's marker. A child_marker_name of zero or NONE places the child's

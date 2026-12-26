@@ -11,9 +11,11 @@
    the radius. */
 void __fastcall visible_entries_mark_parts(void);
 
-/* Queue marked entries with nonzero opacity, a flag in selection_mask and depth group level. Group zero
-   draws the camera list, other groups draw the light or shadow additions. Full camouflage switches to the
-   fallback draw masks for the rest of the call. force_material_override selects any available replacement. */
+/* Queue marked entries with nonzero opacity, a flag in selection_mask and depth group index level
+   (k_no_depth_group for ungrouped entries). Group zero takes the camera list, other groups the additions
+   for a light or shadow. Draw stages use (flags & and_mask) | or_mask. Full camouflage switches to the
+   fallback masks for this and all later entries. An available replacement material is used when
+   force_material_override or the entry's override flag is set. */
 void __stdcall visible_entries_queue_parts(
 	long group, dword selection_mask, long level, dword and_mask, dword or_mask, dword fallback_and_mask,
 	dword fallback_or_mask, bool force_material_override);

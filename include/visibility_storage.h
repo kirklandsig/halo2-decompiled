@@ -35,10 +35,11 @@ enum
 	k_visibility_query_skips_geometry_flag = 0x20,  /* clusters and instances */
 	k_visibility_query_skips_objects_flag = 0x40,
 	_visibility_query_keeps_all_bit = 7,
-	k_visibility_query_keeps_all_flag = 1 << _visibility_query_keeps_all_bit,  /* include distant items and use level bits for camera clusters */
+	/* Keeps items that fail the distance or frustum test. Camera queries use the level's visibility bits. */
+	k_visibility_query_keeps_all_flag = 1 << _visibility_query_keeps_all_bit,
 	k_visibility_query_always_uses_portals_flag = 0x100,  /* even for a reach of less than 3 units */
 	k_visibility_query_has_plane_flag = 0x200,
-	k_visibility_query_only_machines_flag = 0x400,  /* of the objects in the first partition */
+	k_visibility_query_only_machines_flag = 0x400,  /* restricts only the colliding partition of ordinary clusters */
 
 	k_visibility_query_pool_words = 512,
 	k_visibility_cluster_mask_limit = 512,
@@ -50,7 +51,7 @@ enum
 	k_visible_item_is_faded_out_flag = 0x1,
 	k_visible_item_is_in_sky_flag = 0x200,
 	k_visible_item_is_in_planar_fog_flag = 0x400,  /* in a cluster with the planar fog of the view */
-	k_visible_item_is_contained_flag = 0x800,  /* in reach as a whole */
+	k_visible_item_is_contained_flag = 0x800,  /* accept the whole item without testing its parts */
 	k_visible_item_is_lit_flag = 0x1000,
 	k_visible_item_casts_shadow_flag = 0x2000,
 	k_visible_item_is_in_front_flag = 0x4000,  /* of the plane of the query */
@@ -117,7 +118,8 @@ struct s_bit_vector_pool
 			s_masked_list *filtered;  /* The renderer uses these lights for lighting and lens flares. */
 		} legacy_lists;
 	};
-	/* One byte per level cluster gives its position in context, or -1 if absent. */
+	/* One byte per level cluster gives its position in context, or -1 if absent.
+	   Skipping geometry leaves all indices at -1 and all cluster bits clear. */
 	long indices[k_structure_cluster_limit / sizeof(long)];
 	dword flags[k_structure_cluster_limit / 32];  /* one bit per level cluster found */
 	/* memory for the bit vectors that mark the visible parts of the drawn geometry */
@@ -141,7 +143,9 @@ struct s_bit_vector_pool
 	s_bit_vector_pool *filter;
 	s_bit_vector_pool_sizes sizes;
 
-	/* Submit overlays before the model. First-person models skip attachments even with includes_children. */
+	/* Submit overlays first. Camouflage replaces the ordinary model draw. Function and camouflage
+	   overlays include attachments even if includes_children is false. Shield overlays and
+	   first-person models skip attachments. */
 	void submit_object_with_children(s_object_render_request *entry, bool includes_children, bool is_overlay,
 		bool ignores_first_person);
 };

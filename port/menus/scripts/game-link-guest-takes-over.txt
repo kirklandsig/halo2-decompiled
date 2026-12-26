@@ -13,7 +13,7 @@
 # session's host now, back to its lobby (a copy that is not the host gets the
 # leave choice 0x98 there); B leaves the lobby, B back out of the games list
 # and the sign-in, and B and B on the main menu's sign-out dialog. Needs the
-# player's executable (port/menus/README.md, "A game start").
+# player's executable (port/menus/README.md, "Running it").
 # menus: --seconds 950 --tag menus-g --online-loopback 51900,51800 --game-start --cache menus-game-g
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

@@ -18,7 +18,7 @@ only initial values.
 
 Offsets added through pointers or indices need not appear in a relocation.
 port/link/reach.py follows fixed offsets through calls. See "Past a
-variable's end" in port/link/README.md for the limits of both checks.
+variable's end" in port/link/docs/checks.md for the limits of both checks.
 """
 
 import collections

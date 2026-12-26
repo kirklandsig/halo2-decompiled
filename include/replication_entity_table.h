@@ -9,6 +9,7 @@
 
 enum { k_items_per_creation = 2 };
 
+/* replication_entity_channel.h defines the table, its slots and the channels that share it. */
 struct s_replication_entity_table;
 class c_replication_entity_channel;
 
@@ -50,11 +51,12 @@ void __fastcall replication_table_reset(s_replication_entity_table *entities);
 /* Starts an empty table with no owner or channels. */
 void __fastcall replication_table_initialize(s_replication_entity_table *entities);
 
-/* Queues deletion on every attached channel. The owner can release the slot immediately if no channel
-   needs to send the deletion. */
+/* Removes the entity from the game and queues deletion on every attached channel. Frees the entry
+   and slot immediately if no channel needs to send the deletion. */
 void __fastcall replication_table_queue_deletion(s_replication_entity_table *entities, long handle);
 
-/* Queues deletions from tail to head. An empty head mask lets the whole chain be released at once. */
+/* handle must name the head. Queues deletions from tail to head and frees the whole chain immediately
+   if no view needs to send the head's deletion. */
 void __fastcall replication_table_queue_deletion_chain(s_replication_entity_table *entities, long handle);
 
 /* Marks fields on every channel. A known entity with no pending deletion counts as a new update if its old

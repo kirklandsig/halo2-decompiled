@@ -32,7 +32,7 @@ void global_preferences_get_lobby_difficulty(long *difficulty);
 void squad_settings_open_maps(s_controller_reference **controller);
 
 
-/* The settings of the list. The last four change what the squad plays. */
+/* Setting IDs skip 5. The nine entries in the text table are packed consecutively. */
 enum e_squad_setting
 {
 	_squad_setting_map = 0,
@@ -46,7 +46,7 @@ enum e_squad_setting
 	_squad_setting_playlist
 };
 
-/* The texts of the list. Those of the last four are also descriptions below. */
+/* The three rows that switch lobby modes also use their list text as the description. */
 enum
 {
 	_text_squad_setting_map = 0xa0005d3,
@@ -166,8 +166,8 @@ c_squad_settings_screen::c_squad_settings_screen(long channel, long window_slot,
 // @retail 0x2bbb3a deleting c_squad_settings_screen
 // @retail 0x2bbb58 destructor c_squad_settings_screen
 
-/* Builds the screen around its list. The text about the buttons depends on whether the lobby is offline. The unused
-   definition_index is there to match the original's code. */
+/* Builds the list and shows the privacy button hint only when online.
+   The unused screen definition index is stored in a volatile variable to match the original's code. */
 // @retail 0x2bbb6d
 void c_squad_settings_screen::load(void *parameters)
 {
@@ -218,7 +218,7 @@ void c_squad_settings_screen::update_tree()
 	long name;
 	long description;
 	long line;
-	long bitmap_index = 0;
+	long frame_index = 0;
 	long campaign_id;
 	long map_id;
 	bool has_map = session_lobby_get_map(&campaign_id, &map_id);
@@ -228,7 +228,7 @@ void c_squad_settings_screen::update_tree()
 		bitmap_widget_set_bitmap(bitmap, 0);
 	}
 
-	/* The texts and the picture of the setting. */
+	/* A supplied bitmap takes precedence over the widget's own frame, which is set at done. */
 	switch (setting)
 	{
 	case _squad_setting_map:
@@ -338,36 +338,36 @@ void c_squad_settings_screen::update_tree()
 		name = _text_squad_name_variant_rules;
 		description = _text_squad_description_variant;
 		line = _text_squad_line_variant;
-		bitmap_index = _squad_picture_variant_rules;
+		frame_index = _squad_picture_variant_rules;
 		break;
 	case _squad_setting_switch_to_campaign:
 		name = _text_squad_name_campaign;
 		description = _text_squad_setting_campaign;
-		bitmap_index = _squad_picture_campaign;
+		frame_index = _squad_picture_campaign;
 		line = 0;
 		break;
 	case _squad_setting_switch_to_custom_game:
 		name = _text_squad_name_custom_game;
 		description = _text_squad_setting_custom_game;
-		bitmap_index = _squad_picture_custom_game;
+		frame_index = _squad_picture_custom_game;
 		line = 0;
 		break;
 	case _squad_setting_switch_to_matchmaking:
 		name = _text_squad_name_matchmaking;
 		description = _text_squad_setting_matchmaking;
-		bitmap_index = _squad_picture_matchmaking;
+		frame_index = _squad_picture_matchmaking;
 		line = 0;
 		break;
 	case _squad_setting_playlist:
 		name = _text_squad_name_playlist;
 		description = _text_squad_description_playlist;
 		line = _text_squad_line_playlist;
-		bitmap_index = _squad_picture_playlist;
+		frame_index = _squad_picture_playlist;
 		break;
 	default:
 		name = 0;
 		description = 0;
-		bitmap_index = 0;
+		frame_index = 0;
 		line = 0;
 		break;
 	}
@@ -388,7 +388,7 @@ done:
 	}
 	if (bitmap)
 	{
-		bitmap_widget_set_frame(bitmap, (short)bitmap_index);
+		bitmap_widget_set_frame(bitmap, (short)frame_index);
 	}
 	c_ui_widget::update_tree();
 }
@@ -577,7 +577,7 @@ void __stdcall squad_settings_open_matchmaking(c_squad_setting_list *list, s_con
 	list->get_screen()->start_animation(_widget_animation_close);
 }
 
-/* Does the same as squad_settings_open_matchmaking. The original has one function for both rows. */
+/* Keep both entry points. Changing the playlist opens the same screen as switching to matchmaking. */
 void __stdcall squad_settings_change_playlist(c_squad_setting_list *list, s_controller_reference **controller)
 {
 	playlist_listing_screen_open((*controller)->controller_index, true);
@@ -596,11 +596,11 @@ bool c_squad_setting_list::handle_event(s_widget_event *event)
 
 /* Opens the screen of the chosen setting, or changes what the squad plays. */
 // @retail 0x2bb801
-void c_squad_setting_list::handle_item(s_controller_reference **controller, long *item)
+void c_squad_setting_list::handle_item(s_controller_reference **controller, long *datum_index)
 {
-	if (*item != NONE)
+	if (*datum_index != NONE)
 	{
-		s_list_item_datum *datum = &((s_list_item_datum *)data->data)[*item & 0xffff];
+		s_list_item_datum *datum = &((s_list_item_datum *)data->data)[*datum_index & 0xffff];
 
 		switch (datum->item)
 		{

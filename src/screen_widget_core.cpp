@@ -101,7 +101,7 @@ bool c_ui_screen::skips_underlying_windows()
 	return ignores_underlying_windows;
 }
 
-// Both labels use the animation number from the first pane. Zero means no animation.
+// The title and subtitle use the first pane's animation number. Zero means no animation.
 // @retail 0x2300cf
 short c_ui_screen::get_first_pane_value()
 {
@@ -144,7 +144,7 @@ long screen_definition_get_block_value(s_screen_definition *definition, long blo
 
 	if (block_index >= 0 && block_index < definition->value_block_count)
 	{
-		// The original tests both entry addresses as well as the array bounds.
+		// The block and entry addresses are checked separately from the array bounds to match the original's code.
 		s_screen_value_block *block = &definition->value_blocks[block_index];
 		if (block && index >= 0 && index < block->count)
 		{
@@ -192,7 +192,8 @@ void c_ui_screen::save_focus(s_screen_focus *focus)
 		widget = next;
 		next = next ? next->next : 0;
 	}
-	// The first word of the saved ID is cleared and ignored on return.
+
+	// The first field of the saved focus is unused. Only widget_id and datum are read on return.
 	focus->unknown00 = 0;
 	focus->widget_id = focused_widget ? focused_widget->unique_id : NONE;
 	focus->datum = focused_datum;
@@ -368,7 +369,8 @@ real screen_get_fade(c_ui_screen *screen)
 	return result;
 }
 
-// List focus supplies the low half of the record ID as a pane offset. The list stays in place.
+// A list supplies the low half of its focused record ID. The session lobby supplies its mode.
+// Both are offsets from first_pane_index. The list stays in place when the pane changes.
 // @retail 0x230427
 void c_ui_screen::select_pane(short *pane_offset)
 {
@@ -389,7 +391,7 @@ c_screen_with_menu::c_screen_with_menu(long screen_id, long channel, long window
 // @retail 0x23047e
 void c_screen_with_menu::load(void *parameters)
 {
-	/* The lookup records missing screen IDs. The unused result matches the original's code. */
+	/* The lookup has a side effect even though its result is unused. It records the last missing screen ID. */
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
 	{

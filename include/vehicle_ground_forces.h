@@ -32,7 +32,7 @@ CHECK_OFFSET(s_vehicle_damage_region, state, 1);
 struct s_hover_point_definition
 {
 	long marker_name;
-	dword flags;
+	dword flags;  /* Bit 0 lets damage to this region make a skating vehicle's lift fluctuate. */
 	real strength;
 	real offset;
 	real height;
@@ -51,7 +51,7 @@ struct s_friction_point_flags
 {
 	dword : 1;
 	dword powered : 1;
-	dword : 2;
+	dword : 2;  /* Bits 2 and 3 steer with and against the driver's input, respectively. */
 	dword uses_handbrake : 1;
 	dword can_be_destroyed : 1;
 	dword : 26;
@@ -97,8 +97,8 @@ CHECK_OFFSET(s_friction_point_definition, region_index, 0x48);
    The offset from the center of mass determines the torque produced by the force here. */
 struct s_physics_point
 {
-	transform4x3f matrix;
-	point3f position;
+	transform4x3f matrix;  /* Vehicle transform, with steering applied at wheels that turn. */
+	point3f position;  /* Marker position in world space. */
 	vector3f offset;
 	vector3f velocity;
 	vector3f force;
@@ -137,9 +137,10 @@ struct s_friction_point
 	vector3f ground_velocity;
 	bool touching;
 	bool sliding;
-	bool braking;
-	bool locked;
-	real compression;  /* Distance in world units, zero on a miss. */
+	bool braking;  /* The handbrake is engaged and this point uses it. */
+	bool locked;  /* The wheel drive has stopped rotation with the wheel brakes. */
+	real compression;  /* Radius minus hit distance in world units, clamped to 0.001 through radius on a hit,
+	                      zero on a miss. */
 	real load;  /* Support force along the normal. */
 	real speed;
 	real slip;
@@ -164,7 +165,7 @@ struct s_vehicle_physics_state
 	matrix3x3 world_inertia_tensor;
 	point3f mass_center;
 	real mass;
-	real engine_load_torque;
+	real engine_load_torque;  /* Powered contacts subtract forward friction and add backward friction. */
 	/* Throttle, sideways input and lift. vehicle_compute_ground_forces reads the first two as plain reals
 	   to match the original's code. */
 	union

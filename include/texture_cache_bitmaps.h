@@ -6,7 +6,8 @@
 #include "base_definitions.h"
 #include <xtl.h>
 
-/* The short and long waits test elapsed time only after the given number of cache updates. */
+/* The short and long waits measure time from the first attempt, including the cache updates.
+   Each update earns another attempt before the first deadline check. */
 enum e_texture_loan_patience
 {
 	_texture_loan_try_once = 0,
@@ -18,7 +19,8 @@ struct s_bitmap_data;
 
 extern bool g_texture_cache_map_is_closing;
 
-/* Creates the cache with room for 512 levels and 200 requests, but without any memory for pixels. */
+/* Create 512 entries shared by bitmap levels and borrowed blocks, and a separate pool of 200 requests.
+   The cache has no memory for pixels yet. */
 void __fastcall texture_cache_initialize(void);
 
 /* Release the level pool and page allocator. The request pool remains allocated. */
@@ -42,8 +44,8 @@ void __fastcall texture_cache_bitmap_unload(s_bitmap_data *bitmap);
    must return the block before the cache empties. */
 long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
 
-/* Empties the cache and gives up its memory. g_texture_cache_map_is_closing frees the levels that are
-   otherwise kept. */
+/* Set g_texture_cache_map_is_closing so pinned levels can be freed, empty the cache and close
+   both record pools. The page allocator is left with zero pages. */
 void __fastcall texture_cache_dispose_from_old_map(void);
 
 // Short loans update the cache this many times before checking the deadline.
@@ -53,7 +55,8 @@ enum { k_texture_loan_short_updates = 30 };
 /* Wait for the map's shared pixels, if present. They stand in for missing levels. */
 void __fastcall texture_cache_load_shared_data(void);
 
-/* Retry according to e_texture_loan_patience. Return zero for nonpositive size or an empty page pool. */
+/* Borrow size bytes as in texture_cache_borrow_memory, retrying according to e_texture_loan_patience.
+   Return the borrowed address or zero on failure, nonpositive size or an empty page pool. */
 long __fastcall texture_cache_borrow_memory_with_timeout(
 	long patience, long size, long user_data, long update, long release);
 
@@ -64,9 +67,11 @@ void __fastcall texture_cache_take_back_block(long address);
    Returns false if any allocation fails, leaving successful allocations pinned. */
 bool __fastcall texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap);
 
-/* The flags in bitmap_texture_fetch.h control loading and waiting. Each step of bias halves the size.
-   A full-size-only miss returns NULL. Otherwise a miss can use another resident level, shared pixels
-   or a placeholder while waiting. Uncached bitmaps supply their own texture. */
+/* The flags in bitmap_texture_fetch.h control loading and waiting. With dynamic scaling, add the
+   bitmap and cache biases to bias. Adjusted values of 1 and 2 allow half and quarter size respectively.
+   Shared pixels can take precedence at the bitmap's minimum_scale, tested against the original bias.
+   A full-size-only miss returns NULL. Otherwise try the last resident level found, then shared pixels,
+   then a placeholder if still waiting or NULL. Uncached bitmaps supply their own texture. */
 D3DTexture *__fastcall texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias);
 
 #endif

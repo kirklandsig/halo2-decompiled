@@ -1,5 +1,5 @@
 /* Havok tests a sphere against a capsule in either order. The pair keeps one contact ID
-   until the shapes separate beyond the contact range. */
+   while the gap between the surfaces stays below tolerance. */
 
 #ifndef SPHERE_CAPSULE_PAIR_H
 #define SPHERE_CAPSULE_PAIR_H
@@ -20,13 +20,16 @@ public:
 		unsigned short id;
 	};
 
-	explicit c_havok_sphere_capsule_agent(long contact_manager) : c_single_contact_pair(contact_manager), index(-1) {}
+	explicit c_havok_sphere_capsule_agent(long contact_manager) :
+		c_single_contact_pair(contact_manager), index(-1) {}
 
 	/* Report strict overlap only. Touching alone does not count. */
-	virtual void get_penetrations(void const *sphere_body, void const *capsule_body, void const *input, void *collector)
+	virtual void get_penetrations(void const *sphere_body, void const *capsule_body, void const *input,
+		void *collector)
 	{
 		havok_sphere_capsule_agent_penetrations(
-			(s_havok_sphere_capsule_body const *)sphere_body, (s_havok_sphere_capsule_body const *)capsule_body,
+			(s_havok_sphere_capsule_body const *)sphere_body,
+			(s_havok_sphere_capsule_body const *)capsule_body,
 			input, (c_havok_capsule_overlap_collector *)collector);
 	}
 
@@ -34,7 +37,7 @@ public:
 	virtual void get_closest_points(void const *sphere_body, void const *capsule_body, void const *input,
 		void *collector);
 
-	/* Keep the contact if the owner accepts it. Release its ID on a miss. */
+	/* Keeps the contact if the owner accepts it. Releases its ID on a miss. */
 	virtual void process_contacts(void const *sphere_body, void const *capsule_body, void const *query,
 		s_havok_collision_output *collector);
 	void havok_sphere_capsule_agent_penetrations(s_havok_sphere_capsule_body const *sphere_body,
@@ -54,18 +57,20 @@ public:
 	}
 };
 
-/* Run the sphere query in reverse. Restore the body order for collectors and reverse
-   the normal of each new contact, leaving earlier contacts alone. */
+/* Restore the caller's body order. Closest-point queries move the point to the sphere and
+   reverse the normal. Contact updates keep the point on the capsule and reverse only new normals. */
 class c_havok_capsule_sphere_agent : public c_havok_sphere_capsule_agent
 {
 public:
 	explicit c_havok_capsule_sphere_agent(long contact_manager) : c_havok_sphere_capsule_agent(contact_manager) {}
 
 	/* Report strict overlap only. Touching alone does not count. */
-	virtual void get_penetrations(void const *capsule_body, void const *sphere_body, void const *input, void *collector)
+	virtual void get_penetrations(void const *capsule_body, void const *sphere_body, void const *input,
+		void *collector)
 	{
 		havok_capsule_sphere_agent_penetrations(
-			(s_havok_sphere_capsule_body const *)capsule_body, (s_havok_sphere_capsule_body const *)sphere_body,
+			(s_havok_sphere_capsule_body const *)capsule_body,
+			(s_havok_sphere_capsule_body const *)sphere_body,
 			input, (c_havok_capsule_overlap_collector *)collector);
 	}
 	virtual void get_closest_points(void const *capsule_body, void const *sphere_body, void const *input,

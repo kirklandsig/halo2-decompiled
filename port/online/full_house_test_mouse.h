@@ -1,5 +1,5 @@
 /* port: a player who aims with the mouse itself, in the full house
-   (port/window/README.md, "Aiming with the mouse itself").
+   (port/window/docs/mouse_aim.md, "Aiming with the mouse itself").
    full_house_test.cpp includes this file and nothing else does.
 
    full_house_test.py --mouse gives a copy the settings of a PC whose first

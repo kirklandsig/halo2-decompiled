@@ -494,7 +494,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 		case 0x07:
 			commands += HAVOK_SURFACE_RAY_READ_THREE_BYTES(commands + 1) + 4;
 			continue;
-		// Move both endpoints to the finer grid. Keep the same conversion for later cutoff updates.
+		// Move both endpoints to the finer grid. The saved scale and offset put later cutoffs on the same grid.
 		case 0x01:
 		case 0x02:
 		case 0x03:

@@ -1,9 +1,14 @@
-/* Test-only observations and a controllable clock on the host side of the ABI. */
+/* What the tests see of the device from inside, and what they put in front of
+   three calls it makes (test_bench.py's OBSERVED; the linker's --wrap): a clock
+   that they set, a count of the tries to load PulseAudio's library, and a watch
+   on one block of memory until it is freed. */
 #include "checks.h"
 #include <stdlib.h>
 
 static int pulse_attempts;
 void *__real_dlopen(const char *name, int flags);
+
+/* With SOUND_TEST_HIDE_PULSE in the environment that library is not there. */
 void *__wrap_dlopen(const char *name, int flags)
 {
     if (name && !strcmp(name, "libpulse-simple.so.0")) {
@@ -13,12 +18,13 @@ void *__wrap_dlopen(const char *name, int flags)
     }
     return __real_dlopen(name, flags);
 }
+
 int test_pulse_attempts(void) { return pulse_attempts; }
 int test_sink_open(void) { return sound_output_active(); }
 
 uint64_t __real_sound_now(void);
 static int use_test_clock;
-static uint64_t current;
+static uint64_t current; /* the test clock, in nanoseconds */
 
 uint64_t __wrap_sound_now(void)
 {
@@ -30,15 +36,20 @@ void test_clock(DWORD ms)
     current = (uint64_t)ms * 1000000;
     use_test_clock = 1;
 }
+
 void test_advance(DWORD ms) { current += (uint64_t)ms * 1000000; }
+
+/* The first moment at which FRAME frames are due. */
 void test_at_frame(DWORD frame)
 {
     current = ((uint64_t)frame * 1000000000 + sound_output_rate - 1) / sound_output_rate;
     use_test_clock = 1;
 }
+
 DWORD test_mix_frame(void) { return (DWORD)sound_device.frame; }
 void test_real_clock(void) { use_test_clock = 0; }
 
+/* Reads up to COUNT frames of a sound's data as pairs and gives how many it has. */
 DWORD test_samples(const WAVEFORMATEX *wave, const BYTE *data, DWORD size, short *out, DWORD count)
 {
     struct sound_format format = {0};
@@ -59,6 +70,7 @@ void test_watch_free(void *address)
     watched = address;
     freed = 0;
 }
+
 int test_freed(void) { return freed; }
 
 void __wrap_free(void *address)
@@ -71,6 +83,7 @@ void __wrap_free(void *address)
 }
 
 int test_device_count(void) { return sound_device.references; }
+
 int test_buffer_count(void)
 {
     int count = 0;
@@ -78,6 +91,7 @@ int test_buffer_count(void)
         ++count;
     return count;
 }
+
 int test_stream_count(void)
 {
     int count = 0;
@@ -85,6 +99,7 @@ int test_stream_count(void)
         ++count;
     return count;
 }
+
 int test_places_and_glides(void) { return sound_device.places_and_glides; }
 DWORD test_stream_flags(LPDIRECTSOUNDSTREAM s) { return s->flags; }
 DWORD test_bin_headroom(DWORD bin) { return sound_device.headroom[bin]; }

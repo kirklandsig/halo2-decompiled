@@ -76,7 +76,7 @@ struct s_havok_affected_island_list
 		return NONE;
 	}
 
-	/* Keep only the first occurrence. */
+	/* Adds each island's queue only once. */
 	__forceinline void add(s_havok_island_pair_queue *group)
 	{
 		if (index_of(group) == NONE)

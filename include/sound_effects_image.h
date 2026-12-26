@@ -52,11 +52,13 @@ dword __fastcall sound_effect_get_dsp_mask(long string_handle, long speaker_inde
 /* Puts the saved settings back into the four speaker effects and marks none of them as in use. */
 void __fastcall sound_effects_restore_defaults(void);
 
-/* Puts the saved settings back into the speaker effects that sounds changed in the last frame but not in
-   this one. sound_driver_end_frame calls it. */
+/* At frame end, restore speaker effects used last frame and unused this frame.
+   An effect counts as used even when its settings already match. */
 void __fastcall sound_effects_restore_unused(void);
 
-/* Loads the effects image into the sound processor again, after a reset of the processor or from a script. */
+/* Reload the effects image after a processor reset or from a script. Do nothing if the image section
+   fails to load. If both voice systems are initialized, shut down the voice engine before the download.
+   Call voice_start_engine after every download attempt. */
 void __fastcall sound_effects_reload_image(void);
 
 #endif

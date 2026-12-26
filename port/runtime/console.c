@@ -37,8 +37,8 @@
 
 /* ---- settings ---- */
 
-/* the languages the game has, by language_from_console_setting's numbers; 0 for one it
-   has not */
+/* a locale's language by language_from_console_setting's numbers; 0 for one that the
+   game has not */
 static DWORD port_language_of(const char *locale)
 {
 	static const struct { const char *prefix; DWORD language; } locales[] = {
@@ -52,13 +52,12 @@ static DWORD port_language_of(const char *locale)
 	return 0;
 }
 
-/* the language: $HALO2_PORT_LANGUAGE (1-9), else the host's locale (on
-   Windows the language of the system's own windows, when no variable names
-   one), else English (1). On Linux $LANGUAGE goes before the locale, as
-   for the desktop's own programs: a list, "de:en", of the languages the
-   player wants, most wanted first, where the locale (which then says how
-   dates and numbers look) is another country's. It says nothing where the
-   locale is the C one */
+/* The language: $HALO2_PORT_LANGUAGE (1-9), else the host's locale, else English
+   (1). On Windows, where no variable names a locale, it is the language of the
+   system's own windows. Elsewhere $LANGUAGE goes before the locale, as for the
+   desktop's own programs. It is a list, "de:en", of the languages the player
+   wants, the most wanted first, for a locale that only says how dates and
+   numbers look. Beside the C locale it says nothing */
 PORT_EXPORT(XGetLanguage, "_XGetLanguage@0");
 DWORD WINAPI port_XGetLanguage(void)
 {
@@ -72,11 +71,9 @@ DWORD WINAPI port_XGetLanguage(void)
 	if (!locale || !*locale)
 		locale = getenv("LANG");
 #ifdef _WIN32
-	/* Windows sets none of the three: the language its own windows are in */
 	if (!locale || !*locale)
 		locale = port_host_language();
-#endif
-#ifndef _WIN32
+#else
 	if (locale && *locale && strcmp(locale, "POSIX") != 0 && !(locale[0] == 'C' && (!locale[1] || locale[1] == '.')))
 	{
 		const char *wanted = getenv("LANGUAGE");
@@ -163,22 +160,10 @@ DWORD WINAPI port_XGetLaunchInfo(DWORD *type, LAUNCH_DATA *data)
 	return ERROR_SUCCESS;
 }
 
-/* the game launches the demo player or the downloader by path and, if that
-   returns, the dashboard (NULL) (xbox_image_launch.cpp). The port cannot run
-   console programs, so a path returns at once; the dashboard ends the
-   program through exit with status 0, the host's way of leaving a game
-   (the port's choice), saying so on the standard error with the launch
-   data's first four words as xbox_open_system_menu fills them for the dashboard
-   (the page's reason, a context, two parameters; zeros after a demo or
-   downloader launch) and the page the reason names, so a run's log tells
-   this end from others, and why the game asked: a "no" to the legal
-   text, changed settings (disc_error_overlay.cpp), too little room for saves,
-   the network problems dialog's troubleshooter or the online menu
-   (dialog_callbacks.cpp), the new account sign up (online_account_picker.cpp). */
+/* the dashboard's page that a launch's reason stands for, by xbox_open_system_menu's
+   table (include/dialog_callbacks.h has the pages) */
 static const char *port_dashboard_page(unsigned long reason)
 {
-	/* xbox_open_system_menu's table: each page (include/dialog_callbacks.h) and
-	   its reason */
 	switch (reason)
 	{
 	case XLD_LAUNCH_DASHBOARD_MAIN_MENU:
@@ -197,9 +182,9 @@ static const char *port_dashboard_page(unsigned long reason)
 	return "a page the game does not name";
 }
 
-/* The same in words for the player, whose choice in the game's own window
-   it was: that window is gone a moment later. Nothing for the main menu's
-   page, which is the console's way of leaving the game. */
+/* Tells the player why the game ends: the page was their choice in the game's own
+   window, which is gone a moment later. Nothing for the main menu's page, which
+   is the console's way of leaving the game. */
 static void port_dashboard_say(const LD_LAUNCH_DASHBOARD *dashboard)
 {
 	const char *line = NULL;
@@ -226,6 +211,18 @@ static void port_dashboard_say(const LD_LAUNCH_DASHBOARD *dashboard)
 	port_player_say_end("port runtime: ", line);
 }
 
+/* The game launches the demo player or the downloader by its PATH and, if that
+   returns, the dashboard, which has none (xbox_image_launch.cpp). The port cannot
+   run console programs, so a path returns at once. The dashboard ends the program
+   through exit with status 0, the host's way of leaving a game (the port's
+   choice).
+
+   The log says so, with the page and the first words of the launch data (zeros
+   after a demo or downloader launch). So a run's log tells this end from others,
+   and why the game asked for it: a "no" to the legal text or changed settings
+   (disc_error_overlay.cpp), too little room for saves, the network problems
+   dialog's troubleshooter or the online menu (dialog_callbacks.cpp), or the new
+   account sign up (online_account_picker.cpp). */
 PORT_EXPORT(XLaunchNewImage, "_XLaunchNewImage@8");
 void WINAPI port_XLaunchNewImage(const char *path, PLAUNCH_DATA data)
 {
@@ -253,10 +250,10 @@ void WINAPI port_XLaunchNewImage(const char *path, PLAUNCH_DATA data)
 
 /* ---- sections ---- */
 
-/* every part of the port's image is always in memory, so a section loads
-   at once; the game only tests the result for NULL (sound_effects_load_image,
-   sound_effects_reload_image) before the sound device reads the DSP image by name.
-   The result is a stand-in address (the port's choice). */
+/* Every part of the port's image is always in memory, so a section loads at once.
+   The game only tests the result for NULL (sound_effects_load_image,
+   sound_effects_reload_image) before the sound device reads the DSP image by name:
+   it gets a stand-in's address (the port's choice). */
 static char port_section_stand_in[16];
 
 PORT_EXPORT(XLoadSection, "_XLoadSection@4");
@@ -287,9 +284,9 @@ struct port_fpu_stack
 	int depth;
 };
 
-/* Windows places a thread's variables at 4 or 8 bytes, whatever they ask
-   for, and fxsave faults off 16: the stack takes its own place in room for
-   it. */
+/* fxsave faults at an address that is no multiple of 16, and Windows aligns a
+   thread's variables to 4 or 8 bytes, whatever they ask for: so there is room to
+   move the stack up to the next such address. */
 static __thread unsigned char port_fpu_room[sizeof(struct port_fpu_stack) + 15];
 
 static struct port_fpu_stack *port_fpu_own(void)

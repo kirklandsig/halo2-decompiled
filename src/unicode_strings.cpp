@@ -261,8 +261,8 @@ void ascii_string_to_unicode(const char *source, word *destination, long maximum
 	}
 }
 
-/* Tells whether a character is in one of the ranges, which must be sorted. Only its low 16 bits count.
-   ranges_reference is there to match the original's code. */
+/* Binary search of sorted, inclusive ranges using the low 16 bits of the character.
+   The ranges pointer is read through ranges_reference to match the original's code. */
 // @retail 0x13fcd0
 bool unicode_ranges_contain(long range_count, utf32 character, const s_unicode_range *ranges)
 {
@@ -577,7 +577,8 @@ void utf8_string_to_utf16_string(const char *source, word *destination, long des
 			source_index++;
 		}
 
-		// NONE is all ones as a dword. Even a four-byte sequence produces just one word.
+		// The unsigned limit accepts every decoded value. Even a four-byte sequence
+		// contributes only its low 16 bits, so the '?' branch is unreachable.
 		if (valid && destination_index < destination_count)
 		{
 			if (code_point <= (dword)NONE)

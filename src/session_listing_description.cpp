@@ -29,8 +29,8 @@ long c_party_listing::write_probe_reply(long buffer_size, void *buffer)
 		stream.discarded_bit_count = 0;
 		stream.rollback_count = 0;
 		session_description_encode(&stream, summary);
-		if (stream.bit_position <= stream.size_in_bytes * 8)
-			bytes_written = (stream.bit_position + 7) / 8;
+		if (stream.bit_position <= stream.size_in_bytes * k_stream_bits_per_byte)
+			bytes_written = (stream.bit_position + 7) / k_stream_bits_per_byte;
 	}
 	return bytes_written;
 }

@@ -121,7 +121,8 @@ void lens_flares_submit_for_view(bool enabled)
 {
 	if (enabled)
 	{
-		masked_list_iterate(g_visibility_camera_query.legacy_lists.filtered, k_masked_list_all_flags, (masked_list_proc)light_submit_lens_flare);
+		masked_list_iterate(g_visibility_camera_query.legacy_lists.filtered, k_masked_list_all_flags,
+			(masked_list_proc)light_submit_lens_flare);
 		sky_queue_light_flares();
 	}
 }
@@ -149,7 +150,8 @@ real g_view_default_horizontal_fov;
 // Copied when the program starts.
 static bool const initialize_default_view_angle = (g_view_default_horizontal_fov = g_view_fallback_horizontal_fov, true);
 
-/* The inner rectangle is the viewport in pixels. The outer rectangle sets the center and vertical span.
+/* The rectangle starting at top is the viewport in pixels. The field named outer sets the center
+   and vertical span. On a split screen it holds the safe area within the viewport.
    A crop selects a fraction (crop_scale) of the viewport around center_x and center_y, each from -1 to 1.
    Without a crop, has_offset shifts the view in pixels of a 640 by 480 screen. */
 struct s_render_camera_viewport : s_camera_storage
@@ -188,8 +190,10 @@ bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *c
 	}
 	else if (view->has_offset)
 	{
-		real shift_x = (real)((clip_bounds[_clip_bound_right] - clip_bounds[_clip_bound_left]) * (1.0f / k_default_screen_width_real)) * view->offset_x;
-		real shift_y = (real)((clip_bounds[_clip_bound_top] - clip_bounds[_clip_bound_bottom]) * (1.0f / k_default_screen_height_real)) * view->offset_y;
+		real shift_x = (real)((clip_bounds[_clip_bound_right] - clip_bounds[_clip_bound_left]) *
+			(1.0f / k_default_screen_width_real)) * view->offset_x;
+		real shift_y = (real)((clip_bounds[_clip_bound_top] - clip_bounds[_clip_bound_bottom]) *
+			(1.0f / k_default_screen_height_real)) * view->offset_y;
 		clip_bounds[_clip_bound_left] += shift_x;
 		clip_bounds[_clip_bound_right] += shift_x;
 		clip_bounds[_clip_bound_bottom] -= shift_y;
@@ -232,7 +236,8 @@ void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement c
 		view->forward = *g_real_math_forward3d;
 		view->up = *g_real_math_up3d;
 		view->scale = 1.0f;
-		view->angle = (real)(2.0 * atan2((double)(tan(g_view_default_horizontal_fov * 0.5f) * k_standard_aspect_height_over_width), 1.0));
+		view->angle = (real)(2.0 * atan2((double)(tan(g_view_default_horizontal_fov * 0.5f) *
+			k_standard_aspect_height_over_width), 1.0));
 	}
 	view->unused24 = false;
 	view->near_distance = g_render_clip_distances.lo;
@@ -281,6 +286,7 @@ void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f 
 	}
 	else if (g_cutscene_globals && g_cutscene_globals->is_playing)
 	{
+		// Only the stored clip rectangle changes here. The half-height and offset are already fixed.
 		real scale = terms->height * (1.0f / k_default_screen_height_real);
 		terms->clip.y0 = terms->clip.y0 * scale;
 		terms->clip.y1 = scale * terms->clip.y1;
@@ -630,7 +636,7 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 	view_compute_projection_matrices((s_view_camera_fields *)&view, &clip, projection);
 	s_planar_camera camera;
 	long cluster_index = ((s_view_setup *)setup)->location.cluster_index;
-	// Keep the cluster in a local across the camera conversion.
+	// A local reference holds the starting cluster index across the camera conversion to match the original's code.
 	long const &start_cluster = cluster_index;
 	planar_camera_from_view((s_planar_camera_source const *)&view, &camera, projection);
 	visibility_find_clusters_through_portals(1, &camera, start_cluster, collection);
@@ -812,9 +818,11 @@ void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
 				target->x = 1.0f;
 				target->y = 0.0f;
 			}
-			g_layered_fog_view_states[view_index].target_speed = weather_sample_between_bounds(definition->speed_low, definition->speed_high);
+			g_layered_fog_view_states[view_index].target_speed =
+				weather_sample_between_bounds(definition->speed_low, definition->speed_high);
 			g_layered_fog_view_states[view_index].changed_time = time;
-			g_layered_fog_view_states[view_index].duration = weather_sample_between_bounds(definition->duration_low, definition->duration_high);
+			g_layered_fog_view_states[view_index].duration =
+				weather_sample_between_bounds(definition->duration_low, definition->duration_high);
 		}
 	}
 
@@ -824,9 +832,9 @@ void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
 	wind_displacement->k = 0.0f;
 }
 
-/* A sheet of the layered fog, as a row of g_filter_kernel_storage. bitmap is the picture of the fog's
-   animation and fraction the way to the next one. The first three weights blend three pictures, and the last
-   is the sheet's place between the near and far bounds, 0 to 1. */
+/* One row of g_filter_kernel_storage per fog sheet. bitmap selects the animation frame and fraction
+   gives the progress through it. The first three weights go to the shader as an RGB color.
+   The fourth gives the sheet's depth between the near and far bounds, from 0 to 1. */
 struct s_layered_fog_sheet
 {
 	long bitmap;
@@ -871,7 +879,9 @@ void layered_fog_update(void)
 	g_layered_fog_view_index = g_frame_storage.index;
 	if (g_frame_storage.scaled)
 		g_layered_fog_view_index = k_layered_fog_scaled_view;
-	// cosf takes the product before it is rounded, as in the original.
+
+	// The blend is 1 looking level and 0 looking straight up or down.
+	// The call to cosf uses the unrounded product to match the original's code.
 	real blend = (cosf(g_frame_storage.camera.forward.k * k_layered_fog_half_turn) + 1.0f) * 0.5f;
 	g_filter_kernel_storage.render_target_index = _render_target_fog_sheets;
 	g_filter_kernel_storage.scale = 0.5f;
@@ -1191,7 +1201,8 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 				}
 				point_offset_along_vector(&vertex->position, &particle->velocity, delta, &vertex->position);
 
-				// Wrap in camera space, centered on x and y and looking down negative z.
+				// In camera space x and y span half an extent on either side of zero, z from -depth to zero.
+				// Removing whole widths or heights alone leaves wrapped false and the world position unchanged.
 				point3f local;
 				transform_point((transform4x3f const *)g_frame_storage.projection, &vertex->position, &local);
 				if (extent.width > k_real_epsilon && extent.height > k_real_epsilon && extent.depth > k_real_epsilon)
@@ -1391,12 +1402,12 @@ bool __stdcall weather_particles_render(void *state_address)
 			{
 				// Extend a line back along the path traveled in this frame.
 				real scale = g_weather_elapsed_seconds;
-				point3f previous;
-				previous.x = vertex->position.x - (particle->velocity.i * scale) * volume->trail_length;
-				previous.y = vertex->position.y - (particle->velocity.j * scale) * volume->trail_length;
-				previous.z = vertex->position.z - (particle->velocity.k * scale) * volume->trail_length;
+				point3f trail_start;
+				trail_start.x = vertex->position.x - (particle->velocity.i * scale) * volume->trail_length;
+				trail_start.y = vertex->position.y - (particle->velocity.j * scale) * volume->trail_length;
+				trail_start.z = vertex->position.z - (particle->velocity.k * scale) * volume->trail_length;
 				D3DDevice_SetVertexDataColor(k_weather_color_attribute, (vertex->color & k_weather_rgb_mask) | first_alpha);
-				D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, previous.x, previous.y, previous.z, 1.0f);
+				D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, trail_start.x, trail_start.y, trail_start.z, 1.0f);
 				D3DDevice_SetVertexDataColor(k_weather_color_attribute, (vertex->color & k_weather_rgb_mask) | second_alpha);
 				D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, vertex->position.x, vertex->position.y, vertex->position.z, 1.0f);
 			}

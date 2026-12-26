@@ -13,12 +13,12 @@
 void profile_list_refresh_keep_focus(void *profile_list)
 {
 	c_ui_item_list *list = (c_ui_item_list *)profile_list;
-	long index = list->get_focused_datum() & 0xffff;
+	long row_index = list->get_focused_datum() & 0xffff;
 	profile_list_rebuild(profile_list);
 	// The mask makes the lower bound check redundant, but the original clamps both ends.
-	if (index < 0)
-		index = 0;
-	else if (index > list->data->actual_count - 1)
-		index = list->data->actual_count - 1;
-	list->select_datum(index_to_datum_index(list->data, index));
+	if (row_index < 0)
+		row_index = 0;
+	else if (row_index > list->data->actual_count - 1)
+		row_index = list->data->actual_count - 1;
+	list->select_datum(index_to_datum_index(list->data, row_index));
 }

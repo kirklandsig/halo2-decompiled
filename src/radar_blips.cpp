@@ -114,8 +114,8 @@ struct s_motion_sensor_globals
 	long update_ticks;
 };
 
-/* An object with the fields used here. A creature has its team in the upper half of the place where a unit
-   has its actor. */
+/* Here position is the object's bounds center at 0x30. The object's own position is at 0x64.
+   A creature's team occupies the upper half of a unit's actor index. */
 struct s_sensor_object
 {
 	long definition_index;
@@ -278,11 +278,12 @@ void motion_sensor_clear_nearby_objects(s_motion_sensor_player *sensor)
 // @retail 0x1a1d45
 void motion_sensor_initialize(void)
 {
-	g_motion_sensor_globals = (s_motion_sensor_globals *)game_state_reserve_block("motion sensor", NULL, sizeof(s_motion_sensor_globals));
+	g_motion_sensor_globals = (s_motion_sensor_globals *)game_state_reserve_block("motion sensor", NULL,
+		sizeof(s_motion_sensor_globals));
 }
 
-// Tells whether an object moves fast enough for the sensor. Vertical speed is scaled by 0.33. The unit of a
-// player must reach 1.05 times a speed from the globals, any other object the minimum speed of the HUD's tag.
+// Scales vertical velocity by 0.33 before measuring speed. A player's unit must reach 1.05 times
+// the forward crouching speed in the globals tag. Other objects use the HUD's minimum speed.
 // @retail 0x1a1d55
 bool motion_sensor_object_moving(long object_index)
 {
@@ -422,9 +423,8 @@ static inline short motion_sensor_clamp_size_class(short size_class)
 	return size_class;
 }
 
-/* Sets the type and the size class of a blip from the object it shows. The class comes from the object's tag,
-   and speaking blips get the large one in multiplayer. The volatile pointer to the parameter
-   matches the original's code. */
+/* The object's tag sets the blip size unless a speaking player gets a large blip in multiplayer.
+   The read of the blip pointer is volatile to match the original's code. */
 // @retail 0x1a1faf
 void motion_sensor_blip_set_type(long local_player_index, long object_index, s_motion_sensor_blip *blip)
 {
@@ -493,7 +493,7 @@ done:
 // @retail 0x1a20e6
 long __stdcall motion_sensor_object_visible(long object_index)
 {
-	// The pointer to the parameter and the volatile read match the original's code.
+	// The movement test reads the object index through a volatile pointer to match the original's code.
 	long const *object_index_reference = &object_index;
 	s_sensor_object *object = SENSOR_OBJECT(*object_index_reference);
 	bool using_weapon = false;
@@ -554,7 +554,8 @@ void motion_sensor_reset(long local_player_index)
 // @retail 0x1a224e
 void motion_sensor_update_pulse(void)
 {
-	real time = (real)fmod((double)g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick, (double)k_sensor_pulse_period_seconds);
+	real time = (real)fmod((double)g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick,
+		(double)k_sensor_pulse_period_seconds);
 
 	if (time < k_sensor_pulse_decay_end_seconds)
 		g_motion_sensor_pulse_scale = 1.0f / ((time + k_sensor_pulse_time_offset_seconds) * g_motion_sensor_pulse_decay_scale);
@@ -611,7 +612,8 @@ void motion_sensor_update_nearby_objects(void)
 			bool any_sensor_has_room = false;
 			s_motion_sensor_player *sensor;
 			point3f *position;
-			for (i = 0, position = positions, sensor = g_motion_sensor_globals->players; i < k_local_player_limit; i++, sensor++, position++)
+			for (i = 0, position = positions, sensor = g_motion_sensor_globals->players;
+				i < k_local_player_limit; i++, sensor++, position++)
 			{
 				if (has_unit[i] && sensor->nearby_count < k_sensor_object_count)
 				{
@@ -742,9 +744,8 @@ void motion_sensor_build_sample(long local_player_index)
 	}
 }
 
-// Draws the sensor of a local player around a point, given in pixels from the corner of the view. The older a
-// sample is, the darker and larger are its blips. Only view types 0 and 1 show the sensor.
-// camera_get_view_type returns 2 for scripted views and 3 as its fallback.
+// Draws the sensor in first-person and following views. Its center is given in pixels from the top left
+// of the view. Older samples have darker, larger blips.
 // @retail 0x1a2823
 void motion_sensor_render(long local_player_index, short const *origin)
 {
@@ -851,8 +852,7 @@ bool motion_sensor_enemy_vehicle_outside_front_cone(long local_player_index)
 }
 
 // Checks for enemy bipeds or vehicles within horizontal sensor range, even if they have no visible blip.
-// The loop skips the player list and the type mask excludes creatures. The volatile read matches the
-// original's code.
+// The hint checks skip player units and creatures. Keep the volatile read of the player's unit index.
 // @retail 0x1a2b6b
 bool motion_sensor_enemy_nearby(long local_player_index)
 {
@@ -913,6 +913,8 @@ void motion_sensor_sample_players(void)
 		motion_sensor_update_nearby_objects();
 		g_motion_sensor_globals->update_ticks--;
 	}
+
+	// Move back one slot so rendering can walk forward from the newest sample to the oldest.
 	if (g_motion_sensor_globals->sample_index == 0)
 		g_motion_sensor_globals->sample_index = k_sensor_sample_count - 1;
 	else

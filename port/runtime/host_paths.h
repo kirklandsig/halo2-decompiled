@@ -1,16 +1,13 @@
-/* port/runtime/host_paths.h: the runtime's console-path mapping as a plain
-   C call, for the port's host code outside the runtime. The game also
-   opens files through the C library (fopen in game_loop.cpp reads
-   "d:\launch.txt", the stream reader in havok_stdio_reader.cpp opens with "rb",
-   havok_stdio_writer.cpp writes with "wb"). The compiler layer's fopen maps the
-   name with this call first, so those files land where CreateFileA puts
-   the same console path.
+/* port/runtime/host_paths.h: console paths as the host has them, and the
+   time since a save was written, as plain C calls for the port's host code.
+   The game opens some files through the C library (fopen of "d:\launch.txt"
+   in game_loop.cpp, the streams of havok_stdio_reader.cpp and
+   havok_stdio_writer.cpp). The compiler layer's fopen maps the name with this
+   call first, so those files are where CreateFileA finds them.
 
-   It is C with the C calling convention on both sides: host code (the
-   compiler layer, the runtime) and a game object (Microsoft ABI, whose
-   default convention is fast call) both call it as port_host_path. No
-   platform type appears, so host code can include it without the platform
-   headers. */
+   C calling convention on both sides, since a game object has another one by
+   default, and no platform type, so host code and a game object can include
+   it alike. The other host_*.h headers have PORT_HOST_CALL from here. */
 #ifndef PORT_HOST_PATHS_H
 #define PORT_HOST_PATHS_H
 
@@ -28,14 +25,17 @@ extern "C" {
 
 /* Writes the host path for a console path ("d:\launch.txt",
    "z:\preferences.dat", or a name without a drive, which is on d:) into
-   host_path, which has size bytes. The mapping is the runtime's (the
-   README's table): a drive's folder under the root, backslashes to
-   slashes, each component matched without regard to case when the exact
-   name is missing, never above the drive's folder. The drive's folder is
-   made if it is missing; nothing else is created, so a missing file stays
-   missing. 0 on success; -1 when the path is NULL (errno EINVAL) or the
-   host path does not fit (errno ENAMETOOLONG), with the console's last
-   error set as well. Safe to call from any thread. */
+   host_path, which has size bytes. README.md has the rules ("Console paths"):
+   the drive's folder under the root and never above it, slashes for
+   backslashes, and the name in another case where the exact one is missing. A
+   drive's folder that is missing is made, unless a setting names it as the
+   player's copy of the game or its disk was pulled out. Nothing else is made,
+   so a missing file stays missing.
+
+   0, or -1 with errno and the console's last error set: EINVAL with no path or
+   no room for the answer, ENOENT for an empty path, ENAMETOOLONG when the host
+   path does not fit, and the host's own error when it cannot list a folder
+   that may have the name in another case. Any thread may call it. */
 int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, size_t size);
 
 /* The milliseconds since the last file or folder of a save was done; 0

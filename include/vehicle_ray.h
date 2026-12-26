@@ -7,8 +7,9 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* The bounded query clamps point and point + vector to the world bounds. On a hit, t is the fraction
-   along that clamped segment and normal is the surface normal. On a miss, t is FLT_MAX. */
+/* The bounded query clamps point and point + vector to the query volume's bounds.
+   It keeps the nearest hit before the far endpoint whose normal faces against the original vector.
+   On a hit, t is the fraction along the clamped segment. On a miss, t is FLT_MAX and normal is unchanged. */
 struct s_vehicle_ray
 {
 	point3f point;

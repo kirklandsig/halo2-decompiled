@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* A projectile effect carries a material index when this flag is set. */
+/* A projectile effect carries the material index and surface normal only when this flag is set. */
 enum { k_material_effect_flag = 4 };
 
 /* The host checks the revision and both inventory slots before allowing a pickup. */
@@ -19,11 +19,11 @@ struct s_weapon_pickup_payload
 		struct
 		{
 			short weapon_set_revision;
-			char primary_weapon_slot; /* either slot may be NONE */
+			char primary_weapon_slot; /* Each hand names an inventory slot from 0 to 3, or NONE. */
 			char secondary_weapon_slot;
 		};
 	};
-	long pickup_mode; /* requested weapon swap or addition */
+	long pickup_mode; /* All values 0 to 7 decode. The host accepts only 3 to 6. */
 };
 CHECK_OFFSET(s_weapon_pickup_payload, pickup_mode, 4);
 

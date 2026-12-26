@@ -1,9 +1,15 @@
-/* Feed deterministic authoring values through the game's channel parameter writer. */
+/* The game's writers of a channel's and a voice's settings, with fixed numbers in
+   the place of a sound's own, for processing_test.cpp. This file includes the
+   game's one that has them and stands in its place in that program. */
 #include "../../src/sound_driver_channels.cpp"
 
 s_bink_sound_settings *g_sound_driver_globals;
 static s_sound_driver_globals driver;
 
+/* The pitch oscillator, the one for the filter's corner and the level, or both;
+   neither switches them off. The usual numbers come to whole steps of the device
+   (a delay of 3, 512 a step, depths of 64, 24 and -48), the extremes are beyond
+   its limits. */
 void program_oscillators(LPDIRECTSOUNDSTREAM stream, bool pitch, bool combined, bool extremes)
 {
     g_sound_driver_globals = (s_bink_sound_settings *)&driver;
@@ -38,6 +44,7 @@ void program_envelope(LPDIRECTSOUNDSTREAM stream, real attack, real release)
 
 void sound_driver_voice_environment_set(long index, s_decibels attenuation);
 
+/* A voice that is half and three quarters hidden, in a room, at -6 dB. */
 void program_voice_room(LPDIRECTSOUNDBUFFER buffer)
 {
     g_sound_driver_globals = (s_bink_sound_settings *)&driver;

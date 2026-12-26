@@ -1,18 +1,26 @@
-/* A stand-in for the host's music decoder, for test.py's "music" part: the
-   calls music_linux.c finds in the system's decoding library or, built for
-   Windows, the one call music_windows.c finds and the two objects behind
-   it. It decodes nothing: a block's first four bytes are its number N and
-   it stands for 2,048 pairs, pair K holding (2048 N + K) % 30000 + 1 on
-   the left and the same below zero on the right. As a real decoder does,
-   it gives a block's sound only when the next one comes, or at the end.
-   A block whose fifth byte is 255 is refused.
+/* What the two stand-ins for the system's music decoder share, for test.py's
+   "music" (test_music.py): music_test_linux.c has the calls that music_linux.c
+   finds in the system's decoding library, music_test_windows.c the one call
+   that music_windows.c finds and the two objects behind it.
 
-   MUSIC_STAND_IN_RECORD names a file that gets a line for each decoder
-   opened, with what it was told, and for each one closed;
-   MUSIC_STAND_IN_ONLY (Linux) names the one file, by the end of its path,
-   that has a decoder for the music: any other copy of the stand-in then
-   has none, as some distributions build theirs; MUSIC_STAND_IN_KIND (Linux) the kind of samples it gives: 1 and 3 are
-   16-bit and float with the channels together, 6 and 8 with them apart. */
+   They decode nothing. A block's first four bytes are its number N, and it
+   stands for 2,048 pairs, pair K holding (2048 N + K) % 30000 + 1 on the left
+   and the same below zero on the right. As a real decoder does, they give a
+   block's sound only when the next one comes, or at the end. A block whose
+   fifth byte is 255 is refused.
+
+   The settings, in the environment:
+
+   MUSIC_STAND_IN_RECORD=FILE   gets a line for each decoder opened, with what it
+       was told, and one for each closed
+   MUSIC_STAND_IN_REFUSE=1      no decoder takes the music
+   and on Linux:
+   MUSIC_STAND_IN_ONLY=END      only the copy of the stand-in whose path ends so
+       has a decoder for the music. Some distributions build theirs without
+   MUSIC_STAND_IN_KIND=N        the samples it gives: 1 and 3 are 16-bit and float
+       with the channels together, 6 and 8 (as without it) with them apart
+   MUSIC_STAND_IN_OLDER=1       it takes the number of channels, as the library's
+       older versions do, and not their layout */
 #ifndef PORT_SOUND_MUSIC_TEST_DECODER_H
 #define PORT_SOUND_MUSIC_TEST_DECODER_H
 

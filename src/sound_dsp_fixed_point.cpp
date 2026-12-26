@@ -46,9 +46,9 @@ PRIVATE __forceinline double sound_dsp_scale_positive_fraction(real fraction)
 }
 #endif
 
-// Limits a value to -1 to 1 and encodes it in the low 24 bits: 1 is 0x7fffff and -1 is 0x800000. A negative
-// value too small for one step gives 0x1000000, as in the original. The jump into the first branch matches
-// the original's code.
+// Limits a value to -1 through 1. The low 24 bits encode 1 as 0x7fffff and -1 as 0x800000.
+// A negative magnitude below one step truncates to zero before subtraction, so the full return value
+// is 0x1000000. Keep the jump to the shared negative conversion.
 // @retail 0x2221d0
 long sound_dsp_encode_fixed24(real fraction)
 {

@@ -72,7 +72,7 @@ static int usable(void *loaded)
    calls or the WMA v2 decoder. Version 58 has two library names.
    Android uses the app's library. Elsewhere HALO2_PORT_SOUND_MUSIC_LIBRARY
    selects a single library, including the test stand-in.
-   See README.md, "The game's music", for package names. */
+   See docs/music.md, "The game's music", for package names. */
 static const char *load(void)
 {
 #ifdef __ANDROID__

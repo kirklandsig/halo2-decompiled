@@ -236,7 +236,7 @@ void particle_allocate_pools(void)
 void particle_systems_update_locations(void)
 {
 	s_record_pool_iterator iterator;
-	// Keep the structure index in its own two-byte slot across the pool walk.
+	// The structure index has its own two-byte slot during the pool walk to match the original's code.
 	union
 	{
 		short index;

@@ -428,7 +428,7 @@ void __stdcall sound_driver_apply_mix(dword const *direct_levels, dword const *s
 // @retail 0x21f720
 void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *impulse)
 {
-	// Keep a separate pointer for the device calls and the curve lookup.
+	// The curve lookup uses a local copy of the impulse pointer after device calls to match the original's code.
 	s_looping_impulse_parameters const *parameters = impulse;
 
 	if (PIN(parameters->mixbin, 0, k_mixbin_count - 1) == parameters->mixbin &&

@@ -160,7 +160,7 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *pose, long actor_index,
 	}
 
 	*available_out = true;
-	/* Keep the current point if the actor already covers or peeks (modes 6 and 7) here facing this way. */
+	/* Keeps the current point if the actor already covers or peeks (modes 6 and 7) here facing this way. */
 	if (actor->path_location.point.output_index == ((s_path_node_position *)target)->output_index)
 	{
 		s_slot_object_view *unit = object_get(actor->unit_index);
