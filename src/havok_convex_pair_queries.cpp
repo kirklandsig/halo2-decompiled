@@ -154,7 +154,6 @@ void __cdecl havok_convex_query_closest_points(void const *first_side, void cons
 struct s_havok_manifold_body;
 struct s_havok_manifold_refresh_input;
 struct s_havok_world_contact_list;
-class c_havok_contact_id_owner;
 
 // Updates the convex pair's contact manifold and reports the surviving contacts.
 // After offering the candidate to the manifold, it discards contacts deeper than the candidate by the depth
@@ -171,7 +170,7 @@ void c_havok_convex_pair_agent::process_contacts(s_havok_convex_query_body const
 		havok_contact_manifold_refresh((s_havok_manifold_body const *)first_body,
 			(s_havok_manifold_body const *)second_body, (s_havok_manifold_refresh_input const *)input,
 			candidate.found.distance - k_contact_depth_margin, points,
-			(int *)&contact_count, (s_havok_world_contact_list **)out, (c_havok_contact_id_owner *)contact_manager);
+			(int *)&contact_count, (s_havok_world_contact_list **)out, (c_havok_manifold_contact_owner *)contact_manager);
 	}
 	else
 	{

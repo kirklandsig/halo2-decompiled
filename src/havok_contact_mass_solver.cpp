@@ -15,8 +15,8 @@ enum
 // @retail 0x315740
 void c_havok_mass_scaled_contact::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
-	s_havok_accumulator_prefix *accumulator_a = *(s_havok_accumulator_prefix * const *)input;
-	s_havok_accumulator_prefix *accumulator_b = ((s_havok_accumulator_prefix * const *)input)[1];
+	s_havok_accumulator_prefix *accumulator_a = (s_havok_accumulator_prefix *)((s_havok_contact_modifier_pair const *)input)->a;
+	s_havok_accumulator_prefix *accumulator_b = (s_havok_accumulator_prefix *)((s_havok_contact_modifier_pair const *)input)->b;
 	s_havok_contact_operation_cursors *cursors = (s_havok_contact_operation_cursors *)output;
 	havok_solver_begin_contact_modifier((s_havok_contact_modifier_pair const *)input, cursors);
 	float first_scale = modifier.scale_a;

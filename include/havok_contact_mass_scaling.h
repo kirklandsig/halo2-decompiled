@@ -11,9 +11,10 @@ struct s_mass_owner;
    minimum (initially 1/16) or exceeds 16. */
 bool __fastcall havok_mass_ratio_is_extreme(real numerator, real denominator);
 
-/* Both scales multiply inverse mass and inverse inertia. B's stays at one. For an extreme A/B
-   mass ratio above 0.001, A's scale is the ratio divided by the minimum, or 16 divided by the
-   ratio if A is too heavy. Otherwise it stays at one. Zero inverse mass counts as zero mass here. */
+/* Computes the factors by which a contact multiplies each body's inverse mass and inverse inertia. B's is always one.
+   A's differs from one only if both masses reach 0.001 and the ratio of A's mass to B's exceeds 0.001.
+   Below the configured minimum ratio it is the ratio divided by that minimum. Above 16 it is 16 divided
+   by the ratio. Zero inverse mass counts as zero mass here. */
 void __cdecl havok_contact_compute_mass_scales(
 	s_mass_owner const *body_a, s_mass_owner const *body_b, real *scale_a, real *scale_b);
 

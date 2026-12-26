@@ -18,7 +18,8 @@ inline void *havok_contact_stack_allocate(long size)
 	return block;
 }
 
-// Allocates aligned stack storage and marks it unowned so the base destructor leaves it for the derived destructor.
+// Allocates aligned stack storage and marks it unowned so the base destructor does not free it.
+// The derived destructor has given the stack block back by then.
 // @retail 0x317060
 s_havok_stack_contact_array::s_havok_stack_contact_array(long capacity)
 {

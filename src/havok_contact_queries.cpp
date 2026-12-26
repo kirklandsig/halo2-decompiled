@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // Vehicle suspension and ground forces use ray and sphere queries to find nearby surfaces.
-// Distance queries compare the bodies of two components to find their closest points.
+// havok_bounded_ray_find_nearest follows one ray. havok_component_query_ground_contacts tests all spheres of a
+// vehicle at once, and c_query_batch_collector::collect, at the end, decides which of the hits count.
+// havok_components_find_closest_points compares the bodies of two components to find their closest points.
 
 #include "havok_floating_point.h"
 #include "base_definitions.h"
@@ -22,6 +24,8 @@
 #include "structure_cluster_portals.h"
 #include "havok_contact_properties.h"
 #include "structure_surface_velocity.h"
+#include "vehicle_ray.h"
+#include "havok_query_transform.h"
 
 #define k_distance_query_inline_contact_count 8
 #define k_sse_exception_status_mask 0x3f
@@ -61,21 +65,13 @@ struct s_query_hit
 	real fraction;
 };
 
-struct s_query_result
-{
-	point3f origin;
-	vector3f direction;
-	real fraction;
-	vector3f normal;
-};
-
 // @retail 0x181a60 deleting c_query_callback
 
 class c_nearest_query_callback : public c_query_callback
 {
 public:
 	virtual void query(s_node *node, s_query_hit const *hit);
-	s_query_result *result;
+	s_vehicle_ray *result;
 	long excluded_component;
 	bool found;
 };
@@ -99,8 +95,8 @@ void c_nearest_query_callback::query(s_node *node, s_query_hit const *hit)
 	if (hit->fraction < 1.0f)
 	{
 		real hit_fraction = hit->fraction;
-		s_query_result *query_result = result;
-		if (query_result->fraction > hit_fraction)
+		s_vehicle_ray *query_result = result;
+		if (query_result->t > hit_fraction)
 		{
 			excluded = excluded_component;
 			hkEntity *entity = excluded != NONE ? query_node_entity(node) : NULL;
@@ -115,10 +111,10 @@ void c_nearest_query_callback::query(s_node *node, s_query_hit const *hit)
 				normal.i = hit->normal.i;
 				normal.j = hit->normal.j;
 				normal.k = hit->normal.k;
-				if (dot3f(&normal, &query_result->direction) < 0.0f)
+				if (dot3f(&normal, &query_result->vector) < 0.0f)
 				{
 					found = true;
-					query_result->fraction = hit_fraction;
+					query_result->t = hit_fraction;
 					result->normal = normal;
 					fraction = hit_fraction;
 				}
@@ -137,6 +133,7 @@ public:
 	long component_index;
 };
 
+// This view of c_havok_placed_query_shape in placed_query_shape.h has only the query for closest points.
 class c_query_shape
 {
 public:
@@ -151,21 +148,7 @@ public:
 	virtual void slot8() {}
 	virtual void slot9() {}
 	virtual void slot10() {}
-	virtual void query(c_query_collector *collector) {}
-};
-
-struct s_query_component
-{
-	long unknown00;
-	struct
-	{
-		dword unknown : 5;
-		dword is_in_world : 1;
-		dword other : 26;
-	} flags;
-	byte unknown08[0x98 - 8];
-	c_query_shape *shape;
-	long unknown9c;
+	virtual void query_closest_points(c_query_collector *collector) {}
 };
 
 // Finds the nearest ground contact for each vehicle sphere. The upward component of the
@@ -174,9 +157,9 @@ struct s_query_component
 void __stdcall havok_component_query_ground_contacts(long component_index, real minimum_normal_z,
 	s_query_batch_result *results, long count)
 {
-	s_query_component *component = &((s_query_component *)g_havok_components->data)[component_index & k_record_pool_index_mask];
+	s_havok_component *component = &((s_havok_component *)g_havok_components->data)[component_index & k_record_pool_index_mask];
 	// Even in the world, a component can lack a query volume.
-	c_query_shape *shape = TEST_FIELD_BIT(component->flags.is_in_world) ? component->shape : NULL;
+	c_query_shape *shape = TEST_FIELD_BIT(component->is_in_world) ? (c_query_shape *)component->query_shape_volume : NULL;
 	for (long i = 0; i < count; i++)
 	{
 		results[i].found = false;
@@ -197,19 +180,12 @@ void __stdcall havok_component_query_ground_contacts(long component_index, real 
 		collector.component_index = component_index;
 		_control87(k_fpu_default_control, k_fpu_exception_mask);
 		_mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
-		shape->query(&collector);
+		shape->query_closest_points(&collector);
 		_mm_setcsr(_mm_getcsr() & ~k_sse_exception_status_mask);
 		_clearfp();
 		_control87(k_fpu_default_control, k_fpu_all_control_mask);
 	}
 }
-
-static inline real query_coordinate_pin(real value, real lower, real upper)
-{
-	return lower > value ? lower : (value > upper ? upper : value);
-}
-
-struct s_vehicle_ray;
 
 __forceinline real havok_clamp_ray_coordinate(real coordinate, real const *lower, real const *upper)
 {
@@ -222,11 +198,11 @@ __forceinline real havok_clamp_ray_coordinate(real coordinate, real const *lower
 // @retail 0x182800
 bool c_havok_bounds_volume_ray_query::havok_bounded_ray_find_nearest(s_vehicle_ray *ray_data, long excluded_component)
 {
-	s_query_result *result = (s_query_result *)ray_data;
+	s_vehicle_ray *result = ray_data;
 	point3f end;
-	end.x = result->origin.x + result->direction.i;
-	end.y = result->origin.y + result->direction.j;
-	end.z = result->origin.z + result->direction.k;
+	end.x = result->point.x + result->vector.i;
+	end.y = result->point.y + result->vector.j;
+	end.z = result->point.z + result->vector.k;
 	s_bounded_ray ray;
 	// The cast still copies the unset collision_filter word, as in the original.
 	ray.filter_children = false;
@@ -234,11 +210,11 @@ bool c_havok_bounds_volume_ray_query::havok_bounded_ray_find_nearest(s_vehicle_r
 	collector.fraction = 1.0f;
 	collector.result = result;
 	collector.excluded_component = excluded_component;
-	collector.result->fraction = FLT_MAX;
+	collector.result->t = FLT_MAX;
 	point3f origin;
-	origin.x = result->origin.x;
-	origin.y = result->origin.y;
-	origin.z = result->origin.z;
+	origin.x = result->point.x;
+	origin.y = result->point.y;
+	origin.z = result->point.z;
 	ray.from.m128_f32[3] = 0.0f;
 	ray.to.m128_f32[3] = 0.0f;
 	collector.found = false;
@@ -267,60 +243,48 @@ public:
 	virtual long shape_kind() { return 0; }
 };
 
-struct s_distance_query_body
-{
-	byte field_0[0xc];
-	c_distance_query_shape *shape;
-};
-
-struct s_distance_query_entry
-{
-	byte field_0[0x40];
-	s_distance_query_body *body;
-	byte field_44[0x60 - 0x44];
-};
-
+// This view of s_havok_component in havok_components.h has the address and count of the body array as fields of
+// its own. Through the shared record the loops over the bodies compile to other code.
 struct s_distance_query_component
 {
-	long field_0;
+	long unknown00;
 	struct
 	{
-		dword field_4_0 : 5;
+		dword unknown_bits : 5;
 		dword is_in_world : 1;
 	} flags;
-	byte field_8[0x70 - 8];
-	s_distance_query_entry *bodies;
-	long count;
-	byte field_78[0xa0 - 0x78];
+	byte unknown08[0x70 - 8];
+	s_havok_component_rigid_body *rigid_bodies;
+	long rigid_body_count;
+	byte unknown78[0xa0 - 0x78];
 };
+CHECK_SIZE(s_distance_query_component, sizeof(s_havok_component));
+CHECK_OFFSET(s_distance_query_component, rigid_bodies, 0x70);
 
 struct s_distance_query_context;
 typedef void (__cdecl *t_distance_query)(void const *, void const *, s_distance_query_context *, c_query_collector *);
+
+// The part of s_havok_collision_dispatcher in havok_agent_table.h with the functions that find the closest points
+// of two shapes, one for each pair of shape kinds.
 struct s_distance_query_dispatch
 {
-	byte field_0[0x218c];
-	t_distance_query query[k_havok_shape_kind_count][k_havok_shape_kind_count];
+	byte unknown0000[0x218c];
+	t_distance_query closest_point_queries[k_havok_shape_kind_count][k_havok_shape_kind_count];
 };
 
+// The same record as s_havok_collision_input_fields in havok_world.h.
 struct __declspec(align(16)) s_distance_query_context
 {
-	s_distance_query_dispatch *dispatch;
-	long field_4;
-	real maximum;
-	long field_c;
+	s_distance_query_dispatch *dispatcher;
+	void *filter;
+	real contact_margin;
+	void *values;
 };
 
 struct s_distance_query_world
 {
-	byte field_0[0xcc];
-	s_distance_query_context *context;
-};
-
-struct s_distance_query_contact
-{
-	__m128 position_distance;
-	__m128 normal;
-	__m128 field_20;
+	byte unknown00[0xcc];
+	s_distance_query_context *collision_input;
 };
 
 /* The collector and its eight inline contacts share one record to match the original's code.
@@ -329,7 +293,7 @@ struct s_distance_query_contact
 struct s_distance_query_collector
 {
 	c_query_array_collector collector;
-	s_distance_query_contact contacts[k_distance_query_inline_contact_count];
+	s_havok_stored_contact contacts[k_distance_query_inline_contact_count];
 };
 
 void voice_fpu_enter();
@@ -357,14 +321,14 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 		s_distance_query_component *second_component = &((s_distance_query_component *)g_havok_components->data)[component_b & k_record_pool_index_mask];
 		if (TEST_FIELD_BIT(first_component->flags.is_in_world) && TEST_FIELD_BIT(second_component->flags.is_in_world))
 		{
-			s_distance_query_context context = *((s_distance_query_world *)g_physics_simulation_world)->context;
+			s_distance_query_context context = *((s_distance_query_world *)g_physics_simulation_world)->collision_input;
 			// Masks x87 and SSE floating-point exceptions for the distance queries.
 			voice_fpu_enter();
 			*distance = FLT_MAX;
-			context.maximum = FLT_MAX;
-			for (long body_a_index = 0; body_a_index < first_component->count; body_a_index++)
+			context.contact_margin = FLT_MAX;
+			for (long body_a_index = 0; body_a_index < first_component->rigid_body_count; body_a_index++)
 			{
-				for (long body_b_index = 0; body_b_index < second_component->count; body_b_index++)
+				for (long body_b_index = 0; body_b_index < second_component->rigid_body_count; body_b_index++)
 				{
 					s_distance_query_collector query;
 					c_query_array_collector &collector = query.collector;
@@ -372,25 +336,27 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 					collector.maximum = FLT_MAX;
 					collector.entries.data = query.contacts;
 					collector.entries.count = 0;
-					s_distance_query_body *body_a = first_component->bodies[body_a_index].body;
-					s_distance_query_body *body_b = second_component->bodies[body_b_index].body;
-					c_distance_query_shape **shape_a_slot = &body_a->shape;
-					c_distance_query_shape **shape_b_slot = &body_b->shape;
+					hkRigidBody *body_a = first_component->rigid_bodies[body_a_index].rigid_body;
+					hkRigidBody *body_b = second_component->rigid_bodies[body_b_index].rigid_body;
+					// The shape pointer is the first field of the collidable body passed to the query.
+					c_distance_query_shape **shape_a_slot = (c_distance_query_shape **)&body_a->m_collision_shape;
+					c_distance_query_shape **shape_b_slot = (c_distance_query_shape **)&body_b->m_collision_shape;
 					c_distance_query_shape *body_a_shape = *shape_a_slot;
 					c_distance_query_shape *body_b_shape = *shape_b_slot;
 					long type_b = body_b_shape->shape_kind();
 					long type_a = body_a_shape->shape_kind();
-					context.dispatch->query[type_a][type_b](shape_a_slot, shape_b_slot, &context, &collector);
-					s_distance_query_contact *contacts = (s_distance_query_contact *)collector.entries.data;
+					context.dispatcher->closest_point_queries[type_a][type_b](shape_a_slot, shape_b_slot, &context, &collector);
+					// The fourth component of a contact's position holds the signed separation.
+					s_havok_stored_contact *contacts = (s_havok_stored_contact *)collector.entries.data;
 					for (long contact_index = 0; contact_index < collector.entries.count; contact_index++)
 					{
-						if (*distance > contacts[contact_index].position_distance.m128_f32[3])
+						if (*distance > contacts[contact_index].position.m128_f32[3])
 						{
-							*distance = contacts[contact_index].position_distance.m128_f32[3];
+							*distance = contacts[contact_index].position.m128_f32[3];
 							real_point3d_set(point_b,
-								contacts[contact_index].position_distance.m128_f32[0],
-								contacts[contact_index].position_distance.m128_f32[1],
-								contacts[contact_index].position_distance.m128_f32[2]);
+								contacts[contact_index].position.m128_f32[0],
+								contacts[contact_index].position.m128_f32[1],
+								contacts[contact_index].position.m128_f32[2]);
 							havok_get_opposite_contact_point(point_a, point_b, &contacts[contact_index].normal, *distance);
 							result = true;
 						}
@@ -412,7 +378,7 @@ struct s_batch_contact
 	point3f position;
 	real distance;
 	vector3f normal;
-	real field_1c;
+	real field_1c; // Fourth component of the normal. Nothing reads it.
 	s_contact_body_view const *first;
 	s_contact_body_view const *second;
 };
@@ -521,7 +487,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	}
 
 	// Measure the distance from the sphere center and skip hits no closer than the current best.
-	point3f const *position = (point3f const *)(query_body->transform + 0x50);
+	point3f const *position = (point3f const *)&((s_havok_query_placement const *)query_body->transform)->transform.position;
 	point3f origin;
 	real_point3d_set(&origin, position->x, position->y, position->z);
 	point3f hit;
@@ -570,12 +536,12 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 			}
 			case _havok_level_surface_kind_structure:
 			{
-				byte *surface_record = *(byte **)((byte *)g_structure_collision_bsp + 0x2c) + entry_index * 8;
-				bsp3d_get_plane((s_bsp3d *)g_structure_collision_bsp, *(short *)surface_record, &plane);
-				if (surface_record[4] & k_collision_surface_moving_flag)
+				s_collision_bsp_surface_view *surface = &((s_bsp3d *)g_structure_collision_bsp)->surfaces[entry_index];
+				bsp3d_get_plane((s_bsp3d *)g_structure_collision_bsp, surface->plane_index, &plane);
+				if (surface->flags & k_collision_surface_moving_flag)
 				{
 					results[result_index].has_surface_velocity = structure_get_surface_velocity(
-						*(short *)(surface_record + 6), &results[result_index].surface_vector);
+						surface->material_index, &results[result_index].surface_vector);
 				}
 				if (dot3f_jki(&plane.n, (vector3f const *)&origin) - plane.d > 0.0f)
 				{

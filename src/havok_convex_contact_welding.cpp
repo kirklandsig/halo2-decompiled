@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
 // Contact welding combines the contacts from a container's convex parts. A closer surface can hide
-// a contact on another part, and points already in the manifolds can hide new contacts too.
+// a contact on another part, and points already in the manifolds can hide new contacts too. A manifold
+// is the set of up to four contact points that a part's agent keeps between steps.
+// havok_convex_welder_update_contacts does all of it.
 #include "havok_weld_shape_arrays.h"
 #include "welded_contact_entries.h"
 #include "havok_agent_queries.h"
@@ -87,7 +89,7 @@ extern t_havok_pair_test_callback g_havok_convex_pair_test_callback;
 struct s_havok_weld_input
 {
 	s_havok_pair_create_table const *dispatcher;
-	long field_4;
+	void *filter;
 	float tolerance;
 	s_havok_weld_limits const *limits;
 };
@@ -101,7 +103,8 @@ struct s_havok_contact_found_flag
 	s_havok_contact_found_flag(bool value_) : value((char)value_) {}
 };
 
-class c_havok_weld_part_agent
+// The fields before the manifold have a class of their own. In one class the alignment of the points would move them.
+class c_havok_weld_part_agent_base
 {
 public:
 	virtual void slot_0() {}
@@ -119,9 +122,14 @@ public:
 	char unknown16[2];
 	int count;
 	char unknown1c[0x14];
-	// The manifold holds up to four points starting at byte offset 0x30.
-	char points[k_havok_pair_manifold_capacity * sizeof(s_havok_contact_manifold_point)];
 };
+
+class c_havok_weld_part_agent : public c_havok_weld_part_agent_base
+{
+public:
+	s_havok_contact_manifold_point points[k_havok_pair_manifold_capacity];
+};
+CHECK_OFFSET(c_havok_weld_part_agent, points, 0x30);
 
 struct s_havok_weld_agent_entry
 {
@@ -152,12 +160,6 @@ public:
 // The shared empty agent marks parts to skip.
 struct s_havok_empty_agent_storage;
 
-struct s_havok_contact_manifold_point;
-struct s_havok_manifold_body;
-struct s_havok_manifold_refresh_input;
-struct s_havok_world_contact_list;
-class c_havok_contact_id_owner;
-
 inline void havok_weld_swap_candidates(s_havok_weld_candidate &first, s_havok_weld_candidate &second)
 {
 	s_havok_weld_candidate const held = first;
@@ -165,6 +167,8 @@ inline void havok_weld_swap_candidates(s_havok_weld_candidate &first, s_havok_we
 	second = held;
 }
 
+// Finds new contacts between the first body and the container's parts, adds those that no other surface hides
+// to the parts' manifolds and then refreshes every manifold.
 // Keep an entry even if the convex query misses, since the part may still have old contacts to refresh.
 // @retail 0x2fa2f0
 void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void const *first_body_, void const *container_body_, void const *input_, void *collector)
@@ -184,8 +188,9 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 	s_havok_part_buffer_stack buffers(agents->entries.count());
 	buffers.size = agents->entries.count();
 
-	// Convex and swept agents supply candidates through slot_8. Other agents send
-	// their contacts directly to the collector through slot_4.
+	// Convex and swept agents supply candidates through find_contact. Only a contact on a vertex or edge
+	// of the part can be hidden by another surface. Other agents send their contacts directly to the
+	// collector through process_contacts.
 	{
 		s_havok_weld_body part;
 		part.parent = container_body;
@@ -263,7 +268,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 	for (long k = 0; k < part_count; k++)
 	{
 		c_havok_weld_part_agent *agent = welded.data[k].agent;
-		s_havok_contact_manifold_point const *point = (s_havok_contact_manifold_point const *)agent->points;
+		s_havok_contact_manifold_point const *point = agent->points;
 		for (int remaining = agent->count; remaining > 0; remaining--)
 		{
 			float const distance = point->normal_and_distance.m128_f32[3];
@@ -291,15 +296,15 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 		if (k < active_count && entry->has_contact)
 		{
 			havok_contact_manifold_insert(first_body, &part, input, (s_havok_convex_contact_candidate const *)entry, agents->owner,
-				(s_havok_contact_manifold_point *)agent->points, &agent->count);
+				agent->points, &agent->count);
 		}
 
 		// The entry's distance sets the lower separation limit even for a miss or a culled hit.
 		float const minimum = welded.data[k].contact.distance - k_havok_manifold_refresh_margin;
 		havok_contact_manifold_refresh((s_havok_manifold_body const *)first_body,
 			(s_havok_manifold_body const *)&part, (s_havok_manifold_refresh_input const *)input,
-			minimum, (s_havok_contact_manifold_point *)agent->points, &agent->count,
-			(s_havok_world_contact_list **)collector, (c_havok_contact_id_owner *)agents->owner);
+			minimum, agent->points, &agent->count,
+			(s_havok_world_contact_list **)collector, agents->owner);
 	}
 	havok_welder_mark_time("Et");
 }

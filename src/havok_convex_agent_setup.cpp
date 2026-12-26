@@ -7,7 +7,8 @@
 #define k_havok_no_cached_separation -1.0f
 
 // Initializes the convex pair agent's search in the first shape's frame, with no cached contacts or separation.
-// A triangle on the second side contributes all three corners. Otherwise each shape contributes one support vertex.
+// The first shape contributes one support vertex, the vertex that lies farthest along a chosen direction.
+// On the second side a triangle contributes all three corners and any other shape one support vertex.
 // @retail 0x2ee2e0
 c_havok_convex_pair_agent::c_havok_convex_pair_agent(s_havok_transform_agent_side const *first, s_havok_transform_agent_side const *second, long contact_owner) :
 	c_valued_pair_query(contact_owner)
@@ -26,6 +27,7 @@ c_havok_convex_pair_agent::c_havok_convex_pair_agent(s_havok_transform_agent_sid
 	{
 		state.start((c_havok_pair_support_shape const *)first_shape, (c_havok_pair_support_shape const *)second_shape, &transform);
 	}
+	// The count is cleared through a reference to match the original's code.
 	long &contact_count_ref = contact_count;
 	contact_count_ref = 0;
 	separation_distance = k_havok_no_cached_separation;

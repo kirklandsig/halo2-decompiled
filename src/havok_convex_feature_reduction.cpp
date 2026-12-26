@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// The convex search reduces a pair of features to the vertex and face or the two edges
-// that determine their closest approach.
+// The convex search keeps at most four vertices of both shapes together. When a penetration query leaves
+// it with more, it reduces the two features to the vertex and face or the two edges that determine
+// their closest approach.
 #include <xmmintrin.h>
 #include "real_math_types.h"
 #include "havok_triangle_distance.h"
