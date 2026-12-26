@@ -25,8 +25,8 @@ struct s_ctf_goal_query;
 real __fastcall assault_bomb_charge_fraction(long object_index);
 
 void __fastcall collision_add_vertical_capsule(
-	real height, real radius, s_line_list *list, long a, long b, long c, byte d, byte e,
-	point3f const *position, short f);
+	real height, real radius, s_line_list *list, long object_index, long bsp_key, long surface_index,
+	byte surface_flags, byte breakable_index, point3f const *position, short material_index);
 
 /* Resets the timer and charge and returns the item if it has a spawn marker. */
 void __fastcall ctf_return_objective_home(long object_index, bool skips_detonation);

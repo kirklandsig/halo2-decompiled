@@ -37,7 +37,12 @@ struct s_sphere_shape
 	real radius;
 };
 
-enum { k_prism_vertex_limit = 8 };
+enum
+{
+	k_prism_vertex_limit = 8,
+	k_prism_projection_side_count = 2,
+	k_maximum_collision_shapes = 256
+};
 
 /* A slab that rises by thickness from a plane, with a convex polygon on that plane as its outline. The
    polygon is flattened onto two axes: axis is the one left out, and side is 1 if the plane's normal points
@@ -62,9 +67,9 @@ struct s_collision_shape_collection
 		struct { short sphere_count, cylinder_count, prism_count; };
 	};
 	byte unknown06[2];
-	s_sphere_shape spheres[256];
-	s_cylinder_shape cylinders[256];
-	s_prism_shape prisms[256];
+	s_sphere_shape spheres[k_maximum_collision_shapes];
+	s_cylinder_shape cylinders[k_maximum_collision_shapes];
+	s_prism_shape prisms[k_maximum_collision_shapes];
 };
 struct s_ray_shape_result
 {

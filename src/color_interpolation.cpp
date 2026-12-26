@@ -6,9 +6,9 @@
 #include <math.h>
 #include "color_conversion.h"
 
-#define k_real_epsilon 0.0001f
+#define k_tint_alpha_threshold 0.0001f
+#define k_half_hue_turn 0.5f
 
-/* the flags of a blend: blend hue, saturation and value; go the long way round the circle of hues */
 enum
 {
 	_color_interpolation_hsv_bit = 0,
@@ -30,7 +30,9 @@ color3f *color_interpolate(color3f *result, color3f const *start_color, color3f 
 
 		red_green_blue_to_hue(start_color, &start_hsv);
 		red_green_blue_to_hue(end_color, &end_hsv);
-		if ((fabs(start_hsv.hue - end_hsv.hue) > 0.5f) != ((flags >> _color_interpolation_long_way_bit) & 1))
+
+		// Lift the smaller hue by one turn when the chosen arc crosses zero.
+		if ((fabs(start_hsv.hue - end_hsv.hue) > k_half_hue_turn) != ((flags >> _color_interpolation_long_way_bit) & 1))
 		{
 			if (end_hsv.hue > start_hsv.hue)
 			{
@@ -62,18 +64,20 @@ color3f *color_interpolate(color3f *result, color3f const *start_color, color3f 
 }
 
 /* Written this way to match the original's code. */
-__declspec(noinline) color3f *color_interpolate_with_tint(color4f const *start_color, color4f const *end_color, dword flags, color3f *result, color3f const *tint, real fraction);
+__declspec(noinline) color3f *color_interpolate_with_tint(
+	color4f const *start_color, color4f const *end_color, dword flags, color3f *result, color3f const *tint, real fraction);
 
 // Blends two colors, then applies the tint, which may be null. The blended alpha tells how much of the
 // blended color stays. The rest is tint. If both alphas are at most 0.0001, the tint multiplies each
 // color channel instead.
 // @retail 0x131d60
-color3f *color_interpolate_with_tint(color4f const *start_color, color4f const *end_color, dword flags, color3f *result, color3f const *tint, real fraction)
+color3f *color_interpolate_with_tint(
+	color4f const *start_color, color4f const *end_color, dword flags, color3f *result, color3f const *tint, real fraction)
 {
 	color_interpolate(result, &start_color->rgb, &end_color->rgb, flags, fraction);
 	if (tint)
 	{
-		if (start_color->alpha > k_real_epsilon || end_color->alpha > k_real_epsilon)
+		if (start_color->alpha > k_tint_alpha_threshold || end_color->alpha > k_tint_alpha_threshold)
 		{
 			real alpha = (1.0f - fraction) * start_color->alpha + end_color->alpha * fraction;
 			real tint_weight = 1.0f - alpha;

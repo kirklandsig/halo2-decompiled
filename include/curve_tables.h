@@ -41,7 +41,7 @@ enum e_transition_curve
 /* For nonnegative input the result lies between 0 and 1. */
 real __fastcall curve_evaluate_periodic(short curve, real input);
 
-/* Clamps x to [0, 1]. */
-real __fastcall curve_evaluate_transition(real x, short curve);
+/* Clamps input to [0, 1]. */
+real __fastcall curve_evaluate_transition(real input, short curve);
 
 #endif

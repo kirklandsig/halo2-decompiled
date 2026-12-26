@@ -4,7 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "data_array.h"
+#include "object_datum.h"
 #include "device_control.h"
 #include "devices.h"
 #include "object_base_type.h"
@@ -24,15 +24,18 @@ enum e_control_trigger
 
 enum
 {
+	_tag_code_control = 'ctrl',
 	k_scenario_controls_block_offset = 0xb8,
 	k_scenario_control_palette_offset = 0xc0
 };
 
 #define k_scenario_control_usable_from_both_sides_flag 1
 #define k_control_usable_from_both_sides_flag 1
+// Placement bit 4 becomes bit 1 on the live control.
+#define k_scenario_control_bit4_flag 0x10
+#define k_control_bit1_flag 2
 #define k_control_on_threshold 0.5f
 
-/* a control (the object data); flag 1: it can be used from both sides */
 struct s_control_object_view
 {
 	long definition_index;
@@ -41,12 +44,6 @@ struct s_control_object_view
 	byte unknown140[0x1cc - 0x140];
 	dword flags;
 	short hud_override_index;
-};
-
-struct s_control_header_view
-{
-	byte unknown00[8];
-	s_control_object_view *object;
 };
 
 struct s_scenario_control_view
@@ -75,11 +72,10 @@ struct s_control_group_view
 {
 	short identifier;
 	word flags;
-	real value;
-	real value_08;
+	real current_value;
+	real initial_value;
 };
 
-#define CONTROL_GET(index) (((s_control_header_view *)g_object_headers->data)[(index) & 0xffff].object)
 #define CONTROL_DEFINITION_GET(index) ((s_control_definition_view *)g_tag_instances[(index) & 0xffff].bytes)
 #define CONTROL_GROUP_GET(index) (&((s_control_group_view *)g_device_groups.groups->data)[(index) & 0xffff])
 
@@ -90,12 +86,12 @@ PRIVATE void control_activate(long control_index);
 // @retail 0x11b980
 void __stdcall control_place_from_scenario(long control_index, s_scenario_control_view *placement)
 {
-	s_control_object_view *control = CONTROL_GET(control_index);
+	s_control_object_view *control = (s_control_object_view *)OBJECT_DATUM_AT(control_index);
 
 	if (placement->flags & k_scenario_control_usable_from_both_sides_flag)
 		control->flags |= k_control_usable_from_both_sides_flag;
-	if (placement->flags & 0x10)
-		control->flags |= 2;
+	if (placement->flags & k_scenario_control_bit4_flag)
+		control->flags |= k_control_bit1_flag;
 	control->hud_override_index = placement->hud_override_string_list_index - 1;
 }
 
@@ -103,7 +99,7 @@ void __stdcall control_place_from_scenario(long control_index, s_scenario_contro
 // @retail 0x11b9d0
 void control_touched_by_unit(long control_index, long unit_index)
 {
-	s_control_object_view *control = CONTROL_GET(control_index);
+	s_control_object_view *control = (s_control_object_view *)OBJECT_DATUM_AT(control_index);
 	s_control_definition_view *definition = CONTROL_DEFINITION_GET(control->definition_index);
 
 	if (definition->trigger == _control_trigger_touch)
@@ -114,7 +110,7 @@ void control_touched_by_unit(long control_index, long unit_index)
 // @retail 0x11ba10
 long control_get_prompt_text(long control_index)
 {
-	s_control_object_view *control = CONTROL_GET(control_index);
+	s_control_object_view *control = (s_control_object_view *)OBJECT_DATUM_AT(control_index);
 	s_control_definition_view *definition = CONTROL_DEFINITION_GET(control->definition_index);
 	return definition->prompt_string_id;
 }
@@ -124,7 +120,7 @@ long control_get_prompt_text(long control_index)
 // @retail 0x11ba50
 PRIVATE void control_activate(long control_index)
 {
-	s_control_object_view *control = CONTROL_GET(control_index);
+	s_control_object_view *control = (s_control_object_view *)OBJECT_DATUM_AT(control_index);
 	s_control_definition_view *definition = CONTROL_DEFINITION_GET(control->definition_index);
 
 	if (control->target_group_index != NONE)
@@ -135,7 +131,7 @@ PRIVATE void control_activate(long control_index)
 		switch (definition->type)
 		{
 		case _control_toggle_switch:
-			desired_value = group->value > k_control_on_threshold ? 0.0f : 1.0f;
+			desired_value = group->current_value > k_control_on_threshold ? 0.0f : 1.0f;
 			break;
 		case _control_on_button:
 			desired_value = 1.0f;
@@ -151,22 +147,22 @@ PRIVATE void control_activate(long control_index)
 		}
 
 		if (device_group_request_value(control->target_group_index, desired_value))
-			device_play_effect(control_index, desired_value > k_control_on_threshold ? definition->on_effect_index : definition->off_effect_index);
+			device_play_effect(control_index, desired_value > k_control_on_threshold ?
+				definition->on_effect_index : definition->off_effect_index);
 		else
 			device_play_effect(control_index, definition->deny_effect_index);
 	}
 }
 
-/* The object type of the controls. Of its callbacks only the placement one is set; types lists what a control
-   is built on (object, device, control). */
+// Controls inherit the other callbacks from the base object and device.
 struct s_control_type_definition_view
 {
 	char const *name;
 	dword group_tag;
 	short datum_size;
-	short unknown0a;
-	short unknown0c;
-	short unknown0e;
+	short scenario_datums_offset;
+	short scenario_palette_offset;
+	short scenario_datum_size;
 	void *unknown10[8];
 	void (__stdcall *place)(long, s_scenario_control_view *);
 	void *unknown34[20];
@@ -176,7 +172,8 @@ struct s_control_type_definition_view
 
 s_control_type_definition_view g_object_type_control =
 {
-	"control", 'ctrl', sizeof(s_control_object_view), k_scenario_controls_block_offset, k_scenario_control_palette_offset, sizeof(s_scenario_control_view),
+	"control", _tag_code_control, sizeof(s_control_object_view),
+	k_scenario_controls_block_offset, k_scenario_control_palette_offset, sizeof(s_scenario_control_view),
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	control_place_from_scenario,
 	{ NULL },

@@ -8,10 +8,10 @@
 enum
 {
 	k_crc_initial = -1,
-	k_crc_table_size = 256,
-	k_crc32_polynomial = 0xEDB88320
+	k_crc_table_size = 256
 };
 
+#define k_crc32_polynomial 0xEDB88320
 #define k_bits_per_byte 8
 #define k_crc_shifted_mask 0x00FFFFFF
 #define k_crc_byte_mask 0xFF

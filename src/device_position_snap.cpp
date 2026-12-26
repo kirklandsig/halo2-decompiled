@@ -1,9 +1,10 @@
 // @flags /O2 /arch:SSE /Ob1 /Gr
-/* Puts a device at a position at once: for scripts, for values from the network, and for machines that a
-   melee hit opens. It is in a file of its own to match the original's code. */
+/* Scripts, network updates and melee hits on machines can move a device instantly.
+   It is in a file of its own to match the original's code. */
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "object_datum.h"
 #include "device_position_snap.h"
 #include "simulation_entity_create.h"
 #include "devices.h"
@@ -18,22 +19,16 @@ struct s_device_position_view
 	long position_group_index;
 };
 
-struct s_device_position_header
-{
-	byte unknown00[8];
-	s_device_position_view *device;
-};
-
 // Snaps the position group to a value clamped to [0, 1]. Even without a group, the device wakes and
 // marks a forced update so its next update can run without a change in position.
 // @retail 0x107370
-void device_snap_position(long device_index, real value)
+void device_snap_position(long device_index, real target_position)
 {
 	if (device_index != NONE)
 	{
-		s_device_position_view *device = ((s_device_position_header *)g_object_headers->data)[device_index & 0xffff].device;
+		s_device_position_view *device = (s_device_position_view *)OBJECT_DATUM_AT(device_index);
 		if (device->position_group_index != NONE)
-			device_group_snap_value(device->position_group_index, value);
+			device_group_snap_value(device->position_group_index, target_position);
 		device->flags |= k_device_force_update_flag;
 		object_wake_with_parents(device_index);
 	}

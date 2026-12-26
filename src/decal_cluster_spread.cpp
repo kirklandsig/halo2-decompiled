@@ -10,29 +10,17 @@
 #include "structure_cluster_portals.h"
 #include "decal_records.h"
 #include "collision_result.h"
+#include "cluster_marks_storage.h"
+#include "floor_to_long.h"
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
-/* rounds down to a whole number */
-static __forceinline long float_to_int_down(real value)
-{
-	__asm
-	{
-		movss xmm0, value
-		cvttss2si eax, xmm0
-		cvtsi2ss xmm1, eax
-		cmpneqss xmm1, xmm0
-		cmpltss xmm0, g_math_real_zero
-		andps xmm0, xmm1
-		movmskps ecx, xmm0
-		sub eax, ecx
-	}
-}
+#define k_packed_vector_xy_scale 1023.5f
+#define k_packed_vector_z_scale 511.5f
+#define k_packed_vector_xy_mask 0x7ff
+#define k_packed_vector_xy_bits 11
 
-#include "cluster_marks_storage.h"
-
-// Chains a copy of the decal into each other cluster that the sphere reaches from its place, as long as there are
-// records.
+// The first decal already covers the hit cluster. Link copies for the other clusters until the pool fills.
 // @retail 0x180b60
 void __stdcall decal_spread_to_clusters(s_collision_test_result const *placement, real radius_squared, long decal_index)
 {
@@ -66,13 +54,13 @@ void __stdcall decal_spread_to_clusters(s_collision_test_result const *placement
 		long cluster_index = clusters[i];
 		if (cluster_index != placement->end_location.cluster_index)
 		{
-			long next = decal_copy_to_cluster(cluster_index, decal_index);
-			if (next == NONE)
+			long copy_index = decal_copy_to_cluster(cluster_index, decal_index);
+			if (copy_index == NONE)
 			{
 				break;
 			}
-			last->next_in_group_index = next;
-			last = (s_decal_datum *)g_decals->data + (next & 0xffff);
+			last->next_in_group_index = copy_index;
+			last = (s_decal_datum *)g_decals->data + (copy_index & 0xffff);
 		}
 	}
 }
@@ -82,9 +70,9 @@ void __stdcall decal_spread_to_clusters(s_collision_test_result const *placement
 // @retail 0x180c60
 dword vector3d_pack(vector3f const *vector)
 {
-	long i = float_to_int_down(PIN(vector->i, -1.0f, 1.0f) * 1023.5f) & 0x7ff;
-	long j = float_to_int_down(PIN(vector->j, -1.0f, 1.0f) * 1023.5f) & 0x7ff;
-	long k = float_to_int_down(PIN(vector->k, -1.0f, 1.0f) * 511.5f);
+	long i = floor_to_long_inline(PIN(vector->i, -1.0f, 1.0f) * k_packed_vector_xy_scale) & k_packed_vector_xy_mask;
+	long j = floor_to_long_inline(PIN(vector->j, -1.0f, 1.0f) * k_packed_vector_xy_scale) & k_packed_vector_xy_mask;
+	long k = floor_to_long_inline(PIN(vector->k, -1.0f, 1.0f) * k_packed_vector_z_scale);
 
-	return (((k << 11) | j) << 11) | i;
+	return (((k << k_packed_vector_xy_bits) | j) << k_packed_vector_xy_bits) | i;
 }
