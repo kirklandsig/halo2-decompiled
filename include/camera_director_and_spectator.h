@@ -1,5 +1,4 @@
-/* The director flies or follows a script. The spectator watches a unit after death.
-   This file also declares the gamepad button test and the drawing routines for sprites and beams. */
+/* The director flies or follows a script. The spectator watches a unit after death. */
 
 #ifndef CAMERA_DIRECTOR_AND_SPECTATOR_H
 #define CAMERA_DIRECTOR_AND_SPECTATOR_H
@@ -9,7 +8,6 @@
 
 struct s_camera_director_state;
 struct s_observer_command;
-struct transform4x3f;
 
 /* A local camera keeps this in its mode state. Once the fall timer runs out, the spectator looks at
    the falling unit from the last camera position. */
@@ -33,9 +31,6 @@ struct s_camera_spectator_state
 /* The free camera cuts straight to the new view for this many updates. */
 extern byte g_camera_free_snap_frames_remaining;
 
-extern byte g_effect_sprite_constants_stale;
-extern byte g_particle_sprite_pass_active;
-
 /* Starts the director at the place where it was last or, the first time, at the first start location of
    the scenario. */
 void __fastcall camera_director_initialize(s_camera_director_state *state, long local_user_index);
@@ -55,25 +50,5 @@ void __fastcall camera_spectator_initialize(s_camera_spectator_state *spectator,
    once the time left is more than a second below that duration. Pausing stops automatic changes
    but the timer still runs. A missing target prompts an immediate search. */
 void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *output);
-
-/* Tells whether a button is held down on any of the four gamepads. */
-bool __fastcall input_is_button_down(long button_index);
-
-/* Refreshes the sprite vertex shader constants when marked stale. */
-void __fastcall effect_sprite_upload_shader_constants(void);
-
-/* Sets the vertex inputs that the attributes of sprites and beams go to. */
-void __fastcall effect_sprite_set_attribute_slots(void);
-
-/* Sets up a sprite pass for a particle, particle model or shader tag. The matrix places the sprites.
-   Returns false when the pass has no vertex shader for the variant. */
-bool __fastcall particle_sprite_bind_shader_pass(
-	long tag, transform4x3f const *matrix, long variant, long stage, long pass);
-
-/* Draws four corners with shared attributes and a blend between two texture frames. Each bounds array
-   holds four reals. Skips the quad if drawing is disabled or the push buffer has no room. */
-void __fastcall effect_sprite_draw_quad(
-	point3f const *position, vector3f const *direction, real size, real angle, dword color, real frame_blend,
-	real *primary_texture_bounds, real *secondary_texture_bounds, real *quad_bounds);
 
 #endif

@@ -100,6 +100,7 @@
 #include "real_math_types.h"
 #include "visibility_query.h"
 #include "contrail_rendering.h"
+#include "light_projection_constants.h"
 #include "vector_basis_and_quaternion.h"
 #include "collision_queries.h"
 #include "view_projection_and_weather.h"

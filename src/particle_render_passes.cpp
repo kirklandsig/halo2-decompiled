@@ -16,7 +16,7 @@
 #include "render_geometry.h"
 #include "effects.h"
 #include "vertex_inputs.h"
-#include "camera_director_and_spectator.h"
+#include "effect_sprite_drawing.h"
 #include "character_physics_walking.h"
 #include "fullscreen_passes.h"
 #include "shader_pass_parameters.h"

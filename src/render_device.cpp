@@ -73,7 +73,7 @@
 #include "fullscreen_passes.h"
 #include "cutscene_begin_end.h"
 #include "object_render_cache.h"
-#include "camera_director_and_spectator.h"
+#include "effect_sprite_drawing.h"
 #include "render_pass_states.h"
 #include "contrail_points.h"
 #include "liquid_draw.h"

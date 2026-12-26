@@ -31,7 +31,7 @@
 #include "vertex_inputs.h"
 #include "tag_function_data.h"
 #include "biped_airborne.h"
-#include "camera_director_and_spectator.h"
+#include "effect_sprite_drawing.h"
 #include "matrix_products.h"
 
 /* The beams of the current view. render_world_view empties the queue. */

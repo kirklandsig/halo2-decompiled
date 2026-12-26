@@ -24,7 +24,7 @@
 #include "matrix_products.h"
 #include "quaternion_and_segment_math.h"
 #include "object_queries.h"
-#include "cluster_decals.h"
+#include "render_model_vertex_positions.h"
 
 enum { k_triangle_vertex_count = 3 };
 

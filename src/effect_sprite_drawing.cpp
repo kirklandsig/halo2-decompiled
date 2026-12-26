@@ -1,0 +1,291 @@
+// @flags /O2 /arch:SSE /Gr
+/* Draws the sprites of particles and beams: the constants of their vertex shader, the inputs of their vertices, the
+   shader passes, and the quad of a single sprite. */
+
+#include "tag_groups.h"
+#include "shader_cache.h"
+#include "geometry_materials.h"
+#include "shader_pass_records.h"
+#include "render_state_cache.h"
+#include "base_definitions.h"
+#include "frame_storage.h"
+#include <xtl.h>
+#include <math.h>
+#include "globals.h"
+#include "slot_handler.h"
+#include "push_buffer_reserve.h"
+#include "effect_sprite_drawing.h"
+#include "render_device.h"
+#include "effects.h"
+
+/* set by a new frame: the constants of the sprites' vertex shader must be sent again */
+byte g_effect_sprite_constants_stale;
+/* the vertex inputs of the attributes of a sprite (effect_sprite_set_attribute_slots) */
+long g_effect_sprite_direction_slot = NONE,
+	g_effect_sprite_blend_slot = NONE,
+	g_effect_sprite_primary_uv_slot = NONE,
+	g_effect_sprite_position_slot = NONE,
+	g_effect_sprite_size_angle_slot = NONE,
+	g_effect_sprite_quad_bounds_slot = NONE,
+	g_effect_sprite_secondary_uv_slot = NONE,
+	g_effect_sprite_color_slot = NONE;
+byte g_effect_sprite_draw_enabled = 1;
+
+#define k_two_pi_radians 6.2831855f
+
+/* The vertex shader of the sprites takes its constants from this register on: how to find an angle in the table,
+   then the table of angles, the rotation of the view in three rows, and two rows of numbers for the program. */
+enum
+{
+	k_sprite_constants_register = 52,
+	k_sprite_angle_row = 1,
+	k_sprite_angle_count = 16,
+	k_sprite_constant_row_count = 22
+};
+
+#define k_one_over_two_pi 0.15915494f
+#define k_one_over_greatest_short 3.051851e-05f
+
+// Refreshes the sprite vertex shader constants when marked stale. They hold the sine and cosine of an angle
+// every 24 degrees from 0 to 360, each with the difference to the next, from which the shader works out the
+// rotation of a sprite, and the rotation of the view.
+// @retail 0x23e460
+void effect_sprite_upload_shader_constants(void)
+{
+	if (g_effect_sprite_constants_stale)
+	{
+		real constants[k_sprite_constant_row_count][4] =
+		{
+			/* the register of the first angle, and the steps between the angles */
+			{ 53.f, 15.f, 0.f, k_one_over_two_pi },
+			{ (real)sin(0.f), (real)cos(0.f), 0.f, 0.f },
+			{ (real)sin(0.41887903f), (real)cos(0.41887903f), 0.f, 0.f },
+			{ (real)sin(0.83775806f), (real)cos(0.83775806f), 0.f, 0.f },
+			{ (real)sin(1.2566371f), (real)cos(1.2566371f), 0.f, 0.f },
+			{ (real)sin(1.6755161f), (real)cos(1.6755161f), 0.f, 0.f },
+			{ (real)sin(2.0943952f), (real)cos(2.0943952f), 0.f, 0.f },
+			{ (real)sin(2.5132742f), (real)cos(2.5132742f), 0.f, 0.f },
+			{ (real)sin(2.9321532f), (real)cos(2.9321532f), 0.f, 0.f },
+			{ (real)sin(3.3510323f), (real)cos(3.3510323f), 0.f, 0.f },
+			{ (real)sin(3.7699113f), (real)cos(3.7699113f), 0.f, 0.f },
+			{ (real)sin(4.1887903f), (real)cos(4.1887903f), 0.f, 0.f },
+			{ (real)sin(4.6076694f), (real)cos(4.6076694f), 0.f, 0.f },
+			{ (real)sin(5.0265484f), (real)cos(5.0265484f), 0.f, 0.f },
+			{ (real)sin(5.4454274f), (real)cos(5.4454274f), 0.f, 0.f },
+			{ (real)sin(5.8643064f), (real)cos(5.8643064f), 0.f, 0.f },
+			{ (real)sin(k_two_pi_radians), (real)cos(k_two_pi_radians), 0.f, 0.f },
+			{ g_frame_storage.rotation[0], g_frame_storage.rotation[3], g_frame_storage.rotation[6], 0.f },
+			{ g_frame_storage.rotation[1], g_frame_storage.rotation[4], g_frame_storage.rotation[7], 0.f },
+			{ g_frame_storage.rotation[2], g_frame_storage.rotation[5], g_frame_storage.rotation[8], 0.f },
+			{ 1.f, 0.f, 0.99f, 42.f },
+			{ 2.f, k_one_over_greatest_short, 1.f, 42.f }
+		};
+
+		for (long i = k_sprite_angle_row; i < k_sprite_angle_row + k_sprite_angle_count; i++)
+		{
+			long next = (i == k_sprite_angle_count) ? k_sprite_angle_row : i + 1;
+			constants[i][2] = constants[next][0] - constants[i][0];
+			constants[i][3] = constants[next][1] - constants[i][1];
+		}
+
+		D3DDevice_SetVertexShaderConstant(k_sprite_constants_register, constants, k_sprite_constant_row_count);
+		g_effect_sprite_constants_stale = false;
+	}
+}
+
+/* The original calls this function and does not put it in line. */
+__declspec(noinline) void effect_sprite_set_attribute_slots(void);
+
+// Sets the vertex inputs that the attributes of sprites and beams go to.
+// @retail 0x23ecd0
+void effect_sprite_set_attribute_slots(void)
+{
+	g_effect_sprite_direction_slot = 1;
+	g_effect_sprite_blend_slot = 2;
+	g_effect_sprite_primary_uv_slot = 3;
+	g_effect_sprite_position_slot = 4;
+	g_effect_sprite_size_angle_slot = 5;
+	g_effect_sprite_quad_bounds_slot = 6;
+	g_effect_sprite_secondary_uv_slot = 7;
+	g_effect_sprite_color_slot = 8;
+}
+
+/* set when binding a sprite pass, even if the vertex shader is missing */
+byte g_particle_sprite_pass_active;
+byte g_effect_sprite_immediate_format_enabled = 1;
+
+/* The first entry of a range in the tables of a shader, in the low nine bits of its word */
+#define SHADER_RANGE_FIRST(range) ((range) & 0x1ff)
+
+enum
+{
+	/* rows of g_vertex_stream_descriptor_table: how the inputs of a sprite's vertices come */
+	k_sprite_vertex_layout = 42,
+	k_sprite_immediate_vertex_layout = 43,
+
+	/* where a vertex shader has the matrix that places what it draws, one row for each axis of the world */
+	k_placement_matrix_register = 78,
+	k_placement_matrix_row_count = 3
+};
+
+/* The scale on the screen at which a material has all of its detail */
+#define k_shader_scale_for_full_detail 10000.0f
+
+/* Sets up one shader pass of a particle tag for drawing its sprites, with the matrix that places them.
+   Returns false when the variant lacks a vertex shader, leaving the sprite pass marked active. */
+// @retail 0x23ea80
+bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, long variant, long stage, long pass)
+{
+	bool result = false;
+	dword kind = ((dword *)g_tag_instances)[(short)tag * 4];
+	long const *reference;
+	if (kind == _tag_code_particle_model || kind == _tag_code_particle)
+		reference = particle_get_tag_interface(tag)->shader_reference();
+	else
+		reference = &((s_material_shader *)g_tag_instances[tag & 0xffff].bytes)->data->template_index;
+	s_shader_pass_tables *tables = ((s_material_shader_template *)g_tag_instances[*reference & 0xffff].bytes)->tables;
+	long first_stage = SHADER_RANGE_FIRST(tables->groups->stage_range);
+	long first_pass = SHADER_RANGE_FIRST(tables->stage_ranges[first_stage + stage]);
+	long shader_tag = ((s_shader_pass_entry const *)((byte *)tables->passes +
+		(first_pass + pass) * (long)sizeof(s_shader_pass_entry)))->pass_tag;
+	/* the first variant of the pass */
+	s_shader_pass_program_view *shader =
+		((s_shader_pass_tag *)g_tag_instances[shader_tag & 0xffff].bytes)->definition->variants;
+	g_particle_sprite_pass_active = true;
+	g_render_state_cache[_render_state_stipple_enabled] = 0;
+	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
+
+	/* the matrix */
+	real constants[k_placement_matrix_row_count * 4];
+	constants[0] = matrix->forward.i;
+	constants[1] = matrix->left.i;
+	constants[2] = matrix->up.i;
+	constants[3] = matrix->position.x;
+	constants[4] = matrix->forward.j;
+	constants[5] = matrix->left.j;
+	constants[6] = matrix->up.j;
+	constants[7] = matrix->position.y;
+	constants[8] = matrix->forward.k;
+	constants[9] = matrix->left.k;
+	constants[10] = matrix->up.k;
+	constants[11] = matrix->position.z;
+	D3DDevice_SetVertexShaderConstant(k_placement_matrix_register, constants, k_placement_matrix_row_count);
+	shader_pass_set(tag, 0, stage, pass, 0, k_shader_scale_for_full_detail);
+	texture_stages_apply();
+
+	/* the vertex shader, if it has a program for the variant */
+	long entry = variant + _vertex_shader_variant_quad;
+	long vertex_shader_tag = shader->program;
+	result = vertex_shader_tag != NONE &&
+		(dword)entry < ((s_shader_tag *)g_tag_instances[vertex_shader_tag & 0xffff].bytes)->entry_count &&
+		(dword)(((s_shader_tag *)g_tag_instances[vertex_shader_tag & 0xffff].bytes)->entries[entry].byte_count >> 4) > 0;
+	if (result)
+	{
+		vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, vertex_shader_tag, entry);
+		if (g_effect_sprite_draw_enabled && g_effect_sprite_immediate_format_enabled)
+			vertex_format_select_immediate(k_sprite_immediate_vertex_layout);
+		else
+		{
+			s_shader_cache *cache = (s_shader_cache *)g_shader_cache.binding_cache;
+			vertex_streams_reset(g_shader_cache.binding_cache);
+			cache->wanted[0] = g_vertex_stream_descriptor_table[k_sprite_vertex_layout];
+			if (cache->current[0] != g_vertex_stream_descriptor_table[k_sprite_vertex_layout])
+				cache->descriptors_changed = true;
+			vertex_shader_apply(g_shader_cache.binding_cache);
+		}
+		vertex_shader_apply(g_shader_cache.binding_cache);
+		effect_sprite_upload_shader_constants();
+		effect_sprite_set_attribute_slots();
+	}
+	return result;
+}
+
+/* The device's commands that set a vertex input, for input 0. Those of the others follow. */
+enum
+{
+	k_push_two_reals = 0x1880,
+	k_push_four_bytes = 0x1940,
+	k_push_four_reals = 0x1a00
+};
+
+/* These functions write to the push buffer of the graphics device: values for a vertex input (the reals x, y, z
+   and w), and the start and the end of a list of vertices. */
+static inline void push_vertex_data4f(dword *&push, long slot, real x, real y, real z, real w)
+{
+	push[0] = D3DPUSH_ENCODE(k_push_four_reals + slot * 16, 4);
+	((real *)push)[1] = x;
+	((real *)push)[2] = y;
+	((real *)push)[3] = z;
+	((real *)push)[4] = w;
+	push += 5;
+}
+
+static inline void push_vertex_data2f(dword *&push, long slot, real x, real y)
+{
+	push[0] = D3DPUSH_ENCODE(k_push_two_reals + slot * 8, 2);
+	((real *)push)[1] = x;
+	((real *)push)[2] = y;
+	push += 3;
+}
+
+static inline void push_vertex_data4ub(dword *&push, long slot, dword value)
+{
+	push[0] = D3DPUSH_ENCODE(k_push_four_bytes + slot * 4, 1);
+	push[1] = value;
+	push += 2;
+}
+
+static inline void push_begin(dword *&push, dword primitive, dword count)
+{
+	push[0] = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
+	push[1] = primitive;
+	push[2] = D3DPUSH_ENCODE(D3DPUSH_INLINE_ARRAY, count) | D3DPUSH_NOINCREMENT_FLAG;
+	push += 3;
+}
+
+static inline void push_end(dword *&push)
+{
+	push[0] = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
+	push[1] = 0;
+	push += 2;
+}
+
+/* what effect_sprite_draw_quad writes: five inputs of four numbers, two of two, a color and the list of corners */
+enum { k_sprite_quad_dword_count = 5 * 5 + 2 * 3 + 2 + 13 };
+
+// Draws one sprite. Its four corners share all attributes, among them two sets of texture coordinates, one for
+// each of two frames, and frame_blend between them.
+// @retail 0x23ed30
+void effect_sprite_draw_quad(point3f const *position, vector3f const *direction, real size, real angle, dword color,
+	real frame_blend, real *primary_texture_bounds, real *secondary_texture_bounds, real *quad_bounds)
+{
+	dword *push;
+
+	if (g_effect_sprite_draw_enabled && push_buffer_reserve(&push, k_sprite_quad_dword_count))
+	{
+		push_vertex_data4f(push, g_effect_sprite_direction_slot, direction->i, direction->j, direction->k, 1.f);
+		push_vertex_data2f(push, g_effect_sprite_blend_slot, frame_blend, 0.f);
+		push_vertex_data4f(push, g_effect_sprite_position_slot, position->x, position->y, position->z, 1.f);
+		push_vertex_data2f(push, g_effect_sprite_size_angle_slot, size, angle);
+		push_vertex_data4ub(push, g_effect_sprite_color_slot, color);
+		push_vertex_data4f(push, g_effect_sprite_primary_uv_slot, primary_texture_bounds[0],
+			primary_texture_bounds[1], primary_texture_bounds[2], primary_texture_bounds[3]);
+		push_vertex_data4f(push, g_effect_sprite_quad_bounds_slot, quad_bounds[0],
+			quad_bounds[1], quad_bounds[2], quad_bounds[3]);
+		push_vertex_data4f(push, g_effect_sprite_secondary_uv_slot, secondary_texture_bounds[0],
+			secondary_texture_bounds[1], secondary_texture_bounds[2], secondary_texture_bounds[3]);
+
+		/* the corners, each as a pair of shorts from 0 to 1 and an unused word */
+		push_begin(push, D3DPT_QUADLIST, 8);
+		*push++ = 0;
+		*push++ = 0;
+		*push++ = 1;
+		*push++ = 0;
+		*push++ = 0x10001;
+		*push++ = 0;
+		*push++ = 0x10000;
+		*push++ = 0;
+		push_end(push);
+		D3DDevice_EndPush(push);
+	}
+}

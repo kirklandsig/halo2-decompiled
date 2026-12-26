@@ -38067,3 +38067,15 @@ file	src/game_time_and_random.cpp	src/random_numbers.cpp
 file	include/game_time_and_random.h	include/random_numbers.h
 file	src/game_time_and_random.cpp	src/game_time.cpp
 file	include/game_time_and_random.h	include/game_time.h
+file	src/collision_shape_tests.cpp	src/particle_emitter_placement.cpp
+file	include/collision_shape_tests.h	include/particle_emitter_placement.h
+file	src/cluster_decals.cpp	src/render_model_vertex_positions.cpp
+file	include/cluster_decals.h	include/render_model_vertex_positions.h
+file	src/camera_director_and_spectator.cpp	src/bink_frame_texture.cpp
+file	src/camera_director_and_spectator.cpp	src/effect_sprite_drawing.cpp
+file	include/camera_director_and_spectator.h	include/effect_sprite_drawing.h
+file	src/contrail_rendering.cpp	src/light_projection_constants.cpp
+file	include/contrail_rendering.h	include/light_projection_constants.h
+file	src/frustum_projection.cpp	src/scoreboard_cells.cpp
+file	src/frustum_projection.cpp	src/visible_item_list.cpp
+file	include/text_drawing_buffer.h	include/scoreboard_cells.h

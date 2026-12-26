@@ -65,8 +65,8 @@ static inline void _ReadWriteBarrier(void) { __asm__ __volatile__("" : : : "memo
 /* If the game reaches a switch default marked __assume(0), report
    the location and normally continue instead of letting optimization discard
    the path. Leave nonconstant arguments unevaluated in ordinary builds.
-   In contrail_rendering.cpp and light_shadow_constants.cpp the port
-   selects the console's case before the switch. */
+   In light_projection_constants.cpp and light_shadow_constants.cpp the
+   port selects the console's case before the switch. */
 #ifdef __cplusplus
 #define PORT_ASSUME_TEXT(x) #x
 #define PORT_ASSUME_PREFIX(x) PORT_ASSUME_TEXT(x)

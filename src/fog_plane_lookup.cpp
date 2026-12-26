@@ -7,7 +7,6 @@
 #include "globals.h"
 #include "fog_plane_lookup.h"
 #include "structure_location.h"
-#include "color_conversion.h"
 #include "fog_state.h"
 #include "fog_records.h"
 #include "structure_geometry.h"
@@ -114,3 +113,20 @@ done:
 	return fills_cluster;
 }
 #pragma inline_depth(255)
+
+CHECK_OFFSET(s_loaded_scenario, planar_fog_count, 0x348);
+CHECK_OFFSET(s_loaded_scenario, planar_fogs, 0x34c);
+
+// Returns the scenario's s_planar_fog_entry or NULL if the index has no entry.
+// @retail 0x1318a0
+byte *scenario_get_planar_fog_entry(long index)
+{
+	s_loaded_scenario *scenario = g_scenario;
+	byte *result = 0;
+
+	if (scenario && index >= 0 && index < scenario->planar_fog_count)
+	{
+		result = (byte *)&scenario->planar_fogs[index];
+	}
+	return result;
+}

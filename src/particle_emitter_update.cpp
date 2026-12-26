@@ -3,7 +3,7 @@
 
 #include "bitstream_vectors.h"
 #include "effects.h"
-#include "collision_shape_tests.h"
+#include "particle_emitter_placement.h"
 #include "particle_properties.h"
 #include "particle_simulation_and_rendering.h"
 #include "view_projection_and_weather.h"

@@ -119,6 +119,20 @@ extern s_input_globals g_input_globals;
    while input is suppressed, or NULL if disconnected. */
 s_input_controller_sample const *input_current_buttons_and_sticks(short gamepad_index);
 
+/* The same, put in line where the original has it so. */
+__forceinline s_input_state *input_current_buttons_and_sticks_inlined(short slot)
+{
+	s_input_state *result = NULL;
+	if (g_input_globals.gamepads[slot])
+	{
+		if (g_input_globals.suppressed)
+			result = &g_input_globals.suppressed_gamepad_state;
+		else
+			result = &g_input_globals.gamepad_states[slot];
+	}
+	return result;
+}
+
 /* Sets up gamepads and headsets, marks the utility drive mounted and takes the first sample.
    Returns the initialized flag. */
 bool __fastcall input_open_devices(void);
@@ -144,5 +158,8 @@ bool __fastcall memory_unit_get_drive_letter(long memory_unit, char *drive_lette
 /* Stores the left and right motor speeds for the next input update. Stores zero for both if the
    signed-in player has disabled vibration. */
 void __fastcall input_set_gamepad_rumble(short gamepad_index, word left, word right);
+
+/* Tells whether a button is held down on any of the four gamepads. */
+bool __fastcall input_is_button_down(long button_index);
 
 #endif

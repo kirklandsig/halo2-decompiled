@@ -226,6 +226,7 @@ decal_render_state.cpp
 visible_geometry_parts.cpp
 visible_geometry_frustums.cpp
 render_pass_states.cpp
+light_projection_constants.cpp
 contrail_rendering.cpp
 sprite_strip.cpp
 actor_aim_and_gaze.cpp
@@ -567,6 +568,8 @@ game_engine_authority_transfer.cpp
 player_hud_markers.cpp
 game_engine_match_size.cpp
 unicode_string_format.cpp
+scoreboard_cells.cpp
+visible_item_list.cpp
 frustum_projection.cpp
 campaign_map_path.cpp
 masked_list.cpp
@@ -982,10 +985,13 @@ screen_text_entry.cpp
 online_player_actions.cpp
 polygon2d_geometry.cpp
 cluster_decals.cpp
+render_model_vertex_positions.cpp
 player_spawn_influences.cpp
 unit_cameras.cpp
 camera_free_and_orbit.cpp
+bink_frame_texture.cpp
 camera_director_and_spectator.cpp
+effect_sprite_drawing.cpp
 game_event_sounds.cpp
 game_engine_standings.cpp
 ctf_carrier_scoring.cpp
@@ -997,6 +1003,7 @@ collision_cluster_trace.cpp
 collision_shape_construction.cpp
 collision_bsp_shapes.cpp
 collision_shape_tests.cpp
+particle_emitter_placement.cpp
 particle_properties.cpp
 particle_effects.cpp
 particle_simulation.cpp

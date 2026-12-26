@@ -98,7 +98,7 @@
 #include "hud_status.h"
 #include "interface_bitmap_quad.h"
 #include "player_hud_markers.h"
-#include "frustum_projection.h"
+#include "scoreboard_cells.h"
 #include "visibility_object_lists.h"
 #include "object_memory_and_update.h"
 #include "dynamic_lights.h"

@@ -1,11 +1,12 @@
 /* Scoreboard cells hold a background, a text rectangle and space for a value, label, connection icon or title. */
 
-#ifndef TEXT_DRAWING_BUFFER_H
-#define TEXT_DRAWING_BUFFER_H
+#ifndef SCOREBOARD_CELLS_H
+#define SCOREBOARD_CELLS_H
 
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "camera_storage.h"
+
 
 enum
 {
@@ -48,5 +49,16 @@ struct s_text_buffer
 
 /* Return buffer with up to 79 characters and a terminator. */
 s_text_buffer *text_buffer_format(s_text_buffer *buffer, const word *format, ...);
+
+extern color4f *g_color_argb_red;
+extern color4f *g_color_argb_green;
+
+/* The first character is an icon code, 0 for a player and 1 for a death. Other codes draw nothing.
+   Uses the colors of icon_player_index and the widget's opacity. */
+void __fastcall score_row_draw_icon(s_text_widget_a const *widget);
+
+/* Clamps the first character to 1 through 6 bars. One bar is red, two or three are yellow,
+   and four or more are green. */
+void __fastcall connection_widget_draw(s_text_widget_c const *widget);
 
 #endif

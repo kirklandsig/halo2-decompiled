@@ -29,7 +29,7 @@
 #include "ui_definition.h"
 #include "unicode_strings.h"
 #include "timed_effects.h"
-#include "frustum_projection.h"
+#include "scoreboard_cells.h"
 #include "screen_ids.h"
 
 enum

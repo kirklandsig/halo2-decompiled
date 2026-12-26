@@ -7,7 +7,7 @@
 #include "color_conversion.h"
 #include "color_packing.h"
 #include "shader_pass_parameters.h"
-#include "camera_director_and_spectator.h"
+#include "effect_sprite_drawing.h"
 #include "bitmap_sequences.h"
 #include "particle_property_inputs.h"
 #include "particle_records.h"
