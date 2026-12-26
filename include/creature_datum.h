@@ -8,6 +8,9 @@
 
 enum { k_creature_physics_size = 0x204 - 0x17c };
 
+/* The latest contact result changes this bit immediately, before is_airborne catches up. */
+enum { k_creature_contact_airborne_flag = 0x80 };
+
 /* The controller enables requests. The creature update tracks animation and contact with the ground. */
 struct s_creature_flags
 {

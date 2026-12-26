@@ -30,9 +30,7 @@ enum
 	k_slot_type_count = 0x83,
 	k_slot_type_word_shift = 5,
 	k_slot_type_bit_mask = 31,
-	k_slot_participant_count = 10,
-	k_allegiance_team_count = 16,
-	k_slot_peace_words = k_allegiance_team_count * k_allegiance_team_count / 32
+	k_maximum_joint_participants = 10
 };
 
 #define k_slot_random_scale (1.f / 65535.f)
@@ -222,11 +220,11 @@ struct s_slot_target_entry
 	long header_or_previous_score;
 	long actor_index;
 	short status;
-	byte priority_bytes[sizeof(short)];
+	short priority;
 };
 
-/* A joint as the formation and other behaviors see it. The leader comes first.
-   Formations use the fields after entry_count to steer the group. */
+/* Formations read joint_state through the overlapping entries above. Their steering data
+   starts at 0x80 where s_actor_joint_state reads the shared target. */
 struct s_slot_target_list
 {
 	union
@@ -236,10 +234,10 @@ struct s_slot_target_list
 			short salt;
 			short state;
 		};
-		s_slot_target_entry entries[k_slot_participant_count];
+		s_slot_target_entry entries[k_maximum_joint_participants];
 	};
-	byte last_score_bytes[sizeof(real)];
-	short entry_count; /* includes accepted guests until they leave */
+	real last_score;
+	short participant_count; /* includes accepted guests until they leave */
 	byte unknown7e[2];
 	bool is_ready_to_advance;
 	byte unknown81;
@@ -351,6 +349,9 @@ struct s_prop_node_view
 	long next_index; /* next reference, or NONE */
 	byte remaining_link_bytes[0x3c - 0x30];
 };
+CHECK_SIZE(s_prop_node_view, 0x3c);
+CHECK_OFFSET(s_prop_node_view, tracking_index, 0x14);
+CHECK_OFFSET(s_prop_node_view, visual_detection_level, 0x27);
 
 /* The actor keeps detection, threat and search information in g_prop_trackings.
    s_prop_tracking_view in props.h shows the individual priorities and categories. */
@@ -469,15 +470,6 @@ struct s_slot_object_view
 	dword reserved_seats;
 };
 
-struct s_game_allegiance_globals;
-
-/* g_game_allegiance_globals keeps a bit for each pair of teams at peace. */
-struct s_allegiance_view
-{
-	byte unknown00[0xc4];
-	dword peace_bits[k_slot_peace_words];
-};
-
 /* Participants share a target in the joint. A sighting can identify a prop or a point. */
 struct s_actor_joint_target
 {
@@ -492,7 +484,8 @@ struct s_actor_joint_target
 	byte unknown16[2];
 };
 
-/* Behaviors read the leader and target from this view of g_joint_states. */
+/* The leader is the first actor in joint_state::participants. This view reads a shared
+   target where s_slot_target_list holds formation steering data. */
 struct s_actor_joint_state
 {
 	byte unknown00[4];
@@ -533,7 +526,6 @@ CHECK_SIZE(s_actor_point_request, 0x50);
 CHECK_OFFSET(s_actor_point_request, clump, 0x10);
 
 extern s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count];
-extern s_game_allegiance_globals *g_game_allegiance_globals;
 
 /* Allow this type if the decision has not disabled it, its mask covers the actor's state and
    the actor's style permits it. */
@@ -604,9 +596,9 @@ short __stdcall actor_behavior_priority_high(long actor_index);
 s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum);
 
 /* Pass the prop reference index. The lookup follows its view_index and returns NULL if untracked. */
-inline s_prop_view_fields *prop_view_fields_get(long view_index)
+inline s_prop_view_fields *prop_view_fields_get(long prop_ref_index)
 {
-	return (s_prop_view_fields *)prop_view_get_by_index(view_index);
+	return (s_prop_view_fields *)prop_view_get_by_index(prop_ref_index);
 }
 
 inline s_prop_state_view *prop_node_state(s_prop_node_view *node)
@@ -667,10 +659,10 @@ static inline bool team_is_enemy(short team_a, short team_b)
 
 	if (mode == _game_state_campaign)
 	{
-		if (team_a >= 0 && team_a < k_allegiance_team_count && team_b >= 0 && team_b < k_allegiance_team_count)
+		if (team_a >= 0 && team_a < k_maximum_game_teams && team_b >= 0 && team_b < k_maximum_game_teams)
 		{
-			long bit = team_a * k_allegiance_team_count + team_b;
-			result = !bit_vector_has_bit(((s_allegiance_view *)g_game_allegiance_globals)->peace_bits, bit);
+			long bit = team_a * k_maximum_game_teams + team_b;
+			result = !bit_vector_has_bit(g_game_allegiance_globals->peace_bits, bit);
 		}
 	}
 	else if (mode == _game_state_multiplayer)

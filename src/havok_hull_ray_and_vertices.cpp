@@ -2,6 +2,7 @@
 // Ray casts use the planes of a convex hull. Vertex queries unpack the same hull's points
 // from blocks of four into individual vectors.
 #include "convex_hull_shape.h"
+#include "havok_shape_collection.h"
 
 #define k_havok_hull_vertex_block_size 4
 
@@ -16,13 +17,6 @@ struct s_havok_hull_ray
 {
 	__m128 from;
 	__m128 to;
-};
-
-struct s_havok_hull_ray_hit
-{
-	__m128 normal;
-	long key;
-	float fraction;
 };
 
 struct s_havok_hull_vertex_group
@@ -44,7 +38,7 @@ public:
 	__m128 *planes;
 	long planes_used;
 
-	c_havok_hull_ray_result havok_hull_cast_ray(s_havok_hull_ray const *ray, s_havok_hull_ray_hit *hit) const;
+	c_havok_hull_ray_result havok_hull_cast_ray(s_havok_hull_ray const *ray, s_havok_collection_ray_hit *hit) const;
 	__m128 *havok_hull_get_vertices(__m128 *out) const;
 };
 
@@ -62,7 +56,7 @@ inline float havok_hull_plane_distance(__m128 const &plane, __m128 const &offset
 // The incoming hit fraction limits the segment. The last inward crossing gives the entry normal
 // and fraction if it comes no later than the first exit. A ray starting strictly inside misses.
 // @retail 0x2fd5c0
-c_havok_hull_ray_result c_havok_hull_geometry_view::havok_hull_cast_ray(s_havok_hull_ray const *ray, s_havok_hull_ray_hit *hit) const
+c_havok_hull_ray_result c_havok_hull_geometry_view::havok_hull_cast_ray(s_havok_hull_ray const *ray, s_havok_collection_ray_hit *hit) const
 {
 	float enter = -1.0f;
 	float leave = hit->fraction;
@@ -171,7 +165,7 @@ __m128 *c_havok_hull_geometry_view::havok_hull_get_vertices(__m128 *out) const
 	return out;
 }
 
-c_havok_hull_ray_result c_shape_array_members::cast_ray(s_havok_hull_ray const *ray, s_havok_hull_ray_hit *hit) const
+c_havok_hull_ray_result c_shape_array_members::cast_ray(s_havok_hull_ray const *ray, s_havok_collection_ray_hit *hit) const
 {
 	return ((c_havok_hull_geometry_view const *)this)->havok_hull_cast_ray(ray, hit);
 }

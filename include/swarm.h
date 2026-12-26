@@ -241,7 +241,7 @@ extern s_swarm_spawn_slot *g_swarm_spawn_slots;
 __forceinline s_object_ai_data *object_ai_data_checked(s_handler_object_view *object)
 {
 	s_object_ai_data *result;
-	if (!object->unit_flags)
+	if (!object->controller_type)
 		result = (s_object_ai_data *)((byte *)object + object->ai_offset);
 	else
 		result = NULL;

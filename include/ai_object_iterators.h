@@ -43,10 +43,16 @@ struct s_handler_object_view
 	byte unknown01a[0xaa - 0x1a];
 	byte type;
 	byte unknownab[0x134 - 0xab];
-	dword unit_flags; /* On a creature this is the controller type. 0 selects a swarm, 1 a flock. */
-	byte unknown138[0x13a - 0x138];
-	short ai_offset; /* byte offset from the creature to s_object_ai_data when unit_flags is zero */
+	union
+	{
+		dword unit_flags;
+		dword controller_type; /* Same bits as s_creature_datum::controller_type. Zero selects a swarm. */
+	};
+	short ai_size;
+	short ai_offset; /* byte offset from the creature to s_object_ai_data for the swarm controller */
 };
+CHECK_OFFSET(s_handler_object_view, controller_type, 0x134);
+CHECK_OFFSET(s_handler_object_view, ai_size, 0x138);
 
 /* The actor's swarm_index selects a swarm in g_swarms, or is NONE when the actor has no swarm. */
 struct s_handler_actor_view

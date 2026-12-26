@@ -2146,7 +2146,7 @@ void joint_command_script_select_role(long role_name)
 
 // Checks whether any selected actor is running the named command script.
 // @retail 0x2766f0
-bool ai_is_command_script_running(long ai_index, long script_name_index)
+bool ai_is_command_script_running(long ai_index, long script_definition_index)
 {
 	bool result = false;
 	s_ai_actor_iterator iterator;
@@ -2154,7 +2154,8 @@ bool ai_is_command_script_running(long ai_index, long script_name_index)
 	s_actor_datum *actor = ai_actor_iterator_next(&iterator);
 	while (actor)
 	{
-		if (actor->active_command_script_index != NONE && command_script_get(actor->active_command_script_index)->script_index == script_name_index)
+		if (actor->active_command_script_index != NONE &&
+			command_script_get(actor->active_command_script_index)->script_index == script_definition_index)
 		{
 			result = true;
 			break;
@@ -2166,7 +2167,7 @@ bool ai_is_command_script_running(long ai_index, long script_name_index)
 
 // An active script also counts as queued.
 // @retail 0x276770
-bool ai_has_command_script_queued(long ai_index, long script_name_index)
+bool ai_has_command_script_queued(long ai_index, long script_definition_index)
 {
 	bool result = false;
 	s_ai_actor_iterator iterator;
@@ -2178,7 +2179,7 @@ bool ai_has_command_script_queued(long ai_index, long script_name_index)
 		while (script_index != NONE)
 		{
 			s_command_script *script = command_script_get(script_index);
-			if (script->script_index == script_name_index)
+			if (script->script_index == script_definition_index)
 			{
 				result = true;
 				break;

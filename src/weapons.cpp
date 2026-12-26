@@ -4525,7 +4525,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 						target.marker_index = weapon->target_marker_index;
 					}
 					else
-						player_adjust_shot_direction(player_index, (s_weapon_target_reference *)aim, primary, &origin, &direction);
+						player_adjust_shot_direction(player_index, (s_unit_state_tail const *)aim, primary, &origin, &direction);
 				}
 
 				// Actors can supply a launch speed and spread as well as a direction.

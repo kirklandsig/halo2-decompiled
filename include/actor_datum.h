@@ -274,7 +274,7 @@ struct s_actor_view
 	s_slot slots[k_actor_behavior_depth];
 	short current; /* Deepest occupied level, or NONE. */
 	byte unknown192[0x194 - 0x192];
-	s_joint_invitation joint_invitations[k_slot_invitation_count];
+	s_joint_invitation joint_invitations[k_maximum_joint_invitations];
 	s_slot_entry behavior_requests[NUMBEROF(((s_slot_owner_entry *)0)->entries)];
 	/* Each child timer holds the tick when it was last set or NONE. Melee uses 3, leap melee 4,
 	   cover pressure 9 and sideways evasion 10. */

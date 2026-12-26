@@ -69,7 +69,7 @@ bool swarm_creature_get_script_movement(long object_index, vector3f *forward, ve
 	s_handler_object_view *object = handler_object_get(object_index);
 	s_object_ai_data *creature;
 	// Only swarm-controlled creatures carry a script order here.
-	if (!object->unit_flags)
+	if (!object->controller_type)
 		creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
 	else
 		creature = NULL;
@@ -171,7 +171,7 @@ PRIVATE __forceinline void swarm_clamp_movement_input(vector3f *movement_input)
 void swarm_creature_apply_wander(long actor_index, long object_index)
 {
 	s_handler_object_view *object = handler_object_get(object_index);
-	if (!object->unit_flags)
+	if (!object->controller_type)
 	{
 		s_object_ai_data *creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
 		if (creature)
@@ -247,7 +247,7 @@ PRIVATE __forceinline void swarm_recompute_center(s_swarm *swarm)
 	{
 		s_handler_object_view *object = handler_object_get(object_index);
 		s_object_ai_data *creature;
-		if (!object->unit_flags)
+		if (!object->controller_type)
 			creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
 		else
 			creature = NULL;

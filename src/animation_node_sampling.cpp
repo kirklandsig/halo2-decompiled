@@ -16,9 +16,6 @@
 #include "animation_keyframe_decoders.h"
 #include "animation_uncompressed_decoders.h"
 
-/* the codecs' channel decoders (src/animation_channel_decoders.cpp, src/animation_keyframe_decoders.cpp
-   and src/animation_uncompressed_decoders.cpp) */
-void animation_codec_static_rotation_sample(void);
 /* the last callback of every codec; it always returns 0 */
 char __stdcall animation_codec_noop(long unused1, long unused2, long unused3, long unused4);
 
@@ -410,7 +407,7 @@ void animation_sample_by_ratio(s_graph_tag *graph, c_animation_in_graph animatio
 /* a transform whose rotation is quantized to four signed words (0x18 bytes) */
 struct s_quantized_transform
 {
-	short rotation[4];
+	short rotation[k_animation_quaternion_component_count];
 	point3f translation;
 	real scale;
 };
@@ -1286,13 +1283,13 @@ __forceinline void component_interpolate(long component)
 	}
 }
 
-/* scales the root's decoded vertical translation by the inherited graph's root_z_offset; a value decoded
+/* scales the root's decoded vertical translation by the inherited graph's root_z_scale; a value decoded
    directly into the destination is not scaled */
 __forceinline void root_offset_scale(long node_kind, long component, long node_index)
 {
 	if (component == _animation_component_translation && node_kind != _animation_nodes_own && node_index == 0)
 	{
-		g_animation_first_frame_output.translation.k = g_sampling_settings.inheritance->root_z_offset * g_animation_first_frame_output.translation.k;
+		g_animation_first_frame_output.translation.k = g_sampling_settings.inheritance->root_z_scale * g_animation_first_frame_output.translation.k;
 	}
 }
 

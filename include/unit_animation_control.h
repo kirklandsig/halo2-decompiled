@@ -76,13 +76,14 @@ enum
 #define k_action_blend_seconds 0.267f
 #define k_weapon_blend_seconds 0.06675f
 
-/* The unit keeps one blend counter per fade. Raising a weapon counts back toward zero. */
+/* The unit keeps one counter per fade, without the constructor of s_animation_blend_counter.
+   s_blend_counter reads the ticks and curve as signed bytes. */
 struct s_unit_animation_slot
 {
-	byte elapsed_ticks; /* current position, from zero to count */
-	byte count; /* duration rounded to 1 to 127 ticks, minus one. Zero disables the fade. */
+	byte progress_ticks; /* current position, from zero to duration_ticks */
+	byte duration_ticks; /* duration rounded to 1 to 127 ticks, minus one. Zero disables the fade. */
 	byte curve_type; /* quintic for weapon lowering, cubic for the other fades */
-	byte flags; /* direction and whether the fade has finished */
+	byte blend_flags; /* direction and whether the fade has finished */
 };
 
 struct s_sound_permutation_choice;

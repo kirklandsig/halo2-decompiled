@@ -26,13 +26,6 @@ enum
 /* The shapes below release their storage using the allocation size in the block header. */
 void __cdecl havok_shape_block_free(void *block);
 
-/* The two corners give the minimum and maximum coordinates of the hull points. */
-struct s_havok_hull_bounds
-{
-	__m128 lower;
-	__m128 upper;
-};
-
 /* The hull builds its centre and half extents from the two corners. */
 struct s_havok_hull_bounds_vector
 {

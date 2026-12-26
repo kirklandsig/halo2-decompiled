@@ -87,7 +87,6 @@ enum
 	k_weapon_primary_channel_flags = k_channel_usual_flags | k_channel_plays_primary_weapon_entries_flag,
 	k_weapon_offhand_channel_flags = k_channel_usual_flags | k_channel_plays_offhand_weapon_entries_flag,
 	k_weapon_delayed_overlay_flags = k_channel_usual_flags | k_channel_starts_late_flag,
-	k_animation_fade_overlays = 0x10,
 	k_offhand_arm_node = 0x20,
 	k_weapon_attachment_node_a = 8,
 	k_weapon_attachment_node_b = 0x10,

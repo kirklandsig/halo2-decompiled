@@ -75,9 +75,7 @@ enum
 	k_other_memory_decay = 1,
 	k_target_memory_decay_after_search = 2,
 	k_other_memory_decay_after_search = 3,
-	k_squad_blind_flag = 1,
-	_probe_center = 0,
-	_probe_around_target = 2
+	k_squad_blind_flag = 1
 };
 
 #define k_hazard_distance_margin 10.0f
@@ -984,7 +982,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 		// Only the current target needs the nearest blocker.
 		short sight = ai_rate_line_of_sight(sample->location.cluster_index, (point3f const *)sample,
 			&motion->sight_point, *(short *)((byte *)motion + (long)offsetof(s_prop_motion_sample, location.cluster_index)),
-			root_index, prop->is_player_controlled && prop->is_hostile ? _probe_around_target : _probe_center,
+			root_index, prop->is_player_controlled && prop->is_hostile ? _sight_probe_offset_target : _sight_probe_center,
 			false, actor->vehicle_index != NONE, !is_target, is_target ? &actor->sight_blocker_index : NULL);
 		if (actor->clump_index != NONE && prop->is_player_controlled && k_player_contact_range > reference->distance &&
 			(sight == _perception_full || sight == _perception_limited))
@@ -1008,7 +1006,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 					short last_position_sight = ai_rate_line_of_sight(sample->location.cluster_index,
 						(point3f const *)sample, &state->sight_point,
 						state->location.cluster_index, root_index,
-						prop->is_player_controlled && prop->is_hostile ? _probe_around_target : _probe_center,
+						prop->is_player_controlled && prop->is_hostile ? _sight_probe_offset_target : _sight_probe_center,
 						false, actor->vehicle_index != NONE, !is_target, is_target ? &actor->sight_blocker_index : NULL);
 					view->last_position_visibility = (short)last_position_sight;
 					view->last_position_detection = actor_rate_visual_detection((point3f const *)sample, actor_index,

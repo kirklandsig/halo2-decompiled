@@ -26,25 +26,6 @@ enum
 	k_dead_speaker_priority = 15
 };
 
-struct s_dialogue_definition_entry
-{
-	byte unknown00[0xc];
-	long sound_tag_index;
-};
-CHECK_SIZE(s_dialogue_definition_entry, 0x10);
-CHECK_OFFSET(s_dialogue_definition_entry, sound_tag_index, 0xc);
-
-struct s_dialogue_definition_sounds
-{
-	byte unknown00[0xc];
-	long entry_count;
-	s_dialogue_definition_entry *entries;
-	long dialogue_name;
-};
-CHECK_OFFSET(s_dialogue_definition_sounds, entry_count, 0xc);
-CHECK_OFFSET(s_dialogue_definition_sounds, entries, 0x10);
-CHECK_OFFSET(s_dialogue_definition_sounds, dialogue_name, 0x14);
-
 #define UNIT_DIALOGUE_STATE(unit) ((s_unit_dialogue_state *)((byte *)(unit) + (unit)->dialogue_offset))
 #define DIALOGUE_DEFINITION(index) ((s_dialogue_definition_sounds *)g_tag_instances[(index) & 0xffff].bytes)
 

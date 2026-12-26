@@ -10,6 +10,7 @@
 #include "model_tag.h"
 #include "damage_report.h"
 #include "damage.h"
+#include "game_allegiances.h"
 #include "character_tag_accessors.h"
 #include "creature_datum.h"
 #include "player_datum.h"
@@ -79,7 +80,6 @@ enum
 	k_permanent_shield_stun = 0x7fff,
 	k_damage_timer_limit = 0x7f,
 	k_melee_recharge_stun_ticks = 10,
-	k_maximum_game_teams = 16,
 	k_campaign_reference_team = 1,
 	_campaign_enemy_damage = 0,
 	_campaign_creature_survival = 8,
@@ -572,7 +572,6 @@ CHECK_OFFSET(s_damage_info, constraints, 0xe4);
 CHECK_SIZE(s_damage_info_permutation, 0x50);
 
 struct s_object;
-bool game_is_team_hostile(short team_a, short team_b);
 
 /* damage_can_instant_kill_creature checks bit 1 of the tag flags for creatures. */
 struct s_damage_object_definition
@@ -2688,15 +2687,6 @@ struct s_ai_scale_source;
 bool ai_scale_outgoing_damage(long actor_index, real *damage, s_ai_scale_source const *source);
 real game_engine_damage_scale_between_players(long player_index, long other_index);
 bool bit_vector_has_bit(const dword *flags, long bit);
-struct s_game_allegiance_globals;
-struct s_damage_allegiance_view
-{
-	byte unknown00[0xc4];
-	dword peace_bits[k_maximum_game_teams * k_maximum_game_teams / k_bits_per_dword];
-};
-CHECK_OFFSET(s_damage_allegiance_view, peace_bits, 0xc4);
-extern s_game_allegiance_globals *g_game_allegiance_globals;
-
 PRIVATE inline real damage_random_range(real lower, real upper)
 {
 	real random = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
@@ -2710,7 +2700,7 @@ PRIVATE inline bool damage_teams_hostile(short team_a, short team_b)
 	bool result = true;
 
 	if (team_a >= 0 && team_a < k_maximum_game_teams && team_b >= 0 && team_b < k_maximum_game_teams)
-		result = !bit_vector_has_bit(((s_damage_allegiance_view const *)g_game_allegiance_globals)->peace_bits, team_a *
+		result = !bit_vector_has_bit(g_game_allegiance_globals->peace_bits, team_a *
 			k_maximum_game_teams + team_b);
 	return result;
 }

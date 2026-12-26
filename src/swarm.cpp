@@ -75,7 +75,7 @@ void swarm_creature_reset_position(long object_index, s_object_ai_data *creature
 /* the swarm data of a creature, or NULL if something other than a swarm controls it */
 inline s_object_ai_data *object_ai_data(s_handler_object_view *object)
 {
-	return object->unit_flags ? NULL : (s_object_ai_data *)((byte *)object + object->ai_offset);
+	return object->controller_type ? NULL : (s_object_ai_data *)((byte *)object + object->ai_offset);
 }
 
 // Inline form of swarm_creature_iterator_next. Save the next link before the caller changes the creature.
@@ -87,7 +87,7 @@ __forceinline s_handler_object_view *swarm_creature_iterator_step(s_ai_object_it
 		object = handler_object_get(iterator->next_index);
 		iterator->index = iterator->next_index;
 		s_object_ai_data *creature;
-		if (!object->unit_flags && (creature = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL)
+		if (!object->controller_type && (creature = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL)
 			iterator->next_index = creature->next_creature_index;
 		else
 			iterator->next_index = NONE;
@@ -508,7 +508,7 @@ void swarm_creature_dispose(long object_index)
 void swarm_creature_apply_orientation(long object_index)
 {
 	s_handler_object_view *object = handler_object_get(object_index);
-	if (!object->unit_flags)
+	if (!object->controller_type)
 	{
 		s_object_ai_data *creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
 		if (creature)

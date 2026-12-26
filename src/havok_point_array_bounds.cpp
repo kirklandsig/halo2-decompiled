@@ -3,12 +3,6 @@
 #include <xmmintrin.h>
 #include "havok_point_array_bounds.h"
 
-struct s_havok_point_array_bounds
-{
-	__m128 lower;
-	__m128 upper;
-};
-
 inline float havok_point_bounds_max(float a, float b)
 {
 	return a > b ? a : b;

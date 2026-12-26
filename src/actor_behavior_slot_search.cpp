@@ -8,7 +8,7 @@ s_joint_invitation *joint_next_unexpired_invitation(s_slot_entry_iterator *itera
 {
 	s_joint_invitation *result = NULL;
 
-	if (iterator->reference.entry_index < k_slot_invitation_count)
+	if (iterator->reference.entry_index < k_maximum_joint_invitations)
 	{
 		if (iterator->reference.entry_index == NONE)
 			iterator->reference.entry_index = 0;
@@ -17,7 +17,7 @@ s_joint_invitation *joint_next_unexpired_invitation(s_slot_entry_iterator *itera
 
 		s_actor_view *actor = actor_get(iterator->actor_index);
 
-		for (; iterator->reference.entry_index < k_slot_invitation_count; iterator->reference.entry_index++)
+		for (; iterator->reference.entry_index < k_maximum_joint_invitations; iterator->reference.entry_index++)
 		{
 			s_joint_invitation *entry = &actor->joint_invitations[iterator->reference.entry_index];
 			if (entry->type == iterator->reference.block_or_type && entry->expiration_time > g_game_time_globals->game_time)

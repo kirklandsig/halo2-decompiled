@@ -475,11 +475,11 @@ void c_animation_channel::sample(void const *render_model, real weight, dword co
 	graph_mask = NULL;
 	if (channel_flags & k_channel_left_arm_only_flag)
 	{
-		graph_mask = ((s_graph_tag *)tags[graph_tag_index & 0xffff].bytes)->left_arm_node_mask;
+		graph_mask = ((s_graph_tag *)tags[graph_tag_index & k_animation_graph_index_mask].bytes)->left_arm_node_mask;
 	}
 	else if (channel_flags & k_channel_right_arm_only_flag)
 	{
-		graph_mask = ((s_graph_tag *)tags[graph_tag_index & 0xffff].bytes)->right_arm_node_mask;
+		graph_mask = ((s_graph_tag *)tags[graph_tag_index & k_animation_graph_index_mask].bytes)->right_arm_node_mask;
 	}
 	mask = NULL;
 	if (graph_mask || node_mask)
@@ -852,11 +852,11 @@ void c_animation_channel::sample_ratio(real ratio, real weight, long node_count,
 	// Keep the arm lookup here as in sample, so the compiler uses the saved tag table.
 	if (flags & k_channel_left_arm_only_flag)
 	{
-		graph_mask = ((s_graph_tag *)tags[graph_tag_index & 0xffff].bytes)->left_arm_node_mask;
+		graph_mask = ((s_graph_tag *)tags[graph_tag_index & k_animation_graph_index_mask].bytes)->left_arm_node_mask;
 	}
 	else if (flags & k_channel_right_arm_only_flag)
 	{
-		graph_mask = ((s_graph_tag *)tags[graph_tag_index & 0xffff].bytes)->right_arm_node_mask;
+		graph_mask = ((s_graph_tag *)tags[graph_tag_index & k_animation_graph_index_mask].bytes)->right_arm_node_mask;
 	}
 	mask = NULL;
 	if (graph_mask || node_mask)

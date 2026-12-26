@@ -64,7 +64,6 @@ enum
 	k_creature_playing_request_flag = 1 << _creature_playing_request_bit,
 	k_creature_input_motion_flag = 0x10,
 	k_creature_airborne_flag = 0x20,
-	k_creature_contact_airborne_flag = 0x80,
 	_creature_slipping_bit = 8,
 	k_creature_slipping_flag = 1 << _creature_slipping_bit,
 	k_creature_initial_airborne_flags = k_creature_airborne_flag | k_creature_contact_airborne_flag,

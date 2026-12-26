@@ -2,13 +2,7 @@
 /* The binary search by which the animation code finds entries in the sorted tables of an animation graph. */
 
 #include "base_definitions.h"
-
-/* an array of elements, each starting with its key, in ascending order of the keys */
-struct s_sorted_array
-{
-	long count;
-	byte *elements;
-};
+#include "animation_graph_lookups.h"
 
 // Returns the element with this key, or NULL. element_size is in bytes.
 // @retail 0x1dd560

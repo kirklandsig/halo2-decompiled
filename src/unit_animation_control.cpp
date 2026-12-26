@@ -121,10 +121,6 @@ enum
 
 enum
 {
-	_disable_parent_hold_bit = 2,
-	_disable_weapon_grip_bit = 3,
-	_disable_aim_bit = 4,
-	_disable_look_bit = 5,
 	k_ride_overlay_count = 3,
 	k_mirrored_move_count = 4,
 	k_mirror_pair_size = 2,
@@ -756,7 +752,7 @@ void unit_animation_lower_weapon(long unit_index, real seconds)
 // A completed fade still records its direction.
 PRIVATE __forceinline bool animation_slot_last_faded_toward(s_unit_animation_slot const *slot, bool counts_up)
 {
-	return slot->count && (slot->flags & k_animation_blend_counts_up_flag) == counts_up;
+	return slot->duration_ticks && (slot->blend_flags & k_animation_blend_counts_up_flag) == counts_up;
 }
 
 // Tells whether the unit is fully in its first aiming pose, in which an actor may fire.
@@ -765,9 +761,9 @@ long unit_animation_is_weapon_raised(long unit_index)
 {
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
-	if (!control->slots[_fade_weapon_lowering].count ||
+	if (!control->slots[_fade_weapon_lowering].duration_ticks ||
 		(animation_slot_last_faded_toward(&control->slots[_fade_weapon_lowering], false) &&
-			(control->slots[_fade_weapon_lowering].flags & k_animation_blend_has_finished_flag)))
+			(control->slots[_fade_weapon_lowering].blend_flags & k_animation_blend_has_finished_flag)))
 		return 1;
 	return 0;
 }
@@ -779,7 +775,7 @@ long unit_animation_is_weapon_lowered(long unit_index)
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	if (animation_slot_last_faded_toward(&control->slots[_fade_weapon_lowering], true) &&
-		(control->slots[_fade_weapon_lowering].flags & k_animation_blend_has_finished_flag))
+		(control->slots[_fade_weapon_lowering].blend_flags & k_animation_blend_has_finished_flag))
 		return 1;
 	return 0;
 }
@@ -813,9 +809,9 @@ static inline bool channel_refresh_if_valid(s_animation_state *state, c_animatio
 
 PRIVATE __forceinline void unit_animation_fade_clear(s_unit_animation_slot *slot)
 {
-	slot->count = 0;
-	slot->elapsed_ticks = 0;
-	slot->flags = 0;
+	slot->duration_ticks = 0;
+	slot->progress_ticks = 0;
+	slot->blend_flags = 0;
 }
 
 // Clears the five layer fades and sets their curves: quintic (the smoother one) for raising and lowering
@@ -1347,7 +1343,7 @@ void unit_animation_hold_weapon(long unit_index, long target_index, long node_co
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
 	if (state->graph_tag_index != NONE && state->channels[_animation_channel_base].graph_tag_index != NONE &&
-		state->channels[_animation_channel_base].animation_id.index != NONE && target_index != NONE && control->slots[_fade_weapon_grip].count)
+		state->channels[_animation_channel_base].animation_id.index != NONE && target_index != NONE && control->slots[_fade_weapon_grip].duration_ticks)
 	{
 		real weight = animation_blend_get_weight((s_blend_counter *)&control->slots[_fade_weapon_grip]);
 		if (!(fabs(weight) < k_real_epsilon))
@@ -1372,7 +1368,7 @@ void unit_animation_hold_parent(long unit_index, long target_index, long node_co
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
 	if (state->graph_tag_index != NONE && state->channels[_animation_channel_base].graph_tag_index != NONE &&
-		state->channels[_animation_channel_base].animation_id.index != NONE && target_index != NONE && control->slots[_fade_parent_hold].count)
+		state->channels[_animation_channel_base].animation_id.index != NONE && target_index != NONE && control->slots[_fade_parent_hold].duration_ticks)
 	{
 		real weight = animation_blend_get_weight((s_blend_counter *)&control->slots[_fade_parent_hold]);
 		if (!(fabs(weight) < k_real_epsilon))
@@ -1985,7 +1981,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 						if ((state->current_set == _animation_open || state->current_set == _animation_close) && !unit_animation_state_finished(state))
 							active = false;
 						bool angles_centered = aim_angle_is_near_zero(angles.j) && aim_angle_is_near_zero(angles.i);
-						if (control->slots[_fade_aim].count)
+						if (control->slots[_fade_aim].duration_ticks)
 						{
 							real weight = animation_blend_get_weight((s_blend_counter *)&control->slots[_fade_aim]);
 							real blend = animation_blend_get_weight((s_blend_counter *)&control->slots[_fade_weapon_lowering]);
@@ -2047,7 +2043,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 								relative.j -= angles.j;
 								aim_overlay_get_angle_limits(screen, (real *)control->look_angle_limits);
 								active = unit_animation_allows_layer(unit_index, _disable_look_bit);
-								if (control->slots[_fade_look].count)
+								if (control->slots[_fade_look].duration_ticks)
 								{
 									real weight = animation_blend_get_weight((s_blend_counter *)&control->slots[_fade_look]);
 									if (weight > k_real_epsilon && (weight < k_full_aim_weight ||
@@ -2069,7 +2065,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 		if (control->primary_grip_animation.valid())
 		{
 			flags = 0;
-			if (control->slots[_fade_weapon_grip].count && animation_blend_get_weight((s_blend_counter *)&control->slots[_fade_weapon_grip]) < k_real_epsilon)
+			if (control->slots[_fade_weapon_grip].duration_ticks && animation_blend_get_weight((s_blend_counter *)&control->slots[_fade_weapon_grip]) < k_real_epsilon)
 				flags = k_channel_right_arm_only_flag;
 			if (state->channel_play(&channel, control->primary_grip_animation, flags))
 				channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);

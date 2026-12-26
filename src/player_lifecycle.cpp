@@ -460,7 +460,6 @@ enum
 	k_interaction_kind_count = _interaction_flip_vehicle + 1,
 	k_zoom_level_count = 4,
 	k_unused_confirm_bits = 0xfe,
-	k_aim_requires_target = 1,
 	_interaction_switch_pressed_bit = 6,
 	_interaction_switch_released_bit = 7,
 	k_use_pressed = 1 << _interaction_use_pressed_bit,

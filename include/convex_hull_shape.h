@@ -13,7 +13,7 @@ enum
 };
 
 struct s_havok_hull_ray;
-struct s_havok_hull_ray_hit;
+struct s_havok_collection_ray_hit;
 struct s_havok_hull_vertex_layout;
 struct s_havok_first_shape_vertex;
 struct s_havok_hull_coordinate_rows;
@@ -78,7 +78,7 @@ struct c_shape_array_members : c_model_shape
 	virtual float reach(__m128 const *direction) const;
 	/* Tests entry up to the incoming hit fraction. A ray starting strictly inside misses. A hit writes
 	   the entry plane normal, fraction and key NONE. */
-	virtual c_havok_hull_ray_result cast_ray(s_havok_hull_ray const *ray, s_havok_hull_ray_hit *hit) const;
+	virtual c_havok_hull_ray_result cast_ray(s_havok_hull_ray const *ray, s_havok_collection_ray_hit *hit) const;
 
 	/* Casts the ray up to the collector's current fraction. On a hit, reports the body's
 	   shape key and rotates the normal into world space. */

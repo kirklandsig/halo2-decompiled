@@ -236,7 +236,7 @@ short __stdcall actor_behavior_stalk_invite(long actor_index, long joint_index, 
 	long count = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	request->prop_ref_index = ((s_stalk_slot *)slot)->prop_ref_index;
+	request->stalk_prop_ref_index = ((s_stalk_slot *)slot)->prop_ref_index;
 	if (actor->clump_index == NONE)
 		goto done;
 	{

@@ -6,7 +6,8 @@
 enum
 {
 	_sight_probe_center = 0,
-	_sight_probe_offset_source = 1
+	_sight_probe_offset_source = 1,
+	_sight_probe_offset_target = 2
 };
 
 /* A center and side probe that disagree give partial sight. Otherwise a hit on a line shorter

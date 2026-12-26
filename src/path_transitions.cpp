@@ -22,8 +22,6 @@
 /* Counts, animation lookup flags and surface transition types. */
 enum
 {
-	k_climb_type_count = 3,
-	k_vault_type_count = 2,
 	k_maximum_transition_markers = 32,
 	k_animation_start_lookup_flags = 3
 };
@@ -64,17 +62,6 @@ enum
 #define k_upright_marker_cosine_threshold 0.95f
 #define k_minimum_segment_length_squared 0.0001f
 #define k_vertical_fallback_trace_distance 0.2f
-
-/* The climb and vault height ranges in the globals tag (offsets 0xb0 and 0xe0 of s_ai_globals_definition). */
-struct s_transition_settings
-{
-	byte unknown00[0x80];
-	real speeds[k_jump_height_count];
-	real maximum_drops[k_jump_height_count];
-	real_bounds type_bounds[k_climb_type_count];
-	byte unknownc8[0xe0 - 0xc8];
-	real_bounds mode_bounds[k_vault_type_count];
-};
 
 /* The character can use vault markers selected by bits 0 and 1, leap markers by bits 5 to 7 and climb
    markers by bits 11 and 12. Bit 10 also allows a climb in path_collect_outgoing_links. */
@@ -179,8 +166,8 @@ bool path_can_climb_height(point3f const *start, point3f const *end, s_path_sett
 		{
 			real_bounds bounds =
 			{
-				((s_transition_settings *)g_globals_tag->ai_globals)->type_bounds[climb_type].lo,
-				((s_transition_settings *)g_globals_tag->ai_globals)->type_bounds[climb_type].hi
+				g_globals_tag->ai_globals->climb_height_bounds[climb_type].lo,
+				g_globals_tag->ai_globals->climb_height_bounds[climb_type].hi
 			};
 			real height = end->z - start->z;
 			result = height >= bounds.lo && height <= bounds.hi;
@@ -208,8 +195,8 @@ bool path_can_vault_height(point3f const *start, point3f const *end, s_path_sett
 		{
 			real_bounds bounds =
 			{
-				((s_transition_settings *)globals->ai_globals)->mode_bounds[vault_type].lo,
-				((s_transition_settings *)globals->ai_globals)->mode_bounds[vault_type].hi
+				globals->ai_globals->vault_height_bounds[vault_type].lo,
+				globals->ai_globals->vault_height_bounds[vault_type].hi
 			};
 			real height = end->z - start->z;
 			result = height >= bounds.lo && height <= bounds.hi;

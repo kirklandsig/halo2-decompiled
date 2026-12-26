@@ -192,7 +192,6 @@ enum
 	_dialogue_stunned = 0x14,
 	_dialogue_long_fall = 0xe,
 	_dialogue_vehicle_fall = 0x54,
-	_dialogue_vehicle_upright = 0x55,
 	_dialogue_vehicle_tumble = 0x56
 };
 

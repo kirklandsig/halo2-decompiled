@@ -309,7 +309,7 @@ void s_animation_state::names_resolve(s_animation_names *names, long mode, long 
 	// Keep the direct tag lookup here so the compiler can read the weapons block in place.
 	resolved_weapon_class = names->weapon_class;
 	entry = (s_graph_weapon_class_entry *)sorted_array_find_by_key(
-		(s_sorted_array *)&((s_graph_tag *)g_tag_instances[graph_tag_index & k_animation_graph_index_mask].bytes)->weapons,
+		&((s_graph_tag *)g_tag_instances[graph_tag_index & k_animation_graph_index_mask].bytes)->weapons,
 		names->weapon_type, sizeof(s_graph_weapon_class_entry));
 	if (entry && entry->weapon_class != NONE && entry->weapon_class != _string_id_any &&
 		resolved_weapon_class != _animation_dual_weapon_class)

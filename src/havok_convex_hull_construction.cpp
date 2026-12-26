@@ -43,7 +43,7 @@ void c_shape_arrays::havok_hull_set_vertices(float const *points, long stride_by
 	}
 
 	// The bounds use the original point count and stride.
-	s_havok_hull_bounds bounds;
+	s_havok_point_array_bounds bounds;
 	havok_compute_strided_point_bounds(points, count, stride_bytes, &bounds);
 	centre.set_add(bounds.lower, bounds.upper);
 	centre.scale(0.5f);
@@ -96,7 +96,7 @@ c_havok_ray_test_result c_shape_arrays::cast_ray(s_havok_shape_ray_input const *
 {
 	c_havok_ray_test_result result;
 	result.value = ((c_shape_array_members const *)this)->c_shape_array_members::cast_ray(
-		(s_havok_hull_ray const *)ray, (s_havok_hull_ray_hit *)hit).value;
+		(s_havok_hull_ray const *)ray, hit).value;
 	return result;
 }
 

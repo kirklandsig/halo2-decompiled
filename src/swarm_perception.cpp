@@ -29,7 +29,7 @@ __forceinline s_handler_object_view *swarm_perception_iterator_next(s_ai_object_
 		object = handler_object_get(iterator->next_index);
 		iterator->index = iterator->next_index;
 		s_object_ai_data *member;
-		if (!object->unit_flags && (member = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL)
+		if (!object->controller_type && (member = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL)
 			iterator->next_index = member->next_creature_index;
 		else
 			iterator->next_index = NONE;

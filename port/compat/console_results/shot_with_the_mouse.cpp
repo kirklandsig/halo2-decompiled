@@ -80,21 +80,21 @@ static void port_test(void)
 	s_aim_assist_unit_weapons *unit = (s_aim_assist_unit_weapons *)units;
 	unit->weapons[0] = 1;
 	unit->secondary_weapon_index = NONE;
-	s_object_marker_target aim = {};
-	aim.object_index = 2;
-	aim.marker_index = NONE;
-	aim.primary_score = 1.0f;
+	s_unit_state_tail aim = {};
+	aim.target_object_index = 2;
+	aim.target_marker_index = NONE;
+	aim.primary_aim_strength = 1.0f;
 
 	/* Try mouse aim, gamepad assistance and gamepad tracking without assistance, in that order. */
 	for (int i = 0; i < 3; ++i)
 	{
 		mouse = i == 0;
-		aim.flags = i == 2 ? k_aim_tracking_only : 0;
+		aim.aim_flags_low = i == 2 ? k_aim_tracking_only : 0;
 		player.last_shot_target_index = NONE;
 		player.last_shot_target_time = 0;
 		point3f origin = {};
 		vector3f direction = { 1, 0, 0 };
-		bool target_accepted = player_adjust_shot_direction(0, (s_weapon_target_reference *)&aim,
+		bool target_accepted = player_adjust_shot_direction(0, &aim,
 			true, &origin, &direction);
 		port_check(target_accepted && player.last_shot_target_index == 2 && player.last_shot_target_time == 17,
 			"a full score records the target and time");

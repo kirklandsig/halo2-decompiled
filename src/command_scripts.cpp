@@ -2108,7 +2108,7 @@ __forceinline s_handler_object_view *cs_creature_iterator_next(s_ai_object_itera
 
 		object = handler_object_get(iterator->next_index);
 		iterator->index = iterator->next_index;
-		if (!object->unit_flags)
+		if (!object->controller_type)
 		{
 			creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
 		}
@@ -2153,7 +2153,7 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 			while ((object = cs_creature_iterator_next(&iterator)) != NULL)
 			{
 				s_creature_cs_view *creature_ai_data;
-				if (!object->unit_flags)
+				if (!object->controller_type)
 				{
 					creature_ai_data = (s_creature_cs_view *)((byte *)object + object->ai_offset);
 				}

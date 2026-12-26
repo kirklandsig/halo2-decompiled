@@ -2,6 +2,7 @@
 // Havok (third-party physics library): casts a segment against a box around the origin by clipping it with
 // each face that it crosses.
 #include <xmmintrin.h>
+#include "havok_shape_collection.h"
 
 #define k_havok_vector_xyz_mask 7
 #define k_havok_axis_last_offset 8
@@ -34,15 +35,6 @@ struct s_havok_box_cast_segment
 	__m128 end;
 };
 
-// Where a cast hit: the normal of the surface, the part that was hit and the fraction of the segment
-// travelled. Before the cast, fraction holds the greatest fraction that still counts as a hit.
-struct s_havok_box_ray_hit
-{
-	__m128 normal;
-	long part;
-	float fraction;
-};
-
 // The cast uses the half extents of c_box_shape and ignores its rounding radius.
 class c_havok_box_ray_query
 {
@@ -50,14 +42,14 @@ public:
 	char unknown0[0x10];
 	__m128 half_extents;
 
-	s_havok_box_cast_result havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_box_ray_hit *hit) const;
+	s_havok_box_cast_result havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_collection_ray_hit *hit) const;
 };
 
 // Returns true and fills the hit on entry. A start strictly inside misses, but a start on a face
 // can hit at fraction zero when moving inward. Both endpoints on or beyond the same face miss.
-// A hit sets part to _havok_box_part_none because the box has no separate parts.
+// A hit sets key to _havok_box_part_none because the box has no separate parts.
 // @retail 0x2fe550
-s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_box_ray_hit *hit) const
+s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_collection_ray_hit *hit) const
 {
 	__m128 const extents = half_extents;
 	__m128 const negative_extents = _mm_xor_ps(extents, *(__m128 const *)g_havok_vector_sign_mask);
@@ -127,6 +119,6 @@ s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_box_ca
 	}
 	hit->normal = normal;
 	hit->fraction = enter;
-	hit->part = _havok_box_part_none;
+	hit->key = _havok_box_part_none;
 	return s_havok_box_cast_result(true);
 }

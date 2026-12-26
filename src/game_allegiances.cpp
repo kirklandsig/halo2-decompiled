@@ -25,38 +25,7 @@ enum
 	_incident_single = 0,
 	_incident_triple = 1,
 	_incident_subtract_one = 2,
-	_dialogue_alliance_at_peace = 0xc4,
-	k_bits_per_dword = 32,
-	k_maximum_game_teams = 16,
-	k_maximum_game_allegiances = 8
-};
-
-/* Both teams share one incident count. A provocation can add one or three, or subtract one.
-   At incident_threshold the teams become hostile but remain allies. Each incident_decay_ticks ticks
-   the count falls by one. NONE disables the corresponding threshold or timer.
-   The provokes flags tell which teams can cause incidents. */
-struct s_team_alliance
-{
-	short team_a;
-	short team_b;
-	short incident_threshold;
-	short incident_decay_ticks;
-	bool team_b_provokes;
-	bool team_a_provokes;
-	bool broken;
-	bool changed;
-	short incidents;
-	short decay_timer;
-	long last_incident_time;
-};
-
-struct s_game_allegiance_globals
-{
-	short allegiance_count;
-	byte unknown02[2];
-	s_team_alliance allegiances[k_maximum_game_allegiances];
-	dword ally_bits[k_maximum_game_teams * k_maximum_game_teams / k_bits_per_dword];
-	dword peace_bits[k_maximum_game_teams * k_maximum_game_teams / k_bits_per_dword];
+	_dialogue_alliance_at_peace = 0xc4
 };
 
 s_game_allegiance_globals *g_game_allegiance_globals;
@@ -414,15 +383,15 @@ PRIVATE __forceinline s_ai_prop *clump_next_prop(s_iterator *iterator)
 	return prop;
 }
 
-PRIVATE __forceinline s_clump_node *clump_next_node(s_iterator *iterator)
+PRIVATE __forceinline s_prop_datum *clump_next_node(s_iterator *iterator)
 {
-	s_clump_node *node = NULL;
+	s_prop_datum *node = NULL;
 	long index = iterator->next;
 	if (index != NONE)
 	{
-		node = (s_clump_node *)(g_prop_references->data + (index & 0xffff) * sizeof(s_clump_node));
+		node = (s_prop_datum *)(g_prop_references->data + (index & 0xffff) * sizeof(s_prop_datum));
 		iterator->index = index;
-		iterator->next = node->next;
+		iterator->next = node->next_for_prop;
 	}
 	return node;
 }
@@ -470,7 +439,7 @@ void __stdcall ai_on_allegiance_changed(short team_a, short team_b, bool broken,
 			{
 				s_iterator nodes;
 				nodes.next = prop_get(props.index)->first_node_index;
-				s_clump_node *node;
+				s_prop_datum *node;
 				while ((node = clump_next_node(&nodes)) != NULL)
 				{
 					s_prop_tracking *tracking = node->tracking_index == NONE ? NULL : tracking_get(node->tracking_index);

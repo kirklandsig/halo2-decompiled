@@ -52,7 +52,7 @@ struct s_joint_group_definition
 {
 	byte unknown00[0x4c];
 	t_joint_create create;
-	byte unknown50[4];
+	t_joint_proc leave;
 	t_joint_slot_proc choose_child;
 	t_joint_gather gather;
 	short minimum_participants;
@@ -65,12 +65,12 @@ struct s_joint_group_definition
 
 CHECK_SIZE(s_joint_invitation_request, sizeof(s_ai_event_payload));
 
-/* Each set of dynamic firing points records its owning object. */
+/* Only the owner in the prefix of s_dynamic_firing_set is needed when an object is deleted. */
 struct s_dynamic_firing_point_owner
 {
 	short salt;
-	byte unknown02[2];
-	long object_index;
+	short type;
+	long owner;
 };
 
 s_record_pool *g_joint_states;
@@ -116,7 +116,7 @@ short joint_find_invitation(long actor_index, long joint_index)
 	short result = NONE;
 	s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
 
-	for (short i = 0; i < k_slot_invitation_count; i++)
+	for (short i = 0; i < k_maximum_joint_invitations; i++)
 	{
 		if (actor->joint_invitations[i].type != NONE && actor->joint_invitations[i].joint_index == joint_index)
 		{
@@ -150,10 +150,10 @@ short joint_choose_invitation_slot(long actor_index, short priority)
 {
 	s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
 	short result = NONE;
-	short lowest_priority = k_lowest_participant_priority;
+	short lowest_priority = k_joint_invitation_priority_limit;
 	short lowest_invitation = NONE;
 
-	for (short i = 0; i < k_slot_invitation_count; i++)
+	for (short i = 0; i < k_maximum_joint_invitations; i++)
 	{
 		s_joint_invitation *invitation = &actor->joint_invitations[i];
 
@@ -292,7 +292,7 @@ void joint_reject_participant(long joint_index, short participant_index)
 	{
 		s_slot_owner_entry *actor = ACTOR_ENTRY(participant->actor_index);
 
-		for (short i = 0; i < k_slot_invitation_count; i++)
+		for (short i = 0; i < k_maximum_joint_invitations; i++)
 		{
 			s_joint_invitation *invitation = &actor->joint_invitations[i];
 
@@ -368,8 +368,8 @@ void dynamic_firing_points_on_object_deleted(long object_index)
 	iterator.index = NONE;
 	while ((reference = (s_dynamic_firing_point_owner *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
-		if (reference->object_index == object_index)
-			reference->object_index = NONE;
+		if (reference->owner == object_index)
+			reference->owner = NONE;
 	}
 }
 
@@ -388,8 +388,9 @@ void joint_limit_participants(long joint_index, short maximum_participants)
 		{
 			s_slot_owner_entry *actor = ACTOR_ENTRY(participant->actor_index);
 
-			for (short j = 0; j < k_slot_invitation_count; j++)
+			for (short j = 0; j < k_maximum_joint_invitations; j++)
 			{
+				// A cleared invitation can still match by its old joint index, as in the original.
 				if (actor->joint_invitations[j].joint_index == joint_index)
 				{
 					joint_decline(participant->actor_index, j);
@@ -666,7 +667,7 @@ bool actor_has_joint_invitation(long actor_index, short type)
 	bool result = false;
 	s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
 
-	for (short i = 0; i < k_slot_invitation_count; i++)
+	for (short i = 0; i < k_maximum_joint_invitations; i++)
 	{
 		if (actor->joint_invitations[i].type == type &&
 			actor->joint_invitations[i].expiration_time > g_game_time_globals->game_time)

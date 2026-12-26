@@ -217,7 +217,7 @@ short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *
 				while ((object = swarm_creature_iterator_next(&iterator)) != NULL)
 				{
 					s_object_ai_data *creature;
-					if (!object->unit_flags && (creature = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL)
+					if (!object->controller_type && (creature = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL)
 					{
 						double delta_x = (double)prop->position.x - creature->position.x;
 						double delta_y = (double)prop->position.y - creature->position.y;
@@ -497,7 +497,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 			{
 				s_object_ai_data *creature;
 
-				if (!object->unit_flags && (creature = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL &&
+				if (!object->controller_type && (creature = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL &&
 					((s_slot_object_view *)object)->parent_index == NONE && creature->goal_prop_ref == NONE)
 				{
 					point3f point;
@@ -517,7 +517,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 			if (best_object_index != NONE)
 			{
 				s_handler_object_view *best = handler_object_get(best_object_index);
-				s_object_ai_data *creature = (s_object_ai_data *)(!best->unit_flags ?
+				s_object_ai_data *creature = (s_object_ai_data *)(!best->controller_type ?
 					(byte *)best + best->ai_offset : NULL);
 
 				creature->goal_prop_ref = best_prop_ref_index;

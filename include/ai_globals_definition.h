@@ -6,8 +6,9 @@
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "real_math_types.h"
 
-enum { k_jump_height_count = 6 };
+enum { k_jump_height_count = 6, k_climb_type_count = 3, k_vault_type_count = 2 };
 
 /* g_globals_tag holds these AI settings. The threat values set thresholds for dialogue
    and supply weights when actors assess danger. */
@@ -33,7 +34,10 @@ struct s_ai_globals_definition
 	/* Height in world units. A downward jump must drop less than this height.
 	   Zero skips the drop test. */
 	real jump_heights[k_jump_height_count];
-	byte unknownb0[0x120 - 0xb0];
+	real_bounds climb_height_bounds[k_climb_type_count];
+	byte unknownc8[0xe0 - 0xc8];
+	real_bounds vault_height_bounds[k_vault_type_count];
+	byte unknownf0[0x120 - 0xf0];
 	/* The time_limits entries are in seconds. Entry 0 limits time out of sight when a target comes
 	   back into view. Entry 1 limits time out of sight on any tick. Entry 2 limits assault duration. */
 	long timing_block_count;
@@ -57,6 +61,8 @@ CHECK_OFFSET(s_ai_globals_definition, dialogue_tag_index, 0x64);
 CHECK_OFFSET(s_ai_globals_definition, default_playback_label, 0x68);
 CHECK_OFFSET(s_ai_globals_definition, jump_speeds, 0x80);
 CHECK_OFFSET(s_ai_globals_definition, jump_heights, 0x98);
+CHECK_OFFSET(s_ai_globals_definition, climb_height_bounds, 0xb0);
+CHECK_OFFSET(s_ai_globals_definition, vault_height_bounds, 0xe0);
 CHECK_OFFSET(s_ai_globals_definition, timing_block_count, 0x120);
 CHECK_OFFSET(s_ai_globals_definition, time_limits, 0x124);
 CHECK_OFFSET(s_ai_globals_definition, actor_threshold, 0x158);

@@ -7,6 +7,7 @@
 #include "collision_instance_markers.h"
 #include "havok_shape_type_names.h"
 #include <xmmintrin.h>
+#include "layout_checks.h"
 
 /* The collection combines its children's axis-aligned boxes in the requested frame. */
 struct s_havok_shape_collection_bounds
@@ -25,7 +26,16 @@ struct s_havok_shape_collection_bounds
 
 struct s_havok_collection_ray_input;
 struct s_havok_collection_ray_body;
-struct s_havok_collection_ray_hit;
+/* Each child tests against the closest fraction so far. The collection replaces the
+   child's key with its own key for that child. */
+struct s_havok_collection_ray_hit
+{
+	__m128 normal;
+	long key;
+	float fraction;
+};
+CHECK_OFFSET(s_havok_collection_ray_hit, key, 0x10);
+CHECK_OFFSET(s_havok_collection_ray_hit, fraction, 0x14);
 class c_havok_collection_child_shape;
 
 /* A ray test or filter returns a nonzero byte on success. */

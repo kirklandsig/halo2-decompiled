@@ -26,7 +26,7 @@ struct s_havok_box_cast_result
 };
 
 struct s_havok_box_cast_segment;
-struct s_havok_box_ray_hit;
+struct s_havok_collection_ray_hit;
 
 // The ray test reads the box's half extents at the same offset as in c_box_shape.
 class c_havok_box_ray_query
@@ -35,13 +35,13 @@ public:
 	char unknown0[0x10];
 	__m128 half_extents;
 
-	s_havok_box_cast_result havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_box_ray_hit *hit) const;
+	s_havok_box_cast_result havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_collection_ray_hit *hit) const;
 };
 
 s_havok_convex_ray_result c_box_shape::cast_ray(s_havok_convex_ray_input const *input, s_havok_convex_ray_output *output) const
 {
 	s_havok_box_cast_result result = ((c_havok_box_ray_query const *)this)->havok_box_cast_ray(
-		(s_havok_box_cast_segment const *)input, (s_havok_box_ray_hit *)output);
+		(s_havok_box_cast_segment const *)input, (s_havok_collection_ray_hit *)output);
 	s_havok_convex_ray_result hit = { result.value != 0 };
 	return hit;
 }

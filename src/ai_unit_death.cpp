@@ -66,7 +66,7 @@ void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, 
 					if (counts_as_incident)
 					{
 						incident_payload.message_type = _ai_message_team_incident;
-						incident_payload.unknown04 = NONE;
+						incident_payload.stalk_prop_ref_index = NONE;
 						incident_payload.attacker_team = killer->team;
 						incident_payload.victim_team = unit->team;
 						incident_payload.incident_type = is_outside_combat != 0;

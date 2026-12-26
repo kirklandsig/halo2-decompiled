@@ -93,10 +93,10 @@ struct s_clump
 	};
 	long last_grenade_throw_time; /* Game tick recorded when a member starts a throw. */
 	byte unknown44[8];
-	long unknown4c; /* Set to NONE when the clump is created. */
+	long last_provocation_time; /* Game tick, or NONE before the first provocation. */
 };
 CHECK_SIZE(s_clump, 0x50);
-CHECK_OFFSET(s_clump, unknown4c, 0x4c);
+CHECK_OFFSET(s_clump, last_provocation_time, 0x4c);
 CHECK_OFFSET(s_clump, member_count, 0x10);
 CHECK_OFFSET(s_clump, team, 0x12);
 CHECK_OFFSET(s_clump, first_actor_index, 0x18);
@@ -109,34 +109,6 @@ CHECK_OFFSET(s_clump, last_enemy_sighting_time, 0x34);
 CHECK_OFFSET(s_clump, last_player_contact_time, 0x38);
 CHECK_OFFSET(s_clump, cleanup_pending, 0x3c);
 CHECK_OFFSET(s_clump, signed_casualty_count, 0x3e);
-
-/* The shared prop links the references held by individual actors. */
-struct s_clump_prop
-{
-	byte unknown0[8];
-	long object_index;
-	byte unknownc[8];
-	long next; /* Next prop in this clump. */
-	long first_node; /* First actor reference in g_prop_references. */
-	byte unknown1c[0x34 - 0x1c];
-	bool was_search_result_announced;
-	byte unknown35[0xc4 - 0x35];
-};
-
-/* Here next links entries in g_prop_references for the same prop across actors. */
-struct s_clump_node
-{
-	byte unknown00[4];
-	long actor_index;
-	byte unknown08[0x14 - 0x8];
-	long tracking_index; /* NONE while the actor has no private tracking record. */
-	byte unknown18[0x24 - 0x18];
-	short state; /* How well this actor perceives the prop. */
-	byte unknown26[0x34 - 0x26];
-	long next;
-	byte unknown38[0x3c - 0x38];
-};
-CHECK_OFFSET(s_clump_node, tracking_index, 0x14);
 
 /* The same iterator visits a clump's actors, a clump's props or the references of an actor or prop. */
 struct s_iterator

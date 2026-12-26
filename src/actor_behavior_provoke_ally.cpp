@@ -27,13 +27,6 @@ enum
 #define k_initial_partner_distance 3.4028235e38f
 #define k_provoke_invitation_seconds 1.0f
 
-struct s_provoke_clump
-{
-	byte unknown00[0x4c];
-	long last_provocation_time;
-};
-CHECK_SIZE(s_provoke_clump, sizeof(s_clump));
-
 // The flinch flag occupies the first byte of the space other joints use for a prop reference.
 struct s_provoke_joint
 {
@@ -82,9 +75,9 @@ PRIVATE __forceinline s_actor_view *actor_record_get_inlined(long actor_index)
 	return (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 }
 
-PRIVATE __forceinline s_provoke_clump *clump_get_joint_view(long clump_index)
+PRIVATE __forceinline s_clump *clump_get_joint_view(long clump_index)
 {
-	return (s_provoke_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
+	return (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 }
 
 // All Grunts in a clump share the cooldown. An Elite can respond to an invitation during it.
@@ -96,7 +89,7 @@ short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 
 	if (actor->clump_index != NONE)
 	{
-		s_provoke_clump *clump = clump_get_joint_view(actor->clump_index);
+		s_clump *clump = clump_get_joint_view(actor->clump_index);
 
 		if (actor->behavior_class == _behavior_class_grunt)
 		{
@@ -244,7 +237,7 @@ long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot
 					joint = joint_state_get(joint_index);
 					joint->target.partner_or_object_index = best_index;
 					joint->target.object_or_leader_index = actor_index;
-					((s_provoke_clump *)clump)->last_provocation_time = g_game_time_globals->game_time;
+					clump->last_provocation_time = g_game_time_globals->game_time;
 				}
 				result = joint_index;
 			}
@@ -279,7 +272,7 @@ void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot 
 
 	if (actor->clump_index != NONE)
 	{
-		((s_provoke_clump *)clump_get_by_index(actor->clump_index))->last_provocation_time = g_game_time_globals->game_time;
+		clump_get_by_index(actor->clump_index)->last_provocation_time = g_game_time_globals->game_time;
 	}
 }
 

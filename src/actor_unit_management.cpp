@@ -558,7 +558,7 @@ void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty)
 	command_script_clear_queue(actor_index);
 
 	// Withdraw outstanding invitations before releasing group membership.
-	for (short memory_index = 0; memory_index < k_slot_invitation_count; memory_index++)
+	for (short memory_index = 0; memory_index < k_maximum_joint_invitations; memory_index++)
 	{
 		if (actor->joint_invitations[memory_index].type != NONE)
 		{
