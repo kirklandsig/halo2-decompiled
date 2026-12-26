@@ -3,6 +3,7 @@
 // so it can return to an intermediate point in the step.
 #include "sphere_motion.h"
 
+// Moves and turns the body by its saved velocities, forward or backward in time.
 // The product of the two arguments is the signed time to replay. The rewind passes
 // the negated step duration first and the forward pass gives the fraction first.
 // The quaternion rotates the local centre of mass to recover the body's origin from its world centre.
@@ -37,6 +38,7 @@ __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(
 	havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f;
 }
 
+// Moves the body by what the solver worked out for it.
 // The scaled velocities move the body for this step. The next pair then replaces them
 // with the fourth components cleared. The return value points to the next body's result.
 // @retail 0x31a0d0
@@ -62,6 +64,7 @@ void c_havok_sphere_motion::interpolate(float fraction, float step_length)
 	havok_motion_as_vector(world_centre_and_fraction)(3) = fraction;
 }
 
+// Moves the body by what the solver worked out for it.
 // This motion keeps the scaled velocities and clears their fourth components before moving.
 // It uses the quaternion to place the body and returns the next body's result.
 // @retail 0x31a500

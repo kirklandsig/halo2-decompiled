@@ -11,13 +11,15 @@ struct s_havok_simple_contact_event : s_havok_contact_event_header
 	s_havok_contact_point_plane *point;
 	void *properties;
 	float speed;
-	unsigned long rejected;
+	unsigned long rejected; // A listener sets this to refuse the contact. This manager ignores it.
 };
 
+// Returns the body's motion, which knows the velocity of every point on it. The listener view of an entity
+// has no name for this field, so it is read by its offset.
 static __forceinline c_havok_keyframed_motion *havok_simple_contact_get_motion(s_havok_contact_entity const *entity)
 {
 	c_havok_keyframed_motion *motion;
-	memcpy(&motion, (unsigned char const *)entity + 0x3c, sizeof(motion));
+	memcpy(&motion, (unsigned char const *)entity + k_havok_contact_motion_offset, sizeof(motion));
 	return motion;
 }
 
@@ -51,6 +53,8 @@ unsigned short c_havok_simple_contact_manager::add(s_havok_contact_entity_body c
 	point_copy.position = point->position;
 	point_copy.normal = point->normal;
 	s_havok_simple_contact_event event;
+	// Only the ID and the manager come from the payload of a removal. A new contact names the two contact
+	// bodies in place of the two entities.
 	s_havok_contact_removed_payload payload;
 	payload.id = 0;
 	payload.manager = this;

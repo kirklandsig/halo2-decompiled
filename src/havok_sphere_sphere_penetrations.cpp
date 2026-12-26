@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
-// The sphere pair agent and the dispatcher's direct query report overlapping spheres.
+// Two spheres are tested for overlap here, by the agent of the pair or directly by the dispatcher.
 // Both mark the start and end of the test in the timing stream.
+// The file also registers all functions for a pair of spheres with the dispatcher, the table that finds the
+// functions for two kinds of shapes.
 #include "havok_shape_type_names.h"
 #include "sphere_pair_agent.h"
 #include "havok_timer_marks.h"
@@ -13,10 +15,11 @@
 class c_havok_sphere_overlap_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual void add_pair(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b) {}
 };
 
+// Tells whether two spheres overlap.
 // The strict comparison excludes spheres that just touch. No contact tolerance applies.
 __forceinline bool havok_spheres_overlap(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b)
 {
@@ -29,6 +32,7 @@ __forceinline bool havok_spheres_overlap(s_havok_sphere_contact_body const *a, s
 	return distance_squared < radius * radius;
 }
 
+// The overlap query of a pair that has an agent.
 // @retail 0x2efc80
 void c_havok_sphere_pair_agent::get_penetrations(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, void const *input, c_havok_sphere_overlap_collector *collector)
 {
@@ -40,6 +44,7 @@ void c_havok_sphere_pair_agent::get_penetrations(s_havok_sphere_contact_body con
 	havok_timer_try_append("Et");
 }
 
+// The same query for a pair without an agent.
 // @retail 0x2efd50
 void __cdecl havok_sphere_sphere_penetrations(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, void const *input, c_havok_sphere_overlap_collector *collector)
 {
@@ -51,12 +56,8 @@ void __cdecl havok_sphere_sphere_penetrations(s_havok_sphere_contact_body const 
 	havok_timer_try_append("Et");
 }
 
-class c_havok_sphere_contact_collector;
-class c_havok_sphere_overlap_collector;
-class c_havok_sphere_pair_agent;
-void __cdecl havok_sphere_sphere_penetrations(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, void const *input, c_havok_sphere_overlap_collector *collector);
-
-// Shape type 4 denotes a sphere, so one registration covers both orders of the pair.
+// Tells the dispatcher which functions make an agent for two spheres and answer queries without one.
+// Both shapes are of the same type, so one registration covers both orders of the pair.
 // @retail 0x2efe20
 void __cdecl havok_sphere_sphere_agent_register(s_havok_collision_dispatcher *table)
 {

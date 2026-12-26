@@ -204,7 +204,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	// The simulation step takes a copy of the query input and shares its contact and cast settings.
 	step_collision_input = *(s_havok_collision_input_fields *)collision_input;
 	s_havok_solver_step_parameters &steps = solver_parameters;
-	steps.field_0 = 1.0f;
+	steps.unused_solver_value = 1.0f;
 	steps.error_scale = description.solver_error_scale;
 	steps.velocity_scale = description.solver_velocity_scale;
 	steps.friction_scale = description.solver_error_scale * 0.5f;

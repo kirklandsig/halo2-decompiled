@@ -123,8 +123,8 @@ void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key
 {
 	s_havok_pair_agent_record *record = next;
 	s_havok_pair_agent_record *const past_end = end;
-	// This byte is the island's dirty (needs_split) flag, at offset 0x28 from the start of the island.
-	needs_split = true;
+	// The island gets a split check, since the pair may have been all that joined two groups of bodies.
+	dirty = true;
 	while (record < end && havok_cached_pair_is_earlier(record, pair))
 	{
 		record++;

@@ -2,6 +2,10 @@
 // The sphere welder filters triangle contacts in a wrapped collection. It keeps face hits
 // and discards shallow edge or vertex hits already covered by a closer or equally close contact.
 // Other shapes report their contacts directly.
+// The work is done by havok_sphere_welder_update_contacts at the end, in three passes. The first tests the
+// sphere against every triangle. The second goes through the hits by increasing signed separation and drops
+// those that a closer one covers. The third reports the hits that are left and gives back the IDs of the others.
+// The types above it are views of the bodies, shapes, agents and settings that it reads.
 #include "havok_triangle_contact_stack.h"
 #include "havok_shape_type_names.h"
 #include "havok_bounded_pair_agent.h"
@@ -13,6 +17,7 @@
 #include "havok_sphere_triangle_creation.h"
 #include "havok_empty_agent_singleton.h"
 
+// The agent of a sphere and a collection of shapes. It keeps an agent for each part near the sphere.
 class c_havok_sphere_welder : public c_havok_bounded_pair_agent
 {
 public:
@@ -45,6 +50,7 @@ public:
 #endif
 };
 
+// Makes the welder for a pair of bodies.
 // The fourth factory argument supplies the contact manager for the child agents.
 // @retail 0x2fb0f0
 c_havok_sphere_welder *__cdecl havok_sphere_welder_create(long body_a, long body_b, long input, long contact_manager)
@@ -52,7 +58,8 @@ c_havok_sphere_welder *__cdecl havok_sphere_welder_create(long body_a, long body
 	return new c_havok_sphere_welder(contact_manager);
 }
 
-// A wrapper stores its child in the fourth word.
+// A sphere, a collection, one of its parts or the wrapper around a collection. The welder only asks for the kind
+// and for a part. A wrapper stores its child, the collection, in the fourth word.
 class c_havok_sphere_weld_shape
 {
 public:
@@ -108,22 +115,25 @@ struct s_havok_contact_plane_settings
 	float plane_tolerance;
 };
 
+// The settings of a query. s_havok_contact_query_input has the same first three fields.
 struct s_havok_sphere_weld_input
 {
 	s_havok_transform_factory_table const *dispatcher;
-	long field_4;
+	long filter;
 	float tolerance;
 	s_havok_contact_plane_settings const *settings;
 };
 
-// The welder reads id and terms from c_havok_sphere_triangle_agent and calls slot 4 for other parts.
+// The agent of the sphere and one part. For a triangle the welder reads id and terms, which are those of
+// c_havok_sphere_triangle_agent. For any other part it calls process_collision. The virtual functions stand
+// in the order of c_havok_part_agent in havok_agent_queries.h.
 class c_havok_triangle_part_agent
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
+	virtual void destructor_slot() {}
+	virtual void penetration_query_slot() {}
+	virtual void closest_points_slot() {}
+	virtual void linear_cast_slot() {}
 	virtual void process_collision(void const *a, void const *b, void const *input, void *collector) {}
 
 	unsigned short size_and_flags;
@@ -133,14 +143,16 @@ public:
 	float terms[k_havok_triangle_term_count];
 };
 
+// Gives out the contact IDs and takes them back. An ID of 0xffff refuses a new contact.
 class c_havok_triangle_contact_manager
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual unsigned short add(void const *a, void const *b, void const *input, void const *hit) { return 0; }
 	virtual void remove(unsigned short id) {}
 };
 
+// The welder's own list of agents, one entry for each part near the sphere.
 class c_havok_sphere_weld_agents
 {
 public:
@@ -184,6 +196,7 @@ inline void havok_sphere_welder_swap_candidates(s_havok_triangle_contact_candida
 	second = held;
 }
 
+// Returns the distance of a contact from the plane of a closer one.
 // Positive distances lie in front of the closer contact's plane.
 __forceinline float havok_sphere_welder_plane_distance(s_havok_triangle_contact_candidate const *other, s_havok_triangle_contact_candidate const *closer)
 {
@@ -194,6 +207,7 @@ __forceinline float havok_sphere_welder_plane_distance(s_havok_triangle_contact_
 	return along;
 }
 
+// Tells whether a contact adds something to a closer one.
 // Penetration deeper than 0.1 always counts as distinct. Shallower contacts must project
 // beyond the plane tolerance to count as distinct.
 __forceinline bool havok_weld_contact_is_distinct(s_havok_triangle_contact_candidate const *other, s_havok_triangle_contact_candidate const *closer, float tolerance)
@@ -209,16 +223,19 @@ __forceinline bool havok_weld_contact_is_distinct(s_havok_triangle_contact_candi
 	return true;
 }
 
+// Tells whether the closer contact already covers the other one.
 __forceinline c_havok_repeated_plane_result havok_weld_contact_is_redundant(s_havok_triangle_contact_candidate const *other, s_havok_triangle_contact_candidate const *closer, float tolerance)
 {
 	return c_havok_repeated_plane_result(!havok_weld_contact_is_distinct(other, closer, tolerance));
 }
 
+// Returns the function that makes the agent for two kinds of shapes.
 static __forceinline s_havok_transform_child_factory havok_sphere_welder_get_factory(s_havok_transform_factory_table const *dispatcher, long kind_a, long kind_b)
 {
 	return dispatcher->handlers[kind_a][kind_b];
 }
 
+// Updates the contacts of the sphere with all parts of the collection near it.
 // The welder gathers triangle contacts and lets other shapes report directly. It selects the smallest
 // signed separation first so each retained contact can rule out redundant hits at that distance or farther.
 // @retail 0x2fb150
@@ -237,6 +254,8 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 	s_havok_sphere_weld_body part;
 	part.parent = b;
 	part.placement = b->placement;
+
+	// Each triangle gets an entry in contacts, also when the sphere misses it.
 	for (long i = 0; i < agents->count(); i++)
 	{
 		s_havok_part_agent_entry const *entry = &agents->entries[i];
@@ -250,7 +269,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 		if (havok_sphere_welder_get_factory(input->dispatcher, a_shape->kind(), shape->kind())
 			== (s_havok_transform_child_factory)havok_sphere_triangle_agent_create)
 		{
-			if (contacts.size == (long)(contacts.capacity_and_flags & 0x7fffffff))
+			if (contacts.size == (long)(contacts.capacity_and_flags & k_havok_array_capacity_mask))
 			{
 				havok_array_double_capacity(&contacts, sizeof(s_havok_triangle_contact_candidate));
 			}
@@ -292,10 +311,10 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 		s_havok_triangle_contact_candidate const *closer = &contacts.data[i];
 		for (long j = i + 1; j < active_count; )
 		{
-			if (contacts.data[j].found == 2
+			if (contacts.data[j].found == _havok_sphere_triangle_edge_or_corner
 				&& havok_weld_contact_is_redundant(&contacts.data[j], closer, input->settings->plane_tolerance).value)
 			{
-				contacts.data[j].found = 0;
+				contacts.data[j].found = _havok_sphere_triangle_miss;
 				havok_sphere_welder_swap_candidates(contacts.data[j], contacts.data[active_count - 1]);
 				active_count--;
 				continue;
@@ -304,7 +323,8 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 		}
 	}
 
-	// Discarded entries return their IDs to the manager.
+	// The other hits go to the output, with a new ID if they have none. Misses and discarded entries return
+	// their IDs to the manager.
 	for (long k = 0; k < contacts.size; k++)
 	{
 		if (contacts.data[k].found)

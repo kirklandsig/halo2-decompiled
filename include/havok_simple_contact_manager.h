@@ -8,12 +8,19 @@
 #include "havok_event_listeners.h"
 #include <string.h>
 
-enum { k_havok_contact_delay_offset = 0x5c };
+/* Two fields of c_havok_rigid_body (havok_body_motion_entity.h), by their offsets in bytes. */
+enum
+{
+	k_havok_contact_motion_offset = 0x3c, /* motion */
+	k_havok_contact_delay_offset = 0x5c /* contact_report_delay */
+};
 
 struct s_havok_contact_point_plane;
 struct s_havok_contact_event_world;
 
-/* On an entity, the low half of the world's volume listener capacity field holds the contact report delay. */
+/* The two bodies of a contact. An entity keeps its contact listeners where the world keeps its constraint
+   listeners, so the world's record serves for both. The lists before that exist only on the world. An entity
+   has its motion and its contact report delay there, and the code reads those by the offsets above. */
 typedef s_havok_event_listener_groups s_havok_contact_entity;
 
 /* On removal the manager sends the contact ID and its two stored entities. */
@@ -61,8 +68,9 @@ void __cdecl havok_world_notify_contacts_processed(s_havok_contact_event_world *
 void __cdecl havok_entity_notify_contacts_updated(s_havok_event_listener_groups *entity,
 	s_havok_contact_event_header *event);
 
-/* Return the number of processing calls to skip between reports. Zero reports every call.
-   The default delay of -1 reads as 65535, so two default delays give one report every 65536 calls. */
+/* Return the number of processing calls to skip between reports. Zero reports every call. The body declares
+   the delay as a signed short. Here it counts as unsigned, so the default of -1 is the longest delay, 65535,
+   and two default delays give one report every 65536 calls. */
 static __forceinline unsigned short havok_contact_delay(s_havok_contact_entity const *entity)
 {
 	unsigned short value;

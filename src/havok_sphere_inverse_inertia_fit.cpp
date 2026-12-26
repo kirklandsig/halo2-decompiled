@@ -2,12 +2,13 @@
 // The smallest diagonal entry of the inverse inertia tensor sets the sphere's response about every axis.
 #include "sphere_motion.h"
 
+// The matrix has three columns of four floats. Only its diagonal matters to a sphere.
 struct s_havok_inverse_inertia_diagonal
 {
 	float first;
-	char unknown4[0x10];
+	char bytes_after_first[0x10];
 	float second;
-	char unknown18[0x10];
+	char bytes_after_second[0x10];
 	float third;
 };
 
@@ -16,6 +17,7 @@ static inline float havok_sphere_inverse_inertia_minimum(float a, float b)
 	return a < b ? a : b;
 }
 
+// Takes the smallest of the three diagonal entries as the inverse inertia about every axis.
 // @retail 0x319ab0
 void c_havok_sphere_motion::set_inverse_inertia(s_havok_inverse_inertia_diagonal const *info)
 {

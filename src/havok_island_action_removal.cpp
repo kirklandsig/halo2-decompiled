@@ -15,5 +15,5 @@ void c_havok_island_action_remover::havok_island_remove_action(s_havok_detachabl
 {
 	entries.erase_slot(entries.index_of(entry));
 	entry->owner = 0;
-	changed = true;
+	dirty = true;
 }

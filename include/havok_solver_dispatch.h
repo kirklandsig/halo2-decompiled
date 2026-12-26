@@ -12,7 +12,7 @@
    times before each step. */
 struct s_havok_solver_step
 {
-	float unknown00;
+	float unused_solver_value; /* The world sets it to 1.0 and the solver never reads it. */
 	float error_scale; /* The share of an error that one iteration makes up for. */
 	float velocity_scale; /* The share of the bodies' velocity along a row that one iteration takes away. */
 	float friction_scale; /* Stands in for error_scale in the rows of friction. The world sets half of error_scale. */

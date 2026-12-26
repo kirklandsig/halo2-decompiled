@@ -1,5 +1,6 @@
 /* Sphere and triangle agents keep a single contact ID and cache the triangle's
-   barycentric terms for repeated queries in either shape order. */
+   barycentric terms for repeated queries in either shape order. The terms come from the triangle's edges and
+   tell where on the triangle a point lies. */
 
 #ifndef HAVOK_SPHERE_TRIANGLE_H
 #define HAVOK_SPHERE_TRIANGLE_H
@@ -35,7 +36,9 @@ struct s_havok_sphere_query_triangle
 };
 
 /* The pair keeps its contact ID until the gap reaches the tolerance.
-   The welder uses c_havok_triangle_part_agent to handle other part types too. */
+   When a sphere touches a surface made of many triangles, the sphere welder (havok_sphere_contact_welding.cpp)
+   keeps such an agent for each triangle nearby and drops contacts that repeat one another. It reads id and
+   terms through a view of its own, c_havok_triangle_part_agent, which also serves for parts of other kinds. */
 class c_havok_sphere_triangle_agent : public c_single_contact_pair
 {
 public:
