@@ -6,6 +6,7 @@
 #include "havok_tree_visibility.h"
 #include "havok_query_transform.h"
 #include "havok_convex_search.h"
+#include "havok_grid_commands.h"
 #include "havok_text_stream.h"
 #include "havok_output_streams.h"
 
@@ -14,26 +15,6 @@ enum
 	k_triangle_corner_count = 3,
 	k_havok_unused_vertex_id = 0xffff
 };
-
-enum e_tree_command
-{
-	_tree_command_end = 0x00,
-	_tree_command_jump_8 = 0x05,
-	_tree_command_jump_16 = 0x06,
-	_tree_command_jump_24 = 0x07,
-	_tree_command_add_offset_8 = 0x09,
-	_tree_command_add_offset_16 = 0x0a,
-	_tree_command_set_offset_32 = 0x0b,
-	_tree_command_leaf_8 = 0x50,
-	_tree_command_leaf_16 = 0x51,
-	_tree_command_leaf_24 = 0x52,
-	_tree_command_leaf_32 = 0x53
-};
-
-#define k_tree_command_inline_leaf_base 0x30
-#define k_tree_command_set_value_8_base 0x60
-#define k_tree_command_set_value_16_base 0x64
-#define k_tree_command_set_value_32_base 0x68
 
 // The mask flips the sign in all four lanes.
 __declspec(align(16)) static const unsigned long direction_sign_mask[4] = {
@@ -207,63 +188,66 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 		long const opcode = *p;
 		switch (opcode)
 		{
-		case 0x10: case 0x11: case 0x12: case 0x13: case 0x14: case 0x15: case 0x16:
-		case 0x17: case 0x18: case 0x19: case 0x1a: case 0x1b: case 0x1c:
+		case _havok_grid_command_split_x: case _havok_grid_command_split_y: case _havok_grid_command_split_z:
+		case _havok_grid_command_split_y_plus_z: case _havok_grid_command_split_y_minus_z: case _havok_grid_command_split_x_plus_z:
+		case _havok_grid_command_split_x_minus_z: case _havok_grid_command_split_x_plus_y: case _havok_grid_command_split_x_minus_y:
+		case _havok_grid_command_split_x_plus_y_plus_z: case _havok_grid_command_split_x_plus_y_minus_z: case _havok_grid_command_split_x_minus_y_plus_z:
+		case _havok_grid_command_split_x_minus_y_minus_z:
 			commands = p + p[3] + 4;
 			continue;
-		case 0x20:
-		case 0x21:
-		case 0x22:
+		case _havok_grid_command_split_x_plane:
+		case _havok_grid_command_split_y_plane:
+		case _havok_grid_command_split_z_plane:
 			commands = p + p[2] + 3;
 			continue;
 		// The second 16-bit offset leads to the last branch.
-		case 0x23:
-		case 0x24:
-		case 0x25:
+		case _havok_grid_command_split_x_16:
+		case _havok_grid_command_split_y_16:
+		case _havok_grid_command_split_z_16:
 			commands = p + HAVOK_LEAF_READ_TWO_BYTES(p + 5) + 7;
 			continue;
 		// The walk skips bounds because it never tests for overlap.
-		case 0x26:
-		case 0x27:
-		case 0x28:
+		case _havok_grid_command_clip_x_8:
+		case _havok_grid_command_clip_y_8:
+		case _havok_grid_command_clip_z_8:
 			commands = p + 3;
 			continue;
-		case 0x29:
-		case 0x2a:
-		case 0x2b:
+		case _havok_grid_command_clip_x_24:
+		case _havok_grid_command_clip_y_24:
+		case _havok_grid_command_clip_z_24:
 			commands = p + 7;
 			continue;
-		case _tree_command_jump_8:
+		case _havok_grid_command_jump_8:
 			commands = p + p[1] + 2;
 			continue;
-		case _tree_command_jump_16:
+		case _havok_grid_command_jump_16:
 			commands = p + HAVOK_LEAF_READ_TWO_BYTES(p + 1) + 3;
 			continue;
-		case _tree_command_jump_24:
+		case _havok_grid_command_jump_24:
 			commands = p + HAVOK_LEAF_READ_THREE_BYTES(p + 1) + 4;
 			continue;
-		case 0x01:
-		case 0x02:
-		case 0x03:
-		case 0x04:
+		case _havok_grid_command_rescale_1:
+		case _havok_grid_command_rescale_2:
+		case _havok_grid_command_rescale_3:
+		case _havok_grid_command_rescale_4:
 			commands = p + 4;
 			continue;
 		// Each branch carries its own base for leaf offsets.
-		case _tree_command_add_offset_8:
+		case _havok_grid_command_add_key_base_8:
 		{
 			long const delta = p[1];
 			havok_tree_get_writable_position(position, copy)->offset += delta;
 			commands = p + 2;
 			continue;
 		}
-		case _tree_command_add_offset_16:
+		case _havok_grid_command_add_key_base_16:
 		{
 			long const delta = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
 			havok_tree_get_writable_position(position, copy)->offset += delta;
 			commands = p + 3;
 			continue;
 		}
-		case _tree_command_set_offset_32:
+		case _havok_grid_command_set_key_base_32:
 		{
 			long const start = HAVOK_LEAF_READ_FOUR_BYTES(p + 1);
 			havok_tree_get_writable_position(position, copy)->offset = start;
@@ -272,25 +256,25 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 		}
 		// The command selects one of four slots. As in the original, slots 1 through 3
 		// fall beyond the single declared entry. Only the first value carries forward.
-		case k_tree_command_set_value_8_base:
-		case 0x61:
-		case 0x62:
-		case 0x63:
+		case _havok_grid_command_set_value_8_slot_0:
+		case _havok_grid_command_set_value_8_slot_1:
+		case _havok_grid_command_set_value_8_slot_2:
+		case _havok_grid_command_set_value_8_slot_3:
 			commands = p + 2;
-			copy.values[opcode - k_tree_command_set_value_8_base] = commands[-1];
+			copy.values[opcode - _havok_grid_command_set_value_8_slot_0] = commands[-1];
 			break;
-		case k_tree_command_set_value_16_base:
-		case 0x65:
-		case 0x66:
-		case 0x67:
-			copy.values[opcode - k_tree_command_set_value_16_base] = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
+		case _havok_grid_command_set_value_16_slot_0:
+		case _havok_grid_command_set_value_16_slot_1:
+		case _havok_grid_command_set_value_16_slot_2:
+		case _havok_grid_command_set_value_16_slot_3:
+			copy.values[opcode - _havok_grid_command_set_value_16_slot_0] = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
 			commands = p + 3;
 			break;
-		case k_tree_command_set_value_32_base:
-		case 0x69:
-		case 0x6a:
-		case 0x6b:
-			copy.values[opcode - k_tree_command_set_value_32_base] = HAVOK_LEAF_READ_FOUR_BYTES(p + 1);
+		case _havok_grid_command_set_value_32_slot_0:
+		case _havok_grid_command_set_value_32_slot_1:
+		case _havok_grid_command_set_value_32_slot_2:
+		case _havok_grid_command_set_value_32_slot_3:
+			copy.values[opcode - _havok_grid_command_set_value_32_slot_0] = HAVOK_LEAF_READ_FOUR_BYTES(p + 1);
 			commands = p + 5;
 			break;
 		default:
@@ -298,18 +282,18 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 			((c_havok_text_stream_flush_view *)g_havok_output_streams->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
-		case _tree_command_end:
+		case _havok_grid_command_stop:
 			return;
-		case _tree_command_leaf_8:
+		case _havok_grid_command_leaf_byte:
 			offset = p[1];
 			goto found;
-		case _tree_command_leaf_16:
+		case _havok_grid_command_leaf_word:
 			offset = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
 			goto found;
-		case _tree_command_leaf_24:
+		case _havok_grid_command_leaf_tribyte:
 			offset = HAVOK_LEAF_READ_THREE_BYTES(p + 1);
 			goto found;
-		case _tree_command_leaf_32:
+		case _havok_grid_command_leaf_dword:
 		{
 			long &sum = offset;
 			sum = HAVOK_LEAF_READ_TWO_BYTES(p + 1) << 16;
@@ -317,11 +301,18 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 			goto found;
 		}
 		// Leaf offsets below 32 fit in the opcode.
-		case k_tree_command_inline_leaf_base: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:
-		case 0x38: case 0x39: case 0x3a: case 0x3b: case 0x3c: case 0x3d: case 0x3e: case 0x3f:
-		case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45: case 0x46: case 0x47:
-		case 0x48: case 0x49: case 0x4a: case 0x4b: case 0x4c: case 0x4d: case 0x4e: case 0x4f:
-			offset = opcode - k_tree_command_inline_leaf_base;
+		case _havok_grid_command_leaf_0: case _havok_grid_command_leaf_1: case _havok_grid_command_leaf_2:
+		case _havok_grid_command_leaf_3: case _havok_grid_command_leaf_4: case _havok_grid_command_leaf_5:
+		case _havok_grid_command_leaf_6: case _havok_grid_command_leaf_7: case _havok_grid_command_leaf_8:
+		case _havok_grid_command_leaf_9: case _havok_grid_command_leaf_10: case _havok_grid_command_leaf_11:
+		case _havok_grid_command_leaf_12: case _havok_grid_command_leaf_13: case _havok_grid_command_leaf_14:
+		case _havok_grid_command_leaf_15: case _havok_grid_command_leaf_16: case _havok_grid_command_leaf_17:
+		case _havok_grid_command_leaf_18: case _havok_grid_command_leaf_19: case _havok_grid_command_leaf_20:
+		case _havok_grid_command_leaf_21: case _havok_grid_command_leaf_22: case _havok_grid_command_leaf_23:
+		case _havok_grid_command_leaf_24: case _havok_grid_command_leaf_25: case _havok_grid_command_leaf_26:
+		case _havok_grid_command_leaf_27: case _havok_grid_command_leaf_28: case _havok_grid_command_leaf_29:
+		case _havok_grid_command_leaf_30: case _havok_grid_command_leaf_31:
+			offset = opcode - _havok_grid_command_leaf_0;
 			goto found;
 		}
 		slot_zero_value = copy.values[0];
@@ -345,63 +336,66 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 		long const opcode = *p;
 		switch (opcode)
 		{
-		case 0x10: case 0x11: case 0x12: case 0x13: case 0x14: case 0x15: case 0x16:
-		case 0x17: case 0x18: case 0x19: case 0x1a: case 0x1b: case 0x1c:
+		case _havok_grid_command_split_x: case _havok_grid_command_split_y: case _havok_grid_command_split_z:
+		case _havok_grid_command_split_y_plus_z: case _havok_grid_command_split_y_minus_z: case _havok_grid_command_split_x_plus_z:
+		case _havok_grid_command_split_x_minus_z: case _havok_grid_command_split_x_plus_y: case _havok_grid_command_split_x_minus_y:
+		case _havok_grid_command_split_x_plus_y_plus_z: case _havok_grid_command_split_x_plus_y_minus_z: case _havok_grid_command_split_x_minus_y_plus_z:
+		case _havok_grid_command_split_x_minus_y_minus_z:
 			commands = p + 4;
 			continue;
-		case 0x20:
-		case 0x21:
-		case 0x22:
+		case _havok_grid_command_split_x_plane:
+		case _havok_grid_command_split_y_plane:
+		case _havok_grid_command_split_z_plane:
 			commands = p + 3;
 			continue;
 		// The first 16-bit offset leads to the first branch.
-		case 0x23:
-		case 0x24:
-		case 0x25:
+		case _havok_grid_command_split_x_16:
+		case _havok_grid_command_split_y_16:
+		case _havok_grid_command_split_z_16:
 			commands = p + HAVOK_LEAF_READ_TWO_BYTES(p + 3) + 7;
 			continue;
 		// The walk skips bounds because it never tests for overlap.
-		case 0x26:
-		case 0x27:
-		case 0x28:
+		case _havok_grid_command_clip_x_8:
+		case _havok_grid_command_clip_y_8:
+		case _havok_grid_command_clip_z_8:
 			commands = p + 3;
 			continue;
-		case 0x29:
-		case 0x2a:
-		case 0x2b:
+		case _havok_grid_command_clip_x_24:
+		case _havok_grid_command_clip_y_24:
+		case _havok_grid_command_clip_z_24:
 			commands = p + 7;
 			continue;
-		case _tree_command_jump_8:
+		case _havok_grid_command_jump_8:
 			commands = p + p[1] + 2;
 			continue;
-		case _tree_command_jump_16:
+		case _havok_grid_command_jump_16:
 			commands = p + HAVOK_LEAF_READ_TWO_BYTES(p + 1) + 3;
 			continue;
-		case _tree_command_jump_24:
+		case _havok_grid_command_jump_24:
 			commands = p + HAVOK_LEAF_READ_THREE_BYTES(p + 1) + 4;
 			continue;
-		case 0x01:
-		case 0x02:
-		case 0x03:
-		case 0x04:
+		case _havok_grid_command_rescale_1:
+		case _havok_grid_command_rescale_2:
+		case _havok_grid_command_rescale_3:
+		case _havok_grid_command_rescale_4:
 			commands = p + 4;
 			continue;
 		// Each branch carries its own base for leaf offsets.
-		case _tree_command_add_offset_8:
+		case _havok_grid_command_add_key_base_8:
 		{
 			long const delta = p[1];
 			havok_tree_get_writable_position(position, copy)->offset += delta;
 			commands = p + 2;
 			continue;
 		}
-		case _tree_command_add_offset_16:
+		case _havok_grid_command_add_key_base_16:
 		{
 			long const delta = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
 			havok_tree_get_writable_position(position, copy)->offset += delta;
 			commands = p + 3;
 			continue;
 		}
-		case _tree_command_set_offset_32:
+		case _havok_grid_command_set_key_base_32:
 		{
 			long const start = HAVOK_LEAF_READ_FOUR_BYTES(p + 1);
 			havok_tree_get_writable_position(position, copy)->offset = start;
@@ -410,25 +404,25 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 		}
 		// The command selects one of four slots. As in the original, slots 1 through 3
 		// fall beyond the single declared entry. Only the first value carries forward.
-		case k_tree_command_set_value_8_base:
-		case 0x61:
-		case 0x62:
-		case 0x63:
+		case _havok_grid_command_set_value_8_slot_0:
+		case _havok_grid_command_set_value_8_slot_1:
+		case _havok_grid_command_set_value_8_slot_2:
+		case _havok_grid_command_set_value_8_slot_3:
 			commands = p + 2;
-			copy.values[opcode - k_tree_command_set_value_8_base] = commands[-1];
+			copy.values[opcode - _havok_grid_command_set_value_8_slot_0] = commands[-1];
 			break;
-		case k_tree_command_set_value_16_base:
-		case 0x65:
-		case 0x66:
-		case 0x67:
-			copy.values[opcode - k_tree_command_set_value_16_base] = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
+		case _havok_grid_command_set_value_16_slot_0:
+		case _havok_grid_command_set_value_16_slot_1:
+		case _havok_grid_command_set_value_16_slot_2:
+		case _havok_grid_command_set_value_16_slot_3:
+			copy.values[opcode - _havok_grid_command_set_value_16_slot_0] = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
 			commands = p + 3;
 			break;
-		case k_tree_command_set_value_32_base:
-		case 0x69:
-		case 0x6a:
-		case 0x6b:
-			copy.values[opcode - k_tree_command_set_value_32_base] = HAVOK_LEAF_READ_FOUR_BYTES(p + 1);
+		case _havok_grid_command_set_value_32_slot_0:
+		case _havok_grid_command_set_value_32_slot_1:
+		case _havok_grid_command_set_value_32_slot_2:
+		case _havok_grid_command_set_value_32_slot_3:
+			copy.values[opcode - _havok_grid_command_set_value_32_slot_0] = HAVOK_LEAF_READ_FOUR_BYTES(p + 1);
 			commands = p + 5;
 			break;
 		default:
@@ -436,18 +430,18 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 			((c_havok_text_stream_flush_view *)g_havok_output_streams->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
-		case _tree_command_end:
+		case _havok_grid_command_stop:
 			return;
-		case _tree_command_leaf_8:
+		case _havok_grid_command_leaf_byte:
 			offset = p[1];
 			goto found;
-		case _tree_command_leaf_16:
+		case _havok_grid_command_leaf_word:
 			offset = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
 			goto found;
-		case _tree_command_leaf_24:
+		case _havok_grid_command_leaf_tribyte:
 			offset = HAVOK_LEAF_READ_THREE_BYTES(p + 1);
 			goto found;
-		case _tree_command_leaf_32:
+		case _havok_grid_command_leaf_dword:
 		{
 			long &sum = offset;
 			sum = HAVOK_LEAF_READ_TWO_BYTES(p + 1) << 16;
@@ -455,11 +449,18 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 			goto found;
 		}
 		// Leaf offsets below 32 fit in the opcode.
-		case k_tree_command_inline_leaf_base: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:
-		case 0x38: case 0x39: case 0x3a: case 0x3b: case 0x3c: case 0x3d: case 0x3e: case 0x3f:
-		case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45: case 0x46: case 0x47:
-		case 0x48: case 0x49: case 0x4a: case 0x4b: case 0x4c: case 0x4d: case 0x4e: case 0x4f:
-			offset = opcode - k_tree_command_inline_leaf_base;
+		case _havok_grid_command_leaf_0: case _havok_grid_command_leaf_1: case _havok_grid_command_leaf_2:
+		case _havok_grid_command_leaf_3: case _havok_grid_command_leaf_4: case _havok_grid_command_leaf_5:
+		case _havok_grid_command_leaf_6: case _havok_grid_command_leaf_7: case _havok_grid_command_leaf_8:
+		case _havok_grid_command_leaf_9: case _havok_grid_command_leaf_10: case _havok_grid_command_leaf_11:
+		case _havok_grid_command_leaf_12: case _havok_grid_command_leaf_13: case _havok_grid_command_leaf_14:
+		case _havok_grid_command_leaf_15: case _havok_grid_command_leaf_16: case _havok_grid_command_leaf_17:
+		case _havok_grid_command_leaf_18: case _havok_grid_command_leaf_19: case _havok_grid_command_leaf_20:
+		case _havok_grid_command_leaf_21: case _havok_grid_command_leaf_22: case _havok_grid_command_leaf_23:
+		case _havok_grid_command_leaf_24: case _havok_grid_command_leaf_25: case _havok_grid_command_leaf_26:
+		case _havok_grid_command_leaf_27: case _havok_grid_command_leaf_28: case _havok_grid_command_leaf_29:
+		case _havok_grid_command_leaf_30: case _havok_grid_command_leaf_31:
+			offset = opcode - _havok_grid_command_leaf_0;
 			goto found;
 		}
 		slot_zero_value = copy.values[0];

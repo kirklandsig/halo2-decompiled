@@ -14,6 +14,9 @@
 #include "game_subsystem_callbacks.h"
 #include "havok_constraint_manager.h"
 
+// c_havok_world_stepper, hkWorld, c_havok_island_merger, c_havok_world_constraint_removal_view and the world types
+// of the event headers are all one object, the physics world. Each declares the part that one group of functions uses.
+
 class c_havok_queued_entity_disposer
 {
 public:

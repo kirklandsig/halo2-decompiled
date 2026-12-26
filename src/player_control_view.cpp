@@ -33,53 +33,14 @@
 #define k_minimum_vehicle_up_z 0.2f
 #define k_camera_auto_level_rate 0.08f
 
-// Scripts see the actions recorded across all local players.
-enum
-{
-	_script_interaction_bit = 0,
-	_script_jump_bit = 1,
-	_script_confirm_bit = 2,
-	_script_cancel_bit = 3,
-	_script_fire_bit = 4,
-	_script_grenade_bit = 5,
-	_script_melee_bit = 6,
-	_script_switch_weapon_bit = 7,
-	_script_switch_grenade_bit = 8,
-	_script_zoom_bit = 9,
-	_script_look_up_bit = 10,
-	_script_look_down_bit = 11,
-	_script_turn_left_bit = 12,
-	_script_turn_right_bit = 13,
-	_script_move_forward_bit = 14,
-	_script_move_backward_bit = 15,
-	_script_move_left_bit = 16,
-	_script_move_right_bit = 17,
-	_script_start_bit = 18,
-	_script_back_bit = 19,
-	_script_flashlight_bit = 20,
-	_script_stick_up_bit = 23,
-	_script_stick_down_bit = 24
-};
-
 // The user_index parameters in this file select local user slots in entries.
 // A stored aim_target.player_index is a player handle and includes the slot's salt.
-struct s_player_control_globals
-{
-	bool initialized;
-	byte unknown01[3];
-	dword recorded_actions;
-	dword blocked_actions;
-	dword input_restrictions;
-	dword look_restrictions;
-	s_player_control_action_state entries[k_local_player_limit];
-};
+// s_player_control_globals_view shows only the view and zoom fields of an entry.
+CHECK_SIZE(s_player_control_action_state, sizeof(s_player_control_view));
 
-CHECK_SIZE(s_player_control_globals, sizeof(s_player_control_globals_view));
-CHECK_OFFSET(s_player_control_globals, entries, offsetof(s_player_control_globals_view, entries));
-
-static inline s_player_control_globals *player_control_globals(void)
+static inline s_player_control_action_state *player_control_local_state(long user_index)
 {
-	return (s_player_control_globals *)g_player_control_globals;
+	return (s_player_control_action_state *)&g_player_control_globals->entries[user_index];
 }
 
 // A stored aim target can outlive the player. Check the salt before using its slot again.
@@ -125,12 +86,7 @@ static __forceinline void player_control_entry_set_facing(s_player_control_actio
 // @retail 0x1874b0
 void player_control_point_view(long user_index, vector3f const *forward)
 {
-	player_control_entry_set_facing(&player_control_globals()->entries[user_index], forward);
-}
-
-static inline s_player_control_action_state *player_control_local_state(long user_index)
-{
-	return &player_control_globals()->entries[user_index];
+	player_control_entry_set_facing(player_control_local_state(user_index), forward);
 }
 
 static inline void player_control_aim_reset(s_aim_target *aim)
@@ -166,7 +122,7 @@ void player_control_set_unit(long user_index, long unit_index)
 	{
 		s_player_control_action_state *entry = player_control_local_state(user_index);
 
-		if (!player_control_globals()->initialized || entry->unit_index != unit_index)
+		if (!g_player_control_globals->initialized || entry->unit_index != unit_index)
 		{
 			memset(entry, 0, sizeof(*entry));
 			entry->maximum_pitch = k_view_pitch_limit;
@@ -279,11 +235,11 @@ real player_control_zoomed_view_angle(long user_index)
 // @retail 0x185b00
 void player_control_reset_users(void)
 {
-	s_player_control_globals *globals = player_control_globals();
+	s_player_control_globals_view *globals = g_player_control_globals;
 
-	globals->blocked_actions = 0;
-	globals->recorded_actions = 0;
-	globals->input_restrictions = 0;
+	globals->suppression_mask = 0;
+	globals->action_mask = 0;
+	globals->input_lock_mask = 0;
 	globals->look_restrictions = 0;
 	for (long i = 0; i < k_local_player_limit; i++)
 	{
@@ -326,17 +282,18 @@ real player_control_sample_response_curve(short count, real const *samples, real
 // @retail 0x187420
 real player_control_get_aim_score(long user_index)
 {
-	s_player_control_globals *globals = player_control_globals();
-
-	return globals->entries[user_index].aim_target.primary_score > globals->entries[user_index].aim_target.secondary_score ?
-		globals->entries[user_index].aim_target.primary_score : globals->entries[user_index].aim_target.secondary_score;
+	// Each score looks the entry up again to match the original's code.
+	return player_control_local_state(user_index)->aim_target.primary_score >
+			player_control_local_state(user_index)->aim_target.secondary_score ?
+		player_control_local_state(user_index)->aim_target.primary_score :
+		player_control_local_state(user_index)->aim_target.secondary_score;
 }
 
 // Returns the player a local player aims at, or -1 if there is none or that player has no unit any more.
 // @retail 0x187450
 long player_control_find_aimed_player(long user_index)
 {
-	s_player_control_action_state *entry = &player_control_globals()->entries[user_index];
+	s_player_control_action_state *entry = player_control_local_state(user_index);
 	// The caller supplies a local slot. Keep the compiler from adding an empty-entry check.
 	__assume(entry != NULL);
 	long result = NONE;
@@ -361,7 +318,7 @@ short player_control_requested_magnification_index(long user_index)
 
 	if (user_index != NONE)
 	{
-		result = player_control_globals()->entries[user_index].desired_zoom_level;
+		result = player_control_local_state(user_index)->desired_zoom_level;
 	}
 	return result;
 }
@@ -372,7 +329,7 @@ void player_control_on_object_deleted(long datum_index)
 {
 	for (long i = 0; i < k_local_player_limit; i++)
 	{
-		s_player_control_action_state *entry = &player_control_globals()->entries[i];
+		s_player_control_action_state *entry = player_control_local_state(i);
 
 		if (entry->aim_target.object_index == datum_index)
 		{
@@ -440,7 +397,6 @@ struct s_player_menu_buttons
 CHECK_OFFSET(s_player_menu_buttons, back_frames_down, _gamepad_action_back);
 
 #define FLAG(bit) (1 << (bit))
-#define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
 // Records input in action_mask before applying script restrictions. Once suppression ends, each lock
 // clears when its tested bit is off (interaction press, confirm down or cancel down). Scripts can
@@ -452,98 +408,98 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 	// simulation tick, so its bit is never set here.
 	if (action->interaction_flags & FLAG((long)_interaction_use_pressed_bit))
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_interaction_bit);
+		g_player_control_globals->action_flags.has_requested_interaction = true;
 	}
 	if (action->action_buttons & FLAG((long)_input_jump_bit))
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_jump_bit);
+		g_player_control_globals->action_flags.has_requested_jump = true;
 	}
 	if (action->action_buttons & FLAG((long)_input_throw_grenade_bit))
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_grenade_bit);
+		g_player_control_globals->action_flags.has_requested_grenade = true;
 	}
 	if (action->action_buttons & FLAG((long)_input_light_bit))
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_flashlight_bit);
+		g_player_control_globals->action_flags.has_requested_flashlight = true;
 	}
 	if (action->action_buttons & FLAG((long)_input_melee_bit))
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_melee_bit);
+		g_player_control_globals->action_flags.has_requested_melee = true;
 	}
 	if (action->request_flags & FLAG((long)_input_confirm_bit))
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_confirm_bit);
+		g_player_control_globals->action_flags.has_confirmed = true;
 	}
 	if (action->request_flags & FLAG((long)_input_cancel_bit))
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_cancel_bit);
+		g_player_control_globals->action_flags.has_cancelled = true;
 	}
 	if (action->request_flags & FLAG((long)_input_zoom_press_bit))
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_zoom_bit);
+		g_player_control_globals->action_flags.has_requested_zoom = true;
 	}
 	if (action->request_flags & FLAG((long)_input_switch_weapon_bit))
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_switch_weapon_bit);
+		g_player_control_globals->action_flags.has_requested_weapon_switch = true;
 	}
 	if (action->request_flags & FLAG((long)_input_switch_grenade_bit))
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_switch_grenade_bit);
+		g_player_control_globals->action_flags.has_requested_grenade_switch = true;
 	}
 	// Scripts count any pressure on the main trigger as firing.
 	if (action->main_fire_pressure > 0.0f)
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_fire_bit);
+		g_player_control_globals->action_flags.has_trigger_input = true;
 	}
 	if (menu_buttons->start_frames_down > 0)
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_start_bit);
+		g_player_control_globals->action_flags.has_pressed_start = true;
 	}
 	if (menu_buttons->back_frames_down > 0)
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_back_bit);
+		g_player_control_globals->action_flags.has_pressed_back = true;
 	}
 
 	// Record both the resulting look direction and the original vertical stick direction.
 	if (action->pitch_delta > 0.0f)
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_look_up_bit);
+		g_player_control_globals->action_flags.has_looked_up = true;
 	}
 	else if (action->pitch_delta < 0.0f)
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_look_down_bit);
+		g_player_control_globals->action_flags.has_looked_down = true;
 	}
 	if (action->yaw_delta > 0.0f)
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_turn_left_bit);
+		g_player_control_globals->action_flags.has_turned_left = true;
 	}
 	else if (action->yaw_delta < 0.0f)
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_turn_right_bit);
+		g_player_control_globals->action_flags.has_turned_right = true;
 	}
 	if (action->move_forward > 0.0f)
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_move_forward_bit);
+		g_player_control_globals->action_flags.has_moved_forward = true;
 	}
 	else if (action->move_forward < 0.0f)
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_move_backward_bit);
+		g_player_control_globals->action_flags.has_moved_backward = true;
 	}
 	if (action->move_left > 0.0f)
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_move_left_bit);
+		g_player_control_globals->action_flags.has_moved_left = true;
 	}
 	else if (action->move_left < 0.0f)
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_move_right_bit);
+		g_player_control_globals->action_flags.has_moved_right = true;
 	}
 	if (action->uninverted_pitch > 0.0f)
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_stick_up_bit);
+		g_player_control_globals->action_flags.was_stick_pushed_up = true;
 	}
 	else if (action->uninverted_pitch < 0.0f)
 	{
-		g_player_control_globals->action_mask |= FLAG((long)_script_stick_down_bit);
+		g_player_control_globals->action_flags.was_stick_pushed_down = true;
 	}
 
 	// Suppression forces a release but leaves the down bit alone. After suppression ends,
@@ -557,8 +513,10 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 	}
 	else if (TEST_FIELD_BIT(g_player_control_globals->input_lock_flags.has_requested_interaction))
 	{
-		SET_FLAG(globals->input_lock_mask, (long)_script_interaction_bit,
-			TEST_FIELD_BIT(action->interaction_bits.primary_pressed));
+		if (TEST_FIELD_BIT(action->interaction_bits.primary_pressed))
+			globals->input_lock_flags.has_requested_interaction = true;
+		else
+			globals->input_lock_flags.has_requested_interaction = false;
 		action->interaction_flags = (action->interaction_flags &
 			~(FLAG((long)_interaction_use_held_bit) | FLAG((long)_interaction_use_pressed_bit))) |
 			FLAG((long)_interaction_use_released_bit);
@@ -571,7 +529,10 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 	}
 	else if (TEST_FIELD_BIT(g_player_control_globals->input_lock_flags.has_confirmed))
 	{
-		SET_FLAG(globals->input_lock_mask, (long)_script_confirm_bit, TEST_FIELD_BIT(action->request_bits.is_confirm_down));
+		if (TEST_FIELD_BIT(action->request_bits.is_confirm_down))
+			globals->input_lock_flags.has_confirmed = true;
+		else
+			globals->input_lock_flags.has_confirmed = false;
 		action->request_flags &= ~FLAG((long)_input_confirm_bit);
 	}
 
@@ -581,7 +542,10 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 	}
 	else if (TEST_FIELD_BIT(g_player_control_globals->input_lock_flags.has_cancelled))
 	{
-		SET_FLAG(globals->input_lock_mask, (long)_script_cancel_bit, TEST_FIELD_BIT(action->request_bits.is_cancel_down));
+		if (TEST_FIELD_BIT(action->request_bits.is_cancel_down))
+			globals->input_lock_flags.has_cancelled = true;
+		else
+			globals->input_lock_flags.has_cancelled = false;
 		action->request_flags &= ~FLAG((long)_input_cancel_bit);
 	}
 

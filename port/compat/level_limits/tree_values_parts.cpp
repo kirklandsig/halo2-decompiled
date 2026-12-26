@@ -19,13 +19,13 @@ static void tree_make(unsigned char const *values, long size, long axis)
 
 	memset(tree, 0, sizeof(tree));
 	((float *)tree)[3] = 1.0f;
-	*next++ = _havok_tree_command_add_offset_one_byte;
+	*next++ = _havok_grid_command_add_key_base_8;
 	*next++ = 10;
 	if (axis == NONE)
 	{
 		for (long i = 0; i < 3; i++)
 		{
-			*next = (unsigned char)(_havok_tree_command_bounds_x + i);
+			*next = (unsigned char)(_havok_grid_command_clip_x_8 + i);
 			next += 3;
 		}
 	}
@@ -33,11 +33,11 @@ static void tree_make(unsigned char const *values, long size, long axis)
 	next += size;
 	if (axis != NONE)
 	{
-		*next++ = (unsigned char)(_havok_tree_command_bounds_x + axis);
+		*next++ = (unsigned char)(_havok_grid_command_clip_x_8 + axis);
 		*next++ = 0;
 		*next++ = 0x80;
 	}
-	*next = k_havok_tree_inline_leaf_base + 3;
+	*next = _havok_grid_command_leaf_0 + 3;
 }
 
 /* Tells whether a view and a sphere, which end 100 units from the corner of the tree, both find the leaf: by itself when

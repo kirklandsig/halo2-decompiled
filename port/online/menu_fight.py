@@ -48,7 +48,7 @@ OBJECT_CENTRE, OBJECT_POSITION, OBJECT_VITALITY = 0x30, 0x64, 0xe4
 # rounds not loaded and loaded (src/weapons.cpp)
 UNIT_WEAPONS, WEAPON_ROUNDS = 0x218, 0x22a
 # the first local player's control entry: its view's angles
-# (src/player_control_view.cpp's s_player_control_globals)
+# (include/globals.h's s_player_control_globals_view)
 CONTROL_ENTRY, CONTROL_FACING = 0x14, 0x10
 # the engine's globals: each player's score (include/game_engine_shared_rules.h), and
 # the game's options: its score and time limits (include/globals.h,

@@ -1847,10 +1847,10 @@ struct s_player_control_flags
 	dword has_looked_down : 1;
 	dword has_turned_left : 1;
 	dword has_turned_right : 1;
-	dword bit14 : 1;
-	dword bit15 : 1;
-	dword bit16 : 1;
-	dword bit17 : 1;
+	dword has_moved_forward : 1;
+	dword has_moved_backward : 1;
+	dword has_moved_left : 1;
+	dword has_moved_right : 1;
 	dword has_pressed_start : 1;
 	dword has_pressed_back : 1;
 	dword has_requested_flashlight : 1;
