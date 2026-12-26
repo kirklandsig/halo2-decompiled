@@ -13,7 +13,7 @@ struct s_location
 {
 	long leaf_index;
 	short cluster_index;
-	short bsp_index;
+	short bsp_index;  /* position queries retain the loaded BSP even when the point is outside it */
 };
 
 /* Returns a pointer into the live node array. The caller supplies a valid node index. */
@@ -29,8 +29,9 @@ s_location *object_get_root_location(long object_index, s_location *location);
    from the root object. Either output may be NULL. */
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
 
-/* Writes the region count and any requested array addresses. The current and original permutations
-   are byte arrays. The last array holds one s_region_permutation_choice per region. */
+/* region_count is required. Each array output may be NULL. The first two arrays hold one byte per
+   region for the current permutation and the one saved at creation. The last holds one
+   s_region_permutation_choice per region. saved_permutations and choices receive addresses as longs. */
 void __fastcall object_get_region_arrays(long object_index, long *region_count, byte **current_permutations,
 	long *saved_permutations, long *choices);
 
@@ -40,11 +41,12 @@ bool __fastcall object_get_tint_color(long object_index, long tint_index, point3
 /* Returns NULL for a stale or missing index or an excluded type. A mask of NONE accepts all types, zero none. */
 s_object *__fastcall object_try_get(long object_index, dword type_mask);
 
-/* Checks the same identifier and type as object_try_get, with an explicit lower bound on the slot. */
+/* Gives the same result as object_try_get. The extra lower bound test always passes because the
+   slot is the low 16 bits of the object index. */
 s_object *__fastcall object_try_get_bounded(long object_index, dword type_mask);
 
-/* Climbs from an object to its parent as long as the object is one that the parent's model variant
-   created, and returns the object where that ends. */
+/* Follows parent links only while the current object was created by its parent's model variant.
+   Returns the first object without that flag, or NONE if the chain runs out or the input is NONE. */
 long __fastcall object_get_controlling_parent(long object_index);
 
 /* Returns the topmost parent, the object itself if unattached, or NONE for NONE. */

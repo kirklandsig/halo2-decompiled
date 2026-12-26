@@ -6,7 +6,8 @@
 
 #include "base_definitions.h"
 
-/* A centered shape starts one radius above the spawn point. Its capsule already starts at that height. */
+/* A centered shape uses the lower sphere center as its origin. At spawn, a nonflying biped with
+   this shape moves one radius along the placement's up axis. */
 enum
 {
 	k_biped_centered_shape = 1,
@@ -62,7 +63,8 @@ word *__fastcall biped_mark_external_force(long biped_object_index);
    Height follows crouch and is zero for a sphere. */
 void __stdcall biped_get_collision_capsule(long object_index, point3f *center, real *height, real *radius);
 
-/* Mode 0 uses the current eye. Modes 1 and 2 raise origin to standing and crouching eye height.
+/* Mode 0 uses the current eye, at standing height during a forced lunge crouch. Modes 1 and 2 use
+   standing and crouching eye height at origin. All three adjust for camera pitch and obstructions.
    Mode 3 adds offsets along forward, horizontal left and world up to origin, in that order. */
 void __stdcall biped_get_aim_origin(
 	point3f *point, long biped_object_index, short mode, point3f const *origin, vector3f const *forward,
@@ -84,12 +86,14 @@ void __fastcall biped_get_ground_location(
    drops that restriction. */
 void __fastcall biped_place_after_vehicle_exit(long biped_object_index, long vehicle_index);
 
-/* Writes a signed offset in world units. With no steps, leaves the output alone and returns false.
+/* Writes the signed height to add to the physics body's z coordinate to get the biped's, in world
+   units. With no steps, leaves the output alone and returns false.
    A step is the distance traveled at 0.15 units per second for one tick. */
 bool __stdcall biped_get_lunge_height_offset(long biped_object_index, real *height_offset);
 
-/* Rebuilds the biped and blends a stored pose into the airborne animation over 0.267 seconds.
-   With place set, looks for a clear spot only if ragdoll mode is nonzero after the rebuild. */
+/* If the biped kept its pose, blends it into the airborne death animation over 0.267 seconds.
+   Clears ragdoll mode before rebuilding the physics. The placement test requires both place
+   and a nonzero ragdoll mode after the rebuild. */
 void __stdcall biped_exit_ragdoll(long biped_object_index, bool place);
 
 /* Caps the initial stun at 255 ticks. If the tag calls for a fall and the stun lasts more than one tick,
@@ -103,8 +107,8 @@ void __fastcall biped_clear_landing(long biped_object_index);
 void __fastcall biped_on_platform_removed(long biped_object_index);
 
 /* Raises the biped's speed along its up vector to its jump speed, measured against the platform it stands
-   on. Airborne bipeds and hard landings block takeoff. Stun weakens a player's jump. An actor may
-   change the jump or refuse it. Returns true on takeoff. */
+   on. Airborne bipeds and hard landings block takeoff. Stun weakens a player's jump. An actor on foot
+   can substitute a saved launch velocity. Returns true on takeoff. */
 bool __stdcall biped_apply_takeoff_velocity(long biped_object_index);
 
 /* On entering fallen physics, saves the hit if given both a node and a direction. A knockdown freezes

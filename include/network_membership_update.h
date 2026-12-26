@@ -9,7 +9,7 @@
 
 enum { k_membership_update_maximum_changes = 32 };
 
-/* Only an addition needs the player identity and slots. */
+/* Every change names a session player slot. Only an addition sends the user ID, machine and local slot. */
 enum e_membership_player_change_kind
 {
 	_membership_player_change_remove,
@@ -27,7 +27,7 @@ struct s_membership_member_change
 	dword machine_identity[sizeof(s_session_member_identity) / sizeof(dword)];
 	union
 	{
-		bool has_property_update;
+		bool has_property_update;  /* send the validity flag and property changes, even for a new member */
 		byte has_property_update_byte;
 	};
 	union
@@ -56,7 +56,7 @@ struct s_membership_player_change
 	dword user_identity[sizeof(XUID) / sizeof(dword)];
 	short member_index;
 	short local_user_index;  /* slot on the member machine, 0 through 3 */
-	byte has_property_update;  /* no controller means no properties or voice flags, even on an addition */
+	byte has_property_update;  /* send the controller, both sets of properties and the voice flags */
 	byte unknown15[3];
 	long controller_index;
 	byte requested_properties[sizeof(s_player_properties)];
@@ -79,7 +79,7 @@ CHECK_OFFSET(s_membership_player_change, requested_properties, 0x1c);
 CHECK_OFFSET(s_membership_player_change, assigned_properties, 0xac);
 CHECK_OFFSET(s_membership_player_change, voice_flags, 0x13c);
 
-/* Changes since base_version, or the full roster if base_version is NONE. */
+/* A peer must have base_version to apply the changes. NONE means a full roster, including the leader. */
 struct s_membership_update
 {
 	s_message_header header;

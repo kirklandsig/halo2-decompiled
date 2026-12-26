@@ -26,7 +26,7 @@ struct s_game_results
 	byte is_receiving_from_host;               /* the host sends this machine the running results */
 	byte unknown03;
 	dword sample_index;                        /* next event slot, wrapping back to zero */
-	dword event_time;                          /* start time or last attempt to log a holder, in seconds */
+	dword event_time;                          /* time(NULL) at setup or the last attempt to log an objective holder */
 	byte unknown0c[0x10 - 0xc];
 	byte valid;                                /* set once game_results_start has filled in the record */
 	byte final;                                /* the results are ready for postgame queries */
@@ -34,10 +34,10 @@ struct s_game_results
 	byte unknown13;
 	long variant_index;                        /* the matchmaking hopper the game was started from, or NONE */
 	word names[k_language_count][k_matchmaking_hopper_name_length];  /* the hopper's name in each language */
-	bool is_party_limited;                     /* matchmaking_hopper_is_party_limited of the hopper */
-	bool hopper_has_teams;                     /* matchmaking_hopper_has_teams of the hopper */
-	bool uses_team_parties;                    /* the hopper takes parties up to the size of a team */
-	byte team_mode;                            /* set in a team game */
+	bool is_party_limited;                     /* the hopper restricts party size */
+	bool hopper_has_teams;                     /* matchmaking puts players into teams */
+	bool uses_team_parties;                    /* a party forms a team of its own */
+	byte team_mode;                            /* the match itself uses teams */
 	byte unknown013c[0x140 - 0x13c];
 	long round_id_low;                         /* the two halves of the id of the online round */
 	long round_id_high;
@@ -64,8 +64,10 @@ struct s_game_results
 	};
 	s_game_results_team_entry teams[k_results_slot_count];  /* includes unused team slots */
 	s_game_results_counters counters;          /* the statistics of each player, pair of players and team */
-	byte samples[k_results_event_capacity * k_results_event_bytes];  /* circular event log */
-	s_game_results_machine addresses[k_results_slot_count];
+	/* Circular log of kills, objective holders and scores. Each s_result_event in game_results_recording.cpp
+	   records seconds since the match began. */
+	byte samples[k_results_event_capacity * k_results_event_bytes];
+	s_game_results_machine addresses[k_results_slot_count];  /* machine slots, indexed by each player's address_index */
 	byte unknowndce4[0xdce8 - 0xdce4];
 };
 CHECK_OFFSET(s_game_results, sample_index, 4);

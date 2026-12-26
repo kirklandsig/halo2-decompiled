@@ -7,7 +7,8 @@
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 
-/* Return size bytes from the scratch stack or a new overflow page. */
+/* Return size bytes from the scratch stack or a new overflow page. The caller rounds the size
+   before allocation and releases blocks in reverse order. */
 inline void *havok_stack_array_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;

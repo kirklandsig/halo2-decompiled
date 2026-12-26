@@ -4,7 +4,7 @@
 #ifndef PACKED_GAME_RESULTS_H
 #define PACKED_GAME_RESULTS_H
 
-/* Bytes to reserve for the upload buffer. */
+/* Bytes to reserve for one packed game result (grs). Campaign completion uses a smaller record. */
 enum { k_packed_grs_size = 0x150bc };
 
 struct s_clc_source;
@@ -12,12 +12,14 @@ struct s_packed_clc;
 struct s_grs_source;
 struct s_packed_grs;
 
-/* Write the level, difficulty and co-op setting, then the local profiles in their controller
-   slots. Write an empty profile for a signed-in slot with no active profile. */
+/* Read the level, difficulty and co-op setting from a snapshot starting at s_current_game::game_type.
+   Write a profile for every controller. Signed-out slots and slots with profile index NONE get
+   empty profiles with their record tags. */
 void __fastcall packed_clc_write(s_clc_source const *source, s_packed_clc *packed);
 
-/* Write the playlist, the rules, the players, the teams, the statistics, the
-   events, the controller settings of the local players and the machines. */
+/* source starts at g_game_results.valid. Write the playlist, rules, players, teams, statistics,
+   events and machines. Take controller settings from the signed-in local slots and write zero
+   settings for the others. */
 void __fastcall packed_grs_write(s_grs_source const *source, s_packed_grs *packed);
 
 #endif

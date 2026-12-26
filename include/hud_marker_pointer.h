@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 
+/* The pointer reads these views of s_marker_list and s_hud_marker_icon_placement respectively. */
 struct s_hud_marker_pointer_view;
 struct s_hud_marker_pointer_placement;
 

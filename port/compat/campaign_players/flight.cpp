@@ -29,9 +29,9 @@ short vehicle_load_units_from_list(long, long, long list)
 
 static void script_seats(long place)
 {
-	arguments[0] = HANDLE(MACHINE);
-	arguments[2] = object_list_create();
-	object_list_prepend(arguments[2], HANDLE(script_player(place)));
+	arguments[0].long_integer = HANDLE(MACHINE);
+	arguments[2].long_integer = object_list_create();
+	object_list_prepend(arguments[2].long_integer, HANDLE(script_player(place)));
 	script_calls(g_hs_vehicle_load_units_signature);
 }
 

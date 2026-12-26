@@ -1,5 +1,5 @@
-/* Actors can rush a target or leap at it to strike. Aggressive pursuit favors melee and keeps the actor from
-   evading threats. */
+/* Actors can rush a target or leap at it to strike. Aggressive pursuit favors melee and suppresses the
+   behaviors that steer away from hazards. The actor can still dive. */
 
 #ifndef ACTOR_BEHAVIOR_MELEE_H
 #define ACTOR_BEHAVIOR_MELEE_H

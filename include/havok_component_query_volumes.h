@@ -1,5 +1,5 @@
-/* Vehicle query volumes track nearby bodies in a box or around the wheels. Temporary volumes
-   test whether an object has room to move. */
+/* Vehicle query volumes track nearby bodies in a box or around the vehicle's friction points.
+   Temporary volumes test whether an object has room to move. */
 
 #ifndef HAVOK_COMPONENT_QUERY_VOLUMES_H
 #define HAVOK_COMPONENT_QUERY_VOLUMES_H
@@ -37,7 +37,8 @@ PRIVATE __forceinline void *contact_query_allocate(long size)
 	return block;
 }
 
-/* For vehicle boxes, filter holds the collision layer in the low 16 bits and the object slot plus one
+/* The box uses the lower and upper corners in world space and ignores shape.
+   For vehicle boxes, filter holds the collision layer in the low 16 bits and the object slot plus one
    in the high 16 bits. */
 struct c_contact_query_bounds_info
 {
@@ -114,7 +115,8 @@ public:
 	}
 };
 
-/* Records a hit only for a rigid body whose shape passes the material exclusion test. */
+/* Sets found when the root is a rigid body with an entity and the hit shape has no material
+   exclusion code. Clear found before reusing the callback for another position. */
 class c_contact_presence : public c_contact_callback
 {
 public:
@@ -123,7 +125,8 @@ public:
 	long unknown08;
 };
 
-/* The query tests nearby bodies and reports hits to the callback. */
+/* Tests the placed shape for penetration against the bodies overlapping its bounds,
+   starting with the last body in the list. Reports penetrating pairs to the callback. */
 class c_contact_query_dispatch
 {
 public:
@@ -149,7 +152,8 @@ public:
 	/* Registers overlaps, notifies listeners and returns the volume. */
 	void *add(void *volume);
 
-	/* Reports lost overlaps and notifies listeners before dropping the world's reference. */
+	/* Requires a volume in this world. Reports lost overlaps and notifies listeners before
+	   dropping the world's reference. The last volume takes the vacated slot. */
 	void remove(void *volume);
 };
 

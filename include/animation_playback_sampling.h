@@ -57,7 +57,8 @@ enum
 	k_channel_is_at_end_mask = k_channel_is_ending_flag | k_channel_has_ended_flag,
 };
 
-/* The lookup to repeat when refreshing a channel. NONE means there is no lookup. */
+/* How the channel found its clip. channel_refresh repeats the lookup for animations, overlays,
+   suspensions and functions. It clears indexed clips, transitions and channels with source kind NONE. */
 enum e_channel_source_kind
 {
 	_channel_source_animation = 0,  /* of a set, or a named one */
@@ -134,6 +135,7 @@ public:
 	bool allows_transition_offset() const;
 
 	/* Read the current whole frame's position key and its change per second at this rate.
+	   Return true even without position keys, in which case both outputs are zero.
 	   Without a clip return false and leave both outputs alone. */
 	bool velocity_get(vector3f *position_out, vector3f *velocity) const;
 	/* Read movement and turn in units and radians per second, both zero without a clip. */
@@ -148,7 +150,8 @@ public:
 
 	long graph_tag_index; /* NONE on an empty channel */
 	c_animation_in_graph animation_id;
-	/* The set or name used to find the clip and, for indexed clips, the item and variant. NONE if unused. */
+	/* The set or name used to find the clip. Indexed clips also keep the item index and the
+	   animation's index within that item, before variant selection. NONE if unused. */
 	long set_id;
 	char item_index;
 	char animation_index;
@@ -171,7 +174,8 @@ public:
 	real frame_position; /* fractional frame, counted from zero */
 };
 
-/* Reports events from the lower frame up to but excluding the higher frame in either direction.
+/* Advance to frame, an absolute frame position. Backward playback stops at frame zero without looping.
+   Report events from the lower frame up to but excluding the higher frame in either direction.
    At the end it checks again from the old position, so callbacks can repeat. A loop carries the excess
    into the next pass. If a callback replaces the clip, the new clip keeps its position. */
 void __stdcall c_animation_channel_advance(c_animation_channel *channel, real frame, s_animation_state *state,
@@ -180,9 +184,9 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 /* Fill the decoder input, waiting for the clip data if needed. An empty animation ID leaves data alone. */
 void __fastcall c_animation_channel_data_get(c_animation_channel const *channel, s_animation_data *data);
 
-/* Decodes one node's position at a frame, cut to a whole one. node_index counts only the nodes that have
-   an animated position (s_animation_data::has_animated_position). */
+/* Decode a node's position at a whole frame, dropping the fraction. position_index is the number
+   of set bits before this node in s_animation_data::get_animated_position_flags(). */
 void __fastcall c_animation_channel_node_position_get(
-	c_animation_channel const *channel, point3f *position, real frame, short node_index);
+	c_animation_channel const *channel, point3f *position, real frame, short position_index);
 
 #endif

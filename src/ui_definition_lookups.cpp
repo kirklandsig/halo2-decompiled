@@ -77,7 +77,8 @@ long ui_definition_find_range(long player_level)
 		{
 			s_ui_globals_definition::s_user_interface_globals_range *range = &ui_definition->ranges[index];
 
-			if ((player_level < range->lower ? range->lower : (player_level > range->upper ? range->upper : player_level)) == player_level)
+			if ((player_level < range->lower ? range->lower :
+				(player_level > range->upper ? range->upper : player_level)) == player_level)
 			{
 				result = index;
 				break;

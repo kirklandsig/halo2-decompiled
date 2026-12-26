@@ -16,9 +16,9 @@ struct s_ai_object
 {
 	long definition_index;
 	byte unknown004[0x19 - 0x4];
-	byte attack_restrictions;
+	byte attack_restrictions; /* Damage can restrict melee with bit 0 and block firing with bit 1. */
 	byte unknown01a[0x30 - 0x1a];
-	point3f position;
+	point3f position; /* Center of the object's bounding sphere. */
 	byte unknown03c[0x88 - 0x3c];
 	vector3f velocity;
 	byte unknown094[0x134 - 0x94];
@@ -28,9 +28,9 @@ struct s_ai_object
 	byte unknown213[0x218 - 0x213];
 	long weapons[k_unit_weapon_slot_count]; /* Object indices, NONE for empty slots. */
 	byte unknown228[0x23c - 0x228];
-	char selected_grenade_type; /* Used when choosing grenade drops. */
+	char selected_grenade_type; /* Selects the character's throwing and drop settings, or NONE. */
 	byte unknown23d[0x34c - 0x23d];
-	byte airborne_ticks; /* A ground vehicle cannot start boosting while this is positive. */
+	byte airborne_ticks; /* On a vehicle, a positive count stops a nonflying actor from starting a boost. */
 	byte unknown34d[0x350 - 0x34d];
 };
 
@@ -42,7 +42,7 @@ struct s_ai_object_header
 };
 
 /* g_actor_behavior_allowed_types holds one bit per behavior. Peek is bit 12 in the second
-   word and ram is bit 19 in the third. */
+   dword and ram is bit 19 in the third. */
 struct s_slot_type_bits
 {
 	dword word0;

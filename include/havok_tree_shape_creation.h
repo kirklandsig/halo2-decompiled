@@ -9,7 +9,8 @@ struct s_havok_tree_shape_description;
 /* The new shape retains both the child collection and the tree used to query it. */
 c_havok_tree_shape *__cdecl havok_tree_type_create(s_havok_tree_shape_description const &info);
 
-/* The caller supplies storage for the description. All three fields start at zero. */
+/* Initializes 12 bytes of caller-supplied storage. All three fields start at zero.
+   Supply the child collection and tree code before calling havok_tree_type_create. */
 void __cdecl havok_tree_type_init_description(void *memory);
 
 #endif

@@ -1,5 +1,5 @@
-/* The gamertag select screen and its list: a player picks the online account to sign in with, a guest of
-   an account that is signed in already, to stay offline, or to make a new account. */
+/* On the gamertag select screen a player can choose a stored account, join a signed-in account as
+   a guest or create an account. Play Offline appears only when no controller has an online user. */
 
 #ifndef ONLINE_ACCOUNT_PICKER_H
 #define ONLINE_ACCOUNT_PICKER_H

@@ -7,9 +7,10 @@
 
 union vector3f;
 
-/* Checks whether the actor has a path, including one just completed. */
+/* Check the path's validity flag. Arrival sets it, but the next path following update clears it. */
 byte __fastcall actor_has_valid_route(long actor_index);
 
+/* Check the recorded arrival even if the actor has since discarded the path. */
 bool __fastcall actor_has_arrived(long actor_index);
 
 /* Checks whether the last attempt to reach the movement goal failed. */

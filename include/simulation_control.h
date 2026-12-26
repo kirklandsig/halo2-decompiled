@@ -1,14 +1,16 @@
+/* Players and actors send one tick of controls at a time. A separate report carries the motion
+   of the player's unit or the vehicle it drives. */
+
 #ifndef SIMULATION_CONTROL_H
 #define SIMULATION_CONTROL_H
 
 #include "simulation_aim_target.h"
 #include "unit_weapon_set.h"
 #include "layout_checks.h"
-
 #include "weapons.h"
 #include "unit_object_type.h"
 
-// The packet compresses four action buttons into the low bits of one word.
+/* The packet compresses four action buttons into the low bits of one word. */
 enum
 {
 	k_packet_crouch = 1,
@@ -17,12 +19,12 @@ enum
 	k_packet_lower_weapon = 8
 };
 
-// The player action and unit controls use the same button positions.
+/* The player action and unit controls use the same button positions. */
 enum
 {
 	k_control_crouch = 1,
 	k_control_jump = 2,
-	k_control_boost = 0x800,
+	k_control_boost = k_unit_boost_button,
 	k_control_lower_weapon = 0x4000,
 	k_main_replicated_primary = 0x40000,
 	k_main_replicated_secondary = 0x80000,
@@ -50,16 +52,24 @@ struct s_simulation_control_packet
 {
 	union
 	{
-		real facing_yaw;
+		real facing_yaw; /* radians, 0 to 2 pi */
 		long facing_yaw_bits;
 	};
 	union
 	{
-		real facing_pitch;
+		real facing_pitch; /* radians, -pi to pi on the wire */
 		long facing_pitch_bits;
 	};
-	union { real throttle_i; long throttle_i_bits; };
-	union { real throttle_j; long throttle_j_bits; };
+	union
+	{
+		real throttle_i; /* horizontal movement, -1 to 1 on each axis */
+		long throttle_i_bits;
+	};
+	union
+	{
+		real throttle_j;
+		long throttle_j_bits;
+	};
 	union
 	{
 		word buttons;
@@ -68,7 +78,7 @@ struct s_simulation_control_packet
 	s_unit_weapon_set weapons;
 	union
 	{
-		short zoom_level;
+		short zoom_level; /* NONE or a zero-based magnification step */
 		word zoom_bits;
 	};
 	union
@@ -77,7 +87,7 @@ struct s_simulation_control_packet
 		bool triggers[k_unit_hand_count * k_weapon_trigger_slots];
 		byte trigger_flags[k_unit_hand_count * k_weapon_trigger_slots];
 	};
-	bool send_aim_target;
+	bool send_aim_target; /* the target itself can still be absent */
 	byte unknown1d[0x3];
 	s_aim_target_result aim_target;
 	union
@@ -85,7 +95,11 @@ struct s_simulation_control_packet
 		bool did_dry_fire[k_unit_hand_count];
 		byte dry_fire[k_unit_hand_count];
 	};
-	union { bool motion_sensor_active_bool; byte motion_sensor_active; };
+	union
+	{
+		bool motion_sensor_active_bool;
+		byte motion_sensor_active;
+	};
 	byte unknown33[0x1];
 };
 CHECK_SIZE(s_simulation_control_packet, 0x34);
@@ -112,15 +126,15 @@ CHECK_OFFSET(s_simulation_control_packet, dry_fire, 0x30);
 CHECK_OFFSET(s_simulation_control_packet, motion_sensor_active, 0x32);
 CHECK_OFFSET(s_simulation_control_packet, motion_sensor_active_bool, 0x32);
 
-// A driver reports the vehicle. The receiver resolves the entity before applying motion.
+/* The player's machine reports the root object's world position, orientation and velocities. */
 struct s_player_object_motion
 {
 	long entity_identifier;
 	point3f position;
 	vector3f forward;
 	vector3f up;
-	vector3f linear_velocity;
-	vector3f angular_velocity;
+	vector3f linear_velocity; /* world units per second */
+	vector3f angular_velocity; /* radians per second */
 };
 CHECK_SIZE(s_player_object_motion, 0x40);
 CHECK_OFFSET(s_player_object_motion, entity_identifier, 0);

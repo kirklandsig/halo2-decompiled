@@ -19,7 +19,7 @@ enum { k_maximum_ai_importance_entries = 0x100 };
 struct s_ai_importance_entry
 {
 	byte kind;
-	long index;
+	long index; /* Actor datum index or squad slot number. */
 	long importance; /* Game tick when the actor fell asleep or the squad last woke up. */
 };
 CHECK_SIZE(s_ai_importance_entry, 0xc);
@@ -64,7 +64,7 @@ short __fastcall ai_player_index_get(long player_index);
 /* Return the player's AI record or NULL if the player has none. */
 s_ai_player *__fastcall ai_player_get(long player_index);
 
-/* Cancels the seat reservation of each player whose unit was deleted. */
+/* Cancel every player reservation for a seat in the deleted vehicle. */
 void __fastcall ai_players_unit_deleted(long unit_index);
 
 /* Passes the direction and strength of a damage impulse to the actor controlling the unit. */
@@ -82,8 +82,8 @@ long __fastcall ai_resolve_damage_source(long object_index, bool credit_gunner);
    While AI is off the mask stays empty. Always returns true. */
 bool __fastcall ai_build_actor_cluster_mask(dword *mask, short count);
 
-/* Returns the threat that a line of dialogue with this threat level needs, from the globals tag, or 0 when
-   there is none. */
+/* Return the minimum smoothed threat needed to speak a line. Dialogue levels 1 through 8
+   select thresholds in the AI globals. Return zero for other levels or missing settings. */
 real __fastcall ai_get_threat_threshold(short threat_level);
 
 /* Clamp the one-second probability to [0, 1] and return the equivalent chance per game tick. */
@@ -130,8 +130,9 @@ bool __fastcall ai_has_checkpoint_threat(long *unit_index);
    cooperative game. */
 bool __fastcall ai_is_respawn_blocked(void);
 
-/* Lets the firing actor track shots that fall short of its target. */
-void __stdcall ai_on_projectile_impact(long projectile_index, long target_index);
+/* While AI is active, update the firing actor's count of shots falling short during a stationary burst.
+   hit_object_index is the object the projectile struck, or NONE. */
+void __stdcall ai_on_projectile_impact(long projectile_index, long hit_object_index);
 
 /* Starts the AI for a map with everything empty and the scenario's squads loaded. In multiplayer it stays off. */
 void ai_reset_map_state(void);
@@ -147,8 +148,8 @@ short __stdcall ai_collect_friendly_fire_capsules(
 long __stdcall actor_create(long definition_index);
 
 /* Tells whether a shot from origin along direction (its full length) would pass all friends.
-   excluded_object does not count. blocking_index, if given, gets the prop reference of the friend in
-   the way, or NONE. */
+   Skip excluded_object. If supplied, blocking_index gets the first blocker's prop reference or NONE.
+   A clump member can block the shot even when blocking_index receives NONE. */
 bool __fastcall ai_firing_line_is_clear(
 	long actor_index, long excluded_object, point3f const *origin, vector3f const *direction,
 	long *blocking_index);

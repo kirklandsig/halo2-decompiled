@@ -7,6 +7,7 @@
 
 struct s_havok_collision_dispatcher;
 
+/* Enables swept shapes, their collision handlers and the world's contact speed limiter. */
 extern byte g_havok_swept_collision_enabled;
 
 /* Registers alternate shape types, then agents. A later registration replaces an earlier one for

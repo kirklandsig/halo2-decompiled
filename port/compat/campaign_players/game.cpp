@@ -170,9 +170,9 @@ static void object_pool_begin(s_record_pool *pool, byte *data, dword *bitmap, lo
 /* ---- script calls ---- */
 
 extern real const g_player_look_pitch_threshold = 0;
-long arguments[4];
+script_value arguments[4];
 s_hs_builtin_signature *g_hs_functions_table[1];
-long *__stdcall hs_evaluate_frame_collect_parameters(long, short, short const *, bool) { return arguments; }
+script_value *__stdcall hs_evaluate_frame_collect_parameters(long, short, short const *, bool) { return arguments; }
 void hs_thread_return_value(long, long) {}
 
 void script_calls(s_hs_builtin_signature const &function)
@@ -194,8 +194,8 @@ void __stdcall hs_object_apply_cutscene_flag(long unit, short flag, bool move, b
 
 void script_places(long number, short flag)
 {
-	arguments[0] = HANDLE(number);
-	arguments[1] = flag;
+	arguments[0].long_integer = HANDLE(number);
+	arguments[1].bits = flag;
 	script_calls(g_hs_place_at_flag_builtin);
 }
 

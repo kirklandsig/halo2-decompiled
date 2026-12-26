@@ -12,7 +12,8 @@ struct transform4x3f;
 union vector3f;
 
 /* Returns the number of points written, up to maximum_count. With keep_inside, retain signed
-   distances at least tolerance. Otherwise retain distances strictly below -tolerance. */
+   distances at least tolerance. Otherwise retain distances strictly below -tolerance.
+   Each crossing adds a point on the corresponding boundary. Writing stops when out is full. */
 long __fastcall polygon_clip_to_plane(
 	plane3f const *plane, bool keep_inside, real tolerance, long point_count, point3f const *points,
 	long maximum_count, point3f *out);

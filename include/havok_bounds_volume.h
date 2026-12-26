@@ -19,7 +19,7 @@
 /* The volume constructor reads the collision filter and both world corners from the description. */
 struct c_contact_query_bounds_info
 {
-	long filter;
+	long filter;  /* Vehicle queries put the collision layer in the low 16 bits, the object slot plus one above. */
 	char pad_4[0x1c];
 	__m128 lower;
 	__m128 upper;
@@ -62,7 +62,8 @@ public:
 		havok_query_volume_free_block)
 	virtual ~c_contact_query_bounds_volume();
 
-	/* Returns the full name length even if truncated, or zero if unnamed. A null name removes it. */
+	/* Returns the full name length. A name of size bytes or more leaves no terminator.
+	   An unnamed volume returns zero and leaves the buffer untouched. A null name removes it. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size);
 	virtual void set_name(char const *name);
 	virtual void *get_type_descriptor();
@@ -72,7 +73,8 @@ public:
 	/* Writes the lower and upper world corners, in that order. */
 	virtual void get_bounds(__m128 *out) const;
 
-	/* Notify listeners before appending. With duplicate checks enabled an existing body stays put. */
+	/* Notify listeners before appending. A detected duplicate is always skipped. With checks disabled,
+	   listeners receive a false membership flag and an accepted body can appear more than once. */
 	virtual void add_body(void *body, bool check_duplicates)
 	{
 		havok_bounds_volume_add_body((s_havok_bounds_volume_body *)body, check_duplicates);
@@ -94,7 +96,8 @@ public:
 	};
 	c_query_body_list overlapping_bodies;
 
-	/* Returns the rejection flag after the listeners have seen the previous membership. */
+	/* Start with the duplicate check's result. Ask listeners from last to first and return their
+	   final answer, nonzero to reject the body. */
 	int havok_volume_is_overlap_rejected(long body, s_havok_prior_overlap_flag already_present)
 	{
 		return ((c_havok_overlap_admission_query *)this)->havok_volume_is_overlap_rejected(body,

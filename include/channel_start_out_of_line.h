@@ -7,13 +7,15 @@
 
 /* The depth limit keeps channel_start as a call where the original calls it. */
 #pragma inline_depth(0)
-/* Returns false without a graph or if the channel rejects the clip. The two indices are NONE
-   for a clip selected by name. The flags control variant selection, frame and playback rate. */
+/* Returns false and leaves the channel alone without a graph or clip. A new clip starts at
+   frame zero and rate one. The flags can select a variant or delay playback by two ticks.
+   For a clip selected by name, item_index and animation_index are NONE. */
 static __forceinline bool channel_start_out_of_line(s_animation_state *state, c_animation_channel *channel,
 	c_animation_in_graph animation_id, long set_id, char item_index, char animation_index, char source_kind,
 	dword channel_flags)
 {
-	return state->channel_start(channel, animation_id, set_id, item_index, animation_index, source_kind, channel_flags);
+	return state->channel_start(channel, animation_id, set_id, item_index, animation_index,
+		source_kind, channel_flags);
 }
 #pragma inline_depth(255)
 

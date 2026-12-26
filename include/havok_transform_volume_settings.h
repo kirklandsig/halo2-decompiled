@@ -4,7 +4,8 @@
 #ifndef HAVOK_TRANSFORM_VOLUME_SETTINGS_H
 #define HAVOK_TRANSFORM_VOLUME_SETTINGS_H
 
-/* The type descriptor calls this to initialize settings in storage supplied by the caller. */
+/* Initializes 96 bytes of caller-supplied storage. The shape and filter start at zero.
+   Supply a shape before calling havok_transform_volume_create. */
 void __cdecl havok_transform_volume_info_construct(void *memory);
 
 #endif

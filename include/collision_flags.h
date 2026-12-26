@@ -4,11 +4,12 @@
 #define COLLISION_FLAGS_H
 
 /* collision_queries.cpp tests the level, fog planes, instances and objects separately.
-   Object kinds occupy bits 4 through 16. collision_flags_to_test_flags passes bits 23
-   through 28 to the surface test. */
+   Object kinds occupy bits 4 through 16 in e_object_kind order. collision_flags_to_test_flags
+   moves bits 23 through 28 down to bits 0 through 5. The BSP tests the first five.
+   The searches over clusters and objects use the any-hit flag to stop early. */
 enum e_collision_query_bits
 {
-	k_collision_level_bit = 0,
+	k_collision_level_bit = 0, /* report level hits, even though the line trace always walks the level BSP */
 	k_collision_fog_planes_bit = 1,
 	k_collision_instances_bit = 2,
 	k_collision_with_objects_bit = 3,
@@ -87,7 +88,8 @@ enum e_collision_query_flags
 		k_collision_scenery_flag | k_collision_machine_flag | k_collision_crate_flag,
 	k_collision_camera_obstruction_mask =
 		k_collision_geometry_and_objects_mask | k_collision_scenery_machines_crates_mask,
-	k_collision_camera_obstruction_with_fog_mask = k_collision_camera_obstruction_mask | k_collision_fog_planes_flag,
+	k_collision_camera_obstruction_with_fog_mask =
+		k_collision_camera_obstruction_mask | k_collision_fog_planes_flag,
 	k_collision_path_clearance_mask =
 		k_collision_camera_obstruction_mask | k_collision_vehicle_flag | k_collision_leaving_solid_flag,
 	k_collision_eye_position_mask =
@@ -131,7 +133,8 @@ enum e_collision_query_flags
 		k_collision_geometry_and_objects_mask | k_collision_skip_surface_mask_2_flag |
 		k_collision_require_lightmap_flag,
 	k_collision_liquid_mask =
-		k_collision_geometry_and_objects_mask | k_collision_skip_two_sided_flag | k_collision_skip_surface_mask_2_flag,
+		k_collision_geometry_and_objects_mask | k_collision_skip_two_sided_flag |
+		k_collision_skip_surface_mask_2_flag,
 	k_collision_clear_position_mask =
 		k_collision_geometry_any_hit_mask | k_collision_with_objects_flag | k_collision_scenery_flag,
 	k_collision_ground_shadow_mask =
@@ -162,7 +165,7 @@ enum
 	k_surface_two_sided_flag = 1,
 	k_surface_mask_2_flag = 2,
 	k_surface_breakable_flag = 1 << _surface_breakable_bit,
-	k_surface_moves_things_flag = 1 << _surface_moves_things_bit,  /* what lies on it */
+	k_surface_moves_things_flag = 1 << _surface_moves_things_bit,  /* texture scrolling can move items */
 	k_surface_without_decals_mask = k_surface_two_sided_flag | k_surface_mask_2_flag |
 		k_surface_breakable_flag | k_surface_moves_things_flag,
 };

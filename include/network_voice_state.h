@@ -42,7 +42,7 @@ enum e_voice_pool_mode
 /* Where the user of a controller wants to hear the voices (s_player_profile_settings::voice_through_tv). */
 enum e_voice_output
 {
-	_voice_output_automatic,        /* as each voice asks, and on the speakers without a headset */
+	_voice_output_automatic,        /* radio on the headset when able to talk, nearby voices on the speakers */
 	_voice_output_speakers,
 	_voice_output_headset,
 	_voice_output_off,
@@ -78,7 +78,7 @@ struct s_voice_globals
 	s_loop_allocator *pool2;        /* temporary menu pool for voice mail */
 	bool use_pool2;                 /* directs both allocation and release to the menu pool */
 	byte unknownED;
-	word voice_enabled_mask;        /* one bit per enabled local or remote player */
+	word voice_enabled_mask;        /* local players able to talk and remote players registered as talkers */
 	word mute_masks[k_voice_player_slots];         /* each listener's bits name the players they muted */
 	word player_voice_flags[k_voice_player_slots]; /* e_voice_player_flag */
 	long port_states[k_voice_controller_slots];    /* e_voice_output for each controller */

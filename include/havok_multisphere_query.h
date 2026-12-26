@@ -37,7 +37,7 @@ struct s_havok_multisphere : c_havok_object_base
 };
 
 /* The dispatcher returns one of these agents per accepted sphere. Slots 1 through 4 test overlap,
-   find closest points, cast along a path and update contacts. */
+   find closest points, cast along a path and update contacts. Slot 5 releases the child agent. */
 class c_havok_child_agent
 {
 public:
@@ -100,7 +100,8 @@ public:
 		c_sized_reference_base(c_havok_referenced_object::preserve_reference()), contact_manager(manager) {}
 };
 
-/* Overlap, distance and contact queries visit entries in order, assigning keys from entry_count - 1 down to zero. */
+/* Overlap, distance and contact queries visit entries in order. Each entry's sphere_index selects the
+   centre and radius. The child key counts down independently from entry_count - 1 to zero. */
 class c_havok_multisphere_agent : public c_havok_agent_base
 {
 public:
@@ -148,7 +149,7 @@ struct s_havok_stop_collector
 	bool get_early_out() const { return early_out; }
 };
 
-/* Only the centre contributes to the rotation. The fourth component holds the radius. */
+/* Rotate the local centre into world axes. The caller reads the radius separately from point's fourth lane. */
 inline void havok_rotate(__m128 &out, s_extent_transform const &rotation, __m128 const &point)
 {
 	__m128 x = _mm_mul_ps(rotation.columns[0], _mm_shuffle_ps(point, point, k_havok_splat_x));

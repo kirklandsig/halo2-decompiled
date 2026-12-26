@@ -1,5 +1,5 @@
-/* The type descriptor uses this callback to copy the user value, child and placement from a transform
-   shape. */
+/* Copies the transform shape's user value, child pointer and placement into a description.
+   The copy leaves the child's reference count unchanged. */
 
 #ifndef HAVOK_TRANSFORM_TYPE_GET_DESCRIPTION_H
 #define HAVOK_TRANSFORM_TYPE_GET_DESCRIPTION_H

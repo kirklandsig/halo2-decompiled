@@ -86,7 +86,8 @@ public:
 	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_pair_agent, s_havok_pair_agent_block, havok_pair_agent_free_block)
 
 	s_havok_child_agent_array elements;
-	/* The box of the last search. Both corners start at the largest float, so that the first query searches. */
+	/* Both corners start at the largest float to force the first search. With reuse enabled, an overlap
+	   query skips the search if neither corner has moved more than half the tolerance on any axis. */
 	__m128 minimum;
 	__m128 maximum;
 
@@ -95,17 +96,17 @@ public:
 	/* Releases the agent of each child, then destroys this agent. */
 	void havok_tree_agent_cleanup();
 
-	/* Creates, refreshes or drops the child agents after a change of the collision filter. description is the
-	   body with the tree. */
+	/* Keep the child keys and create, refresh or release their agents when the collision filter changes. */
 	void havok_tree_agent_update_filter(
-		s_havok_tree_type_view **other, s_havok_tree_body_view const *description,
+		s_havok_tree_type_view **other, s_havok_tree_body_view const *tree_body,
 		s_havok_tree_filter_context const *context);
+
 	/* These two calls unwrap the tree before updating the filter, one for each body order. */
 	void havok_reversed_welder_update_filter(
-		s_havok_tree_body_view const *description, s_havok_tree_type_view **other,
+		s_havok_tree_body_view const *wrapper_body, s_havok_tree_type_view **other,
 		s_havok_tree_filter_context const *context);
 	void havok_welder_update_filter(
-		s_havok_tree_type_view **other, s_havok_tree_body_view const *description,
+		s_havok_tree_type_view **other, s_havok_tree_body_view const *wrapper_body,
 		s_havok_tree_filter_context const *context);
 
 #if GAME_BUILD

@@ -19,7 +19,7 @@ enum e_player_slot_task
 
 /* True means the change finished immediately. A missing profile and all online task completions
    report false, including a successful logon. */
-typedef void (__stdcall *player_sign_in_callback)(long player, bool is_local_change);
+typedef void (__stdcall *player_sign_in_callback)(long player, bool succeeded_immediately);
 
 /* The controller's pending choice of profile and online user. Signing in copies them to the slot. */
 struct s_player_slot_profile
@@ -29,7 +29,8 @@ struct s_player_slot_profile
 	/* Clears the pending choice and assigns this record to a controller. */
 	void initialize(long player);
 
-	/* Loads settings without signing in. A failed load leaves the file index alone. */
+	/* Loads settings without signing in. NONE loads Guest, but sign_in requires a file index.
+	   A failed load leaves the file index alone. */
 	void set_profile_index(long profile_index);
 
 	/* On a successful load, applies the profile locally and remembers or clears its gamertag. */
@@ -41,7 +42,8 @@ struct s_player_slot_profile
 	/* Signs in locally or starts an online logon. A missing file index fails immediately. */
 	void sign_in(player_sign_in_callback callback);
 
-	/* Leaves the request pending while a dialog is open. Otherwise stops voice and starts logon. */
+	/* Leaves the request pending while a dialog is open. Otherwise stops voice and tries to start
+	   logon. If no task starts, calls sign_in_failed. */
 	void sign_in_live();
 
 	/* Restarts voice, clears the task and reports false. */
@@ -60,7 +62,7 @@ struct s_player_slot_profile
 	/* Sets the waiting screen title and description for sign-in or sign-out. */
 	void show_task_text(class c_online_task_screen *screen);
 
-	long player;  /* Controller index, NONE until initialize. */
+	long player;  /* Controller index assigned by initialize. */
 	long profile_index;  /* Saved file index, or NONE. */
 	s_player_profile_settings settings;
 	XONLINE_USER user;
@@ -110,7 +112,8 @@ inline long next_controller_index(long index)
 /* Gamertag comparisons are case-sensitive. */
 bool __fastcall gamertag_is_equal(char const *first_gamertag, char const *second_gamertag);
 
-/* When the waiting screen closes with a task still pending, fail a sign-in or finish a sign-out. */
+/* When the waiting screen closes during a change of logon users, fail a pending sign-in or finish
+   a pending sign-out. profile_argument points to the controller's s_player_slot_profile. */
 void __fastcall player_slot_on_task_close(void *profile_argument);
 
 #endif

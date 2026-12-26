@@ -40,7 +40,7 @@ struct s_havok_tree_cast_answer
 	bool hit;
 };
 
-/* The tree stores its user value as a word that the bounds query also sees as four bytes. */
+/* The bounds query finds the collection pointer immediately after the four bytes of user data. */
 struct c_shape_reference_base : c_havok_object_base
 {
 	c_shape_reference_base() : c_havok_object_base(1)
@@ -79,7 +79,8 @@ struct c_shape_reference : c_shape_reference_base
 	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance,
 		s_havok_local_bounds &bounds) const = 0;
 
-	/* Projects the bounds onto the direction to find the reach. */
+	/* Returns the dot product of direction and the farthest corner of the local bounding box.
+	   The direction need not have unit length. */
 	virtual float reach(__m128 const &direction) const;
 
 	/* A ray cast keeps the closest hit. The callback form reports hits as the tree visits them. */
@@ -95,6 +96,7 @@ struct c_shape_reference : c_shape_reference_base
 
 	/* Appends keys for the supplied axis-aligned box in tree coordinates. */
 	virtual void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys) = 0;
+
 	void operator delete(void *block)
 	{
 		g_havok_memory_allocator->release_block((long)block,
@@ -104,8 +106,9 @@ struct c_shape_reference : c_shape_reference_base
 
 extern s_havok_tree_shape_type g_havok_tree_shape_type;
 
-/* The level stores this tree as a stream of commands. Its destructor releases the tree
-   before the base releases the collection. */
+/* Level surfaces and geometry instances use a tree stored as a stream of commands.
+   The dispatcher calls this shape a MOPP (kind 19) and treats it as a tree (kind 3).
+   The destructor releases the tree before the base releases the collection. */
 struct c_havok_tree_shape : c_shape_reference
 {
 	c_havok_tree_shape() {}
@@ -143,7 +146,8 @@ struct c_havok_tree_shape : c_shape_reference
 		void const *tree;
 	};
 
-	/* Returns whether a child was hit and writes the closest hit and key to output. */
+	/* Set the fraction in output to the current hit limit. Returns true if a child supplies a closer hit
+	   and writes that hit and its key to output. */
 	s_havok_tree_cast_answer havok_tree_shape_cast_ray(void const *ray, void *output);
 
 	/* The callback receives each hit as the walk visits leaves and may shorten the search. */

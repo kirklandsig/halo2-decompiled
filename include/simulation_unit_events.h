@@ -7,26 +7,12 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "layout_checks.h"
+#include "object_queries.h"
 
-// The sender clamps damage to the ranges the event stream can represent.
+/* The sender clamps damage to the ranges the event stream can represent. */
 #define k_damage_scale_limit 2.0f
 #define k_body_damage_limit 9.0f
 #define k_shield_damage_limit 3.0f
-
-/* A grenade release includes the grenade type, position and direction of travel but omits speed. */
-struct s_unit_grenade_release_event_data
-{
-	short type;
-	point3f position;
-	vector3f direction;
-};
-CHECK_SIZE(s_unit_grenade_release_event_data, 0x1c);
-
-/* The action specifies a melee strike (1 or 2) or a grenade type (0 or 1). */
-struct s_unit_action_event_data
-{
-	short type;
-};
 
 enum e_unit_pickup_type
 {
@@ -43,25 +29,44 @@ enum e_damage_section_response_kind
 	_damage_section_delay_effect = 1
 };
 
-// The section and response select a region and a stage of its destruction.
+/* A grenade release includes the grenade type, position and direction of travel but omits speed. */
+struct s_unit_grenade_release_event_data
+{
+	short type;
+	point3f position;
+	vector3f direction;
+};
+CHECK_SIZE(s_unit_grenade_release_event_data, 0x1c);
+
+/* The action specifies a melee strike (1 or 2) or a grenade type (0 or 1). */
+struct s_unit_action_event_data
+{
+	short type;
+};
+
+/* The section and response select a region and a stage of its destruction. */
 struct s_damage_section_response_event_data
 {
 	long section_index;
 	long response_index;
-	long kind;
+	long kind; /* e_damage_section_response_kind */
 };
 CHECK_SIZE(s_damage_section_response_event_data, 0xc);
 
-// The attacker is a player slot or NONE. The stream omits bits 0 and 8 and unknown04.
+/* The attacker is a player slot or NONE. The stream omits bits 0 and 8 and unknown04. */
 struct s_damage_aftermath_event_data
 {
 	long damage_definition_index;
-	long unknown04;
+	long unknown04; /* cleared on receipt */
 	short attacker_slot_index;
-	union { bool has_direction; byte has_direction_byte; };
+	union
+	{
+		bool has_direction;
+		byte has_direction_byte;
+	};
 	byte unknown0b;
 	vector3f direction;
-	real damage_scale;
+	real damage_scale; /* both scales run from 0 to k_damage_scale_limit */
 	real player_effect_scale;
 	union
 	{
@@ -80,24 +85,32 @@ struct s_damage_aftermath_event_data
 			dword is_outside_blast : 1;
 		};
 	};
-	real shield_damage;
-	real body_damage;
-	short reaction_animation_index;
-	short hit_node_index;
-	union { long reaction_type; dword reaction_type_bits; };
+	real shield_damage; /* 0 to k_shield_damage_limit */
+	real body_damage; /* 0 to k_body_damage_limit */
+	short reaction_animation_index; /* NONE for no animation */
+	short hit_node_index; /* NONE for no node */
+	union
+	{
+		long reaction_type;
+		dword reaction_type_bits;
+	};
 	byte damage_kind_and_modifier;
 };
 CHECK_SIZE(s_damage_aftermath_event_data, 0x38);
 CHECK_OFFSET(s_damage_aftermath_event_data, flags, 0x20);
 CHECK_OFFSET(s_damage_aftermath_event_data, damage_kind_and_modifier, 0x34);
 
-// Only an ammunition pickup carries the round count.
+/* The host reports an e_unit_pickup_type to the controlling player. Only ammunition carries a count. */
 struct s_unit_pickup_event_data
 {
 	short type;
 	byte unknown02[2];
-	long item_definition_index;
-	union { byte extra[2]; short rounds; };
+	long item_definition_index; /* NONE for a blocked teleporter */
+	union
+	{
+		byte extra[sizeof(short)];
+		short rounds;
+	};
 };
 CHECK_SIZE(s_unit_pickup_event_data, 0xc);
 CHECK_OFFSET(s_unit_pickup_event_data, type, 0);
@@ -112,7 +125,11 @@ struct s_unit_melee_damage_event_data
 	long breakable_index;
 	long instance_index;
 	long collision_surface_index;
-	union { byte location[2]; short material_index; };
+	union
+	{
+		byte location[sizeof(short)];
+		short material_index;
+	};
 	byte unknown12[2];
 	real scale;
 	byte kind_and_modifier;
@@ -135,14 +152,14 @@ struct s_surface_damage_event_data
 	long collision_surface_index;
 	union
 	{
-		byte payload[8];
+		byte payload[sizeof(s_location)];
 		struct
 		{
 			long leaf_index;
 			long cluster_and_bsp;
 		};
 	};
-	bool no_direction;
+	bool no_direction; /* sender omits zero and straight up */
 	byte unknown15[3];
 	vector3f direction;
 	vector3f position;

@@ -146,15 +146,18 @@ void ai_reveal_object_to_squad(long ai_index, long object_index);
 /* Allow the actor to approach a target and adjust spacing at close range. */
 void ai_set_close_approach(long ai_index, bool allow_approach);
 
-/* Return the unit count for population_mode. A single actor counts once in any mode. The optional actor
-   count and mean vitality include all actors, each swarm counting once. An empty selection averages zero. */
+/* Return the unit count for population_mode. A single actor must have a unit and counts once in any mode.
+   The optional actor count and mean vitality include all actors. A squad counts each swarm once, using
+   the fraction of its original creatures still alive as its vitality. An empty selection averages zero. */
 long ai_get_population_statistics(long ai_index, short population_mode, long *actor_count, real *average_vitality);
 
 /* Ignore NONE on either side. Only alliances with the player team can break over incidents. */
 void ai_create_team_alliance(short team_a, short team_b);
 
-/* Offer empty seats to nearby actors first and actors already boarding last. NONE allows any seat.
-   Immediate boarding skips the approach and entry animation. */
+/* For loading and exiting, the low word of filter_range selects the first scenario seat filter and
+   the high word gives the number of filters. NONE allows any seat.
+   Offer empty seats to nearby actors first and actors already boarding last. Immediate boarding
+   skips the approach and entry animation. */
 void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool immediate);
 
 /* Ask selected riders in matching seats to leave. NONE matches all seats. */
@@ -163,6 +166,8 @@ void ai_exit_vehicles(long ai_index, long filter_range);
 /* Keep selected squads active outside active clusters. Requires active AI. */
 void ai_squads_set_always_active(long ai_index, bool always_active);
 
+/* Change pursuit for each selected actor. For a nonswarm actor, a change also updates the unit's
+   pursuit flag and clears the actor's record of having triggered pursuit. */
 void ai_set_aggressive_pursuit(long ai_index, bool enable);
 
 /* Only affects an unassigned actor. Leaving the unassigned list clears the flag. */
@@ -183,9 +188,11 @@ bool ai_set_all_seats_reserved(long vehicle_index, bool block_seats);
 /* Return zero if there are no actors. */
 short ai_get_maximum_alertness(long ai_index);
 
-/* Play the labeled permutation on the actor's unit. Return its duration in seconds times scale.
-   Make the script wait that long, or with NONE extend the actor's firing delay if it is shorter. */
-real ai_play_sound_and_wait(long actor_index, long script_index, long label, long sound_index, real scale, real pitch);
+/* Play the sound on the actor's unit with sound_scale clamped to [0, 1]. Return its duration in
+   seconds times scale, or zero if playback fails. Make the script wait that long, or if script_index
+   is NONE extend the actor's firing delay if it is shorter. */
+real ai_play_sound_and_wait(
+	long actor_index, long script_index, long label, long sound_index, real scale, real sound_scale);
 
 /* True if a single actor resolves and its unit accepts the default cover pose. */
 bool ai_request_cover_pose(long ai_index);
@@ -257,10 +264,11 @@ void __fastcall ai_set_list_braindead(long list_index, bool stop_thinking);
    a group. */
 void __fastcall ai_assign_orders(long ai_index, short order_index);
 
-/* Gives a unit an actor of the squad's character and puts that actor into the squad. */
+/* While AI is active, create an actor for the unit using the squad's character and add it to the
+   squad. Does nothing if the squad has no character. */
 void __fastcall ai_attach_unit_to_squad(long unit_index, long squad_index);
 
-/* Assigns an actor from the squad to each unit in a script object list. */
+/* Do the same for each unit in a script object list. */
 void __fastcall ai_attach_list_to_squad(long list_index, long squad_index);
 
 /* Sets the team of the squads an AI index names, of their actors and of the units and swarms of these.

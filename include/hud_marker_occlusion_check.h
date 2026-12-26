@@ -6,8 +6,8 @@
 
 struct s_marker_list;
 
-/* Return true if a valid icon's blocked sequence differs from its normal sequence.
-   A missing blocked sequence counts as a change when the normal sequence exists. */
+/* Return true if any icon with an in-range image index has different blocked and normal
+   sequence indices. The comparison includes NONE and does not check the bitmap or shader. */
 bool __fastcall hud_marker_has_occlusion_variant(s_marker_list const *list);
 
 #endif

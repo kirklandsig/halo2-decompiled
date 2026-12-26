@@ -28,7 +28,7 @@ enum e_player_slot_flags
 	_player_slot_flag_signed_in = 0x10,
 	/* The slot has a user of the online service. */
 	_player_slot_flag_live = 0x20,
-	/* The profile changed during a game and has yet to be saved. */
+	/* The profile changed during play. Saving at the end of the game leaves this flag set. */
 	_player_slot_flag_profile_unsaved = 0x40
 };
 
@@ -74,8 +74,8 @@ struct s_player_slot_view
 		};
 	};
 	long team;  /* NONE leaves the team unassigned in the session. */
-	long handicap;
-	long bungienet_user_level;
+	long handicap;  /* 0 to 3. Each step takes a quarter off the shield limit and damage dealt to others. */
+	long bungienet_user_level;  /* Online access level. 0 is unknown and 1 is the default. */
 	s_player_slot_profile sign_in_profile;
 	bool betrayal_limit_reached;
 	/* The user has messages that arrived since the online menu was last opened. */
@@ -88,7 +88,7 @@ struct s_player_slot_view
 	/* The first task looks up the clan and the second looks up its members. Each is NONE when idle. */
 	long clan_task;
 	long clan_member_task;
-	/* the gamertag of an online user, else the name of the profile */
+	/* Online players use their gamertag, numbered for guests. Offline players use their profile name. */
 	word name[k_profile_name_capacity];
 	/* What the friends of the online user get to see (player_slot_update_friends_status): the four bytes of an
 	   s_online_presence, the XONLINE_FRIENDSTATE flags and the session. friends_status_changed is set until they
@@ -120,6 +120,7 @@ long player_slot_iterate_next(long index);
 /* Counts every slot with a signed-in profile, including offline players and guests. */
 short __fastcall player_slot_count_active(void);
 
+/* Includes offline players. Only the guest bits of the stored online user exclude a signed-in slot. */
 short __fastcall player_slot_count_signed_in_non_guests(void);
 
 /* Returns the first signed-in slot (e_signed_in_player) or NONE. */

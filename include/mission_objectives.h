@@ -28,7 +28,7 @@ void mission_objectives_reveal_through(long last_index);
 /* An out-of-range index reads as hidden. */
 long mission_objectives_state(long index);
 
-/* The pause screen needs a valid index (0 to 4) to look up the localized text. */
+/* Supply an index from 0 to 4. Returns the string ID for "1" through "5" in the scenario's objective list. */
 long mission_objectives_text_id(long index);
 
 #endif

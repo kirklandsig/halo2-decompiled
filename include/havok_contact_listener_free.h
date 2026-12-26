@@ -1,4 +1,4 @@
-/* Returning the contact speed limiter to the physics allocator. */
+/* Returning the contact speed limiter's block to the physics allocator if construction fails. */
 
 #ifndef HAVOK_CONTACT_LISTENER_FREE_H
 #define HAVOK_CONTACT_LISTENER_FREE_H

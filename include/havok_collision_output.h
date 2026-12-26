@@ -6,7 +6,8 @@
 
 #include <xmmintrin.h>
 
-/* A point in the output list. The fourth lane of the position holds the signed separation. */
+/* A point in the output list. The fourth lane of the position holds the signed separation.
+   Negative values mean the shapes overlap. */
 struct s_havok_agent_contact_point
 {
 	__m128 position;

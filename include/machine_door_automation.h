@@ -13,7 +13,8 @@ void machine_door_set_automatic_opening(long device_index, bool enabled);
    ignores non-machines. */
 void machine_door_set_automatic_closing(long device_index, bool enabled);
 
-/* Follows the first local camera only when requested and both eye nodes exist. Otherwise clears the request. */
+/* Enables tracking of the first active local player's camera if both eye nodes exist. Otherwise clears
+   the request. An explicit eye target takes precedence over the camera. */
 void unit_eyes_set_follow_player(long unit_index, bool follow_player);
 
 #endif

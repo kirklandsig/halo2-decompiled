@@ -14,7 +14,7 @@ enum
 	k_havok_broadphase_kind_mask = k_havok_broadphase_kind_count - 1
 };
 
-/* Return the table block if construction fails. */
+/* Release the table block to the allocator if construction fails. */
 void __cdecl havok_pair_dispatch_table_free(void *block);
 
 /* The default listener ignores both the start and the end of an overlap. */
@@ -48,7 +48,7 @@ public:
 	c_havok_pair_dispatch_table();
 	~c_havok_pair_dispatch_table();
 
-	/* Replace one listener at index 0 through 63. The first kind occupies the upper three bits. */
+	/* Index 0 through 63 packs the first kind in bits 3 to 5 and the second in bits 0 to 2. */
 	void havok_broadphase_set_pair_listener(int index, void *listener)
 	{
 		slots[index >> k_havok_broadphase_kind_bits][index & k_havok_broadphase_kind_mask] = listener;

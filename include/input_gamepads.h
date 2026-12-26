@@ -13,7 +13,7 @@ enum
 {
 	k_maximum_gamepads = 4,
 	k_gamepad_analog_button_count = 8,
-	k_gamepad_button_count = 8,
+	k_gamepad_button_count = 8, /* Digital buttons only. */
 	k_gamepad_thumbstick_axis_count = 4,
 	k_maximum_memory_units = 8,
 	k_gamepad_sample_value_bytes = k_all_gamepad_buttons_count * (sizeof(byte) + sizeof(word)) +
@@ -51,7 +51,8 @@ struct s_input_controller_sample
 
 typedef s_input_controller_sample s_input_state;
 
-/* Motor speeds requested for one port. The input update sends zero while paused or outside play. */
+/* Motor speeds requested for one port, from 0 to 65535. The motors stop while paused, outside
+   play or while input or feedback is suppressed. */
 struct s_gamepad_rumble
 {
 	word left;
@@ -105,7 +106,8 @@ CHECK_OFFSET(s_input_globals, suppressed_gamepad_state, 0x154);
 
 extern s_input_globals g_input_globals;
 
-/* A disconnected gamepad returns NULL. Suppressing input gives connected gamepads a blank sample. */
+/* gamepad_index selects a port from 0 to 3. Returns its last successful sample, a blank sample
+   while input is suppressed, or NULL if disconnected. */
 s_input_controller_sample const *input_current_buttons_and_sticks(short gamepad_index);
 
 /* Sets up gamepads and headsets, marks the utility drive mounted and takes the first sample.
@@ -130,7 +132,8 @@ long __fastcall input_get_gamepad_type(short gamepad_index);
    and returns false. */
 bool __fastcall memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
 
-/* If a signed-in player disables vibration, the next rumble request uses zero for both motors. */
+/* Stores the left and right motor speeds for the next input update. Stores zero for both if the
+   signed-in player has disabled vibration. */
 void __fastcall input_set_gamepad_rumble(short gamepad_index, word left, word right);
 
 #endif

@@ -101,7 +101,7 @@ void __stdcall swarm_initialize_spawn_slot(long character_index, long delay_tick
 			slot->swarm_handle = swarm_handle;
 			slot->character_index = character_index;
 			slot->minimum_launch_speed = minimum_speed;
-			slot->count = (short)delay_ticks;
+			slot->event_delay_ticks = (short)delay_ticks;
 			slot->maximum_launch_speed = maximum_speed;
 
 			real interval_ticks = random_real_range(&g_random_seeds->deterministic_seed,

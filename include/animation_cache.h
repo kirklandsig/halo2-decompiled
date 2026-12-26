@@ -25,7 +25,7 @@ struct s_cache_resource
 {
 	long unknown00; /* animation_cache_load_begin copies it but does not use it */
 	long size; /* bytes before rounding up to whole sectors */
-	dword location;
+	dword location; /* top two bits select the cache file, low 30 bits give the byte offset */
 	long block_index;
 	bool streamed; /* the graph queues advance reads only for streamed resources */
 	byte unknown11[3];
@@ -41,7 +41,7 @@ struct s_animation_cache_load
 	short unknown02;
 	bool done;
 	byte unknown05[3];
-	long handle;
+	long handle; /* asynchronous file read task, separate from the block handle */
 	s_cache_resource *resource;
 };
 CHECK_SIZE(s_animation_cache_load, 0x10);
@@ -60,7 +60,7 @@ CHECK_SIZE(s_animation_cache_request, 0xc);
    protects existing blocks up to allocation_limit ticks old. */
 struct s_animation_cache_priority
 {
-	long read_priority;
+	long read_priority; /* priority passed to the file queue, distinct from e_animation_cache_priority */
 	long age;
 	long allocation_limit;
 };
@@ -86,8 +86,8 @@ void animation_cache_request_resource(s_cache_resource *resource, bool urgent);
    The caller supplies the clip name, but the file queue never receives it. */
 void *animation_cache_get_resource(s_cache_resource *resource, long name);
 
-/* Allocates the cache's memory, 4 MB up to stage 1 and 3 MB from stage 2 on, and gives the allocator its
-   pages of 2 KB. */
+/* Give the allocator 2 KB pages from a 4 MB cache through the shared memory stage or a 3 MB
+   cache in the campaign stages. Does nothing before the allocator is created. */
 void __stdcall animation_cache_memory_initialize(long stage);
 
 /* Takes the pages back from the allocator, which frees every block. The memory itself is not freed here. */

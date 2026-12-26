@@ -1,5 +1,5 @@
-/* Actors take cover at a firing position or an object marker and lean out to shoot. Drivers can reposition
-   the vehicle when the target stays out of range. */
+/* Actors take cover at a firing position or an object marker and lean out to shoot. Drivers seek a new
+   firing position at least the vehicle's preferred range from the target. */
 
 #ifndef ACTOR_BEHAVIOR_TAKE_COVER_H
 #define ACTOR_BEHAVIOR_TAKE_COVER_H
@@ -18,12 +18,14 @@ extern s_slot_handler_2 g_actor_behavior_peek;
 extern s_slot_handler_2 g_actor_behavior_cover;
 extern s_slot_handler_2 g_actor_behavior_vehicle_reposition;
 
-/* Returns 3 with a target and zero otherwise. The area search uses this priority too. */
+/* Returns 3 with a target and zero otherwise. Vehicle repositioning, area searches and swarm attacks
+   share this priority. */
 short __stdcall actor_behavior_target_priority(long actor_index);
 
-/* Collects markers and types from the nearest eligible object within four units. Each array needs
-   k_cover_marker_capacity entries. An upright marker facing away from target_position lets the actor
-   attach to cover. Returns true on attachment even if projection fails. Otherwise releases the old cover. */
+/* Searches a four-unit radius and collects markers and pose types from the eligible object whose bounds
+   center is nearest the unit's. Each array needs k_cover_marker_capacity entries. A marker qualifies if
+   its forward axis points nearly straight up and its up axis points away from target_position.
+   Returns true on attachment even if projection fails. Otherwise releases the old cover. */
 bool __stdcall actor_collect_object_cover_positions(
 	long actor_index, point3f const *target_position, s_object_marker *markers, short *marker_types);
 

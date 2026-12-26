@@ -32,7 +32,8 @@ CHECK_SIZE(s_campaign_level_entry, 0xb50);
 CHECK_OFFSET(s_campaign_level_entry, names, 0x10);
 CHECK_OFFSET(s_campaign_level_entry, descriptions, 0x250);
 
-/* The multiplayer menu uses this entry for the map preview, scenario path and team limits. */
+/* The multiplayer menu uses this entry for the map preview, scenario path and team limits.
+   A downloaded package keeps the slot's picture tag and replaces the pixels if it can lock the bitmap. */
 struct s_multiplayer_level_entry
 {
 	long map_id; /* NONE in a free slot, which a map package can take */
@@ -43,7 +44,7 @@ struct s_multiplayer_level_entry
 	long display_order; /* Lower values come first in the menu. */
 	byte flags; /* k_multiplayer_level_is_downloaded_flag */
 	byte unknownc51[3];
-	byte maximum_teams[k_level_game_type_limit]; /* Indexed by e_match_engine. */
+	byte maximum_teams[k_level_game_type_limit]; /* Indexed by e_match_engine. The lobby treats zero as one. */
 };
 CHECK_SIZE(s_multiplayer_level_entry, 0xc64);
 CHECK_OFFSET(s_multiplayer_level_entry, names, 0xc);
@@ -52,8 +53,8 @@ CHECK_OFFSET(s_multiplayer_level_entry, map_path, 0xb4c);
 CHECK_OFFSET(s_multiplayer_level_entry, display_order, 0xc4c);
 CHECK_OFFSET(s_multiplayer_level_entry, flags, 0xc50);
 
-/* One map in a catalog or menu list. The custom game menu hides downloaded maps until a player reaches
-   the last level of the campaign. If the campaign has no levels, the menu shows all maps. */
+/* One map in a catalog or menu list. The custom game menu shows downloaded maps when a signed-in
+   profile has reached the last campaign level on any difficulty, or when the campaign has no levels. */
 struct s_level_datum
 {
 	short identifier;

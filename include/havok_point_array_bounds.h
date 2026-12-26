@@ -3,8 +3,8 @@
 #ifndef HAVOK_POINT_ARRAY_BOUNDS_H
 #define HAVOK_POINT_ARRAY_BOUNDS_H
 
-/* The first point must be readable even when the count is zero. Both corners keep a zero in their fourth
-   component. */
+/* Read three floats per point. Even at count zero the first point supplies both initial corners.
+   Write two four-float vectors to output, lower then upper, each with zero in w. */
 void __cdecl havok_compute_strided_point_bounds(const void *points, long count, long stride, void *output);
 
 #endif

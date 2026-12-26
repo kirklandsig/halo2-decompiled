@@ -1,5 +1,5 @@
-// The default reach calculation projects the farthest corner of a shape's local bounding box
-// onto the given direction. It asks for the box with the identity transform and zero tolerance.
+/* The default reach calculation projects the farthest corner of a shape's local bounding box
+   onto the given direction. It asks for the box with the identity transform and zero tolerance. */
 
 #ifndef SHAPE_BOUNDS_PROJECTION_H
 #define SHAPE_BOUNDS_PROJECTION_H
@@ -9,6 +9,7 @@
 struct s_havok_bounds_transform;
 struct s_havok_local_bounds;
 
+/* The reach query uses only the bounding box entry in a shape's table of functions. */
 class c_havok_bounded_shape
 {
 public:
@@ -19,9 +20,11 @@ public:
 	virtual void slot_4() {}
 	virtual void slot_5() {}
 
-	// Shapes supply their transformed bounding box here. A contact listener always returns a zero box.
-	virtual void slot_6(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &out) const {}
+	/* Shapes supply their transformed bounding box here. A contact listener always returns a zero box. */
+	virtual void slot_6(
+		s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &out) const {}
 
+	/* Returns the corner's dot product with direction. The direction need not have unit length. */
 	float havok_shape_reach_from_bounds(__m128 const &direction) const;
 };
 

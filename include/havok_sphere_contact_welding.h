@@ -1,4 +1,6 @@
-/* The sphere welder keeps triangle face contacts and removes redundant edge and corner contacts. */
+/* The sphere welder keeps triangle face contacts. It discards edge and corner contacts within the
+   plane tolerance of a closer or equally close contact, unless they penetrate deeper than 0.1.
+   Other shapes report their contacts directly. */
 
 #ifndef HAVOK_SPHERE_CONTACT_WELDING_H
 #define HAVOK_SPHERE_CONTACT_WELDING_H

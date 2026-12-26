@@ -53,7 +53,7 @@ extern s_hs_builtin_signature const g_hs_unit_filter_signature;
 /* [81] Discard an object and an integer */
 extern s_hs_builtin_signature const g_hs_discard_object_integer_signature;
 
-/* [104] Alternate call to preload an object definition */
+/* [104] Like [102], request the object definition's predicted resources, including bitmaps. */
 extern s_hs_builtin_signature const g_hs_preload_definition_alias_signature;
 
 extern s_hs_builtin_signature const g_hs_no_operation_116_signature;
@@ -403,12 +403,13 @@ long __fastcall hs_thread_start_command_script(short script_index);
    frame and marks the thread so hs_thread_run initializes the new frame on its first visit. */
 void __fastcall hs_thread_evaluate_expression(long thread_index, long *result, long expression_index);
 
-/* The interpreter resumes the top frame until the thread sleeps, finishes or the scheduler stops. Outside
-   a running game it ignores waits for a future tick, but still honors negative sleep states. */
+/* The caller checks whether the thread is due. This clears its old sleep state and runs until
+   it sleeps again, finishes or the scheduler stops. Outside a running game only negative sleep
+   states stop the thread. */
 void __fastcall hs_thread_run(long thread_index);
 
-/* The caller gets NONE if evaluation cannot start. Otherwise it gets the result slot even if the
-   expression sleeps before writing a result. The temporary thread is always released. */
+/* Return NONE if the scheduler is stopped, the expression is NONE or the thread pool is full.
+   Return zero if the expression sleeps before writing its result. Always release the temporary thread. */
 long __fastcall hs_evaluate_expression_immediately(long expression_index);
 
 /* The scheduler starts empty on a distributed client or when no scenario is loaded. Otherwise one
@@ -416,11 +417,12 @@ long __fastcall hs_evaluate_expression_immediately(long expression_index);
 void __fastcall hs_scheduler_map_begin(void);
 
 /* Return a constant or global immediately. Return NONE on failure or for a call, even when it
-   finishes on its first run. If this starts the scheduler, it also stops it before returning. */
+   finishes on its first run. If this starts the scheduler, it also stops it before returning.
+   With verbose set, verbose expressions format supported values and discard the text. */
 long __stdcall hs_start_expression_thread(long expression_index, bool verbose);
 
-/* For objects marked by hs_global_commit_value, clear direct references and remove the object
-   from lists held by script globals. Free a list when its last member goes away. */
+/* For objects marked by hs_global_commit_value, set direct references to NONE. For each list
+   global, remove the first matching entry. If the list becomes empty, free it and set the global to NONE. */
 void __stdcall hs_on_object_deleted(long object_index);
 
 #endif

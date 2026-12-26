@@ -42,7 +42,7 @@ typedef c_havok_named_reference c_havok_deactivator_base;
 void __cdecl havok_deactivator_free(void *block);
 
 /* The entity keeps this motion history. The game adds object and rigid body indices in
-   c_havok_object_deactivator. */
+   c_havok_object_deactivator so an airborne walker or a vehicle with active controls can stay awake. */
 class c_havok_motion_deactivator : public c_havok_deactivator_base
 {
 public:
@@ -58,16 +58,20 @@ public:
 	float relaxed_distance_limit;
 	float relaxed_angle_limit;
 
-	/* Both constructors reset the poses. Only the entity constructor measures the shape. */
+	/* Both constructors set the reference positions to FLT_MAX so each test first saves the body's pose.
+	   The entity constructor measures the shape. The other restores the saved radius and limits. */
 	c_havok_motion_deactivator(hkEntity *entity);
 	c_havok_motion_deactivator(s_havok_deactivation_settings const *description);
 	virtual void *get_type_descriptor();
 
-	/* Both changes must be strictly below their limits. A failed test saves the current pose. */
+	/* Test the body origin and rotation against the last pose that failed this test.
+	   Both changes must be strictly below their limits. A failure replaces that reference pose. */
 	virtual s_havok_sleep_test_result havok_body_can_sleep_strict(void *body);
 	virtual s_havok_sleep_test_result havok_body_can_sleep_relaxed(void *body);
 	virtual long kind() { return k_havok_motion_deactivator_kind; }
-	/* Measure the local bounds and return the new squared radius, or -1 if the shape is null. */
+
+	/* Measure the local bounds and return the new squared radius, or -1 if the shape is null.
+	   With -1 and a positive angle limit, the rotation test always passes. */
 	float update_radius_squared(c_havok_deactivation_shape const *shape);
 
 	/* Transfer the limits and radius without copying the reference poses. */

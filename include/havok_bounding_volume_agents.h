@@ -15,7 +15,7 @@ struct s_havok_bounding_volume_shape
 	void const *child;
 };
 
-/* The bounding test stops on the first pair. The collector ignores the bodies themselves. */
+/* The first pair sets early_out to request a stop. The collector ignores the bodies themselves. */
 class c_havok_flag_body_pair_collector : public c_havok_collision_body_pair_collector
 {
 public:
@@ -23,14 +23,16 @@ public:
 	virtual void add(s_havok_child_query_body const *, s_havok_child_query_body const *);
 };
 
-/* The cast collector saves the contact position, distance and normal. */
+/* The cast collector saves the position and normal. The fourth component of position holds the
+   separation at the start or the fraction of the path travelled for a hit along the way. */
 struct s_havok_point_contact
 {
 	__m128 position;
 	__m128 normal;
 };
 
-/* The first hit sets early_out. Only a strictly closer point replaces it. */
+/* The first hit sets early_out. Only a smaller fourth position component replaces the saved hit.
+   The bounding cast sends both starting contacts and hits along the path to this collector. */
 class c_havok_closest_point_collector : public c_havok_collision_point_collector
 {
 public:
@@ -91,12 +93,13 @@ public:
 		s_havok_child_query_body const *bounded_body, void const *other_body, void const *input);
 
 	c_havok_child_agent *bounding_agent;
-	/* Collision steps, closest-point queries and casts create this agent on a hit and release it on a miss. */
+	/* Collision steps, closest-point queries and casts create this agent on the first bounding volume hit,
+	   reuse it on further hits and release it when the volume misses. */
 	c_havok_child_agent *child_agent;
 };
 
-/* The agent of a pair whose second shape is the one inside a bounding volume. It swaps the two bodies when it
-   is built and in every query, and turns the results back. */
+/* The bounded shape comes second. The agent swaps the bodies and returns hits in the caller's order.
+   Casts reverse the path. Collision steps reverse only the normals of newly added contacts. */
 class c_havok_bounding_volume_agent_swapped : public c_havok_bounding_volume_agent
 {
 public:

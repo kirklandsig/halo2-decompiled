@@ -1,22 +1,22 @@
-/* A second view of the menu list class, c_widget, which many of the user interface's files use in place of
-   c_ui_item_list (screen_widgets.h), and the small types and functions that lists, sprites and screens
-   need. */
+/* Menu lists link row widgets to records and send changes of focus to their handlers.
+   The skin supplies scroll arrows and animations for each row. */
 
 #ifndef UI_WIDGET_BASE_H
 #define UI_WIDGET_BASE_H
 
 #include "base_definitions.h"
 #include "data_array.h"
+#include "bitmap_sequences.h"
 #include "screen_widgets.h"
 #include "screen_parameters.h"
 #include "ui_drawing_and_resources.h"
 
-/* Game results identify each player with three words of 32 bits each. */
+/* The postgame list copies this identifier from the results into the player selection. */
 struct s_id_triplet
 {
-	dword a;
-	dword b;
-	dword c;
+	dword xuid_low;
+	dword xuid_high;
+	dword xuid_flags; /* includes the guest number */
 };
 
 /* These slots match the first two virtual functions of c_ui_text_base in screen_widgets.h. */
@@ -77,128 +77,171 @@ struct c_list_view
 class c_widget
 {
 public:
-	/* Slot 16 checks whether the widget can be drawn (ui_widgets.cpp). */
+	enum
+	{
+		k_default_list_row_count = 16,
+		k_list_item_handler_bytes = 0x18
+	};
+
+	/* Drawing waits for the start of the animation and requires a visible, drawable widget. */
 	virtual bool can_render() { return ((c_ui_widget *)(void *)this)->c_ui_widget::can_render(); }
 	/* Slot 17 attaches the items as children (ui_list_navigation.cpp). */
 	virtual void attach_items() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::attach_items(); }
-	/* Slots 18 and 19 correspond to get_item_data and get_item_count. Lists can share implementations
-	   in user_interface_list_methods.cpp. */
+	/* Slots 18 and 19 supply the first row and the number of row widgets. */
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 0x10; }
-	/* The lists in postgame_statistics.cpp use slots 20 to 22 to update rows, test focus and fill rows. */
-	virtual void v4(s_widget_event *event, long unused) {}
-	virtual bool v5(s_widget_event *event) { return false; }
-	virtual void v6(c_widget *window, long row) {}
+	virtual long get_item_count() { return k_default_list_row_count; }
+	/* Postgame lists use slots 20 to 22 to bind a row, test focus and fill its statistics. */
+	virtual void v4(s_widget_event *item, long unused) {}
+	virtual bool v5(s_widget_event *item) { return false; }
+	virtual void v6(c_widget *item, long row) {}
 	virtual void v7(c_widget *child) {}
 	virtual ~c_widget() {}
 	/* Slots 1, 2 and 3 assign IDs, release records and update the list (ui_list_navigation.cpp). */
 	virtual void initialize() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::initialize(); }
 	virtual void dispose() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::dispose(); }
 	virtual void update_tree() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::update_tree(); }
-	virtual void v12(long a) {}
-	virtual void v13(s_widget_event *event) {}
+	virtual void v12(long screen_rect_address) {}
+	virtual void v13(s_widget_event *animation) {}
 	virtual long v14() { return 0; }
 	virtual void v15(c_widget *widget) {}
 	virtual void v16() {}
 	virtual void v17() {}
 	/* Slot 10 passes input to the list (ui_list_navigation.cpp). */
-	virtual bool handle_event(s_widget_event *event) { return ((c_ui_item_list *)(void *)this)->c_ui_item_list::handle_event((s_widget_event *)event); }
+	virtual bool handle_event(s_widget_event *event)
+	{
+		return ((c_ui_item_list *)(void *)this)->c_ui_item_list::handle_event((s_widget_event *)event);
+	}
 	virtual long v19() { return 0; }
 	virtual long v20() { return 0; }
 	virtual void v21() {}
 	virtual void v22(s_widget_event *event, long index) {}
 	virtual void v23() {}
 
-	/* The functions from here to widget_get_bounds are functions of the base widget and the list under other
-	   names, except for the two that are only declared here. */
+	/* These calls use the widget tree shared with c_ui_widget and c_ui_item_list. */
 	bool widget_has_valid_type() { return ((c_ui_widget *)(void *)this)->has_valid_type(); }
 	void widget_set_focus(bool focus) { ((c_ui_widget *)(void *)this)->set_focus(focus); }
 	bool widget_is_in_focus_chain() { return ((c_ui_widget *)(void *)this)->has_focus_in_subtree(); }
 	c_widget *widget_get_screen() { return (c_widget *)((c_ui_widget *)(void *)this)->get_screen(); }
-	/* A window in front can block list activation (ui_list_navigation.cpp). */
+
+	/* A current or pending screen on a higher channel can block activation. */
 	bool widget_has_overlying_window();
+
+	/* At either end of the list, continue from the other end. */
 	__forceinline c_widget *next_wrapped() { return (c_widget *)((c_ui_widget *)(void *)this)->next_wrapped(); }
-	__forceinline c_widget *previous_wrapped() { return (c_widget *)((c_ui_widget *)(void *)this)->previous_wrapped(); }
+	__forceinline c_widget *previous_wrapped()
+	{
+		return (c_widget *)((c_ui_widget *)(void *)this)->previous_wrapped();
+	}
 	void widget_release_child_resources() { ((c_ui_widget *)(void *)this)->c_ui_widget::dispose(); }
 	void widget_update_tree() { ((c_ui_widget *)(void *)this)->c_ui_widget::update_tree(); }
 	void widget_assign_tree_ids() { ((c_ui_widget *)(void *)this)->c_ui_widget::initialize(); }
-	void widget_set_animation(s_widget_event *event) { ((c_ui_widget *)(void *)this)->set_animation((s_ui_transition_state *)event); }
-	bool widget_forward_event(s_widget_event *event) { return ((c_ui_widget *)(void *)this)->c_ui_widget::handle_event((s_widget_event *)event); }
-	/* The event points to the item whose focus is being tested. */
-	bool list_has_selected_item(s_widget_event *event) { return ((c_ui_item_list *)(void *)this)->c_ui_item_list::focus_is_on_item((c_ui_widget *)event); }
-	/* The screen definition supplies the string list for this lookup. */
-	void screen_get_string(long id, word *buffer);
-	c_widget_text_provider *widget_find_child(long type, long index, long flag) { return (c_widget_text_provider *)((c_ui_widget *)(void *)this)->find_child(type, (short)index, flag != 0); }
+	void widget_set_animation(s_widget_event *event)
+	{
+		((c_ui_widget *)(void *)this)->set_animation((s_ui_transition_state *)event);
+	}
+	bool widget_forward_event(s_widget_event *event)
+	{
+		return ((c_ui_widget *)(void *)this)->c_ui_widget::handle_event((s_widget_event *)event);
+	}
+
+	/* The event points to a row. Focus on any descendant counts. */
+	bool list_has_selected_item(s_widget_event *event)
+	{
+		return ((c_ui_item_list *)(void *)this)->c_ui_item_list::focus_is_on_item((c_ui_widget *)event);
+	}
+
+	/* Look up the screen string in a 256-word buffer. NONE or missing text gives an empty string. */
+	void screen_get_string(long string_handle, word *buffer);
+
+	/* Count children of this type from zero. A recursive search retries the same index below each child. */
+	c_widget_text_provider *widget_find_child(long type, long index, long recursive)
+	{
+		return (c_widget_text_provider *)((c_ui_widget *)(void *)this)->find_child(
+			type, (short)index, recursive != 0);
+	}
+
+	/* Write top, left, bottom and right after applying the animation offset. */
 	void widget_get_bounds(short *bounds) { ((c_ui_widget *)(void *)this)->get_bounds((s_widget_bounds *)bounds); }
 
-	byte unknown04[4];
-	word user_flags;
-	byte unknown0a[6];
+	/* The common widget fields have the same offsets as in c_ui_widget. */
+	long type;
+	word user_flags; /* controllers that can use this widget */
+	short definition_index;
+	long unique_id;
 	c_widget *parent;
 	c_widget *child;
 	c_widget *next;
 	c_widget *previous;
-	byte unknown20[0x30];
-	dword m50;
-	byte unknown54[0x19];
-	byte m6d;
+	s_widget_bounds bounds;
+	color3f color;
+	s_ui_transition_state animation;
+	short animation_index;
+	short layer;
+	bool is_heap_allocated;
+	byte is_drawable;
 	byte is_visible;
 	byte unknown6f;
-	s_record_pool *data;
-	word up_arrow_flash_ticks;
+
+	s_record_pool *data; /* records shown in the rows */
+	word up_arrow_flash_ticks; /* arrows stay opaque while their counters run */
 	word down_arrow_flash_ticks;
-	long animation_delay_time;
-	byte unknown7c[3];
-	byte owns_record_pool;
-	byte unknown80[4];
-	byte sub84[4];
-	byte items[0x818];
-	byte m8a0;
+	long animation_delay_time; /* milliseconds before the rows move */
+	byte can_wrap_focus;
+	byte wraps;
+	byte notify_screen;
+	byte owns_record_pool; /* dispose frees the records only for an owned pool */
+	byte focus_handlers[sizeof(s_list_head)];
+	byte item_handlers[sizeof(s_list_head)];
+
+	/* Postgame lists keep the row widgets and their handler here. */
+	byte items[k_default_list_row_count * sizeof(c_ui_list_entry)];
+	byte handler[k_list_item_handler_bytes]; /* c_list_item_handler */
+	byte selection_disabled;
 	byte unknown8a1[3];
-	long m8a4;
-	long m8a8;
+	long count; /* rows in use */
+	long row_kind; /* player or team statistics */
 };
 
-void list_notify_focus(void *item, c_widget *widget);
-bool list_has_items_above(c_widget *widget);
-bool list_has_items_below(c_widget *widget);
-inline c_widget *list_find_selected_row(c_widget *widget) { return (c_widget *)((c_ui_item_list *)(void *)widget)->get_focused_item(); }
+CHECK_OFFSET(c_widget, animation, 0x34);
+CHECK_OFFSET(c_widget, data, 0x70);
+CHECK_OFFSET(c_widget, items, 0x88);
+CHECK_OFFSET(c_widget, selection_disabled, 0x8a0);
+CHECK_SIZE(c_widget, 0x8ac);
 
-/* Sprite drawing uses the image dimensions in pixels. */
+/* The list reads the first fields of a bitmap element to size its arrows in pixels. */
 struct s_sprite_element
 {
-	byte unknown00[4];
+	byte signature[sizeof(dword)]; /* _tag_code_bitmap */
 	short width;
 	short height;
 };
 
-/* The first two images (0x74 bytes each) are the up and down arrows, in that order. */
+/* The list reads the up arrow from the first bitmap and the down arrow from the second. */
 struct s_sprite
 {
 	s_sprite_element main;
-	byte unknown08[0x74 - sizeof(s_sprite_element)];
+	byte unknown08[sizeof(s_bitmap_element) - sizeof(s_sprite_element)];
 	s_sprite_element second;
 };
 
 /* The bitmap tag points to the array of images. */
 struct s_sprite_tag
 {
-	byte unknown00[0x48];
+	byte unknown00[offsetof(s_bitmap_tag, bitmaps)];
 	s_sprite *sprite;
 };
 
-/* an item animation of a list's skin (16 bytes); target is the address of the keyframes */
+/* The list skin supplies an animation for each focus state. */
 struct s_list_item_animation
 {
 	long unknown00;
-	long playback_time;
+	long playback_time; /* milliseconds for the whole cycle */
 	short keyframe_count;
 	short unknown0a;
-	long keyframes;
+	long keyframes; /* address of the keyframe array */
 };
 
-/* A list's skin: the bitmap tag of its scroll arrows, the place of each arrow from the left and bottom of the
-   list's bounds, and the animations of its items (ui_definition_get_skin). */
+/* The skin places each arrow in pixels from the left and bottom of the list and supplies the row animations. */
 struct s_sprite_placement
 {
 	byte unknown00[8];
@@ -208,10 +251,11 @@ struct s_sprite_placement
 	short second_x;
 	short second_y;
 	byte unknown14[4];
-	/* an array of s_list_item_animation; e_list_item_animation gives the index */
+	/* Array of s_list_item_animation indexed by e_list_item_animation. */
 	byte *item_animations;
 };
 
+/* Opposite corners of a sprite or widget before or after projection. */
 struct s_float_rect
 {
 	real x0;
@@ -220,14 +264,38 @@ struct s_float_rect
 	real y1;
 };
 
-struct short_rectangle2d;
+/* Give focus handlers the selected record index. Missing and empty rows send nothing. */
+void list_notify_focus(void *item, c_widget *widget);
+
+/* A scroll arrow needs a filled end row with another record beyond it. */
+bool list_has_items_above(c_widget *widget);
+bool list_has_items_below(c_widget *widget);
+
+/* Return the first row with focus in its subtree, or NULL. */
+inline c_widget *list_find_selected_row(c_widget *widget)
+{
+	return (c_widget *)((c_ui_item_list *)(void *)widget)->get_focused_item();
+}
+
+/* Move split-screen widgets inward in pixels. Full-screen windows get zero on both axes. */
 void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short *y);
+
+/* A list without a definition uses skin zero. */
 inline long list_get_skin_index(c_widget *widget) { return ((c_ui_item_list *)(void *)widget)->get_skin_index(); }
+
+/* Return NULL for a missing skin or an index outside the skin list. */
 s_sprite_placement *ui_definition_get_skin(short index);
+
+/* Depth is the animation offset along z. */
 inline real widget_get_depth(c_widget *widget) { return ((c_ui_widget *)(void *)widget)->get_depth(); }
-struct short_rectangle2d;
+
+/* Project both corners at the same depth in place and return rect. */
 s_float_rect *ui_project_rectangle(s_float_rect *rect, real depth, short_rectangle2d const *bounds);
-void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long a, long b);
+
+/* Sample from the top left using the pixel dimensions of from. A nonzero low byte of clamp limits
+   sampling to the image edges. Draw in to with the given tint and blend mode if the texture is ready. */
+void ui_draw_sprite(
+	s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long clamp, long mode);
 
 /* The buffer holds one localized UI string, including its terminator. */
 inline void s_ui_string_buffer::load(long string_handle) { ui_definition_get_string(string_handle, text); }

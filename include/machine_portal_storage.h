@@ -1,4 +1,4 @@
-/* The game state keeps one bit for each of up to 512 portals controlled by machines. */
+/* The game state keeps one bit for each of up to 512 structure portals. A set bit means the portal is open. */
 
 #ifndef MACHINE_PORTAL_STORAGE_H
 #define MACHINE_PORTAL_STORAGE_H

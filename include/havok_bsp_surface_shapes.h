@@ -7,15 +7,16 @@ struct s_lookup_source;
 struct c_havok_level_tree_shape;
 struct c_havok_level_surface_collection;
 
-/* Used when neither the source tag nor the level supplies a material. */
+/* Used when both the surface's tag index and its material index are NONE. */
 extern short g_havok_default_material_index;
 
 /* The tree and its collection clear these pointers on destruction. */
 extern c_havok_level_tree_shape *g_havok_bsp_shape_owner;
 extern c_havok_level_surface_collection *g_havok_bsp_shape_collection;
 
-/* Writes the material index from the source tag, or from the level if there is no tag.
-   With neither index, writes the default material. Returns result. */
+/* Converts the surface's material to an index in the globals tag. A tag index selects the model's
+   material table. Otherwise the structure BSP supplies the material, or the default applies if
+   the material index is NONE. Writes the index to result and returns result. */
 short *__fastcall havok_surface_get_material_index(const s_lookup_source *source, short *result);
 
 #endif

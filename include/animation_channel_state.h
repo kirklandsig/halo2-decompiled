@@ -4,6 +4,7 @@
 #ifndef ANIMATION_CHANNEL_STATE_H
 #define ANIMATION_CHANNEL_STATE_H
 
+/* The callers pass a c_animation_channel as an s_index_pair and an s_animation_state as an s_index_triple. */
 struct s_index_pair;
 struct s_index_triple;
 

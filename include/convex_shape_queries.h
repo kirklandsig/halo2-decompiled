@@ -81,21 +81,27 @@ struct __declspec(novtable) c_convex_shape : c_model_shape
 	c_convex_shape(void *owner) : c_model_shape(owner) {}
 
 	virtual long shape_kind() const = 0;
+	/* Boxes and triangles grow the transformed bounds by the radius plus tolerance on each side. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const = 0;
 	/* Returns the largest vertex projection along direction plus the radius. */
 	virtual float reach(__m128 const *direction) const;
+
+	/* The fraction in output limits the cast. A hit writes the fraction along the segment and the local normal. */
 	virtual s_havok_convex_ray_result cast_ray(s_havok_convex_ray_input const *input,
 		s_havok_convex_ray_output *output) const = 0;
-	/* Reports a successful ray cast to the collector with its body. */
+	/* Casts up to the collector's current fraction. Reports a hit with the body's shape key and a world normal. */
 	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body,
 		c_havok_ray_hit_collector *collector) const;
 	virtual s_havok_shape_vertex_layout get_descriptor() const = 0;
+	/* Fills and returns out, with the collision radius in each vertex's fourth lane. */
 	virtual __m128 *get_vertices(__m128 *out) const = 0;
-	/* Writes the farthest vertex along direction. */
+	/* Writes the farthest vertex along direction, with its ID in the low 16 bits of the fourth lane. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const = 0;
-	/* Reads vertices by byte offset from the end of the header. Each fourth lane carries its offset. */
+	/* Retrieves vertices by ID. The base implementation uses byte offsets from the end of the header.
+	   Boxes override it to read three-bit corner tags. */
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
 	virtual void get_first_vertex(__m128 *out) const;
+	/* Limits how many vertices the closest-point search can add. NONE means no limit, as for a box. */
 	virtual long vertex_count() const = 0;
 };
 

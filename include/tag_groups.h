@@ -1,8 +1,9 @@
+/* Four-character codes identify groups of tags in map data, from weapons and vehicles to lights and sounds. */
+
 #ifndef TAG_GROUPS_H
 #define TAG_GROUPS_H
 
-/* The four characters in a tag reference and in the map's tag table, in order
-   from the high byte to the low byte. cache_tag_get_in_group tests this code. */
+/* Codes read from the high byte to the low byte. cache_tag_get_in_group checks the requested group. */
 enum e_tag_code
 {
 	_tag_code_object = 'obje',

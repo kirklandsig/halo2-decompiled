@@ -1,4 +1,5 @@
-/* Sorts arrays in place. The fixed-size sorts compare values and the general sort compares pointers to elements. */
+/* Sorts arrays in place. The fixed-size sorts pass values to the comparison function.
+   The general sort passes pointers to the elements. */
 
 #ifndef ARRAY_SORT_H
 #define ARRAY_SORT_H

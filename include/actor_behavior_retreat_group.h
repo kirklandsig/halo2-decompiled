@@ -1,5 +1,5 @@
 /* The retreat group keeps track of the threat as the actor withdraws. During a search the actor can also ask
-   a nearby ally to help track the target. */
+   a nearby ally searching for the same target to give covering fire. */
 
 #ifndef ACTOR_BEHAVIOR_RETREAT_GROUP_H
 #define ACTOR_BEHAVIOR_RETREAT_GROUP_H

@@ -7,8 +7,9 @@ union point3f;
 union vector3f;
 struct s_fog_state;
 
-/* Weights nearby fogs by distance and samples skies along view_direction. Only scenario fog
-   entries tint the plane fog. Only the viewer's own entry supplies the flags that disable layers. */
+/* Adds the nearby fogs to a cleared result. Weight falls from 1 at zero distance to 0 at the
+   blend distance. Only clusters without a fog entry sample their sky along view_direction.
+   Only scenario entries tint plane fog. Only the viewer's own entry supplies the layer flags. */
 void __fastcall fog_state_blend_clusters(
 	long view_cluster_index, point3f const *view_position, vector3f const *view_direction,
 	s_fog_state *result);

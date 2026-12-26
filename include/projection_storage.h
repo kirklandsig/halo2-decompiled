@@ -14,16 +14,19 @@
 struct s_camera
 {
 	real scale;
+	/* World x, y and z axes in camera space. The camera looks down negative z. */
 	vector3f right;
 	vector3f up;
 	vector3f forward;
-	point3f position;
+	point3f position;  /* World origin in camera space. */
+
 	byte world_scale[4];  /* The camera transform has unit scale. */
 	vector3f world_right;
 	vector3f world_up;
 	vector3f world_backward;
 	byte world_position[0x68 - 0x5c];  /* Eye position. */
-	box2f rectangle;  /* what the view shows of the plane at distance 1 */
+
+	box2f rectangle;  /* Left, right, bottom and top edges at a view depth of 1. */
 	real projection_scale_x;
 	byte projection_entries_1_to_4[0x10];
 	real projection_scale_y;

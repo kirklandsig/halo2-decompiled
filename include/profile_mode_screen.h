@@ -1,4 +1,5 @@
-/* The four visible rows of the profile picker for local or online sign-in. */
+/* The profile picker for local or online sign-in shows four rows at a time.
+   Both loaders assume the screen allocation succeeds. */
 
 #ifndef PROFILE_MODE_SCREEN_H
 #define PROFILE_MODE_SCREEN_H

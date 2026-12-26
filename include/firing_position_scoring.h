@@ -30,7 +30,9 @@ CHECK_OFFSET(s_firing_position_source_record, position, 0);
 CHECK_OFFSET(s_firing_position_source_record, output_index, 0xc);
 
 /* The search measures paths to the candidate from both the actor and the target.
-   Distances are in world units. Unmeasured path lengths and clearance start at FLT_MAX. */
+   Distances are in world units. Unmeasured path lengths and clearance start at FLT_MAX.
+   For combat and inspection, cover scoring can move the world position to a peek point
+   after the search has measured the paths. */
 struct s_firing_position_geometry
 {
 	point3f position;
@@ -75,8 +77,8 @@ struct s_firing_position_candidate
 	real score_before_finalization;
 	real score;
 	bool is_perch;
-	bool skips_landing;
-	bool has_on_foot_bonus;
+	bool skips_landing; /* Set for scenario positions without the standing flag, including some perches. */
+	bool has_on_foot_bonus; /* Preferred area, worth 4 points outside a vehicle. */
 	byte is_in_search_area;
 	short cover_side; /* 0 none, 1 right, 2 left, 3 center */
 	byte unknown5e[2];
@@ -141,7 +143,8 @@ struct s_firing_position_search_context
 	real forward_score_weight;
 	void *cover_markers;
 	byte unknown68[0x70 - 0x68];
-	/* The search penalizes positions inside these spheres. */
+	/* With any spheres, a position outside them all earns 10 points. Inside, the bonus falls
+	   toward zero at the center, using the smallest distance as a fraction of the sphere's radius. */
 	long sphere_count;
 	struct
 	{
@@ -201,9 +204,9 @@ struct s_firing_position_search_context
 	long preferred_reference;
 	bool uses_flag_bonus;
 	byte unknown699;
-	short preferred_flags;
+	short preferred_flags; /* The bonus requires every usage flag to be in this mask. No flags also qualifies. */
 	byte unknown69c[0x6a0 - 0x69c]; /* Starts with restricts_default_areas. */
-	long flight_point_cache; /* First word of the request's s_flight_point_list. */
+	long flight_point_cache; /* First four bytes of the request's s_flight_point_list. Pass its address for the list. */
 };
 CHECK_OFFSET(s_firing_position_search_context, has_weapon_aim_offset, 0x5fc);
 CHECK_OFFSET(s_firing_position_search_context, aim_offset, 0x600);

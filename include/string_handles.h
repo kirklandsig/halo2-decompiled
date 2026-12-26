@@ -1,5 +1,5 @@
-/* String handles used by model, animation and interface lookups. The high byte gives the
-   length. The names below describe how the game uses each string. */
+/* String handles name animations, markers, shader and HUD inputs, and menu labels.
+   The high byte holds the string length. Zero means no string. */
 
 #ifndef STRING_HANDLES_H
 #define STRING_HANDLES_H
@@ -8,8 +8,7 @@ enum string_handle
 {
 	_string_id_none = 0,
 
-	/* The markers that an effect gets where it has no object: which way each of them points. A particle system that
-	   goes along with a particle can also ask for up or down. */
+	/* Marker directions for effects without an object. Attached particle systems also use up and down. */
 	_marker_effect_normal = 0x60000b8,  /* away from the surface */
 	_marker_effect_direction = 0x700054c,
 	_marker_effect_reverse = 0x8000550,
@@ -17,9 +16,9 @@ enum string_handle
 	_marker_effect_down = 0x70000c0,
 	_marker_effect_up = 0x20000ca,
 	_marker_effect_node_zero_fallback = 0x400054f,
-	_marker_effect_given_at_start = 0x700054e,  /* the marker whose name comes with the effect (s_effect_parameters.marker_name) */
+	_marker_effect_given_at_start = 0x700054e,  /* Use s_effect_parameters.marker_name. */
 
-	/* What a shader asks of the particle system or the beam that it draws */
+	/* Inputs supplied by particle systems and beams. */
 	_shader_input_system_age = 0x3000577,  /* 0 to 1 */
 	_shader_input_system_random_0 = 0xd00069e,
 	_shader_input_system_random_1 = 0xd00069f,
@@ -38,7 +37,11 @@ enum string_handle
 	_animation_dual_weapon_class = 0x400054b,
 	_animation_turn_left = 0x900000e,
 	_animation_turn_right = 0xa00000f,
+
+	/* Unit and vehicle function. */
 	_unit_function_boost = 0x5000581,
+
+	/* Idle, surprise and movement animations. */
 	_animation_idle = 0x400000c,
 	_animation_random_idle = 0x600005f,
 	_animation_surprise_front = 0xe00002a,
@@ -47,7 +50,7 @@ enum string_handle
 	_animation_move_back = 0x9000015,
 	_animation_move_left = 0x9000016,
 	_animation_move_right = 0xa000017,
-	/* the slower movements that s_animation_state blends the four with */
+	/* The animation state blends each direction with its slower counterpart. */
 	_animation_move_forward_slow = 0xa000521,
 	_animation_move_back_slow = 0x9000522,
 	_animation_move_left_slow = 0x9000523,
@@ -97,7 +100,7 @@ enum string_handle
 	_animation_soft_flinch = 0x600008b,
 	_animation_hard_flinch = 0x600008c,
 	_animation_scripted = 0xe0000c2,  /* the name under which a given animation plays (s_animation_state::play) */
-	/* the overlay that overlay_default_get gives, and the three of overlay_kind_get */
+	/* Default overlay and the three choices in overlay_kind_get. */
 	_animation_overlay_default = 0x400004c,
 	_animation_overlay_first_kind = 0xe000044,
 	_animation_overlay_second_kind = 0xe000045,

@@ -1,4 +1,5 @@
-/* Temporary debris uses the item callbacks. Its own creation callback sets a lifetime of 10 to 20 seconds. */
+/* Temporary debris uses the item callbacks. Creation sets an expiration tick 10 to 20 seconds ahead.
+   The garbage list has a separate cleanup time, and deactivation can remove the debris sooner. */
 
 #ifndef GARBAGE_H
 #define GARBAGE_H

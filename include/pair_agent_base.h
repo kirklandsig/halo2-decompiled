@@ -25,8 +25,9 @@ public:
 	/* Empty callback for agents with no filter to update. */
 	void callback_ignore_three_arguments(void const *first_body, void const *second_body, void const *input);
 
-	/* Report the hit as a fraction of the sweep. The optional start collector receives contacts
-	   within the starting tolerance, with their separation distances. */
+	/* Report the hit as a fraction of the sweep. Before testing whether the bodies approach,
+	   send the nearest starting contact and its separation to the optional start collector
+	   if the separation is less than the requested tolerance. */
 	void havok_pair_agent_linear_cast(void const *first_body, void const *second_body,
 		void const *cast_input, void *hit_collector, void *start_collector);
 

@@ -15,14 +15,14 @@ CHECK_OFFSET(s_ui_globals_definition, main_menu_music_silence_time, 0x1c0);
 /* The music state starts at g_window_manager.main_menu_music. The stop tick follows s_window_manager_music. */
 struct s_main_menu_music
 {
-	/* The last playback change can lag behind the current request. */
+	/* The last request applied, even if starting the loop failed. Can lag behind wanted. */
 	long playing;
 	long wanted;  /* The attract timer can override the screen request here. */
 	/* The focused screen sets this preference. */
 	long enabled;
 	/* Playback changes use the window manager's clock in milliseconds. */
 	dword time;
-	/* This is NONE when the menu has no looping sound. */
+	/* Index in g_object_looping_sounds, or NONE. A stop request clears it immediately. */
 	long sound_index;
 	/* Silence starts at the system tick count when the menu requests a stop. */
 	dword stop_tick;
@@ -39,7 +39,7 @@ dword main_menu_music_silence_time();
 /* Creates the menu loop if the interface supplies a music tag. */
 void main_menu_music_start(s_main_menu_music *music);
 
-/* Requests a stop and starts the silence timer. Repeated stops leave the timer alone. */
+/* Requests a stop and starts the silence timer. Does nothing if sound_index is NONE. */
 void main_menu_music_stop(s_main_menu_music *music);
 
 /* Applies a change immediately if the last timestamp is zero. Otherwise waits until more than six seconds have
@@ -57,7 +57,8 @@ void main_menu_music_check_screen(s_main_menu_music *music);
 /* Applies the attract timer to the current screen request before updating playback. */
 void main_menu_music_update(s_main_menu_music *music);
 
-/* True when the screen has disabled music, there is no loop and the silence exceeds the required interval. */
+/* True when the screen has disabled music, sound_index is NONE and more than the required interval
+   has passed since stop_tick. */
 bool main_menu_music_silence_done(s_main_menu_music *music);
 
 /* Returns elapsed silence as a fraction from 0 to 1 for the campaign loading bar. Returns zero while music is

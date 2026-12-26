@@ -12,8 +12,9 @@ bool __fastcall actor_extend_movement_pause(long actor_index, short ticks);
    direction. Both frames use world up as a reference to find the left axis. */
 void __stdcall actor_transform_movement_input(long object_index, vector3f const *forward, vector3f *vector);
 
-/* Schedule random idles for eligible actors on foot. Return to the base idle when a script,
-   alertness or another action interrupts one. */
+/* Schedule random idles on foot, even while moving if allowed. In a vehicle the timer still
+   restarts without requesting an idle. Return to the base idle when a script, alertness
+   or another action interrupts one. */
 void __fastcall actor_update_idle_animation(long actor_index);
 
 #endif

@@ -1,4 +1,4 @@
-/* Draws the warning icons of the HUD, such as those for low ammunition, in a row below the view's center. */
+/* Draws HUD warnings such as low ammunition in a row 50 pixels below the center anchor. */
 
 #ifndef NEW_HUD_WARNING_ICONS_H
 #define NEW_HUD_WARNING_ICONS_H

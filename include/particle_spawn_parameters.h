@@ -12,9 +12,9 @@ struct s_particle_system_datum;
 union point3f;
 union vector3f;
 
-/* Sets a new particle's lifetime (at least 0.01 seconds), rotation in turns per second, position and
-   velocity from the shape of its emitter. Everything is relative to the emitter: x is forward, y left
-   and z up. */
+/* Set lifetime (at least 0.01 seconds), rotation rate in turns per second, position and velocity.
+   The emitter's axes are x forward, y left and z up. The two area shapes take their half width
+   and half height from the system's effect, or zero for both without an effect. */
 void __fastcall particle_initialize_from_shape(
 	real const *property_inputs, s_particle_datum *particle, s_particle_emitter_definition const *definition,
 	s_particle_system_datum const *system);

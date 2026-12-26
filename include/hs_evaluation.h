@@ -1,4 +1,5 @@
-/* Scripts can wake a sleeping thread and show the result of a verbose expression as text. */
+/* Scripts can wake a sleeping thread. Verbose evaluation formats supported results in a local
+   buffer and discards the text. */
 
 #ifndef HS_EVALUATION_H
 #define HS_EVALUATION_H
@@ -15,11 +16,13 @@ void __stdcall hs_short_integer_format(long type, short value, char *buffer, lon
 void __stdcall hs_long_integer_format(long type, long value, char *buffer, long maximum_count);
 void __stdcall hs_string_format(long type, const char *value, char *buffer, long maximum_count);
 
-/* Supply a type from game difficulty through network event and a valid zero-based value. */
+/* Supply a type from game difficulty through network event and a zero-based value with a name.
+   HUD corners have names only at indices 0 through 4. The formatter does no bounds checking. */
 void __stdcall hs_enum_format(short type, short value, char *buffer, long maximum_count);
 
-/* Restore an overridden wait. Otherwise clear the sleep timer and cancel a condition wait in
-   either of the top two frames, including its pending test. Finished threads ignore wake requests. */
+/* Finished threads ignore wake requests. Restore an overridden wait if present. Otherwise clear
+   the sleep timer and pop through the first condition wait in the top two frames, including any
+   pending argument evaluation. The index test also matches a call to scenario script 21. */
 void __stdcall hs_thread_wake(long thread_index);
 
 #endif

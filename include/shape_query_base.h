@@ -1,5 +1,5 @@
-// Each collision shape stores a user value after its reference count and supplies its own kind,
-// bounds and two ray queries. The default reach calculation uses the shape's local bounding box.
+/* Each collision shape stores a user value after its reference count and supplies its own kind,
+   bounds and two ray queries. The default reach calculation uses the shape's local bounding box. */
 
 #ifndef SHAPE_QUERY_BASE_H
 #define SHAPE_QUERY_BASE_H
@@ -7,18 +7,22 @@
 #include "counted_shape_collection.h"
 
 struct s_havok_shape_description_header;
+
+/* A child ray query inherits the parent key and placement when it follows a wrapper. */
 struct s_shape_query_range
 {
 	long key;
 	long placement;
 };
 
+/* The ray collector sees this prefix of the body at each level of the shape hierarchy. */
 struct s_shape_query_body
 {
-	long field_0;
+	long shape; /* address of the shape under test */
 	s_shape_query_range range;
 };
 
+/* Shapes built in tag memory and shapes built from descriptions share these queries. */
 class c_shape_query_base : public c_havok_object_base
 {
 public:
@@ -27,20 +31,25 @@ public:
 	struct tag_storage {};
 	explicit c_shape_query_base(tag_storage) : user_value(0) {}
 	explicit c_shape_query_base(word references) : c_havok_object_base(references) {}
-	c_shape_query_base(word references, long value) : c_havok_object_base(references), user_value(value) {}
+	c_shape_query_base(word references, long initial_user_value)
+		: c_havok_object_base(references), user_value(initial_user_value) {}
 
-	// A shape allocated from a description starts with one reference and the supplied user value.
+	/* A shape allocated from a description starts with one reference and the supplied user value. */
 	explicit c_shape_query_base(s_havok_shape_description_header const &info);
 
 	virtual void *get_type_descriptor();
 	virtual long shape_kind() const = 0;
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const = 0;
 	virtual float reach(__m128 const &direction) const;
-	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const = 0;
+	/* A single ray test returns whether it hit. The collector form can report multiple hits. */
+	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray,
+		s_havok_collection_ray_hit *hit) const = 0;
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const = 0;
+
 	static void operator delete(void *block)
 	{
-		g_havok_memory_allocator->release_block((long)block, ((c_havok_object_base *)block)->size_and_flags, 0x22);
+		g_havok_memory_allocator->release_block((long)block, ((c_havok_object_base *)block)->size_and_flags,
+			k_havok_shape_memory_tag);
 	}
 };
 

@@ -85,29 +85,32 @@ struct s_network_message_search_reply
 };
 CHECK_SIZE(s_network_message_search_reply, 0x720);
 
-/* Each end of a connection counts the connections it opens. The number tells a message for this connection
-   from a late one for an earlier connection with the same machine. */
+/* Each machine gives a new connection its next sequence number, skipping NONE. Retries use the same
+   number so a reply to an earlier connection with the same machine can be recognized. */
 struct s_network_message_connect_request
 {
 	dword sequence;
 	dword flags;                    /* e_link_connection_flags of the sender */
 };
 
-/* A refusal echoes the sequence of the rejected request. */
+/* A refusal echoes the sequence of the rejected request. An invalid request ends the attempt.
+   An unknown machine or an address that is not ready leaves the attempt open for a retry. */
 struct s_network_message_connect_refuse
 {
 	long receiver_sequence;
 	long reason;                    /* an e_connect_refusal */
 };
 
-/* The accepting machine gives both ends their sequence numbers for this connection. */
+/* The accepting machine echoes the requester's sequence in receiver_sequence and supplies its own
+   in sender_sequence. */
 struct s_network_message_connect_establish
 {
 	long receiver_sequence;
 	long sender_sequence;
 };
 
-/* A closing machine identifies the connection and tells the other end why it closed. */
+/* An established connection sends this on closing unless a new handshake replaces it.
+   The receiver checks receiver_sequence and records a close by the peer regardless of the reason sent. */
 struct s_network_message_connect_closed
 {
 	long receiver_sequence;

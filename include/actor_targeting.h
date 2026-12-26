@@ -8,7 +8,8 @@
 union point3f;
 union vector3f;
 
-/* Return whether the barrel has an aim solution. Requires character settings for the weapon.
+/* Return false for missing character weapon settings or an invalid barrel index.
+   A barrel with a projectile returns true even if the solver falls back to the minimum-speed arc.
    For a falling projectile, scale flight time by range. For other shots on foot, aim from the
    actor's position at muzzle height. Flight time is in seconds and speed in world units per second. */
 bool __fastcall actor_aim_weapon_barrel(
@@ -16,9 +17,10 @@ bool __fastcall actor_aim_weapon_barrel(
 	bool high_arc, vector3f *direction, real *flight_time_out, real *distance_out,
 	real *speed_out, bool *is_linear_out);
 
-/* Try the requested arc at speed, then just above the minimum speed if it is lower.
-   time_scale can be NULL. On success, flight time is in seconds. The optional velocity
-   uses the solved speed and the optional gravity is zero for straight flight. */
+/* Try speed in world units per second. On failure, retry just above the minimum speed if it
+   is positive and below speed. time_scale can be NULL. On success, flight time is in seconds
+   and the optional velocity uses the solved speed. The optional gravity is zero for the linear
+   solver. The ballistic solver keeps the projectile's gravity even if it aims straight. */
 bool __fastcall actor_solve_grenade_trajectory(
 	short grenade_type, point3f const *origin, real speed, point3f const *target, real const *time_scale,
 	bool high_arc, vector3f *direction, real *speed_out, real *flight_time_out, vector3f *velocity, real *gravity);
@@ -29,16 +31,18 @@ bool __fastcall actor_solve_grenade_trajectory(
 bool __fastcall actor_is_grenade_target_valid(
 	long actor_index, long prop_ref_index, point3f const *point, long *target_vehicle_index);
 
-/* Return false for a nonhostile actor or player inside friendly_radius. The optional count
-   includes enemies within enemy_radius, counting a nearby swarm in full. It can be partial on failure. */
+/* Return false for a nonhostile actor or player inside friendly_radius. Treat all players as
+   team 1. The optional count includes enemies within enemy_radius, counting a nearby swarm
+   in full. It can be partial on failure. */
 bool __fastcall actor_is_blast_area_safe(
 	long actor_index, point3f const *point, real enemy_radius, real friendly_radius, short *count_out);
 
 /* Prefer markers facing the actor and favor the previous choice. Return false for player
-   bipeds, targets outside marker range or no usable marker. */
+   bipeds, targets outside marker range or no usable marker. Failure clears the previous marker. */
 bool __stdcall actor_select_target_marker(long actor_index, long object_index);
 
-/* Write the velocity at release and return the perceived object's index or NONE.
+/* Write the velocity at release. Return the target object's index even for a lost or remembered
+   prop, or NONE if there is no target reference or the prop is unnoticed.
    A tracking throw can follow a moving target. On foot, a backward throw turns sideways. */
 long __fastcall actor_get_grenade_launch_velocity(long actor_index, point3f const *release_origin, vector3f *velocity);
 

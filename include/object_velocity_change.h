@@ -8,6 +8,7 @@
 union vector3f;
 
 /* Sets each supplied velocity on the object and its movable bodies, only the main body for vehicles.
+   NULL leaves that velocity alone. A rotation lock prevents angular changes to the bodies.
    Activates bodies in the world even at zero speed. A speed above 0.01 world units or radians per second
    also wakes the object and its parents and requests a late update. */
 void __stdcall object_change_velocities_and_wake(

@@ -3,13 +3,14 @@
 #ifndef HAVOK_BOX_SPHERE_CAST_H
 #define HAVOK_BOX_SPHERE_CAST_H
 
-/* Reports a contact within tolerance. A sphere center inside the box always gives a contact. */
+/* Reports the point on the sphere if separation is at most the input tolerance. A sphere center
+   inside or on the box always gives a contact, with the nearest face supplying the normal. */
 void __cdecl havok_box_sphere_closest_points(
 	void const *box_body, void const *sphere_body, void const *input, void *collector);
 
-/* Casts the sphere along the reversed path and restores box-first results. The optional second
-   collector receives the contact at the start if it lies within tolerance. */
+/* Casts the sphere along the reversed path and restores box-first results. The optional start
+   collector receives the starting contact if its separation is below tolerance, even on a miss. */
 void __cdecl havok_box_sphere_linear_cast(
-	void const *box_body, void const *sphere_body, void const *input, void *collector, void *second_collector);
+	void const *box_body, void const *sphere_body, void const *input, void *collector, void *start_collector);
 
 #endif

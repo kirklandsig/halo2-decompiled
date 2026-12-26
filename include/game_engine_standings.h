@@ -4,6 +4,8 @@
 #ifndef GAME_ENGINE_STANDINGS_H
 #define GAME_ENGINE_STANDINGS_H
 
+/* Round standings compare round scores. Whole-game standings compare rounds won, then total plus
+   current round score. The variant can break remaining ties by kills, fewer deaths and assists. */
 enum e_standings_mode
 {
 	_rank_current_round = 0,
@@ -15,16 +17,17 @@ struct s_score_display;
 /* Returns the rank of a team among all eight: twice the number of teams ahead, plus 1 for a tie. */
 long __fastcall game_engine_get_team_rank(long team, long mode);
 
-/* Returns the rank of a player among all: twice the number of players ahead, plus 1 for a tie. Players on
-   the excluded team do not count; with NONE that is those without a team. */
+/* Pass the full player identifier, including its high bits. Returns twice the number of players ahead,
+   plus 1 for a tie. Players on excluded_team do not count. NONE excludes players without a team. */
 long __fastcall game_engine_get_player_rank(long player, long excluded_team, long mode);
 
 /* Ranks all players, including those who left, and all teams that have had players.
-   With fallback set, team index breaks ties for display order only.
+   With fallback set, the lower team index comes first for display order only.
    Teams tied on all other criteria share a rank. */
 void __fastcall game_engine_build_standings(s_score_display *display, long mode, bool fallback);
 
-/* After a score change in an active round, announces changes in the lead and saves the new standings. */
+/* After a score change in an active round, announces changes in the lead and saves the new standings.
+   Oddball, King of the Hill and Territories omit the announcement for tying the lead. */
 void __fastcall game_engine_refresh_round_leaders();
 
 #endif

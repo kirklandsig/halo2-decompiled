@@ -1,5 +1,5 @@
 /* The level menu reads campaign names and descriptions and multiplayer map names in the current language. Each
-   lookup returns the text stored in the level entry. */
+   lookup returns the text stored in the level entry. Portuguese and unrecognized console settings select English. */
 
 #ifndef LOCALIZED_DEFINITION_TEXT_H
 #define LOCALIZED_DEFINITION_TEXT_H

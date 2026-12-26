@@ -8,7 +8,8 @@
 #include "real_math_types.h"
 #include "weather_particles.h"
 
-/* The fog pass takes both opacity limits and the sheet color from the current frame. */
+/* The fog pass takes the sheet color and opacity limits from the current frame.
+   Both limits are in [0, 1], with the maximum at least as large as the minimum. */
 struct s_fog_sheet_ramp
 {
 	real minimum_sheet_amount;

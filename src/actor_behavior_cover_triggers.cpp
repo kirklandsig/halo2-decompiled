@@ -329,7 +329,7 @@ short __stdcall actor_behavior_cover_vehicle_trigger(long actor_index, s_slot *s
 	s_tag_element *vehicle_settings = (s_tag_element *)actor_get_character_vehicle_entry(actor_index, vehicle->tag_index);
 
 	if (vehicle_settings && vehicle_settings->cover_damage_threshold > 0.0f &&
-		vehicle->recent_body_damage > vehicle_settings->cover_damage_threshold)
+		vehicle->lingering_body_damage > vehicle_settings->cover_damage_threshold)
 		result = _behavior_cover_group;
 	return result;
 }

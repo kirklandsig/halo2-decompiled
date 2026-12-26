@@ -7,8 +7,8 @@
 #include "base_definitions.h"
 #include "screen_widgets.h"
 
-/* The screens that are dialogs. The definition of a dialog in the user interface globals can ask for the wide form of
-   the choice dialog. */
+/* Either the dialog or its group in the user interface globals can select the alternate
+   two-choice screen. The OK dialog always uses its own screen. */
 enum
 {
 	k_choice_dialog_screen_id = 7,
@@ -97,8 +97,10 @@ enum e_dialog
 	_dialog_guests_still_signed_in = 0x88,
 	_dialog_invalid_online_account = 0x9a,
 
-	/* joining a game (c_session_join_status_screen::update_tree) */
+	/* losing the link during a system link multiplayer game */
 	_dialog_network_session_lost = 0x3a,
+
+	/* joining a game (c_session_join_status_screen::update_tree) */
 	_dialog_join_cancelled = 0x3d,
 	_dialog_join_host_not_found = 0x3e,
 	_dialog_join_host_unreachable = 0x3f,
@@ -159,7 +161,8 @@ struct s_dialog_definition
 	byte unknown1e[2];
 };
 
-/* Each update passes the screen and dialog ID. Returning true requests the closing animation. */
+/* Called on every update, even during the closing animation, with the screen and its dialog ID.
+   Returning true starts the closing animation unless it has already started. */
 typedef bool (__stdcall *dialog_closed_callback)(c_ui_screen *screen, long dialog_id);
 
 /* called when the player chooses, with the player's controller; true closes the dialog */
@@ -199,7 +202,8 @@ public:
 void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_flags,
 	dialog_choice_callback chosen, dialog_closed_callback closed);
 
-/* Opens the two-choice dialog. Either choice closes it unless its callback returns false. */
+/* Opens the two-choice dialog. Empty choice labels fall back to OK and Cancel respectively.
+   Either choice closes the dialog unless its callback returns false. */
 void dialog_choice_show(long channel, long dialog_id, long window_slot, short user_flags,
 	dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_closed_callback closed);
 

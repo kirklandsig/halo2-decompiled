@@ -6,7 +6,8 @@
 #include <xmmintrin.h>
 
 /* The three weights follow the corner order. A projection outside the triangle can give negative weights.
-   A triangle with no area uses its longest edge. If all three corners coincide, all three weights are zero. */
+   A triangle with no area uses the line through its longest edge, without clamping to the endpoints.
+   If all three corners coincide, all three weights are zero. */
 void __cdecl havok_triangle_get_barycentric_weights(
 	__m128 const *point, __m128 const *corner_a, __m128 const *corner_b, __m128 const *corner_c, float *weights);
 

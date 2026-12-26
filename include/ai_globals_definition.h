@@ -26,11 +26,13 @@ struct s_ai_globals_definition
 	real light_body_damage_threat;
 	real heavy_body_damage_threat;
 	byte unknown30[0x64 - 0x30];
-	long dialogue_tag_index;
-	long default_playback_label;
+	long dialogue_tag_index; /* Vocalization rules and fallback lines, or NONE. */
+	long default_playback_label; /* Used for a scripted actor line when the line supplies no label. */
 	byte unknown6c[0x80 - 0x6c];
 	real jump_speeds[k_jump_height_count]; /* Launch speed in world units per second, lowest class first. */
-	real jump_heights[k_jump_height_count]; /* Height in world units, also the maximum drop for each class. */
+	/* Height in world units. A downward jump must drop less than this height.
+	   Zero skips the drop test. */
+	real jump_heights[k_jump_height_count];
 	byte unknownb0[0x120 - 0xb0];
 	/* The time_limits entries are in seconds. Entry 0 limits time out of sight when a target comes
 	   back into view. Entry 1 limits time out of sight on any tick. Entry 2 limits assault duration. */
@@ -39,7 +41,7 @@ struct s_ai_globals_definition
 	byte unknown128[0x158 - 0x128];
 	real actor_threshold; /* Minimum base strength for a strong character. */
 	real object_threshold; /* Minimum combat strength for a powerful weapon. */
-	real player_combat_strength;
+	real player_combat_strength; /* Base strength before adding the player's seat and weapons. */
 	real aggressive_pursuit_bonus; /* Added to unit strength during an aggressive pursuit. */
 };
 CHECK_SIZE(s_ai_globals_definition, 0x168);

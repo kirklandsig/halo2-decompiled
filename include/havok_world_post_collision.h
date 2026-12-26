@@ -5,8 +5,9 @@
 
 struct s_havok_post_collision_world;
 
-/* The last listener in the list runs first. Listeners can clear their slots during a callback, so the
-   world closes the gaps only after all callbacks finish. */
+/* Each listener receives the world and the step duration in seconds and its reciprocal.
+   The last listener runs first. Listeners can clear their slots during a callback, so the world
+   closes the gaps only after all callbacks finish. */
 void __cdecl havok_world_notify_post_collision(s_havok_post_collision_world *world, void *step_timing);
 
 #endif

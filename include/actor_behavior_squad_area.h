@@ -7,7 +7,8 @@ struct s_slot_handler_2;
 
 extern s_slot_handler_2 g_actor_behavior_squad_area;
 
-/* Returns 1 if any squad area suits the actor on foot or in its vehicle, otherwise zero. */
+/* Returns 1 if the squad has an area matching the actor's travel on foot or by vehicle, otherwise zero.
+   When searching an order's area list, considers only default and preferred areas. */
 short __stdcall actor_behavior_squad_area_priority(long actor_index);
 
 #endif

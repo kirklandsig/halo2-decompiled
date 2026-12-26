@@ -1,3 +1,5 @@
+/* The same type numbers select entity and event definitions and their network priorities. */
+
 #ifndef SIMULATION_TYPES_H
 #define SIMULATION_TYPES_H
 

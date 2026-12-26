@@ -12,7 +12,8 @@ void __cdecl havok_world_notify_action_inserted(s_havok_event_listener_groups *w
 /* The world holds a reference to the entity by the time insertion listeners run. */
 void __cdecl havok_world_notify_entity_inserted(s_havok_event_listener_groups *world, void *entity);
 
-/* World listeners run before the entity's own listeners, constraints and actions. */
+/* The entity has left the broad phase but still belongs to its island. World listeners run
+   before the entity's own listeners, constraints and actions. */
 void __cdecl havok_world_notify_entity_removed(s_havok_event_listener_groups *world, void *entity);
 
 /* The world dispatches changes to overlap pairs before either volume event. */

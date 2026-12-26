@@ -7,11 +7,12 @@
 
 enum { k_kill_volume_word_count = 8 };
 
-/* Game state holds one disable bit per kill volume, indexed by the trigger volume's kill_volume_index. */
+/* Game state holds one disable bit per kill volume. A trigger volume's kill_volume_index selects the bit,
+   or is NONE if the trigger has no kill volume. */
 struct s_kill_volume_globals
 {
 	dword bits[k_kill_volume_word_count];
-	/* This flag stays set from kill_volumes_begin_map to kill_volumes_end_map. */
+	/* Set from kill_volumes_begin_map to kill_volumes_end_map. The object test checks only the bits above. */
 	bool enabled;
 };
 

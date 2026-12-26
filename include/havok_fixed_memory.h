@@ -1,4 +1,5 @@
-/* Fixed pool reports count live blocks and their bytes, excluding gaps and the entry table. */
+/* Fixed pool reports count live blocks and their bytes, excluding gaps and the entry table.
+   For both overflow pools the reported total is just the allocator header size in bytes. */
 
 #ifndef HAVOK_FIXED_MEMORY_H
 #define HAVOK_FIXED_MEMORY_H
@@ -8,7 +9,8 @@ struct s_fixed_memory_statistics;
 struct s_fixed_memory_statistics_16;
 class c_havok_abstract_allocator;
 
-/* Report the physical overflow pool. A null pool clears the whole report. */
+/* Report the physical overflow pool, leaving the word at offset 8 untouched.
+   A null pool clears the whole report. */
 void __fastcall fixed_memory_get_statistics(
 	c_havok_fixed_memory *memory, s_fixed_memory_statistics *statistics);
 

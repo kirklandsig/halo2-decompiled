@@ -13,7 +13,7 @@ struct c_query_transform
 	__m128 axes[k_havok_query_axis_count];
 	__m128 position;
 
-	/* Express the source placement in the reference frame. */
+	/* Express the source placement in the reference frame. The result must be separate from reference. */
 	void inverse_product(const c_query_transform *reference, const c_query_transform *source);
 };
 

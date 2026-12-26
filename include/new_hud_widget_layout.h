@@ -11,8 +11,9 @@ struct color4f;
 struct s_widget_transform_block;
 struct point2f;
 
-/* Writes a number, the last speaker's name or a message to a buffer of k_hud_message_text_length UTF-16
-   units. An unknown font selector gives NONE. Without text or a shader neither output changes. */
+/* Writes a number, the name of state->recent_talker or a message to a buffer of
+   k_hud_message_text_length UTF-16 units. A missing talker gives an empty name.
+   An unknown font selector gives NONE. Without text or a shader neither output changes. */
 void __fastcall new_hud_prepare_widget_text(
 	s_text_widget const *widget, s_hud_player_status const *state, color4f const *widget_inputs, word *text,
 	long *font);

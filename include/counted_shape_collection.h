@@ -10,7 +10,8 @@
 struct c_vertex_shape;
 struct transform4x3f;
 
-/* The collection reads each BSP surface as two packed words. The surface flags occupy the low byte of the second. */
+/* Each BSP surface occupies two 32-bit words. The second holds the flags and breakable surface index
+   in its first two bytes and the material index in its last two. */
 struct s_count_entry
 {
 	dword plane_and_first_edge;
@@ -68,7 +69,7 @@ struct c_count_interface : bounded_shape_collection
 {
 	enum { k_tag_shape_reference_count = 0x80 };
 
-	long shape_value; /* copied into each child for material lookup */
+	long shape_value; /* model tag index for material lookup, or NONE to use the structure BSP */
 
 	c_count_interface(s_count_owner *block) : bounded_shape_collection(block)
 	{

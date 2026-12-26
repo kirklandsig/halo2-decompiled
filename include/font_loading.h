@@ -13,7 +13,7 @@
 
 enum
 {
-	/* Several slots may name the same file. */
+	/* Several slots may name the same file. At most k_maximum_font_count distinct files fit. */
 	k_font_table_slot_count = 11,
 	k_font_table_text_size = 0x800,
 	k_unused_font_table_slot = -2,
@@ -40,8 +40,9 @@ struct s_kerning_pair
 	short offset;
 };
 
-/* The header of a font file, which is at 0x200 in the file. The kerning pairs are in the order of their first
-   and then their second character. kerning_characters has a bit for each character that starts a pair. */
+/* The header at k_font_file_header_offset gives the line heights in pixels. Kerning pairs are
+   sorted by first character, then second. kerning_characters has a bit for each character
+   that starts a pair. */
 struct s_font_header
 {
 	long version;
@@ -72,9 +73,10 @@ struct s_font_cache_entry
 /* The storage array needs the complete entry type above. */
 #include "font_loading_storage.h"
 
+/* Set after the first attempt to load the table, even if the table read failed. */
 extern bool g_fonts_loaded;
 
-/* Each table slot holds a file index or -2 for an unused slot. Identical names share a file index. */
+/* Each slot holds a file index or k_unused_font_table_slot. Identical names share a file index. */
 extern long g_font_index_table[k_font_table_slot_count];
 
 /* Gets the header for a file index, waiting if needed. Returns NULL for an out-of-range index or an
@@ -101,7 +103,8 @@ long __fastcall font_table_entry_line_spacing(long font_slot);
    from 1 through 0xff have pairs. */
 short __fastcall font_get_kerning(s_font_header const *header, dword first_character, dword second_character);
 
-/* Decodes size bytes to 16-bit pixels and returns the pixel count. A NULL destination only counts. */
+/* Decodes size bytes to 16-bit pixels and returns the pixel count. The high four bits hold alpha
+   and the low twelve hold color, initially white. A NULL destination only counts. */
 long __fastcall font_character_decode_pixels(long size, void const *pixels, void *destination);
 
 #endif

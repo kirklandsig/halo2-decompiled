@@ -103,7 +103,7 @@ enum
 	k_effect_node_index_mask = 0x7fff,
 };
 
-/* The flags of a particle system that are set together */
+/* Masks and a bit index for s_particle_system_datum.flags */
 enum
 {
 	k_particle_system_emitting_flag = 1,
@@ -148,7 +148,7 @@ struct s_effect_parameters
 			dword attached : 1;
 			dword uses_object_functions : 1;
 			dword forces_creation : 1;
-			dword colors_set : 1;  /* The caller supplied color_a and color_b. */
+			dword colors_set : 1;  /* color_a and color_b were supplied or saved from a lighting sample. */
 			dword : 28;
 		};
 	};
@@ -175,7 +175,7 @@ struct s_effect_parameters
 
 /* An effect event, particle or breakable surface can own a particle system definition.
    Particles fade in after near_distance and out before far_distance, in world units.
-   Each fade scale is the reciprocal of its range. */
+   Within each fade range, the distance from the nearer edge of invisibility is multiplied by the fade scale. */
 struct s_effect_particle_system_definition
 {
 	byte unknown00[4];
@@ -251,8 +251,9 @@ struct s_effect_part
 	dword b_scales;
 };
 
-/* An event pushes its object at each matching third-person marker. The impulse direction
-   lies between the inner and outer cone angles in radians. */
+/* On each visible step of the active event, push the object at each matching third-person marker.
+   The impulse direction lies between the inner and outer cone angles in radians.
+   The impulse code ignores create_in and create_in_mode. */
 struct s_effect_acceleration
 {
 	short create_in;  /* e_effect_placement */
@@ -596,13 +597,15 @@ void __stdcall particle_system_destroy_tree(long particle_system_index);
 void particle_system_unlink(s_particle_system_datum *particle_system, long *first_index, long *last_index);
 void particle_system_link(s_particle_system_datum *particle_system, long *first_index, long *last_index);
 
-/* Returns a new emitting system or NONE for a disabled definition, missing particle tag or emitters,
-   a full effect table or exhausted pool. An effect records the system by its definition address. */
+/* Returns the new system's index or NONE for a disabled definition, a missing or unsupported particle tag,
+   no emitters, a full effect table or an exhausted pool. source_tag_index names the tag containing the
+   definition. Any system with an effect needs a free slot, but only an effect tag uses one. */
 long particle_system_create(struct s_effect_particle_system_definition *definition, long effect_index,
-	long tag_index, short definition_index, long event_index);
+	long source_tag_index, short definition_index, long event_index);
 
 /* Emits at the next location and advances spawn. NONE requests a new location. If allocation fails,
-   no particles are emitted. A first-person matrix is relative to the view. */
+   no particles are emitted. for_first_person marks a first-person weapon location and bypasses distance
+   fading during emission. Its matrix can be in world space or relative to the view. */
 void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn,
 	transform4x3f const *matrix, bool for_first_person);
 

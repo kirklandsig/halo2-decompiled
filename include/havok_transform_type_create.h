@@ -9,7 +9,7 @@ struct s_havok_transform_shape_input;
 /* Returns a new shape that retains info.child. Supply the child before calling. */
 c_havok_transform_shape *__cdecl havok_transform_type_create(s_havok_transform_shape_input const &info);
 
-/* A new description has no child and uses the identity transform. */
+/* Initializes 80 bytes of caller-supplied storage with a zero user value, no child and the identity transform. */
 void __cdecl havok_transform_type_init_description(void *memory);
 
 #endif

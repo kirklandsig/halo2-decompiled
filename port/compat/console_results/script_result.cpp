@@ -17,11 +17,12 @@ static s_hs_script port_script;
 static s_hs_builtin_signature port_definition;
 static byte port_thread_memory[sizeof(s_hs_thread)];
 static s_hs_expression_node port_node_memory[4];
-static long port_values[2];
+static script_value port_values[2];
 static long port_stored;
 
 /* the two arguments of a comparison, worked out already */
-long *__stdcall hs_evaluate_frame_collect_parameters(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
+script_value *__stdcall hs_evaluate_frame_collect_parameters(long thread_index, short parameter_count,
+	short const *parameter_types, bool initialize)
 {
 	return port_values;
 }
@@ -82,8 +83,8 @@ static void port_test(void)
 		wrong += port_stored != truth;
 		/* (= 7 7) and (= 7 8), as shorts: the words' upper halves differ */
 		port_call(k_equal, _hs_type_boolean, 0, _hs_type_short_integer);
-		port_values[0] = 0x11110007;
-		port_values[1] = 0x22220008 - truth;
+		port_values[0].bits = 0x11110007;
+		port_values[1].bits = 0x22220008 - truth;
 		port_soil_stack();
 		hs_evaluate_compare_typed_values(k_equal, 0, false);
 		wrong += port_stored != truth;

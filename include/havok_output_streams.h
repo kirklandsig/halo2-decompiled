@@ -5,7 +5,7 @@
 
 #include "havok_text_stream.h"
 
-/* View of the standard streams used by tree queries. The error handler uses a separate second stream. */
+/* Tree queries get the first standard stream through slot_1. The error handler uses the second. */
 class c_havok_output_stream_source
 {
 public:

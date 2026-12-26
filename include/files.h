@@ -56,21 +56,23 @@ struct s_file_location
 	short location; /* NONE on creation. Search results inherit the directory's location. */
 	char path[k_file_path_capacity];
 	HANDLE handle;
-	dword position; /* Cached byte offset, INVALID_SET_FILE_POINTER after a failed seek. */
+	dword position; /* Cached byte offset. A failed seek stores INVALID_SET_FILE_POINTER, except during open. */
 };
 CHECK_SIZE(s_file_location, 0x110);
 CHECK_OFFSET(s_file_location, handle, 0x108);
 
-/* Initializes and returns the supplied reference without touching the disk. */
+/* Initializes and returns the supplied reference without touching the disk. Truncates a name
+   that would fill the path, leaving room for the terminating zero. */
 s_file_location *file_ref_create(s_file_location *file, bool directory, const char *name);
 
 /* Creates a directory or creates an empty file, replacing any existing file. Leaves it closed. */
 bool file_ref_create_on_disk(s_file_location *file);
 
-/* Resets file attributes before deleting a file. A directory must be empty. */
+/* Deletes a file only if resetting its attributes succeeds. For a directory calls RemoveDirectoryA directly. */
 bool file_ref_delete(s_file_location *file);
 
-/* Returns true if the path has readable attributes, regardless of the file bit. */
+/* Returns true if the path has readable attributes, regardless of the file bit.
+   Leaves the system error set for a missing file or path and clears it for other failures. */
 bool file_ref_exists(s_file_location *file);
 
 /* Opens an existing file with e_file_open_flags. Always writes an e_file_open_error to error.
@@ -81,7 +83,7 @@ bool file_ref_open(s_file_location *file, dword flags, dword *error);
 bool file_ref_close(s_file_location *file);
 
 /* Seeks from the start in bytes, skipping the system call at the cached position.
-   For seeks and reads, silent leaves the system error intact on failure. */
+   For seeks and reads, silent skips clearing the error on failure. A short read sets ERROR_HANDLE_EOF. */
 bool file_ref_seek(s_file_location *file, dword position, bool silent);
 
 /* Sets the end of the file at the given byte offset after seeking there. */

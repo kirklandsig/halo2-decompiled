@@ -14,10 +14,11 @@ void __fastcall hash_table_initialize(hash_table *table);
    A duplicate key hides the previous entry until the new one is removed. */
 bool __fastcall hash_table_insert_copy(hash_table *table, void *key, const void *data);
 
-/* Returns the node that holds the key, or null. */
+/* Returns the first node with the same hash and an equal key, or null. */
 hash_node *__fastcall hash_table_lookup_node(hash_table *table, void *key);
 
-/* Returns the first matching node to the free list. Returns false if the key is absent. */
+/* Returns the first node with an equal key in the selected bucket to the free list.
+   Unlike lookup, skips the stored hash comparison. Returns false if the key is absent. */
 bool __fastcall hash_table_remove(hash_table *table, void *key);
 
 #endif

@@ -7,7 +7,7 @@
 
 class hkWorld;
 
-/* Removal leaves a hole for the world to compact later. */
+/* Removal clears the listener's slot. If the body belongs to a world, it queues the list for compaction. */
 class c_havok_constraint_entity_view
 {
 public:

@@ -38,7 +38,7 @@ struct s_clan_name_cache
 {
 	s_clan_name_cache_entry entries[k_clan_name_cache_size];
 	long task_index;  /* the running lookup, or NONE */
-	s_clan_name_cache_entry *pending;  /* Entry being looked up, NULL between tasks. */
+	s_clan_name_cache_entry *pending;  /* Entry being looked up. Use only while task_index != NONE. */
 };
 
 extern s_clan_name_cache g_online_clan_name_cache;

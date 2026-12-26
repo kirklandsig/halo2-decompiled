@@ -1,6 +1,5 @@
-/* The parts of the structure bsp, the tag that holds a part of the level (s_structure_bsp_tag): its clusters,
-   the portals between them, and the instanced pieces and their definitions. Also the sections of a render model,
-   whose geometry is described in the same way. */
+/* Level clusters and repeated pieces of scenery share a geometry layout with render model sections.
+   Portals connect clusters. The collision BSP links surface hits to triangles in the visible geometry. */
 
 #ifndef STRUCTURE_GEOMETRY_H
 #define STRUCTURE_GEOMETRY_H
@@ -10,25 +9,52 @@
 #include "real_math_types.h"
 #include "geometry_cache.h"
 
-struct s_draw_geometry;
+enum
+{
+	k_geometry_summary_count = 3,
+	k_structure_axis_count = 3,
+	k_structure_bound_count = 2,
+	k_bsp3d_child_storage_size = 6,
+	k_structure_instance_limit = 1024,
+	k_cluster_has_doors_flag = 2 /* Visibility from this cluster depends on doors. */
+};
 
-/* What each of these holds about its geometry besides the geometry itself */
+/* A portal can block the view from either side. For portals with doors, g_machine_portal_open_bits
+   tracks which doors are open. */
+enum
+{
+	k_portal_blocks_view_from_behind_flag = 1 << 1,
+	k_portal_has_door_flag = 1 << 2,
+	k_portal_blocks_view_from_front_flag = 1 << 4
+};
+
+enum
+{
+	k_bsp3d_child_is_leaf_flag = 0x800000,
+	k_bsp3d_leaf_index_mask = 0x7fffff,
+
+	/* The high bit selects the opposite side of the plane. */
+	k_bsp3d_plane_is_reversed_flag = 0x8000,
+	k_bsp3d_plane_index_mask = 0x7fff,
+};
+
+struct s_draw_geometry;
+struct s_predicted_resource;
+
+/* The renderer uses this section summary to select vertex programs and skip empty sections. */
 struct s_geometry_part_summary
 {
-	word counts[3];  /* a section with a count of 0 has nothing to draw */
+	word counts[k_geometry_summary_count]; /* All three must be nonzero to draw the section. */
 	byte unknown06[0xa];
-	/* The vertex programs, in the variants of vertex_shader_get_variant, for parts of types 1 to 3 and for
-	   those of types 4 and 5 */
+	/* Shader variants for part types 1 to 3 and 4 to 5 respectively. */
 	signed char lightmapped_program;
 	signed char no_lightmap_program;
 	byte unknown12[2];
 	word vertex_kind;
 	word compression_flags;  /* as vertex_compression_set_constants takes them */
 	byte unknown18[8];
-	/* In a render model: how many nodes its vertices name, or 0 for the first nodes of the model, and how many nodes it
-	   lists itself */
-	byte node_count;
-	byte own_node_count;
+	byte node_count;      /* Nodes named by vertices, or zero to use the model's first nodes. */
+	byte own_node_count;  /* Nodes listed by this section. */
 	byte unknown22[2];
 	word subpart_count;
 	byte unknown26[2];
@@ -40,7 +66,7 @@ CHECK_OFFSET(s_geometry_part_summary, compression_flags, 0x16);
 CHECK_OFFSET(s_geometry_part_summary, node_count, 0x20);
 CHECK_OFFSET(s_geometry_part_summary, subpart_count, 0x24);
 
-/* A section of a render model */
+/* A render model section links its node to the cached geometry block. */
 struct s_model_section_record
 {
 	byte unknown00[4];
@@ -55,7 +81,7 @@ CHECK_OFFSET(s_model_section_record, node_index, 0x2c);
 CHECK_OFFSET(s_model_section_record, geometry, 0x34);
 CHECK_OFFSET(s_model_section_record, block, 0x38);
 
-/* What a cluster and the definition of an instanced piece begin with */
+/* Clusters and instance definitions both begin with this cached section. */
 struct s_structure_section
 {
 	s_geometry_part_summary info;
@@ -67,23 +93,19 @@ CHECK_SIZE(s_structure_section, 0x54);
 CHECK_OFFSET(s_structure_section, block, 0x28);
 CHECK_OFFSET(s_structure_section, geometry, 0x50);
 
-struct s_predicted_resource;
-
-/* What to load for something, in the order of use */
+/* A cluster lists resources to request ahead of time, in order of use. */
 struct s_predicted_resource_block
 {
 	long count;
 	s_predicted_resource *resources;
 };
 
-enum { k_cluster_has_doors_flag = 2 };  /* what is seen from it depends on doors */
-
 /* A cluster is a space of the level that is drawn, or left out, as a whole. It lists the portals that lead out
    of it by their indices. */
 struct s_level_cluster
 {
 	s_structure_section section;
-	real bounds[3][2];  /* the lowest and the highest x, y and z */
+	real bounds[k_structure_axis_count][k_structure_bound_count];  /* the lowest and the highest x, y and z */
 	byte unknown6c[2];
 	char sky_index;  /* in the scenario, or NONE */
 	signed char fog_entry_index;  /* in the scenario, or NONE */
@@ -147,15 +169,6 @@ struct s_weather_palette_entry
 CHECK_SIZE(s_weather_palette_entry, 0x88);
 CHECK_OFFSET(s_weather_palette_entry, wind_tag_index, 0x50);
 
-/* s_structure_portal.flags. Nothing is seen through a portal from a side that blocks the view. A door or other machine
-   opens and closes one with a door (g_machine_portal_open_bits). */
-enum
-{
-	k_portal_blocks_view_from_behind_flag = 1 << 1,
-	k_portal_has_door_flag = 1 << 2,
-	k_portal_blocks_view_from_front_flag = 1 << 4
-};
-
 /* A flat polygon between two clusters, the one behind its plane and the one in front of it. center and radius are its
    bounding sphere. */
 struct s_structure_portal
@@ -172,32 +185,23 @@ struct s_structure_portal
 CHECK_SIZE(s_structure_portal, 0x24);
 CHECK_OFFSET(s_structure_portal, flags, 0x18);
 
-/* A bsp of space. A node holds the index of its plane and two children of 24 bits, first the one behind the
-   plane, then the one in front of it. */
-enum
-{
-	k_bsp3d_child_is_leaf_flag = 0x800000,
-	k_bsp3d_leaf_index_mask = 0x7fffff,
-
-	/* in the number of a plane, where it is given with the side that faces the viewer */
-	k_bsp3d_plane_is_reversed_flag = 0x8000,
-	k_bsp3d_plane_index_mask = 0x7fff,
-};
-
+/* The node stores two signed 24-bit children, back then front. A child can name another
+   node, a leaf or the space outside the level (all bits set). */
 struct s_bsp3d_node
 {
 	short plane;
-	byte children[6];
+	byte children[k_bsp3d_child_storage_size];
 };
 CHECK_SIZE(s_bsp3d_node, 8);
 
+/* A BSP split puts points with normal dot position equal to distance on the front side. */
 struct s_bsp3d_plane
 {
 	vector3f normal;
 	real distance;
 };
 
-// The instance filter tests the flags in a full dword. Prism construction reads the fields separately.
+/* The instance filter tests surface flags in a full dword. Prism construction reads the fields separately. */
 struct s_collision_bsp_surface_view
 {
 	short plane_index;
@@ -216,6 +220,7 @@ struct s_collision_bsp_surface_view
 CHECK_SIZE(s_collision_bsp_surface_view, 8);
 CHECK_OFFSET(s_collision_bsp_surface_view, flags_and_material, 4);
 
+/* The level and each instance definition supply a collision tree for point and surface queries. */
 struct s_bsp3d
 {
 	long node_count;
@@ -223,17 +228,16 @@ struct s_bsp3d
 	long plane_count;
 	s_bsp3d_plane *planes;
 	long leaf_count;
-	byte unknown14[0x28 - 0x14];
+	byte leaf_and_projection_data[0x28 - 0x14]; // Leaf pointer, plane references and 2D tree used by collision queries.
 	long surface_count;
 	s_collision_bsp_surface_view *surfaces;
-	byte unknown30[0x40 - 0x30];
+	byte edge_and_vertex_data[0x40 - 0x30]; // Counts and pointers used to walk surface boundaries.
 };
 CHECK_SIZE(s_bsp3d, 0x40);
 CHECK_OFFSET(s_bsp3d, surface_count, 0x28);
 CHECK_OFFSET(s_bsp3d, surfaces, 0x2c);
 
-/* A leaf of the bsp, the smallest cell of space, with the triangles of the visible geometry that lie at it: a run in the
-   list of triangle references */
+/* A BSP leaf names its cluster and a run of triangle references in the visible geometry. */
 struct s_structure_leaf
 {
 	short cluster_index;
@@ -242,27 +246,23 @@ struct s_structure_leaf
 };
 CHECK_SIZE(s_structure_leaf, 8);
 
-/* A triangle of the visible geometry: the place of its first corner among the indices of its section, its number, and
-   the node of the bsp whose plane it lies in */
+/* The leaf links a visible triangle to the BSP plane it lies on. */
 struct s_structure_triangle_reference
 {
-	word first_index;
+	word first_index; // Offset of the first corner in the section index buffer.
 	word triangle_index;
-	long node_index;
+	long node_index; // NONE if no BSP node supplies the plane.
 };
 CHECK_SIZE(s_structure_triangle_reference, 8);
 
-/* The directions on a surface along which its shader scrolls the first and the second texture coordinate */
+/* The material supplies one surface direction for each scrolling texture coordinate. */
 struct s_surface_scroll_axes
 {
 	vector3f first;
 	vector3f second;
 };
 
-/* The most instances of geometry that a part of the level has */
-enum { k_structure_instance_limit = 1024 };
-
-/* A piece of level geometry that the level uses in several places */
+/* Each instance definition keeps the shared section, collision tree and visible triangle references. */
 struct s_structure_instance_definition
 {
 	s_structure_section section;
@@ -281,6 +281,7 @@ CHECK_OFFSET(s_structure_instance_definition, shape_storage, 0xb4);
 CHECK_OFFSET(s_structure_instance_definition, leaves, 0xbc);
 CHECK_OFFSET(s_structure_instance_definition, triangle_references, 0xc4);
 
+/* A placement in the level supplies the transform and world bounding sphere for a shared definition. */
 struct s_structure_geometry_instance
 {
 	transform4x3f transform;
@@ -289,7 +290,7 @@ struct s_structure_geometry_instance
 	point3f center;
 	real radius;
 	byte unknown4c[0x56 - 0x4c];
-	short uses_vertex_lightmap;
+	short uses_vertex_lightmap; // Nonzero selects baked vertex colors.
 };
 CHECK_SIZE(s_structure_geometry_instance, 0x58);
 CHECK_OFFSET(s_structure_geometry_instance, definition_index, 0x34);

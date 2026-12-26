@@ -186,10 +186,10 @@ struct s_game_variant
 			dword flags_bits6 : 26;
 		};
 	};
-	long round_limit;  /* 0 through 6, 0 selects a single round */
+	long round_limit;  /* 0..3 play 1, 2, 4 or 6 rounds. 4..6 end at 2, 3 or 4 wins. */
 	long score_limit;  /* 0 disables the score target */
 	long round_time_limit;  /* seconds, 0 for an untimed round */
-	long menu_setting_0e;  /* menu index 0x0e, 0 through 2, default 0 */
+	long menu_setting_0e;  /* default 0. The network can encode 0..3, but validation accepts only 0..2. */
 	byte unknown5c[0x74 - 0x5c];
 	long menu_setting_0f;  /* menu index 0x0f, 0 through 16, default 16 */
 	long living_player_limit;  /* per side, 0 disables the limit */
@@ -198,12 +198,14 @@ struct s_game_variant
 	long suicide_penalty_time;  /* extra seconds before respawn */
 	long shield_mode;  /* normal, none or triple */
 	byte unknown8c[0xa4 - 0x8c];
-	long team_scoring;
+	long team_scoring;  /* 0 adds points. 1 and 2 raise the score to the lowest or highest player score. */
 	long team_respawn_mode;  /* with a teammate, in waves or individually */
 	long betrayal_penalty_time;  /* extra seconds before respawn */
 	long reserved_zero;  /* validation rejects any nonzero value */
-	long team_limit;  /* 0 through 8 */
+	long team_limit;  /* 1 through 8 teams, or 0 to allow all eight */
 	byte unknownb8[0xcc - 0xb8];
+	/* Both vehicle and weapon respawn rates use 0 for normal, 1 for never, 2 for half the
+	   usual delay and 3 for twice the delay. */
 	char vehicle_respawn_rate;
 	char first_vehicle_choice;
 	char second_vehicle_choice;

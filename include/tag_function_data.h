@@ -1,5 +1,5 @@
-/* The data of a tag function: a curve in a tag that turns an input into a number or a color.
-   src/tag_function.cpp evaluates it. */
+/* A tag stores the curve header followed by one or two sets of parameters.
+   Both ranges share the same scalar endpoints or palette. */
 
 #ifndef TAG_FUNCTION_DATA_H
 #define TAG_FUNCTION_DATA_H
@@ -8,6 +8,7 @@
 #include "layout_checks.h"
 #include "real_math_types.h"
 
+/* The type selects the parameter layout for each range. */
 enum
 {
 	_function_identity = 0,
@@ -24,7 +25,7 @@ enum
 	k_number_of_function_types
 };
 
-/* The kinds of output: a number between the minimum and the maximum, or one to four colors */
+/* Output is a scalar or a palette of one to four colors. */
 enum
 {
 	_function_output_scalar = 0,
@@ -34,12 +35,14 @@ enum
 	_function_output_color_4
 };
 
-/* The flags of a function: whether it has two ranges, and in the high four bits the kind of its output */
+/* The low four bits hold flags. The high four select the output. */
 enum
 {
 	k_function_has_two_ranges_flag = 1,  /* and the caller blends between them */
 	k_function_output_kind_mask = 0xf0,
 	k_function_output_shift = 4,
+	k_function_range_count = 2,
+	k_function_color_count = 4
 };
 
 /* The start of a function's data. The curve runs from 0 to 1. A function that gives a number maps it to the
@@ -52,11 +55,11 @@ struct s_function_header
 		byte flags;
 		struct
 		{
-			byte range_flags : 4;
-			byte output_kind : 4;
+			byte range_flags : k_function_output_shift;
+			byte output_kind : k_function_output_shift;
 		};
 	};
-	byte function_type[2];  /* the transition or periodic curve of each range */
+	byte function_type[k_function_range_count];  /* the transition or periodic curve of each range */
 	union
 	{
 		struct
@@ -65,7 +68,7 @@ struct s_function_header
 			real maximum;
 		};
 		real_bounds bounds;
-		dword colors[4];
+		dword colors[k_function_color_count]; /* Two stops use slots 0 and 3. Three use 0, 1 and 3. */
 	};
 };
 CHECK_SIZE(s_function_header, 0x14);
@@ -73,13 +76,13 @@ CHECK_OFFSET(s_function_header, flags, 1);
 CHECK_OFFSET(s_function_header, minimum, 4);
 CHECK_OFFSET(s_function_header, maximum, 8);
 
-/* a function held in tag data (size, then address) */
+/* A tag data block viewed as a curve. The particle system uses it to bound emitter scale. */
 struct s_function_data
 {
-	long size;
+	long size; // Bytes including the header.
 	s_function_header *header;
 
-	/* A numeric curve can store its larger endpoint in minimum. Color curves always return 1 here. */
+	/* Requires a header. Return the larger scalar endpoint, or 1 for color output. */
 	real get_range_maximum()
 	{
 		real minimum = (header->output_kind == _function_output_scalar) ? header->minimum : 0.0f;

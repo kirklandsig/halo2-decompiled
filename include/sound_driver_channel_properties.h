@@ -42,13 +42,14 @@ enum e_channel_property_bit
 struct s_looping_channel_properties;
 struct s_looping_effect_playback;
 
-/* Updates stream gain, routing and pitch. */
+/* Update routing and effects. Once initialized, skip gain changes below 0.1 dB and pitch changes
+   below 1.5 device steps. With keep_pitch, leave the pitch alone. */
 void __fastcall sound_driver_channel_update(
 	long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects, bool keep_pitch);
 
-/* Gets a channel ready for a new sound: its envelope (a release of 0.1 seconds), its voice and all its
-   settings. */
+/* Set the output voice, effects and a 0.1 second release. Pause streams with a controller
+   so the controller can start them together. NONE for the voice selects no output buffer. */
 void __fastcall sound_driver_channel_prepare(
 	long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects);

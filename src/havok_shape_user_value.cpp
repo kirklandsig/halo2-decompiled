@@ -30,7 +30,7 @@ s_havok_shape_base_type g_havok_shape_base_type = {
 
 struct c_havok_shape_user_value
 {
-    char unknown0[8];
+    char reference_header[8];
     long user_value;
 
     s_havok_shape_base_type *havok_shape_get_base_type();

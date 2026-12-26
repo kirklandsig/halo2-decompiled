@@ -7,7 +7,7 @@
 #include "layout_checks.h"
 
 /* One slot in g_object_looping_sounds. Scripts address the marked slot by tag. The source type selects
-   the meaning of the last two words. */
+   the meaning of the last two four-byte fields. */
 struct s_looping_sound_datum
 {
 	short salt;
@@ -31,13 +31,13 @@ struct s_looping_sound_datum
 			word : 6;
 		};
 	};
-	short attachment_index;  /* NONE for an unattached loop. */
-	real scale;
+	short attachment_index;  /* Selects the object's attachment marker. NONE uses the default marker. */
+	real scale;  /* Playback scale under explicit control. Scripts can adjust it from 0 to 1. */
 	long tag_index;
 	union
 	{
 		long source_index;  /* Object, impact or effect. */
-		long ambient_gain_bits;  /* Gain in decibels. */
+		long ambient_gain_bits;  /* Gain in decibels stored as the bits of a real. */
 		long end_tick;  /* Detached loop, or NONE for no time limit. */
 	};
 	union
@@ -45,9 +45,9 @@ struct s_looping_sound_datum
 		long function_name;  /* Object function that controls the loop. */
 		struct
 		{
-			char ambient_source_index;
+			char ambient_source_index;  /* Background sound in this BSP, or NONE for no background sound. */
 			char bsp_index;
-			short cluster_index;
+			short cluster_index;  /* NONE disables attenuation through portals. */
 		};
 	};
 };

@@ -27,21 +27,21 @@ enum
 // The long read for a child starts one byte before it, and the shift drops that byte and extends the child's
 // sign.
 // @retail 0x14a280
-long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point)
+long bsp3d_find_leaf(s_bsp3d *bsp, long node_index, point3f *point)
 {
 	do
 	{
-		s_bsp3d_node *node = &bsp->nodes[index & k_bsp3d_leaf_index_mask];
+		s_bsp3d_node *node = &bsp->nodes[node_index & k_bsp3d_leaf_index_mask];
 		s_bsp3d_plane *plane = &bsp->planes[node->plane];
 		real distance = plane->normal.k * point->z + plane->normal.j * point->y + plane->normal.i * point->x - plane->distance;
 		bool side = distance >= 0.0f;
 
-		index = *(long *)&node->children[side * (long)k_bsp3d_child_bytes - 1] >> 8;
+		node_index = *(long *)&node->children[side * (long)k_bsp3d_child_bytes - 1] >> 8;
 	}
-	while (!(index & k_bsp3d_child_is_leaf_flag));
+	while (!(node_index & k_bsp3d_child_is_leaf_flag));
 
-	if (index != NONE)
-		return index & k_bsp3d_leaf_index_mask;
+	if (node_index != NONE)
+		return node_index & k_bsp3d_leaf_index_mask;
 	return NONE;
 }
 

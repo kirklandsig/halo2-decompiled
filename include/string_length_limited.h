@@ -3,7 +3,7 @@
 #ifndef STRING_LENGTH_LIMITED_H
 #define STRING_LENGTH_LIMITED_H
 
-/* Returns the length of a string, looking at no more than size characters. */
+/* Return the byte count before the first zero, or size if the buffer contains no zero. */
 unsigned long __fastcall string_length_limited(char const *string, unsigned long size);
 
 #endif

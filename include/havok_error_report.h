@@ -5,7 +5,8 @@
 
 class c_havok_error_handler_interface;
 
-/* havok_set_error_handler replaces this reference. Shutdown clears it. */
+/* havok_set_error_handler releases the old handler and takes over the supplied reference
+   without incrementing its count. Shutdown clears it. */
 extern c_havok_error_handler_interface *g_havok_error_handler;
 
 #endif

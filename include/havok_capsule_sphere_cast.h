@@ -3,13 +3,14 @@
 #ifndef HAVOK_CAPSULE_SPHERE_CAST_H
 #define HAVOK_CAPSULE_SPHERE_CAST_H
 
-/* Reports the closest contact within tolerance in capsule-first order. */
+/* Reports the closest point on the sphere if separation is strictly below the input tolerance.
+   The normal points toward the capsule. */
 void __cdecl havok_capsule_sphere_closest_points(
 	void const *capsule_body, void const *sphere_body, void const *input, void *collector);
 
-/* Casts the sphere along the reversed path and restores capsule-first results. The optional second
-   collector receives the contact at the start if it lies within tolerance. */
+/* Casts the sphere along the reversed path and restores capsule-first results. The optional start
+   collector receives the starting contact if its separation is below tolerance, even on a miss. */
 void __cdecl havok_capsule_sphere_linear_cast(
-	void const *capsule_body, void const *sphere_body, void const *input, void *collector, void *second_collector);
+	void const *capsule_body, void const *sphere_body, void const *input, void *collector, void *start_collector);
 
 #endif

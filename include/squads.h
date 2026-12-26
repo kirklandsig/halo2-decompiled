@@ -1,5 +1,5 @@
-/* The records of the squads, the squad groups and the actors, and the walks over the actors of a squad and
-   the squads of a group. */
+/* AI groups form a tree. Each squad links its actors and vehicles. Unassigned actors use a separate list.
+   Times are game ticks and NONE ends each list or marks an absent order, target or parent. */
 
 #ifndef SQUADS_H
 #define SQUADS_H
@@ -10,7 +10,22 @@
 #include <stddef.h>
 #include "layout_checks.h"
 
-/* The squad groups (g_squad_groups), 0x38 bytes each: a tree of groups, each with a list of squads. */
+enum
+{
+	k_maximum_squad_groups = 100,
+	k_squad_group_reference_flag = 0x40000000,
+	k_maximum_squad_target_areas = 10,
+	k_squad_orders_initialized_flag = 4,
+	k_squad_in_combat_flag = 0x10,
+	k_squad_own_order_bit = 6,
+	k_squad_own_order_flag = 1 << k_squad_own_order_bit,
+	k_squad_active_bit = 7,
+	k_squad_active_flag = 1 << k_squad_active_bit,
+	k_squad_update_statistics_flag = 0x100,
+	k_squad_always_active_bit = 9
+};
+
+/* Each entry in g_squad_groups collects totals from its own squads and all child groups. */
 struct s_squad_group_datum
 {
 	byte unknown00[4];
@@ -19,25 +34,30 @@ struct s_squad_group_datum
 	long next_sibling_index;
 	long parent_index;
 	short order_index;
-	byte has_own_order;
+	byte has_own_order; // Zero for an inherited order.
 	byte unknown17;
 	long order_start_time;
-	union { short pending_order_index; word pending_order; };
-	short order_delay_ticks;
-	short dialogue_type;
-	bool active;
+	union
+	{
+		short pending_order_index;
+		word pending_order;
+	};
+	short order_delay_ticks; // NONE when no transition is pending.
+	short dialogue_type; // Line for the pending order, or NONE.
+	bool active; // Stays set once a descendant wakes.
 	byte orders_initialized;
 	short unit_count;
 	short actor_count;
-	byte has_active_members;
+	byte has_active_members; // The combat trigger tests whether any squad is in combat.
 	byte unknown29;
-	short initial_count;
+	short initial_count; // Unit count used as the baseline when combatants return.
 	short combatant_count;
 	byte unknown2e[2];
 	real average_vitality;
 	short maximum_alertness;
 	byte unknown36[2];
 };
+CHECK_SIZE(s_squad_group_datum, 0x38);
 CHECK_OFFSET(s_squad_group_datum, first_child_index, 0x4);
 CHECK_OFFSET(s_squad_group_datum, first_squad_index, 0x8);
 CHECK_OFFSET(s_squad_group_datum, next_sibling_index, 0xc);
@@ -59,21 +79,6 @@ CHECK_OFFSET(s_squad_group_datum, combatant_count, 0x2c);
 CHECK_OFFSET(s_squad_group_datum, average_vitality, 0x30);
 CHECK_OFFSET(s_squad_group_datum, maximum_alertness, 0x34);
 
-enum
-{
-	k_maximum_squad_groups = 100,
-	k_squad_group_reference_flag = 0x40000000,
-	k_maximum_squad_target_areas = 10,
-	k_squad_orders_initialized_flag = 4,
-	k_squad_in_combat_flag = 0x10,
-	k_squad_own_order_bit = 6,
-	k_squad_own_order_flag = 1 << k_squad_own_order_bit,
-	k_squad_active_bit = 7,
-	k_squad_active_flag = 1 << k_squad_active_bit,
-	k_squad_update_statistics_flag = 0x100,
-	k_squad_always_active_bit = 9
-};
-
 /* Each record in g_squads takes 0x98 bytes. A swarm counts as one actor in actor_count, but each
    creature contributes to both unit_count and swarm_creature_count. */
 struct s_squad_datum
@@ -84,7 +89,11 @@ struct s_squad_datum
 		word flags;
 		short signed_flags;
 		byte flags_low;
-		struct { byte unknown02; byte flags_high; };
+		struct
+		{
+			byte unknown02; // Same byte as flags_low.
+			byte flags_high;
+		};
 		signed char signed_flags_low;
 		struct
 		{
@@ -95,7 +104,7 @@ struct s_squad_datum
 			word : 6;
 		};
 	};
-	real substitution_balance;
+	real substitution_balance; // Actual substitutions minus the sum of their probabilities.
 	short actor_count;
 	short unit_count;
 	short swarm_creature_count;
@@ -103,34 +112,56 @@ struct s_squad_datum
 	real average_vitality;
 	byte unknown14[2];
 	short combatant_count;
-	point3f position;
-	short spawn_count;
-	union { signed char maximum_alertness; byte alertness; };
+	point3f position; // Sum of actor positions multiplied by unit_count.
+	short spawn_count; // Successful actor spawns.
+	union
+	{
+		signed char maximum_alertness;
+		byte alertness;
+	};
 	byte unknown27;
-	short suspension_delay_ticks;
+	short suspension_delay_ticks; // Five seconds when a wake condition holds.
 	short order_index;
 	long order_start_time;
-	union { byte target_area_count; signed char signed_area_count; char area_count; };
+	union
+	{
+		byte target_area_count;
+		signed char signed_area_count;
+		char area_count;
+	};
 	byte unknown31;
+	/* Each reference stores the zone in entry_index and the area in block_or_type. */
 	s_reference target_areas[k_maximum_squad_target_areas];
 	byte unknown5a[2];
-	long target_area_update_time;
-	union { bool uses_alternate_areas; byte alternate_areas; };
+	long target_area_update_time; // NONE until the first selection.
+	union
+	{
+		bool uses_alternate_areas;
+		byte alternate_areas;
+	};
 	byte unknown61;
-	union { short pending_order_index; word pending_order; };
-	short order_delay_ticks;
-	short dialogue_type;
+	union
+	{
+		short pending_order_index;
+		word pending_order;
+	};
+	short order_delay_ticks; // NONE when no transition is pending.
+	short dialogue_type; // Line for the pending order, or NONE.
 	long first_actor_index;
 	long parent_group_index;
 	long first_vehicle_index;
 	short next_squad_index;
-	union { signed char team; byte team_byte; };
+	union
+	{
+		signed char team;
+		byte team_byte;
+	};
 	byte unknown77;
-	long activation_time;
+	long activation_time; // NONE before the first wake.
 	short inactive_ticks;
-	short bsp_index;
+	short bsp_index; // NONE until bound to a loaded structure.
 	long target_object_index;
-	dword enabled_types[5];        /* All 0x83 behavior types start enabled. */
+	dword enabled_types[NUMBEROF(g_actor_behavior_allowed_types)]; // One bit per behavior, initially all set.
 };
 
 CHECK_SIZE(s_squad_datum, 0x98);
@@ -176,20 +207,20 @@ struct s_actor_datum
 {
 	byte unknown000[7];
 	bool swarm;                    /* For a swarm, swarm_index selects a record in g_swarms. */
-	byte unknown008;
+	byte needs_reactivation;
 	bool is_awake;
 	bool is_unassigned;
-	bool flag00b;
+	bool unassigned_actor_flag; // Scripts can set this only while the actor is unassigned.
 	bool is_cleanup_eligible;
 	byte unknown00d[0x18 - 0xd];
 	long unit_index;
 	long swarm_index;
-	long next_actor_index;
+	long next_actor_index; // Next in the squad or the unassigned list.
 	byte unknown024[0x30 - 0x24];
 	long squad_index;
-	long previous_squad_index;
-	long starting_location_name;
-	byte unknown03c[0x3e - 0x3c];
+	long previous_squad_index; // Set when a change of BSP displaces the actor.
+	long starting_location_name; // String ID from the scenario placement.
+	byte unknown03c[0x3e - 0x3c]; // First byte marks actors awaiting a squad.
 	short bsp_index;               /* This identifies the structure BSP for the actor's locations. */
 	byte unknown040[0x54 - 0x40];
 	long character_index;           /* This index selects the character tag. */
@@ -204,11 +235,11 @@ struct s_actor_datum
 		byte status_flags[0x228 - 0x224];
 		struct
 		{
-			byte unknown224_0;
-			/* For non-swarm actors, bit 0x20 of unit_flags at offset 0x134 mirrors this flag. */
+			byte avoids_vehicles;
+			/* For non-swarm actors, unit_flags also records aggressive pursuit. */
 			bool is_aggressive_pursuit;
 			bool has_triggered_pursuit;
-			byte unknown227;
+			byte reached_firing_position_flag;
 		};
 	};
 	bool is_blind;
@@ -223,7 +254,7 @@ struct s_actor_datum
 	byte unknown308[0x328 - 0x308];
 	short threat_level;
 	byte unknown32a[0x3f4 - 0x32a];
-	long location_record_index;    /* See src/dynamic_firing_points.cpp. */
+	long location_record_index;    /* Dynamic firing point record, or NONE. */
 	long location_record_owner_index;
 	short location_record_update_count;
 	byte unknown3fe[0x620 - 0x3fe];
@@ -235,7 +266,6 @@ struct s_actor_datum
 };
 CHECK_OFFSET(s_actor_datum, starting_location_name, 0x38);
 CHECK_OFFSET(s_actor_datum, previous_squad_index, 0x34);
-CHECK_SIZE(s_squad_group_datum, 0x38);
 CHECK_SIZE(s_actor_datum, 0x888);
 CHECK_OFFSET(s_actor_datum, bsp_index, 0x3e);
 CHECK_OFFSET(s_actor_datum, object_location, 0x250);
@@ -245,24 +275,7 @@ CHECK_OFFSET(s_actor_datum, is_aggressive_pursuit, 0x225);
 CHECK_OFFSET(s_actor_datum, character_index, 0x54);
 CHECK_OFFSET(s_actor_datum, fire_inhibit_ticks, 0x620);
 
-extern s_record_pool *g_squad_groups;
-
-inline s_squad_group_datum *squad_group_get(long squad_group_index)
-{
-	return (s_squad_group_datum *)g_squad_groups->data + (squad_group_index & 0xffff);
-}
-
-inline s_squad_datum *squad_get(long squad_index)
-{
-	return (s_squad_datum *)g_squads->data + (squad_index & 0xffff);
-}
-
-inline s_actor_datum *actor_datum_get(long actor_index)
-{
-	return (s_actor_datum *)g_actors->data + (actor_index & 0xffff);
-}
-
-/* A walk over the actors of a squad, or over the unassigned actors for NONE. It finds none while the ai is
+/* A walk over the actors of a squad, or over the unassigned actors for NONE. It finds none while the AI is
    inactive. */
 struct s_squad_actor_iterator
 {
@@ -271,15 +284,33 @@ struct s_squad_actor_iterator
 	long next_actor_index;
 };
 
-/* A walk over the squads of a squad group and of all the groups below it. */
+/* The group iterator visits every squad in a subtree, children before parents. */
 struct s_squad_group_iterator
 {
 	s_squad_group_datum *group;
 	s_squad_group_datum *root;
 	long squad_index;
 	long next_squad_index;
-	long previous_squad_index;
+	long previous_squad_index; // NONE until the second squad in the walk.
 };
+
+extern s_record_pool *g_squad_groups;
+
+/* These three pool lookups use the low word without checking the identifier or testing for NONE. */
+inline s_squad_group_datum *squad_group_get(long squad_group_index)
+{
+	return (s_squad_group_datum *)g_squad_groups->data + (squad_group_index & k_record_pool_index_mask);
+}
+
+inline s_squad_datum *squad_get(long squad_index)
+{
+	return (s_squad_datum *)g_squads->data + (squad_index & k_record_pool_index_mask);
+}
+
+inline s_actor_datum *actor_datum_get(long actor_index)
+{
+	return (s_actor_datum *)g_actors->data + (actor_index & k_record_pool_index_mask);
+}
 
 /* The two steps of squad_begin_member_walk and squad_advance_member_cursor, for callers such as
    ai_reassign_squads_and_flocks that have them inline. */
@@ -296,6 +327,7 @@ inline void squad_actors_begin(s_squad_actor_iterator *iterator, long squad_inde
 	}
 }
 
+/* Save the next link before returning the actor, so it can leave the list. Return NULL at the end. */
 inline s_actor_datum *squad_actors_next(s_squad_actor_iterator *iterator)
 {
 	s_actor_datum *actor = NULL;
@@ -308,9 +340,16 @@ inline s_actor_datum *squad_actors_next(s_squad_actor_iterator *iterator)
 	return actor;
 }
 
+/* Start at the first member or, for NONE, the first unassigned actor. Inactive AI leaves iterator alone. */
 void squad_begin_member_walk(s_squad_actor_iterator *iterator, long squad_index);
+
+/* Return the next member or NULL at the end or while AI is inactive. */
 s_actor_datum *squad_advance_member_cursor(s_squad_actor_iterator *iterator);
+
+/* Descend to the first leaf group so that children precede their parent. */
 void squad_group_begin_subtree_walk(s_squad_group_iterator *iterator, long squad_group_index);
+
+/* Return the next squad in the subtree, or NULL after the root group. */
 s_squad_datum *squad_group_advance_subtree_cursor(s_squad_group_iterator *iterator);
 
 #endif

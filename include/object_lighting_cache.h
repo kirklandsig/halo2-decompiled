@@ -9,7 +9,7 @@
 struct s_lighting_record;
 
 /* Uses the scripted unit or the fallback unit, in that order, without collecting models.
-   Otherwise a local first-person view supplies the unit and up to four weapon models. */
+   Otherwise a local first-person view supplies the unit and up to four models for the arms, weapons and body. */
 void __fastcall first_person_render_models_update();
 
 /* Returns scripted light first, then baked light, then the root object's cached light. Only a root

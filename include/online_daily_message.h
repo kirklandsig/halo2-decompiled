@@ -13,11 +13,13 @@ enum e_daily_message_part
 
 struct s_name_buffer;
 
-/* Checks whether the request allows reading the message. The file itself may still be missing. */
+/* True when the request has a kind other than none and its has-data flag is set.
+   The saved file may still be missing. */
 bool __fastcall message_of_the_day_available(void);
 
-/* Copies the message, or one randomly chosen line, to output. Returns false without changing output
-   if the data is unavailable or the read fails. */
+/* _daily_message_random_line picks a lobby line. A count of zero still selects the first slot.
+   Any other mode copies the message. Returns false without changing output if the data is unavailable,
+   the read fails or the list has more than 32 lines. */
 bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output);
 
 #endif

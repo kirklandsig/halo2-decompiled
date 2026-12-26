@@ -1,4 +1,5 @@
-/* Shape measurements use a transform to place nested shapes and a shared test for lists of children. */
+/* Havok estimates a collision shape's reach from the origin and its width limits. The game uses the
+   upper width limit to decide how fast a body can move before it needs swept collision tests. */
 
 #ifndef HAVOK_SHAPE_EXTENTS_H
 #define HAVOK_SHAPE_EXTENTS_H
@@ -26,8 +27,9 @@ static __forceinline bool shape_kind_is_list(long kind)
 
 class c_extent_shape;
 
-/* Measure widths from the identity transform and return the estimated radius. A list passes each child's
-   radius to the next, so the result can be smaller than an earlier child's radius. */
+/* Start from the identity transform. Write the smallest and largest width estimates across all children
+   and return the estimated radius. A list passes each child's radius to the next, so the result can be
+   smaller than an earlier child's radius. With no contributions, the limits remain FLT_MAX and -FLT_MAX. */
 real __stdcall havok_shape_get_dimensions(c_extent_shape *shape, real *minimum, real *maximum);
 
 #endif

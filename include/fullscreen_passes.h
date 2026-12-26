@@ -18,8 +18,9 @@ struct color3f;
 struct s_coefficient_layout;
 struct s_render_model_matrix_set;
 
-/* Sets the frame mode, local player count (players) and split screen layout. Draws count views
-   from source. A view with mode zero shows a player or its object camera. Other views show the interface.
+/* Sets the frame mode, player view count (players) and split screen layout. A cutscene shares one
+   player view. Draws count views from source, including the interface. Mode zero on a view selects
+   a player or its object camera. Other modes select the interface.
    Releases the physics scratch pool for the duration of the draw if it was in use. */
 void __fastcall draw_all_views(
 	long mode, long count, long players, long layout, s_render_frame_view const *source);
@@ -67,9 +68,12 @@ bool __fastcall light_transfer_sample_triangle(
 	s_sample_point const *point1, s_sample_point const *point2, real fraction0, real fraction1,
 	vector3f *result);
 
-/* Draws the whole target or just the camera rectangle with up to four bound textures. NONE uses
-   the main target's dimensions. viewport_textures samples the camera rectangle of each texture.
-   Otherwise each stage uses its own texture size. */
+/* Draws the whole target or just the camera rectangle with up to four bound textures. A target of
+   NONE keeps the current target and uses the main target's dimensions. A blend of NONE keeps the blend mode.
+   With use_depth, positive depth draws where the scene is at least that far away, negative depth
+   where it is nearer than the absolute depth. scale multiplies the screen coordinates.
+   distortion spreads the samples by that many target pixels. viewport_textures uses the camera
+   rectangle for each texture. Otherwise each stage uses its own texture size. */
 void __stdcall screen_quad_draw_textures(
 	long target, long blend, dword color_write, bool use_depth, bool depth_write, real depth,
 	real distortion, real scale, long count, bool full_surface, bool viewport_textures);
@@ -77,7 +81,8 @@ void __stdcall screen_quad_draw_textures(
 /* Copies one render target to another without filtering. */
 void __stdcall render_target_copy(long texture, long target);
 
-/* Copies the current screen target to another, plainly or as the average of four samples. */
+/* Copies the camera rectangle of the current screen target, averaging four samples if multiple is set.
+   A target of NONE selects the half-size fog sheet target. */
 void __stdcall render_target_copy_screen(long target, bool multiple);
 
 /* Copies the part of the screen around the crosshair, at the given scale, into a 64 by 64 texture. */
@@ -108,7 +113,9 @@ bool __stdcall screen_transition_vertex(
 void __fastcall fog_set_shader_constants(byte const *state, point3f const *position, vector3f const *direction);
 
 /* Maps low to high in world units onto 0 to 1 for sprites, layered fog, sheets or weather
-   (modes 0 to 3). To widen a narrow ramp, center keeps the midpoint, shift keeps the far end
+   (modes 0 to 3). For sprites, configuration equal to (byte const *)NONE selects an extra texture.
+   The other modes take an s_fog_state, s_fog_sheet_ramp or s_weather_layer_ramp respectively.
+   To widen a narrow ramp, center keeps the midpoint, shift keeps the far end
    and clip allows the near end to stay fixed. Returns false for an empty or unusable range.
    On success depth_out, if supplied, gets the adjusted start clamped to the camera's near plane.
    skip_state leaves the common render states alone while still applying the shader. */
@@ -136,7 +143,7 @@ bool __stdcall screen_transition_copy_begin(long context);
 /* Tints the screen and optionally displaces the samples using the offset picture. */
 bool __stdcall screen_transition_distort_begin(long context);
 
-/* Sets the states for adding the average of four samples of the offset picture onto the target. */
+/* Blends four samples of the alternate target, each at a different zoom, into the primary target. */
 bool __stdcall screen_transition_blur_begin(long context);
 
 /* Draws a tinted bitmap on the screen or a transition target. The optional rectangles give left,

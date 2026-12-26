@@ -79,8 +79,8 @@ struct s_message_type
 	long maximum_size;
 	t_message_encode encode;
 	t_message_decode decode;
-	/* Synchronous updates and actions use this slot for comparison. Time synchronization
-	   uses it to clear the timestamps. */
+	/* Synchronous updates and actions copy close values from the first message into the second.
+	   Time synchronization clears all four timestamps in the second message to NONE. */
 	t_message_compare compare;
 };
 
@@ -126,7 +126,8 @@ void network_message_types_register_test(c_network_message_type_table *collectio
 void session_destination_encode(s_session_join_destination *destination, s_bitstream *stream);
 bool session_destination_decode(s_bitstream *stream, s_session_join_destination *destination);
 
-/* Time synchronization uses the host's session clock in milliseconds. A missing offset gives zero. */
+/* Return milliseconds since the session started, using the live clock even when network time is fixed.
+   Return zero if the session or its clock offset is unavailable. */
 long network_session_time_since_start(const s_session_id *session_id);
 
 /* Pack the browser listing. Reject truncated descriptions and invalid settings on receipt. */
@@ -137,11 +138,13 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session);
 void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *stream);
 byte session_summary_decode(s_bitstream *stream, s_session_summary *summary);
 
-/* An inactive variant sends only the engine type. The decoder clears it and validates active rules on a copy. */
+/* An inactive variant sends only the engine type and decodes to an empty variant. For active variants,
+   the caller must clear the destination first. The decoder validates the received rules on a copy. */
 void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data);
 bool game_variant_decode(s_bitstream *stream, void *variant_data);
 
-/* Pack one tick of input. The receiver supplies its own player identifier and checks the decoded values. */
+/* Pack one tick of input. For the player being aimed at, send only the slot. The receiver supplies
+   that slot's local player identifier and returns whether the decoded input is valid. */
 void player_action_encode(s_bitstream *stream, s_player_action *action);
 byte player_action_decode(s_bitstream *stream, s_player_action *action);
 
@@ -149,7 +152,8 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action);
    one quantization step. Yaw wraps at a full turn. */
 bool player_action_copy_if_close(s_player_action *new_action, s_player_action *action);
 
-/* Require matching player masks. Stop at the first mismatch, keeping earlier copies in destination. */
+/* Compare the player actions in two s_simulation_tick_controls. Return false for different player masks
+   or at the first action that is too far apart, keeping earlier copies in destination. */
 bool simulation_update_actions_are_close(void *source, void *destination);
 
 /* Pack the selected standings and counters. Decoding checks counter ranges and stream overflow. */

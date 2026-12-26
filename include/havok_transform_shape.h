@@ -58,14 +58,20 @@ public:
 	c_havok_transform_shape(s_havok_transform_shape_input const &info);
 #if GAME_BUILD
 	/* The port uses the matching layouts of c_child_transform and c_physics_transform_shape.
-	   Destruction releases the child. A null name removes the registry entry. */
+	   Destruction releases the child. */
 	virtual ~c_havok_transform_shape() { ((c_child_transform *)this)->c_child_transform::~c_child_transform(); }
+
+	/* Returns the full name length. A missing name returns zero and leaves buffer alone.
+	   A name of size bytes or more leaves no terminator. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size)
 	{
 		return part()->c_part_registry::copy_name(buffer, size);
 	}
+
+	/* A null name removes the registry entry. */
 	virtual void set_name(char const *name) { part()->c_part_registry::set_name(name); }
 	virtual void *get_type_descriptor() { return part()->c_physics_transform_shape::get_type_descriptor(); }
+	/* The base implementation ignores this call. */
 	virtual void add_referenced_object(dword value) { part()->c_part_registry::add_referenced_object(value); }
 	virtual long shape_kind() const { return part()->c_physics_transform_shape::shape_kind(); }
 

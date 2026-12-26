@@ -16,8 +16,9 @@ struct plane3f;
 union vector3f;
 struct s_bsp_collision_tree;
 
-/* A segment trace records the leaves it visits even on a miss. Once full, the list keeps the
-   first leaves and replaces its last entry with each new leaf. Only a hit supplies a surface. */
+/* A segment trace lists the leaves passed before the accepted crossing, even on a miss.
+   Once full, the list replaces only its last entry. On a hit, leaf_index names the leaf
+   that owns the surface. The plane pointer gives the plane before any reversal. */
 struct s_bsp_trace_result
 {
 	real fraction;
@@ -32,8 +33,8 @@ struct s_bsp_trace_result
 	long leaf_indices[k_collision_bsp_index_capacity];
 };
 
-/* The state of a trace. previous_leaf_state: 0 before the first leaf, 1 in a leaf, 2 in a leaf with flag bit
-   0, 3 outside all leaves. */
+/* The state of a segment trace. previous_leaf_state is 0 initially, 1 in an ordinary leaf,
+   2 in a leaf marked for two-sided surfaces and 3 outside all leaves. */
 struct s_bsp_trace_context
 {
 	dword flags; /* BSP test flags, bits 23 through 28 of the query shifted down */
@@ -64,7 +65,8 @@ struct s_bsp_sphere_hits
 	s_bsp_index_list touched_leaves;
 };
 
-/* Copies the positions of a surface's vertices, in order around it, and returns their number. */
+/* Copies the positions in order around the surface and returns their number.
+   points must have room for every vertex. */
 short __fastcall collision_bsp_get_surface_vertices(s_bsp3d const *bsp, long surface_index, point3f *points);
 
 /* Visits the near child first over the given interval of segment fractions. Stops at the first
@@ -72,16 +74,19 @@ short __fastcall collision_bsp_get_surface_vertices(s_bsp3d const *bsp, long sur
 bool __stdcall collision_bsp_trace_node(
 	s_bsp_trace_context *context, long node_index, real start_fraction, real end_fraction);
 
-/* Tests segment_start plus a fraction of segment_offset. Traversal stops at maximum_fraction
-   clamped to [0, 1]. A miss keeps the nonnegative limit in result, even above 1.
-   A clear bit in intact_surface_mask marks a broken surface. NULL supplies no mask. */
+/* Tests segment_start plus a fraction of segment_offset. test_flags uses the low bits described
+   in s_bsp_trace_context. Traversal stops at maximum_fraction clamped to [0, 1]. A miss keeps
+   the nonnegative limit in result, even above 1.
+   Only crossings between two leaves marked for two-sided surfaces check the outline and the
+   optional intact_surface_mask. A clear bit below breakable_count marks a broken surface. */
 bool __fastcall collision_bsp_trace_segment(
 	dword test_flags, s_collision_surface_list *bsp, s_bsp_trace_result *result,
 	real maximum_fraction, long breakable_count, byte const *intact_surface_mask,
 	point3f const *segment_start, vector3f const *segment_offset);
 
 /* Collects touched faces, edges, vertices and leaves. Returns true only for a face, edge or vertex.
-   The optional mask has one bit per breakable surface, set while intact. */
+   The mask has one bit per breakable surface, set while intact. Pass zero for breakable_count
+   with a NULL mask. Each full list drops further indices. */
 bool __fastcall collision_bsp_sphere_gather_hits(
 	s_bsp3d const *bsp, short breakable_count, dword const *intact_surface_mask,
 	point3f const *sphere_center, real sphere_radius, s_bsp_sphere_hits *sphere_hits);

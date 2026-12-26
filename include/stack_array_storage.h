@@ -1,34 +1,45 @@
-// Havok (third-party physics library): an array of 0x100-byte buffers for building child shapes, and the
-// version of it that borrows its storage from the allocator's stack area.
+/* Havok borrows space on the allocator's stack to build child shapes while welding contacts. */
 
 #ifndef STACK_ARRAY_STORAGE_H
 #define STACK_ARRAY_STORAGE_H
 
+#ifndef k_havok_array_unowned_flag
+#define k_havok_array_unowned_flag 0x80000000
+#endif
+
+enum { k_havok_part_buffer_size = 0x100 };
+
+/* One temporary shape for the contact welder. */
 struct s_havok_part_buffer
 {
-	char bytes[0x100];
+	char bytes[k_havok_part_buffer_size];
 };
 
-// The top bit of the capacity marks storage that the array does not own and must not free.
+/* Size and capacity count elements. The high bit of capacity marks borrowed storage. */
 struct s_havok_part_buffer_array
 {
 	s_havok_part_buffer *data;
 	long size;
-	union { unsigned long capacity_and_flags; unsigned long capacity; };
+	union
+	{
+		unsigned long capacity_and_flags;
+		unsigned long capacity;
+	};
 
-	s_havok_part_buffer_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	s_havok_part_buffer_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_part_buffer_array();
 };
 
-// Gives the borrowed block back when it is destroyed, before the array itself is.
+/* Return the original stack block first. The base destructor frees any replacement block. */
 struct s_havok_part_buffer_stack : s_havok_part_buffer_array
 {
 	s_havok_part_buffer *stack_block;
-	long stack_capacity;
+	long stack_capacity; // Original element count, even if data has moved.
 
 	s_havok_part_buffer_stack(long capacity);
 	~s_havok_part_buffer_stack();
 };
 
+/* Inline array destructor. */
 #include "../src/havok_part_buffer_release.cpp"
 #endif

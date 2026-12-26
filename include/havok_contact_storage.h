@@ -29,7 +29,7 @@ struct s_havok_contact_id_map
 	long size;
 	long capacity_and_flags;
 
-	/* Appends live IDs to an array of unsigned shorts. */
+	/* Appends live IDs in ascending order to an array of unsigned shorts. */
 	void collect(s_havok_growable_array *out) const;
 };
 

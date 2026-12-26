@@ -1,4 +1,5 @@
-/* Simulation item events. */
+/* The simulation registers items, projectiles, weapons and devices along with events for handling
+   weapons, using devices, reporting hits and enforcing game rules. */
 
 #ifndef SIMULATION_ITEM_EVENTS_H
 #define SIMULATION_ITEM_EVENTS_H
@@ -6,9 +7,10 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
+/* A projectile effect carries a material index when this flag is set. */
 enum { k_material_effect_flag = 4 };
 
-// The host checks the revision and both inventory slots before allowing a pickup.
+/* The host checks the revision and both inventory slots before allowing a pickup. */
 struct s_weapon_pickup_payload
 {
 	union
@@ -17,19 +19,19 @@ struct s_weapon_pickup_payload
 		struct
 		{
 			short weapon_set_revision;
-			char primary_weapon_slot;
+			char primary_weapon_slot; /* either slot may be NONE */
 			char secondary_weapon_slot;
 		};
 	};
-	long pickup_mode;
+	long pickup_mode; /* requested weapon swap or addition */
 };
 CHECK_OFFSET(s_weapon_pickup_payload, pickup_mode, 4);
 
-// Dropping and putting away both identify the weapon by hand, slot and definition.
+/* Dropping and putting away both identify the weapon by hand, slot and definition. */
 struct s_weapon_drop_payload
 {
-	short hand;
-	short inventory_slot_index;
+	short hand; /* 0 for the main hand, 1 for the offhand */
+	short inventory_slot_index; /* 0 to 3, checked against the current hand */
 	long definition_index;
 };
 

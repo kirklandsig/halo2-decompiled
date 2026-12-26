@@ -5,13 +5,15 @@
 #define HAVOK_MOTION_ACCESSORS_H
 #include "motion_dispatch.h"
 
+/* These are the body's motion kinds. Both write kind 2 to the solver record. */
 enum
 {
 	k_havok_keyframed_motion_kind = 6,
 	k_havok_fixed_motion_kind = 7
 };
 
-/* A keyframed body can keep its previous dynamic motion so it can resume simulation later. */
+/* A keyframed or fixed body can keep its previous dynamic motion in source to resume simulation later.
+   Destroying the body also deletes that saved motion if it is still present. */
 class c_havok_keyframed_motion : public c_motion_dispatch
 {
 public:
@@ -24,7 +26,8 @@ public:
 	/* Supply prescribed velocities, identity axes and zero inverse mass and inertia. Return the next record. */
 	virtual void *write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out);
 
-	/* Advance using the prescribed velocities. Skip the result and ignore scale. */
+	/* Advance using the prescribed velocities. Ignore scale and the solver values.
+	   Return the address just past this body's 128-byte result. */
 	virtual void const *read_state(
 		s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
@@ -69,6 +72,7 @@ public:
 	/* Copy the pose, sweep and transform with both velocities set to zero. */
 	virtual void snapshot_into(c_motion_dispatch *out) const;
 
+	/* Return the address one solver record past base. Ignore step and scale. */
 	char const *next_result(s_havok_motion_step const *step, float scale, char const *base);
 	virtual long kind() { return k_havok_fixed_motion_kind; }
 };

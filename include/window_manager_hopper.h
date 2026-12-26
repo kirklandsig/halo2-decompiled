@@ -1,4 +1,4 @@
-/* The matchmaking hopper chosen in the menus, as the window manager remembers it. */
+/* The lobby checks the matchmaking playlist (hopper) chosen in the menus before starting its countdown. */
 
 #ifndef WINDOW_MANAGER_HOPPER_H
 #define WINDOW_MANAGER_HOPPER_H

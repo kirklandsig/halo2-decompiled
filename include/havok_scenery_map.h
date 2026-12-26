@@ -3,7 +3,8 @@
 #ifndef HAVOK_SCENERY_MAP_H
 #define HAVOK_SCENERY_MAP_H
 
-/* A scenery shape key selects a slot. The scenario mapping index is one greater than the slot. */
+/* The low 16 bits of a scenery shape key select a slot. Each slot holds an object index or NONE.
+   Scenario mapping indices 1 through 2000 select slots 0 through 1999. Zero means no mapping. */
 extern long *g_havok_scenery_map;
 
 /* Reset all 2000 object indices to NONE at map start. */

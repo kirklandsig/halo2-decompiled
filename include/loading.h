@@ -16,7 +16,8 @@ extern char const *g_loading_awaited_map_name;  /* NULL outside a wait. */
 void __fastcall map_load_request_update(void);
 
 #if GAME_BUILD
-/* The copy's step for one picture. In the menus the step that ends a piece of data asks for the next one. */
+/* Advances the copy once per frame. In the main menu or before a scenario loads, finishing a piece of
+   map data can start the next piece in the same frame. */
 void map_copy_advance_for_picture(void);
 #endif
 
@@ -30,7 +31,8 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode);
 /* Returns an e_map_copy_state. Queued maps and copies in progress both count as pending. */
 long __fastcall map_location_progress_get(char const *map_name);
 
-/* A missing map counts as pending even before it enters the queue. Three failed copies end the wait. */
+/* Returns false if there is no next campaign map, it is cached or three copies have failed.
+   A missing map counts as pending even before it enters the queue. */
 bool __fastcall campaign_next_map_is_pending(void);
 
 #endif

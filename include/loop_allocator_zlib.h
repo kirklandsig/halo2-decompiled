@@ -16,7 +16,7 @@ enum
 #define k_zlib_borrow_timeout_seconds 1.0f
 
 /* Requests count items of size bytes each from the allocator at *pool_address. Returns the block address
-   without checking for failure. */
+   on success. If allocation fails, the returned pointer is uninitialized. */
 void *__stdcall loop_allocator_zalloc(void *pool_address, long count, long size);
 
 /* Unlinks a block returned by the allocator and credits its full size back to the pool. */

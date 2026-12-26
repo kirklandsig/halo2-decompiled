@@ -1277,7 +1277,6 @@ bool path_is_left_corner_preferred(point2f const *previous_point, point2f const 
 }
 
 #include "globals.h"
-#include "path.h"
 #include "path_point_positions.h"
 #include "path_sector_traces.h"
 

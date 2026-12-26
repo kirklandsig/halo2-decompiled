@@ -11,8 +11,8 @@ struct s_screen_parameters;
 extern long g_postgame_player_count;
 extern long g_postgame_team_count;
 
-/* Rebuilds player and team rows from the final results. With no active game engine the previous
-   report stays intact. */
+/* With no active game engine the previous report stays intact. Otherwise rebuilds the rows
+   from the final results, leaving both lists empty if the results are invalid or unfinished. */
 void __fastcall postgame_statistics_build_rows();
 
 /* Queues and returns the end-of-game report, or returns null if allocation fails. */

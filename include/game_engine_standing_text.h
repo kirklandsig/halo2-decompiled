@@ -5,8 +5,9 @@
 
 #include "base_definitions.h"
 
-/* Gets the localized text for a place: index 0 is the first place and 15 the sixteenth. For any other
-   index it looks up the string handle 0. Without the tag or its string list, the buffer stays as it is. */
+/* Writes the localized place into a buffer of 256 wide characters. Index 0 is first and 15 is sixteenth.
+   Other indices use string handle 0. A missing string gives empty text. Without the tag, its string list
+   or a loaded language table, the buffer stays as it is. */
 void __fastcall game_engine_get_standing_text(long index, word *buffer);
 
 #endif

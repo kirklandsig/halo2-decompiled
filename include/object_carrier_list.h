@@ -24,7 +24,7 @@ struct s_object_carrier_list_entry
 	transform4x3f current_transform;
 	transform4x3f delta_transform;  /* moves a rider from the previous pose to the current one */
 	bool valid;  /* both samples are available */
-	bool active;  /* the current tick supplied a body */
+	bool active;  /* the last call to platform_update_motion found a body */
 	byte unknowne6[0xe8 - 0xe6];
 };
 CHECK_SIZE(s_object_carrier_list_entry, 0xe8);
@@ -44,7 +44,7 @@ struct s_object_carrier_list_state
 extern s_object_carrier_list_state *g_object_carrier_list;
 
 /* The velocity at a point of a body that moves and turns about center: linear + angular x (point - center).
-   The cross product is computed in full before result is written. */
+   The cross product is computed in full before result is written. result must be separate from linear. */
 static inline void carrier_point_velocity(point3f const *center, vector3f const *linear,
 	vector3f const *angular, point3f const *point, vector3f *result)
 {
@@ -79,8 +79,9 @@ void object_carrier_list_dispose_from_old_map(void);
 /* Adds an object to the list if its definition says that it carries others and there is room. */
 void __fastcall object_carrier_list_insert(long object_index);
 
-/* Removes a carrier and fills the gap with the last index. Wakes active weapons, equipment, garbage and
-   bipeds it carries or carried last tick, except those marked for deletion. */
+/* Removes a carrier and fills the gap with the last object index. The motion samples stay in their slots.
+   Wakes active weapons, equipment, garbage and bipeds it carries or carried last tick, except those
+   marked for deletion. */
 void __stdcall object_carrier_list_erase(long object_index);
 
 #endif

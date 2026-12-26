@@ -7,24 +7,26 @@ struct s_font_cache_flags;
 struct s_font_character_header;
 struct s_font_prediction_argument;
 
-/* Moves the loading of the predicted characters on without waiting, and drops a prediction once its
-   character is complete. This runs once a frame, and the count of these frames tells which characters
-   are in use. */
+/* Advances predicted character reads once per frame without waiting for them. Drops a prediction
+   when its header and pixels are ready. Characters used this frame or last are safe from eviction. */
 void __fastcall font_cache_update(void);
 
-/* Looks up a character by font table slot and character code. The create flag allows a new entry. With
-   wait set, loading continues until the header is ready. Otherwise an unfinished read returns NONE. */
+/* Returns the cache index once the header is ready. create allows a missing entry to be added.
+   Returns NONE on a miss without create, when no cache slot is available, or while the header
+   is unfinished without wait. Does not request pixels. */
 long __fastcall font_cache_get_character(long font_slot, long character, s_font_cache_flags flags);
 
-/* Requests missing pixels and marks their block in use. Waits only with the wait flag.
-   Returns false for NONE or unavailable pixels. */
+/* datum_index is a character cache index. Requests pixels only for a ready header and marks
+   their block in use. wait waits for the pixel read. Returns false for NONE or unavailable
+   pixels. A completed read counts as ready even if it was short. */
 bool __fastcall font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags);
 
 /* Gets a character's header once both the header and the pixels are loaded, or else NULL. */
 s_font_character_header *__fastcall font_cache_get_character_header(
 	long font_slot, long character, s_font_cache_flags flags);
 
-/* Waits for the compressed pixels and decodes them to 16-bit pixels. Returns false if loading fails. */
+/* Waits for the character's compressed pixels and decodes them to 16-bit pixels at destination.
+   Returns false if the pixels are unavailable. Does not check the decoded pixel count. */
 bool __fastcall font_cache_character_copy_pixels(long datum_index, void *destination);
 
 /* The lookup table, character records and predictions have a separate lifetime from the pixels. */

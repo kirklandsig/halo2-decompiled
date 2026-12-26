@@ -56,7 +56,8 @@ struct s_havok_agent_pair_record
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_registrations, s_havok_agent_registration);
 
-/* The dispatcher replays these registrations when the type hierarchy changes. */
+/* The dispatcher walks this list to reinstall handlers. Registering a pair again moves it to the
+   end, so the walk can skip registrations and visit others twice. */
 struct s_havok_agent_registration_list : s_havok_registrations
 {
 	enum { _havok_memory_tag_array = 0x12 };
@@ -159,11 +160,12 @@ struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 		s_havok_agent_callbacks const *handlers, long first_type, long second_type, long registered_first_type,
 		long registered_second_type, long level);
 
-	/* Replace earlier registrations of this ordered pair and install the handlers immediately. */
+	/* Replace earlier registrations of this ordered pair, append it to the list and install its handlers. */
 	void havok_agent_table_register_pair(
 		s_havok_agent_callbacks const *handlers, long first_type, long second_type);
 
-	/* Merge the alternate mask into this type and all types that use it. */
+	/* If agents are installed, reset their tables and revisit the registrations before adding the
+	   new alternative. Merge the alternate mask into this type and all types that use it. */
 	void havok_dispatcher_add_alternate_type(long type, long alternate);
 };
 

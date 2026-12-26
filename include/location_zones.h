@@ -19,7 +19,7 @@ struct s_location_zone_bsp
 	s_level_cluster *clusters;
 	byte unknowna4[0xd4 - 0xa4];
 	long sound_count;
-	byte *sounds;
+	byte *sounds;  /* Background sound entries indexed by s_level_cluster::sound_index. */
 };
 
 /* Requires a cluster with a fog reference and a material. A plane divides the cluster only when its flag is
@@ -42,7 +42,8 @@ __forceinline bool location_point_in_zone_inline(s_location const *location, poi
 			if (entry->material_type != NONE)
 			{
 				if (!(cluster->fog_reference & k_fog_reference_plane_flag) ||
-					0.0f > plane->k * point->z + plane->j * point->y + plane->i * point->x - plane->d)
+					0.0f > plane->k * point->z + plane->j * point->y +
+						plane->i * point->x - plane->d)
 				{
 					result = true;
 					if (material_type)

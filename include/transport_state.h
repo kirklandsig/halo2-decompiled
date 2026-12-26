@@ -1,5 +1,4 @@
-/* The question whether the network can be used, which the online tasks and the menus ask before they go
-   online. */
+/* Menus and online tasks check the transport before going online. */
 
 #ifndef TRANSPORT_STATE_H
 #define TRANSPORT_STATE_H

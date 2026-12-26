@@ -9,7 +9,8 @@
    only while the data is copied. Cleanup reports 1 even after a failed or cancelled copy. */
 bool __fastcall cache_copy_is_pending(real *progress);
 
-/* A cached map counts as complete. Only the map being copied can report partial progress. */
+/* Returns 1 for a cached map, the copy fraction for the current map and 0 for all others, including
+   a map waiting in the queue. */
 real __fastcall cache_copy_progress_for_map(char const *map_name);
 
 #endif

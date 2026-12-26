@@ -40,7 +40,7 @@ struct s_interface_quad_vertex
 };
 CHECK_SIZE(s_interface_quad_vertex, 0x14);
 
-/* The first entry in the globals tag's rectangle block supplies the bitmap for solid fills. */
+/* The first render globals entry supplies its default bitmap tag for solid fills. */
 struct s_interface_rectangle_globals_entry
 {
 	byte unknown00[0x60];
@@ -49,7 +49,7 @@ struct s_interface_rectangle_globals_entry
 };
 CHECK_OFFSET(s_interface_rectangle_globals_entry, bitmap_tag_index, 0x64);
 
-/* The part of the globals tag that locates the rectangle block. */
+/* The part of the globals tag that locates the render globals. */
 struct s_interface_rectangle_globals
 {
 	byte unknown000[0x108];
@@ -84,7 +84,8 @@ CHECK_OFFSET(s_quad_blend_constants, alternate_input, 0x10);
 CHECK_OFFSET(s_quad_blend_constants, blend_color, 0x14);
 CHECK_OFFSET(s_quad_blend_constants, alpha_scale, 0x18);
 
-/* The caller supplies interface_quad_draw with one request and four vertices.
+/* interface_quad_draw takes this request and four vertices. interface_quad_set_material takes just the request.
+   The first word is zero or, for interface_quad_draw, the address of the blend constants.
    Bitmap binding stops at the first null pointer. All stages share the same filter. */
 struct s_interface_quad_request
 {
@@ -125,7 +126,7 @@ struct s_interface_quad_request
 		bool point_sampled;
 		byte point_sampling;
 	};
-	byte preserve; /* Keep the current render state and pixel shader. */
+	byte preserve; /* Only interface_quad_set_material skips its usual state and pixel shader setup. */
 };
 CHECK_SIZE(s_interface_quad_request, 0x98);
 CHECK_OFFSET(s_interface_quad_request, flags, 0x0);
@@ -154,8 +155,8 @@ CHECK_OFFSET(s_interface_quad_request, point_sampled, 0x96);
 CHECK_OFFSET(s_interface_quad_request, point_sampling, 0x96);
 CHECK_OFFSET(s_interface_quad_request, preserve, 0x97);
 
-/* All four corners use the same packed ARGB color and sample the top left of the second bitmap in the fill
-   tag. Without a loaded scenario the game skips the draw. */
+/* Bounds are in pixels. All four corners use the same packed ARGB color and sample the top left of the
+   second image in the default bitmap tag. Drawing requires a loaded scenario and a screen view. */
 void __fastcall interface_rectangle_fill(short_rectangle2d const *bounds, dword color);
 
 #endif

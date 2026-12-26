@@ -27,10 +27,12 @@ void __fastcall vector3f_turn_with_acceleration(
 /* Encode a value in [lo, hi] without rounding it up. A range of 0.0001 or less gives zero. */
 byte __fastcall real_pack_byte_rounded_down(real lo, real hi, real value);
 
-/* Each component is clamped to its own range. The current rounding mode selects the integer step. */
+/* Clamp each of the three components to its own range and give each code bits bits.
+   The current rounding mode selects the integer step. */
 void __fastcall real3_quantize_in_bounds(real const *in, real_bounds const *ranges, long bits, long *out);
 
-/* Each pair of bounds gives the exact values for zero and the largest code of the given bit width. */
+/* Supply three consecutive low and high pairs. Zero gives the low bound exactly.
+   The largest code of the given bit width and any larger code give the high bound exactly. */
 void __fastcall real3_dequantize_in_bounds(real const *ranges, long bits, real *out, long const *in);
 
 /* The result includes the original box as well as the supplied points. */

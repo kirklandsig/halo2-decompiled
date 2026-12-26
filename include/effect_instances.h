@@ -38,7 +38,8 @@ void __fastcall effects_delete_all(void);
    a cluster without using first-person weapon markers. */
 void effects_update_locations(void);
 
-/* Writes six markers at point, facing the normal, incoming direction, reverse, reflection, down and up. */
+/* Writes k_impact_marker_count markers at point, facing the normal, incoming direction, reverse,
+   reflection, down and up. Only the incoming marker is normalized, after computing the reflection. */
 void __fastcall effect_markers_from_impact(
 	point3f const *point, vector3f const *direction, s_effect_marker *markers, vector3f const *normal);
 
@@ -48,8 +49,9 @@ void __fastcall effect_parameters_set_markers(
 	s_effect_parameters *parameters, long tag_index, long marker_count, s_effect_marker *markers,
 	long creation_mode);
 
-/* Stops sound and hides liquids. An effect driven by object functions pauses until active again,
-   then finishes if finishes_on_resume is set. Other effects finish now. Ignores missing effects. */
+/* Stops the looping sound and hides liquids. An effect driven by object functions pauses until
+   active again, then restarts at the first event or begins finishing if finishes_on_resume is set.
+   Other effects begin finishing immediately. Ignores missing effects. */
 void __fastcall effect_pause_or_finish(long effect_index, bool finishes_on_resume);
 
 /* Returns true if the effect is missing or can be deleted immediately. Otherwise stops emission
@@ -80,21 +82,23 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 long __fastcall effect_new_as_object_attachment(
 	long object_index, long tag_index, long scale_a_function, long scale_b_function, short tint_color_index);
 
-/* Starts an effect at the first named marker. The up and down markers use its world position and
-   follow node_index, with NONE selecting node zero. Owner, tint and direction are optional. */
+/* Uses the first named marker's world position, or the object's first node if the marker is missing.
+   The up and down markers follow node_index, with NONE selecting node zero.
+   Owner, tint and direction are optional. */
 void __fastcall effect_start_at_named_marker(
 	s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index,
 	short node_index, real scale_b, point3f const *tint_color, vector3f const *direction);
 
-/* Starts an effect attached to a node of an object, at markers that the caller supplies. With follows_functions it
-   follows the object's functions. */
+/* Starts an effect at caller-supplied world markers and makes them follow node_index.
+   NONE selects node zero. With follows_functions, the effect ignores the supplied scales, tint
+   and direction and uses the object function settings, whose names start at zero. */
 void __fastcall effect_new_on_object_node(
 	s_effect_owner const *owner, real scale_a, long tag_index, long object_index, short node_index,
 	short marker_count, s_effect_marker *markers, real scale_b, point3f const *tint_color,
 	vector3f const *direction, bool follows_functions);
 
-/* Starts a world effect at the supplied markers. The owner is optional. Mode 1 skips the range test
-   and allows deterministic effects. */
+/* Starts a world effect at the supplied markers. The owner is optional. A creation_mode of 1
+   allows deterministic effects. This call supplies no collision source, so neither mode tests range. */
 void __fastcall effect_new_at_markers(
 	s_effect_owner const *owner, long marker_count, s_effect_marker *markers, long creation_mode, long tag_index);
 

@@ -1,4 +1,5 @@
-/* Phantom shapes report overlaps without generating contacts. */
+/* Phantom shapes report overlaps without generating contacts. At entry and exit each phantom
+   receives its own root body first and the other root second. */
 
 #ifndef HAVOK_PHANTOM_AGENT_H
 #define HAVOK_PHANTOM_AGENT_H

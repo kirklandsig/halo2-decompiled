@@ -9,7 +9,8 @@
 /* Reserves the pool of 1024 loops and the shared sound settings in game state. */
 void object_looping_sounds_initialize(void);
 
-/* Empties the looping sounds for a new map and resets the portal scales, impulse slots, gains and filter. */
+/* Empties the looping sounds and resets the portal scales, impulse slots, gains and filter.
+   Multiplayer sound fades in over two seconds. Scripted player dialogue returns at full gain immediately. */
 void object_looping_sounds_initialize_for_new_map(void);
 
 /* Invalidates a live pool and clears the sound end and ducking timers. */
@@ -25,7 +26,8 @@ void __fastcall sound_classes_fade_on_finish(void);
 /* Clamps the cone angle to 0 through pi radians and packs it as an unsigned 16-bit value in a short. */
 short __fastcall sound_pack_source_angle(real angle);
 
-/* Returns the scale stored for a door portal, from 0 to 1, by which sound reaches the clusters behind it. */
+/* Returns the door's sound obstruction from 0 to 1. machine_index is the machine's portal reference
+   index in the structure, from 0 to 127. Zero obstruction leaves the sound unblocked. */
 real __fastcall sound_portal_get_obstruction(long machine_index);
 
 #endif

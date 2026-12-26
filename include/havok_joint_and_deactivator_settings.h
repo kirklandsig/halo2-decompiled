@@ -27,9 +27,10 @@ void __cdecl havok_spring_export_description(c_havok_spring *object, s_havok_spr
 void __cdecl havok_spring_import_description(
 	c_havok_spring *object, s_havok_spring_description const *description);
 
-/* Import keeps the slider settings even when the axes or travel limits fail validation. */
 void __cdecl havok_prismatic_export_description(
 	c_havok_prismatic *object, s_havok_prismatic_description *description);
+
+/* Import keeps the slider settings even when the axes or travel limits fail validation. */
 void __cdecl havok_prismatic_import_description(
 	c_havok_prismatic *object, s_havok_prismatic_description const *description);
 

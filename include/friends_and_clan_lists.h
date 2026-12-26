@@ -1,5 +1,5 @@
 /* The online menus keep friends, clan members and invitations for one controller.
-   Background tasks refresh the lists and report changes to the wait screen. */
+   Background tasks refresh the lists. The wait screen polls a task and reports failures. */
 
 #ifndef FRIENDS_AND_CLAN_LISTS_H
 #define FRIENDS_AND_CLAN_LISTS_H
@@ -13,7 +13,8 @@
 
 enum { k_friend_name_length = 48 };
 
-/* When valid is set, info holds the user's clan. is_clan_list_ready marks a completed listing. */
+/* When valid is set, info holds the user's clan. The first results can set is_clan_list_ready
+   while the task is still running and the list contains only invitation senders. */
 struct s_local_clan_cache
 {
 	s_local_clan_info info;
@@ -36,7 +37,7 @@ struct s_online_player_data_globals
 	long presence_task_index;
 	long friends_task_index;
 	long clan_members_task_index;
-	/* This records the network time of the last clan list info. It starts at zero without a clan. */
+	/* Network time in milliseconds when the last clan member lookup started. Zero initially without a clan. */
 	long clan_members_time;
 	/* friends_list_reset closes these three tasks, but nothing starts them. */
 	long task_index_e0;
@@ -106,7 +107,7 @@ struct s_friend
 	DWORD title_id;
 	s_friend_clan_id clan_id;
 	word name[k_friend_name_length];
-	byte state_data_size; /* Reported byte count. Only the first four bytes fit here. */
+	byte state_data_size; /* Friends keep the reported byte count. Clan entries cap it at sizeof(state_data). */
 	byte state_data[k_online_notification_state_size];
 	byte unknowna1[0xa4 - 0xa1];
 };
@@ -167,7 +168,7 @@ void __fastcall friend_get_online_friend(s_friend const *player, XONLINE_FRIEND 
 
 /* Reports membership in both lists. A friend supplies the title, session and optional service
    record in preference to a clan entry. Adds clan flags unless the friendship has no open request.
-   Missing users leave all outputs clear. */
+   in_session means the listed session ID is nonzero. Missing users leave all outputs clear. */
 void __fastcall friends_lists_get_user(
 	XUID const *xuid, bool *on_friends_list, bool *on_clan_members_list, dword *flags, DWORD *title_id,
 	bool *in_session, XONLINE_FRIEND *friend_record);

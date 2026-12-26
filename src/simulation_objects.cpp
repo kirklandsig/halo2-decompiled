@@ -209,12 +209,12 @@ s_simulation_entity *simulation_entity_try_get(c_simulation_entity_database *tab
 
 // Ownership can move to a new host. Test the current owner of the handle.
 // @retail 0xa5930
-long simulation_object_get_owned_entity(long index)
+long simulation_object_get_owned_entity(long object_index)
 {
 	long result = NONE;
-	if (index != NONE)
+	if (object_index != NONE)
 	{
-		long identifier = OBJECT_DATUM_AT(index)->replication_entity_index;
+		long identifier = OBJECT_DATUM_AT(object_index)->replication_entity_index;
 		if (identifier != NONE)
 		{
 			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
@@ -230,12 +230,12 @@ __declspec(noinline) long simulation_object_get_received_entity(long index);
 
 // Return the entity only while another machine owns it.
 // @retail 0xa5980
-long simulation_object_get_received_entity(long index)
+long simulation_object_get_received_entity(long object_index)
 {
 	long result = NONE;
-	if (index != NONE)
+	if (object_index != NONE)
 	{
-		long identifier = OBJECT_DATUM_AT(index)->replication_entity_index;
+		long identifier = OBJECT_DATUM_AT(object_index)->replication_entity_index;
 		if (identifier != NONE)
 		{
 			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
@@ -248,19 +248,19 @@ long simulation_object_get_received_entity(long index)
 
 // Returns true on a client for any object linked to a simulation entity.
 // @retail 0xa7670
-bool simulation_object_is_client_copy(long index)
+bool simulation_object_is_client_copy(long object_index)
 {
 	bool result = false;
 	if (g_current_game->simulation_mode == _simulation_distributed_client)
-		result = OBJECT_DATUM_AT(index)->replication_entity_index != NONE;
+		result = OBJECT_DATUM_AT(object_index)->replication_entity_index != NONE;
 	return result;
 }
 
 // The host compares the marked fields with the live object on the next flush.
 // @retail 0xa7a30
-void simulation_object_mark_changed(long index, dword mask)
+void simulation_object_mark_changed(long object_index, dword mask)
 {
-	s_object_common_datum *object = OBJECT_DATUM_AT(index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	if (object->replication_entity_index != NONE)
 		simulation_entity_mark_changed(object->replication_entity_index, mask);
 }
@@ -332,50 +332,50 @@ PRIVATE inline void object_smoothing_state_clear(s_object_smoothing_state *state
 
 // Stops smoothing the motion of an object, so that it is shown where it is.
 // @retail 0xa9640
-void simulation_object_clear_smoothing(long index)
+void simulation_object_clear_smoothing(long object_index)
 {
-	s_object_common_datum *object = OBJECT_DATUM_AT(index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	if (object->smoothing_flags & k_object_smoothing_active)
 	{
 		s_object_smoothing_state state;
 		object_smoothing_state_clear(&state);
-		simulation_object_get_smoothing((long *)&state, index);
+		simulation_object_get_smoothing((long *)&state, object_index);
 		object->smoothing_flags &= ~(long)k_object_smoothing_active;
 		state.flags = 0;
-		simulation_object_set_smoothing(index, (long *)&state);
+		simulation_object_set_smoothing(object_index, (long *)&state);
 	}
 }
 
 // Starts smoothing the movement of an object from the given position.
 // @retail 0xa96d0
-void simulation_object_smooth_from_position(long index, vector3f const *position)
+void simulation_object_smooth_from_position(long object_index, vector3f const *position)
 {
 	s_object_smoothing_state state;
 	object_smoothing_state_clear(&state);
-	if (simulation_object_get_smoothing((long *)&state, index))
+	if (simulation_object_get_smoothing((long *)&state, object_index))
 	{
-		byte *flags = &OBJECT_DATUM_AT(index)->smoothing_flags;
+		byte *flags = &OBJECT_DATUM_AT(object_index)->smoothing_flags;
 		*flags |= (long)k_object_smoothing_active;
 		state.flags |= k_smooth_position;
 		state.position = *position;
-		simulation_object_set_smoothing(index, (long *)&state);
+		simulation_object_set_smoothing(object_index, (long *)&state);
 	}
 }
 
 // Starts smoothing the turn from the supplied axes.
 // @retail 0xa9770
-void simulation_object_smooth_from_orientation(long index, vector3f const *forward, vector3f const *up)
+void simulation_object_smooth_from_orientation(long object_index, vector3f const *forward, vector3f const *up)
 {
 	s_object_smoothing_state state;
 	object_smoothing_state_clear(&state);
-	if (simulation_object_get_smoothing((long *)&state, index))
+	if (simulation_object_get_smoothing((long *)&state, object_index))
 	{
-		byte *flags = &OBJECT_DATUM_AT(index)->smoothing_flags;
+		byte *flags = &OBJECT_DATUM_AT(object_index)->smoothing_flags;
 		*flags |= (long)k_object_smoothing_active;
 		state.flags |= k_smooth_orientation;
 		state.forward = *forward;
 		state.up = *up;
-		simulation_object_set_smoothing(index, (long *)&state);
+		simulation_object_set_smoothing(object_index, (long *)&state);
 	}
 }
 
@@ -422,9 +422,9 @@ bool simulation_object_get_smoothed_orientation(long index, vector3f *forward, v
 // Frees the simulation actor slot of a unit, so that the unit is no longer active, and marks the change for
 // sending.
 // @retail 0xa7bc0
-void simulation_unit_release_actor_slot(long index)
+void simulation_unit_release_actor_slot(long unit_index)
 {
-	s_unit_record *object = (s_unit_record *)OBJECT_DATUM_AT(index);
+	s_unit_record *object = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
 	if (object->actor_slot_index != NONE)
 	{
 		c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
@@ -433,8 +433,8 @@ void simulation_unit_release_actor_slot(long index)
 		entry->unit_index = NONE;
 		entry->world = 0;
 		object->actor_slot_index = NONE;
-		unit_set_active(index, false);
-		object = (s_unit_record *)OBJECT_DATUM_AT(index);
+		unit_set_active(unit_index, false);
+		object = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
 		if (object->replication_entity_index != NONE)
 			simulation_entity_mark_changed(object->replication_entity_index, k_unit_control_flag);
 	}
@@ -442,9 +442,9 @@ void simulation_unit_release_actor_slot(long index)
 
 // Takes the player off a unit, keeps the unit as the player's previous one and updates who counts as dead.
 // @retail 0xa94b0
-void simulation_unit_remove_player(long index)
+void simulation_unit_remove_player(long unit_index)
 {
-	s_unit_record *object = (s_unit_record *)OBJECT_DATUM_AT(index);
+	s_unit_record *object = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
 	long player_index = object->controlling_player;
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	player->previous_unit_index = player->unit_index;
@@ -455,7 +455,7 @@ void simulation_unit_remove_player(long index)
 // The distributed host sends a carried weapon's rounds and battery use as part of its unit's update. Only the host
 // (mode 5) gets past the tests, which are written this way to match the original's code.
 // @retail 0xa7cd0
-void simulation_weapon_mark_ammunition_changed(long index)
+void simulation_weapon_mark_ammunition_changed(long weapon_index)
 {
 	long mode = g_current_game->simulation_mode;
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority)
@@ -467,11 +467,11 @@ void simulation_weapon_mark_ammunition_changed(long index)
 			break;
 		default:
 		{
-			s_weapon_firing_view *object = (s_weapon_firing_view *)OBJECT_DATUM_AT(index);
+			s_weapon_firing_view *object = (s_weapon_firing_view *)OBJECT_DATUM_AT(weapon_index);
 			long parent = NONE;
 			if (object->item_flags & k_item_carried_flag)
 				parent = object->unit_index;
-			long slot = weapon_get_inventory_slot(index);
+			long slot = weapon_get_inventory_slot(weapon_index);
 			if (parent != NONE && slot >= 0 && slot < k_unit_weapon_slot_count)
 				simulation_object_mark_changed(parent, 1 << (slot + (long)k_unit_first_weapon_state_field));
 			break;
@@ -513,13 +513,13 @@ void simulation_object_blend_position(long index, s_object_smoothing_state *stat
 
 // Prefer the unit's own player, then try the requested seat.
 // @retail 0xa7700
-bool simulation_unit_get_controlling_player(long index, long fallback_seat, long *player_out)
+bool simulation_unit_get_controlling_player(long unit_index, long fallback_seat, long *player_out)
 {
 	long player = NONE;
 	long mode = g_current_game->simulation_mode;
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority)
 	{
-		s_unit_record *object = (s_unit_record *)OBJECT_DATUM_AT(index);
+		s_unit_record *object = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
 		if ((1 << object->object_type) & k_object_unit_mask)
 		{
 			player = object->controlling_player;
@@ -555,14 +555,14 @@ __declspec(noinline) bool simulation_unit_is_local_on_client(long index, long fa
 // Tells whether this machine is a client and one of its own players controls the unit. fallback_seat is as in
 // simulation_unit_get_controlling_player.
 // @retail 0xa76b0
-bool simulation_unit_is_local_on_client(long index, long fallback_seat)
+bool simulation_unit_is_local_on_client(long unit_or_player_index, long fallback_seat)
 {
 	bool result = false;
 	// On success the player index replaces the unit index.
 	if (g_current_game->simulation_mode == _simulation_distributed_client &&
-		simulation_unit_get_controlling_player(index, fallback_seat, &index))
+		simulation_unit_get_controlling_player(unit_or_player_index, fallback_seat, &unit_or_player_index))
 	{
-		s_player_datum *player = PLAYER_DATUM_AT(index);
+		s_player_datum *player = PLAYER_DATUM_AT(unit_or_player_index);
 		result = player->user_index != NONE;
 	}
 	return result;
@@ -570,14 +570,14 @@ bool simulation_unit_is_local_on_client(long index, long fallback_seat)
 
 // Stop steering a dying biped. A depleted biped still in the air can keep receiving corrections.
 // @retail 0xaa970
-bool biped_is_moving_freely(long index)
+bool biped_is_moving_freely(long object_index)
 {
-	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[index & 0xffff];
+	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
 	bool result = false;
 	if (header->type == _object_kind_biped)
 	{
 		s_object_common_datum *object = header->object;
-		if ((TEST_FIELD_BIT(object->body_depleted) && !biped_is_airborne(index)) || unit_is_playing_death_animation(index) ||
+		if ((TEST_FIELD_BIT(object->body_depleted) && !biped_is_airborne(object_index)) || unit_is_playing_death_animation(object_index) ||
 			(bool)((((s_unit_record *)object)->state_flags >> (long)_unit_hit_lethal_region_bit) & 1))
 			result = true;
 	}
@@ -586,9 +586,9 @@ bool biped_is_moving_freely(long index)
 
 // Discounts the incoming position correction from ride acceleration and smooths the next rider update.
 // @retail 0xaa9e0
-void vehicle_discount_correction(long index, point3f const *incoming_position, vector3f const *velocity)
+void vehicle_discount_correction(long vehicle_index, point3f const *incoming_position, vector3f const *velocity)
 {
-	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[index & 0xffff];
+	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[vehicle_index & 0xffff];
 	if (header->type == _object_kind_vehicle)
 	{
 		s_record_pool *objects = g_object_headers;
@@ -615,7 +615,7 @@ void vehicle_discount_correction(long index, point3f const *incoming_position, v
 			velocity_change.j *= elapsed;
 			velocity_change.k *= elapsed;
 		}
-		unit_rider_iterator_begin(&iterator, index);
+		unit_rider_iterator_begin(&iterator, vehicle_index);
 		while (unit_rider_iterator_next(&iterator))
 		{
 			s_unit_record *child = (s_unit_record *)((s_object_header_datum *)objects->data)[iterator.child_index & 0xffff].object;
@@ -650,15 +650,15 @@ bool simulation_object_can_create_here(s_object_placement_data *placement)
 
 // Detach the object. Only a locally owned entity outside a chain or at its head queues deletion.
 // @retail 0xa7a60
-void simulation_object_release_entity(long index)
+void simulation_object_release_entity(long object_index)
 {
-	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[index & 0xffff];
+	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
 	long identifier = header->object->replication_entity_index;
 	if (identifier != NONE)
 	{
-		simulation_entity_delete(identifier, index);
-		s_object_common_datum *object = OBJECT_DATUM_AT(index);
-		object_dispatch_detach_simulation_entity(index);
+		simulation_entity_delete(identifier, object_index);
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+		object_dispatch_detach_simulation_entity(object_index);
 		object->replication_entity_index = NONE;
 		object->smoothing_flags = 0;
 	}
@@ -923,7 +923,7 @@ bool simulation_object_read_update(long flags_address, long state_address, s_bit
 
 // The host creates and announces up to four entities for the object and its variant children together.
 // @retail 0xa7870
-void __stdcall simulation_object_create_entities(long index)
+void __stdcall simulation_object_create_entities(long object_index)
 {
 	long mode = g_current_game->simulation_mode;
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority)
@@ -937,7 +937,7 @@ void __stdcall simulation_object_create_entities(long index)
 			{
 				long count = 0;
 				long objects[k_entity_chain_limit], types[k_entity_chain_limit], identifiers[k_entity_chain_limit];
-				simulation_object_gather_entity_types(index, true, (long)NUMBEROF(objects), &count, types, objects);
+				simulation_object_gather_entity_types(object_index, true, (long)NUMBEROF(objects), &count, types, objects);
 				if (count == 1)
 				{
 					long identifier = simulation_entity_new(types[0], objects[0]);
@@ -1110,32 +1110,32 @@ void simulation_object_blend_orientation(long index, s_object_smoothing_state *s
 // Before physics, awake objects blend their saved position and axes toward the current ones.
 // Smoothing stops when both blends finish, the saved state is unavailable or the object has a parent.
 // @retail 0xa9570
-void simulation_object_update_smoothing(long index)
+void simulation_object_update_smoothing(long object_index)
 {
-	s_object_common_datum *object = OBJECT_DATUM_AT(index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	if (object->smoothing_flags & k_object_smoothing_active)
 	{
 		if (object->parent_index != NONE)
-			simulation_object_clear_smoothing(index);
+			simulation_object_clear_smoothing(object_index);
 		else
 		{
 			bool changed = false;
 			s_object_smoothing_state state;
 			object_smoothing_state_clear(&state);
-			simulation_object_get_smoothing((long *)&state, index);
+			simulation_object_get_smoothing((long *)&state, object_index);
 			if (state.flags & k_smooth_position)
 			{
-				simulation_object_blend_position(index, &state);
+				simulation_object_blend_position(object_index, &state);
 				changed = true;
 			}
 			if (state.flags & k_smooth_orientation)
 			{
-				simulation_object_blend_orientation(index, &state);
+				simulation_object_blend_orientation(object_index, &state);
 				changed = true;
 			}
 			if (changed)
 			{
-				simulation_object_set_smoothing(index, (long *)&state);
+				simulation_object_set_smoothing(object_index, (long *)&state);
 				if (state.flags)
 					return;
 			}
@@ -1146,7 +1146,7 @@ void simulation_object_update_smoothing(long index)
 
 // Gives a unit without a player the simulation actor slot that the host named, if that slot is free.
 // @retail 0xa9500
-bool simulation_unit_assign_actor_slot(long unit_index, long index)
+bool simulation_unit_assign_actor_slot(long unit_index, long actor_slot_index)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 	s_unit_record *object = (s_unit_record *)headers[unit_index & 0xffff].object;
@@ -1154,9 +1154,9 @@ bool simulation_unit_assign_actor_slot(long unit_index, long index)
 	if (object->controlling_player == NONE)
 	{
 		c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-		if (world->actors[index].actor_index == NONE)
+		if (world->actors[actor_slot_index].actor_index == NONE)
 		{
-			long mapping = simulation_world_add_actor(index, world, unit_index);
+			long mapping = simulation_world_add_actor(actor_slot_index, world, unit_index);
 			object = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
 			object->actor_slot_index = mapping;
 			unit_set_active(unit_index, true);
@@ -1169,7 +1169,7 @@ bool simulation_unit_assign_actor_slot(long unit_index, long index)
 // The host takes the first free actor slot. Even if all slots are taken, it activates the unit
 // and tries to create its entities.
 // @retail 0xa7b30
-void simulation_unit_begin_actor(long index)
+void simulation_unit_begin_actor(long unit_index)
 {
 	long mode = g_current_game->simulation_mode;
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority)
@@ -1181,11 +1181,11 @@ void simulation_unit_begin_actor(long index)
 			break;
 		default:
 		{
-			s_unit_record *object = (s_unit_record *)OBJECT_DATUM_AT(index);
-			object->actor_slot_index = simulation_world_add_actor(NONE, (c_simulation_world_state *)g_simulation_shared_game, index);
-			unit_set_active(index, true);
-			simulation_object_create_entities(index);
-			object = (s_unit_record *)OBJECT_DATUM_AT(index);
+			s_unit_record *object = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
+			object->actor_slot_index = simulation_world_add_actor(NONE, (c_simulation_world_state *)g_simulation_shared_game, unit_index);
+			unit_set_active(unit_index, true);
+			simulation_object_create_entities(unit_index);
+			object = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
 			if (object->replication_entity_index != NONE)
 				simulation_entity_mark_changed(object->replication_entity_index, k_unit_control_flag);
 			break;

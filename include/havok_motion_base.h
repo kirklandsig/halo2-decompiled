@@ -171,6 +171,7 @@ public:
 				struct
 				{
 					float previous_centre_xyz[k_havok_motion_axis_count];
+					/* Rotation sweeps this distance at the sweep radius. Direct pose changes add a million. */
 					float angular_sweep_distance;
 				};
 			};
@@ -219,9 +220,13 @@ public:
 	/* Apply forces, gravity and damping over the supplied interval in seconds. */
 	virtual void apply_accumulated(float const *step, __m128 const *gravity) = 0;
 
-	/* Write one solver record and return the next output address. Reading advances by one record too. */
+	/* Dynamic motions apply forces, torque, gravity and damping before writing the solver record.
+	   Return the next free record. */
 	virtual void *write_state(
 		s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out) = 0;
+
+	/* Dynamic motions multiply the solver's mean velocities by scale to advance the pose.
+	   Keyframed and fixed motions ignore the velocities. Return the next result. */
 	virtual void const *read_state(
 		s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result) = 0;
 
@@ -229,13 +234,17 @@ public:
 	virtual long output_size() = 0;
 	virtual long kind() = 0;
 
-	/* The base setter maps zero mass to zero inverse mass. */
+	/* The base setter maps zero mass to zero inverse mass. Diagonal motion requires nonzero mass. */
 	virtual void set_mass(float mass);
 	virtual void havok_motion_set_inverse_mass(float new_inverse_mass);
+
+	/* Each inertia query writes three padded columns. inertia returns the matrix in body coordinates. */
 	virtual void inertia(__m128 *out) const = 0;
 	virtual void inertia_in_world_space(__m128 *out) const = 0;
-	virtual void set_inertia(float const *rows) = 0;
-	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *info) = 0;
+
+	/* Both setters read only the diagonal of the matrix in body coordinates. */
+	virtual void set_inertia(float const *matrix) = 0;
+	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *matrix) = 0;
 	virtual void inverse_inertia_local(__m128 *out) const = 0;
 	virtual void inverse_inertia_world(__m128 *out) const = 0;
 
@@ -268,7 +277,8 @@ public:
 	/* Reconstruct the pose at a fraction of the sweep. Step length is in seconds. */
 	virtual void interpolate(float fraction, float step_length) = 0;
 
-	/* Copy the nine state vectors without changing the destination mass or damping. */
+	/* Copy the nine state vectors without changing the destination mass or damping.
+	   Fixed motion writes zero for both velocities. */
 	virtual void snapshot_into(c_motion_dispatch *destination) const;
 };
 

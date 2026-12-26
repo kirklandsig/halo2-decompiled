@@ -22,7 +22,7 @@ struct s_creature_flags
 			word keeps_request_active : 1; /* keep the request when the animation ends */
 			word death_animation_finished : 1;
 			word has_animation_motion : 1;
-			word is_airborne : 1;
+			word is_airborne : 1; /* changes after sustained contact or loss of contact, immediately on launch */
 			word was_pushed : 1;
 			word : 9;
 		};
@@ -40,8 +40,9 @@ struct s_creature_control_request
 	long animation_name;
 	union
 	{
-		bool enabled; /* allow the movement direction to choose the animation */
-		word flags;   /* controller requests for animation, attacks and velocity */
+		bool enabled; /* in the short animation request, let movement choose the animation */
+		word flags;   /* controller bits 0 and 1 request an animation and its option, 2 allows movement
+		                 animation, 3 allows attacks and 4 marks a pending launch velocity */
 		byte flags_low;
 	};
 	char speed_mode; /* 1 scales the turn limit and acceleration by the definition's speed scale */
@@ -67,6 +68,7 @@ struct s_creature_datum : s_object_common_datum
 {
 	s_creature_flags flags;
 	short team;
+	/* Consecutive contact samples in each state, capped at 254. Each sample clears the opposite count. */
 	byte airborne_ticks;
 	byte ground_ticks;
 	byte unknown132[2];
@@ -74,8 +76,8 @@ struct s_creature_datum : s_object_common_datum
 	short ai_size;   /* bytes of controller data */
 	short ai_offset; /* bytes from the start of this object */
 	s_creature_control_request request;
-	vector3f turn_velocity;
-	real turn; /* steering input for flight */
+	vector3f turn_velocity; /* angular velocity in radians per second when turning toward the requested facing */
+	real turn; /* flight bank angle in radians, positive to the right */
 	union
 	{
 		byte physics[k_creature_physics_size];
@@ -83,7 +85,7 @@ struct s_creature_datum : s_object_common_datum
 		{
 			char mode; /* walking, flying or ragdoll physics */
 			byte unknown17d[0x1a8 - 0x17d];
-			long support_component_index;
+			long support_component_index; /* walking physics component underfoot, or NONE */
 		};
 	};
 	/* Ticks until the next bite. Detached creatures count as NONE in the signed view. */

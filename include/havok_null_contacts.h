@@ -16,6 +16,8 @@ public:
 
 	/* Ignore the contact and return ID zero. */
 	virtual short havok_null_contact_manager_add(long body_a, long body_b, long input, long point);
+
+	/* Removal, contact processing and cleanup do nothing. The factory owns the manager. */
 	virtual void slot_2(long) {}
 	virtual void slot_3(long, long, long, long) {}
 	virtual void slot_4() {}
@@ -30,8 +32,8 @@ public:
 
 	virtual ~c_havok_null_contact_factory();
 
-	/* Return the embedded manager regardless of the pair or collision input. */
-	virtual c_havok_null_contact_manager *havok_get_null_contact_manager(long first, long second, long input);
+	/* Return the embedded manager regardless of the pair or dispatcher. */
+	virtual c_havok_null_contact_manager *havok_get_null_contact_manager(long first, long second, long dispatcher);
 
 	c_havok_null_contact_manager manager;
 };

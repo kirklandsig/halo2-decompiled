@@ -13,7 +13,7 @@ struct s_object;
 struct s_object_table_cursor
 {
 	dword type_mask;    /* one bit per object kind */
-	byte flags;         /* all these header flags must be set */
+	byte flags;         /* all these k_object_header_* flags from object_lifecycle.h must be set */
 	byte unknown05;
 	short index;        /* next header slot to test */
 	long object_index;  /* last match, NONE before the first */

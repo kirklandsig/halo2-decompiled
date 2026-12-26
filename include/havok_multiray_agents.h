@@ -53,7 +53,8 @@ struct s_havok_ray_contact_array
 		if ((capacity_and_flags & k_havok_growable_unowned_flag) == 0)
 		{
 			g_havok_block_allocator->release_block(data,
-				(capacity_and_flags & k_havok_growable_capacity_mask) * sizeof(s_havok_ray_contact_entry),
+				(capacity_and_flags & k_havok_growable_capacity_mask) *
+					sizeof(s_havok_ray_contact_entry),
 				k_havok_growable_array_tag);
 		}
 	}
@@ -82,6 +83,8 @@ public:
 	/* Neither order reports penetrations. */
 	virtual void get_penetrations(
 		void const *first_body, void const *second_body, void const *input, void *collector);
+
+	/* Report each ray hit in world coordinates without changing the saved contacts. Ignore input. */
 	virtual void get_closest_points(
 		s_havok_multiray_agent_body const *multiray_body, s_havok_multiray_agent_body const *convex_body,
 		void const *input, c_havok_multiray_agent_collector *collector)
@@ -89,6 +92,9 @@ public:
 		((c_havok_multiray_closest_view *)this)->havok_multiray_convex_agent_closest(
 			multiray_body, convex_body, input, collector);
 	}
+
+	/* Sweep the multiray body. The optional start collector receives the nearest initial contact
+	   if its signed distance is below the requested tolerance. */
 	virtual void cast_pair(
 		void const *multiray_body, void const *convex_body, void const *input, void *collector,
 		void *start_collector)
@@ -96,8 +102,11 @@ public:
 		((c_havok_pair_cast_agent *)this)->havok_pair_agent_linear_cast(
 			multiray_body, convex_body, input, collector, start_collector);
 	}
+
+	/* Reuse each ray's contact ID until a miss releases it. Drop a new hit if the manager refuses an ID. */
 	virtual void process_contacts(
-		void const *multiray_body, void const *convex_body, void const *input, s_havok_collision_output *collector)
+		void const *multiray_body, void const *convex_body, void const *input,
+		s_havok_collision_output *collector)
 	{
 		((c_havok_multiray_update_view *)this)->havok_multiray_convex_agent_update(
 			multiray_body, convex_body, input, collector);
@@ -143,8 +152,11 @@ public:
 		((c_havok_pair_cast_agent *)this)->havok_convex_multiray_agent_cast(
 			convex_body, multiray_body, input, collector, start_collector);
 	}
+
+	/* Reverse the normals of just the contacts appended by this call. */
 	virtual void process_contacts(
-		void const *convex_body, void const *multiray_body, void const *input, s_havok_collision_output *collector)
+		void const *convex_body, void const *multiray_body, void const *input,
+		s_havok_collision_output *collector)
 	{
 		((c_havok_multiray_update_view *)this)->havok_convex_multiray_agent_update(
 			convex_body, multiray_body, input, collector);

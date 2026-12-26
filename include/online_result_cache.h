@@ -56,7 +56,7 @@ void __fastcall online_result_cache_start(void);
 /* Once the query finishes, closes the task and shuffles a successful, nonempty reply. */
 void __fastcall online_result_cache_update(void);
 
-/* Pass an index below count in a valid list. Reuses the registered address or releases it before
+/* Pass a server index from zero through count - 1 in a valid list. Reuses the registered address or releases it before
    registering another server. Returns false without writing address if registration or conversion fails. */
 bool __fastcall online_result_get_address(long server_index, IN_ADDR *address);
 

@@ -4,7 +4,8 @@
 #ifndef BIPED_PHYSICS_RESET_H
 #define BIPED_PHYSICS_RESET_H
 
-/* Restores walking, flight or the physics of a fallen body. */
+/* A living biped walks or flies according to its definition. Death overrides either choice
+   with the physics of a fallen body. */
 void __fastcall biped_restore_default_physics(long object_index);
 
 /* Ends the ragdoll, restores the default mode and adds the biped back to the physics world if needed. */

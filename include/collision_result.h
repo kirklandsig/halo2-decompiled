@@ -10,7 +10,7 @@
 
 enum { k_bsp_surface_flag_bytes = 2 };
 
-/* The trace records level locations by leaf, cluster and structure BSP. Missing indices are NONE. */
+/* A missing leaf or cluster is NONE. bsp_index still identifies the loaded structure, if any. */
 struct s_collision_location
 {
 	long leaf_index;
@@ -24,10 +24,10 @@ struct s_collision_test_result
 {
 	long type; /* e_collision_hit */
 	real t; /* fraction along the segment, 1 on a miss */
-	point3f point;
+	point3f point; /* world-space hit or endpoint, possibly nudged off the line by the adjustment flag */
 	s_collision_location start_location;
 	s_collision_location end_location;
-	short material_type;
+	short material_type; /* material type looked up from the surface, or supplied by a fog plane */
 	byte unknown26[2];
 	plane3f plane;
 	/* Only the index matching the hit type is set. The others are NONE. */
@@ -36,7 +36,7 @@ struct s_collision_test_result
 	long struck_object_index;
 	union
 	{
-		byte hit_region_index[0x4c - 0x44];
+		byte hit_region_index[0x4c - 0x44]; /* the region, node and key below, valid only for object hits */
 		struct
 		{
 			short region_index;
@@ -44,6 +44,7 @@ struct s_collision_test_result
 			dword bsp_key; /* packed key from s_collision_model_walk for an object hit */
 		};
 	};
+	/* The following fields belong to level, instance and object hits. A fog hit leaves them untouched. */
 	long bsp_surface_reference[k_bsp_link_count]; /* leaf, surface and oriented plane */
 	byte bsp_surface_flags[k_bsp_surface_flag_bytes]; /* surface flags followed by the breakable index */
 	short bsp_material_index;

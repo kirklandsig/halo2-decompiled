@@ -18,28 +18,31 @@ void __fastcall actor_set_weapon_lowered(long actor_index, bool enabled);
 /* Requests a jump through the unit controls for this tick. */
 void __fastcall actor_request_jump(long actor_index);
 
-/* Sets or clears the boost request. An actor in a vehicle that does not fly cannot ask for a boost while
-   the vehicle is in the air. The request then stays as it is. */
+/* A nonflying actor cannot start a boost while its vehicle is airborne. In that case the existing
+   request stays as it is. Clearing the request is always allowed. */
 void __fastcall actor_set_boost(long actor_index, bool enabled);
 
-/* Lowering alertness can make the actor forget props or end its searches. */
+/* Ignore states above 3. States 0 and 1 erase remembered props. State 2 ends their searches
+   but keeps the memories. Every accepted request resets the alert decay timer. */
 void __fastcall actor_set_alert_state(long actor_index, short alert_state);
 
 /* Requests a grenade throw and saves the time of it if the unit accepts. */
 bool __fastcall actor_request_grenade_throw(long actor_index);
 
-/* Notify all running behaviors. Only the first four receive their slot. */
+/* Clear the support ally if it was removed. Notify all running behaviors.
+   Only the first four receive their slot. */
 void __fastcall actor_on_actor_removed(long actor_index, long removed_actor_index);
 
-/* Checks whether the unit or at least one swarm member has an enabled root object. */
+/* The unit or at least one swarm member must have a root object inside the structure
+   whose placement is not hidden. */
 bool __fastcall actor_can_activate(long actor_index);
 
 /* Activates or deactivates the actor, which wakes a sleeping clump or saves the time, and keeps the count
    of active actors. Returns false only for an actor that cannot be activated. */
 bool __fastcall actor_change_activation(long actor_index, bool active);
 
-/* Checks whether an actor that can be activated has its unit, or a creature of its swarm, in one of the
-   clusters whose bits are set. */
+/* Require an actor that can activate, then test the root object's cluster against the bit mask.
+   In a swarm, different creatures can satisfy the activation and cluster tests. */
 bool __fastcall actor_is_in_active_clusters(long actor_index, const dword *clusters);
 
 /* Release firing positions and apply the order's alertness, camouflage and movement rules.

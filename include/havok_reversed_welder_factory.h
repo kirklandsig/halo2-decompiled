@@ -1,4 +1,4 @@
-/* The collision dispatcher uses this welding agent when the wrapped shape comes first in the pair. */
+/* The collision dispatcher uses this welding agent for a wrapped tree followed by a convex shape. */
 
 #ifndef HAVOK_REVERSED_WELDER_FACTORY_H
 #define HAVOK_REVERSED_WELDER_FACTORY_H

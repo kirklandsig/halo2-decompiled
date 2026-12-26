@@ -1,12 +1,12 @@
-/* Gives an order to a squad group. */
+/* Change the order of one squad group. Descendants check separately whether they can inherit it. */
 
 #ifndef SQUAD_GROUP_TRANSITIONS_H
 #define SQUAD_GROUP_TRANSITIONS_H
 
 #include "base_definitions.h"
 
-/* Sets this group's order without passing it to descendants. is_own_order distinguishes a direct order
-   from an inherited one. */
+/* Record a direct order for nonzero is_own_order or an inherited one for zero. Reset the start tick
+   and cancel any pending change. Start the order script unless order_index is NONE. */
 void __fastcall squad_group_set_orders(short order_index, long group_index, byte is_own_order);
 
 #endif

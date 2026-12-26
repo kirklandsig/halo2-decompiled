@@ -8,6 +8,7 @@ struct s_slot_handler_1x;
 struct s_slot_handler_0;
 
 extern s_slot_handler_1x g_actor_behavior_joint_search;
+
 extern s_slot_handler_0 g_actor_behavior_retreat_overheat;
 extern s_slot_handler_0 g_actor_behavior_retreat_surprise;
 extern s_slot_handler_0 g_actor_behavior_retreat_outmatched;

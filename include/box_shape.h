@@ -23,7 +23,9 @@ struct c_box_shape : c_convex_shape
 	/* Expands the transformed bounds by tolerance plus the box radius. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const;
 
-	/* Reports the entry fraction and normal on a hit. A ray starting strictly inside misses. */
+	/* Set output->fraction to the greatest acceptable fraction of the segment. A hit replaces it
+	   with the entry fraction and writes the face normal and a key of NONE. A start strictly inside
+	   misses. A start on a face moving inward can hit at zero. */
 	virtual s_havok_convex_ray_result cast_ray(
 		s_havok_convex_ray_input const *input, s_havok_convex_ray_output *output) const;
 
@@ -36,7 +38,8 @@ struct c_box_shape : c_convex_shape
 	/* Writes the farthest corner along direction with its tag in the low bits of the fourth component. */
 	virtual void get_support(const __m128 *direction, __m128 *out) const;
 
-	/* Tags 0 to 7 select corners. Bits 0, 1 and 2 select the negative x, y and z ends respectively. */
+	/* Writes count corners in the order of the tags, with each tag packed as in get_support.
+	   Tags run from 0 to 7. Bits 0, 1 and 2 select the negative x, y and z ends respectively. */
 	virtual void gather(const unsigned short *tags, int count, __m128 *out) const;
 
 	/* Returns NONE here. The vertex layout supplies the corner count. */

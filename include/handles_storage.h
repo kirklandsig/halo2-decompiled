@@ -8,7 +8,8 @@
 
 enum { k_decal_vertex_cache_block_count = 1024 };
 
-/* The cache stores the first decal index for each block, or NONE for an empty slot. */
+/* The low 16 bits of a vertex block index select the slot. It holds the first decal index of the
+   group that shares the block, or NONE for an empty slot. */
 struct s_handles_storage
 {
 	dword handles[k_decal_vertex_cache_block_count];

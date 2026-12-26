@@ -57,13 +57,13 @@ struct s_havok_sphere_update_results
 // The contact lies halfway between the two surfaces along the line of centres.
 // If the owner returns 0xffff for a new contact, the agent discards the result.
 // @retail 0x2efe60
-void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_update_body const *a, s_havok_sphere_update_body const *b, s_havok_sphere_update_input const *input, s_havok_sphere_update_results *results)
+void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_update_body const *first_body, s_havok_sphere_update_body const *second_body, s_havok_sphere_update_input const *input, s_havok_sphere_update_results *results)
 {
 	havok_timer_try_append("TtSphereSphere");
-	s_havok_sphere_update_shape const *a_shape = a->shape;
-	s_havok_sphere_update_shape const *b_shape = b->shape;
-	__m128 const &a_position = a->motion->position;
-	__m128 const &b_position = b->motion->position;
+	s_havok_sphere_update_shape const *a_shape = first_body->shape;
+	s_havok_sphere_update_shape const *b_shape = second_body->shape;
+	__m128 const &a_position = first_body->motion->position;
+	__m128 const &b_position = second_body->motion->position;
 	__m128 offset = _mm_sub_ps(a_position, b_position);
 	__m128 squares = _mm_mul_ps(offset, offset);
 	float distance_squared;
@@ -91,7 +91,7 @@ void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_update_body cons
 		contact.position_and_distance[3] = gap;
 		if (id == 0xffff)
 		{
-			id = owner->add_contact(a, b, input, &contact);
+			id = owner->add_contact(first_body, second_body, input, &contact);
 		}
 		if (id != 0xffff)
 		{

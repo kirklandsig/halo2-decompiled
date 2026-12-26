@@ -9,7 +9,7 @@
 #define k_havok_growable_unowned_flag 0x80000000
 #define k_havok_growable_array_tag 0x12
 
-/* The allocator sees this common header at the start of each typed array. */
+/* Both growth functions read the first three fields of any typed array through this view. */
 struct s_havok_growable_array
 {
 	void *data;
@@ -17,7 +17,8 @@ struct s_havok_growable_array
 	long capacity_and_flags;
 };
 
-/* Move the elements to a new owned block. Capacity must cover the live elements. Element size is in bytes.
+/* Copy the live elements byte for byte into a new owned block, even if the capacity is unchanged.
+   Capacity counts elements and must cover the live ones. Element size is in bytes.
    Release the old block only if the array owned it. */
 void __cdecl havok_array_set_capacity(void *array, long capacity, long element_size);
 

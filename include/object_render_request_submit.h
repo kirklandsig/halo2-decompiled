@@ -5,7 +5,7 @@
 
 struct s_object_render_request;
 
-/* With first_object_only, submits every model belonging to the first model's object and skips the rest.
+/* With first_object_only, submits only models whose shader inputs name the same object as the first model's.
    In a camouflage group, objective weapons use a copy without camouflage, depth group or material override. */
 void __fastcall object_render_request_submit(s_object_render_request const *record, bool first_object_only);
 

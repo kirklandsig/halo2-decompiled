@@ -1,4 +1,5 @@
-/* A Grunt approaches a nearby Elite in its group and retreats when the Elite responds. */
+/* A Grunt approaches a nearby Elite in its group. When the Elite turns toward it and flinches, the
+   Grunt tries to retreat for three seconds. */
 
 #ifndef ACTOR_BEHAVIOR_PROVOKE_ALLY_H
 #define ACTOR_BEHAVIOR_PROVOKE_ALLY_H

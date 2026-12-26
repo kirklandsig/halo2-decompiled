@@ -10,8 +10,8 @@ struct s_havok_shape_description
 
 struct c_havok_shape_user_value
 {
-	char unknown0[8];
-	long field_8;
+	char reference_header[8];
+	long user_value;
 
 	void havok_shape_get_user_value(long *value) const;
 };

@@ -45,7 +45,9 @@ enum e_sound_effect_data_flag
 /* Gets the mix bin an effect of the given name plays into, or NONE. */
 long __fastcall sound_effect_get_mixbin(long string_handle);
 
-dword __fastcall sound_effect_get_dsp_mask(long string_handle, long speaker);
+/* Return one bit per processor effect for the component, or zero for no match. NONE selects the
+   whole component. Only the four-speaker component accepts an individual speaker from 0 to 3. */
+dword __fastcall sound_effect_get_dsp_mask(long string_handle, long speaker_index);
 
 /* Puts the saved settings back into the four speaker effects and marks none of them as in use. */
 void __fastcall sound_effects_restore_defaults(void);

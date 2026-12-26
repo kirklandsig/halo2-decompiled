@@ -1,5 +1,6 @@
-/* Decoders read one node channel from g_sampling_settings.codec_data into g_animation_decode_output.
-   The first byte selects the codec. Offsets are in bytes from the start of this block. */
+/* Decoders read one node's rotation, translation or scale from g_sampling_settings.codec_data
+   into *g_animation_decode_output. Each channel index counts earlier nodes that store that component,
+   even those skipped by the node mask. The first byte selects the codec. Offsets are in bytes from it. */
 
 #ifndef ANIMATION_CHANNEL_DECODERS_H
 #define ANIMATION_CHANNEL_DECODERS_H
@@ -26,8 +27,9 @@ struct s_quantized_quaternion
 CHECK_SIZE(s_quantized_quaternion, 0x8);
 
 /* _uncompressed_static_data_codec stores one value per channel for the whole animation.
-   _8byte_quantized_rotation_only_codec and _blend_screen_codec store one value per frame.
-   Each stride gives the size in bytes of one channel's sequence of values. */
+   _uncompressed_animated_data_codec, _8byte_quantized_rotation_only_codec and _blend_screen_codec
+   store one value per frame. Each stride is the distance in bytes between successive channels
+   of the same component. Static channels ignore the strides. */
 struct s_animation_frame_table
 {
 	byte codec;

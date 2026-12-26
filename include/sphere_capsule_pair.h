@@ -1,50 +1,80 @@
+/* Havok tests a sphere against a capsule in either order. The pair keeps one contact ID
+   until the shapes separate beyond the contact range. */
+
 #ifndef SPHERE_CAPSULE_PAIR_H
 #define SPHERE_CAPSULE_PAIR_H
-// Havok (third-party physics library): the agents that keep the one contact of a sphere and a capsule, for
-// either order of the two sides. index is the number of that contact, or -1 when there is none.
+
 #include "single_contact_pair.h"
 #include "havok_pair_collector.h"
 #include "layout_checks.h"
 
 struct s_havok_collision_output;
 
-// the agent for a sphere and a capsule, in that order
+/* The sphere comes first. The normal points out of the capsule. */
 class c_havok_sphere_capsule_agent : public c_single_contact_pair
 {
 public:
-	union { short index; unsigned short id; };
-	explicit c_havok_sphere_capsule_agent(long value) : c_single_contact_pair(value), index(-1) {}
-	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)
+	union
 	{
-		havok_sphere_capsule_agent_penetrations((s_havok_sphere_capsule_body const *)a, (s_havok_sphere_capsule_body const *)b, input, (c_havok_capsule_overlap_collector *)collector);
+		short index; // -1 until the owner accepts a contact.
+		unsigned short id;
+	};
+
+	explicit c_havok_sphere_capsule_agent(long contact_manager) : c_single_contact_pair(contact_manager), index(-1) {}
+
+	/* Report strict overlap only. Touching alone does not count. */
+	virtual void get_penetrations(void const *sphere_body, void const *capsule_body, void const *input, void *collector)
+	{
+		havok_sphere_capsule_agent_penetrations(
+			(s_havok_sphere_capsule_body const *)sphere_body, (s_havok_sphere_capsule_body const *)capsule_body,
+			input, (c_havok_capsule_overlap_collector *)collector);
 	}
-	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
-	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector);
-	void havok_sphere_capsule_agent_penetrations(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b, void const *input, c_havok_capsule_overlap_collector *collector);
-	// the queries of this class, for the agent with the sides swapped
-	void havok_sphere_capsule_query_contact(void const *a, void const *b, void const *input, void *collector)
+
+	/* Report the point on the capsule when the gap is less than the tolerance. */
+	virtual void get_closest_points(void const *sphere_body, void const *capsule_body, void const *input,
+		void *collector);
+
+	/* Keep the contact if the owner accepts it. Release its ID on a miss. */
+	virtual void process_contacts(void const *sphere_body, void const *capsule_body, void const *query,
+		s_havok_collision_output *collector);
+	void havok_sphere_capsule_agent_penetrations(s_havok_sphere_capsule_body const *sphere_body,
+		s_havok_sphere_capsule_body const *capsule_body, void const *input,
+		c_havok_capsule_overlap_collector *collector);
+
+	/* The reversed pair calls these directly to avoid dispatching back to itself. */
+	void havok_sphere_capsule_query_contact(void const *sphere_body, void const *capsule_body, void const *input,
+		void *collector)
 	{
-		c_havok_sphere_capsule_agent::get_closest_points(a, b, input, collector);
+		c_havok_sphere_capsule_agent::get_closest_points(sphere_body, capsule_body, input, collector);
 	}
-	void havok_sphere_capsule_update_contact(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
+	void havok_sphere_capsule_update_contact(void const *sphere_body, void const *capsule_body, void const *input,
+		s_havok_collision_output *collector)
 	{
-		c_havok_sphere_capsule_agent::process_contacts(a, b, input, collector);
+		c_havok_sphere_capsule_agent::process_contacts(sphere_body, capsule_body, input, collector);
 	}
 };
 
-// The agent for a capsule and a sphere, in that order. It swaps the sides, runs the queries for a sphere and
-// a capsule, and turns the results back.
+/* Run the sphere query in reverse. Restore the body order for collectors and reverse
+   the normal of each new contact, leaving earlier contacts alone. */
 class c_havok_capsule_sphere_agent : public c_havok_sphere_capsule_agent
 {
 public:
-	explicit c_havok_capsule_sphere_agent(long value) : c_havok_sphere_capsule_agent(value) {}
-	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)
+	explicit c_havok_capsule_sphere_agent(long contact_manager) : c_havok_sphere_capsule_agent(contact_manager) {}
+
+	/* Report strict overlap only. Touching alone does not count. */
+	virtual void get_penetrations(void const *capsule_body, void const *sphere_body, void const *input, void *collector)
 	{
-		havok_capsule_sphere_agent_penetrations((s_havok_sphere_capsule_body const *)a, (s_havok_sphere_capsule_body const *)b, input, (c_havok_capsule_overlap_collector *)collector);
+		havok_capsule_sphere_agent_penetrations(
+			(s_havok_sphere_capsule_body const *)capsule_body, (s_havok_sphere_capsule_body const *)sphere_body,
+			input, (c_havok_capsule_overlap_collector *)collector);
 	}
-	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
-	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector);
-	void havok_capsule_sphere_agent_penetrations(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b, void const *input, c_havok_capsule_overlap_collector *collector);
+	virtual void get_closest_points(void const *capsule_body, void const *sphere_body, void const *input,
+		void *collector);
+	virtual void process_contacts(void const *capsule_body, void const *sphere_body, void const *input,
+		s_havok_collision_output *collector);
+	void havok_capsule_sphere_agent_penetrations(s_havok_sphere_capsule_body const *capsule_body,
+		s_havok_sphere_capsule_body const *sphere_body, void const *input,
+		c_havok_capsule_overlap_collector *collector);
 };
 
 CHECK_LAYOUT(offsetof(c_havok_sphere_capsule_agent, id) == offsetof(c_havok_single_contact_view, id));

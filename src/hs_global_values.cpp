@@ -19,7 +19,7 @@ long hs_global_get_value(short global_index)
 
 	long index = global_index;
 
-	return ((s_hs_global_value *)g_hs_global_values->data)[HS_GLOBAL_SLOT(index)].value.d;
+	return ((s_hs_global_value *)g_hs_global_values->data)[HS_GLOBAL_SLOT(index)].value.bits;
 }
 
 // An unbound global reads as zero, an empty string or NONE, depending on its type.
@@ -45,166 +45,166 @@ void hs_global_refresh_external(short global_index)
 		switch (global->type)
 		{
 		case _hs_type_boolean:
-			slot_value->value.b = global->address ? *(byte *)global->address : (byte)0;
+			slot_value->value.byte_value = global->address ? *(byte *)global->address : (byte)0;
 			goto done;
 		case _hs_type_real:
-			slot_value->value.r = global->address ? *(real *)global->address : 0.f;
+			slot_value->value.real_value = global->address ? *(real *)global->address : 0.f;
 			goto done;
 		case _hs_type_short_integer:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)0;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)0;
 			goto done;
 		case _hs_type_long_integer:
-			slot_value->value.d = global->address ? *(dword *)global->address : 0;
+			slot_value->value.bits = global->address ? *(dword *)global->address : 0;
 			goto done;
 		case _hs_type_string:
-			slot_value->value.d = global->address ? *(dword *)global->address : (dword)g_hs_empty_string_default;
+			slot_value->value.bits = global->address ? *(dword *)global->address : (dword)g_hs_empty_string_default;
 			goto done;
 		case _hs_type_script:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_string_id:
-			slot_value->value.d = global->address ? *(dword *)global->address : 0;
+			slot_value->value.bits = global->address ? *(dword *)global->address : 0;
 			goto done;
 		case _hs_type_unit_seat_mapping:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_trigger_volume:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_cutscene_flag:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_cutscene_camera_point:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_cutscene_title:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_cutscene_recording:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_device_group:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_ai:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_ai_command_list:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_ai_command_script:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_ai_behavior:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_ai_orders:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_starting_profile:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_conversation:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_structure_bsp:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_navpoint:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_point_reference:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_style:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_hud_message:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_object_list:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 
 		// Tag indices
 		case _hs_type_sound:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_effect:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_damage:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_looping_sound:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_animation_graph:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_damage_effect:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_object_definition:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_bitmap:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_shader:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_render_model:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_structure_definition:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_lightmap_definition:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 
 		// Script enums
 		case _hs_type_game_difficulty:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_team:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_actor_type:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_hud_corner:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_model_state:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		case _hs_type_network_event:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 
 		// Object indices and scenario names
 		case _hs_type_object:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_unit:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_vehicle:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_weapon:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_device:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_scenery:
-			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
+			slot_value->value.bits = global->address ? *(dword *)global->address : NONE;
 			goto done;
 		case _hs_type_object_name:
-			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
+			slot_value->value.short_integer = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
 		}
 done:
@@ -238,217 +238,217 @@ void hs_global_commit_value(short global_index)
 		{
 		case _hs_type_boolean:
 			if (global->address)
-				*(byte *)global->address = slot_value->value.b;
+				*(byte *)global->address = slot_value->value.byte_value;
 			break;
 		case _hs_type_real:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_short_integer:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_long_integer:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_string:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_script:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_string_id:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_unit_seat_mapping:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_trigger_volume:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_cutscene_flag:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_cutscene_camera_point:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_cutscene_title:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_cutscene_recording:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_device_group:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_ai:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_ai_command_list:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_ai_command_script:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_ai_behavior:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_ai_orders:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_starting_profile:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_conversation:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_structure_bsp:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_navpoint:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_point_reference:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_style:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_hud_message:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_object_list:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 
 		// Tag indices
 		case _hs_type_sound:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_effect:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_damage:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_looping_sound:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_animation_graph:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_damage_effect:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_object_definition:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_bitmap:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_shader:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_render_model:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_structure_definition:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_lightmap_definition:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 
 		// Script enums
 		case _hs_type_game_difficulty:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_team:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_actor_type:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_hud_corner:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_model_state:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		case _hs_type_network_event:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 
 		// Object indices and scenario names
 		case _hs_type_object:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_unit:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_vehicle:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_weapon:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_device:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_scenery:
 			if (global->address)
-				*(dword *)global->address = slot_value->value.d;
+				*(dword *)global->address = slot_value->value.bits;
 			break;
 		case _hs_type_object_name:
 			if (global->address)
-				*(word *)global->address = slot_value->value.w;
+				*(word *)global->address = slot_value->value.word_value;
 			break;
 		}
 	}
@@ -456,7 +456,7 @@ void hs_global_commit_value(short global_index)
 	// Mark objects referenced by either scenario or external globals.
 	if (type >= _hs_type_object && type <= _hs_type_scenery)
 	{
-		long object_index = slot_value->value.d;
+		long object_index = slot_value->value.bits;
 		if (object_index != NONE)
 		{
 			dword *flags = HS_OBJECT_FLAGS(object_index);
@@ -466,7 +466,7 @@ void hs_global_commit_value(short global_index)
 	else if (type == _hs_type_object_list)
 	{
 		long reference_index;
-		for (long object_index = object_list_get_first_inlined(slot_value->value.d, &reference_index);
+		for (long object_index = object_list_get_first_inlined(slot_value->value.bits, &reference_index);
 			object_index != NONE;
 			object_index = script_list_advance_reference(&reference_index))
 		{

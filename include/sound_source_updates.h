@@ -1,27 +1,32 @@
-/* Where sounds play: the callbacks that keep a sound on its object or around the listener, the locations
-   of looping sounds and the clusters within earshot. */
+/* The game tracks clusters within earshot, places looping sounds and keeps unit animations
+   in time with recorded sounds. */
 
 #ifndef SOUND_SOURCE_UPDATES_H
 #define SOUND_SOURCE_UPDATES_H
 
 #include "base_definitions.h"
+#include "globals.h"
 
 union point3f;
 struct s_sound_source_location;
+
+/* One bit per cluster audible to at least one active listener. */
+extern dword g_sound_audible_clusters[k_game_cluster_mask_words];
 
 /* Finds the portal of a cluster whose center is nearest to a point. Returns its index and its distance, or
    NONE and the largest float for a cluster without portals. */
 long __fastcall sound_cluster_find_nearest_portal(long cluster_index, point3f const *point, real *distance);
 
-/* Updates unit animations for active impulse slots. */
+/* Advance each active unit animation to the elapsed sound time. Clear the slot if the unit is gone
+   or more than ten ticks have passed since the recording ended. */
 void __fastcall sound_impulse_update_unit_animations(void);
 
 /* Marks the clusters from which sound reaches an active listener. A distance of 256 stands for out of
    reach. */
 void __fastcall sound_audible_clusters_update(void);
 
+/* Fill in the location, gain and scale from the loop's cluster, impact, effect or object marker.
+   For sound scenery, explicit control bypasses the placement overrides. */
 void __fastcall object_looping_sound_get_location(long looping_sound_index, s_sound_source_location *location);
-
-extern dword g_sound_audible_clusters[16];
 
 #endif

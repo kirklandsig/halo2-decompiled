@@ -23,8 +23,9 @@ struct s_widget_quad
 	point2f corners[k_quad_corner_count];
 };
 
-/* Draws the selected bitmap region with the widget shader if the texture is available.
-   Coordinates are fractions of the bitmap. The draw converts them to pixels for linear bitmaps. */
+/* bitmap_index selects an image within bitmap_tag_index. Draws its region with the widget shader
+   if the texture is available. coordinates gives x0, x1, y0, y1 as fractions of the bitmap.
+   The draw converts them to pixels for linear bitmaps. */
 void __fastcall interface_render_textured_widget(
 	s_widget_quad const *quad, s_float_rect const *coordinates, long bitmap_tag_index, long bitmap_index,
 	long shader_tag_index);

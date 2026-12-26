@@ -1,4 +1,5 @@
-/* A new settings block starts with a zero setting, all bits set in the first mask and 31 empty masks. */
+/* A saved filter description starts with a zero word, all bits set in group zero's mask and 31 empty masks.
+   The live filter's default constructor sets every bit in all 32 masks. */
 
 #ifndef HAVOK_MASK_FILTER_DEFAULTS_H
 #define HAVOK_MASK_FILTER_DEFAULTS_H

@@ -16,9 +16,8 @@ void __stdcall antennas_deactivate();
 /* Lets go of the antenna pool without freeing it. */
 void __stdcall antennas_pool_forget();
 
-/* Creates an antenna on an object, with its nodes in the rest shape of its definition. It starts at the
-   origin of the world, and antenna_follow_marker takes it to its object. Returns NONE if either index
-   is NONE or the pool is full. */
+/* Creates an antenna in its rest shape at the world origin. Only chains with at least two segments
+   swing and follow the object's marker. Returns NONE if either index is NONE or the pool is full. */
 long __stdcall antenna_chain_create(long tag_index, long object_index);
 
 void __stdcall antenna_chain_release(long antenna_index);

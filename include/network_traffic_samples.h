@@ -46,7 +46,7 @@ struct s_network_statistics
 /* The observer keeps two windows. A loss counts in both, a late delivery only in the congestion window. */
 struct s_network_samples
 {
-	long count;  /* how many packets the window holds */
+	long count;  /* configured window length in packets, from 1 through k_network_sample_capacity */
 	long index;  /* next entry to replace */
 	struct
 	{
@@ -64,10 +64,12 @@ static inline void network_traffic_clear(s_network_traffic *traffic)
 	traffic->bytes = 0;
 }
 
-/* Reset the counters. Allow at least one millisecond per sample in interval. */
+/* Reset the counters. The caller must supply at least NUMBER_OF_STATISTICS_SAMPLES milliseconds.
+   Dividing interval by the sample count discards any fraction of a millisecond. */
 void network_statistics_initialize(s_network_statistics *statistics, long interval);
 
-/* Roll completed periods into the total. After more than 20 whole periods, keep only the current sample. */
+/* Roll completed periods into the total. After more than NUMBER_OF_STATISTICS_SAMPLES whole periods,
+   discard the completed samples but keep the current sample and the counts since reset. */
 void network_statistics_update(s_network_statistics *statistics);
 
 /* A packet that arrives on a period boundary counts toward the new period. */

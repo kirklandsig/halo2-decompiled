@@ -10,9 +10,10 @@ struct s_physics_model_owner;
 struct s_physics_body_groups;
 struct s_havok_model_body_result;
 
-/* Groups a node with linked nodes and marks them in visited_nodes. NONE selects bodies without a node.
-   The first model body supplies the motion kind unless the group is anchored. The highest level helps
-   select the layer. Returns false without filling result if the group has no shape. */
+/* Groups a node with linked nodes and marks them in the visited_nodes bit vector. NONE selects bodies
+   without a node. motion_kinds is indexed by model body. The first body sets the motion unless a
+   world link fixes the group. Writes the group's highest body level to highest_level, which helps
+   select the collision layer for crates. Returns false without filling result for an empty group. */
 bool __fastcall havok_component_build_model_body(
 	s_havok_component *component, s_physics_model_owner *owner, char const *motion_kinds, bool uses_sweep,
 	long node_index, long *highest_level, dword *visited_nodes, s_physics_body_groups *body_groups,
@@ -20,7 +21,8 @@ bool __fastcall havok_component_build_model_body(
 
 /* Creates a rotation-locked body on the living or fallen layer. Only fallen bodies have friction.
    Physics flag bit 6 forces layer 10 for both. Bit 5 clears the main body index and skips creation.
-   In modes 4 and 5 the body follows the animation point in physics_state. */
+   physics_state starts at the physics mode. In modes 4 and 5 the body follows the point at +0x10
+   and skips the sweep. Byte +0x23 selects the fallen sphere. is_crouched selects the living shape. */
 void __stdcall havok_component_add_character_body(
 	s_havok_component *component, void *character_physics, byte *physics_state, long living_layer,
 	long fallen_layer, bool is_crouched, bool is_fallen);

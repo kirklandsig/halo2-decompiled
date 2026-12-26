@@ -13,7 +13,7 @@ enum { k_havok_contact_delay_offset = 0x5c };
 struct s_havok_contact_point_plane;
 struct s_havok_contact_event_world;
 
-/* The manager reads the contact delay from the same bytes as the low half of the volume listener capacity. */
+/* On an entity, the low half of the world's volume listener capacity field holds the contact report delay. */
 typedef s_havok_event_listener_groups s_havok_contact_entity;
 
 /* On removal the manager sends the contact ID and its two stored entities. */
@@ -28,7 +28,7 @@ struct s_havok_contact_removed_payload
 
 struct s_havok_contact_entity_body;
 
-/* A processing report carries the two bodies and the collision input for that call. */
+/* A processing report carries the two bodies. The field named input points to this call's contact results. */
 struct s_havok_contact_processed_payload
 {
 	void *manager;
@@ -54,7 +54,8 @@ void __cdecl havok_world_notify_contacts_processed(s_havok_contact_event_world *
 void __cdecl havok_entity_notify_contacts_updated(s_havok_event_listener_groups *entity,
 	s_havok_contact_event_header *event);
 
-/* Return the number of processing calls to skip between reports. Zero reports every call. */
+/* Return the number of processing calls to skip between reports. Zero reports every call.
+   The default delay of -1 reads as 65535, so two default delays give one report every 65536 calls. */
 static __forceinline unsigned short havok_contact_delay(s_havok_contact_entity const *entity)
 {
 	unsigned short value;
@@ -99,16 +100,17 @@ public:
 	s_havok_contact_entity *b;
 	long remaining; /* Calls until the next processing report, starting at the shorter delay plus one. */
 
-	/* Report a copy of the point and the speed of B relative to A along its normal. Return contact ID zero. */
+	/* Report the two contact bodies and the speed of B relative to A along the normal.
+	   All listeners share one temporary copy of the point. Return contact ID zero. */
 	virtual unsigned short add(s_havok_contact_entity_body const *first, s_havok_contact_entity_body const *second,
-		void const *, s_havok_contact_point_plane const *point);
+		void const *unused_input, s_havok_contact_point_plane const *point);
 
 	/* Report removal immediately, regardless of the countdown. */
 	virtual void remove(unsigned short id);
 
 	/* When the countdown expires, report the pair and restart with the current delays. */
 	virtual void processed(s_havok_contact_entity_body const *first, s_havok_contact_entity_body const *second,
-		void const *, void const *input);
+		void const *unused_input, void const *collision_output);
 
 	/* Destroy this manager. */
 	virtual void cleanup();

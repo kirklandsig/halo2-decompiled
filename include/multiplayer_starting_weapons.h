@@ -45,9 +45,9 @@ struct s_multiplayer_globals_data
 	byte unknown70[4];
 	s_multiplayer_equipment *equipment;  /* vehicle choices for map placements */
 	byte unknown78[4];
-	s_tag_reference *paired_pickups;
+	s_tag_reference *paired_pickups;  /* the two grenade pickups share one game option */
 	byte unknown80[4];
-	s_tag_reference *individual_pickup_references;
+	s_tag_reference *individual_pickup_references;  /* camouflage at index 0, shield at index 1 */
 	byte unknown88[0x90 - 0x88];
 	long radio_sound_count;
 	s_tag_reference *radio_sounds;
@@ -69,22 +69,24 @@ struct s_multiplayer_globals_tag
 };
 CHECK_OFFSET(s_multiplayer_globals_tag, data, 0xc);
 
-/* The result is an item tag or NONE for an empty collection. The optional output model_variant receives the item's
-   model choice. The draw uses the integer part of the total weight, and an exact boundary belongs to
-   the earlier choice. */
+/* Return the chosen item's tag and optionally write its model variant. An empty collection returns NONE
+   and leaves model_variant untouched. A single item needs no draw. Otherwise the draw uses the integer
+   part of the total weight, and an exact boundary belongs to the earlier choice. */
 long __fastcall weighted_choice_random(long tag_index, long *model_variant);
 
 /* game_engine_create_map_item calls this version for vehicle collections. Its body stays identical to
    weighted_choice_random so the two share code as in the original. */
 long __fastcall weighted_vehicle_choice_random(long tag_index, long *model_variant);
 
-/* The first scenario rule for this game type replaces the unit's weapons with up to two distinct choices.
-   The variant can override either slot. A rule can remove grenades or move the first count to the second. */
+/* With no matching scenario rule, leave the weapons and grenade counts alone. The first match replaces
+   the weapons with up to two distinct choices. The variant can override either slot. The rule can clear
+   both supplied grenade counts or add the first to the second and clear the first. */
 void __stdcall unit_give_starting_weapons(long unit_index, long *first_grenades, long *second_grenades);
 
-/* Draw a vertical band in world units. NONE selects the default material.
-   Horizontal distance from the camera to the center sets the fade range, and
-   distance to each vertex controls the opacity there. */
+/* Draw a vertical band from center->z up by height in world units. The draw repeats the first vertex
+   to close the ring. A tag of NONE selects the default material. Count stage from the group's first
+   stage and pass from that stage's first pass. Horizontal distance from the camera to the center sets
+   the fade range, and distance to each vertex controls the opacity there. */
 void __fastcall hill_ring_draw(
 	long tag, long group, long stage, long pass, void *sort_record, point2f const *vertices, long count,
 	point3f const *center, real radius, real perimeter, point3f const *color, real height);

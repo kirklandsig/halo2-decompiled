@@ -101,10 +101,10 @@ void simulation_entity_delete(long identifier, long object_index)
 // On the host, marks fields of a locally owned entity for comparison with the game at the next flush.
 // Each bit in mask selects one field.
 // @retail 0xb58c0
-void simulation_entity_mark_changed(long index, dword mask)
+void simulation_entity_mark_changed(long identifier, dword mask)
 {
 	// Taking the address keeps the identifier on the stack.
-	long const *identifier_reference = &index;
+	long const *identifier_reference = &identifier;
 	c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
 	long state = world->state;
 

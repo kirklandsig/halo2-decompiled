@@ -1,4 +1,5 @@
-// Replicate weapon fire and projectile impacts in distributed games.
+/* Weapon fire can carry both a point on the object hit and a separate lock target. The host reports
+   projectile impacts on the world and on objects. */
 
 #ifndef SIMULATION_EVENT_SHOTS_H
 #define SIMULATION_EVENT_SHOTS_H
@@ -14,14 +15,14 @@ enum
 	k_impact_position_bits = 12
 };
 
-// A world impact ends after the material. An object impact adds the stop flag and hit node.
+/* A world impact ends after the material. An object impact adds the stop flag and hit node. */
 struct s_projectile_impact_payload
 {
 	long definition_index;
-	real first_scale;
+	real first_scale; /* both effect scales run from 0 to 1 */
 	real second_scale;
 	vector3f direction;
-	vector3f position;
+	vector3f position; /* world point of impact */
 	vector3f normal;
 	word material_index;
 	byte unknown32[2];
@@ -42,14 +43,18 @@ struct s_weapon_fire_event_data
 	long barrel;
 	bool has_relative_aim_point;
 	byte unknown0d;
-	short node;
-	union { point3f point; real position[3]; };
+	short node; /* on the target, only with a relative point */
+	union
+	{
+		point3f point;
+		real position[sizeof(point3f) / sizeof(real)];
+	};
 	vector3f direction;
 	s_aim_target_result relevance;
 	bool has_lock_target;
 	byte unknown39[3];
 	long target_entity_index;
-	long target_marker_index;
+	long target_marker_index; /* NONE for a lock without a marker */
 };
 CHECK_SIZE(s_weapon_fire_event_data, 0x44);
 CHECK_OFFSET(s_weapon_fire_event_data, has_relative_aim_point, 0xc);
@@ -61,11 +66,13 @@ CHECK_OFFSET(s_weapon_fire_event_data, target_marker_index, 0x40);
 
 struct s_collision_test_result;
 
-// Only a shot that attaches immediately supplies a target node and relative point.
+/* Skips barrels fired locally from the controls. A client sends only for a locally controlled shot.
+   A target other than NONE requires the impact point relative to node_index. */
 void __fastcall simulation_event_send_weapon_fire(
 	long weapon_index, long barrel_index, long target_index, long node_index, point3f const *point);
 
-// The host includes the hit node and stop flag only for objects with simulation entities.
+/* The host reports only replicated projectiles. Hits on objects without an entity use the world
+   impact format, which omits the node and stop flag. */
 void __fastcall simulation_event_send_projectile_impact(
 	long projectile_index, vector3f const *direction, s_collision_test_result const *collision, bool has_stopped,
 	real first_effect_scale, real second_effect_scale);

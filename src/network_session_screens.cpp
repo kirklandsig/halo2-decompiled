@@ -64,7 +64,6 @@
 
 #include "session_lobby_screen_forward.h"
 #include "screen_ids.h"
-#include "game_variant_settings.h"
 
 // Only the leader sees Start and Settings. They regain focus when the party is in the lobby,
 // no local player is choosing a team and the game is not starting.

@@ -1,5 +1,5 @@
-/* An actor compares a nearby object's position and motion with its own to judge distance,
-   approach and danger. A swarm can use one creature as the observer. */
+/* An actor measures distance to an object's known position and judges approach from the velocity
+   of the object's outermost parent toward the actor. A swarm can use one creature as the observer. */
 
 #ifndef PROP_TRACKING_SAMPLES_H
 #define PROP_TRACKING_SAMPLES_H
@@ -21,7 +21,7 @@ CHECK_SIZE(s_prop_motion_sample, 0x38);
 CHECK_OFFSET(s_prop_motion_sample, location.cluster_index, 0x28);
 
 /* The observer sample begins at head_position in the actor record. A swarm supplies the same
-   fields from a single creature. */
+   fields from a single creature. The observing creature uses its world position as its sight point. */
 struct s_actor_perception_origin
 {
 	point3f sight_point;
@@ -42,9 +42,9 @@ CHECK_OFFSET(s_actor_perception_origin, velocity, 0x2c);
 bool __stdcall actor_get_perception_origin(
 	long actor_index, s_actor_perception_origin *sample, point3f const *point);
 
-/* For an awake actor, updates distance, hazards and target value from the known position.
-   Force allows an observation even without detection. With null motion, a fresh observation
-   samples the object itself. */
+/* For an awake actor, updates distance and hazards, and scores the target if tracked.
+   force allows an observation without detection but cannot refresh the same observation twice
+   in a tick. With null motion, a fresh observation samples the object itself. */
 void __stdcall prop_ref_update_tracking(
 	long actor_index, long prop_ref_index, s_actor_perception_origin *context,
 	s_prop_motion_sample *motion, bool force);

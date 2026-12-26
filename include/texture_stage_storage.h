@@ -1,5 +1,6 @@
 /* The renderer keeps the current and requested textures for four stages and the current color and depth
    surfaces so it can skip redundant changes to the graphics device. */
+
 #ifndef TEXTURE_STAGE_STORAGE_H
 #define TEXTURE_STAGE_STORAGE_H
 
@@ -7,14 +8,18 @@
 #include "base_definitions.h"
 #include "xtl.h"
 
-enum { k_texture_stage_count = 4 };
+enum
+{
+	k_texture_stage_count = 4,
+	k_texture_stage_row_count = 2
+};
 
 /* textures[0] holds the textures set on the device, textures[1] those wanted for the next draw.
    texture_stages_apply (src/render_device.cpp) steps from one row to the other by address, so the two rows
    must lie side by side. render_target_bind_surfaces saves target_flag only when a surface changes. */
 struct s_texture_stage_storage
 {
-	D3DBaseTexture *textures[2][k_texture_stage_count];
+	D3DBaseTexture *textures[k_texture_stage_row_count][k_texture_stage_count];
 	byte unknown20[8];
 	byte unknown28;
 	D3DSurface *target;
@@ -22,9 +27,10 @@ struct s_texture_stage_storage
 	byte target_flag;
 };
 
-extern s_texture_stage_storage g_texture_stage_storage;
 CHECK_OFFSET(s_texture_stage_storage, unknown28, 0x28);
 CHECK_OFFSET(s_texture_stage_storage, target, 0x2c);
 CHECK_OFFSET(s_texture_stage_storage, target_flag, 0x34);
+
+extern s_texture_stage_storage g_texture_stage_storage;
 
 #endif

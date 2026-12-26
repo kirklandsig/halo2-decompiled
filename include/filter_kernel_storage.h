@@ -23,7 +23,7 @@ struct s_filter_kernel_storage
 	real scale;
 	real aspect;
 	real multiplier;
-	bool cuts_sheets_separately;
+	bool cuts_sheets_separately; /* Keeps one channel per sheet so scene depth can cut each separately. */
 };
 
 CHECK_OFFSET(s_filter_kernel_storage, render_target_index, 0x118);

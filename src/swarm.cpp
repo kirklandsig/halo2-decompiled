@@ -264,7 +264,7 @@ void swarm_storage_initialize(void)
 		k_maximum_swarm_spawn_slots * sizeof(s_swarm_spawn_slot));
 	for (long slot_index = 0; slot_index < k_maximum_swarm_spawn_slots; slot_index++)
 	{
-		g_swarm_spawn_slots[slot_index].count = 0;
+		g_swarm_spawn_slots[slot_index].event_delay_ticks = 0;
 		g_swarm_spawn_slots[slot_index].object_index = NONE;
 	}
 }
@@ -281,7 +281,7 @@ void swarm_spawn_slots_clear_object(long object_index)
 				swarm_get(g_swarm_spawn_slots[slot_index].swarm_handle)->spawn_slot_reference = false;
 			g_swarm_spawn_slots[slot_index].object_index = NONE;
 			g_swarm_spawn_slots[slot_index].swarm_handle = NONE;
-			g_swarm_spawn_slots[slot_index].count = 0;
+			g_swarm_spawn_slots[slot_index].event_delay_ticks = 0;
 		}
 	}
 }

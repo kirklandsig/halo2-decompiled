@@ -63,7 +63,8 @@ struct s_havok_tree_body_view
 	s_havok_tree_body_view const *parent;
 };
 
-/* The child inherits its parent's placement. */
+/* During a filter update the child uses the tree body's placement.
+   shape holds the address returned by the collection for this key. */
 struct s_havok_tree_child_body
 {
 	long shape;
@@ -77,7 +78,8 @@ struct s_havok_tree_filter_context;
 typedef long (__cdecl *s_havok_tree_child_factory)(s_havok_tree_type_view **other,
 	s_havok_tree_child_body const *child, s_havok_tree_filter_context const *context, long contact_manager);
 
-/* The other shape's type selects the row and the child's type selects the column. */
+/* The other shape's type selects the row and the child's type selects the column.
+   This view declares only the first row of the dispatcher's 32 by 32 factory table. */
 struct s_havok_tree_agent_dispatcher
 {
 	enum { k_shape_type_count = 32 };
@@ -92,12 +94,13 @@ struct s_havok_tree_filter_result
 	bool value;
 };
 
-/* The filter checks the child key even if its agent already exists. */
+/* The filter checks the child key even if its agent already exists.
+   When creating an entry the agent passes the child body. When updating the filter it passes the tree body. */
 struct s_havok_tree_child_filter
 {
 	virtual s_havok_tree_filter_result accept(s_havok_tree_filter_context const *context,
-		s_havok_tree_type_view **other, s_havok_tree_body_view const *parent,
-		s_havok_tree_child_collection const *shape, long key) = 0;
+		s_havok_tree_type_view **other, s_havok_tree_body_view const *body,
+		s_havok_tree_child_collection const *collection, long key) = 0;
 };
 
 /* The pair supplies the same context for filtering and agent creation. */

@@ -46,7 +46,7 @@ struct s_object_globals
 	real function_values[k_object_global_function_count];  /* scripts set each value in [0, 1] */
 	byte holds_final_pose;  /* keep the last pose of a scripted animation */
 	byte filters_sound_curves;  /* filter sound curves during scripted animation */
-	byte weapon_output_disabled;
+	byte weapon_output_disabled;  /* suppresses the weapon's shot or charge output without changing its charge */
 	byte unknown83;
 };
 CHECK_SIZE(s_object_globals, 0x84);
@@ -72,7 +72,8 @@ extern s_object_globals *g_object_globals;
 extern long *g_object_indices_by_name;
 extern s_object_base_type_definition g_object_type_base;
 
-/* Returns the object that has a scenario object name at present, or NONE. There are at most 640 names. */
+/* Returns the object currently bearing this scenario name, or NONE for an unclaimed name or an index
+   outside [0, k_scenario_object_name_count). */
 long __fastcall object_from_scenario_name(short name_index);
 
 /* Stores the network entity of an object and tells the object's type of it. */
@@ -85,8 +86,9 @@ void __fastcall objects_notify_player_removed(long player_index);
    without joining the list. Removing ignores the delay. */
 void __fastcall object_garbage_update(long object_index, bool add, long delay_ticks);
 
-/* Uses supplied colors for set bits. For other tints the position and variant select a color range,
-   with white as the fallback. Writes the clamped colors as both base and current tints. */
+/* Uses colors[i] when bit i is set. Otherwise the position and tint index select a weighted range
+   allowed by the model variant and a color within it. The fallback is white. Stores each component
+   clamped to [0, 1] in both the base and current tints. */
 void __stdcall object_choose_tint_colors(long object_index, dword color_mask, color3f const *colors);
 
 /* Returns the value of an object's named function, or 0 when the function is off. */

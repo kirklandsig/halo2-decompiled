@@ -6,7 +6,8 @@
 struct s_location_view;
 struct s_actor_object_observation;
 
-/* Follow parents to the root. Either output may be NULL. The sector is NONE if unknown.
+/* Follow parents to the root. Either output may be NULL. Write only the point in location.
+   The sector goes to sector_out and is NONE if unknown.
    For roots other than bipeds and vehicles, a missing pathfinding map leaves the point untouched. */
 void __fastcall path_find_root_ground_point(long object_index, long *sector_out, s_location_view *location);
 
@@ -21,8 +22,8 @@ bool __fastcall actor_can_update_path_location(long actor_index);
    ground under the observed vehicle or the object itself. */
 void __fastcall path_get_target_location(long object_index, s_actor_object_observation *target);
 
-/* Follow a perceived or just lost object, keeping the last good contact in midair.
-   For older observations, probe the remembered position only if no location is cached. */
+/* Follow a perceived or just-lost object. In midair keep a cached contact, but get a location
+   if none is cached. For other states, probe the remembered position only when uncached. */
 void __stdcall prop_update_path_location(long prop_ref_index);
 
 #endif

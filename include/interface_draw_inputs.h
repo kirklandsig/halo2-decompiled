@@ -1,4 +1,4 @@
-/* HUD widgets share shader inputs. Each draw supplies marker values, colors and a bitmap.
+/* HUD widgets share shader inputs. Each draw sets the marker values, colors or bitmap it needs.
    Each local player has a separate HUD opacity. */
 
 #ifndef INTERFACE_DRAW_INPUTS_H
@@ -19,7 +19,8 @@ struct s_shader_player_values
 	real icon_timer_fraction;
 	real marker_fill_fraction;
 	/* Both interface_render_textured_widget and new_hud_draw_overlay_widget select the bitmap
-	   that texture_stage_set_engine_source binds for source 16. */
+	   that texture_stage_set_engine_source binds for _engine_texture_interface_bitmap.
+	   A tag of NONE or an index outside the tag selects the default bitmap. */
 	long bitmap_tag;
 	long bitmap_index;
 	/* Widget selectors supply four numbers that the draw code copies together. */

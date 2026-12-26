@@ -5,7 +5,8 @@
 
 struct transform4x3f;
 
-/* Returns the last local user with this weapon in either slot, or NONE. Inactive slots count too. */
+/* Returns the last local user with this weapon in either slot, or NONE. Inactive slots count too.
+   Passing NONE finds the last user with an empty slot. */
 long __fastcall first_person_find_user_of_weapon(long weapon_index);
 
 /* Returns a pointer into the slot's view-relative node array. Both node lookups require a weapon

@@ -1,6 +1,5 @@
-/* The stream, the states and the callback types of the game's copy of zlib 1.1.4 inflate, which unpacks
-   compressed data. The code is in zlib_inflate_streams.cpp and zlib_inflate_loop.cpp;
-   zlib_deflate_block.cpp uses the callback types for packing. */
+/* Zlib 1.1.4 streams for packing and unpacking buffers. The inflate stream remembers where to resume
+   when the input runs out or the output fills up. */
 
 #ifndef ZLIB_INFLATE_STREAMS_H
 #define ZLIB_INFLATE_STREAMS_H
@@ -8,7 +7,7 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-// Packing and unpacking use the same stream results and finish request.
+/* Packing and unpacking share these results. */
 enum
 {
 	_zlib_ok = 0,
@@ -28,90 +27,6 @@ enum
 	k_zlib_min_window_bits = 8,
 	k_zlib_max_window_bits = 15
 };
-
-/* The memory callbacks get the stream's opaque value first, then the count and the size of the elements to
-   allocate, or the address to free. */
-typedef void *(__stdcall *block_allocate)(void *, long, long);
-typedef void (__stdcall *block_free)(void *, void *);
-
-/* Returns the checksum continued over size more bytes; a NULL buffer gives the starting value. */
-typedef dword (__stdcall *block_checksum)(dword checksum, byte const *buffer, dword size);
-
-/* The state of the block decoder of an inflate stream. The window is a buffer of window_end - window bytes
-   for the output, with a read and a write position; tables has room for 1440 entries of 8 bytes. */
-struct s_block_state
-{
-	long mode;
-	union
-	{
-		dword stored_left;
-		struct
-		{
-			dword table;
-			dword index;
-			dword *lengths;
-			dword depth;
-			void *tree;
-		} trees;
-		struct
-		{
-			void *codes;
-		} decode;
-	} sub;
-	dword last;
-	dword bit_count;
-	dword bit_buffer;
-	void *tables;
-	byte *window;
-	byte *window_end;
-	byte *read;
-	byte *write;
-	block_checksum checksum_function;
-	dword checksum;
-};
-CHECK_SIZE(s_block_state, 0x40);
-
-/* The private state of an inflate stream. raw is set for data without header and checksum; the window has
-   2^window_log bytes. */
-struct s_inflate_state
-{
-	long mode;
-	union
-	{
-		dword method; /* the first header byte */
-		struct
-		{
-			dword computed; /* from the output */
-			dword expected; /* from the input */
-		} check;
-		dword marker; /* A bad header or checksum sets 5. Bad block data or a missing dictionary sets 0. */
-	} sub;
-	long raw;
-	dword window_log;
-	s_block_state *blocks;
-};
-
-/* The stream an inflate works on. The caller fills in input, output, the callbacks and opaque; message is the
-   text of the last error, or NULL. */
-struct s_inflate_stream
-{
-	byte const *input;
-	dword input_left;
-	dword total_input;
-	byte *output;
-	dword output_size;
-	dword total_output;
-	char const *message;
-	s_inflate_state *state;
-	block_allocate allocate;
-	block_free release;
-	void *opaque;
-	long content_kind;
-	dword checksum;
-	dword reserved;
-};
-CHECK_SIZE(s_inflate_stream, 0x38);
-CHECK_SIZE(s_inflate_state, 0x18);
 
 /* Raw streams start at _inflate_block_data and skip the final checksum. In dictionary and check modes
    the suffix counts checksum bytes left to read, most significant byte first. */
@@ -133,8 +48,8 @@ enum
 	_inflate_bad
 };
 
-/* The modes of the block decoder that its reset uses. The two tree modes own sub.trees.lengths, the codes
-   mode owns sub.decode.codes; the reset returns to _block_type. */
+/* Modes used by the block decoder on reset. The two tree modes own sub.trees.lengths and the
+   codes mode owns sub.decode.codes. */
 enum
 {
 	_block_type = 0,
@@ -143,16 +58,105 @@ enum
 	_block_codes
 };
 
+/* The stream passes opaque to both memory callbacks. Size is in bytes per element. */
+typedef void *(__stdcall *block_allocate)(void *opaque, long count, long size);
+typedef void (__stdcall *block_free)(void *opaque, void *address);
+
+/* Continues the checksum over size bytes. A NULL buffer gives the starting value. */
+typedef dword (__stdcall *block_checksum)(dword checksum, byte const *buffer, dword size);
+
+/* The inflate stream keeps its block decoder and sliding output window across calls. */
+struct s_block_state
+{
+	long mode;
+	union
+	{
+		dword stored_left; /* Bytes left in an uncompressed block. */
+		struct
+		{
+			dword table;
+			dword index;
+			dword *lengths;
+			dword depth;
+			void *tree;
+		} trees;
+		struct
+		{
+			void *codes;
+		} decode;
+	} sub;
+	dword last; /* Set for the final block. */
+	dword bit_count;
+	dword bit_buffer;
+	void *tables; /* The decoder keeps this workspace across resets. */
+	byte *window;
+	byte *window_end; /* Points just past the last byte. */
+	byte *read;
+	byte *write;
+	block_checksum checksum_function; /* NULL for raw data. */
+	dword checksum;
+};
+CHECK_SIZE(s_block_state, 0x40);
+
+/* Each stream keeps the next decoding step and the checksums needed to verify the output. */
+struct s_inflate_state
+{
+	long mode;
+	union
+	{
+		dword method; /* First header byte. */
+		struct
+		{
+			dword computed; /* Computed over the output. */
+			dword expected; /* Read from the input. */
+		} check;
+		dword marker; /* A bad header or checksum sets 5. Bad block data or a missing dictionary sets 0. */
+	} sub;
+	long raw; /* Skip the header and checksum. */
+	dword window_log; /* 8 through 15 for a window of 2^window_log bytes. */
+	s_block_state *blocks;
+};
+CHECK_SIZE(s_inflate_state, 0x18);
+
+/* The caller supplies buffers and optional memory callbacks. Inflate advances both pointers
+   and counts bytes consumed and produced since the last reset. */
+struct s_inflate_stream
+{
+	byte const *input;
+	dword input_left;
+	dword total_input;
+	byte *output;
+	dword output_size; /* Bytes still available in the output buffer. */
+	dword total_output;
+	char const *message; /* Error text or NULL. */
+	s_inflate_state *state;
+	block_allocate allocate;
+	block_free release;
+	void *opaque;
+	long content_kind;
+	dword checksum; /* Output checksum, or the requested dictionary checksum. */
+	dword reserved;
+};
+CHECK_SIZE(s_inflate_stream, 0x38);
+
+/* Saves the previous checksum if requested, frees temporary code lengths or codes and empties the window. */
 void zlib_block_decoder_reset(s_block_state *blocks, s_inflate_stream *stream, dword *checksum);
+
+/* Returns _zlib_stream_end on completion, _zlib_need_dictionary for a preset dictionary or a negative
+   error. A pause after progress returns _zlib_ok unless flush is _zlib_finish, which requires the whole
+   stream to fit. A pause without progress returns _zlib_buffer_error. */
 long zlib_inflate_stream_run(s_inflate_stream *stream, long flush);
 
-// Both whole-buffer operations take the available space in destination_size.
+/* Packs source_size bytes at the requested level. On entry destination_size gives the available bytes.
+   On success it gives the packed length. Returns _zlib_ok or a negative error such as _zlib_buffer_error
+   if the result does not fit. */
 long __stdcall zlib_pack_buffer(
 	byte *destination, long *destination_size, byte const *source, long source_size,
 	long level, block_allocate allocate, block_free release, void *opaque);
 
-/* Inflates source into destination in one pass. destination_size is the room on entry and the unpacked
-   size on return; it is unchanged if inflating fails. */
+/* Unpacks source_size bytes in one pass. On success returns _zlib_ok and replaces the available byte
+   count in destination_size with the unpacked length. A dictionary request or negative error leaves
+   the count alone. _zlib_buffer_error can mean short input as well as insufficient output space. */
 long __stdcall zlib_unpack_buffer(
 	byte *destination, long *destination_size, byte const *source, long source_size,
 	block_allocate allocate, block_free release, void *opaque);

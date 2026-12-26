@@ -65,16 +65,16 @@ struct s_fog_entry
 	byte unknown40[4];
 	color3f plane_blend_color;
 	real plane_blend_amount;
-	real plane_blend_weight;
-	real plane_blend_offset;
+	real plane_blend_weight; /* Fraction of the plane color and amount supplied by this blend. */
+	real plane_blend_offset; /* Added to the plane fog's start distance after weighting. */
 	byte unknown5c[0x88 - 0x5c];
 	s_fog_sheet_settings sheets;
 	long ramp_link_count;
 	s_fog_entry_ramp_link *ramp_links;
-	real gamma_weight;  /* 0 leaves the brightness of the picture alone */
+	real gamma_weight; /* Only positive weights contribute gamma and bloom settings. */
 	real brightness_threshold;
 	real bloom_strength;
-	real gamma;
+	real gamma; /* 0 counts as 1 when blending. */
 	word flags;  /* Layers disabled in this cluster. */
 	byte unknownf2[2];
 };
@@ -89,7 +89,8 @@ CHECK_OFFSET(s_fog_entry, ramp_link_count, 0xd8);
 CHECK_OFFSET(s_fog_entry, gamma_weight, 0xe0);
 CHECK_OFFSET(s_fog_entry, flags, 0xf0);
 
-/* A plane fog of the scenario. material_type is what a point in it reports, or NONE. */
+/* A scenario plane fog. With fog collision enabled, a whole cluster of this fog counts as
+   solid if material_type is not NONE. A BSP plane has its own material. */
 struct s_planar_fog_entry
 {
 	byte unknown00[8];
@@ -116,7 +117,7 @@ struct s_plane_fog_sheets
 CHECK_SIZE(s_plane_fog_sheets, 0x34);
 
 /* A plane fog tag sets the distances to full strength along the view and below the plane.
-   The first byte also holds the draw order flags in s_fog_tag_flags. */
+   Its first bit is draws_layers_with_plane in s_fog_tag_flags. */
 struct s_plane_fog_definition
 {
 	word flags;
@@ -124,8 +125,8 @@ struct s_plane_fog_definition
 	real amount;
 	real full_distance;
 	real full_depth;
-	real fade_start_distance;  /* above the plane the other layers come back between these two */
-	real fade_end_distance;
+	real fade_start_distance; /* Only tests whether the end exceeds the start. */
+	real fade_end_distance; /* For a usable interval the other layers return from one eighth of this height. */
 	real height_offset_scale; /* Clamped to -1 through 1 at lookup. */
 	color3f color;
 	long sheets_count;

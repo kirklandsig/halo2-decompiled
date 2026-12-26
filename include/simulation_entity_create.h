@@ -1,5 +1,5 @@
-/* Creates and deletes the simulation entities that keep objects the same on all machines of a distributed
-   network game, marks their changes and sends events about them. */
+/* The host links objects to simulation entities and marks them for updates. Events use those links
+   to name the same objects on other machines. */
 
 #ifndef SIMULATION_ENTITY_CREATE_H
 #define SIMULATION_ENTITY_CREATE_H
@@ -17,30 +17,33 @@ long __fastcall simulation_entity_new(long handler_index, long object_index);
 bool __fastcall simulation_entities_new(
 	long *identifiers, long count, long const *handler_indices, long const *object_indices);
 
-/* Detaches the entity from its object. */
+/* In a distributed game, clears the object link. Queues deletion for an owned single entity or a whole
+   chain at its head. The identifier selects the slot and object_index is unused. */
 void __fastcall simulation_entity_delete(long identifier, long object_index);
 
 /* On the host, marks fields of a locally owned entity for comparison with the game at the next flush.
-   index is the entity identifier. Each bit in mask selects one field. */
-void __fastcall simulation_entity_mark_changed(long index, dword mask);
+   Only the slot bits of identifier are used. Each bit in mask selects one field. */
+void __fastcall simulation_entity_mark_changed(long identifier, dword mask);
 
 /* Marks an object and every object that it is attached to as awake, so that they are updated. Does nothing
    if the object is awake already. */
 void __fastcall object_wake_with_parents(long object_index);
 
-/* Gets the object's position in the world, through its parent's node when it is attached. */
+/* Writes the world position through the parent node for an attached object and returns result. */
 point3f *__fastcall object_get_world_position(long object_index, point3f *result);
 
-// Pass false for variant children. Their vehicles become turrets and their weapons have no entity.
+/* Returns the entity type or NONE. Variant children use is_root set to false, so vehicles become turrets
+   and weapons get no entity. Scenery needs a model with damage regions or joints. */
 long __fastcall simulation_entity_type_from_definition(long tag_index, bool is_root);
 
-/* Only the host excludes a player's machine. */
+/* Both senders take the address of up to two object indices, a payload size in bytes and a timeout in
+   milliseconds or NONE. If supplied, the first object must have an entity. Only the host excludes the
+   player's machine. NONE or an unknown machine leaves all recipients eligible. */
 void __stdcall simulation_event_send_excluding_player(
 	long player_index, long type, long count, long object_indices, long size, void const *data,
 	long timeout);
 
-/* Sends an event about up to two objects from the host to the machine of one player. object_indices points
-   to an array of object indices. If the host does not own the first entity, nothing is sent. */
+/* Only the host sends to one player. Skips the event if the watcher cannot find the machine. */
 void __stdcall simulation_event_send_to_player(
 	long player_index, long type, long count, long object_indices, long size, void const *data,
 	long timeout);

@@ -10,8 +10,9 @@
 
 enum { k_maximum_spawn_influences = 0x80 };
 
-/* A region in world units. Within its height limits the full weight applies inside the inner radius
-   and falls linearly to zero at the outer radius. */
+/* A region in world units. Within its height limits the weight depends on horizontal distance.
+   It falls linearly from full weight at the inner radius to zero at the outer radius.
+   If the inner radius is at least the outer radius, full weight applies everywhere inside the outer radius. */
 struct s_spawn_influence
 {
 	point3f point;
@@ -38,14 +39,15 @@ void __fastcall spawn_influences_initialize();
 void __fastcall spawn_influence_add_by_type(long type, point3f const *point, s_spawn_influence_list *list);
 
 /* In multiplayer, adds a random fraction of the weight in the globals tag to the local influences.
-   Only deterministic scoring advances seed. The player index is unused.
+   Deterministic scoring advances the caller's seed. Other draws advance g_random_seeds->seed.
+   The player index is unused.
    Outside multiplayer the score is zero. */
 real __fastcall spawn_point_score(
 	point3f const *point, long player_index, bool deterministic, s_spawn_influence_list *list,
 	dword *seed);
 
-/* Gathers all influences for one player who is about to spawn. The list is empty outside multiplayer
-   games. */
+/* Clears the list, then adds map zones, moving objects, players and game type influences in that order.
+   Once the list is full, later influences are dropped. Outside multiplayer the list stays empty. */
 void __fastcall spawn_influences_collect(long player_index, s_spawn_influence_list *list);
 
 /* Tests the biped tag's first pill or, if absent, its first sphere 0.0701 units above position.

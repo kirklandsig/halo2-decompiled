@@ -16,8 +16,8 @@ enum
 
 class c_particle_tag_interface;
 
-/* A walker or fallen body must be awake, unattached and without support for the airborne delay.
-   biped_mark_airborne skips the delay. */
+/* An awake, unattached walker or fallen body counts as airborne when its airborne flag is set
+   and its timer has reached k_airborne_delay_seconds. biped_mark_airborne skips the delay. */
 bool __fastcall biped_is_airborne(long object_index);
 
 /* Clamps the fraction from start to end to [0, 1]. For spans shorter than 0.0001, rising_step gives

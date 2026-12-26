@@ -25,7 +25,8 @@ struct s_havok_inverse_mass_properties
 	}
 };
 
-/* The solver supplies mean velocities for the sweep and next velocities for the end of the step.
+/* Both read_state methods read the sphere solver record through this view.
+   Multiplying linear and angular by scale gives the sweep velocities. The next pair needs no scaling.
    Linear velocities use world axes and angular velocities use body axes. */
 struct s_havok_solver_motion_result
 {
@@ -68,7 +69,11 @@ public:
 		__m128 torque;
 	};
 
+	/* Save the current velocities for interpolation and advance the pose by one step. */
 	virtual void integrate(s_havok_motion_step const *step);
+
+	/* Update velocities over *step seconds with force, gravity, torque and damping.
+	   Clear the force and any torque applied. */
 	virtual void apply_accumulated(float const *step, __m128 const *gravity);
 
 	/* Apply forces, gravity and damping before writing the solver record. Return the next free record. */
@@ -83,7 +88,8 @@ public:
 	virtual void inertia(__m128 *columns) const;
 	virtual void inertia_in_world_space(__m128 *out) const;
 
-	/* Use only the three diagonal entries. Both setters preserve inverse mass. */
+	/* Read the diagonal of three four-float rows and preserve inverse mass.
+	   set_inertia takes the reciprocals. set_inverse_inertia copies the entries directly. */
 	virtual void set_inertia(float const *rows);
 	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *matrix);
 	virtual void inverse_inertia_local(__m128 *columns) const;
@@ -95,9 +101,13 @@ public:
 	virtual void push_at(__m128 const &added_force, __m128 const &point);
 	virtual void add_force(__m128 const &added_force);
 	virtual void add_torque(__m128 const &added_torque);
+
+	/* Rewind the current sweep and replay it to fraction of the full step_length in seconds.
+	   Zero is the start and one is the end. The fraction is not clamped. */
 	virtual void interpolate(float fraction, float step_length);
 
-	/* Scale the mean velocities for this step in seconds. Return the next solver result. */
+	/* Advance by *step seconds using the scaled sweep velocities, then take the final velocities.
+	   Use the starting rotation for angular and the final rotation for next_angular. Return result + 1. */
 	s_havok_solver_motion_result const *havok_diagonal_motion_apply_solution(
 		float const *step, float scale, s_havok_solver_motion_result const *result);
 	void set_inertia_diagonal(hkRotation const &inertia_tensor);

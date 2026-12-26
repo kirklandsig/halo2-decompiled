@@ -27,7 +27,8 @@ CHECK_OFFSET(hash_node, data, 0xc);
 typedef dword (__stdcall *hash_table_hash_proc)(const void *key);
 typedef bool (__stdcall *hash_table_compare_proc)(const void *key_a, const void *key_b);
 
-/* The allocator reserves maximum_count nodes. Each bucket heads a chain of entries. */
+/* The allocator reserves maximum_count nodes. Each bucket heads a chain of entries.
+   Consecutive nodes are offsetof(hash_node, data) + data_size bytes apart. */
 struct hash_table
 {
 	char name[k_hash_table_name_length];

@@ -14,7 +14,8 @@ struct s_qos_result;
    and leave at least one after trimming. */
 long __fastcall samples_trimmed_mean(const long *samples, long count);
 
-/* Keep the observer and settings, clear the samples and return true. Online logon enables estimation. */
+/* Keep the observer and settings, clear the in-memory samples and return true. The first calculation
+   reloads saved samples from preferences. Online logon enables estimation. */
 bool __fastcall bandwidth_estimate_initialize(
 	s_network_observer *observer, s_estimate_configuration *configuration);
 
@@ -26,8 +27,9 @@ void __stdcall bandwidth_estimate_add_probe_result(const s_qos_result *result);
 void __fastcall bandwidth_estimate_update(void);
 
 /* Start with the lower of the average peak upload rate and the average smoothed rate less a reserve.
-   Probes can supply a missing estimate or raise it in steps. The rate sets the player limit. Without
-   an estimate, allow a full session. */
+   Probes can supply a missing estimate or raise it in steps. Without an estimate, including when
+   estimation is disabled, allow a full session. Each calculation also resets the observer's bandwidth
+   counters and updates its voice limits. */
 void __fastcall bandwidth_estimate_recalculate(void);
 
 #endif

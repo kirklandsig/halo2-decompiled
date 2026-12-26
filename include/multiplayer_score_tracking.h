@@ -12,12 +12,14 @@ struct s_statborg_columns;
 /* AI and damage calculations use the selected difficulty during a campaign and Normal elsewhere. */
 real __fastcall game_get_campaign_modifier(short row);
 
-/* Friendly teams in the campaign use their alternate row at the selected difficulty. Without an alternate
-   they use the original row at Normal difficulty. */
+/* For a campaign team that is not an enemy of the player, rows 0 through 3 use rows 4 through 7
+   at the selected difficulty. Rows 4 through 34 use the original row at Normal difficulty.
+   Enemy teams use the campaign modifier. Outside the campaign all teams use Normal. */
 real __fastcall game_get_allegiance_modifier(short row, short team);
 
-/* The statistic stays between -30000 and 30000. A counter of NONE skips the game results. Team variants
-   can apply the same change to the player's team. */
+/* Add delta as a signed short and limit the statistic to -30000 through 30000. A counter of NONE
+   skips the game results. With by_team set in a team variant, also add delta to the player's team
+   if the player has one. */
 void __fastcall game_engine_add_player_statistic(
 	long player_index, long counter, s_statborg *statistics, long column, long delta, bool by_team);
 
@@ -39,8 +41,9 @@ void __fastcall game_engine_swap_player_statistics(long first_slot, s_statborg_c
    round's scores stay in the table. */
 void __fastcall game_engine_accumulate_round_scores(s_statborg_columns *table);
 
-/* Bits 0 through 15 select players and bits 16 through 23 select teams. On return the mask identifies only
-   the rows that changed in the packet. */
+/* mask_address points to a dword. Bits 0 through 15 select players and bits 16 through 23 select teams.
+   Compare the first nine columns of each selected row with the previous contents of packet_data.
+   Update the packet and leave only the changed rows in the mask. */
 void __stdcall game_engine_build_statistics_update(void *statistics_state, long mask_address, void *packet_data);
 
 /* Apply the selected rows and return true. When a local player's betrayal or betrayal assist count rises,

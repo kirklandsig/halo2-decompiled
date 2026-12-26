@@ -1,4 +1,4 @@
-/* The shared Havok agent for pairs of shapes that do not collide. It reports no hits or contacts. */
+/* Shape pairs rejected by the collision filter share this Havok agent. It reports no hits or contacts. */
 
 #ifndef EMPTY_PAIR_AGENT_H
 #define EMPTY_PAIR_AGENT_H

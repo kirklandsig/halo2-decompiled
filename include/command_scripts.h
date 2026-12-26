@@ -19,14 +19,14 @@ enum
 	_script_order_move_to = 1,                 /* primary_argument gives the pass-through speed, zero to stop */
 	_script_order_move_to_and_pass = 2,        /* pass the destination toward second_reference */
 	_script_order_move_to_and_face = 3,        /* face second_reference on arrival */
-	_script_order_move_by_heading = 4,         /* distance first, heading in degrees second, facing axis in selector */
+	_script_order_move_by_heading = 4,         /* distance, then heading in degrees, selector gives facing */
 	_script_order_throw_grenade = 5,           /* throw at point reference */
 	_script_order_enter_vehicle = 6,           /* enter vehicle reference */
 	_script_order_jump_by_angle = 7,           /* angle in degrees, then speed */
 	_script_order_jump_by_velocity = 8,        /* forward speed, then upward speed */
 	_script_order_play_recording = 9,          /* look up the recording by reference */
 	_script_order_play_animation = 10,         /* selector chooses an impulse animation */
-	_script_order_wait_for_dialogue = 11,      /* the update checks dialogue priority, but this order fails to start */
+	_script_order_wait_for_dialogue = 11,      /* fails to start despite the dialogue priority test on update */
 	_script_order_wait_for_condition = 12,     /* selector chooses an alertness test or a signal */
 	_script_order_kill = 13,                   /* selector controls whether the kill is silent */
 	_script_order_run_behavior = 14,           /* selector names the behavior */
@@ -199,8 +199,9 @@ inline s_command_script *command_script_get(long cs_index)
 /* Allocate room for 40 command scripts and 10 joint scripts. */
 void __fastcall command_script_pools_initialize(void);
 
-/* The three queue operations return a command script index or NONE on allocation failure.
-   Passing NONE for thread_index starts a new thread. */
+/* The three queue operations return a command script index or NONE if the script pool is full.
+   Passing NONE for thread_index requests a new thread. If it cannot start, the script is still
+   queued with thread_index set to NONE. */
 
 /* Replaces the actor's queue by a new script. If one of the actor's own scripts asks for it, the old ones
    are only marked, and command_script_update_queue removes them. */
@@ -218,12 +219,15 @@ long __fastcall command_script_enqueue(long actor_index, short script_index, lon
 bool __fastcall joint_command_script_start(
 	short scene_index, short script_index, long *actor_indices, short count);
 
-/* Transfers the thread and joint role to another actor and ends the old order.
+/* Transfers the thread to another actor and gives the old script the order to end.
+   For a joint script, updates the participant list and copies the follower flag, but leaves
+   the new script's joint_index at NONE.
    Returns false for an unknown transfer mode or if the new script cannot be allocated. */
 bool __fastcall command_script_transfer(long cs_index, short mode, long actor_index, long new_actor_index);
 
 /* Lets another participant run the shared thread. If its script is gone, the joint script ends and the
-   result is false. A participant_index that is too high changes nothing. */
+   result is false. participant_index must be nonnegative. An index at or above the participant
+   count changes nothing and returns true. */
 bool __fastcall joint_command_script_set_leader(short participant_index, long joint_index);
 
 /* Removes every command script queued for the actor. */

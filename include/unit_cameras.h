@@ -9,22 +9,25 @@ union point3f;
 union vector3f;
 struct s_observer_command;
 
+/* Multiplier applied after zoom and before the field of view is clamped. */
+extern real g_camera_first_person_fov_scale;
+
+/* Return eye position and aim direction. A vehicle seat can supply a camera marker for both. */
 void __fastcall camera_get_first_person_view(long unit_index, point3f *position, vector3f *forward);
 
 /* Uses the unit's aim for the first person command unless a seat marker overrides it. */
 void __fastcall camera_build_unit_view_command(long object_index, s_observer_command *command);
 
-/* The local player index at the start of input selects the view angles. */
+/* Use the local player in s_camera_update_input to turn the view. Store the new field of view
+   in radians at previous_fov and start a transition if it changed. The limits are 1 and 110 degrees. */
 void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_observer_command *command);
 
-/* Gets the following view of a unit: the point of its camera track that goes with its pitch, turned with
-   it and added to its eye, and the direction it aims in. Bit 17 of the unit's state flags picks the
-   alternate track. */
+/* Pitch selects a point on the camera track. Rotate it with the unit and add it to the eye position.
+   The view follows the unit's aim. _unit_alternate_camera_bit selects the alternate track. */
 void __fastcall camera_get_follow_view(long unit_index, point3f *position, vector3f *forward);
 
-/* Pitch selects a track point whose distance and scaled offset place the following camera. */
+/* Update s_camera_follow_mode_state from s_camera_update_input. Blend the target, offset and
+   orientation separately as the camera follows the unit. */
 void __stdcall camera_follow_update(void *state, void *input, s_observer_command *output);
-
-extern real g_camera_first_person_fov_scale;
 
 #endif

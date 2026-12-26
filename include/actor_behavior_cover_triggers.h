@@ -15,7 +15,7 @@ struct s_character_cover_thresholds
 	byte unknown00[0xc]; /* Includes the minimum and maximum seconds in cover at 4 and 8. */
 	real health_limit; /* Both body and shield vitality must be at or below their limits. */
 	real shield_limit;
-	real cooldown_time; /* Seconds between successful pressure checks. */
+	real cooldown_time; /* Seconds to wait after a successful pressure check or the end of taking cover. */
 	byte exit_shield_threshold_bytes[sizeof(real)]; /* Shield needed to leave when the timer expires. */
 	real minimum_pressure;
 	real upper_pressure_limit;
@@ -24,7 +24,7 @@ struct s_character_cover_thresholds
 	real proximity_distance;
 	real minimum_visible_distance; /* A visible target any closer rules out the pressure trigger. */
 	real melee_range;
-	real unreachable_pressure_limit;
+	real unreachable_pressure_limit; /* Minimum pressure for taking cover from an unreachable target. */
 	real enemy_strength_advantage; /* A nonpositive value disables the outmatched trigger. */
 };
 
@@ -46,8 +46,9 @@ extern s_slot_handler_0 g_actor_behavior_cover_passenger;
 extern s_slot_handler_0 g_actor_behavior_cover_rear;
 extern s_slot_handler_1 g_actor_behavior_cover_group;
 
-/* Returns the cover or peek countdown, zero when ready to regroup, or k_cover_no_timer without an initialized
-   timer in the cover group. */
+/* Returns zero when ready to regroup, otherwise the stored cover or peek ticks, or k_cover_no_timer if
+   the group or an initialized timer is missing. The count can go negative. Indefinite cover has no
+   separate return value. */
 short __fastcall actor_cover_get_remaining_ticks(long actor_index);
 
 /* Returns zero priority for behaviors that need a separate trigger to start. */

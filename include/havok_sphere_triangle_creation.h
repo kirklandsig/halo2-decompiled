@@ -13,7 +13,8 @@ struct s_havok_sphere_triangle_test_body;
 struct s_havok_sphere_triangle_test_input;
 struct s_havok_sphere_triangle_test_contact;
 
-/* Both factories use only the triangle and contact owner. The new agent starts without contacts. */
+/* Both factories use only the triangle and contact owner. The triangle must have nonzero area.
+   The new agent starts without a contact. */
 c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(
 	s_havok_transform_agent_side const *sphere_body, s_havok_sphere_query_triangle const **triangle_body,
 	s_havok_transform_factory_table **dispatcher, long contact_owner);
@@ -21,9 +22,10 @@ c_havok_triangle_sphere_agent *__cdecl havok_triangle_sphere_agent_create(
 	s_havok_sphere_query_triangle const **triangle_body, c_havok_transform_type_view **sphere_body,
 	s_havok_transform_factory_table **dispatcher, long contact_owner);
 
-/* Use the cached projection terms. Return 0 without writing contact if the gap reaches or exceeds
-   tolerance, 1 for a face projection or 2 for an edge or corner. The world point on the rounded triangle
-   holds the signed gap in w. At zero face distance the corner order determines the normal. */
+/* Use the terms computed from the triangle's local corners in the same order. Return 0 without writing
+   contact if the gap reaches or exceeds tolerance. Return 1 for a face projection, allowing a margin
+   of 0.001 on each barycentric weight, or 2 for an edge or corner. The world point on the rounded
+   triangle holds the signed gap in w. At zero face distance the corner order determines the normal. */
 int __cdecl havok_sphere_triangle_get_contact(
 	s_havok_sphere_triangle_test_body const *sphere_body, s_havok_sphere_triangle_test_body const *triangle_body,
 	s_havok_sphere_triangle_test_input const *input, float const *terms,

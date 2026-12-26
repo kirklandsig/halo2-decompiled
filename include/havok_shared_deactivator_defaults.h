@@ -1,4 +1,4 @@
-/* Building the empty settings of the deactivator that never lets a body sleep. */
+/* Construct the shared deactivator's empty description in the caller's storage without writing any fields. */
 
 #ifndef HAVOK_SHARED_DEACTIVATOR_DEFAULTS_H
 #define HAVOK_SHARED_DEACTIVATOR_DEFAULTS_H

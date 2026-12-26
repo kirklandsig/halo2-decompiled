@@ -21,7 +21,8 @@ enum e_bitmap_type
 	_bitmap_type_cube_map = 2,
 };
 
-/* Pixel formats used by bitmap_decode_pixel. The gaps are unused. */
+/* bitmap_read_pixel decodes the DXT formats by block and passes the others to bitmap_decode_pixel.
+   The gaps have zero bits per pixel in the format table. */
 enum e_bitmap_format
 {
 	_bitmap_format_alpha_8 = 0,
@@ -31,7 +32,7 @@ enum e_bitmap_format
 	_bitmap_format_red_5_green_6_blue_5 = 6,
 	_bitmap_format_alpha_1_color_5 = 8,
 	_bitmap_format_alpha_4_color_4 = 9,
-	_bitmap_format_color_8 = 10,  /* 32 bits, without a use for the alpha */
+	_bitmap_format_color_8 = 10,  /* bitmap_decode_pixel returns all 32 bits unchanged */
 	_bitmap_format_alpha_8_color_8 = 11,
 	/* compressed in blocks of 4 by 4 pixels (s3tc.h) */
 	_bitmap_format_dxt1 = 14,
@@ -92,8 +93,8 @@ struct s_bitmap_element
 	long level_sizes[k_bitmap_level_count]; /* Bytes per load. */
 	long level_addresses[k_bitmap_level_count + 1]; /* The last slot has no corresponding load. */
 	D3DResource *resource; /* Full-size texture. */
-	void *base_address; /* Pixel data, null until allocated or loaded. */
-	real minimum_scale; /* At this bias or above, prefer the shared texture if available. */
+	void *base_address; /* Full-size pixels. The cache sets this before the read finishes. */
+	real minimum_scale; /* Fetch prefers shared pixels at this input bias or above, before bias adjustments. */
 
 	/* The cache builds the shared texture header over the format and dimensions in the tag. */
 	long hardware_common;
@@ -144,13 +145,14 @@ struct s_bitmap_sprite
 	short bitmap_index; /* NONE makes the sequence lookup fall back to the frame number. */
 	byte unknown02[6];
 	box2f bounds;
-	point2f pivot;  /* The point placed at the drawing position. */
+	point2f pivot;  /* Offset from the frame's low corner in fractions of the whole bitmap's width and height. */
 };
 CHECK_SIZE(s_bitmap_sprite, 0x20);
 CHECK_OFFSET(s_bitmap_sprite, bitmap_index, 0x0);
 CHECK_OFFSET(s_bitmap_sprite, bounds, 0x8);
 
-/* A positive bitmap_count selects a run starting at first_bitmap. Otherwise the lookup uses sprites. */
+/* A run of whole images starts at first_bitmap. The tag lookup prefers a run when bitmap_count is
+   positive. HUD widgets check for sprites first. */
 struct s_bitmap_sequence
 {
 	byte unknown00[0x20];

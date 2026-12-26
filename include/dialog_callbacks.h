@@ -1,5 +1,6 @@
 /* Dialog choices can leave a game, sign players out, reopen sign-in or launch the dashboard.
-   These callbacks ignore the controller index. Those that return close the dialog. */
+   The choice callbacks ignore the controller index and return true to close the dialog.
+   Launching the dashboard never returns. */
 
 #ifndef DIALOG_CALLBACKS_H
 #define DIALOG_CALLBACKS_H
@@ -23,7 +24,7 @@ bool __stdcall dialog_callback_return_to_main_menu(long controller);
 /* Yield, then sign out through the window manager and request the main menu. */
 bool __stdcall dialog_callback_leave_sessions(long controller);
 
-/* Sign out through the window manager without yielding first. */
+/* Leave the party and match, end online logon and request the main menu without yielding first. */
 void dialog_callback_leave_sessions_to_main_menu();
 
 /* Sign out every player slot and request the main menu. */

@@ -1,5 +1,5 @@
 /* The network simulation registers one definition for each set of multiplayer rules below.
-   All modes share the score and statistics definition. */
+   Assault uses the Capture the Flag definition. All modes share the score and statistics definition. */
 
 #ifndef GAME_ENGINE_ENTITY_DEFINITIONS_H
 #define GAME_ENGINE_ENTITY_DEFINITIONS_H

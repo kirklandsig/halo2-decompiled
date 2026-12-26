@@ -34,12 +34,13 @@ void __fastcall main_map_release_memory_stage(bool unload);
    and the map heap. */
 void __fastcall main_map_unload_caches(void);
 
-/* Maps that use the same stage share the subsystem allocations. A change of stage releases the old heap
-   between the cleanup and startup callbacks. */
+/* Menus, multiplayer, distributed campaigns and null options use the shared stage. Other campaigns select
+   a stage by online sign-in and cooperative play. A change of stage releases the old heap between the
+   cleanup and startup callbacks. */
 void __fastcall game_memory_switch_stage(s_game_options const *options);
 
-/* The menu map starts with one local player. If the map is already running, the window manager opens the
-   requested screen immediately. */
+/* reason is an e_menu_open_reason. Requests the menu map with one local player. If the menu map is already
+   running, the window manager opens the requested screen immediately. */
 void __stdcall main_menu_request(long reason);
 
 /* Copies the options for the main loop. Null requests an unload. An active game or match keeps its session for

@@ -1,5 +1,6 @@
-/* A particle can start an effect, a material response or a sound at birth, on impact or at death.
-   The strength rises from zero at 0.5 world units per second to full at 1.5. */
+/* Particles can start effects or sounds on impact or at death, and material responses on impact.
+   Neither particle tag supplies a birth effect. The strength rises from zero at 0.5 world units
+   per second to full at 1.5. On impact the speed is taken after the bounce. */
 
 #ifndef PARTICLE_EFFECTS_H
 #define PARTICLE_EFFECTS_H
@@ -14,7 +15,7 @@ struct s_particle_datum;
 struct s_particle_impact
 {
 	point3f position;
-	vector3f direction;  /* of travel, unit length */
+	vector3f direction;  /* unit direction of travel before the bounce */
 	vector3f normal;  /* of the surface, or up */
 	short material_index;  /* of the surface, or NONE */
 };
@@ -28,16 +29,16 @@ void __fastcall particle_play_sound(s_particle_datum const *particle, volatile l
 void __fastcall particle_spawn_effect(
 	s_particle_datum const *particle, s_particle_impact const *impact, long tag_index);
 
-/* Play the material response in tag_index at the hit. The particle tag at definition_index
-   selects the material variant. No response plays without an impact. */
+/* Play the material response in tag_index at the hit. The tag at particle_tag_index selects
+   the variant. Speed scales only the sounds. No response plays without an impact. */
 void __fastcall particle_play_material_effects(
-	s_particle_datum const *particle, s_particle_impact const *impact, long definition_index,
+	s_particle_datum const *particle, s_particle_impact const *impact, long particle_tag_index,
 	long tag_index);
 
-/* Dispatch the event tag by group. Only material responses need the particle's definition_index.
+/* Dispatch the event tag by group. Only material responses need particle_tag_index.
    Unknown groups and a tag_index of NONE do nothing. */
 void __fastcall particle_trigger_effect(
-	s_particle_datum const *particle, long definition_index, dword group, long tag_index,
+	s_particle_datum const *particle, long particle_tag_index, dword group, long tag_index,
 	s_particle_impact const *impact);
 
 #endif

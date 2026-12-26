@@ -61,10 +61,10 @@ enum e_object_type_flags
 /* A zero filter makes object_iterator_new visit every type. */
 enum { k_object_iterator_all_types = 0 };
 
-/* Interaction excludes garbage, projectiles, light fixtures and creatures. */
+/* Interaction excludes garbage, projectiles, sound scenery and creatures. */
 #define k_object_interaction_mask 0xffffebcf
 
-/* Round cleanup skips scenery, devices and sound scenery. */
+/* Partial round cleanup skips scenery, devices and sound scenery. */
 #define k_object_round_cleanup_mask 0xfffff83f
 #define k_object_all_bits_mask 0xffffffff
 

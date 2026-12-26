@@ -5,9 +5,10 @@
 
 union vector3f;
 
-/* Uses the offset to the next waypoint to choose facing, walking axis and throttle. Updates turning when
-   deciding whether to turn in place and reached when checking arrival. Climbs test the surface instead of
-   horizontal distance. */
+/* path_offset points from the actor to the waypoint. Writes the facing, walking axis (0 forward,
+   1 backward, 2 right, 3 left) and throttle (positive i forward, positive j left).
+   Writes turning only when deciding whether to turn in place. Pass the actor's has_reached_waypoint
+   as reached because the walking test reads it back. Vertical steps can leave it unchanged. */
 void __stdcall actor_update_biped_movement(
 	long actor_index, vector3f const *path_offset, vector3f *facing_out, short *axis_out, vector3f *movement_out,
 	bool *turning, bool *reached);

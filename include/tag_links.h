@@ -1,5 +1,4 @@
-/* The two ways in which the data of a tag points elsewhere: a reference to another tag, and a block of
-   elements. Each takes 8 bytes in a map. */
+/* A map tag can refer to another tag or contain a variable number of elements. Both links take eight bytes. */
 
 #ifndef TAG_LINKS_H
 #define TAG_LINKS_H
@@ -7,15 +6,14 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* A reference to another tag: its group and its index. */
+/* A reference identifies a tag by group code and datum index. */
 struct s_tag_reference
 {
-	dword group_tag;
-	long tag_index;
+	dword group_tag; // Four-character code from e_tag_code.
+	long tag_index; // NONE for an empty reference.
 };
 
-/* A block: the number of its elements and, in a loaded map, the address of the first. What the elements
-   are is told where the block is declared. */
+/* In a loaded map the block points to its first element. The enclosing tag determines the element type. */
 struct s_tag_array
 {
 	long count;

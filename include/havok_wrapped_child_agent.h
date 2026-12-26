@@ -5,7 +5,8 @@
 
 struct s_havok_collision_dispatcher;
 
-/* The dispatcher accepts the wrapper (type 0x14) on either side. A type of -1 matches any shape. */
+/* Register the wrapper (type 0x14) on either side. The wildcard -1 covers types 1 through 31.
+   The convex and sphere welders later replace these handlers for their own pairs. */
 void __cdecl havok_wrapped_child_agent_register(s_havok_collision_dispatcher *table);
 
 #endif

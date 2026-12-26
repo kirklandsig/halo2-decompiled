@@ -38,7 +38,8 @@ void __stdcall online_result_upload_memory_initialize(long stage);
 /* If a buffer exists, closes the connection and forgets the buffer and pending data. */
 void __fastcall online_result_upload_memory_dispose(void);
 
-/* Reads the total and received byte counts for a completed memory download. Marks the task failed
+/* Requires a completed memory download whose task is still open. Reads its total and received byte
+   counts. Marks the task failed
    if the counts are unavailable. Always returns zero. */
 long __fastcall online_storage_get_download_sizes(long task_index, dword *total_size, dword *received_size);
 
@@ -67,10 +68,12 @@ long __fastcall online_storage_upload_from_memory(
 	long owner_kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer,
 	dword size_in_bytes, long *task_out);
 
-/* Queues the packed game results for upload if possible and ignores a failed start. */
+/* Packs the multiplayer results starting at g_game_results.valid and tries to queue them for upload.
+   Ignores a failed start. */
 void __stdcall online_result_upload_game_results(byte *results);
 
-/* Returns true after compressing the data and queuing it with a two-minute deadline. Returns false
+/* Accepts packed campaign or multiplayer results. Compresses size_in_bytes into the upload buffer
+   and copies the content type. Returns true once queued with a two-minute deadline. Returns false
    without a buffer, during another upload, while blocked or if compression fails. */
 bool __stdcall online_result_upload_start(s_packed_clc const *data, long size_in_bytes, char const *content_type);
 

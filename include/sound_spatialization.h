@@ -1,3 +1,6 @@
+/* The local player's own sounds can play without a world position. Other sounds can be heard
+   if any active camera is within range. */
+
 #ifndef SOUND_SPATIALIZATION_H
 #define SOUND_SPATIALIZATION_H
 
@@ -5,10 +8,13 @@
 
 union point3f;
 
+/* In first-person or follow view, change world sound to nonspatial for the local unit or an object
+   attached above or below it. Write the first matching player or NONE if local_player_index is supplied. */
 void __fastcall sound_adjust_local_player_spatialization(
 	long object_index, char *spatialization, long *local_player_index);
 
-/* Bit 2 on the sound tag preserves the requested spatial mode and leaves local_player_index untouched. */
+/* Return the adjusted mode unless the sound definition keeps its position. In that case return
+   the requested mode and leave local_player_index untouched. */
 char __fastcall sound_get_object_spatialization_mode(
 	long tag_index, char spatialization, long object_index, long *local_player_index);
 

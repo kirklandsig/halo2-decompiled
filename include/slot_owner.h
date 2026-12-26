@@ -1,11 +1,18 @@
-/* The behavior side of an actor (an element of g_actors, 0x888 bytes): the behaviors that it runs, its
-   invitations to joint behaviors, the behaviors requested for it and the state of its movement.
-   s_actor_view (slot_handler.h) shows the same actor with more of its fields. */
+/* Each actor keeps a stack of running behaviors, requests to run others and invitations to join
+   another actor. This view of g_actors also shows the movement state a behavior can reset. */
 
 #ifndef SLOT_OWNER_H
 #define SLOT_OWNER_H
 
 #include "base_definitions.h"
+
+enum
+{
+	k_slot_local_bytes = 0x34,
+	k_slot_stack_depth = 4,
+	k_slot_invitation_count = 4,
+	k_slot_request_count = 3
+};
 
 /* Each slot holds one behavior. State 0 means running and 1 means stopped. For a group, child_index
    is the position of the selected child in its list, or NONE. The time field records the game tick
@@ -17,7 +24,7 @@ struct s_slot
 	short child_index;
 	byte unknown6[2];
 	long time;
-	byte local_variables[0x34];
+	byte local_variables[k_slot_local_bytes];
 };
 
 /* A behavior requested for the actor (actor_behavior_queue_request). For remaining_ticks it is offered as an
@@ -25,35 +32,36 @@ struct s_slot
    for some values relative to the child of type reference_behavior_type. */
 struct s_slot_entry
 {
-	short type;
+	short type; /* NONE for an empty request */
 	short insertion_mode;
 	short group_type;
 	short reference_behavior_type;
 	short remaining_ticks;
-	short priority;
+	short priority; /* A higher priority request can replace this one. */
 };
 
-/* The participant_index selects the invited actor in the joint (ai_joint_behaviors.cpp). */
+/* The actor keeps this until it accepts, declines or loses its place in the joint. */
 struct s_joint_invitation
 {
-	short type;
-	short participant_index;
+	short type; /* behavior type, or NONE for an empty invitation */
+	short participant_index; /* index in joint_state::participants */
 	long joint_index;
-	long expiration_time;
+	long expiration_time; /* first game tick on which the invitation no longer counts */
 };
 
+/* The behavior stack and movement fields of one s_actor_view. Groups precede their selected children. */
 struct s_slot_owner_entry
 {
 	byte unknown0[0x7c];
 	long clump_index;
-	byte unknown80[4];
+	byte next_actor_index_bytes[4];
 	short readiness_mode;
 	byte unknown86[0xa];
-	s_slot slots[4];
-	short current;
+	s_slot slots[k_slot_stack_depth];
+	short current; /* index of the deepest behavior on the stack, or NONE */
 	byte unknown192[2];
-	s_joint_invitation joint_invitations[4];
-	s_slot_entry entries[3];
+	s_joint_invitation joint_invitations[k_slot_invitation_count];
+	s_slot_entry entries[k_slot_request_count];
 	byte unknown1e8[0x4ac - 0x1e8];
 	short goal_type;
 	byte unknown4ae[0x56];
@@ -63,7 +71,7 @@ struct s_slot_owner_entry
 	byte unknown50a[2];
 	byte has_valid_path;
 	byte unknown50d[0x9f];
-	long blocking_object_index;
+	long blocking_object_index; /* NONE when the route is clear */
 	short obstacle_action;
 	byte unknown5b2[2];
 	short path_exclusion_mask;

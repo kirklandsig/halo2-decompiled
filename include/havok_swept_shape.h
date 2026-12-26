@@ -84,7 +84,7 @@ class c_havok_sweep_hit_collector
 public:
 	virtual void add(s_havok_sweep_ray_body const *body, s_havok_swept_ray_hit const *hit) {}
 
-	long early_out_fraction; // Initial upper bound on the hit fraction, stored as float bits.
+	long early_out_fraction; // Initial hit fraction passed to the child, stored as float bits.
 };
 
 /* The collector passes the start of its hit record to the ray test. */
@@ -152,7 +152,8 @@ public:
 	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return k_havok_swept_shape_kind; }
 
-	/* Extends the child bounds by one step of linear motion if the owner belongs to a world. */
+	/* If the owner belongs to a world, extends the child bounds by one step of linear motion
+	   regardless of the contact speed threshold. Otherwise returns the child bounds unchanged. */
 	virtual void get_bounds(void *transform, float tolerance, s_havok_swept_bounds *out);
 
 	/* Projects the support point onto a unit direction and adds the child radius. */
@@ -200,11 +201,14 @@ public:
 	/* Moves the support vertex only if the offset extends its reach along direction. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 
-	/* Adds the offset to all count vertices and preserves their IDs in the fourth component. */
+	/* The child interprets vertex_indices as vertex IDs, such as box corner tags or capsule byte offsets.
+	   Adds the offset to all count vertices and preserves their IDs in the fourth component. */
 	virtual void gather_vertices(__m128 const *vertex_indices, int count, __m128 *out) const;
 
 	/* Returns the first child vertex without the offset. */
 	virtual void get_first_vertex(__m128 *out) const;
+
+	/* A vertex limit of -1 lets the convex search add vertices without checking this shape's count. */
 	virtual long slot_15() const { return -1; }
 
 	/* Forwards the ray to the child with the parent key, placement and collector. */
@@ -213,7 +217,8 @@ public:
 	/* Contact queries set this offset in the child's local frame. */
 	__m128 sweep_offset;
 
-	/* The pair agent compares squared speed against the full threshold before applying velocity. */
+	/* The pair agent sweeps only when the root body's squared speed exceeds this value.
+	   It also suppresses the sweep for a rider whose current or former platform is still in the carrier list. */
 	float speed_threshold_squared;
 	float speed_threshold; // World units per second.
 	float speed_reduction; // World units per second.

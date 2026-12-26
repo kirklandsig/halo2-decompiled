@@ -7,7 +7,8 @@
 #include "base_definitions.h"
 
 /* render_world_view resets this s_shader_input_context and installs effect_beam_on_shader_input.
-   Each beam draw then supplies its queue index. */
+   Each beam draw puts its queue index in entry. The callback supplies the effect event's progress
+   as the beam's system age and returns zero for other shader inputs. */
 struct s_function_context_storage
 {
 	long entry;

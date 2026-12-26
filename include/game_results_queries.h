@@ -42,7 +42,7 @@ enum e_game_statistic
 /* The medals of a match. The report has texts for the first 24, but nothing gives 10 and 23. */
 enum e_game_medal
 {
-	/* two to seven kills in quick succession */
+	/* Two or more kills, each within four seconds of the previous one. Seven or more earn the last medal. */
 	_medal_chain_2 = 0,
 	_medal_chain_3,
 	_medal_chain_4,
@@ -51,7 +51,7 @@ enum e_game_medal
 	_medal_chain_7,
 
 	/* the way of a kill */
-	_medal_damage_pair,                    /* one of two types of damage */
+	_medal_damage_pair,                    /* sniper kill, damage reporting code 0xd or 0xe */
 	_medal_collision,
 	_medal_melee,
 	_medal_stealth,
@@ -80,7 +80,9 @@ enum e_game_medal
 	k_last_kill_streak_medal = _medal_streak_25
 };
 
-/* The three counts return NONE until the results are valid and final. The caller supplies valid indices. */
+/* The three counts return NONE until the results are valid and final. They do not check indices.
+   Use e_game_category_statistic and a damage category from 0 through 44. The damage code conversion
+   produces categories 0 through 40. Medal indices run from 0 through k_game_medal_count - 1. */
 long __fastcall game_results_get_player_category_statistic(long player, long statistic, long category);
 long __fastcall game_results_get_player_medal_count(long player, long medal);
 
@@ -103,11 +105,12 @@ long __fastcall game_results_get_team_score(long team);
    any of the 16 slots, although game_results_get_team_standing accepts only teams 0 through 7. */
 long __fastcall game_results_get_player_standing(long player);
 
-/* Reads teams 0 through 7. Zero can mean first place or an unavailable standing. */
+/* Reads teams 0 through 7. Returns 0 before final results or for an invalid or inactive team.
+   An active team's stored standing can be NONE until ranked. First place is 0. */
 long __fastcall game_results_get_team_standing(long team);
 
-/* Returns a wide name and a pointer to the identity in the final results. Missing players yield
-   an empty string for the name and null for the identifier. */
+/* The name points to wide characters and the identifier to an s_id_triplet in the final results.
+   Until results are valid and final, or for a missing player, these return an empty string and null. */
 void *__fastcall game_results_get_player_name(long player);
 void *__fastcall game_results_get_player_identifier(long player);
 

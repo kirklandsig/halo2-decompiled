@@ -8,7 +8,7 @@
 #include "havok_growable_array.h"
 #include "havok_sized_reference.h"
 
-/* The list stores a shape pointer and its optional filter at each child index. */
+/* Each list entry holds a shape pointer and its collision filter key. A missing filter gives key zero. */
 struct s_havok_list_child_entry
 {
 	long shape;
@@ -145,13 +145,15 @@ struct c_havok_shape_list_stop_collector;
 struct s_havok_shape_list_other_shape;
 struct s_havok_shape_list_query_input;
 
-/* The list agent owns a slot per child. Its base methods take the list first, even where the types are reversed. */
+/* The list agent owns a slot per child. In the base methods description is the list body and other is
+   its partner. The virtual signatures also serve the derived agent, which receives the list second. */
 class c_havok_shape_list_agent : public c_havok_collection_agent_base
 {
 public:
 	s_havok_list_child_agents children;
 
-	/* Test children in order until the collector asks to stop. */
+	/* Test children in order and check the collector's stop flag after each child.
+	   The list-second agent forwards pairs without copying back the caller's stop flag. */
 	virtual void get_penetrations(void const *description, s_havok_shape_list_side const *other,
 		void const *input, void *collector);
 
@@ -173,7 +175,8 @@ public:
 	/* The base agent writes false. The list-second agent writes true. */
 	virtual void is_swapped(bool *result);
 
-	/* Create newly accepted agents, refresh continuing ones and replace rejected ones with the empty agent. */
+	/* Create agents for newly accepted children and refresh continuing agents in place.
+	   Release newly rejected agents and put the shared empty agent in their slots. */
 	virtual void update_filter(s_havok_shape_list_other_shape **description, s_havok_shape_list_side const *other,
 		s_havok_shape_list_query_input const *context);
 
@@ -204,6 +207,8 @@ public:
 	/* Reverse only the normals appended by this call. */
 	void havok_shape_list_agent_collect_contacts_swapped(long other_body,
 		s_havok_shape_list_side const *description, long input, s_havok_shape_list_contact_array **hits);
+
+	/* Put the list first before checking its children against the other body. */
 	void havok_shape_list_agent_update_filter_swapped(s_havok_shape_list_other_shape **other,
 		s_havok_shape_list_side const *description, s_havok_shape_list_query_input const *context);
 };

@@ -1,5 +1,5 @@
-/* Joints and contacts write rows for the physics solver. Each operation tells the solver which
-   bodies and rows to use and where to leave the results. */
+/* Joints and contacts write rows for the physics solver. A joint header identifies the two bodies,
+   the first row and the space for the results. Contact modifiers can also schedule callbacks. */
 
 #ifndef HAVOK_CONSTRAINT_BUILDERS_H
 #define HAVOK_CONSTRAINT_BUILDERS_H
@@ -47,7 +47,7 @@ struct c_transformed_point
 	void transform(void const *matrix, __m128 const *point);
 };
 
-/* Stores the product of the two rotations, left times right. */
+/* Stores the product of the two rotations, left times right. The destination must be separate from left. */
 struct s_havok_rotation_matrix
 {
 	hkRotation columns;
@@ -69,16 +69,17 @@ struct s_havok_constraint_body_view
 void __cdecl havok_solver_begin_joint(s_havok_joint_solver_pair const *input,
 	s_havok_joint_operation_cursors *output, long results, long result_stride);
 
-/* Writes factor times the fourth lane of value into the linear row index rows back from the cursor. */
-void __cdecl havok_solver_set_spring_error(float factor, __m128 const *value,
-	s_havok_joint_operation_cursors const *output, long index);
+/* Replaces a linear row's correction with the spring's rest length minus its measured length,
+   multiplied by the solver's error scale. rows_back is 1 for the last row written. */
+void __cdecl havok_solver_set_spring_error(float length_error, __m128 const *solver_input,
+	s_havok_joint_operation_cursors const *output, long rows_back);
 
 /* Starts an operation for both bodies with no result destination. */
 void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair const *pair,
 	s_havok_contact_operation_cursors *output);
 
-/* Reserves bytes after the callback header and returns the space for the caller to fill. input is unused. */
-void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, long bytes,
+/* Reserves payload_bytes after the eight-byte callback header and returns their address. input is unused. */
+void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, long payload_bytes,
 	void const *input, s_havok_contact_operation_cursors *output);
 
 static __forceinline c_query_transform const *havok_constraint_get_body_transform(void const *body)

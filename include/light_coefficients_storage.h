@@ -1,5 +1,5 @@
 /* Animated lighting uses the same spherical harmonic coefficients throughout the structure.
-   When samples are available, light_samples_update copies one or blends two adjacent samples.
+   With a positive sample cycle length, light_samples_update copies one sample or blends two adjacent samples.
    The channels follow the sample layout so light_samples_evaluate_at_point can copy them out. */
 
 #ifndef LIGHT_COEFFICIENTS_STORAGE_H

@@ -21,7 +21,7 @@ public:
 class c_havok_debug_writer;
 class c_havok_stream_writer;
 
-/* Returns a service block using the size stored in the object if construction fails. */
+/* If construction fails, frees the service block using the size stored in the object. */
 void __cdecl havok_service_free(void *object);
 
 /* The file factory installed at physics startup also supplies the two debug outputs. */
@@ -33,7 +33,7 @@ public:
 	virtual c_havok_debug_writer *open(long stream_id);
 	/* Opens a binary file and adds a buffer only if the reader lacks marks. Check status after opening. */
 	virtual c_sized_reference_base *open_reader(char const *name);
-	/* Returns a buffered writer that holds the file open. */
+	/* Returns a buffered writer even if opening the binary file failed. Check its status before writing. */
 	virtual c_havok_stream_writer *open_writer(char const *name);
 };
 

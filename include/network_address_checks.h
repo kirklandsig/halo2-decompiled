@@ -47,8 +47,8 @@ struct s_network_address_and_port
 	short address_length;  /* bytes of address only, 4 for IPv4 or 16 for IPv6 */
 };
 
-/* Write a nonzero IPv4 address in network byte order. The conversion succeeds only if its first octet
-   is zero. A different first octet still leaves the converted address in the output. */
+/* Return false without writing for a null address, a zero address or a length other than k_ipv4_address_length.
+   Otherwise write the IPv4 address in network byte order and return true only if its first octet is zero. */
 bool transport_address_to_secure_xnet_ip(s_network_address_and_port const *address, dword *ipv4_address);
 
 /* Require a nonzero address byte. Only this test accepts a length of NONE as IPv4. */

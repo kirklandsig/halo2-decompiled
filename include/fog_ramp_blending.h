@@ -7,9 +7,10 @@
 
 struct s_fog_entry;
 
-/* Returns the number of copies written and sets ramped_entry_index on clusters with active ramps.
-   Each ramp takes a fraction of the remaining base fog. Ramp values weight the linked fogs.
-   Assumes at most two links per entry and room in output for every active cluster. */
+/* Writes one copy per cluster with a positive ramp total and returns the number written.
+   Sets ramped_entry_index only on those clusters. Each ramp takes a fraction of the remaining
+   base fog. Ramp values weight the linked fogs. Flags, sheet tag and gamma settings stay unchanged.
+   Assumes at most two links per entry and room in output for every copy. */
 long __fastcall fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fog_entry *output);
 
 #endif

@@ -10,6 +10,8 @@
 
 struct s_bitstream;
 struct s_player_appearance;
+
+/* Both queries below take the session's s_network_session_membership block, starting at its version. */
 struct s_message_identities;
 struct s_member_quality_collection;
 
@@ -41,7 +43,7 @@ struct s_matchmaking_ratings
 	long total_counts[MAXIMUM_PLAYERS_PER_SESSION];
 	long averages[MAXIMUM_PLAYERS_PER_SESSION];
 	s_message_identity group_identities[MAXIMUM_PLAYERS_PER_SESSION];  /* shared clan IDs */
-	long imbalance;
+	long imbalance;  /* player count of the largest team minus that of the smallest, or zero without teams */
 	dword add_mask;    /* bit zero admits a party of one */
 	dword group_mask;  /* sizes that can join as a whole team, also starting at one */
 };
@@ -62,12 +64,13 @@ struct s_session_description_payload
 	byte session_id[sizeof(XNKID)];
 	byte session_key[sizeof(XNKEY)];
 	byte host_address[sizeof(XNADDR)];
-	long host_downstream_bandwidth;  /* both rates in bits per second */
+	/* The address above belongs to the current host. Both rates are for the best host candidate, in bits per second. */
+	long host_downstream_bandwidth;
 	long host_upstream_bandwidth;
 	long public_player_count;
 	long private_player_count;
 	long open_public_slot_count;
-	long available_slot_count;
+	long available_slot_count;  /* the host puts the same number here as in open_public_slot_count */
 	union
 	{
 		dword party_size_mask;
@@ -83,8 +86,8 @@ struct s_session_description_payload
 	long average_level;
 	long maximum_level;
 	long minimum_level;
-	long adjusted_minimum_level;
-	long group_count;
+	long adjusted_minimum_level;  /* minimum raised if necessary to match the maximum level */
+	long group_count;  /* number of clan IDs that follow, zero outside clan matches */
 	dword identities[MAXIMUM_PLAYERS_PER_SESSION][sizeof(s_message_identity) / sizeof(dword)];  /* clan IDs */
 };
 CHECK_SIZE(s_session_description_payload, 0x14c);

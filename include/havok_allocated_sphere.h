@@ -11,8 +11,8 @@
 /* The sphere reports one vertex with a stride of 16 bytes. */
 struct s_havok_sphere_vertex_layout
 {
-	long kind;
-	bool flag;
+	long kind;  /* Vertex count, one for a sphere. */
+	bool flag;  /* Always true for a sphere. */
 	long stride;  /* Bytes per vertex. */
 
 	s_havok_sphere_vertex_layout(long kind_, long stride_, bool flag_)
@@ -49,7 +49,8 @@ public:
 		}
 	}
 
-	/* Returns the full length even if truncated, or zero without a name. Pass null to set_name to remove it. */
+	/* Returns the full length. A name of size bytes or more leaves no terminator.
+	   An unnamed sphere returns zero and leaves the buffer untouched. Pass null to set_name to remove a name. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size)
 	{
 		return part()->c_part_registry::copy_name(buffer, size);
@@ -71,7 +72,8 @@ public:
 	/* The origin projects to zero in every direction, so reach is the radius. */
 	virtual float reach(__m128 const *direction) const { return part()->c_radius_part::reach(direction); }
 
-	/* Writes entry fraction and outward normal. Tangencies, starts inside and the far endpoint miss. */
+	/* Returns true for entry fractions in [0, 1) and writes the fraction and outward normal in local space.
+	   Tangencies and starts inside miss. A miss leaves hit untouched. */
 	virtual s_havok_sphere_cast_answer cast_ray(
 		s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
 	{

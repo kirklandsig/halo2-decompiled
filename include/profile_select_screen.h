@@ -21,7 +21,7 @@ class c_profile_selection_list_base : public c_list_widget_with_items
 {
 public:
 	c_profile_selection_list_base(word user_flags);
-	/* Rebuilds the list and selects the last profile used by this controller. */
+	/* Rebuilds the list and calls profile_list_focus_preferred for this controller. */
 	virtual void initialize();
 	/* Drops the pending deletion when the list closes. */
 	virtual void dispose();
@@ -41,7 +41,9 @@ public:
 	virtual void refresh_cached_records();
 	/* Returns an empty string for an uncached file. Otherwise append_gamertag adds the gamertag if present. */
 	virtual word const *profile_list_get_display_name(long file_index, bool append_gamertag);
-	/* Returns true if the keyboard opened with an available name. */
+	/* Opens the keyboard with the first free name and returns true, or shows a storage error
+	   and returns false. In the sign-in list, a new profile signs in if nobody is signed in yet.
+	   Otherwise it opens for editing. */
 	bool profile_list_prompt_new_name(long controller);
 	/* Creates, edits or signs in with the selected profile. Offers to delete an unreadable file. */
 	void profile_list_on_selection(s_controller_reference **controller, long *item);
@@ -116,7 +118,8 @@ public:
 	/* Restores screen focus, then selects the preferred profile if present. */
 	virtual void restore_focus(s_screen_focus *focus);
 	virtual screen_load_proc get_load_proc();
-	/* Returns the focused profile or the last copy kept by the screen. */
+	/* Returns the focused profile's cache entry and saves a copy. Without a cached profile in
+	   focus, returns the saved copy, initially all zeros. */
 	s_profile_list_cached_entry *profile_select_get_current_entry();
 	/* Keeps the previous answer while no row has focus. */
 	bool profile_select_is_new_entry();
@@ -138,7 +141,8 @@ public:
 	virtual screen_load_proc get_load_proc();
 
 	c_profile_mode_list menu;
-	/* When set, choosing a profile also signs it in online. */
+	/* When set, choosing a saved profile tries automatic sign-in or opens the account picker.
+	   If the network is down, the screen closes without signing in. */
 	bool sign_in_online;
 };
 
@@ -147,7 +151,8 @@ public:
    leave. */
 void __fastcall profile_list_rebuild(void *profile_list);
 
-/* Focuses the profile that this controller used last, if the list has it. */
+/* Looks up the controller's remembered profile name on the hard disk and among built-in profiles,
+   skipping memory units. Focuses the first matching file if its index is in the list. */
 void __fastcall profile_list_focus_preferred(c_profile_selection_list_base *profile_list);
 
 #endif

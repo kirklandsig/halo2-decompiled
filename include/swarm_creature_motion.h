@@ -1,5 +1,4 @@
-/* The movement of the creatures of a swarm: leaps, the orders of command scripts, alignment with the
-   ground and wandering. */
+/* How swarm creatures follow scripts, wander, turn and leap, and how their leader samples their movement. */
 
 #ifndef SWARM_CREATURE_MOTION_H
 #define SWARM_CREATURE_MOTION_H
@@ -10,25 +9,28 @@ union point3f;
 union vector3f;
 struct s_swarm_creature_motion;
 
-/* Finds the velocity for a leap to the target. */
+/* Solves a ballistic leap in world units per second. If the required minimum speed is positive and below
+   maximum_speed, a failed shot gets one retry at that minimum plus 0.01, possibly above maximum_speed.
+   Returns false without writing launch_velocity if neither shot works. */
 bool __fastcall swarm_creature_solve_launch_velocity(
 	long object_index, point3f const *target_position, real speed, real maximum_speed,
 	vector3f *launch_velocity);
 
-/* Follow a running script's direction or destination. Clear movement if neither supplies a direction. */
+/* Returns true with full forward input for a running script's direction or a destination at nonzero distance.
+   Otherwise clears movement_input, leaves forward alone and returns false. */
 bool __fastcall swarm_creature_get_script_movement(
 	long object_index, vector3f *forward, vector3f *movement_input);
 
-/* Makes the forward and up vectors of a creature fit together. On the ground, up is the normal of the
-   ground and forward is turned into its plane; if that fails, both come from the object. Otherwise up
-   follows from forward. */
+/* Projects a grounded walker's facing onto the ground plane and uses its normal as up. Falls back to
+   the object's axes if that fails. Other creatures derive up from their facing. */
 void __fastcall swarm_creature_align_facing(long object_index, s_swarm_creature_motion *creature);
 
-/* Adds wandering, a horizontal direction that keeps changing, to the movement of a creature. */
+/* Turns gathering creatures toward the wander direction and adds it to other creatures' throttle.
+   Clamps each input to [-1, 1]. Requires swarm control and character swarm settings. */
 void __fastcall swarm_creature_apply_wander(long actor_index, long object_index);
 
-/* Recounts the creatures of a swarm and averages their positions. Then clears what the swarm's actor
-   caches about its place and motion and samples it anew from the first creature. */
+/* With a leader, recounts the creatures, averages their positions (origin when empty) and refreshes
+   the leader's motion from the first creature. */
 void __fastcall swarm_refresh_actor_motion(long swarm_handle);
 
 #endif

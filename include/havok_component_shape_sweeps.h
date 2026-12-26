@@ -8,9 +8,10 @@
 struct s_havok_sweep_body_view;
 struct s_havok_sweep_builder;
 
-/* Returns body unchanged if sweeps are off or the body is fixed or keyframed. Otherwise replaces
-   its shape and marks the component as swept. The speed threshold covers half the upper width
-   times width_fraction plus the contact margin in one tick. Returns the same body. */
+/* Returns the same body. Does nothing if sweeps are off or motion is fixed or keyframed.
+   Otherwise builds a swept shape and marks the component as swept. Bounding volumes keep their
+   original shape. The speed threshold in world units per second is
+   (maximum_width * width_fraction * 0.5 + contact margin) * ticks per second. */
 s_havok_sweep_body_view *__fastcall havok_component_enable_body_sweep(
 	s_havok_sweep_body_view *body, s_havok_sweep_builder *component, real width_fraction);
 

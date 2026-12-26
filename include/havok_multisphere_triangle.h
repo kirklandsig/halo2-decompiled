@@ -24,7 +24,7 @@ class c_havok_multisphere_triangle_agent : public c_shape_pair_queries
 public:
 	float terms[k_havok_triangle_term_count]; /* Computed once from the local corners. */
 
-	/* The first sphere uses slot sphere_count - 1. An unused slot holds 0xffff. */
+	/* Sphere i uses slot sphere_count - 1 - i. An unused slot holds k_havok_contact_id_none. */
 	unsigned short indices[k_havok_multisphere_capacity];
 
 	__forceinline c_havok_multisphere_triangle_agent(s_havok_multisphere_triangle_corners const **triangle,
@@ -42,7 +42,7 @@ public:
 	virtual void get_penetrations(void const *multisphere_body, void const *triangle_body, void const *input,
 		void *collector);
 
-	/* Report a point on the rounded triangle for each gap below tolerance. */
+	/* Report a world point on the rounded triangle for each gap below tolerance. Its w holds the signed gap. */
 	virtual void get_closest_points(void const *multisphere_body, void const *triangle_body, void const *input,
 		void *collector);
 
@@ -89,9 +89,11 @@ public:
 	{
 	}
 
-	/* Restore triangle-first order and move closest points to the sphere surface. */
+	/* Report the pair once on the first overlap, with the triangle first. */
 	virtual void get_penetrations(void const *triangle_body, void const *multisphere_body, void const *input,
 		void *collector);
+
+	/* Move each closest point to the sphere surface and reverse its normal. */
 	virtual void get_closest_points(void const *triangle_body, void const *multisphere_body, void const *input,
 		void *collector);
 

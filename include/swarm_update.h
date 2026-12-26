@@ -1,5 +1,4 @@
-/* The update that an actor makes of its swarm, and what happens when a creature takes over the body that
-   it rides. */
+/* The swarm steers its creatures each tick. A creature riding a dead biped can bring it back to life. */
 
 #ifndef SWARM_UPDATE_H
 #define SWARM_UPDATE_H
@@ -8,7 +7,8 @@
    creatures, add wander, then apply the resulting orientations. */
 void __stdcall swarm_update(long actor_index);
 
-/* Revives the dead biped (type 0) the creature rides and tries to give it an actor in the same squad. */
+/* Only acts on a creature riding a dead biped. The new actor can join the leader's squad and clump
+   and learn its target. The swarm loses the creature even if actor creation fails. */
 void __stdcall swarm_creature_convert_parent_unit(long object_index);
 
 #endif

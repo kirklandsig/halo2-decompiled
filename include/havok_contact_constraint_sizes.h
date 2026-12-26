@@ -40,7 +40,9 @@ struct s_havok_contact_constraint_prefix;
 struct s_havok_constraint_owner
 {
 	virtual void slot0(void *) = 0;
-	virtual void slot1(void *) = 0;
+	/* Removes the constraint from the island. The add and remove calls below only adjust solver totals. */
+	virtual void slot1(void *constraint) = 0;
+
 	virtual void add(s_havok_contact_constraint_prefix *constraint,
 		const s_havok_constraint_info *sizes) = 0;
 	virtual void remove(s_havok_contact_constraint_prefix *constraint,
@@ -58,12 +60,12 @@ struct s_havok_solver_contact_point
 struct s_havok_contact_property
 {
 	float impulse;
-	float bias;
+	float bias; // Initial bounce distance in world units over one solver substep
 	float friction;
 	float restitution;
 	float unknown_10;
 	float distance; // Starts at separation plus bias. The solver clamps the adjusted distance to at most zero.
-	unsigned short flags; // One pairs this row with the preceding row
+	unsigned short flags; // A nonzero value pairs this row with the preceding row
 	unsigned short unknown_1a;
 };
 
@@ -117,7 +119,8 @@ struct s_havok_contact_constraint_prefix
 	/* Frees the ID and shifts later properties down. Geometry waits for the next refresh. */
 	void remove(unsigned short id);
 
-	/* Appends a point and its properties, writes both addresses and returns the ID. */
+	/* Returns a new ID and both addresses. The caller fills in the geometry and material.
+	   Impulse and bias start at zero. */
 	long add(s_havok_solver_contact_point **point, s_havok_contact_property **property);
 };
 

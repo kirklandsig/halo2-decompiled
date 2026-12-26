@@ -92,7 +92,7 @@ struct s_havok_sweep_sort_entry
 	unsigned short value;
 };
 
-/* Finds the first key at least as large as the target. The last sentinel stops the scan. */
+/* Finds the first key at least as large as the target. The final scan can pass end and reach the sentinel. */
 class c_havok_sweep_endpoint_search
 {
 public:
@@ -216,10 +216,12 @@ public:
 	/* Report lost overlaps before the last box fills the gap. */
 	virtual void havok_sweep_remove_box(long *owner, s_havok_sweep_pair_array *pairs);
 
-	/* Report lost overlaps and update the owners of boxes moved during compaction. */
+	/* Remove at least one box. Report lost overlaps, clear the removed owners' indices and update
+	   the indices of boxes moved during compaction. */
 	virtual void remove_boxes(s_havok_sweep_owner_array const *owners, s_havok_sweep_pair_array *pairs);
 
-	/* Move count boxes and append the pairs that begin and end to separate lists. */
+	/* Move count boxes in the supplied order. Append new overlaps to added and lost overlaps to removed.
+	   A pair can appear in both lists as the boxes move. */
 	virtual void havok_sweep_move_boxes(
 		long *const *owners, s_havok_sweep_bounds const *bounds, long count, s_havok_sweep_pair_array *added,
 		s_havok_sweep_pair_array *removed);
@@ -236,7 +238,8 @@ public:
 	/* Append matching owner pairs with a null first owner for the query box. */
 	virtual void havok_sweep_query_bounds(s_havok_sweep_bounds const *bounds, s_havok_sweep_pair_array *pairs);
 
-	/* Return the rounded shift in world units. Each clamped endpoint can add its owner to clamped. */
+	/* Write the rounded shift in world units to applied before clamping individual endpoints.
+	   Each clamp appends an owner to clamped, possibly the same owner again or a tagged grid offset. */
 	virtual void shift_endpoints(__m128 const *offset, __m128 *applied, s_havok_clamped_owner_array *clamped);
 
 	/* Shift endpoints in the opposite direction and return the actual change of origin in applied. */
@@ -249,7 +252,8 @@ public:
 	/* Maximum bytes for the three endpoint lists, including their headers and sentinels. */
 	virtual long entry_total() const;
 
-	/* Build sorted endpoint lists for casts through matching boxes, omitting grid cells. */
+	/* Build sorted endpoint lists for casts through matching boxes, omitting grid cells.
+	   The caller supplies one block for the headers and endpoints. entry_total() gives its maximum size. */
 	virtual void havok_sweep_collect_endpoints(
 		s_havok_sweep_bounds const *bounds, s_havok_overlap_endpoints *lists);
 

@@ -1,5 +1,5 @@
-/* The font cache keeps a ring of characters and their pixels in one bitmap. Adding a character
-   evicts the oldest entries until both its slot and its rectangle are free. */
+/* The font cache keeps a ring of characters and their pixels in one bitmap. It evicts the oldest
+   entries to make room. Returning to the top of the bitmap clears all remaining entries. */
 
 #ifndef GLYPHS_STORAGE_H
 #define GLYPHS_STORAGE_H
@@ -30,7 +30,7 @@ union s_font_render_cursor
 
 /* Cached entries run from oldest up to but excluding cursor.fields.next. One slot stays free so
    equal indices mean the ring is empty. The cursor's x and the row's y give the next position in
-   the 256 by 256 bitmap. line_height includes one pixel of spacing below the tallest character. */
+   the bitmap. Both coordinates start at 1. line_height includes one pixel below the tallest character. */
 struct s_glyphs_storage
 {
 	byte active;

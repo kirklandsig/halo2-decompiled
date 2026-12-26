@@ -21,7 +21,7 @@ struct s_havok_sphere_query_triangle
 class c_havok_sphere_triangle_agent : public c_single_contact_pair
 {
 public:
-	unsigned short id; /* The contact owner returns 0xffff if it refuses the contact. */
+	unsigned short id; /* k_havok_contact_id_none until the owner accepts a contact or after a miss. */
 	float terms[k_havok_triangle_term_count]; /* Computed once from the local corners. */
 
 	__forceinline c_havok_sphere_triangle_agent(s_havok_sphere_query_triangle const **triangle,
@@ -55,9 +55,11 @@ public:
 	{
 	}
 
-	/* Restore triangle-first order and move closest points to the sphere surface. */
+	/* Report overlapping pairs in triangle-first order. */
 	virtual void get_penetrations(void const *triangle_body, void const *sphere_body, void const *input,
 		void *collector);
+
+	/* Move the point to the sphere surface and reverse the normal to face the triangle. */
 	virtual void get_closest_points(void const *triangle_body, void const *sphere_body, void const *input,
 		void *collector);
 

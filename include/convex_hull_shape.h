@@ -79,15 +79,23 @@ struct c_shape_array_members : c_model_shape
 	/* Tests entry up to the incoming hit fraction. A ray starting strictly inside misses. A hit writes
 	   the entry plane normal, fraction and key NONE. */
 	virtual c_havok_hull_ray_result cast_ray(s_havok_hull_ray const *ray, s_havok_hull_ray_hit *hit) const;
+
+	/* Casts the ray up to the collector's current fraction. On a hit, reports the body's
+	   shape key and rotates the normal into world space. */
 	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body,
 		c_havok_ray_hit_collector *collector) const;
+
 	/* Reports the actual point count and the byte stride of unpacked vectors. */
 	virtual s_havok_hull_vertex_layout get_descriptor() const;
 	/* Unpacks point_count vertices with radius in the fourth lane and returns out. */
 	virtual __m128 *get_vertices(__m128 *out) const;
-	/* Writes the farthest vertex along direction. Both support and gather encode its index in lane four. */
+
+	/* Writes the farthest vertex along direction. Its index can name a padding copy of the last
+	   vertex. Both get_support and gather put the index in the low bits of lane four. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
+	/* Reads count vertices in the requested order. Each index counts vertices from zero. */
 	virtual void gather(unsigned short const *indices, int count, __m128 *out) const;
+	/* Writes vertex zero with a zero fourth component. */
 	virtual void get_first_vertex(s_havok_first_shape_vertex *out) const;
 	/* The convex search treats -1 as no fixed vertex limit. */
 	virtual long vertex_count() const { return -1; }

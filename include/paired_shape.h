@@ -1,4 +1,5 @@
-/* A paired shape takes its bounds from one shape and sends ray queries to the other. */
+/* The first shape supplies the bounds. Havok tests it for overlap before processing contacts
+   with the second shape. Ray queries go straight to the second shape. */
 
 #ifndef PAIRED_SHAPE_H
 #define PAIRED_SHAPE_H
@@ -26,6 +27,7 @@ struct c_pair_shape : c_shape_query_base
 		c_havok_pair_ray_target *target;
 	};
 
+	/* Restore a shape in tag storage without overwriting its two child pointers. */
 	c_pair_shape() : c_shape_query_base(tag_storage()) {}
 	c_pair_shape(c_havok_reference_counted *bounds_shape, c_havok_reference_counted *ray_shape)
 		: c_shape_query_base(tag_storage()), first(bounds_shape), second(ray_shape) {}

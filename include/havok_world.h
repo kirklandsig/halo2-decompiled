@@ -180,13 +180,17 @@ public:
 	/* After pending merges and removals, post-collision listeners receive the world and step timing. */
 	s_havok_pointers post_collision_listeners;
 
-	/* Each pass reports individual active islands to its own listeners. */
+	/* Each pass reports the island and step timing to its own listeners. Integration also reports
+	   an island that went to sleep instead of moving. */
 	s_havok_pointers post_integration_island_listeners;
 	s_havok_pointers post_collision_island_listeners;
 
 	/* Contact listeners receive point creation, removal and processing events. */
 	s_havok_pointers contact_listeners;
+
+	/* Optional listener address. Called after the regular post-simulation list has been compacted. */
 	long final_post_simulation_listener;
+
 	union
 	{
 		c_havok_world_broadphase *broadphase;
@@ -249,11 +253,13 @@ public:
 	__m128 broadphase_minimum;
 	__m128 broadphase_maximum;
 
-	/* The subdivision count is stored as float bits. Zero selects a single cell along X. */
+	/* The sweep rounds the requested X subdivision count down to a power of two. Zero selects one cell. */
 	long sweep_division_count;
+
+	/* Initial buffer capacity in pairs for insertion, removal and overlap queries. */
 	long pair_capacity;
 
-	/* Half the pair capacity at creation. */
+	/* Bounds updates use separate added and removed buffers, each initially half that capacity. */
 	long update_pair_capacity;
 	bool uses_separate_islands;
 	bool allows_island_deactivation;
@@ -263,13 +269,19 @@ public:
 	char uses_threshold_listener;
 	bool is_listener_registered;
 	char unknown241[3];
+
+	/* Initial signed separation threshold for the contact time search, in world units.
+	   Negative values allow penetration. */
 	float penetration_limit;
 
 	/* Penetration limit multiplied by the step ratio in the world settings. */
 	float penetration_increment;
 
-	/* Minimum search step time, stored as the bits of a float. */
+	/* The contact time search stops halving its interval when the step reaches this fraction
+	   of the full simulation step. Stored as the bits of a float. */
 	long minimum_time_fraction;
+
+	/* This filter selects pairs for a contact time search. The collision filter decides which pairs collide. */
 	union
 	{
 		c_havok_immovable_body_filter *pair_filter;

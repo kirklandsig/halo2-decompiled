@@ -11,7 +11,8 @@
 
 struct s_sound_system_clock_view;
 
-/* sound_listeners_update stores one listener per local slot. Leaf and cluster are NONE for an empty slot. */
+/* sound_listeners_update stores one listener per local slot. In a following view a vehicle seat can move
+   the listener toward the rider's head. An empty slot gets NONE for leaf and cluster but keeps its active flag. */
 struct s_local_camera
 {
 	long leaf_index;
@@ -23,7 +24,7 @@ struct s_local_camera
 		transform4x3f matrix;
 		struct
 		{
-			real velocity_scale;
+			real velocity_scale;  /* Scale of the listener's world transform, set to 1 by sound_listeners_update. */
 			vector3f forward;
 			vector3f left;
 			vector3f up;
@@ -50,7 +51,8 @@ struct s_local_cameras
 
 extern s_sound_system_clock_view *g_sound_system_globals;
 
-/* The caller supplies a local player slot. Inactive slots have cameras too. */
+/* Returns the camera for a local slot from 0 to k_sound_listener_count - 1, even if inactive.
+   The slot is unchecked. NONE is not a valid argument. */
 static inline s_local_camera *local_camera_get(long local_player_index)
 {
 	return &((s_local_cameras *)g_sound_system_globals)->cameras[local_player_index];

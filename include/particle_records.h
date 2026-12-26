@@ -20,11 +20,11 @@ enum
 	_particle_at_rest_bit = 3,
 	_particle_collision_countdown_bit = 13,  /* the first of three */
 
-	k_particle_dead_flag = 1,  /* the next update removes it */
-	k_particle_touches_surface_flag = 2,  /* Impact effect started. Cleared on a miss. */
+	k_particle_dead_flag = 1,  /* removed in the next removal pass, which precedes collision tests */
+	k_particle_touches_surface_flag = 2,  /* Suppress repeated impact effects until a miss. */
 	k_particle_created_flag = 4,  /* set at birth and not read */
 	k_particle_at_rest_flag = 1 << _particle_at_rest_bit,  /* and no longer moves */
-	k_particle_on_floor_flag = 0x10,  /* Nearly level surface. Stop once slow. */
+	k_particle_on_floor_flag = 0x10,  /* Normal's z exceeds 0.8. Stop at 0.25 world units per second or less. */
 	k_particle_flags_mask = 0x1fff,
 	k_particle_collision_countdown_mask = 0xe000,
 
@@ -74,7 +74,7 @@ struct s_particle_datum
 		};
 	};
 	long next_index;  /* next in the emitter's list, or NONE */
-	real normalized_age;  /* 0 at birth, 1 at the end of its life */
+	real normalized_age;  /* Fraction of a lifetime elapsed. Above 1 the particle dies or starts over. */
 	real inverse_lifetime;  /* per second */
 	real system_age_at_birth; /* Normalized age of the system when it emitted this particle. */
 	union
@@ -108,7 +108,8 @@ struct s_particle_input_cache;
 struct s_particle_system_datum;
 struct transform4x3f;
 
-/* An emitter and the list of its particles. For a first person model its place is relative to the camera. */
+/* An emitter and the list of its particles. On a first person model its transform stays relative
+   to the camera only if the particles move with the emitter. */
 struct s_particle_emitter_datum
 {
 	short salt;
@@ -121,7 +122,8 @@ struct s_particle_emitter_datum
 	point3f previous_position;  /* at the update before */
 
 	/* Move with source_transform when supplied and emit for time_step seconds. Carry fractions
-	   into the next update. An emitter set to wait until empty accrues nothing while occupied. */
+	   into the next update. An emitter set to wait until empty accrues nothing while occupied.
+	   Each attempt spends one particle even if the effect is hidden or the pool is full. */
 	void particle_emitter_update_emission(real time_step, s_particle_system_datum *particle_system,
 		s_particle_emitter_definition *definition, s_particle_input_cache *inputs,
 		transform4x3f const *source_transform, dword color);

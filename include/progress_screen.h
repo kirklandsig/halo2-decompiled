@@ -29,12 +29,12 @@ public:
 	void configure(long string_handle, progress_screen_poll poll, progress_screen_cleanup cleanup, void *context);
 
 	void *context;
-	real fraction;  /* A negative value hides the progress bar. */
+	real fraction;  /* 0 is empty, 1 or more is full. A negative value hides the bar. */
 	bool finished;
 	progress_screen_poll poll;
 	progress_screen_cleanup cleanup;
-	long string_handle;
-	long description;  /* Screen string ID from the last poll. */
+	long string_handle;  /* The caller's title. configure stores it, but update_tree never displays it. */
+	long description;  /* Screen string ID, initially zero. A poll may leave the previous value in place. */
 };
 CHECK_SIZE(c_progress_screen, 0x62c);
 

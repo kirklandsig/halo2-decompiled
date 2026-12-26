@@ -12,7 +12,7 @@ enum { k_main_campaign_id = 1 };
 /* Index in g_window_manager.music_and_content_status for a content search or map package failure. */
 enum { k_content_failed_status = 4 };
 
-/* One scenario in the campaign path table. Both IDs are needed to select it. */
+/* One scenario in the campaign path table. A lookup by filename can recover both IDs. */
 struct s_campaign_path_entry
 {
 	long campaign_id;
@@ -53,7 +53,8 @@ s_record_pool *__fastcall level_get_campaign_list();
 
 s_record_pool *__fastcall level_get_multiplayer_list();
 
-/* A campaign ID of NONE selects multiplayer. Either lookup returns null if the map is missing. */
+/* A campaign ID of NONE selects multiplayer. If both IDs are NONE, a free multiplayer slot can supply
+   the path. Returns NULL when no entry matches. */
 const char *__fastcall level_get_scenario_path(long campaign_id, long map_id);
 
 /* Formats and returns path's string. It holds up to 259 characters plus the terminating zero. */

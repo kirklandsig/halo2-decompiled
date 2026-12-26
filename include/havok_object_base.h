@@ -31,6 +31,7 @@ struct c_havok_counted_object_base
 /* Shapes and world objects remove their registered name on destruction. */
 struct c_havok_object_base : c_havok_counted_object_base
 {
+	/* The default constructor leaves the reference count untouched. */
 	c_havok_object_base() {}
 	c_havok_object_base(unsigned short references) { reference_count = references; }
 

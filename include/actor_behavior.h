@@ -61,7 +61,7 @@ enum
 /* The group start check compares ticks directly and ignores the child's delay in seconds. */
 #define k_group_start_unused_delay -1.0f
 
-/* Handler masks use bits 0 to 9 for alertness, 10 for walking, 11 for driving and 12 for riding. */
+/* Handler masks use bits 0 to 9 for alertness, 11 for drivers, 12 for passengers and 10 for everyone else. */
 enum
 {
 	k_any_alert_on_foot_or_driver_mask = 0xfff,
@@ -220,7 +220,8 @@ struct s_target_search_slot
 CHECK_SIZE(s_target_search_slot, sizeof(s_slot));
 CHECK_OFFSET(s_target_search_slot, prop_ref_index, 0x18);
 
-/* The command script tracks its thread and any behavior it starts in the next slot. */
+/* The command script keeps two flags here. An interrupted script can resume unless finished is set.
+   While its child is active, the script waits for that behavior to finish before stepping again. */
 struct s_command_script_behavior_state
 {
 	s_slot_header header;
@@ -304,7 +305,7 @@ struct s_visit_ally_body_slot_state
 	byte unknown1a[2];
 	s_path_node_position destination;
 	long sector_index;
-	real radius;            /* movement stops inside it */
+	real radius; /* An ally visit stops inside this radius but marks arrival within two units. */
 	byte unknown34[sizeof(s_slot) - 0x34];
 };
 CHECK_SIZE(s_visit_ally_body_slot_state, sizeof(s_slot));
@@ -373,15 +374,17 @@ struct s_character_wait_range
    required group, uses level + 1. Returns NONE if there is no room. */
 short __fastcall actor_behavior_get_insert_level(short type, s_slot_owner_entry *owner, short level);
 
-/* Tries to start the behavior with the supplied state, which may be null. On success, stops the stack from
-   the deepest slot through level and installs the new behavior there. Failure leaves the stack in place. */
+/* Calls the start callback with state before stopping anything. Pass null only if the callback permits it.
+   On success, stops the stack from the deepest slot through level and installs the new behavior there.
+   Failure leaves the stack in place but can change the supplied state. */
 bool __fastcall actor_behavior_start_at_level(long actor_index, short type, s_slot *state, short level);
 
-/* Offers type as an extra child of group_type for duration_ticks. insertion_mode can place it relative to
-   reference_type. Returns true if it fills the first free entry or replaces the lowest priority request.
-   A full queue refuses a priority no higher than its lowest. */
+/* Offers type as a child of group_type for duration_ticks. insertion_mode selects first (0), before (1),
+   in place of (2), after (3) or last (4). Modes 1 to 3 use reference_type.
+   Returns true if a free entry exists or queue_priority exceeds the lowest priority in the full queue.
+   The child's handler supplies its priority when the group chooses. */
 bool __fastcall actor_behavior_queue_request(
-	long actor_index, short type, short duration_ticks, long priority,
+	long actor_index, short type, short duration_ticks, long queue_priority,
 	short group_type, short reference_type, short insertion_mode);
 
 /* Runs the deepest behavior's tick callback if it has one. */

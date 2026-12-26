@@ -20,11 +20,11 @@ enum
 	_font_character_state_ready,
 };
 
-/* The header of a character in the font cache file. Width and height are in pixels and at most 128. The size
-   of the stored pixels is in bytes. */
+/* The header of a character in the font cache file. The loader clamps width and height to
+   0 through 128 pixels and the compressed size to 1 through 4096 bytes. */
 struct s_font_character_header
 {
-	word advance_width; /* Pen advance in pixels, read as a signed short by text layout. */
+	word advance_width; /* Signed pixel advance added to bearing_x and kerning by text layout. */
 	word pixels_size;
 	short width;
 	short height;
@@ -54,8 +54,8 @@ struct s_font_character
 	long task;
 	long header_offset; /* In 16-byte units from 0x40400, initially NONE. */
 	s_font_character_header header;
-	long pixels_index; /* NONE until the pixel allocator supplies a block. */
-	long last_used_frame;
+	long pixels_index; /* NONE before allocation and again after the block is evicted. */
+	long last_used_frame; /* Cache frame of the last lookup, even if the header was still loading. */
 	long render_index; /* NONE when absent from the bitmap. */
 };
 
@@ -73,7 +73,8 @@ static inline s_font_character *font_character_at_index(long character_index)
 		(character_index & k_font_character_index_mask) * sizeof(s_font_character));
 }
 
-/* Returns NULL until the header has been checked. */
+/* Requires an allocated character index. Returns NULL until the header has been checked.
+   The pixels need not be ready. */
 static inline s_font_character_header *font_cache_character_get_header(long character_index)
 {
 	s_font_character_header *header = NULL;

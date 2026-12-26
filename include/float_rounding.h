@@ -1,5 +1,5 @@
-/* The port rounds selected results to float where the console stores them in memory.
-   port/compat/msvc.h supplies that rounding. The console compiler chooses its own stores. */
+/* PORT_ROUNDED marks results the console stores as floats. The port supplies the rounding in
+   port/compat/msvc.h. If GAME_BUILD has no such definition, this header leaves the value alone. */
 
 #ifndef FLOAT_ROUNDING_H
 #define FLOAT_ROUNDING_H

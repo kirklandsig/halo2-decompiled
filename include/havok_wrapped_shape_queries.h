@@ -1,5 +1,5 @@
 /* Havok collision queries describe a child shape as a body linked to its parent.
-   Distance queries use a collector to keep the nearest result. */
+   The level's fixed body uses a wrapper around its collision tree. */
 
 #ifndef HAVOK_WRAPPED_SHAPE_QUERIES_H
 #define HAVOK_WRAPPED_SHAPE_QUERIES_H
@@ -8,7 +8,8 @@
 
 struct s_havok_distance_query_input;
 
-/* A wrapper exposes its single child to the collision dispatcher. */
+/* This view reads the shape at offset 0xc. For a single-child wrapper it is the child.
+   For a bounding volume it is the outer test shape. */
 struct s_havok_child_shape_wrapper
 {
 	char field_0[0xc];
@@ -25,7 +26,7 @@ struct s_havok_child_shape_key
 /* The query keeps a link to the parent so that a hit can be traced back to the original body. */
 struct s_havok_child_query_body : s_havok_child_shape_key
 {
-	void const *placement;
+	void const *placement; /* The world transform starts at offset 0x20 in this record. */
 	s_havok_child_query_body const *parent;
 
 	s_havok_child_query_body() {}

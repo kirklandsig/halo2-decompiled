@@ -31,14 +31,15 @@ CHECK_SIZE(s_flight_point_list, 0xb6);
 CHECK_OFFSET(s_flight_point_list, point_count, 0xb4);
 
 /* Tests the horizontal path from origin to the start of cover pose 1, 2 or 3, or the matching peek
-   if alternate is set. With actor_index NONE, tests cover_point itself. On success writes the start
-   point and its sector to whichever outputs were supplied. */
+   if peek is set. With actor_index NONE, tests cover_point itself. On success the optional outputs
+   give the start point at cover_point's height, with origin's output_index, and the sector reached. */
 bool __stdcall firing_position_find_cover_start(
 	long actor_index, s_path_node_position const *origin, long sector_index, short pose_type,
-	bool alternate, point3f const *cover_point, vector3f const *cover_direction,
+	bool peek, point3f const *cover_point, vector3f const *cover_direction,
 	s_path_node_position *start_point_out, long *sector_out);
 
-/* Appends each linked group once, stopping at capacity or at a group already present on entry.
+/* Appends all points of each linked group once, regardless of which point the link names.
+   Stops at capacity or at a group already present on entry.
    An invalid zone or area or a missing flight table adds nothing. */
 void __fastcall path_collect_area_flight_points(
 	s_flight_point_list *list, short zone_index, short area_index);

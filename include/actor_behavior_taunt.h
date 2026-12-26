@@ -1,5 +1,5 @@
-/* After enough damage builds up, an actor can taunt with a flurry of blows. Between bursts it can choose a
-   weapon for the target and nearby group. */
+/* The Juggernaut taunts with a flurry of blows after taking enough damage.
+   Between bursts the Sentinel chooses a weapon according to its target and nearby enemies and allies. */
 
 #ifndef ACTOR_BEHAVIOR_TAUNT_H
 #define ACTOR_BEHAVIOR_TAUNT_H

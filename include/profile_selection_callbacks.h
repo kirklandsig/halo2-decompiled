@@ -6,10 +6,12 @@
 /* The profile list waits for outstanding saved game requests before refreshing its cache. */
 extern long g_saved_game_request_count;
 
-/* online_find_automatic_signin_user sets this on the first attempt. */
+/* All controllers share one attempt. Once allowed, online_find_automatic_signin_user uses it
+   even if the profile has no gamertag or no matching account is found. */
 extern bool g_online_auto_signin_attempted;
 
-/* Deletes the pending file on confirmation, refreshes file indices and always returns true. */
+/* On confirmation, tries to delete the pending file and adjusts the slots' file indices.
+   Clears the pending index and returns true even if deletion fails. */
 bool __stdcall dialog_callback_delete_unreadable_profile(long unused);
 
 /* True before the first attempt if the network is running and the console allows automatic sign-in. */

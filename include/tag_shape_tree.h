@@ -1,12 +1,11 @@
-// The tree shape of a physics model tag: a list of child shapes and the tree that finds the children a query
-// touches. physics_model_construct_shapes (src/physics_model_shapes.cpp) constructs it inside the tag.
+/* A physics model keeps a tree in its tag to find the child shapes a ray or volume can touch. */
 
 #ifndef TAG_SHAPE_TREE_H
 #define TAG_SHAPE_TREE_H
 
 #include "convex_shape_queries.h"
 #include "impacts.h"
-#include "havok_tree_shape.h"
+#include "havok_bsp_shape_owner.h"
 #include "layout_checks.h"
 
 struct s_havok_bounds_transform;
@@ -15,8 +14,8 @@ struct s_surface_key_array;
 struct c_query_transform;
 struct s_query_bounds;
 
-// In the tag as it is loaded, child_key names the list of children. The constructor with arguments replaces
-// it with a pointer to the list and sets the tree's code. The one without arguments keeps both as they are.
+/* Loading resolves the tag's child key to a list and sets the tree code. Rebuilding a tree
+   that already has its pointers leaves both in place. */
 struct c_shape_tree_members : c_model_shape
 {
 	union
@@ -30,19 +29,33 @@ struct c_shape_tree_members : c_model_shape
 	c_shape_tree_members(void *list, void *data) : child(list), code((byte *)data) {}
 };
 
+/* The tag owns the tree and its children. The list supplies the bounds for the whole model shape. */
 struct c_physics_model_shape_tree : c_shape_tree_members
 {
-	c_physics_model_shape_tree() { reference_count = 0x80; }
-	c_physics_model_shape_tree(void *list, void *data) : c_shape_tree_members(list, data) { reference_count = 0x80; }
+	enum { k_tag_shape_reference_count = 0x80 };
+
+	c_physics_model_shape_tree() { reference_count = k_tag_shape_reference_count; }
+	c_physics_model_shape_tree(void *list, void *data) : c_shape_tree_members(list, data)
+	{
+		reference_count = k_tag_shape_reference_count;
+	}
 	virtual ~c_physics_model_shape_tree();
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return 0x13; }
-	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &bounds) const;
+	virtual long shape_kind() const { return k_havok_level_tree_kind; }
+
+	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance,
+		s_havok_local_bounds &bounds) const;
+	/* Projects the bounds along the given direction. */
 	virtual float reach(__m128 const &direction) const;
+
+	/* The cast keeps the closest hit. The collector reports hits to the callback as it finds them. */
 	virtual s_havok_tree_cast_answer cast_ray(void const *ray, void *output);
 	virtual void collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback);
+
+	/* Append the keys of candidate children for a sphere, oriented box or axis-aligned box. */
 	virtual void query_sphere(__m128 const *sphere, s_surface_key_array *keys);
-	virtual void query_box(c_query_transform const *matrix, __m128 const *extent, float tolerance, s_surface_key_array *keys);
+	virtual void query_box(c_query_transform const *matrix, __m128 const *extent, float tolerance,
+		s_surface_key_array *keys);
 	virtual void query_bounds(s_query_bounds const *bounds, s_surface_key_array *keys);
 };
 

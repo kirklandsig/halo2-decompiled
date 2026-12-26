@@ -42,15 +42,17 @@ public:
 		s_havok_contact_entity_body const *second,
 		void const *input, s_havok_solver_contact_point const *point);
 
-	/* Notifies the world and both bodies before releasing the ID. */
+	/* Notifies the world and both bodies before releasing the ID. For the last point, temporarily
+	   unlocks the world so the constraint leaves immediately. */
 	virtual void remove(unsigned short id);
 
 	/* Refreshes geometry by ID. Notifications skip the smaller of the two bodies' contact delays. */
 	virtual void processed(s_havok_contact_entity_body const *first,
-		s_havok_contact_entity_body const *second, void const *, void const *input);
+		s_havok_contact_entity_body const *second, void const *, void const *collision_output);
 	virtual void cleanup() { delete this; }
 
-	/* Both lookups require a live ID. The slot can change when another point is removed. */
+	/* Both lookups require a live ID. Removal shifts later properties and updates their IDs' slots.
+	   The geometry in those slots waits for the next processed call. */
 	virtual s_havok_contact_properties *property(unsigned short id);
 	virtual s_havok_stored_contact_point *point(unsigned short id);
 

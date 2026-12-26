@@ -1,5 +1,5 @@
-/* Tree agents can reuse a list of overlapping children. Breaking a surface disables reuse so the next
-   search sees the changed tree. */
+/* Tree agents can reuse a list of overlapping children. An attempt to shatter a surface disables reuse
+   even if the surface stays intact. */
 
 #ifndef HAVOK_TREE_AGENT_REUSE_H
 #define HAVOK_TREE_AGENT_REUSE_H
@@ -14,7 +14,8 @@ struct s_havok_tree_reuse_flag
 	bool enabled;
 };
 
-/* Enables or disables reuse for all trees. Both corners must stay within half the tolerance on each axis. */
+/* Enables or disables reuse for all trees. An overlap search can be skipped when both box corners move
+   at most half the query tolerance on each axis from their cached positions. A cast always searches. */
 void __cdecl havok_set_tree_agent_reuse(s_havok_tree_reuse_flag reuse);
 
 #endif

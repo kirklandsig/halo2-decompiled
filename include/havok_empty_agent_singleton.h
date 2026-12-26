@@ -1,4 +1,5 @@
-/* Shape pairs excluded by a collision filter share one empty agent in static storage. */
+/* The collision dispatcher uses one empty agent in static storage as its fallback.
+   Child shapes rejected by a filter also keep this agent in their slots. */
 
 #ifndef HAVOK_EMPTY_AGENT_SINGLETON_H
 #define HAVOK_EMPTY_AGENT_SINGLETON_H

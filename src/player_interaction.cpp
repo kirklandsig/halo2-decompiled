@@ -1619,7 +1619,7 @@ void player_apply_action_to_unit(long player_index, long unit_index, s_player_ac
 	*(dword *)&control.weapons = *(dword const *)&input->desired_weapons;
 	*(word *)&control.grenade_index = *(word const *)&input->next_grenade_index;
 	*(word *)&control.magnification_step = input->zoom_bits;
-	*(dword *)&control.name = _animation_mode_default;
+	*(dword *)&control.stance_name = _animation_mode_default;
 	*(word *)&control.aiming_mode = _unit_aim_default;
 	memcpy(&control.tail, &input->target_object_index, sizeof(control.tail));
 

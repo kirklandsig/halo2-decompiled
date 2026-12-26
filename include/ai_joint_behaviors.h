@@ -1,6 +1,6 @@
 /* One actor leads a joint behavior and invites others. Each keeps a place in the joint
    and a behavior slot of its own. Groups choose a child behavior for each participant.
-   Deleting an object also releases the firing points it owns. */
+   Deleting an object clears its name from the sets of dynamic firing points it owns. */
 
 #ifndef AI_JOINT_BEHAVIORS_H
 #define AI_JOINT_BEHAVIORS_H
@@ -16,15 +16,15 @@ enum
 	k_lowest_participant_priority = 8,
 
 	_participant_invited = 0,
-	_participant_withdrawn,
-	_participant_declined,
+	_participant_withdrawn, /* The actor declined or left. */
+	_participant_declined, /* The joint turned the actor away. */
 	_participant_accepted
 };
 
 struct s_joint_header;
 
-/* One place in the joint. Higher priority wins an invitation slot on the actor.
-   Higher scores keep guests in an overfull joint. */
+/* One place in the joint. An invitation can displace another only if the old priority
+   is below both 8 and the new priority. Higher scores keep guests in an overfull joint. */
 struct joint_participant
 {
 	long actor_index; /* NONE for an empty place */
@@ -96,8 +96,8 @@ bool joint_add_candidate(long joint_index, long actor_index, short priority, rea
 /* Transfer the invitation to the behavior slot and count the actor in. Always returns true. */
 bool joint_accept_invitation(long actor_index, short invitation_index, s_joint_behavior_state *behavior);
 
-/* Takes an invitation that came as a message and puts it in a slot of the actor, if the joint lists the
-   actor as a candidate. */
+/* Store an invitation received as a message if the joint lists the actor and the actor has
+   a free, expired or replaceable invitation slot. */
 void __fastcall joint_on_invitation_event(long actor_index, s_joint_header const *invitation);
 
 /* Turns a participant away and drops its invitation if it has not answered yet. */
@@ -107,7 +107,7 @@ void __fastcall joint_reject_participant(long joint_index, short participant_ind
    are cleared and the joint is freed. */
 void __fastcall joint_remove_participant(s_joint_behavior_state *behavior);
 
-/* Counts the actors that have not answered their invitation yet. */
+/* Count pending candidates in the joint, including actors with no slot for the invitation. */
 long __fastcall joint_count_invited_participants(joint_state const *joint);
 
 /* Clears the deleted object from the sets of dynamic firing points it owned. */

@@ -79,7 +79,8 @@ public:
 	/* Return the greatest child projection, or -FLT_MAX for an empty collection. */
 	virtual float havok_collection_get_maximum_projection(__m128 const *direction) const;
 
-	/* Return true if any accepted child hits. All share the hit record. The last hit supplies its key. */
+	/* Return true if any accepted child hits. Each child sees the current hit fraction as its limit.
+	   Continue after a hit and save the key of the last child that reports one. */
 	virtual c_havok_ray_test_result havok_collection_cast_ray(s_havok_shape_ray_input const *ray,
 		s_havok_collection_ray_hit *hit) const;
 
@@ -92,8 +93,11 @@ public:
 	virtual long first_key() const = 0;
 	virtual dword next_key(dword key) const = 0;
 
-	/* Return an existing child or build a temporary one in the supplied storage. */
+	/* Return an existing child or build a temporary one in storage. Collection queries reuse the same
+	   256-byte buffer, aligned to 16 bytes, for successive children. */
 	virtual void const *make_shape(dword key, void *storage) const = 0;
+
+	/* Return the child's collision filter key. The base collection supplies zero for every child. */
 	virtual long slot_14(long key) const { return 0; }
 
 	c_havok_collection_child_shape const *part(long key, char *buffer) const

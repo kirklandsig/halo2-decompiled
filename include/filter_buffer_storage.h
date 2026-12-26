@@ -30,6 +30,7 @@ struct s_filter_buffer_state
 	real zoom_step_y;
 	real distortion_scale_x;
 	real distortion_scale_y;
+	/* The tinted bitmap pass uses one minus each fade, clamped to 0 through 1, as its alpha. */
 	real final_fade;
 	real initial_fade;
 	union

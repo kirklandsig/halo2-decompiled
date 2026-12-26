@@ -7,7 +7,8 @@
 #include "globals.h"
 #include "layout_checks.h"
 
-/* Adds the delay, rounded to whole ticks, to the current tick in g_game_time_globals. */
+/* time_globals points to an s_game_time_globals. Returns its current tick plus the delay
+   rounded to whole ticks at that clock's tick rate. */
 PRIVATE __forceinline long game_time_get_delayed_tick(byte const *time_globals, real delay_seconds)
 {
 	long current_tick = *(long const *)(time_globals + (long)offsetof(s_game_time_globals, game_time));

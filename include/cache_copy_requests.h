@@ -6,7 +6,7 @@
 /* Where the loader can find a map. */
 enum e_map_location
 {
-	_map_location_none = 0,                /* only on the disc */
+	_map_location_none = 0,                /* neither cached nor requested, below the failure limit */
 	_map_location_queued,                  /* waits to be copied */
 	_map_location_copying,
 	_map_location_cached,                  /* on the hard disk */
@@ -25,7 +25,7 @@ void __fastcall cache_copy_forget(char const *map_name);
    The game repeats the lookup at the end and discards its result. */
 void __stdcall cache_copy_record_failure(char const *map_name);
 
-/* Tells whether the copy of a map has failed so often that it is not tried again. */
+/* True while the map has a record of at least k_maximum_map_copy_failures failed copies. */
 bool __fastcall cache_copy_has_failed(char const *map_name);
 
 /* Gives the copy buffer back to the texture cache. */
@@ -48,8 +48,9 @@ long __fastcall cache_copy_priority(char const *map_name);
    request are checked. */
 long __fastcall map_location_get(char const *map_name);
 
-/* Compares lowercase .map paths. Only absolute paths on lowercase t and w drives keep their folders.
-   Other names use the final component under the disc's maps folder. */
+/* Compares lowercase .map paths. Only a literal t:\ or w:\ prefix keeps the folders.
+   Other names use the last backslash-separated component under the disc's maps folder.
+   After any leading dots, the first dot ends the name. */
 bool __fastcall map_names_equal(char const *map_name, char const *other_map_name);
 
 /* Returns true for a cached map or an accepted request. An existing request gets the new e_map_copy_priority.

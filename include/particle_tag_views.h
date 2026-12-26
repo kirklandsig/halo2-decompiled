@@ -1,5 +1,6 @@
-/* The tag data of particles ('prt3') and particle models ('PRTM'), as the two particle tag interfaces
-   (src/visual_effects_particle_interfaces.cpp) read them. */
+/* The sprite ('prt3') and model ('PRTM') tags read by src/visual_effects_particle_interfaces.cpp.
+   In both tags, system_entries defines child systems attached to each particle. The marker names
+   in names can point their emission up or down instead of opposite the particle's motion. */
 
 #ifndef PARTICLE_TAG_VIEWS_H
 #define PARTICLE_TAG_VIEWS_H
@@ -12,12 +13,12 @@
 /* The flags of a particle that particle_on_sprite_draw reads */
 enum
 {
-	k_particle_flips_horizontally_flag = 2,  /* half of the particles */
-	k_particle_flips_vertically_flag = 4,  /* half of the particles */
+	k_particle_flips_horizontally_flag = 2,  /* flip when horizontal_flip_seed is odd */
+	k_particle_flips_vertically_flag = 4,  /* flip when sequence_seed is odd */
 	k_particle_stops_at_last_frame_flag = 8,  /* the animation does not go back to the first frame */
 	k_particle_random_sequence_flag = 0x10,
 	k_particle_without_frame_blend_flag = 0x20,
-	k_particle_color_mask = 0x180,  /* Multiply or tint with the particle's color. */
+	k_particle_color_mask = 0x180,  /* Either bit multiplies sprite RGB by twice the particle's RGB. */
 	k_particle_quarter_turn_flag = 0x2000,
 	k_particle_fixed_quad_flag = 0x10000,  /* the quad and its texture coordinates are in the tag */
 };
@@ -51,7 +52,7 @@ struct s_interface_definition
 			unsigned long tinted : 1;
 			unsigned long dies_at_rest : 1;
 			unsigned long dies_on_surface : 1;
-			unsigned long dies_on_object : 1;
+			unsigned long dies_on_object : 1;  /* Tested on a fog plane hit. */
 			unsigned long flag12 : 1;
 			unsigned long : 1;
 			unsigned long uses_first_material_variant : 1;
@@ -89,7 +90,7 @@ struct s_particle_tag_view : s_interface_definition
 	long particle_system_count;
 	s_effect_particle_system_definition *system_entries;
 	long shader_count;
-	long const *shaders;
+	long const *shaders;  /* The first s_material_shader_data supplies the template index and bitmap. */
 	byte unknown94[4];
 	dword input_mask;  /* the inputs that the properties need */
 	u_sprite_rectangle quad;  /* these two with k_particle_fixed_quad_flag */

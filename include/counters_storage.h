@@ -7,11 +7,12 @@
 #include "base_definitions.h"
 #include "link_connection.h"
 
-/* The render device counts each vertical blank and records the total at each swap. Both counts are 64 bits. */
+/* The vertical blank callback increments current, then copies it to previous if the buffer swap
+   count has changed. Both counts are 64 bits. */
 struct s_counters_storage
 {
 	s_connection_counter current;  /* total so far */
-	s_connection_counter previous; /* total at the last buffer swap */
+	s_connection_counter previous; /* total when the callback last detected a swap */
 };
 CHECK_OFFSET(s_counters_storage, current, 0x0);
 CHECK_OFFSET(s_counters_storage, previous, 0x8);

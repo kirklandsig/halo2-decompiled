@@ -1,4 +1,5 @@
-/* The world notifies separate listener lists after integration and collision detection. */
+/* The world notifies separate listener lists after integration and collision detection.
+   Each list runs from last to first, then drops cleared slots. */
 
 #ifndef HAVOK_ISLAND_STEP_EVENTS_H
 #define HAVOK_ISLAND_STEP_EVENTS_H

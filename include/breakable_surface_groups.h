@@ -1,4 +1,4 @@
-/* Which breakable surfaces are still whole, and how a network game shares that. */
+/* The game keeps a bit for each intact surface. Each network group sends a bit for each broken surface. */
 
 #ifndef BREAKABLE_SURFACE_GROUPS_H
 #define BREAKABLE_SURFACE_GROUPS_H
@@ -22,13 +22,15 @@ void breakable_surface_dispose_from_bsp(void);
    instance, or NONE for the structure itself. */
 bool __fastcall breakable_surface_has_slot(long instance_index, long surface_index, long breakable_index);
 
-/* Returns the bits of the surfaces that are still whole, for the structure (NONE) or one of its instances. */
+/* Returns the intact bits in the loaded structure's game state. NONE selects the structure's
+   256 bits. An instance has eight bits of its own. */
 byte *__fastcall breakable_surface_intact_mask(long instance_index);
 
 /* Tells whether a surface is still whole. A bit of NONE always counts as intact. */
 long __fastcall breakable_surface_is_intact(long instance_index, long bit);
 
-/* Returns the group entity for an assigned breakable surface, or NONE before the group has an entity. */
+/* Returns the group's entity identifier, or NONE if the group has none. An unmapped surface or
+   breakable_index NONE selects group 7 because the unsigned slot byte is 0xff. */
 long __fastcall breakable_surface_get_group_entity(long breakable_index, long instance_index);
 
 /* Groups up to 32 slots per entity, numbering structure surfaces first and then instances by cluster.

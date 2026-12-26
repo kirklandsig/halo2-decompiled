@@ -82,7 +82,8 @@ public:
 };
 
 /* The plain contact reserves a normal row per point and two friction rows. A second point adds
-   a row for turning friction. The base destructor releases the arrays. */
+   space for turning friction. The builder skips all friction rows unless mean friction times total
+   impulse is positive. The base destructor releases the arrays. */
 class c_havok_default_contact_constraint : public c_havok_contact_constraint
 {
 public:
@@ -109,7 +110,8 @@ public:
 	virtual void info(s_havok_constraint_info *output) const;
 };
 
-/* Scales the inverse masses of the two bodies while the rows of this contact are solved. */
+/* Scales both bodies' inverse mass and inverse inertia while building and solving this contact.
+   Restores the original values after each operation. */
 class c_havok_mass_scaled_contact : public c_havok_modified_contact_base
 {
 public:

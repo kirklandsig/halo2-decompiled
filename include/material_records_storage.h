@@ -40,8 +40,8 @@ struct s_visible_geometry_globals
 			/* A weight is one quarter of the projected diameter in pixels, rounded down.
 			   The renderer limits it to the range 0 through 255. */
 			byte weights[k_visible_entry_limit];
-			byte material_indices[k_visible_entry_limit];
-			long materials[k_replacement_material_limit];
+			byte material_indices[k_visible_entry_limit];  /* Slot in materials, or k_no_replacement_material. */
+			long materials[k_replacement_material_limit];  /* Replacement material indices in order of submission. */
 		};
 	};
 	long count;  /* Replacement materials in use. */

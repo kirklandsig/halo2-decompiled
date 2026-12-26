@@ -1,4 +1,5 @@
-/* Turns an opacity into the alpha byte of a packed color, for the constants of the pixel shaders. */
+/* Packs opacity into the alpha byte of a color for pixel shader constants, render states and
+   texture stage states. */
 
 #ifndef PACKED_SHADER_ALPHA_H
 #define PACKED_SHADER_ALPHA_H

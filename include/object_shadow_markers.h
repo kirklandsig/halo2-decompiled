@@ -13,7 +13,7 @@ enum { k_object_shadow_marker_limit = 16 };
 struct s_object_shadow_marker
 {
 	long object_index;
-	long marker_name;
+	long marker_name; /* Zero accepts the first node. A missing named marker skips the shadow. */
 	real radius; /* World radius of the sphere projected around the marker. */
 };
 

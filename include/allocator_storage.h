@@ -1,4 +1,5 @@
-/* The game state allocator tracks the memory reserved for a game and the size of each allocation in its checksum. */
+/* The game state allocator keeps a checksum of the aligned allocation sizes.
+   A saved game can load only if its checksum and base address match the current game state. */
 
 #ifndef ALLOCATOR_STORAGE_H
 #define ALLOCATOR_STORAGE_H

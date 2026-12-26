@@ -13,7 +13,7 @@ void __fastcall list_assign_initial_records(c_widget *widget);
 
 /* Moves the focused row up for a negative direction and down otherwise. Without focus nothing moves. At the
    ends, can_wrap_focus lets focus jump between rows. The separate wraps flag lets records cycle while focus
-   stays put. */
+   stays put. Even a blocked move notifies the focus handlers if the selected row has a record. */
 void __fastcall list_move_selection(c_widget *widget, char direction);
 
 /* The list stacks rows using the height of each row's children. The low flag bit allows focus to wrap.
@@ -21,6 +21,7 @@ void __fastcall list_move_selection(c_widget *widget, char direction);
    no definition. */
 void __fastcall list_layout_items(c_ui_item_list *list, bool remove_extra);
 
+/* Unlinks every row and clears its widget ID. The row widgets survive. */
 void __fastcall list_detach_children(c_ui_item_list *list);
 
 /* With no focused row, every child counts as preceding the focus. */

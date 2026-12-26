@@ -13,17 +13,17 @@
 struct s_collision_damage_entry
 {
 	long definition_index;
-	dword flags;
+	dword flags; /* k_damage_collision makes shattering depend on a fixed resistance limit */
 	byte owner[0x14 - 0x8]; /* s_damage_owner holds the player, object and team credited with the hit */
 	long owner_object_index;
 	long ignored_object_index; /* NONE to exclude no object */
-	long leaf_index;
-	long cluster_and_bsp; /* cluster in the low word and BSP in the high word */
+	long leaf_index; /* the colliding object's leaf */
+	long cluster_and_bsp; /* the object's cluster in the low word and BSP in the high word */
 	point3f position; /* both positions start at the contact point */
 	point3f origin;
-	vector3f direction; /* contact normal */
+	vector3f direction; /* normalized contact normal, or the forward vector if it cannot be normalized */
 	vector3f node_direction;
-	real scale; /* fraction of the rolled damage */
+	real scale; /* 0 gives minimum damage, 1 gives the rolled amount */
 	real feedback_scale; /* scales screen effects */
 	real damage_multiplier;
 	real distance;
@@ -38,7 +38,7 @@ struct s_collision_damage_entry
 	byte kind; /* _damage_collision */
 	byte unknown85[3];
 	long instance_index;
-	long breakable_index; /* index within the breakable surfaces */
+	long breakable_index; /* bit in the structure's or instance's mask of intact surfaces */
 	long surface_index;
 };
 CHECK_OFFSET(s_collision_damage_entry, owner, 8);

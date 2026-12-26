@@ -31,8 +31,8 @@ struct s_wind_cell
 	vector3f direction; /* Includes the strength and the source's scale. */
 };
 
-/* The noise table holds three bands of eight rows with eight samples each. tick counts the updates and moves
-   the place in the table that is read. */
+/* Each band holds eight rows of eight samples. The x, y and z coordinates each select a sample from
+   a different band. Each tick moves the three selections at different rates. */
 struct s_wind_field
 {
 	vector3f noise[k_wind_band_count * k_wind_rows_per_band][k_wind_samples_per_row];

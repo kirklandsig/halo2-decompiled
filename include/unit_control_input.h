@@ -1,3 +1,5 @@
+/* Movement, weapon choices and aim for one tick, supplied by a player, an actor or a recording. */
+
 #ifndef UNIT_CONTROL_INPUT_H
 #define UNIT_CONTROL_INPUT_H
 
@@ -7,11 +9,11 @@
 #include "unit_aim_target.h"
 #include "layout_checks.h"
 
-/* What a unit is to do in one tick (unit_apply_control_state). name is the animation mode. The slots are the
-   choice of weapons for the two hands, made for the weapon set weapon_set_identifier. */
+/* unit_apply_control_state accepts the hand slots only when the weapon set identifier matches
+   the unit's current weapon selection version. NONE leaves a hand empty. */
 struct s_unit_control_input
 {
-	long name;
+	long stance_name; /* animation mode requested by the controller */
 	short aiming_mode;
 	union
 	{
@@ -23,10 +25,14 @@ struct s_unit_control_input
 			char offhand_slot;
 		};
 	};
-	short grenade_index;
-	short magnification_step;
+	short grenade_index; /* NONE keeps the current selection */
+	short magnification_step; /* NONE for no zoom */
 	byte unknown0e[2];
-	union { long input_bits; dword buttons; };
+	union
+	{
+		long input_bits;
+		dword buttons;
+	};
 	union
 	{
 		vector3f throttle;
@@ -37,17 +43,18 @@ struct s_unit_control_input
 			real vertical_throttle;
 		};
 	};
+	/* Each trigger pull holds the bits of a real. */
 	long main_fire_pull;
 	long offhand_fire_pull;
-	vector3f desired_heading;
-	vector3f target_direction;
-	vector3f head_direction;
-	vector3f eye_target_point;
+	vector3f desired_heading; /* direction to face */
+	vector3f target_direction; /* direction to aim */
+	vector3f head_direction; /* direction to look */
+	vector3f eye_target_point; /* world position to look at */
 	s_unit_state_tail tail;
 };
 
 CHECK_SIZE(s_unit_control_input, 0x7c);
-CHECK_OFFSET(s_unit_control_input, name, 0x0);
+CHECK_OFFSET(s_unit_control_input, stance_name, 0x0);
 CHECK_OFFSET(s_unit_control_input, aiming_mode, 0x4);
 CHECK_OFFSET(s_unit_control_input, weapons, 0x6);
 CHECK_OFFSET(s_unit_control_input, weapon_set_identifier, 0x6);

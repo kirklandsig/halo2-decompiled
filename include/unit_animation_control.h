@@ -1,13 +1,12 @@
-/* What a unit's body does beyond its physics: starts and ends its base animation and the overlays for its
-   actions, weapons and flinches, moves them on each tick, and lays aiming, looking and the grip of its
-   hands over the pose. */
+/* A unit changes stance, plays actions and reacts to hits on its base animation and overlays.
+   Each tick also advances its grip, aim, gaze and spoken line. */
 
 #ifndef UNIT_ANIMATION_CONTROL_H
 #define UNIT_ANIMATION_CONTROL_H
 
 #include "base_definitions.h"
 
-// Each layer has its own fade. Raising a weapon runs its lowering counter backwards.
+/* Each layer has its own fade. Raising a weapon runs its lowering counter backwards. */
 enum
 {
 	_fade_weapon_grip,
@@ -18,16 +17,7 @@ enum
 	k_unit_fade_count
 };
 
-// animation_blend_counter.cpp advances one counter for each layer.
-struct s_unit_animation_slot
-{
-	byte elapsed_ticks;
-	byte count;
-	byte curve_type;
-	byte flags;
-};
-
-// Movement selects these sets. Animation control uses them to choose overlays and handle the final frame.
+/* Movement selects these sets. Animation control uses them to choose overlays and handle the final frame. */
 enum
 {
 	_animation_suppress_fall_dialogue = 0xe0000c3,
@@ -40,7 +30,7 @@ enum
 	_animation_move_direction_9 = 0xc000033
 };
 
-// The unit definition controls which layers are updated.
+/* The unit definition controls which layers are updated. */
 enum
 {
 	_unit_first_eye_node = 0x80001a2,
@@ -50,7 +40,7 @@ enum
 	_unit_skip_control_update_bit = 11
 };
 
-// aim_overlay_get_angle_limits writes yaw first, then pitch, in radians.
+/* aim_overlay_get_angle_limits writes yaw first, then pitch, in radians. */
 enum
 {
 	_aim_limit_right,
@@ -60,7 +50,7 @@ enum
 	k_aim_limit_count
 };
 
-// Bits in the animation control word.
+/* Bits in the animation control word. */
 enum
 {
 	_unit_death_pose_bit = 2,
@@ -68,14 +58,32 @@ enum
 	_look_limits_bit = 6
 };
 
-// Action channel selection. What status a channel has: animation_playback_sampling.h.
+/* Only this selection plays the offhand weapon on the second action channel. */
 enum
 {
 	_action_channel_secondary = 3
 };
 
+/* The first two longs request a mode and set (0 or NONE leaves either unspecified).
+   Two bytes in the last long allow interruption and request the alternate stance. */
+enum
+{
+	k_animation_request_words = 3,
+	k_animation_may_interrupt_byte = 8,
+	k_animation_alternate_stance_byte = 9
+};
+
 #define k_action_blend_seconds 0.267f
 #define k_weapon_blend_seconds 0.06675f
+
+/* The unit keeps one blend counter per fade. Raising a weapon counts back toward zero. */
+struct s_unit_animation_slot
+{
+	byte elapsed_ticks; /* current position, from zero to count */
+	byte count; /* duration rounded to 1 to 127 ticks, minus one. Zero disables the fade. */
+	byte curve_type; /* quintic for weapon lowering, cubic for the other fades */
+	byte flags; /* direction and whether the fade has finished */
+};
 
 struct s_sound_permutation_choice;
 struct transform4x3f;
@@ -100,30 +108,31 @@ bool __fastcall unit_animation_base_is_unfinished(long unit_index);
 /* Tells whether an action overlay or the base animation of the unit has the given name. */
 bool __fastcall unit_animation_is_playing_name(long unit_index, long name);
 
-// During opening and closing the primary event transfers control of the gun.
+/* During opening, allow control only before the primary event. During closing, allow it only
+   once the event is reached. Without the event both deny control. NONE allows control. */
 bool __fastcall unit_animation_allows_gunner(long unit_index);
 
-/* Starts to fade from the second aiming pose to the first, in which an actor may fire, over a time in
-   seconds. */
+/* Fade to the aiming pose that permits fire over the given seconds. Ignore unit index NONE. */
 void __fastcall unit_animation_raise_weapon(long unit_index, real seconds);
 
-/* Starts to fade from the first aiming pose to the second, in which an actor does not fire. */
+/* Fade to the pose that prevents fire over the given seconds. Ignore unit index NONE. */
 void __fastcall unit_animation_lower_weapon(long unit_index, real seconds);
 
-/* Tells whether the unit is fully in its first aiming pose, in which an actor may fire. */
+/* A fully raised weapon or a disabled fade counts as raised. */
 long __fastcall unit_animation_is_weapon_raised(long unit_index);
 
 /* Tells whether the unit is fully in its second aiming pose, in which an actor does not fire. */
 long __fastcall unit_animation_is_weapon_lowered(long unit_index);
 
-/* Resets the unit's animation control: clears its overlays, fades and weapon names and finds its eye
-   nodes. */
+/* Clear overlays, fades and weapon names and find the eye nodes. */
 void __stdcall unit_animation_reset(long unit_index);
 
-/* Puts the unit back on the animation graph of its model after another graph was used. */
+/* Clear the stance delay. If the model uses a different graph, switch back to it and reset the control. */
 void __fastcall unit_animation_restore_model_graph(long unit_index);
 
-/* Passes flags to s_animation_state::animation_set. */
+/* Return whether the base change succeeded. Pass flags to animation_set. Keep progress for the same
+   set and reverse it for its mirror. force refreshes overlays and requests at least blend seconds of
+   blending when allowed, even without a change. */
 bool __stdcall unit_animation_base_change(
 	long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend, bool force,
 	long flags);
@@ -132,17 +141,19 @@ bool __stdcall unit_animation_base_change(
    Returns whether a name matched, even if the change to the default set fails. */
 bool __fastcall unit_animation_stop_name(long unit_index, long name);
 
-/* Tries an overlay first, then keeps or starts the named base animation. */
+/* Try an overlay, then keep or start the named base animation. On success output can receive the channel.
+   Mode 0 uses the current weapon, 2 the primary of a pair, and 1 and 3 the offhand. Only 3 uses the second
+   overlay channel. blend is in seconds. */
 bool __stdcall unit_animation_play_name(
 	long unit_index, long name, real blend, c_animation_channel **output, long mode);
 
-/* Changes the mode and set of the unit's base animation and keeps its weapon. */
+/* Change the base mode and set with the current weapon. blend and flags follow unit_animation_base_change. */
 bool __fastcall unit_animation_set_mode(long unit_index, real blend, long flags, long mode, long set);
 
 /* Returns the set of the unit's base animation, or NONE while it plays nothing. */
 long __fastcall unit_animation_get_name(long unit_index);
 
-// The default offhand type returns the unit to its original weapon class.
+/* The default offhand type restores the original weapon class. A dead unit returns true without a change. */
 bool __fastcall unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_class, bool primary);
 
 /* Plays a scripted animation from the requested graph as a base animation or overlay.
@@ -151,7 +162,8 @@ bool __fastcall unit_animation_set_weapon(long unit_index, long weapon_type, lon
 bool __fastcall unit_animation_play_from_graph(
 	long animation_graph_index, long unit_index, long animation_name, bool loop, bool hold_last_pose);
 
-/* Checks whether a new action must wait. */
+/* Action overlays can override the base animation and seat restrictions. Depending on the set,
+   a player may interrupt at event 4 or when both weapon timers have expired. */
 bool __stdcall unit_animation_blocks_new_action(long unit_index);
 
 /* Adds both action channels, a flinch or default overlay, dual weapon poses, sound, ride acceleration,
@@ -164,17 +176,19 @@ void __stdcall unit_adjust_node_orientations(
    other hand. */
 void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, transform4x3f *nodes);
 
-/* Makes the unit say an entry of its dialogue, or the fallback one if entry_index is NONE. extra, which
-   may be null, says what the line is about (an s_vocalization_context). */
+/* Use the fallback only when entry_index is NONE. Return false if the line is missing or cannot
+   interrupt the current line. context can point to an s_vocalization_context or be NULL. */
 bool __fastcall unit_dialogue_submit_fallback_then_entry(
-	short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
+	short fallback_index, short entry_index, long unit_index, long priority, void const *context);
 
+/* Same interruption and fallback rules, with the requested entry first. */
 bool __fastcall unit_dialogue_request_entry(
-	short entry_index, short fallback_index, long unit_index, long priority, void const *extra);
+	short entry_index, short fallback_index, long unit_index, long priority, void const *context);
 
-/* Selects a fallback cry for injury or death. */
+/* Return whether the unit started a cry. Death cries bypass the delays between injury cries. */
 bool __fastcall unit_dialogue_react_to_damage(
-	long unit_index, bool killed_outright, real recent_body_damage, real recent_shield_damage, long definition_index, bool was_lethal);
+	long unit_index, bool killed_outright, real recent_body_damage, real recent_shield_damage,
+	long definition_index, bool was_lethal);
 
 /* Makes a sound that already plays on the unit its current spoken line, with priority 14, so that the unit
    acts it out and no lesser line starts over it. */
@@ -190,19 +204,11 @@ void __fastcall unit_eyes_look_at_target(
    whichever comes first. */
 void __fastcall unit_dialogue_spoken_line_advance(long unit_index);
 
-// The first two words request a mode and set. Two bytes in the last word
-// allow an interruption and ask for the alternate stance.
-enum
-{
-	k_animation_request_words = 3,
-	k_animation_may_interrupt_byte = 8,
-	k_animation_alternate_stance_byte = 9
-};
-
-// Advance the channels and fades and select the next animation.
+/* Only an explicit set can interrupt. Return true while a channel, fade or layer reports activity. */
 bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_request);
 
-/* Plays a flinch or death. unit_play_damage_reaction supplies side (0 to 3) and the variant. */
+/* Play a flinch or death for the requested side (0 to 3) and variant. A base change alone can
+   succeed. Only an indexed animation sets played_indexed_animation true and reports its side and variant. */
 bool __fastcall unit_animation_play_hit_reaction(
 	long unit_index, long type, short side, short variant, bool *played_indexed_animation,
 	short *side_out, short *variant_out);

@@ -48,12 +48,13 @@ struct s_object_placement_data
 	};
 	union
 	{
-		byte bsp_policy;
+		byte bsp_policy;  /* 0 allows transitions, 1 requires the origin BSP, 2 uses the scenario BSP mask */
 		char signed_bsp_policy;
 	};
 	byte unknown15[0x3];
-	/* Bits 0 through 5 mirror the object, keep it inactive, allow no cluster, start it at rest,
-	   skip type adjustment and record that its creator was carried by a platform. */
+	/* Bit 0 mirrors the object. Bit 1 prevents deletion for inactivity during placement.
+	   Bit 2 grants the same exception only while the object has no cluster. Bit 3 starts it at rest.
+	   Bit 4 skips type adjustment. Bit 5 records that its creator was riding a platform. */
 	dword flags;
 	point3f position;
 	vector3f forward;
@@ -80,6 +81,7 @@ struct s_object_placement_data
 	};
 	dword permutation_mask;  /* set bits leave the corresponding model regions at NONE */
 
+	/* One bit per joint, recording constraints already broken or loosened when physics starts. */
 	short broken_constraint_mask;
 	short loosened_constraint_mask;
 	union
@@ -88,7 +90,7 @@ struct s_object_placement_data
 		word controller_type;
 	};
 	word controller_size;  /* extra bytes for the controller */
-	byte has_location;  /* if clear, placement finds the location from the position */
+	byte has_location;  /* if clear and a structure is loaded, object_find_location fills in location */
 	byte unknownb9[0x3];
 	s_location location;
 };

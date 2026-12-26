@@ -1,5 +1,5 @@
-/* Clears the style of the text drawing (g_text_draw_state, src/text_layout.cpp). player_name_draw_label has
-   this code in place, and the rest of the game calls text_style_reset. */
+/* Player name labels and text_style_reset share the same starting style for drawing text. */
+
 #ifndef TEXT_STYLE_CLEAR_H
 #define TEXT_STYLE_CLEAR_H
 
@@ -15,7 +15,7 @@ inline void text_style_clear()
 	g_text_draw_state.font = 0;
 	g_text_draw_state.tab_stop_count = 0;
 	g_text_draw_state.flags = 0;
-	g_text_draw_state.justification = 0;
+	g_text_draw_state.justification = _text_justification_left;
 	g_text_draw_state.first_line_indent = 0;
 	g_text_draw_state.hanging_indent = 0;
 	text_set_color(g_color_argb_white);

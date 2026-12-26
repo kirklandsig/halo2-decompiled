@@ -15,14 +15,12 @@ enum
 	_control_remote_on_client = 5
 };
 
-/* This is the controller view of s_simulation_world_player. Local players use control_mode 0 except
-   on distributed clients, where they use 1. Remote players use 3 in synchronous games, 4 on a
-   distributed host and 5 on a distributed client. */
+/* The world's player slot as the controller sees it. The game player index includes the datum salt. */
 struct s_simulation_controller
 {
-	long player_index;
+	long player_index; /* slot in the world and control channel */
 	long game_player_index;
-	long control_mode;
+	long control_mode; /* where to read this player's actions */
 	t_player_key key;
 	s_machine_address machine;
 	byte field_1e[2];
@@ -30,7 +28,7 @@ struct s_simulation_controller
 	bool has_left_game;
 	bool is_confirmed;
 	byte field_26[2];
-	long state_time;
+	long state_time; /* game tick of the cached action, NONE before the first */
 	s_player_action action;
 };
 CHECK_SIZE(s_simulation_controller, 0x88);
@@ -41,8 +39,9 @@ static inline bool controller_world_is_authority(c_simulation_world_state *world
 	return world->state != _world_synchronous_client && world->state != _world_distributed_client;
 }
 
-/* In modes 4 and 5, refreshes the remote player's action from the player's view on the host or the
-   authority's view on a client. */
+/* Refreshes distributed remote input from the player's view on the host or the authority's view on a client.
+   Copies the cached action only if valid and younger than control_expiry_time seconds. Returns false for
+   send-only players or missing, invalid or expired actions and leaves output untouched. */
 bool __stdcall simulation_controller_get_action(s_simulation_controller *controller, s_player_action *output);
 
 #endif

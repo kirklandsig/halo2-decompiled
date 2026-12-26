@@ -19,7 +19,7 @@ enum e_looping_sound_request_flag
 	_looping_sound_request_alternate_flag = 0x1,	/* the alternate version of the tracks */
 	_looping_sound_request_finishes_alone_flag = 0x2,	/* its sounds may end without further requests */
 	_looping_sound_request_no_details_flag = 0x4,
-	_looping_sound_request_detached_flag = 0x10	/* a start does not play the intro again */
+	_looping_sound_request_detached_flag = 0x10	/* a repeated start continues the existing loop */
 };
 
 /* The flags of a looping sound's definition. */
@@ -27,13 +27,14 @@ enum e_looping_sound_definition_flag
 {
 	_looping_sound_hard_to_see_flag = 0x1,	/* poor visibility in clusters with this background sound */
 	_looping_sound_plays_once_flag = 0x2,	/* one permutation, and then the end */
-	_looping_sound_fades_others_flag = 0x4,	/* detached loops fade out when it starts */
+	_looping_sound_fades_others_flag = 0x4,	/* starting by tag calls looping_sound_fade_detached_sources */
 	_looping_sound_stays_positioned_flag = 0x8,	/* also on the local player's own unit */
 	_looping_sound_object_controller_flag = 0x10,	/* the loops of an object share a controller */
 	_looping_sound_synchronized_flag = 0x20,	/* its tracks start together */
 	_looping_sound_not_positional_flag = 0x40,
 	_looping_sound_shared_flag = 0x80,	/* all sources in the world play a single loop */
-	k_looping_sound_needs_controller_flags = _looping_sound_object_controller_flag | _looping_sound_synchronized_flag
+	k_looping_sound_needs_controller_flags =
+		_looping_sound_object_controller_flag | _looping_sound_synchronized_flag
 };
 
 /* Object owners use their index directly. These marks distinguish the other kinds of owner. */
@@ -74,9 +75,9 @@ bool __fastcall looping_sound_controllers_initialize(void);
 void __fastcall looping_sound_controller_update_source(
 	long owner_handle, s_sound_source_location const *source);
 
-/* Starts ready groups together. initial_playback selects groups that were playing before a pause. Otherwise
+/* Starts ready groups together. resuming_playback selects groups that were playing before a pause. Otherwise
    only newly ready groups start. */
-void __fastcall looping_sound_controllers_synchronize(bool initial_playback);
+void __fastcall looping_sound_controllers_synchronize(bool resuming_playback);
 
 /* When the loaded structure changes, look up the new leaf and cluster for each spatial loop. */
 void __fastcall looping_sound_update_locations(void);
@@ -91,13 +92,15 @@ void __fastcall sound_voice_build_channel_properties(
 	short voice_index, s_looping_track_sound *sound, s_looping_channel_spatialization const *spatialization,
 	s_looping_channel_properties *properties);
 
-/* Feed a track's voice one chunk at a time and update its pitch, gain and effects. */
+/* Feeds a track's voice one chunk at a time and updates its pitch, gain and effects.
+   gain is in decibels and includes the listener mix and master volume. */
 void __fastcall looping_sound_feed_voice(
 	short voice_index, real gain, s_looping_channel_spatialization const *spatialization);
 
 /* Starts, continues or ends the loop for this definition and source identifier. controller_owner_key groups
-   tracks for synchronization. sound_flags apply to playback and flags modify the request in state. A nonzero
-   fade_duration in seconds replaces the normal ending. True tells the source it can stop updating the loop. */
+   tracks for synchronization. state is an e_looping_sound_request, flags are e_looping_sound_request_flag
+   bits and sound_flags are e_sound_flag bits. A nonzero fade_duration in seconds replaces the normal ending.
+   True tells the source it can stop updating the loop. A definition index of NONE always returns true. */
 bool __fastcall looping_sound_start_or_continue(
 	long definition_index, dword sound_flags, long identifier, long controller_owner_key,
 	s_sound_source_location *source, long state, dword flags, real fade_duration);

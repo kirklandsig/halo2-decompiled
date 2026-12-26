@@ -9,7 +9,7 @@
 /* Each world object owns its property array. Collision callbacks follow owner back to that object. */
 struct s_havok_world_object_properties
 {
-	long filter_key;
+	long filter_key; // Low five bits select the collision layer. Matching nonzero upper halves exclude a pair.
 	void *owner;
 	c_havok_object_property_array elements;
 
@@ -30,7 +30,7 @@ struct s_havok_broadphase_record
 {
 	long box_index;
 	long object_id;
-	s_havok_broadphase_type type;
+	s_havok_broadphase_type type; // 1 for an entity, 2 for a query volume.
 
 	s_havok_broadphase_record(long broadphase_type) : type(broadphase_type)
 	{

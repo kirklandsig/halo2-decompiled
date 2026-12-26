@@ -15,7 +15,8 @@ struct s_havok_hash_index_validity
 	}
 };
 
-/* The physics name registry uses this table to map object addresses to names. */
+/* The physics name registry maps object addresses to names.
+   The table owns the block of keys and values. The registry frees the name strings. */
 class c_havok_hash_table
 {
 public:
@@ -28,7 +29,8 @@ public:
 	/* A missing key returns mask + 1, one past the last key slot. */
 	unsigned long find(unsigned long key) const;
 
-	/* Removal can move later entries in the same run to keep them reachable. */
+	/* Supply the index of an occupied key slot. Removal decrements the count without checking the slot
+	   and can move later entries in the same run to keep them reachable. */
 	void havok_hash_table_remove_slot(unsigned long hole);
 
 	/* First and next skip empty slots and return mask + 1 at the end. */

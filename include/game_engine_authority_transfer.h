@@ -5,7 +5,9 @@
 #define GAME_ENGINE_AUTHORITY_TRANSFER_H
 
 /* Uses the current game engine regardless of the argument. Rebinds map items and restores missing
-   match, player and score entities. During a round, recovers timers and checks the winning score. */
+   match, player and score entities on the distributed host, including empty player slots.
+   During play, recovers the timed round's start tick, gives players without a unit at least one
+   second on their respawn timers and checks the winning score. */
 void __stdcall game_engine_on_authority_change(void *engine);
 
 #endif

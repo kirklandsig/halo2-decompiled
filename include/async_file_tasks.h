@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 
-/* Access bits can be combined for a file that will be read and written. */
+/* The access bits can be combined. Readers can share a file. A writer opens it exclusively. */
 enum e_async_file_access
 {
 	_async_file_access_read = 1 << 0,
@@ -18,7 +18,7 @@ enum e_async_file_disposition
 	_async_file_replace_or_create,
 	_async_file_only_if_absent,
 	_async_file_open_or_create,
-	_async_file_open_or_create_with_directories,
+	_async_file_open_or_create_with_directories,  /* on failure, try to create the directories and open again */
 	_async_file_empty_existing
 };
 

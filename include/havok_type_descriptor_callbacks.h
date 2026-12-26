@@ -8,7 +8,8 @@ struct s_havok_type_description;
 class c_havok_type_descriptor;
 struct s_havok_type_descriptor_settings;
 
-/* The declared item list and count in the output record stay untouched. */
+/* The output has the layout of s_havok_type_descriptor_settings. The declared item list and count
+   keep their previous values, or zero if havok_type_description_construct cleared the record first. */
 void __cdecl havok_type_descriptor_get_description(
 	c_havok_type_descriptor_values const *object, s_havok_type_description *out);
 

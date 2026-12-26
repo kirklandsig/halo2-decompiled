@@ -16,8 +16,9 @@ extern hkWorld *g_physics_simulation_world;
 extern long g_havok_world_entity_count;
 extern short g_havok_entity_iteration_depth;
 
-/* Sets either or both velocities on movable bodies, using only the main body for vehicles.
-   A null pointer leaves that velocity alone. Force also affects sleeping components and wakes them in the world. */
+/* linear and angular point to vector3f values. A null pointer leaves that velocity alone.
+   Sets movable bodies only, and only the main body of a vehicle. Rotation lock blocks angular changes.
+   With force set, sleeping components also take the change and wake if they are in the world. */
 void __fastcall havok_object_set_velocity(long object_index, void *linear, void *angular, bool force);
 
 /* The game reserves the object counter and the storage for components and impacts before the first
@@ -63,12 +64,14 @@ void __stdcall havok_object_rebuild_component(long object_index, dword flags);
 /* Activation rebuilds a component that was created while its object was inactive. */
 void __fastcall havok_object_on_activation(long object_index);
 
-/* Two model permutations can share a physics region. Only a change in that region requires new bodies. */
-void __fastcall havok_object_on_permutation_change(char const *variants, long object_index);
+/* previous holds the old permutation index of each model region, or NONE.
+   Rebuilds the bodies only if a region's physics permutation changes. */
+void __fastcall havok_object_on_permutation_change(char const *previous, long object_index);
 
 /* Searches active islands or the fixed and inactive islands for the highest priority candidate.
    Attempt 0 admits garbage, 1 adds crates and 2 adds units without a controlling player.
-   Returns true on eviction. Client copies get rebuilt, other objects are marked for deletion. */
+   any_object admits inactive objects too. excluded_component_index is spared, with NONE sparing none.
+   Returns true on eviction. Eligible client copies get rebuilt, other objects are marked for deletion. */
 bool __fastcall havok_evict_object(
 	long attempt, bool search_active_islands, bool any_object, bool include_client_copies,
 	long excluded_component_index);
@@ -84,9 +87,10 @@ void __fastcall havok_entity_request_late_update(hkEntity const *entity);
    hold a minimum and maximum for X, then Y, then Z. */
 void __fastcall havok_wake_objects_in_bounds(real const *bounds);
 
-/* Applies either or both changes to movable bodies on the root. A matching root node selects just its body.
-   Without a point or with rotation locked the impulse acts linearly. Rotation lock skips linear_velocity_change.
-   Returns true and writes the owner and both velocities only if the main body was among those affected. */
+/* Both the hit object and its root need components. Both input vectors are optional velocity changes.
+   A matching node on the root selects its body alone. Otherwise the change reaches all movable root bodies.
+   A world point lets impulse turn the body. Rotation lock makes impulse linear and skips linear_velocity_change.
+   Returns true and writes the owner and both velocities if the selected movable bodies include the main body. */
 bool __stdcall havok_object_apply_impulse(
 	long object_index, long node_index, point3f const *point, vector3f const *impulse,
 	vector3f const *linear_velocity_change, long *result_object, vector3f *linear, vector3f *angular);
@@ -104,8 +108,8 @@ void __fastcall havok_object_wake_neighbors(long object_index);
 bool __fastcall havok_shape_has_contact(
 	transform4x3f const *matrix, void *shape, long excluded_component, long filter);
 
-/* Formats entity counts by activity and component storage totals in kilobytes with peak sizes in bytes.
-   The flags argument is unused. */
+/* Formats entity counts by activity, pool usage and component storage totals in kilobytes.
+   Peaks are in bytes per component. havok_printf discards the text. The flags argument is unused. */
 void __stdcall havok_report_statistics(long flags);
 
 #endif

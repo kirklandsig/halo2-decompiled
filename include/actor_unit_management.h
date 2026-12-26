@@ -15,13 +15,16 @@ long __fastcall actor_unit_offhand_weapon(long actor_index);
 /* Requires an active non-melee weapon and a unit that permits firing. */
 bool __fastcall actor_can_fire(long actor_index);
 
-/* For units, predict the aim origin from the reference point, forward vector and offsets for mode.
-   Other objects use their bounds center. */
+/* For a living biped on foot, mode 0 uses its current eye position, 1 standing eyes at reference,
+   2 crouching eyes there and 3 three offsets from reference along forward, left and up.
+   Mode 3 takes a vector3f and three reals. Other units shift their eyes, head or barrel to the
+   predicted position. Other objects use their bounds center. */
 void __fastcall actor_predict_aim_origin(
 	long object_index, long mode, point3f const *reference, void const *forward, void const *offsets,
 	point3f *position);
 
-/* Stop and deactivate the unit while preserving its facing, aim and gaze. */
+/* Give the unit neutral controls while preserving its facing, aim and gaze. Request deactivation.
+   A living unit with an actor, actor slot or player stays active. */
 void __fastcall actor_neutralize_unit_controls(long unit_index);
 
 /* Sample the object's world position and forward direction, the unit's head if applicable,
@@ -47,8 +50,8 @@ void __fastcall actor_release_position_claims(long actor_index, bool dynamic_onl
    and gaze, then notifies the swarm and active behaviors. */
 void __fastcall actor_on_prop_removed(long actor_index, long prop_ref_index);
 
-/* Clear the actor's location and path, its props' locations and its mode 1 searches
-   when leaving a structure BSP. Notify running behaviors. */
+/* When leaving a structure BSP, clear the actor's location and path and its props' locations.
+   Mark searches for investigation points to restart and notify running behaviors. */
 void __fastcall actor_clear_bsp_locations(long actor_index);
 
 /* Move the actor to another squad, or to the unassigned list for NONE. An actor that cannot
@@ -64,7 +67,7 @@ void __fastcall actor_on_object_deleted(long actor_index, long object_index);
 void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty);
 
 /* Return the new actor index, or NONE if creation or placement in the loaded BSP fails.
-   start_inactive delays activation. */
+   start_inactive selects inactive instead of intermediate activity. The squad can still wake the actor. */
 long __stdcall actor_initialize_unit_controller(
 	long character_index, long squad_index, long unit_index, bool start_inactive);
 

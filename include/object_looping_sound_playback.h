@@ -25,7 +25,8 @@ enum e_object_looping_sound_state
 	_object_looping_sound_silent
 };
 
-/* Bit numbers in a loop's flags. The combined mask covers all three ways a loop can stop. */
+/* Bit numbers in a loop's flags. Bit 6 marks a detached loop started during a cutscene.
+   The combined mask tests for a stop request or either fade mode. */
 enum e_object_looping_sound_bit
 {
 	_object_looping_sound_explicit_control_bit,	/* the game starts and stops this loop directly */
@@ -41,8 +42,9 @@ enum e_object_looping_sound_bit
 		(1 << _object_looping_sound_timed_fade_bit) | (1 << _object_looping_sound_fast_fade_bit)
 };
 
-/* Chooses a permutation and records its start tick. Prefers a matching tag, fading its old source
-   only if inactive. Otherwise returns the first free or expired slot, or NONE when all are busy. */
+/* Chooses a permutation and records its start tick. Reuses a matching tag's slot and fades its old
+   sound unless the slot holds a unit for animation. Otherwise returns the first free or expired slot,
+   or NONE when all are busy. */
 long __fastcall sound_impulse_slot_acquire(long tag_index);
 
 /* Returns the selected permutation's remaining time in thirtieths of a second, zero if absent or over. */
@@ -65,7 +67,8 @@ void __fastcall object_looping_sound_set_alternate(long datum_index, bool use_al
 /* Tells whether the first path is longer than the second, for sorting sound paths by distance. */
 long __stdcall sound_path_is_farther(long first_path, long second_path, real const *distances);
 
-/* Starts silent. The attachment names a source on the object and a function controls playback.
+/* Starts silent. attachment_index selects the object's attachment marker, or NONE for the first node.
+   The named object function controls both playback and scale. A zero name gives a constant one.
    NONE for the object creates an ambient loop. All four creation calls return a loop index or NONE
    for a missing tag or a full pool. */
 long __fastcall looping_sound_new_attached(
@@ -90,9 +93,9 @@ void __fastcall looping_sound_stop_tag_quickly(long tag_index);
    slot is missing or expired. Requires a valid tag. */
 long __fastcall sound_impulse_tag_time_left(long tag_index);
 
-/* Works out whether a loop should play now, passes its place and state on to the sound system, and keeps
-   its playback state. A loop under explicit control that was told to stop is released once it is
-   silent. */
+/* Starts, continues or ends playback according to the object function or an explicit stop request.
+   A positional loop outside every listener's range skips playback. A stopped loop that was out of
+   range can skip its ending. An explicitly stopped loop is released once silent. */
 void __stdcall object_looping_sound_update(long datum_index);
 
 #endif

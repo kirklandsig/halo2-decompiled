@@ -41,15 +41,17 @@ void __fastcall projectile_apply_impulse(long projectile_index, vector3f const *
 void __fastcall projectile_play_detonation_sound(
 	long definition_index, point3f const *point, vector3f const *forward);
 
-/* Chooses the attached effect first, then the airburst effect, otherwise the ordinary detonation.
-   All four markers share point and face along normal, down, up and against normal. Owner is optional. */
+/* Combined shots use attached_detonation_effect_index even for an airburst. Other shots use the
+   airburst or ordinary detonation effect. All four markers share point and face along normal,
+   down, up and against normal. The caller passes the shot's forward direction as normal. Owner is optional. */
 void __fastcall projectile_spawn_detonation_effect(
 	long definition_index, point3f const *point, vector3f const *normal, s_effect_owner const *owner,
-	bool attached, bool airburst);
+	bool combined, bool airburst);
 
 /* Stops the shot at point and sticks it to a node or to the world for object_index NONE. The hit
-   location may be null. Applies a new fuse if it lasts at least one tick, notifies the unit's actor
-   when AI is active and sends the attachment event. */
+   location may be null. A seat grenade uses its own fuse, otherwise uses_attachment_timer selects
+   maximum_fuse_time. A duration of at least one tick changes the rate and keeps the elapsed fraction.
+   Notifies the unit's actor when AI is active and requests the attachment event. */
 void __fastcall projectile_attach_at_impact(
 	long projectile_index, long object_index, short node_index, point3f const *point,
 	union s_world_location const *location);
@@ -67,8 +69,9 @@ bool __fastcall projectile_solve_ballistic_arc(
 	real *time_out, real *distance, real *vertical_speed, real *horizontal_speed);
 
 /* Uses speed_override or the difficulty-adjusted launch speed. Returns the chosen solver's result.
-   Only direction is required among the outputs. If supplied, linear is false whenever the tag calls
-   for the ballistic solver, even if that solver falls back to straight aim. */
+   Only direction is required among the outputs. The gravity flag and a positive gravity_scale select
+   the ballistic solver. If supplied, linear is false in that case, even if the solver falls back to
+   straight aim. Otherwise linear is true and minimum_speed is untouched. */
 bool __fastcall projectile_solve_launch_trajectory(
 	long definition_index, real const *speed_override, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
@@ -80,8 +83,9 @@ void __fastcall projectile_play_material_effects(
 	short material_index, vector3f const *normal);
 
 /* Plays impact effects and sounds for the hit material. The attached flag binds the effects to an object
-   node. The two effect scales come from the hit, each from 0 to 1. Sounds stay at point.
-   With alternate, the attached effect replaces all other effects and sounds if it exists. */
+   node. scale_a comes from damage or the angle of impact. scale_b gives the remaining shield or body
+   vitality, or zero without a reading. Both range from 0 to 1. Sounds stay at point.
+   A stopped shot sets alternate to use the attached effect alone, without sounds, if it exists. */
 void __fastcall projectile_play_impact_effects(
 	long definition_index, real scale_a, real scale_b, vector3f const *direction, point3f const *point,
 	vector3f const *normal, word material_index, bool attached, long object_index, long node_index, bool alternate);

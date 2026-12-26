@@ -46,8 +46,8 @@ enum e_projectile_definition_flag_bit
 	_projectile_guide_behind_bit = 8
 };
 
-/* Guidance uses a model target. A drifting shot also remembers the object and node of its first
-   replicated hit so the weapon can report it. */
+/* Guidance uses a model target. A drifting shot can save the object and node for the weapon's
+   fire event only if the first hit of a tick is on a replicated object. Later hits cannot replace it. */
 struct s_projectile_target
 {
 	long object_index;  /* NONE when there is no guidance target. */
@@ -163,10 +163,10 @@ struct s_projectile
 			real lifetime_step;  /* Fraction added per tick once the fuse starts. */
 			real arming_fraction;  /* A pending detonation waits for 1 unless arming_step is zero. */
 			real arming_step;  /* Fraction per tick. Zero arms immediately. */
-			real distance_traveled;  /* World units actually moved. */
-			real speed_scale;  /* Launch speed multiplier for the player or difficulty. */
-			real damage_range;  /* Selected for air or water. */
-			vector3f rotation_axis;  /* Sine and cosine below rotate about this axis for one tick. */
+			real distance_traveled;  /* World units flown, excluding the step that sticks. */
+			real speed_scale;  /* Multiplies launch and terminal speeds for the player or difficulty. */
+			real damage_range;  /* Distance in air or water at which damage scaled by distance falls to zero. */
+			vector3f rotation_axis;  /* Shots aligned to velocity spin about forward instead. */
 			real rotation_sine;
 			real rotation_cosine;
 			real damage_scale;
@@ -234,15 +234,19 @@ struct s_projectile_definition
 			short timer_start_condition;
 			word impact_noise;  /* Noise type reported to nearby actors. */
 			byte unknownc4[4];
+			/* If a player's shot misses, test for objects this far to either side of its path. */
 			real collision_radius;
 			real arming_seconds;
-			real hazard_radius;  /* Actors and spawn selection use this danger radius. */
+			/* Actors use this danger radius. Spawn selection only tests that it is positive. */
+			real hazard_radius;
 			real minimum_fuse_time;  /* Flight fuse when uses_attachment_timer is set. */
 			real maximum_fuse_time;  /* Fuse after sticking. Otherwise the two times bound a random fuse. */
 			real minimum_speed;  /* Slower shots request detonation after a non-sticking hit. */
 			real maximum_range;  /* Zero disables the range limit. */
 			word detonation_noise;
-			short maximum_attached_count;  /* Zero disables the attachment limit. */
+			/* How many matching shots combine when more than this many stick to a living biped.
+			   Zero disables combining. Campaign players are exempt. */
+			short maximum_attached_count;
 			byte unknowne8[4];
 			long attached_effect_index;
 			byte unknownf0[4];

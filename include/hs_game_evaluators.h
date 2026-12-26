@@ -21,7 +21,7 @@ extern long const g_sound_source_default_gain;
 extern s_bloom_overrides *g_bloom_overrides;
 extern byte g_vehicle_ground_spray_enabled;
 extern s_light_globals *g_light_globals;
-/* The first word selects the camera object, or NONE when cleared. */
+/* The first long holds the camera object's index, or NONE when cleared. */
 extern long g_object_camera[k_object_camera_long_count];
 extern byte g_object_camera_replaces_view;
 extern byte g_cutscene_object_shadows_enabled;
@@ -471,6 +471,9 @@ extern s_hs_builtin_signature const g_hs_player_melee_query_signature;
 extern s_hs_builtin_signature const g_hs_player_primary_interaction_signature;
 extern s_hs_builtin_signature const g_hs_player_confirm_query_signature;
 extern s_hs_builtin_signature const g_hs_player_cancel_query_signature;
+/* [491 to 505] The yaw queries test looking up and down, the pitch queries turning left and right.
+   Left and right trigger test Start and Back. The forced yaw commands force the pitch direction
+   and lock turning. Unlock pitch releases turning. The zoom pair tests stick up and down before inversion. */
 extern s_hs_builtin_signature const g_hs_player_positive_yaw_signature;
 extern s_hs_builtin_signature const g_hs_player_negative_yaw_signature;
 extern s_hs_builtin_signature const g_hs_player_positive_pitch_signature;
@@ -635,6 +638,7 @@ extern s_hs_builtin_signature const g_hs_interpolator_start_signature;
 extern s_hs_builtin_signature const g_hs_interpolator_start_eased_signature;
 extern s_hs_builtin_signature const g_hs_interpolator_stop_signature;
 extern s_hs_builtin_signature const g_hs_interpolator_resume_signature;
+/* Both queries always return false. A successful lookup selects the interpolator for the next toggle. */
 extern s_hs_builtin_signature const g_hs_interpolator_is_defined_signature;
 extern s_hs_builtin_signature const g_hs_interpolator_is_defined_alias;
 extern s_hs_builtin_signature const g_hs_interpolator_set_value_signature;
@@ -700,8 +704,8 @@ void hs_thread_return_value(long thread_index, long value);
 
 /* Set initialize on the first call only. If the next argument matches the expected type, the call
    evaluates that argument and returns NULL. Once the count is reached or a type differs, the call
-   returns the frame's argument array. */
-long *__stdcall hs_evaluate_frame_collect_parameters(
+   returns the frame's argument array. On a type mismatch only the preceding arguments have values. */
+script_value *__stdcall hs_evaluate_frame_collect_parameters(
 	long thread_index, short parameter_count, short const *parameter_types, bool initialize);
 
 /* Both zero and NONE select all types. With the vehicle bit set, including in NONE, first ask
@@ -714,7 +718,8 @@ long game_engine_get_objective_list(void);
 /* Stop the current actor's scripted animation if one is playing. */
 void command_script_stop_animation(void);
 
-/* Beginning a cutscene removes projectiles and disables player control and AI vocalizations.
+/* Beginning a cutscene disables player control and AI vocalizations. Except on a distributed
+   client, it also marks all projectiles for deletion.
    Ending it restores control and voices and cancels the scripted field of view. */
 void cutscene_begin(void);
 void cutscene_end(void);
@@ -804,7 +809,8 @@ void command_script_wait_seconds(real seconds);
 void __stdcall command_script_play_animation(
 	long animation_graph_index, long animation_name, real scale, bool interpolate);
 
-/* Set the current actor's vehicle speed along its forward axis. Negative speeds reverse it. */
+/* If the current actor is driving, set the vehicle's forward speed and keep it as the script's
+   speed override. Negative speeds reverse the vehicle. */
 void __stdcall command_script_set_vehicle_speed(real forward_speed);
 
 /* The angle ranges from 1 to 110 degrees. Each tick of the transition lasts 1/30 of a second.
@@ -843,7 +849,8 @@ void __stdcall hud_set_team_waypoint(
 	short navpoint_index, short player_team, short target_type, long target_index, real vertical_offset);
 void __stdcall hud_remove_team_waypoint(short player_team, short target_type, long target_index);
 
-/* Save the setting for the first local player if there is a controller. */
+/* With a controller, change the first local player's setting and request a profile save.
+   A signed-out slot ignores the change but still gets a save request. */
 void __stdcall player_profile_set_invert_look(bool is_inverted);
 
 /* Move the last interpolator to one if below halfway or to zero otherwise, over two seconds. */

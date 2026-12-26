@@ -12,14 +12,15 @@ struct s_havok_contact_event_header
 	void *receiving_entity; /* Null for world callbacks. Entity callbacks set it to the receiving body. */
 };
 
-/* The list determines the callback. For contacts the first three slots report addition, removal and updates. */
+/* Contact callbacks receive the shared event. Membership callbacks receive the object added or removed.
+   The listener list determines which slot handles each event. */
 class c_havok_world_event_listener
 {
 public:
-	virtual void slot0(void *event) = 0;
-	virtual void slot1(void *event) = 0;
-	virtual void slot2(void *event) = 0;
-	virtual void slot3(void *event) = 0;
+	virtual void slot0(void *event) = 0; /* Contact added. */
+	virtual void slot1(void *event) = 0; /* Contact or volume removed, or world destroyed. */
+	virtual void slot2(void *event) = 0; /* Contact updated, entity removed, or action, volume or constraint added. */
+	virtual void slot3(void *event) = 0; /* Entity added or constraint removed. */
 };
 
 /* A world or entity keeps a list of listeners. Its size includes slots cleared during delivery. */
@@ -27,10 +28,11 @@ struct s_havok_event_listener_array
 {
 	c_havok_world_event_listener **data;
 	int size;
-	int capacity;
+	int capacity; /* Capacity in pointers. The high bit marks storage the list does not own. */
 };
 
-/* The world uses all four lists. On an entity only the final list is used here, for contact events. */
+/* The final list holds constraint listeners on the world and contact listeners on an entity.
+   The first three lists exist only on the world. Its contact listeners are separate, at offset 0xb4. */
 struct s_havok_event_listener_groups
 {
 	char unknown0[0x3c];

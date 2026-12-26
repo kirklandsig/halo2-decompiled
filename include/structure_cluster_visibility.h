@@ -3,7 +3,9 @@
 #ifndef STRUCTURE_CLUSTER_VISIBILITY_H
 #define STRUCTURE_CLUSTER_VISIBILITY_H
 
-/* The row selects the source cluster and the column selects the target. */
+#include "base_definitions.h"
+
+/* Test the target column in the source row. Both must be valid cluster indices. */
 bool structure_cluster_can_see_cluster(short row, short column);
 
 /* A missing cluster (NONE) on either side counts as visible. */

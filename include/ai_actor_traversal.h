@@ -28,7 +28,8 @@ static inline void actor_iterator_initialize(s_actor_iterator *iterator, bool ac
 	}
 }
 
-/* Return the next matching actor and record its index, or return NULL at the end or while AI is off. */
+/* Return the next matching actor and record its index. At the end, clear actor and set actor_index
+   to NONE. While AI is inactive, return NULL without changing the iterator. */
 void *actor_iterator_advance(s_actor_iterator *iterator);
 
 #endif

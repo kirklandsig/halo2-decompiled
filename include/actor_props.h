@@ -46,7 +46,8 @@ void __fastcall actor_look_at_event_source(long actor_index, long object_index);
 void __fastcall actor_on_projectile_detonation(long actor_index, long projectile_object_index);
 
 /* Ignore enemy deaths. Losing a leader or another actor of the same class within eight units
-   can prompt retreat. */
+   can prompt retreat. At any distance, losing one of the same class also prompts a check for
+   aggressive pursuit if the actor is the last of its class in the clump. */
 void __fastcall actor_on_ally_death(long actor_index, long dead_actor_index, long prop_ref_index);
 
 /* Creates the pools for 256 shared props, 1024 references of single actors and 100 tracking records. */
@@ -71,7 +72,7 @@ void __fastcall actor_forget_prop(long prop_ref_index, long actor_index);
 /* Returns a detection level of three for a recent event of type 3 and zero for any other. */
 short __fastcall prop_ref_get_event_priority(long prop_ref_index);
 
-/* Finish a tracked search. Reasons 1, 2 and 3 can prompt callouts for a timeout, no more
+/* Finish a tracked search silently for reason 0. Reasons 1, 2 and 3 can prompt callouts for a timeout, no more
    places to search or an unreachable position. Only the last marks failure. */
 void __fastcall prop_search_finish(long prop_ref_index, short reason, long actor_index);
 
@@ -129,8 +130,8 @@ long __fastcall actor_find_known_prop(long actor_index, long object_index);
    to update perception in its clump may add it. Return NONE for the actor's own objects or on failure. */
 long __fastcall actor_resolve_object_prop(long object_index, long actor_index, bool create);
 
-/* Notice an unknown prop or try to allocate tracking at the requested priority.
-   Return the tracking index or NONE. */
+/* Call for a reference without a tracking record. Notice an unknown prop first, otherwise try
+   to allocate tracking at the requested priority. Return the tracking index or NONE. */
 long __fastcall prop_tracking_ensure(long actor_index, long prop_ref_index, short priority);
 
 /* Request an exit. If accepted, wait 15 seconds before reentry and reserve the seat
@@ -149,7 +150,9 @@ short __fastcall prop_rate_visibility(
 	long actor_index, long prop_ref_index, bool is_player, short perception_mode, void *origin, byte *motion,
 	long out_of_range);
 
-/* An attached hazard prevents a dive and prompts line 0xae. */
+/* Only the current hazard changes whether the actor can dive. An attached hazard prevents a dive
+   and prompts line 0xae if the actor has a unit. Hostile or unassigned hazards other than units
+   and damaged vehicles use the character's dive chance. All other unattached hazards allow a dive. */
 void __fastcall actor_set_dive_eligibility(long actor_index, long prop_ref_index);
 
 /* Refreshes the state of a prop from its object, at most once per tick, and reports whether it did.
@@ -158,7 +161,8 @@ bool __fastcall prop_state_update_from_object(
 	s_actor_object_observation *state, long object_index, short event_type, s_prop_motion_sample *motion);
 
 /* Marks the prop as perceived and uses the highest of the old, shared and supplied tracking priorities.
-   Tries to track enemies. On first notice or renewed contact the actor samples the prop and reacts.
+   Tries to track enemies. The actor samples the prop and reacts on first notice or on finding
+   a remembered prop again. Regaining contact while the prop is just lost skips both steps.
    Always returns true. */
 bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short priority);
 

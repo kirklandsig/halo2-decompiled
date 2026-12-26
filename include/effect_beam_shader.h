@@ -5,7 +5,8 @@
 
 #include "base_definitions.h"
 
-/* For a beam in the current view, returns event progress for system age and zero for other inputs. */
+/* For system age, beam_index must name an entry in g_effect_beam_queue for the current view.
+   Returns the fraction of the event elapsed. Other inputs return zero without looking up the beam. */
 real __stdcall effect_beam_on_shader_input(long beam_index, long input_name);
 
 #endif

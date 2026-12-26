@@ -5,9 +5,9 @@
 
 struct s_swarm_placement;
 
-/* Requires flag 0x1 in the character's general settings and a creature definition. Tries the requested
-   number of spawns, or 10 for a nonpositive count. Keeps the swarm if even one creature joins and
-   returns NONE otherwise. */
+/* Requires the swarm flag in the character's general settings and a creature definition. Tries the
+   requested number of spawns, or ten for a nonpositive count. Returns the swarm handle if at least
+   one creature joins, otherwise NONE. */
 long __stdcall swarm_create_from_placement(long character_index, s_swarm_placement const *placement);
 
 #endif

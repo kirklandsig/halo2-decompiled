@@ -11,7 +11,7 @@
 /* What the link sends at most in one packet. */
 enum { k_maximum_packet_bytes = 1304 };
 
-/* The wire size estimate includes the padding the writer adds to the payload. */
+/* The wire size estimate rounds the payload up to a multiple of eight bytes and counts voice bytes as they are. */
 enum
 {
 	k_link_payload_alignment = 8,
@@ -27,6 +27,7 @@ void __fastcall network_samples_reset(s_network_samples *samples);
 /* Replaces the oldest sample, updates the total and records the age of the replaced sample in milliseconds. */
 void __fastcall network_samples_add(s_network_samples *samples, long sample);
 
+/* Closes and frees the endpoints and clears m_open. The connections and routes remain. */
 void __fastcall network_link_close(c_packet_link *link);
 
 /* All four endpoints must open together. Only the message gateway on port 1001 can broadcast. */
@@ -36,7 +37,8 @@ bool __fastcall network_link_open(c_packet_link *link);
    endpoints fail to open. Only m_open records that result. */
 bool __fastcall network_link_initialize(c_packet_link *link);
 
-/* Returns the connection index for this address and receiving endpoint, or NONE if there is no route. */
+/* Returns the first matching connection index or NONE. The address comparison ignores the port.
+   A loopback receiving endpoint selects the connection at the opposite end. */
 long __fastcall network_link_find_connection(
 	c_packet_link *link, long endpoint_index, s_network_address_and_port const *address);
 
@@ -53,13 +55,15 @@ void __fastcall network_link_close_connections(c_packet_link *link);
 void __fastcall network_link_update_connections(c_packet_link *link);
 
 /* Sends a message without a connection. If supplied, size_out receives the estimated bytes on the wire
-   including transport overhead, even on send failure. An oversized payload gives zero. */
+   including transport overhead, even on send failure. A payload too large for the payload buffer gives zero.
+   One that fits the buffer but exceeds k_maximum_packet_bytes gets an estimate and is never sent. */
 void network_link_send_out_of_band(
 	c_packet_link *link, s_bitstream const *stream, s_network_address_and_port const *address, long *size_out);
 
-/* Sends game data, extra_size bytes of voice data or both. Each loopback end sends to the opposite port. The
-   optional size_out gets the estimated wire size in bytes, or zero for an unusable connection or oversized
-   input. */
+/* Sends game data, extra_size bytes of voice data or both. A null stream omits the game data.
+   Each loopback end sends to the other end's receiving port. The optional size_out gets zero if the connection
+   is unusable or either part exceeds its buffer. Otherwise it gets the estimated wire size in bytes even if
+   the combined packet exceeds k_maximum_packet_bytes and is never sent. */
 void __fastcall network_link_send_connection_packet(
 	c_packet_link *link, long connection_index, s_bitstream const *stream, long extra_size,
 	void const *extra, long *size_out);

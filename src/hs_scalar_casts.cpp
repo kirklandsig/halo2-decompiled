@@ -9,21 +9,21 @@
 // @retail 0x20a000
 script_value __stdcall hs_cast_dword_is_zero(script_value bits)
 {
-	bits.b = (bits.d == 0);
+	bits.byte_value = (bits.bits == 0);
 	return bits;
 }
 
 // @retail 0x20a020
 script_value __stdcall hs_cast_short_is_zero(script_value integer)
 {
-	integer.b = (integer.s == 0);
+	integer.byte_value = (integer.short_integer == 0);
 	return integer;
 }
 
 // @retail 0x20a040
 script_value __stdcall hs_cast_string_is_empty(script_value string_value)
 {
-	const char *cursor = (const char *)string_value.d;
+	const char *cursor = (const char *)string_value.bits;
 	const char *after_first = cursor + 1;
 	char character;
 	do
@@ -32,15 +32,15 @@ script_value __stdcall hs_cast_string_is_empty(script_value string_value)
 	} while (character);
 
 	// The cursor has passed the terminator. Store the length before replacing its low byte.
-	string_value.d = (dword)(cursor - after_first);
-	string_value.b = (string_value.d == 0);
+	string_value.bits = (dword)(cursor - after_first);
+	string_value.byte_value = (string_value.bits == 0);
 	return string_value;
 }
 
 // @retail 0x20a070
 script_value __stdcall hs_cast_float_from_int16(script_value integer)
 {
-	integer.r = (real)integer.s;
+	integer.real_value = (real)integer.short_integer;
 	return integer;
 }
 
@@ -48,7 +48,7 @@ script_value __stdcall hs_cast_float_from_int16(script_value integer)
 // @retail 0x20a090
 script_value __stdcall hs_cast_float_from_int32(script_value integer)
 {
-	integer.r = (real)(int)integer.d;
+	integer.real_value = (real)(int)integer.bits;
 	return integer;
 }
 
@@ -56,7 +56,7 @@ script_value __stdcall hs_cast_float_from_int32(script_value integer)
 // @retail 0x20a0b0
 script_value __stdcall hs_cast_one_based_enum_value(script_value enum_value)
 {
-	enum_value.r = (real)(enum_value.s + 1);
+	enum_value.real_value = (real)(enum_value.short_integer + 1);
 	return enum_value;
 }
 
@@ -64,20 +64,20 @@ script_value __stdcall hs_cast_one_based_enum_value(script_value enum_value)
 // @retail 0x20a0d0
 script_value __stdcall hs_cast_truncate_float_to_int16(script_value number)
 {
-	number.s = (short)(int)number.r;
+	number.short_integer = (short)(int)number.real_value;
 	return number;
 }
 
 // @retail 0x20a0f0
 int __stdcall hs_cast_truncate_float_to_int32(script_value number)
 {
-	return (int)number.r;
+	return (int)number.real_value;
 }
 
 // @retail 0x20a100
 int __stdcall hs_cast_sign_extend_integer(script_value integer)
 {
-	return integer.s;
+	return integer.short_integer;
 }
 
 // The volatile store to the low 16 bits matches the original's code. Narrowing leaves the upper 16 bits of the script
@@ -85,7 +85,7 @@ int __stdcall hs_cast_sign_extend_integer(script_value integer)
 // @retail 0x20a110
 script_value __stdcall hs_cast_narrow_integer(script_value integer)
 {
-	volatile short *low_half = &integer.s;
-	*low_half = (short)integer.w;
+	volatile short *low_half = &integer.short_integer;
+	*low_half = (short)integer.word_value;
 	return integer;
 }

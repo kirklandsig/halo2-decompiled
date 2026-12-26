@@ -7,8 +7,8 @@
 
 struct s_sound_random_parameter;
 
-/* Interpolates between the bounds and adds the fixed offset and a random variation. Each call advances the
-   seed once, so the same starting seed gives a group of parameters the same values again. */
+/* Interpolate from lower to upper without clamping. Add the fixed offset and a random change
+   from -variation through +variation. Advance the seed once, even for zero variation. */
 real __fastcall sound_evaluate_random_parameter(
 	s_sound_random_parameter const *parameter, dword *seed, real interpolation);
 

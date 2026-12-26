@@ -45,7 +45,8 @@ static inline void word_flags_set(word *flags, long bit, bool value)
 		*flags &= ~(1 << bit);
 }
 
-/* Keeps the bits that are set in both inputs. bit_count is rounded up to whole dwords. */
+/* Keeps the bits set in both inputs, including those beyond bit_count in the last dword.
+   Either input can also be the result. */
 void __fastcall bit_vector_intersect(dword *result, dword *first_bits, dword *second_bits, long bit_count);
 
 #endif

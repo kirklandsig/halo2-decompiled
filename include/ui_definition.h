@@ -1,6 +1,6 @@
-/* The tags of the user interface and how they are reached. The global tag data (g_globals_tag) names one
-   shared globals tag for each game mode. That tag names the user interface globals
-   (s_ui_globals_definition, window_channels.h), the screen definitions and the game variant settings. */
+/* The current map chooses the interface tags for the main menu, campaign or multiplayer.
+   Each set names the screens, shared settings and default game variants. */
+
 #ifndef UI_DEFINITION_H
 #define UI_DEFINITION_H
 
@@ -49,9 +49,11 @@ struct s_user_interface_shared_globals
 CHECK_SIZE(s_user_interface_shared_globals, 0x20);
 CHECK_OFFSET(s_user_interface_shared_globals, game_variant_settings.tag_index, 0x14);
 
-/* Gets the shared globals for the type of the loaded scenario. */
+/* Return the shared globals, or NULL if no scenario is loaded or the mode has no tag. */
 s_user_interface_shared_globals *ui_mode_definition_get(void);
-void ui_game_variant_build_default(s_game_variant *variant, long engine_type);
+
+/* Start with the preset for this saved game type, apply the map's overrides and validate the result. */
+void ui_game_variant_build_default(s_game_variant *variant, long saved_game_type);
 
 /* Gets the user interface globals tag that the shared globals name, or null. */
 s_ui_globals_definition *__fastcall ui_definition_get(void);

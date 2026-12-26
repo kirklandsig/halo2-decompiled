@@ -1,5 +1,5 @@
 /* Players, actors and object headers live in fixed-size pools. A datum index combines a slot number
-   in the low 16 bits with the slot's salt in the high 16. The salt changes when a slot is reused. */
+   in the low 16 bits with the slot's salt in the high 16. A changed salt makes an old index fail lookup. */
 
 #ifndef DATA_ARRAY_H
 #define DATA_ARRAY_H
@@ -49,8 +49,8 @@ struct s_record_pool
 	dword *bitmap; /* one set bit per occupied slot */
 };
 
-/* A walk over the records in use. The caller sets data, and index and datum_index to NONE, before the first
-   step. */
+/* A walk over the records in use. Set data to the pool and index to NONE before the first step.
+   Each step writes the slot number to index and the slot number with its salt to datum_index. */
 struct s_record_pool_iterator
 {
 	s_record_pool *data;
@@ -86,8 +86,8 @@ void record_pool_adopt_records(s_record_pool *pool, long maximum_count, byte *el
 /* Makes the pool valid, frees all slots and restarts the salt sequence. */
 void record_pool_activate(s_record_pool *pool);
 
-/* Claims a free slot with the supplied salt and returns its datum index. Also consumes the pool's next
-   salt. Returns NONE for an occupied or out-of-range slot. */
+/* Claims the slot named by datum_index and returns that index. The caller must supply a nonzero salt
+   in its high 16 bits. Also consumes the pool's next salt. Returns NONE for an occupied or out-of-range slot. */
 long datum_new_at_index_with_salt(s_record_pool *pool, long datum_index);
 
 /* Clears one slot and assigns the next salt without changing the bitmap or counts. */

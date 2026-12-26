@@ -31,7 +31,7 @@ struct s_firing_position_candidate_view
 	byte approach_measurements[0x30 - 0x18];
 	real target_distance_squared;
 	byte directions_and_scores[0x5c - 0x34];
-	short cover_side; /* Zero for no cover. */
+	short cover_side; /* 0 for no cover, 1 for right, 2 for left, 3 for center. */
 	byte cover_geometry[0x78 - 0x5e];
 };
 CHECK_SIZE(s_firing_position_candidate_view, 0x78);
@@ -48,7 +48,8 @@ struct s_firing_position_request
 	bool checks_visited_areas;
 	byte unknown005[3];
 
-	/* Searching for a lost target uses the same space as the distance limits for retreat. */
+	/* Searching for a lost target shares these bytes with the distance bonuses for retreat
+	   and repositioning. The minimum distances are where the bonuses start, in world units. */
 	union
 	{
 		real minimum_travel_distance;
@@ -120,7 +121,7 @@ struct s_firing_position_request
 	byte target_distance_data[0x620 - 0x619];
 	point3f point;
 	point3f target_aim_origin;
-	point3f visibility_point;
+	point3f visibility_point; /* A cover search can test the last sighting of an unseen unit here. */
 	byte visibility_flags[0x648 - 0x644]; /* First byte allows blocked views. */
 	long target_root_index; /* NONE for an explicit point. */
 	long node_index; /* Target sector, or NONE if the ground route is unknown. */
@@ -146,8 +147,8 @@ struct s_firing_position_request
 	s_reference preferred_reference;
 	bool uses_flag_bonus;
 	byte unknown699;
-	short preferred_flags;
-	bool restricts_default_areas;
+	short preferred_flags; /* The bonus applies if all the position's usage flags are in this mask. */
+	bool restricts_default_areas; /* Skip default areas only if the order lists a preferred area. */
 	byte unknown69d[0x6a0 - 0x69d];
 
 	/* The flight planner reuses points gathered from the search areas. */
@@ -186,15 +187,16 @@ inline void request_initialize(s_firing_position_request *request)
 	request->uses_flag_bonus = true;
 }
 
-/* Lists up to maximum_count eligible positions from squad areas and then dynamic points. Returns the number
-   written. A null request skips the search-specific filters. */
+/* Returns the number of eligible positions written, up to maximum_count. Squad areas come first.
+   A squad-area search can omit dynamic points when the squad has a target and its areas yielded positions.
+   A null request skips the search-specific filters. A supplied request can gain flight points and an area mask. */
 short __stdcall firing_position_collect_candidates(
 	long actor_index, s_firing_position_candidate_view *entries, long maximum_count,
 	s_firing_position_request const *request);
 
-/* Fills in the request and returns the best reference or g_firing_position_none. On success the optional
-   reports give the candidate and any other claimant, or NONE. path_found says whether scratch holds reusable
-   path data. Swarms return no position and leave all outputs untouched. */
+/* Fills in the request despite the const parameter. Returns the best reference or g_firing_position_none.
+   On success the optional reports give the candidate and any other claimant, or NONE. path_found says
+   whether scratch holds reusable path data, even if no position won. Swarms leave all outputs untouched. */
 s_reference actor_find_firing_position(long actor_index, s_firing_position_request const *request,
 	s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *path_found);
 

@@ -1,8 +1,10 @@
-/* Decides whether a collision may do damage: a biped in a melee lunge neither takes nor causes any. */
+/* Tests whether an object can take collision damage or transfer it to another object.
+   A biped in a melee lunge can do neither. */
 
 #ifndef COLLISION_DAMAGE_ELIGIBILITY_H
 #define COLLISION_DAMAGE_ELIGIBILITY_H
 
+/* Tests the object receiving the damage. Returns false only for a lunging biped. */
 long __fastcall collision_damage_object_is_eligible(long object_index);
 
 /* Allows damage between two objects unless one of them is a biped in a melee lunge. */

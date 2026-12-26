@@ -14,15 +14,15 @@ extern dword g_main_map_change_request_time;  /* System time in milliseconds. */
 extern long g_texture_cache_wait_frame_count;
 extern char g_launch_argument_string[k_launch_argument_capacity];
 
-/* The tick loop checks this before each tick. Pending game requests and frames reserved for loading
-   textures or geometry stop the remaining ticks for this frame. */
+/* Stops the remaining ticks for a pending map change, BSP switch, restart, revert, save or quit to the
+   menu, or while waiting for textures or geometry. A pending core load alone does not stop the ticks. */
 bool __fastcall main_has_pending_request(void);
 
-/* A restart stays pending while the game is paused or no game is running. */
+/* Restarts a running game unless its clock is active and paused. Otherwise leaves the request pending. */
 void __fastcall main_perform_level_restart(void);
 
-/* Consumes the player request. Returns true and schedules a revert if the cutscene allows it and any required
-   wait for the next map is over. */
+/* Always clears the player request. Returns true and schedules a revert if the cutscene allows it and any
+   required wait for the next map is over. An accepted request keeps revert sounds and drops cinematic music. */
 bool __fastcall main_start_player_revert(void);
 
 /* Records a load error and requests an unload without a replacement map. Resets the session manager during a
@@ -32,8 +32,8 @@ void __fastcall main_request_map_unload(void);
 /* Cancels any active map copy and waits for saved game storage to go idle before launching another program. */
 void __fastcall main_finish_background_work(void);
 
-/* In a campaign, the save sound and the message for every local player precede the checkpoint write. The
-   next pass writes it if the game is still running. */
+/* Requests a checkpoint for the next pass. In a campaign, clears the HUD messages, plays the save sound
+   if defined and tells every active local player that the game is saving. */
 void __fastcall main_request_checkpoint_save(void);
 
 /* If bsp_index names a valid BSP, it replaces the pending destination. Requesting the current BSP cancels
@@ -43,8 +43,8 @@ void __fastcall main_ask_to_change_bsp(short bsp_index);
 /* Repeated requests share one profile save and one notice for the first local campaign player. */
 void __fastcall main_request_profile_save(void);
 
-/* The game alternates between two checkpoint slots. In a campaign the completion message replaces the save
-   notice for every active local player. */
+/* Writes to the other checkpoint slot if the game is running, then clears the request. In a campaign
+   every active local player gets the completion message even if the write was skipped. */
 void __fastcall main_perform_checkpoint_save(void);
 
 /* Only changed profiles are written. The first local campaign player gets the completion message. */

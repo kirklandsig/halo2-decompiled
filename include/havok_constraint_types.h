@@ -98,8 +98,10 @@ public:
 	virtual s_havok_solver_result *runtime() = 0;
 	virtual long result_count() const = 0;
 	virtual s_havok_bool_result valid() const = 0;
+	/* Returns the Havok kind. The physics model uses a separate numbering for constraint_type. */
 	virtual long kind() const = 0;
-	/* Either body can ask the owner to remove this constraint. */
+	/* When either body leaves the world, asks the owning island to remove this constraint.
+	   Does nothing without an owner. Contacts override this handler to ignore the event. */
 	virtual void event_2(hkEntity *entity);
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output) = 0;
 	virtual void info(s_havok_constraint_info *output) const = 0;
@@ -152,7 +154,8 @@ struct s_havok_limited_hinge_description : s_havok_rigid_constraint_description
 	float friction;
 };
 
-/* A free hinge needs a pivot and axle on each body and a perpendicular on A. */
+/* A free hinge stores a pivot on each body and the axle on B. On A, axle_a and perpendicular_a
+   are the two directions perpendicular to the axle. */
 struct s_havok_hinge_description : s_havok_rigid_constraint_description
 {
 	__m128 pivot_a;
@@ -190,7 +193,8 @@ public:
 	void set_strength(float strength);
 	/* Copies pivots, axes, limits and friction. import_description also copies priority. */
 	void import_fields(s_havok_ragdoll_description const *description);
-	/* Skips limits whose axes are too close to parallel to give a stable rotation axis. */
+	/* In world space, twist is A's twist axis, cone is B's twist axis and plane is B's plane axis.
+	   Skips limits whose axes are too close to parallel to give a stable rotation axis. */
 	void build_swing_limits(__m128 const &twist, __m128 const &cone, __m128 const &plane,
 		s_havok_solver_input const *input, s_havok_solver_output *output) const;
 	void import_description(s_havok_ragdoll_description const *description);
@@ -231,7 +235,8 @@ public:
 	virtual s_havok_solver_result *runtime();
 	virtual long result_count() const { return k_result_count; }
 
-	/* Checks the axes and rejects a range over one turn. Reversed limits can pass. */
+	/* Checks that reference_b is perpendicular to axle_b but skips its length check.
+	   Rejects angle_max more than one turn above angle_min. Reversed limits can pass. */
 	virtual s_havok_bool_result valid() const;
 	virtual long kind() const { return _havok_constraint_kind_limited_hinge; }
 	/* Resets the previous angle and keeps the new settings even if validation fails. */

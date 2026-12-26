@@ -1,5 +1,5 @@
-/* Clusters, instances of level geometry and scenery can have baked lighting in a bitmap or in vertex streams.
-   The lightmap identifies each scenery object by its placement and model. */
+/* The lightmap supplies bitmaps for clusters, vertex streams for scenery and either for instances of
+   level geometry. It identifies each scenery object by its placement and model. */
 
 #ifndef LIGHTMAP_OBJECT_LOOKUP_H
 #define LIGHTMAP_OBJECT_LOOKUP_H
@@ -37,7 +37,7 @@ struct s_lightmap_bitmap_entry
 	byte unknown3;
 };
 
-/* A loaded resource can supply a packed light direction and a color for each vertex. */
+/* When present, stream 0 supplies a packed light direction and stream 1 a color for each vertex. */
 struct s_lightmap_vertex_streams
 {
 	long count;
@@ -111,8 +111,9 @@ CHECK_OFFSET(s_level_lightmap, object_count, 0x58);
 CHECK_OFFSET(s_level_lightmap, objects, 0x5c);
 CHECK_OFFSET(s_level_lightmap, object_runs, 0x64);
 
-/* Returns the first scenery index matching the placement and render model checksum, or NONE if no lightmap or
-   entry matches. Only placement source 0 also checks the structure where the object originated. */
+/* Returns the first index in objects and object_runs matching the unique ID, object type, placement source
+   and render model checksum, or NONE if no entry matches or there is no lightmap. Only source 0 also
+   checks the structure where the object originated. */
 long __fastcall lightmap_find_object_entry(s_scenery_location *location, long model_checksum);
 
 #endif

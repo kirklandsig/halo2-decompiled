@@ -11,7 +11,8 @@ struct s_device_type_definition;
 
 extern s_device_type_definition g_object_type_device;
 
-/* Ignores NONE. Clamps the group value to [0, 1] and stops each member at that power or position. */
+/* Ignores NONE. Clamps the group value to [0, 1] and stops each member at that power or position.
+   A snap bypasses the single-change rule and leaves the group's record of earlier changes intact. */
 void __fastcall device_group_snap_value(long group_index, real value);
 
 /* Plays an effect or sound on the device. Ignores NONE and other kinds of tags. */
@@ -47,12 +48,15 @@ bool __fastcall control_is_usable_from_direction(long control_index, vector3f co
 /* Passes a unit's touch on to the device when it is a control. */
 void __fastcall device_touched_by_unit(long device_index, long unit_index);
 
-/* Returns true if the named power animation starts. Falls back to the default on failure.
+/* Returns true and enables scripted power if the named animation starts. On failure, tries the
+   default power animation, disables scripted power and returns false.
    Does nothing and returns false without a device and animation state. */
 bool __fastcall device_change_power_animation(long device_index, long name);
 
 /* On a scripted position channel, move to target clamped to [0, 1]. All times are in seconds.
-   The ramps fit inside duration, with ramp-up first. Start at rest unless keep_velocity is set. */
+   Negative times count as zero. Ramp-up takes priority when the ramps exceed duration.
+   Start at rest unless keep_velocity is set. A duration below 0.0001 seconds or a change smaller
+   than 0.000001 snaps the motion to the target. */
 void __fastcall device_position_motion_start(
 	long device_index, real target, real duration, real ramp_up_time, real ramp_down_time,
 	bool keep_velocity);

@@ -55,14 +55,16 @@ struct s_havok_triangle_with_sources;
 class c_havok_convex_feature_reducer
 {
 public:
-	/* Returns one bit per edge containing the projected point on its inner side. A nonzero orient
-	   requests a separating normal when all three tests pass. */
+	/* Bit i is set if the point projects inside the edge opposite corner i. A nonzero orient saves
+	   the face normal. If all three bits are set, it also reverses the triangle when necessary
+	   to point the normal from the first shape toward the second. */
 	int havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient);
 
-	/* Updates both vertex counts and returns e_segment_triangle_result. segment_side is 1 for the
-	   first shape's edge and -1 for the second. own_plane selects which plane to test first. */
+	/* Returns e_segment_triangle_result. Dropping an endpoint or corner decrements its count.
+	   A crossing leaves both counts alone. own_plane requests a fresh plane test, otherwise the
+	   saved normal and edge tests are reused. segment_side is 1 for the first shape's edge, -1 for the second. */
 	int havok_convex_reduce_segment_triangle(s_havok_search_segment *segment,
-		s_havok_triangle_with_sources *triangle, int *segment_count, int *facet_total,
+		s_havok_triangle_with_sources *triangle, int *endpoint_count, int *triangle_corner_count,
 		s_havok_triangle_plane_priority own_plane, long segment_side);
 
 	/* Keeps a vertex and the opposite face when possible, otherwise the closest two edges. */
@@ -113,8 +115,9 @@ static __declspec(align(16)) const unsigned long search_magnitude[k_search_vecto
    The all-inside mask keeps the triangle without consulting this table. */
 static const signed char search_corner[k_triangle_edge_mask_count] = { -1, 0, 1, -6, 2, -7, -8, -1 };
 
-/* Tests faces containing the newest vertex. Returns the corner opposite the separating face or -1
-   for overlap. The definition precedes this header in havok_convex_feature_search.cpp. */
+/* Tests faces containing the newest vertex. orientation is 1 for a tetrahedron on the first shape,
+   -1 on the second. Returns the corner opposite the selected face or -1 if none qualifies.
+   The definition precedes this header in havok_convex_feature_search.cpp. */
 int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point, __m128 const *vertices, float orientation);
 
 /* The first lane holds the sum of x, y and z. */
@@ -244,7 +247,8 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 			{
 		case _search_triangle_edge:
 				switch (helper->havok_convex_reduce_segment_triangle(
-					(s_havok_search_segment *)features.b, (s_havok_triangle_with_sources *)features.a,
+					(s_havok_search_segment *)features.b,
+					(s_havok_triangle_with_sources *)features.a,
 					&features.second_vertex_count, &features.first_vertex_count,
 					s_havok_triangle_plane_priority(features.previous_b == 2), -1))
 				{
@@ -321,7 +325,8 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 							next = previous;
 						--features.second_vertex_count;
 						features.b[next] = features.b[features.second_vertex_count];
-						features.source_b[next] = features.source_b[features.second_vertex_count];
+						features.source_b[next] =
+							features.source_b[features.second_vertex_count];
 					}
 				}
 				else

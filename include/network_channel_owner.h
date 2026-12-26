@@ -1,5 +1,5 @@
-/* The network observer asks each session which channels it trusts and when they may send.
-   It also tells the session when a channel connects or closes. */
+/* The network observer asks each session which channels it trusts and which connections it may retry.
+   It also tells the session when a connection changes or a channel closes. */
 
 #ifndef NETWORK_CHANNEL_OWNER_H
 #define NETWORK_CHANNEL_OWNER_H
@@ -14,11 +14,13 @@ public:
 	virtual bool channel_is_host_or_local(long channel_index) { return false; }
 	virtual bool channel_is_trusted(long channel_index) { return false; }
 
-	/* Force lets the host send to an empty machine. A peer that has begun leaving still cannot send. */
+	/* The observer sets force when reconnecting a previously connected channel. This lets the host
+	   retry a machine with no players. A peer that has begun leaving still refuses the retry. */
 	virtual bool channel_may_send(long channel_index, bool force) { return false; }
 
-	/* Reconnect to the host or reset the saved versions after a lost connection. */
-	virtual void channel_connection_changed(long channel_index, long remote_index, bool connected) {}
+	/* A peer announces itself when its connection to the host opens. On disconnect the host forgets
+	   the versions sent to that peer so it can send full updates when the peer returns. */
+	virtual void channel_connection_changed(long channel_index, long local_sequence, bool connected) {}
 	virtual void channel_closed(long channel_index) {}
 
 	/* A channel can have a member slot before the roster arrives. Return NONE for no slot. */

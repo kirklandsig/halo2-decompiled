@@ -1,4 +1,5 @@
-/* Collision between two boxes. */
+/* A box pair can keep an agent for repeated contacts. The two queries below run without one
+   and add each box's rounding radius to its half extents before testing for overlap. */
 
 #ifndef HAVOK_BOX_BOX_QUERIES_H
 #define HAVOK_BOX_BOX_QUERIES_H

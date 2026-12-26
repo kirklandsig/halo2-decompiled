@@ -12,11 +12,11 @@
 struct s_flags_writer
 {
 	s_bitstream *stream;
-	long first_index;
+	long first_index; /* First bit of the block. Pass absolute bit indices to flags_writer_begin. */
 	long flag_count;
 	dword requested;
-	dword started;
-	dword written;
+	dword started; /* Every field begun, including unrequested fields. */
+	dword written; /* Set at begin for requested fields and cleared at end if the field is taken back. */
 	dword discarded; /* Fields the caller asked to take back. */
 	dword truncated; /* Fields taken back for lack of room. */
 	bool space; /* All presence bits and reserve_bits fit at the start. */
@@ -50,7 +50,8 @@ inline void flags_writer_initialize(s_flags_writer *writer, s_bitstream *stream,
    Pair every call with flags_writer_end, even when this returns false. */
 bool flags_writer_begin(s_flags_writer *writer, long index, char const *name);
 
-/* Rewinds discarded or oversized fields and leaves a zero bit for each omitted field. */
+/* Rewinds discarded fields and fields that leave fewer than reserve bits free.
+   Advances over the zero presence bit of each omitted field. The write buffer must start cleared. */
 void flags_writer_end(s_flags_writer *writer);
 
 #endif

@@ -1,5 +1,5 @@
-/* An actor searching for a lost target checks the areas it has already visited. When the search ends it can
-   return to a firing position. */
+/* Actors searching for a lost target use the target's shared history of recently searched areas to choose
+   where to look next. When the search ends they can return to a firing position. */
 
 #ifndef ACTOR_BEHAVIOR_TARGET_SEARCH_H
 #define ACTOR_BEHAVIOR_TARGET_SEARCH_H
@@ -8,8 +8,10 @@ struct s_reference;
 struct s_slot_handler_1;
 struct s_slot_handler_2;
 
-/* Both the zone and area are NONE when no search area is selected. */
+/* An area reference stores the zone in entry_index and the area in block_or_type.
+   Both are NONE when no area is selected. */
 extern s_reference g_ai_area_reference_none;
+
 extern s_slot_handler_1 g_actor_behavior_target_search;
 extern s_slot_handler_2 g_actor_behavior_after_search;
 

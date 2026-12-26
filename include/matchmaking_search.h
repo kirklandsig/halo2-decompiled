@@ -5,9 +5,10 @@
 
 class c_session_state_matchmaking;
 
-/* Once the previous match closes, the host requests places in the first qualifying session. A timeout or an
-   empty search returns the party to the choice of hosting or joining. Returns true on a selection, failure or
-   return to that choice. */
+/* The host can start searching while the previous match closes. Once it closes, the host requests places
+   in the first qualifying session. A timeout or a finished search without a selection returns the party to
+   the choice of hosting or joining. A search error ends matchmaking. Returns true on a selection, reported
+   error or return to that choice. */
 bool __fastcall matchmaking_update_search(c_session_state_matchmaking *state);
 
 #endif

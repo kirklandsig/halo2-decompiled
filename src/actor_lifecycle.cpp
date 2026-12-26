@@ -427,7 +427,7 @@ void actor_apply_unit_controls(long actor_index)
 	{
 		s_unit_control_input state;
 		unit_control_state_set_defaults(&state);
-		state.name = actor->animation_mode;
+		state.stance_name = actor->animation_mode;
 		state.buttons = actor->unit_action_requests;
 		state.throttle = actor->movement;
 		*(real *)&state.main_fire_pull = actor->primary_weapon_trigger;

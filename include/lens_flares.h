@@ -15,7 +15,8 @@ enum
 	_lens_flare_element_shrinks_when_covered_bit = 2,
 	_lens_flare_element_tests_depth_bit = 3,
 	_lens_flare_element_keeps_its_color_bit = 4,  /* without the color of the flare */
-	/* uses the slot's own visibility, without the linked slot and the opacity curve */
+	/* Uses the slot's own visibility for opacity. A zero from the linked slot or opacity curve
+	   still hides all the images in the flare. */
 	_lens_flare_element_ignores_link_bit = 5,
 };
 #define LENS_FLARE_ELEMENT_FLAG(bit) (1 << (bit))
@@ -45,7 +46,7 @@ enum
 	k_lens_flare_skips_visibility_test_flag = 2,
 	k_lens_flare_hidden_in_third_person_flag = 4,
 	k_lens_flare_hidden_in_first_person_flag = 8,
-	/* Bits 4 and 5 speed up visibility changes in render_filters_and_visibility. */
+	/* Bit 4 speeds up fading in and bit 5 speeds up fading out in render_filters_and_visibility.cpp. */
 	k_lens_flare_stores_scale_flag = 0x40,  /* stores a scale in place of color */
 	k_lens_flare_hidden_without_strength_flag = 1,  /* in flags_third */
 	k_lens_flare_starts_with_level_flag = 1,  /* in timing_flags, otherwise each slot offsets its start time */
@@ -64,7 +65,8 @@ struct s_lens_flare_curve_list
 	byte *elements;
 };
 
-/* One image in the flare tag. Strength interpolates between the size and opacity limits. */
+/* One image in the flare tag. Strength from 0 to 1 selects between the lower and upper limits.
+   Size gives the half width and half height before scaling. Opacity is clamped to 0 through 1. */
 struct s_lens_flare_element
 {
 	word flags;
@@ -87,7 +89,8 @@ CHECK_SIZE(s_lens_flare_element, 0x30);
 struct s_lens_flare_definition
 {
 	byte unknown00[8];
-	/* The angle test uses the projection of the vector to the viewer onto the flare direction. */
+	/* These thresholds apply to the dot product of the flare direction and the vector to the viewer.
+	   The vector keeps its length. The fade runs from full at near_angle to zero at far_angle. */
 	real near_angle;
 	real far_angle;
 	real test_radius; /* World units before scaling. */
@@ -96,7 +99,7 @@ struct s_lens_flare_definition
 	real near_distance; /* Depth along the camera forward axis in world units. */
 	real far_distance;
 	byte unknown20[4];
-	long image_tag;
+	long image_tag; /* NONE uses the round spot bitmap from the render globals. */
 	union
 	{
 		dword flags;

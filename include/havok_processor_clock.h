@@ -16,7 +16,7 @@ public:
 
 	virtual unsigned __int64 havok_clock_get_ticks();
 
-	/* Convert the lowest tick ratio from ten trials to processor ticks per second and cache that rate. */
+	/* Use the lowest ratio of processor ticks to performance counter ticks in ten trials to cache the rate. */
 	virtual unsigned __int64 havok_clock_get_ticks_per_second();
 };
 

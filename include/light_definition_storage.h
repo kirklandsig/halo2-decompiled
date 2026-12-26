@@ -29,7 +29,7 @@ struct s_light_definition_defaults
 	long value80;  /* The low half supplies shader switch 3. */
 	real value84;
 	byte unknown88[6];  /* Includes shader switch 2 at 0x8a. */
-	short projection_mode;  /* Mode 1 measures depth from the cone origin. */
+	short projection_mode;  /* Mode 1 scales projection depth over the distance from the near to the far plane. */
 	long flare_reference[k_shadow_light_tag_words];  /* Lens flare tag and index. */
 	real minimum_radius;
 	long beam_reference[k_shadow_light_tag_words];  /* Beam tag and index. */

@@ -10,6 +10,7 @@ void __fastcall liquids_initialize();
 /* Activation discards any liquids left in the pool. */
 void __fastcall liquids_activate();
 
+/* Marks the pool inactive. Its records remain until the next activation. */
 void __fastcall liquids_deactivate();
 
 /* The game state allocator owns the storage, so disposal only drops the reference. */
@@ -30,9 +31,10 @@ long __fastcall liquid_get_object(long index);
    either index set to NONE has no effect. */
 void __fastcall liquid_set_opacity_on_object(long tag_index, long object_index, real opacity);
 
-/* Returns a new liquid index or NONE if the pool is unavailable or full, an index is NONE or the tag lacks a
-   marker. A retarget request always returns NONE. On a projectile it moves the targeted arcs in the owner's
-   object tree to the projectile and restarts their fade. */
+/* Returns a new liquid index or NONE if the pool is unavailable or full, an index is NONE or the tag lacks
+   a marker name. An effect-driven liquid starts invisible. A retarget request always returns NONE.
+   On a projectile it sets the endpoints of targeted liquids in the owner's object tree to the projectile's
+   current position and restarts their one-third-second fade. */
 long __stdcall liquid_create_or_retarget(long tag_index, long object_index);
 
 /* A hidden object or parent normally hides the liquid too. An item held in hand still shows it. */

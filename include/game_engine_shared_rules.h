@@ -92,7 +92,7 @@ struct s_game_engine_globals
 	byte unknowne2[2];
 	real timers[k_local_player_limit];  /* fade to black, 0 clear to 1 black */
 	byte timer_flags;  /* one bit per local view waiting for geometry */
-	byte geometry_wait_ticks[k_local_player_limit];
+	byte geometry_wait_ticks[k_local_player_limit];  /* draws of each view while waiting for geometry */
 	byte unknownf9;
 	short inactive_ticks;  /* consecutive ticks outside active play */
 	s_stats stats;
@@ -179,10 +179,11 @@ void __fastcall game_engine_assign_team_designators(void);
 /* Returns a bit for each team that a player may change to, or 0 without teams. */
 word __fastcall game_engine_get_selectable_teams(void);
 
-/* Returns the score of a player alone, or 0 without a game engine. */
+/* Returns the player's own score for the current round, or 0 without a game engine. */
 long __fastcall game_engine_get_individual_score(long player_index);
 
-/* Returns the score of an active team, or -1 for any other team or without teams. */
+/* Returns the current round score of a team that has taken part, even if all its players left.
+   Returns NONE for any other team or without teams. */
 long __fastcall statborg_get_team_score(long team);
 
 /* Writes the nonnegative clock in seconds and its type, 1 for elapsed time or 2 for time remaining. */
@@ -216,6 +217,7 @@ bool __fastcall game_engine_carrier_can_use_vehicles(void);
 /* Tells whether the player is a juggernaut whose weapons use no rounds and never overheat. */
 bool __fastcall game_engine_player_has_infinite_ammunition(long player_index);
 
+/* Tells whether a multiplayer game engine is selected, including between rounds. */
 bool __fastcall game_engine_is_active(void);
 
 /* Requests an e_match_round_state transition. Distributed clients leave this to the host. */
@@ -262,7 +264,8 @@ void __fastcall game_engine_render_hud_for_player(long local_player_index);
 /* Tells the engine a player is at an objective item, or restarts the cleanup time of a plain weapon. */
 void __fastcall game_engine_on_player_at_weapon(long object_index, long player_index);
 
-/* Registers a team or neutral item if the list has room and reports a pickup if a unit already holds it. */
+/* Registers an objective item if the list has room and reports a pickup if a unit already holds it.
+   The slot identifies a team or neutral objective, an Oddball ball or a territory. */
 void __fastcall game_engine_register_objective(long object_index, short objective_slot);
 
 /* Takes an item off the list of objective items, after noting that its holder lost it. */
@@ -282,8 +285,9 @@ void __fastcall game_engine_rebind_map_items(s_netgame_entry_state *entries);
    Without an engine only an explicit inactive entry matches. */
 long __fastcall game_engine_type_list_find(long type, long count, short const *types);
 
-/* Adds points to a player and the team, and ends the round when the score to win is reached. A score stays
-   between -30000 and 30000. Returns false when no round is running or there is no player. */
+/* Adds delta to the player's round score, clamped to plus or minus k_statistic_limit.
+   A team adds the points or takes its lowest or highest player score, counting only increases in the
+   latter two modes. Reaching the score to win ends the round. Returns false without an active round or player. */
 bool __fastcall game_engine_add_player_score(long delta, long player_index);
 
 /* Starts the unit's camouflage fade for active camouflage. Ignores other effects. */
@@ -305,11 +309,12 @@ void __fastcall game_engine_score_to_text(long score, word *text);
    at the round or win limit, after round 32 or when finish_game is set. */
 void __fastcall game_engine_win_round(long player_or_team, bool finish_game);
 
-/* Writes minutes and seconds for the clock character, or an error message for any other code.
+/* Writes minutes and seconds for the clock character (0xe423), or an error message for any other code.
    maximum_count is the buffer capacity in wide characters. */
 void __fastcall game_engine_get_clock_text(long code, word *buffer, long maximum_count);
 
-/* Adds the scores of the round to the totals of the players and teams. */
+/* Adds round scores to player and team totals and resets kill streaks and chains.
+   Clears the round scores unless the finish countdown has started. */
 void __fastcall game_engine_bank_round_scores(void);
 
 /* Keeps a player under active camouflage for as long as the rules of the engine grant it. */
@@ -386,8 +391,9 @@ void __fastcall game_engine_give_starting_equipment(long unit_index);
    changes at warning times and ends play on the last tick, even if the display reached zero earlier. */
 void __fastcall game_engine_update_round_clock();
 
-/* Checks each object every 30 ticks. An approaching player protects items except empty weapons.
-   Objective weapons also need the game type's permission for removal. */
+/* Outside distributed client mode, checks each unit, item and crate every 30 ticks.
+   An approaching player protects ordinary items except empty weapons. Objective weapons skip the
+   ordinary timer and stay if a player approaches or the game type refuses removal. */
 void __fastcall game_engine_remove_abandoned_objects(void);
 
 /* Records the starting tick and resets player life timers on entry to play.

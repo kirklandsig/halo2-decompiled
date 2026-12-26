@@ -6,7 +6,10 @@
 struct s_swarm_attachment_marker;
 union vector3f;
 
-/* Attaches the creature at the marker's node. */
+/* Attaches at the marker's node and requests a takeover animation for a swarm creature.
+   The marker's forward axis becomes up.
+   The creature faces along the approach projected onto that plane. If the projection fails, only the
+   position is set. Always returns true. */
 bool __fastcall swarm_creature_attach_to_body(
 	long creature_index, s_swarm_attachment_marker const *marker, vector3f const *approach_direction,
 	long body_index);

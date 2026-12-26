@@ -1,4 +1,4 @@
-/* Tag functions: curves in the tags that turn an input into a number or a color. */
+/* Tag curves control values such as light intensity and particle color. A curve can blend two ranges. */
 
 #ifndef TAG_FUNCTION_H
 #define TAG_FUNCTION_H
@@ -8,22 +8,25 @@
 struct s_tag_data;
 struct color3f;
 
-/* Evaluates a function at an input and limits the result to 0 to 1. range, from 0 to 1, blends between the
-   two ranges, if the function has them. */
+/* Read an s_tag_data, blend the two ranges if present (0 for the first, 1 for the second),
+   then clamp to [0, 1]. A constant returns the blend fraction or zero for a single range.
+   Empty data and the multi-key and multi-spline types give zero. */
 real __fastcall tag_function_evaluate_fraction(void const *function, real input, real range);
 
-/* Maps a value from 0 to 1 to the output bounds of the function. If the output is a color, the value is
-   returned as it is. */
-real __fastcall tag_function_scale_to_bounds(s_tag_data const *function, real value);
+/* Requires a header. Clamp the fraction to [0, 1] and map it between the scalar endpoints.
+   For color output return the fraction unchanged, even outside that interval. */
+real __fastcall tag_function_scale_to_bounds(s_tag_data const *function, real fraction);
 
 /* Evaluates a function at an input and maps the result to its output bounds, or returns it as it is if the
    output is a color. A function without data gives 0. */
 real __fastcall tag_function_evaluate(s_tag_data const *function, real input, real range);
 
-/* Maps a fraction to a packed color. Returns white if the function has no data. */
+/* Map a fraction to a packed color. A constant uses the first entry unless it blends multiple colors.
+   Otherwise clamp to [0, 1] and interpolate evenly spaced colors or give gray for a scalar.
+   Empty data gives opaque white. */
 dword __fastcall tag_function_get_packed_color(s_tag_data const *function, real input);
 
-/* As tag_function_get_packed_color, but gives the color as three reals. */
+/* Write the same color as red, green and blue components, dropping alpha. */
 void __fastcall tag_function_get_color(s_tag_data const *function, real input, color3f *color);
 
 #endif

@@ -32,18 +32,21 @@ void __fastcall network_session_expire_reservations(c_network_game_session *sess
 long __fastcall network_session_get_open_slot_count(c_network_game_session *session);
 
 /* A change of host keeps the roster but discards reservations and pending acknowledgements. Clearing the
-   saved versions forces full updates. With reset_limits, restore both limits to 16 and count the change. */
+   saved versions forces full updates. With reset_limits, restore the machine and player limits to 16
+   and advance the settings version. */
 void __fastcall network_session_reset_membership(c_network_game_session *session, bool reset_limits);
 
-/* The host matches machines by identity so that moving a member preserves its players. With no previous
-   list, the update introduces every member and player and names the leader. */
+/* Compare two s_network_session_membership blocks and write an s_membership_update. Matching machines
+   by identity preserves their players when indices change. A null previous_data gives a full roster
+   including the leader. */
 void __stdcall network_session_build_membership_update(
 	c_network_game_session *session, const byte *current_data, const byte *previous_data, byte *update_data);
 
 /* The session keeps the reason, an e_network_session_disconnect_reason, for the session manager. */
 void __fastcall network_session_disconnect(c_network_game_session *session, long reason);
 
-/* Losing the selected successor cancels the proposal and restarts the search timer. */
+/* Remove this member from the host candidates. If it was the selected successor, cancel the proposal
+   and restart the search timer. */
 void __fastcall network_session_clear_peer(c_network_game_session *session, long peer_index);
 
 /* A change of connection clears local player refusals and lets the next clock request go out at once. */
@@ -53,8 +56,8 @@ void __fastcall network_session_reset_refusals_and_clock(c_network_game_session 
    member with a channel to confirm the current mode. */
 void __fastcall network_session_enter_state_hosting(c_network_game_session *session);
 
-/* The election starts with the local proposal. The two masks become the pending and failed member sets in
-   network_session_update_election. */
+/* Propose this machine as host. Initially only this machine is pending and only the former host has
+   failed. These masks use session member indices. The proposal's masks use its own machine order. */
 void __fastcall network_session_enter_state_election(c_network_game_session *session);
 
 /* Propose this machine as host, put it in slot zero of the map and return its session member index.
@@ -74,8 +77,8 @@ bool __fastcall session_peer_map_update_reachable(
 bool __fastcall session_peer_map_set_connected(
 	s_session_peer_map *map, const s_session_member_identity *member, bool connected);
 
-/* These two return the index of the player or machine in the summary, or NONE. The user address points to an
-   XUID. The ID of a machine is that of the party that brought it. */
+/* In the summary functions below, one machine entry represents a whole party, identified by its session ID.
+   These two lookups return the summary index or NONE. user_address points to an XUID. */
 long __stdcall session_summary_find_player(s_session_summary *summary, long user_address);
 long __stdcall session_summary_find_machine(s_session_summary *summary, const s_session_id *id);
 

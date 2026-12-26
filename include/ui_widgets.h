@@ -1,5 +1,4 @@
-/* The base of all user interface widgets: the tree of parents and children, the focus, the bounds and the
-   animations. */
+/* Project a widget into a window, fill its item groups and draw its text as glyphs become available. */
 
 #ifndef UI_WIDGETS_H
 #define UI_WIDGETS_H
@@ -13,23 +12,23 @@ struct s_widget_item;
 class c_widget;
 class c_ui_text_base;
 
-/* Gets where the widget, moved by its animation, shows in a window with the bounds frame. */
+/* Apply the animation offset and depth, then write and return the projected rectangle in window pixels. */
 s_float_rect *__fastcall widget_project_bounds(
 	c_ui_widget *widget, s_float_rect *rect, short_rectangle2d const *frame);
 
-/* Shows count items in the widget's groups, one item in each, and hides the rest of up to 16 groups. */
+/* Show one item per group, skip missing groups and hide groups from count through 15. */
 void __fastcall widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
 /* Tells whether the widget is opening or closing. */
 bool __fastcall widget_is_transitioning(c_widget *widget);
 
-/* Draws a text within its bounds, with its substitutions made. */
+/* Project the bounds and optional clip into the screen and draw the substituted text at the given opacity.
+   A nonnegative cursor reveals one character per delay. Skip empty text and zero-sized bounds. */
 void __fastcall widget_text_draw(
 	c_ui_text_base *text, short_rectangle2d const *bounds, short_rectangle2d const *clip, real depth,
 	real alpha, short_rectangle2d const *screen);
 
-/* Shows a string of the screen's string list if the font has all its characters ready. Until then the old
-   text stays. */
+/* Keep the old text for NONE, a missing screen or pending glyphs. Otherwise set the screen string. */
 void __stdcall widget_text_set_if_ready(c_ui_widget *widget, long string_handle);
 
 #endif

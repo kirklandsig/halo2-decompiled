@@ -13,14 +13,14 @@
 enum e_camera_control_mode
 {
 	_camera_control_player = 0,
-	_camera_control_player_1,
+	_camera_control_player_1,    /* Same updates as player, but camera_reset_player_view ignores this mode. */
 	_camera_control_director,
 	_camera_control_unchanged,    /* the present update routines go on */
 	_camera_control_first_person  /* first person view, on a reset only */
 };
 
-/* What a player's unit does in a seat (s_camera_mode_state::seat_phase). Getting in and out count only for seats with a
-   camera of their own for it. */
+/* The unit's seat phase. Only seats with a transition camera report getting in or out.
+   Other seats count as seated throughout the entry and exit animations. */
 enum e_camera_seat_phase
 {
 	_camera_seat_phase_none = 0,
@@ -57,7 +57,8 @@ struct s_camera_mode_state
 	real transition_time_remaining; /* seconds left of the transition to this camera */
 	byte unknown08[4];
 	void *proc; /* the update routine */
-	/* The update routine's own state, which each routine lays out in its way. These are its first two words. */
+	/* The update routine's state starts here. First person keeps the last field of view in the first word.
+	   Following, director and spectator cameras each use a different record starting at the same address. */
 	real mode_state_data;
 	real second_state_word;
 	byte mode_state_tail[0x50 - 0x18]; /* Remainder of the update routine's state. */
@@ -111,8 +112,8 @@ void __fastcall camera_reset_player_view(long local_index);
 /* True while the spectator camera controls this local slot. */
 bool __fastcall camera_is_observer(long local_index);
 
-/* Returns the kind of view of a local player. A first person view counts as another kind until the transition
-   to it is over. */
+/* Returns an e_camera_view_type. A transition to first person returns _camera_view_other until it ends.
+   The spectator and the director without scripting also return _camera_view_other. */
 long __fastcall camera_get_view_type(long local_index);
 
 /* Gives all local cameras to the scripted camera, or gives each player the view that suits its unit again.
@@ -127,7 +128,7 @@ void __fastcall camera_start_fall_observer(long unit_index);
    camera starts in first person. */
 void camera_modes_reset(void);
 
-/* Advances each assigned camera by elapsed seconds and submits its view. Only the first assigned slot
+/* Advances each assigned camera by elapsed seconds of unscaled frame time. Only the first assigned slot
    runs the scripted callback directly. A camera that supplies no view resends its last command with
    the sets_view flag cleared. */
 void __fastcall camera_modes_update(real elapsed);

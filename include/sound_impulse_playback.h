@@ -10,6 +10,7 @@
    duration_address receives the duration in seconds or zero if playback fails. */
 void __stdcall sound_impulse_slot_play_permutation(
 	long tag_index, long object_index, real scale,
-	long first_decibels, long second_decibels, long label, long duration_address);
+	long first_decibels, long second_decibels,
+	long label, long duration_address);
 
 #endif

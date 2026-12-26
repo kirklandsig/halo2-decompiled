@@ -12,7 +12,8 @@ enum
 	k_havok_triangle_collection_kind = 11
 };
 
-/* Sphere and triangle queries store the local geometry and one contact ID per sphere. */
+/* Sphere and triangle agents cache four barycentric terms from the three corners.
+   A multisphere agent keeps one contact ID per sphere. An unused ID is 0xffff. */
 enum
 {
 	k_havok_multisphere_capacity = 8,
@@ -21,7 +22,8 @@ enum
 	k_havok_contact_id_none = 0xffff
 };
 
-/* Type -1 matches all shapes. Unlisted values return "unknown". */
+/* Return "HK_SHAPE_ALL" for the wildcard -1. Unlisted values, including the welding wrapper
+   type 20, return "unknown". */
 char const *__cdecl havok_shape_type_get_name(long type);
 
 #endif

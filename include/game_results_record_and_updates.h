@@ -1,5 +1,5 @@
-/* The local game or host records players, teams, machines and statistics. Clients follow the host
-   through snapshots and updates until the game ends or the map is left. */
+/* The game records players, teams, machines and statistics. In a distributed game the host
+   sends changes to the clients until the game ends or the map is left. */
 
 #ifndef GAME_RESULTS_RECORD_AND_UPDATES_H
 #define GAME_RESULTS_RECORD_AND_UPDATES_H
@@ -23,8 +23,8 @@ void __fastcall game_results_set_statistic(long player_index, long team_index, l
 void __stdcall game_results_build_update(
 	s_game_results_snapshot const *previous, s_game_results_snapshot const *current, s_game_results_update *update);
 
-/* Lists the players and the teams that took part, each best first. Both lists are empty until the results
-   are final. */
+/* Lists active player and team slots by standing, breaking ties by higher score. Allow 16 indices
+   in each array. Both counts are zero unless the results are valid and final. */
 void __fastcall game_results_list_players_and_teams(
 	long *player_indices, long *player_count, long *team_count, long *team_indices);
 
@@ -47,8 +47,8 @@ void __fastcall game_results_update(void);
    Only the host uploads a complete multiplayer game. */
 void __fastcall game_results_finish(void);
 
-/* Stops recording when the map is left. Results that are not final yet are marked as incomplete and
-   closed. */
+/* Does nothing without a multiplayer engine. Otherwise stops recording on leaving the map
+   and marks unfinished results incomplete before closing them. */
 void __fastcall game_results_finish_incomplete(void);
 
 /* Takes over a record received from the host as the results of this machine, and closes them once the
@@ -58,7 +58,8 @@ void __fastcall game_results_load_snapshot(s_game_results_snapshot *record);
 /* Stores the end time. If there is no host, the local machine becomes host if it is in the results. */
 void __fastcall game_results_set_end_time(void);
 
-/* Moves players and statistics by identifier while recording. New players start with empty statistics.
+/* While recording before the finish, moves players and statistics by identifier. New players start
+   with empty statistics. Vacant slots keep their player records but lose their statistics.
    Recorded events follow the new slots and use NONE for departed players. */
 void __fastcall game_results_rearrange_players(void);
 
@@ -68,8 +69,8 @@ bool __fastcall player_get_body_position(long player_index, point3f *position);
 /* Adds teams as they take part. A team stays in the results after its last player leaves. */
 void __fastcall game_results_mark_active_teams(void);
 
-/* Clears the results block and copies multiplayer rules, hopper, roster and machines from the options.
-   The local game and host start recording. Distributed clients receive results instead. */
+/* Clears the results block. With a multiplayer engine, copies the rules, hopper, roster and machines
+   from the options and starts recording on every machine except distributed clients. */
 void __fastcall game_results_start(void);
 
 #endif

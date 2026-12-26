@@ -333,17 +333,17 @@ done:
 // Maps a value from 0 to 1 to the output bounds of the function. If the output is a color, the value is
 // returned as it is.
 // @retail 0x13bb40
-real tag_function_scale_to_bounds(s_tag_data const *function, real value)
+real tag_function_scale_to_bounds(s_tag_data const *function, real fraction)
 {
 	s_function_header const *header = (s_function_header const *)function->address;
 	if (!(header->flags & k_function_output_kind_mask))
 	{
 		real lo = header->bounds.lo;
 		real hi = header->bounds.hi;
-		real t = 0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value);
+		real t = 0.0f > fraction ? 0.0f : (fraction > 1.0f ? 1.0f : fraction);
 		return (hi - lo) * t + lo;
 	}
-	return value;
+	return fraction;
 }
 
 // Evaluates a function at an input and maps the result to its output bounds, or returns it as it is if the

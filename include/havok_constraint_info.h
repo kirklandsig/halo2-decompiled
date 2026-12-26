@@ -3,7 +3,8 @@
 #ifndef HAVOK_CONSTRAINT_INFO_H
 #define HAVOK_CONSTRAINT_INFO_H
 
-/* Constraints report these counts to their owning island as rows are added or removed. */
+/* The island keeps the largest maximum_term_bytes or term_bytes it has seen on insertion.
+   The other three fields are amounts to add to or subtract from its running totals. */
 struct s_havok_constraint_info
 {
 	long maximum_term_bytes;

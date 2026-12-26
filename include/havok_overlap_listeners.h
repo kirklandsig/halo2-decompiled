@@ -5,7 +5,7 @@
 
 class c_havok_overlap_admission_listener;
 
-/* The caller sets this flag if its duplicate check finds the body in the volume. */
+/* Set only if the caller checked for duplicates and found this body. An unchecked body gets zero. */
 struct s_havok_prior_overlap_flag
 {
 	char value;

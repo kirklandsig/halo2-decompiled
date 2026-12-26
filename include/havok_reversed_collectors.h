@@ -1,4 +1,4 @@
-/* After a reversed query the pair collector swaps the bodies back without copying the stop flag.
+/* During a reversed query the pair collector swaps each pair back without copying the receiver's stop flag.
    The point collector moves the contact to the other body, reverses the normal and adopts the receiver's
    distance limit after forwarding each hit. */
 

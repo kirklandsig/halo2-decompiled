@@ -1,9 +1,12 @@
+/* A sound request can name a particular recording by its pitch range and permutation. */
+
 #ifndef SOUND_PERMUTATION_CHOICE_H
 #define SOUND_PERMUTATION_CHOICE_H
 
 #include "layout_checks.h"
 
-/* A sound permutation is selected by its pitch range and its index within that range. */
+/* Impulse slots keep this pair for playback and animation timing. NONE in either field leaves
+   the choice to playback. Both indices are relative to the start of their respective lists. */
 struct s_sound_permutation_choice
 {
 	char pitch_range_index;

@@ -12,17 +12,17 @@ struct s_bloom_overrides
 	bool is_enabled;
 	bool reset_requested; /* The next cutscene bloom pass clears all overrides. */
 	byte unknown02[2];
-	real blur_pass_count; /* Negative counts other than -1 become zero. */
+	real blur_pass_count; /* A fraction narrows the last pass. Negative counts other than -1 become zero. */
 	real brightness_threshold;
 	real strength;
-	real falloff;
-	real blur_scale;
-	bool source_blending_enabled;
-	bool discards_destination;
+	real falloff; /* Each pass spreads the samples 1 + falloff times as far as the previous pass. */
+	real blur_scale; /* Gives brighter samples more weight. */
+	bool source_blending_enabled; /* Reduces the added glow over bright areas. */
+	bool discards_destination; /* Replaces the view with the glow. */
 	bool unused_script_flag; /* Script 898 sets it. The bloom pass only clears it. */
 	byte unknown1b;
-	real composite_alpha;
-	real blur_offset;
+	real composite_alpha; /* Scales the glow mask. Defaults to 1. */
+	real blur_offset; /* Multiplies mean alpha in the blur by 1 + blur_offset. Defaults to 0.4. */
 };
 
 #endif

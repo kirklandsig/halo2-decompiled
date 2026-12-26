@@ -30,7 +30,7 @@ struct s_havok_contact_manifold_point
 			unsigned long id_and_flags; // ID in the low half, high bits keep the float finite
 		};
 	};
-	__m128 normal_and_distance; // World normal and signed separation
+	__m128 normal_and_distance; // World normal and signed separation when the point was last inserted or replaced
 };
 
 /* The owner receives a world point with the separation in its fourth component. */
@@ -41,7 +41,8 @@ struct s_havok_manifold_contact_request
 	char unknown20[0x10];
 };
 
-/* The pair asks its contact manager for an ID. A return value of 0xffff rejects the point. */
+/* The pair asks its contact manager for an ID. A return value of 0xffff rejects the point.
+   Managers that only report or ignore contacts return zero for every point. */
 class c_havok_manifold_contact_owner
 {
 public:
@@ -57,8 +58,9 @@ class c_havok_single_contact_owner;
 void __cdecl havok_contact_manifold_clear(s_havok_contact_manifold_point *entries, int *count,
 	c_havok_single_contact_owner *owner);
 
-/* Keeps up to four widely spaced points out of five and returns the new count. Releases discarded
-   IDs and fills gaps from the end. Neither body argument is used. */
+/* Selects up to four of five points by their spread in body A's local space and returns the new count.
+   Coincident or collinear points can leave fewer than four. Releases discarded IDs and fills gaps
+   from the end. Neither body argument is used. */
 int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **points, void *body_a, void *body_b,
 	c_havok_manifold_contact_owner *owner);
 

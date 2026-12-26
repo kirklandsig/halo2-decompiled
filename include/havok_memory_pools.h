@@ -56,8 +56,10 @@ public:
 	virtual void print_statistics(long stream) = 0;
 	virtual void get_statistics(long statistics_out) = 0;
 	virtual ~c_havok_abstract_allocator() {}
-	/* allocate_stack_overflow saves the current stack state in a new page and returns its first allocation.
-	   release_stack_overflow restores the saved state and frees the page. */
+
+	/* allocate_stack_overflow saves the stack state and returns the first allocation on a new page.
+	   Release that allocation last, with its original size. release_stack_overflow finds the page
+	   from the stack state, ignores block, restores the previous state and frees the page. */
 	virtual void *allocate_stack_overflow(long size);
 	virtual void release_stack_overflow(void *block, long size);
 
@@ -75,7 +77,7 @@ public:
 	long scratch_stack_state[k_havok_stack_state_words];
 };
 
-/* The page pool keeps one count of blocks in use per size class. */
+/* The page pool keeps one counter per size class. A failed refill still counts as an allocation. */
 struct s_havok_pool_list
 {
 	s_havok_pool_list()
@@ -92,6 +94,9 @@ class c_havok_page_pool_allocator : public c_havok_abstract_allocator
 public:
 	c_havok_page_pool_allocator();
 
+	/* The 8192-byte block limit includes a 16-byte header for allocate and allocate_aligned.
+	   allocate_aligned also reserves alignment extra bytes. Both return null if the block will not fit. */
+
 	virtual void *allocate(long size, long memory_class);
 	virtual void deallocate(void *address);
 	virtual void *allocate_aligned(long alignment, long size, long memory_class);
@@ -103,8 +108,9 @@ public:
 	/* An oversized release invokes the pool's error handler. */
 	virtual void release_block(void *address, long size, long memory_class);
 
-	/* The text report says statistics are disabled. The four-word report still returns byte counts
-	   for pages and blocks in use, followed by the last two pool counters. */
+	/* The text report says statistics are disabled. get_statistics writes four longs at statistics_out.
+	   They give page bytes including overhead, block bytes from in_use_counts at full class sizes,
+	   then pool_statistics[2] and pool_statistics[3]. */
 	virtual void print_statistics(long stream);
 	virtual void get_statistics(long statistics_out);
 
@@ -224,9 +230,9 @@ void __fastcall havok_memory_allocate_block(void);
 /* Reserves the AI scratch buffer and builds a fixed overflow pool on its aligned portion. */
 void __fastcall havok_scratch_pool_initialize(void);
 
-/* Skip nested cleanup. At high or critical pressure, try fixed and inactive objects before active ones.
-   Rebuild every eight evictions in an attempt, or on a failed eviction in the first attempt if the last
-   rebuild was at least ten ticks ago. */
+/* Skip nested cleanup. At high or critical pressure, search fixed and inactive islands before active ones.
+   If pressure stays high or critical, rebuild every eight evictions within an attempt.
+   A failed eviction on the first attempt also triggers a rebuild unless one ran in the last ten ticks. */
 void __fastcall havok_memory_relieve_pressure(void);
 
 /* Destroys the overflow allocators and returns the AI scratch buffer and physical memory. */

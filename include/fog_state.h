@@ -43,7 +43,7 @@ struct s_fog_state
 	real third_layer_amount;
 	color3f flat_color; /* Plane fog mixed with the third layer. */
 	real flat_amount;
-	long sheets_tag_index; /* NONE without sheets. */
+	long sheets_tag_index; /* NONE if no tag was chosen. A chosen tag can have zero coverage. */
 	color3f sheet_color;
 	color3f secondary_sheet_color;
 	real minimum_sheet_amount;
@@ -57,16 +57,16 @@ struct s_fog_state
 	real plane_amount;
 	real plane_full_distance;  /* where the fog is full, along the view and below the plane */
 	real plane_full_depth;
-	real fade_start_distance;
-	real fade_end_distance;
-	bool uses_fallback_fade;
+	real fade_start_distance; /* Heights above the plane where the first two layers begin */
+	real fade_end_distance;   /* and finish fading back in. */
+	bool uses_fallback_fade;  /* Uses heights of 1023 and 1024 world units. */
 	byte field_c1[3];
 	real height_offset_scale;
 	color3f plane_blend_color;
 	real plane_blend_amount;
 	real plane_blend_offset;
 	real plane_blend_weight;
-	real gamma_weight;
+	real gamma_weight; /* From 0 to 1, also controls how much the fog changes the bloom settings. */
 	real brightness_threshold;
 	real bloom_strength;
 	real target_gamma;
@@ -90,11 +90,13 @@ CHECK_OFFSET(s_fog_state, plane_viewer_depth, 0x10c);
 CHECK_OFFSET(s_fog_state, plane_start_distance, 0x110);
 CHECK_OFFSET(s_fog_state, layers_fraction, 0x118);
 
-/* Limits the colors, amounts and distances of the fog sheets, and clears them if they do not show. */
+/* Limits sheet colors, amounts and distances. Clears those values if the sheets do not show,
+   leaving sheets_tag_index unchanged. */
 void __fastcall fog_state_validate_sheets(s_fog_state *fog);
 
-/* Returns an e_fog_mode. At full depth with the other layers faded out, can move the plane fog
-   into an empty layer or one hidden behind opaque fog. This clears the separate plane amount. */
+/* Returns an e_fog_mode. At full depth with the distance layers faded out, can move plane fog
+   into an empty layer or one hidden behind opaque plane fog. This clears plane_amount and
+   plane_viewer_depth and sets layers_fraction to 1. */
 long __fastcall fog_state_choose_mode(s_fog_state *fog);
 
 /* Clears the fogs that the flags switch off and limits the colors, amounts and distances of the others. */

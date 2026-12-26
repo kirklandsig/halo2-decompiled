@@ -10,7 +10,8 @@
 #define MAXIMUM_IMPACTS_PER_COMPONENT 15
 #define k_havok_datum_index_mask 0xffff
 
-/* Each record in g_impact_arrays lists the impacts of one component. */
+/* Each record in g_impact_arrays lists one component's indices into g_impacts.
+   Deletion fills the gap with the last index and frees the list when it empties. */
 struct s_havok_impact_list
 {
 	short identifier;
@@ -36,7 +37,7 @@ struct s_impact_object_header
 struct s_component_impact_view
 {
 	byte unknown00[8];
-	short count; // Contacts still holding this impact
+	short count; // References held by contacts, joints or vehicle friction points
 	byte unknown0a[3];
 	char type; // Vehicle friction point index, or NONE
 	byte unknown0e[0xa0 - 0xe];
@@ -62,7 +63,8 @@ static inline long havok_impact_list_count(long list_index)
    Call havok_component_impact_make_room first. */
 void __fastcall havok_component_impact_add(s_havok_component *component, long impact_index);
 
-/* Unless preserve is set, releases one reference to each active impact of this friction point. */
+/* Releases one reference to each impact of this friction point with a positive count.
+   The shared sound pass sets preserve to skip the scan. */
 void __fastcall vehicle_release_contact_impacts(long const *object_index, long friction_point_index, bool preserve);
 
 #endif

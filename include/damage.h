@@ -68,7 +68,7 @@ enum
    0 to 255 on the way to the next stage. pending holds a delayed stage and the ticks until it comes. */
 struct s_object_region_state
 {
-	word destroyed_permutations; /* one bit for each destroyed stage */
+	word destroyed_permutations; /* one bit per stage already destroyed, skipped or blocked */
 	byte damage_level;
 	byte unknown03;
 	union
@@ -129,8 +129,8 @@ CHECK_OFFSET(s_damage_constraint, index, 0x12);
 struct s_damage_seat
 {
 	long label;
-	real direct_multiplier;
-	real radius; /* world units from the blast to the rider. Equality uses the outer multiplier. */
+	real direct_multiplier; /* share of the damage left by the vehicle when the rider is hit directly */
+	real radius; /* world units from the hit origin to the rider's bounds center. Equality uses the outer multiplier. */
 	real inner_multiplier;
 	real outer_multiplier;
 };
@@ -263,7 +263,7 @@ void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner)
    object has a shield and damage settings. */
 void __fastcall object_mark_shield_depleted(long object_index);
 
-/* Marks body and shield depleted once. Outside client mode, destroys flagged regions with the given
+/* Marks body and shield depleted once. Except on distributed clients, destroys flagged regions with the given
    owner and stage selection and kills seated bipeds in a dying vehicle. With notify_parent, the last
    rider's death can also trigger a vehicle's deferred death. */
 void __stdcall object_mark_body_depleted(
@@ -274,8 +274,9 @@ void __stdcall object_mark_body_depleted(
 void __stdcall damage_destroy_object(long object_index);
 
 /* Marks the event as a blast and tests up to 64 targets, skipping ignore_object_index (NONE skips none).
+   The separate event->ignored_object_index excludes an object from cover tests and hits passed to riders.
    Returns the last player unit tested, otherwise the first unit, the last object or NONE. Cover can block
-   damage without changing that choice. Outside client mode the blast also hits breakable surfaces. */
+   damage without changing that choice. Except on distributed clients the blast also hits breakable surfaces. */
 long __stdcall damage_apply_in_radius(s_damage_event *event, long ignore_object_index);
 
 /* Writes the global surface material for a model slot and returns material. A missing object or model
@@ -315,8 +316,9 @@ bool __fastcall damage_constraint_is_broken(long object_index, long constraint_t
 /* Tests the loosened bit. The joined parts no longer act as a single rigid body. */
 bool __fastcall damage_constraint_is_loosened(long object_index, long constraint_type, long constraint_index);
 
-/* Clears an object's damage flags and restores those of its regions that can be. The vitality stays as it
-   is, and a network client does nothing. */
+/* Clears the object's damage flags and the destroyed stages of restorable regions. Restores their model
+   parts where specified. Leaves vitality, partial region damage and pending stages alone.
+   Does nothing on a distributed client. */
 void __fastcall object_restore_damage_state(long object_index);
 
 /* When a living unit leaves and no biped remains, cancel the vehicle's deferred death and raise its body

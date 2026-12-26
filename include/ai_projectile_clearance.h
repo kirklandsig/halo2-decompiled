@@ -16,15 +16,15 @@ struct s_ai_capsule_view
 	real axis_x;
 	real axis_y;
 	real height;
-	long prop_ref_index; /* NONE when the thrower has no reference for this biped */
+	long prop_ref_index; /* Always NONE for capsules collected from the clump's member list. */
 	long object_index;
-	real radius; /* collision radius plus the friendly fire margin */
+	real radius; /* Collision radius plus 0.15 world units for friendly fire. */
 };
 
 /* Return true if the first 90 percent of flight clears both traces and friendly capsules.
    Only traces honor the object and vehicle exclusions. Steps last at most 0.2 seconds.
    Give flight_time in seconds, velocity in world units per second and signed vertical gravity
-   in world units per second squared. */
+   in world units per second squared. Negative gravity bends the throw downward. */
 bool __fastcall ai_projectile_path_is_clear(
 	long actor_index, point3f const *origin, vector3f const *velocity, real flight_time, real gravity,
 	long ignored_object_index, bool ignore_vehicles);

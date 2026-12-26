@@ -20,15 +20,16 @@ void __fastcall dynamic_firing_points_detach_actor(long actor_index);
 /* Sets the object whose firing points the actor uses, or NONE. A change takes the actor off its old set. */
 void __fastcall dynamic_firing_points_set_owner(long actor_index, long owner_index = NONE);
 
-/* Returns an empty set of 32 cover slots, or NONE if the object's first AI property does not allow
-   cover or no set is available. */
+/* Returns the index of a set of 32 empty cover slots, or NONE if the object's first AI property
+   does not allow cover, the root has no ground sector or the pool is full. */
 long __fastcall dynamic_firing_points_create_cover(long object_index);
 
-/* For a cover set, offset left (pose 1), right (2) or neither (3) at the marker's height, then
-   offset along its up axis in the horizontal plane. Returns true with a path point and reachable sector.
-   On success reported_point, if supplied, gets the world position. */
+/* For a cover set, move 0.25 world units along the marker's horizontal left axis for pose 1,
+   against it for pose 2 or neither for pose 3. Add 0.15 times the horizontal part of its up axis.
+   Returns true with a path point and sector reachable from the owner's ground point.
+   On success output_world_point, if supplied, gets the world position. */
 bool __fastcall dynamic_firing_points_project_marker(
-	long record_index, s_record_motion_view const *marker, short pose, point3f *reported_point,
+	long record_index, s_record_motion_view const *marker, short pose, point3f *output_world_point,
 	s_path_node_position *output, long *output_sector);
 
 /* Returns the first set for this object and type (0 for rings, 1 for cover), or NONE. */
@@ -42,7 +43,7 @@ void __fastcall dynamic_firing_points_attach_actor(long record_index, long actor
 s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_reference reference);
 
 /* The root's bounds center must be less than 15 world units from the actor. Its speed must be below
-   0.1 unless ignore_speed is set. NONE fails. */
+   0.1 world units per second unless ignore_speed is set. An object_index of NONE fails. */
 bool __fastcall dynamic_firing_points_can_attach(long actor_index, long object_index, bool ignore_speed);
 
 /* Fills a free slot with a standing position. Poses 1 through 3 mark cover. A null direction gives
@@ -52,12 +53,14 @@ bool __fastcall dynamic_firing_points_add_marker(
 	long record_index, s_path_node_position const *point, short entry_index, short pose, long sector_index,
 	vector3f const *direction);
 
-/* Finds up to capacity cover markers of an object and returns their number. They have three names, which
-   give the types 2, 1 and 3 in this order. types may be null. */
+/* Returns the number of cover markers found, up to capacity, in pose order 2, 1, 3.
+   Supply at least one marker slot. A failed search can write a fallback there even when the
+   count is zero. types may be null. */
 short __stdcall dynamic_firing_points_collect_markers(
 	long object_index, s_object_marker *markers, short *types, short capacity);
 
-/* Check the current set or attach to rings around the owner. A failed check detaches the actor.
+/* Check the current set or attach to rings around the owner. Attaching to rings adds eight seconds
+   to the wait for squad reassignment. A failed check detaches the actor.
    More than five seconds of failed attachment tests, or entering a vehicle, clears the owner. */
 void __stdcall dynamic_firing_points_update_actor(long actor_index);
 

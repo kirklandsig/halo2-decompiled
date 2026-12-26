@@ -22,14 +22,15 @@ inline bool port_mouse_aims(long player_index) { return false; }
 inline void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta) {}
 #endif
 
-/* A received lock carries the flag even when the mouse belongs to another machine. */
+/* On receipt, two zero strengths for a target set k_aim_tracking_only and restore the primary
+   strength to 1. A shot without a player (NONE) never uses tracking alone. */
 inline bool shot_tracks_only(long player_index, word flags)
 {
 	return player_index != NONE && ((flags & k_aim_tracking_only) || port_mouse_aims(player_index));
 }
 
-/* Either hand needs a positive primary score for tracking alone. The low bit of the barrel flags
-   selects tracking (k_barrel_track_aim in weapons.cpp). */
+/* Ordinary shots pass this test. For tracking alone, either hand needs a positive primary score
+   and a barrel with the low flag bit set (k_barrel_track_aim in weapons.cpp). */
 inline bool shot_target_is_sent(long player_index, void const *barrel, s_object_relevance_source const *target)
 {
 	return !shot_tracks_only(player_index, target->flags) || ((*(byte const *)barrel & 1) && target->first > 0.0f);

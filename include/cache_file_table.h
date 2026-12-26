@@ -10,12 +10,12 @@
 #define MAXIMUM_CACHE_FILES k_cache_file_slot_count
 #define MAXIMUM_CACHE_COPIES 8
 
-/* Each failure record occupies 0x108 bytes. Three failures block further copies while the
-   record remains in the table. The last_used time is in milliseconds and helps choose a record to reuse. */
+/* Each record counts failed copies of one map. At k_maximum_map_copy_failures the game stops
+   retrying until the record is cleared or reused. A full table reuses the oldest record. */
 struct s_cache_copy
 {
 	char path[sizeof(s_map_file_path)]; /* Empty in an unused record. */
-	long last_used;
+	long last_used; /* Time of the most recent failure in milliseconds. */
 	long failure_count;
 };
 

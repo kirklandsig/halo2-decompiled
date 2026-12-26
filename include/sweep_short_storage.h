@@ -1,32 +1,39 @@
-// The sweep stores slots and box indices in 16-bit arrays. An array can own its storage or use
-// borrowed memory, including a block on the allocator's stack.
+/* Havok keeps box indices and endpoint slots in arrays of 16-bit values during a sweep. */
 
 #ifndef SWEEP_SHORT_STORAGE_H
 #define SWEEP_SHORT_STORAGE_H
+
 #include "physics_allocator.h"
 
-// An array of 16-bit values. The top bit of the capacity says that the array does not own its storage.
+#ifndef k_havok_array_unowned_flag
+#define k_havok_array_unowned_flag 0x80000000
+#endif
+
+/* Size and capacity count elements. The high bit of capacity marks borrowed storage. */
 struct s_havok_sweep_index_array
 {
 	short *data;
 	long size;
-	union { unsigned long capacity_and_flags; unsigned long capacity; };
+	union
+	{
+		unsigned long capacity_and_flags;
+		unsigned long capacity;
+	};
 
-	s_havok_sweep_index_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	s_havok_sweep_index_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_sweep_index_array();
 };
 
-// The array with room for capacity values in the allocator's stack area. If it has to move to a block of its
-// own, the base class releases that block.
+/* Return the original stack block first. The base destructor frees any replacement block. */
 struct s_havok_sweep_index_stack : s_havok_sweep_index_array
 {
 	short *stack_block;
-	long stack_capacity;
+	long stack_capacity; // Original element count, even if data has moved.
 
 	s_havok_sweep_index_stack(long capacity);
 	~s_havok_sweep_index_stack();
 };
 
-// With the guard above defined, this file gives the inline destructor of s_havok_sweep_index_array.
+/* Inline array destructor. */
 #include "../src/havok_sweep_array_storage.cpp"
 #endif

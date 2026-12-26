@@ -1,4 +1,5 @@
-/* The registry initializes hinge and ragdoll descriptions in place and creates joints from them. */
+/* The registry initializes hinge and ragdoll descriptions in place and creates joints from them.
+   The axes start at zero. The caller must supply directions before the joint can pass validation. */
 
 #ifndef HAVOK_JOINT_DESCRIPTION_FACTORIES_H
 #define HAVOK_JOINT_DESCRIPTION_FACTORIES_H
@@ -16,7 +17,7 @@ void __cdecl havok_ragdoll_description_initialize(void *storage);
 /* A new limited hinge allows a full turn, from minus pi to pi radians, with no friction. */
 void __cdecl havok_limited_hinge_description_initialize(void *storage);
 
-/* Clear both pivots, both axles and the perpendicular axis. */
+/* Clear both pivots, body B's axle and the two directions perpendicular to body A's axle. */
 void __cdecl havok_hinge_description_initialize(void *storage);
 
 c_havok_ragdoll *__cdecl havok_ragdoll_create(s_havok_ragdoll_description const *description);

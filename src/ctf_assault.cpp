@@ -2804,8 +2804,6 @@ void c_game_engine_markers::draw_objective_markers(long player_index)
 	}
 }
 
-#include "game_engine_interface.h"
-
 PRIVATE inline bool ctf_team_is_enemy(short team, short other_team)
 {
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];

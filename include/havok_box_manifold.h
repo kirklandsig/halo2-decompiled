@@ -10,8 +10,9 @@
 enum { k_havok_box_manifold_capacity = 8 };
 
 /* For a corner touching a face, first gives the face axis (0 to 2 on the first box, 3 to 5 on the
-   second). Bits 4 to 6 of second select the corner and bit 11 marks the negative side. For two edges,
-   first has 0x4000 set and the two words give the first and second edge keys. */
+   second). Bits 4 to 6 of second select the other box's corner. Bit 11 is set when the offset from
+   the first center to the second is negative along the face axis. For two edges, first has 0x4000
+   set. Each word gives its box's edge axis in bits 0 to 3 and a corner in bits 4 to 6. */
 struct s_havok_box_manifold_entry
 {
 	unsigned short first;
@@ -19,7 +20,8 @@ struct s_havok_box_manifold_entry
 	unsigned short contact_id;
 };
 
-/* The agent caches the shared normal in the first box's frame and, when valid, in the second's. */
+/* The shared normal points from the second box toward the first. The agent saves it in the first
+   box's frame and can also keep it in the second's while at least two contacts remain. */
 class c_havok_box_contact_manifold
 {
 public:
@@ -27,7 +29,7 @@ public:
 	s_havok_box_manifold_entry entries[k_havok_box_manifold_capacity];
 	long face_contact_count;  /* Corners touching faces. */
 	int count;
-	bool is_full;  /* No more contacts needed. Removing one clears this. */
+	bool is_full;  /* No more contacts needed. Four face contacts suffice. Removing one clears this. */
 
 	c_havok_box_contact_manifold();
 };
@@ -59,12 +61,14 @@ public:
 		s_havok_transform_agent_side const *first_side, s_havok_transform_agent_side const *second_side,
 		s_havok_box_pair_input const *input, c_havok_box_overlap_collector *collector);
 
-	/* Reports the deepest contact found. */
+	/* Reports the deepest contact on the second box if the pair passes the overlap test
+	   and the search finds touching features. */
 	virtual void havok_box_box_agent_closest(
 		s_havok_transform_agent_side const *first_side, s_havok_transform_agent_side const *second_side,
 		s_havok_box_pair_input const *input, c_havok_box_contact_collector *collector);
 
-	/* The optional start collector receives contacts at the initial position. */
+	/* The optional start collector receives the closest starting contact if its separation
+	   is below the input tolerance, even if the cast misses. */
 	virtual void cast_pair(
 		void const *first_side, void const *second_side, void const *input, void *collector,
 		void *start_collector)

@@ -956,7 +956,6 @@ void water_set_vertex_constants(s_water_plane_view const *state)
 }
 
 
-#include <string.h>
 #include "visibility_slot.h"
 #include "sampler_state.h"
 point3f g_water_mesh_corners[4];
@@ -1042,7 +1041,6 @@ long __stdcall water_draw_visibility_quad(s_visibility_slot *slot, byte *data)
 	return k_screen_pixel_count;
 }
 
-#include <math.h>
 s_water_matrix g_water_ripple_matrix;
 
 PRIVATE __forceinline void set_bump_component(long stage, D3DTEXTURESTAGESTATETYPE component, real value)

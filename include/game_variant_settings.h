@@ -93,7 +93,8 @@ s_game_variant_settings *game_variant_settings_table(void);
 s_game_variant_setting_definition *game_variant_settings_find_setting(long setting_index);
 s_game_variant_setting_category *game_variant_settings_find_category(long category_id);
 
-/* Finds a choice by its stored value, which can differ from its position in the list. */
+/* Returns the first choice with this stored value or null if none matches.
+   The caller must supply a setting. The value can differ from the choice's position in the list. */
 s_game_variant_setting_option *game_variant_setting_find_option(
 	s_game_variant_setting_definition *setting, long option_value);
 

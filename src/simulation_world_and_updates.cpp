@@ -289,31 +289,31 @@ void simulation_world_add_player(c_simulation_world_state *world, long player_in
 // Assigns a unit to the specified actor slot, even if occupied. An index of -1 selects the first free
 // slot and returns -1 if all 16 are taken.
 // @retail 0x6a690
-long simulation_world_add_actor(long index, c_simulation_world_state *world, long unit_index)
+long simulation_world_add_actor(long actor_index, c_simulation_world_state *world, long unit_index)
 {
-	if (index == NONE)
+	if (actor_index == NONE)
 	{
 		long i = 0;
 		do
 		{
 			if (world->actors[i].actor_index == NONE)
 			{
-				index = i;
+				actor_index = i;
 				break;
 			}
 			i++;
 		} while (i < k_actor_control_count);
 	}
-	if (index != NONE)
+	if (actor_index != NONE)
 	{
-		s_simulation_world_actor *actor = &world->actors[index];
+		s_simulation_world_actor *actor = &world->actors[actor_index];
 		actor->world = (long)world;
-		actor->actor_index = index;
+		actor->actor_index = actor_index;
 		actor->unit_index = unit_index;
 		actor->time = NONE;
 		unit_control_state_set_defaults((s_unit_control_input *)actor->state);
 	}
-	return index;
+	return actor_index;
 }
 
 // Leaves the world unused, with empty player and actor slots, until simulation_world_initialize sets it up.

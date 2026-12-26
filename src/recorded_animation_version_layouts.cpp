@@ -96,7 +96,7 @@ s_byte_swap_definition g_recorded_animation_swap_def_vector3d =
    Vertical movement stays zero. */
 s_recorded_field g_recorded_animation_control_v1_fields_table[] =
 {
-	{ &g_recorded_animation_swap_def_byte, sizeof(long), offsetof(s_unit_control_input, name) },
+	{ &g_recorded_animation_swap_def_byte, sizeof(long), offsetof(s_unit_control_input, stance_name) },
 	{ &g_recorded_animation_swap_def_byte, sizeof(short), offsetof(s_unit_control_input, aiming_mode) },
 	{ &g_recorded_animation_swap_def_word, sizeof(long), offsetof(s_unit_control_input, input_bits) },
 	{ &g_recorded_animation_swap_def_word, sizeof(short), offsetof(s_unit_control_input, weapon_set_identifier) },

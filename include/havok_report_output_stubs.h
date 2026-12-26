@@ -1,4 +1,5 @@
-/* The four report levels and the fallback all discard their output. */
+/* Havok's error handler passes the formatted report to levels 0 through 3 and no text to the
+   fallback. The game discards all five kinds of report. */
 
 #ifndef HAVOK_REPORT_OUTPUT_STUBS_H
 #define HAVOK_REPORT_OUTPUT_STUBS_H

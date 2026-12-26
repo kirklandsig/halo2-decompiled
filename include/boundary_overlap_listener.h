@@ -1,5 +1,6 @@
-/* Six volumes surround the physics world. A body entering one marks its component outside and requests
-   deletion of the owning object unless it is a client copy. */
+/* Six volumes surround the physics world. A body entering one marks its component outside and
+   requests deletion of the owning object. On a distributed client, objects linked to simulation
+   entities are only marked. */
 
 #ifndef BOUNDARY_OVERLAP_LISTENER_H
 #define BOUNDARY_OVERLAP_LISTENER_H
@@ -50,12 +51,12 @@ public:
 
 	c_havok_overlap_listener(c_havok_boundary_world_view *owner_world);
 
-	/* Detaches from the dying world and releases its reference. */
+	/* Ignores context. Removes this listener from the dying world and drops the world's reference to it. */
 	virtual void slot4(void *context);
 
 	virtual void havok_boundary_on_overlap(s_havok_boundary_overlap_event *event);
 
-	/* Clears the outside flag on the returning body. */
+	/* Clears the outside flag on the returning body's component, allowing it to record contacts again. */
 	virtual void slot2(s_havok_overlap_removal_event *event);
 
 	union

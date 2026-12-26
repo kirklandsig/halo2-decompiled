@@ -44,11 +44,12 @@ bool __fastcall matchmaking_hopper_has_teams(s_matchmaking_hopper *hopper);
 /* True when the rules let a party form a team of its own. */
 bool __fastcall matchmaking_hopper_has_party_teams(s_matchmaking_hopper *hopper);
 
-/* The lowest rating that can meet a player with this one, from 0 to 127. */
+/* Supply a rating from 0 to 127. Walk down from it until the next lower rating's upper limit excludes it.
+   Return the lowest rating reached. */
 long __fastcall matchmaking_hopper_lowest_matched_rating(long rating, s_matchmaking_hopper *hopper);
 
-/* Milliseconds to wait for more players. A full game starts immediately. Counts outside the player limits give
-   k_matchmaking_hopper_no_start. */
+/* Milliseconds to wait for more players since the roster last reached a new high. A full game has zero
+   delay. Counts outside the player limits give k_matchmaking_hopper_no_start. */
 long __fastcall matchmaking_hopper_get_start_delay(s_matchmaking_hopper *hopper, long player_count);
 
 /* Largest party allowed to join. Solo games allow one player, unrestricted games allow a full match and other
@@ -70,8 +71,9 @@ long __fastcall matchmaking_hopper_get_required_level(long index);
 /* Allows listing below the required access level. An invalid hopper returns false. */
 bool __fastcall matchmaking_hopper_is_always_listed(long index);
 
-/* Only the hopper descriptions stay in memory. The caller must supply a slot from 0 to 15 to locate the
-   corresponding map block on disk. */
+/* The hopper rules and text stay in memory. The maps and variants are read from disk. Supply a slot from
+   0 to 15 and room for k_matchmaking_hopper_map_block_size bytes. Returns false if the list is unavailable,
+   the hopper is invalid or the file cannot be opened, positioned or read. */
 bool __fastcall matchmaking_hopper_read_map_block(long index, s_matchmaking_hopper_map_block *block);
 
 /* The name and description use the current language. Their UTF-16 buffers hold 16 and 128 code units
@@ -80,12 +82,14 @@ bool __fastcall matchmaking_hopper_get_name(long index, word *name);
 
 bool __fastcall matchmaking_hopper_get_description(long index, word *description);
 
-/* Returns an e_hopper_map_status, checking the maps on the first query. NONE gives unknown. Other invalid
-   indices give _hopper_map_status_invalid_hopper. */
+/* Returns the cached e_hopper_map_status. An unknown status triggers a check of every map in the hopper.
+   An unreadable map block counts as missing maps. NONE gives unknown. Other invalid indices give
+   _hopper_map_status_invalid_hopper. */
 long __fastcall matchmaking_hopper_get_map_status(long index);
 
-/* Selects a local map by weight and copies its ID and game variant to the caller. Returns false without
-   changing either output if the block cannot be read or no map is selected. */
+/* Supply a slot from 0 to 15 and room for k_game_variant_size bytes in settings. The draw gives missing
+   maps zero weight and limits each available map's weight to 1 through 1000. Returns the chosen map ID
+   and variant through the outputs. A failed read or draw returns false and leaves both outputs unchanged. */
 bool __fastcall matchmaking_hopper_choose_map(long index, long *map_id, byte *settings);
 
 #endif

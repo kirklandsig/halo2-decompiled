@@ -6,8 +6,8 @@
 
 #include "pair_island_recorder.h"
 
-/* This flag requests a duplicate check before a volume adds a body. The notifier passes false for new
-   pairs. */
+/* New pairs skip the duplicate check. Rechecking overlaps after a filter change enables it.
+   Listeners still hear about a detected duplicate, but the volume never adds it again. */
 struct s_havok_overlap_check_flag
 {
 	bool value;
@@ -55,7 +55,7 @@ struct s_havok_overlap_pair_endpoint
 	long sweep_box_index;
 	long object_id;
 	long type; // Broad phase type 2 identifies a volume.
-	long filter;
+	long filter; // Collision filter key. The low five bits select the collision layer.
 };
 
 /* Each pair points to the endpoints embedded in the two bodies. The notifier uses these pointers to
@@ -63,6 +63,7 @@ struct s_havok_overlap_pair_endpoint
 class c_havok_volume_pair_body : public s_havok_overlap_body_header, public s_havok_overlap_pair_endpoint
 {
 public:
+	/* The owning world object. For a volume, the notifier calls its overlap methods directly. */
 	c_havok_volume_overlap_receiver *handler;
 };
 
@@ -73,7 +74,8 @@ struct s_havok_volume_overlap_pair
 	s_havok_overlap_pair_endpoint *b;
 };
 
-/* The world installs this listener for broad phase pairs involving query volumes. */
+/* The world installs this listener for broad phase pairs involving query volumes.
+   Both callbacks take a pointer to an s_havok_volume_overlap_pair. */
 class c_havok_volume_pair_notifier : public c_havok_broadphase_pair_listener
 {
 public:

@@ -10,9 +10,11 @@
 /* The state holds the changes to send, the time of the last update and the observers. */
 struct s_update_state;
 
-/* Returns the send priority. Fixed priorities leave both optional outputs at -1. For the observer's
-   own unit or a dead unit, only relevance is filled in. Otherwise period_out gets the interval in
-   milliseconds and the priority accounts for elapsed time and whether a vehicle has a driver. */
+/* Returns the send priority. A positive fixed priority leaves both optional outputs at -1.
+   Otherwise relevance_out gets the score for distance and viewing direction. For the observer's
+   own unit or an update carrying the unit's death flag, period_out stays at -1. The observer's
+   own unit takes precedence. For other updates period_out gets the interval in milliseconds and
+   the priority accounts for elapsed time and whether a vehicle has a driver. */
 real simulation_entity_get_update_relevance(real *relevance_out, s_creation_request const *request,
 	s_update_state const *state, long *period_out);
 

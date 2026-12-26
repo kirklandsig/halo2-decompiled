@@ -1,16 +1,15 @@
 /* The transport layer stores its addresses, quality of service probes and bandwidth estimate here.
    A separate cache tracks recently met players. */
+
 #ifndef TRANSPORT_AND_PLAYER_CACHE_H
 #define TRANSPORT_AND_PLAYER_CACHE_H
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "machine_address.h"
+#include "network_address_checks.h"
 
-struct s_record_pool;
-struct s_network_observer;
-
-/* What the saved preferences keep of the bandwidth estimate, as places in one list of numbers: the last eight
-   rates of probes, and the peak and the smoothed rate of the last eight measurements while hosting. */
+/* Preferences save three histories in one array. Each holds up to eight rates in bits per second. */
 enum
 {
 	k_bandwidth_sample_limit = 8,
@@ -20,46 +19,54 @@ enum
 	k_measurement_count_slot = k_probe_rates_slot + k_bandwidth_sample_limit,
 	k_peak_rates_slot,
 	k_smoothed_rates_slot = k_peak_rates_slot + k_bandwidth_sample_limit,
-	/* counts the probes since the last measurement that beat the estimate by a margin */
+	/* probes that beat the estimate by more than the margin since the last measurement */
 	k_faster_probe_count_slot = k_smoothed_rates_slot + k_bandwidth_sample_limit,
 
 	k_bandwidth_sample_slot_count
 };
 
-/* The settings of the estimate, from s_network_configuration::sample_trim_fraction on. Rates are in bits per
-   second. */
+/* The transport keeps the console address and session registry as raw bytes. */
+enum
+{
+	k_xnet_address_bytes = 36,
+	k_session_key_registry_bytes = 256 /* eight s_xnet_registry_entry records in xnet_key_registry.h */
+};
+
+struct s_record_pool;
+struct s_network_observer;
+
+/* The estimator reads s_network_configuration starting at sample_trim_fraction. Rates are in bits per second. */
 struct s_estimate_configuration
 {
-	real trim;                      /* the share of samples left out at each end */
-	long minimum_samples;
-	long reserve;
-	long minimum;
-	long minimum_measurement_time;  /* in milliseconds */
-	real maximum_over_threshold_fraction;
-	long probe_grace_count;         /* faster probes that change nothing yet */
-	long probe_growth_margin;
-	long step;                      /* what each further one adds */
+	real trim; /* the share of samples left out at each end */
+	long minimum_samples; /* hosting measurements needed before using the peak and smoothed rates */
+	long reserve; /* subtracted from the smoothed rate */
+	long minimum; /* floor for either a measured or a probe-only estimate */
+	long minimum_measurement_time; /* milliseconds */
+	real maximum_over_threshold_fraction; /* limit on unconstrained periods for a low sample */
+	long probe_grace_count; /* faster probes that change nothing yet */
+	long probe_growth_margin; /* how far a probe must beat the estimate to count */
+	long step; /* increase per faster probe after the grace count */
 };
 
 /* The title addresses belong to this console. Check has_own_address before using them because
    transport_title_address_forget clears the flags but leaves the address bytes in place. */
 struct s_transport_and_bandwidth_globals
 {
-	byte is_address_cache_ready;
+	byte is_address_cache_ready; /* transport_get_random_bytes can use the network library */
 	/* Tells that the query for the title address has finished and need not be repeated */
 	bool is_title_address_resolved;
 	/* Tells whether the title has a network address */
 	bool has_own_address;
 	/* Holds the full network address of this console as other consoles need it */
-	byte title_xnet_address[36];
+	byte title_xnet_address[k_xnet_address_bytes];
 	byte field_27;
 	/* An address lookup stores the IPv4 address with port zero or leaves this field zeroed. */
-	byte title_ip_address[20];
+	byte title_ip_address[sizeof(s_network_address_and_port)];
 	/* Holds the six bytes of the Ethernet address that identify this machine */
-	byte hardware_address[6];
+	byte hardware_address[sizeof(s_machine_address)];
 	byte field_42[2];
-	/* Each of the eight slots holds one s_xnet_registry_entry. */
-	byte key_registry[256];
+	byte key_registry[k_session_key_registry_bytes];
 	/* Tells whether the pool of QoS attempts may be used */
 	bool are_qos_attempts_available;
 	byte field_145[3];
@@ -82,7 +89,7 @@ struct s_transport_and_bandwidth_globals
 	bool is_measuring;
 	byte field_1ce[2];
 	long measurement_start_time;  /* in milliseconds */
-	bool has_measured_rate;
+	bool has_measured_rate; /* the estimate uses hosting measurements */
 	byte field_1d5[3];
 	/* in bits per second, or NONE without an estimate (bandwidth_estimate_recalculate) */
 	long estimated_bandwidth;
@@ -91,40 +98,37 @@ struct s_transport_and_bandwidth_globals
 };
 
 CHECK_LAYOUT(offsetof(s_transport_and_bandwidth_globals, key_registry) == 0x44 &&
-    offsetof(s_transport_and_bandwidth_globals, qos_attempts) == 0x148 &&
-    offsetof(s_transport_and_bandwidth_globals, estimated_bandwidth) == 0x1d8 &&
-    sizeof(s_transport_and_bandwidth_globals) == 0x1e0);
+	offsetof(s_transport_and_bandwidth_globals, qos_attempts) == 0x148 &&
+	offsetof(s_transport_and_bandwidth_globals, estimated_bandwidth) == 0x1d8 &&
+	sizeof(s_transport_and_bandwidth_globals) == 0x1e0);
 
-extern s_transport_and_bandwidth_globals g_transport_and_bandwidth_globals;
-
-/* The cache of recently met players (src/recent_players_cache.cpp), laid out as in the file that
-   player_configuration_cache_load reads and player_configuration_cache_save writes. The checksum covers the
-   0x8e44 bytes from entry_count on. The four indices are the ends of two lists that run through the entries:
-   by last use and by last meeting. */
+/* The player cache saves this record as a single file. The entries stay sorted by player identifier.
+   Two lists link them by last use and by last meeting. NONE marks the ends of an empty list. */
 struct s_recent_players_file
 {
+	/* The file stores s_player_configuration_cache_entry records from recent_player_records.h. */
+	enum
+	{
+		k_recent_player_limit = 350,
+		k_recent_player_entry_bytes = 104
+	};
+
 	long format_version;
 	/* Holds the checksum of the cache from its entry count on */
 	long checksum;
-	/* Holds the number of players in the cache, 350 at most */
 	long entry_count;
-	/* Holds the index of the entry used last, the head of the use order, or -1 */
 	long newest_used_index;
-	/* Holds the index of the entry unused for longest, which a full cache drops first, or -1 */
-	long oldest_used_index;
-	/* Holds the index of the player met last, where lists of recent players start, or -1 */
+	long oldest_used_index; /* a full cache evicts this entry first */
 	long newest_met_index;
-	/* Holds the index of the entry at the end of the order of last meeting, or -1 */
 	long oldest_met_index;
-	/* Holds the entries of the cache, sorted by player identifier */
-	byte entries[350 * 104];
+	byte entries[k_recent_player_limit * k_recent_player_entry_bytes];
 };
 
 CHECK_LAYOUT(offsetof(s_recent_players_file, entry_count) == 0x8 &&
-    offsetof(s_recent_players_file, entries) == 0x1c &&
-    sizeof(s_recent_players_file) == 0x8e4c);
+	offsetof(s_recent_players_file, entries) == 0x1c &&
+	sizeof(s_recent_players_file) == 0x8e4c);
 
+extern s_transport_and_bandwidth_globals g_transport_and_bandwidth_globals;
 extern s_recent_players_file g_recent_players_file;
-
 
 #endif

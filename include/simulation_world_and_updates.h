@@ -1,20 +1,11 @@
-/* The simulation world (g_simulation_shared_game) keeps the machines of a game in step. */
+/* The simulation world tracks the machines in a game, their connections and who hosts. Each tick
+   it combines player and actor controls with changes to the players and machines. */
 
 #ifndef SIMULATION_WORLD_AND_UPDATES_H
 #define SIMULATION_WORLD_AND_UPDATES_H
 
 #include "base_definitions.h"
 #include "layout_checks.h"
-
-struct s_player_connection_statistics;
-class c_simulation_world_state;
-// Each bit selects a view type. NONE visits all views.
-struct s_view_iterator
-{
-	dword mask;
-	long index;
-};
-CHECK_SIZE(s_view_iterator, 8);
 
 enum
 {
@@ -33,40 +24,53 @@ enum
 	_world_connection_suspended = 6
 };
 
+struct s_player_connection_statistics;
+class c_simulation_world_state;
 class c_simulation_view;
 struct s_machine_address;
 struct s_simulation_block_data;
 struct s_player_action;
 
-/* Rates connection statistics from 1 to quality_level_count, by the worst of the four measurements.
-   Returns whether the rating is to be shown: only in a session of network type 2 with more than one
-   member. */
+/* Each bit selects a view type. NONE visits all views. */
+struct s_view_iterator
+{
+	dword mask;
+	long index; /* next world slot to check, starting at zero */
+};
+CHECK_SIZE(s_view_iterator, 8);
+
+/* Set while replication is reset and the current map restarts. */
+extern byte g_simulation_restarting;
+
+/* Always writes the worst of four ratings, from 1 to quality_level_count. Returns true to show it
+   only in an online session with a current membership and more than one machine. */
 bool __fastcall simulation_connection_get_quality(s_player_connection_statistics *entry, long *quality);
 
 /* Gets the e_connection_stage for the joining screen, or none without a simulation. */
 long __fastcall simulation_get_connection_stage(void);
 
-/* Sets up the world record of a player. */
+/* Selects a control mode from the game mode and player locality. Resets the camera for a local player. */
 void __fastcall simulation_world_add_player(c_simulation_world_state *world, long player_index);
 
-/* Assigns a unit to the specified actor slot, even if occupied. An index of -1 selects the first free slot
-   and returns -1 if all 16 are taken. */
-long __fastcall simulation_world_add_actor(long index, c_simulation_world_state *world, long unit_index);
+/* Returns the assigned slot and resets its controls, even if occupied. NONE requests the first free
+   slot and returns NONE when all 16 are taken. */
+long __fastcall simulation_world_add_actor(long actor_index, c_simulation_world_state *world, long unit_index);
 
-/* Gets the next view of the iteration; false when there is none left. */
+/* Stores the next matching view in out and advances past it. At the end returns false and leaves out alone. */
 bool __fastcall world_next_view(
 	c_simulation_world_state *world, s_view_iterator *iterator, c_simulation_view **out);
 
-/* Tells whether this machine is the authority of the world and not a client. */
+/* Returns false for synchronous and distributed clients and true for all other world roles. */
 bool __fastcall simulation_world_has_authority(c_simulation_world_state *world);
 
-/* Tells whether a game is in progress and its world is connected, so that ticks may run. */
+/* Ticks can run when the game has an active level section, both game and connection are running
+   and the simulation is initialized and has not halted. */
 bool __fastcall simulation_is_running(void);
 
-/* A world that has not halted counts as waiting in every connection state except running (4). */
+/* An active world waits in every connection state except running, unless the simulation has halted. */
 bool __fastcall simulation_is_waiting_to_run(void);
 
-/* Stores the control state of an actor and its time, if this machine is the authority. */
+/* On the authority, copies a unit control state and stamps it with the game tick. Skips empty slots. */
 void __fastcall simulation_world_set_actor_control(
 	c_simulation_world_state *world, long actor_index, const dword *state);
 
@@ -76,11 +80,11 @@ void __fastcall simulation_world_remove_player(c_simulation_world_state *world, 
 /* Clears confirmation for every occupied player slot. */
 void __fastcall simulation_world_unconfirm_players(c_simulation_world_state *world);
 
-/* Clients count players as confirmed from the start. The authority checks the watcher and client views. */
+/* Returns the cached confirmation flag for an occupied slot, false for an empty one. Clients start
+   with players confirmed. */
 bool __fastcall simulation_world_player_is_confirmed(c_simulation_world_state *world, long player_index);
 
-/* Readies the game state to be sent to a joining machine, with the callbacks that run before a save, and
-   gets its size. */
+/* Runs the callbacks that precede a save, marks the join state ready and writes its size in bytes. */
 void __fastcall simulation_world_prepare_join_data(c_simulation_world_state *world, long *size);
 
 /* Gets the view that a client has of the authority, or null. */
@@ -95,33 +99,45 @@ c_simulation_view *__fastcall simulation_world_find_view_by_address(
 bool __fastcall simulation_machine_is_ready(const s_machine_address *address);
 
 bool __fastcall simulation_is_halted();
+
+/* Changes the connection state. Leaving running stops catch-up and ticks. A failed join releases any
+   join buffer and increments the failure count. */
 void __fastcall world_set_substate(c_simulation_world_state *world, long substate);
 
-/* Suspends the world of an authority that has begun to leave the session: a running world goes to the suspending
-   state so its views can rejoin. The next call completes suspension. */
+/* A running host enters the suspending state for one update so views can rejoin. A joining or
+   already suspending host goes straight to suspended. */
 void __fastcall simulation_world_suspend_authority(c_simulation_world_state *world);
 
-/* Suspends the world of a client that has begun to leave the session. */
+/* Suspends a joining, running or suspending client. Leaves other connection states unchanged. */
 void __fastcall simulation_world_suspend_client(c_simulation_world_state *world);
 
 /* Detaches and frees every view of the world. */
 void __stdcall simulation_world_dispose_views(c_simulation_world_state *world);
 
-/* Any update during join data reception marks the client out of sync. */
+/* Queues the next tick while running or catching up. Skips old ticks. Join data in progress, a gap
+   or a tick in the wrong state marks the world out of sync. A failed push requests a halt. Returns
+   true only after a successful push, which can also run catch-up ticks. */
 bool __fastcall simulation_world_queue_block(
 	c_simulation_world_state *world, const s_simulation_block_data *data);
 
+/* Allocates a view for a remote machine and fills the first free world slot. Does nothing if allocation fails. */
 void __stdcall simulation_world_create_view(
 	short type, const s_machine_address *address, long machine_index, long unused);
 
-/* Returns whether the statistics changed. */
+/* On the authority, uses the remote player's view or a trimmed mean of views for a local player.
+   Unavailable measurements become zero. Returns whether the record changed. Without a simulation
+   the record is untouched. */
 bool __fastcall simulation_update_player_connection_statistics(
 	long player_index, s_player_connection_statistics *entry);
 
-/* Fails the view and detaches it from its channel when its connection closes. */
+/* Preserves any earlier failure reason, otherwise marks the view inactive. Always closes its channel. */
 void __stdcall simulation_view_connection_closed(c_simulation_view *view);
 
+/* Clears capacity bytes, encodes one tick and writes the rounded-up byte count to size. Always returns
+   true, even if the stream overflowed. */
 bool __fastcall simulation_update_write_to_buffer(long capacity, byte *destination, void *block, long *size);
+
+/* Clears the tick block and decodes size bytes. Returns false for a debug marker or an invalid update. */
 bool __fastcall simulation_update_read_from_buffer(void *block, byte *source, long size);
 
 /* Hands the actions of the players at this machine's controllers to the world, or on a synchronous client
@@ -129,37 +145,39 @@ bool __fastcall simulation_update_read_from_buffer(void *block, byte *source, lo
 void __fastcall simulation_world_submit_local_actions(
 	c_simulation_world_state *world, s_player_action *actions, dword mask);
 
-/* Passes a tick update on to the clients: the whole of it in a synchronous game, only the controls of the
-   players and actors in a distributed one. */
+/* The host sends the whole tick in synchronous games and only unit controls in distributed games.
+   Every machine advances its expected sequence to the tick after this one. */
 void __fastcall simulation_distribute_tick_update(byte *block);
 
 /* Disconnects the world, releases its views and clears the player and actor slots. Distributed games also
    reset the entity table and detach the event and entity records before the world becomes unused. */
 void __stdcall simulation_world_dispose(c_simulation_world_state *world);
 
-/* simulation_watcher_update calls this only when an authority loses host status. */
+/* After losing host status, rebuilds the world as a client with the same local address and players.
+   Disables results collection and returns true. */
 bool __fastcall simulation_world_become_client(c_simulation_world_state *world);
 
-/* Turns the world of a client into that of the authority, because this machine hosts now. */
+/* A synchronous client cannot take over while receiving join data. Otherwise it rebuilds as host.
+   A distributed client takes ownership of the entities in place. Returns true on takeover. */
 bool __fastcall simulation_world_become_authority(c_simulation_world_state *world);
 
-/* Applies halt and restart requests before updating the watcher and world. */
+/* In a running game, handles halt and restart requests before updating the watcher and world. A failed
+   watcher update or a client falling out of sync halts the simulation. */
 void __fastcall simulation_update(void);
 
-/* Sets up the world, the watcher and the game results for a new map. A restart of the map leaves them
-   alone. */
+/* Sets up the world, watcher and game results for a new map. A map restart keeps all three. */
 void simulation_begin_map(void);
 
+/* Fills a tick from the game or the synchronous client queue. Clients flag a mismatch in sequence,
+   game time or random seed as a loss of synchronization. */
 void __fastcall simulation_get_next_tick_update(s_simulation_block_data *block);
 
 /* Applies actor controls, machine changes and player updates in order. A failed player update requests a
    halt and skips the remaining players. Clients still run the save callbacks if requested. */
 void __stdcall simulation_apply_tick_update(byte *block);
 
-/* Applies pending machine and player changes while the normal tick loop is stopped. The authority
-   distributes the update to clients. */
+/* When the game is running and the watcher reports changes, makes and applies a tick outside the
+   normal loop. The host also distributes it. A halted simulation skips this step. */
 void __fastcall simulation_flush_watcher_changes(void);
-
-extern byte g_simulation_restarting;
 
 #endif

@@ -14,11 +14,12 @@ enum
 	_visible_entry_is_marked_bit = 0,  /* at least one part can be seen or reached */
 	_visible_entry_is_lit_bit = 1,
 	_visible_entry_casts_shadow_bit = 2,
-	_visible_entry_has_cluster_mask_bit = 3,  /* an object or instance in several clusters */
+	_visible_entry_has_cluster_mask_bit = 3,  /* Part tests use a cluster mask index instead of a cluster position. */
 	/* The sides of the plane that splits the view into depth layers, both for one that it cuts */
 	_visible_entry_is_behind_plane_bit = 4,
 	_visible_entry_is_in_front_of_plane_bit = 5,
 	_visible_entry_tests_parts_bit = 6,
+	/* Both fog bits can be set when the view draws planar fog without separate layers. */
 	_visible_entry_is_in_planar_fog_bit = 7,
 	_visible_entry_is_outside_planar_fog_bit = 8,  /* as is the viewer */
 	_visible_entry_has_strips_bit = 9,
@@ -116,8 +117,9 @@ CHECK_OFFSET(s_visible_geometry_entry, draw_context, 0x10);
 #define VISIBLE_ENTRY_SORT_LEVEL(entry) ((entry)->draw_context[k_visible_sort_offset])
 #define VISIBLE_ENTRY_TRANSFORM(entry) (*(transform4x3f const **)((entry)->draw_context + k_visible_transform_offset))
 
-/* The renderer also walks the cache from one block's light index to the next. The intervening
-   space spans the next block's geometry, except at the last light where the view indices begin. */
+/* Another view of s_render_index_cache_block, starting at its light index. count belongs to the
+   geometry before it. values spans the next block's geometry, or starts at the view indices for
+   the last light. */
 struct s_index_cache
 {
 	long index; /* Light index or NONE. */

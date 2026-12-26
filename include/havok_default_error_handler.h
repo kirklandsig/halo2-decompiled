@@ -33,7 +33,8 @@ struct s_havok_silenced_locations
 		if ((capacity_and_flags & k_havok_growable_unowned_flag) == 0)
 		{
 			g_havok_block_allocator->release_block(data,
-				(capacity_and_flags & k_havok_growable_capacity_mask) * sizeof(s_havok_location_silence_count),
+				(capacity_and_flags & k_havok_growable_capacity_mask) *
+					sizeof(s_havok_location_silence_count),
 				k_havok_growable_array_tag);
 		}
 	}
@@ -66,7 +67,8 @@ struct s_havok_silenced_report_ids
 		{
 			s_havok_silenced_report_id *owned = data;
 			g_havok_block_allocator->release_block(owned,
-				(capacity_and_flags & k_havok_growable_capacity_mask) * sizeof(s_havok_silenced_report_id),
+				(capacity_and_flags & k_havok_growable_capacity_mask) *
+					sizeof(s_havok_silenced_report_id),
 				k_havok_growable_array_tag);
 		}
 	}
@@ -102,7 +104,8 @@ public:
 	s_havok_silenced_locations counts;
 	s_havok_silenced_report_ids silenced;
 
-	/* All three report levels check the disabled IDs and silenced locations. */
+	/* These methods report at levels 2, 0 and 3 respectively.
+	   All three check the disabled IDs and silenced locations before calling show. */
 	virtual void havok_error_handler_report_level2(
 		char const *title, long id, char const *message, char const *file, long line);
 	virtual void havok_error_handler_report_error(
@@ -119,7 +122,8 @@ public:
 	virtual void count_location_7(char const *file, long line);
 	virtual void count_location_8(char const *file, long line);
 
-	/* Ignore absent locations. A count of zero still silences reports until the next decrement removes the entry. */
+	/* Ignore absent locations. A location stays silenced at zero.
+	   Only a decrement that starts at zero removes the entry. */
 	virtual void uncount_location(char const *file, long line);
 	virtual void uncount_location_10(char const *file, long line);
 	virtual void uncount_location_11(char const *file, long line);
@@ -127,7 +131,7 @@ public:
 	/* The handler flushes the error stream after each write. */
 	virtual void havok_error_handler_write_text(char const *text) const;
 
-	/* Both slash styles separate the file name from its directories. */
+	/* Return a pointer into path after the last slash or backslash, or path itself if neither occurs. */
 	virtual char const *file_name(char const *path) const;
 
 	/* True if either the ID or the file name and line have an entry. */

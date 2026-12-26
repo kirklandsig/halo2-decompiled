@@ -5,7 +5,8 @@
 
 #include "base_definitions.h"
 
-/* Returns false unless the sound has one pitch range and a separate permutation history. */
+/* Clamp seconds to 0 through 1800 and store the timer in 31 steps. Return false for NONE,
+   multiple or missing pitch ranges, or a range without separate history. */
 bool __fastcall sound_set_cooldown(long definition_index, real seconds);
 
 #endif

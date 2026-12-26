@@ -1,4 +1,5 @@
-/* A flying actor approaches a vehicle or rider from above and strikes when the target comes within reach. */
+/* The Sentinel approaches a vehicle or rider from above and strikes when the target comes within reach.
+   This replaces its ordinary melee attack. */
 
 #ifndef ACTOR_BEHAVIOR_VEHICLE_MELEE_H
 #define ACTOR_BEHAVIOR_VEHICLE_MELEE_H
@@ -11,7 +12,8 @@ extern s_slot_handler_2 g_actor_behavior_vehicle_melee;
 /* Records the current tick for the cooldown shared with ordinary melee attacks. */
 void __stdcall actor_behavior_melee_stop(long actor_index, s_slot *slot);
 
-/* Clears a matching target prop when it disappears. Retreat uses the same slot field for a threat actor. */
+/* Clears the saved reference if it matches index. In vehicle melee, index is the removed prop reference.
+   In retreat it is the removed threat actor's index. */
 void __stdcall actor_behavior_release_reference(long actor_index, s_slot *slot, long index);
 
 #endif

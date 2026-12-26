@@ -153,14 +153,14 @@ long sound_effect_get_mixbin(long string_handle)
 	return result;
 }
 
-// Gets the mask of the processor effects that a named sound effect uses, bit n for effect n. NONE selects the whole
+// Gets the mask of the processor effects that a named sound effect uses, bit n for effect n. speaker_index selects the whole
 // component. Only _sound_effect_component_speakers accepts a single speaker (e_sound_speaker, excluding the center).
 // @retail 0x191660
-dword sound_effect_get_dsp_mask(long string_handle, long speaker)
+dword sound_effect_get_dsp_mask(long string_handle, long speaker_index)
 {
 	dword result = 0;
 
-	if (speaker == NONE)
+	if (speaker_index == NONE)
 	{
 		if (string_handle != _sound_effect_component_speakers)
 		{
@@ -182,7 +182,7 @@ dword sound_effect_get_dsp_mask(long string_handle, long speaker)
 	}
 	else if (string_handle == _sound_effect_component_speakers)
 	{
-		switch (speaker)
+		switch (speaker_index)
 		{
 		case _sound_speaker_front_left:
 			result = 1 << _image_effect_front_left;

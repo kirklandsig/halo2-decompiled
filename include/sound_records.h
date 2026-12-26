@@ -1,5 +1,6 @@
-/* What sound effects use from the other sound files: the controllers of looping sounds, kept in
-   g_looping_sound_controllers, and the call that plays a sound through its effect. */
+/* Sound effects can start a sound with companion sounds and synchronize looping tracks
+   through a controller shared by one owner. */
+
 #ifndef SOUND_RECORDS_H
 #define SOUND_RECORDS_H
 
@@ -7,11 +8,15 @@
 #include "sound_sources.h"
 #include "sound_playback.h"
 
-/* defined in looping_sounds.cpp */
+/* Find the owner's controller. Return NONE for no match, owner NONE or unavailable sound. */
 long looping_sound_controller_index_of_owner(long owner_handle);
+
+/* Take a reference to the controller, creating it if needed. Return NONE for owner NONE,
+   unavailable sound or a full pool when a new controller is needed. */
 long looping_sound_controller_find_or_new(long owner_handle);
 
-/* defined in sound_effect_playback.cpp */
+/* Start the sound even if no companion effect is available. Return the sound index, or NONE
+   on failure after freeing any effect just allocated. */
 long sound_play_with_effect(s_sound_play_state *state, long tag_index);
 
 #endif

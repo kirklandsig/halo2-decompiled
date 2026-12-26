@@ -6,7 +6,8 @@
 struct s_simulation_control_packet;
 struct s_player_action;
 
-// Unpack the four buttons and both hands' triggers. An unresolved entity leaves the default target in place.
+/* Starts with player_action_initialize defaults. An unresolved target and actions absent from the
+   packet keep those defaults. */
 void __fastcall simulation_control_to_player_action(
 	const s_simulation_control_packet *input, s_player_action *action);
 

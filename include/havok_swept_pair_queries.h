@@ -5,7 +5,9 @@
 
 struct s_havok_collision_dispatcher;
 
-/* Installs both pair orders and extends the convex pair test to recognize the swept agent. */
+/* Installs the swept agent factory for both pair orders and for two swept shapes.
+   Penetration, closest-point and linear cast queries keep the ordinary convex handlers.
+   The convex pair test also recognizes the swept agent. */
 void __cdecl havok_swept_pair_register(s_havok_collision_dispatcher *table);
 
 #endif

@@ -22,7 +22,7 @@ enum
    as s_fixup_group. Sizes and offsets are in bytes. */
 struct s_geometry_block_info
 {
-	long block_offset;
+	long block_offset;  /* The high two bits select the map file. The low 30 give the byte offset. */
 	long block_size;
 	long section_data_size;
 	long resource_data_size;
@@ -36,13 +36,14 @@ struct s_geometry_block_info
 	};
 	short owner_tag_section_offset;  /* From this record to the section pointer in the tag. */
 	bool runtime_linked;  /* The loader has fixed the pointers in memory. */
-	byte flags;  /* Bit 2 marks a prediction on the request list. */
+	byte flags;  /* Bit 2 prevents another prediction. Unloading the tag can leave it set. */
 	long cache_block_index;  /* NONE until pages are reserved. */
 };
 
 /* Returns true once the block is linked and protects it for this frame. Zero flags check an existing
-   read. The read flag can start one, and the wait flag asks to block until it finishes. The cache can
-   suppress waits. Only required reads trigger recovery when the cache runs out of space. */
+   read. The read flag can start one if section_data_size is positive and resource_data_size is nonnegative.
+   Explicit waits are disabled by default. The last wait frame can still block for required reads.
+   Only required reads signal the need for recovery when the cache runs out of space. */
 bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags);
 
 #endif

@@ -16,7 +16,8 @@ struct s_havok_closest_hit
 	float distance() const { return position.m128_f32[k_havok_hit_distance_lane]; }
 };
 
-/* What a query reports its hits to. A hit farther away than early_out is of no more use to the collector. */
+/* A closest point query can use early_out as a separation limit. The collector below accepts
+   its first hit unconditionally and then lowers the limit as closer hits arrive. */
 class c_havok_hit_collector_base
 {
 public:

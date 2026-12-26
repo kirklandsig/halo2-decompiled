@@ -8,8 +8,8 @@
 
 struct s_collision_test_result;
 
-/* Tests the line from start to end, with the query flags of collision_trace_line, and leaves out the two
-   objects to ignore (NONE for none). */
+/* Returns true on a hit and writes the nearest hit to result, or any hit if the flags request it.
+   A miss writes end and fraction 1. Use NONE for either object that need not be excluded. */
 static inline bool collision_test_points(long flags, point3f const *start, point3f const *end,
 	long ignore_object_index, long other_ignored_object_index, s_collision_test_result *result)
 {

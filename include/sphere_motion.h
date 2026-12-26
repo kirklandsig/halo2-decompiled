@@ -1,15 +1,28 @@
+/* Havok uses one moment of inertia for bodies that turn equally easily about any axis.
+   Both sphere motions save the velocities that moved the body for interpolation. */
+
 #ifndef SPHERE_MOTION_H
 #define SPHERE_MOTION_H
-// Havok (third-party physics library): the motion of a rigid body that turns equally easily about every axis,
-// so that one number holds its inertia. Two kinds of it take the solver's result differently.
+
 #include "motion_dispatch.h"
 #include "layout_checks.h"
 #include "havok_motion_integration.h"
 
-// a vector that starts as zero
+enum
+{
+	k_havok_sphere_motion_kind = 2,
+	k_havok_scaled_sphere_motion_kind = 3
+};
+
+/* Accumulators and saved velocities start at zero. */
 struct s_havok_sphere_motion_vector
 {
-	union { long value[4]; float components[4]; __m128 vector; };
+	union
+	{
+		long value[k_havok_matrix_lane_count];
+		float components[k_havok_matrix_lane_count];
+		__m128 vector;
+	};
 
 	s_havok_sphere_motion_vector()
 	{
@@ -20,12 +33,10 @@ struct s_havok_sphere_motion_vector
 	}
 	operator __m128 &() { return vector; }
 	operator __m128 const &() const { return vector; }
-	void operator=(__m128 const &v) { vector = v; }
+	void operator=(__m128 const &source) { vector = source; }
 };
 
-// A sphere has the same inertia about each axis and accumulates force and torque until the next
-// step. A step saves the linear velocity in saved_linear and the angular velocity in saved_angular, from which
-// interpolate can go back to a moment within it.
+/* Each body accumulates force and torque until its next velocity update. */
 class c_havok_sphere_motion : public c_motion_dispatch
 {
 public:
@@ -36,34 +47,64 @@ public:
 	s_havok_sphere_motion_vector saved_angular;
 	HAVOK_OPERATOR_NEW_ALLOCATE
 
+	/* Save the velocities and advance the centre and rotation by one step. */
 	virtual void integrate(s_havok_motion_step const *step);
+
+	/* Apply force, gravity, torque and damping for *step seconds, then clear force and torque. */
 	virtual void apply_accumulated(float const *step, __m128 const *gravity);
+
+	/* Apply the accumulated forces and write the solver state. Return the next output slot. */
 	virtual void *write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out);
-	virtual void const *read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
+
+	/* Move with the scaled velocities, then adopt the next velocities. Return the next result. */
+	virtual void const *read_state(s_havok_motion_step const *step, float scale,
+		s_havok_sphere_solver_result const *result);
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
-	virtual long kind() { return 2; }
-	virtual void inertia(__m128 *out) const;
+	virtual long kind() { return k_havok_sphere_motion_kind; }
+
+	/* Write three columns. Rotation leaves the diagonal inertia and its inverse unchanged. */
+	virtual void inertia(__m128 *columns) const;
 	virtual void inertia_in_world_space(__m128 *out) const;
+
+	/* Use the largest diagonal of three four-float rows. A nonpositive maximum gives zero inverse inertia. */
 	virtual void set_inertia(float const *rows);
+
+	/* Use the smallest inverse moment for all axes. */
 	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *info);
-	virtual void inverse_inertia_local(__m128 *out) const;
+	virtual void inverse_inertia_local(__m128 *columns) const;
 	virtual void inverse_inertia_world(__m128 *out) const;
-	virtual void apply_impulse_at(__m128 const &value, __m128 const &point);
-	virtual void push_angular_change(__m128 const &value);
-	virtual void push_at(__m128 const &value, __m128 const &point);
-	virtual void add_force(__m128 const &value);
-	virtual void add_torque(__m128 const &value);
+
+	/* Impulses change velocity immediately. The point is in world space. */
+	virtual void apply_impulse_at(__m128 const &impulse, __m128 const &point);
+	virtual void push_angular_change(__m128 const &vector);
+
+	/* Accumulate a force and its torque about the centre of mass until the next step. */
+	virtual void push_at(__m128 const &applied_force, __m128 const &point);
+	virtual void add_force(__m128 const &vector);
+	virtual void add_torque(__m128 const &vector);
+
+	/* Undo the previous fraction and replay to time, a fraction of step_length seconds. */
 	virtual void interpolate(float time, float step_length);
 
 protected:
 	HAVOK_MOTION_STEP
-	__forceinline void havok_motion_step_with_matrix(s_havok_motion_step const *step) { havok_motion_step_with_matrix(&step->delta_time); }
-	__forceinline void havok_motion_step_with_quaternion(s_havok_motion_step const *step) { havok_motion_step_with_quaternion(&step->delta_time); }
+	__forceinline void havok_motion_step_with_matrix(s_havok_motion_step const *step)
+	{
+		havok_motion_step_with_matrix(&step->delta_time);
+	}
+	__forceinline void havok_motion_step_with_quaternion(s_havok_motion_step const *step)
+	{
+		havok_motion_step_with_quaternion(&step->delta_time);
+	}
+
+	/* Replay the saved velocities for duration times fraction seconds. Negative times rewind. */
 	void havok_sphere_motion_replay_velocities(float duration, float fraction);
+
+	/* Point forces use this to add torque. */
 	void add(__m128 const &vector);
 };
 
-// The solver reads the accumulated force and torque before integration.
+/* The solver sees the same accumulators as plain vectors. Here add accumulates force. */
 class c_motion_solver_view : public c_motion_fields
 {
 public:
@@ -77,15 +118,15 @@ public:
 CHECK_LAYOUT(offsetof(c_motion_solver_view, force) == offsetof(c_havok_sphere_motion, force));
 CHECK_LAYOUT(offsetof(c_motion_solver_view, torque) == offsetof(c_havok_sphere_motion, torque));
 
-// The same motion, but after a step it keeps the scaled velocities that moved it, where the other takes the
-// next velocities from the solver's result. It also places the body from its quaternion instead of its
-// matrix.
+/* This motion places the body from its quaternion and keeps the scaled velocities.
+   Like the matrix version, read_state returns the following body's result. */
 class c_havok_scaled_sphere_motion : public c_havok_sphere_motion
 {
 public:
 	c_havok_scaled_sphere_motion(void const *position, void const *orientation);
-	virtual long kind() { return 3; }
-	virtual void const *read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
+	virtual long kind() { return k_havok_scaled_sphere_motion_kind; }
+	virtual void const *read_state(s_havok_motion_step const *step, float scale,
+		s_havok_sphere_solver_result const *result);
 };
 
 #endif

@@ -17,8 +17,8 @@ enum
 	k_planter_triple_count = 3
 };
 
-/* The host sends three bomb planters at a time. The match keeps player indices and the update
-   keeps just the player slots. NONE means nobody planted the bomb. */
+/* Three triples cover all nine objective slots. The host sends them together, replacing player
+   indices with player slots. NONE means the slot has no recorded planter. */
 struct s_long_triple
 {
 	long first;
@@ -102,14 +102,17 @@ public:
 	virtual void draw_player_hud(long local_player_index);
 
 	/* Checks the carrier's goal. An unarmed bomb loses three charge ticks per tick outside the arming zone.
-	   A fully charged bomb can be planted on the next tick. */
+	   A fully charged bomb can be planted on the next tick. In multi-flag games the home-flag rule
+	   blocks scoring if the carrier's own flag is missing or away from home. */
 	virtual void update_player(long player_index);
-	/* Only during play. Rejects friendly flags, opposing bombs and planted bombs. */
+	/* Returns false outside play. During play, NONE for either index skips the restrictions
+	   against picking up friendly flags, opposing bombs and planted bombs. */
 	virtual bool can_pick_up_objective(long player_index, long object_index);
 	/* Touching a friendly flag or opposing bomb away from home can return it or give a warning.
 	   Neutral items ignore touches. */
 	virtual void on_player_at_objective(long player_index, long objective_object_index);
-	/* Advances item timers and checks overtime. Clients only update warnings. */
+	/* Advances item timers and checks overtime. If the sole defending team has no players left,
+	   the round ends without a winner. Distributed clients only update HUD warnings. */
 	virtual void update();
 	/* Carriers move at 0.75, 1 or 1.25 times normal speed. */
 	virtual real get_player_speed_multiplier(long player_index);
@@ -149,7 +152,8 @@ public:
 	virtual void initialize_mode_state(long state_size, s_stats *update_address);
 	/* Replaces the requested mask with the fields that changed. */
 	virtual void build_mode_update(dword *flags, long state_size, long update_address);
-	/* Converts planter slots back into player indices. Returns false if the shared update failed. */
+	/* Converts planter slots back into player indices, using NONE for empty slots. Applies the
+	   selected objective fields even if the shared update fails, in which case it returns false. */
 	virtual bool apply_mode_update(dword flags, long state_size, long update_address);
 };
 

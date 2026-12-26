@@ -46,8 +46,8 @@ class c_havok_observed_query_volume : public c_havok_world_shape_owner
 public:
 	__forceinline c_havok_observed_query_volume() { collidable.owner = this; }
 
-	havok_volume_words words;
-	havok_volume_listeners listeners;
+	havok_volume_words words; /* Overlap listeners can reject an entering body and hear when one leaves. */
+	havok_volume_listeners listeners; /* Destruction listeners. */
 
 	/* Notifies listeners from last to first, skipping empty slots. */
 	virtual ~c_havok_observed_query_volume();
@@ -55,9 +55,16 @@ public:
 #if GAME_BUILD
 	/* The physics world calls boxes (kind 0) and shapes (kind 1) through these same slots. */
 	virtual long kind() = 0;
+
+	/* Writes the lower and upper world corners to out[0] and out[1]. */
 	virtual void get_bounds(__m128 *out) const = 0;
-	virtual void add_body(void *body, bool check) = 0;
+
+	/* A detected duplicate still reaches the listeners but is never added twice. */
+	virtual void add_body(void *body, bool check_duplicates) = 0;
+
+	/* Reports whether the body was present before removing it. */
 	virtual void remove_body(void *body) = 0;
+
 	/* The base volume does nothing on this callback. */
 	virtual void slot_9();
 #endif

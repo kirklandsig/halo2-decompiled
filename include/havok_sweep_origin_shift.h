@@ -1,4 +1,5 @@
-/* The sweep sorts slots for removal and orders the remaining boxes by their lower x coordinates. */
+/* The sweep sorts endpoint slots for batch removal. A separate operation reorders boxes by
+   their lower x coordinates. */
 
 #ifndef HAVOK_SWEEP_ORIGIN_SHIFT_H
 #define HAVOK_SWEEP_ORIGIN_SHIFT_H

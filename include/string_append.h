@@ -1,9 +1,9 @@
-/* Appending to a string in a buffer of a fixed size. */
+/* Append a suffix to a fixed-size string such as a saved game path or a font name. */
 
 #ifndef STRING_APPEND_H
 #define STRING_APPEND_H
 
-/* the characters that the buffer must have room for */
+/* Buffer size in bytes, including the terminating zero. */
 enum { k_appended_string_capacity = 0x100 };
 
 /* Appends suffix to a string in such a buffer and returns the string. What does not fit is

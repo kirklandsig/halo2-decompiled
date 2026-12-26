@@ -475,9 +475,9 @@ struct s_actor_response_flags
 // Count impacts short of the intended prop during a stationary burst. Hits on the
 // same root object and shots that reach the target distance reduce the count.
 // @retail 0x200240
-void actor_on_projectile_impact(long object_index, long hit_object_index)
+void actor_on_projectile_impact(long projectile_index, long hit_object_index)
 {
-	s_projectile *projectile = (s_projectile *)OBJECT_DATUM_AT(object_index);
+	s_projectile *projectile = (s_projectile *)OBJECT_DATUM_AT(projectile_index);
 	s_projectile_definition *definition = (s_projectile_definition *)g_tag_instances[projectile->tag_index & 0xffff].bytes;
 	if (!TEST_FIELD_BIT(((s_actor_response_flags *)&definition->flags)->disabled))
 	{
@@ -1134,7 +1134,7 @@ void actor_remove_from_unassigned_list(long actor_index)
 		*link = actor->next_actor_index;
 		actor->is_unassigned = false;
 		actor->next_actor_index = NONE;
-		actor->flag00b = false;
+		actor->unassigned_actor_flag = false;
 	}
 }
 

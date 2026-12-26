@@ -7,15 +7,17 @@
 
 struct s_gamepad_preferences;
 
-/* Sets the default buttons and sensitivity, movement on the left stick and aim on the right.
-   Both pitch inversion options start off. */
+/* Sets the default buttons, movement on the left stick and aim on the right. Full stick travel gives
+   120 degrees per second horizontally and 60 vertically. Both pitch inversion options start off. */
 void __fastcall input_preferences_set_defaults(s_gamepad_preferences *preferences);
 
-/* Once input is ready, records the first insertion. A change can end a movie two seconds after startup
-   or the first insertion. Movies that allow map copying or ignore gamepad changes keep playing. */
+/* Once input is ready, records the first insertion. A change can end a movie once two seconds have
+   passed since either the latest grace timer reset or the first insertion. Movies allowed during
+   map copying and those that ignore gamepad changes keep playing. */
 void __fastcall input_on_gamepad_change(dword device_changes);
 
-/* True for a controller assigned to a player in a steering seat on a flying vehicle. NONE gives false. */
-bool __fastcall input_is_using_flight_controls(long local_player_index);
+/* True when the controller's player can steer a hover or flight vehicle from the current seat.
+   NONE gives false. */
+bool __fastcall input_is_using_flight_controls(long controller_index);
 
 #endif

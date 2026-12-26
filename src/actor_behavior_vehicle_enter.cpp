@@ -550,7 +550,7 @@ short __stdcall actor_behavior_vehicle_crouch_trigger(long actor_index, s_slot *
 					wanted = false;
 			}
 		}
-		else if (vehicle->recent_body_damage > settings->crouch_damage_threshold)
+		else if (vehicle->lingering_body_damage > settings->crouch_damage_threshold)
 		{
 			wanted = true;
 			actor->vehicle_crouch_start_time = g_game_time_globals->game_time;

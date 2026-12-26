@@ -1,4 +1,5 @@
-/* The screen transition follows a progress value supplied by the caller or runs on game time. */
+/* The campaign loading screen drives the transition with its loading bar.
+   Without an external progress value, the renderer uses game time if the duration is positive. */
 
 #ifndef FILTER_STORAGE_H
 #define FILTER_STORAGE_H
@@ -31,7 +32,7 @@ struct s_transition_state
 	long unknown08;
 	s_transition_scalar start; /* Game time in seconds at the start. */
 	s_transition_scalar threshold_time; /* Game seconds at first progress above 0.15, zero until then. */
-	s_transition_scalar duration; /* Duration in seconds. A nonpositive duration gives zero timed progress. */
+	s_transition_scalar duration; /* Seconds. screen_transition_start sets this to zero, giving no timed progress. */
 };
 
 /* Shared by the renderer and the menus that wait for the transition to finish. */

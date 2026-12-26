@@ -42,6 +42,6 @@ enum e_transition_curve
 real __fastcall curve_evaluate_periodic(short curve, real input);
 
 /* Clamps input to [0, 1] and returns the transition value in the same range. Linear returns the clamped input. */
-real __fastcall curve_evaluate_transition(real input, short curve);
+real __fastcall curve_evaluate_transition(real value, short curve);
 
 #endif

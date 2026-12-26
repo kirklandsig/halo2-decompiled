@@ -487,8 +487,6 @@ void light_samples_update(void)
 
 s_render_memory_arena g_render_memory_arena;
 
-#include "camera_storage.h"
-#include "window_channels.h"
 extern long g_render_split_screen_layout, g_render_player_view_count, g_render_active_frame_mode;
 
 // Resets the frame's render memory. Each view has its own mode, zero for a player and nonzero for

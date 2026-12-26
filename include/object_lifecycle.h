@@ -81,13 +81,12 @@ void __fastcall objects_finish_tick();
    deactivate or get marked for deletion here. The callback ignores previous and count. */
 void __stdcall objects_update_active_clusters(dword const *previous, dword const *current, long count);
 
-/* Lets the actors know of a shot by a biped or vehicle. The value is the loudness from the barrel's
-   definition; 2 is loud, and the time of such a shot is noted even when no unit fired it. */
+/* Reports a biped's or vehicle's shot to nearby actors. The barrel supplies loudness. A loud shot
+   (2) resets the timer even if unit_index is NONE. Priority also selects the AI stimulus (1 for gunfire). */
 void __fastcall unit_report_weapon_noise(long unit_index, long loudness, long priority);
 
-/* Creates room for 2048 objects with 1 MB of memory for their data, the object globals, 640 scenario
-   object names, and the two cluster partitions, one for objects that collide and one for those that do
-   not. */
+/* Reserves 2048 object headers, 1 MB for object data, the object globals and 640 scenario names.
+   Creates separate cluster partitions for objects with and without collision. */
 void objects_system_create();
 
 #endif

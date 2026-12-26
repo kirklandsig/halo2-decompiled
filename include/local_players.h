@@ -1,5 +1,5 @@
 /* Camera and rendering code use this test to skip empty local player slots.
-   An entry of NONE in g_local_player_assignments means the slot has no player. */
+   Pass a slot from 0 to 3 or NONE. An entry of NONE in g_local_player_assignments means the slot has no player. */
 
 #ifndef LOCAL_PLAYERS_H
 #define LOCAL_PLAYERS_H

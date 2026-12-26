@@ -14,6 +14,7 @@ public:
 	__m128 inverse_inertia; /* Three inverse moments in body axes and the inverse mass. */
 	__m128 force;
 	__m128 torque; /* The fourth lane flags pending torque. */
+
 	/* Accumulate force and the torque from its world point of application about the centre of mass. */
 	void add_force_at(__m128 const &added_force, __m128 const &point);
 

@@ -32,17 +32,17 @@ static inline void hs_frame_reserve_bytes(long thread_index, short byte_count, v
 // Return the array on the next visit after the last argument. A type mismatch returns it
 // early, with only the preceding slots filled by this call.
 // @retail 0x209d50
-long *__stdcall hs_evaluate_frame_collect_parameters(
+script_value *__stdcall hs_evaluate_frame_collect_parameters(
 	long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
 	s_hs_frame **frame_reference = &hs_thread_get(thread_index)->frame;
 	void *block;
 
-	hs_frame_reserve_bytes(thread_index, parameter_count * sizeof(long), block);
-	long *result = (long *)block;
+	hs_frame_reserve_bytes(thread_index, parameter_count * sizeof(script_value), block);
+	script_value *result = (script_value *)block;
 	/* The volatile pointer matches the original's code. It addresses the argument array even on visits that return
 	   NULL. */
-	long *volatile arguments = result;
+	script_value *volatile arguments = result;
 
 	hs_frame_reserve_bytes(thread_index, sizeof(short), block);
 	short &argument_index = *(short *)block;
@@ -62,7 +62,7 @@ long *__stdcall hs_evaluate_frame_collect_parameters(
 	if (argument_index < parameter_count &&
 		hs_expression_get(argument_node_index)->type == parameter_types[argument_index])
 	{
-		long *argument_slot = &arguments[argument_index];
+		long *argument_slot = &arguments[argument_index].long_integer;
 		hs_thread_evaluate_expression(thread_index, argument_slot, argument_node_index);
 		argument_node_index = hs_expression_get(argument_node_index)->next_node_index;
 		argument_index++;

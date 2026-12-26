@@ -1,5 +1,5 @@
-/* The renderer sets the default palette on all four texture stages at startup and restores it
-   when a stage no longer needs a lightmap palette. */
+/* The renderer sets the default palette on all four texture stages at startup and when loading
+   lightmap palettes. Ending the lightmap pass restores it on stage 0. */
 
 #ifndef PALETTE_STORAGE_H
 #define PALETTE_STORAGE_H
