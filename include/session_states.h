@@ -103,6 +103,7 @@ enum
 };
 
 struct s_matchmaking_ratings;
+struct s_game_variant_type_view;
 
 /* The session manager owns three sessions. A successful join swaps party_session and joining_session.
    s_session_owner_view in party_and_match_sessions.h also shows the state table and update flags. */
@@ -550,5 +551,9 @@ bool __fastcall matchmaking_update_role_choice(c_session_state_matchmaking *stat
 void __fastcall matchmaking_assign_teams(
 	c_session_state_matchmaking *state, long hopper_index, const s_matchmaking_ratings *list,
 	const long *team_indices);
+
+/* Returns 2 for distributed simulation in game types 1 through 4 and 7 through 9.
+   Returns 1 for synchronous simulation in all other game types. */
+long __fastcall game_variant_get_simulation_kind(s_game_variant_type_view const *variant);
 
 #endif

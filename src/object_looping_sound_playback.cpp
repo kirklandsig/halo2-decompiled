@@ -79,7 +79,10 @@ static inline long sound_impulse_slot_find(long tag_index)
 	return NONE;
 }
 
-// Reuse the same tag's slot, fading its old sound. Otherwise take the first free or expired slot, or NONE.
+// Takes one of the 16 slots for a sound about to play once and records its start tick. Also chooses one of the
+// sound's permutations (variations of the same sound) if it has a single pitch range. Reuses the same tag's slot and
+// fades its old sound, unless the slot holds a unit for animation. Otherwise takes the first free or expired slot,
+// or returns NONE.
 // @retail 0x189ee0
 long sound_impulse_slot_acquire(long tag_index)
 {
@@ -138,7 +141,8 @@ done:
 	return slot_index;
 }
 
-/* Returns the time left of the permutation a slot plays for this sound, in thirtieths of a second. */
+/* Returns the time left of the permutation a slot plays for this sound, in thirtieths of a second. If the
+   choice was left to playback, the slot names no permutation and the whole sound's duration counts. */
 // @retail 0x18a240
 long sound_impulse_permutation_time_left(long tag_index)
 {
@@ -301,7 +305,8 @@ long looping_sound_create(long tag_index, long object_index, real scale)
 
 #pragma auto_inline(on)
 
-// A detached loop gets an end tick only if its definition gives a positive duration in seconds.
+// Creates a loop that follows nothing (a detached loop), under explicit control at the given scale. It gets an end
+// tick only if its definition gives a positive duration in seconds.
 // @retail 0x18a600
 long looping_sound_create_timed_source(long tag_index, real scale)
 {
@@ -444,7 +449,8 @@ void looping_sound_stop_tag_quickly(long tag_index)
 	looping_sounds_stop_tag(tag_index, _looping_sound_stop_fast_fade);
 }
 
-// Use the duration of the whole tag, in milliseconds, and return script frames remaining. Requires a valid tag.
+// Returns the time left in thirtieths of a second, or zero if the slot is missing or expired. Uses the duration of
+// the whole tag, in milliseconds, even when a shorter permutation plays. Requires a valid tag.
 // @retail 0x18a1c0
 long sound_impulse_tag_time_left(long tag_index)
 {
@@ -456,8 +462,8 @@ long sound_impulse_tag_time_left(long tag_index)
 	return real_to_long((real)ticks * g_game_time_globals->seconds_per_tick * k_object_script_frames_per_second);
 }
 
-// Replace the active loop for this tag. A detached track makes the entire loop independent
-// of the object. The tag can also ask other detached loops to fade out.
+// Starts the looping sound with this tag in place of the tag's active loop. A music track makes the entire
+// loop independent of the object. The tag can also ask other detached loops to fade out.
 // @retail 0x18a430
 void __stdcall looping_sound_start_by_tag(long tag_index, long object_index, real scale)
 {
@@ -477,7 +483,7 @@ void __stdcall looping_sound_start_by_tag(long tag_index, long object_index, rea
 		{
 			looping_sound_fade_detached_sources();
 		}
-		detached = looping_sound_has_detached_track(tag_index);
+		detached = looping_sound_has_music_track(tag_index);
 		if (detached)
 		{
 			datum_index = looping_sound_create_timed_source(*tag_index_pointer, *scale_reference);
@@ -588,6 +594,7 @@ void __stdcall object_looping_sound_update(long datum_index)
 		// Skip playback outside every listener's range and remember the missed update.
 		if ((play_flags & _sound_flag_positional) && !TEST_FIELD_BIT(location.has_no_position) &&
 			!sound_has_listener_in_range(&location.spatial.position, radius))
+			// This clears was_audible. The separate byte pointer to the loop matches the original's code.
 			sound_bytes[offsetof(s_looping_sound_datum, audibility_flags)] &= (long)k_clear_audible_mask;
 		else
 		{

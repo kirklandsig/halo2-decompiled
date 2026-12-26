@@ -142,7 +142,7 @@ struct s_hs_expression_node
 	byte flags;
 	byte unknown07;
 	long next_node_index;		/* Arguments form a chain ending in NONE. */
-	long source_offset; /* String literals use a byte offset into scenario string data. */
+	long source_offset; /* String binding uses this byte offset for every string-typed node. */
 	long value; /* Literal, global index or the node naming the function in a call. */
 };
 CHECK_SIZE(s_hs_expression_node, 0x14);
@@ -191,15 +191,16 @@ long __fastcall hs_thread_for_script(short script_index);
 /* Stop scheduling, invalidate threads and release scenario globals. Engine slots stay allocated across maps. */
 void hs_scheduler_map_end(void);
 
-/* The search ignores case and skips threads without a script. It returns NONE if no name matches. */
+/* Returns the first thread index for the named script, or NONE if no name matches.
+   The search ignores case and skips threads without a script. */
 long __stdcall hs_thread_for_script_name(char const *name);
 
 /* At map end the runtime clears temporary nodes before detaching the scenario's storage. It then stops the
    scheduler and invalidates both object list pools. */
 void hs_map_end(void);
 
-/* Attach the loaded scenario's nodes, bind string literals when needed, clear both object list
-   pools and start the scheduler. */
+/* Attaches the loaded scenario's nodes, clears both object list pools and starts the scheduler.
+   When string binding runs, it rewrites every string-typed node, including calls and global references. */
 void hs_map_begin(void);
 
 /* The script system creates its pools once and immediately sets up the current map. */

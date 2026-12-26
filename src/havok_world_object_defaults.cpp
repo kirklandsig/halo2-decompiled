@@ -9,9 +9,9 @@
 // @retail 0x315b50
 s_havok_world_object_description::s_havok_world_object_description()
 {
-	pairs.data = 0;
-	pairs.size = 0;
-	pairs.capacity_and_flags = 0x80000000;
+	properties.data = 0;
+	properties.size = 0;
+	properties.capacity_and_flags = 0x80000000;
 	collision_filter = 0;
 	collision_shape = 0;
 	broadphase_type = 1;

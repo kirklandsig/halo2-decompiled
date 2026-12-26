@@ -96,7 +96,9 @@ bool __stdcall crate_create(long object_index, s_object_placement_data const *pl
 			{
 				s_shape_block_table const *physics_model =
 					CRATE_TAG_GET(s_shape_block_table, model->physics_model_index);
-				// Only levels 1 and 2 qualify for this exclusion.
+				// The physics tag gives each body a level. The highest one selects the collision layer in
+				// havok_component_select_collision_layer, but it is not the number of a layer. Only a crate whose
+				// bodies all have level 1 or 2 qualifies for this exclusion.
 				bool has_other_body_level = false;
 				for (long i = 0; i < physics_model->body_count; i++)
 				{
@@ -115,9 +117,9 @@ bool __stdcall crate_create(long object_index, s_object_placement_data const *pl
 	return result;
 }
 
-// Run the phantom force update for phantoms or replacement bodies and record the current game tick
-// while the crate is not at rest.
-// Either condition keeps the crate awake for another tick.
+// Applies the forces of a crate with phantoms (volumes that act on the bodies inside them) or replacement bodies.
+// Records the current game tick while the crate is not at rest. Either condition keeps the crate awake for
+// another tick.
 // @retail 0x11bce0
 bool __stdcall crate_update(long object_index)
 {

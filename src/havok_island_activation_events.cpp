@@ -50,6 +50,7 @@ struct s_havok_activation_event_world
 	s_havok_activation_listener_array listeners;
 };
 
+// Notifies world listeners and then each entity's listeners that the island is awake.
 // Activation uses slot 1 for the world and slot 2 for entities.
 // @retail 0x318540
 void __cdecl havok_island_notify_activation(s_havok_activation_event_world *world, s_havok_activation_event_island *group)
@@ -90,6 +91,7 @@ void __cdecl havok_island_notify_activation(s_havok_activation_event_world *worl
 	}
 }
 
+// Notifies world listeners and then each entity's listeners that the island is asleep.
 // Deactivation uses slot 2 for the world and slot 1 for entities.
 // @retail 0x318620
 void __cdecl havok_island_notify_deactivation(s_havok_activation_event_world *world, s_havok_activation_event_island *group)

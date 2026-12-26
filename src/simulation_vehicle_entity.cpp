@@ -16,7 +16,7 @@
 #include "simulation_objects.h"
 #include "simulation_vehicle_entity.h"
 #include "simulation_relevance.h"
-#include "string_format_and_virtual_memory.h"
+#include "string_format.h"
 #include "object_creation.h"
 #include "object_attachment.h"
 

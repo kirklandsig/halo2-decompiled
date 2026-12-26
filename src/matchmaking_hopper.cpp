@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /Gr
-/* Matchmaking checks each hopper's level and player limits before using it.
-   For built-in hoppers the game also calculates how long to wait for more players
-   at each possible player count. */
+/* Matchmaking checks the level and player limits of each hopper (a matchmaking playlist) before using it.
+   matchmaking_hopper_is_valid in matchmaking_hopper_list.cpp calls the checks, the common one first and then
+   the one for the hopper's type. For built-in hoppers the game also calculates how long to wait for more
+   players at each possible player count. */
 
 #include "base_definitions.h"
 #include "matchmaking_hopper.h"
@@ -50,7 +51,8 @@ byte matchmaking_hopper_verify_players(s_matchmaking_hopper *hopper)
 	return false;
 }
 
-// With explicit party limits, each team needs at least two players and room for the largest party.
+// Checks the team, party and imbalance limits for a hopper with explicit party limits.
+// Each team needs at least two players and room for the largest party.
 // The allowed imbalance must fit within the range of team sizes.
 // @retail 0x193630
 byte matchmaking_hopper_verify_teams_party_limits(s_matchmaking_hopper *hopper)
@@ -104,7 +106,9 @@ byte matchmaking_hopper_verify_teams(s_matchmaking_hopper *hopper)
 	return false;
 }
 
-/* Types 3 and 5 use the same team size check. They share one copy of this code in the original. */
+/* Checks the team count and size limits for a hopper in which each party from one clan forms a team.
+   Teams that any party can join have the same limits (matchmaking_hopper_verify_teams), and the original
+   keeps one copy of the code for both. */
 byte matchmaking_hopper_verify_teams_party_of_team(s_matchmaking_hopper *hopper)
 {
 	long team_count = hopper->teams.count;
@@ -144,8 +148,9 @@ void matchmaking_hopper_build_player_start_delays(
 	}
 }
 
-/* The delay uses the average number of players per team rounded down. With two teams, six and
-   seven players therefore have the same delay if both counts are allowed. */
+/* Builds the start delay table by player count for a game with teams. The delay uses the average number of
+   players per team rounded down. With two teams, six and seven players therefore have the same delay if both
+   counts are allowed. */
 // @retail 0x193a50
 void matchmaking_hopper_build_team_start_delays(
 	long *start_delays, long team_count, long maximum_size, long minimum_size, long longest_delay)

@@ -30,18 +30,21 @@ struct s_havok_dispatch
 };
 CHECK_LAYOUT(sizeof(((s_havok_dispatch *)0)->closest[0]) == 128);
 
-/* Each sphere is tested separately with its index as the child key. */
+/* Finds the closest points between the multisphere and the other body.
+   Each sphere is tested separately with its index as the child key. */
 void __cdecl havok_multisphere_query_closest_points(
 	s_havok_transform_agent_side const *multisphere_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *collector);
 
-/* The dispatcher field starts the full cast input. Every sphere follows the same path.
+/* Sweeps every sphere along the same path against the other body.
+   The caller supplies the full s_havok_linear_cast_query through the address of header.dispatcher.
    The optional start collector receives initial contacts. */
 void __cdecl havok_multisphere_query_linear_cast(
 	s_havok_transform_agent_side const *multisphere_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *collector, void *start_collector);
 
-/* The query stops at the first sphere for which the collector sets early_out. */
+/* Tests the spheres for overlap with the other body.
+   The query stops at the first sphere for which the collector sets early_out. */
 void __cdecl havok_multisphere_query_penetrations(
 	s_havok_transform_agent_side const *multisphere_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *collector);

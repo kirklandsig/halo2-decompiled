@@ -10,7 +10,8 @@
 int __cdecl havok_string_format_argument_list(char *buffer, unsigned int count, char const *format, va_list arguments);
 int __cdecl havok_string_format_with_limit(char *buffer, unsigned int count, char const *format, ...);
 
-/* Copies count bytes, padding short strings with zeros. A full copy has no terminator.
+/* Copies count bytes, padding short strings with zeros. If the source has at least count
+   bytes before its terminating zero, the copy has no terminator.
    A zero count leaves destination untouched. */
 void __cdecl havok_string_copy_bounded(char *destination, char const *source, unsigned int count);
 

@@ -180,7 +180,8 @@ struct s_flagged_value
 
 extern s_counter_bits g_game_results_statistic_table[k_results_range_count];
 
-/* Both times share the header just before the player records. */
+/* The start and end time of the match: s_game_results::start_time and end_time. The macros reach them through the
+   header of the player records, because the console's build keeps those records in a variable of their own. */
 #define g_game_results_began_at \
 	(*(s_flagged_value *)(g_game_results_player_records.match_header + (long)k_results_start_time_offset))
 #define g_game_results_ended_at \

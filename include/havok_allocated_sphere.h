@@ -37,12 +37,13 @@ public:
 		}
 	}
 
-	/* Returns the full length. A name of size bytes or more leaves no terminator.
-	   An unnamed sphere returns zero and leaves the buffer untouched. A null name removes it. */
+	/* Copies the sphere's name and returns its full length. A name of size bytes or more leaves no terminator.
+	   An unnamed sphere returns zero and leaves the buffer untouched. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size)
 	{
 		return part()->c_part_registry::copy_name(buffer, size);
 	}
+	/* Registers a name for the sphere. A null name removes it. */
 	virtual void set_name(char const *name) { part()->c_part_registry::set_name(name); }
 	virtual void *get_type_descriptor() { return part()->c_physics_sphere_shape::get_type_descriptor(); }
 

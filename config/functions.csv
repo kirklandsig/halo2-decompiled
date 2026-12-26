@@ -3,7 +3,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00012080,176,game,speed,a16 pad,,,000141c0 00123310 00124920 00125600 00140aa0 00141190 002150f0 002d1f3a 003312fa,src/program_lifecycle.cpp,matched
 00012130,93,game,unknown,a16,,,,src/version_compatibility.cpp,matched
 00012190,103,game,speed,a16 pad,,,00012000 00012080 00012420 0012b400 0012b690 002d15ea,src/program_lifecycle.cpp,matched
-00012200,121,game,speed,a16 pad,,,002d0915 003203e0,src/xmemalloc_overrides.cpp,matched
+00012200,121,game,speed,a16 pad,,,002d0915 003203e0,src/main_requests.cpp,matched
 00012280,58,game,speed,a16 pad,,,00053290 0012c090 002d09c0,src/xmemalloc_overrides.cpp,matched
 000122c0,67,game,speed,a16 pad,,,000532e0 002d0a60,src/xmemalloc_overrides.cpp,matched
 00012310,77,game,speed,a16 pad,,,0012ccf0 0012ce00,src/render_device.cpp,matched
@@ -434,7 +434,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0003e4e0,180,game,speed,a16 pad,,,00131bb0 00131ed0,src/render_lights_shadows_sky.cpp,matched
 0003e5a0,1045,game,speed,a16 pad,,,00030bf0 00322bd8,src/render_lights_shadows_sky.cpp,matched
 0003e9c0,101,game,speed,a16 pad,,,000baf80 00155760,src/render_visibility_lists.cpp,matched
-0003ea30,41,game,speed,a16 pad,,,,src/random_real_between.cpp,matched
+0003ea30,41,game,speed,a16 pad,,,,src/vector_distance.cpp,matched
 0003ea60,188,game,speed,a16 pad,,,0016d940 0016d9c0 00320560,src/render_lights_shadows_sky.cpp,matched
 0003eb20,75,game,speed,a16 pad,,,,src/cluster_in_sky.cpp,matched
 0003eb70,94,game,speed,a16 pad,,,,src/render_lights_shadows_sky.cpp,matched
@@ -458,7 +458,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00040870,18,game,speed,a16 pad,,,0001e370,src/render_device.cpp,matched
 00040890,1352,game,speed,a16 pad,,,00015180 0001c710 0001cc30 0001cf50 000222d0 00131e50 003f53d0 003f54f0 003f59b0 003f5cf0 003f7410 003fb330 003fb440 003fb480,src/render_device.cpp,matched
 00040de0,44,game,speed,a16 pad,,,,src/render_visibility_lists.cpp,matched
-00040e10,27,game,speed,a16 pad,,,,src/swarm_add_creature.cpp,matched
+00040e10,27,game,speed,a16 pad,,,,src/render_sort_type.cpp,matched
 00040e30,91,game,speed,a16 pad,,,0001bf50 0003b9d0,src/render_queue.cpp,matched
 00040e90,203,game,speed,a16 pad,,,00041640 00041c80 000420a0 00042760 00044ac0 00174220 00176bb0 00176cb0,src/render_device.cpp,matched
 00040f60,190,game,speed,a16 pad,,,00137bd0,src/render_queue.cpp,matched
@@ -505,7 +505,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00045ce0,997,game,speed,a16 pad,,,0001d6b0 0001e280 00184000,src/render_device.cpp,matched
 000460d0,229,game,speed,a16 pad,,,,src/render_visibility_lists.cpp,matched
 000461c0,88,game,speed,a16 pad,,,,src/view_projection_and_weather.cpp,matched
-00046220,6,game,speed,a16 pad,,,,src/render_visibility_lists.cpp,matched
+00046220,6,game,speed,a16 pad,,,,src/havok_memory_pools.cpp,matched
 00046230,1422,game,speed,a16 pad,,,000143c0 00014bc0 00014f60 0001c590 0001c710 0001cf50 003f53d0 003f59b0 003f5cf0 003f6190 003f6390 003f6840 003f6f40 003f7330 003fa3d0 003faae0 003fb330 003fb480 00400fa0,src/render_device.cpp,matched
 000467c0,1754,game,speed,a16 pad,,,00014bc0 00014f60 0001c590 0001c710 0001cf50 003f53d0 003f59b0 003f5cf0 003f6190 003f6390 003f6840 003f6f40 003f7330 003fa3d0 003faae0 003fb480 00400fa0,src/render_device.cpp,matched
 00046ea0,2507,game,speed,a16 pad,,,000143c0 00014bc0 00014f60 0001c710 0001cc30 0001ccf0 0001cd90 0001cf50 000222d0 000224f0 00030bf0 00046230 000467c0 00048b00 00321099 003f53d0 003f54f0 003f59b0 003f5cf0 003faae0 003fb2d0 003fb330 003fb440 003fb480 00400fa0,src/render_device.cpp,matched
@@ -525,7 +525,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000496a0,77,game,speed,a16 pad,,,003f59b0 003f5a60 003f5cf0,src/render_pass_states.cpp,matched
 000496f0,72,game,speed,a16 pad,,,003f5330 003f53d0 003f5cf0,src/render_pass_states.cpp,matched
 00049740,88,game,speed,a16 pad,,,003f5330 003f5cf0,src/render_pass_states.cpp,matched
-000497a0,2622,game,speed,a16 pad,,,,src/contrail_rendering.cpp,matched
+000497a0,2622,game,speed,a16 pad,,,,src/light_projection_constants.cpp,matched
 0004a1e0,1438,game,speed,a16 pad,,,0003a550 000497a0 001650a0,src/render_lights_shadows_sky.cpp,matched
 0004a780,63,game,speed,a16 pad,,,00014bc0 00015720 003f5590 003f8760,src/render_device.cpp,matched
 0004a7c0,1124,game,speed,a16 pad,,,,src/render_lights_shadows_sky.cpp,matched
@@ -723,9 +723,9 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00058c10,72,game,speed,a16 pad,,,00058b70 0006cd50 003a084c,src/online_mutelist.cpp,matched
 00058c60,72,game,speed,a16 pad,,,00058b70 0006cd50 003a086e,src/online_mutelist.cpp,matched
 00058cb0,107,game,speed,a16 pad,,,,src/online_mutelist.cpp,matched
-00058d20,38,game,speed,a16 pad,,,,src/online_mutelist.cpp,matched
-00058d50,31,game,speed,a16 pad,,,,src/online_mutelist.cpp,matched
-00058d70,22,game,speed,a16 pad,,,,src/online_mutelist.cpp,matched
+00058d20,38,game,speed,a16 pad,,,,src/network_session_state_queries.cpp,matched
+00058d50,31,game,speed,a16 pad,,,,src/network_session_state_queries.cpp,matched
+00058d70,22,game,speed,a16 pad,,,,src/network_session_state_queries.cpp,matched
 00058d90,64,game,speed,a16 pad,,,,src/network_session_leave_query.cpp,matched
 00058dd0,6,game,unknown,a16,,,,src/session_states.cpp,matched
 00058de0,6,game,speed,a16 pad,,,,src/session_states.cpp,matched
@@ -737,7 +737,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00058e40,6,game,speed,a16 pad,,,,src/session_states.cpp,matched
 00058e50,6,game,speed,a16 pad,,,,src/session_states.cpp,matched
 00058e60,6,game,speed,a16 pad,,,,src/session_states.cpp,matched
-00058e70,105,game,speed,a16 pad,,,,src/online_mutelist.cpp,matched
+00058e70,105,game,speed,a16 pad,,,,src/network_session_state_queries.cpp,matched
 00058ee0,455,game,speed,a16 pad,,,0006de50 0006f090 00070190 00072c80,src/party_and_match_sessions.cpp,matched
 000590b0,289,game,speed,a16 pad,,,0006dc60 0006f0f0 00072d30 00090c80,src/party_and_match_sessions.cpp,matched
 000591e0,12,game,speed,a16 pad,,,00059890,src/party_and_match_sessions.cpp,matched
@@ -765,7 +765,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000596a0,39,game,speed,a16 pad,,,,src/party_and_match_sessions.cpp,matched
 000596d0,165,game,speed,a16 pad,,,00059670 000596a0 000641f0 00192e60 00193470,src/party_and_match_sessions.cpp,matched
 00059780,77,game,speed,a16 pad,,,,src/party_and_match_sessions.cpp,matched
-000597d0,101,game,speed,a16 pad,,,,src/render_device.cpp,matched
+000597d0,101,game,speed,a16 pad,,,,src/party_and_match_sessions.cpp,matched
 00059840,66,game,speed,a16 pad,,,,src/party_and_match_sessions.cpp,matched
 00059890,87,game,speed,a16 pad,,,00059bd0 00065770,src/party_and_match_sessions.cpp,matched
 000598f0,65,game,speed,a16 pad,,,,src/party_and_match_sessions.cpp,matched
@@ -1018,7 +1018,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00065cb0,916,game,speed,a16 pad ebp,,,0005aed0 0007f660 003207ed 00320870,src/session_local_users.cpp,matched
 00066050,652,game,speed,a16 pad,,,0007e100 0007ed20 00192e60 00193250,src/session_local_users.cpp,matched
 000662e0,10,game,speed,a16 pad,,,00066330,src/network_tuning_defaults.cpp,matched
-000662f0,57,game,speed,a16 pad,,,,src/swarm_add_creature.cpp,matched
+000662f0,57,game,speed,a16 pad,,,,src/network_startup_steps.cpp,matched
 00066330,2676,game,speed,a16 pad,,,000678d0 00067a40,src/network_tuning_defaults.cpp,matched
 00066db0,725,game,speed,a16 pad,,,,src/network_tuning_defaults.cpp,matched
 00067090,361,game,speed,a16 pad,,,,src/network_tuning_defaults.cpp,matched
@@ -1690,10 +1690,10 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0008d1f0,64,game,speed,a16 pad,,,003203e0,src/online_friends.cpp,matched
 0008d230,406,game,unknown,a16,,,0006cd50 0008cf00 003a0769,src/online_friends.cpp,matched
 0008d3d0,256,game,speed,a16 pad,,,0006b640 0006b730 003a0890,src/online_feedback.cpp,matched
-0008d4d0,128,game,unknown,a16,,,0006b640 0006b730 003a069d,src/online_feedback.cpp,matched
-0008d550,67,game,unknown,a16,,,003203e0 003207ed,src/online_feedback.cpp,matched
-0008d5a0,122,game,speed,a16 pad,,,0008d550 002d1d3e 002d1d66 0033080a,src/online_feedback.cpp,matched
-0008d620,106,game,speed,a16 pad,,,0008d550 002d1d3e 0033095a 00331276,src/online_feedback.cpp,matched
+0008d4d0,128,game,unknown,a16,,,0006b640 0006b730 003a069d,src/online_content.cpp,matched
+0008d550,67,game,unknown,a16,,,003203e0 003207ed,src/online_content.cpp,matched
+0008d5a0,122,game,speed,a16 pad,,,0008d550 002d1d3e 002d1d66 0033080a,src/online_content.cpp,matched
+0008d620,106,game,speed,a16 pad,,,0008d550 002d1d3e 0033095a 00331276,src/online_content.cpp,matched
 0008d690,61,game,speed,a16 pad,,,0007a840 0007b3e0 0008d840 0036c47d,src/transport.cpp,matched
 0008d6d0,87,game,speed,a16 pad,,,0007b430 0008d970,src/transport.cpp,matched
 0008d730,49,game,speed,a16 pad,,,,src/transport.cpp,matched
@@ -2523,7 +2523,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000b2b30,285,game,speed,a16 pad,,,,src/simulation_message_codecs.cpp,matched
 000b2c50,43,game,speed,a16 pad,,,001955d0 00197680,src/simulation_message_codecs.cpp,matched
 000b2c80,52,game,speed,a16 pad,,,00195820 00197d80,src/simulation_message_codecs.cpp,matched
-000b2cc0,69,game,speed,a16 pad,,,,src/swarm_add_creature.cpp,matched
+000b2cc0,69,game,speed,a16 pad,,,,src/network_startup_steps.cpp,matched
 000b2d10,143,game,speed,a16 pad,,,000b66f0 00195720,src/simulation_message_codecs.cpp,matched
 000b2da0,60,game,speed,a16 pad,,,001957d0 001959c0,src/simulation_message_codecs.cpp,matched
 000b2de0,69,game,speed,a16 pad,,,,src/simulation_message_codecs.cpp,matched
@@ -2695,16 +2695,16 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000bab40,369,game,speed,a16 pad,,,000ba8c0 000bab40 00108d90 0010aac0,src/object_function_lookup.cpp,matched
 000bacc0,143,game,speed,a16 pad,,,0003dd10,src/object_regions.cpp,matched
 000bad50,97,game,speed,a16 pad,,,,src/object_regions.cpp,matched
-000badc0,91,game,speed,a16 pad,,,,src/object_regions.cpp,matched
-000bae20,91,game,speed,a16 pad,,,,src/object_regions.cpp,matched
-000bae80,39,game,speed,a16 pad,,,,src/object_regions.cpp,matched
-000baeb0,136,game,speed,a16 pad,,,,src/object_regions.cpp,matched
-000baf40,52,game,speed,a16 pad,,,,src/object_regions.cpp,matched
-000baf80,40,game,speed,a16 pad,,,,src/object_regions.cpp,matched
-000bafb0,64,game,speed,a16 pad,,,,src/object_regions.cpp,matched
-000baff0,92,game,unknown,a16,,,00183910,src/object_regions.cpp,matched
+000badc0,91,game,speed,a16 pad,,,,src/object_search.cpp,matched
+000bae20,91,game,speed,a16 pad,,,,src/object_search.cpp,matched
+000bae80,39,game,speed,a16 pad,,,,src/object_search.cpp,matched
+000baeb0,136,game,speed,a16 pad,,,,src/object_search.cpp,matched
+000baf40,52,game,speed,a16 pad,,,,src/object_search.cpp,matched
+000baf80,40,game,speed,a16 pad,,,,src/object_search.cpp,matched
+000bafb0,64,game,speed,a16 pad,,,,src/object_search.cpp,matched
+000baff0,92,game,unknown,a16,,,00183910,src/object_search.cpp,matched
 000bb050,986,game,speed,a16 pad,,,000b8940 000b8a10 0014a5b0,src/object_transforms.cpp,matched
-000bb430,561,game,speed,a16 pad,,,,src/object_regions.cpp,matched
+000bb430,561,game,speed,a16 pad,,,,src/object_search.cpp,matched
 000bb670,236,game,speed,a16 pad,,,000bf090 000bf0f0,src/object_attachment.cpp,matched
 000bb760,28,game,speed,a16 pad,,,,src/object_base_type.cpp,matched
 000bb780,43,game,speed,a16 pad,,,00108e10,src/object_base_type.cpp,matched
@@ -2721,8 +2721,8 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000bbec0,113,game,speed,a16 pad,,,000bbe00 000bbec0,src/object_memory_and_update.cpp,matched
 000bbf40,61,game,speed,a16 pad,,,,src/object_memory_and_update.cpp,matched
 000bbf80,61,game,speed,a16 pad,,,,src/object_memory_and_update.cpp,matched
-000bbfc0,173,game,speed,a16 pad,,,,src/object_transforms.cpp,matched
-000bc070,129,game,speed,a16 pad,,,,src/object_transforms.cpp,matched
+000bbfc0,173,game,speed,a16 pad,,,,src/scripted_lighting.cpp,matched
+000bc070,129,game,speed,a16 pad,,,,src/scripted_lighting.cpp,matched
 000bc100,76,game,speed,a16 pad,,,000b8b70,src/object_memory_and_update.cpp,matched
 000bc150,61,game,speed,a16 pad,,,,src/object_memory_and_update.cpp,matched
 000bc190,50,game,speed,a16 pad,,,,src/object_memory_and_update.cpp,matched
@@ -2969,26 +2969,26 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000d03e0,429,game,unknown,a16,,,000badc0 000d6660 000d7b80 00153d10,src/unit_object_type.cpp,matched
 000d0590,44,game,speed,a16 pad,,,,src/unit_object_type.cpp,matched
 000d05c0,92,game,speed,a16 pad,,,,src/unit_object_type.cpp,matched
-000d0620,105,game,speed,a16 pad,,,,src/object_surface_lighting.cpp,matched
-000d0690,480,game,speed,a16 pad,,,,src/object_surface_lighting.cpp,matched
+000d0620,105,game,speed,a16 pad,,,,src/unit_accessors.cpp,matched
+000d0690,480,game,speed,a16 pad,,,,src/unit_accessors.cpp,matched
 000d0870,189,game,unknown,a16,,,000b8d30 0010cec0,src/unit_object_type.cpp,matched
-000d0930,73,game,speed,a16 pad,,,,src/object_surface_lighting.cpp,matched
-000d0980,56,game,speed,a16 pad,,,,src/object_surface_lighting.cpp,matched
+000d0930,73,game,speed,a16 pad,,,,src/unit_accessors.cpp,matched
+000d0980,56,game,speed,a16 pad,,,,src/unit_accessors.cpp,matched
 000d09c0,426,game,speed,a16 pad,,,000b7930 000b7b40 000ce520 000cea70 000e6900 001520f0 0015e050,src/unit_object_type.cpp,matched
-000d0b70,154,game,speed,a16 pad,,,,src/object_surface_lighting.cpp,matched
+000d0b70,154,game,speed,a16 pad,,,,src/unit_accessors.cpp,matched
 000d0c10,261,game,speed,a16 pad,,,000e68c0 000e6900 000e69c0 000e6fe0,src/unit_object_type.cpp,matched
 000d0d20,154,game,speed,a16 pad,,,000a7bc0 000a9440 000a94b0 000a9500 0016bae0,src/unit_object_type.cpp,matched
-000d0dc0,52,game,speed,a16 pad,,,,src/object_surface_lighting.cpp,matched
+000d0dc0,52,game,speed,a16 pad,,,,src/unit_accessors.cpp,matched
 000d0e00,96,game,speed,a16 pad,,,000b58c0,src/unit_active_camouflage.cpp,matched
 000d0e60,200,game,unknown,a16,,,000b58c0 000c5740,src/unit_object_type.cpp,matched
 000d0f30,206,game,speed,a16 pad,,,000c8f60 000cc810 000e6900,src/unit_object_type.cpp,matched
 000d1000,121,game,speed,a16 pad,,,000d1080,src/unit_object_type.cpp,matched
 000d1080,396,game,speed,a16 pad,,,000b8d30 000b9dd0,src/unit_object_type.cpp,matched
-000d1210,154,game,speed,a16 pad,,,,src/object_surface_lighting.cpp,matched
+000d1210,154,game,speed,a16 pad,,,,src/unit_accessors.cpp,matched
 000d12b0,165,game,speed,a16 pad,,,000e6900,src/unit_object_type.cpp,matched
 000d1360,165,game,speed,a16 pad,,,000e6900,src/unit_object_type.cpp,matched
 000d1410,121,game,speed,a16 pad,,,001c6e30,src/unit_object_type.cpp,matched
-000d1490,171,game,speed,a16 pad,,,,src/object_surface_lighting.cpp,matched
+000d1490,171,game,speed,a16 pad,,,,src/unit_accessors.cpp,matched
 000d1540,156,game,speed,a16 pad,,,000e68c0 00101640,src/unit_object_type.cpp,matched
 000d15e0,73,game,speed,a16 pad,,,0012ccf0 0012ce00,src/object_surface_lighting.cpp,matched
 000d1630,80,game,speed,a16 pad,,,0012ccf0 0012ce00,src/object_surface_lighting.cpp,matched
@@ -3042,7 +3042,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000d5a70,68,game,speed,a16 pad,,,,src/scenario_object_placement.cpp,matched
 000d5ac0,75,game,speed,a16 pad,,,,src/scenario_object_placement.cpp,matched
 000d5b10,75,game,speed,a16 pad,,,,src/scenario_object_placement.cpp,matched
-000d5b60,82,game,speed,a16 pad,,,,src/simulation_update_minimum_size.cpp,matched
+000d5b60,82,game,speed,a16 pad,,,,src/object_damage_info.cpp,matched
 000d5bc0,201,game,speed,a16 pad,,,0013ddd0,src/damage.cpp,matched
 000d5c90,132,game,speed,a16 pad,,,000d5b60,src/damage.cpp,matched
 000d5d20,89,game,speed,a16 pad,,,001e9720,src/damage.cpp,matched
@@ -3176,8 +3176,8 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000e5040,504,game,speed,a16 pad,,,000e4d90,src/biped_footstep_events.cpp,matched
 000e5240,49,game,speed,a16 pad,,,000e4050,src/biped_airborne_walker.cpp,matched
 000e5280,127,game,speed,a16 pad,,,000cbd80,src/unit_firing_weapon.cpp,matched
-000e5300,353,game,speed,a16 pad,,,000b9dd0 001cfe70 001d0bb0 001d1160,src/biped_interactions.cpp,matched
-000e5470,502,game,speed,a16 pad,,,00030bf0 000caf60 000cb7e0 000cd7b0 00118e80,src/biped_interactions.cpp,matched
+000e5300,353,game,speed,a16 pad,,,000b9dd0 001cfe70 001d0bb0 001d1160,src/vehicle_seat_impulse.cpp,matched
+000e5470,502,game,speed,a16 pad,,,00030bf0 000caf60 000cb7e0 000cd7b0 00118e80,src/player_interaction.cpp,matched
 000e5670,29,game,speed,a16 pad,,,,src/unit_actions.cpp,matched
 000e5690,82,game,speed,a16 pad,,,000b75a0 001e54d0,src/unit_actions.cpp,matched
 000e56f0,82,game,speed,a16 pad,,,000b75a0 001e54d0,src/unit_actions.cpp,matched
@@ -3496,8 +3496,8 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00106280,150,game,speed,a16 pad,,,000bae20,src/weapon_target_lock.cpp,matched
 00106320,223,game,speed,a16 pad,,,000badc0,src/weapon_target_lock.cpp,matched
 00106400,95,game,speed,a16 pad,,,,src/weapon_target_lock.cpp,matched
-00106460,40,game,speed,a16 pad,,,0016b570,src/weapon_target_lock.cpp,matched
-00106490,67,game,speed,a16 pad,,,,src/weapon_target_lock.cpp,matched
+00106460,40,game,speed,a16 pad,,,0016b570,src/devices.cpp,matched
+00106490,67,game,speed,a16 pad,,,,src/devices.cpp,matched
 001064e0,22,game,speed,a16 pad,,,00107a30 0016b7a0,src/devices.cpp,matched
 00106500,10,game,speed,a16 pad,,,,src/devices.cpp,matched
 00106510,358,game,speed,a16 pad,,,,src/devices.cpp,matched
@@ -3665,7 +3665,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00112070,3403,game,speed,a16 pad,,,000b9fc0 000c8fc0 0010ee20 0010f890 00111590 0011df30 001c62f0 001c6470 001c6f60 001c7100 001c7200 001cb410 001cb490 001cc150 001d9240 001d9370 001daf30,src/unit_animation_control.cpp,matched
 00112dc0,94,game,speed,a16 pad,,,000badc0 00142a60,src/unit_animation_control.cpp,matched
 00112e20,627,game,speed,a16 pad,,,00141ce0 001420f0 00142a60,src/unit_animation_control.cpp,matched
-001130a0,76,game,speed,a16 pad,,,,src/unit_spoken_lines.cpp,matched
+001130a0,76,game,speed,a16 pad,,,,src/unit_animation_control.cpp,matched
 001130f0,360,game,speed,a16 pad,,,000cbd50 000cd660 001112f0 00111490 00113ba0 00113c60 001d9240,src/unit_animation_control.cpp,matched
 00113260,141,game,speed,a16 pad,,,,src/unit_animation_control.cpp,matched
 001132f0,281,game,speed,a16 pad,,,000b8d30 000bfe60 00112e20 00113260 0014dde0 0016f3a0,src/unit_animation_control.cpp,matched
@@ -3823,15 +3823,15 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0011c840,216,game,speed,a16 pad,,,00122c70 001c2390 001ea9c0 00205550 002122b0,src/map_physics_shapes.cpp,matched
 0011c920,128,game,speed,a16 pad,,,00321846,src/string_compare_ignore_case.cpp,matched
 0011c9a0,30,game,unknown,a16,,,,src/string_length_limited.cpp,matched
-0011c9c0,31,game,speed,a16 pad,,,00321980,src/string_format_and_virtual_memory.cpp,matched
-0011c9e0,63,game,speed,a16 pad,,,00321980,src/string_format_and_virtual_memory.cpp,matched
-0011ca20,37,game,speed,a16 pad,,,002d1d3e 003312cc,src/string_format_and_virtual_memory.cpp,matched
-0011ca50,29,game,speed,a16 pad,,,002d1d3e 003312fa,src/string_format_and_virtual_memory.cpp,matched
-0011ca70,5,game,speed,a16 pad,,,,src/string_format_and_virtual_memory.cpp,matched
-0011ca80,96,game,speed,a16 pad,,,,src/string_format_and_virtual_memory.cpp,matched
+0011c9c0,31,game,speed,a16 pad,,,00321980,src/string_format.cpp,matched
+0011c9e0,63,game,speed,a16 pad,,,00321980,src/string_format.cpp,matched
+0011ca20,37,game,speed,a16 pad,,,002d1d3e 003312cc,src/virtual_memory.cpp,matched
+0011ca50,29,game,speed,a16 pad,,,002d1d3e 003312fa,src/virtual_memory.cpp,matched
+0011ca70,5,game,speed,a16 pad,,,,src/virtual_memory.cpp,matched
+0011ca80,96,game,speed,a16 pad,,,,src/console_language.cpp,matched
 0011cae0,26,game,unknown,a16,,,0011ca80 0033039a,src/cached_language.cpp,matched
-0011cb00,168,game,speed,a16 pad,,,,src/quaternion_and_segment_math.cpp,matched
-0011cbb0,91,game,speed,a16 pad,,,00331385,src/quaternion_and_segment_math.cpp,matched
+0011cb00,168,game,speed,a16 pad,,,,src/console_language.cpp,matched
+0011cbb0,91,game,speed,a16 pad,,,00331385,src/console_language.cpp,matched
 0011cc10,8,game,speed,a16 pad,,,,src/static_memory_pool.cpp,matched
 0011cc20,111,game,speed,a16 pad,,,00163ba0 0016b5f0,src/static_memory_pool.cpp,matched
 0011cc90,139,game,speed,a16 pad,,,00322bd8,src/vector_angle_and_perpendicular.cpp,matched
@@ -3862,16 +3862,16 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0011ea30,1181,game,speed,a16 pad,,,0011e5e0,src/quaternion_and_segment_math.cpp,matched
 0011eed0,498,game,speed,a16 pad,,,,src/motion_smoothing.cpp,matched
 0011f0d0,913,game,speed,a16 pad,,,00030bf0 00322bd8,src/motion_smoothing.cpp,matched
-0011f470,120,game,speed,a16 pad,,,00322b0c,src/motion_smoothing.cpp,matched
-0011f4f0,130,game,speed,a16 pad,,,,src/motion_smoothing.cpp,matched
-0011f580,104,game,speed,a16 pad,,,,src/motion_smoothing.cpp,matched
-0011f5f0,384,game,speed,a16 pad,,,,src/motion_smoothing.cpp,matched
+0011f470,120,game,speed,a16 pad,,,00322b0c,src/real_quantization.cpp,matched
+0011f4f0,130,game,speed,a16 pad,,,,src/real_quantization.cpp,matched
+0011f580,104,game,speed,a16 pad,,,,src/real_quantization.cpp,matched
+0011f5f0,384,game,speed,a16 pad,,,,src/box2f_include_points.cpp,matched
 0011f770,557,game,unknown,a16,,,,src/box3f_points_and_edges.cpp,matched
 0011f9a0,145,game,speed,a16 pad,,,,src/quaternion_and_segment_math.cpp,matched
 0011fa40,569,game,speed,a16 pad,,,0011f9a0,src/box3f_points_and_edges.cpp,matched
 0011fc80,1298,game,speed,a16 pad,,,,src/polygon_clip_and_projection.cpp,matched
 001201a0,125,game,speed,a16 pad,,,,src/polygon_clip_and_projection.cpp,matched
-00120220,1385,game,speed,a16 pad,,,00030bf0,src/polygon_clip_and_projection.cpp,matched
+00120220,1385,game,speed,a16 pad,,,00030bf0,src/two_bone_chain.cpp,matched
 00120790,128,game,speed,a16 pad,,,,src/polygon_clip_and_projection.cpp,matched
 00120810,50,game,unknown,a16,,,,src/polygon_clip_and_projection.cpp,matched
 00120850,91,game,speed,a16 pad,,,,src/vector_dominant_axis.cpp,matched
@@ -4062,7 +4062,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0012af10,126,game,speed,a16 pad,,,,src/sound_playback.cpp,matched
 0012af90,43,game,speed,a16 pad,,,,src/sound_playback.cpp,matched
 0012afc0,45,game,speed,a16 pad,,,,src/sound_playback.cpp,matched
-0012aff0,125,game,speed,a16 pad,,,,src/biped_airborne.cpp,matched
+0012aff0,125,game,speed,a16 pad,,,,src/clamped_inverse_lerp.cpp,matched
 0012b070,101,game,speed,a16 pad,,,003314b0,src/main_frame_timing.cpp,matched
 0012b0e0,445,game,speed,a16 pad,,,0014a224 003314b0,src/main_frame_timing.cpp,matched
 0012b2a0,52,game,speed,a16 pad,,,00014280,src/main_frame_timing.cpp,matched
@@ -4147,8 +4147,8 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00130de0,373,game,speed,a16 pad,,,,src/fog_state.cpp,matched
 00130f60,202,game,speed,a16 pad,,,,src/cluster_sky_fog.cpp,matched
 00131030,1892,game,speed,a16 pad,,,0011ce20,src/cluster_sky_fog.cpp,matched
-001317a0,249,game,speed,a16 pad,,,,src/color_conversion.cpp,matched
-001318a0,38,game,speed,a16 pad,,,,src/color_conversion.cpp,matched
+001317a0,249,game,speed,a16 pad,,,,src/fog_cluster_blending.cpp,matched
+001318a0,38,game,speed,a16 pad,,,,src/fog_plane_lookup.cpp,matched
 001318d0,289,game,speed,a16 pad,,,,src/color_conversion.cpp,matched
 00131a00,280,game,speed,a16 pad,,,,src/color_conversion.cpp,matched
 00131b20,135,game,speed,a16 pad,,,,src/color_conversion.cpp,matched
@@ -4256,7 +4256,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00137650,97,game,speed,a16 pad,,,,src/render_model_matrices.cpp,matched
 001376c0,312,game,speed,a16 pad,,,00142a60,src/render_model_matrices.cpp,matched
 00137800,963,game,speed,a16 pad ebp,,,000bd610 0012de70 001376c0 00320560,src/render_model_matrix_set.cpp,matched
-00137bd0,68,game,speed,a16 pad,,,,src/biped_airborne.cpp,matched
+00137bd0,68,game,speed,a16 pad,,,,src/particle_tag_interface.cpp,matched
 00137c20,123,game,speed,a16 pad,,,00123b30 00163ba0 003212d6,src/game_startup.cpp,matched
 00137ca0,87,game,speed,a16 pad,,,00137dd0 003212d6,src/game_map_begin.cpp,matched
 00137d00,49,game,speed,a16 pad,,,,src/game_map_end.cpp,matched
@@ -4478,19 +4478,19 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00143360,660,game,speed,a16 pad,,,,src/spherical_harmonics.cpp,matched
 00143600,10773,game,speed,a16 pad,,,00143250,src/matrix4x3.cpp,matched
 00146020,530,game,speed,a16 pad,,,00143360,src/spherical_harmonics.cpp,matched
-00146240,105,game,speed,a16 pad,,,00163ba0 00321aae 00321f75 003314b0,src/game_time_and_random.cpp,matched
-001462b0,35,game,speed,a16 pad,,,00321aae 00321f75 003314b0,src/game_time_and_random.cpp,matched
-001462e0,62,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
-00146320,546,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
-00146550,90,game,speed,a16 pad,,,00163ba0,src/game_time_and_random.cpp,matched
-001465b0,85,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
-00146610,18,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
-00146630,29,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
-00146650,9,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
-00146660,476,game,speed,a16 pad,,,000680c0 00146980,src/game_time_and_random.cpp,matched
-00146840,26,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
-00146860,283,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
-00146980,104,game,speed,a16 pad,,,,src/game_time_and_random.cpp,matched
+00146240,105,game,speed,a16 pad,,,00163ba0 00321aae 00321f75 003314b0,src/random_numbers.cpp,matched
+001462b0,35,game,speed,a16 pad,,,00321aae 00321f75 003314b0,src/random_numbers.cpp,matched
+001462e0,62,game,speed,a16 pad,,,,src/random_numbers.cpp,matched
+00146320,546,game,speed,a16 pad,,,,src/random_numbers.cpp,matched
+00146550,90,game,speed,a16 pad,,,00163ba0,src/game_time.cpp,matched
+001465b0,85,game,speed,a16 pad,,,,src/game_time.cpp,matched
+00146610,18,game,speed,a16 pad,,,,src/game_time.cpp,matched
+00146630,29,game,speed,a16 pad,,,,src/game_time.cpp,matched
+00146650,9,game,speed,a16 pad,,,,src/game_time.cpp,matched
+00146660,476,game,speed,a16 pad,,,000680c0 00146980,src/game_time.cpp,matched
+00146840,26,game,speed,a16 pad,,,,src/game_time.cpp,matched
+00146860,283,game,speed,a16 pad,,,,src/game_time.cpp,matched
+00146980,104,game,speed,a16 pad,,,,src/game_time.cpp,matched
 001469f0,40,game,speed,a16 pad,,,,src/game_time_conversion.cpp,matched
 00146a20,146,game,speed,a16 pad,,,0022c3e0,src/havok_memory_pools.cpp,matched
 00146ac0,108,game,speed,a16 pad,,,0012d520 00146de0,src/havok_memory_pools.cpp,matched
@@ -4892,7 +4892,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0015dd40,351,game,speed,a16 pad,,,000a7840 00158a50 0015b2f0 0019eb90,src/game_engine_shared_rules.cpp,matched
 0015dea0,24,game,speed,a16 pad,,,,src/game_engine_shared_rules.cpp,matched
 0015dec0,348,game,speed,a16 pad,,,0015e020 0015ff50,src/game_engine_shared_rules.cpp,matched
-0015e020,33,game,speed,a16 pad,,,,src/biped_airborne.cpp,matched
+0015e020,33,game,speed,a16 pad,,,,src/game_allegiances.cpp,matched
 0015e050,209,game,speed,a16 pad,,,000b58c0 0015e250,src/game_engine_shared_rules.cpp,matched
 0015e130,275,game,speed,a16 pad,,,000b58c0 0015e460,src/game_engine_shared_rules.cpp,matched
 0015e250,169,game,speed,a16 pad,,,,src/game_engine_shared_rules.cpp,matched
@@ -4931,40 +4931,40 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001608e0,2879,game,speed,a16 pad,,,0007f720 0007f790 0011ca80 00140440 0015f120 001600f0 001603f0 001631f0 00163350 0019fd00 001a0180 001a02d0 0023f3e0 003207ed 0033039a,src/game_engine_scoreboard.cpp,matched
 00161420,1851,game,speed,a16 pad,,,0001fa50 00036580 00036880 001224c0 0013ec70 0015ff80 001608e0 00163400 001634d0 00320560,src/game_engine_scoreboard.cpp,matched
 00161b60,127,game,speed,a16 pad,,,,src/game_engine_scoreboard.cpp,matched
-00161be0,165,game,speed,a16 pad,,,001630e0,src/game_engine_scoreboard.cpp,matched
-00161c90,53,game,speed,a16 pad,,,,src/game_engine_scoreboard.cpp,matched
-00161cd0,313,game,speed,a16 pad,,,000b9dd0 0011ce20 0019f300,src/game_engine_scoreboard.cpp,matched
+00161be0,165,game,speed,a16 pad,,,001630e0,src/game_engine_round_clock.cpp,matched
+00161c90,53,game,speed,a16 pad,,,,src/session_states.cpp,matched
+00161cd0,313,game,speed,a16 pad,,,000b9dd0 0011ce20 0019f300,src/item_abandonment_tests.cpp,matched
 00161e10,78,game,speed,a16 pad,,,,src/game_engine_team_lookup.cpp,matched
 00161e60,78,game,speed,a16 pad,,,,src/game_engine_statistics_access.cpp,matched
 00161eb0,50,game,speed,a16 pad,,,,src/game_engine_team_lookup.cpp,matched
 00161ef0,57,game,speed,a16 pad,,,001a0180,src/game_engine_scoreboard.cpp,matched
-00161f30,251,game,speed,a16 pad,,,00187450,src/game_engine_scoreboard.cpp,matched
+00161f30,251,game,speed,a16 pad,,,00187450,src/player_marker_activity.cpp,matched
 00162030,34,game,speed,a16 pad,,,,src/game_engine_statistics_access.cpp,matched
 00162060,953,game,speed,a16 pad,,,0008a110 0008a400 000a77c0 001579f0 001587f0 0015adb0 0015b3a0 0015c000 0019f240,src/game_engine_authority_transfer.cpp,matched
-00162420,65,game,speed,a16 pad,,,,src/game_engine_scoreboard.cpp,matched
-00162470,218,game,speed,a16 pad,,,000a7c50 0019eb30,src/game_engine_scoreboard.cpp,matched
+00162420,65,game,speed,a16 pad,,,,src/game_engine_authority_transfer.cpp,matched
+00162470,218,game,speed,a16 pad,,,000a7c50 0019eb30,src/game_engine_round_clock.cpp,matched
 00162550,920,game,speed,a16 pad,,,00053750 000b8d30 001224c0 0013927e,src/player_hud_markers.cpp,matched
-001628f0,306,game,speed,a16 pad,,,000b58c0,src/game_engine_scoreboard.cpp,matched
-00162a30,213,game,speed,a16 pad,,,000b58c0,src/game_engine_scoreboard.cpp,matched
-00162b10,82,game,speed,a16 pad,,,,src/game_engine_scoreboard.cpp,matched
-00162b70,32,game,speed,a16 pad,,,00242140,src/game_engine_scoreboard.cpp,matched
-00162b90,96,game,unknown,a16,,,0010da60,src/game_engine_scoreboard.cpp,matched
-00162bf0,93,game,unknown,a16,,,000b58c0,src/game_engine_scoreboard.cpp,matched
-00162c50,169,game,speed,a16 pad,,,0016bae0,src/game_engine_scoreboard.cpp,matched
-00162d00,210,game,speed,a16 pad,,,0005ade0 0005f6f0 000a7c50 0019eb30,src/game_engine_scoreboard.cpp,matched
-00162de0,485,game,speed,a16 pad,,,00053750 0019f240,src/game_engine_scoreboard.cpp,matched
-00162fd0,111,game,speed,a16 pad,,,0019f240,src/game_engine_scoreboard.cpp,matched
+001628f0,306,game,speed,a16 pad,,,000b58c0,src/player_marker_activity.cpp,matched
+00162a30,213,game,speed,a16 pad,,,000b58c0,src/player_marker_activity.cpp,matched
+00162b10,82,game,speed,a16 pad,,,,src/ctf_assault.cpp,matched
+00162b70,32,game,speed,a16 pad,,,00242140,src/ctf_assault.cpp,matched
+00162b90,96,game,unknown,a16,,,0010da60,src/item_abandonment_tests.cpp,matched
+00162bf0,93,game,unknown,a16,,,000b58c0,src/player_betrayal_prompt.cpp,matched
+00162c50,169,game,speed,a16 pad,,,0016bae0,src/player_betrayal_prompt.cpp,matched
+00162d00,210,game,speed,a16 pad,,,0005ade0 0005f6f0 000a7c50 0019eb30,src/player_betrayal_prompt.cpp,matched
+00162de0,485,game,speed,a16 pad,,,00053750 0019f240,src/voice_recent_talker.cpp,matched
+00162fd0,111,game,speed,a16 pad,,,0019f240,src/voice_recent_talker.cpp,matched
 00163040,50,game,speed,a16 pad,,,,src/game_engine_scoreboard.cpp,matched
 00163080,36,game,speed,a16 pad,,,,src/game_engine_match_size.cpp,matched
-001630b0,48,game,speed,a16 pad,,,,src/game_engine_scoreboard.cpp,matched
+001630b0,48,game,speed,a16 pad,,,,src/array_fill.cpp,matched
 001630e0,36,game,unknown,a16,,,00321ef9,src/unicode_string_format.cpp,matched
-00163110,33,game,speed,a16 pad,,,00321ef9,src/frustum_projection.cpp,matched
-00163140,165,game,speed,a16 pad,,,003207ed,src/frustum_projection.cpp,matched
-001631f0,165,game,speed,a16 pad,,,003207ed,src/frustum_projection.cpp,matched
-001632a0,165,game,speed,a16 pad,,,003207ed,src/frustum_projection.cpp,matched
-00163350,168,game,speed,a16 pad,,,003207ed,src/frustum_projection.cpp,matched
-00163400,200,game,speed,a16 pad,,,0022bbca,src/frustum_projection.cpp,matched
-001634d0,305,game,speed,a16 pad,,,00036880,src/frustum_projection.cpp,matched
+00163110,33,game,speed,a16 pad,,,00321ef9,src/scoreboard_cells.cpp,matched
+00163140,165,game,speed,a16 pad,,,003207ed,src/scoreboard_cells.cpp,matched
+001631f0,165,game,speed,a16 pad,,,003207ed,src/scoreboard_cells.cpp,matched
+001632a0,165,game,speed,a16 pad,,,003207ed,src/scoreboard_cells.cpp,matched
+00163350,168,game,speed,a16 pad,,,003207ed,src/scoreboard_cells.cpp,matched
+00163400,200,game,speed,a16 pad,,,0022bbca,src/scoreboard_cells.cpp,matched
+001634d0,305,game,speed,a16 pad,,,00036880,src/scoreboard_cells.cpp,matched
 00163610,108,game,speed,a16 pad,,,0019c270 0019c320 0019c440,src/campaign_map_path.cpp,matched
 00163680,409,game,speed,a16 pad,,,000597d0 0005b0d0 00155f60 00163610 001910d9 00191117 00213ef0 00213f10,src/loading.cpp,matched
 00163820,74,game,speed,a16 pad,,,00163680 00213d20 00213f10,src/loading.cpp,matched
@@ -4974,11 +4974,11 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00163b60,56,game,speed,a16 pad,,,00163610 00213f10,src/loading.cpp,matched
 00163ba0,84,game,speed,a16 pad,,,00163c00,src/crc.cpp,matched
 00163c00,53,game,speed,a16 pad,,,,src/crc.cpp,matched
-00163c40,58,game,speed,a16 pad,,,003202bb,src/frustum_projection.cpp,matched
-00163c80,80,game,speed,a16 pad,,,,src/frustum_projection.cpp,matched
+00163c40,58,game,speed,a16 pad,,,003202bb,src/visible_item_list.cpp,matched
+00163c80,80,game,speed,a16 pad,,,,src/visible_item_list.cpp,matched
 00163cd0,69,game,unknown,a16,,,,src/masked_list.cpp,matched
-00163d20,33,game,speed,a16 pad,,,,src/frustum_projection.cpp,matched
-00163d50,93,game,speed,a16 pad,,,,src/frustum_projection.cpp,matched
+00163d20,33,game,speed,a16 pad,,,,src/visible_item_list.cpp,matched
+00163d50,93,game,speed,a16 pad,,,,src/visible_item_list.cpp,matched
 00163db0,2833,game,speed,a16 pad,,,00030bf0 0011f770 001429d0,src/frustum_projection.cpp,matched
 001648d0,1855,game,speed,a16 pad,,,001652e0 00239cb0,src/frustum_projection.cpp,matched
 00165010,135,game,speed,a16 pad,,,00181800,src/frustum_set.cpp,matched
@@ -5194,7 +5194,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00175cb0,185,game,speed,a16 pad,,,0016b7a0 001774f0,src/effect_instances.cpp,matched
 00175d70,355,game,speed,a16 pad,,,000badc0 0016bc00 00173ee0 00175180 001774f0 001789f0,src/effect_instances.cpp,matched
 00175ee0,84,game,speed,a16 pad,,,,src/effect_instances.cpp,matched
-00175f40,1,game,speed,a16 pad,,,,src/game_engine_shared_rules.cpp,matched
+00175f40,1,game,speed,a16 pad,,,,src/game_subsystem_callbacks.cpp,matched
 00175f50,68,game,speed,a16 pad,,,000badc0,src/effect_instances.cpp,matched
 00175fa0,622,game,speed,a16 pad,,,000badc0 00163080 00166244 00166283 0016bae0 00175f50 00176210 00177310 00178120 00178240 00178360 001789f0 00179850 0017b5d0 0017b750,src/effect_instances.cpp,matched
 00176210,276,game,speed,a16 pad,,,0016f3a0,src/effect_instances.cpp,matched
@@ -5382,8 +5382,8 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00187a60,195,game,speed,a16 pad,,,,src/player_control_view.cpp,matched
 00187b30,690,game,speed,a16 pad,,,,src/player_control_view.cpp,matched
 00187df0,208,game,speed,a16 pad ebp,,,0012b980 0018fcc4,src/player_profile_invert_look.cpp,matched
-00187ec0,109,game,unknown,a16,,,,src/material_impact_response.cpp,matched
-00187f30,171,game,speed,a16 pad,,,,src/material_impact_response.cpp,matched
+00187ec0,109,game,unknown,a16,,,,src/player_control_view.cpp,matched
+00187f30,171,game,speed,a16 pad,,,,src/player_control_view.cpp,matched
 00187fe0,172,game,speed,a16 pad,,,,src/material_impact_response.cpp,matched
 00188090,156,game,speed,a16 pad,,,,src/material_impact_response.cpp,matched
 00188130,71,game,speed,a16 pad,,,00187fe0 00188090,src/material_impact_response.cpp,matched
@@ -5949,7 +5949,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0019f300,192,game,unknown,a16,,,0016bc00,src/player_queries.cpp,matched
 0019f3c0,163,game,unknown,a16,,,,src/player_queries.cpp,matched
 0019f470,523,game,speed,a16 pad,,,000a7c50 0019eb30,src/player_queries.cpp,matched
-0019f680,1518,game,speed,a16 pad,,,0001bd50 0001c6b0 0001c710 0001cdd0 0001cf50 0004b2d0 00137bd0 003f53d0 003fa680 003faae0 00400fa0,src/multiplayer_starting_weapons.cpp,matched
+0019f680,1518,game,speed,a16 pad,,,0001bd50 0001c6b0 0001c710 0001cdd0 0001cf50 0004b2d0 00137bd0 003f53d0 003fa680 003faae0 00400fa0,src/hill_ring_drawing.cpp,matched
 0019fc70,135,game,speed,a16 pad,,,,src/game_engine_points.cpp,matched
 0019fd00,1041,game,speed,a16 pad,,,,src/string_id_numbers.cpp,matched
 001a0120,85,game,speed,a16 pad,,,0011ca80 001a0310 0033039a,src/localized_string_tables.cpp,matched
@@ -5995,13 +5995,13 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001a17b0,19,game,speed,a16 pad,,,,src/async_work.cpp,matched
 001a17d0,157,game,speed,a16 pad,,,001208b0 001209c0,src/async_work.cpp,matched
 001a1870,132,game,speed,a16 pad ebp,,,00137320 00137370 00137400 001374c0,src/file_reference_path.cpp,matched
-001a1900,56,game,speed,a16 pad,,,001a1940,src/ring_buffer_and_page_heap.cpp,matched
-001a1940,85,game,speed,a16 pad,,,,src/ring_buffer_and_page_heap.cpp,matched
-001a19a0,83,game,speed,a16 pad,,,,src/ring_buffer_and_page_heap.cpp,matched
-001a1a00,119,game,speed,a16 pad,,,,src/ring_buffer_and_page_heap.cpp,matched
-001a1a80,6,game,speed,a16 pad,,,,src/ring_buffer_and_page_heap.cpp,matched
-001a1a90,389,game,speed,a16 pad,,,,src/ring_buffer_and_page_heap.cpp,matched
-001a1c20,30,game,speed,a16 pad,,,00321379 00329e10,src/ring_buffer_and_page_heap.cpp,matched
+001a1900,56,game,speed,a16 pad,,,001a1940,src/ring_buffer.cpp,matched
+001a1940,85,game,speed,a16 pad,,,,src/ring_buffer.cpp,matched
+001a19a0,83,game,speed,a16 pad,,,,src/ring_buffer.cpp,matched
+001a1a00,119,game,speed,a16 pad,,,,src/page_heap.cpp,matched
+001a1a80,6,game,speed,a16 pad,,,,src/page_heap.cpp,matched
+001a1a90,389,game,speed,a16 pad,,,,src/page_heap.cpp,matched
+001a1c20,30,game,speed,a16 pad,,,00321379 00329e10,src/page_heap.cpp,matched
 001a1c3e,80,game,size,packed,,,,src/radar_blips.cpp,matched
 001a1c8e,39,game,size,packed,,,,src/radar_blips.cpp,matched
 001a1cb5,117,game,size,packed,,,,src/radar_blips.cpp,matched
@@ -6075,45 +6075,45 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001a47fd,16,game,size,packed,,,001a47b1,src/user_interface_allocator.cpp,matched
 001a480d,25,game,size,packed,,,0016b570,src/user_interface_allocator.cpp,matched
 001a4826,18,game,size,packed,,,0018e430,src/ui_heap_release_block.cpp,matched
-001a4840,41,game,speed,a16 pad,,,,src/sequence_window_and_falloff.cpp,matched
-001a4870,132,game,speed,a16 pad,,,,src/sequence_window_and_falloff.cpp,matched
-001a4900,764,game,speed,a16 pad,,,000baf40 000cb6d0 000cb810 00155760 001a50a0 001a5370 001a68a0,src/aim_assist_and_behavior_choice.cpp,matched
-001a4c00,1172,game,speed,a16 pad,,,00030bf0 000b9dd0 000baf80 000cb6d0 0011d3b0 001557c0 001697c0 001a50a0 001a6a80 001a6d30,src/aim_assist_and_behavior_choice.cpp,matched
-001a50a0,711,game,speed,a16 pad,,,00101090 00101160 001011d0,src/aim_assist_and_behavior_choice.cpp,matched
-001a5370,300,game,speed,a16 pad,,,0014a280 001a54a0 001a67f0 00320560 00321460,src/aim_assist_and_behavior_choice.cpp,matched
-001a54a0,529,game,speed,a16 pad,,,000bb430 0014a6d0 0016bc00 001a56c0 00320560,src/aim_assist_and_behavior_choice.cpp,matched
-001a56c0,481,game,speed,a16 pad,,,001a56c0 001a5910 001a5c00,src/aim_assist_and_behavior_choice.cpp,matched
-001a58b0,82,game,speed,a16 pad,,,,src/aim_assist_and_behavior_choice.cpp,matched
-001a5910,223,game,speed,a16 pad,,,001a59f0 001df560,src/aim_assist_and_behavior_choice.cpp,matched
-001a59f0,263,game,speed,a16 pad,,,001a5910 001a5b00,src/aim_assist_and_behavior_choice.cpp,matched
-001a5b00,249,game,speed,a16 pad,,,000d05c0 001df560,src/aim_assist_and_behavior_choice.cpp,matched
-001a5c00,565,game,speed,a16 pad,,,000b8d30 001a5e40 001a60f0,src/aim_assist_and_behavior_choice.cpp,matched
-001a5e40,677,game,speed,a16 pad,,,00030bf0 001a62e0 001a6340 001a65b0 00322bd8,src/aim_assist_and_behavior_choice.cpp,matched
-001a60f0,484,game,speed,a16 pad,,,001a4870 00322bd8,src/aim_assist_and_behavior_choice.cpp,matched
-001a62e0,91,game,speed,a16 pad,,,000df6c0 001a6340,src/aim_assist_and_behavior_choice.cpp,matched
-001a6340,615,game,speed,a16 pad,,,,src/aim_assist_and_behavior_choice.cpp,matched
-001a65b0,312,game,speed,a16 pad,,,,src/aim_assist_and_behavior_choice.cpp,matched
-001a66f0,245,game,speed,a16 pad,,,,src/aim_assist_and_behavior_choice.cpp,matched
-001a67f0,170,game,speed,a16 pad,,,001697c0,src/aim_assist_and_behavior_choice.cpp,matched
-001a68a0,465,game,speed,a16 pad,,,000b9dd0 000ba1d0 000badc0 000e4050 00109e00 001d0a20,src/aim_assist_and_behavior_choice.cpp,matched
-001a6a80,354,game,speed,a16 pad,,,001a58b0 001a5910 001a5e40 001a67f0 001a6bf0,src/aim_assist_and_behavior_choice.cpp,matched
-001a6bf0,318,game,speed,a16 pad,,,000b8d30 000bae20,src/aim_assist_and_behavior_choice.cpp,matched
-001a6d30,75,game,speed,a16 pad,,,,src/aim_assist_and_behavior_choice.cpp,matched
-001a6d80,285,game,speed,a16 pad ebp,,,001a6ea0,src/aim_assist_and_behavior_choice.cpp,matched
-001a6ea0,204,game,speed,a16 pad,,,,src/aim_assist_and_behavior_choice.cpp,matched
-001a6f70,99,game,speed,a16 pad,,,,src/aim_assist_and_behavior_choice.cpp,matched
+001a4840,41,game,speed,a16 pad,,,,src/sequence_window.cpp,matched
+001a4870,132,game,speed,a16 pad,,,,src/aim_assist.cpp,matched
+001a4900,764,game,speed,a16 pad,,,000baf40 000cb6d0 000cb810 00155760 001a50a0 001a5370 001a68a0,src/aim_assist.cpp,matched
+001a4c00,1172,game,speed,a16 pad,,,00030bf0 000b9dd0 000baf80 000cb6d0 0011d3b0 001557c0 001697c0 001a50a0 001a6a80 001a6d30,src/aim_assist.cpp,matched
+001a50a0,711,game,speed,a16 pad,,,00101090 00101160 001011d0,src/aim_assist.cpp,matched
+001a5370,300,game,speed,a16 pad,,,0014a280 001a54a0 001a67f0 00320560 00321460,src/aim_assist.cpp,matched
+001a54a0,529,game,speed,a16 pad,,,000bb430 0014a6d0 0016bc00 001a56c0 00320560,src/aim_assist.cpp,matched
+001a56c0,481,game,speed,a16 pad,,,001a56c0 001a5910 001a5c00,src/aim_assist.cpp,matched
+001a58b0,82,game,speed,a16 pad,,,,src/aim_assist.cpp,matched
+001a5910,223,game,speed,a16 pad,,,001a59f0 001df560,src/aim_assist.cpp,matched
+001a59f0,263,game,speed,a16 pad,,,001a5910 001a5b00,src/aim_assist.cpp,matched
+001a5b00,249,game,speed,a16 pad,,,000d05c0 001df560,src/aim_assist.cpp,matched
+001a5c00,565,game,speed,a16 pad,,,000b8d30 001a5e40 001a60f0,src/aim_assist.cpp,matched
+001a5e40,677,game,speed,a16 pad,,,00030bf0 001a62e0 001a6340 001a65b0 00322bd8,src/aim_assist.cpp,matched
+001a60f0,484,game,speed,a16 pad,,,001a4870 00322bd8,src/aim_assist.cpp,matched
+001a62e0,91,game,speed,a16 pad,,,000df6c0 001a6340,src/aim_assist.cpp,matched
+001a6340,615,game,speed,a16 pad,,,,src/aim_assist.cpp,matched
+001a65b0,312,game,speed,a16 pad,,,,src/aim_assist.cpp,matched
+001a66f0,245,game,speed,a16 pad,,,,src/aim_assist.cpp,matched
+001a67f0,170,game,speed,a16 pad,,,001697c0,src/aim_assist.cpp,matched
+001a68a0,465,game,speed,a16 pad,,,000b9dd0 000ba1d0 000badc0 000e4050 00109e00 001d0a20,src/aim_assist.cpp,matched
+001a6a80,354,game,speed,a16 pad,,,001a58b0 001a5910 001a5e40 001a67f0 001a6bf0,src/aim_assist.cpp,matched
+001a6bf0,318,game,speed,a16 pad,,,000b8d30 000bae20,src/aim_assist.cpp,matched
+001a6d30,75,game,speed,a16 pad,,,,src/aim_assist.cpp,matched
+001a6d80,285,game,speed,a16 pad ebp,,,001a6ea0,src/actor_behavior_choice.cpp,matched
+001a6ea0,204,game,speed,a16 pad,,,,src/actor_behavior_choice.cpp,matched
+001a6f70,99,game,speed,a16 pad,,,,src/actor_behavior_choice.cpp,matched
 001a6fe0,79,game,speed,a16 pad,,,,src/actor_behavior_command_script.cpp,matched
-001a7030,445,game,speed,a16 pad,,,,src/aim_assist_and_behavior_choice.cpp,matched
-001a71f0,453,game,speed,a16 pad,,,,src/aim_assist_and_behavior_choice.cpp,matched
-001a73c0,101,game,speed,a16 pad,,,001a71f0,src/aim_assist_and_behavior_choice.cpp,matched
-001a7430,434,game,speed,a16 pad,,,,src/aim_assist_and_behavior_choice.cpp,matched
-001a75f0,420,game,speed,a16 pad,,,001a7430,src/aim_assist_and_behavior_choice.cpp,matched
-001a77a0,249,game,speed,a16 pad,,,001a7030 001a73c0 001a75f0,src/aim_assist_and_behavior_choice.cpp,matched
-001a78a0,312,game,speed,a16 pad,,,001a7030 001a73c0 001a75f0,src/aim_assist_and_behavior_choice.cpp,matched
-001a79e0,227,game,speed,a16 pad,,,001a7030 001a73c0 001a75f0,src/aim_assist_and_behavior_choice.cpp,matched
-001a7ad0,88,game,speed,a16 pad,,,,src/aim_assist_and_behavior_choice.cpp,matched
-001a7b30,390,game,speed,a16 pad,,,001c2330 001e5450,src/aim_assist_and_behavior_choice.cpp,matched
-001a7cc0,957,game,speed,a16 pad,,,001a6f70 001a7ad0 001a7b30 001a8080 001a80e0 0025aba0,src/aim_assist_and_behavior_choice.cpp,matched
+001a7030,445,game,speed,a16 pad,,,,src/actor_behavior_choice.cpp,matched
+001a71f0,453,game,speed,a16 pad,,,,src/actor_behavior_choice.cpp,matched
+001a73c0,101,game,speed,a16 pad,,,001a71f0,src/actor_behavior_choice.cpp,matched
+001a7430,434,game,speed,a16 pad,,,,src/actor_behavior_choice.cpp,matched
+001a75f0,420,game,speed,a16 pad,,,001a7430,src/actor_behavior_choice.cpp,matched
+001a77a0,249,game,speed,a16 pad,,,001a7030 001a73c0 001a75f0,src/actor_behavior_choice.cpp,matched
+001a78a0,312,game,speed,a16 pad,,,001a7030 001a73c0 001a75f0,src/actor_behavior_choice.cpp,matched
+001a79e0,227,game,speed,a16 pad,,,001a7030 001a73c0 001a75f0,src/actor_behavior_choice.cpp,matched
+001a7ad0,88,game,speed,a16 pad,,,,src/actor_behavior_choice.cpp,matched
+001a7b30,390,game,speed,a16 pad,,,001c2330 001e5450,src/actor_behavior_choice.cpp,matched
+001a7cc0,957,game,speed,a16 pad,,,001a6f70 001a7ad0 001a7b30 001a8080 001a80e0 0025aba0,src/actor_behavior_choice.cpp,matched
 001a8080,94,game,speed,a16 pad,,,,src/actor_behavior.cpp,matched
 001a80e0,308,game,speed,a16 pad,,,,src/actor_behavior.cpp,matched
 001a8220,172,game,speed,a16 pad,,,,src/actor_behavior.cpp,matched
@@ -6121,7 +6121,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001a8320,73,game,speed,a16 pad,,,,src/actor_behavior.cpp,matched
 001a8370,7,game,speed,a16 pad,,,,src/actor_behavior.cpp,matched
 001a8380,39,game,speed,a16 pad,,,,src/actor_behavior.cpp,matched
-001a83b0,37,game,speed,a16 pad,,,001a79e0,src/actor_behavior_evasion.cpp,matched
+001a83b0,37,game,speed,a16 pad,,,001a79e0,src/actor_behavior_rally.cpp,matched
 001a83e0,1578,game,speed,a16 pad,,,0002b400 001f5110,src/actor_dive_direction.cpp,matched
 001a8a10,532,game,speed,a16 pad,,,001f5390 001f57a0 001f57f0,src/actor_behavior_evasion.cpp,matched
 001a8c30,868,game,speed,a16 pad,,,000259a0 0011e000 0011e6f0 001a83e0 001a8a10 001a8fa0 001e4c70 001f50e0 001fb7e0,src/actor_behavior_dive_trigger.cpp,matched
@@ -6290,28 +6290,28 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001b4490,56,game,speed,a16 pad,,,,src/actor_behavior_postcombat.cpp,matched
 001b44d0,133,game,speed,a16 pad,,,001e4e50,src/actor_behavior_postcombat.cpp,matched
 001b4560,285,game,speed,a16 pad,,,000259a0 00110ab0 001e5380 001fb7e0 00255b10 0025d740,src/actor_behavior_postcombat.cpp,matched
-001b4680,302,game,speed,a16 pad,,,001e4e50 0025d740 0026f0c0,src/actor_behavior_search_and_retreat.cpp,matched
-001b47b0,1049,game,speed,a16 pad,,,000259d0 001e4e50 0025d020 0025d690 0025d700 0025d740 0025d810 0026e940 0026ecc0 0026f0c0,src/actor_behavior_search_and_retreat.cpp,matched
-001b4bd0,315,game,speed,a16 pad,,,0003ea30 000b9dd0 001e4e50 001fb7e0 0025d690 0026ba60,src/actor_behavior_search_and_retreat.cpp,matched
-001b4d10,118,game,speed,a16 pad,,,001a77a0 0025d700,src/actor_behavior_search_and_retreat.cpp,matched
-001b4d90,217,game,speed,a16 pad,,,001fb7e0 0026ba60,src/actor_behavior_search_and_retreat.cpp,matched
-001b4e70,156,game,speed,a16 pad,,,0026eae0,src/actor_behavior_search_and_retreat.cpp,matched
-001b4f10,74,game,speed,a16 pad,,,,src/actor_behavior_search_and_retreat.cpp,matched
-001b4f60,48,game,speed,a16 pad,,,,src/actor_behavior_search_and_retreat.cpp,matched
-001b4f90,77,game,unknown,a16,,,,src/actor_behavior_search_and_retreat.cpp,matched
-001b4fe0,242,game,speed,a16 pad,,,001e4ef0,src/actor_behavior_search_and_retreat.cpp,matched
-001b50e0,148,game,speed,a16 pad,,,001e4ef0,src/actor_behavior_search_and_retreat.cpp,matched
-001b5180,103,game,speed,a16 pad,,,001e4ef0,src/actor_behavior_search_and_retreat.cpp,matched
-001b51f0,166,game,speed,a16 pad,,,001e4ef0,src/actor_behavior_search_and_retreat.cpp,matched
-001b52a0,252,game,speed,a16 pad,,,001e4ef0,src/actor_behavior_search_and_retreat.cpp,matched
-001b53a0,201,game,speed,a16 pad,,,001e4ef0,src/actor_behavior_search_and_retreat.cpp,matched
-001b5470,87,game,speed,a16 pad,,,001afde0,src/actor_behavior_search_and_retreat.cpp,matched
-001b54d0,479,game,speed,a16 pad,,,000259a0 00030bf0 001e4ef0 001e5380 00255b10 0025d690,src/actor_behavior_search_and_retreat.cpp,matched
+001b4680,302,game,speed,a16 pad,,,001e4e50 0025d740 0026f0c0,src/actor_behavior_joint_search.cpp,matched
+001b47b0,1049,game,speed,a16 pad,,,000259d0 001e4e50 0025d020 0025d690 0025d700 0025d740 0025d810 0026e940 0026ecc0 0026f0c0,src/actor_behavior_joint_search.cpp,matched
+001b4bd0,315,game,speed,a16 pad,,,0003ea30 000b9dd0 001e4e50 001fb7e0 0025d690 0026ba60,src/actor_behavior_joint_search.cpp,matched
+001b4d10,118,game,speed,a16 pad,,,001a77a0 0025d700,src/actor_behavior_joint_search.cpp,matched
+001b4d90,217,game,speed,a16 pad,,,001fb7e0 0026ba60,src/actor_behavior_joint_search.cpp,matched
+001b4e70,156,game,speed,a16 pad,,,0026eae0,src/actor_behavior_joint_search.cpp,matched
+001b4f10,74,game,speed,a16 pad,,,,src/actor_behavior_joint_search.cpp,matched
+001b4f60,48,game,speed,a16 pad,,,,src/actor_behavior_retreat_triggers.cpp,matched
+001b4f90,77,game,unknown,a16,,,,src/actor_behavior_retreat_triggers.cpp,matched
+001b4fe0,242,game,speed,a16 pad,,,001e4ef0,src/actor_behavior_retreat_triggers.cpp,matched
+001b50e0,148,game,speed,a16 pad,,,001e4ef0,src/actor_behavior_retreat_triggers.cpp,matched
+001b5180,103,game,speed,a16 pad,,,001e4ef0,src/actor_behavior_retreat_triggers.cpp,matched
+001b51f0,166,game,speed,a16 pad,,,001e4ef0,src/actor_behavior_retreat_triggers.cpp,matched
+001b52a0,252,game,speed,a16 pad,,,001e4ef0,src/actor_behavior_retreat_triggers.cpp,matched
+001b53a0,201,game,speed,a16 pad,,,001e4ef0,src/actor_behavior_retreat_triggers.cpp,matched
+001b5470,87,game,speed,a16 pad,,,001afde0,src/actor_behavior_retreat_triggers.cpp,matched
+001b54d0,479,game,speed,a16 pad,,,000259a0 00030bf0 001e4ef0 001e5380 00255b10 0025d690,src/actor_behavior_retreat_triggers.cpp,matched
 001b56b0,76,game,speed,a16 pad,,,,src/actor_behavior_retreat_group.cpp,matched
 001b5700,132,game,speed,a16 pad,,,001fb7e0,src/actor_behavior_retreat_group.cpp,matched
 001b5790,38,game,speed,a16 pad,,,,src/actor_behavior_retreat_group.cpp,matched
 001b57c0,46,game,speed,a16 pad,,,001a79e0,src/actor_behavior_retreat_group.cpp,matched
-001b57f0,559,game,speed,a16 pad,,,0003ea30 001a6fe0 001a8220 0025d740,src/actor_behavior_retreat_group.cpp,matched
+001b57f0,559,game,speed,a16 pad,,,0003ea30 001a6fe0 001a8220 0025d740,src/actor_behavior_target_search.cpp,matched
 001b5a20,119,game,speed,a16 pad,,,,src/actor_behavior_target_search.cpp,matched
 001b5aa0,349,game,speed,a16 pad,,,001fb7e0 0025d420 0026ba60,src/actor_behavior_target_search.cpp,matched
 001b5c00,458,game,speed,a16 pad,,,001e4db0 0026ba60,src/actor_behavior_target_search.cpp,matched
@@ -6931,7 +6931,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001dee80,69,game,speed,a16 pad,,,,src/object_list_storage.cpp,matched
 001deed0,219,game,speed,a16 pad,,,0016ba40 0016bc00 002963b0,src/object_list_storage.cpp,matched
 001defb0,208,game,speed,a16 pad,,,001dee80,src/object_list_storage.cpp,matched
-001df080,859,game,unknown,a16,,,,src/object_list_storage.cpp,matched
+001df080,859,game,unknown,a16,,,,src/bounding_sphere.cpp,matched
 001df3e0,114,game,speed,a16 pad,,,0014dde0 00154220 001896c0 0024cbbf 0024cdaf,src/hud_messages.cpp,matched
 001df460,75,game,speed,a16 pad,,,00163ba0,src/game_allegiances.cpp,matched
 001df4b0,72,game,speed,a16 pad,,,,src/game_allegiances.cpp,matched
@@ -7044,7 +7044,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001e67f0,81,game,speed,a16 pad,,,,src/character_motion_and_contacts.cpp,matched
 001e6850,73,game,speed,a16 pad,,,,src/character_motion_and_contacts.cpp,matched
 001e68a0,215,game,speed,a16 pad,,,,src/character_motion_and_contacts.cpp,matched
-001e6980,80,game,speed,a16 pad,,,,src/character_motion_and_contacts.cpp,matched
+001e6980,80,game,speed,a16 pad,,,,src/player_hints.cpp,matched
 001e69d0,48,game,unknown,a16,,,,src/player_hints.cpp,matched
 001e6a00,59,game,unknown,a16,,,,src/player_hints.cpp,matched
 001e6a40,64,game,speed,a16 pad,,,00163ba0,src/player_hint_state.cpp,matched
@@ -7053,7 +7053,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001e6af0,13,game,speed,a16 pad,,,001e75d0,src/game_state_module_callbacks.cpp,matched
 001e6b00,195,game,speed,a16 pad,,,001e8ce0,src/player_hints.cpp,matched
 001e6bd0,1036,game,speed,a16 pad,,,001469f0 001e7ab0 001e83c0 001e8d80,src/player_hints.cpp,matched
-001e6fe0,964,game,speed,a16 pad,,,0001fa50 0013925f 0013e9c0 0013ec70 0013edb0 00162c50 001a0180 001e8cb0 001e8d50 001e9140 002259f0 0022acb4 0022d2ee 003207ed,src/multiplayer_score_tracking.cpp,matched
+001e6fe0,964,game,speed,a16 pad,,,0001fa50 0013925f 0013e9c0 0013ec70 0013edb0 00162c50 001a0180 001e8cb0 001e8d50 001e9140 002259f0 0022acb4 0022d2ee 003207ed,src/player_hint_drawing.cpp,matched
 001e73b0,540,game,speed,a16 pad ebp,,,,src/player_hints.cpp,matched
 001e75d0,488,game,speed,a16 pad ebp,,,0018fcc4 0018fd20,src/player_hints.cpp,matched
 001e77c0,61,game,speed,a16 pad,,,001e6980,src/player_hints.cpp,matched
@@ -7072,13 +7072,13 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001e8f60,59,game,speed,a16 pad,,,,src/player_hints.cpp,matched
 001e8fa0,207,game,speed,a16 pad,,,001df560,src/player_hints.cpp,matched
 001e9070,59,game,speed,a16 pad,,,,src/player_hints.cpp,matched
-001e90b0,144,game,speed,a16 pad,,,,src/multiplayer_score_tracking.cpp,matched
-001e9140,1160,game,unknown,a16 ebp,,,0003bcb0 001e90b0 0022a664,src/multiplayer_score_tracking.cpp,matched
-001e95d0,120,game,speed,a16 pad,,,001e9650 003203e0,src/multiplayer_score_tracking.cpp,matched
-001e9650,80,game,speed,a16 pad,,,,src/multiplayer_score_tracking.cpp,matched
+001e90b0,144,game,speed,a16 pad,,,,src/player_hint_drawing.cpp,matched
+001e9140,1160,game,unknown,a16 ebp,,,0003bcb0 001e90b0 0022a664,src/player_hint_drawing.cpp,matched
+001e95d0,120,game,speed,a16 pad,,,001e9650 003203e0,src/loading_progress.cpp,matched
+001e9650,80,game,speed,a16 pad,,,,src/loading_progress.cpp,matched
 001e96a0,93,game,unknown,a16,,,,src/game_difficulty_table.cpp,matched
-001e9700,29,game,speed,a16 pad,,,001e96a0,src/multiplayer_score_tracking.cpp,matched
-001e9720,135,game,speed,a16 pad,,,000bfe60 001e96a0,src/multiplayer_score_tracking.cpp,matched
+001e9700,29,game,speed,a16 pad,,,001e96a0,src/game_difficulty_table.cpp,matched
+001e9720,135,game,speed,a16 pad,,,000bfe60 001e96a0,src/game_difficulty_table.cpp,matched
 001e97b0,289,game,speed,a16 pad,,,000b58c0,src/multiplayer_score_tracking.cpp,matched
 001e98e0,485,game,speed,a16 pad,,,,src/multiplayer_score_tracking.cpp,matched
 001e9ad0,438,game,speed,a16 pad,,,00225880 00225910,src/multiplayer_score_tracking.cpp,matched
@@ -7120,12 +7120,12 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001eb6f0,418,game,unknown,a16,,,00109fd0 001eb8a0,src/biped_lunge_and_ragdoll.cpp,matched
 001eb8a0,2881,game,speed,a16 pad,,,00030bf0,src/biped_lunge_and_ragdoll.cpp,matched
 001ec3f0,41,game,speed,a16 pad,,,,src/biped_lunge_and_ragdoll.cpp,matched
-001ec420,66,game,speed,a16 pad,,,00163ba0,src/biped_lunge_and_ragdoll.cpp,matched
-001ec470,11,game,speed,a16 pad,,,,src/biped_lunge_and_ragdoll.cpp,matched
-001ec480,37,game,speed,a16 pad,,,,src/biped_lunge_and_ragdoll.cpp,matched
-001ec4b0,10,game,speed,a16 pad,,,,src/biped_lunge_and_ragdoll.cpp,matched
-001ec4c0,63,game,speed,a16 pad,,,,src/biped_lunge_and_ragdoll.cpp,matched
-001ec500,109,game,speed,a16 pad,,,0011c5b0,src/biped_lunge_and_ragdoll.cpp,matched
+001ec420,66,game,speed,a16 pad,,,00163ba0,src/kill_volumes.cpp,matched
+001ec470,11,game,speed,a16 pad,,,,src/kill_volumes.cpp,matched
+001ec480,37,game,speed,a16 pad,,,,src/kill_volumes.cpp,matched
+001ec4b0,10,game,speed,a16 pad,,,,src/kill_volumes.cpp,matched
+001ec4c0,63,game,speed,a16 pad,,,,src/kill_volumes.cpp,matched
+001ec500,109,game,speed,a16 pad,,,0011c5b0,src/kill_volumes.cpp,matched
 001ec570,123,game,speed,a16 pad,,,,src/biped_lunge_and_ragdoll.cpp,matched
 001ec5f0,68,game,speed,a16 pad,,,,src/biped_lunge_and_ragdoll.cpp,matched
 001ec640,78,game,speed,a16 pad,,,,src/biped_lunge_and_ragdoll.cpp,matched
@@ -7251,11 +7251,11 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001fa6b0,111,game,speed,a16 pad,,,00183fc0,src/pathfinding_surfaces.cpp,matched
 001fa720,201,game,speed,a16 pad,,,,src/pathfinding_surfaces.cpp,matched
 001fa7f0,25,game,speed,a16 pad,,,,src/pathfinding_surfaces.cpp,matched
-001fa810,526,game,speed,a16 pad,,,0011d180,src/pathfinding_surfaces.cpp,matched
-001faa20,1161,game,speed,a16 pad,,,00030bf0 000c7840,src/pathfinding_surfaces.cpp,matched
-001faeb0,125,game,speed,a16 pad,,,,src/pathfinding_surfaces.cpp,matched
-001faf30,72,game,speed,a16 pad,,,,src/pathfinding_surfaces.cpp,matched
-001faf80,874,game,speed,a16 pad,,,00030bf0 000c7840,src/pathfinding_surfaces.cpp,matched
+001fa810,526,game,speed,a16 pad,,,0011d180,src/character_physics_flight.cpp,matched
+001faa20,1161,game,speed,a16 pad,,,00030bf0 000c7840,src/character_physics_flight.cpp,matched
+001faeb0,125,game,speed,a16 pad,,,,src/character_physics_flight.cpp,matched
+001faf30,72,game,speed,a16 pad,,,,src/character_physics_flight.cpp,matched
+001faf80,874,game,speed,a16 pad,,,00030bf0 000c7840,src/character_physics_flight.cpp,matched
 001fb2f0,64,game,speed,a16 pad,,,0016b5f0,src/scenario_unit_playback.cpp,matched
 001fb330,18,game,unknown,a16,,,0016b7a0,src/scenario_unit_playback.cpp,matched
 001fb350,10,game,speed,a16 pad,,,,src/scenario_unit_playback.cpp,matched
@@ -7278,7 +7278,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001fc4b0,366,game,speed,a16 pad,,,001fc660,src/character_animation_tracking.cpp,matched
 001fc620,58,game,speed,a16 pad,,,,src/character_animation_tracking.cpp,matched
 001fc660,165,game,speed,a16 pad,,,,src/character_animation_tracking.cpp,matched
-001fc710,202,game,speed,a16 pad,,,000cafc0 00101b80,src/character_animation_tracking.cpp,matched
+001fc710,202,game,speed,a16 pad,,,000cafc0 00101b80,src/actor_aim_and_gaze.cpp,matched
 001fc7e0,5128,game,speed,a16 pad,,,000259a0 000259d0 00030bf0 000bfe60 000cccd0 000cdff0 000e4020 00100ea0 00113da0 001469f0 001697c0 001c8d20 001e1f20 001e1fd0 001e2030 001e4220 001e4310 001e5280 001e5380 001e9700 001e9720 001f50e0 001fb7e0 001fc710 001fdbf0 001fdce0 001fe0e0 001fe120 001fe1e0 001fe620 001fed70 001fee20 001ffbd0 00200110 00210850 00210a30 00210ac0 00255ce0 00255d60 0025d690 0025d740 0026b770 00298b60 00298bc0,src/actor_firing_update.cpp,matched
 001fdbf0,225,game,speed,a16 pad,,,0025d700,src/actor_firing_patterns.cpp,matched
 001fdce0,167,game,speed,a16 pad,,,001ff7d0 0025d690,src/actor_firing_patterns.cpp,matched
@@ -7449,9 +7449,9 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0020ab60,476,game,speed,a16 pad,,,,src/animation_frame_motion.cpp,matched
 0020ad40,170,game,speed,a16 pad,,,,src/animation_frame_motion.cpp,matched
 0020adf0,235,game,speed,a16 pad,,,,src/animation_frame_motion.cpp,matched
-0020aee0,105,game,speed,a16 pad,,,00163ba0 002d1d3e 003312cc,src/animation_frame_motion.cpp,matched
-0020af50,58,game,speed,a16 pad,,,002d1d3e 003312fa,src/animation_frame_motion.cpp,matched
-0020af90,18,game,speed,a16 pad,,,,src/animation_frame_motion.cpp,matched
+0020aee0,105,game,speed,a16 pad,,,00163ba0 002d1d3e 003312cc,src/sound_permutation_history.cpp,matched
+0020af50,58,game,speed,a16 pad,,,002d1d3e 003312fa,src/sound_permutation_history.cpp,matched
+0020af90,18,game,speed,a16 pad,,,,src/sound_permutation_history.cpp,matched
 0020afb0,154,game,speed,a16 pad,,,00219430,src/sound_permutations.cpp,matched
 0020b050,172,game,speed,a16 pad,,,00219430,src/sound_permutations.cpp,matched
 0020b100,52,game,speed,a16 pad,,,,src/sound_permutations.cpp,matched
@@ -7500,45 +7500,45 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00210020,257,game,speed,a16 pad,,,0016ba40 0020f8b0,src/vocalization_queue.cpp,matched
 00210130,67,game,speed,a16 pad,,,0020fe20,src/vocalization_queue.cpp,matched
 00210180,66,game,speed,a16 pad,,,00210130,src/vocalization_queue.cpp,matched
-002101d0,171,game,speed,a16 pad,,,,src/vocalization_selection.cpp,matched
-00210280,132,game,speed,a16 pad,,,002101d0 002960e0 00320560,src/vocalization_selection.cpp,matched
-00210310,192,game,speed,a16 pad,,,001efb40,src/vocalization_selection.cpp,matched
+002101d0,171,game,speed,a16 pad,,,,src/path_node_bindings.cpp,matched
+00210280,132,game,speed,a16 pad,,,002101d0 002960e0 00320560,src/path_node_bindings.cpp,matched
+00210310,192,game,speed,a16 pad,,,001efb40,src/path_node_bindings.cpp,matched
 002103d0,65,game,unknown,a16,,,,src/path_machine_removal.cpp,matched
 00210420,138,game,speed,a16 pad,,,00210310 00210690,src/path_ground_point.cpp,matched
-002104b0,242,game,speed,a16 pad,,,00142570 00210d60,src/vocalization_selection.cpp,matched
-002105b0,223,game,speed,a16 pad,,,00142640 00210d60,src/vocalization_selection.cpp,matched
-00210690,223,game,speed,a16 pad,,,00142700 00210d10,src/vocalization_selection.cpp,matched
-00210770,218,game,speed,a16 pad,,,001427f0 00210d10,src/vocalization_selection.cpp,matched
-00210850,67,game,speed,a16 pad,,,002104b0,src/vocalization_selection.cpp,matched
-002108a0,198,game,speed,a16 pad,,,,src/vocalization_selection.cpp,matched
-00210970,192,game,speed,a16 pad,,,00210850,src/vocalization_selection.cpp,matched
-00210a30,133,game,unknown,a16,,,00210850,src/vocalization_selection.cpp,matched
-00210ac0,148,game,speed,a16 pad,,,00210850,src/vocalization_selection.cpp,matched
-00210b60,115,game,speed,a16 pad,,,00210850,src/vocalization_selection.cpp,matched
-00210be0,162,game,speed,a16 pad,,,002105b0 00210850,src/vocalization_selection.cpp,matched
-00210c90,120,game,speed,a16 pad,,,00210850,src/vocalization_selection.cpp,matched
-00210d10,67,game,speed,a16 pad,,,,src/vocalization_selection.cpp,matched
-00210d60,67,game,speed,a16 pad,,,,src/vocalization_selection.cpp,matched
+002104b0,242,game,speed,a16 pad,,,00142570 00210d60,src/path_node_bindings.cpp,matched
+002105b0,223,game,speed,a16 pad,,,00142640 00210d60,src/path_node_bindings.cpp,matched
+00210690,223,game,speed,a16 pad,,,00142700 00210d10,src/path_node_bindings.cpp,matched
+00210770,218,game,speed,a16 pad,,,001427f0 00210d10,src/path_node_bindings.cpp,matched
+00210850,67,game,speed,a16 pad,,,002104b0,src/path_node_bindings.cpp,matched
+002108a0,198,game,speed,a16 pad,,,,src/path_node_bindings.cpp,matched
+00210970,192,game,speed,a16 pad,,,00210850,src/path_node_bindings.cpp,matched
+00210a30,133,game,unknown,a16,,,00210850,src/path_node_bindings.cpp,matched
+00210ac0,148,game,speed,a16 pad,,,00210850,src/path_node_bindings.cpp,matched
+00210b60,115,game,speed,a16 pad,,,00210850,src/path_node_bindings.cpp,matched
+00210be0,162,game,speed,a16 pad,,,002105b0 00210850,src/path_node_bindings.cpp,matched
+00210c90,120,game,speed,a16 pad,,,00210850,src/path_node_bindings.cpp,matched
+00210d10,67,game,speed,a16 pad,,,,src/path_node_bindings.cpp,matched
+00210d60,67,game,speed,a16 pad,,,,src/path_node_bindings.cpp,matched
 00210db0,62,game,speed,a16 pad,,,00163ba0,src/machine_portal_storage.cpp,matched
-00210df0,28,game,speed,a16 pad,,,00210e20 00210f00,src/vocalization_selection.cpp,matched
+00210df0,28,game,speed,a16 pad,,,00210e20 00210f00,src/machine_portals.cpp,matched
 00210e10,5,game,speed,a16 pad,,,00210e80,src/machine_portal_cleanup.cpp,matched
-00210e20,89,game,speed,a16 pad,,,,src/vocalization_selection.cpp,matched
-00210e80,123,game,speed,a16 pad,,,000baeb0,src/vocalization_selection.cpp,matched
-00210f00,296,game,speed,a16 pad,,,000baeb0 00210e80,src/vocalization_selection.cpp,matched
+00210e20,89,game,speed,a16 pad,,,,src/machine_portals.cpp,matched
+00210e80,123,game,speed,a16 pad,,,000baeb0,src/machine_portals.cpp,matched
+00210f00,296,game,speed,a16 pad,,,000baeb0 00210e80,src/machine_portals.cpp,matched
 00211030,48,game,speed,a16 pad,,,,src/physics_medium_masses.cpp,matched
 00211060,1428,game,unknown,a16,,,0011bed0 001697c0 00211b30 00211b70,src/physics_point_motion.cpp,matched
 00211600,55,game,speed,a16 pad,,,0028fc50 00295210,src/creature_controller_events.cpp,matched
 00211640,52,game,speed,a16 pad,,,0028fd00 002952e0,src/creature_controller_events.cpp,matched
-00211680,50,game,speed,a16 pad,,,00290190,src/unit_seat_filters.cpp,matched
-002116c0,42,game,speed,a16 pad,,,0028fe50,src/unit_seat_filters.cpp,matched
+00211680,50,game,speed,a16 pad,,,00290190,src/swarm_update.cpp,matched
+002116c0,42,game,speed,a16 pad,,,0028fe50,src/swarm_update.cpp,matched
 002116f0,320,game,speed,a16 pad,,,000c8a40 000c8f60 00211830,src/unit_seat_filters.cpp,matched
 00211830,130,game,unknown,a16,,,,src/unit_seat_filters.cpp,matched
-002118c0,619,game,speed,a16 pad,,,,src/vocalization_selection.cpp,matched
-00211b30,60,game,speed,a16 pad,,,00211b70,src/vocalization_selection.cpp,matched
-00211b70,329,game,speed,a16 pad,,,00211fd0,src/vocalization_selection.cpp,matched
-00211cc0,777,game,speed,a16 pad,,,,src/vocalization_selection.cpp,matched
-00211fd0,301,game,speed,a16 pad,,,,src/vocalization_selection.cpp,matched
-00212100,418,game,speed,a16 pad,,,,src/vocalization_selection.cpp,matched
+002118c0,619,game,speed,a16 pad,,,,src/level_wind.cpp,matched
+00211b30,60,game,speed,a16 pad,,,00211b70,src/level_wind.cpp,matched
+00211b70,329,game,speed,a16 pad,,,00211fd0,src/level_wind.cpp,matched
+00211cc0,777,game,speed,a16 pad,,,,src/level_wind.cpp,matched
+00211fd0,301,game,speed,a16 pad,,,,src/level_wind.cpp,matched
+00212100,418,game,speed,a16 pad,,,,src/level_wind.cpp,matched
 002122b0,208,game,speed,a16 pad,,,00246c60,src/collision_model_shapes.cpp,matched
 00212380,2100,game,unknown,a16 ebp,,,0019d650 001a0180 00212ec0 00215c00 00215e60 003207ed,src/game_variant_creation.cpp,matched
 00212bc0,82,game,speed,a16 pad ebp,,,0019d650 002161d0,src/saved_game_catalog.cpp,matched
@@ -7849,13 +7849,13 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00222cb0,198,game,speed,a16 pad,,,,src/gamepad_rumble.cpp,matched
 00222d80,265,game,speed,a16 pad,,,,src/gamepad_rumble.cpp,matched
 00222e90,495,game,speed,a16 pad,,,0013b390,src/gamepad_rumble.cpp,matched
-00223080,441,game,speed,a16 pad,,,0002c490 0002f600 0002f640 0002f6b0 0002f800 0003f450 0014a250,src/loading_text_and_views.cpp,matched
+00223080,441,game,speed,a16 pad,,,0002c490 0002f600 0002f640 0002f6b0 0002f800 0003f450 0014a250,src/render_view_setup.cpp,matched
 00223240,92,game,speed,a16 pad,,,00013f10 00068290 0012b2e0 002232a0 002234e0,src/render_frame_views.cpp,matched
 002232a0,115,game,speed,a16 pad,,,0002c8a0 0002f800,src/render_frame_views.cpp,matched
-00223320,116,game,speed,a16 pad,,,0011ca80 0033039a,src/loading_text_and_views.cpp,matched
+00223320,116,game,speed,a16 pad,,,0011ca80 0033039a,src/loading_text.cpp,matched
 002233a0,317,game,speed,a16 pad,,,0001fa50 0013edb0 00223320 00223720 003207ed,src/loading_progress_text.cpp,matched
 002234e0,575,game,speed,a16 pad,,,0002b5d0 00223080,src/render_frame_views.cpp,matched
-00223720,75,game,speed,a16 pad,,,00321ef9,src/loading_text_and_views.cpp,matched
+00223720,75,game,speed,a16 pad,,,00321ef9,src/loading_text.cpp,matched
 0022376b,25,game,size,packed,,,0006cb60 0012bf40 003f8ad0,src/xbox_image_launch.cpp,matched
 00223784,80,game,size,ebp packed,,,00136710 001368f0,src/xbox_image_launch.cpp,matched
 002237d4,87,game,size,ebp packed,,,0022376b 00223784 002d07f2,src/xbox_image_launch.cpp,matched
@@ -8619,7 +8619,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0023a6f0,887,game,speed,a16 pad ebp,,,00320560,src/polygon2d_geometry.cpp,matched
 0023aa70,83,game,speed,a16 pad,,,0017d710,src/cluster_decals.cpp,matched
 0023aad0,352,game,speed,a16 pad,,,0017d710 0017e670,src/cluster_decals.cpp,matched
-0023ac30,620,game,unknown,a16,,,,src/cluster_decals.cpp,matched
+0023ac30,620,game,unknown,a16,,,,src/render_model_vertex_positions.cpp,matched
 0023aea0,438,game,speed,a16 pad,,,,src/player_spawn_influences.cpp,matched
 0023b060,272,game,speed,a16 pad,,,,src/player_spawn_influences.cpp,matched
 0023b170,628,game,unknown,a16,,,0023b3f0,src/player_spawn_influences.cpp,matched
@@ -8652,12 +8652,12 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0023dd30,105,game,speed,a16 pad,,,000baeb0,src/camera_director_and_spectator.cpp,matched
 0023dda0,171,game,speed,a16 pad,,,0023dba0 0023dc40,src/camera_director_and_spectator.cpp,matched
 0023de50,1261,game,speed,a16 pad,,,00030bf0 000badc0 0011d090 0016f3a0 00172520 0023dd30 0023dda0,src/camera_director_and_spectator.cpp,matched
-0023e340,180,game,speed,a16 pad,,,001366d0,src/camera_director_and_spectator.cpp,matched
-0023e400,89,game,speed,a16 pad,,,,src/camera_director_and_spectator.cpp,matched
-0023e460,1562,game,speed,a16 pad,,,003f7330,src/camera_director_and_spectator.cpp,matched
-0023ea80,588,game,speed,a16 pad,,,0001bbf0 0001c590 0001c6b0 0001c710 0001ccb0 0001cf50 00137bd0 0023e460 0023ecd0 003f5cf0 003f7330,src/camera_director_and_spectator.cpp,matched
-0023ecd0,81,game,speed,a16 pad,,,,src/camera_director_and_spectator.cpp,matched
-0023ed30,589,game,speed,a16 pad,,,00015d00,src/camera_director_and_spectator.cpp,matched
+0023e340,180,game,speed,a16 pad,,,001366d0,src/bink_frame_texture.cpp,matched
+0023e400,89,game,speed,a16 pad,,,,src/input_gamepads.cpp,matched
+0023e460,1562,game,speed,a16 pad,,,003f7330,src/effect_sprite_drawing.cpp,matched
+0023ea80,588,game,speed,a16 pad,,,0001bbf0 0001c590 0001c6b0 0001c710 0001ccb0 0001cf50 00137bd0 0023e460 0023ecd0 003f5cf0 003f7330,src/effect_sprite_drawing.cpp,matched
+0023ecd0,81,game,speed,a16 pad,,,,src/effect_sprite_drawing.cpp,matched
+0023ed30,589,game,speed,a16 pad,,,00015d00,src/effect_sprite_drawing.cpp,matched
 0023ef80,122,game,speed,a16 pad,,,001896c0 0023f140 0023f180,src/game_event_sounds.cpp,matched
 0023f000,157,game,speed,a16 pad,,,00189710,src/game_event_sounds.cpp,matched
 0023f0a0,120,game,speed,a16 pad,,,,src/game_event_sounds.cpp,matched
@@ -8738,12 +8738,12 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00244630,77,game,speed,a16 pad,,,00041490,src/ctf_assault.cpp,matched
 00244680,360,game,speed,a16 pad,,,000b9dd0 00158990 00161e10,src/ctf_assault.cpp,matched
 002447f0,305,game,speed,a16 pad,,,000b58c0 000b9dd0 0015e410 002421d0 002423f0,src/ctf_assault.cpp,matched
-00244930,73,game,speed,a16 pad,,,002d7240,src/ctf_assault.cpp,matched
+00244930,73,game,speed,a16 pad,,,002d7240,src/collision_instance_markers.cpp,matched
 00244980,554,game,speed,a16 pad ebp,,,002d7240 002df680 002df720 002df760,src/collision_cluster_trace.cpp,matched
-00244bb0,48,game,speed,a16 pad,,,,src/ctf_assault.cpp,matched
+00244bb0,48,game,speed,a16 pad,,,,src/collision_instance_markers.cpp,matched
 00244be0,44,game,unknown,a16 ebp,,,,src/collision_instance_markers.cpp,matched
 00244c10,142,game,speed,a16 pad,,,001691a0,src/collision_cluster_trace.cpp,matched
-00244ca0,308,game,speed,a16 pad,,,,src/ctf_assault.cpp,matched
+00244ca0,308,game,speed,a16 pad,,,,src/collision_shape_construction.cpp,matched
 00244de0,1153,game,speed,a16 pad,,,00120850,src/collision_shape_construction.cpp,matched
 00245270,390,game,speed,a16 pad,,,00120850,src/collision_shape_construction.cpp,matched
 00245400,305,game,speed,a16 pad,,,00244ca0,src/collision_shape_construction.cpp,matched
@@ -8766,14 +8766,14 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00246fa0,88,game,speed,a16 pad,,,00175fa0 00176a50 00246eb0 00246f10,src/particle_effects.cpp,matched
 00247000,108,game,speed,a16 pad,,,0011bed0 00188dd0 001895f0 00246eb0,src/particle_effects.cpp,matched
 00247070,108,game,speed,a16 pad,,,0011bed0 00137bd0 00188180 00246eb0,src/particle_effects.cpp,matched
-002470e0,6,game,speed,a16 pad,,,,src/collision_shape_tests.cpp,matched
-002470f0,6,game,speed,a16 pad,,,,src/collision_shape_tests.cpp,matched
+002470e0,6,game,speed,a16 pad,,,,src/particle_emitter_placement.cpp,matched
+002470f0,6,game,speed,a16 pad,,,,src/particle_emitter_placement.cpp,matched
 00247100,21,game,speed,a16 pad,,,00246cd0,src/particle_properties.cpp,matched
-00247120,11,game,speed,a16 pad,,,,src/collision_shape_tests.cpp,matched
-00247130,11,game,speed,a16 pad,,,,src/collision_shape_tests.cpp,matched
+00247120,11,game,speed,a16 pad,,,,src/particle_emitter_placement.cpp,matched
+00247130,11,game,speed,a16 pad,,,,src/particle_emitter_placement.cpp,matched
 00247140,814,game,speed,a16 pad,,,00137bd0 0016ba40 00248340 002ba3a0,src/particle_simulation.cpp,matched
 00247470,824,game,speed,a16 pad ebp,,,0001c1a0 00142da0 00142eb0 00143070 00173b80 00173b90 001751d0 002470e0 002470f0 00247100 00247120 00247130 00247950,src/particle_emitter_update.cpp,matched
-002477b0,401,game,speed,a16 pad,,,00142da0 00142eb0,src/collision_shape_tests.cpp,matched
+002477b0,401,game,speed,a16 pad,,,00142da0 00142eb0,src/particle_emitter_placement.cpp,matched
 00247950,1652,game,speed,a16 pad,,,00137bd0 00143070 001697c0 0016b840 00173ba0 00173fd0 00175070 001751d0 00246e60 00249170 002ba3e0,src/particle_spawning.cpp,matched
 00247fd0,870,game,speed,a16 pad,,,00137bd0 0016b840 00173ba0 00173fd0 00175070 001751d0 00249aa0,src/particle_spawning.cpp,matched
 00248340,98,game,speed,a16 pad,,,00137bd0 001751d0 00246e60,src/particle_death_and_bsp_shapes.cpp,matched
@@ -8902,8 +8902,8 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0024c71e,32,game,size,packed,,,0016bbc0,src/list_widget_navigation.cpp,matched
 0024c73e,30,game,size,packed,,,0016bcc0,src/list_widget_navigation.cpp,matched
 0024c75c,101,game,size,ebp packed,,,0016bae0 0022ee17 00253b1a,src/list_widget_navigation.cpp,matched
-0024c7c1,35,game,size,packed,,,,src/hud_message_display.cpp,matched
-0024c7e4,39,game,size,packed,,,,src/hud_message_display.cpp,matched
+0024c7c1,35,game,size,packed,,,,src/widget_event_delegates.cpp,matched
+0024c7e4,39,game,size,packed,,,,src/widget_event_delegates.cpp,matched
 0024c80b,14,game,size,packed,,,,src/hud_message_display.cpp,matched
 0024c819,16,game,size,packed,,,00123d40,src/hud_state_allocation.cpp,matched
 0024c829,8,game,size,packed,,,0024cdaf,src/hud_messages_after_load.cpp,matched
@@ -9122,11 +9122,11 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00255520,71,game,speed,a16 pad,,,,src/actor_behavior_flee_projectile.cpp,matched
 00255570,231,game,speed,a16 pad,,,,src/actor_behavior_flee_projectile.cpp,matched
 00255660,77,game,speed,a16 pad,,,,src/actor_behavior_flee_projectile.cpp,matched
-002556b0,136,game,speed,a16 pad,,,0026c590,src/actor_behavior_flee_projectile.cpp,matched
-00255740,963,game,speed,a16 pad,,,00030bf0 000e6900 0010fa80 00110ab0 001e4a50 002556b0 0026bfa0,src/actor_behavior_flee_projectile.cpp,matched
-00255b10,456,game,speed,a16 pad,,,0002b400 0010f340 001dbc80 001e5380 001ff6c0 001ffa30 002104b0 00255d60,src/actor_behavior_flee_projectile.cpp,matched
-00255ce0,125,game,speed,a16 pad,,,00110ab0 00255b10,src/actor_behavior_flee_projectile.cpp,matched
-00255d60,776,game,speed,a16 pad,,,000b9dd0 000bfe60 0015e020 0016bc00 001df560,src/actor_behavior_flee_projectile.cpp,matched
+002556b0,136,game,speed,a16 pad,,,0026c590,src/actor_behavior_smash_obstacle.cpp,matched
+00255740,963,game,speed,a16 pad,,,00030bf0 000e6900 0010fa80 00110ab0 001e4a50 002556b0 0026bfa0,src/actor_behavior_smash_obstacle.cpp,matched
+00255b10,456,game,speed,a16 pad,,,0002b400 0010f340 001dbc80 001e5380 001ff6c0 001ffa30 002104b0 00255d60,src/actor_grenade_preparation.cpp,matched
+00255ce0,125,game,speed,a16 pad,,,00110ab0 00255b10,src/actor_grenade_preparation.cpp,matched
+00255d60,776,game,speed,a16 pad,,,000b9dd0 000bfe60 0015e020 0016bc00 001df560,src/actor_grenade_preparation.cpp,matched
 00256070,211,game,speed,a16 pad,,,001a6fe0,src/actor_behavior_group_pause.cpp,matched
 00256150,191,game,speed,a16 pad,,,001a6fe0,src/actor_behavior_group_pause.cpp,matched
 00256210,68,game,speed,a16 pad,,,,src/actor_behavior_group_pause.cpp,matched
@@ -9287,7 +9287,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00262af0,69,game,speed,a16 pad,,,00210850 00262b40,src/firing_position_arrival.cpp,matched
 00262b40,83,game,speed,a16 pad,,,0026e030,src/firing_position_ownership.cpp,matched
 00262ba0,1616,game,speed,a16 pad,,,000b9dd0 001e2150 001e5240 0025ac00 0025c230 0025c820 0025c860 0025d610 0025d690 0025d700 0025d740 0025da40 00263210 00263670 002640c0 00264330 00264b50 00265680 00265d30 002683f0 0028fa60,src/prop_tracking_and_hazards.cpp,matched
-002631f0,26,game,unknown,a16,,,,src/firing_position_ownership.cpp,matched
+002631f0,26,game,unknown,a16,,,,src/prop_tracking_and_hazards.cpp,matched
 00263210,1120,game,speed,a16 pad,,,0016b840 0025c440 0025c780 0025db60 002640c0 00264330 0028fa60 00321460,src/prop_tracking_and_hazards.cpp,matched
 00263670,202,game,unknown,a16,,,0025d690,src/actor_threat_assessment.cpp,matched
 00263740,206,game,speed,a16 pad,,,00263d70,src/actor_threat_assessment.cpp,matched
@@ -9386,9 +9386,9 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0026bdd0,46,game,speed,a16 pad,,,,src/ai_clump_iterators.cpp,matched
 0026be00,34,game,speed,a16 pad,,,,src/ai_clump_iterators.cpp,matched
 0026be30,40,game,speed,a16 pad,,,,src/ai_clump_iterators.cpp,matched
-0026be60,44,game,speed,a16 pad,,,,src/ai_clump_iterators.cpp,matched
-0026be90,119,game,speed,a16 pad,,,,src/ai_clump_iterators.cpp,matched
-0026bf10,137,game,speed,a16 pad,,,,src/ai_clump_iterators.cpp,matched
+0026be60,44,game,speed,a16 pad,,,,src/ai_path_locations.cpp,matched
+0026be90,119,game,speed,a16 pad,,,,src/ai_path_locations.cpp,matched
+0026bf10,137,game,speed,a16 pad,,,,src/ai_path_locations.cpp,matched
 0026bfa0,374,game,speed,a16 pad,,,000dfdb0 000f1070 00210420 0026d100,src/ai_path_locations.cpp,matched
 0026c120,88,game,speed,a16 pad,,,0026be60,src/ai_path_locations.cpp,matched
 0026c180,183,game,speed,a16 pad,,,001caa40 0026be90 0026bfa0,src/ai_path_locations.cpp,matched
@@ -9417,7 +9417,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0026e030,83,game,speed,a16 pad,,,,src/dynamic_firing_points.cpp,matched
 0026e090,235,game,speed,a16 pad,,,000b8d30,src/dynamic_firing_points.cpp,matched
 0026e180,491,game,speed,a16 pad,,,00030bf0 00210690 0026d290,src/dynamic_firing_points.cpp,matched
-0026e370,95,game,speed,a16 pad,,,,src/ai_joint_behaviors.cpp,matched
+0026e370,95,game,speed,a16 pad,,,,src/dynamic_firing_points.cpp,matched
 0026e3d0,220,game,speed,a16 pad,,,0026ef40 0026ef70,src/ai_joint_behaviors.cpp,matched
 0026e4b0,333,game,speed,a16 pad,,,0026e600 0026ec20,src/ai_joint_behaviors.cpp,matched
 0026e600,67,game,speed,a16 pad,,,0026ee40,src/ai_joint_behaviors.cpp,matched
@@ -9786,18 +9786,18 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00295600,598,game,speed,a16 pad,,,,src/scenario_flocks.cpp,matched
 00295860,64,game,speed,a16 pad,,,,src/scenario_flocks.cpp,matched
 002958a0,193,game,unknown,a16,,,,src/scenario_flocks.cpp,matched
-00295970,69,game,speed,a16 pad,,,,src/ai_assault_and_references.cpp,matched
-002959c0,521,game,speed,a16 pad,,,00114b60 00295bd0,src/ai_assault_and_references.cpp,matched
-00295bd0,644,game,speed,a16 pad,,,001e46c0,src/ai_assault_and_references.cpp,matched
-00295e60,626,game,speed,a16 pad,,,000b7a40 000b88e0 000baeb0 0010a040 001cadf0,src/ai_assault_and_references.cpp,matched
-002960e0,327,game,speed,a16 pad,,,000b7a40 000baeb0,src/ai_assault_and_references.cpp,matched
-00296230,57,game,speed,a16 pad,,,,src/ai_assault_and_references.cpp,matched
-00296270,102,game,speed,a16 pad,,,0011c9c0 0016b570,src/ai_assault_and_references.cpp,matched
-002962e0,78,game,speed,a16 pad,,,,src/ai_assault_and_references.cpp,matched
-00296330,64,game,speed,a16 pad,,,0016ba40,src/ai_assault_and_references.cpp,matched
-00296370,54,game,unknown,a16,,,,src/ai_assault_and_references.cpp,matched
-002963b0,49,game,speed,a16 pad,,,0016ba40,src/ai_assault_and_references.cpp,matched
-002963f0,295,game,speed,a16 pad,,,001dd560,src/ai_assault_and_references.cpp,matched
+00295970,69,game,speed,a16 pad,,,,src/ai_assault.cpp,matched
+002959c0,521,game,speed,a16 pad,,,00114b60 00295bd0,src/ai_assault.cpp,matched
+00295bd0,644,game,speed,a16 pad,,,001e46c0,src/ai_assault.cpp,matched
+00295e60,626,game,speed,a16 pad,,,000b7a40 000b88e0 000baeb0 0010a040 001cadf0,src/pathfinding_object_owners.cpp,matched
+002960e0,327,game,speed,a16 pad,,,000b7a40 000baeb0,src/pathfinding_object_owners.cpp,matched
+00296230,57,game,speed,a16 pad,,,,src/pathfinding_object_owners.cpp,matched
+00296270,102,game,speed,a16 pad,,,0011c9c0 0016b570,src/reference_lists.cpp,matched
+002962e0,78,game,speed,a16 pad,,,,src/reference_lists.cpp,matched
+00296330,64,game,speed,a16 pad,,,0016ba40,src/reference_lists.cpp,matched
+00296370,54,game,unknown,a16,,,,src/reference_lists.cpp,matched
+002963b0,49,game,speed,a16 pad,,,0016ba40,src/reference_lists.cpp,matched
+002963f0,295,game,speed,a16 pad,,,001dd560,src/animation_graph_lookups.cpp,matched
 00296520,94,game,speed,a16 pad,,,,src/collision_bsp2d.cpp,matched
 00296580,114,game,speed,a16 pad,,,002967b0,src/actor_aim_and_gaze.cpp,matched
 00296600,421,game,speed,a16 pad,,,0025d690,src/actor_aim_and_gaze.cpp,matched
@@ -11862,9 +11862,9 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002e0000,17,third:havok,speed,a16 pad,,,,src/havok_sweep_box_bounds.cpp,matched
 002e0020,249,third:havok,speed,a16 pad ebp,,,,src/havok_sweep_box_bounds.cpp,matched
 002e0120,156,third:havok,speed,a16 pad ebp,,,,src/havok_sweep_origin_shift.cpp,matched
-002e01c0,129,third:havok,speed,a16 pad ebp,,,002e01c0,src/havok_sweep_origin_shift.cpp,matched
-002e0250,125,third:havok,speed,a16 pad ebp,,,002e0250,src/havok_sweep_origin_shift.cpp,matched
-002e02d0,125,third:havok,speed,a16 pad ebp,,,002e02d0,src/havok_sweep_origin_shift.cpp,matched
+002e01c0,129,third:havok,speed,a16 pad ebp,,,002e01c0,src/havok_sweep_sorting.cpp,matched
+002e0250,125,third:havok,speed,a16 pad ebp,,,002e0250,src/havok_sweep_sorting.cpp,matched
+002e02d0,125,third:havok,speed,a16 pad ebp,,,002e02d0,src/havok_sweep_sorting.cpp,matched
 002e0350,3107,third:havok,speed,a16 pad ebp,,,002d91d0,src/havok_sweep_move_boxes.cpp,matched
 002e0f80,157,third:havok,speed,a16 pad,,,002d9160,src/havok_sweep_axis_insert.cpp,matched
 002e1020,107,third:havok,speed,a16 pad,,,002d9160 002e0020,src/havok_sweep_all_bounds.cpp,matched
@@ -11906,8 +11906,8 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002e5e70,294,third:havok,speed,a16 pad,,,002d91d0 002e5990 002e5ce0 002e5d50,src/havok_dispatcher_alternate_types.cpp,matched
 002e5fa0,37,third:havok,speed,a16 pad,,,,src/havok_registration_cleanup.cpp,matched
 002e5fd0,162,third:havok,speed,a16 pad,,,002e5990,src/havok_collision_dispatcher_setup.cpp,matched
-002e6080,209,third:havok,speed,a16 pad,,,,src/havok_dispatcher_type_hierarchy.cpp,matched
-002e6160,40,third:havok,speed,a16 pad,,,002e6080,src/havok_dispatcher_type_hierarchy.cpp,matched
+002e6080,209,third:havok,speed,a16 pad,,,,src/havok_dispatcher_destruction.cpp,matched
+002e6160,40,third:havok,speed,a16 pad,,,002e6080,src/havok_dispatcher_destruction.cpp,matched
 002e6190,139,third:havok,speed,a16 pad,,,002e5e70,src/havok_dispatcher_type_hierarchy.cpp,matched
 002e6220,348,third:havok,speed,a16 pad,,,,src/havok_shape_type_names.cpp,matched
 002e6380,7,third:havok,speed,a16 pad,,,,src/havok_wrapped_child_agent.cpp,matched
@@ -12374,8 +12374,8 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002fec10,958,third:havok,speed,a16 pad ebp,,,002e7d80,src/havok_pair_linear_cast.cpp,matched
 002fefd0,237,third:havok,speed,a16 pad ebp,,,002da610 002da730,src/havok_convex_search_initialization.cpp,matched
 002ff0c0,323,third:havok,speed,a16 pad ebp,,,,src/havok_convex_search_initialization.cpp,matched
-002ff210,860,third:havok,speed,a16 pad ebp,,,002d9000 002d9060 002d91d0,src/havok_convex_search_initialization.cpp,matched
-002ff570,824,third:havok,speed,a16 pad ebp,,,002d9000 002d9060 002d91d0,src/havok_convex_search_initialization.cpp,matched
+002ff210,860,third:havok,speed,a16 pad ebp,,,002d9000 002d9060 002d91d0,src/havok_tree_leaf_walks.cpp,matched
+002ff570,824,third:havok,speed,a16 pad ebp,,,002d9000 002d9060 002d91d0,src/havok_tree_leaf_walks.cpp,matched
 002ff8b0,1756,third:havok,speed,a16 pad,,,002d9000 002d9060 002d91d0 002ff8b0,src/havok_surface_tree_queries.cpp,matched
 002fff90,439,third:havok,speed,a16 pad ebp,,,002ff8b0,src/havok_surface_tree_queries.cpp,matched
 00300150,307,third:havok,speed,a16 pad ebp,,,002ff8b0,src/havok_surface_tree_queries.cpp,matched
@@ -12926,7 +12926,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0031ac20,94,third:havok,speed,a16 pad ebp,,,002da9a0,src/havok_diagonal_motion_inertia.cpp,matched
 0031ac80,18,third:havok,speed,a16 pad,,,,src/havok_diagonal_motion_inertia.cpp,matched
 0031aca0,35,third:havok,speed,a16 pad ebp,,,,src/havok_diagonal_motion_inertia.cpp,matched
-0031acd0,115,third:havok,speed,a16 pad ebp,,,,src/havok_diagonal_motion_sweep.cpp,matched
+0031acd0,115,third:havok,speed,a16 pad ebp,,,,src/havok_diagonal_motion_inertia.cpp,matched
 0031ad50,45,third:havok,speed,a16 pad ebp,,,,src/havok_diagonal_motion_inertia.cpp,matched
 0031ad80,109,third:havok,speed,a16 pad ebp,,,003114d0,src/havok_diagonal_motion_init.cpp,matched
 0031adf0,71,third:havok,speed,a16 pad,,,,src/havok_diagonal_motion_inertia.cpp,matched

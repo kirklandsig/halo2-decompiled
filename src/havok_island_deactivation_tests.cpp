@@ -39,17 +39,17 @@ struct s_havok_deactivation_periods
 // @retail 0x316b30
 s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_deactivate(float const *step_seconds)
 {
-	short_deactivation_time += *step_seconds;
-	float const relaxed_timer = long_deactivation_time + *step_seconds;
-	long_deactivation_time = relaxed_timer;
+	strict_elapsed_seconds += *step_seconds;
+	float const relaxed_timer = relaxed_elapsed_seconds + *step_seconds;
+	relaxed_elapsed_seconds = relaxed_timer;
 	s_havok_deactivation_periods const *world_periods = settings;
-	bool const strict_check_due = short_deactivation_time > world_periods->strict_sleep_test_time;
+	bool const strict_check_due = strict_elapsed_seconds > world_periods->strict_sleep_test_time;
 	bool const relaxed_check_due = relaxed_timer > world_periods->relaxed_sleep_test_time;
 
 	// Poll every deactivator even after a failed vote so each can update its reference pose.
 	if (strict_check_due)
 	{
-		short_deactivation_time -= world_periods->strict_sleep_test_time;
+		strict_elapsed_seconds -= world_periods->strict_sleep_test_time;
 		bool all_can_sleep = true;
 		for (long i = 0; i < count; i++)
 		{
@@ -62,17 +62,17 @@ s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_d
 		{
 			return false;
 		}
-		if (successful_check_count < k_havok_strict_sleep_prior_rounds)
+		if (successful_strict_check_count < k_havok_strict_sleep_prior_rounds)
 		{
-			successful_check_count++;
+			successful_strict_check_count++;
 			return false;
 		}
-		successful_check_count = 0;
+		successful_strict_check_count = 0;
 		return true;
 	}
 	if (relaxed_check_due)
 	{
-		long_deactivation_time = relaxed_timer - world_periods->relaxed_sleep_test_time;
+		relaxed_elapsed_seconds = relaxed_timer - world_periods->relaxed_sleep_test_time;
 		bool all_can_sleep = true;
 		for (long i = 0; i < count; i++)
 		{

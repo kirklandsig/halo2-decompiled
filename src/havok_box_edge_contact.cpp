@@ -1,12 +1,13 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): turns a contact between an edge of one box and an edge of another into
 // a contact in the world.
+#include "havok_matrix_compare.h"
 #include "havok_box_contact_candidate.h"
 
 struct s_havok_edge_contact_key
 {
-	unsigned short index;
-	unsigned short field_2;
+	unsigned short first_edge_key;
+	unsigned short second_edge_key;
 	unsigned short id;
 };
 
@@ -37,16 +38,16 @@ void c_havok_edge_contact_builder::havok_box_transform_edge_contact(s_havok_worl
 	c_query_transform const *first_transform = transform;
 	__m128 const local_point = feature->point;
 	out->point = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(first_transform->axes[0], _mm_shuffle_ps(local_point, local_point, 0x00)),
-		_mm_mul_ps(first_transform->axes[1], _mm_shuffle_ps(local_point, local_point, 0x55))),
-		_mm_add_ps(_mm_mul_ps(first_transform->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), first_transform->position));
+		_mm_mul_ps(first_transform->axes[0], _mm_shuffle_ps(local_point, local_point, k_havok_splat_x)),
+		_mm_mul_ps(first_transform->axes[1], _mm_shuffle_ps(local_point, local_point, k_havok_splat_y))),
+		_mm_add_ps(_mm_mul_ps(first_transform->axes[2], _mm_shuffle_ps(local_point, local_point, k_havok_splat_z)), first_transform->position));
 
 	// Reloaded to match the original's code. The normal uses the rotation alone.
 	first_transform = transform;
 	__m128 const local_normal = feature->normal;
 	out->normal = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(first_transform->axes[0], _mm_shuffle_ps(local_normal, local_normal, 0x00)),
-		_mm_mul_ps(first_transform->axes[1], _mm_shuffle_ps(local_normal, local_normal, 0x55))),
-		_mm_mul_ps(first_transform->axes[2], _mm_shuffle_ps(local_normal, local_normal, 0xaa)));
+		_mm_mul_ps(first_transform->axes[0], _mm_shuffle_ps(local_normal, local_normal, k_havok_splat_x)),
+		_mm_mul_ps(first_transform->axes[1], _mm_shuffle_ps(local_normal, local_normal, k_havok_splat_y))),
+		_mm_mul_ps(first_transform->axes[2], _mm_shuffle_ps(local_normal, local_normal, k_havok_splat_z)));
 	((long *)&out->point)[3] = feature->distance;
 }

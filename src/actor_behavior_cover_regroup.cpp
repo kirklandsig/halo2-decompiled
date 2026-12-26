@@ -73,7 +73,7 @@ bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *dista
 }
 
 // Joins the first group it can and declines later invitations. If none succeeds, it tries to form a
-// group. Returns the joint index or NONE.
+// group. Returns the index of the shared behavior (the joint) or NONE.
 // @retail 0x1bead0
 long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 {
@@ -193,7 +193,8 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 	return g_actor_behavior_result_continue;
 }
 
-// Adds nearby clump members about to leave cover as regroup candidates and returns the number added.
+// Adds nearby members of the actor's group (clump) who are about to leave cover.
+// Returns the number added as regroup candidates.
 // Favors those closest to the actor and soonest to leave cover.
 // Even a failed addition can displace another invitation.
 // @retail 0x1bee40
@@ -223,15 +224,15 @@ short __stdcall actor_behavior_cover_regroup_gather_candidates(long actor_index,
 	return (short)count;
 }
 
-// Keep the weapon lowered. Aim at the target without a tracking record or while its last position
-// is unchecked and in full view.
+// Keep the weapon lowered. Request aim at the target while its last position is unchecked and in full view.
 // Otherwise look at the last other actor in the list, regardless of its invitation status.
+// GAME_BUILD also requests target aim if the target or tracking record is missing.
+// The original assumes both exist.
 // @retail 0x1bed40
 void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
 	s_actor_view *actor = actor_get(actor_index);
 #if GAME_BUILD
-	// A target can be gone or have no tracking record.
 	s_prop_view_fields *view = actor->prop_ref_index == NONE ? NULL : prop_node_view(prop_node_get(actor->prop_ref_index));
 	if (!view || (view->last_position_visibility <= _perception_full && !view->is_last_position_checked))
 #else

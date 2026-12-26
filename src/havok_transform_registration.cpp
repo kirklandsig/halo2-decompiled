@@ -9,36 +9,31 @@
 #include "havok_transform_swapped_cast.h"
 #include "havok_transform_child_queries.h"
 
+// Creates an agent that swaps the bodies before querying the transformed child.
 // @retail 0x2ed5d0
-c_havok_transform_agent *__cdecl havok_transform_agent_create_swapped(c_havok_transform_type_view **other, s_havok_transform_agent_side const *description, s_havok_transform_factory_table **dispatcher, long contact_manager)
+c_havok_transform_agent *__cdecl havok_transform_agent_create_swapped(
+	c_havok_transform_type_view **other, s_havok_transform_agent_side const *description,
+	s_havok_transform_factory_table **dispatcher, long contact_manager)
 {
 	return new c_havok_transform_agent_swapped(other, description, dispatcher, contact_manager);
 }
 
-struct s_havok_transform_query_side;
-struct s_havok_transform_agent_side;
-struct s_havok_transform_cast_table;
-struct s_havok_transform_factory_table;
-class c_havok_transform_agent;
-struct s_havok_swapped_cast_query;
-class c_havok_typed_shape_view;
-class c_havok_transform_type_view;
-c_havok_transform_agent *__cdecl havok_transform_agent_create_swapped(c_havok_transform_type_view **other, s_havok_transform_agent_side const *description, s_havok_transform_factory_table **dispatcher, long contact_manager);
-
+// Registers swapped handlers when the transform shape comes second, then ordinary handlers when it comes first.
 // Kind 21 selects the transform shape. The wildcard -1 matches kinds 1 through 31.
-// The second registration gives two transform shapes the ordinary handlers.
+// Both registrations match a pair of transform shapes. The second gives that pair the ordinary handlers.
 // @retail 0x2ed700
 void __cdecl havok_transform_agent_register(s_havok_collision_dispatcher *table)
 {
+	// The table stores all four signatures as generic callbacks.
 	s_havok_agent_callbacks handlers;
-	handlers.handler[0] = (s_havok_agent_callback)havok_transform_agent_create_swapped;
-	handlers.handler[1] = (s_havok_agent_callback)havok_transform_query_penetrations_swapped;
-	handlers.handler[2] = (s_havok_agent_callback)havok_transform_query_closest_points_swapped;
-	handlers.handler[3] = (s_havok_agent_callback)havok_transform_query_linear_cast_swapped;
-	table->havok_agent_table_register_pair(&handlers, -1, _havok_shape_type_transform);
-	handlers.handler[0] = (s_havok_agent_callback)havok_transform_agent_create;
-	handlers.handler[1] = (s_havok_agent_callback)havok_transform_query_penetrations;
-	handlers.handler[2] = (s_havok_agent_callback)havok_transform_query_closest_points;
-	handlers.handler[3] = (s_havok_agent_callback)havok_transform_query_linear_cast;
-	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_transform, -1);
+	handlers.handler[_havok_agent_handler_create] = (s_havok_agent_callback)havok_transform_agent_create_swapped;
+	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_transform_query_penetrations_swapped;
+	handlers.handler[_havok_agent_handler_closest_points] = (s_havok_agent_callback)havok_transform_query_closest_points_swapped;
+	handlers.handler[_havok_agent_handler_linear_cast] = (s_havok_agent_callback)havok_transform_query_linear_cast_swapped;
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_all, _havok_shape_type_transform);
+	handlers.handler[_havok_agent_handler_create] = (s_havok_agent_callback)havok_transform_agent_create;
+	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_transform_query_penetrations;
+	handlers.handler[_havok_agent_handler_closest_points] = (s_havok_agent_callback)havok_transform_query_closest_points;
+	handlers.handler[_havok_agent_handler_linear_cast] = (s_havok_agent_callback)havok_transform_query_linear_cast;
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_transform, _havok_shape_type_all);
 }

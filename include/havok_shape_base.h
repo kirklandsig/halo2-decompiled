@@ -28,16 +28,15 @@ public:
 	}
 };
 
-/* A sphere needs only the user value and radius. A box adds one vector and a capsule uses both.
+/* The description from which a rounded shape is created. A sphere needs only the user value and radius, as in
+   s_havok_radius_description. A box adds one vector and a capsule uses both.
    The triangle description adds a third corner after these two vectors.
    This view reads the radius as a float. s_havok_box_description and s_havok_capsule_values
-   copy its bits as a word. The box description ends before second. */
-/* A sphere uses only the user value and radius, as in s_havok_radius_description. */
+   copy its bits as a 32-bit integer. The box description ends before second. */
 struct s_havok_rounded_primitive_settings : s_havok_shape_description_header
 {
 	float radius;
-	long unknown8;
-	long unknownc;
+	long pad_08[2]; /* The vectors start on a 16-byte boundary. */
 	__m128 first; /* Box half extents, first capsule endpoint or first triangle corner. */
 	__m128 second; /* Second capsule endpoint or second triangle corner. */
 };

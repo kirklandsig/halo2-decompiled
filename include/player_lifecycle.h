@@ -8,6 +8,20 @@
 #include "globals.h"
 #include "machine_address.h"
 
+/* What holds back a cooperative respawn, in s_players_globals::respawn_block_reason. The HUD has messages
+   for a blocking unit, enemies, an airborne teammate and the value 7. */
+enum e_respawn_block_reason
+{
+	_respawn_clear = 0,
+	_respawn_blocked_by_cutscene = 2,
+	_respawn_blocked_by_delay,
+	_respawn_blocked_by_unit,  /* attacking or dying */
+	_respawn_blocked_by_enemies,
+	_respawn_blocked_by_airborne_teammate,  /* another teammate on the ground still allows a respawn */
+	_respawn_blocked_7,  /* nothing sets this value */
+	_respawn_blocked_by_revert
+};
+
 /* The game state keeps one of these per map. g_local_player_assignments points at its start.
    The game loop reads the death flags through s_game_players_view. */
 struct s_players_globals
@@ -32,10 +46,7 @@ struct s_players_globals
 	byte unknown97;
 	long local_machine_index;  /* NONE until the address matches an entry */
 
-	/* Cooperative respawn delay shown on the HUD. Zero means no block. A cutscene (2), the delay (3),
-	   an attacking or dying unit (4), enemies (5) or a revert (8) block the attempt.
-	   An airborne teammate (6) still allows a respawn beside another grounded teammate. */
-	short respawn_block_reason;
+	short respawn_block_reason;  /* e_respawn_block_reason */
 	bool is_respawn_pending;
 	bool bypass_respawn_checks;  /* retry without the delay or danger checks, still wait for cutscenes */
 	long respawn_delay_ticks;  /* remaining, paused during cutscenes */
@@ -108,9 +119,10 @@ long __fastcall unit_get_player_index(long unit_index);
    Both checkpoint tests leave unit_index untouched when they return false. */
 bool __stdcall players_find_shield_depleted_unit(long *unit_index);
 
-/* Finds the first player unit that holds back a checkpoint because it is in the air or outside the BSP.
-   Outside the BSP, writes the player's unit index. Otherwise, for a rider of an airborne vehicle
-   that its riders can fall from, writes the index of the unit's parent object. */
+/* Finds the first player unit that holds back a checkpoint because it is in the air or outside the loaded
+   part of the level (the structure BSP). For a unit whose root object is outside, or that is in the air itself,
+   writes the player's unit index. A rider counts only in an airborne vehicle whose tag lets falls hurt its
+   riders. Then writes the index of the unit's parent object. */
 bool __stdcall players_find_ungrounded_unit(long *unit_index);
 
 /* Requests a two-second screen flash for a local player who picks up a shield overcharge. */
@@ -147,8 +159,9 @@ void __fastcall player_set_unit(long player_index, long unit_index);
    In a match, also updates the simulation and game results. */
 void __fastcall player_release_slot(long player_index);
 
-/* Swaps two slots, either of which may be empty. Match statistics follow the slot swap. The game engine
-   and AI receive each moved player's new index. */
+/* Swaps two slots, either of which may be empty. Match statistics follow the swap, except on distributed
+   clients, which leave them to the host. The game engine in a match and the AI in the campaign receive each
+   moved player's new index. */
 void __fastcall players_swap_slots(long first_slot_index, long second_slot_index);
 
 /* Copies all 16 addresses. Each set bit in valid_mask selects a machine. Players follow their machine

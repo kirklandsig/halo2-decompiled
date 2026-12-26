@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Requests deletion of flock members when leaving a structure BSP or unloading the map.
+/* Requests deletion of flock members when leaving a section of the map (a structure BSP) or unloading the map.
    Leaving a BSP releases individual flocks. Unloading the map invalidates the whole pool. */
 
 #include "base_definitions.h"
@@ -36,6 +36,7 @@ PRIVATE __forceinline void flock_cleanup_iterator_begin(s_flock_cleanup_iterator
 	}
 }
 
+// Returns the next flock, or NULL at the end or if the AI has stopped.
 PRIVATE __forceinline s_flock *flock_cleanup_iterator_next(s_flock_cleanup_iterator *walk)
 {
 	walk->flock = NULL;
@@ -47,7 +48,8 @@ PRIVATE __forceinline s_flock *flock_cleanup_iterator_next(s_flock_cleanup_itera
 	return walk->flock;
 }
 
-// Save the next link before requesting deletion. Clearing the flock index also keeps
+// Detaches each member in the chain and requests its deletion.
+// It saves the next link before requesting deletion. Clearing the flock index keeps
 // flock_on_object_deleted from trying to unlink the member from a discarded flock.
 PRIVATE __forceinline void flock_delete_member_chain(long object_index)
 {
@@ -62,9 +64,10 @@ PRIVATE __forceinline void flock_delete_member_chain(long object_index)
 		else
 		{
 			s_flock_object *creature_object =
-				((s_flock_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+				((s_flock_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 			s_flock_member *membership = flock_get_object_membership(creature_object);
 			object_index = membership ? membership->next_object_index : NONE;
+			// The second lookup before detaching the member matches the original's code.
 			membership = flock_get_object_membership(creature_object);
 			if (membership)
 				membership->flock_index = NONE;
@@ -80,7 +83,7 @@ void flock_invalidate_map_storage()
 	s_flock_cleanup_iterator walk;
 	flock_cleanup_iterator_begin(&walk);
 	while (flock_cleanup_iterator_next(&walk))
-		flock_delete_member_chain(((s_flock *)g_ai_flock_pool->data)[walk.flock_index & 0xffff].first_member_index);
+		flock_delete_member_chain(((s_flock *)g_ai_flock_pool->data)[walk.flock_index & k_record_pool_index_mask].first_member_index);
 	g_ai_flock_pool->valid = false;
 }
 
@@ -93,7 +96,7 @@ void flock_dispose_from_old_bsp()
 	flock_cleanup_iterator_begin(&walk);
 	while (flock_cleanup_iterator_next(&walk))
 	{
-		flock_delete_member_chain(((s_flock *)g_ai_flock_pool->data)[walk.flock_index & 0xffff].first_member_index);
+		flock_delete_member_chain(((s_flock *)g_ai_flock_pool->data)[walk.flock_index & k_record_pool_index_mask].first_member_index);
 		record_pool_release(g_ai_flock_pool, walk.flock_index);
 	}
 }

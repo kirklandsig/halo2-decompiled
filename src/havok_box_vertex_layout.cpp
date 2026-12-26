@@ -12,7 +12,7 @@ enum
 
 typedef s_havok_shape_vertex_layout s_havok_box_vertex_layout;
 
-// The box reports eight vertices with one vector per vertex and sets the valid flag.
+// The box reports eight vertices with one vector per vertex. The caller supplies the storage.
 // @retail 0x2fe330
 s_havok_shape_vertex_layout c_box_shape::get_descriptor() const
 {

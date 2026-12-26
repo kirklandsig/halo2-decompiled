@@ -265,7 +265,8 @@ void c_main_menu_list::bind_item_row(c_ui_widget *widget, long unused)
 
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
 
-/* The campaign flag brings a single online player back to this menu from the campaign options. */
+/* Opens the campaign options, or a warning if the game requires online play.
+   was_campaign_chosen brings a single online player back to this menu from the campaign options. */
 // @retail 0x230888
 void main_menu_list_choose_campaign(s_controller_reference **controller)
 {
@@ -286,8 +287,9 @@ void main_menu_list_choose_campaign(s_controller_reference **controller)
 	}
 }
 
-/* An online user can go straight to the Xbox Live sign-in screen. Otherwise the menu
-   remembers which controller opened the account picker. A missing profile signs everyone out. */
+/* Opens the Xbox Live sign-in screen if a user is online, or else the account picker. The menu
+   remembers which controller opened the picker. A missing profile signs everyone out.
+   Without a connection a dialog offers the dashboard's network settings. */
 // @retail 0x2308e0
 void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_controller_reference **controller)
 {
@@ -331,7 +333,8 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 	}
 }
 
-/* An online player must confirm leaving Xbox Live before split-screen sign-in. */
+/* Opens split-screen sign-in, or a warning if the game requires online play.
+   An online player must first confirm leaving Xbox Live. */
 // @retail 0x2309ec
 void main_menu_list_choose_split_screen(s_controller_reference **controller)
 {
@@ -359,8 +362,8 @@ void main_menu_list_choose_split_screen(s_controller_reference **controller)
 	}
 }
 
-/* System Link asks online players to leave Xbox Live. If networking is unavailable
-   at sign-in, the warning goes to all signed-in players. */
+/* Opens System Link sign-in, or a warning if the game requires online play. Online players must first
+   confirm leaving Xbox Live. If networking is unavailable, the warning goes to all signed-in players. */
 // @retail 0x230a64
 void main_menu_list_choose_system_link(s_controller_reference **controller)
 {
@@ -406,11 +409,12 @@ void main_menu_list_choose_settings(s_controller_reference **controller)
 	parameters.load(&parameters);
 }
 
-/* The menu remembers the choice even when it leads to a warning. */
+/* Opens the screen of the chosen row, whose number is the low word of the item's index.
+   The menu remembers the choice even when it leads to a warning. */
 // @retail 0x230827
 void c_main_menu_list::handle_item(s_controller_reference **controller, long *item)
 {
-	long index = *item & 0xffff;
+	long index = *item & k_record_pool_index_mask;
 
 	global_preferences_globals.current.last_main_menu_item = index;
 	global_preferences_globals.dirty = true;
@@ -513,6 +517,7 @@ bool c_main_menu_screen::handle_event(s_widget_event *event)
 {
 	long controller_index = event->controller_index;
 
+	// Both casts select the view of a controller's slot that has the sign-in choice (player_slot_sign_in.h).
 	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[controller_index].signed_in) &&
 		event->type == _widget_event_button)
 	{

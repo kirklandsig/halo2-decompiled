@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// As bodies move, saved contact points can separate or slide past each other.
-// The manifold returns expired IDs to the owner and fills each gap with the last contact.
+// A pair of bodies keeps up to four contact points between steps, its manifold.
+// As the bodies move, saved points can separate or slide past each other. The refresh drops such points,
+// returns their IDs to the owner and fills each gap with the last contact.
 
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
@@ -30,10 +31,11 @@ struct s_havok_contact_transform
 	}
 };
 
+// The same record as s_havok_query_placement in havok_query_transform.h. The refresh reads only the transform.
 struct s_havok_contact_placement
 {
-	__m128 field_0;
-	__m128 field_10;
+	__m128 previous_position;
+	__m128 current_position;
 	s_havok_contact_transform transform;
 };
 
@@ -44,19 +46,21 @@ struct s_havok_manifold_body
 	s_havok_contact_placement const *placement;
 };
 
+// The start of s_havok_collision_step_settings, which the world fills in when it is created.
 struct s_havok_contact_slide_limit
 {
-	long field_0;
-	long field_4;
-	float slide;
+	bool can_cache_separation;
+	float contact_merge_distance;
+	float contact_slide_limit;
 };
 
+// The same record as s_havok_collision_input_fields in havok_world.h.
 struct s_havok_manifold_refresh_input
 {
-	long field_0;
-	long field_4;
-	float distance;
-	s_havok_contact_slide_limit const *tolerance;
+	void *dispatcher;
+	void *filter;
+	float contact_margin;
+	s_havok_contact_slide_limit const *values;
 };
 
 // The fourth component of the world point holds the signed separation.
@@ -68,14 +72,6 @@ struct s_havok_world_contact
 };
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_world_contact_list, s_havok_world_contact);
-
-class c_havok_contact_id_owner
-{
-public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void release_id(unsigned short id) {}
-};
 
 inline float havok_manifold_sum_xyz(__m128 const &vector)
 {
@@ -96,9 +92,9 @@ inline __m128 havok_manifold_broadcast_distance(float value)
 // @retail 0x302eb0
 void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *body_a, s_havok_manifold_body const *body_b,
 	s_havok_manifold_refresh_input const *input, float minimum_distance,
-	s_havok_contact_manifold_point *contacts, int *count, s_havok_world_contact_list **out_list, c_havok_contact_id_owner *ids)
+	s_havok_contact_manifold_point *contacts, int *count, s_havok_world_contact_list **out_list, c_havok_manifold_contact_owner *ids)
 {
-	float const slide = input->tolerance->slide;
+	float const slide = input->values->contact_slide_limit;
 	float const slide_squared = slide * slide;
 	int contact_index = 0;
 	s_havok_world_contact_list *world_contacts = *out_list;
@@ -118,7 +114,7 @@ void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *body_a,
 		__m128 const projected_point_a = _mm_add_ps(world_point_b, _mm_mul_ps(havok_manifold_broadcast_distance(distance), normal));
 		__m128 const tangential_offset = _mm_sub_ps(world_point_a, projected_point_a);
 		float const slide_distance_squared = havok_manifold_sum_xyz(_mm_mul_ps(tangential_offset, tangential_offset));
-		if (distance < input->distance && distance > minimum_distance && slide_distance_squared < slide_squared)
+		if (distance < input->contact_margin && distance > minimum_distance && slide_distance_squared < slide_squared)
 		{
 			__m128 const weight = _mm_set_ps1(contact->local_point_a.m128_f32[3]);
 			world_contact->point = _mm_add_ps(

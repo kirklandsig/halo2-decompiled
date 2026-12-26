@@ -65,6 +65,7 @@ void cutscene_state_stop(void)
 	g_cutscene_globals->requires_revert_check = false;
 }
 
+/* The titles of the loaded scenario. s_loaded_scenario keeps the same count as four bytes. Here it is a long. */
 struct s_scenario_titles_view
 {
 	byte unknown000[0x1f0];
@@ -236,6 +237,7 @@ void cutscene_letterbox_get_rectangles(short_rectangle2d *screen, short_rectangl
 	bottom_bar->bottom = (short)real_to_long((real)g_render_view_storage.camera.bottom);
 }
 
+/* The language that the map's globals tag was made for. */
 struct s_language_globals_view
 {
 	byte unknown000[0xac];

@@ -21,12 +21,13 @@ public:
 	c_havok_listener_reference() : c_havok_reference_base(count_untouched) {}
 };
 
-/* When registration is requested, the world adds this interface to its contact listeners. */
+/* When registration is requested, the world adds this interface to its contact listeners.
+   It calls these methods as slot0 to slot2 of c_havok_world_event_listener. */
 class c_havok_contact_event_interface
 {
 public:
 	virtual void havok_contact_reject_below_threshold(s_havok_constraint_contact_event *event) = 0;
-	virtual void slot_1(void *event) = 0;
+	virtual void on_contact_removed(void *event) = 0;
 };
 
 /* The world holds this part of the listener, eight bytes into the complete object. */
@@ -35,8 +36,8 @@ class __declspec(novtable) c_havok_contact_threshold_test : public c_havok_conta
 public:
 	/* Marks both the event and the listener on rejection. Equality leaves both unchanged. */
 	virtual void havok_contact_reject_below_threshold(s_havok_constraint_contact_event *event);
-	virtual void slot_1(void *event) {}
-	virtual void slot_2(void *event) = 0;
+	virtual void on_contact_removed(void *event) {}
+	virtual void on_contacts_updated(void *event) = 0;
 
 	long rejection_state; /* The time search resets this before collecting contacts. */
 	float threshold; /* minimum signed separation in physics world units */
@@ -50,7 +51,7 @@ public:
 	HAVOK_REFERENCED_NEW(k_listener_memory_tag)
 
 	c_havok_contact_threshold_listener();
-	virtual void slot_2(void *event) {}
+	virtual void on_contacts_updated(void *event) {}
 };
 
 CHECK_SIZE(c_havok_contact_threshold_listener, 0x14);

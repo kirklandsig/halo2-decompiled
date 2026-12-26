@@ -1,13 +1,15 @@
 // @flags /O2 /GL- /GX
 // Placed query shapes store their collision settings and pose together. Moving a shape refreshes
-// its bounds and the list of objects it overlaps.
+// its bounds and the list of objects it overlaps. The broad phase finds candidate overlaps
+// by comparing those bounds before testing the shapes themselves.
 
 #include "placed_query_shape.h"
 #include "havok_shape_owner.h"
 #include "havok_components.h"
+#include "sphere_box_contact.h"
 
 // Clearing the sign bit in each lane gives the absolute differences between coordinates.
-extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
+extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[k_havok_matrix_lane_count];
 #define havok_vector_absolute_mask g_havok_vector_absolute_value_mask
 
 // The owner takes a reference to the collision shape and releases it on destruction.
@@ -29,10 +31,11 @@ s_havok_bool_result s_havok_query_transform::equal_within(s_havok_query_transfor
 {
 	return s_havok_bool_result(rotation.equal_within(other.rotation, tolerance).value &&
 		(_mm_movemask_ps(_mm_cmplt_ps(_mm_set1_ps(tolerance), _mm_and_ps(_mm_sub_ps(translation, other.translation),
-		*(__m128 const *)havok_vector_absolute_mask))) & 7) == 0);
+		*(__m128 const *)havok_vector_absolute_mask))) & k_havok_vector_xyz_mask) == 0);
 }
 
-// Start with an empty property list because the world object appends its properties.
+// Copies the collision shape, broad phase type, filter, properties and pose into the description.
+// The caller supplies an empty list because the world object appends its properties.
 // @retail 0x3126b0
 void c_havok_placed_query_shape::havok_query_shape_get_description(s_havok_placed_shape_description *description) const
 {
@@ -49,6 +52,7 @@ void c_havok_placed_query_shape::havok_query_shape_get_description(s_havok_place
 void c_havok_placed_query_shape::query_shape_set_transform(hkTransform const &transform)
 {
 	c_havok_placed_query_shape *self = this;
+	// The shape reads the same four vectors as the transform copied into the volume.
 	s_havok_query_transform const &placement = (s_havok_query_transform const &)transform;
 	((hkTransform &)self->transform).set(transform);
 	s_havok_query_volume_bounds bounds;

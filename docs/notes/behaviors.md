@@ -27,9 +27,9 @@ All behaviors are listed in `g_actor_behavior_handler_table` in
 
 ## Walking the tree
 
-The walk stands in [aim_assist_and_behavior_choice.cpp](../../src/aim_assist_and_behavior_choice.cpp), next
-to the aim assistance for players. An actor remembers its branch as a stack of up to four running
-behaviors (`k_actor_behavior_depth`). A swarm has a root of its own.
+The walk stands in [actor_behavior_choice.cpp](../../src/actor_behavior_choice.cpp). An actor remembers
+its branch as a stack of up to four running behaviors (`k_actor_behavior_depth`). A swarm has a root of
+its own.
 
 `actor_behavior_run_decision_step` starts at the root every tick.
 
@@ -132,9 +132,9 @@ Some behaviors are for several actors: `stalk`, `joint_search`, `share_sightings
    actor must see its target or have just lost it, and its last throw must be long enough ago. Then
    chance decides each tick. The difficulty scales the odds.
 2. `actor_plan_grenade_throw` in
-   [actor_behavior_flee_projectile.cpp](../../src/actor_behavior_flee_projectile.cpp) wants an animation for the
+   [actor_grenade_preparation.cpp](../../src/actor_grenade_preparation.cpp) wants an animation for the
    throw, a point in range and not behind the actor, and no friend near that point.
-3. [`actor_prepare_grenade_throw`](../../src/actor_grenade_preparation.cpp) works out the arc and tests it.
+3. `actor_prepare_grenade_throw`, in the same file, works out the arc and tests it.
 4. [`actor_update_weapon_fire`](../../src/actor_firing_update.cpp) plans again and asks the unit to throw.
 
 ## Which file holds what
@@ -149,24 +149,25 @@ with `_trigger`.
 | Fighting | `combat`, `ranged_attack` | | [actor_behavior_combat.cpp](../../src/actor_behavior_combat.cpp) |
 | Striking and leaping | `melee`, `leap_melee` | `aggression_trigger`, `lone_aggression`, `threat_aggression` | [actor_behavior_melee.cpp](../../src/actor_behavior_melee.cpp) |
 | Striking a vehicle from above | `vehicle_melee` | | [actor_behavior_vehicle_melee.cpp](../../src/actor_behavior_vehicle_melee.cpp) |
-| **Grenades**, crouching under fire, the way back into a fight | `retreat_wait`, `joint_rally` | **`infantry_grenade`, `vehicle_grenade`**, `crouch_trigger`, `squad_area_trigger`, `rally_range`, `rally_attention` | [actor_behavior_rally.cpp](../../src/actor_behavior_rally.cpp) |
-| Something stuck to it, **the plan of a grenade throw** | `flee_projectile` | `smash_obstacle` | [actor_behavior_flee_projectile.cpp](../../src/actor_behavior_flee_projectile.cpp) |
-| **All reasons for a retreat**, searching together | `joint_search` | `retreat_shield`, `retreat_pressure`, `retreat_proximity`, `retreat_outmatched`, `retreat_overheat`, `retreat_surprise`, `retreat_leader`, `retreat_casualty`, `retreat_rally`, `retreat_grenade` | [actor_behavior_search_and_retreat.cpp](../../src/actor_behavior_search_and_retreat.cpp) |
-| The group for retreat | `retreat_group` | `request_support` | [actor_behavior_retreat_group.cpp](../../src/actor_behavior_retreat_group.cpp) |
+| **Grenades**, crouching under fire, the way back into a fight | `retreat_wait`, `rally`, `joint_rally` | **`infantry_grenade`, `vehicle_grenade`**, `crouch_trigger`, `squad_area_trigger`, `rally_range`, `rally_attention` | [actor_behavior_rally.cpp](../../src/actor_behavior_rally.cpp) |
+| Something stuck to it | `flee_projectile` | | [actor_behavior_flee_projectile.cpp](../../src/actor_behavior_flee_projectile.cpp) |
+| Searching together | `joint_search` | | [actor_behavior_joint_search.cpp](../../src/actor_behavior_joint_search.cpp) |
+| **All reasons for a retreat** | | `retreat_shield`, `retreat_pressure`, `retreat_proximity`, `retreat_outmatched`, `retreat_overheat`, `retreat_surprise`, `retreat_leader`, `retreat_casualty`, `retreat_rally`, `retreat_grenade` | [actor_behavior_retreat_triggers.cpp](../../src/actor_behavior_retreat_triggers.cpp) |
+| The group for retreat | `retreat_group` | | [actor_behavior_retreat_group.cpp](../../src/actor_behavior_retreat_group.cpp) |
 | The retreat itself | `retreat` | | [actor_behavior_retreat.cpp](../../src/actor_behavior_retreat.cpp), [actor_behavior_retreat_start.cpp](../../src/actor_behavior_retreat_start.cpp), [actor_retreat_movement.cpp](../../src/actor_retreat_movement.cpp) |
 | **All reasons for cover**, the next place to search | `cover_group`, `search_area` | `cover_pressure`, `cover_proximity`, `cover_outmatched`, `cover_unreachable`, `cover_vehicle`, `cover_rear`, `cover_passenger`, `cover_melee` | [actor_behavior_cover_triggers.cpp](../../src/actor_behavior_cover_triggers.cpp) |
 | Being in cover, a better place for a vehicle | `take_cover`, `peek`, `vehicle_reposition` | | [actor_behavior_take_cover.cpp](../../src/actor_behavior_take_cover.cpp) |
 | Leaving cover together | `cover_regroup` | | [actor_behavior_cover_regroup.cpp](../../src/actor_behavior_cover_regroup.cpp) |
 | Withdrawing to a perch, covering a friend | `cover_wait`, `support_ally` | | [actor_behavior_cover_wait.cpp](../../src/actor_behavior_cover_wait.cpp) |
-| Keeping away from a danger | `avoid_threat`, `driver_evasion`, `rally` | `evade_trigger` | [actor_behavior_evasion.cpp](../../src/actor_behavior_evasion.cpp) |
+| Keeping away from a danger | `avoid_threat`, `driver_evasion` | `evade_trigger` | [actor_behavior_evasion.cpp](../../src/actor_behavior_evasion.cpp) |
 | Diving from a danger | | `dive_trigger` | [actor_behavior_dive_trigger.cpp](../../src/actor_behavior_dive_trigger.cpp) |
 | Reeling from a blast | `impulse_reaction` | | [actor_behavior_impulse_reaction.cpp](../../src/actor_behavior_impulse_reaction.cpp) |
 | After a fight, **a grenade at the last sighting** | `after_combat`, `after_combat_allies`, `ally_body`, `enemy_body`, `regroup` | `grenade_probe`, `inspect_trigger` | [actor_behavior_postcombat.cpp](../../src/actor_behavior_postcombat.cpp) |
-| Searching alone | `target_search`, `after_search` | | [actor_behavior_target_search.cpp](../../src/actor_behavior_target_search.cpp) |
+| Searching alone, asking for covering fire | `target_search`, `after_search` | `request_support` | [actor_behavior_target_search.cpp](../../src/actor_behavior_target_search.cpp) |
 | Going to the last known place, overlooking it | `track_target`, `inspect` | | [actor_behavior_track_target.cpp](../../src/actor_behavior_track_target.cpp), [actor_behavior_inspect.cpp](../../src/actor_behavior_inspect.cpp) |
 | Telling others, pausing with them | `share_sightings`, `group_pause` | | [actor_behavior_share_sightings.cpp](../../src/actor_behavior_share_sightings.cpp), [actor_behavior_group_pause.cpp](../../src/actor_behavior_group_pause.cpp) |
 | Firing at a hidden target, sneaking up on one | `suppressive_fire`, `stalk` | | [actor_behavior_suppressive_fire.cpp](../../src/actor_behavior_suppressive_fire.cpp), [actor_behavior_stalk.cpp](../../src/actor_behavior_stalk.cpp) |
-| Objects in the way | `shoot_obstacle`, `shoot_blocker`, `blocker_leap` | | [actor_behavior_shoot_object.cpp](../../src/actor_behavior_shoot_object.cpp), [actor_behavior_blocker_leap.cpp](../../src/actor_behavior_blocker_leap.cpp) |
+| Objects in the way | `shoot_obstacle`, `shoot_blocker`, `blocker_leap` | `smash_obstacle` | [actor_behavior_shoot_object.cpp](../../src/actor_behavior_shoot_object.cpp), [actor_behavior_smash_obstacle.cpp](../../src/actor_behavior_smash_obstacle.cpp), [actor_behavior_blocker_leap.cpp](../../src/actor_behavior_blocker_leap.cpp) |
 | An assault, a weapon on its stand | `group_assault`, `deploy_weapon` | | [actor_behavior_group_assault.cpp](../../src/actor_behavior_group_assault.cpp), [actor_behavior_deploy_weapon.cpp](../../src/actor_behavior_deploy_weapon.cpp) |
 | Taunting, **choosing a weapon** | `taunt` | `choose_weapon` | [actor_behavior_taunt.cpp](../../src/actor_behavior_taunt.cpp) |
 | Holding a post | `hold_position`, `standby` | `never_trigger` | [actor_behavior_hold_position.cpp](../../src/actor_behavior_hold_position.cpp) |

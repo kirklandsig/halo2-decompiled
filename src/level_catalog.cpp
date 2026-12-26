@@ -27,12 +27,14 @@ struct s_campaign_level_table
 	s_campaign_level_entry *levels;
 };
 
+/* The scenario path of each campaign level, found by campaign ID and map ID. */
 struct s_campaign_path_table
 {
 	long count;
 	s_campaign_path_entry *paths;
 };
 
+/* The same block with its second list, the multiplayer maps. */
 struct s_multiplayer_level_table
 {
 	s_campaign_level_table campaign;
@@ -43,7 +45,8 @@ CHECK_OFFSET(s_campaign_level_table, levels, 0xc);
 CHECK_OFFSET(s_multiplayer_level_table, count, 0x10);
 CHECK_OFFSET(s_multiplayer_level_table, levels, 0x14);
 
-// The searches fetch the table again for each entry to preserve the original loads.
+// Returns the table of campaign menu entries, or null if the globals tag has no level definitions.
+// The searches below fetch their table again for each entry to preserve the original loads.
 static s_campaign_level_table *level_get_campaign_level_table()
 {
 	s_tag_header_globals *globals = g_globals_tag;
@@ -55,6 +58,7 @@ static s_campaign_level_table *level_get_campaign_level_table()
 	return table;
 }
 
+// Returns the entry at index, or null if there is no table or it is empty. The index is not checked.
 static s_campaign_level_entry *level_get_campaign_level_entry(s_campaign_level_table *table, long index)
 {
 	s_campaign_level_entry *entry = 0;
@@ -63,6 +67,7 @@ static s_campaign_level_entry *level_get_campaign_level_entry(s_campaign_level_t
 	return entry;
 }
 
+// Returns the table of campaign scenario paths, or null if no scenario is loaded or the globals tag has none.
 static s_campaign_path_table *level_get_campaign_path_table()
 {
 	s_campaign_path_table *table = 0;
@@ -77,6 +82,7 @@ static s_campaign_path_table *level_get_campaign_path_table()
 	return table;
 }
 
+// Returns the entry at index, or null if there is no table or it is empty. The index is not checked.
 static s_campaign_path_entry *level_get_campaign_path_entry(s_campaign_path_table *table, long index)
 {
 	s_campaign_path_entry *entry = 0;
@@ -85,6 +91,7 @@ static s_campaign_path_entry *level_get_campaign_path_entry(s_campaign_path_tabl
 	return entry;
 }
 
+// Returns the table of multiplayer menu entries, or null if the globals tag has no level definitions.
 static s_multiplayer_level_table *level_get_multiplayer_level_table()
 {
 	s_tag_header_globals *globals = g_globals_tag;
@@ -96,6 +103,7 @@ static s_multiplayer_level_table *level_get_multiplayer_level_table()
 	return table;
 }
 
+// Returns the entry at index, or null if there is no table or it is empty. The index is not checked.
 static s_multiplayer_level_entry *level_get_multiplayer_level_entry(s_multiplayer_level_table *table, long index)
 {
 	s_multiplayer_level_entry *entry = 0;
@@ -104,6 +112,7 @@ static s_multiplayer_level_entry *level_get_multiplayer_level_entry(s_multiplaye
 	return entry;
 }
 
+// Marks both menu lists invalid without freeing their pools.
 // @retail 0x19c1d0
 void level_lists_invalidate()
 {
@@ -111,7 +120,8 @@ void level_lists_invalidate()
 	g_level_multiplayer_handles->valid = false;
 }
 
-// The menu looks up a level's localized names, descriptions and picture by map ID alone.
+// Returns the menu entry of a campaign level, or null. The map ID alone selects its localized names,
+// descriptions and picture.
 // @retail 0x19c1f0
 s_campaign_level_entry *level_find_campaign_definition(long map_id)
 {
@@ -133,7 +143,7 @@ s_campaign_level_entry *level_find_campaign_definition(long map_id)
 	return result;
 }
 
-// The lookup returns null unless both the campaign ID and map ID match the same entry.
+// Returns the entry with a level's scenario path, or null unless both the campaign ID and map ID match the same entry.
 // @retail 0x19c270
 s_campaign_path_entry *level_find_campaign_scenario(long campaign_id, long map_id)
 {
@@ -155,7 +165,8 @@ s_campaign_path_entry *level_find_campaign_scenario(long campaign_id, long map_i
 	return result;
 }
 
-// The first case-sensitive filename match wins. Only a backslash separates directories from the filename.
+// Returns the first entry whose scenario path ends in the same filename as name, or null. The comparison is
+// case-sensitive, and only a backslash separates directories from the filename.
 // @retail 0x19c320
 s_campaign_path_entry *level_find_campaign_by_filename(const char *name)
 {
@@ -180,7 +191,7 @@ s_campaign_path_entry *level_find_campaign_by_filename(const char *name)
 	return result;
 }
 
-// The next level has the smallest map ID above map_id in this campaign. NONE marks the end.
+// Returns the map ID of the next level, the smallest above map_id in this campaign. NONE marks the end.
 // @retail 0x19c440
 long level_next_campaign_map(long campaign_id, long map_id)
 {
@@ -202,7 +213,7 @@ long level_next_campaign_map(long campaign_id, long map_id)
 	return result;
 }
 
-// The last level has the highest map ID in the campaign. An empty campaign gives NONE.
+// Returns the map ID of the last level, the highest in the campaign. An empty campaign gives NONE.
 // @retail 0x19c4e0
 long level_last_campaign_map(long campaign_id)
 {
@@ -221,7 +232,7 @@ long level_last_campaign_map(long campaign_id)
 	return result;
 }
 
-// The first map has the lowest multiplayer map ID. Free slots are skipped and an empty list gives NONE.
+// Returns the lowest multiplayer map ID. Free slots are skipped and an empty list gives NONE.
 // @retail 0x19c580
 long level_first_multiplayer_map()
 {
@@ -241,7 +252,8 @@ long level_first_multiplayer_map()
 	return result;
 }
 
-// A map package can request the first free slot by passing NONE as the map ID.
+// Returns the menu entry of a multiplayer map, or null. A map package can request the first free slot
+// by passing NONE as the map ID.
 // @retail 0x19c5f0
 s_multiplayer_level_entry *level_find_multiplayer_map(long map_id)
 {
@@ -275,6 +287,7 @@ s_record_pool *level_get_campaign_list()
 	return result;
 }
 
+// Returns the multiplayer map list or null if the map lacks the menu definitions.
 // @retail 0x19c6a0
 s_record_pool *level_get_multiplayer_list()
 {
@@ -285,6 +298,7 @@ s_record_pool *level_get_multiplayer_list()
 	return result;
 }
 
+// Returns whether the first map ID is greater, which tells the sort that the two stand in the wrong order.
 // @retail 0x19c7c0
 bool __stdcall level_id_is_greater(long first_id, long second_id, const void *context)
 {
@@ -292,7 +306,7 @@ bool __stdcall level_id_is_greater(long first_id, long second_id, const void *co
 	return result;
 }
 
-// The binary search for downloaded maps needs a signed comparison of map IDs.
+// Compares two map IDs for the binary search among the downloaded maps. The sign of the result gives their order.
 // @retail 0x19c7d0
 long __stdcall level_compare_map_ids(long first_id, long second_id, const void *context)
 {
@@ -320,7 +334,7 @@ const char *level_get_scenario_path(long campaign_id, long map_id)
 	return path;
 }
 
-// The multiplayer menu sorts by the display order stored in each map definition.
+// Compares two multiplayer maps for qsort by the display order stored in each map definition.
 // @retail 0x19c9a0
 int __cdecl level_compare_multiplayer_order(const void *first_map_id, const void *second_map_id)
 {
@@ -334,6 +348,7 @@ int __cdecl level_compare_multiplayer_order(const void *first_map_id, const void
 typedef long (__stdcall *t_search_4byte_compare_function)(long, long, const void *);
 long binary_search_4byte(long key, const long *base, long count, t_search_4byte_compare_function compare, const long *context);
 
+// Returns the record in this slot of a menu list.
 static inline s_level_datum *level_datum_get(s_record_pool *list, long index)
 {
 	return (s_level_datum *)(list->data + index * sizeof(s_level_datum));
@@ -374,6 +389,7 @@ void level_build_campaign_list(s_record_pool *list, long campaign_id)
 	}
 }
 
+/* The IDs of the downloaded maps, sorted for the binary search. */
 struct s_downloaded_maps
 {
 	long count;
@@ -463,7 +479,7 @@ char *level_path_print(s_level_path *path, char const *format, ...)
 	return path->string;
 }
 
-/* This inline form of record_pool_activate matches the original's code. */
+/* Marks a list valid and empties it. This inline form of record_pool_activate matches the original's code. */
 static inline void data_make_valid_inlined(s_record_pool *list)
 {
 	list->valid = true;
@@ -473,8 +489,9 @@ static inline void data_make_valid_inlined(s_record_pool *list)
 bool content_find_first(s_content_item *item, void **find_handle);
 bool content_find_next(void *find_handle, s_content_item *item);
 
-// Loads patch.lvl from each content directory in the main menu. Every scenario clears the menu error flag first.
-// A failed patch sets the flag and the search continues with the next package.
+// Loads patch.lvl, the menu entries of a downloaded map package, from each content directory in the main menu.
+// Every scenario clears the menu error flag first. A failed patch sets the flag and the search continues with
+// the next package.
 // @retail 0x19c120
 void level_load_content_maps(void)
 {
@@ -499,7 +516,8 @@ void level_load_content_maps(void)
 	}
 }
 
-// Map packages take effect before the lists for the campaign and multiplayer are built.
+// Builds the campaign and multiplayer lists of the menus. Map packages take effect first, so that the lists
+// include their maps.
 // @retail 0x19c190
 void level_lists_rebuild(void)
 {

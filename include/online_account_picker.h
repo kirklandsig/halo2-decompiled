@@ -7,7 +7,8 @@
 class c_ui_screen;
 struct s_screen_parameters;
 
-/* Creates the gamertag select screen for the given controllers and puts it into its window. */
+/* Creates the gamertag select screen for the given controllers, queues it in its window and returns it.
+   If no window fits the parameters, the screen is freed at once and the returned address is no longer valid. */
 c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters);
 
 #endif

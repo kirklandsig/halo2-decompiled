@@ -1,9 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Object placement and animation determine where an object and its nodes are in the world.
-   Cluster records let the game find nearby objects. This file also sets initial placement values,
-   updates velocities and configures the two scripted lights. Start at object_nodes_build_from_pose, at the end. */
+   Cluster records let the game find nearby objects. This file also sets initial placement values
+   and updates velocities. Start at object_nodes_build_from_pose, at the end. */
 
-#include "angles.h"
 #include "object_kinds.h"
 #include "model_tag.h"
 #include "render_model_tag.h"
@@ -916,46 +915,6 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 	return result;
 }
 
-PRIVATE __forceinline void vector3f_negate(vector3f const *vector, vector3f *result)
-{
-	result->i = 0.0f - vector->i;
-	result->j = 0.0f - vector->j;
-	result->k = 0.0f - vector->k;
-}
-
-// Sets the second light of the scripted lighting. The angles are in degrees and point to the light, so the reverse of the
-// direction they give is stored.
-// @retail 0xbc070
-void __stdcall scripted_lighting_set_secondary_light(real pitch, real yaw, real red, real green, real blue)
-{
-	s_lighting_record *lighting = SCRIPTED_LIGHTING_GET();
-	real vertical = pitch * k_radians_per_degree;
-	real horizontal = yaw * k_radians_per_degree;
-	lighting->secondary_direction.i = (real)(cos(horizontal) * cos(vertical));
-	lighting->secondary_direction.j = (real)(sin(horizontal) * cos(vertical));
-	lighting->secondary_direction.k = (real)sin(vertical);
-	vector3f_negate(&lighting->secondary_direction, &lighting->secondary_direction);
-	real_point3d_set((point3f *)&lighting->secondary_color, red, green, blue);
-}
-
-// Sets the first light of the scripted lighting in the same way. Shadows fall in its direction.
-// @retail 0xbbfc0
-void __stdcall scripted_lighting_set_primary_light(real pitch, real yaw, real red, real green, real blue)
-{
-	s_lighting_record *lighting = SCRIPTED_LIGHTING_GET();
-	real vertical = pitch * k_radians_per_degree;
-	real horizontal = yaw * k_radians_per_degree;
-	lighting->primary_direction.i = (real)(cos(horizontal) * cos(vertical));
-	lighting->primary_direction.j = (real)(sin(horizontal) * cos(vertical));
-	lighting->primary_direction.k = (real)sin(vertical);
-	vector3f_negate(&lighting->primary_direction, &lighting->primary_direction);
-	real_point3d_set((point3f *)&lighting->primary_color, red, green, blue);
-	lighting->shadow_direction = lighting->primary_direction;
-	lighting->direction_length = 0.8f;
-	lighting->shadow_intensity = 0.8f;
-	lighting->unknown50 = NONE;
-}
-
 #include "quaternion_and_segment_math.h"
 
 // The pose builder sets bit 0 before sampling, even if no sample mask is needed.
@@ -978,8 +937,7 @@ struct s_pose_bit_vector_view
 };
 #undef s_pose_bit_vector_view
 
-struct s_index_triple;
-bool animation_state_has_animation(s_index_triple const *triple);
+bool animation_state_has_animation(s_animation_state const *state);
 
 void object_dispatch_adjust_root_matrix(long object_index, long matrices);
 
@@ -1068,7 +1026,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 					object_sample_animation_pose(object_index, (s_render_model_default_nodes *)render_model, state,
 						(long)sample_mask, node_count, (byte *)orientations);
 					dword_flag_set(&object->object_flags, _object_has_deferred_nodes_bit, sample_mask != 0);
-					if (state->graph_tag_index != NONE && animation_state_has_animation((s_index_triple const *)state))
+					if (state->graph_tag_index != NONE && animation_state_has_animation(state))
 						root_absolute = (bool)((state->channels[_animation_channel_base].animation_channel_get_clip()->
 							internal_flags >> 1) & 1);
 				}

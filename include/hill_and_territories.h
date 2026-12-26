@@ -8,11 +8,13 @@
 
 enum
 {
+	k_hill_minimum_markers = 4,
 	k_hill_maximum_markers = 16,
 	k_hill_maximum_segments = 8,
 	k_hill_color_count = 4
 };
 
+#define k_hill_first_marker_type 11
 #define k_hill_polygon_vertex_count 32
 
 /* Pairs of scenario markers define a closed spline. The enclosing circle and height range
@@ -63,9 +65,10 @@ bool __fastcall hill_has_player_in_bounds(long player_index, s_hill_polygon *pol
 void __fastcall hill_queue_ring(s_hill_polygon *hill);
 
 /* During a round, score at whole seconds on each player's or team's timer. Uncontested scoring
-   pauses team timers while the hill is empty or contested. A team awards all occupants or just the
-   longest stay, with the higher player slot winning ties. Only the last player awarded a point
-   on each team has their time in the hill reset to one tick. */
+   pauses team timers while the hill is empty or contested. A team awards all its occupants
+   or just the one with the highest current hill timer. The higher player slot wins a tie.
+   Only the last player selected for a point on each team restarts their timer at one tick,
+   even if they stay in the hill. */
 void __fastcall hill_update_scores();
 
 #endif

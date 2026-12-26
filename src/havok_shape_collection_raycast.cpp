@@ -5,7 +5,10 @@
 #include "havok_timer_marks.h"
 #include "havok_shape_collection.h"
 
-// The cast continues after a hit. The key identifies the last child whose cast reports a hit.
+// Returns true if the ray hits any child that the filter accepts.
+// The cast continues after a hit, and every child gets the same hit record. Most shapes report a hit only up to the
+// fraction already in it. A single sphere or capsule ignores that fraction and overwrites a closer hit.
+// The key identifies the last child whose cast reports a hit.
 // @retail 0x2fbb70
 c_havok_ray_test_result c_havok_shape_collection::havok_collection_cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 {

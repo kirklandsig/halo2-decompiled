@@ -151,6 +151,8 @@ void new_hud_draw_bitmap_widget(long local_player_index, s_hud_player_status con
 			/* The shader gets both the current level of each layer and the level held after a loss. */
 			case _hud_color_shield_layers:
 			{
+				// The local player's entry in s_new_hud_globals::users. The byte calculation stands to match the
+				// original's code.
 				byte const *shield_data = (byte const *)g_new_hud_state + local_player_index * sizeof(s_new_hud_user);
 				s_new_hud_user const *shield_state = (s_new_hud_user const *)shield_data;
 				drawn = true;

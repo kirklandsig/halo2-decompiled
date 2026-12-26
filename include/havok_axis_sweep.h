@@ -1,5 +1,7 @@
 /* The broad phase sorts box endpoints on three axes to find overlapping bodies. A grid along x
-   records which boxes span each boundary so searches can start near the query. */
+   records which boxes span each boundary so searches can start near the query.
+   The class c_havok_axis_sweep has the operations on boxes and the queries, and havok_axis_sweep_create at
+   the end of this file makes one. The records before the class are what it stores and what its queries take. */
 
 #ifndef HAVOK_AXIS_SWEEP_H
 #define HAVOK_AXIS_SWEEP_H
@@ -168,14 +170,16 @@ struct s_havok_sweep_grid_indices
 inline s_havok_sweep_grid_indices::s_havok_sweep_grid_indices() : data(0), size(0),
 	capacity(k_havok_array_unowned_flag) {}
 
-/* Construction packs the box index and coordinate of s_havok_sweep_grid_cell into one long.
-   This view owns the list and releases it through the signed index array. */
+/* The constructor and destructor of the sweep see s_havok_sweep_grid_cell through this view. It owns the
+   list and releases it through the signed index array. */
 struct s_havok_sweep_grid_entry
 {
-	long boundary_endpoint;
+	unsigned short box;
+	unsigned short coordinate;
 	s_havok_sweep_grid_indices boxes;
 };
 CHECK_SIZE(s_havok_sweep_grid_entry, sizeof(s_havok_sweep_grid_cell));
+CHECK_OFFSET(s_havok_sweep_grid_entry, coordinate, offsetof(s_havok_sweep_grid_cell, coordinate));
 CHECK_OFFSET(s_havok_sweep_grid_entry, boxes, offsetof(s_havok_sweep_grid_cell, boxes));
 
 struct s_havok_sweep_owner_array;

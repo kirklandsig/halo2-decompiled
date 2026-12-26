@@ -79,17 +79,19 @@ bool file_ref_exists(s_file_location *file);
    Append seeks to the end once. A failed seek closes the handle and returns false. */
 bool file_ref_open(s_file_location *file, dword flags, dword *error);
 
-/* Clears the handle and position only on success. */
+/* Closes an open file. Clears the handle and position only on success. */
 bool file_ref_close(s_file_location *file);
 
-/* Seeks from the start in bytes, skipping the system call at the cached position.
-   For seeks and reads, silent skips clearing the error on failure. A short read sets ERROR_HANDLE_EOF. */
+/* Seeks from the start in bytes, skipping the system call at the cached position. A failed seek clears the
+   system error unless silent is set. */
 bool file_ref_seek(s_file_location *file, dword position, bool silent);
 
 /* Sets the end of the file at the given byte offset after seeking there. */
 bool file_ref_truncate(s_file_location *file, dword position);
 
-/* Reads and writes return true only for a full transfer. Both advance by the actual byte count. */
+/* Reads and writes return true only for a full transfer. Both advance by the actual byte count. A failed
+   transfer clears the system error, so only a silent read lets the caller see the ERROR_HANDLE_EOF of a
+   short read. */
 bool file_ref_read(s_file_location *file, dword size, void *buffer, bool silent);
 bool file_ref_write(s_file_location *file, dword size, const void *buffer);
 

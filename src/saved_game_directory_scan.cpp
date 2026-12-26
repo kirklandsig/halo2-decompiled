@@ -6,7 +6,7 @@
 #include <string.h>
 #include "saved_game_directory_scan.h"
 #include "input_gamepads.h"
-#include "string_format_and_virtual_memory.h"
+#include "string_format.h"
 #include "string_append.h"
 #include "saved_game_storage.h"
 #include "saved_game_file_names.h"

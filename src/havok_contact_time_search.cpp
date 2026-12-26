@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
-// The island's narrow phase searches for a time when two bodies have contacts that
-// meet the separation tolerance. It samples the pair at each trial time.
+// The island's narrow phase searches for a time when two bodies have contacts that meet the separation
+// tolerance. havok_narrow_phase_search_pairs, at the end, goes through the island's pairs and adjusts the
+// tolerance of each. For a pair with a contact below its tolerance, havok_pair_search_contact_time moves
+// the bodies and samples their contacts at each trial time.
 #include <math.h>
 #include "havok_contact_stack_storage.h"
 #include "contact_threshold_listener.h"
@@ -172,6 +174,7 @@ public:
 	s_havok_contact_search_world *world;
 };
 
+// Returns the smallest signed separation among the contacts.
 // An empty list returns the largest finite float, so it clears the previous step's tolerance.
 // @retail 0x3163c0
 static float __cdecl havok_contacts_minimum_distance(s_havok_contact_search_output const *output)
@@ -188,6 +191,10 @@ static float __cdecl havok_contacts_minimum_distance(s_havok_contact_search_outp
 }
 
 // Searches for a time when the pair has contacts within the separation tolerance.
+// If one body is ahead of the other, the first trial has both at the earlier time. Without contacts there, the
+// search moves only the later body through the interval between the two times. If a contact is already below
+// tolerance at the earlier time, or the interval ends without contacts, the search moves both bodies together
+// between the start of the step and the earlier time.
 // Excessive penetration on the last trial makes the pair bypass later searches and use the fallback tolerance.
 // A final miss leaves the bodies at their last trial poses.
 // @retail 0x316460
@@ -315,8 +322,10 @@ CHECK_OFFSET(c_havok_island_contact_search_view, pairs, 0x68);
 #undef c_havok_island_contact_search_view
 
 // Collects contacts for each active pair in the island and searches for a contact time if separation falls
-// below tolerance. Each pair's search_step adjusts its tolerance, and negative values bypass the time search.
-// The handler receives the last sample, even when it is empty.
+// below tolerance. A pair's tolerance is the world's base tolerance plus search_step increments.
+// A rejected contact or a separation below tolerance raises the step by one before the search. Otherwise a positive
+// step drops by one if the smallest separation exceeds the tolerance of the step below. Negative steps bypass
+// the time search. The handler receives the last sample, even when it is empty.
 // @retail 0x317950
 void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void const *input)
 {

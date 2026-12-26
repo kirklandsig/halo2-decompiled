@@ -5,11 +5,10 @@
 #include "havok_shape_type_names.h"
 #include "havok_tag_shape_queries.h"
 #include "havok_dot_products.h"
+#include "havok_segment_closest_points.h"
 #include <math.h>
 #include <xmmintrin.h>
 
-// Relative determinant cutoff (2^-20) at or below which two lines are treated as parallel.
-#define k_parallel_determinant_ratio 9.5367431640625e-7f
 // Largest finite float, used to initialize the line-pair squared distance before the query writes it.
 #define k_maximum_float 3.40282347e+38f
 // An axis with squared length at or below 2^-23 gets zero length and direction.
@@ -100,7 +99,7 @@ void c_havok_segment_point_query::havok_segment_closest_point(__m128 const &poin
 static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 // The ray meets each end cap as a sphere. This view of c_havok_sphere_shape in havok_sphere_shape.cpp has only the
-// radius and the constructor to match the original's code.
+// user value, the radius after it and the constructor to match the original's code.
 #define c_havok_end_cap_sphere_view c_havok_sphere_shape
 class c_havok_end_cap_sphere_view : public c_reference_object
 {
@@ -119,7 +118,7 @@ struct s_havok_capsule_cap_ray
 {
 	__m128 start;
 	__m128 end;
-	long unknown20;
+	long collision_filter; // Not set for an end cap.
 	long filter;
 };
 
@@ -139,7 +138,8 @@ __forceinline __m128 havok_capsule_normal_inverse_sqrt(__m128 const &value)
 	return _mm_mul_ss(_mm_mul_ss(half, estimate), _mm_sub_ss(three, _mm_mul_ss(_mm_mul_ss(value, estimate), estimate)));
 }
 
-// The same with the constants loaded first. Written this way to match the original's code.
+// One over the square root of the first term, as havok_capsule_normal_inverse_sqrt gives it. The constants are
+// loaded before the estimate to match the original's code.
 __forceinline __m128 havok_capsule_direction_inverse_sqrt(__m128 const &value)
 {
 	__m128 const half = _mm_set_ss(0.5f);

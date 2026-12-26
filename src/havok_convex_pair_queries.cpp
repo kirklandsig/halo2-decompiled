@@ -11,11 +11,7 @@
 
 #define k_contact_depth_margin 0.001f
 
-enum
-{
-	_convex_search_result_ok = 0
-};
-
+// Creates the agent that keeps the pair's search state. The collision input is unused.
 // @retail 0x2ee390
 void *__cdecl havok_convex_agent_create(long first_side, long second_side, long collision_input, long contact_owner)
 {
@@ -154,9 +150,8 @@ void __cdecl havok_convex_query_closest_points(void const *first_side, void cons
 struct s_havok_manifold_body;
 struct s_havok_manifold_refresh_input;
 struct s_havok_world_contact_list;
-class c_havok_contact_id_owner;
 
-// Updates the convex pair's contact manifold and reports the surviving contacts.
+// Updates the convex pair's contact manifold, the set of up to four saved contacts, and reports survivors.
 // After offering the candidate to the manifold, it discards contacts deeper than the candidate by the depth
 // margin or more. A miss clears all stored contacts.
 // @retail 0x2eeb40
@@ -167,15 +162,15 @@ void c_havok_convex_pair_agent::process_contacts(s_havok_convex_query_body const
 	if (havok_convex_query_cached_contact(this, first_body, second_body, input, &candidate).value)
 	{
 		havok_contact_manifold_insert(first_body, second_body, input, &candidate,
-			(c_havok_manifold_contact_owner *)contact_manager, points, (int *)&contact_count);
+			(c_havok_manifold_contact_owner *)contact_manager, points, &contact_count_int);
 		havok_contact_manifold_refresh((s_havok_manifold_body const *)first_body,
 			(s_havok_manifold_body const *)second_body, (s_havok_manifold_refresh_input const *)input,
 			candidate.found.distance - k_contact_depth_margin, points,
-			(int *)&contact_count, (s_havok_world_contact_list **)out, (c_havok_contact_id_owner *)contact_manager);
+			&contact_count_int, (s_havok_world_contact_list **)out, (c_havok_manifold_contact_owner *)contact_manager);
 	}
 	else
 	{
-		havok_contact_manifold_clear((s_havok_contact_manifold_point *)points, (int *)&contact_count,
+		havok_contact_manifold_clear(points, &contact_count_int,
 			(c_havok_single_contact_owner *)contact_manager);
 	}
 	havok_timer_try_append("lt");

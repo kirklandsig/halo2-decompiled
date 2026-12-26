@@ -356,14 +356,14 @@ struct s_window_manager_music
 		sound_index = NONE;
 		applied_request = 0;
 		wanted = 0;
-		time = 0;
+		last_change_time_ms = 0;
 		enabled = 0;
 	}
 
 	long applied_request; /* Last request applied, even if starting the loop failed. */
 	long wanted; /* The attract timer can override the screen preference. */
 	long enabled; /* Whether the focused screen requests music. */
-	long time; /* UI milliseconds when the last request was applied. Zero allows an immediate change. */
+	long last_change_time_ms; /* UI time when the last request was applied. Zero allows an immediate change. */
 	long sound_index; /* Loop index, cleared to NONE as soon as a stop is requested. */
 };
 

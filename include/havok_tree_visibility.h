@@ -25,9 +25,10 @@ struct s_visibility_plane_query
 void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_query const *query,
 	s_visibility_query_list *leaf_indices, s_visibility_query_list *enclosed_ranges);
 
-/* Pass the centre in the geometry's coordinates and the original radius in the fourth component.
-   The walk appends individual leaf indices to leaf_indices. For each fully enclosed branch it appends
-   the first and last leaf indices, both inclusive, to enclosed_ranges. */
+/* Collects the leaves that the sphere may touch. The walk appends individual leaf indices to leaf_indices.
+   For each fully enclosed branch it appends the first and last leaf indices, both inclusive, to
+   enclosed_ranges. Pass the center in the geometry's coordinates and the original radius in the fourth
+   component. */
 void __cdecl havok_tree_collect_in_sphere(
 	void *visibility_tree, s_visibility_sphere_query const *query, s_visibility_query_list *leaf_indices,
 	s_visibility_query_list *enclosed_ranges);

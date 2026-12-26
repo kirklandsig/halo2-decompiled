@@ -10,13 +10,13 @@
 #include "game_state_memory.h"
 #include <string.h>
 #include "game_allegiances.h"
-#include "biped_airborne.h"
 #include "actor_threat_assessment.h"
 
 #include "data_array.h"
 #include "ai_dialogue_requests.h"
 #include "ai_clumps.h"
 #include "props.h"
+#include "game_engine_interface.h"
 
 #define k_incident_interval_seconds 0.2f
 
@@ -293,8 +293,8 @@ done:
 	return threshold_reached;
 }
 
-// Starts the time until the next incident expires again, because a unit of team_a hurt one of its ally
-// team_b.
+// Restarts the decay timer when a unit on team_a hurts an allied actor on team_b.
+// This can postpone the next decrease even if the hit adds no incident.
 // @retail 0x1df950
 void game_allegiance_restart_decay(short team_a, short team_b)
 {
@@ -396,9 +396,10 @@ PRIVATE __forceinline s_prop_datum *clump_next_node(s_iterator *iterator)
 	return node;
 }
 
-// Updates each clump's records of the other team's members (its props). Making or restoring an alliance
-// requests a voice line for each matching prop. Breaking or removing it makes those props hostile and
-// updates their target scores for actors tracking them.
+// Updates what each team knows about members of the other team when an alliance changes.
+// Nearby actors on one team form a clump and share records of known objects called props.
+// Making or restoring an alliance requests a voice line for each matching prop. Breaking or
+// removing it makes those props hostile and updates their target scores for actors tracking them.
 // @retail 0x1c9830
 void __stdcall ai_on_allegiance_changed(short team_a, short team_b, bool broken, bool removed)
 {
@@ -450,4 +451,16 @@ void __stdcall ai_on_allegiance_changed(short team_a, short team_b, bool broken,
 			}
 		}
 	}
+}
+
+// Asks the active game engine whether two teams are enemies. False if no engine is active.
+// @retail 0x15e020
+bool game_engine_is_opposing_team(short team, short other_team)
+{
+	bool result = false;
+	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
+
+	if (engine)
+		result = engine->teams_are_hostile(team, other_team);
+	return result;
 }

@@ -20,8 +20,9 @@ struct s_hs_object_deletion_iterator
 	s_object_table_cursor iterator;
 };
 
+// Starts a walk over the selected object types, or all types for a zero mask.
+// This is the same walk as object_iterator_new with no required header flags.
 // The iterator setup is inlined to match the original's code.
-// It starts the same walk as object_iterator_new with no required header flags.
 PRIVATE __forceinline void object_iterator_start_by_type(s_object_table_cursor *cursor, dword mask)
 {
 	cursor->signature = k_object_iterator_signature;

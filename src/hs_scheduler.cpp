@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /Gr
-/* The scheduler attaches the script runtime to the current map and runs threads as they
-   wake each game tick. AI command scripts resume their own threads separately. */
+/* The scheduler attaches the script runtime to the current map and runs threads as they wake.
+   hs_init creates the pools and calls hs_map_begin. Each tick, hs_scheduler_update runs the
+   threads that are due. The AI resumes command scripts separately. At map end, hs_map_end
+   detaches the scenario's records and stops the scheduler. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -60,7 +62,9 @@ short hs_thread_run_if_due(long thread_index)
 	return result;
 }
 
-/* Passing NONE starts the search at the first slot. Otherwise the search skips the given slot. */
+/* Returns the next occupied record's index or NONE at the end of the pool. The index includes
+   the slot's salt, an identifier that changes when the slot is reused.
+   Passing NONE starts the search at the first slot. Otherwise the search skips the given slot. */
 PRIVATE inline long hs_data_iterate_next(s_record_pool *pool, long index)
 {
 	long next = index == NONE ? 0 : (index & k_record_pool_index_mask) + 1;
@@ -95,7 +99,8 @@ void hs_scheduler_update(void)
 	}
 }
 
-/* Sleeping threads qualify. The search returns the first match or NONE. */
+/* Returns the first thread index for script_index, or NONE if no thread matches.
+   Sleeping and finished threads both qualify. */
 // @retail 0x209e70
 long hs_thread_for_script(short script_index)
 {
@@ -110,7 +115,8 @@ long hs_thread_for_script(short script_index)
 	return NONE;
 }
 
-/* The search ignores case and skips threads without a script. It returns NONE if no name matches. */
+/* Returns the first thread index for the named script, or NONE if no name matches.
+   The search ignores case and skips threads without a script. */
 // @retail 0x209f00
 long __stdcall hs_thread_for_script_name(char const *name)
 {
@@ -209,7 +215,8 @@ void hs_map_begin(void)
 	hs_scheduler_map_begin();
 }
 
-/* The first global slots have fixed indices so every map can use the same engine globals. */
+/* Allocates the thread and global value pools and initializes the script type conversion table.
+   The first global slots have fixed indices so every map can use the same engine globals. */
 // @retail 0x208ff0
 void hs_scheduler_init(void)
 {
@@ -226,11 +233,12 @@ void hs_scheduler_init(void)
 	hs_cast_table_initialize();
 }
 
-/* The header and occupancy bitmap share one allocation. The map supplies the records later. */
+/* Creates a pool without records. The map supplies them later.
+   The header shares an allocation with the bitmap, rounded up to whole 32-bit words. */
 PRIVATE inline s_record_pool *hs_data_new_unattached(char const *name, long count, long record_size,
 	c_data_allocator *allocator)
 {
-	long bitmap_size = ((count + 31) >> k_record_pool_word_shift) * sizeof(dword);
+	long bitmap_size = ((count + k_record_pool_bit_mask) >> k_record_pool_word_shift) * sizeof(dword);
 	s_record_pool *pool = (s_record_pool *)allocator->allocate(sizeof(s_record_pool) + bitmap_size);
 	if (pool)
 		data_array_construct(pool, name, count, record_size, 0, allocator, (dword *)(pool + 1));

@@ -10,8 +10,10 @@ struct s_particle_system_datum;
 struct s_particle_location_datum;
 struct s_particle_datum;
 
-/* The inputs (e_particle_input) for one system, location and particle. Each set bit marks a current value.
-   Changing the location also invalidates both view projections of the particle's rotation. */
+/* Caches the inputs (e_particle_input) for one system, location and particle. Bit n of mask marks values[n] as
+   current. particle_inputs_ensure checks only the mask, so whoever changes one of the pointers clears the bits of that
+   source: k_particle_inputs_of_system, k_particle_inputs_of_location or k_particle_inputs_of_particle. The bits of the
+   location include both view projections of the particle's rotation. */
 struct s_particle_input_cache
 {
 	real values[k_particle_input_count];

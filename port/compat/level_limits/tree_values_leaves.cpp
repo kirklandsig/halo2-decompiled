@@ -2,7 +2,7 @@
 // values, and a walk down the tree has to have room for all. These walks look for the first and the last leaf below
 // a place.
 
-#include "../../../src/havok_convex_search_initialization.cpp"
+#include "../../../src/havok_tree_leaf_walks.cpp"
 #include "tree_values.h"
 
 static void walk_to_ends(void)

@@ -1,5 +1,7 @@
 /* The physics solver takes the bodies of one island, the rows that describe their joints and contacts, and a stream of
-   operations that tell how to use the rows. It changes the velocities of the bodies until they agree with the rows. */
+   operations that tell how to use the rows. It changes the velocities of the bodies so that they fit the rows.
+   havok_solver_execute_constraints is the solver itself, in havok_iterative_constraint_solver.cpp. The island's step,
+   havok_island_solve_constraints in havok_island_constraint_solver.cpp, gathers all that it needs. */
 
 #ifndef HAVOK_SOLVER_DISPATCH_H
 #define HAVOK_SOLVER_DISPATCH_H
@@ -12,7 +14,7 @@
    times before each step. */
 struct s_havok_solver_step
 {
-	float unknown00;
+	float unused_solver_value; /* The world sets it to 1.0 and the solver never reads it. */
 	float error_scale; /* The share of an error that one iteration makes up for. */
 	float velocity_scale; /* The share of the bodies' velocity along a row that one iteration takes away. */
 	float friction_scale; /* Stands in for error_scale in the rows of friction. The world sets half of error_scale. */
@@ -56,28 +58,21 @@ struct s_havok_constraint_operation_header
 	long result_stride;
 };
 
-/* A result is two floats: the row's impulse and the distance or angle that is left. */
+/* The result of a row is an s_havok_friction_axis_result: the row's impulse, then the distance or the angle that is
+   left. */
 #define k_havok_result_error_offset 4
+CHECK_OFFSET(s_havok_friction_axis_result, error, k_havok_result_error_offset);
 
-/* A linear row again, for the pass that writes the results. offset is a call there, to match the original's code. */
-struct s_havok_solver_linear_term
+/* Rows as the solver walks over them. offset gives the row that lies index rows further on. It is a call and no sum in
+   some places, to match the original's code. */
+struct s_havok_linear_row_cursor : s_havok_linear_jacobian_row
 {
-	__m128 linear;
-	__m128 angular_a;
-	__m128 angular_b;
-	s_havok_solver_linear_term *offset(long index);
+	s_havok_linear_row_cursor *offset(long index);
 };
 
-/* The same for an angular row. */
-struct s_havok_solver_angular_term
+struct s_havok_angular_row_cursor : s_havok_angular_jacobian_row
 {
-	__m128 a;
-	__m128 b;
-};
-
-struct s_havok_angular_term_cursor : s_havok_solver_angular_term
-{
-	s_havok_angular_term_cursor *offset(long index);
+	s_havok_angular_row_cursor *offset(long index);
 };
 
 /* Changes the velocities of the bodies and writes the result of each row. A record of a kind of its own ends the list
@@ -90,7 +85,7 @@ CHECK_SIZE(s_havok_solver_velocity_accumulator, k_havok_solver_body_size);
 CHECK_OFFSET(s_havok_solver_step, substep_time, 0x10);
 CHECK_SIZE(s_havok_solver_step, 0x24);
 CHECK_SIZE(s_havok_constraint_operation_header, k_havok_operation_header_size);
-CHECK_SIZE(s_havok_solver_angular_term, 32);
-CHECK_SIZE(s_havok_solver_linear_term, 48);
+CHECK_SIZE(s_havok_linear_row_cursor, sizeof(s_havok_linear_jacobian_row));
+CHECK_SIZE(s_havok_angular_row_cursor, sizeof(s_havok_angular_jacobian_row));
 
 #endif

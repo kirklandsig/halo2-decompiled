@@ -1,7 +1,9 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): collision queries between a shape collection and another shape. The
-// pair's agent delegates to stored child agents. Queries without an agent filter children by key and
-// dispatch by the two shape types. Each query records start and end marks when the timing buffer has room.
+// Havok, the physics library, tests a shape collection against another shape.
+// havok_collection_agent_closest_points calls the agents stored for this pair.
+// havok_collection_query_closest_points filters children by key and selects a test by the
+// two shape types on each call. The collectors at the end restore the caller's order when
+// the collection comes second. Each query records start and end marks when the timing buffer has room.
 
 #include "havok_timer_marks.h"
 #include "havok_collection_agent.h"
@@ -13,11 +15,9 @@
 
 enum
 {
-	k_havok_shape_type_count = 32,
+	k_havok_shape_type_count = s_havok_collision_dispatcher::k_havok_shape_type_count,
 	k_deleting_destructor_free_flag = 1
 };
-
-#define k_havok_maximum_hit_distance 3.40282347e+38f
 
 class c_havok_collection_shape_view;
 
@@ -31,22 +31,23 @@ struct s_havok_collection_query_side
 	s_havok_collection_query_side const *parent;
 };
 
-// a shape as the queries use it; those from first_key on are for shape collections only
+// The first ten slots follow c_shape_query_base in shape_query_base.h. The dispatcher uses
+// kind to select a test. Only collections supply child_count and the key and child lookups.
 class c_havok_collection_shape_view
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void unused_destructor_slot() {}
+	virtual void unused_copy_name_slot() {}
+	virtual void unused_set_name_slot() {}
+	virtual void unused_get_type_descriptor_slot() {}
+	virtual void unused_add_referenced_object_slot() {}
 	// the shape type, including types that havok_shape_type_get_name leaves unnamed
 	virtual long kind() const { return 0; }
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
-	virtual void slot_10() {}
+	virtual void unused_get_bounds_slot() {}
+	virtual void unused_reach_slot() {}
+	virtual void unused_cast_ray_slot() {}
+	virtual void unused_collect_hit_slot() {}
+	virtual void unused_child_count_slot() {}
 	// the keys of the children, ending with NONE
 	virtual long first_key() const { return NONE; }
 	virtual long next_key(long key) const { return NONE; }
@@ -64,26 +65,30 @@ public:
 	char value;
 };
 
-struct s_havok_collection_query_input;
-
 // the filter of a query, which says whether one child of a collection may meet the other side
 class c_havok_collection_part_filter
 {
 public:
-	virtual c_havok_collection_filter_answer accepts(s_havok_collection_query_input const *input, s_havok_collection_query_side const *other, s_havok_collection_query_side const *container_body, c_havok_collection_shape_view const *container, long key) const = 0;
+	virtual c_havok_collection_filter_answer accepts(s_havok_collection_query_input const *input,
+		s_havok_collection_query_side const *other, s_havok_collection_query_side const *container_body,
+		c_havok_collection_shape_view const *container, long key) const = 0;
 };
 
-struct s_havok_early_out_collector;
-
-typedef void (__cdecl *t_havok_collection_penetration_query)(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector);
-typedef void (__cdecl *t_havok_collection_closest_query)(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector);
-typedef void (__cdecl *t_havok_collection_cast_query)(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector, void *start_collector);
+typedef void (__cdecl *t_havok_collection_penetration_query)(
+	s_havok_collection_query_side const *child_body, s_havok_collection_query_side const *other_body,
+	s_havok_collection_query_input const *input, s_havok_early_out_collector *collector);
+typedef void (__cdecl *t_havok_collection_closest_query)(
+	s_havok_collection_query_side const *child_body, s_havok_collection_query_side const *other_body,
+	s_havok_collection_query_input const *input, void *collector);
+typedef void (__cdecl *t_havok_collection_cast_query)(
+	s_havok_collection_query_side const *child_body, s_havok_collection_query_side const *other_body,
+	s_havok_collection_query_input const *input, void *collector, void *start_collector);
 
 // The collision dispatcher (s_havok_collision_dispatcher) as the queries use it: a function for each kind of
 // query and each pair of shape types.
 struct s_havok_collection_query_tables
 {
-	char unknown0[0x118c];
+	char header_and_factories[sizeof(s_havok_list_agent_dispatcher)];
 	t_havok_collection_penetration_query penetration_queries[k_havok_shape_type_count][k_havok_shape_type_count];
 	t_havok_collection_closest_query closest_point_queries[k_havok_shape_type_count][k_havok_shape_type_count];
 	t_havok_collection_cast_query linear_cast_queries[k_havok_shape_type_count][k_havok_shape_type_count];
@@ -96,10 +101,11 @@ struct s_havok_collection_query_input
 	c_havok_collection_part_filter *filter;
 };
 
-// the start of a collector of penetrations; the query stops once early_out is set
+// A penetration query stops once the collector sets early_out. This prefix also fits
+// c_havok_stoppable_collector below.
 struct s_havok_early_out_collector
 {
-	long field_0;
+	long virtual_table;
 	bool early_out;
 };
 
@@ -109,7 +115,7 @@ struct s_havok_early_out_collector
 class c_havok_collection_child_agent_view
 {
 public:
-	virtual void slot0() = 0;
+	virtual void unused_destructor_slot() = 0;
 	virtual void get_penetrations(s_havok_collection_query_side const *body, void const *other,
 		void const *input, s_havok_early_out_collector *collector) = 0;
 	virtual void get_closest_points(s_havok_collection_query_side const *body, void const *other,
@@ -122,7 +128,7 @@ public:
 };
 #undef c_havok_collection_child_agent_view
 
-// Releases every child agent and then destroys the agent itself through slot0, its deleting destructor.
+// Releases every child agent and then destroys the agent itself through destroy, its deleting destructor.
 // @retail 0x2ebc50
 void c_havok_keyed_agent_owner::havok_collection_agent_cleanup()
 {
@@ -130,7 +136,7 @@ void c_havok_keyed_agent_owner::havok_collection_agent_cleanup()
 	{
 		entries[i].child->release();
 	}
-	slot0(k_deleting_destructor_free_flag);
+	destroy(k_deleting_destructor_free_flag);
 }
 
 // Collects the contacts of a shape collection through its child agents.
@@ -299,6 +305,7 @@ void __cdecl havok_collection_query_penetrations(s_havok_collection_query_side c
 	havok_timer_try_append("Et");
 }
 
+// When the collection comes second, these collectors reverse the results of a collection-first test.
 // A penetration query checks early_out after each child it tests.
 class c_havok_stoppable_collector
 {
@@ -335,7 +342,7 @@ public:
 class c_havok_nearest_hit_collector
 {
 public:
-	c_havok_nearest_hit_collector() : distance(k_havok_maximum_hit_distance) {}
+	c_havok_nearest_hit_collector() : distance(k_havok_collection_maximum_hit_distance) {}
 	virtual ~c_havok_nearest_hit_collector() {}
 
 	float distance;

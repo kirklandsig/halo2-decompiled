@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Actors waiting after a retreat can rally in response to a target's range or attention, or rally as a clump.
+/* Actors waiting after a retreat can rally in response to a target's range or attention, or rally
+   with their clump, a group of nearby teammates.
    Also holds the triggers for moving to a squad area, crouching and throwing grenades at targets on foot or in
    vehicles. Start at actor_behavior_retreat_wait_choose, at the end. */
 
@@ -15,14 +16,14 @@
 #include "hud_messages.h"
 #include <string.h>
 #include "actor_behavior_rally.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "character_tag_accessors.h"
-#include "multiplayer_score_tracking.h"
+#include "game_difficulty_table.h"
 #include "actor_behavior_squad_area.h"
 #include "random_fraction.h"
 #include "ai.h"
 #include "ai_path_locations.h"
-#include "actor_behavior_flee_projectile.h"
+#include "actor_grenade_preparation.h"
 #include "actor_behavior_retreat_start.h"
 #include "path.h"
 #include "unit_animation_control.h"
@@ -69,7 +70,7 @@ struct s_retreat_wait_slot
 CHECK_SIZE(s_retreat_wait_slot, 0x24);
 CHECK_OFFSET(s_retreat_wait_slot, wait, offsetof(s_slot, local_variables));
 
-// The initiator signals the other participants through the joint.
+// The initiator signals the other participants through the joint, the behavior they share.
 struct s_rally_joint
 {
 	byte unknown00[2];
@@ -122,15 +123,18 @@ short __stdcall actor_behavior_rally_range_trigger(long actor_index, s_slot *slo
 	return result;
 }
 
-// Keep this lookup inline for the original compiler. Only tracked props have attention scores.
+// Returns the tracking view for a prop, an object known to the actor, or null without a tracking record.
+// Only tracked props have attention scores.
+// Keep this lookup inline for the original compiler.
 PRIVATE __forceinline s_prop_tracking_view *prop_node_find_perception(s_prop_node_view *prop)
 {
 	s_prop_tracking_view *view = NULL;
 	if (prop->tracking_index != NONE)
 	{
-		byte *tracking = g_prop_trackings->data + (prop->tracking_index & 0xffff) * (long)sizeof(s_prop_tracking);
+		s_prop_tracking *tracking = (s_prop_tracking *)(g_prop_trackings->data +
+			(prop->tracking_index & k_record_pool_index_mask) * (long)sizeof(s_prop_tracking));
 		if (tracking)
-			view = &((s_prop_tracking *)tracking)->view;
+			view = &tracking->view;
 	}
 	return view;
 }
@@ -163,8 +167,8 @@ short __stdcall actor_behavior_priority_high(long actor_index)
 	return k_actor_priority_high;
 }
 
-// Once the joint is running, the initiator signals a rally if another participant is still present or gives up.
-// Other participants wait for the rally or abort signal.
+// Once the joint behavior is running, the initiator signals a rally if another participant remains.
+// If alone, it gives up. Other participants wait for the rally or abort signal.
 // @retail 0x1adce0
 short __stdcall actor_behavior_joint_rally_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -329,7 +333,8 @@ short __stdcall actor_behavior_squad_area_trigger(long actor_index, s_slot *slot
 	return result;
 }
 
-// Between the two thresholds the actor keeps its current stance.
+// Returns whether the actor should crouch. It crouches when the smoothed threat exceeds the crouch
+// threshold and stands when it falls below the stand threshold. Between them it keeps its stance.
 PRIVATE __forceinline bool actor_crouch_is_requested(s_actor_view *actor, s_character_crouch_thresholds *thresholds)
 {
 	bool crouch = actor->is_crouching;
@@ -400,10 +405,10 @@ static c_slot_mask_initializer actor_joint_rally_initialize_mask(
 
 s_slot_child g_actor_behavior_retreat_wait_child_table[] =
 {
-	{_behavior_rally_attention, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_rally_range, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_retreat, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
-	{_behavior_joint_rally, k_reconsider_child_flag, _rally_retry_timer, {0}, k_rally_retry_seconds, 0, 0},
+	{_behavior_rally_attention, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_rally_range, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_retreat, k_child_can_interrupt_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_joint_rally, k_child_can_interrupt_flag, _rally_retry_timer, {0}, k_rally_retry_seconds, 0, 0},
 };
 
 long g_actor_behavior_retreat_wait_mask = k_alert_states_2_to_9;
@@ -666,3 +671,33 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 	}
 	return result;
 }
+
+// Chooses a child for the rally group and returns to combat if no child can continue.
+// @retail 0x1a83b0
+short __stdcall actor_behavior_rally_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
+{
+	short result = actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
+
+	if (result == g_actor_behavior_result_none)
+		result = _behavior_combat;
+	return result;
+}
+
+s_slot_child g_actor_behavior_rally_child_table[] =
+{
+	{_behavior_at_rest, 0, NONE, {0}, 0.0f, 0, 0},
+};
+
+// Alert states 2 to 9, on foot or in any seat. The handler gets this mask at startup, as in the original.
+long g_actor_behavior_rally_mask = k_alert_states_2_to_9;
+
+s_slot_handler_1 g_actor_behavior_rally_group =
+{
+	{
+		_behavior_rally, _slot_group, 0, k_initial_decision_stamp, 0,
+		0, actor_behavior_evaluate_finish, slot_start_true, slot_proc_nothing, _behavior_top, {0},
+		0, 0, 0, 0, 0, 0, 0
+	},
+	actor_behavior_rally_choose, (long)NUMBEROF(g_actor_behavior_rally_child_table), g_actor_behavior_rally_child_table
+};
+static c_slot_mask_initializer actor_rally_group_initialize_mask(g_actor_behavior_rally_group.head.mask, g_actor_behavior_rally_mask);

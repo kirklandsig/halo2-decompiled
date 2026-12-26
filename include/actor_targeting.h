@@ -8,7 +8,8 @@
 union point3f;
 union vector3f;
 
-/* Return false for missing character weapon settings or an invalid barrel index.
+/* Finds the firing direction for a weapon barrel aimed at the target.
+   Returns false for missing character weapon settings or an invalid barrel index.
    A barrel with a projectile returns true even if the solver falls back to the minimum-speed arc.
    For a falling projectile, scale flight time by range. For other shots on foot, aim from the
    actor's position at muzzle height. Flight time is in seconds and speed in world units per second. */
@@ -17,28 +18,33 @@ bool __fastcall actor_aim_weapon_barrel(
 	bool high_arc, vector3f *direction, real *flight_time_out, real *distance_out,
 	real *speed_out, bool *is_linear_out);
 
-/* Try speed in world units per second. On failure, retry just above the minimum speed if it
-   is positive and below speed. time_scale can be NULL. On success, flight time is in seconds
-   and the optional velocity uses the solved speed. The optional gravity is zero for the linear
-   solver. The ballistic solver keeps the projectile's gravity even if it aims straight. */
+/* Finds a launch direction and speed for a grenade to reach the target.
+   Try speed in world units per second. On failure, retry just above the minimum speed if it
+   is positive and below speed. time_scale can be NULL. Supplying velocity requires speed_out.
+   On success, flight time is in seconds and the optional velocity uses the solved speed.
+   The optional gravity is zero for the linear solver. The ballistic solver keeps the
+   projectile's gravity even if it aims straight. */
 bool __fastcall actor_solve_grenade_trajectory(
 	short grenade_type, point3f const *origin, real speed, point3f const *target, real const *time_scale,
 	bool high_arc, vector3f *direction, real *speed_out, real *flight_time_out, vector3f *velocity, real *gravity);
 
-/* The point must lie strictly between the grenade range limits. With a prop reference other
-   than NONE, require a live enemy seen, just lost or still to be checked. Only a valid prop writes
-   target_vehicle_index, which can itself be NONE. */
+/* Checks that the point lies strictly between the grenade range limits. A prop reference
+   identifies an object the actor knows about. Unless the reference is NONE, require a live
+   enemy seen, just lost or still to be checked. Only a valid prop writes target_vehicle_index,
+   which can itself be NONE. */
 bool __fastcall actor_is_grenade_target_valid(
 	long actor_index, long prop_ref_index, point3f const *point, long *target_vehicle_index);
 
-/* Return false for a nonhostile actor or player inside friendly_radius. Treat all players as
-   team 1. The optional count includes enemies within enemy_radius, counting a nearby swarm
-   in full. It can be partial on failure. */
+/* Returns false for a nonhostile member of a nearby group (clump) or a nonhostile player
+   inside friendly_radius. Treat all players as team 1. The optional count includes enemies
+   within enemy_radius, counting a nearby swarm in full. It can be partial on failure. */
 bool __fastcall actor_is_blast_area_safe(
 	long actor_index, point3f const *point, real enemy_radius, real friendly_radius, short *count_out);
 
-/* Prefer markers facing the actor and favor the previous choice. Return false for player
-   bipeds, targets outside marker range or no usable marker. Failure clears the previous marker. */
+/* Chooses an aim marker and stores its name in the actor's target_marker.
+   Markers facing the actor score higher. The previous choice gets a bonus.
+   Returns false and clears the marker for player bipeds, targets outside marker range
+   or no usable marker. The caller sets has_checked_target_marker after either result. */
 bool __stdcall actor_select_target_marker(long actor_index, long object_index);
 
 /* Write the velocity at release. Return the target object's index even for a lost or remembered

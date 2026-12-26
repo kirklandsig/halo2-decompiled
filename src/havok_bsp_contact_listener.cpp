@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// The level's fixed body listens for contacts with moving surfaces of the structure BSP.
+// The level's fixed body listens for contacts with moving surfaces of the structure BSP,
+// the level section's collision geometry.
 #include "havok_contact_response.h"
 #include "havok_shape_type_names.h"
 #include "base_definitions.h"
@@ -26,28 +27,38 @@ public:
 	virtual void havok_bsp_shape_get_type_descriptor() {}
 	virtual void add_referenced_object() {}
 	virtual long havok_bsp_get_shape_type() { return 0; }
-	byte field_4[0x1a - 4];
+	word size_and_flags;
+	word reference_count;
+	long user_value;
+	float radius;
+	long surface_index;
+	long vertex_count;
+	short material;
 	byte surface_flags;
 	byte surface_kind;
 };
 
-// A part of a body that takes part in a contact. parent is the part that contains it, NULL for the root. In
-// the root, owner_kind is 1 if entity is a rigid body.
+// Each side of a contact names a shape and its placement. parent leads to the containing
+// body and is NULL at the root. Only the root has the fields from sweep_box_index onward.
+// There, owner_kind is 1 if entity is a rigid body.
 struct s_havok_bsp_collision_body
 {
 	c_havok_bsp_polygon_view *collision_shape;
-	byte field_4[8];
+	long key;
+	long placement;
 	s_havok_bsp_collision_body *parent;
-	byte field_10[8];
+	long sweep_box_index;
+	long object_id;
 	long owner_kind;
-	long field_1c;
+	long collision_filter;
 	hkEntity *entity;
 	hkEntity *havok_bsp_get_root_entity();
 };
 
 struct s_havok_bsp_contact_event
 {
-	long field_0;
+	unsigned short contact_id;
+	byte pad_2[2];
 	void *contact_manager;
 	s_havok_bsp_collision_body *first_body;
 	s_havok_bsp_collision_body *second_body;
@@ -56,9 +67,16 @@ struct s_havok_bsp_contact_event
 
 struct s_havok_contact_velocity
 {
-	real field_0, field_4, field_8, field_c;
-	s_havok_contact_velocity() : field_0(0.0f), field_4(0.0f), field_8(0.0f), field_c(0.0f) {}
+	real x, y, z, w;
+	s_havok_contact_velocity() : x(0.0f), y(0.0f), z(0.0f), w(0.0f) {}
 };
+
+CHECK_OFFSET(c_havok_bsp_polygon_view, surface_flags, 0x1a);
+CHECK_OFFSET(s_havok_bsp_collision_body, parent, 0xc);
+CHECK_OFFSET(s_havok_bsp_collision_body, entity, 0x20);
+CHECK_OFFSET(s_havok_bsp_contact_event, contact_manager, 4);
+CHECK_OFFSET(s_havok_bsp_contact_event, receiving_entity, 0x10);
+CHECK_SIZE(s_havok_contact_velocity, 0x10);
 
 void __cdecl havok_contact_set_velocity(void *manager, void *body, void const *velocity);
 

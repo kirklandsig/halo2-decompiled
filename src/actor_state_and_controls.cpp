@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-// An actor's timers, requests to its unit, alert state, activation in the current BSP and squad orders.
+// An actor's timers, requests to its unit, alert state, activation in the loaded part of the level and squad orders.
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -24,6 +24,7 @@
 enum
 {
 	k_actor_lower_weapon_request = 0x08000000,
+	_creature_controller_swarm = 0,
 	_object_placement_hidden_bit = 7,
 	_object_outside_structure_bit = 18,
 	_order_camouflage_bit = 6,
@@ -178,11 +179,12 @@ void actor_on_actor_removed(long actor_index, long removed_actor_index)
 	}
 }
 
-// Swarm members keep the link to the next creature in their AI block.
+// Controller type 0 selects a swarm. Its AI block holds the link to the next creature.
 CHECK_OFFSET(s_handler_object_view, unit_flags, 0x134);
 CHECK_OFFSET(s_handler_object_view, ai_offset, 0x13a);
 CHECK_OFFSET(s_object_ai_data, next_creature_index, 0xc);
 
+// The common object fields supply parent links, placement flags and the cluster index.
 PRIVATE inline s_object_common_datum *actor_query_object(long index)
 {
 	return (s_object_common_datum *)ai_object_get(index);
@@ -229,7 +231,7 @@ bool actor_can_activate(long actor_index)
 			{
 				s_handler_object_view *object = (s_handler_object_view *)actor_query_object(object_index);
 				long creature_index = object_index;
-				s_object_ai_data *links = object->controller_type == 0 ?
+				s_object_ai_data *links = object->controller_type == _creature_controller_swarm ?
 					(s_object_ai_data *)((byte *)object + object->ai_offset) : NULL;
 				object_index = links ? links->next_creature_index : NONE;
 				if (actor_query_enabled(actor_query_root(creature_index)))
@@ -240,8 +242,8 @@ bool actor_can_activate(long actor_index)
 	return result;
 }
 
-// Activates or deactivates the actor, which wakes a sleeping clump or saves the time, and keeps the count of
-// active actors. Returns false only for an actor that cannot be activated.
+// Changes the active actor count when the actor wakes or sleeps. Waking the actor also wakes
+// its clump (nearby teammates). Putting it to sleep records the time. Only activation can fail.
 // @retail 0x1e11b0
 bool actor_change_activation(long actor_index, bool active)
 {
@@ -254,7 +256,7 @@ bool actor_change_activation(long actor_index, bool active)
 			if (actor_can_activate(actor_index))
 			{
 				long clump_index = actor->clump_index;
-				if (clump_index != NONE && !((s_clump *)g_clumps->data)[clump_index & 0xffff].active)
+				if (clump_index != NONE && !((s_clump *)g_clumps->data)[clump_index & k_record_pool_index_mask].active)
 					clump_wake(clump_index);
 				actor->is_awake = true;
 				++g_ai_shared_state->awake_actor_count;
@@ -291,7 +293,7 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
 				{
 					s_handler_object_view *object = (s_handler_object_view *)actor_query_object(object_index);
 					long creature_index = object_index;
-					s_object_ai_data *links = object->controller_type == 0 ?
+					s_object_ai_data *links = object->controller_type == _creature_controller_swarm ?
 						(s_object_ai_data *)((byte *)object + object->ai_offset) : NULL;
 					object_index = links ? links->next_creature_index : NONE;
 					long cluster = actor_query_object(actor_query_root(creature_index))->location.cluster_index;

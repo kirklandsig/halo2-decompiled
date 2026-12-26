@@ -73,18 +73,19 @@ short obstacle_list_find_containing(
 /* The directions from the point that pass the obstacle, grown by the radius and 1/256, on either side. At
    the obstacle's center they point along -y and y, with a tangent length of 0. */
 void __fastcall obstacle_tangent_directions(
-	point2f const *point, s_obstacle_list const *list, short index, real radius, point2f *left,
-	point2f *right, real *tangent_length);
+	point2f const *point, s_obstacle_list const *list, short index, real radius, point2f *right_direction,
+	point2f *left_direction, real *tangent_length);
 
 /* Adds an ungrouped obstacle and counts flags at insertion. Returns false if the list is full. */
 bool __fastcall obstacle_list_add(
 	s_obstacle_list *list, word flags, point2f const *center, long object_index, real radius);
 
-/* Skip unit_index and ignore_index. Add nearby collision spheres to obstacles, except for
-   objects the actor can act on and friendly vehicles driving ahead. Those go to blocking_obstacles
-   or are skipped if it is NULL.
-   Bits 0 to 2 of flags enable the priority limits for ignoring, jumping over and smashing objects.
-   Bits 3 to 5 check for vault, leap and climb markers. Bit 6 marks destructible obstacles. */
+/* Fills the two lists with the objects near the position that are in the actor's way, as circles on the ground plane.
+   Objects that the actor can act on go to blocking_obstacles or are skipped if it is NULL. So do friendly vehicles
+   driving ahead when the actor is in a vehicle. The other objects in the way go to obstacles. unit_index and
+   ignore_index name two objects to leave out. settings must not be NULL.
+   flags holds k_obstacle_collect_ flags. Bits 0 to 2 enable the priority limits for ignoring, jumping over and smashing
+   objects. Bits 3 to 5 check for vault, leap and climb markers. Bit 6 marks destructible obstacles. */
 void __stdcall obstacle_list_collect_nearby(
 	long actor_index, byte flags, s_path_settings const *settings, s_obstacle_list *obstacles,
 	s_obstacle_list *blocking_obstacles, point3f const *position, real radius, vector3f const *direction,

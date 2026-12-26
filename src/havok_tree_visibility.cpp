@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
 // Visibility queries test tree node boxes against a sphere or a volume bounded by planes.
+// Start with havok_tree_collect_in_planes or havok_tree_collect_in_sphere. Each prepares the box test
+// for a walk of the tree in havok_bounds_tree_volume_queries.cpp.
 // One list receives individual leaf indices. The other receives pairs of first and last
 // leaf indices for branches wholly inside the query volume.
 #include <xmmintrin.h>
@@ -126,9 +128,9 @@ public:
 	s_havok_plane_quad groups[k_havok_maximum_plane_groups];
 	s_havok_plane_quad magnitudes[k_havok_maximum_plane_groups];
 
-	// The group pointer starts just past the last filled group. The box test uses twice the box centre,
-	// so it needs twice each plane's signed distance at the tree origin. It uses the absolute normal
-	// components to project the box extents onto each normal.
+	// Prepares the plane coefficients for the box test. The group pointer starts just past the last
+	// filled group. The test uses twice the box center, so it needs twice each plane's signed distance
+	// at the tree origin. It uses the absolute normal components to project the box extents onto each normal.
 	__forceinline void finish_groups(s_havok_plane_quad *&group, s_havok_tree_header const *tree)
 	{
 		s_havok_plane_quad *last_magnitude = &magnitudes[group_count - 1];
@@ -153,7 +155,8 @@ public:
 };
 #undef c_havok_tree_plane_setup_view
 
-// The walk tests node boxes against up to 32 planes, four at a time. A view frustum supplies six.
+// Collects the leaves that a volume bounded by planes may touch. The walk tests node boxes against up to
+// 32 planes, four at a time. A view frustum supplies six.
 // @retail 0x2dd930
 void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_query const *query,
 	s_visibility_query_list *leaf_indices, s_visibility_query_list *enclosed_ranges)
@@ -199,8 +202,9 @@ void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_qu
 	walk.havok_tree_collect_within_planes(&pending, root, &root_box);
 }
 
-// The box test adds opposite corners to get twice the box centre. To use the same scale, the walk
-// takes the sphere's doubled centre relative to the tree origin and its diameter.
+// Collects the leaves that a sphere may touch. The box test adds opposite corners to get twice the box
+// center. To use the same scale, the walk takes the sphere's doubled center relative to the tree origin
+// and its diameter.
 // @retail 0x2ddbd0
 void __cdecl havok_tree_collect_in_sphere(void *visibility_tree, s_visibility_sphere_query const *query,
 	s_visibility_query_list *leaf_indices, s_visibility_query_list *enclosed_ranges)

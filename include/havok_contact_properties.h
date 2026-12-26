@@ -20,7 +20,8 @@ bool __fastcall havok_component_sample_point_motion(
 	long component_index, vector3f *previous_velocity, point3f const *point, transform4x3f const *transform,
 	transform4x3f *matrix, vector3f *velocity, vector3f *delta_velocity, matrix3x3 *rotation);
 
-/* Looks through a swept shape to its child. Surfaces require a valid global material index. Other
+/* Gets the material index, friction and restitution for one side of a contact.
+   Looks through a swept shape to its child. Surfaces require a valid global material index. Other
    shapes use their material pointer if present. User data from 1 through 16 is a shape number.
    Without a pointer, bipeds and creatures supply friction and restitution from the entity and a
    living or dead material index from the definition. All other cases use the default index,

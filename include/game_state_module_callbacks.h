@@ -52,8 +52,9 @@ void looping_sounds_delete_all(void);
    The flags argument is unused. */
 void __stdcall object_looping_sounds_before_load(dword flags);
 
-/* Resets the sound clock. k_load_keep_sounds_flag keeps music and loops with split sends playing.
-   Cinematic music also needs k_load_keep_cinematic_music_flag. */
+/* Resets the sound clock. k_load_keep_sounds_flag keeps music and nonmusic loops whose sound
+   class selects the split mix with separate front and rear effect levels. Cinematic music also
+   needs k_load_keep_cinematic_music_flag. */
 void __stdcall sounds_after_load(dword flags);
 
 /* Restarts active sound effect tracks at the loaded time. */

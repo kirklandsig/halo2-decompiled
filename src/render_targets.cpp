@@ -27,17 +27,6 @@ enum
 };
 #define k_write_combined_memory 0x80000000
 
-/* The words of a texture or surface header */
-enum
-{
-	_resource_header_common = 0,
-	_resource_header_data = 1,
-	_resource_header_lock = 2,
-	_resource_header_format = 3,
-	_resource_header_size = 4,
-	_resource_header_parent = 5,  /* surfaces only: the texture they belong to */
-};
-
 bool render_target_create(long index, long kind, long width, long height, bool is_depth, bool linear, long mipmap_count, void *data);
 
 // Allocates a linear color or depth target from the top of physical memory.
@@ -70,8 +59,9 @@ bool render_target_create_permanent(long index, long width, long height, long un
 	return render_target_create(index, _render_target_memory_own, width, height, is_depth, true, 1, data);
 }
 
-// The texture cache calls this to reclaim a temporary target. It checks the texture and its levels
-// a limited number of times and returns the memory even if the graphics chip is still busy.
+// Empties the entry of a temporary target and gives its memory back to the texture cache, which calls this
+// to reclaim it. Waits for the graphics chip by checking the texture and its levels a limited number of times,
+// then returns the memory even if the chip is still busy.
 // @retail 0x1db90
 void __stdcall render_target_release(void *unused, long index)
 {
@@ -107,7 +97,7 @@ void __stdcall render_target_release(void *unused, long index)
 	}
 }
 
-// Prefers the second screen copy and returns NONE if neither is available.
+// Returns the target that holds the copy of the screen, or NONE if there is none. The second screen copy goes first.
 // @retail 0x25960
 long render_target_get_screen_copy(void)
 {
@@ -159,8 +149,8 @@ void *render_target_get_level_surface(long index, long element)
 	return result;
 }
 
-// Returns the stored size when available. Otherwise the frame buffer and the two depth textures have the size
-// of the screen. All other unavailable targets give zero dimensions and return false.
+// Gets the width and height of a render target in pixels. A target without memory has the size of the screen if it is
+// the frame buffer or one of the two depth textures. Any other gives zero for both and returns false.
 // @retail 0x1dd60
 bool render_target_get_size(long index, long *width, long *height)
 {
@@ -187,7 +177,7 @@ bool render_target_get_size(long index, long *width, long *height)
 	return result;
 }
 
-// Updates the dimensions. Only linear targets store packed dimensions and pitch in the texture
+// Updates a target's width and height in pixels. Only linear targets store packed dimensions and pitch in the texture
 // and first surface headers. Other targets get zero in both fields.
 // @retail 0x1ddd0
 void render_target_set_size(long index, dword width, dword height)
@@ -286,8 +276,9 @@ bool render_target_create_temporary(long index, long width, long height)
 	return render_target_create(index, _render_target_memory_borrowed, width, height, false, true, 1, data);
 }
 
-// Frees the targets that are pending release once the graphics chip is done with them. Makes the
-// screen copy during cutscenes or object camera use and marks it for release otherwise.
+// Frees the targets that are pending release once the graphics chip is done with them. Then allocates the target
+// for the screen copy during cutscenes or object camera use and marks it for release otherwise.
+// The picture itself gets there later, through render_target_copy_screen or render_target_copy.
 // @retail 0x1de50
 void render_targets_update(void)
 {
@@ -346,7 +337,8 @@ enum
 	k_reflection_bytes = 512 * 256 * 4,
 };
 
-/* Creates permanent targets until a creation call returns false. Allocation failures can still give true.
+/* Creates the render targets that stay for the whole game. Stops at the first creation call that returns false and then
+   returns false as well. Allocation failures can still give true.
    The offscreen target, the shadow map and the exposure curve have memory of their own. The first two share
    theirs with the other targets. It is handed out from its start again several times, so targets lie over
    each other and cannot be used at the same time. */

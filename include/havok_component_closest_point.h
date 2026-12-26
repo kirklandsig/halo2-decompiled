@@ -6,9 +6,9 @@
 union point3f;
 union vector3f;
 
-/* Tests a sphere of radius 0.05 world units centered on query_point against nonfixed bodies.
-   The search has no radius cutoff. Writes the point on the body and the normal of the contact with
-   the smallest signed separation. Returns false with both outputs unchanged outside the world or on a miss. */
+/* Finds the point on the component's nonfixed bodies that lies closest to query_point, and the normal there.
+   Tests a sphere of radius 0.05 world units centered on query_point and takes the contact with the smallest
+   signed separation, however far away. Returns false with both outputs unchanged outside the world or on a miss. */
 bool __fastcall havok_component_find_closest_point(
 	long component_index, point3f const *query_point, point3f *closest_point, vector3f *closest_normal);
 

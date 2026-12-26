@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 // Deciding whether a contact is hard enough to count as an impact on a moving body, by its speed. The contact
 // speed limiter asks this and slows the body down when the answer is yes.
+#include "havok_matrix_compare.h"
 #include "havok_motion_kinds.h"
 #include "object_kinds.h"
 #include "havok_components.h"
@@ -39,13 +40,13 @@ struct s_contact_entity_lookup
 	}
 };
 
-/* The vector math of this file sits in these two helpers and not in the function below, to match the original's code.
-   Both ignore the fourth component. */
+/* Computes the length of a vector. Both this helper and the distance helper ignore the
+   fourth component. The vector math stays in these helpers to match the original's code. */
 static __forceinline void havok_vector_length3(hkVector4 const &vector, real *length)
 {
 	__m128 squared = _mm_mul_ps(vector.m_quad, vector.m_quad);
-	__m128 accumulated = _mm_add_ss(_mm_shuffle_ps(squared, squared, 0x55), squared);
-	accumulated = _mm_add_ss(_mm_shuffle_ps(squared, squared, 0xaa), accumulated);
+	__m128 accumulated = _mm_add_ss(_mm_shuffle_ps(squared, squared, k_havok_splat_y), squared);
+	accumulated = _mm_add_ss(_mm_shuffle_ps(squared, squared, k_havok_splat_z), accumulated);
 	accumulated = _mm_sqrt_ss(accumulated);
 	_mm_store_ss(length, accumulated);
 }
@@ -55,8 +56,8 @@ static __forceinline void havok_vector_distance3(hkVector4 const &first, hkVecto
 {
 	__m128 difference = _mm_sub_ps(first.m_quad, second.m_quad);
 	difference = _mm_mul_ps(difference, difference);
-	__m128 sum = _mm_add_ss(_mm_shuffle_ps(difference, difference, 0x55), difference);
-	sum = _mm_add_ss(_mm_shuffle_ps(difference, difference, 0xaa), sum);
+	__m128 sum = _mm_add_ss(_mm_shuffle_ps(difference, difference, k_havok_splat_y), difference);
+	sum = _mm_add_ss(_mm_shuffle_ps(difference, difference, k_havok_splat_z), sum);
 	sum = _mm_sqrt_ss(sum);
 	_mm_store_ss(length, sum);
 }
@@ -80,8 +81,10 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
 	// When the opponent has a component, the original looks up the moving component again.
 	// The biped test below therefore checks the same object twice.
 	s_havok_component *moving_component_again = other_component_index != NONE ? havok_component_get(component_index) : NULL;
-	s_object_common_datum *moving_object_again = moving_component_again ? (s_object_common_datum *)havok_object_get(moving_component_again->object_index) : NULL;
+	s_object_common_datum *moving_object_again = moving_component_again ?
+		(s_object_common_datum *)havok_object_get(moving_component_again->object_index) : NULL;
 
+	// The event supplies entities. The rigid body view exposes their motions.
 	real absolute_speed;
 	havok_vector_length3(((hkRigidBody *)moving)->m_motion->m_linear_velocity, &absolute_speed);
 	real speed = absolute_speed;

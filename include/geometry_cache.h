@@ -1,4 +1,5 @@
-/* The cache loads model and level geometry from the map as needed. Sound promotions also use these blocks. */
+/* The cache loads model and level geometry from the map as needed. It also loads the animation
+   weights and curves that let a unit move in time with a sound. */
 
 #ifndef GEOMETRY_CACHE_H
 #define GEOMETRY_CACHE_H
@@ -28,7 +29,7 @@ struct s_geometry_block_info
 	long resource_data_size;
 	long resource_count;
 	void *resources;  /* Fixup entries for arrays, data and vertex buffers. */
-	/* Loading uses the slot alone. Unloading compares the full tag index. */
+	/* Loading uses the low word to find the owner's slot. Unloading compares both words of the tag index. */
 	union /* one field, read as two types to match the original's code */
 	{
 		short owner_tag_index_low;

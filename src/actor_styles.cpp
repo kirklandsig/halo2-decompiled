@@ -1,5 +1,7 @@
 // @flags /O2 /Gr
-/* An actor takes its style from its command script or its squad's orders. */
+/* Finds the actor's style and reads its default and weapon range choices.
+   A style selects entries in the actor's character settings. It comes from a command
+   script or the squad's orders. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -25,7 +27,7 @@ void *scenario_order_get_style(s_scenario_order *order)
 		{
 			s_tag_reference *style = &((s_tag_reference *)scenario->styles)[style_index];
 			if (style->tag_index != NONE)
-				result = g_tag_instances[style->tag_index & 0xffff].bytes;
+				result = g_tag_instances[style->tag_index & k_tag_index_mask].bytes;
 		}
 	}
 
@@ -45,7 +47,7 @@ void *actor_get_style(long actor_index)
 		s_command_script *script = command_script_get(actor->first_command_script_index);
 		if (script->has_style_override)
 		{
-			result = g_tag_instances[script->style_tag_index & 0xffff].bytes;
+			result = g_tag_instances[script->style_tag_index & k_tag_index_mask].bytes;
 			if (result)
 				return result;
 		}
@@ -53,7 +55,7 @@ void *actor_get_style(long actor_index)
 
 	if (actor->squad_index != NONE)
 	{
-		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_datum));
+		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & k_record_pool_index_mask) * sizeof(s_squad_datum));
 		short order_index = *(volatile short *)&squad->order_index;
 		if (order_index != NONE)
 		{

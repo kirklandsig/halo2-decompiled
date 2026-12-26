@@ -8,6 +8,7 @@ long c_havok_sphere_shape::type()
 	return _havok_shape_type_sphere;
 }
 
+// Sweeps one sphere per stored entry against the other body.
 // The cast uses the first entry's agent for every test. It counts down from entry_count - 1
 // to zero, using the counter as both sphere index and child key even if setup skipped a sphere.
 // @retail 0x2e8240
@@ -24,8 +25,9 @@ void c_havok_multisphere_agent::havok_multisphere_agent_linear_cast(s_havok_tran
 		__m128 const &point = shape->spheres[i];
 		__m128 rotated;
 		havok_rotate(rotated, placement.transform, point);
-		havok_set_add(placement.transform.columns[3], multisphere_body->placement->transform.columns[3], rotated);
-		sphere.radius = point.m128_f32[3];
+		havok_set_add(placement.transform.columns[k_havok_transform_translation_column],
+			multisphere_body->placement->transform.columns[k_havok_transform_translation_column], rotated);
+		sphere.radius = point.m128_f32[k_havok_sphere_radius_lane];
 		child.shape = &sphere;
 		child.key = i;
 		first_entry->agent->linear_cast(&child, other_body, input, collector, start_collector);

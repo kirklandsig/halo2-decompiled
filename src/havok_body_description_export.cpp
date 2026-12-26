@@ -33,15 +33,15 @@ void c_havok_body_motion_view::havok_body_get_description(s_havok_body_motion_de
 	description->linear_damping_bits = motion->linear_damping;
 	description->angular_damping_bits = motion->angular_damping;
 	description->restitution = restitution;
-	c_havok_deactivator_kind_query *const deactivator = query;
-	int allowed;
-	if (deactivator)
+	c_havok_deactivator_kind_query *const own_deactivator = deactivator;
+	int deactivator_type;
+	if (own_deactivator)
 	{
-		allowed = deactivator->kind();
+		deactivator_type = own_deactivator->kind();
 	}
 	else
 	{
-		allowed = _havok_deactivator_type_shared;
+		deactivator_type = _havok_deactivator_type_shared;
 	}
-	description->deactivator_type = allowed;
+	description->deactivator_type = deactivator_type;
 }

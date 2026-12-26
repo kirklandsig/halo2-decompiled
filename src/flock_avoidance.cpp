@@ -16,7 +16,8 @@
 #define k_vector_normalize_epsilon 0.0001f
 #define k_flock_default_avoidance_radius 3.0f
 
-// Add the j and k squares first here. The shared normalizers group them differently.
+// Returns the length of the vector. It adds the squares of j and k first.
+// The shared normalizers group them differently.
 __forceinline real vector3f_magnitude(vector3f const *vector)
 {
 	return (real)sqrt(vector->i * vector->i + (vector->j * vector->j + vector->k * vector->k));
@@ -33,6 +34,7 @@ __forceinline real vector3f_normalize_with_length(vector3f *vector)
 	return length;
 }
 
+// Adds the vector multiplied by scale to the running sum.
 // The order of the factors matches the original's code.
 __forceinline void vector3f_accumulate_scaled(vector3f *sum, real scale, vector3f const *vector)
 {

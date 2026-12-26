@@ -11,7 +11,8 @@ struct s_actor_point_entry;
    A failed detour returns false. On the last input step, is_goal_blocked_out can report an overlapping
    obstacle even for an incomplete route. Forced avoidance can retry through destructible objects.
    When blocking_object_out is supplied, it receives the first blocker or NONE.
-   The caller also supplies obstacle_action_out for the first applicable action. */
+   For that blocker obstacle_action_out receives the first action that can deal with it, such as smash,
+   vault or jump. Without one it keeps its value, so the caller sets it to NONE first. */
 bool __stdcall avoidance_build_path_steps(
 	long actor_index, s_path_search_state *state, short count, s_actor_point_entry const *steps, bool force_avoidance,
 	short *step_count_out, s_actor_point_entry *steps_out, bool *complete, long *blocking_object_out,

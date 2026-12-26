@@ -22,13 +22,14 @@ int c_havok_hash_table::first() const
 	return index;
 }
 
-// The value for a key lies one table capacity beyond its key slot.
+// Returns the value of the key in a slot. It lies one table capacity beyond its key slot.
 // @retail 0x2d9260
 unsigned long c_havok_hash_table::word_at(int index) const
 {
 	return slots[mask + index + 1];
 }
 
+// Replaces the value of the key in a slot.
 // The name registry replaces a string here without changing the key or the entry count.
 // @retail 0x2d9280
 void c_havok_hash_table::store_word_at(int index, unsigned long value)
@@ -50,6 +51,7 @@ int c_havok_hash_table::next(int index) const
 	return index;
 }
 
+// Returns whether an index from a lookup or an iteration stands for an entry.
 // @retail 0x2d92d0
 s_havok_hash_index_validity c_havok_hash_table::is_valid(int index) const
 {
@@ -57,6 +59,7 @@ s_havok_hash_index_validity c_havok_hash_table::is_valid(int index) const
 	return s_havok_hash_index_validity(index <= mask);
 }
 
+// Adds a key with its value, or replaces the value of a key that is there already. Only a new key adds to the count.
 // A half-full table doubles before the key search, even when the key already has a value.
 // @retail 0x2d92f0
 void c_havok_hash_table::havok_hash_table_insert(unsigned long key, unsigned long value)

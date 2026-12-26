@@ -41,16 +41,18 @@ s_cache_file *__fastcall cache_file_from_type(long dependency);
 /* Returns the slot capacity in bytes, or zero for an unknown slot. */
 long __fastcall cache_file_size_limit(long slot_index);
 
-/* Supply a positive path_size in bytes including the terminator. Both shared maps use drive z and other slots
-   use drive n. An unknown slot gives an empty path. */
+/* Writes the path of a slot's file, or an empty path for an unknown slot. Both shared maps are on drive z, the
+   others on drive n. path_size is the size of the buffer in bytes and must be positive. */
 void __fastcall cache_file_path_from_slot(long slot_index, char *path, long path_size);
 
 /* Reads the map header of a slot's file and waits for it. Returns false if the header is not valid. */
 bool __fastcall cache_file_header_read(long slot_index);
 
-/* Pass a valid e_map_type. Chooses a slot of that type with room for map_size bytes, excluding
-   the current map. Returns NONE if none qualifies. Of two eligible campaign slots, replace the
-   one with the earlier copy_time, preferring a future timestamp over either past time. */
+/* Chooses the slot that a new map of an e_map_type is copied to. It must have room for map_size bytes and not hold
+   the current map. Returns NONE if there is no such slot.
+   Of the two campaign slots it takes the one with the earlier copy_time, which is zero for an empty slot, and the
+   first on a tie. A copy_time in the future, which a wrong clock can leave, comes before any past one, and the first
+   slot wins if both have one. */
 long __fastcall cache_file_choose_slot(short map_type, dword map_size);
 
 #endif

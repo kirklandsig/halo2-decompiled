@@ -8,7 +8,7 @@
 /* A slot in g_glyph_cache. The position gives the top left pixel of the character. */
 struct s_font_render_entry
 {
-	long character_index; /* Cache index, or NONE for a free slot. */
+	long character_index; /* The character's record in g_font_glyph_records, or NONE for a free slot. */
 	union
 	{
 		long packed_position;

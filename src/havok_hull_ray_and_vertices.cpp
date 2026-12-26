@@ -1,17 +1,10 @@
 // @flags /O2 /GL-
 // Ray casts use the planes of a convex hull. Vertex queries unpack the same hull's points
 // from blocks of four into individual vectors.
+#include "havok_matrix_compare.h"
 #include "convex_hull_shape.h"
 #include "havok_shape_collection.h"
-
-#define k_havok_hull_vertex_block_size 4
-
-enum
-{
-	k_shuffle_yyyy = 0x55,
-	k_shuffle_zzzz = 0xaa,
-	k_shuffle_wwww = 0xff
-};
+#include "havok_hull_vertex_queries.h"
 
 struct s_havok_hull_ray
 {
@@ -48,13 +41,14 @@ inline float havok_hull_plane_distance(__m128 const &plane, __m128 const &offset
 	__m128 const product = _mm_mul_ps(plane, point);
 	float result;
 	_mm_store_ss(&result, _mm_add_ps(
-		_mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_yyyy), product),
-		_mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_zzzz), offset)));
+		_mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_y), product),
+		_mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_z), offset)));
 	return result;
 }
 
-// The incoming hit fraction limits the segment. The last inward crossing gives the entry normal
-// and fraction if it comes no later than the first exit. A ray starting strictly inside misses.
+// Tests whether the ray enters the hull at or before the incoming hit fraction.
+// A hit writes the entry normal and fraction and sets the shape key to NONE.
+// The last inward crossing must come no later than the first exit. A ray starting strictly inside misses.
 // @retail 0x2fd5c0
 c_havok_hull_ray_result c_havok_hull_geometry_view::havok_hull_cast_ray(s_havok_hull_ray const *ray, s_havok_collection_ray_hit *hit) const
 {
@@ -64,7 +58,7 @@ c_havok_hull_ray_result c_havok_hull_geometry_view::havok_hull_cast_ray(s_havok_
 	for (int index = planes_used - 1; index >= 0; index--)
 	{
 		__m128 const plane = planes[index];
-		__m128 const offset = _mm_shuffle_ps(plane, plane, k_shuffle_wwww);
+		__m128 const offset = _mm_shuffle_ps(plane, plane, k_havok_splat_w);
 		float const from_distance = havok_hull_plane_distance(plane, offset, ray->from);
 		float const to_distance = havok_hull_plane_distance(plane, offset, ray->to);
 		if (from_distance >= 0.0f)
@@ -110,6 +104,7 @@ c_havok_hull_ray_result c_havok_hull_geometry_view::havok_hull_cast_ray(s_havok_
 
 inline void havok_hull_set_vertex(__m128 &vector, float x, float y, float z, float w)
 {
+	// The vector is filled one float at a time.
 	float *terms = (float *)&vector;
 	terms[0] = x;
 	terms[1] = y;
@@ -127,11 +122,13 @@ struct s_havok_expanded_hull_vertex
 	}
 };
 
+// Unpacks vertex_count vertices into the caller's buffer and returns that buffer.
 // Each output vector carries the hull radius in its fourth component. The last block may be partial.
 // @retail 0x2fd730
 __m128 *c_havok_hull_geometry_view::havok_hull_get_vertices(__m128 *out) const
 {
 	s_havok_hull_vertex_group const *block = vertex_blocks;
+	// Each copy writes one vector in the caller's array.
 	s_havok_expanded_hull_vertex *next = (s_havok_expanded_hull_vertex *)out;
 	__m128 vertex;
 	int remaining_minus_one = vertex_count - 1;
@@ -165,6 +162,7 @@ __m128 *c_havok_hull_geometry_view::havok_hull_get_vertices(__m128 *out) const
 	return out;
 }
 
+// The geometry view exposes the stored blocks and planes as typed arrays for both queries.
 c_havok_hull_ray_result c_shape_array_members::cast_ray(s_havok_hull_ray const *ray, s_havok_collection_ray_hit *hit) const
 {
 	return ((c_havok_hull_geometry_view const *)this)->havok_hull_cast_ray(ray, hit);

@@ -21,12 +21,13 @@
 #include "player_datum.h"
 #include <stddef.h>
 
+/* array_quicksort passes entries without their type. The sort key comes first in each entry. */
 typedef bool (__stdcall *t_session_summary_compare)(const void *, const void *, const void *);
 
 /* What the description tells about a player, kept beside the sort key until the players are in order. */
 struct s_summary_player
 {
-	dword user_id[3];
+	dword xuid[sizeof(XUID) / sizeof(dword)];
 	s_player_properties properties;
 };
 
@@ -36,8 +37,10 @@ struct s_summary_player_sort_entry
 	s_summary_player player;
 };
 
-// The host builds this description for search replies and quality of service probes.
-// A session needs a network type and a live membership before it can appear in the browser.
+// Fills in the party's listing for the session browser and returns true if the party can be listed.
+// It needs a network type and a live session. The host sends the listing in search replies and
+// quality of service probes.
+// The nested tests and the pointer to the network type stand to match the original's code.
 // @retail 0x64d70
 bool __stdcall network_session_build_browser_summary(s_session_description *output)
 {
@@ -63,6 +66,8 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 						bool include_scores = false;
 						dword teams_with_players = 0;
 						long member_index = current->host_member_index;
+						// The live roster has the layout of s_network_session_membership. The cast matches the
+						// original's code.
 						s_network_session_membership *membership = (s_network_session_membership *)&current->membership_version;
 						s_game_variant const *variant = 0;
 						if (SESSION_STATE_IS_LIVE(current->state))
@@ -89,7 +94,7 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 							summary_name[k_session_description_name_length - 1] = 0;
 						}
 						network_session_get_key(session, (s_session_id *)&output->session_id, (byte *)&output->key, NULL, NULL);
-						memcpy(&output->host_address, membership->members[member_index].words, sizeof(output->host_address));
+						memcpy(&output->host_address, &membership->members[member_index].identity, sizeof(output->host_address));
 						long machine_limit = k_session_description_maximum_players;
 						if (SESSION_STATE_IS_LIVE(session->state))
 							machine_limit = session->max_member_count;
@@ -160,15 +165,17 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 							{
 								const s_network_session_player *source = &membership->players[i];
 								s_summary_player *player = &entries[count].player;
-								memcpy(player->user_id, source, sizeof(player->user_id));
+								// The first two fields of a session player, user_id and user_flags, form the XUID.
+								memcpy(player->xuid, source, sizeof(player->xuid));
 								memcpy(&player->properties, source->assigned_properties, sizeof(player->properties));
 								entries[count].sort.player_index = i;
 								entries[count].sort.score = 0;
 								entries[count].sort.team_score = 0;
+								// The scores come from the statborg, the table of the match's statistics.
 								if (include_scores && i != NONE && i >= 0 && i < g_player_records->high_water_index)
 								{
 									s_player_datum const *datum = (s_player_datum const *)(g_player_records->data + i * g_player_records->size);
-									if (datum->identifier && datum->team_byte != 0xff)
+									if (datum->identifier && datum->team_byte != k_no_team_byte)
 									{
 										entries[count].sort.score =
 											game_engine_get_individual_score(player_index_from_absolute_index(i));
@@ -184,7 +191,7 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 						output->player_count = (short)count;
 						for (long j = 0; j < count; j++)
 						{
-							memcpy(&output->player_id_list[j], entries[j].player.user_id, sizeof(entries[j].player.user_id));
+							memcpy(&output->player_id_list[j], entries[j].player.xuid, sizeof(entries[j].player.xuid));
 							memcpy(output->player_names[j], entries[j].player.properties.name, sizeof(output->player_names[j]));
 							output->player_scores[j] = entries[j].sort.score;
 							output->player_teams[j] = entries[j].player.properties.team;

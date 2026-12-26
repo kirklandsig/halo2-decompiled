@@ -6,11 +6,12 @@ enum
 	k_destructor_free_memory_flag = 1
 };
 
+// Only release_id is called here. The first two entries mark the destructor and contact insertion.
 class c_havok_multiray_cleanup_owner
 {
 public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
+	virtual void destroy() = 0;
+	virtual void add_contact() = 0;
 	virtual void release_id(unsigned long id) = 0;
 };
 
@@ -36,5 +37,5 @@ void c_havok_multiray_cleanup_view::havok_multiray_convex_agent_cleanup()
 			owner->release_id(entry->id);
 		}
 	}
-	slot0(k_destructor_free_memory_flag);
+	destroy(k_destructor_free_memory_flag);
 }

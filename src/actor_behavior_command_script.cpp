@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* The behavior that carries out a command script (4), the aim of the path recovery (0x81), and the lookup of a
-   running behavior on the actor's stack. These functions are built without SSE, unlike the functions
-   in actor_behavior.cpp. */
+/* Runs command scripts, directs fire during path recovery and finds a running behavior on the actor's
+   stack. These functions are built without SSE, unlike the functions in actor_behavior.cpp. */
 
 #include "base_definitions.h"
 #include "ai_clumps.h"
@@ -28,7 +27,8 @@ __declspec(noinline) short actor_behavior_find_level(long actor_index, short typ
 short actor_behavior_find_level(long actor_index, short type)
 {
 	short result = NONE;
-	s_slot_owner_entry *owner = (s_slot_owner_entry *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_slot_owner_entry));
+	s_slot_owner_entry *owner = (s_slot_owner_entry *)(g_actors->data +
+		(actor_index & k_record_pool_index_mask) * sizeof(s_slot_owner_entry));
 	short current = owner->current;
 	short level;
 
@@ -58,18 +58,17 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 	{
 		s_slot *child = level + 1 < k_actor_behavior_depth ? &actor->slots[level + 1] : NULL;
 		short type = child->type;
-		/* The child evaluator receives the original slot argument. */
 		if (type >= 0 && type < k_slot_type_count &&
 			g_actor_behavior_handler_table[type]->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
 			(g_actor_behavior_handler_table[type]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
 			(g_actor_behavior_allowed_types[type >> k_behavior_type_word_shift] &
 				(1 << (type & k_behavior_type_bit_mask))) && child->state == _slot_running &&
 #if GAME_BUILD
-			/* Some evaluators take the address of a slot to fill in here. The PC version passes the argument
-			   whole, because as a bool it could be cut to one byte. */
+			/* Pass the whole address so the child evaluator can fill in the candidate slot. */
 			g_actor_behavior_handler_table[type]->evaluate_argument(actor_index, child, candidate_slot) ==
 				g_actor_behavior_result_continue)
 #else
+			/* The original call reads just the first byte of the address as a bool. */
 			g_actor_behavior_handler_table[type]->evaluate(actor_index, child, *(bool *)&candidate_slot) ==
 				g_actor_behavior_result_continue)
 #endif
@@ -99,6 +98,7 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 	return result;
 }
 
+// Give an active command script high priority.
 // @retail 0x1b2da0
 short __stdcall actor_behavior_command_script_priority(long actor_index)
 {
@@ -109,6 +109,7 @@ short __stdcall actor_behavior_command_script_priority(long actor_index)
 	return result;
 }
 
+// Start the script ready to choose its first child.
 // @retail 0x1b2de0
 bool __stdcall actor_behavior_command_script_start(long actor_index, s_slot *slot)
 {
@@ -124,7 +125,8 @@ bool __stdcall actor_behavior_command_script_start(long actor_index, s_slot *slo
 // @retail 0x1b2e00
 void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot)
 {
-	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	s_actor_view *actor = (s_actor_view *)(g_actors->data +
+		(actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 	s_command_script_behavior_state *state = (s_command_script_behavior_state *)slot;
 
 	if (!state->finished && actor->active_command_script_index != NONE)

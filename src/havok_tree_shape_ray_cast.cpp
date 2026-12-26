@@ -3,8 +3,9 @@
 // Each call builds a fresh cast on the stack.
 #include "havok_tree_shape.h"
 
-// Casts the ray against the tree's children and returns true if any child reports a hit.
-// The caller sets the initial fraction in the output, which receives the last reported hit and its child key.
+// Casts the ray against the tree's children and returns true if a child reports a hit.
+// The caller sets the hit fraction in the output, which limits the first test. Each hit lowers
+// the limit for the tests after it, so the output ends with the closest hit and its child key.
 // @retail 0x2df6e0
 s_havok_tree_cast_answer c_havok_tree_shape::havok_tree_shape_cast_ray(void const *ray, void *output)
 {

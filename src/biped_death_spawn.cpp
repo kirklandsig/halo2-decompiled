@@ -22,7 +22,7 @@ void __stdcall biped_spawn_characters_on_death(long object_index)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_biped_definition *definition =
-		(s_biped_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		(s_biped_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	long character_tag_index = definition->biped.death_spawn_character.tag_index;
 
 	if (character_tag_index != NONE && TEST_FIELD_BIT((definition->biped.flags >> _biped_death_spawn_bit) & 1))

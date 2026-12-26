@@ -146,7 +146,7 @@ struct s_frame_storage
 			real brightness_threshold;
 			real bloom_strength;
 			real target_gamma;
-			dword flags;
+			dword flags; /* Fog layers that the viewer's cluster turns off (fog_records.h). */
 			byte plane_and_presence[0x254 - 0x240];
 			real plane_distance;
 			real plane_viewer_depth;

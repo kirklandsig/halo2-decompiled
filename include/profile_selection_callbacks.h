@@ -1,20 +1,24 @@
-/* Deleting a profile the game could not read and checking whether automatic online sign-in is available. */
+/* What the list of profiles (profile_select_screen.h) shares with the saving of files and with online sign-in:
+   the count of outstanding saved game requests, the deletion of a profile that the game could not read
+   and the check for automatic online sign-in. */
 
 #ifndef PROFILE_SELECTION_CALLBACKS_H
 #define PROFILE_SELECTION_CALLBACKS_H
 
-/* The profile list waits for outstanding saved game requests before refreshing its cache. */
+/* How many saved game requests are outstanding. The profile list refreshes its cache only at zero. */
 extern long g_saved_game_request_count;
 
-/* All controllers share one attempt. Once allowed, online_find_automatic_signin_user uses it
+/* Set once the game has tried to sign a player in online by the gamertag of the chosen profile. All
+   controllers share one attempt. Once allowed, online_find_automatic_signin_user uses it
    even if the profile has no gamertag or no matching account is found. */
 extern bool g_online_auto_signin_attempted;
 
-/* On confirmation, tries to delete the pending file and adjusts the slots' file indices.
-   Clears the pending index and returns true even if deletion fails. */
+/* Tries to delete the unreadable profile once the player has confirmed it, and adjusts the slots' file
+   indices. Clears the pending index and returns true even if deletion fails. */
 bool __stdcall dialog_callback_delete_unreadable_profile(long unused);
 
-/* True before the first attempt if the network is running and the console allows automatic sign-in. */
+/* Tells whether an automatic sign-in may still be tried. True before the first attempt if the network is
+   running and the console's setting allows it. */
 bool __fastcall online_can_sign_in_automatically();
 
 #endif

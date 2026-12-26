@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // After a fight, actors can visit an enemy body before checking on fallen allies or regrouping.
-// The joint search in actor_behavior_search_and_retreat.cpp also uses the inspection and grenade triggers here.
+// The joint search in actor_behavior_joint_search.cpp also uses the inspection and grenade triggers here.
 // Start at actor_behavior_postcombat_choose_initial for the first phase and actor_behavior_postcombat_choose for both.
 
 #include "base_definitions.h"
@@ -15,7 +15,7 @@
 #include "actor_path_movement.h"
 #include <string.h>
 #include "actor_behavior_postcombat.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "actor_behavior.h"
 #include "actor_behavior_deploy_weapon.h"
 #include "random_fraction.h"
@@ -26,7 +26,7 @@
 #include "ai_visibility_probes.h"
 #include "ai_clumps.h"
 #include "actor_behavior_command_script.h"
-#include "actor_behavior_flee_projectile.h"
+#include "actor_grenade_preparation.h"
 #include "ai.h"
 #include "unit_animation_control.h"
 
@@ -250,7 +250,8 @@ short __stdcall actor_behavior_ally_body_priority(long actor_index)
 
 	while (prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = (s_prop_node_view *)(node_pool->data + (prop_ref_index & 0xffff) * sizeof(s_prop_node_view));
+		s_prop_node_view *node = (s_prop_node_view *)(node_pool->data +
+			(prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_node_view));
 
 		prop_ref_index = node->next_index;
 		if (node->type != _prop_ally_body)
@@ -259,8 +260,8 @@ short __stdcall actor_behavior_ally_body_priority(long actor_index)
 			continue;
 		if (prop_node_state(node)->sample_ticks == NONE)
 			continue;
-		if (((s_slot_object_view *)((s_object_header_view *)object_pool->data)[node->object_index & 0xffff].object)->ai_flags &
-			k_body_claimed_flag)
+		if (((s_slot_object_view *)((s_object_header_view *)object_pool->data)
+			[node->object_index & k_record_pool_index_mask].object)->ai_flags & k_body_claimed_flag)
 			continue;
 		result = k_actor_priority_high;
 		break;
@@ -320,8 +321,8 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Chooses a child behavior by priority. If the actor belongs to a clump outside its postcombat state,
-// the group ends if the child index is still unset after the choice or the next slot holds the hold position behavior.
+// Chooses a child behavior by priority. Once the actor's group (clump) leaves postcombat,
+// end this behavior if the choice leaves the child index unset or the next behavior is hold position.
 // @retail 0x1b3e20
 short __stdcall actor_behavior_postcombat_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -363,7 +364,9 @@ bool __stdcall actor_behavior_regroup_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Ends if the search is complete without a partner or the actor arrives. On arrival it greets its partner.
+// Ends regrouping on arrival and greets the partner if present. It also ends if the search is
+// marked complete without a partner. No regroup callback here sets that flag, so the actor
+// can search again on each path update.
 // @retail 0x1b3f60
 short __stdcall actor_behavior_regroup_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {

@@ -22,8 +22,9 @@ static inline bool geometry_part_type_takes_lightmap(long type)
 }
 
 /* Returns true for part types 4 and 5 (s_geometry_part_range::type). Surface lighting skips the
-   lightmap for them, visible_geometry_set_vertex_bounds enables position decompression (flag 1),
-   and render_model_draw_with_nodes limits drawing to matching parts. */
+   lightmap for both. When the model has vertex bounds, visible_geometry_set_vertex_bounds enables
+   position decompression (flag 1) for both. render_model_draw_with_nodes skips type 5 before this
+   test, so only type 4 passes it there. */
 // @retail 0x13d9f0
 bool geometry_part_skips_lightmap(long type)
 {
@@ -39,7 +40,7 @@ long geometry_material_get_bitmap(s_material_shader_reference const *material)
 	if (material && material->shader_tag_index != NONE)
 	{
 		s_material_shader_data *shader_data =
-			((s_material_shader *)g_tag_instances[material->shader_tag_index & 0xffff].bytes)->data;
+			((s_material_shader *)g_tag_instances[material->shader_tag_index & k_tag_index_mask].bytes)->data;
 		result = *shader_data->bitmap_index_table;
 		if (result != NONE)
 		{

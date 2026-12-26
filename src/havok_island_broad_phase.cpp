@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// The broad phase sweeps the bounding boxes of an island's members to find overlaps that begin or
-// end. The island uses these two lists of 8-byte pairs to rebuild its list of 16-byte overlap records.
+// The broad phase finds pairs of bodies whose bounding boxes overlap.
+// havok_broad_phase_sweep_island collects overlaps that begin or end. havok_island_update_pairs
+// uses these two lists of 8-byte pairs to rebuild the island's 16-byte overlap records.
 #include "havok_stack_arrays.h"
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
@@ -9,10 +10,11 @@
 // The dispatcher needs both the endpoints within each pair and the pairs themselves in key order.
 void __cdecl havok_broadphase_prepare_pair_list(s_havok_overlap_pair *pairs, long count);
 
+// The sweep reads the contact margin from the world's collision input.
 struct s_havok_broad_phase_tolerance
 {
-	long field_0;
-	long field_4;
+	long dispatcher;
+	long filter;
 	float distance;
 };
 
@@ -29,11 +31,13 @@ struct s_havok_broad_phase_world
 	s_havok_broad_phase_tolerance *get_tolerance() const { return tolerance; }
 };
 
+// Each record holds two endpoint addresses, the collision agent that tests them for
+// contact and the step for the contact time search.
 struct s_havok_island_cache_entry
 {
-	long field_0;
-	long field_4;
-	long field_8;
+	long first;
+	long second;
+	long agent;
 	long search_step;
 };
 
@@ -90,6 +94,7 @@ public:
 CHECK_OFFSET(c_havok_island_broad_phase_view, entries, 0x68);
 #undef c_havok_island_broad_phase_view
 
+// The stack buffer holds one 16-byte overlap record per vector.
 // The caller reserves enough space for all retained records before copying them back.
 inline void havok_island_replace_pair_records(s_havok_island_overlap_array &entries, s_havok_stack_vector_buffer const &from)
 {
@@ -126,6 +131,8 @@ void c_havok_island_pair_collector::havok_island_update_pairs(s_havok_overlap_pa
 	c_havok_overlap_dispatcher *const dispatcher = world->dispatcher;
 	dispatcher->havok_broadphase_dispatch_pair_changes(added, added_count, removed, removed_count, pair_filter);
 	world->dispatcher->handler = &world->dispatcher->own_handler;
+
+	// The callbacks stop at the last changed pair. Later records carry over unchanged.
 	while (read < end)
 	{
 		*write = *read;
@@ -133,6 +140,8 @@ void c_havok_island_pair_collector::havok_island_update_pairs(s_havok_overlap_pa
 		read++;
 	}
 	kept.size = write - (s_havok_island_cache_entry *)kept.data;
+
+	// The temporary list now holds the complete set of overlaps.
 	if ((long)(entries.capacity_and_flags & k_havok_array_capacity_mask) < kept.size)
 	{
 		if ((entries.capacity_and_flags & k_havok_array_unowned_flag) == 0)
@@ -183,15 +192,15 @@ public:
 struct s_havok_sweep_shape_motion
 {
 	c_havok_broad_phase_shape *shape;
-	long field_4;
+	long key;
 	s_havok_sweep_body_motion const *motion;
-	long field_c;
+	long parent;
 };
 
 // The broad phase uses this part of the collidable as its handle.
 struct s_havok_broad_phase_key
 {
-	long field_0;
+	long sweep_box_index;
 };
 
 struct s_havok_sweep_collidable : s_havok_sweep_shape_motion, s_havok_broad_phase_key
@@ -216,11 +225,13 @@ public:
 	virtual void sweep(s_havok_broad_phase_key **handles, s_havok_axis_sweep_box *bounds, long count, s_havok_stack_pair_array *added, s_havok_stack_pair_array *removed) {}
 };
 
-// The input argument is unused. Each box gets half the world's collision tolerance.
-// Pending pairs join the new overlaps before dispatch.
+// Sweeps the island's bounding boxes and updates its overlap records.
+// Each box gets half the world's collision tolerance. Pending pairs join the new overlaps
+// before dispatch. The input argument is unused.
 // @retail 0x3175e0
 void c_havok_island_collision_detection::havok_broad_phase_sweep_island(void const *broadphase, void const *input)
 {
+	// The world passes the sweep object through an untyped pointer.
 	c_havok_broad_phase_sweep *sweep = (c_havok_broad_phase_sweep *)broadphase;
 	havok_broad_phase_add_timer("LtBroadPhase");
 	s_havok_stack_pair_array added(world->pair_capacity);

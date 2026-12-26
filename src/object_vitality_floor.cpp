@@ -6,7 +6,7 @@
 #include "globals.h"
 #include "object_datum.h"
 #include "object_vitality_floor.h"
-#include "simulation_update_minimum_size.h"
+#include "damage.h"
 
 #define k_vitality_floor_threshold 0.0002f
 

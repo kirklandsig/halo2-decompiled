@@ -39,8 +39,9 @@ inline void havok_contact_factory_release(c_havok_referenced_object *object)
 	}
 }
 
+// Registers contact factories for the three response types. Each factory fills its row and
+// column, so the last type registered for a pair wins.
 // Type 1 pushes bodies apart, type 2 only reports contacts, and type 3 ignores them.
-// Each factory fills its row and column, so the last type registered for a pair wins.
 // The table keeps its own references to the factories.
 // @retail 0x30c770
 void c_havok_pair_factory_setup::havok_world_register_contact_factories()

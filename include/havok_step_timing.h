@@ -13,7 +13,7 @@ struct s_havok_solver_timing;
 // The solver uses the duration of one iteration and of the whole step, along with their reciprocals.
 struct s_havok_solver_step_times
 {
-	float scaled_delta;
+	float substep_time;
 	float inverse_substep_time;
 	float full_step_time;
 	float inverse_full_step_time;

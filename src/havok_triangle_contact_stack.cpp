@@ -7,7 +7,8 @@
 #include "havok_reversed_collectors.h"
 #include "havok_wrapped_shape_queries.h"
 
-// If the stack has too little room, the allocator supplies an overflow block through slot 9.
+// Reserves size bytes on the allocator's temporary stack and returns the start of the block.
+// If the stack has too little room, allocate_stack_overflow supplies a block elsewhere.
 inline void *havok_triangle_contact_stack_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;
@@ -22,7 +23,7 @@ inline void *havok_triangle_contact_stack_allocate(long size)
 	return block;
 }
 
-// The welder requests one 48-byte slot per entry in the list of part agents.
+// Reserves the temporary array. The welder requests one 48-byte slot per entry in the list of part agents.
 // The allocator takes the size in bytes, rounded up to a multiple of 16.
 // @retail 0x2faeb0
 s_havok_triangle_contact_stack::s_havok_triangle_contact_stack(long capacity)
@@ -34,7 +35,7 @@ s_havok_triangle_contact_stack::s_havok_triangle_contact_stack(long capacity)
 	stack_block = (s_havok_triangle_contact_candidate *)block;
 }
 
-// The original stack block goes back to the allocator even if the array grew into a separate block.
+// Gives the original stack block back to the allocator, even if the array grew into a separate block.
 // @retail 0x2faf50
 s_havok_triangle_contact_stack::~s_havok_triangle_contact_stack()
 {
@@ -59,7 +60,8 @@ void c_havok_tree_penetration_query::havok_reversed_sphere_welder_penetrations(
 	havok_tree_agent_penetrations(sphere_body, &child, input, &swapped);
 }
 
-// The distance test takes the sphere first. The collector moves each point to the sphere
+// Finds closest points between the sphere and the wrapped tree's children. The distance test takes the
+// sphere first. The collector moves each point to the sphere
 // and reverses its normal for the caller.
 // @retail 0x2fb070
 void c_havok_tree_closest_points::havok_reversed_sphere_welder_proximity(

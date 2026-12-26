@@ -1,5 +1,9 @@
-/* The structure BSP groups repeated models, quads and triangles into batches in an octree.
-   The renderer finds visible cells, chooses materials and draws each batch from its geometry page. */
+/* The models, quads and triangles that a level repeats in many places. The structure BSP (the loaded section
+   of the level) groups them into batches in an octree. The renderer finds the visible cells, chooses
+   materials and draws each batch.
+   Start at s_placement_table_view, the whole table of a section. A batch draws from two places. Its geometry
+   page (s_placement_block) holds the placements or their vertices. Its definition (s_placement_definition), a tag
+   that batches share, holds the materials, the draw settings and the model that is repeated. */
 
 #ifndef PLACEMENT_TABLE_H
 #define PLACEMENT_TABLE_H
@@ -29,7 +33,8 @@ enum e_placement_type
 struct s_placement_block_contents;
 struct s_stream_description;
 
-/* A BSP page in the geometry cache. Its contents hold model instances and vertex streams. */
+/* A geometry page: a block of the level's data that the geometry cache loads when it is needed. Its contents
+   hold model instances and vertex streams. */
 struct s_placement_block
 {
 	s_geometry_block_info block;
@@ -109,7 +114,8 @@ struct s_octree_output
 	point3f center;
 };
 
-/* The BSP stores batches in an octree centered on center. Each leaf cell is eight units wide. */
+/* The placement table of one structure BSP: its batches and the octree that finds them. center is the middle of
+   the tree. Each leaf cell is eight units wide. */
 struct s_placement_table_view
 {
 	point3f center;
@@ -181,7 +187,8 @@ CHECK_OFFSET(s_placement_kind, type, 0x4);
 CHECK_OFFSET(s_placement_kind, count, 0xc);
 CHECK_OFFSET(s_placement_kind, settings, 0x10);
 
-/* A placement tag supplies the materials, draw ranges and cached geometry for batches using this model. */
+/* The placement tag that a batch names. It supplies the materials, the draw ranges and the cached geometry of the
+   repeated model. */
 struct s_placement_definition
 {
 	long material_count;
@@ -206,6 +213,7 @@ CHECK_OFFSET(s_placement_definition, materials, 0x4);
 CHECK_OFFSET(s_placement_definition, group_count, 0x10);
 CHECK_OFFSET(s_placement_definition, groups, 0x14);
 
+/* The parts of s_placement_instance::packed. */
 #define PLACEMENT_KIND(packed) ((packed) & 7)
 #define PLACEMENT_VARIANT(packed) (((packed) >> 3) & 0x3f)
 #define PLACEMENT_TURN(packed) (((packed) >> 9) & 0xf)

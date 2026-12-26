@@ -19,20 +19,22 @@ struct s_havok_collection_child_buffer
 	__m128 storage[k_havok_collection_child_buffer_vectors];
 };
 
-/* Collections supply children by key. Queries use -1 to mark the end of the key sequence. */
+/* Collections supply children by key. Queries use -1 to mark the end of the key sequence.
+   The first ten slots follow c_shape_query_base in shape_query_base.h.
+   The collection's own operations begin with child_count. */
 class c_havok_keyed_shape_collection
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
+	virtual void unused_destructor_slot() {}
+	virtual void unused_copy_name_slot() {}
+	virtual void unused_set_name_slot() {}
+	virtual void unused_get_type_descriptor_slot() {}
+	virtual void unused_add_referenced_object_slot() {}
+	virtual void unused_shape_kind_slot() {}
+	virtual void unused_get_bounds_slot() {}
+	virtual void unused_reach_slot() {}
+	virtual void unused_cast_ray_slot() {}
+	virtual void unused_collect_hit_slot() {}
 	virtual long child_count() const { return 0; }
 	virtual long first_key() const { return 0; }
 	virtual long next_key(long key) const { return 0; }
@@ -108,10 +110,11 @@ public:
 				return i;
 			}
 		}
-		return -1;
+		return NONE;
 	}
 
-	/* Skip accepted children for which the dispatcher creates no agent. */
+	/* Builds a list of agents for children that pass the collision filter.
+	   An accepted child is left out if the dispatcher returns no agent. */
 	c_havok_collection_agent(s_havok_list_parent_body const *collection_body, c_havok_child_dispatch_shape **other,
 		s_havok_list_agent_context const *context, long shared_contact_manager);
 

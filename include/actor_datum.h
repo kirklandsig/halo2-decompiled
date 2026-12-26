@@ -1,5 +1,8 @@
-/* Each actor remembers what it has seen and runs behaviors that choose where to move, look and fire.
-   The actor turns those choices into orders for its unit or swarm. */
+/* Start with s_actor_view, the main record for one actor in g_actors.
+   Each actor remembers what it has seen and runs behaviors that choose where to move, look and fire.
+   The actor turns those choices into orders for its unit or swarm.
+   The block of layout checks after s_actor_view starts with s_joint_invitation and lists record
+   sizes and field offsets in bytes. */
 
 #ifndef ACTOR_DATUM_H
 #define ACTOR_DATUM_H
@@ -120,7 +123,7 @@ union u_actor_target
 typedef s_path_node_position s_actor_point_target;
 
 /* The actor remembers whether it was chosen to regroup after combat and whether it has begun. */
-struct s_actor_flags314
+struct s_actor_regroup_flags
 {
 	dword has_started_regrouping : 1;
 	dword was_chosen_for_regrouping : 1;
@@ -249,7 +252,7 @@ struct s_actor_view
 	/* Each prop reference records what this actor knows about one object. */
 	long first_prop_ref_index;
 	byte tracked_prop_ref_indices[0x7c - 0x5c]; /* Eight long indices, cleared to NONE. See props.h. */
-	long clump_index;
+	long clump_index; /* Group of nearby actors on the same team. */
 	long next_index; /* Next actor in the clump. */
 
 	/* Alertness rises with danger. The decay timer accumulates while a drop in alertness is pending. */
@@ -271,6 +274,7 @@ struct s_actor_view
 	s_slot slots[k_actor_behavior_depth];
 	short current; /* Deepest occupied level, or NONE. */
 	byte unknown192[0x194 - 0x192];
+	/* Other actors can invite this one to share a behavior, called a joint. */
 	s_joint_invitation joint_invitations[k_maximum_joint_invitations];
 	s_slot_entry behavior_requests[NUMBEROF(((s_slot_owner_entry *)0)->entries)];
 	/* Each child timer holds the tick when it was last set or NONE. Melee uses 3, leap melee 4,
@@ -387,7 +391,7 @@ struct s_actor_view
 	short player_gaze_ticks;
 	short watching_player_index;
 	byte unknown312[2];
-	s_actor_flags314 postcombat_regroup_flags;
+	s_actor_regroup_flags postcombat_regroup_flags;
 	real damage_since_taunt;
 	short attention_player_index;
 	short player_attention_ticks;
@@ -842,7 +846,7 @@ struct s_actor_view
 	/* Animation and controls sent to the unit. */
 	long last_jump_attempt_time;
 	long animation_mode;
-	long unknown800; /* Reset to NONE, never sent to the unit. */
+	long unused_control_value; /* Reset to NONE, never sent to the unit. */
 	byte unknown804[8];
 	short output_aiming_mode;
 	byte unknown80e[2];
@@ -851,7 +855,7 @@ struct s_actor_view
 		struct
 		{
 			dword unknown0 : 13;
-			dword bit13 : 1; /* Vehicle melee sets this when the target is in reach. */
+			dword phantom_power_button : 1; /* Vehicle melee sets this within horizontal range. */
 			dword unknown14 : 18;
 		} unit_action_bits;
 		dword unit_action_requests;
@@ -871,6 +875,7 @@ struct s_actor_view
 	s_cs_state order;
 };
 
+/* Layout checks for the records above, then for the fields of s_actor_view. */
 CHECK_SIZE(s_joint_invitation, 0xc);
 CHECK_OFFSET(s_joint_invitation, participant_index, 0x2);
 CHECK_OFFSET(s_joint_invitation, joint_index, 0x4);
@@ -880,7 +885,7 @@ CHECK_OFFSET(s_location_view, sector_index, 0x10);
 CHECK_SIZE(s_reference_entry, 0x6);
 CHECK_OFFSET(s_reference_entry, reference, 0x2);
 CHECK_SIZE(u_actor_target, 0xc);
-CHECK_SIZE(s_actor_flags314, 0x4);
+CHECK_SIZE(s_actor_regroup_flags, 0x4);
 CHECK_SIZE(s_actor_point_entry, 0x1c);
 CHECK_OFFSET(s_actor_point_entry, surface_index, 8);
 CHECK_OFFSET(s_actor_point_entry, point, 0xc);
@@ -1164,7 +1169,7 @@ CHECK_OFFSET(s_actor_view, firing_position_history, 0x400);
 CHECK_OFFSET(s_actor_view, goal_type, 0x4ac);
 CHECK_OFFSET(s_actor_view, has_attempted_path_search, 0x506);
 CHECK_OFFSET(s_actor_view, animation_mode, 0x7fc);
-CHECK_OFFSET(s_actor_view, unknown800, 0x800);
+CHECK_OFFSET(s_actor_view, unused_control_value, 0x800);
 CHECK_OFFSET(s_actor_view, output_aiming_mode, 0x80c);
 CHECK_OFFSET(s_actor_view, primary_weapon_trigger, 0x820);
 CHECK_OFFSET(s_actor_view, offhand_weapon_trigger, 0x824);

@@ -1,5 +1,4 @@
-/* Squads choose seats by type. Scripts filter seats by controls and occupancy. Swarms supply
-   launch velocity and handle the end of a creature animation. */
+/* Squads choose seats by type. Scripts filter seats by controls and occupancy. */
 
 #ifndef UNIT_SEAT_FILTERS_H
 #define UNIT_SEAT_FILTERS_H
@@ -23,7 +22,6 @@ enum
 };
 
 struct s_object_seat;
-union point3f;
 
 /* Mode 0 skips seat types 0, 3 and 4. Modes 1 through 5 require types 1, 2, 5, 3 and 4
    respectively. Other modes never match.
@@ -48,12 +46,5 @@ bool __fastcall unit_seat_is_allowed(long filter_range, long object_index, long 
 long __fastcall unit_collect_filtered_seats(
 	long unit_index, long filter_range, long seat_type, long occupancy, s_object_seat *results,
 	long maximum_count);
-
-/* Consume a pending swarm launch and write its velocity once. Otherwise return false. */
-bool __fastcall creature_get_pending_launch_velocity(long object_index, point3f *velocity);
-
-/* A swarm creature can revive the dead biped it rides and try to give it an actor.
-   The swarm removes the creature even if actor creation fails. The stance and set are ignored. */
-void __fastcall creature_on_animation_end(long object_index, long active_stance, long current_set);
 
 #endif

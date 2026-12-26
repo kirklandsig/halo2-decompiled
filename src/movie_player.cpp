@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The game plays movies during startup, loading, attract mode and the credits.
+/* The game plays movies during startup, loading, attract mode and the credits. Attract mode is the movie that the
+   main menu starts when nobody touches a controller.
    Decoder buffers and the frame texture share a block borrowed from the texture cache.
    Start at bink_playback_open_movie, at the end. The renderer calls bink_playback_present_frame for each draw. */
 
@@ -14,7 +15,7 @@
 #include "main_map_resources.h"
 #include "texture_cache_bitmaps.h"
 #include "main_frame_timing.h"
-#include "camera_director_and_spectator.h"
+#include "input_gamepads.h"
 #include "bink_frame_display.h"
 #include "render_pass_states.h"
 #include "map_transfer_status.h"
@@ -60,6 +61,7 @@ dword g_attract_mode_idle_start_time;
 extern dword g_window_manager_time_ms;
 #endif
 
+/* The calls into the Bink library, which decodes the movies. */
 int __stdcall bink_is_frame_pending(void *movie);
 int __stdcall bink_decode_current_frame(void *movie);
 void __stdcall bink_advance_movie_frame(void *movie);
@@ -110,13 +112,16 @@ s_bink_bitmap g_bink_bitmap;
 struct D3DTexture *bink_create_frame_texture(long width, long height, short format,
 	void *(__stdcall *allocate)(long size, long alignment), long *texture_size, void **texture_data,
 	struct D3DTexture *header);
+
+/* More calls into the Bink library, for opening a movie and its sound. */
 void __stdcall bink_register_sound_opener(void *open, void *direct_sound);
 void *__stdcall bink_open_movie(char const *name, dword flags);
 int __stdcall bink_track_set_mix_bins(void *movie, dword track, dword *bins, dword count);
 int __stdcall bink_track_set_bin_volumes(void *movie, dword track, dword *bins, long *volumes, dword count);
 void *__stdcall bink_on_direct_sound_open(void *direct_sound);
 
-/* Both memory callbacks sample the free physical memory in kilobytes. */
+/* Samples the free physical memory in kilobytes, as both memory callbacks do on each call. Nothing in the game reads
+   the sample. */
 PRIVATE inline void bink_update_memory_available(void)
 {
 	MEMORYSTATUS status;
@@ -127,19 +132,21 @@ PRIVATE inline void bink_update_memory_available(void)
 	g_bink_available_memory_kb = status.dwAvailPhys >> k_bytes_to_kilobytes_shift;
 }
 
+// Samples the free physical memory while a movie opens and after each allocation by the decoder.
 // @retail 0x155e50
 void bink_refresh_available_memory(void)
 {
 	bink_update_memory_available();
 }
 
+// Tells whether the player is set up and has a movie open.
 // @retail 0x155f60
 bool bink_playback_has_open_movie(void)
 {
 	return g_movie_player_state.movie && g_movie_player_state.initialized;
 }
 
-// Returning the block to the texture cache also releases the frame texture stored in it.
+// Gives the borrowed block back to the texture cache, and with it the frame texture stored there.
 // @retail 0x1565e0
 void bink_release_memory(void)
 {
@@ -152,7 +159,7 @@ void bink_release_memory(void)
 	}
 }
 
-// Closing the movie restores the game's usual frame timing.
+// Closes the movie, gives its memory back and restores the game's usual frame timing.
 // @retail 0x156560
 void bink_close_movie(void)
 {
@@ -172,7 +179,7 @@ void bink_close_movie(void)
 	}
 }
 
-/* The texture cache calls this when it needs the borrowed block back.
+/* Closes the movie because the texture cache needs the borrowed block back.
    The callback repeats the body of bink_close_movie to match the original's code. */
 // @retail 0x1566c0
 void __stdcall bink_on_memory_release(dword address, dword user_data)
@@ -193,7 +200,7 @@ void __stdcall bink_on_memory_release(dword address, dword user_data)
 	}
 }
 
-// Playback restarts the attract mode idle timer when it ends.
+// Closes the movie and restarts the idle timer of attract mode.
 // With k_movie_flag_request_main_menu set, it also requests the main menu.
 // @retail 0x1565a0
 void bink_playback_end(void)
@@ -249,6 +256,7 @@ void *__stdcall bink_texture_allocate(long size, long alignment)
 	return result;
 }
 
+// Tells whether the decoder has freed all its buffers.
 // @retail 0x156690
 bool bink_allocation_table_is_empty(void)
 {
@@ -264,9 +272,10 @@ bool bink_allocation_table_is_empty(void)
 	return result;
 }
 
-// bink_playback_register_memory_callbacks registers this allocator and bink_memory_free.
+// Gives the decoder a buffer from the bottom of the borrowed block, or NULL if the space or the slots run out.
 // The decoder can take up to 16 buffers before it must free them all to start over.
 // Each allocation leaves up to 12 KB of padding before the next buffer.
+// bink_playback_register_memory_callbacks registers this allocator and bink_memory_free.
 // @retail 0x156710
 void *__stdcall bink_memory_allocate(unsigned long size)
 {
@@ -313,7 +322,7 @@ void __stdcall bink_memory_free(void *block)
 	bink_update_memory_available();
 }
 
-// Holding any analog button, Start or Back on any controller counts as a skip request.
+// Tells whether somebody asks to skip the movie by holding any analog button, Start or Back on any controller.
 // @retail 0x156ab0
 bool bink_skip_button_is_down(void)
 {
@@ -343,7 +352,8 @@ bool bink_skip_button_is_down(void)
 	return result;
 }
 
-// The player advances the movie and copies the decoded frame into the texture for the next draw.
+// Decodes the current frame, moves the movie on to the next one and copies the decoded frame into the texture
+// for the next draw.
 // @retail 0x1568d0
 void bink_decode_frame(void)
 {
@@ -398,6 +408,7 @@ void bink_playback_poll_frame_and_skip(bool synchronous)
 	}
 }
 
+// Draws the open movie, after decoding its next frame if that is due, and then polls for a skip.
 // With vertical sync, every presentation advances the movie by one frame.
 // Otherwise the poll after drawing waits for the next frame and requests a decode for the next draw.
 // @retail 0x156040
@@ -419,6 +430,8 @@ void bink_playback_present_frame(void)
 	}
 }
 
+/* The pixel format of a frame in the two codes it needs, copy_flags for the decoder and pixel_format for the bitmap
+   (_bitmap_format_color_8). */
 struct s_bink_surface
 {
 	dword copy_flags;
@@ -430,6 +443,8 @@ struct s_bink_surface
 	}
 };
 
+/* bink_playback_open_movie keeps this record and s_bink_image on its stack and uses only the pair at the end of
+   each. What the space before it was for is unknown. */
 struct s_bink_texture_request
 {
 	byte unknown00[0x18];
@@ -454,9 +469,9 @@ struct s_bink_image
 	s_bink_pixels pixels;
 };
 
-/* Opening a movie sets up sound and decodes the first frame. k_movie_flag_allow_during_map_copy
-   permits playback during a map copy and raises the memory budget from 4 MB to 20 MB. A pending
-   copy or k_movie_flag_start_unskippable clears can_skip until the loader finishes waiting. */
+/* Opens the movie at name, sets up its sound and decodes the first frame. flags are the k_movie_flag_ values.
+   k_movie_flag_allow_during_map_copy permits playback during a map copy and raises the memory budget from 4 MB to
+   20 MB. A pending copy or k_movie_flag_start_unskippable clears can_skip until the loader finishes waiting. */
 // @retail 0x156090
 void bink_playback_open_movie(char const *name, dword flags)
 {
@@ -579,7 +594,8 @@ void bink_playback_open_movie(char const *name, dword flags)
 				// Keep the second texture check after the memory calls as in the original.
 				if (g_movie_player_state.texture)
 				{
-					// Draw the movie at unit scale with premultiplied alpha.
+					// Draw the movie at unit scale with premultiplied alpha. The player's state keeps the quad's
+					// settings as plain bytes, hence the casts.
 					memset(g_movie_player_state.material, 0, sizeof(g_movie_player_state.material));
 					((s_interface_quad_request *)g_movie_player_state.material)->transform_scale_x = 1.0f;
 					((s_interface_quad_request *)g_movie_player_state.material)->transform_scale_y = 1.0f;

@@ -20,7 +20,8 @@ enum
    opens the dialog. */
 enum e_dialog
 {
-	/* leaving or quitting a game */
+	/* Leaving or quitting a game. A hopper is a matchmaking playlist.
+	   A limited hopper restricts party size. In an open hopper one party can fill the game. */
 	_dialog_quit_one_of_several_accounts = 0x07,
 	_dialog_leave_game_to_join = 0x09,
 	_dialog_quit_network_game_as_member = 0x37,
@@ -64,15 +65,16 @@ enum e_dialog
 	_dialog_no_space_for_campaign = 0x80,
 	_dialog_unreadable_campaign = 0x81,
 
-	/* the keyboard */
+	/* Virtual keyboard errors. The numbers refer to e_virtual_keyboard_type in screen_text_entry.h.
+	   Types 8 through 11 have no known callers, so the names they edit are unknown. */
 	_dialog_profile_name_taken = 0x46,
 	_dialog_variant_name_taken = 0x47,
-	_dialog_name_taken_kinds_8_and_9 = 0x48,
-	_dialog_name_taken_kinds_10_and_11 = 0x49,
+	_dialog_name_taken_keyboard_types_8_and_9 = 0x48,
+	_dialog_name_taken_keyboard_types_10_and_11 = 0x49,
 	_dialog_bad_profile_name = 0x58,
 	_dialog_bad_variant_name = 0x59,
-	_dialog_bad_name_kinds_8_and_9 = 0x5a,
-	_dialog_bad_name_kinds_10_and_11 = 0x5b,
+	_dialog_bad_name_keyboard_types_8_and_9 = 0x5a,
+	_dialog_bad_name_keyboard_types_10_and_11 = 0x5b,
 	_dialog_bad_message_text = 0x8e,
 	_dialog_bad_gamertag = 0xa7,
 

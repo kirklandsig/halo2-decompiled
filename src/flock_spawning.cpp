@@ -165,6 +165,7 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 					// Start with no destination and force a new wander direction on the first update.
 					member->flock_index = NONE;
 					member->destination_index = NONE;
+					// Spawning sets field_12 and field_14 to NONE. Nothing reads them.
 					member->field_12 = NONE;
 					member->field_14 = NONE;
 					member->is_pending_deletion = false;

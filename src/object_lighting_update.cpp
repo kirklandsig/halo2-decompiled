@@ -72,6 +72,8 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
 		if (!near_last_sample)
 		{
 			state->last_sample_frame = g_render_frame_number;
+			// is_new also serves as hits_objects. Until a sample succeeds, the rays can hit any type of object with
+			// lightmap models. Later rays hit only the level, scenery and machines.
 			if ((byte)object_lighting_sample_environment(object_index, is_new, &state->target_light))
 			{
 				state->has_light = true;

@@ -1,5 +1,4 @@
-/* Testing points and segments against spheres, cylinders and prisms. Particle emitters also use
-   this file to place new particles as their source moves. */
+/* Testing points and segments against spheres, cylinders and prisms. */
 
 #ifndef COLLISION_SHAPE_TESTS_H
 #define COLLISION_SHAPE_TESTS_H
@@ -102,10 +101,6 @@ CHECK_SIZE(s_prism_shape, 0x6c);
 CHECK_SIZE(s_collision_shape_collection, 0xb808);
 
 struct s_shape_result;
-struct s_particle_emitter_definition;
-struct s_particle_emitter_datum;
-struct s_particle_system_datum;
-struct s_effect_particle_system_definition;
 
 /* Writes the deepest shape's header, penetration depth and plane. Equal depths favor the first
    shape tested, in sphere, cylinder, then prism order. Returns false and leaves the result
@@ -119,28 +114,5 @@ bool __fastcall collision_find_deepest_penetration(
 bool __fastcall collision_trace_shapes(
 	s_collision_shape_collection const *shapes, point3f const *start, vector3f const *direction,
 	s_ray_shape_result *result);
-
-/* Returns the emitter's offset, in the space of its source. */
-vector3f *__fastcall particle_emitter_local_translation(s_particle_emitter_definition *definition);
-
-enum
-{
-	_emitter_yaw = 0,
-	_emitter_pitch = 1
-};
-
-/* Returns the two angles that turn the emitter from its source: yaw, then pitch, in radians. */
-real *__fastcall particle_emitter_get_angles(s_particle_emitter_definition *definition);
-
-/* Tells whether the definition allows new particles to be spread along the way that the emitter moved. */
-long __fastcall particle_definition_can_interpolate(s_effect_particle_system_definition const *definition);
-
-/* Tells whether the system was emitting at the last update, so that its last position can be used. */
-long __fastcall particle_system_has_previous_emission(s_particle_system_datum const *system);
-
-/* Places the emitter by the transform of its source and the offset and angles of its definition. The scale
-   of the transform is not used. Without a source the emitter stays where it is. */
-void __fastcall particle_emitter_set_transform(
-	s_particle_emitter_definition *definition, s_particle_emitter_datum *emitter, transform4x3f const *source);
 
 #endif

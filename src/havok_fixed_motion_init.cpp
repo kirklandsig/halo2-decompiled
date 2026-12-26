@@ -2,7 +2,8 @@
 // Fixed motion keeps a body stationary while reserving a full record in the physics solver.
 #include "havok_motion_accessors.h"
 
-// read_state advances to the next 128-byte solver record without changing the body's pose.
+// Returns the address of the 128-byte solver record after base.
+// read_state uses it to step over the body's result without changing its pose.
 // @retail 0x31a6a0
 char const *c_havok_fixed_motion::next_result(s_havok_motion_step const *step, float scale, char const *base)
 {

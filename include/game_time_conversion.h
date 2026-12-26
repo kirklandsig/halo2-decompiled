@@ -11,7 +11,8 @@ enum { k_seconds_per_minute = 60 };
 #define k_script_ticks_per_second 30.0f
 #define k_seconds_per_script_tick (1.0f / k_script_ticks_per_second)
 
-/* Returns the nearest whole number of ticks for a time in seconds, at the tick rate of the game. */
+/* Converts seconds to whole ticks at the current game tick rate.
+   The floating-point unit's current rounding mode determines how fractional ticks round. */
 long __fastcall game_time_seconds_to_ticks(real seconds);
 
 #endif

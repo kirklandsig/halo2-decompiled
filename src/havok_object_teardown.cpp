@@ -13,103 +13,98 @@
 #include "havok_component_insertion.h"
 #include "game_havok_world.h"
 #include "record_pool.h"
+#include "object_datum.h"
+#include "object_lifecycle.h"
 
 // @flags /O2 /arch:SSE /Gr
 
-struct s_havok_pending_pairs_view
-{
- byte field_0[0x24];
- long pending_merge_count;
-};
-struct s_havok_object_activity_view
-{
- byte field_0[0xb4];
- long field_b4;
- byte field_b8[8];
- byte world_state_bits;
-};
+// The object found last and the cursor that finds the next one.
 struct s_havok_object_iterator
 {
- s_object *current;
- s_object_table_cursor walk_state;
+	s_object *current;
+	s_object_table_cursor walk_state;
 };
 
+// Takes the object out of g_havok_object_count, once.
 PRIVATE __forceinline void havok_object_uncount(long object_index)
 {
- s_havok_object *object = havok_object_get(object_index);
- if (TEST_FIELD_BIT(object->havok_flag))
- {
-  object->havok_flag = 0;
-  (*g_havok_object_count)--;
- }
+	s_havok_object *object = havok_object_get(object_index);
+	if (TEST_FIELD_BIT(object->havok_flag))
+	{
+		object->havok_flag = 0;
+		(*g_havok_object_count)--;
+	}
 }
 
+// Frees the component and takes its owner out of the count.
 PRIVATE __forceinline void havok_component_destroy_and_uncount(long component_index)
 {
- s_havok_component *component = havok_component_get(component_index);
- long owner_index = component->object_index;
- component->~s_havok_component();
- record_pool_release(g_havok_components, component_index);
- havok_object_uncount(owner_index);
+	s_havok_component *component = havok_component_get(component_index);
+	long owner_index = component->object_index;
+	component->~s_havok_component();
+	record_pool_release(g_havok_components, component_index);
+	havok_object_uncount(owner_index);
 }
 
+// Removes the physics component of every object, before a save or a load and before the physics world goes away.
 // Teardown drains queued references, discards pending merges and makes up to three passes over the
 // objects while components remain. The world takes one last 10 ms step even if the pool still has entries.
 // @retail 0x1c2b10
 void havok_objects_detach_all()
 {
- havok_release_queued_entities((s_havok_entity_release_queue *)g_havok_component_listener);
- havok_memory_relieve_pressure();
- if (((s_havok_pending_pairs_view *)g_physics_simulation_world)->pending_merge_count > 0)
-  ((s_havok_pending_pairs_view *)g_physics_simulation_world)->pending_merge_count = 0;
- {
-  long pass = 0;
-  while (pass < 3)
-  {
-   s_havok_object_iterator walk;
-   walk.walk_state.type_mask = NONE;
-   walk.walk_state.object_index = NONE;
-   walk.walk_state.signature = k_object_iterator_signature;
-   walk.walk_state.flags = 0;
-   walk.walk_state.index = 0;
-   s_object_table_cursor *iterator = &walk.walk_state;
-   while ((walk.current = object_advance_walk(iterator)) != NULL)
-   {
-    long handle = iterator->object_index;
-    s_havok_object_activity_view *activity = (s_havok_object_activity_view *)havok_object_get(handle);
-    // Bit 6 marks an object whose physics is active in the world. Removing it can leave islands to recover.
-    bool recover_islands = (bool)(((dword)activity->world_state_bits >> 6) & 1);
-    if (recover_islands)
-     havok_memory_relieve_pressure();
-    s_havok_object *object = havok_object_get(handle);
-    if (object->havok_component_index != NONE)
-    {
-     havok_component_destroy_and_uncount(object->havok_component_index);
-     object->havok_component_index = NONE;
-    }
-    // The component's owner was handled above. The flag prevents counting the same removal twice.
-    havok_object_uncount(handle);
-    if (recover_islands)
-    {
-     havok_recover_pending_islands();
-     havok_memory_relieve_pressure();
-    }
-   }
-   ++pass;
-   if (g_havok_components && g_havok_components->actual_count)
-    continue;
-   break;
-  }
- }
- {
-  s_havok_step_timing timing;
-  _control87(k_fpu_default_control, k_fpu_exception_mask);
-  _mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
-  timing.delta_time = 0.01f;
-  timing.inverse_delta_time = 100.0f;
-  ((c_havok_world_stepper *)g_physics_simulation_world)->havok_world_simulate_step(&timing);
-  _mm_setcsr(_mm_getcsr() & k_sse_clear_exception_flags_mask);
- }
- _clearfp();
- _control87(k_fpu_default_control, k_fpu_all_control_mask);
+	havok_release_queued_entities((s_havok_entity_release_queue *)g_havok_component_listener);
+	havok_memory_relieve_pressure();
+	if (((c_havok_world_stepper *)g_physics_simulation_world)->pending_merge_count > 0)
+		((c_havok_world_stepper *)g_physics_simulation_world)->pending_merge_count = 0;
+	{
+		long pass = 0;
+		while (pass < 3)
+		{
+			s_havok_object_iterator walk;
+			walk.walk_state.type_mask = NONE;
+			walk.walk_state.object_index = NONE;
+			walk.walk_state.signature = k_object_iterator_signature;
+			walk.walk_state.flags = 0;
+			walk.walk_state.index = 0;
+			s_object_table_cursor *iterator = &walk.walk_state;
+			while ((walk.current = object_advance_walk(iterator)) != NULL)
+			{
+				long handle = iterator->object_index;
+				s_object_common_datum *datum = (s_object_common_datum *)havok_object_get(handle);
+				// Removing an object whose physics is active in the world can leave islands to recover.
+				// The record also names this bit physics_active.
+				bool recover_islands = (bool)(((dword)datum->rigid_body_flags_low >> (long)_object_physics_active_bit) & 1);
+				if (recover_islands)
+					havok_memory_relieve_pressure();
+				s_havok_object *object = havok_object_get(handle);
+				if (object->havok_component_index != NONE)
+				{
+					havok_component_destroy_and_uncount(object->havok_component_index);
+					object->havok_component_index = NONE;
+				}
+				// The component's owner was handled above. The flag prevents counting the same removal twice.
+				havok_object_uncount(handle);
+				if (recover_islands)
+				{
+					havok_recover_pending_islands();
+					havok_memory_relieve_pressure();
+				}
+			}
+			++pass;
+			if (g_havok_components && g_havok_components->actual_count)
+				continue;
+			break;
+		}
+	}
+	{
+		s_havok_step_timing timing;
+		_control87(k_fpu_default_control, k_fpu_exception_mask);
+		_mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
+		timing.delta_time = 0.01f;
+		timing.inverse_delta_time = 100.0f;
+		((c_havok_world_stepper *)g_physics_simulation_world)->havok_world_simulate_step(&timing);
+		_mm_setcsr(_mm_getcsr() & k_sse_clear_exception_flags_mask);
+	}
+	_clearfp();
+	_control87(k_fpu_default_control, k_fpu_all_control_mask);
 }

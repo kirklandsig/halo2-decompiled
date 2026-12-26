@@ -26,6 +26,22 @@ enum
 	k_packed_damage_category_copy_count = 45
 };
 
+/* The records below come in pairs: s_..._source is the game's own record as the packer reads it, and
+   s_packed_... is the section of the upload that it writes. The short names are those of the sections:
+     clc  a campaign level completion, with a ppr section for each controller
+     grs  the results of a multiplayer game, with all the sections below except ppr
+     vr   the rules of the game variant (tags 'bgvr' and 'egvr')
+     pgd  a player of the game: who it is, the place and the score (tags 'bgpd' and 'egpd')
+     pcn  what a session knows of that player: name, appearance, clan, team and levels
+     pap  a player's colors, model and emblem
+     con  a controller's settings
+     ppr  a player profile
+     sta  all statistics: of the players, of each pair of players and of the teams
+     pst  the statistics, medals and damage categories of one player
+     mac  a machine: its hardware address, its connection and whether it was the host
+     eve  the history of events, which grs holds without a record of its own
+   The other sections stand between tags made of a b or an e and the name, as in 'bpap' and 'epap'. */
+
 // These blocks are copied whole. Their word sizes and alignment preserve the field offsets in the source records.
 struct s_result_name
 {
@@ -42,7 +58,7 @@ struct s_vr_source
 	long score_limit;
 	long round_time_limit;
 	byte unknown58[0x74 - 0x58];
-	long menu_setting_0f;
+	long menu_setting_0f;                      /* 0 through 16, default 16. What it sets is unknown. */
 	long living_player_limit;
 	long starting_lives;
 	long respawn_time;
@@ -726,7 +742,7 @@ struct s_packed_grs
 	byte is_party_limited;
 	byte hopper_has_teams;
 	byte uses_team_parties;
-	byte unknown0133;  /* retains 0xcd where the source has team_mode */  /* retains 0xcd where the source has team_mode */
+	byte unwritten_team_mode;  /* The packer skips the source's team_mode and leaves the fill byte here. */
 	long round_id_low;
 	long round_id_high;
 	s_packed_vr multiplayer_rules;

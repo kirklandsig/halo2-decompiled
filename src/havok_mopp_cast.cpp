@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// MOPP queries use the tree as the second body. Closest-point queries can reverse the pair,
-// while linear casts sweep the moving body's bounding box through the tree's grid.
+// A MOPP stores a collision tree as a sequence of commands. Its queries use the tree as the second body.
+// Closest-point queries can reverse the pair, while linear casts sweep the moving body's bounding box
+// through the tree's grid.
 #include "havok_query_transform.h"
 #include "havok_timer_marks.h"
 #include "havok_grid_sweep.h"
@@ -8,10 +9,8 @@
 #include "havok_mopp_cast.h"
 #include "havok_tree_distance_and_cast.h"
 
-struct s_havok_child_query_body;
-struct s_havok_distance_query_input;
-
-// The largest finite distance means the collector has no hit yet.
+// A collector that keeps the nearest hit. Neither query in this file uses these two classes, since both
+// report to their caller's collector. The largest finite distance means there is no hit yet.
 class c_havok_mopp_nearest_base
 {
 public:
@@ -48,13 +47,14 @@ struct s_havok_mopp_cast_box
 class c_havok_mopp_cast_shape
 {
 public:
+	// The first five entries hold the places of the functions that every c_havok_object_base has.
 	virtual void slot_0() {}
 	virtual void slot_1() {}
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	virtual long shape_kind() { return 0; }
-	// The tolerance expands the bounds after the transform.
+	// Writes the shape's bounding box after the transform. The tolerance expands the box.
 	virtual void bounds(c_query_transform const *transform, float tolerance, s_havok_mopp_cast_box *out) const {}
 };
 
@@ -71,8 +71,8 @@ struct s_havok_mopp_cast_input
 	void *dispatcher;
 	void *filter;
 	float tolerance;
-	long field_c;
-	__m128 path;
+	long config; // Address of the pair cast's tolerance and iteration settings.
+	__m128 path; // Full displacement of the moving body.
 };
 
 inline __m128 havok_vector_splat(float value)
@@ -98,6 +98,7 @@ void __cdecl havok_mopp_query_linear_cast(void const *swept_body, void const *mo
 	s_havok_turned_direction path;
 	path.inverse_rotate(&tree_body->placement->transform, &cast->path);
 	s_havok_grid_sweep_input walk;
+	// The sweep follows the middle of the box.
 	__m128 const half = havok_vector_splat(0.5f);
 	walk.start = _mm_add_ps(
 		_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, half), bounds.minimum),

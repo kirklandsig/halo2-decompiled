@@ -1,5 +1,6 @@
-/* The collision agent in havok_multiray_agents.h uses these views to report ray hits on a convex
-   shape and release contacts when the agent is deleted. */
+/* The physics library keeps an agent for each pair of bodies that it tests against each other. The agent
+   for a body made of rays (havok_multiray_agents.h) uses these views to report ray hits on a convex shape
+   and to release its contacts when it is deleted. */
 
 #ifndef RAY_PART_QUERIES_H
 #define RAY_PART_QUERIES_H
@@ -24,8 +25,8 @@ public:
 class c_havok_multiray_cleanup_view
 {
 public:
-	/* Calling the destructor with 1 also frees the memory. */
-	virtual void slot0(int flags) = 0;
+	/* The destructor. The cleanup passes 1 in flags, which also frees the memory. */
+	virtual void destroy(int flags) = 0;
 
 	long size_and_reference_count; /* The two shorts of c_sized_reference_base. */
 	c_havok_multiray_cleanup_owner *owner;

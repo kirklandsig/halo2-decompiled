@@ -9,6 +9,7 @@
 #include "havok_pair_linear_cast.h"
 #include "havok_query_transform.h"
 #include "havok_multiray_shape.h"
+#include "havok_closest_hit_collector.h"
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
@@ -29,7 +30,7 @@ struct s_havok_multiray_query_shape
 struct s_havok_multiray_query_cast_output
 {
 	__m128 normal;
-	char unknown10[0x14 - 0x10];
+	long key;
 	float fraction;
 };
 
@@ -43,17 +44,18 @@ public:
 	char unknown1[3];
 };
 
+// Only cast_ray is called here. The preceding entries mark its position in c_convex_shape.
 class c_havok_multiray_query_convex
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
+	virtual void destroy() {}
+	virtual void copy_name() {}
+	virtual void set_name() {}
+	virtual void get_type_descriptor() {}
+	virtual void add_referenced_object() {}
+	virtual void shape_kind() {}
+	virtual void get_bounds() {}
+	virtual void reach() {}
 	virtual c_havok_multiray_query_ray_hit cast_ray(s_havok_multiray_cast_input const *ray, s_havok_multiray_query_cast_output *output) const
 	{
 		return c_havok_multiray_query_ray_hit();
@@ -74,14 +76,14 @@ struct s_havok_multiray_query_contact
 {
 	__m128 point;
 	__m128 normal;
-	s_havok_multiray_query_body const *a;
-	s_havok_multiray_query_body const *b;
+	s_havok_multiray_query_body const *first;
+	s_havok_multiray_query_body const *second;
 };
 
 class c_havok_multiray_query_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void destroy() {}
 	virtual void add_hit(s_havok_multiray_query_contact const *hit) {}
 };
 
@@ -100,8 +102,8 @@ void __cdecl havok_multiray_convex_closest_points(void const *multiray_body_arg,
 	long const ray_count = shape->ray_count;
 	s_havok_multiray_query_ray const *ray = shape->rays;
 	s_havok_multiray_query_contact hit;
-	hit.a = multiray_body;
-	hit.b = convex_body;
+	hit.first = multiray_body;
+	hit.second = convex_body;
 	s_havok_multiray_cast_input input_ray;
 	input_ray.filter = 0;
 	for (long remaining_rays = ray_count; remaining_rays > 0; remaining_rays--)
@@ -119,7 +121,8 @@ void __cdecl havok_multiray_convex_closest_points(void const *multiray_body_arg,
 				_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, fraction_splat), input_ray.from),
 				_mm_mul_ps(fraction_splat, input_ray.to));
 			hit.point = convex_body->placement->transform.apply(local_hit_point);
-			hit.point.m128_f32[3] = (fraction - 1.0f) * ray->from.m128_f32[3];
+			hit.point.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] =
+				(fraction - 1.0f) * ray->from.m128_f32[k_havok_ray_length_lane];
 			hit.normal = convex_body->placement->transform.rotate(output.normal);
 			collector->add_hit(&hit);
 		}
@@ -128,6 +131,7 @@ void __cdecl havok_multiray_convex_closest_points(void const *multiray_body_arg,
 	havok_timer_try_append("Et");
 }
 
+// Finds contacts with the convex body first by sending the rays through the same test.
 // The collector flips each hit back into the caller's body order.
 // @retail 0x2f8e90
 void __cdecl havok_convex_multiray_closest_points(void const *convex_body, void const *multiray_body, void const *input, void *collector)
@@ -137,7 +141,8 @@ void __cdecl havok_convex_multiray_closest_points(void const *convex_body, void 
 }
 
 // Casts a convex body against a multiray by moving the multiray along the reverse path.
-// Both collectors restore body order. Starting contacts scale the original displacement by signed separation.
+// Both collectors restore body order and add a multiple of the original displacement to the hit point.
+// The multiplier is the hit fraction for a sweep and the signed separation for a starting contact.
 // @retail 0x2f8ef0
 void __cdecl havok_convex_multiray_linear_cast(void const *convex_body, void const *multiray_body, void const *input, void *collector, void *start_collector)
 {

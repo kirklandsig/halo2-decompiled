@@ -8,11 +8,15 @@
 #include "havok_stack_arrays.h"
 #include "layout_checks.h"
 
-/* The dispatcher calls the filter through this base. The full accept signature is in havok_broadphase_pairs.h. */
+/* The answer of a collision filter, defined in havok_matrix_compare.h. */
+struct s_havok_bool_result;
+
+/* The filter decides whether a new pair may start to overlap. Both arguments are collidables. The dispatcher
+   calls accept through c_havok_broadphase_pair_filter in havok_broadphase_pairs.h, which declares the same entry. */
 class c_havok_pair_filter_interface
 {
 public:
-	virtual void slot_0() {}
+	virtual s_havok_bool_result accept(void const *first, void const *second) = 0;
 };
 
 /* The dispatcher receives a pointer to the second base of this reference-counted listener. */
@@ -39,8 +43,10 @@ public:
 
 	void set_handler(s_havok_pair_callback_interface *value) { handler = value; }
 
-	/* When both lists have entries, havok_broadphase_prepare_pair_list prepares each
-	   so that matching additions and removals cancel. Only additions go through the filter. */
+	/* Tells the listener for the two object kinds of each pair that the overlap starts or ends.
+	   When both lists have entries, the caller must first put each in the order given by
+	   havok_broadphase_prepare_pair_list, or matching additions and removals would not cancel.
+	   Only additions go through the filter. */
 	void havok_broadphase_dispatch_pair_changes(
 		s_havok_overlap_pair const *added, long added_count,
 		s_havok_overlap_pair const *removed, long removed_count,

@@ -2,7 +2,6 @@
 // Computes a biped's melee lunge and the motion and support of a fallen body.
 // Start at biped_lunge_update_velocity for lunges, biped_ragdoll_update_motion for fallen body motion
 // and biped_ragdoll_update_support for ground contact.
-// Also manages the map's kill volumes and tests objects against them in kill_volume_is_object_inside.
 
 #include "biped_lunge_and_ragdoll.h"
 #include "havok_components.h"
@@ -12,8 +11,6 @@
 #include "object_datum.h"
 #include "globals.h"
 #include "slot_handler.h"
-#include "game_state_memory.h"
-#include "kill_volumes.h"
 #include "normalize3d.h"
 #include "vector_products.h"
 #include "vector2f_normalize.h"
@@ -21,7 +18,6 @@
 #include <string.h>
 
 #include "moving_platform_velocity.h"
-#include "trigger_volumes.h"
 #include "object_transforms.h"
 #include "game_havok_world.h"
 #include "object_attachment.h"
@@ -64,8 +60,7 @@ enum
 	k_fallen_sphere_count = 3,
 	k_lunge_timeout_grace_ticks = 6,
 	k_fast_lunge_extra_ticks = 7,
-	k_lunge_extra_ticks = 1,
-	k_no_trigger_volume = 0xffff
+	k_lunge_extra_ticks = 1
 };
 
 #define k_lunge_lead_speed_scale 1.5f
@@ -463,55 +458,6 @@ void biped_lunge_set_step_direction(s_biped_movement_input *input, s_biped_physi
 		output->direction = _move_forward;
 }
 
-/* Each set bit in bits disables the corresponding kill volume. */
-s_kill_volume_globals *g_kill_volume_globals;
-
-// Reserves the state in the game state memory. The containment test ignores the map's enabled flag.
-// @retail 0x1ec420
-void kill_volumes_initialize(void)
-{
-	s_kill_volume_globals *globals =
-		(s_kill_volume_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_kill_volume_globals));
-	g_kill_volume_globals = globals;
-	globals->enabled = false;
-}
-
-// @retail 0x1ec470
-void kill_volumes_dispose(void)
-{
-	g_kill_volume_globals = 0;
-}
-
-// Every kill volume of a new map starts switched on.
-// @retail 0x1ec480
-void kill_volumes_begin_map(void)
-{
-	s_kill_volume_globals *globals = g_kill_volume_globals;
-	memset(globals->bits, 0, sizeof(globals->bits));
-	globals->enabled = true;
-}
-
-// @retail 0x1ec4b0
-void kill_volumes_end_map(void)
-{
-	g_kill_volume_globals->enabled = false;
-}
-
-// Switches on the kill volume that belongs to a trigger volume, for hs_evaluate_kill_volume_enable.
-// @retail 0x1ec4c0
-void kill_volume_clear_disable_flag(long trigger_volume_index)
-{
-	if (trigger_volume_index != NONE)
-	{
-		s_scenario_trigger_volume *entry = g_scenario->trigger_volume_entries + trigger_volume_index;
-		if (entry->kill_volume_index != NONE)
-		{
-			g_kill_volume_globals->bits[entry->kill_volume_index >> k_kill_volume_word_shift] &=
-				~(1 << (entry->kill_volume_index & k_kill_volume_bit_mask));
-		}
-	}
-}
-
 // Called when a biped enters the mode of a fallen body. The ground normal starts as straight up.
 // @retail 0x1ec570
 void biped_ragdoll_reset(s_biped_ragdoll_state *state)
@@ -590,30 +536,6 @@ bool biped_ragdoll_has_recent_hit(void *ragdoll, vector3f *direction, long *node
 			*node_index = state->hit_node_index;
 			*direction = state->hit_direction;
 			result = true;
-		}
-	}
-	return result;
-}
-
-// Tests an object against one kill volume per tick, so a result of false says nothing about the others. The
-// tick and the object's index choose the volume. Volumes that are switched off are skipped.
-// @retail 0x1ec500
-bool kill_volume_is_object_inside(long object_index)
-{
-	s_loaded_scenario *scenario = g_scenario;
-	bool result = false;
-	if (scenario->kill_volume_count > 0)
-	{
-		long index = (g_game_time_globals->game_time + (object_index & 0xffff)) % scenario->kill_volume_count;
-		if (!(g_kill_volume_globals->bits[index >> k_kill_volume_word_shift] & (1 << (index & k_kill_volume_bit_mask))))
-		{
-			// Written this way to match the original's code. The trigger index is read unsigned, so NONE becomes
-			// 0xffff.
-			short const *const volume_reference = &scenario->kill_volume_triggers[index];
-			short const *const *reference = &volume_reference;
-			word volume = **reference;
-			if (volume != k_no_trigger_volume)
-				result = trigger_volume_contains_object(object_index, (short)volume);
 		}
 	}
 	return result;

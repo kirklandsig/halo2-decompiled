@@ -50,7 +50,7 @@ struct s_flight_point_candidate
 {
 	short group_index;
 	short point_index;
-	short access_state; /* 0 until tested from the flight origin, then 1 for clear or 2 for blocked */
+	short access_state; /* e_flight_point_access, tested from the flight origin */
 };
 
 /* The search collects points here and passes them on to the flight path planner. */
@@ -66,9 +66,10 @@ CHECK_OFFSET(s_flight_point_candidate, access_state, 4);
 CHECK_SIZE(s_flight_point_list, 0xb6);
 CHECK_OFFSET(s_flight_point_list, point_count, 0xb4);
 
-/* Tests the horizontal path from origin to the start of cover pose 1, 2 or 3, or the matching peek
-   if peek is set. With actor_index NONE, tests cover_point itself. On success the optional outputs
-   give the start point at cover_point's height, with origin's output_index, and the sector reached. */
+/* Tests the horizontal path from origin to where an animation into cover starts. pose_type is the side of
+   the cover, 1 right, 2 left or 3 center, and peek selects that side's peek animation. With actor_index
+   NONE, tests the path to cover_point itself. On success the optional outputs give the start point at
+   cover_point's height, with origin's output_index, and the sector reached. */
 bool __stdcall firing_position_find_cover_start(
 	long actor_index, s_path_node_position const *origin, long sector_index, short pose_type,
 	bool peek, point3f const *cover_point, vector3f const *cover_direction,

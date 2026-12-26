@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
-// The swapped agent handles pairs with the multisphere second. It swaps the bodies for the
-// sphere tests and returns contacts in the caller's order.
+// The factories here create a collision agent for a multisphere (a shape made of up to eight spheres)
+// and another body, in either order. The agent keeps a child agent for each sphere and releases them all.
+// When the multisphere comes second, the swapped agent exchanges the bodies for the sphere tests
+// and returns contacts in the caller's order.
 
 #include "havok_keyed_child_agent.h"
 #include "havok_multisphere_agents.h"
@@ -13,8 +15,8 @@ CHECK_LAYOUT(offsetof(c_havok_multisphere_agent, agents) == offsetof(c_havok_key
 		offsetof(c_havok_keyed_agent_owner, count) &&
 	sizeof(s_havok_sphere_entry) == 8 && offsetof(s_havok_sphere_entry, agent) == 4);
 
-// The sphere entries share the collection layout, so collection cleanup can release the child
-// agents and then delete their owner.
+// Releases the child agents and deletes this agent. The sphere entries share the layout of a collection
+// agent's entries, so the collection cleanup does both.
 void c_havok_multisphere_agent::cleanup()
 {
 	((c_havok_keyed_agent_owner *)this)->havok_collection_agent_cleanup();
@@ -24,6 +26,8 @@ void c_havok_multisphere_agent::cleanup()
 
 // @retail 0x2e8e60 deleting c_havok_multisphere_agent
 
+// Reports overlapping pairs in the caller's order. The flip collector exchanges the two bodies of each pair
+// before it forwards the pair to the caller's collector.
 // The base agent checks the flip collector's stop flag. Forwarding a pair does not copy
 // the caller's stop flag back, so the caller cannot stop the sphere loop early.
 // @retail 0x2e8ce0
@@ -34,6 +38,7 @@ void c_havok_multisphere_agent_swapped::havok_multisphere_agent_penetrations(s_h
 	c_havok_multisphere_agent::havok_multisphere_agent_penetrations(multisphere_body, other_body, input, &flipped);
 }
 
+// Reports closest points with the bodies and normals in the caller's order.
 // @retail 0x2e8d40
 void c_havok_multisphere_agent_swapped::havok_multisphere_agent_closest_points(s_havok_transform_agent_side const *other_body,
 	s_havok_transform_agent_side const *multisphere_body, void const *input, void *collector)
@@ -42,6 +47,7 @@ void c_havok_multisphere_agent_swapped::havok_multisphere_agent_closest_points(s
 	c_havok_multisphere_agent::havok_multisphere_agent_closest_points(multisphere_body, other_body, input, &flipped);
 }
 
+// Updates the contacts of every sphere and reverses their normals for the caller's order.
 // Only contacts added by this pair need their normals reversed.
 // @retail 0x2e8da0
 void c_havok_multisphere_agent_swapped::havok_multisphere_agent_collect_contacts(s_havok_transform_agent_side const *other_body,
@@ -57,6 +63,7 @@ void c_havok_multisphere_agent_swapped::havok_multisphere_agent_collect_contacts
 	}
 }
 
+// Creates the agent for a pair with the multisphere first.
 // @retail 0x2e8e00
 c_havok_multisphere_agent *__cdecl havok_multisphere_agent_create(s_havok_transform_agent_side const *multisphere_body,
 	s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *manager)
@@ -95,6 +102,7 @@ void c_havok_multisphere_agent_swapped::havok_multisphere_agent_linear_cast(s_ha
 
 // @retail 0x2e8f80 deleting c_havok_multisphere_agent_swapped
 
+// Creates the agent for a pair with the multisphere second.
 // @retail 0x2e8fc0
 c_havok_multisphere_agent *__cdecl havok_multisphere_agent_create_swapped(s_havok_child_query_body const *other_body,
 	s_havok_transform_agent_side const *multisphere_body, s_havok_dispatch *const *input, void *manager)

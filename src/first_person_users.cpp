@@ -70,6 +70,7 @@ enum
 	// These two animations can interrupt only rest or a random idle.
 	_animation_first_person_from_idle_5 = 0x8000063,
 	_animation_first_person_from_idle_6 = 0x9000062,
+	// Overlays add movement, aim and weapon effects to the base pose.
 	_animation_sprint_overlay = 0x60000d8,
 	_animation_movement_overlay = 0x6000060,
 	_animation_charge_overlay = 0x12000068,
@@ -82,7 +83,10 @@ enum
 
 enum
 {
-	k_weapon_timing_event_four = 4,
+	// Event type 4 marks when some unit actions can be interrupted.
+	// Weapons use it to time drawing, putting away and recovery.
+	k_weapon_interrupt_event = 4,
+	// Neither animation_set nor animation_lookup tests bit 0x80.
 	k_weapon_animation_flags = 0x80 | k_animation_set_tries_default_set_flag,
 	k_weapon_primary_channel_flags = k_channel_usual_flags | k_channel_plays_primary_weapon_entries_flag,
 	k_weapon_offhand_channel_flags = k_channel_usual_flags | k_channel_plays_offhand_weapon_entries_flag,
@@ -139,6 +143,8 @@ static inline void first_person_overlay_id_reset(c_animation_in_graph *pair)
 	pair->index = NONE;
 }
 
+// Clears the three overlay references. Each graph index and the animation index
+// immediately after it form one clip reference (c_animation_in_graph).
 static inline void first_person_indices_reset(s_first_person_indices *indices)
 {
 	first_person_overlay_id_reset((c_animation_in_graph *)&indices->sway_graph_index);
@@ -234,7 +240,7 @@ static inline s_object_common_datum *first_person_object_get(long object_index)
 
 static inline s_first_person_weapon_definition *first_person_object_definition_get(s_object_common_datum *object)
 {
-	return (s_first_person_weapon_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	return (s_first_person_weapon_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 }
 
 // Evaluate the player index before loading the player table in first_person_weapon_get_marker.
@@ -576,6 +582,7 @@ void first_person_weapon_save_orientations(long user_index, long equipped_slot_i
 
 	if (TEST_FLAG(user->flags, _first_person_user_has_pose_bit))
 	{
+		// Each slot holds two poses, the current one followed by the one to blend from.
 		byte *orientations = first_person_orientations + (equipped_slot_index + user_index * MAXIMUM_FIRST_PERSON_WEAPONS) *
 			k_first_person_orientation_bytes;
 
@@ -588,6 +595,7 @@ void first_person_weapon_save_orientations(long user_index, long equipped_slot_i
 	}
 }
 
+// Cancels the blend from the previous weapon pose.
 // @retail 0x166cb0
 void first_person_weapon_reset_blend(long user_index, long equipped_slot_index)
 {
@@ -626,18 +634,21 @@ void first_person_weapon_sound_event(long user_index, long equipped_slot_index, 
 	}
 }
 
+// Routes sound events from the primary weapon to its slot.
 // @retail 0x166d50
 void __stdcall first_person_weapon_sound_event_right(long user_index, real frame, s_first_person_event const *event)
 {
 	first_person_weapon_sound_event(user_index, _unit_hand_primary, event);
 }
 
+// Routes sound events from the offhand weapon to its slot.
 // @retail 0x166d62
 void __stdcall first_person_weapon_sound_event_left(long user_index, real frame, s_first_person_event const *event)
 {
 	first_person_weapon_sound_event(user_index, _unit_hand_offhand, event);
 }
 
+// Shows or hides the weapon without changing its object or node maps.
 // @retail 0x168311
 void first_person_weapon_set_active(long user_index, long equipped_slot_index, bool active)
 {
@@ -730,12 +741,12 @@ short first_person_weapon_animation_ticks(long weapon_index, long animation_name
 	if (animation)
 	{
 		long frame_count = animation->frame_count;
-		long event_frame = animation_find_event_frame(animation, k_weapon_timing_event_four);
+		long event_frame = animation_find_event_frame(animation, k_weapon_interrupt_event);
 		long frame;
 
 		switch (timing)
 		{
-		case _weapon_timing_event_four_or_end:
+		case _weapon_timing_interrupt_or_end:
 			if (event_frame != NONE && frame_count > event_frame)
 			{
 				frame = event_frame;
@@ -1470,7 +1481,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 			active = false;
 			if (user->unit_index != NONE && weapon->weapon_index != NONE)
 			{
-				active = !camera_get_view_type(user_index) && animation_state_has_animation((s_index_triple *)&weapon->animation);
+				active = !camera_get_view_type(user_index) && animation_state_has_animation(&weapon->animation);
 			}
 			first_person_weapon_set_active(user_index, equipped_slot_index, active);
 
@@ -1520,7 +1531,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				}
 
 				// Advance the old gait before deciding whether to keep it.
-				if (animation_channel_has_animation((s_index_pair *)&weapon->movement_overlay))
+				if (animation_channel_has_animation(&weapon->movement_overlay))
 				{
 					bool should_clear;
 
@@ -1563,7 +1574,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				}
 
 				// Blend in a new overlay when movement starts or the gait changes.
-				if ((is_moving || is_sprinting) && !animation_channel_has_animation((s_index_pair *)&weapon->movement_overlay))
+				if ((is_moving || is_sprinting) && !animation_channel_has_animation(&weapon->movement_overlay))
 				{
 					if (is_sprinting)
 					{
@@ -1581,7 +1592,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 
 				// Leaving the charged trigger animation clears this overlay until the slot is rebuilt.
 				channel = &weapon->charged_overlay;
-				if (animation_channel_has_animation((s_index_pair *)channel))
+				if (animation_channel_has_animation(channel))
 				{
 					if (weapon->animation.current_set == _animation_first_person_charge)
 					{
@@ -1750,7 +1761,7 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 		first_person_orientations_set_default(weapon_model, weapon->weapon_node_map, (rigid_transform_scaled *)orientations);
 		first_person_orientations_set_default(arms_model, weapon->arms_node_map, (rigid_transform_scaled *)orientations);
 
-		if (animation_state_has_animation((s_index_triple *)state))
+		if (animation_state_has_animation(state))
 		{
 			bool fade_in = true;
 			s_animation *animation;
@@ -1775,12 +1786,12 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 				{
 					bool aimed;
 
-					if (animation_channel_has_animation((s_index_pair *)&weapon->movement_overlay))
+					if (animation_channel_has_animation(&weapon->movement_overlay))
 					{
 						weapon->movement_overlay.sample(NULL, weight, NULL, weapon->orientation_count,
 							(real_quaternion_transform *)orientations, 0, 0);
 					}
-					if (animation_channel_has_animation((s_index_pair *)&weapon->charged_overlay))
+					if (animation_channel_has_animation(&weapon->charged_overlay))
 					{
 						weapon->charged_overlay.sample(NULL, weight * (weapon_object->charged_output_fraction +
 							k_charge_overlay_base_weight), NULL, weapon->orientation_count,
@@ -1927,7 +1938,8 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 	}
 }
 
-// The first slot in the unit animation control blends the hands onto the weapon.
+// The unit's grip counter blends the hands onto the weapon.
+// hand_grip is s_unit_animation_control::slots[_fade_weapon_grip].
 CHECK_OFFSET(s_unit_record, animation_control_offset, 0x33e);
 struct s_unit_grip_view
 {
@@ -1953,7 +1965,7 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 		s_unit_grip_view *control = (s_unit_grip_view *)((byte *)unit + unit->animation_control_offset);
 		s_animation_state *state = &user->weapons[_unit_hand_primary].animation;
 
-		if (animation_state_has_animation((s_index_triple *)state) && control->hand_grip.duration_ticks)
+		if (animation_state_has_animation(state) && control->hand_grip.duration_ticks)
 		{
 			real weight = animation_blend_get_weight(&control->hand_grip);
 

@@ -20,7 +20,7 @@
 #include "screen_widgets.h"
 #include "session_lobby.h"
 #include "network_session_leader_query.h"
-#include "online_mutelist.h"
+#include "network_session_state_queries.h"
 #include "network_session_manager_state.h"
 #include "session_local_users.h"
 #include "player_slots.h"
@@ -55,7 +55,6 @@
 #include "main_requests.h"
 #include "game_loop_status.h"
 #include "session_joining_screen.h"
-#include "render_device.h"
 #include "simulation_session_tracking.h"
 #include "map_types.h"
 #include "online_player_status_texts.h"
@@ -1148,7 +1147,7 @@ void session_search_menu_join(long index)
 	long count;
 	long user_index;
 
-	network_session_manager_check_joining_leader();
+	network_session_manager_request_join_cancellation();
 	description = session_search_menu_get_description(index);
 	count = 0;
 	for (user_index = 0; user_index < MAXIMUM_PLAYERS_PER_MACHINE; user_index++)
@@ -1172,7 +1171,7 @@ void session_lobby_join_target(const void *friend_record, long controller, bool 
 		long count = 0;
 		long user_index;
 
-		network_session_manager_check_joining_leader();
+		network_session_manager_request_join_cancellation();
 		for (user_index = 0; user_index < MAXIMUM_PLAYERS_PER_MACHINE; user_index++)
 		{
 			if (network_session_interface_get_user_xuid(user_index, &users[count]))
@@ -2425,7 +2424,7 @@ long session_party_find_xuid(XUID const *xuid)
 // @retail 0x19987f
 void session_lobby_reset_tracking(void)
 {
-	network_session_manager_check_joining_leader();
+	network_session_manager_request_join_cancellation();
 	memset(&g_session_lobby_state, 0, sizeof(g_session_lobby_state));
 }
 

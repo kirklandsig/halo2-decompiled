@@ -1,4 +1,6 @@
-/* The postgame report reads scores, standings, medals and statistics by player, team, opponent and damage type.
+/* What the postgame report reads from the final results: scores, standings, medals and statistics by player, team,
+   opponent and damage type. Two functions write instead: while the match is still being recorded,
+   game_results_set_player_score and game_results_set_team_score store scores and standings.
    Player numbers here are result slots from 0 through 15. */
 
 #ifndef GAME_RESULTS_QUERIES_H
@@ -58,7 +60,7 @@ enum e_game_medal
 	_medal_chain_7,
 
 	/* the way of a kill */
-	_medal_damage_pair,                    /* sniper kill, damage reporting code 0xd or 0xe */
+	_medal_sniper_kill,                    /* damage reporting code 0xd or 0xe */
 	_medal_collision,
 	_medal_melee,
 	_medal_stealth,

@@ -105,7 +105,7 @@ def let_fall(probe, walker, me, thing, side, units, look=lambda: False, back=Non
     goes home by itself or None, how far off the player came). A true word from LOOK ends the wait for a drop or the
     walk, but the player may try to drop it again. BACK: a place it walks to by a known way."""
     level, fire, tries, got = Level(probe), BUTTONS[feet(probe)[1]["actions"][7]], 0, read_game(probe.mem, probe.at)
-    # (player_apply_unit_action: the button that fires a weapon lets a thing fall that cannot be put away)
+    # (player_perform_action_requests: the button that fires a weapon lets a thing fall that cannot be put away)
     while tries < 4 and carries_something(got, me):
         probe.pad_line("tap %s" % fire)
         tries, asked = tries + 1, probe.tick

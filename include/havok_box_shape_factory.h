@@ -6,7 +6,7 @@
 class c_havok_allocated_box;
 struct s_havok_rounded_primitive_settings;
 
-/* The description supplies the user value, rounding radius and half extents in info.first.
+/* Creates a box from info.user_value, info.radius and the half extents in info.first.
    The box stores the smallest half extent in the fourth component. */
 c_havok_allocated_box *__cdecl havok_box_type_create(s_havok_rounded_primitive_settings const &info);
 

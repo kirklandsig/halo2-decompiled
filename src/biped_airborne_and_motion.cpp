@@ -12,8 +12,9 @@
 #include "biped_airborne.h"
 #include "x87_round.h"
 
-// In either animation mode s_tracked_point begins at 0x3ec. Its x coordinate
-// occupies the last four bytes of s_biped_record. The offset lasts one tracking update.
+// A biped whose animation controls its position. In either animation mode s_tracked_point
+// (src/character_animation_tracking.cpp) begins at 0x3ec. Its x coordinate occupies the last
+// four bytes of s_biped_record. The offset lasts one tracking update.
 struct s_animation_driven_biped : s_biped_record
 {
 	real tracked_y;
@@ -31,7 +32,7 @@ CHECK_OFFSET(s_animation_driven_biped, is_vertical, 0x414);
 CHECK_OFFSET(s_animation_driven_biped, has_pending_offset, 0x415);
 CHECK_SIZE(s_animation_driven_biped, 0x418);
 
-// Skip the usual delay before the airborne test succeeds and wake the body.
+// Marks a biped airborne and wakes its body. Skips the usual delay before the airborne test succeeds.
 // @retail 0xe57e0
 void __stdcall biped_mark_airborne(long object_index)
 {
@@ -42,8 +43,9 @@ void __stdcall biped_mark_airborne(long object_index)
 	object_set_physics_at_rest(object_index, false);
 }
 
-// At the end of a move-up or move-down animation, correct the difference between the
-// animated and actual pelvis positions. A change of animation set or mode moves the biped at once.
+// Moves an animation-driven biped by the offset at once, or saves it for the next tracking update.
+// At the end of a move-up or move-down animation, the caller measures the offset from the pelvis at
+// frame zero to its current position. A change of animation set or mode moves the biped at once.
 // @retail 0xe5840
 void biped_apply_animation_offset(long object_index, vector3f const *offset, bool move_now)
 {

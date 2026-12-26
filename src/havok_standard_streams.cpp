@@ -7,6 +7,7 @@
 #include "havok_reference.h"
 #include "havok_service_replacement.h"
 
+// Releases one reference and deletes the stream at zero unless it belongs to the cache.
 // Streams in the cache keep one reference when the last user releases them.
 static void release_stream_reference(c_havok_referenced_object *stream)
 {
@@ -20,12 +21,18 @@ static void release_stream_reference(c_havok_referenced_object *stream)
 	}
 }
 
-// IDs 1 and 2 select the standard outputs. Each text stream takes its own reference
-// before the constructor releases the reference returned by the factory.
+enum
+{
+	k_havok_first_standard_stream = 1,
+	k_havok_second_standard_stream = 2
+};
+
+// Opens both standard outputs. The file factory ignores the IDs and creates two debug writers.
+// Each text stream takes its own reference before the constructor releases the factory's reference.
 // @retail 0x2d7570
 c_havok_standard_streams::c_havok_standard_streams()
-	: first(((c_havok_standard_stream_factory *)g_havok_stream_factory)->open(1)),
-	  second(((c_havok_standard_stream_factory *)g_havok_stream_factory)->open(2))
+	: first(((c_havok_standard_stream_factory *)g_havok_stream_factory)->open(k_havok_first_standard_stream)),
+	  second(((c_havok_standard_stream_factory *)g_havok_stream_factory)->open(k_havok_second_standard_stream))
 {
 	release_stream_reference(first.stream);
 	release_stream_reference(second.stream);

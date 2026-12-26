@@ -77,7 +77,7 @@ long __stdcall cloth_get_material(long cloth_index)
 {
 	s_cloth_element *element = (s_cloth_element *)(g_cloths->data + (cloth_index & k_record_pool_index_mask) * (long)sizeof(s_cloth_element));
 
-	return ((s_cloth_tag_data *)g_tag_instances[element->tag_index & 0xffff].bytes)->material_index;
+	return ((s_cloth_tag_data *)g_tag_instances[element->tag_index & k_tag_index_mask].bytes)->material_index;
 }
 
 PRIVATE void __stdcall surface_callback_empty(long, long)

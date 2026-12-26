@@ -18,9 +18,9 @@ inline c_havok_broadphase_pair_listener *havok_broadphase_get_pair_listener(c_ha
 		((s_havok_broadphase_endpoint *)pair->first)->type][((s_havok_broadphase_endpoint *)pair->second)->type];
 }
 
-// Tells the listener of each pair that the pair has begun (slot_1) or ended (slot_2). Both lists must be in
-// the order that havok_broadphase_prepare_pair_list gives them. A pair that is in both lists is passed over.
-// A new pair must pass the filter; a pair that ends is not tested.
+// Calls pair_added when an overlap begins and pair_removed when it ends.
+// When both lists have entries, the merge needs the order from havok_broadphase_prepare_pair_list
+// to skip pairs that appear in both. Only new pairs must pass the filter.
 // @retail 0x3728c0
 void c_havok_overlap_dispatcher::havok_broadphase_dispatch_pair_changes(s_havok_overlap_pair const *added, long added_count,
 	s_havok_overlap_pair const *removed, long removed_count, c_havok_pair_filter_interface *pair_filter)
@@ -98,7 +98,7 @@ inline void havok_broadphase_sort_pairs(s_havok_overlap_pair *pairs, long count,
 }
 
 // Puts the endpoint with the smaller key first in each pair, then sorts the pairs by both keys.
-// havok_broadphase_dispatch_pair_changes needs this order.
+// havok_broadphase_dispatch_pair_changes needs this order when merging two lists.
 // @retail 0x372b50
 void __cdecl havok_broadphase_prepare_pair_list(s_havok_overlap_pair *pairs, long count)
 {

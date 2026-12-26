@@ -22,7 +22,8 @@ inline __m128 havok_sphere_force_cross(__m128 const &a, __m128 const &b)
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
 }
 
-// A force produces torque only if its line of action misses the centre of mass.
+// Adds a force that acts at a point of the world. It turns the sphere only if its line of action misses the
+// centre of mass.
 // @retail 0x319c20
 void c_havok_sphere_motion::push_at(const __m128 &applied_force, const __m128 &point)
 {
@@ -31,7 +32,7 @@ void c_havok_sphere_motion::push_at(const __m128 &applied_force, const __m128 &p
 	add(havok_sphere_force_cross(_mm_sub_ps(point, centre_of_mass), applied_force));
 }
 
-// Adding torque sets the fourth component to one even when the torque is zero.
+// Adds to the torque for the next step. The fourth component becomes one even when the torque is zero.
 // @retail 0x319ca0
 void c_havok_sphere_motion::add_torque(const __m128 &added_torque)
 {
@@ -39,6 +40,8 @@ void c_havok_sphere_motion::add_torque(const __m128 &added_torque)
 	torque.components[3] = 1.0f;
 }
 
+// Changes the linear velocity by the force and gravity and the angular velocity by the torque, damps both and
+// clears the force and the torque for the next step.
 // Clamping each damping factor at zero prevents damping from reversing the velocity.
 // @retail 0x319cd0
 void c_havok_sphere_motion::apply_accumulated(float const *step, __m128 const *gravity)
@@ -59,6 +62,7 @@ inline void c_havok_sphere_motion::add(__m128 const &vector)
 	c_havok_sphere_motion::add_torque(vector);
 }
 
+// The next two work on the force and the torque as plain vectors, through the solver's view of the same record.
 void c_havok_sphere_motion::add_force(__m128 const &vector)
 {
 	((c_motion_solver_view *)this)->add(vector);

@@ -12,66 +12,73 @@
 class c_havok_sphere_triangle_overlap_collector
 {
 public:
-	virtual void slot_0() {}
-	virtual void add_pair(s_havok_sphere_triangle_test_body const *a, s_havok_sphere_triangle_test_body const *b) {}
+	virtual void unused_destructor_slot() {}
+	virtual void add_pair(s_havok_sphere_triangle_test_body const *sphere_side,
+		s_havok_sphere_triangle_test_body const *triangle_side) {}
 };
 
+// Reports the pair if the sphere overlaps the rounded triangle.
 // The agent reuses the projection terms it computed when the pair formed.
 // @retail 0x2f1560
 void c_havok_sphere_triangle_agent::get_penetrations(void const *sphere_body, void const *triangle_body, void const *input, void *collector)
 {
-	s_havok_sphere_triangle_test_body const *a = (s_havok_sphere_triangle_test_body const *)sphere_body;
-	s_havok_sphere_triangle_test_body const *b = (s_havok_sphere_triangle_test_body const *)triangle_body;
+	// The dispatcher passes both bodies through the generic pair interface.
+	s_havok_sphere_triangle_test_body const *sphere_side = (s_havok_sphere_triangle_test_body const *)sphere_body;
+	s_havok_sphere_triangle_test_body const *triangle_side = (s_havok_sphere_triangle_test_body const *)triangle_body;
 	havok_timer_try_append("TtSphereTriangle");
-	s_havok_sphere_triangle_test_shape const *sphere = a->shape;
-	s_havok_sphere_triangle_test_shape const *triangle = b->shape;
-	c_query_transform const *frame = &b->placement->transform;
-	__m128 const world_offset = _mm_sub_ps(a->placement->transform.position, frame->position);
+	s_havok_sphere_triangle_test_shape const *sphere = sphere_side->shape;
+	s_havok_sphere_triangle_test_shape const *triangle = triangle_side->shape;
+	c_query_transform const *frame = &triangle_side->placement->transform;
+	__m128 const world_offset = _mm_sub_ps(sphere_side->placement->transform.position, frame->position);
 	__m128 row0 = frame->axes[0];
 	__m128 row1 = frame->axes[1];
 	__m128 row2 = frame->axes[2];
+	// The transpose needs a fourth column. Only the first three coordinates matter.
 	__m128 row3 = row2;
 	_MM_TRANSPOSE4_PS(row0, row1, row2, row3);
 	__m128 centre_in_frame = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(row0, _mm_shuffle_ps(world_offset, world_offset, 0x00)),
-		_mm_mul_ps(row1, _mm_shuffle_ps(world_offset, world_offset, 0x55))),
-		_mm_mul_ps(row2, _mm_shuffle_ps(world_offset, world_offset, 0xaa)));
+		_mm_mul_ps(row0, _mm_shuffle_ps(world_offset, world_offset, _MM_SHUFFLE(0, 0, 0, 0))),
+		_mm_mul_ps(row1, _mm_shuffle_ps(world_offset, world_offset, _MM_SHUFFLE(1, 1, 1, 1)))),
+		_mm_mul_ps(row2, _mm_shuffle_ps(world_offset, world_offset, _MM_SHUFFLE(2, 2, 2, 2))));
 	s_havok_point_triangle_distance closest;
 	havok_triangle_get_point_distance(&centre_in_frame, triangle->corners, terms, &closest);
 	if (triangle->radius + sphere->radius > closest.distance)
 	{
-		((c_havok_sphere_triangle_overlap_collector *)collector)->add_pair(a, b);
+		((c_havok_sphere_triangle_overlap_collector *)collector)->add_pair(sphere_side, triangle_side);
 	}
 	havok_timer_try_append("Et");
 }
 
+// Reports the pair on strict overlap.
 // Without an agent, each query computes the projection terms from the triangle corners.
 // @retail 0x2f1690
 void __cdecl havok_sphere_triangle_penetrations(void const *sphere_body, void const *triangle_body, void const *input, void *collector)
 {
-	float terms[4];
-	s_havok_sphere_triangle_test_body const *a = (s_havok_sphere_triangle_test_body const *)sphere_body;
-	s_havok_sphere_triangle_test_body const *b = (s_havok_sphere_triangle_test_body const *)triangle_body;
+	float terms[k_havok_triangle_term_count];
+	// The dispatcher passes both bodies through the generic pair interface.
+	s_havok_sphere_triangle_test_body const *sphere_side = (s_havok_sphere_triangle_test_body const *)sphere_body;
+	s_havok_sphere_triangle_test_body const *triangle_side = (s_havok_sphere_triangle_test_body const *)triangle_body;
 	havok_timer_try_append("TtSphereTriangle");
-	s_havok_sphere_triangle_test_shape const *sphere = a->shape;
-	s_havok_sphere_triangle_test_shape const *triangle = b->shape;
+	s_havok_sphere_triangle_test_shape const *sphere = sphere_side->shape;
+	s_havok_sphere_triangle_test_shape const *triangle = triangle_side->shape;
 	havok_triangle_prepare_barycentric_terms(triangle->corners, terms);
-	c_query_transform const *frame = &b->placement->transform;
-	__m128 const world_offset = _mm_sub_ps(a->placement->transform.position, frame->position);
+	c_query_transform const *frame = &triangle_side->placement->transform;
+	__m128 const world_offset = _mm_sub_ps(sphere_side->placement->transform.position, frame->position);
 	__m128 row0 = frame->axes[0];
 	__m128 row1 = frame->axes[1];
 	__m128 row2 = frame->axes[2];
+	// The transpose needs a fourth column. Only the first three coordinates matter.
 	__m128 row3 = row2;
 	_MM_TRANSPOSE4_PS(row0, row1, row2, row3);
 	__m128 centre_in_frame = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(row0, _mm_shuffle_ps(world_offset, world_offset, 0x00)),
-		_mm_mul_ps(row1, _mm_shuffle_ps(world_offset, world_offset, 0x55))),
-		_mm_mul_ps(row2, _mm_shuffle_ps(world_offset, world_offset, 0xaa)));
+		_mm_mul_ps(row0, _mm_shuffle_ps(world_offset, world_offset, _MM_SHUFFLE(0, 0, 0, 0))),
+		_mm_mul_ps(row1, _mm_shuffle_ps(world_offset, world_offset, _MM_SHUFFLE(1, 1, 1, 1)))),
+		_mm_mul_ps(row2, _mm_shuffle_ps(world_offset, world_offset, _MM_SHUFFLE(2, 2, 2, 2))));
 	s_havok_point_triangle_distance closest;
 	havok_triangle_get_point_distance(&centre_in_frame, triangle->corners, terms, &closest);
 	if (triangle->radius + sphere->radius > closest.distance)
 	{
-		((c_havok_sphere_triangle_overlap_collector *)collector)->add_pair(a, b);
+		((c_havok_sphere_triangle_overlap_collector *)collector)->add_pair(sphere_side, triangle_side);
 	}
 	havok_timer_try_append("Et");
 }

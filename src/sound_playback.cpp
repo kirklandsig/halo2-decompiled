@@ -44,7 +44,7 @@
 #include "sound_permutation_selection.h"
 #include "sound_definition_bounds.h"
 #include "sound_gain_curves.h"
-#include "biped_airborne.h"
+#include "clamped_inverse_lerp.h"
 #include "vector_angle_and_perpendicular.h"
 #include "main_requests.h"
 #include "structure_location.h"
@@ -270,7 +270,7 @@ real sound_definition_random_pitch(s_sound_definition const *definition, dword *
 }
 
 /* Each local player has a frame in world space and a velocity in that frame.
-   The Doppler calculation reads the matrix starting at velocity_scale. */
+   The Doppler calculation reads the matrix starting at transform_scale. */
 struct s_sound_listener
 {
 	long leaf_index;
@@ -282,7 +282,7 @@ struct s_sound_listener
 		transform4x3f matrix;
 		struct
 		{
-			real velocity_scale;
+			real transform_scale;
 			vector3f forward;
 			vector3f left;
 			vector3f up;
@@ -1001,7 +1001,7 @@ CHECK_OFFSET(s_sound_mix_view, master_fade_times, 0x48);
 void sound_mix_apply(void)
 {
 	s_tag_header_globals *globals = g_globals_tag;
-	s_globals_sound_view *header = (s_globals_sound_view *)(globals->header ? globals->header_alt : NULL);
+	s_globals_sound_view *header = (s_globals_sound_view *)(globals->sound_globals_present ? globals->sound_globals_head : NULL);
 	long sound_mix_index = header->sound_mix_index;
 
 	if (sound_mix_index != NONE)
@@ -1387,16 +1387,17 @@ struct s_sound_controller_view
 void sound_playback_delete(long sound_index)
 {
 	s_sound_playback *sound = SOUND_PLAYBACK_GET(sound_index);
-	if (sound->controller_index != NONE)
+	if (sound->one_shot_controller_index != NONE)
 	{
 		s_sound_controller_view *controller =
-			(s_sound_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data + (sound->controller_index & 0xffff);
+			(s_sound_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data +
+			(sound->one_shot_controller_index & 0xffff);
 		if (sound->synch_count == NONE && controller->owner_handle != NONE)
 		{
 			controller->synch_count--;
 			controller->synch_playback = false;
 		}
-		looping_sound_controller_release(sound->controller_index);
+		looping_sound_controller_release(sound->one_shot_controller_index);
 	}
 	record_pool_release(g_sound_sources, sound_index);
 }
@@ -2242,13 +2243,14 @@ long sound_playback_new(long tag_index, long listener_index, s_sound_play_state 
 			// A controller waits until all of its sounds are ready to start.
 			if (state->flags & _sound_play_state_has_controller_flag)
 			{
-				sound->controller_index = looping_sound_controller_find_and_reference(state->controller_owner_key);
-				if (sound->controller_index != NONE)
-					looping_sound_controller_from_index(sound->controller_index)->add_unstarted_sounds(1);
+				sound->one_shot_controller_index =
+					looping_sound_controller_find_and_reference(state->controller_owner_key);
+				if (sound->one_shot_controller_index != NONE)
+					looping_sound_controller_from_index(sound->one_shot_controller_index)->add_unstarted_sounds(1);
 			}
 			else
 			{
-				sound->controller_index = NONE;
+				sound->one_shot_controller_index = NONE;
 			}
 			sound->synch_count = NONE;
 			if (state->flags & _sound_play_state_has_source_flag)
@@ -2351,7 +2353,7 @@ long sound_playback_start(long definition_index, s_looping_detail_request *reque
 void sound_system_reset_for_map(void)
 {
 	s_tag_header_globals *globals = g_globals_tag;
-	s_globals_sound_view *header = (s_globals_sound_view *)(globals->header ? globals->header_alt : NULL);
+	s_globals_sound_view *header = (s_globals_sound_view *)(globals->sound_globals_present ? globals->sound_globals_head : NULL);
 	long i;
 
 	g_sound_globals_definition = (s_sound_globals *)g_tag_instances[header->sound_globals_index & 0xffff].bytes;
@@ -2418,7 +2420,7 @@ real sound_listener_get_doppler_pitch(long listener_index, s_sound_position cons
 	sound_vector_normalize(&direction);
 
 	// Convert the listener velocity back to world space before comparing radial speeds.
-	transform4x3f const *matrix = (transform4x3f const *)&listener->velocity_scale;
+	transform4x3f const *matrix = (transform4x3f const *)&listener->transform_scale;
 	velocity.i = listener->velocity.i;
 	velocity.j = listener->velocity.j;
 	velocity.k = listener->velocity.k;
@@ -2636,7 +2638,7 @@ void sound_voice_update_position(short voice_index, vector3f const *attenuation)
 				if (sound->location.spatialization == _sound_spatialization_in_world)
 				{
 					sound_source_get_position((s_sound_location_source const *)&sound->location, listener_index, &position);
-					matrix4x3_unapply_point((transform4x3f const *)&listener->velocity_scale, &position, &position);
+					matrix4x3_unapply_point((transform4x3f const *)&listener->transform_scale, &position, &position);
 				}
 				else
 					position = sound->location.spatial.position;
@@ -3001,11 +3003,11 @@ void sound_voice_spatialize(short voice_index, long *gain, s_looping_channel_spa
 			{
 				sound_source_get_position((s_sound_location_source const *)&sound->location, sound->listener_index,
 					&relative_source.position);
-				matrix4x3_unapply_point((transform4x3f const *)&listener->velocity_scale, &relative_source.position,
+				matrix4x3_unapply_point((transform4x3f const *)&listener->transform_scale, &relative_source.position,
 					&relative_source.position);
 				if ((byte)sound_has_direction((s_sound_location_overrides const *)&sound->location, sound->definition_index))
 				{
-					transform4x3f const *listener_matrix = (transform4x3f const *)&listener->velocity_scale;
+					transform4x3f const *listener_matrix = (transform4x3f const *)&listener->transform_scale;
 					vector3f *world_direction = vector3d_decompress(sound->location.spatial.compressed_forward, &direction);
 					real direction_i = world_direction->i;
 					real direction_j = world_direction->j;
@@ -3017,7 +3019,7 @@ void sound_voice_spatialize(short voice_index, long *gain, s_looping_channel_spa
 					direction.k = listener_matrix->up.k * direction_k + listener_matrix->up.j * direction_j +
 						listener_matrix->up.i * direction_i;
 				}
-				matrix4x3_unapply_vector((transform4x3f const *)&listener->velocity_scale,
+				matrix4x3_unapply_vector((transform4x3f const *)&listener->transform_scale,
 					&sound->location.spatial.velocity, &relative_source.velocity);
 			}
 			else
@@ -3278,7 +3280,7 @@ void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_lo
 	s_sound_permutation const *current_permutation = &g_sound_globals_definition->permutations[pitch_range->first_permutation +
 		sound->permutation_index];
 	settings.speaker_mode = _sound_speakers_from_sends;
-	settings.controller_index = sound->controller_index;
+	settings.controller_index = sound->one_shot_controller_index;
 	settings.pitch = sound_pitch - (real)g_sound_globals_definition->pitch_bounds[pitch_range->bounds_index].natural_pitch;
 
 	// A synchronized group shares the Doppler shift for this listener.
@@ -3286,11 +3288,11 @@ void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_lo
 	{
 		s_sound_class_settings *sound_class = sound_class_by_index(definition->sound_class_index);
 		real doppler_pitch;
-		if (sound->controller_index != NONE)
+		if (sound->one_shot_controller_index != NONE)
 		{
 			s_sound_controller_view *controller =
 				(s_sound_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data +
-				(sound->controller_index & 0xffff);
+				(sound->one_shot_controller_index & 0xffff);
 			doppler_pitch = controller->owner_handle != NONE ? ((real *)((byte *)controller +
 				offsetof(s_sound_controller_view, doppler_pitches)))[sound->listener_index] : 0.0f;
 		}
@@ -3311,12 +3313,12 @@ void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_lo
 		sound_driver_trigger_impulse(&settings.impulse_parameters);
 		sound_voice_queue_chunk(voice_index, current_permutation, sound->chunk_index);
 		char unstarted_count = NONE;
-		if (sound->controller_index != NONE)
+		if (sound->one_shot_controller_index != NONE)
 		{
 			// Record how many members were waiting when this sound became ready.
 			s_sound_controller_view *synch_controller =
 				(s_sound_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data +
-				(sound->controller_index & 0xffff);
+				(sound->one_shot_controller_index & 0xffff);
 			if (synch_controller->owner_handle != NONE)
 			{
 				unstarted_count = synch_controller->synch_count;

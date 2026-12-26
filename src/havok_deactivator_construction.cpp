@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /GL- /GX
-// The motion deactivator tracks position and rotation against strict and relaxed limits.
+// Havok builds a motion deactivator from an entity or from saved settings.
+// Both constructors start fresh position and rotation histories for the strict and relaxed sleep tests.
 // Each sleep test multiplies the squared change in rotation by the shape's squared radius.
 
 #include "havok_motion_deactivator.h"
@@ -25,7 +26,7 @@ void *c_havok_motion_deactivator::get_type_descriptor()
 
 // Initializes the entity's motion deactivator with default sleep limits and fresh pose histories.
 // The first sleep tests save the body's actual pose. The radius is half the diagonal of the shape's
-// bounding box, or radius_squared is left unset if the entity has no shape.
+// bounding box. With no shape, update_radius_squared stores -1 to mark the radius as unset.
 // @retail 0x314710
 c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
 {

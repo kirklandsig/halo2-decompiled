@@ -14,6 +14,7 @@ struct s_havok_collection_ray_body
 	s_havok_collection_ray_body const *parent;
 };
 
+// Combines the children's transformed boxes, each expanded by the tolerance, into one box.
 // An empty collection has both corners at the origin. The first child sets the initial box
 // and is queried again in the merge loop to match the original's code.
 // @retail 0x2fbcc0
@@ -40,6 +41,7 @@ void c_havok_shape_collection::get_bounds(__m128 const *transform, float toleran
 	havok_timer_try_append("Et");
 }
 
+// Gives the greatest reach of any child along the direction.
 // An empty collection returns the most negative finite float.
 // @retail 0x2fbdc0
 float c_havok_shape_collection::havok_collection_get_maximum_projection(__m128 const *direction) const

@@ -57,19 +57,6 @@ static __forceinline long marker_viewer_root(void)
 // @retail 0x24e59f
 void __stdcall hud_marker_draw_list(s_marker_list *list)
 {
-	/* This view reserves all of s_collision_test_result. The marker needs only the trace's return value. */
-	struct s_marker_collision_result
-	{
-		byte unknown00[8];
-		point3f point;
-		byte unknown14[0x24 - 0x14];
-		short material_type;
-		byte unknown26[0x4c - 0x26];
-		long surface_references[3];
-		byte surface_flags[2];
-		short bsp_material_index;
-	};
-
 	/* The point in the world, lifted above the target. */
 	point3f const *position = &list->position;
 	real distance = distance3d(position, &g_render_view_storage.camera.position);
@@ -152,11 +139,12 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 		offset.y = (real)((g_render_view_storage.camera.bottom - g_render_view_storage.camera.top) / 2) * normalized.y;
 		if (hud_marker_has_occlusion_variant(list))
 		{
-			s_marker_collision_result collision;
+			// The trace fills the record, but the marker needs only its return value.
+			s_collision_test_result collision;
 			collision.material_type = NONE;
 			long viewer_root_index = marker_viewer_root();
 			if (collision_trace_between_points(k_collision_sight_line_mask, &g_render_view_storage.camera.position,
-				&point, viewer_root_index, list->ignored_object_index, (s_collision_test_result *)&collision))
+				&point, viewer_root_index, list->ignored_object_index, &collision))
 				placement.is_blocked = true;
 		}
 	}

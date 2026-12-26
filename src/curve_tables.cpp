@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The curves of the game as tables of 1024 samples, where the bytes 0 to 255 stand for 0 to 1: periodic ones,
-   such as waves and noise, and transitions from 0 to 1. The two functions read them with interpolation. */
+   such as waves and noise, and transitions from 0 to 1. curve_evaluate_periodic and curve_evaluate_transition,
+   which read them with interpolation, follow the tables at the end of the file. */
 
 #include "base_definitions.h"
 #include "x87_round.h"

@@ -8,7 +8,8 @@
 
 #define k_minimum_normalizable_length 0.0001f
 
-/* Returns result, which may be the input vector itself. */
+/* Multiplies the vector by scale, stores the product in result and returns result.
+   result may be the input vector itself. */
 static __inline vector3f *vector3f_scale(vector3f const *vector, real scale, vector3f *result)
 {
 	result->i = scale * vector->i;

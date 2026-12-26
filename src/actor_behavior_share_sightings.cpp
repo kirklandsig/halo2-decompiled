@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // Actors searching for one object exchange investigation points and search directions.
+// The exchange is a joint behavior shared by members of a clump, a group of nearby teammates.
 // The latest detection supplies the point. An earlier detection can supply the last nonzero direction.
 
 #include "actor_behavior.h"
@@ -176,6 +177,7 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 	return joint_index;
 }
 
+// Returns the target's shared record, called a prop, so the caller can check for an earlier announcement.
 // Passing the index to an inline function keeps its load ahead of the pool lookup.
 inline s_ai_prop *prop_get_search_callout_view(long prop_index)
 {

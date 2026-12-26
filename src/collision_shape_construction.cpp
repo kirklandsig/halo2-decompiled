@@ -12,7 +12,6 @@
 #include "collision_bsp_queries.h"
 #include "collision_shape_construction.h"
 #include "vector_dominant_axis.h"
-#include "ctf_assault.h"
 #include "structure_geometry.h"
 #include "collision_shape_tests.h"
 
@@ -41,8 +40,9 @@ PRIVATE inline void collision_project_prism_vertex(point3f const *point, short a
 	out->y = y;
 }
 
-/* Lower a downward-facing surface by height so the capsule's lower center tests contact at its upper end.
-   If projection drops Z, only the plane needs moving. A full prism array gets no more faces.
+/* Stores a face as a prism with its outline projected onto two axes. A full prism array gets no more faces.
+   For positive height, a downward-facing surface moves down by height so the capsule's lower center tests
+   contact at its upper end. If projection drops Z, only the plane needs moving.
    Keep the extra indirection through local_points, to match the original's code. */
 PRIVATE __forceinline void collision_store_projected_face(real thickness, short count, point3f const *points, plane3f const *plane,
 	real height, long object_index, long bsp_key, long surface_index, byte surface_flags,
@@ -72,6 +72,7 @@ PRIVATE __forceinline void collision_store_projected_face(real thickness, short 
 			prism->plane.d -= prism->plane.k * height;
 			if (prism->axis != _axis_z)
 			{
+				// The projected point has only x and y fields. Either can hold world Z.
 				short z_coordinate_index = g_projection_axis_order_table[prism->axis * (long)k_prism_projection_side_count + prism->side][1] == _axis_z;
 				for (short i = 0; i < prism->point_count; ++i)
 					((real *)&prism->points[i])[z_coordinate_index] -= height;
@@ -90,8 +91,9 @@ void collision_add_polygon_prism(real thickness, short count, point3f const *poi
 		surface_index, surface_flags, breakable_index, material_index, collection);
 }
 
-// The strip's corners already span the capsule height. Both sides pass zero for height and normal_k. Keep the
-// separate stores for the original compiler.
+// Adds a prism for one side of the upright strip between an edge and its lowered copy.
+// The strip's corners already span the capsule height. Both sides pass zero for height and normal_k.
+// Keep the separate stores for the original compiler.
 PRIVATE __forceinline void collision_add_edge_prism(real thickness, short count, point3f const *points,
 	real normal_i, real normal_j, real normal_k, real plane_distance,
 	real height, long object_index, long bsp_key, long surface_index, byte surface_flags,
@@ -124,6 +126,7 @@ PRIVATE __forceinline void collision_add_edge_prism(real thickness, short count,
 			prism->plane.d -= prism->plane.k * height;
 			if (prism->axis != _axis_z)
 			{
+				// The projected point has only x and y fields. Either can hold world Z.
 				short z_coordinate_index = g_projection_axis_order_table[prism->axis * (long)k_prism_projection_side_count + prism->side][1] == _axis_z;
 				for (short i = 0; i < prism->point_count; ++i)
 					((real *)&prism->points[i])[z_coordinate_index] -= height;
@@ -207,26 +210,6 @@ void collision_add_extruded_edge(point3f const *start, vector3f const *edge_vect
 	}
 }
 
-struct s_collision_bsp_geometry
-{
-	byte unknown00[8];
-	long plane_count;
-	plane3f *planes;
-	byte unknown10[0x18];
-	long surface_count;
-	s_collision_bsp_surface_view *surfaces;
-	long edge_count;
-	s_collision_bsp_edge *edges;
-	long vertex_count;
-	s_collision_bsp_vertex *vertices;
-};
-
-CHECK_SIZE(s_collision_bsp_geometry, 0x40);
-CHECK_OFFSET(s_collision_bsp_geometry, planes, 0xc);
-CHECK_OFFSET(s_collision_bsp_geometry, surfaces, 0x2c);
-CHECK_OFFSET(s_collision_bsp_geometry, edges, 0x34);
-CHECK_OFFSET(s_collision_bsp_geometry, vertices, 0x3c);
-
 // Adds a vertex of the BSP as a sphere or, with a height, as an upright capsule that reaches down from it.
 // matrix places the BSP in the world, or is null if it is there already. The surface properties are those of
 // the first edge's forward surface. object_index is the object and bsp_key the packed key of the BSP.
@@ -245,6 +228,8 @@ void collision_bsp_build_vertex_capsule(s_collision_bsp_geometry const *source, 
 		face->flags, face->breakable_index, point, face->material_index);
 }
 
+// Builds collision shapes around a BSP edge. A cylinder covers the edge. Positive height also adds
+// a lowered copy and, where the edge has enough horizontal length, the two sides of the strip between them.
 // Skips edges between faces with identical oriented plane indices.
 // For distinct planes, the triple product rejects concave corners with a tolerance of 0.0001.
 // The edge uses the forward surface's properties and the same world transform as a vertex.
@@ -342,5 +327,71 @@ void collision_bsp_add_edge(s_collision_bsp_geometry const *source, long edge_in
 
 		collision_add_extruded_edge(start, &edge_vector, height, radius, object_index, bsp_key, forward_surface_index,
 			forward_face->flags, forward_face->breakable_index, forward_face->material_index, collection);
+	}
+}
+
+PRIVATE inline void collision_set_capsule_point(point3f *point, real position_x, real position_y, real position_z)
+{
+	point->x = position_x;
+	point->y = position_y;
+	point->z = position_z;
+}
+
+// Adds an upright capsule to the list. position is the center of its upper sphere, and the lower one is
+// height below it. Without a height the capsule is a single sphere. What does not fit in the list is left
+// out.
+// @retail 0x244ca0
+void collision_add_vertical_capsule(real height, real radius, s_collision_shape_collection *list, long object_index, long bsp_key, long surface_index, byte surface_flags, byte breakable_index, point3f const *position, short material_index)
+{
+	if (list->sphere_count < k_maximum_collision_shapes)
+	{
+		s_sphere_shape *upper_sphere = &list->spheres[list->sphere_count++];
+
+		upper_sphere->header.object_index = object_index;
+		upper_sphere->header.bsp_key = bsp_key;
+		upper_sphere->header.surface_flags = surface_flags;
+		upper_sphere->header.breakable_index = breakable_index;
+		upper_sphere->header.surface_index = surface_index;
+		upper_sphere->header.material_index = material_index;
+		upper_sphere->center = *position;
+		upper_sphere->radius = radius;
+	}
+
+	// At zero height the upper sphere covers the whole capsule.
+	if (height > 0.0f)
+	{
+		real lower_z = position->z - height;
+
+		if (list->sphere_count < k_maximum_collision_shapes)
+		{
+			s_sphere_shape *lower_sphere = &list->spheres[list->sphere_count++];
+
+			lower_sphere->header.object_index = object_index;
+			lower_sphere->header.bsp_key = bsp_key;
+			lower_sphere->header.surface_index = surface_index;
+			lower_sphere->header.surface_flags = surface_flags;
+			lower_sphere->header.breakable_index = breakable_index;
+			lower_sphere->header.material_index = material_index;
+			collision_set_capsule_point(&lower_sphere->center, position->x, position->y, lower_z);
+			lower_sphere->radius = radius;
+		}
+
+		// The cylinder can fit even when both caps were omitted.
+		if (list->cylinder_count < k_maximum_collision_shapes)
+		{
+			s_cylinder_shape *cylinder = &list->cylinders[list->cylinder_count++];
+
+			cylinder->header.object_index = object_index;
+			cylinder->header.bsp_key = bsp_key;
+			cylinder->header.surface_index = surface_index;
+			cylinder->header.surface_flags = surface_flags;
+			cylinder->header.breakable_index = breakable_index;
+			cylinder->header.material_index = material_index;
+			collision_set_capsule_point(&cylinder->origin, position->x, position->y, lower_z);
+			cylinder->vector.i = 0.0f;
+			cylinder->vector.j = 0.0f;
+			cylinder->vector.k = height;
+			cylinder->radius = radius;
+		}
 	}
 }

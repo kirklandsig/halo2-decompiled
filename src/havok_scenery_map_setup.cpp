@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /Gr
-/* Havok reserves a scenery lookup table in game state and rebuilds it for the active BSP. */
+/* Havok reserves a scenery lookup table in game state and rebuilds it for the active BSP, the loaded part of the level.
+   The physics shape of the level names a scenery object by its slot in this table. */
 #include "object_kinds.h"
+#include "object_datum.h"
 #include "object_lifecycle.h"
 #include "base_definitions.h"
 #include "game_state_memory.h"
@@ -20,33 +22,20 @@ void havok_scenery_map_allocate(void)
 	}
 }
 
-struct s_mapping_object
+// A short view of s_scenery_placement in scenery.cpp.
+struct s_scenery_mapping_placement
 {
-	byte field_0[0x1a];
-	short scenario_index;
+	byte unknown00[0x58];
+	short mapping_index; // One-based. Zero leaves the object out of the table.
+	byte unknown5a[2];
 };
+CHECK_SIZE(s_scenery_mapping_placement, sizeof(s_scenario_object_placement));
 
-struct s_mapping_header
+// A short view of the scenario, for its scenery placements.
+struct s_scenery_mapping_scenario
 {
-	short salt;
-	byte flags;
-	byte type;
-	short cluster;
-	byte field_6[2];
-	s_mapping_object *object;
-};
-
-struct s_mapping_definition
-{
-	byte field_0[0x58];
-	short mapping_index;
-	byte field_5a[2];
-};
-
-struct s_mapping_scenario
-{
-	byte field_0[0x54];
-	s_mapping_definition *definitions;
+	byte unknown00[0x54];
+	s_scenery_mapping_placement *placements;
 };
 
 // Rebuilds the lookup from scenario mapping indices to live scenery objects in clusters for the active BSP.
@@ -62,18 +51,21 @@ void havok_scenery_map_rebuild()
 	{
 		long index = data_next_absolute_index_inlined(data, previous_slot + 1);
 		if (index == NONE) return;
-		s_mapping_header *header = (s_mapping_header *)(data->data + data->size * index);
-		long object_index = (header->salt << 16) | index;
+		s_object_header_datum *header = (s_object_header_datum *)(data->data + data->size * index);
+		long object_index = (header->identifier << 16) | index;
 		previous_slot = index;
-		if (header->cluster != NONE && ((1 << header->type) & k_object_scenery_flag) && !(header->flags & k_object_header_pending_deletion))
+		if (header->cluster_index != NONE && ((1 << header->type) & k_object_scenery_flag) && !(header->flags & k_object_header_pending_deletion))
 		{
-			s_mapping_object *object = ((s_mapping_header *)(*(byte *volatile *)&data->data))[object_index & 0xffff].object;
-			if (object->scenario_index != NONE)
+			// The volatile read fetches the address of the headers again to match the original's code.
+			s_object_common_datum *object =
+				((s_object_header_datum *)(*(byte *volatile *)&data->data))[object_index & k_object_pool_index_mask].object;
+			if (object->scenario_placement_index != NONE)
 			{
-				s_mapping_definition *definition = &((s_mapping_scenario *)g_scenario)->definitions[object->scenario_index];
-				if (object_placement_can_spawn_here((const s_scenario_object_placement *)definition, true))
+				s_scenery_mapping_placement *placement =
+					&((s_scenery_mapping_scenario *)g_scenario)->placements[object->scenario_placement_index];
+				if (object_placement_can_spawn_here((const s_scenario_object_placement *)placement, true))
 				{
-					long mapping_index = definition->mapping_index - 1;
+					long mapping_index = placement->mapping_index - 1;
 					// As in the original, there is no upper bound check here.
 					if (mapping_index != NONE)
 						g_havok_scenery_map[mapping_index] = object_index;

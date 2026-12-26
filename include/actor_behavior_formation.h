@@ -8,7 +8,7 @@
 union vector2f;
 struct s_slot_handler_2x;
 
-/* joint_index selects the shared formation. The joint's participant index identifies the actor,
+/* joint_index selects the shared formation (the joint). The joint's participant index identifies the actor,
    while position_index is its place in the line or wedge and can change when another actor claims it. */
 struct s_formation_slot
 {
@@ -16,8 +16,8 @@ struct s_formation_slot
 	bool is_initiator;
 	byte unknown0d[3];
 	long joint_index;
-	short state;
-	short timer;
+	short last_joint_state; /* Last shared state this actor saw. */
+	short reply_ticks_left; /* How long the leader can still wait for replies. */
 	short participant_index;
 	byte unknown1a[2];
 	short position_index;

@@ -1,10 +1,12 @@
 // @flags /O2 /Gr /arch:SSE
 /* These decoders read one rotation, translation or scale channel from g_sampling_settings.codec_data
-   into *g_animation_decode_output. Each channel index counts preceding nodes that store that component,
-   including nodes skipped by the destination mask.
-   Static channels ignore the frame. Other channels use frame_index
-   and may blend toward next_frame_index by frame_fraction. Byte keyframe decoders blend between
-   surrounding keys instead. The other keyframe decoders are in animation_keyframe_decoders.cpp. */
+   into *g_animation_decode_output. Start at g_animation_codec_table in animation_node_sampling.cpp
+   to see which functions each format uses for a single frame and for interpolation.
+   Each channel index counts preceding nodes that store that component, including nodes skipped
+   by the destination mask. The format determines how to read the arrays at the table's byte offsets.
+   Static channels ignore the frame. Other channels use frame_index and may blend toward
+   next_frame_index by frame_fraction. Byte keyframe decoders blend between surrounding keys
+   instead. The other keyframe decoders are in animation_keyframe_decoders.cpp. */
 #include "base_definitions.h"
 #include <xmmintrin.h>
 #include "globals.h"
@@ -30,6 +32,7 @@ PRIVATE __forceinline void animation_static_translation_copy(long channel_index,
 	output->position = *(vector3f *)((byte *)table + offset);
 }
 
+// Copy the one translation shared by all frames of this node.
 // @retail 0x28c4e0
 void animation_codec_static_translation_sample()
 {
@@ -37,6 +40,7 @@ void animation_codec_static_translation_sample()
 	animation_static_translation_copy(g_animation_translation_channel_index, g_sampling_settings.codec_data, destination);
 }
 
+// Read the one scale shared by all frames of this node.
 // @retail 0x28c510
 void animation_codec_static_scale_sample()
 {
@@ -46,7 +50,7 @@ void animation_codec_static_scale_sample()
 }
 
 /* _blend_screen_codec: blends the node's rotations of the two frames, which are full quaternions, and
-   normalizes the result */
+   normalizes the result. The shuffles sum the four squared components as in QUANTIZED_ROTATION_BLEND. */
 // @retail 0x28c530
 void animation_codec_blend_screen_rotation_interpolate()
 {
@@ -221,6 +225,7 @@ void animation_codec_byte_keyframe_rotation_interpolate()
 	long high = count;
 	quaternionf *result;
 
+	// Search the frame numbers for the last key at or before the requested frame.
 	while (high > low + 1)
 	{
 		long middle = (low + high) >> 1;
@@ -283,6 +288,7 @@ void animation_codec_byte_keyframe_translation_interpolate()
 	vector3f *key;
 	vector3f *destination;
 
+	// Find the preceding key before applying the fractional part of the frame.
 	while (high > low + 1)
 	{
 		long middle = (low + high) >> 1;
@@ -321,7 +327,8 @@ void animation_codec_byte_keyframe_translation_interpolate()
 }
 
 /* Blends between scale keys using the elapsed fraction of their frame interval, or holds the last
-   scale. The local weight is unused because animation_scale_interpolate computes it again. */
+   scale. The local weight is unused because animation_scale_interpolate computes it again.
+   The first scale is copied as raw bits before any interpolation. */
 // @retail 0x28ccc0
 void animation_codec_byte_keyframe_scale_interpolate()
 {

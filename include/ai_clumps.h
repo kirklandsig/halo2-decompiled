@@ -117,9 +117,10 @@ long clump_find_object_prop(long clump_index, long object_index);
 /* Start at the first member. clump_advance_member_walk returns each actor in turn. */
 void clump_actor_iterator_begin(long clump_index, s_iterator *iterator);
 
-/* Require a clump, a live target and no earlier announcement. For enemies of the players,
-   no other actor on their side may have contact with the target. Other clumps wait for a second
-   without player gunfire and for members to lose contact with their targets. */
+/* Tells whether an actor may announce a search. The actor needs a clump and a live target
+   whose search outcome has not been announced. For enemies of the players, no other actor
+   on their side may have contact with the target. Other clumps wait for a second without
+   player gunfire and for members to lose contact with their targets. */
 bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
 
 /* Active clumps drop invalid props each tick. Once a second all clumps regroup. On other tenth-second
@@ -139,8 +140,9 @@ void __fastcall clump_evaluate_alertness(long clump_index);
 /* Mark the clump active and restore the default minimum prop priority. */
 void __fastcall clump_wake(long clump_index);
 
-/* Records player contact for clump_cull_marked_actors, delaying cleanup for 10 seconds. A player less than
-   25 units away counts if seen or tracked at threat level 4 or higher. */
+/* Records player contact for clump_cull_marked_actors, delaying cleanup for 10 seconds.
+   A player less than 25 units away counts if a member has full or partial sight of the player
+   or tracks the player at the remembered threat level (_threat_remembered) or higher. */
 void __fastcall clump_record_player_contact(long clump_index);
 
 /* Notes the time at which a member starts a grenade throw. */
@@ -167,7 +169,8 @@ long __fastcall clump_classify_side_losses(long clump_index);
    clump lacks the prop, tries to create and share it, using the supplied priority after allocation. */
 long __fastcall clump_ensure_actor_prop_reference(long object_index, long actor_index, short priority);
 
-/* Drops unnoticed references and links the remaining ones to matching props, freeing unmatched references. */
+/* Adds the actor to the clump. The actor keeps references to noticed objects if the clump has
+   a prop for the object or its swarm. It drops other references and gets missing ones as space allows. */
 void __fastcall clump_enroll_member(long clump_index, long actor_index);
 
 /* Removes props for the deleted object. If another creature in its swarm remains, that creature replaces

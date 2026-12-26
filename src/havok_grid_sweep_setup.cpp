@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+// A MOPP is a shape whose surfaces are found through a tree of cells, the collision grid.
 // A MOPP linear cast uses these routines to start a box sweep through the collision grid.
 // The sweep starts at the root with the full path of the box's center and its padded half extents.
 #include <xmmintrin.h>
@@ -21,6 +22,8 @@ struct s_havok_sweep_grid_holder
 	s_havok_sweep_grid const *grid;
 };
 
+// This view of c_shape_query_base in shape_query_base.h needs only shape_kind. The empty slots stand for
+// the methods of the base class and keep shape_kind in its place in the virtual table.
 class c_havok_swept_shape_type
 {
 public:
@@ -38,6 +41,7 @@ inline __m128 havok_grid_setup_broadcast_scale(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
+// Adds the x, y and z components.
 inline float havok_grid_sum_half_extents(__m128 const &half_extents)
 {
 	float sum;
@@ -58,8 +62,8 @@ void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input co
 	collector = hit_collector;
 	start_collector = initial_contact_collector;
 	swept_shape_type = (*input_->swept_body)->shape_kind();
-	fraction = 1.0f;
-	last_fraction = 1.0f;
+	hit_fraction = 1.0f;
+	last_applied_fraction = 1.0f;
 	s_havok_grid_sweep_state walk;
 	walk.offset.value = _mm_setzero_ps();
 	world_units_per_grid_unit = 1.0f / grid->origin.m128_f32[3];

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Reads, writes and describes network updates to the match settings shared by all multiplayer game types.
 // The match entity can send the team mapping, round state, game finish flag, round number and round timer
-// independently.
+// independently. In front of each, a presence bit tells whether it follows.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -156,8 +156,9 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 		mask |= 1 << (long)_match_round_state_bit;
 	}
 
-	// The presence bit and optional game_finished bit are read this way to match the original's code. Like
-	// stream_read_bit, they allow the first bit past the end.
+	// The presence bit and optional game_finished bit are read this way to match the original's code. As in
+	// stream_read_bit, the console's test lets the first bit past the end of the data through. With GAME_BUILD
+	// that bit is false like all others past the end.
 	long end = stream->size_in_bytes << (long)k_bits_per_byte_shift;
 #if GAME_BUILD /* The bit at the limit is the first behind the data. */
 	end--;

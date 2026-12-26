@@ -1,4 +1,5 @@
-/* The default physics error handler suppresses reports by ID or by source file and line number. */
+/* The default physics error handler suppresses reports by ID or by source file and line number.
+   The game formats reports that pass both filters and then discards the text. */
 
 #ifndef HAVOK_DEFAULT_ERROR_HANDLER_H
 #define HAVOK_DEFAULT_ERROR_HANDLER_H
@@ -117,12 +118,14 @@ public:
 	virtual void set_enabled(long id, bool enabled);
 	virtual s_havok_boolean_flag havok_error_handler_is_report_enabled(long id);
 
-	/* All three levels share the same count. A new location starts at one. */
+	/* All three levels share the same count. A new location starts at one.
+	   Virtual table slots 6 through 8 share the increment operation. The suffixes identify the slots. */
 	virtual void count_location(char const *file, long line);
 	virtual void count_location_7(char const *file, long line);
 	virtual void count_location_8(char const *file, long line);
 
-	/* Ignore absent locations. A location stays silenced at zero.
+	/* Slots 9 through 11 decrement the shared suppression count for a source location.
+	   An absent location is ignored. A location stays silenced at zero.
 	   Only a decrement that starts at zero removes the entry. */
 	virtual void uncount_location(char const *file, long line);
 	virtual void uncount_location_10(char const *file, long line);

@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
-// The world groups connected entities into simulation islands. Removing an entity can empty
-// its island, while adding an action can connect entities from several islands.
+// The world groups connected entities into simulation islands. This file takes an entity out of its
+// island, which can leave the island empty, and adds actions to the world. An action is an object that
+// works on one or more entities: its island calls it in every step before the bodies move. All its
+// entities must share one island, so adding an action can make the world merge several.
 #include "havok_constraint_entities.h"
 #include "havok_growable_array.h"
 #include "havok_simulation_island.h"
@@ -40,40 +42,44 @@ public:
 
 	unsigned short size_and_flags;
 	unsigned short reference_count;
-	long field_8;
-	c_havok_island_entity_remover *world;
+	long unknown8;
+	c_havok_world_island_membership *world;
 };
 
 // Up to four entity pointers fit in the list itself. The high bit of the capacity keeps
 // the destructor from freeing this embedded storage.
 struct s_havok_action_entity_list
 {
+	enum { k_embedded_entity_count = 4 };
+
 	s_havok_island_member_entity **data;
 	int size;
 	int capacity_and_flags;
-	s_havok_island_member_entity *embedded[4];
+	s_havok_island_member_entity *embedded[k_embedded_entity_count];
 
 	s_havok_action_entity_list()
 	{
 		data = embedded;
 		size = 0;
-		capacity_and_flags = 0x80000004;
+		capacity_and_flags = k_embedded_entity_count | k_havok_array_unowned_flag;
 	}
 
 	~s_havok_action_entity_list()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			g_havok_block_allocator->release_block(data,
-				(capacity_and_flags & 0x7fffffff) * sizeof(s_havok_island_member_entity *), 0x12);
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_island_member_entity *),
+				k_havok_array_block_tag);
 		}
 	}
 };
 
-// The fixed island has index -1 and stays in the world even when empty. For any other empty
-// island, the last entry in the active or inactive list takes its slot before deletion.
+// Takes the entity out of its island and deletes the island if that leaves it empty. The last entry in
+// the active or inactive list takes the slot of the deleted island. The fixed island has index -1 and
+// stays in the world even when empty.
 // @retail 0x30e2c0
-void c_havok_island_entity_remover::havok_entity_detach_from_island(c_havok_indexed_island_entity *entity)
+void c_havok_world_island_membership::havok_entity_detach_from_island(c_havok_indexed_island_entity *entity)
 {
 	c_havok_entity_island *island = ((s_havok_island_member_entity *)entity)->island;
 	((s_havok_island_member_entity *)entity)->world = 0;
@@ -115,11 +121,12 @@ void c_havok_island_entity_remover::havok_entity_detach_from_island(c_havok_inde
 	pending_compactions.size = 0;
 }
 
-// The world skips fixed bodies and assigns the action to the first remaining body's island.
-// It wakes that island if needed and queues merges with the others. An action with only fixed
-// bodies still triggers the insertion event and gains a reference without joining an island.
+// Adds the action to the world and to the island of its first movable body, and returns the action.
+// The world wakes that island if needed and queues merges with the islands of the other movable bodies.
+// An action with only fixed bodies still triggers the insertion event and gains a reference without
+// joining an island.
 // @retail 0x30e3b0
-c_havok_world_action *c_havok_island_entity_remover::havok_world_add_action(c_havok_world_action *action)
+c_havok_world_action *c_havok_world_island_membership::havok_world_add_action(c_havok_world_action *action)
 {
 	action->reference_count++;
 	s_havok_action_entity_list entities;

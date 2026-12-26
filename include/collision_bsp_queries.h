@@ -71,11 +71,22 @@ struct s_bsp_trace_result
 	long leaf_indices[k_collision_bsp_index_capacity];
 };
 
+enum e_bsp_trace_leaf_state
+{
+	_bsp_trace_leaf_none = 0,
+	_bsp_trace_leaf_inside,
+	_bsp_trace_leaf_two_sided,
+	_bsp_trace_leaf_outside
+};
+
 /* The state of a segment trace. previous_leaf_state is 0 initially, 1 in an ordinary leaf,
-   2 in a leaf marked for two-sided surfaces and 3 outside all leaves. */
+   2 in a leaf marked for two-sided surfaces and 3 in solid space. */
 struct s_bsp_trace_context
 {
-	/* Normally bits 23 through 28 of the query shifted down. Evasion passes the query directly. */
+	/* Normally these are bits 23 through 28 of the query shifted down. Evasion passes the query directly.
+	   Bit 0 tests entry into solid space and bit 1 tests exit. Bit 2 skips crossings between two
+	   leaves marked for two-sided surfaces. Bit 3 skips surfaces with flag bit 1. Bit 4 skips
+	   breakable surfaces. The BSP trace ignores bit 5. */
 	dword flags;
 	s_bsp_collision_tree const *geometry;
 	short breakable_surface_count;
@@ -83,7 +94,7 @@ struct s_bsp_trace_context
 	point3f const *origin;
 	vector3f const *direction;
 	s_bsp_trace_result *hit_output;
-	long previous_leaf_index; /* NONE before the first leaf or outside the tree */
+	long previous_leaf_index; /* NONE initially or in solid space */
 	byte previous_leaf_state;
 	long crossing_plane_index; /* NONE before the first crossing */
 };
@@ -104,8 +115,9 @@ struct s_bsp_sphere_hits
 	s_bsp_index_list touched_leaves;
 };
 
-/* Copies the positions in order around the surface and returns their number.
-   points must have room for every vertex. */
+/* Copies vertex positions in order around the surface and returns the number copied.
+   points must have room for every vertex. GAME_BUILD stops after eight vertices.
+   The original console code can write a ninth vertex past the caller's eight slots. */
 short __fastcall collision_bsp_get_surface_vertices(s_bsp3d const *bsp, long surface_index, point3f *points);
 
 /* Visits the near child first over the given interval of segment fractions. Stops at the first
@@ -113,9 +125,12 @@ short __fastcall collision_bsp_get_surface_vertices(s_bsp3d const *bsp, long sur
 bool __stdcall collision_bsp_trace_node(
 	s_bsp_trace_context *context, long node_index, real start_fraction, real end_fraction);
 
-/* Tests segment_start plus a fraction of segment_offset. test_flags uses the low bits described
-   in s_bsp_trace_context. Traversal stops at maximum_fraction clamped to [0, 1]. A miss keeps
-   the nonnegative limit in result, even above 1.
+/* Returns true if the segment hits an accepted surface and records the first such hit in result.
+   The result identifies the leaf, surface, plane and material. The hit point is segment_start
+   plus result->fraction times segment_offset. The trace lists leaves even on a miss.
+   test_flags uses the low bits described in s_bsp_trace_context.
+   Traversal stops at maximum_fraction clamped to [0, 1]. A miss keeps the nonnegative limit in
+   result->fraction, even above 1.
    Only crossings between two leaves marked for two-sided surfaces check the outline and the
    optional intact_surface_mask. A clear bit below breakable_count marks a broken surface. */
 bool __fastcall collision_bsp_trace_segment(

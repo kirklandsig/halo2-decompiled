@@ -109,7 +109,8 @@ bool s_network_observer::build_packet(long connection_index,
 			host_keepalive = true;
 		}
 
-		// Check for queued voice before deciding whether the channel needs a budget.
+		// Check for queued voice before deciding whether the channel needs a budget. A connection has a
+		// callback while the simulation uses it.
 		long voice_needed;
 		bool has_voice = network_observer_channel_has_voice(channel_index, false, &voice_needed);
 		long now = time_now();
@@ -122,7 +123,10 @@ bool s_network_observer::build_packet(long connection_index,
 		long bits_per_second = NONE;
 		long burst_limit = NONE;
 
-		// Active simulation channels pad packets; wanted channels also pad under the budget during a trial probe.
+		// An active channel is one whose bandwidth is being measured. It pads its packets if the simulation uses
+		// the connection. During the trial of a higher limit (a probe), a wanted channel pads them too and keeps
+		// to its budget, so the trial shows what the connection can carry even when there is little to send.
+		// A channel is wanted if a session or the simulation trusts the machine, or if voice goes there.
 		if (channel_active && !host_keepalive)
 		{
 			if (SEND_LIMITS(self, channel_index)->wanted &&

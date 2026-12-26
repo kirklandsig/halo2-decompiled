@@ -6,7 +6,7 @@
 #include <xtl.h>
 #include "cache_file_cleanup.h"
 #include "cache_file_slots.h"
-#include "string_format_and_virtual_memory.h"
+#include "string_format.h"
 
 enum { k_cache_file_path_capacity = 0x100 };
 

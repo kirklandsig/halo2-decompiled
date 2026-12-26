@@ -4,11 +4,13 @@
 #define HAVOK_SHAPE_LIST_IMPORT_H
 
 #include "layout_checks.h"
+#include "shape_user_value.h"
 
+/* The array index is the child key. The first word holds the shape's address. */
 struct s_havok_shape_filter_entry
 {
-	long key;
-	long value;
+	long child_shape;
+	long collision_filter;
 };
 
 /* Filter updates read the user value and copy the second array of s_havok_shape_list_info as filter values. */
@@ -26,7 +28,7 @@ struct s_havok_shape_list_settings
 class c_havok_shape_list_filters
 {
 public:
-	char field_0[0xc];
+	c_havok_shape_user_value shape_header;
 	s_havok_shape_filter_entry *entries;
 	int count;
 

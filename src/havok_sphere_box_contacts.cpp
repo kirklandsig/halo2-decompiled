@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// The sphere and box share one contact ID across updates. The timing marks cover both the
-// contact test and changes to the owner's list of contacts.
+// The agent of a sphere and a box updates their contact in every step. The contact keeps one ID as long as
+// the two stay together. The timing marks cover both the contact test and changes to the owner's list of contacts.
 #include "havok_shape_type_names.h"
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
@@ -20,16 +20,18 @@ struct s_havok_sphere_box_results
 	s_havok_sphere_box_kept_contacts *contacts;
 };
 
+// The pair's contact manager gives out the IDs and takes them back. 0xffff refuses a new contact.
 class c_havok_sphere_box_contact_owner
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual unsigned short add_contact(void const *a, void const *b, void const *input, s_havok_sphere_box_kept_contact *contact) { return 0; }
 	virtual void release_id(unsigned short id) {}
 };
 
-// The agent releases the ID on a miss. If the owner returns 0xffff for a new contact,
-// the agent discards the reserved output slot.
+// Adds the contact of the sphere and the box to the results, with the ID it already has or a new one from the owner.
+// On a miss the agent discards the reserved output slot and releases any ID it holds. If the owner returns
+// 0xffff for a new contact, the agent discards the slot too.
 // @retail 0x2f1b80
 void c_havok_sphere_box_update::havok_sphere_box_agent_update(
 	void const *sphere_body, void const *box_body, void const *input, void *collector)

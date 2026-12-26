@@ -5,6 +5,8 @@
 #include "havok_relative_bounds.h"
 #include "havok_query_transform.h"
 
+// The queries here call only bounds. The six placeholders before it stand for the methods that come first in every
+// shape. The last of them, slot 5, gives the shape's kind. They keep bounds in the seventh entry of the virtual table.
 class c_havok_bounds_shape_view
 {
 public:
@@ -31,12 +33,13 @@ struct s_havok_bounds_query_input
 	void *dispatcher;
 	void *filter;
 	float tolerance;
-	long field_c;
-	__m128 path;
+	long config; // The settings of a cast, as in s_havok_swapped_cast_header. The bounds do not need them.
+	__m128 path; // Only a cast has one: A's whole displacement in world space.
 };
 
-// Rotate the path into B's frame. On each axis, extend only the end of the box that faces
-// the direction of travel.
+// Gives the box in B's frame that contains A throughout the cast, expanded by the query tolerance.
+// The path is rotated into B's frame. On each axis, only the end of the box that faces the direction
+// of travel moves outward.
 // @retail 0x2e9140
 void __cdecl havok_compute_swept_bounds(void const *first_body, void const *reference_body, void const *input, s_havok_relative_bounds *bounds)
 {
@@ -53,6 +56,7 @@ void __cdecl havok_compute_swept_bounds(void const *first_body, void const *refe
 	bounds->maximum = _mm_add_ps(bounds->maximum, _mm_max_ps(zero, path.value));
 }
 
+// Gives the box in B's frame that contains A at its current placement, expanded by the query tolerance.
 // @retail 0x2e91c0
 void __cdecl havok_compute_relative_bounds(void const *first_body, void const *reference_body, void const *input, s_havok_relative_bounds *bounds)
 {

@@ -61,12 +61,13 @@
 #include "simulation_object_state.h"
 #include "object_placement_data.h"
 #include "location_queries.h"
-#include "object_surface_lighting.h"
+#include "unit_accessors.h"
 #include "hud_messages.h"
 #include "object_attachment.h"
 #include "object_default_placement.h"
 #include "items.h"
-#include "game_engine_scoreboard.h"
+#include "ctf_assault.h"
+#include "player_marker_activity.h"
 #include "object_base_type.h"
 #include "object_deletion.h"
 #include "simulation_event_senders.h"
@@ -78,12 +79,12 @@
 #include "moving_platform_velocity.h"
 #include "unit_eye_position.h"
 #include "collision_queries.h"
-#include "aim_assist_and_behavior_choice.h"
+#include "aim_assist.h"
 #include "actor_firing_patterns.h"
 #include "game_loop.h"
 #include "object_transforms.h"
 #include "object_creation.h"
-#include "game_time_and_random.h"
+#include "random_numbers.h"
 #include "vector_angle_and_perpendicular.h"
 #include "object_nodes_access.h"
 #include "matrix4x3.h"
@@ -2037,7 +2038,7 @@ bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 			volatile bool is_current = weapon_index == current_weapon_index;
 		}
 		// First person timing still applies without a model animation.
-		weapon->state_ticks = first_person_weapon_animation_ticks(weapon_index, _animation_put_away, _weapon_timing_event_four_or_end);
+		weapon->state_ticks = first_person_weapon_animation_ticks(weapon_index, _animation_put_away, _weapon_timing_interrupt_or_end);
 		result = true;
 	}
 	return result;
@@ -2989,7 +2990,7 @@ struct s_weapon_type_definition_view
 	bool (__stdcall *create)(long, void *, bool *);
 	long (__stdcall *place)(long, s_scenario_weapon_view *);
 	void *before_update[(offsetof(s_object_type_definition, update) -
-		offsetof(s_object_type_definition, callback_34)) / sizeof(void *)];
+		offsetof(s_object_type_definition, release_groups)) / sizeof(void *)];
 	bool (__stdcall *update)(long);
 	void *before_export[(offsetof(s_object_type_definition, query_function_value) -
 		offsetof(s_object_type_definition, late_update)) / sizeof(void *)];
@@ -3629,7 +3630,7 @@ bool __stdcall weapon_tick(long weapon_index)
 			// Time the recovery animation's event or end to coincide with cooling.
 			if (overheated && !(bool)((weapon->status_flags >> _weapon_started_recovery_bit) & 1))
 			{
-				short ticks = first_person_weapon_animation_ticks(weapon_index, _animation_recover, _weapon_timing_event_four_or_end);
+				short ticks = first_person_weapon_animation_ticks(weapon_index, _animation_recover, _weapon_timing_interrupt_or_end);
 				if (ticks <= 1)
 					ticks = 1;
 				if ((weapon->heat - definition->overheat_recovery_threshold) / delta <= (real)ticks)

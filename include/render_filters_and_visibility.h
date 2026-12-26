@@ -96,11 +96,13 @@ bool __fastcall render_view_is_full_screen(void);
 void __fastcall spherical_harmonics_interpolate(
 	const real *first, const real *second, long order, real fraction, real *out);
 
-/* Blends the nearest sample and the nearest on the opposite side using the projected position.
-   Both searches stop at 1024 world units. The first defaults to sample zero. Without an opposite
-   sample, copies the first. Each color gets order squared coefficients, except that animated
-   lighting always copies nine. Animated lighting and the green fallback for missing samples
-   leave direction alone. */
+/* Blends the nearest light sample with the nearest on the opposite side of the point.
+   The point's projection onto the line between the samples sets the blend.
+   source has to be the samples of the current lightmap, since the count comes from there and only the
+   entries from source. Both searches stop at 1024 world units. The first defaults to sample zero.
+   Without an opposite sample, copies the first. Each color gets order squared coefficients, except
+   that animated lighting always copies nine. Animated lighting and the green fallback for missing
+   samples leave direction alone. */
 void __stdcall light_samples_evaluate_at_point(
 	s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
 	vector3f *direction, point3f const *position);
@@ -169,15 +171,17 @@ bool __stdcall luminance_filter_set_states(void *context);
    Nonpositive strength skips the draw. */
 void __stdcall render_filter_fade_saved_frame(real strength, real exponent);
 
-/* Doubles the sampling radius each pass. Different low and high values vary the weights with
-   distance from the center. Draws to target and alternate in turn (NONE reuses source).
+/* Blurs the image along lines through its center. The sampling radius doubles each pass.
+   Different low and high values vary the weights with distance from the center.
+   Draws to target and alternate in turn (NONE reuses source).
    Copies the result (source for zero passes) to output unless NONE. Returns the target holding the result. */
 long __fastcall render_filter_radial_blur(
 	long count, long source, real radius, real low, real high, long target, long alternate, long output,
 	bool configure, bool full_surface, real scale);
 
-/* Takes four samples per pass. Distortion grows by a factor of 1 + falloff. A fractional last
-   pass narrows the spread. Targets and return value follow render_filter_radial_blur.
+/* Blurs the image by combining four samples around each pixel. Distortion sets their spread, which grows
+   by a factor of 1 + falloff each pass. A fractional last pass narrows it.
+   Targets and return value follow render_filter_radial_blur.
    For both blurs full_surface selects the entire target. Configure sets the shader's brightness
    weight from scale and its alpha boost from offset (zero for radial blur), each clamped to [0, 1]. */
 long __fastcall render_filter_blur(

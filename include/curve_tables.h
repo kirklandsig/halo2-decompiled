@@ -5,7 +5,8 @@
 
 #include "base_definitions.h"
 
-/* The regular waves repeat once per unit of input. The variable waves change period within the table. */
+/* The regular waves have one cycle per unit of input, 28 in a table. The samples fall on different points of each
+   cycle, so successive cycles differ slightly. The variable waves change period within the table. */
 enum e_periodic_curve
 {
 	_periodic_curve_one = 0,  /* always 1 */

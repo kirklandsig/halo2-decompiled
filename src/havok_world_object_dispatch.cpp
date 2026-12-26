@@ -76,7 +76,7 @@ void c_havok_world::add_referenced_object(dword object)
 	}
 	else if (((c_havok_type_check const *)&g_havok_action_type)->is_in(owner).value)
 	{
-		((c_havok_island_entity_remover *)this)->havok_world_add_action((c_havok_world_action *)object);
+		((c_havok_world_island_membership *)this)->havok_world_add_action((c_havok_world_action *)object);
 	}
 	else if (((c_havok_type_check const *)&g_havok_filter_type)->is_in(owner).value)
 	{

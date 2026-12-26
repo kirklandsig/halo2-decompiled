@@ -10,7 +10,7 @@
 #include "actor_target_point.h"
 #include "ai_path_locations.h"
 #include "object_queries.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "slot_handler.h"
 
 // Look for the marker on the outermost parent, even when the prop is a rider.

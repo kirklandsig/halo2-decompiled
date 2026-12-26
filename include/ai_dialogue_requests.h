@@ -68,18 +68,21 @@ CHECK_OFFSET(s_ai_unit_event, data.attacker_team, 0xc);
 CHECK_OFFSET(s_ai_unit_event, data.victim_team, 0xe);
 CHECK_OFFSET(s_ai_unit_event, data.incident_type, 0x10);
 
-/* Return true if a line was queued. With unit_index set to NONE, choose a speaker for the
-   squad or group named by ai_index. The rules treat unit_index as their target and target_index
-   as their source. They can test event_detail, such as the damage type.
-   Disabled or silenced voices cannot queue a line. */
+/* Return true if the speaker accepts an immediate line or the line enters the queue.
+   With unit_index set to NONE, choose a speaker for the squad or group named by ai_index.
+   The rules treat unit_index as their target and target_index as their source.
+   They can test event_detail, such as the damage type.
+   Disabled or silenced voices cannot submit a line. */
 bool __stdcall vocalization_request(short event_type, long unit_index, long target_index, long ai_index,
 	short event_detail, s_ai_event_payload const *listener_event);
 
-/* Return false without a unit. For event_type NONE, require a non-NULL listener_event and
-   dispatch it to the clump without speech or a hearing test. Return true even if nobody receives it.
-   For other events return whether a line was queued. */
+/* Request a spoken line for the actor or send a message without speech.
+   Return false if the actor has no unit. For event_type NONE, require a non-NULL listener_event
+   and dispatch it to the actor's clump (the group that shares its targets) without a hearing test.
+   Return true even if nobody receives it.
+   For other events return whether immediate submission or queuing succeeds. */
 bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_event_payload const *listener_event,
-	long target_index, long event_detail);
+	long source_index, long event_detail);
 
 /* Requests a line for the squad as a whole, without naming a speaker. Lines 0x77 and 0x78 are refused for
    a squad without a team or hostile to the players (team 1). */

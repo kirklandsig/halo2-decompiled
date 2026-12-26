@@ -34,14 +34,16 @@ public:
 	c_havok_contact_constraint_factory(void *owner);
 	virtual c_havok_contact_constraint_manager *create(
 		s_havok_contact_entity_body const *first, s_havok_contact_entity_body const *second, void const *input);
-	virtual void slot_2() {}
+	/* The purpose of this empty factory callback is unknown. */
+	virtual void empty_factory_callback() {}
 
 	void *owner; // World shared by the managers
 };
 
 class c_havok_contact_factory_table;
 
-/* The world registers one factory for each pair of collision response types. */
+/* Every pair starts with the world's default factory. Registration replaces the rows and
+   columns for the three response types in havok_contact_response.h. */
 class c_havok_pair_factory_setup
 {
 public:

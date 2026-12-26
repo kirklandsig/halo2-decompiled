@@ -1,12 +1,19 @@
 // @flags /O2 /arch:SSE /Gr
+/* The page pool supplies the physics library's memory while the simulation runs. It groups blocks by size.
+   This file sets the pool up and reports how much of its 118 pages is in use. */
 
 #include <string.h>
 #include "base_definitions.h"
 #include "havok_memory_pools.h"
 #include "havok_runtime_pool.h"
 
-/* The runtime pool groups blocks by size and reports how much of its 118 pages is in use.
-   Requests up to 8192 bytes use classes 1 through 16. Larger requests return NONE. */
+enum
+{
+    k_pool_page_overhead = 0x40, /* Small blocks leave the last 64 bytes of a page unused. */
+    k_pool_scratch_stack_bytes = 0x4000
+};
+
+/* Gives the number of the size class: 1 through 16 for requests up to 8192 bytes, NONE for larger ones. */
 static __forceinline long pool_size_class(long size)
 {
     if (size <= 8)
@@ -45,7 +52,8 @@ static __forceinline long pool_size_class(long size)
 }
 
 /* Build a lookup for each byte size through 512 and each kilobyte through 8 KB.
-   The last size recorded for each class is its block size. */
+   The last size recorded for each class is its block size.
+   The pool's storage starts with the first 16 KB of the scratch stack, aligned to 16 bytes. The pages follow. */
 // @retail 0x22c3e0
 c_havok_page_pool_allocator::c_havok_page_pool_allocator()
 {
@@ -75,8 +83,8 @@ c_havok_page_pool_allocator::c_havok_page_pool_allocator()
     pool_statistics[2] = 0;
     pool_statistics[3] = 0;
     page_size = k_pool_page_size;
-    page_overhead = 0x40;
-    havok_allocator_set_stack_buffer((void *)(((dword)pages + 0xf) & ~0xf), 0x4000);
+    page_overhead = k_pool_page_overhead;
+    havok_allocator_set_stack_buffer((void *)(((dword)pages + 0xf) & ~0xf), k_pool_scratch_stack_bytes);
 }
 
 // Reports free space on the current page and the fraction of the whole runtime pool in use.
@@ -85,7 +93,7 @@ c_havok_page_pool_allocator::c_havok_page_pool_allocator()
 void havok_runtime_pool_get_statistics(c_havok_abstract_allocator *memory, s_physics_pool_statistics *statistics)
 {
     c_havok_page_pool_allocator *storage = (c_havok_page_pool_allocator *)memory;
-    statistics->allocated = (long)sizeof(c_havok_page_pool_allocator);
+    statistics->allocator_size_bytes = (long)sizeof(c_havok_page_pool_allocator);
     statistics->pages = k_pool_page_limit;
     statistics->used_pages = storage->page_count;
     statistics->page_size = k_pool_page_size;
@@ -102,7 +110,7 @@ void havok_runtime_pool_get_statistics(c_havok_abstract_allocator *memory, s_phy
     memset(statistics->entries, 0, sizeof(statistics->entries));
 }
 
-/* The fraction counts bytes in live blocks across all 118 pages of 8192 bytes each. */
+/* Gives the fraction of the pool in use. It counts bytes in live blocks across all 118 pages of 8192 bytes each. */
 // @retail 0x22cb90
 real c_havok_page_pool_allocator::get_used_fraction(void)
 {

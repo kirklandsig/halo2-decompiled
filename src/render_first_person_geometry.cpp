@@ -38,30 +38,32 @@
 
 struct s_planar_camera_source;
 
-// Builds the visible geometry list and adds the viewer's unit if the search missed it and the list has
-// room before its last slot. Depth blur supplies the split distance relative to the near plane.
-// The search uses the view's cluster regardless of identifier.
+// Builds the list of geometry that the camera sees. Adds the viewer's unit if the search missed it and the
+// list has room before its last slot. Depth blur splits the view into a near and a far layer. plane_offset
+// places the plane between them, measured from the near plane. The search uses the view's cluster and
+// ignores cluster_index.
 // @retail 0x3f2c0
-void visibility_build_for_camera(s_planar_camera_source const *source, byte const *view, long object_index, long identifier)
+void visibility_build_for_camera(s_planar_camera_source const *source, byte const *view, long object_index, long cluster_index)
 {
-	long const *identifier_reference = &identifier;
-	long identifier_copy = *identifier_reference;
-	(void)identifier_copy;
+	// Nothing uses this copy. It stands to match the original's code.
+	long const *cluster_index_reference = &cluster_index;
+	long cluster_index_copy = *cluster_index_reference;
+	(void)cluster_index_copy;
 	s_planar_camera camera;
-	real offset = 0.0f;
+	real plane_offset = 0.0f;
 	planar_camera_from_view(source, &camera, view);
 	s_timed_effect_globals *effect = timed_effect_update(0);
-	bool enabled = effect && effect->is_depth_blur_active;
-	if (enabled)
+	bool is_split = effect && effect->is_depth_blur_active;
+	if (is_split)
 	{
-		offset = effect->depth_split_distance - camera.near_distance;
+		plane_offset = effect->depth_split_distance - camera.near_distance;
 	}
 	first_person_models_request_resources();
-	s_visibility_query *data = visibility_query_run(_visibility_query_camera, 0, &camera, 1,
-		&camera.matrix.position, 1024.0f, NULL, enabled, offset, g_render_view_storage.view_context.cluster);
+	s_visibility_query *query = visibility_query_run(_visibility_query_camera, 0, &camera, 1,
+		&camera.matrix.position, 1024.0f, NULL, is_split, plane_offset, g_render_view_storage.view_context.cluster);
 	if (object_index != NONE)
 	{
-		c_entry_list *list = data->lists[2];
+		c_entry_list *list = query->lists[_visibility_list_objects];
 		bool found = false;
 		for (long i = 0; i < list->count && !found; ++i)
 			found = list->item_indices[(short)i] == object_index;
@@ -88,8 +90,15 @@ extern real g_render_near_depth, g_render_far_depth;
 
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
-/* Clears the lighting and shadow caster queues, appends a cached light's first-person geometry after the view's
-   entries and queues its visible parts for lighting. mode is an e_depth_layer_mode. */
+/* The first-person geometry cached for one light. Block 0 overlaps other storage, so the lights start at
+   block k_first_person_light_first_block (visible_geometry_entries.h). */
+#define FIRST_PERSON_LIGHT_BLOCK(cache_index) \
+	(g_first_person_light_cache.records.blocks[(cache_index) + (long)k_first_person_light_first_block])
+
+/* Queues the visible first-person parts that one cached light reaches, for lighting. mode is an
+   e_depth_layer_mode and chooses the parts by their side of the plane between the layers: the near layer
+   lies behind it, the far layer in front. First clears the lighting and shadow caster queues and copies the
+   light's geometry after the entries of the view. */
 // @retail 0x402b0
 void first_person_geometry_queue_lit(long cache_index, long mode)
 {
@@ -99,13 +108,13 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
 	g_render_queues.groups[_render_queue_shadow_casters].count = 0;
 	g_render_queues.groups[_render_queue_shadow_casters].first = 0;
 	g_render_queues.groups[_render_queue_shadow_casters].flags = 0;
-	if (g_first_person_light_cache.records.blocks[cache_index + 1].count > 0)
+	if (FIRST_PERSON_LIGHT_BLOCK(cache_index).count > 0)
 	{
 		long first = g_visible_geometry.list.current = g_visible_geometry.list.previous;
 		memcpy(g_visible_geometry.visible_geometry_entries + g_visible_geometry.list.current,
-			g_first_person_light_cache.records.blocks[cache_index + 1].entries,
-			g_first_person_light_cache.records.blocks[cache_index + 1].count * sizeof(s_visible_geometry_entry));
-		g_visible_geometry.list.current += g_first_person_light_cache.records.blocks[cache_index + 1].count;
+			FIRST_PERSON_LIGHT_BLOCK(cache_index).entries,
+			FIRST_PERSON_LIGHT_BLOCK(cache_index).count * sizeof(s_visible_geometry_entry));
+		g_visible_geometry.list.current += FIRST_PERSON_LIGHT_BLOCK(cache_index).count;
 
 		dword selection = !mode ? ~0UL :
 			mode == _depth_layer_near ? VISIBLE_ENTRY_FLAG(_visible_entry_is_behind_plane_bit) :
@@ -114,10 +123,10 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
 		// Read the cached entries but queue their copies at first + n. The repeated loop test and the pointer beside
 		// the counter match the original's code.
 		long n = 0;
-		if (n < g_first_person_light_cache.records.blocks[cache_index + 1].count)
+		if (n < FIRST_PERSON_LIGHT_BLOCK(cache_index).count)
 		{
-			for (s_visible_geometry_entry const *entry = g_first_person_light_cache.records.blocks[cache_index + 1].entries;
-				n < g_first_person_light_cache.records.blocks[cache_index + 1].count; ++n, ++entry)
+			for (s_visible_geometry_entry const *entry = FIRST_PERSON_LIGHT_BLOCK(cache_index).entries;
+				n < FIRST_PERSON_LIGHT_BLOCK(cache_index).count; ++n, ++entry)
 			{
 				long index = first + n;
 				if (entry->render_flags & selection & k_visible_entry_flags_mask &&
@@ -155,8 +164,8 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
 	}
 }
 
-// Applies each cached light to first-person geometry without shadows. The walk up to the
-// light's root object has no effect. The result is always true.
+// Draws the light of each cached light on the first-person geometry of a depth layer, without shadows. mode is
+// an e_depth_layer_mode. The result is always true.
 // @retail 0x404b0
 bool first_person_geometry_draw_lights(long mode)
 {
@@ -165,10 +174,11 @@ bool first_person_geometry_draw_lights(long mode)
 		if (FIRST_PERSON_LIGHT_RECORDS[cache_index].count <= 0)
 			continue;
 		long light_index = FIRST_PERSON_LIGHT_RECORDS[cache_index].index;
-		s_light_datum *light = (s_light_datum *)(g_lights->data + (light_index & 0xffff) * (long)sizeof(s_light_datum));
-		byte *definition = g_tag_instances[light->tag_index & 0xffff].bytes;
+		s_light_datum *light = (s_light_datum *)(g_lights->data + (light_index & k_record_pool_index_mask) * (long)sizeof(s_light_datum));
+		byte *definition = g_tag_instances[light->tag_index & k_tag_index_mask].bytes;
 		s_light_shape shape;
 		light_prepare_for_render(light_index, &shape, true);
+		// This walk up to the root object has no effect. It stands to match the original's code.
 		if (light->attachment_index != NONE)
 		{
 			long parent = light->owner_index;
@@ -202,10 +212,11 @@ bool first_person_geometry_draw_lights(long mode)
 	return true;
 }
 
-// Queues the visible first-person geometry and draws its passes, or only its fog with single_pass set. Each
-// depth layer calls it twice, before and after the lights. mode is the layer, as in first_person_geometry_queue_lit.
+// Queues the visible first-person parts and particles of a depth layer and draws their passes, or only their fog
+// with only_fog set. Each layer calls it twice, before and after the lights. mode chooses the layer, as in
+// first_person_geometry_queue_lit. The result is always true.
 // @retail 0x3fdf0
-bool first_person_geometry_draw(long mode, bool single_pass)
+bool first_person_geometry_draw(long mode, bool only_fog)
 {
 	// First-person draws start after the entries already queued.
 	g_transparent_queue.first_draw_index = g_transparent_queue.count;
@@ -218,7 +229,8 @@ bool first_person_geometry_draw(long mode, bool single_pass)
 	particle_systems_queue_for_view(true);
 	for (long n = 0; n < g_first_person_geometry_count; ++n)
 	{
-		// The indices follow the last light block, where they read as the values of the eighth record.
+		// These are the entries of g_first_person_light_cache.records.indices. The array follows the last light
+		// block, where it reads as the values of the eighth record. As a short, an empty entry equals NONE.
 		short index_bits = ((short const *)FIRST_PERSON_LIGHT_RECORDS[k_first_person_light_limit - 1].values)[n];
 		if (index_bits == NONE)
 			continue;
@@ -256,7 +268,7 @@ bool first_person_geometry_draw(long mode, bool single_pass)
 		}
 	}
 	// After lighting, only the fog pass remains.
-	if (single_pass)
+	if (only_fog)
 		draw_render_mode(_render_mode_fog);
 	else
 	{

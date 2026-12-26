@@ -3,20 +3,22 @@
 // with the collision filter.
 #include "havok_collection_agent.h"
 
-// A child that still passes the filter receives the update through refresh.
+// Only release and refresh are called here. They occupy the cleanup and update_filter
+// slots of c_shape_pair_queries. A child that still passes the filter receives the update through refresh.
 class c_havok_refreshable_child_agent
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void unused_destructor_slot() {}
+	virtual void unused_get_penetrations_slot() {}
+	virtual void unused_get_closest_points_slot() {}
+	virtual void unused_cast_pair_slot() {}
+	virtual void unused_process_contacts_slot() {}
 	virtual void release() {}
-	virtual void slot_6() {}
+	virtual void unused_is_swapped_slot() {}
 	virtual void refresh(s_havok_list_child_body const *child, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context) {}
 };
 
+// Reserves a slot for a newly accepted key before the dispatcher creates its agent.
 static __forceinline void havok_collection_agent_append_child(s_havok_keyed_agent_array &children)
 {
 	if (children.size == (children.capacity_and_flags & k_havok_array_capacity_mask))
@@ -36,6 +38,7 @@ void c_havok_collection_agent::havok_collection_agent_update_filter(s_havok_list
 	s_havok_collection_child_buffer buffer;
 	child.placement = collection_body->placement;
 	child.parent = collection_body;
+	// The list interface supplies the parent body. This collection visits children by key.
 	c_havok_keyed_shape_collection const *shape = (c_havok_keyed_shape_collection const *)collection_body->shape;
 	long count = shape->child_count();
 	long key = shape->first_key();

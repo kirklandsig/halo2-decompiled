@@ -1,4 +1,5 @@
-/* One hit selects the same response for the screen, controller and sound track. */
+/* What a player sees, feels and hears on a hit. A damage tag has a list of these, and the first response that suits
+   the state of the player's shields supplies the screen flash, the rumble and the sound track. */
 
 #ifndef DAMAGE_SCREEN_RESPONSE_H
 #define DAMAGE_SCREEN_RESPONSE_H
@@ -18,7 +19,7 @@ struct s_rumble_motor
 
 struct s_damage_screen_response
 {
-	short type;
+	short type; /* 0 for a player with shields up, 1 for one without, any other value for both */
 	short unknown02;
 	s_screen_flash_request request;
 	s_rumble_motor motors[k_rumble_motor_count];

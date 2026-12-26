@@ -1,6 +1,8 @@
-/* The interpreter runs scenario scripts and individual expressions on threads. The signatures
-   below follow g_hs_functions_table. The numbers in brackets are function indices, with the
-   remaining entries in hs_game_evaluators.h. */
+/* The interpreter runs scenario scripts and individual expressions on threads. The functions that
+   start and run threads are at the end of this file. hs_thread_run is the interpreter's loop.
+   A signature describes one function that scripts can call: its result, its arguments and the code
+   that evaluates it. The signatures below follow g_hs_functions_table. The numbers in brackets are
+   function indices, with the remaining entries in hs_game_evaluators.h. */
 
 #ifndef HS_SCRIPT_EXECUTION_H
 #define HS_SCRIPT_EXECUTION_H
@@ -395,34 +397,40 @@ extern s_hs_builtin_signature const g_hs_no_operation_909_signature;
 /* This entry stores just its three parameter types after the common signature fields. */
 extern s_hs_three_parameter_function const g_hs_no_operation_910_signature;
 
-/* The AI resumes the root expression through hs_thread_run_if_due. This function returns the new thread
-   index, or NONE if the script is not a command script or the thread pool is full. */
+/* Creates a thread for an AI command script and starts its root expression, which the AI resumes
+   through hs_thread_run_if_due. Returns the new thread index, or NONE if the script is not a command
+   script or the thread pool is full. */
 long __fastcall hs_thread_start_command_script(short script_index);
 
-/* Constants and globals fill the result slot immediately. A call saves the destination in the current
-   frame and marks the thread so hs_thread_run initializes the new frame on its first visit. */
+/* Evaluates a constant or global immediately or pushes a new frame for a call. The result pointer
+   cannot be null. A call saves it in the caller's frame, so the slot has to stay valid until the call
+   returns. The thread is marked so hs_thread_run initializes the new frame on its first visit. */
 void __fastcall hs_thread_evaluate_expression(long thread_index, long *result, long expression_index);
 
-/* The caller checks whether the thread is due. This clears its old sleep state and runs until
-   it sleeps again, finishes or the scheduler stops. Outside a running game only negative sleep
-   states stop the thread. */
+/* Runs a thread until it sleeps, finishes or the scheduler stops. It clears the old sleep state first,
+   so the caller checks whether the thread is due. Outside a running game only negative sleep states
+   stop the thread. */
 void __fastcall hs_thread_run(long thread_index);
 
-/* Return NONE if the scheduler is stopped, the expression is NONE or the thread pool is full.
-   Return zero if the expression sleeps before writing its result. Always release the temporary thread. */
+/* Evaluates an expression on a temporary thread and returns its value. Returns NONE if the scheduler is
+   stopped, the expression is NONE or the thread pool is full. Returns zero if the expression sleeps
+   before writing its result. The thread is released either way, without waiting for it to wake. */
 long __fastcall hs_evaluate_expression_immediately(long expression_index);
 
-/* The scheduler starts empty on a distributed client or when no scenario is loaded. Otherwise one
-   thread evaluates the globals in order before startup, dormant and continuous scripts get threads. */
+/* Starts the script scheduler for the map. It starts empty on a distributed client or when no scenario
+   is loaded. Otherwise one thread evaluates the globals in order before startup, dormant and continuous
+   scripts get threads. */
 void __fastcall hs_scheduler_map_begin(void);
 
-/* Return a constant or global immediately. Return NONE on failure or for a call, even when it
-   finishes on its first run. If this starts the scheduler, it also stops it before returning.
+/* Starts a thread to evaluate an expression. Returns the value of a constant or global. Returns NONE
+   on failure or for a call, even when it finishes on its first run. If this starts the scheduler, it
+   also stops it before returning.
    With verbose set, verbose expressions format supported values and discard the text. */
 long __stdcall hs_start_expression_thread(long expression_index, bool verbose);
 
-/* For objects marked by hs_global_commit_value, set direct references to NONE. For each list
-   global, remove the first matching entry. If the list becomes empty, free it and set the global to NONE. */
+/* Removes references to a deleted object from the script globals if hs_global_commit_value marked the
+   object. Direct references become NONE. Each list global loses the first matching entry. A list that
+   becomes empty is freed and its global set to NONE. */
 void __stdcall hs_on_object_deleted(long object_index);
 
 #endif

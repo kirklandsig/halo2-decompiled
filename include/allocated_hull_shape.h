@@ -93,7 +93,8 @@ struct s_havok_hull_plane_array
 	s_havok_hull_plane_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_hull_plane_array();
 
-	/* If the planes do not fit, the new allocation holds exactly the source count. */
+	/* Copy the source planes into the hull's array. If they do not fit, the new allocation
+	   holds exactly the source count. */
 	__forceinline void assign(s_havok_hull_plane_view const &source)
 	{
 		long const &count = source.count;

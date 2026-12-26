@@ -11,7 +11,7 @@
 #include <xtl.h>
 #include <string.h>
 #include "version_compatibility.h"
-#include "string_format_and_virtual_memory.h"
+#include "string_format.h"
 #include "texture_cache_bitmaps.h"
 #include "sound_playback.h"
 
@@ -167,8 +167,9 @@ void game_state_cache_write(short slot)
 	}
 }
 
-// Reads the slot into the live game state and waits. False for an invalid slot or a short read.
-// A failed first seek leaves the byte count uninitialized.
+// Reads the slot's checkpoint and waits. False for an invalid slot or a short read.
+// The console reads into the live game state, and a failed first seek leaves its byte count uninitialized.
+// The port reads into the caller's memory and starts the count at zero.
 #if GAME_BUILD
 bool game_state_cache_read(short slot, void *memory)
 #else

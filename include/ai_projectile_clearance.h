@@ -8,8 +8,12 @@
 
 enum { k_maximum_friendly_fire_capsules = 32 };
 
-/* The thrower tests a capsule around each friendly biped. Its axis runs up from center by height
-   world units. Zero height makes a sphere. */
+/* The thrower tests capsules around up to 32 bipeds on foot. First it includes other members
+   of its clump (actors that share targets), then nonhostile bipeds it perceives with body
+   vitality left.
+   If the player team is nonhostile, the collector also adds player bipeds outside
+   the thrower's vehicle, even beyond that limit.
+   Each capsule's axis runs up from center by height world units. Zero height makes a sphere. */
 struct s_ai_capsule_view
 {
 	byte is_sphere;

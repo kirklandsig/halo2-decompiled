@@ -52,12 +52,12 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
 		{
 			object = ((s_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 			s_object_definition *definition =
-				(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+				(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 
 			// Evaluate every matching output name. The last supplies both the value and its on/off state.
 			for (long i = 0; i < definition->functions.count; ++i)
 			{
-				s_object_function_ab *function = &((s_object_function_ab *)definition->functions.address)[i];
+				s_object_function_definition *function = &((s_object_function_definition *)definition->functions.address)[i];
 				if (function->output_name == name)
 				{
 					enabled = object_function_evaluate(function, object_index, value);

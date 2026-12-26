@@ -18,9 +18,11 @@ void __cdecl havok_triangle_sphere_closest_points(void const *triangle_body, voi
 	havok_sphere_triangle_closest_points(sphere_body, triangle_body, input, &flipped);
 }
 
+// Finds when the moving triangle hits the sphere.
 // Moving the sphere in the opposite direction gives the same relative motion as sweeping the triangle.
 // The main collector adds the triangle's displacement times the hit fraction to the hit position.
-// The optional collector takes only the closest start hit below tolerance and scales by signed separation.
+// Only the closest starting contact below the original tolerance goes to the optional collector.
+// Its position shifts by the triangle's displacement times the signed separation.
 // @retail 0x2f1950
 void __cdecl havok_triangle_sphere_linear_cast(void const *triangle_body, void const *sphere_body, void const *input, void *collector, void *start_collector)
 {

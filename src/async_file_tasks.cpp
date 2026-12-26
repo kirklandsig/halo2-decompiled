@@ -18,10 +18,12 @@ enum
 	k_async_file_default_step_bytes = 0x40000,
 	k_async_copy_buffer_size = 0x10000,
 
+	// What a callback returns. The worker calls it again, one step at a time, until the task is complete.
 	_async_callback_continue = 0,
 	_async_callback_complete = 1
 };
 
+// The steps of async_copy_file_callback
 enum
 {
 	_async_copy_seek_source = 0,
@@ -41,7 +43,8 @@ static inline void csstrncpy(char *destination, char const *source, long size)
 	destination[size - 1] = 0;
 }
 
-// Positioned copies need only the success of the seek. Keep this test inline.
+// Moves the file position to an offset from the start and returns whether that worked, which is all that
+// positioned copies need. Keep this test inline.
 static inline bool file_set_position_inline(HANDLE file, long offset, LONG high)
 {
 	return SetFilePointer(file, offset, &high, FILE_BEGIN) != INVALID_SET_FILE_POINTER;
@@ -79,6 +82,7 @@ DWORD file_seek_from_start(HANDLE file, long offset)
 	return SetFilePointer(file, offset, &high, FILE_BEGIN);
 }
 
+// Opens the task's file and stores the handle in the caller's s_file_handle, INVALID_HANDLE_VALUE on failure.
 // If the first open fails and create_path is set, tries to create the directories and opens the file again.
 // @retail 0x1a08f0
 long __stdcall async_open_task_run(s_async_task *task)
@@ -254,8 +258,9 @@ long __stdcall async_copy_file_callback(s_async_task *task)
 	return finished != false;
 }
 
-/* Waits for the copy to finish because the worker uses the buffer and success flag on this stack. The pragmas are
-   there to match the original's code. */
+/* Copies the source file to the start of the destination and returns whether that worked. A short write can
+   still count as success. Waits for the copy to finish because the worker uses the buffer and success flag on
+   this stack. The pragmas are there to match the original's code. */
 #pragma inline_depth(0)
 // @retail 0x1a0da0
 bool async_copy_file(s_file_handle source, s_file_handle destination, long category)
@@ -286,7 +291,8 @@ bool async_copy_file(s_file_handle source, s_file_handle destination, long categ
 }
 #pragma inline_depth(255)
 
-// Reports cumulative bytes after each read. A failed seek or short read also ends the task.
+// Reads the next part of the requested range into the caller's buffer and moves the file offset on. Reports
+// cumulative bytes after each read. A failed seek or short read ends the task early.
 // @retail 0x1a0e70
 long __stdcall async_read_task_step(s_async_task *task)
 {
@@ -601,7 +607,7 @@ long __stdcall async_get_file_size_callback(s_async_task *task)
 	return _async_callback_complete;
 }
 
-// Clears the size before queuing the request. The worker stores the file size or the error value.
+// Queues a task that stores the size of the file in bytes, or NONE on failure. Until then size holds zero.
 // @retail 0x1a15f0
 long async_size_queue_task(s_file_handle file, long category, long priority, dword *size, bool volatile *done)
 {

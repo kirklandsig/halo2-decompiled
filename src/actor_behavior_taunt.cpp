@@ -59,7 +59,7 @@ short g_actor_behavior_taunt_done = NONE;
 short g_actor_behavior_taunt_continue = k_actor_result_continue;
 
 short __stdcall actor_behavior_taunt_priority(long actor_index);
-short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bool active);
+short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bool candidate_slot);
 bool __stdcall actor_behavior_taunt_start(long actor_index, s_slot *slot);
 
 s_slot_handler_2 g_actor_behavior_taunt =

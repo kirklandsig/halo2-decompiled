@@ -1,12 +1,18 @@
 // @flags /O2 /GL-
 // Ray casts use the surface tree's fixed-point grid to find candidate shapes.
-// A cast keeps the closest hit or reports hits through a callback that can shorten the ray.
+// havok_tree_cast_ray keeps the closest hit. havok_tree_collect_ray_hits reports hits
+// through a callback that can shorten the ray. Both call havok_tree_walk_ray_cells,
+// where the reached label tests the candidate shape at a leaf.
 
 #include "havok_tree_commands.h"
 #include <xmmintrin.h>
 #include "havok_tree_shape.h"
+#include "havok_collidable_body.h"
 #include "havok_text_stream.h"
 #include "havok_output_streams.h"
+
+// Box and sphere queries drop the same 16 fractional bits at the root.
+#define k_havok_grid_units_per_root_cell 65536.0f
 
 static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
@@ -35,52 +41,59 @@ public:
 	virtual s_havok_ray_test_result accepts(s_havok_filtered_ray const *ray, void const *shape, long key) = 0;
 };
 
+// The callback or closest hit sets the cutoff along the original ray.
 // Both views copy the float fraction into cutoff_fraction as a whole word.
 struct s_havok_ray_callback_limit
 {
-	long field_0;
+	long callback_vtable;
 	long fraction;
 };
 
 struct s_havok_closest_ray_hit
 {
-	char unknown0[0x10];
+	float normal[4];
 	long key;
 	long fraction;
 };
 
+CHECK_OFFSET(s_havok_ray_callback_limit, fraction, 4);
+CHECK_OFFSET(s_havok_closest_ray_hit, key, 0x10);
+CHECK_OFFSET(s_havok_closest_ray_hit, fraction, 0x14);
+
+// The unused entries preserve the virtual method order in havok_shape_collection.h.
+// A leaf tests the ray in slots 8 and 9. The collection supplies the leaf in slot 13.
 class c_havok_raycast_leaf
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
+	virtual void unused_destructor_slot() {}
+	virtual void unused_copy_name_slot() {}
+	virtual void unused_set_name_slot() {}
+	virtual void unused_get_type_descriptor_slot() {}
+	virtual void unused_add_referenced_object_slot() {}
+	virtual void unused_shape_kind_slot() {}
+	virtual void unused_get_bounds_slot() {}
+	virtual void unused_reach_slot() {}
 	virtual s_havok_ray_test_result cast_closest(s_havok_filtered_ray const *ray, s_havok_closest_ray_hit *closest) = 0;
 	virtual void cast_reporting(s_havok_filtered_ray const *ray, void const *hit_info, c_query_callback *callback) = 0;
 };
 
-// Virtual slot 13 looks up a leaf by key and can construct it in the supplied buffer.
+// The collection looks up a leaf by key and can construct it in the supplied buffer.
 class c_havok_raycast_collection
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
-	virtual void slot_10() {}
-	virtual void slot_11() {}
-	virtual void slot_12() {}
+	virtual void unused_destructor_slot() {}
+	virtual void unused_copy_name_slot() {}
+	virtual void unused_set_name_slot() {}
+	virtual void unused_get_type_descriptor_slot() {}
+	virtual void unused_add_referenced_object_slot() {}
+	virtual void unused_shape_kind_slot() {}
+	virtual void unused_get_bounds_slot() {}
+	virtual void unused_reach_slot() {}
+	virtual void unused_cast_ray_slot() {}
+	virtual void unused_collect_hit_slot() {}
+	virtual void unused_child_count_slot() {}
+	virtual void unused_first_key_slot() {}
+	virtual void unused_next_key_slot() {}
 	virtual c_havok_raycast_leaf *leaf_at_key(long key, void *buffer) = 0;
 };
 
@@ -92,6 +105,7 @@ struct s_havok_ray_leaf_context
 	long placement;
 	s_havok_ray_body *body;
 };
+CHECK_OFFSET(s_havok_collidable_body, placement, 8);
 
 __forceinline __m128 havok_tree_ray_walk_splat(float value)
 {
@@ -198,8 +212,9 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 	long value;
 	float first_end;
 	float second_start;
-	float a;
-	float b;
+	// Endpoints projected onto the current split direction or clipping axis.
+	float projected_from;
+	float projected_to;
 	float low;
 	float high;
 	for (;;)
@@ -213,63 +228,63 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 		case _havok_tree_command_split_y_plus_z:
 			first_end = (float)(commands[1] * 2);
 			second_start = (float)(commands[2] * 2);
-			a = segment->from(2) + segment->from(1);
-			b = segment->to(2) + segment->to(1);
+			projected_from = segment->from(2) + segment->from(1);
+			projected_to = segment->to(2) + segment->to(1);
 			goto split_4;
 		case _havok_tree_command_split_y_minus_z:
 			first_end = (float)(commands[1] * 2 - k_havok_grid_cell_span);
 			second_start = (float)(commands[2] * 2 - k_havok_grid_cell_span);
-			a = segment->from(1) - segment->from(2);
-			b = segment->to(1) - segment->to(2);
+			projected_from = segment->from(1) - segment->from(2);
+			projected_to = segment->to(1) - segment->to(2);
 			goto split_4;
 		case _havok_tree_command_split_x_plus_z:
 			first_end = (float)(commands[1] * 2);
 			second_start = (float)(commands[2] * 2);
-			a = segment->from(2) + segment->from(0);
-			b = segment->to(2) + segment->to(0);
+			projected_from = segment->from(2) + segment->from(0);
+			projected_to = segment->to(2) + segment->to(0);
 			goto split_4;
 		case _havok_tree_command_split_x_minus_z:
 			first_end = (float)(commands[1] * 2 - k_havok_grid_cell_span);
 			second_start = (float)(commands[2] * 2 - k_havok_grid_cell_span);
-			a = segment->from(0) - segment->from(2);
-			b = segment->to(0) - segment->to(2);
+			projected_from = segment->from(0) - segment->from(2);
+			projected_to = segment->to(0) - segment->to(2);
 			goto split_4;
 		case _havok_tree_command_split_x_plus_y:
 			first_end = (float)(commands[1] * 2);
 			second_start = (float)(commands[2] * 2);
-			a = segment->from(1) + segment->from(0);
-			b = segment->to(1) + segment->to(0);
+			projected_from = segment->from(1) + segment->from(0);
+			projected_to = segment->to(1) + segment->to(0);
 			goto split_4;
 		case _havok_tree_command_split_x_minus_y:
 			first_end = (float)(commands[1] * 2 - k_havok_grid_cell_span);
 			second_start = (float)(commands[2] * 2 - k_havok_grid_cell_span);
-			a = segment->from(0) - segment->from(1);
-			b = segment->to(0) - segment->to(1);
+			projected_from = segment->from(0) - segment->from(1);
+			projected_to = segment->to(0) - segment->to(1);
 			goto split_4;
 		// These splits project onto diagonals between opposite cell corners.
 		case _havok_tree_command_split_x_plus_y_plus_z:
 			first_end = (float)(commands[1] * 3);
 			second_start = (float)(commands[2] * 3);
-			a = segment->from(2) + segment->from(1) + segment->from(0);
-			b = segment->to(2) + segment->to(1) + segment->to(0);
+			projected_from = segment->from(2) + segment->from(1) + segment->from(0);
+			projected_to = segment->to(2) + segment->to(1) + segment->to(0);
 			goto split_4;
 		case _havok_tree_command_split_x_plus_y_minus_z:
 			first_end = (float)((commands[1] - k_havok_grid_third_cell_span) * 3);
 			second_start = (float)((commands[2] - k_havok_grid_third_cell_span) * 3);
-			a = segment->from(1) + segment->from(0) - segment->from(2);
-			b = segment->to(1) + segment->to(0) - segment->to(2);
+			projected_from = segment->from(1) + segment->from(0) - segment->from(2);
+			projected_to = segment->to(1) + segment->to(0) - segment->to(2);
 			goto split_4;
 		case _havok_tree_command_split_x_minus_y_plus_z:
 			first_end = (float)((commands[1] - k_havok_grid_third_cell_span) * 3);
 			second_start = (float)((commands[2] - k_havok_grid_third_cell_span) * 3);
-			a = segment->from(0) - segment->from(1) + segment->from(2);
-			b = segment->to(0) - segment->to(1) + segment->to(2);
+			projected_from = segment->from(0) - segment->from(1) + segment->from(2);
+			projected_to = segment->to(0) - segment->to(1) + segment->to(2);
 			goto split_4;
 		case _havok_tree_command_split_x_minus_y_minus_z:
 			first_end = (float)((commands[1] - k_havok_grid_two_thirds_cell_span) * 3);
 			second_start = (float)((commands[2] - k_havok_grid_two_thirds_cell_span) * 3);
-			a = segment->from(0) - segment->from(1) - segment->from(2);
-			b = segment->to(0) - segment->to(1) - segment->to(2);
+			projected_from = segment->from(0) - segment->from(1) - segment->from(2);
+			projected_to = segment->to(0) - segment->to(1) - segment->to(2);
 			goto split_4;
 		// With one split plane the children overlap by one cell.
 		case _havok_tree_command_split_x_plane:
@@ -281,8 +296,8 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			commands += 3;
 			first_offset = 0;
 			second_offset = commands[-1];
-			a = segment->from(axis);
-			b = segment->to(axis);
+			projected_from = segment->from(axis);
+			projected_to = segment->to(axis);
 			goto split;
 		case _havok_tree_command_split_x_16:
 		case _havok_tree_command_split_y_16:
@@ -290,8 +305,8 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			axis = op - _havok_tree_command_split_x_16;
 			first_end = (float)commands[1];
 			second_start = (float)commands[2];
-			a = segment->from(axis);
-			b = segment->to(axis);
+			projected_from = segment->from(axis);
+			projected_to = segment->to(axis);
 			commands += 7;
 			first_offset = HAVOK_SURFACE_RAY_READ_TWO_BYTES(commands - 4);
 			second_offset = HAVOK_SURFACE_RAY_READ_TWO_BYTES(commands - 2);
@@ -302,47 +317,49 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			axis = op - _havok_tree_command_split_x;
 			first_end = (float)commands[1];
 			second_start = (float)commands[2];
-			a = segment->from(axis);
-			b = segment->to(axis);
+			projected_from = segment->from(axis);
+			projected_to = segment->to(axis);
 		split_4:
 			second_offset = commands[3];
 			commands += 4;
 			first_offset = 0;
 		split:
 			// Both endpoints fall short of the second child.
-			if (b < second_start && a < second_start)
+			if (projected_to < second_start && projected_from < second_start)
 			{
 				commands += first_offset;
 				continue;
 			}
 			commands += second_offset;
 			// Both endpoints lie beyond the first child.
-			if (a > first_end && b > first_end)
+			if (projected_from > first_end && projected_to > first_end)
 			{
 				continue;
 			}
 			{
 				// The ray's direction determines which child comes first.
-				float const high_a = a - first_end;
+				// The high limit ends the first child and the low limit starts the second.
+				float const from_minus_high = projected_from - first_end;
 				__m128 const from = segment->from.value;
 				__m128 const to = segment->to.value;
 				near_segment.from.value = from;
 				near_segment.to.value = to;
-				float const low_a = a - second_start;
-				float const high_b = b - first_end;
-				float const low_b = b - second_start;
-				if (high_a < high_b)
+				float const from_minus_low = projected_from - second_start;
+				float const to_minus_high = projected_to - first_end;
+				float const to_minus_low = projected_to - second_start;
+				if (from_minus_high < to_minus_high)
 				{
 					// Clip the far end where the ray leaves the first child.
-					if (high_b * high_a < 0.0f)
+					if (to_minus_high * from_minus_high < 0.0f)
 					{
-						near_segment.to.value = havok_tree_ray_lerp(from, to, high_a / (high_a - high_b));
+						near_segment.to.value = havok_tree_ray_lerp(from, to,
+							from_minus_high / (from_minus_high - to_minus_high));
 					}
 					havok_tree_walk_ray_cells(position, commands - second_offset + first_offset, &near_segment);
-					if (low_b * low_a < 0.0f)
+					if (to_minus_low * from_minus_low < 0.0f)
 					{
 						segment->from.value = havok_tree_ray_lerp(segment->from.value, segment->to.value,
-							low_a / (low_a - low_b));
+							from_minus_low / (from_minus_low - to_minus_low));
 					}
 					// A closer hit can put the second child out of reach.
 					if (fraction < 1.0f)
@@ -359,15 +376,16 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 				else
 				{
 					// A decreasing or constant projection puts the second child first.
-					if (low_b * low_a < 0.0f)
+					if (to_minus_low * from_minus_low < 0.0f)
 					{
-						near_segment.to.value = havok_tree_ray_lerp(from, to, low_a / (low_a - low_b));
+						near_segment.to.value = havok_tree_ray_lerp(from, to,
+							from_minus_low / (from_minus_low - to_minus_low));
 					}
 					havok_tree_walk_ray_cells(position, commands, &near_segment);
-					if (high_b * high_a < 0.0f)
+					if (to_minus_high * from_minus_high < 0.0f)
 					{
 						segment->from.value = havok_tree_ray_lerp(segment->from.value, segment->to.value,
-							high_a / (high_a - high_b));
+							from_minus_high / (from_minus_high - to_minus_high));
 					}
 					// The cutoff still measures distance along the original ray.
 					if (fraction < 1.0f)
@@ -404,16 +422,16 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 		bounds:
 			// Clip the segment to the node's range on this axis.
 			{
-				a = segment->from(axis);
-				b = segment->to(axis);
+				projected_from = segment->from(axis);
+				projected_to = segment->to(axis);
 				long low_endpoint_index;
-				if (a < b)
+				if (projected_from < projected_to)
 				{
-					if (b < low)
+					if (projected_to < low)
 					{
 						return;
 					}
-					if (a > high)
+					if (projected_from > high)
 					{
 						return;
 					}
@@ -421,30 +439,33 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 				}
 				else
 				{
-					if (a < low)
+					if (projected_from < low)
 					{
 						return;
 					}
-					if (b > high)
+					if (projected_to > high)
 					{
 						return;
 					}
 					low_endpoint_index = 1;
 				}
 				// Both intersections use the endpoints from before clipping.
+				// Indices 0 and 1 address the adjacent from and to vectors.
 				__m128 const from = segment->from.value;
 				__m128 const to = segment->to.value;
-				float const high_a = a - high;
-				float const high_b = b - high;
-				if (high_a * high_b < 0.0f)
+				float const from_minus_high = projected_from - high;
+				float const to_minus_high = projected_to - high;
+				if (from_minus_high * to_minus_high < 0.0f)
 				{
-					(&segment->from)[1 - low_endpoint_index].value = havok_tree_ray_lerp(from, to, high_a / (high_a - high_b));
+					(&segment->from)[1 - low_endpoint_index].value = havok_tree_ray_lerp(from, to,
+						from_minus_high / (from_minus_high - to_minus_high));
 				}
-				float const low_a = a - low;
-				float const low_b = b - low;
-				if (low_a * low_b < 0.0f)
+				float const from_minus_low = projected_from - low;
+				float const to_minus_low = projected_to - low;
+				if (from_minus_low * to_minus_low < 0.0f)
 				{
-					(&segment->from)[low_endpoint_index].value = havok_tree_ray_lerp(from, to, low_a / (low_a - low_b));
+					(&segment->from)[low_endpoint_index].value = havok_tree_ray_lerp(from, to,
+						from_minus_low / (from_minus_low - to_minus_low));
 				}
 			}
 			continue;
@@ -504,8 +525,9 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			commands += 5;
 			continue;
 		}
-		// Commands select one of four slots, but the walk saves only the first.
-		// As in the original, selecting any other slot writes past the array.
+		// On the console, slots 1 through 3 write past the one-element array.
+		// GAME_BUILD has room for all four. If the walk copies the parent's state
+		// after this write, only slot zero is explicitly saved and restored.
 		case _havok_tree_command_set_value_8_slot_0:
 		case _havok_tree_command_set_value_8_slot_1:
 		case _havok_tree_command_set_value_8_slot_2:
@@ -585,6 +607,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			key = op - _havok_tree_command_leaf_0;
 			goto reached;
 		default:
+			// An unknown command stops the game with a null write after the diagnostic.
 			g_havok_output_streams->first_stream()->havok_text_stream_write_formatted("unknown command %i\n", op);
 			((c_havok_text_stream_flush_view *)g_havok_output_streams->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
@@ -623,7 +646,8 @@ reached:
 		// The callback decides how far the ray continues.
 		s_havok_ray_leaf_context info;
 		info.body = body;
-		info.placement = ((long *)body)[2];
+		// The common body prefix gives the placement address as a word, as the leaf expects.
+		info.placement = ((s_havok_collidable_body const *)body)->placement;
 		info.leaf = leaf;
 		info.key = key;
 		leaf->cast_reporting(&ray, &info, callback);
@@ -654,7 +678,7 @@ s_havok_tree_cast_answer c_havok_tree_ray_cast::havok_tree_cast_ray(void const *
 	s_havok_ray_walk_state pending;
 	pending.offset.value = _mm_setzero_ps();
 	inverse_scale = 1.0f / tree->origin.m128_f32[3];
-	float const scale = tree->origin.m128_f32[3] * (1.0f / 65536.0f);
+	float const scale = tree->origin.m128_f32[3] * (1.0f / k_havok_grid_units_per_root_cell);
 	pending.scale = scale;
 	s_havok_filtered_ray const *input = (s_havok_filtered_ray const *)ray_;
 	s_havok_grid_ray grid_ray;
@@ -673,6 +697,7 @@ s_havok_tree_cast_answer c_havok_tree_ray_cast::havok_tree_cast_ray(void const *
 	return result;
 }
 
+// Casts a ray through the tree and reports hits through the caller's callback.
 // The walk reads the callback's cutoff at the start and after each leaf test, even on a miss.
 // It starts with the full segment and applies the cutoff when continuing into the far child.
 // @retail 0x301800
@@ -691,7 +716,7 @@ void c_havok_tree_ray_cast::havok_tree_collect_ray_hits(void const *shape_, void
 	s_havok_ray_walk_state pending;
 	pending.offset.value = _mm_setzero_ps();
 	inverse_scale = 1.0f / tree->origin.m128_f32[3];
-	float const scale = tree->origin.m128_f32[3] * (1.0f / 65536.0f);
+	float const scale = tree->origin.m128_f32[3] * (1.0f / k_havok_grid_units_per_root_cell);
 	pending.scale = scale;
 	s_havok_filtered_ray const *input = (s_havok_filtered_ray const *)ray_;
 	s_havok_grid_ray grid_ray;

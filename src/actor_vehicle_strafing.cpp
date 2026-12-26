@@ -162,7 +162,8 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 	if (object->type == _object_kind_vehicle)
 	{
 		// Airborne vehicles request a jump and stop driving. Below 0.7 traction, grounded vehicles
-		// also request a jump and move into the lean if the up vector's vertical component is below 0.8.
+		// also request a jump. If the up vector's vertical component is below 0.8, they try to
+		// move three world units into the lean.
 		if (((s_vehicle_record *)object)->airborne_ticks > 0)
 		{
 			should_jump = true;
@@ -178,6 +179,8 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 				if (vector3f_normalize_get_length(&direction) > 0.0f)
 				{
 					actor->is_moving = true;
+					// The caller passes &actor->path_direction as waypoint_offset, so the new
+					// offset sets both the direction and distance for this steering pass.
 					vector3f_scale(&direction, k_recovery_distance, &actor->path_direction);
 				}
 				else

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): builds the box shape that is made on the heap, and passes its queries
-// on to the box shape c_box_shape, which has the same layout.
+// Havok builds a box shape on the heap. Most queries here go to c_box_shape, which has
+// the same layout. get_first_vertex uses c_shape_first_vector.
 #include "allocated_primitive_shapes.h"
 
 // Takes the user value, the radius and the half extents from the description. The fourth component of the

@@ -18,12 +18,14 @@ enum
 	_nonhostile_squad_event_78 = 0x78
 };
 
+// This declaration keeps the request out of line in the original build.
 __declspec(noinline) bool ai_dialogue_request_actor_line(short event_type, long actor_index,
 	s_ai_event_payload const *listener_event,
-	long target_index, long event_detail);
+	long source_index, long event_detail);
 
 // Requests a line of the given type with the actor's unit as the target. Returns false if the actor has no unit.
-// With event_type NONE, sends the required listener_event to the actor's clump without a hearing test.
+// With event_type NONE, sends the required listener_event without a hearing test to the actor's
+// clump, the group that shares its targets.
 // In that case true means the message was dispatched, even if nobody received it.
 // @retail 0x1fb7e0
 bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_event_payload const *listener_event,

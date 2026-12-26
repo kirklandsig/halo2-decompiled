@@ -4,11 +4,12 @@
 
 #include "havok_output_streams.h"
 
+// The destination as this file sees it, a c_havok_stream_writer.
 struct c_havok_flushable_stream
 {
-    virtual void v0() = 0;
-    virtual void v1() = 0;
-    virtual void v2() = 0;
+    virtual void destructor_slot() = 0;
+    virtual void status_slot() = 0;
+    virtual void write_slot() = 0;
     virtual long flush_stream() = 0;
 };
 

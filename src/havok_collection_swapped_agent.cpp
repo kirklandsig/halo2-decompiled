@@ -22,32 +22,15 @@
 // @retail 0x2ec820 destructor c_havok_collection_agent
 // @retail 0x2eca20 deleting c_havok_collection_agent
 
-enum
-{
-	k_havok_vector_lane_count = 4
-};
-
-#define k_havok_float_sign_bit_mask 0x80000000
-#define k_havok_maximum_hit_distance 3.40282347e+38f
-
 struct s_havok_collection_query_side;
 struct s_havok_early_out_collector;
 
-static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havok_vector_lane_count] =
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havok_collection_cast_lanes] =
 {
 	k_havok_float_sign_bit_mask,
 	k_havok_float_sign_bit_mask,
 	k_havok_float_sign_bit_mask,
 	k_havok_float_sign_bit_mask
-};
-
-// the start of the input of a cast: the dispatcher, the filter, the tolerance and the settings of casts
-struct s_havok_collection_cast_header
-{
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
 };
 
 // direction is the full displacement. The last two words preserve the bits of the floats
@@ -118,7 +101,7 @@ public:
 class c_havok_collection_nearest_base
 {
 public:
-	c_havok_collection_nearest_base() : distance(k_havok_maximum_hit_distance) {}
+	c_havok_collection_nearest_base() : distance(k_havok_collection_maximum_hit_distance) {}
 	virtual ~c_havok_collection_nearest_base() {}
 
 	float distance;

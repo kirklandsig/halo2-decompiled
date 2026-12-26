@@ -14,7 +14,7 @@ struct s_havok_swept_shape_values;
 class c_havok_swept_shape_values_view : public c_havok_shape_export_view
 {
 public:
-	char unknown10[0x14];
+	char sweep_offset_and_threshold_squared[0x14];
 	long speed_threshold;
 	long speed_reduction;
 	char reduced_speed_threshold_squared[4];

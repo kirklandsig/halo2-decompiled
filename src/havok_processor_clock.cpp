@@ -22,9 +22,17 @@ unsigned __int64 c_havok_processor_clock::havok_clock_get_ticks()
 extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);
 extern "C" int __stdcall QueryPerformanceFrequency(__int64 *frequency);
 
+#define k_havok_clock_initial_ratio_limit 1000000.0
+enum
+{
+	k_havok_clock_calibration_trials = 10,
+	k_havok_clock_trial_iterations = 5000
+};
+
 // A zero rate means the clock still needs calibration.
 unsigned __int64 g_havok_clock_ticks_per_second;
 
+// Returns the cached processor tick rate or measures it on first use.
 // Time the same loop with both counters ten times. Convert the smallest ratio of processor ticks
 // to performance counter ticks into ticks per second and cache it.
 // @retail 0x2da0f0
@@ -32,21 +40,22 @@ unsigned __int64 c_havok_processor_clock::havok_clock_get_ticks_per_second()
 {
 	if (g_havok_clock_ticks_per_second == 0)
 	{
-		double ratio = 1000000.0;
-		for (int tries = 10; tries != 0; tries--)
+		double ratio = k_havok_clock_initial_ratio_limit;
+		for (int tries = k_havok_clock_calibration_trials; tries != 0; tries--)
 		{
 			unsigned __int64 const start_ticks = havok_clock_get_ticks();
 			__int64 start_count;
 			QueryPerformanceCounter(&start_count);
 			// Volatile keeps the timed loop from being optimized away.
 			volatile int busy = 1;
-			for (int round = 5000; round != 0; round--)
+			for (int round = k_havok_clock_trial_iterations; round != 0; round--)
 			{
 				busy = busy * busy + busy;
 			}
 			unsigned __int64 const end_ticks = havok_clock_get_ticks();
 			__int64 end_count;
 			QueryPerformanceCounter(&end_count);
+			// The counter API writes a signed frequency into the unsigned rate's storage.
 			QueryPerformanceFrequency((__int64 *)&g_havok_clock_ticks_per_second);
 			double const measured = (double)(end_ticks - start_ticks) / (double)(unsigned __int64)(end_count - start_count);
 			if (measured < ratio)

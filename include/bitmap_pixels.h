@@ -24,7 +24,8 @@ void __fastcall bitmap_release_texture_and_memory(s_bitmap_element *bitmap);
 /* Gets the number of bits per pixel of a bitmap format, or 0 for NONE. */
 short __fastcall bitmap_format_bit_count(short format);
 
-/* Includes all slices or cube faces and rounds compressed dimensions up to whole blocks. */
+/* Counts the bytes of the full image and all its smaller mipmap levels. Includes all slices or cube faces
+   and rounds compressed dimensions up to whole blocks. */
 long __fastcall bitmap_count_bytes_all_levels(s_bitmap_element const *bitmap);
 
 /* Returns bytes per row at the given level (zero is full size). For compressed bitmaps, averages

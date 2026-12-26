@@ -1,4 +1,7 @@
-/* A party or match has one member per machine and up to four players per member.
+/* The records and operations of a session: a party, or a match from matchmaking. The main record is
+   c_network_game_session. Its state tells how this machine is linked to the session (e_network_session_state),
+   its session_mode what all the members do together (e_network_session_mode).
+   A session has one member per machine and up to four players per member.
    The leader chooses what to play. The host sends the roster and settings to the other machines.
    If the host leaves, it can hand the session over or the remaining machines can elect a successor. */
 
@@ -392,14 +395,29 @@ CHECK_OFFSET(s_session_member, properties, 0x28);
    Each console fills in its own local address after copying the block into the game options. */
 struct s_game_roster_machines
 {
-	long data[k_game_roster_machine_bytes / sizeof(long)];
+	union
+	{
+		long data[k_game_roster_machine_bytes / sizeof(long)];
+		struct
+		{
+			long machine_mask;      /* bit i marks machines[i] in use */
+			s_machine_address machines[MAXIMUM_PLAYERS_PER_SESSION];
+		};
+	};
 };
+CHECK_SIZE(s_game_roster_machines, k_game_roster_machine_bytes);
+CHECK_OFFSET(s_game_roster_machines, machines, offsetof(s_game_options, machines) - offsetof(s_game_options, machine_mask));
 
 /* The host builds the starting player list from session players with assigned controllers. */
 struct s_game_roster_players
 {
-	long data[MAXIMUM_PLAYERS_PER_SESSION * sizeof(s_session_player) / sizeof(long)];
+	union
+	{
+		long data[MAXIMUM_PLAYERS_PER_SESSION * sizeof(s_session_player) / sizeof(long)];
+		s_session_player players[MAXIMUM_PLAYERS_PER_SESSION];
+	};
 };
+CHECK_SIZE(s_game_roster_players, sizeof(((s_game_options *)0)->players));
 
 /* Each session player keeps two copies, the settings requested by their machine and those
    assigned by the host. The codec (s_player_message_properties) and lobby (s_matchmaking_player)
@@ -944,10 +962,11 @@ bool network_session_parameters_set_campaign_difficulty(c_network_game_session *
 /* Set who can join (e_network_session_privacy). */
 bool network_session_parameters_set_privacy(c_network_game_session *session, long privacy);
 
-/* Returns true on a live host, even if the countdown had already stopped. */
+/* Stops the countdown. Returns true on a live host, even if it had already stopped. */
 bool network_session_stop_countdown(c_network_game_session *session);
 
-/* Returns false only outside a live session. A peer asks the host to apply the request.
+/* Asks for a change to the countdown before a game. A peer sends the request to the host.
+   Returns false only outside a live session. True does not mean that the countdown changed.
    Only the leader can start or stop the countdown. Other members can delay it. Supply seconds
    remaining, an e_countdown_delay and, for a player delay, a pointer to that player's XUID. */
 bool network_session_start_countdown(

@@ -54,14 +54,6 @@ struct s_handler_object_view
 CHECK_OFFSET(s_handler_object_view, controller_type, 0x134);
 CHECK_OFFSET(s_handler_object_view, ai_size, 0x138);
 
-/* The actor's swarm_index selects a swarm in g_swarms, or is NONE when the actor has no swarm. */
-struct s_handler_actor_view
-{
-	byte unknown000[0x1c];
-	long swarm_index;
-	byte unknown020[0x888 - 0x20];
-};
-
 /* Start next_index at the first creature. Each successful call to swarm_creature_iterator_next leaves
    the returned creature's object index in index and advances next_index along the swarm's chain. */
 struct s_ai_object_iterator
@@ -82,9 +74,10 @@ inline s_handler_object_view *handler_object_get(long object_index)
 	return (s_handler_object_view *)object_get(object_index);
 }
 
+/* Return the index in g_swarms, or NONE when the actor has no swarm. */
 inline long actor_swarm_index(long actor_index)
 {
-	return ((s_handler_actor_view *)actor_get(actor_index))->swarm_index;
+	return actor_get(actor_index)->swarm_index;
 }
 
 /* Return NULL at the end. A creature without AI data ends the chain after this step. */

@@ -144,7 +144,7 @@ s_recorded_field *g_recorded_animation_version_fields_table[k_recorded_animation
 // Version zero uses the first layout. Layouts without a zoom level leave it at NONE.
 // The cursor advances past skipped fields as well as those copied.
 // @retail 0x2c4e10
-void recorded_animation_read_unit_control(playback_unit_control_view *control, byte const **cursor, byte control_version)
+void recorded_animation_read_unit_control(s_playback_unit_control_view *control, byte const **cursor, byte control_version)
 {
 	// Both event decoders pass the same unit control buffer.
 	memset(control, 0, sizeof(s_unit_control_input));

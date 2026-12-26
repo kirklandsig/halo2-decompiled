@@ -20,6 +20,7 @@
 #include "particle_records.h"
 #include "collision_queries.h"
 #include "collision_result.h"
+#include "particle_tag_interface.h"
 
 #define k_particle_disc_probe_height 1.f
 #define k_particle_birth_material 0
@@ -40,8 +41,9 @@ PRIVATE __forceinline void particle_spawn_random_fraction(dword *seed, real &fra
 }
 #endif
 
-// Uses the first emitter's speed along the given direction unless the velocity is nearly zero.
-// Attached systems get the particle's lifetime. A full particle pool prevents the spawn.
+// Adds a particle to the emitter at the given point and creates the systems that are attached to it, which get the
+// particle's lifetime. The particle moves along the given velocity with the speed that the system's first emitter
+// defines. A velocity that is nearly zero stays as it is. Nothing is made when the particle pool is full.
 // @retail 0x247fd0
 void particle_emitter_spawn_at_point(s_particle_emitter_datum *emitter, s_particle_system_datum *emitting_system,
 	point3f const *position, vector3f const *velocity, dword packed_color, s_particle_input_cache *inputs)
@@ -51,7 +53,7 @@ void particle_emitter_spawn_at_point(s_particle_emitter_datum *emitter, s_partic
 	if (particle_index != NONE)
 	{
 		s_particle_datum *added_particle = DATUM(g_particle_pool, s_particle_datum, particle_index);
-		s_effect_particle_system_definition *system_definition = emitting_system->particle_system_lookup_source_block();
+		s_effect_particle_system_definition *system_definition = emitting_system->find_definition();
 		s_particle_emitter_definition const *spawn_definition = system_definition->emitters;
 		added_particle->next_index = emitter->first_particle_index;
 		emitter->first_particle_index = particle_index;
@@ -95,7 +97,8 @@ void particle_emitter_spawn_at_point(s_particle_emitter_datum *emitter, s_partic
 			long effect_index = emitting_system->effect_index;
 			long child_system_index = particle_system_create(tag_interface->particle_system_at((word)child_index), effect_index,
 				tag_index, (short)child_index, NONE);
-			// Creating a child can redirect the shared tag interface. Restore the parent.
+			// Particle tags of one kind share one interface object, and creating a child can point it at the child's
+			// tag. This points it back at the tag of the emitting system.
 			tag_interface = particle_object_for_tag(system_definition->tag_index);
 			if (child_system_index != NONE)
 			{
@@ -141,16 +144,16 @@ void particle_location_emit_particle(s_particle_location_datum *location, s_part
 			system, position, velocity, system->color, inputs);
 }
 
-// Sample the moving emitter at the time of birth.
+// Where the moving emitter was at the birth of a particle, and the age that the particle's system had then
 struct s_particle_blend_sample
 {
 	point3f emitter_position;
 	real system_age;
 };
 
-// Makes a particle from the emitter's shape unless the source effect is hidden. step_fraction is the
-// fraction of the step before birth. Only world space particles use it to interpolate the emitter's
-// position. A disc that misses the surface still spawns child systems.
+// Makes a particle from the emitter's shape, with the systems that are attached to it, unless the source effect is
+// hidden or the particle pool is full. step_fraction is the fraction of the step before birth. Only world space
+// particles use it to interpolate the emitter's position. A disc that misses the surface still spawns child systems.
 // @retail 0x247950
 void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 	s_particle_emitter_definition const *spawn_definition, dword packed_color, real step_fraction,
@@ -174,7 +177,7 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 	{
 		s_particle_blend_sample blend_sample;
 		s_particle_datum *added_particle = DATUM(g_particle_pool, s_particle_datum, particle_index);
-		s_effect_particle_system_definition *system_definition = emitting_system->particle_system_lookup_source_block();
+		s_effect_particle_system_definition *system_definition = emitting_system->find_definition();
 		added_particle->next_index = emitter->first_particle_index;
 		emitter->first_particle_index = particle_index;
 		added_particle->flags &= k_particle_collision_countdown_mask | k_particle_created_flag;
@@ -192,9 +195,6 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 		added_particle->property_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
 		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
 		added_particle->mesh_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
-
-		// Shape births keep the zero rotation phase supplied by record_pool_allocate.
-		// All births in this step take the same system age, regardless of step_fraction.
 
 		// Shape births keep the zero rotation phase supplied by record_pool_allocate.
 		// All births in this step take the same system age, regardless of step_fraction.
@@ -296,7 +296,9 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 				long effect_index = emitting_system->effect_index;
 				long child_system_index = particle_system_create(tag_interface->particle_system_at((word)child_index),
 					effect_index, tag_index, child_index, NONE);
-				// The lookup that restores the parent's shared interface is written out to match the original's code.
+				// Creating a child can point the shared interface at the child's tag. This points it back at the tag of
+				// the emitting system. The lookup is particle_object_for_tag written out to match the original's code. It
+				// reads the first field of the tag instance, s_tag_instance::group_tag.
 				long system_tag_index = system_definition->tag_index;
 				c_particle_tag_interface *parent_interface = 0;
 				byte const *tag_group_bytes = (byte const *)&g_tag_instances[(short)system_tag_index];
@@ -335,7 +337,7 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 			{
 				particle_impact_set(&birth, &added_particle->position, &added_particle->velocity,
 					g_real_math_up3d, k_particle_birth_material);
-				system_definition = emitting_system->particle_system_lookup_source_block();
+				system_definition = emitting_system->find_definition();
 				long definition_tag_index = system_definition->tag_index;
 				long birth_effect_index = tag_interface->birth_effect_index();
 				dword birth_effect_group = tag_interface->birth_effect_group();

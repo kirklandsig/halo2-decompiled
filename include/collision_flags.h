@@ -4,9 +4,12 @@
 #define COLLISION_FLAGS_H
 
 /* collision_queries.cpp tests the level, fog planes, instances and objects separately.
-   Object kinds occupy bits 4 through 16 in e_object_kind order. collision_flags_to_test_flags
-   moves bits 23 through 28 down to bits 0 through 5. The BSP tests the first five.
-   The searches over clusters and objects use the any-hit flag to stop early. */
+   Object kinds occupy bits 4 through 16 in e_object_kind order. When collision_trace_line requests
+   objects but selects no kinds, as in k_collision_shot_mask, it tests all kinds.
+   collision_point_is_inside_solid requires explicit kinds.
+   collision_flags_to_test_flags moves bits 23 through 28 down to bits 0 through 5.
+   The BSP tests the first five. The searches over clusters and objects use the any-hit
+   flag to stop early. */
 enum e_collision_query_bits
 {
 	k_collision_level_bit = 0, /* report level hits, even though the line trace always walks the level BSP */
@@ -31,11 +34,11 @@ enum e_collision_query_bits
 	k_collision_skip_excluded_bit = 19,
 	k_collision_skip_depleted_bipeds_bit = 20,
 	k_collision_skip_crates_excluded_from_damage_bit = 21,
-	k_collision_skip_bipeds_with_definition_state_bit = 22,
+	k_collision_skip_bipeds_with_copied_definition_bit = 22,
 	k_collision_entering_solid_bit = 23,
 	k_collision_leaving_solid_bit = 24,
 	k_collision_skip_two_sided_bit = 25,
-	k_collision_skip_surface_mask_2_bit = 26,
+	k_collision_skip_surface_bit_1_bit = 26, /* skips surfaces whose own flags include k_surface_bit_1_flag */
 	k_collision_skip_breakable_bit = 27,
 	k_collision_any_hit_bit = 28,
 	k_collision_adjust_hit_point_bit = 29,
@@ -66,11 +69,11 @@ enum e_collision_query_flags
 	k_collision_skip_excluded_flag = 1 << k_collision_skip_excluded_bit,
 	k_collision_skip_depleted_bipeds_flag = 1 << k_collision_skip_depleted_bipeds_bit,
 	k_collision_skip_crates_excluded_from_damage_flag = 1 << k_collision_skip_crates_excluded_from_damage_bit,
-	k_collision_skip_bipeds_with_definition_state_flag = 1 << k_collision_skip_bipeds_with_definition_state_bit,
+	k_collision_skip_bipeds_with_copied_definition_bit_flag = 1 << k_collision_skip_bipeds_with_copied_definition_bit,
 	k_collision_entering_solid_flag = 1 << k_collision_entering_solid_bit,
 	k_collision_leaving_solid_flag = 1 << k_collision_leaving_solid_bit,
 	k_collision_skip_two_sided_flag = 1 << k_collision_skip_two_sided_bit,
-	k_collision_skip_surface_mask_2_flag = 1 << k_collision_skip_surface_mask_2_bit,
+	k_collision_skip_surface_bit_1_flag = 1 << k_collision_skip_surface_bit_1_bit,
 	k_collision_skip_breakable_flag = 1 << k_collision_skip_breakable_bit,
 	k_collision_any_hit_flag = 1 << k_collision_any_hit_bit,
 	k_collision_adjust_hit_point_flag = 1 << k_collision_adjust_hit_point_bit,
@@ -93,36 +96,36 @@ enum e_collision_query_flags
 	k_collision_path_clearance_mask =
 		k_collision_camera_obstruction_mask | k_collision_vehicle_flag | k_collision_leaving_solid_flag,
 	k_collision_eye_position_mask =
-		k_collision_camera_obstruction_mask | k_collision_vehicle_flag | k_collision_skip_surface_mask_2_flag,
+		k_collision_camera_obstruction_mask | k_collision_vehicle_flag | k_collision_skip_surface_bit_1_flag,
 	k_collision_sight_line_mask =
 		k_collision_eye_position_mask | k_collision_skip_two_sided_flag | k_collision_any_hit_flag,
 	k_collision_ai_sight_mask =
 		k_collision_eye_position_mask | k_collision_fog_planes_flag | k_collision_leaving_solid_flag,
 	k_collision_ai_sight_any_hit_mask = k_collision_ai_sight_mask | k_collision_any_hit_flag,
 	k_collision_ai_sight_any_hit_without_vehicles_mask =
-		k_collision_camera_obstruction_with_fog_mask | k_collision_skip_surface_mask_2_flag |
+		k_collision_camera_obstruction_with_fog_mask | k_collision_skip_surface_bit_1_flag |
 		k_collision_leaving_solid_flag | k_collision_any_hit_flag,
 	k_collision_shot_mask =
 		k_collision_geometry_and_objects_mask | k_collision_fog_planes_flag |
-		k_collision_skip_surface_mask_2_flag | k_collision_adjust_hit_point_flag,
+		k_collision_skip_surface_bit_1_flag | k_collision_adjust_hit_point_flag,
 	k_collision_item_placement_mask =
 		k_collision_camera_obstruction_mask | k_collision_control_flag |
-		k_collision_skip_depleted_bipeds_flag | k_collision_skip_surface_mask_2_flag |
+		k_collision_skip_depleted_bipeds_flag | k_collision_skip_surface_bit_1_flag |
 		k_collision_adjust_hit_point_flag,
 	k_collision_light_sphere_mask =
 		k_collision_level_flag | k_collision_entering_solid_flag |
-		k_collision_leaving_solid_flag | k_collision_skip_surface_mask_2_flag | k_collision_skip_breakable_flag,
+		k_collision_leaving_solid_flag | k_collision_skip_surface_bit_1_flag | k_collision_skip_breakable_flag,
 	k_collision_damage_mask = k_collision_eye_position_mask | k_collision_skip_crates_excluded_from_damage_flag,
-	k_collision_level_geometry_skip_surface_mask_2_mask =
-		k_collision_level_geometry_mask | k_collision_skip_surface_mask_2_flag,
+	k_collision_level_geometry_skip_surface_bit_1_mask =
+		k_collision_level_geometry_mask | k_collision_skip_surface_bit_1_flag,
 	k_collision_geometry_any_hit_mask =
-		k_collision_level_geometry_skip_surface_mask_2_mask | k_collision_any_hit_flag,
+		k_collision_level_geometry_skip_surface_bit_1_mask | k_collision_any_hit_flag,
 	k_collision_lightmap_scenery_machines_mask =
 		k_collision_geometry_and_objects_mask | k_collision_scenery_flag |
-		k_collision_machine_flag | k_collision_skip_surface_mask_2_flag,
+		k_collision_machine_flag | k_collision_skip_surface_bit_1_flag,
 	k_collision_teleporter_exit_mask =
 		k_collision_with_objects_flag | k_collision_biped_flag |
-		k_collision_vehicle_flag | k_collision_skip_depleted_bipeds_flag | k_collision_skip_bipeds_with_definition_state_flag,
+		k_collision_vehicle_flag | k_collision_skip_depleted_bipeds_flag | k_collision_skip_bipeds_with_copied_definition_bit_flag,
 	k_collision_suspension_mask =
 		k_collision_scenery_machines_crates_mask | k_collision_instances_and_objects_mask |
 		k_collision_level_flag | k_collision_vehicle_flag,
@@ -130,17 +133,17 @@ enum e_collision_query_flags
 		k_collision_with_objects_flag | k_collision_biped_flag | k_collision_vehicle_flag |
 		k_collision_both_directions_mask,
 	k_collision_lightmap_objects_mask =
-		k_collision_geometry_and_objects_mask | k_collision_skip_surface_mask_2_flag |
+		k_collision_geometry_and_objects_mask | k_collision_skip_surface_bit_1_flag |
 		k_collision_require_lightmap_flag,
 	k_collision_liquid_mask =
 		k_collision_geometry_and_objects_mask | k_collision_skip_two_sided_flag |
-		k_collision_skip_surface_mask_2_flag,
+		k_collision_skip_surface_bit_1_flag,
 	k_collision_clear_position_mask =
 		k_collision_geometry_any_hit_mask | k_collision_with_objects_flag | k_collision_scenery_flag,
 	k_collision_ground_shadow_mask =
-		k_collision_level_flag | k_collision_entering_solid_flag | k_collision_skip_surface_mask_2_flag,
+		k_collision_level_flag | k_collision_entering_solid_flag | k_collision_skip_surface_bit_1_flag,
 	k_collision_projectile_objects_mask =
-		k_collision_with_objects_flag | k_collision_entering_solid_flag | k_collision_skip_surface_mask_2_flag,
+		k_collision_with_objects_flag | k_collision_entering_solid_flag | k_collision_skip_surface_bit_1_flag,
 	k_collision_decal_mask =
 		k_collision_level_geometry_mask | k_collision_fog_planes_flag | k_collision_adjust_hit_point_flag,
 	k_collision_object_types_mask = (1 << k_collision_skip_children_bit) - k_collision_biped_flag
@@ -163,10 +166,10 @@ enum
 	_surface_moves_things_bit = 5,
 
 	k_surface_two_sided_flag = 1,
-	k_surface_mask_2_flag = 2,
+	k_surface_bit_1_flag = 2,
 	k_surface_breakable_flag = 1 << _surface_breakable_bit,
 	k_surface_moves_things_flag = 1 << _surface_moves_things_bit,  /* what lies on it */
-	k_surface_without_decals_mask = k_surface_two_sided_flag | k_surface_mask_2_flag |
+	k_surface_without_decals_mask = k_surface_two_sided_flag | k_surface_bit_1_flag |
 		k_surface_breakable_flag | k_surface_moves_things_flag,
 };
 

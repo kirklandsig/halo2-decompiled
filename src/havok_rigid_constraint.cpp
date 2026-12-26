@@ -5,7 +5,8 @@
 #include "havok_constraint_entities.h"
 #include "havok_reference.h"
 
-// A cached entity keeps its last reference.
+// Releases one reference to a body and deletes the body with its last one.
+// A body in the loaded map's data stays and keeps that reference.
 inline void havok_release_entity(void *entity)
 {
 	c_havok_referenced_object *reference = (c_havok_referenced_object *)entity;
@@ -18,7 +19,6 @@ inline void havok_release_entity(void *entity)
 	}
 }
 
-// Virtual slot 3 returns the shared constraint type descriptor.
 // Virtual slot 3 returns the shared constraint type descriptor.
 // @retail 0x319290
 void *c_havok_constraint::get_type_descriptor() { return &g_havok_constraint_type; }
@@ -58,7 +58,7 @@ void c_havok_constraint::set_entity_b(hkEntity *entity)
 // When either body leaves the world, ask the owning island to remove the constraint.
 // Dropping the island's reference can destroy the constraint.
 // @retail 0x31b990
-void c_havok_constraint::event_2(hkEntity *entity)
+void c_havok_constraint::on_entity_removed(hkEntity *entity)
 {
 	if (owner) ((s_havok_constraint_owner *)owner)->remove_constraint(this);
 }
@@ -82,6 +82,7 @@ c_havok_constraint::~c_havok_constraint()
 // @retail 0x31bba0 deleting c_havok_constraint
 // @retail 0x31bab0 adjustor c_havok_constraint 8
 
+// Takes both bodies and the priority from the description. The constraint has no owner until it joins an island.
 // The base class sets the reference count to one before the constraint interface is initialized.
 // @retail 0x31bbd0 abstract
 c_havok_constraint::c_havok_constraint(const s_havok_constraint_description *description)

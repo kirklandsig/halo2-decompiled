@@ -8,17 +8,18 @@
 struct s_planar_camera_source;
 
 /* Searches for visible geometry using the camera in source and its projection in view.
-   Uses the current view's cluster regardless of identifier. Adds the viewer's unit if object_index
-   is not NONE, the search missed it and there is room before the list's last slot. */
+   Uses the current view's cluster and ignores cluster_index. object_index is the viewer's unit or NONE.
+   Adds that unit if the search missed it and there is room before the list's last slot. */
 void __fastcall visibility_build_for_camera(
-	s_planar_camera_source const *source, byte const *view, long object_index, long identifier);
+	s_planar_camera_source const *source, byte const *view, long object_index, long cluster_index);
 
-/* Lights first-person geometry in the given depth layer, skipping empty light lists and disabling
-   shadows. Always returns true. */
+/* Lights first-person geometry in the given depth layer (e_depth_layer_mode), skipping empty light lists
+   and disabling shadows. Always returns true. */
 bool __fastcall first_person_geometry_draw_lights(long mode);
 
-/* Queues visible first-person parts and particles for the depth layer. The second call, with
-   single_pass set, draws only fog after lighting. Both calls return true. */
-bool __fastcall first_person_geometry_draw(long mode, bool single_pass);
+/* Queues the visible first-person parts and particles of the depth layer (e_depth_layer_mode) and draws
+   their passes. A second call after the lights, with only_fog set, draws only their fog. Always returns
+   true. */
+bool __fastcall first_person_geometry_draw(long mode, bool only_fog);
 
 #endif

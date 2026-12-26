@@ -14,7 +14,8 @@ enum e_actor_steering_mode
 	_actor_steer_by_arc
 };
 
-/* Direct movement bypasses path advancement. Otherwise the actor can reach several waypoints in one tick
+/* Update steering, check progress and set the crouch request and update the idle animation.
+   Direct movement bypasses path advancement. Otherwise the actor can reach several waypoints in one tick
    while it keeps moving. Vehicle and flight steering save the previous tick's values on pass 0. */
 void __fastcall actor_update_movement(long actor_index);
 

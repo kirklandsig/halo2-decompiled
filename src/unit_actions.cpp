@@ -95,7 +95,7 @@
 #include "actor_behavior_vehicle_enter.h"
 #include "ai_vehicle_events.h"
 #include "player_control_view.h"
-#include "biped_interactions.h"
+#include "vehicle_seat_impulse.h"
 #include "biped_platform_contact.h"
 #include "damage.h"
 #include "game_allegiances.h"
@@ -4678,6 +4678,6 @@ void __stdcall weapon_begin_draw(long weapon_index, bool silent, bool immediate)
 		weapon->status_flags &= ~(long)k_weapon_draw_delay_elapsed;
 		weapon->draw_delay_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * definition->draw_delay);
 		weapon->state_ticks = first_person_weapon_animation_ticks(weapon_index, _animation_draw,
-			_weapon_timing_event_four_or_end);
+			_weapon_timing_interrupt_or_end);
 	}
 }

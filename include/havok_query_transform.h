@@ -57,7 +57,8 @@ struct c_query_point
 {
 	__m128 value;
 
-	/* Subtracts the translation, then projects the world point onto the three axes. */
+	/* Converts a world point to local coordinates. It subtracts the translation, then projects the difference
+	   onto the three axes, which must be orthonormal. */
 	void inverse_transform(const c_query_transform *matrix, const __m128 *point);
 };
 

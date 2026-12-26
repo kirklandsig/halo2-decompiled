@@ -1,5 +1,7 @@
-/* A swept shape wraps a convex child and uses its radius. Contact queries can extend the child along the
-   body's motion over one time step. */
+/* A swept shape (c_havok_swept_shape) wraps a convex child, uses its radius and adds its body's motion to
+   some collision queries. Contact queries extend the child along the motion of one time step if the body is
+   faster than a threshold. The bounds include that motion at any speed while the body belongs to a world.
+   Ray queries test the child without it. */
 
 #ifndef HAVOK_SWEPT_SHAPE_H
 #define HAVOK_SWEPT_SHAPE_H
@@ -48,21 +50,22 @@ struct s_havok_body_key_placement
 struct s_havok_swept_ray_body
 {
 	long shape; // Address of the collision shape.
-	s_havok_body_key_placement range;
+	s_havok_body_key_placement key_placement;
 };
 
-/* This view of slot 8 returns only the hit flag. The forwarding view returns s_havok_swept_ray_result. */
+/* This view of slot 8 returns only the hit flag. The forwarding view returns s_havok_swept_ray_result.
+   The slots before it are named after the functions of c_havok_swept_shape and are never called here. */
 class c_havok_swept_cast_view
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void shape_kind_slot() {}
+	virtual void get_bounds_slot() {}
+	virtual void reach_slot() {}
 	virtual s_havok_shape_cast_answer cast_ray(void const *query, __m128 *out) const
 	{
 		s_havok_shape_cast_answer found = { false };
@@ -136,8 +139,9 @@ public:
 	/* Tests the child directly, ignoring the sweep offset. */
 	virtual s_havok_swept_ray_result cast_ray(long ray, long hit);
 
-	/* The collector supplies the initial hit fraction. On a hit, the body supplies the shape key and the
-	   rotation that converts the returned vector to world space. */
+	/* Casts the ray and reports a hit to the collector, with the shape key and the normal in world space.
+	   The collector supplies the initial hit fraction. The body supplies the shape key and the rotation
+	   that converts the returned normal to world space. */
 	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body,
 		c_havok_ray_hit_collector *collector) const
 	{
@@ -176,7 +180,7 @@ public:
 	virtual void get_first_vertex(__m128 *out) const;
 
 	/* A vertex limit of -1 lets the convex search add vertices without checking this shape's count. */
-	virtual long slot_15() const { return -1; }
+	virtual long vertex_limit() const { return -1; }
 
 	/* Forwards the ray to the child with the parent key, placement and collector. */
 	virtual void collect_ray_hits(long ray, const s_havok_swept_ray_body *body, long collector);
@@ -188,7 +192,7 @@ public:
 	   It also suppresses the sweep for a rider whose current or former platform is still in the carrier list. */
 	float speed_threshold_squared;
 	float speed_threshold; // World units per second.
-	float speed_reduction; // World units per second.
+	float speed_reduction; // World units per second. A contact can slow the body to speed_threshold minus this.
 	float reduced_speed_threshold_squared; // (speed_threshold - speed_reduction) squared.
 	c_havok_sweep_radius_base *child;
 	long owner_body; // Zero for shapes made from a description.

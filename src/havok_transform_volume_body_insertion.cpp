@@ -21,8 +21,9 @@ public:
 	void havok_transform_volume_add_body(s_havok_entering_volume_body *item, bool check_duplicates);
 };
 
-// Ignore bodies without a shape. When duplicate checking is enabled, listeners still hear about
-// an existing body, but the volume does not add it again.
+// Adds a body if it has a shape and the listeners accept it.
+// When duplicate checking is enabled, listeners still hear about an existing body,
+// but the volume does not add it again.
 // @retail 0x30bab0
 void c_havok_transform_volume_admission::havok_transform_volume_add_body(s_havok_entering_volume_body *item, bool check_duplicates)
 {
@@ -48,7 +49,8 @@ void c_havok_transform_volume_admission::havok_transform_volume_add_body(s_havok
 	}
 }
 
-void c_contact_query_transform_volume::add_body(void *item, bool check)
+void c_contact_query_transform_volume::add_body(void *item, bool check_duplicates)
 {
-	((c_havok_transform_volume_admission *)this)->havok_transform_volume_add_body((s_havok_entering_volume_body *)item, check);
+	((c_havok_transform_volume_admission *)this)->havok_transform_volume_add_body(
+		(s_havok_entering_volume_body *)item, check_duplicates);
 }

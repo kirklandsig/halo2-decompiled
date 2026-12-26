@@ -1,5 +1,6 @@
-/* Havok collision queries describe a child shape as a body linked to its parent.
-   The level's fixed body uses a wrapper around its collision tree. */
+/* Havok collision queries describe a child shape as a body linked to its parent. The level's fixed body uses
+   a wrapper around its collision tree. This header has both records. The two classes at its end are
+   collectors, objects that a query reports to, for the nearest point. No query in the source uses them. */
 
 #ifndef HAVOK_WRAPPED_SHAPE_QUERIES_H
 #define HAVOK_WRAPPED_SHAPE_QUERIES_H
@@ -26,7 +27,7 @@ struct s_havok_child_shape_key
 /* The query keeps a link to the parent so that a hit can be traced back to the original body. */
 struct s_havok_child_query_body : s_havok_child_shape_key
 {
-	void const *placement; /* The world transform starts at offset 0x20 in this record. */
+	void const *placement; /* An s_havok_query_placement. Its world transform starts at offset 0x20. */
 	s_havok_child_query_body const *parent;
 
 	s_havok_child_query_body() {}

@@ -9,6 +9,7 @@
 
 enum { k_maximum_transition_markers = 32 };
 
+// Describes a move from one sector of the walkable ground to another, in the bytes of an s_pathfinding_surface.
 // The four words after next depend on the move. For an ordinary edge the
 // first two form the single index in s_pathfinding_surface. Climbs use vertices 2 and 3 for
 // position and direction, vertical moves use 1 and 2. Both use vertex 0 for the destination sector.
@@ -59,9 +60,9 @@ struct s_path_node_position;
 struct s_path_search_state;
 struct s_pathfinding_data;
 
-/* Tests the high arc at the jump type's launch speed and any nonzero drop limit.
-   If both alternate points are supplied,
-   the jump must work for that pair too. A drop equal to the limit fails. */
+/* Whether a jump of this type can carry an actor from start to end. Tests the high arc at the type's launch
+   speed and any nonzero drop limit. If both alternate points are supplied, the jump must work for that pair
+   too. A drop equal to the limit fails. */
 bool __fastcall path_is_jump_feasible(
 	short jump_type, point3f const *start, point3f const *alternate_start, point3f const *end,
 	point3f const *alternate_end);
@@ -83,7 +84,9 @@ bool __fastcall path_can_vault_height(
 /* Whether the marker's forward axis is within about 18 degrees of straight up. */
 bool __fastcall path_marker_is_upright(s_object_marker const *marker);
 
-/* Collects the object's vault markers of the kinds the flags allow (bits 0 and 1) and returns how many. */
+/* Collects the object's vault markers of the kinds the flags allow (bits 0 and 1) and returns how many.
+   A marker is a named place on the object's model. All three collectors need room for one marker even at
+   zero capacity: a failed lookup writes a fallback marker there and does not count it. */
 short __fastcall path_collect_vault_markers(
 	long object_index, s_object_marker *markers, short capacity, word flags);
 
@@ -95,29 +98,31 @@ short __fastcall path_collect_leap_markers(
 short __fastcall path_collect_climb_markers(
 	long object_index, s_object_marker *markers, short capacity, word flags);
 
-/* Each choice returns false without a usable upright marker. On success it copies the marker and,
-   if point is supplied, projects the actor onto its span. The span runs from the marker origin
+/* Chooses the object's marker for a leap: the upright one whose origin is nearest to the actor.
+   All three choices return false without a usable upright marker. On success they copy the marker and,
+   if point is supplied, project the actor onto its span. The span runs from the marker origin
    along its up axis for the length of its scale. The projection keeps margin from each end only
-   if the span is longer than twice margin. For a leap, the nearest marker origin wins. */
+   if the span is longer than twice margin. marker_out has room for an s_object_marker. */
 bool __fastcall path_choose_leap_marker(
 	long actor_index, long object_index, real margin, void *marker_out, point3f *point);
 
-/* For a climb, the nearest span wins. */
+/* Chooses the object's marker for a climb: the upright one whose span is nearest to the actor. */
 bool __fastcall path_choose_climb_marker(
 	long actor_index, long object_index, real margin, s_object_marker *out, point3f *point);
 
-/* For a vault, distance to the projection counts once along the marker's left axis
-   and three times as much perpendicular to it. */
+/* Chooses the object's marker for a vault: the upright one whose span is nearest to the actor when
+   distance counts once along the marker's left axis and three times as much perpendicular to it. */
 bool __fastcall path_choose_vault_marker(
 	long actor_index, long object_index, real margin, s_object_marker *out, point3f *point);
 
-/* The world transform a unit has at the start of an animation that is placed at a position and facing.
-   False when the unit has no such animation. */
+/* Finds the world transform a unit has at the start of an animation that is placed at a position and facing.
+   Tries idle if the mode lacks the requested animation. Returns false if the unit has neither. */
 bool __fastcall path_build_animation_start_transform(
-	long object_index, long mode, long set, point3f const *position, vector3f const *forward,
+	long unit_index, long mode, long set, point3f const *position, vector3f const *forward,
 	transform4x3f *out);
 
-/* Places the second animation so both start in the same world pose. Returns false if either is missing.
+/* Places the second animation so both start in the same world pose. Idle stands in for either animation
+   if its mode lacks it. Returns false if one lookup finds neither.
    All four outputs are optional. out_position and out_forward give the second animation's placement.
    location receives the ground hit as an s_path_node_position and node_index its sector.
    A missed probe gives the placement in location and NONE in node_index. */
@@ -126,7 +131,8 @@ bool __fastcall path_align_animation_starts(
 	vector3f const *forward, point3f *out_position, long *location, vector3f *out_forward,
 	long *node_index);
 
-/* Overwrites the search node's entry point despite its const type. parent_node_index_out gets the
+/* Finds where a jump, climb or vertical move starts and ends. entry gets the start point despite its const
+   type: the caller passes the entry point of its own search node. parent_node_index_out gets the
    starting sector and out the destination point. out_node_index gets the surface's destination sector
    for jumps and climbs, but parent_node_index for vertical moves. Climbs and vertical moves require
    parent_point. A jump without it or an unsupported surface returns false. */

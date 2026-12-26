@@ -17,22 +17,7 @@
 #include "normalize3d.h"
 #include "path_obstacles_and_smoothing.h"
 #include "collision_queries.h"
-#include "vocalization_selection.h"
-
-/* Sector flags tested during ground traces (s_pathfinding_node::flags). */
-#define k_sector_walkable_flag 1
-#define k_sector_breakable_flag 2
-#define k_sector_faces_up_flag 0x10
-
-/* Edge flags tested during ground traces (s_pathfinding_edge::flags). */
-#define k_edge_excludable_flag 0x80
-#define k_edge_jump_transition_flag 0x200
-
-/* Invalid sector or edge index sentinel for sector traces. */
-enum
-{
-	k_pathfinding_invalid_index = 0xffff
-};
+#include "path_node_bindings.h"
 
 /* Distances and tolerances for sector traces, plane intersections and ground probes. */
 #define k_trace_initial_distance -0.1f
@@ -63,7 +48,8 @@ static inline void point_from_line2d(point2f const *point, vector2f const *vecto
 	result->y = vector->j * distance + point->y;
 }
 
-/* With surfaces set, the iterator visits edges from type 0 records before the sector boundary. */
+/* Starts an iterator over the edges of a sector. With surfaces set, it visits the edges of the sector's type 0 surface
+   records, which lead to other sectors, before those of the sector boundary. */
 __forceinline void edge_iterator_new(s_edge_iterator *iterator, s_pathfinding_data const *pathfinding,
 	long sector_index, bool surfaces)
 {
@@ -80,7 +66,9 @@ __forceinline void edge_iterator_new(s_edge_iterator *iterator, s_pathfinding_da
 	iterator->count = 0;
 }
 
-/* Returns true for an exit crossing (distance0 <= 0 <= distance1), even if the way is blocked.
+/* Tests whether the trace line leaves the sector across this edge and if so, writes where and whether the way is
+   blocked there. Returns true for an exit crossing, even if the way is blocked. The edge runs from point0 to point1.
+   distance0 and distance1 are their distances to the left of the line, so an exit has distance0 <= 0 <= distance1.
    result->sector_index is the sector being left. next_sector_index receives the sector beyond the edge.
    The crossing point keeps the origin's height. */
 // @retail 0x26c380
@@ -108,8 +96,8 @@ inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, poin
 		{
 			s_pathfinding_node const *sector = &pathfinding->nodes[next_sector];
 
-			result->blocked = !(sector->flags & k_sector_walkable_flag) ||
-				((sector->flags & k_sector_breakable_flag) && pathfinding_sector_has_broken_surface(pathfinding, sector));
+			result->blocked = !(sector->flags & k_pathfinding_sector_walkable_flag) ||
+				((sector->flags & k_pathfinding_sector_breakable_flag) && pathfinding_sector_has_broken_surface(pathfinding, sector));
 		}
 		result->sector_index = sector_index;
 		result->edge_index = edge_index;
@@ -140,9 +128,9 @@ inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, poin
 	return crossed;
 }
 
-// Returns true if blocked while crossing sectors toward the target or distance limit. A crossing
-// more than 0.1 units behind the last one or another clear crossing after 201 crossings ends the
-// trace as clear.
+// Follows a straight line from the origin across the sectors until it reaches the target sector or the distance limit,
+// and returns true if something blocks it on the way. A crossing more than 0.1 units behind the last one or another
+// clear crossing after 201 crossings ends the trace as clear.
 // @retail 0x26c590
 bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *origin, long sector_index,
 	long target_sector_index, vector3f const *direction, real distance, s_path_location const *location,
@@ -192,8 +180,8 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 				s_pathfinding_node const *current_sector = &pathfinding->nodes[current_sector_index];
 
 				// Record the first entry into a non-upward sector, at the start or across a jump-transition edge.
-				if (!(current_sector->flags & k_sector_faces_up_flag) && !result->has_jump_transition &&
-					(edge == NULL || (edge->flags & k_edge_jump_transition_flag)))
+				if (!(current_sector->flags & k_pathfinding_sector_up_positive_z_flag) && !result->has_jump_transition &&
+					(edge == NULL || (edge->flags & k_pathfinding_edge_jump_transition_flag)))
 				{
 					result->has_jump_transition = true;
 					result->jump_transition_distance = last_distance;
@@ -322,7 +310,7 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 								is_blocked = true;
 								goto done;
 							}
-							if (location && (edge->flags & k_edge_excludable_flag) &&
+							if (location && (edge->flags & k_pathfinding_edge_requires_clearance_flag) &&
 								path_location_has_blocked_edge(iterator.edge_index, location))
 							{
 								result->blocked = is_blocked = true;
@@ -475,7 +463,7 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 	if (!skip_edge_checks)
 	{
 		// Trace the center line across pathfinding sectors from an upward-facing start.
-		if (!(pathfinding->nodes[sector].flags & k_sector_faces_up_flag))
+		if (!(pathfinding->nodes[sector].flags & k_pathfinding_sector_up_positive_z_flag))
 		{
 			return true;
 		}
@@ -490,7 +478,8 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 			trace->edge = center_trace.edge_index;
 		}
 
-		// Trace the left edge of the route offset by radius.
+		// Trace the left edge of the route. It starts one radius to the left of the start, or closer if a sector edge
+		// blocks the way there.
 		vector3f lateral = {0.0f - direction->y, direction->x, 0.0f};
 		path_trace_sectors(pathfinding, &start, sector, NONE, &lateral, radius, NULL, (s_path_trace_result *)&lateral_trace);
 		if (path_trace_sectors(pathfinding, &lateral_trace.point, lateral_trace.sector_index, NONE, &forward,
@@ -504,7 +493,7 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 			trace->edge = side_trace.edge_index;
 		}
 
-		// Repeat the side trace on the right edge of the route.
+		// Repeat the side trace on the right edge of the route, which starts closer in the same case.
 		lateral.i *= -1.0f;
 		lateral.j *= -1.0f;
 		lateral.k *= -1.0f;

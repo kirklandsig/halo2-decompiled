@@ -103,9 +103,11 @@ struct s_decal_clipped_polygons
 	short polygon_count;
 };
 
-/* Stores each polygon as a fan of quads and links the decal into the clusters it reaches. An instance
-   supplies a transform to world space, level geometry passes null. Returns the next tag in the chain
-   or NONE at the end, on empty input, without a hit cluster or if allocation fails. */
+/* Stores each polygon as a fan of quads and links the decal into the clusters it reaches. Each quad
+   starts at the polygon's first vertex. An instance supplies a transform to world space.
+   Level geometry passes null. Returns the next tag in the chain or NONE at the end, on empty
+   input, without a hit cluster or if the original decal or its vertices cannot be stored.
+   Failure to allocate a cluster copy stops the spread but still allows the chain to continue. */
 long __stdcall decal_create_from_polygons(
 	s_decal_preparation const *preparation, transform4x3f const *transform, long tag_index,
 	s_collision_test_result const *placement, bool is_permanent, s_decal_clipped_polygons const *polygons,

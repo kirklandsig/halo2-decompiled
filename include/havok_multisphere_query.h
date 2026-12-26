@@ -1,5 +1,6 @@
-/* A multisphere tests each sphere at its own world position. The dispatcher supplies a child agent
-   for each sphere it can pair with the other shape. */
+/* A multisphere tests each sphere at its own world position. c_havok_multisphere_agent saves
+   a sphere index and child agent for each sphere the dispatcher can pair with the other shape.
+   Each query reuses one temporary s_havok_sphere_body to test one sphere at a time. */
 
 #ifndef HAVOK_MULTISPHERE_QUERY_H
 #define HAVOK_MULTISPHERE_QUERY_H
@@ -26,6 +27,12 @@ public:
 };
 #undef c_havok_child_sphere_view
 
+enum
+{
+	k_havok_transform_translation_column = 3,
+	k_havok_sphere_radius_lane = 3
+};
+
 /* The parent shape stores each local centre in xyz and its radius in w. */
 struct s_havok_multisphere : c_havok_object_base
 {
@@ -34,18 +41,19 @@ struct s_havok_multisphere : c_havok_object_base
 	__m128 spheres[k_havok_multisphere_capacity];
 };
 
-/* The dispatcher returns one of these agents per accepted sphere. Slots 1 through 4 test overlap,
-   find closest points, cast along a path and update contacts. Slot 5 releases the child agent. */
+/* The dispatcher returns one of these agents per accepted sphere. The first entry marks
+   the destructor. The parent calls cleanup to release the child agent.
+   is_swapped reports whether the agent reverses the two bodies. */
 class c_havok_child_agent
 {
 public:
-	virtual void slot_0() {}
+	virtual void destroy() {}
 	virtual void get_penetrations(void const *, void const *, void const *, void *) {}
 	virtual void get_closest_points(void const *, void const *, void const *, void *) {}
 	virtual void linear_cast(void const *, void const *, void const *, void *, void *) {}
 	virtual void process_collision(void const *, void const *, void const *, void *) {}
 	virtual void cleanup() {}
-	virtual void slot_6(bool *) {}
+	virtual void is_swapped(bool *) {}
 	virtual void update_filter(void const *, void const *, void const *) {}
 };
 
@@ -106,14 +114,16 @@ public:
 	c_havok_multisphere_agent(s_havok_transform_agent_side const *multisphere_body,
 		s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *manager);
 
-	/* The first child whose collector requests a stop ends the query. */
+	/* Tests the stored spheres for overlap with the other body.
+	   The first child whose collector requests a stop ends the query. */
 	virtual void havok_multisphere_agent_penetrations(s_havok_transform_agent_side const *multisphere_body,
 		s_havok_transform_agent_side const *other_body, void const *input, void *collector);
 	virtual void havok_multisphere_agent_closest_points(s_havok_transform_agent_side const *multisphere_body,
 		s_havok_transform_agent_side const *other_body, void const *input, void *collector);
 
-	/* Every cast uses the first agent. The descending key also selects the sphere, even if setup
-	   skipped a sphere. The optional start collector receives contacts before motion. */
+	/* Sweeps one sphere per entry against the other body.
+	   Every cast uses the first agent. The descending key also selects the sphere, even if
+	   setup skipped a sphere. The optional start collector receives contacts before motion. */
 	virtual void havok_multisphere_agent_linear_cast(s_havok_transform_agent_side const *multisphere_body,
 		s_havok_transform_agent_side const *other_body, void const *input, void *collector, void *start_collector);
 	virtual void havok_multisphere_agent_collect_contacts(s_havok_transform_agent_side const *multisphere_body,

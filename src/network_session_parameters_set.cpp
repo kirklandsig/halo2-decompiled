@@ -7,7 +7,7 @@
 #include "network_session_records.h"
 #include <string.h>
 
-// The player limit counts every player, including those who share a machine.
+// Sets how many players the session can hold, counting those who share a machine.
 // @retail 0x5c490
 bool c_network_game_session::set_max_player_count(long player_limit)
 {
@@ -30,7 +30,7 @@ bool c_network_game_session::set_max_player_count(long player_limit)
 	return result;
 }
 
-// The host supplies the low and high halves of the new game's ID in that order.
+// Sets the ID that identifies the new game in its results. low and high are the halves of the ID.
 // @retail 0x5c4e0
 bool c_network_game_session::set_game_id(long low, long high)
 {
@@ -54,7 +54,7 @@ bool c_network_game_session::set_game_id(long low, long high)
 	return result;
 }
 
-// The host clears the previous game's end request before starting the next game.
+// Clears the request that ended the previous game. The host does so before starting the next one.
 // @retail 0x5c530
 bool c_network_game_session::clear_end_requested()
 {
@@ -77,7 +77,7 @@ bool c_network_game_session::clear_end_requested()
 	return result;
 }
 
-// The game starts on each machine with the same random seed.
+// Sets the random seed with which the game starts on each machine.
 // @retail 0x5c570
 bool c_network_game_session::write_initial_random_seed(long seed)
 {
@@ -100,7 +100,8 @@ bool c_network_game_session::write_initial_random_seed(long seed)
 	return result;
 }
 
-// The machine and player lists form the starting roster. A null machine list clears both.
+// Sets the starting roster of the game, a list of machines and a list of players. A machine list requires
+// a player list as well. A null machine list clears both.
 // @retail 0x5c5c0
 bool c_network_game_session::set_game_roster(
 	const s_game_roster_machines *roster_machines, const s_game_roster_players *roster_players)
@@ -135,7 +136,8 @@ bool c_network_game_session::set_game_roster(
 	return result;
 }
 
-// A null listing ID clears the presence flag but leaves the stored ID in place.
+// Sets the ID under which the online service lists the session. A null listing ID clears the presence
+// flag but leaves the stored ID in place.
 // @retail 0x5c660
 bool c_network_game_session::set_listing_id(const s_session_id *new_listing_id)
 {
@@ -166,7 +168,8 @@ bool c_network_game_session::set_listing_id(const s_session_id *new_listing_id)
 	return result;
 }
 
-// This returns false even when the host changes the member that relays voice.
+// Sets the member that relays voice for the others, or NONE for no relay. Returns false even when
+// the host makes the change.
 // @retail 0x5c6d0
 bool c_network_game_session::set_voice_relay_index(long member_index)
 {

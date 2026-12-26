@@ -67,8 +67,9 @@ static inline void camera_cross3f(vector3f const *a, vector3f const *b, vector3f
 }
 
 // Builds a speed profile for a camera pan from its duration, acceleration and deceleration times and end rates.
-// Start and end rates are multiples of the peak rate needed to cover the full distance.
-// Returns false and leaves the profile invalid if the rounded duration or unscaled distance is too small.
+// Start and end rates are multiples of the peak rate. The profile's own rates are shares of the whole way per tick.
+// With a peak rate of 1 the pan would cover some distance d, so a peak rate of 1 / d covers the way exactly once.
+// Returns false and leaves the profile invalid if the rounded duration or d is too small.
 // @retail 0x16bd10
 bool camera_velocity_profile_new(s_camera_velocity_profile *profile, real total_seconds, real acceleration_seconds,
 	real deceleration_seconds, real start_rate, real end_rate)
@@ -84,6 +85,7 @@ bool camera_velocity_profile_new(s_camera_velocity_profile *profile, real total_
 		real ramp_down_span = (real)deceleration_ticks;
 		real ramp_up_span = (real)acceleration_ticks;
 
+		// Twice d. Each ramp runs on average halfway between its end rate and the peak.
 		end_rate -= 1.0f;
 		real twice_unscaled_distance = (start_rate - 1.0f) * ramp_up_span + (real)(total_ticks * 2) + ramp_down_span * end_rate;
 
@@ -431,7 +433,7 @@ void camera_scripting_frame_request_resources(long animation_graph_index, long a
 	}
 }
 
-// The base channel starts at the beginning of s_animation_state. An empty channel gives zero seconds.
+// Returns how many seconds a unit is into its base animation, or zero for an empty channel.
 static inline real camera_unit_animation_seconds(c_animation_channel const *unit_animation)
 {
 	real result = 0.0f;
@@ -468,6 +470,7 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 			unit_has_scripted_base_animation(unit_index))
 		{
 			s_object_common_datum *unit = OBJECT_DATUM_AT(unit_index);
+			// This is channels[_animation_channel_base] of the unit's s_animation_state, which begins with it.
 			c_animation_channel *unit_animation = (c_animation_channel *)((byte *)unit + unit->animation_state_offset);
 
 			seconds = camera_unit_animation_seconds(unit_animation);
@@ -520,8 +523,10 @@ static __forceinline long camera_cluster_from_point(point3f *point)
 	return result;
 }
 
-// Returns a structure BSP cluster or NONE. Point mode uses the stored position without applying a
-// live object transform. A pan uses its destination. Animation and first-person modes use the current view.
+// Returns the cluster that holds the camera, or NONE. A cluster is a part of the level. The game looks up in the
+// level's tables which other clusters can be seen from it (game_visible_clusters_get).
+// Point mode uses the stored position without applying a live object transform. A pan uses its destination.
+// Animation and first-person modes use the current view.
 // @retail 0x16cee0
 long camera_scripting_cluster_get(void)
 {

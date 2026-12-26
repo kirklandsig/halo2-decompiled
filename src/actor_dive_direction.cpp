@@ -30,8 +30,8 @@ PRIVATE __forceinline real point_segment_squared_distance(point3f const *point, 
 		vector3d_from_points3d(start, point, &offset);
 		real fraction = dot3f(&offset, segment) / length_sq3f(segment);
 		vector3f separation;
-		point_offset_along_vector((point3f const *)&offset, segment,
-			-(fraction < 0.0f ? 0.0f : (fraction > 1.0f ? 1.0f : fraction)), (point3f *)&separation);
+		point_offset_along_vector(&offset.xyz, segment,
+			-(fraction < 0.0f ? 0.0f : (fraction > 1.0f ? 1.0f : fraction)), &separation.xyz);
 		result = length_sq3f(&separation);
 	}
 	else
@@ -43,7 +43,9 @@ PRIVATE __forceinline real point_segment_squared_distance(point3f const *point, 
 	return result;
 }
 
-// The sum starts with y * y to match the original's code. A short heading stays unchanged and counts as zero.
+// Normalizes the heading in place and returns its original length.
+// A short heading stays unchanged and counts as zero.
+// The sum starts with y * y to match the original's code.
 PRIVATE __forceinline real vector2f_normalize_get_length(point2f *heading)
 {
 	real length = (real)sqrt(heading->y * heading->y + heading->x * heading->x);
@@ -64,7 +66,8 @@ PRIVATE __forceinline real vector2f_normalize_get_length(point2f *heading)
 bool __stdcall actor_choose_dive_side(long actor_index, short *side, real *distance, point2f *heading, bool *is_over_drop)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_unit_definition *unit_tag = (s_unit_definition *)g_tag_instances[ai_object_get(actor->unit_index)->definition_index & 0xffff].bytes;
+	s_unit_definition *unit_tag = (s_unit_definition *)
+		g_tag_instances[ai_object_get(actor->unit_index)->definition_index & k_tag_index_mask].bytes;
 	bool clears_or_has_advantage = false;
 	bool ends_over_drop = false;
 	short dive_side = NONE;
@@ -108,11 +111,11 @@ bool __stdcall actor_choose_dive_side(long actor_index, short *side, real *dista
 		bool is_left_over_drop;
 		bool is_right_over_drop;
 		s_path_trace_result trace;
-		bool can_dive_left = actor_can_evade_along_direction(actor_index, (point2f const *)&left_direction,
+		bool can_dive_left = actor_can_evade_along_direction(actor_index, &left_direction.xy,
 			dive_distance, 0.0f, &is_left_over_drop, &trace);
 		real left_clearance = (real)sqrt(point_segment_squared_distance(&left_end, &actor->hazard_position, &hazard_path));
 		bool is_left_clear = can_dive_left && left_clearance > actor->hazard_radius;
-		bool can_dive_right = actor_can_evade_along_direction(actor_index, (point2f const *)&right_direction,
+		bool can_dive_right = actor_can_evade_along_direction(actor_index, &right_direction.xy,
 			dive_distance, 0.0f, &is_right_over_drop, &trace);
 		real right_clearance = (real)sqrt(point_segment_squared_distance(&right_end, &actor->hazard_position, &hazard_path));
 		bool is_right_clear = can_dive_right && right_clearance > actor->hazard_radius;

@@ -1,5 +1,8 @@
-/* The renderer queues visible materials and builds sorted draw records for each pass. A separate queue draws
-   transparent items back to front. Water uses the reflection and refraction textures. */
+/* The renderer queues visible materials and builds sorted draw records for each stage of drawing (e_render_mode).
+   Start with render_queue_add_visible_part for what enters a queue and render_mode_draw_queue for how it is drawn.
+   A separate queue sorts transparent items by type, plane and depth.
+   The file also has the camera of the visibility search, the requests for textures ahead of use, and the water plane,
+   which uses the reflection and refraction textures. */
 
 #ifndef RENDER_QUEUE_H
 #define RENDER_QUEUE_H
@@ -43,9 +46,9 @@ struct s_record_sources;
 struct s_visibility_slot;
 struct s_water_plane_view;
 
-/* What one source draws in one stage. index is the place of the source in its queue, key the low word of
-   its material's tag index. shader_block is the address of the shader variant, and geometry_key groups
-   records by geometry for sorting. object points to the shader inputs of a visible part or the shared
+/* What one source (a queued material with its geometry) draws in one stage. index is the place of the source in its
+   queue, key the low word of its material's tag index. shader_block is the address of the shader variant, and
+   geometry_key groups records by geometry for sorting. object points to the shader inputs of a visible part or the shared
    shader input context of a beam. Other sources set it to 0. */
 struct s_sort_record
 {
@@ -66,9 +69,12 @@ struct s_sort_record
 };
 CHECK_SIZE(s_sort_record, 0x18);
 
-/* Returns false to omit the record. context is the active render mode's queue group.
-   The queued material source supplies handle.
-   pass selects a group of stages and entry selects a pass within the stage. */
+/* Builds the draw record of one queued material (tag) for a stage and returns false to omit it. The template of a
+   material has a group of shader passes for each level of detail and, within a group, a list of passes for each stage.
+   pass selects the group, stage the list (e_render_mode) and entry the shader pass in it. The callback chooses that
+   pass's variant, which is its program for one kind of geometry or light.
+   context holds the number of the render mode's queue (e_render_queue) in place of a pointer. handle is what the
+   material was queued with and tells the callback which geometry it is for. */
 typedef bool (__stdcall *t_record_fill)(
 	long tag, void *context, long pass, long stage, long entry, void *handle, s_sort_record *record);
 
@@ -132,9 +138,9 @@ void __fastcall render_queues_initialize(void);
 /* Frees each allocated queue and clears its pointer. The counts and capacities stay unchanged. */
 void __fastcall render_queues_dispose(void);
 
-/* Supply the screen size in pixels in screen_size_or_pass. The selected detail pass replaces it locally.
-   Queues the callbacks with the stage mask (stages & and_mask) | or_mask. Skips group NONE and full queues.
-   Ignores kind. */
+/* Queues a material with the callbacks that build and draw its records. The size on the screen in pixels, given in
+   screen_size_or_pass, selects the group of passes by detail, and the number of that group then takes its place there.
+   The material draws in the stages (group's stages & and_mask) | or_mask. Skips group NONE and full queues. Ignores kind. */
 void __fastcall render_queue_add_material(
 	short group, long tag, real screen_size_or_pass, long detail_level, long kind,
 	dword and_mask, dword or_mask, t_record_fill fill, dword draw, void *context);
@@ -159,7 +165,8 @@ bool __fastcall render_queue_stage_is_empty(long stage, s_record_sources const *
    for a separate fog plane, transparent objects or first-person geometry. */
 void __fastcall render_mode_draw_queue(void);
 
-/* Picks the shader variant a material uses in a stage, or NONE when it draws nothing there. */
+/* Returns the default shader variant of a material for a stage, or NONE to skip the stage. pass is the group of
+   passes, as in t_record_fill. The geometry can override either result. */
 long __fastcall material_stage_choose_variant(long tag, long stage, long pass, bool is_model, bool for_first_person);
 
 /* Builds a draw record for placed flat shapes. Returns false for missing geometry, an empty batch or an
@@ -182,8 +189,8 @@ bool __stdcall placement_quads_fill_record(
 void __fastcall planar_camera_from_view(
 	s_planar_camera_source const *source, s_planar_camera *camera, byte const *projection);
 
-/* Requests the full-size bitmap at raised priority without waiting. Returns the texture or NULL
-   if it is not ready. */
+/* Requests the full-size bitmap ahead of its use, at raised priority and without waiting. Returns the texture, or
+   NULL if it is not ready. */
 D3DTexture *__fastcall bitmap_predict_texture(s_bitmap_data *bitmap);
 
 /* Sets the direction, distance fade, waves and color for the water plane's vertex shader. Also sets its fog
@@ -198,8 +205,9 @@ void __fastcall water_set_ripple_matrices(s_water_plane_view const *state);
    Ignores both callback arguments. */
 long __stdcall water_draw_visibility_quad(s_visibility_slot *slot, byte *data);
 
-/* When enabled and the first plane has a nonzero mesh angle, requests its textures even if visibility or geometry
-   prevents drawing. clear requests an alpha clear before the draw. Always returns true. */
+/* Draws the level's first water plane if render is set and the plane has a nonzero mesh angle, can be seen and has its
+   geometry and a material. Under the first two conditions alone it still requests the material's textures.
+   clear asks for the alpha to be cleared before the draw. Always returns true. */
 bool __stdcall water_render(bool render, bool clear);
 
 #endif

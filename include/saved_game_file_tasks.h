@@ -1,5 +1,6 @@
-/* The job thread reads and writes signed saves. A profile's auxiliary file holds the campaign checkpoint.
-   Only auxiliary reads check for cancellation. The non_roamable flag ties a signature to this console. */
+/* The job thread reads and writes signed saves, files that end in a signature computed from their data.
+   A profile's auxiliary file holds the campaign checkpoint. Only auxiliary reads check for cancellation.
+   The non_roamable flag ties a signature to this console. */
 
 #ifndef SAVED_GAME_FILE_TASKS_H
 #define SAVED_GAME_FILE_TASKS_H
@@ -7,12 +8,13 @@
 #include "base_definitions.h"
 #include "saved_game_storage.h"
 
-/* The worker watches for cancellation. The caller view in s_saved_game_file_task_view watches progress instead.
+/* One read or write of a save, shared by the caller and the worker, the job thread that does it.
    The caller keeps the task and data buffers alive until done. A queued job can still fail.
-   The menu checks succeeded first. A failed copy can leave error at _saved_game_error_none.
-   A successful auxiliary read leaves error at _saved_game_error_failed.
-   The menu reads progress through the volatile field in s_saved_game_file_task_view. A batch uses
-   s_storage_request for the task prefix and its own copy of the data. */
+   succeeded decides, not error: a failed copy can leave error at _saved_game_error_none, and a successful
+   auxiliary read leaves it at _saved_game_error_failed.
+   The worker watches for cancellation. The menu watches progress instead, through the volatile field in
+   s_saved_game_file_task_view. A background save from the menu uses s_storage_request, which starts with the
+   fields of a task and has its own copy of the data. */
 struct s_saved_game_file_task
 {
 	volatile bool done;
@@ -45,9 +47,9 @@ s_saved_game_file *__fastcall saved_game_file_new_from_id(
 	s_saved_game_file *file, long file_index, const wchar_t *display_name,
 	const s_saved_game_file_location *location, void *buffer, bool *lock_free);
 
-/* Queues a write of size bytes using the file in task->path. A rename copies the auxiliary file if it opens,
-   then deletes the old save and updates the location before writing the main file.
-   Returns whether the job was queued. */
+/* Queues a write of size bytes using the file in task->path. For a rename the worker first copies the auxiliary
+   file if it opens, then tries to delete the old save and to update the location. It ignores both results
+   and writes the main file. Returns whether the job was queued. */
 bool __fastcall saved_game_file_copy_begin(
 	void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task);
 

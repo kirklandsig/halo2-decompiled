@@ -15,7 +15,7 @@ struct s_actor_movement_goal
 {
 	short goal_type;
 	bool can_pass_through;
-	byte field_3;
+	byte unknown03;
 	real pass_through_speed; /* Zero skips the slowdown for a pass-through goal. */
 	real speed_scale; /* Zero uses a scale of one. */
 	union
@@ -29,25 +29,32 @@ struct s_actor_movement_goal
 	real prop_radius;
 	bool has_pass_direction;
 	bool has_facing_override;
-	byte field_2a[0x38 - 0x2a]; /* Includes the goal facing used by steering. */
+	byte unknown2a[2];
+	vector3f goal_facing; /* Steering uses this for the pass direction or final facing. */
 	long target_object_index; /* Object to ignore in the search, or NONE. */
 	bool is_cover_goal;
 };
 CHECK_OFFSET(s_actor_movement_goal, goal_target, 0xc);
 CHECK_OFFSET(s_actor_movement_goal, goal_sector_index, 0x1c);
+CHECK_OFFSET(s_actor_movement_goal, goal_facing, 0x2c);
 CHECK_OFFSET(s_actor_movement_goal, target_object_index, 0x38);
+CHECK_SIZE(s_actor_movement_goal, 0x40);
 
 struct s_firing_position_candidate_view;
 struct s_object_marker;
 
-/* Ground actors without a destination sector drop the goal and return false.
+/* Sets a point goal and returns false if path planning fails.
+   Ground actors without a destination sector drop the goal and return false.
    A point within 0.1 units of the old goal in the same sector keeps the old movement options. */
 bool actor_set_point_goal(
 	long actor_index, s_path_node_position const *point, long sector_index, long target_object_index,
 	bool can_pass_through);
 
-/* Find the start of the cover or peek animation. Dynamic cover requires markers.
-   Initialize available_out to false. A usable pose sets it to true before route planning.
+/* Sets the actor's movement goal at the start of the cover or peek animation.
+   The returned pose point is where the actor takes cover or peeks, which can differ
+   from where the animation starts. An actor already in place can keep its current point.
+   Dynamic cover requires markers. Initialize available_out to false.
+   A usable pose sets it to true before route planning.
    Only success claims the position and writes the pose point, world facing and type. */
 bool __fastcall actor_set_cover_pose_goal(
 	s_firing_position_candidate_view const *pose, long actor_index, s_reference reference,
@@ -58,12 +65,13 @@ bool __fastcall actor_set_cover_pose_goal(
    position as a point to pass through instead. */
 bool __stdcall actor_hold_position(long actor_index);
 
-/* Uses the flight route test without a sector, even for a ground actor. A point within 0.1 units
-   of the current direct goal keeps its movement options. */
+/* Sets a direct point goal using the flight route test without a sector, even for a ground actor.
+   A point within 0.1 units of the current direct goal keeps its movement options. */
 bool __fastcall actor_set_direct_point_goal(
 	long actor_index, s_path_node_position const *point, long target_object_index, bool can_pass_through);
 
-/* Use _goal_firing_position, _goal_direct_firing_position or _goal_perch from actor_path_movement.h.
+/* Sets a firing position or perch as the goal.
+   Use _goal_firing_position, _goal_direct_firing_position or _goal_perch from actor_path_movement.h.
    Pass the search that found the position, or NULL for a new route. When updating the same goal,
    active link exclusions cause the actor to discard the supplied search. */
 bool __stdcall actor_set_firing_position_goal(

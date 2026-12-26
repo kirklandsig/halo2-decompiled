@@ -70,4 +70,4 @@ The three mutable angular limits `g_actor_idle_look_pitch_limit`,
 `g_actor_idle_look_yaw_range`, and `g_actor_idle_look_pitch_range` start at 10°, 10° and 5°,
 stored in radians.
 
-[actor_aim_and_gaze.cpp](../../src/actor_aim_and_gaze.cpp) · [actor_lifecycle.cpp](../../src/actor_lifecycle.cpp) · [character_animation_tracking.cpp](../../src/character_animation_tracking.cpp) · [actor_unit_management.cpp](../../src/actor_unit_management.cpp)
+[actor_aim_and_gaze.cpp](../../src/actor_aim_and_gaze.cpp) · [actor_lifecycle.cpp](../../src/actor_lifecycle.cpp) · [actor_unit_management.cpp](../../src/actor_unit_management.cpp)

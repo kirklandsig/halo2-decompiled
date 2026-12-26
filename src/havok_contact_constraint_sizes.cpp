@@ -5,10 +5,7 @@
 #include "havok_contact_constraints.h"
 
 #define k_contact_base_maximum_term_bytes 0x80
-#define k_contact_row_term_bytes 0x30
 #define k_contact_base_operation_bytes 0x2c
-#define k_solver_row_operation_bytes 4
-#define k_turning_friction_row_term_bytes 0x20
 #define k_linear_friction_row_count 2
 
 enum
@@ -31,14 +28,14 @@ void c_havok_default_contact_constraint::info(s_havok_constraint_info *output) c
 	// and the five words of the linear friction operation.
 	sizes->operation_bytes = k_havok_contact_operation_header_bytes;
 	long count = properties.size;
-	sizes->maximum_term_bytes = k_contact_base_maximum_term_bytes + count * k_contact_row_term_bytes;
-	sizes->term_bytes = (count + k_linear_friction_row_count) * k_contact_row_term_bytes;
-	sizes->operation_bytes = k_contact_base_operation_bytes + count * k_solver_row_operation_bytes;
+	sizes->maximum_term_bytes = k_contact_base_maximum_term_bytes + count * k_contact_linear_row_term_bytes;
+	sizes->term_bytes = (count + k_linear_friction_row_count) * k_contact_linear_row_term_bytes;
+	sizes->operation_bytes = k_contact_base_operation_bytes + count * k_contact_row_operation_bytes;
 	sizes->result_count = count + k_linear_friction_row_count;
 	if (count >= k_turning_friction_minimum_contacts)
 	{
-		sizes->term_bytes += k_turning_friction_row_term_bytes;
-		sizes->operation_bytes += k_solver_row_operation_bytes;
+		sizes->term_bytes += k_contact_turning_row_term_bytes;
+		sizes->operation_bytes += k_contact_row_operation_bytes;
 		sizes->result_count++;
 	}
 }

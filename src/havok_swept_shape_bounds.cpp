@@ -3,22 +3,23 @@
 #include <xmmintrin.h>
 #include "havok_swept_shape.h"
 
+// The child as this query sees it. The functions before get_bounds are never called here.
 class c_havok_bounded_child_shape
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void box_around(void *transform, float tolerance, s_havok_swept_bounds *out) {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void shape_kind_slot() {}
+	virtual void get_bounds(void *transform, float tolerance, s_havok_swept_bounds *out) {}
 };
 
 struct s_havok_world_time_step
 {
 	char pad_0[0x150];
-	float time_step;
+	float time_step; // delta_time of c_havok_world, in seconds.
 };
 
 struct s_havok_body_linear_motion
@@ -27,10 +28,10 @@ struct s_havok_body_linear_motion
 	__m128 velocity;
 };
 
+// The body that owns the shape. world is null while the body belongs to none.
 struct s_havok_swept_shape_owner
 {
-	long field_0;
-	long field_4;
+	char reference_header[8]; // Virtual table, block size and reference count.
 	s_havok_world_time_step *world;
 	char pad_c[0x30];
 	s_havok_body_linear_motion *motion;
@@ -41,13 +42,13 @@ struct s_havok_swept_shape_owner
 // @retail 0x2dbe10
 void c_havok_swept_shape::get_bounds(void *transform, float tolerance, s_havok_swept_bounds *out)
 {
-	((c_havok_bounded_child_shape *)child)->box_around(transform, tolerance, out);
+	((c_havok_bounded_child_shape *)child)->get_bounds(transform, tolerance, out);
 	s_havok_swept_shape_owner *owner = (s_havok_swept_shape_owner *)owner_body;
 	__m128 sweep;
 	if (owner && owner->world)
 	{
 		__m128 scalar = _mm_set_ss(owner->world->time_step);
-		sweep = _mm_mul_ps(_mm_shuffle_ps(scalar, scalar, 0), owner->motion->velocity);
+		sweep = _mm_mul_ps(_mm_shuffle_ps(scalar, scalar, k_havok_swept_repeat_x), owner->motion->velocity);
 	}
 	else
 	{

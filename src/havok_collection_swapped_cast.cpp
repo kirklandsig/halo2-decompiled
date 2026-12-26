@@ -10,15 +10,7 @@
 #include "havok_flip_collectors.h"
 #endif
 
-enum
-{
-	k_havok_vector_lane_count = 4
-};
-
-#define k_havok_float_sign_bit_mask 0x80000000
-#define k_havok_maximum_hit_distance 3.40282347e+38f
-
-static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havok_vector_lane_count] =
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havok_collection_cast_lanes] =
 {
 	k_havok_float_sign_bit_mask,
 	k_havok_float_sign_bit_mask,
@@ -29,20 +21,11 @@ static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havo
 struct s_havok_collection_query_side;
 struct s_havok_collection_query_input;
 
-// the start of the query's input: the dispatcher, the filter, the tolerance and the settings of casts
-struct s_havok_cast_query_header
-{
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
-};
-
 // direction is the full displacement. The last two words preserve the bits of the floats
 // minimum_approach and extra_tolerance that havok_pair_linear_cast reads.
 struct s_havok_cast_query
 {
-	s_havok_cast_query_header head;
+	s_havok_collection_cast_header head;
 	__m128 direction;
 	long minimum_approach;
 	long extra_tolerance;
@@ -52,7 +35,7 @@ struct s_havok_cast_query
 class c_havok_cast_nearest_base
 {
 public:
-	c_havok_cast_nearest_base() : distance(k_havok_maximum_hit_distance) {}
+	c_havok_cast_nearest_base() : distance(k_havok_collection_maximum_hit_distance) {}
 	virtual ~c_havok_cast_nearest_base() {}
 
 	float distance;
@@ -84,6 +67,7 @@ public:
 // @retail 0x2ec580
 void __cdecl havok_collection_query_linear_cast_swapped(s_havok_collection_query_side const *other_body, s_havok_collection_query_side const *collection_body, s_havok_cast_query const *query, void *collector, void *start_collector)
 {
+	// The collection query reads the dispatcher and filter at the start of the copied header.
 	s_havok_cast_query flipped;
 	flipped.head = query->head;
 	flipped.minimum_approach = query->minimum_approach;

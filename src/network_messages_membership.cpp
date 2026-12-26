@@ -1,7 +1,9 @@
 // @flags /O2 /Gr
 /* These messages keep the session roster in sync. Peers report their machine and local players,
    and the host sends membership changes to the session. Other messages pass leadership or boot a machine.
-   Start at network_message_types_register_session_membership, at the end. */
+   Start at network_message_types_register_session_membership, at the end. It pairs each message's encoder,
+   which writes the message to a bit stream, with its decoder. A decoder returns false if the stream ends early
+   or a value it checks is out of range. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
@@ -159,8 +161,10 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 		stream_write_checked(stream, message->leader_index, k_session_index_bits);
 }
 
-/* Each member change needs an old or new index. A base version must precede the new version.
-   network_session_handle_membership_update also checks that it matches the local roster. */
+/* Reads a full roster or the changes since a base version, the version that the peer needs before it can apply
+   them. Returns false if the stream ends early or a value is out of range. Each member change needs an old or
+   new index, and a base version must precede the new version. Whether the peer's own roster has that base
+   version is checked later, in network_session_handle_membership_update. */
 // @retail 0xae7f0
 bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, s_membership_update *message)
 {
@@ -417,6 +421,7 @@ bool __stdcall message_peer_properties_decode(s_bitstream *stream, long size, s_
 	return false;
 }
 
+// Writes the machine that is to lead the session or, in a boot message, to leave it.
 // @retail 0xaf1f0
 void __stdcall message_delegate_leadership_encode(s_bitstream *stream, long size, s_network_message_peer_identity *message)
 {
@@ -434,8 +439,8 @@ bool __stdcall message_delegate_leadership_decode(s_bitstream *stream, long size
 	return false;
 }
 
-/* The host uses the slot and player identity to add a player with the requested properties
-   and voice flags. */
+/* Writes a peer's request to add one of its players. The host uses the slot and player identity
+   to add the player with the requested properties and voice flags. */
 // @retail 0xaf270
 void __stdcall message_player_add_encode(s_bitstream *stream, long size, s_network_message_player_add *message)
 {
@@ -462,7 +467,8 @@ bool __stdcall message_player_add_decode(s_bitstream *stream, long size, s_netwo
 	return false;
 }
 
-/* A refusal echoes the slot and player identity so the peer can match it to its request. */
+/* Writes the host's refusal to add a player. It echoes the slot and player identity so the peer
+   can match it to its request. */
 // @retail 0xaf3c0
 void __stdcall message_player_refuse_encode(s_bitstream *stream, long size, s_network_message_player_refuse *message)
 {
@@ -482,7 +488,8 @@ bool __stdcall message_player_refuse_decode(s_bitstream *stream, long size, s_ne
 	return false;
 }
 
-/* The host finds the member from the channel, so the local slot alone identifies the player. */
+/* Writes a peer's request to remove one of its players. The host finds the member from the channel,
+   so the local slot alone identifies the player. */
 // @retail 0xaf490
 void __stdcall message_player_remove_encode(s_bitstream *stream, long size, s_network_message_player_remove *message)
 {
@@ -500,7 +507,8 @@ bool __stdcall message_player_remove_decode(s_bitstream *stream, long size, s_ne
 	return false;
 }
 
-/* A peer can change the controller, requested properties and voice flags of an occupied slot. */
+/* Writes a peer's new settings for one of its players: the controller, requested properties and voice flags.
+   The player must already have the slot. */
 // @retail 0xaf540
 void __stdcall message_player_properties_encode(s_bitstream *stream, long size, s_network_message_player_properties *message)
 {

@@ -16,7 +16,7 @@
 #include "bungienet_user_settings.h"
 #include "pending_message_requests.h"
 #include "online_friends.h"
-#include "online_feedback.h"
+#include "online_content.h"
 
 extern s_pending_request g_online_daily_message_request;
 
@@ -24,6 +24,7 @@ void online_mutelists_refresh(XONLINE_USER *users);
 void voice_start_engine(void);
 long player_slot_find_online_user(XONLINE_USER *users);
 
+/* Queues the download of a file that belongs to the game itself, so the owner stays empty. */
 static inline void online_file_request_receive(s_pending_request *request, long controller)
 {
 	s_online_file_owner owner;
@@ -32,9 +33,10 @@ static inline void online_file_request_receive(s_pending_request *request, long 
 	pending_message_request_receive(request, controller, owner, 0);
 }
 
-/* Prepares what depends on the users of a new logon or of a change of users: mute lists, presence, voice and
-   the player slots. Only a new logon also asks for the three files, the friends and new content. Keeps the
-   e_online_logon_status in the task and returns whether it is connected. */
+/* Checks the users and services of a new logon or of a change of users, stores the e_online_logon_status in the task
+   and returns true if all checks passed. A console that is connected can still fail them. On success refreshes the
+   mute lists and presence, starts voice and asks for the user settings. Only a new logon also asks for the three
+   shared files, starts the friends service and checks for new content. */
 // @retail 0x6bff0
 bool __stdcall online_logon_finish(s_online_operation_record *task)
 {
@@ -85,6 +87,7 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 			online_mutelists_refresh(users);
 			online_presence_clear(users);
 			voice_start_engine();
+			// The downloads below run for the first controller whose user is not a guest.
 			controller = player_slot_find_online_user(users);
 			bungienet_user_settings_request_all();
 

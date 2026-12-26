@@ -16,16 +16,17 @@ extern c_network_game_session *g_network_game_sessions;
 /* Reopen the packet link if the network is running and the link exists. */
 void __stdcall network_link_on_transport_startup(long unused);
 
-/* Do nothing if the network is stopped. Otherwise close the connections before the link and
-   turn off the observer's bandwidth control. */
+/* Close the packet link and turn off the observer's bandwidth control. Do nothing if the network is stopped.
+   Connections close before the link's endpoints. The link drops all its routes, but some connections can stay
+   open. */
 void __stdcall network_link_on_transport_shutdown(long unused);
 
-/* While the network is running, all three sessions and the observer prepare outgoing traffic at
-   the same timestamp. The distributed host flushes changed entities before the connections send. */
+/* While the network is running, run the three sessions and the observer and send their traffic, all at the
+   same timestamp. The distributed host flushes changed entities before the connections send. */
 void __fastcall network_send_frame_updates(void);
 
-/* The transport runs even while the other services are stopped. Once active, searches, voice and online
-   tasks share a fixed network time for this update. */
+/* Update the transport and, while the network is running, searches, voice and online tasks. Those share a
+   fixed network time for this update. */
 void __fastcall network_update_services(void);
 
 #endif

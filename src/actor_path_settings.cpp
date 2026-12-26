@@ -49,7 +49,7 @@ inline s_scenario_order *path_scenario_order_get(short order_index)
 bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_character_definition *character = (s_character_definition *)g_tag_instances[actor->character_index & 0xffff].bytes;
+	s_character_definition *character = (s_character_definition *)g_tag_instances[actor->character_index & k_tag_index_mask].bytes;
 	s_path_mask_tag *style = NULL;
 	s_character_movement_view *properties;
 	s_command_script *script;
@@ -59,7 +59,7 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	// A missing style allows all eight low bits. A style with no masks allows only edges.
 	if (character->style_tag_index != NONE)
 	{
-		style = (s_path_mask_tag *)g_tag_instances[character->style_tag_index & 0xffff].bytes;
+		style = (s_path_mask_tag *)g_tag_instances[character->style_tag_index & k_tag_index_mask].bytes;
 	}
 	if (style)
 	{
@@ -80,13 +80,13 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	// Narrow the selection with the script override, or with the squad order or its style.
 	if (actor->first_command_script_index != NONE &&
 		(script = command_script_get(actor->first_command_script_index))->has_style_override &&
-		(script_style = (s_path_mask_tag *)g_tag_instances[script->style_tag_index & 0xffff].bytes)->mask_count > 0)
+		(script_style = (s_path_mask_tag *)g_tag_instances[script->style_tag_index & k_tag_index_mask].bytes)->mask_count > 0)
 	{
 		settings->flags &= script_style->masks[0] << k_path_surface_mask_shift;
 	}
 	else if (actor->squad_index != NONE)
 	{
-		s_squad_datum *squad = &((s_squad_datum *)g_squads->data)[actor->squad_index & 0xffff];
+		s_squad_datum *squad = &((s_squad_datum *)g_squads->data)[actor->squad_index & k_record_pool_index_mask];
 		/* The volatile read matches the original's code. */
 		s_scenario_order *order = path_scenario_order_get(*(short const volatile *)&squad->order_index);
 
@@ -141,7 +141,8 @@ done:
 	else if (properties)
 	{
 		/* Classes 1 through 6 allow jumps up to that class. Higher classes set all six bits
-		   and skip the surface mask test. Jumps between frames can still require a trajectory test. */
+		   and skip the jump height test. The surface type must still be allowed.
+		   Jumps between frames can still require a trajectory test. */
 		if (properties->jump_height_class > 0)
 		{
 			settings->jump_type_mask = (1 << (properties->jump_height_class > k_jump_height_count ?

@@ -22,6 +22,7 @@ inline char *havok_byte_array_append_space(s_havok_bytes &bytes, long count)
 	return start;
 }
 
+// Copies the label unless the recorder already has a label from this address.
 // With zero length, the recorder measures the string through its terminating null.
 // An explicit length can cover two adjacent strings.
 // The copy reads the full length rounded up to a multiple of four bytes.

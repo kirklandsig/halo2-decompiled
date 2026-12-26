@@ -36,7 +36,6 @@
 
 enum
 {
-	k_global_material_size = 0xb4,
 	k_melee_damage_kind_limit = 0x2a
 };
 

@@ -3,12 +3,8 @@
 // the island for a split check.
 #include "havok_referenced_objects.h"
 #include "havok_simulation_island.h"
+#include "havok_island_membership.h"
 #include "havok_reference.h"
-
-enum
-{
-	k_deleting_destructor_free_flag = 1
-};
 
 class c_havok_entity_size_provider
 {
@@ -79,13 +75,14 @@ void c_havok_entity_island::havok_island_remove_entity(c_havok_indexed_island_en
 	entity_count--;
 	entity->island = 0;
 	entity->index = NONE;
-	// Slot 4 adds a signed byte count. Undo the motion storage charged on insertion.
-	slot_4(-entity->motion->output_size());
+	// A negative amount cancels the motion storage charged on insertion.
+	add_motion_state_bytes(-entity->motion->output_size());
 	dirty = true;
 }
 
-// Constraint removal preserves order and drops the island's reference. If that was the last
-// reference, a cached constraint keeps a count of one instead of being destroyed.
+// Removes a constraint, preserves the order of the others and drops the island's reference.
+// The constraint must belong to this island because removal uses the search result directly.
+// If that was the last reference, a cached constraint keeps a count of one instead of being destroyed.
 // @retail 0x316060
 void c_havok_simulation_island::havok_island_remove_constraint(c_havok_indexed_island_constraint *constraint)
 {
@@ -104,7 +101,8 @@ void c_havok_simulation_island::havok_island_remove_constraint(c_havok_indexed_i
 		}
 		else
 		{
-			((c_havok_entity_destroy_interface *)constraint)->destroy(k_deleting_destructor_free_flag);
+			// The deleting destructor takes a flag to free the constraint's storage.
+			((c_havok_entity_destroy_interface *)constraint)->destroy(k_havok_island_destructor_free_flag);
 		}
 	}
 }

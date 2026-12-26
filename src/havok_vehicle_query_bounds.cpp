@@ -5,6 +5,7 @@
 #include "havok_components.h"
 #include "havok_vehicle_query_bounds.h"
 #include "havok_box_bounds.h"
+#include "vehicle_tag_definition.h"
 
 // This view of c_havok_query_bounds_volume omits the base's virtual methods to match the original's code.
 #define c_havok_query_bounds_volume_view c_havok_query_bounds_volume
@@ -17,13 +18,14 @@ public:
 
 struct s_havok_query_box_transform
 {
- hkVector4 half_extents;
- hkVector4 position;
- hkVector4 local_center;
- hkTransform local_to_world;
- __m128 world_bounds[2];
+	hkVector4 half_extents;
+	hkVector4 position;
+	hkVector4 local_center;
+	hkTransform local_to_world;
+	__m128 world_bounds[2];
 };
 
+// Updates the vehicle's query volume to enclose its transformed local box.
 // The limits give the low and high coordinates along each local axis in x, y, z order.
 // Setting the query volume's bounds also refreshes its overlaps if the volume belongs to a world.
 // @retail 0x1cfb90
@@ -31,17 +33,17 @@ void havok_component_update_query_bounds(s_havok_component *component, transform
 {
 	if (component->query_bounds_volume)
 	{
-		real_bounds const *bounds = (real_bounds const *)limits;
+		s_vehicle_query_bounds const *bounds = (s_vehicle_query_bounds const *)limits;
 		s_havok_query_box_transform box;
 		// The volatile reads and the order of the sums match the original's code.
-		box.local_center(0) = (*(real const volatile *)&bounds[0].lo + bounds[0].hi) * 0.5f;
-		box.local_center(1) = (bounds[1].lo + bounds[1].hi) * 0.5f;
-		box.local_center(2) = (*(real const volatile *)&bounds[2].hi + bounds[2].lo) * 0.5f;
+		box.local_center(0) = (*(real const volatile *)&bounds->x.lo + bounds->x.hi) * 0.5f;
+		box.local_center(1) = (bounds->y.lo + bounds->y.hi) * 0.5f;
+		box.local_center(2) = (*(real const volatile *)&bounds->z.hi + bounds->z.lo) * 0.5f;
 		box.local_center(3) = 0.0f;
 		box.half_extents.set(
-			(bounds[0].hi - bounds[0].lo) * 0.5f,
-			(bounds[1].hi - bounds[1].lo) * 0.5f,
-			(bounds[2].hi - bounds[2].lo) * 0.5f);
+			(bounds->x.hi - bounds->x.lo) * 0.5f,
+			(bounds->y.hi - bounds->y.lo) * 0.5f,
+			(bounds->z.hi - bounds->z.lo) * 0.5f);
 
 		box.local_to_world.m_rotation.m_col0.set(transform->forward.i, transform->forward.j, transform->forward.k);
 		box.local_to_world.m_rotation.m_col1.set(transform->left.i, transform->left.j, transform->left.k);
@@ -49,6 +51,7 @@ void havok_component_update_query_bounds(s_havok_component *component, transform
 		box.position.set(transform->position.x, transform->position.y, transform->position.z);
 		box.local_to_world.m_translation = box.position;
 
+		// The box query takes the three rotation columns and translation as four vectors.
 		havok_box_compute_bounds((__m128 const *)&box.local_to_world, &box.half_extents.m_quad,
 			&box.local_center.m_quad, 0.0f, box.world_bounds);
 		((c_havok_query_bounds_volume *)component->query_bounds_volume)->havok_bounds_volume_set_corners(box.world_bounds);

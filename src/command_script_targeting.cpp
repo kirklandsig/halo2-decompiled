@@ -16,6 +16,8 @@
 #include "hs_game_evaluators.h"
 #include "object_scripted_changes.h"
 #include "object_datum.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 
 #define k_move_heading_forward_limit_degrees 45.0f
 #define k_move_heading_right_limit_degrees 135.0f
@@ -138,8 +140,9 @@ inline void command_script_set_aim_at_object(bool enable, long object_index)
 	}
 }
 
-/* As command_script_get, on a pool that the caller has read once. Written this way to match the original's
-   code. */
+/* Returns the script at the slot given by the low 16 bits of index.
+   This version of command_script_get uses the pool pointer the caller read once
+   to match the original's code. */
 inline s_command_script *command_script_pool_get(s_record_pool *scripts, long index)
 {
 	return &((s_command_script *)scripts->data)[index & k_command_script_index_mask];
@@ -185,7 +188,10 @@ void command_script_target_player(bool enable)
 	}
 }
 
-/* Disabling the command or finding no player clears the look target. */
+/* Makes the actor look at the nearest player it has noticed or remembers. If it knows
+   none, it chooses the nearest by distance between heads. Disabling the command or
+   finding no player clears the look target. The aim target stays unchanged.
+   Without a current actor nothing changes. */
 // @retail 0x2770c0
 void command_script_look_at_player(bool enable)
 {
@@ -343,46 +349,23 @@ void command_script_set_formation(short formation_mode, long ai_index, long star
 	}
 }
 
-/* The driver's vehicle and the throttle saved on the first steering pass of the tick. */
-struct s_actor_vehicle_speed_view
-{
-	byte unknown000[0x266];
-	bool is_driver;
-	byte unknown267[5];
-	long vehicle_index;
-	short steering_mode;
-	byte unknown272[0x658 - 0x272];
-	real previous_forward_throttle;
-	byte unknown65c[0x674 - 0x65c];
-	real previous_arc_throttle;
-};
-
-struct s_unit_forward_speed_view
-{
-	byte unknown000[0x354];
-	real speed;
-};
-
-CHECK_OFFSET(s_actor_vehicle_speed_view, is_driver, 0x266);
-CHECK_OFFSET(s_actor_vehicle_speed_view, previous_forward_throttle, 0x658);
-CHECK_OFFSET(s_actor_vehicle_speed_view, previous_arc_throttle, 0x674);
-CHECK_OFFSET(s_unit_forward_speed_view, speed, 0x354);
-
 /* Sets the vehicle's velocity along its forward axis and saves the signed speed as the script override.
-   Path steering treats zero as the default speed scale.
+   Only the driver can set the speed. Path steering treats zero as the default speed scale.
    For strafing and arc-steering vehicles, writes full forward or reverse throttle, or zero below 1.5
-   in either direction, into the saved previous throttle. */
+   in either direction, into the throttle saved on the first steering pass of the tick. */
 // @retail 0x277680
 void __stdcall command_script_set_vehicle_speed(real forward_speed)
 {
 	if (g_command_script_current_actor_index != NONE && g_command_script_current_index != NONE)
 	{
-		s_actor_vehicle_speed_view *actor = (s_actor_vehicle_speed_view *)actor_datum_get(g_command_script_current_actor_index);
+		// The squad lookup and the steering code use different views of the same actor.
+		s_actor_view *actor = (s_actor_view *)actor_datum_get(g_command_script_current_actor_index);
 		s_command_script *script = command_script_get(g_command_script_current_index);
 		if (actor->is_driver)
 		{
 			long object_index = actor->vehicle_index;
-			s_unit_forward_speed_view *vehicle = (s_unit_forward_speed_view *)OBJECT_DATUM_AT(object_index);
+			// The vehicle extends the common object record with its driving controls.
+			s_vehicle_record *vehicle = (s_vehicle_record *)OBJECT_DATUM_AT(object_index);
 			object_set_velocity_along_axes(object_index, forward_speed, 0.0f, 0.0f);
 			vehicle->speed = forward_speed;
 			script->has_speed_override = true;

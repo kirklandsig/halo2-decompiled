@@ -55,12 +55,12 @@ void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_mot
 	if (motion_state->kind() != _havok_motion_kind_fixed)
 	{
 		hkRigidBody *body = (hkRigidBody *)this;
-		if (!body->body_is_simulating().m_bool && group)
+		if (!body->body_is_simulating().m_bool && simulation_island)
 		{
 			body->activate();
 		}
 		((c_havok_motion_settings_target *)motion)->store_linear_velocity(&description->linear_velocity);
-		if (!body->body_is_simulating().m_bool && group)
+		if (!body->body_is_simulating().m_bool && simulation_island)
 		{
 			body->activate();
 		}
@@ -74,10 +74,10 @@ void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_mot
 		((c_havok_motion_settings_target *)motion)->linear_damping = description->linear_damping_bits;
 		((c_havok_motion_settings_target *)motion)->angular_damping = description->angular_damping_bits;
 		// A matching deactivator skips the update. The jump is written this way to match the original's code.
-		if (query)
+		if (deactivator)
 		{
 			int const requested_deactivator_type = description->deactivator_type;
-			if (query->kind() == requested_deactivator_type)
+			if (deactivator->kind() == requested_deactivator_type)
 			{
 				goto after_update;
 			}

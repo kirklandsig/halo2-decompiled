@@ -88,6 +88,7 @@ public:
 c_juggernaut_engine g_juggernaut_engine;
 c_game_engine *g_juggernaut_game_engine = &g_juggernaut_engine;
 
+// Marks the player mask for the next simulation update to the clients.
 static inline void juggernaut_globals_changed()
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] &&
@@ -97,7 +98,8 @@ static inline void juggernaut_globals_changed()
 
 void juggernaut_choose_random(long excluded_player_index);
 
-// The team mask lets teams_are_hostile test whether two teams are enemies without scanning the players again.
+// Rebuilds the mask of the teams that have a juggernaut. It lets teams_are_hostile test whether two teams
+// are enemies without scanning the players again.
 // @retail 0x192b20
 void juggernaut_update_teams()
 {
@@ -114,14 +116,16 @@ void juggernaut_update_teams()
 	}
 }
 
+// Returns whether the player in this slot is a juggernaut.
 // @retail 0x192950
 bool juggernaut_is(short player_index)
 {
 	return (bool)(g_juggernaut_globals->players & (1 << player_index));
 }
 
-// The host announces a new juggernaut before setting the bit. Both gaining and losing the role
-// update the team mask and mark the player mask for the next simulation update.
+// Makes the player a juggernaut or takes the role away. The host announces a new juggernaut before setting
+// the bit. Both changes update the team mask and mark the player mask for the next simulation update.
+// absolute_index is the player's slot, the low 16 bits of the full index.
 // @retail 0x192970
 void juggernaut_set(long player_index, bool juggernaut)
 {
@@ -193,12 +197,12 @@ void juggernaut_choose_random(long excluded_player_index)
 // @retail 0x1921d0
 bool c_juggernaut_engine::initialize_for_map()
 {
-	g_juggernaut_globals = (s_juggernaut_globals *)&g_multiplayer_match_state->stats;
+	g_juggernaut_globals = (s_juggernaut_globals *)&g_multiplayer_match_state->game_type_state;
 	memset(g_juggernaut_globals, 0, sizeof(s_juggernaut_globals));
 	return true;
 }
 
-// A player who joins starts without the role, even if a juggernaut used this slot before.
+// Clears the role of a player who joins, since a juggernaut can have used this slot before.
 // @retail 0x1921f0
 void c_juggernaut_engine::on_player_joined(long player_datum_index)
 {
@@ -212,7 +216,8 @@ void c_juggernaut_engine::on_player_joined(long player_datum_index)
 	}
 }
 
-/* Leaving the game clears the same bit as joining. Slots 7 and 5 share this code in the original. */
+/* Clears the role of a player who leaves, as joining does. The two methods, virtual slots 7 and 5, share their
+   code in the original. */
 void c_juggernaut_engine::on_player_left(long player_datum_index)
 {
 	short player_index = (short)player_datum_index;
@@ -225,7 +230,9 @@ void c_juggernaut_engine::on_player_left(long player_datum_index)
 	}
 }
 
-/* Slot 34 accepts only 1, just as c_kill_scoring_engine::accepts_selector does. */
+/* Returns true only for selector 1, just as c_kill_scoring_engine::accepts_selector does for Slayer.
+   Capture the Flag and Assault accept 0. Nothing calls this method, virtual slot 34, so what a selector
+   stands for is unknown. */
 bool c_juggernaut_engine::accepts_selector(long selector)
 {
 	bool result = false;
@@ -239,7 +246,7 @@ bool c_juggernaut_engine::accepts_selector(long selector)
 	return result;
 }
 
-// The opening Juggernaut event goes only to the player whose machine has just become ready.
+// Announces the game with the opening Juggernaut event, only to the player whose machine has just become ready.
 // @retail 0x192240
 void c_juggernaut_engine::on_player_ready(long player_index)
 {
@@ -263,7 +270,8 @@ void c_juggernaut_engine::on_player_ready(long player_index)
 	}
 }
 
-// Once per second of an active round, a juggernaut with a unit earns one second of control time.
+// Counts the time that a player holds the role. Once per second of an active round, a juggernaut with a unit
+// earns one second of control time.
 // @retail 0x192420
 void c_juggernaut_engine::update_player(long player_index)
 {
@@ -334,7 +342,8 @@ void c_juggernaut_engine::update()
 	}
 }
 
-// Applies the variant's Juggernaut speed setting to players holding the role.
+// Returns the player's speed multiplier. The variant's Juggernaut speed setting applies to players holding
+// the role. The others keep their normal speed.
 // @retail 0x1924c0
 real c_juggernaut_engine::get_player_speed_multiplier(long player_datum_index)
 {
@@ -361,7 +370,7 @@ real c_juggernaut_engine::get_player_speed_multiplier(long player_datum_index)
 	return result;
 }
 
-// Two different teams are enemies if either has a juggernaut, even if both do.
+// Returns whether two teams are enemies. Two different teams are if either has a juggernaut, even if both do.
 // With no juggernaut in play, every pair of different teams counts as enemies.
 // @retail 0x192670
 bool c_juggernaut_engine::teams_are_hostile(short team_a, short team_b)
@@ -378,8 +387,8 @@ bool c_juggernaut_engine::teams_are_hostile(short team_a, short team_b)
 	return result;
 }
 
-// Killing a juggernaut transfers the role. A juggernaut earns one point for killing a non-juggernaut.
-// The variant can deduct a point when neither player is a juggernaut.
+// Scores a kill and passes on the role. Killing a juggernaut transfers it. A juggernaut earns one point for
+// killing a non-juggernaut. The variant can deduct a point when neither player is a juggernaut.
 // A juggernaut's suicide triggers an immediate draw that excludes the victim.
 // @retail 0x1922a0
 void c_juggernaut_engine::on_player_kill(long killer, long victim, bool, long)
@@ -416,7 +425,7 @@ void c_juggernaut_engine::on_player_kill(long killer, long victim, bool, long)
 			game_engine_add_player_score(1, killer);
 			game_results_add_statistic(killer & k_record_pool_index_mask, NONE, _game_statistic_kills_as_juggernaut, 1);
 		}
-		else if (g_current_game->flags22c_bits.bit3 && killer != NONE && victim != NONE && killer != victim &&
+		else if (g_current_game->juggernaut_rules.bystander_kill_penalty && killer != NONE && victim != NONE && killer != victim &&
 			!juggernaut_is(killer) && !juggernaut_is(victim))
 		{
 			game_engine_add_player_score(-1, killer);
@@ -429,8 +438,8 @@ void c_juggernaut_engine::on_player_kill(long killer, long victim, bool, long)
 	}
 }
 
-// Juggernauts use their own variant flags for camouflage, extra damage and damage resistance.
-// Players without the role use the shared rules.
+// Returns whether the player has a bonus: camouflage, extra damage or damage resistance.
+// Juggernauts use their own flags in the variant. Players without the role use the shared rules.
 // @retail 0x1926c0
 bool c_juggernaut_engine::player_has_bonus(long player_index, long bonus)
 {
@@ -439,11 +448,11 @@ bool c_juggernaut_engine::player_has_bonus(long player_index, long bonus)
 	if (juggernaut_is((short)player_index))
 	{
 		if (bonus == _player_bonus_camouflage)
-			result = g_current_game->flags22c_bits.grants_combat_trait;
+			result = g_current_game->juggernaut_rules.camouflage;
 		else if (bonus == _player_bonus_extra_damage)
-			result = g_current_game->flags22c_bits.bit4;
+			result = g_current_game->juggernaut_rules.extra_damage;
 		else if (bonus == _player_bonus_damage_resistance)
-			result = g_current_game->flags22c_bits.juggernaut_resists_damage;
+			result = g_current_game->juggernaut_rules.damage_resistance;
 	}
 	else
 	{
@@ -453,8 +462,8 @@ bool c_juggernaut_engine::player_has_bonus(long player_index, long bonus)
 	return result;
 }
 
-// Returns the juggernaut status message while letting game_engine_choose_status_message
-// replace it with a message about the player or the round.
+// Returns the status message of a juggernaut, or NONE for a player without the role. Lets
+// game_engine_choose_status_message replace it with a message about the player or the round.
 // @retail 0x192750
 long c_juggernaut_engine::get_player_status_message(long player_datum_index, byte *allow_override)
 {
@@ -469,7 +478,7 @@ long c_juggernaut_engine::get_player_status_message(long player_datum_index, byt
 	return result;
 }
 
-// A new simulation update starts with the shared defaults and an empty player mask.
+// Fills in the state that the first simulation update is compared with: the shared defaults and an empty player mask.
 // @retail 0x192870
 void c_juggernaut_engine::initialize_mode_state(long, s_engine_settings *shared_update)
 {
@@ -479,8 +488,9 @@ void c_juggernaut_engine::initialize_mode_state(long, s_engine_settings *shared_
 	((c_game_engine_interface *)this)->initialize_shared_settings((s_engine_settings *)shared_update);
 }
 
-// Bits 0 through 4 select shared settings and bit 5 selects the player mask.
-// Only bits for fields that actually changed remain set on return.
+// Writes the requested fields to a simulation update if they have changed. In flags, bits 0 through 4 select
+// shared settings and bit 5 selects the player mask. Only bits for fields that actually changed remain set
+// on return.
 // @retail 0x1928b0
 void c_juggernaut_engine::build_mode_update(dword *flags, long, long update_address)
 {
@@ -532,6 +542,7 @@ bool c_juggernaut_engine::apply_mode_update(dword flags, long, long update_addre
 	return result;
 }
 
+// Returns whether two teams are enemies by the rules of the running game mode.
 static inline bool game_engine_teams_are_hostile(short team_a, short team_b)
 {
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
@@ -539,7 +550,7 @@ static inline bool game_engine_teams_are_hostile(short team_a, short team_b)
 	return engine && engine->teams_are_hostile(team_a, team_b);
 }
 
-// Only players hunting the juggernaut see these HUD markers for allies.
+// Draws the HUD markers over the player's allies. Only players who hunt the juggernaut see them.
 // @retail 0x192780
 void c_juggernaut_engine::draw_player_hud(long local_index)
 {

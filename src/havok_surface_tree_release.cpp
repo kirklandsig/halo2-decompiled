@@ -2,15 +2,15 @@
 // Shapes share a surface tree. Dropping the last reference returns the tree to the allocator.
 
 #include "physics_allocator.h"
+#include "havok_counted_tree.h"
 
+// The first two entries of the shared allocator handle objects freed without a size.
 class c_havok_tree_allocator
 {
 public:
-	virtual void slot0() = 0;
+	virtual void *allocate(long size, long tag) = 0;
 	virtual void free_object(void *object) = 0;
 };
-
-#include "havok_counted_tree.h"
 
 // @retail 0x3009c0
 void c_havok_counted_tree::drop_one_reference()

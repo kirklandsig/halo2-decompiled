@@ -1,5 +1,7 @@
-/* If entity construction fails, Havok returns the allocated block to the game.
-   Constraints use a fixed body to anchor one end to the world. */
+/* These accessors give Havok the world's collision filters, the fixed body that anchors
+   constraints and a body's saved motion. The world uses the saved motion accessor to read
+   its final post-simulation listener. If entity construction fails, Havok returns the
+   allocated block to the game. */
 
 #ifndef HAVOK_WORLD_BODY_ACCESS_H
 #define HAVOK_WORLD_BODY_ACCESS_H

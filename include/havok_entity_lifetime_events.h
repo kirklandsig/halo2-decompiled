@@ -9,11 +9,13 @@
 
 class c_havok_entity_listener_view;
 
-/* The entity calls separate listener methods for destruction and removal from the world. */
+/* The entity calls separate listener methods for destruction and removal from the world. slot_0 stands for the
+   virtual destructor that s_havok_constraint_interface in havok_constraint_types.h has in this place.
+   Neither event calls it. */
 class c_havok_entity_lifetime_listener
 {
 public:
-	virtual void slot_0(c_havok_entity_listener_view *entity) = 0;
+	virtual void slot_0() = 0;
 
 	/* Slot 1 handles destruction. Slot 2 handles removal from the world. */
 	virtual void on_entity_destroyed(c_havok_entity_listener_view *entity) = 0;

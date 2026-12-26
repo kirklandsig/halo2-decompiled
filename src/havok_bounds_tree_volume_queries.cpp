@@ -1,8 +1,10 @@
 // @flags /O2 /GL-
 // Havok walks the geometry visibility tree to find parts or subparts that may intersect
 // a sphere or a volume bounded by planes. havok_tree_visibility.cpp prepares both queries.
-// The walk reads byte commands with fixed-point coordinates. It records enclosed branches as
-// pairs of first and last leaf offsets and lists leaves reached individually in a separate array.
+// The two walks are havok_tree_collect_within_planes and havok_tree_collect_touching_sphere. They read the
+// same byte commands with fixed-point coordinates and differ in test_box, which rejects a branch, takes it whole
+// or lets the walk go on into it. A walk records branches taken whole as pairs of first and last leaf offsets and
+// lists leaves reached individually in a separate array.
 #include <xmmintrin.h>
 #include "havok_tree_visibility.h"
 #include "havok_text_stream.h"
@@ -71,7 +73,7 @@ static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_m
 // Commands 0x29 to 0x2b give absolute three-byte bounds in tree units.
 // Commands 0x30 to 0x4f encode a leaf directly and 0x50 to 0x53 read its offset from the following bytes.
 // Commands 0x60 to 0x6b select one of four value slots. The three groups of four commands
-// read one, two or four bytes respectively. Only slot zero has storage in the walk state.
+// read one, two or four bytes respectively. The console's walk state has storage for slot zero only.
 
 // the sum of a vector's first three terms, in the first
 inline __m128 havok_vector_add_components(__m128 const &v)
@@ -161,7 +163,8 @@ public:
 };
 
 // Walks the tree from the command at root and collects leaves whose branches the planes do not rule out.
-// root_box is the box of the first node; the walk narrows it in place.
+// root_box is the box of the first node; the walk narrows it in place through box, where box[0] is the lower
+// corner and box[1] the upper.
 // @retail 0x2dc220
 void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_walk_state *position, void const *root, s_havok_bounds const *root_box)
 {
@@ -386,8 +389,8 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			commands += 5;
 			continue;
 		}
-		// These commands name one of four slots, but the state has only the first. As in the original, the
-		// others are written past it, into the corner of the copy.
+		// These commands name one of four slots, but the console's state has only the first. There the others
+		// are written past it, into the corner of the copy. With GAME_BUILD all four have room.
 		case _havok_tree_command_set_value_8_slot_0:
 		case _havok_tree_command_set_value_8_slot_1:
 		case _havok_tree_command_set_value_8_slot_2:
@@ -412,7 +415,8 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			copy.values[op - _havok_tree_command_set_value_32_slot_0] = HAVOK_VOLUME_TREE_READ_FOUR_BYTES(commands + 1);
 			commands += 5;
 		record_value:
-			// Before the first copy, slots 1 to 3 leave slot zero unset and the copy overwrites the corner, as in the original.
+			// Before the first copy, slots 1 to 3 leave slot zero unset, as in the original. The copy then
+			// overwrites what they wrote.
 			slot_zero_value = copy.values[0];
 			havok_tree_walk_state_make_copy(position, copy)->values[0] = slot_zero_value;
 			continue;
@@ -511,7 +515,7 @@ public:
 };
 
 // Walks the tree from the command at root and collects leaves the sphere may touch. root_box is
-// the box of the first node, its lower and then its upper corner; the walk narrows it in place.
+// the box of the first node, its lower and then its upper corner; the walk narrows it in place through box.
 // @retail 0x2dce60
 void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_tree_walk_state *position, void const *root, __m128 const *root_box)
 {
@@ -734,8 +738,8 @@ void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_t
 			commands += 5;
 			continue;
 		}
-		// These commands name one of four slots, but the state has only the first. As in the original, the
-		// others are written past it, into the corner of the copy.
+		// These commands name one of four slots, but the console's state has only the first. There the others
+		// are written past it, into the corner of the copy. With GAME_BUILD all four have room.
 		case _havok_tree_command_set_value_8_slot_0:
 		case _havok_tree_command_set_value_8_slot_1:
 		case _havok_tree_command_set_value_8_slot_2:
@@ -760,7 +764,8 @@ void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_t
 			copy.values[op - _havok_tree_command_set_value_32_slot_0] = HAVOK_VOLUME_TREE_READ_FOUR_BYTES(commands + 1);
 			commands += 5;
 		record_value:
-			// Before the first copy, slots 1 to 3 leave slot zero unset and the copy overwrites the corner, as in the original.
+			// Before the first copy, slots 1 to 3 leave slot zero unset, as in the original. The copy then
+			// overwrites what they wrote.
 			value = copy.values[0];
 			havok_tree_walk_state_make_copy(position, copy)->values[0] = value;
 			continue;

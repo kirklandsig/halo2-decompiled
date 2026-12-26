@@ -232,7 +232,8 @@ goes from 40 differing instructions to 3 is still `todo`.
   which they compile and link; a file it does not list comes after those, by
   name. The code LTCG generates for some functions depends on that order. When
   you rename a file, change its line there and leave the line where it is, then
-  run the full check.
+  run the full check. [Which file a function may stand in](C2_ORDER_RULES.md#4-which-file-a-function-may-stand-in)
+  has the rules for cutting files and moving functions.
 
 ### When the signature and the call disagree
 
@@ -267,7 +268,7 @@ graphics headers changes the code for the player count parser.
   as the call instruction.
 - A call can leave a scratch register live when LTCG sees that the
   callee preserves it. The sprint rate in
-  [`player_apply_unit_action`](../src/player_lifecycle.cpp) stays in
+  [`player_perform_action_requests`](../src/player_lifecycle.cpp) stays in
   `xmm2` across several calls in the retail listing.
 - A store through a pointer can make a global lookup necessary again.
   In [player actions](../src/player_lifecycle.cpp), the secondary pickup

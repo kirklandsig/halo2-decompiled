@@ -1,8 +1,10 @@
 // @flags /O2 /GL-
-// Havok's convex collision agents use these functions to add, update and clear points in a contact manifold.
+// Havok's convex collision agents use these functions to add, update and clear points in a contact manifold,
+// the points a pair of bodies keeps between steps.
 // Start at havok_contact_manifold_insert, below. A new contact updates a nearby point or asks the owner
 // for an ID. A full manifold keeps a spread of points across the contact area and returns unused IDs.
 
+#include "havok_matrix_compare.h"
 #include "havok_shape_type_names.h"
 #include <xmmintrin.h>
 #include "single_contact_pair.h"
@@ -18,20 +20,23 @@ enum
 	k_manifold_reduction_point_count = 5
 };
 
+// The fourth lane carries a weight, ID or distance and does not contribute to the length.
 inline float havok_manifold_length_squared(__m128 vector)
 {
 	__m128 squares = _mm_mul_ps(vector, vector);
 	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_y), squares)));
 	return result;
 }
 
 inline __m128 havok_manifold_cross3(__m128 const &first, __m128 const &second)
 {
 	return _mm_sub_ps(
-		_mm_mul_ps(_mm_shuffle_ps(first, first, 0xc9), _mm_shuffle_ps(second, second, 0xd2)),
-		_mm_mul_ps(_mm_shuffle_ps(first, first, 0xd2), _mm_shuffle_ps(second, second, 0xc9)));
+		_mm_mul_ps(_mm_shuffle_ps(first, first, _MM_SHUFFLE(3, 0, 2, 1)),
+			_mm_shuffle_ps(second, second, _MM_SHUFFLE(3, 1, 0, 2))),
+		_mm_mul_ps(_mm_shuffle_ps(first, first, _MM_SHUFFLE(3, 1, 0, 2)),
+			_mm_shuffle_ps(second, second, _MM_SHUFFLE(3, 0, 2, 1))));
 }
 
 // Reduces an overfull manifold to points spread across the contact area and returns discarded IDs to the owner.
@@ -145,10 +150,11 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
+// The placement has the layout of s_havok_query_placement. Only the transform is passed on.
 struct s_havok_contact_body_frame
 {
-	__m128 field_0;
-	__m128 field_10;
+	__m128 previous_position;
+	__m128 current_position;
 	char transform[0x40];
 };
 
@@ -159,10 +165,12 @@ struct s_havok_contact_body
 	s_havok_contact_body_frame const *placement;
 };
 
+// The first two settings in s_havok_collision_step_settings control caching and point matching.
 struct s_havok_contact_merge_tolerance
 {
-	long field_0;
-	float tolerance;
+	bool can_cache_separation;
+	char pad01[3];
+	float contact_merge_distance;
 };
 
 struct s_havok_contact_merge_input
@@ -171,15 +179,17 @@ struct s_havok_contact_merge_input
 	s_havok_contact_merge_tolerance const *tolerances;
 };
 
-// Reuses the nearest ID within tolerance if the difference between normals has length below 0.1.
-// The owner can reject a new contact by returning 0xffff.
+// Updates a matching point or asks the owner to register a new one. Among points whose normals
+// differ by a vector shorter than 0.1, the nearest within the merge distance keeps its ID.
+// The owner can reject a new contact by returning 0xffff. A fifth accepted point triggers
+// a reduction to four or fewer.
 // @retail 0x302c70
 void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_b, void const *input,
 	s_havok_convex_contact_candidate const *candidate, c_havok_manifold_contact_owner *owner,
 	s_havok_contact_manifold_point *points, int *count)
 {
 	// Search for an existing point within the position and normal tolerances.
-	float const tolerance = ((s_havok_contact_merge_input const *)input)->tolerances->tolerance;
+	float const tolerance = ((s_havok_contact_merge_input const *)input)->tolerances->contact_merge_distance;
 	float nearest_distance_squared = tolerance * tolerance;
 	int found = NONE;
 	int i;
@@ -201,15 +211,16 @@ void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_
 	if (found >= 0)
 	{
 		s_havok_contact_manifold_point *point = &points[found];
-		float const id = point->local_point_b.m128_f32[3];
+		float const saved_id_lane = point->local_point_b.m128_f32[3];
 		point->local_point_a = candidate->found.point;
 		point->local_point_b = candidate->local_point_b;
 		point->normal_and_distance = candidate->normal.value;
 		point->normal_and_distance.m128_f32[3] = candidate->found.distance;
 		point->local_point_a.m128_f32[3] = candidate->found.weight;
-		point->local_point_b.m128_f32[3] = id;
+		point->local_point_b.m128_f32[3] = saved_id_lane;
 		return;
 	}
+
 	// Transform the new point to world space, blend between both sides and register it with the owner.
 	s_havok_contact_manifold_point spare;
 	s_havok_contact_manifold_point *slot = i < k_havok_pair_manifold_capacity ? &points[i] : &spare;
@@ -226,7 +237,7 @@ void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_
 	on_b.transform(frame_b, &slot->local_point_b);
 	float const fraction = candidate->found.weight;
 	__m128 const scale = _mm_set_ss(fraction);
-	__m128 const splat = _mm_shuffle_ps(scale, scale, 0);
+	__m128 const splat = _mm_shuffle_ps(scale, scale, k_havok_splat_x);
 	s_havok_manifold_contact_request contact;
 	contact.position = _mm_add_ps(
 		_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, splat), on_b.value),
@@ -234,6 +245,7 @@ void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_
 	contact.position.m128_f32[3] = slot->normal_and_distance.m128_f32[3];
 	contact.normal = slot->normal_and_distance;
 	unsigned short const id = owner->add_contact(body_a, body_b, input, &contact);
+
 	// Store the accepted ID and reduce the manifold when a fifth point arrives.
 	if (id != k_havok_contact_id_none)
 	{

@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "async.h"
+#include "map_copy_signal.h"
 #include "sound_playback.h"
 #include <string.h>
 

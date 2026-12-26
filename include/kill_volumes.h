@@ -25,4 +25,23 @@ struct s_kill_volume_globals
 
 extern s_kill_volume_globals *g_kill_volume_globals;
 
+/* Reserves the state in the game state memory. It is inactive until a map starts. */
+void kill_volumes_initialize(void);
+
+/* Drops the game state pointer. */
+void kill_volumes_dispose(void);
+
+/* Every kill volume of a new map starts switched on. */
+void kill_volumes_begin_map(void);
+
+/* Clears the map's enabled flag. The containment test ignores this flag and checks the individual disable bits. */
+void kill_volumes_end_map(void);
+
+/* Enables the trigger's kill volume. Does nothing for NONE or a trigger without a kill volume. */
+void __fastcall kill_volume_clear_disable_flag(long trigger_volume_index);
+
+/* Tests an object against one kill volume per tick, so a result of false says nothing about the others.
+   The tick and the object's index choose the volume. Volumes that are switched off are skipped. */
+bool __fastcall kill_volume_is_object_inside(long object_index);
+
 #endif

@@ -142,7 +142,7 @@ CHECK_OFFSET(s_weapon_or_holder_tag, triggers, 0x2cc);
 CHECK_OFFSET(s_weapon_or_holder_tag, barrels, 0x2d4);
 
 #define OBJECT_HEADER(index) (&((s_weapon_or_holder_header *)g_object_headers->data)[(index) & 0xffff])
-#define OBJECT_TAG(object) ((s_weapon_or_holder_tag *)g_tag_instances[(object)->tag_index & 0xffff].data)
+#define OBJECT_TAG(object) ((s_weapon_or_holder_tag *)g_tag_instances[(object)->tag_index & 0xffff].bytes)
 
 // Tells whether the weapon is in the idle state with both triggers idle.
 // @retail 0x101e80

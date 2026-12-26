@@ -32,6 +32,7 @@ enum
 	_hud_font_selector_first = 0,
 	_hud_font_selector_second = 1,
 
+	/* the largest numbers that a widget of two or three digits shows */
 	k_hud_two_digit_limit = 99,
 	k_hud_three_digit_limit = 999
 };
@@ -112,7 +113,7 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 				byte *player = record_pool_lookup(g_player_records, player_index);
 				if (player)
 				{
-					unicode_string_format(text, (word const *)L"%s", player + offsetof(s_player_datum, settings));
+					unicode_string_format(text, (word const *)L"%s", ((s_player_datum const *)player)->name);
 				}
 				else
 				{
@@ -168,6 +169,7 @@ bool new_hud_text_is_ready(s_text_widget const *widget, long unused_user_index,
 	return result;
 }
 
+/* One step of a transform. name selects the HUD value that goes into the curve in function. */
 struct s_widget_transform_function
 {
 	long name;
@@ -175,9 +177,10 @@ struct s_widget_transform_function
 	s_tag_data function;
 };
 
+/* The functions that move a widget. */
 struct s_widget_transform
 {
-	dword flags;
+	dword flags; /* e_hud_transform_flags: which of the functions apply */
 	s_widget_transform_function scale_x;
 	s_widget_transform_function scale_y;
 	s_widget_transform_function rotation;
@@ -188,6 +191,7 @@ struct s_widget_transform
 CHECK_SIZE(s_widget_transform_function, 0x14);
 CHECK_OFFSET(s_widget_transform, rotation, 0x2c);
 
+/* Evaluates one function of a transform: an angle in radians, a distance in pixels or a scale. */
 static __forceinline real widget_transform_value(s_widget_transform_function const *transform)
 {
 	real input = new_hud_function_evaluate(NONE, transform->name);
@@ -204,7 +208,7 @@ static __forceinline void offset_widget_position(point2f *position, point2f cons
 }
 
 // Evaluates the widget's functions to rotate its axes, move its position along the rotated axes and scale
-// them. Each step has a flag of its own.
+// them. Each step has a flag of its own. A widget without a transform keeps all three as they are.
 // @retail 0x22bcaf
 void new_hud_apply_widget_transform(s_widget_transform_block const *block, point2f *position,
 	point2f *axis_x, point2f *axis_y)

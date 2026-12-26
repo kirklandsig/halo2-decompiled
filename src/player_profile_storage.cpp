@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* Creates, finds, reads, repairs and saves player profiles. Also looks up appearance colors and
-   the player's furthest campaign progress. A guest starts with the default settings but has no file. */
+/* Creates, finds, reads, repairs and saves player profiles. player_profile_load reads a profile,
+   player_profile_store saves one and player_profile_make creates the file of a new one. A guest starts with
+   the default settings but has no file. Also looks up appearance colors and the furthest campaign level. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -70,10 +71,11 @@ color3f player_color_from_index(long index)
 	return result;
 }
 
-// Choose the highest known campaign map ID, breaking ties in favor of the harder difficulty.
-// With no saved progress, return NONE and normal difficulty.
+// Finds the furthest campaign level in a profile and the difficulty at which it was reached. The highest known
+// map ID counts as furthest, with ties going to the harder difficulty. Without saved progress the results are
+// NONE and normal difficulty.
 // @retail 0x1a06f0
-void player_profile_get_highest_key(s_player_profile *profile, long *best_map_id, long *best_difficulty)
+void player_profile_get_furthest_level(s_player_profile *profile, long *best_map_id, long *best_difficulty)
 {
 	long difficulty;
 
@@ -277,7 +279,8 @@ long __stdcall player_profile_make(long controller_index, word *name)
 	return file_index;
 }
 
-/* Starts writing a profile to its saved game file. Keep the profile intact until the task finishes. */
+/* Starts writing a profile to its saved game file, or returns false for NONE. The write reads the profile
+   and updates the task until it finishes, so both have to stay intact until then. */
 // @retail 0x1a0680
 bool player_profile_store_async(s_player_profile *profile, long file_index, s_saved_game_file_task *task)
 {

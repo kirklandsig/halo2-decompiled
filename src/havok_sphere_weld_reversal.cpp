@@ -5,7 +5,8 @@
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
-// Only hits appended by this update need their normals reversed.
+// Updates contacts with the sphere first, then reverses the new normals for the caller.
+// Earlier entries belong to other updates and keep their original orientation.
 // @retail 0x2fb910
 void c_havok_sphere_contact_welder::havok_reversed_sphere_welder_update(
 	void const *wrapper_body, void const *sphere_body, void const *input, s_havok_collision_output *collector)

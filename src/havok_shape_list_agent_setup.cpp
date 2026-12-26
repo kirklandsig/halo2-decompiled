@@ -1,5 +1,8 @@
 // @flags /O2 /GL- /GX
-// A shape list routes collision queries to a separate agent slot for each child.
+// The constructor sets up one agent slot per child of a shape list.
+// The virtual methods below it take the list first for collision queries and filter updates.
+// Cleanup releases the child agents before destroying the list agent.
+
 #include "havok_shape_list_agent.h"
 #include "havok_empty_agent_singleton.h"
 
@@ -23,6 +26,7 @@ c_havok_shape_list_agent::c_havok_shape_list_agent(
 		if (context->filter->accept(context, other, description, shape, i).value)
 		{
 			s_havok_list_agent_dispatcher *table = context->dispatcher;
+			// The child body stores its shape pointer as a word.
 			long child_type = ((c_havok_child_dispatch_shape *)child.shape)->type();
 			long other_type = (*other)->type();
 			s_havok_list_agent_factory handler = table->handlers[child_type][other_type];
@@ -32,12 +36,16 @@ c_havok_shape_list_agent::c_havok_shape_list_agent(
 		else
 		{
 			c_havok_list_child_agent **slot = &children.data[i];
+			// The singleton's storage holds an agent with the same query slots.
 			*slot = (c_havok_list_child_agent *)havok_get_empty_pair_agent();
 		}
 	}
 }
 
 #include "havok_buffered_writer.h"
+
+// The virtual methods share signatures with the list-second agent. The list-first
+// implementations take the list body explicitly and pass the other addresses as words.
 void c_havok_shape_list_agent::get_penetrations(void const *description, s_havok_shape_list_side const *other, void const *input, void *collector)
 {
 	havok_shape_list_agent_penetrations((s_havok_shape_list_side const *)description, (long)other, (long)input,

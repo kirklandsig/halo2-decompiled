@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+// This factory creates Havok's default startup hook.
 // Havok calls the startup hook after installing its services. This implementation does nothing.
 #include "havok_reference_base.h"
 

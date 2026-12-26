@@ -7,7 +7,10 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* The horizontal dot product compares the actor's forward vector with the entry direction. It must
+/* The approach point is the start of the entry animation, even when the score uses the distance
+   to the seat marker. The entry direction points horizontally from the start to the marker.
+   If that offset is too short to normalize, the actor keeps its forward direction.
+   The horizontal dot product compares the actor's forward vector with the entry direction. It must
    exceed 0.6 for facing. approaching requires a positive dot product and a distance under 1.1 units.
    close requires only a distance under 0.4 units. */
 struct s_seat_approach_result

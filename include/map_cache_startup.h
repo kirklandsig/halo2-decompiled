@@ -3,8 +3,9 @@
 #ifndef MAP_CACHE_STARTUP_H
 #define MAP_CACHE_STARTUP_H
 
-/* Clears the table of the slots and the state of the copy, notes the language and the build in the preferences,
-   and opens the files of the slots. */
+/* Clears the slot table and the state of the map copy and opens the files of the six slots. If the language or
+   the game's build number differs from the saved preferences, first deletes every cached map and records the
+   new values. */
 void __fastcall cache_files_reset_and_open(void);
 
 #endif

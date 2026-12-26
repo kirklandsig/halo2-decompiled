@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "actor_datum.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "vector_magnitudes.h"
@@ -70,8 +71,9 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 	vector3f *facing_out, short *movement_axis_out, vector3f *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_object_view *object = object_get(object_index);
-	long tag_index = object->tag_index;
+	// Keep the behavior lookup and use the common object record for its up vector.
+	s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
+	long tag_index = object->definition_index;
 	s_tag_element const *settings = actor_get_character_vehicle_entry(actor_index, tag_index);
 	bool is_last_waypoint = false;
 	actor->can_look_freely = false;
@@ -116,7 +118,7 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 		}
 		else
 		{
-			// The turn test uses only the horizontal plane.
+			// Add the offset to the world position as vectors. The turn test uses only the horizontal plane.
 			actor_update_path_location(actor_index);
 			vector3f target;
 			vector3f_add((vector3f const *)&position, path_offset, &target);
@@ -159,18 +161,19 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 					center.y = position.y + planar_forward.i * negative_radius;
 				}
 				vector2f to_target;
-				vector2d_from_points2d(&center, (point2f const *)&target, (point2f *)&to_target);
+				vector2d_from_points2d(&center, &target.xy, &to_target.xy);
 				if (radius > sqrt(to_target.j * to_target.j + to_target.i * to_target.i))
 					can_turn = actor->flight_steering_mode == _flight_steering_forward && actor->can_pass_through;
 				else
 					can_turn = actor->can_pass_through || !(half_slowdown_radius > planar_distance);
 				if (can_turn)
 				{
+					// Use the original horizontal offset here, before normalization.
 					can_turn = dot_product2d((vector2f const *)path_offset, &planar_forward) > 0.0f;
 					if (!can_turn)
 					{
 						vector2f delta;
-						vector2d_from_points2d(&center, (point2f const *)&target, (point2f *)&delta);
+						vector2d_from_points2d(&center, &target.xy, &delta.xy);
 						byte same_side = delta.j * planar_forward.i + delta.i * left_x > 0.0f;
 						if (!on_left)
 							same_side = !same_side;
@@ -207,7 +210,7 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 					if (vector3f_normalize_get_length(&facing) > 0.0f && fabs((double)facing.k) > g_actor_flight_max_pitch_sine)
 					{
 						real maximum_pitch_cosine = (real)sqrt(1.0f - g_actor_flight_max_pitch_sine * g_actor_flight_max_pitch_sine);
-						if (normalize2d((point2f *)&facing) > 0.0f)
+						if (normalize2d(&facing.xy) > 0.0f)
 						{
 							facing.i *= maximum_pitch_cosine;
 							facing.j *= maximum_pitch_cosine;
@@ -256,9 +259,10 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			else if (steering_mode == _flight_steering_stationary)
 				turn_scale = 1.0f;
 
-			vector3f const *up = (vector3f const *)object->up;
+			vector3f const *up = &object->up;
 			/* Forward flight uses the desired facing before the turn limit to set speed.
-			   Hovering skips the facing and velocity adjustments. */
+			   Hovering skips the facing and velocity adjustments in actor_get_path_speed_scale.
+			   Both modes can still correct throttle for the object's velocity. */
 			vector3f desired_facing = facing;
 			if (steering_mode == _flight_steering_hover)
 				actor_flight_choose_facing(actor_index, object_index, forward, &facing, &facing);
@@ -277,6 +281,7 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 				vector2f planar_heading;
 				planar_heading.xy = desired_facing.xy;
 				normalize2d(&planar_heading.xy);
+				// Path speed uses only the horizontal part of the world position.
 				speed_scale *= actor_get_path_speed_scale(actor_index, object_index, (point2f const *)&position,
 					&planar_direction, &planar_heading, &planar_forward, NULL, distance,
 					steering_mode != _flight_steering_forward);
@@ -316,9 +321,9 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 					vector3f_assign(&side, side_i, side_j, side_k);
 					vector3f frame_velocity =
 					{
-						dot3f(&object->velocity, forward),
-						dot3f(&object->velocity, &side),
-						dot3f(&object->velocity, up)
+						dot3f(&object->linear_velocity, forward),
+						dot3f(&object->linear_velocity, &side),
+						dot3f(&object->linear_velocity, up)
 					};
 					real inverse_full_speed = 1.0f / settings->full_throttle_speed;
 					real forward_delta = throttle.i - inverse_full_speed * frame_velocity.i;

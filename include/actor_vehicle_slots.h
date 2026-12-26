@@ -15,8 +15,11 @@ enum
 	_vehicle_joint_ending = 2
 };
 
-/* Scripted entry skips the distance and speed checks when joining. The range flag
-   checks distance on approach and limits the number of failed paths. */
+/* Scripted entry skips the far radius, speed and minimum vitality checks when joining.
+   On approach, the range flag requires the vehicle to be within the near radius and meet
+   the vitality minimum. The actor gives up after more than 5 consecutive failed goal
+   assignments with the flag or more than 50 without it. Neither flag lets the actor
+   enter a destroyed or overturned vehicle. */
 enum
 {
 	_entry_near_seat_bit = 2,
@@ -48,11 +51,11 @@ enum
 struct s_vehicle_collect_slot
 {
 	s_slot_header header;
-	real unknown0c; /* The driver sets this to zero and never reads it. */
+	real unused_pickup_value; /* The driver sets this to zero and never reads it. */
 	long ally_index; /* Actor index, or NONE if the driver has no target. */
 	bool is_initialized;
 	bool can_change_target;
-	bool unknown16; /* The first pickup attempt sets this flag. No callback reads it. */
+	bool unused_pickup_flag; /* The first pickup attempt sets this flag. No callback reads it. */
 	bool has_started_approach;
 	byte unknown18[0x40 - 0x18];
 };
@@ -81,7 +84,8 @@ CHECK_OFFSET(s_seat_selection, approach_ticks, 0x14);
 CHECK_OFFSET(s_seat_selection, entry_direction, 0x18);
 
 /* Each participant keeps its own seat choice. s_vehicle_enter_slot in ai_script_commands.cpp sets
-   individual bits. s_cs_slot_4c in command_scripts.cpp writes the flags byte through a shorter view. */
+   individual bits. s_cs_vehicle_entry_slot in command_scripts.cpp writes the flags byte through a
+   shorter view. */
 struct s_vehicle_entry_slot
 {
 	s_joint_behavior_state joint;

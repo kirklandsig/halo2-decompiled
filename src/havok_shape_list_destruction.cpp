@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // A physics shape list drops its reference to each child before the array releases any storage it owns.
 #include "physics_shape_list.h"
+#include "havok_shape_list_agent.h"
 
 class c_havok_list_child_destructor
 {
@@ -19,7 +20,7 @@ c_physics_shape_list::~c_physics_shape_list()
 		if (child->reference_count == 0)
 		{
 			// The first virtual slot invokes the deleting destructor without a null check.
-			((c_havok_list_child_destructor *)child)->destroy(1);
+			((c_havok_list_child_destructor *)child)->destroy(k_havok_list_free_storage_flag);
 		}
 	}
 }

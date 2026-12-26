@@ -1,5 +1,8 @@
-/* The simplex subtracts second_placed from first in the first shape's frame.
-   The support search wraps the vectors in s_havok_shape_pair_support_view. */
+/* Two small views of the search that measures how deep two convex shapes penetrate each other. The whole
+   search is c_havok_convex_penetration_query in havok_shape_penetration_test.h.
+   A support point is the farthest point of a shape in some direction. c_havok_pair_support_query finds one on
+   each shape, in opposite directions. The first point minus the second is one vertex of a simplex, a point,
+   edge, triangle or tetrahedron that the search grows around the origin. c_havok_simplex_builder adds it. */
 
 #ifndef HAVOK_SIMPLEX_SUPPORT_VERTEX_H
 #define HAVOK_SIMPLEX_SUPPORT_VERTEX_H
@@ -7,13 +10,17 @@
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
+// The search takes lengths up to this one for zero, in world units.
+#define k_penetration_tolerance 0.001f
+
 // The search keeps the second support point in both local frames so it can subtract points
-// in the first frame and still recover the original pair.
+// in the first frame and still recover the original pair. s_havok_shape_pair_support_view in
+// havok_shape_penetration_test.h is the same record with vectors that have constructors.
 struct s_havok_shape_pair_support
 {
-	__m128 first;
-	__m128 second;
-	__m128 second_placed;
+	__m128 first; // In the first shape's frame.
+	__m128 second; // In the second shape's frame.
+	__m128 second_placed; // The same point in the first shape's frame.
 };
 
 class c_havok_support_shape;
@@ -21,11 +28,14 @@ class c_havok_support_shape;
 class c_havok_pair_support_query
 {
 public:
+	// The placement of the second shape in the first shape's frame.
 	__m128 axes[3];
 	__m128 position;
 	c_havok_support_shape *first;
 	c_havok_support_shape *second;
 
+	// Finds the farthest point of the first shape along direction and of the second shape against it.
+	// direction is in the first shape's frame.
 	void havok_pair_get_support_points(__m128 const *direction, s_havok_shape_pair_support *out) const;
 };
 
@@ -34,11 +44,12 @@ struct s_havok_support_simplex;
 class c_havok_simplex_builder
 {
 public:
-	char unknown0[0x48];
+	char placement_and_shapes[0x48]; // The fields of c_havok_pair_support_query.
 	s_havok_support_simplex *simplex;
-	char unknown4c[4];
-	__m128 *differences;
+	long attempts;
+	__m128 *differences; // One for each vertex: the first support point minus the placed second one.
 
+	// Appends a vertex. The caller makes sure that the simplex has fewer than four.
 	void add(s_havok_shape_pair_support const *vertex);
 };
 

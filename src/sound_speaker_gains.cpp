@@ -5,7 +5,7 @@
 #include "real_math_types.h"
 #include <math.h>
 #include "sound_speaker_gains.h"
-#include "biped_airborne.h"
+#include "clamped_inverse_lerp.h"
 
 #define k_speaker_axis_component 0.70710677f
 

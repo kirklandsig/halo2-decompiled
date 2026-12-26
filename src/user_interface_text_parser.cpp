@@ -43,7 +43,7 @@
 #include "new_hud_state_and_layouts.h"
 #include "game_engine_shared_rules.h"
 #include "hs_game_evaluators.h"
-#include "online_feedback.h"
+#include "online_content.h"
 #include "ui_definition.h"
 #include "gamepad_preferences.h"
 #include "gamepad_buttons.h"

@@ -41,18 +41,20 @@ struct s_havok_overlap_membership_flag
 	}
 };
 
-/* The value identifies the departing body. The flag says whether the volume had admitted it. */
+/* Address of the departing body, and whether it was in the volume's list. A body that was refused
+   on entry leaves with was_present clear. */
 struct s_havok_volume_removal_event
 {
 	c_havok_volume_overlap_list *source;
-	long value;
-	bool flag;
+	long body;
+	bool was_present;
 };
 
+/* The first entry asks about a body on entry, as in c_havok_overlap_admission_listener. */
 class c_havok_overlap_removal_listener
 {
 public:
-	virtual void slot0() = 0;
+	virtual void ask() = 0;
 	virtual void notify(s_havok_volume_removal_event *event) = 0;
 };
 

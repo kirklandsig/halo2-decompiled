@@ -23,6 +23,7 @@ public:
 };
 #undef c_havok_swept_shape_block_view
 
+// Returns a new swept shape that retains the child at wrapped_shape and records owner as its body.
 // The settings replace the initial threshold of 10 with the requested speed threshold
 // and set the reduction to one quarter of that speed.
 // @retail 0x1d7390
@@ -32,8 +33,8 @@ c_havok_swept_shape *havok_shape_create_swept_child(long wrapped_shape, void *ow
 	(void)&owner;
 	(void)&requested_threshold;
 	c_havok_swept_shape *swept_shape = (c_havok_swept_shape *)
-		((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(0x40, k_havok_shape_memory_tag);
-	swept_shape->size_and_flags = 0x40;
+		((c_havok_allocator *)g_havok_memory_allocator)->allocate_block((long)sizeof(c_havok_swept_shape), k_havok_shape_memory_tag);
+	swept_shape->size_and_flags = (word)sizeof(c_havok_swept_shape);
 	swept_shape = new (swept_shape) c_havok_swept_shape(wrapped_shape, owner, 10.0f);
 
 	// The constructor already retained the child. Applying the settings leaves that reference alone.

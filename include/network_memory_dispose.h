@@ -1,5 +1,5 @@
-/* Each network memory stage owns the connections, heap and simulation views.
-   The simulation assigns the same entity and event numbers on every machine. */
+/* Each network memory stage owns the connections, heap and simulation views. A view is the simulation's
+   record of one other machine. The simulation assigns the same entity and event numbers on every machine. */
 
 #ifndef NETWORK_MEMORY_DISPOSE_H
 #define NETWORK_MEMORY_DISPOSE_H
@@ -24,16 +24,18 @@ extern long g_network_memory_size;  /* requested bytes before page rounding */
 extern long g_network_memory_start;
 extern long g_network_memory_end;  /* first address past the highest allocation */
 
-/* Connections close before the view pools become invalid. The physical memory stage reclaims the blocks
-   for the pools, connections, streams and heap together. */
+/* Release what network_memory_initialize set up for the stage. Connections close before the view pools become
+   invalid. The physical memory stage reclaims the blocks for the pools, connections, streams and heap together. */
 void __fastcall network_memory_dispose(void);
 
-/* Allocate a view and return its index. A full pool gives NONE and two null pointers. Replication storage
-   uses the same index and salt, or stays null in stages without replication. */
+/* Allocate a view and return its index, which holds a slot and a salt that tells one use of the slot from the
+   next (record_pool.h). A full pool gives NONE and two null pointers. Replication storage uses the same index,
+   or stays null in stages without replication. */
 long __fastcall simulation_view_allocate(void **allocated_view, c_replication_view_storage **out_storage);
 
-/* The slots assign type numbers to 17 entities and 26 events. The simulation uses the same numbers to look
-   up their priorities and timeouts in the network configuration. */
+/* Fill the registry's tables with 17 entity and 26 event definitions. The two counts go only to the output
+   pointers, and the caller stores them in the registry. A definition's slot is its type number, which also
+   finds its priorities and timeouts in the network configuration. */
 void __stdcall simulation_definitions_register(
 	s_simulation_definition_registry *registry, long *entity_count, long *event_count);
 

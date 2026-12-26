@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // The core of the renderer manages the graphics device, frame buffers, shaders, texture stages and render targets.
 // It builds the render queues and draws transparent items, lens flares, sprites, light beams, weather,
-// placed models and quads, screen effects, interface quads and text. It also has the active network session lookup.
+// placed models and quads, screen effects, interface quads and text.
 // Start at render_device_initialize at the end for setup and render_view_draw_scene just above it for drawing.
 
 #include "tag_groups.h"
@@ -51,7 +51,6 @@
 #include <string.h>
 #include <math.h>
 #include <xmmintrin.h>
-#include "party_and_match_sessions.h"
 #include "effects.h"
 #include "timed_effect.h"
 #include "layout_checks.h"
@@ -73,7 +72,7 @@
 #include "fullscreen_passes.h"
 #include "cutscene_begin_end.h"
 #include "object_render_cache.h"
-#include "camera_director_and_spectator.h"
+#include "effect_sprite_drawing.h"
 #include "render_pass_states.h"
 #include "contrail_points.h"
 #include "liquid_draw.h"
@@ -105,6 +104,7 @@
 #include "shader_external_vector.h"
 #include "visibility_slots.h"
 #include "font_loading.h"
+#include "particle_tag_interface.h"
 
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 #if !GAME_BUILD // in the game build these are entries of g_render_state_cache (render_state_cache.h)
@@ -747,7 +747,7 @@ bool texture_stage_try_tag_bitmap(long tag, short stage, short index)
 	bool result = false;
 	if (tag != NONE)
 	{
-		s_bitmap_tag *group = g_tag_instances[tag & 0xffff].group;
+		s_bitmap_tag *group = g_tag_instances[tag & 0xffff].bitmap;
 		if (group->bitmap_count > 0)
 		{
 			s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, (short)(index % group->bitmap_count));
@@ -769,7 +769,7 @@ void texture_stage_bind_typed_bitmap(short stage, long bitmap_type, long tag, sh
 {
 	if (tag != NONE)
 	{
-		s_bitmap_tag *group = g_tag_instances[tag & 0xffff].group;
+		s_bitmap_tag *group = g_tag_instances[tag & 0xffff].bitmap;
 		if (group->bitmap_count > 0)
 		{
 			s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, (short)(index % group->bitmap_count));
@@ -800,7 +800,7 @@ bool texture_stage_try_typed_bitmap(short stage, long tag, long bitmap_type, sho
 	s_bitmap_element *bitmap;
 	if (tag != NONE)
 	{
-		s_bitmap_tag *group = g_tag_instances[tag & 0xffff].group;
+		s_bitmap_tag *group = g_tag_instances[tag & 0xffff].bitmap;
 		if (group->bitmap_count > 0)
 		{
 			bitmap = bitmap_tag_get_bitmap(tag, (short)(index % group->bitmap_count));
@@ -869,14 +869,14 @@ bool texture_stage_bind_tag_bitmap(long tag, short index, short stage, real leve
 	}
 	if (tag != NONE)
 	{
-		s_bitmap_tag *group = g_tag_instances[tag & 0xffff].group;
+		s_bitmap_tag *group = g_tag_instances[tag & 0xffff].bitmap;
 		_mm_prefetch((char const *)(group->bitmaps + index), _MM_HINT_T0);
 		_mm_prefetch((char const *)g_texture_stage_dimensions.width, _MM_HINT_T0);
 		if (index < 0 || index >= group->bitmap_count)
 		{
 			tag = render_globals_get()->default_bitmap.tag_index;
 			index = 0;
-			group = g_tag_instances[tag & 0xffff].group;
+			group = g_tag_instances[tag & 0xffff].bitmap;
 		}
 		if (group && group->bitmap_count > 0)
 		{
@@ -1310,63 +1310,6 @@ bool __stdcall geometry_draw_indexed(D3DPRIMITIVETYPE type, word const *indices,
 	texture_stages_apply();
 	D3DDevice_DrawIndexedVertices(type, count, indices);
 	return true;
-}
-
-struct s_network_session_state_view
-{
-	byte unknown00[0x741c];
-	long session_state;
-};
-
-// Gets the session that the current network mode works on; false if there is none in use.
-// @retail 0x597d0
-bool network_session_manager_get_active(s_network_session_state_view **out)
-{
-	bool result = false;
-	long mode = 0;
-	if (g_session_lifecycle_state.initialized)
-		mode = g_session_lifecycle_state.state;
-
-	// The states are listed at s_session_states (party_and_match_sessions.h).
-	switch (mode)
-	{
-	// from pre-game to matchmaking: the party's session
-	case 1:
-	case 2:
-	case 3:
-	case 4:
-	case 5:
-	case 6:
-		result = false;
-		if (g_session_lifecycle_state.initialized)
-		{
-			s_network_session_state_view *object = g_session_lifecycle_state.party_session;
-			if (object->session_state)
-			{
-				if (out)
-					*out = object;
-				result = true;
-			}
-		}
-		break;
-	// start-match, in-match and post-match: the match's session
-	case 7:
-	case 8:
-	case 9:
-		result = false;
-		if (g_session_lifecycle_state.initialized)
-		{
-			s_network_session_state_view *object = g_session_lifecycle_state.match_session;
-			if (object->session_state)
-			{
-				if (out)
-					*out = object;
-				result = true;
-			}
-		}
-		break;
-	}
-	return result;
 }
 
 /* A vertex program of the game itself, with the vertex layout that it is used with */
@@ -3235,8 +3178,8 @@ bool render_device_configure(s_render_device_settings const *settings)
 	else
 	{
 		memcpy(g_render_device_capabilities, g_render_device_default_capabilities, sizeof(g_render_device_capabilities));
-		if (g_runtime_device_configuration.quality < 0 || g_runtime_device_configuration.quality > 5)
-			g_runtime_device_configuration.quality = 3;
+		if (g_runtime_device_configuration.flicker_filter_level < 0 || g_runtime_device_configuration.flicker_filter_level > 5)
+			g_runtime_device_configuration.flicker_filter_level = 3;
 		// The next odd frame gets new frame buffers.
 		g_render_flicker_filter_level = NONE;
 		g_render_soft_display_filter_state = NONE;
@@ -3908,12 +3851,12 @@ void back_buffer_swap(long bitmap_address, long read_depth_buffer)
 	D3DDevice_SetBackBufferScale(1.0f, 1.0f);
 	D3DDevice_Swap(0);
 	D3DDevice_SetBackBufferScale(1.0f, 1.0f);
-	if (g_render_flicker_filter_level != g_runtime_device_configuration.quality || g_render_soft_display_filter_state != (byte)g_runtime_device_configuration.extra)
+	if (g_render_flicker_filter_level != g_runtime_device_configuration.flicker_filter_level || g_render_soft_display_filter_state != (byte)g_runtime_device_configuration.soft_picture_filter)
 	{
-		D3DDevice_SetFlickerFilter(g_runtime_device_configuration.quality);
-		D3DDevice_SetSoftDisplayFilter((byte)g_runtime_device_configuration.extra);
-		g_render_flicker_filter_level = g_runtime_device_configuration.quality;
-		g_render_soft_display_filter_state = (byte)g_runtime_device_configuration.extra;
+		D3DDevice_SetFlickerFilter(g_runtime_device_configuration.flicker_filter_level);
+		D3DDevice_SetSoftDisplayFilter((byte)g_runtime_device_configuration.soft_picture_filter);
+		g_render_flicker_filter_level = g_runtime_device_configuration.flicker_filter_level;
+		g_render_soft_display_filter_state = (byte)g_runtime_device_configuration.soft_picture_filter;
 	}
 	++g_render_frame_count;
 }
@@ -4658,8 +4601,8 @@ again:
 			*height = k_screen_height;
 		}
 		break;
-	case _engine_texture_globals_04:
-		texture_stage_bind_tag_bitmap(render_globals_get()->bitmap04.tag_index, 0, stage, 0.0f);
+	case _engine_texture_spherical_light:
+		texture_stage_bind_tag_bitmap(render_globals_get()->spherical_light_bitmap.tag_index, 0, stage, 0.0f);
 		break;
 	case _engine_texture_light:
 		// The light's bitmap, what its own shader drew, or the screen copy; without a light the default bitmap
@@ -4690,7 +4633,7 @@ again:
 		break;
 	case _engine_texture_light_bitmap:
 		if (!g_shader_input_state.light_kind)
-			texture_stage_bind_tag_bitmap(render_globals_get()->bitmap04.tag_index, 0, stage, 0.0f);
+			texture_stage_bind_tag_bitmap(render_globals_get()->spherical_light_bitmap.tag_index, 0, stage, 0.0f);
 		else
 			texture_stage_bind_typed_bitmap(stage, _bitmap_type_flat, g_shader_input_state.light_definition->bitmap_index, 1, 0, 0.0f);
 		break;
@@ -4702,18 +4645,18 @@ again:
 		texture_stage_bind_render_target(stage, _render_target_object_shadow);
 		texture_surface_dimensions(_render_target_object_shadow, width, height);
 		break;
-	case _engine_texture_globals_14_first:
-		texture_stage_bind_tag_bitmap(render_globals_get()->bitmap14.tag_index, 0, stage, 0.0f);
+	case _engine_texture_depth_lookup_first:
+		texture_stage_bind_tag_bitmap(render_globals_get()->depth_lookup_bitmap.tag_index, 0, stage, 0.0f);
 		break;
-	case _engine_texture_globals_14_second:
-		texture_stage_bind_tag_bitmap(render_globals_get()->bitmap14.tag_index, 1, stage, 0.0f);
+	case _engine_texture_depth_lookup_second:
+		texture_stage_bind_tag_bitmap(render_globals_get()->depth_lookup_bitmap.tag_index, 1, stage, 0.0f);
 		break;
 	case _engine_texture_interface_bitmap:
 		// Its size is only known for an index inside the tag.
 		texture_stage_bind_tag_bitmap(g_interface_draw_inputs.bitmap_tag, g_interface_draw_inputs.bitmap_index, stage, 0.0f);
 		if (g_interface_draw_inputs.bitmap_tag != NONE)
 		{
-			s_bitmap_tag *definition = g_tag_instances[g_interface_draw_inputs.bitmap_tag & 0xffff].group;
+			s_bitmap_tag *definition = g_tag_instances[g_interface_draw_inputs.bitmap_tag & 0xffff].bitmap;
 			long clamped = PIN(g_interface_draw_inputs.bitmap_index, 0, definition->bitmap_count - 1);
 			if (clamped == g_interface_draw_inputs.bitmap_index)
 			{
@@ -4826,7 +4769,7 @@ void shader_load_textures(s_render_reset_state *state, word const *range)
 			{
 				if (SHADER_STATE_TEXTURE_FIELD(state, (signed char)binding->texture, long, bitmap_tag) != NONE)
 				{
-					s_bitmap_tag *definition = g_tag_instances[SHADER_STATE_TEXTURE_FIELD(state, (signed char)binding->texture, long, bitmap_tag) & 0xffff].group;
+					s_bitmap_tag *definition = g_tag_instances[SHADER_STATE_TEXTURE_FIELD(state, (signed char)binding->texture, long, bitmap_tag) & 0xffff].bitmap;
 					if ((real)definition->bitmap_count > SHADER_STATE_TEXTURE_FIELD(state, (signed char)binding->texture, real, frame))
 					{
 						s_bitmap_element *bitmap = definition->bitmaps + floor_to_long_inline(SHADER_STATE_TEXTURE_FIELD(state, (signed char)binding->texture, real, frame));
@@ -4864,7 +4807,7 @@ void shader_load_textures(s_render_reset_state *state, word const *range)
 					if (SHADER_STATE_SLOT_FIELD(state, binding->stage, long, bitmap_tag) != location->bitmap_tag_index
 						|| SHADER_STATE_SLOT_FIELD(state, binding->stage, real, frame) != (real)g_shader_input_state.bitmap_index)
 					{
-						s_bitmap_tag *definition = g_tag_instances[location->bitmap_tag_index & 0xffff].group;
+						s_bitmap_tag *definition = g_tag_instances[location->bitmap_tag_index & 0xffff].bitmap;
 						s_bitmap_element *bitmap = &definition->bitmaps[g_shader_input_state.bitmap_index];
 						SHADER_STATE_SLOT_FIELD(state, binding->stage, real, detail_level) = k_shader_texture_unbound_level;
 						SHADER_STATE_SLOT_FIELD(state, binding->stage, long, bitmap_tag) = location->bitmap_tag_index;
@@ -5494,7 +5437,7 @@ void __stdcall placement_draw_models(long tag, long context, long group, long st
 			real fraction = PLACEMENT_SIZE(packed) * (1.0f / 15.0f);
 			real alpha = (vertex->distance - fade_start) * fade_scale;
 			color3f light, color;
-			placement_get_instance_colors((s_placement_tint_settings const *)settings, (byte const *)vertex, &light, &color);
+			placement_get_instance_colors(settings, (byte const *)vertex, &light, &color);
 			light.red *= color.red;
 			light.green *= color.green;
 			light.blue *= color.blue;
@@ -6679,7 +6622,7 @@ bool __stdcall weather_layer_draw(void *context)
 	real first_layer_strength = WEATHER_VIEW_VALUES(real, view, fades)[0] * gain;
 	real second_layer_strength = WEATHER_VIEW_VALUES(real, view, fades)[1] * gain;
 	real third_layer_strength = WEATHER_VIEW_VALUES(real, view, fades)[2] * gain;
-	configuration.alternate_inputs = true;
+	configuration.use_texture_alpha = true;
 	configuration.layer_colors[0].red = 0.0f;
 	configuration.layer_colors[0].green = clamp_callback(first_layer_strength, 0.0f, 1.0f);
 	configuration.layer_colors[0].blue = 0.0f;
@@ -6858,7 +6801,7 @@ void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom)
 	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 	if (g_frame_storage.exposure)
 	{
-		g_frame_storage.exposure->curve.index = g_frame_storage.index;
+		g_frame_storage.exposure->curve.histogram_index = g_frame_storage.index;
 		exposure_update(g_frame_storage.exposure, g_exposure_histogram_table, 0);
 	}
 	s_exposure_state *state = g_frame_storage.exposure;
@@ -7544,7 +7487,7 @@ void render_queues_build(long layer_mode)
 		g_render_queues.groups[_render_queue_shadow_casters].first = 0;
 		g_render_queues.groups[_render_queue_shadow_casters].flags = 0;
 	}
-	visible_objects_submit_attachments((short)group, (s_visible_lists_view const *)query);
+	visible_objects_submit_attachments((short)group, (s_visibility_object_lists const *)query);
 	visible_entries_queue_marked_parts(group, mask, k_no_depth_group);
 	if (!group)
 	{

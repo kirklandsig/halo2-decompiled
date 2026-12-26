@@ -20,7 +20,7 @@
 #include "ui_drawing_and_resources.h"
 #include "ui_definition_lookups.h"
 #include "record_pool.h"
-#include "hud_message_display.h"
+#include "widget_event_delegates.h"
 #include "screen_widget_core.h"
 #include "ui_definition.h"
 

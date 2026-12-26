@@ -45,12 +45,14 @@ CHECK_OFFSET(s_hs_external_global, address, 4);
    The remaining bytes retain their previous contents. */
 long __fastcall hs_global_get_value(short global_index);
 
-/* Scenario globals stay unchanged. Read only the bytes used by the external type, substituting
-   zero, an empty string or NONE when the engine address is null. */
+/* Copies an external global's value from the engine into its slot, changing only the bytes
+   its type uses. A null engine address supplies zero, an empty string or NONE.
+   Scenario globals stay unchanged. */
 void __fastcall hs_global_refresh_external(short global_index);
 
-/* If bound, copy only the bytes the engine variable uses. For both kinds of global, mark referenced
-   objects, including list members, so deletion can clear their references. */
+/* Copies a slot's value to the engine variable if bound, writing only the bytes its type uses.
+   For both kinds of global, it marks referenced objects, including list members, so deletion
+   can clear their references. */
 void __fastcall hs_global_commit_value(short global_index);
 
 #endif

@@ -36,7 +36,8 @@ color3f *g_color_rgb_yellow = (color3f *)&g_color_opaque_yellow.red;
 
 extern long g_render_player_view_count;
 
-// The marker needs only the voice engine's initialized flag.
+// The marker needs only the voice engine's initialized flag. It is read through the start of c_voice_xhv
+// because reading it through the whole class in network_voice.h makes other code.
 class c_voice_xhv;
 extern c_voice_xhv g_voice_xhv;
 bool voice_player_is_speaking(long player_index);
@@ -48,6 +49,7 @@ struct s_voice_engine_prefix
 };
 CHECK_OFFSET(s_voice_engine_prefix, initialized, 4);
 
+// Tells whether voice chat is set up and running for a game, not for a lobby.
 static inline bool game_voice_is_active()
 {
 	bool result = false;
@@ -57,6 +59,7 @@ static inline bool game_voice_is_active()
 	return result;
 }
 
+// Returns the height of one line of text in pixels, or ten if the font is missing.
 static inline long player_marker_get_font_height(long font)
 {
 	long index = g_font_index_table[font];
@@ -74,7 +77,7 @@ static inline long player_marker_get_font_height(long font)
 // @retail 0x162550
 bool player_marker_build(long player_index, s_marker_list *list)
 {
-	long absolute_index = player_index & 0xffff;
+	long absolute_index = player_index & k_player_slot_mask;
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	s_game_engine_player_state *info = &g_multiplayer_match_state->players[absolute_index];
 	bool result = true;

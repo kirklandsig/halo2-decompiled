@@ -22,9 +22,9 @@ bool __fastcall firing_position_is_suitable(long actor_index, s_reference refere
 void __fastcall firing_position_measure_target_offset(
 	s_firing_position_candidate_view *entry, s_reference_direction_request const *request);
 
-/* Clears the scores and flags and tests the fallback afresh. Returns whether it survives the rules,
-   even with a nonpositive score. A position outside the pathfinding sectors fails immediately unless
-   the search uses flight paths. */
+/* Tests the fallback afresh and returns whether it survives the rules, even with a nonpositive score.
+   It clears both scores, sets is_valid and clears is_flagged. Perch and landing flags survive.
+   A position outside the pathfinding sectors fails immediately unless the search uses flight paths. */
 bool __fastcall firing_position_evaluate_fallback(
 	long actor_index, s_firing_position_search *search, s_firing_position_candidate_view *entry);
 

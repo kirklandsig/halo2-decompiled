@@ -1,6 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 // Drivers stop for players, pick up gunners and seek firing positions.
 // Crew members decide when to leave an idle or threatened vehicle.
+// Start with the five handler tables below actor_behavior_vehicle_combat_control.
+// They list the callbacks for each behavior. actor_behavior_vehicle_collect.cpp decides
+// when the driver stops approaching an ally and hands over to vehicle entry.
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -110,6 +113,7 @@ done:
 	return g_actor_behavior_result_none;
 }
 
+// Measures the distance from the driver to a possible gunner, including height.
 inline real distance3d_fast(point3f const *from, point3f const *to)
 {
 	real dx = from->x - to->x;
@@ -165,7 +169,8 @@ short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Finds the nearest clump member outside a vehicle other than the actor and ignore_index, or returns NONE.
+// Returns the nearest actor on foot in the caller's clump, a group of nearby teammates, or NONE.
+// Skips the caller and the actor named by ignore_index.
 // @retail 0x1bc5d0
 long actor_find_nearest_ally_afoot(long actor_index, long ignore_index)
 {
@@ -256,9 +261,9 @@ bool __stdcall actor_behavior_vehicle_collect_start(long actor_index, s_slot *sl
 	if (!state->is_initialized)
 	{
 		state->can_change_target = true;
-		state->unknown0c = 0.0f;
+		state->unused_pickup_value = 0.0f;
 		state->ally_index = actor_find_nearest_ally_afoot(actor_index, NONE);
-		state->unknown16 = true;
+		state->unused_pickup_flag = true;
 		state->is_initialized = true;
 		result = state->ally_index != NONE;
 	}
@@ -432,6 +437,8 @@ s_slot_handler_2 g_actor_behavior_vehicle_halt =
 	slot_start_true, 0, slot_proc_nothing
 };
 
+// The chooser calls the pickup evaluator through evaluate_argument. It passes the address
+// of the next slot in place of the usual bool so the evaluator can write the vehicle index there.
 s_slot_handler_2 g_actor_behavior_vehicle_collect =
 {
 	{
@@ -468,7 +475,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 	if (actor->first_command_script_index == NONE && actor->vehicle_index != NONE && !actor->is_in_boarding_seat)
 	{
 		s_vehicle_tag_definition *vehicle =
-			(s_vehicle_tag_definition *)g_tag_instances[object_get(actor->vehicle_index)->tag_index & 0xffff].bytes;
+			(s_vehicle_tag_definition *)g_tag_instances[object_get(actor->vehicle_index)->tag_index & k_tag_index_mask].bytes;
 		bool fixed_gunner;
 		if (vehicle->type == k_vehicle_type_without_driver_controls && actor->is_gunner)
 			fixed_gunner = true;

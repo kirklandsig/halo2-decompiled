@@ -25,7 +25,8 @@ public:
 	virtual void initialize();
 	/* Drops the pending deletion when the list closes. */
 	virtual void dispose();
-	/* Waits for outstanding saves before refreshing the cache or rebuilding after an edit or deletion. */
+	/* Refreshes the cache for the visible rows, or rebuilds the list after an edit or deletion. Waits until
+	   no saved game request is outstanding. */
 	virtual void update_tree();
 	/* Returns the row widgets. get_item_count gives their capacity, including unused rows. */
 	virtual void *get_item_data() = 0;
@@ -36,10 +37,12 @@ public:
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 	/* Looks up a file index and returns its cached colors, model and emblem, or null. */
 	virtual void *profile_list_get_appearance(long file_index);
-	/* Reuses entries for rows still visible. Shows pending edits in place of the saved settings.
-	   If a file cannot be read, uses its title with empty settings. */
+	/* Loads the profiles of the visible rows into the cache. Reuses entries for rows still visible. Shows
+	   pending edits in place of the saved settings. If a file cannot be read, uses its title with empty
+	   settings. */
 	virtual void refresh_cached_records();
-	/* Returns an empty string for an uncached file. Otherwise append_gamertag adds the gamertag if present. */
+	/* Gets the name to show for a cached profile, or an empty string for an uncached file. append_gamertag
+	   adds the gamertag if present. */
 	virtual word const *profile_list_get_display_name(long file_index, bool append_gamertag);
 	/* Opens the keyboard with the first free name and returns true, or shows a storage error
 	   and returns false. In the sign-in list, a new profile signs in if nobody is signed in yet.
@@ -119,7 +122,8 @@ public:
 	/* Returns the focused profile's cache entry and saves a copy. Without a cached profile in
 	   focus, returns the saved copy, initially all zeros. */
 	s_profile_list_cached_entry *profile_select_get_current_entry();
-	/* Keeps the previous answer while no row has focus. */
+	/* Tells whether the row for creating a profile has focus. Keeps the previous answer while no row
+	   has focus. */
 	bool profile_select_is_new_entry();
 
 	c_profile_select_list profile_choices;

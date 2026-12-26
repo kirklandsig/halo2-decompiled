@@ -2,9 +2,6 @@
 // Removes one contact point from a contact constraint.
 #include "havok_contact_constraint_sizes.h"
 
-#define k_solver_row_operation_bytes 4
-#define k_turning_friction_row_term_bytes 0x20
-#define k_contact_row_term_bytes 0x30
 #define k_solver_flags_point_removed 5
 
 enum
@@ -38,8 +35,8 @@ void s_havok_contact_constraint_prefix::remove(unsigned short id)
 	// Removing one of two points also releases the row reserved for turning friction.
 	if (point_count == k_turning_friction_minimum_contacts)
 	{
-		sizes.operation_bytes = k_solver_row_operation_bytes;
-		sizes.term_bytes = k_turning_friction_row_term_bytes;
+		sizes.operation_bytes = k_contact_row_operation_bytes;
+		sizes.term_bytes = k_contact_turning_row_term_bytes;
 		sizes.result_count = 1;
 	}
 	--point_count;
@@ -59,8 +56,8 @@ void s_havok_contact_constraint_prefix::remove(unsigned short id)
 			--ids.data[i];
 		}
 	}
-	sizes.operation_bytes += k_solver_row_operation_bytes;
-	sizes.term_bytes += k_contact_row_term_bytes;
+	sizes.operation_bytes += k_contact_row_operation_bytes;
+	sizes.term_bytes += k_contact_linear_row_term_bytes;
 	++sizes.result_count;
 	owner->remove(this, &sizes);
 	// havok_contact_build tests only mask 0x04 to recompute the radius for turning friction.

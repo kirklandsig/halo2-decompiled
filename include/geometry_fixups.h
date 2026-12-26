@@ -60,15 +60,15 @@ struct s_fixup_group
 	short owner_tag_section_offset;  /* Bytes from this record to the root s_fixup_pointer. */
 };
 
-/* Link the section and its resources. In all three calls base points to the eight-byte header
-   immediately before the section. Other entry types link as vertex streams, but only type 2
-   participates in the busy and wait checks. */
+/* Links the section and its resources. In all three calls base points to the eight-byte header
+   immediately before the section. The loader treats every type except 0 and 1 as a vertex
+   stream. Only type 2 participates in the busy and wait checks. */
 void fixup_group_apply(s_fixup_group *group, byte *base);
 
-/* True while the device still uses any vertex buffer in the block. */
+/* True while the device still uses a vertex buffer linked by a type 2 entry. */
 bool fixup_group_is_busy(s_fixup_group *group, byte *base);
 
-/* Wait for each linked vertex buffer before reusing the pages. */
+/* Waits for the device to finish with each linked type 2 buffer before the cache reuses the pages. */
 void fixup_group_wait_until_idle(s_fixup_group *group, byte *base);
 
 #endif

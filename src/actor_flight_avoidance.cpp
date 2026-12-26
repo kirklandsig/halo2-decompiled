@@ -65,8 +65,8 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 	vector3f *avoidance_out, real *speed_scale_out, real *urgency_out, bool uses_object_axes)
 {
 	bool has_room = true;
-	s_slot_object_view *object = (s_slot_object_view *)OBJECT_DATUM_AT(object_index);
-	s_tag_element const *settings = actor_get_character_vehicle_entry(actor_index, object->tag_index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+	s_tag_element const *settings = actor_get_character_vehicle_entry(actor_index, object->definition_index);
 	vector3f steered_direction = *direction;
 	real nearest_distance = g_real_math_highest_float;
 	*urgency_out = 0.0f;
@@ -89,7 +89,7 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 		if (uses_object_axes)
 		{
 			first_axis = &object->forward;
-			second_axis = (vector3f const *)object->up;
+			second_axis = &object->up;
 			cross3f_staged(second_axis, first_axis, &left_axis);
 		}
 		else
@@ -109,7 +109,7 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 
 		point3f center = object->bounds_center;
 		*speed_scale_out = 1.0f;
-		// Sample the rim of the clearance circle.
+		// Sample the rim of the clearance circle. The vector sums treat points as offsets from the origin.
 		vector3f_add_scaled((vector3f const *)&center, second_axis, settings->clearance_radius,
 			(vector3f *)&ray_origins[_flight_ray_above]);
 		vector3f_add_scaled((vector3f const *)&center, &left_axis, settings->clearance_radius,
@@ -214,14 +214,14 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 			vector3f object_left;
 			// Reuse the axis pointers in reverse order for the object frame.
 			second_axis = &object->forward;
-			first_axis = (vector3f const *)object->up;
+			first_axis = &object->up;
 			cross3f_staged(first_axis, second_axis, &object_left);
 			vector3f_assign(avoidance_out,
 				object->forward.i * world_avoidance.i + object->forward.j * world_avoidance.j + object->forward.k * world_avoidance.k,
 				object_left.i * world_avoidance.i + object_left.j * world_avoidance.j + object_left.k * world_avoidance.k,
-				((vector3f const *)object->up)->i * world_avoidance.i +
-					((vector3f const *)object->up)->j * world_avoidance.j +
-					((vector3f const *)object->up)->k * world_avoidance.k);
+				object->up.i * world_avoidance.i +
+					object->up.j * world_avoidance.j +
+					object->up.k * world_avoidance.k);
 		}
 		return has_room;
 	}

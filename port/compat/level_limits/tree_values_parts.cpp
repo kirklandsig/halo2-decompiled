@@ -1,7 +1,7 @@
 // The search tree of a model's parts: a stream of commands that comes with the level. Some of them set one of four
 // values, and a walk down the tree has to have room for all. These walks look for the parts that a view or a sphere
 // touches. The corner of the current box stands behind the values, so without room for them the parts there are lost.
-// @with src/havok_tree_visibility.cpp src/havok_convex_search_initialization.cpp
+// @with src/havok_tree_visibility.cpp src/havok_tree_leaf_walks.cpp
 
 #include "../../../src/havok_bounds_tree_volume_queries.cpp"
 #include "../network_limits/limits.h"

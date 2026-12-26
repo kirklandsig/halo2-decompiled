@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "record_pool.h"
+#include "record_pool_slot.h"
 
 #define DATA_ARRAY_SIGNATURE 0x64407440
 
@@ -158,7 +159,7 @@ static inline byte *data_iterator_next_inlined(s_record_pool_iterator *iterator)
 	{
 		result = data->data + data->size * index;
 		iterator->index = index;
-		iterator->datum_index = (*(short *)result << k_record_pool_salt_shift) | index;
+		iterator->datum_index = (((s_record_pool_slot *)result)->salt << k_record_pool_salt_shift) | index;
 	}
 	else
 	{
@@ -180,7 +181,7 @@ static inline byte *data_iterator_next_calling(s_record_pool_iterator *iterator)
 	{
 		result = data->data + data->size * index;
 		iterator->index = index;
-		iterator->datum_index = (*(short *)result << k_record_pool_salt_shift) | index;
+		iterator->datum_index = (((s_record_pool_slot *)result)->salt << k_record_pool_salt_shift) | index;
 	}
 	else
 	{
@@ -203,7 +204,7 @@ static inline byte *datum_get_inlined(s_record_pool *data, long datum_index)
 		if (index < data->high_water_index)
 		{
 			byte *datum = data->data + data->size * index;
-			short salt = *(short *)datum;
+			short salt = ((s_record_pool_slot *)datum)->salt;
 
 			if (salt != 0 && salt == (datum_index >> k_record_pool_salt_shift))
 			{
@@ -224,7 +225,7 @@ static inline byte *datum_get_absolute_inlined(s_record_pool *data, long index)
 	{
 		byte *datum = data->data + data->size * index;
 
-		if (*(short *)datum != 0)
+		if (((s_record_pool_slot *)datum)->salt != 0)
 		{
 			result = datum;
 		}
@@ -238,7 +239,7 @@ static inline long data_datum_index(s_record_pool *array, long index)
 {
 	long datum = NONE;
 	if (index != NONE)
-		datum = (((short *)(array->data + array->size * index))[0] << k_record_pool_salt_shift) | index;
+		datum = (RECORD_POOL_SLOT_AT(array, index)->salt << k_record_pool_salt_shift) | index;
 	return datum;
 }
 

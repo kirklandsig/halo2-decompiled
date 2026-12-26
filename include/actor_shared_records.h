@@ -1,5 +1,5 @@
-/* Actors use their character's melee settings and collision tests to decide when to strike.
-   They search for firing positions, measure routes and follow points from scenario scripts. */
+/* Actor behaviors share a firing position search record and functions for finding positions,
+   measuring routes, looking up scenario script points and updating target scores. */
 
 #ifndef ACTOR_SHARED_RECORDS_H
 #define ACTOR_SHARED_RECORDS_H
@@ -51,7 +51,8 @@ CHECK_OFFSET(s_firing_position_search, preferred_flags, 0x69a);
 CHECK_OFFSET(s_firing_position_search, restricts_default_areas, 0x69c);
 CHECK_OFFSET(s_firing_position_search, area_type_mask, 0x69e);
 
-/* The high half of reference selects the point set and the low half selects the point within it. */
+/* Returns the script point named by reference.
+   The high half of reference selects the point set and the low half selects the point within it. */
 inline s_scenario_script_point *scenario_script_point_get(long reference)
 {
 	s_scenario_scripting_view *scenario = (s_scenario_scripting_view *)g_scenario;

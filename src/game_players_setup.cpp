@@ -16,9 +16,9 @@
 /* the options that the game in progress keeps */
 #define CURRENT_OPTIONS ((s_game_options *)&g_current_game->game_type)
 
-// A map restart keeps the players and skips setup. Otherwise this sets the machines, creates the players
-// and loads hint progress from local profiles. It rebuilds the watcher's player list after creation only
-// if the simulation is initialized and is not loading a saved state.
+// Sets the machines and creates the players from the game's options, and loads hint progress from local profiles.
+// A map restart keeps the players and skips all this. The simulation watcher, which follows the players of the
+// network session, gets a new player list only if the simulation is initialized and is not loading a saved state.
 // @retail 0x137e40
 void game_add_from_options(void)
 {

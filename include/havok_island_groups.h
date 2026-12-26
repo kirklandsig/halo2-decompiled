@@ -40,7 +40,8 @@ struct s_havok_island_split_groups : s_havok_island_group_array
 	~s_havok_island_split_groups();
 };
 
-/* The splitter supplies both work arrays. Parents has one index per body and scratch has one root per pair. */
+/* The splitter supplies both work arrays. Each body has an entry in parents containing
+   its parent index or, for a root, the negative group size. Scratch holds one root index per pair. */
 class c_havok_island_union_find
 {
 public:

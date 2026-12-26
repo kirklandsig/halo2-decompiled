@@ -9,6 +9,12 @@
 #include "havok_rigid_body_factory.h"
 #include "havok_query_transform.h"
 #include "havok_quaternions.h"
+#include "havok_entity_registry.h"
+
+// No object has this filter group. The others are an object slot plus one, at most 0x800 (k_object_capacity).
+#define k_fallen_body_filter_group 0x802
+// The bit s_havok_component::transformed.
+#define k_havok_component_transformed_flag 0x40
 
 class c_havok_shape_type
 {
@@ -23,13 +29,16 @@ public:
 
 struct s_havok_shape_wrapper : c_havok_shape_type
 {
- byte field_4[8];
+ word size_and_flags;
+ word reference_count;
+ long user_value;
  s_havok_shape_wrapper *wrapped_shape;
  hkTransform local_transform;
 };
 
 // This view of s_havok_body_description in havok_motion_description.h has game vectors and float
-// coefficients and frees its own property list to match the original's code. It frees eight bytes for each slot.
+// coefficients and frees its own property list to match the original's code. It frees eight bytes for each slot,
+// unless the high bit of the capacity marks storage that the list does not own.
 #define s_havok_component_body_description_view s_havok_body_description
 struct s_havok_component_body_description_view
 {
@@ -39,7 +48,10 @@ struct s_havok_component_body_description_view
  void *properties;
  long property_count;
  dword property_capacity_and_flags;
- byte field_18[8];
+ byte material_kind;
+ byte unknown19;
+ short contact_report_delay;
+ byte unknown1c[4]; // The vectors start on a 16-byte boundary.
  hkVector4 transform_translation;
  c_component_rotation orientation;
  hkVector4 linear_velocity;
@@ -51,22 +63,27 @@ struct s_havok_component_body_description_view
  s_havok_component_body_description_view();
  ~s_havok_component_body_description_view()
  {
-  if (!(property_capacity_and_flags & 0x80000000))
-   g_havok_memory_allocator->release_block((long)properties, (property_capacity_and_flags & 0x7fffffff) * 8, 0x12);
+  if (!(property_capacity_and_flags & k_havok_array_unowned_flag))
+   g_havok_memory_allocator->release_block((long)properties, (property_capacity_and_flags & k_havok_array_capacity_mask) * 8,
+    k_havok_array_block_tag);
  }
 };
 #undef s_havok_component_body_description_view
 
+// A view of s_object_common_datum. The bits are those of its rigid_body_flags.
 struct s_havok_object_motion_flags
 {
- byte field_0[0xc0];
- word field_c0 : 5;
+ byte unknown00[0xc0];
+ word : 5;
  word has_fixed_motion : 1;
- word field_c2 : 10;
+ word : 10;
 };
 
-// Fixed objects force motion mode 7. Layer 10 shares filter group 0x802 even if the layer changes to 2.
-// Other bodies use the object slot plus one as their filter group.
+// Builds a rigid body for the component from a shape, a pose in the world and the physical properties, and returns it.
+// An object with fixed motion overrides the requested motion.
+// Bodies in the same filter group never collide. A body's group is its object's slot plus one, so the bodies of one
+// object pass through each other. The bodies of fallen characters, in layer 10 (_havok_collision_layer_biped_fallen),
+// all share one group, and they keep it when override_layer moves them to layer 2.
 // @retail 0x1d70d0
 c_havok_rigid_body *havok_component_create_rigid_body(
  s_havok_component *component, s_havok_shape_wrapper *shape, bool fold_transform, bool keep_tree,
@@ -82,8 +99,8 @@ c_havok_rigid_body *havok_component_create_rigid_body(
  c_component_rotation orientation;
  orientation.set(pose->m_rotation);
  byte *object = (byte *)OBJECT_DATUM_AT(component->object_index);
- if (TEST_FIELD_BIT(((s_havok_object_motion_flags *)object)->has_fixed_motion)) *motion_override = 7;
- if (collision_layer == 10) filter_group = 0x802;
+ if (TEST_FIELD_BIT(((s_havok_object_motion_flags *)object)->has_fixed_motion)) *motion_override = _havok_motion_kind_fixed;
+ if (collision_layer == 10) filter_group = k_fallen_body_filter_group;
  ((s_havok_rotation_quaternion *)&orientation)->havok_quaternion_normalize();
  description.local_center_of_mass = *mass_center;
  description.friction = surface_friction;
@@ -98,14 +115,15 @@ c_havok_rigid_body *havok_component_create_rigid_body(
  description.linear_damping = linear_drag;
  description.angular_damping = angular_drag;
 
- // The model builder keeps the tree wrapper (0x13) when it requests fixed or keyframed motion.
- if (!keep_tree && description.collision_shape->havok_shape_get_kind() == 0x13)
+ // A MOPP shape is a search tree around the shape that it wraps. Without keep_tree the body gets the wrapped shape
+ // alone. The model builder keeps the tree when it requests fixed or keyframed motion.
+ if (!keep_tree && description.collision_shape->havok_shape_get_kind() == _havok_shape_type_mopp)
   description.collision_shape = description.collision_shape->wrapped_shape;
 
- // For a model with one body, fold the transform wrapper (0x15) into the body's world pose.
- // Bit 6 tells the component to apply the saved inverse when reading the pose back.
+ // For a model with one body, fold the transform wrapper into the body's world pose.
+ // The flag tells the component to apply the saved inverse when reading the pose back.
  // The same inverse takes the center of mass into the child's frame.
- if (fold_transform && description.collision_shape->havok_shape_get_kind() == 0x15)
+ if (fold_transform && description.collision_shape->havok_shape_get_kind() == _havok_shape_type_transform)
  {
   s_havok_shape_wrapper *wrapper = description.collision_shape;
   description.collision_shape = wrapper->wrapped_shape;
@@ -114,7 +132,7 @@ c_havok_rigid_body *havok_component_create_rigid_body(
   description.transform_translation.m_quad = child_pose.columns[3];
   description.orientation.set(*(hkRotation *)&child_pose);
   ((s_havok_rotation_quaternion *)&description.orientation)->havok_quaternion_normalize();
-  component->flags |= 0x40;
+  component->flags |= k_havok_component_transformed_flag;
   component->transform.transform_set_to_inverse(wrapper->local_transform);
   c_transformed_point child_center;
   child_center.transform(&component->transform, &description.local_center_of_mass.m_quad);
@@ -122,7 +140,7 @@ c_havok_rigid_body *havok_component_create_rigid_body(
  }
 
  c_havok_rigid_body *storage = (c_havok_rigid_body *)
-  ((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(0xa0, 0x28);
- storage->allocation_size = 0xa0;
+  ((c_havok_allocator *)g_havok_memory_allocator)->allocate_block((long)sizeof(c_havok_rigid_body), k_havok_entity_allocation_tag);
+ storage->allocation_size = (word)sizeof(c_havok_rigid_body);
  return new (storage) c_havok_rigid_body(&description);
 }

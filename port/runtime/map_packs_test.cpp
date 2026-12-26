@@ -1,6 +1,6 @@
 /* port/runtime/map_packs_test.cpp: tests of the search for map packs
    (map_packs.c) through the game's calls (content_find_first and
-   content_find_next, src/online_feedback.cpp; level_load_map_patch,
+   content_find_next, src/online_content.cpp; level_load_map_patch,
    src/multiplayer_map_packages.cpp). The packs, their maps and the shared map
    file beside them are made up: a record with the game's own sum, alone in a
    patch.lvl or with others in a patch_v3.lvl, and a map that is a header with

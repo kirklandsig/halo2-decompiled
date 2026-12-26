@@ -16,14 +16,14 @@
 #include "render_geometry.h"
 #include "effects.h"
 #include "vertex_inputs.h"
-#include "camera_director_and_spectator.h"
+#include "effect_sprite_drawing.h"
 #include "character_physics_walking.h"
 #include "fullscreen_passes.h"
 #include "shader_pass_parameters.h"
 #include "particle_shader_inputs.h"
 #include "particle_simulation_and_rendering.h"
 #include "particle_sprite.h"
-#include "biped_airborne.h"
+#include "particle_tag_interface.h"
 #include "geometry_cache.h"
 #include "render_device.h"
 #include "particle_mesh.h"
@@ -76,7 +76,7 @@ void __stdcall particle_render_sprite_pass(s_interface_definition *definition, l
 				long bitmap_tag_index = first_shader->bitmaps[bitmap_slot].bitmap_tag_index;
 				if (bitmap_tag_index != NONE)
 				{
-					draw_context.bitmap = g_tag_instances[bitmap_tag_index & k_tag_index_mask].group;
+					draw_context.bitmap = g_tag_instances[bitmap_tag_index & k_tag_index_mask].bitmap;
 					long sequence_count = draw_context.bitmap->sequence_count;
 					if (sequence_count > 0)
 						draw_context.sequence = draw_context.bitmap->sequences +

@@ -34,9 +34,10 @@ enum
 #define k_body_depleted_distance_scale 1.7f
 #define k_model_camouflage_strength 0.99f
 
-// Sets up an object's render batch, choosing the detail level and overlays. Returns the number of models
-// to draw, or zero when hidden. Nonzero query_mode (light and shadow queries) skips vertex lighting
-// and all overlays except camouflage.
+// Sets the flags, overlays and sort levels of an object's render batch and chooses the detail level. Returns the
+// number of models to draw, or zero when hidden. object_render_batch_prepare then fills the rest of the batch, with
+// the models and their sections. Nonzero query_mode (light and shadow queries) skips vertex lighting and all
+// overlays except camouflage.
 // @retail 0x4bcc0
 short object_render_batch_setup(byte *batch_storage, long object_index, real distance, long query_mode,
 	bool *uses_first_person_models, bool ignores_first_person, signed char *detail_level)
@@ -53,6 +54,7 @@ short object_render_batch_setup(byte *batch_storage, long object_index, real dis
 		visible = true;
 		is_target = object_index == g_first_person_render_models.object_index;
 	}
+	// The pointer is required in spite of this test. A visible object reads it again below.
 	if (uses_first_person_models)
 		*uses_first_person_models = is_target;
 	if (visible)
@@ -104,7 +106,7 @@ short object_render_batch_setup(byte *batch_storage, long object_index, real dis
 							distance *= k_body_depleted_distance_scale;
 						real fraction;
 						*detail_level = (signed char)object_choose_detail_level(object_index, distance,
-							(real const *)(model_data + (long)offsetof(s_model_tag_view, distance_settings.end_distance)), &fraction);
+							(s_model_distance_settings const *)(model_data + (long)offsetof(s_model_tag_view, distance_settings)), &fraction);
 						long maximum = (batch->flags & k_render_batch_light_transfer_flag)
 							? k_light_transfer_detail_limit : g_render_object_detail_level_limit;
 						*detail_level = (signed char)PIN(*detail_level, 0, maximum);

@@ -6,8 +6,10 @@
 #include "gamepad_preferences.h"
 #include "input_gamepads.h"
 
-/* input_apply_layouts fills one record per gamepad. Button counts and hold times are indexed
-   by action. The look values are stick deflections before the game applies the turn rate. */
+/* One gamepad's input for this frame, after the player's button and stick layouts. input_apply_layouts
+   fills it for each connected gamepad. For a disconnected one it only clears has_mapped_state in
+   s_player_gamepad_storage, so the last input stays here. Button counts and hold times are indexed by
+   action (e_gamepad_action). The look values are stick deflections before the game applies the turn rate. */
 struct s_player_control_gamepad_state
 {
 	byte button_frame_count[k_gamepad_action_count];
@@ -48,8 +50,9 @@ CHECK_SIZE(s_player_gamepad_storage, 0x1bc);
    start time of the grace period for gamepad changes. */
 void player_input_clear_all(void);
 
-/* Sets the four gamepads to their defaults and records which are connected. The grace period keeps a
-   gamepad change from immediately ending a movie. */
+/* Sets the four gamepads to their defaults, records which are connected and starts a grace period of two
+   seconds, in which plugging a gamepad in or out does not end a movie. If the first gamepad was plugged in
+   more than two seconds ago, a change can still end the movie. */
 void input_gamepad_state_initialize(void);
 
 #endif

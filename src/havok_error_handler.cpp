@@ -2,6 +2,9 @@
 // The default Havok error handler filters reports by ID and source location before dispatch.
 // Each location has a count shared by all report levels. The game formats reports
 // that pass both filters, then discards the formatted text.
+// The first argument of show is the level. It selects the output function in havok_report_dispatch.cpp.
+// Level 0 is an error. What sets levels 2 and 3 apart is unknown, because no output function writes anything.
+// The last argument of show has no effect.
 #include "havok_default_error_handler.h"
 
 enum
@@ -9,6 +12,7 @@ enum
 	_havok_report_level_error = 0
 };
 
+// Reports at level 2 unless the ID or the source location is silenced.
 // @retail 0x2d8030
 void c_havok_default_error_handler::havok_error_handler_report_level2(char const *title, long id, char const *message, char const *file, long line)
 {
@@ -18,7 +22,8 @@ void c_havok_default_error_handler::havok_error_handler_report_level2(char const
 	}
 }
 
-// Either list can silence a report. The location check ignores directories and the case of ASCII letters.
+// Returns true if the report's ID or its source location is in the list of silenced ones.
+// The location check ignores directories and the case of ASCII letters.
 // @retail 0x2d81f0
 s_havok_boolean_flag c_havok_default_error_handler::is_silenced(char const *file, long line, long id)
 {
@@ -32,6 +37,7 @@ s_havok_boolean_flag c_havok_default_error_handler::is_silenced(char const *file
 	return s_havok_boolean_flag(false);
 }
 
+// Reports an error unless the ID or the source location is silenced.
 // @retail 0x2d82e0
 void c_havok_default_error_handler::havok_error_handler_report_error(char const *title, long id, char const *message, char const *file, long line)
 {
@@ -41,6 +47,7 @@ void c_havok_default_error_handler::havok_error_handler_report_error(char const 
 	}
 }
 
+// Reports at level 3 unless the ID or the source location is silenced.
 // @retail 0x2d8330
 void c_havok_default_error_handler::havok_error_handler_report_level3(char const *title, long id, char const *message, char const *file, long line)
 {
@@ -50,6 +57,7 @@ void c_havok_default_error_handler::havok_error_handler_report_level3(char const
 	}
 }
 
+// Silences a report ID, or lets its reports through again.
 // Enabling an ID leaves any filters on source locations in effect.
 // @retail 0x2d8380
 void c_havok_default_error_handler::set_enabled(long id, bool enabled)

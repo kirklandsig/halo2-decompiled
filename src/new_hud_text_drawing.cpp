@@ -20,11 +20,11 @@
 #include "color_conversion.h"
 #include "new_hud_anchors.h"
 
-/* The size of the space in which a text is measured, before it is placed. */
+/* The width and height in pixels of the space in which a text is measured, before it is placed. */
 enum { k_text_measure_size = 1000 };
 
 // Draws a text widget at its anchor, moved by the offset for the layout size and by the widget's functions.
-// Leaves the widget's font set even when characters are loading.
+// Skips the draw while characters are still loading, but leaves the widget's font set.
 // @retail 0x22aa16 standard
 void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data, byte const *widget_data,
 	real const *input_values)
@@ -57,7 +57,7 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 			shader_inputs_mark_light_changed();
 			shader_inputs_set_context(0);
 			shader_inputs_set_context(&g_new_hud_function_context);
-			unpack_color3f(g_hud_tag_settings->message_color, (color3f *)&g_interface_draw_inputs);
+			unpack_color3f(g_hud_tag_settings->message_color, &g_interface_draw_inputs.marker_color);
 			shader_pass_set(widget->shader_tag_index, 0, k_widget_shader_stage, 0, 0, k_widget_shader_scale);
 			texture_stages_apply();
 			g_text_draw_state.first_line_indent = 0;

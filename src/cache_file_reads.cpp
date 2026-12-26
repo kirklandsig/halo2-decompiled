@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* Reads from the cache files on the hard disk, and opens them all at startup. */
+/* Reads from the cache files, the copies of maps on the hard disk, and opens them all at startup. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -130,18 +130,15 @@ PRIVATE inline void cache_wait_for_completion(bool volatile *done)
 	}
 }
 
-/* Empties the same four strings as the constructors of s_cache_initial_header. */
+/* Empties the four strings of a header, as the constructors of s_cache_initial_header (disc_error_overlay.cpp) do
+   for the headers in the table. */
 PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 {
-	byte *data = (byte *)header;
-	data[offsetof(s_cache_header, map_file_path)] = 0;
-	data[offsetof(s_cache_header, build_version)] = 0;
-	data[offsetof(s_cache_header, name)] = 0;
-	data[offsetof(s_cache_header, current_map.map_name)] = 0;
+	header->map_file_path[0] = 0;
+	header->build_version[0] = 0;
+	header->name[0] = 0;
+	header->current_map.map_name[0] = 0;
 }
-
-/* The place of a field of the map's header (s_cache_header, s_copy_header_view) in a cache file. */
-#define CACHE_FILE_HEADER_OFFSET(type, field) (offsetof(s_cache_file, header) + offsetof(type, field))
 
 /* Opens the cache files of all slots and deletes those of slots that the game does not have. The first size
    mismatch also deletes all later slots before resizing begins. Invalid maps lose their in-memory headers. The
@@ -208,8 +205,10 @@ void cache_files_open_slots(void)
 					{
 						s_cache_header header;
 						cache_header_initialize_strings(&header);
-						map_valid = cache_file_read_map_header(
-							(char const *)file + CACHE_FILE_HEADER_OFFSET(s_cache_header, map_file_path), &header);
+						// The path in the slot's own header names the source file. It is reached by its offset, since
+						// reading the field by its name gives other code here.
+						map_valid = cache_file_read_map_header((char const *)file +
+							(offsetof(s_cache_file, header) + offsetof(s_cache_header, map_file_path)), &header);
 						if (map_valid)
 							map_valid = ((s_cache_header const *)file->header)->map_value == header.map_value;
 						/* This is never true, because only the campaign shared map gets here. The test would compare the
@@ -218,12 +217,12 @@ void cache_files_open_slots(void)
 						{
 							for (long type = 0; type < k_map_dependency_count; type++)
 							{
-								if (*((byte *)file + CACHE_FILE_HEADER_OFFSET(s_copy_header_view, dependencies_required) + type))
+								if (((s_copy_header_view const *)file->header)->dependencies_required[type])
 								{
-									FILETIME const *current = (FILETIME const *)((byte *)cache_file_from_type(type) +
-										CACHE_FILE_HEADER_OFFSET(s_copy_header_view, source_time));
-									FILETIME const *stored = (FILETIME const *)((byte *)file +
-										CACHE_FILE_HEADER_OFFSET(s_copy_header_view, dependency_times) + type * sizeof(FILETIME));
+									FILETIME const *current =
+										&((s_copy_header_view const *)cache_file_from_type(type)->header)->source_time;
+									FILETIME const *stored =
+										&((s_copy_header_view const *)file->header)->dependency_times[type];
 									map_valid = valid_types[type];
 									if (map_valid)
 										map_valid = CompareFileTime(current, stored) == 0;

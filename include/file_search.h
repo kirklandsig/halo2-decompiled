@@ -16,24 +16,27 @@ enum e_file_search_flags
 
 struct s_file_location;
 
-/* Path buffers hold 256 characters including the final zero. Leave room for a separator.
-   Appends a nonempty name, inserting a backslash if needed. */
+/* Appends a nonempty name to a path, with a backslash between if needed. Path buffers hold
+   256 characters including the final zero, and the separator needs room too. */
 void __fastcall file_path_append_name(char *path, const char *name);
 
 /* Appends a nonempty extension. Inserts a dot only if the path already contains text. */
 void __fastcall file_path_append_extension(char *path, const char *extension);
 
-/* Cuts at the last backslash, clearing the path if there is none. */
+/* Cuts a path at its last backslash, clearing the path if there is none. If the path ends in a backslash,
+   only that goes. */
 void __fastcall file_path_string_cut_last_part(char *path);
 
 /* Splits path in place. All four outputs point into it. The backward scan skips path[0].
    For a file, replaces the last dot in the file name and the preceding backslash with zeros
-   when present. For a directory, name and extension point to the terminating zero.
-   directory_name points past the last backslash in the directory, or to an empty string. */
+   when present. An empty name or extension does not count as found, so the scan splits again at the next
+   separator: a.b. gives the name a and the extension b. For a directory, name and extension point to the
+   terminating zero. directory_name points past the last backslash in the directory, or to an empty string. */
 void __fastcall file_path_string_separate_parts(char *path, char **name, char **extension,
 	char **directory, char **directory_name, bool is_file);
 
-/* Prepends the disc root unless the path starts with a drive letter, a colon and a backslash. */
+/* Copies path to dest with the disc root in front, or as it is if it starts with a drive letter, a colon and
+   a backslash. dest is a separate buffer of 256 characters, since it is cleared before path is read. */
 void __fastcall file_path_make_absolute(const char *path, char *dest);
 
 /* Returns the number of references written to files, up to maximum_count. A recursive search

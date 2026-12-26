@@ -156,8 +156,8 @@ void game_state_write_next_copy(void)
 	{
 		g_game_state_module_callback_table[i](k_save_default_flags);
 	}
-	g_game_state_globals.counter = 0;
-	g_game_state_globals.time = g_game_time_globals->game_time;
+	g_game_state_globals.quick_revert_count = 0;
+	g_game_state_globals.last_save_tick = g_game_time_globals->game_time;
 	g_game_state_globals.has_previous_save = g_game_state_globals.has_selected_save;
 	g_game_state_globals.slot = (g_game_state_globals.slot + 1) % (long)k_checkpoint_slot_count;
 	game_state_cache_write(g_game_state_globals.slot);
@@ -240,7 +240,8 @@ bool game_state_header_fits_build(s_arena_header const *header)
 	return result;
 }
 
-// Checks whether the two game state headers describe the same map and structure BSP with compatible session options.
+// Checks whether the headers agree on the map and the loaded part of the level (the structure BSP)
+// and have compatible session options.
 // Checks only the first header against the current build.
 // @retail 0x124590
 bool game_state_headers_match(s_arena_header const *header, s_arena_header const *other)
@@ -279,11 +280,10 @@ bool game_state_core_read(char const *name, void *buffer, dword size)
 #if GAME_BUILD
 enum { k_checkpoint_read_attempts = 5 };
 
-/* A state on its way back into the game. The console reads over the running game, which a read that breaks off leaves
-   half changed. */
+/* The port reads into a separate buffer so a short read cannot overwrite part of the running game. */
 static dword g_state_read_back[k_game_state_size / sizeof(dword)];
 
-/* Reads the last checkpoint into g_state_read_back. False if no attempt brings one that fits. */
+/* Returns true once g_state_read_back holds a complete checkpoint with a matching header. */
 static bool game_state_read_last_save(s_arena_header const *saved_header)
 {
 	for (long attempt = 0; attempt < k_checkpoint_read_attempts; attempt++)
@@ -296,8 +296,9 @@ static bool game_state_read_last_save(s_arena_header const *saved_header)
 }
 #endif
 
-// Goes back to the selected checkpoint, or asks for the level to start again if that checkpoint is unavailable
-// or does not fit the running game. Cinematic music survives only when both sound flags are set.
+// Restores the selected checkpoint. A failed check before the read requests a level restart.
+// The port requests the main menu if none of five attempts reads a full state with a matching header.
+// Cinematic music survives only when both sound flags are set.
 // @retail 0x123f60
 void game_state_restore_selected_save(dword revert_flags)
 {
@@ -335,7 +336,7 @@ void game_state_restore_selected_save(dword revert_flags)
 					else
 						callback_flags &= ~k_load_keep_cinematic_music_flag;
 
-#if GAME_BUILD /* The console reads for ever when the file brings another header each time. */
+#if GAME_BUILD /* A persistent header mismatch leaves the console in the retry loop below. */
 					if (!game_state_read_last_save(&saved_header))
 					{
 						port_game_note("the last checkpoint cannot be read, so the game goes back to the main menu");
@@ -371,7 +372,7 @@ void game_state_restore_selected_save(dword revert_flags)
 void game_state_load_from_profile(long profile_index)
 {
 	s_arena_header saved_header;
-#if GAME_BUILD /* The console checks the file, then reads it a second time over the running game. Here one read brings all. */
+#if GAME_BUILD /* The port checks and loads one copy. The console rereads the file over the running game. */
 	bool is_read = game_state_profile_read(profile_index, g_state_read_back, k_game_state_size);
 	saved_header = *(s_arena_header const *)g_state_read_back;
 	if (!is_read)
@@ -432,7 +433,7 @@ void game_state_restore_from_core_file(char const *name)
 		if (structure_change(core_header.loaded_level_part, true) &&
 			game_state_headers_match(&core_header, g_game_state_globals.arena))
 		{
-#if GAME_BUILD /* The console goes on with what a file that ends early has brought. */
+#if GAME_BUILD /* A short read on the console can leave part of the old game state in place. */
 			if (!game_state_core_read(name, g_state_read_back, k_game_state_size))
 			{
 				port_game_note("a core file ends early, so the game goes back to the main menu");
@@ -482,7 +483,7 @@ void game_state_save_to_profile(s_saved_game_file_task_view *task)
 	else if (game_state_profile_write(profile_index, g_game_state_globals.base_address,
 		(long)sizeof(s_arena_header), k_game_state_size))
 	{
-		task->state = 0;
+		task->state = _saved_game_error_none;
 		task->done = true;
 		task->succeeded = true;
 		player_slot_mark_campaign_saved(slot_index);

@@ -2,6 +2,11 @@
 // Havok reads binary files through standard I/O and keeps a one-byte status flag.
 #include "havok_stdio_reader.h"
 
+// The port's stdio.h declares fseek without the origin constants.
+#ifndef SEEK_SET
+#define SEEK_SET 0
+#endif
+
 // @retail 0x2d7880
 c_havok_stdio_reader::c_havok_stdio_reader(const char *name)
 	: is_ok(true)
@@ -22,7 +27,7 @@ long c_havok_stdio_reader::set_mark(long limit)
 // @retail 0x2d78e0
 long c_havok_stdio_reader::rewind_mark()
 {
-	return seek(saved_position, 0);
+	return seek(saved_position, SEEK_SET);
 }
 
 // Reads up to count bytes from the file and returns the number read.

@@ -86,7 +86,50 @@ To change which objects share a slot, change their packing order or their interf
 can change the packing order, as can reaching a tied count earlier. A store while the other object is live
 prevents the two from sharing a slot. Another option is to use one variable for both jobs.
 
-## 4. Reading a compiler trace
+## 4. Which file a function may stand in
+
+Most functions compile to the same code in any file and at any place in the link order. Full checks of the whole
+program (12,798 functions) show where that ends. Below, "changed" counts the functions that came out with other code.
+
+- **A file may be cut in two or more pieces.** The pieces stand next to each other in `config/source_order.txt`. In
+  one round 57 files gave away 221 functions, 182 of them to 52 new files: changed 0. A subject in the middle may
+  leave too, and what stood around it stays one file.
+- **A function may move to a file far away in the order.** In the same round 39 functions went to files that were
+  there already, up to 711 places away: changed 0. Their place inside the new file did not matter.
+- **The flags belong to the function.** 15 of these functions got other flags from their new file, with or without
+  `/Ob1` or `/arch:SSE`, and stayed the same. Four did not:
+  - `particle_get_tag_interface` has `/Ob1`. In a file without it, 38 callers change, at the old place in the order
+    and elsewhere: the original has its code in line, and now they call it. With `/Ob1` it may stand 1,469 places
+    away.
+  - `object_get_damage_info` is the other way round. In the `/Ob1` file of the damage code, three callers change. They
+    call it, and the original has it in line.
+  - `network_session_manager_get_active` has no floating point number and needs `/arch:SSE` all the same. The option
+    also allows conditional moves (`cmovne`).
+  - `array_fill_sixteen_longs` comes from a `/O2` file. In a `/O1` file it changes, and so does its caller.
+
+  The port reads the same line. In a file without `/arch:SSE` it rounds every step of float arithmetic as the float
+  unit does ([float_rounding.md](../port/compat/docs/float_rounding.md)). A function with such arithmetic can keep its
+  match in the other kind of file and still compute something else in the port.
+  `python3 port/compat/same_code.py COMMIT` shows it. It also lists functions that differ without harm: a function
+  they call came into their file or left it, or their constants have another place.
+
+  When the check refuses the flags of the new file, the function goes to another file with its old flags or gets a
+  small one, as in [particle_tag_interface.cpp](../src/particle_tag_interface.cpp).
+- **The order matters in two groups of functions that call each other.** With all 1,087 files of the whole-program
+  pass in a random order, 42 functions change: the hand-over of a network session
+  ([network_session_host_and_peers.cpp](../src/network_session_host_and_peers.cpp),
+  [party_and_match_sessions.cpp](../src/party_and_match_sessions.cpp),
+  [network_session_client.cpp](../src/network_session_client.cpp)) and what it reaches. With all files in the order of
+  their addresses, 283 change, most of them in the characters' AI. With 60 or 200 files at random places, none did.
+- **Declarations, records and constants move freely between headers.** A file then has to include the header that
+  declares what it names. Some files got a name through another header and need an include of their own.
+- **Files with `/GL-` are compiled one by one.** The physics library has these. They may be cut like the others (8
+  functions, changed 0), but the compiler sees only what the file and its headers hold. A helper that a function has
+  in line goes with it or into a header.
+
+The full check has the last word: `python tools/check.py` without an address looks at the whole program.
+
+## 5. Reading a compiler trace
 
 These examples from @andrewnakas describe choices in traced variants of
 functions that now match. The numbers belong to those variants.

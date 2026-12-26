@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // The sweep radius encloses the shape's local bounding box even when the centre
-// of mass lies away from the centre of the box.
+// of mass lies away from the centre of the box. The constructor of the sphere motion stands here too.
 #include <xmmintrin.h>
 #include "sphere_motion.h"
 #include "havok_body_motion_entity.h"
@@ -23,16 +23,18 @@ struct s_havok_local_shape_bounds
 class c_havok_shape_bounds_source
 {
 public:
+	// The first five entries hold the places of the functions that every c_havok_object_base has.
 	virtual void slot_0() {}
 	virtual void slot_1() {}
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual void slot_5() {}
-	// The tolerance expands the transformed bounds.
+	virtual long shape_kind() { return 0; }
+	// Writes the shape's bounding box after the transform. The tolerance expands the box.
 	virtual void bounds(s_havok_shape_bounds_transform const *transform, float tolerance, s_havok_local_shape_bounds *out) const {}
 };
 
+// The part of c_motion_fields that this calculation needs: the sweep radius and the local centre of mass.
 struct s_havok_motion_sphere
 {
 	char unknown0[0xc];
@@ -52,11 +54,12 @@ inline float havok_vector_xyz_length(__m128 const &v)
 	__m128 const squares = _mm_mul_ps(v, v);
 	float result;
 	_mm_store_ss(&result, _mm_sqrt_ss(_mm_add_ss(
-		_mm_shuffle_ps(squares, squares, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares))));
+		_mm_shuffle_ps(squares, squares, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_y), squares))));
 	return result;
 }
 
+// Sets the radius of a sphere around the body's centre of mass that encloses the shape's local box.
 // Half the diagonal reaches every corner from the box centre. Add the offset to the motion centre.
 // @retail 0x3117b0
 void c_havok_motion_radius_calculator::havok_motion_compute_bounding_radius()
@@ -69,6 +72,7 @@ void c_havok_motion_radius_calculator::havok_motion_compute_bounding_radius()
 	sphere->radius = diagonal * 0.5f + havok_vector_xyz_length(_mm_sub_ps(box_centre, sphere->centre));
 }
 
+// A sphere motion starts at rest at the given pose.
 // The four vector constructors clear the accumulated force, torque and both saved velocities.
 // @retail 0x311890
 c_havok_sphere_motion::c_havok_sphere_motion(void const *position, void const *orientation) : c_motion_dispatch(position, orientation)

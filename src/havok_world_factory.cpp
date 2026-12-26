@@ -7,7 +7,8 @@
 
 CHECK_SIZE(c_havok_world, 0x260);
 
-// The constructor checks the supplied version against 0x4f4c.
+// Returns a new world built from the settings. k_havok_world_version is the number that the constructor
+// expects from its caller. With any other it reports an error.
 // @retail 0x311140
 c_havok_world *__cdecl havok_world_create_from_description(s_havok_world_settings const &description)
 {

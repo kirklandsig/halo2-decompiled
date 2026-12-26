@@ -23,7 +23,7 @@ GAME_CXX = ["clang++", "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-
 LINK = ["clang", "--target=i686-linux-gnu", "-m32", "-no-pie", "-Wl,--gc-sections"]
 SECTIONS = ["-ffunction-sections", "-fdata-sections"]
 
-GAME_SUPPORT = ("sound_mixbins", "sound_filter_coefficients", "sound_driver_static_block", "biped_airborne",
+GAME_SUPPORT = ("sound_mixbins", "sound_filter_coefficients", "sound_driver_static_block", "clamped_inverse_lerp",
                 "crc", "sound_cache", "tag_function", "curve_tables")
 RESET_COUNTER = "g_dwDirectSoundDeltaPanicCount"
 
@@ -173,13 +173,13 @@ def link_objects(objects, nm, log):
 def game_support(game, name, log):
     # The ratio helper and one virtual send exist only inline in their own
     # units. Force their ordinary out-of-line copies for the real callers.
-    if name in ("biped_airborne", "sound_stream_codecs"):
+    if name in ("clamped_inverse_lerp", "sound_stream_codecs"):
         path = OUT / ("keep_" + name + ".cpp")
         body = '/* Retain the inline game helper referenced by another unit. */\n'
         if name == "sound_stream_codecs":
             body += '#define __forceinline inline\n'
         body += f'#include "{name}.cpp"\n'
-        if name == "biped_airborne":
+        if name == "clamped_inverse_lerp":
             body += 'auto *volatile keep_ratio = &real_inverse_lerp_clamped;\n'
         else:
             body += ('void keep_send(c_sound_effects *e, s_mixbin_settings *bins) {\n'

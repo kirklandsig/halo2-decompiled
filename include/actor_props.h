@@ -1,4 +1,4 @@
-/* A prop is an object or swarm known to a group of actors. Each actor has its own reference
+/* A prop is an object or swarm known to a group of actors (a clump). Each actor has its own reference
    to the prop and can track it, remember its last position and search for it. */
 
 #ifndef ACTOR_PROPS_H
@@ -7,6 +7,8 @@
 #include "base_definitions.h"
 
 union vector3f;
+union point3f;
+struct s_actor_perception_origin;
 struct s_actor_object_observation;
 struct s_prop_tracking_view;
 struct s_prop_datum;
@@ -61,14 +63,15 @@ void __fastcall prop_view_initialize(s_prop_tracking_view *view);
 /* Starts the search for a prop over and allows its search callouts to be made again. */
 void __fastcall prop_search_reset(long prop_ref_index);
 
-/* Frees the tracking record and its slot in the actor. An enemy becomes unknown again. Other props in
-   state 2 or higher return to perception state 1. */
+/* Frees the tracking record and its slot in the actor. An enemy becomes unknown again.
+   Other props return to the perceived state if the actor has just lost them,
+   remembers them or is regaining contact with them. */
 void __fastcall prop_tracking_release(long actor_index, long prop_ref_index);
 
 /* Releases any tracking record and clears both the perception state and accumulated notice level. */
 void __fastcall actor_forget_prop(long prop_ref_index, long actor_index);
 
-/* Returns a detection level of three for a recent event of type 3 and zero for any other. */
+/* Returns detection level 3 for a recent scripted event (type 3) and zero for any other event. */
 short __fastcall prop_ref_get_event_priority(long prop_ref_index);
 
 /* Finish a tracked search silently for reason 0. Reasons 1, 2 and 3 can prompt callouts for a timeout, no more
@@ -105,7 +108,7 @@ bool __fastcall prop_is_last_position_checked(s_prop_node_view *node);
 bool __fastcall prop_ref_can_be_remembered(s_prop_datum *datum);
 
 /* Return true if any tracking records were freed. First try actors asleep for over 15 seconds
-   and outside the loaded BSP. If fewer than five records are freed, accept either condition,
+   and outside the loaded part of the level. If fewer than five records are freed, accept either condition,
    then any sleeping actor. Do nothing until the next reclaim time passes. */
 bool __fastcall prop_tracking_reclaim_inactive();
 
@@ -117,8 +120,9 @@ void __fastcall actor_announce_heard_prop(long prop_ref_index, long actor_index,
    Repeated calls leave the timer running. */
 void __fastcall actor_remember_prop(long prop_ref_index);
 
-/* When the clump already perceives the prop, only certain enemies and player-controlled
-   props need an individual test. */
+/* Returns true if the actor can test its own perception of the prop.
+   Any type qualifies unless the clump currently perceives the prop. In that case only
+   enemies, player-controlled allies and player-controlled projectiles qualify. */
 bool __fastcall prop_ref_can_test_perception(s_prop_datum *datum);
 
 /* Returns the actor's reference to a prop it has noticed, for an object or for the swarm the object
@@ -137,17 +141,21 @@ long __fastcall prop_tracking_ensure(long actor_index, long prop_ref_index, shor
    for five seconds if the player has an AI record. */
 void __fastcall actor_yield_vehicle_seat(long player_index, long actor_index);
 
-/* Return 0 for silence, including a deaf squad, or 2 or 3 for an audible sound. Gunfire and
-   event 2 score 3 unless deaf. For other sounds an occupant uses the vehicle's sound level. */
+/* Returns 0 for silence, including a deaf squad, or 2 or 3 for an audible sound.
+   Gunfire and _prop_event_also_audible (2) score 3 unless the squad is deaf. Other sounds
+   use the listener's sight point, facing and location. A rider uses the vehicle's volume. */
 short __fastcall prop_rate_audibility(
-	long listener_index, long object_index, short event_type, void *origin, void *point,
+	long listener_index, long object_index, short event_type,
+	s_actor_perception_origin const *listener_sample, point3f const *sound_point,
 	s_location const *location, short perception_mode);
 
-/* Rate the prop from 0 (unseen) to 3 using its sight point and position. Blindness and low
-   activity suppress sight. The optional out_of_range is the address of a flag the caller clears. */
+/* Rates the prop from 0 (unseen) to 3 using its sight point and position.
+   Blindness and low activity suppress sight. Only the sight point of observer_sample
+   is used. Pass an s_prop_motion_sample as prop_motion_bytes. If you need to know
+   whether the range test failed, clear a bool and pass its address in out_of_range. */
 short __fastcall prop_rate_visibility(
-	long actor_index, long prop_ref_index, bool is_player, short perception_mode, void *origin, byte *motion,
-	long out_of_range);
+	long actor_index, long prop_ref_index, bool is_player, short perception_mode,
+	s_actor_perception_origin const *observer_sample, byte *prop_motion_bytes, long out_of_range);
 
 /* Only the current hazard changes whether the actor can dive. An attached hazard prevents a dive
    and prompts line 0xae if the actor has a unit. Hostile or unassigned hazards other than units

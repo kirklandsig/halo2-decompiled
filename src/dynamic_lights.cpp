@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The dynamic lights: how they are made for the scenario, for object attachments and for effects, how their
-   place, color and radius follow their object, which clusters of the level they reach, and the shape and the
-   projections from which they are drawn. Start at lights_advance_tick, near the end. */
+   place, color and radius follow their object, which clusters (regions) of the level they reach, and the shape
+   and the projections from which they are drawn. Start at lights_advance_tick, near the end. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -42,13 +42,13 @@
 #include "structure_cluster_portals.h"
 #include "tag_function.h"
 #include "vehicles.h"
-#include "object_list_storage.h"
+#include "bounding_sphere.h"
 #include "first_person_users.h"
 #include "object_transforms.h"
 #include "render_lights_shadows_sky.h"
 #include "render_device.h"
 #include "camera_observer_motion.h"
-#include "motion_smoothing.h"
+#include "box2f_include_points.h"
 #include "matrix4x3.h"
 #include "frustum_projection.h"
 #include "cluster_reference_lists.h"
@@ -60,6 +60,7 @@
 #include "object_attachment.h"
 #include "object_default_placement.h"
 #include "object_base_type.h"
+#include "game_engine_shared_rules.h"
 
 /* Each slot in the light pool holds an s_light_datum. */
 s_record_pool *g_lights;
@@ -82,7 +83,7 @@ real light_fade_by_camera_distance(point3f const *point, long index, real range,
 
 enum { k_light_limit = 350, k_light_cluster_limit = 512 };
 
-/* The switch of all lights that scripts turn on and off (light_switch_get_fraction), and whether lights are drawn */
+// Declared noinline to match the original's code: the caller keeps a separate call.
 __declspec(noinline) void lights_reset();
 
 // Empties the light pool and the light partition and sets the light globals back to their start values.
@@ -260,13 +261,14 @@ real light_switch_get_fraction()
 	return result;
 }
 
+// Declared noinline to match the original's code: the visibility query keeps a separate call.
 __declspec(noinline) bool light_mark_visited(long index);
 
 // Marks a light as met in the current visibility pass and tells whether this was the first time.
 // @retail 0xc3110
 bool light_mark_visited(long index)
 {
-	s_light_datum *light = (s_light_datum *)g_lights->data + (index & 0xffff);
+	s_light_datum *light = (s_light_datum *)g_lights->data + (index & k_record_pool_index_mask);
 	if (light->stamp != g_light_marks_storage.stamp)
 	{
 		light->stamp = g_light_marks_storage.stamp;
@@ -284,7 +286,7 @@ static inline real light_color_magnitude_squared(vector3f const *color)
 // @retail 0xc3140
 bool light_is_bright_enough(long index)
 {
-	s_light_datum *light = (s_light_datum *)g_lights->data + (index & 0xffff);
+	s_light_datum *light = (s_light_datum *)g_lights->data + (index & k_record_pool_index_mask);
 	bool result = false;
 	if (light->flags & k_light_datum_lit_flag)
 	{
@@ -299,8 +301,8 @@ bool light_is_bright_enough(long index)
 // @retail 0xc19f0
 void light_get_shape(long light_index, s_light_shape *shape)
 {
-	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & 0xffff];
-	s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
+	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & k_record_pool_index_mask];
+	s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & k_tag_index_mask].bytes;
 	s_light_placement *placement;
 	bool from_definition = true;
 	if (light->scenario_index != NONE)
@@ -364,8 +366,8 @@ static __forceinline real light_distance_fade(s_light_datum *light, long index, 
 // @retail 0xc12d0
 void light_update_distance_fades(long light_index)
 {
-	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & 0xffff];
-	s_light_settings volatile *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
+	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & k_record_pool_index_mask];
+	s_light_settings volatile *definition = (s_light_settings *)g_tag_instances[light->tag_index & k_tag_index_mask].bytes;
 	light->distance_fade = light_distance_fade(light, definition->fade_distance, 10.0f, g_light_distance_fade_start_table);
 	light->shadow_opacity = light_distance_fade(light, definition->fade_shadow, 5.0f, g_light_shadow_opacity_fade_start_table);
 	light->shadow_resolution_scale = light_distance_fade(light, definition->fade_shadow, light->fade_radius,
@@ -393,10 +395,10 @@ long lights_collect_first_person(long player_index, long *indices, long maximum)
 		while (data_iterator_next_inlined(&iterator))
 		{
 			long index = iterator.datum_index;
-			s_light_datum *light = &((s_light_datum *)iterator.data->data)[index & 0xffff];
+			s_light_datum *light = &((s_light_datum *)iterator.data->data)[index & k_record_pool_index_mask];
 			if (light->tag_index != NONE)
 			{
-				s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
+				s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & k_tag_index_mask].bytes;
 				if (light_allowed_in_view_mode(index) && (definition->flags & k_light_in_first_person_flag) &&
 					(definition->flags & k_light_follows_camera_flag) && count < maximum)
 					indices[count++] = index;
@@ -521,10 +523,10 @@ void lights_update_distance_fades()
 	long index = data_datum_index(array, record_pool_get_next_used_index(array, 0));
 	while (index != NONE)
 	{
-		s_light_datum *light = &((s_light_datum *)array->data)[index & 0xffff];
+		s_light_datum *light = &((s_light_datum *)array->data)[index & k_record_pool_index_mask];
 		if (light->flags & k_light_datum_lit_flag)
 			light_update_distance_fades(index);
-		index = data_datum_index(array, data_find_index(array, index == NONE ? 0 : (index & 0xffff) + 1));
+		index = data_datum_index(array, data_find_index(array, index == NONE ? 0 : (index & k_record_pool_index_mask) + 1));
 	}
 }
 
@@ -587,7 +589,7 @@ void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shap
 		cone->aspect = shape->cone.aspect;
 		if (definition->bitmap_index != NONE)
 		{
-			s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[definition->bitmap_index & 0xffff].bytes;
+			s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[definition->bitmap_index & k_tag_index_mask].bytes;
 			s_bitmap_element *image = bitmap->bitmaps;
 			cone->aspect = (real)image->height / (real)image->width * cone->aspect;
 		}
@@ -624,9 +626,21 @@ void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shap
 	shape->ready = true;
 }
 
-/* Defined in ctf_touch_return.cpp to match the original's code. With respect_engine set, a multiplayer
-   start with seven or more players disables lights subject to this test. */
-bool lights_engine_enabled(bool respect_engine);
+#define k_engine_at_least_seven_players_bit 1
+
+/* With respect_engine set, reject lights in multiplayer games that started with at least seven
+   players. light_prepare_for_render skips this test for lights marked always enabled. */
+bool lights_engine_enabled(bool respect_engine)
+{
+	bool enabled = true;
+	if (respect_engine)
+	{
+		s_game_engine_globals *globals = (s_game_engine_globals *)g_multiplayer_match_state;
+		if (g_game_engine_table[globals->engine_index])
+			enabled = !(bool)((globals->flags >> k_engine_at_least_seven_players_bit) & 1);
+	}
+	return enabled;
+}
 
 /* Tells whether a light's shape covers anything. */
 static __forceinline bool light_shape_has_extent(s_light_shape const *shape)
@@ -646,8 +660,8 @@ static __forceinline bool light_shape_has_extent(s_light_shape const *shape)
 bool light_prepare_for_render(long light_index, s_light_shape *shape, bool respect_engine)
 {
 	bool result = false;
-	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & 0xffff];
-	s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
+	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & k_record_pool_index_mask];
+	s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & k_tag_index_mask].bytes;
 	bool enabled = true;
 	if (!(definition->flags & k_light_is_always_enabled_flag))
 		enabled = lights_engine_enabled(respect_engine);
@@ -668,7 +682,7 @@ bool light_prepare_for_render(long light_index, s_light_shape *shape, bool respe
 // @retail 0xc35a0
 bool light_get_volume_corners(long light_index, point3f *corners)
 {
-	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & 0xffff];
+	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & k_record_pool_index_mask];
 	s_light_frame *frame = &light->frame;
 	s_light_shape shape;
 	bool result = false;
@@ -721,7 +735,7 @@ bool light_get_volume_corners(long light_index, point3f *corners)
 // @retail 0xc2c50
 void light_compute_fade_sphere(long light_index)
 {
-	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & 0xffff];
+	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & k_record_pool_index_mask];
 	s_light_shape shape;
 	light_get_shape(light_index, &shape);
 	if ((short)shape.kind == _light_kind_sphere)
@@ -756,9 +770,9 @@ byte g_light_extra_markers_seen;
 // @retail 0xc3340
 void __stdcall light_submit_lens_flare(long light_index, long unused)
 {
-	long absolute_index = light_index & 0xffff;
+	long absolute_index = light_index & k_record_pool_index_mask;
 	s_light_datum *light = (s_light_datum *)(g_lights->data + absolute_index * (long)sizeof(s_light_datum));
-	s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
+	s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & k_tag_index_mask].bytes;
 	if (light_allowed_in_view_mode(light_index) && (light->flags_low & k_light_datum_lit_flag))
 	{
 		if (definition->lens_flare_index != NONE)
@@ -809,7 +823,7 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
 			real opacity = PIN((1.0f - light->camouflage_fade) * light->fraction, 0.0f, 1.0f);
 			light_beam_queue_draw(light->owner_index, definition->beam_index,
 				&light->frame.position, LIGHT_AXIS(light, forward), LIGHT_AXIS(light, up),
-				1.0f, opacity, (vector3f *)((byte *)g_color_argb_white + sizeof(real)));
+				1.0f, opacity, (vector3f const *)&g_color_argb_white->rgb);
 		}
 	}
 }
@@ -820,8 +834,8 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
 // @retail 0xc28b0
 void light_compute_bounding_sphere(long light_index)
 {
-	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & 0xffff];
-	s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
+	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & k_record_pool_index_mask];
+	s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & k_tag_index_mask].bytes;
 	s_light_shape shape;
 	light_get_shape(light_index, &shape);
 	if ((short)shape.kind == _light_kind_sphere)
@@ -1028,12 +1042,13 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 	}
 }
 
+// Declared noinline to match the original's code. Most of this file expands light_partition_clear instead.
 void __declspec(noinline) light_remove_from_cluster_partition(long light_index);
 
 /* Takes a light out of the cluster partition. The test is whether it is lit, not whether it is in there. */
 PRIVATE __forceinline void light_partition_clear(long light_index)
 {
-	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & 0xffff];
+	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & k_record_pool_index_mask];
 	if (light->flags & k_light_datum_lit_flag)
 	{
 		cluster_partition_remove(&g_light_visibility_clusters, light_index, &light->first_cluster_reference);
@@ -1069,7 +1084,7 @@ void lights_disconnect_unattached()
 // @retail 0xc3260
 void __stdcall light_disconnect_and_release(long light_index, bool clear_object_flag)
 {
-	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & 0xffff];
+	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & k_record_pool_index_mask];
 	if (light->flags_low & k_light_datum_connected_flag)
 		light_partition_clear(light_index);
 	long object_index = light->parent_index;
@@ -1109,11 +1124,11 @@ void __stdcall light_disconnect_and_release(long light_index, bool clear_object_
 void __stdcall light_connect_to_map(long light_index)
 {
 	s_object_marker marker;
-	long absolute_index = light_index & 0xffff;
+	long absolute_index = light_index & k_record_pool_index_mask;
 	s_light_datum *light = &((s_light_datum *)g_lights->data)[absolute_index];
 	long const &owner_index = light->owner_index;
 	word &flags = light->flags;
-	s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
+	s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & k_tag_index_mask].bytes;
 	if (!(flags & k_light_datum_lit_flag))
 		return;
 	if (flags & k_light_datum_placed_flag)
@@ -1200,7 +1215,7 @@ void __stdcall light_update_color_and_intensity(long light_index);
 long __stdcall light_create_from_placement(long tag_index, long placement_index, bool force,
 	s_light_placement *placement)
 {
-	s_light_settings const *definition = (s_light_settings const *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_light_settings const *definition = (s_light_settings const *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	long result = NONE;
 	bool create = true;
 	if ((definition->flags_low & k_light_is_only_a_flare_flag) ||
@@ -1211,7 +1226,7 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
 		result = record_pool_allocate(g_lights);
 		if (result != NONE)
 		{
-			s_light_datum *light = (s_light_datum *)(g_lights->data + (result & 0xffff) * sizeof(s_light_datum));
+			s_light_datum *light = (s_light_datum *)(g_lights->data + (result & k_record_pool_index_mask) * sizeof(s_light_datum));
 			real distance = 0.0f;
 			light->scenario_index = placement_index;
 			light->start_time = NONE;
@@ -1219,7 +1234,7 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
 			light->attachment_index = NONE;
 			light->parent_index = NONE;
 			light->parent_node_index = NONE;
-			light->name = 0;
+			light->function_name = 0;
 			light->color_index = 0;
 			light->flags = k_light_datum_enabled_flag | k_light_datum_placed_flag;
 			light->tag_index = tag_index;
@@ -1269,7 +1284,8 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
 	return result;
 }
 
-// Creates the lights of the scenario. Lights made on request need a lens flare except in games of types 4 and 5.
+// Creates the lights of the scenario. A light placed for creation on request needs a lens flare unless the game type
+// is 4 or 5. Those two have no name in e_game_loop_state, though session_options_are_valid accepts them.
 // @retail 0xc09c0
 void lights_create_from_scenario(long game_type)
 {
@@ -1297,8 +1313,8 @@ void lights_create_from_scenario(long game_type)
 // @retail 0xc0c80
 void __stdcall light_update_color_and_intensity(long light_index)
 {
-	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & 0xffff];
-	s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
+	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & k_record_pool_index_mask];
+	s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & k_tag_index_mask].bytes;
 	long object_index = NONE;
 	byte *object = NULL;
 	if (light->owner_index != NONE)
@@ -1326,7 +1342,7 @@ void __stdcall light_update_color_and_intensity(long light_index)
 		pair_second.alpha = 1.0f;
 		pair_first.alpha = 1.0f;
 		real *fraction = &light->fraction;
-		object_find_named_value(object_index, light->name, fraction);
+		object_find_named_value(object_index, light->function_name, fraction);
 		object_get_tint_color(object_index, light->color_index, (point3f *)&tint);
 		color_interpolate_with_tint(&first, &second, definition->interpolation_flags,
 			&light->primary_color, &tint, *fraction);
@@ -1357,15 +1373,18 @@ void __stdcall light_update_color_and_intensity(long light_index)
 		light->secondary_color = definition->second_secondary_color;
 		light->intensity = definition->second_intensity;
 	}
-	// The animation, and the camouflage of the unit that carries the light, which dims it
+	// The animation, then the camouflage of the unit that carries the light. The camouflage dims both colors
+	// unless the definition ignores it.
 	light_animation_apply(&definition->animation, light_index,
 		light->fraction, &light->intensity, (vector3f *)&light->primary_color, light->texture_offsets);
 	light->camouflage_fade = 0.0f;
 	if (object)
 	{
 		s_unit_record *parent = UNIT_RECORD_AT(object_get_root(object_index));
+		// The definition is looked up again here to match the original's code.
 		if (((1 << parent->object_type) & k_object_unit_mask) && parent->camouflage_strength > 0.0f &&
-			!(g_tag_instances[light->tag_index & 0xffff].bytes[0] & k_light_ignores_camouflage_flag))
+			!(((s_light_settings *)g_tag_instances[light->tag_index & k_tag_index_mask].bytes)->flags_low &
+				k_light_ignores_camouflage_flag))
 		{
 			real fade = PIN(parent->camouflage_strength, 0.0f, 1.0f);
 			light->camouflage_fade = fade;
@@ -1378,7 +1397,8 @@ void __stdcall light_update_color_and_intensity(long light_index)
 			light->secondary_color.blue *= scale;
 		}
 	}
-	// An enabled light needs a positive radius and at least one nonzero color component.
+	// An enabled light is lit while its radius scale is positive and at least one color component is not zero.
+	// A light that goes dark leaves the cluster partition.
 	light->primary_color.red = PIN(light->primary_color.red, 0.0f, 1.0f);
 	light->primary_color.green = PIN(light->primary_color.green, 0.0f, 1.0f);
 	light->primary_color.blue = PIN(light->primary_color.blue, 0.0f, 1.0f);
@@ -1458,31 +1478,33 @@ struct s_light_flag_bits
 	word high : 11;
 };
 
-// Creates the light of an attachment of an object and returns its index or NONE. The function name of the object blends
-// its colors, and color_index chooses an object tint that gets no weight in the blend. Some lights are only made
-// in games of types 4 and 5.
+// Creates the light of an attachment of an object and returns its index or NONE. The object function named by
+// function_name blends its colors, and color_index chooses an object tint that gets no weight in the blend.
+// A game_type_restriction of 2 allows the light only in games of types 4 and 5, which have no name in
+// e_game_loop_state.
 // @retail 0xc0230
 long __stdcall light_create_for_attachment(long tag_index, long object_index, short attachment_index, long function_name, short color_index)
 {
-	byte *data = g_tag_instances[tag_index & 0xffff].bytes;
+	// Both pointers lead to the definition. Its flags are read as a byte of data to match the original's code.
+	byte *data = g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	s_light_settings const *definition = (s_light_settings const *)data;
 	long result = NONE;
 	bool permitted = g_current_game->game_type == 5 || g_current_game->game_type == 4;
 	bool limited = definition->game_type_restriction == 2;
-	if ((data[0] & k_light_is_only_a_flare_flag) && definition->lens_flare_index == NONE)
+	if ((data[(long)offsetof(s_light_settings, flags_low)] & k_light_is_only_a_flare_flag) && definition->lens_flare_index == NONE)
 		goto done;
 	if (!permitted && limited)
 		goto done;
 	result = record_pool_allocate(g_lights);
 	if (result != NONE)
 	{
-		s_light_datum *light = (s_light_datum *)(g_lights->data + (result & 0xffff) * sizeof(s_light_datum));
+		s_light_datum *light = (s_light_datum *)(g_lights->data + (result & k_record_pool_index_mask) * sizeof(s_light_datum));
 		light->tag_index = tag_index;
 		light->owner_index = object_index;
 		word *flags = &light->flags;
 		*flags = 0;
 		light->attachment_index = attachment_index;
-		light->name = function_name;
+		light->function_name = function_name;
 		light->start_time = NONE;
 		light->scenario_index = NONE;
 		light->color_index = color_index;
@@ -1491,7 +1513,7 @@ long __stdcall light_create_for_attachment(long tag_index, long object_index, sh
 		light->fraction = 1.0f;
 		light->scale = 1.0f;
 		// k_light_datum_enabled_flag, unless the light is only a flare
-		byte flag = (byte)((~data[0]) & k_light_is_only_a_flare_flag);
+		byte flag = (byte)((~data[(long)offsetof(s_light_settings, flags_low)]) & k_light_is_only_a_flare_flag);
 		*flags = (word)flag;
 		((s_light_flag_bits *)&light->flags)->has_lifetime = 0;
 		light->first_cluster_reference = NONE;
@@ -1505,7 +1527,7 @@ done:
 
 /* The late update flag (_object_header_late_update_bit) requests an update after physics. */
 #define OBJECT_UPDATES_AFTER_PHYSICS(object_index) \
-	((bool)(((dword)((s_object_header_datum *)(g_object_headers->data + ((object_index) & 0xffff) * (long)sizeof(s_object_header_datum)))->flags >> 2) & 1))
+	((bool)(((dword)((s_object_header_datum *)(g_object_headers->data + ((object_index) & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum)))->flags >> 2) & 1))
 
 // Updates every light. One in the cluster partition is taken out and connected again if its object has the late
 // update flag, and one past its lifetime is deleted.
@@ -1517,8 +1539,8 @@ void lights_advance_tick()
 	long index = data_datum_index(pool, record_pool_get_next_used_index(pool, 0));
 	while (index != NONE)
 	{
-		s_light_datum *light = (s_light_datum *)(g_lights->data + (index & 0xffff) * sizeof(s_light_datum));
-		s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
+		s_light_datum *light = (s_light_datum *)(g_lights->data + (index & k_record_pool_index_mask) * sizeof(s_light_datum));
+		s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & k_tag_index_mask].bytes;
 		light_update_color_and_intensity(index);
 		if (light->flags_low & k_light_datum_connected_flag)
 		{
@@ -1538,7 +1560,7 @@ void lights_advance_tick()
 		if ((light->flags_low & k_light_datum_has_lifetime_flag) && (real)(time - light->start_time)
 			> (real)g_game_time_globals->ticks_per_second * definition->duration)
 			light_disconnect_and_release(index, true);
-		index = data_datum_index(g_lights, data_find_index(g_lights, index == NONE ? 0 : (index & 0xffff) + 1));
+		index = data_datum_index(g_lights, data_find_index(g_lights, index == NONE ? 0 : (index & k_record_pool_index_mask) + 1));
 	}
 }
 
@@ -1551,12 +1573,12 @@ long light_create_for_effect(long tag_index, long object_index, long node_index,
 	long result = record_pool_allocate(g_lights);
 	if (result != NONE)
 	{
-		s_light_datum *light = (s_light_datum *)(g_lights->data + (result & 0xffff) * sizeof(s_light_datum));
-		s_light_settings *definition = (s_light_settings *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_light_datum *light = (s_light_datum *)(g_lights->data + (result & k_record_pool_index_mask) * sizeof(s_light_datum));
+		s_light_settings *definition = (s_light_settings *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		light->flags = 0;
 		light->tag_index = tag_index;
 		light->start_time = g_game_time_globals->game_time;
-		light->name = 0;
+		light->function_name = 0;
 		light->color_index = 0;
 		light->scenario_index = NONE;
 		light->owner_index = NONE;

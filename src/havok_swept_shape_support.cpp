@@ -4,22 +4,23 @@
 #include <xmmintrin.h>
 #include "havok_swept_shape.h"
 
+// The child as these queries see it. The functions before get_support are never called here.
 class c_havok_support_vertex_shape
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
-	virtual void slot_10() {}
-	virtual void slot_11() {}
-	virtual void support(__m128 const *direction, __m128 *out) const {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void shape_kind_slot() {}
+	virtual void get_bounds_slot() {}
+	virtual void reach_slot() {}
+	virtual void cast_ray_slot() {}
+	virtual void collect_hit_slot() {}
+	virtual void get_descriptor_slot() {}
+	virtual void get_vertices_slot() {}
+	virtual void get_support(__m128 const *direction, __m128 *out) const {}
 	virtual void gather_vertices(__m128 const *vertex_indices, int count, __m128 *out) const {}
 };
 
@@ -31,14 +32,16 @@ static inline void havok_vertex_move_keep_id(__m128 *vertex, __m128 const &offse
 	vertex->m128_f32[3] = w;
 }
 
-// Use the end of the sweep only if it extends farther along the query direction.
+// Returns the support vertex, the one farthest along the query direction. It is the child's own, moved to
+// the end of the sweep if the sweep offset points along the direction.
 // @retail 0x2dbd40
 void c_havok_swept_shape::get_support(__m128 const *direction, __m128 *out) const
 {
-	((c_havok_support_vertex_shape *)child)->support(direction, out);
+	((c_havok_support_vertex_shape *)child)->get_support(direction, out);
 	__m128 d = _mm_mul_ps(sweep_offset, *direction);
 	float dot;
-	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(d, d, 0xaa), _mm_add_ss(_mm_shuffle_ps(d, d, 0x55), d)));
+	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(d, d, k_havok_swept_repeat_z),
+		_mm_add_ss(_mm_shuffle_ps(d, d, k_havok_swept_repeat_y), d)));
 	if (dot > 0.0f)
 	{
 		havok_vertex_move_keep_id(out, sweep_offset);

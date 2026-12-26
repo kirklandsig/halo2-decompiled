@@ -35,7 +35,7 @@ c_game_engine *g_kill_scoring_mode_engine = &g_kill_scoring_engine_object;
 // @retail 0x2bbf50
 bool c_kill_scoring_engine::initialize_for_map()
 {
-	s_slayer_state *state = (s_slayer_state *)&g_multiplayer_match_state->stats;
+	s_slayer_state *state = (s_slayer_state *)&g_multiplayer_match_state->game_type_state;
 
 	state->unknown00 = 0;
 	state->unknown04 = 0;

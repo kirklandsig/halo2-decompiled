@@ -1,6 +1,10 @@
 // @flags /O2 /GL-
 // Sphere and capsule queries measure from the sphere centre to the nearest point on the capsule's
-// axis segment. Timing marks surround each contact or overlap query.
+// axis segment, the line between its two ends. There are three:
+// process_contacts updates a pair that has an agent and keeps the ID of its contact from step to step.
+// havok_sphere_capsule_report_contact finds the same contact and gives it to a collector, without an ID.
+// havok_sphere_capsule_penetrations only tells whether the two overlap.
+// Timing marks surround each contact or overlap query.
 #include "havok_shape_type_names.h"
 #include "sphere_capsule_pair.h"
 #include "havok_pair_collector.h"
@@ -52,7 +56,7 @@ struct s_havok_sphere_capsule_contact
 class c_havok_sphere_capsule_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual void add_contact(s_havok_sphere_capsule_contact const *contact) {}
 };
 
@@ -104,6 +108,7 @@ struct s_havok_sphere_capsule_results
 	s_havok_sphere_capsule_kept_contacts *contacts;
 };
 
+// Adds the contact of the sphere and the capsule to the results.
 // The agent keeps the contact ID while the separation stays below the tolerance and releases it on a miss.
 // If the centre lies on the segment, the agent builds a perpendicular normal by zeroing the
 // smallest axis component by magnitude, swapping the other two and negating one. This requires distinct capsule ends.
@@ -172,7 +177,7 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, voi
 				second = smallest;
 				smallest = 2;
 			}
-			float *normal = (float *)&contact->normal;
+			float *normal = contact->normal.value.m128_f32;
 			normal[smallest] = 0.0f;
 			float const negated = -axis.m128_f32[first];
 			normal[first] = axis.m128_f32[second];
@@ -293,18 +298,21 @@ __forceinline void havok_sphere_capsule_report_contact(void const *a_, void cons
 	havok_timer_try_append("Et");
 }
 
+// The closest-point query of a pair that has an agent.
 // @retail 0x2f0450
 void c_havok_sphere_capsule_agent::get_closest_points(void const *sphere_body, void const *capsule_body, void const *input, void *collector)
 {
 	havok_sphere_capsule_report_contact(sphere_body, capsule_body, input, collector);
 }
 
+// The same query for a pair without an agent.
 // @retail 0x2f0700
 void __cdecl havok_sphere_capsule_closest_points(void const *sphere_body, void const *capsule_body, void const *input, void *collector)
 {
 	havok_sphere_capsule_report_contact(sphere_body, capsule_body, input, collector);
 }
 
+// Reports the pair if the sphere and the capsule overlap.
 // The centre must be closer to the segment than the sum of the radii. Touching alone does not count.
 // @retail 0x2f09b0
 void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const *sphere_body, s_havok_sphere_capsule_body const *capsule_body, void const *input, c_havok_capsule_overlap_collector *collector)

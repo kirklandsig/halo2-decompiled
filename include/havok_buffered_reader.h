@@ -35,8 +35,10 @@ public:
 	   can keep a full buffer in place and leave read looping. */
 	virtual int read(void *destination, int count);
 
-	/* Counts buffered bytes as skipped without advancing position before a refill. A failed refill
-	   can leave those bytes readable. With a valid mark at zero, skip can count them again. */
+	/* Skips up to count bytes and returns the number counted as skipped, which is short only if a refill
+	   fails. Before a refill the rest of the buffer counts without advancing position, so a failed refill
+	   can leave those bytes readable. A positive mark can leave them out of the saved data. With a valid
+	   mark at zero, skip can count them again or overwrite unread bytes. */
 	virtual long skip(long count);
 
 	/* Reports support for marks when capacity is nonzero. */

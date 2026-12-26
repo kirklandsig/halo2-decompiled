@@ -1,8 +1,12 @@
 // @flags /O1 /Gr
 /* The screens of the menus that are little more than a list: campaign options, settings, Xbox Live, clan and friend
    options, the pause menu and what it leads to, and the editors of profiles and variants. Each has a function that
-   creates it and queues it in the named window. If no window fits, it returns a freed pointer. Menu history keeps
-   what get_load_proc returns so that it can open the screen again when the player goes back. */
+   creates it and queues it in the named window, such as campaign_options_dialog_load. If no window fits, it returns
+   a freed pointer. Menu history keeps what get_load_proc returns so that it can open the screen again when the
+   player goes back.
+   What a choice in a list does stands in the list's handle_item. The one of the Xbox Live menu is here
+   (c_xbox_live_menu_list::handle_item) and shows how a choice opens a screen or starts a game. The one of the
+   campaign's pause menu is in pause_game.cpp and the others are in settings_and_options_screens.cpp. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -22,7 +26,7 @@
 #include "session_local_users.h"
 #include "window_manager_events.h"
 #include "xbox_image_launch.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "sound_playback.h"
 #include "player_slots.h"
 #include "mission_objectives.h"
@@ -59,6 +63,15 @@ enum e_xbox_live_menu_row
 	_text_choose_playlist = 0x9000420,
 	_text_custom_game = 0xb000421,
 	_text_downloads = 0x10000445
+};
+
+/* The labels and images that the code fills in, by their place among those of the screen's definition. */
+enum
+{
+	_pause_label_subtitle = 1,
+	_pause_label_objectives = 2,
+	_pause_image_new_messages = 4,
+	_xbox_live_label_message_of_the_day = 5
 };
 
 /* The texts of the pause menu (the rows are in pause_game.h). */
@@ -185,8 +198,8 @@ public:
 	bool assigns_profile_on_exit;
 };
 
-// The dialog describes the highlighted campaign option. It offers to resume a saved game
-// when the active profile has one.
+// Creates and queues the dialog of campaign options, such as choosing a level or playing together. It describes
+// the highlighted option and offers to resume a saved game when the active profile has one.
 // @retail 0x230616
 c_ui_screen *__stdcall campaign_options_dialog_load(s_screen_parameters *parameters)
 {
@@ -211,6 +224,7 @@ screen_load_proc c_campaign_options_dialog::get_load_proc()
 	return campaign_options_dialog_load;
 }
 
+// Creates and queues the settings menu.
 // @retail 0x230691
 c_ui_screen *__stdcall settings_screen_load(s_screen_parameters *parameters)
 {
@@ -222,7 +236,8 @@ c_ui_screen *__stdcall settings_screen_load(s_screen_parameters *parameters)
 	return screen;
 }
 
-// Opening Settings from the main menu saves the edited variant if writable and clears the selection.
+// Sets up the settings menu. Opening it from the main menu saves the edited variant, if writable, and clears the
+// matchmaking playlist (hopper) selected in the menus.
 // @retail 0x2306cf
 c_settings_screen::c_settings_screen(long channel, long window_slot, word user_flags) :
 	c_screen_with_menu(_screen_options_menu, channel, window_slot, user_flags, &list),
@@ -244,7 +259,7 @@ screen_load_proc c_settings_screen::get_load_proc()
 // @retail 0x232671 destructor c_profile_variant_menu
 // @retail 0x14750b destructor c_ui_list_entry
 
-// B or Back from a signed-in controller returns to the four-player sign-in screen.
+// Handles a button press. B or Back from a signed-in controller returns to the four-player sign-in screen.
 // If that screen is no longer in the window history, the menu opens it in Xbox Live mode.
 // @retail 0x2311b1
 bool c_xbox_live_menu_screen::handle_event(s_widget_event *event)
@@ -293,7 +308,8 @@ c_xbox_live_menu_list::c_xbox_live_menu_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-/* The low half of the item ID selects the label and the matching action in handle_item. */
+/* Sets the text of one row. The low half of the item ID is the row (e_xbox_live_menu_row), which also selects
+   the matching action in handle_item. */
 // @retail 0x230f36
 void c_xbox_live_menu_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -306,7 +322,7 @@ void c_xbox_live_menu_list::bind_item_row(c_ui_widget *item, long unused)
 		{
 			long string_handle;
 
-			switch (datum & 0xffff)
+			switch (datum & k_record_pool_index_mask)
 			{
 			case _xbox_live_menu_row_last_playlist:
 				string_handle = _text_last_playlist;
@@ -329,6 +345,7 @@ void c_xbox_live_menu_list::bind_item_row(c_ui_widget *item, long unused)
 	}
 }
 
+// Creates and queues the Xbox Live menu.
 // @retail 0x2310b7
 c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameters)
 {
@@ -358,7 +375,7 @@ c_xbox_live_menu_screen::c_xbox_live_menu_screen(long channel, long window_slot,
 /* Choosing the last playlist asks the lobby leader to start the countdown on entry if the party qualifies. */
 bool g_session_lobby_countdown_requested;
 
-// Confirming the download exits the game and starts the content downloader if the disc has it.
+// Exits the game and starts the content downloader, if the disc has it, once the player confirms the dialog.
 // @retail 0x230e98
 bool __stdcall xbox_live_menu_download_confirmed(long controller_index)
 {
@@ -366,8 +383,9 @@ bool __stdcall xbox_live_menu_download_confirmed(long controller_index)
 	return true;
 }
 
-// The first choice requests a countdown on the player's last playlist. The second opens the playlist
-// selection screen and the third hosts a custom game. The menu remembers all choices except downloads.
+// Carries out the chosen row. The first hosts a session on the player's last playlist and requests its countdown.
+// The second opens the playlist selection screen, the third hosts a custom game and the fourth asks before leaving
+// for the downloads. The menu remembers all choices except downloads.
 // @retail 0x230f92
 void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -375,7 +393,7 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 
 	if (*item != NONE)
 	{
-		long index = *item & 0xffff;
+		long index = *item & k_record_pool_index_mask;
 
 		if (index != _xbox_live_menu_row_downloads)
 		{
@@ -435,7 +453,8 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 	}
 }
 
-// All signed-in controllers can use the menu. The saved choice determines which row has focus.
+// Prepares the menu when it opens: clears the selected playlist, lets all signed-in controllers use the menu and
+// puts the focus on the row chosen last.
 // @retail 0x231170
 void c_xbox_live_menu_screen::on_loaded()
 {
@@ -450,6 +469,7 @@ void c_xbox_live_menu_screen::on_loaded()
 	}
 }
 
+// Creates and queues the clan options.
 // @retail 0x2312c2
 c_ui_screen *__stdcall clan_options_screen_load(s_screen_parameters *parameters)
 {
@@ -481,6 +501,7 @@ screen_load_proc c_clan_options_screen::get_load_proc()
 	return clan_options_screen_load;
 }
 
+// Creates and queues the friend options.
 // @retail 0x2313a8
 c_ui_screen *__stdcall friends_options_screen_load(s_screen_parameters *parameters)
 {
@@ -517,7 +538,7 @@ c_pause_game_list_item::c_pause_game_list_item()
 {
 }
 
-// Start closes the pause menu regardless of which item has focus.
+// Handles a button press on a row of the pause menu. Start closes the menu regardless of which row has focus.
 // @retail 0x231e5c
 bool c_pause_game_list_item::handle_event(s_widget_event *event)
 {
@@ -543,6 +564,7 @@ c_pause_game_list::c_pause_game_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// Creates and queues the campaign's pause menu.
 // @retail 0x2320c4
 c_ui_screen *__stdcall campaign_pause_screen_create(s_screen_parameters *parameters)
 {
@@ -554,8 +576,8 @@ c_ui_screen *__stdcall campaign_pause_screen_create(s_screen_parameters *paramet
 	return screen;
 }
 
-// Unless the game clock is already active and paused, the campaign menu sets the pause flag
-// and asks the sound system to pause eligible voice streams and impulse sounds.
+// Sets up the campaign's pause menu and pauses the game. Unless the game clock is already active and paused, the
+// menu sets the pause flag and asks the sound system to pause eligible voice streams and impulse sounds.
 // @retail 0x23203e
 c_pause_game_screen::c_pause_game_screen(long channel, long window_slot, word user_flags) :
 	c_screen_with_menu(_screen_campaign_paused, channel, window_slot, user_flags, &list),
@@ -574,7 +596,7 @@ screen_load_proc c_pause_game_screen::get_load_proc()
 	return campaign_pause_screen_create;
 }
 
-// The campaign and multiplayer pause menus share the controller settings screen.
+// Creates and queues the controller settings, which the campaign and multiplayer pause menus share.
 // @retail 0x231db5
 c_ui_screen *__stdcall mp_controller_settings_screen_load(s_screen_parameters *parameters)
 {
@@ -622,7 +644,7 @@ screen_load_proc c_mp_controller_settings_screen::get_load_proc()
 	return mp_controller_settings_screen_load;
 }
 
-// The multiplayer pause menu opens player settings for the controller that chose them.
+// Creates and queues the player settings for the controller that chose them in the multiplayer pause menu.
 // @retail 0x23252e
 c_ui_screen *__stdcall mp_player_settings_screen_load(s_screen_parameters *parameters)
 {
@@ -641,7 +663,7 @@ c_mp_player_settings_screen::c_mp_player_settings_screen(long channel, long wind
 {
 }
 
-/* Player settings and controller settings share the same exit behavior. */
+/* B or Back ends any active profile edit before the screen handles the button, just as in the controller settings. */
 bool c_mp_player_settings_screen::handle_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
@@ -666,7 +688,7 @@ screen_load_proc c_mp_player_settings_screen::get_load_proc()
 	return mp_player_settings_screen_load;
 }
 
-// The squad's privacy setting determines who may join.
+// Creates and queues the screen for the squad's privacy setting, which determines who may join.
 // @retail 0x2325fb
 c_ui_screen *__stdcall squad_privacy_screen_load(s_screen_parameters *parameters)
 {
@@ -691,6 +713,7 @@ screen_load_proc c_squad_privacy_screen::get_load_proc()
 	return squad_privacy_screen_load;
 }
 
+// Creates and queues the screen where a player chooses a handicap.
 // @retail 0x2323c3
 c_ui_screen *__stdcall handicap_settings_screen_load(s_screen_parameters *parameters)
 {
@@ -718,7 +741,8 @@ screen_load_proc c_handicap_settings_screen::get_load_proc()
 	return handicap_settings_screen_load;
 }
 
-// Players can choose a different team from the pause menu during a multiplayer game.
+// Creates and queues the screen where a player chooses a different team during a multiplayer game. The pause menu
+// opens it.
 // @retail 0x23246a
 c_ui_screen *__stdcall mp_change_teams_screen_load(s_screen_parameters *parameters)
 {
@@ -772,7 +796,8 @@ screen_load_proc c_variant_editing_screen::get_load_proc()
 	return variant_editing_screen_load;
 }
 
-// The new profile flag makes the editor assign the profile to a controller on exit.
+// Creates and queues the profile editor for a new profile. The flag makes the editor assign the profile to a
+// controller on exit.
 // @retail 0x237713
 c_ui_screen *__stdcall profile_edit_screen_load_new(s_screen_parameters *parameters)
 {
@@ -785,6 +810,7 @@ c_ui_screen *__stdcall profile_edit_screen_load_new(s_screen_parameters *paramet
 	return screen;
 }
 
+// Creates and queues the profile editor for an existing profile.
 // @retail 0x2ba666
 c_ui_screen *__stdcall profile_edit_screen_load_existing(s_screen_parameters *parameters)
 {
@@ -836,21 +862,23 @@ bool c_profile_edit_menu_screen::handle_event(s_widget_event *event)
 	return c_ui_screen::handle_event(event);
 }
 
-// Window history always reloads this editor through the new profile path, even for an existing profile.
+// Gives the function that reopens the editor. Window history always reloads it through the new profile path, even
+// for an existing profile.
 // @retail 0x237791
 screen_load_proc c_profile_edit_menu_screen::get_load_proc()
 {
 	return profile_edit_screen_load_new;
 }
 
-/* The postgame report creates its own tabs. They cannot reopen as separate screens. */
+/* Opens nothing and returns null. Screens that cannot reopen by themselves, such as the tabs that the postgame
+   report creates, give this function to the menu history. */
 // @retail 0x2312af
 c_ui_screen *__stdcall screen_load_none(s_screen_parameters *request)
 {
 	return 0;
 }
 
-// The quit label changes when more than one player is active.
+// Sets the text of one row of the pause menu. The quit label changes when more than one player is active.
 // @retail 0x231f6c
 void c_pause_game_list::bind_item_row(c_ui_widget *widget, long unused)
 {
@@ -908,7 +936,7 @@ enum
 // @retail 0x23223d
 void pause_game_screen_update_objectives(c_pause_game_screen *screen)
 {
-	c_ui_widget *text = screen->find_child(_ui_widget_label, 2, false);
+	c_ui_widget *text = screen->find_child(_ui_widget_label, _pause_label_objectives, false);
 	c_ui_text_base *text_object;
 
 	if (text && (text_object = text->widget_get_text_buffer()) != NULL)
@@ -962,11 +990,11 @@ void pause_game_screen_update_objectives(c_pause_game_screen *screen)
 	}
 }
 
-// The pause screen updates the controller's message indicator and the current level's objectives.
+// Updates the pause screen with the controller's message indicator and the current level's objectives.
 // @retail 0x23212c
 void c_pause_game_screen::update_tree()
 {
-	c_ui_widget *bitmap = find_child(_ui_widget_image, 4, false);
+	c_ui_widget *bitmap = find_child(_ui_widget_image, _pause_image_new_messages, false);
 
 	if (bitmap)
 	{
@@ -974,6 +1002,7 @@ void c_pause_game_screen::update_tree()
 
 		if (controller_index != NONE)
 		{
+			// g_player_slots has the slots as s_player_slot, which does not name this field. s_player_slot_view does.
 			bitmap->is_visible = ((s_player_slot_view *)g_player_slots)[controller_index].has_new_messages;
 		}
 	}
@@ -1000,7 +1029,7 @@ bool c_pause_game_screen::handle_event(s_widget_event *event)
 	return result;
 }
 
-/* The list opens at the controller's current handicap, or at the first item without a controller. */
+/* Opens the list at the controller's current handicap, or at the first item without a controller. */
 // @retail 0x232439
 void c_handicap_settings_screen::on_loaded()
 {
@@ -1022,20 +1051,20 @@ void c_pause_game_screen::load(void *parameters)
 {
 	c_screen_with_menu::load(parameters);
 
-	c_long_label_widget *text = (c_long_label_widget *)find_child(_ui_widget_label, 1, false);
+	c_long_label_widget *text = (c_long_label_widget *)find_child(_ui_widget_label, _pause_label_subtitle, false);
 	if (text && online_is_logged_on() && !player_slot_is_guest(get_controller_index()))
 	{
 		widget_text_set_subtitle(text, _ui_subtitle_pause_while_online);
 	}
 }
 
-// The menu waits for the message of the day to become available. It then caches the text for
-// the life of this screen, including an empty string if the read fails.
+// Shows the message of the day in the Xbox Live menu once it is available. The screen then keeps the text for as
+// long as it lives, also an empty one if the read fails.
 // @retail 0x231227
 void c_xbox_live_menu_screen::update_tree()
 {
 	word buffer[k_ui_text_capacity];
-	c_ui_widget *widget = find_child(_ui_widget_label, 5, false);
+	c_ui_widget *widget = find_child(_ui_widget_label, _xbox_live_label_message_of_the_day, false);
 
 	if (!has_checked_daily_message)
 	{

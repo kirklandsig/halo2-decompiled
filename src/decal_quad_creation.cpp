@@ -4,6 +4,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "tag_links.h"
+#include "layout_checks.h"
 #include "physical_memory.h"
 #include "normalize3d.h"
 #include <string.h>
@@ -32,10 +34,13 @@ union s_decal_vertex_attributes
 	vector3f uv_and_luminance;
 };
 
+#define k_decal_random_fraction_scale 1.5259021893143654e-05f
+
+// Advances the shared seed and divides its upper 16 bits by 65535. Both 0 and 1 are possible.
 __forceinline real decal_random_fraction(void)
 {
-	g_random_seeds->seed = g_random_seeds->seed * 0x19660d + 0x3c6ef35f;
-	return (real)(g_random_seeds->seed >> 16) * 1.5259021893143654e-05f;
+	g_random_seeds->seed = g_random_seeds->seed * k_random_multiplier + k_random_increment;
+	return (real)(g_random_seeds->seed >> (long)k_random_result_shift) * k_decal_random_fraction_scale;
 }
 
 // Transforms a point in place from the instance's local coordinates to world space.
@@ -69,6 +74,7 @@ __forceinline void decal_transform_point(transform4x3f const *transform, point3f
 // Makes the decal of the polygons, each of which becomes a fan of quads, and spreads it to the clusters it reaches. The
 // transform, or null, takes the vertices from the space of an instance into the world. Returns the tag of the next decal
 // in the chain, or NONE if there is none or if the decal could not be made.
+// Running out of records for cluster copies stops the spread but leaves the next tag intact.
 // @retail 0x180d80
 long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation, transform4x3f const *transform, long tag_index,
 	s_collision_test_result const *placement, bool is_permanent, s_decal_clipped_polygons const *polygons,
@@ -78,7 +84,7 @@ long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation
 	if (polygons->polygon_count <= 0 || polygons->vertex_count <= 0 || placement->end_location.cluster_index == NONE)
 		return NONE;
 	{
-		s_decal_tag_settings const *definition = (s_decal_tag_settings const *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_decal_tag_settings const *definition = (s_decal_tag_settings const *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		vector3f surface_offset = {0.0f, 0.0f, 0.0f};
 		long quad_total = 0;
 		// If the rectangle normals are close enough, offset every vertex along their common direction.
@@ -87,7 +93,7 @@ long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation
 			preparation->projection.orientation_bounds[1].hi - preparation->projection.orientation_bounds[1].lo <= 0.5f &&
 			preparation->projection.orientation_bounds[2].hi - preparation->projection.orientation_bounds[2].lo <= 0.5f)
 		{
-			for (long axis = 0; axis < 3; ++axis)
+			for (long axis = 0; axis < k_decal_normal_component_count; ++axis)
 				surface_offset.n[axis] = preparation->projection.orientation_bounds[axis].hi + preparation->projection.orientation_bounds[axis].lo;
 			vector3f_normalize_get_length(&surface_offset);
 			vector3f_scale(&surface_offset, k_decal_surface_offset, &surface_offset);
@@ -96,7 +102,7 @@ long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation
 		// Each quad covers two triangles of the fan, except for a possible last triangle on its own.
 		for (short polygon_to_count = 0; polygon_to_count < polygons->polygon_count; polygon_to_count++)
 			quad_total += (polygons->polygon_sizes[polygon_to_count] - 1) / 2;
-		s_decal_block_request const request = {(short)quad_total * sizeof(s_decal_quad_vertex[4]), 1};
+		s_decal_block_request const request = {(short)quad_total * sizeof(s_decal_quad_vertex[k_decal_quad_corner_count]), 1};
 		long block_index = physical_memory_allocator_reserve((s_page_cache_allocator *)g_decal_vertex_cache,
 			request.bytes, request.protected_frames);
 		if (block_index != NONE)
@@ -104,7 +110,7 @@ long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation
 			long decal_index = decal_create(block_index, NONE, placement->end_location.cluster_index, definition->layer, is_permanent);
 			if (decal_index != NONE)
 			{
-				s_decal_datum *decal = (s_decal_datum *)(g_decals->data + (decal_index & 0xffff) * sizeof(s_decal_datum));
+				s_decal_datum *decal = (s_decal_datum *)(g_decals->data + (decal_index & k_record_pool_index_mask) * sizeof(s_decal_datum));
 				s_decal_quad_vertex *quad_vertices = (s_decal_quad_vertex *)decal_vertex_cache_get_vertices(block_index);
 				if (quad_vertices)
 				{
@@ -158,8 +164,10 @@ long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation
 					decal->tag_index = tag_index;
 					if (!state->reuse)
 						state->color_fraction = decal_random_fraction();
+					// Byte addressing keeps the compiler from widening the load of low_flags.
 					color_interpolate(&attributes.color, &definition->color_from, &definition->color_to,
-						((dword)((byte const *)definition)[0] >> _decal_color_interpolation_bit) & 3, state->color_fraction);
+						((dword)((byte const *)definition)[(long)offsetof(s_decal_tag_settings, low_flags)] >>
+							_decal_color_interpolation_bit) & k_decal_color_interpolation_mask, state->color_fraction);
 					decal->color = pack_color3f(&attributes.color);
 					decal->alpha = k_pixel32_alpha_opaque;
 					// The quads
@@ -182,7 +190,7 @@ long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation
 								decal_transform_point(transform, &quad_vertices[2].position);
 								decal_transform_point(transform, &quad_vertices[3].position);
 							}
-							quad_vertices += 4;
+							quad_vertices += k_decal_quad_corner_count;
 						}
 						point_index += vertex_span;
 					}

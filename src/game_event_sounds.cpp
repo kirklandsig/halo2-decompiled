@@ -24,7 +24,8 @@ enum
 #define k_event_sound_start_delay_seconds 2.f
 #define k_event_sound_repeat_seconds 0.9f
 
-struct s_recent_entry
+// A sound in the queue. Only the first one counts down or plays.
+struct s_queued_event_sound
 {
 	long sound_index;
 	dword playback_index;
@@ -33,18 +34,19 @@ struct s_recent_entry
 	short delay_ticks;
 };
 
+// One event in the history, known by its hash, with the sounds requested for it so far.
 // A request counts even if playback fails or the queue is full.
-struct s_hash_entry
+struct s_event_history_entry
 {
 	dword hash;
 	long sound_indices[k_sounds_per_event];
 	long last_request_tick;
 };
 
-struct s_recent_globals
+struct s_event_sound_globals
 {
-	s_recent_entry queue[k_event_sound_queue_capacity];
-	s_hash_entry history[k_event_history_capacity];
+	s_queued_event_sound queue[k_event_sound_queue_capacity];
+	s_event_history_entry history[k_event_history_capacity];
 	long count;
 };
 
@@ -60,14 +62,14 @@ struct s_hash_key
 	dword effect_team;
 };
 
-CHECK_SIZE(s_recent_entry, 0xc);
-CHECK_SIZE(s_hash_entry, 0x18);
-CHECK_SIZE(s_recent_globals, 0xa0);
+CHECK_SIZE(s_queued_event_sound, 0xc);
+CHECK_SIZE(s_event_history_entry, 0x18);
+CHECK_SIZE(s_event_sound_globals, 0xa0);
 
-s_recent_globals g_game_event_sounds;
+s_event_sound_globals g_game_event_sounds;
 
 void game_event_sound_enqueue(long sound_index, short delay_ticks);
-s_hash_entry *game_event_sound_get_history(s_hash_key *key);
+s_event_history_entry *game_event_sound_get_history(s_hash_key *key);
 
 // Requests immediate playback of an event sound or queues it with its delay in ticks if there is room.
 // Respawn cues can repeat. Other sounds must claim a free slot in the event's history.
@@ -76,7 +78,7 @@ s_hash_entry *game_event_sound_get_history(s_hash_key *key);
 void game_event_sound_request(long sound_index, long delay_ticks, s_event *event, bool queue_sound)
 {
 	s_hash_key *key = (s_hash_key *)event;
-	s_hash_entry *entry = game_event_sound_get_history(key);
+	s_event_history_entry *entry = game_event_sound_get_history(key);
 	bool added = false;
 
 	for (long slot = 0; slot < k_sounds_per_event; slot++)
@@ -146,7 +148,7 @@ void game_event_sound_enqueue(long sound_index, short recent_entry_value)
 // Finds the entry of an event that was last seen less than 0.9 seconds ago, or takes over the oldest entry
 // and clears its sounds. Either way the event counts as seen now. Events are told apart by a hash only.
 // @retail 0x23f180
-s_hash_entry *game_event_sound_get_history(s_hash_key *key)
+s_event_history_entry *game_event_sound_get_history(s_hash_key *key)
 {
 	s_game_time_globals *game_time = g_game_time_globals;
 	long repeat_ticks = real_to_long(game_time->ticks_per_second * k_event_sound_repeat_seconds);
@@ -160,7 +162,7 @@ s_hash_entry *game_event_sound_get_history(s_hash_key *key)
 
 	for (long i = 0; i < k_event_history_capacity; i++)
 	{
-		s_hash_entry *entry = &g_game_event_sounds.history[i];
+		s_event_history_entry *entry = &g_game_event_sounds.history[i];
 		if (entry->hash == hash && now - entry->last_request_tick < repeat_ticks)
 		{
 			history_index = i;

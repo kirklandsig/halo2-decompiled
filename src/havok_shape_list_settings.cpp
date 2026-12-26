@@ -8,13 +8,13 @@
 // @retail 0x2fc0e0
 void c_havok_shape_list_filters::havok_shape_list_apply_filters(s_havok_shape_list_settings const *description)
 {
-	((c_havok_shape_user_value *)this)->havok_shape_set_user_value(&description->user_value);
+	shape_header.havok_shape_set_user_value(&description->user_value);
 	int child_count = count;
 	if (description->child_filters.size == child_count)
 	{
 		for (int i = 0; i < child_count; i++)
 		{
-			entries[i].value = description->child_filters.data[i];
+			entries[i].collision_filter = description->child_filters.data[i];
 		}
 	}
 }

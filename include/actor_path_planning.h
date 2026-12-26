@@ -25,8 +25,12 @@ real __fastcall actor_get_remaining_path_length(long actor_index);
 void __stdcall actor_get_local_movement_direction(
 	bool full_frame, vector3f const *vector, vector3f const *forward, vector3f *direction_out);
 
-/* Pass a search state address in existing_search, or zero to start a fresh search.
-   Returns true for a usable route or when no move is needed. Passengers drop the goal and return false. */
+/* Plan a route to the actor's movement goal. Return true for a usable route or when no move
+   is needed. Passengers drop the goal and return false.
+   Pass zero for a fresh search or the address of an s_path_search_state for this actor.
+   A supplied sector search must already have run. The planner sets the destination
+   and builds the route from the results. Flight uses only the cached flight points.
+   A direct perch approach needs no search. */
 bool __stdcall actor_plan_path(long actor_index, long existing_search);
 
 #endif

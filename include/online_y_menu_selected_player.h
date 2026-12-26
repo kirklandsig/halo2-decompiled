@@ -82,10 +82,10 @@ c_ui_screen *__stdcall y_menu_load_clan_actions(s_screen_parameters *parameters)
 c_ui_screen *__stdcall y_menu_load_recent_actions(s_screen_parameters *parameters);
 c_ui_screen *__stdcall y_menu_load_postgame_actions(s_screen_parameters *parameters);
 
-/* Set at least one of the four controller bits in user_flags. The first selects the controller.
-   Friends ignores clan invitations and Clan ignores
-   friend requests. Recent Players and postgame require a game invitation. If no message from the
-   selected player qualifies, open the actions instead. */
+/* Open a message from the selected player or, if none qualifies, the player's actions. Friends ignores
+   clan invitations and Clan ignores friend requests. Recent Players and postgame require a game
+   invitation. Set at least one of the four controller bits in user_flags. The first selects the
+   controller. */
 c_ui_screen *__stdcall y_menu_select_friend(s_screen_parameters *parameters);
 c_ui_screen *__stdcall y_menu_select_clan_member(s_screen_parameters *parameters);
 c_ui_screen *__stdcall y_menu_select_recent_player(s_screen_parameters *parameters);

@@ -240,7 +240,7 @@ struct s_sound_playback
 	short requested_buffer_index;	/* NONE lets playback choose */
 	char mixbin;	/* NONE for default routing */
 	byte unknown_a5[3];
-	long controller_index;	/* one-shot synchronization group or NONE. Tracks keep theirs in source_data. */
+	long one_shot_controller_index;	/* synchronization group or NONE. Tracks keep theirs in source_data. */
 	short voice_index;	/* NONE until a voice is assigned */
 	short fade_curve;	/* e_sound_fade_curve */
 	long fade_gain;	/* starting decibels as real bits */

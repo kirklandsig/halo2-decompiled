@@ -1,5 +1,6 @@
-/* Object tags in the map supply the common fields of units and creatures. Biped tags start with
-   the complete unit tag. Offsets with a plus sign are relative to the enclosing record. */
+/* The tags (records of the map's game data) that define objects, items, units, bipeds and creatures.
+   Item, unit and creature tags start with the common object fields. Biped tags start with the complete
+   unit tag. Offsets with a plus sign are relative to the enclosing record. */
 
 #ifndef OBJECT_TAG_DEFINITIONS_H
 #define OBJECT_TAG_DEFINITIONS_H
@@ -106,6 +107,7 @@ CHECK_OFFSET(s_object_definition, attachments.address, 0x98);
 CHECK_OFFSET(s_object_definition, preload_list, 0xb4);
 CHECK_SIZE(s_object_definition, 0xbc);
 
+/* Weapon, equipment and garbage tags start with this item tag. */
 struct s_item_definition
 {
 	s_object_definition object;
@@ -130,6 +132,7 @@ struct s_item_definition
 	long pickup_or_second_hand_prompt;
 	long swap_or_second_hand_prompt;
 	long second_hand_prompt;
+	/* Pickup messages. The last two follow the number of items or rounds picked up. */
 	long message;
 	long singular_message;
 	long plural_message;
@@ -139,6 +142,7 @@ struct s_item_definition
 	s_tag_reference impact_sound;
 	s_tag_array bitmaps;
 	s_tag_reference detonation_damage;
+	/* The countdown to detonation lasts a random number of seconds between these. */
 	real delay_lower;
 	real delay_upper;
 	s_tag_reference countdown_effect;
@@ -210,6 +214,9 @@ struct s_unit_struct_definition
 	real camera_stiffness;                              /* 0xd0 */
 	s_unit_definition_camera camera_settings;           /* 0xd4 */
 	s_unit_seat_acceleration acceleration;              /* 0xf0 */
+	/* A ping is a flinch from damage. Body damage above the hard threshold gives a hard flinch. Body or shield
+	   damage above the soft threshold gives a soft one. A character's own thresholds replace these. Once
+	   a flinch has played for longer than its interrupt time, in seconds, another can start over it. */
 	real soft_ping_threshold;                           /* 0x104 */
 	real soft_ping_interrupt_time;                      /* 0x108 */
 	real hard_ping_threshold;                           /* 0x10c */

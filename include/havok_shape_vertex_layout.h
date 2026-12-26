@@ -1,3 +1,6 @@
+/* Collision queries ask a convex shape for its vertices. The layout tells how many there are, how far
+   apart they lie and who supplies the storage. The fourth component of a vertex can carry its ID. */
+
 #ifndef HAVOK_SHAPE_VERTEX_LAYOUT_H
 #define HAVOK_SHAPE_VERTEX_LAYOUT_H
 
@@ -8,14 +11,16 @@
 struct s_havok_shape_vertex_layout
 {
 	long count;
-	bool uses_caller_storage; /* Set for boxes, spheres and triangles, clear for capsules and sphere sets. */
+	/* Set for boxes, spheres and triangles, which write their vertices into a buffer of the caller.
+	   Clear for capsules and sphere sets, which already hold them as an array of vectors. */
+	bool uses_caller_storage;
 	long stride; /* bytes per vertex */
 
-	s_havok_shape_vertex_layout(long count_, long stride_, bool valid_)
+	s_havok_shape_vertex_layout(long count_, long stride_, bool uses_caller_storage_)
 	{
 		count = count_;
 		stride = stride_;
-		uses_caller_storage = valid_;
+		uses_caller_storage = uses_caller_storage_;
 	}
 };
 

@@ -1,4 +1,5 @@
-/* A dead player may be out of lives or have to wait for a place under the living player limit. */
+/* Whether a dead player may respawn: the player needs a life left, a place under the living player limit
+   and, with team balancing on, a place on the team. */
 
 #ifndef GAME_ENGINE_RESPAWN_RULES_H
 #define GAME_ENGINE_RESPAWN_RULES_H
@@ -12,6 +13,7 @@ bool __fastcall player_is_out_of_lives(long player_index);
 bool __fastcall player_respawn_is_queued(long player_index);
 
 /* With team balancing on, returns true if a dead player must wait to keep the teams even.
+   In a team game the player must be on a team, because the team selects a counter.
    Each occupied team counts living players and those with lives left who pass the queue test.
    The lowest count sets the limit, with a minimum of two. On a larger team, living players take
    priority, then teammates with lives left in death order, including those still queued. */

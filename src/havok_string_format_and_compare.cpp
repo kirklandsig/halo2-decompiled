@@ -3,6 +3,8 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+// Writes the formatted text and returns the number of bytes before the terminator,
+// or a negative value if vsprintf fails.
 // The caller must provide enough space for the entire result and its terminating zero.
 // @retail 0x2d8cc0
 int __cdecl havok_string_format(char *buffer, char const *format, ...)

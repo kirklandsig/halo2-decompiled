@@ -28,7 +28,7 @@ long game_engine_get_player_score(dword player_index)
 		// The engine is tested twice to match the original's code. Bit 0 of the variant selects team scoring.
 		if (engine)
 		{
-			uses_teams = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
+			uses_teams = TEST_FIELD_BIT(g_current_game->variant_flags.teams_enabled);
 		}
 		if (uses_teams)
 		{

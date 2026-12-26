@@ -3,7 +3,7 @@
 // (havok_array_service.h).
 #include "havok_array_service.h"
 
-// The list is empty at first, and the caller holds the one reference to the service.
+// Returns a new service with an empty list. The caller holds its only reference.
 // @retail 0x2dc150
 c_havok_array_service *__cdecl havok_array_service_make()
 {

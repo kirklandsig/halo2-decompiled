@@ -1,8 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
-/* Shared drawing code for render states, texture stages, pixel shaders, immediate drawing, structure light
-   samples, lens flare and water visibility tests, and filters for views and shadows. For visibility tests
-   start at visibility_slots_draw. For blur, bloom and depth of field start at render_filter_blur,
-   render_filter_bloom and render_filter_depth_of_field near the end. */
+/* Drawing code that several parts of the renderer share.
+   - The shader_state_ functions put a pass of a material on the device: textures, samplers, render states and
+     pixel shader. Beside them are the stencil and stipple modes and the end of a render mode.
+   - The visibility slots count the visible pixels of lens flares and water. Start at visibility_slots_draw.
+   - light_samples_evaluate_at_point finds the light at a point of a level from the samples baked into it.
+   - immediate_draw_line_strip draws plain lines at once.
+   - The filters work on a whole picture. Start at render_filter_blur, render_filter_bloom and
+     render_filter_depth_of_field near the end.
+   Smaller parts load what drawing a level needs, read the timed effects, measure the brightness of the picture
+   and select the pixel shader of the weather. */
 
 #include "lightmap_object_lookup.h"
 #include "render_state_cache.h"
@@ -54,6 +60,8 @@
 #include "cutscene_state.h"
 #include "vector_magnitudes.h"
 #include "value_limits.h"
+#include "pixel_shader_words.h"
+#include "device_push_words.h"
 
 namespace D3D
 {
@@ -82,7 +90,8 @@ PRIVATE __forceinline long texture_floor(real value)
 	}
 }
 
-/* The animation frame wraps at the bitmap count. Detail levels run from 0 (finest) to 2.
+/* Binds the bitmaps for the texture stages selected by texture_stage_mask.
+   The animation frame wraps at the bitmap count. Detail levels run from 0 (finest) to 2.
    A stage binds again only for a finer level. */
 // @retail 0x1b0a0
 void __stdcall shader_state_bind_textures(s_render_reset_state *state)
@@ -103,10 +112,10 @@ void __stdcall shader_state_bind_textures(s_render_reset_state *state)
 			real bias = 0.0f;
 			if (!(fabs(entry->frame) < 0.0001f))
 			{
-				long count = g_tag_instances[entry->bitmap_tag & 0xffff].group->bitmap_count;
+				long count = g_tag_instances[entry->bitmap_tag & k_tag_index_mask].bitmap->bitmap_count;
 				bitmap = texture_floor((real)fmod(entry->frame, count));
 			}
-			if (!(entry->flags & 1))
+			if (!(entry->flags & (long)k_shader_texture_skips_detail_bias_flag))
 			{
 				real adjusted = 0.0f;
 				if (!g_render_view_storage.uses_detail_override)
@@ -149,11 +158,11 @@ void shader_state_reset(s_render_reset_state *state)
 {
 	if (state->variant)
 		shader_state_apply_render_states(state, &state->variant->closing_render_state_range);
-	state->fields[0] = 0;
-	state->fields[1] = 0;
-	state->fields[2] = 0;
-	state->fields[3] = 0;
-	state->fields[4] = 0;
+	state->material = 0;
+	state->tables = 0;
+	state->stage_group = 0;
+	state->pass = 0;
+	state->fixed_values = 0;
 	state->pass_definition = 0;
 	state->variant = 0;
 	state->index = NONE;
@@ -280,7 +289,7 @@ void render_state_set_stipple_mode(short mode)
 		break;
 	case _stipple_mode_sample_alpha:
 		device_state_write_cached(D3DRS_STIPPLEENABLE, FALSE);
-		device_state_write_cached(D3DRS_SAMPLEALPHA, 0x110);
+		device_state_write_cached(D3DRS_SAMPLEALPHA, k_sample_alpha_on);
 		break;
 	}
 }
@@ -327,6 +336,7 @@ void visibility_slots_begin_frame(void)
 			g_visibility_test_storage.visibility.slots[i].valid = false;
 		g_visibility_test_storage.frame = frame;
 		g_visibility_test_storage.active = true;
+		// The test goes through a long read as a byte to match the original's code.
 		long special_mode = 1;
 		if (g_frame_parameters.mode < k_first_unused_frame_mode || g_frame_parameters.mode > k_last_unused_frame_mode)
 			special_mode = 0;
@@ -350,7 +360,8 @@ real timed_effect_get_value(long index)
 
 		if (g_timed_effect_globals->times[index][1] != g_timed_effect_globals->times[index][0])
 		{
-			fraction = (real)PIN((g_frame_parameters.time - g_timed_effect_globals->times[index][0]) / (g_timed_effect_globals->times[index][1] - g_timed_effect_globals->times[index][0]), 0.0, 1.0);
+			fraction = (real)PIN((g_frame_parameters.time - g_timed_effect_globals->times[index][0]) /
+				(g_timed_effect_globals->times[index][1] - g_timed_effect_globals->times[index][0]), 0.0, 1.0);
 		}
 
 		result = (1.0f - fraction) * g_timed_effect_globals->values[index][0] + g_timed_effect_globals->values[index][1] * fraction;
@@ -382,7 +393,8 @@ void visibility_slots_begin_view(long view_index)
 // @retail 0x20770
 void visibility_slots_read_results(void)
 {
-	if (g_visibility_test_storage.active && g_visibility_test_storage.can_read_visibility && g_visibility_test_storage.view_index != NONE)
+	if (g_visibility_test_storage.active && g_visibility_test_storage.can_read_visibility &&
+		g_visibility_test_storage.view_index != NONE)
 	{
 		// Only once a frame for each view
 		long frame = g_render_frame_count;
@@ -426,9 +438,10 @@ void visibility_slots_read_results(void)
 
 										if (slot->size >= sizeof(s_lens_flare_record) && ((s_lens_flare_record *)slot->data)->tag != NONE)
 										{
-											s_lens_flare_definition *flags = (s_lens_flare_definition *)g_tag_instances[((s_lens_flare_record *)slot->data)->tag & 0xffff].bytes;
-											fades_in_faster = TEST_FIELD_BIT(flags->fades_in_faster);
-											fades_out_faster = TEST_FIELD_BIT(flags->fades_out_faster);
+											s_lens_flare_definition *definition = (s_lens_flare_definition *)g_tag_instances[
+												((s_lens_flare_record *)slot->data)->tag & k_tag_index_mask].bytes;
+											fades_in_faster = TEST_FIELD_BIT(definition->fades_in_faster);
+											fades_out_faster = TEST_FIELD_BIT(definition->fades_out_faster);
 										}
 
 										current = slot->visible_fraction;
@@ -481,7 +494,8 @@ void visibility_slots_read_results(void)
 // @retail 0x209b0
 long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 {
-	if (!g_visibility_test_storage.active || g_visibility_test_storage.view_index == NONE || g_frame_storage.scaled || g_render_current_depth_layer.mode)
+	if (!g_visibility_test_storage.active || g_visibility_test_storage.view_index == NONE ||
+		g_frame_storage.scaled || g_render_current_depth_layer.mode)
 		return NONE;
 
 	long index;
@@ -584,7 +598,8 @@ real visibility_slot_get_fraction(s_visibility_slot *slot, bool skip_link)
 			{
 				s_visibility_slot *linked = &g_visibility_test_storage.visibility.slots[slot->linked_slot_index];
 
-				if (linked->linked_slot_index == k_no_visibility_slot && linked->view_index == slot->view_index && linked->valid && linked->used)
+				if (linked->linked_slot_index == k_no_visibility_slot && linked->view_index == slot->view_index &&
+					linked->valid && linked->used)
 				{
 					real linked_result = PIN(linked->visible_fraction * g_visibility_slot_byte_scale, 0.0f, 1.0f);
 					result = linked_result * result;
@@ -596,64 +611,78 @@ real visibility_slot_get_fraction(s_visibility_slot *slot, bool skip_link)
 	return result;
 }
 
-// Fills the alpha stages of the blur shader and returns an output setting that its color stages use as well.
+// Sets the alpha calculation of the blur shader. The first stage averages samples 0 and 1, the second samples 2
+// and 3. The third joins the two averages with the given inputs and output setting.
+// Returns the output setting of the first stage, which the color calculation uses as well.
 PRIVATE __forceinline dword blur_shader_set_alpha_stages(dword inputs, dword stage_outputs)
 {
-	dword outputs = 0x30c00;
-	g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x18201920;
+	dword outputs = COMBINER_SUM_TO(_combiner_temporary0) | k_combiner_result_halved;
+	g_render_pixel_shader_definition.PSAlphaInputs[0] = PS_COMBINERINPUTS(
+		_combiner_texture0 | k_combiner_alpha, _combiner_one, _combiner_texture1 | k_combiner_alpha, _combiner_one);
 	g_render_pixel_shader_definition.PSAlphaOutputs[0] = outputs;
-	g_render_pixel_shader_definition.PSAlphaInputs[1] = 0x1a201b20;
-	g_render_pixel_shader_definition.PSAlphaOutputs[1] = 0x30d00;
+	g_render_pixel_shader_definition.PSAlphaInputs[1] = PS_COMBINERINPUTS(
+		_combiner_texture2 | k_combiner_alpha, _combiner_one, _combiner_texture3 | k_combiner_alpha, _combiner_one);
+	g_render_pixel_shader_definition.PSAlphaOutputs[1] = COMBINER_SUM_TO(_combiner_temporary1) | k_combiner_result_halved;
 	g_render_pixel_shader_definition.PSAlphaInputs[2] = inputs;
 	g_render_pixel_shader_definition.PSAlphaOutputs[2] = stage_outputs;
-	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
+	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
+		PS_COMBINERINPUTS(0, 0, _combiner_temporary0 | k_combiner_alpha, 0);
 	return outputs;
 }
 
-// The shader favors brighter samples as brightness_weight rises and multiplies mean alpha by 1 + alpha_boost.
+// Sets the pixel shader that makes one pixel of a blurred picture from four samples of the sharp one.
+// It favors brighter samples as brightness_weight rises and multiplies mean alpha by 1 + alpha_boost.
+// Both are limited to 0 to 1.
 // @retail 0x20f30
 void blur_shader_set(real brightness_weight, real alpha_boost)
 {
 	dword count;
 	dword outputs;
-	dword unscaled_output = 0xc00;
+	dword unscaled_output = COMBINER_SUM_TO(_combiner_temporary0);
 
 	memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-	g_render_pixel_shader_definition.PSTextureModes = 0x8421;
+	g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_all_four;
 
 	brightness_weight = PIN(brightness_weight, 0.0f, 1.0f);
 	alpha_boost = PIN(alpha_boost, 0.0f, 1.0f);
 
-	// The mean of the alphas, times twice a constant when it is made stronger
+	// The mean alpha is half the sum of the two averages. To make it stronger, the third stage multiplies both by
+	// (1 + alpha_boost) / 2 instead, in the alpha byte of its second constant.
 	if (alpha_boost > 0.0f)
 	{
-		real value = (alpha_boost + 1.0f) * 0.5f;
-		real x;
-		if (value < 0.0f)
-			x = 0.0f;
+		real factor = (alpha_boost + 1.0f) * 0.5f;
+		real clamped_factor;
+		if (factor < 0.0f)
+			clamped_factor = 0.0f;
 		else
 		{
-			x = 1.0f;
-			if (!(value > 1.0f))
-				x = value;
+			clamped_factor = 1.0f;
+			if (!(factor > 1.0f))
+				clamped_factor = factor;
 		}
 		real scale = 255.0f;
-		long v = 0;
+		long packed_factor = 0;
 		__asm
 		{
-			fld x
+			fld clamped_factor
 			fld scale
 			fmulp st(1), st
-			fistp v
-			shl v, 24
+			fistp packed_factor
+			shl packed_factor, 24
 		}
-		g_render_pixel_shader_definition.PSConstant1[2] = v;
-		outputs = blur_shader_set_alpha_stages(0x1c121d12, unscaled_output);
+		g_render_pixel_shader_definition.PSConstant1[2] = packed_factor;
+		outputs = blur_shader_set_alpha_stages(PS_COMBINERINPUTS(
+			_combiner_temporary0 | k_combiner_alpha, _combiner_constant1 | k_combiner_alpha,
+			_combiner_temporary1 | k_combiner_alpha, _combiner_constant1 | k_combiner_alpha), unscaled_output);
 	}
 	else
-		outputs = blur_shader_set_alpha_stages(0x1c201d20, 0x30c00);
+		outputs = blur_shader_set_alpha_stages(PS_COMBINERINPUTS(
+			_combiner_temporary0 | k_combiner_alpha, _combiner_one,
+			_combiner_temporary1 | k_combiner_alpha, _combiner_one),
+			COMBINER_SUM_TO(_combiner_temporary0) | k_combiner_result_halved);
 
-	// The mean of the colors: eight stages when brighter samples count more, else three
+	// The colors go the same way: samples 0 and 1, then 2 and 3, then the two results.
+	// A plain average takes three stages. Giving brighter samples more weight takes eight.
 	count = 3;
 
 	if (brightness_weight > 0.0f)
@@ -666,37 +695,60 @@ void blur_shader_set(real brightness_weight, real alpha_boost)
 		g_render_pixel_shader_definition.PSConstant0[1] = pixel;
 		g_render_pixel_shader_definition.PSConstant0[4] = pixel;
 		g_render_pixel_shader_definition.PSConstant0[7] = pixel;
-		g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8200940;
-		g_render_pixel_shader_definition.PSRGBOutputs[0] = 0x20c00;
-		g_render_pixel_shader_definition.PSRGBInputs[1] = 0xcc012020;
+		// Two stages find the weight of the first sample of a pair, for each color component:
+		// (1 + brightness_weight * d) / 2, where d is four times the difference, limited to -1 to 1.
+		// The third mixes the pair by that weight. Stages 0 to 2 mix samples 0 and 1 into temporary 0.
+		g_render_pixel_shader_definition.PSRGBInputs[0] =
+			PS_COMBINERINPUTS(_combiner_texture0, _combiner_one, _combiner_texture1, _combiner_minus_one);
+		g_render_pixel_shader_definition.PSRGBOutputs[0] =
+			COMBINER_SUM_TO(_combiner_temporary0) | k_combiner_result_quadrupled;
+		g_render_pixel_shader_definition.PSRGBInputs[1] = PS_COMBINERINPUTS(
+			_combiner_temporary0 | k_combiner_signed, _combiner_constant0, _combiner_one, _combiner_one);
 		g_render_pixel_shader_definition.PSRGBOutputs[1] = outputs;
-		g_render_pixel_shader_definition.PSRGBInputs[2] = 0xc082c09;
+		g_render_pixel_shader_definition.PSRGBInputs[2] = PS_COMBINERINPUTS(
+			_combiner_temporary0, _combiner_texture0, _combiner_temporary0 | k_combiner_inverted, _combiner_texture1);
 		g_render_pixel_shader_definition.PSRGBOutputs[2] = unscaled_output;
-		g_render_pixel_shader_definition.PSRGBInputs[3] = 0xa200b40;
-		g_render_pixel_shader_definition.PSRGBOutputs[3] = 0x20d00;
-		g_render_pixel_shader_definition.PSRGBInputs[4] = 0xcd012020;
-		g_render_pixel_shader_definition.PSRGBOutputs[4] = 0x30d00;
-		g_render_pixel_shader_definition.PSRGBInputs[5] = 0xd0a2d0b;
-		g_render_pixel_shader_definition.PSRGBOutputs[5] = 0xd00;
-		g_render_pixel_shader_definition.PSRGBInputs[6] = 0xc200d40;
-		g_render_pixel_shader_definition.PSRGBOutputs[6] = 0x20400;
-		g_render_pixel_shader_definition.PSRGBInputs[7] = 0xc4012020;
-		g_render_pixel_shader_definition.PSRGBOutputs[7] = 0x30400;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x40c0d00;
+		// Stages 3 to 5 mix samples 2 and 3 into temporary 1.
+		g_render_pixel_shader_definition.PSRGBInputs[3] =
+			PS_COMBINERINPUTS(_combiner_texture2, _combiner_one, _combiner_texture3, _combiner_minus_one);
+		g_render_pixel_shader_definition.PSRGBOutputs[3] =
+			COMBINER_SUM_TO(_combiner_temporary1) | k_combiner_result_quadrupled;
+		g_render_pixel_shader_definition.PSRGBInputs[4] = PS_COMBINERINPUTS(
+			_combiner_temporary1 | k_combiner_signed, _combiner_constant0, _combiner_one, _combiner_one);
+		g_render_pixel_shader_definition.PSRGBOutputs[4] =
+			COMBINER_SUM_TO(_combiner_temporary1) | k_combiner_result_halved;
+		g_render_pixel_shader_definition.PSRGBInputs[5] = PS_COMBINERINPUTS(
+			_combiner_temporary1, _combiner_texture2, _combiner_temporary1 | k_combiner_inverted, _combiner_texture3);
+		g_render_pixel_shader_definition.PSRGBOutputs[5] = COMBINER_SUM_TO(_combiner_temporary1);
+		// Stages 6 and 7 leave the weight for the two results in the vertex color, and the final stage mixes them.
+		g_render_pixel_shader_definition.PSRGBInputs[6] =
+			PS_COMBINERINPUTS(_combiner_temporary0, _combiner_one, _combiner_temporary1, _combiner_minus_one);
+		g_render_pixel_shader_definition.PSRGBOutputs[6] =
+			COMBINER_SUM_TO(_combiner_vertex_color) | k_combiner_result_quadrupled;
+		g_render_pixel_shader_definition.PSRGBInputs[7] = PS_COMBINERINPUTS(
+			_combiner_vertex_color | k_combiner_signed, _combiner_constant0, _combiner_one, _combiner_one);
+		g_render_pixel_shader_definition.PSRGBOutputs[7] =
+			COMBINER_SUM_TO(_combiner_vertex_color) | k_combiner_result_halved;
+		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
+			PS_COMBINERINPUTS(_combiner_vertex_color, _combiner_temporary0, _combiner_temporary1, 0);
 		count = 8;
 	}
 	else
 	{
-		g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8200920;
+		g_render_pixel_shader_definition.PSRGBInputs[0] =
+			PS_COMBINERINPUTS(_combiner_texture0, _combiner_one, _combiner_texture1, _combiner_one);
 		g_render_pixel_shader_definition.PSRGBOutputs[0] = outputs;
-		g_render_pixel_shader_definition.PSRGBInputs[1] = 0xa200b20;
-		g_render_pixel_shader_definition.PSRGBOutputs[1] = 0x30d00;
-		g_render_pixel_shader_definition.PSRGBInputs[2] = 0xc200d20;
+		g_render_pixel_shader_definition.PSRGBInputs[1] =
+			PS_COMBINERINPUTS(_combiner_texture2, _combiner_one, _combiner_texture3, _combiner_one);
+		g_render_pixel_shader_definition.PSRGBOutputs[1] =
+			COMBINER_SUM_TO(_combiner_temporary1) | k_combiner_result_halved;
+		g_render_pixel_shader_definition.PSRGBInputs[2] =
+			PS_COMBINERINPUTS(_combiner_temporary0, _combiner_one, _combiner_temporary1, _combiner_one);
 		g_render_pixel_shader_definition.PSRGBOutputs[2] = outputs;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
+		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(0, 0, 0, _combiner_temporary0);
 	}
 
-	g_render_pixel_shader_definition.PSCombinerCount = count | 0x11000;
+	g_render_pixel_shader_definition.PSCombinerCount = count | (long)k_combiner_constants_per_stage;
 	D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
 }
 
@@ -715,7 +767,7 @@ void texture_stage_state_write_direct(dword stage, D3DTEXTURESTAGESTATETYPE type
 	D3DDevice_SetTextureStageState(stage, type, value);
 }
 
-// Empties the table of transparent planes when a structure bsp is let go.
+// Empties the table of transparent planes when a structure bsp, a loaded part of the level, is let go.
 // @retail 0x226b0
 void render_bsp_end(void)
 {
@@ -744,14 +796,15 @@ bool render_view_is_full_screen(void)
 {
 	bool result = false;
 
-	if (g_frame_storage.left == 0 && g_frame_storage.top == 0 && g_frame_storage.right == k_screen_width && g_frame_storage.bottom == k_screen_height && g_render_player_view_count <= 1)
+	if (g_frame_storage.left == 0 && g_frame_storage.top == 0 && g_frame_storage.right == k_screen_width &&
+		g_frame_storage.bottom == k_screen_height && g_render_player_view_count <= 1)
 		result = true;
 
 	return result;
 }
 
-/* Blends two sets of order * order lighting coefficients. The fraction runs from 0, the first set, to 1, the second.
-   Inline to match the original's code. */
+/* Blends two sets of order * order lighting coefficients. The fraction runs from 0, the first set, to 1,
+   the second. Inline to match the original's code. */
 // @retail 0x22750
 inline void spherical_harmonics_interpolate(const real *first, const real *second, long order, real fraction, real *out)
 {
@@ -761,31 +814,33 @@ inline void spherical_harmonics_interpolate(const real *first, const real *secon
 		out[i] = (second[i] - first[i]) * fraction + first[i];
 }
 
-/* Returns how far c lies along the line from a, which gives 0, to b, which gives 1. The result is not limited
-   to that range, and it is 0 for lengths up to 0.0001. Inline to match the original's code. */
+/* Returns how far point lies along the line from start, which gives 0, to end, which gives 1. The result is not
+   limited to that range, and it is 0 for lengths up to 0.0001. Inline to match the original's code. */
 // @retail 0x22c30
-inline real segment_get_point_fraction(const point3f *a, const point3f *c, const point3f *b)
+inline real segment_get_point_fraction(const point3f *start, const point3f *point, const point3f *end)
 {
 	vector3f segment, offset;
-	vector3f *v1_reference = &segment;
+	// The segment is written and read through its address to match the original's code.
+	vector3f *segment_reference = &segment;
 	real result;
 
-	offset.i = a->x - c->x;
-	offset.j = a->y - c->y;
-	offset.k = a->z - c->z;
+	offset.i = start->x - point->x;
+	offset.j = start->y - point->y;
+	offset.k = start->z - point->z;
 	result = 0.0f;
-	v1_reference->i = a->x - b->x;
-	v1_reference->j = a->y - b->y;
-	v1_reference->k = a->z - b->z;
+	segment_reference->i = start->x - end->x;
+	segment_reference->j = start->y - end->y;
+	segment_reference->k = start->z - end->z;
 
-	real length = (real)sqrt(v1_reference->k * v1_reference->k + v1_reference->j * v1_reference->j + v1_reference->i * v1_reference->i);
+	real length = (real)sqrt(segment_reference->k * segment_reference->k +
+		segment_reference->j * segment_reference->j + segment_reference->i * segment_reference->i);
 	if (length > 0.0001f)
 	{
 		real inverse = 1.0f / length;
-		v1_reference->i *= inverse;
-		v1_reference->j *= inverse;
-		v1_reference->k *= inverse;
-		result = (v1_reference->k * offset.k + v1_reference->j * offset.j + v1_reference->i * offset.i) / length;
+		segment_reference->i *= inverse;
+		segment_reference->j *= inverse;
+		segment_reference->k *= inverse;
+		result = (segment_reference->k * offset.k + segment_reference->j * offset.j + segment_reference->i * offset.i) / length;
 	}
 
 	return result;
@@ -795,7 +850,9 @@ inline real segment_get_point_fraction(const point3f *a, const point3f *c, const
 bool g_light_samples_animated;
 s_animated_light_sample g_animated_light_sample;
 
-PRIVATE __forceinline void copy_light_sample(s_structure_light_sample const *sample, byte order, real *red, real *green, real *blue, vector3f *direction)
+/* Copies order * order coefficients per color and the direction of one light sample. */
+PRIVATE __forceinline void copy_light_sample(s_structure_light_sample const *sample, byte order,
+	real *red, real *green, real *blue, vector3f *direction)
 {
 	long bytes = order * order * sizeof(real);
 	memcpy(red, sample->red, bytes);
@@ -805,8 +862,8 @@ PRIVATE __forceinline void copy_light_sample(s_structure_light_sample const *sam
 }
 
 /* Blends the nearest light sample with the nearest on the opposite side of the point, using the
-   point's projection onto their line. Each color gets order * order coefficients, except that animated lighting copies nine.
-   Animated lighting and the fallback for missing samples leave direction unchanged. */
+   point's projection onto their line. Each color gets order * order coefficients, except that animated
+   lighting copies nine. Animated lighting and the fallback for missing samples leave direction unchanged. */
 // @retail 0x22cf0
 void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
 	vector3f *direction, point3f const *position)
@@ -988,15 +1045,16 @@ void immediate_primitive_end(void)
 	{
 		real size = 1.0f;
 		dword *device = (dword *)D3D__pDevice;
-		dword *push = (dword *)device[0];
-		if (push >= (dword *)device[1])
+		dword *push = (dword *)device[_device_push_current];
+		if (push >= (dword *)device[_device_push_limit])
 			push = D3DDevice_MakeSpace();
+		// The command with the value 0 ends the primitive.
 		push[0] = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
 		push[1] = 0;
-		device[0] = (dword)(push + 2);
-		dword flags = device[2];
-		device[2] = flags & ~0x1800;
-		if (flags & 0x1000)
+		device[_device_push_current] = (dword)(push + 2);
+		dword flags = device[_device_draw_flags];
+		device[_device_draw_flags] = flags & ~k_device_primitive_flags;
+		if (flags & k_device_fence_wanted_flag)
 			D3D::SetFence(1);
 		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(dword *)&size);
 		g_immediate_primitive_type = _immediate_primitive_none;
@@ -1008,11 +1066,13 @@ void immediate_primitive_end(void)
 // @retail 0x189a0
 void shader_state_apply_samplers(s_render_reset_state const *state, word const *range)
 {
+	// The argument is read through its address to match the original's code.
 	word const *const *range_reference = &range;
 	s_shader_pass_definition *definition = state->pass_definition;
 	s_shader_sampler_states *entry = definition->sampler_states + SHADER_RANGE_FIRST(**range_reference);
 	for (long stage = 0; stage < SHADER_RANGE_COUNT(**range_reference); ++stage)
 	{
+		// Several settings share a byte, four bits for each.
 		D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSU, entry->address_u);
 		D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSV, entry->address_v);
 		D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSW, entry->address_w);
@@ -1038,31 +1098,41 @@ bool weather_particles_set_shader(bool alternate)
 {
 	D3DPIXELSHADERDEF definition;
 	memset(&definition, 0, sizeof(definition));
-	definition.PSCombinerCount = 0x11101;
-	definition.PSTextureModes = (!alternate) << 15;
+	definition.PSCombinerCount = 1 | k_combiner_constants_per_stage | k_combiner_choose_by_high_bit;
+	definition.PSTextureModes = (!alternate) << 15; // Points read a flat image through texture 3.
 	definition.PSInputTexture = 0;
 	definition.PSDotMapping = 0;
 	definition.PSCompareMode = 0;
 	definition.PSConstant1[0] = 0;
 	definition.PSConstant0[0] = 0;
-	definition.PSAlphaOutputs[0] = 0xc0;
-	definition.PSRGBOutputs[0] = 0xc0;
+	definition.PSAlphaOutputs[0] = COMBINER_PRODUCT_TO(_combiner_temporary0);
+	definition.PSRGBOutputs[0] = COMBINER_PRODUCT_TO(_combiner_temporary0);
 	if (!alternate)
 	{
-		definition.PSRGBInputs[0] = 0xc4cb0000;
-		definition.PSAlphaInputs[0] = 0xd4db1010;
+		// The vertex color times the image
+		definition.PSRGBInputs[0] = PS_COMBINERINPUTS(
+			_combiner_vertex_color | k_combiner_signed, _combiner_texture3 | k_combiner_signed, 0, 0);
+		definition.PSAlphaInputs[0] = PS_COMBINERINPUTS(
+			_combiner_vertex_color | k_combiner_signed | k_combiner_alpha,
+			_combiner_texture3 | k_combiner_signed | k_combiner_alpha,
+			_combiner_zero | k_combiner_alpha, _combiner_zero | k_combiner_alpha);
 	}
 	else
 	{
-		definition.PSRGBInputs[0] = 0xc4200000;
-		definition.PSAlphaInputs[0] = 0xd4301010;
+		// The vertex color alone
+		definition.PSRGBInputs[0] =
+			PS_COMBINERINPUTS(_combiner_vertex_color | k_combiner_signed, _combiner_one, 0, 0);
+		definition.PSAlphaInputs[0] = PS_COMBINERINPUTS(
+			_combiner_vertex_color | k_combiner_signed | k_combiner_alpha, _combiner_one | k_combiner_alpha,
+			_combiner_zero | k_combiner_alpha, _combiner_zero | k_combiner_alpha);
 	}
 	definition.PSFinalCombinerConstant0 = 0;
 	definition.PSFinalCombinerConstant1 = 0;
 	definition.PSC0Mapping = 0xffffffff;
 	definition.PSC1Mapping = 0xffffffff;
-	definition.PSFinalCombinerInputsABCD = 0x0c200000;
-	definition.PSFinalCombinerInputsEFG = 0x1c80;
+	definition.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(_combiner_temporary0, _combiner_one, 0, 0);
+	definition.PSFinalCombinerInputsEFG =
+		PS_COMBINERINPUTS(0, 0, _combiner_temporary0 | k_combiner_alpha, k_combiner_clamp_color_sum);
 	definition.PSFinalCombinerConstants = 0x1ff;
 	D3DDevice_SetPixelShaderProgram(&definition);
 	return true;
@@ -1073,19 +1143,20 @@ bool weather_particles_set_shader(bool alternate)
 // @retail 0x1ed70
 void immediate_draw_line_strip(color4f const *color, short_point2d const *points, short count)
 {
+	// Both arguments are read through their addresses to match the original's code.
 	short_point2d const *const *points_reference = &points;
 	short const *count_reference = &count;
 	short vertex_count = *count_reference;
 	dword packed = pack_color4f(color);
 	immediate_primitive_begin(_immediate_primitive_line_strip);
 	dword *device = (dword *)D3D__pDevice;
-	dword volatile *push = (dword *)device[0];
-	if (push >= (dword *)device[1])
+	dword volatile *push = (dword *)device[_device_push_current];
+	if (push >= (dword *)device[_device_push_limit])
 		push = D3DDevice_MakeSpace();
 	dword swapped = (packed & 0xff00ff00) | ((packed & 0xff) << 16) | ((packed >> 16) & 0xff);
-	push[0] = 0x41964;
+	push[0] = D3DPUSH_ENCODE(k_push_four_bytes + k_vertex_attribute_color * 4, 1);
 	push[1] = swapped;
-	device[0] = (dword)(push + 2);
+	device[_device_push_current] = (dword)(push + 2);
 	if (vertex_count > 0)
 	{
 		short_point2d const *point = *points_reference;
@@ -1117,7 +1188,8 @@ void shader_state_build_combiners(s_render_reset_state *state)
 	bool final = false;
 	for (long i = 0; i < SHADER_RANGE_COUNT(state->variant->combiner_range); ++i)
 	{
-		s_shader_combiner_part *part = TABLE_ENTRY_BY(short, s_shader_combiner_part, state->pass_definition->combiner_parts, SHADER_RANGE_FIRST(state->variant->combiner_range) + i);
+		s_shader_combiner_part *part = TABLE_ENTRY_BY(short, s_shader_combiner_part,
+			state->pass_definition->combiner_parts, SHADER_RANGE_FIRST(state->variant->combiner_range) + i);
 		state->remapping[i] = (byte)output;
 		short source = part->switch_index;
 		s_shader_combiner_block *block;
@@ -1148,10 +1220,11 @@ void shader_state_build_combiners(s_render_reset_state *state)
 	}
 	if (!final)
 	{
-		state->program.PSFinalCombinerInputsABCD = 0xc;
-		state->program.PSFinalCombinerInputsEFG = 0x2000;
+		state->program.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(0, 0, 0, _combiner_temporary0);
+		state->program.PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(0, 0, _combiner_one, 0);
 	}
-	state->program.PSCombinerCount = (output < 1 ? 1 : output) | 0x11100;
+	state->program.PSCombinerCount =
+		(output < 1 ? 1 : output) | (long)(k_combiner_constants_per_stage | k_combiner_choose_by_high_bit);
 }
 
 // Sets the states and the pixel shader that turn the view into gray levels to measure its brightness: 0.30 of
@@ -1178,13 +1251,14 @@ bool __stdcall luminance_filter_set_states(void *context)
 	sampler_state_write(0, D3DTSS_COLORSIGN, 0);
 	sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
 	memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-	g_render_pixel_shader_definition.PSTextureModes = 1;
-	g_render_pixel_shader_definition.PSCombinerCount = 0x1001;
-	g_render_pixel_shader_definition.PSConstant0[0] = 0xff4c961c;
-	g_render_pixel_shader_definition.PSRGBInputs[0] = 0x1080000;
-	g_render_pixel_shader_definition.PSRGBOutputs[0] = 0x20c0;
-	g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
-	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x2000;
+	g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
+	g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constant0_per_stage;
+	g_render_pixel_shader_definition.PSConstant0[0] = 0xff4c961c; // 0.30, 0.59 and 0.11 as bytes
+	g_render_pixel_shader_definition.PSRGBInputs[0] = PS_COMBINERINPUTS(_combiner_constant0, _combiner_texture0, 0, 0);
+	g_render_pixel_shader_definition.PSRGBOutputs[0] =
+		COMBINER_PRODUCT_TO(_combiner_temporary0) | k_combiner_dot_product;
+	g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(0, 0, 0, _combiner_temporary0);
+	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(0, 0, _combiner_one, 0);
 	D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
 	vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache,
 		render_globals_get()->vertex_shaders[_global_vertex_shader_screen_filter].tag_index, 0);
@@ -1198,7 +1272,8 @@ typedef long (__stdcall *visibility_draw_callback)(s_visibility_slot *slot, byte
 // the device counts visible pixels and draw returns the pixel count for full visibility. The three test sets
 // rotate by frame. A pending result in the set being reused skips that slot.
 // @retail 0x20bb0
-void __stdcall visibility_slots_draw(long view_index, dword mask, long const *indices, long count, bool query, visibility_draw_callback draw)
+void __stdcall visibility_slots_draw(long view_index, dword mask, long const *indices, long count, bool query,
+	visibility_draw_callback draw)
 {
 	long frame = (long)g_render_frame_count;
 	if (g_visibility_test_storage.active && g_visibility_test_storage.frame == frame &&
@@ -1230,17 +1305,17 @@ void __stdcall visibility_slots_draw(long view_index, dword mask, long const *in
 					if (status == S_OK)
 					{
 						dword *device = (dword *)D3D__pDevice;
-						dword volatile *push = (dword *)device[0];
-						if (push >= (dword *)device[1])
+						dword volatile *push = (dword *)device[_device_push_current];
+						if (push >= (dword *)device[_device_push_limit])
 						{
 							dword full_size = D3D::CDevice::m_PushSegmentSize;
 							push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
 						}
 						// The device starts a fresh pixel count for this draw.
-						push[0] = 0x817c8;
+						push[0] = D3DPUSH_ENCODE(k_push_start_pixel_count, 2);
 						push[1] = 1;
 						push[2] = 1;
-						device[0] = (dword)(push + 3);
+						device[_device_push_current] = (dword)(push + 3);
 						total = draw(slot, slot->data);
 						status = D3DDevice_EndVisibilityTest(test);
 					}
@@ -1348,21 +1423,25 @@ void __stdcall render_filter_fade_saved_frame(real strength, real exponent)
 		sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
 		sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-		g_render_pixel_shader_definition.PSTextureModes = 1;
-		g_render_pixel_shader_definition.PSCombinerCount = 0x11001;
+		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
+		g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constants_per_stage;
+		// The picture times the opacity, with the opacity as alpha
 		g_render_pixel_shader_definition.PSFinalCombinerConstant0 = (dword)packed_shader_alpha(strength);
-		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x8110000;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1100;
+		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
+			PS_COMBINERINPUTS(_combiner_texture0, _combiner_constant0 | k_combiner_alpha, 0, 0);
+		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
+			PS_COMBINERINPUTS(0, 0, _combiner_constant0 | k_combiner_alpha, 0);
 		pixel_shader_apply(&g_render_pixel_shader_definition);
 		screen_quad_draw_textures(g_render_main_target_index, _blend_mode_premultiplied_alpha, k_color_write_all, false, false,
 			1.0f, 0.0f, 1.0f, 1, false, false);
 	}
 }
 
-typedef bool (__stdcall *t_211a0_vertex)(long, real const *, real const *, real *, long);
+// Gives one attribute of a vertex of a screen quad. render_filter_radial_blur passes null for the usual one.
+typedef bool (__stdcall *t_screen_quad_vertex)(long, real const *, real const *, real *, long);
 void screen_grid_draw_radial(long target, real const *weights, long blend, dword color_write,
 	bool use_depth, bool depth_write, real depth, real low, real high,
-	bool full_surface, t_211a0_vertex vertex);
+	bool full_surface, t_screen_quad_vertex vertex);
 
 // Sets one render target as the texture of all four stages, clamped at the edges and smoothly filtered.
 PRIVATE __forceinline void configure_filter_textures(long const &source)
@@ -1427,7 +1506,7 @@ long render_filter_blur(long source, real passes, real distortion, real falloff,
 	long target, long alternate, long output, long configure, long full_surface,
 	real scale, real offset)
 {
-	(void)&output;
+	(void)&output; // Taking the address keeps the argument on the stack to match the original's code.
 	real pass = 0.0f;
 	if (alternate == NONE)
 		alternate = source;
@@ -1473,29 +1552,34 @@ void shadow_map_blur(void)
 PRIVATE __forceinline void configure_filter_copy(void)
 {
 	memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-	g_render_pixel_shader_definition.PSTextureModes = 1;
-	g_render_pixel_shader_definition.PSCombinerCount = 0x11001;
-	g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 8;
-	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1800;
+	g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
+	g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constants_per_stage;
+	g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(0, 0, 0, _combiner_texture0);
+	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
+		PS_COMBINERINPUTS(0, 0, _combiner_texture0 | k_combiner_alpha, 0);
 	pixel_shader_apply(&g_render_pixel_shader_definition);
 }
 
-// Blur the near layer in the screen copy and the far layer in the main target.
+// Blurs the near layer in the screen copy and the far layer in the main target, then joins the two.
 // The depth test marks pixels nearer than the split in alpha so the near layer can cover the far one.
+// Each layer that needs blur goes through the two half-size targets and back to its own target.
 // For amounts between 0 and 1, each layer mixes its blurred and sharp images.
+// The last draw lays the screen copy over the far layer by the near layer's alpha.
 // @retail 0x21a80
 void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, real depth)
 {
 	if (near_passes > 0.0f || far_passes > 0.0f)
 	{
+		// Set the alpha of the screen copy to one wherever the depth test passes.
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x2000;
-		g_render_pixel_shader_definition.PSCombinerCount = 0x11001;
+		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = PS_COMBINERINPUTS(0, 0, _combiner_one, 0);
+		g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constants_per_stage;
 		D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
 		screen_quad_draw_textures(_render_target_screen_copy, _blend_mode_off, k_color_write_alpha, true, false, 0.0f - depth,
 			0.0f, 1.0f, 0, false, false);
 		if (near_passes > 0.0f)
 		{
+			// Shrink the near layer to half size, blur it there and draw it back over itself.
 			texture_stage_bind_render_target(0, _render_target_screen_copy);
 			sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 			sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
@@ -1509,7 +1593,8 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 			sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
 			sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
 			configure_filter_copy();
-			screen_quad_draw_textures(_render_target_half_size_first, _blend_mode_off, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
+			screen_quad_draw_textures(_render_target_half_size_first, _blend_mode_off, k_color_write_all, false, false,
+				1.0f, 0.0f, 1.0f, 1, false, false);
 			long filtered = render_filter_blur(_render_target_half_size_first, near_passes, 1.0f, 0.0f,
 				_render_target_half_size_second, NONE, NONE, 1, 0, 0.0f, 0.0f);
 			real amount = PIN(pow(near_passes > 1.0f ? 1.0f : near_passes, 0.33f), 0.0f, 1.0f);
@@ -1529,14 +1614,17 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 				device_state_write_cached(D3DRS_ALPHABLENDENABLE, 0);
 #pragma inline_depth(255)
 			configure_filter_copy();
-			screen_quad_draw_textures(_render_target_screen_copy, NONE, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
+			screen_quad_draw_textures(_render_target_screen_copy, NONE, k_color_write_all, false, false,
+				1.0f, 0.0f, 1.0f, 1, false, false);
 		}
 		if (far_passes > 0.0f)
 		{
+			// The far layer goes the same way in the main target.
 			texture_stage_bind_render_target(0, (short)g_render_main_target_index);
 			texture_stage_set_sampling_mode(0, _texture_sampling_clamp_one_level);
 			configure_filter_copy();
-			screen_quad_draw_textures(_render_target_half_size_first, _blend_mode_off, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
+			screen_quad_draw_textures(_render_target_half_size_first, _blend_mode_off, k_color_write_all, false, false,
+				1.0f, 0.0f, 1.0f, 1, false, false);
 			long filtered = render_filter_blur(_render_target_half_size_first, far_passes, 1.0f, 0.0f,
 				_render_target_half_size_second, NONE, NONE, 1, 0, 0.0f, 0.0f);
 			real amount = PIN(pow(far_passes > 1.0f ? 1.0f : far_passes, 0.33f), 0.0f, 1.0f);
@@ -1555,8 +1643,10 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 				device_state_write_cached(D3DRS_ALPHABLENDENABLE, 0);
 #pragma inline_depth(255)
 			configure_filter_copy();
-			screen_quad_draw_textures(g_render_main_target_index, NONE, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
+			screen_quad_draw_textures(g_render_main_target_index, NONE, k_color_write_all, false, false,
+				1.0f, 0.0f, 1.0f, 1, false, false);
 		}
+		// Lay the near layer over the far one.
 		texture_stage_bind_render_target(0, _render_target_screen_copy);
 		texture_stage_set_sampling_mode(0, _texture_sampling_clamp_unsmoothed);
 		configure_filter_copy();
@@ -1568,16 +1658,16 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
 bool g_bloom_mask_drawn;
 
 // Blurs color above the brightness threshold and adds it back at the given strength. The glow mask
-// in the view's alpha is scaled by first_factor when enabled. Cutscene scripts can override the settings.
+// in the view's alpha is scaled by composite_alpha when enabled. Cutscene scripts can override the settings.
 // Blending reduces bloom over bright colors.
 // @retail 0x214f0
 void __stdcall render_filter_bloom(real passes, real brightness_threshold, real strength, real falloff,
 	real scale, bool blend, bool discard_destination)
 {
-	real first_factor, second_factor;
+	real composite_alpha, blur_alpha_boost;
 	color4f color;
-	first_factor = 1.0f;
-	second_factor = 0.4f;
+	composite_alpha = 1.0f;
+	blur_alpha_boost = 0.4f;
 	// In a cutscene the settings of the script take the place of those given.
 	if (g_cutscene_globals && g_cutscene_globals->is_playing)
 	{
@@ -1613,9 +1703,9 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 			blend = state->source_blending_enabled;
 			discard_destination = state->discards_destination;
 			if (state->composite_alpha != -1.0f)
-				first_factor = state->composite_alpha;
+				composite_alpha = state->composite_alpha;
 			if (state->blur_offset != -1.0f)
-				second_factor = state->blur_offset;
+				blur_alpha_boost = state->blur_offset;
 		}
 	}
 	// Only the number of blur passes can exceed one.
@@ -1624,48 +1714,74 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 	strength = PIN(strength, 0.0f, 1.0f);
 	falloff = PIN(falloff, 0.0f, 1.0f);
 	scale = PIN(scale, 0.0f, 1.0f);
-	real unclamped_alpha = first_factor;
+	real unclamped_alpha = composite_alpha;
 	if (unclamped_alpha < 0.0f)
-		first_factor = 0.0f;
+		composite_alpha = 0.0f;
 	else if (unclamped_alpha > 1.0f)
-		first_factor = 1.0f;
-	second_factor = PIN(second_factor, 0.0f, 1.0f);
-	if (strength > 0.0f || first_factor > 0.0f)
+		composite_alpha = 1.0f;
+	blur_alpha_boost = PIN(blur_alpha_boost, 0.0f, 1.0f);
+	if (strength > 0.0f || composite_alpha > 0.0f)
 	{
 		// Shrink the view to 160 by 120: the mean of four samples less the threshold, with the glow mask
-		// as alpha if drawn.
+		// as alpha if drawn. Stages 0 to 2 leave the mean in temporary 0, as in blur_shader_set. Stage 3 leaves four
+		// times the color above the threshold and a quarter of the mask in temporary 1.
 		configure_filter_textures(g_render_main_target_index);
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-		g_render_pixel_shader_definition.PSTextureModes = 0x8421;
-		g_render_pixel_shader_definition.PSCombinerCount = 0x11004;
-		g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x18201920;
-		g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0x30c00;
-		g_render_pixel_shader_definition.PSAlphaInputs[1] = 0x1a201b20;
-		g_render_pixel_shader_definition.PSAlphaOutputs[1] = 0x30d00;
-		g_render_pixel_shader_definition.PSAlphaInputs[2] = 0x1c201d20;
-		g_render_pixel_shader_definition.PSAlphaOutputs[2] = 0x30c00;
-		g_render_pixel_shader_definition.PSRGBInputs[0] = 0x8200920;
-		g_render_pixel_shader_definition.PSRGBOutputs[0] = 0x30c00;
-		g_render_pixel_shader_definition.PSRGBInputs[1] = 0xa200b20;
-		g_render_pixel_shader_definition.PSRGBOutputs[1] = 0x30d00;
-		g_render_pixel_shader_definition.PSRGBInputs[2] = 0xc200d20;
-		g_render_pixel_shader_definition.PSRGBOutputs[2] = 0x30c00;
+		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_all_four;
+		g_render_pixel_shader_definition.PSCombinerCount = 4 | k_combiner_constants_per_stage;
+		g_render_pixel_shader_definition.PSAlphaInputs[0] = PS_COMBINERINPUTS(
+			_combiner_texture0 | k_combiner_alpha, _combiner_one, _combiner_texture1 | k_combiner_alpha, _combiner_one);
+		g_render_pixel_shader_definition.PSAlphaOutputs[0] =
+			COMBINER_SUM_TO(_combiner_temporary0) | k_combiner_result_halved;
+		g_render_pixel_shader_definition.PSAlphaInputs[1] = PS_COMBINERINPUTS(
+			_combiner_texture2 | k_combiner_alpha, _combiner_one, _combiner_texture3 | k_combiner_alpha, _combiner_one);
+		g_render_pixel_shader_definition.PSAlphaOutputs[1] =
+			COMBINER_SUM_TO(_combiner_temporary1) | k_combiner_result_halved;
+		g_render_pixel_shader_definition.PSAlphaInputs[2] = PS_COMBINERINPUTS(
+			_combiner_temporary0 | k_combiner_alpha, _combiner_one,
+			_combiner_temporary1 | k_combiner_alpha, _combiner_one);
+		g_render_pixel_shader_definition.PSAlphaOutputs[2] =
+			COMBINER_SUM_TO(_combiner_temporary0) | k_combiner_result_halved;
+		g_render_pixel_shader_definition.PSRGBInputs[0] =
+			PS_COMBINERINPUTS(_combiner_texture0, _combiner_one, _combiner_texture1, _combiner_one);
+		g_render_pixel_shader_definition.PSRGBOutputs[0] =
+			COMBINER_SUM_TO(_combiner_temporary0) | k_combiner_result_halved;
+		g_render_pixel_shader_definition.PSRGBInputs[1] =
+			PS_COMBINERINPUTS(_combiner_texture2, _combiner_one, _combiner_texture3, _combiner_one);
+		g_render_pixel_shader_definition.PSRGBOutputs[1] =
+			COMBINER_SUM_TO(_combiner_temporary1) | k_combiner_result_halved;
+		g_render_pixel_shader_definition.PSRGBInputs[2] =
+			PS_COMBINERINPUTS(_combiner_temporary0, _combiner_one, _combiner_temporary1, _combiner_one);
+		g_render_pixel_shader_definition.PSRGBOutputs[2] =
+			COMBINER_SUM_TO(_combiner_temporary0) | k_combiner_result_halved;
 		color.alpha = 0.125f;
 		color.red = brightness_threshold;
 		color.green = brightness_threshold;
 		color.blue = brightness_threshold;
 		g_render_pixel_shader_definition.PSConstant0[3] = pack_color4f(&color);
-		g_render_pixel_shader_definition.PSRGBInputs[3] = 0xc200140;
-		g_render_pixel_shader_definition.PSRGBOutputs[3] = 0x20d00;
-		g_render_pixel_shader_definition.PSAlphaInputs[3] = 0x1c110000;
-		g_render_pixel_shader_definition.PSAlphaOutputs[3] = 0x10d00;
+		g_render_pixel_shader_definition.PSRGBInputs[3] =
+			PS_COMBINERINPUTS(_combiner_temporary0, _combiner_one, _combiner_constant0, _combiner_minus_one);
+		g_render_pixel_shader_definition.PSRGBOutputs[3] =
+			COMBINER_SUM_TO(_combiner_temporary1) | k_combiner_result_quadrupled;
+		g_render_pixel_shader_definition.PSAlphaInputs[3] = PS_COMBINERINPUTS(
+			_combiner_temporary0 | k_combiner_alpha, _combiner_constant0 | k_combiner_alpha, 0, 0);
+		g_render_pixel_shader_definition.PSAlphaOutputs[3] =
+			COMBINER_SUM_TO(_combiner_temporary1) | k_combiner_result_doubled;
+		// With a mask, the final stage also adds the mean color times the mask times constant 0, which is zero.
 		g_render_pixel_shader_definition.PSFinalCombinerConstant0 = (dword)packed_shader_alpha(0.0f);
-		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = ((g_bloom_mask_drawn ? 0x1c : 0) << 24) | 0xf000d;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = ((g_bloom_mask_drawn ? 0x1d : 0) | 0xc1100) << 8;
+		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD =
+			((g_bloom_mask_drawn ? (long)(_combiner_temporary0 | k_combiner_alpha) : 0) << 24) |
+			(long)PS_COMBINERINPUTS(0, _combiner_product_ef, 0, _combiner_temporary1);
+		// The word with E, F and G is built one byte too low and then shifted, to match the original's code.
+		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG =
+			((g_bloom_mask_drawn ? (long)(_combiner_temporary1 | k_combiner_alpha) : 0) |
+			(long)PS_COMBINERINPUTS(0, _combiner_temporary0, _combiner_constant0 | k_combiner_alpha, 0)) << 8;
 		pixel_shader_apply(&g_render_pixel_shader_definition);
-		screen_quad_draw_textures(_render_target_quarter_size_first, _blend_mode_off, k_color_write_all, false, false, 1.0f, 0.5f, 1.0f, 4, false, false);
+		screen_quad_draw_textures(_render_target_quarter_size_first, _blend_mode_off, k_color_write_all, false, false,
+			1.0f, 0.5f, 1.0f, 4, false, false);
 		// Each blur pass spreads the glow across the smaller picture.
-		long filtered = render_filter_blur(_render_target_quarter_size_first, passes, 1.0f, falloff, _render_target_quarter_size_second, NONE, NONE, 1, 0, scale, second_factor);
+		long filtered = render_filter_blur(_render_target_quarter_size_first, passes, 1.0f, falloff,
+			_render_target_quarter_size_second, NONE, NONE, 1, 0, scale, blur_alpha_boost);
 		// Add the blurred picture to the view or replace the view with it.
 		texture_stage_bind_render_target(0, (short)filtered);
 		texture_stage_set_sampling_mode(0, _texture_sampling_clamp_one_level);
@@ -1676,16 +1792,20 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 		device_state_write_cached(D3DRS_BLENDOP, D3DBLENDOP_ADD);
 #pragma inline_depth(255)
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
-		g_render_pixel_shader_definition.PSTextureModes = 1;
-		g_render_pixel_shader_definition.PSCombinerCount = 0x11001;
-		color.alpha = first_factor;
+		// Twice the glow times strength, plus twice the mask times composite_alpha if it was drawn
+		g_render_pixel_shader_definition.PSTextureModes = k_texture_modes_first_only;
+		g_render_pixel_shader_definition.PSCombinerCount = 1 | k_combiner_constants_per_stage;
+		color.alpha = composite_alpha;
 		color.red = strength;
 		color.green = strength;
 		color.blue = strength;
 		g_render_pixel_shader_definition.PSConstant0[0] = pack_color4f(&color);
-		g_render_pixel_shader_definition.PSRGBOutputs[0] = 0x10c00;
-		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
-		g_render_pixel_shader_definition.PSRGBInputs[0] = (g_bloom_mask_drawn ? 0x11 : 0) | 0x8011800;
+		g_render_pixel_shader_definition.PSRGBOutputs[0] =
+			COMBINER_SUM_TO(_combiner_temporary0) | k_combiner_result_doubled;
+		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = PS_COMBINERINPUTS(0, 0, 0, _combiner_temporary0);
+		g_render_pixel_shader_definition.PSRGBInputs[0] =
+			(g_bloom_mask_drawn ? (long)(_combiner_constant0 | k_combiner_alpha) : 0) |
+			(long)PS_COMBINERINPUTS(_combiner_texture0, _combiner_constant0, _combiner_texture0 | k_combiner_alpha, 0);
 		pixel_shader_apply(&g_render_pixel_shader_definition);
 		screen_quad_draw_textures(g_render_main_target_index, NONE, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
 		if (g_render_mode_target != NONE)

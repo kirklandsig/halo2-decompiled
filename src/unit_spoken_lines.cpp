@@ -1,11 +1,10 @@
 // @flags /O2 /Ob1 /Gr
 /* The lines a unit speaks: which dialogue definition it speaks with, whether a line may start, and
-   starting and stopping it. Also the switch that makes a unit's eyes follow the player. */
+   starting and stopping it. */
 
 #include "unit_dialogue_state.h"
 #include "base_definitions.h"
 #include "globals.h"
-#include "machine_door_automation.h"
 #include <string.h>
 #include "unit_spoken_lines.h"
 #include "sound_permutations.h"
@@ -19,7 +18,6 @@
 // The vocalization queue applies the same interruption rules before starting a queued line.
 enum
 {
-	k_unit_eyes_follow_player_flag = 0x1000000,
 	k_first_protected_line_priority = 10,
 	k_wait_for_notification_priority = 12,
 	k_last_tie_interrupt_priority = 14,
@@ -28,18 +26,6 @@ enum
 
 #define UNIT_DIALOGUE_STATE(unit) ((s_unit_dialogue_state *)((byte *)(unit) + (unit)->dialogue_offset))
 #define DIALOGUE_DEFINITION(index) ((s_dialogue_definition_sounds *)g_tag_instances[(index) & 0xffff].bytes)
-
-// Sets whether the unit's eyes follow the first active local player's camera.
-// Tracking requires both eye nodes. An explicit eye target takes precedence in unit_eyes_look_at_target.
-// @retail 0x1130a0
-void unit_eyes_set_follow_player(long unit_index, bool follow_player)
-{
-	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
-	if (follow_player && (unit->first_eye_node_index == NONE || unit->second_eye_node_index == NONE))
-		follow_player = false;
-	dword *flags = &unit->state_flags;
-	follow_player ? (*flags |= k_unit_eyes_follow_player_flag) : (*flags &= ~k_unit_eyes_follow_player_flag);
-}
 
 // Returns the tag index of the dialogue definition the unit speaks with, or NONE.
 // @retail 0x114480

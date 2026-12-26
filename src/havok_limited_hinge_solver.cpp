@@ -13,7 +13,9 @@ enum
 #define k_pi 3.1415927f
 #define k_two_pi 6.2831855f
 
+// Writes the solver rows that align the axles, limit the angle and hold the pivots together.
 // The seven result slots cover two alignment rows, one angle limit, three pivot rows and friction.
+// The friction slot is always there, but its row is written only when friction is nonzero.
 // @retail 0x313810
 void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {

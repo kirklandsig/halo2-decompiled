@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 // The default collision filter releases its base objects and optionally returns its storage to the allocator.
+// The PC build also supplies the filter's name and type methods here.
 #include "havok_default_filter.h"
 #include "pair_filter_class.h"
 #include "havok_collision_filter_destruction.h"
@@ -36,7 +37,9 @@ c_havok_default_collision_filter *c_havok_ray_child_filter::havok_default_filter
    The descriptor has no callbacks. The world constructs the default filter directly. */
 struct s_havok_filter_class;
 extern s_havok_filter_class g_havok_filter_type;
-c_havok_type_descriptor g_havok_default_filter_type(0, (long)&g_havok_filter_type, 0, 1, 0, 0, 0, 0);
+#define k_havok_default_filter_description_bytes 1
+c_havok_type_descriptor g_havok_default_filter_type(0, (long)&g_havok_filter_type, 0,
+	k_havok_default_filter_description_bytes, 0, 0, 0, 0);
 
 unsigned int c_havok_filter_reference_base::copy_name(char *buffer, unsigned int size)
 {
@@ -58,7 +61,8 @@ void *c_havok_filter_reference_base::get_type_descriptor()
 // @retail 0x30d230 adjustor c_havok_default_collision_filter::havok_default_filter_destroy 0xc
 // @retail 0x30d240 adjustor c_havok_default_collision_filter::havok_default_filter_destroy 0x10
 
-// Bit zero requests that the allocator reclaim the filter after destruction.
+// Destroys the filter's base objects and returns the original filter address.
+// With bit zero set, the allocator reclaims the storage before the function returns.
 // @retail 0x30d250
 c_havok_default_collision_filter *c_havok_default_collision_filter::havok_default_filter_destroy(unsigned int flags)
 {

@@ -1,5 +1,4 @@
-/* Rotation blends and transforms, distances and intersections for lines, triangles and boxes.
-   The language code and console region also come from this part of the game. */
+/* Rotation blends and transforms, distances and intersections for lines, triangles and boxes. */
 
 #ifndef QUATERNION_AND_SEGMENT_MATH_H
 #define QUATERNION_AND_SEGMENT_MATH_H
@@ -29,13 +28,6 @@ struct box3f
 };
 
 union vector2f;
-
-/* Returns the language code used in file names, or an empty string for English or an unknown language. */
-char const *__fastcall language_get_code(long language);
-
-/* Caches the console's game region on the first call. North America is 0, Japan is 1, the rest of the
-   world is 2 and manufacturing is 3. An unknown region counts as 0. */
-long __fastcall console_get_region();
 
 /* Blends from first at fraction 0 to second at 1, then normalizes. A negative dot product
    flips the sign of second to take the shorter arc. */

@@ -1,5 +1,7 @@
 /* A HUD layout places bitmaps, text and screen effects for each viewport size.
-   Conditions choose which widgets appear. Each widget selects four inputs for its functions and shader. */
+   Its tag, s_new_hud_layout_definition at the end of this file, lists the three kinds of widgets.
+   They share the fields of s_hud_widget. Conditions choose which widgets appear. Each widget selects
+   four inputs for its functions and shader. */
 
 #ifndef HUD_WIDGETS_H
 #define HUD_WIDGETS_H
@@ -245,7 +247,8 @@ struct s_new_hud_bitmap_widget : s_hud_widget
 	short half_y;
 	short quarter_x;
 	short quarter_y;
-	/* The point of the image that lies on the anchor, as parts of its width and height. */
+	/* The point of the image that lies on the anchor, as parts of its width and height. The pixel offset
+	   above and then the transform move it from there. */
 	point2f full_pivot;
 	point2f half_pivot;
 	point2f quarter_pivot;

@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-// Looks up settings for actors and squads in a character tag and its parents. Simple lookups,
-// including the boarding settings in vehicle_settings, stop at the first nonempty block.
+// Looks up settings for actors and squads in a character tag and its parents.
+// Simple lookups, including the boarding settings in vehicle_settings, stop at the first nonempty block.
+// In ten more blocks the actor's style (s_ai_style) picks the entry. actor_get_character_swarm_settings explains how.
+// actor_get_character_perception_settings picks an entry by the actor's vehicle and alert level.
 // Weapons, firing patterns, grenades and vehicle_entries search the parent chain for a matching key.
 
 #include "base_definitions.h"
@@ -83,7 +85,7 @@ s_actor_creation_definition *character_general_settings_get(long character_index
 	return result;
 }
 
-// The squad uses these chances to substitute another character at the chosen difficulty.
+// Returns the chances, by difficulty and substitution mode, that a squad puts another character in this one's place.
 // @retail 0x1e49d0
 long character_get_difficulty_values(long character_index)
 {

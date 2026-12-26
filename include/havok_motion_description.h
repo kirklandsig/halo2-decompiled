@@ -1,5 +1,6 @@
 /* A rigid body description extends the entity settings with the pose, velocities and mass properties.
-   The body stores inverse mass alongside the local centre, while the description records mass separately. */
+   The body stores inverse mass alongside the local centre, while the description records mass separately.
+   A dynamic body responds to forces. A keyframed body follows prescribed velocities. */
 
 #ifndef HAVOK_MOTION_DESCRIPTION_H
 #define HAVOK_MOTION_DESCRIPTION_H
@@ -8,21 +9,23 @@
 
 enum { k_havok_motion_sweep_and_rotation_bytes = 0xb0 - 0x60 };
 
-/* The scalar base keeps the table pointer and damping fields together before the aligned vectors. */
+/* The scalar base keeps the table pointer and damping fields together before the aligned vectors.
+   Only kind and inertia are called here. The other entries mark positions in c_motion_dispatch
+   and omit their arguments and return values. */
 class c_havok_motion_description_source
 {
 public:
-	virtual void slot_0() = 0;
-	virtual void slot_1() = 0;
-	virtual void slot_2() = 0;
-	virtual void slot_3() = 0;
-	virtual void slot_4() = 0;
-	virtual void slot_5() = 0;
+	virtual void destroy() = 0;
+	virtual void integrate() = 0;
+	virtual void apply_accumulated() = 0;
+	virtual void write_state() = 0;
+	virtual void read_state() = 0;
+	virtual void output_size() = 0;
 
 	/* Return the current motion kind. */
 	virtual char kind() = 0;
-	virtual void slot_7() = 0;
-	virtual void slot_8() = 0;
+	virtual void set_mass() = 0;
+	virtual void havok_motion_set_inverse_mass() = 0;
 
 	/* Write the inertia matrix in body coordinates. */
 	virtual void inertia(void *local_inertia) = 0;
@@ -51,25 +54,25 @@ public:
 	__m128 transform_translation;
 };
 
-/* The body asks its deactivator which sleep policy to export. */
+/* The body asks its deactivator which sleep policy to export. Only kind is called here.
+   The preceding entries mark the positions of the object operations and the two sleep tests. */
 class c_havok_deactivator_kind_query
 {
 public:
-	virtual void slot_0() = 0;
-	virtual void slot_1() = 0;
-	virtual void slot_2() = 0;
-	virtual void slot_3() = 0;
-	virtual void slot_4() = 0;
-	virtual void slot_5() = 0;
-	virtual void slot_6() = 0;
+	virtual void destroy() = 0;
+	virtual void copy_name() = 0;
+	virtual void set_name() = 0;
+	virtual void get_type_descriptor() = 0;
+	virtual void add_referenced_object() = 0;
+	virtual void havok_body_can_sleep_strict() = 0;
+	virtual void havok_body_can_sleep_relaxed() = 0;
 
 	/* Return the deactivator type used by the body description. */
 	virtual int kind() = 0;
 };
 
-/* Creation and updates share these fields. The creation view in havok_body_motion_selection.cpp
-   reads damping as floats. Updates copy the same words as bits.
-   The factory and motion selection views of s_havok_body_description read floats directly. */
+/* Creation and updates share these fields. The factory and motion selection code in
+   havok_body_motion_selection.cpp read damping as floats. Updates copy the same words as bits. */
 struct s_havok_body_motion_description : s_havok_entity_description
 {
 	__m128 transform_translation;
@@ -111,15 +114,19 @@ CHECK_OFFSET(s_havok_body_description, dynamics_kind, 0xb4);
 class c_havok_body_motion_view : public c_havok_entity_configuration
 {
 public:
-	/* Start with an empty property list. Export appends the body's properties and copies its pose and settings.
+	/* Exports the body's pose, settings and properties to the description.
+	   The caller supplies an empty property list because export appends the body's properties.
 	   Zero inverse mass gives zero mass. A missing deactivator gives type 1. */
 	void havok_body_get_description(s_havok_body_motion_description *description) const;
 
 	/* Apply entity and motion settings while keeping the current shape, broad phase type and pose. */
 	void havok_body_set_description(s_havok_body_motion_description const *description);
 
-	/* Select motion first. Fixed bodies take only friction and restitution. Keyframed bodies skip mass,
-	   inertia and centre of mass. A sleeping body requests activation before each velocity change. */
+	/* Applies motion settings, friction and restitution to an existing body.
+	   Motion selection comes first. A switch to dynamic motion can fail, so the resulting kind
+	   determines which settings apply. Fixed bodies take only friction and restitution.
+	   Keyframed bodies skip mass, inertia and centre of mass.
+	   A sleeping body requests activation before each velocity change. */
 	void havok_body_apply_motion_settings(s_havok_body_motion_description const *description);
 
 	/* Keep a matching kind. Fixed and keyframed bodies need a saved motion to resume dynamics.

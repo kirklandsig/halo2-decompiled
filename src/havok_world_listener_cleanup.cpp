@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Disabling the contact threshold frees the world's listener.
+// Turns off the contact threshold, the test that rejects new contacts whose signed separation falls
+// below a limit, and frees the world's listener for it.
 #include "havok_referenced_objects.h"
 #include "havok_reference.h"
 #include "havok_world_view.h"
@@ -10,12 +11,16 @@ public:
 	virtual void slot_0() {}
 };
 
+// The listener's two parts: the reference-counted base at the start of the object and, eight bytes
+// into it, the interface that the world's contact list stores.
 class c_havok_owned_contact_listener : public c_havok_referenced_object, public c_havok_world_contact_listener
 {
 };
 
-// The world can create the listener without registering it. Only a registered listener has
-// a slot in the contact list to clear before deletion.
+// Turns the contact threshold off and deletes its listener. The world can create the listener without
+// registering it. Only a registered listener has a slot in the contact list to clear before deletion.
+// The removal passes the contact interface, since the list stores its address. The deletion goes
+// through the reference-counted base, which holds the size of the block.
 // @retail 0x30c500
 void c_havok_world::havok_world_disable_contact_threshold()
 {

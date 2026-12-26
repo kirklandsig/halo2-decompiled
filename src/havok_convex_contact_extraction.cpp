@@ -38,7 +38,7 @@ void c_havok_convex_contact_builder::havok_convex_extract_contact(void *unused, 
 	}
 	else
 	{
-		out->point = third_point;
+		out->point = closest_point_on_first_edge;
 		out->weight = 0.5f;
 	}
 }

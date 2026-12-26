@@ -11,6 +11,7 @@
 class c_havok_filtered_collection
 {
 public:
+	// The numbered entries only hold the places of the shape's other virtual functions.
 	virtual void slot_0() {}
 	virtual void slot_1() {}
 	virtual void slot_2() {}
@@ -30,6 +31,7 @@ public:
 	virtual long key(long index) const { return 0; }
 };
 
+// A body keeps its filter key at the first of these places. The two kinds of ray query use the others.
 struct s_havok_filter_key_view
 {
 	char unknown0[0x1c];
@@ -43,7 +45,7 @@ struct s_havok_filtered_shape_chain
 {
 	c_havok_filtered_collection const *object;
 	long part;
-	long field_8;
+	long placement; // Address of the body's placement.
 	s_havok_filtered_shape_chain const *parent;
 	char unknown10[0xc];
 	long collision_filter;
@@ -56,8 +58,9 @@ struct s_havok_shape_kind_flags
 	unsigned long flags[1];
 };
 
-// A part has a parent. Walk up to the first collection, keeping the original part index
-// even across intermediate links. If no collection supplies a key, use zero.
+// Returns the filter key of one part of a shape. The first collection above the part supplies it for the
+// part's own index, whatever links lie between them. Without a collection the key is zero.
+// The part must have a parent.
 __forceinline long havok_mask_filter_part_key(s_havok_shape_kind_flags const *const *kinds, s_havok_filtered_shape_chain const *chain)
 {
 	s_havok_filtered_shape_chain const *link = chain->parent;
@@ -79,11 +82,11 @@ __forceinline long havok_mask_filter_part_key(s_havok_shape_kind_flags const *co
 // @retail 0x2dfba0 adjustor c_havok_collision_group_filter 0xc
 // @retail 0x2dfbb0 adjustor c_havok_collision_group_filter 0x10
 
-// Four interface pointers precede field_18. The 32 masks end at offset 0x9c.
+// Four interface pointers precede leading_word. The 32 masks end at offset 0x9c.
 // These checks cover storage layout only.
 CHECK_SIZE(s_havok_mask_filter_settings, 0x84);
 CHECK_SIZE(c_havok_collision_group_filter, 0x9c);
-CHECK_OFFSET(c_havok_collision_group_filter, field_18, 0x18);
+CHECK_OFFSET(c_havok_collision_group_filter, leading_word, 0x18);
 CHECK_OFFSET(c_havok_collision_group_filter, enabled, 0x1c);
 CHECK_SIZE(c_contact_rule_fallback, 8);
 CHECK_OFFSET(c_contact_rule_fallback, size_and_flags, 4);
@@ -148,7 +151,7 @@ c_havok_collision_group_filter::c_havok_collision_group_filter(s_havok_mask_filt
 	{
 		enabled[i] = settings.enabled[i];
 	}
-	field_18 = settings.field_0;
+	leading_word = settings.leading_word;
 }
 
 // All group pairs start enabled. Matching nonzero upper halves still exclude a pair.
@@ -159,5 +162,5 @@ c_havok_collision_group_filter::c_havok_collision_group_filter()
 	{
 		enabled[i] = k_all_collision_groups_mask;
 	}
-	field_18 = 0;
+	leading_word = 0;
 }

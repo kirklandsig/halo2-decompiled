@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // The host compares members in pairs to choose a successor during a handoff.
+// Start at network_session_member_is_better_host.
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -9,12 +10,14 @@
 #include <math.h>
 #include "network_session_host_choice.h"
 
+// Counts the set bits. Defined in network_session_membership.cpp.
 inline long count_bits(dword value);
 
 #define k_required_host_score_lead 0.3f
 
-// member_count selects the bandwidth cap.
-// The score combines capped bandwidth with the trimmed mean round-trip time.
+// Returns true if the first member leads the second by more than k_required_host_score_lead points.
+// More upload bandwidth and a shorter trimmed mean round-trip time count in a member's favor.
+// member_count selects the bandwidth cap, above which more upload no longer helps either member.
 static __forceinline bool session_member_score_order(const s_session_member *first,
 	const s_session_member *second, long member_count)
 	{
@@ -24,6 +27,7 @@ static __forceinline bool session_member_score_order(const s_session_member *fir
 		long second_latency = ((const long *)second->properties.member_latency)[_average_latency];
 		if (first_value > maximum) first_value = maximum;
 		long second_value = second->properties.estimated_bandwidth;
+		// From here on maximum holds the second member's capped bandwidth.
 		if (second_value <= maximum) maximum = second_value;
 		real score = (real)(first_value - maximum) * g_network_configuration.host_bandwidth_weight;
 		real delta = (real)(second_latency - first_latency) * g_network_configuration.host_latency_scale;
@@ -34,8 +38,10 @@ static __forceinline bool session_member_score_order(const s_session_member *fir
 		return score > k_required_host_score_lead;
 	}
 
-// The member with more bits set in its reachability mask wins. Ties favor fewer local players.
+// Returns true if the first member would make a better host than the second. The member that reaches
+// more machines wins, by the bits set in its reachability mask. Ties favor fewer local players.
 // The bandwidth and latency score matters only when both counts match.
+// member_latency holds bytes, read here as the words that e_member_latency_index names.
 // @retail 0x619b0
 bool network_session_member_is_better_host(
 	const s_session_member *members,

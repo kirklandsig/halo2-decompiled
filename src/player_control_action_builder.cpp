@@ -34,7 +34,7 @@ enum
 	k_raise_weapon_bits_9_and_22 = (1 << 9) | (1 << _unit_input_offhand_secondary_bit),
 	k_other_raise_weapon_buttons = k_raise_weapon_bits_9_and_22 |
 		(1 << _input_primary_fire_held_bit) | (1 << _input_secondary_fire_held_bit) |
-		(1 << _input_offhand_trigger_21_bit) |
+		(1 << _input_offhand_primary_fire_bit) |
 		(1 << _input_throw_grenade_bit),
 	_biped_copy_aim_to_view_bit = 5,
 	k_biped_copy_aim_to_view = 1 << _biped_copy_aim_to_view_bit
@@ -67,7 +67,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 	s_player_action *action)
 {
 	// The gamepad supplies one sample per frame, even while a menu has control.
-	s_player_datum *player_record = (s_player_datum *)g_player_records->data + (acting_player_index & 0xffff);
+	s_player_datum *player_record = (s_player_datum *)g_player_records->data + (acting_player_index & k_player_slot_mask);
 	// Casting before indexing keeps the control table load in order.
 	s_player_control_action_state *control_state =
 		(s_player_control_action_state *)g_player_control_globals->entries + player_record->user_index;
@@ -104,13 +104,15 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 	{
 		s_unit_record *unit = UNIT_RECORD_AT(control_state->unit_index);
 
-		// When the unit changes the selection, take its version and both requested slots together.
+		// When the unit changes the selection, take its version and both requested slots together. They are
+		// copied as one long, the bits of an s_unit_weapon_set. The cast stands to match the original's code.
 		if (control_state->weapon_set_identifier != unit->weapon_selection_version)
 			*(long *)&control_state->weapon_set_identifier = unit->desired_weapon_set;
 		byte request_flags = input_sample.request_flags_low;
 
-		// A second weapon blocks cycling. If the primary hand is empty, direction zero asks
-		// unit_find_next_weapon_slot for the most recently readied weapon.
+		// A second weapon blocks cycling. The search starts at the requested slot, or at the unit's current
+		// slot if none is requested. Cycling searches forward (direction one). With neither slot set and
+		// no cycling, direction zero picks the most recently readied weapon.
 		bool cycle_weapon = (request_flags & (long)k_input_switch_weapon) != 0;
 		char search_slot = control_state->main_hand_slot;
 		if (unit->secondary_weapon_index != NONE)
@@ -263,12 +265,13 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 	if (control_state->unit_index != NONE)
 	{
 		s_object_header_datum *header =
-			(s_object_header_datum *)g_object_headers->data + (control_state->unit_index & 0xffff);
+			(s_object_header_datum *)g_object_headers->data + (control_state->unit_index & k_object_pool_index_mask);
 		if ((1 << header->type) & k_object_biped_flag)
 		{
 			s_biped_record *biped = (s_biped_record *)header->object;
 
-			// A biped can ask the view to follow its aim for one frame.
+			// A biped can ask the view to follow its aim for one frame. The cast lets the helper write
+			// yaw and pitch together.
 			if ((bool)((biped->biped_flags >> (long)_biped_copy_aim_to_view_bit) & 1))
 			{
 				vector3f_get_yaw_and_pitch((vector2f *)&control_state->facing_yaw, &biped->aim_direction);
@@ -281,7 +284,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 		}
 	}
 
-	// The simulation receives the same selection and targets.
+	// The simulation receives the same selection and targets. Again one long carries the version and both slots.
 	player_control_action_set_defaults(action);
 	action->facing_yaw = control_state->facing_yaw;
 	action->facing_pitch = control_state->facing_pitch;
@@ -295,5 +298,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 	action->main_weapon_pressure = control_state->main_fire_pressure;
 	action->offhand_weapon_pressure = control_state->offhand_fire_pressure;
 	action->target = control_state->interaction_targets;
+
+	// s_aim_target has the same layout as the action from target_object_index to the end of targeting_weights.
 	memcpy(&action->target_object_index, &control_state->aim_target, sizeof(control_state->aim_target));
 }

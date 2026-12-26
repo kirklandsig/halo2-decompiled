@@ -151,7 +151,7 @@ class c_y_menu_clan_screen : public c_y_menu_tab_screen
 public:
 	c_y_menu_clan_screen(long channel, long window_slot, word user_flags);
 
-	/* X opens clan options or plays the error sound if the player has no clan. */
+	/* X opens clan options while the user's clan record is cached and otherwise plays the error sound. */
 	virtual bool handle_event(s_widget_event *event);
 	/* the original shares the code of the friends tab here */
 	virtual void load(void *parameters) { c_ui_widget::initialize(); }

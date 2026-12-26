@@ -1,5 +1,6 @@
 /* The packet link counts payload and wire traffic separately in each direction.
-   The observer uses the same counters to measure traffic on its connections. */
+   The observer uses the same counters to measure traffic on its connections. It also remembers the outcome of
+   each connection's last packets (s_network_samples) to notice loss and congestion. */
 
 #ifndef NETWORK_TRAFFIC_SAMPLES_H
 #define NETWORK_TRAFFIC_SAMPLES_H

@@ -10,7 +10,8 @@
 
 enum { k_maximum_upload_servers = 8 };
 
-/* One server in the reply. The service places a word before each address, key ID and key. */
+/* One server in the reply. The service places a word before each address, key ID and key. Nothing reads these three
+   words, so what they hold is unknown. */
 #pragma pack(push, 2)
 struct s_online_cached_result
 {
@@ -47,7 +48,7 @@ CHECK_SIZE(s_online_result_cache, 0x268);
 
 extern s_online_result_cache g_online_result_cache;
 
-/* True when sign-in succeeded and the optional results service connected. */
+/* Tells whether sign-in succeeded and the optional results service connected. */
 bool __fastcall online_result_service_connected(void);
 
 /* Requests a new server list, drops the current registration and marks the old list invalid. */
@@ -56,8 +57,9 @@ void __fastcall online_result_cache_start(void);
 /* Once the query finishes, closes the task and shuffles a successful, nonempty reply. */
 void __fastcall online_result_cache_update(void);
 
-/* Pass a server index from zero through count - 1 in a valid list. Reuses the registered address or releases it before
-   registering another server. Returns false without writing address if registration or conversion fails. */
+/* Gets the address to reach a server of a valid list at. server_index runs from zero through count - 1. Reuses the
+   registered address, or releases it before registering another server. Returns false without writing address if
+   registration or conversion fails. */
 bool __fastcall online_result_get_address(long server_index, IN_ADDR *address);
 
 /* Takes back the registration of the current server, if there is one. */

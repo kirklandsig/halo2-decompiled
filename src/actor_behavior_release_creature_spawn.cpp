@@ -51,6 +51,17 @@ static inline s_swarm *actor_creature_release_next_swarm(s_swarm_iterator *itera
 	return entry;
 }
 
+// The start callback in actor_behavior_release_creature.cpp writes this same slot layout.
+struct s_release_creature_slot
+{
+	s_slot_header header;
+	short release_ticks;
+	byte unknown0e[sizeof(s_slot) - 0xe];
+};
+
+CHECK_SIZE(s_release_creature_slot, sizeof(s_slot));
+CHECK_OFFSET(s_release_creature_slot, release_ticks, offsetof(s_slot, local_variables));
+
 /* Bit 6 of the object's damage flags suppresses the death reaction. */
 struct s_creature_release_flags
 {
@@ -67,8 +78,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_assault_and_release_continue;
-	// The start callback stores the countdown first in the slot's local variables.
-	short *release_ticks = (short *)slot->local_variables;
+	short *release_ticks = &((s_release_creature_slot *)slot)->release_ticks;
 	--*release_ticks;
 	if (*release_ticks <= 0)
 	{
@@ -93,6 +103,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 		placement.position = position;
 		placement.output_index = NONE;
 		vector2f const *forward = (vector2f const *)g_real_math_unit_i2d;
+		// Yaw uses only the horizontal components of the launch direction.
 		placement.yaw = vector2f_signed_angle_between(forward, (vector2f const *)&direction);
 		placement.pitch = 0.0f;
 		placement.flags = k_swarm_spawn_use_angles_flag;
@@ -100,12 +111,13 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 
 		// The biped names a character. That character supplies the creature object definition.
 		s_object_common_datum *unit = OBJECT_DATUM_AT(actor->unit_index);
-		s_biped_definition *definition = (s_biped_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
+		s_biped_definition *definition =
+			(s_biped_definition *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes;
 		long character_index = definition->biped.death_spawn_character.tag_index;
 		if (character_index != NONE)
 		{
 			long creature_definition_index =
-				((s_character_definition *)g_tag_instances[character_index & 0xffff].bytes)->creature_definition_index;
+				((s_character_definition *)g_tag_instances[character_index & k_tag_index_mask].bytes)->creature_definition_index;
 			if (creature_definition_index != NONE)
 			{
 				long released_creature_index = NONE;
@@ -144,7 +156,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 					{
 						// The stride is signed to match the original's code.
 						s_actor_view *spawned_actor = (s_actor_view *)(g_actors->data +
-							(spawned_actor_index & 0xffff) * (long)sizeof(s_actor_view));
+							(spawned_actor_index & k_record_pool_index_mask) * (long)sizeof(s_actor_view));
 						if (actor->squad_index == NONE)
 							actor_change_activation(spawned_actor_index, true);
 						long swarm_index = spawned_actor->swarm_index;

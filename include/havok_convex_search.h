@@ -9,6 +9,12 @@
 
 enum { k_feature_pair_max_vertex_count = 4 };
 
+enum e_convex_search_result
+{
+	_convex_search_result_ok = 0,
+	_convex_search_result_skipped_penetration = 3
+};
+
 class c_havok_pair_support_shape;
 struct c_query_transform;
 struct s_havok_pair_search_triangle;
@@ -46,8 +52,11 @@ struct s_havok_convex_search_result
 	__m128 normal_and_distance;
 };
 
-/* The caller keeps this workspace in c_havok_convex_feature_search. Both features are compared
-   in the first shape's space. Moving a vertex of b also moves its original in source_b.
+/* A feature is a point, edge, triangle or tetrahedron formed by the vertices under consideration.
+   The caller keeps this workspace in c_havok_convex_feature_search. The search compares a and b
+   in the first shape's frame. It reads vertex IDs from a and source_b because transforming the
+   second shape's vertices into b overwrites their fourth lanes. Moving a vertex of b also moves
+   its original in source_b. The first shape already uses this frame and needs no copy in source_a.
    c_havok_convex_feature_reducer reads the counts as longs and the first three vertices of each feature. */
 struct s_havok_convex_search_features
 {

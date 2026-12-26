@@ -1,5 +1,7 @@
 /* Network games send unit actions, damage, weapon and projectile effects and game events
-   between machines. Each event definition tells the dispatcher what to send and how to play it back. */
+   between machines. Each event definition tells the dispatcher what to send and how to play it back.
+   c_event_definition declares the methods that the dispatcher calls, and the events derived from it follow.
+   Only c_game_engine_event, the last class, has the same methods without deriving from it. */
 
 #ifndef EVENT_DEFINITIONS_H
 #define EVENT_DEFINITIONS_H
@@ -103,7 +105,8 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *payload);
 };
 
-/* The driver requests a trick from 0 to 3. The default estimate is zero even though the trick is sent. */
+/* The driver of a flying vehicle requests a trick: 1 rolls left, 2 rolls right, 3 loops and 0 clears the trick.
+   The default estimate of zero bits stands even though the trick is sent. */
 class c_vehicle_trick_event_definition : public c_event_definition
 {
 public:
@@ -258,7 +261,8 @@ public:
 	virtual real relevance(long queued_event, long context, long maximum_distance_bits);
 };
 
-/* A world hit ends at the material. Both impact handlers return true even when they skip playback. */
+/* Plays the effects of a projectile that hits the world. The payload is an s_projectile_impact_payload that ends
+   after its material index. Both impact handlers return true even when they skip playback. */
 class c_projectile_impact_effect_event : public c_projectile_impact_event
 {
 public:
@@ -272,7 +276,8 @@ public:
 	virtual void describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);
 };
 
-/* A detonation is rated by position. Only material effects include the normal and material. */
+/* Plays the effects and the sound of a detonation, whose position rates its relevance. Only material effects
+   include the normal and material. */
 class c_projectile_effect_event : public c_event_definition
 {
 public:
@@ -287,7 +292,9 @@ public:
 	virtual void describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);
 };
 
-/* An object hit adds the struck node and whether the projectile stopped. Missing targets skip playback. */
+/* Plays the effects of a projectile that hits an object. The payload adds the struck node and whether to play the
+   attached effect, which is for a projectile that sticks or is nearly at rest before its timer has started.
+   Missing targets skip playback. */
 class c_projectile_object_impact_effect_event : public c_projectile_impact_event
 {
 public:

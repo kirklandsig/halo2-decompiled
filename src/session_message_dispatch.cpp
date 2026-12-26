@@ -3,7 +3,7 @@
    and simulation updates by the channel they arrive on.
    Start at dispatch_message_from_address and dispatch_connection_message at the end. */
 
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 #include "base_definitions.h"
 #include <string.h>
 #include "globals.h"
@@ -28,6 +28,7 @@
 #include "network_message_types.h"
 #include "network_session_messages.h"
 #include "simulation_world_and_updates.h"
+#include "network_session_state_queries.h"
 
 // The dispatcher calls the connection address lookup out of line to match the original's code.
 inline __declspec(noinline) bool link_connection_get_address(s_link_connection *connection, s_network_address_and_port *address);
@@ -181,10 +182,10 @@ void __stdcall network_message_end_refused_join(c_session_message_dispatcher *ha
 	c_network_game_session *session = network_session_manager_find_session(handler->session_manager, message);
 	if (session)
 	{
-		if (network_session_channel_is_host_address(session, address))
+		if (network_session_address_is_joining_host(session, address))
 		{
 			// The original asks twice.
-			if (network_session_channel_is_host_address(session, address))
+			if (network_session_address_is_joining_host(session, address))
 				network_session_close(session);
 		}
 		else if (network_session_address_is_leaving_host(session, address))

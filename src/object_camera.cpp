@@ -23,13 +23,14 @@ enum
 #define k_object_camera_minimum_fov_degrees 10.0f
 #define k_object_camera_maximum_fov_degrees 160.0f
 
+// The camera's settings, which g_object_camera stores as an array of longs.
 struct s_object_camera
 {
 	long object_index;
 	char name[k_scenario_object_name_length];
 	long marker_name;
 	real field_of_view_degrees;
-	bool missing_marker;
+	bool missing_marker; /* The object has no marker of that name. */
 	bool multiple_markers;
 	byte unknown2e[2];
 };
@@ -37,6 +38,7 @@ struct s_object_camera
 CHECK_SIZE(s_object_camera, sizeof(g_object_camera));
 CHECK_OFFSET(s_object_camera, field_of_view_degrees, 0x28);
 
+// Clears the settings and leaves the camera without an object.
 inline void object_camera_reset(void)
 {
 	memset(g_object_camera, 0, sizeof(g_object_camera));
@@ -102,6 +104,7 @@ void object_camera_set(long object_index, long marker_name, real field_of_view_d
 	}
 }
 
+// Gets the camera's position and axes in the world, as they are now, and returns whether it has any.
 // Uses the first matching marker, falling back to the first node if the marker is absent or unnamed.
 // If that fallback has no nodes, the camera turns off. Any failure returns false and the identity matrix.
 // @retail 0x256f0

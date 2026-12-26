@@ -239,7 +239,7 @@ long binary_search_elements(const void *key, const void *base, long count, long 
 	return NONE;
 }
 
-// For small partitions, sort_4byte repeatedly moves the largest remaining value to the end.
+// Sorts a small partition for sort_4byte by moving the largest remaining value to the end until one is left.
 // @retail 0x13e0e0
 void c_array_sorter::shortsort_4byte(long *lo, long *hi, t_sort_4byte_compare_function compare, const void *context)
 {
@@ -262,7 +262,8 @@ void c_array_sorter::shortsort_4byte(long *lo, long *hi, t_sort_4byte_compare_fu
 	}
 }
 
-// Uses the same partitioning as array_quicksort but passes 4-byte values directly to compare.
+// Sorts an array of 4-byte values in place. It partitions the array as array_quicksort does but passes
+// the values directly to compare.
 // @retail 0x13de30
 void c_array_sorter::sort_4byte(long *elements, unsigned long count, t_sort_4byte_compare_function compare, const void *context)
 {
@@ -367,7 +368,7 @@ void c_array_sorter::sort_4byte(long *elements, unsigned long count, t_sort_4byt
 	}
 }
 
-// For small partitions, sort_2byte repeatedly moves the largest remaining value to the end.
+// Sorts a small partition for sort_2byte by moving the largest remaining value to the end until one is left.
 // @retail 0x13e140
 void c_array_sorter::shortsort_2byte(word *lo, word *hi, t_sort_2byte_compare_function compare, const void *context)
 {
@@ -390,7 +391,8 @@ void c_array_sorter::shortsort_2byte(word *lo, word *hi, t_sort_2byte_compare_fu
 	}
 }
 
-// Uses the same partitioning as array_quicksort but passes 2-byte values directly to compare.
+// Sorts an array of 2-byte values in place. It partitions the array as array_quicksort does but passes
+// the values directly to compare.
 // @retail 0x13df80
 void c_array_sorter::sort_2byte(word *elements, unsigned long count, t_sort_2byte_compare_function compare, const void *context)
 {

@@ -31,7 +31,8 @@ enum
 	k_description_name_bytes = 32          /* a UTF-8 name field, always sent whole */
 };
 
-/* Each public or private slot count has its own limit of 16. The check does not add them together. */
+/* Returns true if the session settings, slot counts, roster size and team mask of a listing are in range.
+   Each public or private slot count has its own limit of 16. The check does not add them together. */
 // @retail 0x7b880
 bool session_description_valid(const s_session_description *description)
 {
@@ -137,7 +138,8 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 	description->privacy = (short)bitstream_read_number(stream, k_privacy_bits);
 	char name[k_description_name_bytes];
 	bitstream_read_buffer(stream, name, k_description_name_bytes * k_stream_bits_per_byte);
-#if GAME_BUILD /* Every sender ends its names. One without an end would be read on past its 32 bytes. */
+#if GAME_BUILD /* The last byte of a name field must be zero, even if the name ends earlier. A name without
+                  a terminator would be read on past its 32 bytes. */
 	if (name[k_description_name_bytes - 1])
 		return false;
 #endif
@@ -213,8 +215,9 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 	return false;
 }
 
-/* The host sends matching counts and masks for the roster and scores. Names occupy 32 UTF-8
-   bytes each. Adding one to the build numbers, difficulty and team indices encodes NONE as zero. */
+/* Writes the browser's listing of a session to a bit stream. The host sends matching counts and masks
+   for the roster and scores. Names occupy 32 UTF-8 bytes each. Adding one to the build numbers,
+   difficulty and team indices encodes NONE as zero. */
 // @retail 0x7ba10
 void __stdcall session_description_encode(s_bitstream *stream, void *session)
 {
@@ -311,7 +314,8 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 		bitstream_write_buffer(stream, description->optional_data, k_optional_data_bits);
 }
 
-/* A probe reply supplies a byte count. The description can end partway through its last byte. */
+/* Reads a session description from the bytes of a probe reply. Returns true if the description passes
+   its checks and ends within the reply. It can end partway through the last byte or earlier. */
 // @retail 0x7c530
 bool session_description_decode_buffer(long size, const byte *data, void *description)
 {

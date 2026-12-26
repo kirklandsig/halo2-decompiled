@@ -1,37 +1,37 @@
 // @flags /O2 /GL- /GX
 // The registry owns a copy of each physics object name and looks it up by object address.
+// havok_service_free, which takes back the memory of a physics service whose construction failed, is here too.
 #include "reference_name_registry.h"
 #include "havok_string_operations.h"
 #include "havok_memory_pools.h"
 #include "havok_string_duplicate.h"
-
-enum
-{
-	_havok_memory_class_service = 0x13
-};
+#include "havok_stream_services.h"
 
 #define k_havok_object_has_name_flag 0x8000
 #define k_havok_object_size_mask 0x7fff
 
 c_reference_name_registry *g_havok_object_name_registry;
 
+// Starts with an empty table and one reference.
 // @retail 0x2d7270
 c_reference_name_registry::c_reference_name_registry()
 {
 }
 
+// Allocates and constructs the registry.
 // @retail 0x2d73a0
 c_reference_name_registry *__cdecl havok_object_name_registry_create()
 {
 	return new c_reference_name_registry;
 }
 
-// Shared services store the block size that the allocator needs when they are freed.
+// Frees the memory of a shared physics service, such as the standard text streams, if its construction fails.
+// Every service starts with a c_sized_reference_base, which stores the block size that the allocator needs.
 // @retail 0x2d7100
 void __cdecl havok_service_free(void *object)
 {
 	g_havok_block_allocator->release_block(object,
-		((c_reference_name_registry *)object)->size_and_flags, _havok_memory_class_service);
+		((c_sized_reference_base *)object)->size_and_flags, k_havok_service_allocation_tag);
 }
 
 // @retail 0x2d70f0 destructor s_havok_name_table
@@ -73,6 +73,7 @@ unsigned int c_reference_name_registry::copy_name(c_havok_object_base const *obj
 	return 0;
 }
 
+// Stores a copy of the name for the object, in place of any earlier name.
 // A null name removes the entry and frees the old string.
 // @retail 0x2d7180
 void c_reference_name_registry::set_name(c_havok_object_base const *object, char const *name)
@@ -109,7 +110,7 @@ unsigned int c_havok_object_base::copy_name(char *buffer, unsigned int size)
 	return 0;
 }
 
-// Updates the registry and keeps the object's name flag in sync.
+// Gives the object a name, or removes it if name is null. The object's name flag follows the registry.
 // @retail 0x2d7240
 void c_havok_object_base::set_name(char const *name)
 {

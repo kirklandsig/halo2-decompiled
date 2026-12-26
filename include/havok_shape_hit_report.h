@@ -39,7 +39,9 @@ public:
 	long early_out_fraction; // Initial hit fraction, stored as float bits. Each shape decides how to use this limit.
 };
 
-/* The ray query calls slot 8 to test the shape before reporting a hit. */
+/* The ray query calls cast_ray in slot 8 to test the shape before reporting a hit.
+   The output pointer addresses the normal at the start of a complete s_havok_collected_hit.
+   The caller sets hit_fraction to the collector's cutoff before calling cast_ray. */
 class c_havok_castable_shape
 {
 public:

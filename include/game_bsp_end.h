@@ -1,4 +1,4 @@
-/* Stopping the game subsystems for the current structure BSP. */
+/* Stops the game subsystems for the current section of the level (the structure BSP). */
 
 #ifndef GAME_BSP_END_H
 #define GAME_BSP_END_H

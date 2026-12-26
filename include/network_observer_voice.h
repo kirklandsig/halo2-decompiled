@@ -5,8 +5,10 @@
 
 #include "base_definitions.h"
 
-/* Return the bytes written, or zero if voice is disabled, the channel has no member in the active
-   voice session or no queued entry fits. One entry needs 15 bytes direct or 17 through the relay. */
+/* Write queued voice for the machine at the other end of the channel. Return the bytes written, or zero if
+   voice is disabled, the channel has no member in the active voice session or no queued entry fits.
+   A packet with one entry takes 15 bytes direct or 17 to the relay, the machine that passes voice on. Each
+   further entry takes 11 or 13, and 2 more if it is the first of another speaker. */
 long __stdcall network_observer_channel_write_voice(long channel_index, long capacity, byte *output);
 
 #endif

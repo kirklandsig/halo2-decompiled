@@ -13,7 +13,7 @@
 class c_havok_readable_source
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual s_havok_stream_status status() { return s_havok_stream_status(false); }
 	virtual int read(void *buffer, int count) { return 0; }
 };
@@ -22,7 +22,7 @@ public:
 class c_havok_buffered_reader_view
 {
 public:
-	char unknown0[8];
+	char reference_header[8];
 	c_havok_readable_source *source;
 	char *buffer;
 	int position;
@@ -34,9 +34,11 @@ public:
 	int havok_buffered_reader_refill();
 };
 
-// Refills the buffer from the source, saving bytes for rewind while the mark is valid. A positive mark
-// moves the saved bytes to align the next read. A mark at zero leaves them in place. An unreadable source
-// or an empty read means failure. A short read succeeds, as does a full buffer that needs no read.
+// Refills the buffer from the source. While the mark is valid, the bytes from the mark up to the current
+// position are saved for a rewind. A positive mark moves them so that they end, and the next read starts, at a
+// multiple of 512 bytes from the start of the buffer. Any padding lies in front of them. A mark at zero leaves
+// them in place. An unreadable source or an empty read means failure. A short read succeeds, as does a full
+// buffer that needs no read.
 // @retail 0x2d9850
 int c_havok_buffered_reader_view::havok_buffered_reader_refill()
 {

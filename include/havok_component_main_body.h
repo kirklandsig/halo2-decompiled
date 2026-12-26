@@ -5,7 +5,7 @@
 
 struct s_havok_component;
 
-/* Returns main_rigid_body_index or NONE if the index falls outside the rigid body array. */
+/* Returns main_rigid_body_index, or NONE if there is none or it falls outside the rigid body array. */
 short __fastcall havok_component_main_body_index(const s_havok_component *component);
 
 #endif

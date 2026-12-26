@@ -1,7 +1,7 @@
 // Check how the game packs a value above the top of the scale. The console truncates 2.5 times 255
 // to 637 and keeps its low eight bits.
 
-#include "../../../src/motion_smoothing.cpp"
+#include "../../../src/real_quantization.cpp"
 #include "check.h"
 
 static void port_test(void)

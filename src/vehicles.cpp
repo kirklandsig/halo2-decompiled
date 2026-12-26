@@ -48,11 +48,12 @@
 #include "object_memory_and_update.h"
 #include "unit_eye_position.h"
 #include "object_attachment.h"
-#include "object_surface_lighting.h"
+#include "unit_accessors.h"
 #include "object_queries.h"
 #include "object_velocity_change.h"
 #include "havok_bsp_surface_shapes.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
+#include "random_numbers.h"
 #include "havok_phantom_forces.h"
 #include "vehicle_contact_bounds.h"
 #include "object_transforms.h"
@@ -76,7 +77,7 @@
 #include "real_math_validity.h"
 #include "effect_instances.h"
 #include "hs_game_evaluators.h"
-#include "motion_smoothing.h"
+#include "real_quantization.h"
 #include "sound_play_requests.h"
 #include "unit_action_status.h"
 #include "game_subsystem_callbacks.h"
@@ -96,12 +97,6 @@
 
 enum
 {
-	_vehicle_differential_drive = 0,
-	_vehicle_wheel_drive = 1,
-	_vehicle_kind_hover = 3,
-	_vehicle_skating = 4,
-	_vehicle_flight = 5,
-	_vehicle_no_drive = 6,
 	k_vehicle_flight_bounds_mask = (1 << _vehicle_kind_hover) | (1 << _vehicle_flight),
 	_steer_toward_heading = 0,
 	_steer_direct = 2,
@@ -1583,7 +1578,7 @@ void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animat
 				state->overlay_find_for_class(_string_id_current, _string_id_current, _animation_vehicle_braked_wheel_spin);
 			for (i = 0; i < (long)NUMBEROF(vehicle->acceleration_overlays); i++)
 			{
-				VEHICLE_ACCELERATION_OVERLAY(vehicle, i) = state->overlay_kind_get(i);
+				VEHICLE_ACCELERATION_OVERLAY(vehicle, i) = state->acceleration_overlay_get(i);
 			}
 		}
 

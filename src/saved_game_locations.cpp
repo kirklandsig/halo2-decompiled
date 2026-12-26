@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-// The game keeps signed-in profiles accessible while the file cache is absent.
-// When the cache returns, each indexed profile needs a file index for the new generation.
+// Looks up and updates the location of a save (its directory, name, type and language) by file index, and sets up
+// and releases the file cache that holds the locations.
+// A retained list makes signed-in profiles accessible while the cache is absent. When the cache returns, each
+// profile in the list needs a file index for the new generation, the number that tells one cache from the next.
 
 #include "base_definitions.h"
 #include "loop_allocator.h"
@@ -18,20 +20,22 @@ enum { k_physical_memory_source_default = 2 };
 
 void *g_saved_game_storage_cache;
 
-// Zero in the device bits identifies the hard disk.
+// Packs a file index for a slot on the hard disk or among the built-in files. The device bits stay zero, which
+// is the hard disk.
 static inline long saved_game_pack_file_index(long generation, short slot, bool is_builtin, long type)
 {
-	long handle =
+	long packed_index =
 		((generation & k_saved_game_index_generation_mask) <<
 			(k_saved_game_index_generation_shift - k_saved_game_index_slot_shift)) |
 		(slot & k_saved_game_index_slot_mask);
 
 	if (is_builtin)
-		handle |= 1 << (k_saved_game_index_builtin_bit - k_saved_game_index_slot_shift);
-	return (handle << k_saved_game_index_slot_shift) | SAVED_GAME_INDEX_TYPE(type);
+		packed_index |= 1 << (k_saved_game_index_builtin_bit - k_saved_game_index_slot_shift);
+	return (packed_index << k_saved_game_index_slot_shift) | SAVED_GAME_INDEX_TYPE(type);
 }
 
-// Find the signed-in profile in the new cache and replace its old file index.
+// Finds a signed-in profile in the new cache, replaces its old file index in the retained list and returns the
+// new one, or NONE if the profile is gone.
 // @retail 0x2170e0
 long saved_game_refresh_profile_index(long file_index)
 {
@@ -42,12 +46,12 @@ long saved_game_refresh_profile_index(long file_index)
 	{
 		// A disk profile must have a retained entry. The directory comparison below assumes we found it.
 		s_saved_game_cached_profile *cached = NULL;
-		for (long i = 0; i < g_saved_game_storage_globals.table.count; i++)
+		for (long i = 0; i < g_saved_game_storage_globals.signed_in_profiles.count; i++)
 		{
-			long retained_index = (long)g_saved_game_storage_globals.table.entries[i].file_index;
+			long retained_index = (long)g_saved_game_storage_globals.signed_in_profiles.entries[i].file_index;
 			if (retained_index != NONE && retained_index == file_index)
 			{
-				cached = &g_saved_game_storage_globals.table.entries[i];
+				cached = &g_saved_game_storage_globals.signed_in_profiles.entries[i];
 				break;
 			}
 		}
@@ -90,9 +94,9 @@ long saved_game_refresh_profile_index(long file_index)
 		saved_game_forget_profile_index(file_index);
 		if (result != NONE)
 		{
-			g_saved_game_storage_globals.table.count++;
-			g_saved_game_storage_globals.table.entries[g_saved_game_storage_globals.table.count - 1].file_index =
-				(void *)result;
+			g_saved_game_storage_globals.signed_in_profiles.count++;
+			g_saved_game_storage_globals.signed_in_profiles.entries
+				[g_saved_game_storage_globals.signed_in_profiles.count - 1].file_index = (void *)result;
 		}
 	}
 	else
@@ -111,7 +115,8 @@ long saved_game_refresh_profile_index(long file_index)
 	return result;
 }
 
-// Marks saved game memory active and allocates the file cache only for the shared memory stage.
+// Marks saved game memory active and, at the shared stage, allocates the file cache. That stage serves the menus,
+// multiplayer and distributed campaigns (game_memory_stage_callbacks.h).
 // @retail 0x2157e0
 void __stdcall saved_game_memory_initialize(long stage)
 {
@@ -138,10 +143,10 @@ void saved_game_memory_dispose(void)
 	if (cache)
 	{
 		long i;
-		long count = g_saved_game_storage_globals.table.count;
+		long count = g_saved_game_storage_globals.signed_in_profiles.count;
 		for (i = 0; i < count; i++)
 		{
-			s_saved_game_cached_profile *entry = &g_saved_game_storage_globals.table.entries[i];
+			s_saved_game_cached_profile *entry = &g_saved_game_storage_globals.signed_in_profiles.entries[i];
 			long file_index = (long)entry->file_index;
 			saved_game_file_get_location(file_index, &entry->location);
 		}
@@ -150,6 +155,7 @@ void saved_game_memory_dispose(void)
 
 	c_physical_memory_source source;
 	source.unknown04 = k_physical_memory_source_default;
+	// The release goes through a pointer to match the original's code. It does nothing for this source.
 	c_physical_memory_source *reference = &source;
 	if (cache)
 	{
@@ -159,6 +165,7 @@ void saved_game_memory_dispose(void)
 	g_saved_game_storage_globals.is_memory_active = false;
 }
 
+// Copies the location of a file and returns true, or returns false if it is unknown.
 // The cache looks up a stored file by device and slot, without checking its type or generation.
 // Without the cache, an exact retained index can succeed even for a built-in with no saved location.
 // @retail 0x216800
@@ -175,6 +182,7 @@ bool saved_game_file_get_location(long file_index, s_saved_game_file_location *l
 			long index = SAVED_GAME_INDEX_SLOT(file_index);
 			s_saved_game_location_table *table = &((s_saved_game_storage_cache *)files)->locations + unit;
 			long count = table->count;
+			// The slot is in range if limiting it to the list leaves it unchanged.
 			long bounded_index = index < 0 ? 0 : index > count - 1 ? count - 1 : index;
 			if (bounded_index == index)
 			{
@@ -185,13 +193,13 @@ bool saved_game_file_get_location(long file_index, s_saved_game_file_location *l
 	}
 	else if (g_saved_game_storage_globals.has_retained_locations)
 	{
-		long count = g_saved_game_storage_globals.table.count;
+		long count = g_saved_game_storage_globals.signed_in_profiles.count;
 		for (long i = 0; i < count; i++)
 		{
-			long cached_index = (long)g_saved_game_storage_globals.table.entries[i].file_index;
+			long cached_index = (long)g_saved_game_storage_globals.signed_in_profiles.entries[i].file_index;
 			if (cached_index != NONE && cached_index == file_index)
 			{
-				*location = g_saved_game_storage_globals.table.entries[i].location;
+				*location = g_saved_game_storage_globals.signed_in_profiles.entries[i].location;
 				result = true;
 				break;
 			}
@@ -200,7 +208,7 @@ bool saved_game_file_get_location(long file_index, s_saved_game_file_location *l
 	return result;
 }
 
-// Updates a file's location in the cache or the retained profile list.
+// Updates a file's location in the cache, or without a cache in the retained profile list.
 // While a rename holds the lock, only another thread can update the locked file, and other files are blocked.
 // Updating a retained location leaves the return value false.
 // @retail 0x2168b0
@@ -230,13 +238,13 @@ bool saved_game_file_set_location(long file_index, s_saved_game_file_location *l
 		}
 		else if (g_saved_game_storage_globals.has_retained_locations)
 		{
-			long count = g_saved_game_storage_globals.table.count;
+			long count = g_saved_game_storage_globals.signed_in_profiles.count;
 			for (long i = 0; i < count; i++)
 			{
-				long cached_index = (long)g_saved_game_storage_globals.table.entries[i].file_index;
+				long cached_index = (long)g_saved_game_storage_globals.signed_in_profiles.entries[i].file_index;
 				if (cached_index != NONE && cached_index == *index_reference)
 				{
-					g_saved_game_storage_globals.table.entries[i].location = *location;
+					g_saved_game_storage_globals.signed_in_profiles.entries[i].location = *location;
 					break;
 				}
 			}

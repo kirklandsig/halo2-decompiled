@@ -1,6 +1,8 @@
-/* A model's animation graph maps modes, weapons and actions to clips. A graph can inherit
-   clips from other graphs and map their bones to its own. Lookups request streamed data
-   for playback, aiming, transitions and vehicle suspension. */
+/* A model's animation graph maps modes (such as crouched or flying), weapons and actions to clips,
+   its single animations. Start with s_graph_tag, whose methods look clips up, and
+   c_animation_in_graph, the ID that a lookup returns. A graph can inherit clips from other graphs
+   and map their bones to its own. Lookups request streamed data for playback, aiming, transitions
+   and vehicle suspension. */
 
 #ifndef ANIMATION_GRAPH_LOOKUPS_H
 #define ANIMATION_GRAPH_LOOKUPS_H
@@ -255,7 +257,8 @@ struct s_graph_entry
 	word unknown0a;
 };
 
-/* Entries are sorted by the key in their first long. */
+/* Entries are sorted by the key in their first long. The graph's records store the same pair as two
+   fields, such as mode_count and modes. The lookups cast the address of the count to this type. */
 struct s_sorted_array
 {
 	long count;
@@ -471,7 +474,7 @@ struct s_graph_set_entry_item
 };
 
 /* a set of a weapon type whose animations are picked by two indices, the item and the animation in it
-   (0xc bytes) */
+   (0xc bytes). In a set of hit reactions the items are the sides that a hit can come from. */
 struct s_graph_set_entry
 {
 	long name;
@@ -562,20 +565,20 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 inline void *graph_weapon_type_get(s_graph_tag *graph, long mode, long weapon_class, long weapon_type)
 {
 	void *result = NULL;
-	byte *mode_entry = (byte *)sorted_array_find_by_key(
+	s_graph_mode_entry *mode_entry = (s_graph_mode_entry *)sorted_array_find_by_key(
 		(s_sorted_array *)&graph->mode_count,
 		mode, sizeof(s_graph_mode_entry));
 
 	if (mode_entry)
 	{
-		byte *weapon_class_entry = (byte *)sorted_array_find_by_key(
-			(s_sorted_array *)(mode_entry + offsetof(s_graph_mode_entry, child_count)),
+		s_graph_mode_entry *weapon_class_entry = (s_graph_mode_entry *)sorted_array_find_by_key(
+			(s_sorted_array *)&mode_entry->child_count,
 			weapon_class, sizeof(s_graph_mode_entry));
 
 		if (weapon_class_entry)
 		{
 			result = sorted_array_find_by_key(
-				(s_sorted_array *)(weapon_class_entry + offsetof(s_graph_mode_entry, child_count)),
+				(s_sorted_array *)&weapon_class_entry->child_count,
 				weapon_type, sizeof(s_graph_weapon_type));
 		}
 	}
@@ -658,7 +661,8 @@ void animation_graph_request_weapon_resources(
 	s_graph_tag *graph, long mode, long weapon_class, long weapon_type,
 	bool urgent, bool predicted);
 
-/* Return the saved first-frame root transform. Without one write the identity and return false. */
+/* Write the saved first-frame root transform and return true if it exists. Otherwise write the
+   identity and return false. The output needs 16-byte alignment. */
 bool animation_graph_get_initial_transform(
 	s_graph_tag *graph, c_animation_in_graph animation_id, real_quaternion_transform *transform);
 

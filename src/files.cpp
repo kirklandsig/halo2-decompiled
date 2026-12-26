@@ -81,7 +81,8 @@ bool file_ref_delete(s_file_location *file)
 	return false;
 }
 
-/* Accepts either a file or a directory. A missing file or path leaves the system error set. */
+/* Tells whether the file or directory exists, which it does if the system can read its attributes. A missing file or
+   path leaves the system error set, while any other failure clears it. */
 // @retail 0x1368f0
 bool file_ref_exists(s_file_location *file)
 {
@@ -202,6 +203,7 @@ bool file_ref_open(s_file_location *file, dword flags, dword *error)
 	return success;
 }
 
+/* Closes an open file. Clears the handle and position only on success. */
 // @retail 0x136bb0
 bool file_ref_close(s_file_location *file)
 {
@@ -296,7 +298,7 @@ bool file_ref_read(s_file_location *file, dword size, void *buffer, bool silent)
 	return success;
 }
 
-/* A short write advances the position by the bytes written and returns false. */
+/* Writes at the current file position. A short write advances the position by the bytes written and returns false. */
 // @retail 0x136d00
 bool file_ref_write(s_file_location *file, dword size, const void *buffer)
 {
@@ -316,7 +318,8 @@ bool file_ref_write(s_file_location *file, dword size, const void *buffer)
 	return success;
 }
 
-/* A failed seek skips the read. Written this way to match the original's code: the two calls are not inlined. */
+/* Reads from a byte offset. A failed seek skips the read. Written this way to match the original's code: the two
+   calls are not inlined. */
 #pragma inline_depth(0)
 // @retail 0x136d50
 bool file_ref_read_at(s_file_location *file, dword position, dword size, bool silent, void *buffer)
@@ -325,8 +328,8 @@ bool file_ref_read_at(s_file_location *file, dword position, dword size, bool si
 }
 #pragma inline_depth(255)
 
-/* Seeks only if the cached position differs. A failed seek skips the write and leaves the failure
-   value in the cached position. */
+/* Writes at a byte offset. Seeks only if the cached position differs. A failed seek skips the write and leaves
+   the failure value in the cached position. */
 // @retail 0x136d90
 bool file_ref_write_at(s_file_location *file, dword position, dword size, const void *buffer)
 {

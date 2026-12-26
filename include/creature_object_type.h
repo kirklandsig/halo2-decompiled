@@ -1,4 +1,5 @@
-/* How swarms and flocks direct creatures, query their pose and respond to pushes. */
+/* How swarms and flocks direct creatures, query their pose and respond to pushes.
+   object_get_facing_vector serves every kind of object. */
 
 #ifndef CREATURE_OBJECT_TYPE_H
 #define CREATURE_OBJECT_TYPE_H
@@ -31,7 +32,7 @@ void __fastcall creature_apply_impulse(long object_index, vector3f const *impuls
 /* Gets the position of the creature's head marker, or its center when it has none. */
 void __fastcall creature_get_head_position(long object_index, point3f *point);
 
-/* Writes the world facing to forward if supplied, applying the parent node's rotation if attached. */
+/* Writes the world facing of any object to forward if supplied, applying the parent node's rotation if attached. */
 void __fastcall object_get_facing_vector(long object_index, vector3f *forward);
 
 #endif

@@ -27,7 +27,8 @@ struct s_component_frame_owner
 	s_component_node_body_model *physics;
 };
 
-/* A nonzero strength replaces the friction of the joint with this type and index. */
+/* A nonzero strength replaces the friction of the limited hinge or ragdoll joint with this type and index.
+   The other kinds of joint ignore it. */
 struct s_component_joint_override
 {
 	short type;
@@ -62,10 +63,10 @@ struct s_component_joint_angles
 	real strength;
 };
 
-/* An intact joint needs a first node mapped to a nonfixed body. The second node must map to a
-   different body, or both the second node and its mapping must be NONE for a world joint.
-   If the first world joint holds the main body,
-   the component clears its main body and node indices. */
+/* Builds a constraint for each intact joint of the object's physics model. The first node must map to a
+   nonfixed body. The second node must map to a different body, or both the second node and its mapping
+   must be NONE for a world joint. If the first world joint holds the main body, the component clears its
+   main body and node indices. */
 void __stdcall havok_component_build_constraints(s_havok_component *component, s_physics_model_owner *owner);
 
 #endif

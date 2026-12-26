@@ -7,7 +7,8 @@
 #include "havok_box_box_queries.h"
 #include "havok_pair_linear_cast.h"
 
-// Boxes have no linear cast of their own; they use the general one that other pairs use too.
+// Registers the agent factory, overlap test, closest-point query and linear cast for two boxes.
+// The cast sweeps one box along a path using the general routine shared by other shape pairs.
 // @retail 0x2ef900
 void __cdecl havok_box_box_agent_register(s_havok_collision_dispatcher *table)
 {

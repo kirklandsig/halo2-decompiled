@@ -1,4 +1,5 @@
-/* A world object stores broad-phase information and key-value properties.
+/* A world object stores broad-phase information for tracking possible overlaps
+   and key-value properties.
    If it has a collision shape, it holds a reference to that shape. */
 
 #ifndef HAVOK_SHAPE_OWNER_H
@@ -21,7 +22,7 @@ public:
 
 	c_havok_object_property_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 
-	/* Return owned storage without clearing the array fields. */
+	/* Frees the storage if the array owns it. The array fields stay unchanged. */
 	void release();
 };
 

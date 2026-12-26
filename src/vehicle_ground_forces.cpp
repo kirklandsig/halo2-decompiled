@@ -23,7 +23,7 @@
 #include "vehicle_ground_forces.h"
 #include "game_state_module_callbacks.h"
 #include "vector_basis_and_quaternion.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "object_queries.h"
 #include "curve_tables.h"
 #include "vector_magnitudes.h"

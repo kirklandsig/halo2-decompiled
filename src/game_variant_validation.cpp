@@ -31,6 +31,7 @@ enum
 	k_variant_max_territories = 8
 };
 
+// The original calls this wrapper out of line but inlines variant_defaults_initialize inside it.
 __declspec(noinline) s_game_variant *__stdcall game_variant_initialize_defaults(s_game_variant *variant, long defaults_index);
 
 // Fills a variant with the default name, engine and settings for the selected game type.
@@ -56,7 +57,8 @@ static inline void pin_value(char *value, long lower, long upper)
 	*value = PIN(*value, lower, upper);
 }
 
-// Capture the Flag and Assault share these settings. Only Assault checks the bomb timers.
+// Clears unsupported flags and clamps the shared Capture the Flag and Assault settings in place.
+// Only Assault checks the bomb timers, separately in game_variant_validate_or_reset.
 static __forceinline void flag_settings_verify(s_game_variant_flag_settings *settings)
 {
 	settings->flags &= k_variant_flag_mode_mask;
@@ -67,7 +69,8 @@ static __forceinline void flag_settings_verify(s_game_variant_flag_settings *set
 	pin_value(&settings->objective_mode, 0, k_variant_max_objective_mode);
 }
 
-/* The same field holds seconds between hill moves in King of the Hill and a speed setting in Juggernaut. */
+/* Clears unsupported flags and clamps the shared field to the range for this game type.
+   The field holds seconds between hill moves in King of the Hill and a speed setting in Juggernaut. */
 static __forceinline void king_settings_verify(s_game_variant_king_settings *settings, dword flags_mask, long maximum)
 {
 	settings->flags &= flags_mask;

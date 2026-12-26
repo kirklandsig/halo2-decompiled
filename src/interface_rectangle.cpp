@@ -32,7 +32,7 @@ void interface_rectangle_fill(short_rectangle2d const *bounds, dword color)
 		s_tag_header_globals *globals = g_globals_tag;
 		s_render_globals_definition *entry = globals->render_globals_count ?
 			(s_render_globals_definition *)globals->render_globals : NULL;
-		s_bitmap_tag *bitmap_tag = g_tag_instances[entry->default_bitmap.tag_index & 0xffff].group;
+		s_bitmap_tag *bitmap_tag = g_tag_instances[entry->default_bitmap.tag_index & 0xffff].bitmap;
 		real left = (real)bounds->left;
 		long top = bounds->top;
 		/* The barrier keeps these reads in the original order. */

@@ -77,7 +77,7 @@ class c_havok_box_manifold_refresher
 public:
 	long pair_first;
 	long pair_second;
-	char unknown8[4];
+	long collision_input;
 	c_havok_box_contact_listener *listener;
 	s_havok_box_contact_buffer **points;
 	c_query_transform const *transform;
@@ -123,7 +123,8 @@ public:
 		s_havok_transform_agent_side const *first_side, s_havok_transform_agent_side const *second_side,
 		s_havok_box_pair_input const *input, c_havok_box_contact_collector *collector);
 
-	/* The optional start collector receives the closest starting contact if its separation
+	/* Sweeps the first box along the input direction and reports a hit to the collector.
+	   The optional start collector receives the closest starting contact if its separation
 	   is below the input tolerance, even if the cast misses. */
 	virtual void cast_pair(
 		void const *first_side, void const *second_side, void const *input, void *collector,

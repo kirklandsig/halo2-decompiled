@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The animation channels. A channel plays one animation of a graph at 30 frames per second times its rate: it
-   moves the current frame on, reports the sounds, effects and other events the animation passes, and samples
-   the frame onto a set of node transforms. The volatile reads and some locals here are written that way to
+/* The animation channels. A channel plays one animation of a graph at 30 frames per second times its rate.
+   Start with update, which runs one tick of playback. c_animation_channel_advance moves the current frame on
+   and reports the sounds, effects and other events the animation passes. sample applies the pose of the
+   current frame to a set of node transforms. The volatile reads and some locals here are written that way to
    match the original's code. */
 
 #include "string_handles.h"
@@ -364,7 +365,8 @@ void c_animation_channel::set_frame_ratio_and_advance(real ratio, s_animation_st
 	c_animation_channel_advance(this, PIN(frame, 0.0f, last_frame), state, callback, user);
 }
 
-// Divides by the full frame count, so the last whole frame gives a ratio below 1.
+// Returns the current frame position as a fraction of the animation, or 0 without an animation or frames.
+// It divides by the full frame count, so the last whole frame gives a ratio below 1.
 // @retail 0x1c6e30
 real c_animation_channel::get_frame_ratio() const
 {

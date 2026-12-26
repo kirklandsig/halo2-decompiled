@@ -9,20 +9,21 @@
 #include "havok_triangle_distance_queries.h"
 #include "havok_multisphere_triangle_geometry.h"
 
+// This view of c_havok_collision_body_pair_collector takes the two typed bodies of this test.
 class c_havok_multisphere_overlap_collector
 {
 public:
-	virtual void slot_0() {}
-	virtual void add_pair(s_havok_multisphere_query_body const *a, s_havok_multisphere_query_body const *b) {}
+	virtual void destroy(unsigned int flags) {}
+	virtual void add_pair(s_havok_multisphere_query_body const *body_a, s_havok_multisphere_query_body const *body_b) {}
 };
 
-// The transform places a local corner or sphere centre in world space.
+// Places a local corner or sphere centre in world space. Each shuffle copies one coordinate to all four components.
 inline void havok_multisphere_overlap_place_point(__m128 &out, c_query_transform const *frame, __m128 const &local_point)
 {
 	out = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(frame->axes[0], _mm_shuffle_ps(local_point, local_point, 0x00)),
-		_mm_mul_ps(frame->axes[1], _mm_shuffle_ps(local_point, local_point, 0x55))),
-		_mm_add_ps(_mm_mul_ps(frame->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), frame->position));
+		_mm_mul_ps(frame->axes[0], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(0, 0, 0, 0))),
+		_mm_mul_ps(frame->axes[1], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(1, 1, 1, 1)))),
+		_mm_add_ps(_mm_mul_ps(frame->axes[2], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(2, 2, 2, 2))), frame->position));
 }
 
 __forceinline void havok_multisphere_overlap_place_points(__m128 *out, c_query_transform const *frame, __m128 const *in, int count)
@@ -35,6 +36,7 @@ __forceinline void havok_multisphere_overlap_place_points(__m128 *out, c_query_t
 	}
 }
 
+// Reports the pair once if any sphere penetrates the triangle.
 // The overlap test uses the agent's cached terms and excludes exact tangency.
 // @retail 0x2f8330
 void c_havok_multisphere_triangle_agent::get_penetrations(void const *multisphere_body, void const *triangle_body, void const *input, void *collector)

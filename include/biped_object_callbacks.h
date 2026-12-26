@@ -9,10 +9,12 @@
 struct s_object_placement_data;
 union vector3f;
 
-/* Discards cached ground contacts before unloading the BSP. */
+/* Forgets the ground that the biped last stood on, because the structure BSP is about to be unloaded. That is
+   the loaded part of the level, whose surfaces the biped remembers by their indices. */
 void __stdcall biped_on_bsp_unload(long biped_index);
 
-/* Raises a centered, nonflying biped by one radius along its placement up axis. */
+/* Raises the spawn point of a nonflying biped by one radius along the placement's up axis if its collision
+   shape is centered. The origin of such a biped is the center of its lower sphere, not its feet. */
 void __stdcall biped_offset_spawn_by_radius(s_object_placement_data *placement);
 
 /* Drops an active ragdoll from the game count. */

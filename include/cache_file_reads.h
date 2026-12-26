@@ -9,11 +9,12 @@ enum { k_cache_file_sector_size = 0x200 };  /* reads from the map files are whol
 
 struct s_cache_header;
 
-/* The top two bits of location select the current map, main menu, shared or campaign shared map in that
+/* Queues a read from a cache file into the caller's buffer and returns the number of the task.
+   The top two bits of location select the current map, main menu, shared or campaign shared map in that
    order. The low bits are a byte offset. The caller rounds size up to whole sectors.
-   Returns the task number. The worker writes directly to the caller's buffer and outputs,
-   so they must remain valid until done. A short read also sets done.
-   The optional bytes_read receives the running total and is untouched if the first seek fails. */
+   The worker writes directly to the caller's buffer and outputs, so they must remain valid until done.
+   A short read also sets done. The optional bytes_read receives the running total and is untouched if
+   the first seek fails. */
 long __fastcall cache_file_queue_location_read(
 	dword location, long size, void *buffer, dword *bytes_read, bool *done, long category, long priority);
 

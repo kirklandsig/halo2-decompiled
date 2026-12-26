@@ -7,6 +7,7 @@
 #include "object_interpolated_values_setup.h"
 #include "object_interpolated_values.h"
 
+/* Later than any start of a blend. The search for the oldest blend begins with it. */
 enum { k_latest_blend_start_tick = 0x7fffffff };
 
 // Gets an object's named value at this moment and its place in the table.
@@ -44,7 +45,8 @@ bool object_interpolated_value_get(long object_index, long name, real *value, lo
 	return result;
 }
 
-// Start a blend through the high byte of rigid_body_flags. s_scripted_object clears the same bit through the word.
+// A view of s_object_common_datum for the flag that a blend sets on its object. It reaches the flag through the
+// high byte of rigid_body_flags. s_scripted_object clears the same bit through the word.
 struct s_interpolating_object_view
 {
 	byte unknown000[0xc1];
@@ -62,7 +64,8 @@ struct s_interpolating_object_header
 /* Read through the global at each use, to match the original's code. */
 #define INTERPOLATED_VALUES (&g_object_interpolated_values->table)
 
-/* Uses the current floating-point rounding mode. Declared twice to match the original's code. */
+/* Rounds a real number to an integer by the current floating-point rounding mode. Declared twice to match the
+   original's code. */
 static __forceinline long real_to_long(real value);
 static inline long real_to_long(real value)
 {

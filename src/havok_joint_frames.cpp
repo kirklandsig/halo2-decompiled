@@ -4,22 +4,23 @@
 #include "base_definitions.h"
 #include "havok_constraint_builders.h"
 #include "havok_components.h"
+#include "havok_joint_solver.h"
 #include <math.h>
 
 PRIVATE __forceinline void havok_vector_normalize(__m128 *vector)
 {
 	__m128 value = *vector;
 	__m128 squares = _mm_mul_ps(value, value);
-	__m128 norm_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
+	__m128 norm_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_y), squares));
 	// One Newton step refines the reciprocal length estimated from the three spatial components.
 	__m128 estimate = _mm_rsqrt_ss(norm_squared);
 	__m128 correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(norm_squared, estimate), estimate));
 	__m128 inverse_length = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), estimate), correction);
-	*vector = _mm_mul_ps(_mm_shuffle_ps(inverse_length, inverse_length, 0), value);
+	*vector = _mm_mul_ps(_mm_shuffle_ps(inverse_length, inverse_length, k_havok_splat_x), value);
 }
 
-// Each body supplies its own plane and twist axes. Only their directions matter.
+// Stores each body's pivot and normalizes its plane and twist axes. Only their directions matter.
 // @retail 0x1ce700
 void s_havok_ragdoll_frames::havok_ragdoll_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
 	__m128 const *anchor_a, __m128 const *anchor_b, __m128 const *plane_a,
@@ -42,12 +43,16 @@ void s_havok_ragdoll_frames::havok_ragdoll_frames_initialize(hkRigidBody *first_
 
 PRIVATE __forceinline __m128 havok_vector_cross_product(__m128 left, __m128 right)
 {
-	__m128 reverse = _mm_mul_ps(_mm_shuffle_ps(left, left, 0xd2), _mm_shuffle_ps(right, right, 0xc9));
-	__m128 forward = _mm_mul_ps(_mm_shuffle_ps(left, left, 0xc9), _mm_shuffle_ps(right, right, 0xd2));
+	__m128 reverse = _mm_mul_ps(_mm_shuffle_ps(left, left, k_joint_shuffle_zxy),
+		_mm_shuffle_ps(right, right, k_joint_shuffle_yzx));
+	__m128 forward = _mm_mul_ps(_mm_shuffle_ps(left, left, k_joint_shuffle_yzx),
+		_mm_shuffle_ps(right, right, k_joint_shuffle_zxy));
 	return _mm_sub_ps(forward, reverse);
 }
 
+// Stores both pivots and normalizes the axles and reference directions.
 // The reference directions set the zero angle for the hinge limits.
+// Crossing A's reference direction with its axle gives the perpendicular used to measure the angle.
 // @retail 0x1ce2f0
 void s_havok_limited_hinge_frames::havok_limited_hinge_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
 	__m128 const *anchor_a, __m128 const *anchor_b, __m128 const *axis_a,
@@ -70,7 +75,8 @@ void s_havok_limited_hinge_frames::havok_limited_hinge_frames_initialize(hkRigid
 	perpendicular_a = havok_vector_cross_product(reference_a, axle_a);
 }
 
-// The first body needs two directions perpendicular to its axle to constrain bending.
+// Stores both pivots, B's axle and two directions perpendicular to A's axle.
+// The solver constrains bending by keeping B's axle perpendicular to both directions.
 // @retail 0x1ce4f0
 void s_havok_hinge_frames::havok_hinge_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
 	__m128 const *anchor_a, __m128 const *anchor_b, __m128 const *axis_a, __m128 const *axis_b)
@@ -84,6 +90,7 @@ void s_havok_hinge_frames::havok_hinge_frames_initialize(hkRigidBody *first_body
 	axle_b = *axis_b;
 	havok_vector_normalize(&axle_a);
 	havok_vector_normalize(&axle_b);
+	// The float views allow individual components to be compared and rearranged.
 	real min_xy = fabsf(((real *)&axle_a)[0]);
 	real abs_y = fabsf(((real *)&axle_a)[1]);
 	real abs_z = fabsf(((real *)&axle_a)[2]);
@@ -111,6 +118,8 @@ void s_havok_hinge_frames::havok_hinge_frames_initialize(hkRigidBody *first_body
 	second_perpendicular_a = havok_vector_cross_product(axle_a, first_perpendicular_a);
 }
 
+// Stores the slider's pivots, travel axes, B's normal and the target orientation of B relative to A.
+// Each travel axis and its supplied normal define a frame.
 // Multiplying frame A by the transpose of frame B gives the slider's relative rotation.
 // @retail 0x1ce970
 void s_havok_prismatic_frames::havok_prismatic_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
@@ -136,6 +145,7 @@ void s_havok_prismatic_frames::havok_prismatic_frames_initialize(hkRigidBody *fi
 	frame_a.m_col0.m_quad = _mm_load_ps((real const *)&axis_a);
 	frame_a.m_col1.m_quad = perpendicular_a;
 	frame_a.m_col2.m_quad = havok_vector_cross_product(axis_a, perpendicular_a);
+	// Each row of B becomes a column, assembled one component at a time.
 	transpose_b.m_col0.set(((real *)&axis_b)[0], ((real *)&perpendicular_b)[0], ((real *)&binormal_b)[0]);
 	transpose_b.m_col1.set(((real *)&axis_b)[1], ((real *)&perpendicular_b)[1], ((real *)&binormal_b)[1]);
 	transpose_b.m_col2.set(((real *)&axis_b)[2], ((real *)&perpendicular_b)[2], ((real *)&binormal_b)[2]);

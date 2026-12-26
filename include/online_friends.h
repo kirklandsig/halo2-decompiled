@@ -45,10 +45,10 @@ struct s_online_friend
    or the session. The other duration stays zero. The menu reads both as signed shorts in s_friend_elapsed_time. */
 struct s_friend_presence_status
 {
-	long state;
-	dword lobby_privacy;
-	dword multiplayer_mode;
-	word elapsed_minutes;
+	long state;              /* the activity, such as _friend_presence_in_menus */
+	dword lobby_privacy;     /* such as _friend_lobby_open */
+	dword multiplayer_mode;  /* such as _friend_plays_in_open_hopper */
+	word elapsed_minutes;    /* in the activity */
 	word session_minutes;
 };
 CHECK_SIZE(s_friend_presence_status, 0x10);
@@ -73,23 +73,24 @@ short __fastcall online_friends_get_latest(long task_index, XONLINE_FRIEND *frie
 /* Removes a friend only while connected. Of the friend's state only the received request flag is sent. */
 void __fastcall online_friends_remove(DWORD controller_index, const XONLINE_FRIEND *friend_record);
 
-/* Replies while connected. Any answer other than yes or no blocks further requests. */
+/* Answers a friend request (e_friend_request_answer) while connected. Any answer other than yes or no blocks
+   further requests. */
 void __fastcall online_friends_answer_request(
 	DWORD controller_index, const XONLINE_FRIEND *friend_record, long answer);
 
-/* Translates the service state and title into the flags used by the friends list. */
+/* Gets the flags of the friends list (e_friend_flag_bit) from the friend's service state and title. */
 dword __fastcall online_friend_get_flags(const XONLINE_FRIEND *friend_record);
 
 /* Turns the game's friend flags back into a friend's state. An invite to a clan counts as a received friend
    request here. */
 DWORD __fastcall online_friend_flags_get_state(dword flags);
 
-/* Sends only while connected. Requires a live session with a listing ID or the session lookup returns
-   a null pointer that the invite dereferences. */
+/* Invites a friend to the party's session while connected. Without a live session that has a listing ID, the
+   session lookup gives a null pointer that the invite dereferences. */
 void __fastcall online_friends_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_record);
 
-/* Requires a connection and an online friend with a received invitation. Pass an e_game_invite_answer.
-   Here _game_invite_answer_never only removes the invitation. */
+/* Answers a game invitation from an online friend (e_game_invite_answer). Does nothing without a connection or an
+   invitation on record. Here _game_invite_answer_never only removes the invitation. */
 void __fastcall online_friends_answer_game_invite(
 	DWORD controller_index, const XONLINE_FRIEND *friend_record, long answer);
 
@@ -98,7 +99,7 @@ void __fastcall online_friends_answer_game_invite(
 void __fastcall online_game_invite_answer(
 	DWORD controller_index, const XONLINE_FRIEND *invite, long answer);
 
-/* Tests the title ID alone, even for an offline friend. */
+/* Tells whether the friend's title is this game. Tests the title ID alone, even for an offline friend. */
 bool __fastcall online_friend_is_in_this_title(const XONLINE_FRIEND *friend_record);
 
 /* Looks up the game in the console language. name_length is the buffer capacity in wide characters.
@@ -108,8 +109,9 @@ void __fastcall online_friend_get_title_name(const XONLINE_FRIEND *friend_record
 /* Makes a friend record with only the identifier and the gamertag of an account. */
 void __fastcall online_friend_from_user(XONLINE_FRIEND *friend_record, const XONLINE_USER *user);
 
-/* Clears status first. Returns true for a connected, online friend in this title with at least four
-   bytes and the presence signature. Only the four-byte format supplies privacy and multiplayer mode. */
+/* Reads the friend's activity and the time spent in it into status, which is cleared first. Returns true while
+   connected, for an online friend in this title whose record has at least four bytes and the presence signature.
+   Only the four-byte format supplies privacy and multiplayer mode. */
 bool __fastcall online_friend_get_presence_status(
 	const XONLINE_FRIEND *friend_record, s_friend_presence_status *status);
 

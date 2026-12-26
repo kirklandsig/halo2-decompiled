@@ -3,14 +3,20 @@
 // Only contacts added by this call need their normals reversed.
 #include <xmmintrin.h>
 #include "havok_agent_queries.h"
+#include "havok_collection_queries.h"
 
-static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+// Flipping each sign bit reverses the normal without changing its length.
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {
+	k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask,
+	k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask
+};
 
+// The fourth position component holds the signed separation between the shapes.
 struct s_havok_transform_contact
 {
-	__m128 field_0;
+	__m128 position_and_distance;
 	__m128 normal;
-	__m128 field_20;
+	__m128 id_and_padding;
 };
 
 struct s_havok_transform_contact_array
@@ -20,7 +26,8 @@ struct s_havok_transform_contact_array
 };
 
 // @retail 0x2ed460
-void c_havok_transform_agent_view::havok_transform_agent_collect_contacts_swapped(long other, s_havok_transform_query_side const *description, long input, s_havok_transform_contact_array **hits)
+void c_havok_transform_agent_view::havok_transform_agent_collect_contacts_swapped(
+	long other, s_havok_transform_query_side const *description, long input, s_havok_transform_contact_array **hits)
 {
 	long i = (*hits)->size;
 	havok_transform_agent_collect_contacts(description, other, input, (long)hits);

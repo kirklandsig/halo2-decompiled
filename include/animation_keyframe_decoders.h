@@ -1,6 +1,8 @@
-/* The reverse keyframe codecs use the same decoders and sorted byte or word frame numbers as the forward ones.
-   They write one component of g_animation_decode_output. Translation and scale hold the last key.
-   Interpolation uses the fractional frame. Whole-frame samples can still fall between keys. */
+/* A keyframe codec stores a node's rotation, translation or scale only at certain frames, the keys. These
+   decoders read g_sampling_settings.codec_data and write one component of g_animation_decode_output.
+   Translation and scale hold the last key. The interpolate functions use the fractional frame. The sample
+   functions take a whole frame, which can still fall between keys. The reverse codecs in
+   g_animation_codec_table use the same decoders and sorted byte or word frame numbers as the forward ones. */
 
 #ifndef ANIMATION_KEYFRAME_DECODERS_H
 #define ANIMATION_KEYFRAME_DECODERS_H

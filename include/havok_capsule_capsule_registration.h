@@ -5,8 +5,8 @@
 
 struct s_havok_collision_dispatcher;
 
-/* Shape type 7 denotes a capsule. The four slots select agent creation, overlap testing, closest points
-   and casting along a path, respectively. */
+/* Registers four handlers for a pair of capsules, both of shape type 7. In order, they create the pair's agent,
+   test for overlap, find the closest points and cast one capsule along a path. */
 void __cdecl havok_capsule_capsule_agent_register(s_havok_collision_dispatcher *table);
 
 #endif

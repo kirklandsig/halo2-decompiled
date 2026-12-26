@@ -3,7 +3,7 @@
 // @part a agree: a light's view, the two modes that the source names
 // @part b differ: a light's view, any other mode
 
-#include "../../../src/contrail_rendering.cpp"
+#include "../../../src/light_projection_constants.cpp"
 #include "numbers.h"
 
 s_render_view_storage g_render_view_storage;

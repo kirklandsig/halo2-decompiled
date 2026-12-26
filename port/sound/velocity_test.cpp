@@ -33,7 +33,7 @@ void program_velocity(LPDIRECTSOUNDSTREAM stream, real source_speed, real listen
 {
     s_sound_system_view system = {};
     s_sound_listener &ear = system.listeners[0];
-    ear.velocity_scale = 1;
+    ear.transform_scale = 1;
     ear.forward.i = ear.left.j = ear.up.k = 1;
     ear.velocity.i = listener_speed;
     s_sound_position point = {};

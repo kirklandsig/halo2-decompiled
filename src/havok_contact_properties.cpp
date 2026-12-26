@@ -25,7 +25,9 @@ enum
 	k_shape_user_data_maximum_number = 16
 };
 
+// Samples the velocity of a world point that moves with the component's main body and gives the body's transform.
 // Reports the change since the previous velocity sample and saves the current sample.
+// Returns false and leaves the outputs alone without a component or a main body.
 // The returned rotation is always the identity on success, even after computing the relative rotation.
 // @retail 0x182020
 bool havok_component_sample_point_motion(long component_index, vector3f *previous_velocity, point3f const *point,
@@ -197,11 +199,13 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 		else if (object_kind == _object_kind_creature)
 		{
 			s_material_object *object = material_object_header_get(component->object_index)->object;
-			byte *definition = g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
+			s_creature_definition *definition = (s_creature_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 			bool is_body_depleted = (bool)((object->flags >> k_object_body_depleted_bit) & 1);
 			*friction = ((s_entity_material_view const *)entity)->friction;
 			*restitution = ((s_entity_material_view const *)entity)->restitution;
-			short *selected_material = is_body_depleted ? (short *)(definition + 0xf2) : (short *)(definition + 0xf0);
+			short *selected_material = is_body_depleted ?
+				&definition->physics.dead_global_material_index :
+				&definition->physics.living_global_material_index;
 			*material = *selected_material;
 			return;
 		}

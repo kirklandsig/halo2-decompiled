@@ -1,4 +1,5 @@
-/* Havok uses the half extents of a box for corner and ray tests and adds a radius around the box for bounds. */
+/* The box shape of Havok, the physics library. Corner and ray tests use the half extents of the box. Its bounds
+   also include a radius around it. */
 
 #ifndef BOX_SHAPE_H
 #define BOX_SHAPE_H
@@ -7,10 +8,10 @@
 #include "havok_shape_type_names.h"
 #include "layout_checks.h"
 
-/* A convex shape held by a physics model or constructed for a query. */
+/* A box around the origin, held by a physics model or constructed for a query. Each corner has a tag from 0 to 7.
+   Bits 0, 1 and 2 of the tag select the negative x, y and z ends respectively. */
 struct c_box_shape : c_convex_shape
 {
-
 	__m128 half_extents; /* Distances from the center along the three local axes. */
 
 	c_box_shape(word references) : c_convex_shape(references) {}
@@ -23,23 +24,22 @@ struct c_box_shape : c_convex_shape
 	/* Expands the transformed bounds by tolerance plus the box radius. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const;
 
-	/* Set output->fraction to the greatest acceptable fraction of the segment. A hit replaces it
-	   with the entry fraction and writes the face normal and a key of NONE. A start strictly inside
-	   misses. A start on a face moving inward can hit at zero. */
+	/* Tests whether a segment enters the box. The caller sets output->fraction to the greatest acceptable
+	   fraction of the segment. A hit replaces it with the entry fraction and writes the face normal and a
+	   key of NONE. A start strictly inside misses. A start on a face moving inward can hit at zero. */
 	virtual s_havok_convex_ray_result cast_ray(
 		s_havok_convex_ray_input const *input, s_havok_convex_ray_output *output) const;
 
 	/* Describes eight corners stored as consecutive 16-byte vectors. */
 	virtual s_havok_shape_vertex_layout get_descriptor() const;
 
-	/* Fills and returns out in tag order, with the radius in the fourth component. */
+	/* Fills out with the eight corners in tag order and returns it. The radius is in the fourth component. */
 	virtual __m128 *get_vertices(__m128 *out) const;
 
 	/* Writes the farthest corner along direction with its tag in the low bits of the fourth component. */
 	virtual void get_support(const __m128 *direction, __m128 *out) const;
 
-	/* Writes count corners in the order of the tags, with each tag packed as in get_support.
-	   Tags run from 0 to 7. Bits 0, 1 and 2 select the negative x, y and z ends respectively. */
+	/* Writes the count corners that the tags name, with each tag packed as in get_support. */
 	virtual void gather(const unsigned short *tags, int count, __m128 *out) const;
 
 	/* Returns NONE here. The vertex layout supplies the corner count. */

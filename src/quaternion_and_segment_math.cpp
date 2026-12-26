@@ -1,6 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
 /* Math on quaternions (blending, and transforms made with them), on line segments, spheres, triangles and
-   boxes. The file also holds the letter codes of the languages and the region of the console. */
+   boxes. */
 
 #include "base_definitions.h"
 #include "segment_sphere.h"
@@ -21,87 +21,10 @@ enum
 	k_box_corner_count = 8
 };
 
-enum e_console_region
-{
-	_console_region_north_america = 0,
-	_console_region_japan = 1,
-	_console_region_rest_of_world = 2,
-	_console_region_manufacturing = 3
-};
-
 #define k_real_epsilon 0.0001f
 #define k_zero_scale_inverse 10000.f
 
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out);
-
-/* The cached region is NONE until the first query. */
-long g_console_cached_region = NONE;
-
-// Returns the language code used in file names. English and unknown language numbers give an empty string.
-// @retail 0x11cb00
-char const *language_get_code(
-	long language)
-{
-	struct
-	{
-		long language;
-		char const *name;
-	} const names[k_language_count] =
-	{
-		{ _language_english, "" },
-		{ _language_japanese, "jpn" },
-		{ _language_german, "de" },
-		{ _language_french, "fr" },
-		{ _language_spanish, "sp" },
-		{ _language_italian, "it" },
-		{ _language_korean, "kor" },
-		{ _language_chinese, "cht" },
-		{ _language_portuguese, "pt" }
-	};
-	char const *name = "";
-	dword i = 0;
-
-	do
-	{
-		if (names[i].language == language)
-		{
-			name = names[i].name;
-			break;
-		}
-		i++;
-	}
-	while (i < k_language_count);
-	return name;
-}
-
-// Caches the console's game region on the first call. North America is 0, Japan is 1, the rest of the
-// world is 2 and manufacturing is 3. An unknown region counts as North America.
-// @retail 0x11cbb0
-long console_get_region()
-{
-	if (g_console_cached_region == NONE)
-	{
-		long region = _console_region_north_america;
-
-		switch (XGetGameRegion())
-		{
-		case XC_GAME_REGION_NA:
-			region = _console_region_north_america;
-			break;
-		case XC_GAME_REGION_JAPAN:
-			region = _console_region_japan;
-			break;
-		case XC_GAME_REGION_RESTOFWORLD:
-			region = _console_region_rest_of_world;
-			break;
-		case XC_GAME_REGION_MANUFACTURING:
-			region = _console_region_manufacturing;
-			break;
-		}
-		g_console_cached_region = region;
-	}
-	return g_console_cached_region;
-}
 
 // Mixes two quaternions linearly along the shorter way and normalizes the result. The rotation goes from
 // first at fraction = 0 to second at fraction = 1. A negative dot product makes the second endpoint the normalized

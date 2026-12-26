@@ -10,6 +10,7 @@
 #include <float.h>
 #include <string.h>
 
+// No function in this file uses this helper. They all take havok_motion_broadcast_scalar.
 inline __m128 havok_broadcast(float value)
 {
 	__m128 single = _mm_set_ss(value);
@@ -19,7 +20,7 @@ inline __m128 havok_broadcast(float value)
 // @retail 0x319740
 void c_motion_dispatch::havok_motion_set_inverse_mass(float new_inverse_mass)
 {
-	local_centre_inverse_mass.m128_f32[3] = new_inverse_mass;
+	inverse_mass = new_inverse_mass;
 }
 
 // @retail 0x319890
@@ -34,7 +35,7 @@ void c_motion_dispatch::store_angular_velocity(__m128 const *new_velocity)
 	world_angular_velocity = *new_velocity;
 }
 
-// A mass of zero also gives zero inverse mass.
+// Stores the reciprocal of the mass. A mass of zero also gives zero inverse mass.
 // @retail 0x319700
 void c_motion_dispatch::set_mass(float mass)
 {
@@ -53,13 +54,14 @@ void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *step, __m
 {
 	__m128 zero = _mm_setzero_ps();
 	out->kind = k_havok_solver_body_kind;
-	out->rows[2] = zero;
-	out->rows[3] = world_centre_and_fraction;
-	out->rows[1] = world_angular_velocity;
-	out->rows[0] = world_linear_velocity;
-	out->rows[4] = zero;
-	out->rows[5] = zero;
-	out->rows[6] = zero;
+	out->inverse_inertia = zero;
+	out->centre = world_centre_and_fraction;
+	out->angular_velocity = world_angular_velocity;
+	out->linear_velocity = world_linear_velocity;
+	out->axes.rows[0] = zero;
+	out->axes.rows[1] = zero;
+	out->axes.rows[2] = zero;
+	// The axes are rows 4 to 6 of the record. Ones on their diagonal make them the identity.
 	out->component(4, 0) = 1.0f;
 	out->component(5, 1) = 1.0f;
 	out->component(6, 2) = 1.0f;
@@ -72,14 +74,15 @@ void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *step, __m
 // @retail 0x319750
 void c_motion_dispatch::set_local_centre(__m128 const *local_centre)
 {
-	float &angular_sweep_distance = previous_centre_and_sweep.m128_f32[3];
-	angular_sweep_distance += k_havok_direct_sweep_increment;
-	float inverse_mass = local_centre_inverse_mass.m128_f32[3];
+	// The reference is part of the form that matches the original's code.
+	float &sweep_distance = angular_sweep_distance;
+	sweep_distance += k_havok_direct_sweep_increment;
+	float saved_inverse_mass = inverse_mass;
 	local_centre_inverse_mass = *local_centre;
-	local_centre_inverse_mass.m128_f32[3] = inverse_mass;
-	float saved_sweep_fraction = world_centre_and_fraction.m128_f32[3];
+	inverse_mass = saved_inverse_mass;
+	float saved_sweep_fraction = sweep_fraction;
 	((c_transformed_point *)&world_centre_and_fraction)->transform(&transform_rotation, &local_centre_inverse_mass);
-	world_centre_and_fraction.m128_f32[3] = saved_sweep_fraction;
+	sweep_fraction = saved_sweep_fraction;
 }
 
 // Moving the body directly resets both ends of the sweep to the new centre and clears the fraction.
@@ -90,15 +93,17 @@ void c_motion_dispatch::store_position(__m128 const *new_position)
 	transform_translation = *new_position;
 	((c_transformed_point *)&world_centre_and_fraction)->transform(&transform_rotation, &local_centre_inverse_mass);
 	previous_centre_and_sweep = world_centre_and_fraction;
-	float &angular_sweep_distance = previous_centre_and_sweep.m128_f32[3];
-	angular_sweep_distance += k_havok_direct_sweep_increment;
-	world_centre_and_fraction.m128_f32[3] = 0.0f;
+	// The reference is part of the form that matches the original's code.
+	float &sweep_distance = angular_sweep_distance;
+	sweep_distance += k_havok_direct_sweep_increment;
+	sweep_fraction = 0.0f;
 }
 
+// Turning the body directly keeps its origin, recomputes the world centre and clears the sweep fraction.
 // @retail 0x3197f0
 void c_motion_dispatch::set_rotation(__m128 const *orientation)
 {
-	previous_centre_and_sweep.m128_f32[3] += k_havok_direct_sweep_increment;
+	angular_sweep_distance += k_havok_direct_sweep_increment;
 	rotation = *orientation;
 	s_havok_query_transform *transform = (s_havok_query_transform *)&transform_rotation;
 	((s_havok_motion_rotation_matrix *)&transform->rotation)->havok_rotation_from_quaternion(&rotation);
@@ -106,23 +111,25 @@ void c_motion_dispatch::set_rotation(__m128 const *orientation)
 	// The translation is stored back in place to match the original's code.
 	_mm_store_ps(transform->translation.m128_f32, transform_translation);
 	((c_transformed_point *)&world_centre_and_fraction)->transform(transform, &local_centre_inverse_mass);
-	world_centre_and_fraction.m128_f32[3] = 0.0f;
+	sweep_fraction = 0.0f;
 }
 
+// Sets both parts of the pose at once, with the same effect on the sweep.
 // @retail 0x319840
 void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 const *orientation)
 {
 	s_havok_query_transform *transform = (s_havok_query_transform *)&transform_rotation;
-	previous_centre_and_sweep.m128_f32[3] += k_havok_direct_sweep_increment;
+	angular_sweep_distance += k_havok_direct_sweep_increment;
 	rotation = *orientation;
 	((s_havok_motion_rotation_matrix *)&transform->rotation)->havok_rotation_from_quaternion(&rotation);
 	transform->translation = *position;
 	((c_transformed_point *)&world_centre_and_fraction)->transform(transform, &local_centre_inverse_mass);
-	world_centre_and_fraction.m128_f32[3] = 0.0f;
+	sweep_fraction = 0.0f;
 }
 
 // Both entry points advance the pose from the prescribed velocities. Only read_state
 // advances the solver cursor. The calculation expands in both places to match the original's code.
+// Component 3 is the angular sweep distance in the previous centre and the sweep fraction in the world centre.
 #define HAVOK_KEYFRAMED_INTEGRATE_POSE \
 	previous_centre_and_sweep = world_centre_and_fraction; \
 	havok_motion_as_vector(world_centre_and_fraction).add_mul( \

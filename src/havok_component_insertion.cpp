@@ -4,6 +4,7 @@
 #include "model_tag.h"
 #include "object_tag_definitions.h"
 #include "object_datum.h"
+#include "object_lifecycle.h"
 #include "physics_model_blocks.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -17,6 +18,7 @@
 #include "havok_entity_insertion.h"
 #include "havok_constraint_entities.h"
 #include "havok_world_object_dispatch.h"
+#include "havok_body_motion_entity.h"
 
 // All object bodies share this c_havok_component_listener.
 byte *g_havok_component_listener;
@@ -43,43 +45,45 @@ void havok_component_add_to_world(s_havok_component *component)
   {
    ((s_havok_body_observer_list *)body)->havok_body_add_contact_listener(
     (long)(g_havok_component_listener ? g_havok_component_listener + k_contact_listener_offset : NULL));
-   *(word *)((byte *)body + 0x5c) = 0;
+   ((c_havok_rigid_body *)body)->contact_report_delay = 0;
   }
-  havok_world_add_entity(body, TEST_FIELD_BIT((object->rigid_body_flags >> 8) & 1));
+  havok_world_add_entity(body, TEST_FIELD_BIT((object->rigid_body_flags >> (long)_object_physics_at_rest_bit) & 1));
   havok_component_rigid_body_linear_velocity_set(body_index, component, &object->linear_velocity);
   havok_component_rigid_body_angular_velocity_set(body_index, component, &object->angular_velocity);
 
   // Give each body its own sleep tests, scaled by the physics model when present.
   c_havok_object_deactivator *deactivator =
-   (c_havok_object_deactivator *)((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(0x70, k_havok_deactivator_tag);
-  deactivator->size_and_flags = 0x70;
+   (c_havok_object_deactivator *)((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(
+    (long)sizeof(c_havok_object_deactivator), k_havok_deactivator_tag);
+  deactivator->size_and_flags = (word)sizeof(c_havok_object_deactivator);
   long object_index = component->object_index;
   deactivator = ::new(deactivator) c_havok_object_deactivator((hkEntity *)body, object_index);
   if (TEST_FIELD_BIT(component->uses_physics_model))
   {
-   byte *model_object = (byte *)havok_object_get(component->object_index);
-   s_object_definition *object_definition = (s_object_definition *)g_tag_instances[*(long *)model_object & 0xffff].bytes;
+   s_object_common_datum *model_object = (s_object_common_datum *)havok_object_get(component->object_index);
+   s_object_definition *object_definition = (s_object_definition *)g_tag_instances[model_object->definition_index & 0xffff].bytes;
    s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[object_definition->model_tag_index & 0xffff].bytes;
    s_shape_block_table *physics_model = (s_shape_block_table *)g_tag_instances[model->physics_model_index & 0xffff].bytes;
-   // The reads at +8 and +0xc are strict_sleep_scale and relaxed_sleep_scale.
-   if (*(real *)((byte *)physics_model + 8) != 1.0f || physics_model->relaxed_sleep_scale != 1.0f)
+   // The strict scale here and the relaxed ones below are read by their offsets to match the original's code.
+   if (*(real *)((byte *)physics_model + (long)offsetof(s_shape_block_table, strict_sleep_scale)) != 1.0f ||
+     physics_model->relaxed_sleep_scale != 1.0f)
    {
     s_havok_deactivation_settings sleep_limits;
     deactivator->export_description(&sleep_limits);
     sleep_limits.strict_distance_limit *= physics_model->strict_sleep_scale;
     sleep_limits.strict_rotation_distance_limit *= physics_model->strict_sleep_scale;
-    sleep_limits.relaxed_distance_limit *= *(real *)((byte *)physics_model + 0xc);
-    sleep_limits.relaxed_rotation_distance_limit *= *(real *)((byte *)physics_model + 0xc);
+    sleep_limits.relaxed_distance_limit *= *(real *)((byte *)physics_model + (long)offsetof(s_shape_block_table, relaxed_sleep_scale));
+    sleep_limits.relaxed_rotation_distance_limit *= *(real *)((byte *)physics_model + (long)offsetof(s_shape_block_table, relaxed_sleep_scale));
     deactivator->import_description(&sleep_limits);
    }
   }
 
-  // Replace the body's reference at +0x54, then drop the constructor's reference.
+  // Replace the body's reference to its deactivator, then drop the constructor's reference.
   c_havok_reference_counted *new_deactivator = (c_havok_reference_counted *)deactivator;
   if (new_deactivator) ++new_deactivator->reference_count;
-  c_havok_reference_counted *old_deactivator = *(c_havok_reference_counted **)((byte *)body + 0x54);
+  c_havok_reference_counted *old_deactivator = ((s_havok_body_deactivator_slot *)body)->deactivator;
   if (old_deactivator) havok_reference_remove(old_deactivator);
-  *(c_havok_reference_counted **)((byte *)body + 0x54) = new_deactivator;
+  ((s_havok_body_deactivator_slot *)body)->deactivator = new_deactivator;
   havok_reference_remove(new_deactivator);
  }
 

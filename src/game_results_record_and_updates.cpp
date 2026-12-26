@@ -571,7 +571,8 @@ bool game_results_counters_find_changes(
 	return changed;
 }
 
-/* Includes the start time whenever present and the end time when final, even if unchanged.
+/* Compares two snapshots of the results and builds the update that the host sends to the other machines.
+   Includes the start time whenever present and the end time when final, even if unchanged.
    A partial player update carries the active flag and standing. A partial team update also carries
    the score. Any other change to a player or team sends its whole record. */
 // @retail 0x198540
@@ -1001,6 +1002,7 @@ struct s_machine_addresses
 
 CHECK_SIZE(s_machine_addresses, sizeof(((s_players_globals *)0)->machine_addresses));
 
+// Returns the player in this slot of the player pool, or null for NONE, a slot past the used ones or an empty one.
 // The machine pass keeps a local copy of the pool pointer for the original compiler.
 static inline s_player_datum *machine_player_try_get(long index)
 {
@@ -1359,7 +1361,8 @@ CHECK_SIZE(s_result_player_identity, sizeof(s_game_results_player_view));
 // Kills and deaths against one opponent move together in a single dword.
 CHECK_LAYOUT(sizeof(s_game_results_counter) * k_results_pair_statistics == sizeof(dword));
 
-// Use the global pool directly here to preserve the original lookup in the roster loop.
+// Returns the player in a slot or null, like machine_player_try_get. The global pool is used directly here to
+// match the lookup in the original's roster loop.
 static inline s_player_datum *record_player_try_get(long index)
 {
 	s_player_datum *result = 0;
@@ -1506,7 +1509,8 @@ void game_results_rearrange_players(void)
 	}
 }
 
-// When the current unit is gone, the previous unit can still supply a position.
+// Returns the index of the player's current unit or, if that is gone, of the previous one, which can still supply
+// a position. NONE if there is neither.
 inline long results_player_unit(s_player_datum const *player)
 {
 	long result = NONE;
@@ -1594,9 +1598,9 @@ static inline bool results_machine_is_connected(byte const *address)
 	return result;
 }
 
-/* Starts the results when a map begins: clears them and, in a multiplayer game, fills in the hopper, the
-   rules, the players, the teams and the machines from the options of the game. Recording starts too, except
-   on distributed clients, which receive results from the host. */
+/* Starts the results when a map begins: clears them and, in a multiplayer game, fills in the hopper (the settings
+   of a matchmaking playlist), the rules, the players, the teams and the machines from the options of the game.
+   Recording starts too, except on distributed clients, which receive results from the host. */
 // @retail 0x195a40
 void game_results_start(void)
 {

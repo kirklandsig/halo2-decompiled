@@ -11,7 +11,10 @@
 enum
 {
 	k_texture_stage_count = 4,
-	k_texture_stage_row_count = 2
+
+	_texture_stage_row_device = 0,
+	_texture_stage_row_next_draw = 1,
+	k_texture_stage_row_count
 };
 
 /* textures[0] holds the textures set on the device, textures[1] those wanted for the next draw.

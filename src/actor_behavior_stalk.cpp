@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The stalk behavior (type 0x12): an actor sneaks up on a target that pays little attention to it, with the
-   members of its clump some way behind, and attacks at close range. They act as a joint
-   (ai_joint_behaviors.cpp). */
+/* In the stalk behavior (type 0x12), an actor sneaks up on an inattentive target and attacks at close range.
+   It can invite members of its clump, a group of nearby teammates, to follow a little way behind.
+   The initiator and its followers share one behavior, called a joint (ai_joint_behaviors.cpp). */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -17,7 +17,7 @@ enum
 {
 	k_stalk_priority = 3,
 	k_stalk_target_change_alert_state = 4,
-	k_stalk_states = 0x780,
+	k_stalk_states = 0x780, // Alert states 7 through 9 on foot.
 	k_stalk_minimum_participants = 1
 };
 
@@ -31,7 +31,7 @@ enum
 #define k_stalk_invitation_seconds 1.0f
 #define k_stalk_duration_seconds 10.0f
 
-// Each participant resolves the shared object to its own prop reference.
+// Each participant uses its own prop reference, the record of what it knows about the shared target.
 struct s_stalk_slot
 {
 	s_slot_header header;
@@ -84,7 +84,8 @@ void __stdcall actor_behavior_stalk_release(long actor_index, s_slot *slot, long
 
 // Decides whether the actor can stalk a target and at what priority. The first usable invitation supplies
 // the priority. Only a clump member without an invitation can propose a stalk of its own.
-// The handler admits only alert states too high for the actor to switch targets for an invitation.
+// Actors at alert state 4 or higher decline invitations to switch targets. This includes every
+// state the stalk handler admits.
 // @retail 0x1b7e40
 short __stdcall actor_behavior_stalk_priority(long actor_index)
 {
@@ -104,25 +105,27 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 		while (joint_next_unexpired_invitation(&iterator))
 		{
 			short invitation_index = iterator.reference.entry_index;
-			s_actor_joint_state *joint = joint_state_get(
-				((s_slot_owner_entry *)actor)->joint_invitations[invitation_index].joint_index);
+			// s_actor_joint_state names the target. joint_state gives each participant's priority.
+			s_actor_joint_state *joint = joint_state_get(actor->joint_invitations[invitation_index].joint_index);
 			if (node && joint->target.object_or_leader_index == node->object_index)
 			{
 				target = node;
 				priority = ((joint_state *)joint)->participants[
-					((s_slot_owner_entry *)actor)->joint_invitations[invitation_index].participant_index].priority;
+					actor->joint_invitations[invitation_index].participant_index].priority;
 			}
 			else
 			{
 				long invited_prop_ref_index;
-				if (actor->alert_state >= k_stalk_target_change_alert_state || (invited_prop_ref_index = actor_resolve_object_prop(joint->target.object_or_leader_index, actor_index, false)) == NONE)
+				if (actor->alert_state >= k_stalk_target_change_alert_state ||
+					(invited_prop_ref_index = actor_resolve_object_prop(
+						joint->target.object_or_leader_index, actor_index, false)) == NONE)
 				{
 					joint_decline(actor_index, iterator.reference.entry_index);
 					continue;
 				}
 				target = prop_node_get(invited_prop_ref_index);
 				priority = ((joint_state *)joint)->participants[
-					((s_slot_owner_entry *)actor)->joint_invitations[invitation_index].participant_index].priority;
+					actor->joint_invitations[invitation_index].participant_index].priority;
 			}
 			break;
 		}
@@ -220,6 +223,7 @@ bool __stdcall actor_behavior_stalk_move(long actor_index, s_slot *slot, long jo
 	return result;
 }
 
+// Returns the next clump member and saves its index in current, or returns null at the end.
 PRIVATE __forceinline s_actor_view *actor_stalk_next_member(long *index, long *current)
 {
 	if (*index == NONE)

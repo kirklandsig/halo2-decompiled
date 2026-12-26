@@ -28,7 +28,7 @@ struct s_havok_triangle_plane_priority
 struct s_havok_oriented_triangle
 {
 	__m128 vertices[k_havok_triangle_corner_count];
-	__m128 field_30;
+	__m128 fourth_vertex; /* The search keeps up to four vertices of a feature. A triangle leaves this one alone. */
 	__m128 first_source;
 	__m128 second_source;
 };
@@ -36,7 +36,10 @@ struct s_havok_oriented_triangle
 struct s_havok_search_segment;
 struct s_havok_triangle_with_sources;
 
-/* Partial view of s_havok_convex_search_features in havok_convex_search.h.
+/* Compares both features in the first shape's frame. a holds the working vertices of the first shape and b those
+   of the second. source_b keeps the vertices of b in the second shape's own frame, with their IDs in the fourth
+   lane. Each moves together with its vertex in b.
+   This is a partial view of s_havok_convex_search_features in havok_convex_search.h.
    Reduction reads the counts as longs and needs at most three corners of either feature. */
 class c_havok_convex_feature_reducer
 {
@@ -44,12 +47,12 @@ public:
 	long first_vertex_count;
 	long second_vertex_count;
 	char unknown08[8];
-	long restricted_side;
+	long restricted_side; /* 1 stops additions to the first feature, -1 to the second, 0 allows both */
 	char unknown14[0x20 - 0x14];
 	__m128 a[k_havok_triangle_corner_count];
 	char unknown50[0xa0 - 0x50];
 	__m128 b[k_havok_triangle_corner_count];
-	__m128 field_d0;
+	__m128 fourth_vertex_b; /* Reduction leaves this one alone too. */
 	__m128 source_b[k_havok_triangle_corner_count];
 	char unknown110[0x10];
 	__m128 normal;
@@ -65,9 +68,11 @@ public:
 	   to point the normal from the first shape toward the second. */
 	int havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient);
 
-	/* Returns e_segment_triangle_result. Dropping an endpoint or corner decrements its count.
-	   A crossing leaves both counts alone. own_plane requests a fresh plane test, otherwise the
-	   saved normal and edge tests are reused. segment_side is 1 for the first shape's edge, -1 for the second. */
+	/* Tests whether the segment crosses the interior of the triangle. If not, it drops a segment endpoint or
+	   a triangle corner and decrements that count. A crossing leaves both counts alone.
+	   Returns e_segment_triangle_result. own_plane requests a fresh plane test, otherwise the saved normal and
+	   edge tests are reused. segment_side is 1 for the first shape's edge, -1 for the second. It goes into
+	   restricted_side when the reused tests keep only the second endpoint. */
 	int havok_convex_reduce_segment_triangle(s_havok_search_segment *segment,
 		s_havok_triangle_with_sources *triangle, int *endpoint_count, int *triangle_corner_count,
 		s_havok_triangle_plane_priority own_plane, long segment_side);

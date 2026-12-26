@@ -19,7 +19,7 @@ extern s_havok_type_descriptor_storage g_havok_prismatic_type;
 
 c_havok_ball_socket *__cdecl havok_ball_socket_create(s_havok_ball_socket_description const *description);
 
-/* Use description->length as the rest length, regardless of the current distance between the pivots. */
+/* The spring uses description->rest_length regardless of the current distance between the pivots. */
 c_havok_spring *__cdecl havok_spring_create(s_havok_spring_description const *description);
 
 /* The slider frame sets the direction of travel for the limits and friction. */

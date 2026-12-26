@@ -1,8 +1,11 @@
 // @flags /O2 /Ob1 /GL-
-// Joint descriptions carry settings between stored data and live constraints. The motion deactivator
-// uses separate strict and relaxed limits to decide when a body can sleep. Joint constraints
-// also report the solver storage they need.
+// Joint descriptions carry settings between stored data and live constraints.
+// Joint constraints also report the solver storage they need. The type registry's callbacks
+// begin at havok_ball_socket_export. The motion deactivator tests whether a body can sleep
+// under strict or relaxed limits. Both tests, starting at havok_body_can_sleep_strict,
+// use the squared shape radius from update_radius_squared.
 #include "havok_joint_types.h"
+#include "havok_matrix_compare.h"
 #include "havok_motion_deactivator.h"
 #include "layout_checks.h"
 #include <float.h>
@@ -31,13 +34,10 @@ enum
 };
 
 #define k_prismatic_axis_tolerance 1.0e-5f
-#define k_shuffle_splat_x 0
-#define k_shuffle_splat_y 0x55
-#define k_shuffle_splat_z 0xaa
 #define k_shuffle_swap_halves 0x4e
 #define k_shuffle_swap_adjacent 0xb1
 
-// Initializes a prismatic joint description with identity relative rotation and no friction.
+// Initializes a prismatic joint (slider) description with identity relative rotation and no friction.
 // The caller must supply perpendicular unit directions on body B before the joint can pass validation.
 // The aligned stores clear all vectors before setting the identity frame to match the original's code.
 // @retail 0x314bb0
@@ -132,6 +132,7 @@ void c_havok_spring::info(s_havok_constraint_info *output) const
 	output->result_count = k_havok_spring_results;
 }
 
+// Copies the slider settings into the joint and checks them.
 // The aligned stores preserve the original's copy order before validation.
 // The joint keeps the imported settings even if validation fails.
 // @retail 0x314cd0
@@ -208,6 +209,7 @@ void c_havok_motion_deactivator::import_description(s_havok_deactivation_setting
 	strict_rotation_distance_limit = description->strict_rotation_distance_limit;
 	relaxed_distance_limit = description->relaxed_distance_limit;
 	relaxed_rotation_distance_limit = description->relaxed_rotation_distance_limit;
+	// The saved word holds the float's bits.
 	radius_squared = *(float const *)&description->radius_squared;
 }
 
@@ -264,8 +266,8 @@ void __cdecl havok_prismatic_import_description(c_havok_prismatic *object, s_hav
 static __forceinline float havok_vector_dot_xyz(__m128 first, __m128 second)
 {
 	__m128 product = _mm_mul_ps(first, second);
-	__m128 y = _mm_shuffle_ps(product, product, k_shuffle_splat_y);
-	__m128 z = _mm_shuffle_ps(product, product, k_shuffle_splat_z);
+	__m128 y = _mm_shuffle_ps(product, product, k_havok_splat_y);
+	__m128 z = _mm_shuffle_ps(product, product, k_havok_splat_z);
 	y = _mm_add_ss(y, product);
 	z = _mm_add_ss(z, y);
 	float dot;
@@ -288,6 +290,7 @@ s_havok_bool_result c_havok_prismatic::valid() const
 	return true;
 }
 
+// Both sleep tests read the orientation quaternion and the body origin from the motion.
 struct s_havok_deactivation_pose
 {
 	byte unknown00[0x30];
@@ -368,6 +371,7 @@ public:
 
 extern __declspec(align(16)) const float g_havok_identity_transform[k_havok_transform_float_count];
 
+// Updates and returns the squared shape radius used by both sleep tests.
 // The radius is half the diagonal of the bounds at the identity transform. Only the three spatial
 // coordinates contribute. A missing shape gives a squared radius of -1,
 // so rotation passes both sleep tests with positive limits.
@@ -380,11 +384,11 @@ float c_havok_motion_deactivator::update_radius_squared(c_havok_deactivation_sha
 		shape->bounds(g_havok_identity_transform, 0.0f, &box);
 		__m128 extent = _mm_sub_ps(box.maximum, box.minimum);
 		__m128 scale = _mm_set_ss(0.5f);
-		scale = _mm_shuffle_ps(scale, scale, k_shuffle_splat_x);
+		scale = _mm_shuffle_ps(scale, scale, k_havok_splat_x);
 		__m128 half_extents = _mm_mul_ps(scale, extent);
 		__m128 squared = _mm_mul_ps(half_extents, half_extents);
-		__m128 y = _mm_shuffle_ps(squared, squared, k_shuffle_splat_y);
-		__m128 z = _mm_shuffle_ps(squared, squared, k_shuffle_splat_z);
+		__m128 y = _mm_shuffle_ps(squared, squared, k_havok_splat_y);
+		__m128 z = _mm_shuffle_ps(squared, squared, k_havok_splat_z);
 		y = _mm_add_ss(y, squared);
 		z = _mm_add_ss(z, y);
 		float result;

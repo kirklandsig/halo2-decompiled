@@ -11,11 +11,11 @@ union vector3f;
 union point3f;
 
 /* True while aiming on a request naming the target or matching its prop reference. Neither test requires
-   the actor to have a target. */
+   the actor to have a target. A prop represents an object or swarm known to the actor's group. */
 bool __fastcall actor_is_aiming_at_target(long actor_index);
 
-/* True for a gaze request naming the target or its prop. Default gaze follows the aim test from alert state 3
-   onward. */
+/* True for a gaze request naming the target or its prop. Default gaze follows the aim test at
+   k_alert_fast_notice or above. */
 bool __fastcall actor_is_looking_at_target(long actor_index);
 
 /* Rates a prop for idle glances. Motion and gunfire can draw attention even when sharing a vehicle index,
@@ -36,5 +36,9 @@ void __fastcall actor_update_movement_aim(long actor_index);
 /* Chooses facing, aim and gaze for the unit. A shot can take precedence over the requested aim, and an actor
    peeking from cover may leave its pose to follow the target. */
 void __fastcall actor_update_looking(long actor_index);
+
+/* Uses the weapon holder's muzzle when weapon_holder_index is set, falling back to the unit's eyes.
+   Otherwise uses the unit's own muzzle or its head position last recorded by the actor. */
+void __fastcall actor_get_aim_origin(long actor_index, point3f *position);
 
 #endif

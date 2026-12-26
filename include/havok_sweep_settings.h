@@ -33,7 +33,10 @@ CHECK_SIZE(s_havok_shape_description, 4);
 CHECK_SIZE(s_havok_convex_description, 4);
 CHECK_SIZE(s_havok_radius_description, 8);
 
-/* The settings constructor stores the child address as a word. The factory reads that
+/* The child to wrap and the two speeds of a swept shape, in world units per second. The pair agent sweeps
+   the shape only while its body moves faster than speed_threshold. The contact speed limiter can slow the
+   body on impact to speed_threshold minus speed_reduction.
+   The settings constructor stores the child address as a word. The factory reads that
    word as a pointer in s_havok_swept_shape_description. Export copies the five words
    through s_havok_swept_shape_values, including the bits of both speeds. */
 struct s_havok_sweep_settings : s_havok_radius_description

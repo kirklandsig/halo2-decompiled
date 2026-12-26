@@ -11,7 +11,7 @@
 #include "sound_permutation_timing.h"
 #include "sound_permutation_selection.h"
 #include "bitset.h"
-#include "animation_frame_motion.h"
+#include "sound_permutation_history.h"
 
 #define k_sound_cooldown_steps 31.0f
 
@@ -36,7 +36,7 @@ bool sound_set_cooldown(long definition_index, real seconds)
 	short timer = (short)(long)(seconds * (k_sound_cooldown_steps / k_longest_sound_cooldown_seconds));
 	if (definition_index != NONE)
 	{
-		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[definition_index & k_tag_index_mask].data;
+		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
 		if (definition->pitch_range_count == 1)
 		{
 			s_sound_pitch_range *pitch_range = &g_sound_globals_definition->pitch_ranges[definition->pitch_range_base];

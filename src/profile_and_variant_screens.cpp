@@ -1,8 +1,18 @@
 // @flags /O1 /Oi /Gr
-/* Lists and screens of the menus: the profile's settings (controls, appearance, voice, subtitles), the
-   settings of game variants, the choice of campaign level, difficulty and map, the ranks of clan members and
-   the messages received on Xbox Live. In a list, initialize focuses the present choice, bind_item_row fills in an item and
-   handle_item acts on the chosen item. */
+/* Lists and screens of the menus. In a list, attach_items or the constructor makes the rows, initialize focuses
+   the present choice, bind_item_row fills in a row and handle_item acts on the chosen one.
+   A game variant is a set of rules for a multiplayer game. Where to start for each subject:
+   - rules of a variant: variant_category_screen_open, then c_variant_category_options_list for the settings of
+     one category and c_variant_parameter_setting_list for the values of one setting
+   - choosing or creating a variant: c_game_engine_variant_category_list
+   - messages from Xbox Live: c_xbox_live_message_display_screen and its list, c_xbox_live_message_list
+   - controls in a profile: c_controller_settings_edit_list and the lists that it opens
+   - appearance in a profile: c_multiplayer_settings_edit_list, c_profile_setting_screen for the pickers
+   - voice, subtitles, online status: c_voice_mask_list, c_voice_through_tv_list, c_subtitle_setting_list,
+     c_xbox_live_appear_offline_list
+   - campaign: c_campaign_level_handles_list, c_difficulty_list, c_campaign_loading_screen::dispose
+   - multiplayer maps: c_custom_game_maps_list
+   - ranks in a clan: c_clan_member_privileges_list */
 
 #include "saved_game_variant_types.h"
 #include "string_handles.h"
@@ -88,8 +98,9 @@ c_ui_screen *__stdcall player_model_screen_load(s_screen_parameters *parameters)
 
 /* ---- opening screens ---- */
 
-/* What the two functions below set in the list of the screen that they open: setting_index in a
-   c_variant_parameter_setting_screen, category_id in a c_variant_category_options_screen. */
+/* What the two functions below set in the list of the screen that they open: list.setting_index in a
+   c_variant_parameter_setting_screen, list.category_id in a c_variant_category_options_screen. Both classes
+   follow further down, with a check that these offsets are theirs. */
 struct s_variant_screen_ids_view
 {
 	byte unknown00[0x9b4];
@@ -100,7 +111,7 @@ struct s_variant_screen_ids_view
 
 // Opens the settings for one category. Lobby categories show the session variant, including the categories
 // that e_variant_settings_page_type skips. All other categories show the variant being edited.
-// Keep the reference to category_id so it stays on the stack.
+// The reference to category_id keeps it on the stack, as in the original.
 // @retail 0x2c83e6 standard
 void __stdcall variant_category_screen_open(long category_id, long channel, long window_slot, word user_flags)
 {
@@ -184,6 +195,7 @@ void player_emblem_get_available_mask(dword *bits, long part)
 	bit_vector_fill_ones(count, bits);
 }
 
+// These functions give the number of rows that their list shows at once.
 // @retail 0x2c4e9c
 long c_campaign_level_handles_list::get_item_count()
 {
@@ -219,7 +231,9 @@ public:
 
 	void handle_item(s_controller_reference **controller, long *item);
 
-	c_ui_list_entry items[12];
+	enum { k_visible_row_count = 12 };
+
+	c_ui_list_entry items[k_visible_row_count];
 	long category_id;
 	s_game_variant_setting_category *category;
 	c_list_item_handler handler;
@@ -244,6 +258,7 @@ struct s_variant_category_option_datum
 	s_game_variant_setting_definition *definition;
 };
 
+// Opens the screen with the values of the chosen setting.
 // @retail 0x2c7d86
 void c_variant_category_options_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -273,11 +288,12 @@ void c_variant_category_options_list::attach_items()
 			s_tag_reference_8 *reference = &category->settings[i];
 			s_game_variant_setting_definition *definition = 0;
 			s_variant_category_option_datum *datum =
-				&((s_variant_category_option_datum *)data->data)[record_pool_allocate(data) & 0xffff];
+				&((s_variant_category_option_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask];
 
 			if (reference->tag_index != NONE)
 			{
-				definition = (s_game_variant_setting_definition *)g_tag_instances[reference->tag_index & 0xffff].data;
+				definition =
+					(s_game_variant_setting_definition *)g_tag_instances[reference->tag_index & k_tag_index_mask].bytes;
 			}
 			datum->definition = definition;
 		}
@@ -288,7 +304,7 @@ void c_variant_category_options_list::attach_items()
 		data = user_interface_data_new("EMPTY variant category options list", 1,
 			sizeof(s_variant_category_option_datum));
 		record_pool_activate(data);
-		((s_variant_category_option_datum *)data->data)[record_pool_allocate(data) & 0xffff].definition = 0;
+		((s_variant_category_option_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].definition = 0;
 	}
 	((c_widget *)this)->c_widget::attach_items();
 }
@@ -389,7 +405,8 @@ public:
 /* the list whose question a dialog is asking, or null once the list is gone */
 c_xbox_live_message_list *g_online_message_confirmation_list;
 
-/* What can be done with a message. An invitation to a game of another title has rows of its own. */
+/* What can be done with a message. An invitation to a game of another title (another game on Xbox Live) has rows
+   of its own. */
 enum e_message_action
 {
 	_message_action_accept_friend_request = 0,
@@ -420,6 +437,7 @@ c_xbox_live_message_list::c_xbox_live_message_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// Forgets the list, so that a dialog answered later finds none to act on.
 // @retail 0x2c6a3a
 c_xbox_live_message_list::~c_xbox_live_message_list()
 {
@@ -571,6 +589,7 @@ void __stdcall message_list_reply(c_xbox_live_message_list *list, s_controller_r
 	online_message_delete((*controller)->controller_index, list->message->message_id, false);
 }
 
+// Declines the friend request and closes the screen.
 // @retail 0x2c6fe5
 void message_list_decline_friend_request(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
@@ -605,6 +624,7 @@ void message_list_ask_block_friend(c_xbox_live_message_list *list, s_controller_
 /* The invitation's context identifies the clan. The window manager keeps its ID for the answer. */
 #define g_inviting_clan g_window_manager.inviting_clan
 
+// Declines the clan invitation and closes the screen.
 // @retail 0x2c7089
 void message_list_decline_clan_invite(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
@@ -640,6 +660,7 @@ void message_list_ask_block_clan(c_xbox_live_message_list *list, s_controller_re
 		1 << (*controller)->controller_index, message_list_block_clan_confirmed, 0, 0);
 }
 
+// Creates the message screen and queues it in the requested window.
 // @retail 0x2b54b2
 c_ui_screen *__stdcall message_display_screen_load(s_screen_parameters *parameters)
 {
@@ -943,6 +964,7 @@ void c_xbox_live_message_display_screen::update_attachment()
 	}
 }
 
+// Plays the voice mail from the start, or the error sound if no recording has been downloaded in full.
 // @retail 0x2c7a6a
 void c_xbox_live_message_display_screen::play_voice_mail(long controller_index)
 {
@@ -1046,12 +1068,14 @@ void c_xbox_live_message_display_screen::show_next_message()
 	is_return_pending = true;
 }
 
+// Moves the list's screen on to the next message.
 // @retail 0x2c7215
 void message_list_show_next(c_xbox_live_message_list *list)
 {
 	((c_xbox_live_message_display_screen *)list->get_screen())->show_next_message();
 }
 
+// Accepts the friend request and shows the next message.
 // @retail 0x2c6fcf
 void message_list_accept_friend_request(s_controller_reference **controller, c_xbox_live_message_list *list)
 {
@@ -1070,6 +1094,7 @@ void message_list_accept_clan_invite(c_xbox_live_message_list *list, s_controlle
 	message_list_show_next(list);
 }
 
+// Tries to join the game of the invitation that the screen shows.
 // @retail 0x2c7142
 void message_list_join_game(c_xbox_live_message_list *list, long controller_index)
 {
@@ -1265,13 +1290,15 @@ void c_xbox_live_message_display_screen::on_loaded()
 	voice_set_port_mode(get_controller_index(), _voice_port_voice_mail);
 }
 
-// Skipping a message leaves it alone. Declining a game invitation or deleting a message also advances.
+// Carries out the action that the player chose for the shown message. Accepting a friend request or a clan
+// invitation, declining a game invitation and deleting a message go on to the next message. Skipping does so too
+// and leaves the message alone.
 // @retail 0x2c6ecf
 void c_xbox_live_message_list::handle_item(s_controller_reference **controller, long *item)
 {
 	if (*item != NONE)
 	{
-		switch (((s_list_item_datum *)data->data)[*item & 0xffff].item)
+		switch (((s_list_item_datum *)data->data)[*item & k_record_pool_index_mask].item)
 		{
 		case _message_action_accept_friend_request:
 			message_list_accept_friend_request(controller, this);
@@ -1330,6 +1357,8 @@ public:
 
 	c_variant_category_options_list list;
 };
+CHECK_LAYOUT(offsetof(c_variant_category_options_screen, list.category_id) ==
+	offsetof(s_variant_screen_ids_view, category_id));
 
 // Creates the screen that lists the settings of a category of the variant being edited.
 // @retail 0x2c7dc3
@@ -1470,6 +1499,8 @@ public:
 
 	c_variant_parameter_setting_list list;
 };
+CHECK_LAYOUT(offsetof(c_variant_parameter_setting_screen, list.setting_index) ==
+	offsetof(s_variant_screen_ids_view, setting_index));
 
 // Shows the setting's name and the name of its present value.
 // @retail 0x2c7c56
@@ -1525,6 +1556,7 @@ c_variant_parameter_setting_list::c_variant_parameter_setting_list(word user_fla
 	uses_session_variant = false;
 }
 
+/* Makes a row for each value of the setting. A setting without values gets one empty row. */
 // @retail 0x2c7f7f
 void c_variant_parameter_setting_list::attach_items()
 {
@@ -1538,7 +1570,7 @@ void c_variant_parameter_setting_list::attach_items()
 		{
 			s_game_variant_setting_option *option = &definition->options[i];
 
-			((s_variant_setting_datum *)data->data)[record_pool_allocate(data) & 0xffff].option = option;
+			((s_variant_setting_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].option = option;
 		}
 		delegate_register(&item_handlers, &handler);
 	}
@@ -1546,12 +1578,12 @@ void c_variant_parameter_setting_list::attach_items()
 	{
 		data = user_interface_data_new("EMPTY variant parameter setting list", 1, sizeof(s_variant_setting_datum));
 		record_pool_activate(data);
-		((s_variant_setting_datum *)data->data)[record_pool_allocate(data) & 0xffff].option = 0;
+		((s_variant_setting_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask].option = 0;
 	}
 	((c_widget *)this)->c_widget::attach_items();
 }
 
-// Each option takes its label from the string list of the setting it belongs to.
+// Shows the name of the row's value, from the string list of the setting it belongs to.
 // @retail 0x2c803b
 void c_variant_parameter_setting_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -1741,6 +1773,7 @@ screen_load_proc c_variant_parameter_setting_screen::get_load_proc()
 
 /* ---- the player's appearance ---- */
 
+// Keeps a copy of the edited profile's settings, so that leaving the screen with B can undo the choice.
 // @retail 0x2c87be abstract
 c_profile_setting_screen::c_profile_setting_screen(long screen_id, long channel, long window_slot, word user_flags,
 	void *list) :
@@ -1750,6 +1783,7 @@ c_profile_setting_screen::c_profile_setting_screen(long screen_id, long channel,
 	memcpy(settings, &g_window_manager.profile_edit.settings, sizeof(settings));
 }
 
+// Puts the settings back as they were when the screen opened if the player leaves with B or Back.
 // @retail 0x2c87fe
 bool c_profile_setting_screen::handle_event(s_widget_event *event)
 {
@@ -1940,7 +1974,8 @@ void c_player_emblem_screen::on_loaded()
 	c_ui_screen::on_loaded();
 }
 
-/* s_player_profile_settings::colors: which of the player's colors, and the most that there are to choose from. */
+/* The places of the player's four colors in s_player_profile_settings::colors. Each place holds an index into
+   the palette of k_player_palette_count colors. */
 enum e_player_color_slot
 {
 	_player_color_first = 0,
@@ -2150,6 +2185,7 @@ void c_xbox_live_appear_offline_list::initialize()
 		long profile_index;
 
 		player_slot_get_profile(get_controller_index(), &profile, &profile_index);
+		// The two records describe the same bytes. The read through the cast stands to match the original's code.
 		select_item(((s_player_profile_settings *)&profile)->appear_offline == 0);
 	}
 	else
@@ -2581,7 +2617,8 @@ void c_thumbstick_settings_edit_list::bind_item_row(c_ui_widget *widget, long un
 	}
 }
 
-// An unknown thumbstick layout falls back to the first layout.
+// Sets the profile's thumbstick layout and requests a return to the previous menu. An unknown row selects the
+// default layout.
 // @retail 0x2c6118
 void c_thumbstick_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2818,7 +2855,8 @@ void c_button_settings_edit_list::bind_item_row(c_ui_widget *widget, long unused
 	}
 }
 
-// An unknown button layout falls back to the first layout.
+// Sets the profile's button layout and requests a return to the previous menu. An unknown row selects the
+// default layout.
 // @retail 0x2c6567
 void c_button_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -3120,8 +3158,8 @@ void c_choose_emblem_list::handle_item(s_controller_reference **controller, long
 
 /* ---- the custom game maps list ---- */
 
-// Lists the maps and requests their pictures in advance. Downloaded maps appear when a signed-in player reaches
-// the last campaign level or the campaign lists no levels.
+// Lists the maps and requests their pictures in advance. Downloaded maps appear once the profile of a signed-in
+// player records the last campaign level as finished, or if the campaign lists no levels.
 // @retail 0x2c9928
 c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -3148,7 +3186,7 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 
 		if (!entry->is_downloaded || all_maps)
 		{
-			s_level_datum *item = &((s_level_datum *)data->data)[record_pool_allocate(data) & 0xffff];
+			s_level_datum *item = &((s_level_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask];
 			s_multiplayer_level_entry *map = level_find_multiplayer_map(entry->map_id);
 
 			item->is_downloaded = entry->is_downloaded;
@@ -3209,7 +3247,7 @@ void c_custom_game_maps_list::bind_item_row(c_ui_widget *widget, long unused)
 	if (datum != NONE)
 	{
 		s_multiplayer_level_entry *map =
-			level_find_multiplayer_map(((s_level_datum *)data->data)[datum & 0xffff].map_id);
+			level_find_multiplayer_map(((s_level_datum *)data->data)[datum & k_record_pool_index_mask].map_id);
 		c_ui_widget *text = widget->find_child(_ui_widget_label, 0, false);
 
 		if (text)
@@ -3221,14 +3259,14 @@ void c_custom_game_maps_list::bind_item_row(c_ui_widget *widget, long unused)
 	}
 }
 
-// The squad list sets the map and closes. After a variant choice the menu searches its history for
+// Sets the squad's map and closes the list. After a variant choice the menu instead searches its history for
 // screen 0xb4. No screen here has that ID, so the list stays open and the squad's map stays unchanged.
 // @retail 0x2c9b17
 void c_custom_game_maps_list::handle_item(s_controller_reference **controller, long *item)
 {
 	if (*item != NONE)
 	{
-		s_level_datum *map = &((s_level_datum *)data->data)[*item & 0xffff];
+		s_level_datum *map = &((s_level_datum *)data->data)[*item & k_record_pool_index_mask];
 
 		if (follows_variant_choice)
 		{
@@ -3310,12 +3348,12 @@ void c_difficulty_list::bind_item_row(c_ui_widget *widget, long unused)
 
 c_ui_screen *__stdcall campaign_loading_screen_load(s_screen_parameters *parameters);
 
-/* Choosing a difficulty cancels the resume request. Only the leader updates the session difficulty.
-   The lobby list closes, while the solo list opens the loading screen. */
+/* Sets the campaign difficulty and cancels a request to resume a saved game. Only the leader updates the
+   session's difficulty. The lobby list closes, while the solo list opens the loading screen. */
 // @retail 0x2c9d38
 void c_difficulty_list::handle_item(s_controller_reference **controller, long *item)
 {
-	long index = *item & 0xffff;
+	long index = *item & k_record_pool_index_mask;
 	long difficulty = index < _game_difficulty_easy ? _game_difficulty_easy :
 		(index > _game_difficulty_legendary ? _game_difficulty_legendary : index);
 
@@ -3359,6 +3397,8 @@ c_choose_player_color_list::c_choose_player_color_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// Sets the profile's color in the place color_slot_index, to the first of the palette if the row is unknown, and
+// requests a return to the previous menu.
 // @retail 0x2cb30a
 void c_choose_player_color_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -3390,13 +3430,14 @@ c_choose_model_list::c_choose_model_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// Sets the profile's model, the first one if the row is unknown, and requests a return to the previous menu.
 // @retail 0x2cb4a2
 void c_choose_model_list::handle_item(s_controller_reference **controller, long *item)
 {
 	g_window_manager.profile_edit.settings.model = (byte)*item;
 	if (!player_model_is_valid(&g_window_manager.profile_edit.settings.model))
 	{
-		g_window_manager.profile_edit.settings.model = 0;
+		g_window_manager.profile_edit.settings.model = _profile_model_first;
 	}
 	window_manager_go_back(get_screen_channel(), get_screen_window_slot());
 }
@@ -3417,7 +3458,7 @@ c_campaign_level_handles_list::c_campaign_level_handles_list(word user_flags, bo
 	handler(this, (list_item_method)&c_campaign_level_handles_list::handle_item)
 {
 	this->is_for_squad = is_for_squad;
-	unlocked = false;
+	has_save_file_reservation = false;
 	s_data_datum_iterator iterator;
 
 	s_record_pool *levels = level_get_campaign_list();
@@ -3440,7 +3481,7 @@ c_campaign_level_handles_list::c_campaign_level_handles_list(word user_flags, bo
 
 		if (!this->is_for_squad || level->map_id >= k_first_squad_level)
 		{
-			s_level_datum *item = &((s_level_datum *)data->data)[record_pool_allocate(data) & 0xffff];
+			s_level_datum *item = &((s_level_datum *)data->data)[record_pool_allocate(data) & k_record_pool_index_mask];
 			s_campaign_level_entry *definition = level_find_campaign_definition(level->map_id);
 
 			item->is_downloaded = level->is_downloaded;
@@ -3495,7 +3536,7 @@ void c_campaign_level_handles_list::bind_item_row(c_ui_widget *widget, long unus
 	if (datum != NONE)
 	{
 		s_campaign_level_entry *level =
-			level_find_campaign_definition(((s_level_datum *)data->data)[datum & 0xffff].map_id);
+			level_find_campaign_definition(((s_level_datum *)data->data)[datum & k_record_pool_index_mask].map_id);
 
 		if (level)
 		{
@@ -3507,9 +3548,9 @@ void c_campaign_level_handles_list::bind_item_row(c_ui_widget *widget, long unus
 	}
 }
 
-/* Solo play requires a saved game reservation. The squad can proceed even if the reservation fails.
-   Both request the map without waiting for a copy. The squad list closes and solo play continues to
-   the difficulty screen. */
+/* Sets the chosen campaign level and requests its map without waiting for the copy to the hard disk. The squad's
+   list then closes and solo play continues to the difficulty screen. Solo play first needs a file reserved for the
+   saved game of the one signed-in profile. The squad can proceed even if the reservation fails. */
 // @retail 0x2c509c
 void c_campaign_level_handles_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -3521,7 +3562,7 @@ void c_campaign_level_handles_list::handle_item(s_controller_reference **control
 		{
 			if (game_state_profile_reserve_file(profile_index))
 			{
-				unlocked = true;
+				has_save_file_reservation = true;
 			}
 			else
 			{
@@ -3529,10 +3570,10 @@ void c_campaign_level_handles_list::handle_item(s_controller_reference **control
 					1 << (*controller)->controller_index, 0, 0);
 			}
 		}
-		if (unlocked || is_for_squad)
+		if (has_save_file_reservation || is_for_squad)
 		{
 			s_campaign_path_entry *level = level_find_campaign_scenario(k_main_campaign_id,
-				((s_level_datum *)data->data)[*item & 0xffff].map_id);
+				((s_level_datum *)data->data)[*item & k_record_pool_index_mask].map_id);
 
 			char const *name = level->map_path;
 			g_window_manager.campaign_map_id = level->map_id;
@@ -3690,7 +3731,7 @@ void c_game_engine_variant_category_list::select_variant_engine()
 
 enum { k_offered_game_type_count = 7 };
 
-// Uses the game type stored in the row so that hiding game types does not shift the labels.
+// Shows the name of the game type stored in the row, so that hiding game types does not shift the names.
 // @retail 0x2c5823
 void c_game_engine_variant_category_list::bind_item_row(c_ui_widget *widget, long unused)
 {
@@ -3713,8 +3754,8 @@ void c_game_engine_variant_category_list::bind_item_row(c_ui_widget *widget, lon
 	list_item_set_table_text(this, widget, table, 0, k_offered_game_type_count);
 }
 
-// To create a variant, makes a saved file of the chosen type (the file types differ from the engine types)
-// and opens the keyboard for its name. Otherwise opens the list of variants of the chosen game type.
+// Creates a variant of the chosen game type or opens the list of its variants. To create one, makes a saved file of
+// that type (the file types differ from the engine types) and opens the keyboard for its name.
 // @retail 0x2c5897
 void c_game_engine_variant_category_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -3892,6 +3933,7 @@ c_clan_member_privileges_list::c_clan_member_privileges_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// Forgets the list, so that a dialog answered later finds none to act on.
 // @retail 0x2b53a7
 c_clan_member_privileges_list::~c_clan_member_privileges_list()
 {
@@ -3905,6 +3947,7 @@ void c_clan_member_privileges_list::initialize()
 	select_current_privilege();
 }
 
+// Focuses the rank that the chosen clan member has now.
 // @retail 0x2c6915
 void c_clan_member_privileges_list::select_current_privilege()
 {
@@ -4011,7 +4054,8 @@ void c_choose_model_list::bind_item_row(c_ui_widget *widget, long unused)
 
 	if (text)
 	{
-		text->widget_text_set_from_screen(player_model_get_string_id(widget_item(widget)->datum_index & 0xffff));
+		text->widget_text_set_from_screen(
+			player_model_get_string_id(widget_item(widget)->datum_index & k_record_pool_index_mask));
 	}
 }
 

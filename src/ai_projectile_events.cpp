@@ -5,7 +5,7 @@
 #include "ai_dialogue_requests.h"
 #include "globals.h"
 #include "ai_projectile_events.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "game_time_conversion.h"
 #include "vector_magnitudes.h"
 #include "ai_event_dispatch.h"
@@ -19,19 +19,19 @@ enum { k_projectile_event_wrap_mask = k_ai_projectile_event_count - 1 };
 
 struct s_ai_projectile_event_search
 {
-	byte unknown00[0xc];
+	byte unused00[0xc];
 	real old_position_weight;
 	real new_position_weight;
-	byte unknown14[2];
+	byte unused14[2];
 	bool is_nearby_match;
 	bool can_notify;
 	long alert_cutoff_time;
 	short slot_index;
-	short unknown1e;
+	short unused1e;
 	long averaging_cutoff_time;
 	s_ai_projectile_event *selected_entry;
 	short reusable_slot_index;
-	short unknown2a;
+	short unused2a;
 	long expiration_cutoff_time;
 	long current_time;
 };

@@ -8,8 +8,10 @@
 #include "object_queries.h"
 
 /* A blast searches around position and measures distance from origin. The scale interpolates from the
-   minimum at 0 to the rolled amount at 1. damage_multiplier scales that result. feedback_scale controls
-   screen effects. Inside the bypass radius the body can take the full hit through a shield.
+   minimum at 0 to the rolled amount at 1. damage_multiplier scales that result. The product of scale and
+   damage_multiplier also sets the strength of the screen flash. feedback_scale sets that of the controller's
+   rumble and of the kick and shake of the view. Inside the bypass radius the body can take the full hit
+   through a shield.
    remaining_vitality records the shield or body fraction left after a hit.
    Effects supply this event in a larger s_effect_damage_data buffer and set the location as one s_location.
    s_surface_shatter_event stops at scale. s_collision_damage_entry appends the surface to shatter.

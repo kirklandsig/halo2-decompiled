@@ -19,8 +19,9 @@ void rumble_stop_on_map_exit(void);
 /* Empties every effect slot and sets both motor levels to zero for the next input update. */
 void __fastcall rumble_clear_all(void);
 
-/* definition_index selects the damage tag and effect_index a response in it. Does nothing if either
-   is NONE. The local player's rumble includes the response's motor levels multiplied by scale.
+/* Starts a timed rumble effect for one local player. definition_index selects the damage tag
+   and effect_index selects a response in it. Does nothing if either is NONE.
+   The response adds its motor levels multiplied by scale to the player's rumble.
    The longest-running timer wins, including empty slots. Ties go to the first slot. */
 void __fastcall rumble_player_play_effect(
 	long local_player_index, long definition_index, long effect_index, real scale);

@@ -49,7 +49,8 @@ void __fastcall camera_observer_step_acceleration(long user_index);
 /* Stores the derivative with respect to time left, so its sign is opposite to velocity. */
 void __fastcall camera_observer_step_velocity(long user_index);
 
-/* Each state holds 16 reals in channel order, from position through forward and up.
+/* Computes the change from the current camera state to the target state.
+   Each state holds 16 reals in channel order, from position through forward and up.
    Writes 13 reals, ten target-minus-current differences followed by the rotation axis
    scaled by the angle in radians. */
 void __fastcall camera_observer_get_state_difference(real const *current, real const *target, real *out);

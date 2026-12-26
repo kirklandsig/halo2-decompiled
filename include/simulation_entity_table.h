@@ -116,7 +116,7 @@ struct s_simulation_entity
 	{
 		void *creation_data;
 		struct s_entity_info *object_creation_data;
-		struct s_projectile_state *projectile_creation_data;
+		struct s_projectile_creation_data *projectile_creation_data;
 	};
 	long state_size;                /* Bytes in the full state, including fields omitted from the last update. */
 	union

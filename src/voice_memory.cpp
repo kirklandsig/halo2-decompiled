@@ -53,7 +53,7 @@ void __stdcall voice_memory_initialize(long stage)
 		break;
 	}
 
-	g_voice_globals.type = voice_type;
+	g_voice_globals.stage_pool_mode = voice_type;
 	g_voice_globals.pool_mode = pool_mode;
 
 	if (voice_type == _voice_pool_chat)
@@ -63,10 +63,10 @@ void __stdcall voice_memory_initialize(long stage)
 		{
 			loop_allocator_initialize(loop, pool_size, "voice pool", source);
 		}
-		g_voice_globals.pool = loop;
-		g_voice_globals.pool->disables_compaction = 1;
-		g_voice_globals.pool->reuses_gaps = 1;
-		g_voice_globals.pool->voice_pool_flag = 1;
+		g_voice_globals.chat_pool = loop;
+		g_voice_globals.chat_pool->disables_compaction = 1;
+		g_voice_globals.chat_pool->reuses_gaps = 1;
+		g_voice_globals.chat_pool->voice_pool_flag = 1;
 
 		if (!g_voice_xhv.initialized)
 		{
@@ -92,10 +92,10 @@ PRIVATE __forceinline void voice_pool_release(s_loop_allocator *pool)
 // @retail 0x533e0
 void voice_memory_dispose(void)
 {
-	if (g_voice_globals.pool)
+	if (g_voice_globals.chat_pool)
 	{
 		voice_xhv_dispose(&g_voice_xhv);
-		voice_pool_release(g_voice_globals.pool);
-		g_voice_globals.pool = 0;
+		voice_pool_release(g_voice_globals.chat_pool);
+		g_voice_globals.chat_pool = 0;
 	}
 }

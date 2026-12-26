@@ -30,8 +30,8 @@ s_rumble_globals *g_rumble_state;
 
 bool g_main_loop_suspended;
 
-/* The original inlines input_set_gamepad_rumble here. Signed-in players who disable vibration
-   get zero on both motors. */
+/* Stores the requested motor levels for the next input update. Signed-in players who disable
+   vibration get zero on both motors. The original inlines input_set_gamepad_rumble here. */
 PRIVATE inline void input_set_gamepad_rumbler_state_inline(short gamepad_index, word left, word right)
 {
 	bool enabled = true;
@@ -51,8 +51,8 @@ PRIVATE inline void input_set_gamepad_rumbler_state_inline(short gamepad_index, 
 	}
 }
 
-/* The original inlines simulation_is_waiting_to_run here. It tests whether the simulation
-   has a world and is waiting to run without being halted. */
+/* Returns true when the simulation is initialized, has a world and is waiting to run without
+   being halted. The original inlines simulation_is_waiting_to_run here. */
 PRIVATE inline bool simulation_is_waiting_to_run_inlined(void)
 {
 	bool result = false;
@@ -132,7 +132,7 @@ void rumble_clear_all(void)
 		input_set_gamepad_rumbler_state_inline(gamepad_index, 0, 0);
 }
 
-// The effect takes the slot with the longest running timer. Empty slots also accumulate time.
+// Starts a timed rumble effect in the slot with the longest running timer. Empty slots also accumulate time.
 // If timers tie, the first slot wins.
 // @retail 0x222cb0
 void rumble_player_play_effect(
@@ -196,7 +196,7 @@ s_gamepad_rumble rumble_player_evaluate(s_player_rumble_state *player_state)
 		{
 			// The camera passes the first response matching the player's shields.
 			s_damage_definition *definition =
-				(s_damage_definition *)g_tag_instances[active_effect->definition_index & 0xffff].bytes;
+				(s_damage_definition *)g_tag_instances[active_effect->definition_index & k_tag_index_mask].bytes;
 			real elapsed_seconds = player_state->timers[slot_index];
 
 			if (active_effect->effect_index >= 0 && active_effect->effect_index < definition->response_count)
@@ -250,7 +250,7 @@ void rumble_advance_gamepad_effects(real seconds)
 	if (!g_main_loop_suspended && !simulation_is_waiting_to_run_inlined())
 	{
 		long local_player_index = 0;
-		// The cursor points to the second timer throughout the player loop.
+		// The cursor stays on each player's second timer. Subtracting its offset gives the player record.
 		real *second_timer = g_rumble_state->entries[0].timers + 1;
 		long const *player_assignment = g_local_player_assignments->entries;
 
@@ -274,7 +274,7 @@ void rumble_advance_gamepad_effects(real seconds)
 			if (player_index != NONE)
 			{
 				s_player_datum *player =
-					(s_player_datum *)(g_player_records->data + (player_index & 0xffff) * (long)sizeof(s_player_datum));
+					(s_player_datum *)(g_player_records->data + (player_index & k_player_slot_mask) * (long)sizeof(s_player_datum));
 
 				if (player->controller_index != NONE)
 				{

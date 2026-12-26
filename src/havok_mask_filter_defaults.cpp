@@ -19,7 +19,7 @@ public:
 	c_havok_default_pair_settings()
 	{
 		havok_noop_constructor(this);
-		field_0 = 0;
+		leading_word = 0;
 		havok_memory_copy_bytes(enabled, g_havok_default_collision_mask_table, sizeof(enabled));
 	}
 };

@@ -133,8 +133,8 @@ CHECK_OFFSET(s_sound_class_settings, occlusion_rate, 0x58);
 /* Both lookups require a loaded sound classes tag and an index from 0 through k_sound_class_count - 1. */
 static inline s_sound_class_settings *sound_class_definition_get(short index)
 {
-	s_tag_header *header = g_globals_tag->header ? g_globals_tag->header_alt : NULL;
-	s_sound_tag_data *table = g_tag_instances[header->datum_index & k_sound_class_tag_mask].sound;
+	s_sound_globals_head *header = g_globals_tag->sound_globals_present ? g_globals_tag->sound_globals_head : NULL;
+	s_sound_tag_data *table = g_tag_instances[header->sound_classes_tag_index & k_sound_class_tag_mask].sound;
 
 	return (s_sound_class_settings *)table->class_definitions + index;
 }

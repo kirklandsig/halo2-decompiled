@@ -27,11 +27,11 @@ inline c_havok_default_error_handler::c_havok_default_error_handler()
 class c_havok_startup_service
 {
 public:
-	virtual void slot0() = 0;
+	virtual void slot0() = 0; // The destructor's place.
 	virtual void initialize() = 0;
 };
 
-// Service registration supplies the object that finishes startup.
+// Service registration supplies this object. The default one's initialize does nothing.
 c_havok_startup_service *g_havok_startup_service;
 void __cdecl havok_registered_services_create();
 
@@ -39,7 +39,8 @@ void __cdecl havok_registered_services_create();
 // @retail 0x2d84e0 deleting c_havok_default_error_handler
 // @retail 0x2d8510 destructor c_havok_default_error_handler
 
-// Repeated calls leave the installed services in place.
+// Installs the allocator, the streams and the error handler, creates the registered services and then runs
+// the startup service among them. Repeated calls leave the installed services in place.
 // @retail 0x2d8780
 int __cdecl havok_library_start_up()
 {

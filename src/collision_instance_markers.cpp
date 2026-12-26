@@ -1,9 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* The shape that stands for one instance of the level's geometry when the physics engine casts a ray through
-   a cluster's tree of instances. */
+/* The shapes that stand for the instances of the level's geometry when the physics engine casts a ray through a
+   cluster's tree of instances: the collection of all of them, which makes a marker for one instance at a time, and
+   that marker. */
 
 #include "collision_instance_markers.h"
 #include "shape_user_value.h"
+#include <new>
 
 // Only the fraction is set. The callback obtains the instance index from the node.
 struct __declspec(align(16)) s_collision_marker_hit
@@ -36,4 +38,13 @@ void c_marker_collection::c_marker_object::collision_marker_report_hit(void cons
 	s_collision_marker_hit result;
 	result.fraction = 1.0f;
 	callback->query(context, &result);
+}
+
+// @retail 0x244930 deleting c_marker_collection
+
+// Builds the marker of an instance of geometry in the caller's memory.
+// @retail 0x244bb0
+c_marker_collection::c_marker_object *c_marker_collection::create(dword instance_index, void *memory)
+{
+	return new (memory) c_marker_object(instance_index, level_section);
 }

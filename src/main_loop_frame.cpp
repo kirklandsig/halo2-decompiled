@@ -30,7 +30,7 @@
 #include "network_frame.h"
 #include "simulation_world_and_updates.h"
 #include "party_and_match_sessions.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "player_control_action_submission.h"
 #include "game_loop.h"
 #include "camera_modes.h"
@@ -85,6 +85,7 @@ void main_loop_run_frame(void)
 	// Refresh input and the saved games shown by the menus.
 	input_update_all();
 	input_apply_layouts();
+	// The same test and scan as in saved_game_storage_update. The cache is stored as a void pointer.
 	if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache &&
 		(g_saved_game_storage_globals.refresh_flags & k_saved_game_refresh_disk_flag))
 	{

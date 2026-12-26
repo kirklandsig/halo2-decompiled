@@ -2,7 +2,9 @@
 
 /* The particle systems that effects, breakable surfaces and other particles start. A system has locations,
    a location has emitters and an emitter has particles, which can have child systems of their own.
-   Start at particle_systems_advance_roots for simulation and particle_systems_queue_for_view for drawing. */
+   Start at particle_systems_advance_roots for simulation and particle_systems_queue_for_view for drawing.
+   Around these two stand the pools of the records, the creation, linking and deletion of systems and the inputs
+   (particle_evaluate_inputs) that make the properties of particles vary. */
 
 #include "tag_groups.h"
 #include "game_time_conversion.h"
@@ -59,6 +61,7 @@
 #include "frustum_sphere_test.h"
 #include "cluster_in_sky.h"
 #include "camera_modes.h"
+#include "particle_tag_interface.h"
 
 enum
 {
@@ -133,12 +136,13 @@ bool __stdcall particle_fill_sort_record(long tag_index, long unused, long pass,
 // The pragmas around the function match the original's code.
 #pragma optimize("p", on)
 
-// Temporarily disables planar fog for a particle location when the system's cluster lacks that fog.
+// Draws the particles of a location for a shader pass. If the system's cluster lacks the planar fog of the view,
+// that fog is off for this draw.
 // @retail 0x174f80
 void particle_system_draw_with_cluster_fog(s_particle_system_datum *system, s_particle_location_datum *location,
 	long stage, long pass)
 {
-	c_particle_tag_interface *definition = particle_get_tag_interface(system->particle_system_lookup_source_block()->tag_index);
+	c_particle_tag_interface *definition = particle_get_tag_interface(system->find_definition()->tag_index);
 	bool has_fog = cluster_contains_fog(system->location.cluster_index, g_render_view_storage.view_context.plane_tag_index);
 	if (!has_fog)
 		fog_set_vertex_constants(false);
@@ -304,7 +308,8 @@ void __stdcall particle_system_destroy_tree(long particle_system_index)
 	record_pool_release(g_particle_system_pool, particle_system_index);
 }
 
-// Keep the upper bound and bitmap local to this forced inline scan for the original compiler.
+// Returns the first slot in use at or after index, or NONE if there is none or index is negative.
+// The upper bound and the bitmap are locals of this forced inline scan to match the original's code.
 PRIVATE __forceinline long particle_system_find_used_slot(s_record_pool *system_pool, long index)
 {
 	if (index >= 0)
@@ -387,6 +392,7 @@ void particle_system_link(s_particle_system_datum *particle_system, long *first_
 	}
 }
 
+// Takes a system out of a list, given by the indices of its first and last system, and clears its own links.
 // @retail 0x175100
 void particle_system_unlink(s_particle_system_datum *particle_system, long *first_index, long *last_index)
 {
@@ -488,7 +494,7 @@ void particle_location_visit_particles(s_particle_input_cache *cache, s_particle
 	s_particle_location_datum *location, t_particle_draw_callback callback, void *context)
 {
 	// Invalidate only the inputs that changed with the system or location.
-	s_effect_particle_system_definition *definition = system->particle_system_lookup_source_block();
+	s_effect_particle_system_definition *definition = system->find_definition();
 	if (system != cache->system)
 	{
 		cache->system = system;
@@ -632,7 +638,7 @@ void __stdcall particle_system_emit_particle(s_particle_system_datum *system, po
 
 // Creates a particle system from its definition and returns its index, or NONE on failure.
 // Any system with an effect needs a free event slot, but only systems defined by an effect take one.
-// Looking up the particle tag redirects the shared particle interface.
+// Particle tags of one kind share one interface object, and the lookup here points it at the definition's tag.
 // @retail 0x173fd0
 long particle_system_create(s_effect_particle_system_definition *definition, long effect_index, long source_tag_index,
 	short definition_index, long event_index)
@@ -703,7 +709,7 @@ long particle_system_create(s_effect_particle_system_definition *definition, lon
 // Returns the definition this system was made from, in the tag of an effect, a breakable surface or the
 // particle that the system is attached to.
 // @retail 0x1751d0
-s_effect_particle_system_definition *s_particle_system_datum::particle_system_lookup_source_block()
+s_effect_particle_system_definition *s_particle_system_datum::find_definition()
 {
 	long index = tag_index;
 	switch (TAG_GROUP(index))
@@ -715,7 +721,7 @@ s_effect_particle_system_definition *s_particle_system_datum::particle_system_lo
 	case _tag_code_particle_model:
 	case _tag_code_particle:
 	{
-		c_particle_tag_interface *definition = particle_get_tag_interface(parent->particle_system_lookup_source_block()->tag_index);
+		c_particle_tag_interface *definition = particle_get_tag_interface(parent->find_definition()->tag_index);
 		long child_index = definition_index;
 		return definition->particle_system_at((word)child_index);
 	}
@@ -815,7 +821,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 	if (!particle_system->persists_offscreen &&
 		!bit_vector_test(g_visible_cluster_mask.bits, particle_system->location.cluster_index))
 		particle_system_clear_locations(particle_system);
-	s_effect_particle_system_definition *definition = particle_system->particle_system_lookup_source_block();
+	s_effect_particle_system_definition *definition = particle_system->find_definition();
 	long location_index = particle_system->location_index;
 	while (location_index != NONE)
 	{
@@ -879,7 +885,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 			spawn.elapsed_seconds = particle->normalized_age / particle->inverse_lifetime - dt;
 			spawn.step_seconds = dt;
 			spawn.location_index = child->location_index;
-			s_effect_particle_system_definition *child_definition = child->particle_system_lookup_source_block();
+			s_effect_particle_system_definition *child_definition = child->find_definition();
 			c_particle_tag_interface *child_tag = particle_object_for_tag(child_definition->tag_index);
 			child->particle_system_set_tint(color, k_opaque_white, child_tag->multiplied(), child_tag->tinted());
 			particle_system_emit_at_transform(child, &spawn, &matrix, false);
@@ -916,9 +922,9 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 {
 	s_particle_system_datum *system = DATUM(g_particle_system_pool, s_particle_system_datum, system_index);
 	// Find the shader stages that draw this system.
-	if (particle_get_tag_interface(system->particle_system_lookup_source_block()->tag_index))
+	if (particle_get_tag_interface(system->find_definition()->tag_index))
 	{
-		s_effect_particle_system_definition *tag_definition = system->particle_system_lookup_source_block();
+		s_effect_particle_system_definition *tag_definition = system->find_definition();
 		long const *template_index;
 		long tag_index = tag_definition->tag_index;
 		dword group = TAG_GROUP(tag_index);
@@ -930,7 +936,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 		dword stage_mask = tables->groups->stage_mask;
 
 		// Read the definition again after the shader lookup, as the original compiler expects.
-		s_effect_particle_system_definition *definition = system->particle_system_lookup_source_block();
+		s_effect_particle_system_definition *definition = system->find_definition();
 		if (!TEST_FIELD_BIT(definition->is_hidden))
 		{
 			s_particle_render_request request;
@@ -982,7 +988,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 								{
 									bool contained = false;
 									long frustum = ((signed char *)g_visibility_camera_query.indices)[cluster];
-									draw = frustum_set_test_sphere((s_frustum_set_view const *)g_visibility_camera_query.context,
+									draw = frustum_set_test_sphere(g_visibility_camera_query.context,
 										frustum,
 										&request.location->bounds_center, request.location->bounds_radius, &contained);
 								}
@@ -1031,7 +1037,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 						if (stage_mask & ~RENDER_MODE_FLAG(_render_mode_transparent))
 						{
 							s_effect_particle_system_definition *record_definition =
-								system->particle_system_lookup_source_block();
+								system->find_definition();
 							render_queue_add_material(_render_queue_view, record_definition->tag_index,
 								0.0f, _material_detail_always_best, NONE, NONE, 0,
 								(t_record_fill)particle_fill_sort_record, (dword)particle_system_on_material_draw, (void *)system_index);
@@ -1058,7 +1064,8 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 	}
 }
 
-// Selects the viewer's first person weapon systems for view_pass and other systems for the world pass.
+// Queues the root systems that the current view can see, with their children: those on the viewer's first person weapon
+// when view_pass is true, all others in the world pass.
 // While zoomed, draws_when_zoomed decides whether both calls queue the weapon systems or neither does.
 // Other effects on the viewer's unit are skipped in first person if their location mode asks for it.
 // @retail 0x174220
@@ -1071,7 +1078,7 @@ void __stdcall particle_systems_queue_for_view(bool view_pass)
 		long weapon_view_index = NONE;
 		s_particle_system_datum *system = DATUM(systems, s_particle_system_datum, index);
 		// Start at roots with locations. Some tags bypass the cluster visibility test.
-		s_effect_particle_system_definition *definition = system->particle_system_lookup_source_block();
+		s_effect_particle_system_definition *definition = system->find_definition();
 		short cluster = system->location.cluster_index;
 		if (cluster != NONE &&
 			(TEST_FIELD_BIT(definition->ignores_cluster_visibility) ||
@@ -1079,7 +1086,7 @@ void __stdcall particle_systems_queue_for_view(bool view_pass)
 			system->parent_particle_index == NONE && system->location_index != NONE)
 		{
 			long effect_index = system->effect_index;
-			definition = system->particle_system_lookup_source_block();
+			definition = system->find_definition();
 			if (effect_index != NONE)
 				weapon_view_index = DATUM(g_effects, s_effect_datum, effect_index)->weapon_view_index;
 			bool first_person = false;

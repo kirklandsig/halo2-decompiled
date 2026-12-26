@@ -1,5 +1,7 @@
-/* Joints and contacts write rows for the physics solver. A joint header identifies the two bodies,
-   the first row and the space for the results. Contact modifiers can also schedule callbacks. */
+/* Joints and contacts write rows for the physics solver, one per direction of force or torque.
+   The joint frames, starting at s_havok_hinge_frames, give the pivots and axes in each body.
+   A joint header identifies the two bodies, the first row and the space for the results.
+   Contact modifiers can also schedule callbacks. */
 
 #ifndef HAVOK_CONSTRAINT_BUILDERS_H
 #define HAVOK_CONSTRAINT_BUILDERS_H

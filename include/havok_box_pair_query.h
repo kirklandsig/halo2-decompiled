@@ -1,6 +1,11 @@
+/* c_havok_box_box_query finds one contact or updates the pair's saved contacts.
+   The transform, overlap, projection, validation and normal routines use different
+   views of the same query. The overlap test can also run on its own. */
+
 #ifndef HAVOK_BOX_PAIR_QUERY_H
 #define HAVOK_BOX_PAIR_QUERY_H
 
+#include "havok_matrix_compare.h"
 #include "havok_box_manifold_entry.h"
 #include <xmmintrin.h>
 
@@ -12,8 +17,8 @@ struct s_havok_box_box_contact
 {
 	__m128 point;
 	__m128 normal;
-	s_havok_transform_agent_side const *a;
-	s_havok_transform_agent_side const *b;
+	s_havok_transform_agent_side const *first_body;
+	s_havok_transform_agent_side const *second_body;
 	char unknown28[0x30 - 0x28];
 };
 CHECK_SIZE(s_havok_box_box_contact, 0x30);
@@ -48,7 +53,9 @@ public:
 	__m128 second_bounds;
 	float contact_tolerance;
 	float minimum_length;  // Minimum length of the cross product used for an edge contact.
-	char unknown68[0x110 - 0x68];
+	// After alignment padding, the workspace holds the relative transform, both center
+	// offsets and the separations along the six face axes and nine edge cross products.
+	char query_workspace[0x110 - 0x68];
 
 	c_havok_box_box_query(long first_body_in, long second_body_in, long collision_input_in,
 		long contact_manager_in, long contact_output_in,
@@ -86,9 +93,9 @@ struct s_havok_box_frame_vector
 		__m128 c3 = c2;
 		_MM_TRANSPOSE4_PS(c0, c1, c2, c3);
 		__m128 const source = *direction;
-		__m128 const x = _mm_mul_ps(c0, _mm_shuffle_ps(source, source, 0x00));
-		__m128 const y = _mm_mul_ps(c1, _mm_shuffle_ps(source, source, 0x55));
-		__m128 const z = _mm_mul_ps(c2, _mm_shuffle_ps(source, source, 0xaa));
+		__m128 const x = _mm_mul_ps(c0, _mm_shuffle_ps(source, source, k_havok_splat_x));
+		__m128 const y = _mm_mul_ps(c1, _mm_shuffle_ps(source, source, k_havok_splat_y));
+		__m128 const z = _mm_mul_ps(c2, _mm_shuffle_ps(source, source, k_havok_splat_z));
 		value = _mm_add_ps(_mm_add_ps(x, y), z);
 	}
 };
@@ -134,7 +141,7 @@ public:
 	char unknown68[8];
 	// These axes describe the second box in the first box's frame.
 	__m128 axes[k_havok_box_pair_axis_count];
-	__m128 unknowna0;
+	__m128 position;
 	// Both offsets point from the first centre to the second, one in each box's frame.
 	__m128 first_frame_center_offset;
 	__m128 second_frame_center_offset;
@@ -165,7 +172,7 @@ class c_havok_box_contact_validator
 public:
 	long first_body;
 	long second_body;
-	long field_8;
+	long collision_input;
 	c_havok_box_contact_owner *owner;
 	s_havok_box_contact_output *results;
 	char unknown14[0x20 - 0x14];

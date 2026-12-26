@@ -24,7 +24,6 @@
 
 /* Bit 5 of s_object_definition prevents the object from dealing collision damage. */
 #define OBJECT_NO_COLLISION_DAMAGE_BIT 5
-#define k_contact_surface_breakable_flag 8
 #define k_minimum_collision_impulse 0.001f
 
 struct s_struck_object
@@ -91,9 +90,10 @@ PRIVATE inline real contact_effective_impulse(s_havok_component const *component
 		(1.0f / total_mass) * impulse;
 }
 
-// Uses the strongest world and movable-object impulses to calculate damage, adding recent impact
-// speed to the speed and impulse values. Skips inactive components, recent physics rebuilds and
-// bipeds with stable support. Damage to breakable surfaces and world objects comes last.
+// Damages the component's object for its collisions, then breaks the surfaces and damages the fixed or
+// keyframed objects that it hit. The damage follows from the strongest impulse of the world and of a
+// movable object. A recent impact adds its speed to the speed and impulse values. Skips inactive
+// components, recent physics rebuilds and bipeds with stable support.
 // @retail 0x1d96d0
 void havok_component_apply_collision_damage(long component_index)
 {
@@ -212,7 +212,7 @@ void havok_component_apply_collision_damage(long component_index)
 			}
 
 			/* Save breakable surface hits for the shatter tests after the contact scan. */
-			bool can_record_surface_damage = (contact->surface_flags & k_contact_surface_breakable_flag) &&
+			bool can_record_surface_damage = (contact->surface_flags & k_havok_contact_breakable_surface_flag) &&
 				surface_damage_count < sizeof(surface_damage_entries) / sizeof(surface_damage_entries[0]);
 
 			if (can_record_surface_damage &&
@@ -264,7 +264,9 @@ void havok_component_apply_collision_damage(long component_index)
 				world_collision_count++;
 			}
 		}
-		/* A faster object's damage owner gets credit for the hit. */
+		/* If the movable object with the strongest impulse is the faster of the two, its damage owner
+		   becomes this object's too. Damage from an object that no actor or player controls is credited
+		   to that owner. Both speeds include that of a recent impact. */
 		if (strongest_other_object_index != NONE)
 		{
 			if (havok_object_get(strongest_other_object_index)->havok_component_index != NONE)

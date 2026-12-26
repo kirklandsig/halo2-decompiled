@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-// Starts and stops the physics simulation of a structure BSP: the world, its listeners, the pools of impacts
-// and components, and the bodies of the level and of the objects.
+// Starts and stops physics for one level section (structure BSP). The simulation owns the
+// world, its listeners, the impact and component pools and the bodies of the level and objects.
 #include "base_definitions.h"
 #include "havok_bsp_references.h"
 #include "globals.h"
@@ -31,8 +31,10 @@ class c_havok_component_listener_deletion_view
 {
 public:
 	virtual ~c_havok_component_listener_deletion_view();
-	byte field_4[0x28 - 4];
+	byte listener_storage[sizeof(c_havok_component_listener) - sizeof(void *)];
 };
+
+CHECK_SIZE(c_havok_component_listener_deletion_view, sizeof(c_havok_component_listener));
 
 int (__cdecl *g_havok_library_startup_callback)() = havok_library_start_up;
 int (__cdecl *g_havok_library_shutdown_callback)() = havok_library_shut_down;

@@ -1,4 +1,5 @@
-/* The AI removes squad members on request and frees sleeping actors and squads to make room for new objects. */
+/* The AI removes one squad's actors or all actors on request.
+   To make room for new objects, it removes sleeping actors without squads and members of inactive squads. */
 
 #ifndef AI_ACTOR_REMOVAL_H
 #define AI_ACTOR_REMOVAL_H

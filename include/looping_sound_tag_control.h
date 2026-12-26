@@ -21,8 +21,8 @@ void __fastcall looping_sound_set_active_instance(long tag_index, long looping_s
    the instance marked active for its tag. That can be a different instance. */
 void __fastcall looping_sound_fade_detached_sources(void);
 
-/* Requires the sound globals block. Returns the fade duration in seconds from its sound mix tag,
-   or four seconds if the sound mix reference is NONE. */
+/* Returns the fade duration in seconds from the sound mix tag, or four seconds if the sound mix
+   reference is NONE. The sound globals block must exist. */
 real __fastcall looping_sound_get_fade_duration(void);
 
 #endif

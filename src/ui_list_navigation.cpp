@@ -9,7 +9,7 @@
 #include "window_channels.h"
 #include "window_manager_events.h"
 #include "list_widget_navigation.h"
-#include "hud_message_display.h"
+#include "widget_event_delegates.h"
 #include "x87_round.h"
 #include "ui_widgets.h"
 #include "render_pass_states.h"

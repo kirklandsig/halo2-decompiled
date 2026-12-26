@@ -3,7 +3,7 @@
    passcodes and the presence that friends see. Also reports completed online file transfers.
    Start at online_logon_add_user for sign-in and online_logon_remove_user for sign-out. */
 
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -21,11 +21,14 @@
 #include "online_mutelist.h"
 #include "pending_message_queue.h"
 #include "player_slot_state.h"
+#include "player_slots.h"
 #include "network_bandwidth_estimate.h"
 #include "online_storage.h"
 #include "matchmaking_hopper.h"
 
-/* Result upload is the only optional service. online_logon_finish records which services it found. */
+/* The Xbox Live services that the game asks for at sign-in, by the service's own numbers. The first eleven appear
+   only here, so nothing in the game tells what each of them does. Result upload is the only optional service.
+   online_logon_finish records which services it found. */
 s_online_service g_online_logon_service_table[k_online_service_count] =
 {
 	{ 0x2, 1, false },
@@ -87,8 +90,8 @@ void online_mutelists_refresh(XONLINE_USER *users)
 	}
 }
 
-// Tells whether any user of the current logon needs account management or has a message waiting.
-// Account management takes precedence. Other user errors leave the status unchanged.
+// Tells whether any user of the current logon needs account management or has a message waiting, as an
+// e_online_logon_users_status. Account management takes precedence. Other user errors leave the status unchanged.
 // @retail 0x6c6c0
 long online_get_logon_users_status(void)
 {
@@ -111,7 +114,8 @@ long online_get_logon_users_status(void)
 	return status;
 }
 
-// The same as online_get_logon_users_status, for a task that changed the users of the logon.
+// Gives the same status as online_get_logon_users_status, but from the results of a task that changed the users
+// of the logon.
 // @retail 0x6c750
 long online_task_get_change_logon_status(s_online_operation_record *task)
 {
@@ -133,6 +137,7 @@ long online_task_get_change_logon_status(s_online_operation_record *task)
 	return status;
 }
 
+// Lists the services for XOnlineLogon. service_ids has room for k_online_service_count numbers.
 // @retail 0x6c7a0
 void online_get_service_ids(DWORD *service_ids)
 {
@@ -193,8 +198,8 @@ byte online_passcode_from_button(byte button)
 	}
 }
 
-/* Codes 0 to 59 count minutes. From one hour the steps are five minutes, then ten minutes from
-   three hours. Code 126 covers ten hours or more. */
+/* Turns minutes into the code that friends read as a time (s_online_presence). Codes 0 to 59 count minutes. From
+   one hour the steps are five minutes, then ten minutes from three hours. Code 126 covers ten hours or more. */
 #define ENCODE_MINUTES(result, minutes) \
 	if ((minutes) < k_presence_five_minute_start) \
 		(result) = (byte)(minutes); \
@@ -263,7 +268,8 @@ bool online_get_accepted_game_invite(XONLINE_ACCEPTED_GAMEINVITE *invite)
 	return SUCCEEDED(XOnlineFriendsGetAcceptedGameInvite(invite));
 }
 
-// Connects to k_online_service_20 if the logon found it.
+// Connects to k_online_service_20 if the logon found it. The game does so each time before it asks to add a user
+// to the logon or to remove one.
 // @retail 0x6d220
 void online_connect_to_service_20(void)
 {
@@ -281,12 +287,6 @@ void online_connect_to_service_20(void)
 			XNetConnect(info.serviceIP);
 	}
 }
-
-/* The online user follows the profile in each controller slot. */
-enum
-{
-	k_player_slot_online_user_offset = 0x470
-};
 
 // Signs a user in on a controller: starts a logon, or adds the user to the users of the current one. Returns the
 // task or NONE.
@@ -333,8 +333,7 @@ long online_logon_add_user(long controller, XONLINE_USER *user)
 			for (long i = 0; i < XONLINE_MAX_LOGON_USERS; i++)
 			{
 				if (i != controller && (bool)g_player_slots[i].live)
-					users[i] =
-						*(const XONLINE_USER *)((const byte *)&g_player_slots[i] + k_player_slot_online_user_offset);
+					users[i] = ((const s_player_slot_view *)&g_player_slots[i])->user;
 			}
 			// A separate task tracks the change for this controller.
 			long index = online_task_new_if_logged_on();
@@ -386,8 +385,9 @@ void online_logon_end(void)
 	g_network_configuration_online_file.flags &= (word)~_pending_request_has_data_flag;
 }
 
-// Turns the result code of an online file task into an e_online_storage_status and reports it to the
-// pending request and closes the task. storage_error in online_storage.cpp has the same error codes.
+// Turns the result code of an online file task into an e_online_storage_status, reports it to the request that waits
+// for the task and closes the task. storage_error in online_storage.cpp sorts the service's error codes into the same
+// groups. What each group means is unknown.
 // @retail 0x6c4a0
 void online_file_task_finished(long result, long task_index)
 {
@@ -397,7 +397,7 @@ void online_file_task_finished(long result, long task_index)
 	case XONLINETASK_S_SUCCESS:
 		pending_message_transfer_finished(_online_storage_done, task_index);
 		break;
-	case (long)0x8007000e:
+	case (long)k_online_error_out_of_memory:
 	case (long)0x80150002:
 	case (long)0x80150003:
 	case (long)0x80150005:
@@ -424,7 +424,8 @@ void online_file_task_finished(long result, long task_index)
 	}
 }
 
-/* Written this way to match the original's code. It closes the slot's clan and clan member tasks. */
+/* Closes the slot's clan and clan member tasks. The helper and the two pragmas around it stand to match the
+   original's code. */
 #pragma inline_depth(0)
 static __forceinline void online_controller_dispose_tasks(long controller)
 {
@@ -432,6 +433,7 @@ static __forceinline void online_controller_dispose_tasks(long controller)
 }
 #pragma inline_depth(255)
 
+/* Looks up a task as online_task_try_get does, always in line. */
 static __forceinline s_online_operation_record *online_task_lookup(long index)
 {
 	return online_task_try_get(index);
@@ -442,8 +444,10 @@ static __forceinline s_online_operation_record *online_task_lookup(long index)
 // @retail 0x6cc10
 long __stdcall online_logon_remove_user(long controller)
 {
+	// Taking the address keeps the parameter on the stack, as in the original.
 	long const *controller_reference = &controller;
 	controller = *controller_reference;
+	// Until a task starts, result is NONE and the comparisons below use it as such.
 	long result = NONE;
 	if (g_online_logon_task_index != result)
 	{
@@ -460,7 +464,7 @@ long __stdcall online_logon_remove_user(long controller)
 			const s_player_slot &slot = g_player_slots[i];
 			if (i != controller && (bool)slot.live)
 			{
-				users[i] = *(const XONLINE_USER *)((const byte *)&slot + k_player_slot_online_user_offset);
+				users[i] = ((const s_player_slot_view *)&slot)->user;
 				count++;
 			}
 			i++;

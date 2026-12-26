@@ -1,4 +1,5 @@
-/* Orders to follow, aim, fire and move in formation. These calls do nothing without a running command script. */
+/* Script commands to follow a target, look, aim, fire, move along a heading, select an
+   animation mode or form up. These calls do nothing without a running command script. */
 
 #ifndef COMMAND_SCRIPT_TARGETING_H
 #define COMMAND_SCRIPT_TARGETING_H
@@ -11,13 +12,15 @@
    then within follow_radius of that arrival point. */
 void command_script_start_player_follow(real stop_distance, real acquisition_radius, real follow_radius);
 
-/* Requests that the actor face the object and lower its weapon. Firing takes precedence.
-   The script resumes when the object comes within acquisition_radius. Distances work as for
-   player follow. NONE starts the player search without requesting a lowered weapon. */
+/* Orders the actor to follow the object. The script resumes when the object comes within
+   acquisition_radius. Distances work as for player follow. The order also requests that
+   the actor face the object and lower its weapon. Firing takes precedence.
+   NONE starts the player search without requesting a lowered weapon. */
 void command_script_start_object_follow(
 	long object_index, real stop_distance, real acquisition_radius, real follow_radius);
 
-/* Enables or disables both look and aim at a packed script point. */
+/* Enables or disables both look and aim at a script point. The high 16 bits of a script
+   point index select the point set. The low 16 bits select the point within that set. */
 void command_script_target_point(bool enable, long point_index);
 
 /* Looks and aims at the nearest player the actor has noticed, including remembered players.
@@ -38,7 +41,8 @@ void command_script_move_by_heading(real heading_degrees, real distance, real fa
    leaves both targets unchanged. */
 void command_script_fire_at_object(bool enable, long object_index);
 
-/* As for an object, with a packed script point as the aim target. */
+/* Sets firing. Enabling with a packed script point sets aim at that point and clears
+   the look target. Disabling or passing NONE leaves both targets unchanged. */
 void command_script_fire_at_point(bool enable, long point_index);
 
 /* Selects animation mode 0 through 6. Any other index clears the override. */

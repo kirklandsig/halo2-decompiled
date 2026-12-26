@@ -48,7 +48,7 @@ struct s_game_players_view
 	byte player_count_bytes[sizeof(long)]; /* s_players_globals::player_count */
 	bool every_player_is_dead;
 	bool any_player_dead;
-	byte unknown06[0xc - 0x6];
+	byte control_and_user_count_bytes[0xc - 0x6]; /* control_disabled through bound_gamepad_count */
 	long local_player_indices[k_local_player_limit]; /* player index by local user, or NONE */
 };
 CHECK_OFFSET(s_game_players_view, every_player_is_dead, 0x4);
@@ -71,7 +71,7 @@ struct s_object_location_view
 	dword : 8;
 	dword is_in_clusters : 1; /* _object_in_clusters_bit. The cluster index can still be NONE. */
 	dword : 23;
-	byte unknown08[0x20];
+	byte unknown08[0x20]; /* the fields of s_object_common_datum up to location */
 	s_location location;
 };
 CHECK_OFFSET(s_object_location_view, location, 0x28);
@@ -89,7 +89,9 @@ void __fastcall game_loop_frame_update(real seconds);
    In that case, subtracts skipped time from *elapsed_seconds down to zero, or clears it if no tick ran. */
 void __fastcall game_loop_run_ticks(long tick_count, real *elapsed_seconds);
 
-/* Applies and distributes one simulation update. Only a running tick advances the world and clock. */
+/* Applies one simulation update. A synchronous authority then sends the update to the clients, a distributed
+   authority the controls of players and actors. Clients send nothing here. Only a running tick advances the
+   world and clock. */
 void __fastcall game_loop_tick(void);
 
 /* True only for a cooperative campaign. */
@@ -126,8 +128,8 @@ void __fastcall game_focus_point_set(short point_index);
    Only the first case can take the last slot. */
 bool __fastcall game_can_start_ragdoll(long lacks_ragdoll_priority);
 
-/* Skips two whitespace-separated words in d:\launch.txt and the whitespace after them. Wakes the script
-   named by the following text up to a tab or line ending, if found. */
+/* Wakes the level's script that d:\launch.txt names, if the file and the script exist. The name follows two
+   whitespace-separated words, which are skipped, and runs up to a tab or line ending. */
 void __fastcall game_launch_file_wake_script(void);
 
 #endif

@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
-// The multisphere agent tests its spheres for overlap until the collector asks it to stop.
 #include "havok_multisphere_query.h"
 
+// The multisphere agent tests its spheres for overlap until the collector asks it to stop.
 // The entry selects the sphere, but the child key counts down as the entries advance.
 // @retail 0x2e8560
 void c_havok_multisphere_agent::havok_multisphere_agent_penetrations(s_havok_transform_agent_side const *multisphere_body,
@@ -19,8 +19,9 @@ void c_havok_multisphere_agent::havok_multisphere_agent_penetrations(s_havok_tra
 		__m128 const &point = shape->spheres[entry->sphere_index];
 		__m128 rotated;
 		havok_rotate(rotated, placement.transform, point);
-		havok_set_add(placement.transform.columns[3], multisphere_body->placement->transform.columns[3], rotated);
-		sphere.radius = point.m128_f32[3];
+		havok_set_add(placement.transform.columns[k_havok_transform_translation_column],
+			multisphere_body->placement->transform.columns[k_havok_transform_translation_column], rotated);
+		sphere.radius = point.m128_f32[k_havok_sphere_radius_lane];
 		child.shape = &sphere;
 		child.key = child_key;
 		entry->agent->get_penetrations(&child, other_body, input, collector);

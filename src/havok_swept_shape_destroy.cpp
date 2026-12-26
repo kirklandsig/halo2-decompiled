@@ -6,10 +6,10 @@
 class c_havok_shape_deletion_view
 {
 public:
-	virtual void destroy(unsigned int flags) = 0;
+	virtual void destroy(unsigned int flags) = 0; // The deleting destructor.
 };
 
-// A cached child keeps one reference even when the wrapper releases the last one.
+// Releases the child. A cached child keeps one reference even when the wrapper releases the last one.
 // @retail 0x2dbc40
 c_havok_swept_shape::~c_havok_swept_shape()
 {
@@ -24,7 +24,7 @@ c_havok_swept_shape::~c_havok_swept_shape()
 		else
 		{
 			// Calling the first virtual method directly skips the null check that delete adds.
-			((c_havok_shape_deletion_view *)object)->destroy(1);
+			((c_havok_shape_deletion_view *)object)->destroy(k_havok_destroy_free_storage_flag);
 		}
 	}
 }

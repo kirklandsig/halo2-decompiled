@@ -17,7 +17,8 @@ enum { _damage_category_driver_credit = 9 };
 #define k_hit_attention_increase 0.2f
 
 // Reports damage to a unit to the AI. Fresh and delayed reports can update the attacker's knowledge
-// and postpone allegiance decay. Delayed reports carry peak recent damage and no direction.
+// and postpone the removal of an incident between allied teams.
+// Delayed reports carry peak recent damage and no direction.
 // Only a fresh hit outside the ignore-difficulty category reaches the victim's actor.
 // @retail 0x1c9c80
 void ai_on_unit_damaged(long unit_index, long attacker_index, word damage_type, real amount, long direction_address,
@@ -38,11 +39,12 @@ void ai_on_unit_damaged(long unit_index, long attacker_index, word damage_type, 
 
 	if (source_unit && source_unit->actor_index != NONE)
 	{
+		// A prop reference links the attacker to its group's record of the victim.
 		long prop_reference_index = actor_find_known_prop(source_unit->actor_index, unit_index);
 		if (prop_reference_index != NONE)
 		{
 			s_prop_datum *prop_reference = prop_ref_get(prop_reference_index);
-			s_prop_tracking_view *tracking_view = prop_view_get_from_node((s_prop_datum *)prop_reference);
+			s_prop_tracking_view *tracking_view = prop_view_get_from_node(prop_reference);
 			s_ai_prop *prop = prop_get(prop_reference->prop_index);
 			// The attacker raises its estimate of the victim's attention and records damage on the shared prop.
 			if (tracking_view)

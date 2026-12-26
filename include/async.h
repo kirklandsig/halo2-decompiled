@@ -54,9 +54,8 @@ struct s_async_insert_state
 /* Flush when the write task ends. */
 #define k_async_write_flush_flag 1
 
-/* The structure matches the original's code. */
-#define k_async_write_flush_flag 1
-
+/* The options of a queued write (k_async_write_flush_flag). They are passed as a structure and not as a
+   plain number to match the original's code. */
 struct s_file_write_flags
 {
 	dword bits;
@@ -91,8 +90,11 @@ long __fastcall async_count_pending_tasks(void);
 bool __fastcall async_task_set_priority(long task_id, long priority);
 
 /* Return true to put task before other_task. Higher priority wins, then positioned reads.
-   Start with state cleared. The first read already in the list wins a tie between reads.
-   Thereafter compare unsigned differences from the last read compared, first by handle, then by offset. */
+   Between two reads the one that comes sooner after the last read examined wins. That compares
+   unsigned differences from it, first by handle, then by offset.
+   Start with state cleared. Each queued read examined is saved there for the next comparison, whatever
+   its priority. The first one examined has none before it and wins a tie. The insertion loop skips the
+   head of the list. */
 bool async_task_should_run_before(
 	s_async_insert_state *state,
 	async_work_callback callback,
@@ -102,13 +104,14 @@ bool async_task_should_run_before(
 	s_async_task const *other_task,
 	long other_priority);
 
-/* The caller holds the work list mutex. Only a higher priority can displace the head. */
+/* Inserts a task into the work list in the order of async_task_should_run_before. Only a higher priority
+   can displace the head. The caller holds the work list mutex. */
 void async_work_list_insert(s_job_node *node);
 
 /* Assigns a task number, wakes the worker and returns the number. */
 long async_task_queue(s_job_node *node);
 
-/* Includes a callback still running in this category. */
+/* Returns true while the work list holds a task of this category, including one whose callback still runs. */
 bool async_category_has_tasks(long category);
 
 /* Clears done, queues a copy of task and returns its number. The caller keeps any pointed-to data alive. */
@@ -161,7 +164,9 @@ long async_flush_file(s_file_handle file, long category, long priority, bool vol
 /* Waits for the flush without reporting errors. */
 void async_flush_file_blocking(s_file_handle file, long category);
 
-/* Copies from the start of both files and waits. Returns false on failure. A longer destination keeps its tail. */
+/* Copies from the start of both files and waits. Returns false for an invalid handle or a failed seek,
+   read or write. A write that succeeds but falls short leaves out the rest of its block and still returns
+   true. A longer destination keeps its tail. */
 bool async_copy_file(s_file_handle source, s_file_handle destination, long category);
 
 #endif

@@ -9,10 +9,10 @@
 struct s_havok_collision_output;
 
 /* The agent keeps the contact manager for this pair. The default filter update does nothing. */
-class __declspec(novtable) c_shape_pair_queries : public c_valued_pair_query
+class __declspec(novtable) c_shape_pair_queries : public c_havok_pair_agent_with_contact_manager
 {
 public:
-	explicit c_shape_pair_queries(long manager) : c_valued_pair_query(manager) {}
+	explicit c_shape_pair_queries(long manager) : c_havok_pair_agent_with_contact_manager(manager) {}
 
 	/* Report overlapping pairs of bodies to the collector. */
 	virtual void get_penetrations(void const *first_body, void const *second_body, void const *input,

@@ -2,6 +2,7 @@
 // The penetration hull starts as a tetrahedron. Each expansion joins a new apex to the
 // horizon, the loop of edges around the faces being replaced.
 
+#include "havok_matrix_compare.h"
 #include "havok_penetration_hull.h"
 #include "havok_referenced_objects.h"
 
@@ -15,12 +16,6 @@ enum
 {
 	_havok_hull_result_ok = 0,
 	_havok_hull_result_failed = 2
-};
-
-enum
-{
-	k_shuffle_yyyy = 0x55,
-	k_shuffle_zzzz = 0xaa
 };
 
 // Each entry gives byte offsets to the starting vertex, the face across the edge and the
@@ -81,6 +76,7 @@ int c_havok_penetration_hull::havok_hull_link_horizon_fan(s_havok_hull_fan_faces
 		following->edges[1].twin = &face->edges[2];
 		face->edges[2].twin = &following->edges[1];
 		face->havok_hull_compute_face_plane();
+		// The edge holds a const vertex pointer, but the hull owns the temporary horizon links.
 		s_havok_hull_fan_vertex *next_vertex = (s_havok_hull_fan_vertex *)edge->next->vertex;
 		edge = next_vertex->horizon_edge;
 		next_vertex->horizon_edge = 0;
@@ -89,8 +85,9 @@ int c_havok_penetration_hull::havok_hull_link_horizon_fan(s_havok_hull_fan_faces
 	return horizon != edge ? _havok_hull_result_failed : result;
 }
 
-// If the first vertex lies in front of the opposite face, swap the first two vertices
-// throughout the tetrahedron so that all four faces point outward.
+// Builds the four faces of the tetrahedron, links their edges and computes their planes.
+// If the first vertex lies in front of the opposite face, the first two vertices
+// trade places throughout the tetrahedron so that all four faces point outward.
 // @retail 0x30ad20
 void c_havok_penetration_hull::havok_hull_build_initial_tetrahedron()
 {
@@ -122,8 +119,8 @@ void c_havok_penetration_hull::havok_hull_build_initial_tetrahedron()
 	__m128 const dot_terms = _mm_mul_ps(_mm_sub_ps(corners[0].position, corners[1].position), tetrahedron[3].normal);
 	float side;
 	_mm_store_ss(&side, _mm_add_ss(
-		_mm_shuffle_ps(dot_terms, dot_terms, k_shuffle_zzzz),
-		_mm_add_ss(_mm_shuffle_ps(dot_terms, dot_terms, k_shuffle_yyyy), dot_terms)));
+		_mm_shuffle_ps(dot_terms, dot_terms, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(dot_terms, dot_terms, k_havok_splat_y), dot_terms)));
 	if (side > 0.0f)
 	{
 		tetrahedron[2].edges[0].vertex = &corners[1];

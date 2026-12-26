@@ -1,4 +1,5 @@
 // @flags /O2 /GL- /GX
+// A deactivator decides when a body that has come to rest can sleep, so that the physics skips it.
 // An entity can use the shared deactivator or have its own motion deactivator.
 // The shared deactivator rejects both sleep tests. The motion deactivator tests changes in the entity's
 // position and rotation to decide when it can sleep.
@@ -8,16 +9,12 @@
 #include "havok_referenced_objects.h"
 #include "havok_motion_deactivator.h"
 
-enum e_havok_deactivator_kind
-{
-	_havok_deactivator_kind_shared = 1,
-	_havok_deactivator_kind_motion = 2
-};
-
 c_havok_shared_deactivator g_havok_shared_deactivator;
 
 class hkEntity;
 
+// Both kinds of deactivator have these virtual functions. The empty slots stand for the four that they share with
+// every named physics object, c_havok_named_reference in havok_named_reference.h.
 class c_havok_deactivator_type : public c_havok_reference_counted
 {
 public:
@@ -25,8 +22,8 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
+	virtual s_havok_deactivation_result strict_sleep_test(void const *context) const { return false; }
+	virtual s_havok_deactivation_result relaxed_sleep_test(void const *context) const { return false; }
 	virtual long kind() { return 0; }
 };
 
@@ -42,7 +39,7 @@ void c_havok_entity_deactivator_view::update(long deactivator_kind)
 	}
 	switch (deactivator_kind)
 	{
-	case _havok_deactivator_kind_shared:
+	case c_havok_shared_deactivator::_havok_deactivator_kind_shared:
 		g_havok_shared_deactivator.reference_count++;
 		if (deactivator)
 		{
@@ -50,7 +47,7 @@ void c_havok_entity_deactivator_view::update(long deactivator_kind)
 		}
 		deactivator = (c_havok_reference_counted *)&g_havok_shared_deactivator;
 		break;
-	case _havok_deactivator_kind_motion:
+	case k_havok_motion_deactivator_kind:
 		{
 			c_havok_motion_deactivator *motion_deactivator = new c_havok_motion_deactivator((hkEntity *)this);
 			havok_body_set_deactivator((c_havok_reference_counted *)motion_deactivator);

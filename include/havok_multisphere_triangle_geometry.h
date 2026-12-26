@@ -1,3 +1,6 @@
+/* What the tests of a multisphere against a triangle read from the two bodies. Each shape gives its corners or
+   sphere centers in its own space. The placement of the body takes them into world space. */
+
 #ifndef HAVOK_MULTISPHERE_TRIANGLE_GEOMETRY_H
 #define HAVOK_MULTISPHERE_TRIANGLE_GEOMETRY_H
 
@@ -6,10 +9,12 @@
 #include "layout_checks.h"
 #include "havok_query_transform.h"
 
+// The radius rounds the triangle: its surface lies that far from the flat face.
 struct s_havok_multisphere_query_triangle
 {
 	void const *table;
-	long field_4;
+	unsigned short size_and_flags;
+	unsigned short reference_count;
 	long user_value;
 	float radius;
 	__m128 corners[k_havok_triangle_corner_count];
@@ -19,7 +24,8 @@ struct s_havok_multisphere_query_triangle
 struct s_havok_multisphere_query_shape
 {
 	void const *table;
-	long field_4;
+	unsigned short size_and_flags;
+	unsigned short reference_count;
 	long user_value;
 	long count;
 	__m128 spheres[k_havok_multisphere_capacity];

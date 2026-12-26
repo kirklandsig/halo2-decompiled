@@ -1,6 +1,9 @@
 // @flags /O2 /GL-
-// The penetration search builds a simplex from differences between support points on two shapes.
-// With an empty simplex it starts with the offset between the shapes, then searches along new directions.
+// The penetration search finds the first three vertices of its simplex: a point, an edge, then a triangle.
+// A support point is the farthest point of a shape in some direction. Each vertex is the difference of two
+// support points, taken on the two shapes in opposite directions, in the first shape's frame.
+// The first direction is the offset between the shapes. The second runs through the first vertex and the third
+// at right angles to the edge.
 #include <math.h>
 #include "havok_simplex_support_vertex.h"
 #include "havok_shape_penetration_test.h"
@@ -8,6 +11,10 @@
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
+// Up to this squared length the offset between the shapes is too short to give a direction.
+#define k_shortest_offset_squared 0.001f
+
+// Returns the length of the first three components.
 inline float havok_simplex_support_length3(__m128 const &v)
 {
 	__m128 const squares = _mm_mul_ps(v, v);
@@ -17,7 +24,7 @@ inline float havok_simplex_support_length3(__m128 const &v)
 	return result;
 }
 
-// Search both ways along the axis and keep the larger projection from the given origin.
+// Finds the vertex farthest from the given origin along an axis, searching both ways.
 // A tie favors the supplied direction.
 // @retail 0x3093e0
 void c_havok_simplex_support_search::havok_simplex_choose_farther_support(__m128 const *direction, __m128 const *origin, s_havok_projected_support_point *out)
@@ -45,12 +52,13 @@ void c_havok_simplex_support_search::havok_simplex_choose_farther_support(__m128
 
 // Adds the first simplex vertex from a pair of support points and tests whether they are close enough for a contact.
 // The search runs from the second shape toward the first, using positive Y for a small offset.
-// If the points are within 0.001 units, it fills in the penetration result and returns true.
+// If the points are within k_penetration_tolerance, it fills in the penetration result and returns true.
+// Otherwise it returns false and leaves the vertex for the next step.
 // @retail 0x3094d0
 c_havok_simplex_test_result c_havok_simplex_support_search::havok_simplex_add_first_vertex(s_havok_penetration_result *out)
 {
 	__m128 direction = _mm_xor_ps(position, *(__m128 const *)g_havok_vector_sign_mask);
-	if (havok_vector_dot3(direction, direction) <= 0.001f)
+	if (havok_vector_dot3(direction, direction) <= k_shortest_offset_squared)
 	{
 		direction.m128_f32[0] = 0.0f;
 		direction.m128_f32[1] = 1.0f;
@@ -62,7 +70,7 @@ c_havok_simplex_test_result c_havok_simplex_support_search::havok_simplex_add_fi
 		&direction, (s_havok_shape_pair_support *)&support);
 	((c_havok_simplex_builder *)this)->add((s_havok_shape_pair_support const *)&support);
 	__m128 const *difference = differences;
-	if (havok_vector_dot3(*difference, *difference) <= 0.001f * 0.001f)
+	if (havok_vector_dot3(*difference, *difference) <= k_penetration_tolerance * k_penetration_tolerance)
 	{
 		out->distance = havok_simplex_support_length3(_mm_load_ps(difference->m128_f32));
 		out->direction = direction;
@@ -73,8 +81,8 @@ c_havok_simplex_test_result c_havok_simplex_support_search::havok_simplex_add_fi
 	return false;
 }
 
-// Search both ways along the line from the origin through the first vertex.
-// Keep the candidate with the greater squared distance from that vertex.
+// Adds the second simplex vertex, which makes an edge. The search goes both ways along the line from the
+// origin through the first vertex and keeps the candidate farther from that vertex.
 // @retail 0x309610
 void c_havok_simplex_support_search::havok_simplex_add_second_vertex()
 {
@@ -112,7 +120,8 @@ __forceinline void havok_simplex_normalize_direction(__m128 &v)
 	v = _mm_mul_ps(_mm_shuffle_ps(scale, scale, 0), v);
 }
 
-// Search both ways on two perpendicular axes normal to the first edge and keep the largest projection.
+// Adds the third simplex vertex, which makes a triangle. The search goes both ways along two axes at right
+// angles to the edge and to each other, and keeps the largest projection.
 // The first axis uses the two largest edge components by magnitude. The cross product gives the other.
 // @retail 0x309700
 void c_havok_simplex_support_search::havok_simplex_add_third_vertex()

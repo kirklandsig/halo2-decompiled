@@ -1,5 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
 
+/* Walks the flock pool once per AI tick. ai_run_tick calls this only when the AI is
+   active and enabled and the game is not a distributed client. The iterator checks
+   activity again before each flock. */
+
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"

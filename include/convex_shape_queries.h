@@ -61,7 +61,7 @@ struct __declspec(novtable) c_convex_shape : c_model_shape
 	virtual long shape_kind() const = 0;
 	/* Boxes and triangles grow the transformed bounds by the radius plus tolerance on each side. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const = 0;
-	/* Returns the largest vertex projection along direction plus the radius. */
+	/* Returns how far the shape reaches along a unit direction: the largest vertex projection plus the radius. */
 	virtual float reach(__m128 const *direction) const;
 
 	/* The fraction in output limits the cast. A hit writes the fraction along the segment and the local normal. */
@@ -86,7 +86,8 @@ struct __declspec(novtable) c_convex_shape : c_model_shape
 CHECK_OFFSET(c_convex_shape, radius, 0xc);
 CHECK_SIZE(c_convex_shape, k_convex_shape_header_size);
 
-/* The reach query calls slot 12 for a support vertex. */
+/* The view of c_convex_shape through which its reach is computed. support is get_support, the thirteenth virtual
+   method. slot_0 to slot_11 hold the places of the twelve before it. */
 class c_havok_convex_reach_view
 {
 public:

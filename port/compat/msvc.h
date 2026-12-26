@@ -65,8 +65,8 @@ static inline void _ReadWriteBarrier(void) { __asm__ __volatile__("" : : : "memo
 /* If the game reaches a switch default marked __assume(0), report
    the location and normally continue instead of letting optimization discard
    the path. Leave nonconstant arguments unevaluated in ordinary builds.
-   In contrail_rendering.cpp and light_shadow_constants.cpp the port
-   selects the console's case before the switch. */
+   In light_projection_constants.cpp and light_shadow_constants.cpp the
+   port selects the console's case before the switch. */
 #ifdef __cplusplus
 #define PORT_ASSUME_TEXT(x) #x
 #define PORT_ASSUME_PREFIX(x) PORT_ASSUME_TEXT(x)
@@ -118,12 +118,6 @@ static inline void _ReadWriteBarrier(void) { __asm__ __volatile__("dmb ish" : : 
 }
 /* Yield while waiting for another thread. */
 #define __builtin_ia32_pause() __asm__ __volatile__("yield")
-#endif
-
-/* The loading screen waits for a piece of the map or the next picture. */
-#ifdef __cplusplus
-extern "C" void __cdecl port_copy_wait(bool const volatile *done, unsigned int milliseconds) PORT_C_LABEL("port_copy_wait");
-extern "C" void __cdecl port_copy_finished(void) PORT_C_LABEL("port_copy_finished");
 #endif
 
 /* The loop polls plain memory written by another thread. Keep clang
@@ -211,6 +205,8 @@ static inline float port_rounded(float x)
 /* The port answers what include/mouse_aim.h has the game's source ask
    (port/window/mouse_look.cpp). */
 #define PORT_MOUSE_LOOK
+/* the waits of include/map_copy_signal.h (port/runtime/clock_threads.c) */
+#define PORT_MAP_COPY_SIGNAL
 /* and what include/campaign_players.h, split_screen_detail.h and game_notes.h do (port/runtime/console.c) */
 #define PORT_CAMPAIGN_PLAYERS
 #define PORT_SPLIT_SCREEN_DETAIL

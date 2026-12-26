@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Changes the fog of the clusters near a viewer by the scenario's ramps, so that a level can turn one fog
-   into another over time. */
+/* Changes the fog of the clusters (regions of the level) near a viewer by the scenario's ramps, so that a level
+   can turn one fog into another over time. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -27,9 +27,6 @@ static inline s_fog_entry *entry_at_index(s_loaded_scenario *scenario, long inde
 enum
 {
 	k_fog_value_range_count = 18,
-#if GAME_BUILD
-	k_fog_ramped_cluster_limit = 24, /* the room that fog_state_blend_clusters has for the output */
-#endif
 	k_fog_ramp_link_limit = 2
 };
 
@@ -79,7 +76,8 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 				real total_amount = 0.0f;
 				real base_share = 1.0f;
 				// At most two links per fog fit here. The caller has room for 24 ramped clusters,
-				// even when several clusters use the same base fog. Neither limit is checked.
+				// even when several clusters use the same base fog. The console checks neither
+				// limit. The PC version stops at each.
 				real amounts[k_fog_ramp_link_limit];
 				memset(amounts, 0, sizeof(amounts));
 				for (link_index = 0; link_index < base_entry->ramp_link_count; link_index++)
@@ -105,7 +103,7 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 				if (total_amount > 0.0f)
 				{
 #if GAME_BUILD /* The console's code writes a 25th fog past the end of output. */
-					if (blended_count >= k_fog_ramped_cluster_limit)
+					if (blended_count >= k_ramped_fog_entry_limit)
 					{
 						port_game_note("more than 24 places around the viewer have a fog that changes: the rest keep theirs");
 						break;

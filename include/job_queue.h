@@ -111,11 +111,12 @@ struct s_file_task
 	dword *size_out;
 };
 
-/* The font loader reads the header of name in the font cache directory into slot font_index. */
+/* The font loader opens the file called name in the font cache directory and reads its header into entry
+   font_index of the loaded fonts. */
 struct s_font_load_task
 {
 	long font_index;
-	dword unknown04;
+	dword unused04; /* Stays zero. The worker reads only the other two fields. */
 	char name[k_font_file_name_capacity];
 };
 
@@ -164,9 +165,9 @@ struct s_job_node
 	s_job_node *next;
 };
 
-/* Copies up to k_async_work_parameter_bytes, clears done and returns the task number. Only a callback
-   result of 1 sets done. An oversized request leaves done untouched, queues no work and returns an
-   undefined value. */
+/* Queues callback for the worker with a copy of its parameters, clears done and returns the task number.
+   Only a callback result of 1 sets done. The copy holds at most k_async_work_parameter_bytes. An oversized
+   request leaves done untouched, queues no work and returns an undefined value. */
 long async_task_add_work(
 	async_task_work_function callback, long parameters_size, void *parameters, long priority, bool volatile *done);
 

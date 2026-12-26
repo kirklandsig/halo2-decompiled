@@ -1,8 +1,11 @@
 // @flags /O2 /GL- /GX
 // A physics shape list takes a reference to each nonnull child supplied in an array or description.
+// The list starts with one reference. The array constructor sets its user value to zero.
 // Null children leave slots the destructor still tries to release.
 #include "physics_shape_list.h"
 
+// Both constructors fill the child array through the storage view of the list.
+// The array constructor passes the child addresses on without filters.
 // @retail 0x2fc320
 c_physics_shape_list::c_physics_shape_list(c_havok_reference_counted **shapes, long count) :
 	c_shape_query_base(1, 0)
@@ -10,6 +13,7 @@ c_physics_shape_list::c_physics_shape_list(c_havok_reference_counted **shapes, l
 	((c_havok_shape_list_storage *)this)->havok_shape_list_set_children((c_havok_referenced_object **)shapes, count, 0);
 }
 
+// Takes the list's user value from the description and pairs each child with the filter at its index.
 // If the shape and filter counts differ, each nonnull child gets a null filter.
 // @retail 0x2fc390
 c_physics_shape_list::c_physics_shape_list(s_havok_shape_list_info const *lists) :

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The two interfaces through which the particle code reads its tags: one for particles ('prt3'), which are
-   drawn as sprites, and one for particle models ('PRTM'). Start at particle_get_tag_interface in biped_airborne.cpp.
+   drawn as sprites, and one for particle models ('PRTM'). Start at particle_get_tag_interface in particle_tag_interface.cpp.
    It selects the shared interface for the tag's group and points it at the new tag. */
 
 #include "base_definitions.h"
@@ -79,7 +79,7 @@ public:
 		return false;
 	}
 	// Slot 16 reads tag bit 12. No particle caller identifies its purpose.
-	virtual bool v16()
+	virtual bool has_flag12()
 	{
 		return false;
 	}
@@ -123,7 +123,7 @@ public:
 	virtual bool dies_at_rest();
 	virtual bool dies_on_surface();
 	virtual bool dies_on_fog_plane();
-	virtual bool v16();
+	virtual bool has_flag12();
 	virtual bool multiplied();
 	virtual bool tinted();
 	virtual real maximum_size();
@@ -155,7 +155,7 @@ public:
 	virtual bool dies_at_rest();
 	virtual bool dies_on_surface();
 	virtual bool dies_on_fog_plane();
-	virtual bool v16();
+	virtual bool has_flag12();
 	virtual bool multiplied();
 	virtual bool tinted();
 	virtual real maximum_size();
@@ -267,7 +267,7 @@ bool c_particle_model_interface::dies_on_fog_plane()
 }
 
 // @retail 0x224320
-bool c_particle_model_interface::v16()
+bool c_particle_model_interface::has_flag12()
 {
 	return TEST_FIELD_BIT(definition->flag12);
 }
@@ -380,7 +380,7 @@ bool c_particle_interface::dies_on_fog_plane()
 	return TEST_FIELD_BIT(definition->dies_on_fog_plane);
 }
 
-bool c_particle_interface::v16()
+bool c_particle_interface::has_flag12()
 {
 	return TEST_FIELD_BIT(definition->flag12);
 }

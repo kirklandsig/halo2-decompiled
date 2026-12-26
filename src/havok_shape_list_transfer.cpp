@@ -4,6 +4,7 @@
 
 #include "physics_shape_list.h"
 
+// Splits the entries into separate arrays of shapes and collision filters with matching indices.
 // The exported description also carries the user value of the list itself.
 // @retail 0x2fc200
 void c_havok_shape_list_storage::havok_shape_list_export_entries(s_havok_shape_list_info *lists) const

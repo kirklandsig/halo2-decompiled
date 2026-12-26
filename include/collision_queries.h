@@ -23,6 +23,8 @@ void __fastcall plane_flip(plane3f const *plane, plane3f *out);
 
 /* Tests the object and its following siblings, descending into children unless requested otherwise.
    Skips the whole search if the starting object or any ancestor is hidden or pending deletion.
+   Only the requested crossings into or out of solid space count. Unlike collision_trace_line,
+   this supplies no default directions.
    Writes the point and location of the hit or, on a miss, of the line's end. */
 bool __fastcall collision_trace_object_list(
 	long flags, s_biped_ground_collision *output, long object_index, point3f const *point,
@@ -48,7 +50,9 @@ bool __fastcall collision_trace_between_points(
 	long other_ignored_object_index, s_collision_test_result *result);
 
 /* Tests a line against one instance of the level's geometry. The result gets
-   the point and the location of the hit, or those of the line's end. */
+   the point and the location of the hit, or those of the line's end.
+   Only the requested crossings into or out of solid space count. Unlike collision_trace_line,
+   this supplies no default directions. */
 bool __fastcall collision_trace_single_instance(
 	dword flags, s_collision_test_result *collision, long instance_index, point3f const *point,
 	vector3f const *vector);
@@ -74,8 +78,11 @@ bool __stdcall collision_gather_shapes_in_sphere(
 	dword flags, point3f const *position, real extent, real height, real radius, long ignore_object_index,
 	long other_ignored_object_index, s_collision_shape_collection *shapes);
 
-/* Averages the midpoints of free segments and takes half the shortest length as the radius.
+/* Fits a sphere in free space by tracing from its center against nearby shapes.
+   Each qualifying prism supplies a direction. Traces extend up to one radius from the center
+   in each direction, stopping at the first obstacle to give a free segment.
    If any traces use just the outward face normal, only those traces determine the fit.
+   Writes the average of the free segments' midpoints to out and half the shortest length to out_radius.
    Returns false and copies the input center and radius if the radius is nonpositive or no prism qualifies. */
 bool __stdcall collision_fit_sphere_in_free_space(
 	long flags, point3f const *point, real radius, long ignore_object_index, long other_ignored_object_index,

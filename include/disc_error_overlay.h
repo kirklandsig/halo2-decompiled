@@ -12,9 +12,10 @@ extern bool g_disc_error_active;
    if there is no image. screen_overlay_draw multiplies each pixel by 0x55 to get its brightness. */
 void __fastcall disc_error_set_overlay(void);
 
-/* Only runs during a disc error. Keeps the language from the first active update.
-   If its image is missing from the cache, retries memory requests until one succeeds.
-   A failed unpack waits until the next update. A or Start opens the dashboard even without an image. */
+/* During a disc error, unpacks the image if needed and checks for A or Start to open the dashboard.
+   Keeps the language from the first active update. If the image is missing from the cache,
+   retries memory requests until one succeeds. A failed unpack waits until the next update.
+   The player can still open the dashboard without an image. */
 void __fastcall disc_error_update(void);
 
 #endif

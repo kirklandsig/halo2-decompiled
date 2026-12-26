@@ -8,8 +8,9 @@
 class c_havok_counted_tree
 {
 public:
-	/* The surface queries read the origin and scale separately. The ray reads them as one vector.
-	   s_havok_surface_tree continues past the reference count to the commands of both at 0x30. */
+	/* Box and sphere queries read the origin and scale separately. Ray casts read them as one vector.
+	   Both views read the same command stream starting at byte offset 0x30, past the reference count.
+	   This is the nodes array in s_havok_surface_tree and s_havok_raycast_tree. */
 	float origin[3];
 	float scale;
 	char unknown10[0x20 - 0x10];

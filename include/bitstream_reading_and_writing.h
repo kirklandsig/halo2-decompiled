@@ -11,19 +11,21 @@ union vector3f;
 /* Tells whether the stream went past the end of its data or met an error. */
 bool __fastcall bitstream_has_failed(s_bitstream *stream);
 
-/* Clears saved positions and tests the first 32 bits. A k_debug_marker leaves the stream failed
-   at bit 32. Otherwise reading starts at bit zero. */
+/* Sets the stream to read from its start and clears saved positions. If the first 32 bits are
+   k_debug_marker, the stream fails and stays at bit 32. */
 void __fastcall bitstream_begin_reading(s_bitstream *stream);
 
-/* Writes the low bits even when the value is too large. The diagnostic is discarded. */
+/* Writes a value in the given number of bits, and only its low bits if it is too large for them. The
+   warning about that is formatted and then discarded. */
 void __fastcall bitstream_write_number_checked(s_bitstream *stream, dword value, long bits);
 
 /* Writes a unit vector as the 17 bit index that direction_pack_unit_vector gives it. */
 void __fastcall bitstream_write_direction(s_bitstream *stream, vector3f const *direction);
 
-/* Simulation passes each object's forward and up in that order. The up axes
-   must pass quantized_equal. The angles of the forward vectors about up_a
-   must differ by less than 1/254 of a turn, allowing for wraparound. */
+/* Tells whether two orientations are close enough for the simulation to take them as the same. It passes each
+   object's forward and up in that order. The up axes must pass quantized_equal, which allows about 13
+   degrees. The angles of the forward vectors about up_a must differ by less than 1/254 of a turn, allowing
+   for wraparound. */
 bool __fastcall forward_and_up_match(
 	vector3f const *forward_a, vector3f const *up_a, vector3f const *forward_b, vector3f const *up_b);
 

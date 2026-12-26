@@ -13,7 +13,7 @@
 #include <xtl.h>
 #include "saved_game_directory_scan.h"
 #include "saved_game_file_names.h"
-#include "string_format_and_virtual_memory.h"
+#include "string_format.h"
 #include "unicode_strings.h"
 #include "version_compatibility.h"
 #include "localized_string_tables.h"

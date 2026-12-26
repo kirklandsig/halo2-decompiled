@@ -1,4 +1,4 @@
-/* Clipping polygons and projecting points onto a plane, and the reach of a two-bone chain. */
+/* Clipping polygons and projecting points onto a plane. */
 
 #ifndef POLYGON_CLIP_AND_PROJECTION_H
 #define POLYGON_CLIP_AND_PROJECTION_H
@@ -7,7 +7,6 @@
 
 struct plane3f;
 union point3f;
-struct transform4x3f;
 union vector3f;
 
 /* Returns the number of points written, up to maximum_count. With keep_inside, retain signed
@@ -16,12 +15,6 @@ union vector3f;
 long __fastcall polygon_clip_to_plane(
 	plane3f const *plane, bool keep_inside, real tolerance, long point_count, point3f const *points,
 	long maximum_count, point3f *out);
-
-/* Bends both bones in the plane through the root, the old middle joint and the target.
-   Pulls the target within 98% of full reach and copies it to end. Leaves all transforms alone
-   if either bone or the distance from root to target has squared length at most 0.0001. */
-void __fastcall two_bone_chain_reach_target(
-	transform4x3f *target, transform4x3f *end, transform4x3f *root, transform4x3f *mid);
 
 /* Returns out with the two projected coordinates restored to their axes and the third solved from
    the plane (normal followed by distance). Uses zero if the omitted normal component is below

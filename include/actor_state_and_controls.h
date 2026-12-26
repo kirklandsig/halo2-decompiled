@@ -18,12 +18,14 @@ void __fastcall actor_set_weapon_lowered(long actor_index, bool enabled);
 /* Requests a jump through the unit controls for this tick. */
 void __fastcall actor_request_jump(long actor_index);
 
-/* A nonflying actor cannot start a boost while its vehicle is airborne. In that case the existing
-   request stays as it is. Clearing the request is always allowed. */
+/* Sets or clears the actor's boost request. A nonflying actor cannot start a boost while its
+   vehicle is airborne. In that case the existing request stays as it is. Clearing the request
+   is always allowed. */
 void __fastcall actor_set_boost(long actor_index, bool enabled);
 
-/* Ignore states above 3. States 0 and 1 erase remembered props. State 2 ends their searches
-   but keeps the memories. Every accepted request resets the alert decay timer. */
+/* Sets the actor's alert state and resets its decay timer. Requests above fast notice (3)
+   have no effect. Inactive (0) and baseline (1) erase memories of props (objects or swarms).
+   Hazard (2) ends searches for those props but keeps the memories. */
 void __fastcall actor_set_alert_state(long actor_index, short alert_state);
 
 /* Requests a grenade throw and saves the time of it if the unit accepts. */
@@ -37,8 +39,9 @@ void __fastcall actor_on_actor_removed(long actor_index, long removed_actor_inde
    whose placement is not hidden. */
 bool __fastcall actor_can_activate(long actor_index);
 
-/* Activates or deactivates the actor, which wakes a sleeping clump or saves the time, and keeps the count
-   of active actors. Returns false only for an actor that cannot be activated. */
+/* Activates or deactivates the actor and updates the count of active actors.
+   Activation wakes the actor's clump, a group of nearby teammates, if it is asleep.
+   Deactivation records the time. An unchanged state does neither. Only activation can fail. */
 bool __fastcall actor_change_activation(long actor_index, bool active);
 
 /* Require an actor that can activate, then test the root object's cluster against the bit mask.

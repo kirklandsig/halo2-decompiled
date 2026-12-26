@@ -2,12 +2,17 @@
 // A prismatic joint lets two bodies slide along one axis while holding their relative orientation.
 
 #include "havok_constraint_builders.h"
+#include "havok_joint_solver.h"
 
-// Three angular rows align the frames. Two linear rows correct only the offset across the slide axis.
-// Travel limits and optional friction act along the axis.
+// Builds the solver rows for a slider. Each of the three angular rows pairs a desired axis
+// of B with a different current axis of B. Their dot product measures the error because
+// those axes are perpendicular when the frames align.
+// Two linear rows correct only the offset across the slide axis. Travel limits and optional
+// friction act along the axis.
 // @retail 0x314fc0
 void c_havok_prismatic::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
+	// The header and row writers use different views of the same body pair and output cursors.
 	// The seven result slots are eight bytes apart. The last slot belongs to friction.
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input,
 		(s_havok_joint_operation_cursors *)output, (long)results, k_havok_solver_result_stride);
@@ -46,28 +51,32 @@ void c_havok_prismatic::build(s_havok_solver_input const *input, s_havok_solver_
 	s_havok_turned_direction axis;
 	axis.rotate(havok_constraint_get_body_transform(second), &axis_b);
 	__m128 product = _mm_mul_ps(_mm_sub_ps(point_a.value, point_b.value), axis.value);
-	__m128 y = _mm_shuffle_ps(product, product, 0x55);
-	__m128 z = _mm_shuffle_ps(product, product, 0xaa);
+	__m128 y = _mm_shuffle_ps(product, product, k_havok_splat_y);
+	__m128 z = _mm_shuffle_ps(product, product, k_havok_splat_z);
 	__m128 projection = _mm_add_ss(z, _mm_add_ss(y, product));
 	{
 		s_havok_linear_axis_input linear;
 		linear.point_a = point_a.value;
-		linear.point_b = _mm_add_ps(point_b.value, _mm_mul_ps(_mm_shuffle_ps(projection, projection, 0), axis.value));
+		linear.point_b = _mm_add_ps(point_b.value,
+			_mm_mul_ps(_mm_shuffle_ps(projection, projection, k_havok_splat_x), axis.value));
+		// The rotated direction goes straight into the solver row's axis vector.
 		((s_havok_turned_direction *)&linear.axis)->rotate(havok_constraint_get_body_transform(second), &perpendicular_b);
 		havok_solver_add_linear_correction(&linear, (s_havok_constraint_row_input const *)input,
 			(s_havok_solver_output_cursors *)output);
 
 		// The slide axis crossed with the first transverse axis gives the second transverse axis.
 		__m128 a = linear.axis, b = axis.value;
-		__m128 ac = _mm_shuffle_ps(a, a, 0xc9);
-		__m128 bd = _mm_shuffle_ps(b, b, 0xd2);
+		__m128 ac = _mm_shuffle_ps(a, a, k_joint_shuffle_yzx);
+		__m128 bd = _mm_shuffle_ps(b, b, k_joint_shuffle_zxy);
 		__m128 first_product = _mm_mul_ps(bd, ac);
-		__m128 ad = _mm_shuffle_ps(a, a, 0xd2);
-		__m128 bc = _mm_shuffle_ps(b, b, 0xc9);
+		__m128 ad = _mm_shuffle_ps(a, a, k_joint_shuffle_zxy);
+		__m128 bc = _mm_shuffle_ps(b, b, k_joint_shuffle_yzx);
 		linear.axis = _mm_sub_ps(_mm_mul_ps(bc, ad), first_product);
 		havok_solver_add_linear_correction(&linear, (s_havok_constraint_row_input const *)input,
 			(s_havok_solver_output_cursors *)output);
 	}
+
+	// The remaining rows limit travel and, with friction, resist sliding along the axis.
 	{
 		s_havok_linear_limit_input range;
 		range.point_a = point_a.value;
@@ -84,7 +93,7 @@ void c_havok_prismatic::build(s_havok_solver_input const *input, s_havok_solver_
 		friction_row.point = point_a.value;
 		friction_row.axis = axis.value;
 		friction_row.friction_limit = friction;
-		friction_row.result = &results[k_havok_prismatic_results - 1].impulse;
+		friction_row.result = (s_havok_friction_axis_result const *)&results[k_havok_prismatic_results - 1];
 		havok_solver_add_linear_friction(&friction_row, (s_havok_constraint_row_input const *)input,
 			(s_havok_solver_output_cursors *)output);
 	}

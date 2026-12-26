@@ -1,4 +1,7 @@
-/* Converts gamepad input into movement, view changes and action requests for one local player per frame. */
+/* The records behind a local player's controls. s_player_input_sample holds one frame of movement, view
+   change and action requests. s_player_control_action_state keeps each user's choices, targets and
+   button history from frame to frame. s_player_look_settings holds the game's rules for turning,
+   aim assist, sprinting and using objects. */
 
 #ifndef PLAYER_CONTROL_GAMEPAD_INPUT_H
 #define PLAYER_CONTROL_GAMEPAD_INPUT_H
@@ -10,7 +13,8 @@
 #include "player_action.h"
 #include "unit_control_input.h"
 
-/* The gamepad sets these requests before script restrictions and the camera filter them. */
+/* Bits of s_player_input_sample::request_flags. The gamepad sets them before script restrictions and
+   the camera filter them. */
 enum
 {
 	_input_switch_weapon_bit = 0,
@@ -27,6 +31,7 @@ enum
 	k_input_lower_weapon = 1 << _input_lower_weapon_bit
 };
 
+/* Set in the look_restrictions of g_player_control_globals while a script keeps players from looking around. */
 enum { k_restrict_look = 1 };
 
 /* The gamepad reports down and held for use and weapon switching, plus the first frame of confirm.
@@ -43,7 +48,8 @@ enum
 	k_interaction_confirm = 1 << _interaction_confirm_bit
 };
 
-/* The same button can drive several actions. Retain the separate bits sent to the unit. */
+/* Bits of action_buttons, which the unit receives. One gamepad button can set several of them.
+   Bit 14 is _input_offhand_trigger_14_bit in unit_control_input.h. */
 enum
 {
 	_input_crouch_bit = 0,
@@ -54,21 +60,21 @@ enum
 	_input_fire_bit = 6,
 	_input_lean_left_bit = 7,
 	_input_lean_right_bit = 8,
-	_input_offhand_trigger_11_bit = 11, /* Unit boost. */
+	_input_boost_bit = 11, /* k_unit_boost_button */
 	_input_primary_fire_held_bit = 16,
 	_input_secondary_fire_held_bit = 17,
-	_input_light_20_bit = 20,
-	_input_offhand_trigger_21_bit = 21,
-	_input_light_25_bit = 25,
+	_input_main_switch_bit = 20, /* turns the main weapon's switch on or off, from the flashlight button */
+	_input_offhand_primary_fire_bit = 21,
+	_input_offhand_switch_bit = 25, /* the same for the offhand weapon */
 	_input_throw_grenade_bit = 26,
 	_input_non_multiplayer_b_button_bit = 29
 };
 
-/* Each stick axis in the look settings has a ramp to its final turn speed multiplier. */
+/* Turning speeds up while a stick axis stays past ramp_threshold. Each axis has its own ramp. */
 struct s_player_turn_ramp
 {
-	real seconds;
-	real multiplier;
+	real seconds; /* until the full multiplier applies */
+	real multiplier; /* of the turn speed at the end of the ramp */
 };
 
 /* The globals tag sets how players turn, aim, sprint and interact with objects. */
@@ -127,7 +133,7 @@ struct s_aim_target
 	long player_index;
 	point3f point;
 	short flags;
-	byte field_1a[2];
+	byte unknown1a[2];
 	real primary_score;
 	real secondary_score;
 };
@@ -191,8 +197,9 @@ struct s_player_control_action_state
 	vector2f movement;
 	real main_fire_pressure;
 	real offhand_fire_pressure;
-	/* Weapon slots, grenade type and zoom level follow the action ranges, including NONE. */
-	short weapon_set_identifier;
+	/* Weapon slots, grenade type and zoom level follow the action ranges, including NONE.
+	   The first three fields have the layout of s_unit_weapon_set and are copied as one long. */
+	short weapon_set_identifier; /* the unit's inventory version when the slots were chosen */
 	char main_hand_slot;
 	char offhand_slot;
 	short next_grenade_index;
@@ -204,7 +211,7 @@ struct s_player_control_action_state
 	};
 	char recenter_frame_count;
 	byte unknown32[2];
-	/* A biped turns with its carrier from the second frame aboard. */
+	/* A biped turns with its carrier, the object it stands on, from the second frame aboard. */
 	vector3f carrier_forward;
 	long carrier_object_index; /* NONE without a carrier */
 	s_aim_target aim_target;
@@ -244,8 +251,9 @@ CHECK_OFFSET(s_player_control_action_state, is_zoom_held, 0x89);
 CHECK_OFFSET(s_player_control_action_state, is_weapon_switch_held, 0x8e);
 CHECK_OFFSET(s_player_control_action_state, is_jump_blocked, 0x93);
 
-/* Samples the controller for a local user. Turns use real frame_seconds and tracking also uses
-   elapsed_seconds of game time. A missing controller still sends a neutral sample through script filters. */
+/* Samples the controller for a local user. Turns use real frame_seconds. The part of a turn that follows
+   the aim assist target also uses elapsed_seconds of game time. A missing controller still sends a
+   neutral sample through script filters. */
 void __stdcall player_control_read_gamepad(
 	long controller_index, long user_index, real frame_seconds, real elapsed_seconds,
 	s_player_control_input_context *input_context, s_player_input_sample *input_sample);

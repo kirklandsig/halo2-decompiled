@@ -238,8 +238,10 @@ void __fastcall command_script_clear_queue(long actor_index);
 /* Removes finished scripts and runs the first queued script until it starts an order or waits. */
 void __fastcall command_script_update_queue(long actor_index);
 
-/* Returns a _script_step outcome. A waiting thread selects the at-rest behavior. When an order starts
-   a behavior, writes its type to behavior_type_out and its parameters at the address in behavior_parameters. */
+/* Carries out the script's orders until one needs more time, the script ends or it has no thread, and returns
+   the _script_step outcome. A waiting thread selects the at-rest behavior. An order that starts a behavior writes
+   the behavior's type to behavior_type_out and any parameters to the slot whose address is behavior_parameters.
+   An order that goes on leaves both alone, so the caller sets a type beforehand. */
 short __fastcall command_script_step_behavior(
 	long actor_index, long behavior_parameters, long cs_index, short *behavior_type_out);
 

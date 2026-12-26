@@ -89,8 +89,8 @@ void __fastcall voice_xhv_reset_masks(c_voice_xhv *xhv);
 /* Starts each port in chat mode unless the pool is reserved for voice mail. */
 void __fastcall voice_xhv_reset_port_modes(c_voice_xhv *xhv);
 
-/* Creates the engine, enables processing modes and registers local talkers. Returns false only
-   when the effects image is missing. Even a failed engine creation returns true. */
+/* Creates the engine, enables processing modes and registers local talkers. g_sound_effects_image must not be
+   NULL. Returns false only when its description is missing. Even a failed engine creation returns true. */
 bool __fastcall voice_xhv_create(c_voice_xhv *xhv);
 
 /* Unregisters local and remote talkers before releasing an initialized engine. */
@@ -192,7 +192,7 @@ bool __fastcall voice_players_on_same_side(long local_player, long remote_player
 /* The relay targets every member. Other machines check the direct routes of their local talkers. */
 bool __fastcall voice_member_is_route_target(long member);
 
-/* True when chat is enabled and at least one channel has speech queued for this machine. */
+/* True when chat is enabled and at least one channel has speech queued for the member with this index. */
 bool __fastcall voice_member_has_channel(long member_index);
 
 /* Bytes needed for all queued speech for this member, including headers and any relay masks.

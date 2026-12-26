@@ -6,11 +6,11 @@
 #include "havok_triangle_export.h"
 #include "havok_query_transform.h"
 
-// Export copies the radius as a word. Creation reads it as a float and takes the first
-// two corners from the base of s_havok_triangle_creation_info.
+// The description that the export fills. The radius is copied as a word. Creation reads it as a float
+// and takes the first two corners from the base of s_havok_triangle_creation_info.
 struct s_havok_triangle_description : s_havok_shape_export_values
 {
-	char field_8[8];
+	char corner_alignment_padding[8];
 	__m128 corners[3];
 };
 
@@ -33,7 +33,7 @@ struct s_havok_convex_shape_bounds
 	s_havok_triangle_bound_vector maximum;
 };
 
-// The first two fields hold the user value and radius. The three corners follow at byte offset 16.
+// Copies the triangle's user value, radius and three corners into the description.
 // @retail 0x2fcb70
 void c_havok_triangle_description_source::havok_triangle_export_description(s_havok_triangle_description *out) const
 {
@@ -43,8 +43,8 @@ void c_havok_triangle_description_source::havok_triangle_export_description(s_ha
 	out->corners[2] = corners[2];
 }
 
-// The box extends beyond the outermost corners by the collision radius plus the query tolerance
-// on both sides of each axis.
+// Gives the axis-aligned box around the transformed triangle. The box extends beyond the outermost
+// corners by the collision radius plus the query tolerance on both sides of each axis.
 // @retail 0x2fcba0
 void c_triangle_shape::get_bounds(const void *transform, float tolerance, s_havok_convex_shape_bounds *out) const
 {

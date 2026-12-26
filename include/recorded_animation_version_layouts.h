@@ -5,13 +5,13 @@
 
 #include "base_definitions.h"
 
-struct playback_unit_control_view;
+struct s_playback_unit_control_view;
 
 /* Clears the controls and reads each version through the one supplied. The caller must pass 0 to 4.
    Version 0 uses version 1. Versions 2, 3 and 4 add trigger pull, grenade and zoom in turn.
    Skipped fields still advance cursor. Before version 3 the grenade index stays zero.
    Before version 4 zoom stays at NONE. */
 void __fastcall recorded_animation_read_unit_control(
-	playback_unit_control_view *control, byte const **cursor, byte control_version);
+	s_playback_unit_control_view *control, byte const **cursor, byte control_version);
 
 #endif

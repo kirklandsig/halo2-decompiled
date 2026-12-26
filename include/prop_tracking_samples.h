@@ -1,4 +1,5 @@
-/* An actor measures distance to an object's known position and judges approach from the velocity
+/* When an actor updates what it knows about an object, it takes one sample of the object and one of itself.
+   It measures distance to the object's known position and judges approach from the velocity
    of the object's outermost parent toward the actor. A swarm can use one creature as the observer. */
 
 #ifndef PROP_TRACKING_SAMPLES_H
@@ -13,7 +14,7 @@ struct s_prop_motion_sample
 {
 	point3f sight_point;
 	point3f position;
-	byte unknown18[0xc];  /* Left untouched. Only s_actor_perception_origin supplies a facing here. */
+	byte unused_facing[0xc]; /* Left untouched. Only s_actor_perception_origin supplies a facing here. */
 	union
 	{
 		s_location location;
@@ -34,7 +35,7 @@ struct s_actor_perception_origin
 {
 	point3f sight_point;
 	point3f position;
-	vector3f object_forward;  /* Facing copied by actor_sample_object_motion. */
+	vector3f object_forward; /* Facing copied by actor_sample_object_motion. */
 	s_location location;
 	vector3f velocity;
 };

@@ -63,7 +63,7 @@ struct c_marker_collection : c_marker_base
 
 	/* Builds one instance marker in the caller's memory. */
 	virtual c_marker_object *create(dword instance_index, void *memory);
-	virtual long v14(long unused) { return 0; }
+	virtual long child_collision_filter_key(long unused) { return 0; }
 };
 
 /* The tree uses this marker to tell the callback which instance to test. */

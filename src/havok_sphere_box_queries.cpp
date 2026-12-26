@@ -6,10 +6,12 @@
 #include "havok_sphere_box_queries.h"
 #include "havok_agent_queries.h"
 
-struct s_havok_sphere_box_world_point
+// A point in the frame of the world or of the box.
+struct s_havok_sphere_box_point
 {
 	__m128 value;
 
+	// Takes a point from the transform's own frame to the frame that the transform is given in.
 	void set_transformed(c_query_transform const *transform, __m128 const *point)
 	{
 		__m128 p = *point;
@@ -23,7 +25,7 @@ struct s_havok_sphere_box_world_point
 class c_havok_sphere_box_overlap_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual void add_pair(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b) {}
 };
 
@@ -37,11 +39,12 @@ struct s_havok_sphere_box_hit
 class c_havok_sphere_box_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual void add_contact(s_havok_sphere_box_hit const *contact) {}
 };
 
-// Outside the box, both closest-point queries accept separation up to and including the tolerance.
+// Reports the contact of a sphere and a box to the collector if there is one. Both closest-point queries use it.
+// Outside the box they accept separation up to and including the tolerance.
 // When the sphere centre is inside or on the box, the nearest face supplies the normal
 // and the queries skip the tolerance test.
 __forceinline void havok_sphere_box_report_contact(void const *a, void const *b, void const *input, void *collector)
@@ -57,6 +60,7 @@ __forceinline void havok_sphere_box_report_contact(void const *a, void const *b,
 	havok_timer_try_append("Et");
 }
 
+// The closest-point query of a pair that has an agent.
 // @retail 0x2f1ea0
 void c_havok_sphere_box_closest_view::havok_sphere_box_agent_closest(
 	void const *sphere_body, void const *box_body, void const *input, void *collector)
@@ -64,12 +68,14 @@ void c_havok_sphere_box_closest_view::havok_sphere_box_agent_closest(
 	havok_sphere_box_report_contact(sphere_body, box_body, input, collector);
 }
 
+// The same query for a pair without an agent.
 // @retail 0x2f2130
 void __cdecl havok_sphere_box_closest_points(void const *sphere_body, void const *box_body, void const *input, void *collector)
 {
 	havok_sphere_box_report_contact(sphere_body, box_body, input, collector);
 }
 
+// Reports the pair if the sphere and the box overlap.
 // The distance from the centre to the box must be less than the sum of the sphere and rounding radii.
 // @retail 0x2f23c0
 void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *sphere_body, s_havok_sphere_box_body const *box_body, void const *input, c_havok_sphere_box_overlap_collector *collector)
@@ -82,9 +88,9 @@ void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *sphere
 	local.inverse_transform(&box_body->motion->transform, centre);
 	__m128 const sign = _mm_and_ps(local.value, *(__m128 const *)g_havok_sign_mask);
 	__m128 const magnitude = _mm_and_ps(local.value, *(__m128 const *)g_havok_magnitude_mask);
-	s_havok_sphere_box_world_point nearest_local;
+	s_havok_sphere_box_point nearest_local;
 	nearest_local.value = _mm_xor_ps(_mm_min_ps(magnitude, box->half_extents), sign);
-	s_havok_sphere_box_world_point nearest_world;
+	s_havok_sphere_box_point nearest_world;
 	nearest_world.set_transformed(&box_body->motion->transform, &nearest_local.value);
 	__m128 const offset = _mm_sub_ps(nearest_world.value, *centre);
 	__m128 const squares = _mm_mul_ps(offset, offset);

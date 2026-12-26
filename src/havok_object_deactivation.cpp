@@ -12,29 +12,21 @@
 
 #define k_havok_component_was_active_at_build_bit 17
 
-struct s_havok_deactivation_header
-{
-	word field_0;
-	byte field_2;
-	byte object_type;
-	dword field_4;
-	byte *instance;
-};
-
-// Deactivation rebuilds a component last built while its object was active. A fallen biped in an active
-// ragdoll first leaves ragdoll mode without a placement request. That rebuild refreshes the active-at-build
-// bit in the same component slot, so the game rebuilds the bodies again only if the bit is still set.
+// Runs when an object becomes inactive and rebuilds a physics component last built while the object was active.
+// A fallen biped in an active ragdoll first leaves ragdoll mode without a placement request. That rebuild
+// refreshes the active-at-build bit in the same component slot, so the game rebuilds the bodies again only
+// if the bit is still set.
 // @retail 0x1c38a0
 void __stdcall havok_object_on_deactivation(long object_index)
 {
 	// Read through the parameter's address to match the original's code.
 	long const *index_address = &object_index;
 	long slot = *index_address & k_record_pool_index_mask;
-	s_object_common_datum *object = (s_object_common_datum *)((s_havok_deactivation_header *)g_object_headers->data)[slot].instance;
-	s_havok_deactivation_header *header = &((s_havok_deactivation_header *)g_object_headers->data)[slot];
-	if ((1 << header->object_type) & k_object_biped_flag)
+	s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[slot].object;
+	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[slot];
+	if ((1 << header->type) & k_object_biped_flag)
 	{
-		s_biped_record *biped = (s_biped_record *)((s_havok_deactivation_header *)g_object_headers->data)[slot].instance;
+		s_biped_record *biped = (s_biped_record *)((s_object_header_datum *)g_object_headers->data)[slot].object;
 		if (biped->ragdoll_mode == _ragdoll_active && biped->physics_mode == _biped_physics_ragdoll)
 			biped_exit_ragdoll(*index_address, false);
 	}

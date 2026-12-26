@@ -7,10 +7,11 @@
 #include "game_variant_creation.h"
 #include "saved_game_catalog.h"
 
-enum { k_new_variant_flags_mask = 0xfffe };
+enum { k_new_variant_flags_mask = (word)~k_variant_header_flag_mask };
 
-// Create a named variant on the hard disk with the defaults for a playable saved file type.
-// The name must be a wide string. Reserve the file first. If saving fails, remove it and return NONE.
+// Reserves a file on the hard disk, saves the defaults for a playable game type and returns the file index.
+// The name must be a wide string. A failed reservation or save returns NONE. If saving fails, the game
+// also requests removal of the reserved file.
 // @retail 0x212380
 long game_variant_create_saved_file(long saved_type, long controller_index, byte *variant_name)
 {

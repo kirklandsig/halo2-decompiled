@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): queries for a capsule and a sphere, in that order. Each runs the
-// query for a sphere and a capsule and turns the results back to the order of the caller.
+// Havok (third-party physics library): finds the closest points of a capsule and a sphere, casts the capsule
+// against the sphere and updates the contact between them. Each runs the routine that takes the sphere first.
+// The two queries turn the results back to the order of the caller. The contact update reverses only the new
+// normal and leaves the point on the capsule.
 #include "sphere_capsule_pair.h"
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"

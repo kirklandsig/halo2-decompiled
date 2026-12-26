@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
-// Physics models and level geometry share the tree shape type and its ray queries.
+// The type descriptor of tree shapes, and the methods of its two kinds: c_physics_model_shape_tree in the tag
+// of a physics model and c_havok_level_tree_shape for the level. Both share the ray queries of
+// c_havok_tree_shape. The level's shape can also register a name.
 // The caller sets the initial hit fraction in cast_ray's output.
 // The child collection supplies the bounds used to measure reach along a direction.
 #include "descriptor_callbacks.h"
@@ -10,12 +12,15 @@
 #include "shape_bounds_projection.h"
 #include "havok_shape_collection.h"
 #include "havok_shape_reference_descriptor.h"
+#include "havok_tree_shape_creation.h"
 
-extern descriptor_callback const g_havok_tree_shape_callback_table[6];
+extern descriptor_callback const g_havok_tree_shape_callback_table[k_havok_descriptor_callback_count];
 
-// The 12-byte description adds the tree code at offset 8 after the inherited user value and child reference.
+// The description adds the tree code after the inherited user value and child reference. 18 is the member's type
+// and 2 its flags in s_havok_type_member. No other entry has either value, so their meaning stays open. The
+// member types are a list of their own, apart from the shape types of the collision dispatcher.
 static s_havok_type_member const tree_members[] = {
-	{ "code", 0, 18, 0, 2, 8 }
+	{ "code", 0, 18, 0, 2, offsetof(s_havok_tree_shape_description, handle) }
 };
 
 struct s_havok_tree_shape_type
@@ -25,15 +30,17 @@ struct s_havok_tree_shape_type
 
 s_havok_tree_shape_type g_havok_tree_shape_type = {
 	c_havok_type_descriptor(0, (long)&g_havok_shape_reference_type, g_havok_tree_shape_callback_table,
-		12, 0, 0, (long)tree_members, 1)
+		(long)sizeof(s_havok_tree_shape_description), 0, 0, (long)tree_members, 1)
 };
 
+// Tree shapes of physics models and of the level share this descriptor.
 // @retail 0x2fdfe0
 void *c_physics_model_shape_tree::get_type_descriptor()
 {
     return &g_havok_tree_shape_type;
 }
 
+// The shape in a tag has the layout of c_havok_tree_shape, so the queries below run that class's methods on it.
 void c_physics_model_shape_tree::get_bounds(s_havok_bounds_transform const &transform, float tolerance, s_havok_bounds &bounds) const
 {
 	((c_havok_shape_ray_query const *)child)->bounds(&transform, tolerance, (s_havok_shape_collection_bounds *)&bounds);

@@ -17,6 +17,7 @@ c_child_transform::~c_child_transform()
 	if (object->reference_count == 0)
 	{
 		// Calling the first virtual slot directly skips the null check that delete would add.
+		// Flag 1 tells the destructor to free the child's storage too.
 		((c_havok_deletable_child *)object)->destroy(1);
 	}
 }

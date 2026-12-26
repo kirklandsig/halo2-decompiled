@@ -10,4 +10,12 @@
    Easy (0) through Normal (1) and Heroic (2) to Legendary (3). The row is unchecked. */
 real __fastcall game_lookup_difficulty_modifier(short column, short row);
 
+/* AI and damage calculations use the selected difficulty during a campaign and Normal elsewhere. */
+real __fastcall game_get_campaign_modifier(short row);
+
+/* For a campaign team that is not an enemy of the player, rows 0 through 3 use rows 4 through 7
+   at the selected difficulty. Rows 4 through 34 use the original row at Normal difficulty.
+   Enemy teams use the campaign modifier. Outside the campaign all teams use Normal. */
+real __fastcall game_get_allegiance_modifier(short row, short team);
+
 #endif

@@ -4,7 +4,8 @@
 #include "havok_convex_pair.h"
 #include "havok_swept_pair_create.h"
 
-// The new agent starts with its moving_sides field cleared.
+// Returns a new swept pair agent for the two shapes and their contact owner. Both bits of its
+// moving_sides field start clear because neither shape has swept yet.
 // @retail 0x2dae40
 void *__cdecl havok_swept_pair_agent_create(long first_side, long second_side, long collision_input, long contact_owner)
 {

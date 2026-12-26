@@ -49,7 +49,7 @@ void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event
 {
 	s_biped_record *local_biped = (s_biped_record *)OBJECT_DATUM_AT(biped_index);
 	// Keep the header address and the second lookup separate for the compiler.
-	s_object_header_datum *biped_header = &((s_object_header_datum *)g_object_headers->data)[biped_index & 0xffff];
+	s_object_header_datum *biped_header = &((s_object_header_datum *)g_object_headers->data)[biped_index & k_object_pool_index_mask];
 
 	if (local_biped->animation_state_offset != NONE)
 	{
@@ -77,7 +77,8 @@ void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event
 		saved_strength = (long)(scale * k_footstep_scale_units);
 		biped->footstep_scale = (byte)PIN(saved_strength, 0, k_maximum_footstep_scale);
 
-		// Sprinting selects the boost effect unless the step is slow or faint.
+		// The boost effect is meant for a sprinting biped, but it never plays: biped_apply_physics_movement
+		// has always cleared the sprint bit earlier in the tick.
 		if (!slow)
 		{
 			effect = TEST_FIELD_BIT((biped->biped_flags >> _biped_sprinting_bit) & 1)

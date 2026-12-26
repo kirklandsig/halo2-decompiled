@@ -1,5 +1,5 @@
-/* The game copies maps from disc to the utility drive ahead of play. A level that needs an unfinished copy
-   waits with a movie or a progress screen. */
+/* The game copies maps from disc to the utility drive, a part of the hard disk, ahead of play. A level that needs
+   an unfinished copy waits with a movie or a progress screen. */
 
 #ifndef LOADING_H
 #define LOADING_H
@@ -21,18 +21,19 @@ void __fastcall map_load_request_update(void);
 void map_copy_advance_for_picture(void);
 #endif
 
-/* A queued map keeps the copier busy even between transfers. */
+/* Returns true if no map is being copied or queued. A queued map keeps the copier busy even between transfers. */
 bool __fastcall map_copy_is_idle(void);
 
-/* Uses e_map_request_mode. Background and soon requests return immediately. Other modes wait for the copy. Only
-   _map_request_wait_required returns false on failure. */
+/* Requests a copy of the map with the urgency of an e_map_request_mode. Background and soon requests return true
+   immediately, even if the copier refuses them. Other modes wait for the copy. Only _map_request_wait_required
+   returns false on failure. */
 bool __stdcall map_request_and_wait(char const *map_name, long mode);
 
 /* Returns an e_map_copy_state. Queued maps and copies in progress both count as pending. */
 long __fastcall map_location_progress_get(char const *map_name);
 
-/* Returns false if there is no next campaign map, it is cached or three copies have failed.
-   A missing map counts as pending even before it enters the queue. */
+/* Returns whether the next campaign map still has to be copied. This is false if there is no such map, it is cached
+   or three copies have failed. A missing map counts as pending even before it enters the queue. */
 bool __fastcall campaign_next_map_is_pending(void);
 
 #endif

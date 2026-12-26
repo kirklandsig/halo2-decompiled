@@ -1,4 +1,6 @@
-/* How a particle system links locations, emitters and particles. */
+/* A particle system keeps a list of the locations where it emits. Each location has emitters, and each emitter has a
+   list of its particles. Besides the record of a location and the functions for these lists, this header has the
+   transform in which an emitter's particles are drawn and the way particles fade with distance. */
 
 #ifndef PARTICLE_LOCATIONS_H
 #define PARTICLE_LOCATIONS_H
@@ -7,7 +9,7 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-enum { k_particle_location_link_count = 3 };
+enum { k_particle_location_link_count = 3 }; /* the two ends of the emitter list and the next location */
 
 struct s_particle_emitter_datum;
 struct s_effect_particle_system_definition;
@@ -38,7 +40,7 @@ struct s_particle_location_datum
 	union
 	{
 		dword last_visible_frame;
-		long signed_last_visible_frame;
+		long signed_last_visible_frame; /* the same number for the signed comparison in particle_simulation.cpp */
 	};
 };
 CHECK_SIZE(s_particle_location_datum, 0x34);
@@ -65,9 +67,10 @@ void __fastcall particle_location_link_emitter(
 void __fastcall particle_system_link_location(
 	s_particle_location_datum *particle_location, long *first_index, long *last_index);
 
-/* For first person models (for_first_person), converts the camera-relative emitter transform to world space and
-   returns pointers to the caller's rotation and position. Otherwise the pointers refer directly to the
-   emitter's transform. */
+/* Gives the rotation and position that take an emitter's particles to world space, through rotation_result and
+   position_result. For first person models (for_first_person) the emitter's transform is relative to the camera. It is
+   converted into the caller's rotation and position, and the results point there. Otherwise the results point at the
+   emitter's own transform. */
 void __fastcall particle_get_draw_transform(
 	matrix3x3 *rotation, s_particle_emitter_datum const *emitter, point3f *position,
 	matrix3x3 const **rotation_result, point3f const **position_result, bool for_first_person);
@@ -83,8 +86,9 @@ void __stdcall particle_location_delete(long particle_location_index);
 /* Sums the emitters' stored counts. A particle marked dead still counts until it is removed. */
 long __fastcall particle_location_count_particles(s_particle_location_datum *particle_location);
 
-/* Pass the viewing distance in world units, adjusted for zoom. Visibility is 0 at or beyond either
-   limit and 1 between the fade ranges. During a cutscene it is always 1. */
+/* Returns how visible particles are at a viewing distance: 0 at or beyond the near and far limits of the
+   definition, 1 between its two fade ranges. The distance is in world units, adjusted for zoom. During a cutscene
+   the result is always 1. */
 real __fastcall particle_get_distance_fade(s_effect_particle_system_definition const *definition, real distance);
 
 #endif

@@ -12,12 +12,6 @@
 #include "matrix4x3.h"
 #include "collision_bsp_queries.h"
 
-
-enum
-{
-	_bsp_trace_leaf_none = 0
-};
-
 /* Transforms a point by the matrix. The x coordinate is summed term by term to match the original's code. */
 static inline void transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *result)
 {
@@ -67,11 +61,12 @@ bool collision_model_trace_segment(s_collision_model_lookup *lookup, long flags,
 	bool found = false;
 	s_collision_model_walk iterator;
 	hit->fraction = FLT_MAX;
-	collision_model_bsp_iterator_initialize((dword)lookup->collision_model_definition, (s_mix_output *)&iterator,
-		(s_mix_source *)lookup->model_tag_data, (signed char *)lookup->region_permutations);
+	// The s_mix_output view lets the initializer copy all region choices at once.
+	collision_model_bsp_iterator_initialize((dword)lookup->collision_model_definition, (s_collision_walk_start *)&iterator,
+		(s_model_collision_mappings *)lookup->model_tag_data, (signed char *)lookup->region_permutations);
 	while (iterator.advance())
 	{
-		dword position = iterator.bsp_key;
+		dword bsp_key = iterator.bsp_key;
 		long node = iterator.bsp_key & k_bsp_key_node_mask;
 		transform4x3f inverse;
 		matrix4x3_invert((const transform4x3f *)lookup->matrices_by_node + node, &inverse);
@@ -95,9 +90,10 @@ bool collision_model_trace_segment(s_collision_model_lookup *lookup, long flags,
 		query.previous_leaf_index = NONE;
 		query.previous_leaf_state = _bsp_trace_leaf_none;
 		query.crossing_plane_index = NONE;
+		// Node zero is the root of each selected BSP.
 		if (collision_bsp_trace_node(&query, 0, 0.0f, fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction))
 		{
-			result->bsp_key = position;
+			result->bsp_key = bsp_key;
 			result->node_index = (short)node;
 			result->region_index = iterator.region_index;
 			found = true;

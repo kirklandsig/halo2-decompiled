@@ -117,13 +117,13 @@ struct s_sound_history_class_table
 	s_sound_class_settings *entries;
 };
 
-// header and header_alt are the count and address of the sound globals block.
-// Its datum_index names the sound classes tag. The count is read before the address to match the original's code.
+// The head of the sound globals block names the sound classes tag. The block's count is read before its address
+// to match the original's code.
 PRIVATE s_sound_class_settings *sound_get_class_history_view(s_sound_definition *definition)
 {
 	s_tag_header_globals *globals = g_globals_tag;
-	s_tag_header *header = globals->header ? globals->header_alt : 0;
-	return &g_tag_instances[header->datum_index & 0xffff].data->entries[definition->sound_class_index];
+	s_sound_globals_head *header = globals->sound_globals_present ? globals->sound_globals_head : 0;
+	return &g_tag_instances[header->sound_classes_tag_index & 0xffff].sound_classes->entries[definition->sound_class_index];
 }
 
 // Records the last choice, unless the sound class keeps a separate history.

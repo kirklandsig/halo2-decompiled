@@ -1,6 +1,9 @@
 // @flags /O2 /Gr
-/* Biped and creature tags store collision shapes in three blocks. The game installs
-   the library's shape operations in place when the map loads. */
+/* Biped and creature tags store collision shapes in three blocks. When the map loads,
+   s_part_table::construct_shapes makes the shapes usable where they lie, by installing their virtual functions.
+   The functions after get_shape are those virtual functions. Each passes its call on to the class that holds
+   the physics library's code for a sphere, a capsule or a transform. Both classes describe the same object,
+   and the layout checks compare their fields. */
 
 #include "havok_transform_type_get_description.h"
 #include "base_definitions.h"
@@ -36,8 +39,9 @@ CHECK_OFFSET(s_part_table, dead_sphere_count, offsetof(s_biped_movement, dead_sp
 CHECK_OFFSET(s_part_table, capsule_count, offsetof(s_biped_movement, pill_shapes));
 CHECK_OFFSET(s_part_table, sphere_count, offsetof(s_biped_movement, sphere_shapes));
 
-// map_construct_physics_shapes calls this to install the virtual functions in place and link each
-// transform to its sphere without overwriting the geometry stored in the tag.
+// Constructs the shapes of all three blocks where they lie in the tag. This installs their virtual functions and
+// links each transform to its sphere, and leaves the geometry stored in the tag as it is.
+// map_construct_physics_shapes calls it.
 // @retail 0x1c2390
 void s_part_table::construct_shapes()
 {
@@ -61,8 +65,8 @@ void s_part_table::construct_shapes()
 	}
 }
 
-// The contact test indexes the capsule block if it exists, otherwise the sphere block.
-// It never selects a dead sphere.
+// Returns the shape with this index for the contact test: a capsule if the tag has any, otherwise the transform
+// that places a sphere. It never selects a dead sphere, the shape of a fallen character.
 // @retail 0x1c2460
 c_part *s_part_table::get_shape(long index)
 {
@@ -73,7 +77,8 @@ c_part *s_part_table::get_shape(long index)
 	return &spheres[index].placement;
 }
 
-
+/* The sphere. The library takes the addresses of the direction and the indices as longs, and reads neither,
+   since a sphere has a single vertex at its origin. */
 CHECK_LAYOUT(offsetof(c_physics_sphere_shape, radius) == offsetof(c_havok_sphere_cast_view, radius));
 CHECK_SIZE(c_physics_sphere_shape, sizeof(c_havok_sphere_cast_view));
 
@@ -144,7 +149,7 @@ void c_physics_sphere_shape::get_first_vertex(__m128 *out) const
 	((c_havok_centered_sphere const *)this)->havok_sphere_get_first_vertex(out);
 }
 
-
+/* The capsule. */
 CHECK_LAYOUT(offsetof(c_physics_capsule_shape, endpoint_a) == offsetof(c_havok_capsule_cast_view, vertices));
 CHECK_OFFSET(c_physics_capsule_shape, endpoint_b, 0x20);
 CHECK_SIZE(c_physics_capsule_shape, sizeof(c_havok_capsule_cast_view));
@@ -170,7 +175,7 @@ void c_physics_capsule_shape::gather(unsigned short const *offsets, int count, _
 	((c_convex_shape const *)this)->c_convex_shape::gather(offsets, count, out);
 }
 
-
+/* The transform that places a sphere. */
 CHECK_LAYOUT(offsetof(c_havok_transform_shape_view, child) == offsetof(c_physics_transform_shape, child));
 CHECK_LAYOUT(offsetof(c_havok_transform_shape_view, rotation_x) == offsetof(c_physics_transform_shape, transform));
 
@@ -184,7 +189,8 @@ long c_physics_transform_shape::shape_kind() const
 	return ((c_havok_transform_shape_kind *)this)->havok_transform_shape_get_kind();
 }
 
-// The library takes the tolerance as the bits of a long. The union preserves the float's bit pattern.
+// Computes the bounds of the placed shape under a further transform, expanded by the tolerance. The library takes
+// the tolerance as the bits of a long and the bounds by address. The union preserves the float's bit pattern.
 void c_physics_transform_shape::get_bounds(s_extent_transform const *transform, float tolerance, __m128 *bounds)
 {
 	union

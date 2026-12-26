@@ -19,7 +19,6 @@
 #include <math.h>
 #include "actor_props.h"
 #include "bit_vector.h"
-#include "biped_airborne.h"
 #include "game_allegiances.h"
 #include "x87_round.h"
 #include "ai_clumps.h"

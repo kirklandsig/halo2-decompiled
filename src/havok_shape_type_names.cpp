@@ -33,14 +33,15 @@ char const *__cdecl havok_shape_type_get_name(long type)
 	case _havok_shape_type_transform: return "HK_SHAPE_TRANSFORM";
 	case _havok_shape_type_contact_listener: return "HK_SHAPE_PHANTOM_CALLBACK";
 	case _havok_shape_type_convex_sweep: return "HK_SHAPE_UTILITY_CONVEX_SWEEP";
-	case 24: return "HK_SHAPE_USER0";
-	case 25: return "HK_SHAPE_USER1";
-	case 26: return "HK_SHAPE_USER2";
-	case 27: return "HK_SHAPE_USER3";
-	case 28: return "HK_SHAPE_USER4";
-	case 29: return "HK_SHAPE_USER5";
-	case 30: return "HK_SHAPE_USER6";
-	case 31: return "HK_SHAPE_USER7";
+	// Diagnostics identify user types by slot, so even surface and empty use their generic names.
+	case _havok_shape_type_surface: return "HK_SHAPE_USER0";
+	case _havok_shape_type_user1: return "HK_SHAPE_USER1";
+	case _havok_shape_type_user2: return "HK_SHAPE_USER2";
+	case _havok_shape_type_empty: return "HK_SHAPE_USER3";
+	case _havok_shape_type_user4: return "HK_SHAPE_USER4";
+	case _havok_shape_type_user5: return "HK_SHAPE_USER5";
+	case _havok_shape_type_user6: return "HK_SHAPE_USER6";
+	case _havok_shape_type_user7: return "HK_SHAPE_USER7";
 	}
 	return "unknown";
 }

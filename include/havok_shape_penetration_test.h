@@ -1,4 +1,5 @@
-/* Find how far two convex shapes penetrate. Each shape supplies support points in its own frame.
+/* Find how far two convex shapes penetrate. Each support point is the farthest point on a
+   shape in a chosen direction, expressed in that shape's frame.
    The transform places the second shape in the first shape's frame for taking point differences. */
 
 #ifndef HAVOK_SHAPE_PENETRATION_TEST_H
@@ -19,7 +20,9 @@ struct s_havok_penetration_transform
 #define k_simplex_max_vertex_count 4
 enum { k_simplex_support_point_count = 2 * k_simplex_max_vertex_count };
 
-/* The search pairs each point on the first shape with the point four entries later. */
+/* The simplex is a point, segment, triangle or tetrahedron built from up to four pairs
+   of support points. Each vertex is the first point minus the second in the first shape's frame.
+   In the points array, the point on the second shape lies four entries after its partner. */
 struct s_havok_support_simplex
 {
 	union
@@ -43,10 +46,13 @@ struct s_havok_penetration_result
 	float weight;
 };
 
-/* The long arguments hold addresses. Update the simplex and its array of four point differences in place.
-   Return 0 on success or 1 if the hull fills but still supplies a contact. Both write direction, point
-   and distance to penetration. Return 2 if growth stalls or 20 hull attempts fail. A stalled search
-   can leave penetration untouched. */
+/* Finds the penetration direction, contact point and distance between two convex shapes.
+   The long arguments hold addresses. The search updates the simplex and its array of four
+   point differences in place, then expands a convex hull from the tetrahedron if it can.
+   Returns 0 on success or 1 if the hull fills but still supplies a contact. Both write
+   the result to penetration. Collinear points or a nearly flat simplex can give zero depth.
+   A stall without a contact returns 2 and can leave penetration untouched. After 20 failed
+   hull attempts the search also returns 2, but still writes a contact from the last face. */
 long __cdecl havok_shapes_compute_penetration(
 	long first_shape, long second_shape, s_havok_penetration_transform const *transform,
 	long initial_simplex, long point_differences, long penetration);
@@ -103,7 +109,7 @@ public:
 	c_havok_support_shape *first;
 	c_havok_support_shape *second;
 	s_havok_support_simplex *simplex;
-	long field_4c;
+	long attempts;
 	__m128 *differences;
 
 	void havok_simplex_choose_farther_support(__m128 const *direction, __m128 const *origin, s_havok_projected_support_point *out);
@@ -112,6 +118,8 @@ public:
 	void havok_simplex_add_third_vertex();
 };
 
+// Generates a repeatable offset to shift the second shape when hull expansion fails.
+// After the first retry, the attempt number seeds the three components.
 // Each retry component multiplies the sum of a pseudorandom fraction and low by (high - low).
 class c_havok_random_vector_generator
 {
@@ -142,6 +150,7 @@ public:
 	long havok_convex_query_penetration(long result_address);
 };
 
+CHECK_OFFSET(c_havok_simplex_support_search, attempts, 0x4c);
 CHECK_SIZE(c_havok_convex_penetration_query, 0x60);
 CHECK_OFFSET(c_havok_convex_penetration_query, position, 0x30);
 CHECK_OFFSET(c_havok_convex_penetration_query, first, 0x40);

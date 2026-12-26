@@ -148,7 +148,7 @@ static void port_script_sleep_until(double at)
 }
 
 /* The most ticks the game can have run in SECONDS of the host's time, by the
-   rule of its frames (src/game_time_and_random.cpp,
+   rule of its frames (src/game_time.cpp,
    game_time_compute_frame_ticks). They are the sum of:
    - its pace: its ticks a second times its speed scale, or 30 where the
      globals give none;

@@ -1,6 +1,9 @@
 // @flags /O2 /GL-
-// The convex search starts from cached vertices and alternates which shape it queries first.
+// havok_convex_find_closest_features finds the nearest vertices, edges or faces of two convex shapes.
+// The search starts from cached vertices and alternates which shape it queries first.
 // It refines the separating plane or uses a penetration query when the shapes overlap.
+// When a feature reaches four vertices, search_reduce_features in convex_search_internal.h
+// uses the tetrahedron tests below to find a face that separates it from the other shape's point.
 #include <xmmintrin.h>
 #include <float.h>
 #include <string.h>
@@ -17,12 +20,6 @@ enum e_convex_search_restricted_side
 	_restricted_side_second = -1,
 	_restricted_side_none = 0,
 	_restricted_side_first = 1
-};
-
-enum e_convex_search_result
-{
-	_convex_search_result_ok = 0,
-	_convex_search_result_skipped_penetration = 3
 };
 
 enum
@@ -54,9 +51,10 @@ inline float havok_tetrahedron_dot3(__m128 const &first, __m128 const &second)
 	return result;
 }
 
+// Selects a separating face when the two highest scores are close.
+// At each base vertex, projections along the two edges rule out one competing face.
+// Returns the first face index with a positive score, or -1 if none remains.
 // Internal linkage preserves the original calling convention.
-// Compare projections along the two edges at each base vertex to rule out one competing face.
-// Return the first face index with a positive score, or -1 if none remains.
 // @retail 0x303110
 static int __cdecl havok_tetrahedron_break_face_ties(__m128 const *vertices, __m128 const *point, float *scores)
 {
@@ -214,12 +212,15 @@ inline bool search_same_position(__m128 const &first, __m128 const &second, __m1
 	return !(bits & k_vector_xyz_mask);
 }
 
-// The current features seed the penetration query. The separating normal points opposite
-// the penetration direction.
+// Rebuilds the two features and their separating normal in the workspace and returns the penetration status.
+// The current features seed the query. The returned support pairs supply the new vertices.
+// The normal points opposite the penetration direction, or along positive x for a single pair.
+// The state argument is unused.
 // @retail 0x303dd0
 int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape, c_query_transform const *transform, s_havok_convex_search_state *state)
 {
-	// The simplex stores each support point in its own shape's frame to preserve its vertex ID.
+	// Each support point is a vertex farthest along a search direction. The simplex, the set of
+	// pairs that starts the query, keeps each point in its own shape's frame to preserve its ID.
 	// The differences use the second shape's points transformed into the first shape's frame.
 	// The query starts with one pair unless a feature has at least three vertices.
 	s_havok_convex_search_features &s = *this;
@@ -288,7 +289,7 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 		simplex.count = 1;
 	}
 
-	// The penetration search updates the support pairs in place.
+	// The penetration search takes addresses as longs and updates the support pairs in place.
 	int status = havok_shapes_compute_penetration((long)first_shape, (long)second_shape,
 		(s_havok_penetration_transform const *)transform, (long)&simplex, (long)differences, (long)&penetration);
 
@@ -353,7 +354,8 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 		}
 	}
 
-	// The two features together can keep at most four vertices.
+	// The two features together can keep at most four vertices. The reducer reads
+	// these same arrays through a shorter view of the workspace.
 	if (s.second_vertex_count + s.first_vertex_count > k_feature_pair_max_vertex_count)
 	{
 		((c_havok_convex_feature_reducer *)this)->havok_convex_reduce_feature_pair();
@@ -364,21 +366,22 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 	return status;
 }
 
+// Only support and gather are called through this view. The preceding names mark virtual table positions.
 class c_havok_convex_vertex_provider
 {
 public:
-	virtual void slot_0() = 0;
-	virtual void slot_1() = 0;
-	virtual void slot_2() = 0;
-	virtual void slot_3() = 0;
-	virtual void slot_4() = 0;
-	virtual void slot_5() = 0;
-	virtual void slot_6() = 0;
-	virtual void slot_7() = 0;
-	virtual void slot_8() = 0;
-	virtual void slot_9() = 0;
-	virtual void slot_10() = 0;
-	virtual void slot_11() = 0;
+	virtual void destroy() = 0;
+	virtual void copy_name() = 0;
+	virtual void set_name() = 0;
+	virtual void get_type_descriptor() = 0;
+	virtual void add_referenced_object() = 0;
+	virtual void shape_kind() = 0;
+	virtual void get_bounds() = 0;
+	virtual void reach() = 0;
+	virtual void cast_ray() = 0;
+	virtual void collect_hit() = 0;
+	virtual void get_descriptor() = 0;
+	virtual void get_vertices() = 0;
 	virtual void support(__m128 const *, __m128 *) const = 0;
 	virtual void gather(unsigned short const *, int, __m128 *) const = 0;
 };
@@ -432,15 +435,16 @@ __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &se
 // @retail 0x3048a0
 int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape, c_query_transform const *transform, s_havok_convex_search_state *state, s_havok_convex_search_result *closest)
 {
-	// Four 16-bit IDs share the cache, first shape first. Bytes 8 and 9 give the two counts.
+	// The cache begins with four consecutive 16-bit IDs, indexed as one array, first shape first.
+	// Separate pointers to the counts and IDs match the original's code.
 	// The second shape's vertices stay in both frames so their IDs survive the transform.
 	s_havok_convex_search_features &s = *this;
-	signed char *counts = (signed char *)state;
+	s_havok_convex_search_state *counts = state;
 	unsigned short *vertex_ids = (unsigned short *)state;
 	int iteration = 0;
 	float tolerance = k_search_initial_tolerance;
-	s.first_vertex_count = counts[8];
-	s.second_vertex_count = counts[9];
+	s.first_vertex_count = counts->first_count;
+	s.second_vertex_count = counts->second_count;
 	((c_havok_convex_vertex_provider const *)first_shape)->gather(vertex_ids, s.first_vertex_count, s.a);
 	__m128 *source = s.source_b;
 	((c_havok_convex_vertex_provider const *)second_shape)->gather(
@@ -546,8 +550,9 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 	float distance;
 	_mm_store_ss(&distance, _mm_mul_ss(search_sum(projected), inverse_length));
 	closest->normal_and_distance.m128_f32[3] = distance;
-	counts[8] = (signed char)s.first_vertex_count;
-	counts[9] = (signed char)s.second_vertex_count;
+	counts->first_count = (signed char)s.first_vertex_count;
+	counts->second_count = (signed char)s.second_vertex_count;
+	// The low 16 bits of each original vertex's fourth lane hold its ID.
 	int id_index = 0;
 	do
 	{

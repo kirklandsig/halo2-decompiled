@@ -19,7 +19,7 @@ FAMILIES = ("movie", "compression", "pages", "startup")
 SOURCES = {"movie": ("movie",), "compression": ("encode", "blocks", "checksum"), "pages": ("pages",)}
 CALLERS = {"movie": ("bink_initialization", "movie_player", "game_state_module_callbacks"),
            "compression": ("zlib_block_compress", "zlib_inflate_streams", "zlib_inflate_loop"),
-           "pages": ("network_memory_initialize", "replication_event_channel", "ring_buffer_and_page_heap")}
+           "pages": ("network_memory_initialize", "replication_event_channel", "page_heap")}
 IMPORT_COUNTS = {"movie": 11, "compression": 3, "pages": 3}
 MICROSOFT_SCALAR_DELETE = "??3@YAXPAX@Z"
 # The one setting of the caller's these tests take: a player's executable named

@@ -24,7 +24,7 @@
 #include "saved_game_profile_writer.h"
 #include "ui_heap_release_block.h"
 #include "record_pool.h"
-#include "game_time_and_random.h"
+#include "game_time.h"
 #include "window_manager_events.h"
 #include "sound_playback.h"
 #include "game_loop_status.h"
@@ -1006,7 +1006,7 @@ void window_manager_dispose_old_map(void)
 	g_window_manager.active = false;
 	g_window_manager.main_menu_music.applied_request = 0;
 	g_window_manager.main_menu_music.wanted = 0;
-	g_window_manager.main_menu_music.time = 0;
+	g_window_manager.main_menu_music.last_change_time_ms = 0;
 	g_window_manager.main_menu_music.enabled = 0;
 }
 

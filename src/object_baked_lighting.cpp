@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finds the lighting that the structure stores for objects placed by the scenario. Also holds small helpers
-   for flags, bit vectors and angles. */
+/* Finds the baked lighting, computed when the map was made, that the structure stores for objects placed by the
+   scenario. Start at objects_match_baked_lighting for it. Also tells whether a new object is still kept awake,
+   sets an object's shield with its recharge delay and holds small helpers for flags, bit vectors and angles. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -26,7 +27,7 @@ enum
 
 #define k_all_vector_bits 0xffffffff
 
-// Read only the high byte of the object definition flags.
+// The high byte of the flags at the start of an object definition.
 struct s_tag_flags
 {
 	byte unknown00[3];
@@ -40,20 +41,20 @@ real g_angle_wrap_period = g_real_math_two_pi;
 // Half a turn in radians. The original sets it at start-up from g_math_real_pi.
 real g_angle_wrap_limit = g_math_real_pi;
 
-// Stores in an object the index of the structure's lighting entry with the same placement identifier, or -1.
-// Only one placement source also compares the structure where the object originated.
+// Stores in an object the index of the structure's lighting entry with the same placement identifier, or NONE.
+// Placements of source _placement_source_with_origin_bsp also compare the structure where the object originated.
 // @retail 0xbfd20
 void object_match_baked_lighting(long object_index)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 	s_structure_bsp_tag *structure = g_loaded_level_section;
-	long header_index = object_index & 0xffff;
+	long header_index = object_index & k_object_pool_index_mask;
 	s_object_common_datum *object = headers[header_index].object;
-	if (TEST_FIELD_BIT(g_tag_instances[object->definition_index & 0xffff].flags->uses_baked_lighting))
+	if (TEST_FIELD_BIT(g_tag_instances[object->definition_index & k_tag_index_mask].flags->uses_baked_lighting))
 	{
-		for (long i = 0; i < structure->count; i++)
+		for (long i = 0; i < structure->baked_lighting_count; i++)
 		{
-			s_match_entry const *entry = &structure->match_entries[i];
+			s_baked_lighting_entry const *entry = &structure->baked_lighting_entries[i];
 			bool match = true;
 			match &= entry->object_type == object->object_type;
 			match &= entry->placement_source == object->placement_source;
@@ -74,6 +75,7 @@ void object_match_baked_lighting(long object_index)
 	}
 }
 
+// Sets or clears one bit of a dword.
 // @retail 0xbfe20
 inline void dword_flag_set(dword *flags, long bit, bool value)
 {
@@ -83,6 +85,7 @@ inline void dword_flag_set(dword *flags, long bit, bool value)
 		*flags &= ~(1 << bit);
 }
 
+// Sets or clears one bit of a word.
 // @retail 0xbfe40
 void word_flag_set(word *flags, long bit, bool value)
 {
@@ -97,13 +100,15 @@ void word_flag_set(word *flags, long bit, bool value)
 /* The original never inlines this bit test. */
 __declspec(noinline) bool bit_vector_has_bit(const dword *flags, long bit);
 
+// Tells whether a bit is set in an array of dwords.
 // @retail 0xbfe60
 inline bool bit_vector_has_bit(const dword *flags, long bit)
 {
 	return (flags[bit >> (long)k_bit_vector_word_shift] & (1 << (bit & k_vector_word_bit_mask))) != 0;
 }
 
-// The pose builder in object_transforms.cpp uses the same mask without the local noinline declarations.
+// A mask with one bit for each node of an animated model. The pose builder in object_transforms.cpp uses the same
+// mask without the noinline declarations, which stand to match the original's code.
 struct s_bit_vector
 {
 	dword bits[k_animation_node_mask_words];
@@ -136,6 +141,7 @@ inline void s_bit_vector::clear_bits_from(long count)
 	bits[last] &= mask;
 }
 
+/* Tells whether no bit is set. */
 // @retail 0xbff10
 bool s_bit_vector::is_empty() const
 {
@@ -151,8 +157,9 @@ bool s_bit_vector::is_empty() const
 	return result;
 }
 
-// Adjusts the difference by at most one turn. For angles within one turn of each other, the result
-// lies between minus and plus half a turn, with either exact half turn returned as positive.
+// Returns angle minus reference_angle in radians, taking the short way round. Adjusts the difference by at most
+// one turn. For angles within one turn of each other, the result lies between minus and plus half a turn, with
+// either exact half turn returned as positive.
 // @retail 0xbff60
 inline real angle_subtract_wrapped(real angle, real reference_angle)
 {
@@ -164,7 +171,7 @@ inline real angle_subtract_wrapped(real angle, real reference_angle)
 	return difference;
 }
 
-// Checks whether the countdown that keeps a new object awake is still running.
+// Checks whether the countdown that keeps a new object awake is still running. NONE gives false.
 // @retail 0xbfc90
 bool object_is_settling_after_creation(long object_index)
 {
@@ -177,11 +184,12 @@ bool object_is_settling_after_creation(long object_index)
 	return result;
 }
 
+// Sets the ticks until the shield recharges, kept from zero to the longest delay that ends.
 static __forceinline void object_set_shield_stun_ticks(long object_index, short stun_ticks)
 {
 	long clamped = stun_ticks;
 	s_record_pool *objects = g_object_headers;
-	s_object_common_datum *object = ((s_object_header_datum *)objects->data)[object_index & 0xffff].object;
+	s_object_common_datum *object = ((s_object_header_datum *)objects->data)[object_index & k_object_pool_index_mask].object;
 	if (clamped < 0)
 		clamped = 0;
 	else if (clamped > k_maximum_temporary_shield_stun_ticks)
@@ -194,7 +202,7 @@ static __forceinline void object_set_shield_stun_ticks(long object_index, short 
 void object_set_shield_vitality(long object_index, real shield, short stun_ticks)
 {
 	s_record_pool *objects = g_object_headers;
-	((s_object_header_datum *)objects->data)[object_index & 0xffff].object->shield_vitality = shield;
+	((s_object_header_datum *)objects->data)[object_index & k_object_pool_index_mask].object->shield_vitality = shield;
 	object_set_shield_stun_ticks(object_index, stun_ticks);
 }
 
@@ -220,14 +228,14 @@ bool object_get_lightmap_models(long object_index, long *render_index, long *col
 {
 	bool result = false;
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	if (definition->model_tag_index != NONE)
 	{
-		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 		long render = model->render_model_index;
 		if (render != NONE && model->collision_model_index != NONE)
 		{
-			s_render_model_tag_view *render_model = (s_render_model_tag_view *)g_tag_instances[render & 0xffff].bytes;
+			s_render_model_tag_view *render_model = (s_render_model_tag_view *)g_tag_instances[render & k_tag_index_mask].bytes;
 			result = render_model->light_transfer_count > 0 && render_model->section_triangles_count > 0;
 			*render_index = render;
 			*collision_model_index = model->collision_model_index;

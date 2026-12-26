@@ -168,7 +168,7 @@ long __fastcall impacts_last_sorted(void);
    use the same calculation. */
 real __fastcall impact_distance_squared_to_nearest_player(point3f const *point, long type);
 
-/* A biped can contribute to an impact only while it uses its physics model. */
+/* True if both components can take part in an impact. A biped can only while it uses its physics model. */
 bool __fastcall impact_components_valid(long component_a, long component_b);
 
 /* Copies a vehicle contact, clears its impulse and records slip above the sliding threshold.
@@ -177,12 +177,13 @@ void __fastcall impact_set_contact(
 	s_impact *impact, s_impact_data const *contact, vector3f const *slip_direction,
 	real excess_slip_speed, bool braking_or_locked);
 
-/* A shared sound follows the vehicle as a whole. At rest it uses the vehicle's forward direction. */
+/* Places the impact of a shared sound, which follows the vehicle as a whole. At rest it uses the
+   vehicle's forward direction. */
 void __fastcall impact_set_contact_from_component(s_impact *impact);
 
-/* Requires valid contact components, the same sound sharing setting and the same materials in either
-   order. Unshared contacts also need the same component pair in either order, friction point and shape
-   type. The shape index is ignored. With check_position, the distance must be under half a world unit,
+/* True if the contact can join the impact. Requires valid contact components, the same sound sharing
+   setting and the same materials in either order. Unshared contacts also need the same component pair in
+   either order, friction point and shape type. The shape index is ignored. With check_position, the distance must be under half a world unit,
    or under four with a normal dot product above about 0.525. */
 bool __fastcall impact_matches_data(s_impact *impact, s_impact_data const *contact, bool check_position);
 
@@ -192,8 +193,10 @@ void __fastcall impact_release(long impact_index, s_impact *impact);
 /* Stops sounds and effects, unlinks the impact from its contacts and component, and frees its record. */
 void __fastcall impact_delete(long impact_index);
 
-/* Returns a new impact index with the given motion type and no references. Uses the smaller sound size,
-   or component A's size for level hits. The caller links it to A and adds the contact reference. */
+/* Returns a new impact index with the given motion type and no references. The pool has to have room:
+   callers first need a true result from havok_component_impact_make_room. The impact uses the smaller
+   sound size, or component A's size for level hits. The caller links it to A and adds the contact
+   reference. */
 long __fastcall impact_new(s_impact_data const *contact, long initial_type);
 
 /* For an active physics model, binds unassigned joints to impacts. The link between the nodes supplies
@@ -204,8 +207,9 @@ void __fastcall impact_bind_shape_contacts(long component_index);
    up to 0.2 seconds after losing their last contact or going to sleep. */
 void __fastcall impacts_update(void);
 
-/* Shared vehicle sounds follow a marker or the vehicle's position. Other loops start at the impact point
-   and may follow component A's center of mass while referenced. Writes a sound scale between 0 and 1. */
+/* Tells a looping sound where to play and how loud. Shared vehicle sounds follow a marker or the
+   vehicle's position. Other loops start at the impact point and may follow component A's center of mass
+   while referenced. Writes a sound scale between 0 and 1. */
 void __fastcall impact_sound_location_get(
 	s_impact const *impact, s_impact_sound_location *source_location, real *scale);
 

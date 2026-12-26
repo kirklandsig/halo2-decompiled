@@ -1,5 +1,5 @@
 // The lists of objects that a level's scripts keep in their variables. There are 48 lists.
-// @with src/object_list_creation.cpp src/object_list_storage.cpp src/record_pool.cpp src/ai_assault_and_references.cpp
+// @with src/object_list_creation.cpp src/object_list_storage.cpp src/record_pool.cpp src/reference_lists.cpp
 
 #include "../../../src/hs_cast_table.cpp"
 #include "../../../include/script_object_list.h"

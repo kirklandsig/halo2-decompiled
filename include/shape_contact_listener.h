@@ -21,7 +21,7 @@ struct c_shape_contact_fields : c_havok_object_base
 	long material_index;
 	c_shape_contact_fields(long material) : material_index(material)
 	{
-		reference_count = c_count_interface::k_tag_shape_reference_count;
+		reference_count = c_bsp_surface_collection::k_tag_shape_reference_count;
 	}
 };
 

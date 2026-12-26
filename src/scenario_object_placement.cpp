@@ -24,7 +24,7 @@
 #include "layout_checks.h"
 #include "cutscene_state.h"
 #include "object_lifecycle.h"
-#include "multiplayer_score_tracking.h"
+#include "loading_progress.h"
 #include "object_attachment.h"
 #include "object_memory_and_update.h"
 #include "object_transforms.h"

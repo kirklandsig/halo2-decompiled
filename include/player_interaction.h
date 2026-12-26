@@ -50,7 +50,8 @@ CHECK_OFFSET(s_target_candidate, object_index, 4);
 struct s_player_loadout;
 struct s_game_options;
 
-/* Ignores items pending deletion or with no positive duration in ticks. Success consumes the power-up.
+/* Applies a power-up to the player: overshield, healing, camouflage or the second timed effect. Success
+   consumes it. Ignores items pending deletion or with no positive duration in ticks.
    The caller removes carried equipment even on failure. */
 void __fastcall player_activate_powerup(long player_index, long object_index);
 
@@ -89,8 +90,9 @@ void __fastcall players_save_loadouts(s_game_options *options);
    Checks weapons that cannot be put away and the carry limit. Riding blocks both hands. */
 void __fastcall player_restrict_weapon_pickup_options(long player_index, long weapon_index, bool *options);
 
-/* Returns true if the offer still points to a vehicle to flip. Sends the request to the vehicle or host
-   without waiting for the flip to succeed. */
+/* Asks the vehicle of a flip offer to turn upright, on a client through the host. Returns true if the offer
+   still points to a vehicle to flip, even if the vehicle refuses or the client sends no request because the
+   unit is not under local control. */
 bool __fastcall player_interaction_flip_vehicle(long player_index, s_target_candidate *candidate);
 
 /* Returns false for no unit or an empty hand. Otherwise returns the drop request's result, or true
@@ -122,7 +124,7 @@ void __fastcall players_reapply_configurations();
 bool __fastcall unit_apply_loadout(s_player_loadout const *loadout, long unit_index);
 
 /* Applies movement, aim, triggers and weapon choices to the unit and updates its motion sensor flag. */
-void __fastcall player_apply_action_to_unit(long player_index, long unit_index, s_player_action const *input);
+void __fastcall player_apply_unit_controls(long player_index, long unit_index, s_player_action const *input);
 
 /* Writes an s_player_action_target with the best nearby offer and a separate enemy in melee reach.
    The search considers up to 64 objects including attached children. A player whose unit has a
@@ -132,5 +134,10 @@ void __stdcall player_find_interaction_target(long player_index, void *output);
 /* On foot, checks up to 16 nearby objects for weapons and equipment to touch. Children of crates and machines share
    that limit with the initial search results. */
 void __stdcall player_touch_nearby_items(long player_index);
+
+/* The caller rules out enemies. The player must be in front of the actor and aim within about
+   37 degrees of its head. The heads must be less than one world unit apart and not coincident.
+   Both must be able to replace their primary weapon with the other's. */
+bool __stdcall player_can_trade_weapons(long player_index, long unit_index);
 
 #endif

@@ -20,8 +20,8 @@ enum
 	k_clan_change_members_privilege_2 = 8
 };
 
-/* This version of online_task_try_get extracts the salt before checking the slot index to match
-   the original's code. */
+/* Returns the task, or null for NONE, a free slot or a slot whose task has another salt. This version of
+   online_task_try_get extracts the salt before checking the slot index to match the original's code. */
 static inline s_online_operation_record *online_task_try_get_salted(long task_index)
 {
 	s_online_operation_record *result = 0;
@@ -285,6 +285,7 @@ long online_team_members_enumerate(long controller_index, XUID const *team)
 
 		if (task)
 		{
+			// The game always passes 1 as the third argument. What it asks the service for is unknown.
 			if (SUCCEEDED(XOnlineTeamMembersEnumerate(controller_index, *team, 1, NULL,
 				(XONLINETASK_HANDLE *)&task->handle)))
 			{

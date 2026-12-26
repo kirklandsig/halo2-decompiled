@@ -18,6 +18,12 @@ enum
 	k_havok_contact_operation_header_bytes = 0x18
 };
 
+/* Normal and sliding friction rows each have a linear axis and two angular terms.
+   Turning friction uses only the two angular terms. */
+#define k_contact_linear_row_term_bytes 0x30
+#define k_contact_turning_row_term_bytes 0x20
+#define k_contact_row_operation_bytes 4
+
 struct s_havok_event_listener_groups;
 
 typedef s_havok_constraint_description s_havok_constraint_parameters;
@@ -43,7 +49,8 @@ struct s_havok_contact_constraint_prefix;
 /* The owner adjusts the solver's storage requirements as constraints or individual points come and go. */
 struct s_havok_constraint_owner
 {
-	virtual void slot0(void *) = 0;
+	/* The island's deleting destructor occupies this slot. This view never calls it. */
+	virtual void unused_deleting_destructor(void *) = 0;
 	/* Removes the constraint from the island. The add and remove calls below only adjust solver totals. */
 	virtual void remove_constraint(void *constraint) = 0;
 
@@ -75,8 +82,8 @@ struct s_havok_contact_property
 
 /* Friction along two tangents and about the normal is shared by the pair. The solver stores
    each impulse beside its bias. A single contact point has no spin row.
-   s_havok_contact_friction_state reads the tangent arrays as aligned vectors. The constraint sets the
-   alignment here. s_havok_contact_friction_state in havok_solver_rows.cpp uses aligned vectors. */
+   The constraint aligns this record so s_havok_contact_friction_state in havok_solver_rows.cpp
+   can read the two tangent arrays as aligned vectors. */
 struct s_havok_contact_solver_data
 {
 	unsigned long flags; // Bit 2 asks the solver to recompute the turning radius

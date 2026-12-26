@@ -7,6 +7,36 @@
 #include "base_definitions.h"
 #include "squads.h"
 
+struct s_ai_scene_trigger;
+
+/* A scene gives each named role to an actor from one of the script's three AI arguments.
+   An empty dialogue list lets the actor keep its own voice. */
+struct s_ai_scene_role
+{
+	long name;
+	short ai_argument_index;
+	byte unknown06[2];
+	long dialogue_name_count;
+	long *dialogue_names;
+};
+
+CHECK_SIZE(s_ai_scene_role, 0x10);
+CHECK_OFFSET(s_ai_scene_role, ai_argument_index, 4);
+
+struct s_ai_scene
+{
+	long name;
+	byte flags;
+	byte unknown05[3];
+	long trigger_count;
+	s_ai_scene_trigger *triggers;
+	long role_count;
+	s_ai_scene_role *roles;
+};
+
+CHECK_SIZE(s_ai_scene, 0x18);
+CHECK_OFFSET(s_ai_scene, roles, 0x14);
+
 /* The top two bits select the reference type. The low word selects the squad, group, actor or
    starting location. For a location, bits 16 to 29 select its squad. */
 enum
@@ -131,7 +161,10 @@ bool ai_is_at_vitality_floor(long ai_index);
 void ai_set_units_ignored(long list_index, bool ignore);
 void ai_set_target_priority_bonus(long list_index, bool give_bonus);
 
-/* Only enabling cleanup of unseen actors flags their clumps for review. */
+/* Allow or prevent automatic removal of the selected actors. Only enabling removal marks their
+   clumps for review. A clump is a group of actors that share a list of targets. Cleanup waits
+   until the clump has lost contact with players for over ten seconds or has had no contact.
+   It spares awake actors if a player is close or can see them. Sleeping actors skip this test. */
 void ai_set_cleanup_eligibility(long ai_index, bool allow_cleanup);
 
 /* Change hearing for whole squads while AI is active. Individual selections have no effect. */
@@ -147,11 +180,14 @@ void ai_reveal_object_to_squad(long ai_index, long object_index);
 void ai_set_close_approach(long ai_index, bool allow_approach);
 
 /* Return the unit count for population_mode. A single actor must have a unit and counts once in any mode.
-   The optional actor count and mean vitality include all actors. A squad counts each swarm once, using
-   the fraction of its original creatures still alive as its vitality. An empty selection averages zero. */
+   For squads, the mode counts all units, swarm creatures only or units outside swarms.
+   Each living swarm creature counts as one unit. The optional actor count and mean vitality include
+   all actors in every mode. Each swarm counts as one actor. Its vitality is the fraction of its
+   original creatures still alive. An empty selection averages zero. */
 long ai_get_population_statistics(long ai_index, short population_mode, long *actor_count, real *average_vitality);
 
-/* Ignore NONE on either side. Only alliances with the player team can break over incidents. */
+/* Create or renew a team alliance in campaign. Do nothing if either team is NONE.
+   Only alliances with the player team can break over incidents. */
 void ai_create_team_alliance(short team_a, short team_b);
 
 /* For loading and exiting, the low word of filter_range selects the first scenario seat filter and
@@ -176,7 +212,9 @@ void ai_set_unassigned_actor_flag(long unit_index, bool enabled);
 /* Return the low 16 bits of the sum across selected squads, or zero for individual selections. */
 short ai_get_spawn_count(long ai_index);
 
-/* Return the vehicle directly parenting a single actor's unit, or NONE for no vehicle or a squad selection. */
+/* Return the vehicle to which the actor's unit is directly attached, or NONE if there is no such vehicle.
+   If the actor or starting location resolves, the caller must ensure the actor has a unit.
+   Squads, squad groups and unresolved selections return NONE. */
 long ai_find_current_transport(long ai_index);
 
 /* Block or reopen the first seat with this label on the vehicle or its attachments. Return true on a match. */
@@ -185,7 +223,7 @@ bool ai_set_seat_reserved(long vehicle_index, long seat_label, bool block_seat);
 /* Change all collected vehicle seats. Return false only for NONE, even if there are no seats. */
 bool ai_set_all_seats_reserved(long vehicle_index, bool block_seats);
 
-/* Return zero if there are no actors. */
+/* Return the highest alert level among the selected actors, or zero if there are none. */
 short ai_get_maximum_alertness(long ai_index);
 
 /* Play the sound on the actor's unit with sound_scale clamped to [0, 1]. Return its duration in
@@ -194,7 +232,8 @@ short ai_get_maximum_alertness(long ai_index);
 real ai_play_sound_and_wait(
 	long actor_index, long script_index, long label, long sound_index, real scale, real sound_scale);
 
-/* True if a single actor resolves and its unit accepts the default cover pose. */
+/* Ask a peeking unit to return to the cover pose that matches its peek.
+   Return true only if the selection resolves to one actor and its unit accepts the request. */
 bool ai_request_cover_pose(long ai_index);
 
 /* Append to each selected actor's queue. */
@@ -203,11 +242,14 @@ void ai_enqueue_command_script(long ai_index, short script_index);
 /* Interrupt the current order by putting the script first. */
 void ai_push_command_script(long ai_index, short script_index);
 
-/* Discard each selected actor's queue and start with this script. */
+/* Replace each selected actor's queue with this script. If an actor's own script requests
+   the replacement, append the new script and mark the old ones for removal at the next queue
+   update. The actor loses the old scripts even if the replacement fails. */
 void ai_replace_command_scripts(long ai_index, short script_index);
 
-/* For a pair or trio, use the first actor from each selection. Return false if any is missing
-   or the shared script fails to start. */
+/* Start a shared command script for the first actor from each selection.
+   True means all actors were found and the shared record and thread were created.
+   The call can succeed even if no actor gets the script. */
 bool joint_command_script_start_pair(short script_index, long first_ai_index, long second_ai_index);
 bool joint_command_script_start_trio(
 	short script_index, long first_ai_index, long second_ai_index, long third_ai_index);
@@ -215,7 +257,8 @@ bool joint_command_script_start_trio(
 /* Make the actor in this scene role lead the current joint script, if the role exists. */
 void joint_command_script_select_role(long role_name);
 
-/* Test the script definition index, distinct from each running copy in g_command_scripts. */
+/* Return true if any selected actor is running this command script.
+   Supply the script definition index, distinct from each running copy in g_command_scripts. */
 bool ai_is_command_script_running(long ai_index, long script_definition_index);
 
 /* Search every selected actor's queue, including the active script. */
@@ -288,11 +331,12 @@ void __fastcall ai_restore_vitality_and_grenades(long ai_index);
 short __fastcall ai_play_vocalization(long ai_index, long line_name);
 
 /* Return the same line length as ai_play_vocalization, zero without speech. The first actor
-   also tries to watch a nearby or recently seen player for two seconds. */
+   also tries to watch the highest rated player for two seconds. */
 short __fastcall ai_speak_to_player(long ai_index, long line_name);
 
-/* Returns the nearest player unit among references in state 1 or higher, including remembered players. If
-   none qualifies, compares player unit markers to the actor's head. Returns NONE if no unit is found. */
+/* Return the nearest player unit the actor perceives, has just lost, remembers or is reacquiring.
+   If none qualifies, compare the players' head markers to the actor's head.
+   Return NONE if no player unit is found. */
 long __fastcall actor_find_player_to_watch(long actor_index);
 
 /* Creates the flock with the given name if it belongs to the loaded level section. */

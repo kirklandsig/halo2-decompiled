@@ -13,6 +13,7 @@ class c_havok_multisphere_source : public c_havok_shape_user_value
 {
 public:
 	long vector_count;
+	// This view marks the start of the shape's array. Export reads vector_count centres and radii.
 	__m128 vectors[1];
 
 	void havok_multisphere_export_description(s_havok_multisphere_description *out) const;

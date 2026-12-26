@@ -1,16 +1,11 @@
 // @flags /O2 /GL-
 // Convex hull queries find the farthest vertex along a direction or gather vertices by index.
 // Each block stores four x coordinates, then four y coordinates, then four z coordinates.
+#include "havok_matrix_compare.h"
 #include "havok_shape_vertex_layout.h"
 #include <float.h>
 #include <xmmintrin.h>
 #include "havok_hull_vertex_queries.h"
-
-#define k_havok_hull_vertex_block_size 4
-enum
-{
-	k_shuffle_xxxx = 0
-};
 
 enum
 {
@@ -23,7 +18,8 @@ enum
 	k_havok_hull_lanes_123_mask = k_havok_hull_lane_1_mask | k_havok_hull_lane_2_mask | k_havok_hull_lane_3_mask
 };
 
-// Each mask bit marks a vertex whose projection beats the best from earlier blocks.
+// Writes the vertex farthest along the given direction and encodes its index in the fourth component.
+// Each lane holds one vertex's projection. Its mask bit is set if it beats the best from earlier blocks.
 // Ties favor the last matching lane within a block and the first matching block.
 // The returned index can therefore refer to a padding copy of the last vertex.
 // @retail 0x2fd260
@@ -39,9 +35,9 @@ void c_havok_hull_vertex_queries::havok_hull_get_support_vertex(__m128 const *di
 		__m128 const scalar_x = _mm_set_ss(direction->m128_f32[0]);
 		__m128 const scalar_y = _mm_set_ss(direction->m128_f32[1]);
 		__m128 const scalar_z = _mm_set_ss(direction->m128_f32[2]);
-		__m128 const direction_x = _mm_shuffle_ps(scalar_x, scalar_x, k_shuffle_xxxx);
-		__m128 const direction_y = _mm_shuffle_ps(scalar_y, scalar_y, k_shuffle_xxxx);
-		__m128 const direction_z = _mm_shuffle_ps(scalar_z, scalar_z, k_shuffle_xxxx);
+		__m128 const direction_x = _mm_shuffle_ps(scalar_x, scalar_x, k_havok_splat_x);
+		__m128 const direction_y = _mm_shuffle_ps(scalar_y, scalar_y, k_havok_splat_x);
+		__m128 const direction_z = _mm_shuffle_ps(scalar_z, scalar_z, k_havok_splat_x);
 		__m128 const z = _mm_mul_ps(direction_z, block->coordinates[2]);
 		__m128 const y = _mm_mul_ps(direction_y, block->coordinates[1]);
 		__m128 const x = _mm_mul_ps(direction_x, block->coordinates[0]);
@@ -142,6 +138,7 @@ void c_havok_hull_vertex_queries::havok_hull_get_support_vertex(__m128 const *di
 	{
 		support->m128_f32[component] = found->coordinates[component].m128_f32[lane];
 	}
+	// The index occupies the low bits of the float, so this is an integer store.
 	((int *)support)[3] = best_index | k_havok_vertex_id_float_tag;
 }
 

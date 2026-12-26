@@ -24,9 +24,11 @@
 /* An anchor that has no point on the screen lies here, outside every view. */
 #define k_anchor_off_screen 10000.0f
 
-// Gives the point on the screen of an anchor (e_hud_anchor). In first person the camera's screen shift
-// lowers the center by the size of the deviation. An unnamed anchor needs the current hud status and follows
-// the primary weapon's target during lock acquisition or lock, going off screen if it cannot be projected.
+// Gives the point on the screen of an anchor (e_hud_anchor): a corner of the safe area or its middle.
+// In first person the center's height is that of the point one unit ahead of the camera, lowered by the view's
+// deviation, which is how far the camera's screen shift moves that point.
+// Any value outside e_hud_anchor needs the current hud status. It follows the primary weapon's target during lock
+// acquisition or lock, and goes off screen without a target or if the target cannot be projected.
 // @retail 0x1396c7
 void new_hud_get_anchor_position(long anchor, point2f *point)
 {

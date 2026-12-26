@@ -122,28 +122,31 @@ CHECK_OFFSET(s_player_slot_view, name, 0xc1c);
 CHECK_OFFSET(s_player_slot_view, presence, 0xc5c);
 CHECK_OFFSET(s_player_slot_view, session_id, 0xc66);
 
-/* NONE starts the walk at slot zero. The last slot ends it with NONE. */
+/* Gives the slot after index for a walk over all four. NONE starts the walk at slot zero.
+   The last slot ends it with NONE. */
 long player_slot_iterate_next(long index);
 
 /* Counts every slot with a signed-in profile, including offline players and guests. */
 short __fastcall player_slot_count_active(void);
 
-/* Includes offline players. Only the guest bits of the stored online user exclude a signed-in slot. */
+/* Counts the signed-in slots, including offline players, except those whose stored online user is a guest. */
 short __fastcall player_slot_count_signed_in_non_guests(void);
 
-/* Returns the first signed-in slot (e_signed_in_player) or NONE. */
+/* Returns the index of the first signed-in slot, or NONE. The mode is an e_signed_in_player and
+   tells whether guests count. */
 long __fastcall player_slot_find_signed_in(long mode);
 
 /* Copies the profile and file index. A slot index of NONE or a signed-out slot yields zeros and NONE. */
 void __fastcall player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
 
-/* Only signed-in slots count. Built-in profiles held in memory never count as in use. */
+/* Tells whether a signed-in slot uses the saved profile. Built-in profiles held in memory never count
+   as in use. */
 bool __fastcall player_slot_profile_in_use(long profile_index);
 
-/* Reads the stored team even when the slot is signed out. */
+/* Gets the slot's team, or NONE if it is unassigned. A signed-out slot gives its stored team. */
 long __fastcall player_slot_get_team(long index);
 
-/* Either a clan lookup or a member lookup keeps the slot busy. */
+/* Tells whether the slot's clan lookup or member lookup is still under way. */
 bool __fastcall player_slot_live_tasks_pending(long index);
 
 /* Copies the clan record. A zero clan ID clears the output and returns false. */

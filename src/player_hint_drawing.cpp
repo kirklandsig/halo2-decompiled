@@ -1,0 +1,340 @@
+// @flags /O2 /arch:SSE /Gr
+/* Draws the message at the center of a player's view and the panel behind it: the betrayal prompt, a message of
+   a script or the control hint that player_hints.cpp chose. */
+
+#include "hs_game_evaluators.h"
+#include "hud_status.h"
+#include "bitmap_sequences.h"
+#include "player_datum.h"
+#include "base_definitions.h"
+#include "globals.h"
+#include <string.h>
+#include <limits.h>
+#include <wchar.h>
+#include "interface_draw_inputs.h"
+#include "slot_handler.h"
+#include "game_engine_shared_rules.h"
+#include "player_hint_drawing.h"
+#include "render_device.h"
+#include "player_betrayal_limits.h"
+#include "player_betrayal_prompt.h"
+#include "render_queue.h"
+#include "interface_bitmap_quad.h"
+#include "player_hint_state.h"
+#include "shader_external_vector.h"
+#include "new_hud_state_and_layouts.h"
+#include "localized_string_tables.h"
+#include "user_interface_text_parser.h"
+#include "new_hud_player_style.h"
+#include "text_layout.h"
+#include "player_hints.h"
+#include "render_view_storage.h"
+
+void player_hint_build_quad(short_rectangle2d const *bounds, point2f *points, long first_corner);
+
+enum
+{
+	k_first_alternate_style_model = 1,
+	k_second_alternate_style_model = 3,
+	k_hint_panel_inset = 8,
+	k_hint_edge_width = 10,
+	k_hint_quad_points = 4,
+	k_hint_full_screen_font = 6,
+	k_hint_split_screen_font = 5,
+	k_hint_center_alignment = 2,
+	k_hint_horizontal_padding = 5,
+	k_hint_vertical_padding = 1,
+	_hint_active = 2,
+	_hint_grace_period = 3
+};
+
+// Draws the hint panel in the local player's HUD style and tells the caller whether to draw the text.
+// An unset shader or bitmap allows text alone. If a configured texture is unavailable, the caller skips the text too.
+// @retail 0x1e9140
+bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
+{
+	s_hud_globals_definition *definition = g_hud_tag_settings;
+	long shader_index = definition->hint_shader_index;
+	// The byte base lets the compiler select offsets before loading the four tag indices to match the original's code.
+	byte *bitmaps = (byte *)definition;
+	bool result = true;
+	long diagonal, corner, edge, center;
+	bool alternate = false;
+
+	// Choose the texture set for this view.
+	if (g_render_view_storage.view_context.local_user != NONE)
+	{
+		long player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
+		if (player_index != NONE)
+		{
+			s_player_datum *player = (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * (long)sizeof(s_player_datum));
+			alternate = player->settings.representation_byte == k_first_alternate_style_model ||
+				player->settings.representation_byte == k_second_alternate_style_model;
+		}
+	}
+	if (alternate)
+	{
+		corner = *(long *)(bitmaps + (long)offsetof(s_hud_globals_definition, alternate_hint_panel.corner.tag_index));
+		diagonal = *(long *)(bitmaps + (long)offsetof(s_hud_globals_definition, alternate_hint_panel.diagonal.tag_index));
+		edge = *(long *)(bitmaps + (long)offsetof(s_hud_globals_definition, alternate_hint_panel.edge.tag_index));
+		center = *(long *)(bitmaps + (long)offsetof(s_hud_globals_definition, alternate_hint_panel.center.tag_index));
+	}
+	else
+	{
+		corner = *(long *)(bitmaps + (long)offsetof(s_hud_globals_definition, hint_panel.corner.tag_index));
+		diagonal = *(long *)(bitmaps + (long)offsetof(s_hud_globals_definition, hint_panel.diagonal.tag_index));
+		edge = *(long *)(bitmaps + (long)offsetof(s_hud_globals_definition, hint_panel.edge.tag_index));
+		center = *(long *)(bitmaps + (long)offsetof(s_hud_globals_definition, hint_panel.center.tag_index));
+	}
+
+	// Request all four textures before drawing any part of the panel.
+	if (shader_index != NONE && corner != NONE && diagonal != NONE && edge != NONE && center != NONE)
+	{
+		s_bitmap_data *corner_bitmap = (s_bitmap_data *)((s_bitmap_tag *)g_tag_instances[corner & 0xffff].bytes)->bitmaps;
+		s_bitmap_data *diagonal_bitmap = (s_bitmap_data *)((s_bitmap_tag *)g_tag_instances[diagonal & 0xffff].bytes)->bitmaps;
+		s_bitmap_data *edge_bitmap = (s_bitmap_data *)((s_bitmap_tag *)g_tag_instances[edge & 0xffff].bytes)->bitmaps;
+		s_bitmap_data *center_bitmap = (s_bitmap_data *)((s_bitmap_tag *)g_tag_instances[center & 0xffff].bytes)->bitmaps;
+		if (!bitmap_predict_texture(corner_bitmap))
+			result = false;
+		if (!bitmap_predict_texture(diagonal_bitmap))
+			result = false;
+		if (!bitmap_predict_texture(edge_bitmap))
+			result = false;
+		if (!bitmap_predict_texture(center_bitmap))
+			result = false;
+		if (result)
+		{
+			// Inset the text bounds and translate them into screen coordinates.
+			short_rectangle2d inner;
+			inner.left = bounds->left + k_hint_panel_inset;
+			inner.top = bounds->top + k_hint_panel_inset;
+			inner.right = bounds->right - k_hint_panel_inset;
+			inner.bottom = bounds->bottom - k_hint_panel_inset;
+			inner.left += g_render_view_storage.camera.left;
+			inner.right += g_render_view_storage.camera.left;
+			inner.bottom += g_render_view_storage.camera.top;
+			inner.top += g_render_view_storage.camera.top;
+
+			// Fill the center with the whole texture.
+			short_rectangle2d piece = inner;
+			real coordinates[4];
+			coordinates[0] = 0.0f;
+			coordinates[1] = 1.0f;
+			coordinates[2] = 0.0f;
+			coordinates[3] = 1.0f;
+			point2f points[k_hint_quad_points];
+			player_hint_build_quad(&piece, points, 0);
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, center, 0, shader_index);
+
+			// Rotate the edge texture for each side.
+			short top = inner.top - k_hint_edge_width;
+			piece.top = top;
+			piece.left = inner.left;
+			piece.right = inner.right;
+			piece.bottom = inner.top;
+			player_hint_build_quad(&piece, points, 0);
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, edge, 0, shader_index);
+			piece.top = inner.bottom;
+			short bottom = inner.bottom + k_hint_edge_width;
+			piece.bottom = bottom;
+			piece.left = inner.left;
+			piece.right = inner.right;
+			player_hint_build_quad(&piece, points, 2);
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, edge, 0, shader_index);
+			short left = inner.left - k_hint_edge_width;
+			piece.left = left;
+			piece.bottom = inner.bottom;
+			piece.top = inner.top;
+			piece.right = inner.left;
+			player_hint_build_quad(&piece, points, 1);
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, edge, 0, shader_index);
+			short right = inner.right + k_hint_edge_width;
+			piece.right = right;
+			piece.bottom = inner.bottom;
+			piece.left = inner.right;
+			piece.top = inner.top;
+			player_hint_build_quad(&piece, points, 3);
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, edge, 0, shader_index);
+
+			// Opposite corners share a texture, rotated half a turn.
+			piece.left = left;
+			piece.top = top;
+			piece.right = inner.left;
+			piece.bottom = inner.top;
+			player_hint_build_quad(&piece, points, 0);
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, corner, 0, shader_index);
+			piece.top = inner.bottom;
+			piece.right = right;
+			piece.bottom = bottom;
+			piece.left = inner.right;
+			player_hint_build_quad(&piece, points, 2);
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, corner, 0, shader_index);
+			piece.left = inner.right;
+			piece.top = top;
+			piece.right = right;
+			piece.bottom = inner.top;
+			player_hint_build_quad(&piece, points, 0);
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, diagonal, 0, shader_index);
+			piece.left = left;
+			piece.top = inner.bottom;
+			piece.bottom = bottom;
+			piece.right = inner.left;
+			player_hint_build_quad(&piece, points, 2);
+			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, diagonal, 0, shader_index);
+		}
+	}
+	return result;
+}
+
+extern long g_render_player_view_count;
+
+/* Text outside the four local player views stays fully opaque. */
+PRIVATE inline real player_hint_get_view_alpha(long index)
+{
+	real result;
+	if (index >= 0 && index < k_hud_user_count)
+		result = g_interface_draw_inputs.user_values[index];
+	else
+		result = 1.0f;
+	return result;
+}
+
+// The center of the player's view holds one message. A betrayal prompt takes priority over
+// a scripted message, which in turn takes priority over the active hint.
+// @retail 0x1e6fe0
+void player_hint_draw(long local_player_index)
+{
+	s_player_hint_globals *globals = g_player_hint_globals;
+	if (!globals->hints_enabled)
+		return;
+	word text[k_engine_text_capacity];
+	word temporary[k_engine_text_capacity];
+	text[0] = 0;
+	bool show_betrayal_prompt = false;
+
+	// Try the betrayal prompt first so the name substitution uses the right player.
+	if (local_player_index != NONE)
+	{
+		long player_index = g_local_player_assignments->entries[local_player_index];
+		long betrayer_player_index;
+		if (player_index != NONE && game_engine_has_betrayal_prompt(player_index, &betrayer_player_index))
+		{
+			// The prompt uses this HUD slot for the betrayer's name until text substitution finishes.
+			((s_new_hud_globals *)g_new_hud_state)->betrayer_player_index = betrayer_player_index;
+			temporary[0] = 0;
+			if (player_can_boot_betrayer(player_index))
+				hud_get_message_text(g_hud_tag_settings->boot_betrayer_prompt, temporary);
+			else
+				hud_get_message_text(g_hud_tag_settings->betrayal_message, temporary);
+			wcsncpy((wchar_t *)text, (wchar_t const *)temporary, k_engine_text_capacity - 1);
+			text[k_engine_text_capacity - 1] = 0;
+			parse_text_substitutions(text, k_engine_text_capacity);
+			((s_new_hud_globals *)g_new_hud_state)->betrayer_player_index = NONE;
+			show_betrayal_prompt = true;
+		}
+	}
+
+	// A scripted message bypasses the hint's display limit while its timer keeps running.
+	if (!show_betrayal_prompt)
+	{
+		long string_handle;
+		if (globals->is_hint_overridden && globals->scripted_hint_string_id != 0 && globals->scripted_hint_string_id != NONE)
+			string_handle = globals->scripted_hint_string_id;
+		else
+		{
+			s_player_hint_state *players = globals->players;
+			long index = players[local_player_index].current_hint_index;
+			s_player_hint_state *state = &players[local_player_index];
+			if (index == NONE)
+				return;
+			s_player_hint_transition *transition = &players[local_player_index].transitions[index];
+			if (transition->state != _hint_active && transition->state != _hint_grace_period)
+				return;
+			s_player_hint_definition *entry = player_hint_get_definition(index);
+			if (!entry)
+				return;
+			// The display limit is in seconds. Zero leaves the hint visible for its entire active period.
+			word delay = entry->display_limit_seconds;
+			if (delay && g_game_time_globals->ticks_per_second * delay <= state->elapsed_ticks)
+				return;
+			string_handle = player_hint_get_string_id(state->current_hint_index);
+		}
+		temporary[0] = 0;
+		if (g_hud_tag_settings && g_hud_tag_settings->string_list != NONE)
+			localized_text_copy(g_hud_tag_settings->string_list, string_handle, temporary);
+		wcsncpy((wchar_t *)text, (wchar_t const *)temporary, k_engine_text_capacity - 1);
+		text[k_engine_text_capacity - 1] = 0;
+		parse_text_substitutions(text, k_engine_text_capacity);
+	}
+	if (!text[0])
+		return;
+
+	// Choose the font for the view size and the color for the HUD style.
+	color4f default_color = *(color4f const *)g_color_argb_black;
+	long font = g_render_player_view_count <= 1 ? k_hint_full_screen_font : k_hint_split_screen_font;
+	color4f color;
+	bool alternate = new_hud_is_alternate_style(g_render_view_storage.view_context.local_user);
+	if (alternate)
+	{
+		color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
+		color.red = 0.9647059f;
+		color.green = 0.8627451f;
+	}
+	else
+	{
+		color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
+		color.red = 0.7137255f;
+		color.green = 0.85882354f;
+	}
+	color.blue = 1.0f;
+	default_color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
+	text_set_style(font, NONE, k_hint_center_alignment, 0, &color, &default_color);
+	text_set_color(&color);
+
+	// Measure without clipping, then center the padded text within this view.
+	short_rectangle2d limits;
+	limits.left = SHRT_MIN;
+	limits.top = SHRT_MIN;
+	limits.right = SHRT_MAX;
+	limits.bottom = SHRT_MAX;
+	short_rectangle2d bounds, measured;
+	text_measure_string(text, &limits, &bounds, &measured, 1.0f);
+	long center_x = (g_render_view_storage.camera.safe_area.left + g_render_view_storage.camera.safe_area.right) / 2 -
+		g_render_view_storage.camera.left;
+	long center_y = (g_render_view_storage.camera.safe_area.top + g_render_view_storage.camera.safe_area.bottom) / 2 -
+		g_render_view_storage.camera.top;
+	long half_width = (short)(bounds.right - bounds.left) / 2 + k_hint_horizontal_padding;
+	long half_height = (short)(bounds.bottom - bounds.top) / 2 + k_hint_vertical_padding;
+	limits.left = (short)(center_x - half_width);
+	limits.top = (short)(center_y - half_height);
+	limits.right = (short)(center_x + half_width);
+	limits.bottom = (short)(center_y + half_height);
+
+	// Wait for the panel textures before showing the message.
+	if (player_hint_draw_background((short_rectangle2d const *)&limits))
+		text_draw_string(&limits, (word const *)text, NULL, NULL, 0, 1.0f, 0, NULL);
+}
+
+/* Builds a rectangle for a piece of the hint panel. first_corner selects where the top left corner
+   falls in the clockwise sequence of points, rotating the texture in quarter turns.
+   The point pointers match the original's code. */
+// @retail 0x1e90b0
+void player_hint_build_quad(const short_rectangle2d *bounds, point2f *points, long first_corner)
+{
+	real left = (real)bounds->left;
+	real right = (real)bounds->right;
+	real top = (real)bounds->top;
+	real bottom = (real)bounds->bottom;
+	point2f *point = &points[first_corner % k_hint_quad_points];
+	point->x = left;
+	point->y = top;
+	point = &points[(first_corner + 1) % k_hint_quad_points];
+	point->x = right;
+	point->y = top;
+	point = &points[(first_corner + 2) % k_hint_quad_points];
+	point->x = right;
+	point->y = bottom;
+	point = &points[(first_corner + 3) % k_hint_quad_points];
+	point->x = left;
+	point->y = bottom;
+}

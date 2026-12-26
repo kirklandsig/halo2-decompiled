@@ -107,7 +107,7 @@ struct s_interface_quad_request
 	short third_stage_mode;   /* e_interface_quad_combine */
 	union
 	{
-		short blend_mode;
+		short blend_mode; /* e_render_blend_mode */
 		word unsigned_blend_mode;
 	};
 	bool point_sampled;
@@ -140,8 +140,9 @@ CHECK_OFFSET(s_interface_quad_request, point_sampled, 0x96);
 CHECK_OFFSET(s_interface_quad_request, point_sampled, 0x96);
 CHECK_OFFSET(s_interface_quad_request, preserve, 0x97);
 
-/* Bounds are in pixels. All four corners use the same packed ARGB color and sample the top left of the
-   second image in the default bitmap tag. Drawing requires a loaded scenario and a screen view. */
+/* Fills a rectangle on the screen with one packed ARGB color. Bounds are in pixels. All four corners
+   sample the top left of the second image in the default bitmap tag. Drawing requires a loaded scenario
+   and a screen view. */
 void __fastcall interface_rectangle_fill(short_rectangle2d const *bounds, dword color);
 
 #endif

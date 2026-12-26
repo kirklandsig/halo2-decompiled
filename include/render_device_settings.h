@@ -13,8 +13,8 @@ struct s_render_device_settings
 	byte depth_format; /* Zero selects D24S8. Nonzero selects D24S8 + 1. */
 	byte interval_flag; /* Sets the top bit of presentation intervals 1 and 2. */
 	short interval; /* Display immediately (0) or every one or two refreshes. */
-	long quality; /* Flicker filter level, 0 to 5. Out-of-range values select 3. */
-	long extra; /* Low byte switches the soft display filter. */
+	long flicker_filter_level; /* 0 to 5. Out-of-range values select 3. */
+	long soft_picture_filter; /* Only the low byte counts. Zero switches the filter off. */
 };
 CHECK_SIZE(s_render_device_settings, 0xc);
 
@@ -43,8 +43,8 @@ struct s_runtime_device_configuration
 			short interval;
 		};
 	};
-	long quality;
-	long extra;
+	long flicker_filter_level;
+	long soft_picture_filter;
 };
 CHECK_SIZE(s_runtime_device_configuration, sizeof(s_render_device_settings));
 

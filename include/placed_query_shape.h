@@ -33,17 +33,18 @@ struct s_havok_volume_pointer_array
 };
 
 /* The broad phase finds objects whose bounds overlap. When bounds change, update_bounds reports
-   which pairs start or stop overlapping. */
+   which pairs start or stop overlapping. This view of c_havok_axis_sweep has the first functions of its table.
+   Those called _slot only keep the others in their places. */
 class c_havok_broadphase_overlap_finder
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	/* Adding an object reports its new overlaps. */
 	virtual void havok_sweep_add_box(void *handle, s_havok_query_volume_bounds const *bounds, s_havok_stack_pair_array *added) {}
-	virtual void slot_2() {}
+	virtual void insert_boxes_slot() {}
 	/* Removing an object reports the overlaps that end. */
 	virtual void havok_sweep_remove_box(void *handle, s_havok_stack_pair_array *removed) {}
-	virtual void slot_4() {}
+	virtual void remove_boxes_slot() {}
 	virtual void update_bounds(void **handles, s_havok_query_volume_bounds const *bounds, long count,
 		s_havok_stack_pair_array *added, s_havok_stack_pair_array *removed) {}
 };
@@ -136,7 +137,7 @@ public:
 	/* Notifies listeners even for an absent body. A box removes the first match and a placed
 	   shape removes the last. The last entry fills the gap. */
 	virtual void remove_body(void *entry) = 0;
-	virtual void slot_9();
+	virtual void empty_overlap_callback();
 	/* The world passes a bounds record, which begins with the two corners. */
 	void get_bounds(s_havok_query_volume_bounds *out) { get_bounds(&out->minimum); }
 #endif
@@ -145,16 +146,17 @@ public:
 	void havok_volume_update_overlaps(s_havok_query_volume_bounds const *bounds);
 };
 
-/* The placed volume stores the result of slot_5 in shape_kind. The shape computes its bounds
-   under the supplied transform and expands them by the tolerance. */
+/* The collision shape that a placed volume tests with. shape_kind returns an e_havok_shape_type, which the
+   volume keeps in its own shape_kind. That is not the volume's kind(), which tells a box from a placed shape.
+   get_bounds computes the bounds under the supplied transform and expands them by the tolerance. */
 class c_havok_query_volume_shape : public c_havok_referenced_object
 {
 public:
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void *kind() { return 0; }
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void *shape_kind() { return 0; }
 	virtual void get_bounds(
 		s_havok_query_transform const &transform, float tolerance, s_havok_query_volume_bounds *bounds) const {}
 };
@@ -187,20 +189,25 @@ public:
 	s_havok_query_volume_bounds bounds; /* Start of body.placement. Queries compute fresh bounds separately. */
 	s_havok_query_transform transform;
 
+	/* Moves the volume to the given place and updates its bounds and overlaps in the broad phase.
+	   The volume must belong to a world. */
 	void query_shape_set_transform(hkTransform const &transform);
 
-	/* The caller supplies an empty property list because the object appends its properties. */
+	/* Copies the shape, broad phase type, collision filter, properties and transform into the description.
+	   The caller supplies an empty property list because the object appends its properties. */
 	void havok_query_shape_get_description(s_havok_placed_shape_description *description) const;
 
-	/* Computes both corners using the current transform and the owning world's tolerance. */
+	/* Computes both corners using the current transform and the owning world's tolerance.
+	   The volume must belong to a world. */
 	void havok_query_shape_get_bounds(s_havok_query_volume_bounds *bounds_out) const;
 
-	/* Replaces the filter and properties, keeping the current shape. Updates the pose only
+	/* Applies a description's filter, properties and transform, keeping the current shape. Updates the pose only
 	   if an x, y or z component of a rotation column or the translation differs by more than
 	   0.0001. That update requires a world to recompute bounds and report overlaps. */
 	void havok_query_shape_apply_description(s_havok_placed_shape_description const *description);
 
-	/* Retains the new shape before releasing the old one. Only a volume in a world updates overlaps. */
+	/* Gives the volume another collision shape. Retains the new shape before releasing the old one.
+	   Only a volume in a world updates overlaps. */
 	void havok_placed_shape_replace(c_havok_query_volume_shape *shape);
 };
 

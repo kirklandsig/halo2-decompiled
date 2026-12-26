@@ -1,6 +1,5 @@
 /* One actor leads a joint behavior and invites others. Each keeps a place in the joint
-   and a behavior slot of its own. Groups choose a child behavior for each participant.
-   Deleting an object clears its name from the sets of dynamic firing points it owns. */
+   and a behavior slot of its own. Groups choose a child behavior for each participant. */
 
 #ifndef AI_JOINT_BEHAVIORS_H
 #define AI_JOINT_BEHAVIORS_H
@@ -132,9 +131,6 @@ void __fastcall joint_remove_participant(s_joint_behavior_state *behavior);
 
 /* Count pending candidates in the joint, including actors with no slot for the invitation. */
 long __fastcall joint_count_invited_participants(joint_state const *joint);
-
-/* Clears the deleted object from the sets of dynamic firing points it owned. */
-void __fastcall dynamic_firing_points_on_object_deleted(long object_index);
 
 /* An invitation stops counting on its expiration tick. joint_choose_invitation_slot treats it as expired
    only on the following tick. */

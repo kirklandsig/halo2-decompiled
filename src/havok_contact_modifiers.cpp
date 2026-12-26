@@ -3,6 +3,7 @@
 // or a velocity bias and reserves space for the extra solver operations.
 
 #include "havok_contact_modifiers.h"
+#include "havok_constraint_manager.h"
 #include <string.h>
 
 enum
@@ -40,11 +41,12 @@ static __forceinline void install_mass_scales(s_havok_contact_modifier_view *con
 	contact->table = g_havok_mass_scaled_contact_table;
 }
 
+// Installs inverse mass and inverse inertia scales on a contact that has no modifier yet.
 // Orders the scales by the bodies in the contact, which can differ from the caller's order.
 // @retail 0x315340
 void __cdecl havok_contact_set_mass_scales(void *manager, hkEntity *first, hkEntity *second, float scale_first, float scale_second)
 {
-	s_havok_contact_modifier_view *contact = (s_havok_contact_modifier_view *)((unsigned char *)manager + 0x10);
+	s_havok_contact_modifier_view *contact = (s_havok_contact_modifier_view *)&((c_havok_contact_constraint_manager *)manager)->constraint;
 	if (contact->table == g_havok_unmodified_contact_table)
 	{
 		unsigned long scale_a_bits;
@@ -75,7 +77,7 @@ static __forceinline void store_modifier_sign(float *out, float value)
 // @retail 0x3153c0
 void __cdecl havok_contact_set_velocity(void *manager, void *body, void const *velocity)
 {
-	s_havok_contact_modifier_view *contact = (s_havok_contact_modifier_view *)((unsigned char *)manager + 0x10);
+	s_havok_contact_modifier_view *contact = (s_havok_contact_modifier_view *)&((c_havok_contact_constraint_manager *)manager)->constraint;
 	float sign = 1.0f;
 	if (contact->body_a == body)
 	{

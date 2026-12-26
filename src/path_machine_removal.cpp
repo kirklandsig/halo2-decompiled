@@ -4,7 +4,7 @@
 #include "object_datum.h"
 #include "globals.h"
 #include "path_machine_removal.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 
 CHECK_SIZE(s_output_entry, 0x10);
 

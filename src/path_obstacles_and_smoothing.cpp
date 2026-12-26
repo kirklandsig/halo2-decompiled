@@ -1,7 +1,8 @@
 /* The actor steers around nearby objects represented by circles on the ground plane.
    Overlapping circles form groups for avoidance. Path smoothing skips unnecessary steps
    and finds waypoints around the corners of closed sectors.
-   Start at obstacle_list_collect_nearby for obstacles and path_smooth_steps at the end for smoothing. */
+   Start at obstacle_list_collect_nearby for obstacles and path_smooth_steps at the end for smoothing.
+   Left and right are as seen from above: the left of a direction (x, y) is (-y, x). */
 
 #include "ai_team_sides.h"
 #include "angles.h"
@@ -14,7 +15,7 @@
 #include "vector_products.h"
 #include <math.h>
 #include <string.h>
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "sound_level_constants.h"
 #include "new_hud_player_icon.h"
 #include "simulation_entity_create.h"
@@ -35,24 +36,26 @@
 #include "matrix_products.h"
 #include "havok_components.h"
 #include "scenario_flocks.h"
+#include "machine_object_type.h"
+#include "unit_record.h"
+#include "bit_vector.h"
 
 enum
 {
 	k_obstacle_bit_vector_words = 2,
-	k_invalid_pathfinding_index = 0xffff,
 	_pathfinding_surface_sector_edge = 0,
 	k_maximum_boundary_vertex_steps = 50,
 };
 
 #define k_obstacle_tangent_clearance_margin 0.00390625f
 
-#define k_pathfinding_sector_walkable_flag 1
-#define k_pathfinding_sector_breakable_flag 2
 #define k_full_turn_radians 6.2831855f
 #define k_maximum_smooth_distance_squared 400.0f
+#define k_cosine_45_degrees 0.70710677f
+#define k_maximum_nearby_objects 128
 
 /* Flag bits on an object, a biped's vitality flags and an object definition that exclude an object
-   from obstacles. With restricted_spheres only spheres with bit 2 set count. */
+   from obstacles. With restricted_spheres only spheres with k_obstacle_sphere_on_restricted_object_flag count. */
 struct s_obstacle_object_flags
 {
 	dword : 22;
@@ -75,17 +78,23 @@ struct s_obstacle_definition_flags
 	word : 12;
 };
 
+#define k_object_ai_destructible_flag 2 /* in the flags of s_object_ai_properties */
+
 /* Short view of s_object_ai_properties. The path search tests the destructible bit in a word.
    Using the full record here changes the generated code. */
 struct s_obstacle_ai_properties
 {
-	word flags;
+	word flags; /* The low byte is flags_low there. */
 	byte field_2[0xc - 2];
 	short obstacle_priority;
 };
 
-/* An obstacle sphere in a collision model. Bits of flags: 0 counts even for a machine whose other spheres
-   do not, 1 counts only for an actor in a vehicle, 2 counts even with restricted_spheres. */
+/* Flags of an obstacle sphere */
+#define k_obstacle_sphere_on_clear_machine_flag 1 /* counts even on a machine whose other spheres do not */
+#define k_obstacle_sphere_for_vehicles_flag 2 /* counts only for an actor in a vehicle */
+#define k_obstacle_sphere_on_restricted_object_flag 4 /* counts even on an object with restricted_spheres set */
+
+/* An obstacle sphere in a collision model */
 struct s_obstacle_sphere
 {
 	short node;
@@ -94,7 +103,8 @@ struct s_obstacle_sphere
 	real radius;
 };
 
-struct s_obstacle_physics_view
+/* Short view of a collision model */
+struct s_obstacle_collision_model_view
 {
 	byte field_0[0x24];
 	long count;
@@ -111,9 +121,10 @@ static inline real length_sq2f(point2f const *v)
 	return v->x * v->x + v->y * v->y;
 }
 
+/* Unlike bit_vector_set in bit_vector.h, this one only sets bits. */
 static inline void bit_vector_set(dword *bits, long index)
 {
-	bits[index >> 5] |= 1 << (index & 31);
+	bits[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 }
 
 /* The two directions that just touch a circle whose center lies at the distance along the direction, one on
@@ -276,7 +287,12 @@ struct s_obstacle_object_view
 	long support_object_index;
 };
 
-/* The machine definition can restrict the obstacle test to spheres with bit 0 set. */
+/* Two flags of a machine definition decide when a machine is out of the way. Then only its spheres with
+   k_obstacle_sphere_on_clear_machine_flag count. */
+#define k_machine_is_obstacle_flag 1 /* without it the machine is always out of the way */
+#define k_machine_is_clear_when_open_flag 2 /* out of the way while it is open or can open by itself */
+
+/* Short view of a machine definition */
 struct s_obstacle_device_definition
 {
 	byte unknown000[0x11e];
@@ -288,18 +304,20 @@ static inline s_obstacle_object_view *obstacle_object_get(long object_index)
 	return (s_obstacle_object_view *)ai_object_get(object_index);
 }
 
-/* Collects nearby collision-model obstacle spheres that pass the object, team and path filters. Objects the
-   actor can act on and, when driving, friendly vehicles driving ahead go into blocking_obstacles, or are
-   skipped if it is NULL. Each list holds up to 64 circles on the ground plane. Requires non-NULL settings. */
+/* Fills the two lists with the objects near the position that are in the actor's way, as circles on the ground plane.
+   The circles come from the obstacle spheres in the collision models of the objects. Objects that the actor can act
+   on, for example smash or vault, go into blocking_obstacles or are skipped if it is NULL. So do friendly vehicles
+   driving ahead when the actor is in a vehicle. The other objects in the way go into obstacles. Each list holds up to
+   64 circles. Requires non-NULL settings. */
 // @retail 0x2c0d60
 void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path_settings const *settings,
     s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles, point3f const *position, real radius,
     vector3f const *direction, vector3f const *previous_direction, long unit_index, long ignore_index)
 {
     short ignore_priority = 0;
-    short block_priority = 0;
-    short range_min = 0;
-    short range_max = 0;
+    short smash_priority = 0;
+    short minimum_jump_priority = 0;
+    short maximum_jump_priority = 0;
     s_obstacle_object_view *self_unit = NULL;
     s_actor_view *actor = NULL;
     bool straight = true;
@@ -324,11 +342,11 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         if (settings)
         {
             if (TEST_FIELD_BIT(flags & k_obstacle_collect_ignore)) ignore_priority = settings->max_ignore_priority;
-            if (TEST_FIELD_BIT(flags & k_obstacle_collect_smash)) block_priority = settings->max_smash_priority;
+            if (TEST_FIELD_BIT(flags & k_obstacle_collect_smash)) smash_priority = settings->max_smash_priority;
             if (TEST_FIELD_BIT(flags & k_obstacle_collect_jump))
             {
-                range_min = settings->min_jump_priority;
-                range_max = settings->max_jump_priority;
+                minimum_jump_priority = settings->min_jump_priority;
+                maximum_jump_priority = settings->max_jump_priority;
             }
         }
     }
@@ -338,7 +356,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
     }
     // Without a unit, a slightly raised point identifies the search location.
     s_location location;
-    if (unit_index != NONE)
+    if (unit_index != NONE) // the eight bytes of the location are copied as one number to match the original's code
         *(__int64 *)&location = *(__int64 *)&obstacle_object_get(unit_index)->location;
     else
     {
@@ -346,19 +364,19 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         vector3f_add_scaled((vector3f const *)position, g_real_math_up3d, 0.05f, (vector3f *)&raised);
         location_find_for_position(&location, &raised);
     }
-    long object_indices[128];
-    short object_count = objects_search_by_radius(1, k_object_units_scenery_machines_crates_mask,
-        &location, position, radius, object_indices, 128);
-    s_object_marker first_markers[k_maximum_transition_markers];
-    s_object_marker second_markers[k_maximum_transition_markers];
-    s_object_marker third_markers[k_maximum_transition_markers];
+    long object_indices[k_maximum_nearby_objects];
+    short object_count = objects_search_by_radius(k_search_collidable_objects_flag,
+        k_object_units_scenery_machines_crates_mask, &location, position, radius, object_indices, k_maximum_nearby_objects);
+    s_object_marker vault_markers[k_maximum_transition_markers];
+    s_object_marker leap_markers[k_maximum_transition_markers];
+    s_object_marker climb_markers[k_maximum_transition_markers];
     for (short i = 0; i < object_count; ++i)
     {
         long object_index = object_indices[i];
         s_obstacle_object_view *object = obstacle_object_get(object_index);
         real inflation = 0.0f;
         bool skip_classification = false;
-        bool device_spheres = false;
+        bool only_marked_spheres = false;
         bool restricted_spheres = false;
         if (object_index == unit_index || object_index == ignore_index)
             continue;
@@ -369,7 +387,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         if (object_or_parent_hidden(object_index))
             continue;
         // The biped can ignore the object it stands on.
-        if (self_unit && self_unit->physics_mode == 1 && object_index == self_unit->support_object_index)
+        if (self_unit && self_unit->physics_mode == _biped_physics_walking && object_index == self_unit->support_object_index)
             continue;
         long type = obstacle_object_get(object_index)->type;
         if (type == _object_kind_biped)
@@ -378,8 +396,9 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                 continue;
             if (actor_index != NONE)
             {
+                // A biped that the actor has not perceived is no obstacle to it.
                 long reference_index = actor_resolve_object_prop(object_index, actor_index, false);
-                if (reference_index != NONE && prop_ref_get(reference_index)->state < 1)
+                if (reference_index != NONE && prop_ref_get(reference_index)->state < _prop_perceived)
                     continue;
             }
             long other_actor_index = object->actor_index;
@@ -397,7 +416,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                     if (vector3f_normalize_get_length(&offset) > 0.0f)
                     {
                         real dot = dot3f(&offset, &other->path_direction);
-                        if (dot > magnitude3d(&other->path_direction) * 0.70710677f)
+                        if (dot > magnitude3d(&other->path_direction) * k_cosine_45_degrees)
                             continue;
                     }
                 }
@@ -433,16 +452,16 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         else if (type == _object_kind_machine)
         {
             s_obstacle_device_definition const *device = (s_obstacle_device_definition const *)
-                g_tag_instances[obstacle_object_get(object_index)->definition_index & 0xffff].bytes;
-            /* A door at 1 is fully open.
-               Bit 0 of the machine itself disables automatic opening. */
-            if (!(device->machine_flags & 1) ||
-                ((device->machine_flags & 2) && (obstacle_object_get(object_index)->position == 1.0f ||
-                    !(obstacle_object_get(object_index)->machine_flags & 1))))
-                device_spheres = true;
+                g_tag_instances[obstacle_object_get(object_index)->definition_index & k_tag_index_mask].bytes;
+            /* A door at 1 is fully open. */
+            if (!(device->machine_flags & k_machine_is_obstacle_flag) ||
+                ((device->machine_flags & k_machine_is_clear_when_open_flag) &&
+                    (obstacle_object_get(object_index)->position == 1.0f || !(obstacle_object_get(object_index)->machine_flags & k_machine_not_automatic_flag))))
+                only_marked_spheres = true;
         }
         else if (type == _object_kind_crate)
         {
+            // A crate whose bodies all have level 0 or 1 is not in the way.
             long component_index = obstacle_object_get(object_index)->component_index;
             if (component_index != NONE && havok_component_get(component_index)->maximum_body_level <= 1)
                 continue;
@@ -453,25 +472,26 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         real distance_squared = length_sq3f(&offset);
         if (!(distance_squared <= object_radius * object_radius))
             continue;
-        s_object_definition const *definition = (s_object_definition const *)g_tag_instances[object->definition_index & 0xffff].bytes;
+        s_object_definition const *definition =
+            (s_object_definition const *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
         if (TEST_FIELD_BIT(((s_obstacle_definition_flags const *)&definition->flags)->no_obstacle))
             continue;
-        s_obstacle_ai_properties *motion = NULL;
+        s_obstacle_ai_properties *ai_properties = NULL;
         bool blocking = false;
         dword obstacle_flags = 0;
         dword sphere_flags = 0;
-        bool enabled = true;
+        bool is_intact = true;
         // The actor avoids repeating a maneuver at the same obstacle.
         if (settings->transition_object_index != object_index && !skip_classification)
         {
             short priority = 0;
             if (definition->ai_properties.count > 0)
             {
-                motion = (s_obstacle_ai_properties *)definition->ai_properties.address;
-                if ((motion->flags & 2) && object->body_vitality <= 0.0f)
-                    enabled = false;
+                ai_properties = (s_obstacle_ai_properties *)definition->ai_properties.address;
+                if ((ai_properties->flags & k_object_ai_destructible_flag) && object->body_vitality <= 0.0f)
+                    is_intact = false;
                 else
-                    priority = motion->obstacle_priority;
+                    priority = ai_properties->obstacle_priority;
             }
             // The physics body supplies the priority when the tag gives none.
             if (priority == 0)
@@ -479,19 +499,20 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                 long component_index = object->component_index;
                 if (component_index != NONE)
                     priority = havok_component_get(component_index)->maximum_body_level;
-                if (!enabled)
+                if (!is_intact)
                     continue;
             }
             if (priority > 0)
             {
                 if (ignore_priority >= priority)
                     continue;
-                if (block_priority >= priority && aligned)
+                if (smash_priority >= priority && aligned)
                 {
                     obstacle_flags = k_obstacle_flag_smashable;
                     blocking = true;
                 }
-                else if (range_min <= priority && range_max >= priority && object->type != _object_kind_biped)
+                else if (minimum_jump_priority <= priority && maximum_jump_priority >= priority &&
+                    object->type != _object_kind_biped)
                 {
                     obstacle_flags = k_obstacle_flag_jumpable;
                     blocking = true;
@@ -500,10 +521,10 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             /* Bits 3, 4 and 5 enable the checks for vault, leap and climb markers, respectively. */
             if (TEST_FIELD_BIT(flags & k_obstacle_collect_vault) && straight)
             {
-                short count = path_collect_vault_markers(object_index, first_markers, k_maximum_transition_markers, (word)settings->marker_flags);
+                short count = path_collect_vault_markers(object_index, vault_markers, k_maximum_transition_markers, (word)settings->marker_flags);
                 for (short m = 0; m < count; ++m)
                 {
-                    s_object_marker const *marker = &first_markers[m];
+                    s_object_marker const *marker = &vault_markers[m];
                     if (path_marker_is_upright(marker))
                     {
                         vector3f offset;
@@ -522,10 +543,10 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             // A leap needs room inside both ends of the marker.
             if (TEST_FIELD_BIT(flags & k_obstacle_collect_leap) && aligned)
             {
-                short count = path_collect_leap_markers(object_index, second_markers, k_maximum_transition_markers, (word)settings->marker_flags);
+                short count = path_collect_leap_markers(object_index, leap_markers, k_maximum_transition_markers, (word)settings->marker_flags);
                 for (short m = 0; m < count; ++m)
                 {
-                    s_object_marker const *marker = &second_markers[m];
+                    s_object_marker const *marker = &leap_markers[m];
                     if (path_marker_is_upright(marker))
                     {
                         vector3f offset;
@@ -543,10 +564,10 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             }
             if (TEST_FIELD_BIT(flags & k_obstacle_collect_climb) && aligned)
             {
-                short count = path_collect_climb_markers(object_index, third_markers, k_maximum_transition_markers, (word)settings->marker_flags);
+                short count = path_collect_climb_markers(object_index, climb_markers, k_maximum_transition_markers, (word)settings->marker_flags);
                 for (short m = 0; m < count; ++m)
                 {
-                    if (path_marker_is_upright(&third_markers[m]))
+                    if (path_marker_is_upright(&climb_markers[m]))
                     {
                         obstacle_flags |= k_obstacle_flag_climbable;
                         blocking = true;
@@ -583,32 +604,37 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                 }
             }
             /* Bit 6 marks destructible objects only in the ordinary obstacle list. */
-            if (motion && TEST_FIELD_BIT(flags & k_obstacle_collect_destructible) && (motion->flags & 2))
+            if (ai_properties && TEST_FIELD_BIT(flags & k_obstacle_collect_destructible) &&
+                (ai_properties->flags & k_object_ai_destructible_flag))
                 sphere_flags = k_obstacle_flag_destructible;
         }
         if (definition->model_tag_index == NONE)
             continue;
-        s_tag_reference const *model = (s_tag_reference const *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+        // The model tag begins with references. The second is the collision model (collision_model_index of
+        // s_model_tag_view). It is read as a reference to match the original's code.
+        s_tag_reference const *model =
+            (s_tag_reference const *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
         if (model[1].tag_index == NONE)
             continue;
-        s_obstacle_physics_view *physics = (s_obstacle_physics_view *)g_tag_instances[model[1].tag_index & 0xffff].bytes;
-        if (physics->count <= 0)
+        s_obstacle_collision_model_view *collision_model =
+            (s_obstacle_collision_model_view *)g_tag_instances[model[1].tag_index & k_tag_index_mask].bytes;
+        if (collision_model->count <= 0)
             continue;
         transform4x3f object_matrix;
         object_compute_world_transform(object_index, &object_matrix);
-        for (short s = 0; s < physics->count; ++s)
+        for (short s = 0; s < collision_model->count; ++s)
         {
-            s_obstacle_sphere const *sphere = &physics->spheres[s];
-            if ((device_spheres && !(physics->spheres[s].flags & 1)) ||
-                (restricted_spheres && !(physics->spheres[s].flags & 4)) ||
-                (!has_vehicle && (physics->spheres[s].flags & 2)))
+            s_obstacle_sphere const *sphere = &collision_model->spheres[s];
+            if ((only_marked_spheres && !(collision_model->spheres[s].flags & k_obstacle_sphere_on_clear_machine_flag)) ||
+                (restricted_spheres && !(collision_model->spheres[s].flags & k_obstacle_sphere_on_restricted_object_flag)) ||
+                (!has_vehicle && (collision_model->spheres[s].flags & k_obstacle_sphere_for_vehicles_flag)))
                 continue;
             // Each sphere follows its model node or the whole object.
             point3f center;
             real bounding_reach;
-            if (physics->spheres[s].node != NONE)
+            if (collision_model->spheres[s].node != NONE)
             {
-                transform4x3f *matrix = object_node_transform(object_index, physics->spheres[s].node);
+                transform4x3f *matrix = object_node_transform(object_index, collision_model->spheres[s].node);
                 transform4x3f_apply_point(matrix, &sphere->center, &center);
                 bounding_reach = sphere->radius * matrix->scale;
             }
@@ -743,7 +769,7 @@ bool obstacle_list_cast_ray(s_obstacle_list const *list, short ignore_index, poi
 // @retail 0x2c1e70
 void obstacle_list_flood(short first_index, dword *bits, real radius, s_obstacle_list const *list)
 {
-	memset(bits, 0, ((list->count + 31) >> 5) * sizeof(dword));
+	memset(bits, 0, ((list->count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * sizeof(dword));
 	if (first_index != NONE)
 	{
 		short stack[k_obstacle_list_capacity];
@@ -819,7 +845,8 @@ PRIVATE __forceinline void path_scale_offset_direction(real scale, point2f const
 	out->y = v->y * scale;
 }
 
-/* This uses the same length threshold and PC rounding as path_normalize_planar_direction. */
+/* Normalizes a vector in place and returns its length. A vector shorter than 0.0001 stays as it is and gives 0.
+   The threshold and the rounding of the PC version are those of path_normalize_planar_direction. */
 #if GAME_BUILD
 PRIVATE __forceinline real path_normalize_offset_direction(point2f *v, double kept_y)
 {
@@ -841,9 +868,10 @@ PRIVATE __forceinline real path_normalize_offset_direction(point2f *v)
 	return magnitude;
 }
 
-/* Places a waypoint where the corner tangents meet. If the two radius vectors have a cross product
-   below 0.0001 in magnitude or the intersection is over two radii away, continue one radius beyond
-   the first point along the incoming direction. An incoming vector shorter than 0.0001 defaults to +y. */
+/* Places a waypoint where two tangents of the circle around a corner meet. They touch it at points[0] and points[1].
+   If the two radius vectors have a cross product below 0.0001 in magnitude or the intersection is over two radii away,
+   the waypoint lies one radius beyond the first point, along the incoming direction (from previous to that point). An
+   incoming vector shorter than 0.0001 defaults to +y. */
 // @retail 0x2c2910
 void path_corner_build_waypoint(point2f const *points, point2f const *center, point2f const *previous, real radius, point2f *result)
 {
@@ -901,10 +929,11 @@ void path_corner_build_waypoint(point2f const *points, point2f const *center, po
 	result->y = points[0].y + normal.y * radius;
 }
 
-/* Finds where the tangent from the point touches the circle, on the requested side. A point inside the circle
-   gives the nearest point of the rim, except within 0.0001 of the center, which gives the rim's point along +y. */
+/* Finds where a tangent from the point touches the circle. Of the two, as one looks from the point toward the center,
+   right_side selects the right one and false the left one. A point inside the circle gives the nearest point of the
+   rim, except within 0.0001 of the center, which gives the rim's point along +y. */
 // @retail 0x2c2740
-void path_corner_get_tangent_point(point2f const *point, point2f const *center, real radius, bool side, point2f *result)
+void path_corner_get_tangent_point(point2f const *point, point2f const *center, real radius, bool right_side, point2f *result)
 {
 	point2f direction;
 	vector2d_from_points2d(center, point, &direction);
@@ -924,7 +953,7 @@ void path_corner_get_tangent_point(point2f const *point, point2f const *center, 
 		vector2d_from_points2d(point, &candidates[0], &first_tangent);
 		vector2d_from_points2d(point, &candidates[1], &second_tangent);
 		long orientation = first_tangent.x * second_tangent.y - first_tangent.y * second_tangent.x > 0.0f ? 1 : 0;
-		*result = candidates[orientation != side];
+		*result = candidates[orientation != right_side];
 	}
 	else
 	{
@@ -956,10 +985,10 @@ void path_corner_get_tangent_point(point2f const *point, point2f const *center, 
 
 #include "pathfinding_surfaces.h"
 
-/* A walkable sector needs bit 0. Only sectors with bit 1 set are checked for broken surfaces. */
+/* Returns whether an actor can walk on a sector: it exists, is walkable and does not lie on a broken surface. */
 PRIVATE __forceinline bool path_sector_is_open(s_pathfinding_data const *pathfinding, long index)
 {
-	if (index == NONE || index == k_invalid_pathfinding_index)
+	if (index == NONE || index == k_pathfinding_invalid_index)
 	{
 		return false;
 	}
@@ -982,13 +1011,15 @@ PRIVATE __forceinline bool path_edge_sector_is_open(s_pathfinding_data const *pa
 		(!(node->flags & k_pathfinding_sector_breakable_flag) || !pathfinding_sector_has_broken_surface(pathfinding, node));
 }
 
-/* Follows the boundary on the requested side until it turns away from the path of the given radius.
-   Type 0 surface records can lead to another edge and restart the loop check. Fails if neither side is open,
-   the walk returns to its first vertex or circles a vertex,
-   an edge is missing or it takes over 50 advances at one vertex. The second parameter is unused. */
+/* Finds the corner around which an actor can pass the closed sector behind edge_index: the right corner of the closed
+   area as one looks at it from the open side of the edge, or the left one if right_side is false. Follows the boundary
+   to that side until it turns away from the path of the given radius around origin. Sector edge records (surface
+   records of type 0, which join two edges) can lead to another edge and restart the loop check. Fails if neither side
+   of the edge is open, the walk returns to its first vertex or circles a vertex, an edge is missing or it takes over 50
+   advances at one vertex. The second parameter is unused. */
 // @retail 0x2c3030
 bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const *unread_source_field, point2f const *origin, real radius,
-	long edge_index, bool side, point2f *result)
+	long edge_index, bool right_side, point2f *result)
 {
 	long first_vertex = NONE;
 	long previous_vertex = NONE;
@@ -1053,7 +1084,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 		point2f negative_to_start;
 		vector2d_from_points2d(&positive_origin, start, &positive_to_start);
 		vector2d_from_points2d(&negative_origin, start, &negative_to_start);
-		if ((dot_product2d(&positive_to_start, &direction) < 0.0f ? 1 : 0) == side &&
+		if ((dot_product2d(&positive_to_start, &direction) < 0.0f ? 1 : 0) == right_side &&
 			cross_product2d((vector2f const *)&positive_to_start, (vector2f const *)&direction) < 0.0f)
 		{
 			crossing = true;
@@ -1067,9 +1098,11 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 			crossing = true;
 		}
 
-		/* Choose the next vertex and stop if the walk reverses, loops or hits a flagged start edge. */
+		/* Choose the next vertex. If the walk reverses, that vertex is the corner. If it comes back to its first
+		   vertex, there is none. A walk that starts on an edge with k_pathfinding_edge_ends_corner_walk_flag has its
+		   corner at once. */
 		long vertex;
-		if ((crossing != first_open) == side)
+		if ((crossing != first_open) == right_side)
 		{
 			vertex = edge->vertices[1];
 		}
@@ -1088,7 +1121,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 		}
 		if (first_vertex == NONE)
 		{
-			if (edge->flag_bytes[0] & 0x40)
+			if (edge->flag_bytes[0] & k_pathfinding_edge_ends_corner_walk_flag)
 			{
 				*result = *(point2f const *)&pathfinding->vertices[vertex];
 				return true;
@@ -1096,8 +1129,9 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 			first_vertex = vertex;
 		}
 
-		/* Follow a matching sector-edge surface record to the linked edge if one exists. */
-		if (!(node->flags & 8))
+		/* Follow a matching sector-edge surface record to the linked edge if one exists. portal_edge_indices holds the
+		   indices of two edges as longs. */
+		if (!(node->flags & k_pathfinding_sector_ignores_links_flag))
 		{
 			s_pathfinding_surface const *portal;
 			for (long surface = node->first_surface; surface != NONE && pathfinding->surface_count > 0;
@@ -1107,7 +1141,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 				if (portal->type == _pathfinding_surface_sector_edge)
 				{
 					s_pathfinding_edge const *source = &pathfinding->edges[portal->index];
-					if (((long const *)portal->portal_edge_indices)[!side] != current_edge)
+					if (((long const *)portal->portal_edge_indices)[!right_side] != current_edge)
 					{
 						continue;
 					}
@@ -1115,7 +1149,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 					if (path_edge_sector_is_open(pathfinding, target, 0) || path_edge_sector_is_open(pathfinding, target, 1))
 					{
 						current_edge = portal->linked_edge_or_instance_index;
-						if (side)
+						if (right_side)
 						{
 							previous_vertex = source->vertices[0];
 						}
@@ -1137,12 +1171,12 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 			for (;;)
 			{
 				bool forward = vertex == edge->vertices[1];
-				if (path_sector_is_open(pathfinding, edge->nodes[!forward]) == side)
+				if (path_sector_is_open(pathfinding, edge->nodes[!forward]) == right_side)
 				{
 					break;
 				}
 				current_edge = edge->next_edges[!forward];
-				if (current_edge == k_invalid_pathfinding_index)
+				if (current_edge == k_pathfinding_invalid_index)
 				{
 					return false;
 				}
@@ -1160,12 +1194,12 @@ next_edge:;
 
 __declspec(noinline) real normalize2d(point2f *v);
 
-/* Chooses which corner to try first when routing around a blocking edge. Prefers left_corner if previous_point
+/* Chooses which corner to try first when routing around a blocking edge. Prefers right_corner if previous_point
    and endpoint nearly coincide. Otherwise compares turns for corners on the same side of their line or near it,
    and path lengths from current_point through each corner to endpoint for corners on opposite sides. */
 // @retail 0x2c2a70
-bool path_is_left_corner_preferred(point2f const *previous_point, point2f const *endpoint,
-	point2f const *left_corner, point2f const *right_corner, point2f const *current_point)
+bool path_is_right_corner_preferred(point2f const *previous_point, point2f const *endpoint,
+	point2f const *right_corner, point2f const *left_corner, point2f const *current_point)
 {
 	point2f direction;
 	vector2d_from_points2d(previous_point, endpoint, &direction);
@@ -1182,91 +1216,93 @@ bool path_is_left_corner_preferred(point2f const *previous_point, point2f const 
 	{
 		/* Classify which side of previous_point-to-endpoint each corner lies on. */
 		point2f normal = { 0.0f - direction.y, direction.x };
-		point2f first_direction;
-		point2f second_direction;
-		vector2d_from_points2d(left_corner, previous_point, &first_direction);
+		point2f right_to_previous;
+		point2f left_to_previous;
+		vector2d_from_points2d(right_corner, previous_point, &right_to_previous);
 #if GAME_BUILD
-        path_normalize_offset_direction(&first_direction, (double)previous_point->y - left_corner->y);
-        vector2d_from_points2d(right_corner, previous_point, &second_direction);
-        path_normalize_offset_direction(&second_direction, (double)previous_point->y - right_corner->y);
+        path_normalize_offset_direction(&right_to_previous, (double)previous_point->y - right_corner->y);
+        vector2d_from_points2d(left_corner, previous_point, &left_to_previous);
+        path_normalize_offset_direction(&left_to_previous, (double)previous_point->y - left_corner->y);
 #else
-        path_normalize_offset_direction(&first_direction);
-        vector2d_from_points2d(right_corner, previous_point, &second_direction);
-        path_normalize_offset_direction(&second_direction);
+        path_normalize_offset_direction(&right_to_previous);
+        vector2d_from_points2d(left_corner, previous_point, &left_to_previous);
+        path_normalize_offset_direction(&left_to_previous);
 #endif
-		real second_side = dot_product2d(&second_direction, &normal);
-		real first_side = dot_product2d(&first_direction, &normal);
-		if (fabs(second_side) < 0.001)
+		real left_corner_side = dot_product2d(&left_to_previous, &normal);
+		real right_corner_side = dot_product2d(&right_to_previous, &normal);
+		if (fabs(left_corner_side) < 0.001)
 		{
-			second_side = 0.0f;
+			left_corner_side = 0.0f;
 		}
-		if (fabs(first_side) < 0.001)
+		if (fabs(right_corner_side) < 0.001)
 		{
-			first_side = 0.0f;
+			right_corner_side = 0.0f;
 		}
-		if (first_side * second_side >= 0.0f)
+		if (right_corner_side * left_corner_side >= 0.0f)
 		{
 			/* Same side or collinear: prefer the corner with the smaller total turn. */
-			point2f target_first;
-			point2f target_second;
-			point2f endpoint_first;
-			point2f endpoint_second;
-			vector2d_from_points2d(left_corner, current_point, &target_first);
-			normalize2d(&target_first);
-			vector2d_from_points2d(right_corner, current_point, &target_second);
-			normalize2d(&target_second);
-			vector2d_from_points2d(left_corner, endpoint, &endpoint_first);
-			normalize2d(&endpoint_first);
-			vector2d_from_points2d(right_corner, endpoint, &endpoint_second);
-			normalize2d(&endpoint_second);
-			real first_target_angle = vector2f_signed_angle_between(
-				(vector2f const *)&target_first, (vector2f const *)&first_direction);
-			real first_endpoint_angle = vector2f_signed_angle_between(
-				(vector2f const *)&first_direction, (vector2f const *)&endpoint_first);
-			real second_target_angle = vector2f_signed_angle_between(
-				(vector2f const *)&target_second, (vector2f const *)&second_direction);
-			real second_endpoint_angle = vector2f_signed_angle_between(
-				(vector2f const *)&second_direction, (vector2f const *)&endpoint_second);
+			point2f right_to_current;
+			point2f left_to_current;
+			point2f right_to_endpoint;
+			point2f left_to_endpoint;
+			vector2d_from_points2d(right_corner, current_point, &right_to_current);
+			normalize2d(&right_to_current);
+			vector2d_from_points2d(left_corner, current_point, &left_to_current);
+			normalize2d(&left_to_current);
+			vector2d_from_points2d(right_corner, endpoint, &right_to_endpoint);
+			normalize2d(&right_to_endpoint);
+			vector2d_from_points2d(left_corner, endpoint, &left_to_endpoint);
+			normalize2d(&left_to_endpoint);
+			real right_angle_from_current = vector2f_signed_angle_between(
+				(vector2f const *)&right_to_current, (vector2f const *)&right_to_previous);
+			real right_angle_to_endpoint = vector2f_signed_angle_between(
+				(vector2f const *)&right_to_previous, (vector2f const *)&right_to_endpoint);
+			real left_angle_from_current = vector2f_signed_angle_between(
+				(vector2f const *)&left_to_current, (vector2f const *)&left_to_previous);
+			real left_angle_to_endpoint = vector2f_signed_angle_between(
+				(vector2f const *)&left_to_previous, (vector2f const *)&left_to_endpoint);
 
-			/* Measure the remaining turn counterclockwise around the left corner and clockwise around the right. */
-			if (second_endpoint_angle > 0.0f)
+			/* Measure the remaining turn counterclockwise around the right corner and clockwise around the left. */
+			if (left_angle_to_endpoint > 0.0f)
 			{
-				second_endpoint_angle -= k_full_turn_radians;
+				left_angle_to_endpoint -= k_full_turn_radians;
 			}
-			if (first_endpoint_angle < 0.0f)
+			if (right_angle_to_endpoint < 0.0f)
 			{
-				first_endpoint_angle += k_full_turn_radians;
+				right_angle_to_endpoint += k_full_turn_radians;
 			}
-			result = first_target_angle + first_endpoint_angle < 0.0f - (second_target_angle + second_endpoint_angle);
+			result = right_angle_from_current + right_angle_to_endpoint < 0.0f - (left_angle_from_current + left_angle_to_endpoint);
 		}
 		else
 		{
 			/* Opposite sides: prefer the corner giving the shorter path to endpoint. */
-			point2f target_first;
-			point2f endpoint_first;
-			point2f target_second;
-			point2f endpoint_second;
-			vector2d_from_points2d(current_point, left_corner, &target_first);
-			vector2d_from_points2d(endpoint, left_corner, &endpoint_first);
-			vector2d_from_points2d(current_point, right_corner, &target_second);
-			vector2d_from_points2d(endpoint, right_corner, &endpoint_second);
+			point2f current_to_right;
+			point2f endpoint_to_right;
+			point2f current_to_left;
+			point2f endpoint_to_left;
+			vector2d_from_points2d(current_point, right_corner, &current_to_right);
+			vector2d_from_points2d(endpoint, right_corner, &endpoint_to_right);
+			vector2d_from_points2d(current_point, left_corner, &current_to_left);
+			vector2d_from_points2d(endpoint, left_corner, &endpoint_to_left);
 #if GAME_BUILD
             /* The original squares the first corner's two offsets unrounded and the second corner's
                rounded, and rounds no root or sum before the comparison. The PC version follows that. */
-            double target_first_x = (double)left_corner->x - current_point->x, target_first_y = (double)left_corner->y - current_point->y;
-            double endpoint_first_x = (double)left_corner->x - endpoint->x, endpoint_first_y = (double)left_corner->y - endpoint->y;
-            double first_distance = sqrt(target_first_y * target_first_y + target_first_x * target_first_x) +
-                sqrt(endpoint_first_y * endpoint_first_y + endpoint_first_x * endpoint_first_x);
-            real target_second_x = PORT_ROUNDED(target_second.x), target_second_y = PORT_ROUNDED(target_second.y);
-            real endpoint_second_x = PORT_ROUNDED(endpoint_second.x), endpoint_second_y = PORT_ROUNDED(endpoint_second.y);
-            double second_distance =
-                sqrt((double)target_second_y * target_second_y + (double)target_second_x * target_second_x) +
-                sqrt((double)endpoint_second_y * endpoint_second_y + (double)endpoint_second_x * endpoint_second_x);
-            result = first_distance < second_distance;
+            double current_to_right_x = (double)right_corner->x - current_point->x,
+                current_to_right_y = (double)right_corner->y - current_point->y;
+            double endpoint_to_right_x = (double)right_corner->x - endpoint->x,
+                endpoint_to_right_y = (double)right_corner->y - endpoint->y;
+            double right_distance = sqrt(current_to_right_y * current_to_right_y + current_to_right_x * current_to_right_x) +
+                sqrt(endpoint_to_right_y * endpoint_to_right_y + endpoint_to_right_x * endpoint_to_right_x);
+            real current_to_left_x = PORT_ROUNDED(current_to_left.x), current_to_left_y = PORT_ROUNDED(current_to_left.y);
+            real endpoint_to_left_x = PORT_ROUNDED(endpoint_to_left.x), endpoint_to_left_y = PORT_ROUNDED(endpoint_to_left.y);
+            double left_distance =
+                sqrt((double)current_to_left_y * current_to_left_y + (double)current_to_left_x * current_to_left_x) +
+                sqrt((double)endpoint_to_left_y * endpoint_to_left_y + (double)endpoint_to_left_x * endpoint_to_left_x);
+            result = right_distance < left_distance;
 #else
-            real first_distance = (real)sqrt(length_sq2f(&target_first)) + (real)sqrt(length_sq2f(&endpoint_first));
-            real second_distance = (real)sqrt(length_sq2f(&target_second)) + (real)sqrt(length_sq2f(&endpoint_second));
-            result = first_distance < second_distance;
+            real right_distance = (real)sqrt(length_sq2f(&current_to_right)) + (real)sqrt(length_sq2f(&endpoint_to_right));
+            real left_distance = (real)sqrt(length_sq2f(&current_to_left)) + (real)sqrt(length_sq2f(&endpoint_to_left));
+            result = right_distance < left_distance;
 #endif
 		}
 	}
@@ -1277,10 +1313,10 @@ bool path_is_left_corner_preferred(point2f const *previous_point, point2f const 
 #include "path_point_positions.h"
 #include "path_sector_traces.h"
 
-/* Skips intermediate walking steps where a straight path is clear and preserves special links.
-   Accepts a corner waypoint if both legs trace clear. Stops at four steps or after
-   emitting a step more than 20 units from the start. Requires at least one input step.
-   May clear complete. */
+/* Shortens a route: leaves out walking steps where a straight path is clear and keeps special links, the jumps, climbs
+   and vertical moves. Where an edge blocks the straight path, tries a waypoint around one of its corners and accepts it
+   if both legs trace clear. Stops at four steps or after emitting a step more than 20 units from the start. Requires at
+   least one input step. May clear complete. */
 // @retail 0x2c2060
 void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_actor_point_entry const *points,
 	short *result_count, s_actor_point_entry *result, bool *complete)
@@ -1302,7 +1338,7 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 			long sector = points[0].node_index;
 			while (index < count)
 			{
-				long edge = k_invalid_pathfinding_index;
+				long edge = k_pathfinding_invalid_index;
 				short next = NONE;
 				bool stopped_before_end = false;
 				short link = NONE;
@@ -1325,7 +1361,7 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 						if (points[end].type != NONE)
 						{
 							next = end;
-							edge = k_invalid_pathfinding_index;
+							edge = k_pathfinding_invalid_index;
 							stopped_before_end = true;
 							break;
 						}
@@ -1366,23 +1402,23 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 					}
 
 					/* Try routing around either boundary corner of the blocking edge. */
-					if (edge != k_invalid_pathfinding_index)
+					if (edge != k_pathfinding_invalid_index)
 					{
 						s_actor_point_entry const *next_step = &points[next];
 						if (next_step->type == NONE)
 						{
-							point2f left_corner;
 							point2f right_corner;
-							bool has_left_corner = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding,
-								&query->source.can_cross_broken_surfaces, &origin, source_radius, edge, true, &left_corner);
+							point2f left_corner;
 							bool has_right_corner = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding,
-								&query->source.can_cross_broken_surfaces, &origin, source_radius, edge, false, &right_corner);
-							if (has_right_corner && has_left_corner)
+								&query->source.can_cross_broken_surfaces, &origin, source_radius, edge, true, &right_corner);
+							bool has_left_corner = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding,
+								&query->source.can_cross_broken_surfaces, &origin, source_radius, edge, false, &left_corner);
+							if (has_left_corner && has_right_corner)
 							{
 								point2f const *previous = next > 0 ? (point2f *)&points[next - 1].point.point :
 									(point2f *)&source->point;
 								point2f const *endpoint = (point2f *)&next_step->point.point;
-								bool side = path_is_left_corner_preferred(previous, endpoint, &left_corner, &right_corner, &origin);
+								bool right_side = path_is_right_corner_preferred(previous, endpoint, &right_corner, &left_corner, &origin);
 								short attempt = 0;
 								point3f target;
 								target.z = 0.0f;
@@ -1391,19 +1427,19 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 								for (; attempt < 2; ++attempt)
 								{
 									point2f center;
-									if (side)
+									if (right_side)
 									{
-										center = left_corner;
+										center = right_corner;
 									}
 									else
 									{
-										center = right_corner;
+										center = left_corner;
 									}
 									// Tangents from both ends leave room to round the corner.
 									point2f tangents[2];
 									point2f candidate;
-									path_corner_get_tangent_point(&origin, &center, radius, side, &tangents[0]);
-									path_corner_get_tangent_point(endpoint, &center, radius, !side, &tangents[1]);
+									path_corner_get_tangent_point(&origin, &center, radius, right_side, &tangents[0]);
+									path_corner_get_tangent_point(endpoint, &center, radius, !right_side, &tangents[1]);
 									path_corner_build_waypoint(tangents, &center, &origin, radius, &candidate);
 									target.x = candidate.x;
 									target.y = candidate.y;
@@ -1422,7 +1458,7 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 										output_index = next_step->point.output_index;
 										goto emit;
 									}
-									side = !side;
+									right_side = !right_side;
 								}
 							}
 						}

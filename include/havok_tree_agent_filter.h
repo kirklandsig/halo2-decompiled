@@ -6,8 +6,10 @@
 #define HAVOK_TREE_AGENT_FILTER_H
 
 #include <xmmintrin.h>
+#include "havok_dispatcher_views.h"
+#include "havok_tree_commands.h"
 
-enum { k_havok_tree_child_buffer_vectors = 16 };
+enum { k_havok_tree_child_buffer_vectors = k_havok_leaf_shape_buffer_size / sizeof(__m128) };
 
 /* The collection can build a temporary child shape in this buffer. */
 struct s_havok_tree_child_buffer
@@ -18,43 +20,46 @@ struct s_havok_tree_child_buffer
 /* The dispatcher reads the shape type when it needs a new child agent. */
 struct s_havok_tree_type_view
 {
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void unused_destructor_slot() {}
+	virtual void unused_copy_name_slot() {}
+	virtual void unused_set_name_slot() {}
+	virtual void unused_get_type_descriptor_slot() {}
+	virtual void unused_add_referenced_object_slot() {}
 	virtual long type() { return 0; }
 };
 
 /* The tree asks its collection to resolve a child key during a filter update. */
 struct s_havok_tree_child_collection
 {
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
-	virtual void slot_10() {}
-	virtual void slot_11() {}
-	virtual void slot_12() {}
+	virtual void unused_destructor_slot() {}
+	virtual void unused_copy_name_slot() {}
+	virtual void unused_set_name_slot() {}
+	virtual void unused_get_type_descriptor_slot() {}
+	virtual void unused_add_referenced_object_slot() {}
+	virtual void unused_shape_kind_slot() {}
+	virtual void unused_get_bounds_slot() {}
+	virtual void unused_reach_slot() {}
+	virtual void unused_cast_ray_slot() {}
+	virtual void unused_collect_ray_hits_slot() {}
+	virtual void unused_child_count_slot() {}
+	virtual void unused_first_key_slot() {}
+	virtual void unused_next_key_slot() {}
 
 	/* The returned shape may occupy the caller's temporary buffer. */
 	virtual s_havok_tree_type_view const *child(long key, s_havok_tree_child_buffer *buffer) const { return 0; }
 };
 
-/* The tree shape wraps the collection that supplies the child shapes. */
+/* This view serves two levels of wrapping. In a tree, inner points to the child collection.
+   In the outer wrapper, inner points to the tree itself. Its agent filters contacts between neighboring children. */
 struct s_havok_tree_collection_wrapper
 {
-	char unknown0[0xc];
+	char shape_base[0xc]; // Reference header and user value.
 	void const *inner;
 };
 
-/* The parent body supplies the collection and world placement for the child test. */
+/* The parent body supplies the collection and world placement for the child test.
+   A body's first field points to its shape. The filter and factory receive the other
+   body's address as a pointer to that first field. */
 struct s_havok_tree_body_view
 {
 	s_havok_tree_collection_wrapper const *shape;
@@ -75,17 +80,15 @@ struct s_havok_tree_child_body
 
 struct s_havok_tree_filter_context;
 
-typedef long (__cdecl *s_havok_tree_child_factory)(s_havok_tree_type_view **other,
+typedef long (__cdecl *s_havok_tree_child_factory)(s_havok_tree_type_view **other_body,
 	s_havok_tree_child_body const *child, s_havok_tree_filter_context const *context, long contact_manager);
 
 /* The other shape's type selects the row and the child's type selects the column.
    These are the creation handlers in s_havok_collision_dispatcher::handler_tables[0]. */
 struct s_havok_tree_agent_dispatcher
 {
-	enum { k_shape_type_count = 32 };
-
-	char unknown0[0x18c];
-	s_havok_tree_child_factory handlers[k_shape_type_count][k_shape_type_count];
+	char dispatcher_header[k_dispatch_handler_offset];
+	s_havok_tree_child_factory handlers[k_dispatch_shape_count][k_dispatch_shape_count];
 };
 
 /* The filter returns true for a child that can collide with the other body. */
@@ -99,7 +102,7 @@ struct s_havok_tree_filter_result
 struct s_havok_tree_child_filter
 {
 	virtual s_havok_tree_filter_result accept(s_havok_tree_filter_context const *context,
-		s_havok_tree_type_view **other, s_havok_tree_body_view const *body,
+		s_havok_tree_type_view **other_body, s_havok_tree_body_view const *body,
 		s_havok_tree_child_collection const *collection, long key) = 0;
 };
 
@@ -114,14 +117,14 @@ struct s_havok_tree_filter_context
    and puts the shared empty agent in its place. */
 struct s_havok_tree_child_agent
 {
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void unused_destructor_slot() {}
+	virtual void unused_get_penetrations_slot() {}
+	virtual void unused_get_closest_points_slot() {}
+	virtual void unused_linear_cast_slot() {}
+	virtual void unused_process_contacts_slot() {}
 	virtual void release() {}
-	virtual void slot_6() {}
-	virtual void refresh(s_havok_tree_type_view **other, s_havok_tree_child_body const *child,
+	virtual void unused_is_swapped_slot() {}
+	virtual void refresh(s_havok_tree_type_view **other_body, s_havok_tree_child_body const *child,
 		s_havok_tree_filter_context const *context) {}
 };
 

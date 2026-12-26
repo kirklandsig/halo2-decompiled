@@ -122,12 +122,6 @@ byte object_shadows_are_enabled(void)
 	return true;
 }
 
-// @retail 0x46220
-c_havok_block_release_view *havok_get_memory_allocator(void)
-{
-	return g_havok_memory_allocator;
-}
-
 // Returns the cached first-person model count, or checks the object's model tag for a render model.
 // The latter requires a model tag.
 // @retail 0x3d3e0
@@ -443,8 +437,8 @@ long shader_external_index_get(long switch_index, dword stage_mask)
 	{
 	case 0: return g_shader_input_state.color_halvings;
 	case 1: return g_shader_input_state.color_halvings;
-	case 2: return g_shader_input_state.light_definition->external_index_2;
-	case 3: return g_shader_input_state.light_definition->external_index_3;
+	case 2: return g_shader_input_state.light_definition->shader_switch_2;
+	case 3: return g_shader_input_state.light_definition->shader_switch_3;
 	case 4: return g_shader_input_state.secondary_color_mode;
 	case 5: return g_shader_input_state.material_switch;
 	case 6:
@@ -983,7 +977,6 @@ long s_model_region_sections::build_node_matrices(long model_index, byte lod, tr
 	}
 	return result;
 }
-
 
 byte g_visible_geometry_force_unbounded, g_visible_geometry_force_empty_bounds;
 

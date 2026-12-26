@@ -23,13 +23,13 @@
 #include "shader_pass_parameters.h"
 #include "window_manager.h"
 #include "widget_groups.h"
-#include "hud_message_display.h"
+#include "widget_event_delegates.h"
 #include "settings_and_options_screens.h"
 #include "list_widget_navigation.h"
 #include "ui_definition.h"
 #include "unicode_strings.h"
 #include "timed_effects.h"
-#include "frustum_projection.h"
+#include "scoreboard_cells.h"
 #include "screen_ids.h"
 
 enum

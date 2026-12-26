@@ -14,7 +14,7 @@
 // @retail 0x181db0
 bool structure_get_surface_velocity(long material_index, vector3f *result)
 {
-	s_tag_block_entry *entry = &g_loaded_level_section->entries[material_index];
+	s_collision_material_entry *entry = &g_loaded_level_section->collision_materials[material_index];
 	s_structure_bsp_tag *bsp = g_loaded_level_section;
 	bool valid = false;
 	if (entry->scroll_axes_index != NONE && bsp->scroll_axes_count > entry->scroll_axes_index)

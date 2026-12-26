@@ -1,24 +1,15 @@
 // @flags /O2 /Gr /arch:SSE
 /* Reads what an animation stores beside its node transforms: how the whole object moves and turns in each
-   frame, its position keys, and the nodes that it moves. This file also holds the sound permutation
-   history. */
+   frame, its position keys, and the nodes that it moves. */
 #include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
-#include "crc.h"
-#include "game_state_memory.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "animation_frame_motion.h"
 #include "animation_sampling.h"
 #include "layout_checks.h"
 #include "animation_graph_lookups.h"
-
-enum { k_sound_permutation_history_size = 0x1880 };
-
-byte *g_sound_permutation_history;
-dword g_sound_permutation_history_saved_address;
-void *g_sound_permutation_history_allocation;
 
 CHECK_SIZE(s_animation_data_sizes, 0x10);
 CHECK_OFFSET(s_animation_data_sizes, animated_data_size, 0xc);
@@ -210,43 +201,4 @@ void animation_merge_node_flags(s_animation_motion_data *clip, byte *dest)
 			}
 		}
 	}
-}
-
-// Includes the history size in the game state's allocation size and checksum and saves the address
-// of the reserved space. The history itself uses a separate allocation.
-// @retail 0x20aee0
-void sound_permutation_history_initialize(void)
-{
-	long size = k_sound_permutation_history_size;
-	dword reserved_address = (dword)g_game_state_globals.base_address + g_game_state_globals.cpu_allocation_size;
-	g_game_state_globals.cpu_allocation_size += k_sound_permutation_history_size;
-	crc32_add_bytes(&g_game_state_globals.allocation_size_checksum, &size, sizeof(size));
-	g_sound_permutation_history_saved_address = reserved_address;
-	void *memory = VirtualAlloc(NULL, k_sound_permutation_history_size, MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
-	if (!memory)
-	{
-		GetLastError();
-	}
-	g_sound_permutation_history_allocation = memory;
-	g_sound_permutation_history = (byte *)memory;
-}
-
-// Frees the sound permutation buffer and clears its pointers and game state location.
-// @retail 0x20af50
-void sound_permutation_history_dispose(void)
-{
-	if (!VirtualFree(g_sound_permutation_history_allocation, 0, MEM_RELEASE))
-	{
-		GetLastError();
-	}
-	g_sound_permutation_history_allocation = NULL;
-	g_sound_permutation_history_saved_address = 0;
-	g_sound_permutation_history = NULL;
-}
-
-// Forgets the permutations that were tried, the last choices and the sound timers, for a new map.
-// @retail 0x20af90
-void sound_permutation_history_reset(void)
-{
-	memset(g_sound_permutation_history, 0, k_sound_permutation_history_size);
 }

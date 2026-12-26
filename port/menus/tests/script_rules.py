@@ -147,7 +147,7 @@ def only_campaign_scripts_choose_the_campaign():
     again = again[:again.index("\n}")]
     last_item = "global_preferences_globals.current.last_main_menu_item"
     assert f"list.select_item((short){last_item});" in again, again
-    assert re.search(r"long index = \*item & 0xffff;\s*" + re.escape(last_item) + " = index;", source)
+    assert re.search(r"long index = \*item & k_record_pool_index_mask;\s*" + re.escape(last_item) + " = index;", source)
     chosen = 0
     for path in others:
         focus = 0

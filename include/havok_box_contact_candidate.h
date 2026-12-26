@@ -1,14 +1,22 @@
 #ifndef HAVOK_BOX_CONTACT_CANDIDATE_H
 #define HAVOK_BOX_CONTACT_CANDIDATE_H
 
+#include "havok_matrix_compare.h"
 #include "havok_box_manifold_entry.h"
 #include "layout_checks.h"
 #include "havok_query_transform.h"
 #include <xmmintrin.h>
 
-/* A face contact gives one corner in both frames. kind is the face axis (0 to 2 on the first
+/* A candidate describes where two boxes might touch. c_havok_box_contact_generator
+   runs the search. The other classes view the same query through the fields each
+   step needs.
+
+   A face contact gives one corner in both frames. kind is the face axis (0 to 2 on the first
    box, 3 to 5 on the second). face_sign points from the first center toward the second.
-   For edges, the search puts directions in both point fields to select the two edge keys.
+
+   For edges, havok_box_select_contact_feature starts with the two axis numbers in
+   kind and second_edge_key. The signs of the directions in the point fields select
+   the corners. The search replaces both axis numbers with packed edge keys.
    For a new edge pair the distance test replaces first_point with the closest point on
    the first edge and sets normal in that box's frame. second_point keeps its direction. */
 struct s_havok_box_contact_candidate
@@ -104,9 +112,9 @@ public:
 	{
 		__m128 const local_point = _mm_load_ps((float const *)point);
 		*out = _mm_add_ps(_mm_add_ps(
-			_mm_mul_ps(axes[0], _mm_shuffle_ps(local_point, local_point, 0x00)),
-			_mm_mul_ps(axes[1], _mm_shuffle_ps(local_point, local_point, 0x55))),
-			_mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), position));
+			_mm_mul_ps(axes[0], _mm_shuffle_ps(local_point, local_point, k_havok_splat_x)),
+			_mm_mul_ps(axes[1], _mm_shuffle_ps(local_point, local_point, k_havok_splat_y))),
+			_mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(local_point, local_point, k_havok_splat_z)), position));
 	}
 };
 
@@ -171,6 +179,13 @@ public:
 
 CHECK_OFFSET(c_havok_edge_contact_builder, transform, 0x14);
 CHECK_SIZE(c_havok_edge_contact_builder, 0x18);
+
+enum e_havok_box_contact_feature_result
+{
+	_havok_box_contact_feature_none = 0,
+	_havok_box_contact_feature_existing = 1,
+	_havok_box_contact_feature_new = 2
+};
 
 enum { k_havok_box_separating_axis_count = 15 };
 

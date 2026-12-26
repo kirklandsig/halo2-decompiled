@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // A Grunt approaches a nearby Elite. When the Elite faces it and flinches,
-// the Grunt retreats.
+// the Grunt requests a retreat. The pair share a behavior (a joint) and their group
+// (the clump) shares a cooldown.
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -26,6 +27,7 @@ enum
 #define k_provoke_partner_distance 1.f
 #define k_initial_partner_distance 3.4028235e38f
 #define k_provoke_invitation_seconds 1.0f
+#define k_provoke_invitation_score 1.0f
 
 // The flinch flag occupies the first byte of the space other joints use for a prop reference.
 struct s_provoke_joint
@@ -69,15 +71,15 @@ s_slot_handler_2x g_actor_behavior_provoke_ally =
 static c_slot_mask_initializer actor_provoke_ally_initialize_mask(g_actor_behavior_provoke_ally.base.head.mask,
 	g_actor_behavior_provoke_ally_mask);
 
-// The priority check forces both pool lookups inline.
+// Look up the actor and its clump by their pool indices. The priority check forces both lookups inline.
 PRIVATE __forceinline s_actor_view *actor_record_get_inlined(long actor_index)
 {
-	return (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	return (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 }
 
 PRIVATE __forceinline s_clump *clump_get_joint_view(long clump_index)
 {
-	return (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
+	return (s_clump *)(g_clumps->data + (clump_index & k_record_pool_index_mask) * sizeof(s_clump));
 }
 
 // Gives provocation high priority for a Grunt outside the clump's shared cooldown.
@@ -157,6 +159,7 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 		direction.x = leader_position->x - actor->position.x;
 		direction.y = leader_position->y - actor->position.y;
 		normalize2d(&direction);
+		// The animation request copies the two horizontal components as words.
 		if (direction.y * actor->forward.j + direction.x * actor->forward.i > k_provoke_facing_cosine &&
 			actor_request_animation(actor_index, _animation_flinch, (long const *)&direction))
 		{
@@ -169,7 +172,7 @@ done:
 	return result;
 }
 
-// This loop forces the advance inline and keeps the next index in a local.
+// Walk the clump to find a partner. The loop forces the advance inline and keeps the next index in a local.
 struct s_joint_partner_iterator
 {
 	long index;
@@ -355,7 +358,8 @@ short __stdcall actor_behavior_provoke_ally_gather_partner(long actor_index, lon
 	s_actor_joint_state *joint = joint_state_get(joint_index);
 	short result = 0;
 
-	if (joint_add_candidate(joint_index, joint->target.partner_or_object_index, k_joint_invitation_priority, 1.0f))
+	if (joint_add_candidate(joint_index, joint->target.partner_or_object_index, k_joint_invitation_priority,
+		k_provoke_invitation_score))
 	{
 		result = 1;
 	}

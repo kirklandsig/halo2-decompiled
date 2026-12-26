@@ -28,9 +28,10 @@ short __fastcall render_model_get_named_markers(
 	long const *node_remapping, long node_matrix_capacity, transform4x3f const *node_matrices, bool mirrored,
 	s_first_person_marker *markers, long count);
 
-/* Bends the parent and grandparent to bring the node's marker toward the target. Does nothing if either
-   ancestor is missing. Weight blends position from current (0) to target (1), with reach limited to 98%
-   of the combined bone length. Rotation uses the full target. The node's descendants follow its change. */
+/* Bends the parent and grandparent to bring the node's marker toward the target. Weight blends position from
+   current (0) to target (1), with reach limited to 98% of the combined bone length. Rotation uses the full
+   target. The node's descendants follow its change. Does nothing if either ancestor is missing, or if either
+   bone or the way from the grandparent to the blended target is no longer than 0.01 units. */
 void __fastcall render_model_reach_marker_target(
 	long render_model_index, long node_index, transform4x3f *nodes, transform4x3f const *marker_matrix,
 	transform4x3f const *target_matrix, real weight, long node_count);

@@ -28,18 +28,19 @@ public:
 	}
 };
 
-// The child as these queries see it. slot8 is its cast_ray and slot9 its collect_hit.
+// Only the two ray methods need their full signatures here. The preceding slots follow
+// c_shape_query_base in shape_query_base.h.
 class c_havok_wrapped_ray_target
 {
 public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
-	virtual void slot4() = 0;
-	virtual void slot5() = 0;
-	virtual void slot6() = 0;
-	virtual void slot7() = 0;
+	virtual void unused_destructor_slot() = 0;
+	virtual void unused_copy_name_slot() = 0;
+	virtual void unused_set_name_slot() = 0;
+	virtual void unused_get_type_descriptor_slot() = 0;
+	virtual void unused_add_referenced_object_slot() = 0;
+	virtual void unused_shape_kind_slot() = 0;
+	virtual void unused_get_bounds_slot() = 0;
+	virtual void unused_reach_slot() = 0;
 	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) = 0;
 	virtual void collect_hit(void const *ray, const c_havok_wrapper_ray_body *child_body, void *collector) = 0;
 };
@@ -51,8 +52,8 @@ c_havok_ray_test_result c_havok_child_shape_wrapper::cast_ray(s_havok_shape_ray_
 	return target->cast_ray(ray, hit);
 }
 
-// Passes the ray on with a new side for the child, so that a hit is reported on the child as a part of the
-// wrapper.
+// Passes the ray to the child with a new query body. Its parent points to the wrapper's
+// query body, so a hit identifies the child as part of the wrapper.
 // @retail 0x2fc0a0
 void c_havok_child_shape_wrapper::collect_hit(void const *ray, const s_shape_query_body *body, void *collector) const
 {

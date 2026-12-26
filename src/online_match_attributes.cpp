@@ -10,7 +10,7 @@
 #include <string.h>
 #include "online_match_attributes.h"
 
-/* the types of the attributes in a search result: 64-bit integers */
+/* the types of the seven attributes in a search result, all 64-bit integers */
 const XONLINE_ATTRIBUTE_SPEC g_online_match_attribute_spec_table[k_online_match_property_count] =
 {
 	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
@@ -40,9 +40,10 @@ void online_match_properties_from_attributes(s_online_match_property_values *pro
 /* From this size on all parties share a flag. */
 enum { k_largest_flagged_party_size = 8 };
 
-/* Returns the k_online_match_parameter_count parameters for the playlist, average party level, optional level bounds and eight party
-   sizes (1 through 7 and 8 or more). Only a positive party size with has_party_size set selects a size flag.
-   Unused bounds and size flags get the null type. */
+/* Writes the parameters of a search and returns their number, k_online_match_parameter_count. They are the playlist,
+   the average party level, the optional level bounds and one flag for each of eight party sizes (1 through 7 and 8 or
+   more). Only a positive party size with has_party_size set selects a size flag. Unused bounds and size flags get the
+   null type. */
 // @retail 0xb4a90
 long online_match_search_build_parameters(s_online_search_parameter *parameters, const s_range_input *input)
 {
@@ -77,7 +78,7 @@ long online_match_search_build_parameters(s_online_search_parameter *parameters,
 	}
 	parameters[_online_match_parameter_maximum_level].changed = false;
 	i = 1;
-	/* The loop addresses the parameters through their values: data_type and changed are the longs before them. */
+	/* The loop goes from value to value. data_type and changed are the two longs before each value. */
 	long *value = (long *)&parameters[_online_match_parameter_party_of_1].value;
 	do
 	{
@@ -92,7 +93,7 @@ long online_match_search_build_parameters(s_online_search_parameter *parameters,
 			*(__int64 *)value = 0;
 		}
 		value[-1] = 0;
-		value += 4;
+		value += (long)(sizeof(s_online_search_parameter) / sizeof(long));
 		++i;
 	} while (i < k_largest_flagged_party_size);
 	if (input->has_party_size && input->party_size >= k_largest_flagged_party_size)
@@ -110,7 +111,7 @@ long online_match_search_build_parameters(s_online_search_parameter *parameters,
 	return k_online_match_parameter_count;
 }
 
-/* Builds the attributes a session is listed with and returns their number. Includes the mask of party sizes
+/* Writes the attributes a session is listed with and returns their number. Includes the mask of party sizes
    that still fit and separate search flags for sizes 1 through 7 and one for 8 or more.
    Clears count entries but always writes k_online_match_attribute_count attributes. */
 // @retail 0xb4b80

@@ -118,8 +118,8 @@ struct s_game_engine_globals
 	byte geometry_wait_draws[k_local_player_limit];  /* draws of each view while waiting for geometry */
 	byte unknownf9;
 	short inactive_ticks;  /* consecutive ticks outside active play */
-	s_stats stats;
-	byte game_type_state_tail[0x304 - 0x120];  /* continues the game type state at stats */
+	s_game_type_state_prefix game_type_state;
+	byte game_type_state_tail[0x304 - 0x120];  /* the rest of game_type_state */
 	s_statborg statborg;
 	s_game_engine_player_state players[k_variant_player_limit];
 	long update_time;  /* tick of the last connection update */
@@ -170,7 +170,7 @@ static inline bool game_engine_is_team_variant()
 
 	if (game_engine_get())
 	{
-		result = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
+		result = TEST_FIELD_BIT(g_current_game->variant_flags.teams_enabled);
 	}
 	return result;
 }
@@ -435,5 +435,10 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries);
 
 /* Starts the round with local views black and registers match, score and player entities as needed. */
 void __fastcall game_engine_start_game(void);
+
+/* The multiplayer rules' entries in the table of the parts of the game (game_subsystem_callbacks.cpp). */
+void game_engine_state_allocate(void);
+void game_engine_set_up_for_map(void);
+void game_engine_close_for_map(void);
 
 #endif

@@ -51,23 +51,26 @@ struct s_bitstream
 	void bitstream_pop_saved_position(bool discard);
 };
 
-/* Like stream_read_bit, reads one bit even at the end position. Check for overflow afterwards. */
+/* Reads one bit, like stream_read_bit below, which says what happens at the end of the data. Check for
+   overflow afterwards. */
 bool bitstream_read_flag(s_bitstream *stream);
 
-/* Copies as many bits as fit. Both buffer operations advance by the full request, even on overflow.
-   Unaligned copies access whole dwords and can read an extra source word. */
+/* Writes bits from source, as many as fit. This and bitstream_read_buffer advance by the full request, even on
+   overflow. Unaligned copies access whole dwords and can read an extra source word. */
 void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits);
 
-/* Clears unused high bits of the last byte copied and leaves later bytes alone.
-   Check for overflow before using the result. */
+/* Reads bits into destination, as far as there is data. Clears unused high bits of the last byte copied and
+   leaves later bytes alone. Check for overflow before using the result. */
 void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits);
 
-/* Reads one bit (bitstream_read_flag). The test also lets the first bit after the end of the data through. */
+/* Reads one bit (bitstream_read_flag) and moves on by one. Bits past the end of the data are false, except
+   for the first one on the console: its test lets that one through and takes it from the next byte. With
+   GAME_BUILD it is false like the others. */
 inline bool stream_read_bit(s_bitstream *stream)
 {
 	long position = stream->bit_position;
 	bool bit = false;
-#if GAME_BUILD /* The console's test lets the first bit behind the data through. It reads as 0. */
+#if GAME_BUILD /* The first bit after the end of the data is not read here and stays false. */
 	if (position < (stream->size_in_bytes << k_bits_per_byte_shift))
 #else
 	if (position <= (stream->size_in_bytes << k_bits_per_byte_shift))
@@ -99,8 +102,8 @@ inline void stream_set_buffer(s_bitstream *stream, void const *data, long size)
 	stream->error = false;
 }
 
-/* The caller must keep at most four positions on the stack. bitstream_pop_saved_position can rewind
-   to the last one and clear any bits written since then. */
+/* Pushes the current bit position on the stack of saved ones. The caller must keep at most four there.
+   bitstream_pop_saved_position can rewind to the last one and clear any bits written since then. */
 inline void stream_save_position(s_bitstream *stream)
 {
 	stream->checkpoints[stream->checkpoint_count++] = stream->bit_position;

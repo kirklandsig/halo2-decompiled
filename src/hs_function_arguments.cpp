@@ -16,7 +16,8 @@ static inline s_hs_expression_node *hs_expression_get(long expression_index)
 		(expression_index & k_record_pool_index_mask) * sizeof(s_hs_expression_node));
 }
 
-/* hs_thread_run resets the frame size on each visit but leaves its data intact.
+/* Gives the caller the next block in the current frame and advances the used byte count.
+   hs_thread_run resets the frame size on each visit but leaves its data intact.
    Reserving the same blocks in the same order recovers the previous values. */
 static inline void hs_frame_reserve_bytes(long thread_index, short byte_count, void *&block)
 {

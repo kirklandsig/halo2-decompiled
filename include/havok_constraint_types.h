@@ -1,5 +1,6 @@
-/* Hinges, ragdoll joints and contacts share a constraint between two bodies. A joint keeps its
-   pivots and axes in the local frames of the two bodies. */
+/* c_havok_constraint connects two bodies and gives joints and contacts a common solver interface.
+   The joint descriptions start at s_havok_ragdoll_description and give the pivots and axes in
+   each body's local frame. The ragdoll, limited hinge and free hinge classes follow. */
 
 #ifndef HAVOK_CONSTRAINT_TYPES_H
 #define HAVOK_CONSTRAINT_TYPES_H
@@ -52,9 +53,9 @@ class hkEntity;
 struct s_havok_constraint_interface
 {
 	virtual ~s_havok_constraint_interface() {}
-	virtual void event_1(hkEntity *);
-	virtual void event_2(hkEntity *);
-	virtual void event_3(hkEntity *);
+	virtual void on_entity_destroyed(hkEntity *);
+	virtual void on_entity_removed(hkEntity *);
+	virtual void unknown_entity_callback(hkEntity *); /* No code here calls or overrides it. */
 };
 
 typedef c_havok_named_reference c_havok_constraint_reference;
@@ -104,7 +105,7 @@ public:
 	virtual long kind() const = 0;
 	/* When either body leaves the world, asks the owning island to remove this constraint.
 	   Does nothing without an owner. Contacts override this handler to ignore the event. */
-	virtual void event_2(hkEntity *entity);
+	virtual void on_entity_removed(hkEntity *entity);
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output) = 0;
 	virtual void info(s_havok_constraint_info *output) const = 0;
 
@@ -170,7 +171,15 @@ struct s_havok_hinge_description : s_havok_rigid_constraint_description
 class c_havok_ragdoll : public c_havok_rigid_constraint
 {
 public:
-	enum { k_result_count = 9 };
+	/* The solver writes one result for each row, in the order of the rows. */
+	enum
+	{
+		k_limit_row_count = 3, /* The cone and plane limits on swing, then the twist limit. */
+		k_pivot_row_count = 3, /* Hold the pivots together along the axes of the world. */
+		k_friction_row_count = 3, /* One along each axis of body A. */
+		k_frictionless_result_count = k_limit_row_count + k_pivot_row_count,
+		k_result_count = k_frictionless_result_count + k_friction_row_count
+	};
 
 	c_havok_ragdoll(s_havok_ragdoll_description const *description);
 	__m128 pivot_a;
@@ -194,7 +203,8 @@ public:
 	void set_strength(float strength);
 	/* Copies pivots, axes, limits and friction. import_description also copies priority. */
 	void import_fields(s_havok_ragdoll_description const *description);
-	/* In world space, twist is A's twist axis, cone is B's twist axis and plane is B's plane axis.
+	/* Builds solver rows for the cone and plane limits on the joint's swing.
+	   In world space, twist is A's twist axis, cone is B's twist axis and plane is B's plane axis.
 	   Skips limits whose axes are too close to parallel to give a stable rotation axis. */
 	void build_swing_limits(__m128 const &twist, __m128 const &cone, __m128 const &plane,
 		s_havok_solver_input const *input, s_havok_solver_output *output) const;

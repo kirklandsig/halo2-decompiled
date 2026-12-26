@@ -119,11 +119,12 @@ CHECK_OFFSET(s_object_render_request, bounds_center, 0x194);
 CHECK_OFFSET(s_object_render_request, geometry_flags, 0x1ac);
 CHECK_OFFSET(s_object_render_request, distance_opacity, 0x1bc);
 
-/* batch_storage points to an s_object_render_batch. Sets its flags, overlays and sort levels and
-   returns the model count, zero for a hidden object, hidden parent or missing model.
-   Supply both output pointers. ignores_first_person forces first-person use off. With models to draw,
-   detail_level gets 4 for first-person models, 5 for objects that never fade, otherwise a level from
-   0 to 5 based on the scaled camera distance. With no models, detail_level is untouched.
+/* Sets the flags, overlays and sort levels of a render batch and returns the number of models to draw,
+   zero for a hidden object, hidden parent or missing model. batch_storage points to an
+   s_object_render_batch. Supply both output pointers. ignores_first_person forces first-person use off.
+   With models to draw, detail_level gets 4 for first-person models, 5 for objects that never fade,
+   otherwise a level from 0 (least detail, far away) to 5 (most detail, near) based on the scaled camera
+   distance. With no models, detail_level is untouched.
    Nonzero query_mode skips vertex lighting and all overlays except camouflage. */
 short __fastcall object_render_batch_setup(
 	byte *batch_storage, long object_index, real distance, long query_mode,

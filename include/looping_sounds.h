@@ -30,7 +30,7 @@ enum e_looping_sound_request_flag
 enum e_looping_sound_definition_flag
 {
 	_looping_sound_hard_to_see_flag = 0x1,	/* poor visibility in clusters with this background sound */
-	_looping_sound_plays_once_flag = 0x2,	/* one permutation, and then the end */
+	_looping_sound_plays_once_flag = 0x2,	/* one permutation (variation of a sound), and then the end */
 	_looping_sound_fades_others_flag = 0x4,	/* starting by tag calls looping_sound_fade_detached_sources */
 	_looping_sound_stays_positioned_flag = 0x8,	/* also on the local player's own unit */
 	_looping_sound_object_controller_flag = 0x10,	/* the loops of an object share a controller */
@@ -136,8 +136,9 @@ class c_synchronized_sound_group;
 struct s_sound_source_location;
 struct s_looping_track_sound;
 
-/* The source can change the first five fields. Gains are decibels stored as real bits,
-   position_gain is linear and relative_position is in the listener's frame. */
+/* How one voice reaches the speakers. The spatialize callback of the sound's source can change the first
+   five fields. For a shared loop the callback also supplies the four speaker gains. Gains are decibels
+   stored as real bits, except that position_gain is linear. relative_position is in the listener's frame. */
 struct s_looping_channel_spatialization
 {
 	dword output_flags;	/* e_sound_output_flag */
@@ -187,12 +188,14 @@ void __fastcall looping_sound_controllers_synchronize(bool resuming_playback);
 /* When the loaded structure changes, look up the new leaf and cluster for each spatial loop. */
 void __fastcall looping_sound_update_locations(void);
 
-/* Gain and detail sounds follow the sound clock. Only a source update drops stale loops and selects new
-   pitch ranges. */
+/* Updates every loop's gain, pitch ranges and detail sounds. Gain and detail sounds follow the sound clock.
+   Only a source update drops stale loops and selects new pitch ranges. */
 void __fastcall looping_sounds_update(bool sources_updated);
 
-/* The sound class sets the speaker routing. A shared loop supplies its own four speaker gains. The effect
-   takes the sound's age in whole seconds along with its scale and direction. */
+/* Fills in the channel settings and effects that one-shot sounds and looping tracks have in common. The caller
+   sets the pitch, gain, speaker mode and controller. The sound class sets the speaker routing. A shared loop
+   supplies its own four speaker gains. The effect takes the sound's age in whole seconds along with its scale
+   and direction. */
 void __fastcall sound_voice_build_channel_properties(
 	short voice_index, s_looping_track_sound *sound, s_looping_channel_spatialization const *spatialization,
 	s_looping_channel_properties *properties);

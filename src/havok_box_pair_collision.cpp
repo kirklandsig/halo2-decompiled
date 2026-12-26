@@ -1,7 +1,10 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the collision query of two boxes. It finds how the boxes lie to each
-// other, tests whether any of fifteen axes separates them, and then either finds one contact or keeps the
-// manifold of the pair's contacts up to date.
+// Havok tests two boxes for overlap and finds their contacts. havok_box_find_contact writes
+// one contact if found. havok_box_update_contact_manifold updates the pair's saved contacts,
+// called the manifold.
+// Both compute the relative transform and use havok_box_pair_is_overlapping to check up to
+// fifteen directions of separation.
+#include "havok_matrix_compare.h"
 #include "havok_box_manifold.h"
 #include "havok_box_contact_candidate.h"
 #include "havok_box_pair_query.h"
@@ -14,19 +17,15 @@ enum
 	k_havok_vector_lane_count = 4
 };
 
-enum e_havok_box_feature_result
-{
-	_havok_box_feature_none = 0,
-	_havok_box_feature_existing = 1,
-	_havok_box_feature_new = 2
-};
+#define k_havok_box_parallel_inverse_length_limit 999.99994f
+#define k_havok_box_parallel_separation -1e17f
 
 // Sets bits 0, 1 and 2 of the mask when x, y and z of the vector are greater than the threshold.
 // @retail 0x305900
 void __cdecl havok_vector_threshold_mask(const __m128 *vector, const float *threshold, int *mask)
 {
 	__m128 limit = _mm_set_ss(*threshold);
-	limit = _mm_shuffle_ps(limit, limit, 0);
+	limit = _mm_shuffle_ps(limit, limit, k_havok_splat_x);
 	*mask = _mm_movemask_ps(_mm_cmpgt_ps(*vector, limit)) & k_havok_vector_xyz_mask;
 }
 
@@ -41,9 +40,9 @@ __forceinline void __cdecl havok_box_inverse_rotate_vectors(s_havok_box_pose con
 	for (; --count >= 0;)
 	{
 		__m128 const source = *input;
-		__m128 const z = _mm_mul_ps(c2, _mm_shuffle_ps(source, source, 0xaa));
-		__m128 const y = _mm_mul_ps(c1, _mm_shuffle_ps(source, source, 0x55));
-		__m128 const x = _mm_mul_ps(c0, _mm_shuffle_ps(source, source, 0x00));
+		__m128 const z = _mm_mul_ps(c2, _mm_shuffle_ps(source, source, k_havok_splat_z));
+		__m128 const y = _mm_mul_ps(c1, _mm_shuffle_ps(source, source, k_havok_splat_y));
+		__m128 const x = _mm_mul_ps(c0, _mm_shuffle_ps(source, source, k_havok_splat_x));
 		*output = _mm_add_ps(_mm_add_ps(x, y), z);
 		output++;
 		input++;
@@ -115,8 +114,8 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 {
 	// Nearly parallel edges still take part in the separation test. After that test, a reciprocal
 	// length above 999.99994 sets the stored separation to -1e17 to discourage choosing that axis.
-	__m128 const parallel_limit = _mm_set_ss(999.99994f);
-	__m128 const parallel_separation = _mm_set_ss(-1e17f);
+	__m128 const parallel_limit = _mm_set_ss(k_havok_box_parallel_inverse_length_limit);
+	__m128 const parallel_separation = _mm_set_ss(k_havok_box_parallel_separation);
 	int separated;
 	// Take the absolute values of the second box's axes in the first box's frame.
 	__m128 const mask = *(__m128 const *)g_havok_vector_absolute_value_mask;
@@ -129,9 +128,9 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 	s_havok_box_axis_vector first_face_separations;
 	{
 		__m128 const second = second_extents;
-		__m128 const z = _mm_mul_ps(absolute_axes[2], _mm_shuffle_ps(second, second, 0xaa));
-		__m128 const y = _mm_mul_ps(absolute_axes[1], _mm_shuffle_ps(second, second, 0x55));
-		__m128 const x = _mm_mul_ps(absolute_axes[0], _mm_shuffle_ps(second, second, 0x00));
+		__m128 const z = _mm_mul_ps(absolute_axes[2], _mm_shuffle_ps(second, second, k_havok_splat_z));
+		__m128 const y = _mm_mul_ps(absolute_axes[1], _mm_shuffle_ps(second, second, k_havok_splat_y));
+		__m128 const x = _mm_mul_ps(absolute_axes[0], _mm_shuffle_ps(second, second, k_havok_splat_x));
 		__m128 const span = _mm_add_ps(_mm_add_ps(_mm_add_ps(x, y), z), first_extents);
 		first_face_separations.value = _mm_sub_ps(
 			_mm_and_ps(first_frame_center_offset, *(__m128 const *)g_havok_vector_absolute_value_mask), span);
@@ -150,17 +149,17 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 	// Project the first box onto the second box's face normals.
 	{
 		s_havok_box_axis_vector reach;
-		__m128 const transpose_low_01 = _mm_shuffle_ps(absolute_axes[0], absolute_axes[1], 0x44);
-		__m128 const transpose_high_01 = _mm_shuffle_ps(absolute_axes[0], absolute_axes[1], 0xee);
-		__m128 const transpose_low_2 = _mm_shuffle_ps(absolute_axes[2], absolute_axes[2], 0x44);
-		__m128 const transpose_high_2 = _mm_shuffle_ps(absolute_axes[2], absolute_axes[2], 0xee);
-		__m128 const row_0 = _mm_shuffle_ps(transpose_low_01, transpose_low_2, 0x88);
-		__m128 const row_1 = _mm_shuffle_ps(transpose_low_01, transpose_low_2, 0xdd);
-		__m128 const row_2 = _mm_shuffle_ps(transpose_high_01, transpose_high_2, 0x88);
+		__m128 const transpose_low_01 = _mm_shuffle_ps(absolute_axes[0], absolute_axes[1], _MM_SHUFFLE(1, 0, 1, 0));
+		__m128 const transpose_high_01 = _mm_shuffle_ps(absolute_axes[0], absolute_axes[1], _MM_SHUFFLE(3, 2, 3, 2));
+		__m128 const transpose_low_2 = _mm_shuffle_ps(absolute_axes[2], absolute_axes[2], _MM_SHUFFLE(1, 0, 1, 0));
+		__m128 const transpose_high_2 = _mm_shuffle_ps(absolute_axes[2], absolute_axes[2], _MM_SHUFFLE(3, 2, 3, 2));
+		__m128 const row_0 = _mm_shuffle_ps(transpose_low_01, transpose_low_2, _MM_SHUFFLE(2, 0, 2, 0));
+		__m128 const row_1 = _mm_shuffle_ps(transpose_low_01, transpose_low_2, _MM_SHUFFLE(3, 1, 3, 1));
+		__m128 const row_2 = _mm_shuffle_ps(transpose_high_01, transpose_high_2, _MM_SHUFFLE(2, 0, 2, 0));
 		__m128 const first = first_extents;
-		__m128 const z = _mm_mul_ps(row_2, _mm_shuffle_ps(first, first, 0xaa));
-		__m128 const y = _mm_mul_ps(row_1, _mm_shuffle_ps(first, first, 0x55));
-		__m128 const x = _mm_mul_ps(row_0, _mm_shuffle_ps(first, first, 0x00));
+		__m128 const z = _mm_mul_ps(row_2, _mm_shuffle_ps(first, first, k_havok_splat_z));
+		__m128 const y = _mm_mul_ps(row_1, _mm_shuffle_ps(first, first, k_havok_splat_y));
+		__m128 const x = _mm_mul_ps(row_0, _mm_shuffle_ps(first, first, k_havok_splat_x));
 		__m128 const span = _mm_add_ps(_mm_add_ps(_mm_add_ps(x, y), z), view->second_extents);
 		reach.value = _mm_sub_ps(
 			_mm_and_ps(view->second_frame_center_offset, *(__m128 const *)g_havok_vector_absolute_value_mask), span);
@@ -172,9 +171,10 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 		havok_box_overlap_store_xyz(&reach.value, second_faces);
 	}
 
-	// Each of the first three lanes belongs to one axis of the second box. For a cross product with the first box's x axis,
-	// length is the sum of the squared y and z components, and likewise for y and z. The references and the changing
-	// order of the sums are there to match the original's code.
+	// Each of the first three lanes belongs to one axis of the second box. Crossing that axis
+	// with the first box's x axis gives a vector whose squared length is y squared plus z squared.
+	// The same rule applies to the other two axes. The references and the changing order of the
+	// sums are there to match the original's code.
 	float const &first_extent_x = first_extents.m128_f32[0];
 	s_havok_box_axis_vector squares_x;
 	squares_x.set(axes[2].m128_f32[0], axes[1].m128_f32[0], axes[0].m128_f32[0]);
@@ -296,7 +296,9 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 	return c_havok_box_overlap_result(true);
 }
 
-// Starts with an empty manifold and tries up to eight axes in order of decreasing separation.
+// Returns 1 and writes the world point on the second box and the contact normal on success.
+// Failure returns 0 and leaves the contact untouched. The search starts with an empty
+// manifold and tries up to eight axes in order of decreasing separation.
 // For a face of the second box or a pair of edges, subtracts the signed separation times the normal
 // from the point on the first box to get the point on the second.
 __forceinline char c_havok_box_box_query::havok_box_compute_contact(s_havok_box_box_contact *contact)
@@ -311,7 +313,7 @@ __forceinline char c_havok_box_box_query::havok_box_compute_contact(s_havok_box_
 	if (((c_havok_box_box_overlap_view *)this)->havok_box_pair_is_overlapping().value)
 	{
 		if (((c_havok_box_contact_generator *)this)->havok_box_select_contact_feature(
-			(c_havok_box_feature_table *)&manifold, &key, &feature) == _havok_box_feature_new)
+			(c_havok_box_feature_table *)&manifold, &key, &feature) == _havok_box_contact_feature_new)
 		{
 			result = 1;
 			s_havok_first_face_contact deepest;
@@ -337,7 +339,7 @@ __forceinline char c_havok_box_box_query::havok_box_compute_contact(s_havok_box_
 			{
 				float const negated_separation = -deepest.point.m128_f32[w_component];
 				__m128 separation_offset = _mm_set_ss(negated_separation);
-				separation_offset = _mm_shuffle_ps(separation_offset, separation_offset, 0);
+				separation_offset = _mm_shuffle_ps(separation_offset, separation_offset, k_havok_splat_x);
 				deepest.point = _mm_add_ps(deepest.point, _mm_mul_ps(separation_offset, deepest.normal));
 			}
 			contact->normal = deepest.normal;
@@ -387,9 +389,10 @@ void c_havok_box_box_query::havok_box_update_contact_manifold(c_havok_box_contac
 	if (is_normal_stale.value && feature_result)
 	{
 		// For an existing edge pair the search skips the distance test, leaving feature.normal unset, as in the original.
+		// The builder takes a vector pointer to the four floats of the packed normal.
 		((c_havok_box_normal_builder *)this)->havok_box_set_manifold_normal(
-			(__m128 *)manifold, &key.index, &feature,
-			s_havok_new_contact_flag(feature_result == _havok_box_feature_new));
+			(__m128 *)&manifold->normal, &key.index, &feature,
+			s_havok_new_contact_flag(feature_result == _havok_box_contact_feature_new));
 		if (manifold->has_second_normal)
 		{
 			((c_havok_box_manifold_refresher *)this)->havok_box_prune_misaligned_contacts(manifold);
@@ -397,7 +400,7 @@ void c_havok_box_box_query::havok_box_update_contact_manifold(c_havok_box_contac
 	}
 
 	// Expansion still runs after a refusal if the manifold has contacts left.
-	if (feature_result == _havok_box_feature_new)
+	if (feature_result == _havok_box_contact_feature_new)
 	{
 		((c_havok_box_contact_generator *)this)->havok_box_add_manifold_contact((c_havok_box_feature_table *)manifold, &feature, &key);
 		((c_havok_box_contact_generator *)this)->havok_box_expand_contact_manifold((c_havok_box_feature_table *)manifold, key);

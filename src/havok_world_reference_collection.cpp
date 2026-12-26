@@ -1,6 +1,9 @@
 // @flags /O2 /GL- /GX
-// The world type descriptor uses this callback to collect the objects a world references.
+// The world type descriptor calls havok_world_collect_references, the last function here, to collect the
+// objects a world references. The three functions before it gather the bodies, constraints and actions
+// of the world's islands, the groups of bodies that it simulates together.
 // The list holds pointers only. Collecting them leaves their reference counts unchanged.
+#include "havok_contact_constraints.h"
 #include "havok_growable_array.h"
 #include "havok_world_reference_collection.h"
 
@@ -8,21 +11,21 @@ struct s_havok_object_pointer_array
 {
 	HAVOK_GROWABLE_ARRAY_MEMBERS(void *)
 
-	s_havok_object_pointer_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	s_havok_object_pointer_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 
 	// The high bit marks borrowed storage. The low 31 bits give the capacity in pointers.
 	s_havok_object_pointer_array(void **elements, long count)
 	{
 		size = count;
 		data = elements;
-		capacity_and_flags = count | 0x80000000;
+		capacity_and_flags = count | k_havok_array_unowned_flag;
 	}
 	~s_havok_object_pointer_array()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			long const capacity = capacity_and_flags & 0x7fffffff;
-			g_havok_block_allocator->release_block(data, capacity * sizeof(void *), 0x12);
+			long const capacity = capacity_and_flags & k_havok_array_capacity_mask;
+			g_havok_block_allocator->release_block(data, capacity * sizeof(void *), k_havok_array_block_tag);
 		}
 	}
 
@@ -33,8 +36,8 @@ struct s_havok_object_pointer_array
 	}
 };
 
-// Copying the tail from the end makes room for the new pointers without overwriting unread
-// entries. Both lists keep their original order.
+// Inserts the pointers of the other list at index. Copying the tail from the end makes room for them
+// without overwriting unread entries. Both lists keep their original order.
 // @retail 0x30c650
 void s_havok_object_pointer_array::havok_pointer_array_insert_range(long index, s_havok_object_pointer_array const *other)
 {
@@ -60,13 +63,13 @@ void s_havok_object_pointer_array::havok_pointer_array_insert_range(long index, 
 
 struct s_havok_enumerated_body
 {
-	long field_0;
-	long field_4;
-	long field_8;
+	long vtable;
+	long size_and_reference_count;
+	long world;
 	long collision_shape;
 };
 
-// Slot 8 gives the constraint kind. Contact constraints return 11.
+// Slot 8 gives the constraint kind.
 class c_havok_enumerated_constraint
 {
 public:
@@ -90,9 +93,9 @@ struct s_havok_island_constraint_list
 
 struct s_havok_island_object_lists
 {
-	char field_0[0x3c];
+	char unknown00[0x3c];
 	s_havok_object_pointer_array entities;
-	long field_48;
+	long inline_entity; // The entity list starts with this one slot as its storage.
 	s_havok_object_pointer_array actions;
 	// Each entry points to a c_havok_enumerated_constraint.
 	s_havok_island_constraint_list constraints;
@@ -107,21 +110,22 @@ struct s_havok_world_island_list
 
 struct s_havok_world_reference_source
 {
-	long field_0;
-	long field_4;
+	long vtable;
+	long size_and_reference_count;
 	s_havok_world_island_list active_islands;
 	s_havok_world_island_list inactive_islands;
-	long field_20;
-	long field_24;
-	long field_28;
+	void *pending_merges; // Pairs of bodies whose islands are waiting to be merged.
+	long pending_merge_count;
+	long pending_merge_capacity_and_flags;
 	s_havok_island_object_lists *fixed_island;
-	char field_30[0xd0 - 0x30];
+	char unknown30[0xd0 - 0x30];
 	void *collision_filter;
-	char field_d4[0x120 - 0xd4];
+	char unknownd4[0x120 - 0xd4];
 	void **query_volumes;
 	long query_volume_count;
 };
 
+// Puts the bodies of the fixed island into the list, then those of the active and inactive islands.
 // The world creates a fixed body to anchor constraints. The fixed island must have at least one body.
 // If the first body has no shape, the list drops it and fills the gap from the end before appending
 // bodies from active and inactive islands.
@@ -148,7 +152,7 @@ static void __cdecl havok_world_collect_bodies(s_havok_world_reference_source co
 	}
 }
 
-// Both active and inactive islands contribute constraints. The list excludes contacts.
+// Puts the constraints of the active and inactive islands into the list, except the contacts.
 // @retail 0x30cf70
 static void __cdecl havok_world_collect_noncontact_constraints(s_havok_object_pointer_array *out, s_havok_world_reference_source const *owner)
 {
@@ -160,7 +164,7 @@ static void __cdecl havok_world_collect_noncontact_constraints(s_havok_object_po
 		long constraint_count = constraints->size;
 		for (long constraint_index = 0; constraint_index < constraint_count; constraint_index++)
 		{
-			if (((c_havok_enumerated_constraint *)constraints->data[constraint_index])->kind() != 11)
+			if (((c_havok_enumerated_constraint *)constraints->data[constraint_index])->kind() != _havok_constraint_kind_contact)
 			{
 				out->append_copy(constraints->data[constraint_index]);
 			}
@@ -174,7 +178,7 @@ static void __cdecl havok_world_collect_noncontact_constraints(s_havok_object_po
 		long constraint_count = constraints->size;
 		for (long constraint_index = 0; constraint_index < constraint_count; constraint_index++)
 		{
-			if (((c_havok_enumerated_constraint *)constraints->data[constraint_index])->kind() != 11)
+			if (((c_havok_enumerated_constraint *)constraints->data[constraint_index])->kind() != _havok_constraint_kind_contact)
 			{
 				out->append_copy(constraints->data[constraint_index]);
 			}
@@ -182,7 +186,8 @@ static void __cdecl havok_world_collect_noncontact_constraints(s_havok_object_po
 	}
 }
 
-// Actions follow island order, with active islands first. The fixed island contributes no actions.
+// Puts the actions of the active islands into the list, then those of the inactive islands. An action is an
+// object that an island calls in every step to work on its bodies. The fixed island contributes none.
 // @retail 0x30d0c0
 static void __cdecl havok_world_collect_actions(s_havok_world_reference_source const *owner, s_havok_object_pointer_array *out)
 {
@@ -197,8 +202,8 @@ static void __cdecl havok_world_collect_actions(s_havok_world_reference_source c
 	}
 }
 
-// The caller keeps any entries already in the list. Bodies come first, then query volumes,
-// noncontact constraints, actions and the world's collision filter, if present.
+// Appends every object the world references. The caller keeps any entries already in the list. Bodies come
+// first, then query volumes, noncontact constraints, actions and the world's collision filter, if present.
 // @retail 0x30d480
 void __cdecl havok_world_collect_references(s_havok_world_reference_source const *owner, s_havok_object_pointer_array *out)
 {

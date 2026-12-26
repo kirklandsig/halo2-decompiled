@@ -8,6 +8,7 @@
 #include "base_definitions.h"
 
 #define k_device_can_move_flag 0x100
+#define k_control_usable_from_both_sides_flag 1
 
 // Devices move toward value. A reset restores the group's initial value.
 struct s_device_group
@@ -78,8 +79,15 @@ void __fastcall device_position_motion_start(
 	long device_index, real target, real duration, real ramp_up_time, real ramp_down_time,
 	bool keep_velocity);
 
-/* The same motion for scripted power, always starting at rest. */
+/* Moves the scripted power animation without changing the device's power level.
+   Uses the same target and timing rules as device_position_motion_start and always starts at rest. */
 void __fastcall device_power_motion_start(
 	long device_index, real target, real duration, real ramp_up_time, real ramp_down_time);
+
+/* Allocate room for 1024 device groups and leave g_device_groups.initialized false. */
+void __fastcall device_groups_initialize();
+
+/* Do nothing unless g_device_groups.initialized is set. Release the pool and clear the flag. */
+void __fastcall device_groups_dispose();
 
 #endif

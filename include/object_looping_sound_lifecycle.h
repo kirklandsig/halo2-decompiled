@@ -1,5 +1,7 @@
 /* Looping sounds share a pool across objects, effects, impacts and scripts. Map changes reset sound
-   levels and the scales that determine how much sound travels through doors. */
+   levels and the scales that determine how much sound travels through doors. Sound classes fade at the end
+   of a multiplayer match. The angles of a source's cone, the directions in which it is loudest, are packed
+   into 16 bits. */
 
 #ifndef OBJECT_LOOPING_SOUND_LIFECYCLE_H
 #define OBJECT_LOOPING_SOUND_LIFECYCLE_H

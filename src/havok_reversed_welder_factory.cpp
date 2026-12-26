@@ -1,5 +1,7 @@
 // @flags /O2 /GL- /GX
-// The collision dispatcher uses this welding agent when a wrapped tree comes first and a convex shape second.
+// Creates the welding agent for a pair with a wrapped tree first and a convex shape second.
+// Welding combines the contacts from the tree's convex parts and discards those hidden by another part's surface.
+// The welder expects the convex shape first, so each query here swaps the bodies and turns the results back.
 
 #include "bounded_pair_queries.h"
 #include "havok_reversed_welder_factory.h"
@@ -7,22 +9,22 @@
 class c_havok_reversed_convex_welder : public c_reversed_bounded_wrapper
 {
 public:
-	c_havok_reversed_convex_welder(long value_) : c_reversed_bounded_wrapper(value_) {}
-	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)
+	c_havok_reversed_convex_welder(long contact_manager) : c_reversed_bounded_wrapper(contact_manager) {}
+	virtual void get_penetrations(void const *tree_body, void const *convex_body, void const *input, void *collector)
 	{
-		((c_havok_tree_penetration_query *)this)->havok_reversed_convex_welder_penetrations(a, b, input, collector);
+		((c_havok_tree_penetration_query *)this)->havok_reversed_convex_welder_penetrations(tree_body, convex_body, input, collector);
 	}
-	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector)
+	virtual void get_closest_points(void const *tree_body, void const *convex_body, void const *input, void *collector)
 	{
-		((c_havok_tree_closest_points *)this)->havok_reversed_convex_welder_proximity(a, b, input, collector);
+		((c_havok_tree_closest_points *)this)->havok_reversed_convex_welder_proximity(tree_body, convex_body, input, collector);
 	}
-	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *start)
+	virtual void linear_cast(void const *tree_body, void const *convex_body, void const *input, void *collector, void *start_collector)
 	{
-		((c_havok_tree_linear_cast *)this)->havok_reversed_convex_welder_cast(a, b, input, collector, start);
+		((c_havok_tree_linear_cast *)this)->havok_reversed_convex_welder_cast(tree_body, convex_body, input, collector, start_collector);
 	}
-	virtual void process_collision(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
+	virtual void process_collision(void const *tree_body, void const *convex_body, void const *input, s_havok_collision_output *collector)
 	{
-		((c_havok_convex_contact_welder *)this)->havok_reversed_convex_welder_update(a, b, input, collector);
+		((c_havok_convex_contact_welder *)this)->havok_reversed_convex_welder_update(tree_body, convex_body, input, collector);
 	}
 };
 

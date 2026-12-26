@@ -182,7 +182,7 @@ struct port_graphics_state
 	D3DGAMMARAMP gamma;
 	int gamma_set;               /* a ramp was sent */
 	DWORD flicker_filter;
-	BOOL soft_display_filter;
+	BOOL soft_picture_filter;
 	float back_buffer_scale[2];
 	/* presentation */
 	unsigned long swaps;

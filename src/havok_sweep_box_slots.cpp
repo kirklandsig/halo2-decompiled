@@ -16,6 +16,7 @@ struct __declspec(align(16)) s_havok_sweep_box_slots
 
 #include "sweep_index_updater.h"
 
+// Moves each slot up once for every new endpoint inserted before it on the same axis.
 // The limits are the final insertion slots. The upper slot already includes the shift from
 // inserting the lower endpoint, so its comparison uses the limit minus two instead of minus one.
 // @retail 0x2dfcc0

@@ -7,17 +7,18 @@
 #include "havok_triangle_distance.h"
 #include "havok_multisphere_triangle_geometry.h"
 
-// This applies the same local-to-world transformation as c_transformed_point::transform.
+// Moves local points into world space with the same transformation as c_transformed_point::transform.
+// Each shuffle copies one coordinate of the point to all four components.
 __forceinline void __cdecl havok_multisphere_closest_place_points(c_query_transform const *transform, __m128 *out, __m128 const *point, int count)
 {
 	while (--count >= 0)
 	{
 		__m128 local_point = *point;
 		__m128 z = _mm_add_ps(
-			_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)),
+			_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(2, 2, 2, 2))),
 			transform->position);
-		__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(local_point, local_point, 0x55));
-		__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(local_point, local_point, 0x00));
+		__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(1, 1, 1, 1)));
+		__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(0, 0, 0, 0)));
 		*out = _mm_add_ps(_mm_add_ps(x, y), z);
 		out++;
 		point++;
@@ -29,14 +30,15 @@ struct s_havok_multisphere_closest_contact
 {
 	__m128 point;
 	__m128 normal;
-	void const *a;
-	void const *b;
+	void const *body_a;
+	void const *body_b;
 };
 
+// This view of c_havok_collision_point_collector takes the contact record above in place of the shared one.
 class c_havok_multisphere_closest_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void destroy(unsigned int flags) {}
 	virtual void add_contact(s_havok_multisphere_closest_contact const *contact) {}
 };
 
@@ -58,8 +60,8 @@ void c_havok_multisphere_triangle_agent::get_closest_points(void const *multisph
 	__m128 centres[k_havok_multisphere_capacity];
 	havok_multisphere_closest_place_points(&multisphere_side->placement->transform, centres, sphere_values, sphere_count);
 	s_havok_multisphere_closest_contact contact;
-	contact.a = multisphere_body;
-	contact.b = triangle_body;
+	contact.body_a = multisphere_body;
+	contact.body_b = triangle_body;
 	if (sphere_count > 0)
 	{
 		float const *triangle_terms = terms;

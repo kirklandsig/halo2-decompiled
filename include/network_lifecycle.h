@@ -1,6 +1,7 @@
 /* Network startup connects the packet link, message gateway and observer to the party,
-   joining and match sessions. The same object holds the simulation world, the watcher
-   that follows session membership and the definitions of entities and events. */
+   joining and match sessions. c_lifecycle_network, at the end, holds them all, along with the
+   simulation world, the watcher that follows session membership and the definitions of
+   entities and events. The classes before it describe its members. */
 
 #ifndef NETWORK_LIFECYCLE_H
 #define NETWORK_LIFECYCLE_H
@@ -135,18 +136,18 @@ public:
 class c_lifecycle_watcher
 {
 public:
-	/* The host and trust checks always pass. The first two slots share the original code
-	   for message_of_the_day_skip_retry. */
-	virtual bool slot0(long channel_index) { return true; }
-	virtual bool slot1(long channel_index) { return true; }
+	/* The host and trust checks always pass. In the original they share their code with
+	   message_of_the_day_skip_retry, another function that only returns true. */
+	virtual bool channel_is_host_or_local(long channel_index) { return true; }
+	virtual bool channel_is_trusted(long channel_index) { return true; }
 
 	/* The watcher always leaves retries to the other owners. The observer sets force when reconnecting. */
 	virtual bool channel_may_retry_connection(long channel_index, long force);
 
 	/* Ignore connection changes and closures. The watcher supplies no member index. */
 	virtual void channel_connection_changed(long channel_index, long local_sequence, long connected) {}
-	virtual void slot4(long channel_index) {}
-	virtual long slot5(long channel_index) { return NONE; }
+	virtual void channel_closed(long channel_index) {}
+	virtual long find_member_by_channel(long channel_index) { return NONE; }
 
 	c_lifecycle_watcher()
 	{

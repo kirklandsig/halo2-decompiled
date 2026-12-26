@@ -4,6 +4,22 @@
 #ifndef HAVOK_COLLECTION_QUERIES_H
 #define HAVOK_COLLECTION_QUERIES_H
 
+/* Both reversed casts flip the sign of every component of the displacement. The collectors
+   initially accept hits up to the largest finite float. */
+enum { k_havok_collection_cast_lanes = 4 };
+#define k_havok_float_sign_bit_mask 0x80000000
+#define k_havok_collection_maximum_hit_distance 3.40282347e+38f
+
+/* The reversed casts copy the four words of s_havok_cast_distance_query unchanged.
+   The first, second and fourth words are addresses. */
+struct s_havok_collection_cast_header
+{
+	long dispatcher;
+	long collision_filter;
+	long tolerance_bits;
+	long cast_settings;
+};
+
 struct s_havok_collection_query_side;
 struct s_havok_collection_query_input;
 struct s_havok_early_out_collector;
@@ -30,8 +46,9 @@ void __cdecl havok_collection_query_penetrations_swapped(
 	s_havok_collection_query_side const *other_body, s_havok_collection_query_side const *collection_body,
 	s_havok_collection_query_input const *input, s_havok_early_out_collector *collector);
 
-/* Restores the order of the bodies, moves each point along the normal by the signed separation
-   and reverses the normal. */
+/* Finds closest points when the caller supplies the collection second.
+   It restores the caller's body order, moves each point along the normal by the signed
+   separation and reverses the normal. */
 void __cdecl havok_collection_query_closest_points_swapped(
 	s_havok_collection_query_side const *other_body, s_havok_collection_query_side const *collection_body,
 	s_havok_collection_query_input const *input, void *collector);

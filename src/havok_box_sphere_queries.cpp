@@ -29,7 +29,8 @@ void c_havok_sphere_box_overlap::havok_box_sphere_agent_penetrations(s_havok_sph
 	havok_sphere_box_penetrations(sphere_body, box_body, input, (c_havok_sphere_box_overlap_collector *)&collector);
 }
 
-// The same test for a pair that has no agent.
+// Tests for penetration without an agent. The test runs sphere first, and the collector
+// receives the box first. Touching alone does not count.
 // @retail 0x2f2580
 void __cdecl havok_box_sphere_penetrations(s_havok_sphere_box_body const *box_body, s_havok_sphere_box_body const *sphere_body, void const *input, long collector_address)
 {

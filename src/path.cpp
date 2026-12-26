@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The path search explores sectors in order of estimated cost and turns the route into a few
-   steps an actor follows. An optional repeller raises the cost of nearby segments.
-   Start at path_search_run for the search and path_finalize_actor_route for the steps. */
+   steps an actor follows. An optional repeller, a point to keep away from, raises the cost of nearby segments.
+   Start at path_search_run for the search and path_finalize_actor_route for the steps.
+   A finished search also answers questions about distances (path_estimate_distance). */
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "path.h"
@@ -16,7 +17,7 @@
 #include <float.h>
 #include <string.h>
 #include "vector_magnitudes.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "path_sector_traces.h"
 #include "path_transitions.h"
 #include "path_obstacles_and_smoothing.h"
@@ -43,7 +44,7 @@ enum
 	k_path_maximum_quantized_cost = 32767,
 	k_path_transition_steps = 2,
 	k_empty_hash_byte = 0xff,
-	k_missing_sector = 0xffff,
+	// vertical_mode of a vertical move. _vertical_exit, which is 2, is in actor_path_maneuvers.h.
 	_vertical_with_endpoints = 0,
 	_vertical_near_entry = 1,
 	_vertical_distinct_entry = 3,
@@ -54,12 +55,9 @@ enum
 #define k_path_hash_bucket_mask 511
 #define k_path_hash_bucket_stride 8
 #define k_path_hash_table_mask 4095
-#define k_sector_walkable_flag 1
-#define k_sector_breakable_flag 2
-#define k_sector_wall_mask 0x3c0
+#define k_sector_wall_mask 0x3c0 /* the four up directions along x and y */
 #define k_sector_blocks_same_kind_bit 12
 #define k_sector_blocks_same_kind_flag 0x1000
-#define k_edge_requires_clearance_bit 7
 #define k_climb_marker_0_flag 0x400
 #define k_climb_marker_1_flag 0x800
 #define k_climb_marker_2_flag 0x1000
@@ -103,7 +101,8 @@ CHECK_SIZE(s_path_input_view, sizeof(s_path_source));
 CHECK_OFFSET(s_path_input_view, start, offsetof(s_path_source, point));
 CHECK_OFFSET(s_path_input_view, repeller_point, offsetof(s_path_source, repeller_point));
 
-// Without a destination the search records costs for later distance queries.
+// The goal of the search as path_set_destination writes it into s_path_search_state. Without one the search only
+// records costs, which path_estimate_distance reads later.
 struct s_path_destination_view
 {
 	byte unknown00[0x54];
@@ -169,8 +168,9 @@ struct s_path_link_view
 	bool uses_entry_position;
 };
 
-// The fallback keeps both the remaining distance and the estimated total cost.
-// Only the former determines whether the point is inside the goal radius.
+// The node nearest to the goal so far, where a route ends that does not reach the goal's sector. distance is what
+// remains from there to the goal and decides alone whether the point is inside the goal radius. estimated_cost is the
+// estimate for the whole way from the start over this node to the goal.
 struct s_path_closest_view
 {
 	byte unknown00[0x90];
@@ -186,8 +186,9 @@ CHECK_OFFSET(s_path_closest_view, distance, 0x94);
 CHECK_OFFSET(s_path_closest_view, estimated_cost, 0x98);
 CHECK_OFFSET(s_path_closest_view, point, 0x9c);
 
-// An edge marked for clearance can be excluded on a retry. Only crossings
-// from the sector ring also test its width against the actor's diameter.
+// A sector edge, s_pathfinding_edge, with the low byte of its flags read as a signed number. An edge with
+// k_pathfinding_edge_requires_clearance_bit can be left out on a retry. Only crossings from the sector ring also test
+// its width against the actor's diameter.
 struct s_path_edge_view
 {
 	word vertices[2];
@@ -211,8 +212,8 @@ struct s_path_links_data_view
 	s_path_surface_link_view *surfaces;
 };
 
-// At s_actor_view::has_valid_path the sector search writes a signed count and an unsigned index.
-// s_flight_path_result and s_actor_move_request reset the index as a Boolean.
+// The route that path_finalize_actor_route writes, for an actor at s_actor_view::has_valid_path. The count is signed
+// and the index unsigned here. s_flight_path_result and s_actor_move_request reset the index as a Boolean.
 // On an actor's route, blocking_object_index and obstacle_action identify a remaining obstacle and how to deal with it.
 struct s_path_result_view
 {
@@ -246,6 +247,7 @@ PRIVATE void path_heap_push(s_path_search_state *state, short node_index, short 
 PRIVATE __declspec(noinline) void path_repeller_sample_segment(point3f const *repeller,
 	point3f const *start, point3f const *end, point3f *out);
 
+// Sets the point where the search starts and the sector that contains it.
 // @retail 0x270590
 void path_source_assign_origin(s_path_source *source, s_path_node_position const *point, long node_index)
 {
@@ -270,6 +272,8 @@ void path_source_configure_influence(s_path_source *source, point3f const *point
 	input->avoids_repeller = avoids_repeller;
 }
 
+// Returns whether this attempt leaves out the edge: whether it is one of the saved ordinary links and its bit in the
+// exclusion mask is set.
 // @retail 0x270600
 PRIVATE bool path_location_has_blocked_edge(long edge_index, s_path_location const *location)
 {
@@ -287,8 +291,9 @@ PRIVATE bool path_location_has_blocked_edge(long edge_index, s_path_location con
 	return result;
 }
 
-// Walk back toward the start while a straight line still reaches each parent.
-// Stop at a blockage or a change of coordinate frame. An unseen sector has no approach point.
+// Finds the point from which an actor can approach the given point in a straight line, as early on the route to its
+// sector as possible. Goes back from the sector to its parents as long as the line to each is clear and in the same
+// coordinate frame. Returns false for a sector that the search has not reached.
 // @retail 0x270640
 PRIVATE bool path_find_approach_point(s_path_search_state *state, s_path_node_position const *point,
 	long node_index, bool *is_path_start, s_path_node_position *out)
@@ -330,8 +335,8 @@ PRIVATE bool path_find_approach_point(s_path_search_state *state, s_path_node_po
 }
 
 // Estimates the route length to the target in node_index.
-// Optional outputs receive the minimum repeller distance sampled inside its radius or on the final segment
-// (zero without a repeller) and direction.
+// The two optional outputs are addresses passed as longs. They receive the minimum repeller distance sampled inside
+// its radius or on the final segment (zero without a repeller) and the direction in which the route sets out.
 // A missing sector gives false, FLT_MAX for both distances and a zero direction.
 // @retail 0x270750
 bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target const *target,
@@ -418,9 +423,10 @@ bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target 
 	return result;
 }
 
-// Follows parents back from the goal, collecting links for later exclusions and filling steps in route
-// order. Returns the step count and marks the route incomplete if it exceeds the step limit or is cut
-// after the first edge crossing more than 40 units from the start. Transitions can change the search nodes.
+// Turns the search nodes from the goal back to the start into steps in route order, and collects the links that a
+// later attempt can leave out. Returns the step count and marks the route incomplete if it exceeds the step limit or
+// is cut after the first edge crossing more than 40 units from the start. Transitions, the jumps, climbs and vertical
+// moves between sectors, can change the search nodes.
 // @retail 0x270d90
 PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,
@@ -457,7 +463,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 			if (node->target.type != NONE)
 				can_exclude = true;
 			else if (node->target.index >= 0 && node->target.index < pathfinding->edge_count)
-				can_exclude = TEST_FIELD_BIT(((dword)pathfinding->edges[node->target.index].flags >> k_edge_requires_clearance_bit) & 1);
+				can_exclude = TEST_FIELD_BIT(((dword)pathfinding->edges[node->target.index].flags >> k_pathfinding_edge_requires_clearance_bit) & 1);
 			if (can_exclude)
 			{
 				memcpy(&links[link_count], &node->target, sizeof(*links));
@@ -592,9 +598,10 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 	return count;
 }
 
-// Smooths the route to the goal or to the closest point strictly inside its radius. Keeps up to four
-// steps, with obstacle avoidance unless the actor bypasses it. Failed avoidance advances the flags
-// to try another combination of excluded links.
+// Turns a finished search into the steps that the actor follows, to the goal or to the closest point strictly inside
+// its radius. Smooths the route, leads it around obstacles unless the actor ignores them and keeps up to four steps.
+// Returns whether the actor has a route, which can be partial. When the way around the obstacles fails, the
+// exclusion mask moves on, so that the next attempt leaves out other links.
 // @retail 0x270930
 bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_path_result_view *result)
 {
@@ -615,6 +622,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 		short index = path_find_search_node(state, destination->destination_node_index);
 		if (index != NONE)
 		{
+			// The point, its sector and a distance follow each other in both records.
 			memcpy(&result->path_destination, &destination->destination,
 				sizeof(destination->destination) + sizeof(destination->destination_node_index) + sizeof(destination->destination_radius));
 			result->path_destination_gap = 0.0f;
@@ -691,7 +699,8 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 					link_count > k_path_saved_link_count ? k_path_saved_link_count : link_count;
 			}
 
-			// A partial route keeps its original goal. A complete one ends at its last step.
+			// A partial route keeps the destination chosen above. A complete one ends at its last step, or at the start
+			// if it has no steps.
 			if (success)
 			{
 				result->is_path_complete = complete;
@@ -723,8 +732,9 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 	return result->has_valid_path;
 }
 
+// Sets the goal of the search: the point, its sector and the radius within which a point near it will do.
 // If the goal sector is unreachable, the search accepts a point at or inside the radius.
-// Finalizing the route requires that fallback point to be strictly inside.
+// path_finalize_actor_route requires that fallback point to be strictly inside.
 // @retail 0x2713c0
 void path_set_destination(s_path_search_state *state, s_path_node_position const *point,
 	long node_index, real radius)
@@ -806,8 +816,9 @@ PRIVATE bool path_search_seed(s_path_search_state *state)
 	return result;
 }
 
-// Runs the search from the start. A failure moves the exclusion mask on: from 0 to 32, which leaves out
-// nothing, from 32 back to 0, and any other value to the next one.
+// Runs the search from the start. Returns whether it reached the goal's sector or radius, or without a goal whether
+// it could start. A failure moves the exclusion mask on: from 0 to 32, which leaves out nothing, from 32 back to 0,
+// and any other value to the next one.
 // @retail 0x2715a0
 bool path_search_run(byte *buffer)
 {
@@ -861,8 +872,9 @@ static __forceinline short path_heap_pop(s_path_search_state *state)
 	return index;
 }
 
-/* The sector must match. If either uses_entry_position flag is set, the stored entry point
-   must also lie within 0.3 units of the start of the link segment. */
+/* Returns whether a node of the search stands for the place that the link leads to. The sector must match. If either
+   uses_entry_position flag is set, the stored entry point must also lie within 0.3 units of the start of the link
+   segment. */
 static __forceinline bool path_node_matches_link(s_path_node_key_view const *candidate, s_path_link_view const *link)
 {
 	if (candidate->node_index != link->node_index)
@@ -886,8 +898,9 @@ static __forceinline bool path_node_matches_link(s_path_node_key_view const *can
 	return true;
 }
 
-/* Reuses a matching open node only for a lower cost. With no match, allocates a node if there is room.
-   Returns NONE for a closed match, a cost that does not improve the match or a full table with no match. */
+/* Returns the node to use for the place that a link leads to. Reuses a matching open node only for a lower cost. With
+   no match, allocates a node if there is room. Returns NONE for a closed match, a cost that does not improve the match
+   or a full table with no match. A node is open while it waits in the heap and closed after that. */
 static __forceinline short path_link_child_node(s_path_search_state *state, s_path_link_view const *link, long quantized)
 {
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
@@ -965,7 +978,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 			{
 				continue;
 			}
-			if (!(link->sector_flags & k_sector_walkable_flag) ||
+			if (!(link->sector_flags & k_pathfinding_sector_walkable_flag) ||
 				(node->blocks_same_kind && (link->sector_flags & k_sector_blocks_same_kind_flag)))
 			{
 				continue;
@@ -986,7 +999,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 					}
 				}
 			}
-			if (blocked || (!input->can_cross_broken_surfaces && (link->sector_flags & k_sector_breakable_flag) &&
+			if (blocked || (!input->can_cross_broken_surfaces && (link->sector_flags & k_pathfinding_sector_breakable_flag) &&
 				pathfinding_sector_has_broken_surface((s_pathfinding_data *)state->pathfinding,
 					&((s_pathfinding_data *)state->pathfinding)->nodes[link->node_index])))
 			{
@@ -1129,7 +1142,8 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 				path_heap_sift_up(state, child->heap_index);
 			}
 
-			// Update the closest fallback node if this entry lies nearer to the goal.
+			// Only a goal with a radius has a fallback, the entry nearest to the goal so far. Without a radius the start
+			// stays the closest node, which then sets the cost cutoff above.
 			if (destination->destination_valid)
 			{
 				s_path_node_position entry_point = child->entry_point;
@@ -1169,9 +1183,10 @@ PRIVATE void path_heap_push(s_path_search_state *state, short node_index, short 
 	}
 }
 
-/* Lists allowed surface links, then walks the edge ring of a walkable sector (bit 0) or a start
-   sector with no other exits. The vertex words are unsigned, so comparisons with long NONE cannot
-   reject them. Destination sectors also get a word-sized check. */
+/* Collects the links that lead out of a node's sector and returns how many there are. First come the allowed surface
+   links (jumps, climbs and the like), then the edges around a walkable sector or a start sector with no other exits.
+   The vertex words are unsigned, so comparisons with long NONE cannot reject them. Destination sectors also get a
+   word-sized check. */
 // @retail 0x272020
 PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 	s_path_node_key_view const *node, s_path_link_view *links, s_path_search_state const *state)
@@ -1214,7 +1229,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 						link->point.point = *first_vertex;
 						link->point.output_index = output_index;
 						vector3d_from_points3d(first_vertex, second_vertex, &link->vector);
-						link->requires_clearance = ((dword)edge->flags >> k_edge_requires_clearance_bit) & 1;
+						link->requires_clearance = ((dword)edge->flags >> k_pathfinding_edge_requires_clearance_bit) & 1;
 						link->is_surface_link = true;
 						link->uses_entry_position = false;
 						++count;
@@ -1293,7 +1308,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					link->node_index = surface->destination_node_index;
 					link->requires_clearance = true;
 					link->is_surface_link = true;
-					link->sector_flags = sector_flags | k_sector_walkable_flag;
+					link->sector_flags = sector_flags | k_pathfinding_sector_walkable_flag;
 					link->point.point = *link_point;
 					link->point.output_index = surface->destination_output_index;
 					link->uses_entry_position = surface->type == _path_surface_perch_jump;
@@ -1327,7 +1342,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					link->target.index = surface_index;
 					link->target.type = _path_surface_vertical;
 					link->node_index = surface->destination_sector;
-					link->sector_flags = nodes[link->node_index].flags | k_sector_walkable_flag;
+					link->sector_flags = nodes[link->node_index].flags | k_pathfinding_sector_walkable_flag;
 					link->point.point = *point;
 					link->point.output_index = output_index;
 					link->vector = *g_real_math_zero_vector3d;
@@ -1380,7 +1395,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 	}
 	/* A walkable sector still enters the ring with 64 links. The equality test after each edge
 	   can miss the limit if the first edge adds another link. The original does the same. */
-	if ((nodes[node_index].flags & k_sector_walkable_flag) || (count == 0 && node->parent == NONE))
+	if ((nodes[node_index].flags & k_pathfinding_sector_walkable_flag) || (count == 0 && node->parent == NONE))
 	{
 		long edge_index = nodes[node_index].first_edge;
 		do
@@ -1388,14 +1403,14 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 			s_path_edge_view const *edge = (s_path_edge_view const *)&pathfinding->edges[edge_index];
 			bool reverse = node_index == edge->nodes[1];
 			long next_node = edge->nodes[!reverse];
-			if (next_node != NONE && next_node != k_missing_sector)
+			if (next_node != NONE && next_node != k_pathfinding_invalid_index)
 			{
 				s_path_link_view *link = &links[count];
 				link->target.index = edge_index;
 				link->node_index = next_node;
 				link->target.type = NONE;
 				link->sector_flags = nodes[next_node].flags;
-				link->requires_clearance = ((dword)edge->flags >> k_edge_requires_clearance_bit) & 1;
+				link->requires_clearance = ((dword)edge->flags >> k_pathfinding_edge_requires_clearance_bit) & 1;
 				link->is_surface_link = false;
 				link->uses_entry_position = false;
 				point3f const *first_vertex = &pathfinding->vertices[edge->vertices[0]];
@@ -1416,7 +1431,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 	return count;
 }
 
-// Returns the first node found for this sector, or NONE. Several nodes can have the same sector
+// Finds the search node of a sector. Returns the first one, or NONE. Several nodes can have the same sector
 // when the search distinguishes their entry points. This lookup ignores the entry point.
 // @retail 0x272700
 short path_find_search_node(s_path_search_state *state, long node_index)

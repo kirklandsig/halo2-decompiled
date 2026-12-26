@@ -5,9 +5,11 @@
 
 struct s_animation_frame_event;
 
-/* Events 2 and 3 use the two foot markers. At speed 1.5 units per second or less, or below half
-   strength after the slow stride is blended in, even a sprint uses the slow step.
-   Events 9 and 10 use fixed effects at the movement contact point. Does nothing without animation state. */
+/* Plays the effect of an animation event that marks a step. The two foot events use the markers of the
+   feet. A step at 1.5 units per second or less, or below half strength after the slow stride is blended
+   in, uses the slow effect. Events 9 and 10 use fixed effects at the movement contact point.
+   Every event, even one without an effect, saves its strength in footstep_scale for the sound of a later
+   pivot (biped_play_pivot_effect). Does nothing without animation state. */
 void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event const *event);
 
 #endif

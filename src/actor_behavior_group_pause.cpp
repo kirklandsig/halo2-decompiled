@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Actors pause together once enough members of their class have joined the search.
+// Actors in a group (clump) pause together once enough members of their class have joined the search.
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
@@ -36,10 +36,11 @@ s_slot_handler_2 g_actor_behavior_group_pause =
 	0, 0, 0
 };
 
+// Returns the actor at the pool index without checking whether the slot is still occupied.
 // Force the lookup inline here. Other callbacks use the ordinary inline actor_get.
 PRIVATE __forceinline s_actor_view *actor_get_unchecked(long actor_index)
 {
-	return (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	return (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 }
 
 // This iterator keeps next_index first. The shared clump iterator stores index first.

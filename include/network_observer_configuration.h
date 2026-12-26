@@ -1,5 +1,9 @@
 /* The network observer retries lost connections, divides outgoing packets between voice and game data,
-   and adjusts each channel's share of the available bandwidth. */
+   and adjusts each channel's share of the available bandwidth. These are its settings, in that order.
+   Each channel, the way to one other machine, has three limits: its budget in bits per second, its burst in
+   bytes awaiting acknowledgement and its rate in packets per second. A probe is a trial of a higher limit that
+   shows whether the connection can sustain it. A callback is the link that the simulation attaches to a
+   channel's connection. It is active on the machine that runs the authoritative simulation. */
 
 #ifndef NETWORK_OBSERVER_CONFIGURATION_H
 #define NETWORK_OBSERVER_CONFIGURATION_H
@@ -14,7 +18,8 @@ enum
 };
 
 /* g_network_configuration.observer holds the settings for all channels. Times are in milliseconds
-   except for the two pacing intervals. The defaults set unused_1594 and unused_1608 but nothing reads them. */
+   except for the two pacing intervals. The defaults set unused_1594 and unused_1608 but nothing reads them.
+   The numbers in these names count from the start of s_network_configuration. */
 struct s_network_observer_configuration
 {
 	/* Each schedule gives the wait before each attempt. The defaults fill only the named entries. */
@@ -25,7 +30,7 @@ struct s_network_observer_configuration
 		struct
 		{
 			long address_lookup_time;
-			byte unknown14a8[0x1c];
+			long remaining_address_delays[k_maximum_observer_attempts - 1];
 		};
 	};
 	long connect_attempt_count;
@@ -37,7 +42,7 @@ struct s_network_observer_configuration
 			long initial_connect_time;
 			long first_connect_retry_time;
 			long second_connect_retry_time;
-			byte unknown14d4[0x14];
+			long remaining_connect_delays[k_maximum_observer_attempts - 3];
 		};
 	};
 	long reconnect_attempt_count;
@@ -50,7 +55,7 @@ struct s_network_observer_configuration
 			long first_reconnect_retry_time;
 			long second_reconnect_retry_time;
 			long third_reconnect_retry_time;
-			byte unknown14fc[0x10];
+			long remaining_reconnect_delays[k_maximum_observer_attempts - 4];
 		};
 	};
 	long closed_channel_retry_time;         /* Wait before trying a closed channel again. */
@@ -58,7 +63,7 @@ struct s_network_observer_configuration
 	/* Only sustained sending makes a silent peer time out. */
 	long host_send_idle_time;               /* Send a keepalive after this gap in reliable sends to or from the host. */
 	long recent_send_time;                  /* A gap this long restarts the sustained send timer. */
-	long reliable_send_recency_time;        /* Check for missing acknowledgements this long after a reliable send. */
+	long reliable_send_recency_time;        /* Missing acknowledgements count only this soon after a reliable send. */
 	long acknowledgement_wait_time;        /* Time since the last acknowledgement before the peer stops responding. */
 	long sustained_send_time;
 	long receive_silence_time;
@@ -84,12 +89,13 @@ struct s_network_observer_configuration
 			real quarter_frame_rate_scale;
 			real fifth_frame_rate_scale;
 			real tenth_frame_rate_scale;
-			byte unknown155c[0x24];
+			real remaining_rate_scales[k_maximum_observer_packet_rates - 7];
 		};
 	};
 	long minimum_burst_bytes;               /* Floor for the limit on bytes awaiting acknowledgement. */
 
-	/* Maximum fraction of the payload for voice when ordinary data is waiting too. */
+	/* Maximum fraction of the payload for voice when ordinary data is waiting too. The connection has an active
+	   simulation callback, an inactive one or, for the standalone share, none. */
 	real active_callback_voice_share;
 	real inactive_callback_voice_share;
 	real standalone_voice_share;

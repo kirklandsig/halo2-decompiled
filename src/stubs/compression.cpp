@@ -1,5 +1,6 @@
-// The stream reader and the block writer call these routines of the compression library.
-// Compile them separately so link-time optimization cannot change how arguments are passed.
+// Empty stand-ins for the functions of the compression library that the stream reader and the block writer
+// call. The library itself is not part of this source.
+// They are compiled on their own, so that link-time optimization cannot change how arguments are passed.
 
 struct s_inflate_stream;
 struct s_block_state;

@@ -124,8 +124,8 @@ void decal_link(short cluster_index, short layer, long decal_index)
 	*cell = decal_index;
 }
 
-// Makes a copy of a decal that belongs to the same group and links it into another cluster. The
-// caller chains the copies by next_in_group_index.
+// Copies the group's first decal into another cluster and returns the copy's index or NONE if the pool is full.
+// source_index must name the group head. The caller links the copy through the previous member's next_in_group_index.
 // @retail 0x17d100
 long __stdcall decal_copy_to_cluster(long cluster_index, long source_index)
 {
@@ -233,7 +233,7 @@ void decals_leave_structure_bsp(void)
 	}
 }
 
-// Clears the kept mark of every decal, and the permanent mark too when asked.
+// Clears cache protection on every decal. If permanent is true, also clears the permanent flag.
 // @retail 0x17d5f0
 void decals_clear_kept_marks(bool permanent)
 {
@@ -279,6 +279,7 @@ void __stdcall decals_update_clusters(long previous_mask_address, long current_m
 	decals_update_visible_clusters(*old_mask_reference, *new_mask_reference, *count_reference);
 }
 
+// Advances to the next occupied slot and returns its decal, or null at the end of the pool.
 // Unlike the shared iterator, this leaves both indices alone at the end of the pool.
 PRIVATE __forceinline s_decal_datum *decal_iterator_next(s_record_pool_iterator *iterator)
 {
@@ -348,9 +349,11 @@ bool decals_reduce_kept_count(void)
 	return false;
 }
 
-// Makes a decal and links it to its layer, cluster and vertex cache block. A new group (first_index is NONE) that is not
-// permanent may get protection at random. Returns NONE if there is no room, or if too many decals are protected and
-// their number cannot be reduced to the target.
+// Creates a decal in its layer and cluster and records its vertex cache block.
+// NONE for first_index starts a group. A new temporary group may get cache protection at random.
+// With an existing group, first_index names the head and the caller must link the new member into the chain.
+// Returns the decal index or NONE if the pool is full or the protected count exceeds the limit
+// and cannot be reduced to the target.
 // @retail 0x17cfa0
 long decal_create(long vertex_block_index, long first_index, short cluster_index, short layer, bool permanent)
 {
@@ -522,7 +525,7 @@ void decals_frame_update(void)
 	}
 }
 
-// Clears the kept marks and deletes every decal group that is not permanent.
+// Clears cache protection on every decal and deletes every temporary group.
 // @retail 0x17d520
 void decals_delete_all_temporary(void)
 {

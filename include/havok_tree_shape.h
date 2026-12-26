@@ -1,6 +1,7 @@
 /* A tree shape holds references to a collection of child shapes and the tree that indexes them. The
    collection supplies the overall bounds. Ray casts and overlap queries use the tree to find individual
-   children by key. */
+   children by key. c_havok_tree_shape is the shape and lists the queries that it answers.
+   c_havok_tree_ray_cast holds the state of one ray's search. */
 
 #ifndef HAVOK_TREE_SHAPE_H
 #define HAVOK_TREE_SHAPE_H
@@ -16,8 +17,6 @@
 
 enum
 {
-	k_havok_tree_shape_tag = 0x22,
-	k_havok_command_tree_kind = 0x13,
 	k_havok_tree_user_bytes = 4
 };
 
@@ -103,7 +102,8 @@ CHECK_OFFSET(c_havok_tree_ray_cast, ray.filter, 0x44);
 CHECK_OFFSET(c_havok_tree_ray_cast, hit, 0x50);
 CHECK_SIZE(c_havok_tree_ray_cast, 0x70);
 
-/* The bounds query finds the collection pointer immediately after the four bytes of user data. */
+/* The start of every tree shape: the reference count and the user value. get_bounds in
+   havok_tree_shape_bounds.cpp reads the collection pointer from just past the four bytes of user data. */
 struct c_shape_reference_base : c_havok_object_base
 {
 	c_shape_reference_base() : c_havok_object_base(1)
@@ -153,7 +153,8 @@ struct c_shape_reference : c_shape_reference_base
 	/* Appends candidate keys for a sphere with its radius in the fourth component. */
 	virtual void query_sphere(const __m128 *sphere, s_surface_key_array *keys) = 0;
 
-	/* Projects the half extents onto the tree axes and expands each side by tolerance. */
+	/* Appends candidate keys for a transformed box. The search projects the half extents onto the
+	   tree axes and expands each side by tolerance. */
 	virtual void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance,
 		s_surface_key_array *keys) = 0;
 
@@ -163,7 +164,7 @@ struct c_shape_reference : c_shape_reference_base
 	void operator delete(void *block)
 	{
 		g_havok_memory_allocator->release_block((long)block,
-			((c_havok_object_base *)block)->size_and_flags, k_havok_tree_shape_tag);
+			((c_havok_object_base *)block)->size_and_flags, k_havok_shape_memory_tag);
 	}
 };
 
@@ -185,7 +186,7 @@ struct c_havok_tree_shape : c_shape_reference
 	virtual ~c_havok_tree_shape();
 	virtual void *get_type_descriptor() { return &g_havok_tree_shape_type; }
 	virtual void add_referenced_object(dword) {}
-	virtual long shape_kind() { return k_havok_command_tree_kind; }
+	virtual long shape_kind() { return _havok_shape_type_mopp; }
 	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance,
 		s_havok_bounds &bounds) const;
 	virtual float reach(__m128 const &direction) const;
@@ -221,7 +222,7 @@ struct c_havok_tree_shape : c_shape_reference
 	void operator delete(void *block)
 	{
 		g_havok_memory_allocator->release_block((long)block,
-			((c_havok_object_base *)block)->size_and_flags, k_havok_tree_shape_tag);
+			((c_havok_object_base *)block)->size_and_flags, k_havok_shape_memory_tag);
 	}
 };
 

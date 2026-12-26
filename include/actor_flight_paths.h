@@ -13,11 +13,12 @@ struct s_flight_path_result;
 
 /* Returns true for a usable route, even if the remaining steps need another search. A perch or landing
    can lead to the animation start. A final perch approach can also set the facing in request.
-   Both searches ignore the flying unit's root. The direct test also ignores target_root_index.
+   Both searches ignore the flying unit's root. The direct test also ignores the supplied target
+   object, either the tracked object's root or an explicit target.
    Only fixed firing positions allow a detour. Pass NULL for reachability to collect the area's points here. */
 bool __stdcall path_build_flight_route(
 	s_actor_flight_request *request, long actor_index, point3f const *start_position,
 	s_path_node_position const *requested_point, s_reference reference,
-	s_flight_point_list *reachability, long target_root_index, s_flight_path_result *route);
+	s_flight_point_list *reachability, long ignored_target_index, s_flight_path_result *route);
 
 #endif

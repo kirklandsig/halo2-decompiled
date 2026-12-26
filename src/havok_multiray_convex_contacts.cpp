@@ -6,8 +6,10 @@
 #include "havok_timer_marks.h"
 #include "havok_agent_queries.h"
 #include "havok_multiray_shape.h"
+#include "havok_closest_hit_collector.h"
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
+#include "havok_matrix_compare.h"
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
@@ -17,17 +19,18 @@ struct s_havok_multiray_update_ray_hit
 	char unknown1[3];
 };
 
+// Only cast_ray is called here. The preceding entries mark its position in c_convex_shape.
 class c_havok_multiray_update_convex
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
+	virtual void destroy() {}
+	virtual void copy_name() {}
+	virtual void set_name() {}
+	virtual void get_type_descriptor() {}
+	virtual void add_referenced_object() {}
+	virtual void shape_kind() {}
+	virtual void get_bounds() {}
+	virtual void reach() {}
 	virtual s_havok_multiray_update_ray_hit cast_ray(s_havok_multiray_cast_input const *input, s_havok_multiray_cast_output *output) const
 	{
 		s_havok_multiray_update_ray_hit hit = {false};
@@ -56,11 +59,13 @@ struct s_havok_multiray_kept_contact
 	char unknown22[0x30 - 0x22];
 };
 
+// The collision output exposes only the data and count. This view also gives the array's
+// capacity and lets the agent withdraw a rejected contact.
 struct s_havok_multiray_kept_contacts
 {
 	s_havok_multiray_kept_contact *points;
 	int count;
-	int capacity;
+	int capacity_and_flags;
 
 	__forceinline void pop_back()
 	{
@@ -72,23 +77,26 @@ struct s_havok_multiray_kept_contacts
 class c_havok_multiray_contact_owner
 {
 public:
-	virtual void slot_0() {}
-	virtual unsigned short add_contact(void const *a, void const *b, void const *input, s_havok_multiray_kept_contact *point) { return 0; }
+	virtual void destroy() {}
+	virtual unsigned short add_contact(void const *multiray_body, void const *convex_body,
+		void const *input, s_havok_multiray_kept_contact *point) { return 0; }
 	virtual void release_id(unsigned short id) {}
 };
 
+// Transforms a ray endpoint into the convex shape's local frame.
 inline __m128 havok_multiray_update_place_point(c_query_transform const *transform, __m128 const &point)
 {
 	__m128 z = _mm_add_ps(
-		_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(point, point, _MM_SHUFFLE(2, 2, 2, 2))),
+		_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(point, point, k_havok_splat_z)),
 		transform->position);
-	__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(point, point, _MM_SHUFFLE(1, 1, 1, 1)));
-	__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(point, point, _MM_SHUFFLE(0, 0, 0, 0)));
+	__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(point, point, k_havok_splat_y));
+	__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(point, point, k_havok_splat_x));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// As in havok_multiray_convex_agent_closest, each ray is cast in the convex shape's local frame.
-// The collector drops a new point if the manager refuses it.
+// Appends a contact for each hit and releases the saved ID of each ray that misses.
+// Successive hits reuse the same ID. The collector drops a new point if the manager refuses it.
+// Each ray is cast in the convex shape's local frame.
 // @retail 0x2f90a0
 void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const *multiray_body_arg, void const *convex_body_arg, void const *input, void *collector)
 {
@@ -120,8 +128,10 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 		}
 		else
 		{
-			s_havok_multiray_kept_contacts *points = *(s_havok_multiray_kept_contacts **)collector;
-			if (points->count == (points->capacity & k_havok_array_capacity_mask))
+			// The hit becomes a world contact in the output list.
+			s_havok_multiray_kept_contacts *points =
+				(s_havok_multiray_kept_contacts *)((s_havok_collision_output *)collector)->points;
+			if (points->count == (points->capacity_and_flags & k_havok_array_capacity_mask))
 			{
 				havok_array_double_capacity(points, sizeof(s_havok_multiray_kept_contact));
 			}
@@ -132,7 +142,8 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 				_mm_mul_ps(fraction_splat, cast_input.to));
 			point->position.transform(&convex_body->motion->transform, &local_hit_point);
 			point->normal.rotate(&convex_body->motion->transform, &output.normal);
-			point->position_and_distance[3] = (output.fraction - 1.0f) * current_ray->start.m128_f32[3];
+			point->position_and_distance[s_havok_closest_hit::k_havok_hit_distance_lane] =
+				(output.fraction - 1.0f) * current_ray->start.m128_f32[k_havok_ray_length_lane];
 
 			// Request a contact ID whenever this ray has no active one (initially, after a miss, or after a rejection).
 			if (entries[ray_index].valid == false)
@@ -145,7 +156,8 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 				}
 				else
 				{
-					(*(s_havok_multiray_kept_contacts **)collector)->pop_back();
+					// The list is read again after the call to the manager.
+					((s_havok_multiray_kept_contacts *)((s_havok_collision_output *)collector)->points)->pop_back();
 				}
 			}
 			// After rejection, pop_back has reduced the count but this slot still receives 0xffff.

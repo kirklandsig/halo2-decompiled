@@ -16,9 +16,8 @@
 #include <stddef.h>
 #include "cache_file_record.h"
 
-/* the path of the map in a cache file */
-#define cache_file_map_name(index) \
-	((char const *)&g_cache_file_table.files[index] + (offsetof(s_cache_file, header) + offsetof(s_copy_header_view, map_file_path)))
+/* the path of the map that the cache file of a slot holds, empty if it holds none */
+#define cache_file_map_path(index) (((s_copy_header_view const *)g_cache_file_table.files[index].header)->map_file_path)
 
 // map_copy_request calls cache_copy_abort out of line to match the original's code.
 __declspec(noinline) void cache_copy_abort(void);
@@ -55,8 +54,9 @@ void map_name_from_path(char const *path, char *name)
 	}
 }
 
-// Only absolute paths starting with a lowercase t or w drive letter keep their folders. Other names
-// use the last backslash-separated component in the disc's maps folder.
+// Writes the path of the file that a map name stands for, in lower case and with .map at its end. Only a name that
+// starts with t:\ or w:\ in lower case keeps its folders. Any other loses all up to its last backslash and stands for
+// a file in the disc's maps folder.
 // @retail 0x214db0
 void s_map_name::map_file_path_get(char *path) const
 {
@@ -97,7 +97,7 @@ long cache_file_find(char const *map_name)
 	((s_map_name const *)map_name)->map_file_path_get(path);
 	for (index = 0; index < MAXIMUM_CACHE_FILES; index++)
 	{
-		if (!string_compare_ignore_case(path, cache_file_map_name(index)))
+		if (!string_compare_ignore_case(path, cache_file_map_path(index)))
 		{
 			result = index;
 			break;
@@ -142,7 +142,7 @@ void cache_copy_forget(char const *map_name)
 	}
 }
 
-// Count the failure, reusing the record with the oldest failure if the table is full.
+// Counts a failed copy of a map, reusing the record with the oldest failure if the table is full.
 // @retail 0x214100
 void __stdcall cache_copy_record_failure(char const *map_name)
 {

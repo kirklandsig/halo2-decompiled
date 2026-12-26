@@ -9,14 +9,14 @@ enum { PLACES = 32, NODES = 80, BODIES = 80 };
 s_record_pool *g_object_headers;
 static s_havok_model_body_tables model;
 static s_havok_model_body_definition definitions[BODIES];
-static byte nodes[NODES * 12];
+static s_physics_model_node nodes[NODES];
 static s_havok_component *component;
 static long built, added, last_added, notes;
 
 void port_game_note(char const *) { notes++; }
 bool __fastcall object_model_bind_transforms(s_physics_node_matrices *matrices, long)
 {
-	((s_havok_model_build_context *)matrices)->physics_model_data = (byte *)&model;
+	matrices->physics_model_data = (byte *)&model;
 	return true;
 }
 s_physics_node_body_lists *__fastcall physics_model_build_node_body_lists(s_physics_node_body_lists *lists, long, bool)

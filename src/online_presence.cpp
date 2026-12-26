@@ -1,7 +1,8 @@
 // @flags /O2 /Gr
 /* Watches what friends and clan members are doing online and caches players' clan names for the menus.
    The lists share a presence task, with a separate group for each list. The clan name cache handles
-   one request at a time. */
+   one request at a time. Start at online_presence_task_new for the lists and at clan_name_cache_update
+   for the cache. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -22,14 +23,15 @@ enum { k_milliseconds_per_second = 1000 };
 
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
 
-/* Cache entries age in milliseconds on the network clock, which can be held fixed. */
+/* Gives the time by which cache entries age: milliseconds on the network clock, which can be held fixed. */
 static inline dword presence_cache_time(void)
 {
 	return g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 }
 
-// Updates the clan name cache with the user's first clan as soon as results arrive, then tries the next
-// queued user. A failed task or an empty list leaves a cached answer with an empty name and a clan ID of zero.
+// Follows the running lookup and stores the user's first clan in the cache as soon as results arrive, then starts one
+// for the next queued user. A failed task or an empty list leaves a cached answer with an empty name and a clan ID of
+// zero.
 // @retail 0x8bf70
 void clan_name_cache_update(s_clan_name_cache *cache)
 {
@@ -238,7 +240,9 @@ long online_presence_task_new(DWORD controller_index)
 	return task_index;
 }
 
-/* The caller checks for NONE before the pool lookup to match the original's code. */
+/* Gets a task from its slot in the pool, or null. The slot's salt changes when another task takes the slot, so an
+   index with an old salt finds nothing. The caller checks for NONE before the pool lookup to match the original's
+   code. */
 PRIVATE __forceinline s_online_operation_record *online_task_get_from_pool(long task_index, s_record_pool *pool)
 {
 	s_online_operation_record *task = 0;
@@ -276,8 +280,8 @@ void online_presence_submit(long task_index)
 		XOnlinePresenceSubmit((XONLINETASK_HANDLE)task->handle);
 }
 
-// Clears the group buffer before reading it. A successful read replaces each user's state with the
-// game's friend flags.
+// Reads what the users of one group are doing now. Clears presences first, so they stay empty until the task has
+// results. A successful read replaces each user's state with the game's friend flags.
 // @retail 0x8c470
 void online_presence_get_latest(long task_index, DWORD group_id, DWORD count, XONLINE_PRESENCE *presences)
 {
@@ -296,6 +300,7 @@ void online_presence_get_latest(long task_index, DWORD group_id, DWORD count, XO
 	}
 }
 
+// Tells whether a title ID stands for this game.
 // @retail 0x8c540
 bool online_title_is_this_title(DWORD title_id)
 {

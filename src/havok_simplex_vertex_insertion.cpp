@@ -1,9 +1,12 @@
 // @flags /O2 /GL-
-// The simplex holds up to four pairs of support points in their own shape frames.
-// The builder keeps their differences in the first shape's frame for the next search step.
+// The search for the penetration of two shapes keeps up to four vertices in its simplex. For each it stores
+// a support point of either shape, the farthest one in some direction, in that shape's own frame.
+// The differences of the pairs, in the first shape's frame, guide the next step of the search.
 #include "havok_simplex_support_vertex.h"
 #include "havok_shape_penetration_test.h"
 
+// Appends a pair of support points and their difference to the simplex. There is no test for a full simplex,
+// so the caller makes sure that it holds fewer than four pairs.
 // The third vector is the second point transformed into the first shape's frame.
 // @retail 0x309200
 void c_havok_simplex_builder::add(s_havok_shape_pair_support const *vertex)

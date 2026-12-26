@@ -1,5 +1,6 @@
-/* The notice before Press Start and the main menu. After sign-in the menu repeats the A button press
-   that selected Xbox Live. */
+/* The legal notice that can come before Press Start, and the main menu that opens after sign-in.
+   A choice of Xbox Live waits until a user is signed in online. The menu then repeats it for the
+   controller that made it. A lost connection cancels the wait. */
 
 #ifndef MAIN_MENU_H
 #define MAIN_MENU_H

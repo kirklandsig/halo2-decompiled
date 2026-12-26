@@ -36,38 +36,44 @@ extern s_direction_face g_icosahedron_face_frames_table[k_direction_face_count];
    coordinates on it. */
 long __fastcall direction_pack_unit_vector(vector3f const *direction);
 
-/* Requires a face index from 0 to 19. Writes the unit direction and returns its length before normalization. */
+/* Unpacks a direction index into a unit vector and returns its length before normalization.
+   The highest 5 of the 17 bits select the face. The console's code requires a face from 0 to 19.
+   Under GAME_BUILD the index of any other face becomes the last valid index. */
 real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction);
 
 /* Builds two unit axes perpendicular to direction. Returns the second axis length before normalization. */
 real vector3f_build_perpendicular_axes(vector3f const *direction, vector3f *first_axis, vector3f *second_axis);
 
-/* Returns the angle of up around forward in radians, from -pi to pi. */
-real direction_get_roll_angle(vector3f const *forward, vector3f const *up);
+/* Returns the angle of the forward direction around the up axis in radians, from -pi to pi. Zero is the first
+   axis that vector3f_build_perpendicular_axes gives for the up axis. */
+real direction_get_roll_angle(vector3f const *up_axis, vector3f const *forward_direction);
 
-/* Rotates the first perpendicular axis by angle radians. Returns its length before normalization. */
+/* Turns an angle from direction_get_roll_angle back into a unit direction perpendicular to the axis.
+   Returns the length before normalization. */
 real direction_roll_to_forward_vector(vector3f const *axis, real angle, vector3f *out);
 
-/* Quantizes a value between positive bounds lo and hi in equal steps of its logarithm. Does not clamp. */
+/* Writes a value between positive bounds lo and hi in equal steps of its logarithm. Does not clamp. */
 void bitstream_write_logarithmic_real(s_bitstream *stream, real value, real lo, real hi, long bits);
 
-/* Supply count words and use count > 0. The terminator counts toward the limit.
-   With no terminator, replaces the last word with zero and sets the stream error. */
+/* Reads a string of 16-bit characters up to its terminating zero. The buffer must hold count words, at least
+   one, and the terminator counts toward the limit. With no terminator, replaces the last word with zero and
+   sets the stream error. */
 void bitstream_read_wide_string(s_bitstream *stream, word *buffer, long count);
 
-/* Decodes with the same positive bounds and bit count. The extreme codes give lo and hi exactly. */
+/* Reads a value that bitstream_write_logarithmic_real wrote with the same bounds and number of bits.
+   The lowest and highest codes give lo and hi exactly. */
 real bitstream_read_logarithmic_real(s_bitstream *stream, real lo, real hi, long bits);
 
-/* For both reading and writing, simulation passes the object's forward first and its up second.
-   The second argument after stream supplies the encoded axis. The first is reconstructed from
-   the roll about that axis. */
+/* Reads an orientation that bitstream_write_forward_and_up wrote. The stream holds the up axis and the roll
+   about it, from which forward is reconstructed. */
 void bitstream_read_forward_and_up(s_bitstream *stream, vector3f *forward, vector3f *up);
 
-/* Tests whether the logarithms differ by less than one step. Negative inputs fail. */
+/* Tests whether two values are less than one step of bitstream_write_logarithmic_real apart. Negative
+   inputs fail. */
 bool logarithmic_reals_match(real value_a, real value_b, real lo, real hi, long bits);
 
-/* Sets the bit for true if there is room. False leaves the bit alone, so start with a cleared
-   buffer. Advances one bit in either case, even on overflow. */
+/* Writes a flag as one bit. Sets the bit for true if there is room. False leaves the bit alone, so start with a
+   cleared buffer. Advances one bit in either case, even on overflow. */
 void __fastcall bitstream_write_flag(s_bitstream *stream, bool value);
 
 /* Writes a vector as its direction and its length, on a logarithmic scale from lo to hi. A vector shorter
@@ -75,8 +81,8 @@ void __fastcall bitstream_write_flag(s_bitstream *stream, bool value);
 void __fastcall bitstream_write_direction_and_length(
 	s_bitstream *stream, vector3f const *vector, real lo, real hi, long length_bits);
 
-/* A set bit replaces the up index when all components are within 0.0001 of world up.
-   Eight bits of roll about the decoded up axis locate forward in either case. */
+/* Writes an orientation as its up axis and eight bits for the roll of forward about that axis. The up axis is a
+   direction index, or a single set bit when all its components are within 0.0001 of world up. */
 void __fastcall bitstream_write_forward_and_up(
 	s_bitstream *stream, vector3f const *forward, vector3f const *up);
 
@@ -85,7 +91,8 @@ void __fastcall bitstream_write_forward_and_up(
 void __fastcall bitstream_read_direction_and_length(
 	s_bitstream *stream, vector3f *out, real lo, real hi, long length_bits);
 
-/* Two lengths below lo always match. Otherwise directions must pass quantized_equal and the lengths
+/* Tells whether two vectors agree within the precision of bitstream_write_direction_and_length.
+   Two lengths below lo always match. Otherwise directions must pass quantized_equal and the lengths
    before clamping to hi must differ by less than one logarithmic step. A length just below lo can
    match one just above it. */
 bool __fastcall vectors_match_when_encoded(

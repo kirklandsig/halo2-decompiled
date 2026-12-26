@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-/* The network releases its connections and heap allocator when a memory stage ends.
-   The simulation uses the stage's pools for views and a shared registry for entity and event types. */
+/* The game divides its memory anew for each kind of game. Each division is a stage (e_game_memory_stage).
+   network_memory_dispose releases the network's connections and heap allocator when a stage ends.
+   simulation_view_allocate takes a view, the simulation's record of one other machine, from the stage's pools.
+   simulation_definitions_register fills the tables of entity and event types, which outlast the stages. */
 
 #include "simulation_types.h"
 #include "layout_checks.h"
@@ -54,6 +56,7 @@ long g_network_memory_size;
 long g_network_memory_start;
 long g_network_memory_end;
 
+// Releases what network_memory_initialize set up for the stage.
 // Connections close before the view pools become invalid. The physical memory stage
 // reclaims the blocks for the pools, connections, streams and heap together.
 // @retail 0x81f80
@@ -123,8 +126,10 @@ static __forceinline void simulation_view_construct_allocated(s_simulation_view_
 }
 #pragma inline_depth(8)
 
-// The result is a view index or NONE if the view pool is full. When replication is available,
-// the second pool uses the same slot and salt for the view's replication data.
+// Allocates a view of another machine and returns its index, or NONE if the view pool is full.
+// The index holds the slot in its low 16 bits and a salt in the high 16, which tells one use of the slot from
+// the next. When replication is available, the second pool allocates the view's replication data under the
+// same index.
 // @retail 0x821c0
 long simulation_view_allocate(void **allocated_view, c_replication_view_storage **out_storage)
 {
@@ -153,8 +158,10 @@ long simulation_view_allocate(void **allocated_view, c_replication_view_storage 
 	return index;
 }
 
-// The slots assign type numbers to 17 entities and 26 events. The simulation uses the same
-// numbers to look up their priorities and timeouts in the network configuration.
+// Fills the registry's tables with the definitions of 17 entity types and 26 event types.
+// Returns the two counts for the caller to store in the registry.
+// A definition's slot is its type number. The simulation uses the same numbers to look up priorities and
+// timeouts in the network configuration.
 // @retail 0x82240
 void __stdcall simulation_definitions_register(s_simulation_definition_registry *registry,
 	long *entity_count, long *event_count)

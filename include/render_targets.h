@@ -95,6 +95,17 @@ enum
 	k_shadow_map_packed_size = 0x1f1ff1ff,
 };
 
+/* The places of these words in the header of a texture or surface */
+enum
+{
+	_resource_header_common = 0,
+	_resource_header_data = 1,
+	_resource_header_lock = 2,
+	_resource_header_format = 3,
+	_resource_header_size = 4,  /* the packed size of a linear target, otherwise 0 */
+	_resource_header_parent = 5,  /* surfaces only: the texture they belong to */
+};
+
 /* The parts of a target that render_target_clear clears. Flags 2, 4, 8 and 0x10 are single channels, of which
    only the last is used. */
 enum

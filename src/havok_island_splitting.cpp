@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// The world removes empty active islands and checks marked islands for disconnected bodies.
+// havok_world_split_disconnected_islands removes empty active islands and checks marked islands
+// for disconnected bodies. Actions, constraints and overlapping pairs link movable bodies into groups.
 // The first connected group stays in the original island. Each remaining group gets a new island
 // with its own bodies, actions, constraints and collision pairs.
 #include "havok_growable_array.h"
@@ -132,7 +133,7 @@ struct s_havok_island_link
 {
 	s_havok_link_endpoint *first;
 	s_havok_link_endpoint *second;
-	long field_8;
+	long agent;
 	long search_step;
 };
 
@@ -143,8 +144,8 @@ class c_havok_split_island
 public:
 	virtual ~c_havok_split_island() {}
 	virtual void slot_1() {}
-	virtual void join_added(c_havok_island_constraint *join, s_havok_constraint_info *info) {}
-	virtual void join_removed(c_havok_island_constraint *join, s_havok_constraint_info *info) {}
+	virtual void add_constraint_usage(c_havok_island_constraint *constraint, s_havok_constraint_info *info) {}
+	virtual void subtract_constraint_usage(c_havok_island_constraint *constraint, s_havok_constraint_info *info) {}
 
 	char unknown4[0x10];
 	long motion_state_bytes;
@@ -157,7 +158,7 @@ public:
 	s_havok_island_bodies bodies;
 	char unknown48[4];
 	s_havok_island_actions actions;
-	s_havok_island_constraints joins;
+	s_havok_island_constraints constraints;
 	char unknown64[4];
 	s_havok_island_links links;
 	char unknown74[0xae - 0x74];
@@ -173,8 +174,8 @@ public:
 // The initial buffer allows four pairs per action and one per constraint or collision link.
 struct s_havok_island_body_pairs : s_havok_stack_pair_array
 {
-	s_havok_island_body_pairs(long links, long joins, long actions)
-		: s_havok_stack_pair_array(actions * k_initial_pairs_per_action + joins + links) {}
+	s_havok_island_body_pairs(long links, long constraints, long actions)
+		: s_havok_stack_pair_array(actions * k_initial_pairs_per_action + constraints + links) {}
 };
 
 inline long havok_island_array_capacity(s_havok_island_pointer_array const &list)
@@ -205,6 +206,8 @@ static __forceinline bool havok_island_is_connected(c_havok_island_union_find co
 	return single;
 }
 
+// Returns the body of a link's endpoint, which lies behind a prefix at the start of its collidable.
+// The prefix is taken off in bytes, to match the original's code: a cast would test for null first.
 static __forceinline s_havok_island_member *havok_link_get_body(s_havok_link_endpoint *side)
 {
 	char *address = (char *)side;
@@ -237,16 +240,17 @@ inline long havok_island_list_size(s_havok_island_constraints const &list)
 	return list.size;
 }
 
-static __forceinline s_havok_island_member *havok_constraint_second_body(c_havok_island_constraint const *join)
+static __forceinline s_havok_island_member *havok_constraint_second_body(c_havok_island_constraint const *constraint)
 {
-	return join->second;
+	return constraint->second;
 }
 
-static __forceinline s_havok_island_member *havok_constraint_first_body(c_havok_island_constraint const *join)
+static __forceinline s_havok_island_member *havok_constraint_first_body(c_havok_island_constraint const *constraint)
 {
-	return join->first;
+	return constraint->first;
 }
 
+// Removes empty active islands and splits marked islands whose bodies form separate groups.
 // Walking the original active list backwards lets the last island fill an empty slot and
 // leaves newly created islands out of this pass.
 // @retail 0x30e720
@@ -267,8 +271,9 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 		else if (island->needs_split)
 		{
 			// Collect links between movable bodies and find connected groups.
-			s_havok_island_body_pairs pairs(island->links.size, island->joins.size, island->actions.size);
+			s_havok_island_body_pairs pairs(island->links.size, island->constraints.size, island->actions.size);
 			((c_havok_island_connectivity *)island)->havok_island_list_connected_bodies((s_havok_body_connection_list *)&pairs);
+			// The grouping code takes the common array headers of these stack buffers.
 			s_havok_stack_long_array parents(havok_island_body_count(island));
 			s_havok_stack_long_array scratch(pairs.size);
 			c_havok_island_union_find grouping((s_havok_growable_array *)&parents, (s_havok_growable_array *)&scratch);
@@ -356,23 +361,23 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 				}
 				// Move constraints whose owner island changed and update both islands' solver usage.
 				// Constraints follow the second body if the first body belongs to the fixed island (index NONE).
-				for (int constraint_index = havok_island_list_size(island->joins) - 1; constraint_index >= 0; constraint_index--)
+				for (int constraint_index = havok_island_list_size(island->constraints) - 1; constraint_index >= 0; constraint_index--)
 				{
-					c_havok_split_island *owner = havok_constraint_first_body(island->joins[constraint_index])->island;
+					c_havok_split_island *owner = havok_constraint_first_body(island->constraints[constraint_index])->island;
 					if (owner->is_fixed_island())
 					{
-						owner = havok_constraint_second_body(island->joins[constraint_index])->island;
+						owner = havok_constraint_second_body(island->constraints[constraint_index])->island;
 					}
 					if (owner != island)
 					{
 						s_havok_constraint_info info;
-						c_havok_island_constraint *join = island->joins[constraint_index];
-						island->joins.remove_at(constraint_index);
-						owner->joins.append(join);
-						join->island = owner;
-						join->fill_move_info(&info);
-						owner->join_added(join, &info);
-						island->join_removed(join, &info);
+						c_havok_island_constraint *constraint = island->constraints[constraint_index];
+						island->constraints.remove_at(constraint_index);
+						owner->constraints.append(constraint);
+						constraint->island = owner;
+						constraint->fill_move_info(&info);
+						owner->add_constraint_usage(constraint, &info);
+						island->subtract_constraint_usage(constraint, &info);
 					}
 				}
 

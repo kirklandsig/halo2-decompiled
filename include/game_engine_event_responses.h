@@ -14,11 +14,15 @@ s_event *__fastcall game_engine_event_initialize(long type, long subtype, s_even
 /* Records the player who caused the event and that player's current team. */
 void __fastcall game_engine_event_set_cause_player(long player_index, s_event *event);
 
-/* Expands tokens beginning with '#' followed by lower-case letters and underscores. Status messages
-   pass NULL for event. Local player tokens use the current view. Unknown tokens are copied literally.
-   An empty substitution also skips the next character. size is the capacity in wide characters,
-   including the zero. Allow room for the full message because truncating the last stretch of text
-   still writes the zero at its untruncated end. */
+/* Expands tokens beginning with '#' followed by lower-case letters and underscores.
+   Local player tokens use the current view. Unknown tokens are copied literally.
+   Status messages pass NULL for event. In team games the console needs an event for
+   #cause_team_opponent_score to exclude the team that caused it. The port checks for NULL.
+   An empty substitution skips the next character. At the end of the string the console
+   skips past the terminating zero. The port stops there.
+   size is the capacity in wide characters, including the zero. The full message must fit.
+   If the final stretch of text is too long, the console writes the zero where the full text
+   would end. The port writes it at the end of the shortened text. */
 void __fastcall game_engine_event_format_text(word const *string, long size, word *buffer, s_event *event);
 
 /* Announces the event here and forwards it from the host. A distributed client waits for the

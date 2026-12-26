@@ -1,5 +1,6 @@
-// The movie player and its shutdown callback call the Bink library.
-// Compile these stubs without link-time optimization to keep the library's calling conventions.
+// Empty stand-ins for the functions of the Bink library, which plays the movies. The movie player and its
+// shutdown callback call them. The library itself is not part of this source.
+// They are compiled without link-time optimization, which keeps the library's calling conventions.
 
 // @stub 0x3e2820
 int __stdcall BinkSetMemory(void *(__stdcall *allocate)(unsigned long), void (__stdcall *free)(void *))

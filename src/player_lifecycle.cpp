@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* The players of the game and the globals they share: their setup for each map, their link to machines, local
    users and controllers, their units and respawning, their settings, and what happens to them in each tick,
-   from checking and applying their input to timers, boundaries and pickups.
-   Start at players_update_spawns_and_actions and players_late_update, at the end. */
+   from checking and applying their input to timers, boundaries and pickups. Also the screen flashes of
+   pickups, the two tests that let a player hold back a checkpoint and the values of a player's emblem that
+   tags ask for. Start at players_update_spawns_and_actions and players_late_update, at the end. */
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -52,7 +53,8 @@
 #include "render_visibility_lists.h"
 #include "unit_seat_entry_animation.h"
 #include "simulation_event_senders.h"
-#include "game_engine_scoreboard.h"
+#include "player_betrayal_prompt.h"
+#include "player_marker_activity.h"
 #include "unit_carried_item_removal.h"
 #include "unit_animation_access.h"
 #include "weapons.h"
@@ -135,23 +137,12 @@ enum
 	k_pickup_flash_priority = 2,
 	k_healing_flash_curve = 1,
 	k_player_shield_limit = 2,
-	k_object_hidden_flag = 1,
+	k_object_hidden_flag = 1 << _object_hidden_bit,
 	k_unit_active_flag = 1,
 	_initial_profile = 0,
 	_respawn_profile = 1,
 	k_use_saved_loadout = 0x20,
 	k_spawn_prediction_interval_ms = 250
-};
-
-enum
-{
-	_respawn_clear = 0,
-	_respawn_blocked_by_cutscene = 2,
-	_respawn_blocked_by_delay = 3,
-	_respawn_blocked_by_unit = 4,
-	_respawn_blocked_by_enemies = 5,
-	_respawn_blocked_by_airborne_teammate = 6,
-	_respawn_blocked_by_revert = 8
 };
 
 #define k_coop_respawn_seconds 3.0f
@@ -180,7 +171,7 @@ void players_allocate_state(void)
 {
 	g_player_records = data_new_inlined("players", k_variant_player_limit, (long)sizeof(s_player_datum), 0, g_game_state_allocator);
 	s_players_globals *globals = (s_players_globals *)game_state_reserve_block("players globals", "players_global", sizeof(s_players_globals));
-	g_local_player_assignments = (s_index_table *)globals;
+	g_local_player_assignments = (s_local_player_assignments *)globals;
 	players_globals_reset(globals);
 }
 
@@ -271,13 +262,13 @@ CHECK_OFFSET(s_player_appearance_slot, appearance, offsetof(s_player_datum, appe
 // Record creation and the respawn loop also need the cast after indexing for the same load order.
 static inline s_player_appearance_slot *player_appearance_slot_get(long player_index)
 {
-	return (s_player_appearance_slot *)g_player_records->data + (player_index & 0xffff);
+	return (s_player_appearance_slot *)g_player_records->data + (player_index & k_player_slot_mask);
 }
 
 // Index the typed pool here. PLAYER_DATUM_AT uses byte arithmetic and changes the callers' loads.
 static inline s_player_datum *player_get(long player_index)
 {
-	return (s_player_datum *)g_player_records->data + (player_index & 0xffff);
+	return (s_player_datum *)g_player_records->data + (player_index & k_player_slot_mask);
 }
 
 PRIVATE bool player_appearance_get_function_value(long name, s_player_appearance const *appearance, real *value);
@@ -288,7 +279,7 @@ static inline bool game_has_teams()
 	bool result = false;
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = g_current_game->variant_flags.bit0;
+		result = g_current_game->variant_flags.teams_enabled;
 
 	return result;
 }
@@ -472,7 +463,7 @@ enum
 	k_lean_right_button = 1 << _input_lean_right_bit,
 	k_drop_unstowable_weapon_buttons = (1 << _input_primary_fire_held_bit) | k_grenade_button,
 	k_latched_buttons = (1 << _input_light_bit) | k_equipment_button | k_melee_button | k_fire_button |
-		(1 << _input_light_20_bit) | (1 << _input_light_25_bit) | k_grenade_button | k_unit_reload_button,
+		(1 << _input_main_switch_bit) | (1 << _input_offhand_switch_bit) | k_grenade_button | k_unit_reload_button,
 	_melee_normal = 1,
 	_melee_lunge = 2
 };
@@ -611,6 +602,7 @@ bool player_action_input_has_valid_values(s_player_action const *action)
 	return true;
 }
 
+// In a match, marks the player's connection flag to be sent to the other machines.
 static inline void player_connection_changed(long player_index)
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
@@ -740,6 +732,7 @@ struct s_unit_flags_view
 	word shield_depleted : 1;
 };
 
+// Returns the object's record without testing the salt of its index.
 static inline byte *object_get_unchecked(long object_index)
 {
 	return (byte *)OBJECT_DATUM_AT(object_index);
@@ -864,7 +857,7 @@ bool __stdcall players_find_ungrounded_unit(long *unit_index)
 #pragma inline_depth()
 
 			if (vehicle &&
-				TEST_FIELD_BIT(((s_vehicle_definition_view *)g_tag_instances[vehicle->definition_index & 0xffff].bytes)->flags.can_damage_falling_riders) &&
+				TEST_FIELD_BIT(((s_vehicle_definition_view *)g_tag_instances[vehicle->definition_index & k_tag_index_mask].bytes)->flags.can_damage_falling_riders) &&
 				vehicle->airborne_ticks > 0)
 			{
 				*unit_index = unit_object->parent_index;
@@ -1220,6 +1213,7 @@ bool __stdcall player_spawn_unit(long player_index)
 				if (globals->reserved_unit_index != NONE && object_try_get(globals->reserved_unit_index, k_object_unit_mask))
 				{
 					s_loaded_scenario *scenario = g_scenario;
+					// A starting location begins with the position and yaw of a s_marker_position_angle.
 					s_marker_position_angle const *location = (s_marker_position_angle const *)&scenario->starting_locations[location_index];
 					point3f position;
 					real facing;
@@ -1419,40 +1413,42 @@ void players_set_local_machine(s_machine_address const *machine_address)
 	}
 }
 
-// Report a latched button only on the first tick. Once an interaction consumes a press,
-// suppress that button's interaction flags through the tick it comes up.
+// Turns held buttons into single presses by comparing them with the last tick, which the player remembers in
+// latched_buttons and latched_flags. A button in k_latched_buttons counts only on the first tick it is down.
+// Use and weapon switch get their pressed and released flags here. Once an interaction has consumed a press,
+// that button's interaction flags stay off through the tick it comes up.
 // @retail 0x14f6f0
 void player_action_update_latches(long player_index, s_player_action *action)
 {
 	s_player_datum *player = player_get(player_index);
 	dword buttons = action->buttons;
-	bool primary_was_down;
-	bool primary_down;
-	bool secondary_was_down;
-	bool secondary_down;
+	bool use_was_down;
+	bool use_down;
+	bool switch_was_down;
+	bool switch_down;
 
 	action->buttons = buttons & ~player->latched_buttons;
 	player->latched_buttons = buttons & k_latched_buttons;
-	primary_down = TEST_FLAG(action->flags, (long)_interaction_use_down_bit);
-	secondary_down = TEST_FLAG(action->flags, (long)_interaction_switch_down_bit);
-	primary_was_down = TEST_FLAG(player->latched_flags, (long)_interaction_use_down_bit);
-	secondary_was_down = TEST_FLAG(player->latched_flags, (long)_interaction_switch_down_bit);
+	use_down = TEST_FLAG(action->flags, (long)_interaction_use_down_bit);
+	switch_down = TEST_FLAG(action->flags, (long)_interaction_switch_down_bit);
+	use_was_down = TEST_FLAG(player->latched_flags, (long)_interaction_use_down_bit);
+	switch_was_down = TEST_FLAG(player->latched_flags, (long)_interaction_switch_down_bit);
 
-	SET_FLAG(action->flags, (long)_interaction_use_pressed_bit, primary_down && !primary_was_down);
-	SET_FLAG(action->flags, (long)_interaction_use_released_bit, !primary_down && primary_was_down);
-	SET_FLAG(player->latched_flags, (long)_interaction_use_down_bit, primary_down);
-	SET_FLAG(action->flags, (long)_interaction_switch_pressed_bit, secondary_down && !secondary_was_down);
-	SET_FLAG(action->flags, (long)_interaction_switch_released_bit, !secondary_down && secondary_was_down);
-	SET_FLAG(player->latched_flags, (long)_interaction_switch_down_bit, secondary_down);
+	SET_FLAG(action->flags, (long)_interaction_use_pressed_bit, use_down && !use_was_down);
+	SET_FLAG(action->flags, (long)_interaction_use_released_bit, !use_down && use_was_down);
+	SET_FLAG(player->latched_flags, (long)_interaction_use_down_bit, use_down);
+	SET_FLAG(action->flags, (long)_interaction_switch_pressed_bit, switch_down && !switch_was_down);
+	SET_FLAG(action->flags, (long)_interaction_switch_released_bit, !switch_down && switch_was_down);
+	SET_FLAG(player->latched_flags, (long)_interaction_switch_down_bit, switch_down);
 	if (TEST_FLAG(player->flags_word, (long)_player_use_consumed_bit))
 	{
 		action->flags &= ~(long)k_use_flags;
-		SET_FLAG(player->flags_word, (long)_player_use_consumed_bit, primary_down);
+		SET_FLAG(player->flags_word, (long)_player_use_consumed_bit, use_down);
 	}
 	if (TEST_FLAG(player->flags_word, (long)_player_switch_consumed_bit))
 	{
 		action->flags &= ~(long)k_switch_flags;
-		SET_FLAG(player->flags_word, (long)_player_switch_consumed_bit, secondary_down);
+		SET_FLAG(player->flags_word, (long)_player_switch_consumed_bit, switch_down);
 	}
 }
 
@@ -1596,6 +1592,7 @@ void player_apply_object_appearance(long player_index, long object_index)
 
 void game_engine_on_player_index_changed(long previous_index, long player_index);
 
+// Returns the player in a slot of the pool, or NULL for an empty slot or an index out of range.
 static inline s_player_datum *player_get_absolute(long index)
 {
 	s_player_datum *result = NULL;
@@ -1658,8 +1655,7 @@ void players_swap_slots(long first, long second)
 	// Move the scores with the players except on distributed clients and repair references to their old indices.
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 		game_engine_swap_player_statistics(*first_reference,
-			(s_statborg_columns *)((byte *)g_multiplayer_match_state + (long)offsetof(s_multiplayer_match_state, score_view)),
-			*second_reference);
+			(s_statborg_columns *)&g_multiplayer_match_state->score_view, *second_reference);
 	if (first_old != NONE)
 	{
 		game_engine_on_player_index_changed(first_old, first_new);
@@ -1812,14 +1808,14 @@ long player_choose_spawn_location(long player_index, long tag_index, bool determ
 	s_current_game *options = g_current_game;
 	short result = NONE;
 	real best_score = k_spawn_score_floor;
-	dword seed = ((1 << (player_index & 0xffff)) ^ options->id_b ^ options->id_a) + player->spawn_count;
+	dword seed = ((1 << (player_index & k_player_slot_mask)) ^ options->id_b ^ options->id_a) + player->spawn_count;
 	s_spawn_influence_list influences;
 	spawn_influences_collect(player_index, &influences);
 	for (short index = 0; index < scenario->starting_location_count; ++index)
 	{
 		s_scenario_starting_location *starting_location = &scenario->starting_locations[index];
-		real score = spawn_point_score((point3f const *)starting_location, player_index, deterministic, &influences, &seed);
-		if (score > best_score && spawn_point_has_room(tag_index, (point3f const *)starting_location))
+		real score = spawn_point_score(&starting_location->position, player_index, deterministic, &influences, &seed);
+		if (score > best_score && spawn_point_has_room(tag_index, &starting_location->position))
 		{
 			result = index;
 			best_score = score;
@@ -1850,7 +1846,7 @@ void player_predict_spawn_resources(long player_index)
 			{
 				s_loaded_scenario *scenario = g_scenario;
 				s_location location;
-				location_find_for_position(&location, (point3f const *)&scenario->starting_locations[starting_location_index]);
+				location_find_for_position(&location, &scenario->starting_locations[starting_location_index].position);
 				if (location.cluster_index != NONE)
 					cluster_predict_adjacent_resources(location.cluster_index);
 			}
@@ -1896,6 +1892,7 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 		player->flags_word = k_player_initial_spawn_flag;
 	else
 		player->flags_word = 0;
+	// The key's address is calculated in bytes to match the original's code.
 	memcpy((byte *)player + (long)offsetof(s_player_datum, key), &record->id, sizeof(record->id));
 	player->machine_index = (short)machine_index;
 	memcpy(&player->machine_address, &record->machine, sizeof(record->machine));
@@ -1923,16 +1920,17 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 	player->betrayer_player_index = NONE;
 	player->alive_ticks = NONE;
 
-	// Empty shot slots retain their category and timestamp.
-	short *shot_identifier = (short *)((byte *)player + (long)offsetof(s_player_datum, marks));
+	// Empty shot slots retain their damage type and timestamp.
+	s_player_shot *shot = player->shot_log;
 	long count = s_player_datum::k_shot_log_capacity;
 	do
 	{
-		*shot_identifier = NONE;
-		shot_identifier += (long)(sizeof(s_player_shot) / sizeof(short));
+		shot->identifier = NONE;
+		++shot;
 	} while (--count);
 
-	// The settings take effect before the player gets local controls.
+	// The settings take effect before the player gets local controls. The session's record keeps them in the
+	// same layout from the name to the rating.
 	player_set_configuration(player_index, (s_player_settings_block const *)record->name);
 	if (player->machine_index != NONE &&
 		player->machine_index == ((s_players_globals *)g_local_player_assignments)->local_machine_index)
@@ -1966,7 +1964,7 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 	}
 }
 
-/* The flags of a weapon's tag that player_apply_unit_action reads. */
+/* The flags of a weapon's tag that player_perform_action_requests reads. */
 struct s_weapon_definition_flags_view
 {
 	byte unknown000[0x12c];
@@ -1978,19 +1976,21 @@ struct s_weapon_definition_flags_view
 };
 
 #define HELD_WEAPON_DEFINITION(object) \
-	((s_weapon_definition_flags_view *)g_tag_instances[((s_object_common_datum *)(object))->definition_index & 0xffff].bytes)
+	((s_weapon_definition_flags_view *)g_tag_instances[((s_object_common_datum *)(object))->definition_index & k_tag_index_mask].bytes)
 
-/* The sprint settings of the globals tag. The angle is in degrees. */
+/* The sprint settings in the globals tag, the same as in s_player_look_settings. The angle is in degrees. */
 struct s_player_control_settings
 {
 	byte unknown00[0x20];
-	real ready_seconds;
-	real rest_seconds;
-	real rest_decay;
-	byte unknown2c[4];
+	real sprint_delay;
+	real sprint_duration;
+	real sprint_rest_scale;
+	real sprint_speed;
 	real minimum_throttle;
 	real maximum_throttle_angle;
 };
+CHECK_OFFSET(s_player_control_settings, sprint_delay, offsetof(s_player_look_settings, sprint_delay));
+CHECK_OFFSET(s_player_control_settings, maximum_throttle_angle, offsetof(s_player_look_settings, maximum_throttle_angle));
 
 /* The entry of a local user in g_player_control_globals (0x94 bytes each, from +0x14). */
 struct s_player_view_entry
@@ -2029,6 +2029,7 @@ static __forceinline void player_clear_weapon_view(s_player_datum *player)
 	}
 }
 
+// Rounds to the nearest whole tick.
 static __forceinline long player_round_ticks(real value)
 {
 	long result;
@@ -2041,7 +2042,7 @@ static __forceinline long player_round_ticks(real value)
 // melee attacks and grenades. Also counts the sprint of a player on foot outside multiplayer, and remembers
 // the target of a tracking weapon for five seconds after it is lost. Updates the action in place.
 // @retail 0x14f820
-void __stdcall player_apply_unit_action(long player_index, long unit_index, s_player_action *action)
+void __stdcall player_perform_action_requests(long player_index, long unit_index, s_player_action *action)
 {
 	s_player_datum *player = player_get(player_index);
 	s_unit_record *unit = (s_unit_record *)object_get_unchecked(unit_index);
@@ -2097,7 +2098,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 	if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
 	{
 		s_unit_record *parent = (s_unit_record *)object_get_unchecked(unit->parent_index);
-		s_unit_definition *definition = (s_unit_definition *)g_tag_instances[parent->definition_index & 0xffff].bytes;
+		s_unit_definition *definition = (s_unit_definition *)g_tag_instances[parent->definition_index & k_tag_index_mask].bytes;
 		s_unit_seat_definition const *seat = &((s_unit_seat_definition const *)definition->unit.seats.address)[unit->parent_seat_index];
 
 		if (TEST_FIELD_BIT(seat->flags.is_boarding_seat) && !unit_animation_is_seat_entry(unit_index) &&
@@ -2182,7 +2183,8 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 				allowed = true;
 		}
 
-		// A lunge favors the aimed-at unit over the submitted target. An accepted lunge request starts the cooldown.
+		// Aim and distance only decide between a lunge and a normal blow. Both go to the melee target that the
+		// action names, if it is a unit, or to nobody. An accepted lunge starts the cooldown.
 		if (allowed)
 		{
 			s_unit_request request;
@@ -2218,7 +2220,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 	// Both hands stay selected when dual wielding. A weapon that cannot be
 	// stowed has to be dropped to free the hand.
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-	s_unit_record *holder = (s_unit_record *)headers[unit_index & 0xffff].object;
+	s_unit_record *holder = (s_unit_record *)headers[unit_index & k_object_pool_index_mask].object;
 
 	if (holder->current_weapon_index != NONE && holder->secondary_weapon_index != NONE)
 	{
@@ -2228,7 +2230,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 	{
 		long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index);
 
-		if (weapon_index != NONE && TEST_FIELD_BIT(HELD_WEAPON_DEFINITION(headers[weapon_index & 0xffff].object)->cannot_be_stowed))
+		if (weapon_index != NONE && TEST_FIELD_BIT(HELD_WEAPON_DEFINITION(headers[weapon_index & k_object_pool_index_mask].object)->cannot_be_stowed))
 		{
 			action->desired_weapons.bits = unit->desired_weapon_set;
 			if (action->buttons & k_drop_unstowable_weapon_buttons)
@@ -2241,9 +2243,9 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 	{
 		s_player_control_settings *settings = g_globals_tag->player_control_settings;
 		bool moving = false;
-		long ready_ticks = game_seconds_to_ticks_round(settings->ready_seconds);
-		long sprint_duration_ticks = game_seconds_to_ticks_round(settings->rest_seconds);
-		real decay = settings->rest_decay;
+		long sprint_delay_ticks = game_seconds_to_ticks_round(settings->sprint_delay);
+		long sprint_duration_ticks = game_seconds_to_ticks_round(settings->sprint_duration);
+		real rest_scale = settings->sprint_rest_scale;
 		long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index);
 		bool weapon_blocks_sprint = false;
 
@@ -2260,18 +2262,18 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 			moving = true;
 		}
 
-		// After rest, sprint time is clamped between zero and the combined ready and rest times.
-		real idle = (real)player->sprint_rest_ticks * decay;
+		// Rest takes sprint time away again. What is left stays between zero and the delay and duration together.
+		real idle = (real)player->sprint_rest_ticks * rest_scale;
 
 		if ((real)player->sprint_ticks - idle < 0.0f)
 		{
 			player->sprint_rest_ticks = 0;
 			player->sprint_ticks = 0;
 		}
-		else if ((real)player->sprint_ticks - idle >= (real)(sprint_duration_ticks + ready_ticks))
+		else if ((real)player->sprint_ticks - idle >= (real)(sprint_duration_ticks + sprint_delay_ticks))
 		{
 			player->sprint_rest_ticks = 0;
-			player->sprint_ticks = (short)(sprint_duration_ticks + ready_ticks);
+			player->sprint_ticks = (short)(sprint_duration_ticks + sprint_delay_ticks);
 		}
 
 		// All reactions and requests are checked even when one already limits the sprint.
@@ -2288,12 +2290,12 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 
 		if (limit_sprint || cancel_sprint)
 		{
-			long ticks = player->sprint_ticks - player_round_ticks((real)player->sprint_rest_ticks * decay);
+			long ticks = player->sprint_ticks - player_round_ticks((real)player->sprint_rest_ticks * rest_scale);
 
 			player->sprint_ticks = (short)(ticks < 0 ? 0 : ticks);
 			player->sprint_rest_ticks = 0;
 			if (limit_sprint)
-				player->sprint_ticks = (short)(player->sprint_ticks > ready_ticks ? ready_ticks : player->sprint_ticks);
+				player->sprint_ticks = (short)(player->sprint_ticks > sprint_delay_ticks ? sprint_delay_ticks : player->sprint_ticks);
 			if (cancel_sprint)
 				player->sprint_ticks = 0;
 		}
@@ -2368,9 +2370,10 @@ static inline bool player_datum_iterator_next(s_data_datum_iterator *iterator)
 	return datum != 0;
 }
 
-// Cutscenes pause the cooperative respawn timer and block even a forced respawn. Once checks pass, the
-// last teammate who passes the airborne checks supplies the spawn position. The request stays pending
-// if none qualifies or any connected player still in the game fails to spawn or teleport.
+// Counts down the cooperative respawn delay and then brings the missing players back near a teammate.
+// Cutscenes pause the timer and block even a forced respawn. Once checks pass, the last teammate in the
+// player list who is not in the air supplies the position. The request stays pending if none qualifies or
+// any connected player still in the game fails to spawn or teleport.
 // @retail 0x14cdd0
 void players_update_respawn_countdown(void)
 {
@@ -2441,7 +2444,7 @@ void players_update_respawn_countdown(void)
 			((s_players_globals *)g_local_player_assignments)->respawn_block_reason = _respawn_blocked_by_airborne_teammate;
 	}
 
-	// Use the same position for everyone returning this tick. Retry any failed placements.
+	// Everyone returning this tick is placed near the same teammate. Any failed placement is tried again.
 	if (last_unit != NONE)
 	{
 		bool failed = false;
@@ -2738,7 +2741,7 @@ void players_late_update(void)
 __declspec(noinline) bool player_can_boot_betrayer(long);
 
 // Updates connections and spawns, rechecking multiplayer respawns in random order. Applies valid input
-// to controllable units. A local player without a unit can respond to a prompt to boot a betrayer.
+// to controllable units. A local player without an active unit can respond to a prompt to boot a betrayer.
 // @retail 0x14d3a0
 void __stdcall players_update_spawns_and_actions(byte const *input)
 {
@@ -2834,7 +2837,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 	while ((player = (s_player_datum *)(iterator.current = data_iterator_next_inlined(&iterator.cursor))) != NULL)
 	{
 		long index = iterator.cursor.datum_index;
-		long absolute = index & 0xffff;
+		long absolute = index & k_player_slot_mask;
 		byte const *source = *input_reference;
 		if (!(((s_simulation_tick_controls const *)source)->player_mask & (1 << absolute)))
 			continue;
@@ -2872,16 +2875,18 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 				s_player_action current = *action;
 				if (restrictions->allows_look_only && player_get(index)->user_index != NONE)
 				{
-					dword yaw = *(dword *)&current.facing_yaw;
-					dword pitch = *(dword *)&current.facing_pitch;
+					long yaw_bits = current.facing_yaw_bits;
+					long pitch_bits = current.facing_pitch_bits;
 					player_action_initialize(&current);
-					*(dword *)&current.facing_yaw = yaw;
-					*(dword *)&current.facing_pitch = pitch;
+					current.facing_yaw_bits = yaw_bits;
+					current.facing_pitch_bits = pitch_bits;
 				}
 				player_action_update_latches(index, &current);
 				player_hint_record_action(index, &current);
-				player_apply_unit_action(index, player->unit_index, &current);
-				player_apply_action_to_unit(index, player->unit_index, &current);
+				// First the single requests, such as entering a vehicle or a melee blow, and the sprint count. They
+				// can change the action. Then its movement, aim, triggers and weapon choice go to the unit.
+				player_perform_action_requests(index, player->unit_index, &current);
+				player_apply_unit_controls(index, player->unit_index, &current);
 			}
 			else if (((s_unit_record *)object)->actor_index == NONE)
 				unit_apply_idle_control(player->unit_index);

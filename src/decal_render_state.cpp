@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 /* Sets up the graphics device for each of the seven decal layers. The layers before and after lighting
-   share a blend mode. The test layer draws solid red with depth testing disabled. */
+   share a blend mode. The test layer draws solid red with depth testing disabled.
+   The PC build also initializes the shader cache here at startup. */
 
 #include "base_definitions.h"
 #include "render_globals_definition.h"
@@ -36,6 +37,11 @@ struct c_shader_cache_initializer
 static c_shader_cache_initializer g_shader_cache_initializer;
 #endif
 
+// The second color combiner blends the bitmap with one of these constant inputs.
+enum { k_decal_combiner_half_gray = 0xa0, k_decal_combiner_white = 0x20 };
+
+#define k_decal_depth_offset -200.0f
+
 struct s_render_reset_state;
 extern long g_decal_current_bitmap_index, g_decal_current_bitmap_tag_index, g_decal_current_layer;
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
@@ -49,7 +55,7 @@ void __stdcall decal_layer_set_render_state(long layer)
 	g_decal_current_layer = layer;
 	g_decal_current_bitmap_tag_index = NONE;
 	g_decal_current_bitmap_index = 0;
-	*(dword *)g_decal_current_color = 0;
+	*(dword *)g_decal_current_color = 0;  // All four packed color bytes clear together.
 	g_decal_color_pending = true;
 	g_render_shader_state_dirty = true;
 	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
@@ -121,14 +127,18 @@ void __stdcall decal_layer_set_render_state(long layer)
 		g_render_pixel_shader_definition.PSCombinerCount = 0x11002;
 		g_render_pixel_shader_definition.PSAlphaInputs[0] = 0x18140000;
 		g_render_pixel_shader_definition.PSAlphaOutputs[0] = 0xc0;
-		g_render_pixel_shader_definition.PSRGBInputs[1] = ((layer == _decal_layer_double_multiply ? 0xa0 : 0x20) << 8) | 0x81c003c;
+		// As alpha falls to zero, the bitmap fades toward white for multiply and half gray
+		// for double multiply. Either way, the target color is unchanged at zero alpha.
+		g_render_pixel_shader_definition.PSRGBInputs[1] = ((layer == _decal_layer_double_multiply ?
+			k_decal_combiner_half_gray : k_decal_combiner_white) << 8) | 0x81c003c;
 		g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xc00;
 		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
 		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
 		pixel_shader_apply(&g_render_pixel_shader_definition);
 		device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
 		device_state_write_cached(D3DRS_SRCBLEND, k_blend_factor_target_color);
-		device_state_write_cached(D3DRS_DESTBLEND, layer == _decal_layer_double_multiply ? 0x300 : 0);
+		device_state_write_cached(D3DRS_DESTBLEND, layer == _decal_layer_double_multiply ?
+			k_blend_factor_source_color : k_blend_factor_zero);
 		device_state_write_cached(D3DRS_BLENDOP, D3DBLENDOP_ADD);
 		break;
 	case _decal_layer_maximum:
@@ -184,8 +194,9 @@ void __stdcall decal_layer_set_render_state(long layer)
 	if (layer != _decal_layer_test)
 	{
 		// The offset moves the decals toward the viewer, off the surfaces they lie on.
+		// The device takes the bits of each real as a dword.
 		device_state_write_cached(D3DRS_SOLIDOFFSETENABLE, 1);
-		real offset = -200.0f;
+		real offset = k_decal_depth_offset;
 		device_state_write_cached(D3DRS_POLYGONOFFSETZOFFSET, *(dword *)&offset);
 		real slope = 0.0f;
 		device_state_write_cached(D3DRS_POLYGONOFFSETZSLOPESCALE, *(dword *)&slope);

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Changes that scripts make to objects: attaching an object to another's marker, scaling an object and its
-   children over time, and setting an object's velocity along its own axes. */
+   children, and setting an object's velocity along its own axes. A new scale applies at once, but the pose
+   on screen can blend from the old size over time. */
 
 #include "object_kinds.h"
 #include "object_datum.h"
@@ -31,7 +32,9 @@ PRIVATE __forceinline s_object_common_datum *scripted_object_get(long object_ind
 	return OBJECT_DATUM_AT(object_index);
 }
 
-// Attaches other_object_index to a marker of object_index unless it already has a parent or is a carried item.
+// Tries to attach other_object_index to a marker of object_index. Does nothing if either index is NONE or the other
+// object already has a parent or is a carried item. Otherwise it deactivates and moves the other object, even if the
+// link is then rejected because it would make an object its own ancestor.
 // @retail 0x10af20
 void object_attach_at_markers(long object_index, long marker_name, long other_object_index, long other_marker_name)
 {
@@ -45,7 +48,8 @@ void object_attach_at_markers(long object_index, long marker_name, long other_ob
 	}
 }
 
-/* Sets the scale of an object and its children immediately. The pose blend uses 30 ticks a second. */
+/* Sets the scale of an object and all its descendants immediately. Ignores a scale of zero or less. An object
+   that stores its node orientations blends its pose from the old size over ticks, at 30 ticks a second. */
 // @retail 0x10af80
 void __stdcall object_scale_with_children(long object_index, real scale, short ticks)
 {
@@ -64,7 +68,7 @@ void __stdcall object_scale_with_children(long object_index, real scale, short t
 	}
 }
 
-// Keep the component first in each product to match the original's code.
+// Multiplies a vector by a number. The component stands first in each product to match the original's code.
 PRIVATE __forceinline void scripted_vector_scale(vector3f const *vector, real scale, vector3f *result)
 {
 	result->i = vector->i * scale;

@@ -52,21 +52,21 @@ void __fastcall effect_parameters_set_markers(
 	s_effect_parameters *parameters, long tag_index, long marker_count, s_effect_marker *markers,
 	long creation_mode);
 
-/* Stops the looping sound and hides liquids. An effect driven by object functions pauses until
-   active again, then restarts at the first event or begins finishing if finishes_on_resume is set.
-   Other effects begin finishing immediately. Ignores missing effects. */
+/* Pauses an effect driven by object functions and begins to finish any other. Both lose their looping
+   sound and hide their liquids. When a paused effect is active again it restarts at the first event, or
+   begins to finish if finishes_on_resume is set. Ignores missing effects. */
 void __fastcall effect_pause_or_finish(long effect_index, bool finishes_on_resume);
 
-/* Returns true if the effect is missing or can be deleted immediately. Otherwise stops emission
-   and returns false while its particle systems run out. */
+/* Ends an effect. Returns true if it is missing or this call deleted it, since it had no particle
+   systems. Otherwise stops emission and returns false, and the effect stays until they have run out. */
 bool __fastcall effect_finish(long effect_index);
 
 /* Tells whether the effect's table of particle systems has a free entry. */
 bool __fastcall effect_has_free_event_slot(long effect_index);
 
-/* Enters a particle system in the first free entry of the effect's table. source_block is the address of its
-   definition. Does nothing when the table is full. */
-void __fastcall effect_add_event_slot(long effect_index, long source_block, long particle_system_index);
+/* Enters a particle system in the first free entry of the effect's table. definition_address is that of its
+   s_effect_particle_system_definition. Does nothing when the table is full. */
+void __fastcall effect_add_event_slot(long effect_index, long definition_address, long particle_system_index);
 
 /* Frees the entry of a particle system in the effect's table. */
 void __fastcall effect_remove_event_slot(long effect_index, long particle_system_index);
@@ -77,16 +77,18 @@ void __fastcall effect_remove_particle_system(long effect_index, long particle_s
 /* Tells whether the effect is on the unit of the player with the given user index. */
 bool __fastcall effect_is_on_user_unit(long effect_index, long user_index);
 
-/* Returns the new effect's index or NONE if creation fails or the first update deletes it. */
+/* Creates an effect and returns its index, or NONE if creation fails or the first update deletes it.
+   For a tag that takes its colors from the light, the colors found go back into parameters with colors_set,
+   so that later effects made from the same parameters use them too. */
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 
-/* Returns the attached effect's index or NONE on failure. The two named object functions drive the
-   scales and tint_color_index selects an object color. */
+/* Starts an effect that follows an object's functions and returns its index or NONE on failure. The two
+   named object functions drive the scales and tint_color_index selects an object color. */
 long __fastcall effect_new_as_object_attachment(
 	long object_index, long tag_index, long scale_a_function, long scale_b_function, short tint_color_index);
 
-/* Uses the first named marker's world position, or the object's first node if the marker is missing.
-   The up and down markers follow node_index, with NONE selecting node zero.
+/* Starts an effect at the first marker of an object with the given name, or at the object's first node if
+   there is none. Its up and down markers follow node_index, with NONE selecting node zero.
    Owner, tint and direction are optional. */
 void __fastcall effect_start_at_named_marker(
 	s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index,
@@ -105,8 +107,9 @@ void __fastcall effect_new_on_object_node(
 void __fastcall effect_new_at_markers(
 	s_effect_owner const *owner, long marker_count, s_effect_marker *markers, long creation_mode, long tag_index);
 
-/* A checkpoint waits if a player's bounding sphere touches or overlaps a running effect's danger sphere.
-   Only locations under the first marker name count, excluding first person weapon locations. */
+/* Tells whether a player's bounding sphere touches the danger sphere of a running effect, for which a
+   checkpoint waits. The danger spheres lie at the locations under the effect's first marker name, except
+   those on a first person weapon. */
 bool __fastcall effects_any_near_player(void);
 
 /* Queues the lens flares, light beams and beams of every effect whose event is running and visible. */
@@ -143,7 +146,8 @@ void __stdcall effects_on_object_deleted(long object_index);
 /* Restarts the effect and returns true if it still exists and has the given tag. */
 bool __fastcall effect_restart_if_same_tag(long effect_index, long tag_index);
 
-/* When focus belongs to the title or top menu, draw visible parts and queue all particle systems. */
+/* While the title or top menu has the focus, queues the visible parts of the running effects and the
+   particle systems of every effect, hidden ones too. */
 void __fastcall effects_submit_for_menu(void);
 
 #endif

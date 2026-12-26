@@ -46,6 +46,9 @@ struct s_fog_entry_ramp_link
 };
 CHECK_SIZE(s_fog_entry_ramp_link, 0x10);
 
+/* fog_state_blend_clusters has room for this many copies of fogs that a ramp is changing. */
+enum { k_ramped_fog_entry_limit = 24 };
+
 /* Clusters name a scenario fog. Layer starts and ends are distances in world units.
    The plane blend tints the fog below a plane. */
 struct s_fog_entry
@@ -144,19 +147,23 @@ struct s_fog_tag_flags
 	byte : 6;
 };
 
-/* The cluster blend divides each layer's weighted sums by weight to get its average.
-   remaining is the share left for other fogs. */
+/* Weighted sums of one fog layer. The cluster blend divides them by weight to get the average.
+   remaining starts at 1, and each fog added multiplies it by 1 minus its own weight. A sky gives its base
+   fog what its directional fogs leave: the first two layers use the product of their shares, the third
+   its own. The directional fogs themselves count in full, so weight can exceed 1. Only the sky's blend
+   reads remaining. */
 struct s_fog_accumulator
 {
 	color3f color;
 	real intensity;
-	real distance;
-	real end_distance_or_depth;  /* or the weight of the mix, for the plane blend */
+	real start_distance; /* The plane blend adds up plane_blend_offset here */
+	real end_distance;   /* and plane_blend_weight here. */
 	real weight;
 	real remaining;
 };
 
-/* Weighted sheet settings from both sky tags and scenario fog entries. */
+/* Weighted sums of the sheet settings from both sky tags and scenario fog entries. remainder shrinks
+   like s_fog_accumulator::remaining. Nothing reads it. */
 struct s_weighted_accumulator
 {
 	color3f color;

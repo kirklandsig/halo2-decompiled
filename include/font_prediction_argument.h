@@ -1,4 +1,5 @@
-/* Text layout predicts characters by font table slot and character code. */
+/* Text layout asks for characters before it draws them (font_cache_predict_character), so that the font cache
+   can load them in time. A prediction names a character by font table slot and character code. */
 
 #ifndef FONT_PREDICTION_ARGUMENT_H
 #define FONT_PREDICTION_ARGUMENT_H

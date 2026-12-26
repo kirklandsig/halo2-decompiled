@@ -26,7 +26,9 @@ enum
 	_save_keep_camera_clusters_bit = 4, /* leave the saved BSP and camera clusters unchanged */
 	_load_keep_sounds_bit = 5,
 	_load_keep_cinematic_music_bit = 6,
-	k_load_keep_sounds_flag = 1 << _load_keep_sounds_bit, /* let music and loops with split sends continue */
+	/* Music can continue. Other loops qualify if their sound class uses the split mix,
+	   with separate effect levels for the front and rear speakers. */
+	k_load_keep_sounds_flag = 1 << _load_keep_sounds_bit,
 	k_load_keep_cinematic_music_flag = 1 << _load_keep_cinematic_music_bit, /* cinematic music needs both flags */
 	k_load_keep_pending_checkpoint_flag = 0x80 /* leave a checkpoint waiting for a safe moment */
 };

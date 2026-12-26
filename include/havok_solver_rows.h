@@ -38,7 +38,8 @@ struct s_havok_constraint_row_input
 	float error_scale; /* One divided by substep_time. It turns a distance into the velocity that covers it. */
 };
 
-/* Where the next row and the next operation go. */
+/* Where the next row and the next operation go. A term is one of the vectors that rows are made of. The source counts
+   the room for rows in the bytes of their terms. */
 struct s_havok_solver_output_cursors
 {
 	__m128 *terms;
@@ -49,6 +50,11 @@ struct s_havok_solver_output_cursors
 #define k_havok_angular_row_vectors 2
 #define k_havok_linear_row_vectors 3
 
+/* The numbers of a row lie in the fourth components of its vectors. The records below tell what they mean. */
+#define k_havok_row_error_lane 3 /* of b in an angular row, of linear in a linear one */
+#define k_havok_row_mass_lane 3 /* of a in both */
+#define k_havok_row_own_factor_lane 3 /* of b in a linear row that is solved together with another */
+
 /* A row that only turns the bodies. a and b are its axis in the coordinates of body A and, reversed, of body B.
    Their fourth components hold two numbers of the row. In a: its mass, the impulse that changes the velocity along
    the row by one. In b: its error, as the velocity that would make up for it in one iteration. */
@@ -58,10 +64,12 @@ struct s_havok_angular_jacobian_row
 	__m128 b;
 };
 
-/* A row along an axis of the world. a and b tell how an impulse along it turns body A and body B, each in the body's
-   own coordinates. The fourth components: in linear the row's error, in a its mass, both as above. In b lies one
-   divided by the mass. Two rows that are solved together have a number of the pair there instead: the impulse on this
-   row is its own error times that number, and the other row's error times the number in the operation. */
+/* A row along an axis of the world, which linear holds. a and b tell how an impulse along it turns body A and body B,
+   each in the body's own coordinates. The fourth component of linear is the row's error and that of a its mass, both
+   as above. That of b is one divided by the mass.
+   When the solver takes two rows together, an impulse on one also changes the velocity along the other, so each
+   impulse depends on both errors. The fourth component of b is then the factor of the row's own error, and the
+   operation holds the factor of the other row's error. The impulse is the sum of the two products. */
 struct s_havok_linear_jacobian_row
 {
 	__m128 linear;
@@ -69,8 +77,8 @@ struct s_havok_linear_jacobian_row
 	__m128 b;
 };
 
-/* The stream of operations. The low byte of an operation's first word is its kind, the next its size in bytes, and the
-   third tells which rows it uses. */
+/* The stream of operations. The first word of an operation is its opcode. The low byte of that is the kind, the next the
+   size in bytes, and the third tells which rows the operation uses. */
 #define k_havok_operation_size_byte 1
 #define k_havok_operation_rows_byte 2
 
@@ -137,7 +145,8 @@ struct s_havok_friction_limit_operation
 	float value;
 };
 
-/* The errors at the two ends of the range. softness stands in for the step's error_scale. */
+/* minimum and maximum are the errors that the row has at the two ends of the range. An error falls as the angle grows,
+   so minimum is the greater number. softness stands in for the step's error_scale. */
 struct s_havok_angular_limit_operation
 {
 	unsigned long opcode;
@@ -146,6 +155,7 @@ struct s_havok_angular_limit_operation
 	float softness;
 };
 
+/* The same for the range of a distance, with the step's error_scale. */
 struct s_havok_linear_limit_operation
 {
 	unsigned long opcode;
@@ -181,6 +191,7 @@ struct s_havok_bounded_impulse_operation
 	unsigned long unknown0c;
 };
 
+/* Other scales in the place of the step's own, for the operations that follow. */
 struct s_havok_scales_operation
 {
 	unsigned long opcode;
@@ -228,13 +239,13 @@ struct s_havok_angular_friction_input
 	long count;
 };
 
-/* result points at the row's result of the last step: the impulse, then the error that was left. */
+/* Friction resists sliding along axis at point, up to friction_limit. result is what the last step left. */
 struct s_havok_linear_friction_input
 {
 	__m128 point;
 	__m128 axis;
 	float friction_limit;
-	float const *result;
+	s_havok_friction_axis_result const *result;
 };
 
 struct s_havok_linear_axis_input

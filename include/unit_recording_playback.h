@@ -26,26 +26,26 @@ struct s_recorded_animation
 	byte const *cursor; /* Next event in the scenario stream. */
 	byte control[k_recorded_control_bytes]; /* Current s_unit_control_input. */
 	/* Version 4 keeps yaw and pitch for facing, aim and look in thousandths of a half turn. */
-	byte controller[k_recorded_direction_bytes];
+	byte directions[k_recorded_direction_bytes];
 	short version; /* Decoder table index, one less than the scenario version. */
 	byte unknown9e[2];
 };
 CHECK_SIZE(s_recorded_animation, 0xa0);
 CHECK_OFFSET(s_recorded_animation, control, 0x14);
-CHECK_OFFSET(s_recorded_animation, controller, 0x90);
+CHECK_OFFSET(s_recorded_animation, directions, 0x90);
 
 struct s_recorded_animation_directions;
-struct playback_unit_control_view;
+struct s_playback_unit_control_view;
 
 /* Versions 1 to 3 use the legacy reader. Version 4 tracks changes to the angles. */
 struct s_recorded_animation_version
 {
 	/* Read the starting controls using control layout version 1 to 4. Zero means version 1. */
-	void (__stdcall *initialize)(s_recorded_animation_directions *controller,
-		playback_unit_control_view *control, byte const **cursor, byte control_version);
+	void (__stdcall *initialize)(s_recorded_animation_directions *directions,
+		s_playback_unit_control_view *control, byte const **cursor, byte control_version);
 	/* Consume due events. Return false only at the exact delay of the end marker. */
-	bool (__stdcall *apply)(s_recorded_animation_directions *controller,
-		playback_unit_control_view *control, long *unconsumed_ticks, byte const **cursor);
+	bool (__stdcall *apply)(s_recorded_animation_directions *directions,
+		s_playback_unit_control_view *control, long *unconsumed_ticks, byte const **cursor);
 };
 
 extern s_recorded_animation_version const g_recorded_animation_current_version;

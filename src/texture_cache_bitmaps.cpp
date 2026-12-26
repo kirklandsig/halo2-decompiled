@@ -249,7 +249,7 @@ void texture_cache_initialize(void)
 		k_texture_cache_page_bits,
 		k_texture_cache_entry_limit, texture_cache_block_delete, texture_cache_entry_busy, texture_cache_entry_state,
 		g_memory_virtual_allocator);
-	g_texture_cache_physical_memory->state = _page_cache_frees_greatest_age_per_page;
+	g_texture_cache_physical_memory->choice = _page_cache_frees_greatest_age_per_page;
 }
 
 // @retail 0x12c190
@@ -298,7 +298,7 @@ void texture_cache_update_scale(void)
 		usage = (real)physical_memory_used_pages(g_texture_cache_physical_memory, k_texture_cache_recent_frames) /
 			(real)page_count;
 	}
-	g_texture_cache_physical_memory->state = _page_cache_frees_greatest_age_per_page;
+	g_texture_cache_physical_memory->choice = _page_cache_frees_greatest_age_per_page;
 	if (g_texture_cache_dynamic_scale_enabled && page_count > 0)
 	{
 		// A failed allocation has the same weight as a nearly full cache.
@@ -704,7 +704,7 @@ void texture_cache_load_shared_data(void)
 	iterator.group_tag = _tag_code_bitmap;
 	while ((tag_index = cache_list_find_next(&iterator)) != NONE)
 	{
-		s_bitmap_tag *bitmap = g_tag_instances[tag_index & 0xffff].group;
+		s_bitmap_tag *bitmap = g_tag_instances[tag_index & 0xffff].bitmap;
 
 		for (short i = 0; i < bitmap->bitmap_count; i++)
 		{

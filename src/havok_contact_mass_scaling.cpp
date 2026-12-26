@@ -30,7 +30,7 @@ bool havok_mass_ratio_is_extreme(real numerator, real denominator)
 	return false;
 }
 
-// A zero inverse mass also counts as zero for the ratio tests.
+// Gets the body's mass from its inverse mass. A zero inverse mass counts as zero mass, which the ratio tests ignore.
 PRIVATE __forceinline real havok_body_get_mass(s_mass_owner const *body)
 {
 	real reciprocal_mass = body->motion->inverse_mass;

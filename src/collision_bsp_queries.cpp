@@ -13,32 +13,18 @@
 #include "bit_vector.h"
 #include "collision_flags.h"
 #include "collision_bsp2d.h"
-#if GAME_BUILD
 #include "collision_shape_tests.h"
-#endif
+#include "structure_geometry.h"
 
 #define k_bsp_leaf_two_sided_flag 1
 
 #define k_bsp_trace_entering_solid_flag 1
 #define k_bsp_trace_leaving_solid_flag 2
 #define k_bsp_trace_skip_two_sided_flag 4
-#define k_bsp_trace_skip_surface_mask_2_flag 8
+#define k_bsp_trace_skip_surface_bit_1_flag 8
 #define k_bsp_trace_skip_breakable_flag 0x10
 
-#define k_bsp_plane_flipped_flag 0x8000
 #define k_bsp_plane_flipped_signed_flag 0xffff8000
-#define k_bsp_plane_index_mask 0x7fff
-
-#define k_bsp3d_leaf_flag 0x800000
-#define k_bsp3d_index_mask 0x7fffff
-
-enum e_bsp_trace_leaf_state
-{
-	_bsp_trace_leaf_none = 0,
-	_bsp_trace_leaf_inside,
-	_bsp_trace_leaf_two_sided,
-	_bsp_trace_leaf_outside
-};
 
 enum e_projection_axis
 {
@@ -52,13 +38,13 @@ enum
 	k_bsp_sphere_plane_stack_limit = 128
 };
 
-struct s_bsp3d;
-
+/* Three views of s_bsp3d share the same counts and pointers. Surface walks need unsigned
+   edge indices, leaf lookups need signed plane references and traces also need the split nodes. */
 struct s_bsp_surface_geometry
 {
-	byte field_0[0x20];
+	byte nodes_planes_leaves_and_references[0x20];
 	s_collision_bsp2d_tree bsp2d;
-	byte field_28[4];
+	long surface_count;
 	s_bsp_collision_surface *surfaces;
 	long edge_count;
 	s_collision_bsp_edge *edges;
@@ -67,6 +53,8 @@ struct s_bsp_surface_geometry
 };
 
 CHECK_OFFSET(s_bsp_surface_geometry, bsp2d.nodes, 0x24);
+CHECK_OFFSET(s_bsp_surface_geometry, surfaces, 0x2c);
+CHECK_SIZE(s_bsp_surface_geometry, 0x40);
 
 // Copies the positions of a surface's vertices, in order around it, and returns their number.
 // @retail 0x1ddda0
@@ -117,12 +105,12 @@ bool collision_bsp_is_inside_surface(dword const *intact_surface_mask, s_bsp3d c
 		point3f const *edge_start = &geometry->vertices[edge->endpoints[is_reversed]].position;
 		point3f const *edge_end = &geometry->vertices[edge->endpoints[!is_reversed]].position;
 		point2f projected_start = {
-			edge_start->n[g_projection_axis_order_table[projection_axis * 2 + is_positive_side][0]],
-			edge_start->n[g_projection_axis_order_table[projection_axis * 2 + is_positive_side][1]]
+			edge_start->n[g_projection_axis_order_table[projection_axis * (long)k_prism_projection_side_count + is_positive_side][0]],
+			edge_start->n[g_projection_axis_order_table[projection_axis * (long)k_prism_projection_side_count + is_positive_side][1]]
 		};
 		point2f projected_end = {
-			edge_end->n[g_projection_axis_order_table[projection_axis * 2 + is_positive_side][0]],
-			edge_end->n[g_projection_axis_order_table[projection_axis * 2 + is_positive_side][1]]
+			edge_end->n[g_projection_axis_order_table[projection_axis * (long)k_prism_projection_side_count + is_positive_side][0]],
+			edge_end->n[g_projection_axis_order_table[projection_axis * (long)k_prism_projection_side_count + is_positive_side][1]]
 		};
 
 		// The projection preserves the winding. A point to the right of any edge is outside.
@@ -151,19 +139,23 @@ struct s_bsp_plane_reference
 	short plane_index;
 	short bsp2d_node_index;
 };
+
 struct s_bsp_leaf_planes
 {
-	byte field_0[0xc];
+	byte node_data[8];
+	long plane_count;
 	plane3f *planes;
-	long field_10;
+	long leaf_count;
 	s_bsp_collision_leaf *leaf_cells;
-	long field_18;
+	long plane_reference_count;
 	s_bsp_plane_reference *plane_references;
 };
 
+CHECK_SIZE(s_bsp_leaf_planes, 0x20);
+
 PRIVATE inline bool plane3f_axis_positive(plane3f const *plane, short axis)
 {
-	return ((real const *)plane)[axis] > 0.0f;
+	return plane->n.n[axis] > 0.0f;
 }
 
 // Finds the leaf surface at the plane crossing given by fraction, or returns NONE. Only must_be_inside
@@ -180,21 +172,24 @@ long collision_bsp_find_leaf_surface(s_bsp3d const *bsp, long leaf_index, point3
 	{
 		s_bsp_plane_reference const *reference = &geometry->plane_references[reference_index];
 		long packed_plane_index = reference->plane_index;
-		if ((packed_plane_index & k_bsp_plane_index_mask) == crossed_plane_index)
+		if ((packed_plane_index & k_bsp3d_plane_index_mask) == crossed_plane_index)
 		{
 			plane3f const *plane = &geometry->planes[crossed_plane_index];
 			short projection_axis = vector3f_projection_axis(&plane->n);
-			bool is_positive_side = plane3f_axis_positive(plane, projection_axis) != ((packed_plane_index & k_bsp_plane_flipped_flag) != 0);
+			bool is_positive_side = plane3f_axis_positive(plane, projection_axis) !=
+				((packed_plane_index & k_bsp3d_plane_is_reversed_flag) != 0);
 			point3f crossing_point;
 			crossing_point.x = direction->i * fraction + origin->x;
 			crossing_point.y = direction->j * fraction + origin->y;
 			crossing_point.z = direction->k * fraction + origin->z;
 			point2f projected_point = {
-				((real *)&crossing_point)[g_projection_axis_order_table[projection_axis * 2 + is_positive_side][0]],
-				((real *)&crossing_point)[g_projection_axis_order_table[projection_axis * 2 + is_positive_side][1]]
+				crossing_point.n[g_projection_axis_order_table[projection_axis * (long)k_prism_projection_side_count + is_positive_side][0]],
+				crossing_point.n[g_projection_axis_order_table[projection_axis * (long)k_prism_projection_side_count + is_positive_side][1]]
 			};
+			// The 2D lookup takes a mutable tree but only reads its nodes.
 			long surface_index = collision_bsp2d_find_surface(
-				(s_collision_bsp2d_tree *)((byte *)bsp + 0x20), reference->bsp2d_node_index, &projected_point);
+				(s_collision_bsp2d_tree *)&((s_bsp_surface_geometry const *)bsp)->bsp2d,
+				reference->bsp2d_node_index, &projected_point);
 			// The outline test assumes the lookup found a surface.
 			if (!must_be_inside || collision_bsp_is_inside_surface(intact_surface_mask, bsp, breakable_surface_count,
 				surface_index, projection_axis, is_positive_side, &projected_point))
@@ -208,7 +203,7 @@ long collision_bsp_find_leaf_surface(s_bsp3d const *bsp, long leaf_index, point3
 struct s_bsp_collision_node
 {
 	short plane_index;
-	byte children[6];
+	byte children[k_bsp3d_child_storage_size];
 };
 
 // The load starts one byte before the child so that the shift drops the extra byte and extends the sign.
@@ -219,17 +214,21 @@ PRIVATE __forceinline long bsp3d_node_get_child(s_bsp_collision_node const *node
 
 struct s_bsp_collision_tree
 {
-	long field_0;
+	long node_count;
 	s_bsp_collision_node *nodes;
-	long field_8;
+	long plane_count;
 	plane3f *planes;
-	long field_10;
+	long leaf_count;
 	s_bsp_collision_leaf *leaf_cells;
-	long field_18;
+	long plane_reference_count;
 	s_bsp_plane_reference *plane_references;
-	byte field_20[0xc];
+	s_collision_bsp2d_tree bsp2d;
+	long surface_count;
 	s_bsp_collision_surface *surfaces;
 };
+
+CHECK_OFFSET(s_bsp_collision_tree, bsp2d, 0x20);
+CHECK_OFFSET(s_bsp_collision_tree, surfaces, 0x2c);
 
 /* The operands and terms of the dot product are in this order to match the original's code. */
 PRIVATE __forceinline real vector3f_dot_product(vector3f const *a, vector3f const *b)
@@ -237,16 +236,17 @@ PRIVATE __forceinline real vector3f_dot_product(vector3f const *a, vector3f cons
 	return a->k * b->k + a->j * b->j + a->i * b->i;
 }
 
-// Traces the segment near side first until a hit. Bits 0 and 1 test exits from and entries into leaf space.
-// Bit 2 skips crossings between two leaves with flag bit 0. Bit 3 skips surfaces with flag bit 1.
-// Bit 4 skips breakable surfaces.
+// Traces the segment near side first and stops at the first accepted hit.
+// A child index of NONE represents solid space. Bit 0 tests entry into solid space from a leaf.
+// Bit 1 tests the reverse crossing. Bit 2 skips crossings between two leaves marked for two-sided
+// surfaces. Bit 3 skips surfaces with flag bit 1. Bit 4 skips breakable surfaces.
 // @retail 0x1de6d0
 bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_index, real start_fraction, real end_fraction)
 {
 	// Descend internal nodes, recursing into the near child first when the segment crosses a split plane.
-	while (!(node_index & k_bsp3d_leaf_flag))
+	while (!(node_index & k_bsp3d_child_is_leaf_flag))
 	{
-		s_bsp_collision_node const *node = &context->geometry->nodes[node_index & k_bsp3d_index_mask];
+		s_bsp_collision_node const *node = &context->geometry->nodes[node_index & k_bsp3d_leaf_index_mask];
 		plane3f const *split_plane = &context->geometry->planes[node->plane_index];
 		real origin_distance = split_plane->k * context->origin->z + split_plane->j * context->origin->y + split_plane->i * context->origin->x - split_plane->d;
 		real distance_change = vector3f_dot_product(&split_plane->n, context->direction);
@@ -278,7 +278,7 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_
 	bool must_be_inside = false;
 	if (node_index != NONE)
 	{
-		current_leaf_index = node_index & k_bsp3d_index_mask;
+		current_leaf_index = node_index & k_bsp3d_leaf_index_mask;
 		current_leaf_state = (context->geometry->leaf_cells[current_leaf_index].flags & k_bsp_leaf_two_sided_flag)
 			? _bsp_trace_leaf_two_sided
 			: _bsp_trace_leaf_inside;
@@ -312,7 +312,7 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_
 		if (hit_surface_index != NONE)
 		{
 			s_bsp_collision_surface const *surface = &context->geometry->surfaces[hit_surface_index];
-			if (!((surface->flags & (int)k_surface_mask_2_flag) && (test_flags & k_bsp_trace_skip_surface_mask_2_flag)) &&
+			if (!((surface->flags & (int)k_surface_bit_1_flag) && (test_flags & k_bsp_trace_skip_surface_bit_1_flag)) &&
 				!((surface->flags & (int)k_surface_breakable_flag) && (test_flags & k_bsp_trace_skip_breakable_flag)))
 			{
 				context->hit_output->fraction = start_fraction;
@@ -388,6 +388,8 @@ PRIVATE inline void collision_bsp_record_surface(s_bsp_sphere_hits *hits, long s
 		hits->surfaces.indices[hits->surfaces.count++] = surface_index;
 }
 
+// After squaring, lanes 0, 2 and 3 hold the squared X, Y and Z differences.
+// The sum starts with X squared. Shuffles 0x0e and 0x39 bring Y squared and Z squared into the low lane in turn.
 PRIVATE inline real point3f_distance_squared(point3f const *first_point, point3f const *second_point)
 {
 	real distance_squared;
@@ -480,10 +482,13 @@ void collision_bsp_collect_surface_hits(s_bsp_sphere_query *query, long surface_
 			// Volatile keeps the side index in a stack slot as in the original build.
 			volatile long edge_side_index = outline_edge_reversed;
 			byte side = query->projection_side;
-			real const *outline_start = (real const *)&all_vertices[outline_edge->endpoints[outline_edge_reversed]].position;
-			real const *outline_end = (real const *)&all_vertices[outline_edge->endpoints[!outline_edge_reversed]].position;
-			long axis_order_index = *(short const volatile *)&query->dominant_axis * 2 + side;
-			point2f projected_start = { outline_start[g_projection_axis_order_table[axis_order_index][0]], outline_start[g_projection_axis_order_table[axis_order_index][1]] };
+			real const *outline_start = all_vertices[outline_edge->endpoints[outline_edge_reversed]].position.n;
+			real const *outline_end = all_vertices[outline_edge->endpoints[!outline_edge_reversed]].position.n;
+			long axis_order_index = *(short const volatile *)&query->dominant_axis * (long)k_prism_projection_side_count + side;
+			point2f projected_start = {
+				outline_start[g_projection_axis_order_table[axis_order_index][0]],
+				outline_start[g_projection_axis_order_table[axis_order_index][1]]
+			};
 			point2f projected_end;
 			point3f_project_along_axis(outline_end, query->dominant_axis, query->projection_side, &projected_end.x);
 			point2f start_offset;
@@ -507,6 +512,7 @@ void __stdcall collision_bsp_walk_projected_sphere(s_bsp_sphere_query *query, lo
 	{
 		s_collision_bsp2d_node const *node =
 			&query->geometry->bsp2d.nodes[node_index & k_bsp2d_index_mask];
+		// The volatile read fixes the order of the plane calculation for the original compiler.
 		real center_distance = node->normal_y * query->projected_center.y +
 			node->normal_x * *(real const volatile *)&query->projected_center.x - node->distance;
 		bool reaches_negative_side = center_distance <= query->radius;
@@ -519,8 +525,6 @@ void __stdcall collision_bsp_walk_projected_sphere(s_bsp_sphere_query *query, lo
 	}
 	collision_bsp_collect_surface_hits(query, node_index & k_bsp2d_index_mask);
 }
-
-struct s_collision_surface_list;
 
 // Traces up to maximum_fraction clamped to [0, 1] and records the first hit before maximum_fraction and the leaves passed.
 // On a miss the returned fraction keeps values above 1 but replaces negative values with 0.
@@ -536,14 +540,16 @@ bool collision_bsp_trace_segment(dword test_flags, s_collision_surface_list *bsp
 	(void)&segment_offset;
 	s_bsp_trace_context context;
 	context.flags = test_flags;
+	// The surface list starts with the 3D tree. Its root is node zero.
 	context.geometry = (s_bsp_collision_tree const *)bsp;
 	context.breakable_surface_count = (short)breakable_count;
+	// The mask arrives as bytes. The surface test indexes it in 32-bit words.
 	context.breakable_surface_mask = (dword const *)intact_surface_mask;
 	context.origin = segment_start;
 	context.direction = segment_offset;
-	context.hit_output = (s_bsp_trace_result *)result;
-	((s_bsp_trace_result *)result)->fraction = maximum_fraction < 0.0f ? 0.0f : maximum_fraction;
-	((s_bsp_trace_result *)result)->leaf_count = 0;
+	context.hit_output = result;
+	result->fraction = maximum_fraction < 0.0f ? 0.0f : maximum_fraction;
+	result->leaf_count = 0;
 	context.previous_leaf_index = NONE;
 	context.previous_leaf_state = _bsp_trace_leaf_none;
 	context.crossing_plane_index = NONE;
@@ -569,20 +575,20 @@ void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *query, long node_in
 	(void)&query;
 	(void)&node_index;
 	s_bsp_collision_tree const *tree = (s_bsp_collision_tree const *)query->geometry;
-	if (!(node_index & k_bsp3d_leaf_flag))
+	if (!(node_index & k_bsp3d_child_is_leaf_flag))
 	{
 		// Prefetch both children and descend into whichever side or sides the sphere reaches.
 		s_bsp_collision_node const *node = &tree->nodes[node_index];
 		long back_child = bsp3d_node_get_child(node, 0);
 		long front_child = bsp3d_node_get_child(node, 1);
-		if (!(back_child & k_bsp3d_leaf_flag))
+		if (!(back_child & k_bsp3d_child_is_leaf_flag))
 			_mm_prefetch((char const *)&tree->nodes[back_child], _MM_HINT_NTA);
 		else if (back_child != NONE)
-			_mm_prefetch((char const *)&tree->leaf_cells[back_child & k_bsp3d_index_mask], _MM_HINT_NTA);
-		if (!(front_child & k_bsp3d_leaf_flag))
+			_mm_prefetch((char const *)&tree->leaf_cells[back_child & k_bsp3d_leaf_index_mask], _MM_HINT_NTA);
+		if (!(front_child & k_bsp3d_child_is_leaf_flag))
 			_mm_prefetch((char const *)&tree->nodes[front_child], _MM_HINT_NTA);
 		else if (front_child != NONE)
-			_mm_prefetch((char const *)&tree->leaf_cells[front_child & k_bsp3d_index_mask], _MM_HINT_NTA);
+			_mm_prefetch((char const *)&tree->leaf_cells[front_child & k_bsp3d_leaf_index_mask], _MM_HINT_NTA);
 		plane3f const *split_plane = &tree->planes[node->plane_index];
 		real split_distance = split_plane->k * query->center->z + split_plane->j * query->center->y + split_plane->i * query->center->x - split_plane->d;
 		bool reaches_back = split_distance < query->radius;
@@ -595,7 +601,7 @@ void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *query, long node_in
 			if (query->stop_at_first_leaf && query->hits->touched_leaves.count > 0)
 				return;
 			--query->straddled_plane_count;
-			query->plane_stack[query->straddled_plane_count++] = (word)node->plane_index & k_bsp_plane_index_mask;
+			query->plane_stack[query->straddled_plane_count++] = (word)node->plane_index & k_bsp3d_plane_index_mask;
 			collision_bsp_walk_sphere(query, front_child);
 			if (query->stop_at_first_leaf && query->hits->touched_leaves.count > 0)
 				return;
@@ -612,7 +618,7 @@ void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *query, long node_in
 	else if (node_index != NONE)
 	{
 		// Record the leaf and test its surfaces on planes that the sphere straddled on the way down.
-		long leaf_index = node_index & k_bsp3d_index_mask;
+		long leaf_index = node_index & k_bsp3d_leaf_index_mask;
 		s_bsp_collision_leaf const *leaf = &tree->leaf_cells[leaf_index];
 		if (query->hits->touched_leaves.count < k_collision_bsp_index_capacity)
 			query->hits->touched_leaves.indices[query->hits->touched_leaves.count++] = leaf_index;
@@ -627,7 +633,7 @@ void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *query, long node_in
 			s_bsp_plane_reference const *reference = &leaf_tree->plane_references[reference_index];
 			if (collision_bsp_query_has_plane(query, reference->plane_index))
 			{
-				plane3f const *surface_plane = &leaf_tree->planes[reference->plane_index & k_bsp_plane_index_mask];
+				plane3f const *surface_plane = &leaf_tree->planes[reference->plane_index & k_bsp3d_plane_index_mask];
 				real surface_distance = surface_plane->k * query->center->z + surface_plane->j * query->center->y + surface_plane->i * query->center->x - surface_plane->d;
 				real offset_to_plane = 0.0f - surface_distance;
 				point3f point_on_plane;
@@ -645,7 +651,8 @@ void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *query, long node_in
 				else
 					axis = _projection_axis_x;
 				query->dominant_axis = axis;
-				query->projection_side = plane3f_axis_positive(surface_plane, axis) != ((reference->plane_index & k_bsp_plane_flipped_flag) != 0);
+				query->projection_side = plane3f_axis_positive(surface_plane, axis) !=
+					((reference->plane_index & k_bsp3d_plane_is_reversed_flag) != 0);
 				point3f_project_along_axis(point_on_plane.n, axis, query->projection_side, &query->projected_center.x);
 				collision_bsp_walk_projected_sphere(query, reference->bsp2d_node_index);
 			}

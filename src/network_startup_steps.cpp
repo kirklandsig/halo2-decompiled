@@ -1,0 +1,38 @@
+// @flags /O2 /Ob0 /Gr
+/* Two steps of the network's start in network_startup.cpp: the defaults of the online configuration, and the
+   message with a game's results. Inlining is disabled to match the original's code. */
+
+#include "base_definitions.h"
+#include "globals.h"
+#include "network_configuration_records.h"
+#include "pending_messages.h"
+#include "network_message_types.h"
+#include "simulation_message_codecs.h"
+
+/* Fills the network configuration with its defaults, if its online file supplies a callback for that,
+   and marks the file as holding available default contents accordingly. */
+// @retail 0x662f0
+void network_configuration_initialize()
+{
+	if (g_network_configuration_online_file.definition && g_network_configuration_online_file.definition->set_defaults)
+	{
+		bool success = g_network_configuration_online_file.definition->set_defaults(&g_network_configuration_online_file);
+
+		if (success)
+			g_network_configuration_online_file.flags |= _pending_request_has_data_flag;
+		else
+			g_network_configuration_online_file.flags &= ~_pending_request_has_data_flag;
+		if (success)
+			g_network_configuration_online_file.flags |= _pending_request_has_defaults_flag;
+		else
+			g_network_configuration_online_file.flags &= ~_pending_request_has_defaults_flag;
+	}
+}
+
+/* Registers the game results message. Its size in memory is fixed, but its encoded size varies. */
+// @retail 0xb2cc0
+void network_message_types_register_game_results(c_network_message_type_table *collection)
+{
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_game_results, "game-results",
+		k_game_results_message_size, message_game_results_encode, message_game_results_decode);
+}

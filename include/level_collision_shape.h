@@ -3,8 +3,26 @@
 #ifndef LEVEL_COLLISION_SHAPE_H
 #define LEVEL_COLLISION_SHAPE_H
 
-/* Builds the collection, tree and wrapper in the 0x70 bytes at shape_storage, using the tree code
-   address already stored at 0x68. Leaves storage alone if collision_bsp has no surfaces. */
+#include "base_definitions.h"
+#include "layout_checks.h"
+
+/* The tag supplies the tree code and space to construct all three shapes in place. */
+struct s_bsp_shape_storage
+{
+	byte surfaces[0x40]; /* The collection of the surfaces, c_bsp_surface_collection. */
+	byte wrapper[0x10]; /* Makes the tree a single child, c_havok_child_shape_wrapper. */
+	byte tree[0x14]; /* The search tree of the surfaces, c_physics_model_shape_tree. */
+	byte unknown64[4];
+	void *tree_code;
+	byte unknown6c[4];
+};
+CHECK_OFFSET(s_bsp_shape_storage, wrapper, 0x40);
+CHECK_OFFSET(s_bsp_shape_storage, tree, 0x50);
+CHECK_OFFSET(s_bsp_shape_storage, tree_code, 0x68);
+CHECK_SIZE(s_bsp_shape_storage, 0x70);
+
+/* Builds the collection, tree and wrapper in the s_bsp_shape_storage at shape_storage, using the tree
+   code address already stored there. Leaves storage alone if collision_bsp has no surfaces. */
 void __fastcall collision_bsp_construct_shapes(long shape_storage, void *collision_bsp);
 
 #endif

@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finds groups of markers by name and places visible markers on the nodes of a render model.
+/* Finds groups of markers by name and places visible markers on the nodes of a render model. A marker is a
+   named place on the model, such as a hand grip on a weapon. Start at render_model_get_named_markers.
    A chain of three nodes can bend to bring a marker toward a target, as for a hand on a weapon. */
 
 #include "base_definitions.h"
@@ -10,7 +11,7 @@
 #include "render_model_attachment_transforms.h"
 #include "matrix4x3.h"
 #include "matrix_products.h"
-#include "polygon_clip_and_projection.h"
+#include "two_bone_chain.h"
 #include "render_model_nodes_and_permutations.h"
 #include "render_model_tag.h"
 #include "string_handles.h"
@@ -59,7 +60,8 @@ PRIVATE __forceinline bool marker_permutation_visible(byte const *region_permuta
 	return result;
 }
 
-// Marker scale travels separately from the node-relative transform.
+// Builds the marker's transform relative to its node, with a scale of 1. The caller hands on the marker's own
+// scale separately.
 PRIVATE __forceinline void render_model_build_marker_transform(transform4x3f *marker_matrix, point3f const *translation, quaternionf const *rotation)
 {
 	matrix3x3_from_quaternion((matrix3x3 *)&marker_matrix->forward, rotation);
@@ -86,8 +88,9 @@ PRIVATE __forceinline void real_negate_in_place(real *value)
 }
 #pragma optimize("g", on)
 
-// Place markers in the space of the supplied node matrices. First-person callers transform them
-// from view space to world space afterward. The optional map translates model nodes to matrix indices.
+// Writes the group's visible markers, at most count, in the space of the supplied node matrices and returns
+// how many there are. First-person callers transform them from view space to world space afterward.
+// The optional map translates model nodes to matrix indices.
 PRIVATE __forceinline long render_model_place_visible_markers(long marker_group_index, long render_model_index, byte const *region_permutations,
 	long const *node_remapping, transform4x3f const *node_matrices, bool mirrored, s_object_marker *markers, long count)
 {
@@ -182,9 +185,10 @@ short render_model_get_named_markers(long render_model_index, long marker_name, 
 		(s_object_marker *)*markers_reference, *count_reference);
 }
 
-/* Bend the grandparent and parent to bring the node's marker toward the target. The solver limits
-   reach to 98% of the two bones' combined length. Weight blends only the target position.
-   The node takes the full target rotation and its descendants inherit the change. */
+/* Bends the grandparent and parent to bring the node's marker toward the target. Weight blends only the
+   target position. The node takes the full target rotation, and its descendants inherit the change.
+   The solver, two_bone_chain_reach_target, limits reach to 98% of the two bones' combined length. It changes
+   nothing if either bone or the way from the grandparent to the target is no longer than 0.01 units. */
 // @retail 0x1d90e0
 void render_model_reach_marker_target(long render_model_index, long node_index, transform4x3f *nodes, transform4x3f const *marker_matrix,
 	transform4x3f const *target_matrix, real weight, long node_count)

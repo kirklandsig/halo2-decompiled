@@ -51,6 +51,7 @@ struct s_vehicle_melee_slot
 
 CHECK_SIZE(s_vehicle_melee_slot, sizeof(s_slot));
 
+// Measures horizontal range using the first two coordinates of each position.
 // Keep both distance calculations for the original compiler. The priority check squares dx separately.
 PRIVATE inline real distance2d(point2f const *first, point2f const *second)
 {
@@ -65,6 +66,7 @@ PRIVATE inline real game_ticks_to_seconds(long ticks)
 	return (real)ticks * g_game_time_globals->seconds_per_tick;
 }
 
+// Rounds the attack time limit to whole ticks.
 // Keep the x87 rounding here. The approach timeout uses the out-of-line conversion.
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 {
@@ -103,6 +105,7 @@ bool actor_has_vehicle_melee_markers(long actor_index)
 	return result;
 }
 
+// Measures horizontal range for the initial decision to attack.
 PRIVATE __forceinline real point2f_distance(point2f const *first, point2f const *second)
 {
 	real dx = first->x - second->x;
@@ -298,18 +301,22 @@ void __stdcall actor_behavior_melee_stop(long actor_index, s_slot *slot)
 	actor_get(actor_index)->times[_melee_end_time] = g_game_time_globals->game_time;
 }
 
+// Returns false if the horizontal heading is too short to compare with the target direction.
 PRIVATE __forceinline bool point2f_normalize_succeeds(point2f *vector)
 {
 	return normalize2d(vector) > 0.0f;
 }
 
+// Writes the horizontal offset from the attacker to its target.
 PRIVATE __forceinline void actor_vehicle_melee_offset2d(point2f const *first, point2f const *second, point2f *out)
 {
 	out->x = second->x - first->x;
 	out->y = second->y - first->y;
 }
 
-// Horizontal range alone sets the phantom power button. Farther away, boost only when facing the target.
+// Within horizontal range, press the button that powers phantom forces on vehicles. These forces
+// act on bodies overlapping the vehicle's physics shapes. Height matters only for the strike.
+// Farther away, allow a flight boost only while following a path and facing the target.
 // @retail 0x1c0a30
 void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *slot)
 {

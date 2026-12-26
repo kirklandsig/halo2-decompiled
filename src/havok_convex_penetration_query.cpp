@@ -1,6 +1,11 @@
 // @flags /O2 /GL- /GX
-// Havok measures penetration by growing a simplex of support point differences around the origin.
-// It expands the hull toward the nearest face until the next support point adds too little height.
+// havok_convex_query_penetration measures how far two convex shapes overlap.
+// A support point is a vertex farthest along a given direction. Each search vertex is the
+// difference between opposing support points expressed in the first shape's frame.
+// The search grows a set of these differences, the simplex, from a point to a segment,
+// a triangle and finally a tetrahedron. The tetrahedron supplies the first four hull faces.
+// The search expands the face with the smallest signed distance from the origin until
+// the next support point adds too little height.
 // If expansion fails, the search retries with a smaller simplex and then with small random offsets.
 
 #include <math.h>
@@ -14,6 +19,8 @@
 #define k_float_sign_mask 0x80000000
 #define k_float_magnitude_mask 0x7fffffff
 #define k_penetration_tolerance 0.001f
+#define k_penetration_retry_low -0.0001f
+#define k_penetration_retry_high 0.0001f
 #define k_penetration_hull_inline_vertex_capacity 55
 #define k_face_vertex_mask 7
 
@@ -170,8 +177,10 @@ __forceinline __m128 havok_penetration_blend_triangle(__m128 const *points, floa
 }
 
 // Finds the contact direction, point and penetration distance for two convex shapes.
-// A full hull can return the negative of a discarded face's distance. The search fails if the hull exhausts
-// its retries. A stalled simplex can succeed with zero depth or fail and leave the output untouched.
+// Returns 0 on success, including zero depth for a collapsed or flat simplex.
+// Returns 1 when the hull fills. The distance can be the negative of a discarded face's distance.
+// Returns 2 if the hull exhausts its retries or the simplex fails to grow. Exhausted retries still
+// produce a contact from the hull. Failure during simplex growth can leave the output untouched.
 // @retail 0x309b50
 long c_havok_convex_penetration_query::havok_convex_query_penetration(long result_address)
 {
@@ -194,7 +203,8 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 		}
 		grown_stage = _simplex_stage_empty;
 
-		// Reject a near-zero first difference or add a second support point along it.
+		// The search rejects a near-zero first difference. Otherwise it tries both directions
+		// along the line through the origin and keeps the point farther from the first vertex.
 		case _simplex_stage_point:
 	point:
 		{
@@ -398,8 +408,9 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 					status = _penetration_query_hull_full;
 					break;
 				}
-				// Each horizon edge needs one new face. The horizon walk put discarded faces
-				// back in the pool, so their slots count toward the available space.
+				// The horizon is the boundary between the faces visible from the new point
+				// and those that remain. Each horizon edge needs one new face. The horizon walk
+				// put discarded faces back in the pool, so their slots count toward the available space.
 				long face_room = hull.face_capacity_and_flags & k_havok_array_capacity_mask;
 				face_room -= hull.face_count;
 				face_room += hull.free_count;
@@ -431,7 +442,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 					__m128 retry_offset;
 					simplex->count = _simplex_stage_empty;
 					((c_havok_random_vector_generator *)this)->havok_penetration_generate_retry_offset(
-						attempts, -0.0001f, 0.0001f, (float *)&retry_offset);
+						attempts, k_penetration_retry_low, k_penetration_retry_high, (float *)&retry_offset);
 					// The generator sets only xyz. As in the original, the addition reads all four lanes.
 					retry_offset = _mm_add_ps(retry_offset, position);
 					position = retry_offset;

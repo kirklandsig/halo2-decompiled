@@ -1,7 +1,7 @@
 // The order of a level's objects for the ways that characters take: the scenery first, then the machines. The game counts
 // the places with short numbers, so in a level with more than 32,767 of them one comes out negative.
 
-#include "../../../src/ai_assault_and_references.cpp"
+#include "../../../src/pathfinding_object_owners.cpp"
 #include "../network_limits/limits.h"
 
 enum { ROOM = 8, SCENERY = 11, MACHINE = 22 };

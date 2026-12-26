@@ -54,7 +54,7 @@ void __fastcall player_list_item_hide_voice_icon(c_ui_widget *item);
 /* The campaign lobby shows the selected difficulty and offers results if the last game has players. */
 void __fastcall session_lobby_screen_update_campaign_info(c_ui_widget *screen);
 
-/* Show the selected map preview. Clear it while the lobby waits in matchmaking. */
+/* Show the selected map preview. The matchmaking lobby shows the widget's own picture instead. */
 void __fastcall session_lobby_screen_update_map_image(c_ui_widget *screen);
 
 /* Show count party player indices in list order. local_list gives the player index for each of the four

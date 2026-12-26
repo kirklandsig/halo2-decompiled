@@ -18,7 +18,6 @@ enum
 #define k_ctf_slot_has_eligible_player_nearby_flag 4
 #define k_ctf_slot_fully_charged_flag 8
 
-struct s_collision_shape_collection;
 union point3f;
 struct s_ctf_goal_query
 {
@@ -28,12 +27,6 @@ struct s_ctf_goal_query
 /* Returns nonnegative charge time divided by arming time, using one second for a zero setting.
    A fully charged bomb gives 1 and a bomb without an objective slot gives 0. */
 real __fastcall assault_bomb_charge_fraction(long object_index);
-
-/* Adds a sphere at position. Positive height adds a second sphere that far below it and a joining cylinder.
-   Each part carries the same surface and object information. Parts that do not fit are skipped. */
-void __fastcall collision_add_vertical_capsule(
-	real height, real radius, s_collision_shape_collection *list, long object_index, long bsp_key, long surface_index,
-	byte surface_flags, byte breakable_index, point3f const *position, short material_index);
 
 /* Does nothing without an objective slot. A planted bomb detonates first unless skips_detonation is set
    or the game is ending. A valid planter scores at a target goal. Resets the timer and bomb charge,
@@ -59,5 +52,11 @@ void __fastcall ctf_award_objective_point(long player_index, long team);
 /* A bomb with a slot earns its planter credit in Assault even if marker_index is NONE. With a marker,
    places the bomb, records the planter, starts the fuse (default 10 seconds), announces it and clears ownership. */
 void __fastcall assault_plant_bomb(long marker_index, long object_index, long player_index);
+
+/* Tells whether an object is the bomb of an Assault game (game type 9). */
+bool __fastcall game_engine_is_assault_bomb(long object_index);
+
+/* Returns the part of the arming time that a bomb was charged, 0 to 1, and 0 outside Assault. */
+real __fastcall assault_bomb_get_arming_progress(long object_index);
 
 #endif

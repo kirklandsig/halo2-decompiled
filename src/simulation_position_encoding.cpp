@@ -9,7 +9,7 @@
 #include "bitstream.h"
 #include <string.h>
 #include "simulation_position_encoding.h"
-#include "motion_smoothing.h"
+#include "real_quantization.h"
 #include "structure_cluster_portals.h"
 #include "structure_location.h"
 #include "simulation_world_and_updates.h"

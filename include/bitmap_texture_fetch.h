@@ -1,5 +1,6 @@
-/* Requests textures before drawing. bitmap_predict_texture requests full size at raised priority
-   without waiting and can return null. bitmap_predict_inline uses the caller's flags and ignores the result. */
+/* Requests textures before drawing. bitmap_predict_inline uses the caller's flags and ignores the result.
+   bitmap_predict_texture (render_queue.h) requests full size at raised priority without waiting and can
+   return null. */
 
 #ifndef BITMAP_TEXTURE_FETCH_H
 #define BITMAP_TEXTURE_FETCH_H
@@ -44,7 +45,8 @@ extern long g_texture_cache_frame_index;
    A full-size texture still valid this frame takes precedence at any scale. */
 D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags, real bias);
 
-/* Does nothing if the bitmap has a texture that stays valid after the current frame. */
+/* Asks the texture cache to fetch a bitmap that will be drawn soon, if its texture is not in the cache yet.
+   Does nothing if the bitmap has a texture that stays valid after the current frame. */
 static __forceinline void bitmap_predict_inline(s_bitmap_predict_view *bitmap, dword flags)
 {
 	D3DTexture *texture = NULL;

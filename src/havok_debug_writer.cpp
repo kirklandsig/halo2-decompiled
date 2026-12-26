@@ -6,6 +6,7 @@
 
 extern "C" void __stdcall OutputDebugStringA(char const *text);
 
+// Returns a stream's block to the allocator if construction fails.
 // @retail 0x2d7860
 void __cdecl havok_stream_free_block(void *object)
 {
@@ -64,6 +65,7 @@ struct s_havok_debug_text_buffer
 	}
 };
 
+// Sends text to the debugger and standard output and returns the full byte count.
 // The output calls need a terminating zero. The writer copies only blocks that lack one.
 // An embedded zero ends the visible text, but the writer still reports the full byte count.
 // @retail 0x2d7c00

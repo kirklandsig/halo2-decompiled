@@ -77,8 +77,8 @@ public:
 		values.capacity_and_flags = k_recorded_island_initial_capacity_and_flags;
 		body = tracked_body;
 	}
-	/* pair_input points to an s_havok_broadphase_collision_pair. slot_1 queues an addition
-	   and slot_2 a removal on the other body's island. Both skip fixed partners. */
+	/* pair_added queues a new overlap on the other body's island, and pair_removed one that ends.
+	   Both skip fixed partners. pair_input points to an s_havok_broadphase_collision_pair. */
 	virtual void pair_added(void const *pair_input);
 	virtual void pair_removed(void const *pair_input);
 };

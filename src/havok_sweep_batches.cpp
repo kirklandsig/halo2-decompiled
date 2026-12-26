@@ -22,8 +22,9 @@ __forceinline void *havok_sweep_batch_grow_array(void *array, long count, long e
 	return (char *)header->data + old_size * element_size;
 }
 
-// Each owner supplies one box in the matching position in the bounds array. Sort only
-// the new endpoints on each axis and merge them before looking for new overlaps.
+// Inserts a batch of boxes and appends the new overlaps to pairs. Each owner supplies one box at the
+// same position in the bounds array. Only the new endpoints on each axis are sorted. They are merged
+// with the old ones before the search for new overlaps.
 // @retail 0x2e50d0
 void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_sweep_pair_array *pairs)
 {
@@ -91,7 +92,7 @@ void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array 
 		}
 	}
 	{
-		// The search for new overlaps starts at each lower x endpoint.
+		// The search for new overlaps starts at each lower x endpoint. Its last argument, 1, asks for overlaps that begin.
 		s_havok_stack_long_array lower_ends(count);
 		lower_ends.size = count;
 		for (int i = 0; i < count; i++)
@@ -112,7 +113,7 @@ void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_arr
 	int const count = owners->size;
 	int box_count = elements.size;
 	{
-		// The old x positions still identify the pairs that separate.
+		// The old x positions still identify the pairs that separate. The last argument, 0, asks for overlaps that end.
 		s_havok_stack_long_array lower_ends(count);
 		lower_ends.size = count;
 		if (0 < count)
@@ -168,15 +169,15 @@ void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_arr
 			{
 				box = elements.data[last];
 				new_index.data[last] = (unsigned short)i;
-				// An odd owner encodes a grid cell offset.
+				// An odd owner marks a grid cell. Without the low bit it is the byte offset into cells.
 				long const owner = box.owner;
-				if ((owner & 1) == 0)
+				if ((owner & k_havok_sweep_cell_flag) == 0)
 				{
 					*(long *)owner = i;
 				}
 				else
 				{
-					s_havok_sweep_grid_cell *cell = (s_havok_sweep_grid_cell *)((char *)cells + (owner & ~1));
+					s_havok_sweep_grid_cell *cell = (s_havok_sweep_grid_cell *)((char *)cells + (owner & ~k_havok_sweep_cell_flag));
 					cell->box = (unsigned short)i;
 				}
 				last--;

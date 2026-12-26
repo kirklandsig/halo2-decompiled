@@ -73,7 +73,10 @@ union s_havok_hull_export_point
 	}
 };
 
-// Copy the planes directly. The vertex count excludes unused lanes in the last block.
+// Writes the hull's user value, radius, planes and vertices to a description whose two arrays are initialized.
+// An array that is too small gets new storage. The planes are copied as they are. The hull keeps its vertices in
+// blocks of four, and each vertex is put together from the same lane of a block's three vectors.
+// The vertex count excludes unused lanes in the last block.
 // @retail 0x2fd8d0
 void c_havok_hull_description_source::havok_hull_export_description(s_havok_convex_hull_description *out) const
 {

@@ -1,9 +1,11 @@
 // @flags /O2 /GL-
-// A transform shape answers reach and ray queries in the child's coordinate frame.
+// A transform shape places a child and answers reach and ray queries in the child's coordinate frame.
+// The constructor retains the child and starts it at the parent's origin with their axes aligned.
 
 #include "havok_query_transform.h"
 #include "child_transform.h"
 #include "havok_shape_extents.h"
+#include "havok_matrix_compare.h"
 #include <stddef.h>
 
 // Subtract the child's position and apply the inverse rotation to get a point in child coordinates.
@@ -13,17 +15,18 @@ static __forceinline __m128 havok_child_inverse_transform_point(s_havok_child_tr
 	__m128 c0 = transform.columns[_child_transform_forward];
 	__m128 c1 = transform.columns[_child_transform_left];
 	__m128 c2 = transform.columns[_child_transform_up];
-	__m128 t0 = _mm_shuffle_ps(c0, c1, 0x44);
-	__m128 t2 = _mm_shuffle_ps(c0, c1, 0xee);
-	__m128 t1 = _mm_shuffle_ps(c2, c2, 0x44);
-	__m128 t3 = _mm_shuffle_ps(c2, c2, 0xee);
-	__m128 row_0 = _mm_shuffle_ps(t0, t1, 0x88);
-	__m128 row_1 = _mm_shuffle_ps(t0, t1, 0xdd);
-	__m128 row_2 = _mm_shuffle_ps(t2, t3, 0x88);
+	// Transposing the rotation turns its columns into the axes of the inverse.
+	__m128 t0 = _mm_shuffle_ps(c0, c1, _MM_SHUFFLE(1, 0, 1, 0));
+	__m128 t2 = _mm_shuffle_ps(c0, c1, _MM_SHUFFLE(3, 2, 3, 2));
+	__m128 t1 = _mm_shuffle_ps(c2, c2, _MM_SHUFFLE(1, 0, 1, 0));
+	__m128 t3 = _mm_shuffle_ps(c2, c2, _MM_SHUFFLE(3, 2, 3, 2));
+	__m128 row_0 = _mm_shuffle_ps(t0, t1, _MM_SHUFFLE(2, 0, 2, 0));
+	__m128 row_1 = _mm_shuffle_ps(t0, t1, _MM_SHUFFLE(3, 1, 3, 1));
+	__m128 row_2 = _mm_shuffle_ps(t2, t3, _MM_SHUFFLE(2, 0, 2, 0));
 	return _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(row_0, _mm_shuffle_ps(offset, offset, 0x00)),
-		_mm_mul_ps(row_1, _mm_shuffle_ps(offset, offset, 0x55))),
-		_mm_mul_ps(row_2, _mm_shuffle_ps(offset, offset, 0xaa)));
+		_mm_mul_ps(row_0, _mm_shuffle_ps(offset, offset, k_havok_splat_x)),
+		_mm_mul_ps(row_1, _mm_shuffle_ps(offset, offset, k_havok_splat_y))),
+		_mm_mul_ps(row_2, _mm_shuffle_ps(offset, offset, k_havok_splat_z)));
 }
 
 // The ray carries both filter values unchanged into the child query.
@@ -55,17 +58,18 @@ struct s_havok_child_collidable
 	s_havok_child_collidable const *parent;
 };
 
+// Only slots 7 through 9 are called through this view of the child.
 // Slot 7 returns the distance the child reaches along a direction in its own frame.
 class c_havok_child_shape_queries
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
+	virtual void destroy() {}
+	virtual void copy_name() {}
+	virtual void set_name() {}
+	virtual void get_type_descriptor() {}
+	virtual void add_referenced_object() {}
+	virtual void shape_kind() {}
+	virtual void get_bounds() {}
 	virtual float reach(__m128 const *direction) { return 0.0f; }
 	// Slot 8 writes a single hit.
 	virtual void cast_ray(c_havok_child_ray_result *result, s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) {}
@@ -82,31 +86,34 @@ c_child_transform::c_child_transform(c_havok_reference_counted *child_shape)
 	child->reference_count++;
 }
 
+// Returns how far the shape extends along a unit direction in the parent's frame.
 // The child's reach scales the inverse-rotated direction to give a point in child coordinates.
-// After transforming the point back, the dot product with a unit direction includes the child's offset.
+// The function transforms that point back and projects it onto the original direction.
+// This includes the child's offset.
 // @retail 0x2de8e0
 float c_child_transform::havok_transform_shape_get_reach(__m128 const &direction) const
 {
 	__m128 row0 = transform.columns[_child_transform_forward];
 	__m128 row1 = transform.columns[_child_transform_left];
 	__m128 row2 = transform.columns[_child_transform_up];
-	__m128 row3 = row2;
+	__m128 row3 = row2; // The transpose takes four rows. Only the first three results are used.
 	_MM_TRANSPOSE4_PS(row0, row1, row2, row3);
 	__m128 const d = direction;
 	__m128 local = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(row0, _mm_shuffle_ps(d, d, 0x00)),
-		_mm_mul_ps(row1, _mm_shuffle_ps(d, d, 0x55))),
-		_mm_mul_ps(row2, _mm_shuffle_ps(d, d, 0xaa)));
+		_mm_mul_ps(row0, _mm_shuffle_ps(d, d, k_havok_splat_x)),
+		_mm_mul_ps(row1, _mm_shuffle_ps(d, d, k_havok_splat_y))),
+		_mm_mul_ps(row2, _mm_shuffle_ps(d, d, k_havok_splat_z)));
 	__m128 const single = _mm_set_ss(((c_havok_child_shape_queries *)child)->reach(&local));
-	__m128 const scaled = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), local);
+	__m128 const scaled = _mm_mul_ps(_mm_shuffle_ps(single, single, k_havok_splat_x), local);
 	__m128 const point = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(transform.columns[_child_transform_forward], _mm_shuffle_ps(scaled, scaled, 0x00)),
-		_mm_mul_ps(transform.columns[_child_transform_left], _mm_shuffle_ps(scaled, scaled, 0x55))),
-		_mm_add_ps(_mm_mul_ps(transform.columns[_child_transform_up], _mm_shuffle_ps(scaled, scaled, 0xaa)), transform.columns[_child_transform_position]));
+		_mm_mul_ps(transform.columns[_child_transform_forward], _mm_shuffle_ps(scaled, scaled, k_havok_splat_x)),
+		_mm_mul_ps(transform.columns[_child_transform_left], _mm_shuffle_ps(scaled, scaled, k_havok_splat_y))),
+		_mm_add_ps(_mm_mul_ps(transform.columns[_child_transform_up], _mm_shuffle_ps(scaled, scaled, k_havok_splat_z)),
+			transform.columns[_child_transform_position]));
 	__m128 const product = _mm_mul_ps(point, direction);
 	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_y), product)));
 	return result;
 }
 
@@ -129,6 +136,7 @@ c_havok_child_ray_result c_child_transform::havok_transform_shape_cast_ray(s_hav
 	return result;
 }
 
+// Reports ray hits through the child shape.
 // The collector sees the child with its combined placement and its parent's shape key.
 // The ray endpoints are in child coordinates.
 // @retail 0x2deb20

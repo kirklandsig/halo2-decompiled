@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // Reversed MOPP queries put the tree second for the search, then restore the
-// caller's body order and contact normals when reporting hits.
+// caller's body order and contact normals when reporting hits. A MOPP stores a collision tree
+// as a sequence of commands.
 #include "bounded_pair_queries.h"
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
@@ -8,7 +9,8 @@
 #include "havok_mopp_swapped_queries.h"
 #include "havok_mopp_cast.h"
 
-// Reverse the path and use the original direction to map hits back to the moving body.
+// Casts the first body, which has the tree, against the second. The search keeps the tree still and moves the
+// other body along the reversed path. The original direction maps the hits back to the moving body.
 // The optional second collector shifts starting contacts by the original displacement times their signed separation.
 // @retail 0x2eb7d0
 void __cdecl havok_mopp_query_linear_cast_swapped(void const *mopp_body, void const *other_body, void const *input, void *collector, void *start_collector)
@@ -28,6 +30,7 @@ void __cdecl havok_mopp_query_linear_cast_swapped(void const *mopp_body, void co
 	}
 }
 
+// Reports overlapping bodies from the first body's tree in the caller's order.
 // @retail 0x2eb8d0
 void c_havok_mopp_pair_agent_swapped::get_penetrations(void const *tree_body, void const *other_body, void const *input, void *collector)
 {
@@ -35,6 +38,7 @@ void c_havok_mopp_pair_agent_swapped::get_penetrations(void const *tree_body, vo
 	havok_tree_agent_penetrations(other_body, tree_body, input, &reversed_collector);
 }
 
+// Reports closest points from the first body's tree in the caller's order.
 // @retail 0x2eb930
 void c_havok_mopp_pair_agent_swapped::get_closest_points(void const *tree_body, void const *other_body, void const *input, void *collector)
 {
@@ -42,6 +46,7 @@ void c_havok_mopp_pair_agent_swapped::get_closest_points(void const *tree_body, 
 	havok_tree_agent_closest_points(other_body, tree_body, input, &reversed_collector);
 }
 
+// Appends the contacts found with the bodies swapped and turns their normals back to the caller's order.
 // Only contacts appended by this query need their normals reversed.
 // @retail 0x2eb990
 void c_havok_reversed_bounded_agent::process_collision(void const *tree_body, void const *other_body, void const *input, s_havok_collision_output *collector)
@@ -55,6 +60,7 @@ void c_havok_reversed_bounded_agent::process_collision(void const *tree_body, vo
 	}
 }
 
+// Casts the first of two MOPP bodies against the second by searching the first body's tree.
 // The pair agent uses the same reversed path and collectors as havok_mopp_query_linear_cast_swapped.
 // @retail 0x2eb9f0
 void c_havok_mopp_pair_agent_swapped::linear_cast(void const *tree_body, void const *other_body, void const *input, void *collector, void *start_collector)

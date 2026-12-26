@@ -9,6 +9,7 @@
 #include "havok_triangle_distance.h"
 #include "havok_timer_marks.h"
 #include "havok_sphere_triangle.h"
+#include "havok_sphere_triangle_creation.h"
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_sphere_triangle_kept_contacts, s_havok_agent_contact_point);
 
@@ -25,35 +26,37 @@ struct s_havok_sphere_triangle_update_point
 	void set_transformed(c_query_transform const *transform, __m128 const *point)
 	{
 		__m128 p = *point;
-		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, 0xaa)), transform->position);
-		__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(p, p, 0x55));
-		__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(p, p, 0x00));
+		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, _MM_SHUFFLE(2, 2, 2, 2))), transform->position);
+		__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(p, p, _MM_SHUFFLE(1, 1, 1, 1)));
+		__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(p, p, _MM_SHUFFLE(0, 0, 0, 0)));
 		value = _mm_add_ps(_mm_add_ps(x, y), z);
 	}
 };
 
-// The owner returns 0xffff if it cannot assign an ID, so the reserved contact slot goes unused.
-// A miss releases any ID held from the previous update.
+// Updates the pair's contact, reserving a slot before testing the gap.
+// A miss removes the slot and releases any ID held from the previous update.
+// If the owner returns 0xffff instead of a new ID, the agent removes the slot too.
 // @retail 0x2f1080
 void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, void const *triangle_body, void const *query, s_havok_collision_output *collector)
 {
 	havok_timer_try_append("TtSphereTriangle");
-	s_havok_sphere_triangle_test_body const *a = (s_havok_sphere_triangle_test_body const *)sphere_body;
-	s_havok_sphere_triangle_test_body const *b = (s_havok_sphere_triangle_test_body const *)triangle_body;
+	// The dispatcher passes both bodies through the generic pair interface.
+	s_havok_sphere_triangle_test_body const *sphere_side = (s_havok_sphere_triangle_test_body const *)sphere_body;
+	s_havok_sphere_triangle_test_body const *triangle_side = (s_havok_sphere_triangle_test_body const *)triangle_body;
 	s_havok_contact_query_input const *input = (s_havok_contact_query_input const *)query;
 	s_havok_sphere_triangle_results *results = (s_havok_sphere_triangle_results *)collector;
 	s_havok_agent_contact_point *contact = &results->points->next_slot();
 	int contact_kind;
 	{
-		s_havok_sphere_triangle_test_shape const *sphere = a->shape;
-		s_havok_sphere_triangle_test_shape const *triangle = b->shape;
-		__m128 const *centre = &a->placement->transform.position;
-		c_query_transform const *frame = &b->placement->transform;
+		s_havok_sphere_triangle_test_shape const *sphere = sphere_side->shape;
+		s_havok_sphere_triangle_test_shape const *triangle = triangle_side->shape;
+		__m128 const *centre = &sphere_side->placement->transform.position;
+		c_query_transform const *frame = &triangle_side->placement->transform;
 		// The distance test needs all three corners in world space.
-		s_havok_sphere_triangle_update_point corners[3];
+		s_havok_sphere_triangle_update_point corners[k_havok_triangle_corner_count];
 		__m128 const *vertex = triangle->corners;
 		s_havok_sphere_triangle_update_point *corner = corners;
-		for (int count = 3; count != 0; count--)
+		for (int count = k_havok_triangle_corner_count; count != 0; count--)
 		{
 			corner->set_transformed(frame, vertex);
 			corner++;
@@ -71,21 +74,21 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, vo
 			_mm_store_ps(contact->normal.m128_f32, closest.normal);
 			contact->position_and_distance[3] = closest.distance - radii;
 			if (edge_or_vertex == 0)
-				contact_kind = 1;
+				contact_kind = _havok_sphere_triangle_face;
 			else
-				contact_kind = 2;
+				contact_kind = _havok_sphere_triangle_edge_or_corner;
 		}
 		else
 		{
-			contact_kind = 0;
+			contact_kind = _havok_sphere_triangle_miss;
 		}
 	}
-	// The same ID covers the face, edges and corners.
-	if (contact_kind != 0)
+	// The pair keeps its ID as the contact moves between the face, edges and corners.
+	if (contact_kind != _havok_sphere_triangle_miss)
 	{
 		if (id == k_havok_contact_id_none)
 		{
-			id = owner->add_contact(a, b, input, contact);
+			id = owner->add_contact(sphere_side, triangle_side, input, contact);
 		}
 		unsigned short held = id;
 		if (held != k_havok_contact_id_none)

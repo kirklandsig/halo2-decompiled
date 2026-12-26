@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The path recovery behavior (type 0x81), requested for an actor whose searches for a position keep finding
-   nothing within reach. It makes a short move over clear ground, toward the nearest tracked prop it sees clearly
-   or along one of eight headings around its facing. */
+   nothing within reach. It tries a short move over clear ground toward the nearest clearly visible prop
+   (an object the actor tracks) or along one of eight headings around its facing. */
 
 #include "collision_flags.h"
 #include "base_definitions.h"
@@ -86,7 +86,9 @@ static inline void actor_recovery_get_probe_point(point3f const *point, vector3f
 	result->z = vector->k * distance + point->z;
 }
 
-// Try to step onto walkable ground beyond the sectors reached by the path search.
+// Tries to start a move toward walkable ground beyond the sectors reached by the path search.
+// With a null path, any walkable sector can qualify. True means the move started.
+// A later firing position search tests whether the actor is still isolated.
 // @retail 0x1c19b0
 bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *direction, s_path_search_state *path)
 {
@@ -143,6 +145,7 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 		{
 			break;
 		}
+		// The probe writes a path point through its long pointer.
 		node_index = path_probe_ground_along_axis(g_real_math_up3d, &end, (long *)&location, &collision.result);
 		// Measure rise from the actor's height or the last probe, and drop from the fixed origin.
 		if (!(height + k_maximum_probe_rise > collision.result.point.z) ||
@@ -200,6 +203,7 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 		s_prop_state_view *prop = (s_prop_state_view *)prop_node_state(prop_node_get(closest_prop_ref_index));
 		vector3f direction;
 
+		// Use only the horizontal displacement toward the prop.
 		vector2d_from_points2d((point2f const *)&actor->position, (point2f const *)&prop->position, (point2f *)&direction);
 		direction.k = 0.0f;
 		if (vector3f_normalize_get_length(&direction) == 0.0f)
@@ -270,6 +274,7 @@ bool actor_recovery_scan_headings(long actor_index, s_path_search_state *path)
 	return true;
 }
 
+// Gives path recovery high priority on every check.
 // @retail 0x1c20f0
 short __stdcall actor_behavior_path_recovery_priority(long actor_index)
 {

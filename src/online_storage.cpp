@@ -287,13 +287,13 @@ static inline long storage_facility(long kind)
 	}
 }
 
-/* Gets the e_online_storage_status for an error of the service. The first code is the console's own for a lack of
-   memory; the rest are the service's. */
+/* Gets the e_online_storage_status for an error of a transfer. The game only sorts the service's codes into
+   these groups, so what each number means is unknown. online_file_task_finished sorts them the same way. */
 static __forceinline long storage_error(HRESULT error)
 {
 	switch (error)
 	{
-	case 0x8007000e:
+	case k_online_error_out_of_memory:
 	case 0x80150002:
 	case 0x80150003:
 	case 0x80150005:
@@ -429,8 +429,9 @@ long online_storage_upload_from_file(long controller, long owner_kind, struct _X
 	return result;
 }
 
-// Starts the task that uploads a buffer to online storage; returns an e_online_storage_status. The errors that
-// are _online_storage_service_error_5 in the other functions are _online_storage_failed here.
+// Starts the task that uploads a buffer to online storage; returns an e_online_storage_status.
+// The other transfers report 0x8015c004 and 0x8015c007 as _online_storage_service_error_5. This one returns
+// _online_storage_failed for both, so its caller cannot tell them from any other failure to start.
 // @retail 0xb42b0
 long online_storage_upload_from_memory(long owner_kind, long controller, struct _XUID owner, wchar_t const *filename,
 	byte *buffer, dword size_in_bytes, long *task_out)
@@ -461,10 +462,11 @@ long online_storage_upload_from_memory(long owner_kind, long controller, struct 
 			}
 			else
 			{
-				// A rejected upload ends the queued request immediately.
+				// A rejected upload ends the queued request immediately. The groups are those of storage_error
+				// without _online_storage_service_error_5.
 				switch (status)
 				{
-				case 0x8007000e:
+				case k_online_error_out_of_memory:
 				case 0x80150002:
 				case 0x80150003:
 				case 0x80150005:
@@ -506,10 +508,11 @@ void __stdcall online_result_upload_game_results(byte *results)
 
 s_upload_storage g_upload_storage;
 
-byte g_online_result_upload_blocked;
+byte g_online_result_upload_blocked;       /* nothing in the game sets it */
 
-// Compresses a block into the upload buffer and marks it to be sent within two minutes, if no other upload is
-// waiting.
+// Compresses the results into the upload buffer and returns true once they wait there to be sent, with a
+// deadline of two minutes. Returns false without a buffer, while another upload waits, while uploads are
+// blocked or if the compression fails. online_result_upload_update does the sending.
 // @retail 0xb3ed0
 bool __stdcall online_result_upload_start(byte const *data, long size_in_bytes, char const *content_type)
 {

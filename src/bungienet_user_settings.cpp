@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* The settings that online storage keeps for a signed-in user, in the file bungienet_user.dat. The file is
-   requested after the sign-in, and the access level in it is applied to the user's controller. */
+   requested after the sign-in, and the access level in it, which an online playlist can require, is applied to the
+   user's controller. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -20,6 +21,8 @@ enum
 	k_unknown_access_level = 0,
 	k_default_access_level = 1
 };
+
+enum { k_bungienet_user_file_version = 1 };
 
 extern s_pending_request g_bungienet_user_settings_request;
 
@@ -63,8 +66,9 @@ static inline bool bungienet_block_available(void)
 	return false;
 }
 
-/* Use the downloaded level only on success with data available. The original tests for service
-   error 5 by itself even though it gives the same default as the other errors. */
+/* Returns the access level that a finished request gives: the downloaded one after a success with data available,
+   and otherwise the default. The original tests for service error 5 by itself even though it gives the same default
+   as the other errors. */
 static inline long bungienet_user_access_level(short result)
 {
 	long level;
@@ -95,11 +99,11 @@ bool __stdcall bungienet_user_access_level_apply(s_pending_request *request)
 	return true;
 }
 
-/* After an error the receive callback applies the default. The request code then calls the first function to
-   supply the same default. */
+/* The file and the functions that the request code calls. After an error it calls bungienet_user_access_level_apply,
+   which applies the default level, and then bungienet_user_access_level_reset, which supplies the same default. */
 s_online_file_definition g_bungienet_user_settings_definition =
 {
-	_online_storage_owner_user, L"bungienet_user.dat", 1, NULL,
+	_online_storage_owner_user, L"bungienet_user.dat", k_bungienet_user_file_version, NULL,
 	bungienet_user_access_level_reset, NULL, bungienet_user_access_level_apply
 };
 s_pending_request g_bungienet_user_settings_request =

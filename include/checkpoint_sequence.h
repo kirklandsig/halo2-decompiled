@@ -24,7 +24,8 @@ void checkpoint_sequence_reset(void);
    Clears blocking_object_index to NONE and records the first obstacle if the check identifies an object. */
 bool __fastcall checkpoint_can_save(void);
 
-/* Ordinary saves need three consecutive safe checks about a third of a second apart.
+/* Advances a pending checkpoint request by one tick and asks for the save when the conditions allow it.
+   Ordinary saves need three consecutive safe checks about a third of a second apart.
    Timed requests expire after eight seconds. Wait-until-safe requests keep trying.
    Forced and cutscene saves skip safety checks but a revert cancels them.
    During a cutscene only a cutscene save proceeds, without healing players or restarting the cooldown. */

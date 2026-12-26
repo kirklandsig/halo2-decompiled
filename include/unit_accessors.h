@@ -1,0 +1,51 @@
+/* Walks over the units that ride on a unit, and reads or sets single things of a unit: where it aims, the
+   ammunition of its weapons, the sound of its animation, how much it boosts, and how recently its other hand
+   fired. */
+
+#ifndef UNIT_ACCESSORS_H
+#define UNIT_ACCESSORS_H
+
+#include "base_definitions.h"
+
+union vector3f;
+
+/* The caller keeps this walk over a unit's riders. Each successful step sets the last three fields. */
+struct s_object_child_iterator
+{
+	long root;
+	long current; /* Root or variant child whose children are being visited. */
+	long next; /* Next sibling to test, or NONE. */
+	long parent_index;
+	long child_index;
+	short parent_seat_index; /* NONE for a unit attached outside a seat. */
+};
+
+/* Climbs from a variant child to its root unit before starting the walk. */
+void unit_rider_iterator_begin(s_object_child_iterator *iterator, long object_index);
+
+/* Visits attached units first, then those on each variant child unit. Returns false at the end. */
+bool unit_rider_iterator_next(s_object_child_iterator *iterator);
+
+/* Sets both desired directions without turning the unit immediately. */
+void __fastcall unit_set_aim_and_look(long object_index, vector3f *direction);
+
+/* Clears the last parent, seat, player and actor slot received in unit updates. */
+void __stdcall unit_clear_replicated_assignments(long object_index);
+
+/* slot is a weapon slot from 0 to 3. Skips an empty slot. Copies battery_used without clamping it
+   and clamps each round count
+   to the range from zero to the first magazine's limit, if present. */
+void __fastcall unit_update_weapon_ammunition(
+	long object_index, long loaded_rounds, long reserve_rounds, real battery_used, long slot);
+
+/* Clears the sound of the unit's animation state if it is the one given. Called when that sound stops. */
+void __fastcall unit_animation_clear_sound_trigger(long object_index, long sound_tag_index);
+
+/* Rises from zero to one, then falls during recovery. Returns zero once only the cooldown remains. */
+real __fastcall unit_get_boost_fraction(long object_index);
+
+/* Returns the other hand's remaining firing time divided by 0.3 seconds, clamped to [0, 1].
+   Returns one if either index is NONE. */
+real __fastcall unit_weapon_get_barrel_blend(long object_index, long weapon_index);
+
+#endif

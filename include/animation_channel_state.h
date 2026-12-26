@@ -4,14 +4,13 @@
 #ifndef ANIMATION_CHANNEL_STATE_H
 #define ANIMATION_CHANNEL_STATE_H
 
-/* The callers pass a c_animation_channel as an s_index_pair and an s_animation_state as an s_index_triple. */
-struct s_index_pair;
-struct s_index_triple;
+class c_animation_channel;
+struct s_animation_state;
 
 /* A channel needs both a graph and an animation within that graph. */
-bool __fastcall animation_channel_has_animation(const s_index_pair *channel);
+bool __fastcall animation_channel_has_animation(c_animation_channel const *channel);
 
 /* Only the first channel supplies the base animation. The state also needs its own graph. */
-bool __fastcall animation_state_has_animation(const s_index_triple *state);
+bool __fastcall animation_state_has_animation(s_animation_state const *state);
 
 #endif

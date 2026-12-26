@@ -1,14 +1,20 @@
 // @flags /O2 /GL-
 // Sphere and capsule collision tests measure distances to a triangle's face and edges.
-// They can reuse the same edge lengths and area as the triangle moves and rotates.
+// Sphere tests call havok_triangle_get_point_distance. Capsule tests use the matrix from
+// havok_triangle_build_plane_matrix. Box contacts use the corner flip table below.
+// Both triangle tests can reuse the same edge lengths and area as the triangle moves and rotates.
 #include "havok_triangle_distance.h"
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_triangle_distance_queries.h"
 #include "havok_dot_products.h"
+#include "havok_segment_closest_points.h"
+#include "havok_matrix_compare.h"
+#include "havok_box_manifold_entry.h"
 
 // The closest point is the projection onto the line, clamped to the segment. The return value is
 // 8 at the start, 4 at the end and 0 between them. A segment of zero length always selects the start.
+// These are the endpoint flags for the second segment in havok_segments_find_closest_points.
 // @retail 0x308830
 long __cdecl havok_segment_find_closest_point(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out)
 {
@@ -21,12 +27,12 @@ long __cdecl havok_segment_find_closest_point(__m128 const &point, __m128 const 
 	if ((along = -along) <= 0.0f)
 	{
 		out = b;
-		return 8;
+		return k_second_segment_start_flag;
 	}
 	if (along >= length_squared)
 	{
 		out = _mm_add_ps(b, direction);
-		return 4;
+		return k_second_segment_end_flag;
 	}
 	__m128 const single = _mm_set_ss(along / length_squared);
 	out = _mm_add_ps(b, _mm_mul_ps(_mm_shuffle_ps(single, single, 0), direction));
@@ -36,8 +42,8 @@ long __cdecl havok_segment_find_closest_point(__m128 const &point, __m128 const 
 inline __m128 havok_triangle_distance_cross3(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
-		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xc9), _mm_shuffle_ps(b, b, 0xd2)),
-		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
+		_mm_mul_ps(_mm_shuffle_ps(a, a, _MM_SHUFFLE(3, 0, 2, 1)), _mm_shuffle_ps(b, b, _MM_SHUFFLE(3, 1, 0, 2))),
+		_mm_mul_ps(_mm_shuffle_ps(a, a, _MM_SHUFFLE(3, 1, 0, 2)), _mm_shuffle_ps(b, b, _MM_SHUFFLE(3, 0, 2, 1))));
 }
 
 inline float havok_triangle_distance_first_lane(__m128 v)
@@ -47,7 +53,8 @@ inline float havok_triangle_distance_first_lane(__m128 v)
 	return result;
 }
 
-// The two edges from corner 1 form the basis for the projected point's barycentric weights.
+// Prepares the terms for the projected point's barycentric weights, one weight per corner.
+// The two edges from corner 1 form the basis for the projection.
 // The first three terms are the squared edge lengths and dot product divided by the determinant.
 // The fourth is the reciprocal of twice the area, used to turn the cross product into a unit normal.
 // @retail 0x308910
@@ -69,8 +76,8 @@ void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, flo
 	out[1] = (inverse * length_b_squared);
 	out[2] = inverse * edges_dot;
 	out[3] = 1.0f / havok_triangle_distance_first_lane(_mm_sqrt_ss(_mm_add_ss(
-		_mm_shuffle_ps(squares, squares, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares))));
+		_mm_shuffle_ps(squares, squares, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_y), squares))));
 }
 
 #include "havok_triangle_measures.h"
@@ -85,7 +92,8 @@ void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_
 	__m128 const edge_to_second = _mm_sub_ps(vertices[1], vertices[0]);
 
 	__m128 squares = _mm_mul_ps(edge_0, edge_0);
-	__m128 sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
+	__m128 sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_y), squares));
 	__m128 estimate = _mm_rsqrt_ss(sum);
 	__m128 correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(sum, estimate), estimate));
 	float first_inverse_length;
@@ -93,7 +101,8 @@ void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_
 	measures->inverse_edge_lengths[0] = first_inverse_length;
 
 	squares = _mm_mul_ps(edge_to_first, edge_to_first);
-	sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
+	sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_y), squares));
 	estimate = _mm_rsqrt_ss(sum);
 	correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(sum, estimate), estimate));
 	float second_inverse_length;
@@ -101,7 +110,8 @@ void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_
 	measures->inverse_edge_lengths[1] = second_inverse_length;
 
 	squares = _mm_mul_ps(edge_to_second, edge_to_second);
-	sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
+	sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_y), squares));
 	estimate = _mm_rsqrt_ss(sum);
 	correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(sum, estimate), estimate));
 	float third_inverse_length;
@@ -109,10 +119,13 @@ void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_
 	measures->inverse_edge_lengths[2] = third_inverse_length;
 
 	__m128 const normal = _mm_sub_ps(
-		_mm_mul_ps(_mm_shuffle_ps(edge_0, edge_0, 0xc9), _mm_shuffle_ps(edge_to_first, edge_to_first, 0xd2)),
-		_mm_mul_ps(_mm_shuffle_ps(edge_0, edge_0, 0xd2), _mm_shuffle_ps(edge_to_first, edge_to_first, 0xc9)));
+		_mm_mul_ps(_mm_shuffle_ps(edge_0, edge_0, _MM_SHUFFLE(3, 0, 2, 1)),
+			_mm_shuffle_ps(edge_to_first, edge_to_first, _MM_SHUFFLE(3, 1, 0, 2))),
+		_mm_mul_ps(_mm_shuffle_ps(edge_0, edge_0, _MM_SHUFFLE(3, 1, 0, 2)),
+			_mm_shuffle_ps(edge_to_first, edge_to_first, _MM_SHUFFLE(3, 0, 2, 1))));
 	squares = _mm_mul_ps(normal, normal);
-	__m128 const double_area_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
+	__m128 const double_area_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_y), squares));
 	float double_area;
 	_mm_store_ss(&double_area, _mm_sqrt_ss(double_area_squared));
 	measures->inverse_double_area = 1.0f / double_area;
@@ -122,8 +135,8 @@ void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_
 inline __m128 havok_triangle_plane_cross3(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
-		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xc9), _mm_shuffle_ps(b, b, 0xd2)),
-		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
+		_mm_mul_ps(_mm_shuffle_ps(a, a, _MM_SHUFFLE(3, 0, 2, 1)), _mm_shuffle_ps(b, b, _MM_SHUFFLE(3, 1, 0, 2))),
+		_mm_mul_ps(_mm_shuffle_ps(a, a, _MM_SHUFFLE(3, 1, 0, 2)), _mm_shuffle_ps(b, b, _MM_SHUFFLE(3, 0, 2, 1))));
 }
 
 inline __m128 havok_triangle_plane_splat(float value)
@@ -179,8 +192,20 @@ void __cdecl havok_triangle_build_plane_matrix(__m128 const *corners, s_havok_tr
 	terms[12] = -(measures->double_area * measures->inverse_edge_lengths[0]);
 }
 
-/* Box contact tests flip these bits to visit other corners on the same face. */
-extern const unsigned short g_havok_box_corner_flip_table[k_havok_box_corner_flip_table_size] = {0x50, 0x30, 0x60, 0x10, 0x20, 0x40, 0x00};
+#define CORNER_FLIP(axis) (1 << (k_havok_box_corner_bit_shift + _havok_box_axis_##axis))
+
+/* XOR switches x (0x10), y (0x20) or z (0x40) to the opposite side of the box.
+   The caller skips flips that change the face's fixed coordinate. Zero keeps the starting corner. */
+extern const unsigned short g_havok_box_corner_flip_table[k_havok_box_corner_flip_table_size] =
+{
+	CORNER_FLIP(x) | CORNER_FLIP(z),
+	CORNER_FLIP(x) | CORNER_FLIP(y),
+	CORNER_FLIP(y) | CORNER_FLIP(z),
+	CORNER_FLIP(x), CORNER_FLIP(y), CORNER_FLIP(z),
+	0
+};
+
+#undef CORNER_FLIP
 
 /* Collision queries clear the sign bit in each component to get its magnitude. */
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
@@ -215,6 +240,9 @@ __forceinline __m128 havok_triangle_distance_inverse_sqrt(__m128 const &value)
 	return _mm_shuffle_ps(refined, refined, 0);
 }
 
+#define k_havok_triangle_weight_margin 0.001f
+#define k_havok_triangle_weight_sum_with_margin 1.001f
+
 // A projection within the face tolerance gives the perpendicular distance and returns 0.
 // Otherwise the nearest point on the candidate edges gives the distance and the query returns 1.
 // The normal faces the query point. At zero face distance the cross product keeps its sign.
@@ -235,14 +263,15 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 		__m128 vector;
 		float terms[4];
 	} weights;
-	weights.terms[0] = u + 0.001f;
-	weights.terms[1] = 1.001f - u - v;
-	weights.terms[2] = v + 0.001f;
-	weights.terms[3] = 0.001f;
-	int const inside = _mm_movemask_ps(_mm_cmplt_ps(g_havok_zero_vector, weights.vector)) & 7;
-	if (inside == 7)
+	weights.terms[0] = u + k_havok_triangle_weight_margin;
+	weights.terms[1] = k_havok_triangle_weight_sum_with_margin - u - v;
+	weights.terms[2] = v + k_havok_triangle_weight_margin;
+	weights.terms[3] = k_havok_triangle_weight_margin;
+	int const inside = _mm_movemask_ps(_mm_cmplt_ps(g_havok_zero_vector, weights.vector)) & s_triangle_corner_tables::k_all_corner_weights;
+	if (inside == s_triangle_corner_tables::k_all_corner_weights)
 	{
 		__m128 const normal = havok_triangle_distance_cross3(edge_0, edge_2);
+		// The original stores the cross product before replacing it with the unit normal.
 		out->normal = normal;
 		__m128 const scaled = _mm_mul_ps(havok_triangle_distance_splat(terms[3]), normal);
 		float const distance = havok_vector_dot3(scaled, to_corner);
@@ -270,7 +299,8 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 			corners[g_triangle_corner_tables.indices[index]], nearest);
 		__m128 const offset = _mm_sub_ps(*point, nearest);
 		__m128 const squares = _mm_mul_ps(offset, offset);
-		__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
+		__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_z),
+			_mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_y), squares));
 		__m128 const inverse = havok_triangle_distance_inverse_sqrt(length_squared);
 		out->normal = _mm_mul_ps(inverse, offset);
 		out->distance = havok_triangle_distance_first_lane(_mm_mul_ss(length_squared, inverse));

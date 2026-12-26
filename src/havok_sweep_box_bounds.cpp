@@ -1,21 +1,23 @@
 // @flags /O2 /GL-
 // The sweep converts stored endpoint values back to world bounds and computes the space
-// needed for the non-cell entries.
+// that the endpoints of all boxes other than grid cells need.
 
 #include "havok_axis_sweep.h"
 #if GAME_BUILD
 #include "float_rounding.h"
 #endif
 
-// The maximum size for havok_sweep_collect_endpoints includes 36 bytes for three list headers.
-// Each non-cell box accounts for six 4-byte endpoints, including the sentinel box.
+// Returns the most bytes that havok_sweep_collect_endpoints can fill: three list headers, each as large
+// as s_havok_sweep_axis, and six endpoints for every box that is not a grid cell, including the sentinel box.
 // @retail 0x2e0000
 long c_havok_sweep_size_view::maximum_endpoint_bytes() const
 {
-	return (element_count - boundary_count) * 24 + 0x24;
+	return (element_count - boundary_count) * (k_havok_sweep_slot_count * (long)sizeof(s_havok_sweep_endpoint))
+		+ k_havok_sweep_axis_count * (long)sizeof(s_havok_sweep_axis);
 }
 
-// Both corners use the lower offset. The conversion does not subtract the extra step in the upper offset.
+// Converts the box's six stored endpoints to world bounds. Both corners subtract the lower offset,
+// so the upper corner keeps the extra step that the upper offset added.
 // @retail 0x2e0020
 void c_havok_axis_sweep::havok_sweep_get_box_bounds(s_havok_sweep_box const *element, s_havok_bounds *bounds)
 {

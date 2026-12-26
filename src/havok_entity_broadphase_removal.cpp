@@ -1,7 +1,9 @@
 // @flags /O2 /GL- /GX
-// The broad phase reports which overlaps end when an entity leaves the world.
-// A movable entity sends these pairs to its island. For a fixed entity, a temporary callback
-// skips fixed partners and queues body pair removals on the other body's island.
+// Takes an entity out of the broad phase, the coarse search that finds pairs of objects whose bounding boxes
+// overlap. The broad phase reports which overlaps end with it.
+// A movable entity sends these pairs to its simulation island, the group of bodies that the physics solves
+// together with it. For a fixed entity, a temporary callback skips fixed partners and queues body pair
+// removals on the other body's island.
 
 #include "placed_query_shape.h"
 #include "pair_island_recorder.h"
@@ -15,13 +17,15 @@ struct s_havok_island_pending_removals
 	s_havok_ended_pair_batch pending;
 };
 
+// This view of s_havok_collidable_body in havok_collidable_body.h has the broad phase's handle behind it.
 struct s_havok_broadphase_removal_body
 {
 	void *shape;
-	char unknown4[0x10 - 0x4];
-	char handle[4];
+	char unknown4[0x10 - 0x4]; /* Key, placement and parent. */
+	s_havok_volume_broadphase_entry handle;
 };
 
+// The entity as the removal sees it: with its shape and its island.
 struct s_havok_departing_world_entity
 {
 	char unknown0[0xc];
@@ -29,7 +33,7 @@ struct s_havok_departing_world_entity
 	char unknown20[0x40 - 0x20];
 	bool fixed;
 	char unknown41[0x44 - 0x41];
-	c_havok_island_pair_collector *group;
+	c_havok_island_pair_collector *island;
 };
 
 class c_havok_indexed_island_entity;
@@ -43,6 +47,8 @@ public:
 };
 #undef c_havok_broadphase_removal_view
 
+// Takes the entity's bounding box out of the broad phase and sends the ended overlaps to the islands they affect.
+// An entity without a shape has no box there.
 // After callbacks run, the code reads the dispatcher again to restore its own handler.
 // @retail 0x30e140
 void c_havok_entity_remover::havok_broadphase_remove_entity(c_havok_indexed_island_entity *entity)
@@ -54,7 +60,7 @@ void c_havok_entity_remover::havok_broadphase_remove_entity(c_havok_indexed_isla
 	{
 		return;
 	}
-	pair_finder->havok_sweep_remove_box(collidable->handle, &removed);
+	pair_finder->havok_sweep_remove_box(&collidable->handle, &removed);
 	if (removed.size > 0)
 	{
 		if (member->fixed)
@@ -70,16 +76,16 @@ void c_havok_entity_remover::havok_broadphase_remove_entity(c_havok_indexed_isla
 			// The recorder lists each affected island once. Drain its removal queue as one batch.
 			for (int i = 0; i < recorder.values.size; i++)
 			{
-				s_havok_island_pending_removals *group = (s_havok_island_pending_removals *)recorder.values.data[i];
-				long const pending_count = group->pending.size;
-				((c_havok_island_pair_collector *)group)->havok_island_update_pairs(
-					0, 0, (s_havok_overlap_pair *)group->pending.data, pending_count);
-				group->pending.resize(0);
+				s_havok_island_pending_removals *island = (s_havok_island_pending_removals *)recorder.values.data[i];
+				long const pending_count = island->pending.size;
+				((c_havok_island_pair_collector *)island)->havok_island_update_pairs(
+					0, 0, (s_havok_overlap_pair *)island->pending.data, pending_count);
+				island->pending.resize(0);
 			}
 		}
 		else
 		{
-			member->group->havok_island_update_pairs(0, 0, removed.data, removed.size);
+			member->island->havok_island_update_pairs(0, 0, removed.data, removed.size);
 		}
 	}
 }

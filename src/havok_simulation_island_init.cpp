@@ -5,8 +5,8 @@
 
 // @retail 0x3171a0
 c_havok_simulation_island::c_havok_simulation_island(long owning_world)
-	: world(owning_world), dirty(false), is_awake(true), successful_check_count(0),
-	  can_add_pairs_directly(true), short_deactivation_time(0), long_deactivation_time(0)
+	: world(owning_world), dirty(false), is_awake(true), successful_strict_check_count(0),
+	  can_add_pairs_directly(true), strict_elapsed_seconds(0), relaxed_elapsed_seconds(0)
 {
 	cluster_change_time = -1;
 	cluster_change_flags = 0;

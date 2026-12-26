@@ -27,6 +27,13 @@ struct s_havok_type_descriptor_settings
 	long member_count;
 };
 
+/* Member types in s_havok_type_member. These two are certain from what they describe. */
+enum e_havok_type_member_type
+{
+	_havok_type_member_vector = 12,
+	_havok_type_member_array = 19 /* The array's header. element_type gives the type of its elements. */
+};
+
 /* A descriptor keeps one entry per field it describes. The offset counts bytes from the start
    of the creation record. For an array, element_type describes each element. */
 struct s_havok_type_member
@@ -47,8 +54,9 @@ struct s_havok_block_header;
 /* Returns the block with its recorded size if construction fails. */
 void __cdecl havok_type_descriptor_free_block(s_havok_block_header *object);
 
-/* The descriptor shares its lists with the settings record. Items and members have separate indices.
-   Each list starts with inherited entries in order from the root, followed by this type's own entries. */
+/* The descriptor shares its lists with the settings record. Each list holds only this type's own
+   declarations. Items and members have separate indices. Lookup numbers inherited entries first,
+   starting at the root, then numbers this type's own entries. */
 class c_havok_type_descriptor : public c_havok_typed_reference_base
 {
 public:

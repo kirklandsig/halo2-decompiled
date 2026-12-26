@@ -9,8 +9,8 @@
 struct c_havok_tree_shape;
 class c_havok_reference_counted;
 
-/* The factory reads the middle word as a collection pointer. The default and export
-   callbacks copy this word as a long. */
+/* The factory reads the middle word as a collection pointer. The default callback sets it to zero
+   and the export callback copies it, both as a long. */
 struct s_havok_tree_shape_description : s_havok_shape_description_header
 {
 	c_havok_reference_counted *child;

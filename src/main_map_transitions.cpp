@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// A map change ends the current game and starts the next map at its chosen structure BSP.
-// A restart reuses the loaded map. If startup fails, the game tries to return to the main menu.
+// A map change ends the current game and starts the next map at its chosen structure BSP
+// (the section of the map whose geometry is loaded). A restart reuses the loaded map.
+// If startup fails, the game tries to return to the main menu.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -29,6 +30,7 @@
 #include "game_option_records.h"
 #include "campaign_startup.h"
 #include "window_manager.h"
+#include "simulation_view_records.h"
 
 // The union keeps the alignment of the saved options to match the original's code.
 struct s_map_restart_options
@@ -40,15 +42,11 @@ struct s_map_restart_options
 	};
 };
 
-struct s_simulation_map_start_view
-{
-	byte unknown00[0x2f];
-	bool view_creation_enabled;
-};
 /* cleared after each pending map change, and read by nothing */
 long g_main_map_change_unused;
 bool g_main_map_failure_recovery_active;
 
+// Starts a game on the loaded map. Returns false if its starting BSP does not load.
 // The game sets up objects, lights and players before it activates the starting BSP.
 // If that BSP fails to load, the game ends the map before the engine or launch script starts.
 // @retail 0x18f000
@@ -63,8 +61,8 @@ bool main_start_loaded_map(s_game_options const *options)
 	if (structure_change(starting_bsp, true))
 	{
 		g_current_game->is_running = true;
-		if (g_simulation_initialized && !((s_simulation_map_start_view *)g_simulation_shared_game)->view_creation_enabled)
-			((s_simulation_map_start_view *)g_simulation_shared_game)->view_creation_enabled = true;
+		if (g_simulation_initialized && !((c_simulation_world_state *)g_simulation_shared_game)->view_creation_enabled)
+			((c_simulation_world_state *)g_simulation_shared_game)->view_creation_enabled = true;
 		game_engine_start_game();
 		game_launch_file_wake_script();
 		// Campaign and multiplayer games spawn squads here unless this machine is a distributed client.
@@ -81,8 +79,8 @@ bool main_start_loaded_map(s_game_options const *options)
 }
 
 #pragma inline_depth(0)
-// Recovery tries the menu map once. If that map also fails, the game stays in the unloaded
-// state and reports a load error instead of trying the menu again.
+// Unloads the map that failed and tries the menu map once. If that map also fails, the game stays in the
+// unloaded state and reports a load error instead of trying the menu again.
 // @retail 0x18efa0
 void main_recover_from_map_failure(void)
 {
@@ -104,7 +102,8 @@ void main_recover_from_map_failure(void)
 #pragma inline_depth(255)
 
 #pragma inline_depth(0)
-// The change discards pending requests for the old map. Null options mean an unload only.
+// Unloads the current map, then loads and starts the requested one. Requests that are pending for the
+// old map are discarded. Null options mean an unload only, which returns true.
 // A failed load or startup returns false even if recovery succeeds in opening the menu.
 // @retail 0x18e8b0
 bool __stdcall main_change_map(s_game_options const *requested_options)
@@ -144,8 +143,10 @@ done:
 }
 #pragma inline_depth(255)
 
-// The restart flag preserves the players and simulation while the game reuses its start options.
-// If the starting BSP is still loaded, its data stays in memory across the restart.
+// Starts the loaded map again from its beginning. The restart flag preserves the players and simulation
+// while the game reuses its start options. If the starting BSP is still loaded, the game only ends its use
+// and its data stays in memory. Otherwise the current BSP is unloaded first.
+// If the map does not start again, recovery tries the main menu.
 // @retail 0x18e700
 void main_restart_current_map(void)
 {

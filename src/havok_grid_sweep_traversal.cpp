@@ -2,6 +2,9 @@
 // A box sweep follows a fixed-point tree encoded as a stream of commands.
 // The box half extents widen each cell along the path. At each eligible leaf,
 // the moving shape and the leaf shape select the collision test.
+// Nearly all of the file is one function, havok_grid_walk_sweep_cells, a loop over the commands. Its cases meet at
+// four labels: split chooses between two children, bounds clips the path to a cell, record_value
+// stores a value and reached tests a leaf.
 #include <xmmintrin.h>
 #include "havok_grid_sweep.h"
 #include "havok_agent_table.h"
@@ -29,7 +32,8 @@ struct s_havok_sweep_filter_result
 	bool value;
 };
 
-// Slot 5 supplies the leaf type for the collision table.
+// A leaf supplies its shape kind for the collision table. The empty slots stand for the methods before
+// shape_kind in c_shape_query_base and keep it in its place in the virtual table.
 class c_havok_sweep_leaf
 {
 public:
@@ -38,10 +42,11 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual long leaf_kind() = 0;
+	virtual long shape_kind() = 0;
 };
 
-// Slot 13 returns an existing shape or builds one in the caller's temporary buffer.
+// leaf_at_key returns an existing shape or builds one in the caller's temporary buffer. It is make_shape of
+// c_havok_shape_collection in havok_shape_collection.h. The empty slots stand for the methods before it there.
 class c_havok_sweep_collection
 {
 public:
@@ -71,7 +76,7 @@ struct s_havok_sweep_tree_shape
 struct s_havok_sweep_target_body
 {
 	s_havok_sweep_tree_shape *holder;
-	long field_4;
+	long key;
 	long placement;
 };
 
@@ -117,7 +122,7 @@ struct s_havok_tree_cast_input
 // The collector can shorten the sweep by lowering the fraction of the path still worth testing.
 struct s_havok_sweep_hit_limit
 {
-	long field_0;
+	long collector_vtable;
 	float fraction;
 };
 
@@ -204,7 +209,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			first_end = (float)(commands[1] * 2) + reach;
 			start_projection = segment->start.m128_f32[2] + segment->start.m128_f32[1];
 			end_projection = segment->end.m128_f32[2] + segment->end.m128_f32[1];
-			goto split_4;
+			goto split_with_byte_offset;
 		case _havok_tree_command_split_y_minus_z:
 			reach = walk->half_extents.value.m128_f32[2] + walk->half_extents.value.m128_f32[1];
 			reach += reach;
@@ -212,7 +217,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			first_end = (float)(commands[1] * 2 - k_havok_grid_cell_span) + reach;
 			start_projection = segment->start.m128_f32[1] - segment->start.m128_f32[2];
 			end_projection = segment->end.m128_f32[1] - segment->end.m128_f32[2];
-			goto split_4;
+			goto split_with_byte_offset;
 		case _havok_tree_command_split_x_plus_z:
 			reach = walk->half_extents.value.m128_f32[2] + walk->half_extents.value.m128_f32[0];
 			reach += reach;
@@ -220,7 +225,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			first_end = (float)(commands[1] * 2) + reach;
 			start_projection = segment->start.m128_f32[2] + segment->start.m128_f32[0];
 			end_projection = segment->end.m128_f32[2] + segment->end.m128_f32[0];
-			goto split_4;
+			goto split_with_byte_offset;
 		case _havok_tree_command_split_x_minus_z:
 			reach = walk->half_extents.value.m128_f32[2] + walk->half_extents.value.m128_f32[0];
 			reach += reach;
@@ -228,7 +233,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			first_end = (float)(commands[1] * 2 - k_havok_grid_cell_span) + reach;
 			start_projection = segment->start.m128_f32[0] - segment->start.m128_f32[2];
 			end_projection = segment->end.m128_f32[0] - segment->end.m128_f32[2];
-			goto split_4;
+			goto split_with_byte_offset;
 		case _havok_tree_command_split_x_plus_y:
 			reach = walk->half_extents.value.m128_f32[1] + walk->half_extents.value.m128_f32[0];
 			reach += reach;
@@ -236,7 +241,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			first_end = (float)(commands[1] * 2) + reach;
 			start_projection = segment->start.m128_f32[1] + segment->start.m128_f32[0];
 			end_projection = segment->end.m128_f32[1] + segment->end.m128_f32[0];
-			goto split_4;
+			goto split_with_byte_offset;
 		case _havok_tree_command_split_x_minus_y:
 			reach = walk->half_extents.value.m128_f32[1] + walk->half_extents.value.m128_f32[0];
 			reach += reach;
@@ -244,7 +249,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			first_end = (float)(commands[1] * 2 - k_havok_grid_cell_span) + reach;
 			start_projection = segment->start.m128_f32[0] - segment->start.m128_f32[1];
 			end_projection = segment->end.m128_f32[0] - segment->end.m128_f32[1];
-			goto split_4;
+			goto split_with_byte_offset;
 		// All three-axis splits share the same box reach.
 		case _havok_tree_command_split_x_plus_y_plus_z:
 			reach = walk->diagonal_reach;
@@ -252,14 +257,14 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			first_end = (float)(commands[1] * 3) + reach;
 			start_projection = segment->start.m128_f32[2] + segment->start.m128_f32[1] + segment->start.m128_f32[0];
 			end_projection = segment->end.m128_f32[2] + segment->end.m128_f32[1] + segment->end.m128_f32[0];
-			goto split_4;
+			goto split_with_byte_offset;
 		case _havok_tree_command_split_x_plus_y_minus_z:
 			reach = walk->diagonal_reach;
 			second_start = (float)((commands[2] - k_havok_grid_third_cell_span) * 3) - reach;
 			first_end = (float)((commands[1] - k_havok_grid_third_cell_span) * 3) + reach;
 			start_projection = segment->start.m128_f32[1] + segment->start.m128_f32[0] - segment->start.m128_f32[2];
 			end_projection = segment->end.m128_f32[1] + segment->end.m128_f32[0] - segment->end.m128_f32[2];
-			goto split_4;
+			goto split_with_byte_offset;
 		case _havok_tree_command_split_x_minus_y_plus_z:
 			reach = walk->diagonal_reach;
 			second_start = (float)((commands[2] - k_havok_grid_third_cell_span) * 3);
@@ -267,14 +272,14 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			first_end = (float)((commands[1] - k_havok_grid_third_cell_span) * 3) + reach;
 			start_projection = segment->start.m128_f32[0] - segment->start.m128_f32[1] + segment->start.m128_f32[2];
 			end_projection = segment->end.m128_f32[0] - segment->end.m128_f32[1] + segment->end.m128_f32[2];
-			goto split_4;
+			goto split_with_byte_offset;
 		case _havok_tree_command_split_x_minus_y_minus_z:
 			reach = walk->diagonal_reach;
 			second_start = (float)((commands[2] - k_havok_grid_two_thirds_cell_span) * 3) - reach;
 			first_end = (float)((commands[1] - k_havok_grid_two_thirds_cell_span) * 3) + reach;
 			start_projection = segment->start.m128_f32[0] - segment->start.m128_f32[1] - segment->start.m128_f32[2];
 			end_projection = segment->end.m128_f32[0] - segment->end.m128_f32[1] - segment->end.m128_f32[2];
-			goto split_4;
+			goto split_with_byte_offset;
 		// Axis splits with a single shared split coordinate, 16-bit child offsets or an 8-bit second-child offset.
 		case _havok_tree_command_split_x_plane:
 		case _havok_tree_command_split_y_plane:
@@ -313,7 +318,8 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			first_end = (float)commands[1] + walk->half_extents.value.m128_f32[axis];
 			start_projection = segment->start.m128_f32[axis];
 			end_projection = segment->end.m128_f32[axis];
-		split_4:
+		// The first child starts right after these four bytes, the second as many bytes later as the last of them says.
+		split_with_byte_offset:
 			second_offset = commands[3];
 			commands += 4;
 			first_offset = 0;
@@ -355,12 +361,12 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 						((s_havok_segment *)segment)->start = havok_grid_sweep_lerp(
 							segment->start, segment->end, start_minus_low / (start_minus_low - end_minus_low));
 					}
-					if (fraction < last_fraction)
+					if (hit_fraction < last_applied_fraction)
 					{
-						last_fraction = fraction;
+						last_applied_fraction = hit_fraction;
 						// The hit fraction refers to the full input path. Convert its endpoint back to this cell.
 						((s_havok_segment *)segment)->end = _mm_sub_ps(
-							havok_grid_sweep_lerp(input->start, input->end, fraction), grid->origin);
+							havok_grid_sweep_lerp(input->start, input->end, hit_fraction), grid->origin);
 						havok_grid_scale_endpoint(((s_havok_segment *)segment)->end, walk->scale);
 						havok_grid_subtract_offset(((s_havok_segment *)segment)->end, walk->offset.value);
 						if (axis < k_havok_grid_axis_count && segment->end.m128_f32[axis] < second_start)
@@ -383,11 +389,11 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 							segment->start, segment->end, start_minus_high / (start_minus_high - end_minus_high));
 					}
 					// A closer hit can put the first child out of reach.
-					if (fraction < last_fraction)
+					if (hit_fraction < last_applied_fraction)
 					{
-						last_fraction = fraction;
+						last_applied_fraction = hit_fraction;
 						((s_havok_segment *)segment)->end = _mm_sub_ps(
-							havok_grid_sweep_lerp(input->start, input->end, fraction), grid->origin);
+							havok_grid_sweep_lerp(input->start, input->end, hit_fraction), grid->origin);
 						havok_grid_scale_endpoint(((s_havok_segment *)segment)->end, walk->scale);
 						havok_grid_subtract_offset(((s_havok_segment *)segment)->end, walk->offset.value);
 						if (axis < k_havok_grid_axis_count && segment->end.m128_f32[axis] > first_end)
@@ -532,8 +538,8 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			commands += 5;
 			continue;
 		}
-		// Commands select one of four slots, but the state holds only slot zero.
-		// As in the original code, selecting any other slot writes past the array. record_value
+		// Commands select one of four slots. With GAME_BUILD the state has room for all four. The console's holds only
+		// slot zero, and any other slot writes past the array, as in the original code. record_value
 		// saves slot zero before the first writable-state request can overwrite copy with the parent's state.
 		case _havok_tree_command_set_value_8_slot_0:
 		case _havok_tree_command_set_value_8_slot_1:
@@ -616,6 +622,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 		default:
 			g_havok_output_streams->first_stream()->havok_text_stream_write_formatted("unknown command %i\n", op);
 			((c_havok_text_stream_flush_view *)g_havok_output_streams->first_stream())->havok_text_stream_flush_target();
+			// The write to address zero stops the game on purpose.
 			*(long *)0 = 0;
 			return;
 		case _havok_tree_command_stop:
@@ -640,12 +647,12 @@ reached:
 		leaf_body.placement = body->placement;
 		leaf_body.leaf = leaf;
 		leaf_body.key = key;
-		long const leaf_type = leaf->leaf_kind();
+		long const leaf_type = leaf->shape_kind();
 		s_havok_sweep_dispatch *dispatcher = input->cast;
 		((s_havok_grid_leaf_cast *)&dispatcher->table->handler_tables[_havok_handler_table_linear_cast][0][0])
-			[swept_type * k_havok_shape_type_count + leaf_type](input->swept_body, &leaf_body, dispatcher,
+			[swept_shape_type * k_havok_shape_type_count + leaf_type](input->swept_body, &leaf_body, dispatcher,
 			collector, start_collector);
 		// The collector sets how far the sweep continues.
-		fraction = collector->fraction;
+		hit_fraction = collector->fraction;
 	}
 }

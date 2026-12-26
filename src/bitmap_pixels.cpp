@@ -108,7 +108,9 @@ long bitmap_count_bytes_all_levels(s_bitmap_element const *bitmap)
 	return bits * pixels / k_bits_per_byte;
 }
 
-// For compressed bitmaps the row size averages the bytes of a block over its four rows.
+// Returns the bytes in a row of pixels at the given mipmap level.
+// For compressed bitmaps the width is padded to whole blocks of 4 by 4 pixels, and the row size averages the
+// bytes of a block over its four rows.
 // @retail 0x1365a0
 long bitmap_get_row_size(s_bitmap_element const *bitmap, short mipmap_index)
 {
@@ -506,7 +508,8 @@ dword __fastcall bitmap_read_pixel(void const *base, long size, void const *pixe
 	return bitmap_decode_pixel(pixels, format, index);
 }
 
-// Using the shared rounding helper here changes the code for bitmap_sample_color.
+// Rounds a real to a whole number with the floating point unit's current rounding mode, like real_to_long in
+// x87_round.h. Using that shared helper here changes the code for bitmap_sample_color.
 __forceinline long bitmap_round(real value)
 {
 	long result;

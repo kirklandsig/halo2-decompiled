@@ -7,7 +7,7 @@
 class c_havok_string_block
 {
 public:
-	long field_0;
+	long unknown_header_word;
 	long length; // Bytes of text before the terminating zero.
 
 	/* Frees the header, text and terminator together. The text record calls this when decrementing

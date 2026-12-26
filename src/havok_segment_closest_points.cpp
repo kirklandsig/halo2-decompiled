@@ -22,6 +22,8 @@ int __cdecl havok_segments_find_closest_points(
 #endif
 	kept second_fraction = 0.0f;
 	__m128 const between = _mm_sub_ps(*second_start, *first_start);
+	// Each dot product multiplies two vectors and adds the products of x, y and z. The shuffles bring y (0x55)
+	// and z (0xaa) into the first lane, where the sum is made.
 	__m128 product = _mm_mul_ps(*first_direction, *second_direction);
 	float direction_dot;
 	_mm_store_ss(&direction_dot, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
@@ -49,6 +51,8 @@ int __cdecl havok_segments_find_closest_points(
 	kept numerator = (kept)second_length_squared * first_along - (kept)second_along * direction_dot;
 	int flags;
 	kept first_fraction;
+	// The numerator divided by the determinant gives the fraction of the first direction at which the two infinite
+	// lines are closest. It is clamped to the segment. The point there is projected onto the second segment below.
 	// A zero determinant selects the first segment's end. For nearly parallel directions,
 	// the same endpoint replaces an interior fraction to avoid dividing by a tiny determinant.
 	if (numerator * determinant >= (kept)determinant * determinant)
@@ -61,7 +65,7 @@ int __cdecl havok_segments_find_closest_points(
 		first_fraction = 0.0f;
 		flags = k_first_segment_start_flag;
 	}
-	else if (((kept)directions_squared + lengths) * 9.5367431640625e-7f < determinant)
+	else if (((kept)directions_squared + lengths) * k_parallel_determinant_ratio < determinant)
 	{
 		first_fraction = (float)numerator / (kept)determinant;
 		flags = 0;

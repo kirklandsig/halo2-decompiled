@@ -126,7 +126,7 @@ static unsigned int objective_carries_from[4];
 /* the state of the kind that is played */
 static byte *objective_state(void)
 {
-	return (byte *)&game_engine_multiplayer_state()->stats;
+	return (byte *)&game_engine_multiplayer_state()->game_type_state;
 }
 
 /* whether there is more to this game than to run about */
@@ -426,7 +426,7 @@ static bool objective_things_pad(long local, long player, const real *at, unsign
 	long count = objective_things(&things), carried = objective_carried_by(player, things, count);
 	/* the last seconds: everybody stands still, and whoever has a thing drops it.
 	   Two who each have the other's flag wait for ever: it is let go, which a
-	   trigger does (player_apply_unit_action 0x14f820), not Y */
+	   trigger does (player_perform_action_requests 0x14f820), not Y */
 	if (objective_kind != KIND_BALL && objective_time_is_up())
 	{
 		objective_stand_still(pad);

@@ -1,5 +1,7 @@
 /* An actor runs a stack of behaviors. Groups choose children, triggers suggest new behaviors and each running
-   behavior keeps its own state in one slot. */
+   behavior keeps its own state in one slot. The enum beginning with _behavior_top gives each behavior's index in
+   g_actor_behavior_handler_table. The records below it describe what individual behaviors save in their
+   slots. The functions at the end start behaviors, queue requests and update the running behavior. */
 
 #ifndef ACTOR_BEHAVIOR_H
 #define ACTOR_BEHAVIOR_H
@@ -52,11 +54,10 @@ enum
 	_actor_aim_to_fire = 4
 };
 
-/* The start timer limits a child to the tick when its group began. */
 enum
 {
-	k_reconsider_child_flag = 1,
-	_group_start_timer = -2
+	k_child_can_interrupt_flag = 1, /* The child can challenge the running child. */
+	_group_start_timer = -2 /* Only on the tick when the group began. */
 };
 
 /* The group start check compares ticks directly and ignores the child's delay in seconds. */
@@ -71,6 +72,7 @@ enum
 	k_any_alert_on_foot_mask = 0x7ff,
 	k_alert_states_2_to_9 = 0x1ffc, /* On foot, driving or riding as a passenger. */
 	k_behavior_alert_states = 0x1ff8, /* Alert states 3 through 9 in any movement mode. */
+	k_ranged_attack_states = 0x17f8, /* Alert states 3 through 9 on foot or riding as a passenger. */
 	k_alert_on_foot_mask = 0x7fe,
 	k_grenade_on_foot_mask = 0x7f0, /* Alert states 4 through 9 on foot. */
 	k_vehicle_seat_capacity = 0x40
@@ -429,7 +431,8 @@ bool __fastcall actor_behavior_start_at_level(long actor_index, short type, s_sl
 /* Offers type as a child of group_type for duration_ticks. insertion_mode selects first (0), before (1),
    in place of (2), after (3) or last (4). Modes 1 to 3 use reference_type.
    Returns true if a free entry exists or queue_priority exceeds the lowest priority in the full queue.
-   The child's handler supplies its priority when the group chooses. */
+   When the group chooses, the child's handler supplies its priority. A trigger instead gives high
+   priority to the eligible behavior it selects. */
 bool __fastcall actor_behavior_queue_request(
 	long actor_index, short type, short duration_ticks, long queue_priority,
 	short group_type, short reference_type, short insertion_mode);
@@ -443,7 +446,9 @@ void __fastcall actor_behavior_current_update_controls(long actor_index);
 /* Weaves toward the retreat position, aiming along the path. Holds still without a destination. */
 void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *slot);
 
-/* Stops within the arrival radius. Near the body, calls out once, crouches and looks at the ally. */
+/* Requests a stop inside the visit radius. Within two units of the destination, an actor that still
+   has a reference to the body marks arrival, requests a line once and looks and aims at the ally.
+   It requests a crouch only at rest. */
 void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *slot);
 
 /* Aims along the approach direction when the boarding behavior supplies one. */

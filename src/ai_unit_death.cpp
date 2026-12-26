@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Report deaths to the victim's clump and record incidents between allied teams.
+// Report deaths to the victim's clump (actors that share targets) and record incidents between allies.
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -15,8 +15,8 @@
 
 enum
 {
-	_damage_category_3 = 3,
-	_damage_category_4 = 4,
+	_damage_category_single_incident_outside_combat = 3,
+	_damage_category_triple_incident_outside_combat = 4,
 	_damage_category_driver_credit = 9,
 	_dialogue_unit_death = 0
 };
@@ -44,23 +44,25 @@ void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, 
 				if (unit->team != killer->team &&
 					game_has_team_alliance(unit->team, killer->team))
 				{
+					// Keep both pool lookups written out for the original compiler.
+					// The low word of each handle selects the clump or prop record.
 					// Categories 3, 4 and 9 require a clump outside combat. An incident normally
 					// counts three times outside combat and once otherwise. Category 3 counts once if it qualifies.
-					bool is_outside_combat = false;
+					bool counts_as_triple_incident = false;
 					bool counts_as_incident = true;
 					if (actor->clump_index != NONE)
-						is_outside_combat =
-							((s_clump *)g_clumps->data)[actor->clump_index & 0xffff].state < _clump_combat;
+						counts_as_triple_incident =
+							((s_clump *)g_clumps->data)[actor->clump_index & k_record_pool_index_mask].state < _clump_combat;
 					switch (damage_type)
 					{
-					case _damage_category_3:
-						if (!is_outside_combat)
+					case _damage_category_single_incident_outside_combat:
+						if (!counts_as_triple_incident)
 							counts_as_incident = false;
-						is_outside_combat = false;
+						counts_as_triple_incident = false;
 						break;
-					case _damage_category_4:
+					case _damage_category_triple_incident_outside_combat:
 					case _damage_category_driver_credit:
-						if (!is_outside_combat)
+						if (!counts_as_triple_incident)
 							counts_as_incident = false;
 						break;
 					}
@@ -70,7 +72,7 @@ void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, 
 						incident_payload.stalk_prop_ref_index = NONE;
 						incident_payload.attacker_team = killer->team;
 						incident_payload.victim_team = unit->team;
-						incident_payload.incident_type = is_outside_combat != 0;
+						incident_payload.incident_type = counts_as_triple_incident != 0;
 						has_incident = true;
 					}
 				}
@@ -94,14 +96,15 @@ void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, 
 				event.data = death_payload;
 				ai_event_dispatch(actor_index, unit_index, _ai_dispatch_own_clump, k_apply_hearing_test, &event);
 
-				// Credit up to one unit of damage to a killer the clump already knows.
+				// Credit up to one unit of damage to the clump's shared record (prop) for the killer,
+				// if it already has one.
 				long clump_index = actor->clump_index;
 				if (clump_index != NONE)
 				{
 					long prop_index = clump_find_object_prop(clump_index, killer_index);
 					if (prop_index != NONE)
 					{
-						s_ai_prop *prop = &((s_ai_prop *)g_props->data)[prop_index & 0xffff];
+						s_ai_prop *prop = &((s_ai_prop *)g_props->data)[prop_index & k_record_pool_index_mask];
 						prop->damage_dealt += amount > 1.0f ? 1.0f : amount;
 					}
 				}

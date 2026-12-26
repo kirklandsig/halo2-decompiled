@@ -93,8 +93,7 @@ public:
 		s_havok_child_query_body const *other_body, void const *wrapped_body, void const *input);
 };
 
-/* Single queries select a handler from the two shape types without creating a pair agent.
-   A linear cast can also collect contacts at the start of the path in start_collector. */
+/* Single queries select a handler from the two shape types without creating a pair agent. */
 void __cdecl havok_wrapped_child_query_penetrations(
 	s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *collector);
@@ -102,7 +101,10 @@ void __cdecl havok_wrapped_child_query_closest_points(
 	s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *collector);
 
-/* input points to the dispatcher field at the start of the full linear cast query. */
+/* Moves the wrapped child along the path in the query and tests it against the other body on the way.
+   collector receives the hits along the path and start_collector the contacts at its start.
+   start_collector may be null.
+   input points to the dispatcher field at the start of the full linear cast query. */
 void __cdecl havok_wrapped_child_query_linear_cast(
 	s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *collector, void *start_collector);

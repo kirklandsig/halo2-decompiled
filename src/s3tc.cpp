@@ -1,5 +1,7 @@
 // @flags /O2 /Gr
-/* The S3TC decoders read a single pixel from a 4 by 4 block. Both coordinates range from 0 to 3. */
+/* Decodes single pixels of compressed textures. S3TC is the block compression that Direct3D calls DXT.
+   Each block holds 4 by 4 pixels as two endpoint colors, the ends of a small palette, and a palette index per
+   pixel. DXT3 and DXT5 blocks store alpha in front of the colors. Column and row both run from 0 to 3. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -26,7 +28,8 @@ enum
 	k_s3tc_half_block_rows = 2
 };
 
-/* DXT1 stores two RGB565 endpoints and a two-bit palette index for each pixel. */
+/* DXT1 stores two endpoints and a two-bit palette index for each pixel. An endpoint is an RGB565 color:
+   five bits of red, six of green and five of blue. */
 struct S3TCBlockRGB
 {
 	word first_endpoint;
@@ -53,6 +56,7 @@ struct S3TCBlockRGBA_interpolated
 };
 CHECK_SIZE(S3TCBlockRGBA_interpolated, 0x10);
 
+// Builds the block's palette of four colors and writes the one that the pixel's two-bit index selects.
 // The fourth color is transparent when the first endpoint is no greater than the second.
 // A null block clears all 16 output colors even though a normal call writes just one.
 // @retail 0x223ed0
@@ -101,7 +105,8 @@ void s3tc_decode_dxt1_pixel(S3TCBlockRGB const *block, S3TC_COLOR *pixel, short 
 		k_s3tc_dxt1_index_mask];
 }
 
-// Expands the DXT3 alpha to eight bits by repeating its four bits.
+// Takes the pixel's color from the DXT1 decoder and replaces its alpha with the one stored in the block.
+// Repeating the four stored bits gives an eight-bit value.
 // @retail 0x224040
 void s3tc_decode_dxt3_pixel(S3TCBlockRGBA_explicit const *block, S3TC_COLOR *pixel, short column, short row)
 {
@@ -113,8 +118,9 @@ void s3tc_decode_dxt3_pixel(S3TCBlockRGBA_explicit const *block, S3TC_COLOR *pix
 	pixel->a = (byte)((alpha << k_s3tc_dxt3_alpha_bits) | alpha);
 }
 
-/* The DXT5 color comes from the DXT1 decoder. If the first alpha is no greater than the second,
-   the last two entries in the eight-value palette give full transparency and full opacity. */
+/* Takes the pixel's color from the DXT1 decoder and selects its alpha from a separate palette of eight values.
+   If the first alpha is no greater than the second, the last two entries give full transparency
+   and full opacity. */
 // @retail 0x224080
 void s3tc_decode_dxt5_pixel(S3TCBlockRGBA_interpolated const *block, S3TC_COLOR *pixel, short column, short row)
 {

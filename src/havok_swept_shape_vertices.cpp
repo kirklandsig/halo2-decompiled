@@ -3,18 +3,19 @@
 
 #include "havok_swept_shape.h"
 
+// The child as these queries see it. The functions before get_descriptor are never called here.
 struct c_havok_vertex_list_shape
 {
-    virtual void v0() = 0;
-    virtual void v1() = 0;
-    virtual void v2() = 0;
-    virtual void v3() = 0;
-    virtual void v4() = 0;
-    virtual void v5() = 0;
-    virtual void v6() = 0;
-    virtual void v7() = 0;
-    virtual void v8() = 0;
-    virtual void v9() = 0;
+    virtual void destructor_slot() = 0;
+    virtual void copy_name_slot() = 0;
+    virtual void set_name_slot() = 0;
+    virtual void get_type_descriptor_slot() = 0;
+    virtual void add_referenced_object_slot() = 0;
+    virtual void shape_kind_slot() = 0;
+    virtual void get_bounds_slot() = 0;
+    virtual void reach_slot() = 0;
+    virtual void cast_ray_slot() = 0;
+    virtual void collect_hit_slot() = 0;
     virtual long get_descriptor() = 0;
     virtual long get_vertices() = 0;
 };

@@ -10,6 +10,7 @@
 #include "actor_shared_records.h"
 #include "actor_behavior.h"
 #include "actor_path_movement.h"
+#include "actor_movement.h"
 #include "object_script_values.h"
 #include "actor_behavior_follow_leader.h"
 #include "scenario_squads.h"
@@ -21,8 +22,7 @@
 
 enum
 {
-	_firing_position_search_search = 5,
-	_steering_mode_forward_flight = 4
+	_firing_position_search_search = 5
 };
 
 #define k_follow_vehicle_distance_squared 100.0f
@@ -37,11 +37,13 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	if (actor->can_update_path && actor->squad_index != NONE)
 	{
-		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_datum));
+		s_squad_datum *squad = (s_squad_datum *)(g_squads->data +
+			(actor->squad_index & k_record_pool_index_mask) * sizeof(s_squad_datum));
 		if (squad->target_object_index != NONE)
 		{
 			s_slot_object_view *leader = object_get(squad->target_object_index);
 			s_firing_position_request request;
+			// The search context names the fields that score positions relative to the leader.
 			s_firing_position_search_context *context = (s_firing_position_search_context *)&request;
 			memset(&request, 0, sizeof(request));
 			*(short volatile *)&request.type = _firing_position_search_search;
@@ -109,7 +111,8 @@ short __stdcall actor_behavior_follow_priority(long actor_index)
 
 	if (actor->squad_index != NONE)
 	{
-		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_datum));
+		s_squad_datum *squad = (s_squad_datum *)(g_squads->data +
+			(actor->squad_index & k_record_pool_index_mask) * sizeof(s_squad_datum));
 
 		s_scenario_order *order = squad->order_index != NONE ?
 			&g_scenario->orders[squad->order_index] : NULL;
@@ -129,7 +132,7 @@ short __stdcall actor_behavior_follow_priority(long actor_index)
 			if (length_sq3f(&offset) > maximum_distance_squared &&
 				(REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) || !actor->is_moving ||
 				path_point_world_distance_squared(
-					(s_path_node_position *)firing_position_resolve_reference(actor->claimed_firing_position),
+					&firing_position_resolve_reference(actor->claimed_firing_position)->point,
 					&actor->position) > maximum_distance_squared))
 			{
 				s_firing_position_candidate_view entries[k_behavior_candidate_limit];
@@ -159,7 +162,7 @@ bool __stdcall actor_behavior_start_reset_movement(long actor_index, s_slot *slo
 	return true;
 }
 
-// Continues until the actor arrives or its squad has no leader to follow.
+// Continues until arrival, loss of the squad or leader, or an order that no longer calls for following.
 // @retail 0x1b0a10
 short __stdcall actor_behavior_follow_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -168,7 +171,7 @@ short __stdcall actor_behavior_follow_evaluate(long actor_index, s_slot *slot, b
 	if (actor_get(actor_index)->route_status != k_route_arrived && actor_get(actor_index)->squad_index != NONE)
 	{
 		s_squad_datum *squad = (s_squad_datum *)(g_squads->data +
-			(actor_get(actor_index)->squad_index & 0xffff) * sizeof(s_squad_datum));
+			(actor_get(actor_index)->squad_index & k_record_pool_index_mask) * sizeof(s_squad_datum));
 
 		if (squad->order_index != NONE)
 		{
@@ -191,7 +194,7 @@ void __stdcall actor_behavior_follow_update_controls(long actor_index, s_slot *s
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->steering_mode != _steering_mode_forward_flight)
+	if (actor->steering_mode != _actor_steer_forward_flight)
 	{
 		if (actor->alert_state >= k_actor_combat_alertness)
 		{

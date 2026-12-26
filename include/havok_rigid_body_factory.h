@@ -9,16 +9,16 @@
 struct s_havok_body_description;
 
 /* This view of c_havok_rigid_body exposes the block size, which the game writes before it constructs
-   the body in place, to match the original's code. */
+   the body in place, to match the original's code. havok_body_motion_entity.h has the full layout. */
 #define c_havok_rigid_body_storage_view c_havok_rigid_body
 class c_havok_rigid_body_storage_view
 {
 public:
 	c_havok_rigid_body_storage_view(s_havok_body_description const *description);
 
-	long unknown00;
+	void const *vtable;
 	word allocation_size;
-	byte unknown06[0x9a];
+	byte rest_of_body[0x9a];
 };
 CHECK_OFFSET(c_havok_rigid_body_storage_view, allocation_size, 0x4);
 CHECK_SIZE(c_havok_rigid_body_storage_view, 0xa0);

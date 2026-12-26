@@ -32,7 +32,13 @@ struct s_physics_model_material
 CHECK_SIZE(s_physics_model_material, 0xc);
 CHECK_OFFSET(s_physics_model_material, phantom_force_index, 8);
 
-/* What a phantom does to the bodies that overlap it. It accepts a range of body levels, and level 0 always. */
+/* s_havok_phantom_force_definition::flags. The phantom carries bipeds: the first contact makes its object the
+   carrier of a biped. */
+#define k_phantom_rule_sets_biped_carrier_flag 0x01000000
+
+/* What a phantom does to the bodies that overlap it, and which bodies it accepts. A phantom is a volume
+   that tracks the objects overlapping it and can push them. It accepts a range of body levels. Level 0 skips
+   that test, but not the exclusions in flags by object type, player control and depletion. */
 struct s_havok_phantom_force_definition
 {
 	dword flags;
@@ -62,7 +68,7 @@ CHECK_OFFSET(s_havok_phantom_force_definition, minimum_body_level, 4);
 CHECK_OFFSET(s_havok_phantom_force_definition, marker_name, 8);
 CHECK_OFFSET(s_havok_phantom_force_definition, angle_exponent, 0x54);
 
-/* A region's active permutation selects a list of rigid bodies. */
+/* One variant of a region. The active permutation of a region selects a list of rigid bodies. */
 struct s_physics_model_permutation
 {
 	long unknown00;
@@ -73,6 +79,7 @@ CHECK_SIZE(s_physics_model_permutation, 0xc);
 CHECK_OFFSET(s_physics_model_permutation, body_count, 4);
 CHECK_OFFSET(s_physics_model_permutation, body_indices, 8);
 
+/* A part of the model that comes in several variants, its permutations. */
 struct s_physics_model_region
 {
 	byte unknown00[8];
@@ -81,7 +88,8 @@ struct s_physics_model_region
 CHECK_SIZE(s_physics_model_region, 0xc);
 CHECK_OFFSET(s_physics_model_region, permutations, 8);
 
-/* The loaded physics model. Insertion scales the strict and relaxed distance and angle limits
+/* The loaded physics model: its bodies, the links and joints between them and the shapes, one block for each
+   kind. Insertion scales the strict and relaxed distance and angle limits
    for putting a body to sleep. Each entry links two nodes or a node and the world.
    A link can hold bodies together even with no joints. */
 struct s_shape_block_table
@@ -155,6 +163,21 @@ CHECK_OFFSET(s_shape_block_table, ball_and_socket_joints, 0xf0);
 CHECK_OFFSET(s_shape_block_table, springs, 0xf8);
 CHECK_OFFSET(s_shape_block_table, prismatic_joints, 0x100);
 CHECK_OFFSET(s_shape_block_table, phantom_shapes, 0x108);
+
+/* The sizes of the elements in the shape blocks above. A shape starts at the beginning of a list, tree or phantom
+   element and after k_physics_model_shape_header_size bytes in the others. Spheres and boxes also have a
+   transform that places them, at the offset given here. */
+#define k_sphere_element_size 0x80
+#define k_sphere_transform_offset 0x30
+#define k_sphere_set_element_size 0xb0
+#define k_capsule_element_size 0x50
+#define k_box_element_size 0x90
+#define k_box_transform_offset 0x40
+#define k_triangle_element_size 0x60
+#define k_convex_hull_element_size 0x100
+#define k_shape_list_element_size 0x38
+#define k_shape_tree_element_size 0x14
+#define k_phantom_shape_element_size 0x20
 
 /* Returns the shape inside the indexed element, or NULL for an unknown type. Types 0 through 6
    select spheres, capsules, boxes, triangles, hulls, sphere sets and phantoms. Types 14 and 15

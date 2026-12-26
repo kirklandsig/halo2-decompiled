@@ -1,5 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Converts gamepad input into movement, view changes and action requests for one local player per frame. */
+/* Reads one local player's gamepad each frame and turns it into movement, view changes and action requests.
+   All of it happens in player_control_read_gamepad: first the turn of the view, from the sticks, the zoom,
+   aim assist and the carrier (the object that the player's biped stands on), then the button presses and
+   holds. It ends with player_control_update_action_flags (player_control_view.cpp), which records the
+   requests for level scripts and applies the restrictions that they have set. */
 
 #include "angles.h"
 #include "object_kinds.h"
@@ -23,7 +27,7 @@
 #include "havok_component_main_body.h"
 #include "biped_airborne.h"
 #include "weapons.h"
-#include "aim_assist_and_behavior_choice.h"
+#include "aim_assist.h"
 #include "player_input_lifecycle.h"
 #include "game_loop.h"
 #include "value_limits.h"
@@ -45,6 +49,7 @@ enum
 #define k_zoom_stick_limit_squared 0.64000005f
 #define k_input_milliseconds_per_second 1000.0f
 
+// Part of the player information in the globals tag. A fully stunned player loses this share of the turn speed.
 struct s_player_stun_settings
 {
 	byte unknown00[0x7c];
@@ -63,7 +68,7 @@ __forceinline s_object_common_datum *player_control_lookup_object_record(long ob
 __forceinline bool player_control_is_biped(long object_index)
 {
 	return object_index != NONE &&
-		((1 << ((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].type) & k_object_biped_flag);
+		((1 << ((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].type) & k_object_biped_flag);
 }
 
 __forceinline void player_control_reset_aim_target(s_aim_target *target)
@@ -151,7 +156,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 
 					// The seat interpolates between its slow and fast turn limits.
 					s_unit_seat_definition *seat_definition = (s_unit_seat_definition *)((s_unit_definition *)
-						g_tag_instances[vehicle->definition_index & 0xffff].data)->unit.seats.address + unit->parent_seat_index;
+						g_tag_instances[vehicle->definition_index & k_tag_index_mask].bytes)->unit.seats.address + unit->parent_seat_index;
 					real minimum_speed = seat_definition->blend_speed_lower;
 					real speed_span = seat_definition->blend_speed_upper - minimum_speed;
 					real speed_blend = 0.0f;
@@ -406,23 +411,23 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 				control_state->is_dual_fire_held = 0;
 		}
 
-		// The offhand trigger also supplies boost (bit 11) and the vehicle control on bit 14.
+		// The offhand trigger also supplies boost and the vehicle control on bit 14.
 		// On a biped, bit 14 also requests a lowered weapon.
 		SET_FLAG(input_sample->action_buttons, _input_primary_fire_held_bit, button_frames[_gamepad_action_fire] != 0);
-		SET_FLAG(input_sample->action_buttons, _input_offhand_trigger_21_bit, offhand_fire_frames != 0);
+		SET_FLAG(input_sample->action_buttons, _input_offhand_primary_fire_bit, offhand_fire_frames != 0);
 		SET_FLAG(input_sample->action_buttons, _input_secondary_fire_held_bit, offhand_fire_frames != 0);
 		if (g_current_game->game_type != _game_state_multiplayer)
 			SET_FLAG(input_sample->action_buttons, _input_non_multiplayer_b_button_bit,
 				button_frames[mapped_input.b_button_action_index] != 0);
-		SET_FLAG(input_sample->action_buttons, _input_offhand_trigger_11_bit, offhand_fire_frames != 0);
+		SET_FLAG(input_sample->action_buttons, _input_boost_bit, offhand_fire_frames != 0);
 		SET_FLAG(input_sample->action_buttons, _input_offhand_trigger_14_bit, offhand_fire_frames != 0);
 		SET_FLAG(input_sample->action_buttons, _input_throw_grenade_bit,
 			button_frames[_gamepad_action_throw_grenade] != 0);
 		SET_FLAG(input_sample->action_buttons, _input_lean_left_bit, button_frames[_gamepad_action_lean_left] != 0);
 		SET_FLAG(input_sample->action_buttons, _input_lean_right_bit, button_frames[_gamepad_action_lean_right] != 0);
 		SET_FLAG(input_sample->action_buttons, _input_light_bit, button_frames[_gamepad_action_flashlight] != 0);
-		SET_FLAG(input_sample->action_buttons, _input_light_20_bit, button_frames[_gamepad_action_flashlight] != 0);
-		SET_FLAG(input_sample->action_buttons, _input_light_25_bit, button_frames[_gamepad_action_flashlight] != 0);
+		SET_FLAG(input_sample->action_buttons, _input_main_switch_bit, button_frames[_gamepad_action_flashlight] != 0);
+		SET_FLAG(input_sample->action_buttons, _input_offhand_switch_bit, button_frames[_gamepad_action_flashlight] != 0);
 
 		// A jump held during a cutscene stays blocked until release.
 		control_state->is_jump_blocked = (button_frames[_gamepad_action_jump] &&
@@ -475,5 +480,6 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 		}
 	}
 
+	// The filter reads both records through the shorter views in player_control_view.cpp.
 	player_control_update_action_flags((s_player_input_sample_view *)input_sample, (s_player_menu_buttons *)&mapped_input);
 }

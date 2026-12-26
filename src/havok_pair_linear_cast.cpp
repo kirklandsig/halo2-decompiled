@@ -1,5 +1,7 @@
 // @flags /O2 /GL- /GX
 // A linear cast sweeps the first shape past the second to find when they touch.
+// Two functions do this in the same way. havok_pair_linear_cast looks up a closest point query by the two
+// shape types. havok_pair_agent_linear_cast asks the pair's own collision agent instead.
 // Each closest point query gives the gap and normal used to advance the moving shape
 // without crossing the plane that separates the shapes.
 
@@ -10,6 +12,7 @@
 #include "havok_pair_linear_cast.h"
 #include "havok_dot_products.h"
 
+// The start of a shape's virtual table. The cast asks only for the shape's type (e_havok_shape_type).
 class c_havok_cast_shape
 {
 public:
@@ -87,32 +90,23 @@ struct s_havok_pair_cast_result
 class c_havok_cast_result_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void destroy(unsigned int flags) {}
 	virtual void add_hit(s_havok_pair_cast_result const *hit) {}
 
 	float early_out;
 };
 
-// Point queries measure the cutoff in distance units.
-class c_havok_cast_point_collector
-{
-public:
-	float early_out;
-
-	virtual ~c_havok_cast_point_collector() {}
-	virtual void add_hit(c_havok_linear_cast_hit const *candidate) {}
-};
-
+// Keeps the nearest of the points that a closest point query reports. Its cutoff early_out is a distance.
 class c_havok_cast_nearest_collector : public c_havok_closest_hit_collector
 {
 public:
- c_havok_cast_nearest_collector() { reset(); }
- void reset()
- {
-  has_hit = false;
-  hit.position.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] = k_real_max;
-  early_out = k_real_max;
- }
+	c_havok_cast_nearest_collector() { reset(); }
+	void reset()
+	{
+		has_hit = false;
+		hit.position.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] = k_real_max;
+		early_out = k_real_max;
+	}
 };
 
 struct s_havok_cast_distance_query;
@@ -134,7 +128,7 @@ CHECK_LAYOUT(offsetof(s_havok_cast_dispatch_table, handlers) ==
 struct s_havok_linear_cast_limits
 {
 	char unknown0[0x18];
-	float tolerance;
+	float cast_tolerance; // A gap this small counts as touching.
 	long iterations;
 };
 
@@ -142,7 +136,7 @@ struct s_havok_cast_distance_query
 {
 	s_havok_cast_dispatch_table const *dispatcher;
 	long collision_filter;
-	float tolerance;
+	float query_tolerance; // The closest point query looks for gaps up to this distance.
 	s_havok_linear_cast_limits const *config;
 };
 
@@ -158,8 +152,10 @@ struct s_havok_linear_cast_input
 	float extra_tolerance;
 };
 
+// Sweeps the moving body toward the target and reports a hit as a fraction of the full movement.
 // Both shape types select the closest point routine. Before testing for approach, the cast sends
-// the nearest starting contact to the optional second collector if its gap is below the original tolerance.
+// the nearest starting contact with its signed gap to the optional start collector if the gap is below
+// the original tolerance.
 // If the iteration limit runs out, the main collector still receives the last estimate.
 // @retail 0x2fe830
 void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_body, void const *query, void *hit_collector, void *start_collector)
@@ -168,10 +164,10 @@ void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_
 	s_havok_linear_cast_body const *b = (s_havok_linear_cast_body const *)target_body;
 	s_havok_linear_cast_input const *input = (s_havok_linear_cast_input const *)query;
 	c_havok_cast_result_collector *collector = (c_havok_cast_result_collector *)hit_collector;
-	c_havok_cast_result_collector *second_collector = (c_havok_cast_result_collector *)start_collector;
+	c_havok_cast_result_collector *starting_contact_collector = (c_havok_cast_result_collector *)start_collector;
 	c_havok_cast_nearest_collector closest;
 	s_havok_cast_distance_query header = input->header;
-	header.tolerance += input->extra_tolerance;
+	header.query_tolerance += input->extra_tolerance;
 	long const first_type = a->shape->type();
 	long const second_type = b->shape->type();
 	s_havok_cast_proximity_callback const handler = input->header.dispatcher->handlers[first_type][second_type];
@@ -184,9 +180,9 @@ void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_
 	result.hit.set_normal(closest.hit.normal);
 	result.hit.take_point(closest.hit.position);
 	result.hit.set_distance(closest.hit.distance());
-	if (closest.hit.distance() < input->header.tolerance && second_collector != 0)
+	if (closest.hit.distance() < input->header.query_tolerance && starting_contact_collector != 0)
 	{
-		second_collector->add_hit(&result);
+		starting_contact_collector->add_hit(&result);
 	}
 
 	// Project the entire sweep onto the starting normal. A negative projection closes the gap.
@@ -201,7 +197,7 @@ void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_
 	{
 		return;
 	}
-	if (closest.hit.distance() <= input->header.config->tolerance)
+	if (closest.hit.distance() <= input->header.config->cast_tolerance)
 	{
 		if (closest.hit.distance() > 0.0f)
 		{
@@ -233,7 +229,7 @@ void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_
 			// supplies a fresh separating plane for the remaining part of the sweep.
 			s_havok_placement_vectors const *placement = a->placement;
 			__m128 const single = _mm_set_ss(result.hit.distance());
-			moved.rows[5] = _mm_add_ps(placement->rows[5], _mm_mul_ps(_mm_shuffle_ps(single, single, 0), input->direction));
+			moved.rows[_havok_placement_row_translation] = _mm_add_ps(placement->rows[_havok_placement_row_translation], _mm_mul_ps(_mm_shuffle_ps(single, single, 0), input->direction));
 			handler(&moved_a, b, &header, &moved_closest);
 			if (!moved_closest.has_hit)
 			{
@@ -259,7 +255,7 @@ void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_
 			result.hit.take_point(moved_closest.hit.position);
 			result.hit.set_distance(fraction);
 			result.hit.set_normal(moved_closest.hit.normal);
-			if (moved_closest.hit.distance() <= input->header.config->tolerance)
+			if (moved_closest.hit.distance() <= input->header.config->cast_tolerance)
 			{
 				break;
 			}
@@ -268,6 +264,7 @@ void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_
 	collector->add_hit(&result);
 }
 
+// The start of a collision agent's virtual table, as in c_shape_pair_queries. The cast calls only get_closest.
 class c_havok_cast_proximity_query
 {
 public:
@@ -276,9 +273,10 @@ public:
 	virtual void get_closest(s_havok_linear_cast_body const *a, s_havok_linear_cast_body const *b, s_havok_cast_distance_query const *header, c_havok_cast_nearest_collector *collector) {}
 };
 
+// Sweeps the first body toward the second and reports a hit as a fraction of the full movement.
 // This cast asks the pair agent for closest points at each step. It checks for a missing hit
-// only at the starting position. As in havok_pair_linear_cast, the optional second collector
-// receives starting contacts with their separation distances.
+// only at the starting position. As in havok_pair_linear_cast, the optional start collector
+// receives the nearest starting contact with its separation distance.
 // @retail 0x2fec10
 void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_body, void const *second_body,
 	void const *cast_input, void *hit_collector, void *start_collector)
@@ -288,10 +286,10 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_bod
 	s_havok_linear_cast_body const *b = (s_havok_linear_cast_body const *)second_body;
 	s_havok_linear_cast_input const *input = (s_havok_linear_cast_input const *)cast_input;
 	c_havok_cast_result_collector *collector = (c_havok_cast_result_collector *)hit_collector;
-	c_havok_cast_result_collector *second_collector = (c_havok_cast_result_collector *)start_collector;
+	c_havok_cast_result_collector *starting_contact_collector = (c_havok_cast_result_collector *)start_collector;
 	c_havok_cast_nearest_collector closest;
 	s_havok_cast_distance_query header = input->header;
-	header.tolerance += input->extra_tolerance;
+	header.query_tolerance += input->extra_tolerance;
 	query->get_closest(a, b, &header, &closest);
 	if (!closest.has_hit)
 	{
@@ -302,9 +300,9 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_bod
 	result.hit.take_point(closest.hit.position);
 	result.hit.set_distance(closest.hit.distance());
 	// Starting contacts still use the original tolerance.
-	if (closest.hit.distance() < input->header.tolerance && second_collector != 0)
+	if (closest.hit.distance() < input->header.query_tolerance && starting_contact_collector != 0)
 	{
-		second_collector->add_hit(&result);
+		starting_contact_collector->add_hit(&result);
 	}
 	// The sweep must close the gap along the normal.
 	float const approach = havok_vector_dot3(closest.hit.normal, input->direction);
@@ -318,7 +316,7 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_bod
 		return;
 	}
 	// Within cast tolerance, the first plane gives the hit fraction.
-	if (closest.hit.distance() <= input->header.config->tolerance)
+	if (closest.hit.distance() <= input->header.config->cast_tolerance)
 	{
 		if (closest.hit.distance() > 0.0f)
 		{
@@ -347,9 +345,9 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_bod
 		for (int i = input->header.config->iterations - 1; i >= 0; i--)
 		{
 			moved_closest.reset();
-			__m128 const translation = a->placement->rows[5];
+			__m128 const translation = a->placement->rows[_havok_placement_row_translation];
 			__m128 const single = _mm_set_ss(result.hit.distance());
-			moved.rows[5] = _mm_add_ps(translation, _mm_mul_ps(_mm_shuffle_ps(single, single, 0), input->direction));
+			moved.rows[_havok_placement_row_translation] = _mm_add_ps(translation, _mm_mul_ps(_mm_shuffle_ps(single, single, 0), input->direction));
 			query->get_closest(&moved_a, b, &header, &moved_closest);
 			float const moved_approach = havok_vector_dot3(moved_closest.hit.normal, input->direction);
 			if (moved_approach >= 0.0f)
@@ -372,7 +370,7 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_bod
 			result.hit.take_point(moved_closest.hit.position);
 			result.hit.set_distance(fraction);
 			result.hit.set_normal(moved_closest.hit.normal);
-			if (moved_closest.hit.distance() <= input->header.config->tolerance)
+			if (moved_closest.hit.distance() <= input->header.config->cast_tolerance)
 			{
 				break;
 			}

@@ -3,6 +3,8 @@
 #ifndef HAVOK_PAIRED_SHAPE_EXPORT_H
 #define HAVOK_PAIRED_SHAPE_EXPORT_H
 
+#include "shape_user_value.h"
+
 struct s_havok_paired_shape_description
 {
 	long user_value;
@@ -13,7 +15,7 @@ struct s_havok_paired_shape_description
 class c_havok_paired_shape_source
 {
 public:
-	char field_0[0xc];
+	c_havok_shape_user_value shape_header; // Reference header followed by the user value.
 	long bounding_shape;
 	long ray_target;
 

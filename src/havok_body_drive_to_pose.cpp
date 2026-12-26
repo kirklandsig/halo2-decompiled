@@ -45,7 +45,8 @@ public:
 	virtual void store_linear_velocity(__m128 const *velocity) {}
 	virtual void store_angular_velocity(__m128 const *velocity) {}
 
-	// Padding after the virtual table pointer brings the first field to offset 0x10.
+	// The vectors below need 16-byte alignment, which puts the first field of the class at offset 0x10 and
+	// not directly behind the virtual table pointer.
 	char unknown10[0x20 - 0x10];
 	// The local centre of mass is relative to the body's origin.
 	s_havok_quaternion_rotated_vector local_center_of_mass;
@@ -54,6 +55,8 @@ public:
 	// This is the current centre of mass in world coordinates.
 	__m128 world_center_of_mass;
 };
+CHECK_OFFSET(c_havok_motion_velocity_control, local_center_of_mass, 0x20);
+CHECK_OFFSET(c_havok_motion_velocity_control, world_center_of_mass, 0x70);
 
 // Returns the angle in radians, clamping the result to 0 or pi for cosines outside [-1, 1].
 static inline float havok_angle_from_cosine(float cosine)

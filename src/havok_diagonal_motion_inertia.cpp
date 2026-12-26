@@ -1,13 +1,17 @@
 // @flags /O2 /GL-
+// These methods set inverse mass and inertia, compute both inertia matrices in world coordinates
+// and accumulate force and torque separately for the next velocity update.
 // A body's diagonal stores the three inverse principal moments of inertia and the inverse mass.
 // Rotating a diagonal tensor D into world space gives R * D * R^T, where R is the body's rotation.
+// Forces and torques add up here until the next update. A force beside the center of mass also gives a torque.
 #include "havok_diagonal_motion.h"
 #include "havok_constraint_builders.h"
+#include "havok_motion_force_view.h"
 
 static inline __m128 havok_inertia_broadcast_diagonal(float value)
 {
 	__m128 single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_havok_splat_x);
 }
 
 struct s_havok_principal_inverse_inertia
@@ -23,15 +27,16 @@ struct s_havok_principal_inverse_inertia
 	}
 };
 
+// This view of c_havok_diagonal_inertia_motion reads the rotation as three columns.
 class c_havok_world_inertia_view
 {
 public:
 	char unknown0[0x2c];
 	float inverse_mass;
-	char unknown30[0x40];
+	char orientation_velocities_and_sweep[0x40];
 	__m128 world_centre_and_fraction;
 	hkRotation rotation;
-	char unknownb0[0x30];
+	char translation_and_saved_velocities[0x30];
 	s_havok_principal_inverse_inertia diagonal;
 	__m128 force;
 	__m128 torque;
@@ -40,6 +45,7 @@ public:
 	void havok_motion_get_world_inertia(s_havok_rotation_matrix *out) const;
 };
 
+// Writes the inverse inertia matrix in world coordinates.
 // Scaling the rotation columns by the inverse moments forms R * D without building a diagonal matrix.
 // @retail 0x31ab80
 void c_havok_world_inertia_view::havok_motion_get_world_inverse_inertia(s_havok_rotation_matrix *out) const
@@ -51,6 +57,7 @@ void c_havok_world_inertia_view::havok_motion_get_world_inverse_inertia(s_havok_
 	out->havok_rotation_multiply_by_transpose(&scaled, &rotation);
 }
 
+// Writes the inertia matrix in world coordinates.
 // The reciprocals recover the principal moments before the tensor rotates into world space.
 // @retail 0x31ac20
 void c_havok_world_inertia_view::havok_motion_get_world_inertia(s_havok_rotation_matrix *out) const
@@ -81,6 +88,7 @@ void c_havok_diagonal_inertia_motion::havok_motion_set_inverse_mass(float new_in
 	diagonal[3] = new_inverse_mass;
 }
 
+// Adds to the force waiting for the next velocity update.
 // @retail 0x31aca0
 void c_havok_diagonal_inertia_motion::add_force(__m128 const &added_force)
 {
@@ -109,6 +117,7 @@ void c_havok_diagonal_inertia_motion::set_inertia_diagonal(hkRotation const &ine
 	diagonal[3] = saved_inverse_mass;
 }
 
+// Copies the three inverse moments from the local matrix without changing inverse mass.
 // @retail 0x31ae40
 void c_havok_diagonal_inertia_motion::set_inverse_diagonal(hkRotation const &inverse_inertia_tensor)
 {
@@ -130,4 +139,23 @@ void c_havok_diagonal_inertia_motion::inertia_in_world_space(__m128 *out) const
 void c_havok_diagonal_inertia_motion::inverse_inertia_world(__m128 *out) const
 {
 	((c_havok_world_inertia_view const *)this)->havok_motion_get_world_inverse_inertia((s_havok_rotation_matrix *)out);
+}
+
+// The fourth component tells the next velocity update to apply the accumulated torque.
+// @retail 0x31acd0
+void c_havok_motion_force_view::add_force_at(__m128 const &added_force, __m128 const &point)
+{
+	force = _mm_add_ps(force, added_force);
+	__m128 const arm = _mm_sub_ps(point, world_centre_and_fraction);
+	__m128 const applied = added_force;
+	__m128 const moment = _mm_sub_ps(
+		_mm_mul_ps(_mm_shuffle_ps(arm, arm, 0xc9), _mm_shuffle_ps(applied, applied, 0xd2)),
+		_mm_mul_ps(_mm_shuffle_ps(arm, arm, 0xd2), _mm_shuffle_ps(applied, applied, 0xc9)));
+	torque = _mm_add_ps(torque, moment);
+	havok_motion_as_vector(torque)(3) = 1.0f;
+}
+
+void c_havok_diagonal_inertia_motion::push_at(__m128 const &added_force, __m128 const &point)
+{
+	((c_havok_motion_force_view *)this)->add_force_at(added_force, point);
 }

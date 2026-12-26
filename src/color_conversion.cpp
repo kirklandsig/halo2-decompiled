@@ -1,12 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Color conversions (red, green and blue to hue, saturation and value and back, and packed colors to separate
-   channels), and two helpers of the fog: the weighted sum of fog sheet settings and the planar fogs of a map. */
+/* Color conversions: red, green and blue to hue, saturation and value and back, and packed colors to separate
+   channels. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
-#include "globals.h"
 #include "color_conversion.h"
-#include "fog_records.h"
 #include "value_limits.h"
 
 #define k_hue_sector_count 6.0f
@@ -25,52 +23,6 @@ enum
 	_hue_sector_blue_to_magenta,
 	_hue_sector_magenta_to_red
 };
-
-// Adds fog sheet settings (two colors, minimum and maximum amounts, start and end distances) to the weighted
-// sum with blend_weight clamped to 0 through 1. The caller divides by the accumulated weight.
-// remainder starts at 1 and tracks the fraction left uncovered by successive contributions.
-// @retail 0x1317a0
-void fog_accumulate_layer_settings(const real *sheet_color, const real *secondary_sheet_color, real minimum_amount, real maximum_amount,
-	real start_distance, real end_distance, real blend_weight, s_weighted_accumulator *accumulator)
-{
-	if (blend_weight < 0.0f)
-	{
-		blend_weight = 0.0f;
-	}
-	else if (blend_weight > 1.0f)
-	{
-		blend_weight = 1.0f;
-	}
-	accumulator->color.red += sheet_color[0] * blend_weight;
-	accumulator->color.green += sheet_color[1] * blend_weight;
-	accumulator->color.blue += sheet_color[2] * blend_weight;
-	accumulator->secondary_color.red += secondary_sheet_color[0] * blend_weight;
-	accumulator->secondary_color.green += secondary_sheet_color[1] * blend_weight;
-	accumulator->secondary_color.blue += secondary_sheet_color[2] * blend_weight;
-	accumulator->minimum_amount += minimum_amount * blend_weight;
-	accumulator->maximum_amount += maximum_amount * blend_weight;
-	accumulator->start_distance += start_distance * blend_weight;
-	accumulator->end_distance += end_distance * blend_weight;
-	accumulator->weight += blend_weight;
-	accumulator->remainder *= 1.0f - blend_weight;
-}
-
-CHECK_OFFSET(s_loaded_scenario, planar_fog_count, 0x348);
-CHECK_OFFSET(s_loaded_scenario, planar_fogs, 0x34c);
-
-// Returns the scenario's s_planar_fog_entry or NULL if the index has no entry.
-// @retail 0x1318a0
-byte *scenario_get_planar_fog_entry(long index)
-{
-	s_loaded_scenario *scenario = g_scenario;
-	byte *result = 0;
-
-	if (scenario && index >= 0 && index < scenario->planar_fog_count)
-	{
-		result = (byte *)&scenario->planar_fogs[index];
-	}
-	return result;
-}
 
 // Converts a color from red, green and blue to hue, saturation and value, each from 0 to 1. The hue goes from
 // red (0) over green (1/3) and blue (2/3) back to red; it is 0 for a gray.

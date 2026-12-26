@@ -16,7 +16,7 @@ void c_game_engine_shared_updates::initialize_mode_state(long state_size, s_engi
 	((c_game_engine_interface *)this)->initialize_shared_settings(update);
 }
 
-// Copy requested settings into the update and return just the flags for those that changed.
+// Copies the requested settings that changed into the update and leaves just their flags in *flags.
 // @retail 0x2bce00
 void c_game_engine_shared_updates::build_mode_update(dword *flags, long state_size, long update)
 {

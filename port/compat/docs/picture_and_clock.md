@@ -11,7 +11,7 @@ rate](../../README.md#how-to-help). The tables name the game's functions, with t
   (`g_video_refresh_rate`, 60 or 50). In a game it waits for at least two refreshes, which is what holds the game to
   **30 pictures a second**; `main_time_wait_for_vblank` does the waiting. The menus' screens behind the main menu wait
   for one, so they are drawn up to 60 times a second as they are.
-- **Updates**: `game_time_compute_frame_ticks` (game_time_and_random.cpp) turns that time into 30 updates a second. It
+- **Updates**: `game_time_compute_frame_ticks` (game_time.cpp) turns that time into 30 updates a second. It
   keeps what is left over for the next picture, so a picture has none, one or two; more than two are dropped and the
   game runs slower than the clock. `game_loop_tick` (game_loop.cpp) is one update.
 - **With 60 pictures a second**, that is when `main_time_advance_frame` waits for one refresh and not for two, every
@@ -37,7 +37,7 @@ alone.
 | `object_render_state_update_lighting`, `packed_color_approach`, `vector3d_approach_direction_and_length` | object_lighting_update.cpp, render_lights_shadows_sky.cpp | the light on an object: asked for again after 3 to 60 pictures, then blended by a share a picture | light follows twice as fast, and twice the work | counted |
 | `cloths_update`, `cloth_move_vertices`, `cloth_get_wind` | flexible_surface.cpp | **cloth**: the time it is given is not used; one step a picture, its wind too | twice as fast | `cloths_update` counted, the rest read |
 | `antenna_simulate`, from `antennas_chains_advance_all` | flexible_chain.cpp | chains and antennas take the time, but their stiffness is a share a picture | stiffer | read |
-| `level_wind_update`, `level_wind_sample_noise` | vocalization_selection.cpp | the wind of a map's areas: a random step a picture, and gusts placed by a count of pictures | gusts twice as fast (smoke, sparks, chains) | `level_wind_update` counted |
+| `level_wind_update`, `level_wind_sample_noise` | level_wind.cpp | the wind of a map's areas: a random step a picture, and gusts placed by a count of pictures | gusts twice as fast (smoke, sparks, chains) | `level_wind_update` counted |
 | `weather_particles_update` | view_projection_and_weather.cpp | rain and snow: fall by the time, but the sideways drift takes a random step a picture | drifts more restlessly | read |
 | `layered_fog_update_wind` | view_projection_and_weather.cpp | drifting fog: moves by the time, turns by a share a picture | turns twice as fast | counted in the menus |
 | `exposure_update`, `exposure_histogram_measure_range` | fullscreen_passes.cpp | the picture's brightness, looked at every 8 pictures and a fifth of each look counts | the eye gets used to light twice as fast | `exposure_update` counted |

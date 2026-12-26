@@ -51,8 +51,10 @@ static __forceinline long network_session_manager_get_step(void)
 }
 
 // Gets the number of players in the match session, its maximum and its minimum. The arguments are the
-// addresses of three longs. There are counts only while the match gathers or registers its players.
-// Without a hopper, callers requesting the maximum must also supply space for the minimum.
+// addresses of three longs, or 0 for a count that is not wanted. Returns true only while a live match session gathers
+// or registers its players. The hopper, the matchmaking settings of a playlist, gives the two limits. Without one,
+// a request for the maximum writes the capacity of the session to both limits, so the caller must supply space for
+// both. A request for the minimum alone then leaves it as it was.
 // @retail 0x594a0
 bool __stdcall network_session_manager_player_counts(long players, long maximum, long minimum)
 {
@@ -129,8 +131,9 @@ bool network_session_manager_get_match(c_network_game_session **session)
 /* src/session_local_users.cpp */
 long network_session_interface_get_hopper_index(void);
 
-/* makes the online round, if there is one, end early and without statistics */
-static inline void session_tracking_changed(void)
+/* Makes the online round, if there is one, end early and without statistics. A round is a match that this console has
+   registered with the online service, which gets its results. */
+static inline void online_round_end_early_without_statistics(void)
 {
 	if (ONLINE_ROUND->state)
 	{
@@ -139,6 +142,7 @@ static inline void session_tracking_changed(void)
 	}
 }
 
+/* The same two sessions without the test, so the session can be one that is not in use. */
 static inline c_network_game_session *session_manager_party(void)
 {
 	return (c_network_game_session *)g_session_lifecycle_state.party_session;
@@ -149,6 +153,7 @@ static inline c_network_game_session *session_manager_match(void)
 	return (c_network_game_session *)g_session_lifecycle_state.match_session;
 }
 
+// Returns whether the manager is joining a session right now.
 // @retail 0x59260
 bool network_session_manager_is_joining(void)
 {
@@ -158,7 +163,8 @@ bool network_session_manager_is_joining(void)
 	return result;
 }
 
-/* With no session, this machine can lead the join. In a live session, only the leader can do so. */
+/* Finds out whether this machine can lead a join. Without a session it can, and in a live session only the leader
+   can. In any other state of the session the flag stays as the caller set it. */
 PRIVATE __forceinline void network_session_can_lead_join(const c_network_game_session *session, bool *can_lead)
 {
 	long session_state = session->state;
@@ -170,7 +176,7 @@ PRIVATE __forceinline void network_session_can_lead_join(const c_network_game_se
 
 // Asks the joining state to cancel a join under way, if this machine leads the party or has none.
 // @retail 0x59280
-void network_session_manager_check_joining_leader(void)
+void network_session_manager_request_join_cancellation(void)
 {
 	if (g_session_lifecycle_state.initialized &&
 		g_session_lifecycle_state.state == _session_manager_state_joining &&
@@ -199,14 +205,15 @@ bool network_session_manager_has_active_party(void)
 }
 
 // Makes the online round end early without statistics if it belongs to this session.
-// During a round the session must have a key.
+// During a round the session must be in use and have a key. Without them network_session_get_id returns null, which
+// the comparison does not test.
 // @retail 0x598f0
-void network_session_check_tracking(c_network_game_session *session)
+void network_session_end_round_early(c_network_game_session *session)
 {
 	if (ONLINE_ROUND->state)
 	{
 		if (!memcmp(&ONLINE_ROUND->session_id, network_session_get_id(session), sizeof(s_session_id)))
-			session_tracking_changed();
+			online_round_end_early_without_statistics();
 	}
 }
 
@@ -244,7 +251,7 @@ void network_session_manager_leave_party(bool close)
 	c_network_game_session *session = session_manager_party();
 	if (session->state)
 	{
-		network_session_check_tracking(session);
+		network_session_end_round_early(session);
 		if (close)
 			network_session_close(session);
 		else
@@ -259,7 +266,7 @@ void network_session_manager_leave_match(bool close)
 	c_network_game_session *session = session_manager_match();
 	if (session->state)
 	{
-		network_session_check_tracking(session);
+		network_session_end_round_early(session);
 		if (close)
 			network_session_close(session);
 		else
@@ -274,13 +281,13 @@ void network_session_manager_reset(void)
 	c_network_game_session *match_session = session_manager_match();
 	if (match_session->state)
 	{
-		network_session_check_tracking(match_session);
+		network_session_end_round_early(match_session);
 		network_session_close(match_session);
 	}
 	c_network_game_session *party_session = session_manager_party();
 	if (party_session->state)
 	{
-		network_session_check_tracking(party_session);
+		network_session_end_round_early(party_session);
 		network_session_close(party_session);
 	}
 	long state = g_session_lifecycle_state.state;
@@ -378,13 +385,13 @@ void network_session_manager_request_matchmaking_stop(void)
 {
 	if (g_session_lifecycle_state.state == _session_manager_state_matchmaking)
 	{
-		session_tracking_changed();
+		online_round_end_early_without_statistics();
 		network_session_request_matchmaking_stop(g_session_lifecycle_state.state_matchmaking.owner->party_session);
 	}
 }
 
-/* A failed request leaves the caller's flag unchanged. On failure the flag is read and written back, which only the
-   original compiler needs. */
+/* Requests the lobby mode for the session and sets the caller's flag if the request succeeds. On failure the flag keeps
+   its value. It is read and written back there, which only the original compiler needs. */
 PRIVATE __forceinline void network_session_manager_request_lobby(c_network_game_session *session, bool *is_requested)
 {
 	if (network_session_parameters_set_mode(session, _network_session_mode_lobby))
@@ -417,9 +424,9 @@ done:
 	return result;
 }
 
-// Uses the party through joining and the match from start-match through post-match. During matchmaking
-// the match takes precedence only if it exists and the selected hopper is valid and does not limit
-// the party.
+// Gets the session that the game works with at the moment: the party's through joining, the match session from
+// start-match through post-match. During matchmaking it is still the party's, unless there is a match session and the
+// selected hopper sets no limit to the size of a party, so that one party can fill the game.
 // @retail 0x596d0
 bool network_session_manager_get_session(c_network_game_session **session)
 {
@@ -556,8 +563,9 @@ void session_property_value_set_waiting_for_members(s_session_property_value *va
 #define SESSION_OWNER ((s_session_owner *)&g_session_lifecycle_state.state)
 #define SESSION_STATE(state) ((s_session_state_view *)&(state))
 
-// Sets up the client, the owner, the ten states and the two listings. Only the states of a match keep the
-// match session open when they begin.
+// Sets up the manager: the client, which answers requests to join the match, the owner, which is the part of the
+// manager that its states work with, the ten states and the two listings that make the sessions visible to others.
+// Only the states of a match keep the match session open when they begin.
 // @retail 0x58ee0
 bool network_session_manager_initialize(long out_of_band_sender, long channel_monitor, void *session_list,
 	c_network_game_session *party_session, c_network_game_session *joining_session, c_network_game_session *match_session)
@@ -626,19 +634,22 @@ void network_session_manager_dispose(void)
 	g_session_lifecycle_state.initialized = false;
 }
 
-// Starts to join a session by its target, with the given users. An online round ends early.
+// Starts to join the session of a friend. The target is an XONLINE_FRIEND, whose session ID is looked up, and users
+// holds the XUIDs of user_count local players. can_join_private lets them take private slots. Any online round ends
+// early without statistics, even if the join fails.
 // @retail 0x59200
 void network_session_manager_join(const void *target, long user_count, const void *users, bool can_join_private)
 {
-	session_tracking_changed();
+	online_round_end_early_without_statistics();
 	g_session_lifecycle_state.state_joining.session_state_joining_begin_by_id(can_join_private, target, user_count, users);
 }
 
-// Starts to join a session that a search found, with the given users. An online round ends early.
+// Starts to join a session that a search found. The users and the online round are treated as in
+// network_session_manager_join.
 // @retail 0x59230
 void network_session_manager_join_description(const s_session_description *description, long user_count, const void *users)
 {
-	session_tracking_changed();
+	online_round_end_early_without_statistics();
 	g_session_lifecycle_state.state_joining.session_state_joining_begin_with_description(description, user_count, users);
 }
 
@@ -663,14 +674,74 @@ bool __stdcall network_session_manager_host_session(long network_type, const XNK
 	return result;
 }
 
+// Hosts a party session for this console alone.
 // @retail 0x591e0
 bool network_session_manager_host_offline(void)
 {
 	return network_session_manager_host_session(_network_session_type_offline, NULL, NULL);
 }
 
+// Hosts a party session over System Link, the local network.
 // @retail 0x591f0
 bool network_session_manager_host_system_link(void)
 {
 	return network_session_manager_host_session(_network_session_type_system_link, NULL, NULL);
+}
+
+/* The one field of a c_network_game_session that the function below reads, its state (e_network_session_state). It is
+   zero while the session is not in use. */
+struct s_network_session_state_view
+{
+	byte unknown00[0x741c];
+	long session_state;
+};
+
+// Gets the session that goes with the manager's state: the party's through matchmaking and the match session from
+// start-match through post-match. Returns false if that session is not in use. Unlike
+// network_session_manager_get_session it never prefers the match during matchmaking.
+// @retail 0x597d0
+bool network_session_manager_get_active(s_network_session_state_view **out)
+{
+	bool result = false;
+	long state = _session_manager_state_none;
+	if (g_session_lifecycle_state.initialized)
+		state = g_session_lifecycle_state.state;
+
+	switch (state)
+	{
+	case _session_manager_state_pre_game:
+	case _session_manager_state_start_game:
+	case _session_manager_state_in_game:
+	case _session_manager_state_post_game:
+	case _session_manager_state_joining:
+	case _session_manager_state_matchmaking:
+		result = false;
+		if (g_session_lifecycle_state.initialized)
+		{
+			s_network_session_state_view *session = g_session_lifecycle_state.party_session;
+			if (session->session_state)
+			{
+				if (out)
+					*out = session;
+				result = true;
+			}
+		}
+		break;
+	case _session_manager_state_start_match:
+	case _session_manager_state_in_match:
+	case _session_manager_state_post_match:
+		result = false;
+		if (g_session_lifecycle_state.initialized)
+		{
+			s_network_session_state_view *session = g_session_lifecycle_state.match_session;
+			if (session->session_state)
+			{
+				if (out)
+					*out = session;
+				result = true;
+			}
+		}
+		break;
+	}
+	return result;
 }

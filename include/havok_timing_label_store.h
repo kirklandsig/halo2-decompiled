@@ -1,4 +1,6 @@
-/* The recorder keeps one copy of each timing label per source address. */
+/* The label store keeps one copy of each timing label per source address.
+   The recorder appends the timing marks for a simulation step to the same byte array.
+   The saved marks still refer to the original label addresses. */
 
 #ifndef HAVOK_TIMING_LABEL_STORE_H
 #define HAVOK_TIMING_LABEL_STORE_H
@@ -22,6 +24,9 @@ public:
 	s_havok_labels names;
 	s_havok_bytes bytes;
 
+	/* Keeps a copy of the label if its address is new. A zero length includes the first
+	   string through its terminating null. An explicit length can cover two adjacent strings.
+	   The source must be readable through the length rounded up to a multiple of four bytes. */
 	void havok_timing_keep_label(char const *text, unsigned int length);
 };
 
@@ -29,11 +34,12 @@ public:
 class c_havok_timing_recorder : public c_havok_timing_label_store
 {
 public:
-	long field_18;
-	long field_1c;
+	long first_recorder_word;
+	long second_recorder_word;
 	char const *first_label;
 	char const *second_label;
 
+	/* Appends a complete block. If the save stops early, the store keeps any labels already copied. */
 	void havok_timing_save_marks();
 };
 

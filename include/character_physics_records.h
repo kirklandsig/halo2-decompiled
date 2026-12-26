@@ -23,7 +23,7 @@
 
 struct s_biped_movement;
 struct s_animation_state;
-class c_z_shape_view;
+class c_shape_kind_view;
 
 /* The character keeps this header followed by the state of its current physics mode. */
 struct s_character_motion_header
@@ -196,7 +196,7 @@ struct s_biped_movement_input
 		long direct_acceleration_bits; /* Copied as a word from the player settings. */
 		real direct_acceleration;
 	};
-	c_z_shape_view *requested_shape; /* NULL skips the standing test */
+	c_shape_kind_view *requested_shape; /* NULL skips the standing test */
 };
 CHECK_SIZE(s_biped_movement_input, 0x150);
 CHECK_OFFSET(s_biped_movement_input, mode, 0x0);
@@ -264,7 +264,7 @@ struct s_biped_physics_move
 	byte unknown55[0x3];
 	union
 	{
-		point3f placement; /* where mode 4 or 5 puts the biped when placed is set */
+		point3f placement; /* where animation tracking puts the biped when placed is set */
 		vector3f placement_vector;
 	};
 	vector3f ground_velocity; /* velocity of the platform, supporting body or conveyor, otherwise zero */

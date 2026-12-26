@@ -19,17 +19,18 @@ struct s_item_type_definition;
 
 extern s_item_type_definition g_object_type_item;
 
-/* A hidden weapon still counts as held in hand until the carrier stows or drops it. */
+/* True if a unit carries the item and has not stowed it. A hidden weapon still counts as held in hand. */
 bool __fastcall item_is_held_in_hand(long item_index);
 
-/* Objective markers follow the carrier's head while the item is carried and the item itself when loose. */
+/* Gives the place where the marker of an objective belongs: at the carrier's head while the item is
+   carried and at the item itself when it is loose. */
 void __fastcall item_get_carried_position(long item_index, point3f *position);
 
 /* Returns true and writes the first active item with a running countdown. On failure leaves the index alone. */
 bool __stdcall items_find_detonating(long *item_index);
 
-/* A player's stowed items still count as carried. For an objective weapon the game also tracks which
-   player controls the carrier. */
+/* Records whether the item's carrier is controlled by a player. A player's stowed items count too. For an
+   objective weapon the game also tracks which player that is. */
 void __fastcall item_update_held_by_player(long item_index);
 
 /* Start the countdown effect and convert a random delay from seconds to ticks. Further hits leave a
@@ -48,14 +49,14 @@ void __fastcall item_put_in_inventory(long item_index);
    world forward if the old heading was vertical. */
 void __fastcall item_stand_upright(long object_index);
 
-/* Ignores attached, carried and nonaccelerating items. Otherwise adds impulse directly to linear velocity
-   in world units per second and adds random spin.
+/* Adds impulse directly to linear velocity in world units per second and adds random spin.
+   Skips attached items, carried items and items with the ignores_impulses flag.
    Outside multiplayer, trigger_effect also starts the countdown for items that detonate on impulse. */
 void __fastcall item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_effect);
 
-/* Pickup clears support and releases the item's simulation entity. Passing NONE for owner_index drops
-   the item, resets its age and requests a new simulation entity. Both changes update its scale and
-   the holder of an objective weapon. */
+/* Gives an item to a unit, or drops it if owner_index is NONE. Pickup clears support and releases the
+   item's simulation entity. A drop resets its age and requests a new simulation entity. Both changes
+   update its scale and the holder of an objective weapon. */
 void __fastcall item_set_owner_unit(long object_index, long owner_index);
 
 /* Bring the weapon out of inventory and join its marker to the unit's marker. A unit can hide attached

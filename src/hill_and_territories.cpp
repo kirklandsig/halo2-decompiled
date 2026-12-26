@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* King of the Hill scores players inside a boundary drawn from map markers.
    Territories awards points for holding marked areas after capture. Both modes use these
-   rules to update scores, show who controls each objective and send changes to clients. */
+   rules to update scores, show who controls each objective and send changes to clients.
+   In hill_game_engine.cpp, c_hill_game_engine::update calls hill_update_scores below.
+   In this file, c_territories_game_engine::update handles captures and scoring for Territories. */
 
 #include "simulation_types.h"
 #include "saved_game_variant_types.h"
@@ -48,6 +50,7 @@
 #include "game_engine_team_color.h"
 #include "game_results_recording.h"
 #include "multiplayer_starting_weapons.h"
+#include "hill_ring_drawing.h"
 #include "game_loop.h"
 #include "render_queue.h"
 #include "render_queue_sources.h"
@@ -60,7 +63,6 @@ void __stdcall hill_on_ring_pass(long, long, long, long, long, long, void *);
 
 enum
 {
-	k_hill_minimum_markers = 4,
 	k_hill_maximum_height_markers = 8,
 	k_hill_markers_per_segment = 2,
 	k_cubic_control_point_count = 4,
@@ -142,7 +144,6 @@ enum e_territory_name
 #define k_hill_crossing_epsilon 1e-4f
 #define k_hill_index_update_flag 0x20
 #define k_hill_occupants_update_flag 0x40
-#define k_hill_first_marker_type 11
 #define k_hill_height_padding_below 0.1f
 #define k_hill_height_padding_above 0.8f
 #define k_territory_holders_update_flag 0x20
@@ -207,7 +208,7 @@ struct s_territories_state
 CHECK_SIZE(s_territories_state, 0x118);
 CHECK_OFFSET(s_territories_state, marker_indices, 0x60);
 CHECK_OFFSET(s_territories_state, neutralization_ticks, 0x110);
-CHECK_OFFSET(s_multiplayer_match_state, stats, 0xfc);
+CHECK_OFFSET(s_multiplayer_match_state, game_type_state, 0xfc);
 
 /* Clients rebuild the hill polygon from the map. s_king_globals_update sends the same
    one-bit-per-player mask as an unsigned word. */
@@ -273,6 +274,7 @@ public:
 c_territories_game_engine g_territories_engine;
 c_game_engine *g_territories_mode_engine = &g_territories_engine;
 
+// Sets all four hill colors to white when the map starts.
 // @retail 0x2bd960
 void hill_reset_colors()
 {
@@ -290,7 +292,8 @@ void hill_reset_colors()
 bool c_hill_game_engine::player_has_bonus(long player_index, long bonus_type)
 {
 	s_player_datum *player =
-		(s_player_datum *)(g_player_records->data + (player_index & 0xffff) * (long)sizeof(s_player_datum));
+		(s_player_datum *)(g_player_records->data +
+			(player_index & k_record_pool_index_mask) * (long)sizeof(s_player_datum));
 	bool result = false;
 
 	if (player->ticks_in_hill > 0)
@@ -313,14 +316,14 @@ bool c_hill_game_engine::player_has_bonus(long player_index, long bonus_type)
 void c_hill_game_engine::on_player_kill(long killer_index, long victim_index, bool kill_uncredited, long award)
 {
 	if (((s_player_datum *)(g_player_records->data +
-		(victim_index & 0xffff) * (long)sizeof(s_player_datum)))->ticks_in_hill > 0 &&
+		(victim_index & k_record_pool_index_mask) * (long)sizeof(s_player_datum)))->ticks_in_hill > 0 &&
 		!kill_uncredited && killer_index != NONE && killer_index != victim_index)
 	{
 		game_results_add_player_counter(killer_index, game_engine_is_team_game(), _statistic_king_occupant_kills, 1);
 	}
 	if (killer_index != NONE && !kill_uncredited && killer_index != victim_index &&
 		((s_player_datum *)(g_player_records->data +
-			(killer_index & 0xffff) * (long)sizeof(s_player_datum)))->ticks_in_hill > 0)
+			(killer_index & k_record_pool_index_mask) * (long)sizeof(s_player_datum)))->ticks_in_hill > 0)
 	{
 		game_results_add_player_counter(killer_index, game_engine_is_team_game(), _statistic_king_kills_from_hill, 1);
 	}
@@ -367,7 +370,7 @@ void c_hill_game_engine::build_mode_update(dword *flags, long state_size, long u
 	*flags = result;
 }
 
-// Applies a hill update on a client. A round start or a new hill index rebuilds the boundary.
+// Applies a hill update on a client. Only a change of hill index rebuilds the boundary.
 // @retail 0x2bdc00
 bool c_hill_game_engine::apply_mode_update(dword flags, long state_size, long update_address)
 {
@@ -636,7 +639,8 @@ void s_hill_polygon::hill_set(long hill_index)
 // Player lookups here and above use the record size as a signed byte stride to match the original's code.
 static inline s_player_datum *player_get_unchecked(long player_index)
 {
-	return (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * (long)sizeof(s_player_datum));
+	return (s_player_datum *)(g_player_records->data +
+		(player_index & k_record_pool_index_mask) * (long)sizeof(s_player_datum));
 }
 
 // hill_color and hill_update_scores inline this test, while the statistics calls use game_engine_is_team_game.
@@ -646,7 +650,7 @@ static inline bool hill_is_team_game()
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		result = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
+		result = TEST_FIELD_BIT(g_current_game->variant_flags.teams_enabled);
 	}
 	return result;
 }
@@ -664,7 +668,7 @@ static __forceinline void local_marker_color_inline(s_color_bits *color)
 		{
 			s_player_datum *player =
 				(s_player_datum *)(g_player_records->data +
-				(local_player_index & 0xffff) * (long)sizeof(s_player_datum));
+				(local_player_index & k_record_pool_index_mask) * (long)sizeof(s_player_datum));
 
 			if (player->settings.representation_byte == k_first_alternate_style_model ||
 				player->settings.representation_byte == k_second_alternate_style_model)
@@ -763,7 +767,7 @@ void hill_marker(long local_player, s_hill_polygon *hill)
 			{
 				s_player_datum *player =
 					(s_player_datum *)(g_player_records->data +
-					(player_index & 0xffff) * (long)sizeof(s_player_datum));
+					(player_index & k_record_pool_index_mask) * (long)sizeof(s_player_datum));
 
 				if (player->unit_index != NONE)
 				{
@@ -834,7 +838,8 @@ bool hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon)
 	if (player_index != NONE && polygon->count >= k_hill_minimum_markers && !(polygon->count & 1))
 	{
 		s_player_datum *player =
-			(s_player_datum *)(g_player_records->data + (player_index & 0xffff) * (long)sizeof(s_player_datum));
+			(s_player_datum *)(g_player_records->data +
+				(player_index & k_record_pool_index_mask) * (long)sizeof(s_player_datum));
 
 		if (player->unit_index != NONE)
 		{
@@ -890,7 +895,7 @@ bool hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon)
 bool c_territories_game_engine::initialize_for_map()
 {
 	s_territories_state *state =
-		(s_territories_state *)((byte *)g_multiplayer_match_state + (long)offsetof(s_multiplayer_match_state, stats));
+		(s_territories_state *)((byte *)g_multiplayer_match_state + (long)offsetof(s_multiplayer_match_state, game_type_state));
 
 	memset(state, 0, (long)sizeof(s_territories_state));
 	for (long i = 0; i < k_maximum_territories; ++i)
@@ -931,8 +936,8 @@ static inline void territory_mark_holders_changed()
 	}
 }
 
-// A flag uses the territory number as its slot in the objective list.
-// Unregister the flag and mark it for deletion.
+// Unregisters the territory's flag and marks it for deletion.
+// The territory number identifies the flag's slot in the objective list.
 static inline void territory_drop_flag(long territory)
 {
 	s_game_engine_object_entry *entry = game_engine_find_objective_entry((short)territory);
@@ -1157,7 +1162,7 @@ void territories_update_players()
 	while (player_iterator_next((long *)&iterator))
 	{
 		s_territories_state *state = g_territories_game_state;
-		long player_slot = iterator.datum_index & 0xffff;
+		long player_slot = iterator.datum_index & k_record_pool_index_mask;
 
 		if (iterator.player->unit_index != NONE)
 		{
@@ -1255,11 +1260,13 @@ void territories_update_players()
 bool c_territories_game_engine::can_pick_up_objective(long player_index, long object_index)
 {
 	bool result = true;
-	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+	s_object_header_datum *header =
+		&((s_object_header_datum *)g_object_headers->data)[object_index & k_record_pool_index_mask];
 
 	if ((1 << header->type) & k_object_weapon_flag)
 	{
-		if (((s_weapon_definition *)g_tag_instances[header->object->definition_index & 0xffff].bytes)->objective_type ==
+		if (((s_weapon_definition *)g_tag_instances[header->object->definition_index &
+			k_tag_index_mask].bytes)->objective_type ==
 			_weapon_objective_flag_or_bomb)
 		{
 			result = false;
@@ -1268,13 +1275,15 @@ bool c_territories_game_engine::can_pick_up_objective(long player_index, long ob
 	return result;
 }
 
+// Territories uses the usual player bonus rules regardless of who holds the flags.
 // @retail 0x2c02e0
 bool c_territories_game_engine::player_has_bonus(long player_index, long bonus_type)
 {
 	return c_game_engine::player_has_bonus(player_index, bonus_type);
 }
 
-/* Scenarios without a string list supply an empty name. */
+/* Copies the localized territory name for string_handle into buffer.
+   The name stays empty if the scenario lacks a list, the table is unloaded or the handle is missing. */
 inline void scenario_get_string(long string_handle, word *buffer)
 {
 	long tag_index = g_scenario->territory_string_list_index;
@@ -1368,7 +1377,8 @@ void c_territories_game_engine::build_mode_update(dword *flags, long unused, lon
 		((c_game_engine_interface *)this)->build_shared_settings(shared_mask, (dword *)&result, (s_engine_settings *)update_address);
 	s_territories_state *state = g_territories_game_state;
 
-	// Send holder slots without their local pool salts.
+	// The host sends the holder's slot (the low 16 bits of the player index) or NONE.
+	// Each client supplies the upper 16 bits from its own player record.
 	if (*flags & k_territory_holders_update_flag)
 	{
 		bool changed = false;
@@ -1377,7 +1387,8 @@ void c_territories_game_engine::build_mode_update(dword *flags, long unused, lon
 		{
 			if ((short)state->marker_indices[i] != NONE)
 			{
-				long holder_slot = state->holder_indices[i] == NONE ? NONE : state->holder_indices[i] & 0xffff;
+				long holder_slot = state->holder_indices[i] == NONE ? NONE :
+					state->holder_indices[i] & k_record_pool_index_mask;
 
 				if (update->holder_slots[i] != holder_slot)
 				{
@@ -1411,8 +1422,9 @@ void c_territories_game_engine::build_mode_update(dword *flags, long unused, lon
 	*flags = result;
 }
 
-// Places a flag with the holder's colors and emblem at the territory marker. The territory
-// number identifies this flag in the list of objectives.
+// Places a flag with the holder's colors and emblem at the territory marker.
+// Returns the flag's object index or NONE if the marker is missing or creation fails.
+// The territory number identifies this flag in the list of objectives.
 // @retail 0x2c0980
 long territory_create_item(long player_index, long territory)
 {
@@ -1592,7 +1604,7 @@ void territories_update_holders()
 	bool has_player = player_iterator_next((long *)&iterator);
 	while (has_player)
 	{
-		long player_slot = iterator.datum_index & 0xffff;
+		long player_slot = iterator.datum_index & k_record_pool_index_mask;
 		long territory = (char)TERRITORY_PROGRESS(player_slot).current_territory;
 
 		if (territory != NONE && iterator.player->unit_index != NONE)
@@ -1601,8 +1613,8 @@ void territories_update_holders()
 
 			if (holder != NONE)
 			{
-				// Compare player slots here. The holder index also carries the pool salt.
-				holder &= 0xffff;
+				// Only the slot selects a progress timer. The upper bits identify the player record.
+				holder &= k_record_pool_index_mask;
 				if (holder != player_slot)
 				{
 					short team = iterator.player->team;
@@ -1671,7 +1683,7 @@ void territories_update_holders()
 	iterator.datum_index = NONE;
 	while (player_iterator_next((long *)&iterator))
 	{
-		long player_slot = iterator.datum_index & 0xffff;
+		long player_slot = iterator.datum_index & k_record_pool_index_mask;
 		long territory = (char)TERRITORY_PROGRESS(player_slot).current_territory;
 
 		if (territory != NONE && iterator.player->unit_index != NONE && (changed_territories & (1 << territory)))
@@ -1841,7 +1853,8 @@ void c_territories_game_engine::draw_player_hud(long local_player)
 	}
 }
 
-// A replicated slot has no salt. Reject free slots before rebuilding a local player index.
+// Returns the local player record for the host's slot, or null for an invalid or free slot.
+// The caller combines the record's identifier with the slot to rebuild the local player index.
 static inline byte *territory_player_from_slot(s_record_pool *players, long slot)
 {
 	byte *result = 0;
@@ -1921,7 +1934,8 @@ void __stdcall hill_on_ring_draw(void *submission)
 // @retail 0x2be670
 void hill_queue_ring(s_hill_polygon *hill)
 {
-	s_multiplayer_globals *definition = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
+	s_multiplayer_globals *definition =
+		(s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes;
 	s_multiplayer_globals_data *runtime = definition->data;
 	s_map_item_constants *constants = runtime->constants;
 

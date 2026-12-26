@@ -1,12 +1,15 @@
 // @flags /O2 /GL-
+// Finds keys in the hash table and removes them.
 // A lookup scans consecutive slots and wraps at the end of the table.
-// The first empty slot ends the search with a result of mask + 1.
+// The first empty slot ends the search with a result of mask + 1. A removal must therefore leave no empty slot
+// between a key and the slot where its lookup starts, and moves later keys of the run into the gap.
 
 #include "havok_hash_table.h"
 
 #define k_havok_hash_key_shift 4
 #define k_havok_hash_multiplier 0x9e3779b1
 
+// Returns the index of the key's slot, or mask + 1 if the key is absent.
 // @retail 0x2d9370
 unsigned long c_havok_hash_table::find(unsigned long key) const
 {
@@ -21,6 +24,7 @@ unsigned long c_havok_hash_table::find(unsigned long key) const
 	return mask + 1;
 }
 
+// Removes the entry in slot hole and repairs the run of occupied slots around it.
 // Move a later key and its value into the gap if a lookup would cross the gap to reach that key.
 // The start of the run determines how to compare slots when the run wraps around.
 // @retail 0x2d93b0

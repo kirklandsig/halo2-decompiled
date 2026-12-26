@@ -28,7 +28,7 @@
 #include "simulation_remote_machine_view.h"
 #include "texture_cache_bitmaps.h"
 #include "network_session_leader_query.h"
-#include "online_mutelist.h"
+#include "network_session_state_queries.h"
 #include "network_session_leave_query.h"
 #include "game_option_records.h"
 

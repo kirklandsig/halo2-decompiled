@@ -627,8 +627,8 @@ void WINAPI port_D3DDevice_PersistDisplay(void)
 }
 
 /* D3DDevice_SetFlickerFilter(filter) and D3DDevice_SetSoftDisplayFilter (enable): back_buffer_swap
-   when the settings change (g_runtime_device_configuration.quality, 0 to 5, and
-   g_runtime_device_configuration.extra's byte). Kept. */
+   when the settings change (g_runtime_device_configuration.flicker_filter_level, 0 to 5, and
+   g_runtime_device_configuration.soft_picture_filter's byte). Kept. */
 PORT_GFX_CALL(D3DDevice_SetFlickerFilter);
 void WINAPI port_D3DDevice_SetFlickerFilter(DWORD filter)
 {
@@ -638,7 +638,7 @@ void WINAPI port_D3DDevice_SetFlickerFilter(DWORD filter)
 PORT_GFX_CALL(D3DDevice_SetSoftDisplayFilter);
 void WINAPI port_D3DDevice_SetSoftDisplayFilter(BOOL enable)
 {
-	port_graphics.soft_display_filter = enable;
+	port_graphics.soft_picture_filter = enable;
 }
 
 /* D3DDevice_SetBackBufferScale(x, y): back_buffer_swap sets 1.0, 1.0 around

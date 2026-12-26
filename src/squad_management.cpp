@@ -16,7 +16,7 @@
 #include "slot_handler.h"
 #include "globals.h"
 #include "squads.h"
-#include "aim_assist_and_behavior_choice.h"
+#include "actor_behavior_choice.h"
 #include <math.h>
 #include <string.h>
 #include "object_iterator.h"
@@ -28,7 +28,7 @@
 
 #include "squad_management.h"
 #include "object_transforms.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "character_tag_accessors.h"
 #include "record_pool.h"
 #include "actor_props.h"
@@ -38,7 +38,7 @@
 #include "actor_unit_management.h"
 #include "game_allegiances.h"
 #include "player_hint_state.h"
-#include "character_motion_and_contacts.h"
+#include "player_hints.h"
 #include "simulation_entity_create.h"
 #include "unit_seat_filters.h"
 #include "unit_request_ticks.h"

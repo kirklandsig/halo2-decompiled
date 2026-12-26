@@ -90,16 +90,18 @@ c_havok_world::~c_havok_world()
 	havok_world_release_reference(dispatcher_reference);
 	dispatcher_reference = 0;
 	havok_world_release_reference(pair_filter_reference);
-	delete helper;
+	delete pair_dispatch_table;
 	if (volume_pair_listener_destructor != 0)
 	{
 		volume_pair_listener_destructor->destroy(1);
 	}
 	havok_world_release_reference(collision_filter_reference);
+	// 0x20 is the size of s_havok_collision_step_settings, which havok_world_construction.cpp defines.
 	void *step_settings = collision_input->block;
-	g_havok_block_allocator->release_block(step_settings, 0x20, 0x1a);
+	g_havok_block_allocator->release_block(step_settings, 0x20, k_havok_world_query_tag);
 	s_havok_world_query_settings *query_settings = collision_input;
-	g_havok_block_allocator->release_block(query_settings, 0x10, 0x1a);
+	g_havok_block_allocator->release_block(
+		query_settings, (long)sizeof(s_havok_world_query_settings), k_havok_world_query_tag);
 	if (contact_threshold_listener_destructor != 0)
 	{
 		contact_threshold_listener_destructor->destroy(1);

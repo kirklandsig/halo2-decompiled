@@ -43,12 +43,14 @@ enum e_object_looping_sound_bit
 		(1 << _object_looping_sound_timed_fade_bit) | (1 << _object_looping_sound_fast_fade_bit)
 };
 
-/* Chooses a permutation and records its start tick. Reuses a matching tag's slot and fades its old
-   sound unless the slot holds a unit for animation. Otherwise returns the first free or expired slot,
-   or NONE when all are busy. */
+/* Takes a slot for a sound that plays once and records its start tick. Also chooses one of the sound's
+   permutations, variations of the same sound, if it has a single pitch range. With several ranges playback
+   chooses later. Reuses a matching tag's slot and fades its old sound unless the slot holds a unit for
+   animation. Otherwise returns the first free or expired slot, or NONE when all are busy. */
 long __fastcall sound_impulse_slot_acquire(long tag_index);
 
-/* Returns the selected permutation's remaining time in thirtieths of a second, zero if absent or over. */
+/* Returns the time left in thirtieths of a second, or zero if the slot is missing or the time is over.
+   Uses the duration of the slot's permutation, or the whole tag's if the choice was left to playback. */
 long __fastcall sound_impulse_permutation_time_left(long tag_index);
 
 /* Returns game ticks left in the supplied interval from the slot's start tick. The duration is in
@@ -68,20 +70,21 @@ void __fastcall object_looping_sound_set_alternate(long datum_index, bool use_al
 /* Tells whether the first path is longer than the second, for sorting sound paths by distance. */
 long __stdcall sound_path_is_farther(long first_path, long second_path, real const *distances);
 
-/* Starts silent. attachment_index selects the object's attachment marker, or NONE for the first node.
+/* Creates a silent loop on an object, or an ambient loop if object_index is NONE.
+   attachment_index selects the object's attachment marker, or NONE for the first node.
    The named object function controls both playback and scale. A zero name gives a constant one.
-   NONE for the object creates an ambient loop. All four creation calls return a loop index or NONE
-   for a missing tag or a full pool. */
+   An ambient loop has no such function, so the caller must set explicit control and the scale before
+   the first update. All four creation calls return a loop index or NONE for a missing tag or a full pool. */
 long __fastcall looping_sound_new_attached(
 	long tag_index, long object_index, short attachment_index, long function_name);
 
 /* Creates an explicitly controlled loop at the given scale. An object index of NONE makes it ambient. */
 long __fastcall looping_sound_create(long tag_index, long object_index, real scale);
 
-/* The impact supplies the position and scale. */
+/* Creates a loop that follows an impact and takes its position and scale from it. */
 long __fastcall looping_sound_attach_to_impact(long tag_index, long impact_index);
 
-/* The effect supplies the position, facing and scale. */
+/* Creates a loop that follows an effect and takes its position, facing and scale from it. */
 long __fastcall looping_sound_attach_to_effect(long tag_index, long effect_index);
 
 /* Requests the normal ending if the tag has an active loop. */

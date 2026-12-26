@@ -19,7 +19,8 @@ public:
 #if !GAME_BUILD
 	// In the PC game, c_havok_overlap_volume supplies these slots so the world can ask any
 	// volume for its bounds through slot 6. Slots 0 through 4 belong to the reference object.
-	virtual void slot_5() {}
+	// Slot 5 tells a box (0) from a placed shape (1). Nothing in this file calls it.
+	virtual long kind() { return 0; }
 	virtual void get_bounds(s_havok_query_volume_bounds *bounds) {}
 #endif
 };
@@ -73,8 +74,9 @@ void *c_contact_query_world::add(void *volume)
 	return object;
 }
 
-// Removal listeners still see the owning world. The world then releases its reference and
-// fills the vacant slot with the last volume, so indices can change.
+// Takes a query volume out of the world and reports the overlaps that end. Removal listeners still see
+// the owning world. The world then releases its reference and fills the vacant slot with the last
+// volume, so indices can change.
 // @retail 0x30e5e0
 void c_contact_query_world::remove(void *volume)
 {

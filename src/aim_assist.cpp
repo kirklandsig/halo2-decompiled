@@ -1,0 +1,1543 @@
+// @flags /O2 /arch:SSE /Gr
+/* Aim assistance rates targets by angle and distance to guide the player's turn and shots. Start at
+   player_find_aim_target near the end. */
+#include "collision_flags.h"
+#include "object_kinds.h"
+#include "object_search_marks.h"
+#include "object_tag_definitions.h"
+#include "model_tag.h"
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+#include "base_definitions.h"
+#include "globals.h"
+#include "aim_assist.h"
+#include "player_control_gamepad_input.h"
+#include "unit_aim_target.h"
+#include "havok_components.h"
+#include "mouse_aim.h"
+#include "object_markers.h"
+#include "vector_products.h"
+
+#include "actor_behavior_command_script.h"
+#include "bipeds.h"
+#include "object_queries.h"
+#include "simulation_entity_create.h"
+#include "biped_airborne.h"
+#include "moving_platform_velocity.h"
+#include "clamped_arccosine.h"
+#include "weapons.h"
+#include "unit_object_type.h"
+#include "game_allegiances.h"
+#include "structure_cluster_portals.h"
+#include "collision_queries.h"
+#include "structure_location.h"
+#include "camera_modes.h"
+#include "vector_basis_and_quaternion.h"
+
+enum
+{
+	_biped_physics_walking = 1,
+	_weapon_tracking_lock_on = 1,
+	_weapon_tracking_homing = 2,
+	_simulation_distributed_client = 4,
+	_simulation_distributed_authority = 5,
+	k_target_marker_limit = 2,
+	k_aim_assist_candidate_limit = 64,
+	k_maximum_objects = 0x800,
+	k_object_partition_colliding_mask = 1
+};
+
+#define k_object_header_pending_deletion_flag 0x10
+#define k_object_visibility_hidden_flag 1
+#define k_object_motion_at_rest_flag 1
+#define k_object_attached_part_bit 26
+#define k_unit_uses_player_aim_assist_scale_bit 19
+#define k_unit_no_aim_assist_bit 21
+#define k_vehicle_aim_assist_without_team_bit 21
+#define k_weapon_aim_assist_requires_zoom_bit 5
+#define k_aim_limits_tracking_lock_on_flag 8
+#define k_aim_limits_tracking_homing_flag 0x10
+#define k_aim_limits_ready_to_lock_on_flag 0x20
+#define k_candidate_can_lock_on_flag 1
+#define k_candidate_can_home_flag 2
+#define k_biped_allows_lock 1
+#define k_biped_homing_mask 6
+#define k_marker_homing_mask 0x12
+#define k_minimum_aim_capsule_radius 0.0001f
+#define k_minimum_aim_planar_distance_squared 0.0001f
+#define k_untrackable_score_penalty 0.5f
+#define k_shot_view_ray_length 128.0f
+
+/* Records of the game, with only the fields that this file uses. */
+
+struct s_aim_object
+{
+	long definition_index;
+	dword visibility_flags;
+	byte unknown08[0x2b0 - 8];
+	real camouflage_strength;
+};
+
+struct s_aim_object_header
+{
+	short identifier;
+	byte flags;
+	byte type;
+	byte unknown04[4];
+	s_aim_object *object;
+};
+
+struct s_aim_player
+{
+	byte unknown00[0x2c];
+	long unit_index;
+	byte unknown30[0xc0 - 0x30];
+	char team;
+	byte unknownc1[0x174 - 0xc1];
+	long last_shot_target_index;
+	long last_shot_target_time;
+	byte unknown17c[0x21c - 0x17c];
+};
+
+struct s_unit_view
+{
+	byte unknown00[0x14];
+	long parent_index;
+	byte unknown18[0x1fc - 0x18];
+	short seat_index;
+};
+
+/* The comparison uses these fields of an aiming candidate (s_sort_candidate_view). */
+struct s_sort_element
+{
+	long identifier;
+	byte unknown04[0x24];
+	byte is_nonhostile;
+	byte unknown29[0x1b];
+	real distance;
+	real angle;
+	real primary_score;
+	real secondary_score;
+	real scaled_score;
+	byte tracking_flags;
+};
+
+#define OBJECT_HEADER(index) (&((s_aim_object_header *)g_object_headers->data)[(index) & 0xffff])
+
+s_aim_assist_weapon_limits const *g_aim_assist_sort_settings;
+
+// Tells whether a biped, vehicle or machine is shown and, if it is a unit, not fully camouflaged.
+// @retail 0x1a58b0
+bool aim_assist_object_can_be_target(long object_index)
+{
+	s_aim_object_header *header = (s_aim_object_header *)(g_object_headers->data + (object_index & 0xffff) * sizeof(s_aim_object_header));
+	s_aim_object *object = header->object;
+
+	if (((1 << header->type) & (k_object_unit_mask | k_object_machine_flag)) && !(header->flags & k_object_header_pending_deletion_flag) && !(object->visibility_flags & k_object_visibility_hidden_flag))
+	{
+		if (!((1 << header->type) & k_object_unit_mask) || 1.0f > object->camouflage_strength)
+			return true;
+	}
+	return false;
+}
+
+void capsule_find_point_nearest_line(vector3f const *capsule_axis, vector3f const *line_direction, point3f *out, point3f const *line_origin, point3f const *capsule_origin, real radius);
+
+/* Finds the point in the biped's aim capsule nearest the line from origin along direction.
+   Returns false if the radius is at most 0.0001. */
+// @retail 0x1a62e0
+bool aim_assist_get_biped_point(long object_index, point3f const *origin, vector3f const *direction, point3f *out)
+{
+	point3f bottom;
+	vector3f axis;
+	real radius;
+	bool result = false;
+	biped_get_autoaim_capsule(&bottom, &axis, object_index, &radius);
+	if (radius > k_minimum_aim_capsule_radius)
+	{
+		capsule_find_point_nearest_line(&axis, direction, out, origin, &bottom, radius);
+		result = true;
+	}
+	return result;
+}
+
+// Finds the point of a capsule nearest to a line: the nearest point of its axis, moved toward the line by at
+// most the radius. The capsule runs from capsule_origin along capsule_axis; the line runs from line_origin
+// along the unit vector line_direction.
+// @retail 0x1a6340
+void capsule_find_point_nearest_line(vector3f const *capsule_axis, vector3f const *line_direction, point3f *out, point3f const *line_origin, point3f const *capsule_origin, real radius)
+{
+	vector3f axis_line_cross;
+	cross3f(capsule_axis, line_direction, &axis_line_cross);
+	real cross_length_squared = axis_line_cross.i * axis_line_cross.i + axis_line_cross.k * axis_line_cross.k + axis_line_cross.j * axis_line_cross.j;
+
+	if (cross_length_squared > 0.0f)
+	{
+		vector3f origin_offset;
+		vector3d_from_points3d(capsule_origin, line_origin, &origin_offset);
+		vector3f offset_line_cross;
+		cross3f(&origin_offset, line_direction, &offset_line_cross);
+		real axis_fraction = offset_line_cross.j * axis_line_cross.j;
+		axis_fraction += offset_line_cross.k * axis_line_cross.k;
+		axis_fraction += offset_line_cross.i * axis_line_cross.i;
+		axis_fraction /= cross_length_squared;
+
+		axis_fraction = 0.0f > axis_fraction ? 0.0f : axis_fraction > 1.0f ? 1.0f : axis_fraction;
+		out->x = capsule_axis->i * axis_fraction + capsule_origin->x;
+		out->y = axis_fraction * capsule_axis->j + capsule_origin->y;
+		out->z = capsule_axis->k * axis_fraction + capsule_origin->z;
+	}
+	else
+	{
+		*out = *capsule_origin;
+	}
+
+	real delta_x = out->x - line_origin->x;
+	real delta_z = out->z - line_origin->z;
+	real delta_y = out->y - line_origin->y;
+	real dot = line_direction->k * delta_z;
+	dot += line_direction->i * delta_x;
+	dot += delta_y * line_direction->j;
+	real negative_dot = 0.0f - dot;
+	vector3f perpendicular;
+
+	perpendicular.i = line_direction->i * negative_dot + delta_x;
+	perpendicular.j = negative_dot * line_direction->j + delta_y;
+	perpendicular.k = line_direction->k * negative_dot + delta_z;
+	real perpendicular_length_squared = perpendicular.k * perpendicular.k + perpendicular.j * perpendicular.j + perpendicular.i * perpendicular.i;
+
+	if (perpendicular_length_squared > radius * radius)
+	{
+		scale_vector_by_double(&perpendicular, radius / sqrt(perpendicular_length_squared), &perpendicular);
+	}
+	out->x = out->x - perpendicular.i;
+	out->y = out->y - perpendicular.j;
+	out->z = out->z - perpendicular.k;
+}
+
+// Finds the point of a sphere nearest to a line: the center moved toward the line by at most the radius.
+// The line runs from line_origin along the unit vector line_direction.
+// @retail 0x1a65b0
+void sphere_find_point_nearest_line(vector3f const *line_direction, point3f *out, point3f const *center, point3f const *line_origin, real radius)
+{
+	*out = *center;
+
+	vector3f delta;
+	vector3d_from_points3d(line_origin, out, &delta);
+	real dot = line_direction->j * delta.j;
+	dot += line_direction->i * delta.i;
+	dot += line_direction->k * delta.k;
+	real negative_dot = 0.0f - dot;
+	vector3f perpendicular;
+
+	perpendicular.i = line_direction->i * negative_dot + delta.i;
+	perpendicular.j = line_direction->j * negative_dot + delta.j;
+	perpendicular.k = line_direction->k * negative_dot + delta.k;
+	real perpendicular_length_squared = perpendicular.k * perpendicular.k + perpendicular.j * perpendicular.j + perpendicular.i * perpendicular.i;
+
+	if (perpendicular_length_squared > radius * radius)
+	{
+		scale_vector_by_double(&perpendicular, radius / sqrt(perpendicular_length_squared), &perpendicular);
+	}
+	out->x = out->x - perpendicular.i;
+	out->y = out->y - perpendicular.j;
+	out->z = out->z - perpendicular.k;
+}
+
+// Orders two aiming candidates for sorting the best first: by the three strengths, then the smaller distance
+// and angle, then an enemy before others, then the object index. For a weapon that is ready to lock on or
+// tracks in homing mode, a candidate that it cannot track loses 0.5 of its first strength.
+// @retail 0x1a66f0
+int __cdecl aim_assist_candidate_compare(s_sort_element const *a, s_sort_element const *b)
+{
+	real score_a = a->primary_score;
+	real score_b = b->primary_score;
+
+	// Penalize targets the primary weapon cannot track.
+	if (g_aim_assist_sort_settings)
+	{
+		dword flags = g_aim_assist_sort_settings->flags;
+
+		if (flags & k_aim_limits_ready_to_lock_on_flag)
+		{
+			if (!(a->tracking_flags & k_candidate_can_lock_on_flag))
+				score_a -= k_untrackable_score_penalty;
+			if (!(b->tracking_flags & k_candidate_can_lock_on_flag))
+				score_b -= k_untrackable_score_penalty;
+		}
+		if (flags & k_aim_limits_tracking_homing_flag)
+		{
+			if (!(a->tracking_flags & k_candidate_can_home_flag))
+				score_a -= k_untrackable_score_penalty;
+			if (!(b->tracking_flags & k_candidate_can_home_flag))
+				score_b -= k_untrackable_score_penalty;
+		}
+	}
+
+	// Shot assistance takes priority over help turning the view.
+	if (score_a > score_b)
+		return -1;
+	if (score_b > score_a)
+		return 1;
+	if (a->secondary_score > b->secondary_score)
+		return -1;
+	if (b->secondary_score > a->secondary_score)
+		return 1;
+	if (a->scaled_score > b->scaled_score)
+		return -1;
+	if (b->scaled_score > a->scaled_score)
+		return 1;
+	// Prefer closer targets, then smaller turns, then enemies.
+	if (b->distance > a->distance)
+		return -1;
+	if (a->distance > b->distance)
+		return 1;
+	if (b->angle > a->angle)
+		return -1;
+	if (a->angle > b->angle)
+		return 1;
+	if (!a->is_nonhostile && b->is_nonhostile)
+		return -1;
+	if (a->is_nonhostile && !b->is_nonhostile)
+		return 1;
+	return (a->identifier & 0xffff) - (b->identifier & 0xffff);
+}
+
+// Tells whether the player's unit sits in a seat of its parent; also true when there is no unit.
+// @retail 0x1a6d30
+bool __fastcall player_is_seated_or_has_no_unit(long player_index)
+{
+	bool result = true;
+	long unit_index = ((s_aim_player *)g_player_records->data)[player_index & 0xffff].unit_index;
+
+	if (unit_index != NONE)
+	{
+		s_unit_view *unit = (s_unit_view *)OBJECT_HEADER(unit_index)->object;
+
+		if (unit->parent_index == NONE || unit->seat_index == NONE)
+			result = false;
+	}
+	return result;
+}
+
+#undef CANDIDATE
+
+struct s_surface_unit_view
+{
+	byte unknown00[0x14];
+	long parent_index;
+	byte unknown18[0xc1 - 0x18];
+	byte motion_state;
+	byte unknownc2[0x3dc - 0xc2];
+	byte movement_type;
+	byte unknown3dd[0x40c - 0x3dd];
+	long body_index;
+	byte unknown410[0x448 - 0x410];
+	long support_index;
+	byte unknown44c[4];
+	vector3f normal;
+};
+
+struct s_surface_support_view
+{
+	byte unknown00[0xb4];
+	long component_index;
+};
+
+PRIVATE __forceinline void vector3f_multiply_scalar(vector3f const *vector, real scalar, vector3f *result)
+{
+	result->i = vector->i * scalar;
+	result->j = vector->j * scalar;
+	result->k = vector->k * scalar;
+}
+
+// Gets the root object's velocity. For a walking biped on the ground it removes the part along the ground's normal. The
+// original looks up the velocity of what the biped stands on but then does not use it: reference_velocity
+// stays zero.
+// @retail 0x1a68a0
+void aim_assist_get_object_velocity(long object_index, vector3f *velocity)
+{
+	s_aim_object_header *header = OBJECT_HEADER(object_index);
+	if (((1 << header->type) & k_object_biped_flag))
+	{
+		s_surface_unit_view *unit = (s_surface_unit_view *)header->object;
+		if (unit->parent_index == NONE && !(unit->motion_state & k_object_motion_at_rest_flag) &&
+			unit->movement_type == _biped_physics_walking && !biped_is_airborne(object_index))
+		{
+			struct s_support_velocity_scratch
+			{
+				vector3f reference_velocity;
+				point3f sample_point;
+				vector3f platform_velocity;
+			};
+			s_support_velocity_scratch scratch;
+			scratch.reference_velocity = *g_real_math_zero_vector3d;
+			if (!object_get_platform_velocity(object_index, &scratch.platform_velocity, false) && unit->support_index != NONE)
+			{
+				s_surface_support_view *support = (s_surface_support_view *)object_try_get(unit->support_index, NONE);
+				if (support && support->component_index != NONE)
+				{
+					s_havok_component *component = havok_component_get(support->component_index);
+					long body_index = unit->body_index;
+					long clamped = body_index < 0 ? 0 : body_index > component->rigid_bodies.size - 1 ? component->rigid_bodies.size - 1 : body_index;
+					if (clamped == body_index)
+					{
+						object_get_world_position(object_index, &scratch.sample_point);
+						havok_component_rigid_body_point_velocity_get(&scratch.platform_velocity, body_index, component, &scratch.sample_point);
+					}
+				}
+			}
+			object_root_read_velocities(object_index, velocity, NULL);
+			vector3f relative;
+			vector3d_from_points3d((point3f const *)&scratch.reference_velocity, (point3f const *)velocity, &relative);
+			vector3f const *normal = &unit->normal;
+			real projection = dot3f(normal, &relative);
+			vector3f projected;
+			vector3f_multiply_scalar(normal, projection, &projected);
+			velocity->i -= projected.i;
+			velocity->j -= projected.j;
+			velocity->k -= projected.k;
+			return;
+		}
+	}
+	object_root_read_velocities(object_index, velocity, NULL);
+}
+
+struct s_target_marker
+{
+	long name;
+	real radius;
+	real maximum_facing_angle;
+	byte unknown0c[4];
+	real score_scale;
+	dword flags;
+	real maximum_distance;
+};
+
+struct s_target_marker_table
+{
+	byte unknown00[0x68];
+	long count;
+	s_target_marker *markers;
+};
+
+/* Finds the object and marker of a stored aim target, and the marker's one or two transforms. A target
+   without a marker (NONE) is the object itself, and the definition and transforms stay unset. */
+// @retail 0x1a6bf0
+bool aim_target_get_marker(s_unit_state_tail const *target, long *object_index,
+	long *marker_index, s_target_marker **definition, transform4x3f *first,
+	transform4x3f *second, bool *has_second)
+{
+	bool result = false;
+	long target_object_index = target->target_object_index;
+
+	if (target_object_index != NONE && object_try_get_bounded(target_object_index, NONE) && !(target->aim_flags_low & k_aim_requires_target))
+	{
+		*object_index = target_object_index;
+		*marker_index = target->target_marker_index;
+		if (*marker_index == NONE)
+			result = true;
+		else
+		{
+			long object_definition = OBJECT_HEADER(*object_index)->object->definition_index;
+			long model_tag = ((s_object_definition *)g_tag_instances[object_definition & 0xffff].bytes)->model_tag_index;
+			if (model_tag != NONE)
+			{
+				s_target_marker_table *model = (s_target_marker_table *)g_tag_instances[model_tag & 0xffff].bytes;
+				if (*marker_index >= 0 && *marker_index < model->count)
+				{
+					s_object_marker markers[k_target_marker_limit];
+					*definition = &model->markers[*marker_index];
+					long marker_name = (*definition)->name;
+					long marker_object = *object_index;
+					long count = object_find_markers(marker_object, marker_name, markers, k_target_marker_limit, false);
+					if (count)
+					{
+						*first = markers[0].matrix;
+						result = true;
+						if (count == k_target_marker_limit)
+						{
+							*second = markers[1].matrix;
+							*has_second = true;
+						}
+						else
+							*has_second = false;
+					}
+				}
+			}
+		}
+	}
+	return result;
+}
+
+/* The scores measure assistance for each weapon and for turning the view.
+   Bits 0 and 1 indicate whether a weapon can track the candidate in mode 1 or 2. */
+struct s_sort_candidate_view
+{
+	long object_index;
+	long marker_index;
+	point3f point;
+	real radius;
+	vector3f facing;
+	real maximum_facing_angle;
+	bool is_nonhostile;
+	byte unknown29[3];
+	vector3f offset;
+	vector3f direction;
+	real distance;
+	real angle;
+	real score;
+	real secondary_score;
+	real scaled_score;
+	dword flags;
+	real maximum_distance;
+};
+
+struct s_aim_assist_unit_weapons
+{
+	byte unknown00[0x212];
+	char current_weapon_index;
+	char secondary_weapon_index;
+	byte unknown214[4];
+	long weapons[k_unit_weapon_slot_count];
+};
+
+struct s_aim_assist_weapon_definition
+{
+	byte unknown00[0x12c];
+	dword flags;
+	byte unknown130[0x208 - 0x130];
+	real primary_angle;
+	real primary_range;
+	real scaled_angle;
+	real scaled_range;
+	real outer_angle;
+	byte unknown21c[0x294 - 0x21c];
+	short mode;
+};
+
+#define WEIGHT_MAX(a, b) ((a) > (b) ? (a) : (b))
+
+/* Reads the pool's data pointer again at each lookup. Written this way to match the original's code. */
+#define WEIGHT_OBJECT_HEADER(index) (&((s_aim_object_header *)((s_record_pool volatile *)g_object_headers)->data)[(index) & 0xffff])
+
+// Zoom narrows the primary weapon's aim angles and extends its ranges. The secondary fields keep the
+// second weapon's unzoomed limits. Returns false without a primary weapon or when that weapon requires
+// zoom for assistance and the player has not zoomed in.
+// @retail 0x1a50a0
+bool aim_assist_get_weapon_limits(long unit_index, short zoom_level, s_aim_assist_weapon_limits *weights)
+{
+	bool result = false;
+	if (unit_index != NONE)
+	{
+		s_aim_assist_unit_weapons *unit = (s_aim_assist_unit_weapons *)WEIGHT_OBJECT_HEADER(unit_index)->object;
+		short primary_slot = unit->current_weapon_index;
+		if (primary_slot != NONE)
+		{
+			long weapon_index = unit->weapons[primary_slot];
+			if (weapon_index != NONE)
+			{
+				s_aim_assist_weapon_definition *definition = (s_aim_assist_weapon_definition *)g_tag_instances[WEIGHT_OBJECT_HEADER(weapon_index)->object->definition_index & 0xffff].bytes;
+				if (zoom_level != NONE || !(bool)((definition->flags >> k_weapon_aim_assist_requires_zoom_bit) & 1))
+				{
+					// Zoom narrows the aim angles and extends the ranges.
+					real scale = weapon_zoom_level_to_scale(weapon_index, zoom_level);
+					real inverse_scale = 1.0f / scale;
+					weights->primary_angle = definition->primary_angle * inverse_scale;
+					weights->primary_range = definition->primary_range * scale;
+					weights->scaled_angle = definition->scaled_angle * inverse_scale;
+					weights->scaled_range = definition->scaled_range * scale;
+					real outer_angle = WEIGHT_MAX(definition->outer_angle, definition->primary_angle) * inverse_scale;
+					weights->outer_angle = outer_angle;
+					// An idle lock-on trigger takes precedence over active tracking.
+					weights->flags = 0;
+					weights->maximum_distance = 0.0f;
+					if (weapon_is_ready_to_track(weapon_index))
+					{
+						if (definition->mode == _weapon_tracking_lock_on)
+						{
+							weights->flags = k_aim_limits_ready_to_lock_on_flag;
+							weights->maximum_distance = weights->primary_range;
+						}
+					}
+					else if (weapon_is_tracking_target(weapon_index))
+					{
+						if (definition->mode == _weapon_tracking_lock_on)
+						{
+							weights->flags = k_aim_limits_tracking_lock_on_flag;
+							weights->maximum_distance = weights->primary_range;
+						}
+						else if (definition->mode == _weapon_tracking_homing)
+						{
+							weights->flags = k_aim_limits_tracking_homing_flag;
+							weights->maximum_distance = weights->primary_range;
+						}
+					}
+					// The second weapon can extend the reach of turn assistance.
+					unit = (s_aim_assist_unit_weapons *)WEIGHT_OBJECT_HEADER(unit_index)->object;
+					short secondary_slot = unit->secondary_weapon_index;
+					if (secondary_slot != NONE && unit->weapons[secondary_slot] != NONE)
+					{
+						long secondary_index = unit->weapons[secondary_slot];
+						definition = (s_aim_assist_weapon_definition *)g_tag_instances[WEIGHT_OBJECT_HEADER(secondary_index)->object->definition_index & 0xffff].bytes;
+						scale = weapon_zoom_level_to_scale(secondary_index, zoom_level);
+						inverse_scale = 1.0f / scale;
+						// Its shots always use the unzoomed limits.
+						weights->secondary_angle = definition->primary_angle;
+						weights->secondary_range = definition->primary_range;
+						weights->scaled_angle = WEIGHT_MAX(weights->scaled_angle, definition->scaled_angle * inverse_scale);
+						weights->scaled_range = WEIGHT_MAX(weights->scaled_range, definition->scaled_range * scale);
+						weights->outer_angle = WEIGHT_MAX(outer_angle, WEIGHT_MAX(definition->outer_angle, definition->primary_angle) * inverse_scale);
+					}
+					else
+					{
+						weights->secondary_angle = 0.0f;
+						weights->secondary_range = 0.0f;
+					}
+					result = true;
+				}
+			}
+		}
+	}
+	return result;
+}
+
+#undef WEIGHT_OBJECT_HEADER
+#undef WEIGHT_MAX
+
+struct s_target_occupant_view
+{
+	long definition_index;
+	byte unknown04[0x10 - 4];
+	long first_child_index;
+	byte unknown14[0x138 - 0x14];
+	short team;
+};
+
+struct s_target_seat_view
+{
+	dword flags;
+	byte unknown04[0xb0 - 4];
+};
+
+struct s_target_seats_definition
+{
+	byte unknown00[0x1cc];
+	s_target_seat_view *seats;
+};
+
+struct s_target_link_view
+{
+	long definition_index;
+	dword object_flags;
+	byte field_8[4];
+	long next_sibling_index;
+	long first_child_index;
+	long parent_index;
+	byte field_18[0xaa - 0x18];
+	byte object_type;
+	byte field_ab[0x10a - 0xab];
+	struct
+	{
+		word : 2;
+		word is_body_depleted : 1;
+		word : 13;
+	} vitality_bits;
+	byte field_10c[0x138 - 0x10c];
+	short team;
+};
+
+struct s_target_link_definition
+{
+	byte field_0[0xbc];
+	dword unit_flags;
+	byte field_c0[0x1ec - 0xc0];
+	dword vehicle_flags;
+};
+
+bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short team, bool *is_nonhostile);
+bool vehicle_check_riders_allegiance(long object_index, short team, bool *is_nonhostile);
+
+// Rejects the excluded object and units with depleted bodies or unit_flags bit 21 set. A vehicle without
+// a team must pass aim_assist_vehicle_is_valid.
+// @retail 0x1a5910
+bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index, short team, bool *is_nonhostile)
+{
+	bool result;
+	*is_nonhostile = false;
+	if (object_index != excluded_index)
+		result = true;
+	else
+		result = false;
+	if (result)
+	{
+		s_aim_object_header *header = OBJECT_HEADER(object_index);
+		if ((1 << header->type) & k_object_unit_mask)
+		{
+			s_target_link_view *object = (s_target_link_view *)header->object;
+			s_target_link_definition *definition;
+			s_target_link_definition **definition_reference = &definition;
+			/* Written this way to match the original's code. */
+			*definition_reference = (s_target_link_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+			short object_team = object->team;
+			result = !(bool)object->vitality_bits.is_body_depleted && !(bool)((definition->unit_flags >> k_unit_no_aim_assist_bit) & 1);
+			if (result)
+			{
+				if (((1 << object->object_type) & k_object_vehicle_flag) && object_team == NONE)
+					result = aim_assist_vehicle_is_valid(object_index, excluded_index, team, is_nonhostile);
+				else
+					*is_nonhostile = !game_is_team_hostile(team, object_team);
+			}
+		}
+	}
+	return result;
+}
+
+// Tells whether a vehicle without a team is a target: by its definition, by the parent it is a part of, or by
+// the riders on it and on its parts. Bit 26 of object_flags marks an object that is a part of its parent.
+// @retail 0x1a59f0
+bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short team, bool *is_nonhostile)
+{
+	s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
+	s_target_link_definition *definition = (s_target_link_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	*is_nonhostile = false;
+	if ((bool)((definition->vehicle_flags >> k_vehicle_aim_assist_without_team_bit) & 1))
+		return true;
+	if (object->parent_index != NONE && (bool)((object->object_flags >> k_object_attached_part_bit) & 1))
+	{
+		long parent_index = object->parent_index;
+		if ((1 << OBJECT_HEADER(parent_index)->type) & k_object_unit_mask)
+			return aim_assist_target_is_valid(parent_index, excluded_index, team, is_nonhostile);
+	}
+	if (vehicle_check_riders_allegiance(object_index, team, is_nonhostile))
+		return true;
+	long child_index = object->first_child_index;
+	while (child_index != NONE)
+	{
+		object = (s_target_link_view *)OBJECT_HEADER(child_index)->object;
+		if ((bool)((object->object_flags >> k_object_attached_part_bit) & 1) && ((1 << object->object_type) & k_object_unit_mask))
+		{
+			if (vehicle_check_riders_allegiance(child_index, team, is_nonhostile))
+				return true;
+		}
+		child_index = object->next_sibling_index;
+	}
+	return false;
+}
+
+/* The optimization is off here to match the original's code. */
+#pragma optimize("g", off)
+PRIVATE __forceinline s_aim_object_header *object_table_get_entry(long object_index)
+{
+	long table_index = object_index & 0xffff;
+	byte *headers = (byte *)g_object_headers->data;
+	return (s_aim_object_header *)(headers + table_index * sizeof(s_aim_object_header));
+}
+#pragma optimize("", on)
+
+// Checks riders for allegiance, skipping nonhostile riders in boarding seats.
+// @retail 0x1a5b00
+bool vehicle_check_riders_allegiance(long object_index, short team, bool *is_nonhostile)
+{
+	long object_offset = (object_index & 0xffff) * sizeof(s_aim_object_header);
+	s_target_seats_definition *definition = (s_target_seats_definition *)g_tag_instances[object_table_get_entry(object_index)->object->definition_index & 0xffff].bytes;
+	bool result = false;
+	s_unit_child_iterator iterator;
+	*is_nonhostile = false;
+	iterator.object_index = object_index;
+	iterator.unit_index = NONE;
+	iterator.seat_index = NONE;
+	iterator.next_index = ((s_target_occupant_view *)object_table_get_entry(object_index)->object)->first_child_index;
+	while (attached_unit_iterator_next(&iterator))
+	{
+		s_target_occupant_view *occupant = (s_target_occupant_view *)object_table_get_entry(iterator.unit_index)->object;
+		if (iterator.seat_index != NONE)
+		{
+			if (!game_is_team_hostile(team, occupant->team))
+			{
+				if (!(bool)((definition->seats[iterator.seat_index].flags >> _seat_boarding_bit) & 1))
+				{
+					result = true;
+					*is_nonhostile = result;
+					goto done;
+				}
+			}
+			else
+				result = true;
+		}
+	}
+done:
+	return result;
+}
+
+struct s_candidate_object_view
+{
+	long definition_index;
+	byte unknown04[0x3c - 4];
+	real radius;
+	byte unknown40[0xaa - 0x40];
+	byte type;
+};
+
+struct s_candidate_unit_definition
+{
+	byte unknown00[0x240];
+	dword flags;
+	real maximum_distance;
+};
+
+// Fills an aiming candidate with the point nearest to the line of aim and its direction, distance and angle.
+// The point can lie inside the sphere at first or the capsule from first to second. Without a marker,
+// only a biped qualifies, using its aim capsule.
+// @retail 0x1a5e40
+bool aim_assist_candidate_build(long object_index, bool is_nonhostile, long marker_index, s_target_marker const *marker,
+	transform4x3f const *first, transform4x3f const *second,
+	point3f const *origin, vector3f const *direction, s_sort_candidate_view *candidate)
+{
+	s_candidate_object_view *object = (s_candidate_object_view *)OBJECT_HEADER(object_index)->object;
+	bool result = false;
+	candidate->object_index = object_index;
+	candidate->marker_index = marker_index;
+	candidate->maximum_distance = 0.0f;
+	candidate->flags = 0;
+	if (marker_index == NONE)
+	{
+		// Only bipeds supply an aim point without a marker.
+		if (!((1 << object->type) & k_object_biped_flag))
+			goto done;
+		if (!aim_assist_get_biped_point(object_index, origin, direction, &candidate->point))
+			goto done;
+		s_candidate_unit_definition *definition = (s_candidate_unit_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		if (definition->flags & k_biped_allows_lock)
+			candidate->flags |= k_candidate_can_lock_on_flag;
+		else
+			candidate->flags &= ~k_candidate_can_lock_on_flag;
+		if (!(definition->flags & k_biped_homing_mask))
+			candidate->flags &= ~k_candidate_can_home_flag;
+		else
+			candidate->flags |= k_candidate_can_home_flag;
+		candidate->maximum_distance = definition->maximum_distance;
+		candidate->radius = object->radius;
+		candidate->maximum_facing_angle = 0.0f;
+		result = true;
+	}
+	else
+	{
+		// Two markers stretch the target sphere into a capsule.
+		if (second)
+		{
+			vector3f axis;
+			vector3d_from_points3d(&first->position, &second->position, &axis);
+			capsule_find_point_nearest_line(&axis, direction, &candidate->point, origin, &first->position, marker->radius);
+		}
+		else
+			sphere_find_point_nearest_line(direction, &candidate->point, &first->position, origin, marker->radius);
+		if (marker->flags & (int)k_marker_allows_lock)
+			candidate->flags |= k_candidate_can_lock_on_flag;
+		else
+			candidate->flags &= ~k_candidate_can_lock_on_flag;
+		if (!(marker->flags & k_marker_homing_mask))
+			candidate->flags &= ~k_candidate_can_home_flag;
+		else
+			candidate->flags |= k_candidate_can_home_flag;
+		candidate->maximum_distance = marker->maximum_distance;
+		candidate->radius = marker->radius;
+		candidate->maximum_facing_angle = marker->maximum_facing_angle;
+		candidate->facing = first->forward;
+		result = true;
+	}
+	if (result)
+	{
+		// Measure the turn from the current aim to that point.
+		vector3d_from_points3d(origin, &candidate->point, &candidate->offset);
+		candidate->direction = candidate->offset;
+		candidate->distance = vector3f_normalize_get_length(&candidate->direction);
+		candidate->is_nonhostile = is_nonhostile;
+		real cosine = dot3f(&candidate->direction, direction);
+		candidate->angle = arccosine_clamped(-1.0f > cosine ? -1.0f : cosine > 1.0f ? 1.0f : cosine);
+	}
+done:
+	return result;
+}
+
+// Computes the strengths of an aiming candidate from its angle and distance (aim_assist_get_falloff); false
+// when it is out of reach or its marker faces too far away. One that is not hostile keeps strengths of 0 and
+// counts only where the first strength would be full.
+// @retail 0x1a60f0
+bool aim_assist_candidate_score(s_sort_candidate_view *candidate, s_aim_assist_weapon_limits const *weights, real scale)
+{
+	bool result = true;
+	// Some markers only count when facing the player.
+	if (candidate->maximum_facing_angle > 0.0f)
+	{
+		vector3f reversed_direction;
+		reversed_direction.i = 0.0f - candidate->direction.i;
+		reversed_direction.j = 0.0f - candidate->direction.j;
+		reversed_direction.k = 0.0f - candidate->direction.k;
+		real cosine = dot3f(&candidate->facing, &reversed_direction);
+		cosine = -1.0f > cosine ? -1.0f : cosine > 1.0f ? 1.0f : cosine;
+		if (!(arccosine_clamped(cosine) <= candidate->maximum_facing_angle))
+			result = false;
+	}
+	if (result)
+	{
+		if (scale != 0.0f)
+		{
+			// Only lock-on rejects the whole target beyond tracking range.
+			if (weights->flags & k_aim_limits_tracking_lock_on_flag)
+			{
+				if (!(candidate->flags & k_candidate_can_lock_on_flag) || candidate->distance >
+					(candidate->maximum_distance == 0.0f ? weights->maximum_distance : candidate->maximum_distance))
+					result = false;
+			}
+			if ((candidate->flags & k_candidate_can_home_flag) && candidate->distance >
+				(candidate->maximum_distance == 0.0f ? weights->maximum_distance : candidate->maximum_distance))
+				candidate->flags &= ~k_candidate_can_home_flag;
+			if (result)
+			{
+				// Rate each weapon's shots and the player's turn separately.
+				if (!candidate->is_nonhostile)
+				{
+					candidate->score = aim_assist_get_falloff(candidate->angle, weights->primary_angle, candidate->distance, weights->primary_range);
+					candidate->secondary_score = aim_assist_get_falloff(candidate->angle, weights->secondary_angle, candidate->distance, weights->secondary_range);
+					candidate->scaled_score = scale * aim_assist_get_falloff(candidate->angle, weights->scaled_angle, candidate->distance, weights->scaled_range);
+					if (candidate->score == 0.0f && candidate->secondary_score == 0.0f && candidate->scaled_score == 0.0f)
+						result = false;
+				}
+				else
+				{
+					// Nonhostile targets require full primary strength but contribute no assistance.
+					real score = aim_assist_get_falloff(candidate->angle, weights->primary_angle, candidate->distance, weights->primary_range);
+					candidate->score = 0.0f;
+					candidate->secondary_score = 0.0f;
+					candidate->scaled_score = 0.0f;
+					if (score < 1.0f)
+						result = false;
+				}
+			}
+		}
+		else
+			result = false;
+	}
+	return result;
+}
+
+struct s_candidate_scale_view
+{
+	byte field_0[8];
+	real aim_assist_scale;
+};
+
+struct s_candidate_scale_globals
+{
+	byte field_0[0xf4];
+	s_candidate_scale_view *player_control_settings;
+};
+
+PRIVATE __forceinline s_target_link_definition *object_get_targeting_definition(long object_index)
+{
+	s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
+	return (s_target_link_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+}
+
+// Tests the biped's aim capsule and any target markers, keeping up to 64 candidates that pass scoring.
+// For units with unit_flags bit 19 set, the player control settings supply the aim assist scale.
+// @retail 0x1a5c00
+long aim_assist_add_object_candidates(s_aim_assist_weapon_limits const *weights, long object_index, bool is_nonhostile,
+	point3f const *origin, vector3f const *direction, long count, s_sort_candidate_view *candidates)
+{
+	s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
+	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	real scale = 1.0f;
+	if (((1 << object->object_type) & k_object_unit_mask) &&
+		(bool)((object_get_targeting_definition(object_index)->unit_flags >> k_unit_uses_player_aim_assist_scale_bit) & 1))
+		scale = ((s_candidate_scale_globals *)g_globals_tag)->player_control_settings->aim_assist_scale;
+	if (count < k_aim_assist_candidate_limit)
+	{
+		s_sort_candidate_view *first_candidate = &candidates[count];
+		if (aim_assist_candidate_build(object_index, is_nonhostile, NONE, NULL, NULL, NULL,
+			origin, direction, first_candidate) && aim_assist_candidate_score(first_candidate, weights, scale))
+			count++;
+	}
+	long model_tag = definition->model_tag_index;
+	if (model_tag != NONE)
+	{
+		s_target_marker_table *model = (s_target_marker_table *)g_tag_instances[model_tag & 0xffff].bytes;
+		for (long marker_index = 0; marker_index < model->count; marker_index++)
+		{
+			s_target_marker *marker = &model->markers[marker_index];
+			long name = marker->name;
+			s_object_marker markers[k_target_marker_limit];
+			long marker_count = object_find_markers(object_index, name, markers, k_target_marker_limit, false);
+			if (marker_count != 0)
+			{
+				s_object_marker *second = marker_count == k_target_marker_limit ? &markers[1] : NULL;
+				if (count < k_aim_assist_candidate_limit && aim_assist_candidate_build(object_index, is_nonhostile, marker_index, marker,
+					&markers[0].matrix, second ? &second->matrix : NULL,
+					origin, direction, &candidates[count]) &&
+					aim_assist_candidate_score(&candidates[count], weights, marker->score_scale * scale))
+				{
+					count++;
+				}
+			}
+		}
+	}
+	return count;
+}
+
+struct s_object_center_and_radius
+{
+	byte field_0[0x30];
+	point3f bounds_center;
+	real bounds_radius;
+};
+
+/* The cone test uses the squared distance from the aim origin to the centre of the object. */
+PRIVATE inline real aim_assist_distance_squared(vector3f const *delta)
+{
+	real result = delta->i * delta->i;
+	result += delta->j * delta->j;
+	result += delta->k * delta->k;
+	return result;
+}
+
+// Adds the objects of a chain of siblings that touch the aiming cone to the candidates. The cone reaches as
+// far as distance; cone_sine and cone_cosine are the sine and cosine of its angle. An object's children are
+// looked at only when it counts as a target itself.
+// @retail 0x1a56c0
+long __stdcall aim_assist_add_object_tree(s_aim_assist_weapon_limits const *weights, long object_index,
+	point3f const *origin, vector3f const *direction, real distance, real cone_sine,
+	real cone_cosine, long excluded_index, short team, long count, s_sort_candidate_view *candidates)
+{
+	do
+	{
+		s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
+		bool is_nonhostile = false;
+		if (aim_assist_object_can_be_target(object_index))
+		{
+			s_object_center_and_radius *bounds = (s_object_center_and_radius *)OBJECT_HEADER(object_index)->object;
+			real radius = bounds->bounds_radius;
+			vector3f delta;
+			vector3d_from_points3d(origin, &bounds->bounds_center, &delta);
+			real projection = direction->j * delta.j;
+			projection += direction->k * delta.k;
+			projection += delta.i * direction->i;
+			if (projection >= 0.0f - radius && projection <= radius + distance &&
+				(radius * cone_sine * 2.0f + projection) * projection + radius * radius >=
+				aim_assist_distance_squared(&delta) * cone_cosine * cone_cosine &&
+				aim_assist_target_is_valid(object_index, excluded_index, team, &is_nonhostile))
+			{
+				count = aim_assist_add_object_candidates(weights, object_index, is_nonhostile, origin, direction, count, candidates);
+				if (count >= k_aim_assist_candidate_limit)
+					break;
+				if (object->first_child_index != NONE)
+				{
+					count = aim_assist_add_object_tree(weights, object->first_child_index, origin, direction,
+						distance, cone_sine, cone_cosine, excluded_index, team, count, candidates);
+					if (count >= k_aim_assist_candidate_limit)
+						break;
+				}
+			}
+		}
+		object_index = object->next_sibling_index;
+	}
+	while (object_index != NONE);
+	return count;
+}
+
+short objects_find_in_clusters(long mask, short cluster_count, short const *clusters, short maximum, long *objects);
+
+// Searches clusters reached by the cone from the origin's cluster (cluster_index). Also searches each
+// player's unit or its topmost parent. The marks prevent adding the same root to the list twice.
+// @retail 0x1a54a0
+long __stdcall aim_assist_collect_candidates(s_aim_assist_weapon_limits const *weights, short cluster_index,
+	point3f const *origin, vector3f const *direction, long excluded_index, short team, s_sort_candidate_view *candidates)
+{
+	long candidate_count = 0;
+	short clusters[k_maximum_clusters];
+	long object_indices[k_maximum_objects];
+
+	// One search cone covers both weapons and the assistance that turns the view.
+	real maximum_range = weights->primary_range >
+		(weights->secondary_range > weights->scaled_range ? weights->secondary_range : weights->scaled_range) ?
+		weights->primary_range :
+		(weights->secondary_range > weights->scaled_range ? weights->secondary_range : weights->scaled_range);
+	real cone_angle = weights->primary_angle >
+		(weights->secondary_angle > weights->scaled_angle ? weights->secondary_angle : weights->scaled_angle) ?
+		weights->primary_angle :
+		(weights->secondary_angle > weights->scaled_angle ? weights->secondary_angle : weights->scaled_angle);
+	if (!(maximum_range > 0.0f && cone_angle > 0.0f))
+		goto done;
+	{
+		// Gather collidable objects from clusters the cone reaches.
+		real cone_sine = sin(cone_angle);
+		real cone_cosine = cos(cone_angle);
+		long cluster_count = structure_flood_from_cone(cluster_index, cone_cosine, origin, direction,
+			maximum_range, cone_sine, k_maximum_clusters, clusters, NULL);
+		long object_count = objects_find_in_clusters(k_object_partition_colliding_mask,
+			cluster_count, clusters, k_maximum_objects, object_indices);
+
+		// Players riding together add their vehicle only once.
+		s_record_pool_iterator player_iterator;
+		g_object_search_marks.active = true;
+		player_iterator.data = g_player_records;
+		player_iterator.datum_index = NONE;
+		player_iterator.index = NONE;
+		s_aim_player *player;
+		while ((player = (s_aim_player *)data_iterator_next_calling(&player_iterator)) != 0)
+		{
+			long ancestor_index = player->unit_index;
+			if (ancestor_index != NONE)
+			{
+				long root_index;
+				do
+				{
+					root_index = ancestor_index;
+					ancestor_index = ((s_target_link_view *)OBJECT_HEADER(ancestor_index)->object)->parent_index;
+				}
+				while (ancestor_index != NONE);
+				long mark_index = root_index & 0xffff;
+				if (g_object_search_marks.marks[mark_index] != g_object_search_marks.stamp)
+				{
+					g_object_search_marks.marks[mark_index] = g_object_search_marks.stamp;
+					object_indices[object_count++] = root_index;
+				}
+			}
+		}
+		g_object_search_marks.active = false;
+		// Look for aim points on these objects and their children.
+		long object_list_index = 0;
+		if (object_count > 0)
+		{
+			do
+			{
+				candidate_count = aim_assist_add_object_tree(weights, object_indices[object_list_index], origin, direction,
+					maximum_range, cone_sine, cone_cosine, excluded_index, team, candidate_count, candidates);
+				if (candidate_count >= k_aim_assist_candidate_limit)
+					break;
+			}
+			while (++object_list_index < object_count);
+		}
+	}
+done:
+	return candidate_count;
+}
+
+struct s_sight_line_collision
+{
+	byte field_0[0x24];
+	short material_type;
+	byte field_26[0x5c - 0x26];
+};
+
+PRIVATE inline long object_find_topmost_parent(long object_index)
+{
+	long topmost_index = NONE;
+	while (object_index != NONE)
+	{
+		topmost_index = object_index;
+		object_index = ((s_target_link_view *)OBJECT_HEADER(object_index)->object)->parent_index;
+	}
+	return topmost_index;
+}
+
+/* Tells whether nothing blocks the line from origin to the target's point. The two objects, each with all
+   that it is attached to, do not block it. The target's radius is passed but not used. */
+// @retail 0x1a67f0
+byte aim_assist_line_is_clear(real radius, point3f const *origin, point3f const *target_point, long excluded_index, long target_index)
+{
+	s_sight_line_collision collision;
+	collision.material_type = NONE;
+	long target_root_index = object_find_topmost_parent(target_index);
+	long excluded_root_index = object_find_topmost_parent(excluded_index);
+	vector3f sight_line;
+	vector3d_from_points3d(origin, target_point, &sight_line);
+	return !collision_trace_line(k_collision_sight_line_mask, origin, &sight_line, excluded_root_index, target_root_index, (s_collision_test_result *)&collision);
+}
+
+// Finds the best aiming candidate that nothing hides from the origin; false when there is none.
+// @retail 0x1a5370
+bool __stdcall aim_assist_find_best_target(s_aim_assist_weapon_limits const *weights, point3f const *origin,
+	vector3f const *direction, long excluded_index, short team, s_sort_candidate_view *best_candidate)
+{
+	bool found = false;
+	s_sort_candidate_view candidates[k_aim_assist_candidate_limit];
+	long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)origin);
+	if (leaf_index != NONE)
+	{
+		short origin_cluster = g_loaded_level_section->leaves[leaf_index].cluster_index;
+		if (origin_cluster != NONE)
+		{
+			long candidate_count = aim_assist_collect_candidates(weights, origin_cluster, origin, direction, excluded_index, team, candidates);
+			if (candidate_count > 0)
+			{
+				g_aim_assist_sort_settings = weights;
+				qsort(candidates, candidate_count, sizeof(s_sort_candidate_view), (int (__cdecl *)(void const *, void const *))aim_assist_candidate_compare);
+				for (long candidate_index = 0; candidate_index < candidate_count; candidate_index++)
+				{
+					s_sort_candidate_view *candidate = &candidates[candidate_index];
+					if (aim_assist_line_is_clear(candidate->radius, origin, &candidate->point, excluded_index, candidate->object_index))
+					{
+						*best_candidate = candidates[candidate_index];
+						found = true;
+						break;
+					}
+				}
+			}
+		}
+	}
+	return found;
+}
+
+// Builds a candidate anew from a stored aim target with its strengths; false when it is no longer valid.
+// @retail 0x1a6a80
+bool aim_assist_evaluate_target(s_unit_state_tail const *target, point3f const *origin, vector3f const *direction,
+	long excluded_index, short team, s_sort_candidate_view *candidate)
+{
+	bool result = false;
+
+	if (target->primary_aim_strength > 0.0f || target->secondary_aim_strength > 0.0f)
+	{
+		long object_index;
+		long marker_index;
+		s_target_marker *definition;
+		transform4x3f first;
+		transform4x3f second;
+		bool has_second;
+
+		if (aim_target_get_marker(target, &object_index, &marker_index, &definition, &first, &second, &has_second))
+		{
+			bool is_nonhostile = false;
+
+			if (aim_assist_target_is_valid(object_index, excluded_index, team, &is_nonhostile) && aim_assist_object_can_be_target(object_index))
+			{
+				if (aim_assist_candidate_build(object_index, is_nonhostile, marker_index,
+					marker_index != NONE ? definition : NULL,
+					marker_index != NONE ? &first : NULL,
+					marker_index != NONE && has_second ? &second : NULL,
+					origin, direction, candidate))
+				{
+					if (!is_nonhostile)
+					{
+						candidate->score = target->primary_aim_strength;
+						candidate->secondary_score = target->secondary_aim_strength;
+					}
+					else
+					{
+						candidate->score = 0.0f;
+						candidate->secondary_score = 0.0f;
+					}
+					candidate->scaled_score = 0.0f;
+					if (aim_assist_line_is_clear(candidate->radius, origin, &candidate->point, excluded_index, candidate->object_index))
+						result = true;
+				}
+			}
+		}
+	}
+	return result;
+}
+
+struct s_target_player_view
+{
+	byte field_0[0x13c];
+	long player_index;
+};
+
+/* Chooses the aim target of a local player in a first person or following view. turn_rates gets the yaw and
+   pitch rates, in radians per second, that keep the view on the moving target, and in k how strongly to apply
+   them. Turn rates can change even without a target object. */
+// @retail 0x1a4900
+void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target, vector3f *turn_rates)
+{
+	short view_type = (short)camera_get_view_type(user_index);
+
+	memset(turn_rates, 0, sizeof(*turn_rates));
+	aim_target->primary_score = 0.0f;
+	aim_target->secondary_score = 0.0f;
+	aim_target->object_index = NONE;
+	aim_target->marker_index = NONE;
+	aim_target->player_index = NONE;
+	aim_target->flags = 0;
+	if (view_type == _camera_view_first_person || view_type == _camera_view_following)
+	{
+		// The player's weapon and zoom determine the search cone.
+		long player_handle = NONE;
+
+		if (user_index != NONE)
+			player_handle = g_local_player_assignments->entries[user_index];
+
+		s_aim_player *player = &((s_aim_player *)g_player_records->data)[player_handle & 0xffff];
+		long aiming_object_index = unit_get_aiming_object(player->unit_index);
+		short zoom_level = NONE;
+
+		if (user_index != NONE)
+			zoom_level = g_player_control_globals->entries[user_index].desired_zoom_level;
+
+		s_aim_assist_weapon_limits weights;
+
+		if (aim_assist_get_weapon_limits(aiming_object_index, zoom_level, &weights))
+		{
+			point3f const *camera_position = NULL;
+
+			if (user_index != NONE && g_scenario_loaded_structure != NONE)
+				camera_position = &g_camera_observer_cameras[user_index].view.position;
+
+			long excluded_index = object_get_controlling_parent(aiming_object_index);
+			long view_player_handle = NONE;
+
+			if (user_index != NONE)
+				view_player_handle = g_local_player_assignments->entries[user_index];
+
+			// A vehicle seat can tilt the player's line of sight.
+			s_view_angles const *view_angles = &g_player_control_globals->entries[user_index].angles;
+			real pitch_cosine = (real)cos(view_angles->pitch);
+			s_aim_player *view_player = &((s_aim_player *)g_player_records->data)[view_player_handle & 0xffff];
+			vector3f aim_direction;
+
+			aim_direction.i = (real)cos(view_angles->yaw) * pitch_cosine;
+			aim_direction.j = (real)sin(view_angles->yaw) * pitch_cosine;
+			aim_direction.k = (real)sin(view_angles->pitch);
+			if (view_player->unit_index != NONE)
+				unit_seat_transform_look_vector(view_player->unit_index, &aim_direction);
+
+			// The best visible target supplies both weapons' scores.
+			s_sort_candidate_view candidate;
+
+			if (aim_assist_find_best_target(&weights, camera_position, &aim_direction, excluded_index, player->team, &candidate))
+			{
+				aim_target->primary_score = candidate.score;
+				aim_target->secondary_score = candidate.secondary_score;
+				turn_rates->k = (weights.flags & 2) ? 1.0f : candidate.scaled_score;
+#if GAME_BUILD
+				if (port_mouse_aims(player_handle))
+					turn_rates->k = 0.0f;
+#endif
+
+				// Follow the target's motion relative to the player.
+				vector3f own_velocity;
+				vector3f target_velocity;
+
+				aim_assist_get_object_velocity(player->unit_index, &own_velocity);
+				aim_assist_get_object_velocity(candidate.object_index, &target_velocity);
+
+				vector3f const *offset = &candidate.offset;
+				vector3f relative_velocity;
+
+				vector3d_from_points3d((point3f const *)&own_velocity, (point3f const *)&target_velocity, &relative_velocity);
+
+				// Turn assistance stops when the target is overhead or underfoot.
+				real planar_distance_squared = offset->i * offset->i + offset->j * offset->j;
+
+				if (planar_distance_squared > k_minimum_aim_planar_distance_squared)
+				{
+					real planar_distance = (real)sqrt(planar_distance_squared);
+
+					real planar_dot = offset->i * relative_velocity.i + offset->j * relative_velocity.j;
+
+					turn_rates->i = (offset->i * relative_velocity.j - offset->j * relative_velocity.i) / planar_distance_squared;
+					turn_rates->j = (relative_velocity.k * planar_distance - planar_dot / planar_distance * offset->k) /
+						(offset->k * offset->k + planar_distance_squared);
+				}
+				else
+				{
+					turn_rates->i = 0.0f;
+					turn_rates->j = 0.0f;
+				}
+				// Keep nonhostile targets even when neither shot gets assistance.
+				if (aim_target->primary_score > 0.0f || aim_target->secondary_score > 0.0f || candidate.is_nonhostile)
+				{
+					aim_target->object_index = candidate.object_index;
+					aim_target->marker_index = candidate.marker_index;
+				}
+				if (aim_target->object_index != NONE)
+				{
+					s_aim_object_header *target_header = OBJECT_HEADER(aim_target->object_index);
+
+					if ((1 << target_header->type) & k_object_unit_mask)
+						aim_target->player_index = ((s_target_player_view *)target_header->object)->player_index;
+				}
+			}
+		}
+	}
+}
+
+#include "vector_magnitudes.h"
+
+static inline void vector3f_interpolate(vector3f const *start, vector3f const *end, real fraction, vector3f *result)
+{
+	real remaining = 1.0f - fraction;
+
+	result->i = start->i * remaining + end->i * fraction;
+	result->j = start->j * remaining + end->j * fraction;
+	result->k = start->k * remaining + end->k * fraction;
+}
+
+struct s_unit_zoom_view
+{
+	byte field_0[0x240];
+	char magnification_step;
+};
+
+struct s_view_ray_collision
+{
+	byte field_0[8];
+	point3f point;
+	byte field_14[0x24 - 0x14];
+	short material_type;
+	byte field_26[0x5c - 0x26];
+};
+
+// Blends the direction from point to the view ray's hit (128-unit trace) toward the target using the
+// primary or secondary weapon score. Returns true at full strength unless the seated player's cone clips
+// the shot. In distributed simulation modes, a target with a valid point aims directly at the stored point
+// and returns true immediately. A false result can still change the direction.
+// @retail 0x1a4c00
+bool player_adjust_shot_direction(long player_index, s_unit_state_tail const *marker_target, bool primary, point3f *point, vector3f *direction)
+{
+	bool result = false;
+	s_unit_state_tail const *target = marker_target;
+	s_aim_player *player = &((s_aim_player *)g_player_records->data)[player_index & 0xffff];
+	long unit_index = unit_get_aiming_object(player->unit_index);
+	long mode = g_current_game->simulation_mode;
+
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && (target->aim_flags_low & k_aim_target_has_point_flag))
+	{
+		vector3d_from_points3d(point, &target->target_point, direction);
+		vector3f_normalize_get_length(direction);
+		result = true;
+		goto done;
+	}
+
+	{
+		real distance;
+		s_aim_assist_weapon_limits weights;
+
+		short zoom_level = ((s_unit_zoom_view *)OBJECT_HEADER(unit_index)->object)->magnification_step;
+		if (!aim_assist_get_weapon_limits(unit_index, zoom_level, &weights))
+			goto done;
+
+		point3f position;
+		vector3f camera_forward;
+
+/* The call is kept out of line to match the original's code. */
+#pragma inline_depth(0)
+		camera_compute_pose(player->unit_index, &position, &camera_forward);
+#pragma inline_depth()
+
+		vector3f target_direction = *direction;
+		real blend_strength = 0.0f;
+		long target_index = NONE;
+
+		{
+			s_sort_candidate_view candidate;
+
+			if (aim_assist_evaluate_target(target, &position, &camera_forward, player->unit_index, player->team, &candidate) && !candidate.is_nonhostile)
+			{
+				vector3d_from_points3d(point, &candidate.point, &target_direction);
+				if (vector3f_normalize_get_length(&target_direction) == 0.0f)
+					target_direction = *direction;
+				blend_strength = primary ? candidate.score : candidate.secondary_score;
+				target_index = candidate.object_index;
+			}
+		}
+		vector3f aim_direction;
+		{
+			s_view_ray_collision collision;
+
+			collision.material_type = NONE;
+			{
+				point3f unit_position;
+
+				// Advance the view ray's origin along the camera's forward direction
+				// by the distance from the camera to the aiming unit.
+				object_get_world_position(unit_index, &unit_position);
+				real dx = unit_position.x - position.x;
+				real dy = unit_position.y - position.y;
+				real dz = unit_position.z - position.z;
+				distance = (real)sqrt(dz * dz + dy * dy + dx * dx);
+			}
+			{
+				vector3f offset = camera_forward;
+
+				vector3f_normalize_get_length(&offset);
+				offset.i *= distance;
+				offset.j *= distance;
+				offset.k *= distance;
+				position.x += offset.i;
+				position.y += offset.j;
+				position.z += offset.k;
+			}
+
+			vector3f ray;
+
+			ray.i = camera_forward.i * k_shot_view_ray_length;
+			ray.j = camera_forward.j * k_shot_view_ray_length;
+			ray.k = camera_forward.k * k_shot_view_ray_length;
+			collision_trace_line(k_collision_shot_mask, &position, &ray, object_get_root(unit_index), NONE, (s_collision_test_result *)&collision);
+			vector3d_from_points3d(point, &collision.point, &aim_direction);
+		}
+		if (vector3f_normalize_get_length(&aim_direction) == 0.0f)
+			aim_direction = *direction;
+
+		bool accepted;
+		{
+			vector3f result_direction;
+#if GAME_BUILD
+			// A tracking-only shot skips aim correction but still records an accepted full-strength target
+			// for actors that hear the shot.
+			if (shot_tracks_only(player_index, target->aim_flags_low))
+				result_direction = aim_direction;
+			else
+#endif
+			vector3f_interpolate(&aim_direction, &target_direction, blend_strength, &result_direction);
+
+			real length_squared = length_sq3f(&result_direction);
+
+			if (length_squared != 0.0f)
+			{
+				scale_vector_by_double(&result_direction, 1.0f / sqrt(length_squared), &result_direction);
+			}
+			if (player_is_seated_or_has_no_unit(player_index))
+			{
+				accepted = !vector3f_limit_to_cone(&result_direction, direction, direction, (real)sin(weights.outer_angle), (real)cos(weights.outer_angle));
+			}
+			else
+			{
+				*direction = result_direction;
+				accepted = true;
+			}
+		}
+		if (blend_strength >= 1.0f && accepted)
+		{
+			result = true;
+			player->last_shot_target_index = target_index;
+			player->last_shot_target_time = g_game_time_globals->game_time;
+		}
+	}
+done:
+	return result;
+}
+
+#define k_full_weight_fraction 0.5f
+
+/* The weight stays at 1 through half the limit, then falls linearly to 0 at the limit. */
+static inline real falloff(real value, real maximum)
+{
+	real minimum = maximum * k_full_weight_fraction;
+
+	if (value >= maximum)
+		return 0.0f;
+	if (minimum >= value)
+		return 1.0f;
+	return (maximum - value) / (maximum - minimum);
+}
+
+// Returns the product of the angle and range weights for an aiming candidate.
+// @retail 0x1a4870
+inline real aim_assist_get_falloff(real angle, real maximum_angle, real distance, real maximum_distance)
+{
+	real angle_scale = falloff(angle, maximum_angle);
+
+	return falloff(distance, maximum_distance) * angle_scale;
+}

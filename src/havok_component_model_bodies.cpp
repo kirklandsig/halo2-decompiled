@@ -8,6 +8,8 @@
 #include <string.h>
 #include "havok_component_model_bodies.h"
 #include "object_model_transforms.h"
+#include "object_datum.h"
+#include "object_lifecycle.h"
 #include "physics_model_body_groups.h"
 #include "havok_component_body_creation.h"
 #include "havok_growable_array.h"
@@ -22,21 +24,13 @@ enum
 	k_maximum_signed_long = 0x7fffffff
 };
 
-#define k_havok_component_single_root_body_flag 0x200
+/* s_physics_model_node::flags. The bodies of such a node keep their own motion when the rest is keyframed. */
+#define k_physics_node_keeps_motion_flag 1
 
-struct s_physics_node_matrices;
 struct s_physics_model_owner;
 
-// What object_model_bind_transforms gathers about the object: field_4c is the permutation of each region and
-// field_50 the matrices of the nodes.
-struct s_havok_model_build_context
-{
-	byte field_0[0x48];
-	byte *physics_model_data;
-	byte *field_4c;
-	transform4x3f *field_50;
-};
-
+/* The parts of the physics model tag that this file reads: its bodies and its nodes. s_shape_block_table in
+   physics_model_blocks.h and s_physics_rigid_body in physics_model_body_assembly.h describe the rest. */
 struct s_havok_model_body_definition
 {
 	short node_index;
@@ -45,6 +39,17 @@ struct s_havok_model_body_definition
 	byte field_1c[0x90 - 0x1c];
 };
 
+struct s_physics_model_node
+{
+	byte unknown00[4];
+	byte flags;
+	byte unknown05;
+	short parent;
+	short sibling;
+	short child;
+};
+CHECK_SIZE(s_physics_model_node, 0xc);
+
 struct s_havok_model_body_tables
 {
 	byte field_0[0x38];
@@ -52,7 +57,7 @@ struct s_havok_model_body_tables
 	s_havok_model_body_definition *rigid_bodies;
 	byte field_40[0xc8 - 0x40];
 	long node_count;
-	byte *nodes;
+	s_physics_model_node *nodes;
 };
 
 void havok_component_select_main_body(s_havok_component *component, s_physics_model_owner *owner);
@@ -63,7 +68,10 @@ static inline void havok_component_list_active_model_bodies(s_physics_node_body_
 	physics_model_build_node_body_lists(lists, object_index, false);
 }
 
-// Builds bodies and joints and returns the highest body level, or zero if the model is unavailable.
+// Builds the bodies and joints of the component from its object's physics model. Returns the highest level
+// among the bodies, a rank that each has in the model, or zero if the model is unavailable. The level decides
+// which phantoms (volumes that track and push the objects in them) act on the object, and a crate's collision
+// layer.
 // Bodies without a node come first. Each remaining group starts at a node no earlier group visited.
 // uses_sweep requests swept shapes for movable bodies when swept collision is enabled.
 // @retail 0x1d5940
@@ -72,15 +80,17 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
  long highest_level = 0;
  long body_level;
  dword visited_nodes[k_node_mask_dword_count];
- s_havok_model_build_context context;
+ s_physics_node_matrices context;
  char motion_kinds[k_maximum_model_rigid_bodies];
  s_havok_model_body_result built_bodies[k_maximum_assembled_bodies];
  s_physics_body_groups body_groups;
- byte *object_header = (byte *)g_object_headers->data + (component->object_index & 0xffff) * 12;
- // Outside the active set, only machines (type 7) can keep nonfixed bodies.
- if (!(object_header[2] & 1) && !((1 << object_header[3]) & k_object_machine_flag))
+ // The byte sum matches the original's code.
+ s_object_header_datum *object_header = (s_object_header_datum *)(g_object_headers->data +
+  (component->object_index & 0xffff) * (long)sizeof(s_object_header_datum));
+ // Outside the active set, only machines can keep nonfixed bodies.
+ if (!(object_header->flags & k_object_header_active) && !((1 << object_header->type) & k_object_machine_flag))
   all_fixed = true;
- if (object_model_bind_transforms((s_physics_node_matrices *)&context, component->object_index))
+ if (object_model_bind_transforms(&context, component->object_index))
  {
 #if GAME_BUILD
   /* The tables here end at 64 bodies and 256 nodes, and the console writes past them. An object with more than that is
@@ -99,23 +109,23 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
   {
    s_havok_model_body_definition *definition = &tables->rigid_bodies[definition_index];
    long motion_kind;
-   // Kinds 2 through 5 move freely, 6 is keyframed and 7 is fixed. all_fixed takes precedence.
-   // all_keyframed leaves fixed bodies and bodies whose node has bit 0 set unchanged.
+   // The model's simulation mode gives the kind of motion. Modes 0 through 3 move freely. all_fixed takes
+   // precedence. all_keyframed leaves fixed bodies unchanged and those whose node keeps its motion.
    switch (definition->simulation_mode)
    {
-   case 0: motion_kind = 2; break;
-   case 1: motion_kind = 3; break;
-   case 2: motion_kind = 4; break;
-   case 3: motion_kind = 5; break;
-   case 4: motion_kind = 6; break;
-   case 5: motion_kind = 7; break;
+   case 0: motion_kind = _havok_motion_kind_sphere; break;
+   case 1: motion_kind = _havok_motion_kind_scaled_sphere; break;
+   case 2: motion_kind = _havok_motion_kind_diagonal_inertia; break;
+   case 3: motion_kind = _havok_motion_kind_mean_velocity; break;
+   case 4: motion_kind = _havok_motion_kind_keyframed; break;
+   case 5: motion_kind = _havok_motion_kind_fixed; break;
    default: __assume(0);
    }
    if (all_fixed)
-    motion_kind = 7;
-   if (all_keyframed && motion_kind != 7 &&
-       (definition->node_index == NONE || !(tables->nodes[definition->node_index * 12 + 4] & 1)))
-    motion_kind = 6;
+    motion_kind = _havok_motion_kind_fixed;
+   if (all_keyframed && motion_kind != _havok_motion_kind_fixed &&
+       (definition->node_index == NONE || !(tables->nodes[definition->node_index].flags & k_physics_node_keeps_motion_flag)))
+    motion_kind = _havok_motion_kind_keyframed;
    motion_kinds[definition_index] = (char)motion_kind;
   }
 
@@ -173,7 +183,7 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
 // @retail 0x1d6ad0
 void havok_component_select_main_body(s_havok_component *component, s_physics_model_owner *model_owner)
 {
-	s_havok_model_build_context *owner = (s_havok_model_build_context *)model_owner;
+	s_physics_node_matrices *owner = (s_physics_node_matrices *)model_owner;
 	long rigid_body_count = component->rigid_bodies.size;
 	component->main_rigid_body_index = NONE;
 	component->main_body_node_index = NONE;

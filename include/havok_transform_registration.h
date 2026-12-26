@@ -5,8 +5,9 @@
 
 struct s_havok_collision_dispatcher;
 
-/* Kind 21 selects the transform shape. The wildcard -1 matches kinds 1 through 31. The second registration
-   gives two transform shapes the ordinary handlers. */
+/* Registers swapped handlers when the transform shape comes second, then ordinary handlers when it comes first.
+   Kind 21 selects the transform shape. The wildcard -1 matches kinds 1 through 31.
+   Both registrations match a pair of transform shapes. The second gives that pair the ordinary handlers. */
 void __cdecl havok_transform_agent_register(s_havok_collision_dispatcher *table);
 
 #endif

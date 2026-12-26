@@ -1,14 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
 /* The targets a unit can lock on to, the last target a weapon was given, and whether a charged shot
-   can home on a target. The file also creates and frees the device group pool. */
+   can home on a target. */
 
 #include "weapons.h"
 #include "base_definitions.h"
 #include "x87_round.h"
 #include "real_math_types.h"
 #include "globals.h"
-#include "data_array.h"
-#include "devices.h"
 #include "weapon_target_lock.h"
 #include "object_queries.h"
 #include "object_kinds.h"
@@ -21,8 +19,7 @@ enum
 {
 	k_biped_tracks_with_shield = 2,
 	k_biped_tracks_always = 4,
-	k_no_target_marker = 0xff,
-	k_device_group_capacity = 0x400
+	k_no_target_marker = 0xff
 };
 
 #define k_full_lock_strength 1.0f
@@ -156,27 +153,4 @@ bool weapon_charges_on_hold(long object_index, bool ignore_charge_state)
 		}
 	}
 	return result;
-}
-
-// Allocates the device group pool and leaves it marked as uninitialized.
-// @retail 0x106460
-void device_groups_initialize()
-{
-	g_device_groups.groups = data_new("device groups", k_device_group_capacity,
-		sizeof(s_device_group), 0, g_game_state_allocator);
-	g_device_groups.initialized = false;
-}
-
-// @retail 0x106490
-void device_groups_dispose()
-{
-	if (g_device_groups.initialized)
-	{
-		if (g_device_groups.groups)
-		{
-			data_dispose(g_device_groups.groups);
-			g_device_groups.groups = NULL;
-		}
-		g_device_groups.initialized = false;
-	}
 }

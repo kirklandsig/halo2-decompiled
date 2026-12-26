@@ -43,7 +43,7 @@ struct c_pair_shape : c_shape_query_base
 	/* Pass the parent body, placement and shape key on to the ray target. */
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
 
-	REFERENCED_NEW_WITH_RELEASE(0x22, void, havok_shape_block_free)
+	REFERENCED_NEW_WITH_RELEASE(k_havok_shape_memory_tag, void, havok_shape_block_free)
 	static void *operator new(unsigned int, void *storage) { return storage; }
 };
 

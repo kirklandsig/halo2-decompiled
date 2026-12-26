@@ -5,14 +5,17 @@
 #include "havok_type_descriptor.h"
 #include "havok_shape_collection_descriptor.h"
 #include "havok_shape_user_value.h"
+#include "havok_sweep_settings.h"
 
+// A collection adds no fields to the record from which a shape is created.
 struct s_havok_shape_collection_descriptor
 {
     c_havok_type_descriptor fields;
 };
 
 s_havok_shape_collection_descriptor g_havok_shape_collection_type = {
-    c_havok_type_descriptor(0, (long)&g_havok_shape_base_type, 0, 4, 0, 0, 0, 0)
+    c_havok_type_descriptor(0, (long)&g_havok_shape_base_type, 0,
+        (long)sizeof(s_havok_shape_description), 0, 0, 0, 0)
 };
 
 // @retail 0x2fbb30

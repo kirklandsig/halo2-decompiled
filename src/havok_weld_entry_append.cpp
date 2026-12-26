@@ -6,15 +6,22 @@
 #include <string.h>
 #endif
 
-// The new entry starts with both flags clear. Only the PC build also initializes the separation.
+// The new entry starts with both flags clear. GAME_BUILD also clears the rest of the entry.
 struct s_havok_blank_weld_entry
 {
-	__m128 unknown0[7];
-	long unknown70[3];
+	__m128 contact_and_surface[7];
+	long agent;
+	long child_geometry;
+	long shape_key;
 	bool is_weldable;
 	bool has_contact;
 };
 
+CHECK_SIZE(s_havok_blank_weld_entry, sizeof(s_havok_weld_entry_block));
+CHECK_OFFSET(s_havok_blank_weld_entry, agent, 0x70);
+CHECK_OFFSET(s_havok_blank_weld_entry, is_weldable, 0x7c);
+
+// Appends a slot for one part and returns its address.
 // The caller fills in the part and contact data in the returned slot. A later append can move the array.
 // @retail 0x2f9e80
 s_havok_weld_entry_block *c_havok_weld_entry_array::havok_weld_entry_append()

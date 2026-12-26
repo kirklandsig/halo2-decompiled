@@ -11,7 +11,8 @@
 /* Accounts stored on the console and its memory units. */
 enum { k_maximum_stored_users = 16 };
 
-/* Fills up to k_maximum_stored_users entries from the console and memory units. Returns the count, zero on error. */
+/* Reads the accounts stored on the console and its memory units. users must have room for
+   k_maximum_stored_users entries. Returns the count, zero on error. */
 DWORD __fastcall online_get_users(XONLINE_USER *users);
 
 /* Guests never need a passcode, even when the account requires one. */

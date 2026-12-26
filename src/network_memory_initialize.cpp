@@ -1,7 +1,9 @@
 // @flags /O2 /Gr
 /* Each memory stage reserves space for connections, streams, simulation views and the network
-   heap from the top of physical memory. The observer can rebuild its connections once the
-   pools and heap are ready. The stage calls network_memory_dispose when it ends. */
+   heap from the top of physical memory. network_memory_initialize, at the end, does the work. The
+   tables and classes before it describe the heap's allocator and put each object into its first state.
+   The observer can rebuild its connections once the pools and heap are ready. The stage calls
+   network_memory_dispose when it ends. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -33,8 +35,10 @@ enum
 	k_pool_bitmap_word_mask = (1 << k_pool_bitmap_word_shift) - 1
 };
 
-// Each row starts with the block size in bytes. A row of zeros ends each table.
-// The first table covers 4 to 960 bytes and the second covers 1 to 64 KB.
+// The block sizes of the network heap, for the library's allocator. Each row is one size and starts with it in
+// bytes. The first table covers 4 to 960 bytes and the second 1 to 64 KB. A row of zeros ends each table.
+// The game never reads the other three numbers of a row, and its code does not show what they mean. The port's
+// own allocator (port/library/pages.c) takes the third as the bytes to fetch from the page heap at a time.
 dword g_network_heap_small_bucket_table[] =
 {
 	4, 0, 0x20, 0x200,
@@ -92,6 +96,7 @@ dword g_network_heap_large_bucket_table[] =
 	0, 0, 0, 0
 };
 
+// Handed to the allocator with the two tables. The game's code does not show what the four factors scale.
 dword g_network_heap_bucket_scale_table[] =
 {
 	1, 4, 16, 64
@@ -183,6 +188,8 @@ CHECK_OFFSET(s_simulation_distribution_storage, events, offsetof(s_simulation_di
 CHECK_SIZE(s_simulation_distribution_storage, sizeof(s_simulation_distribution));
 
 // The library supplies the allocator methods. The empty slot gives each class its own virtual table.
+// The constructor's numbers have no names here because nothing in the game shows what the library does with them.
+// port/library/docs/network_pages.md lists all thirteen arguments and what the port makes of each.
 class c_paged_heap_allocator
 {
 public:
@@ -231,8 +238,9 @@ struct s_allocator_holder
 /* The bytes of a bitmap with one bit for each of count records. */
 #define BITMAP_SIZE(count) ((((count) + k_pool_bitmap_word_mask) >> k_pool_bitmap_word_shift) * (long)sizeof(dword))
 
-/* The records and their allocation bitmap follow the pool header, as in
-   record_pool_initialize_in_place. The caller then performs the steps of record_pool_activate. */
+/* Sets up an empty record pool in memory that the caller supplies. The pool is not valid yet. The caller then
+   performs the steps of record_pool_activate. The records and their allocation bitmap follow the pool header,
+   as in record_pool_initialize_in_place. */
 static __forceinline void network_data_array_new(s_record_pool *pool, const char *name, long maximum_count,
 	long size, c_data_allocator *allocator)
 {
@@ -257,6 +265,7 @@ static __forceinline void network_data_array_new(s_record_pool *pool, const char
 	memset(pool->bitmap, 0, BITMAP_SIZE(maximum_count));
 }
 
+// Adds a block to the stage's record of the memory that the network uses.
 // The bounds run from the lowest address to just past the highest block. The total counts
 // requested bytes and excludes the padding that rounds each allocation up to whole pages.
 static __forceinline void network_memory_track(void *block, long size)

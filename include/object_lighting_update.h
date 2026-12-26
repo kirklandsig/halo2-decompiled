@@ -5,7 +5,8 @@
 
 #include "base_definitions.h"
 
-/* Skips objects already sampled this frame and lit objects at rest. Projected diameter in pixels sets
+/* Updates an object's cached lighting by sampling its surroundings and blending toward the sample.
+   Skips objects already sampled this frame and lit objects at rest. Projected diameter in pixels sets
    a minimum of 4 to 61 frames between attempts, including failed ones. The bounds center must move
    at least 0.05 world units from the last successful sample to take another. Blending can continue
    between samples. The first draw and the first after a missed frame use the target light immediately. */

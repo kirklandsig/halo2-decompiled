@@ -4,7 +4,7 @@
 #include "base_definitions.h"
 #include "path_point_positions.h"
 #include "path_ground_point.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 
 /* Makes a path point from a ground contact, relative to the object's node if possible, otherwise in
    world space. The low byte of the BSP key selects the node unless the key is NONE. Always returns true. */

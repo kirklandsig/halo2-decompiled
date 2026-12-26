@@ -3,7 +3,7 @@
 #ifndef XNET_KEY_REGISTRY_H
 #define XNET_KEY_REGISTRY_H
 
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 #include <xtl.h>
 
 enum { k_session_key_count = 8 };

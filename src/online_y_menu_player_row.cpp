@@ -129,7 +129,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 				XUID const *other = NULL;
 				if (entry)
 				{
-					other = (XUID const *)entry;
+					other = (XUID const *)&entry->sender;
 				}
 				if (xuid_equal(xuid, other, false))
 				{
@@ -341,32 +341,32 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 				switch (presence.state)
 				{
 				case _friend_presence_in_menus:
-					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_1);
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_in_menus);
 					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
 					message.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_unused_2:
-					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_2);
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_unused_2);
 					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
 					message.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_unused_3:
-					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_3);
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_unused_3);
 					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
 					message.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_unused_4:
-					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_4);
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_unused_4);
 					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
 					message.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_in_campaign:
-					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_5);
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_in_campaign);
 					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
 					message.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_in_multiplayer:
-					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_6);
+					suffix.load((c_widget *)list->get_screen(), _player_text_last_in_multiplayer);
 					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
 					message.text[k_ui_text_capacity - 1] = 0;
 					break;
@@ -534,10 +534,10 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 	/* The player's emblem and level. The lookup adds missing players to the cache. */
 	s_recent_player player;
 	s_widget_item layout;
-	dword values[4];
+	dword values[k_ui_appearance_words];
 	layout.flags = 0;
 	player_configuration_cache_get_player((s_cached_player_identity *)&datum->xuid, &player);
-	player_configuration_get_appearance((s_player_status_values *)values, (s_player_status_source *)&player);
+	player_configuration_get_appearance((s_player_appearance_output *)values, (s_recent_player_appearance_source *)&player);
 	widget_item_set_value_range(empty ? NONE : player.highest_level, &layout);
 	memcpy(layout.appearance, values, sizeof(values));
 	layout.flags |= k_widget_item_has_appearance_flag;

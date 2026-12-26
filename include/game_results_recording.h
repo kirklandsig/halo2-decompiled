@@ -19,7 +19,9 @@ void __fastcall game_results_get_player_appearance(long index, s_game_results_ap
 /* Returns the player's adjusted skill level. The hopper level occupies the next short. */
 long __fastcall game_results_get_player_level(long index);
 
-/* Adds delta to one damage counter, clamped to its range. Statistics run from kills (0) to headshots (6). */
+/* Adds delta to one damage counter, clamped to its range. Statistics run from kills (0) to headshots (6).
+   This function and game_results_add_medal take a player slot from 0 through 15, without the high bits of the
+   player index. The two functions that record events also accept a full player index. */
 void __fastcall game_results_add_category_statistic(
 	long player_index, long statistic_index, long damage_category, long delta);
 

@@ -13,14 +13,14 @@ struct s_packed_clc;
 struct s_grs_source;
 struct s_packed_grs;
 
-/* Read the level, difficulty and co-op setting from a snapshot starting at s_current_game::game_type.
-   Write a profile for every controller. Signed-out slots and slots with profile index NONE get
-   empty profiles with their record tags. */
+/* Pack the completion of a campaign level: the level, difficulty, co-op setting and a profile for every
+   controller. source is a snapshot starting at s_current_game::game_type. Signed-out slots and slots
+   with profile index NONE get empty profiles with their record tags. */
 void __fastcall packed_clc_write(s_clc_source const *source, s_packed_clc *packed);
 
-/* source starts at g_game_results.valid. Write the playlist, rules, players, teams, statistics,
-   events and machines. Take controller settings from the signed-in local slots and write zero
-   settings for the others. */
+/* Pack the results of a multiplayer game: the playlist, rules, players, teams, statistics, events and
+   machines. source starts at g_game_results.valid. Controller settings come from the signed-in local
+   slots, and the other slots get zero settings. */
 void __fastcall packed_grs_write(s_grs_source const *source, s_packed_grs *packed);
 
 #endif

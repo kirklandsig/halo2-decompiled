@@ -1,5 +1,5 @@
 /* The weapon and character determine when an actor can fire, how it tracks a moving target through a burst
-   and where each shot goes. */
+   and where each shot goes. A separate safety check decides whether to redirect a pending grenade throw. */
 
 #ifndef ACTOR_FIRING_PATTERNS_H
 #define ACTOR_FIRING_PATTERNS_H
@@ -46,7 +46,8 @@ CHECK_SIZE(s_combat_blend_values, 0x40);
 CHECK_OFFSET(s_combat_blend_values, minimum_separation_time, 0x28);
 CHECK_OFFSET(s_combat_blend_values, maximum_separation_time, 0x2c);
 
-/* Direct and gunner attacks need a prop firing target and a threat at least as high as _threat_perceived.
+/* Direct and gunner attacks need a prop (a known object or swarm) as the firing target
+   and a threat at least as high as _threat_perceived.
    The gunner attack also requires a gunner. Delayed fire needs no firing target, a threat at least as high
    as _threat_remembered and at least 2.5 seconds since contact. */
 bool __fastcall actor_can_attempt_special_fire(long actor_index, short special_type);
@@ -72,9 +73,10 @@ void __fastcall actor_resolve_aim_direction(long actor_index, vector3f *directio
    weapon or a matching pattern returns false and leaves pattern_out alone. */
 bool __fastcall actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *pattern_out);
 
-/* Returns true for every attack except the gunner attack, which requires a target in a vehicle or a
-   nonplayer on foot with at least three enemies of the gunner within six units of the target.
-   A nearby swarm counts once per creature. */
+/* Only a gunner attack needs a final target check. All other attacks pass.
+   For a gunner attack the caller must supply an actor with a valid target_prop_ref_index.
+   The target must be in a vehicle or be a nonplayer on foot with at least three enemies of the
+   gunner within six units of the target. A nearby swarm counts once per creature. */
 bool __fastcall actor_can_commit_special_fire(long actor_index, short special_type);
 
 /* Returns true and saves the new grenade destination unless the actor lacks grenade settings or a

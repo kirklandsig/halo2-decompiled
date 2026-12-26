@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The world drains its merge queue using each entity's current island. The first island
-// survives a merge and takes over the second island's bodies.
+// survives a merge and takes over the second island's bodies. The solver processes the
+// bodies of each island together.
 
 #include "havok_collision_listeners.h"
 #include "havok_island_membership.h"
@@ -17,8 +18,9 @@ struct s_havok_queued_entity_pair
 	s_havok_merge_entity *b;
 };
 
-// An earlier merge may already have joined the pair. If a merge changes the amount of overflow
-// memory in use, the world marks the first island for recovery.
+// Merges the current islands of each queued pair and clears the queue.
+// It skips pairs that an earlier merge has already joined. If a merge changes the amount
+// of overflow memory in use, the world marks the first island for recovery.
 // @retail 0x30f6b0
 void c_havok_island_merger::havok_world_flush_island_merges()
 {

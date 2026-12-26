@@ -26,7 +26,9 @@
 #define k_default_arrival_radius 1.0f
 #define k_moving_threshold_scale 0.7f
 
+// Adds axis times scale to direction. scenario_flocks.cpp has the body.
 inline void flock_add_direction(vector3f const *axis, real scale, vector3f *direction);
+
 // Clear either end of the wander blend that opposes the correction. This tick's wander is already in the heading.
 PRIVATE __forceinline void flock_cancel_opposing_wander(s_flock_member *member, vector3f const *direction)
 {
@@ -53,6 +55,7 @@ PRIVATE __forceinline void flock_add_steering_force(vector3f *heading, vector3f 
 	*total_strength += *strength;
 }
 
+// The second declaration of this helper of slot_handler.h makes its call below inline, as in the original's code.
 __forceinline void object_get_forward(long object_index, vector3f *forward);
 
 // Sets a flock member's requested heading and speed. After wander, boundary steering and threat avoidance, the
@@ -61,7 +64,7 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // @retail 0x294380
 void flock_member_update_steering(long flock_index, long member_object_index)
 {
-	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
+	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & k_record_pool_index_mask];
 	s_scenario_flock *definition = &((s_scenario_flocks_view *)g_scenario)->flocks[flock->definition_index];
 	s_slot_object_view *creature = object_get(member_object_index);
 	s_flock_member *member = flock_object_get_member((s_flock_object *)creature);
@@ -72,7 +75,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 	object_get_world_position(member_object_index, &member_position);
 	vector3f movement = *g_real_math_zero_vector3d;
 	bool is_ground_creature = !TEST_FIELD_BIT((((s_creature_definition const *)
-		g_tag_instances[creature->tag_index & 0xffff].bytes)->physics.flags >> k_creature_physics_flying_bit) & 1);
+		g_tag_instances[creature->tag_index & k_tag_index_mask].bytes)->physics.flags >> k_creature_physics_flying_bit) & 1);
 	real half_neighbor_radius = definition->neighbor_radius * 0.5f;
 	point3f neighbor_position_sum = *g_real_math_origin3d;
 	short neighbor_count = 0;
@@ -86,6 +89,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 	real avoidance_speed = 0.0f;
 	vector3f heading;
 	vector3f_scale(&creature->forward, definition->forward_weight, &heading);
+	// The original's code clears movement a second time too.
 	movement.i = 0.0f;
 	movement.j = 0.0f;
 	movement.k = 0.0f;

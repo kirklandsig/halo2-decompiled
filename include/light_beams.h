@@ -67,7 +67,9 @@ struct s_light_beam_group
 	dword flags;
 	byte unknown04[4];
 	long sprite_tag; /* NONE selects the round spot bitmap. */
-	long point_count; /* Number of sprites, at most 256 unchecked. An empty strip is skipped. */
+	/* Number of sprites. The tag must not have more than 256, which the renderer does not check. An empty strip
+	   is skipped. */
+	long point_count;
 	s_tag_data length;
 	s_tag_data width;
 	s_tag_data opacity;

@@ -28,8 +28,9 @@ s_saved_game_storage_globals g_saved_game_storage_globals;
 
 s_saved_game_initialization_state g_saved_game_storage_initialization;
 
-// Initializes saved game storage for the current language and prepares the directory named in the hdmu.map path.
-// The hard disk save directories themselves use the drive letter from memory_unit_get_drive_letter.
+// Starts saved game storage in the current language and asks for a first scan of the hard disk.
+// Also creates the directory of g_saved_game_hdmu_map_path if it is missing. The saves themselves lie on the
+// drive that memory_unit_get_drive_letter gives.
 // @retail 0x215690
 void saved_game_storage_initialize(void)
 {
@@ -63,7 +64,7 @@ void saved_game_storage_update(void)
 	}
 }
 
-/* Queues a saved file write and keeps sound running while it waits for the result.
+/* Writes size bytes to a save, keeps sound running while it waits and returns whether the write succeeded.
    Only a completed, unsuccessful task updates last_error. A failure to queue leaves the previous error in place.
    A rename tries to delete the old save before writing the new data. */
 // @retail 0x216240
@@ -88,8 +89,9 @@ bool saved_game_file_write_synchronous(long file_index, void *buffer, long size,
 	return succeeded;
 }
 
+// Creates the directory at path if nothing exists there. Returns true if it could, or if the path already exists,
+// even as a file.
 // @retail 0x216440
-// An existing file also counts as success.
 bool __stdcall saved_game_storage_ensure_directory(char const *path)
 {
 	bool result = true;
@@ -106,7 +108,8 @@ bool __stdcall saved_game_storage_ensure_directory(char const *path)
 	return result;
 }
 
-/* Each save directory contains a data file named for its type. Invalid types use "unknown". */
+/* Returns the name of the data file that a save of this type has in its directory, or "unknown" for an
+   invalid type. */
 // @retail 0x216b60
 const char *saved_game_type_get_storage_name(long type)
 {
@@ -133,7 +136,8 @@ const char *saved_game_type_get_storage_name(long type)
 	return name;
 }
 
-/* saved_game_get_localized_name uses this ID to look up the prefix for a file's display name. */
+/* Returns the string ID of the type's label, or zero for an invalid type. saved_game_get_localized_name uses it to
+   look up the prefix for a file's display name. */
 // @retail 0x216bd0
 long saved_game_type_get_name_id(long type)
 {
@@ -149,7 +153,8 @@ long saved_game_type_get_name_id(long type)
 	return name_id;
 }
 
-/* The dashboard displays this XPR texture from SaveImage.xbx for saved game variants. */
+/* The picture that the dashboard, the console's own menu, shows for a saved game variant. It is a whole
+   SaveImage.xbx file, a texture in the console's packed XPR format. */
 PRIVATE byte const g_saved_game_image[k_saved_game_image_size] =
 {
 	0x58, 0x50, 0x52, 0x30, 0x00, 0x10, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x01, 0x00, 0x04, 0x00,
@@ -410,11 +415,13 @@ PRIVATE byte const g_saved_game_image[k_saved_game_image_size] =
 	0x07, 0x19, 0xa4, 0x08, 0xf8, 0xff, 0xff, 0xff, 0x06, 0x19, 0xa5, 0x08, 0xeb, 0xff, 0xff, 0xff,
 };
 
-/* Only game variants get a dashboard image. The directory is the first field of a location
-   and the only field used here, so slot allocation passes its directory buffer directly. */
+/* Writes the dashboard image into a game variant's save directory and returns whether that worked. Saves of
+   other types get no image and return true. The directory is the first field of a location and the only field
+   used here, so slot allocation passes its directory buffer directly. */
 // @retail 0x216f80
 bool saved_game_file_write_save_image(long type, s_saved_game_file_location *location)
 {
+	// A type outside the range of variants is changed by limiting it to that range.
 	long bounded = type < k_saved_game_file_first_variant_type ? k_saved_game_file_first_variant_type :
 		(type > k_saved_game_file_last_variant_type ? k_saved_game_file_last_variant_type : type);
 	if (bounded != type)
@@ -451,7 +458,9 @@ bool saved_game_file_write_save_image(long type, s_saved_game_file_location *loc
 	}
 }
 
-/* saved_game_get_localized_name selects one of these labels using the ID from saved_game_type_get_name_id. */
+/* Each of the next eleven functions returns the label of one save type in an e_language, and the English text
+   where there is no translation. saved_game_get_localized_name selects one of these labels using the ID from
+   saved_game_type_get_name_id. */
 // @retail 0x00217620
 wchar_t const *saved_game_type_get_profile_name(long language)
 {
@@ -738,7 +747,7 @@ wchar_t const *saved_game_type_get_playlist_name(long language)
 	}
 }
 
-/* saved_game_add_default_profile uses this name for the built-in profile. */
+/* Returns the name of the built-in profile in an e_language. saved_game_add_default_profile uses it. */
 // @retail 0x217a20
 wchar_t const *saved_game_storage_get_default_profile_name(long language)
 {
@@ -749,6 +758,7 @@ wchar_t const *saved_game_storage_get_default_profile_name(long language)
 	case _language_german:
 		return L"Standard";
 	case _language_french:
+		// The text is split because the f would count as a digit of the hexadecimal letter.
 		return L"Par d\x00e9" L"faut";
 	case _language_spanish:
 		return L"Predeterminada";

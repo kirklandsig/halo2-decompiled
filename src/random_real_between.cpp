@@ -1,22 +1,7 @@
-/* Distance between two points and a random real between two bounds. The order of the terms in distance3d and the cast
-   in random_real_between are written this way to match the original's code. */
+/* A random real between two bounds. The cast is written this way to match the original's code. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
-#include <math.h>
-
-__inline real square_root(real value)
-{
-	return (real)sqrt(value);
-}
-
-// @retail 0x3ea30
-inline real distance3d(point3f const *from, point3f const *to)
-{
-	vector3f displacement;
-	vector3d_from_points3d(from, to, &displacement);
-	return square_root(displacement.k * displacement.k + displacement.j * displacement.j + displacement.i * displacement.i);
-}
 
 // Steps the seed and interpolates between the bounds. The random fraction can be 0 or 1.
 // file and line have no effect.

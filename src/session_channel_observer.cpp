@@ -25,7 +25,7 @@
 #include "network_qos.h"
 #include "link_endpoints_and_routes.h"
 #include "main_frame_timing.h"
-#include "string_format_and_virtual_memory.h"
+#include "string_format.h"
 #include "x87_round.h"
 #include "array_sort.h"
 #include <xtl.h>

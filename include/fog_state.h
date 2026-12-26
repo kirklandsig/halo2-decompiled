@@ -13,24 +13,25 @@ enum e_fog_mode
 	_fog_mode_none = 0,
 	_fog_mode_layers = 1,  /* either or both of the first two layers */
 	_fog_mode_flat = 2,  /* the third layer alone */
-	_fog_mode_plane = 3,
+	_fog_mode_plane = 3,  /* the fog that fills the space below a plane, or a whole cluster */
 	/* The viewer is so deep in the plane fog that it is drawn in the place of a layer. */
 	_fog_mode_plane_as_first_layer = 4,
 	_fog_mode_plane_as_second_layer = 5,
 };
 
 /* s_view_context_storage and s_frame_storage show the fields each pass reads from this copy.
-   Amounts range from 0 to 1 and distances are in world units. The third layer has no distance range. */
+   Amounts range from 0 to 1 and distances are in world units. The third layer has no distance range.
+   The sheets are fog textures that drift over the view (fog_sheets.h). */
 struct s_fog_state
 {
-	long fog_mode;
+	long fog_mode; /* e_fog_mode */
 	color3f background_color;
 	byte is_sky_visible;
 	bool covers_sky; /* Draw fog over the visible sky. */
-	byte field_12[2];
+	byte unknown12[2];
 	real far_clip_distance; /* Used only when has_far_clip is set. */
 	bool has_far_clip;
-	byte field_19[3];
+	byte unknown19[3];
 	color3f first_layer_color;
 	real first_layer_amount;
 	real first_layer_start;
@@ -51,7 +52,7 @@ struct s_fog_state
 	real sheet_start_distance;
 	real sheet_end_distance;
 	bool draws_sheets_early;
-	byte field_99[3];
+	byte unknown99[3];
 	long plane_tag_index; /* NONE when no plane tag supplies the fog. */
 	color3f plane_color;
 	real plane_amount;
@@ -60,7 +61,7 @@ struct s_fog_state
 	real fade_start_distance; /* Heights above the plane where the first two layers begin */
 	real fade_end_distance;   /* and finish fading back in. */
 	bool uses_fallback_fade;  /* Uses heights of 1023 and 1024 world units. */
-	byte field_c1[3];
+	byte unknownc1[3];
 	real height_offset_scale;
 	color3f plane_blend_color;
 	real plane_blend_amount;
@@ -78,7 +79,7 @@ struct s_fog_state
 	real plane_viewer_depth; /* 0 at or above the plane, 1 at full depth. */
 	real plane_start_distance;
 	bool draws_layers_with_plane;
-	byte field_115[3];
+	byte unknown115[3];
 	real layers_fraction; /* Share of the first two layers still visible beside plane fog. */
 	real first_layer_priority; /* At 1 the first layer covers the second, at 0 the second covers the first. */
 };
@@ -103,7 +104,9 @@ long __fastcall fog_state_choose_mode(s_fog_state *fog);
 void __fastcall fog_state_validate_layers(s_fog_state *fog);
 
 /* Blends sheet settings by depth, fades the distance layers and mixes plane fog with the third
-   layer. A whole-cluster fog gives full depth. Below a plane, a cluster without that fog gives zero. */
+   layer. A whole-cluster fog gives full depth. Below a plane, a viewer whose cluster fails
+   cluster_contains_fog gets zero. That test accepts any fog when there is no plane tag (NONE), and
+   every cluster while its all-clusters override is set. */
 void __fastcall fog_state_blend_by_plane_depth(
 	point3f const *point, long cluster_index, s_fog_state *fog, bool fills_cluster);
 

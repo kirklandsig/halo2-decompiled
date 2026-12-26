@@ -7,11 +7,10 @@
 
 enum
 {
-	k_type_descriptor_callback_count = 6,
 	k_capsule_description_size = 0x30
 };
 
-extern descriptor_callback const g_havok_capsule_callback_table[k_type_descriptor_callback_count];
+extern descriptor_callback const g_havok_capsule_callback_table[k_havok_descriptor_callback_count];
 
 struct s_havok_capsule_type
 {
@@ -23,7 +22,8 @@ s_havok_capsule_type g_havok_capsule_type = {
 		k_capsule_description_size, 0, 0, 0, 0)
 };
 
-// c_physics_capsule_shape::get_type_descriptor, the capsule's own query for its type, passes this on.
+// Returns the shared capsule type descriptor.
+// c_physics_capsule_shape::get_type_descriptor passes this pointer to its caller.
 // @retail 0x2df310
 s_havok_capsule_type *c_havok_capsule_type_source::havok_capsule_get_type()
 {

@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Actors and their known props need new locations when the structure BSP changes.
+/* When the loaded section of the level (BSP) changes, actors relocate themselves and their
+   props, the objects and swarms they know about.
    The script commands in ai_script_commands.cpp also use this file to test for combat,
    request an actor's death and control camouflage. */
 
@@ -34,9 +35,11 @@ enum
 #define k_location_sample_height 0.1f
 #define k_end_camouflage_rate 1.0f
 
-/* Clears BSP locations and mode 1 searches, releases firing positions and returns whether the actor
-   can activate in g_scenario_loaded_structure. If so, it locates the actor and its props 0.1 units
-   above their positions. The references to the parameter and result match the original's code. */
+/* Returns whether the actor can activate in g_scenario_loaded_structure.
+   First clear old locations, mark searches using an investigation point to restart at the
+   last known position and release firing positions. On success, locate the actor and its
+   props 0.1 units above their positions.
+   The references to the parameter and result match the original's code. */
 // @retail 0x1e1500
 bool actor_update_bsp_locations(long actor_index)
 {
@@ -76,7 +79,7 @@ bool actor_update_bsp_locations(long actor_index)
 				if (index == NONE)
 					return NULL;
 				s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data +
-					(index & 0xffff) * (long)sizeof(s_prop_node_view));
+					(index & k_record_pool_index_mask) * (long)sizeof(s_prop_node_view));
 				*cursor = node->next_index;
 				return node;
 			}
@@ -109,7 +112,7 @@ bool actor_update_bsp_locations(long actor_index)
 			known_prop->location.bsp_index = g_scenario_loaded_structure;
 			known_prop->sector_index = NONE;
 
-			// Restart individual and joint searches that used an investigation point in the old BSP.
+			// Repeat the reset from actor_clear_bsp_locations for any remaining investigation points.
 			if (view && view->search_mode == _search_investigation_point)
 			{
 				view->is_joint_search_complete = false;
@@ -120,7 +123,7 @@ bool actor_update_bsp_locations(long actor_index)
 				view->needs_joint_search_restart = true;
 				view->is_last_position_checked = false;
 				view->position_check_ticks = 0;
-				view->last_position_detection = 0;
+				view->last_position_detection = _detection_none;
 			}
 		}
 	}
@@ -187,7 +190,7 @@ void actor_request_death(long actor_index, bool silent, bool keep_actor)
 static __forceinline s_unit_record *actor_unit_get_from_headers(long object_index)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-	return (s_unit_record *)headers[object_index & 0xffff].object;
+	return (s_unit_record *)headers[object_index & k_object_pool_index_mask].object;
 }
 
 // Fade the unit's camouflage in or out. An actor without a unit cannot cloak.

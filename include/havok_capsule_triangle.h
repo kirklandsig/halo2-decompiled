@@ -17,7 +17,7 @@ struct s_havok_capsule_query_triangle
 {
 	enum { k_triangle_corner_count = 3 };
 
-	char field_0[0xc];
+	char shape_header[0xc];
 	float radius;
 	__m128 vertices[k_triangle_corner_count];
 };
@@ -36,7 +36,7 @@ class c_havok_three_contact_view
 public:
 	virtual ~c_havok_three_contact_view() {}
 
-	long field_4;
+	long reference_data; /* Block size and reference count of the agent. */
 	c_havok_three_contact_owner *owner;
 	unsigned short ids[k_capsule_triangle_contact_count];
 
@@ -49,7 +49,8 @@ public:
 class c_havok_capsule_triangle_agent : public c_shape_pair_queries
 {
 public:
-	/* The update reads the manager through a typed pointer. Cleanup needs only the IDs. */
+	/* The update assigns the IDs and cleanup releases those still in use. Both reach the inherited contact
+	   manager through a typed pointer of their own. */
 	unsigned short ids[k_capsule_triangle_contact_count];
 	s_havok_triangle_measures measures;
 

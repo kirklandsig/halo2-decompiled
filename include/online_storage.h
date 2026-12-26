@@ -7,8 +7,14 @@
 #include "base_definitions.h"
 #include <stddef.h>
 
+/* The error of a request for which the console has too little memory (E_OUTOFMEMORY). */
+#define k_online_error_out_of_memory 0x8007000e
+
 /* For a transfer request, _online_storage_done means the task started. The completion callback
-   reports the final status separately. */
+   reports the final status separately. The service's error codes fall into numbered groups, and what
+   each group means is unknown. The message queue gives the request the e_pending_message_result of the
+   same number. A download that ends with group 5 also sets _pending_request_service_error_5_flag on the
+   request until its owner accepts a successful transfer. */
 enum e_online_storage_status
 {
 	_online_storage_done,

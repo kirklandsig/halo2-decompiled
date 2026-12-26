@@ -129,12 +129,12 @@ static c_slot_mask_initializer swarm_claim_body_initialize_mask(
 // whenever it runs, even if it finds no body.
 s_slot_child g_actor_behavior_swarm_children_table[k_swarm_root_child_count] =
 {
-	{_behavior_command_script, k_reconsider_child_flag, NONE, {0}, 0.f, 0, 0},
-	{_behavior_swarm_claim_body, k_reconsider_child_flag, k_swarm_claim_body_timer_index, {0}, k_swarm_claim_body_delay_seconds, 0, 0},
-	{_behavior_swarm_scatter, k_reconsider_child_flag, NONE, {0}, 0.f, 0, 0},
-	{_behavior_swarm_hold_distance, k_reconsider_child_flag, NONE, {0}, 0.f, 0, 0},
-	{_behavior_swarm_attack, k_reconsider_child_flag, NONE, {0}, 0.f, 0, 0},
-	{_behavior_hold_position, k_reconsider_child_flag, NONE, {0}, 0.f, 0, 0},
+	{_behavior_command_script, k_child_can_interrupt_flag, NONE, {0}, 0.f, 0, 0},
+	{_behavior_swarm_claim_body, k_child_can_interrupt_flag, k_swarm_claim_body_timer_index, {0}, k_swarm_claim_body_delay_seconds, 0, 0},
+	{_behavior_swarm_scatter, k_child_can_interrupt_flag, NONE, {0}, 0.f, 0, 0},
+	{_behavior_swarm_hold_distance, k_child_can_interrupt_flag, NONE, {0}, 0.f, 0, 0},
+	{_behavior_swarm_attack, k_child_can_interrupt_flag, NONE, {0}, 0.f, 0, 0},
+	{_behavior_hold_position, k_child_can_interrupt_flag, NONE, {0}, 0.f, 0, 0},
 };
 
 s_slot_handler_1 g_actor_behavior_swarm_root =

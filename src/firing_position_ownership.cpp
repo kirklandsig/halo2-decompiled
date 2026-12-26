@@ -269,12 +269,3 @@ void __stdcall actor_claim_firing_position(long actor_index, s_reference referen
 	actor->claimed_firing_position = reference;
 }
 #pragma function(_ReadWriteBarrier)
-
-// Compares props an actor could track, putting higher priorities first. Even a tie returns a nonzero result.
-// @retail 0x2631f0 standard
-int __cdecl prop_tracking_compare_priority(void const *first, void const *second)
-{
-	short first_priority = ((s_tracking_candidate const *)first)->priority;
-	short second_priority = ((s_tracking_candidate const *)second)->priority;
-	return first_priority < second_priority ? 1 : -1;
-}

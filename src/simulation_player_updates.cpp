@@ -347,7 +347,7 @@ static inline void creation_record_set_team(char *team, const s_simulation_playe
 	char team_index = *team;
 	if (team_index == NONE)
 		return;
-	if (g_current_game->variant_flags.bit0)
+	if (g_current_game->variant_flags.teams_enabled)
 	{
 		if (team_index < 0)
 		{

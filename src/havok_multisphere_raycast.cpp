@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include "sphere_set_shape.h"
+#include "havok_matrix_compare.h"
 #include "havok_shape_collection.h"
 #include "havok_query_transform.h"
 #include "havok_dot_products.h"
@@ -22,13 +23,18 @@ struct s_havok_multisphere_element
 class c_havok_multisphere_ray_query
 {
 public:
-	char unknown0[0xc];
+	char model_shape_header[sizeof(c_model_shape)];
 	int sphere_count;
+	// This view marks the start of the shape's array. The cast tests sphere_count entries.
 	s_havok_multisphere_element spheres[1];
 
 	s_havok_sphere_set_hit havok_multisphere_cast_ray(s_havok_segment const *segment, s_havok_collection_ray_hit *hit) const;
 };
 
+CHECK_OFFSET(c_havok_multisphere_ray_query, sphere_count, 0xc);
+CHECK_OFFSET(c_havok_multisphere_ray_query, spheres, 0x10);
+
+// Records the nearest sphere entry and returns true if it improves the current hit.
 // Only an entry before the current hit and before the segment end counts. Tangencies and exits
 // from inside a sphere are ignored. A hidden pointer carries the one-byte result back to the caller.
 // @retail 0x2fc670
@@ -38,13 +44,15 @@ s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray
 	for (int i = 0; i < sphere_count; i++)
 	{
 		// Put the sphere centre at the origin for the segment intersection.
+		// The vector load includes the radius. The dot products use only the first three components.
 		__m128 const centre = *(__m128 const *)&spheres[i];
 		__m128 const end = _mm_sub_ps(segment->end, centre);
 		__m128 const start = _mm_sub_ps(segment->start, centre);
 		__m128 const direction = _mm_sub_ps(end, start);
 		float const start_distance_squared = havok_vector_dot3(start, start);
 		float const linear_term = havok_vector_dot3(direction, start) * 2.0f;
-		// Skip segments that do not start moving towards the centre (any entry root is negative).
+
+		// An entry requires motion towards the centre. A zero discriminant gives only a tangent.
 		if (linear_term >= 0.0f)
 		{
 			continue;
@@ -56,6 +64,7 @@ s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray
 		{
 			continue;
 		}
+
 		// The smaller root is still scaled by the squared segment length.
 		// Test both endpoints before dividing to get the fraction.
 		float const scaled_entry = (-linear_term - sqrtf(discriminant)) * 0.5f;
@@ -73,6 +82,8 @@ s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray
 #else
 		float const fraction = scaled_entry / length_squared;
 #endif
+
+		// Only a closer entry replaces the saved sphere and its normal.
 		if (fraction < hit->fraction)
 		{
 			hit->fraction = fraction;
@@ -81,15 +92,18 @@ s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray
 			__m128 const point = _mm_add_ps(
 				_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, scale), start),
 				_mm_mul_ps(scale, end));
+			// The first store holds the offset from the centre. Dividing by the radius below
+			// replaces it with the unit normal.
 			hit->normal = point;
 			__m128 const inverse_radius = _mm_set_ss(1.0f / spheres[i].radius);
 			hit->key = i;
-			hit->normal = _mm_mul_ps(_mm_shuffle_ps(inverse_radius, inverse_radius, 0), point);
+			hit->normal = _mm_mul_ps(_mm_shuffle_ps(inverse_radius, inverse_radius, k_havok_splat_x), point);
 		}
 	}
 	return s_havok_sphere_set_hit(found);
 }
 
+// Returns true for a nearer entry on the segment and writes its local normal, sphere index and fraction.
 // The caller supplies a full hit record starting at out, with its fraction set to the cutoff.
 s_havok_sphere_set_hit c_sphere_set_shape::cast_ray(void const *query, __m128 *out) const
 {

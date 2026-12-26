@@ -51,7 +51,6 @@ struct color4f;
 struct s_bitmap_view;
 struct s_bitmap_element;
 struct s_render_reset_state;
-struct s_network_session_state_view;
 struct s_shader_cache;
 struct s_transparent_queue_item;
 struct s_stream_description;
@@ -497,10 +496,6 @@ void __fastcall text_draw_string(
 void __fastcall text_draw_string_in_bounds(short_rectangle2d *bounds, word const *text);
 
 /* Network session */
-
-/* Checks the party session before a match and the match session from start through post-match.
-   Returns false if the session is inactive. On success writes the session to out if supplied. */
-bool __fastcall network_session_manager_get_active(s_network_session_state_view **out);
 
 /* The text itself is the object to match the original's calling convention. */
 class c_text_string

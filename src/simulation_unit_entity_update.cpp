@@ -27,7 +27,7 @@
 #include "simulation_player_control_encoding.h"
 #include "bitstream_reading_and_writing.h"
 #include "map_tags_and_load_progress.h"
-#include "object_surface_lighting.h"
+#include "unit_accessors.h"
 #include "unit_active_camouflage.h"
 #include "simulation_entity_create.h"
 #include "object_placement_data.h"

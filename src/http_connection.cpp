@@ -29,7 +29,8 @@ enum
 #define k_http_response_max_length 0x1ff
 #define k_http_header_terminator_length 4
 
-// The fixed-size formatters reserve the last byte for a terminator even when the text is too long.
+// Each of these formatters writes into a buffer of the size in its name and returns the buffer.
+// The last byte is kept for a terminator, even when the text is too long.
 // @retail 0x000b66c0
 char *csprintf_1024(char *buffer, const char *format, ...)
 {
@@ -50,6 +51,7 @@ char *csprintf_256(char *buffer, const char *format, ...)
 	return buffer;
 }
 
+// Counts the characters of a text, up to 255.
 // @retail 0x000b6720
 unsigned long string_length_255(const char *string)
 {
@@ -68,6 +70,7 @@ byte string_is_equal(char const *first, char const *second)
 	return strcmp(first, second) == 0;
 }
 
+// Counts the characters of a reply, up to the capacity of the response buffer.
 static __forceinline unsigned long upload_text_length(char const *string)
 {
 	unsigned long length = 0;
@@ -87,7 +90,8 @@ struct s_upload_text
 	bool copy_range(long start, long count, char *destination) const;
 };
 
-// The result is an offset from the start of the response, even when the search starts later.
+// Finds the first substring at or after start and returns its offset, or NONE if there is none.
+// The offset counts from the start of the response, even when the search starts later.
 // @retail 0xb61d0
 long s_upload_text::find(long start, char const *substring) const
 {
@@ -110,6 +114,7 @@ static __forceinline char *upload_copy_text(char *destination, char const *sourc
 	return destination;
 }
 
+// Copies count characters of the response from start and returns whether it could.
 // The copy succeeds only for a nonempty range already present in the response.
 // The destination needs room for one more byte to terminate the text.
 // @retail 0xb6220
@@ -181,6 +186,7 @@ static __forceinline bool upload_file_seek(s_file_location *file)
 	return result;
 }
 
+// Goes back to the start of the request so that it can be sent again.
 // The request position resets even if the file fails to rewind. A failed seek returns false.
 // @retail 0xb6570
 bool http_upload_rewind(s_http_upload *upload)
@@ -199,6 +205,7 @@ bool http_upload_rewind(s_http_upload *upload)
 	return result;
 }
 
+// Builds the request header, the part header and the closing boundary and records their lengths.
 // Content-Length covers the part header, the data and the closing boundary.
 // The request header itself counts only toward the total bytes to send.
 // @retail 0xb65f0
@@ -232,8 +239,8 @@ void http_upload_build_headers(s_http_upload *upload)
 
 static char g_http_content_length_header[] = "Content-Length: ";
 
-// The parser expects Content-Length to be the last header, with a blank line before the body.
-// It returns true once it can copy the entire nonempty body. Only an exact DONE sets complete.
+// Returns true once the server's reply has arrived with its entire nonempty body. Only a body that is
+// exactly DONE sets complete. Content-Length has to be the last header, with a blank line before the body.
 // @retail 0xb5f10
 bool http_response_check_done(char const *response, bool *complete)
 {
@@ -258,6 +265,7 @@ bool http_response_check_done(char const *response, bool *complete)
 				if (buffer.copy_range(end + k_http_header_terminator_length, size, body))
 				{
 					result = true;
+					// The comparison returns a byte of 0 or 1, stored here without converting it to a bool.
 					*(byte *)complete = string_is_equal(body, "DONE");
 				}
 			}
@@ -303,7 +311,7 @@ bool s_http_connection::connect(long address, word port, char const *path, bool 
 	return false;
 }
 
-// Closing prepares the upload for a retry. The connection closes even if the rewind fails.
+// Closes the connection and prepares the upload for a retry. The connection closes even if the rewind fails.
 // @retail 0xb5e40
 bool __stdcall http_connection_close(void *context)
 {

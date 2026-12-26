@@ -23,4 +23,11 @@ inline long get_current_language(void)
 	return g_game_language;
 }
 
+/* Returns the language code used in file names, or an empty string for English or an unknown language. */
+char const *__fastcall language_get_code(long language);
+
+/* Caches the console's game region on the first call. North America is 0, Japan is 1, the rest of the
+   world is 2 and manufacturing is 3. An unknown region counts as 0. */
+long __fastcall console_get_region();
+
 #endif

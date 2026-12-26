@@ -1,7 +1,12 @@
 // @flags /O2 /Ob1 /GL-
-// An island can split when its bodies lose contact. A union-find table groups bodies that still
-// connect through pairs and supplies the body indices for each resulting island.
+// An island can split when its bodies lose contact. havok_island_group_linked_bodies
+// joins the groups of each linked pair in a union-find table. Each body points to its
+// parent, except the root, which holds the negative group size.
+// havok_island_export_groups lists the body indices for each resulting island.
 #include "havok_island_groups.h"
+#include "havok_overlap_pair.h"
+
+#define k_havok_group_indices_memory_tag 1
 
 inline void havok_island_indices_reserve(s_havok_growable_array *array, long count)
 {
@@ -53,6 +58,7 @@ c_havok_island_union_find::~c_havok_island_union_find()
 }
 
 // The first walk finds the root. The second points every node on the path directly at it.
+// Both work arrays store longs behind the generic array header.
 __forceinline long c_havok_island_union_find::root(long top)
 {
 	long node = top;
@@ -134,10 +140,11 @@ void c_havok_island_union_find::havok_island_group_linked_bodies(s_havok_growabl
 	havok_island_indices_resize(scratch, pairs->size);
 	for (long i = 0; i < pairs->size; ++i)
 	{
-		long const *pair = (long const *)pairs->data + i * 2;
-		long second = pair[1];
+		// The splitter uses its stack pair array for body indices in place of endpoint addresses.
+		s_havok_overlap_pair const *pair = (s_havok_overlap_pair const *)pairs->data + i;
+		long second = pair->second;
 		long *pair_root = (long *)scratch->data + i;
-		long first = pair[0];
+		long first = pair->first;
 		if (first < second)
 			*pair_root = join(first, second);
 		else
@@ -159,7 +166,7 @@ void c_havok_island_union_find::havok_island_export_groups(s_havok_island_split_
 		{
 			s_havok_island_group_members &group = havok_island_append_group(groups);
 			long count = -((long *)parents->data)[i];
-			group.data = (long *)g_havok_block_allocator->allocate(count * sizeof(long), 1);
+			group.data = (long *)g_havok_block_allocator->allocate(count * sizeof(long), k_havok_group_indices_memory_tag);
 			group.size = -((long *)parents->data)[i];
 			group.data[0] = i;
 			group.written = 1;

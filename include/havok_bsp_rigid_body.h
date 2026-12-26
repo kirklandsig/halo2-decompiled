@@ -37,9 +37,10 @@ struct c_havok_level_surface_collection : referenced_bounds_collection
 	virtual long child_count() { unsupported_query(); }
 	virtual long first_key() const { unsupported_query(); }
 
-	/* Walks structure surfaces, whole instances with surfaces, then scenery permutations.
-	   Skips the activity test and returns NONE at the end. Only the last structure surface
-	   is checked for exclusion. */
+	/* Returns the key after an existing structure surface, whole instance or scenery
+	   permutation. NONE ends the walk and cannot start it. The walk visits those groups
+	   in order, skips instances without surfaces and omits the activity test. Only the
+	   last structure surface is checked for exclusion. */
 	virtual dword next_key(dword key) const;
 
 	/* Builds the child in storage. Inactive keys give an empty shape. */

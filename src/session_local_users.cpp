@@ -3,7 +3,7 @@
    The lobby uses the party session for its settings, checks the active session for map progress and
    checks whether the party can enter a playlist. Start at network_session_interface_update near the end. */
 
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -15,14 +15,13 @@
 #include "online_tasks.h"
 #include "network_configuration_records.h"
 #include "network_session_codecs.h"
-#include "game_engine_scoreboard.h"
+#include "session_states.h"
 #include "game_variant_validation.h"
 #include "layout_checks.h"
 #include "network_session_host_and_peers.h"
 #include "network_session_leave_query.h"
-#include "render_device.h"
 #include "network_session_leader_query.h"
-#include "online_mutelist.h"
+#include "network_session_state_queries.h"
 #include "online_session_and_ratings.h"
 #include "session_local_users.h"
 #include "session_interface_globals.h"

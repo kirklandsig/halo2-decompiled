@@ -1,4 +1,5 @@
-/* Body assembly and sweeps construct these shapes in blocks that they allocate themselves. */
+/* Two physics shapes with only what it takes to construct them: a child placed by a transform and a list of shapes.
+   Body assembly and sweeps construct them in blocks that they allocate themselves. */
 
 #ifndef CHILD_TRANSFORM_PLACEMENT_H
 #define CHILD_TRANSFORM_PLACEMENT_H

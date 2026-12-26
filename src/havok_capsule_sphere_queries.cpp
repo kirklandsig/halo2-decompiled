@@ -19,7 +19,7 @@ void c_havok_sphere_capsule_agent::havok_sphere_capsule_agent_penetrations(
 	havok_sphere_capsule_penetrations(sphere_body, capsule_body, input, collector);
 }
 
-// The same for an agent whose first side is the capsule. The pair is reported in that order.
+// Reports the pair to the collector when the capsule and the sphere overlap. The capsule comes first in the pair.
 // @retail 0x2f0b20
 void c_havok_capsule_sphere_agent::havok_capsule_sphere_agent_penetrations(
 	s_havok_sphere_capsule_body const *capsule_body, s_havok_sphere_capsule_body const *sphere_body,

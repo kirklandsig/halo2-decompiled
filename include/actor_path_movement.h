@@ -130,7 +130,9 @@ struct s_actor_moving
 	byte unknown5d3[0x5d8 - 0x5d3];
 	bool is_stuck;
 	byte unknown5d9[0x5ec - 0x5d9];
-	vector3f path_direction; /* World offset to the current waypoint. */
+	/* World offset to the waypoint. Direct movement supplies its own vector,
+	   which is the plane normal for a timed move. */
+	vector3f path_direction;
 	byte unknown5f8[0x605 - 0x5f8];
 	bool has_movement_override;
 	byte unknown606[0x608 - 0x606];
@@ -186,7 +188,7 @@ inline s_actor_moving *actor_moving_get(long actor_index)
 
 inline s_moving_object *moving_object_get(long object_index)
 {
-	return (s_moving_object *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
+	return (s_moving_object *)((s_object_header_view *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 }
 
 /* Return the goal override or the vehicle or character radius, with a minimum of 0.2 units. */
@@ -202,9 +204,9 @@ bool actor_path_advance(long actor_index);
 /* Replan a following or failed route when due. Check arrival before steering toward the next point. */
 void actor_update_path_following(long actor_index);
 
-/* Test the destination radius in world units. For a pass-through goal on foot, require the actor
-   to cross the end of the last segment. For a pass-through goal in a vehicle, allow an extra
-   half unit of radius when the unit is moving away. */
+/* Test for arrival inside the radius. Without a vehicle, a pass-through goal ignores it and requires
+   crossing the plane through the destination perpendicular to the final segment.
+   A vehicle moving away from a pass-through goal gets half a unit of extra radius. */
 bool actor_has_reached_destination(long actor_index, real radius);
 
 /* Return true if the actor reached the destination or ran out of steps on a route it was following.

@@ -32,8 +32,15 @@ enum e_havok_shape_type
 	_havok_shape_type_transform = 21,
 	_havok_shape_type_contact_listener = 22,
 	_havok_shape_type_convex_sweep = 23,
+	/* Havok reserves eight types for the game. Surface and empty use slots 0 and 3. */
 	_havok_shape_type_surface = 24,
-	_havok_shape_type_empty = 27
+	_havok_shape_type_user1 = 25,
+	_havok_shape_type_user2 = 26,
+	_havok_shape_type_empty = 27,
+	_havok_shape_type_user4 = 28,
+	_havok_shape_type_user5 = 29,
+	_havok_shape_type_user6 = 30,
+	_havok_shape_type_user7 = 31
 };
 
 /* A capsule has two end points. Sphere and triangle agents cache four barycentric terms from the three corners.
@@ -47,8 +54,9 @@ enum
 	k_havok_contact_id_none = 0xffff
 };
 
-/* Return "HK_SHAPE_ALL" for the wildcard -1. Unlisted values, including the welding wrapper
-   type 20, return "unknown". */
+/* Returns the diagnostic name of a shape type, including "HK_SHAPE_ALL" for the wildcard -1.
+   Types 24 through 31 have names from "HK_SHAPE_USER0" through "HK_SHAPE_USER7".
+   Types without a diagnostic name, including the welding wrapper type 20, return "unknown". */
 char const *__cdecl havok_shape_type_get_name(long type);
 
 #endif

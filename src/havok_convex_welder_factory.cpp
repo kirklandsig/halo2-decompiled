@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
 // The convex welding agent filters contacts with the child shapes of the second body.
+// Welding discards edge and vertex contacts hidden by other contacts.
 // It delegates penetration, distance and sweep queries to the tree handlers.
 
 #include "bounded_pair_queries.h"
@@ -31,7 +32,8 @@ public:
 	}
 };
 
-// The fourth argument supplies the contact manager shared by the child agents.
+// Creates a convex welding agent with the contact manager its child agents share.
+// The factory ignores both bodies and the collision input.
 // @retail 0x2f9bb0
 c_havok_convex_welder *__cdecl havok_convex_welder_create(long first_side, long second_side, long collision_input, long contact_manager)
 {

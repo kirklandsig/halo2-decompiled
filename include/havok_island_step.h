@@ -43,16 +43,16 @@ public:
 	char unknown0[0x20];
 	s_havok_deactivation_periods const *settings;
 	char unknown24[8];
-	char successful_check_count;
+	char successful_strict_check_count;
 	char unknown2d[7];
-	float short_deactivation_time;
-	float long_deactivation_time;
+	float strict_elapsed_seconds;
+	float relaxed_elapsed_seconds;
 	s_havok_deactivation_entity **entries;
 	long count;
 
 	s_havok_deactivation_vote havok_island_can_deactivate(float const *step_seconds);
 };
-CHECK_OFFSET(c_havok_island_deactivation_timers, short_deactivation_time, 0x34);
+CHECK_OFFSET(c_havok_island_deactivation_timers, strict_elapsed_seconds, 0x34);
 CHECK_OFFSET(c_havok_island_deactivation_timers, entries, 0x3c);
 
 class c_havok_integrated_action;

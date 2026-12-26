@@ -8,7 +8,8 @@
 #include "layout_checks.h"
 #include "damage_report.h"
 
-/* The start of s_damage_event in damage_event.h. The host sends the origin and normally the direction.
+/* The damage that breaks a surface, laid out as the start of s_damage_event in damage_event.h.
+   The host sends the origin and normally the direction.
    A zero or straight-up direction is omitted. The client uses straight up for either. */
 struct s_surface_shatter_event
 {
@@ -31,8 +32,9 @@ CHECK_OFFSET(s_surface_shatter_event, scale, 0x54);
 
 struct s_effect_particle_system_definition;
 
-/* A breakable surface in a tag. particle_spacing sets the spacing of the grid of particles. A magnitude below 0.0001
-   gives a spacing of 0.25. Each sample moves randomly by up to 0.75 cells along each grid axis. */
+/* The tag that says how a kind of surface breaks: how much it resists, how it sounds and which particles fly.
+   The particles start on a grid. A particle_spacing of a magnitude below 0.0001 gives a spacing of 0.25. Each
+   sample moves randomly by up to 0.75 cells along each grid axis. */
 struct s_breakable_surface_tag
 {
 	real maximum_vitality; /* Resistance to a hit. A nonpositive value prevents breaking. */
@@ -45,7 +47,8 @@ struct s_breakable_surface_tag
 
 extern bool g_breakable_surface_effects_enabled;
 
-/* Starts at collision face surface_index and follows shared edges to faces with the same material
+/* Scatters particles across a shattered surface and plays its optional sound at the center of its bounds.
+   Starts at collision face surface_index and follows shared edges to faces with the same material
    and breakable_index. Pass instance_index NONE for the structure. The event needs a damage effect tag.
    Does nothing with effects disabled or without a breakable surface tag. */
 void __stdcall breakable_surface_play_effects(

@@ -7,5 +7,5 @@
 // @retail 0x2fc1d0
 void const *c_havok_shape_list::make_shape(dword index, void *storage) const
 {
-    return entries[index].value;
+    return entries[index].child_shape;
 }

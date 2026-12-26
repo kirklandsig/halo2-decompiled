@@ -128,18 +128,6 @@ void ai_order_start_script(short order_index, long ai_index)
 bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long tested_group_index, bool *missing_trigger_volume_out);
 bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_squad_index, bool *missing_trigger_volume_out);
 
-struct s_ai_scene_role
-{
-	long name;
-	short ai_argument_index;
-	byte unknown06[2];
-	long dialogue_name_count;
-	long *dialogue_names;
-};
-
-CHECK_SIZE(s_ai_scene_role, 0x10);
-CHECK_OFFSET(s_ai_scene_role, ai_argument_index, 4);
-
 // During the search only the roles before the current one count toward the cast.
 struct s_ai_scene_assignment
 {
@@ -150,9 +138,13 @@ struct s_ai_scene_assignment
 };
 CHECK_SIZE(s_ai_scene_assignment, 0x8c);
 
-// Scores an actor for a scene role by speaker weight, with a bonus for keeping the current dialogue.
+// Scores an actor for a scene role using its best speaker weight across players.
+// The weight is zero beyond eight world units from every player and one with no player units.
+// It favors speakers close to and in front of a player. Tracking a player without seeing them
+// reduces the bonus.
+// Keeping the current dialogue adds one point. A role without a dialogue list earns that bonus too.
 // An actor already cast, without a unit or unable to supply a required unused dialogue scores zero.
-// A role without a dialogue list earns the bonus. Only a dialogue change sets model_variant_index.
+// Only a dialogue change sets model_variant_index to a value other than NONE.
 // @retail 0x291800
 real ai_scene_score_candidate(long actor_index, s_ai_scene_role const *role,
 	s_ai_scene_assignment const *partial_cast, short filled_role_count, long *dialogue_name, short *model_variant_index)
@@ -178,6 +170,7 @@ real ai_scene_score_candidate(long actor_index, s_ai_scene_role const *role,
 	if (role_dialogue_count > 0)
 	{
 		s_unit_record *unit = (s_unit_record *)object_get(actor->unit_index);
+		// Each unit stores its dialogue at a variable offset within its record.
 		s_unit_dialogue_state *dialogue = (s_unit_dialogue_state *)((byte *)unit + unit->dialogue_offset);
 		if (dialogue->tag_index == NONE)
 			goto done;
@@ -197,7 +190,8 @@ real ai_scene_score_candidate(long actor_index, s_ai_scene_role const *role,
 choose_alternative:
 		// Take the first unused name in role order that this character can supply.
 		{
-			s_character_definition *character = (s_character_definition *)g_tag_instances[(actor->character_index) & 0xffff].bytes;
+			s_character_definition *character = (s_character_definition *)g_tag_instances[
+				actor->character_index & k_tag_index_mask].bytes;
 			long character_variant_count = character->variant_count;
 			if (character_variant_count <= 0)
 				goto done;
@@ -369,20 +363,6 @@ struct s_ai_scene_trigger
 	s_ai_order_trigger_reference *conditions;
 };
 
-struct s_ai_scene
-{
-	long name;
-	byte flags;
-	byte unknown05[3];
-	long trigger_count;
-	s_ai_scene_trigger *triggers;
-	long role_count;
-	s_ai_scene_role *roles;
-};
-
-CHECK_SIZE(s_ai_scene, 0x18);
-CHECK_OFFSET(s_ai_scene, roles, 0x14);
-
 // Finds complete casts for a scene by filling the remaining roles recursively.
 // Each role names the AI argument that supplies its actors. The search stops when the assignment array is full.
 // @retail 0x2919e0
@@ -483,6 +463,8 @@ bool ai_scene_try_start(long name, short command_script_index, long first_ai_ind
 
 				// Use the first argument's squad or group for the scene conditions.
 				// The switch extracts the AI index type inline to match the original's code.
+				// Keep the pool lookups here and in the condition tests written out for the
+				// original compiler. The low 16 bits of each handle select the record.
 				switch ((dword)first_ai_index >> k_ai_index_type_shift)
 				{
 				case _ai_index_type_squad:
@@ -496,7 +478,7 @@ bool ai_scene_try_start(long name, short command_script_index, long first_ai_ind
 				{
 					long actor_index = ai_index_resolve_actor(first_ai_index);
 					if (actor_index != NONE)
-						squad_index = ((s_actor_view *)g_actors->data)[actor_index & 0xffff].squad_index_low;
+						squad_index = ((s_actor_view *)g_actors->data)[actor_index & k_record_pool_index_mask].squad_index_low;
 					break;
 				}
 				}
@@ -555,7 +537,8 @@ bool ai_scene_try_start(long name, short command_script_index, long first_ai_ind
 
 					for (role_index = 0; role_index < scene->role_count; role_index++)
 					{
-						s_actor_view *actor = &((s_actor_view *)g_actors->data)[assignment->actor_indices[role_index] & 0xffff];
+						s_actor_view *actor = &((s_actor_view *)g_actors->data)[
+							assignment->actor_indices[role_index] & k_record_pool_index_mask];
 						s_unit_record *unit = (s_unit_record *)object_get(actor->unit_index);
 						short model_variant_index = assignment->model_variant_indices[role_index];
 						long dialogue_name = assignment->dialogue_names[role_index];
@@ -563,7 +546,8 @@ bool ai_scene_try_start(long name, short command_script_index, long first_ai_ind
 							dialogue_name && model_variant_index != NONE)
 						{
 							s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[
-								((s_object_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes)->model_tag_index & 0xffff].bytes;
+								((s_object_definition *)g_tag_instances[
+									unit->definition_index & k_tag_index_mask].bytes)->model_tag_index & k_tag_index_mask].bytes;
 							if (model_variant_index >= 0 && model_variant_index < model->variant_count)
 							{
 								// The unit is fetched again for the dialogue writes
@@ -610,7 +594,8 @@ bool ai_trigger_has_players_inside(short trigger_volume_index, bool all_players)
 		if (player->unit_index != NONE)
 		{
 			if (trigger_volume_contains_point(trigger_volume_index,
-				&((s_slot_object_view *)((s_object_header_view *)g_object_headers->data)[player->unit_index & 0xffff].object)->bounds_center))
+				&((s_slot_object_view *)((s_object_header_view *)g_object_headers->data)[
+					player->unit_index & k_record_pool_index_mask].object)->bounds_center))
 				inside = true;
 		}
 		if (all_players)
@@ -637,7 +622,8 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_sq
 	else if (parameters->squad_group_index != NONE)
 		return ai_group_condition_is_met(condition, NONE, missing_trigger_volume_out);
 	s_squad_datum *squad = tested_squad_index != NONE ?
-		(s_squad_datum *)(g_squads->data + (tested_squad_index & 0xffff) * (long)sizeof(s_squad_datum)) : NULL;
+		(s_squad_datum *)(g_squads->data +
+			(tested_squad_index & k_record_pool_index_mask) * (long)sizeof(s_squad_datum)) : NULL;
 
 	// Fail before inversion until the squad's orders are initialized.
 	switch (parameters->condition_type)
@@ -708,7 +694,7 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_sq
 		if (squad && parameters->script_index != NONE)
 		{
 			s_hs_script *script = &g_scenario->scripts[parameters->script_index];
-			g_ai_script_context_squad = tested_squad_index & 0xffff;
+			g_ai_script_context_squad = tested_squad_index & k_ai_index_value_mask;
 			script_value script_result;
 			script_result.long_integer = hs_evaluate_expression_immediately(script->root_node_index);
 			is_met = script_result.boolean;
@@ -720,7 +706,7 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_sq
 		if (squad && parameters->script_index != NONE)
 		{
 			s_hs_script *script = &g_scenario->scripts[parameters->script_index];
-			g_ai_script_context_squad = tested_squad_index & 0xffff;
+			g_ai_script_context_squad = tested_squad_index & k_ai_index_value_mask;
 			script_value script_result;
 			script_result.long_integer = hs_evaluate_expression_immediately(script->root_node_index);
 			is_met = !script_result.boolean;
@@ -774,7 +760,7 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_sq
 		break;
 	case _condition_player_in_range:
 		if (squad)
-			is_met = ai_has_player_in_range(tested_squad_index & 0xffff, parameters->value_threshold);
+			is_met = ai_has_player_in_range(tested_squad_index & k_ai_index_value_mask, parameters->value_threshold);
 		break;
 
 	// No recorded shot counts as a quiet interval of any length.
@@ -896,7 +882,7 @@ bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long
 		if (parameters->script_index != NONE)
 		{
 			s_hs_script *script = &g_scenario->scripts[parameters->script_index];
-			g_ai_script_context_squad = (group_index & 0xffff) | k_squad_group_reference_flag;
+			g_ai_script_context_squad = (group_index & k_ai_index_value_mask) | k_squad_group_reference_flag;
 			script_value true_test_result;
 			true_test_result.long_integer = hs_evaluate_expression_immediately(script->root_node_index);
 			is_met = true_test_result.boolean;
@@ -908,7 +894,7 @@ bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long
 		if (parameters->script_index != NONE)
 		{
 			s_hs_script *script = &g_scenario->scripts[parameters->script_index];
-			g_ai_script_context_squad = (group_index & 0xffff) | k_squad_group_reference_flag;
+			g_ai_script_context_squad = (group_index & k_ai_index_value_mask) | k_squad_group_reference_flag;
 			script_value false_test_result;
 			false_test_result.long_integer = hs_evaluate_expression_immediately(script->root_node_index);
 			is_met = !false_test_result.boolean;
@@ -984,7 +970,8 @@ bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long
 		break;
 	case _condition_player_in_range:
 		if (group)
-			is_met = ai_has_player_in_range((group_index & 0xffff) | k_squad_group_reference_flag, parameters->value_threshold);
+			is_met = ai_has_player_in_range((group_index & k_ai_index_value_mask) | k_squad_group_reference_flag,
+				parameters->value_threshold);
 		break;
 
 	// No recorded shot counts as a quiet interval of any length.

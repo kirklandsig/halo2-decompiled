@@ -12,13 +12,14 @@ struct s_havok_removed_slots
 	long count;
 };
 
-/* Each old box index selects its position after compaction. */
+/* Each surviving box's old index selects its new position after compaction. */
 struct s_havok_box_renumbering
 {
 	unsigned short *new_index;
 };
 
-/* Batch edits read the capacity of s_havok_sweep_axis as an unsigned word. */
+/* Edits the sorted endpoint list of one axis for a whole batch. This view of s_havok_sweep_axis reads
+   the capacity as an unsigned word. Both operations take the array of s_havok_sweep_box as bytes. */
 class c_havok_sweep_axis_editor
 {
 public:
@@ -26,8 +27,8 @@ public:
 	long size;
 	unsigned long capacity_and_flags;
 
-	void havok_sweep_axis_merge_runs(char *objects, long first_count, long second_count, long axis);
-	void havok_sweep_axis_remove_slots(char *objects, s_havok_removed_slots *removed,
+	void havok_sweep_axis_merge_runs(char *boxes, long first_count, long second_count, long axis);
+	void havok_sweep_axis_remove_slots(char *boxes, s_havok_removed_slots *removed,
 		long axis, s_havok_box_renumbering const *renumbering);
 };
 

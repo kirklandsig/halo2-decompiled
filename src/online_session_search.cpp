@@ -1,9 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* Matchmaking probes and scores sessions from the online service. The search widens the level
-   range until it finds a suitable match or reaches its limits. The service also lets the game
-   remove a listing or look up a session by ID. Start at session_search_update, at the end. */
+/* Matchmaking looks for a match in the hopper (the playlist) that the party chose. It asks the online service for
+   sessions, probes their hosts to measure the connection and to get a description, and scores them. The search widens
+   the level range until it finds a suitable match or reaches its limits. The service also lets the game remove a
+   listing or look up a session by ID. Start at session_search_update, at the end. */
 
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "online_tasks.h"
@@ -26,7 +27,8 @@
 #include "session_search_results.h"
 #include <stddef.h>
 
-// Both probes return a description. Only the eight-probe batch counts toward the latency score.
+// The two kinds of probe that a search sends to a host. The console's name for probing is quality of service, or QoS.
+// Both return a description. Only the eight-probe batch counts toward the latency score.
 enum e_search_probe
 {
 	_search_probe_quality = _qos_lookup_eight_probes,          /* the round trip time */
@@ -35,7 +37,7 @@ enum e_search_probe
 	k_search_probe_count = k_qos_lookup_kind_count
 };
 
-// A probe can replace the listing's estimates with the host's current values.
+// What a host answered to a probe. These current values replace the estimates of the listing.
 struct s_search_result_details
 {
 	bool valid;
@@ -45,7 +47,8 @@ struct s_search_result_details
 CHECK_SIZE(s_search_result_details, 0x150);
 CHECK_OFFSET(s_search_result_details, description, 4);
 
-// Each result retains its listing after a probe. Its session ID identifies results seen in earlier queries.
+// One session that the present query found. It retains its listing after a probe. The listing's session ID identifies
+// results seen in earlier queries.
 struct s_search_result
 {
 	bool valid;
@@ -83,6 +86,7 @@ CHECK_OFFSET(s_search_result, probe_flags, 0x74);
 CHECK_OFFSET(s_search_result, details, 0xa4);
 CHECK_OFFSET(s_search_result, probe_time, 0x1f4);
 
+/* The clan that a party plays for. Hosts list the clans that are in their match already. */
 #pragma pack(push, 1)
 struct s_search_team_identity
 {
@@ -90,7 +94,8 @@ struct s_search_team_identity
 };
 #pragma pack(pop)
 
-/* rating_expansion counts levels added to each end of the range. NONE permits any level. */
+/* One party's search, from the first query to the last. rating_expansion counts levels added to each end of the range.
+   NONE permits any level. */
 struct s_session_search
 {
 	bool active;
@@ -134,8 +139,8 @@ struct s_session_search
 	long result_count;
 	long result_buffer_size;
 	s_search_result *results;
-	void *previous_results;
-	long seen_count;
+	void *previous_results;         /* a copy of results as they were when last sorted */
+	long seen_count;                /* of the sessions that later queries leave out */
 	long seen_capacity;
 	long seen_buffer_size;
 	XNKID *seen;
@@ -163,7 +168,8 @@ CHECK_OFFSET(s_session_search, seen, 0xa0);
 #define DETAILS_LONG(details, field) \
 	(*(long *)((byte *)(details) + (long)offsetof(s_search_result_details, description.field)))
 
-// A lookup returns the first session and its slot counts even if the seven properties cannot be read.
+// Copies the session that a finished lookup found and returns whether there was one. Takes the first session with its
+// slot counts even if its seven properties cannot be read.
 // @retail 0x90160
 bool online_match_get_found_session(long task_index, s_online_match_session_info *result)
 {
@@ -196,7 +202,7 @@ bool online_match_get_found_session(long task_index, s_online_match_session_info
 	return success;
 }
 
-/* The minimum score moves from the initial score toward the final score as the range widens.
+/* Sets the score that a session must reach. It moves from the initial score toward the final score as the range widens.
    An unrestricted search or a range with no room to expand uses the final score. */
 static inline void session_search_set_minimum_score(s_session_search *search)
 {
@@ -210,8 +216,8 @@ static inline void session_search_set_minimum_score(s_session_search *search)
 
 extern "C" void _ReadWriteBarrier(void);
 
-// The query widens both ends of the level range within the hopper's limits.
-// An unrestricted search omits both bounds.
+// Sets the level range by the present expansion, within the hopper's limits, and asks the service for sessions.
+// An unrestricted search omits both bounds. Clears the results of the previous query.
 // @retail 0x90b30
 void session_search_start_query(s_session_search *search)
 {
@@ -250,8 +256,8 @@ void session_search_start_query(s_session_search *search)
 		search->start_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 }
 
-// Returns the deletion task index or NONE. If the service does not know the
-// session, unavailable tells the caller to discard the listing immediately.
+// Starts removing the host's session from the service. Returns the deletion task index or NONE. If the service does
+// not know the session, unavailable tells the caller to discard the listing immediately.
 // @retail 0x90020
 long online_match_session_delete(s_online_match_session_info const *session, bool *unavailable)
 {
@@ -315,7 +321,7 @@ long online_match_session_find(XNKID const *session_id)
 	return task_index;
 }
 
-// Query the allocation size before releasing each search buffer.
+// Gives a buffer back to the network heap. The original asks for the block's size first and does nothing with it.
 static inline void release_block(void *block, long *block_size)
 {
 	g_network_heap.allocator->allocator->get_info(block, block_size);
@@ -325,7 +331,7 @@ static inline void release_block(void *block, long *block_size)
 		globals->count--;
 }
 
-/* Stopping the search closes the query and both sets of probes and frees all three buffers. */
+/* Stops the search: closes the query and both sets of probes and frees all three buffers. */
 // @retail 0x90c80
 void __stdcall session_search_stop(byte *search_or_size)
 {
@@ -366,6 +372,7 @@ void __stdcall session_search_stop(byte *search_or_size)
 	search->active = false;
 }
 
+// Tells whether the list of seen sessions has this ID.
 // @retail 0x91290
 bool session_search_seen(s_session_search *search, XNKID const *id)
 {
@@ -378,6 +385,7 @@ bool session_search_seen(s_session_search *search, XNKID const *id)
 	return seen;
 }
 
+// Copies the listings into the results once the query has finished, and closes a query that has finished or failed.
 // Sessions seen in earlier queries still count toward the total but cannot become candidates.
 // @retail 0x902b0
 void session_search_collect_results(s_session_search *search)
@@ -422,12 +430,13 @@ void session_search_collect_results(s_session_search *search)
 	}
 }
 
+/* the session ID in the listing, which identifies a result */
 static inline XNKID const *search_result_id(s_search_result const *result)
 {
 	return &result->listing.session_id;
 }
 
-// The search drops this candidate and saves its ID for later queries if the list has room.
+// Drops a candidate and saves its ID for later queries if the list has room.
 // @retail 0x912d0
 void session_search_mark_seen(s_session_search *search, s_search_result *result)
 {
@@ -444,6 +453,7 @@ void session_search_mark_seen(s_session_search *search, s_search_result *result)
 	}
 }
 
+// Takes the new replies to one kind of probe (e_search_probe) and saves each host's description and measurements.
 // A failed probe or unreadable reply marks the session as seen. When the batch finishes,
 // the search clears any outstanding target indices so those candidates can be probed again.
 // @retail 0x905a0
@@ -621,15 +631,16 @@ bool __stdcall session_search_result_follows(void const *first_result, void cons
 	return false;
 }
 
+/* Tells whether this game can join a host with these versions. */
 static inline bool session_search_version_allowed(long protocol, long build, long compatible_build)
 {
 	return protocol == k_network_session_protocol && build >= k_game_build_number &&
 		compatible_build <= k_game_build_number;
 }
 
-// The search excludes the local host and checks party size and levels against the listing until a
-// probe supplies those values. The reply also allows protocol and build checks and rules out a
-// team that is in the match already. Bit zero in the size mask represents one player.
+// Tells whether the party could play in this session. Excludes the local host and checks party size and levels
+// against the listing until a probe supplies those values. The reply also allows protocol and build checks and rules
+// out a team that is in the match already. Bit zero in the size mask represents one player.
 // @retail 0x90d90
 bool __stdcall session_search_result_allowed(s_session_search *search, s_search_result *entry)
 {
@@ -705,8 +716,8 @@ enum
 	k_partial_results_quarter_shift = 2
 };
 
-// A change anywhere in the results triggers a full rescore and sort. Scores use the level gap,
-// exact party fit, capped age in seconds, language pair and median round trip time.
+// Scores the candidates and sorts the results from best to worst, if anything in them has changed since the last time.
+// Scores use the level gap, exact party fit, capped age in seconds, language pair and median round trip time.
 // A party meeting both bandwidth thresholds earns a bonus if the match's best host falls below either one.
 // @retail 0x91000
 void __stdcall session_search_score_and_sort(s_session_search *search)
@@ -796,14 +807,15 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 	memcpy(search->previous_results, search->results, search->result_buffer_size);
 }
 
-// Milliseconds since a query started or a reply arrived, using the same clock as the network update.
+// Gives the milliseconds since a query started or a reply arrived, on the same clock as the network update.
 static inline long session_search_elapsed(dword start_time)
 {
 	return (long)((g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount()) - start_time);
 }
 
-// The first measured candidate at or above the minimum score wins once all candidates have measurements.
-// After the partial results delay, a quarter of the candidates rounded down suffices.
+// Chooses the session to join and returns whether there is one. The first measured candidate at or above the minimum
+// score wins once all candidates have measurements. After the partial results delay, a quarter of the candidates
+// rounded down suffices.
 // A null session lets the caller test readiness without copying the winner.
 // @retail 0x91400
 bool session_search_select(s_session_search *search, s_search_session *session)
@@ -898,8 +910,9 @@ void __stdcall session_search_start_probes(s_session_search *search, long probe_
 	}
 }
 
-// If no session qualifies, the search widens by one level and eventually drops the level limits
-// where the hopper allows it. At the widest range only a full batch warrants another query.
+// Starts the next query or ends the search, once the present query and its probes are over and no session qualifies.
+// The search widens by one level each time and eventually drops the level limits where the hopper allows it. At the
+// widest range only a full batch warrants another query.
 // The overall result limit ends the search even after a full batch.
 // @retail 0x90f70
 void session_search_advance(s_session_search *search)
@@ -942,6 +955,7 @@ end_search:
 	search->state = _session_search_state_ended;
 }
 
+/* Gives the lowest level that the hopper matches with this one, by the hopper list's own function. */
 static __forceinline long session_search_get_lowest_level(s_matchmaking_hopper *hopper, long maximum_level)
 {
 	return matchmaking_hopper_lowest_matched_level(maximum_level, hopper);
@@ -1104,7 +1118,7 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 #pragma inline_depth(255)
 #pragma function(_ReadWriteBarrier)
 
-// Each update scores the latest replies before starting more probes or widening the search.
+// Runs one step of an active search. Scores the latest replies before starting more probes or widening the search.
 // @retail 0x90840
 void session_search_update(s_session_search *search)
 {

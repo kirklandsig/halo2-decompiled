@@ -8,8 +8,10 @@
 
 enum { k_decal_vertex_cache_block_count = 1024 };
 
-/* The low 16 bits of a vertex block index select the slot. It holds the first decal index of the
-   group that shares the block, or NONE for an empty slot. */
+/* Maps each vertex block to the first decal in the group that shares it.
+   The low 16 bits of the block index select the slot. NONE marks an empty slot.
+   If decal_create rejects a new group because too many decals remain protected,
+   the slot can still hold the index of the released record. */
 struct s_decal_vertex_block_owners
 {
 	dword handles[k_decal_vertex_cache_block_count];

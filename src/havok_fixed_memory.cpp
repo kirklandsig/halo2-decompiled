@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The fixed allocator packs blocks from the start of a buffer and their offset and size
-   entries from the end. Its virtual table is at 0x4576a4. */
+/* An allocator for a buffer of fixed size, and the reports on the three pools that use it: the physical overflow
+   pool, the scratch pool and the startup pool. It packs blocks from the start of the buffer and their offset and
+   size entries from the end. All allocations go through allocate_aligned, which looks for a gap between live
+   blocks before it takes unused space. The allocator's virtual table is at 0x4576a4. */
 
 #include <string.h>
 #include "base_definitions.h"
@@ -16,14 +18,9 @@ enum
 	k_havok_startup_pool_total_size = 0x15040
 };
 
-struct s_fixed_memory_entry
-{
-	long offset;
-	long size;
-};
-
-/* An alignment of 2, 4, 8 or 16 rounds the offset up to a 16-byte boundary.
-   The entry changes only if the entire block fits before the limit. */
+/* Places a block between offset and limit. Returns its address and fills in the entry if the entire block fits
+   before the limit. Otherwise returns null and leaves the entry alone.
+   An alignment of 2, 4, 8 or 16 rounds the offset up to a 16-byte boundary. An alignment of 1 leaves it alone. */
 // @retail 0x22c330
 inline void *c_havok_fixed_memory::havok_fixed_memory_place_block(long alignment, long limit,
 	long size, s_fixed_memory_entry *entry, long offset)
@@ -62,19 +59,22 @@ inline void *c_havok_fixed_memory::havok_fixed_memory_place_block(long alignment
 	return result;
 }
 
+/* Allocates a block without alignment. */
 // @retail 0x22c0a0
 void *c_havok_fixed_memory::allocate(long size, long memory_class)
 {
 	return allocate_aligned(1, size, memory_class);
 }
 
+/* Every kind of release ends in deallocate_aligned, which needs only the address. */
 // @retail 0x22c0c0
 void c_havok_fixed_memory::deallocate(void *address)
 {
 	deallocate_aligned(address);
 }
 
-/* Removing an entry leaves a reusable gap. The other blocks keep their addresses. */
+/* Releases the block at address. An address without a block is ignored.
+   Removing an entry leaves a reusable gap. The other blocks keep their addresses. */
 // @retail 0x22c280
 void c_havok_fixed_memory::deallocate_aligned(void *address)
 {
@@ -93,6 +93,7 @@ void c_havok_fixed_memory::deallocate_aligned(void *address)
 	}
 }
 
+/* Allocates a block on a 16-byte boundary. */
 // @retail 0x22c300
 void *c_havok_fixed_memory::allocate_block(long size, long memory_class)
 {
@@ -105,6 +106,7 @@ void c_havok_fixed_memory::release_block(void *address, long size, long memory_c
 	deallocate_aligned(address);
 }
 
+/* Reports the live blocks of the physical overflow pool and their bytes. Without a pool the report is all zero. */
 // @retail 0x22cbd0
 void fixed_memory_get_statistics(c_havok_fixed_memory *memory, s_fixed_memory_statistics *statistics)
 {
@@ -127,6 +129,7 @@ void fixed_memory_get_statistics(c_havok_fixed_memory *memory, s_fixed_memory_st
 	}
 }
 
+/* Makes the same report for the scratch pool, in the record of 16 bytes. */
 // @retail 0x22cc30
 void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory_statistics_16 *statistics)
 {
@@ -151,7 +154,8 @@ void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory
 	}
 }
 
-/* After reserving another entry, the allocator requires at least one free byte after the last block.
+/* Allocates a block and returns its address, or null if it does not fit anywhere.
+   After reserving another entry, the allocator requires at least one free byte after the last block.
    Only then does it search for a gap before trying the unused tail.
    Entries stay in block order when read backwards from the end of the buffer. */
 // @retail 0x22c0d0
@@ -217,7 +221,8 @@ void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long mem
 	return result;
 }
 
-// The startup report includes the full pool size and counts only live blocks toward allocated bytes.
+// Reports on the startup pool. The report includes the full pool size and counts only live blocks toward
+// allocated bytes.
 // @retail 0x22c390
 void havok_startup_pool_get_statistics(c_havok_abstract_allocator *memory, s_fixed_memory_statistics_16 *statistics)
 {

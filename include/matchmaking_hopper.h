@@ -146,7 +146,7 @@ static inline bool matchmaking_hopper_valid(long index)
 
 /* Rating updates, statistics and identifier searches use this inline form of matchmaking_hopper_get.
    Return NULL for an unavailable or invalid slot. The player level calculation in
-   matchmaking_session_rate_players uses it for the same lookup as session_summary_get_player_value. */
+   matchmaking_session_rate_players uses it for the same lookup as session_summary_get_adjusted_level. */
 static inline s_matchmaking_hopper *matchmaking_hopper_at(long index)
 {
 	s_matchmaking_hopper *result = NULL;

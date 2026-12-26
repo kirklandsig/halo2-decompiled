@@ -51,14 +51,16 @@ CHECK_SIZE(s_geometry_block_info, 0x24);
 CHECK_OFFSET(s_geometry_block_info, owner_tag_index, 0x18);
 CHECK_OFFSET(s_geometry_block_info, cache_block_index, 0x20);
 
-/* The group gives the byte offset of its root s_fixup_pointer from the start of the group. */
+/* The loader reads the block as an s_fixup_group. Unloading uses owner_tag_section_offset
+   to find the root s_fixup_pointer in the tag, measured in bytes from the group. */
 union u_fixup_address
 {
 	s_fixup_group *group;
 	byte *base;
 };
 
-// The cache entry and the physical block share a pool index and salt. job is a separate async task ID.
+// The cache entry and physical block share a slot and salt (the value that identifies this use of the slot).
+// job is a separate async task ID.
 struct s_cache_block
 {
 	short salt;
@@ -94,7 +96,7 @@ static inline s_page_cache_allocator *physical_object_get(void)
 
 static inline s_physical_block *physical_block_get(long index)
 {
-	return &((s_physical_block *)physical_object_get()->blocks->data)[index & 0xffff];
+	return &((s_physical_block *)physical_object_get()->blocks->data)[index & k_record_pool_index_mask];
 }
 
 // The cache rounds reads up to a multiple of 512 bytes and returns false if it cannot reserve space.
@@ -115,7 +117,7 @@ bool geometry_cache_block_start_read(bool wait, s_geometry_block_info *block, bo
 		dword address =
 			(physical_block_get(physical_index)->offset << physical_object_get()->page_shift) + g_geometry_cache_memory;
 		long cache_index = datum_new_at_index_with_salt(g_geometry_cache_entries, physical_index);
-		s_cache_block *cache_block = &((s_cache_block *)g_geometry_cache_entries->data)[cache_index & 0xffff];
+		s_cache_block *cache_block = &((s_cache_block *)g_geometry_cache_entries->data)[cache_index & k_record_pool_index_mask];
 		long size;
 
 		cache_block->block = block;
@@ -127,7 +129,8 @@ bool geometry_cache_block_start_read(bool wait, s_geometry_block_info *block, bo
 			size = (size | (k_cache_file_sector_size - 1)) + 1;
 		}
 		long file_location = block->block_offset;
-		/* The unused read of the owner tag and the next two bytes matches the original's code. */
+		/* The unused read covers both halves of the owner tag index to match the original's code.
+		   The low word selects the slot. The high word also matters when unloading the tag. */
 		volatile long owner_tag_data = block->owner_tag_index;
 		cache_block->job = cache_file_queue_location_read(file_location, size, (void *)address,
 			NULL, &cache_block->done, _async_category_geometry, priority);
@@ -212,7 +215,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 		long physical_index = block->cache_block_index;
 		if (physical_index != NONE)
 		{
-			s_cache_block *cache_block = &((s_cache_block *)g_geometry_cache_entries->data)[physical_index & 0xffff];
+			s_cache_block *cache_block = &((s_cache_block *)g_geometry_cache_entries->data)[physical_index & k_record_pool_index_mask];
 
 			bool done = cache_block->done;
 			physical_block_get(physical_index)->time = physical_object_get()->time;
@@ -300,7 +303,7 @@ bool geometry_block_touch_or_request(s_geometry_block_info *block)
 
 			if (pending_index != NONE)
 			{
-				((s_pending_block *)g_geometry_cache_requests->data)[pending_index & 0xffff].block = block;
+				((s_pending_block *)g_geometry_cache_requests->data)[pending_index & k_record_pool_index_mask].block = block;
 				block->flags |= k_geometry_block_predicted_flag;
 			}
 			/* The list is full. The time is noted at most every 30 seconds and has no other effect. */
@@ -337,6 +340,7 @@ void geometry_cache_initialize(void)
 		geometry_cache_block_state, g_memory_virtual_allocator);
 }
 
+// Releases both record pools and the page allocator if allocated.
 // @retail 0x12d970
 void geometry_cache_dispose(void)
 {
@@ -552,7 +556,7 @@ void geometry_cache_unload_tag_blocks(long tag_index)
 
 static inline s_cache_block *geometry_cache_block_get(long index)
 {
-	return &((s_cache_block *)g_geometry_cache_entries->data)[index & 0xffff];
+	return &((s_cache_block *)g_geometry_cache_entries->data)[index & k_record_pool_index_mask];
 }
 
 /* Tells the allocator whether a block must stay in the cache. Blocks used this frame or still loading

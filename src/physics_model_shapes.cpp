@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 // Constructs the collision shapes that lie inside a physics model's tag data and connects them to each other,
-// finds the material of a rigid body, and reports what enters and leaves the model's phantom shapes.
+// finds the material of a rigid body, and reports what enters and leaves the model's phantom shapes. A phantom is a
+// volume that tracks what overlaps it.
 // Start at physics_model_construct_shapes, at the end.
 #include "base_definitions.h"
 #include "havok_shape_type_names.h"
@@ -30,15 +31,16 @@ enum
 	_contact_body_rigid_body = 1
 };
 
-#define k_physics_model_sphere_set_size 0xb0
-#define k_physics_model_box_size 0x90
-#define k_physics_model_box_transform_offset 0x40
-#define k_physics_model_triangle_size 0x60
-#define k_physics_model_convex_hull_size 0x100
 #define k_convex_hull_vertex_block_size 0x30
 #define k_convex_hull_plane_size 0x10
-#define k_physics_model_phantom_shape_size 0x20
 #define k_tree_code_alignment_mask 15
+
+/* physics_model_resolve_shape_key finds the shapes built here by the sizes in physics_model_blocks.h. */
+CHECK_SIZE(s_physics_transformed_sphere, k_sphere_element_size);
+CHECK_OFFSET(s_physics_transformed_sphere, placement, k_sphere_transform_offset);
+CHECK_SIZE(s_physics_capsule_element, k_capsule_element_size);
+CHECK_SIZE(c_physics_model_shape_list, k_shape_list_element_size);
+CHECK_SIZE(c_physics_model_shape_tree, k_shape_tree_element_size);
 
 // The six shapes stored in tag data below must never be destroyed individually.
 
@@ -128,6 +130,8 @@ c_shape_reference::~c_shape_reference()
 
 #include "shape_bounds_projection.h"
 
+// The next functions pass a tree's queries on to the classes that hold the code for them. All of these classes
+// describe the same object.
 float c_shape_reference::reach(__m128 const &direction) const
 {
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);
@@ -181,13 +185,14 @@ c_pair_shape::~c_pair_shape()
 // one side of a contact
 struct s_contact_body
 {
-	byte field_0[0x18];
+	byte unknown00[0x18];
 	long kind;
-	long field_1c;
+	long unknown1c;
 	hkEntity *entity;
 };
 
-// The listener identifies the material whose phantom the second body left.
+// Tells the component of the first body that the second has left one of its phantom shapes. The listener keeps
+// the index of the model material whose rule applies to that phantom.
 // @retail 0x1eb2a0
 void c_shape_contact_listener::removed(s_contact_body const *phantom_body, s_contact_body const *other_body)
 {
@@ -206,56 +211,60 @@ void c_shape_contact_listener::removed(s_contact_body const *phantom_body, s_con
 	}
 }
 
-// a shape as the material lookup sees it: the tag element it was built from (user) and the shape inside it
+// A shape as the material lookup sees it. user is the tag element it was built from, which names its materials.
+// child is the shape inside a tree or transform. For a phantom it is the shape that gives its bounds,
+// c_pair_shape::bounding_volume at the same offset 0xc. The child of c_pair_shape itself follows at 0x10 and is
+// the listener. The functions called _slot only keep the others in their places.
 struct c_material_shape
 {
-	long field_4;
+	long size_and_reference_count;
 	byte *user;
 	c_material_shape *child;
-	virtual void v0() {}
-	virtual void v1() {}
-	virtual void v2() {}
-	virtual void v3() {}
-	virtual void v4() {}
-	virtual long kind() { return 0; }
-	virtual void v6() {}
-	virtual void v7() {}
-	virtual void v8() {}
-	virtual void v9() {}
-	virtual void v10() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual long shape_kind() { return 0; }
+	virtual void get_bounds_slot() {}
+	virtual void reach_slot() {}
+	virtual void cast_ray_slot() {}
+	virtual void collect_hit_slot() {}
+	virtual void child_count_slot() {}
 #if GAME_BUILD
  /* get_child occupies the slot of c_havok_shape_collection::make_shape, which takes the child buffer. */
  virtual long first_key() { return NONE; }
- virtual void v12() {}
+ virtual void next_key_slot() {}
  virtual c_material_shape *get_child(long key, void *buffer) { return NULL; }
 #else
  virtual long first_key(void *buffer) { return NONE; }
- virtual void v12() {}
+ virtual void next_key_slot() {}
  virtual c_material_shape *get_child(long key) { return NULL; }
 #endif
 };
 
-// Returns the body's global material key, or zero if the shape's material_index is NONE. The second key
-// in the material entry takes precedence if it names a global material; material_index receives
-// surface_material_index.
+// Finds the material of a rigid body through the first shape it is made of. Returns the global material key, or zero
+// if the shape's material_index is NONE. The second key in the material entry takes precedence if it names a
+// global material. material_index receives surface_material_index.
 // @retail 0x1eb020
 long physics_model_get_body_material(long tag_index, long body_index, short *material_index)
 {
 	__m128 buffer[k_shape_collection_child_buffer_vectors];
-	s_shape_block_table *definition = (s_shape_block_table *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_shape_block_table *definition = (s_shape_block_table *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	s_physics_rigid_body *body = &definition->rigid_bodies[body_index];
 	c_material_shape *shape = (c_material_shape *)body->shape;
+	// Kept in a volatile local as well to match the original's code.
 	s_shape_block_table *volatile definition_home = definition;
 	long result = 0;
 	// Unwrap a tree and take the first child of a collection (kinds 2, 10 and 11).
 	// For a phantom pair, follow the bounds shape. Finally unwrap its transform, if any.
-	if (shape->kind() == _havok_shape_type_mopp)
+	if (shape->shape_kind() == _havok_shape_type_mopp)
 	{
 		shape = shape->child;
 	}
-	long kind = shape->kind();
+	long kind = shape->shape_kind();
 	bool collection_kind = kind == _havok_shape_type_collection ||
-		(kind > 9 && kind <= _havok_shape_type_triangle_collection);
+		(kind > _havok_shape_type_multisphere && kind <= _havok_shape_type_triangle_collection);
 	if (collection_kind)
 	{
 #if GAME_BUILD
@@ -265,11 +274,11 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 #else
   shape = shape->get_child(shape->first_key(buffer));
 #endif
-		if (shape->kind() == _havok_shape_type_bounding_volume)
+		if (shape->shape_kind() == _havok_shape_type_bounding_volume)
 		{
 			shape = shape->child;
 		}
-		if (shape->kind() == _havok_shape_type_transform)
+		if (shape->shape_kind() == _havok_shape_type_transform)
 		{
 			shape = shape->child;
 		}
@@ -277,11 +286,11 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 	}
 	else
 	{
-		if (shape->kind() == _havok_shape_type_bounding_volume)
+		if (shape->shape_kind() == _havok_shape_type_bounding_volume)
 		{
 			shape = shape->child;
 		}
-		if (shape->kind() == _havok_shape_type_transform)
+		if (shape->shape_kind() == _havok_shape_type_transform)
 		{
 			shape = shape->child;
 		}
@@ -301,7 +310,7 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 	return result;
 }
 
-// Tells the component of the first body that the second has entered one of its phantom shapes.
+// Tells the component of the first body that the second has entered one of its phantom shapes. contact is not read.
 // @retail 0x1eb220
 void c_shape_contact_listener::added(s_contact_body const *phantom_body, s_contact_body const *other_body, void *contact)
 {
@@ -326,7 +335,7 @@ void c_shape_contact_listener::added(s_contact_body const *phantom_body, s_conta
 // @retail 0x1ea9c0
 void physics_model_construct_shapes(long tag_index, bool restore)
 {
-	s_shape_block_table *definition = (s_shape_block_table *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_shape_block_table *definition = (s_shape_block_table *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	s_shape_block_table *table = definition;
 
 	// Replace each rigid body's shape key with the pointer to its shape.
@@ -340,8 +349,8 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 		}
 	}
 
-	// Construct primitive shapes in place. Spheres and boxes have separate transforms;
-	// sphere sets, capsules, and triangles each occupy a single shape in their tag element.
+	// Construct primitive shapes in place. The elements of spheres and boxes also hold a transform that places
+	// the shape. Those of sphere sets, capsules and triangles hold the shape alone.
 	for (long i = 0; i < definition->spheres.count; i++)
 	{
 		s_physics_transformed_sphere *sphere_element = (s_physics_transformed_sphere *)
@@ -359,7 +368,7 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 	}
 	for (long i = 0; i < definition->sphere_sets.count; i++)
 	{
-		byte *entry = definition->sphere_sets.address + i * k_physics_model_sphere_set_size;
+		byte *entry = definition->sphere_sets.address + i * k_sphere_set_element_size;
 		if (restore)
 		{
 			new (entry + k_physics_model_shape_header_size) c_physics_model_sphere_set;
@@ -384,22 +393,22 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 	}
 	for (long i = 0; i < definition->boxes.count; i++)
 	{
-		byte *entry = definition->boxes.address + i * k_physics_model_box_size;
+		byte *entry = definition->boxes.address + i * k_box_element_size;
 		if (restore)
 		{
 			new (entry + k_physics_model_shape_header_size) c_physics_model_box;
-			new (entry + k_physics_model_box_transform_offset) c_physics_transform_shape;
+			new (entry + k_box_transform_offset) c_physics_transform_shape;
 		}
 		else
 		{
 			c_physics_model_box *shape = (c_physics_model_box *)(entry + k_physics_model_shape_header_size);
 			new (shape) c_physics_model_box(entry);
-			new (entry + k_physics_model_box_transform_offset) c_physics_transform_shape((c_part *)shape);
+			new (entry + k_box_transform_offset) c_physics_transform_shape((c_part *)shape);
 		}
 	}
 	for (long i = 0; i < definition->triangles.count; i++)
 	{
-		byte *entry = definition->triangles.address + i * k_physics_model_triangle_size;
+		byte *entry = definition->triangles.address + i * k_triangle_element_size;
 		if (restore)
 		{
 			new (entry + k_physics_model_shape_header_size) c_physics_model_triangle;
@@ -416,7 +425,7 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 	long plane_offset = 0;
 	for (long i = 0; i < definition->convex_hulls.count; i++)
 	{
-		byte *entry = definition->convex_hulls.address + i * k_physics_model_convex_hull_size;
+		byte *entry = definition->convex_hulls.address + i * k_convex_hull_element_size;
 		c_physics_model_convex_hull *shape = (c_physics_model_convex_hull *)(entry + k_physics_model_shape_header_size);
 		if (restore)
 		{
@@ -484,7 +493,7 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 	// Construct phantom pairs and their contact listeners.
 	for (long i = 0; i < definition->phantom_shapes.count; i++)
 	{
-		byte *entry = definition->phantom_shapes.address + i * k_physics_model_phantom_shape_size;
+		byte *entry = definition->phantom_shapes.address + i * k_phantom_shape_element_size;
 		c_shape_contact_listener *listener = (c_shape_contact_listener *)(entry + (long)sizeof(c_pair_shape));
 		if (restore)
 		{

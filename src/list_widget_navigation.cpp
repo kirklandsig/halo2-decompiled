@@ -1,6 +1,8 @@
 // @flags /O1 /arch:SSE /Gr
 /* A menu list lays out its rows and reuses their widgets as the player scrolls through the records.
    The selection can move to another widget or stay in place while the records move.
+   A row keeps the datum of its record: the slot in the list's pool in the low 16 bits and above it the salt, which
+   tells the successive records of a slot apart.
    Start at list_move_selection. */
 
 #include "base_definitions.h"
@@ -13,7 +15,7 @@
 #include "record_pool_last.h"
 #include "ui_drawing_and_resources.h"
 #include "widget_groups.h"
-#include "hud_message_display.h"
+#include "widget_event_delegates.h"
 
 enum
 {
@@ -24,15 +26,15 @@ enum
 
 typedef long (__stdcall *datum_step_proc)(s_record_pool *pool, long datum_index);
 
-/* The unused read of the child's type matches the original's code. The cast assumes the child is a list entry
-   regardless of its type. */
+/* Returns a child of the list as a row. The cast assumes the child is a list entry regardless of its type. The unused
+   read of the type matches the original's code. */
 static inline c_ui_list_entry *list_item(c_ui_widget *widget)
 {
 	volatile long type = widget->type;
 	return (c_ui_list_entry *)widget;
 }
 
-/* The rows take occupied records in pool order. Extra rows stay empty. */
+/* Fills the rows with the occupied records in pool order. Extra rows stay empty. */
 // @retail 0x24c0c4
 void list_assign_initial_records(c_widget *widget)
 {
@@ -58,7 +60,7 @@ void list_assign_initial_records(c_widget *widget)
 	}
 }
 
-/* The current screen pane supplies the first list definition, or null if it has no lists. */
+/* Returns the definition of the list, the first one in the current screen pane, or null if the pane has no lists. */
 // @retail 0x24bbf3
 s_list_definition *c_ui_item_list::get_list_definition()
 {
@@ -76,6 +78,7 @@ s_list_definition *c_ui_item_list::get_list_definition()
 	return result;
 }
 
+/* Returns the index of the list's skin, which supplies its scroll arrows and row animations. */
 // @retail 0x24c0b3
 long c_ui_item_list::get_skin_index()
 {
@@ -107,6 +110,7 @@ void *c_ui_item_list::get_item_animation(long index)
 	return skin->item_animations + index * (long)sizeof(s_list_item_animation);
 }
 
+/* Returns the number of children of a widget. */
 // @retail 0x24c177
 long c_ui_widget::child_count()
 {
@@ -119,7 +123,7 @@ long c_ui_widget::child_count()
 	return count;
 }
 
-/* Only empty list entries are skipped. Children of other types count toward the total. */
+/* Returns the number of children without the empty rows. Children of other types count toward the total. */
 // @retail 0x24c187
 long c_ui_item_list::count_filled_items()
 {
@@ -142,7 +146,8 @@ long c_ui_item_list::count_filled_items()
 	return count;
 }
 
-/* The low 16 bits select a slot in the pool. This lookup skips the salt check. */
+/* Returns the record of a datum, or null for NONE or a list without a pool. The low 16 bits select the slot.
+   This lookup skips the salt check, so an old datum gives the record that uses the slot now. */
 // @retail 0x24c5f2
 void *c_ui_item_list::list_widget_get_datum(long datum)
 {
@@ -158,6 +163,7 @@ void *c_ui_item_list::list_widget_get_datum(long datum)
 	return result;
 }
 
+/* Returns the child at index, or null if there are fewer. */
 // @retail 0x24c1a4
 c_ui_widget *c_ui_widget::get_child(long index)
 {
@@ -174,7 +180,7 @@ c_ui_widget *c_ui_widget::get_child(long index)
 	return result;
 }
 
-/* An item also counts as focused when one of its descendants has focus. */
+/* Returns the row with the focus, or null. An item also counts as focused when one of its descendants has focus. */
 // @retail 0x24bae6
 c_ui_widget *c_ui_item_list::get_focused_item()
 {
@@ -190,6 +196,7 @@ c_ui_widget *c_ui_item_list::get_focused_item()
 	return widget;
 }
 
+/* Returns the datum of the focused row, or NONE without one. */
 // @retail 0x24c447
 long c_ui_item_list::get_focused_datum()
 {
@@ -203,6 +210,7 @@ long c_ui_item_list::get_focused_datum()
 	return datum;
 }
 
+/* Returns the row that shows a record, or null. */
 // @retail 0x24c5d0
 c_ui_widget *c_ui_item_list::find_item(long datum)
 {
@@ -218,7 +226,8 @@ c_ui_widget *c_ui_item_list::find_item(long datum)
 	return widget;
 }
 
-/* Both wrapping steps return NONE if wrapping would select the same record again. */
+/* Returns the next record, and after the last the first. This and datum_previous_wrapping return NONE if wrapping
+   would select the same record again. */
 // @retail 0x24c6b7
 long __stdcall datum_next_wrapping(s_record_pool *pool, long datum_index)
 {
@@ -240,7 +249,8 @@ long __stdcall datum_next_wrapping(s_record_pool *pool, long datum_index)
 	return NONE;
 }
 
-/* To wrap past the first record, the list scans forward to the last occupied slot. */
+/* Returns the previous record, and before the first the last. To find the last one it scans forward to the last
+   occupied slot. */
 // @retail 0x24c6e2
 long __stdcall datum_previous_wrapping(s_record_pool *pool, long datum_index)
 {
@@ -269,7 +279,8 @@ long __stdcall datum_previous_wrapping(s_record_pool *pool, long datum_index)
 	return result;
 }
 
-/* Without wrapping, both directions stop at NONE so the remaining widgets stay empty. */
+/* Returns the next record without wrapping. This and datum_previous stop at NONE so the remaining widgets stay
+   empty. */
 // @retail 0x24c71e
 long __stdcall datum_next(s_record_pool *pool, long datum_index)
 {
@@ -280,6 +291,7 @@ long __stdcall datum_next(s_record_pool *pool, long datum_index)
 	return NONE;
 }
 
+/* Returns the previous record without wrapping. */
 // @retail 0x24c73e
 long __stdcall datum_previous(s_record_pool *pool, long datum_index)
 {
@@ -292,14 +304,15 @@ long __stdcall datum_previous(s_record_pool *pool, long datum_index)
 	return result;
 }
 
+/* Returns the row above for a negative step, otherwise the row below. */
 static inline c_ui_widget *list_item_step(c_ui_widget *item, long step)
 {
 	return step >= 0 ? item->next : item->previous;
 }
 
-/* A negative direction moves up. Zero or a positive direction moves down.
-   At the ends, can_wrap_focus lets focus jump between widgets. The separate wraps flag
-   lets records cycle through the widgets while focus stays put. */
+/* Moves the selection by one row. A negative direction moves up. Zero or a positive direction moves down. At the
+   ends, can_wrap_focus lets focus jump between widgets. The separate wraps flag lets records cycle through the
+   widgets while focus stays put. */
 // @retail 0x24c1c5
 void list_move_selection(c_widget *widget, char direction)
 {
@@ -450,7 +463,8 @@ void list_move_selection(c_widget *widget, char direction)
 }
 
 /* Assigns datum to the focused widget and fills the neighboring rows with the records on either side. The focused
-   widget keeps its place. A dynamic screen also rebuilds the selected pane if the focused datum is not NONE. */
+   widget keeps its place. With notify_screen set, the screen also selects and rebuilds the pane that belongs to the
+   focused record, unless the focused datum is NONE. */
 // @retail 0x24c461
 void c_ui_item_list::assign_items(long datum)
 {
@@ -532,7 +546,7 @@ void c_ui_item_list::select_datum(long datum)
 	assign_items(datum);
 }
 
-/* The caller supplies a pool slot. The list looks up its full datum index before selecting it. */
+/* Selects the record in a pool slot. The list looks up its full datum index first. */
 // @retail 0x24c591
 void c_ui_item_list::select_item(short pool_slot)
 {
@@ -586,7 +600,7 @@ bool list_item_set_table_text(c_ui_item_list *list, c_ui_widget *item, s_list_it
 	return result;
 }
 
-/* Removing a row resets the remaining rows to the first records in the pool.
+/* Removes a row from the list. The remaining rows then start again from the first records in the pool.
    The focus test runs after removal, so a detached list entry has no screen and fails the test.
    This skips the transfer of focus to the next row, the previous row or the list itself. */
 // @retail 0x24c102
@@ -616,8 +630,8 @@ void list_remove_item(c_ui_item_list *list, c_ui_widget *item)
 	}
 }
 
-/* The list stacks rows using the height of each row's children. With remove_extra set, the list drops widgets beyond
-   the defined row count or all widgets if there is no definition. */
+/* Creates the contents of the rows and stacks them by the height of each row's children. With remove_extra set, the
+   list drops widgets beyond the defined row count or all widgets if there is no definition. */
 // @retail 0x24bc12
 void list_layout_items(c_ui_item_list *list, bool remove_extra)
 {
@@ -676,6 +690,7 @@ void list_layout_items(c_ui_item_list *list, bool remove_extra)
 	}
 }
 
+/* Removes all rows from the list. */
 // @retail 0x24c166
 void list_detach_children(c_ui_item_list *list)
 {
@@ -687,13 +702,14 @@ void list_detach_children(c_ui_item_list *list)
 	}
 }
 
+/* Returns whether the item is the focused row. */
 // @retail 0x24c3f8
 bool c_ui_item_list::focus_is_on_item(c_ui_widget *item)
 {
 	return get_focused_item() == item;
 }
 
-/* With no focused row, every child counts as preceding the focus. */
+/* Returns whether the item comes before the focused row. With no focused row, every child does. */
 // @retail 0x24c40b
 bool list_item_is_before_focus(c_ui_item_list *list, c_ui_widget *item)
 {
@@ -720,7 +736,7 @@ bool list_item_is_before_focus(c_ui_item_list *list, c_ui_widget *item)
 	return result;
 }
 
-/* Focus handlers receive a pointer to a temporary copy of the item's datum index.
+/* Tells the focus handlers which row has the focus. They receive a pointer to a temporary copy of its datum index.
    Empty rows send no notification. */
 // @retail 0x24c610
 void list_notify_focus(void *item, c_widget *widget)
@@ -738,7 +754,7 @@ void list_notify_focus(void *item, c_widget *widget)
 	}
 }
 
-/* The up arrow appears when a record precedes the first visible row. */
+/* Returns whether a record precedes the first visible row, which is when the up arrow appears. */
 // @retail 0x24c63e
 bool list_has_items_above(c_widget *widget)
 {
@@ -762,7 +778,7 @@ bool list_has_items_above(c_widget *widget)
 	return result;
 }
 
-/* The down arrow needs a record after the last row. An empty last row hides it. */
+/* Returns whether a record follows the last row, which is when the down arrow appears. An empty last row hides it. */
 // @retail 0x24c676
 bool list_has_items_below(c_widget *widget)
 {

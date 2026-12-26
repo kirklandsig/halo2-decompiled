@@ -23,6 +23,7 @@
 #include "object_baked_lighting.h"
 #include "vector_angle_and_perpendicular.h"
 #include "vector_magnitudes.h"
+#include "main_messages.h"
 
 #define k_view_pitch_limit 1.4922565f
 #define k_pitch_limit_step 0.012271847f
@@ -34,7 +35,8 @@
 #define k_camera_auto_level_rate 0.08f
 
 // The user_index parameters in this file select local user slots in entries.
-// A stored aim_target.player_index is a player handle and includes the slot's salt.
+// A stored aim_target.player_index is a player handle. It includes the slot's salt, which changes when
+// the slot is reused.
 // s_player_control_globals_view shows only the view and zoom fields of an entry.
 CHECK_SIZE(s_player_control_action_state, sizeof(s_player_control_view));
 
@@ -50,7 +52,7 @@ static inline s_player_datum *player_control_lookup_player(s_record_pool *pool, 
 
 	if (datum_index != NONE)
 	{
-		long index = datum_index & 0xffff;
+		long index = datum_index & k_record_pool_index_mask;
 
 		if (index < pool->high_water_index)
 		{
@@ -155,11 +157,11 @@ void player_control_set_unit(long user_index, long unit_index)
 	}
 }
 
-#define PLAYER_CONTROL_UNIT_DEFINITION(index) ((s_unit_definition *)g_tag_instances[(index) & 0xffff].data)
+#define PLAYER_CONTROL_UNIT_DEFINITION(index) ((s_unit_definition *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 
-// Finds what a local player looks from: its own unit's camera, or its seat's when it rides. The point is the
-// eye of its unit, or the vehicle's center of mass for a driver's seat with that flag.
-// Without a unit the position is untouched.
+// Finds the camera and the point that a local player looks from. A rider uses the seat's camera. The point is
+// the eye of the player's unit. If the seat can steer and has a third-person camera, it is the vehicle's
+// center of mass. Without a unit the position is untouched.
 // @retail 0x1871e0
 void player_control_get_camera(long user_index, s_player_control_camera *camera)
 {
@@ -193,7 +195,7 @@ void player_control_get_camera(long user_index, s_player_control_camera *camera)
 	}
 }
 
-/* the field of view of a player's unit at its zoom level */
+/* The field of view of a player's unit in radians, without zoom and at its zoom level. */
 struct s_player_control_fov
 {
 	real base_angle;
@@ -387,6 +389,7 @@ CHECK_SIZE(s_player_input_sample_view, offsetof(s_player_input_sample, aim_targe
 CHECK_OFFSET(s_player_input_sample_view, request_flags, offsetof(s_player_input_sample, request_flags));
 CHECK_OFFSET(s_player_input_sample_view, interaction_flags, offsetof(s_player_input_sample, interaction_flags));
 
+// The part of s_player_control_gamepad_state with the frame counts of the Start and Back buttons.
 struct s_player_menu_buttons
 {
 	byte unknown00[_gamepad_action_start];
@@ -398,9 +401,10 @@ CHECK_OFFSET(s_player_menu_buttons, back_frames_down, _gamepad_action_back);
 
 #define FLAG(bit) (1 << (bit))
 
-// Records input in action_mask before applying script restrictions. Once suppression ends, each lock
-// clears when its tested bit is off (interaction press, confirm down or cancel down). Scripts can
-// reverse vertical input to force its sign and block turns in any of the four directions.
+// Records each request in action_mask, where scripts look for it, then takes out of the sample what scripts
+// suppress. Once suppression ends, each lock clears when its tested bit is off (interaction press, confirm
+// down or cancel down). Scripts can also force the sign of vertical input and block turns in any of the
+// four directions.
 // @retail 0x187b30
 void player_control_update_action_flags(s_player_input_sample_view *action, s_player_menu_buttons const *menu_buttons)
 {
@@ -589,6 +593,7 @@ PRIVATE inline real control_turn_difference(real heading, real reference)
 	return difference;
 }
 
+// Limits a pitch, or a step of one, to the range from minimum to maximum.
 PRIVATE inline real control_pitch_pin(real pitch, real minimum, real maximum)
 {
 	return minimum > pitch ? minimum : (pitch > maximum ? maximum : pitch);
@@ -601,14 +606,16 @@ PRIVATE inline void player_control_angles_to_direction(vector3f *direction, real
 	direction->k = (real)sin(pitch);
 }
 
+// Moves a pitch limit toward its target by at most one step.
 PRIVATE inline void player_control_ease_pitch_limit(real target, real *limit)
 {
 	*limit += control_pitch_pin(target - *limit, -k_pitch_limit_step, k_pitch_limit_step);
 }
 
-// Limits yaw relative to the seat marker and moves each pitch limit by at most 1/512 turn per call.
-// Motion pulls pitch toward a nonzero camera target, or toward level if the target is zero and
-// recentering is enabled. The pull grows with speed and angular error.
+// Turns a local player's view by the given angles. A seat limits yaw relative to its marker, and each pitch
+// limit moves by at most 1/512 turn per call. Motion pulls pitch toward the camera's resting pitch
+// (pitch_auto_level) if it has one, or toward level if recentering is enabled. The pull grows with speed
+// and angular error.
 // @retail 0x187510
 void __stdcall player_control_apply_look_delta(long user_index, real yaw_delta, real pitch_delta)
 {
@@ -709,4 +716,55 @@ void __stdcall player_control_apply_look_delta(long user_index, real yaw_delta, 
 	entry->facing.pitch += pitch_delta;
 	entry->facing.pitch = entry->minimum_pitch > entry->facing.pitch ? entry->minimum_pitch :
 		(entry->facing.pitch > entry->maximum_pitch ? entry->maximum_pitch : entry->facing.pitch);
+}
+
+// Tells whether the first local player inverts vertical look, or false without a controller.
+// @retail 0x187ec0
+bool player_control_is_look_inverted(void)
+{
+	bool result = false;
+	long local_player_index = local_player_first_index();
+
+	if (local_player_index != NONE)
+	{
+		long player_index = g_local_player_assignments->entries[local_player_index];
+		// Keep the index addressable and copy the whole settings record for the original compiler.
+		long const &player_index_ref = player_index;
+		long controller_index = PLAYER_DATUM_AT(player_index_ref)->controller_index;
+		if (controller_index != NONE)
+		{
+			s_gamepad_preferences preferences;
+			preferences = ((s_gamepad_preferences *)g_input_gamepad_globals)[controller_index];
+			result = preferences.is_look_inverted;
+		}
+	}
+	return result;
+}
+
+// Returns how far the first local player looks up, in radians above the horizontal, or zero without a unit.
+// @retail 0x187f30
+real player_control_get_look_pitch(void)
+{
+	real result = 0.0f;
+	long local_player_index = local_player_first_index();
+
+	if (local_player_index != NONE)
+	{
+		long player_index = g_local_player_assignments->entries[local_player_index];
+		// Keep the test and the three vector components as references for the original compiler.
+		bool const &has_player = player_index != NONE;
+		if (has_player)
+		{
+			long unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
+			if (unit_index != NONE)
+			{
+				vector3f look_vector = ((s_unit_record *)OBJECT_DATUM_AT(unit_index))->look_vector;
+				real const &i = look_vector.i;
+				real const &j = look_vector.j;
+				real const &k = look_vector.k;
+				result = (real)atan2(k, sqrt(i * i + j * j));
+			}
+		}
+	}
+	return result;
 }

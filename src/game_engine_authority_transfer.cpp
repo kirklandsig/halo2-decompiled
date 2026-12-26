@@ -22,7 +22,9 @@ static inline c_simulation_world_state *simulation_world_view_get(void)
 	return (c_simulation_world_state *)g_simulation_shared_game;
 }
 
-// World roles and game modes number the client and authority in opposite orders.
+// Returns true if this machine is the host or a client in a distributed simulation.
+// The state comes from the simulation world. World roles and game simulation modes
+// number the client and authority in opposite orders.
 static inline bool simulation_world_is_distributed(void)
 {
 	long state = simulation_world_view_get()->state;
@@ -80,7 +82,7 @@ static inline bool engine_has_teams(void)
 		// Keep the separate copy of the team rule for the original compiler.
 		bool teams;
 
-		result = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
+		result = TEST_FIELD_BIT(g_current_game->variant_flags.teams_enabled);
 		teams = result;
 	}
 	return result;
@@ -219,5 +221,20 @@ void __stdcall game_engine_on_authority_change(void *engine)
 				}
 			}
 		}
+	}
+}
+
+// Forgets the simulation entities of the match, its statistics and its sixteen players. This happens when
+// loading a saved copy turns a network game into a local one.
+// @retail 0x162420
+void game_engine_clear_simulation_entities(void)
+{
+	long i;
+
+	g_multiplayer_match_state->globals_entity_index = NONE;
+	g_multiplayer_match_state->statborg_entity_index = NONE;
+	for (i = 0; i < k_variant_player_limit; i++)
+	{
+		g_multiplayer_match_state->slots[i] = NONE;
 	}
 }

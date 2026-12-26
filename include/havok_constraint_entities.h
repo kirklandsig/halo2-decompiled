@@ -1,4 +1,6 @@
-/* Each body keeps a list of constraints to notify when it leaves the world or is destroyed. */
+/* Each body keeps separate lists for contact, activation and lifetime events.
+   It notifies constraints when it leaves the world or is destroyed. c_havok_entity_list_compactor
+   closes gaps in the lists of entity listeners, constraints and actions. */
 
 #ifndef HAVOK_CONSTRAINT_ENTITIES_H
 #define HAVOK_CONSTRAINT_ENTITIES_H
@@ -54,7 +56,8 @@ struct s_havok_body_activation_listeners
 };
 CHECK_OFFSET(s_havok_body_activation_listeners, pointers, 0x70);
 
-/* Removal clears a listener's slot in the same list. */
+/* Removal clears a slot in the body's activation listener list. The listener must be registered.
+   Otherwise find returns -1 and removal writes before the array. */
 class c_havok_body_activation_listeners
 {
 public:
@@ -82,7 +85,7 @@ class c_havok_entity_listener_list
 {
 public:
 	char unknown0[0x88];
-	entity_listener_array words;
+	entity_listener_array constraints;
 	void havok_entity_add_constraint_listener(long listener);
 };
 

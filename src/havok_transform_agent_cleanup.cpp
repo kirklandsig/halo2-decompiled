@@ -3,20 +3,22 @@
 
 #include "havok_transform_agent.h"
 
+// Only cleanup is called through this view of the child agent.
 class c_havok_releasable_child
 {
 public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
-	virtual void slot4() = 0;
+	virtual void destroy() = 0;
+	virtual void get_penetrations() = 0;
+	virtual void get_closest_points() = 0;
+	virtual void cast_pair() = 0;
+	virtual void process_contacts() = 0;
 	virtual void cleanup() = 0;
 };
 
 // @retail 0x2ecc60
 void c_havok_single_child_owner::havok_transform_agent_cleanup()
 {
-	object->cleanup();
-	slot0(1);
+	child_agent->cleanup();
+	// Slot zero destroys the agent. Flag 1 also frees its storage.
+	destroy(1);
 }

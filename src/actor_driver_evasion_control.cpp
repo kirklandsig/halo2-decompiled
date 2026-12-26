@@ -28,7 +28,7 @@
 void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *slot)
 {
 	// With inlining disabled, the actor lookup is written out here to match the original's code.
-	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 	if (actor->prop_ref_index != NONE)
 	{
 		s_prop_tracking_view *target = prop_view_get_by_index(actor->prop_ref_index);
@@ -99,7 +99,7 @@ void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *s
 
 		// Reverse if the sector trace is blocked or fails to find a sector.
 		s_path_trace_result trace;
-		if (!actor_can_evade_along_direction(actor_index, (point2f const *)&direction, evade_distance, 0.0f, NULL, &trace))
+		if (!actor_can_evade_along_direction(actor_index, &direction.xy, evade_distance, 0.0f, NULL, &trace))
 		{
 			direction.i *= -1.0f;
 			direction.j *= -1.0f;

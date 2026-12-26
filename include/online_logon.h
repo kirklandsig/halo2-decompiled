@@ -10,7 +10,8 @@ enum
 {
 	k_online_service_count = 13,
 
-	/* Two services that the game also looks up individually after sign-in. */
+	/* Two services that the game also looks up individually after sign-in. It connects to service 20 before every
+	   change of the signed-in users. What the service does is unknown, so it goes by its number. */
 	k_online_service_20 = 0x14,
 	k_online_service_result_upload = 0x4d530064    /* the servers that take the results of games */
 };
@@ -35,25 +36,27 @@ struct s_online_service
 
 extern s_online_service g_online_logon_service_table[k_online_service_count];
 
-/* Reports account management before waiting messages. Other results count as fine. */
+/* Returns the e_online_logon_users_status of the current logon. Account management counts before waiting
+   messages. Other results count as fine. */
 long __fastcall online_get_logon_users_status(void);
 
-/* The same as online_get_logon_users_status, for a task that changed the users of the logon. */
+/* Returns the same status for a task that changed the users of the logon. */
 long __fastcall online_task_get_change_logon_status(s_online_operation_record *task);
 
 /* Converts an e_gamepad_button to a passcode key. Returns 0 for a button a passcode cannot use. */
 byte __fastcall online_passcode_from_button(byte button);
 
-/* Cancels transfers and closes tasks if a logon exists. Always clears controller accounts, resets
-   transport and marks the downloaded configuration, playlists and daily message unavailable. */
+/* Ends the logon for all users. Cancels transfers and closes tasks if a logon exists. Always clears controller
+   accounts, resets transport and marks the downloaded configuration, playlists and daily message unavailable. */
 void __fastcall online_logon_end(void);
 
 /* Turns the result code of an online file task into an e_online_storage_status and reports it to the
    request that the task was for. */
 void __fastcall online_file_task_finished(long result, long task_index);
 
-/* Closes this controller's friends list and clan tasks and requests a change to the remaining users.
-   Returns the task index or NONE if no request starts. Removing the last user ends the logon. */
+/* Signs out this controller's user: closes the friends list and clan tasks and asks the service to go on with
+   the remaining users. Returns the task index or NONE if no request starts. Removing the last user ends the
+   logon. */
 long __stdcall online_logon_remove_user(long controller);
 
 #endif

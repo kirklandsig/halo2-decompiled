@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /Gr
 // Writes outgoing messages for the entity channel and applies received creations, deletions and updates.
 // If a message would use space reserved for the rest of the packet, the writer rewinds the whole message,
-// including all members of a chain.
+// including all members of a chain (a set of linked entities that are created and deleted together).
+// Start at write_item for outgoing messages and at apply_block for received ones, both near the end.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,6 +12,7 @@
 #include "simulation_entity_identifier.h"
 #include "replication_entity_table.h"
 
+// Remembers the position in the stream, so that what follows can be taken back.
 // Keep the checkpoint store and increment separate for the original store order.
 static inline void stream_push_position(s_bitstream *stream)
 {
@@ -18,12 +20,14 @@ static inline void stream_push_position(s_bitstream *stream)
 	stream->checkpoint_count++;
 }
 
+// Tells whether at least this many bits are left in the stream.
 static inline bool stream_has_room(s_bitstream *stream, long bits)
 {
 	return (stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position >= bits;
 }
 
-/* Writes a creation with the pending fields that the entity type allows at creation. */
+/* Writes a creation with the pending fields that the entity type allows at creation. Returns false, with the message
+   taken back, if it does not fit. The other writers below do the same. */
 // @retail 0x98620
 bool replication_entity_write_creation(c_replication_entity_channel *self, s_bitstream *stream, long index, long observers,
 	long reserved_bits)
@@ -126,7 +130,8 @@ bool replication_entity_write_chain_creation(c_replication_entity_channel *self,
 	return false;
 }
 
-/* Sends the entire chain in the order the receiver must match before deletion. */
+/* Writes a single deletion message for a chain. It names every member from head to tail, as the receiver must find
+   the same chain in the same order. */
 // @retail 0x988f0
 bool replication_entity_write_chain_deletion(c_replication_entity_channel *self, long index, s_bitstream *stream,
 	long reserved_bits)
@@ -186,6 +191,7 @@ bool replication_entity_write_update(c_replication_entity_channel *self, long in
 	return false;
 }
 
+// Empties a new packet record and returns it. Without a record it returns 0.
 static __forceinline s_replication_sent_packet *replication_packet_entities_clear(s_replication_sent_packet *packet)
 {
 	if (packet)
@@ -199,7 +205,8 @@ static __forceinline s_replication_sent_packet *replication_packet_entities_clea
 	return 0;
 }
 
-// Links one tracking node per packet, then records each operation that fits.
+// Writes the message for one candidate into the packet and records it there if it fits. The first call for a packet
+// also adds the packet's record to sent_packets, which remembers what it carried until delivery or loss.
 // @retail 0x984d0
 void c_replication_entity_channel::write_item(long index, long operation, long observers, long key, long stream, long reserved_bits)
 {
@@ -260,7 +267,7 @@ void c_replication_entity_channel::write_item(long index, long operation, long o
 	}
 }
 
-// Ends the entity messages. Clearing the pointer starts a fresh record on the next packet.
+// Ends the entity messages of a packet. Clearing open_packet starts a fresh record on the next packet.
 // @retail 0x98aa0
 void c_replication_entity_channel::write_terminator(long key, s_bitstream *stream)
 {
@@ -268,7 +275,7 @@ void c_replication_entity_channel::write_terminator(long key, s_bitstream *strea
 	open_packet = 0;
 }
 
-// Apply a received message. A creation can displace old occupants even if another
+// Applies a received message. A creation can displace old occupants even if another
 // member of the chain prevents the new creation. Accepted creations take ownership of their payloads.
 // @retail 0x98fb0
 void c_replication_entity_channel::apply_block(s_replication_entity_block *block)
@@ -287,7 +294,7 @@ void c_replication_entity_channel::apply_block(s_replication_entity_block *block
 		{
 			if (!replication_entity_replace_older(this, block->info.handles[validation_index],
 				block->info.handler_indices[validation_index],
-				(byte const *)&block->data + validation_index * sizeof(s_replication_entity_creation)))
+				&((s_replication_entity_creation const *)&block->data)[validation_index]))
 				can_create = false;
 		}
 		if (!can_create)

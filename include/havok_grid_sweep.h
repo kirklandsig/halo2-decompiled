@@ -1,4 +1,8 @@
-/* A box sweep follows the path of the box center through the collision grid. */
+/* A box sweep moves a box along a path through a collision grid, a tree of cells stored as a stream of commands,
+   and tests the moving shape against the leaves it reaches. It follows the path of the box center.
+   Two classes describe the one object that does this. c_havok_grid_sweep_walker is the view of the setup, where
+   the sweep begins with havok_grid_sweep_box. The setup then calls havok_grid_walk_sweep_cells on the same
+   object through c_havok_grid_sweep_traversal, the view of the walk through the cells. */
 
 #ifndef HAVOK_GRID_SWEEP_H
 #define HAVOK_GRID_SWEEP_H
@@ -32,10 +36,10 @@ public:
 	s_havok_sweep_grid const *grid;
 	float world_units_per_grid_unit;
 	long swept_shape_type;
-	float fraction;
-	float last_fraction;
+	float hit_fraction; /* The collector's limit on the path after the last leaf tested, 1 before any. */
+	float last_applied_fraction; /* The limit to which the walk last shortened its path. */
 	long collector;
-	long start_collector;
+	long start_collector; /* Receives contacts at the start of the path. Zero for none. */
 	s_havok_grid_sweep_input const *input;
 
 	void havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long hit_collector, long initial_contact_collector);
@@ -57,6 +61,7 @@ struct s_havok_sweep_vector
 // Scale and offset convert positions relative to the grid origin to local coordinates.
 // Each branch tracks the box reach along axes and diagonals, the leaf key base and a command value.
 // Three-axis splits start with three times the sum of the unscaled half extents.
+// The command values are only stored and copied. The sweep never uses them.
 struct s_havok_grid_sweep_state
 {
 	s_havok_sweep_vector offset;
@@ -76,21 +81,23 @@ struct s_havok_sweep_grid_basis;
 struct s_havok_sweep_hit_limit;
 struct s_havok_tree_cast_input;
 
-// The filter can reject a leaf before the cast. A hit can shorten the remaining path.
+// Walks the cells along the box's path. The filter can reject a leaf before the cast.
+// A hit can shorten the remaining path.
 class c_havok_grid_sweep_traversal
 {
 public:
 	char unknown0[0x10];
 	s_havok_sweep_grid_basis const *grid;
 	float world_units_per_grid_unit;
-	long swept_type;
-	float fraction;
-	float last_fraction;
+	long swept_shape_type;
+	float hit_fraction;
+	float last_applied_fraction;
 	s_havok_sweep_hit_limit *collector;
 	long start_collector;
 	s_havok_tree_cast_input const *input;
 
 	float cell_scale() const { return world_units_per_grid_unit; }
+	/* Despite its const, the segment is clipped and rescaled in place. The caller passes a copy that it can lose. */
 	void havok_grid_walk_sweep_cells(s_havok_grid_sweep_state *walk, char const *cells, s_havok_segment const *segment);
 };
 

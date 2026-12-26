@@ -8,4 +8,16 @@
    it cannot be tested. The current target is sampled even when another prop gets the check. */
 void __fastcall actor_refresh_sight_and_memory(long actor_index);
 
+// actor_select_tracked_props sorts these records when there are more props than tracking slots.
+struct s_tracking_candidate
+{
+	long index;
+	short priority;
+};
+CHECK_SIZE(s_tracking_candidate, 8);
+CHECK_OFFSET(s_tracking_candidate, priority, 4);
+
+/* Sorts tracking candidates by descending priority. Returns -1 even for equal priorities. */
+int __cdecl prop_tracking_compare_priority(void const *first, void const *second);
+
 #endif

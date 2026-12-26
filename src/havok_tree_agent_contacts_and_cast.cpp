@@ -4,23 +4,25 @@
 // each agent tests its child.
 #include "havok_agent_queries.h"
 #include "havok_timer_marks.h"
+#include "havok_tree_commands.h"
 
+// Only the child lookup is called through this view of the collection.
 class c_havok_part_container
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
-	virtual void slot_10() {}
-	virtual void slot_11() {}
-	virtual void slot_12() {}
+	virtual void unused_destructor_slot() {}
+	virtual void unused_copy_name_slot() {}
+	virtual void unused_set_name_slot() {}
+	virtual void unused_get_type_descriptor_slot() {}
+	virtual void unused_add_referenced_object_slot() {}
+	virtual void unused_shape_kind_slot() {}
+	virtual void unused_get_bounds_slot() {}
+	virtual void unused_reach_slot() {}
+	virtual void unused_cast_ray_slot() {}
+	virtual void unused_collect_ray_hits_slot() {}
+	virtual void unused_child_count_slot() {}
+	virtual void unused_first_key_slot() {}
+	virtual void unused_next_key_slot() {}
 
 	// The collection can build the requested child in the caller's buffer.
 	virtual c_havok_part_container const *part(long key, char *buffer) const { return 0; }
@@ -29,8 +31,8 @@ public:
 class c_havok_part_tree_shape : public c_havok_part_container
 {
 public:
-	long field_4;
-	long field_8;
+	long reference_data; // Block size, flags and reference count.
+	long user_value;
 	c_havok_part_container const *container;
 };
 
@@ -55,6 +57,7 @@ struct s_havok_part_query_side : s_havok_part_shape_and_key
 	s_havok_part_container_side const *parent;
 };
 
+// Collects contacts between the other shape and each candidate child.
 // The child's key and parent identify which part of the tree produced each contact.
 // @retail 0x2ea410
 void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(
@@ -71,7 +74,7 @@ void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(
 	part.parent = container_body;
 	havok_timer_try_append("StNarrowPhase");
 	c_havok_part_container const *container = ((c_havok_part_tree_shape const *)container_body->shape)->container;
-	__declspec(align(16)) char buffer[0x100];
+	__declspec(align(16)) char buffer[k_havok_leaf_shape_buffer_size];
 	for (; entry != end; entry++)
 	{
 		c_havok_part_container const *shape = container->part(entry->key, buffer);
@@ -82,6 +85,7 @@ void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(
 	havok_timer_try_append("lt");
 }
 
+// Casts the moving shape against each candidate child and reports path hits to the first collector.
 // The swept bounds cover the whole path. The optional second collector receives contacts
 // whose distance at the starting position is less than the query tolerance.
 // @retail 0x2ea530
@@ -99,7 +103,7 @@ void c_havok_tree_linear_cast::havok_tree_agent_linear_cast(
 	part.parent = container_body;
 	part.placement = container_body->placement;
 	c_havok_part_container const *container = ((c_havok_part_tree_shape const *)container_body->shape)->container;
-	__declspec(align(16)) char buffer[0x100];
+	__declspec(align(16)) char buffer[k_havok_leaf_shape_buffer_size];
 	for (; entry != end; entry++)
 	{
 		c_havok_part_container const *shape = container->part(entry->key, buffer);

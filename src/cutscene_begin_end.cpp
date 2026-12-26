@@ -20,7 +20,7 @@ byte *g_bloom_settings;
 void cutscene_end(void)
 {
 	s_object_globals *objects = g_object_globals;
-	s_index_table *players = g_local_player_assignments;
+	s_local_player_assignments *players = g_local_player_assignments;
 	objects->filters_sound_curves = false;
 	objects->holds_final_pose = false;
 	g_current_game->includes_camera_visibility = false;

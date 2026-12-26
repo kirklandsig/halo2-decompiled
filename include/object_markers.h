@@ -23,7 +23,8 @@ struct s_object_marker
 short object_find_markers(
 	long object_index, long marker_name, s_object_marker *markers, short count, bool own_markers_only);
 
-/* If no marker matches, the first node supplies the transform. Only an empty name accepts this fallback. */
+/* Writes the first matching marker and returns true. With no match it writes the first node's transform
+   and returns true only for an empty (zero) name. */
 static inline bool object_marker_get(long object_index, long marker_name, s_object_marker *marker)
 {
 	bool found;

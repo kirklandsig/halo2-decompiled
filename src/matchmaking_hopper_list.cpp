@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
-// Each matchmaking hopper defines who can play together, when a match can start and which maps
+// Each matchmaking hopper, a playlist, defines who can play together, when a match can start and which maps
 // and game variants the host can choose. The game caches the downloaded list or builds one from presets.
+// The rules of a single hopper come first, then the file on the cache drive, the draw of a map and the presets.
 // Start at matchmaking_hopper_file_received and matchmaking_hopper_file_set_defaults, at the end.
 
 #include "saved_game_variant_types.h"
@@ -38,6 +39,8 @@ enum
 	k_hopper_download_capacity = 0x20000
 };
 
+/* The request for the online file with the hoppers. It starts idle and borrows room for the download from the
+   texture cache. g_matchmaking_hopper_file_request, at the end, names the file and the functions that handle it. */
 extern s_online_file_definition g_matchmaking_hopper_file_request;
 s_pending_request g_matchmaking_hopper_request =
 {
@@ -68,6 +71,8 @@ long matchmaking_hopper_get_minimum_players(s_matchmaking_hopper *hopper)
 	}
 }
 
+// Gets the maximum number of players in a game. For teams it multiplies the maximum team size by the
+// number of teams.
 // @retail 0x00193300
 long matchmaking_hopper_get_player_capacity(s_matchmaking_hopper *hopper)
 {
@@ -89,7 +94,7 @@ long matchmaking_hopper_get_player_capacity(s_matchmaking_hopper *hopper)
 	return hopper->teams.maximum_size * hopper->teams.count;
 }
 
-// Both team size limits are one for games without teams.
+// Gets the minimum number of players in a team, or one for games without teams.
 // @retail 0x00193340
 long matchmaking_hopper_minimum_team_size(s_matchmaking_hopper *hopper)
 {
@@ -110,6 +115,7 @@ long matchmaking_hopper_minimum_team_size(s_matchmaking_hopper *hopper)
 	}
 }
 
+// Gets the maximum number of players in a team, or one for games without teams.
 // @retail 0x00193370
 long matchmaking_hopper_maximum_team_size(s_matchmaking_hopper *hopper)
 {
@@ -130,7 +136,7 @@ long matchmaking_hopper_maximum_team_size(s_matchmaking_hopper *hopper)
 	}
 }
 
-// The size of a party that forms a team of its own. Both limits are zero when the hopper has no such teams.
+// Gets the size of the largest party that forms a team of its own, or zero when the hopper has no such teams.
 // @retail 0x001933a0
 long matchmaking_hopper_maximum_party_team(s_matchmaking_hopper *hopper)
 {
@@ -146,6 +152,7 @@ long matchmaking_hopper_maximum_party_team(s_matchmaking_hopper *hopper)
 	return result;
 }
 
+// Gets the size of the smallest party that forms a team of its own, or zero when the hopper has no such teams.
 // @retail 0x001933d0
 long matchmaking_hopper_minimum_party_team(s_matchmaking_hopper *hopper)
 {
@@ -161,7 +168,8 @@ long matchmaking_hopper_minimum_party_team(s_matchmaking_hopper *hopper)
 	return result;
 }
 
-// The greatest difference in size between the teams. Without party limits a flag allows one player.
+// Gets the greatest allowed difference in size between the teams. Where any party can join a team, the low byte
+// of maximum_imbalance is a flag that allows a difference of one player.
 // @retail 0x00193400
 long matchmaking_hopper_get_maximum_imbalance(s_matchmaking_hopper *hopper)
 {
@@ -190,7 +198,7 @@ long matchmaking_hopper_get_maximum_imbalance(s_matchmaking_hopper *hopper)
 	return result;
 }
 
-// Games without teams report NONE for the team count.
+// Gets the number of teams, or NONE for games without teams.
 // @retail 0x00193440
 long matchmaking_hopper_get_team_count(s_matchmaking_hopper *hopper)
 {
@@ -216,6 +224,8 @@ long matchmaking_hopper_get_team_count(s_matchmaking_hopper *hopper)
 	return result;
 }
 
+// True when the rules restrict the size of a party: games for single players, games with explicit party limits
+// and games where each party forms a team.
 // @retail 0x00193470
 bool matchmaking_hopper_is_party_limited(s_matchmaking_hopper *hopper)
 {
@@ -224,13 +234,14 @@ bool matchmaking_hopper_is_party_limited(s_matchmaking_hopper *hopper)
 		hopper->type == _matchmaking_hopper_type_teams_party_limits;
 }
 
-// In these hoppers one party can fill the entire game.
+// True when a party of any size can join, up to one that fills the entire game.
 // @retail 0x00193490
 bool matchmaking_hopper_allows_any_party(s_matchmaking_hopper *hopper)
 {
 	return hopper->type == _matchmaking_hopper_type_players || hopper->type == _matchmaking_hopper_type_teams;
 }
 
+// True for games with teams.
 // @retail 0x001934b0
 bool matchmaking_hopper_has_teams(s_matchmaking_hopper *hopper)
 {
@@ -238,6 +249,7 @@ bool matchmaking_hopper_has_teams(s_matchmaking_hopper *hopper)
 		hopper->type == _matchmaking_hopper_type_teams || hopper->type == _matchmaking_hopper_type_teams_party_limits;
 }
 
+// True when a party can form a team of its own.
 // @retail 0x001934d0
 bool matchmaking_hopper_has_party_teams(s_matchmaking_hopper *hopper)
 {
@@ -263,8 +275,9 @@ long matchmaking_hopper_lowest_matched_level(long level, s_matchmaking_hopper *h
 	return lowest;
 }
 
-// How long the host waits for more players, in milliseconds: not at all in a full game. Only a new high in player
-// count restarts the host's timer.
+// Gets how long the host waits for more players, in milliseconds: not at all in a full game, and
+// k_matchmaking_hopper_no_start for a count outside the player limits. Only a new high in player count restarts the
+// host's timer.
 // @retail 0x1931d0
 long matchmaking_hopper_get_start_delay(s_matchmaking_hopper *hopper, long player_count)
 {
@@ -278,7 +291,7 @@ long matchmaking_hopper_get_start_delay(s_matchmaking_hopper *hopper, long playe
 	return hopper->start_delays[player_count - 1];
 }
 
-// The largest party that may join: a full game, one player, a set limit or a team.
+// Gets the size of the largest party that may join: a full game, one player, a set limit or a team.
 // @retail 0x193250
 long matchmaking_hopper_maximum_party_size(s_matchmaking_hopper *hopper)
 {
@@ -303,7 +316,7 @@ whole_game:
 
 __declspec(noinline) bool matchmaking_hopper_is_valid(s_matchmaking_hopper *hopper);
 
-// A hopper must pass the shared checks before the game reads the limits specific to its type.
+// Checks the rules of a hopper. It must pass the shared checks before the game reads the limits specific to its type.
 // @retail 0x1934f0
 bool matchmaking_hopper_is_valid(s_matchmaking_hopper *hopper)
 {
@@ -328,12 +341,14 @@ bool matchmaking_hopper_is_valid(s_matchmaking_hopper *hopper)
 	}
 }
 
+// Tells whether the slot has a usable hopper: an index from 0 to 15, an available list and valid rules.
 // @retail 0x192db0
 bool matchmaking_hopper_index_is_valid(long index)
 {
 	return matchmaking_hopper_valid(index);
 }
 
+// Tells whether the list of hoppers is there, either downloaded or built in.
 // @retail 0x193f50
 bool matchmaking_is_available(void)
 {
@@ -358,7 +373,8 @@ bool matchmaking_hopper_file_is_downloading(real *progress)
 	return result;
 }
 
-// The menu compares this threshold with the controller's access level. An invalid hopper returns zero.
+// Gets the Bungie.net access level that every player needs for a hopper. An invalid hopper returns zero.
+// The menu compares this threshold with the controller's access level.
 // @retail 0x1945c0
 long matchmaking_hopper_get_required_level(long index)
 {
@@ -371,7 +387,7 @@ long matchmaking_hopper_get_required_level(long index)
 	return result;
 }
 
-// This flag lets the menu list a hopper even when the player's access level is too low.
+// Tells whether the menu lists a hopper even when the player's access level is too low.
 // @retail 0x194610
 bool matchmaking_hopper_is_always_listed(long index)
 {
@@ -387,7 +403,8 @@ bool matchmaking_hopper_is_always_listed(long index)
 char const *g_matchmaking_hopper_filename = g_matchmaking_hopper_cache_filename;
 char const *g_matchmaking_hopper_descriptions_path = g_matchmaking_hopper_descriptions_path_literal;
 
-// The cache drive holds the hopper descriptions and map lists in multiplayer_hopper.dat.
+// Fills in the path of multiplayer_hopper.dat on the cache drive. The file holds the hopper descriptions and
+// map lists. The reference starts as the drive's directory and then becomes that of the file.
 // @retail 0x193fa0
 void matchmaking_hopper_file_get_reference(s_file_location *file)
 {
@@ -395,12 +412,12 @@ void matchmaking_hopper_file_get_reference(s_file_location *file)
 	file->signature = FILE_REFERENCE_SIGNATURE;
 	file->location = NONE;
 	file_path_append_name(file->path, "n:\\");
-	if (file->flags & 1)
+	if (file->flags & _file_reference_flag_is_file)
 	{
 		file_path_string_cut_last_part(file->path);
 	}
 	file_path_append_name(file->path, g_matchmaking_hopper_filename);
-	file->flags |= 1;
+	file->flags |= (long)_file_reference_flag_is_file;
 }
 
 enum
@@ -416,14 +433,14 @@ struct s_matchmaking_hopper_file
 	s_matchmaking_hopper_map_block blocks[k_matchmaking_hopper_count];
 };
 
-/* The size comes before the buffer to match the original's code. */
+/* Writes size bytes to the open file. The size comes before the buffer to match the original's code. */
 PRIVATE inline bool file_write_sized(s_file_location *file, dword size, void const *buffer)
 {
 	return file_ref_write(file, size, buffer);
 }
 
-// A successful write replaces the in-memory list. If opening or writing the new file fails,
-// the game deletes it and keeps the old list in memory.
+// Saves the list on the cache drive and returns true on success. A successful write also replaces the list
+// in memory. If opening or writing the new file fails, the game deletes it and keeps the old list in memory.
 // @retail 0x193ff0
 bool matchmaking_hopper_file_write(s_matchmaking_hopper_file *hopper_file)
 {
@@ -435,7 +452,7 @@ bool matchmaking_hopper_file_write(s_matchmaking_hopper_file *hopper_file)
 	{
 		dword error;
 
-		if (file_ref_open(&file, 2, &error))
+		if (file_ref_open(&file, _file_open_flag_write, &error))
 		{
 			if (file_write_sized(&file, sizeof(*hopper_file), hopper_file))
 				result = true;
@@ -451,8 +468,8 @@ bool matchmaking_hopper_file_write(s_matchmaking_hopper_file *hopper_file)
 	return result;
 }
 
-// Only the hopper descriptions stay in memory. The caller must supply a slot from 0 to 15
-// to locate the corresponding map block on disk.
+// Reads the maps and game variants of one hopper from the cache drive, because only the hopper descriptions
+// stay in memory. The caller must supply a slot from 0 to 15 to locate the corresponding map block on disk.
 // @retail 0x1943d0
 bool matchmaking_hopper_read_map_block(long index, s_matchmaking_hopper_map_block *block)
 {
@@ -464,7 +481,7 @@ bool matchmaking_hopper_read_map_block(long index, s_matchmaking_hopper_map_bloc
 		dword error;
 
 		matchmaking_hopper_file_get_reference(&file);
-		if (file_ref_open(&file, 1, &error))
+		if (file_ref_open(&file, _file_open_flag_read, &error))
 		{
 			if (file_ref_seek(&file, sizeof(g_matchmaking_hoppers) + index * sizeof(s_matchmaking_hopper_map_block),
 				true) &&
@@ -483,7 +500,7 @@ bool matchmaking_hopper_read_map_block(long index, s_matchmaking_hopper_map_bloc
 	return result;
 }
 
-// The menu reads the hopper name and description in the current language.
+// Copies the name of a hopper in the current language for the menu. An invalid slot returns false.
 // @retail 0x1944c0
 bool matchmaking_hopper_get_name(long index, word *name)
 {
@@ -498,6 +515,7 @@ bool matchmaking_hopper_get_name(long index, word *name)
 	return result;
 }
 
+// Copies the description of a hopper in the current language for the menu. An invalid slot returns false.
 // @retail 0x194540
 bool matchmaking_hopper_get_description(long index, word *description)
 {
@@ -567,12 +585,13 @@ done:
 	return status;
 }
 
+/* Draws a whole number from lower up to the one before upper. */
 static inline short random_range(dword *seed, short lower, short upper)
 {
 	return (short)(lower + ((random_next(seed) * (upper - lower)) >> 16));
 }
 
-// The host draws a map and its game settings together. Missing maps get no weight and each
+// Draws a map and its game settings together for the match host. Missing maps get no weight and each
 // available entry gets a weight from 1 to 1000. The draw casts the total plus one to a signed
 // 16-bit limit, so totals above 32766 can distort the choice.
 // @retail 0x192eb0
@@ -760,11 +779,22 @@ static inline void flags_set_bit(dword *flags, long bit, bool value)
 		*flags &= ~(1 << bit);
 }
 
-/* This wrapper sets up the source first to match the original's code. */
+/* Copies bytes like memcpy. This wrapper sets up the source first to match the original's code. */
 static __forceinline void *copy_bytes(void *destination, void const *source, long size)
 {
 	return memcpy(destination, source, size);
 }
+
+/* Slots for which matchmaking_hopper_build_default_maps has a list, although matchmaking_hopper_build_default has
+   no hopper for them. */
+enum
+{
+	_spare_hopper_team_slayer_first = 11,
+	_spare_hopper_team_slayer_second,
+	_spare_hopper_solo_maps,
+	_spare_hopper_small_team_maps,
+	_spare_hopper_large_team_maps
+};
 
 /* the one choice of a slot without a list */
 enum
@@ -773,8 +803,9 @@ enum
 	k_default_hopper_flag_score = 5
 };
 
-// Builds the weighted list of maps and game variants for a built-in hopper.
-// Some slots have lists but no built-in hopper. A slot without a list gets one game of capture the flag.
+// Builds the weighted list of maps and game variants for a hopper slot. A slot without a list gets one game of
+// capture the flag. matchmaking_hopper_file_initialize asks only for slots with a built-in hopper, 0 through 6,
+// so the lists of the spare slots 11 to 15 and that single game never reach the built-in file.
 // @retail 0x193010
 void matchmaking_hopper_build_default_maps(s_matchmaking_hopper_map_block *block, long slot)
 {
@@ -786,23 +817,24 @@ void matchmaking_hopper_build_default_maps(s_matchmaking_hopper_map_block *block
 		presets = g_matchmaking_duel_map_table;
 		count = (long)(sizeof(g_matchmaking_duel_map_table) / sizeof(g_matchmaking_duel_map_table[0]));
 	}
-	else if (slot == _default_hopper_solo || slot == 13)
+	else if (slot == _default_hopper_solo || slot == _spare_hopper_solo_maps)
 	{
 		presets = g_matchmaking_solo_map_table;
 		count = (long)(sizeof(g_matchmaking_solo_map_table) / sizeof(g_matchmaking_solo_map_table[0]));
 	}
-	else if (slot == _default_hopper_small_team || slot == _default_hopper_unrestricted_team || slot == 14 ||
-		slot == _default_hopper_small_whole_team)
+	else if (slot == _default_hopper_small_team || slot == _default_hopper_unrestricted_team ||
+		slot == _spare_hopper_small_team_maps || slot == _default_hopper_small_whole_team)
 	{
 		presets = g_matchmaking_small_team_map_table;
 		count = (long)(sizeof(g_matchmaking_small_team_map_table) / sizeof(g_matchmaking_small_team_map_table[0]));
 	}
-	else if (slot == _default_hopper_large_team || slot == 15 || slot == _default_hopper_large_whole_team)
+	else if (slot == _default_hopper_large_team || slot == _spare_hopper_large_team_maps ||
+		slot == _default_hopper_large_whole_team)
 	{
 		presets = g_matchmaking_large_team_map_table;
 		count = (long)(sizeof(g_matchmaking_large_team_map_table) / sizeof(g_matchmaking_large_team_map_table[0]));
 	}
-	else if (slot == 11 || slot == 12)
+	else if (slot == _spare_hopper_team_slayer_first || slot == _spare_hopper_team_slayer_second)
 	{
 		presets = g_matchmaking_team_slayer_map_table;
 		count = (long)(sizeof(g_matchmaking_team_slayer_map_table) / sizeof(g_matchmaking_team_slayer_map_table[0]));
@@ -846,10 +878,11 @@ void matchmaking_hopper_build_default_maps(s_matchmaking_hopper_map_block *block
 	}
 }
 
-// The built-in list fills slots 0 through 6. Unused slots and their map blocks stay empty.
+// Builds the whole built-in file. Its hoppers fill slots 0 through 6. Unused slots and their map blocks stay empty.
 // @retail 0x1940d0
 void matchmaking_hopper_file_initialize(s_matchmaking_hopper_file *hopper_file)
 {
+	// Taking the address here matches the original's code.
 	(void)&hopper_file;
 	s_matchmaking_hopper hopper;
 	memset(hopper_file, 0, sizeof(*hopper_file));
@@ -898,7 +931,7 @@ static __forceinline s_matchmaking_hopper_file *matchmaking_hopper_file_allocate
 	return result;
 }
 
-/* A helper to match the original's code */
+/* Returns how the request's last transfer ended. It is a helper of its own to match the original's code. */
 static inline short pending_request_last_result(s_pending_request const *request)
 {
 	return request->last_result;
@@ -932,7 +965,7 @@ bool __stdcall matchmaking_hopper_file_received(s_pending_request *request)
 	return result;
 }
 
-// If the download fails, the request can still supply the built-in list through the same cache file.
+// Saves the built-in list in the cache file, which the request asks for when the download fails.
 // @retail 0x194160
 bool __stdcall matchmaking_hopper_file_set_defaults(s_pending_request *request)
 {

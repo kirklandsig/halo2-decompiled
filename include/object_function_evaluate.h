@@ -5,10 +5,11 @@
 
 #include "base_definitions.h"
 
-struct s_object_function_ab;
+struct s_object_function_definition;
 
-/* Returns whether the function is on. The output is zero when off and clamped to [0, 1] when on. A script
-   blend for the input name bypasses the curve, enable tests and clamp and returns true. */
-bool __fastcall object_function_evaluate(s_object_function_ab const *function, long object_index, real *output_value);
+/* Evaluates one function of an object's definition for a live object and returns whether it is on. The output
+   is zero when off and clamped to [0, 1] when on. A script blend for the input name bypasses the curve,
+   enable tests and clamp and returns true. */
+bool __fastcall object_function_evaluate(s_object_function_definition const *function, long object_index, real *output_value);
 
 #endif

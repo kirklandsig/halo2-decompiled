@@ -6,7 +6,7 @@
 #include "unit_record.h"
 #include "globals.h"
 #include "event_definitions.h"
-#include "object_surface_lighting.h"
+#include "unit_accessors.h"
 #include "weapons.h"
 #include "weapon_definition.h"
 #include "object_nodes_access.h"

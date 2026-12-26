@@ -1,5 +1,6 @@
-/* The physics world checks these base types to decide whether to add a query volume or install a
-   collision filter. Installing a filter also rechecks existing pairs and overlaps. */
+/* The physics world tests the type of an object and of its parents to decide how to add it. This header has
+   that test, two of the base types it looks for (query volumes and collision filters) and the methods that
+   add query volumes and constraints. Installing a filter also rechecks existing pairs and overlaps. */
 
 #ifndef HAVOK_WORLD_OBJECT_DISPATCH_H
 #define HAVOK_WORLD_OBJECT_DISPATCH_H
@@ -16,19 +17,20 @@ struct s_havok_type_check_result
 	}
 };
 
-/* A short view of c_havok_type_descriptor. The link at offset 0xc is its parent. */
+/* A short view of c_havok_type_descriptor. The test reads only the link to the parent. */
 class c_havok_type_chain_entry
 {
 public:
-	long field_0;
-	long field_4;
-	long field_8;
-	c_havok_type_chain_entry *next;
+	long vtable;
+	long size_and_reference_count;
+	long type_name; /* Address of the name, or zero. */
+	c_havok_type_chain_entry *parent; /* Null at the root. */
 };
 
 class c_havok_typed_object;
 
-/* is_in starts at the object's own descriptor and follows next to each parent. */
+/* is_in returns true if this descriptor describes the object's own type or one of its parent types.
+   It starts at the object's descriptor, follows parent and compares the addresses. */
 class c_havok_type_check : public c_havok_type_chain_entry
 {
 public:
@@ -54,9 +56,11 @@ public:
 	void remove(void *volume);
 };
 
-/* A constraint between different nonfixed islands queues a merge. */
 struct s_havok_world_constraint_view
 {
+	/* Adds the constraint to the island of its first movable body, waking the island if needed, and returns
+	   the same constraint. At least one of the two bodies must be movable. If they belong to different
+	   islands and neither island is the fixed one, the world queues a merge. */
 	void *havok_world_add_constraint(void *constraint);
 	void *havok_world_add_constraint(dword address) { return havok_world_add_constraint((void *)address); }
 };

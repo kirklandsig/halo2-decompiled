@@ -20,8 +20,8 @@ enum
 	_hud_string_profile_saved = 0xe0006a5
 };
 
-/* Both helpers are inlined at every call to match the original's code.
-   The result is the first occupied slot from 0 to 3, or NONE if all four are empty. */
+/* Returns the first occupied local player slot from 0 to 3, or NONE if all four are empty.
+   Both helpers here are inlined at every call to match the original's code. */
 static __forceinline long local_player_first_index(void)
 {
 	long result = NONE;
@@ -37,7 +37,8 @@ static __forceinline long local_player_first_index(void)
 	return result;
 }
 
-/* The HUD queue ignores empty text and skips messages addressed to NONE. */
+/* Looks up a message in the HUD's string list and queues it on one local player's HUD.
+   The queue ignores empty text and skips messages addressed to NONE. */
 static __forceinline void main_print_message(long local_player_index, long string_handle)
 {
 	word text[k_localized_text_capacity];

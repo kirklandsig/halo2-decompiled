@@ -1,6 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
-// Antennas: flexible chains of nodes that hang from a marker of an object and swing as it moves. They are one
-// of the widget types an object can have (g_object_widget_type_table calls these functions).
+// Antennas are chains of nodes that hang from an object's marker and swing as it moves.
+// They are one of the widget types in g_object_widget_type_table.
+// Each frame, antennas_chains_advance_all calls antenna_simulate for each swinging chain
+// until its idle count reaches five. Only antenna_catch_up resets the count after creation.
+// The widget table holds that callback, but the widget code never calls it.
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -114,6 +117,7 @@ void __stdcall antennas_activate()
 	record_pool_release_all(g_antennas);
 }
 
+// Marks the pool invalid without releasing its chains.
 // @retail 0x115d70
 void __stdcall antennas_deactivate()
 {
@@ -303,6 +307,7 @@ void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *defi
 				vector3f delta = { position.x - previous.x, position.y - previous.y, position.z - previous.z };
 				real scale = (real)(segment->length / sqrt(length_sq3f(&delta)));
 				point3f target;
+				// The vector helper treats the two points as offsets from the world origin.
 				vector3f_add_scaled((vector3f *)&previous, &delta, scale, (vector3f *)&target);
 				position.x = (1.f - stiffness) * target.x + next_rest_position.x * stiffness;
 				position.y = (1.f - stiffness) * target.y + next_rest_position.y * stiffness;

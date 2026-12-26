@@ -100,7 +100,8 @@ public:
 	c_havok_child_ray_result havok_transform_shape_cast_ray(
 		s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const;
 
-	/* The collector sees the combined placement and the parent's shape key. */
+	/* Passes the ray, in child coordinates, to the child, which reports its hits to the collector. The collector sees
+	   the child at the parent's placement combined with this transform, and under the parent's shape key. */
 	void havok_transform_shape_collect_hits(
 		s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) const;
 };

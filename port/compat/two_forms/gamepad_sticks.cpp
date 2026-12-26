@@ -12,8 +12,7 @@ bool input_is_using_flight_controls(long) { return true; }
 
 static void port_test(void)
 {
-	s_player_control_gamepad_state *mapped =
-		(s_player_control_gamepad_state *)(g_input_gamepad_globals + k_mapped_states_offset);
+	s_player_control_gamepad_state *mapped = GAMEPAD_STORAGE->mapped;
 	for (int i = 0; i < 65536; i += 4)
 	{
 		for (int j = 0; j < 4; j++)

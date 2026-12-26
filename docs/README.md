@@ -12,8 +12,8 @@ Click on the file and search it for the name of the function.
 | Looking for | Note | In the source |
 | --- | --- | --- |
 | Active camouflage | | `player_activate_powerup` in [player_interaction.cpp](../src/player_interaction.cpp); `unit_camouflage_switch`, `unit_camouflage_update` in [unit_object_type.cpp](../src/unit_object_type.cpp) |
-| Aim assist, shots that bend to the target | | `player_find_aim_target`, `player_adjust_shot_direction` in [aim_assist_and_behavior_choice.cpp](../src/aim_assist_and_behavior_choice.cpp) |
-| AI: what an enemy does next | [How a character decides](notes/behaviors.md) | `actor_behavior_run_decision_step` in [aim_assist_and_behavior_choice.cpp](../src/aim_assist_and_behavior_choice.cpp) |
+| Aim assist, shots that bend to the target | | `player_find_aim_target`, `player_adjust_shot_direction` in [aim_assist.cpp](../src/aim_assist.cpp) |
+| AI: what an enemy does next | [How a character decides](notes/behaviors.md) | `actor_behavior_run_decision_step` in [actor_behavior_choice.cpp](../src/actor_behavior_choice.cpp) |
 | AI: what it sees and hears | [What an actor remembers](notes/actor_memory.md) | `prop_rate_visibility`, `prop_rate_audibility` in [actor_props.cpp](../src/actor_props.cpp) |
 | AI: where enemies come from | | `squad_spawn` in [squad_management.cpp](../src/squad_management.cpp) |
 | Announcer, medals | | `game_engine_player_death` in [game_engine_shared_rules.cpp](../src/game_engine_shared_rules.cpp); `game_engine_event_play_sound` in [game_engine_event_responses.cpp](../src/game_engine_event_responses.cpp) |
@@ -64,7 +64,7 @@ Click on the file and search it for the name of the function.
 | Skulls (campaign modifiers) | | `campaign_modifier_is_active` in [hud_messages.h](../include/hud_messages.h) |
 | Spoken lines of characters | | `ai_dialogue_request_actor_line` in [ai_dialogue_requests.cpp](../src/ai_dialogue_requests.cpp) |
 | Split screen | | `split_screen_choose_grid` in [view_projection_and_weather.cpp](../src/view_projection_and_weather.cpp) |
-| Sword | | `player_apply_unit_action` in [player_lifecycle.cpp](../src/player_lifecycle.cpp); `weapon_drain_battery_on_hit` in [weapons.cpp](../src/weapons.cpp) |
+| Sword | | `player_perform_action_requests` in [player_lifecycle.cpp](../src/player_lifecycle.cpp); `weapon_drain_battery_on_hit` in [weapons.cpp](../src/weapons.cpp) |
 | Teleporter | | `teleporter_update` in [teleporters.cpp](../src/teleporters.cpp) |
 | Tick: the order of everything | [The object tick](notes/object_tick.md) | `game_loop_tick` in [game_loop.cpp](../src/game_loop.cpp) |
 | Voice chat: who hears whom | | `voice_player_settings_choose_route`, `voice_player_settings_update_proximity` in [network_voice.cpp](../src/network_voice.cpp) |

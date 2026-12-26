@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
+/* The axes of a matrix in the order in which it holds them. */
 enum
 {
 	_matrix_axis_forward = 0,
@@ -30,19 +31,22 @@ point3f *matrix4x3_unapply_point(transform4x3f const *matrix, point3f const *poi
 /* Converts a world displacement to local coordinates. Requires nonzero scale. */
 vector3f *matrix4x3_unapply_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *out);
 
-/* The caller supplies perpendicular unit vectors. The cross product of up and forward gives left. */
+/* Builds a rotation from its forward and up axes. The caller supplies perpendicular unit vectors. The cross product
+   of up and forward gives left. */
 matrix3x3 *__fastcall matrix3x3_from_axes(matrix3x3 *out, vector3f const *forward, vector3f const *up);
 
-/* Applies left first, then right. Either input can hold the combined rotation. */
+/* Combines two rotations into one that applies left first, then right. Either input can hold the result. */
 matrix3x3 *__fastcall matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
 
 /* Applies the rotation in place or to a separate output vector. */
 vector3f *__fastcall matrix3x3_apply_to_vector(matrix3x3 const *matrix, vector3f const *vector, vector3f *out);
 
-/* The angles are in radians. Roll turns the left and up axes around the chosen forward direction. */
+/* Builds a rotation from yaw, pitch and roll in radians. Yaw gives the horizontal direction of forward and pitch its
+   elevation. Roll turns the left and up axes around that forward direction. In matrix4x3_from_euler_angles roll can
+   change forward as well. */
 matrix3x3 *__fastcall matrix3x3_from_euler_angles(real yaw, real pitch, real roll, matrix3x3 *out);
 
-/* The caller supplies the nonzero determinant. The inverse can replace the input matrix. */
+/* Inverts a matrix. The caller supplies the nonzero determinant. The inverse can replace the input matrix. */
 matrix3x3 *__fastcall matrix3x3_adjugate_over_determinant(matrix3x3 const *in, real determinant, matrix3x3 *out);
 
 /* Transforms count points in order. The arrays can coincide. A nonpositive count writes nothing. Callers use
@@ -50,8 +54,8 @@ matrix3x3 *__fastcall matrix3x3_adjugate_over_determinant(matrix3x3 const *in, r
 int __stdcall matrix4x3_apply_to_point_array(
 	transform4x3f const *matrix, long count, point3f const *source, point3f *destination);
 
-/* Applies inner first, then outer. Either input can hold the result. Callers use the output transform and
-   ignore the integer result. */
+/* Combines two transforms into one that applies inner first, then outer. Either input can hold the result. Callers
+   use the output transform and ignore the integer result. */
 int __fastcall matrix4x3_concatenate(transform4x3f const *outer, transform4x3f const *inner, transform4x3f *result);
 
 /* Converts a plane to local coordinates, optionally in place. Supply a nonzero scale. The function divides

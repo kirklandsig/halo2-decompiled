@@ -11,7 +11,8 @@
 /* The blocks keep plain numbers: the port for other processors knows each block by its text
    (port/compat/not_x86/source.py). A pixel has blue in its lowest byte, then green, red and alpha. */
 
-// The rounded components are combined without masks. Out-of-range RGB values can set bits in higher bytes.
+// Packs alpha, red, green and blue into a 32-bit pixel. It combines the rounded components
+// without masks. Out-of-range RGB values can set bits in higher bytes.
 // @retail 0x131e50
 dword __cdecl pack_color4f(const color4f *color)
 {
@@ -83,7 +84,8 @@ dword __cdecl pack_color3f(const color3f *color)
 	return pixel;
 }
 
-// Only the low eight bits of each rounded component, including the separate alpha, reach the pixel.
+// Packs an RGB color and a separate alpha value into a 32-bit pixel.
+// Only the low eight bits of each rounded component reach the pixel.
 // @retail 0x131f40
 dword __cdecl pack_alpha_and_color3f(real alpha, const color3f *color)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Draws what is not a player's view of the world: the interface that covers the whole screen, frames that
-   hold only the interface or a single color, and the scenes with models that menus show in a rectangle.
+   hold only the interface or what a callback draws (as the progress text while a map loads), and the scenes with
+   models that menus show in a rectangle.
    Each pushes a view on the view stack, draws and pops it again. */
 
 #include "saved_frames_storage.h"
@@ -78,8 +79,8 @@ void __stdcall render_interface_view(s_render_frame_view const *source)
 
 typedef void (__stdcall *t_aux_view_callback)(void *context);
 
-// Clears the frame to the supplied color or black before calling the optional drawing function.
-// A running screen transition forces black.
+// Draws a whole frame through a callback. Clears the frame to the supplied color, or to black without one, and
+// then calls callback, if there is one, with context. A running screen transition forces black.
 // @retail 0x2ca00
 void render_frame_with_callback(point3f const *clear_color, t_aux_view_callback callback, void *context)
 {
@@ -156,7 +157,8 @@ void __stdcall render_interface_frame(s_render_frame_view const *source)
 	g_render_active_frame_mode = 0;
 }
 
-// Draws the objects and lights the menu has already collected, using the rectangle as the camera viewport.
+// Draws a menu's scene of models into a rectangle of the screen, seen from position along forward. The menu has
+// already collected its objects and lights.
 // @retail 0x2c560
 void render_scene_in_rectangle(short left, short top, short right, short bottom,
 	vector3f const *forward, real vertical_fov_radians, vector3f const *up, point3f const *position)
