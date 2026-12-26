@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // Local cameras blend between commands and use their positions to predict which resources to load.
 // Cluster visibility and tag references guide requests for geometry, lighting and textures and checks for cached
-// sounds. Start at camera_observer_update_all, at the end.
+// sounds. A cluster is a part of the level, such as a room, and portals lead from one to the next.
+// Start at camera_observer_update_all, at the end.
 
 #include "base_definitions.h"
 #include "bitmap_sequences.h"
@@ -67,8 +68,8 @@ CHECK_OFFSET(s_structure_geometry_resource, geometry_address, offsetof(s_structu
 // Surface lighting calls the geometry cache check out of line to match the original's code.
 __declspec(noinline) long structure_geometry_get_address(s_structure_geometry_resource *resource);
 
-// Returns the section's geometry address. With a cache, touches a resident block and returns
-// zero if the geometry is unavailable.
+// Returns the address of the section's geometry, or zero if the geometry cache does not hold it. Marks its block as
+// used. Without a cache the geometry is always there.
 // @retail 0x16e290
 long structure_geometry_get_address(s_structure_geometry_resource *resource)
 {
@@ -93,7 +94,9 @@ bool structure_bsp_request_instance_geometry(long structure_tag_index, long inst
 	return geometry_block_touch_or_request(&definition->section.block);
 }
 
-// Requests the object's vertex colors. Missing or mismatched lightmaps count as ready.
+// Requests the baked vertex colors of an object that the level places and returns true if they were already linked to
+// a cache block.
+// A missing lightmap, or one that belongs to another structure, also counts as ready.
 // @retail 0x16e890
 bool lightmap_request_object_colors(long object_index)
 {
@@ -114,7 +117,8 @@ bool lightmap_request_object_colors(long object_index)
 	return result;
 }
 
-// Requests the instance's vertex colors from the resource named by its vertex run.
+// Requests the baked vertex colors of an instance of level geometry and returns true if they were already linked to a
+// cache block. A missing lightmap, or one that belongs to another structure, also counts as ready.
 // @retail 0x16e8f0
 bool lightmap_request_instance_colors(long instance_index)
 {
@@ -157,7 +161,8 @@ bool g_resource_loading_structure_wait_requested;
 extern long g_geometry_cache_wait_frame_count;
 long g_texture_cache_wait_mode;
 
-// Outside multiplayer, prioritize loads for three frames and wait on the last one.
+// Starts the waits for loading that were requested, and clears the requests.
+// Outside multiplayer, loads get priority for three frames and are waited for on the last one.
 // A full wait takes precedence over a request for the structure alone.
 // @retail 0x16f200
 void resource_loading_start_requested_waits(void)
@@ -251,7 +256,8 @@ struct s_cluster_visibility_bits_view
 CHECK_OFFSET(s_cluster_visibility_bits_view, visibility_bytes, 0x54);
 CHECK_OFFSET(s_cluster_visibility_bits_view, clusters, offsetof(s_structure_bsp_tag, clusters));
 
-// Uses the second table for closed doors if present. Otherwise it returns the ordinary visibility row.
+// Returns the row of visibility bits of a cluster with all doors shut. It lies in a second table behind the ordinary
+// one. Without that table it is the ordinary row.
 // @retail 0x16e150
 dword *cluster_get_closed_door_visibility(s_cluster_visibility_bits_view const *table, short index)
 {
@@ -306,7 +312,7 @@ void cluster_get_visible_clusters(short start_cluster, s_cluster_visibility_bits
 					{
 						s_structure_portal const *portal = &table->portals[portal_index];
 						if ((portal->flags & k_portal_has_door_flag) &&
-							(((dword *)g_machine_portal_open_bits)[portal_index >> k_visibility_word_shift] & bit))
+							(((dword *)g_machine_portal_open_bits->open_bits)[portal_index >> k_visibility_word_shift] & bit))
 						{
 							// Combine the views on both sides, within the starting cluster's normal view.
 							memcpy(visible_through_portal,
@@ -346,6 +352,7 @@ struct s_cluster_fog_flags
 
 s_cluster_fog_flags g_fog_cluster_flags;
 
+// Returns a cluster of the structure, or NULL for NONE.
 __forceinline s_level_cluster *prediction_cluster_get(s_structure_bsp_tag *structure, long index)
 {
 	s_level_cluster *result = NULL;
@@ -477,12 +484,14 @@ void __stdcall camera_observer_reset(void *observer_memory)
 	observer->is_following_object = false;
 }
 
+// Returns a bitmap of a tag as the texture cache takes it.
 static inline s_bitmap_data *bitmap_group_bitmap(s_bitmap_tag *group, long bitmap_index)
 {
 	return (s_bitmap_data *)&group->bitmaps[bitmap_index];
 }
 
-// Requests the cluster bitmap. An absent bitmap reference or a mismatched lightmap counts as ready.
+// Requests the lightmap bitmap of a cluster and returns true if its full-size image was already in the cache. A cluster
+// without a bitmap and a missing or mismatched lightmap count as ready.
 // @retail 0x16e7b0
 bool lightmap_request_cluster_bitmap(long cluster_index)
 {
@@ -510,7 +519,8 @@ bool lightmap_request_cluster_bitmap(long cluster_index)
 	return result;
 }
 
-// Requests the instance bitmap only when the lightmap matches the current structure.
+// Requests the lightmap bitmap of an instance and returns true if its full-size image was already in the cache. An
+// instance without a bitmap and a missing or mismatched lightmap count as ready.
 // @retail 0x16e820
 bool lightmap_request_instance_bitmap(long instance_index)
 {
@@ -887,7 +897,7 @@ void render_model_request_resources(long tag_index, long section_index)
 	}
 }
 
-/* The lookup uses only the low 16 bits of the index and ignores the tag group. */
+/* Returns the tag that a reference names, by the low 16 bits of its index. The tag group is ignored. */
 static inline void *bitmap_request_get_tag(dword group_tag, long tag_index)
 {
 	return g_tag_instances[tag_index & k_tag_index_mask].bytes;
@@ -992,7 +1002,11 @@ CHECK_OFFSET(s_camera_observer_curves, command_velocity, 0x4c);
 CHECK_OFFSET(s_camera_observer_curves, times, 0x9c);
 CHECK_OFFSET(s_camera_observer_curves, delta, offsetof(s_camera_observer, delta));
 
-// Fits a fifth-degree curve to each camera channel with more than one time step left to blend.
+// Fits a fifth-degree curve to each camera channel with more than one time step left to blend, if the command sets a
+// view. A curve gives the way from the present value to the commanded one. It runs in the time that is left: at the
+// full time it starts at 0 with the channel's present slope and acceleration, and at time 0 it has covered delta.
+// There it ends without acceleration and with a slope of zero, but for a position in world space, whose slope is the
+// velocity that the command supplies. first_derivative is a slope over the time left, so it is minus the velocity.
 // @retail 0x16ff10
 void camera_observer_fit_curves(long user_index)
 {
@@ -1059,7 +1073,8 @@ void camera_observer_fit_curves(long user_index)
 
 real g_camera_observer_time_scale = 1.0f;
 
-// These in-place transforms keep the original order of the products in the camera blend.
+// Turns and scales a vector by a matrix in place. This function and the next keep the original order of the products
+// in the camera blend.
 PRIVATE inline void camera_observer_transform_vector(transform4x3f const *matrix, vector3f *vector)
 {
 	real x = vector->i;
@@ -1076,6 +1091,7 @@ PRIVATE inline void camera_observer_transform_vector(transform4x3f const *matrix
 	vector->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
+// Turns, scales and moves a point by a matrix in place.
 PRIVATE inline void camera_observer_transform_point(transform4x3f const *matrix, point3f *point)
 {
 	real x = point->x;
@@ -1317,11 +1333,13 @@ void camera_observer_apply_effects(long user_index)
 
 enum { k_structure_root_node = 0 };
 
+// Tells whether a local user slot has a player.
 static inline bool local_user_exists(long user_index)
 {
 	return g_local_player_assignments->entries[user_index] != NONE;
 }
 
+// Finds the leaf and cluster of the level that a point lies in, as location_find_for_position does.
 // The camera update inlines the location lookup to match the original's code.
 // Entering a level part calls location_find_for_position out of line.
 static inline void camera_observer_find_location(s_location *location, point3f *point)

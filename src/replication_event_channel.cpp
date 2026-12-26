@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Sends queued events to one machine and dispatches received events.
-// The players on that machine supply the viewpoints used to rate outgoing changes.
+// The players on that machine supply the viewpoints used to rate outgoing changes (collect_observers).
 // For outgoing events, start at list_candidates. For incoming events, start at read_blocks.
+// The last functions answer for all channels of a packet: whether they have work and how many bits their ends take.
 
 #include "base_definitions.h"
 #include <string.h>
@@ -40,14 +41,14 @@ void *network_heap_allocate(long size)
 	return block;
 }
 
-// Events already in flight do not count as pending.
+// Tells whether any event still waits to be sent to this machine. Events already in flight do not count.
 // @retail 0x970a0
 bool c_replication_event_channel::has_pending_work()
 {
 	return pending > 0;
 }
 
-// Measures time in the queue in milliseconds using the current network clock.
+// Returns how long an event has been in the queue, in milliseconds of the network clock.
 static __forceinline long replication_node_get_age(s_replication_event_node const *node)
 {
 	bool fixed_time = g_network_time_is_fixed;
@@ -60,6 +61,7 @@ static __forceinline long replication_node_get_age(s_replication_event_node cons
 	return now - queued_at;
 }
 
+// Gets the event's priority for these observers and the estimated size of its payload in bits.
 static __forceinline void replication_node_get_priority(c_replication_event_channel *channel, s_replication_event_node *node,
 	long observers, real *priority, long *size)
 {
@@ -67,8 +69,9 @@ static __forceinline void replication_node_get_priority(c_replication_event_chan
 	queue->manager->rate_event(node, observers, priority, size);
 }
 
-// Offer events still owed to this machine. A bit in in_flight_mask means a packet
-// already carries the event and we are waiting for delivery.
+// Lists the events that this machine still needs and that have positive priority, as s_replication_event_candidate
+// in entries. Returns their number, at most max_count. An event already in flight is left out: a bit in
+// in_flight_mask means that a packet carries it and the delivery is still open. Also drops expired events.
 // @retail 0x970b0
 long c_replication_event_channel::list_candidates(long observers, long max_count, void *entries)
 {
@@ -131,7 +134,9 @@ long c_replication_event_channel::list_candidates(long observers, long max_count
 					}
 					else
 					{
-						// With no timeout set, make the event expire on each waiting recipient's next check.
+						// An event that no longer matters to this machine and is old enough gets a timeout of zero,
+						// unless it has one. The timeout is shared, so every recipient still waiting drops the
+						// event at its next check.
 						long queued_at = node->time;
 						if (time_now() - queued_at >= g_network_configuration.irrelevant_event_expiry_time &&
 							node->timeout == NONE)
@@ -145,6 +150,7 @@ long c_replication_event_channel::list_candidates(long observers, long max_count
 	return count;
 }
 
+// Writes the type of an event in five bits.
 static __forceinline void sender_write_type(s_bitstream *stream, dword type)
 {
 	if (type >= k_replication_event_type_limit)
@@ -157,6 +163,7 @@ static __forceinline void sender_write_type(s_bitstream *stream, dword type)
 	bitstream_write_number(stream, type, k_replication_event_type_bits);
 }
 
+// Writes the payload of an event in the form of its type.
 static __forceinline void replication_node_write_data(c_replication_event_channel *channel, s_replication_event_node *node,
 	s_bitstream *stream)
 {
@@ -164,7 +171,8 @@ static __forceinline void replication_node_write_data(c_replication_event_channe
 	queue->manager->encode_event(node->definition_index, node->size, node->data, stream);
 }
 
-// The release paths query the heap first even though they discard the result.
+// Frees the link between a packet and an event. All release paths here query the heap first even though they
+// discard the result.
 static __forceinline void replication_node_link_free(s_replication_packet_event_link *link)
 {
 	long allocation_size;
@@ -262,6 +270,7 @@ void c_replication_event_channel::write_item(s_replication_event_node *node, lon
 	}
 }
 
+// Reads the payload of an event in the form of its type. Returns an e_replication_read_error.
 PRIVATE __forceinline long replication_event_read_data(c_replication_event_channel *channel, long type, dword *references,
 	long *produced, dword *payload, s_bitstream *stream)
 {
@@ -353,6 +362,7 @@ void c_replication_event_channel::apply_block(s_replication_receive_block *block
 		received->count, (dword *)received->data);
 }
 
+// Frees the record of the events that a packet carried.
 PRIVATE __forceinline void replication_packet_events_free(s_replication_packet_events *packet)
 {
 	long allocation_size;
@@ -363,7 +373,8 @@ PRIVATE __forceinline void replication_packet_events_free(s_replication_packet_e
 	globals->count--;
 }
 
-// Requeues lost events for this machine. Delivery releases an event once no other machine needs it.
+// Handles the delivery or loss of a packet and frees its record. Lost events wait to be sent to this machine again.
+// Delivery releases an event once no other machine needs it. An unknown key does nothing.
 // @retail 0x976f0
 void c_replication_event_channel::settle_packet_events(long key, bool is_delivered)
 {
@@ -412,21 +423,22 @@ void c_replication_event_channel::settle_packet_events(long key, bool is_deliver
 	replication_packet_events_free(request);
 }
 
-// An acknowledgement always reports successful delivery.
+// Handles the early acknowledgement of a packet, which always means delivery.
 // @retail 0x976c0
 void c_replication_event_channel::packet_delivered(void *key)
 {
 	settle_packet_events((long)key, true);
 }
 
-// The delivery report can also signal packet loss.
+// Handles the final report on a packet, delivery or loss. If packet_delivered came first, nothing is left to do.
 // @retail 0x976d0
 void c_replication_event_channel::packet_retired(long key, bool is_delivered)
 {
 	settle_packet_events(key, is_delivered);
 }
 
-// Collects up to four observers for a client view. A player without a unit can use the previous unit.
+// Collects the observers of a view: the places and aims of up to four players on that machine, by which changes are
+// rated. A player without a unit can use the previous unit. The view of a host has none.
 // @retail 0x97830
 s_replication_observer_set *c_replication_relevance_source::collect_observers()
 {
@@ -509,7 +521,7 @@ bool replication_entity_is_being_deleted(c_replication_relevance_source *source,
 	return result;
 }
 
-// Requests reliable delivery if any channel has work. Otherwise the output flag stays unchanged.
+// Tells whether any channel has something to send, and sets is_reliable if so. Otherwise the flag stays unchanged.
 // @retail 0x97a30
 bool c_replication_packet_client::has_data(bool *is_reliable)
 {
@@ -526,7 +538,7 @@ bool c_replication_packet_client::has_data(bool *is_reliable)
 	return result;
 }
 
-// Reserves space for all channel terminators even when no updates fit.
+// Returns the bits that the ends of all channels take in every packet, even when no updates fit.
 // @retail 0x97a70
 long c_replication_packet_client::reserve_bits(long capacity, long available)
 {

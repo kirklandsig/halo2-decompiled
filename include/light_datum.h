@@ -221,9 +221,9 @@ struct s_light_settings
 	real second_intensity;
 	byte unknown78[4];
 	long bitmap_index;  /* NONE leaves the cone aspect unchanged. */
-	short external_index_3;  /* Shader switch 3. */
+	short shader_switch_3;  /* Values of switches 2 and 3 of the shader inputs (shader_external_index_get). */
 	byte unknown82[8];
-	short external_index_2;  /* Shader switch 2. */
+	short shader_switch_2;
 	byte unknown8c[2];
 	short projection_mode;  /* e_light_projection_mode */
 	byte unknown90[4];
@@ -307,8 +307,8 @@ CHECK_OFFSET(s_light_settings, first_primary_color, 0x58);
 CHECK_OFFSET(s_light_settings, second_primary_color, 0x64);
 CHECK_OFFSET(s_light_settings, first_intensity, 0x70);
 CHECK_OFFSET(s_light_settings, second_intensity, 0x74);
-CHECK_OFFSET(s_light_settings, external_index_3, 0x80);
-CHECK_OFFSET(s_light_settings, external_index_2, 0x8a);
+CHECK_OFFSET(s_light_settings, shader_switch_3, 0x80);
+CHECK_OFFSET(s_light_settings, shader_switch_2, 0x8a);
 CHECK_OFFSET(s_light_settings, projection_mode, 0x8e);
 CHECK_OFFSET(s_light_settings, lens_flare_index, 0x94);
 CHECK_OFFSET(s_light_settings, beam_index, 0xa0);

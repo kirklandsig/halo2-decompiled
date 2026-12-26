@@ -20,19 +20,20 @@ struct s_replication_entity_creation
 };
 CHECK_SIZE(s_replication_entity_creation, 0x10);
 
-/* Copies handles from this member through the tail and returns the number copied. NONE gives zero.
-   Both searches need room for a full chain of four handles. */
+/* Copies the handles of a chain from this member through the tail and returns the number copied. NONE gives zero.
+   This function and the next need room for a full chain of four handles. */
 long __fastcall replication_table_get_chain(s_replication_entity_table *entities, long handle, long *handles);
 
-/* Searches from each head and returns the length of the chain containing handle. On a miss returns
-   zero, leaving the last chain examined in handles if there was one. */
+/* Finds the chain that contains handle, copies its handles from head to tail and returns their number. On a miss
+   returns zero, leaving the last chain examined in handles if there was one. */
 long __fastcall replication_table_find_in_chains(s_replication_entity_table *entities, long *handles, long handle);
 
 /* Reserves a slot and returns its index. Searches from the slot after the previous allocation, wrapping once.
    Returns NONE when the table is full. */
 long __fastcall replication_table_allocate(s_replication_entity_table *entities);
 
-/* Advances the reserved slot's sequence, queues creation on each channel and returns the new handle. */
+/* Gives a reserved slot to a new local entity and returns its handle. Advances the slot's sequence and queues the
+   creation on each channel. */
 long __fastcall replication_table_create(s_replication_entity_table *entities, long slot_index);
 
 /* Reserves two to four slots and fills handles from tail to head, with the head at index zero.
@@ -42,10 +43,12 @@ bool __fastcall replication_table_create_chain(s_replication_entity_table *entit
 /* Removes a received entity from the game and frees its data and slot immediately. */
 void __fastcall replication_table_release(s_replication_entity_table *entities, long handle);
 
-/* Takes handles in head-to-tail order. Breaks all links before releasing the tail first. */
+/* Releases all members of a received chain. Takes handles in head-to-tail order. Breaks all links and then releases
+   the members from the tail. */
 void __fastcall replication_table_release_chain(s_replication_entity_table *entities, long count, const long *handles);
 
-/* Clears each channel and all slots, keeping the owner and channels attached. */
+/* Releases the entities of each channel and clears all slots. The owner and the channels stay attached. Each channel
+   treats its outstanding packets as lost and keeps both deletion counts as they stand after those losses. */
 void __fastcall replication_table_reset(s_replication_entity_table *entities);
 
 /* Starts an empty table with no owner or channels. */
@@ -55,24 +58,26 @@ void __fastcall replication_table_initialize(s_replication_entity_table *entitie
    and slot immediately if no channel needs to send the deletion. */
 void __fastcall replication_table_queue_deletion(s_replication_entity_table *entities, long handle);
 
-/* handle must name the head. Queues deletions from tail to head and frees the whole chain immediately
-   if no view needs to send the head's deletion. */
+/* Removes a chain from the game and queues its deletion on every attached channel, from tail to head. handle must
+   name the head. Frees the whole chain immediately if no view needs to send the head's deletion. */
 void __fastcall replication_table_queue_deletion_chain(s_replication_entity_table *entities, long handle);
 
-/* Marks fields on every channel. A known entity with no pending deletion counts as a new update if its old
-   field mask is empty, even when the supplied mask is zero. */
+/* Marks fields of an entity as changed on every channel. A known entity with no pending deletion counts as a new
+   update if its old field mask is empty, even when the supplied mask is zero. */
 void __fastcall replication_table_mark(s_replication_entity_table *entities, long handle, dword dirty_fields);
 
-/* Takes ownership of remote entities and queues rejected entities or chains for deletion. Advances the
-   sequences of all occupied slots and their links together. */
+/* Makes the entities of the old host local when this machine becomes the host. Queues the deletion of each entity
+   that the owner does not accept, or of its whole chain. Advances the sequences of all occupied slots and their
+   links together. */
 void __fastcall replication_table_take_ownership(s_replication_entity_table *entities);
 
-/* Queues local entities for a new sender, skipping pending deletions. The initial update covers
-   fields that differ from the state the receiver can build from creation data. */
+/* Attaches a channel and queues the creation of all local entities on it, except those marked for deletion.
+   The initial update covers fields that differ from the state the receiver can build from creation data. */
 void __fastcall replication_table_attach_sender(
 	s_replication_entity_table *entities, long channel_index, c_replication_entity_channel *sender);
 
-/* Installs all links in the received chain before notifying the owner about individual members. */
+/* Puts a received chain into its slots and has the owner create its members. All links stand before the first member
+   is created. */
 void __fastcall replication_table_add_chain(
 	s_replication_entity_table *entities, long count, const long *handles, const long *handler_indices,
 	const long *update_masks, s_replication_entity_creation *creations);
