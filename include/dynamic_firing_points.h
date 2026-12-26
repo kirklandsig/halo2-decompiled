@@ -27,7 +27,7 @@ long __fastcall dynamic_firing_points_create_cover(long object_index);
 
 /* Finds a reachable cover point at the marker's height. */
 bool __fastcall dynamic_firing_points_project_marker(
-	long record_index, s_record_motion_view const *motion, short mode, point3f *reported_point,
+	long record_index, s_record_motion_view const *marker, short pose, point3f *reported_point,
 	s_path_node_position *output, long *output_sector);
 
 /* Returns the set of a type for an object, or NONE. */
@@ -45,7 +45,7 @@ bool __fastcall dynamic_firing_points_can_attach(long actor_index, long object_i
 
 /* Puts a firing point into a slot. */
 bool __fastcall dynamic_firing_points_add_marker(
-	long record_index, s_path_node_position const *point, short entry_index, short type, long sector_index,
+	long record_index, s_path_node_position const *point, short entry_index, short pose, long sector_index,
 	vector3f const *direction);
 
 /* Finds up to capacity cover markers of an object and returns their number. They have three names, which
@@ -53,7 +53,7 @@ bool __fastcall dynamic_firing_points_add_marker(
 short __stdcall dynamic_firing_points_collect_markers(
 	long object_index, s_object_marker *markers, short *types, short capacity);
 
-/* An actor in a vehicle (+0x26c) drops the owner. */
+/* An actor in a vehicle drops the owner. */
 void __stdcall dynamic_firing_points_update_actor(long actor_index);
 
 #endif

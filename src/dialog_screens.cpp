@@ -1,7 +1,5 @@
 // @flags /O1 /Gr
-/* The dialogs that report an error or ask a question. Each shows the title and message of its definition: one
-   has an "ok" button, the other a list of two choices, "ok" and "cancel" or the definition's own. Each choice
-   can have its own callback. */
+// A dialog has one OK button or a list of two choices. Either choice can run a callback.
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
@@ -11,7 +9,20 @@
 #include "localized_string_tables.h"
 #include "record_pool.h"
 
-/* The items of a dialog's list. */
+enum
+{
+	_dialog_title_label = 0,
+	_dialog_message_label = 2
+};
+
+// The definition numbers choices from one. The list numbers rows from zero.
+enum
+{
+	_dialog_focus_none = 0,
+	_dialog_focus_first,
+	_dialog_focus_second
+};
+
 enum
 {
 	_dialog_first_choice = 0,
@@ -19,7 +30,7 @@ enum
 	k_dialog_choice_count
 };
 
-/* The texts of the choices when the dialog's definition has none of its own. */
+// Fallback labels for choices with no text of their own.
 enum
 {
 	_text_dialog_ok = 0xf000146,
@@ -31,7 +42,10 @@ class c_dialog_choice_list : public c_ui_item_list
 public:
 	c_dialog_choice_list(word user_flags);
 
-	virtual void *get_item_data() { return items; }
+	virtual void *get_item_data()
+	{
+		return items;
+	}
 	virtual long get_item_count();
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
@@ -102,7 +116,7 @@ void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_f
 	c_dialog_ok_screen *screen;
 
 	parameters.unused0c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, channel, window_slot,
+	screen_parameters_initialize(&parameters, 0, 0, user_flags, channel, window_slot,
 		(long)dialog_ok_screen_load);
 	screen = (c_dialog_ok_screen *)parameters.load(&parameters);
 	if (screen)
@@ -117,7 +131,7 @@ void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_f
 	}
 }
 
-/* opens the ok/cancel dialog with a callback for the first choice only */
+// The second choice just closes the dialog.
 // @retail 0x19b590
 void dialog_choice_show_default(long channel, long window_slot, short user_flags, dialog_choice_callback first_chosen,
 	long dialog_id)
@@ -135,7 +149,7 @@ void dialog_choice_show(long channel, long dialog_id, long window_slot, short us
 	c_dialog_choice_screen *screen;
 
 	parameters.unused0c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, channel, window_slot,
+	screen_parameters_initialize(&parameters, 0, 0, user_flags, channel, window_slot,
 		(long)dialog_choice_screen_load);
 	screen = (c_dialog_choice_screen *)parameters.load(&parameters);
 	if (screen)
@@ -157,22 +171,29 @@ c_dialog_screen::c_dialog_screen(long screen_id, long channel, long window_slot,
 	c_ui_screen(screen_id, channel, window_slot, user_flags),
 	dialog_id(0)
 {
-	struct { word *title; word *message; word *first; word *second; } buffers =
-		{ title, message, first_choice, second_choice };
+	// Keep the four buffer addresses together for the original compiler.
+	struct
+	{
+		word *title;
+		word *message;
+		word *first;
+		word *second;
+	} buffers = { title, message, first_choice, second_choice };
+
 	buffers.title[0] = 0;
 	buffers.message[0] = 0;
 	buffers.first[0] = 0;
 	buffers.second[0] = 0;
 	closed = 0;
-	default_choice = 0;
+	default_choice = _dialog_focus_none;
 }
 
 /* Updates the title and message, and closes the dialog when the callback says so. */
 // @retail 0x19b682
 void c_dialog_screen::update_tree()
 {
-	c_ui_widget *title_widget = find_child(_ui_widget_label, 0, false);
-	c_ui_widget *message_widget = find_child(_ui_widget_label, 2, false);
+	c_ui_widget *title_widget = find_child(_ui_widget_label, _dialog_title_label, false);
+	c_ui_widget *message_widget = find_child(_ui_widget_label, _dialog_message_label, false);
 
 	((c_widget *)(void *)this)->widget_update_tree();
 	if (title_widget)
@@ -203,8 +224,8 @@ bool c_dialog_screen::handle_event(s_widget_event *event)
 	return result;
 }
 
-/* Reads the dialog's strings from its definition, from its string list or else from that of the screen. The
-   reference to the unused flag matches the original's code. */
+// Use the screen's string list when the dialog has none.
+// The reference to the unused flag matches the original's code.
 // @retail 0x19b72a
 void c_dialog_screen::set_dialog(long dialog_id, bool unused)
 {
@@ -267,6 +288,7 @@ c_dialog_ok_screen::c_dialog_ok_screen(long channel, long window_slot, word user
 // @retail 0x19b8f9
 void c_dialog_ok_screen::load(void *parameters)
 {
+	// The original compiler reuses the tag lookup slot for the button pointer.
 	c_ui_widget *volatile widget = (c_ui_widget *)ui_definition_get_screen_tag(screen_id);
 	widget = &button;
 	s_screen_layout layout =
@@ -290,7 +312,7 @@ void c_dialog_ok_screen::load(void *parameters)
 	c_ui_widget::initialize();
 }
 
-/* closes the dialog, unless there is a callback and it returns false */
+// The callback can keep the dialog open by returning false.
 // @retail 0x19b97a
 void c_dialog_ok_screen::handle_button(s_controller_reference **controller, long *item)
 {
@@ -329,7 +351,7 @@ c_dialog_choice_list::c_dialog_choice_list(word user_flags) :
 // @retail 0x19ba48 deleting c_dialog_choice_list
 // @retail 0x19ba66 destructor c_dialog_choice_list
 
-/* shows the text of a choice: the dialog's own, or else "ok" for the first and "cancel" for the second */
+// Use the dialog text when present, otherwise show OK or Cancel.
 // @retail 0x19ba9c
 void c_dialog_choice_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -359,7 +381,7 @@ void c_dialog_choice_list::bind_item_row(c_ui_widget *item, long unused)
 	}
 }
 
-/* closes the dialog, unless the choice has a callback and it returns false */
+// A choice with no callback always closes the dialog.
 // @retail 0x19bb1e
 void c_dialog_choice_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -408,10 +430,11 @@ c_dialog_choice_screen::c_dialog_choice_screen(long channel, long window_slot, w
 // @retail 0x19bbd9 deleting c_dialog_choice_screen
 // @retail 0x19bbf7 destructor c_dialog_choice_screen
 
-/* builds the dialog around its list */
+// Build a single pane containing the choice list.
 // @retail 0x19bc0c
 void c_dialog_choice_screen::load(void *parameters)
 {
+	// Keep the tag lookup even though the layout needs only the list.
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
 	{
@@ -426,21 +449,21 @@ void c_dialog_choice_screen::load(void *parameters)
 	c_ui_widget::initialize();
 }
 
-/* gives the focus to the choice that the definition names: 1 the first, 2 the second, 0 neither */
+// Leave the initial focus alone unless the dialog specifies a choice.
 // @retail 0x19bc60
 void c_dialog_choice_screen::on_loaded()
 {
 	if (default_choice)
 	{
-		if (default_choice == 1)
+		if (default_choice == _dialog_focus_first)
 			list.select_item(_dialog_first_choice);
-		else if (default_choice == 2)
+		else if (default_choice == _dialog_focus_second)
 			list.select_item(_dialog_second_choice);
 	}
 	c_ui_screen::on_loaded();
 }
 
-/* a press of B or back takes the second choice */
+// B and Back take the second choice even when the first has focus.
 // @retail 0x19bc8e
 bool c_dialog_choice_screen::handle_event(s_widget_event *event)
 {

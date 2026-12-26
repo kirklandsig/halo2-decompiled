@@ -64,9 +64,9 @@ bool __stdcall object_request_resources(long object_index, bool skip_bitmaps);
    regions. A zero permutation name clears the selection in each affected region. */
 void __stdcall object_set_permutation_by_name(long object_index, long a, long b);
 
-/* The value gives the blend time in seconds. If the named animation fails to start, the device
+/* Blend from the saved pose over the requested time. If the animation fails to start, the device
    tries the default animation and the call returns false. */
-bool __stdcall device_change_position_animation(long device_index, long name, real value);
+bool __stdcall device_change_position_animation(long device_index, long name, real seconds);
 
 void __stdcall ai_erase_selection(long ai_index);
 void __stdcall ai_reveal_target_actors(long ai_index, long other_ai_index);

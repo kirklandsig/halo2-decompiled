@@ -5,14 +5,13 @@
 #include "effect_beam_shader.h"
 #include "string_handles.h"
 
-/* The callback that gives shaders their inputs from a queued effect beam; render_world_view installs it.
-   Only the beam's progress has a name. */
+// The shader's system age is the progress of the effect event that queued the beam.
 // @retail 0x156b30
-real __stdcall effect_beam_on_shader_input(long beam_index, long name)
+real __stdcall effect_beam_on_shader_input(long beam_index, long input_name)
 {
 	real result = 0.0f;
 
-	if (name == _shader_input_system_age)
+	if (input_name == _shader_input_system_age)
 		result = g_effect_beam_queue[beam_index].progress;
 	return result;
 }

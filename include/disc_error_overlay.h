@@ -10,7 +10,7 @@
 void __fastcall disc_error_set_overlay(void);
 
 /* Saves the language on the first active update. If the image is missing, retries the memory request until
-   it succeeds, then unpacks the image. Button 0 or 12 on any gamepad opens the dashboard. */
+   it succeeds, then unpacks the image. A or Start on any gamepad opens the dashboard. */
 void __fastcall disc_error_update(void);
 
 extern bool g_disc_error_active;
