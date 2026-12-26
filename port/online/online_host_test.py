@@ -213,7 +213,8 @@ def main():
     sources = build_test.HOST_SOURCES + ("online_host_test.c",)
     subprocess.run(build_test.RUNTIME_CC + [build_test.NATIVE_FLAG, "-pthread"] +
                    [os.path.join(HERE, name) for name in sources] +
-                   [build_test.RUNTIME_FAULTS, "-o", PROGRAM, "-lm", "-ldl"], cwd=ROOT, check=True)
+                   [build_test.RUNTIME_FAULTS, "-Wl,--wrap=" + build_test.TEST_CLOCK, "-o", PROGRAM, "-lm", "-ldl"],
+                   cwd=ROOT, check=True)
     passed = [copies(count) for count in (2, 3, 4)]
     message = "port online: another program on this PC has the ports 31000 to 31006; this copy takes 31100 to 31106\n"
     for port in range(31000, 31007):
