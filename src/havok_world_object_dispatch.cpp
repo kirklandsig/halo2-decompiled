@@ -9,34 +9,6 @@
 #include "havok_class_descriptors.h"
 #include "havok_island_membership.h"
 
-struct s_havok_type_check_result
-{
-	bool value;
-
-	s_havok_type_check_result(bool value_)
-	{
-		value = value_;
-	}
-};
-
-class c_havok_type_chain_entry
-{
-public:
-	long field_0;
-	long field_4;
-	long field_8;
-	c_havok_type_chain_entry *next;
-};
-
-class c_havok_typed_object;
-
-class c_havok_type_check : public c_havok_type_chain_entry
-{
-public:
-	s_havok_type_check_result is_in(c_havok_typed_object *owner) const;
-};
-
-// is_in starts at the object's own descriptor and follows next to each parent.
 struct s_havok_rigid_body_class;
 struct s_havok_object_class_descriptor;
 

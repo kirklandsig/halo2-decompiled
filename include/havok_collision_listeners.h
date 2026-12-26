@@ -98,6 +98,29 @@ public:
 	void detach(void *callback);
 };
 
+/* The world clears an island listener's slot so that a callback can leave during notification. */
+class c_world_callback_registration
+{
+public:
+	char unknown0[0x78];
+	void **entries;
+	int entry_count;
+
+	int find(void *entry) const
+	{
+		for (int i = 0; i < entry_count; i++)
+		{
+			if (entries[i] == entry)
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	void remove(void *callback);
+};
+
 extern bool g_havok_island_recovery_pending;
 
 /* Releases the remaining references to bodies that fell asleep during the step.

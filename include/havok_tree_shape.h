@@ -42,6 +42,67 @@ struct s_havok_tree_cast_answer
 	bool hit;
 };
 
+class c_havok_ray_leaf_filter;
+class c_havok_raycast_collection;
+struct s_havok_raycast_tree;
+struct s_havok_closest_ray_hit;
+struct s_havok_ray_walk_state;
+struct s_havok_grid_ray;
+
+/* The tree reads the ends of s_havok_shape_ray as SIMD vectors and calls the filter when present. */
+struct s_havok_filtered_ray
+{
+	__m128 from;
+	__m128 to;
+	long filter_key;
+	union
+	{
+		c_havok_ray_leaf_filter *filter;
+		long ray_filter; // The cast constructor clears the filter as a long.
+	};
+
+	void copy_from(s_havok_filtered_ray const *other)
+	{
+		from = other->from;
+		to = other->to;
+		filter_key = other->filter_key;
+		filter = other->filter;
+	}
+};
+
+/* Each cast copies the incoming ray and its filter. The closest hit or the callback
+   sets the cutoff for the remaining cells. */
+struct c_havok_tree_ray_cast
+{
+	char unknown0[0x10];
+	s_havok_raycast_tree const *tree;
+	float inverse_scale;
+	char unknown18[8];
+	s_havok_filtered_ray ray;
+	bool hit;
+	// The union copies the cutoff bits without converting the fraction, as in the original.
+	union
+	{
+		long cutoff_fraction;
+		float fraction;
+	};
+	s_havok_closest_ray_hit *closest;
+	c_query_callback *callback;
+	s_havok_ray_body *body;
+	c_havok_raycast_collection const *shape;
+
+	c_havok_tree_ray_cast();
+	s_havok_tree_cast_answer havok_tree_cast_ray(void const *shape, void const *tree, void const *ray, void *output);
+	void havok_tree_collect_ray_hits(void const *shape, void const *tree, s_havok_shape_ray const *ray,
+		s_havok_ray_body *body, c_query_callback *callback);
+	void havok_tree_walk_ray_cells(s_havok_ray_walk_state *pending, void const *root, s_havok_grid_ray *const ray);
+};
+
+CHECK_OFFSET(c_havok_tree_ray_cast, ray, 0x20);
+CHECK_OFFSET(c_havok_tree_ray_cast, ray.filter, 0x44);
+CHECK_OFFSET(c_havok_tree_ray_cast, hit, 0x50);
+CHECK_SIZE(c_havok_tree_ray_cast, 0x70);
+
 /* The bounds query finds the collection pointer immediately after the four bytes of user data. */
 struct c_shape_reference_base : c_havok_object_base
 {

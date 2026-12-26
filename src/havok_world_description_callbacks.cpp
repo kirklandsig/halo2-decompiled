@@ -12,12 +12,6 @@ void __cdecl havok_world_export_settings(c_havok_world_settings_reader const *ob
 	object->havok_world_get_description(out);
 }
 
-class c_havok_world_settings_writer
-{
-public:
-	void havok_world_apply_description(void const *record);
-};
-
 // The world updates gravity, sleep test intervals and solver settings. It recalculates the step factors
 // from a nonzero iteration count and keeps its current broad phase bounds.
 // @retail 0x3111b0

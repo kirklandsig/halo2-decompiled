@@ -2,19 +2,11 @@
 // A tree shape's description lets the game recreate the shape with the same child collection
 // and search tree.
 
-#include "havok_shape_export.h"
+#include "havok_tree_shape_export.h"
 
 struct s_havok_tree_shape_values : s_havok_shape_export_values
 {
 	long handle;
-};
-
-class c_havok_tree_shape_source_view : public c_havok_shape_export_view
-{
-public:
-	long handle;
-
-	void havok_tree_shape_get_description(s_havok_tree_shape_values *out) const;
 };
 
 // The common export copies the user value and the child reference. The child occupies the field

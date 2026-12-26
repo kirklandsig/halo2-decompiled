@@ -1211,7 +1211,7 @@ public:
 	virtual void search(s_world_bounds_query const *query, c_world_contact_filter *filter) = 0;
 };
 
-struct s_world_bounds_view
+struct s_world_bounds_search_view
 {
 	byte unknown00[0xc4];
 	c_world_bounds_search *search;
@@ -1229,7 +1229,7 @@ void havok_wake_objects_in_bounds(real const *bounds)
 	__m128 half = _mm_set_ss(0.5f);
 	query.half_extent.m_quad = _mm_mul_ps(_mm_shuffle_ps(half, half, 0), _mm_sub_ps(query.upper.m_quad, query.lower.m_quad));
 	c_world_contact_update filter;
-	((s_world_bounds_view *)g_physics_simulation_world)->search->search(&query, &filter);
+	((s_world_bounds_search_view *)g_physics_simulation_world)->search->search(&query, &filter);
 }
 
 class c_contact_shape_container
@@ -1450,12 +1450,6 @@ selected:
  }
  return result;
 }
-
-class c_world_callback_registration
-{
-public:
-    void remove(void *callback);
-};
 
 c_havok_reference_counted *g_havok_island_listener;
 c_havok_reference_counted *g_havok_overlap_listener;
