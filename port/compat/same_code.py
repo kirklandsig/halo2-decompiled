@@ -13,7 +13,9 @@ It builds every game file twice with the port's compiler and the player's flags,
 each with its own port/compat and port/platform, and compares each function's machine code and what it refers to. Names
 are carried over by docs/RENAMES.tsv and by both sides' config/globals.csv, and a name that neither has is known by its
 code. The names of types in a signature are left out, texts are compared by their letters, and the line numbers that
-__assume(0) reports count as equal. It needs git and clang and about two minutes; its files are in build/port/same-code/.
+__assume(0) reports count as equal. A file is left out when nothing but comments changed in it and in the headers that
+it reaches: its code cannot be other code. --all takes those too. It needs git and clang, and about two minutes for
+every file; its files are in build/port/same-code/.
 
 A small program of its own comes first: two renamed ones must come out the same, and four changed ones must not. The exit
 status is 0 when nothing differs, 1 when something does: read each function named, since other code need not be other
@@ -165,6 +167,47 @@ def objects(tree, probe, sources, folder, jobs, defines=()):
         return list(pool.map(one, sources))
 
 
+def without_comments(text):
+    """A source's TEXT with each comment as a space, no empty line and no indentation."""
+    text = re.sub(rb'//[^\n]*|/\*.*?\*/|("(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\')', lambda found: found[1] or b" ",
+                  text, flags=re.S)
+    return b"\n".join(line.strip() for line in text.splitlines() if line.strip())
+
+
+def texts(tree):
+    """{path: text} of the files that a game file's code can come from: the game's and the port's headers and sources."""
+    return {str(p.relative_to(tree)): without_comments(p.read_bytes())
+            for folder in ("src", "include", "port/compat", "port/platform")
+            for p in (tree / folder).rglob("*") if p.suffix in (".h", ".cpp", ".c", ".inl")}
+
+
+def how_built(tree):
+    """What every file's compile depends on: the port's headers for the game, its rules for floats and the options."""
+    port = tree / "port"
+    kinds = ("probe.py", "link.py", "compat/*.h", "compat/float_*", "platform/*.h")
+    return {str(p.relative_to(port)): p.read_bytes() for kind in kinds for p in port.glob(kind)}
+
+
+def changed_files(tree, sources):
+    """Those of the checkout's SOURCES that may make other code than in TREE: a changed one, and one that reaches a
+    changed header, comments aside. A header counts by its name alone, wherever it lies: rather a file too many than
+    one too few."""
+    if how_built(tree) != how_built(ROOT):
+        return sources
+    old, new = texts(tree), texts(ROOT)
+    changed = {Path(p).name for p in set(old) | set(new) if old.get(p) != new.get(p)}
+    includes = collections.defaultdict(set)     # {a header's name: the names of the files that include it}
+    for path, text in [*old.items(), *new.items()]:
+        for header in re.findall(rb'^[ \t]*#[ \t]*include[ \t]*["<]([^">\n]+)', text, re.M):
+            includes[Path(header.decode()).name].add(Path(path).name)
+    left = list(changed)
+    while left:
+        come = includes[left.pop()] - changed
+        changed |= come
+        left += come
+    return [f for f in sources if Path(f).name in changed]
+
+
 def by_code(side, single):
     """SIDE's functions with each name of SINGLE, those that the other side lacks, replaced by the code it stands for."""
     def replaced(name, stands_for):
@@ -246,6 +289,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("commit", help="the commit to compare with")
     ap.add_argument("--files", nargs="+", help="only these files of this checkout (default: every game file)")
+    ap.add_argument("--all", action="store_true", help="also the files that cannot have changed")
     ap.add_argument("--jobs", type=int, default=6, help="files compiled at once (default 6)")
     ap.add_argument("--this-port", action="store_true", help="build COMMIT's source with this checkout's port/ too")
     ap.add_argument("--name", action="append", default=[], metavar="OLD=NEW", help="a name that changed and that neither "
@@ -280,6 +324,11 @@ def main():
         names.new[old] = new
     now = sorted(args.files or map(str, Path("src").glob("*.cpp")))
     was = sorted(str(p.relative_to(tree)) for p in (tree / "src").glob("*.cpp"))
+    if not args.files and not args.all:
+        every, now = now, changed_files(tree, now)
+        same = set(every) - set(now)
+        was = [f for f in was if f not in same]
+        print("%d of %d files compared; in the others nothing changed but comments" % (len(now), len(every)))
     if args.files:
         back = {}
         for kind, old, new in rows:
