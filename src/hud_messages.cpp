@@ -40,13 +40,6 @@ struct s_hud_message_sounds
 	long message_sound_index;
 };
 
-struct s_hud_message_globals
-{
-	byte unknown000[0x134];
-	s_hud_message_sounds *sounds;
-};
-CHECK_SIZE(s_hud_message_globals, 0x138);
-
 /* The first request enables the modifier, clears all local message queues and fades the screen in from white.
    The first active local player gets the message if the HUD finds nonempty text. */
 // @retail 0x1df3e0
@@ -61,7 +54,7 @@ void hud_message_show_once(long message_index)
 		hud_messages_clear_all();
 		hud_message_queue_string_id(players_first_active_local_player(), g_hud_message_string_ids[message_index]);
 		screen_fade_from_color(1.0f, k_hud_message_flash_thirtieths, 1.0f, 1.0f);
-		sound_index = ((s_hud_message_globals *)g_globals_tag)->sounds->message_sound_index;
+		sound_index = ((s_hud_message_sounds *)g_globals_tag->player_information)->message_sound_index;
 		if (sound_index != NONE)
 		{
 			sound_play_nonspatial(1.0f, sound_index);

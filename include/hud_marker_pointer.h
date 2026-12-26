@@ -5,13 +5,13 @@
 
 #include "base_definitions.h"
 
-/* The pointer reads these views of s_marker_list and s_hud_marker_icon_placement respectively. */
+/* The pointer reads the colors of s_marker_list as real components. */
 struct s_hud_marker_pointer_view;
-struct s_hud_marker_pointer_placement;
+struct s_hud_marker_icon_placement;
 
 /* Return the scaled height in whole pixels or zero without a usable label, bitmap and shader.
    At the edge only a marker marked never_fades stays visible. A transparent pointer still reserves space. */
 real __fastcall hud_marker_draw_pointer(
-	s_hud_marker_pointer_view const *marker, s_hud_marker_pointer_placement const *placement);
+	s_hud_marker_pointer_view const *marker, s_hud_marker_icon_placement const *placement);
 
 #endif

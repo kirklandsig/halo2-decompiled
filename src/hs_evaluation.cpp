@@ -1133,11 +1133,11 @@ extern short const g_hs_type_size_table[k_hs_type_count];
 // @retail 0x209ae0
 void hs_thread_return_value(long thread_index, long value)
 {
-	long absolute_index = thread_index & k_hs_datum_index_mask;
+	long absolute_index = thread_index & k_record_pool_index_mask;
 	s_hs_thread *thread = &((s_hs_thread *)g_hs_threads->data)[absolute_index];
 	short returned_type;
 	s_hs_expression_node *node =
-		&((s_hs_expression_node *)g_hs_expression_nodes->data)[thread->frame->expression_node_index & k_hs_datum_index_mask];
+		&((s_hs_expression_node *)g_hs_expression_nodes->data)[thread->frame->expression_node_index & k_record_pool_index_mask];
 	short wanted_type;
 
 	// The callee declares the result type. The call site supplies the type it needs.
@@ -1202,7 +1202,7 @@ void hs_thread_return_value(long thread_index, long value)
 // @retail 0x209c60
 void hs_thread_frame_pop(long thread_index)
 {
-	s_hs_thread *thread = &((s_hs_thread *)g_hs_threads->data)[thread_index & k_hs_datum_index_mask];
+	s_hs_thread *thread = &((s_hs_thread *)g_hs_threads->data)[thread_index & k_record_pool_index_mask];
 	thread->frame = thread->frame->next;
 }
 
@@ -1212,7 +1212,7 @@ void hs_thread_frame_pop(long thread_index)
 // @retail 0x209c80
 void __stdcall hs_thread_wake(long thread_index)
 {
-	s_hs_thread *thread = &((s_hs_thread *)g_hs_threads->data)[thread_index & k_hs_datum_index_mask];
+	s_hs_thread *thread = &((s_hs_thread *)g_hs_threads->data)[thread_index & k_record_pool_index_mask];
 	if (thread->sleep_until != k_hs_thread_finished)
 	{
 		thread->sleep_until = k_hs_run_immediately;
@@ -1226,7 +1226,7 @@ void __stdcall hs_thread_wake(long thread_index)
 			s_hs_frame *frame = thread->frame;
 			if (frame->expression_node_index != NONE &&
 				((s_hs_expression_node *)g_hs_expression_nodes->data)[
-					frame->expression_node_index & k_hs_datum_index_mask].function_index == k_hs_function_sleep_until_condition)
+					frame->expression_node_index & k_record_pool_index_mask].function_index == k_hs_function_sleep_until_condition)
 			{
 				hs_thread_frame_pop(thread_index);
 			}
@@ -1236,7 +1236,7 @@ void __stdcall hs_thread_wake(long thread_index)
 				frame = frame->next;
 				if (frame && frame->expression_node_index != NONE &&
 					((s_hs_expression_node *)g_hs_expression_nodes->data)[
-						frame->expression_node_index & k_hs_datum_index_mask].function_index == k_hs_function_sleep_until_condition)
+						frame->expression_node_index & k_record_pool_index_mask].function_index == k_hs_function_sleep_until_condition)
 				{
 					hs_thread_frame_pop(thread_index);
 					hs_thread_frame_pop(thread_index);

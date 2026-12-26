@@ -6,7 +6,11 @@
 
 #include "base_definitions.h"
 
-struct s_bitmap_screen_position;
+struct s_bitmap_screen_position
+{
+	short x;
+	short y;
+};
 struct box2f;
 
 /* Draws two-pixel black lines between player views. With three players the second line divides only

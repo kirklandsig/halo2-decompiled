@@ -939,6 +939,8 @@ struct s_candidate_block;
 struct s_candidate_positions_block;
 struct s_hs_expression_node;
 struct s_hs_script;
+struct s_hs_expression_node;
+struct s_scenario_scripting_data;
 struct s_hs_global;
 struct s_cutscene_title_definition;
 struct s_structure_bsp_reference;
@@ -1053,7 +1055,7 @@ struct s_loaded_scenario
 	long recording_name_count;
 	char *recording_names;  /* Command scripts look up a name every 0x28 bytes. */
 	byte unknown1a0[0x1b4 - 0x1a0];
-	long script_literal_data; /* Base address for string offsets in expression nodes. */
+	long script_literal_data; /* Base address added to each string literal's source offset. */
 	long script_count;
 	union
 	{
@@ -1068,7 +1070,9 @@ struct s_loaded_scenario
 	};
 	byte unknown1c8[0x1d0 - 0x1c8];
 	long block_1d0_count; /* A positive count skips string binding only when there are no scripts. */
-	byte unknown1d4[0x1e0 - 0x1d4];
+	byte unknown1d4[4];
+	long scripting_data_count;
+	s_scenario_scripting_data *scripting_data;
 
 	long cutscene_flag_count;
 	s_cutscene_flag *cutscene_flags;
@@ -1181,6 +1185,8 @@ CHECK_OFFSET(s_loaded_scenario, character_references, 0x17c);
 CHECK_OFFSET(s_loaded_scenario, recording_name_count, 0x198);
 CHECK_OFFSET(s_loaded_scenario, recording_names, 0x19c);
 CHECK_OFFSET(s_loaded_scenario, script_literal_data, 0x1b4);
+CHECK_OFFSET(s_loaded_scenario, scripting_data, 0x1dc);
+CHECK_OFFSET(s_loaded_scenario, expression_nodes, 0x23c);
 CHECK_OFFSET(s_loaded_scenario, script_count, 0x1b8);
 CHECK_OFFSET(s_loaded_scenario, scripts, 0x1bc);
 CHECK_OFFSET(s_loaded_scenario, script_data, 0x1bc);
@@ -1196,7 +1202,6 @@ CHECK_OFFSET(s_loaded_scenario, title_strings_index, 0x204);
 CHECK_OFFSET(s_loaded_scenario, structure_count, 0x210);
 CHECK_OFFSET(s_loaded_scenario, structure_references, 0x214);
 CHECK_OFFSET(s_loaded_scenario, structures, 0x214);
-CHECK_OFFSET(s_loaded_scenario, expression_nodes, 0x23c);
 CHECK_OFFSET(s_loaded_scenario, order_count, 0x240);
 CHECK_OFFSET(s_loaded_scenario, order_data, 0x244);
 CHECK_OFFSET(s_loaded_scenario, orders, 0x244);

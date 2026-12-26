@@ -27,7 +27,7 @@ void hs_scheduler_map_end(void)
 	while (data_iterator_next_inlined(&iterator))
 	{
 		long global_value_index = iterator.datum_index;
-		if ((global_value_index & k_hs_datum_index_mask) >= k_hs_engine_global_count)
+		if ((global_value_index & k_record_pool_index_mask) >= k_hs_engine_global_count)
 			record_pool_release(iterator.data, global_value_index);
 	}
 	g_hs_scheduler_active = false;
@@ -41,7 +41,7 @@ short hs_thread_run_if_due(long thread_index)
 {
 	short result = _hs_command_sleeping;
 	s_record_pool *threads = g_hs_threads;
-	s_hs_thread *thread = (s_hs_thread *)(threads->data + (thread_index & k_hs_datum_index_mask) * sizeof(s_hs_thread));
+	s_hs_thread *thread = (s_hs_thread *)(threads->data + (thread_index & k_record_pool_index_mask) * sizeof(s_hs_thread));
 
 	if (thread->sleep_until == k_hs_thread_sleep_command_script)
 	{
@@ -63,7 +63,7 @@ short hs_thread_run_if_due(long thread_index)
 /* Passing NONE starts the search at the first slot. Otherwise the search skips the given slot. */
 PRIVATE inline long hs_data_iterate_next(s_record_pool *pool, long index)
 {
-	long next = index == NONE ? 0 : (index & k_hs_datum_index_mask) + 1;
+	long next = index == NONE ? 0 : (index & k_record_pool_index_mask) + 1;
 	return data_datum_index(pool, record_pool_get_next_used_index(pool, next));
 }
 
@@ -81,7 +81,7 @@ void hs_scheduler_update(void)
 		{
 			if (thread_index == NONE)
 				break;
-			long absolute_index = thread_index & k_hs_datum_index_mask;
+			long absolute_index = thread_index & k_record_pool_index_mask;
 			s_hs_thread *thread = (s_hs_thread *)(threads->data + absolute_index * sizeof(s_hs_thread));
 			if (thread->type != _hs_thread_kind_command_script &&
 				thread->sleep_until >= 0 && thread->sleep_until <= current_time)
@@ -103,7 +103,7 @@ long hs_thread_for_script(short script_index)
 	for (long thread_index = hs_data_iterate_next(threads, NONE); thread_index != NONE;
 		thread_index = hs_data_iterate_next(threads, thread_index))
 	{
-		s_hs_thread *thread = (s_hs_thread *)(threads->data + (thread_index & k_hs_datum_index_mask) * sizeof(s_hs_thread));
+		s_hs_thread *thread = (s_hs_thread *)(threads->data + (thread_index & k_record_pool_index_mask) * sizeof(s_hs_thread));
 		if (thread->script_index == script_index)
 			return thread_index;
 	}
@@ -118,7 +118,7 @@ long __stdcall hs_thread_for_script_name(char const *name)
 	long thread_index = data_datum_index(threads, record_pool_get_next_used_index(threads, 0));
 	while (thread_index != NONE)
 	{
-		s_hs_thread *thread = &((s_hs_thread *)threads->data)[thread_index & k_hs_datum_index_mask];
+		s_hs_thread *thread = &((s_hs_thread *)threads->data)[thread_index & k_record_pool_index_mask];
 		if (thread->script_index != NONE)
 		{
 			char const *script_name = g_scenario->scripts[thread->script_index].name;
@@ -126,7 +126,7 @@ long __stdcall hs_thread_for_script_name(char const *name)
 				return thread_index;
 			threads = g_hs_threads;
 		}
-		long next = thread_index == NONE ? 0 : (thread_index & k_hs_datum_index_mask) + 1;
+		long next = thread_index == NONE ? 0 : (thread_index & k_record_pool_index_mask) + 1;
 		thread_index = data_datum_index(threads, data_next_absolute_index_inlined(threads, next));
 	}
 	return NONE;
@@ -168,7 +168,7 @@ void hs_temporary_data_release(void)
 		for (long thread_index = hs_data_iterate_next(threads, NONE); thread_index != NONE;
 			thread_index = hs_data_iterate_next(threads, thread_index))
 		{
-			s_hs_thread *thread = (s_hs_thread *)(threads->data + (thread_index & k_hs_datum_index_mask) * sizeof(s_hs_thread));
+			s_hs_thread *thread = (s_hs_thread *)(threads->data + (thread_index & k_record_pool_index_mask) * sizeof(s_hs_thread));
 			if (thread->type == _hs_thread_kind_runtime_evaluate)
 				record_pool_release(threads, thread_index);
 		}
@@ -177,10 +177,10 @@ void hs_temporary_data_release(void)
 	for (long node_index = hs_data_iterate_next(expression_nodes, NONE); node_index != NONE; )
 	{
 		s_hs_expression_node *node = (s_hs_expression_node *)(expression_nodes->data +
-			(node_index & k_hs_datum_index_mask) * sizeof(s_hs_expression_node));
+			(node_index & k_record_pool_index_mask) * sizeof(s_hs_expression_node));
 		if (!(node->flags & _hs_expression_node_flag_permanent))
 			record_pool_release(expression_nodes, node_index);
-		long next = node_index == NONE ? 0 : (node_index & k_hs_datum_index_mask) + 1;
+		long next = node_index == NONE ? 0 : (node_index & k_record_pool_index_mask) + 1;
 		node_index = data_datum_index(expression_nodes, data_next_absolute_index_inlined(expression_nodes, next));
 	}
 }
@@ -230,7 +230,7 @@ void hs_scheduler_init(void)
 PRIVATE inline s_record_pool *hs_data_new_unattached(char const *name, long count, long record_size,
 	c_data_allocator *allocator)
 {
-	long bitmap_size = ((count + 31) >> 5) * sizeof(dword);
+	long bitmap_size = ((count + 31) >> k_record_pool_word_shift) * sizeof(dword);
 	s_record_pool *pool = (s_record_pool *)allocator->allocate(sizeof(s_record_pool) + bitmap_size);
 	if (pool)
 		data_array_construct(pool, name, count, record_size, 0, allocator, (dword *)(pool + 1));

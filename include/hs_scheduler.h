@@ -47,9 +47,6 @@ enum e_hs_command_result
 	_hs_command_sleeping = 2
 };
 
-/* The high half of a datum index holds the salt. The low half selects the pool slot. */
-#define k_hs_datum_index_mask 0xffff
-
 enum
 {
 	k_hs_word_shift = 5,

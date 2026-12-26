@@ -23,6 +23,7 @@
 #include "script_time.h"
 #include "main_globals.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "game_state_memory.h"
 #include "hs_game_evaluators.h"
 #include "hud_status.h"
@@ -342,7 +343,7 @@ CHECK_SIZE(s_flock_activation_view, 0x28);
 // A command script resumes its own thread when the actor can take the next order.
 inline void hs_thread_set_sleep(long thread_index, long sleep_until)
 {
-	((s_hs_thread *)g_hs_threads->data)[thread_index & k_hs_datum_index_mask].sleep_until = sleep_until;
+	((s_hs_thread *)g_hs_threads->data)[thread_index & k_record_pool_index_mask].sleep_until = sleep_until;
 }
 
 /* A real result travels through the script frame as its raw bits. */
@@ -359,24 +360,25 @@ inline long game_seconds_to_ticks_round(real seconds)
 byte g_vehicle_ground_spray_enabled;
 bool g_campaign_modifiers_active[k_campaign_modifier_message_count + 1];
 
+// Scripts pass the timer within s_hud_state to hud_timer_ticks_left and read its flags as bools.
 // While paused, the stored duration is the number of ticks left at the pause.
 struct s_hud_timer_view
 {
-	long start_time;
-	short duration_ticks;
+	long timer_start_time;
+	short timer_ticks;
 	short secondary_ticks;
 	short offset_x;
 	short offset_y;
-	short corner;
-	bool is_paused;
-	bool countdown_enabled;
+	short timer_corner;
+	bool is_timer_paused;
+	bool is_timer_enabled;
 };
 
 struct s_hud_state_view
 {
 	byte unknown0000[0x1380];
 	long highlight_start_time;
-	bool tutorial_highlight_enabled;
+	bool is_tutorial_highlighted;
 	byte unknown1385[0x1398 - 0x1385];
 	s_hud_timer_view timer;
 };
@@ -538,12 +540,12 @@ done:
 /* The list count still increases if the reference pool is full. */
 inline void object_list_prepend_player_unit(long list_index, long object_index)
 {
-	s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & k_hs_datum_index_mask];
+	s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & k_record_pool_index_mask];
 	long reference_index = record_pool_allocate(g_object_list_references);
 	if (reference_index != NONE)
 	{
 		s_script_object_reference *reference = (s_script_object_reference *)(g_object_list_references->data +
-			(reference_index & k_hs_datum_index_mask) * g_object_list_references->size);
+			(reference_index & k_record_pool_index_mask) * g_object_list_references->size);
 		reference->object_index = object_index;
 		reference->next_reference_index = list->first_reference_index;
 		list->first_reference_index = reference_index;
@@ -564,12 +566,12 @@ long object_list_from_players(void)
 	long player_index = data_datum_index(players, record_pool_get_next_used_index(players, 0));
 	while (player_index != NONE)
 	{
-		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_hs_datum_index_mask];
+		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_record_pool_index_mask];
 		if (player->unit_index != NONE)
 			object_list_prepend_player_unit(list_index, player->unit_index);
 		players = g_player_records;
 		player_index = data_datum_index(players, data_find_index(players,
-			player_index == NONE ? 0 : (player_index & k_hs_datum_index_mask) + 1));
+			player_index == NONE ? 0 : (player_index & k_record_pool_index_mask) + 1));
 	}
 	return list_index;
 }
@@ -590,7 +592,7 @@ void players_teleport_outside_volume(short trigger_volume_index, short cutscene_
 	long player_index = data_datum_index(players, record_pool_get_next_used_index(players, 0));
 	while (player_index != NONE)
 	{
-		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_hs_datum_index_mask];
+		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_record_pool_index_mask];
 		if (player->unit_index != NONE &&
 			!object_is_inside_volume(player->unit_index, trigger_volume_index))
 		{
@@ -598,7 +600,7 @@ void players_teleport_outside_volume(short trigger_volume_index, short cutscene_
 		}
 		players = g_player_records;
 		player_index = data_datum_index(players, data_find_index(players,
-			player_index == NONE ? 0 : (player_index & k_hs_datum_index_mask) + 1));
+			player_index == NONE ? 0 : (player_index & k_record_pool_index_mask) + 1));
 	}
 }
 
@@ -774,7 +776,7 @@ void object_set_named_region_state(long object_index, long region_name, short st
 	{
 		s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
 		s_object_definition *definition =
-			(s_object_definition *)g_tag_instances[object->definition_index & k_hs_datum_index_mask].bytes;
+			(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 		if (definition->model_tag_index != NONE)
 			object_region_change_damage_state(object_index,
 				model_find_region(definition->model_tag_index, (string_handle)region_name), state, true);
@@ -988,7 +990,7 @@ void damage_local_player_units(long definition_index)
 			if (local_player_valid(local_player_index))
 			{
 				long player_index = g_local_player_assignments->entries[local_player_index];
-				long unit_index = ((s_player_datum *)g_player_records->data)[player_index & k_hs_datum_index_mask].unit_index;
+				long unit_index = ((s_player_datum *)g_player_records->data)[player_index & k_record_pool_index_mask].unit_index;
 				if (unit_index != NONE)
 				{
 					s_damage_data_view damage;
@@ -1055,10 +1057,10 @@ void hs_bind_string_literals(void)
 	long datum = data_datum_index(array, record_pool_get_next_used_index(array, 0));
 	while (datum != NONE)
 	{
-		s_hs_expression_node *node = (s_hs_expression_node *)g_hs_expression_nodes->data + (datum & k_hs_datum_index_mask);
+		s_hs_expression_node *node = (s_hs_expression_node *)g_hs_expression_nodes->data + (datum & k_record_pool_index_mask);
 		if (node->type == _hs_type_string)
 			node->value = node->source_offset + string_data;
-		long next_index = datum == NONE ? 0 : (datum & k_hs_datum_index_mask) + 1;
+		long next_index = datum == NONE ? 0 : (datum & k_record_pool_index_mask) + 1;
 		datum = data_datum_index(array, data_find_index(array, next_index));
 	}
 }
@@ -1401,7 +1403,7 @@ void __stdcall hs_evaluate_list_count(short function_index, long thread_index, b
 		long list_index = arguments[0].long_integer;
 		short count = 0;
 		if (list_index != NONE)
-			count = ((s_script_object_list *)g_object_list_headers->data)[list_index & k_hs_datum_index_mask].count;
+			count = ((s_script_object_list *)g_object_list_headers->data)[list_index & k_record_pool_index_mask].count;
 		result.short_integer = count;
 		hs_thread_return_value(thread_index, result.bits);
 	}
@@ -2723,7 +2725,7 @@ void __stdcall hs_definition_predict_resources(short function_index, long thread
 		long definition_index = arguments[0].long_integer;
 		if (definition_index != NONE)
 			predicted_resources_request((s_predicted_resource_block const *)(
-				g_tag_instances[definition_index & k_hs_datum_index_mask].bytes + (long)offsetof(s_object_definition, preload_list)),
+				g_tag_instances[definition_index & k_tag_index_mask].bytes + (long)offsetof(s_object_definition, preload_list)),
 				_predicted_resources_textures_only_predicted);
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -2746,7 +2748,7 @@ void __stdcall hs_definition_preload_without_textures(short function_index, long
 		long definition_index = arguments[0].long_integer;
 		if (definition_index != NONE)
 			predicted_resources_request((s_predicted_resource_block const *)(
-				g_tag_instances[definition_index & k_hs_datum_index_mask].bytes + (long)offsetof(s_object_definition, preload_list)),
+				g_tag_instances[definition_index & k_tag_index_mask].bytes + (long)offsetof(s_object_definition, preload_list)),
 				_predicted_resources_without_bitmaps);
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -3034,7 +3036,7 @@ void __stdcall hs_evaluate_shader_resources(short function_index, long thread_in
 		long definition_index = arguments[0].long_integer;
 		if (definition_index != NONE)
 			predicted_resources_request((s_predicted_resource_block const *)(
-				g_tag_instances[definition_index & k_hs_datum_index_mask].bytes +
+				g_tag_instances[definition_index & k_tag_index_mask].bytes +
 					(long)offsetof(s_shader_resource_view, predicted_resources)),
 				_predicted_resources_all);
 		hs_thread_return_value(thread_index, 0);
@@ -3063,7 +3065,7 @@ void texture_cache_request_bitmap_group(long bitmap_index)
 {
 	if (bitmap_index != NONE)
 	{
-		s_hs_bitmap_group_view *group = (s_hs_bitmap_group_view *)g_tag_instances[bitmap_index & k_hs_datum_index_mask].bytes;
+		s_hs_bitmap_group_view *group = (s_hs_bitmap_group_view *)g_tag_instances[bitmap_index & k_tag_index_mask].bytes;
 		for (long i = 0; i < group->bitmap_count; i++)
 		{
 			s_bitmap_predict_view *bitmap = &group->bitmaps[i];
@@ -5030,7 +5032,7 @@ extern s_hs_builtin_signature const g_hs_device_get_position_signature =
 
 inline real device_group_get(long device_group_index)
 {
-	return ((s_device_group *)g_device_groups.groups->data)[device_group_index & k_hs_datum_index_mask].value;
+	return ((s_device_group *)g_device_groups.groups->data)[device_group_index & k_record_pool_index_mask].value;
 }
 
 // @retail 0x2a48c0
@@ -6854,7 +6856,7 @@ inline bool flock_set_active_named(long name, bool active)
 	if (index != NONE)
 	{
 		s_record_pool *flocks = g_ai_flock_pool;
-		((s_flock_activation_view *)flocks->data)[index & k_hs_datum_index_mask].is_enabled = active;
+		((s_flock_activation_view *)flocks->data)[index & k_record_pool_index_mask].is_enabled = active;
 		result = true;
 	}
 	return result;
@@ -10298,7 +10300,7 @@ extern s_hs_builtin_signature const g_hs_checkpoint_is_current_signature =
 
 inline s_looping_sound_script_view *looping_sound_get(long sound_index)
 {
-	return (s_looping_sound_script_view *)g_object_looping_sounds->data + (sound_index & k_hs_datum_index_mask);
+	return (s_looping_sound_script_view *)g_object_looping_sounds->data + (sound_index & k_record_pool_index_mask);
 }
 
 inline void looping_sound_set_scale(long tag_index, real scale)
@@ -10900,9 +10902,9 @@ void __stdcall hs_hud_set_tutorial_highlight(short function_index, long thread_i
 	{
 		bool enabled = arguments[0].boolean;
 		s_hud_state_view *hud = (s_hud_state_view *)g_hud_state;
-		if (enabled && !hud->tutorial_highlight_enabled)
+		if (enabled && !hud->is_tutorial_highlighted)
 			hud->highlight_start_time = g_game_time_globals->game_time;
-		hud->tutorial_highlight_enabled = enabled;
+		hud->is_tutorial_highlighted = enabled;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10917,7 +10919,7 @@ extern s_hs_builtin_signature const g_hs_hud_tutorial_highlight_signature =
 void __stdcall hs_hud_restart_tutorial_highlight(short function_index, long thread_index, bool initialize)
 {
 	s_hud_state_view *hud = (s_hud_state_view *)g_hud_state;
-	if (hud->tutorial_highlight_enabled)
+	if (hud->is_tutorial_highlighted)
 		hud->highlight_start_time = g_game_time_globals->game_time;
 	hs_thread_return_value(thread_index, 0);
 }
@@ -11456,7 +11458,7 @@ __forceinline void place_hud_timer(short offset_x, short offset_y, short corner)
 {
 	((s_hud_state_view *)g_hud_state)->timer.offset_x = offset_x;
 	((s_hud_state_view *)g_hud_state)->timer.offset_y = offset_y;
-	((s_hud_state_view *)g_hud_state)->timer.corner = PIN(corner, 0, k_last_timer_corner);
+	((s_hud_state_view *)g_hud_state)->timer.timer_corner = PIN(corner, 0, k_last_timer_corner);
 }
 
 /* [669] Positions the timer by horizontal and vertical offsets from a corner.
@@ -11491,7 +11493,7 @@ void __stdcall hs_hud_enable_timer(short function_index, long thread_index, bool
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		((s_hud_state_view *)g_hud_state)->timer.countdown_enabled = arguments[0].boolean;
+		((s_hud_state_view *)g_hud_state)->timer.is_timer_enabled = arguments[0].boolean;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -11524,7 +11526,7 @@ extern s_hs_builtin_signature const g_hs_hud_timer_pause_signature =
 /* The running timer can go below zero once the elapsed game ticks exceed the duration. */
 static inline short hud_timer_ticks_left(const s_hud_timer_view *timer)
 {
-	return timer->duration_ticks - (short)(g_game_time_globals->game_time - timer->start_time);
+	return timer->timer_ticks - (short)(g_game_time_globals->game_time - timer->timer_start_time);
 }
 
 /* [672] A disabled countdown reports zero. The timer returns NONE
@@ -11535,10 +11537,10 @@ void __stdcall hs_hud_timer_remaining(short function_index, long thread_index, b
 	script_value result = { 0 };
 	s_hud_state_view *hud = (s_hud_state_view *)g_hud_state;
 	short ticks = 0;
-	if (hud->timer.countdown_enabled)
+	if (hud->timer.is_timer_enabled)
 	{
-		ticks = hud->timer.duration_ticks;
-		if (ticks != NONE && !hud->timer.is_paused)
+		ticks = hud->timer.timer_ticks;
+		if (ticks != NONE && !hud->timer.is_timer_paused)
 			ticks = hud_timer_ticks_left(&hud->timer);
 	}
 	long script_ticks;
@@ -12910,7 +12912,7 @@ void __stdcall hs_bitmap_request_image(short function_index, long thread_index, 
 		long bitmap_index = arguments[0].long_integer;
 		if (bitmap_index != NONE)
 		{
-			s_bitmap_tag *group = (s_bitmap_tag *)g_tag_instances[bitmap_index & k_hs_datum_index_mask].bytes;
+			s_bitmap_tag *group = (s_bitmap_tag *)g_tag_instances[bitmap_index & k_tag_index_mask].bytes;
 			texture_cache_bitmap_request((s_bitmap_data *)&group->bitmaps[arguments[1].long_integer]);
 		}
 		hs_thread_return_value(thread_index, 0);
@@ -13368,7 +13370,7 @@ void __stdcall hs_animation_lookup(short function_index, long thread_index, bool
 	{
 		long graph_index = arguments[0].long_integer;
 		if (graph_index != NONE)
-			((s_graph_tag *)g_tag_instances[graph_index & k_hs_datum_index_mask].bytes)->animation_by_name(
+			((s_graph_tag *)g_tag_instances[graph_index & k_tag_index_mask].bytes)->animation_by_name(
 				arguments[1].long_integer);
 		hs_thread_return_value(thread_index, 0);
 	}

@@ -52,14 +52,6 @@ enum e_impact_physics_type
 	_impact_default = 2
 };
 
-// Event indices passed to material_effects_select_tags.
-enum
-{
-	_material_effect_impact_size_0 = 10,
-	_material_effect_sliding = 13,
-	_material_effect_rolling = 14
-};
-
 enum
 {
 	_marker_impact_effect = 0x600022b,
@@ -95,7 +87,6 @@ enum
 #define k_impact_repeat_seconds 0.2f
 #define k_impact_repeat_strength_ratio 1.3f
 #define k_impact_inactive_seconds 0.2f
-#define k_havok_recent_impact_seconds 0.35f
 #define k_impact_mode_hold_seconds 0.5f
 #define k_impact_mode_change_seconds 0.3f
 #define k_impact_roll_level_limit 0.5f
@@ -552,7 +543,7 @@ bool impact_matches_data(
 
 	if (impacts_match(impact->component_a, impact->component_b, contact->component_a, component_b,
 		impact->material_a, impact->material_b, contact->material_a, contact->material_b,
-		impact->ground_contact_index, contact->friction_point_index,
+		impact->friction_point_index, contact->friction_point_index,
 		impact->is_shared_sound, contact->is_shared_sound, impact->shape.type, contact->shape.type))
 	{
 		if (check_position)
@@ -707,7 +698,7 @@ void impact_rigid_body_indices_get(
 		}
 		havok_component_constraint_body_indices_get(component, constraint_index, rigid_body_index_a, rigid_body_index_b);
 	}
-	else if (impact->ground_contact_index != NONE)
+	else if (impact->friction_point_index != NONE)
 	{
 		*rigid_body_index_a = havok_component_main_rigid_body_index_get(component);
 		*rigid_body_index_b = NONE;
@@ -970,7 +961,7 @@ void impact_type_update(
 	s_impact *impact)
 {
 	s_havok_component *component = havok_component_get(impact->component_a);
-	long physics_type = impact_get_physics_type(impact->ground_contact_index, impact->component_b, impact->component_a);
+	long physics_type = impact_get_physics_type(impact->friction_point_index, impact->component_b, impact->component_a);
 	real maximum_impulse;
 	real minimum_impulse;
 	real linear_speed_threshold;
@@ -1067,7 +1058,7 @@ void impact_type_update(
 				if (!other->is_shared_sound &&
 					impact->material_a == c_surface_material_index(other->material_a) &&
 					impact->material_b == c_surface_material_index(other->material_b) &&
-					other->ground_contact_index != NONE)
+					other->friction_point_index != NONE)
 				{
 					switch (other->type)
 					{
@@ -1110,11 +1101,11 @@ void impact_type_update(
 		real speed;
 
 		// Vehicle friction points use a wider speed range and require a larger ratio to slip speed.
-		if (impact->ground_contact_index == NONE)
+		if (impact->friction_point_index == NONE)
 		{
 			maximum_speed = k_contact_full_roll_speed;
 		}
-		speed_ratio = impact->ground_contact_index != NONE ? k_friction_point_roll_ratio : k_contact_roll_ratio;
+		speed_ratio = impact->friction_point_index != NONE ? k_friction_point_roll_ratio : k_contact_roll_ratio;
 		rigid_body = component_a->rigid_bodies.data[rigid_body_index_a].rigid_body;
 		if (!rigid_body->m_fixed)
 		{
@@ -1261,7 +1252,7 @@ void impact_delete(
 	// Detach each source of a reference before returning the impact to the pool.
 	if (impact->reference_count != 0)
 	{
-		if (impact->ground_contact_index != NONE)
+		if (impact->friction_point_index != NONE)
 		{
 			impact_release(impact_index, impact);
 		}
@@ -1342,7 +1333,7 @@ long impact_new(
 	impact->component_a = contact->component_a;
 	impact->component_b = contact->component_b;
 	// The friction point is separate from the impact motion type.
-	impact->ground_contact_index = (char)contact->friction_point_index;
+	impact->friction_point_index = (char)contact->friction_point_index;
 	impact->is_shared_sound = contact->is_shared_sound;
 	impact->is_braking_or_locked = false;
 	impact->material_a = contact->material_a;
@@ -1467,7 +1458,7 @@ void impact_material_effects_get_for_component(
 		tag_index = impact_get_footstep_effects_tag(component_index);
 	}
 
-	// Hits have a separate material event for each sound size.
+	// The event selects both sound and effect tags. Hits have one event per sound size.
 	switch (type)
 	{
 	case _impact_hit:
@@ -1527,7 +1518,7 @@ void impact_material_effects_get(
 		component_index = impact->component_b;
 	else
 		component_index = impact->component_a;
-	impact_material_effects_get_for_component(component_index, impact->ground_contact_index, &impact->normal,
+	impact_material_effects_get_for_component(component_index, impact->friction_point_index, &impact->normal,
 		impact->sound_size, impact->component_b != NONE,
 		position, source_material, hit_material, type,
 		primary_sound, primary_effect, material_sound, material_effect, secondary_sound, secondary_effect);
@@ -1749,8 +1740,8 @@ void impact_update_sounds_and_effects(
 				if (g_impacts_effects_enabled && (!impact_has_sounds_or_effects(impact) || keep_loops))
 				{
 					// A joint can play a loop but cannot start an effect.
-					bool start_looping_sounds = impact->ground_contact_index == NONE || impact->is_shared_sound;
-					bool start_effects = (impact->ground_contact_index == NONE || !impact->is_shared_sound) &&
+					bool start_looping_sounds = impact->friction_point_index == NONE || impact->is_shared_sound;
+					bool start_effects = (impact->friction_point_index == NONE || !impact->is_shared_sound) &&
 						impact->shape.type == NONE;
 					scale = impact_level_get(impact, impact->type);
 					long looping_sound_a = NONE;
@@ -1916,7 +1907,7 @@ void impact_update(
 
 	impact_rigid_body_indices_get(impact, impact_index, &rigid_body_index_a, &rigid_body_index_b);
 	// Vehicle physics already supplies the point and slip for a ground contact.
-	if (impact->ground_contact_index != NONE)
+	if (impact->friction_point_index != NONE)
 	{
 		impact_type_update(impact_index, rigid_body_index_a, rigid_body_index_b, impact);
 		impact_update_sounds_and_effects(impact_index, rigid_body_index_a, rigid_body_index_b, impact);

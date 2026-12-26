@@ -364,7 +364,7 @@ void c_unit_type::v26(long object_index, long data_size, s_entity_state *state)
 	unit_state->team_index = unit->team;
 }
 
-// A unit whose body is depleted is not created on a machine without observers.
+// A joining machine needs the unit only while its body is intact.
 // @retail 0x9d250
 bool c_unit_type::v28(long object_index)
 {

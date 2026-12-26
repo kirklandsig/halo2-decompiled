@@ -729,7 +729,7 @@ void list_notify_focus(void *item, c_widget *widget)
 
 		if (datum != NONE)
 		{
-			delegate_broadcast_argument((s_item_list *)&list->focus_handlers, (long)&datum);
+			delegate_broadcast_argument((s_list_head *)&list->focus_handlers, (long)&datum);
 		}
 	}
 }

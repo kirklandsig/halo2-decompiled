@@ -20,7 +20,7 @@ enum
 	k_hud_prompt_capacity = 0x110
 };
 
-struct s_item_list;
+struct s_list_head;
 struct s_widget_event;
 struct s_hud_element;
 
@@ -60,7 +60,8 @@ struct s_hud_player
 	long event_duration_ticks;
 };
 
-/* The tutorial, the timed message and the countdown belong to all local players. */
+/* The tutorial, the timed message and the countdown belong to all local players.
+   The script evaluators group the countdown fields in s_hud_timer_view and read the flags as bools. */
 struct s_hud_state
 {
 	s_hud_player players[k_hud_user_count];
@@ -103,7 +104,7 @@ extern s_hud_state *g_hud_state;
 extern s_hud_flags *g_hud_visibility_flags;
 
 /* Calls each delegate in order with the same argument, such as a focused record or an input event. */
-void __fastcall delegate_broadcast_argument(s_item_list *list, long argument);
+void __fastcall delegate_broadcast_argument(s_list_head *list, long argument);
 
 /* Passes the input event and selected list item or button key to each registered delegate. */
 void __fastcall delegate_broadcast_widget_activation(void *list_pointer, s_widget_event **event, long *key);

@@ -11,39 +11,10 @@
 #include <stdlib.h>
 #include "network_socket.h"
 #include "http_upload_read.h"
+#include "files.h"
 #include "http_connection.h"
 
 enum { k_http_path_max_length = 0x7f };
-
-struct s_upload_file
-{
-	byte unknown00[0x108];
-	HANDLE handle;
-	dword position;
-};
-
-// The file position counts only data bytes. A short read advances it by the bytes received
-// and reports an unexpected end of file.
-static inline bool upload_file_read(s_upload_file *file, long position, void *buffer, long count)
-{
-	if (file->position != position)
-	{
-		file->position = SetFilePointer(file->handle, position, 0, FILE_BEGIN);
-		if (file->position == INVALID_SET_FILE_POINTER)
-			return false;
-	}
-	dword received;
-	bool result = false;
-	if (ReadFile(file->handle, buffer, count, &received, 0))
-	{
-		if (received == count)
-			result = true;
-		else
-			SetLastError(ERROR_HANDLE_EOF);
-	}
-	file->position += received;
-	return result;
-}
 
 // The path must be nonempty and the source must be memory or a file.
 // Reading from position zero rebuilds the headers, including on a retry.
@@ -92,7 +63,7 @@ bool http_upload_read_next(s_http_upload *upload, byte *buffer, long maximum, lo
 					memcpy(out, state.memory + position, count);
 				else
 				{
-					s_upload_file *file = state.file;
+					s_file_location *file = state.file;
 					bool success = true;
 					// A short send can move the request position back while the file stays ahead.
 					if (file->position != position)

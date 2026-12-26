@@ -30,6 +30,7 @@ enum
 /* The level tree and its wrapper carry this marker as their user value. */
 #define k_havok_bsp_shape_marker 0xcabcabb0
 
+#define k_havok_recent_impact_seconds 0.35f
 #define k_havok_datum_index_mask 0xffff
 #define k_havok_array_tag 0x12
 #define k_havok_array_capacity_mask 0x7fffffff

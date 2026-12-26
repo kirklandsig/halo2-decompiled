@@ -19,7 +19,7 @@ struct s_player_control_gamepad_state
 	real look_yaw;
 	real look_pitch;
 	real uninverted_pitch;
-	byte dual_fire_button_index;  /* Action used to fire the offhand weapon. */
+	byte dual_fire_action_index;  /* Action used to fire the offhand weapon. */
 	byte b_button_action_index;
 	bool are_triggers_swapped;
 	byte unknown4f;

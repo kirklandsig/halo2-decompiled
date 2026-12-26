@@ -62,7 +62,6 @@ enum
 	k_yield_reentry_seconds = 15,
 	k_player_reservation_seconds = 5,
 	k_shooter_stale_seconds = 3,
-	k_full_hearing_modifier = 14,
 	k_full_volume = 2,
 	k_target_callout_alertness = 6,
 	k_close_enemy_surprise = 3,
@@ -1278,7 +1277,8 @@ short prop_rate_audibility(long listener_index, long object_index, short event_t
 		if (source)
 		{
 			s_unit_definition *definition = (s_unit_definition *)g_tag_instances[source->tag_index & 0xffff].bytes;
-			short sound_type = g_current_game->game_type == _game_state_campaign && g_campaign_modifiers_active[k_full_hearing_modifier] ?
+			short sound_type = g_current_game->game_type == _game_state_campaign &&
+				g_campaign_modifiers_active[_campaign_modifier_same_noise] ?
 				k_full_volume : definition->unit.constant_sound_volume;
 			result = actor_rate_audibility(listener_index, (s_actor_perception_origin const *)origin, (point3f const *)point, location, sound_type, perception_mode);
 		}

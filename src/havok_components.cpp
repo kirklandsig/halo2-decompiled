@@ -119,7 +119,6 @@ enum
 #define k_placement_direction_count 27
 #define k_placement_downward_direction_count 9
 
-#define k_havok_recent_impact_seconds 0.35f
 #define k_havok_bounds_margin 0.001f
 #define k_havok_maximum_linear_speed 100.0f
 #define k_havok_maximum_angular_speed 50.0f

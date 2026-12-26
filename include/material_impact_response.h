@@ -21,6 +21,16 @@ s_globals_element *__fastcall global_material_get_by_key(long key);
 
 s_globals_element *__fastcall global_material_get_by_index(c_surface_material_index index);
 
+/* Material events selected by impact motion and sound size. */
+enum
+{
+	_material_effect_impact_size_0 = 10,
+	_material_effect_impact_size_1 = 11,
+	_material_effect_impact_size_2 = 12,
+	_material_effect_sliding = 13,
+	_material_effect_rolling = 14
+};
+
 /* Selects sounds and effects independently. Tries the supplied tag unless it is NONE, then the source
    material and its parents. Each lookup tries the hit material and its parents. Extra tags come from the
    hit material itself. variant selects a slot from 0 to 6, or NONE to skip them. Events 13 and 14 use

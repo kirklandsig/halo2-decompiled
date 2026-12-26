@@ -19,7 +19,6 @@
 #include "unit_weapon_queries.h"
 #include "weapons.h"
 #include "game_engine_shared_rules.h"
-#include "player_score_display.h"
 #include "new_hud_unit_and_seat.h"
 #include "new_hud_state_and_layouts.h"
 #include "game_engine_state_queries.h"
@@ -28,32 +27,14 @@
 #include "game_loop.h"
 #include "local_player_lookup.h"
 
-/* What unit_describe_held_weapons tells: whether the unit holds one weapon or two. */
-struct s_unit_weapon_hands
-{
-	byte unknown00[8];
-	bool one;
-	bool two;
-	bool seat_disallows_weapons;
-	byte unknown0b;
-};
-
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-enum { k_weapon_slot_count = sizeof(((s_unit_record *)0)->weapon_object_indices) / sizeof(long) };
+/* Bit of s_unit_seat_definition::flag_bits. */
+enum { _seat_controls_weapon_bit = 3 };
 
-/* Bits of s_unit_seat_definition::flag_bits. */
+/* The unit tag lets the parent act as the variant child's gunner. */
 enum
 {
-	_seat_controls_weapon_bit = 3,
-	_seat_allows_personal_weapons_bit = 5
-};
-
-/* Both tests use bit 26. The object flags identify a child created by the parent's variant.
-   The unit tag lets the parent act as the child's gunner. */
-enum
-{
-	_object_is_part_of_parent_bit = 26,
 	_unit_lends_weapon_to_parent_bit = 26
 };
 
@@ -111,13 +92,13 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 			status->signed_vitality_flags = unit_obj->signed_vitality_flags;
 
 			// This flag requires a primary weapon that cannot zoom at the moment.
-			status->zoom_without_weapon = false;
+			status->zoomed_with_nonzooming_weapon = false;
 			if (status->magnification_step != NONE && unit_inventory_weapon_index(player->unit_index,
-				(short)UNIT_RECORD_AT(player->unit_index)->weapon_slots[0]) != NONE)
+				(short)UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_primary]) != NONE)
 			{
 				if (!weapon_can_zoom(unit_inventory_weapon_index(player->unit_index,
-					(short)UNIT_RECORD_AT(player->unit_index)->weapon_slots[0])))
-					status->zoom_without_weapon = true;
+					(short)UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_primary])))
+					status->zoomed_with_nonzooming_weapon = true;
 			}
 			status->has_motion_sensor = game_engine_player_has_motion_sensor(player_handle);
 			status->has_shields = game_engine_player_has_shields(player_handle);
@@ -141,12 +122,12 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 					new_hud_get_seat_layout(
 						(s_new_hud_seat_table const *)g_tag_instances[parent->definition_index & 0xffff].bytes,
 						unit_obj->parent_seat_index, g_current_game->game_type == _game_state_multiplayer);
-				if (!(bool)((((s_unit_seat_definition const *)seat)->flag_bits >> _seat_allows_personal_weapons_bit) & 1))
+				if (!(bool)((((s_unit_seat_definition const *)seat)->flag_bits >> _seat_allows_weapons_bit) & 1))
 					hide_personal_weapons = true;
 				if ((bool)((((s_unit_seat_definition const *)seat)->flag_bits >> _seat_controls_weapon_bit) & 1))
 				{
 					long mounted_weapon = unit_inventory_weapon_index(unit_obj->parent_index,
-						UNIT_RECORD_AT(unit_obj->parent_index)->weapon_slots[0]);
+						UNIT_RECORD_AT(unit_obj->parent_index)->weapon_slots[_unit_hand_primary]);
 					/* A unit built into the vehicle can supply the weapon when the vehicle has none. */
 					if (mounted_weapon == NONE)
 					{
@@ -154,12 +135,12 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 						while (child_index != NONE)
 						{
 							s_unit_record const *child = (s_unit_record const *)OBJECT_DATUM_AT(child_index);
-							if ((bool)((child->object_flags >> _object_is_part_of_parent_bit) & 1)
+							if ((bool)((child->object_flags >> _object_variant_child_bit) & 1)
 								&& ((1 << child->object_type) & k_object_unit_mask)
 								&& (bool)((((s_unit_definition *)g_tag_instances[child->definition_index & 0xffff].bytes)
 									->unit.flags >> _unit_lends_weapon_to_parent_bit) & 1))
 							{
-								mounted_weapon = unit_inventory_weapon_index(child_index, child->weapon_slots[0]);
+								mounted_weapon = unit_inventory_weapon_index(child_index, child->weapon_slots[_unit_hand_primary]);
 								if (mounted_weapon != NONE)
 									break;
 							}
@@ -176,25 +157,25 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 			if (!hide_personal_weapons)
 			{
 				if (unit_inventory_weapon_index(player->unit_index,
-					UNIT_RECORD_AT(player->unit_index)->weapon_slots[0]) != NONE)
+					UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_primary]) != NONE)
 				{
 					new_hud_status_set_weapon(unit_inventory_weapon_index(player->unit_index,
-						UNIT_RECORD_AT(player->unit_index)->weapon_slots[0]),
+						UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_primary]),
 						&status->primary_weapon_layout_index, &status->primary_weapon);
 				}
 				if (unit_inventory_weapon_index(player->unit_index,
-					UNIT_RECORD_AT(player->unit_index)->weapon_slots[1]) != NONE)
+					UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_offhand]) != NONE)
 				{
 					new_hud_status_set_weapon(unit_inventory_weapon_index(player->unit_index,
-						UNIT_RECORD_AT(player->unit_index)->weapon_slots[1]),
+						UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_offhand]),
 						&status->secondary_weapon_layout_index, &status->secondary_weapon);
 				}
 				/* The second hand is checked twice to match the original's code. */
 				if (unit_inventory_weapon_index(player->unit_index,
-					UNIT_RECORD_AT(player->unit_index)->weapon_slots[1]) != NONE)
+					UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_offhand]) != NONE)
 				{
 					new_hud_status_set_weapon(unit_inventory_weapon_index(player->unit_index,
-						UNIT_RECORD_AT(player->unit_index)->weapon_slots[1]),
+						UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_offhand]),
 						&status->secondary_weapon_layout_index, &status->secondary_weapon);
 				}
 			}
@@ -207,7 +188,7 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 			{
 				long latest_ready_time = NONE;
 				spare_weapon = NONE;
-				for (long slot = 0; slot < k_weapon_slot_count; slot++)
+				for (long slot = 0; slot < k_unit_weapon_slot_count; slot++)
 				{
 					if (slot != unstowable_slot && unit_obj->weapon_object_indices[slot] != NONE
 						&& unit_obj->last_weapon_ready_time[slot] > latest_ready_time)

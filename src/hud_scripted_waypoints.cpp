@@ -143,8 +143,6 @@ void __stdcall hud_remove_team_waypoint(short player_team, short target_type, lo
 	}
 }
 
-/* A place that the scenario names for scripts. */
-
 // While the player has a unit, checks the sight lines from its head to each target at the scripted height. A
 // missing object or one with a depleted body frees its slot.
 // @retail 0x24d8d3

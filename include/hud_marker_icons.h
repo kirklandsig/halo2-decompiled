@@ -12,6 +12,7 @@
 /* Space allowed for one icon at a scale of 1, in pixels. The bitmap sets the size actually drawn. */
 #define k_marker_icon_size 32.0f
 #define k_marker_icon_half_size 16.0f
+#define k_marker_icon_half_diagonal_squared 512.0 /* Twice the square of the half size. */
 
 /* hud_marker_draw_list projects the target once for the pointer, icons and border. The forward
    direction points down inside the view and outward at the edge. */
@@ -29,6 +30,9 @@ struct s_hud_marker_icon_placement
 	real camera_distance; /* World units to the target before lifting the marker. */
 	real scale; /* Shrinks from 24/32 to 16/32 over the first ten world units. */
 };
+
+CHECK_OFFSET(s_hud_marker_icon_placement, camera_distance, 0x1c);
+CHECK_OFFSET(s_hud_marker_icon_placement, scale, 0x20);
 
 /* One image in the HUD globals. The bitmap, shader and normal sequence indices must differ from NONE.
    NONE in either alternate sequence hides the icon in that state. With no sequences, index zero

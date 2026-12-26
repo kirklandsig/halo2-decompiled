@@ -1811,16 +1811,6 @@ void unit_camouflage_weaken(long unit_index, real amount, real limit)
 	}
 }
 
-// The HUD tracks the number of held weapons even when the seat prevents their use.
-struct s_unit_weapon_hands
-{
-	byte unknown00[8];
-	bool one;
-	bool two;
-	bool seat_disallows_weapons;
-	byte unknown0b;
-};
-
 // Tells whether the unit holds one weapon or two, and whether its seat keeps it from using them.
 // @retail 0xcb430
 void unit_describe_held_weapons(long unit_index, s_unit_weapon_hands *hands)

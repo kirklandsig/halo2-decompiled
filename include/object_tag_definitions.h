@@ -100,6 +100,58 @@ CHECK_OFFSET(s_object_definition, attachments.address, 0x98);
 CHECK_OFFSET(s_object_definition, preload_list, 0xb4);
 CHECK_SIZE(s_object_definition, 0xbc);
 
+struct s_item_definition
+{
+	s_object_definition object;
+	union
+	{
+		dword flags;
+		byte flags_low;
+		struct
+		{
+			dword : 1;
+			dword detonates_on_impulse : 1;
+			dword : 30;
+		};
+	};
+	byte unknown0c0[4];
+	real scale_multiplayer;
+	real scale;
+	/* The first five prompts offer a weapon to either hand. Pickups can accumulate.
+	   The last two prompts offer a spare weapon or a trade with an ally. */
+	long pickup_prompt;
+	long swap_prompt;
+	long pickup_or_second_hand_prompt;
+	long swap_or_second_hand_prompt;
+	long second_hand_prompt;
+	long message;
+	long singular_message;
+	long plural_message;
+	long switch_prompt;
+	long trade_prompt;
+	byte unknown0f4[0xfc - 0xf4];
+	s_tag_reference impact_sound;
+	s_tag_array bitmaps;
+	s_tag_reference detonation_damage;
+	real delay_lower;
+	real delay_upper;
+	s_tag_reference countdown_effect;
+	s_tag_reference detonation_effect;
+};
+CHECK_OFFSET(s_item_definition, flags, 0xbc);
+CHECK_OFFSET(s_item_definition, scale_multiplayer, 0xc4);
+CHECK_OFFSET(s_item_definition, scale, 0xc8);
+CHECK_OFFSET(s_item_definition, message, 0xe0);
+CHECK_OFFSET(s_item_definition, trade_prompt, 0xf0);
+CHECK_OFFSET(s_item_definition, impact_sound.tag_index, 0x100);
+CHECK_OFFSET(s_item_definition, bitmaps, 0x104);
+CHECK_OFFSET(s_item_definition, detonation_damage.tag_index, 0x110);
+CHECK_OFFSET(s_item_definition, delay_lower, 0x114);
+CHECK_OFFSET(s_item_definition, delay_upper, 0x118);
+CHECK_OFFSET(s_item_definition, countdown_effect.tag_index, 0x120);
+CHECK_OFFSET(s_item_definition, detonation_effect.tag_index, 0x128);
+CHECK_SIZE(s_item_definition, 0x12c);
+
 /* ---- unit ('unit', 0x1ec bytes) ---- */
 
 /* The unit tag supplies damage effects for boarding a vehicle and for melee attacks. */

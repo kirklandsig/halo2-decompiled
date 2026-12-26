@@ -317,7 +317,9 @@ CHECK_OFFSET(s_damage_object, ai_combat_flags, 0x19);
    minimum at 0 to the rolled amount at 1. damage_multiplier scales that result. feedback_scale controls
    screen effects. Inside the bypass radius the body can take the full hit through a shield.
    remaining_vitality holds the shield or body fraction left.
-   s_surface_shatter_event stops at scale. s_collision_damage_entry appends the surface to shatter. */
+   s_surface_shatter_event stops at scale. s_collision_damage_entry appends the surface to shatter.
+   s_collision_damage_entry and s_collision_damage_event store the material as a short
+   and the category as a byte so physics can copy the contact values directly. */
 // Effects supply this event in a larger s_effect_damage_data buffer and set the location as one s_location.
 struct s_damage_event
 {

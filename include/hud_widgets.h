@@ -91,7 +91,7 @@ enum e_hud_unit_conditions
 	k_hud_unit_first_zoom_step_flag = 1 << 7,
 	k_hud_unit_second_zoom_step_flag = 1 << 8,
 	k_hud_unit_seat_disallows_weapons_flag = 1 << 9,
-	k_hud_unit_zoom_without_weapon_flag = 1 << 10,
+	k_hud_unit_zoomed_with_nonzooming_weapon_flag = 1 << 10,
 	k_hud_unit_has_motion_sensor_flag = 1 << 11,
 	k_hud_unit_has_shields_flag = 1 << 12,
 	k_hud_unit_alternate_style_flag = 1 << 13

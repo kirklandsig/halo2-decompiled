@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* Fills the description from which an impact is made, adds an impact to the list of its physics component,
-   and lets go of the impacts of a vehicle's friction point. The impacts themselves are in src/impacts.cpp. */
+   and lets go of the impacts of a vehicle's friction point. The impact records are in impacts.h. */
 
 #include "base_definitions.h"
 #include "object_datum.h"
@@ -96,7 +96,7 @@ void vehicle_release_contact_impacts(long const *object_index, long friction_poi
 			}
 			long impact_index = ((s_havok_impact_list *)g_impact_arrays->data)[list_index & k_datum_index_mask].impact_indices[list_slot];
 			s_impact *impact = &((s_impact *)g_impacts->data)[impact_index & k_datum_index_mask];
-			if (impact->reference_count > 0 && impact->ground_contact_index == friction_point_index)
+			if (impact->reference_count > 0 && impact->friction_point_index == friction_point_index)
 			{
 				impact_release(impact_index, impact);
 			}

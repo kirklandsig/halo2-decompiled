@@ -391,7 +391,7 @@ void new_hud_build_condition_masks(byte const *status_data, long user_index, lon
 	/* The original does this twice. */
 	SET_CONDITION(unit_conditions, k_hud_unit_second_zoom_step_flag, status->magnification_step == 1);
 	SET_CONDITION(unit_conditions, k_hud_unit_seat_disallows_weapons_flag, status->seat_disallows_weapons);
-	SET_CONDITION(unit_conditions, k_hud_unit_zoom_without_weapon_flag, status->zoom_without_weapon);
+	SET_CONDITION(unit_conditions, k_hud_unit_zoomed_with_nonzooming_weapon_flag, status->zoomed_with_nonzooming_weapon);
 	SET_CONDITION(unit_conditions, k_hud_unit_has_motion_sensor_flag, status->has_motion_sensor);
 	SET_CONDITION(unit_conditions, k_hud_unit_has_shields_flag, status->has_shields);
 	SET_CONDITION(unit_conditions, k_hud_unit_alternate_style_flag, new_hud_is_alternate_style(user_index));

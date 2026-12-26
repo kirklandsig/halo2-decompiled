@@ -19,6 +19,40 @@ enum
 	k_hud_warning_sound_count = 6
 };
 
+/* The local player's score and rival, clock and objectives, passed from the game rules to the HUD.
+   The score or number of rounds needed to fill the HUD bar is its limit. */
+struct s_player_score_display
+{
+	long type;
+	bool teams;
+	byte unknown05[3];
+	long limit;
+	word name[k_hud_variant_name_capacity];
+	bool timer;
+	byte unknown4d;
+	word timer_text[k_hud_score_text_capacity];
+	byte unknown5e[2];
+	color3f color;
+	bool leading;
+	byte unknown6d[3];
+	long player_index;
+	long score;
+	word score_text[k_hud_score_text_capacity];
+	bool rival;
+	byte unknown89[3];
+	long rival_index;
+	color3f rival_color;
+	long rival_score;
+	word rival_text[k_hud_score_text_capacity];
+	bool charge;
+	byte unknownb1[3];
+	real charge_fraction;
+	long zone_count;
+	dword zone_colors[k_hud_zone_capacity];
+	real zone_progress[k_hud_zone_capacity];
+};
+CHECK_SIZE(s_player_score_display, 0xfc);
+
 /* The weapons of a HUD status. A layout of the unit, its seat or the score display belongs to none. */
 enum e_hud_weapon_role
 {
@@ -174,7 +208,7 @@ struct s_hud_player_status
 	short grenade_count_0;
 	short grenade_count_1;
 	short magnification_step; /* NONE when unzoomed, zero at the first zoom step. */
-	byte zoom_without_weapon; /* Zoomed while the primary weapon is present but cannot currently zoom. */
+	byte zoomed_with_nonzooming_weapon; /* Zoomed while the primary weapon is present but cannot currently zoom. */
 	byte has_motion_sensor;
 	byte has_shields;
 	byte unknown41[0x3];
@@ -214,7 +248,7 @@ struct s_hud_player_status
 	union
 	{
 		byte has_talker;
-		bool has_player; /* The text widget reads has_talker by this name. */
+		bool has_talker_bool; /* The text widget reads the same byte as a bool. */
 	};
 	byte unknown225[0x3];
 	long recent_talker; /* In multiplayer, a player index or NONE. */
@@ -249,7 +283,7 @@ CHECK_OFFSET(s_hud_player_status, selected_grenade_type, 0x36);
 CHECK_OFFSET(s_hud_player_status, grenade_count_0, 0x38);
 CHECK_OFFSET(s_hud_player_status, grenade_count_1, 0x3a);
 CHECK_OFFSET(s_hud_player_status, magnification_step, 0x3c);
-CHECK_OFFSET(s_hud_player_status, zoom_without_weapon, 0x3e);
+CHECK_OFFSET(s_hud_player_status, zoomed_with_nonzooming_weapon, 0x3e);
 CHECK_OFFSET(s_hud_player_status, has_motion_sensor, 0x3f);
 CHECK_OFFSET(s_hud_player_status, has_shields, 0x40);
 CHECK_OFFSET(s_hud_player_status, camouflage_spent_fraction, 0x44);
@@ -277,7 +311,7 @@ CHECK_OFFSET(s_hud_player_status, rival_score_fraction, 0x218);
 CHECK_OFFSET(s_hud_player_status, show_charge, 0x21c);
 CHECK_OFFSET(s_hud_player_status, charge_fraction, 0x220);
 CHECK_OFFSET(s_hud_player_status, has_talker, 0x224);
-CHECK_OFFSET(s_hud_player_status, has_player, 0x224);
+CHECK_OFFSET(s_hud_player_status, has_talker_bool, 0x224);
 CHECK_OFFSET(s_hud_player_status, recent_talker, 0x228);
 CHECK_OFFSET(s_hud_player_status, zone_count, 0x22c);
 CHECK_OFFSET(s_hud_player_status, zone_colors, 0x230);

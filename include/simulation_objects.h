@@ -101,7 +101,8 @@ struct s_object_header
 
 /* The entity stores the scenario placement (NONE for a new object), definition, map item and emblem.
    The remaining bytes depend on the type. Vehicles and generic objects carry a model variant name,
-   turrets the mount's entity identifier, and projectiles the firing player, target, node and flags. */
+   turrets the mount's entity identifier, and projectiles the firing player, target, marker and flags.
+   s_simple_state and s_projectile_state in item_and_device_entities.h keep only the bytes sent for each type. */
 struct s_entity_info
 {
 	long placement_index;
@@ -130,6 +131,7 @@ struct s_entity_info
 };
 
 CHECK_OFFSET(s_entity_info, emblem_settings, 0xc);
+CHECK_OFFSET(s_entity_info, subtype_data, 0x10);
 CHECK_OFFSET(s_entity_info, emblem_foreground, 0xc);
 CHECK_OFFSET(s_entity_info, emblem_background, 0xd);
 CHECK_OFFSET(s_entity_info, emblem_flags, 0xe);

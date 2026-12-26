@@ -10,9 +10,6 @@
 #include "interface_bitmap_quad.h"
 #include "new_hud_state_and_layouts.h"
 
-/* A marker shows no more icons than this. */
-enum { k_marker_maximum_icon_count = 2 };
-
 // The first pass counts icons with the required sequences. The border uses that count even
 // if the second pass cannot find a bitmap. Only icons actually drawn advance to the next position.
 // @retail 0x24ecae
@@ -39,14 +36,13 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 			}
 		}
 	}
-	if (count != 0 && count <= k_marker_maximum_icon_count)
+	if (count != 0 && count <= k_hud_marker_icon_capacity)
 	{
 		point2f center = placement->position;
 		long drawn = 0;
-		// At the edge, half the diagonal of the icon's square clears the pointer at any angle: the root of twice the
-		// square of half its size.
+		// Half the diagonal clears the pointer at any angle.
 		if (placement->is_at_edge)
-			pointer_height = (real)(sqrt(512.0) * placement->scale + pointer_height);
+			pointer_height = (real)(sqrt(k_marker_icon_half_diagonal_squared) * placement->scale + pointer_height);
 		else
 			pointer_height = placement->scale * k_marker_icon_half_size + pointer_height + 1.0f;
 		real shift_x = -(placement->forward_i * pointer_height);
@@ -148,7 +144,7 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 				g_interface_draw_inputs.marker_opacity =
 					g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->alpha * alpha;
 				g_interface_draw_inputs.icon_timer_fraction = list->items[index].timer_fraction;
-				g_interface_draw_inputs.widget_inputs[3] = 1.0f;
+				g_interface_draw_inputs.widget_inputs[k_player_icon_opacity_input] = 1.0f;
 				new_hud_set_colored_player(list->items[index].player_index);
 				interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 					kind->bitmap_index, bitmap_index, kind->shader_index);

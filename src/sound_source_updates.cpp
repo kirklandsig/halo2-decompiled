@@ -51,7 +51,6 @@ enum
 #define k_sound_weight_step 0.3f
 #define k_sound_animation_tail_ticks 10.0f
 
-CHECK_SIZE(s_impact, 0xa0);
 CHECK_SIZE(s_effect_datum, 0x190);
 CHECK_OFFSET(s_effect_datum, velocity, 0x30);
 

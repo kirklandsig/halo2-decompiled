@@ -66,7 +66,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 		byte unknown26[0x4c - 0x26];
 		long surface_references[3];
 		byte surface_flags[2];
-		short surface_index;
+		short bsp_material_index;
 	};
 
 	/* The point in the world, lifted above the target. */
@@ -87,6 +87,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	placement.size = 0.0f;
 	placement.is_at_edge = false;
 	placement.is_offscreen = 0;
+	// As in the original, icons and borders never fade here. The pointer still tests the screen edge.
 	placement.fading = false;
 	placement.is_blocked = false;
 	placement.camera_distance = distance;
@@ -177,8 +178,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	placement.position.y -= list->screen_height_offset;
 
 	/* The height of the pointer sets the offset for the icons and their border. */
-	real pointer_height = hud_marker_draw_pointer((s_hud_marker_pointer_view const *)list,
-		(s_hud_marker_pointer_placement const *)&placement);
+	real pointer_height = hud_marker_draw_pointer((s_hud_marker_pointer_view const *)list, &placement);
 	long count = hud_marker_draw_icons(list, &placement, pointer_height);
 	hud_marker_draw_border(list, &placement, pointer_height, count);
 }

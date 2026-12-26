@@ -11,7 +11,7 @@
 enum
 {
 	k_firing_player_bits = 4,
-	k_projectile_target_node_bits = 5,
+	k_projectile_target_marker_bits = 5,
 	k_impact_node_bits = 8,
 	k_impact_material_bits = 16,
 	k_impact_position_bits = 12

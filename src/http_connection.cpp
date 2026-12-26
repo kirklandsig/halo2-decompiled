@@ -12,6 +12,7 @@
 #include "network_socket.h"
 #include "network_address_checks.h"
 #include "http_upload_read.h"
+#include "files.h"
 #include "http_connection.h"
 
 enum
@@ -142,13 +143,6 @@ char *csprintf_16(char *buffer, char const *format, ...)
 }
 
 
-struct s_upload_file
-{
-	byte unknown00[0x108];
-	HANDLE handle;
-	dword position;
-};
-
 // A new upload has a default file name and content type but no data source yet.
 // @retail 0xb62b0
 s_http_upload *http_upload_initialize(s_http_upload *upload)
@@ -173,7 +167,7 @@ s_http_upload *http_upload_initialize(s_http_upload *upload)
 	return upload;
 }
 
-static __forceinline bool upload_file_seek(s_upload_file *file)
+static __forceinline bool upload_file_seek(s_file_location *file)
 {
 	file->position = SetFilePointer(file->handle, 0, 0, FILE_BEGIN);
 	bool result = file->position != INVALID_SET_FILE_POINTER;
@@ -192,7 +186,7 @@ bool http_upload_rewind(s_http_upload *upload)
 	bool result = true;
 	if (upload->kind == _http_upload_kind_file)
 	{
-		s_upload_file *file = upload->file;
+		s_file_location *file = upload->file;
 		if (file->position)
 		{
 			if (!upload_file_seek(file))

@@ -214,7 +214,8 @@ done:
 
 // The list walk uses byte offsets for both the object pointer and the object flags to match the original's code.
 #define HS_OBJECT_FLAGS(index) \
-	((dword *)(*(byte **)(g_object_headers->data + ((index) & 0xffff) * (long)sizeof(s_object_header_datum) + \
+	((dword *)(*(byte **)(g_object_headers->data + ((index) & k_record_pool_index_mask) * \
+		(long)sizeof(s_object_header_datum) + \
 		(long)offsetof(s_object_header_datum, object)) + (long)offsetof(s_object_common_datum, object_flags)))
 
 /* A write updates the engine if the global has external storage. For object types 50 through 55

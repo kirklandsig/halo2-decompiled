@@ -99,12 +99,13 @@ long __stdcall havok_component_record_contact_and_impact(void *listener, bool is
                     &impact_data, false) == NONE)
                     && impact_components_valid(impact_data.component_a, impact_data.component_b))
                 {
-                    // A new impact starts quiet (type 1). Its squared distance to the nearest
+                    // A new impact starts quiet. Its squared distance to the nearest
                     // local camera sets the threshold for displacing an existing impact.
-                    real camera_distance_squared = impact_distance_squared_to_nearest_player(&impact_data.position, _impact_quiet);
+                    real camera_distance_squared =
+                        impact_distance_squared_to_nearest_player(&impact_data.position, (int)_impact_quiet);
                     if (havok_component_impact_make_room(impact_data.rigid_body_index_a, component, camera_distance_squared))
                     {
-                        linked_impact_index = impact_new(&impact_data, _impact_quiet);
+                        linked_impact_index = impact_new(&impact_data, (int)_impact_quiet);
                         havok_component_impact_add(component, linked_impact_index);
                     }
                 }

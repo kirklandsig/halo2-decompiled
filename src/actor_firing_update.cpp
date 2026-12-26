@@ -629,7 +629,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			real rate = pattern.firing_rate;
 
 			// The campaign bonus applies only to enemies of the player team.
-			if (g_current_game->game_type == _game_state_campaign && g_campaign_modifiers_active[_campaign_modifier_double_enemy_fire_rate] &&
+			if (g_current_game->game_type == _game_state_campaign &&
+				g_campaign_modifiers_active[_campaign_modifier_double_enemy_fire_rate] &&
 				team_is_enemy(k_ai_player_team, actor->team))
 				rate = pattern.firing_rate * k_enemy_fire_rate_scale;
 			if (actor->special_pending)

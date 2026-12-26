@@ -61,7 +61,7 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 	bounds.x1 = 1.0f;
 	bounds.y0 = 0.0f;
 	bounds.y1 = 0.5f;
-	point2f points[4];
+	point2f points[k_quad_corner_count];
 	for (long corner = 0; corner < k_quad_corner_count; ++corner)
 	{
 		bool upper = corner < _quad_bottom_right;

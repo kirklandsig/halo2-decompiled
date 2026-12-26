@@ -104,7 +104,7 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 		else if (widget->flags & k_hud_text_shows_talker_flag)
 		{
 			long player_index = state->recent_talker;
-			if (state->has_player && player_index != NONE)
+			if (state->has_talker_bool && player_index != NONE)
 			{
 				byte *player = record_pool_lookup(g_player_records, player_index);
 				if (player)

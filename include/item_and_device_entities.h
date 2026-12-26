@@ -16,8 +16,8 @@ struct s_projectile_creation_fields
 	long target_entity_index; /* Simulation identifier including salt, or NONE. */
 	union
 	{
-		long target_node_index; /* Index into the model's guidance targets. NONE aims at the body marker. */
-		short target_node_index_low;
+		long target_marker_index; /* Index into the model's guidance targets. NONE aims at the body marker. */
+		short target_marker_index_low;
 	};
 	byte is_tracer;
 	byte has_speed_override;
@@ -26,18 +26,27 @@ struct s_projectile_creation_fields
 CHECK_SIZE(s_projectile_creation_fields, 0x10);
 CHECK_OFFSET(s_projectile_creation_fields, firing_player_index, 0);
 CHECK_OFFSET(s_projectile_creation_fields, target_entity_index, 4);
-CHECK_OFFSET(s_projectile_creation_fields, target_node_index, 8);
-CHECK_OFFSET(s_projectile_creation_fields, target_node_index_low, 8);
+CHECK_OFFSET(s_projectile_creation_fields, target_marker_index, 8);
+CHECK_OFFSET(s_projectile_creation_fields, target_marker_index_low, 8);
 CHECK_OFFSET(s_projectile_creation_fields, is_tracer, 0xc);
 CHECK_OFFSET(s_projectile_creation_fields, has_speed_override, 0xd);
 
-/* The projectile entity's creation data. Later updates use the same state as an item. */
-struct s_projectile_state
+/* Items, weapons and devices send just the common fields of s_entity_info.
+   A projectile follows these with its own fields in subtype_data. */
+struct s_simple_state
 {
 	long placement_index; /* Scenario placement, or NONE to create from the received fields. */
 	long definition_index;
 	byte map_item_index; /* Scenario equipment index, or 0xff for none. The stream carries the index plus one. */
 	long emblem_settings;
+};
+CHECK_SIZE(s_simple_state, 0x10);
+CHECK_OFFSET(s_simple_state, emblem_settings, 0xc);
+
+/* Later projectile updates use the same state as an item. */
+struct s_projectile_state
+{
+	s_simple_state common;
 	s_projectile_creation_fields projectile;
 };
 CHECK_SIZE(s_projectile_state, 0x20);

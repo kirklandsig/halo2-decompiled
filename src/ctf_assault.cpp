@@ -2309,9 +2309,9 @@ void __stdcall ctf_objective_update(long object_index)
 				if (player_index != NONE && ctf_player_get(player_index)->team == slot_index)
 				{
 					if (is_held)
-						new_hud_flash_warning_icon(user_index, 6, 1, 5);
+						new_hud_flash_warning_icon(user_index, (int)_hud_warning_flag_carried, 1, (int)_hud_warning_flag_dropped);
 					if (is_dropped)
-						new_hud_flash_warning_icon(user_index, 5, 1, 6);
+						new_hud_flash_warning_icon(user_index, (int)_hud_warning_flag_dropped, 1, (int)_hud_warning_flag_carried);
 				}
 			}
 		}
@@ -2325,7 +2325,7 @@ void __stdcall ctf_objective_update(long object_index)
 				{
 					long target_player_index = target_user_index == NONE ? NONE : g_local_player_assignments->entries[target_user_index];
 					if (target_player_index != NONE && ctf_player_get(target_player_index)->team == target_team)
-						new_hud_flash_warning_icon(target_user_index, 8, 1, NONE);
+						new_hud_flash_warning_icon(target_user_index, (int)_hud_warning_bomb_planted, 1, NONE);
 				}
 			}
 		}

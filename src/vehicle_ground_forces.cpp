@@ -536,7 +536,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					{
 						s_impact *other = impact_get(havok_impact_list_get(component->impact_list_index)->impact_indices[j]);
 
-						if (other->ground_contact_index != NONE && !other->is_shared_sound &&
+						if (other->friction_point_index != NONE && !other->is_shared_sound &&
 							other->material_a == c_surface_material_index(impact->material_a) &&
 							other->material_b == c_surface_material_index(impact->material_b))
 						{

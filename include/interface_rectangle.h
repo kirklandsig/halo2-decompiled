@@ -34,30 +34,19 @@ struct short_rectangle2d;
 /* Each corner pairs a screen position with texture coordinates and a packed ARGB color. */
 struct s_interface_quad_vertex
 {
-	point2f position;
-	point2f texture;
+	union
+	{
+		point2f position;
+		struct { real x, y; };
+	};
+	union
+	{
+		point2f texture;
+		struct { real u, v; };
+	};
 	dword color;
 };
 CHECK_SIZE(s_interface_quad_vertex, 0x14);
-
-/* The first render globals entry supplies its default bitmap tag for solid fills. */
-struct s_interface_rectangle_globals_entry
-{
-	byte unknown00[0x60];
-	dword bitmap_group_tag;
-	long bitmap_tag_index;
-};
-CHECK_OFFSET(s_interface_rectangle_globals_entry, bitmap_tag_index, 0x64);
-
-/* The part of the globals tag that locates the render globals. */
-struct s_interface_rectangle_globals
-{
-	byte unknown000[0x108];
-	long entry_count;
-	s_interface_rectangle_globals_entry *entries;
-};
-CHECK_OFFSET(s_interface_rectangle_globals, entry_count, 0x108);
-CHECK_OFFSET(s_interface_rectangle_globals, entries, 0x10c);
 
 /* The draw takes a tint from each stage. A null color gives white. */
 struct s_quad_color

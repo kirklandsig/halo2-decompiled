@@ -257,7 +257,8 @@ struct s_sprite_placement
 	byte *item_animations;
 };
 
-/* Opposite corners of a sprite or widget before or after projection. */
+/* Opposite corners of a sprite or widget before or after projection.
+   The HUD passes box2f texture bounds in the same order. */
 struct s_float_rect
 {
 	real x0;

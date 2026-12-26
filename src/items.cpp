@@ -463,45 +463,6 @@ s_item_type_definition g_object_type_item =
 	{ &g_object_type_base, &g_object_type_item }
 };
 
-// Equipment extends this item tag with the pickup settings in s_pickup_equipment_tag.
-struct s_item_definition
-{
-	s_object_definition object;
-	union
-	{
-		dword flags;
-		byte flags_low;
-		struct
-		{
-			dword : 1;
-			dword detonates_on_impulse : 1;
-			dword : 30;
-		};
-	};
-	byte unknown0c0[4];
-	real scale_multiplayer;
-	real scale;
-	byte unknown0cc[0xfc - 0xcc];
-	s_tag_reference impact_sound;
-	s_tag_array bitmaps;
-	s_tag_reference detonation_damage;
-	real delay_lower;
-	real delay_upper;
-	s_tag_reference countdown_effect;
-	s_tag_reference detonation_effect;
-};
-CHECK_OFFSET(s_item_definition, flags, 0xbc);
-CHECK_OFFSET(s_item_definition, scale_multiplayer, 0xc4);
-CHECK_OFFSET(s_item_definition, scale, 0xc8);
-CHECK_OFFSET(s_item_definition, impact_sound.tag_index, 0x100);
-CHECK_OFFSET(s_item_definition, bitmaps, 0x104);
-CHECK_OFFSET(s_item_definition, detonation_damage.tag_index, 0x110);
-CHECK_OFFSET(s_item_definition, delay_lower, 0x114);
-CHECK_OFFSET(s_item_definition, delay_upper, 0x118);
-CHECK_OFFSET(s_item_definition, countdown_effect.tag_index, 0x120);
-CHECK_OFFSET(s_item_definition, detonation_effect.tag_index, 0x128);
-CHECK_SIZE(s_item_definition, 0x12c);
-
 // Carried items keep scale 1. A loose item uses its game mode's scale, limited to 0.5 through 3.
 // A nonpositive setting also gives scale 1.
 // @retail 0x10dad0

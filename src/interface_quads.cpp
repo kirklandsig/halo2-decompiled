@@ -3,6 +3,8 @@
 // bitmaps such as teammate markers around a fixed point on the screen.
 
 #include "interface_rectangle.h"
+#include "camera_storage.h"
+#include "interface_bitmap_quad.h"
 #include "bitmap_sequences.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -13,14 +15,6 @@
 
 long g_render_split_screen_layout;
 extern long g_render_player_view_count;
-
-struct s_short_rectangle_edges
-{
-	short top;
-	short left;
-	short bottom;
-	short right;
-};
 
 enum
 {
@@ -36,14 +30,14 @@ void split_screen_draw_dividers(void)
 {
 	if (g_render_player_view_count > 1)
 	{
-		s_short_rectangle_edges divider;
+		short_rectangle2d divider;
 		if (g_render_split_screen_layout == 1)
 		{
 			divider.top = k_screen_middle_y - k_divider_half_width;
 			divider.left = 0;
 			divider.bottom = k_screen_middle_y + k_divider_half_width;
 			divider.right = k_screen_width;
-			interface_rectangle_fill((short_rectangle2d const *)&divider, k_black_color);
+			interface_rectangle_fill(&divider, k_black_color);
 			if (g_render_player_view_count > 2)
 			{
 				if (g_render_player_view_count == 3)
@@ -52,7 +46,7 @@ void split_screen_draw_dividers(void)
 					divider.left = k_screen_middle_x - k_divider_half_width;
 					divider.bottom = k_screen_height;
 					divider.right = k_screen_middle_x + k_divider_half_width;
-					interface_rectangle_fill((short_rectangle2d const *)&divider, k_black_color);
+					interface_rectangle_fill(&divider, k_black_color);
 				}
 				else
 				{
@@ -60,7 +54,7 @@ void split_screen_draw_dividers(void)
 					divider.left = k_screen_middle_x - k_divider_half_width;
 					divider.bottom = k_screen_height;
 					divider.right = k_screen_middle_x + k_divider_half_width;
-					interface_rectangle_fill((short_rectangle2d const *)&divider, k_black_color);
+					interface_rectangle_fill(&divider, k_black_color);
 				}
 			}
 		}
@@ -70,7 +64,7 @@ void split_screen_draw_dividers(void)
 			divider.left = k_screen_middle_x - k_divider_half_width;
 			divider.bottom = k_screen_height;
 			divider.right = k_screen_middle_x + k_divider_half_width;
-			interface_rectangle_fill((short_rectangle2d const *)&divider, k_black_color);
+			interface_rectangle_fill(&divider, k_black_color);
 			if (g_render_player_view_count > 2)
 			{
 				if (g_render_player_view_count == 3)
@@ -79,7 +73,7 @@ void split_screen_draw_dividers(void)
 					divider.top = k_screen_middle_y - k_divider_half_width;
 					divider.bottom = k_screen_middle_y + k_divider_half_width;
 					divider.right = k_screen_width;
-					interface_rectangle_fill((short_rectangle2d const *)&divider, k_black_color);
+					interface_rectangle_fill(&divider, k_black_color);
 				}
 				else
 				{
@@ -87,25 +81,12 @@ void split_screen_draw_dividers(void)
 					divider.top = k_screen_middle_y - k_divider_half_width;
 					divider.bottom = k_screen_middle_y + k_divider_half_width;
 					divider.right = k_screen_width;
-					interface_rectangle_fill((short_rectangle2d const *)&divider, k_black_color);
+					interface_rectangle_fill(&divider, k_black_color);
 				}
 			}
 		}
 	}
 }
-
-struct s_bitmap_screen_position
-{
-	short x;
-	short y;
-};
-
-struct s_bitmap_quad_vertex
-{
-	point2f position;
-	point2f texture;
-	dword color;
-};
 
 // Place the bitmap's registration point at screen_position and rotate about it by angle in radians.
 // The bounds are fractions of the original bitmap. Null bounds draw the whole bitmap.
@@ -120,9 +101,9 @@ void bitmap_draw_about_origin(byte const *bitmap, s_bitmap_screen_position const
 	if (!bounds)
 		bounds = &full_bounds;
 	dword vertex_color = ((dword)(alpha * 255.0f) << 24) | 0xffffff;
-	s_bitmap_quad_vertex vertices[4];
+	s_interface_quad_vertex vertices[k_quad_corner_count];
 	// Visit the bitmap corners clockwise from the top left before rotating them about the registration point.
-	for (short corner = 0; corner < 4; corner++)
+	for (short corner = 0; corner < (int)k_quad_corner_count; corner++)
 	{
 		real u = ((corner + 1) & 2) ? bounds->x1 : bounds->x0;
 		real v = corner > 1 ? bounds->y1 : bounds->y0;

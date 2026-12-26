@@ -11,6 +11,7 @@
 #include "screen_effects.h"
 #include "shader_pass_state.h"
 #include "interface_rectangle.h"
+#include "interface_bitmap_quad.h"
 #include "bitmap_sequences.h"
 #include "filter_storage.h"
 #include "render_globals_definition.h"
@@ -572,12 +573,6 @@ D3DSurface *g_shadow_map_color_surface;
 D3DTexture *g_render_shared_target_texture;
 D3DSurface *g_render_target_33_surface, *g_render_target_34_surface, *g_render_target_35_surface, *g_render_target_36_surface, *g_render_target_37_surface, *g_render_target_38_surface, *g_render_shared_depth_surface;
 
-struct s_screen_quad_vertex
-{
-	real x, y, u, v;
-	dword color;
-};
-
 // Draws a quad from four corners with position, texture coordinates and color.
 // @retail 0x363a0
 void __stdcall interface_quad_draw_corners(void *vertices)
@@ -586,8 +581,8 @@ void __stdcall interface_quad_draw_corners(void *vertices)
 	{
 		texture_stages_apply();
 		D3DDevice::Begin(D3DPT_TRIANGLEFAN);
-		s_screen_quad_vertex const *vertex = (s_screen_quad_vertex *)vertices;
-		for (long i = 0; i < 4; ++i, ++vertex)
+		s_interface_quad_vertex const *vertex = (s_interface_quad_vertex *)vertices;
+		for (long i = 0; i < (int)k_quad_corner_count; ++i, ++vertex)
 		{
 			D3DDevice_SetVertexDataColor(k_vertex_attribute_color, vertex->color);
 			D3DDevice_SetVertexData2f(k_vertex_attribute_texture_coordinates, vertex->u, vertex->v);
@@ -2835,7 +2830,7 @@ void __stdcall transparent_item_draw_geometry(void *payload)
 		request->end(request->data);
 }
 
-typedef bool (__stdcall *t_glyph_quad_callback)(s_screen_quad_vertex *vertices, void *context);
+typedef bool (__stdcall *t_glyph_quad_callback)(s_interface_quad_vertex *vertices, void *context);
 
 // Draws a part of a character from the font bitmap as a colored quad. A callback may change the corners or,
 // by returning false, stop the draw.
@@ -2844,7 +2839,7 @@ void text_draw_glyph_quad(short const *rectangle, real x, real y, long width, lo
 	short u_offset, short v_offset, real scale, dword color,
 	t_glyph_quad_callback callback, void *context)
 {
-	s_screen_quad_vertex vertices[4];
+	s_interface_quad_vertex vertices[k_quad_corner_count];
 	short u = rectangle[2] + u_offset;
 	short v = rectangle[3] + v_offset;
 	vertices[0].color = vertices[1].color = vertices[2].color = vertices[3].color = color;
@@ -5818,7 +5813,7 @@ void __stdcall interface_quad_set_material(void *material)
 		sampler_state_write(stage, D3DTSS_COLORSIGN, 0);
 		sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
 		++stage;
-	} while (stage < 3);
+	} while (stage < (int)k_interface_quad_stage_count);
 	if (source->bitmaps[0] && !source->preserve)
 	{
 		// The pixel shader. The first two stages multiply each bitmap by its color and the first bitmap by the
@@ -5826,8 +5821,8 @@ void __stdcall interface_quad_set_material(void *material)
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = (((source->bitmaps[2] != 0) << 5) |
 			(source->bitmaps[1] != 0)) << 5 | (source->bitmaps[0] != 0);
-		color4f colors[3];
-		for (long i = 0; i < 3; ++i)
+		color4f colors[k_interface_quad_stage_count];
+		for (long i = 0; i < (int)k_interface_quad_stage_count; ++i)
 		{
 			color3f const *color = source->colors[i].color;
 			*(color3f *)&colors[i].red = color ? *color : *(color3f *)g_color_rgb_white;
@@ -7182,7 +7177,7 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 		sampler_state_write(stage, D3DTSS_COLORSIGN, 0);
 		sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
 		++stage;
-	} while (stage < 3);
+	} while (stage < (int)k_interface_quad_stage_count);
 	vertex_shader_select_global_variant(0, 0, _global_vertex_shader_interface_quad);
 	select_immediate_descriptor(_vertex_layout_screen_quad);
 	vertex_shader_apply(g_shader_storage.binding_cache);
@@ -7234,7 +7229,7 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = (((quad->bitmaps[2] != 0) << 5) |
 			(quad->bitmaps[1] != 0)) << 5 | (quad->bitmaps[0] != 0);
-		color4f colors[3];
+		color4f colors[k_interface_quad_stage_count];
 		color3f const *color0 = quad->colors[0].color;
 		memcpy(&colors[0].red, color0 ? color0 : (color3f const *)g_color_rgb_white, sizeof(color3f));
 		color3f const *color1 = quad->colors[1].color;

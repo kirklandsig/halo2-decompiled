@@ -1691,6 +1691,7 @@ char const *g_hs_empty_string_default = "";
 extern char const g_hs_usage_object[] = "<object>";
 extern char const g_hs_usage_expression[] = "<expression>";
 extern char const g_hs_usage_script_name[] = "<script name>";
+// As in the original, the usage text omits the optional timeout after the polling interval.
 extern char const g_hs_usage_boolean_optional_short[] = "<boolean> [<short>]";
 extern char const g_hs_usage_optional_script[] = "[<script>]";
 extern char const g_hs_usage_short_optional_script[] = "<short> [<script>]";
@@ -1708,12 +1709,13 @@ long hs_cast_primitive_value(long thread_index, short value_type, short type, lo
 
 inline s_hs_thread *hs_thread_get(long thread_index)
 {
-	return (s_hs_thread *)(g_hs_threads->data + (thread_index & k_hs_datum_index_mask) * sizeof(s_hs_thread));
+	return (s_hs_thread *)(g_hs_threads->data + (thread_index & k_record_pool_index_mask) * sizeof(s_hs_thread));
 }
 
 inline s_hs_expression_node *hs_expression_get(long expression_index)
 {
-	return (s_hs_expression_node *)(g_hs_expression_nodes->data + (expression_index & k_hs_datum_index_mask) * sizeof(s_hs_expression_node));
+	return (s_hs_expression_node *)(g_hs_expression_nodes->data +
+		(expression_index & k_record_pool_index_mask) * sizeof(s_hs_expression_node));
 }
 
 inline s_hs_script *hs_script_get(long script_index)
@@ -2440,11 +2442,12 @@ void __stdcall hs_evaluate_random_sequence(short function_index, long thread_ind
 			next = hs_expression_get(next)->next_node_index;
 			(*count)++;
 		}
-		memset(used, 0, ((*count + 31) >> 5) * sizeof(dword));
+		memset(used, 0, ((*count + 31) >> (int)k_hs_word_shift) * sizeof(dword));
 	}
 	short choice_count = *count;
-	g_random_seeds->deterministic_seed = g_random_seeds->deterministic_seed * 0x19660d + 0x3c6ef35f;
-	short first = (short)(((g_random_seeds->deterministic_seed >> 16) * choice_count) >> 16);
+	g_random_seeds->deterministic_seed = g_random_seeds->deterministic_seed * (int)k_random_multiplier +
+		(int)k_random_increment;
+	short first = (short)(((g_random_seeds->deterministic_seed >> (int)k_random_result_shift) * choice_count) >> 16);
 	short offset = 0;
 	for (; offset < *count; offset++)
 	{
@@ -2660,7 +2663,7 @@ void __stdcall hs_evaluate_set_variable_from_expression(short function_index, lo
 	long variable_index = name->next_node_index;
 	s_hs_expression_node *nodes = (s_hs_expression_node *)g_hs_expression_nodes->data;
 	frame->size += (long)sizeof(long);
-	s_hs_expression_node *variable = &nodes[variable_index & k_hs_datum_index_mask];
+	s_hs_expression_node *variable = &nodes[variable_index & k_record_pool_index_mask];
 	long *global_index = &variable->value;
 	word initial_index = (word)*global_index;
 	short type = (initial_index & k_hs_external_global_flag) ?
@@ -2673,7 +2676,8 @@ void __stdcall hs_evaluate_set_variable_from_expression(short function_index, lo
 			long list_index = hs_global_get_value(*global_index);
 			if (list_index != NONE)
 			{
-				s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & k_hs_datum_index_mask];
+				s_script_object_list *list =
+					&((s_script_object_list *)g_object_list_headers->data)[list_index & k_record_pool_index_mask];
 				list->reference_count--;
 			}
 		}
@@ -2692,7 +2696,8 @@ void __stdcall hs_evaluate_set_variable_from_expression(short function_index, lo
 			long list_index = hs_global_get_value(*global_index);
 			if (list_index != NONE)
 			{
-				s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & k_hs_datum_index_mask];
+				s_script_object_list *list =
+					&((s_script_object_list *)g_object_list_headers->data)[list_index & k_record_pool_index_mask];
 				list->reference_count++;
 			}
 		}
@@ -2730,7 +2735,8 @@ void hs_scheduler_map_begin(void)
 			s_hs_global *global = &g_scenario->globals[i];
 			long slot = HS_GLOBAL_SLOT(i);
 			long value_index = record_pool_allocate_at_index(g_hs_global_values, slot);
-			s_hs_global_value *value = &((s_hs_global_value *)g_hs_global_values->data)[value_index & k_hs_datum_index_mask];
+			s_hs_global_value *value =
+				&((s_hs_global_value *)g_hs_global_values->data)[value_index & k_record_pool_index_mask];
 			thread->script_index = NONE;
 			thread->frame->size = 0;
 			long *result = (long *)&value->value;
@@ -2750,7 +2756,8 @@ void hs_scheduler_map_begin(void)
 					long list_index = ((s_hs_global_value *)values->data)[value_slot].value.bits;
 					if (list_index != NONE)
 					{
-						s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & k_hs_datum_index_mask];
+						s_script_object_list *list =
+							&((s_script_object_list *)g_object_list_headers->data)[list_index & k_record_pool_index_mask];
 						list->reference_count++;
 					}
 				}
@@ -2913,7 +2920,7 @@ void __stdcall hs_on_object_deleted(long object_index)
 					{
 						// Indexing the typed array changes the generated address calculation.
 						byte *list = g_object_list_headers->data +
-							(list_index & k_hs_datum_index_mask) * (long)sizeof(s_script_object_list);
+							(list_index & k_record_pool_index_mask) * (long)sizeof(s_script_object_list);
 
 						// Keep a list that still has other members.
 						if (*(short *)(list + (long)offsetof(s_script_object_list, count)) != 0)

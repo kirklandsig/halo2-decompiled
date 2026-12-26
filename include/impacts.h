@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "layout_checks.h"
 
 /* A 16-bit index selects a global material. NONE means no material is set. */
 class c_surface_material_index
@@ -59,7 +60,81 @@ struct s_impact_data
 	s_physics_model_shape_key shape;
 };
 
-struct s_impact;
+enum e_impact_type
+{
+	_impact_hit = 0,
+	_impact_quiet = 1,
+	_impact_rolling = 2,
+	_impact_sliding = 3
+};
+
+// Playback can lag behind the contact. The three e_impact_type fields record the current
+// motion, the mode still playing and the change waiting for its timer.
+struct s_impact
+{
+	short salt;
+	union
+	{
+		byte flags;
+		struct
+		{
+			byte : 1;
+			byte component_b_faster : 1;
+			byte : 6;
+		};
+	};
+	char sort_index;
+	real priority; // Squared camera distance, scaled by 1.5 during updates for playing sounds or effects
+	short reference_count; // Contacts, joints and friction points can hold references
+	char inactive_ticks;
+	char sound_size;
+	char type;
+	char friction_point_index; /* NONE for ordinary contacts and joints. */
+	bool is_shared_sound;
+	byte is_braking_or_locked;
+	char impulse_ticks;
+	bool has_pending_impulse;
+	byte unknown12[2];
+	real peak_impulse_strength;
+	real pending_impulse_strength;
+	char impulse_age_ticks;
+	char playback_mode;
+	char active_type_ticks;
+	char pending_type;
+	char pending_type_ticks;
+	byte unknown21[3];
+	long component_a;
+	long component_b;
+	c_surface_material_index material_a;
+	c_surface_material_index material_b;
+	long looping_sound_a;
+	long looping_sound_b;
+	long effect_a;
+	long effect_b;
+	real contact_impulse;
+	real tangential_speed;
+	real sliding_level;
+	real rolling_level;
+	vector3f motion_direction;
+	vector3f normal;
+	point3f position;
+	point3f local_position_a;
+	point3f local_position_b;
+	real peak_speed_squared;
+	char peak_speed_age_ticks;
+	char continuous_ticks;
+	byte unknown92[2];
+	long last_impulse_time;
+	real last_impulse_scale;
+	s_physics_model_shape_key shape;
+};
+
+CHECK_SIZE(s_impact, 0xa0);
+CHECK_OFFSET(s_impact, priority, 0x4);
+CHECK_OFFSET(s_impact, type, 0xc);
+CHECK_OFFSET(s_impact, reference_count, 0x8);
+CHECK_OFFSET(s_impact, friction_point_index, 0xd);
+CHECK_OFFSET(s_impact, material_a, 0x2c);
 struct s_impact_sound_location;
 struct s_impact_component_iterator;
 

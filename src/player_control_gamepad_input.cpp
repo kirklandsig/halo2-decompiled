@@ -386,8 +386,8 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 
 		/* With two weapons, save the offhand trigger for firing and suppress its usual action.
 		   If either weapon goes away while that trigger is down, suppress both uses until release. */
-		long offhand_fire_frames = button_frames[mapped_input.dual_fire_button_index];
-		byte *trigger_button_frames = &button_frames[mapped_input.dual_fire_button_index];
+		long offhand_fire_frames = button_frames[mapped_input.dual_fire_action_index];
+		byte *trigger_button_frames = &button_frames[mapped_input.dual_fire_action_index];
 		if (control_state->unit_index != NONE &&
 			((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->current_weapon_index != NONE &&
 			((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->secondary_weapon_index != NONE)
