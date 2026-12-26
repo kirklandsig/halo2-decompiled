@@ -22,118 +22,131 @@ from tests.common import bit_place, check, replaced
 from tests.made_up import PlayedGame, walking_sticks
 
 
+def faults_of_a_run(verb, engine, variant, quick=1.0, spends=True, kept=None, free=False, late=0, old=0):
+    """What {game runs 8} or {game fires 20} (VERB) finds wrong on a made-up game: a player that runs QUICK times as
+    fast as the first, and whose weapon SPENDS what it is loaded with, or is loaded with nothing left over (FREE)."""
+    game = PlayedGame(engine, {0x46: 0, 0x60: 1} | variant)
+    headers, unit, weapon = 0x7c00, 0x7000, 0x7400
+    game.names.update({OBJECTS: 0x110})
+    game.put(0x110, "<I", 0x120)
+    game.put(0x120 + POOL_DATA, "<I", headers)
+    for number, at in ((0x10, unit), (0x12, weapon)):
+        game.put(headers + number * HEADER_SIZE + 8, "<I", at)
+    game.put(unit + UNIT_WEAPONS, "<4i", 0x12, -1, -1, -1)
+    game.put(game.ENGINE + OWN_AT, "<H", 1)
+    rounds, lines, place, down = [90, 20], [], 0.0, set()
+    probe = Probe(None, game.names.get, lambda mem: None)
+    probe.mem, probe.tick, probe.pad_line, probe.kept = game, 0, lines.append, {} if kept is None else kept
+    steps = {"runs": run_ahead, "fires": fire_rounds}[verb](probe, 8 if verb == "runs" else 20)
+    wait, gone = lambda: True, [0]
+    if late:        # (the game has gone on by some ticks when the place is read, more at one look than at another)
+        probe.clock = lambda: probe.tick + gone[0]
+    for tick in range(2000):
+        probe.tick = tick
+        down = {line.split()[0] for line in lines[-1:]} if verb == "runs" else set(lines[-1:])
+        game.put(weapon + ROUNDS_AT, "<2h", *rounds)
+        gone[0] = late * (tick // 10 % 2) - old * (tick == 40)      # (OLD: one place is some ticks old)
+        game.put(unit + UNIT_PLACE, "<3f", place + gone[0] * quick * 2.25 / 30, 0.0, 0.0)
+        if wait():
+            try:
+                wait = next(steps)
+            except StopIteration:
+                break
+        place += quick * 2.25 / 30
+        if any(line.startswith("down") for line in down) and tick % 3 == 0:
+            rounds[1] -= rounds[1] > 0
+            if not rounds[1] and (rounds[0] or free):
+                rounds = [max(rounds[0] - 30 * spends, 0), 20]
+    assert probe.results and "stick left 0 0" in lines or verb == "fires" and lines[-1].startswith("up"), lines
+    return measurement_faults(probe.results)
+
+
 @check
 def a_player_is_held_to_its_speed_and_rounds():
     """{game runs N} and {game fires N} on a made-up game: a juggernaut's speed is measured against that of the first
     player, and its weapon is loaded again with nothing left over with setting 0x46, not without it."""
-
-    def said(verb, engine, variant, quick=1.0, spends=True, kept=None, free=False, late=0, old=0):
-        game = PlayedGame(engine, {0x46: 0, 0x60: 1} | variant)
-        headers, unit, weapon = 0x7c00, 0x7000, 0x7400
-        game.names.update({OBJECTS: 0x110})
-        game.put(0x110, "<I", 0x120)
-        game.put(0x120 + POOL_DATA, "<I", headers)
-        for number, at in ((0x10, unit), (0x12, weapon)):
-            game.put(headers + number * HEADER_SIZE + 8, "<I", at)
-        game.put(unit + UNIT_WEAPONS, "<4i", 0x12, -1, -1, -1)
-        game.put(game.ENGINE + OWN_AT, "<H", 1)
-        rounds, lines, place, down = [90, 20], [], 0.0, set()
-        probe = Probe(None, game.names.get, lambda mem: None)
-        probe.mem, probe.tick, probe.pad_line, probe.kept = game, 0, lines.append, {} if kept is None else kept
-        steps = {"runs": run_ahead, "fires": fire_rounds}[verb](probe, 8 if verb == "runs" else 20)
-        wait, gone = lambda: True, [0]
-        if late:        # (the game has gone on by some ticks when the place is read, more at one look than at another)
-            probe.clock = lambda: probe.tick + gone[0]
-        for tick in range(2000):
-            probe.tick = tick
-            down = {line.split()[0] for line in lines[-1:]} if verb == "runs" else set(lines[-1:])
-            game.put(weapon + ROUNDS_AT, "<2h", *rounds)
-            gone[0] = late * (tick // 10 % 2) - old * (tick == 40)      # (OLD: one place is some ticks old)
-            game.put(unit + UNIT_PLACE, "<3f", place + gone[0] * quick * 2.25 / 30, 0.0, 0.0)
-            if wait():
-                try:
-                    wait = next(steps)
-                except StopIteration:
-                    break
-            place += quick * 2.25 / 30
-            if any(line.startswith("down") for line in down) and tick % 3 == 0:
-                rounds[1] -= rounds[1] > 0
-                if not rounds[1] and (rounds[0] or free):
-                    rounds = [max(rounds[0] - 30 * spends, 0), 20]
-        assert probe.results and "stick left 0 0" in lines or verb == "fires" and lines[-1].startswith("up"), lines
-        return measurement_faults(probe.results)
     with replaced(feet=walking_sticks, player_at=lambda probe: 0):
         for variant, engine, spends, free, right in (
                 ({}, 3, True, False, True), ({}, 3, False, False, False), ({}, 7, True, False, True),
                 ({}, 7, False, False, False), ({0x46: 1}, 7, True, True, True), ({0x46: 1}, 7, True, False, False)):
-            wrong = said("fires", engine, variant, spends=spends, free=free)
+            wrong = faults_of_a_run("fires", engine, variant, spends=spends, free=free)
             assert (not wrong) == right, (variant, engine, spends, free, wrong)
-        kept = {}
-        assert not said("runs", 3, {}, kept=kept) and not said("runs", 7, {0x60: 2}, 1.5, kept=kept)
-        assert not said("runs", 7, {0x60: 0}, 0.75, kept=kept) and not said("runs", 7, {0x60: 1}, kept=kept)
-        assert said("runs", 7, {0x60: 2}, kept=kept) and said("runs", 7, {0x60: 0}, 1.5, kept=kept)
-        assert not said("runs", 3, {}, kept=kept, late=3) and not said("runs", 7, {0x60: 2}, 1.5, kept=kept, late=3)
-        assert not said("runs", 3, {}, kept=kept, old=2) and not said("runs", 7, {0x60: 2}, 1.5, kept=kept, old=2)
+        kept = {}       # (the first run of all is the measure for the others)
+        for engine, speed, quick, reading, right in (
+                (3, 1, 1.0, {}, True), (7, 2, 1.5, {}, True), (7, 0, 0.75, {}, True), (7, 1, 1.0, {}, True),
+                (7, 2, 1.0, {}, False), (7, 0, 1.5, {}, False), (3, 1, 1.0, {"late": 3}, True),
+                (7, 2, 1.5, {"late": 3}, True), (3, 1, 1.0, {"old": 2}, True), (7, 2, 1.5, {"old": 2}, True)):
+            wrong = faults_of_a_run("runs", engine, {0x60: speed}, quick, kept=kept, **reading)
+            assert (not wrong) == right, (engine, speed, quick, reading, wrong)
 
-        def shot(kept, takes, variant={}, carrier=None, wall=False):
-            """{game hits 6}: the other player comes from ahead, and each press of the trigger takes TAKES of its
-            shields; or each strike, when the CARRIER of a ball is the one that is asked (0). A WALL is between the two
-            until the player turns away once."""
-            game = PlayedGame(2 if carrier is None else 3, {0x68: 0, 0x69: 0, 0x2c: 1, 0x66: 0} | variant)
-            if carrier is not None:
-                game.put(game.ENGINE + THINGS, "<Iihxxii", 1, 0x12, -1, 0x10 + carrier, 0x710000 + carrier)
-            headers, units, shield, lines = 0x7c00, 0x7000, 3.0, []
-            game.names.update({OBJECTS: 0x110})
-            game.put(0x110, "<I", 0x120)
-            game.put(0x120 + POOL_DATA, "<I", headers)
-            for i in (0, 1):
-                game.put(headers + (0x10 + i) * HEADER_SIZE + 8, "<I", units + i * 0x400)
-                game.put(units + i * 0x400 + UNIT_WEAPONS, "<4i", -1, -1, -1, -1)
-                game.put(units + i * 0x400 + UNIT_PLACE, "<3f", 5.0 * i, 0.0, 0.0)
-            probe = Probe(None, game.names.get, lambda mem: None)
-            probe.mem, probe.tick, probe.kept = game, 0, kept
-            walked = set()
 
-            def pad_line(text, pad=None):
-                lines.append(text)
-                if text.startswith("stick") and not text.endswith(" 0 0"):
-                    walked.add(pad)
-                if not pad and re.match(r"stick right -?(0\.[4-9]|1)", text):
-                    away.append(probe.tick)
-            away = []
-            probe.pad_line = pad_line
-            probe.control = lambda pad=None: (0x10, 0.0, 0.0, 0.0, 0.0, False)
-            steps, wait, fired = FightForHits(probe, 6).run(), lambda: True, 0
-            for tick in range(1500):
-                probe.tick, probe.now = tick, tick / 30.0
-                far = max(5.0 - tick / 60.0, 1.0 if carrier == 0 else 1.5)       # (the two come together)
-                game.put(units + 0x400 + UNIT_PLACE, "<3f", far, 0.0, 0.0)
-                presses = sum(line.startswith("down") if carrier != 0 else line == "tap %s" % BUTTONS[4]
-                              for line in lines)
-                assert carrier != 0 or not any(line.startswith("down") for line in lines), lines
-                assert not presses or far < 3, far
-                shield, fired = shield - (0 if wall and not away else takes) * (presses - fired), presses
-                game.put(units + 0x400 + UNIT_LIFE, "<ff", 1.0, shield)
-                if wait():
-                    try:
-                        wait = next(steps)
-                    except StopIteration:
-                        break
-            assert (carrier == 0 or bool(away) == wall) and (1 in walked) == (carrier != 1), (away, walked)
-            return measurement_faults(probe.results)
+def faults_of_a_shot(kept, takes, variant={}, carrier=None, wall=False):
+    """{game hits 6}: the other player comes from ahead, and each press of the trigger takes TAKES of its
+    shields; or each strike, when the CARRIER of a ball is the one that is asked (0). A WALL is between the two
+    until the player turns away once."""
+    game = PlayedGame(2 if carrier is None else 3, {0x68: 0, 0x69: 0, 0x2c: 1, 0x66: 0} | variant)
+    if carrier is not None:
+        game.put(game.ENGINE + THINGS, "<Iihxxii", 1, 0x12, -1, 0x10 + carrier, 0x710000 + carrier)
+    headers, units, shield, lines = 0x7c00, 0x7000, 3.0, []
+    game.names.update({OBJECTS: 0x110})
+    game.put(0x110, "<I", 0x120)
+    game.put(0x120 + POOL_DATA, "<I", headers)
+    for i in (0, 1):
+        game.put(headers + (0x10 + i) * HEADER_SIZE + 8, "<I", units + i * 0x400)
+        game.put(units + i * 0x400 + UNIT_WEAPONS, "<4i", -1, -1, -1, -1)
+        game.put(units + i * 0x400 + UNIT_PLACE, "<3f", 5.0 * i, 0.0, 0.0)
+    probe = Probe(None, game.names.get, lambda mem: None)
+    probe.mem, probe.tick, probe.kept = game, 0, kept
+    walked = set()
+
+    def pad_line(text, pad=None):
+        lines.append(text)
+        if text.startswith("stick") and not text.endswith(" 0 0"):
+            walked.add(pad)
+        if not pad and re.match(r"stick right -?(0\.[4-9]|1)", text):
+            away.append(probe.tick)
+    away = []
+    probe.pad_line = pad_line
+    probe.control = lambda pad=None: (0x10, 0.0, 0.0, 0.0, 0.0, False)
+    steps, wait, fired = FightForHits(probe, 6).run(), lambda: True, 0
+    for tick in range(1500):
+        probe.tick, probe.now = tick, tick / 30.0
+        far = max(5.0 - tick / 60.0, 1.0 if carrier == 0 else 1.5)       # (the two come together)
+        game.put(units + 0x400 + UNIT_PLACE, "<3f", far, 0.0, 0.0)
+        presses = sum(line.startswith("down") if carrier != 0 else line == "tap %s" % BUTTONS[4]
+                      for line in lines)
+        assert carrier != 0 or not any(line.startswith("down") for line in lines), lines
+        assert not presses or far < 3, far
+        shield, fired = shield - (0 if wall and not away else takes) * (presses - fired), presses
+        game.put(units + 0x400 + UNIT_LIFE, "<ff", 1.0, shield)
+        if wait():
+            try:
+                wait = next(steps)
+            except StopIteration:
+                break
+    assert (carrier == 0 or bool(away) == wall) and (1 in walked) == (carrier != 1), (away, walked)
+    return measurement_faults(probe.results)
+
+
+@check
+def a_shot_takes_what_the_settings_say():
+    """{game hits N} on a made-up game: a shot takes 1.5 times as much with setting 0x68 and half as much with 0x69; a
+    carrier's strikes and what it takes itself go by its type's settings."""
+    with replaced(feet=walking_sticks, player_at=lambda probe: 0):
         kept = {}
         # (a measurement in which nothing came through goes wrong itself, and is no measure for the next)
         with replaced(PROBE_MOST=45.0):
-            assert shot(kept, 0.0, wall=True) and "a shot" not in kept, kept
-        assert (not shot(kept, 0.08) and not shot(kept, 0.08, wall=True) and not shot(kept, 0.12, {0x68: 1})
-                and not shot(kept, 0.04, {0x69: 1})), kept
-        assert not shot(kept, 0.06, {0x68: 1, 0x69: 1}) and shot(kept, 0.08, {0x68: 1}) and shot(kept, 0.08, {0x69: 1})
-        # a carrier takes half as much with its type's setting, and its strikes take 1.5 times as much with the harm at
-        # 0
-        assert not shot(kept, 0.04, {0x66: 1}, carrier=1) and shot(kept, 0.08, {0x66: 1}, carrier=1)
-        assert not shot(kept, 0.08, {0x2c: 0}, carrier=1) and shot(kept, 0.04, carrier=1)
-        assert (not shot(kept, 0.3, {0x2c: 0}, carrier=0) and not shot(kept, 0.2, carrier=0)
-                and shot(kept, 0.3, carrier=0))
+            assert faults_of_a_shot(kept, 0.0, wall=True) and "a shot" not in kept, kept
+        assert not faults_of_a_shot(kept, 0.08) and not faults_of_a_shot(kept, 0.08, wall=True), kept
+        # (a carrier takes half as much with its type's setting, and its strikes take 1.5 times as much with the harm
+        # at 0)
+        for takes, variant, carrier, right in (
+                (0.12, {0x68: 1}, None, True), (0.04, {0x69: 1}, None, True), (0.06, {0x68: 1, 0x69: 1}, None, True),
+                (0.08, {0x68: 1}, None, False), (0.08, {0x69: 1}, None, False), (0.04, {0x66: 1}, 1, True),
+                (0.08, {0x66: 1}, 1, False), (0.08, {0x2c: 0}, 1, True), (0.04, {}, 1, False),
+                (0.3, {0x2c: 0}, 0, True), (0.2, {}, 0, True), (0.3, {}, 0, False)):
+            wrong = faults_of_a_shot(kept, takes, variant, carrier)
+            assert (not wrong) == right, (takes, variant, carrier, wrong)
 
 
 @check
@@ -407,7 +420,7 @@ def a_player_ends_its_own_life_only_straight_down():
         probe = Probe(None, game.names.get, lambda mem: None)
         probe.mem, probe.tick, probe.now, probe.pad_line = game, 0, 0.0, line
         probe.control = lambda pad=None: (-1 if state["back"] else 0x10, 0.0, math.radians(view[0]), 0.0, 0.0, False)
-        probe.rules = type("Rules", (), {"own": [], "suicide": lambda self, player, tick: self.own.append(player)})()
+        probe.seen = type("GamesSeen", (), {"own": [], "suicide": lambda self, player, tick: self.own.append(player)})()
         steps, wait = end_own_lives(probe, 2), lambda: True
         with replaced(explore=walks):
             for tick in range(6000):
@@ -423,7 +436,7 @@ def a_player_ends_its_own_life_only_straight_down():
                     except StopIteration:
                         break
         assert state["up"] == 0.0, "the look's stick is still held"
-        return not measurement_faults(probe.results), state["thrown"], len(probe.rules.own), state["walks"], tick
+        return not measurement_faults(probe.results), state["thrown"], len(probe.seen.own), state["walks"], tick
     with replaced(feet=walking_sticks, player_at=lambda probe, pad=None: 0):
         assert dies()[:4] == (True, 2, 2, 0), dies()
         assert dies(blinks=True)[:4] == (True, 2, 2, 0), dies(blinks=True)

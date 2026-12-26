@@ -36,62 +36,68 @@ SCREEN_ID_SET_RE = re.compile(r"\bscreen_id\s*=\s*(\d+)\s*;")
 NUMBER_RE = re.compile(r"^(0x[0-9a-fA-F]+|\d+)$")
 
 
-def screen_names(src=GAME_SOURCE):
-    """Screen id -> the game source's class names for it: each screen's constructor passes its id to a screen base (or
-    an inline function of its mode that gives it), or its load procedure passes the id to the constructor (after the
-    parameters where the constructor takes the screen id there, or first), or sets it on the screen it made. An id may
-    be a number there or have a name."""
-    texts = []
+def screen_texts(src):
+    """The text of each source file that makes a screen, with its named numbers written out."""
+    out = []
     for path in sorted(glob.glob(os.path.join(src, "*.cpp"))):
         with open(path, errors="replace") as f:
             text = f.read()
         if any(word in text for word in SCREEN_WORDS):
-            texts.append(source_in_numbers(path))
-    ctors = []
-    for text in texts:
-        for m in SCREEN_CTOR_RE.finditer(text):
-            params = [p.strip() for p in m.group(2).split(",")]
-            ctors.append((m.group(1), params, m.group(3), m.group(4).strip(), text))
-    bases = set(SCREEN_BASES)
-    grew = True
-    while grew:
-        grew = False
-        for cls, params, base, first, _ in ctors:
-            if (cls not in bases and base in bases and params and params[0].split()[-1:] == ["screen_id"]
-                    and first == "screen_id"):
-                bases.add(cls)
-                grew = True
-    id_fourth = set(cls for cls, params, _, _, _ in ctors
-                    if len(params) > 3 and params[3].split()[-1:] == ["screen_id"])
-    names = {}
+            out.append(source_in_numbers(path))
+    return out
 
-    def add(sid, cls):
-        names.setdefault(int(sid), set()).add(cls)
-    for cls, params, base, first, text in ctors:
-        if base not in bases:
-            continue
-        if NUMBER_RE.match(first):
-            add(first, cls)
-            continue
+
+def screen_constructors(texts):
+    """[(its class, its parameters, the base it calls first, what it gives that one first)] of every constructor."""
+    return [(m.group(1), [p.strip() for p in m.group(2).split(",")], m.group(3), m.group(4).strip())
+            for text in texts for m in SCREEN_CTOR_RE.finditer(text)]
+
+
+def screen_bases(constructors):
+    """SCREEN_BASES and every class that is one of them for its own classes: its constructor takes the screen id first
+    and gives it to a base first."""
+    bases, more = set(), set(SCREEN_BASES)
+    while more:
+        bases |= more
+        more = set(cls for cls, params, base, first in constructors
+                   if base in bases and params[0].split()[-1:] == ["screen_id"] and first == "screen_id") - bases
+    return bases
+
+
+def ids_given_to_bases(texts, constructors):
+    """(id, class) for each constructor that gives a screen base a number, or an inline function of its mode."""
+    bases = screen_bases(constructors)
+    for cls, _, base, first in constructors:
         call = re.match(r"^(\w+)\s*\(", first)
-        if call:
-            for body in [m.group(1) for t in texts
-                         for m in re.finditer(SCREEN_ID_FUNC_RE % re.escape(call.group(1)), t, re.S)][:1]:
-                for sid in SCREEN_ID_SET_RE.findall(body):
-                    add(sid, cls)
-    # the plain words first: most files have none, and the patterns are slow over the whole source
+        if base in bases and NUMBER_RE.match(first):
+            yield first, cls
+        elif base in bases and call:
+            function = re.compile(SCREEN_ID_FUNC_RE % re.escape(call.group(1)), re.S)
+            body = next((m.group(1) for m in map(function.search, texts) if m), "")
+            yield from ((screen_id, cls) for screen_id in SCREEN_ID_SET_RE.findall(body))
+
+
+def ids_given_later(texts, constructors):
+    """(id, class) for each load procedure that gives a constructor the id or sets it on the screen it made, and each
+    constructor that sets another one for another window (the pause screen's stick and button layouts)."""
+    takes_it_fourth = set(cls for cls, params, _, _ in constructors
+                          if len(params) > 3 and params[3].split()[-1:] == ["screen_id"])
     for text in texts:
+        # (the plain words first: most files have none, and the patterns are slow over the whole source)
         if "parameters->channel" in text:
-            for m in SCREEN_NEW_RE.finditer(text):
-                if m.group(1) in id_fourth:
-                    add(m.group(2), m.group(1))
-            for m in SCREEN_NEW_FIRST_RE.finditer(text):
-                add(m.group(2), m.group(1))
+            yield from ((m.group(2), m.group(1)) for m in SCREEN_NEW_RE.finditer(text) if m.group(1) in takes_it_fourth)
+            yield from ((m.group(2), m.group(1)) for m in SCREEN_NEW_FIRST_RE.finditer(text))
         if "screen->screen_id" in text:
-            for m in SCREEN_SET_RE.finditer(text):
-                add(m.group(2), m.group(1))
-        # a constructor that gives itself another id in another window (the pause screen's stick and button layouts)
+            yield from ((m.group(2), m.group(1)) for m in SCREEN_SET_RE.finditer(text))
         if "\tset_screen_id(" in text:
-            for m in SCREEN_OWN_RE.finditer(text):
-                add(m.group(2), m.group(1))
-    return dict((k, "/".join(sorted(v))) for k, v in names.items())
+            yield from ((m.group(2), m.group(1)) for m in SCREEN_OWN_RE.finditer(text))
+
+
+def screen_names(src=GAME_SOURCE):
+    """Screen id -> the game source's class names for it. An id may be a number there or have a name."""
+    texts, names = screen_texts(src), {}
+    constructors = screen_constructors(texts)
+    for ids in (ids_given_to_bases, ids_given_later):
+        for screen_id, cls in ids(texts, constructors):
+            names.setdefault(int(screen_id), set()).add(cls)
+    return {screen_id: "/".join(sorted(classes)) for screen_id, classes in names.items()}

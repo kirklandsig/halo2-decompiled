@@ -1,5 +1,4 @@
 """--ready: when a step is made, on a clock of the check's own."""
-import json
 import os
 import re
 import struct
@@ -15,10 +14,9 @@ from runner.presses import press_rows
 from runner.ready import READY_END, ReadyClock, ready_steps, ready_times, ready_words
 from runner.scripts import CAMPAIGN, level_offsets, read_steps, script_settings
 from runner.step_driver import (
-    READY_BLIND, READY_FRAMES, READY_KEPT, READY_LEVEL, READY_PAUSED, READY_ROW, READY_SCREEN, READY_SHOWN,
-    READY_STILL, StepDriver)
-from runner.tables import keep_pictures
-from tests.common import PLAY, check, read_file, scratch_root, script_header, scripts, steps_of, written
+    READY_BLIND, READY_FRAMES, READY_LEVEL, READY_PAUSED, READY_ROW, READY_SCREEN, READY_SHOWN, READY_STILL,
+    StepDriver)
+from tests.common import PLAY, check, scratch_root, script_header, scripts, steps_of, written
 from tests.made_up import FakeMemory
 
 
@@ -293,43 +291,24 @@ def ready_plays_every_script_in_its_groups_order():
 
 @check
 def a_press_waits_for_its_screens_picture():
-    """With --pictures a press waits until a picture drawn READY_STILL after its screen came is there and the harness
-    has had time to keep it, and without it the press comes as before; the picture kept is the newest before its read,
-    at least a second after the previous read, under the path's name, the line and the screen it was read on; none is
-    kept for a press with no such picture."""
-    made = {}
-    for wants in (False, True):
-        lines = []
+    """With --pictures a press waits until a picture is there that was begun READY_STILL after its screen, or the press
+    before, came, however long pictures are on their way to the file; without it the press comes as before."""
+    for wants, late in ((False, 0.0), (True, 0.0), (True, 2.5)):
         steps = [{"line": n, "level": False, "press": True, "pad": 0, "button": "a-button", "screen": 6, "row": None,
                   "text": "+0 tap a-button"} for n in (1, 2)]
-        clock = ReadyClock(1)
+        clock, came = ReadyClock(1), 1.0
         clock.begin("x", 0.0)
-        driver = StepDriver("x", steps, {1: 0.0, 2: 0.0}, clock, 0, lines.append, 60.0, "any", wants)
-        for i in range(1, 2001):                # the screen is up from 1 s on; a picture is drawn each second
+        driver = StepDriver("x", steps, {1: 0.0, 2: 0.0}, clock, 0, [].append, 60.0, "any", wants)
+        for i in range(1, 2001):        # the screen is up from 1 s on; 60 frames a second, of which one has its picture
             now = i / 100.0
             driver.see(now, 6 if now >= 1 else 9, None, i)
-            driver.poll(now, now, (int(now) * 60, False))
-        made[wants] = [round(at, 1) for _, at, _ in driver.made]
-    # (the first picture seen 1.2 s after the screen came is the one at 3 s; the next was drawn later for certain)
-    first = 4 + READY_KEPT
-    assert made[False][0] < 7.5 and len(made[True]) == 2, made
-    assert made[True][0] >= first and made[True][1] - made[True][0] >= READY_STILL + READY_KEPT, made
-    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
-        os.makedirs(os.path.join(d, "run", "frames"))
-        frames = [{"number": n, "second": s} for n, s in ((10, 1.0), (20, 4.0), (30, 5.5), (40, 6.2), (50, 9.0))]
-        for f in frames:
-            written(os.path.join(d, "run", "frames", "frame-%06d.bmp" % f["number"]), str(f["number"]))
-        with open(os.path.join(d, "run", "report.json"), "w") as f:
-            json.dump({"frames": frames}, f)
-        data = {"name": "p", "presses": [
-            {"line": 7, "read": {"second": 5.0, "on": 9}}, {"line": 8, "read": {"second": 7.0, "on": 6}},
-            {"line": 9, "read": {"second": 7.5, "on": 7}}, {"line": 10, "read": None}]}
-        kept = os.path.join(d, "kept")
-        assert keep_pictures(data, os.path.join(d, "run"), kept) == 2
-        got = {}
-        for name in os.listdir(kept):
-            got[name] = read_file(os.path.join(kept, name))
-        assert got == {"p-007-0x9.bmp": "20", "p-008-0x6.bmp": "40"}, got
+            picture = max(0, int(now - late)) * 60 + 1
+            if driver.poll(now, now, (picture, False), int(now * 60)) is None:
+                continue
+            assert not wants or picture > (came + READY_STILL) * 60 + 1, (late, came, now, picture)
+            assert wants or now < 7.5, (came, now)
+            came = now
+        assert len(driver.made) == 2, (wants, late, driver.made)
 
 
 @check

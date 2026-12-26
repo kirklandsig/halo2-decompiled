@@ -18,7 +18,7 @@ OTHER_GROUND = 4.0
 def end_own_lives(probe, times):
     """The player at the step's gamepad throws grenades at its own feet until TIMES lives are gone, or its grenades
     are. One that leaves the player alive rolled away down a slope, so the next is thrown on other ground."""
-    rules, done, most = probe.rules, 0, probe.now + PROBE_MOST - 20
+    seen, done, most = probe.seen, 0, probe.now + PROBE_MOST - 20
 
     def dead():
         return (probe.control() or (-1,))[0] == -1
@@ -53,7 +53,7 @@ def end_own_lives(probe, times):
             break
         done += 1
         yield probe.ticks(4)
-        rules.suicide(me, probe.tick)
+        seen.suicide(me, probe.tick)
     probe.said([("own deaths", "%d" % times, "%d" % done, done == times)])
 
 
@@ -134,9 +134,9 @@ def strike_for_points(probe, times, spites=False):
         now, had, asks = read_game(probe.mem, probe.at), dict(points), [0, 0]
         for victim in taken:
             # (the role as it was before that death gave it to another)
-            died = (next((d["tick"] for d in reversed(probe.rules.games[-1]["deaths"]) if d["player"] == victim),
+            died = (next((d["tick"] for d in reversed(probe.seen.games[-1]["deaths"]) if d["player"] == victim),
                          probe.tick)
-                    if probe.rules.games else probe.tick)
+                    if probe.seen.games else probe.tick)
             each = points_of_a_strike(values, engine, had,
                                       next((who for tick, who in reversed(held) if tick < died), []), me, victim)
             asks = [a + b for a, b in zip(asks, each)]

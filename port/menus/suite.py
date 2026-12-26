@@ -205,7 +205,7 @@ def run_command(group, places, args):
     if len(names) > 1:
         cmd.append("--parallel")
     if args.pictures:
-        cmd += ["--pictures", args.pictures, "--every", "1"]
+        cmd += ["--pictures", args.pictures]
     if args.data:
         cmd += ["--data", args.data]
     if args.menus_out:

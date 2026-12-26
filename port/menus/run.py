@@ -33,13 +33,14 @@ if HERE not in sys.path:
 from runner import ROOT, arguments  # noqa: E402
 from runner.arguments import listed  # noqa: E402
 from runner.commands import last_of  # noqa: E402
+from runner.groups import game_groups  # noqa: E402
 from runner.loading import load_play_run  # noqa: E402
 from runner.path_run import PathRun, path_name  # noqa: E402
 from runner.port_bases import bases_of, free_shift, moved  # noqa: E402
 from runner.processes import STOPPING, stop_on_term  # noqa: E402
 from runner.ready import ReadyClock, ready_steps, ready_times  # noqa: E402
 from runner.screen_names import screen_names  # noqa: E402
-from runner.script_copies import pace_copy, slack_copies, slack_groups  # noqa: E402
+from runner.script_copies import pace_copy  # noqa: E402
 from runner.scripts import DEFAULTS, check_script, script_paths, script_settings  # noqa: E402
 from runner.tables import kept_table, summary_text, write_whole  # noqa: E402
 from runner.windows_program import build_windows_image  # noqa: E402
@@ -62,10 +63,6 @@ class Pass:
         self.clocks = {}            # with --ready, by a script's file name: (its game's clock, {line: second})
         self.scripts = [(path, self.checked(path)) for path in script_paths(args.scripts)]
         copies = os.path.join(args.menus_out, "scripts")
-        if args.slack is not None:
-            slacked = slack_copies(self.play, [path for path, _ in self.scripts], args.slack, copies)
-            self.scripts = [(slacked[p], self.checked(slacked[p])) if p in slacked else (p, steps)
-                            for p, steps in self.scripts]
         if args.ready is not None:
             self.set_clocks()
         if args.pace is not None:
@@ -91,7 +88,7 @@ class Pass:
         for path in paths:
             for line, why in ready_steps(self.play, path)[1]:
                 raise Refused("%s: line %d: %s" % (os.path.basename(path), line, why))
-        for group in slack_groups(paths, every=True):
+        for group in game_groups(paths):
             if len(group) > 1 and not args.parallel and args.plays and not args.check:
                 raise Refused("--ready waits for every copy of a game: play %s with --parallel" % ", ".join(
                     os.path.basename(path) for path in group))
@@ -100,12 +97,9 @@ class Pass:
                 self.clocks[os.path.basename(path)] = clock, times
 
     def own_settings(self):
-        """{path: its settings line's options}, with what --tags, --caches and --spread put in their place."""
+        """{path: its settings line's options}, with what --tags and --caches put in their place."""
         args, paths = self.args, [path for path, _ in self.scripts]
         own = {path: script_settings(path)[0] for path in paths}
-        untagged, spread = [path for path in paths if "--tag" not in own[path]], listed(args.spread)
-        for i, path in enumerate(untagged if spread else []):
-            own[path]["--tag"] = [spread[i % len(spread)]]
         for option, values in (("--tag", listed(args.tags)), ("--cache", listed(args.caches))):
             whole = len(values) == len(paths) and all(arguments.TAG_RE.match(v) and "." not in v for v in values)
             if values and not whole:

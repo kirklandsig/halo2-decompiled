@@ -23,10 +23,10 @@ READY_LEVEL = 300.0                 # the longest wait for a level mark, in seco
 # screen (0xe7: 1 to 23 s of it), and a pause screen or a dialog that the step before closed takes the press for itself
 # for a moment.
 READY_MENUS, READY_GOES = (0x6, 0x9, 0xd, 0xe, 0x10, 0x1e), 30
-# With --pictures a press also waits for a picture of its own screen, drawn so many seconds after the screen and the
-# press before came (screens and lists slide and fade in), and so many more until the harness has kept it. (The first
-# new picture may have been drawn with the screen still on its way: it is the one after it that counts.)
-READY_STILL, READY_KEPT = 1.2, 0.7
+# With --pictures a press also waits for a picture of its own screen, begun so many seconds after the screen and the
+# press before came (screens and lists slide and fade in). Several pictures can be on their way to the file at a time,
+# so it is known by its frame's number: with N frames presented by then, the one being drawn is N + 1.
+READY_STILL = 1.2
 # The main menu opens on the choice made last, which the game keeps in its preferences. The scripts are written for a
 # first start, so on kept preferences the runner brings the focus to the row that the first step there names, with moves
 # of its own.
@@ -56,7 +56,8 @@ class StepDriver:
         self.levels_shown, self.frame_from, self.frames_at, self.dark_at = 0, 0, None, None
         self.marked = self.stands = False
         self.turns_level = self.turns_menus = None
-        self.pictures, self.number, self.new_at, self.still_at = pictures, None, None, None
+        # (the newest picture's frame, and the first one whose picture may be kept for the next press)
+        self.pictures, self.number, self.kept_from = pictures, None, None
         self.kept, self.moves, self.finds = kept, [], []
         self.prober = None      # a measures.probe.Probe: measures before a step that names a measurement
         # (what films.read_film gave last; how long a step had waited as a film began)
@@ -100,8 +101,7 @@ class StepDriver:
         if step["button"] == "start-button" and step["screen"] is None and (
                 self.top is not None or now - self.top_at < READY_SCREEN or not self.playing()):
             return False
-        if self.pictures and step["press"] and self.still_at is None or \
-                self.still_at is not None and now - self.still_at < READY_KEPT:
+        if self.pictures and step["press"] and (self.kept_from is None or (self.number or 0) < self.kept_from):
             return False
         if step["screen"] is not None:
             if self.top != step["screen"] or now - self.top_at < READY_SCREEN or \
@@ -175,8 +175,9 @@ class StepDriver:
         self.count += 1
         self.lines[self.count] = step["line"]
 
-    def shown(self, now, picture):
-        """The newest picture: (its frame's number, whether it is black), or None for a run without one."""
+    def shown(self, now, picture, presented=None):
+        """The newest picture: (its frame's number, whether it is black), or None for a run without one. PRESENTED: how
+        many frames the program has presented, where pictures are kept."""
         number, black = picture or (None, False)
         if self.levels != self.levels_shown:
             self.levels_shown, self.frame_from, self.frames_at = self.levels, number or 0, None
@@ -184,25 +185,21 @@ class StepDriver:
             self.frames_at = now if number is not None else now - READY_SHOWN
         if black:
             self.dark_at = now
-        if self.pictures:
-            came = max(self.top_at, self.made_at or 0.0)
-            if self.still_at is not None and self.still_at < came:
-                self.still_at = None
-            if number != self.number:
-                self.number = number
-                if self.still_at is None and now - came >= READY_STILL:
-                    if self.new_at is not None and self.new_at >= came:
-                        self.still_at = now
-                    self.new_at = now
+        self.number = number
+        if now - max(self.top_at, self.made_at or 0.0) < READY_STILL:
+            self.kept_from = None
+        elif self.kept_from is None and presented is not None:
+            self.kept_from = presented + 2
 
-    def poll(self, now, second, picture=None):
-        """One look at NOW (SECOND of the run), PICTURE as for shown."""
-        self.shown(now, picture)
+    def poll(self, now, second, picture=None, presented=None):
+        """One look at NOW (SECOND of the run), PICTURE and PRESENTED as for shown. Gives the step it made, if it made
+        one."""
+        self.shown(now, picture, presented)
         if self.pass_film(now, second):
-            return
+            return None
         at = self.clock.time(now)
         if self.next >= len(self.steps) or at is None or at < self.times[self.steps[self.next]["line"]]:
-            return
+            return None
         step = self.steps[self.next]
         if not self.ready(step, now):
             if self.hold_from is None:
@@ -210,11 +207,11 @@ class StepDriver:
                 self.clock.hold(self.who, now)
             if self.move(step, now, second) or self.find_again(step, now, second) or now - self.hold_from < (
                     READY_LEVEL if step["level"] else self.most + (WALK_MOST if step.get("probe") else 0)):
-                return
+                return None
             self.failed.append(step["line"])
             if step["level"]:
                 self.clock.fail("no level began within %g s of the step before the level mark" % READY_LEVEL)
-                return
+                return None
             self.clock.gave_up()
         waited = 0.0
         if self.hold_from is not None:
@@ -238,6 +235,7 @@ class StepDriver:
             # line
             self.marked = True
             self.put(self.steps[self.next])
+        return step
 
     def over(self, now):
         """Why the run may end now, or None: its script stopped it, its group failed, or every copy has made its last

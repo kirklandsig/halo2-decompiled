@@ -4,11 +4,11 @@ import struct
 
 from measures.campaign import CAMPAIGN_STEPS
 from measures.gamepad import profile_measurement
+from measures.games_seen import GamesSeen
 from measures.layout import (
     CONTROL, CONTROL_ANGLES, CONTROL_FIRST, CONTROL_LEVELS, CONTROL_SIZE, CONTROL_UNIT, GAMEPAD_PREFERENCES,
     MAPPED, MAPPED_SIZE)
 from measures.profile import angle_between
-from measures.rules import Rules
 from measures.steps import DEEDS, LOOKS, step_measurement
 from measures.variant_steps import variant_measurement
 from runner.facts import TAGS
@@ -46,7 +46,7 @@ class Probe:
         self.front, self.clock = front, clock or (lambda: self.tick)
         self.add, self.address, self.session, self.pad, self.put = add, address, session, pad, put
         self.members, self.shared = members, {} if shared is None else shared
-        self.page, self.rules, self.kept = page, Rules(address), {}
+        self.page, self.seen, self.kept = page, GamesSeen(address), {}
         self.name = self.steps = self.wait = None
         self.addresses, self.results, self.finished = {}, [], set()
         self.mem = self.tick = None

@@ -169,7 +169,8 @@ class Windows:
             raise Missing("the program's map file, %s, is not beside it: port/link.py writes it there, and without it "
                           "nothing says where the game's variables are" % os.path.basename(names))
         table = winplay_image.read_map(names)[0]
-        self.at = {name: winplay_image.symbol_address(table, name) for name in (films.FILM, MANAGER, GAME_OPTIONS, INPUT)}
+        self.at = {name: winplay_image.symbol_address(table, name)
+                   for name in (films.FILM, MANAGER, GAME_OPTIONS, INPUT)}
         if None in self.at.values():
             raise Missing("%s does not name the game's variables: it is not this program's map file" %
                           os.path.basename(names))

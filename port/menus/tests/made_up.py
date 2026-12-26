@@ -7,7 +7,9 @@ import struct
 from measures.game import (
     CLOCK, GUEST, MODE_AT, PLAYER_DIED, PLAYER_LIVES, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_WAIT, REQUESTED_ROUND_STATE,
     ROUND_BEGAN, ROUND_NUMBER, ROUND_STATE, SCORES, SCORE_SIZE, SHARED, STATE_AT)
+from measures.endings import judge_end
 from measures.gamepad import FIRE, RUMBLE_AT
+from measures.games_seen import GamesSeen
 from measures.layout import (
     AXES, CONTROL, CONTROL_ANGLES, CONTROL_FIRST, CONTROL_LEVELS, CONTROL_SIZE, ENGINE, GAMEPAD_PREFERENCES,
     LANGUAGE, LOOKS_AT, LOOKS_SIZE, MAPPED, MAPPED_SIZE, MAP_GLOBALS, OBJECTS, PLAYERS, PLAYERS_MOST, PLAYER_LOOKS,
@@ -15,7 +17,6 @@ from measures.layout import (
 from measures.places import STATES_AT, STATE_SIZE
 from measures.probe import Probe
 from measures.profile import FLAGS_AT, OUTPUT_AT, SUBTITLES_AT, wanted_preferences
-from measures.rules import Rules, judge_end
 from measures.variant import FIELDS, VARIANT_AT, VARIANT_SIZE
 from runner.facts import FINISH_FLAG, GAME_OPTIONS, SESSION_VARIANT, TAGS, VARIANT_ENGINE
 from runner.gamepads import BUTTONS, INPUT, PADS
@@ -175,7 +176,7 @@ class PlayedLevel(object):
 
 
 class PlayedGame(object):
-    """A made-up lobby game for measures.rules.Rules: the options, the engine's globals and the players' records in one block of
+    """A made-up lobby game for GamesSeen: the options, the engine's globals and the players' records in one block of
     memory, and a clock of ticks. VARIANT gives settings; WRONG the ones the game does not keep to. GUEST: the copy of a
     guest, where the host's own fields stay as they were."""
 
@@ -213,7 +214,7 @@ class PlayedGame(object):
         self.put(self.ENGINE + ROUND_STATE, "<h", 1)
         for i in range(7):      # (five of the map's seven places hold something; past them the table is zeros)
             self.put(self.ENGINE + STATES_AT + i * STATE_SIZE, "<i", 0x100 + i if i < 5 else -1)
-        self.rules = Rules(self.names.get)
+        self.seen = GamesSeen(self.names.get)
         self.round(0)
 
     def seek(self, at):
@@ -242,6 +243,18 @@ class PlayedGame(object):
             self.put(self.player(i) + PLAYER_WAIT, "<i", 0)
             self.spend(i)
 
+    def look_as_it_changes(self, number):
+        """A look at the game while it changes to round NUMBER: it goes on by its state and its number, its start is
+        still the last round's, no player has a unit, and a part of the map is cleared."""
+        self.put(self.ENGINE + ROUND_NUMBER, "<H", number)
+        self.put(self.ENGINE + REQUESTED_ROUND_STATE, "<i", 1)
+        for i in range(self.players):
+            self.put(self.player(i) + PLAYER_UNIT, "<i", -1)
+        for i in range(3):
+            self.put(self.ENGINE + STATES_AT + i * STATE_SIZE, "<i", -1)
+        self.seen.look(self, self.tick)
+        self.put(self.ENGINE + REQUESTED_ROUND_STATE, "<i", 2)
+
     def spend(self, i):
         if self.lives[i] > 0:
             self.lives[i] -= 1
@@ -264,7 +277,7 @@ class PlayedGame(object):
                         self.put(self.player(i) + PLAYER_UNIT, "<i", 0x20 + i)
                         self.spend(i)
             if self.tick % 3 == 0:
-                self.rules.look(self, self.tick)
+                self.seen.look(self, self.tick)
 
     def dies(self, i, own=False, scorer=None):
         self.put(self.player(i) + PLAYER_UNIT, "<i", -1)
@@ -279,7 +292,7 @@ class PlayedGame(object):
         self.put(self.player(i) + PLAYER_WAIT, "<i", self.waits[i])
         self.run(0.2)
         if own:
-            self.rules.suicide(i, self.tick)
+            self.seen.suicide(i, self.tick)
         if scorer is not None:
             self.put(self.ENGINE + SCORES + scorer * SCORE_SIZE, "<h", 1)
 
@@ -291,7 +304,7 @@ class PlayedGame(object):
         self.run(0.2)
 
     def wrongs(self, why):
-        return [v[0] for v in judge_end(self.rules.games[-1], why) if not v[3]]
+        return [v[0] for v in judge_end(self.seen.games[-1], why) if not v[3]]
 
 
 # the variables of the game's that a level in memory has

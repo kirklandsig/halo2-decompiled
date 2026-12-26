@@ -545,6 +545,7 @@ def build_game(d, text, tags=("menus",), defines=()):
 READY_GAME_C = WHOLE_GAME_C.split("static void press(")[0] + textwrap.dedent("""\
     #include <stdio.h>
     #include <time.h>
+    char port_graphics[0x10000];        /* the graphics device's record, with its count of frames */
     static struct { double at, until; int place, tap, line; const char *name; } presses[64];
     static double now(void)
     {
@@ -638,8 +639,15 @@ READY_PLAY = textwrap.dedent("""\
     last = pad[-1]["run second"] if pad else 0.0
     stop = {"time limit": True} if status is None else {"ended": {
         "kind": "interrupt" if status == -signal.SIGTERM else "signal", "words": "status %s" % status}}
-    rep = {"settings": {}, "frames": [{"number": i + 1, "second": q["run second"] + 0.1, "lit": 99, "pixels": 100,
-           "colours": 9, "crc": "0"} for i, q in enumerate(pad)], "summary": {"gamepad": pad, "stop": stop,
+    # (a picture right before each press and one right after it)
+    seconds = [q["run second"] + off for q in pad for off in (-0.1, 0.1)]
+    frames = [{"number": i + 1, "second": at, "lit": 99, "pixels": 100, "colours": 9, "crc": "0"}
+              for i, at in enumerate(seconds)]
+    os.makedirs(os.path.join(d, "frames"), exist_ok=True)
+    for frame in frames:
+        with open(os.path.join(d, "frames", "frame-%06d.bmp" % frame["number"]), "w") as f:
+            f.write(str(frame["number"]))
+    rep = {"settings": {}, "frames": frames, "summary": {"gamepad": pad, "stop": stop,
            "reached": {"frames": 10, "frames_last_changed": last, "seconds": last + 3.0}}}
     with open(os.path.join(d, "report.json"), "w") as f:
         json.dump(rep, f)
@@ -653,6 +661,27 @@ READY_SCRIPT = textwrap.dedent("""\
     4     press b-button 0.3      # settings [0x13 1/3]: B goes back
     4.5   tap dpad-up             # main menu [0x6 5/5]: the menu still answers
 """)
+# a stand-in for the graphics device's frame file: frame k's picture (64 x 48, 32 bits a pixel, k * 100
+# pixels lit) is renamed into place and then its note, as port/graphics does, every 0.04 s
+FRAME_WRITER = textwrap.dedent('''\
+    import os, struct, sys, time
+    path, count = sys.argv[1], int(sys.argv[2])
+    w, h = 64, 48
+    def put(name, data):
+        with open(name + ".tmp", "wb") as f:
+            f.write(data)
+        os.rename(name + ".tmp", name)
+    for k in range(1, count + 1):
+        px = bytearray(w * h * 4)
+        for i in range(min(k * 100, w * h - 1)):
+            px[i * 4 + (k % 3)] = 7
+        px[(w * h - 1) * 4 + 3] = 255  # the fourth byte alone: still black
+        head = b"BM" + struct.pack("<IHHI", 54 + len(px), 0, 0, 54) + \\
+            struct.pack("<iiiHHIIiiII", 40, w, h, 1, 32, 0, len(px), 0, 0, 0, 0)
+        put(path, head + bytes(px))
+        put(path + ".txt", b"backend\\tstand-in\\nframe\\t%d\\n" % k)
+        time.sleep(0.04)
+''')
 # READY_GAME_C as the Windows program is seen from outside: it takes its script from the port's setting, spelled for
 # Wine's Z: drive, maps the image it is given at a place of its own (the harness finds the process by it), says what the
 # start-up and the runtime say, and ends through its own handler at an interrupt

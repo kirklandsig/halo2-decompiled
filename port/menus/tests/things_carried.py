@@ -7,9 +7,11 @@ import re
 import struct
 import types
 
+from measures.bombs import arm_bomb
 from measures.carrying import (
-    BASE_SIDES, CARRIER_SPEEDS, EXTRA, EXTRA_SECONDS, IN_THE_OPEN, LIES_FOR, MARKERS, MARKER_SIZE, REACH, arm_bomb,
-    bring_home, drop_flag, may_take, outlast_round, send_home)
+    BASE_SIDES, CARRIER_SPEEDS, EXTRA, EXTRA_SECONDS, IN_THE_OPEN, LIES_FOR, MARKERS, MARKER_SIZE, REACH, drop_thing,
+    may_take, outlast_round)
+from measures.flags import bring_home, send_home
 from measures.game import (
     ARMED, ASSAULT, BASES, BOUNDS_APART, CARRIERS, CHARGE_AT, CLOCK, CTF, FLAG_AWAY, FLAG_SECONDS, FLAG_STATE,
     GOALS_AT, GOAL_BOUNDS, NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, PLANTED, REQUESTED_ROUND_STATE, SCORES, SCORE_SIZE,
@@ -98,7 +100,8 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
             probe.mem, probe.pad_line = game, line
             probe.control = lambda pad=None: (1, math.pi if where["to"] < 0 else 0.0, 0.0)
             where.update(me=0.1 if drop else -8.0, flag=0.0, ahead=0.0, to=1, tap=False)
-            found, results = play((drop_flag if drop else send_home)(probe, 6 if drop else 4), probe, game, touch, does,
+            step = drop_thing(probe, 6) if drop else send_home(probe, 4)
+            found, results = play(step, probe, game, touch, does,
                                   drop, holds)
             assert results and found == wrong, (drop, asks, does, touch, holds, results)
             assert not drop or holds or where["fell"] - 0.1 >= IN_THE_OPEN, where
@@ -342,12 +345,12 @@ def a_round_goes_on_while_somebody_has_a_flag():
                                  (0, ("time",), ["the round"])):
             field = MadeUpField(engine, {setting: on, 0xa: 60, LIES_FOR[engine]: 60, 0x3f: 5, 0x61: 0, 0x35: 0},
                                 [(0.0, 3.0), (0.0, 60.0)], {0: 1 if engine == CTF else 0}, wrong)
-            field.probe.rules.games.append({})
+            field.probe.seen.games.append({})
             found, got = field.play(outlast_round, 8, begins=1500)
             assert found == wants, (engine, on, wrong, got)
             if not wrong:
                 # (the time runs on while the thing has fallen and the player still stands near it)
-                extra = field.probe.rules.games[0]["extra"]
+                extra = field.probe.seen.games[0]["extra"]
                 assert abs(extra * 30 + 1800 - field.over) <= 6 and (extra > 13.5 if on else extra == 0), (
                         extra, field.over)
     assert [FIELDS[n] for n in (0x33, 0x3c)] == [("bit", 0xf0, 1)] * 2

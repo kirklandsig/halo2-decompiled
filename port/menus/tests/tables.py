@@ -4,23 +4,21 @@ import os
 import subprocess
 import sys
 import tempfile
-import textwrap
 import time
 
 import suite
 from runner import ROOT, SCRIPTS
 from runner.commands import FOLLOW_ENV
-from runner.pictures_drawn import (
-    EVERY_FRAME_ENV, FrameReader, every_frame_summary, frame_at, frame_counts, frame_intervals, frames_presented)
+from runner.pictures_drawn import FrameReader, frame_at, frame_counts, frame_intervals, frames_presented
 from runner.presses import answer_lines, answers, black_presses, own_pictures, own_times, press_rows
 from runner.run_report import (
     RUNTIME_LEVEL_COUNT, RUNTIME_LEVEL_RESTORED, dashboard_ask, level_mark_words, mark_made, reads_of_presses,
     runtime_levels)
 from runner.scripts import read_steps
 from runner.table_text import table_text
-from runner.tables import kept_readings, kept_table, summary_text, write_table
+from runner.tables import write_table
 from tests.common import PLAY, check, dry_run, read_file, read_json, read_table, run_py, scratch_root, written
-from tests.stand_ins import GAME_C, SCRIPT, STAND_IN, TAP_PLAY, TAP_SCRIPT, build_game
+from tests.stand_ins import FRAME_WRITER, GAME_C, SCRIPT, STAND_IN, TAP_PLAY, TAP_SCRIPT, build_game
 
 
 @check
@@ -197,7 +195,6 @@ def level_mark_by_the_runtime():
     def text_of(**settings):
         return table_text({"name": "start", "settings": settings, "runtime levels": levels, "mark": mark}, {}, 2)
     text = text_of(**{"level mark": "runtime"})
-    assert "slack" not in text and "slack: 80 s more" in text_of(**{"level mark": "runtime", "slack": 80.0})
     assert "steps in the game" not in text_of(), "a script that starts no game has a level mark line"
     assert "the runtime's level starts (run second: level, how it counted it): 2.4: level 1 (the time globals " \
            "seen set up), 527.2: level 2 (its tick count gone back: the last level's end not seen)" in text, text
@@ -213,35 +210,10 @@ def level_mark_by_the_runtime():
         "the runtime counted that level by its tick count gone back to the state saved at its start" in text, text
 
 
-# a stand-in for the graphics device's frame file (--every-frame): frame k's picture (64 x 48, 32 bits a pixel, k * 100
-# pixels lit) is renamed into place and then its note, as port/graphics does, every 0.04 s
-FRAME_WRITER = textwrap.dedent('''\
-    import os, struct, sys, time
-    path, count = sys.argv[1], int(sys.argv[2])
-    w, h = 64, 48
-    def put(name, data):
-        with open(name + ".tmp", "wb") as f:
-            f.write(data)
-        os.rename(name + ".tmp", name)
-    for k in range(1, count + 1):
-        px = bytearray(w * h * 4)
-        for i in range(k * 100):
-            px[i * 4 + (k % 3)] = 7
-        px[(w * h - 1) * 4 + 3] = 255  # the fourth byte alone: still black
-        head = b"BM" + struct.pack("<IHHI", 54 + len(px), 0, 0, 54) + \\
-            struct.pack("<iiiHHIIiiII", 40, w, h, 1, 32, 0, len(px), 0, 0, 0, 0)
-        put(path, head + bytes(px))
-        put(path + ".txt", b"backend\\tstand-in\\nframe\\t%d\\n" % k)
-        time.sleep(0.04)
-''')
-
-
 @check
-def every_frame_reads_each_frame_at_most_once():
-    """--every-frame: the runner reads each frame at most once, only while its note names it (a picture newer than
-    the note is the next frame's), counts its pixels not black (the fourth byte ignored), and the table gives the frames
-    read, the numbers missed and the frames without the backdrop by parity; the run asks the device for every frame on
-    its presenting thread."""
+def each_picture_is_read_at_most_once():
+    """The runner reads each picture at most once, only while its note names it (a picture newer than the note is the
+    next frame's), and counts its pixels that are not black, whatever the fourth byte of one is."""
     assert frame_counts(b"not a picture") is None
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         writer = written(os.path.join(d, "writer.py"), FRAME_WRITER)
@@ -254,32 +226,9 @@ def every_frame_reads_each_frame_at_most_once():
             time.sleep(0.005)
         reader.poll(time.time() - started)
         got = reader.frames
-        assert len(got) >= 20, got
-        assert all(f[2] == f[1] * 100 and f[3] == 64 * 48 for f in got), [f[:4] for f in got]
+        assert len(got) >= 20 and all(f[2:] == [f[1] * 100, 64 * 48] for f in got), got
         numbers = [f[1] for f in got]
         assert numbers == sorted(set(numbers)) and numbers[-1] == 30, numbers
-        # the summary and the table: seconds from 12 on count, by parity
-        frames = [[13.0 + i, 100 + i, lit, 307200, "%08x" % i]
-                  for i, lit in enumerate([300000, 300000, 5000, 300000, 300000, 10])]
-        frames.insert(0, [3.0, 98, 0, 307200, "0"])
-        every = every_frame_summary(frames)
-        assert every["read"] == 7 and every["missed"] == 1 and every["first"] == 98, every
-        assert every["parity"] == {"even": [2, 1, 0], "odd": [2, 0, 1]}, every["parity"]
-        assert [f[1] for f in every["without"]] == [102, 105], every["without"]
-        out = os.path.join(d, "menus")
-        data, text = write_table("path", os.path.join(d, "play"), out, [], {"every frame": True}, {},
-                                       watched={"frames": frames})
-        assert data["every frame"]["parity"] == every["parity"], data["every frame"]
-        assert "7 frames read, numbers 98 to 105, 1 numbers between them not read" in text, text
-        assert "even 2 / 1 / 0, odd 2 / 0 / 1" in text and "102 at 15.0 s: 5000, 105 at 18.0 s: 10" in text, text
-        assert "every frame: 7 read" in summary_text([data]), summary_text([data])
-        again = kept_readings(kept_table(os.path.join(out, "path.json")))
-        assert again["frames"] == frames, again["frames"]
-    for extra, want in (([], False), (["--every-frame"], True)):
-        p = run_py("settings", "--dry-run", *extra)
-        assert p.returncode == 0, p.stdout + p.stderr
-        for v in EVERY_FRAME_ENV:
-            assert ("--env=" + v in p.stdout) == want, (extra, p.stdout)
 
 
 @check

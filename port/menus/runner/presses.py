@@ -10,6 +10,9 @@ from runner.scripts import expected_row, expected_screen
 # the presses of a run that set its clock (own_times)
 OWN_LEAST = 3
 
+# what a press's row keeps of the picture beside it
+FRAME_KEYS = ("number", "second", "lit", "pixels", "colours", "crc")
+
 
 def own_times(report, rows, made):
     """The report's presses at the runtime's own seconds, set to the runner's clock by the steps the runner made itself
@@ -104,17 +107,8 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
         until = end if later is None else later
         before, after = state_at(watch, at) if at is not None else None, state_at(watch, until - 0.01)
         read, top = claimed[i] or released_read(press, releases, made), top_screen(before[1]) if before else None
-        # what the press acted on: the last reading before the game's read, and before the look at the counts that saw
-        # it (one in the same moment can already show the screen that the press opened in the same frame)
-        moment = read["before"] if read else at
-        acted_on = state_at(watch, moment) if read else None
-        read_on = (top_screen(acted_on[1]) if acted_on else read.get("top")) if read else None
-        screen = read_on if read_on is not None else top
-        focused = state_at(focus, moment) if moment is not None else None
-        # (a reading of the row says which screen it was on: one from before the screen on top opened says nothing about
-        # it)
-        row = list(focused[3:5]) if focused and screen is not None and focused[2] == screen else None
-        expected, unread = expected_screen(note), known and read is None
+        read_on, screen, row = where_it_acted(watch, focus, at, read, top)
+        expected, wanted, unread = expected_screen(note), expected_row(note), known and read is None
         frame = next((frame for frame in reversed(frames) if frame["second"] < until), None) if at is not None else None
         rows.append({"line": press["line"], "script second": press.get("script second"), "run second": at,
                      "step": press["what"], "pad": press.get("pad", 0) + 1, "note": note, "expected": expected,
@@ -123,12 +117,25 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
                      "top after": top_screen(after[1]) if after else None,
                      "screen after": describe(after[1], after[2], names) if after else "not read yet",
                      "saves after": saves_at(saves, until - (0.01 if later is not None else 0.0)) if saves else None,
-                     "frame": frame
-                              and {key: frame[key] for key in ("number", "second", "lit", "pixels", "colours", "crc")
-                                        if key in frame},
-                     "read": read and press_read(press, read, read_on, progress), "expected row": expected_row(note),
-                     "row": row, "row as expected": "-" if unread else row_verdict(expected_row(note), row)})
+                     "frame": frame and {key: frame[key] for key in FRAME_KEYS if key in frame},
+                     "read": read and press_read(press, read, read_on, progress), "expected row": wanted,
+                     "row": row, "row as expected": "-" if unread else row_verdict(wanted, row)})
     return rows
+
+
+def where_it_acted(watch, focus, at, read, top):
+    """(the screen that the game READ a press on, the one it is held to, the row in focus there): by the last readings
+    before the game's read, and before the look at the counts that saw it, since one in the same moment can already show
+    the screen that the press opened. A press that was not read is held to the screen on TOP as it came, AT."""
+    moment, read_on = read["before"] if read else at, None
+    if read:
+        acted_on = state_at(watch, moment)
+        read_on = top_screen(acted_on[1]) if acted_on else read.get("top")
+    screen = read_on if read_on is not None else top
+    focused = state_at(focus, moment) if moment is not None else None
+    # (a reading of the row says which screen it was on: one from before the screen on top opened says nothing about it)
+    row = list(focused[3:5]) if focused and screen is not None and focused[2] == screen else None
+    return read_on, screen, row
 
 
 def press_read(press, read, read_on, progress):

@@ -2,14 +2,13 @@
 of them all."""
 import json
 import os
-import shutil
 import threading
 
 from measures.probe import probe_name
 from runner.commands import FRAMES_KEPT, PARTS_KEPT
 from runner.gamepads import DPAD
 from runner.path_faults import path_faults
-from runner.pictures_drawn import every_frame_summary, frame_intervals, frames_presented
+from runner.pictures_drawn import frame_intervals, frames_presented
 from runner.press_times import read_parts, read_samples, timed_presses, write_samples
 from runner.presses import answers, own_times, press_rows
 from runner.run_report import STILL_ENDED, dashboard_ask, mark_made, runtime_levels, stop_words, written_since
@@ -26,36 +25,6 @@ def write_whole(path, text):
     with open(part, "w") as f:
         f.write(text)
     os.replace(part, path)
-
-
-# a screen's picture (--pictures): the newest kept one before a press that found the screen on top, taken at least this
-# many seconds after the step before the press was read, so that the screen is up and still
-PICTURE_AFTER = 1.0
-
-
-def keep_pictures(data, run_dir, folder):
-    """Copies, for each press with a known screen, the newest frame kept before the game read it and at least
-    PICTURE_AFTER seconds after the previous such read, if there is one, to FOLDER as PATH-LINE-SCREEN.bmp.
-    SCREEN is the screen the game read the press on, whatever the script names. Returns how many it kept."""
-    try:
-        with open(os.path.join(run_dir, "report.json")) as f:
-            frames = sorted((x["second"], x["number"]) for x in json.load(f).get("frames") or [])
-    except (OSError, ValueError, KeyError):
-        return 0
-    os.makedirs(folder, exist_ok=True)
-    kept, last = 0, 0.0
-    for r in data["presses"]:
-        read = r.get("read") or {}
-        at = read.get("second")
-        if at is None or read.get("on") is None:
-            continue
-        fit = [n for second, n in frames if last + PICTURE_AFTER <= second < at]
-        last = at
-        if fit:
-            shutil.copyfile(os.path.join(run_dir, "frames", "frame-%06d.bmp" % fit[-1]), os.path.join(
-                folder, "%s-%03d-0x%x.bmp" % (data["name"], r["line"], read["on"])))
-            kept += 1
-    return kept
 
 
 def summary_text(results):
@@ -83,13 +52,6 @@ def summary_text(results):
                 moves.count(1), moves.count(0), sum(1 for m in moves if m > 1)))
         if d.get("saves"):
             lines.append("    save folders over the run: %s" % " > ".join(str(n) for _, n in d["saves"]))
-        every = d.get("every frame")
-        if every:
-            p = every["parity"]
-            lines.append("    every frame: %d read (%d to %d, %d not read); from %g s on without the backdrop: "
-                         "%d of %d even, %d of %d odd" % (every["read"], every["first"], every["last"],
-                                                          every["missed"], every["from"], p["even"][1] + p["even"][2],
-                                                          sum(p["even"]), p["odd"][1] + p["odd"][2], sum(p["odd"])))
         lines += ["    WRONG: " + words for words in path_faults(d)]
     good = sum(1 for d in results if not path_faults(d))
     lines.append("%d of %d paths went as their scripts are written" % (good, len(results)))
@@ -107,8 +69,8 @@ def kept_table(path):
 
 
 # the runner's own readings in a table, which --table-only writes again
-READINGS = ("guard", "reads", "reads known", "saves", "sessions", "slots", "frames", "taps", "dashboard",
-            "runtime levels", "mark", "focus", "facts", "builtins", "ended", "ready")
+READINGS = ("guard", "reads", "reads known", "saves", "sessions", "slots", "taps", "dashboard",
+            "runtime levels", "mark", "focus", "facts", "builtins", "ended", "ready", "pictures")
 
 
 def kept_readings(table):
@@ -184,8 +146,9 @@ def table_data(name, run_dir, out_dir, steps, settings, names, since, watched):
             "ended": watched.get("ended"), "saves": watched.get("saves") or [],
             "sessions": watched.get("sessions") or [], "slots": watched.get("slots") or [],
             "focus": watched.get("focus"), "facts": watched.get("facts"), "builtins": watched.get("builtins"),
-            "frame time": frame_time(progress), "frames": watched.get("frames"),
-            "every frame": every_frame_summary(watched.get("frames") or []),
+            "frame time": frame_time(progress),
+            # (what a press's time to its picture is counted by, which only a run that draws every frame has)
+            "pictures": None if settings.get("draw frames") else watched.get("pictures"),
             "runtime levels": runtime_levels(report) or watched.get("runtime levels") or None,
             "mark": script_mark(report, taps) or watched.get("mark"), "settings in the level": watched.get("settings"),
             "measurements": [s["note"] for s in steps if probe_name(s["note"])]}

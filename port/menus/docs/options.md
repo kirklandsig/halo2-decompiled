@@ -15,14 +15,12 @@ The script's value goes before the command line's.
 | `--ready SECONDS` | run.py, suite.py (90) | the runner makes each press itself, once its screen and row are up, waiting up to SECONDS (5 to 600); see [Presses that wait](writing_a_path.md#presses-that-wait) |
 | `--draw-frames WHAT` | run.py, suite.py (1s) | the port draws only one frame in N (`3`) or one in so many seconds (`1s`, 5 s at most); the game itself plays every frame |
 | `--pace FACTOR` | run.py, suite.py | every wait and hold of the script times FACTOR (0.05 to 1). suite.py takes 0.1 for one copy with no game, 0.15 for the others |
-| `--slack SECONDS` | run.py | so many seconds more after each game's start and for its end, for a slow machine that draws every frame |
 | `--parallel` | run.py | plays the scripts of each link tag in a thread of its own |
-| `--spread TAG,TAG` | run.py | with `--parallel`: shares the scripts that give no tag among these |
 | `--windows` | run.py, suite.py | plays on the Windows program under Wine (run.py needs `--ready`) |
 | `--relink`, `--no-relink` | run.py, suite.py | run.py: link the Windows image again and end; suite.py: play on the one that is there |
 | `--times` | run.py | counts the frames from each press to its finished screen and what they went on (needs `--ready` and every frame drawn) |
 | `--pictures FOLDER` | run.py, suite.py | keeps one picture of each screen a press came to (run.py needs `--ready`) |
-| `--look`, `--every-frame` | run.py | keeps the run's pictures, as PNG; reads every drawn frame's numbers (pixels lit, a checksum) and keeps no picture |
+| `--look` | run.py | keeps the run's pictures, as PNG |
 | `--preferences MODE` | run.py, script | what a run with a kept map cache does with the preferences the game left there: `reset`, `frozen`, `kept`; see [Map copies and preferences](#map-copies-and-preferences) |
 | `--cache NAME` | script | keeps the game's map copies under `build/play/cache/NAME` from run to run |
 | `--caches`, `--tags` | run.py | the cache and the link tag of each script in the order given, in place of its own (suite.py gives them) |

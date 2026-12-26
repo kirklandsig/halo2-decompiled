@@ -9,7 +9,6 @@ from runner.ready import READY_LEAST, READY_MOST
 from runner.script_copies import PACE_LEAST
 from runner.scripts import PREFERENCES
 
-SLACK_MOST = 600
 TAG_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 
@@ -21,14 +20,8 @@ def parser(summary):
     ap.add_argument("--every", type=float, help="keep the newest frame every SECONDS (3)")
     ap.add_argument("--data", help="the data folder (default: port/play/run.py's, $HALO2_PORT_DRIVE_D)")
     ap.add_argument("--look", action="store_true", help="keep each run's frames with PNG copies to look at")
-    ap.add_argument("--every-frame", action="store_true", help="have the graphics device write every frame on its "
-                    "presenting thread and read each one's numbers while the run goes (pixels lit, the 3D "
-                    "backdrop by frame number; no picture kept)")
     ap.add_argument("--play-arg", action="append", default=[], help="any other port/play/run.py option")
     ap.add_argument("--no-guard", action="store_true", help="no guard (it stops a run when a campaign screen opens)")
-    ap.add_argument("--slack", type=float, help="play copies of the game-start scripts (under build/menus/scripts/) "
-                    "that wait SECONDS more after each game's start and for its end, in every script of a group "
-                    "alike: for a machine so loaded that either takes a minute or more (README)")
     ap.add_argument("--pace", type=float, help="play copies of the scripts (under build/menus/scripts/) with every "
                     "wait times FACTOR (%g to 1), for a game that keeps its own pace: with --draw-frames (README)"
                     % PACE_LEAST)
@@ -40,8 +33,6 @@ def parser(summary):
                     "every so many seconds (1s): the game plays every frame, and a loaded machine keeps its pace")
     ap.add_argument("--times", action="store_true", help="count the frames from each press to its finished screen, and "
                     "say what they and their processor time went on (needs --ready)")
-    ap.add_argument("--spread", help="with --parallel: share the scripts that give no link tag of their own "
-                    "among these tags (comma-separated, e.g. menus,menus-b), one thread each")
     ap.add_argument("--parallel", action="store_true", help="play the scripts of each link tag in a thread of "
                     "their own (two tags: two runs at once)")
     ap.add_argument("--preferences", choices=PREFERENCES, help="what a run that keeps a cache (--cache) does "
@@ -91,10 +82,8 @@ def problem(args):
         return "--pictures needs --ready SECONDS: each press waits for its screen's picture"
     if args.times and (args.ready is None or args.draw_frames):
         return "--times needs --ready SECONDS and every frame drawn (no --draw-frames)"
-    if args.windows and (args.every_frame or args.play_arg):
-        return "--windows takes no --every-frame or --play-arg (they are port/play's)"
-    if args.slack is not None and not 0 < args.slack <= SLACK_MOST:
-        return "--slack takes more than 0 and up to %d seconds" % SLACK_MOST
+    if args.windows and args.play_arg:
+        return "--windows takes no --play-arg (it is port/play's)"
     if args.draw_frames is not None and draw_frames_env(args.draw_frames) is None:
         return ("--draw-frames takes one frame in N (1 to 1000) or a number of seconds with an s after it "
                 "(up to %gs)" % DRAW_FRAMES_MOST)
@@ -102,10 +91,6 @@ def problem(args):
         return "--ready takes %g to %g seconds" % (READY_LEAST, READY_MOST)
     if args.pace is not None and not PACE_LEAST <= args.pace <= 1:
         return "--pace takes %g to 1" % PACE_LEAST
-    if args.spread and not args.parallel:
-        return "--spread needs --parallel"
-    if any(not TAG_RE.match(tag) for tag in listed(args.spread)):
-        return "--spread takes link tags (letters, digits, '-', '_', '.')"
     return None
 
 

@@ -2,6 +2,8 @@
 
 Use these screen ids and menu rules to [write a path](writing_a_path.md) or read a run's table.
 For the campaign screens and saves, see [How a game ends](measuring.md#how-a-game-ends).
+The screens, their rows and their order are the same in every language, so a path plays in any of them:
+`run.py settings --play-arg=--env=HALO2_PORT_LANGUAGE=3` does in German.
 
 ## The screens and their ids
 
