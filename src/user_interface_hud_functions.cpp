@@ -1,14 +1,11 @@
 // @flags /O1 /Ob1 /arch:SSE /Gr
-/* The hud functions: values that the widgets and shaders of the hud read by name while they are drawn, such
-   as a color, an opacity or a part of the player's emblem. The function context hands them to the shaders. */
+// HUD widgets and shaders request values by name as each player's view is drawn.
 
 #include "string_handles.h"
 #include "view_context_storage.h"
 #include "base_definitions.h"
 #include "interface_draw_inputs.h"
-#include "player_team_colors.h"
-#include "new_hud_functions.h"
-#include "layout_checks.h"
+#include "hud_status.h"
 #include "user_interface_hud_functions.h"
 #include "hs_game_evaluators.h"
 #include "new_hud_player_style.h"
@@ -78,8 +75,7 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 
 s_shader_input_context g_new_hud_function_context;
 
-/* Sets up the hud's function context, which belongs to no object and takes its values from
-   new_hud_function_evaluate. */
+// HUD shaders use the view's inputs even when there is no object to shade.
 // @retail 0x22a648
 void new_hud_function_context_initialize(void)
 {

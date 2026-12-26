@@ -1,13 +1,12 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Starts the blend of the 13 channels of a unit's animation control (s_unit_animation_channel_blend in
-   unit_animation_access.h) by the name of a channel, as scripts do. The blend itself runs in
-   unit_animation_layers.cpp. */
+// Scripts select a blend channel by name. unit_animation_layers.cpp advances its weight each tick.
 
 #include "string_handles.h"
 #include "unit_animation_access.h"
 #include "unit_animation_layers.h"
 
-/* the string ids that name the 13 channels, in channel order */
+// Each string ID selects a pair of frames by its position in this table.
+// actor_lifecycle.cpp selects the last channel when a unit takes damage.
 long const g_unit_animation_blend_channel_names[k_unit_animation_blend_channel_count] =
 {
 	0x06000084, 0x070001a4, 0x050001a5, 0x0b0001a6, 0x080001a7,

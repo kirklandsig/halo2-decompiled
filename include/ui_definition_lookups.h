@@ -12,6 +12,6 @@ void __fastcall ui_definition_get_subtitle_text(long subtitle_type, word *buffer
 
 /* Finds the first range that holds a player level, both ends included, or NONE. The index of the range
    picks the level's icon. The test compares the value with itself clamped into the range. */
-long __fastcall ui_definition_find_range(long value);
+long __fastcall ui_definition_find_range(long level);
 
 #endif

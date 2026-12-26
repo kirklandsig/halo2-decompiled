@@ -1,11 +1,9 @@
 // @flags /O1 /Gr
 // Creates and releases the memory pool that the user interface's screens and widgets are allocated from.
 
-#include "base_definitions.h"
 #include "campaign_memory_stages.h"
 #include "loop_allocator.h"
 #include "ui_heap_setup.h"
-#include "record_pool.h"
 #include "game_memory_stage_callbacks.h"
 
 enum
@@ -25,7 +23,7 @@ s_loop_allocator *g_ui_heap;
 void __stdcall user_interface_memory_pool_create(long stage)
 {
 	long size;
-	s_loop_allocator *loop;
+	s_loop_allocator *pool;
 
 	if (game_stage_is_connected_campaign(stage))
 	{
@@ -36,12 +34,12 @@ void __stdcall user_interface_memory_pool_create(long stage)
 		size = (stage > _game_memory_stage_shared) ? k_campaign_ui_heap_size : k_shared_ui_heap_size;
 	}
 
-	loop = loop_allocator_create(size, &g_ui_physical_memory_source, "ui memory pool");
-	g_ui_heap = loop;
-	if (loop)
+	pool = loop_allocator_create(size, &g_ui_physical_memory_source, "ui memory pool");
+	g_ui_heap = pool;
+	if (pool)
 	{
-		loop->disables_compaction = 1;
-		loop->reuses_gaps = 1;
+		pool->disables_compaction = 1;
+		pool->reuses_gaps = 1;
 	}
 }
 

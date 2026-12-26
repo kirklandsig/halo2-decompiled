@@ -9,33 +9,99 @@
 #include <xtl.h>
 #include "globals.h"
 #include "texture_creation.h"
-#include "bitmap_sequences.h"
+#include "bitmap_layout.h"
 #include "lightmap_object_lookup.h"
 #include "map_tags_and_load_progress.h"
 
-namespace D3D
+// The device uses separate codes for linear and swizzled images. The two
+// palette formats share a code, as do the two formats with two color channels.
+enum
 {
-	struct CDevice
-	{
-		void LazySetStateVB(dword value);
-		static dword m_PushSegmentSize;
-	};
+	k_device_format_alpha_8 = 0x19,
+	k_device_format_gray_8 = 0,
+	k_device_format_alpha_gray_8 = 1,
+	k_device_format_alpha_8_gray_8 = 0x1a,
+	k_device_format_red_5_green_6_blue_5 = 5,
+	k_device_format_alpha_1_color_5 = 2,
+	k_device_format_alpha_4_color_4 = 4,
+	k_device_format_color_no_alpha = 7,
+	k_device_format_dxt1 = 0xc,
+	k_device_format_dxt3 = 0xe,
+	k_device_format_dxt5 = 0xf,
+	k_device_format_palette = 0xb,
+	k_device_format_two_channels = 0x28,
 
-	dword volatile *WINAPI MakeRequestedSpace(dword fallback_size, dword requested_size);
-}
-
-// The device's code for each bitmap format, in textures of the usual layout (first row) and in linear
-// textures (second row). -1 marks a format that is not supported there.
-long g_texture_hardware_format_table[2][k_bitmap_format_count] = {
-	{0x19, 0, 1, 0x1a, -1, -1, 5, -1, 2, 4, 7, 6,
-	 -1, -1, 0xc, 0xe, 0xf, 0xb, 0xb, -1, -1, -1, 0x28, 0x28},
-	{0x1f, 0x13, 0x1b, 0x20, -1, -1, 0x11, -1, 0x10, 0x1d, 0x1e, 0x12,
-	 -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0x17, 0x17}
+	k_device_format_alpha_8_linear = 0x1f,
+	k_device_format_gray_8_linear = 0x13,
+	k_device_format_alpha_gray_8_linear = 0x1b,
+	k_device_format_alpha_8_gray_8_linear = 0x20,
+	k_device_format_red_5_green_6_blue_5_linear = 0x11,
+	k_device_format_alpha_1_color_5_linear = 0x10,
+	k_device_format_alpha_4_color_4_linear = 0x1d,
+	k_device_format_color_no_alpha_linear = 0x1e,
+	k_device_format_two_channels_linear = 0x17
 };
-// The device's creation flags for each usage index. The game uses only 0, a plain texture, and 1, a render target.
-dword g_texture_usage_flags_table[12] = { 0, 1, 2, 1, 1, 1, 8, 0x208, 8, 1, 0, 1 };
-// The device's codes for palettes of 32, 64, 128 and 256 colors (g_palette_color_count_table).
-long g_device_palette_size_table[4] = { 3, 2, 1, 0 };
+
+// Columns follow e_bitmap_format. NONE marks an unsupported format.
+long g_texture_hardware_format_table[k_texture_layout_count][k_bitmap_format_count] =
+{
+	{
+		k_device_format_alpha_8, k_device_format_gray_8,
+		k_device_format_alpha_gray_8, k_device_format_alpha_8_gray_8,
+		NONE, NONE, k_device_format_red_5_green_6_blue_5, NONE,
+		k_device_format_alpha_1_color_5, k_device_format_alpha_4_color_4,
+		k_device_format_color_no_alpha, k_device_format_color,
+		NONE, NONE, k_device_format_dxt1, k_device_format_dxt3, k_device_format_dxt5,
+		k_device_format_palette, k_device_format_palette, NONE, NONE, NONE,
+		k_device_format_two_channels, k_device_format_two_channels
+	},
+	{
+		k_device_format_alpha_8_linear, k_device_format_gray_8_linear,
+		k_device_format_alpha_gray_8_linear, k_device_format_alpha_8_gray_8_linear,
+		NONE, NONE, k_device_format_red_5_green_6_blue_5_linear, NONE,
+		k_device_format_alpha_1_color_5_linear, k_device_format_alpha_4_color_4_linear,
+		k_device_format_color_no_alpha_linear, k_device_format_color_linear,
+		NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE,
+		k_device_format_two_channels_linear, k_device_format_two_channels_linear
+	}
+};
+
+enum
+{
+	k_texture_usage_count = 12,
+	k_device_texture_plain = 0,
+	k_device_texture_render_target = 1,
+	k_device_texture_usage_flag_1 = 2,
+	k_device_texture_usage_flag_3 = 8,
+	k_device_texture_usage_flag_9 = 0x200,
+	k_texture_single_slice = 1,
+	k_device_palette_size_count = 4,
+	k_device_palette_32 = 3,
+	k_device_palette_64 = 2,
+	k_device_palette_128 = 1,
+	k_device_palette_256 = 0,
+	k_palette_device_address_mask = 0x7fffffff,
+	k_palette_entry_mask = 0xff,
+	k_missing_palette_color = 0xff4060
+};
+
+#define k_palette_cpu_address_bit 0x80000000
+
+// Only the first two usage indices have callers.
+dword g_texture_usage_flags_table[k_texture_usage_count] =
+{
+	k_device_texture_plain, k_device_texture_render_target, k_device_texture_usage_flag_1,
+	k_device_texture_render_target, k_device_texture_render_target, k_device_texture_render_target,
+	k_device_texture_usage_flag_3, k_device_texture_usage_flag_3 | k_device_texture_usage_flag_9,
+	k_device_texture_usage_flag_3, k_device_texture_render_target,
+	k_device_texture_plain, k_device_texture_render_target
+};
+
+// g_palette_color_count_table lists these in increasing order of color count.
+long g_device_palette_size_table[k_device_palette_size_count] =
+{
+	k_device_palette_32, k_device_palette_64, k_device_palette_128, k_device_palette_256
+};
 
 s_surface_resource_pairs g_surface_resource_pairs;
 D3DResource *g_placeholder_flat_texture;
@@ -89,8 +155,6 @@ void placeholder_textures_dispose(void)
 	}
 }
 
-enum { k_texture_stage_count = 4 };
-
 /* The palette on each texture stage and the one selected last (NONE for the default palette), and the number
    of palettes the lightmap has. */
 long g_lightmap_stage_palette_indices[k_texture_stage_count];
@@ -109,7 +173,8 @@ bool texture_create_2d(
 	long usage_index,
 	D3DTexture **out)
 {
-	D3DTexture *texture = D3DDevice_CreateTexture2(width, height, 1, levels + 1,
+	D3DTexture *texture = D3DDevice_CreateTexture2(
+		width, height, k_texture_single_slice, levels + 1,
 		g_texture_usage_flags_table[usage_index],
 		(D3DFORMAT)g_texture_hardware_format_table[is_linear][format], D3DRTYPE_TEXTURE);
 	D3DTexture *result;
@@ -137,9 +202,10 @@ bool texture_build_cubemap(
 	long usage_index,
 	D3DCubeTexture **out)
 {
-	D3DCubeTexture *texture = (D3DCubeTexture *)D3DDevice_CreateTexture2(edge, edge, 1, levels + 1,
+	D3DCubeTexture *texture = (D3DCubeTexture *)D3DDevice_CreateTexture2(
+		edge, edge, k_texture_single_slice, levels + 1,
 		g_texture_usage_flags_table[usage_index],
-		(D3DFORMAT)g_texture_hardware_format_table[0][format], D3DRTYPE_CUBETEXTURE);
+		(D3DFORMAT)g_texture_hardware_format_table[_texture_layout_swizzled][format], D3DRTYPE_CUBETEXTURE);
 	D3DCubeTexture *result;
 	bool created;
 	if (texture == NULL)
@@ -167,9 +233,10 @@ bool texture_build_volume(
 	long levels,
 	D3DVolumeTexture **out)
 {
-	D3DVolumeTexture *texture = (D3DVolumeTexture *)D3DDevice_CreateTexture2(width, height, depth, levels + 1,
+	D3DVolumeTexture *texture = (D3DVolumeTexture *)D3DDevice_CreateTexture2(
+		width, height, depth, levels + 1,
 		g_texture_usage_flags_table[usage_index],
-		(D3DFORMAT)g_texture_hardware_format_table[0][format], D3DRTYPE_VOLUMETEXTURE);
+		(D3DFORMAT)g_texture_hardware_format_table[_texture_layout_swizzled][format], D3DRTYPE_VOLUMETEXTURE);
 	D3DVolumeTexture *result;
 	bool created;
 	if (texture == NULL)
@@ -186,19 +253,20 @@ bool texture_build_volume(
 	return created;
 }
 
-__declspec(noinline) bool device_palette_new(long index, D3DPalette **out);
+// Keep palette allocation out of line in the original build.
+__declspec(noinline) bool device_palette_new(long size_index, D3DPalette **out);
 
 // Creates an empty palette of 32, 64, 128 or 256 colors (index 0 to 3) and tells whether it worked.
 // @retail 0x15b10
 bool device_palette_new(
-	long index,
+	long size_index,
 	D3DPalette **out)
 {
 	D3DPalette *result;
 	bool created;
 	do
 	{
-		D3DPalette *palette = D3DDevice_CreatePalette2((D3DPALETTESIZE)g_device_palette_size_table[index]);
+		D3DPalette *palette = D3DDevice_CreatePalette2((D3DPALETTESIZE)g_device_palette_size_table[size_index]);
 		if (!palette)
 		{
 			result = NULL;
@@ -214,7 +282,7 @@ bool device_palette_new(
 
 extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT);
 
-// Puts the default palette on the four texture stages and prepares the palettes of the loaded structure bsp's
+// Puts the default palette on the four texture stages and prepares the palettes of the loaded structure BSP's
 // lightmap, 32 at most. They keep using the colors in the tag.
 // @retail 0x15b70
 void lightmap_palettes_load(void)
@@ -243,8 +311,9 @@ void lightmap_palettes_load(void)
 				if (g_lightmap_palette_count >= 0 && g_lightmap_palette_count < k_lightmap_palette_limit)
 				{
 					/* lightmap_palette_get_color puts the high address bit back to read the colors. */
-					XGSetPaletteHeader(D3DPALETTE_256, &g_palette_cache_storage.palettes[g_lightmap_palette_count],
-						(group->palettes + i * k_lightmap_palette_size) & 0x7fffffff);
+					XGSetPaletteHeader(D3DPALETTE_256,
+						&g_palette_cache_storage.palettes[g_lightmap_palette_count],
+						(group->palettes + i * k_lightmap_palette_size) & k_palette_device_address_mask);
 					g_lightmap_palette_count++;
 				}
 			}
@@ -266,9 +335,6 @@ void lightmap_palette_select(long stage, long index)
 	}
 }
 
-/* red, green and blue */
-enum { k_missing_palette_color = 0xff4060 };
-
 // Uses the low byte of entry to pick a color. Without such a palette the color is a bright red.
 // @retail 0x15cd0
 dword lightmap_palette_get_color(long index, dword entry)
@@ -277,10 +343,11 @@ dword lightmap_palette_get_color(long index, dword entry)
 
 	if (index >= 0 && index < g_lightmap_palette_count)
 	{
-		dword *palette = (dword *)(g_palette_cache_storage.palettes[index].Data | 0x80000000);
+		dword *palette = (dword *)(g_palette_cache_storage.palettes[index].Data | k_palette_cpu_address_bit);
+		// The high address bit makes this check redundant in the original build.
 		if (palette)
 		{
-			result = palette[entry & 0xff];
+			result = palette[entry & k_palette_entry_mask];
 		}
 	}
 	return result;

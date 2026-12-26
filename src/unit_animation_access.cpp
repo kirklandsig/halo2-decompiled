@@ -28,7 +28,8 @@ enum
 	_unit_mode_ignores_facing = 0x6000084,
 	_unit_mode_skip_idle_turn = 0x7000039,
 	_animation_mode_impulse_reaction = 0x70000c9,
-	k_stance_preload_requests = 4
+	k_stance_preload_requests = 4,
+	k_animation_lookup_no_flags = 0
 };
 
 PRIVATE __forceinline bool channel_valid(c_animation_channel const *channel)
@@ -213,6 +214,7 @@ long unit_animation_mode_from_stance(long unit_index, bool crouched, bool no_req
 	long mode = _string_id_current;
 	long stance_name = unit->stance_name;
 
+	// Some stances have a separate mode for the crouched pose.
 	switch (stance_name)
 	{
 	case _animation_mode_vertical:
@@ -228,6 +230,7 @@ long unit_animation_mode_from_stance(long unit_index, bool crouched, bool no_req
 		mode = crouched ? _animation_mode_crouched : _animation_mode_after_script;
 		break;
 	case _animation_mode_default:
+		// The crouched mode immediately follows the default in the string table.
 		mode = (long)_animation_mode_default + (crouched ? 1 : 0);
 		break;
 	case _animation_flinch:
@@ -241,12 +244,13 @@ long unit_animation_mode_from_stance(long unit_index, bool crouched, bool no_req
 		break;
 	}
 
+	// Only a change from a known mode needs time to load its animations.
 	if (mode != _string_id_current && mode != _animation_mode_vertical && !no_request)
 	{
-		long current;
+		long current_mode;
 		long current_set;
 
-		if (unit_animation_get_current_names(unit_index, &current, &current_set) && current != mode)
+		if (unit_animation_get_current_names(unit_index, &current_mode, &current_set) && current_mode != mode)
 		{
 			if (--control->stance_request_delay < 0)
 			{
@@ -255,7 +259,7 @@ long unit_animation_mode_from_stance(long unit_index, bool crouched, bool no_req
 			else
 			{
 				UNIT_ANIMATION_STATE(unit)->resources_request(mode, _string_id_current, _string_id_current, true, false);
-				mode = current;
+				mode = current_mode;
 			}
 		}
 	}
@@ -272,7 +276,8 @@ bool unit_animation_has_action(long unit_index, long mode, long set)
 	s_animation_names found;
 	s_animation_names names;
 
-	state->animation_lookup(&names, &found, mode, _string_id_current, _string_id_current, set, 0, &animation_id);
+	state->animation_lookup(&names, &found, mode, _string_id_current, _string_id_current, set,
+		k_animation_lookup_no_flags, &animation_id);
 	if (animation_id.index != NONE)
 		return true;
 	return false;
@@ -324,7 +329,8 @@ byte unit_animation_supports_weapon(long unit_index, long mode, long weapon_clas
 /* Gets the matrix of the root node at the start of the animation for a mode and set. any_weapon looks it up
    for the default weapon class instead of the unit's. Returns false if the graph has no such animation. */
 // @retail 0x10f9b0
-bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long lookup_flags, transform4x3f *matrix, bool any_weapon)
+bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long lookup_flags,
+	transform4x3f *matrix, bool any_weapon)
 {
 	s_animated_unit *unit = ANIMATED_UNIT_GET(unit_index);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
@@ -377,6 +383,7 @@ bool unit_animation_get_timing(long unit_index, long mode, long set, short *even
 	short *duration_ticks, real *total_distance)
 {
 	bool result = false;
+
 	// New units must finish their awake countdown. The original still reads the unit for index NONE.
 	if (unit_index == NONE || ANIMATED_UNIT_GET(unit_index)->awake_countdown <= 0)
 	{
@@ -386,6 +393,8 @@ bool unit_animation_get_timing(long unit_index, long mode, long set, short *even
 		s_animation_names names;
 		s_animation_names found;
 		s_animation *animation;
+
+		// Look for a base animation with the unit's current weapon.
 		state->animation_lookup(&names, &found, mode, _string_id_current, _string_id_current, set,
 			k_animation_set_is_unused_flag, &found_id);
 		c_animation_in_graph animation_id = found_id;
@@ -413,7 +422,8 @@ bool unit_animation_get_timing(long unit_index, long mode, long set, short *even
 		{
 			long event_frame = animation_primary_event_frame(animation);
 			long frames = animation->frame_count;
-			animation_measure_travel_distances(ANIMATION_GRAPH_OF(state->graph_tag_index), animation_id, event_distance, total_distance);
+			animation_measure_travel_distances(ANIMATION_GRAPH_OF(state->graph_tag_index), animation_id,
+				event_distance, total_distance);
 			if (event_frame != NONE)
 			{
 				*event_ticks = (short)real_to_long((real)(event_frame * (1.0f / k_animation_frames_per_second)) *

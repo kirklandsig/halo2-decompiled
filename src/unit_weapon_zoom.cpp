@@ -51,6 +51,7 @@ void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 	bool weapon_can_zoom_now = weapon_index == NONE ? false : weapon_can_zoom(weapon_index);
 	bool was_zoomed = false;
 
+	// Clear the local button state along with the unit's zoom request.
 	if (!keep_weapon_zoom || !weapon_can_zoom_now)
 	{
 		was_zoomed = unit->current_zoom_level != NONE;
@@ -67,6 +68,7 @@ void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 		}
 	}
 
+	// Play the sound only when a local unit actually leaves zoom.
 	if (user_index != NONE && was_zoomed)
 	{
 		long sound_index;

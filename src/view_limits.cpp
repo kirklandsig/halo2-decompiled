@@ -1,7 +1,6 @@
 /* Startup sets the camera limits here. The PC version also initializes behavior masks, detail model
    distances, the default projectile response and online file flags. */
 
-#include "tag_groups.h"
 #include "base_definitions.h"
 #include "view_limits.h"
 
@@ -33,23 +32,36 @@ static c_view_limits_initializer initialize_view_limits;
 #if GAME_BUILD
 /* Values that the original's start-up code stores. The files that define these variables leave them out, so
    without this part the PC version would run with zeros. */
+#include "tag_groups.h"
+#include "tag_links.h"
 #include "slot_handler.h"
 #include "pending_messages.h"
 
-/* The masks of six behaviors. Each is copied from a variable of its own into the handler of the behavior, as
-   c_slot_mask_initializer does for the others in their own files. */
+// actor_behavior_get_state_mask selects one alert bit and one movement bit.
+// A handler accepts an actor only when its mask contains both.
+enum
+{
+	k_behavior_alert_0_to_9 = 0x3ff,
+	k_behavior_alert_2_to_9 = 0x3fc,
+	k_behavior_alert_3_to_9 = 0x3f8,
+	k_behavior_alert_7_to_9 = 0x380,
+	k_behavior_on_foot = 1 << 10,
+	k_behavior_driver = 1 << 11,
+	k_behavior_passenger = 1 << 12
+};
+
 extern s_slot_handler_1 g_actor_behavior_default;
 extern s_slot_handler_2x g_actor_behavior_formation;
 extern s_slot_handler_2x g_actor_behavior_share_sightings;
 extern s_slot_handler_1 g_actor_behavior_wait;
 extern s_slot_handler_2 g_actor_behavior_keep_distance;
 extern s_slot_handler_0 g_actor_behavior_smash_obstacle;
-long g_actor_behavior_default_mask = 0x1ffc;
-long g_actor_behavior_formation_mask = 0x7ff;
-long g_actor_behavior_share_sightings_mask = 0x7fc;
-long g_actor_behavior_wait_mask = 0x17fc;
-long g_actor_behavior_prop_spacing_mask = 0x780;
-long g_actor_behavior_smash_obstacle_mask = 0x7f8;
+long g_actor_behavior_default_mask = k_behavior_alert_2_to_9 | k_behavior_on_foot | k_behavior_driver | k_behavior_passenger;
+long g_actor_behavior_formation_mask = k_behavior_alert_0_to_9 | k_behavior_on_foot;
+long g_actor_behavior_share_sightings_mask = k_behavior_alert_2_to_9 | k_behavior_on_foot;
+long g_actor_behavior_wait_mask = k_behavior_alert_2_to_9 | k_behavior_on_foot | k_behavior_passenger;
+long g_actor_behavior_prop_spacing_mask = k_behavior_alert_7_to_9 | k_behavior_on_foot;
+long g_actor_behavior_smash_obstacle_mask = k_behavior_alert_3_to_9 | k_behavior_on_foot;
 
 static c_slot_mask_initializer actor_default_initialize_mask(
 	g_actor_behavior_default.head.mask, g_actor_behavior_default_mask);
@@ -64,42 +76,73 @@ static c_slot_mask_initializer actor_keep_distance_initialize_mask(
 static c_slot_mask_initializer actor_smash_obstacle_initialize_mask(
 	g_actor_behavior_smash_obstacle.mask, g_actor_behavior_smash_obstacle_mask);
 
-/* The three classes of ground detail begin fading at 5 1/3, 10 2/3 and 16 units and finish at 8, 16 and
-   24 units respectively. A batch stays in the draw list while the near edge of its bounding sphere is
-   within the far distance. The fade scale is 1 / (far - near) and the bias is far / (far - near). */
-extern real g_placement_draw_distance_table[3], g_placement_fade_scale_table[3], g_placement_fade_bias_table[3];
+// Each class of ground detail fades over the last third of its draw distance.
+// The fade is bias minus distance times scale.
+enum
+{
+	_detail_near,
+	_detail_middle,
+	_detail_far,
+	k_detail_distance_class_count
+};
+
+#define k_detail_near_distance 8.0f
+#define k_detail_middle_distance 16.0f
+#define k_detail_far_distance 24.0f
+
+/* A batch stays in the draw list while the near edge of its bounding sphere is within the far distance.
+   The fade scale is 1 / (far - near) and the bias is far / (far - near). */
+extern real g_placement_draw_distance_table[k_detail_distance_class_count];
+extern real g_placement_fade_scale_table[k_detail_distance_class_count];
+extern real g_placement_fade_bias_table[k_detail_distance_class_count];
+
 struct c_detail_distance_initializer
 {
 	c_detail_distance_initializer()
 	{
-		g_placement_draw_distance_table[0] = 8.0f;
-		g_placement_draw_distance_table[1] = 16.0f;
-		g_placement_draw_distance_table[2] = 24.0f;
-		g_placement_fade_scale_table[0] = 0.375000030f;
-		g_placement_fade_scale_table[1] = 0.187500015f;
-		g_placement_fade_scale_table[2] = 0.125f;
-		g_placement_fade_bias_table[0] = 3.00000024f;
-		g_placement_fade_bias_table[1] = 3.00000024f;
-		g_placement_fade_bias_table[2] = 3.0f;
+		g_placement_draw_distance_table[_detail_near] = k_detail_near_distance;
+		g_placement_draw_distance_table[_detail_middle] = k_detail_middle_distance;
+		g_placement_draw_distance_table[_detail_far] = k_detail_far_distance;
+		g_placement_fade_scale_table[_detail_near] = 0.375000030f;
+		g_placement_fade_scale_table[_detail_middle] = 0.187500015f;
+		g_placement_fade_scale_table[_detail_far] = 0.125f;
+		g_placement_fade_bias_table[_detail_near] = 3.00000024f;
+		g_placement_fade_bias_table[_detail_middle] = 3.00000024f;
+		g_placement_fade_bias_table[_detail_far] = 3.0f;
 	}
 };
 static c_detail_distance_initializer initialize_detail_distances;
 
 /* If neither the material nor any of its parents has a response, the projectile defaults to detonation.
    The three effect references have an effect group and no tag index. Everything else is zero. */
+struct s_projectile_response_effects_view
+{
+	byte unknown00[4];
+	s_tag_reference response_effect;
+	byte unknown0c[0x2c - 0x0c];
+	s_tag_reference potential_effect;
+	byte unknown34[0x40 - 0x34];
+	s_tag_reference third_effect;
+};
+CHECK_OFFSET(s_projectile_response_effects_view, response_effect, 0x04);
+CHECK_OFFSET(s_projectile_response_effects_view, potential_effect, 0x2c);
+CHECK_OFFSET(s_projectile_response_effects_view, third_effect, 0x40);
+
 struct s_projectile_material_response;
 extern s_projectile_material_response g_projectile_impact_fallback;
 struct c_default_response_initializer
 {
 	c_default_response_initializer()
 	{
-		long *response = (long *)&g_projectile_impact_fallback;
-		response[0x04 / 4] = _tag_code_effect;
-		response[0x08 / 4] = NONE;
-		response[0x2c / 4] = _tag_code_effect;
-		response[0x30 / 4] = NONE;
-		response[0x40 / 4] = _tag_code_effect;
-		response[0x44 / 4] = NONE;
+		s_projectile_response_effects_view *response =
+			(s_projectile_response_effects_view *)&g_projectile_impact_fallback;
+		// The initializer stores both words of each reference as signed longs.
+		*(long *)&response->response_effect.group_tag = _tag_code_effect;
+		response->response_effect.tag_index = NONE;
+		*(long *)&response->potential_effect.group_tag = _tag_code_effect;
+		response->potential_effect.tag_index = NONE;
+		*(long *)&response->third_effect.group_tag = _tag_code_effect;
+		response->third_effect.tag_index = NONE;
 	}
 };
 static c_default_response_initializer initialize_default_response;
