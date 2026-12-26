@@ -124,20 +124,6 @@ bool __stdcall path_group_has_reachable_point(long group, point3f const *origin,
 	return is_reachable;
 }
 
-struct s_flight_access_zone
-{
-	byte field_0[0x30];
-	long area_count;
-	s_candidate_range *areas;
-};
-
-struct s_scenario_flight_access
-{
-	byte field_0[0x168];
-	long zone_count;
-	s_flight_access_zone *zones;
-};
-
 // Tells whether any flight group linked to the area of a firing position has a clear flight point. The
 // reference must name a position in a zone of the scenario; bit 15 of block_or_type marks dynamic sets.
 // Each link names a particular point, but any cached point in its group will do.
@@ -152,14 +138,14 @@ bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, lon
 		s_firing_position_definition_view *position_definition = firing_position_resolve_reference(firing_position);
 		if (position_definition && zone_index >= 0)
 		{
-			s_scenario_flight_access *scenario = (s_scenario_flight_access *)g_scenario;
+			s_loaded_scenario *scenario = g_scenario;
 			if (zone_index < scenario->zone_count)
 			{
-				s_flight_access_zone *zone = &scenario->zones[(word)zone_index];
+				s_candidate_block *zone = &scenario->candidate_zones[(word)zone_index];
 				short position_area = position_definition->area_index;
-				if (position_area >= 0 && position_area < zone->area_count)
+				if (position_area >= 0 && position_area < zone->range_count)
 				{
-					s_candidate_range *area = &zone->areas[position_area];
+					s_candidate_range *area = &zone->ranges[position_area];
 					dword tested_groups[k_flight_group_mask_words];
 					memset(tested_groups, 0, sizeof(tested_groups));
 					for (short link_index = 0; link_index < area->link_count; ++link_index)

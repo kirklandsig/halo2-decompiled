@@ -8,8 +8,6 @@
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 
-#define k_array_capacity_mask 0x7fffffff
-
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
 struct c_query_transform
@@ -164,7 +162,7 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 		else
 		{
 			s_havok_multiray_kept_contacts *points = *(s_havok_multiray_kept_contacts **)collector;
-			if (points->count == (points->capacity & k_array_capacity_mask))
+			if (points->count == (points->capacity & k_havok_array_capacity_mask))
 			{
 				havok_array_double_capacity(points, sizeof(s_havok_multiray_kept_contact));
 			}

@@ -72,9 +72,6 @@ enum
 	k_particle_first_material_variant = 0
 };
 
-#define k_datum_index_mask 0xffff
-#define k_bits_per_dword_shift 5
-#define k_bits_per_dword_mask 31
 #define k_fog_nearly_zero 0.0001f
 #define k_particle_sort_depth_unit 0.05f
 #define k_particle_tint_scale 0.5f
@@ -317,7 +314,7 @@ PRIVATE __forceinline long particle_system_find_used_slot(s_record_pool *system_
 			dword const *bits = system_pool->bitmap;
 			do
 			{
-				if (bits[index >> k_bits_per_dword_shift] & (1 << (index & k_bits_per_dword_mask)))
+				if (bits[index >> k_bit_vector_dword_shift] & (1 << (index & k_bit_vector_dword_mask)))
 					return index;
 				++index;
 			} while (index < high_water_index);
@@ -438,7 +435,7 @@ long particle_system_count_particles(s_particle_system_datum *particle_system)
 
 		do
 		{
-			s_particle_location_datum *location = &locations[location_index & k_datum_index_mask];
+			s_particle_location_datum *location = &locations[location_index & k_record_pool_index_mask];
 
 			count += particle_location_count_particles(location);
 			location_index = location->next_index;
@@ -974,8 +971,8 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 						long cluster = system->location.cluster_index;
 						bool in_sky = cluster_is_in_current_sky(cluster) ||
 							(bool)(((dword)PARTICLE_SYSTEM_FLAGS(system) >> _particle_system_in_sky_bit) & 1);
-						bool cluster_in_view = (g_visibility_camera_query.flags[cluster >> k_bits_per_dword_shift] &
-							(1 << (cluster & k_bits_per_dword_mask))) != 0;
+						bool cluster_in_view = (g_visibility_camera_query.flags[cluster >> k_bit_vector_dword_shift] &
+							(1 << (cluster & k_bit_vector_dword_mask))) != 0;
 						if (force_visible || TEST_FIELD_BIT(definition->ignores_cluster_visibility) || cluster_in_view || in_sky)
 						{
 							// Test the bounds against the cluster frustum or the main camera.
@@ -1109,7 +1106,7 @@ void __stdcall particle_systems_queue_for_view(bool view_pass)
 			if (draw)
 				particle_system_queue_tree(index, viewer_weapon, camera_relative, false);
 		}
-		long next_index = index == NONE ? 0 : (index & k_datum_index_mask) + 1;
+		long next_index = index == NONE ? 0 : (index & k_record_pool_index_mask) + 1;
 		systems = g_particle_system_pool;
 		index = data_datum_index(systems, record_pool_get_next_used_index(systems, next_index));
 	}

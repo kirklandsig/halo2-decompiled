@@ -20,19 +20,11 @@
 #include "damage.h"
 #include "simulation_event_senders.h"
 #include "game_havok_world.h"
+#include "bit_vector.h"
 
-enum
-{
-	k_havok_array_memory_class = 0x12
-};
-
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_breakable_surface_query_hit_capacity 0x200
 #define k_damage_event_collision_flag_bit 8
 #define k_breakable_surface_collision_resistance_limit 10.0f
-#define k_bits_per_dword_shift 5
-#define k_bits_per_dword_mask 31
 
 // Radius comes from the start of the tag. The damage range belongs to the
 // same block that damage_apply_in_radius uses for hits on objects.
@@ -70,7 +62,7 @@ struct s_breakable_surface_hit_list
 		if (!(capacity_and_flags & k_havok_array_unowned_flag))
 		{
 			g_havok_memory_allocator->release_block((long)bounds_indices,
-				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), k_havok_array_memory_class);
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), k_havok_array_block_tag);
 		}
 	}
 };
@@ -235,7 +227,7 @@ void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit
 	{
 		// Clear the intact bit before playing the effects and reporting the break.
 		dword *bits = (dword *)breakable_surface_intact_mask(geometry_instance_index);
-		bits[bit_index >> k_bits_per_dword_shift] &= ~(1 << (bit_index & k_bits_per_dword_mask));
+		bits[bit_index >> k_bit_vector_dword_shift] &= ~(1 << (bit_index & k_bit_vector_dword_mask));
 		breakable_surface_play_effects(geometry_instance_index, bit_index,
 			(s_surface_shatter_event const *)damage_event, surface_index);
 		havok_set_tree_agent_reuse(s_havok_tree_reuse_flag(false));

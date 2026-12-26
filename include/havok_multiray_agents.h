@@ -30,16 +30,16 @@ struct s_havok_ray_contact_array
 	{
 		data = embedded;
 		size = 0;
-		capacity_and_flags = k_havok_growable_unowned_flag | k_havok_inline_ray_contacts;
+		capacity_and_flags = k_havok_array_unowned_flag | k_havok_inline_ray_contacts;
 	}
 	~s_havok_ray_contact_array()
 	{
-		if ((capacity_and_flags & k_havok_growable_unowned_flag) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			g_havok_block_allocator->release_block(data,
-				(capacity_and_flags & k_havok_growable_capacity_mask) *
+				(capacity_and_flags & k_havok_array_capacity_mask) *
 					sizeof(s_havok_multiray_contact_entry),
-				k_havok_growable_array_tag);
+				k_havok_array_block_tag);
 		}
 	}
 };

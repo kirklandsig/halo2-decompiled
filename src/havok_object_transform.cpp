@@ -7,8 +7,6 @@
 
 // @flags /O2 /Gr
 
-#define k_datum_index_mask 0xffff
-
 struct s_havok_transform_flags
 {
 	long field_0;
@@ -38,7 +36,7 @@ void havok_object_sync_body_placement(long object_index, bool position_unchanged
 	if (component_index != NONE)
 	{
 		s_havok_transform_flags *component =
-			&((s_havok_transform_flags *)g_havok_components->data)[component_index & k_datum_index_mask];
+			&((s_havok_transform_flags *)g_havok_components->data)[component_index & k_record_pool_index_mask];
 		if (!(bool)component->is_rotation_locked || !(byte)position_unchanged)
 		{
 			bool blocked = (bool)component->is_point_tracked;

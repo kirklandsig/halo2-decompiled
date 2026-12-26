@@ -14,8 +14,6 @@
 #include "havok_component_impacts.h"
 #include "vehicle_contact_impacts.h"
 
-#define k_datum_index_mask 0xffff
-
 // A vehicle supplies its friction point in friction_point_index and a missing shape clears both parts of the key.
 // @retail 0x2055f0
 inline void impact_data_set(
@@ -67,10 +65,10 @@ void havok_component_impact_add(
 	{
 		long new_list_index = record_pool_allocate(g_impact_arrays);
 
-		((s_havok_impact_list *)g_impact_arrays->data)[new_list_index & k_datum_index_mask].count = 0;
+		((s_havok_impact_list *)g_impact_arrays->data)[new_list_index & k_record_pool_index_mask].count = 0;
 		component->impact_list_index = new_list_index;
 	}
-	impact_list = &((s_havok_impact_list *)g_impact_arrays->data)[component->impact_list_index & k_datum_index_mask];
+	impact_list = &((s_havok_impact_list *)g_impact_arrays->data)[component->impact_list_index & k_record_pool_index_mask];
 	impact_list->impact_indices[impact_list->count] = impact_index;
 	impact_list->count++;
 }
@@ -82,7 +80,7 @@ void vehicle_release_contact_impacts(long const *object_index, long friction_poi
 {
 	(void)&friction_point_index;
 	(void)&preserve;
-	s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[*object_index & k_datum_index_mask].object;
+	s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[*object_index & k_record_pool_index_mask].object;
 	s_havok_component *component = havok_component_get(object->havok_component_index);
 	if (!preserve)
 	{
@@ -94,8 +92,8 @@ void vehicle_release_contact_impacts(long const *object_index, long friction_poi
 			{
 				break;
 			}
-			long impact_index = ((s_havok_impact_list *)g_impact_arrays->data)[list_index & k_datum_index_mask].impact_indices[list_slot];
-			s_impact *impact = &((s_impact *)g_impacts->data)[impact_index & k_datum_index_mask];
+			long impact_index = ((s_havok_impact_list *)g_impact_arrays->data)[list_index & k_record_pool_index_mask].impact_indices[list_slot];
+			s_impact *impact = &((s_impact *)g_impacts->data)[impact_index & k_record_pool_index_mask];
 			if (impact->reference_count > 0 && impact->friction_point_index == friction_point_index)
 			{
 				impact_release(impact_index, impact);

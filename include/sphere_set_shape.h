@@ -24,14 +24,13 @@ struct s_havok_sphere_set_hit
 /* The model stores each local centre with the sphere radius in the fourth lane. */
 struct c_sphere_set_shape : c_model_shape
 {
-	enum { k_havok_sphere_set_capacity = 8 };
 
 	union
 	{
 		long count;
 		long sphere_count;
 	};
-	__m128 spheres[k_havok_sphere_set_capacity];
+	__m128 spheres[k_havok_multisphere_capacity];
 
 	c_sphere_set_shape() {}
 	c_sphere_set_shape(void *owner) : c_model_shape(owner) {}

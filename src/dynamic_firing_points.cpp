@@ -30,6 +30,7 @@
 #include "object_tag_definitions.h"
 #include "collision_result.h"
 #include "structure_geometry.h"
+#include "bit_vector.h"
 
 enum
 {
@@ -41,9 +42,7 @@ enum
 	_marker_cover_1 = 0x110006c1,
 	_marker_cover_3 = 0x0b0006c2,
 	k_ring_count = 2,
-	k_ring_spoke_count = 8,
-	k_bits_per_dword_shift = 5,
-	k_bits_per_dword_mask = 31
+	k_ring_spoke_count = 8
 };
 
 #define k_object_ai_allows_cover_flag 4
@@ -303,8 +302,8 @@ s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_r
 	long index = reference.entry_index;
 	s_dynamic_firing_set *record =
 		&((s_dynamic_firing_set *)g_ai_dynamic_firing_points->data)[reference.block_or_type & k_dynamic_firing_set_index_mask];
-	if (index >= 0 && index < record->count && (record->active[index >> (long)k_bits_per_dword_shift] &
-		(1 << (index & (long)k_bits_per_dword_mask))))
+	if (index >= 0 && index < record->count && (record->active[index >> (long)k_bit_vector_dword_shift] &
+		(1 << (index & (long)k_bit_vector_dword_mask))))
 		result = &record->entries[index];
 	return result;
 }
@@ -357,12 +356,12 @@ CHECK_OFFSET(s_dynamic_firing_position, facing_angles, 0x18);
 // These shifts use the unsigned high bit when the last marker is active.
 PRIVATE __forceinline bool location_entry_active(dword const *bits, long index)
 {
-	return (bits[index >> (long)k_bits_per_dword_shift] & (1UL << (index & (long)k_bits_per_dword_mask))) != 0;
+	return (bits[index >> (long)k_bit_vector_dword_shift] & (1UL << (index & (long)k_bit_vector_dword_mask))) != 0;
 }
 
 PRIVATE __forceinline void location_entry_activate(dword *bits, long index)
 {
-	bits[index >> (long)k_bits_per_dword_shift] |= 1UL << (index & (long)k_bits_per_dword_mask);
+	bits[index >> (long)k_bit_vector_dword_shift] |= 1UL << (index & (long)k_bit_vector_dword_mask);
 }
 
 // Puts a firing point into a slot. Returns false if the index is not valid or no cluster is found

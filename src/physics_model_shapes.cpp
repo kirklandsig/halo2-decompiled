@@ -37,7 +37,6 @@ enum
 #define k_convex_hull_vertex_block_size 0x30
 #define k_convex_hull_plane_size 0x10
 #define k_physics_model_phantom_shape_size 0x20
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_tree_code_alignment_mask 15
 
 // The six shapes stored in tag data below must never be destroyed individually.

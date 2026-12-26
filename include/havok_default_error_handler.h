@@ -30,12 +30,12 @@ struct s_havok_silenced_locations
 
 	~s_havok_silenced_locations()
 	{
-		if ((capacity_and_flags & k_havok_growable_unowned_flag) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			g_havok_block_allocator->release_block(data,
-				(capacity_and_flags & k_havok_growable_capacity_mask) *
+				(capacity_and_flags & k_havok_array_capacity_mask) *
 					sizeof(s_havok_location_silence_count),
-				k_havok_growable_array_tag);
+				k_havok_array_block_tag);
 		}
 	}
 
@@ -63,13 +63,13 @@ struct s_havok_silenced_report_ids
 
 	~s_havok_silenced_report_ids()
 	{
-		if ((capacity_and_flags & k_havok_growable_unowned_flag) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			s_havok_silenced_report_id *owned = data;
 			g_havok_block_allocator->release_block(owned,
-				(capacity_and_flags & k_havok_growable_capacity_mask) *
+				(capacity_and_flags & k_havok_array_capacity_mask) *
 					sizeof(s_havok_silenced_report_id),
-				k_havok_growable_array_tag);
+				k_havok_array_block_tag);
 		}
 	}
 

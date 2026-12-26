@@ -595,7 +595,7 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
                     &definition->alternate_areas.entries[index];
                 word type = reference->unsigned_type;
                 if (area_type_mask & (1 << type))
-                    firing_position_add_area_candidates(*actor_reference, reference->palette_index, reference->entry_index,
+                    firing_position_add_area_candidates(*actor_reference, reference->zone_index, reference->entry_index,
                         *entries_reference, *count_reference, *maximum_reference, *search_reference, (short)type);
             }
         }

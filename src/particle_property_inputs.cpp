@@ -10,7 +10,6 @@
 
 // @flags /O2 /arch:SSE /Gr
 
-#define k_datum_index_mask 0xffff
 #define k_particle_seed_scale (1.f / 65535.f)
 #define k_particle_location_random_scale (1.f / 255.f)
 
@@ -112,7 +111,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_
 			if (effect_index != NONE)
 			{
 				s_effect_datum *effects = (s_effect_datum *)g_effects->data;
-				s_effect_datum *effect = &effects[effect_index & k_datum_index_mask];
+				s_effect_datum *effect = &effects[effect_index & k_record_pool_index_mask];
 				result = effect->scale_a;
 			}
 			else
@@ -125,7 +124,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_
 			if (effect_index != NONE)
 			{
 				s_effect_datum *effects = (s_effect_datum *)g_effects->data;
-				s_effect_datum *effect = &effects[effect_index & k_datum_index_mask];
+				s_effect_datum *effect = &effects[effect_index & k_record_pool_index_mask];
 				result = effect->scale_b;
 			}
 			else

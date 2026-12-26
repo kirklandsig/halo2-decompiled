@@ -26,7 +26,6 @@
 #define OBJECT_NO_COLLISION_DAMAGE_BIT 5
 #define k_contact_surface_breakable_flag 8
 #define k_minimum_collision_impulse 0.001f
-#define k_datum_index_mask 0xffff
 
 struct s_collision_object
 {
@@ -73,7 +72,7 @@ struct s_damage_event;
 
 inline s_collision_object *collision_object_get(long object_index)
 {
-	return ((s_collision_object_header *)g_object_headers->data)[object_index & k_datum_index_mask].object;
+	return ((s_collision_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 }
 
 PRIVATE inline real havok_rigid_body_clamped_mass(hkRigidBody *body)
@@ -123,7 +122,7 @@ void havok_component_apply_collision_damage(long component_index)
 	s_collision_object_header *headers = (s_collision_object_header *)g_object_headers->data;
 
 	if (component->object_index == NONE ||
-		!((1 << headers[component->object_index & k_datum_index_mask].type) & k_object_biped_flag) ||
+		!((1 << headers[component->object_index & k_record_pool_index_mask].type) & k_object_biped_flag) ||
 		!biped_has_stable_support(component->object_index))
 	{
 		long object_index = component->object_index;
@@ -134,13 +133,13 @@ void havok_component_apply_collision_damage(long component_index)
 			MAXIMUM_COLLISIONS, collision_damage_entry_initialize);
 
 		s_collision_object_header *object_entry =
-			&((s_collision_object_header *)g_object_headers->data)[object_index & k_datum_index_mask];
+			&((s_collision_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask];
 		s_collision_object *object = object_entry->object;
 		long surface_damage_count = 0;
 		long world_collision_count = 0;
 		long definition_index = collision_object_get(object_index)->definition_index;
 		s_object_definition const *definition =
-			(s_object_definition const *)g_tag_instances[definition_index & k_datum_index_mask].bytes;
+			(s_object_definition const *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
 		s_havok_component_rigid_body const *first_body = &component->rigid_bodies[0];
 		vector3f const *velocity = &first_body->linear_velocity;
 		real speed = magnitude3d(velocity);
@@ -196,7 +195,7 @@ void havok_component_apply_collision_damage(long component_index)
 			if (other_object_index != NONE)
 			{
 				other_can_deal_collision_damage = !TEST_FIELD_BIT(((s_object_definition const *)g_tag_instances[
-					collision_object_get(other_object_index)->definition_index & k_datum_index_mask].bytes)->flags &
+					collision_object_get(other_object_index)->definition_index & k_tag_index_mask].bytes)->flags &
 					(1 << OBJECT_NO_COLLISION_DAMAGE_BIT));
 			}
 
@@ -291,7 +290,7 @@ void havok_component_apply_collision_damage(long component_index)
 		   As in the original, even the initial zero object_impulse passes the impulse test. */
 		if ((world_impulse >= k_minimum_collision_impulse || object_impulse >= 0.0f) && !TEST_FIELD_BIT(object->body_depleted) &&
 			definition->model_tag_index != NONE &&
-			((s_model_materials_view *)g_tag_instances[definition->model_tag_index & k_datum_index_mask].bytes)->material_count > 0)
+			((s_model_materials_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes)->material_count > 0)
 		{
 			long object_contact_index = NONE;
 			long contact_index = NONE;

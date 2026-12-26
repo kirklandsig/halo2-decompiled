@@ -10,13 +10,6 @@
 #include "havok_overlap_listeners.h"
 #include <xmmintrin.h>
 
-#ifndef k_havok_array_unowned_flag
-#define k_havok_array_unowned_flag 0x80000000
-#endif
-#ifndef k_havok_array_capacity_mask
-#define k_havok_array_capacity_mask 0x7fffffff
-#endif
-
 struct s_havok_bounds_volume_body;
 HAVOK_GROWABLE_ARRAY(s_havok_overlaps, s_havok_bounds_volume_body *);
 

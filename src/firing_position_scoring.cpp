@@ -113,7 +113,6 @@ enum e_aim_origin_mode
 	_aim_origin_weapon_offset = 3
 };
 
-#define k_datum_index_mask 0xffff
 #define k_firing_position_cluster_lookup_flag 8
 #define k_pathfinding_edge_cover_flag 8
 #define k_character_movement_stay_near_allies_flag 4
@@ -1246,7 +1245,7 @@ void __stdcall firing_position_score_squad_spacing(
 	// Score proximity to a nonhostile squad leader when the squad order follows one.
 	if (actor->squad_index != NONE)
 	{
-		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & k_datum_index_mask) * sizeof(s_squad_datum));
+		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & k_record_pool_index_mask) * sizeof(s_squad_datum));
 		s_scenario_order *order = squad->order_index != NONE ?
 			&g_scenario->orders[squad->order_index] : NULL;
 
@@ -1368,7 +1367,7 @@ void __stdcall firing_position_score_squad_spacing(
 				// Inherit the first movement block defined by the character or a parent.
 				while (tag_index != NONE)
 				{
-					s_character_definition *character = (s_character_definition *)g_tag_instances[tag_index & k_datum_index_mask].bytes;
+					s_character_definition *character = (s_character_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 
 					if (character->movement_settings.count > 0)
 					{
@@ -1398,7 +1397,7 @@ void __stdcall firing_position_score_squad_spacing(
 // Unlike actor_get, this lookup is forced inline for the flight access test.
 PRIVATE __forceinline s_actor_view *firing_position_get_actor(long actor_index)
 {
-	return (s_actor_view *)(g_actors->data + (actor_index & k_datum_index_mask) * sizeof(s_actor_view));
+	return (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 }
 
 // For actors that fly there: gives 15 when they can fly straight to the position or to a flight point linked

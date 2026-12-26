@@ -12,13 +12,10 @@
 #include "layout_checks.h"
 
 #define k_shape_list_inline_capacity 0x80000004
-#define k_shape_list_external_storage_flag 0x80000000
 
 enum
 {
 	k_shape_list_inline_child_count = 4,
-	k_shape_list_capacity_mask = 0x7fffffff,
-	k_shape_list_array_tag = 0x12,
 	k_shape_list_allocation_tag = 0x22
 };
 
@@ -84,12 +81,12 @@ struct s_havok_inline_child_array : havok_child_pairs
 
 	~s_havok_inline_child_array()
 	{
-		if ((capacity_and_flags & k_shape_list_external_storage_flag) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			s_havok_referenced_child *block = data;
 			g_havok_block_allocator->release_block(block,
-				(capacity_and_flags & k_shape_list_capacity_mask) * sizeof(s_havok_referenced_child),
-				k_shape_list_array_tag);
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_referenced_child),
+				k_havok_array_block_tag);
 		}
 	}
 };

@@ -328,7 +328,7 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data)
 		for (; i < k_variant_name_capacity; i++)
 		{
 			word character = variant->name[i];
-			bitstream_write_number(stream, character, k_wide_character_bits);
+			bitstream_write_number(stream, character, k_stream_word_bits);
 			if (character == 0)
 				break;
 		}
@@ -924,7 +924,7 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 	for (long i = 0; i < k_session_player_name_length; i++)
 	{
 		word character = properties->name[i];
-		bitstream_write_number(stream, character, k_wide_character_bits);
+		bitstream_write_number(stream, character, k_stream_word_bits);
 		if (!character)
 			break;
 	}
@@ -938,7 +938,7 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 		for (long i = 0; i < k_clan_name_length; i++)
 		{
 			word character = properties->group_title[i];
-			bitstream_write_number(stream, character, k_wide_character_bits);
+			bitstream_write_number(stream, character, k_stream_word_bits);
 			if (!character)
 				break;
 		}

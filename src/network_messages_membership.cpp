@@ -84,14 +84,14 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 				for (j = 0, words = member_change->properties.name_words; j < k_member_name_length; j++, words++)
 				{
 					word value = *words;
-					bitstream_write_number(stream, value, k_wide_character_bits);
+					bitstream_write_number(stream, value, k_stream_word_bits);
 					if (value == 0)
 						break;
 				}
 				for (j = 0, words = member_change->properties.description_words; j < k_member_description_length; j++, words++)
 				{
 					word value = *words;
-					bitstream_write_number(stream, value, k_wide_character_bits);
+					bitstream_write_number(stream, value, k_stream_word_bits);
 					if (value == 0)
 						break;
 				}
@@ -340,14 +340,14 @@ void __stdcall message_peer_properties_encode(s_bitstream *stream, long size, s_
 	for (i = 0, words = message->name; i < k_member_name_length; i++, words++)
 	{
 		word wide_char_unit = *words;
-		bitstream_write_number(stream, wide_char_unit, k_wide_character_bits);
+		bitstream_write_number(stream, wide_char_unit, k_stream_word_bits);
 		if (wide_char_unit == 0)
 			break;
 	}
 	for (i = 0, words = message->description; i < k_member_description_length; i++, words++)
 	{
 		word wide_char_unit = *words;
-		bitstream_write_number(stream, wide_char_unit, k_wide_character_bits);
+		bitstream_write_number(stream, wide_char_unit, k_stream_word_bits);
 		if (wide_char_unit == 0)
 			break;
 	}

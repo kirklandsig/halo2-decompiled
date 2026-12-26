@@ -16,7 +16,6 @@
 #include "havok_bsp_surface_shapes.h"
 #include "object_tag_definitions.h"
 
-#define k_datum_index_mask 0xffff
 #define k_object_body_depleted_bit 2
 
 enum
@@ -106,7 +105,7 @@ struct s_material_object_header
 
 static inline s_material_object_header *material_object_header_get(long object_index)
 {
-	return &((s_material_object_header *)g_object_headers->data)[object_index & k_datum_index_mask];
+	return &((s_material_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask];
 }
 
 struct s_entity_material_view
@@ -183,7 +182,7 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 		if (object_kind == _object_kind_biped)
 		{
 			s_material_object *object = material_object_header_get(component->object_index)->object;
-			s_biped_definition *definition = (s_biped_definition *)g_tag_instances[object->definition_index & k_datum_index_mask].bytes;
+			s_biped_definition *definition = (s_biped_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 			bool is_body_depleted = (bool)((object->flags >> k_object_body_depleted_bit) & 1);
 			*friction = ((s_entity_material_view const *)entity)->friction;
 			*restitution = ((s_entity_material_view const *)entity)->restitution;
@@ -196,7 +195,7 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 		else if (object_kind == _object_kind_creature)
 		{
 			s_material_object *object = material_object_header_get(component->object_index)->object;
-			byte *definition = g_tag_instances[object->definition_index & k_datum_index_mask].bytes;
+			byte *definition = g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 			bool is_body_depleted = (bool)((object->flags >> k_object_body_depleted_bit) & 1);
 			*friction = ((s_entity_material_view const *)entity)->friction;
 			*restitution = ((s_entity_material_view const *)entity)->restitution;

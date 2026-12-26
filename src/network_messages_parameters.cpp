@@ -168,7 +168,7 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 		for (i = 0; i < (long)NUMBEROF(message->replicated_name); i++)
 		{
 			word value = message->replicated_name[i];
-			bitstream_write_number(stream, value, k_wide_character_bits);
+			bitstream_write_number(stream, value, k_stream_word_bits);
 			if (!value)
 				break;
 		}
@@ -577,7 +577,7 @@ void __stdcall message_parameters_request_encode(s_bitstream *stream, long size,
 		for (long i = 0; i < (long)NUMBEROF(message->name_words); i++)
 		{
 			word character = message->name_words[i];
-			bitstream_write_number(stream, character, k_wide_character_bits);
+			bitstream_write_number(stream, character, k_stream_word_bits);
 			if (character == 0)
 				break;
 		}

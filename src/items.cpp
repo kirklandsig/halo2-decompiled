@@ -177,14 +177,14 @@ CHECK_OFFSET(s_item_object, motion_state_flags, 0xc1);
 CHECK_OFFSET(s_item_object, node_orientations_offset, 0x112);
 
 /* A surface belongs to the level itself when instance_index is NONE. For a breakable surface,
-   breakable_surface_index selects the bit that tells whether the surface is still intact. */
+   breakable_index selects the bit that tells whether the surface is still intact. */
 struct s_item_surface
 {
 	short bsp_index;
 	short instance_index;
 	short surface_index;
 	byte surface_flags;
-	byte breakable_surface_index;
+	byte breakable_index;
 };
 
 /* The contact point stays in the supporting node's coordinates so the item can follow the node. */
@@ -401,7 +401,7 @@ void __stdcall item_on_structure_loaded(long item_index)
 			item->item.rest.surface.instance_index = collision.geometry_instance_index;
 			item->item.rest.surface.surface_index = collision.surface_index;
 			item->item.rest.surface.surface_flags = collision.surface_flags;
-			item->item.rest.surface.breakable_surface_index = collision.breakable_index;
+			item->item.rest.surface.breakable_index = collision.breakable_index;
 		}
 		else
 		{
@@ -838,14 +838,14 @@ struct s_item_impact
 	long surface_index;
 	byte unknown54[4];
 	byte surface_flags;
-	byte breakable_surface_index;
+	byte breakable_index;
 	byte unknown5a[2];
 };
 
 CHECK_SIZE(s_item_impact, 0x5c);
 CHECK_OFFSET(s_item_impact, material_type, 0x24);
 CHECK_OFFSET(s_item_impact, normal, 0x28);
-CHECK_OFFSET(s_item_impact, breakable_surface_index, 0x59);
+CHECK_OFFSET(s_item_impact, breakable_index, 0x59);
 
 // Impact sounds reach full volume at 3 world units per second.
 // When two objects collide, the smaller impact sound size selects the material effect.
@@ -1188,7 +1188,7 @@ void __stdcall item_update_motion(long object_index)
 						item->item.rest.surface.instance_index = (short)collision.geometry_instance_index;
 						item->item.rest.surface.surface_index = (short)collision.surface_index;
 						item->item.rest.surface.surface_flags = collision.surface_flags;
-						item->item.rest.surface.breakable_surface_index = collision.breakable_surface_index;
+						item->item.rest.surface.breakable_index = collision.breakable_index;
 						break;
 					case _collision_hit_object:
 						{
@@ -1333,7 +1333,7 @@ bool __stdcall item_advance_tick(long object_index)
 					if (item->item.rest.surface.surface_flags & k_surface_breakable_flag)
 					{
 						if (!(byte)breakable_surface_is_intact(item->item.rest.surface.instance_index,
-							item->item.rest.surface.breakable_surface_index))
+							item->item.rest.surface.breakable_index))
 						{
 							vector3f velocity;
 

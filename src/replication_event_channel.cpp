@@ -11,8 +11,6 @@
 #include "replication_entity_channel.h"
 #include "network_session_records.h"
 
-#define k_datum_index_mask 0xffff
-
 enum
 {
 	k_replication_event_payload_limit = 1,
@@ -449,7 +447,7 @@ s_replication_observer_set *c_replication_relevance_source::collect_observers()
 					simulation_world_find_player_by_user(world_data, &address, user_index);
 				if (world_player != 0)
 				{
-					long player_index = world_player->player_record_index & k_datum_index_mask;
+					long player_index = world_player->player_record_index & k_record_pool_index_mask;
 					s_relevance_player_view *player = &((s_relevance_player_view *)g_player_records->data)[player_index];
 					long object_index = player->unit_index;
 					if (object_index == NONE)
@@ -459,7 +457,7 @@ s_replication_observer_set *c_replication_relevance_source::collect_observers()
 							continue;
 					}
 					s_relevance_object_view *object =
-						((s_relevance_object_header *)headers->data)[object_index & k_datum_index_mask].object;
+						((s_relevance_object_header *)headers->data)[object_index & k_record_pool_index_mask].object;
 					observers.entries[observers.count].replication_entity_index =
 						object->replication_entity_index;
 					observers.entries[observers.count].position = object->position;

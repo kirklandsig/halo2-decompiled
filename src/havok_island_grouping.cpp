@@ -3,8 +3,6 @@
 // connect through pairs and supplies the body indices for each resulting island.
 #include "havok_island_groups.h"
 
-#define k_havok_array_capacity_mask 0x7fffffff
-
 inline void havok_island_indices_reserve(s_havok_growable_array *array, long count)
 {
 	long capacity = array->capacity_and_flags & k_havok_array_capacity_mask;

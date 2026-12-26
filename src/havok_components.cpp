@@ -61,7 +61,6 @@ enum
 {
 	k_havok_component_alignment_bits = 4,
 
-	_havok_allocation_array = 0x12,
 
 	k_havok_child_shape_buffer_quads = 16,
 	k_maximum_component_contacts = 28,
@@ -90,8 +89,6 @@ enum
 	_character_physics_fallen = 3
 };
 
-#define k_havok_array_capacity_mask 0x7fffffff
-#define k_havok_array_unowned_flag 0x80000000
 #define k_havok_small_bytes_initial_capacity_and_flags 0x80000004
 #define k_havok_cache_tag_memory_base 0x80061000
 #define k_havok_shape_key_kind_shift 29
@@ -1585,7 +1582,7 @@ struct s_contact_link_array : s_havok_component_phantom_overlap_array
 	}
 	static void *operator new(size_t size)
 	{
-		return ((c_contact_link_allocator *)g_havok_memory_allocator)->allocate(size, _havok_allocation_array);
+		return ((c_contact_link_allocator *)g_havok_memory_allocator)->allocate(size, k_havok_array_block_tag);
 	}
 };
 
@@ -1680,7 +1677,7 @@ PRIVATE inline void component_body_release(c_havok_reference_counted *body)
 PRIVATE inline void havok_component_free_model_body_indices(s_havok_array *array)
 {
 	if (!(array->capacity_and_flags & k_havok_array_unowned_flag))
-		g_havok_memory_allocator->release_block((long)array->data, array->capacity_and_flags & k_havok_array_capacity_mask, _havok_allocation_array);
+		g_havok_memory_allocator->release_block((long)array->data, array->capacity_and_flags & k_havok_array_capacity_mask, k_havok_array_block_tag);
 }
 
 // Lets go of the joints, the rigid bodies with their lists and a vehicle's query volumes, and clears all

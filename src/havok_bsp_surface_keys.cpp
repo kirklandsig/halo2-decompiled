@@ -29,8 +29,6 @@
 #include "havok_bsp_shape_owner.h"
 #include "physics_model_body_assembly.h"
 
-#define k_datum_index_mask 0xffff
-
 #define k_collision_bsp_key_field_bits 8
 #define k_collision_bsp_key_bsp_shift 8
 #define k_collision_bsp_key_permutation_shift 16
@@ -138,17 +136,17 @@ bool s_collision_model_lookup::initialize(long object_handle)
 {
 	s_object_header_view *headers = (s_object_header_view *)g_object_headers->data;
 	s_tag_instance_view *tags = (s_tag_instance_view *)g_tag_instances;
-	s_object_view *object = headers[object_handle & k_datum_index_mask].object;
-	s_tag_ref_data *definition = tags[object->tag_index & k_datum_index_mask].data;
+	s_object_view *object = headers[object_handle & k_record_pool_index_mask].object;
+	s_tag_ref_data *definition = tags[object->tag_index & k_tag_index_mask].data;
 	bool result = false;
 
 	if (definition->model_index != NONE)
 	{
-		s_tag_ref_data *model = tags[definition->model_index & k_datum_index_mask].data;
+		s_tag_ref_data *model = tags[definition->model_index & k_tag_index_mask].data;
 
 		if (model->bsp_tag_index != NONE)
 		{
-			s_tag_ref_data *collision_model = tags[model->bsp_tag_index & k_datum_index_mask].data;
+			s_tag_ref_data *collision_model = tags[model->bsp_tag_index & k_tag_index_mask].data;
 
 			void *permutations = (byte *)object + *(short volatile const *)&object->region_permutations_offset;
 			void *node_matrices = (byte *)object + object->node_matrices_offset;
@@ -451,7 +449,7 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 			else
 			{
 				s_surface_object_header *header =
-					&((s_surface_object_header *)g_object_headers->data)[scenery_object_index & k_datum_index_mask];
+					&((s_surface_object_header *)g_object_headers->data)[scenery_object_index & k_record_pool_index_mask];
 				if (header->flags & k_object_header_pending_deletion_flag)
 				{
 					result = false;
@@ -567,9 +565,9 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
 	}
 	else
 	{
-		s_object_view *object = ((s_object_header_view *)g_object_headers->data)[object_index & k_datum_index_mask].object;
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & k_datum_index_mask].bytes;
-		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_datum_index_mask].bytes;
+		s_object_view *object = ((s_object_header_view *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 		for (; result == NONE && region_index < model->region_count; ++region_index)
 		{
 			s_model_region_mapping *region = &model->region_mappings[region_index];
@@ -598,9 +596,9 @@ long havok_scenery_count_collision_permutations(long object_index)
 	long count = 0;
 	if (scenery_has_collision_surfaces(object_index))
 	{
-		s_object_view *object = ((s_object_header_view *)g_object_headers->data)[object_index & k_datum_index_mask].object;
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & k_datum_index_mask].bytes;
-		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_datum_index_mask].bytes;
+		s_object_view *object = ((s_object_header_view *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 		if (model->region_count > 0)
 		{
 			long position = havok_scenery_next_collision_permutation(object_index, NONE);
@@ -627,7 +625,7 @@ static __forceinline bool surface_object_has_choices(long index, long *objects, 
 {
 	long object_index = objects[index];
 	return object_index != NONE && havok_scenery_count_collision_permutations(object_index) &&
-		((s_object_header_datum *)pool->data)[objects[index] & k_datum_index_mask].cluster_index != NONE;
+		((s_object_header_datum *)pool->data)[objects[index] & k_record_pool_index_mask].cluster_index != NONE;
 }
 
 // Finds the next place in g_havok_scenery_map after index whose object supplies a shape and lies in a

@@ -3,9 +3,7 @@
 #ifndef STACK_ARRAY_STORAGE_H
 #define STACK_ARRAY_STORAGE_H
 
-#ifndef k_havok_array_unowned_flag
-#define k_havok_array_unowned_flag 0x80000000
-#endif
+#include "havok_referenced_objects.h"
 
 enum { k_havok_part_buffer_size = 0x100 };
 

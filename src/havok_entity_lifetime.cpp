@@ -7,13 +7,10 @@
 #include "havok_entity_lifetime_events.h"
 #include "havok_reference.h"
 
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_havok_inline_observer_count 1
 
 enum
 {
-	_havok_allocation_tag_array = 0x12,
 	k_havok_destroy_free_storage_flag = 1
 };
 
@@ -37,7 +34,7 @@ struct s_havok_entity_pointer_array
 		{
 			long *block = data;
 			g_havok_block_allocator->release_block(block,
-				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), k_havok_array_block_tag);
 		}
 	}
 };
@@ -62,7 +59,7 @@ struct s_havok_inline_entity_observers
 		{
 			long *block = data;
 			g_havok_block_allocator->release_block(block,
-				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), k_havok_array_block_tag);
 		}
 	}
 };

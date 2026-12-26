@@ -33,7 +33,6 @@ enum
 	k_antenna_idle_tick_limit = 5
 };
 
-#define k_datum_index_mask 0xffff
 #define k_antenna_catch_up_step_seconds .05f
 #define k_antenna_maximum_step_seconds .06666667f
 #define k_antenna_node_physics_radius .02f
@@ -138,11 +137,11 @@ long __stdcall antenna_chain_create(long tag_index, long object_index)
 	long result = NONE;
 	if (tag_index != NONE && object_index != NONE)
 	{
-		s_chain_definition *definition = (s_chain_definition *)g_tag_instances[tag_index & k_datum_index_mask].bytes;
+		s_chain_definition *definition = (s_chain_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		result = record_pool_allocate(g_antennas);
 		if (result != NONE)
 		{
-			s_chain_record *record = (s_chain_record *)(g_antennas->data + (result & k_datum_index_mask) * sizeof(s_chain_record));
+			s_chain_record *record = (s_chain_record *)(g_antennas->data + (result & k_record_pool_index_mask) * sizeof(s_chain_record));
 			record->unknown04 = 0;
 			record->fixed = definition->segment_count < k_antenna_minimum_swinging_segments;
 			point3f *origin = &record->origin;
@@ -166,7 +165,7 @@ long __stdcall antenna_chain_create(long tag_index, long object_index)
 				// Fit the first sprite of this segment's sequence between the two nodes.
 				if (definition->bitmap.tag_index != NONE)
 				{
-					s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[definition->bitmap.tag_index & k_datum_index_mask].bytes;
+					s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[definition->bitmap.tag_index & k_tag_index_mask].bytes;
 					if (segment->sequence >= 0 && segment->sequence < bitmap->sequence_count)
 					{
 						s_bitmap_sequence *sequence = &bitmap->sequences[segment->sequence];
@@ -206,8 +205,8 @@ void __stdcall antenna_chain_release(long antenna_index)
 void __stdcall antenna_catch_up(long unused, long antenna_index)
 {
 	s_chain_record *record = (s_chain_record *)
-		(g_antennas->data + (antenna_index & k_datum_index_mask) * sizeof(s_chain_record));
-	s_chain_definition *definition = (s_chain_definition *)g_tag_instances[record->tag_index & k_datum_index_mask].bytes;
+		(g_antennas->data + (antenna_index & k_record_pool_index_mask) * sizeof(s_chain_record));
+	s_chain_definition *definition = (s_chain_definition *)g_tag_instances[record->tag_index & k_tag_index_mask].bytes;
 	if (!record->fixed)
 	{
 		if (record->idle_ticks > k_antenna_idle_tick_limit)
@@ -232,7 +231,7 @@ void __stdcall antenna_queue_draw(short render_group, long antenna_index)
 	if (render_group == _render_queue_view)
 	{
 		s_chain_record *record = (s_chain_record *)
-			(g_antennas->data + (antenna_index & k_datum_index_mask) * sizeof(s_chain_record));
+			(g_antennas->data + (antenna_index & k_record_pool_index_mask) * sizeof(s_chain_record));
 		transparent_queue_add_object_callback(record->object_index, antenna_index, &record->origin, chain_draw_empty);
 	}
 }
@@ -245,9 +244,9 @@ void __stdcall antennas_chains_advance_all(real dt)
 	long index = data_datum_index(g_antennas, record_pool_get_next_used_index(g_antennas, 0));
 	while (index != NONE)
 	{
-		long slot = index & k_datum_index_mask;
+		long slot = index & k_record_pool_index_mask;
 		s_chain_record *record = (s_chain_record *)(g_antennas->data + slot * sizeof(s_chain_record));
-		s_chain_definition *definition = (s_chain_definition *)g_tag_instances[record->tag_index & k_datum_index_mask].bytes;
+		s_chain_definition *definition = (s_chain_definition *)g_tag_instances[record->tag_index & k_tag_index_mask].bytes;
 		if (!record->fixed)
 		{
 			++record->idle_ticks;
@@ -297,7 +296,7 @@ void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *defi
 				position = node->position;
 				if (definition->physics.tag_index != NONE)
 					physics_move_point(k_antenna_physics_flags,
-						g_tag_instances[definition->physics.tag_index & k_datum_index_mask].bytes, &location,
+						g_tag_instances[definition->physics.tag_index & k_tag_index_mask].bytes, &location,
 						NONE, &position, &node->velocity, NULL, NULL, NULL, k_antenna_node_physics_radius, dt);
 
 				// Blend the length constraint with the rest position predicted by the previous node.

@@ -80,23 +80,6 @@ done:
 	return result;
 }
 
-struct s_firing_zone_area_table
-{
-	byte unknown00[0x30];
-	long area_count;
-	s_candidate_range *areas;
-};
-
-struct s_firing_position_flight_tables
-{
-	byte unknown00[0x6c];
-	long flight_table_count;
-	s_flight_group_directory *flight_tables;
-};
-
-CHECK_SIZE(s_firing_zone_area_table, 0x38);
-CHECK_OFFSET(s_firing_position_flight_tables, flight_tables, 0x70);
-
 // Skip repeated links in this area. A group already in the list on entry ends collection.
 // @retail 0x29db90
 void path_collect_area_flight_points(s_flight_point_list *list, short zone_index, short area_index)
@@ -106,8 +89,8 @@ void path_collect_area_flight_points(s_flight_point_list *list, short zone_index
 		s_loaded_scenario *scenario = g_scenario;
 		if (zone_index < 0 || zone_index >= scenario->zone_count)
 			return;
-		s_firing_zone_area_table *zone = &scenario->firing_zones[zone_index];
-		if (area_index >= 0 && area_index < zone->area_count)
+		s_candidate_block *zone = &scenario->candidate_zones[zone_index];
+		if (area_index >= 0 && area_index < zone->range_count)
 		{
 			s_firing_position_flight_tables *pathfinding = (s_firing_position_flight_tables *)pathfinding_get_current_block();
 			if (pathfinding && pathfinding->flight_table_count > 0)
@@ -115,7 +98,7 @@ void path_collect_area_flight_points(s_flight_point_list *list, short zone_index
 				s_flight_group_directory *directory = pathfinding->flight_tables;
 				dword marked_groups[k_flight_group_mask_words];
 				memset(marked_groups, 0, sizeof(marked_groups));
-				s_candidate_range *area = &zone->areas[area_index];
+				s_candidate_range *area = &zone->ranges[area_index];
 				for (short link_index = 0; link_index < area->link_count; link_index++)
 				{
 					s_area_flight_link *link = &area->links[link_index];

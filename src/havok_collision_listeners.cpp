@@ -26,13 +26,10 @@
 
 enum
 {
-	_havok_memory_tag_array = 0x12,
 	_havok_deactivator_kind_shared = 1,
 	_havok_deactivator_kind_individual = 2
 };
 
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_havok_component_tracks_contacts_flag 1
 #define k_havok_overlap_body_pair_offset 0x10
 #define k_havok_response_type_count 8
@@ -97,7 +94,7 @@ struct s_havok_retained_entities
 	{
 		if (!(capacity & k_havok_array_unowned_flag))
 			g_havok_memory_allocator->release_block((long)data,
-				(capacity & k_havok_array_capacity_mask) * sizeof(long), _havok_memory_tag_array);
+				(capacity & k_havok_array_capacity_mask) * sizeof(long), k_havok_array_block_tag);
 	}
 };
 

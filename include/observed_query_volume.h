@@ -7,7 +7,6 @@
 
 #define k_havok_volume_borrowed_flag 0x80000000
 #define k_havok_volume_capacity_mask 0x7fffffff
-#define k_havok_volume_array_tag 0x12
 #define k_havok_volume_allocation_tag 0x2c
 
 /* A volume calls each registered listener before releasing its shape. */
@@ -32,7 +31,7 @@ public:
 				type *block = data; \
 				g_havok_block_allocator->release_block(block, \
 					(capacity_and_flags & k_havok_volume_capacity_mask) * sizeof(type), \
-					k_havok_volume_array_tag); \
+					k_havok_array_block_tag); \
 			} \
 		} \
 	}

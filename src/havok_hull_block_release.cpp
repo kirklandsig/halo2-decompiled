@@ -13,7 +13,7 @@ inline s_havok_hull_vertex_array::~s_havok_hull_vertex_array()
 	if ((capacity & k_havok_array_unowned_flag) == 0)
 	{
 		havok_allocator()->release(data,
-			(capacity & k_havok_array_capacity_mask) * sizeof(s_havok_hull_point_block), _havok_allocation_tag_array);
+			(capacity & k_havok_array_capacity_mask) * sizeof(s_havok_hull_point_block), k_havok_array_block_tag);
 	}
 }
 #endif

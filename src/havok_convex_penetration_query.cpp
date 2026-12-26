@@ -12,16 +12,9 @@
 
 #define k_float_sign_mask 0x80000000
 #define k_float_magnitude_mask 0x7fffffff
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_penetration_tolerance 0.001f
 #define k_penetration_hull_inline_vertex_capacity 55
 #define k_face_vertex_mask 7
-
-enum e_havok_allocation_tag
-{
-	_havok_allocation_tag_array = 0x12
-};
 
 enum e_penetration_query_status
 {
@@ -230,7 +223,7 @@ struct s_havok_hull_support_points
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			g_havok_block_allocator->release_block(data,
-				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(__m128), _havok_allocation_tag_array);
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(__m128), k_havok_array_block_tag);
 		}
 	}
 };

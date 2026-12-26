@@ -15,7 +15,6 @@
 
 enum
 {
-	_havok_allocation_tag_array = 0x12,
 	_havok_memory_tag_shape = 0x22
 };
 
@@ -112,11 +111,11 @@ struct s_havok_hull_plane_array
 			if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 			{
 				g_havok_block_allocator->release_block(
-					data, capacity * sizeof(__m128), _havok_allocation_tag_array);
+					data, capacity * sizeof(__m128), k_havok_array_block_tag);
 			}
 			long const plane_count = count;
 			data = (__m128 *)g_havok_block_allocator->allocate_block(
-				plane_count * sizeof(__m128), _havok_allocation_tag_array);
+				plane_count * sizeof(__m128), k_havok_array_block_tag);
 			capacity_and_flags = count;
 		}
 		__m128 *const out = data;

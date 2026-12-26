@@ -3,14 +3,7 @@
 // bodies never contribute links.
 #include "havok_growable_array.h"
 
-#define k_havok_array_capacity_mask 0x7fffffff
-#define k_havok_array_unowned_flag 0x80000000
 #define k_havok_action_body_inline_capacity 10
-
-enum
-{
-	_havok_allocation_tag_array = 0x12
-};
 
 // id is the body's current index in the island's body array. The splitter uses it to index parents.
 struct s_havok_island_connectivity_body
@@ -57,7 +50,7 @@ struct s_havok_action_body_buffer
 		{
 			g_havok_block_allocator->release_block(data,
 				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_island_connectivity_body *),
-				_havok_allocation_tag_array);
+				k_havok_array_block_tag);
 		}
 	}
 };

@@ -16,7 +16,6 @@
 #include "tag_links.h"
 #include "random_fraction.h"
 
-#define k_datum_index_mask 0xffff
 #define k_creature_physics_flying_bit 4
 
 // Rotate around a unit axis. Keep the products in this order for the original compiler.
@@ -56,7 +55,7 @@ __forceinline void vector3f_rotate_in_place(real angle, vector3f const *axis, ve
 long __stdcall flock_spawn_member(long flock_datum_index)
 {
 	s_object_placement_data placement;
-	long flock_absolute_index = flock_datum_index & k_datum_index_mask;
+	long flock_absolute_index = flock_datum_index & k_record_pool_index_mask;
 	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_absolute_index];
 	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_scenario;
 	short flock_definition_index = flock->definition_index;
@@ -125,7 +124,7 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 		if (chosen_point_index != NONE)
 		{
 			s_flock_spawn_point *spawn_point = &flock_definition->sources[chosen_point_index];
-			long tag_absolute_index = flock_definition->creature.tag_index & k_datum_index_mask;
+			long tag_absolute_index = flock_definition->creature.tag_index & k_tag_index_mask;
 			s_creature_definition *creature_definition = (s_creature_definition *)g_tag_instances[tag_absolute_index].bytes;
 			dword creature_physics_flags = creature_definition->physics.flags;
 			bool is_ground_creature = !((creature_physics_flags >> k_creature_physics_flying_bit) & 1);
@@ -157,7 +156,7 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 			object_index = object_new_from_placement(&placement);
 			if (object_index != NONE)
 			{
-				long object_absolute_index = object_index & k_datum_index_mask;
+				long object_absolute_index = object_index & k_record_pool_index_mask;
 				s_flock_object_header *header = &((s_flock_object_header *)g_object_headers->data)[object_absolute_index];
 				s_flock_object *object = header->object;
 				s_flock_member *member = flock_object_get_member(object);

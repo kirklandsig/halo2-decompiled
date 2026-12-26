@@ -19,8 +19,6 @@
 #include "multiplayer_map_packages.h"
 #include "map_types.h"
 
-#define k_datum_index_mask 0xffff
-
 /* The campaign levels and the multiplayer maps are two lists in the same block of the globals tag. */
 struct s_campaign_level_table
 {
@@ -366,7 +364,7 @@ void level_build_campaign_list(s_record_pool *list, long campaign_id)
 		long datum_index = record_pool_allocate(list);
 
 		if (datum_index != NONE)
-			level_datum_get(list, datum_index & k_datum_index_mask)->map_id = map_ids[i];
+			level_datum_get(list, datum_index & k_record_pool_index_mask)->map_id = map_ids[i];
 	}
 }
 
@@ -418,7 +416,7 @@ void level_build_multiplayer_list(s_record_pool *list)
 		long datum_index = record_pool_allocate(list);
 
 		if (datum_index != NONE)
-			level_datum_get(list, datum_index & k_datum_index_mask)->map_id = map_ids[i];
+			level_datum_get(list, datum_index & k_record_pool_index_mask)->map_id = map_ids[i];
 	}
 
 	// Sort just the downloaded IDs so each menu slot can be checked by binary search.

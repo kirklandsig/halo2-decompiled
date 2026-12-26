@@ -16,7 +16,6 @@
 enum
 {
 	k_region_permutation_none = 0xff,
-	k_tag_slot_mask = 0xffff,
 	k_havok_component_index_mask = 0xffff
 };
 
@@ -27,7 +26,7 @@ enum
 void object_model_find_active_permutation(long model_index, long object_index, long *region_index,
 	long physics_region_index, long physics_permutation_index, long *permutation_index)
 {
-	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_slot_mask].bytes;
+	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	long region = NONE;
 	byte *permutations = (byte *)object + object->region_permutations_offset;
@@ -77,15 +76,15 @@ s_physics_node_body_lists *physics_model_build_node_body_lists(s_physics_node_bo
 	long object_index, bool include_inactive_bodies)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-	long model_index = ((s_object_definition *)g_tag_instances[object->definition_index & k_tag_slot_mask].bytes)->model_tag_index;
+	long model_index = ((s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->model_tag_index;
 
 	lists->node_count = 0;
 	if (model_index != NONE)
 	{
-		long physics_model_index = ((s_model_tag_view *)g_tag_instances[model_index & k_tag_slot_mask].bytes)->physics_model_index;
+		long physics_model_index = ((s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes)->physics_model_index;
 		if (physics_model_index != NONE)
 		{
-			s_shape_block_table *physics_model = (s_shape_block_table *)g_tag_instances[physics_model_index & k_tag_slot_mask].bytes;
+			s_shape_block_table *physics_model = (s_shape_block_table *)g_tag_instances[physics_model_index & k_tag_index_mask].bytes;
 			long i;
 
 			lists->node_count = physics_model->node_count;
@@ -137,16 +136,16 @@ CHECK_OFFSET(s_model_havok_component, rigid_body_count, offsetof(s_havok_compone
 s_list_rigid_bodies *havok_component_map_node_bodies(long object_index, s_list_rigid_bodies *rigid_bodies)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-	long model_index = ((s_object_definition *)g_tag_instances[object->definition_index & k_tag_slot_mask].bytes)->model_tag_index;
+	long model_index = ((s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->model_tag_index;
 
 	rigid_bodies->node_count = 0;
 	rigid_bodies->unlisted = NONE;
 	if (model_index != NONE)
 	{
-		long physics_model_index = ((s_model_tag_view *)g_tag_instances[model_index & k_tag_slot_mask].bytes)->physics_model_index;
+		long physics_model_index = ((s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes)->physics_model_index;
 		if (physics_model_index != NONE)
 		{
-			s_shape_block_table *physics_model = (s_shape_block_table *)g_tag_instances[physics_model_index & k_tag_slot_mask].bytes;
+			s_shape_block_table *physics_model = (s_shape_block_table *)g_tag_instances[physics_model_index & k_tag_index_mask].bytes;
 			s_model_havok_component *component = &((s_model_havok_component *)g_havok_components->data)
 				[object->havok_component_index & k_havok_component_index_mask];
 			long component_body;

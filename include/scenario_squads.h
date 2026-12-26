@@ -146,13 +146,13 @@ struct s_squad_selection
 		word unsigned_type;
 	};
 	byte unknown02[0x2];
-	short palette_index; /* Zone in the scenario. */
+	short zone_index; /* Zone in the scenario. */
 	short entry_index; /* Area in the zone. */
 };
 CHECK_SIZE(s_squad_selection, 0x8);
 CHECK_OFFSET(s_squad_selection, type, 0x0);
 CHECK_OFFSET(s_squad_selection, unsigned_type, 0x0);
-CHECK_OFFSET(s_squad_selection, palette_index, 0x4);
+CHECK_OFFSET(s_squad_selection, zone_index, 0x4);
 CHECK_OFFSET(s_squad_selection, entry_index, 0x6);
 
 /* The order keeps separate lists for its usual and alternate areas. */

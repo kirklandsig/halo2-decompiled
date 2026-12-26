@@ -99,7 +99,6 @@ enum
 	_tag_code_coln = 'coln',
 };
 
-#define k_datum_index_mask 0xffff
 #define k_effect_initial_step_seconds 1.0f
 #define k_effect_default_inverse_lifetime 1.0f
 #define k_effect_time_consumed -1.0f
@@ -196,7 +195,7 @@ static inline s_effect_datum *effect_try_and_get(long effect_index)
 	if (effect_index != NONE)
 	{
 		s_record_pool *pool = g_effects;
-		long index = effect_index & k_datum_index_mask;
+		long index = effect_index & k_record_pool_index_mask;
 
 		if (index < pool->high_water_index)
 		{
@@ -436,7 +435,7 @@ PRIVATE __declspec(noinline) s_object *effect_try_get_object(long object_index, 
 
 	if (object_index != NONE)
 	{
-		long index = object_index & k_datum_index_mask;
+		long index = object_index & k_record_pool_index_mask;
 		if (index < g_object_headers->high_water_index)
 		{
 			s_object_header_datum *candidate = (s_object_header_datum *)(g_object_headers->data + g_object_headers->size * index);
@@ -459,7 +458,7 @@ void effects_update_locations(void)
 	long effect_index = data_datum_index(g_effects, record_pool_get_next_used_index(g_effects, 0));
 	while (effect_index != NONE)
 	{
-		long index = effect_index & k_datum_index_mask;
+		long index = effect_index & k_record_pool_index_mask;
 		s_effect_datum *effect = (s_effect_datum *)g_effects->data + index;
 		if (effect->object_index != NONE)
 		{
@@ -836,7 +835,7 @@ bool effects_delete_one_cosmetic(void)
 			break;
 		}
 		effect_index = data_datum_index(effects, record_pool_get_next_used_index(effects,
-			effect_index == NONE ? 0 : (effect_index & k_datum_index_mask) + 1));
+			effect_index == NONE ? 0 : (effect_index & k_record_pool_index_mask) + 1));
 	}
 	return result;
 }
@@ -1052,7 +1051,7 @@ bool effect_object_is_shown(long root_index, long object_index)
 {
 	bool result = false;
 
-	if (((s_object_header_datum *)g_object_headers->data)[root_index & k_datum_index_mask].flags & k_object_header_active)
+	if (((s_object_header_datum *)g_object_headers->data)[root_index & k_record_pool_index_mask].flags & k_object_header_active)
 	{
 		if (!object_or_parent_hidden(object_index))
 			result = true;
@@ -2889,7 +2888,7 @@ bool effects_any_near_player(void)
 			}
 		}
 		effect_index = data_datum_index(g_effects, data_find_index(g_effects,
-			effect_index == NONE ? 0 : (effect_index & k_datum_index_mask) + 1));
+			effect_index == NONE ? 0 : (effect_index & k_record_pool_index_mask) + 1));
 	}
 done:
 	return result;
@@ -2965,7 +2964,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 							scale *= 1.0f - curve_evaluate_transition(1.0f - remaining, flare->transition);
 						}
 						lens_flare_queue_for_view(part->tag_index, object_is_in_first_person_view(effect->object_index),
-							_visibility_slot_effect_flare, effect_index & k_datum_index_mask, flare_index,
+							_visibility_slot_effect_flare, effect_index & k_record_pool_index_mask, flare_index,
 							&position, &forward, (color3f const *)&effect->tint_color, 1.0f, scale, 1.0f);
 						++flare_index;
 					}
@@ -3053,7 +3052,7 @@ void effects_submit_visible_parts(void)
 			effect_submit_beams(effect);
 		}
 		effect_index = data_datum_index(g_effects, data_find_index(g_effects,
-			effect_index == NONE ? 0 : (effect_index & k_datum_index_mask) + 1));
+			effect_index == NONE ? 0 : (effect_index & k_record_pool_index_mask) + 1));
 	}
 }
 
@@ -3074,7 +3073,7 @@ void effects_advance_tick(void)
 				effect_advance_events(effect_index, dt);
 		}
 		effect_index = data_datum_index(g_effects, data_find_index(g_effects,
-			effect_index == NONE ? 0 : (effect_index & k_datum_index_mask) + 1));
+			effect_index == NONE ? 0 : (effect_index & k_record_pool_index_mask) + 1));
 	}
 }
 
@@ -3097,7 +3096,7 @@ void effects_advance_frame(real dt)
 			while (particle_system_index != NONE);
 		}
 		effect_index = data_datum_index(g_effects, data_find_index(g_effects,
-			effect_index == NONE ? 0 : (effect_index & k_datum_index_mask) + 1));
+			effect_index == NONE ? 0 : (effect_index & k_record_pool_index_mask) + 1));
 	}
 	particle_systems_advance_roots(dt);
 }
@@ -3151,7 +3150,7 @@ void effects_set_first_person_weapon(long user_index, long object_index, bool at
 			effect->weapon_view_index = NONE;
 		}
 		effect_index = data_datum_index(g_effects, data_find_index(g_effects,
-			effect_index == NONE ? 0 : (effect_index & k_datum_index_mask) + 1));
+			effect_index == NONE ? 0 : (effect_index & k_record_pool_index_mask) + 1));
 	}
 }
 
@@ -3331,7 +3330,7 @@ void __stdcall effects_on_object_deleted(long object_index)
 		if (DATUM(effects, s_effect_datum, effect_index)->object_index == object_index)
 			effect_leave_object(effect_index);
 		effect_index = data_datum_index(effects, data_find_index(effects,
-			effect_index == NONE ? 0 : (effect_index & k_datum_index_mask) + 1));
+			effect_index == NONE ? 0 : (effect_index & k_record_pool_index_mask) + 1));
 	}
 }
 
@@ -3480,7 +3479,7 @@ void effects_submit_for_menu(void)
 					system_index = system->next_index;
 				}
 				effect_index = effect_pool_datum_index(g_effects, record_pool_get_next_used_index(g_effects,
-					effect_index == NONE ? 0 : (effect_index & k_datum_index_mask) + 1));
+					effect_index == NONE ? 0 : (effect_index & k_record_pool_index_mask) + 1));
 			}
 		}
 	}

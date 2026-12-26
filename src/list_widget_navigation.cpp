@@ -14,8 +14,6 @@
 #include "widget_groups.h"
 #include "hud_message_display.h"
 
-#define k_datum_index_mask 0xffff
-
 enum
 {
 	k_list_default_skin_index = 0,
@@ -149,7 +147,7 @@ void *c_ui_item_list::list_widget_get_datum(long datum)
 	void *result;
 	if (data && datum != NONE)
 	{
-		result = data->data + (datum & k_datum_index_mask) * data->size;
+		result = data->data + (datum & k_record_pool_index_mask) * data->size;
 	}
 	else
 	{
@@ -539,7 +537,7 @@ void c_ui_item_list::select_item(short pool_slot)
 	for (datum_index = record_pool_next_used(pool, NONE); datum_index != NONE;
 		datum_index = record_pool_next_used(pool, datum_index))
 	{
-		if ((datum_index & k_datum_index_mask) == pool_slot)
+		if ((datum_index & k_record_pool_index_mask) == pool_slot)
 		{
 			break;
 		}

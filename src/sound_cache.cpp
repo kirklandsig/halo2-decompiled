@@ -13,8 +13,6 @@
 #include "record_pool.h"
 #include "globals.h"
 
-#define k_datum_index_mask 0xffff
-
 enum
 {
 	k_sound_cache_read_priority = 4,
@@ -33,7 +31,7 @@ void sound_cache_load_chunk(s_sound_chunk *chunk, long owner);
 
 static inline void sound_cache_page_touch(s_sound_cache_allocator *allocator, long index)
 {
-	((s_sound_cache_page *)allocator->pages->data)[index & k_datum_index_mask].last_used = allocator->time;
+	((s_sound_cache_page *)allocator->pages->data)[index & k_record_pool_index_mask].last_used = allocator->time;
 }
 
 /* The owner is the sound's tag index. The access flags request loading, waiting and locking independently.

@@ -62,6 +62,7 @@
 #include "actor_threat_assessment.h"
 #include "props.h"
 #include "ai_team_sides.h"
+#include "bit_vector.h"
 
 #if GAME_BUILD
 s_ai_player_records g_ai_player_records;
@@ -96,9 +97,7 @@ enum
 	k_flock_record_size = 0x28,
 	k_ai_player_slot_count = 2,
 	k_actor_initial_vehicle_exit_seconds = 10,
-	_character_flying_bit = 1,
-	k_bits_per_dword_shift = 5,
-	k_bits_per_dword_mask = 31
+	_character_flying_bit = 1
 };
 
 #define k_friendly_fire_capsule_margin 0.15f
@@ -331,7 +330,7 @@ long ai_resolve_damage_source(long object_index, bool credit_gunner)
 // @retail 0x1c9b50
 bool ai_build_actor_cluster_mask(dword *mask, short count)
 {
-	memset(mask, 0, ((count + k_bits_per_dword_mask) >> k_bits_per_dword_shift) * sizeof(dword));
+	memset(mask, 0, ((count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * sizeof(dword));
 	if (g_ai_shared_state->active)
 	{
 		s_actor_iterator iterator;
@@ -342,8 +341,8 @@ bool ai_build_actor_cluster_mask(dword *mask, short count)
 		{
 			if (actor->object_location.cluster_index >= 0 && actor->object_location.cluster_index < count)
 			{
-				mask[actor->object_location.cluster_index >> k_bits_per_dword_shift] |=
-					1 << (actor->object_location.cluster_index & k_bits_per_dword_mask);
+				mask[actor->object_location.cluster_index >> k_bit_vector_dword_shift] |=
+					1 << (actor->object_location.cluster_index & k_bit_vector_dword_mask);
 			}
 		}
 	}

@@ -88,7 +88,6 @@ enum
 #define k_collision_object_biped_with_definition_state_bit 5
 #define k_collision_object_crate_excluded_from_damage_bit 6
 
-#define k_datum_index_mask 0xffff
 #define k_object_hidden_flag 1
 #define k_collision_surface_non_collidable_flag 0x10
 #define k_breakable_surface_state_masks_offset 1
@@ -252,7 +251,7 @@ bool collision_object_test(long object_index, s_collision_object_header const *h
 // @retail 0x16b430
 word collision_object_flags(long object_index)
 {
-	s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & k_datum_index_mask];
+	s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask];
 	s_collision_object *object = header->object;
 	long type = object->type;
 	word result = 0;
@@ -289,7 +288,7 @@ bool __stdcall collision_point_inside_objects(long object_index, bool skip_test,
 {
 	do
 	{
-		s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & k_datum_index_mask];
+		s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask];
 		s_collision_object *object = header->object;
 		if (!skip_test)
 		{
@@ -483,7 +482,7 @@ bool __stdcall collision_trace_object_chain(long object_index, bool skip_test, d
 	short material_lookup[2];  // The lookup writes through a pointer to the second short.
 	do
 	{
-		s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & k_datum_index_mask];
+		s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask];
 		s_collision_object *object = header->object;
 		s_collision_object *saved_object = object;
 		if (skip_test || (collision_object_test(object_index, header, object, flags, ignore_object_index, other_ignored_object_index) &&
@@ -872,7 +871,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 					for (object_index = cluster_first_collidable_object(cluster_index, &reference, &iterator); object_index != NONE;
 						object_index = cluster_next_collidable_object(&reference, &iterator))
 					{
-						long object_mark_index = object_index & k_datum_index_mask;
+						long object_mark_index = object_index & k_record_pool_index_mask;
 
 						if (g_object_masks_storage.marks[object_mark_index] == g_object_masks_storage.stamp)
 						{
@@ -1200,7 +1199,7 @@ void __stdcall collision_gather_object_shapes(long object_index, dword flags, po
 {
 	do
 	{
-		s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & k_datum_index_mask];
+		s_collision_object_header *header = &((s_collision_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask];
 		s_collision_object *object = header->object;
 		if (collision_object_test(object_index, header, object, flags, ignore_object_index, other_ignored_object_index))
 		{
@@ -1268,10 +1267,10 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 	{
 		long size = pool->size;
 		byte *records = pool->data;
-		s_data_reference *entry = (s_data_reference *)(records + (*next & k_datum_index_mask) * size);
+		s_data_reference *entry = (s_data_reference *)(records + (*next & k_record_pool_index_mask) * size);
 		long following = entry->next_reference_index;
 		if (following != NONE)
-			_mm_prefetch((char const *)(records + (following & k_datum_index_mask) * size), _MM_HINT_T0);
+			_mm_prefetch((char const *)(records + (following & k_record_pool_index_mask) * size), _MM_HINT_T0);
 		*next = following;
 		result = entry->data_index;
 	}
@@ -1349,7 +1348,7 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 					for (long object = shape_cluster_next((s_record_pool *)g_partition_colliding_storage.data_references, &next); object != NONE;
 						object = shape_cluster_next((s_record_pool *)g_partition_colliding_storage.data_references, &next))
 					{
-						long object_mark_index = object & k_datum_index_mask;
+						long object_mark_index = object & k_record_pool_index_mask;
 						if (g_object_masks_storage.marks[object_mark_index] == g_object_masks_storage.stamp)
 							continue;
 						g_object_masks_storage.marks[object_mark_index] = g_object_masks_storage.stamp;

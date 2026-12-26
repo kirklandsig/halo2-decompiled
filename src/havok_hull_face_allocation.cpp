@@ -4,14 +4,11 @@
 #include <xmmintrin.h>
 #include "havok_referenced_objects.h"
 
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_havok_hull_inline_face_capacity 100
 
 enum
 {
-	k_havok_hull_face_size = 0x50,
-	_havok_allocation_tag_array = 0x12
+	k_havok_hull_face_size = 0x50
 };
 
 struct s_havok_hull_face_slot
@@ -118,7 +115,7 @@ struct s_havok_hull_expansion_faces
 		{
 			g_havok_block_allocator->release_block(data,
 				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_penetration_hull_face *),
-				_havok_allocation_tag_array);
+				k_havok_array_block_tag);
 		}
 	}
 };

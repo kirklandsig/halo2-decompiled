@@ -230,7 +230,7 @@ bool c_damage_aftermath_event_definition::v11(long entity_count, long const *ent
 				short salt = player->identifier;
 				if (salt)
 				{
-					player_index = ((long)salt << (long)k_player_identifier_shift) | player_slot;
+					player_index = ((long)salt << (long)k_record_pool_salt_shift) | player_slot;
 					team_index = player->team;
 				}
 			}

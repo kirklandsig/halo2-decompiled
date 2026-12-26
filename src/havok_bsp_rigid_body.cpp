@@ -8,12 +8,8 @@
 #include <new>
 #include "game_state_module_callbacks.h"
 
-#define k_havok_array_external_storage_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
-
 enum e_havok_memory_tag
 {
-	_havok_memory_tag_array = 0x12,
 	_havok_memory_tag_shape = 0x22,
 	_havok_memory_tag_entity = 0x28
 };
@@ -72,11 +68,11 @@ struct s_havok_body_description
 	s_havok_body_description();
 	~s_havok_body_description()
 	{
-		if (!(property_capacity_and_flags & k_havok_array_external_storage_flag))
+		if (!(property_capacity_and_flags & k_havok_array_unowned_flag))
 		{
 			g_havok_memory_allocator->release_block((long)properties,
 				(property_capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_entity_property),
-				_havok_memory_tag_array);
+				k_havok_array_block_tag);
 		}
 	}
 };

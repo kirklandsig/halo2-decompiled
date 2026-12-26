@@ -22,7 +22,6 @@
 #include "game_loop.h"
 #include "player_queries.h"
 
-#define k_datum_index_mask 0xffff
 #define k_juggernaut_speed_slow_multiplier 0.75f
 #define k_juggernaut_speed_normal_multiplier 1.0f
 #define k_juggernaut_speed_fast_multiplier 1.5f
@@ -133,7 +132,7 @@ bool juggernaut_is(short player_index)
 // @retail 0x192970
 void juggernaut_set(long player_index, bool juggernaut)
 {
-	long absolute_index = player_index & k_datum_index_mask;
+	long absolute_index = player_index & k_record_pool_index_mask;
 
 	if (juggernaut)
 	{
@@ -180,7 +179,7 @@ void juggernaut_choose_random(long excluded_player_index)
 	{
 		long player_index = iterator.datum_index;
 
-		if (!(g_juggernaut_globals->players & (1 << (player_index & k_datum_index_mask))) &&
+		if (!(g_juggernaut_globals->players & (1 << (player_index & k_record_pool_index_mask))) &&
 			excluded_player_index != player_index)
 		{
 			s_player_datum *player = iterator.player;
@@ -280,7 +279,7 @@ void c_juggernaut_engine::update_player(long player_index)
 			g_multiplayer_match_state->requested_round_state == _match_round_active) &&
 		g_game_time_globals->game_time % g_game_time_globals->ticks_per_second == 0)
 	{
-		long absolute_index = player_index & k_datum_index_mask;
+		long absolute_index = player_index & k_record_pool_index_mask;
 
 		if (g_juggernaut_globals->players & (1 << absolute_index) &&
 			PLAYER_DATUM_AT(player_index)->unit_index != NONE)
@@ -307,7 +306,7 @@ void c_juggernaut_engine::update()
 		while (player_iterator_next((long *)&iterator))
 		{
 			long player_index = iterator.datum_index;
-			long absolute_index = player_index & k_datum_index_mask;
+			long absolute_index = player_index & k_record_pool_index_mask;
 
 			if (g_juggernaut_globals->players & (1 << absolute_index))
 			{
@@ -414,14 +413,14 @@ void c_juggernaut_engine::on_player_kill(long killer, long victim, bool, long)
 			if (killer != NONE)
 			{
 				juggernaut_set(killer, true);
-				game_results_add_statistic(killer & k_datum_index_mask, NONE, _game_statistic_juggernauts_killed, 1);
+				game_results_add_statistic(killer & k_record_pool_index_mask, NONE, _game_statistic_juggernauts_killed, 1);
 			}
 		}
-		else if (killer != NONE && g_juggernaut_globals->players & (1 << (killer & k_datum_index_mask)) &&
+		else if (killer != NONE && g_juggernaut_globals->players & (1 << (killer & k_record_pool_index_mask)) &&
 			killer != victim && victim != NONE)
 		{
 			game_engine_add_player_score(1, killer);
-			game_results_add_statistic(killer & k_datum_index_mask, NONE, _game_statistic_kills_as_juggernaut, 1);
+			game_results_add_statistic(killer & k_record_pool_index_mask, NONE, _game_statistic_kills_as_juggernaut, 1);
 		}
 		else if (g_current_game->flags22c_bits.bit3 && killer != NONE && victim != NONE && killer != victim &&
 			!juggernaut_is(killer) && !juggernaut_is(victim))
@@ -552,7 +551,7 @@ void c_juggernaut_engine::draw_player_hud(long local_index)
 	{
 		long player_index = g_local_player_assignments->entries[local_index];
 
-		if (player_index != NONE && !(g_juggernaut_globals->players & (1 << (player_index & k_datum_index_mask))))
+		if (player_index != NONE && !(g_juggernaut_globals->players & (1 << (player_index & k_record_pool_index_mask))))
 		{
 			s_player_datum *player = PLAYER_DATUM_AT(player_index);
 

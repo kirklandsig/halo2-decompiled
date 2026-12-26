@@ -12,7 +12,6 @@
 #include "matrix_products.h"
 #include "cutscene_state.h"
 
-#define k_datum_index_mask 0xffff
 #define k_particle_location_initial_radius 0.5f
 
 enum
@@ -189,7 +188,7 @@ long particle_location_count_particles(s_particle_location_datum *particle_locat
 
 		do
 		{
-			s_particle_emitter_datum *emitter = &emitters[emitter_index & k_datum_index_mask];
+			s_particle_emitter_datum *emitter = &emitters[emitter_index & k_record_pool_index_mask];
 
 			count += emitter->particle_count;
 			emitter_index = emitter->next_index;

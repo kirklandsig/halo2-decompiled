@@ -11,14 +11,6 @@
 #include "havok_stack_arrays.h"
 #include "layout_checks.h"
 
-#define k_volume_array_external_storage_flag 0x80000000
-
-enum
-{
-	k_volume_array_capacity_mask = 0x7fffffff,
-	k_volume_array_allocation_tag = 0x12
-};
-
 /* A volume keeps listeners or overlapping bodies here. The high capacity bit marks borrowed storage. */
 struct s_havok_volume_pointer_array
 {
@@ -26,14 +18,14 @@ struct s_havok_volume_pointer_array
 	long size;
 	long capacity_and_flags;
 
-	s_havok_volume_pointer_array() : data(0), size(0), capacity_and_flags(k_volume_array_external_storage_flag) {}
+	s_havok_volume_pointer_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_volume_pointer_array()
 	{
-		if ((capacity_and_flags & k_volume_array_external_storage_flag) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			g_havok_block_allocator->release_block(data,
-				(capacity_and_flags & k_volume_array_capacity_mask) * sizeof(void *),
-				k_volume_array_allocation_tag);
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(void *),
+				k_havok_array_block_tag);
 		}
 	}
 };

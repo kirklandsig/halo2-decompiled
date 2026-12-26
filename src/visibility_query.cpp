@@ -60,7 +60,6 @@
 #define k_instance_fade_width_pixels 7.0f
 #define k_opacity_byte_scale 255.0f
 #define k_no_transform_table 0xffffffff
-#define k_datum_index_mask 0xffff
 
 enum
 {
@@ -186,8 +185,8 @@ void visibility_add_light(s_bit_vector_pool *query, long light_index, long clust
 	if (light_is_bright_enough(light_index))
 	{
 		// Keep the stamp test as a separate lookup for the original compiler.
-		s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & k_datum_index_mask];
-		if (((s_light_datum *)g_lights->data)[light_index & k_datum_index_mask].stamp != g_light_marks_storage.stamp)
+		s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & k_record_pool_index_mask];
+		if (((s_light_datum *)g_lights->data)[light_index & k_record_pool_index_mask].stamp != g_light_marks_storage.stamp)
 		{
 			if (!visible)
 			{
@@ -522,7 +521,7 @@ void visibility_move_lit_models_first(s_bit_vector_pool *query)
 		{
 			continue;
 		}
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_datum_index_mask].bytes;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 		if (!definition || definition->model_tag_index == NONE)
 		{
 			continue;
@@ -635,7 +634,7 @@ dword visibility_get_geometry_flags(s_bit_vector_pool const *query, word flags)
 		if (g_render_view_storage.view_context.plane_tag_index != NONE &&
 			g_render_view_storage.view_context.plane_viewer_depth == 0.0f &&
 			!(flags & k_visible_item_is_in_planar_fog_flag) &&
-			!(*g_tag_instances[g_render_view_storage.view_context.plane_tag_index & k_datum_index_mask].bytes &
+			!(*g_tag_instances[g_render_view_storage.view_context.plane_tag_index & k_tag_index_mask].bytes &
 				k_plane_fog_skips_outside_mark_flag))
 		{
 			result |= VISIBLE_ENTRY_FLAG(_visible_entry_is_outside_planar_fog_bit);
@@ -655,7 +654,7 @@ dword visibility_get_geometry_flags(s_bit_vector_pool const *query, word flags)
 // @retail 0x133050
 void visibility_add_object(s_bit_vector_pool *query, long object_index, short cluster_slot, bool is_in_planar_fog, bool is_in_sky)
 {
-	if (g_object_masks_storage.marks[object_index & k_datum_index_mask] != g_object_masks_storage.stamp)
+	if (g_object_masks_storage.marks[object_index & k_record_pool_index_mask] != g_object_masks_storage.stamp)
 	{
 		bool is_lit = true;
 		bool casts_shadow = true;
@@ -1011,10 +1010,10 @@ __forceinline long visibility_next(s_record_pool *pool, long *next)
 	long result;
 	if (*next != NONE)
 	{
-		s_data_reference *link = (s_data_reference *)(pool->data + (*next & k_datum_index_mask) * pool->size);
+		s_data_reference *link = (s_data_reference *)(pool->data + (*next & k_record_pool_index_mask) * pool->size);
 		long following = link->next_reference_index;
 		if (following != NONE)
-			_mm_prefetch((char const *)(pool->data + (following & k_datum_index_mask) * pool->size), _MM_HINT_T0);
+			_mm_prefetch((char const *)(pool->data + (following & k_record_pool_index_mask) * pool->size), _MM_HINT_T0);
 		*next = following;
 		result = link->data_index;
 	}
@@ -1088,8 +1087,8 @@ void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *query)
 		{
 			long index = indices[i];
 			// The light's cluster is looked up separately from its stamp to match the original's code.
-			s_light_datum *light = &((s_light_datum *)g_lights->data)[index & k_datum_index_mask];
-			if (((s_light_datum *)g_lights->data)[index & k_datum_index_mask].location.cluster_index == NONE &&
+			s_light_datum *light = &((s_light_datum *)g_lights->data)[index & k_record_pool_index_mask];
+			if (((s_light_datum *)g_lights->data)[index & k_record_pool_index_mask].location.cluster_index == NONE &&
 				light_is_bright_enough(index) && light->stamp != g_light_marks_storage.stamp)
 			{
 				if (query->lists[_visibility_list_lights]->add(index, 0, 0, NONE))

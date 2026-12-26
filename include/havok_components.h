@@ -32,7 +32,6 @@ enum
 #define k_havok_bsp_shape_marker 0xcabcabb0
 
 #define k_havok_recent_impact_seconds 0.35f
-#define k_havok_datum_index_mask 0xffff
 
 /* Body properties identify the component and the body within it. A moving surface also supplies
    a velocity pointer, zero when absent. */
@@ -293,7 +292,7 @@ struct s_havok_object_header
 
 inline s_havok_object *havok_object_get(long object_index)
 {
-	return ((s_havok_object_header *)g_object_headers->data)[object_index & k_havok_datum_index_mask].object;
+	return ((s_havok_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 }
 
 /* Counts the object in g_havok_object_count only once. */
@@ -611,7 +610,7 @@ CHECK_OFFSET(s_havok_component, contacts, 0x88);
 
 inline s_havok_component *havok_component_get(long component_index)
 {
-	return &((s_havok_component *)g_havok_components->data)[component_index & k_havok_datum_index_mask];
+	return &((s_havok_component *)g_havok_components->data)[component_index & k_record_pool_index_mask];
 }
 
 inline long havok_component_object_index_get(s_havok_component const *component)

@@ -5,11 +5,6 @@
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
 
-enum
-{
-	_havok_allocation_tag_array = 0x12
-};
-
 // The dispatcher needs both the endpoints within each pair and the pairs themselves in key order.
 void __cdecl havok_broadphase_prepare_pair_list(s_havok_stack_pair_entry *pairs, long count);
 
@@ -169,10 +164,10 @@ void c_havok_island_pair_collector::havok_island_update_pairs(s_havok_stack_pair
 			s_havok_island_cache_entry *const block = entries.data;
 			g_havok_block_allocator->release_block(block,
 				(k_havok_array_capacity_mask & entries.capacity_and_flags) * sizeof(s_havok_island_cache_entry),
-				_havok_allocation_tag_array);
+				k_havok_array_block_tag);
 		}
 		entries.data = (s_havok_island_cache_entry *)g_havok_block_allocator->allocate_block(
-			kept.size * sizeof(s_havok_island_cache_entry), _havok_allocation_tag_array);
+			kept.size * sizeof(s_havok_island_cache_entry), k_havok_array_block_tag);
 		entries.capacity_and_flags = kept.size;
 	}
 	havok_island_replace_pair_records(entries, kept);

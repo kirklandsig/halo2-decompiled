@@ -30,8 +30,6 @@ enum
 	k_avoidance_no_edge = 0xffff
 };
 
-#define k_bits_per_dword_shift 5
-#define k_bits_per_dword_mask 31
 #define k_avoidance_maximum_distance 3.4028235e38f
 #define k_avoidance_direction_epsilon 0.0001f
 #define k_avoidance_minimum_radius 0.2f
@@ -362,7 +360,7 @@ void avoidance_search_begin(s_avoidance_search *search, byte can_cross_broken_su
 // Mark visits with a single OR. The shared setter also has a branch for clearing bits.
 static inline void avoidance_bit_set(dword *bits, long index)
 {
-	bits[index >> k_bits_per_dword_shift] |= 1 << (index & k_bits_per_dword_mask);
+	bits[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 }
 
 static __forceinline point2f *avoidance_scale2d(point2f const *direction, real distance, point2f *scaled)
@@ -402,7 +400,7 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 	short added;
 
 	// Visit each obstacle at most once, even when both tangents run into it.
-	memset(visited, 0, ((search->obstacles->count + 31) >> k_bits_per_dword_shift) * sizeof(dword));
+	memset(visited, 0, ((search->obstacles->count + 31) >> k_bit_vector_dword_shift) * sizeof(dword));
 	avoidance_bit_set(visited, obstacle_index);
 	added = 0;
 	pending[0] = obstacle_index;
@@ -707,8 +705,8 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						g_actor_behavior_decision_stamp &&
 					(g_actor_behavior_handler_table[_behavior_shoot_obstacle]->mask & g_actor_behavior_state_mask) ==
 						g_actor_behavior_state_mask &&
-					(bool)((g_actor_behavior_allowed_types[_behavior_shoot_obstacle >> k_bits_per_dword_shift] >>
-						(_behavior_shoot_obstacle & k_bits_per_dword_mask)) & 1))
+					(bool)((g_actor_behavior_allowed_types[_behavior_shoot_obstacle >> k_bit_vector_dword_shift] >>
+						(_behavior_shoot_obstacle & k_bit_vector_dword_mask)) & 1))
 				{
 					collection_flags |= k_obstacle_collect_destructible;
 				}

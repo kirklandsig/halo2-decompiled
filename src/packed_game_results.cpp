@@ -209,7 +209,7 @@ struct s_packed_pcn
 	byte highest_level;
 	byte has_reached_betrayal_limit;
 	byte playlist_access_level;
-	long playlist_slot;
+	long hopper_index;
 	short adjusted_skill_level;
 	short hopper_skill_level;
 	long matchmaking_rating;
@@ -352,7 +352,7 @@ void packed_pcn_write(s_pcn_source const *source, s_packed_pcn *packed)
 	packed->highest_level = source->highest_level;
 	packed->has_reached_betrayal_limit = source->has_reached_betrayal_limit;
 	packed->playlist_access_level = source->playlist_access_level;
-	packed->playlist_slot = source->rated_playlist_index;
+	packed->hopper_index = source->rated_playlist_index;
 	packed->adjusted_skill_level = source->adjusted_skill_level;
 	packed->hopper_skill_level = source->hopper_skill_level;
 	packed->matchmaking_rating = source->matchmaking_rating;
@@ -661,7 +661,7 @@ struct s_grs_source
 	byte final;
 	byte is_incomplete;
 	byte unknown0003;
-	long playlist_slot;
+	long hopper_index;
 	s_result_hopper_names hopper_names;
 	byte is_party_limited;
 	byte hopper_has_teams;
@@ -720,7 +720,7 @@ struct s_packed_grs
 	dword begin;
 	long version;
 	long build_number;
-	long playlist_slot;
+	long hopper_index;
 	s_result_hopper_names hopper_names;
 	byte is_party_limited;
 	byte hopper_has_teams;
@@ -774,7 +774,7 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 	packed->end_time = source->end_time;
 
 	// Copy the playlist names and the restrictions that applied to the party.
-	packed->playlist_slot = source->playlist_slot;
+	packed->hopper_index = source->hopper_index;
 	index = 0;
 	do
 	{

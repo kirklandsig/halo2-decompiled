@@ -73,7 +73,6 @@ enum
 	k_impact_timer_initial = 0x7f
 };
 
-#define k_datum_index_mask 0xffff
 #define k_impact_distance_squared_limit 25000000.0f
 #define k_impact_replacement_distance_scale 1.1f
 #define k_playing_impact_priority_scale 1.5f
@@ -112,7 +111,7 @@ public:
 
 PRIVATE inline s_object_header_datum *impact_object_header_get(long object_index)
 {
-	return (s_object_header_datum *)g_object_headers->data + (object_index & k_datum_index_mask);
+	return (s_object_header_datum *)g_object_headers->data + (object_index & k_record_pool_index_mask);
 }
 
 long g_impact_lowest_sorted_position;
@@ -231,12 +230,12 @@ void impact_update_sounds_and_effects(long impact_index, long rigid_body_index_a
 
 PRIVATE inline s_impact *impact_get(long impact_index)
 {
-	return &((s_impact *)g_impacts->data)[impact_index & k_datum_index_mask];
+	return &((s_impact *)g_impacts->data)[impact_index & k_record_pool_index_mask];
 }
 
 PRIVATE inline byte *impact_tag_get(long tag_index)
 {
-	return g_tag_instances[tag_index & k_datum_index_mask].bytes;
+	return g_tag_instances[tag_index & k_tag_index_mask].bytes;
 }
 
 // Sound size uses an ordinary inline lookup. Material selection forces the lookup inline.
@@ -298,7 +297,7 @@ long __stdcall impact_sort_compare(
 {
 	s_impact *impacts = (s_impact *)g_impacts->data;
 
-	return impacts[impact_index_a & k_datum_index_mask].priority > impacts[impact_index_b & k_datum_index_mask].priority;
+	return impacts[impact_index_a & k_record_pool_index_mask].priority > impacts[impact_index_b & k_record_pool_index_mask].priority;
 }
 
 // Returns the last slot as it stood on entry. If it was empty, the scan moves the cursor
@@ -1038,14 +1037,14 @@ void impact_type_update(
 
 		// Keep the list and impact lookups written out to preserve the loads in this loop.
 		for (slot = 0; slot < (list_index == NONE ? 0 :
-			((s_havok_impact_list *)g_impact_arrays->data)[list_index & k_datum_index_mask].count); slot++)
+			((s_havok_impact_list *)g_impact_arrays->data)[list_index & k_record_pool_index_mask].count); slot++)
 		{
 			long other_index =
-				((s_havok_impact_list *)g_impact_arrays->data)[list_index & k_datum_index_mask].impact_indices[slot];
+				((s_havok_impact_list *)g_impact_arrays->data)[list_index & k_record_pool_index_mask].impact_indices[slot];
 
 			if (other_index != impact_index)
 			{
-				s_impact *other = &((s_impact *)g_impacts->data)[other_index & k_datum_index_mask];
+				s_impact *other = &((s_impact *)g_impacts->data)[other_index & k_record_pool_index_mask];
 
 				if (!other->is_shared_sound &&
 					impact->material_a == c_surface_material_index(other->material_a) &&

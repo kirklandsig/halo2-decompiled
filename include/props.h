@@ -14,7 +14,6 @@
 #include "layout_checks.h"
 
 /* The pool lookups below use only the slot number in the low half of the datum index. */
-#define k_prop_datum_index_mask 0xffff
 
 /* How directly the observed object faces the actor. */
 enum
@@ -497,24 +496,24 @@ extern s_prop_type_entry g_ai_prop_types_table[_prop_kind_8 + 1];
 /* A macro and not a function, to match the original's code in actor_find_known_prop,
    actor_resolve_object_prop and clump_on_object_deleted. */
 #define prop_get(prop_index) \
-	((s_ai_prop *)(g_props->data + ((prop_index) & k_prop_datum_index_mask) * sizeof(s_ai_prop)))
+	((s_ai_prop *)(g_props->data + ((prop_index) & k_record_pool_index_mask) * sizeof(s_ai_prop)))
 
 inline s_prop_datum *prop_ref_get(long prop_ref_index)
 {
 	return (s_prop_datum *)(g_prop_references->data +
-		(prop_ref_index & k_prop_datum_index_mask) * sizeof(s_prop_datum));
+		(prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_datum));
 }
 
 inline s_prop_tracking *tracking_get(long tracking_index)
 {
 	return (s_prop_tracking *)(g_prop_trackings->data +
-		(tracking_index & k_prop_datum_index_mask) * sizeof(s_prop_tracking));
+		(tracking_index & k_record_pool_index_mask) * sizeof(s_prop_tracking));
 }
 
 inline s_actor_prop_view *actor_prop_view_get(long actor_index)
 {
 	return (s_actor_prop_view *)(g_actors->data +
-		(actor_index & k_prop_datum_index_mask) * sizeof(s_actor_prop_view));
+		(actor_index & k_record_pool_index_mask) * sizeof(s_actor_prop_view));
 }
 
 /* Returns the clump's observation for allies, projectiles and untracked objects.

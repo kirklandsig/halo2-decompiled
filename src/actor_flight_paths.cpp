@@ -34,27 +34,11 @@ enum
 
 #define k_perch_approach_distance 1.5f
 
-struct s_pathfinding_flight_block
-{
-	byte unknown00[0x6c];
-	long flight_table_count;
-	s_flight_group_directory *flight_tables;
-};
-
 struct s_structure_flight_paths_view
 {
 	byte unknown00[0xc4];
 	long pathfinding_count;
-	s_pathfinding_flight_block *pathfinding;
-};
-
-struct s_flight_path_zone
-{
-	byte unknown00[0x24];
-	short structure_index;
-	byte unknown26[0xa];
-	long area_count;
-	s_candidate_range *areas;
+	s_firing_position_flight_tables *pathfinding;
 };
 
 // Flight writes the start point and output index separately. s_path_result_view writes the whole node.
@@ -128,7 +112,7 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 
 	// Only a fixed firing position in this structure can use the area links.
 	s_structure_flight_paths_view *structure = (s_structure_flight_paths_view *)g_loaded_level_section;
-	s_pathfinding_flight_block *flight_block = NULL;
+	s_firing_position_flight_tables *flight_block = NULL;
 	if (structure->pathfinding_count > 0)
 		flight_block = structure->pathfinding;
 	if (flight_block && flight_block->flight_table_count > 0 &&
@@ -139,11 +123,11 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 			s_firing_position_definition_view *position_definition = firing_position_resolve_reference(firing_position);
 			if (position_definition)
 			{
-				s_flight_path_zone *zone = &((s_flight_path_zone *)g_scenario->zones)[(word)firing_position.block_or_type];
-				if (position_definition->area_index >= 0 && position_definition->area_index < zone->area_count &&
+				s_candidate_block *zone = &g_scenario->candidate_zones[(word)firing_position.block_or_type];
+				if (position_definition->area_index >= 0 && position_definition->area_index < zone->range_count &&
 				zone->structure_index == g_scenario_loaded_structure)
 				{
-					s_candidate_range *area_links = &zone->areas[position_definition->area_index];
+					s_candidate_range *area_links = &zone->ranges[position_definition->area_index];
 					s_flight_group_directory *group_table = flight_block->flight_tables;
 					point3f marker_position;
 					path_point_get_world_position((s_path_node_position const *)position_definition, &marker_position);

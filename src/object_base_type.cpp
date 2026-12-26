@@ -29,6 +29,7 @@
 #include "object_render_cache.h"
 #include "object_function_lookup.h"
 #include "map_types.h"
+#include "game_time_conversion.h"
 
 #include <math.h>
 
@@ -76,11 +77,8 @@ enum
 };
 
 #define k_object_on_garbage_list 0x4000UL
-#define k_emblem_foreground_count 64.0f
-#define k_emblem_background_count 32.0f
 #define k_clock_face_divisor 12.0f
 #define k_minutes_per_hour 60.0f
-#define k_seconds_per_minute 60.0f
 #define k_loud_shot_cutoff_seconds 1.0f
 #define k_loud_shot_ramp_start_seconds 15.0f
 #define k_loud_shot_ramp_end_seconds 20.0f
@@ -160,10 +158,10 @@ bool object_value_from(long object_index, long name, real *value_out)
 				value = 1.0f;
 				break;
 			case _hud_function_emblem_foreground:
-				value = object->emblem_foreground * (1.0f / k_emblem_foreground_count);
+				value = object->emblem_foreground * (1.0f / k_player_emblem_foreground_count);
 				break;
 			case _hud_function_emblem_background:
-				value = object->emblem_background * (1.0f / k_emblem_background_count);
+				value = object->emblem_background * (1.0f / k_player_emblem_background_count);
 				break;
 			case _hud_function_appearance_bit_0_clear:
 				if (!(object->export_flags & k_emblem_appearance_bit_0))
@@ -243,7 +241,7 @@ real clock_second_get_function_value()
 		second = 0;
 	else if (second > k_last_second)
 		second = k_last_second;
-	return second / k_seconds_per_minute;
+	return second / (real)k_seconds_per_minute;
 }
 
 // Gives a value for today's holiday: 0.25 on Christmas, 0.5 on New Year's Day, 0.75 on Halloween and 1 on

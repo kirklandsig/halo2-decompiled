@@ -12,12 +12,11 @@
 #include "impacts.h"
 
 #define MAXIMUM_IMPACTS 0x20
-#define k_datum_index_mask 0xffff
 #define k_rigid_body_can_record_impacts_flag 1
 
 static inline s_impact *havok_impact_get(long impact_index)
 {
-	return &((s_impact *)g_impacts->data)[impact_index & k_datum_index_mask];
+	return &((s_impact *)g_impacts->data)[impact_index & k_record_pool_index_mask];
 }
 
 static inline long havok_component_impact_count(s_havok_component const *component)

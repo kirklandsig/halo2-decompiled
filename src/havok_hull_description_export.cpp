@@ -5,15 +5,8 @@
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_havok_hull_block_vertex_count 4
 #define k_havok_hull_block_lane_mask 3
-
-enum
-{
-	_havok_allocation_tag_array = 0x12
-};
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_hull_export_array, __m128);
 
@@ -102,11 +95,11 @@ void c_havok_hull_description_source::havok_hull_export_description(s_havok_conv
 	{
 		if ((out->planes.capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(out->planes.data, capacity * sizeof(__m128), _havok_allocation_tag_array);
+			g_havok_block_allocator->release_block(out->planes.data, capacity * sizeof(__m128), k_havok_array_block_tag);
 		}
 		int const allocation_count = plane_count;
 		out->planes.data = (__m128 *)g_havok_block_allocator->allocate_block(
-			allocation_count * sizeof(__m128), _havok_allocation_tag_array);
+			allocation_count * sizeof(__m128), k_havok_array_block_tag);
 		out->planes.capacity_and_flags = plane_count;
 	}
 	out->planes.size = plane_count;

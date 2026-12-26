@@ -37,8 +37,6 @@ enum
 	k_order_dialogue_base = 0x6e,
 	k_scene_role_limit = 10,
 	k_scene_assignment_limit = 12,
-	k_bits_per_dword_shift = 5,
-	k_bits_per_dword_mask = 0x1f,
 	_combine_any = 0,
 	_scene_first_ai = 0,
 	_scene_second_ai = 1,
@@ -468,7 +466,7 @@ bool ai_scene_try_start(long name, short command_script_index, long first_ai_ind
 
 			// A repeatable scene ignores the record of earlier starts.
 			if (!(scene->flags & k_scene_repeatable_flag) &&
-				(((dword *)g_ai_scene_started_flags)[scene_index >> k_bits_per_dword_shift] & (1 << (scene_index & k_bits_per_dword_mask))))
+				(((dword *)g_ai_scene_started_flags)[scene_index >> k_bit_vector_dword_shift] & (1 << (scene_index & k_bit_vector_dword_mask))))
 				goto done;
 
 			if (scene->trigger_count > 0 && scene->triggers->condition_count > 0)
@@ -581,7 +579,7 @@ bool ai_scene_try_start(long name, short command_script_index, long first_ai_ind
 						assignment->actor_indices, (short)scene->role_count);
 					result = started;
 					if (started)
-						((dword *)g_ai_scene_started_flags)[scene_index >> k_bits_per_dword_shift] |= 1 << (scene_index & k_bits_per_dword_mask);
+						((dword *)g_ai_scene_started_flags)[scene_index >> k_bit_vector_dword_shift] |= 1 << (scene_index & k_bit_vector_dword_mask);
 				}
 			}
 			goto done;

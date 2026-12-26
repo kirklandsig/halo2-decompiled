@@ -69,11 +69,10 @@ bool g_animation_cache_active;
 
 long g_animation_cache_update_count;
 
-#define k_datum_index_mask 0xffff
 #define ANIMATION_CACHE_BLOCK(index) \
-	(((s_physical_block *)g_animation_cache_physical_memory->blocks->data)[(index) & k_datum_index_mask])
+	(((s_physical_block *)g_animation_cache_physical_memory->blocks->data)[(index) & k_record_pool_index_mask])
 #define ANIMATION_CACHE_LOAD(index) \
-	(((s_animation_cache_load *)g_animation_cache_loads->data)[(index) & k_datum_index_mask])
+	(((s_animation_cache_load *)g_animation_cache_loads->data)[(index) & k_record_pool_index_mask])
 
 void animation_cache_process_requests(void);
 long animation_cache_allocate_block(s_cache_resource *resource, long allocation_limit, bool flush);
@@ -167,7 +166,7 @@ void animation_cache_request_resource(s_cache_resource *resource, bool urgent)
 				if (request_index != NONE)
 				{
 					s_animation_cache_request *request =
-						&((s_animation_cache_request *)g_animation_cache_requests->data)[request_index & k_datum_index_mask];
+						&((s_animation_cache_request *)g_animation_cache_requests->data)[request_index & k_record_pool_index_mask];
 
 					request->priority = priority;
 					request->resource = resource;

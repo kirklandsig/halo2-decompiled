@@ -935,9 +935,7 @@ struct s_scenario_netgame_equipment;
 struct s_squad_tree_group_definition;
 struct s_squad_placement_definition;
 struct s_squad_tree_squad_definition;
-struct s_firing_zone_area_table;
 struct s_candidate_block;
-struct s_candidate_positions_block;
 struct s_hs_expression_node;
 struct s_hs_script;
 struct s_hs_expression_node;
@@ -1038,9 +1036,7 @@ struct s_loaded_scenario
 	union
 	{
 		byte *zones;
-		s_firing_zone_area_table *firing_zones;
 		s_candidate_block *candidate_zones;
-		s_candidate_positions_block *position_zones;
 	};
 	long ai_scene_count;
 	s_ai_scene *ai_scenes;
@@ -1177,9 +1173,7 @@ CHECK_OFFSET(s_loaded_scenario, squads, 0x164);
 CHECK_OFFSET(s_loaded_scenario, squad_tree, 0x164);
 CHECK_OFFSET(s_loaded_scenario, zone_count, 0x168);
 CHECK_OFFSET(s_loaded_scenario, zones, 0x16c);
-CHECK_OFFSET(s_loaded_scenario, firing_zones, 0x16c);
 CHECK_OFFSET(s_loaded_scenario, candidate_zones, 0x16c);
-CHECK_OFFSET(s_loaded_scenario, position_zones, 0x16c);
 CHECK_OFFSET(s_loaded_scenario, character_count, 0x178);
 CHECK_OFFSET(s_loaded_scenario, characters, 0x17c);
 CHECK_OFFSET(s_loaded_scenario, character_references, 0x17c);

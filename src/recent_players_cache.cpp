@@ -20,6 +20,7 @@
 #include "crc.h"
 #include "async.h"
 #include "async_write.h"
+#include "bit_vector.h"
 
 enum
 {
@@ -30,10 +31,8 @@ enum
 	k_unknown_player_level = 0xff,
 	k_unknown_player_color = 10,
 
-	k_bits_per_dword_shift = 5,
-	k_bits_per_dword_mask = 31,
 	k_bits_per_dword = 32,
-	k_cache_visited_words = (k_recent_player_limit + k_bits_per_dword_mask) / k_bits_per_dword
+	k_cache_visited_words = (k_recent_player_limit + k_bit_vector_dword_mask) / k_bits_per_dword
 };
 
 #define k_statistic_text_size (k_cached_player_name_length * (long)sizeof(word))
@@ -354,11 +353,11 @@ bool player_configuration_cache_is_valid(void)
 		long index = g_recent_players_file.newest_used_index;
 		for (long j = 0; valid && j < g_recent_players_file.entry_count; j++)
 		{
-			if (visited[index >> k_bits_per_dword_shift] & (1 << (index & k_bits_per_dword_mask)))
+			if (visited[index >> k_bit_vector_dword_shift] & (1 << (index & k_bit_vector_dword_mask)))
 				valid = false;
 			else
 			{
-				visited[index >> k_bits_per_dword_shift] |= 1 << (index & k_bits_per_dword_mask);
+				visited[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 				s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[index];
 				if (j == 0)
 				{
@@ -393,11 +392,11 @@ bool player_configuration_cache_is_valid(void)
 		long index = g_recent_players_file.newest_met_index;
 		for (long j = 0; valid && j < g_recent_players_file.entry_count; j++)
 		{
-			if (visited[index >> k_bits_per_dword_shift] & (1 << (index & k_bits_per_dword_mask)))
+			if (visited[index >> k_bit_vector_dword_shift] & (1 << (index & k_bit_vector_dword_mask)))
 				valid = false;
 			else
 			{
-				visited[index >> k_bits_per_dword_shift] |= 1 << (index & k_bits_per_dword_mask);
+				visited[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 				s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[index];
 				if (j == 0)
 				{

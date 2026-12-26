@@ -20,8 +20,8 @@
 #include "message_type_and_size.h"
 #include "crc.h"
 #include "bitstream_vectors.h"
+#include "bit_vector.h"
 
-#define k_bits_per_dword_shift 5
 #define k_stream_dword_offset_mask 31
 #define k_milliseconds_per_second 1000
 
@@ -768,7 +768,7 @@ long c_network_acknowledgement_stream::apply_acknowledgements(
 				if (current == acknowledged)
 					delivered = true;
 				else if (bit < bit_count)
-					delivered = (missing_bits[bit >> k_bits_per_dword_shift] & (1 << (bit & k_stream_dword_offset_mask))) == 0;
+					delivered = (missing_bits[bit >> k_bit_vector_dword_shift] & (1 << (bit & k_stream_dword_offset_mask))) == 0;
 				else
 				{
 					delivered = true;
@@ -863,9 +863,9 @@ long c_network_acknowledgement_stream::read_packet(long *identifier, s_bitstream
 		for (long bit_index = 0; bit_index < bit_count; bit_index++)
 		{
 			if (bitstream_read_flag(stream))
-				missing_bits[bit_index >> k_bits_per_dword_shift] |= 1 << (bit_index & k_stream_dword_offset_mask);
+				missing_bits[bit_index >> k_bit_vector_dword_shift] |= 1 << (bit_index & k_stream_dword_offset_mask);
 			else
-				missing_bits[bit_index >> k_bits_per_dword_shift] &= ~(1 << (bit_index & k_stream_dword_offset_mask));
+				missing_bits[bit_index >> k_bit_vector_dword_shift] &= ~(1 << (bit_index & k_stream_dword_offset_mask));
 		}
 	}
 

@@ -27,7 +27,6 @@ enum e_physics_joint_kind
 	_physics_joint_slider = 5
 };
 
-#define k_datum_index_mask 0xffff
 #define k_havok_component_constrained_to_world_flag 0x400
 
 /* Each frame locates the joint in its node's coordinates. A world joint has node_b set to NONE. */
@@ -309,7 +308,7 @@ void __stdcall havok_component_build_constraints(s_havok_component *component, s
 	havok_component_map_node_bodies(component_object_index, &bodies);
 	s_physics_constraint_iterator iterator;
 	long physics_model_index = owner->model->physics_model_index;
-	iterator.physics = g_tag_instances[physics_model_index & k_datum_index_mask].bytes;
+	iterator.physics = g_tag_instances[physics_model_index & k_tag_index_mask].bytes;
 	s_component_joint *joint;
 	long element_size;
 
