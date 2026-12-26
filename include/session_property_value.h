@@ -3,9 +3,21 @@
 
 #include "layout_checks.h"
 
+/* What a party or match waits for while it looks for players. The menus show it with its values. */
+enum e_matchmaking_progress
+{
+	_matchmaking_progress_none,
+	_matchmaking_progress_searching,            /* the step of the search and what it found so far */
+	_matchmaking_progress_gathering,            /* remaining_gather_time, in seconds */
+	_matchmaking_progress_waiting_to_start,     /* remaining_start_time, in seconds */
+	_matchmaking_progress_waiting_for_members,  /* a machine does not have the map ready yet */
+
+	k_matchmaking_progress_count
+};
+
 struct s_session_property_value
 {
-	long kind;
+	long kind;                      /* an e_matchmaking_progress */
 	long search_step;
 	long maximum_search_step;
 	long valid_result_count;

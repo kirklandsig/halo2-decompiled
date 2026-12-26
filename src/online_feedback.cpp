@@ -10,14 +10,14 @@
 #include <wchar.h>
 #include "online_tasks.h"
 #include "online_feedback.h"
+#include "multiplayer_map_packages.h"
 #include "record_pool.h"
 
 /* set when the online service has new content; online_tasks.cpp does so when the check has finished */
 bool g_online_offering_has_unseen_downloads;
 
-// Sends feedback about the player with the given identifier through an online task (type 22). kind is an
-// index into types: 0 and 1 are praise, the others complaints. The task disposes of itself when it is done
-// (flag 8).
+// Sends feedback about the player with the given identifier through an online task that disposes of itself. kind is an
+// index into types: the first two are praise, the others complaints.
 // @retail 0x8d3d0
 void online_feedback_send(const XUID *xuid, DWORD controller_index, long kind)
 {
@@ -43,8 +43,8 @@ void online_feedback_send(const XUID *xuid, DWORD controller_index, long kind)
 		params.lpStringParam = NULL;
 		if (SUCCEEDED(XOnlineFeedbackSend(controller_index, *xuid, types[kind], &params, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 		{
-			task->flags = 9;
-			task->type = 22;
+			task->flags = _online_task_started_flag | _online_task_closes_itself_flag;
+			task->type = _online_task_type_feedback;
 			task->controller_index = controller_index;
 		}
 		else
@@ -54,7 +54,7 @@ void online_feedback_send(const XUID *xuid, DWORD controller_index, long kind)
 	}
 }
 
-// Starts the online task (type 13) that asks for new content; the task or NONE.
+// Starts the online task that asks for new content; the task or NONE.
 // @retail 0x8d4d0
 long online_offering_check_new_content(void)
 {
@@ -68,8 +68,8 @@ long online_offering_check_new_content(void)
 			g_online_offering_has_unseen_downloads = false;
 			if (SUCCEEDED(XOnlineOfferingIsNewContentAvailable(0xffffffff, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
-				task->flags = 9;
-				task->type = 13;
+				task->flags = _online_task_started_flag | _online_task_closes_itself_flag;
+				task->type = _online_task_type_check_new_content;
 				task->controller_index = NONE;
 			}
 			else
@@ -83,13 +83,6 @@ long online_offering_check_new_content(void)
 }
 
 /* ---- the downloaded content on the hard disk ---- */
-
-/* one content package */
-struct s_content_item
-{
-	char directory[MAX_PATH];
-	wchar_t display_name[MAX_CONTENT_DISPLAY_NAME];
-};
 
 // @retail 0x8d550
 void content_item_from_find_data(const XCONTENT_FIND_DATA *data, s_content_item *item)

@@ -29,9 +29,8 @@ void __fastcall sound_driver_set_mixbin_headroom(long mixbin, long headroom);
 /* Starts the active streams of one controller at the same moment. */
 void __stdcall sound_driver_synchronize_controller_streams(long controller_index);
 
-/* Returns how fast a channel plays its sound, 1 being the normal speed. mode is the index of the sound's
-   sample rate (0 for 22050, 1 for 44100, 2 for 32000 samples a second). */
-real __fastcall sound_driver_channel_playback_rate(long channel_index, long mode);
+/* Returns how fast a channel plays its sound, 1 being the normal speed. */
+real __fastcall sound_driver_channel_playback_rate(long channel_index, long sample_rate_index);
 
 /* Tells the game which channels and voices it can give to a sound. */
 void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usage);

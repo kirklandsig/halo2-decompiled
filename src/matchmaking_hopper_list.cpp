@@ -247,9 +247,6 @@ long matchmaking_hopper_lowest_matched_rating(long rating, s_matchmaking_hopper 
 	return lowest;
 }
 
-/* a delay for a number of players that cannot start a game */
-#define k_hopper_never_starts 0x7fffffff
-
 // How long the host waits for more players, in milliseconds: not at all in a full game. Only a new high in player
 // count restarts the host's timer.
 // @retail 0x1931d0
@@ -259,7 +256,7 @@ long matchmaking_hopper_get_start_delay(s_matchmaking_hopper *hopper, long playe
 	long minimum = matchmaking_hopper_get_minimum_players(hopper);
 
 	if (player_count < minimum || player_count > capacity)
-		return k_hopper_never_starts;
+		return k_matchmaking_hopper_no_start;
 	if (player_count == capacity)
 		return 0;
 	return hopper->start_delays[player_count - 1];
@@ -485,13 +482,6 @@ bool matchmaking_hopper_read_map_block(long index, s_matchmaking_hopper_map_bloc
 	return result;
 }
 
-/* the room for a name and a description in the menus */
-enum
-{
-	k_hopper_shown_name_length = 0x10,
-	k_hopper_shown_description_length = 0x80
-};
-
 // The menu reads the hopper name and description in the current language.
 // @retail 0x1944c0
 bool matchmaking_hopper_get_name(long index, word *name)
@@ -500,7 +490,7 @@ bool matchmaking_hopper_get_name(long index, word *name)
 
 	if (matchmaking_hopper_valid(index))
 	{
-		utf8_string_to_utf16_string(g_matchmaking_hoppers[index].names[get_current_language()], name, k_hopper_shown_name_length);
+		utf8_string_to_utf16_string(g_matchmaking_hoppers[index].names[get_current_language()], name, k_matchmaking_hopper_name_length);
 		result = true;
 	}
 	return result;
@@ -513,7 +503,7 @@ bool matchmaking_hopper_get_description(long index, word *description)
 
 	if (matchmaking_hopper_valid(index))
 	{
-		utf8_string_to_utf16_string(g_matchmaking_hoppers[index].descriptions[get_current_language()], description, k_hopper_shown_description_length);
+		utf8_string_to_utf16_string(g_matchmaking_hoppers[index].descriptions[get_current_language()], description, k_matchmaking_hopper_description_length);
 		result = true;
 	}
 	return result;

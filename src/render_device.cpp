@@ -1174,7 +1174,7 @@ bool network_session_manager_get_active(s_network_session_state_view **out)
 		result = false;
 		if (g_session_lifecycle_state.initialized)
 		{
-			s_network_session_state_view *object = g_session_lifecycle_state.session_a;
+			s_network_session_state_view *object = g_session_lifecycle_state.party_session;
 			if (object->session_state)
 			{
 				if (out)
@@ -1189,7 +1189,7 @@ bool network_session_manager_get_active(s_network_session_state_view **out)
 		result = false;
 		if (g_session_lifecycle_state.initialized)
 		{
-			s_network_session_state_view *object = g_session_lifecycle_state.session_b;
+			s_network_session_state_view *object = g_session_lifecycle_state.match_session;
 			if (object->session_state)
 			{
 				if (out)

@@ -27,6 +27,8 @@
 #include "online_feedback.h"
 #include "online_friends.h"
 
+enum { k_maximum_online_tasks = 24 };
+
 /* the team names of other users, filled by clan_name_cache_update */
 s_clan_name_cache g_online_clan_name_cache = { { 0 }, NONE, 0 };
 
@@ -41,7 +43,8 @@ bool g_online_is_development_machine;
 // @retail 0x6b3e0
 void online_tasks_initialize(void)
 {
-	g_online_tasks = data_new_inlined("online tasks", 24, sizeof(s_online_operation_record), 0, g_memory_virtual_allocator);
+	g_online_tasks = data_new_inlined("online tasks", k_maximum_online_tasks, sizeof(s_online_operation_record), 0,
+		g_memory_virtual_allocator);
 	g_online_tasks->valid = true;
 	record_pool_release_all(g_online_tasks);
 	online_check_development_address();
@@ -49,8 +52,7 @@ void online_tasks_initialize(void)
 	g_online_clan_name_cache.task_index = NONE;
 }
 
-// Gets the status of a task: 0 started, 1 running with results already there, 2 finished, 3 failed, 4 not
-// started, 5 gone.
+// Gets the status of a task (e_online_task_status).
 // @retail 0x6b5d0
 long online_task_poll(long task_index)
 {
@@ -59,16 +61,16 @@ long online_task_poll(long task_index)
 	long status;
 
 	if (!task)
-		status = 5;
+		status = _online_task_gone;
 	else if (task->flag_bits.finished)
-		status = task->flag_bits.failed ? 3 : 2;
-	else if (task->flag_bits.running)
-		status = 1;
+		status = task->flag_bits.failed ? _online_task_failed : _online_task_finished;
+	else if (task->flag_bits.has_results)
+		status = _online_task_has_first_results;
 	else
 		if (task->flag_bits.started)
-			status = 0;
-		else
-			status = 4;
+			status = _online_task_started;
+	else
+		status = _online_task_not_started;
 	return status;
 }
 
@@ -107,40 +109,40 @@ static inline void online_task_iterator_new(s_record_pool_iterator *iterator)
    match the original's code. */
 PRIVATE __forceinline long online_tasks_next_used_index(s_record_pool *pool, long index)
 {
- long result = NONE;
- if (index >= 0)
- {
-  for (; index < *(const volatile long *)&pool->high_water_index; index++)
-  {
-   if (pool->bitmap[index >> 5] & (1 << (index & 0x1f)))
-   { result = index; break; }
-  }
- }
- return result;
+	long result = NONE;
+	if (index >= 0)
+	{
+		for (; index < *(const volatile long *)&pool->high_water_index; index++)
+		{
+			if (pool->bitmap[index >> 5] & (1 << (index & 0x1f)))
+				{ result = index; break; }
+					}
+		}
+		return result;
 }
 
 /* Saves the slot number and the task index including its salt. Returns null at the end. */
 PRIVATE __forceinline byte *online_task_iterator_advance(s_record_pool_iterator *iterator)
 {
- s_record_pool *pool = iterator->data;
- long absolute_index = online_tasks_next_used_index(pool, iterator->index + 1);
- byte *task;
- if (absolute_index != NONE)
- {
-  task = pool->data + pool->size * absolute_index;
-  iterator->index = absolute_index;
-  iterator->datum_index = (*(short *)task << 16) | absolute_index;
- }
- else
- {
-  iterator->index = pool->maximum_count;
-  iterator->datum_index = NONE;
-  task = 0;
- }
- return task;
+	s_record_pool *pool = iterator->data;
+	long absolute_index = online_tasks_next_used_index(pool, iterator->index + 1);
+	byte *task;
+	if (absolute_index != NONE)
+	{
+		task = pool->data + pool->size * absolute_index;
+		iterator->index = absolute_index;
+		iterator->datum_index = (*(short *)task << 16) | absolute_index;
+	}
+	else
+	{
+		iterator->index = pool->maximum_count;
+		iterator->datum_index = NONE;
+		task = 0;
+	}
+	return task;
 }
 
-/* gets the index of the first task of a type for a controller (NONE or 0xff match any controller), or NONE */
+/* gets the index of the first task of a type for a controller (NONE and k_online_task_any_controller match any), or NONE */
 // @retail 0x6b800
 long online_task_find(long type, long controller_index)
 {
@@ -151,7 +153,8 @@ long online_task_find(long type, long controller_index)
 	online_task_iterator_new(&iterator);
 	while ((task = (s_online_operation_record *)online_task_iterator_advance(&iterator)) != 0)
 	{
-		if (task->type == type && (task->controller_index == controller_index || controller_index == NONE || controller_index == 0xff))
+		if (task->type == type && (task->controller_index == controller_index || controller_index == NONE ||
+			controller_index == k_online_task_any_controller))
 		{
 			result = iterator.datum_index;
 			break;
@@ -174,7 +177,8 @@ long online_task_exists(long type, long controller_index)
 	{
 		long task_type = task->type;
 		long const &kept = task_type;
-		if (kept == type && (task->controller_index == controller_index || controller_index == NONE || controller_index == 0xff))
+		if (kept == type && (task->controller_index == controller_index || controller_index == NONE ||
+			controller_index == k_online_task_any_controller))
 		{
 			result = 1;
 			break;
@@ -218,9 +222,8 @@ static __forceinline s_online_operation_record *online_task_iterator_step(s_onli
 	return (s_online_operation_record *)result;
 }
 
-/* Closes tasks in passes. Presence (33), friends (2), changing users (1) and logon (0) can close
-   when at most 4, 3, 2 and 1 tasks remain, respectively. Mute list startup (11) waits until all
-   mute list tasks (12) are gone. */
+/* Closes all tasks, in passes. The tasks on which others depend stay until only they are left: the logon is
+   the last of all, and the startup of the mute lists waits until nothing reads them any more. */
 // @retail 0x6b950
 void online_tasks_dispose_all(void)
 {
@@ -236,61 +239,61 @@ void online_tasks_dispose_all(void)
 
 			switch (task->type)
 			{
-			case 0:
+			case _online_task_type_logon:
 				dispose = g_online_tasks->actual_count == 1;
 				break;
-			case 1:
+			case _online_task_type_change_users:
 				dispose = g_online_tasks->actual_count <= 2;
 				break;
-			case 2:
+			case _online_task_type_friends:
 				dispose = g_online_tasks->actual_count <= 3;
 				break;
-			case 11:
-				dispose = !online_task_exists(12, 0xff);
+			case _online_task_type_mutelist_startup:
+				dispose = !online_task_exists(_online_task_type_mutelist_get, k_online_task_any_controller);
 				break;
-			case 33:
+			case _online_task_type_presence:
 				dispose = g_online_tasks->actual_count <= 4;
 				break;
-			case 3:
-			case 4:
-			case 5:
-			case 6:
-			case 7:
-			case 8:
-			case 9:
-			case 10:
-			case 12:
-			case 13:
+			case _online_task_type_friends_enumerate:
+			case _online_task_type_friend_request:
+			case _online_task_type_friend_request_by_name:
+			case _online_task_type_match_search:
+			case _online_task_type_match_session_create:
+			case _online_task_type_match_session_delete:
+			case _online_task_type_match_session_find:
+			case _online_task_type_match_session_update:
+			case _online_task_type_mutelist_get:
+			case _online_task_type_check_new_content:
 			case 14:
 			case 15:
 			case 16:
 			case 17:
-			case 18:
-			case 19:
+			case _online_task_type_stats_read:
+			case _online_task_type_stats_write:
 			case 20:
 			case 21:
-			case 22:
-			case 23:
-			case 24:
-			case 25:
+			case _online_task_type_feedback:
+			case _online_task_type_teams_enumerate:
+			case _online_task_type_team_create:
+			case _online_task_type_team_delete:
 			case 26:
-			case 27:
-			case 28:
-			case 29:
-			case 30:
-			case 31:
-			case 32:
+			case _online_task_type_team_recruit:
+			case _online_task_type_team_recruit_by_name:
+			case _online_task_type_team_answer_recruit:
+			case _online_task_type_team_member_set_rank:
+			case _online_task_type_team_member_remove:
+			case _online_task_type_team_members_enumerate:
 			case 34:
-			case 35:
-			case 36:
-			case 37:
-			case 38:
-			case 39:
-			case 40:
-			case 41:
-			case 42:
+			case _online_task_type_send_message:
+			case _online_task_type_send_game_invite:
+			case _online_task_type_answer_game_invite:
+			case _online_task_type_message_details:
+			case _online_task_type_message_attachment:
+			case _online_task_type_result_query:
+			case _online_task_type_storage_upload_from_memory:
+			case _online_task_type_storage_download_to_memory:
 			case 43:
-			case 44:
+			case _online_task_type_storage_file:
 				dispose = true;
 				break;
 			default:
@@ -333,46 +336,46 @@ long online_task_get_title(long task_index)
 	{
 		switch (task->type)
 		{
-		case 0:
+		case _online_task_type_logon:
 			result = 0x700061f;
 			break;
-		case 1:
+		case _online_task_type_change_users:
 			result = 0x14000620;
 			break;
-		case 2:
+		case _online_task_type_friends:
 			result = 0x11000621;
 			break;
-		case 3:
+		case _online_task_type_friends_enumerate:
 			result = 0x15000622;
 			break;
-		case 4:
+		case _online_task_type_friend_request:
 			result = 0x10000623;
 			break;
-		case 5:
+		case _online_task_type_friend_request_by_name:
 			result = 0x1c000624;
 			break;
-		case 6:
+		case _online_task_type_match_search:
 			result = 0xe000625;
 			break;
-		case 7:
+		case _online_task_type_match_session_create:
 			result = 0x10000626;
 			break;
-		case 8:
+		case _online_task_type_match_session_delete:
 			result = 0x10000627;
 			break;
-		case 9:
+		case _online_task_type_match_session_find:
 			result = 0x16000628;
 			break;
-		case 10:
+		case _online_task_type_match_session_update:
 			result = 0x10000629;
 			break;
-		case 11:
+		case _online_task_type_mutelist_startup:
 			result = 0x1200062a;
 			break;
-		case 12:
+		case _online_task_type_mutelist_get:
 			result = 0x1600062b;
 			break;
-		case 13:
+		case _online_task_type_check_new_content:
 			result = 0x1900062c;
 			break;
 		case 14:
@@ -387,10 +390,10 @@ long online_task_get_title(long task_index)
 		case 17:
 			result = 0x11000630;
 			break;
-		case 18:
+		case _online_task_type_stats_read:
 			result = 0xb000631;
 			break;
-		case 19:
+		case _online_task_type_stats_write:
 			result = 0xb000632;
 			break;
 		case 20:
@@ -399,70 +402,70 @@ long online_task_get_title(long task_index)
 		case 21:
 			result = 0x13000634;
 			break;
-		case 22:
+		case _online_task_type_feedback:
 			result = 0x15000635;
 			break;
-		case 23:
+		case _online_task_type_teams_enumerate:
 			result = 0x11000636;
 			break;
-		case 24:
+		case _online_task_type_team_create:
 			result = 0xd000637;
 			break;
-		case 25:
+		case _online_task_type_team_delete:
 			result = 0xd000638;
 			break;
 		case 26:
 			result = 0xd000639;
 			break;
-		case 27:
+		case _online_task_type_team_recruit:
 			result = 0x1400063a;
 			break;
-		case 28:
+		case _online_task_type_team_recruit_by_name:
 			result = 0x2100063b;
 			break;
-		case 29:
+		case _online_task_type_team_answer_recruit:
 			result = 0x1500063c;
 			break;
-		case 30:
+		case _online_task_type_team_member_set_rank:
 			result = 0x1f00063d;
 			break;
-		case 31:
+		case _online_task_type_team_member_remove:
 			result = 0x1400063e;
 			break;
-		case 32:
+		case _online_task_type_team_members_enumerate:
 			result = 0x1800063f;
 			break;
-		case 33:
+		case _online_task_type_presence:
 			result = 0xa000640;
 			break;
 		case 34:
 			result = 0x10000641;
 			break;
-		case 35:
+		case _online_task_type_send_message:
 			result = 0xe000642;
 			break;
-		case 36:
+		case _online_task_type_send_game_invite:
 			result = 0x1a000643;
 			break;
-		case 37:
+		case _online_task_type_answer_game_invite:
 			result = 0x1c000644;
 			break;
-		case 38:
+		case _online_task_type_message_details:
 			result = 0x1a000645;
 			break;
-		case 39:
+		case _online_task_type_message_attachment:
 			result = 0x1d000646;
 			break;
-		case 41:
+		case _online_task_type_storage_upload_from_memory:
 			result = 0x1f000647;
 			break;
-		case 42:
+		case _online_task_type_storage_download_to_memory:
 			result = 0x21000648;
 			break;
 		case 43:
 			result = 0x20000649;
 			break;
-		case 44:
+		case _online_task_type_storage_file:
 			result = 0x2200064a;
 			break;
 		case 45:
@@ -487,46 +490,46 @@ long online_task_get_description(long task_index)
 	{
 		switch (task->type)
 		{
-		case 0:
+		case _online_task_type_logon:
 			result = 0x700064c;
 			break;
-		case 1:
+		case _online_task_type_change_users:
 			result = 0x1400064d;
 			break;
-		case 2:
+		case _online_task_type_friends:
 			result = 0x1100064e;
 			break;
-		case 3:
+		case _online_task_type_friends_enumerate:
 			result = 0x1500064f;
 			break;
-		case 4:
+		case _online_task_type_friend_request:
 			result = 0x10000650;
 			break;
-		case 5:
+		case _online_task_type_friend_request_by_name:
 			result = 0x1c000651;
 			break;
-		case 6:
+		case _online_task_type_match_search:
 			result = 0xe000652;
 			break;
-		case 7:
+		case _online_task_type_match_session_create:
 			result = 0x10000653;
 			break;
-		case 8:
+		case _online_task_type_match_session_delete:
 			result = 0x10000654;
 			break;
-		case 9:
+		case _online_task_type_match_session_find:
 			result = 0x16000655;
 			break;
-		case 10:
+		case _online_task_type_match_session_update:
 			result = 0x10000656;
 			break;
-		case 11:
+		case _online_task_type_mutelist_startup:
 			result = 0x12000657;
 			break;
-		case 12:
+		case _online_task_type_mutelist_get:
 			result = 0x16000658;
 			break;
-		case 13:
+		case _online_task_type_check_new_content:
 			result = 0x19000659;
 			break;
 		case 14:
@@ -541,10 +544,10 @@ long online_task_get_description(long task_index)
 		case 17:
 			result = 0x1100065d;
 			break;
-		case 18:
+		case _online_task_type_stats_read:
 			result = 0xb00065e;
 			break;
-		case 19:
+		case _online_task_type_stats_write:
 			result = 0xb00065f;
 			break;
 		case 20:
@@ -553,70 +556,70 @@ long online_task_get_description(long task_index)
 		case 21:
 			result = 0x13000661;
 			break;
-		case 22:
+		case _online_task_type_feedback:
 			result = 0x15000662;
 			break;
-		case 23:
+		case _online_task_type_teams_enumerate:
 			result = 0x11000663;
 			break;
-		case 24:
+		case _online_task_type_team_create:
 			result = 0xd000664;
 			break;
-		case 25:
+		case _online_task_type_team_delete:
 			result = 0xd000665;
 			break;
 		case 26:
 			result = 0xd000666;
 			break;
-		case 27:
+		case _online_task_type_team_recruit:
 			result = 0x14000667;
 			break;
-		case 28:
+		case _online_task_type_team_recruit_by_name:
 			result = 0x21000668;
 			break;
-		case 29:
+		case _online_task_type_team_answer_recruit:
 			result = 0x15000669;
 			break;
-		case 30:
+		case _online_task_type_team_member_set_rank:
 			result = 0x1f00066a;
 			break;
-		case 31:
+		case _online_task_type_team_member_remove:
 			result = 0x1400066b;
 			break;
-		case 32:
+		case _online_task_type_team_members_enumerate:
 			result = 0x1800066c;
 			break;
-		case 33:
+		case _online_task_type_presence:
 			result = 0xa00066d;
 			break;
 		case 34:
 			result = 0x1000066e;
 			break;
-		case 35:
+		case _online_task_type_send_message:
 			result = 0xe00066f;
 			break;
-		case 36:
+		case _online_task_type_send_game_invite:
 			result = 0x1a000670;
 			break;
-		case 37:
+		case _online_task_type_answer_game_invite:
 			result = 0x1c000671;
 			break;
-		case 38:
+		case _online_task_type_message_details:
 			result = 0x1a000672;
 			break;
-		case 39:
+		case _online_task_type_message_attachment:
 			result = 0x1d000673;
 			break;
-		case 41:
+		case _online_task_type_storage_upload_from_memory:
 			result = 0x1f000674;
 			break;
-		case 42:
+		case _online_task_type_storage_download_to_memory:
 			result = 0x21000675;
 			break;
 		case 43:
 			result = 0x20000676;
 			break;
-		case 44:
+		case _online_task_type_storage_file:
 			result = 0x22000677;
 			break;
 		case 45:
@@ -648,7 +651,7 @@ void online_check_development_address(void)
 }
 
 long g_online_logon_task_index = NONE;
-long g_online_last_logon_status = 10;
+long g_online_last_logon_status = _online_logon_failed;
 bool g_online_logon_message_waiting;
 
 // Gets the status of the logon: 0 in progress, 1 connected, 2 the account needs attention, 3 an update is
@@ -669,35 +672,58 @@ long online_task_get_logon_status(long task_index)
 	task = online_task_from_index(task_index);
 	if (!task)
 		return g_online_last_logon_status;
-	if (task->type == 1) return task->result;
-	if (task->flag_bits.failed) return task->result;
+	if (task->type == _online_task_type_change_users)
+		return task->result;
+	if (task->flag_bits.failed)
+		return task->result;
 	handle = task->handle;
 	if (!handle || handle == (void *)NONE)
 	{
-		result = 10;
+		result = _online_logon_failed;
 		goto store_status;
 	}
 	if (!transport_is_started())
 	{
 		task->flag_bits.failed = true;
-		task->result = 5;
-		result = 5;
+		task->result = _online_logon_connection_lost;
+		result = _online_logon_connection_lost;
 		goto store_status;
 	}
 	switch (XOnlineLogonTaskGetResults((XONLINETASK_HANDLE)handle))
 	{
-	case XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE: result = 4; break;
-	case XONLINE_E_LOGON_CONNECTION_LOST: result = 5; break;
-	case XONLINE_E_LOGON_INVALID_USER: result = 6; break;
-	case XONLINE_E_LOGON_KICKED_BY_DUPLICATE_LOGON: result = 7; break;
-	case XONLINE_E_LOGON_SERVERS_TOO_BUSY: result = 8; break;
-	case XONLINE_E_LOGON_UPDATE_REQUIRED: result = 3; break;
-	case XONLINE_E_LOGON_USER_ACCOUNT_REQUIRES_MANAGEMENT: result = 2; break;
-	case XONLINE_S_LOGON_USER_HAS_MESSAGE: g_online_logon_message_waiting = true;
-	// The message sets the flag but also falls through to failure status 10.
-	default: result = 10; break;
-	case XONLINE_S_LOGON_CONNECTION_ESTABLISHED: result = 1; goto store_status;
-	case S_OK: result = 0; goto store_status;
+	case XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE:
+		result = _online_logon_service_unreachable;
+		break;
+	case XONLINE_E_LOGON_CONNECTION_LOST:
+		result = _online_logon_connection_lost;
+		break;
+	case XONLINE_E_LOGON_INVALID_USER:
+		result = _online_logon_invalid_user;
+		break;
+	case XONLINE_E_LOGON_KICKED_BY_DUPLICATE_LOGON:
+		result = _online_logon_signed_in_elsewhere;
+		break;
+	case XONLINE_E_LOGON_SERVERS_TOO_BUSY:
+		result = _online_logon_servers_busy;
+		break;
+	case XONLINE_E_LOGON_UPDATE_REQUIRED:
+		result = _online_logon_update_required;
+		break;
+	case XONLINE_E_LOGON_USER_ACCOUNT_REQUIRES_MANAGEMENT:
+		result = _online_logon_account_needs_attention;
+		break;
+	case XONLINE_S_LOGON_USER_HAS_MESSAGE:
+		g_online_logon_message_waiting = true;
+	// Falls through: a user with a message counts as a failure here.
+	default:
+		result = _online_logon_failed;
+		break;
+	case XONLINE_S_LOGON_CONNECTION_ESTABLISHED:
+		result = _online_logon_connected;
+		goto store_status;
+	case S_OK:
+		result = _online_logon_in_progress;
+		goto store_status;
 	}
 	task->flag_bits.failed = true;
 	task->result = result;
@@ -707,24 +733,23 @@ return_status:
 	return result;
 }
 
-// Lets the service go on with a task's request and returns the result. Without a connection it is 0x80151000,
-// and E_FAIL if there is no request; the logon itself needs only the transport.
+// Lets the service go on with a task's request and returns the result: k_online_error_not_connected without a
+// connection, and E_FAIL if there is no request; the logon itself needs only the transport.
 // @retail 0x6c670
 HRESULT online_task_continue(s_online_operation_record *task)
 {
 	HRESULT result = E_FAIL;
 	if (task && task->handle && task->handle != (void *)NONE)
 	{
-		if (task->type == 0 && transport_is_started() || online_logon_connected())
+		if (task->type == _online_task_type_logon && transport_is_started() || online_logon_connected())
 			result = XOnlineTaskContinue((XONLINETASK_HANDLE)task->handle);
 		else
-			result = 0x80151000;
+			result = k_online_error_not_connected;
 	}
 	return result;
 }
 
-// Running and idle leave the flags unchanged. Available results set bit 1 without ending the task.
-// Completion clears the started bit and sets the finished bit, plus the failure bit on error.
+// Goes on with a task's request and keeps in the flags whether it has results, has ended or has failed.
 // @retail 0x6c450
 HRESULT online_task_update(s_online_operation_record *task)
 {
@@ -737,18 +762,18 @@ HRESULT online_task_update(s_online_operation_record *task)
 		case XONLINETASK_S_RUNNING_IDLE:
 			break;
 		case XONLINETASK_S_RESULTS_AVAIL:
-			task->flags |= 2;
+			task->flags |= _online_task_has_results_flag;
 			break;
 		case XONLINETASK_S_SUCCESS:
-			{} // Falls through. The separate case is written this way to match the original's code.
-		default:
-			task->flags = (task->flags & ~1) | 4;
+			{} // Falls through. The original has a case of its own here.
+				default:
+			task->flags = (task->flags & ~_online_task_started_flag) | _online_task_finished_flag;
 			break;
 		}
 	}
 	else
 	{
-		task->flags = (task->flags & ~1) | 0x24;
+		task->flags = (task->flags & ~_online_task_started_flag) | (_online_task_finished_flag | _online_task_failed_flag);
 	}
 	return result;
 }
@@ -766,22 +791,22 @@ void online_task_close(long task_index)
 		{
 			switch (task->type)
 			{
-			case 2:
+			case _online_task_type_friends:
+			{
+				HRESULT result = S_OK;
+				do
 				{
-					HRESULT result = S_OK;
-					do
-					{
-						if (result == XONLINETASK_S_RUNNING_IDLE)
-							break;
-						result = online_task_continue(task);
-					} while (SUCCEEDED(result));
-				}
+					if (result == XONLINETASK_S_RUNNING_IDLE)
+						break;
+					result = online_task_continue(task);
+				} while (SUCCEEDED(result));
+			}
 				break;
-			case 3:
+			case _online_task_type_friends_enumerate:
 				if (SUCCEEDED(XOnlineFriendsEnumerateFinish((XONLINETASK_HANDLE)handle)))
 					online_task_continue(task);
 				break;
-			case 0x21:
+			case _online_task_type_presence:
 				online_presence_task_clear(task_index);
 				break;
 			}
@@ -816,7 +841,7 @@ void online_task_restart(long task_index)
 	new_task->flags = 0;
 }
 
-// Gets the status of the logon; false if there is no logon task, and then it is the last status.
+// Gets the e_online_logon_status; false if there is no logon task, and then it is the last status.
 // @retail 0x6c7c0
 bool online_get_logon_status(long *status)
 {
@@ -832,23 +857,23 @@ bool online_is_logged_on()
 	return online_logon_connected();
 }
 
-// Gets how open the network address translation is: 1 open, 2 moderate, 3 strict, 0 unknown or not logged on.
+// Gets how open the network address translation is (e_online_nat_type).
 // @retail 0x6b550
 long online_get_nat_type(void)
 {
-	long nat_type = 0;
+	long nat_type = _online_nat_type_unknown;
 	if (online_logon_connected())
 	{
 		switch (XOnlineGetNatType())
 		{
 		case XONLINE_NAT_OPEN:
-			nat_type = 1;
+			nat_type = _online_nat_type_open;
 			break;
 		case XONLINE_NAT_MODERATE:
-			nat_type = 2;
+			nat_type = _online_nat_type_moderate;
 			break;
 		case XONLINE_NAT_STRICT:
-			nat_type = 3;
+			nat_type = _online_nat_type_strict;
 			break;
 		}
 	}
@@ -885,23 +910,39 @@ bool online_notification_receive(long controller, s_channel_message *result)
 		{
 			switch (notification.bMessageType)
 			{
-			case 1: result->type = 0; break;
-			case 2: result->type = 1; break;
-			case 3: result->type = 2; break;
-			case 4: result->type = 3; break;
-			case 5: result->type = 4; break;
-			case 6: result->type = 5; break;
-			case 7: result->type = 6; break;
-			default: result->type = 0; break;
+			case _online_message_type_plain:
+				result->type = _channel_message_plain;
+				break;
+			case _online_message_type_friend_request:
+				result->type = _channel_message_friend_request;
+				break;
+			case _online_message_type_game_invite:
+				result->type = _channel_message_game_invite;
+				break;
+			case _online_message_type_clan_invite:
+				result->type = _channel_message_clan_invite;
+				break;
+			case 5:
+				result->type = 4;
+				break;
+			case 6:
+				result->type = 5;
+				break;
+			case 7:
+				result->type = 6;
+				break;
+			default:
+				result->type = _channel_message_plain;
+				break;
 			}
 			result->id = notification.dwMessageID;
 			memset(&result->entry, 0, sizeof(result->entry));
-			result->flags[0] = (notification.dwNotifyFlags & 8) != 0;
-			result->flags[1] = (notification.dwNotifyFlags & 4) != 0;
+			result->flags[0] = (notification.dwNotifyFlags & _online_message_text_flag) != 0;
+			result->flags[1] = (notification.dwNotifyFlags & _online_message_voice_flag) != 0;
 			result->flags[2] = (notification.dwNotifyFlags & 0x100) != 0;
 			result->flags[3] = (notification.dwNotifyFlags & 0xff000000) != 0;
-			s_online_message_entry entries[125];
-			long count = 125;
+			s_online_message_entry entries[k_maximum_messages];
+			long count = k_maximum_messages;
 			online_messages_enumerate(controller, entries, &count);
 			for (long i = 0; i < count; i++)
 			{
@@ -918,13 +959,13 @@ bool online_notification_receive(long controller, s_channel_message *result)
 
 #include "session_channel_observer.h"
 
-/* A failed logon keeps its error status. Pending or connected becomes generic failure (10). */
+/* A failed logon keeps its error status. Pending or connected becomes a failure without a known reason. */
 static __forceinline void online_task_logon_failed(s_online_operation_record *task)
 {
 	task->flag_bits.finished = true;
 	task->flag_bits.failed = true;
-	if (task->result == 0 || task->result == 1)
-		task->result = 10;
+	if (task->result == _online_logon_in_progress || task->result == _online_logon_connected)
+		task->result = _online_logon_failed;
 }
 
 // Starts bandwidth control on the first connection. Returns false if the task is already finished,
@@ -941,17 +982,17 @@ bool online_logon_task_update(s_online_operation_record *task, long task_index)
 		online_task_continue(task);
 		switch (online_task_get_logon_status(task_index))
 		{
-		case 0:
+		case _online_logon_in_progress:
 			break;
-		case 1:
-			if (!task->flag_bits.running)
+		case _online_logon_connected:
+			if (!task->flag_bits.has_results)
 			{
 				g_transport_and_bandwidth_globals.observer->bandwidth_control_enabled = true;
 				g_transport_and_bandwidth_globals.is_estimation_enabled = true;
 				bandwidth_estimate_recalculate();
 				transport_reset();
 				if (online_logon_finish(task))
-					task->flag_bits.running = true;
+					task->flag_bits.has_results = true;
 				else
 					online_task_logon_failed(task);
 			}
@@ -965,53 +1006,58 @@ bool online_logon_task_update(s_online_operation_record *task, long task_index)
 	return result;
 }
 
-/* Goes on with the task that changes the logged-on users, and keeps the result as a logon status. The
-   change is over with 0x1513f1; every failure marks the task finished and failed. */
+/* What the service returns for a change of the logged-on users, besides the errors of a logon. */
+#define k_change_users_pending 0x1513f0
+#define k_change_users_done 0x1513f1
+#define k_change_users_error_of_a_user 0x80151300    /* online_task_get_change_logon_status tells more */
+
+/* Goes on with the task that changes the logged-on users, and keeps the result as a logon status. Every
+   failure marks the task finished and failed. */
 // @retail 0x6c360
 bool online_change_logon_task_update(s_online_operation_record *task)
 {
 	bool result = false;
 	switch (online_task_continue(task))
 	{
-	case (long)0x80151001:
-		task->result = 4;
+	case XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE:
+		task->result = _online_logon_service_unreachable;
 		break;
-	case (long)0x80151003:
-		task->result = 8;
+	case XONLINE_E_LOGON_SERVERS_TOO_BUSY:
+		task->result = _online_logon_servers_busy;
 		break;
-	case (long)0x80151002:
-		task->result = 3;
+	case XONLINE_E_LOGON_UPDATE_REQUIRED:
+		task->result = _online_logon_update_required;
 		break;
-	case (long)0x80151006:
-		task->result = 6;
+	case XONLINE_E_LOGON_INVALID_USER:
+		task->result = _online_logon_invalid_user;
 		break;
-	case (long)0x80151300:
-		{
-			long status = online_task_get_change_logon_status(task);
-			task->result = 10;
-			if (status == 2)
-				task->result = status;
-		}
+	case (long)k_change_users_error_of_a_user:
+	{
+		long status = online_task_get_change_logon_status(task);
+		task->result = _online_logon_failed;
+		if (status == _online_logon_users_need_management)
+			task->result = status;
+	}
 		break;
-	case 0:
-	case 0x1513f0:
-		task->result = 0;
+	case S_OK:
+	case k_change_users_pending:
+		task->result = _online_logon_in_progress;
 		result = true;
 		break;
-	case 0x1513f1:
+	case k_change_users_done:
 		task->flag_bits.finished = true;
-		task->result = 1;
+		task->result = _online_logon_connected;
 		if (online_logon_finish(task))
 			result = true;
 		else
 		{
 			task->flag_bits.failed = true;
-			if (task->result == 0 || task->result == 1)
-				task->result = 10;
+			if (task->result == _online_logon_in_progress || task->result == _online_logon_connected)
+				task->result = _online_logon_failed;
 		}
 		break;
 	default:
-		task->result = 10;
+		task->result = _online_logon_failed;
 		break;
 	}
 	if (!result)
@@ -1022,99 +1068,102 @@ bool online_change_logon_task_update(s_online_operation_record *task)
 	return result;
 }
 
-// Updates each type of request and schedules automatic closure for the update after completion.
+/* What the service returns for _online_task_type_check_new_content when there is something new to download. */
+#define k_new_content_available 0x153101
+
+// Goes on with a task as its type needs. A task that closes itself stays for one more update after its end.
 // Only the main logon task can stop the walk by returning false.
 // @retail 0x6c560
 bool online_task_update_by_type(s_online_operation_record *task, long task_index)
 {
- bool result = true;
- if ((task->flags & 1) && !(task->flags & 4))
- {
-  switch (task->type)
-  {
-  case 0:
-   result = online_logon_task_update(task, task_index);
-   break;
-  case 1:
-   online_change_logon_task_update(task);
-   break;
-  case 2:
-   {
-    HRESULT status = online_task_update(task);
-    if (FAILED(status) && status != (HRESULT)0x80151000)
-     online_friends_startup();
-   }
-   break;
-  case 41:
-  case 42:
-  case 43:
-  case 44:
-   {
-    HRESULT status = online_task_update(task);
-    if (!(task->flags & 1))
-     online_file_task_finished(status, task_index);
-   }
-   break;
-  case 13:
-   {
-    HRESULT status = online_task_update(task);
-    if ((task->flags & 4) && status == 0x153101)
-     g_online_offering_has_unseen_downloads = true;
-   }
-   break;
-  default:
-   online_task_update(task);
-   break;
-  }
- }
- if (task->flags & 4)
- {
-  if (task->flags & 8)
-   task->flags = (task->flags & ~8) | 16;
-  else if (task->flags & 16)
-   online_task_close(task_index);
- }
- return result;
+	bool result = true;
+	if ((task->flags & _online_task_started_flag) && !(task->flags & _online_task_finished_flag))
+	{
+		switch (task->type)
+		{
+		case _online_task_type_logon:
+			result = online_logon_task_update(task, task_index);
+			break;
+		case _online_task_type_change_users:
+			online_change_logon_task_update(task);
+			break;
+		case _online_task_type_friends:
+		{
+			HRESULT status = online_task_update(task);
+			if (FAILED(status) && status != (HRESULT)k_online_error_not_connected)
+				online_friends_startup();
+		}
+			break;
+		case _online_task_type_storage_upload_from_memory:
+		case _online_task_type_storage_download_to_memory:
+		case 43:
+		case _online_task_type_storage_file:
+		{
+			HRESULT status = online_task_update(task);
+			if (!(task->flags & _online_task_started_flag))
+				online_file_task_finished(status, task_index);
+		}
+			break;
+		case _online_task_type_check_new_content:
+		{
+			HRESULT status = online_task_update(task);
+			if ((task->flags & _online_task_finished_flag) && status == k_new_content_available)
+				g_online_offering_has_unseen_downloads = true;
+		}
+			break;
+		default:
+			online_task_update(task);
+			break;
+		}
+	}
+	if (task->flags & _online_task_finished_flag)
+	{
+		if (task->flags & _online_task_closes_itself_flag)
+			task->flags = (task->flags & ~_online_task_closes_itself_flag) | _online_task_close_next_flag;
+		else if (task->flags & _online_task_close_next_flag)
+			online_task_close(task_index);
+	}
+	return result;
 }
 
 /* Finds the first occupied slot at or after index. Written this way to match the original's code. */
 static __forceinline long online_task_next_absolute_index(s_record_pool *data, long index)
 {
- long result = NONE;
- if (index >= 0 && index < data->high_water_index)
- {
-  long count = data->high_water_index;
-  dword *bits = data->bitmap;
-  do
-  {
-   if (bits[index >> 5] & (1 << (index & 0x1f)))
-   {
-    result = index;
-    break;
-   }
-   index++;
-  } while (index < count);
- }
- return result;
+	long result = NONE;
+	if (index >= 0 && index < data->high_water_index)
+	{
+		long count = data->high_water_index;
+		dword *bits = data->bitmap;
+		do
+		{
+			if (bits[index >> 5] & (1 << (index & 0x1f)))
+			{
+				result = index;
+				break;
+			}
+			index++;
+		} while (index < count);
+	}
+	return result;
 }
 
 static __forceinline s_online_operation_record *online_task_next(s_record_pool_iterator *iterator, s_record_pool *data)
 {
- long index = online_task_next_absolute_index(iterator->data, iterator->index + 1);
- s_online_operation_record *result;
- if (index != NONE)
- {
-  result = (s_online_operation_record *)(data->data + data->size * index);
-  iterator->index = index;
-  iterator->datum_index = (result->salt << 16) | index;
- }
- else
- {
-  iterator->index = data->maximum_count;
-  iterator->datum_index = NONE;
-  result = 0;
- }
- return result;
+	long index = online_task_next_absolute_index(iterator->data, iterator->index + 1);
+	s_online_operation_record *result;
+	if (index != NONE)
+	{
+		result = (s_online_operation_record *)(data->data + data->size * index);
+		iterator->index = index;
+		iterator->datum_index = (result->salt << 16) | index;
+	}
+	else
+	{
+		iterator->index = data->maximum_count;
+		iterator->datum_index = NONE;
+		result = 0;
+	}
+	return result;
 }
 
 // Only pending or connected logons allow updates. If the logon task stops the walk, the remaining
@@ -1122,21 +1171,21 @@ static __forceinline s_online_operation_record *online_task_next(s_record_pool_i
 // @retail 0x6b4a0
 void online_tasks_update(void)
 {
- if (g_online_logon_task_index != NONE)
- {
-  long status = online_task_get_logon_status(g_online_logon_task_index);
-  if (status >= 0 && status <= 1)
-  {
-   s_record_pool_iterator iterator;
-   s_online_operation_record *task;
-   online_task_iterator_new(&iterator);
-   s_record_pool *data = g_online_tasks;
-   while ((task = online_task_next(&iterator, data)) != 0)
-   {
-    if (!online_task_update_by_type(task, iterator.datum_index))
-     break;
-   }
-   clan_name_cache_update(&g_online_clan_name_cache);
-  }
- }
+	if (g_online_logon_task_index != NONE)
+	{
+		long status = online_task_get_logon_status(g_online_logon_task_index);
+		if (status >= _online_logon_in_progress && status <= _online_logon_connected)
+		{
+			s_record_pool_iterator iterator;
+			s_online_operation_record *task;
+			online_task_iterator_new(&iterator);
+			s_record_pool *data = g_online_tasks;
+			while ((task = online_task_next(&iterator, data)) != 0)
+			{
+				if (!online_task_update_by_type(task, iterator.datum_index))
+					break;
+			}
+			clan_name_cache_update(&g_online_clan_name_cache);
+		}
+	}
 }

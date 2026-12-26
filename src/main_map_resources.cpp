@@ -40,17 +40,15 @@ enum
 	_simulation_distributed_authority = 5,
 
 	_game_memory_stage_none = 0,
-	_game_memory_stage_default = 1,
-
-	_session_state_in_game = 3,
-	_session_state_in_match = 8,
+	_game_memory_stage_shared = 1,
 
 	k_first_session_menu_reason = 2,
 	k_last_session_menu_reason = 6
 };
 
-#define _game_memory_stage_campaign_online 2
-#define _game_memory_stage_campaign_offline 4
+/* the stages of game_memory_stage_callbacks.h, which this file does not include */
+#define _game_memory_stage_online_campaign 2
+#define _game_memory_stage_campaign 4
 
 // Tracks the map heap and its caches. The unloaded state keeps a texture cache for the interface.
 long g_main_map_state;
@@ -231,21 +229,21 @@ struct s_game_options
 };
 
 // Non-distributed campaigns use stages 2 and 3 online or 4 and 5 offline, with the
-// higher stage in each pair for cooperative play. All other cases use the default stage.
+// higher stage in each pair for cooperative play. All other cases use the shared stage.
 // @retail 0x18eeb0
 long game_memory_select_stage(s_game_options const *options)
 {
-	long result = _game_memory_stage_default;
+	long result = _game_memory_stage_shared;
 
 	if (options && options->game_type == _game_state_campaign && !(options->simulation_mode >= _simulation_distributed_client && options->simulation_mode <= _simulation_distributed_authority))
 	{
 		if (online_logon_connected())
 		{
-			result = (options->is_cooperative != 0) + _game_memory_stage_campaign_online;
+			result = (options->is_cooperative != 0) + _game_memory_stage_online_campaign;
 		}
 		else
 		{
-			result = (options->is_cooperative != 0) + _game_memory_stage_campaign_offline;
+			result = (options->is_cooperative != 0) + _game_memory_stage_campaign;
 		}
 	}
 	return result;
@@ -346,7 +344,7 @@ void main_request_map_change(s_game_options const *options)
 	g_main_map_change_pending = true;
 	g_main_map_change_request_time = GetTickCount();
 
-	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == _session_state_in_game || g_session_lifecycle_state.state == _session_state_in_match))
+	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == _session_manager_state_in_game || g_session_lifecycle_state.state == _session_manager_state_in_match))
 	{
 		if (options)
 		{

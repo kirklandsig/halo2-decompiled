@@ -1262,8 +1262,8 @@ void projectile_play_material_effects(long definition_index, point3f const *poin
 			request.location.flags = 0;
 			request.location.spatial = position;
 			request.location.scale = 1.0f;
-			request.location.audible = 1;
-			request.location.requested_audible = 1;
+			request.location.spatialization = _sound_spatialization_in_world;
+			request.location.requested_spatialization = _sound_spatialization_in_world;
 			request.location.gain = 0;
 			request.marker = NULL;
 			request.source = NULL;
@@ -1354,8 +1354,8 @@ void projectile_play_impact_effects(long definition_index, real scale_a, real sc
 			request.location.flags = 0;
 			request.location.spatial = position;
 			request.location.scale = 1.0f;
-			request.location.audible = 1;
-			request.location.requested_audible = 1;
+			request.location.spatialization = _sound_spatialization_in_world;
+			request.location.requested_spatialization = _sound_spatialization_in_world;
 			request.location.gain = 0;
 			request.object_index = NONE;
 			request.platform_playback = NONE;
@@ -2361,8 +2361,8 @@ PRIVATE inline long projectile_sound_start(s_sound_position const *position, rea
 	request.location.flags = 0;
 	request.location.spatial = *position;
 	request.location.scale = scale;
-	request.location.audible = 1;
-	request.location.requested_audible = 1;
+	request.location.spatialization = _sound_spatialization_in_world;
+	request.location.requested_spatialization = _sound_spatialization_in_world;
 	request.location.gain = 0;
 	request.object_index = NONE;
 	request.platform_playback = NONE;

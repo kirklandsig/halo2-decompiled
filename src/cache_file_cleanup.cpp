@@ -10,11 +10,12 @@
 
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
-// Waits for map read categories 2 through 6 to empty in turn. Earlier categories are not checked again.
+// Waits for each kind of read from the current map to end, in turn. Earlier categories are not checked again.
 // @retail 0x213890
 void cache_files_wait_for_reads(void)
 {
-	long categories[] = { 2, 3, 4, 5, 6 };
+	long categories[] = { _async_category_map_tags, _async_category_textures, _async_category_geometry,
+		_async_category_sounds, _async_category_animations };
 
 	for (long i = 0; i < NUMBEROF(categories); i++)
 	{

@@ -12,7 +12,27 @@ struct s_simulation_player_update;
    The address of a machine is the six bytes at offset 10 of its session member. */
 void __fastcall simulation_watcher_initialize_machines(s_simulation_world_owner *watcher);
 
-/* Returns the stage that session_join_get_progress uses to choose a message. */
+/* How far this machine is with getting into the running game. Without an answer from the simulation world, the
+   state of the network session tells it. */
+enum e_connection_stage
+{
+	_connection_stage_none,
+	_connection_stage_local_game,
+	_connection_stage_waiting_for_map,
+	_connection_stage_running,
+	_connection_stage_hosting,             /* the host waits for the machines of its game */
+	_connection_stage_host_handoff,
+	_connection_stage_disbanding,
+	_connection_stage_host_transition,
+	_connection_stage_election,
+	_connection_stage_in_session,          /* a peer of the host, whose world has not begun to join */
+	_connection_stage_joining_world,
+	_connection_stage_joining_session,
+	_connection_stage_leaving_join,
+	_connection_stage_leaving
+};
+
+/* Returns an e_connection_stage, from which session_join_get_progress chooses a message. */
 long __fastcall simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher);
 
 /* Finds the machine with an address among those of the watcher, or NONE. */
@@ -29,8 +49,8 @@ void __fastcall simulation_watcher_reset(s_simulation_world_owner *watcher);
 
 void __fastcall simulation_watcher_rebuild_players(s_simulation_world_owner *watcher);
 
-/* Reports pending machine changes or a new membership change count in a live session of type 4. A
-   synchronous client (world state 3) always returns false. */
+/* Reports pending machine changes or a new membership change count in a live session that plays a game. A
+   synchronous client always returns false, since its changes come in queued ticks. */
 bool __fastcall simulation_watcher_changed(s_simulation_world_owner *watcher);
 
 /* Records departures before applying configuration changes and adding players to the watcher. Skips a new

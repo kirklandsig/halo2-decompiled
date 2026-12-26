@@ -12,14 +12,14 @@
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define PIN(value, lower, upper) ((lower) > (value) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
-/* The sound formats. The first table is by the sample_rate_index of a definition. The channel tables are by
-   type: mono, stereo, and a compressed stream that counts as one channel. The byte and block tables are by
-   format: 1 packs 64 samples into 36 bytes, 4 has one byte for each sample, and the others have two. */
-const long g_sound_sample_rate_table[3] = { 22050, 44100, 32000 };	/* per second */
-const real g_sound_inverse_channel_count_table[3] = { 1.0f, 0.5f, 1.0f };
+/* The first table is by the sample_rate_index of a definition, the channel tables by its type
+   (e_sound_channel_type), where a WMA stream counts as one channel, and the byte and block tables by its
+   format (e_sound_format). */
+const long g_sound_sample_rate_table[k_sound_sample_rate_count] = { 22050, 44100, 32000 };	/* per second */
+const real g_sound_inverse_channel_count_table[k_sound_channel_type_count] = { 1.0f, 0.5f, 1.0f };
 const real g_sound_samples_per_byte_table[5] = { 0.5f, 1.77777779f, 0.5f, 0.5f, 1.0f };
 const long g_sound_block_size_table[5] = { 2, 36, 2, 2, 1 };	/* bytes */
-const long g_sound_channel_count_table[3] = { 1, 2, 1 };
+const long g_sound_channel_count_table[k_sound_channel_type_count] = { 1, 2, 1 };
 
 /* A permutation of a pitch range. sample_count is a number of bytes (sound_permutation_duration). Its data is
    split into chunks, which are loaded one by one. */
@@ -58,14 +58,16 @@ struct s_sound_globals_permutations_view
 
 #define SOUND_GLOBALS_PERMUTATIONS ((s_sound_globals_permutations_view *)g_sound_globals_definition)
 
+/* the natural logarithm of 2 for an octave of 1200 cents */
+#define k_sound_cents_to_exponent 0.000577622675f
+
 /* A pitch in cents as a playback rate: 0 is 1 and 1200 is 2. */
 static inline real sound_pitch_to_rate(long pitch)
 {
-	return (real)exp(pitch * 0.000577622675f);
+	return (real)exp(pitch * k_sound_cents_to_exponent);
 }
 
-/* The size in bytes of the first chunk_count chunks of a permutation. The low 30 bits of size_flags are the
-   size of a chunk. */
+/* The size in bytes of the first chunk_count chunks of a permutation. */
 // @retail 0x218ac0
 long sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *permutation)
 {
@@ -73,7 +75,7 @@ long sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *
 
 	for (long chunk_index = 0; chunk_index < chunk_count; chunk_index++)
 	{
-		size += (SOUND_GLOBALS_PERMUTATIONS->chunks[permutation->first_chunk + chunk_index].size_flags & 0x3fffffff);
+		size += SOUND_CHUNK_SIZE(&SOUND_GLOBALS_PERMUTATIONS->chunks[permutation->first_chunk + chunk_index]);
 	}
 	return size;
 }
@@ -91,19 +93,19 @@ long sound_format_duration_to_bytes(long encoding, long compression, long sample
 /* Pitch limits in the per-sound playback bounds. */
 struct s_sound_pitch_limits
 {
-	byte field_0[0x18];
+	byte unknown00[0x18];
 	short pitch_lower;
 	short pitch_upper;
-	byte field_1c[0x38 - 0x1c];
+	byte unknown1c[0x38 - 0x1c];
 };
 
 /* The pitch bounds of playback parameters. */
 struct s_sound_playback_pitch_bounds
 {
-	byte field_0[8];
+	byte unknown00[8];
 	short pitch_lower;
 	short pitch_upper;
-	byte field_c[8];
+	byte unknown0c[8];
 };
 
 /* Uses both lower pitch bounds to find the longest playback time in milliseconds. */
@@ -132,7 +134,7 @@ real sound_definition_permutation_duration(long definition_index, long pitch_ran
 
 	return sound_permutation_duration(definition, selected_range,
 		SOUND_GLOBALS_PERMUTATIONS->permutations[selected_range->first_permutation + permutation_index].sample_count) *
-		(real)exp((pitch - SOUND_GLOBALS_DEFINITIONS->pitch_bounds[selected_range->bounds_index].natural_pitch) * 0.000577622675f);
+		(real)exp((pitch - SOUND_GLOBALS_DEFINITIONS->pitch_bounds[selected_range->bounds_index].natural_pitch) * k_sound_cents_to_exponent);
 }
 
 /* The pitch range that a stage of the sound's rate limit plays from, or 0 if it names none. */
@@ -208,7 +210,7 @@ short sound_definition_choose_pitch_range(s_looping_playback_definition *playbac
 		}
 	}
 
-	real best_distance = 3.40282347e+38f;
+	real best_distance = 3.40282347e+38f;	/* the largest float */
 	for (long index = 0; (short)index < count; index++)
 	{
 		s_sound_pitch_range *permutation_set = sound_definition_pitch_range_get(definition, (short)index);

@@ -645,25 +645,6 @@ void __stdcall network_squad_browser_rebuild_items(c_squad_browser_list *list)
 	}
 }
 
-/* What a session does, by the state of its manager (s_session_description::state), and who can join it
-   (s_session_description::mode). */
-enum
-{
-	_squad_state_none = 0,
-	_squad_state_lobby,
-	_squad_state_start_game,
-	_squad_state_in_game,
-	_squad_state_post_game,
-	_squad_state_matchmaking = 6,
-	_squad_state_start_match,
-	_squad_state_in_match,
-	_squad_state_post_match,
-
-	_squad_mode_public = 0,
-	_squad_mode_private,
-	_squad_mode_closed
-};
-
 /* The texts of the browser: what the session of a row does, once for each of the three modes. */
 enum
 {
@@ -736,13 +717,13 @@ void c_squad_browser_list::bind_item_row(c_ui_widget *item, long unused)
 				if (index != NONE && session_search_menu_has_result(index) && (squad = (s_session_description *)session_search_menu_get_description(index)) != 0)
 				{
 					long string_handle = _string_id_none;
-					bool is_public = squad->mode == _squad_mode_public;
-					bool is_private = squad->mode == _squad_mode_private;
-					bool is_closed = squad->mode == _squad_mode_closed;
+					bool is_public = squad->privacy == _network_session_privacy_public;
+					bool is_private = squad->privacy == _network_session_privacy_private;
+					bool is_closed = squad->privacy == _network_session_privacy_closed;
 
 					switch (squad->state)
 					{
-					case _squad_state_none:
+					case _session_manager_state_none:
 						if (is_public)
 						{
 							string_handle = _text_squad_none_public;
@@ -756,7 +737,7 @@ void c_squad_browser_list::bind_item_row(c_ui_widget *item, long unused)
 							string_handle = _text_squad_none_closed;
 						}
 						break;
-					case _squad_state_lobby:
+					case _session_manager_state_pre_game:
 						if (is_public)
 						{
 							string_handle = _text_squad_lobby_public;
@@ -770,7 +751,7 @@ void c_squad_browser_list::bind_item_row(c_ui_widget *item, long unused)
 							string_handle = _text_squad_lobby_closed;
 						}
 						break;
-					case _squad_state_matchmaking:
+					case _session_manager_state_matchmaking:
 						if (is_public)
 						{
 							string_handle = _text_squad_matchmaking_public;
@@ -784,8 +765,8 @@ void c_squad_browser_list::bind_item_row(c_ui_widget *item, long unused)
 							string_handle = _text_squad_matchmaking_closed;
 						}
 						break;
-					case _squad_state_start_game:
-					case _squad_state_start_match:
+					case _session_manager_state_start_game:
+					case _session_manager_state_start_match:
 						if (is_public)
 						{
 							string_handle = _text_squad_start_public;
@@ -799,8 +780,8 @@ void c_squad_browser_list::bind_item_row(c_ui_widget *item, long unused)
 							string_handle = _text_squad_start_closed;
 						}
 						break;
-					case _squad_state_in_game:
-					case _squad_state_in_match:
+					case _session_manager_state_in_game:
+					case _session_manager_state_in_match:
 						if (is_public)
 						{
 							string_handle = _text_squad_in_game_public;
@@ -814,8 +795,8 @@ void c_squad_browser_list::bind_item_row(c_ui_widget *item, long unused)
 							string_handle = _text_squad_in_game_closed;
 						}
 						break;
-					case _squad_state_post_game:
-					case _squad_state_post_match:
+					case _session_manager_state_post_game:
+					case _session_manager_state_post_match:
 						if (is_public)
 						{
 							string_handle = _text_squad_post_game_public;
@@ -1181,7 +1162,6 @@ enum
 	_text_matchmaking_team_separator = 0x6000442,
 
 	k_announcement_refresh_milliseconds = 15000,
-	k_random_daily_message = 1,
 	k_leave_block_milliseconds = 60000
 };
 
@@ -1225,7 +1205,7 @@ void matchmaking_screen_update_gathering(c_matchmaking_screen *screen)
 	{
 		word buffer[0x100];
 		buffer[0] = 0;
-		if (message_of_the_day_read(k_random_daily_message, (s_name_buffer *)buffer))
+		if (message_of_the_day_read(_daily_message_random_line, (s_name_buffer *)buffer))
 			name_buffer_set((s_name_buffer *)&screen->cached_announcement, (wchar_t const *)buffer);
 		screen->has_checked_message = true;
 	}
@@ -1949,15 +1929,6 @@ void c_session_lobby_screen::reset_teams_on_game_change(byte *variant)
 extern dword g_window_manager_time_ms;
 #endif
 
-/* How the search for a match ended, as the leader's machine tells it to the party. The code is that of the mode in
-   which session_state_matchmaking.cpp stopped. */
-enum e_matchmaking_end
-{
-	_matchmaking_end_none = 0,
-	_matchmaking_end_match_found = 2,
-	_matchmaking_end_running = 3,
-	_matchmaking_end_cancelled = 4
-};
 enum { k_lobby_status_code_milliseconds = 3000 };
 
 /* The lobby shows once why the search ended. After three seconds the leader clears the shared code, even if a
@@ -1974,21 +1945,21 @@ void c_session_lobby_screen::show_session_state()
 
 		switch (state)
 		{
-		case _matchmaking_end_none:
-		case _matchmaking_end_match_found:
-		case _matchmaking_end_running:
+		case _matchmaking_status_none:
+		case _matchmaking_status_match_started:
+		case _matchmaking_status_running:
 			dialog = NONE;
 			break;
-		case _matchmaking_end_cancelled:
+		case _matchmaking_status_stopped:
 			dialog = _dialog_matchmaking_cancelled;
 			break;
-		case 5:
-			dialog = _dialog_matchmaking_status_5;
+		case _matchmaking_status_map_copy_failed:
+			dialog = _dialog_matchmaking_map_copy_failed;
 			break;
-		case 6:
-		case 14:
-		case 19:
-			dialog = _dialog_matchmaking_status_6;
+		case _matchmaking_status_party_changed:
+		case _matchmaking_status_match_host_lost:
+		case _matchmaking_status_party_host_changed:
+			dialog = _dialog_matchmaking_party_changed;
 			break;
 		default:
 			dialog = _dialog_matchmaking_failed;
@@ -2798,12 +2769,12 @@ enum
 
 /* The preview shows the focused squad's players and map with its game type or campaign difficulty.
    The search pauses during the transition, while in a party or while joining one. The description of a squad in the
-   campaign has no game type. Its map_variant is the number of the level or map. */
+   campaign has no game type. Its map_id is the number of the level or map. */
 // @retail 0x253339
 void c_network_squad_browser_screen::update_tree()
 {
 	s_session_description *squad = (s_session_description *)network_squad_list_get_focused(&list);
-	bool has_game = squad && squad->game_type;
+	bool has_game = squad && squad->engine_type;
 	c_ui_widget *text;
 	c_ui_widget *bitmap;
 	long i;
@@ -2846,7 +2817,7 @@ void c_network_squad_browser_screen::update_tree()
 		{
 			if (has_game)
 			{
-				switch (squad->game_type)
+				switch (squad->engine_type)
 				{
 				case _match_engine_capture_the_flag:
 					string_handle = _match_engine_label_capture_the_flag;
@@ -2893,7 +2864,7 @@ void c_network_squad_browser_screen::update_tree()
 		{
 			if (has_game)
 			{
-				switch (squad->game_type)
+				switch (squad->engine_type)
 				{
 				case _match_engine_capture_the_flag:
 					frame = _game_type_row_capture_the_flag;
@@ -2921,7 +2892,7 @@ void c_network_squad_browser_screen::update_tree()
 			}
 			else
 			{
-				switch (squad->option)
+				switch (squad->difficulty)
 				{
 				case _game_difficulty_easy:
 					frame = _game_difficulty_easy;
@@ -2954,7 +2925,7 @@ void c_network_squad_browser_screen::update_tree()
 		{
 			if (has_game)
 			{
-				s_multiplayer_level_entry *entry = level_find_multiplayer_map(squad->map_variant);
+				s_multiplayer_level_entry *entry = level_find_multiplayer_map(squad->map_id);
 
 				if (!entry)
 				{
@@ -2966,7 +2937,7 @@ void c_network_squad_browser_screen::update_tree()
 			}
 			else
 			{
-				s_campaign_level_entry *entry = level_find_campaign_definition(squad->map_variant);
+				s_campaign_level_entry *entry = level_find_campaign_definition(squad->map_id);
 
 				if (!entry)
 				{
@@ -2988,9 +2959,9 @@ void c_network_squad_browser_screen::update_tree()
 		bitmap_widget_set_bitmap((s_picture_widget_view *)bitmap, 0);
 		if (squad)
 		{
-			if (squad->game_type)
+			if (squad->engine_type)
 			{
-				s_multiplayer_level_entry *entry = level_find_multiplayer_map(squad->map_variant);
+				s_multiplayer_level_entry *entry = level_find_multiplayer_map(squad->map_id);
 
 				if (entry)
 				{
@@ -2999,7 +2970,7 @@ void c_network_squad_browser_screen::update_tree()
 			}
 			else
 			{
-				s_campaign_level_entry *entry = level_find_campaign_definition(squad->map_variant);
+				s_campaign_level_entry *entry = level_find_campaign_definition(squad->map_id);
 
 				if (entry)
 				{

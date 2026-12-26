@@ -766,7 +766,7 @@ void network_configuration_set_defaults()
 	}
 	for (i = 50; i < 128; i++)
 	{
-		configuration->level_thresholds[i] = 0x3fffffff;
+		configuration->level_thresholds[i] = k_maximum_rating_points;
 	}
 
 	/* The player's level scales the points for each opponent. Low levels lose a smaller

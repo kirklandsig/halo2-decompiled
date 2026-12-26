@@ -1,27 +1,20 @@
 // @flags /O2 /Gr
-/* The memory for decoded WMA sound, which the game has only in the first of its memory stages. */
+/* The memory for decoded WMA sound, which the game has only in the shared memory stage. */
 
 #include "base_definitions.h"
 #include "sound_wma_memory.h"
-
-struct s_sound_wma_codec_view
-{
-	byte unknown0[0x14];
-	void *decoded_samples;
-};
-
-class c_wma_codec;
-extern c_wma_codec g_sound_stream_wma_codec;
+#include "game_memory_stage_callbacks.h"
+#include "sound_stream_codecs.h"
 
 void sound_wma_allocate_packets(s_sound_wma_codec_view *p);
 
-// Allocates the two packets of the WMA codec when memory stage 1 starts.
+// Allocates the two packets of the WMA codec when the shared memory stage starts.
 // @retail 0x21ebc0
 void __stdcall sound_wma_memory_initialize(long stage)
 {
-	if (stage == 1)
+	if (stage == _game_memory_stage_shared)
 	{
-		sound_wma_allocate_packets((s_sound_wma_codec_view *)&g_sound_stream_wma_codec);
+		sound_wma_allocate_packets(SOUND_WMA_CODEC);
 	}
 }
 
@@ -29,8 +22,8 @@ void __stdcall sound_wma_memory_initialize(long stage)
 // @retail 0x21ebe0
 void sound_wma_memory_dispose(void)
 {
-	if (((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->decoded_samples)
+	if (SOUND_WMA_CODEC->decoded_samples)
 	{
-		((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->decoded_samples = 0;
+		SOUND_WMA_CODEC->decoded_samples = 0;
 	}
 }

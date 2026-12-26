@@ -391,11 +391,7 @@ long window_manager_away_from_main_menu(void)
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
 void online_team_member_get_details(long task_index, XUID const *member_user_id, XONLINE_TEAM_MEMBER *member);
 
-enum
-{
-	k_looked_up_clan_limit = 8,
-	k_looked_up_clan_member_limit = 100
-};
+enum { k_looked_up_clan_limit = 8 };
 
 /* Once the selected player's clans are listed, reads the details of the first one and starts listing its
    members. */
@@ -447,7 +443,7 @@ void window_manager_update_team_members_task(void)
 		case _online_task_finished:
 		{
 			XUID const *xuid = NULL;
-			XUID members[k_looked_up_clan_member_limit];
+			XUID members[k_clan_maximum_members];
 			DWORD count;
 
 			switch (g_window_manager.target_player.type)
@@ -459,7 +455,7 @@ void window_manager_update_team_members_task(void)
 				xuid = (XUID const *)&g_window_manager.target_player.xuid;
 				break;
 			}
-			count = k_looked_up_clan_member_limit;
+			count = k_clan_maximum_members;
 			online_team_members_enumerate_get_results(g_window_manager.team_members_task, &count, members);
 			online_team_member_get_details(g_window_manager.team_members_task, xuid, (XONLINE_TEAM_MEMBER *)&g_window_manager.team_member_details);
 			break;

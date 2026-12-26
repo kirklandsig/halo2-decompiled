@@ -220,7 +220,7 @@ static void to_the_map(const char *directory, unsigned int limit)
 	c_network_game_session *s = session();
 	bool ready = s != NULL && s->member_count > 0;
 	for (long i = 0; s && i < s->member_count && i < 16; i++)
-		ready = ready && s->members[i].map_status > 2;
+		ready = ready && s->members[i].properties.map_load_status > 2;
 	long own_progress = 0;
 	long own = network_session_interface_get_map_load_status(&own_progress);
 	check(own > 2, "this machine has the map (network_session_interface_update_map_status 0x65340: 3 copied or open, 4 loaded)");
@@ -275,21 +275,21 @@ static void talk_in_the_lobby(const char *directory)
 	/* a second for every member's headset to reach the others with its
 	   player's properties. Then the host's game sends voice to the
 	   members its own member's record counts as connected (the mask
-	   voice_get_current_member_value reads, the routing's eligible
+	   voice_get_connected_members reads, the routing's eligible
 	   members in voice_routing_build_route 0x565c0), which the session fills in
 	   about 1.8 s after the last join; what is said before goes to
 	   nobody, so the talk waits for it */
 	frames(1000, NULL);
 	long everyone = (1 << members_expected) - 1;
 	unsigned int waited = port_link_test_milliseconds();
-	while ((voice_get_current_member_value() & everyone) != everyone && port_link_test_milliseconds() - waited < 10000)
+	while ((voice_get_connected_members() & everyone) != everyone && port_link_test_milliseconds() - waited < 10000)
 	{
 		frame();
 		pace();
 	}
 	printf("%svoice: the host's game counts members %04lx as connected, %u ms after its second of frames\n", who,
-		(unsigned long)voice_get_current_member_value(), port_link_test_milliseconds() - waited);
-	check((voice_get_current_member_value() & everyone) == everyone,
+		(unsigned long)voice_get_connected_members(), port_link_test_milliseconds() - waited);
+	check((voice_get_connected_members() & everyone) == everyone,
 		"voice: the host's game counts every member as connected (the members its voice goes to)");
 	voice_in_the_lobby(directory);
 	voice_mail_on_the_host();

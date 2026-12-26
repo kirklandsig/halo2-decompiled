@@ -16,7 +16,7 @@ enum
 struct s_content_item
 {
 	char directory[0x104];
-	word display_name[0x80];
+	wchar_t display_name[0x80];
 };
 
 struct s_level_path

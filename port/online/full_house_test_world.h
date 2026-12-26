@@ -225,7 +225,7 @@ static bool switch_takes(long player, long)
 {
 	s_network_session_player *players = (s_network_session_player *)voice_get_players();
 	c_network_game_session *s = session();
-	return players && s && s->member_count > 0 && players[player].member_index == (voice_get_member_index() + house_game) % s->member_count;
+	return players && s && s->member_count > 0 && players[player].member_index == (voice_get_host_member() + house_game) % s->member_count;
 }
 
 static void switch_frame(void)

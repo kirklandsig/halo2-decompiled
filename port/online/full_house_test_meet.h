@@ -56,7 +56,7 @@ static bool leave_the_house(void)
 /* With PORT_TEST_HOUSES 2 or more there are so many sessions on the
    network: each host writes its session's identifier into DIR/hosting, and
    its clients pick that one from their list (at 0x58 of the description,
-   s_session_browser_summary's id, network_session_browser_summary.cpp) */
+   s_session_description's session_id, network_session_description.h) */
 static s_session_id house_id;
 static bool house_id_known;
 

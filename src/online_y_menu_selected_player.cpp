@@ -59,33 +59,6 @@ enum
 	k_gamertag_capacity = 16
 };
 
-/* s_session_description::state, the state of the session manager on the friend's machine. */
-enum
-{
-	_friend_session_pre_game = 1,
-	_friend_session_start_game,
-	_friend_session_in_game,
-	_friend_session_post_game,
-	_friend_session_joining,
-	_friend_session_matchmaking,
-	_friend_session_start_match,
-	_friend_session_in_match,
-	_friend_session_post_match
-};
-
-/* s_session_description::mode */
-enum
-{
-	_friend_session_public = 0,
-	_friend_session_private = 1
-};
-
-/* s_session_description::scoring_kind */
-enum
-{
-	_round_clock_counts_up = 1,
-	_round_clock_counts_down
-};
 /* Gets the id of the selected player, or NULL when none is selected. */
 static inline XUID *selection_get_xuid(s_target_player_selection *selection)
 {
@@ -498,7 +471,6 @@ void y_menu_show_friend_title(XONLINE_FRIEND const *friend_, c_widget *screen)
 
 #include "network_qos.h"
 #include "session_search_results.h"
-struct s_qos_target { XNKID kid; XNKEY key; XNADDR xna; };
 struct s_clan_name_cache;
 extern s_clan_name_cache g_online_clan_name_cache; /* online_clan_name_cache.h */
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
@@ -551,9 +523,9 @@ void c_y_menu_player_selected_screen::update_tree()
 			if (online_match_get_found_session(screen->task_index, &result))
 			{
 				s_qos_target target;
-				target.kid = result.session_id;
+				target.session_id = result.session_id;
 				target.key = result.key;
-				target.xna = result.address;
+				target.address = result.address;
 				screen->qos_handle = qos_lookup(1, 1, k_session_probe_bits_per_second, &target);
 			}
 		}
@@ -801,7 +773,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 		else
 		{
 			short state = friend_game_details.state;
-			bool campaign = friend_game_details.map != NONE && friend_game_details.map_variant != NONE;
+			bool campaign = friend_game_details.campaign_id != NONE && friend_game_details.map_id != NONE;
 			/* The names of the engine types. Types 5 and 6 have names here but no game uses them, and the first and the
 			   last type have the name for a game that is not known. */
 			long game_names[k_match_engine_table_size] = {0x7000180, _match_engine_label_ctf_short, _match_engine_label_slayer, _match_engine_label_oddball, _match_engine_label_king_short,
@@ -816,11 +788,11 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 
 			/* What goes on in the session. It shows open slots when this player could join: in a public session,
 			   or a private one with an invitation from the friend. Otherwise it counts occupied slots. */
-			if (state == _friend_session_pre_game)
+			if (state == _session_manager_state_pre_game)
 			{
 				short total;
-				short kind = friend_game_details.mode;
-				if (kind == _friend_session_public || (kind == _friend_session_private && has_game_invite))
+				short kind = friend_game_details.privacy;
+				if (kind == _network_session_privacy_public || (kind == _network_session_privacy_private && has_game_invite))
 				{
 					total = DETAIL_AT(short, public_open) + DETAIL_AT(short, private_open);
 					format.load((c_widget *)this, _player_text_pre_game_open_slots);
@@ -833,15 +805,15 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 				unicode_string_format(message.text, format.text, (long)total);
 				show_friend_detail(text, row, message.text);
 			}
-			else if (state == _friend_session_start_game || state == _friend_session_in_game)
+			else if (state == _session_manager_state_start_game || state == _session_manager_state_in_game)
 			{
 				if (campaign)
 					message.load((c_widget *)this, _player_text_in_campaign);
 				else
 				{
 					short total;
-					short kind = friend_game_details.mode;
-					if (kind == _friend_session_public || (kind == _friend_session_private && has_game_invite))
+					short kind = friend_game_details.privacy;
+					if (kind == _network_session_privacy_public || (kind == _network_session_privacy_private && has_game_invite))
 					{
 						total = DETAIL_AT(short, public_open) + DETAIL_AT(short, private_open);
 						format.load((c_widget *)this, _player_text_in_game_open_slots);
@@ -855,11 +827,11 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 				}
 				show_friend_detail(text, row, message.text);
 			}
-			else if (state == _friend_session_post_game || state == _friend_session_post_match)
+			else if (state == _session_manager_state_post_game || state == _session_manager_state_post_match)
 			{
 				short total;
-				short kind = friend_game_details.mode;
-				if (kind == _friend_session_public || (kind == _friend_session_private && has_game_invite))
+				short kind = friend_game_details.privacy;
+				if (kind == _network_session_privacy_public || (kind == _network_session_privacy_private && has_game_invite))
 				{
 					total = DETAIL_AT(short, public_open) + DETAIL_AT(short, private_open);
 					format.load((c_widget *)this, _player_text_post_game_open_slots);
@@ -872,19 +844,19 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 				unicode_string_format(message.text, format.text, (long)total);
 				show_friend_detail(text, row, message.text);
 			}
-			else if (state == _friend_session_joining)
+			else if (state == _session_manager_state_joining)
 			{
 				message.load((c_widget *)this, _player_text_joining);
 				show_friend_detail(text, row, message.text);
 			}
-			else if (state == _friend_session_matchmaking)
+			else if (state == _session_manager_state_matchmaking)
 			{
 				short total = DETAIL_AT(short, public_used) + DETAIL_AT(short, private_used);
 				format.load((c_widget *)this, _player_text_matchmaking_used_slots);
 				unicode_string_format(message.text, format.text, (long)total);
 				show_friend_detail(text, row, message.text);
 			}
-			else if (state == _friend_session_start_match || state == _friend_session_in_match)
+			else if (state == _session_manager_state_start_match || state == _session_manager_state_in_match)
 			{
 				short total = DETAIL_AT(short, public_used) + DETAIL_AT(short, private_used);
 				format.load((c_widget *)this, _player_text_in_match_used_slots);
@@ -894,13 +866,13 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 
 			/* What is set up to be played, before the game starts. */
 			state = friend_game_details.state;
-			if (state != _friend_session_in_match && state != _friend_session_in_game && friend_game_details.variant)
+			if (state != _session_manager_state_in_match && state != _session_manager_state_in_game && friend_game_details.lobby_mode)
 			{
 				if (campaign)
 					message.load((c_widget *)this, _player_text_campaign);
-				else if (friend_game_details.variant == 1)
+				else if (friend_game_details.lobby_mode == 1)
 					message.load((c_widget *)this, _player_text_variant_1);
-				else if (friend_game_details.variant == 3)
+				else if (friend_game_details.lobby_mode == 3)
 					message.load((c_widget *)this, _player_text_variant_3);
 				else
 					message.load((c_widget *)this, _player_text_variant_other);
@@ -908,11 +880,11 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 			}
 
 			/* The level. */
-			if (friend_game_details.state == _friend_session_in_match || friend_game_details.state == _friend_session_in_game || friend_game_details.variant == 1)
+			if (friend_game_details.state == _session_manager_state_in_match || friend_game_details.state == _session_manager_state_in_game || friend_game_details.lobby_mode == 1)
 			{
-				if (friend_game_details.map != NONE && friend_game_details.map_variant != NONE)
+				if (friend_game_details.campaign_id != NONE && friend_game_details.map_id != NONE)
 				{
-					s_campaign_level_entry *entry = level_find_campaign_definition(friend_game_details.map_variant);
+					s_campaign_level_entry *entry = level_find_campaign_definition(friend_game_details.map_id);
 					if (entry)
 					{
 						format.load((c_widget *)this, _player_text_level);
@@ -920,9 +892,9 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 						show_friend_detail(text, row, message.text);
 					}
 				}
-				else if (friend_game_details.map_variant != NONE)
+				else if (friend_game_details.map_id != NONE)
 				{
-					s_multiplayer_level_entry *entry = level_find_multiplayer_map(friend_game_details.map_variant);
+					s_multiplayer_level_entry *entry = level_find_multiplayer_map(friend_game_details.map_id);
 					if (entry)
 					{
 						format.load((c_widget *)this, _player_text_level);
@@ -933,11 +905,11 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 			}
 
 			/* The kind of multiplayer game, with or without teams. */
-			if (friend_game_details.game_type)
+			if (friend_game_details.engine_type)
 			{
 				s_friend_text game, teams;
 				format.load((c_widget *)this, _player_text_teams_and_game);
-				game.load((c_widget *)this, game_names[friend_game_details.game_type]);
+				game.load((c_widget *)this, game_names[friend_game_details.engine_type]);
 				if (friend_game_details.teams_byte)
 					teams.load((c_widget *)this, _player_text_teams);
 				else
@@ -947,21 +919,21 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 			}
 
 			/* The clock and the scores of a multiplayer game. */
-			if (!campaign && (friend_game_details.state == _friend_session_in_game || friend_game_details.state == _friend_session_in_match))
+			if (!campaign && (friend_game_details.state == _session_manager_state_in_game || friend_game_details.state == _session_manager_state_in_match))
 			{
-				long clock = friend_game_details.scoring_kind;
-				if (clock == _round_clock_counts_down)
+				long clock = friend_game_details.clock_kind;
+				if (clock == _session_clock_time_left)
 				{
-					long minutes = friend_game_details.score_limit / 60;
-					long seconds = friend_game_details.score_limit % 60;
+					long minutes = friend_game_details.clock_seconds / 60;
+					long seconds = friend_game_details.clock_seconds % 60;
 					format.load((c_widget *)this, _player_text_time_left);
 					unicode_string_format(message.text, format.text, minutes, seconds);
 					show_friend_detail(text, row, message.text);
 				}
-				else if (clock == _round_clock_counts_up)
+				else if (clock == _session_clock_time_played)
 				{
-					long minutes = friend_game_details.score_limit / 60;
-					long seconds = friend_game_details.score_limit % 60;
+					long minutes = friend_game_details.clock_seconds / 60;
+					long seconds = friend_game_details.clock_seconds % 60;
 					format.load((c_widget *)this, _player_text_time_played);
 					unicode_string_format(message.text, format.text, minutes, seconds);
 					show_friend_detail(text, row, message.text);

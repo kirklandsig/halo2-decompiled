@@ -13,7 +13,7 @@ struct s_online_mutelist_globals;
 /* Forgets this controller's list and read task index, plus the shared startup index. No tasks close. */
 void __fastcall online_mutelist_reset(long controller_index);
 
-/* Starts the mute list service through a task (type 11), once for all controllers. If that fails, the
+/* Starts the mute list service through a task, once for all controllers. If that fails, the
    original closes startup_task, which is still NONE here, so the new task stays allocated. */
 void __fastcall online_mutelist_startup(long controller_index);
 
@@ -21,7 +21,7 @@ void __fastcall online_mutelist_startup(long controller_index);
    task when no type 12 task remains on any controller. */
 void __fastcall online_mutelist_dispose(long controller_index);
 
-/* Starts a task (type 12) that reads a controller's mute list, unless its last one still exists. */
+/* Starts a task that reads a controller's mute list, unless its last one still exists. */
 void __fastcall online_mutelist_get(long controller_index);
 
 /* Mutes a user and reads the list again; does nothing until the list has been read once. */

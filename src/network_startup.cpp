@@ -33,24 +33,8 @@
 class c_packet_link;
 class c_session_message_dispatcher;
 struct s_network_message_gateway;
-struct s_system_link_globals
-{
-	bool active;
-	byte unknown01[7];
-	s_session_id session_id;
-};
 #include "system_link_globals.h"
-struct s_online_search_globals
-{
-	bool active;
-	byte unknown01[3];
-	s_range_input input;
-	long task_index;
-	long qos_handle;
-	long capacity;
-	void *entries;
-	long start_time;
-};
+#include "xnet_key_registry.h"
 struct s_hopper_statistics_globals;
 struct s_session_search_result;
 struct s_network_link_consumer_view
@@ -163,9 +147,12 @@ void network_create_subsystems(void)
 		// The slots start as the current party, the party being joined and the match, in that order.
 		// When the new party is ready, the session owner swaps the first two pointers.
 		if (sessions_ready &&
-			network_session_initialize(g_network_game_sessions, 0, g_network_channel_monitor, g_network_session_list->sessions, 1, 0, g_network_out_of_band_sender) &&
-			network_session_initialize(g_network_game_sessions + 1, 1, g_network_channel_monitor, g_network_session_list->sessions, 1, 1, g_network_out_of_band_sender) &&
-			network_session_initialize(g_network_game_sessions + 2, 2, g_network_channel_monitor, g_network_session_list->sessions, 2, 2, g_network_out_of_band_sender))
+			network_session_initialize(g_network_game_sessions, 0, g_network_channel_monitor, g_network_session_list->sessions,
+				_network_session_kind_party, _session_key_party, g_network_out_of_band_sender) &&
+			network_session_initialize(g_network_game_sessions + 1, 1, g_network_channel_monitor, g_network_session_list->sessions,
+				_network_session_kind_party, _session_key_joining, g_network_out_of_band_sender) &&
+			network_session_initialize(g_network_game_sessions + 2, 2, g_network_channel_monitor, g_network_session_list->sessions,
+				_network_session_kind_match, _session_key_match, g_network_out_of_band_sender))
 		{
 			g_network_link_globals.link = g_network_packet_transport;
 			memset(&g_online_search_globals, 0, 0x38);
@@ -180,8 +167,9 @@ void network_create_subsystems(void)
 			{
 				memset(&g_matchmaking_statistics, 0, 0x70f8);
 				*(bool *)&g_matchmaking_statistics = true;
-				((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task = NONE;
-				if (bandwidth_estimate_initialize(g_network_channel_monitor, &g_network_configuration.sample_trim_fraction))
+				ONLINE_ROUND->task = NONE;
+				if (bandwidth_estimate_initialize(g_network_channel_monitor,
+					(s_estimate_configuration *)&g_network_configuration.sample_trim_fraction))
 				{
 					transport_register_transition_functions((transport_transition_function)network_link_on_transport_startup, (transport_transition_function)network_link_on_transport_shutdown, NULL, NULL);
 					online_tasks_initialize();

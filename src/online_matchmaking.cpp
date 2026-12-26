@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* The online tasks of matchmaking: searching for sessions (task type 6), listing a session of this machine
-   with the online service (type 7), keeping its listing up to date (type 10), and reading their results. */
+/* The online tasks of matchmaking: searching for sessions, listing a session of this machine with the online
+   service, keeping its listing up to date, and reading their results. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -43,9 +43,9 @@ void online_match_search_get_results(long task_index, s_online_match_session_inf
 				found_session->output.public_open_count = results[i]->dwPublicOpen;
 				found_session->output.private_filled_count = results[i]->dwPrivateFilled;
 				found_session->output.private_open_count = results[i]->dwPrivateOpen;
-				if (results[i]->dwNumAttributes == 7)
+				if (results[i]->dwNumAttributes == k_online_match_property_count)
 				{
-					__int64 properties[7];
+					__int64 properties[k_online_match_property_count];
 					if (SUCCEEDED(XOnlineMatchSearchParse(results[i], results[i]->dwNumAttributes, g_online_match_attribute_spec_table, properties)))
 					{
 						online_match_properties_from_attributes(&found_session->output.received_properties, properties);
@@ -63,25 +63,27 @@ void online_match_search_get_results(long task_index, s_online_match_session_inf
 		*capacity = 0;
 }
 
-// Starts a search for up to 50 sessions and returns its task, or NONE. online_task_exists returns at most 1,
+// Starts a search for up to k_maximum_match_search_results sessions and returns its task, or NONE. online_task_exists returns at most 1,
 // so the limit on tasks at the same time never applies, here and when a session is created or updated.
 // @retail 0x8fa80
 long online_match_search(const s_range_input *input)
 {
-	if (online_task_exists(6, 0xff) > 2)
+	if (online_task_exists(_online_task_type_match_search, k_online_task_any_controller) > 2)
 		return NONE;
 
 	long task_index = online_task_new_if_logged_on();
 	s_online_operation_record *task = online_task_from_index(task_index);
 	if (task)
 	{
-		s_online_search_parameter attributes[12];
+		s_online_search_parameter attributes[k_online_match_parameter_count];
 		long attribute_count = online_match_search_build_parameters(attributes, input);
-		DWORD results_size = XOnlineMatchSearchResultsLen(50, 7, g_online_match_attribute_spec_table);
-		if (SUCCEEDED(XOnlineMatchSearch(1, 50, attribute_count, (PXONLINE_ATTRIBUTE)attributes, results_size, NULL, (PXONLINETASK_HANDLE)&task->handle)))
+		DWORD results_size = XOnlineMatchSearchResultsLen(k_maximum_match_search_results,
+			k_online_match_property_count, g_online_match_attribute_spec_table);
+		if (SUCCEEDED(XOnlineMatchSearch(1, k_maximum_match_search_results, attribute_count,
+			(PXONLINE_ATTRIBUTE)attributes, results_size, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 		{
-			task->flags = 1;
-			task->type = 6;
+			task->flags = _online_task_started_flag;
+			task->type = _online_task_type_match_search;
 			task->controller_index = NONE;
 		}
 		else
@@ -100,22 +102,24 @@ long online_match_session_create(const s_online_match_session_info *session)
 {
 	long created_task_index = NONE;
 
-	if (online_task_exists(7, 0xff) > 2) goto done;
+	if (online_task_exists(_online_task_type_match_session_create, k_online_task_any_controller) > 2)
+		goto done;
 	{
 		long task_index = online_task_new_if_logged_on();
 		created_task_index = task_index;
 		s_online_operation_record *task = online_task_from_index(task_index);
 		if (task)
 		{
-			s_online_session_attribute attributes[15];
-			long attribute_count = online_match_session_build_attributes(15, attributes, &session->output.properties);
+			s_online_session_attribute attributes[k_online_match_attribute_count];
+			long attribute_count = online_match_session_build_attributes(k_online_match_attribute_count, attributes,
+				&session->output.properties);
 			if (SUCCEEDED(XOnlineMatchSessionCreate(session->output.public_filled_count, session->output.public_open_count, session->output.private_filled_count, session->output.private_open_count,
 				attribute_count, (PXONLINE_ATTRIBUTE)attributes, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
 				/* Written this way to match the original's code. */
 				long started_task_index = *(volatile long *)&task_index;
-				task->flags = 1;
-				task->type = 7;
+				task->flags = _online_task_started_flag;
+				task->type = _online_task_type_match_session_create;
 				task->controller_index = NONE;
 				created_task_index = started_task_index;
 			}
@@ -141,9 +145,9 @@ bool online_match_session_get_info(long task_index, s_online_match_session_info 
 	if (task)
 	{
 		word flags = task->flags;
-		if (flags & 4)
+		if (flags & _online_task_finished_flag)
 		{
-			if (!(flags & 0x20) && online_logon_connected() &&
+			if (!(flags & _online_task_failed_flag) && online_logon_connected() &&
 				SUCCEEDED(XOnlineMatchSessionGetInfo((XONLINETASK_HANDLE)task->handle, &info->session_id, &info->key)))
 			{
 				XNetGetTitleXnAddr(&info->address);
@@ -168,22 +172,25 @@ long online_match_session_update(const s_online_match_session_info *session)
 {
 	long update_task_index = NONE;
 
-	if (*(const __int64 *)&session->session_id == 0 || online_task_exists(10, 0xff) > 2) goto done;
+	if (*(const __int64 *)&session->session_id == 0 || online_task_exists(_online_task_type_match_session_update,
+		k_online_task_any_controller) > 2)
+		goto done;
 	{
 		long task_index = online_task_new_if_logged_on();
 		update_task_index = task_index;
 		s_online_operation_record *task = online_task_from_index(task_index);
 		if (task)
 		{
-			s_online_session_attribute attributes[15];
-			long attribute_count = online_match_session_build_attributes(15, attributes, &session->output.properties);
+			s_online_session_attribute attributes[k_online_match_attribute_count];
+			long attribute_count = online_match_session_build_attributes(k_online_match_attribute_count, attributes,
+				&session->output.properties);
 			if (SUCCEEDED(XOnlineMatchSessionUpdate(session->session_id, session->output.public_filled_count, session->output.public_open_count, session->output.private_filled_count, session->output.private_open_count,
 				attribute_count, (PXONLINE_ATTRIBUTE)attributes, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
 				/* Written this way to match the original's code. */
 				long started_task_index = *(volatile long *)&task_index;
-				task->flags = 1;
-				task->type = 10;
+				task->flags = _online_task_started_flag;
+				task->type = _online_task_type_match_session_update;
 				task->controller_index = NONE;
 				update_task_index = started_task_index;
 			}
@@ -227,7 +234,7 @@ bool online_task_get_finished(long task_index, bool *succeeded)
 	return result;
 }
 
-// Continues a task and tells whether it failed, except with the error 0x80155100, which is let pass.
+// Continues a task and tells whether it failed. That the service does not know the session is no failure.
 // @retail 0x8ffc0
 bool online_task_continue_failed(long task_index)
 {
@@ -235,7 +242,7 @@ bool online_task_continue_failed(long task_index)
 	s_online_operation_record *task = online_task_try_get(task_index);
 	HRESULT hr = online_task_continue(task);
 
-	if (FAILED(hr) && hr != 0x80155100)
+	if (FAILED(hr) && hr != k_online_error_unknown_session)
 		result = true;
 	return result;
 }

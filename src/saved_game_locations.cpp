@@ -12,6 +12,7 @@
 #include "input_gamepads.h"
 #include "saved_game_profile_references.h"
 #include "record_pool.h"
+#include "game_memory_stage_callbacks.h"
 
 void *g_saved_game_storage_cache;
 
@@ -96,13 +97,13 @@ long saved_game_refresh_profile_index(long file_index)
 	return result;
 }
 
-// Marks saved game memory active and allocates the file cache for the first memory stage.
+// Marks saved game memory active and allocates the file cache for the shared memory stage.
 // @retail 0x2157e0
 void __stdcall saved_game_memory_initialize(long stage)
 {
 	switch (stage)
 	{
-	case 1:
+	case _game_memory_stage_shared:
 		{
 			c_physical_memory_source ref;
 			ref.unknown04 = 2;

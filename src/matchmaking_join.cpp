@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-// The party stays together in session_a while its players join the match in session_b.
+// The party keeps its own session while its players join the match.
 // The party host tracks the transfer and resumes the search if the match falls through.
 
 #include "base_definitions.h"
@@ -12,12 +12,6 @@
 #include "online_session_search.h"
 
 long network_clock_elapsed(long start_time);
-struct s_session_search;
-bool __stdcall network_session_join(c_network_game_session *session, long network_mode, long use_lan,
-	const XNKID *session_id, const XNKEY *session_key, const s_session_member_identity *host,
-	long player_count, const dword *identities, const long *levels, const long *ratings,
-	bool reserve, long timeout, const s_session_id *party_id, const void *details);
-
 struct s_session_user_identity
 {
 	dword user_id_and_flags[3];
@@ -26,7 +20,7 @@ struct s_session_user_identity
 PRIVATE inline bool network_session_has_join_target(c_network_game_session *session)
 {
 	bool has_target = false;
-	if (session->state > 2 && session->state <= 8 && session->has_join_destination)
+	if (SESSION_STATE_IS_LIVE(session->state) && session->has_join_destination)
 	{
 		has_target = true;
 	}
@@ -38,8 +32,8 @@ PRIVATE inline bool network_session_has_join_target(c_network_game_session *sess
 // @retail 0x71e00
 void matchmaking_follow_leader(c_session_state *context)
 {
-	c_network_game_session *party = context->owner->session_a;
-	c_network_game_session *match = context->owner->session_b;
+	c_network_game_session *party = context->owner->party_session;
+	c_network_game_session *match = context->owner->match_session;
 	s_session_join_destination destination;
 	if (session_state_is_live(party) && network_session_has_join_target(party))
 	{
@@ -82,43 +76,43 @@ void matchmaking_follow_leader(c_session_state *context)
 				if (party->state && party->has_session_key)
 					party_id = (const s_session_id *)&party->session_id_low;
 				s_session_id party_id_copy = *party_id;
-				network_session_join(match, 2, destination.uses_local_key,
+				network_session_join(match, _network_session_type_online, destination.uses_local_key,
 					(const XNKID *)destination.session_id, (const XNKEY *)destination.session_key,
 					(const s_session_member_identity *)destination.host_address, local_count,
-					identities[0].user_id_and_flags, levels, ratings, false, 0, &party_id_copy, NULL);
+					(const XUID *)identities, levels, ratings, false, 0, &party_id_copy, NULL);
 			}
 		}
 	skip_join:;
 	}
 }
 
-// The inline depth and the unused state copy match the original's code.
 #pragma inline_depth(0)
-// The party host must also host the match to start it. Otherwise it ends matchmaking with mode 14.
+// The party host must also host the match to start it. Otherwise matchmaking ends.
 // Other party members keep following the leader until the match starts.
 // @retail 0x71d70
-bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *context)
+bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *state)
 {
-	c_session_state_matchmaking *const *state_ref = &context;
-	s_session_owner *session_owner = (*state_ref)->owner;
-	c_network_game_session *party = session_owner->session_a;
-	c_network_game_session *match = session_owner->session_b;
-	bool advanced = matchmaking_enter_started_match(context);
+	c_session_state_matchmaking *const *state_reference = &state;
+	s_session_owner *session_owner = (*state_reference)->owner;
+	c_network_game_session *party = session_owner->party_session;
+	c_network_game_session *match = session_owner->match_session;
+	bool advanced = matchmaking_enter_started_match(state);
 	if (!advanced && !session_owner->state_change_pending)
 	{
 		long party_state = party->state;
-		if (party_state == 5 || party_state == 6 || party_state == 7 || party_state == 8)
+		if (SESSION_STATE_IS_HOSTING(party_state))
 		{
 			if (match->is_session_host())
-				network_session_set_mode(match, 2);
+				network_session_set_mode(match, _network_session_mode_start_game);
 			else
-				context->mode = 14;
+				state->status = _matchmaking_status_match_host_lost;
 			advanced = true;
 		}
 		else
 		{
+			// Never read. The original keeps this copy on its stack wherever a host test fails.
 			volatile long unused_state = party_state;
-			matchmaking_follow_leader(context);
+			matchmaking_follow_leader(state);
 		}
 	}
 	return advanced;
@@ -128,56 +122,56 @@ bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *conte
 // The host waits for every party player to appear in the match roster. If the match disappears or
 // the transfer times out, the host marks it as seen in any active search and resumes searching.
 // @retail 0x712d0
-bool matchmaking_update_party_transfer(c_session_state_matchmaking *context)
+bool matchmaking_update_party_transfer(c_session_state_matchmaking *state)
 {
 	bool advanced = false;
-	s_session_owner *session_owner = context->owner;
-	c_network_game_session *party = session_owner->session_a;
-	c_network_game_session *match = session_owner->session_b;
-	if (party->session_mode == 9)
+	s_session_owner *session_owner = state->owner;
+	c_network_game_session *party = session_owner->party_session;
+	c_network_game_session *match = session_owner->match_session;
+	if (party->session_mode == _network_session_mode_matchmaking_party_transfer)
 	{
 		if (party->is_session_host())
 		{
 			if (!match->state)
 			{
-				if (context->is_search_active)
-					session_search_mark_session((s_session_search *)&context->is_search_active,
-						(const s_search_session *)((byte *)context + 0xa20));
-				network_session_set_mode(party, 7);
+				if (state->is_search_active)
+					session_search_mark_session((s_session_search *)&state->is_search_active,
+						(const s_search_session *)state->selected_session);
+				network_session_set_mode(party, _network_session_mode_matchmaking_search);
 				advanced = true;
 			}
 			else if (network_session_players_match(party, match))
 			{
-				network_session_set_mode(party, 13);
+				network_session_set_mode(party, _network_session_mode_matchmaking_joined_wait);
 				advanced = true;
 			}
-			else if (network_clock_elapsed(context->transfer_start_time) > g_network_configuration.match_transfer_time)
+			else if (network_clock_elapsed(state->transfer_start_time) > g_network_configuration.match_transfer_time)
 			{
-				if (context->is_search_active)
-					session_search_mark_session((s_session_search *)&context->is_search_active,
-						(const s_search_session *)((byte *)context + 0xa20));
-				network_session_set_mode(party, 7);
+				if (state->is_search_active)
+					session_search_mark_session((s_session_search *)&state->is_search_active,
+						(const s_search_session *)state->selected_session);
+				network_session_set_mode(party, _network_session_mode_matchmaking_search);
 				advanced = true;
 			}
 		}
 		else
-			matchmaking_follow_leader(context);
+			matchmaking_follow_leader(state);
 	}
 	return advanced;
 }
 
-// The party waits for another host to start the match. If this machine takes over the match, it puts
-// the session in departure mode (14). The party host resumes the search on departure or loss of the match.
+// The party waits for another host to start the match. If this machine takes over the match, it sets the
+// departure mode. The party host resumes the search on departure or loss of the match.
 // @retail 0x71390
-bool __stdcall matchmaking_update_joined_wait(c_session_state_matchmaking *context)
+bool __stdcall matchmaking_update_joined_wait(c_session_state_matchmaking *state)
 {
-	s_session_owner *session_owner = context->owner;
-	c_network_game_session *party = session_owner->session_a;
-	c_network_game_session *session = session_owner->session_b;
+	s_session_owner *session_owner = state->owner;
+	c_network_game_session *party = session_owner->party_session;
+	c_network_game_session *session = session_owner->match_session;
 	bool advanced = false;
-	if (party->session_mode == 13)
+	if (party->session_mode == _network_session_mode_matchmaking_joined_wait)
 	{
-		advanced = matchmaking_enter_started_match(context);
+		advanced = matchmaking_enter_started_match(state);
 		if (!advanced && !session_owner->state_change_pending)
 		{
 			if (!session->state)
@@ -185,26 +179,26 @@ bool __stdcall matchmaking_update_joined_wait(c_session_state_matchmaking *conte
 				session = party;
 				if (session->is_session_host())
 				{
-					if (context->is_search_active)
-						session_search_mark_session((s_session_search *)&context->is_search_active,
-							(const s_search_session *)((byte *)context + 0xa20));
-					network_session_set_mode(session, 7);
+					if (state->is_search_active)
+						session_search_mark_session((s_session_search *)&state->is_search_active,
+							(const s_search_session *)state->selected_session);
+					network_session_set_mode(session, _network_session_mode_matchmaking_search);
 					advanced = true;
 				}
 				else
-					matchmaking_follow_leader(context);
+					matchmaking_follow_leader(state);
 			}
 			else
 			{
-				if (session->is_session_host() && session->session_mode != 14 &&
+				if (session->is_session_host() && session->session_mode != _network_session_mode_match_departure &&
 					!network_session_is_leaving(session))
 				{
-					network_session_set_mode(session, 14);
+					network_session_set_mode(session, _network_session_mode_match_departure);
 					advanced = true;
 				}
-				if (party->is_session_host() && session->session_mode == 14)
+				if (party->is_session_host() && session->session_mode == _network_session_mode_match_departure)
 				{
-					network_session_set_mode(party, 7);
+					network_session_set_mode(party, _network_session_mode_matchmaking_search);
 					advanced = true;
 				}
 			}

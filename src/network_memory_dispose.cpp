@@ -30,19 +30,13 @@ struct s_simulation_distribution_dispatchers
 	void *event_dispatcher_vtable;
 };
 
-struct s_flagged
-{
-	byte unknown00[0x29];
-	bool is_valid;
-};
-
 #if !GAME_BUILD // These arrays supply table addresses only. They contain no callable entries.
 byte g_simulation_event_dispatcher_stub_table[4];
 byte g_simulation_entity_stub_table[4];
 #endif
 s_simulation_distribution_dispatchers *g_simulation_distribution;
-s_flagged *g_simulation_distributed_views;
-s_flagged *g_simulation_views;
+s_record_pool *g_simulation_distributed_views;
+s_record_pool *g_simulation_views;
 void *g_link_connections;
 void *g_network_acknowledgement_streams;
 void *g_network_message_streams;
@@ -75,12 +69,12 @@ void network_memory_dispose(void)
 	}
 	if (g_simulation_distributed_views)
 	{
-		g_simulation_distributed_views->is_valid = false;
+		g_simulation_distributed_views->valid = false;
 		g_simulation_distributed_views = 0;
 	}
 	if (g_simulation_views)
 	{
-		g_simulation_views->is_valid = false;
+		g_simulation_views->valid = false;
 		g_simulation_views = 0;
 	}
 	if (g_link_connections)
@@ -119,7 +113,7 @@ void network_memory_dispose(void)
 #pragma inline_depth(0)
 static __forceinline void simulation_view_construct_allocated(s_simulation_view_initial_fields *fields)
 {
- simulation_view_construct(fields);
+	simulation_view_construct(fields);
 }
 #pragma inline_depth(8)
 
@@ -128,20 +122,20 @@ static __forceinline void simulation_view_construct_allocated(s_simulation_view_
 // @retail 0x821c0
 long simulation_view_allocate(void **allocated_view, c_replication_view_storage **out_storage)
 {
-	s_record_pool *views = (s_record_pool *)g_simulation_views;
+	s_record_pool *views = g_simulation_views;
 	void *view = 0;
 	c_replication_view_storage *storage = 0;
 	long index = record_pool_allocate(views);
 	if (index != NONE)
 	{
-		view = views->data + (index & 0xffff) * 0xb4;
+		view = views->data + (index & 0xffff) * (long)sizeof(c_simulation_view);
 		if (view)
 			simulation_view_construct_allocated((s_simulation_view_initial_fields *)view);
 		if (g_simulation_distribution_available)
 		{
-			s_record_pool *data = (s_record_pool *)g_simulation_distributed_views;
+			s_record_pool *data = g_simulation_distributed_views;
 			long storage_index = datum_new_at_index_with_salt(data, index);
-			storage = (c_replication_view_storage *)(data->data + (storage_index & 0xffff) * 0xad30);
+			storage = (c_replication_view_storage *)(data->data + (storage_index & 0xffff) * k_simulation_distributed_view_size);
 			if (storage)
 				new (storage) c_replication_view_storage;
 		}

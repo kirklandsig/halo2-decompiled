@@ -92,7 +92,7 @@ void simulation_entity_delete(long identifier, long object_index)
 		byte flags = saved_handles->peers[index].flags;
 		slot->has_game_entity = 0;
 		slot->object_index = NONE;
-		if (flags & k_entity_locally_owned_flag)
+		if (flags & _replication_slot_locally_owned_flag)
 		{
 			s_handle_peers *peers = pool->handle_table;
 			byte current_flags = peers->peers[index].flags;

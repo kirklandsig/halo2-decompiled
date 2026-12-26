@@ -107,6 +107,9 @@ enum e_camera_view_type
    to it is over. */
 long __fastcall camera_get_view_type(long index);
 
+/* The views from the player's own unit, one bit for each kind. */
+enum { k_camera_own_unit_view_mask = (1 << _camera_view_first_person) | (1 << _camera_view_following) };
+
 /* Gives all local cameras to the scripted camera, or gives each player the view that suits its unit again.
    The second byte of the scripted camera's state marks a new command. */
 void __stdcall camera_scripting_set_enabled(byte value);

@@ -17,42 +17,31 @@
 #include "online_matchmaking.h"
 #include "out_of_band_packets.h"
 #include "network_session_description.h"
-
-struct s_system_link_globals
-{
-	bool active;
-	byte query_state[7];
-	s_session_id session_id;
-};
-
+#include "network_connection_messages.h"
+#include "network_message_types.h"
+#include "session_search_lists.h"
 #include "system_link_globals.h"
+#include "session_states.h"
 
-struct s_network_message_session_query
+enum
 {
-	word identifier;
-	byte unknown02[2];
-	s_session_id session_id;
+	/* milliseconds on the system link */
+	k_system_link_query_interval = 1500,
+	k_system_link_reply_timeout = 2000,
+
+	k_online_search_probe_bits_per_second = 65536
 };
+
+/* An entry of a search's list, reached by its offset in bytes as the original does. */
+#define SEARCH_RESULT(entries, index) \
+	((s_session_search_result *)((byte *)(entries) + (index) * (long)sizeof(s_session_search_result)))
 
 PRIVATE __forceinline long search_time(void)
 {
 	return g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 }
 
-struct s_online_search_globals
-{
-	bool active;
-	byte unknown01[3];
-	s_range_input input;
-	long task_index;
-	long qos_handle;
-	long capacity;
-	void *entries;
-	long start_time;
-};
-
 s_online_search_globals g_online_search_globals = { 0 };
-
 
 __declspec(noinline) void online_search_stop(void);
 
@@ -78,25 +67,25 @@ void online_search_stop(void)
 // A new search clears the list and chooses a random ID that hosts echo in their replies.
 // If a search is already active, it keeps its list and returns true.
 // @retail 0xb2e30
-bool system_link_search_start(void *entries, long count)
+bool system_link_search_start(s_session_search_result *entries, long count)
 {
 	if (!g_network_link_globals.system_link.active && g_transport_globals.initialized && g_transport_globals.started)
 	{
 		g_network_link_globals.system_link.active = true;
-		g_network_link_globals.system_link.query_state[0] = 0;
-		*(dword *)&g_network_link_globals.system_link.query_state[3] = 0;
+		g_network_link_globals.system_link.has_list_changed = false;
+		g_network_link_globals.system_link.last_query_time = 0;
 		transport_get_random_identifier((byte *)&g_network_link_globals.system_link.session_id);
 		g_network_link_globals.search_slot_count = count;
 		g_network_link_globals.search_results = entries;
 		// Reading the count back before clearing the entries matches the original's code.
-		memset(entries, 0, (*(long const *)&g_network_link_globals.search_slot_count) * 0x784);
+		memset(entries, 0, (*(long const *)&g_network_link_globals.search_slot_count) * sizeof(s_session_search_result));
 	}
 	return g_network_link_globals.system_link.active;
 }
 
 // A running search keeps its list. A new search clears the list only if the online task starts.
 // @retail 0xb3100
-bool online_search_start(void *entries, long count)
+bool online_search_start(s_session_search_result *entries, long count)
 {
 	if (!g_online_search_globals.active)
 	{
@@ -108,94 +97,96 @@ bool online_search_start(void *entries, long count)
 			g_online_search_globals.active = true;
 			g_online_search_globals.capacity = count;
 			g_online_search_globals.entries = entries;
-			memset(entries, 0, count * 0x784);
+			memset(entries, 0, count * sizeof(s_session_search_result));
 		}
 		g_online_search_globals.start_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	}
 	return g_online_search_globals.active;
 }
 
-// The browser broadcasts again after more than 1.5 seconds and drops hosts silent for over 2 seconds.
+// Repeats the broadcast and drops the hosts that have been silent for too long.
 // @retail 0xb2ea0
 void system_link_search_update(void)
 {
 	if (g_network_link_globals.system_link.active)
 	{
-		long last_query = *(long const *)&g_network_link_globals.system_link.query_state[3];
-		if ((long)(search_time() - last_query) > 1500)
+		long last_query = g_network_link_globals.system_link.last_query_time;
+		if ((long)(search_time() - last_query) > k_system_link_query_interval)
 		{
 			s_network_message_session_query query;
 			memset(&query, 0, sizeof(query));
-			query.identifier = 2;
+			query.version = k_session_query_version;
 			query.session_id = g_network_link_globals.system_link.session_id;
 			s_network_address_and_port address;
-			address.address_length = 4;
-			address.ipv4_address = 0xffffffff;
-			address.port = 1001;
-			network_message_of_band_queue(g_network_link_globals.gateway, (long)&address, 2, sizeof(query), &query);
+			address.address_length = k_ipv4_address_length;
+			address.ipv4_address = NONE;	/* every machine */
+			address.port = k_message_gateway_port;
+			network_message_of_band_queue(g_network_link_globals.gateway, (long)&address, _network_message_type_broadcast_search, sizeof(query),
+				&query);
 			long now = search_time();
-			*(long *)&g_network_link_globals.system_link.query_state[3] = now;
+			g_network_link_globals.system_link.last_query_time = now;
 		}
 		for (long i = 0; i < g_network_link_globals.search_slot_count; i++)
 		{
-			byte *entry = (byte *)g_network_link_globals.search_results + i * 0x784;
-			if (entry[0])
-            {
-                long previous_time = *(long *)(entry + 4);
-                long current_time = search_time();
-                if ((long)(current_time - previous_time) > 2000)
-                {
-                    memset(entry, 0, 0x784);
-                    g_network_link_globals.system_link.query_state[0] = 1;
-                }
-            }
+			s_session_search_result *entry = SEARCH_RESULT(g_network_link_globals.search_results, i);
+			if (entry->used)
+			{
+				long previous_time = entry->time_found;
+				long current_time = search_time();
+				if ((long)(current_time - previous_time) > k_system_link_reply_timeout)
+				{
+					memset(entry, 0, sizeof(*entry));
+					g_network_link_globals.system_link.has_list_changed = true;
+				}
+			}
 		}
 	}
 }
 
 // A reply refreshes the slot with the same host address or takes the first free slot.
-// In a full list, a public game with a nonzero state can replace the last game with a higher state.
+// In a full list, a public game can replace the last game that is further on in its states.
 // @retail 0xb2fc0
-void __stdcall system_link_search_store_reply(s_network_message_session_query const *message)
+void __stdcall system_link_search_store_reply(s_network_message_search_reply const *message)
 {
 	if (g_network_link_globals.system_link.active)
 	{
-		byte const *reply = (byte const *)message;
 		long free_index = NONE;
 		long match = NONE;
 		long replacement = NONE;
 		for (long i = 0; i < g_network_link_globals.search_slot_count; i++)
 		{
-			byte *entry = (byte *)g_network_link_globals.search_results + i * 0x784;
-			if (!entry[0])
+			s_session_search_result *entry = SEARCH_RESULT(g_network_link_globals.search_results, i);
+			if (!entry->used)
 			{
 				if (free_index == NONE)
 					free_index = i;
 			}
-			else if (memcmp(entry + 0xe0, reply + 0x7c, 0x24) == 0)
+			else if (memcmp(&entry->description.host_address, &message->description.host_address,
+				sizeof(entry->description.host_address)) == 0)
 			{
 				match = i;
 				break;
 			}
-			else if (*(short const *)(reply + 0xaa) != 0 && *(short const *)(reply + 0x20) == 0 &&
-				*(short const *)(reply + 0xaa) < *(short *)(entry + 0x10e))
+			else if (message->description.state != _session_manager_state_none &&
+				message->description.privacy == _network_session_privacy_public &&
+				message->description.state < entry->description.state)
 				replacement = i;
 		}
 		long index = match != NONE ? match : (free_index != NONE ? free_index : (replacement != NONE ? replacement : NONE));
 		if (index != NONE)
 		{
-			byte *entry = (byte *)g_network_link_globals.search_results + index * 0x784;
+			s_session_search_result *entry = SEARCH_RESULT(g_network_link_globals.search_results, index);
 			if (index != match)
-				memset(entry, 0, 0x784);
-			if (memcmp(entry + 0x70, reply + 0xc, 0x714) != 0)
+				memset(entry, 0, sizeof(*entry));
+			if (memcmp(&entry->description, &message->description, sizeof(entry->description)) != 0)
 			{
-				memcpy(entry + 0x70, reply + 0xc, 0x714);
-				entry[0x6c] = 1;
-				g_network_link_globals.system_link.query_state[0] = 1;
+				memcpy(&entry->description, &message->description, sizeof(entry->description));
+				entry->description_changed = true;
+				g_network_link_globals.system_link.has_list_changed = true;
 			}
-			entry[0] = 1;
-			*(long *)(entry + 4) = search_time();
-			entry[0x44] = 1;
+			entry->used = true;
+			entry->time_found = search_time();
+			entry->reply_received = true;
 		}
 	}
 }
@@ -209,7 +200,7 @@ bool session_search_begin(void)
 {
 	bool result = false;
 	if (!g_session_search_globals.sessions)
-		g_session_search_globals.sessions = (s_session_search_result *)g_session_search_globals.allocator->allocate(g_session_search_globals.session_capacity * 0x784);
+		g_session_search_globals.sessions = (s_session_search_result *)g_session_search_globals.allocator->allocate(g_session_search_globals.session_capacity * sizeof(s_session_search_result));
 	if (g_session_search_globals.sessions)
 	{
 		g_session_search_globals.entry_count = g_session_search_globals.session_capacity;
@@ -236,21 +227,6 @@ void session_search_end(void)
 	}
 }
 
-
-struct s_qos_target
-{
-	XNKID kid;
-	XNKEY key;
-	XNADDR xna;
-};
-
-struct s_qos_handle
-{
-	short salt;
-	short state;
-	XNQOS *qos;
-};
-
 // The low 16 bits select a probe slot. The salt in the high bits rejects a handle for an earlier
 // lookup that used the same slot.
 PRIVATE __forceinline s_qos_handle *search_qos_handle(long handle)
@@ -275,30 +251,30 @@ PRIVATE __forceinline s_qos_handle *search_qos_handle(long handle)
 // @retail 0xb3200
 void online_search_update(void)
 {
-	// Reusing the space for up to 64 results as the probe list matches the original's code.
+	// The sessions found give their space to the list of machines to probe, as in the original.
 	union
 	{
-		s_online_match_session_info results[64];
-		s_qos_target targets[64];
+		s_online_match_session_info results[k_qos_maximum_targets];
+		s_qos_target targets[k_qos_maximum_targets];
 	} buffer;
-	byte description[0x714];
+	byte description[sizeof(s_session_description)];
 	if (g_online_search_globals.task_index != NONE)
 	{
 		switch (online_task_poll(g_online_search_globals.task_index))
 		{
-		case 0:
+		case _online_task_started:
 			break;
-		case 1:
+		case _online_task_has_first_results:
 			break;
-		case 2:
+		case _online_task_finished:
 		{
 			long capacity = g_online_search_globals.capacity;
 			online_match_search_get_results(g_online_search_globals.task_index, buffer.results, (word *)&capacity);
-			memset(g_online_search_globals.entries, 0, g_online_search_globals.capacity * 0x784);
+			memset(g_online_search_globals.entries, 0, g_online_search_globals.capacity * sizeof(s_session_search_result));
 			long count = (word)capacity;
 			for (long i = 0; i < count; i++)
 				session_search_result_initialize((s_online_match_session_info const *)&buffer.results[i],
-					(s_session_search_result *)((byte *)g_online_search_globals.entries + i * 0x784));
+					SEARCH_RESULT(g_online_search_globals.entries, i));
 			if (g_online_search_globals.qos_handle != NONE)
 			{
 				qos_release(g_online_search_globals.qos_handle);
@@ -308,12 +284,13 @@ void online_search_update(void)
 			{
 				for (long i = 0; i < count; i++)
 				{
-					byte *entry = (byte *)g_online_search_globals.entries + i * 0x784;
-					buffer.targets[i].kid = *(XNKID *)(entry + 8);
-					buffer.targets[i].key = *(XNKEY *)(entry + 0x10);
-					buffer.targets[i].xna = *(XNADDR *)(entry + 0x20);
+					s_session_search_result *entry = SEARCH_RESULT(g_online_search_globals.entries, i);
+					buffer.targets[i].session_id = entry->session_id;
+					buffer.targets[i].key = entry->key;
+					buffer.targets[i].address = entry->address;
 				}
-				g_online_search_globals.qos_handle = qos_lookup(0, count, 65536, buffer.targets);
+				g_online_search_globals.qos_handle = qos_lookup(_qos_lookup_eight_probes, count,
+					k_online_search_probe_bits_per_second, buffer.targets);
 			}
 		}
 		default:
@@ -334,12 +311,11 @@ void online_search_update(void)
 		for (long i = 0; i < count; i++)
 		{
 			long status = qos_target_status(g_online_search_globals.qos_handle, i);
-			s_session_search_result *entry = (s_session_search_result *)((byte *)g_online_search_globals.entries + i * 0x784);
+			s_session_search_result *entry = SEARCH_RESULT(g_online_search_globals.entries, i);
 			if (status != entry->qos_status)
 			{
 				entry->qos_status = status;
-				// Status 2 gives partial results and 5 a complete reply.
-				if (status == 2 || status == 5)
+				if (status == _qos_target_partial || status == _qos_target_answered)
 				{
 					entry->reply_received = true;
 					entry->qos_valid = qos_target_result(g_online_search_globals.qos_handle, i, &entry->qos);
@@ -355,7 +331,7 @@ void online_search_update(void)
 					}
 				}
 				// A disabled target counts as a reply and leaves any earlier measurements intact.
-				else if (status == 4)
+				else if (status == _qos_target_disabled)
 					entry->reply_received = true;
 			}
 		}
@@ -370,17 +346,17 @@ void online_search_update(void)
 	}
 }
 
-// The first caller chooses the capacity and allocator. A true flag selects an online search.
+// The first caller chooses the capacity and allocator. online selects an online search.
 // Only callers that successfully open the search count toward its lifetime.
 // @retail 0xb3570
-bool session_search_open(long count, c_data_allocator *allocator, bool flag)
+bool session_search_open(long count, c_data_allocator *allocator, bool online)
 {
 	bool result;
 
 	if (g_session_search_globals.active_count <= 0)
 	{
 		g_session_search_globals.session_capacity = count;
-		g_session_search_globals.online = flag;
+		g_session_search_globals.online = online;
 		g_session_search_globals.allocator = allocator;
 	}
 	result = session_search_begin();

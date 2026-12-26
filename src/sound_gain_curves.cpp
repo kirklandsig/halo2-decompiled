@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Converts between linear gain and decibels and blends gains along a curve. The conversions limit
-   levels to -64 (silence) through 0 dB. Curve 0 interpolates the supplied decibels without clamping.
-   Functions returning decibels return the bits of a real. */
+   levels to -64 (silence) through 0 dB. Functions returning decibels return the bits of a real. */
 
 #include "base_definitions.h"
 #include <math.h>
@@ -12,7 +11,7 @@
 static inline long decibels_pin_bits(real decibels)
 {
 	if (decibels < -64.0f)
-		return 0xc2800000;
+		return k_sound_silence_bits;
 	else if (decibels > 0.0f)
 		return 0;
 	else
@@ -25,7 +24,7 @@ static inline long decibels_pin(long decibels)
 	long result;
 
 	if (*(real *)&decibels < -64.0f)
-		result = 0xc2800000;
+		result = k_sound_silence_bits;
 	else if (*(real *)&decibels > 0.0f)
 		result = 0;
 	else
@@ -65,9 +64,7 @@ long sound_gain_to_decibels(real gain)
 
 #define PIN(value, lower, upper) ((lower) > (value) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
-/* Blends from lower to upper, both in decibels, as t goes from 0 to 1. curve: 0 even in decibels, 1 even in
-   linear gain, 2 along a square root, which changes fast at the quieter end, 3 a smooth step in linear gain.
-   Any other curve gives upper. */
+/* Blends from lower to upper, both in decibels, along a curve (e_sound_gain_curve) as t goes from 0 to 1. */
 // @retail 0x219650
 long sound_interpolate_gain(long curve, real lower, real upper, real t)
 {
@@ -75,14 +72,14 @@ long sound_interpolate_gain(long curve, real lower, real upper, real t)
 
 	switch (curve)
 	{
-	case 0:
+	case _sound_gain_curve_decibels:
 	{
 		real decibels = (upper - lower) * t + lower;
 
 		result = *(long *)&decibels;
 		break;
 	}
-	case 2:
+	case _sound_gain_curve_square_root:
 	{
 		real lower_gain = sound_decibels_to_gain(lower);
 		real upper_gain = sound_decibels_to_gain(upper);
@@ -95,7 +92,7 @@ long sound_interpolate_gain(long curve, real lower, real upper, real t)
 		result = sound_gain_to_decibels((upper_gain - lower_gain) * fraction + lower_gain);
 		break;
 	}
-	case 1:
+	case _sound_gain_curve_linear:
 	{
 		real lower_gain = sound_decibels_to_gain(lower);
 		real upper_gain = sound_decibels_to_gain(upper);
@@ -103,7 +100,7 @@ long sound_interpolate_gain(long curve, real lower, real upper, real t)
 		result = sound_gain_to_decibels((upper_gain - lower_gain) * t + lower_gain);
 		break;
 	}
-	case 3:
+	case _sound_gain_curve_smooth_step:
 	{
 		real lower_gain = sound_decibels_to_gain(lower);
 		real upper_gain = sound_decibels_to_gain(upper);

@@ -16,6 +16,7 @@
 #include "player_configuration_cache_written.h"
 #include "player_configuration_checks.h"
 #include "async_file_tasks.h"
+#include "network_session_records.h"
 
 enum
 {
@@ -308,7 +309,8 @@ bool player_configuration_cache_is_valid(void)
 			appearance[7] = view->emblem_flags;
 			valid = player_appearance_is_valid((s_player_appearance *)appearance);
 			if (valid)
-				valid = !(view->identity.values[2] & 3) && view->identity.values[2] != 0xbad00000;
+				valid = !(view->identity.values[2] & k_user_guest_number_mask) &&
+					view->identity.values[2] != k_local_user_signature;
 		}
 	}
 

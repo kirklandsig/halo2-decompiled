@@ -28,7 +28,27 @@ struct s_link
 };
 
 class c_connection_client;
-class c_connection_owner;
+
+/* The owner of a connection sets the size of each packet and hears of the traffic and of what became of each
+   packet. The session observer is the only one. */
+class c_connection_owner
+{
+public:
+	virtual void packet_sent(long connection_index, long size, bool wrote) {}
+	virtual void packet_arrived(long connection_index, long size) {}
+
+	/* The other machine has received a packet of this size. The delay is the round trip in milliseconds. */
+	virtual void packet_acknowledged(long connection_index, long size, long delay) {}
+
+	/* Late is a packet whose answer took much longer than the quickest one, and also a lost one. */
+	virtual void packet_retired(long connection_index, bool delivered, bool late) {}
+	virtual void unused_slot(long connection_index) {}
+
+	/* The connection asks whether to send now. Its clients may have ordinary or priority data, or ask for
+	   reliable delivery. False puts the packet off. */
+	virtual bool build_packet(long connection_index, bool ordinary, bool priority, bool reliable,
+		bool *send_reliable, bool *pad, long *capacity, long *extra_size, long maximum_extra, void *extra) { return false; }
+};
 
 /* Each handler's type selects the operations its client takes part in. A priority client
    can request a priority packet even when the other clients have no data. */
@@ -41,14 +61,25 @@ enum e_connection_client_flags
 	_connection_client_priority_flag = 0x20
 };
 
-/* The session observer requests both streams and the connection's own client with 0x38.
-   The two loopback bits distinguish opposite ends of a connection on the same machine. */
+enum
+{
+	k_packet_payload_buffer_bytes = 0x600,
+	k_packet_voice_buffer_bytes = 0x200
+};
+
+/* Nothing sets the first three. The machine at the other end sees the first two exchanged, and only one of
+   them may be set. The loopback flags tell the two ends of a connection within one machine apart. */
 enum e_link_connection_flags
 {
+	_link_connection_near_end_flag = 0x1,
+	_link_connection_far_end_flag = 0x2,
+	_link_connection_unacknowledged_flag = 0x4,       /* rules out the acknowledgement stream */
 	_link_connection_acknowledgement_stream_flag = 0x8,
 	_link_connection_message_stream_flag = 0x10,
 	_link_connection_own_client_flag = 0x20,
-	_link_connection_loopback_flags = 0xc0
+	_link_connection_loopback_first_flag = 0x40,
+	_link_connection_loopback_second_flag = 0x80,
+	_link_connection_loopback_flags = _link_connection_loopback_first_flag | _link_connection_loopback_second_flag
 };
 
 /* Closing a connection leaves its slot and streams available for reconnection.
@@ -61,6 +92,33 @@ enum e_link_connection_state
 	_link_connection_state_connecting,
 	_link_connection_state_establishing,
 	_link_connection_state_established
+};
+
+/* Why a connection closed. An established one tells the other machine. The session observer decides by the
+   reason whether it tries again. */
+enum e_link_connection_close_reason
+{
+	_link_connection_close_reason_none,
+	_link_connection_close_reason_link_closed,         /* the link gave up all its connections */
+	_link_connection_close_reason_no_route,            /* the link's table of routes is full */
+	_link_connection_close_reason_disposed,
+	_link_connection_close_reason_connect_timeout,
+	_link_connection_close_reason_refused,
+	_link_connection_close_reason_replaced,            /* a new handshake began: no message goes out */
+	_link_connection_close_reason_establish_timeout,
+	_link_connection_close_reason_host_unreachable = 9,
+	_link_connection_close_reason_closed_by_peer,
+	_link_connection_close_reason_acknowledgement_error,
+	_link_connection_close_reason_message_error,
+
+	/* The session observer closes connections for these. */
+	_link_connection_close_reason_address_lost,
+	_link_connection_close_reason_channel_unused,      /* no session uses the channel any more */
+	_link_connection_close_reason_attempt_failed,
+	_link_connection_close_reason_peer_silent,         /* packets went out, but none came in */
+	_link_connection_close_reason_session_request,     /* a session is done with the machine */
+
+	k_link_connection_close_reason_count
 };
 
 /* Timer 5 restarts when the link receives voice data, even in a packet with no game payload. */
@@ -178,6 +236,11 @@ struct s_network_stream_header
 extern void *g_link_connections;
 extern void *g_network_acknowledgement_streams;
 extern void *g_network_message_streams;
+enum
+{
+	k_maximum_link_connections = 15 /* one to each other machine of a session */
+};
+
 extern long g_link_connection_capacity;
 
 bool link_remove_entry(s_link *link, long id);

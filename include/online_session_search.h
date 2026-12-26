@@ -3,6 +3,16 @@
 #ifndef ONLINE_SESSION_SEARCH_H
 #define ONLINE_SESSION_SEARCH_H
 
+/* What a search does (s_session_search::state). */
+enum e_session_search_state
+{
+	_session_search_state_ended,
+	_session_search_state_running,
+	_session_search_state_stopped,
+	_session_search_state_query_failed = 4,  /* the query of the online service did not start */
+	_session_search_state_probe_failed = 5
+};
+
 struct s_online_match_session_info;
 struct s_search_session;
 struct s_session_search;

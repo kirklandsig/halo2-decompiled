@@ -3300,7 +3300,7 @@ void playlist_list_choose_playlist(c_playlist_saved_game_file_list *list, long c
 
 	if (matchmaking_hopper_read_map_block(index, (s_matchmaking_hopper_map_block *)block))
 	{
-		if (network_session_manager_is_leader() || (session_lobby_leave_both(true), network_session_manager_host_session(_session_network_online, NULL, NULL)))
+		if (network_session_manager_is_leader() || (session_lobby_leave_both(true), network_session_manager_host_session(_network_session_type_online, NULL, NULL)))
 		{
 			session_lobby_reset_settings();
 			session_lobby_initialize_game(_lobby_game_matchmaking);
@@ -5572,10 +5572,10 @@ bool online_logon_update_qos_probe(long task_index, bool *completion)
 						g_online_logon_qos_probe = qos_service_lookup();
 						result = true;
 					}
-					else if (type == _online_task_change_users)
+					else if (type == _online_task_type_change_users)
 						dialog_show_online_logon_error(status, true);
 				}
-				else if (!(task->flags & k_online_task_is_finished_flag) && (type == _online_task_first_sign_in || type == _online_task_change_users))
+				else if (!(task->flags & _online_task_finished_flag) && (type == _online_task_type_logon || type == _online_task_type_change_users))
 					result = true;
 			}
 		}

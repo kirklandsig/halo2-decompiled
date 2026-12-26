@@ -6,17 +6,18 @@
 #include <xtl.h>
 #include "session_lobby_hosting.h"
 #include "party_and_match_sessions.h"
+#include "network_session_records.h"
 
-/* The sign-in screen and squad browser pass true for system_link to select Xbox Live (mode 2),
-   even when offline is set. With both flags clear, the browser hosts a system link game (mode 1). */
+/* Hosts an online game if is_online is set, whatever offline says, an offline one if only offline is set, and
+   otherwise one on the system link. */
 // @retail 0x199df9
-bool session_lobby_host_new_game(bool offline, bool system_link)
+bool session_lobby_host_new_game(bool offline, bool is_online)
 {
 	session_lobby_leave_both(true);
-	if (offline && !system_link)
+	if (offline && !is_online)
 		return network_session_manager_host_offline();
-	else if (system_link)
-		return network_session_manager_host_session(2, NULL, NULL);
+	else if (is_online)
+		return network_session_manager_host_session(_network_session_type_online, NULL, NULL);
 	else
 		return network_session_manager_host_system_link();
 }
@@ -25,6 +26,6 @@ bool session_lobby_host_new_game(bool offline, bool system_link)
 // @retail 0x199e2e
 void session_lobby_leave_both(bool close)
 {
-	network_session_manager_leave_session_a(close);
-	network_session_manager_leave_session_b(close);
+	network_session_manager_leave_party(close);
+	network_session_manager_leave_match(close);
 }

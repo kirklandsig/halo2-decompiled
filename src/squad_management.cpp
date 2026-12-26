@@ -99,8 +99,7 @@ enum
 	k_substitution_chance_one = 1,
 	k_substitution_chance_two = 2,
 	k_substitution_disabled = 3,
-	k_substitution_if_chance_positive = 4,
-	k_campaign_modifier_force_substitution = 3
+	k_substitution_if_chance_positive = 4
 };
 
 enum
@@ -1434,7 +1433,7 @@ void squad_get_character_substitution_chance(long definition_index, short mode, 
 		*enabled = false;
 		*forced = false;
 	}
-	if (g_current_game->game_type == _game_state_campaign && g_campaign_modifiers_active[k_campaign_modifier_force_substitution])
+	if (g_current_game->game_type == _game_state_campaign && g_campaign_modifiers_active[_campaign_modifier_force_substitution])
 	{
 		*enabled = false;
 		*forced = true;

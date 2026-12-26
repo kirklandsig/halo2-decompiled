@@ -7,14 +7,19 @@
 
 #include "base_definitions.h"
 #include <stddef.h>
+#include "pending_messages.h"
 #include "layout_checks.h"
 
 enum
 {
 	k_matchmaking_hopper_count = 16,
 	k_matchmaking_hopper_language_count = 9,
+	k_matchmaking_hopper_name_length = 0x10,
+	k_matchmaking_hopper_description_length = 0x80,
 	k_matchmaking_hopper_rating_count = 128,
+	k_matchmaking_hopper_maximum_rating = k_matchmaking_hopper_rating_count - 1,
 	k_matchmaking_hopper_maximum_players = 16,
+	k_matchmaking_hopper_no_start = 0x7fffffff, /* the start delay for a player count that cannot play */
 };
 
 /* Types 1 and 2 match individuals. Types 3 through 5 form teams.
@@ -27,6 +32,18 @@ enum e_matchmaking_hopper_type
 	_matchmaking_hopper_type_teams = 3,
 	_matchmaking_hopper_type_teams_party_limits = 4,
 	_matchmaking_hopper_type_teams_party_of_team = 5,
+};
+
+/* Whether a machine has the maps of a hopper (matchmaking_hopper_get_map_status). Each member of a
+   session reports it for all sixteen hoppers. */
+enum e_hopper_map_status
+{
+	_hopper_map_status_unknown,          /* not checked yet, or no hopper selected */
+	_hopper_map_status_present,
+	_hopper_map_status_missing,          /* a map is missing or the list of maps cannot be read */
+	_hopper_map_status_invalid_hopper,
+
+	k_hopper_map_status_count
 };
 
 /* Types 1 and 2 give the player limits for the whole game. */
@@ -61,19 +78,15 @@ struct s_matchmaking_hopper_teams
 struct s_matchmaking_hopper
 {
 	long type;
-	/* In matchmaking_hopper_get_map_status, 0 means unchecked or no hopper selected (NONE).
-	   A result of 1 means all maps are present, 2 means a map is missing or the list is unreadable
-	   and 3 means the hopper is invalid. */
-	long map_status;
+	long map_status;                 /* an e_hopper_map_status */
 	dword identifier; /* Identifiers range from 1 to 100 and are independent of the slot index. */
-	char names[k_matchmaking_hopper_language_count][0x10];
-	char descriptions[k_matchmaking_hopper_language_count][0x80];
+	char names[k_matchmaking_hopper_language_count][k_matchmaking_hopper_name_length];
+	char descriptions[k_matchmaking_hopper_language_count][k_matchmaking_hopper_description_length];
 	/* Each rating from 0 to 127 indexes the highest rating it can match. */
 	char highest_matched_rating[k_matchmaking_hopper_rating_count];
 	long gather_time_limit_milliseconds; /* The host adds extra time to this gathering limit in milliseconds. */
 	long maximum_start_delay_milliseconds; /* Built-in hoppers scale their start delays from this maximum in milliseconds. */
-	/* Entry zero is the delay in milliseconds for one player. A full game has no delay.
-	   A delay of 0x7fffffff rules out a start with that many players. */
+	/* Entry zero is the delay in milliseconds for one player. A full game has no delay. */
 	long start_delays[k_matchmaking_hopper_maximum_players];
 	long required_level;
 	bool is_always_listed;
@@ -94,11 +107,11 @@ CHECK_OFFSET(s_matchmaking_hopper, start_delays, 0x5a4);
 CHECK_OFFSET(s_matchmaking_hopper, required_level, 0x5e4);
 
 /* Sign-in starts the hopper file request. The fields through size occupy the first 0x2c bytes
-   of s_pending_message_header. Here count holds the request kind and flag 0x2 marks the hoppers as loaded. */
+   of s_pending_message_header. Here count holds the e_pending_request_kind. */
 struct s_matchmaking_hopper_request
 {
 	dword unknown0;
-	dword flags;
+	union { dword flags; word request_flags; };
 	word count;
 	word state;
 	long unknown0c;
@@ -111,21 +124,21 @@ struct s_matchmaking_hopper_request
 };
 
 extern s_matchmaking_hopper_request g_matchmaking_hopper_request;
-extern s_matchmaking_hopper g_matchmaking_hoppers[16];
+extern s_matchmaking_hopper g_matchmaking_hoppers[k_matchmaking_hopper_count];
 
 s_matchmaking_hopper *matchmaking_hopper_get(long index);
 bool matchmaking_hopper_is_valid(s_matchmaking_hopper *hopper);
 
 static inline bool matchmaking_hoppers_available(void)
 {
-	return g_matchmaking_hopper_request.count && (g_matchmaking_hopper_request.flags & 2);
+	return g_matchmaking_hopper_request.count && (g_matchmaking_hopper_request.flags & _pending_request_has_data_flag);
 }
 
 static inline bool matchmaking_hopper_valid(long index)
 {
 	bool result = false;
 
-	if (index >= 0 && index < 16 && matchmaking_hoppers_available())
+	if (index >= 0 && index < k_matchmaking_hopper_count && matchmaking_hoppers_available())
 	{
 		result = matchmaking_hopper_is_valid(&g_matchmaking_hoppers[index]);
 	}

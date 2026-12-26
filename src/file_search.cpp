@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 /* Lists the files and directories in a directory, with its subdirectories if wanted, and holds the helpers
-   that put paths together and take them apart. Paths have at most 255 characters. */
+   that put paths together and take them apart. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,19 +8,18 @@
 #include <xtl.h>
 #include "file_search.h"
 
-#define MAXIMUM_PATH_SIZE 256
+#define MAXIMUM_PATH_SIZE 256   /* with the zero at the end */
 
-/* The search returns files by default. Flag 2 selects directories instead and flag 4 overrides it to
-   return both. Flag 1 descends into matching directories. path names the current directory.
-   The starting directory uses handle slot 0 and there is no check
-   before descending past slot 15. */
+/* A search returns files unless its flags (e_file_search_flags) say otherwise. path names the current directory.
+   The starting directory uses the first handle, and nothing keeps a search from going deeper than there are
+   handles. */
 struct s_file_search
 {
-	dword flags;
+	dword flags;                    /* e_file_search_flags */
 	short depth;
 	short location;
-	char path[256];
-	char pattern[256];
+	char path[MAXIMUM_PATH_SIZE];
+	char pattern[MAXIMUM_PATH_SIZE];
 	HANDLE handles[16];
 	WIN32_FIND_DATA data;
 };
@@ -47,8 +46,8 @@ inline void find_files_path_append(char *path, const char *name)
 			*end = 0;
 			length++;
 		}
-		strncpy(end, name, 256 - length);
-		path[255] = 0;
+		strncpy(end, name, MAXIMUM_PATH_SIZE - length);
+		path[MAXIMUM_PATH_SIZE - 1] = 0;
 	}
 }
 
@@ -106,7 +105,7 @@ void file_search_end(s_file_search *find)
 bool file_search_next(s_file_search *find, s_file_location *file, s_file_time *time)
 {
 	short depth = find->depth;
-	char buffer[256] = {0};
+	char buffer[MAXIMUM_PATH_SIZE] = {0};
 	bool result = false;
 	char *path = find->path;
 	WIN32_FIND_DATA *data = &find->data;
@@ -142,17 +141,17 @@ bool file_search_next(s_file_search *find, s_file_location *file, s_file_time *t
 				continue;
 			}
 			bool descended = false;
-			if (find->flags & 1)
+			if (find->flags & _file_search_subdirectories_flag)
 			{
 				file_path_append_name(path, data->cFileName);
 				descended = true;
 				depth++;
 			}
-			if (find->flags & 6)
+			if (find->flags & (_file_search_directories_flag | _file_search_files_and_directories_flag))
 			{
 				word location = find->location;
 				memset(file, 0, sizeof(*file));
-				file->signature = 'filo';
+				file->signature = FILE_REFERENCE_SIGNATURE;
 				file->location = location;
 				file_path_append_name(file->path, path);
 				if (!descended)
@@ -168,20 +167,20 @@ bool file_search_next(s_file_search *find, s_file_location *file, s_file_time *t
 				goto done;
 			}
 		}
-		else if ((find->flags & 4) || !(find->flags & 2))
+		else if ((find->flags & _file_search_files_and_directories_flag) || !(find->flags & _file_search_directories_flag))
 		{
 			word location = find->location;
 			memset(file, 0, sizeof(*file));
-			file->signature = 'filo';
+			file->signature = FILE_REFERENCE_SIGNATURE;
 			file->location = location;
 			file_path_append_name(file->path, path);
 			// The flags are already clear. This test matches the original's code.
-			if (file->flags & 1)
+			if (file->flags & _file_reference_flag_is_file)
 			{
 				file_path_string_cut_last_part(file->path);
 			}
 			file_path_append_name(file->path, data->cFileName);
-			file->flags |= 1;
+			file->flags |= _file_reference_flag_is_file;
 			if (time)
 			{
 				time->low = data->ftLastWriteTime.dwLowDateTime;

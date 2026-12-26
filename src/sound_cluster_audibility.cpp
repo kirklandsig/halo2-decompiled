@@ -97,7 +97,7 @@ byte sound_get_packed_cluster_audibility(short cluster_a, short cluster_b, s_str
 	return 0;
 }
 
-/* Tests the pair's bit in the audibility table or bit 7 of its packed byte when the table is absent. */
+/* Tests the pair's bit in the audibility table or the top bit of its packed byte when the table is absent. */
 // @retail 0x249c20
 bool sound_cluster_pair_is_blocked(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
 {
@@ -122,8 +122,8 @@ bool sound_cluster_pair_is_blocked(s_structure_bsp_view *bsp, long cluster_a, lo
 	return result;
 }
 
-/* Copies the cluster bits of the two sides of a door. Each buffer must have room for 512 bits; without
-   audibility tables both are cleared. */
+/* Copies the cluster bits of the two sides of a door. Each buffer must have room for a bit for each cluster of
+   the largest level; without audibility tables both are cleared. */
 // @retail 0x249c90
 void sound_door_get_cluster_masks(s_structure_bsp_view *bsp, dword *bits_a, long index, dword *bits_b)
 {
@@ -140,12 +140,12 @@ void sound_door_get_cluster_masks(s_structure_bsp_view *bsp, dword *bits_a, long
 	}
 	else
 	{
-		memset(bits_a, 0, 0x40);
-		memset(bits_b, 0, 0x40);
+		memset(bits_a, 0, k_maximum_clusters / 8);
+		memset(bits_b, 0, k_maximum_clusters / 8);
 	}
 }
 
-/* Copies the door bits of a cluster into a buffer with room for 128 bits. Without audibility tables the
+/* Copies the door bits of a cluster into a buffer with room for all doors. Without audibility tables the
    buffer is cleared, but in a level without doors it is left as it is. */
 // @retail 0x249d10
 void sound_cluster_get_door_mask(s_structure_bsp_view *bsp, dword *bits, long index)
@@ -163,13 +163,12 @@ void sound_cluster_get_door_mask(s_structure_bsp_view *bsp, dword *bits, long in
 	}
 	else
 	{
-		memset(bits, 0, 0x10);
+		memset(bits, 0, k_maximum_sound_doors / 8);
 	}
 }
 
 /* Returns 0 within a cluster. Between clusters, table values 1 through 254 span the level's distance
-   range. Values 0 and 255 give 0 and 256 world units respectively. Sound source updates treat 256 as
-   out of hearing. The repeated cluster test matches the original's code. */
+   range. Value 0 gives 0, and 255 stands for out of hearing. The repeated cluster test matches the original's code. */
 // @retail 0x249d60
 real sound_cluster_pair_distance(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
 {
@@ -185,7 +184,7 @@ real sound_cluster_pair_distance(s_structure_bsp_view *bsp, long cluster_a, long
 			if (value == 0)
 				distance = 0.0f;
 			else if (value == 0xff)
-				distance = 256.0f;
+				distance = k_sound_out_of_reach_distance;
 			else
 			{
 				real lower = audibility->distance_lower;

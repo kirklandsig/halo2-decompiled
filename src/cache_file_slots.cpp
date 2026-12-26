@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* The six cache files on the hard disk that maps are copied to: slot 0 holds the shared map, 1 the campaign
-   shared map, 2 the main menu, 3 a multiplayer map, and 4 and 5 campaign maps. Their paths, sizes and
-   headers, and the choice of the slot for a new copy. */
+/* The six cache files on the hard disk that maps are copied to: their paths, sizes and headers, and the choice
+   of the slot for a new copy. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -9,17 +8,14 @@
 #include "map_tags_and_load_progress.h"
 #include "string_format_and_virtual_memory.h"
 
-struct s_cache_file
-{
-	void *handle;
-	byte header[0x800];
-};
-
 #include <stddef.h>
+#include "cache_copy_globals.h"
+#include "cache_file_record.h"
 #include "cache_file_table.h"
+#include "cache_file_slots.h"
+#include "cache_file_size_limits.h"
 
-// Returns the slot of a map that other maps depend on, or NONE: type 0 is the main menu, 1 the shared map and
-// 2 the campaign shared map. These are not the types of cache_file_choose_slot.
+// Returns the slot of an e_map_dependency, or NONE.
 // @retail 0x214c70
 long cache_file_slot_from_type(long type)
 {
@@ -27,21 +23,20 @@ long cache_file_slot_from_type(long type)
 
 	switch (type)
 	{
-	case 0:
-		result = 2;
+	case _map_dependency_main_menu:
+		result = _cache_file_slot_main_menu;
 		break;
-	case 1:
-		result = 0;
+	case _map_dependency_shared:
+		result = _cache_file_slot_shared;
 		break;
-	case 2:
-		result = 1;
+	case _map_dependency_campaign_shared:
+		result = _cache_file_slot_campaign_shared;
 		break;
 	}
 	return result;
 }
 
-// Returns the cache file of a map that other maps depend on, or NULL. The types are those of the function
-// above.
+// Returns the cache file of an e_map_dependency, or NULL.
 // @retail 0x214c30
 s_cache_file *cache_file_from_type(long type)
 {
@@ -63,13 +58,13 @@ struct s_cache_file_limits
 	long size;
 };
 
-const s_cache_file_limits g_cache_file_limits_table[5] =
+const s_cache_file_limits g_cache_file_limits_table[k_map_type_count] =
 {
-	{2, 2, 0x5000000},
-	{0, 0, 0xb400000},
-	{1, 1, 0x20800000},
-	{3, 3, 0x5000000},
-	{4, 5, 0x11800000}
+	{_cache_file_slot_main_menu, _cache_file_slot_main_menu, k_maximum_main_menu_map_size},
+	{_cache_file_slot_shared, _cache_file_slot_shared, k_maximum_shared_map_size},
+	{_cache_file_slot_campaign_shared, _cache_file_slot_campaign_shared, k_maximum_campaign_shared_map_size},
+	{_cache_file_slot_multiplayer, _cache_file_slot_multiplayer, k_maximum_multiplayer_map_size},
+	{_cache_file_slot_campaign_0, _cache_file_slot_campaign_1, k_maximum_campaign_map_size}
 };
 
 static __forceinline s_cache_file_limits const *cache_file_limits_find(long index)
@@ -77,7 +72,7 @@ static __forceinline s_cache_file_limits const *cache_file_limits_find(long inde
 	s_cache_file_limits const *result = NULL;
 	dword i;
 
-	for (i = 0; i < 5; i++)
+	for (i = 0; i < k_map_type_count; i++)
 	{
 		s_cache_file_limits const *limits = &g_cache_file_limits_table[i];
 
@@ -114,7 +109,7 @@ long cache_file_size_limit_out_of_line(long index)
 
 char const *g_map_slot_suffix = ".map";
 
-// Writes the path of the file of a slot. Slots 0 and 1 are on drive z, the others on drive n.
+// Writes the path of the file of a slot. The shared maps are on drive z, the others on drive n.
 // @retail 0x214cc0
 void cache_file_path_from_slot(long index, char *path, long path_size)
 {
@@ -126,11 +121,11 @@ void cache_file_path_from_slot(long index, char *path, long path_size)
 	{
 		char const *drive = NULL;
 
-		if (index >= 0 && index <= 1)
+		if (index >= _cache_file_slot_shared && index <= _cache_file_slot_campaign_shared)
 		{
 			drive = "z:\\";
 		}
-		else if (index >= 2 && index <= 5)
+		else if (index >= _cache_file_slot_main_menu && index <= _cache_file_slot_campaign_1)
 		{
 			drive = "n:\\";
 		}
@@ -155,7 +150,8 @@ bool cache_file_header_read(long index)
 
 	cache_file_path_from_slot(index, path, sizeof(path));
 	s_cache_header *header = cache_file_get_header(file);
-	async_read_queue_task(*(s_file_handle *)&file->handle, header, 0x800, 0, 0, 6, (dword *)&bytes_read, &done);
+	async_read_queue_task(*(s_file_handle *)&file->handle, header, sizeof(*header), 0,
+		_async_category_map_slots, k_async_priority_waited_for, (dword *)&bytes_read, &done);
 	/* The repeated completion test matches the original code. */
 	if (!done)
 	{
@@ -164,7 +160,7 @@ bool cache_file_header_read(long index)
 			SwitchToThread();
 		}
 	}
-	if (bytes_read == 0x800 && cache_header_verify(header))
+	if (bytes_read == sizeof(*header) && cache_header_verify(header))
 	{
 		return true;
 	}
@@ -174,7 +170,8 @@ bool cache_file_header_read(long index)
 /* the time when the map in a file was last used */
 __forceinline FILETIME const *cache_file_time(s_cache_file const *file)
 {
-	return (FILETIME const *)((byte const *)file + 0x150);
+	return (FILETIME const *)((byte const *)file +
+		(offsetof(s_cache_file, header) + offsetof(s_copy_header_view, last_used)));
 }
 
 __forceinline FILETIME cache_file_current_time(void)
@@ -223,9 +220,8 @@ done:
 	return result;
 }
 
-// Chooses the slot that a new map is copied to, or NONE. Slots go by the type of the map: 0 campaign, 1
-// multiplayer, 2 main menu, 3 shared and 4 campaign shared. The file that the game reads now and files that
-// are too small are left out.
+// Chooses the slot that a new map of an e_map_type is copied to, or NONE. The file that the game reads now and
+// files that are too small are left out.
 // @retail 0x214b80
 long cache_file_choose_slot(short type, dword size)
 {
@@ -235,32 +231,33 @@ long cache_file_choose_slot(short type, dword size)
 
 	switch (type)
 	{
-	case 3:
-		first = 0;
-		last = 0;
+	case _map_type_shared:
+		first = _cache_file_slot_shared;
+		last = _cache_file_slot_shared;
 		break;
-	case 4:
-		first = 1;
-		last = 1;
+	case _map_type_campaign_shared:
+		first = _cache_file_slot_campaign_shared;
+		last = _cache_file_slot_campaign_shared;
 		break;
-	case 1:
-		first = 3;
-		last = 3;
+	case _map_type_multiplayer:
+		first = _cache_file_slot_multiplayer;
+		last = _cache_file_slot_multiplayer;
 		break;
-	case 0:
-		first = 4;
-		last = 5;
+	case _map_type_campaign:
+		first = _cache_file_slot_campaign_0;
+		last = _cache_file_slot_campaign_1;
 		break;
-	case 2:
-		first = 2;
-		last = 2;
+	case _map_type_main_menu:
+		first = _cache_file_slot_main_menu;
+		last = _cache_file_slot_main_menu;
 		break;
 	default:
 		__assume(0);
 	}
 	for (long index = first; index <= last; index++)
 	{
-		if (g_cache_file_table.current != index && (dword)cache_file_size_limit(index) >= size && cache_file_slot_is_worse_than(result, index))
+		if (g_cache_file_table.current != index && (dword)cache_file_size_limit(index) >= size &&
+			cache_file_slot_is_worse_than(result, index))
 		{
 			result = index;
 		}

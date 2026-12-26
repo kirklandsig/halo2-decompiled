@@ -19,18 +19,11 @@
 /* The interface clock counts milliseconds. */
 #define user_interface_time() ((dword)g_window_manager.time_milliseconds)
 
-/* The voice mail of a controller port. voice_record_voice_mail takes the longest time in milliseconds, the
-   size of the buffer, the buffer, and where to report the size and the time that were recorded. */
-void voice_record_voice_mail(long port, dword maximum_time, dword buffer_size, byte *buffer, dword *size, dword *duration);
-void voice_do_work(void);
-void voice_mail_stop_if_present(long port);
-void voice_play_voice_mail(long port, const long *data, long size);
-void voice_mail_stop(long port);
-
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
 enum
 {
+	k_longest_voice_message_milliseconds = 15000,
 	_voice_record_state_none = 0,
 	_voice_record_state_recording,
 	_voice_record_state_recorded,
@@ -245,7 +238,7 @@ c_voice_message_record_screen::~c_voice_message_record_screen()
 }
 
 // Builds the screen around its five buttons, focuses the first one and puts the controller port into voice
-// mail mode (3). If the screen could not be built it closes again.
+// mail mode. If the screen could not be built it closes again.
 // @retail 0x2c9285
 void c_voice_message_record_screen::load(void *parameters)
 {
@@ -401,7 +394,7 @@ bool c_voice_message_record_screen::handle_event(s_widget_event *event)
 	return result;
 }
 
-/* Only an empty message can start recording. The engine has up to 15 seconds to fill the buffer. */
+/* Only an empty message can start recording. */
 // @retail 0x2c9532
 bool c_voice_message_record_screen::record(s_controller_reference *controller)
 {
@@ -415,7 +408,7 @@ bool c_voice_message_record_screen::record(s_controller_reference *controller)
 		{
 			*duration = 0;
 		}
-		voice_record_voice_mail(controller->controller_index, 15000, buffer_size, buffer, size, duration);
+		voice_record_voice_mail(controller->controller_index, k_longest_voice_message_milliseconds, buffer_size, buffer, size, duration);
 		state = _voice_record_state_recording;
 		start_time = user_interface_time();
 		stop_time = 0;

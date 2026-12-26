@@ -19,9 +19,18 @@ static inline void crc_new_inlined(dword *crc_reference)
 	*crc_reference = 0xffffffff;
 }
 
-/* the indices of the queued messages, NONE where empty: queue 0 is for sending, queue 1 for receiving */
-long g_pending_message_queues[2][16] = {};
-s_pending_message g_pending_messages[32] = {};
+enum e_pending_queue
+{
+	_pending_queue_sending,
+	_pending_queue_receiving,
+
+	k_pending_queue_count,
+	k_pending_queue_length = 16
+};
+
+/* the indices of the queued messages, NONE where empty */
+long g_pending_message_queues[k_pending_queue_count][k_pending_queue_length] = {};
+s_pending_message g_pending_messages[k_maximum_pending_messages] = {};
 
 // Finds a free message in the table, or NONE.
 // @retail 0x8e1e0
@@ -32,7 +41,7 @@ long pending_message_find_free(void)
 
 	do
 	{
-		if (i >= 32)
+		if (i >= k_maximum_pending_messages)
 			break;
 		index = !g_pending_messages[i].header ? i : index;
 		i++;
@@ -42,11 +51,11 @@ long pending_message_find_free(void)
 
 static __forceinline void pending_message_clear(long message_index)
 {
- s_pending_message *message = g_pending_messages + message_index;
- message->header = 0;
- message->task_index = NONE;
- message->size = 0;
- message->data = 0;
+	s_pending_message *message = g_pending_messages + message_index;
+	message->header = 0;
+	message->task_index = NONE;
+	message->size = 0;
+	message->data = 0;
 }
 
 // Empties the table and both queues without telling the requests.
@@ -59,10 +68,10 @@ void pending_messages_reset(void)
 	{
 		pending_message_clear(i);
 		i++;
-	} while (i < 32);
+	} while (i < k_maximum_pending_messages);
 }
 
-// Queues an upload and returns its index. For kinds 1 and 2 the checksum covers the entire buffer
+// Queues an upload and returns its index. For a request with a fixed buffer the checksum covers the entire buffer
 // with the first four bytes set to 0xff. The checksum then replaces those bytes. The caller must
 // leave room in both the table and the queue.
 // @retail 0x8e500
@@ -74,12 +83,12 @@ long pending_message_add(long size, s_pending_message_header *header, void *data
 	long i = 0;
 	do
 	{
-		if (i >= 16)
+		if (i >= k_pending_queue_length)
 			break;
-		slot = g_pending_message_queues[0][i] == NONE ? i : slot;
+		slot = g_pending_message_queues[_pending_queue_sending][i] == NONE ? i : slot;
 		i++;
 	} while (slot == NONE);
-	if (header->kind == 1 || header->kind == 2)
+	if (header->kind == _pending_request_kind_buffer || header->kind == _pending_request_kind_buffer_2)
 	{
 		crc_new_inlined((dword *)data);
 		crc32_add_bytes((dword *)data, data, size);
@@ -88,7 +97,7 @@ long pending_message_add(long size, s_pending_message_header *header, void *data
 	g_pending_messages[index].data = data;
 	g_pending_messages[index].header = header;
 	g_pending_messages[index].task_index = NONE;
-	g_pending_message_queues[0][slot] = index;
+	g_pending_message_queues[_pending_queue_sending][slot] = index;
 	return index;
 }
 
@@ -103,9 +112,9 @@ long pending_message_add_received(s_pending_message_header *header, void *data, 
 	long i = 0;
 	do
 	{
-		if (i >= 16)
+		if (i >= k_pending_queue_length)
 			break;
-		slot = g_pending_message_queues[1][i] == NONE ? i : slot;
+		slot = g_pending_message_queues[_pending_queue_receiving][i] == NONE ? i : slot;
 		i++;
 	} while (slot == NONE);
 	g_pending_messages[index].task_index = NONE;
@@ -113,7 +122,7 @@ long pending_message_add_received(s_pending_message_header *header, void *data, 
 	g_pending_messages[index].header = header;
 	g_pending_messages[index].size = message_size;
 	g_pending_messages[index].data = data;
-	g_pending_message_queues[1][slot] = index;
+	g_pending_message_queues[_pending_queue_receiving][slot] = index;
 	return index;
 }
 
@@ -123,113 +132,128 @@ long pending_message_add_received(s_pending_message_header *header, void *data, 
 #pragma optimize("g", off)
 PRIVATE __forceinline void pending_message_free_payload(long offset)
 {
- s_pending_message_header *header = ((s_pending_message_header **)g_pending_messages)[offset];
- if (header->kind && header->pending_index != NONE)
-  pending_message_finish(header->pending_index, 13);
- header = ((s_pending_message_header **)g_pending_messages)[offset];
- void *allocation = header->data;
- if (allocation)
- {
-  texture_cache_take_back_block((long)allocation);
-  header->data = 0;
-  header->size = 0;
- }
+	s_pending_message_header *header = ((s_pending_message_header **)g_pending_messages)[offset];
+	if (header->kind && header->pending_index != NONE)
+		pending_message_finish(header->pending_index, _pending_message_result_canceled);
+	header = ((s_pending_message_header **)g_pending_messages)[offset];
+	void *allocation = header->data;
+	if (allocation)
+	{
+		texture_cache_take_back_block((long)allocation);
+		header->data = 0;
+		header->size = 0;
+	}
 }
 #pragma optimize("", on)
 
 // Closes the task, reports the result to the request and removes the message from both queues.
-// Kind 4 returns its borrowed memory unless the request has another pending message.
+// Gives borrowed memory back unless the request has another pending message.
 // Reading the table as an array of longs matches the original's code.
 // @retail 0x8e0f0
 void __stdcall pending_message_finish(long index, long result)
 {
- long offset = index * 5;
- if (((s_pending_message_header **)g_pending_messages)[offset])
- {
-  if (((long *)g_pending_messages)[offset + 1] != NONE)
-   online_task_close(((long *)g_pending_messages)[offset + 1]);
-  pending_message_request_finish(((s_pending_message_header **)g_pending_messages)[offset], result);
-  s_pending_message_header *header = ((s_pending_message_header **)g_pending_messages)[offset];
-  if (header->kind == 4)
-  {
-   long requeued_index = header->pending_index;
-   if (requeued_index == NONE)
-    pending_message_free_payload(offset);
-  }
-  ((s_pending_message_header **)g_pending_messages)[offset] = 0;
-  ((long *)g_pending_messages)[offset + 1] = NONE;
-  ((long *)g_pending_messages)[offset + 2] = 0;
-  ((void **)g_pending_messages)[offset + 3] = 0;
-  for (long row = 0; row < 2; row++)
-  {
-   long *queue = g_pending_message_queues[row];
-   long slot = 0;
-   do
-   {
-    if (queue[slot] == index)
-     queue[slot] = NONE;
-    if (slot > 0 && queue[slot - 1] == NONE)
-    {
-     queue[slot - 1] = queue[slot];
-     queue[slot] = NONE;
-    }
-    slot++;
-   } while (slot < 16);
-  }
- }
+	long offset = index * (long)(sizeof(s_pending_message) / sizeof(long));
+	if (((s_pending_message_header **)g_pending_messages)[offset])
+	{
+		if (((long *)g_pending_messages)[offset + 1] != NONE)
+			online_task_close(((long *)g_pending_messages)[offset + 1]);
+		pending_message_request_finish(((s_pending_message_header **)g_pending_messages)[offset], result);
+		s_pending_message_header *header = ((s_pending_message_header **)g_pending_messages)[offset];
+		if (header->kind == _pending_request_kind_borrowed_buffer)
+		{
+			long requeued_index = header->pending_index;
+			if (requeued_index == NONE)
+				pending_message_free_payload(offset);
+		}
+		((s_pending_message_header **)g_pending_messages)[offset] = 0;
+		((long *)g_pending_messages)[offset + 1] = NONE;
+		((long *)g_pending_messages)[offset + 2] = 0;
+		((void **)g_pending_messages)[offset + 3] = 0;
+		for (long row = 0; row < k_pending_queue_count; row++)
+		{
+			long *queue = g_pending_message_queues[row];
+			long slot = 0;
+			do
+			{
+				if (queue[slot] == index)
+					queue[slot] = NONE;
+				if (slot > 0 && queue[slot - 1] == NONE)
+				{
+					queue[slot - 1] = queue[slot];
+					queue[slot] = NONE;
+				}
+				slot++;
+			} while (slot < k_pending_queue_length);
+		}
+	}
 }
 
-// Finds the message by task index. Status 0 means success, 1 to 6 map to results 2 to 7, and other
-// statuses give result 2. A download to memory (task type 0x2a) must also fit the buffer, be complete
-// and pass pending_message_request_validate.
+// Finds the message by task index and ends it with the result for the e_online_storage_status. A download to
+// memory must also fit the buffer, be complete and pass pending_message_request_validate.
 // @retail 0x8e5e0
 void pending_message_transfer_finished(long status, long task_index)
 {
- long index = NONE;
- for (long i = 0; i < 32; i++)
- {
-  if (g_pending_messages[i].header && g_pending_messages[i].task_index == task_index)
-  {
-   index = i;
-   break;
-  }
- }
- s_pending_message *message = &g_pending_messages[index];
- long type = online_task_get_unchecked(message->task_index)->type;
- dword size = 0;
- dword transferred = 0;
- if (!status && type == 0x2a)
-  status = online_storage_get_download_sizes(task_index, &size, &transferred);
- long result;
- switch (status)
- {
- case 0: result = 1; break;
- case 1: result = 2; break;
- case 2: result = 3; break;
- case 3: result = 4; break;
- case 4: result = 5; break;
- case 5: result = 6; break;
- case 6: result = 7; break;
- default: result = 2; break;
- }
- if (result == 1 && type == 0x2a)
- {
-  if (size > (dword)message->size)
-   result = 9;
-  else if (size != transferred)
-   result = 7;
-  else
-   result = pending_message_request_validate(message->header,
-    (const s_pending_payload_header *)message->data, transferred);
- }
- pending_message_finish(index, result);
+	long index = NONE;
+	for (long i = 0; i < k_maximum_pending_messages; i++)
+	{
+		if (g_pending_messages[i].header && g_pending_messages[i].task_index == task_index)
+		{
+			index = i;
+			break;
+		}
+	}
+	s_pending_message *message = &g_pending_messages[index];
+	long type = online_task_get_unchecked(message->task_index)->type;
+	dword size = 0;
+	dword transferred = 0;
+	if (!status && type == _online_task_type_storage_download_to_memory)
+		status = online_storage_get_download_sizes(task_index, &size, &transferred);
+	long result;
+	switch (status)
+	{
+	case _online_storage_done:
+		result = _pending_message_result_succeeded;
+		break;
+	case _online_storage_failed:
+		result = _pending_message_result_failed;
+		break;
+	case _online_storage_service_error_2:
+		result = _pending_message_result_service_error_2;
+		break;
+	case _online_storage_service_error_3:
+		result = _pending_message_result_service_error_3;
+		break;
+	case _online_storage_service_error_4:
+		result = _pending_message_result_service_error_4;
+		break;
+	case _online_storage_service_error_5:
+		result = _pending_message_result_service_error_5;
+		break;
+	case _online_storage_incomplete:
+		result = _pending_message_result_incomplete;
+		break;
+	default:
+		result = _pending_message_result_failed;
+		break;
+	}
+	if (result == _pending_message_result_succeeded && type == _online_task_type_storage_download_to_memory)
+	{
+		if (size > (dword)message->size)
+			result = _pending_message_result_wrong_size;
+		else if (size != transferred)
+			result = _pending_message_result_incomplete;
+		else
+			result = pending_message_request_validate(message->header,
+				(const s_pending_payload_header *)message->data, transferred);
+	}
+	pending_message_finish(index, result);
 }
 
 #include <xtl.h>
 #include <xonline.h>
 
-/* the file of a request: kind says whose file it is (online_storage_build_server_path), and directory is
-   where a request of kind 3 keeps it */
+/* the file of a request: kind says whose file it is (e_online_storage_owner), and directory is where a request
+   of _pending_request_kind_file keeps it */
 struct s_pending_transfer_definition
 {
  long kind;
@@ -239,93 +263,103 @@ struct s_pending_transfer_definition
 };
 
 /* how many transfers of each queue may run at once */
-const long g_pending_messages_transfer_limit_table[2] = { 1, 1 };
+const long g_pending_messages_transfer_limit_table[k_pending_queue_count] = { 1, 1 };
 
 // Starts the next queued upload and the next queued download, one of each at a time. A message whose transfer
-// does not start ends with an error. After that, or when there is no memory for a request of kind 4, the
+// does not start ends with an error. After that, or when no memory can be borrowed, the
 // queue waits for the next call.
 // @retail 0x8e240
 void pending_messages_start_transfers(void)
 {
- for (long queue = 0; queue < 2; queue++)
- {
-  long *indices = g_pending_message_queues[queue];
-  long maximum = g_pending_messages_transfer_limit_table[queue];
-  long active = 0;
-  for (long i = 0; i < 16; i++)
-   if (indices[i] != NONE && g_pending_messages[indices[i]].task_index != NONE)
-    active++;
-  long slot = 0;
-  bool failed = false;
-  for (; slot < 16 && active < maximum && !failed; slot++)
-  {
-   long index = indices[slot];
-   if (index != NONE)
-   {
-    s_pending_message *message = &g_pending_messages[index];
-    if (message->task_index == NONE)
-    {
-     s_pending_message_header *header = message->header;
-     s_pending_transfer_definition *definition = (s_pending_transfer_definition *)header->transfer_definition;
-     long controller = header->controller_index;
-     XUID owner = *(const XUID *)&header->values;
-     long kind = definition->kind;
-     const wchar_t *filename = definition->filename;
-     long task = NONE;
-     long status = 0;
-     switch (queue)
-     {
-     case 0:
-      {
-      s_pending_transfer_definition *current_definition =
-       (s_pending_transfer_definition *)message->header->transfer_definition;
-      if (header->kind == 3)
-       status = online_storage_upload_from_file(controller, kind, owner, filename, current_definition->directory, &task);
-      else
-       status = online_storage_upload_from_memory(kind, controller, owner, filename, (byte *)message->data, message->size, &task);
-      }
-      break;
-     case 1:
-      {
-      s_pending_transfer_definition *current_definition =
-       (s_pending_transfer_definition *)message->header->transfer_definition;
-      if (header->kind == 3)
-       status = online_storage_download_to_file(kind, controller, owner, filename, current_definition->directory, &task);
-      else
-      {
-       if (header->kind == 4 && !pending_message_request_allocate((s_pending_message_storage *)header, &message->data, &message->size))
-       {
-        failed = true;
-        continue;
-       }
-       status = online_storage_download_to_memory(kind, controller, owner, filename, (byte *)message->data, message->size, &task);
-      }
-      }
-      break;
-     }
-     if (!status)
-     {
-      active++;
-      message->task_index = task;
-     }
-     else
-     {
-      long result;
-      switch (status)
-      {
-      case 2: result = 3; break;
-      case 3: result = 4; break;
-      case 4: result = 5; break;
-      case 5: result = 6; break;
-      default: result = 2; break;
-      }
-      pending_message_finish(index, result);
-      if (slot < 15)
-       slot--;
-      failed = true;
-     }
-    }
-   }
-  }
- }
+	for (long queue = 0; queue < k_pending_queue_count; queue++)
+	{
+		long *indices = g_pending_message_queues[queue];
+		long maximum = g_pending_messages_transfer_limit_table[queue];
+		long active = 0;
+		for (long i = 0; i < k_pending_queue_length; i++)
+			if (indices[i] != NONE && g_pending_messages[indices[i]].task_index != NONE)
+				active++;
+		long slot = 0;
+		bool failed = false;
+		for (; slot < k_pending_queue_length && active < maximum && !failed; slot++)
+		{
+			long index = indices[slot];
+			if (index != NONE)
+			{
+				s_pending_message *message = &g_pending_messages[index];
+				if (message->task_index == NONE)
+				{
+					s_pending_message_header *header = message->header;
+					s_pending_transfer_definition *definition = (s_pending_transfer_definition *)header->transfer_definition;
+					long controller = header->controller_index;
+					XUID owner = *(const XUID *)&header->values;
+					long kind = definition->kind;
+					const wchar_t *filename = definition->filename;
+					long task = NONE;
+					long status = 0;
+					switch (queue)
+					{
+					case _pending_queue_sending:
+					{
+						s_pending_transfer_definition *current_definition =
+							(s_pending_transfer_definition *)message->header->transfer_definition;
+						if (header->kind == _pending_request_kind_file)
+							status = online_storage_upload_from_file(controller, kind, owner, filename, current_definition->directory, &task);
+						else
+							status = online_storage_upload_from_memory(kind, controller, owner, filename, (byte *)message->data, message->size, &task);
+					}
+						break;
+					case _pending_queue_receiving:
+					{
+						s_pending_transfer_definition *current_definition =
+							(s_pending_transfer_definition *)message->header->transfer_definition;
+						if (header->kind == _pending_request_kind_file)
+							status = online_storage_download_to_file(kind, controller, owner, filename, current_definition->directory, &task);
+						else
+						{
+							if (header->kind == _pending_request_kind_borrowed_buffer && !pending_message_request_allocate((s_pending_message_storage *)header, &message->data, &message->size))
+							{
+								failed = true;
+								continue;
+							}
+							status = online_storage_download_to_memory(kind, controller, owner, filename, (byte *)message->data, message->size, &task);
+						}
+					}
+						break;
+					}
+					if (!status)
+					{
+						active++;
+						message->task_index = task;
+					}
+					else
+					{
+						long result;
+						switch (status)
+						{
+						case _online_storage_service_error_2:
+							result = _pending_message_result_service_error_2;
+							break;
+						case _online_storage_service_error_3:
+							result = _pending_message_result_service_error_3;
+							break;
+						case _online_storage_service_error_4:
+							result = _pending_message_result_service_error_4;
+							break;
+						case _online_storage_service_error_5:
+							result = _pending_message_result_service_error_5;
+							break;
+						default:
+							result = _pending_message_result_failed;
+							break;
+						}
+						pending_message_finish(index, result);
+						if (slot < k_pending_queue_length - 1)
+							slot--;
+						failed = true;
+					}
+				}
+			}
+		}
+	}
 }

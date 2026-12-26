@@ -247,7 +247,7 @@ c_ui_screen *__stdcall dialog_ok_screen_load(s_screen_parameters *parameters)
 
 // @retail 0x19b83c
 c_dialog_ok_screen::c_dialog_ok_screen(long channel, long window_slot, word user_flags) :
-	c_dialog_screen(8, channel, window_slot, user_flags),
+	c_dialog_screen(k_ok_dialog_screen_id, channel, window_slot, user_flags),
 	button(0, user_flags),
 	handler((c_ui_item_list *)(void *)this, (list_item_method)&c_dialog_ok_screen::handle_button),
 	chosen(0)
@@ -393,7 +393,7 @@ c_ui_screen *__stdcall dialog_choice_screen_load(s_screen_parameters *parameters
 
 // @retail 0x19bba8
 c_dialog_choice_screen::c_dialog_choice_screen(long channel, long window_slot, word user_flags) :
-	c_dialog_screen(7, channel, window_slot, user_flags),
+	c_dialog_screen(k_choice_dialog_screen_id, channel, window_slot, user_flags),
 	list(user_flags)
 {
 }

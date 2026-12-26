@@ -139,7 +139,7 @@ class c_lifecycle_session : public c_network_game_session
 public:
 	c_lifecycle_session()
 	{
-		session_kind = 0;
+		session_kind = _network_session_kind_none;
 		out_of_band_sender = 0;
 		network_type = NONE;
 		state = NONE;
@@ -205,7 +205,6 @@ public:
 	c_lifecycle_gateway gateway;
 	s_network_dispatch_context handler;
 	s_network_observer observer;
-	byte unknown60e0[8];
 	s_network_session_list session_list;
 	byte unknown60f4[4];
 	c_lifecycle_session sessions[3];

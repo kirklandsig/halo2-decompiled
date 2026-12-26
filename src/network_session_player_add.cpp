@@ -10,33 +10,16 @@
 #include "network_session_records.h"
 #include "session_channel_observer.h"
 #include "network_message_types.h"
+#include "network_session_messages.h"
 #include "session_states.h"
 #include "network_configuration_records.h"
 #include "network_session_player_add.h"
 #include "network_session_channel.h"
 #include "network_session_host_and_peers.h"
 
-struct s_network_message_player_add
-{
-	s_session_id session_id;
-	long slot;
-	dword identity[3];
-	long controller_index;
-	byte properties[0x90];
-	long voice_flags;
-};
-
-struct s_network_message_player_refuse
-{
-	s_session_id session_id;
-	long slot;
-	dword identity[3];
-};
-
 // A true result means the host handled the request, even if it refused the player.
-// The only caller, handle_player_add, passes all three arguments on the stack to match the original's code.
 // @retail 0x5efd0 standard
-bool __stdcall network_session_handle_player_add(c_network_game_session *session, long remote_index, const void *data)
+bool __stdcall network_session_handle_player_add(c_network_game_session *session, long remote_index, const void *message_data)
 {
 	bool result = false;
 
@@ -46,9 +29,9 @@ bool __stdcall network_session_handle_player_add(c_network_game_session *session
 		long member_index = network_session_find_member_by_channel(session, channel_index);
 		if (member_index != NONE && member_index != session->local_member_index)
 		{
-			const s_network_message_player_add *message = (const s_network_message_player_add *)data;
+			const s_network_message_player_add *message = (const s_network_message_player_add *)message_data;
 			const dword *identity = message->identity;
-			long player_index = network_session_add_local_player(session, member_index, message->slot, identity);
+			long player_index = network_session_add_local_player(session, member_index, message->slot, (const XUID *)identity);
 			if (player_index != NONE)
 			{
 				s_network_session_player *player = &session->players[player_index];
@@ -58,16 +41,17 @@ bool __stdcall network_session_handle_player_add(c_network_game_session *session
 			}
 			else
 			{
-			s_network_message_player_refuse refuse;
-			memset(&refuse, 0, sizeof(refuse));
-			refuse.session_id = *(s_session_id *)&session->session_id_low;
-			refuse.slot = message->slot;
-			refuse.identity[0] = identity[0];
-			refuse.identity[1] = identity[1];
-			refuse.identity[2] = identity[2];
-			s_network_session_member_state *state = &session->member_states[member_index];
-			if (state->has_channel)
-				network_observer_send_message(session->observer, session->owner_index, state->channel_index, false, _network_message_type_player_refuse, sizeof(refuse), &refuse);
+				s_network_message_player_refuse refuse;
+				memset(&refuse, 0, sizeof(refuse));
+				refuse.session_id = *(s_session_id *)&session->session_id_low;
+				refuse.slot = message->slot;
+				refuse.identity[0] = identity[0];
+				refuse.identity[1] = identity[1];
+				refuse.identity[2] = identity[2];
+				s_network_session_member_state *state = &session->member_states[member_index];
+				if (state->has_channel)
+					network_observer_send_message(session->observer, session->owner_index, state->channel_index, false,
+						_network_message_type_player_refuse, sizeof(refuse), &refuse);
 			}
 			result = true;
 		}

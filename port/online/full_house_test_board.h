@@ -517,7 +517,7 @@ static void board_waits_for_turn(const byte *object, unsigned int since)
 	{
 		board_roofs[1]++;
 		board_roofs[4] += board_plan.turns > 1;
-		board_roofs[players[board_plan.other].member_index == voice_get_member_index() ? 2 : 3]++;
+		board_roofs[players[board_plan.other].member_index == voice_get_host_member() ? 2 : 3]++;
 		board_next(PLAN_RESTS);
 	}
 	else if (since > BOARD_TURNS)
@@ -612,7 +612,7 @@ static void board_waits_for_boarding(const byte *object, unsigned int since)
 	if (board_plan.seat != NONE && out && (takes ? sits == driver_seat : sits == NONE))
 	{
 		const s_network_session_player *players = (const s_network_session_player *)voice_get_players();
-		long host_member = voice_get_member_index();
+		long host_member = voice_get_host_member();
 		(takes ? board_taken : board_thrown)++;
 		board_between[players[board_plan.other].member_index == host_member ? 0 : players[board_plan.driver].member_index == host_member ? 1 : 2]++;
 		board_next(PLAN_RESTS);

@@ -858,16 +858,16 @@ struct s_online_task_screen_view
 
 c_ui_screen *__stdcall online_task_screen_load(s_screen_parameters *parameters);
 
-void network_session_manager_leave_session_a(bool close);
-void network_session_manager_leave_session_b(bool close);
+void network_session_manager_leave_party(bool close);
+void network_session_manager_leave_match(bool close);
 
 /* Leaves both sessions and ends the online logon. The online task screens of channel 1 (0xb6) forget the
    tasks they wait for. */
 // @retail 0x148823
 void window_manager_sign_out()
 {
-	network_session_manager_leave_session_a(true);
-	network_session_manager_leave_session_b(true);
+	network_session_manager_leave_party(true);
+	network_session_manager_leave_match(true);
 	for (long i = 0; i < k_windows_per_channel; i++)
 	{
 		c_ui_screen *screens[3] =

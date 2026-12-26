@@ -23,6 +23,14 @@ void __fastcall file_path_string_separate_parts(char *path, char **name, char **
 /* Prepends the disc root unless the path starts with a drive letter, a colon and a backslash. */
 void __fastcall file_path_make_absolute(const char *path, char *dest);
 
+/* A search finds files. The second flag makes it find directories instead, and the third both. */
+enum e_file_search_flags
+{
+	_file_search_subdirectories_flag = 1 << 0,
+	_file_search_directories_flag = 1 << 1,
+	_file_search_files_and_directories_flag = 1 << 2
+};
+
 /* Fills an array with what a search with these flags finds in a directory. Returns the number of
    references, at most maximum_count. */
 long __fastcall file_search_list_files(

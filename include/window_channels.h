@@ -156,14 +156,23 @@ public:
 	long m3c;
 };
 
+/* The kinds of message a player is told of. The service has three more, which become 4 to 6. */
+enum e_channel_message_type
+{
+	_channel_message_plain,
+	_channel_message_friend_request,
+	_channel_message_game_invite,
+	_channel_message_clan_invite
+};
+
 /* a message the notification channel shows, filled in by online_notification_receive: its type picks the
    icon, its entry gives the sender's name */
 struct s_channel_message
 {
-	long type;
+	long type;                      /* an e_channel_message_type */
 	long id;
 	s_online_message_entry entry;
-	bool flags[4];
+	bool flags[4];                  /* it has text, it has a voice recording, and two more from the service */
 	byte unknown4c[4];
 };
 
@@ -263,6 +272,15 @@ struct s_menu_user_words
 	dword data[0x1c];
 };
 
+/* How a user follows a friend into a game, kept while the user's own game ends (online_friend_join_game). */
+enum e_pending_join
+{
+	_pending_join_none = 0,
+	_pending_join_alone,
+	_pending_join_leave_squad,
+	_pending_join_bring_squad
+};
+
 /* the main menu's music; main_menu_music.h describes these fields as s_main_menu_music */
 struct s_window_manager_music
 {
@@ -280,15 +298,6 @@ struct s_window_manager_music
 	long enabled;
 	long time;
 	long sound_index;
-};
-
-/* How a user follows a friend into a game, kept while the user's own game ends (online_friend_join_game). */
-enum e_pending_join
-{
-	_pending_join_none = 0,
-	_pending_join_alone,
-	_pending_join_leave_squad,
-	_pending_join_bring_squad
 };
 
 /* What can be drawn over the menus to check them. */

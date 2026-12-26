@@ -18,18 +18,7 @@
 #include "online_friends.h"
 #include "online_feedback.h"
 
-/* a service that the logon asks for; the table is in online_logon.cpp */
-struct s_online_service
-{
-	DWORD service_id;
-	long is_required;
-	bool connect;
-};
-
-#define k_online_service_count 13
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
-
-extern s_online_service g_online_logon_service_table[k_online_service_count];
 
 /* the three files that a logon downloads, each starting with a request: the network configuration, the
    matchmaking playlists and the message of the day */
@@ -49,9 +38,9 @@ static inline void online_file_request_receive(s_pending_message_header *header,
 	pending_message_request_receive(header, controller, values, 0);
 }
 
-/* Only a new logon (type 0) requests the three files, friends list and content check. A change of users
-   (type 1) skips them. Returns true for task result 1. Result 2 means an account needs management,
-   5 means the connection is down and 10 means the user list or a required service is unavailable. */
+/* Prepares what depends on the users of a new logon or of a change of users: mute lists, presence, voice and
+   the player slots. Only a new logon also asks for the three files, the friends and new content. Keeps the
+   e_online_logon_status in the task and returns whether it is connected. */
 // @retail 0x6bff0
 bool __stdcall online_logon_finish(s_online_operation_record *task)
 {
@@ -66,14 +55,14 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 			long status;
 			long controller;
 
-			if (task->type == 0)
+			if (task->type == _online_task_type_logon)
 				status = online_get_logon_users_status();
 			else
 				status = online_task_get_change_logon_status(task);
-			result = 1;
-			if (status == 1)
+			result = _online_logon_connected;
+			if (status == _online_logon_users_have_message)
 				g_online_logon_message_waiting = true;
-			else if (status == 2)
+			else if (status == _online_logon_users_need_management)
 			{
 				task->flag_bits.failed = true;
 				result = status;
@@ -89,7 +78,7 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 					g_online_logon_service_table[i].connect = false;
 					if (g_online_logon_service_table[i].is_required)
 					{
-						result = 10;
+						result = _online_logon_failed;
 						goto done;
 					}
 				}
@@ -99,7 +88,7 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 			voice_start_engine();
 			controller = player_slot_find_online_user(users);
 			bungienet_user_settings_request_all();
-			if (task->type == 0)
+			if (task->type == _online_task_type_logon)
 			{
 				online_file_request_receive((s_pending_message_header *)&g_network_configuration_online_file, controller);
 				online_file_request_receive((s_pending_message_header *)&g_matchmaking_hopper_request, controller);
@@ -109,11 +98,11 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 			}
 		}
 		else
-			result = 10;
+			result = _online_logon_failed;
 	}
 	else
-		result = 5;
+		result = _online_logon_connection_lost;
 done:
 	task->result = result;
-	return result == 1;
+	return result == _online_logon_connected;
 }

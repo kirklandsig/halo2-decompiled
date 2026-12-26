@@ -69,6 +69,9 @@ struct s_game_options_player
 
 enum { k_game_cluster_mask_words = 16 };
 
+/* The build of this game. Sessions, map caches and saved results of another build are not used. */
+enum { k_game_build_number = 0x2651 };
+
 /* The game in progress: its options, which game_options_apply fills in from offset 8 on, and what goes on
    in it. game_type is 1 for a campaign, 2 for a multiplayer game and 3 for the main menu. simulation_mode is 2 to 5 in a
    game that runs over the network, and 4 on a client that leaves the outcome of events to the host. id_a
@@ -650,6 +653,11 @@ extern s_record_pool *g_decals;
 extern s_record_pool *g_level_multiplayer_handles;
 extern s_record_pool *g_level_campaign_handles;
 
+enum
+{
+	k_impulse_sound_slot_count = 16
+};
+
 /* An impulse sound on the object source_index. The slot remembers the sound tag, its permutation
    and the tick when playback began so sound_impulse_update_unit_animations can move the object. */
 struct s_impulse_sound_slot
@@ -671,7 +679,7 @@ struct s_looping_sound_globals
 	long latest_sound_end_time;
 	long ducking_end_time;
 	word scales[0x80];
-	s_impulse_sound_slot slots[16];
+	s_impulse_sound_slot slots[k_impulse_sound_slot_count];
 	real gains[4];
 	long filter_frequency;
 	real filter_gain;

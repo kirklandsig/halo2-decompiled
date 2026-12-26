@@ -6,7 +6,7 @@
 
 class c_session_state_matchmaking;
 
-/* In party mode 11 the host waits for players and round registration before assigning teams. */
+/* The host of a new match waits for its players and their registration before it assigns the teams. */
 bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state);
 
 #endif

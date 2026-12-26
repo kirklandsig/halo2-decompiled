@@ -121,6 +121,7 @@ void session_destination_encode(s_session_join_destination *part, s_bitstream *s
 bool session_destination_decode(s_bitstream *stream, s_session_join_destination *part);
 
 struct s_session_id;
+struct s_session_summary;
 
 /* Time synchronization uses the host's session clock in milliseconds. A missing offset gives zero. */
 long network_session_time_since_start(const s_session_id *session_id);
@@ -132,8 +133,8 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session);
 
 /* The session summary starts at offset 0x3c in a parameter request and 0x8c in an update.
    The corresponding game variant offsets are 0x3dc and 0x444. */
-void __stdcall session_summary_encode(void *part, s_bitstream *stream);
-byte session_summary_decode(s_bitstream *stream, void *part);
+void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *stream);
+byte session_summary_decode(s_bitstream *stream, s_session_summary *summary);
 void __stdcall game_variant_encode(s_bitstream *stream, void *part);
 bool game_variant_decode(s_bitstream *stream, void *part);
 

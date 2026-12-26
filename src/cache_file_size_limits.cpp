@@ -4,9 +4,9 @@
 
 #include "base_definitions.h"
 #include "cache_file_size_limits.h"
+#include "map_tags_and_load_progress.h"
 
-// Returns the largest size in bytes. The types are 0 campaign, 1 multiplayer, 2 main menu, 3 shared and
-// 4 campaign shared.
+// Returns the largest size in bytes of a map of an e_map_type.
 // @retail 0x214ed0
 long cache_file_get_maximum_size(long type)
 {
@@ -14,20 +14,20 @@ long cache_file_get_maximum_size(long type)
 
 	switch (type)
 	{
-	case 1:
-		result = 0x5000000;
+	case _map_type_multiplayer:
+		result = k_maximum_multiplayer_map_size;
 		break;
-	case 2:
-		result = 0x5000000;
+	case _map_type_main_menu:
+		result = k_maximum_main_menu_map_size;
 		break;
-	case 0:
-		result = 0x11800000;
+	case _map_type_campaign:
+		result = k_maximum_campaign_map_size;
 		break;
-	case 3:
-		result = 0xb400000;
+	case _map_type_shared:
+		result = k_maximum_shared_map_size;
 		break;
-	case 4:
-		result = 0x20800000;
+	case _map_type_campaign_shared:
+		result = k_maximum_campaign_shared_map_size;
 		break;
 	}
 	return result;

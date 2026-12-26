@@ -385,7 +385,7 @@ PRIVATE __forceinline void entity_received_block_free(s_allocator_globals *sourc
 long c_simulation_entity_database::read_creation(long identifier, long *handler_index_out, dword *mask_out,
 	long block_capacity, long *count, s_update_block *blocks, s_bitstream *stream)
 {
-	long result = _replication_invalid_data;
+	long result = _replication_read_bad_data;
 	long handler_index = bitstream_read_number(stream, k_entity_type_bits);
 	c_simulation_entity_definition *handler = handlers->handlers[handler_index];
 	if (handler)
@@ -398,11 +398,11 @@ long c_simulation_entity_database::read_creation(long identifier, long *handler_
 		{
 			creation_data = network_heap_allocate(creation_size);
 			if (!creation_data)
-				result = _replication_allocation_failed;
+				result = _replication_read_failed;
 		}
 		state = handle_allocate(state_size);
 		if (!state)
-			result = _replication_allocation_failed;
+			result = _replication_read_failed;
 		if ((!creation_size || creation_data) && state)
 		{
 			if (creation_size > 0)
@@ -425,10 +425,10 @@ long c_simulation_entity_database::read_creation(long identifier, long *handler_
 					blocks[*count + 1].size = (short)state_size;
 					blocks[*count + 1].block = state;
 					*count += k_creation_block_count;
-					return _replication_read_success;
+					return _replication_read_ok;
 				}
 			}
-			result = _replication_invalid_data;
+			result = _replication_read_bad_data;
 		}
 		if (creation_data)
 			entity_received_block_free(g_network_heap.allocator, creation_data);
@@ -436,7 +436,7 @@ long c_simulation_entity_database::read_creation(long identifier, long *handler_
 			entity_received_block_free(g_network_heap.allocator, state);
 		return result;
 	}
-	return _replication_invalid_data;
+	return _replication_read_bad_data;
 }
 
 // Adds an entity that another machine created and makes what it stands for in the game. The entry takes
@@ -530,7 +530,7 @@ bool c_simulation_entity_database::write_update(dword identifier, dword flags, l
 long c_simulation_entity_database::read_update(dword identifier, long *updated_flags_out,
 	long block_capacity, long *count, s_update_block *blocks, s_bitstream *stream)
 {
-	long result = _replication_invalid_data;
+	long result = _replication_read_bad_data;
 	s_simulation_entity *entry = 0;
 	if (identifier != NONE)
 		entry = entries[ENTRY_INDEX(identifier)].identifier == identifier ? &entries[ENTRY_INDEX(identifier)] : 0;
@@ -573,21 +573,21 @@ long c_simulation_entity_database::read_update(dword identifier, long *updated_f
 					blocks[*count].size = (short)entry->state_size;
 					blocks[*count].block = state;
 					(*count)++;
-					result = _replication_read_success;
+					result = _replication_read_ok;
 				}
 				else
 					success = false;
 			}
 			if (!success)
 			{
-				result = _replication_invalid_data;
+				result = _replication_read_bad_data;
 				entity_received_block_free(g_network_heap.allocator, state);
 			}
 		}
 	}
 	else
 	{
-		result = _replication_invalid_data;
+		result = _replication_read_bad_data;
 	}
 	return result;
 }

@@ -8,7 +8,10 @@
 class c_replication_view_storage;
 struct s_simulation_definition_registry;
 struct s_simulation_distribution_dispatchers;
-struct s_flagged;
+struct s_record_pool;
+
+/* The bytes of a view's replication data, one for each view. */
+enum { k_simulation_distributed_view_size = 0xad30 };
 
 /* Connections close before the view pools become invalid. The physical memory stage reclaims the blocks
    for the pools, connections, streams and heap together. */
@@ -24,8 +27,8 @@ void __stdcall simulation_definitions_register(
 	s_simulation_definition_registry *registry, long *entity_count, long *event_count);
 
 extern s_simulation_distribution_dispatchers *g_simulation_distribution;
-extern s_flagged *g_simulation_distributed_views;
-extern s_flagged *g_simulation_views;
+extern s_record_pool *g_simulation_distributed_views;
+extern s_record_pool *g_simulation_views;
 extern void *g_network_heap_memory;
 extern long g_simulation_view_capacity;
 extern byte g_simulation_distribution_available;

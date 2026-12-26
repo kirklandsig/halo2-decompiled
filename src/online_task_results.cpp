@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* What the interface shows of an online task: the progress of a transfer, and the error string for the result
-   the task failed with. */
+/* What the interface shows of an online task: the progress of a transfer, and the dialog for the result the task
+   failed with. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,17 +8,24 @@
 #include <xtl.h>
 #include <xonline.h>
 #include "online_task_results.h"
+#include "dialog_screens.h"
 #include "layout_checks.h"
 
-/* Each entry pairs a service result with the string ID for the error dialog. */
-struct s_online_error_string
+/* The dialog that tells of a failure. The results and dialogs that have a name elsewhere have it here too. */
+struct s_online_error_dialog
 {
 	dword result;
-	dword string;
+	dword dialog;                   /* the number of a dialog, e_dialog */
 };
-CHECK_SIZE(s_online_error_string, 8);
+CHECK_SIZE(s_online_error_dialog, 8);
 
-s_online_error_string g_online_error_string_table[40] =
+enum
+{
+	k_online_error_dialog_count = 40,
+	_dialog_other_online_error = 0x6f
+};
+
+s_online_error_dialog g_online_error_string_table[k_online_error_dialog_count] =
 {
 	{ 0x80152100, 0x5e },
 	{ 0x80152101, 0x5f },
@@ -31,7 +38,7 @@ s_online_error_string g_online_error_string_table[40] =
 	{ 0x80152109, 0x66 },
 	{ 0x8015210a, 0x67 },
 	{ 0x8015210b, 0x68 },
-	{ 0x8015210c, 0x5d },
+	{ 0x8015210c, _dialog_clan_rank_too_low },
 	{ 0x8015210d, 0x69 },
 	{ 0x8015210e, 0x6a },
 	{ 0x8015210f, 0x6b },
@@ -46,16 +53,16 @@ s_online_error_string g_online_error_string_table[40] =
 	{ 0x80152008, 0x94 },
 	{ 0x80152009, 0xb6 },
 	{ 0x8015200a, 0x95 },
-	{ 0x80151000, 0x23 },
-	{ 0x80151001, 0x23 },
-	{ 0x80151002, 0x24 },
-	{ 0x80151003, 0x25 },
-	{ 0x80151004, 0x38 },
-	{ 0x80151005, 0x26 },
-	{ 0x80151006, 0x9a },
+	{ k_online_error_not_connected, _dialog_connection_unavailable },
+	{ XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE, _dialog_connection_unavailable },
+	{ XONLINE_E_LOGON_UPDATE_REQUIRED, _dialog_online_update_required },
+	{ XONLINE_E_LOGON_SERVERS_TOO_BUSY, _dialog_online_servers_busy },
+	{ XONLINE_E_LOGON_CONNECTION_LOST, _dialog_online_connection_lost },
+	{ XONLINE_E_LOGON_KICKED_BY_DUPLICATE_LOGON, _dialog_signed_in_elsewhere },
+	{ XONLINE_E_LOGON_INVALID_USER, _dialog_invalid_online_account },
 	{ 0x80151101, 0x9b },
 	{ 0x001512f0, 0x28 },
-	{ 0x80151200, 0x27 },
+	{ XONLINE_E_LOGON_USER_ACCOUNT_REQUIRES_MANAGEMENT, _dialog_account_needs_attention },
 	{ 0x8015b004, 0x9e },
 	{ 0x8015b005, 0x9f },
 	{ 0x8015b006, 0xa0 },
@@ -92,20 +99,20 @@ bool online_task_transfer_get_fraction_done(long task_index, real *progress)
 	return success;
 }
 
-/* The error dialog uses string 0x6f for results missing from the table. */
+/* Results missing from the table share one dialog. */
 // @retail 0xb4a20
-dword online_result_get_error_string(dword result)
+dword online_result_get_error_dialog(dword result)
 {
-	dword string = 0x6f;
+	dword dialog = _dialog_other_online_error;
 
-	for (dword i = 0; i < 40; i++)
+	for (dword i = 0; i < k_online_error_dialog_count; i++)
 	{
 		if (g_online_error_string_table[i].result == result)
 		{
-			string = g_online_error_string_table[i].string;
+			dialog = g_online_error_string_table[i].dialog;
 			break;
 		}
 	}
 
-	return string;
+	return dialog;
 }

@@ -21,9 +21,7 @@ enum
 	k_font_file_unit_shift = 4,
 	k_font_file_first_character_unit = 0x40400 >> k_font_file_unit_shift,
 
-	/* the reads of the fonts in the asynchronous queue: the category, and the priority without and with somebody who
-	   waits */
-	k_font_async_category = 7,
+	/* the reads of the fonts in the asynchronous queue: the priority without and with somebody who waits */
 	k_font_read_priority = 2,
 	k_font_waited_read_priority = 6
 };

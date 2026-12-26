@@ -404,7 +404,7 @@ void online_y_menu_delete_strangers_messages(s_online_message_entry *messages, l
 		if (messages)
 			xuid = (XUID const *)&messages->sender_xuid_low;
 
-		if ((messages->flags & k_online_message_is_plain_flag) && !friends_list_contains(xuid) && !clan_members_list_contains(xuid))
+		if ((messages->flags & _online_message_plain_flag) && !friends_list_contains(xuid) && !clan_members_list_contains(xuid))
 		{
 			online_message_delete(screen->controller_index, messages->message_id, false);
 		}

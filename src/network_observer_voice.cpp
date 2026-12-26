@@ -20,8 +20,8 @@ long __stdcall network_observer_channel_write_voice(long channel_index, long cap
 		bool found_session = false;
 		switch (g_voice_globals.session_kind)
 		{
-		case 1: found_session = network_session_manager_get_party(&session); break;
-		case 2: found_session = network_session_manager_get_match(&session); break;
+		case _network_session_kind_party: found_session = network_session_manager_get_party(&session); break;
+		case _network_session_kind_match: found_session = network_session_manager_get_match(&session); break;
 		}
 		if (found_session)
 		{

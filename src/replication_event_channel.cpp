@@ -7,6 +7,20 @@
 #include "simulation_event_dispatch_and_controls.h"
 #include "replication_event_channel.h"
 #include "simulation_entity_identifier.h"
+#include "replication_entity_channel.h"
+#include "simulation_view_records.h"
+#include "network_session_records.h"
+
+enum
+{
+	k_replication_event_type_bits = 5,
+	k_replication_event_type_limit = 1 << k_replication_event_type_bits,
+	k_replication_event_reference_bits = k_entity_index_bits + k_entity_salt_bits,
+
+	/* the bit that starts an event, its type, and the bit that tells whether there is a first entity; the bit for
+	   the second one is counted after it */
+	k_replication_event_start_bits = 1 + k_replication_event_type_bits + 1
+};
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
@@ -35,20 +49,20 @@ bool c_replication_event_channel::v0()
 // Measures time in the queue in milliseconds using the current network clock.
 static __forceinline long replication_node_get_age(s_replication_event_node const *node)
 {
-    bool fixed_time = g_network_time_is_fixed;
-    long queued_at = node->time;
-    long now;
-    if (fixed_time)
-        now = g_network_time_fixed_value;
-    else
-        now = GetTickCount();
-    return now - queued_at;
+	bool fixed_time = g_network_time_is_fixed;
+	long queued_at = node->time;
+	long now;
+	if (fixed_time)
+		now = g_network_time_fixed_value;
+	else
+		now = GetTickCount();
+	return now - queued_at;
 }
 
 static __forceinline void replication_node_get_priority(c_replication_event_channel *channel, s_replication_event_node *node, long observers, real *priority, long *size)
 {
-    s_replication_event_queue *queue = channel->owner;
-    queue->manager->v4(node, observers, priority, size);
+	s_replication_event_queue *queue = channel->owner;
+	queue->manager->v4(node, observers, priority, size);
 }
 
 // Skips events already in flight and removes expired events for this machine.
@@ -93,15 +107,15 @@ long c_replication_event_channel::v1(long observers, long max_count, void *entri
 						s_replication_event_candidate *entry = entry_pointer;
 						count++;
 						entry_pointer++;
-						size += 7;
+						size += k_replication_event_start_bits;
 						if (node->first_entity_index != NONE)
-							size += 14;
+							size += k_replication_event_reference_bits;
 						size++;
 						long second_handle = node->second_entity_index;
 						*(volatile long *)&entries = size;
 						if (second_handle != NONE)
 						{
-							size += 14;
+							size += k_replication_event_reference_bits;
 							*(volatile long *)&entries = size;
 						}
 						entry->channel_index = child_index;
@@ -126,19 +140,19 @@ long c_replication_event_channel::v1(long observers, long max_count, void *entri
 
 static __forceinline void sender_write_type(s_bitstream *stream, dword type)
 {
-	if (type >= 32)
+	if (type >= k_replication_event_type_limit)
 	{
 		char message[256];
 		message[0] = 0;
-		csprintf_256(message, "%u exceeds max value of %u", type, 32);
+		csprintf_256(message, "%u exceeds max value of %u", type, k_replication_event_type_limit);
 	}
-	bitstream_write_number(stream, type, 5);
+	bitstream_write_number(stream, type, k_replication_event_type_bits);
 }
 
 static __forceinline void replication_node_write_data(c_replication_event_channel *channel, s_replication_event_node *node, s_bitstream *stream)
 {
-    s_replication_event_queue *queue = channel->owner;
-    queue->manager->v2(node->definition_index, node->size, node->data, stream);
+	s_replication_event_queue *queue = channel->owner;
+	queue->manager->v2(node->definition_index, node->size, node->data, stream);
 }
 
 static __forceinline void replication_node_link_free(s_replication_packet_event_link *link)
@@ -151,7 +165,7 @@ static __forceinline void replication_node_link_free(s_replication_packet_event_
 	globals->count--;
 }
 
-// Writes a five-bit event type, up to two entity references and the event data.
+// Writes the type of an event, up to two entity references and the event data.
 // The event stays pending if the write would leave too few reserved bits.
 // @retail 0x97240
 void c_replication_event_channel::v3(s_replication_event_node *node, long entity_operation, long observers, long key, s_bitstream *stream, long reserved_bits)
@@ -178,7 +192,7 @@ void c_replication_event_channel::v3(s_replication_event_node *node, long entity
 		else
 		{
 			request = 0;
-			has_allocation_error = 1;
+			has_allocation_error = true;
 		}
 	}
 	if (!has_allocation_error && request)
@@ -193,7 +207,7 @@ void c_replication_event_channel::v3(s_replication_event_node *node, long entity
 			stream_write_bit(stream, true);
 			sender_write_type(stream, node->definition_index);
 			items = &node->first_entity_index;
-			long remaining = 2;
+			long remaining = k_event_entity_limit;
 			do
 			{
 				long item = *items;
@@ -221,24 +235,24 @@ void c_replication_event_channel::v3(s_replication_event_node *node, long entity
 			}
 		}
 		else
-			has_allocation_error = 1;
+			has_allocation_error = true;
 	}
 }
 
 PRIVATE __forceinline long replication_event_read_data(c_replication_event_channel *channel, long type, dword *references, long *produced, dword *data, s_bitstream *stream)
 {
-    s_replication_event_queue *queue = channel->owner;
-    return queue->manager->v0(type, references, 1, produced, data, stream);
+	s_replication_event_queue *queue = channel->owner;
+	return queue->manager->v0(type, references, 1, produced, data, stream);
 }
 
-// Reads events into separate blocks until a clear bit ends the channel.
+// Reads events into separate blocks until a clear bit ends the channel. Returns an e_replication_read_error.
 // @retail 0x974c0
 long c_replication_event_channel::v5(dword key, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count_out)
 {
 	long count = 0;
-	long error = 0;
+	long error = _replication_read_ok;
 	if (has_allocation_error)
-		error = 2;
+		error = _replication_read_failed;
 	else
 	{
 		// Reuses the argument slots for the output cursor and item count to match the original's code.
@@ -250,27 +264,28 @@ long c_replication_event_channel::v5(dword key, s_bitstream *stream, long max_bl
 				break;
 			if (count >= max_blocks)
 			{
-				error = 3;
+				error = _replication_read_bad_data;
 				break;
 			}
 
-			long type = bitstream_read_number(input, 5);
-			if (type < 0 || type >= 32)
+			long type = bitstream_read_number(input, k_replication_event_type_bits);
+			if (type < 0 || type >= k_replication_event_type_limit)
 			{
-				error = 3;
+				error = _replication_read_bad_data;
 				break;
 			}
 
 			long *item_count = (long *)&blocks;
 			*item_count = 0;
-			dword items[2];
+			dword items[k_event_entity_limit];
 			dword data[2];
-			for (long i = 0; i < 2; i++)
+			for (long i = 0; i < k_event_entity_limit; i++)
 			{
 				if (stream_read_bit(input))
 				{
-					dword low = bitstream_read_number(input, 10);
-					items[i] = low | ((byte)bitstream_read_number(input, 4) << 28);
+					dword low = bitstream_read_number(input, k_entity_index_bits);
+					items[i] = low | ((byte)bitstream_read_number(input,
+						k_entity_salt_bits) << k_entity_salt_shift);
 				}
 				else
 					items[i] = NONE;
@@ -386,7 +401,7 @@ s_replication_observer_set *c_replication_relevance_source::v0()
 	void *table = state->world;
 	sub.owner = this;
 	sub.count = 0;
-	if (((1 << state->kind) & 0x14) != 0)
+	if (((1 << state->kind) & k_client_view_mask) != 0)
 	{
 		sub.flag = state->is_synchronized == 0;
 		sub.value = state->player_mask;
@@ -394,7 +409,7 @@ s_replication_observer_set *c_replication_relevance_source::v0()
 		if (options != 0 && options->is_running != 0)
 		{
 			s_record_pool *headers = g_object_headers;
-			for (long i = 0; i < 4; i++)
+			for (long i = 0; i < MAXIMUM_PLAYERS_PER_MACHINE; i++)
 			{
 				s_replication_world_player *match = simulation_world_find_player_by_controller(table, &key, i);
 				if (match != 0)
@@ -421,7 +436,7 @@ s_replication_observer_set *c_replication_relevance_source::v0()
 	}
 	else
 	{
-		sub.flag = 0;
+		sub.flag = false;
 		sub.value = NONE;
 	}
 	return &sub;
@@ -443,13 +458,15 @@ void c_replication_relevance_source::v1(long control_index, long observers, real
 bool replication_entity_is_being_deleted(s_event_relevance_source *world, long handle)
 {
 	s_replication_entity_channel_view *table = &world->a->block->table;
-	long index = handle & 0x3ff;
+	long index = handle & k_entity_index_mask;
 	bool result = false;
-	if ((handle & 0x3ff) >= 0 && (dword)(handle & 0x3ff) < 0x400 && table->slots[index].handle == handle)
+	if ((handle & k_entity_index_mask) >= 0 &&
+		(dword)(handle & k_entity_index_mask) < k_entity_slot_count &&
+		table->slots[index].handle == handle)
 	{
 		byte flags = table->flags->entries[index].flags;
-		if (flags & 4)
-			result = (flags >> 1) & 1;
+		if (flags & _replication_slot_locally_owned_flag)
+			result = (flags >> 1) & 1;	/* _replication_slot_marked_for_deletion_flag */
 	}
 	return result;
 }
@@ -459,7 +476,7 @@ bool replication_entity_is_being_deleted(s_event_relevance_source *world, long h
 bool c_replication_packet_client::v2(bool *is_reliable)
 {
 	bool result = false;
-	for (long i = 0; i < 3; i++)
+	for (long i = 0; i < k_replication_packet_channel_count; i++)
 	{
 		c_view_replicator *child = children[i];
 		if (child != 0 && child->v0())

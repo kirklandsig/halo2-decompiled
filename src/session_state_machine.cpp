@@ -24,7 +24,7 @@ void session_owner_update(s_session_owner_view *owner)
 			long data_size = owner->data_size;
 			void *data = data_size > 0 ? owner->data : NULL;
 			long next = owner->requested_state;
-			long current = owner->mode;
+			long current = owner->state;
 
 			owner->is_changing_state = true;
 			// A request for the current state clears the pending flag but skips both callbacks.
@@ -34,7 +34,7 @@ void session_owner_update(s_session_owner_view *owner)
 				c_session_state *to = owner->states[next];
 
 				from->leave((long)to);
-				owner->mode = next;
+				owner->state = next;
 				to->enter((long)from, data_size, (long)data);
 			}
 			owner->is_changing_state = false;
@@ -43,7 +43,7 @@ void session_owner_update(s_session_owner_view *owner)
 		{
 			owner->is_updating_state = true;
 
-			bool busy = owner->states[owner->mode]->update();
+			bool busy = owner->states[owner->state]->update();
 
 			owner->is_updating_state = false;
 			if (!busy && !owner->state_change_pending)

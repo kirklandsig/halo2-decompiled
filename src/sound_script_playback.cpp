@@ -39,10 +39,10 @@ static inline long sound_play_unpositioned(s_sound_label_play const *play)
 {
 	s_sound_request request;
 
-	request.location.distance_mode = 0;
+	request.location.distance_mode = _sound_distance_from_point;
 	request.location.flags = 0;
-	request.location.audible = 0;
-	request.location.requested_audible = 0;
+	request.location.spatialization = _sound_spatialization_none;
+	request.location.requested_spatialization = _sound_spatialization_none;
 	request.location.scale = play->scale;
 	request.location.gain = 0;
 	request.object_index = NONE;
@@ -66,7 +66,7 @@ struct s_local_camera_matrix_view
 struct s_local_cameras_matrix_view
 {
 	byte unknown00[0x88];
-	s_local_camera_matrix_view cameras[4];
+	s_local_camera_matrix_view cameras[k_sound_listener_count];
 };
 
 struct s_sound_system_clock_view;
@@ -83,19 +83,13 @@ struct s_sound_globals_distance_view
 	s_playback_distance_view *playback_bounds;
 };
 
-struct s_sound_class_minimum_view
-{
-	byte unknown00[0x18];
-	real minimum_distance;
-};
-
 struct s_unknown_5c;
 
 static inline long local_player_first_index(void)
 {
 	long result = NONE;
 
-	for (long i = 0; i < 4; i++)
+	for (long i = 0; i < k_sound_listener_count; i++)
 	{
 		if (g_local_player_assignments->entries[i] != NONE)
 		{
@@ -116,7 +110,7 @@ void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 
 	if (camera->active)
 	{
-		real radians = angle * 0.017453292f;
+		real radians = angle * 0.017453292f;	/* from degrees */
 		vector3f direction;
 		s_sound_definition *definition = sound_definition_get(tag_index);
 		real distance;
@@ -127,9 +121,8 @@ void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 		direction.j = (real)sin(radians);
 		direction.k = 0.0f;
 
-		/* Flag 0x400 selects the sound class distance instead of the one in the sound globals. */
-		if (definition->flags & 0x400)
-			distance = ((s_sound_class_minimum_view *)sound_class_by_index(definition->sound_class_index))->minimum_distance;
+		if (definition->flags & _sound_definition_class_minimum_distance_flag)
+			distance = sound_class_by_index(definition->sound_class_index)->minimum_distance;
 		else
 			distance = ((s_sound_globals_distance_view *)g_sound_globals_definition)->playback_bounds[definition->playback_bounds_index].minimum_distance;
 

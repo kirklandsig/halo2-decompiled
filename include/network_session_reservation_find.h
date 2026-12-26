@@ -4,11 +4,14 @@
 #ifndef NETWORK_SESSION_RESERVATION_FIND_H
 #define NETWORK_SESSION_RESERVATION_FIND_H
 
-struct s_reservation_session;
-struct s_reservation;
+#include <xtl.h>
+#include <xonline.h>
 
-/* The first active match on all 12 identity bytes wins. A miss leaves the optional output untouched. */
+class c_network_game_session;
+struct s_network_session_reservation;
+
+/* The first active reservation with this user ID wins. A miss leaves the optional output untouched. */
 bool __fastcall network_session_find_reservation(
-	s_reservation_session *session, const void *identity, s_reservation **reservation_out);
+	c_network_game_session *session, const XUID *identity, s_network_session_reservation **reservation_out);
 
 #endif

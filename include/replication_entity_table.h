@@ -1,4 +1,4 @@
-/* Up to 15 channels share 1024 eight-byte entity slots. */
+/* The entity slots that all channels share. */
 
 #ifndef REPLICATION_ENTITY_TABLE_H
 #define REPLICATION_ENTITY_TABLE_H
@@ -7,7 +7,12 @@
 
 struct s_handle_peers;
 class c_replication_entity_channel;
-struct s_handle_creation;
+
+/* Each chain member carries two payload items for creation data and state. */
+struct s_handle_creation
+{
+	dword data[4];
+};
 
 long __fastcall replication_table_get_chain(s_handle_peers *peers, long handle, long *handles);
 
@@ -20,7 +25,7 @@ long __fastcall replication_table_allocate(s_handle_peers *peers);
 /* Advances the slot sequence and queues the new local entity for creation on every attached channel. */
 long __fastcall replication_table_create(s_handle_peers *peers, long index);
 
-/* Builds a chain of up to four handles from the tail back to the head. If allocation fails, the slots
+/* Builds a chain of up to k_maximum_replication_chain_length handles from the tail back to the head. If allocation fails, the slots
    already reserved remain in use. */
 bool __fastcall replication_table_create_chain(s_handle_peers *peers, long count, long *handles);
 

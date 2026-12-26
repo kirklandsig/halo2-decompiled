@@ -18,26 +18,30 @@
 #include "sound_driver_voices_and_fades.h"
 #include "layout_checks.h"
 
+/* levels in decibels, as the bits of reals: -6.02, which is half the gain, and -3 */
+#define k_half_gain_bits 0xc0c0a8c1
+#define k_minus_3_decibels_bits 0xc0400000
+
 struct s_sound_effect_buffers;
 struct s_sound_i3dl2_parameters;
 struct s_sound_send_parameters;
 struct s_sound_mixbin_source;
 
-/* send levels; s_sound_effect_settings in sound_stream_codecs.cpp names them by their use */
+/* the levels of the sends (sound_stream_codecs.cpp) */
 struct s_sound_effect_settings
 {
-	s_decibels level00;
-	s_decibels level04;
-	s_decibels level08;
-	s_decibels level0c;
-	s_decibels level10;
+	s_decibels direct_front_level;
+	s_decibels direct_rear_level;
+	s_decibels split_front_level;
+	s_decibels split_rear_level;
+	s_decibels mono_send_level;
 	s_decibels gain;
 	real unknown18;
-	s_decibels level1c;
-	s_decibels level20;
-	s_decibels level24;
-	s_decibels level28;
-	s_decibels level2c;
+	s_decibels surround_front_level;
+	s_decibels surround_center_level;
+	s_decibels stereo_front_level;
+	s_decibels stereo_center_level;
+	s_decibels stereo_send_level;
 	byte unknown30[0x10];
 };
 
@@ -60,17 +64,6 @@ public:
 
 c_sound_effects g_sound_driver_effects;
 
-/* the fields of the WMA codec that the start of the driver sets */
-struct s_sound_wma_codec_view
-{
-	void *vtable;
-	long stream;
-	long field08;
-	long field0c;
-	long output_capacity;
-	void *decoded_samples;
-};
-
 struct s_sound_listener_environment;
 struct s_sound_listener
 {
@@ -82,10 +75,10 @@ struct s_sound_listener
 	s_sound_listener_environment const *environments;
 };
 
-/* How many streams and voices to make. The three stream types are mono and stereo ADPCM and decoded WMA. */
+/* How many streams of each type (e_sound_channel_type) and how many voices to make. */
 struct s_sound_driver_counts
 {
-	short channels[3];
+	short channels[k_sound_channel_type_count];
 	byte unknown06[6];
 	short voices;
 };
@@ -98,8 +91,7 @@ bool sound_effects_load_image(LPDIRECTSOUND direct_sound);
 void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound);
 void sound_driver_create_impulse_buffer(LPDIRECTSOUNDBUFFER *buffer_reference);
 
-// Returns false if the speaker configuration cannot be read. On success, records surround output
-// only if the low word is 2 and the 0x10000 bit is set.
+// Asks the device whether the speakers are set up for surround sound. Returns false if it does not know.
 PRIVATE __forceinline bool sound_driver_query_surround(void)
 {
 	DWORD speaker_flags;
@@ -131,12 +123,13 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 	{
 		if (sound_driver_query_surround())
 		{
-			for (long mixbin = 0; mixbin <= 31; mixbin++)
+			for (long mixbin = 0; mixbin <= k_mixbin_count - 1; mixbin++)
 				SOUND_DRIVER_GLOBALS->direct_sound->SetMixBinHeadroom(mixbin, 0);
 			SOUND_DRIVER_GLOBALS->direct_sound->SetRolloffFactor(0.0f, DS3D_DEFERRED);
 			DirectSoundUseLightHRTF4Channel();
 			if (sound_effects_load_image(SOUND_DRIVER_GLOBALS->direct_sound))
 			{
+				/* the listener, and the WMA codec without memory yet */
 				s_sound_listener listener;
 				memset(&listener, 0, sizeof(listener));
 				listener.forward = *g_real_math_forward3d;
@@ -144,10 +137,11 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 				sound_driver_set_listener(&listener);
 				result = true;
 				sound_driver_static_block_initialize();
-				((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->stream = 0;
-				((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->decoded_samples = NULL;
-				((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)->output_capacity = 0x10000;
-				for (long type = 0; type < 3; type++)
+				SOUND_WMA_CODEC->stream = 0;
+				SOUND_WMA_CODEC->decoded_samples = NULL;
+				SOUND_WMA_CODEC->output_capacity = k_wma_packet_size;
+				/* the channels of each type and the standard voices */
+				for (long type = 0; type < k_sound_channel_type_count; type++)
 				{
 					long first = SOUND_DRIVER_GLOBALS->channel_count;
 					SOUND_DRIVER_GLOBALS->first_channel[type] = SOUND_DRIVER_GLOBALS->channel_count;
@@ -164,21 +158,20 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 				for (long voice = 0; result && voice < counts->voices; voice++)
 					result = result && sound_driver_voice_create_buffer(voice);
 				sound_effects_create_input_voices(SOUND_DRIVER_GLOBALS->direct_sound);
-				/* Levels in decibels, as the bits of reals: 0xc0c0a8c1 is -6.02, half the gain, and
-				   0xc0400000 is -3. */
+				/* the levels of the effect sends until sound_mix_apply sets those of the map */
 				SOUND_DRIVER_GLOBALS->effect_levels_a[0] = 0;
-				SOUND_DRIVER_GLOBALS->effect_levels_a[1] = 0xc0c0a8c1;
+				SOUND_DRIVER_GLOBALS->effect_levels_a[1] = k_half_gain_bits;
 				SOUND_DRIVER_GLOBALS->effect_levels_b[0] = 0;
-				SOUND_DRIVER_GLOBALS->effect_levels_b[1] = 0xc0c0a8c1;
-				((dword *)SOUND_DRIVER_GLOBALS->effect_settings)[0] = 0xc0c0a8c1;
-				((dword *)SOUND_DRIVER_GLOBALS->effect_settings)[1] = 0xc0400000;
-				((dword *)SOUND_DRIVER_GLOBALS->effect_settings)[2] = 0xc0c0a8c1;
-				((dword *)SOUND_DRIVER_GLOBALS->effect_settings)[7] = 0xc0c0a8c1;
+				SOUND_DRIVER_GLOBALS->effect_levels_b[1] = k_half_gain_bits;
+				((dword *)SOUND_DRIVER_GLOBALS->effect_settings)[0] = k_half_gain_bits;
+				((dword *)SOUND_DRIVER_GLOBALS->effect_settings)[1] = k_minus_3_decibels_bits;
+				((dword *)SOUND_DRIVER_GLOBALS->effect_settings)[2] = k_half_gain_bits;
+				((dword *)SOUND_DRIVER_GLOBALS->effect_settings)[7] = k_half_gain_bits;
 				/* the mix bins of the left, right and reverb sends; each gets a plain and a 3D buffer */
-				SOUND_DRIVER_GLOBALS->effect_mixbins[0] = 23;
-				SOUND_DRIVER_GLOBALS->effect_mixbins[1] = 24;
-				SOUND_DRIVER_GLOBALS->effect_mixbins[2] = 25;
-				for (long send = 0; send < 3; send++)
+				SOUND_DRIVER_GLOBALS->effect_mixbins[0] = _mixbin_left_send;
+				SOUND_DRIVER_GLOBALS->effect_mixbins[1] = _mixbin_right_send;
+				SOUND_DRIVER_GLOBALS->effect_mixbins[2] = _mixbin_reverb_send;
+				for (long send = 0; send < k_sound_effect_send_count; send++)
 				{
 					long mixbin = SOUND_DRIVER_GLOBALS->effect_mixbins[send];
 					LPDIRECTSOUNDBUFFER *spatial_buffer = &SOUND_DRIVER_GLOBALS->effect_buffers_b[send];
@@ -207,20 +200,26 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 					}
 				}
 				sound_driver_set_effects((c_sound_driver_effects *)&g_sound_driver_effects);
-				/* One group of four buffers for each of the two reverbs brings its output to the 3D
-				   speaker bins 6 to 9. sound_driver_end_frame sets their volumes. */
-				long input_mixbins[8] = {15, 16, 17, 18, 19, 20, 21, 22};
-				long output_mixbins[4] = {6, 7, 8, 9};
-				for (long group = 0; group < 2; group++)
+				/* One group of four buffers for each of the two reverbs brings its output to the speakers.
+				   sound_driver_end_frame sets their volumes. */
+				long input_mixbins[k_sound_driver_reverb_count * k_reverb_output_count] =
 				{
-					for (long i = 0; i < 4; i++)
+					_mixbin_first_reverb_output, _mixbin_first_reverb_output + 1, _mixbin_first_reverb_output + 2,
+					_mixbin_first_reverb_output + 3, _mixbin_first_reverb_output + 4, _mixbin_first_reverb_output + 5,
+					_mixbin_first_reverb_output + 6, _mixbin_first_reverb_output + 7
+				};
+				long output_mixbins[k_reverb_output_count] =
+					{ _mixbin_front_left, _mixbin_front_right, _mixbin_rear_left, _mixbin_rear_right };
+				for (long group = 0; group < k_sound_driver_reverb_count; group++)
+				{
+					for (long i = 0; i < k_reverb_output_count; i++)
 					{
-						LPDIRECTSOUNDBUFFER *buffer = &SOUND_DRIVER_GLOBALS->submix_buffers[group * 4 + i];
+						LPDIRECTSOUNDBUFFER *buffer = &SOUND_DRIVER_GLOBALS->submix_buffers[group * k_reverb_output_count + i];
 						DSBUFFERDESC description;
 						memset(&description, 0, sizeof(DSBUFFERDESC));
 						description.dwSize = sizeof(description);
 						description.dwFlags = DSBCAPS_FXIN2;
-						description.dwInputMixBin = input_mixbins[group * 4 + i];
+						description.dwInputMixBin = input_mixbins[group * k_reverb_output_count + i];
 						if (SUCCEEDED(SOUND_DRIVER_GLOBALS->direct_sound->CreateSoundBuffer(&description, buffer, NULL)))
 						{
 							(*buffer)->SetVolume(0);
@@ -235,7 +234,8 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 						}
 					}
 				}
-				for (long impulse = 0; impulse < 2; impulse++)
+				/* the impulse buffers, and all volumes at full */
+				for (long impulse = 0; impulse < k_sound_driver_impulse_count; impulse++)
 				{
 					sound_driver_create_impulse_buffer(&SOUND_DRIVER_GLOBALS->impulse_buffers[impulse]);
 					SOUND_DRIVER_GLOBALS->impulse_ids[impulse] = NONE;

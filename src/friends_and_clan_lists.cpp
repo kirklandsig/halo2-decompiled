@@ -47,13 +47,12 @@
 
 enum
 {
-	k_clan_member_limit = 100,
 	/* the players who sent the user a clan invitation, whom the clan's list shows too */
 	k_clan_invite_sender_limit = 20,
 
 	/* both lists end with an empty entry */
 	k_friends_list_capacity = MAX_FRIENDS + 1,
-	k_clan_members_list_capacity = k_clan_member_limit + k_clan_invite_sender_limit + 1,
+	k_clan_members_list_capacity = k_clan_maximum_members + k_clan_invite_sender_limit + 1,
 
 	k_player_clan_map_capacity = 300,
 	k_clan_display_name_capacity = 300,
@@ -175,7 +174,7 @@ void online_task_screen_end(c_online_task_screen *screen, bool show_error)
 	}
 	online_task_screen_finish(screen);
 	if (failed && show_error)
-		dialog_ok_show(_window_channel_dialog, online_result_get_error_string(screen->result), k_window_channel_shared_window, screen->user_flags, 0, 0);
+		dialog_ok_show(_window_channel_dialog, online_result_get_error_dialog(screen->result), k_window_channel_shared_window, screen->user_flags, 0, 0);
 }
 
 // @retail 0x1a2ca7
@@ -207,7 +206,7 @@ void __stdcall online_task_screen_end_clan_change(c_online_task_screen *screen)
 	}
 	online_task_screen_finish(screen);
 	if (failed)
-		dialog_ok_show(_window_channel_dialog, online_result_get_error_string(screen->result), k_window_channel_shared_window, screen->user_flags, 0, 0);
+		dialog_ok_show(_window_channel_dialog, online_result_get_error_dialog(screen->result), k_window_channel_shared_window, screen->user_flags, 0, 0);
 	player_slot_refresh_clan(screen->get_controller_index());
 	clan_identity_cache_clear();
 	player_slot_send_session_record(screen->get_controller_index());
@@ -237,7 +236,7 @@ void __stdcall online_task_screen_end_clan_edit(c_online_task_screen *screen)
 	}
 	online_task_screen_finish(screen);
 	if (failed)
-		dialog_ok_show(_window_channel_dialog, online_result_get_error_string(screen->result), k_window_channel_shared_window, screen->user_flags, 0, 0);
+		dialog_ok_show(_window_channel_dialog, online_result_get_error_dialog(screen->result), k_window_channel_shared_window, screen->user_flags, 0, 0);
 	clan_identity_cache_clear();
 }
 
@@ -875,7 +874,7 @@ void friends_lists_request_presence()
 		s_list_item_iterator iterator;
 
 		{
-			XUID users[k_clan_member_limit + k_clan_invite_sender_limit];
+			XUID users[k_clan_maximum_members + k_clan_invite_sender_limit];
 			long user_count = 0;
 
 			iterator.iterator.data = g_online_player_data.clan_members_list;
@@ -1326,7 +1325,7 @@ void clan_members_update()
 		if (status == _online_task_has_first_results || status == _online_task_finished)
 		{
 			XONLINE_USER user;
-			XUID members[k_clan_member_limit];
+			XUID members[k_clan_maximum_members];
 			DWORD member_count = NUMBEROF(members);
 			long added_count;
 

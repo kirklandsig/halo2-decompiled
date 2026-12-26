@@ -27,8 +27,6 @@
 
 enum
 {
-	_cache_copy_state_cleanup = 0x11,
-	_cache_copy_result_cancelled = 2,
 	k_local_player_count = 4,
 	_hud_string_checkpoint_saving = 0x120006a0,
 	_hud_string_checkpoint_saved = 0x100006a1,
@@ -140,10 +138,10 @@ void main_request_map_unload(void)
 // @retail 0x12bf40
 void main_finish_background_work(void)
 {
-	if (g_cache_copy_globals.state && g_cache_copy_globals.state < _cache_copy_state_cleanup)
+	if (g_cache_copy_globals.state && g_cache_copy_globals.state < _cache_copy_state_clean_up)
 	{
-		g_cache_copy_globals.result = _cache_copy_result_cancelled;
-		g_cache_copy_globals.state = _cache_copy_state_cleanup;
+		g_cache_copy_globals.result = _cache_copy_result_stopped;
+		g_cache_copy_globals.state = _cache_copy_state_clean_up;
 	}
 	async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
 }

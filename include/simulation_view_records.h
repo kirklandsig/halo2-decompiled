@@ -46,9 +46,9 @@ struct s_simulation_view_data
 	s_simulation_view_baseline baseline;
 };
 
-/* View types name the remote end. The two machines must agree on a state ID
-   before a view can become established or synchronized. */
-enum
+/* What a view connects. The type names the other machine. A synchronous game sends every machine the actions of
+   all players for each tick, a distributed one sends clients the state of its objects. */
+enum e_simulation_view_type
 {
 	_view_unused = 0,
 	_view_synchronous_authority = 1,
@@ -57,7 +57,9 @@ enum
 	_view_distributed_client = 4
 };
 
-enum
+/* How far a view is. The two machines must agree on a state ID before it can become established or
+   synchronized. */
+enum e_simulation_view_state
 {
 	_view_inactive = 0,
 	_view_handshake = 1,
@@ -71,7 +73,7 @@ class c_simulation_view
 {
 public:
 	word unknown00;
-	short type;
+	short type;                     /* an e_simulation_view_type */
 	long datum_index;
 	s_simulation_view_data *data;
 	c_simulation_world_state *world;

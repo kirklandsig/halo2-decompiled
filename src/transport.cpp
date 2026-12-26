@@ -14,20 +14,13 @@
 #include "network_session_codecs.h"
 #include "record_pool.h"
 #include "transport_title_address_forget.h"
+#include "xnet_key_registry.h"
 
 s_transport_globals g_transport_globals;
 
 DWORD g_transport_ethernet_link_status;
 
 /* A valid slot marks a registration that transport_shutdown must release. */
-struct s_xnet_registry_entry
-{
-	bool valid;
-	byte unknown1[7];
-	XNKID kid;
-	XNKEY key;
-};
-
 void transport_address_cache_initialize(void);
 
 void transport_start_network_libraries(void);
@@ -201,7 +194,7 @@ void transport_shutdown(void)
 		qos_attempts_release_all();
 		for (long key = 0; key < 8; key++)
 		{
-			s_xnet_registry_entry *entry = &(*(s_xnet_registry_entry (*)[8])g_transport_and_bandwidth_globals.key_registry)[key];
+			s_xnet_registry_entry *entry = SESSION_KEY_ENTRY(key);
 			if (entry->valid)
 			{
 				XNetUnregisterKey(&entry->kid);

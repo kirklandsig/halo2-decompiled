@@ -7,6 +7,24 @@
 #include <xtl.h>
 #include "job_queue.h"
 
+/* What a task is for. Waiting for a category waits for all of its tasks (async_category_has_tasks). */
+enum e_async_task_purpose
+{
+	_async_category_map_slots,             /* the files on the hard disk that maps are copied to */
+	_async_category_map_copy,
+	_async_category_map_tags,              /* also the file of recently met players */
+	_async_category_textures,
+	_async_category_geometry,
+	_async_category_sounds,
+	_async_category_animations,
+	_async_category_fonts,
+	_async_category_saved_state            /* saved games and preferences */
+};
+
+/* The usual priority of a task whose result the game waits for. The caches use 7 and 8 for what is needed at
+   once, and lower ones for what is only likely to be needed. */
+enum { k_async_priority_waited_for = 6 };
+
 /* Each list has its own mutex. The worker takes one semaphore count per callback and restores it
    if the task needs another turn. */
 struct s_async_globals
@@ -61,6 +79,7 @@ void async_wait_until_done(bool volatile *done, bool idle);
 unsigned long __stdcall async_thread_proc(void *parameter);
 
 /* The nonblocking file operations return a task number. */
+/* The values for opening a file are in async_file_tasks.h. */
 long async_open_queue_task(char const *path, dword access_flags, long disposition, dword file_flags, long category, long priority, s_file_handle *file, bool volatile *done);
 bool async_copy_file(s_file_handle source, s_file_handle destination, long category);
 long async_read_queue_task(s_file_handle file, void *buffer, dword size, dword offset, long category, long priority, dword *bytes_read, bool volatile *done);

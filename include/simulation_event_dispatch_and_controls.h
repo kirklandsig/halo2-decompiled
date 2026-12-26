@@ -16,10 +16,6 @@
 
 enum
 {
-	_replication_read_success = 0,
-	_replication_allocation_failed = 2,
-	_replication_invalid_data = 3,
-	k_replication_payload_capacity = 8,
 	_payload_control = 9,
 	_payload_motion = 10,
 	_payload_entity_creation = 0xc,
@@ -87,8 +83,7 @@ public:
 };
 
 /* An item that a channel offers for the next packet. size is in bits. entity_operation is only used by the
-   entity channel: 1 creation, 2 deletion, 3 creation of a chain, 4 deletion of a chain, 5 update; the
-   others give NONE. */
+   entity channel, for an e_replication_entity_message; the others give NONE. */
 struct s_replication_update_candidate
 {
 	long channel_index;
@@ -111,8 +106,11 @@ enum
 	k_player_control_count = 16,
 	k_actor_control_count = 16,
 	k_control_count = k_player_control_count + k_actor_control_count,
+	/* sets of e_simulation_view_type */
 	k_authority_view_mask = 0xa,
+	k_synchronous_client_view_mask = 4,
 	k_distributed_client_view_mask = 0x10,
+	k_client_view_mask = 0x14,
 	k_event_channel_count = 15
 };
 
@@ -150,11 +148,7 @@ public:
 
 enum
 {
-	k_event_entity_limit = 2,
-	k_entity_slot_count = 1 << k_entity_index_bits,
-	k_entity_pending_deletion_flag = 2,
-	k_entity_locally_owned_flag = 4,
-	_replication_entity_known = 3
+	k_event_entity_limit = 2        /* the entities that an event names */
 };
 
 /* An event as the dispatcher reads it, which is the start of an s_replication_event_node. handles has its

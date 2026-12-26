@@ -10,6 +10,7 @@
 #include "cutscene_state.h"
 #include "sound_source_updates.h"
 #include "sound_playback.h"
+#include "sound_class_definitions.h"
 #include "sound_looping_paths.h"
 #include "sound_effect_tracks.h"
 #include "sound_effect_playback.h"
@@ -20,15 +21,13 @@
 
 struct s_cutscene_globals;
 
-/* A looping sound, s_looping_sound in object_looping_sound_playback.cpp. attachment_kind: 1 follows an
-   object, 4 is detached; source_or_end_time is the object for kind 1 and the tick at which the sound ends, or
-   NONE, for kind 4. Bits of loop_flags: 0 under explicit control, 1 told to stop, 5 the active one of its
-   tag. Bit 0 of audibility_flags: was audible. */
+/* A looping sound, s_looping_sound in object_looping_sound_playback.cpp. source_or_end_time is the object that
+   it follows, or the tick at which a detached one ends, or NONE. The flags are e_object_looping_sound_bit. */
 struct s_looping_sound_frame_view
 {
 	short salt;
-	byte field_2;
-	byte attachment_kind;
+	byte playback_state;
+	byte type;	/* e_object_looping_sound_type */
 	union
 	{
 		word flags;
@@ -38,33 +37,33 @@ struct s_looping_sound_frame_view
 			byte audibility_flags;
 		};
 	};
-	short field_6;
-	real field_8;
+	short attachment_index;
+	real scale;
 	long tag_index;
 	long source_or_end_time;
-	long field_14;
+	long function_name;
 };
 
 struct s_sound_system_update_flags
 {
-	byte field_0[0x78];
+	byte unknown00[0x78];
 	bool initialized;
 	bool hardware_available;
 	bool enabled;
-	byte field_7b[3];
+	byte unknown7b[3];
 	bool sources_updated;
 };
 
 struct s_sound_ambience_cutscene_view
 {
-	byte field_0[5];
+	byte unknown00[5];
 	bool is_playing;
 };
 
 /* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)
-// Each frame with positive elapsed game time in seconds selects ambience 0 for a cutscene, otherwise
-// 1 through ducking_end_time or NONE afterward. A detached loop requests a stop at or past its end tick.
+// Runs in each frame in which game time passes; elapsed is in seconds. Selects the ambience: that of a cutscene,
+// else the one up to ducking_end_time, or NONE afterward. A detached loop requests a stop at or past its end tick.
 // Object loops update in audible root clusters. Explicitly controlled loops are freed if the object is gone.
 // @retail 0x18c060
 void __stdcall game_looping_sounds_update(real elapsed)
@@ -78,13 +77,15 @@ void __stdcall game_looping_sounds_update(real elapsed)
 	sound_listener_update_environments(elapsed);
 	sound_effect_tracks_update(elapsed);
 	sound_impulse_update_unit_animations();
+	/* the ambience, which makes the other sounds quieter */
 	long ambience_index = NONE;
 	if (g_cutscene_globals && ((s_sound_ambience_cutscene_view *)g_cutscene_globals)->is_playing)
-		ambience_index = 0;
+		ambience_index = _sound_ambience_cutscene;
 	else if (g_object_looping_sound_globals->ducking_end_time >= g_game_time_globals->game_time)
-		ambience_index = 1;
+		ambience_index = _sound_ambience_ducking;
 	sound_set_ambience(ambience_index);
 
+	/* the looping sounds; the search for the next one is that of data_iterator_next */
 	s_data_datum_iterator iterator;
 	iterator.data = g_object_looping_sounds;
 	iterator.index = NONE;
@@ -114,16 +115,16 @@ void __stdcall game_looping_sounds_update(real elapsed)
 		iterator.datum = (byte *)sound;
 		iterator.index = found_index;
 		iterator.datum_index = (sound->salt << 16) | found_index;
-		if (sound->attachment_kind == 4 && sound->source_or_end_time != NONE &&
+		if (sound->type == _object_looping_sound_detached && sound->source_or_end_time != NONE &&
 			sound->source_or_end_time <= g_game_time_globals->game_time)
 		{
-			((s_looping_sound_frame_view *)g_object_looping_sounds->data)[iterator.datum_index & 0xffff].flags |= 2;
+			((s_looping_sound_frame_view *)g_object_looping_sounds->data)[iterator.datum_index & 0xffff].flags |= 1 << _object_looping_sound_stop_requested_bit;
 		}
-		if (sound->attachment_kind != 1)
+		if (sound->type != _object_looping_sound_on_object)
 		{
 			object_looping_sound_update(iterator.datum_index);
 		}
-		else if ((sound->loop_flags & 1) && !object_try_get(sound->source_or_end_time, (dword)NONE))
+		else if ((sound->loop_flags & (1 << _object_looping_sound_explicit_control_bit)) && !object_try_get(sound->source_or_end_time, (dword)NONE))
 		{
 			/* If this is the active loop of its tag, the tag has none after this. */
 			if (looping_sound_find_by_tag(sound->tag_index) == iterator.datum_index)
@@ -134,7 +135,7 @@ void __stdcall game_looping_sounds_update(real elapsed)
 				{
 					s_looping_sound_frame_view *active_sound = (s_looping_sound_frame_view *)g_object_looping_sounds->data + (active_index & 0xffff);
 					if (active_sound->tag_index == loop_tag)
-						active_sound->loop_flags &= ~0x20;
+						active_sound->loop_flags &= ~(1 << _object_looping_sound_active_for_tag_bit);
 				}
 			}
 			record_pool_release(g_object_looping_sounds, iterator.datum_index);
@@ -149,7 +150,7 @@ void __stdcall game_looping_sounds_update(real elapsed)
 				object_looping_sound_update(iterator.datum_index);
 			}
 			else
-				sound->audibility_flags &= ~1;
+				sound->audibility_flags &= ~(1 << (_object_looping_sound_was_audible_bit - 8));
 		}
 	}
 	((s_sound_system_update_flags *)g_sound_system_globals)->sources_updated = true;

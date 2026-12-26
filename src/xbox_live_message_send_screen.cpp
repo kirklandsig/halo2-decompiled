@@ -38,7 +38,6 @@ dword g_voice_message_length;
 /* The meter shows the length of the recording. It is full at 15 seconds: this is one over 15000 milliseconds. */
 #define k_voice_meter_per_millisecond 6.6666667e-5f
 
-enum { k_message_text_capacity = 0x100 };
 
 /* The titles of the screen, by what it sends and which list opened it. */
 enum
@@ -370,7 +369,7 @@ void c_xbox_live_message_send_list::open_text_editor(s_controller_reference **co
 {
 	unsigned long length = 0;
 
-	while (length < k_message_text_capacity && text[length])
+	while (length < k_online_message_text_length && text[length])
 	{
 		length++;
 	}
@@ -378,7 +377,7 @@ void c_xbox_live_message_send_list::open_text_editor(s_controller_reference **co
 	{
 		set_default_text();
 	}
-	virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_message_text, text, k_message_text_capacity);
+	virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_message_text, text, k_online_message_text_length);
 }
 
 /* Drops the last recording and opens the voice recording screen, if the controller's user can talk. */
@@ -493,7 +492,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 // @retail 0x2b7fc5
 void c_xbox_live_message_send_list::set_default_text()
 {
-	word buffer[k_message_text_capacity];
+	word buffer[k_online_message_text_length];
 
 	buffer[0] = 0;
 	switch (type)
@@ -511,6 +510,6 @@ void c_xbox_live_message_send_list::set_default_text()
 		((c_widget *)get_screen())->screen_get_string(_text_send_default_message, buffer);
 		break;
 	}
-	unicode_string_copy(text, buffer, k_message_text_capacity);
-	parse_text_substitutions(text, k_message_text_capacity);
+	unicode_string_copy(text, buffer, k_online_message_text_length);
+	parse_text_substitutions(text, k_online_message_text_length);
 }

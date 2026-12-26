@@ -65,31 +65,35 @@ struct c_simulation_entity_database;
 s_network_message_gateway *g_network_out_of_band_sender;
 c_network_game_session *g_network_game_sessions;
 
+/* The party's session, the one being joined and that of the match. */
+enum { k_network_session_count = 3 };
+
 // All three sessions and the observer use the same timestamp while preparing outgoing traffic.
 // The distributed host flushes changed entities before the connections send their packets.
 // @retail 0x8dfc0
 void network_send_frame_updates(void)
 {
- if (g_network_subsystems_running)
- {
-  g_network_time_is_fixed = true;
-  g_network_time_fixed_value = GetTickCount();
-  for (long offset = 0; offset < 3 * 0x78b8; offset += 0x78b8)
-   network_session_run_state((c_network_game_session *)((byte *)g_network_game_sessions + offset));
-  network_observer_update(g_network_channel_monitor);
-  if (!g_simulation_halted)
-  {
-   c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-   long state = world->state;
-   // The overlapping tests for world state 4 match the original code.
-   if (state && g_current_game && g_current_game->is_running && (state == 4 || state == 5) && state != 3 && state != 5)
-    entry_table_flush_updates((c_simulation_entity_database *)&world->distribution->replicated_entries);
-  }
-  network_link_update_connections(g_network_packet_transport);
-  network_message_gateway_send_pending_messages(g_network_out_of_band_sender);
-  g_network_time_is_fixed = false;
-  g_network_time_fixed_value = GetTickCount();
- }
+	if (g_network_subsystems_running)
+	{
+		g_network_time_is_fixed = true;
+		g_network_time_fixed_value = GetTickCount();
+		for (long offset = 0; offset < k_network_session_count * (long)sizeof(c_network_game_session); offset += sizeof(c_network_game_session))
+			network_session_run_state((c_network_game_session *)((byte *)g_network_game_sessions + offset));
+		network_observer_update(g_network_channel_monitor);
+		if (!g_simulation_halted)
+		{
+			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
+			long state = world->state;
+			// Only the authority of a distributed game gets through, whose world is in state 4. The tests overlap as in
+			// the original.
+			if (state && g_current_game && g_current_game->is_running && (state == 4 || state == 5) && state != 3 && state != 5)
+				entry_table_flush_updates((c_simulation_entity_database *)&world->distribution->replicated_entries);
+		}
+		network_link_update_connections(g_network_packet_transport);
+		network_message_gateway_send_pending_messages(g_network_out_of_band_sender);
+		g_network_time_is_fixed = false;
+		g_network_time_fixed_value = GetTickCount();
+	}
 }
 
 void voice_run_frame(void);
@@ -99,23 +103,23 @@ void voice_run_frame(void);
 // @retail 0x8df50
 void network_update_services(void)
 {
- transport_update();
- if (g_network_subsystems_running)
- {
-  g_network_time_is_fixed = true;
-  g_network_time_fixed_value = GetTickCount();
-  bandwidth_estimate_update();
-  system_link_search_update();
-  online_search_update();
-  network_session_interface_update();
-  online_tasks_update();
-  voice_run_frame();
-  matchmaking_statistics_update();
-  online_round_update();
-  player_configuration_cache_update();
-  pending_messages_start_transfers();
-  online_result_upload_update();
-  g_network_time_is_fixed = false;
-  g_network_time_fixed_value = GetTickCount();
- }
+	transport_update();
+	if (g_network_subsystems_running)
+	{
+		g_network_time_is_fixed = true;
+		g_network_time_fixed_value = GetTickCount();
+		bandwidth_estimate_update();
+		system_link_search_update();
+		online_search_update();
+		network_session_interface_update();
+		online_tasks_update();
+		voice_run_frame();
+		matchmaking_statistics_update();
+		online_round_update();
+		player_configuration_cache_update();
+		pending_messages_start_transfers();
+		online_result_upload_update();
+		g_network_time_is_fixed = false;
+		g_network_time_fixed_value = GetTickCount();
+	}
 }

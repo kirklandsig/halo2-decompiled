@@ -221,7 +221,7 @@ long simulation_object_get_owned_entity(long index)
 		if (identifier != NONE)
 		{
 			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-			if (world->distribution->replicated_entries.handle_table->peers[identifier & k_entity_index_mask].flags & k_entity_locally_owned_flag)
+			if (world->distribution->replicated_entries.handle_table->peers[identifier & k_entity_index_mask].flags & _replication_slot_locally_owned_flag)
 				result = identifier;
 		}
 	}
@@ -242,7 +242,7 @@ long simulation_object_get_received_entity(long index)
 		if (identifier != NONE)
 		{
 			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-			if (!(world->distribution->replicated_entries.handle_table->peers[identifier & k_entity_index_mask].flags & k_entity_locally_owned_flag))
+			if (!(world->distribution->replicated_entries.handle_table->peers[identifier & k_entity_index_mask].flags & _replication_slot_locally_owned_flag))
 				result = identifier;
 		}
 	}

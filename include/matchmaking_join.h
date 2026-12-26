@@ -1,4 +1,4 @@
-/* The party stays together in session_a while its players join the match in session_b. */
+/* The party keeps its own session while its players join the match. */
 
 #ifndef MATCHMAKING_JOIN_H
 #define MATCHMAKING_JOIN_H
@@ -10,7 +10,7 @@ class c_session_state_matchmaking;
    arranges places for the whole party, so followers leave their levels and ratings at NONE. */
 void __fastcall matchmaking_follow_leader(c_session_state *context);
 
-/* The party host must also host the match to start it. Otherwise it ends matchmaking with mode 14. Other
+/* The party host must also host the match to start it. Otherwise matchmaking ends. Other
    party members keep following the leader until the match starts. */
 bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *context);
 

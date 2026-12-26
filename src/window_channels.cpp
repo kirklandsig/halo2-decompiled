@@ -758,13 +758,9 @@ enum
 	k_notification_show_milliseconds = 5000
 };
 
-/* s_channel_message::type, as online_notification_receive gives it for the service's kinds 2 and 3, and the frame
-   that the notice shows for each. */
+/* The frame that the notice shows for each e_channel_message_type. */
 enum
 {
-	_channel_message_friend_request = 1,
-	_channel_message_game_invite = 2,
-
 	_notification_frame_friend_request = 1,
 	_notification_frame_message = 6,
 	_notification_frame_game_invite = 0x12

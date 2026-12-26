@@ -10,16 +10,25 @@
 
 struct s_online_presence_source
 {
-	long state;  /* 1 in a menu, 5 in a campaign, 6 in a multiplayer game */
-	long lobby_privacy;  /* 0 without a session, else the choice of session_lobby_get_privacy plus one */
+	long state;             /* in the menus, a campaign or multiplayer (online_player_status_texts.h) */
+	long lobby_privacy;     /* 0 without a session, else the choice of session_lobby_get_privacy plus one */
 	long multiplayer_mode;
-	short minutes_a;  /* the minutes spent in this state */
-	short minutes_b;  /* Session minutes apply only if minutes_b > 0 and minutes_a <= 0. */
+	short minutes_a;        /* the minutes spent in this state */
+	short minutes_b;        /* Session minutes apply only if minutes_b > 0 and minutes_a <= 0. */
 };
 
-/* The signature is 0xfcf1. The time byte uses larger steps for longer durations. Session minutes add
-   127 to the encoded time. The low four bits of the last byte encode the activity, and the high four
-   hold lobby privacy and multiplayer mode. */
+enum
+{
+	k_online_presence_signature = 0xfcf1,
+	/* The state byte: neither flag means the menus, and only a game can be multiplayer. */
+	k_presence_in_game_flag = 1 << 0,
+	k_presence_multiplayer_flag = 1 << 1,
+	/* The time byte: codes from here on count the minutes of the session and not those in the state. */
+	k_presence_first_session_time = 127
+};
+
+/* The time byte uses larger steps for longer durations. The low four bits of the last byte encode the activity,
+   and the high four hold lobby privacy and multiplayer mode. */
 union s_online_presence
 {
 	struct
@@ -48,7 +57,7 @@ void __fastcall clan_name_cache_update(s_clan_name_cache *cache);
 bool __stdcall clan_name_cache_find_team(
 	void *cache, long allow_stale, unsigned __int64 *user_id, void *name, unsigned __int64 *team_id);
 
-/* Starts the task (type 33) that watches the presence of other users for a controller, or returns NONE. */
+/* Starts the task that watches the presence of other users for a controller, or returns NONE. */
 long __fastcall online_presence_task_new(DWORD controller_index);
 
 /* Adds users to the ones the task watches, under a group id with which online_presence_get_latest reads

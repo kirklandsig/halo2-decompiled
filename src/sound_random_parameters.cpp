@@ -18,7 +18,7 @@ struct s_sound_random_parameter
 /* Advances the seed and maps its upper 16 bits to the range, both bounds included. */
 static inline real sound_random_range(dword *seed, real lower, real upper)
 {
-	*seed = *seed * 0x19660d + 0x3c6ef35f;
+	*seed = *seed * 0x19660d + 0x3c6ef35f;	/* the step of random_next */
 	return lower + (upper - lower) * ((real)(*seed >> 16) * (1.0f / 65535.0f));
 }
 

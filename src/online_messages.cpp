@@ -16,14 +16,14 @@
 #include "party_and_match_sessions.h"
 #include "dialog_screens.h"
 #include "online_messages.h"
+#include "online_task_results.h"
+#include "online_teams.h"
 #include "online_message_entry.h"
 #include "record_pool.h"
 #include "ui_heap_setup.h"
 #include "session_local_users.h"
 #include "player_slots.h"
 #include "window_manager.h"
-
-#define k_maximum_messages 125
 
 // Copies all of the user's received messages into entries, which must have room for k_maximum_messages.
 // The count that comes in is not looked at; it comes back as the number of messages, 0 without a logon.
@@ -42,8 +42,8 @@ void __stdcall online_messages_enumerate(DWORD controller_index, s_online_messag
 	}
 }
 
-// Kind 1 accepts any message from the sender except a clan invitation. Kind 2 accepts any except
-// a friend request. Kinds 3 and 4 both require a game invitation.
+// Tells whether the user has a message from the sender that suits an e_online_message_kind. A game invitation
+// has to be one; so has a plain message. For the others only the opposite kind of request does not count.
 // @retail 0x8e7e0
 bool online_messages_find_from(const XUID *sender, DWORD controller_index, long kind)
 {
@@ -56,9 +56,10 @@ bool online_messages_find_from(const XUID *sender, DWORD controller_index, long 
 	{
 		s_online_message_entry *entry = &entries[i];
 		if (*(ULONGLONG *)entry == sender->qwUserID &&
-			(kind == 1 || !TEST_FIELD_BIT(entry->flag_bits.is_friend_request)) &&
-			(kind == 2 || !TEST_FIELD_BIT(entry->flag_bits.is_clan_invite)) &&
-			(kind != 3 && kind != 4 || TEST_FIELD_BIT(entry->flag_bits.is_game_invite)))
+			(kind == _online_message_kind_friend_request || !TEST_FIELD_BIT(entry->flag_bits.is_friend_request)) &&
+			(kind == _online_message_kind_clan_invite || !TEST_FIELD_BIT(entry->flag_bits.is_clan_invite)) &&
+			(kind != _online_message_kind_game_invite && kind != _online_message_kind_plain ||
+				TEST_FIELD_BIT(entry->flag_bits.is_game_invite)))
 		{
 			result = true;
 			break;
@@ -95,7 +96,7 @@ void online_message_delete(DWORD controller_index, DWORD message_id, bool block_
 		XOnlineMessageDelete(controller_index, message_id, block_sender);
 }
 
-// Starts reading the contents of a message, which also marks it as read. Returns the task (type 38), or NONE.
+// Starts reading the contents of a message, which also marks it as read. Returns the task, or NONE.
 // @retail 0x8e950
 long online_message_details(DWORD controller_index, const s_online_message_entry *entry)
 {
@@ -108,8 +109,8 @@ long online_message_details(DWORD controller_index, const s_online_message_entry
 		{
 			if (SUCCEEDED(XOnlineMessageDetails(controller_index, entry->message_id, XONLINE_MSG_FLAG_READ, 0, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
-				task->flags = 1;
-				task->type = 38;
+				task->flags = _online_task_started_flag;
+				task->type = _online_task_type_message_details;
 				task->controller_index = controller_index;
 			}
 			else
@@ -122,8 +123,11 @@ long online_message_details(DWORD controller_index, const s_online_message_entry
 	return task_index;
 }
 
-// Reads one property of a message from its finished details task; online_message_get_details_tag lists the
-// properties. If buffer is too small, too_small is set and required_size receives the size needed.
+// The error of the service when a property does not fit into the buffer.
+#define k_online_error_buffer_too_small 0x80155a02
+
+// Reads an e_online_message_property of a message from its finished details task. If buffer is too small,
+// too_small is set and required_size receives the size needed.
 // @retail 0x8e9e0
 bool online_message_details_get_property(long task_index, long property, void *buffer, DWORD size, bool *too_small, DWORD *required_size)
 {
@@ -139,7 +143,7 @@ bool online_message_details_get_property(long task_index, long property, void *b
 	{
 		HRESULT hr = XOnlineMessageDetailsGetResultsProperty((XONLINETASK_HANDLE)task->handle, (WORD)online_message_get_details_tag(property), size, buffer, &size, NULL);
 		result = SUCCEEDED(hr);
-		if (!result && hr == 0x80155a02)
+		if (!result && hr == k_online_error_buffer_too_small)
 		{
 			*too_small = true;
 			*required_size = size;
@@ -149,13 +153,13 @@ bool online_message_details_get_property(long task_index, long property, void *b
 }
 
 // Starts downloading a property that is stored apart from the message, such as its voice recording, once the
-// details task succeeds. Returns the task (type 39), or NONE.
+// details task succeeds. Returns the task, or NONE.
 // @retail 0x8eab0
 long online_message_download_attachment(long details_task_index, long property, void *buffer, DWORD size)
 {
 	long task_index = NONE;
 
-	if (online_task_poll(details_task_index) == 2)
+	if (online_task_poll(details_task_index) == _online_task_finished)
 	{
 		s_online_operation_record *message_request = online_task_from_index(details_task_index);
 		if (message_request && online_logon_connected())
@@ -168,8 +172,8 @@ long online_message_download_attachment(long details_task_index, long property, 
 					(PBYTE)buffer, size, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 				{
 					long request_controller = message_request->controller_index;
-					task->flags = 1;
-					task->type = 39;
+					task->flags = _online_task_started_flag;
+					task->type = _online_task_type_message_attachment;
 					task->controller_index = request_controller;
 				}
 				else
@@ -190,7 +194,7 @@ bool online_message_download_get_results(long task_index, DWORD *received_size, 
 	*data = 0;
 	*received_size = 0;
 	*total_size = 0;
-	if (online_task_poll(task_index) == 2)
+	if (online_task_poll(task_index) == _online_task_finished)
 	{
 		s_online_operation_record *task = online_task_from_index(task_index);
 		if (task && online_logon_connected() &&
@@ -220,48 +224,46 @@ void online_message_block_reset(s_state_block *block)
 	block->active = false;
 }
 
-/* Sets the text of a message being written, cut to 255 characters. */
+/* Sets the text of a message being written, cut to what fits. */
 // @retail 0x8ef40
 void online_message_block_set_text(s_state_block *block, const wchar_t *text)
 {
 	wchar_t *block_text = (wchar_t *)&block->message_text;
-	wcsncpy(block_text, text, 255);
-	block_text[255] = 0;
+	wcsncpy(block_text, text, k_online_message_text_length - 1);
+	block_text[k_online_message_text_length - 1] = 0;
 }
 
-// Attaches a voice recording: value210 is its size in bytes, value214 its address and value20c
-// its duration in milliseconds. Recordings of 0x499a bytes or more are ignored.
+// Attaches a voice recording, unless it is too long.
 // @retail 0x8ef60
 void online_message_block_set_voice(s_state_block *block, long voice_size, long voice_recording, long voice_duration)
 {
- if (0x499a > voice_size)
- {
-  block->voice_recording = (long)voice_recording;
-  block->voice_size = voice_size;
-  *(long *)block->voice_duration = voice_duration;
- }
+	if (k_voice_mail_capacity > voice_size)
+	{
+		block->voice_recording = (long)voice_recording;
+		block->voice_size = voice_size;
+		*(long *)block->voice_duration = voice_duration;
+	}
 }
 
-/* Gets the service's tag of a message property: 0 the voice recording, 1 its format, 2 its duration, 3 the
-   text, 4 the language of the text, 5 the id of the game session, 6 the name of the clan. */
+/* Gets the service's tag of an e_online_message_property that can be written, or NONE. */
 // @retail 0x8f3f0
 long online_message_property_get_tag(long property)
 {
 	switch (property)
 	{
-	case 0:
+	case _message_property_voice_mail:
 		return 0x9c1;
-	case 1:
+	case _message_property_voice_format:
 		return 0x3c2;
-	case 2:
+	case _message_property_voice_duration:
 		return 0x4c3;
-	case 3:
+	case _message_property_text:
 		return 0x6c4;
-	case 4:
+	case _message_property_text_language:
 		return 0x4c5;
-	case 5:
+	case _message_property_session_id:
 		return 0x581;
-	case 6:
+	case _message_property_clan_name:
 		return 0x681;
 	default:
 		return NONE;
@@ -277,25 +279,25 @@ bool online_message_property_size_valid(long property, DWORD size)
 
 	switch (property)
 	{
-	case 0:
+	case _message_property_voice_mail:
 		result = size > 0;
 		break;
-	case 1:
-		result = size == 2;
+	case _message_property_voice_format:
+		result = size == sizeof(word);
 		break;
-	case 2:
-		result = size == 4;
+	case _message_property_voice_duration:
+		result = size == sizeof(long);
 		break;
-	case 3:
+	case _message_property_text:
 		result = size > 0 && !(size & 1);
 		break;
-	case 4:
-		result = size == 4;
+	case _message_property_text_language:
+		result = size == sizeof(long);
 		break;
-	case 5:
-		result = size == 8;
+	case _message_property_session_id:
+		result = size == sizeof(s_session_id);
 		break;
-	case 6:
+	case _message_property_clan_name:
 		result = size > 0 && !(size & 1);
 		break;
 	default:
@@ -312,9 +314,9 @@ void online_message_block_set_property(s_state_block *block, long property, cons
 	long tag = online_message_property_get_tag(property);
 
 	if (tag == NONE)
-		block->send_state = 4;
+		block->send_state = _online_message_failed;
 	else if (!online_message_property_size_valid(property, size))
-		block->send_state = 4;
+		block->send_state = _online_message_failed;
 	else if (online_logon_connected())
 		XOnlineMessageSetProperty((XONLINE_MSG_HANDLE)block->outgoing_message, (WORD)tag, size, value, 0);
 }
@@ -358,7 +360,7 @@ void online_message_block_free(s_state_block *block)
 }
 
 /* Sending a message block has three steps: create the service's message, set its properties, and send it as a
-   friend request (kind 1), a clan invitation (2), a game invitation (3) or a plain message (4). */
+   friend request, a clan invitation, a game invitation or a plain message (e_online_message_kind). */
 
 #include "local_clan_info.h"
 
@@ -383,9 +385,6 @@ struct s_message_task_screen
 	long task_index;
 };
 
-
-/* Maps an online result to the string ID for the error dialog. */
-dword online_result_get_error_string(dword key);
 
 #include "friends_and_clan_lists.h"
 
@@ -413,7 +412,7 @@ ULONGLONG online_message_block_get_context(long controller_index, s_state_block 
 {
 	ULONGLONG context = 0;
 
-	if (block->message_kind == 2)
+	if (block->message_kind == _online_message_kind_clan_invite)
 	{
 		s_message_player_slot *slot = &message_player_slots()[controller_index];
 		if (slot->identity.xuid.qwUserID != 0)
@@ -424,6 +423,8 @@ ULONGLONG online_message_block_get_context(long controller_index, s_state_block 
 	}
 	return context;
 }
+
+enum { k_plain_message_lifetime_minutes = 14 * 24 * 60 };
 
 // Creates the service's message for a block, with its type, content flags and number of properties. Only a
 // plain message gets an expiry value. A failure leaves send_state unchanged, so the message is not sent.
@@ -438,44 +439,44 @@ void online_message_block_create(s_state_block *block, long controller_index)
 
 		switch (block->message_kind)
 		{
-		case 1:
-			message_type = 2;
+		case _online_message_kind_friend_request:
+			message_type = _online_message_type_friend_request;
 			break;
-		case 3:
-			message_type = 3;
+		case _online_message_kind_game_invite:
+			message_type = _online_message_type_game_invite;
 			break;
-		case 2:
-			message_type = 4;
+		case _online_message_kind_clan_invite:
+			message_type = _online_message_type_clan_invite;
 			break;
-		case 4:
-			message_type = 1;
+		case _online_message_kind_plain:
+			message_type = _online_message_type_plain;
 			break;
 		default:
-			message_type = 1;
+			message_type = _online_message_type_plain;
 			break;
 		}
 		flags = 0;
 		if (block->voice_size > 0)
-			flags = 4;
+			flags = _online_message_voice_flag;
 		if (wcslen((wchar_t *)&block->message_text) > 0)
-			flags |= 8;
-		if (block->message_kind == 2)
-			flags |= 0x40;
+			flags |= _online_message_text_flag;
+		if (block->message_kind == _online_message_kind_clan_invite)
+			flags |= _online_message_clan_flag;
 		property_count = 0;
 		if (block->voice_size > 0)
 			property_count = 3;
 		if (wcslen((wchar_t *)&block->message_text) > 0)
 			property_count += 2;
-		if (block->message_kind == 3 || block->message_kind == 2)
+		if (block->message_kind == _online_message_kind_game_invite || block->message_kind == _online_message_kind_clan_invite)
 			property_count++;
 		ULONGLONG context = online_message_block_get_context(controller_index, block);
 		WORD expire = 0;
-		if (block->message_kind == 4)
-			expire = 0x4ec0;
+		if (block->message_kind == _online_message_kind_plain)
+			expire = k_plain_message_lifetime_minutes;
 		if (SUCCEEDED(XOnlineMessageCreate(message_type, property_count, 0, context,
 			flags, expire, (XONLINE_MSG_HANDLE *)&block->outgoing_message)))
 		{
-			block->send_state = 1;
+			block->send_state = _online_message_created;
 		}
 		else
 		{
@@ -487,17 +488,17 @@ void online_message_block_create(s_state_block *block, long controller_index)
 /* The same lookup in several forms: the session id under which the online service lists the current session,
    or null if it has none. network_session_interface_get_listing_id does the same. Written this way to match
    the original's code. */
-static inline s_long_pair *network_session_interface_get_data_4999_inline(void)
+static inline s_session_id *message_get_listing_id_inline(void)
 {
-	s_long_pair *result = 0;
+	s_session_id *result = 0;
 	c_network_game_session *session = 0;
 
 	if (g_session_lifecycle_state.initialized)
 	{
-		c_network_game_session *session_a = (c_network_game_session *)g_session_lifecycle_state.session_a;
-		long state = session_a->state;
-		if (state && state > 2 && state <= 8)
-			session = session_a;
+		c_network_game_session *party_session = (c_network_game_session *)g_session_lifecycle_state.party_session;
+		long state = party_session->state;
+		if (state && SESSION_STATE_IS_LIVE(state))
+			session = party_session;
 	}
 	if (session && session->has_listing_id)
 		result = &session->listing_id;
@@ -509,55 +510,55 @@ static inline c_network_game_session *message_network_session_get_live(void)
 	c_network_game_session *result = 0;
 	if (g_session_lifecycle_state.initialized)
 	{
-		c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
+		c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
 		long state = session->state;
-		if (state && state > 2 && state <= 8)
+		if (state && SESSION_STATE_IS_LIVE(state))
 			result = session;
 	}
 	return result;
 }
 
-static inline s_long_pair *message_session_get_data_4999(c_network_game_session *session)
+static inline s_session_id *message_session_get_listing_id(c_network_game_session *session)
 {
-	s_long_pair *result = 0;
+	s_session_id *result = 0;
 	if (session->has_listing_id)
 		result = &session->listing_id;
 	return result;
 }
 
-static inline s_long_pair *network_session_interface_get_data_4999_inline2(void)
+static inline s_session_id *message_get_listing_id_in_steps(void)
 {
-	s_long_pair *result = 0;
+	s_session_id *result = 0;
 	c_network_game_session *session = message_network_session_get_live();
 	if (session)
-		result = message_session_get_data_4999(session);
+		result = message_session_get_listing_id(session);
 	return result;
 }
 
 /* Optimization is off for this one function to match the original's code. */
 #pragma optimize("g", off)
-PRIVATE __forceinline s_long_pair *online_message_get_session_id(c_network_game_session *session, long session_state)
+PRIVATE __forceinline s_session_id *online_message_get_session_id(c_network_game_session *session, long session_state)
 {
- s_long_pair *session_id = 0;
- if (session_state > 2 && session_state <= 8)
- {
-  bool is_listed = session->has_listing_id;
-  if (is_listed) session_id = &session->listing_id;
- }
- return session_id;
+	s_session_id *session_id = 0;
+	if (SESSION_STATE_IS_LIVE(session_state))
+	{
+		bool is_listed = session->has_listing_id;
+		if (is_listed) session_id = &session->listing_id;
+	}
+	return session_id;
 }
 #pragma optimize("", on)
 
-PRIVATE __forceinline s_long_pair *online_message_get_current_session_id(void)
+PRIVATE __forceinline s_session_id *online_message_get_current_session_id(void)
 {
- s_long_pair *session_id = 0;
- if (g_session_lifecycle_state.initialized)
- {
-  c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
-  long session_state = session->state;
-  if (session_state) session_id = online_message_get_session_id(session, session_state);
- }
- return session_id;
+	s_session_id *session_id = 0;
+	if (g_session_lifecycle_state.initialized)
+	{
+		c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
+		long session_state = session->state;
+		if (session_state) session_id = online_message_get_session_id(session, session_state);
+	}
+	return session_id;
 }
 
 // Adds any text and its language, plus any voice recording, format and duration. A game invitation
@@ -575,41 +576,42 @@ void online_message_block_set_properties(s_state_block *block, long controller_i
 		long length = wcslen(text);
 		value = XGetLanguage();
 		long text_size = (length + 1) * sizeof(wchar_t);
-		online_message_block_set_property(block, 3, text, text_size);
-		online_message_block_set_property(block, 4, &value, sizeof(value));
+		online_message_block_set_property(block, _message_property_text, text, text_size);
+		online_message_block_set_property(block, _message_property_text_language, &value, sizeof(value));
 	}
 	if (block->voice_size > 0)
 	{
 		value = 1;
-		online_message_block_set_property(block, 0, (const void *)block->voice_recording, block->voice_size);
-		online_message_block_set_property(block, 1, &value, sizeof(word));
-		online_message_block_set_property(block, 2, block->voice_duration, sizeof(long));
+		online_message_block_set_property(block, _message_property_voice_mail, (const void *)block->voice_recording,
+			block->voice_size);
+		online_message_block_set_property(block, _message_property_voice_format, &value, sizeof(word));
+		online_message_block_set_property(block, _message_property_voice_duration, block->voice_duration, sizeof(long));
 	}
-	if (block->message_kind == 3)
+	if (block->message_kind == _online_message_kind_game_invite)
 	{
-		s_long_pair *session_id;
+		s_session_id *session_id;
 		session_id = online_message_get_current_session_id();
 		if (session_id)
-			online_message_block_set_property(block, 5, session_id, 8);
+			online_message_block_set_property(block, _message_property_session_id, session_id, sizeof(*session_id));
 		else
-			block->send_state = 4;
+			block->send_state = _online_message_failed;
 	}
-	else if (block->message_kind == 2)
+	else if (block->message_kind == _online_message_kind_clan_invite)
 	{
 		if (player_slot_get_clan(controller_index, (s_local_clan_info *)&identity))
 		{
 			long name_length = wcslen(identity.name);
 			long name_size = (name_length + 1) * sizeof(wchar_t);
-			online_message_block_set_property(block, 6, identity.name, name_size);
+			online_message_block_set_property(block, _message_property_clan_name, identity.name, name_size);
 		}
 		else
-			block->send_state = 4;
+			block->send_state = _online_message_failed;
 	}
-	if (block->send_state != 4)
-		block->send_state = 2;
+	if (block->send_state != _online_message_failed)
+		block->send_state = _online_message_has_properties;
 }
 
-// Sends the message as a friend request, to a user id or, without one, to a gamertag (task types 4 and 5).
+// Sends the message as a friend request, to a user id or, without one, to a gamertag.
 // @retail 0x8f6e0
 HRESULT online_message_block_send_friend_request(const XUID *xuid, s_state_block *block, long controller_index, const char *gamertag)
 {
@@ -635,9 +637,9 @@ HRESULT online_message_block_send_friend_request(const XUID *xuid, s_state_block
 		}
 		if (SUCCEEDED(result))
 		{
-			task->flags = 1;
+			task->flags = _online_task_started_flag;
 			task->controller_index = controller_index;
-			task->type = by_xuid ? 4 : 5;
+			task->type = by_xuid ? _online_task_type_friend_request : _online_task_type_friend_request_by_name;
 			return result;
 		}
 	failed:
@@ -647,8 +649,8 @@ HRESULT online_message_block_send_friend_request(const XUID *xuid, s_state_block
 	return result;
 }
 
-// Sends the message as an invitation to the user's own clan, to a user id or, without one, to a gamertag
-// (task types 0x1b and 0x1c). Fails if the user has no clan.
+// Sends the message as an invitation to the user's own clan, to a user id or, without one, to a gamertag.
+// Fails if the user has no clan.
 // @retail 0x8f500
 HRESULT online_message_block_send_team_recruit(s_state_block *block, long controller_index, const XUID *xuid, const char *gamertag)
 {
@@ -666,7 +668,7 @@ HRESULT online_message_block_send_team_recruit(s_state_block *block, long contro
 			bool by_xuid = true;
 			XONLINE_TEAM_MEMBER_PROPERTIES properties;
 
-			properties.dwPrivileges = 0x10;
+			properties.dwPrivileges = k_clan_member_privileges;
 			properties.TeamMemberDataSize = 0;
 			if (xuid)
 			{
@@ -681,9 +683,9 @@ HRESULT online_message_block_send_team_recruit(s_state_block *block, long contro
 			}
 			if (SUCCEEDED(result))
 			{
-				task->flags = 1;
+				task->flags = _online_task_started_flag;
 				task->controller_index = controller_index;
-				task->type = by_xuid ? 0x1b : 0x1c;
+				task->type = by_xuid ? _online_task_type_team_recruit : _online_task_type_team_recruit_by_name;
 				goto done;
 			}
 		failed:
@@ -700,9 +702,10 @@ done:
 	return result;
 }
 
-// Sends the message as an invitation to the game session, to one or more users (task type 0x24).
+// Sends the message as an invitation to the game session, to one or more users.
 // @retail 0x8f7e0
-HRESULT online_message_block_send_game_invite(long controller_index, s_long_pair *session_id, s_state_block *block, const XUID *recipients, long recipient_count)
+HRESULT online_message_block_send_game_invite(long controller_index, s_session_id *session_id, s_state_block *block,
+	const XUID *recipients, long recipient_count)
 {
 	long task_index = online_task_new_if_logged_on();
 
@@ -715,8 +718,8 @@ HRESULT online_message_block_send_game_invite(long controller_index, s_long_pair
 		if (SUCCEEDED(result))
 		{
 			task->controller_index = controller_index;
-			task->flags = 1;
-			task->type = 0x24;
+			task->flags = _online_task_started_flag;
+			task->type = _online_task_type_send_game_invite;
 			return result;
 		}
 		online_task_close(block->send_task_index);
@@ -727,7 +730,7 @@ HRESULT online_message_block_send_game_invite(long controller_index, s_long_pair
 	return E_FAIL;
 }
 
-// Sends the message as a plain message to one or more users (task type 0x23).
+// Sends the message as a plain message to one or more users.
 // @retail 0x8f8b0
 HRESULT online_message_block_send_message(long controller_index, s_state_block *block, const XUID *recipients, long recipient_count)
 {
@@ -741,8 +744,8 @@ HRESULT online_message_block_send_message(long controller_index, s_state_block *
 		result = XOnlineMessageSend(controller_index, (XONLINE_MSG_HANDLE)block->outgoing_message, recipient_count, recipients, NULL, (PXONLINETASK_HANDLE)&task->handle);
 		if (SUCCEEDED(result))
 		{
-			task->flags = 1;
-			task->type = 0x23;
+			task->flags = _online_task_started_flag;
+			task->type = _online_task_type_send_message;
 			task->controller_index = controller_index;
 			online_task_continue(task);
 			return result;
@@ -767,18 +770,18 @@ void __stdcall online_message_block_send_finished(c_online_task_screen *screen)
 	if (task_index != NONE)
 	{
 		long status = online_task_poll(task_index);
-		if (status != 2)
+		if (status != _online_task_finished)
 		{
-			if (status <= 2 || status > 5)
+			if (status <= _online_task_finished || status > _online_task_gone)
 				return;
 			s_online_operation_record *task = online_task_from_index(task_index);
 			if (task)
-				error = online_result_get_error_string(online_task_continue(task));
+				error = online_result_get_error_dialog(online_task_continue(task));
 			has_failed = true;
 		}
 	}
 	s_state_block *block = view->block;
-	if (block && block->message_kind == 2)
+	if (block && block->message_kind == _online_message_kind_clan_invite)
 		local_clan_clear();
 	online_message_block_free(block);
 	online_task_screen_finish_inline((c_online_task_screen *)view);
@@ -795,29 +798,29 @@ void online_message_block_send(s_state_block *block, long controller_index, cons
 
 	switch (block->message_kind)
 	{
-	case 1:
+	case _online_message_kind_friend_request:
 		result = online_message_block_send_friend_request(recipients, block, controller_index, gamertag);
 		break;
-	case 3:
-		{
-			s_long_pair *session_id = network_session_interface_get_listing_id();
-			result = online_message_block_send_game_invite(controller_index, session_id, block, recipients, recipient_count);
-		}
+	case _online_message_kind_game_invite:
+	{
+		s_session_id *session_id = network_session_interface_get_listing_id();
+		result = online_message_block_send_game_invite(controller_index, session_id, block, recipients, recipient_count);
+	}
 		break;
-	case 4:
+	case _online_message_kind_plain:
 		result = online_message_block_send_message(controller_index, block, recipients, recipient_count);
 		break;
-	case 2:
+	case _online_message_kind_clan_invite:
 		result = online_message_block_send_team_recruit(block, controller_index, recipients, gamertag);
 		break;
 	}
 	if (block->send_task_index == NONE)
 	{
-		dialog_ok_show(1, online_result_get_error_string(result), 4, 1 << controller_index, 0, 0);
+		dialog_ok_show(1, online_result_get_error_dialog(result), 4, 1 << controller_index, 0, 0);
 	}
 	else
 	{
-		block->send_state = 3;
+		block->send_state = _online_message_being_sent;
 		online_task_screen_open(controller_index, block->send_task_index, (long)online_message_block_send_finished, 0, (long)block);
 	}
 }
@@ -827,12 +830,12 @@ void online_message_block_send(s_state_block *block, long controller_index, cons
 // @retail 0x8ef90
 long online_message_send_to_gamertag(s_state_block *block, long controller_index, const char *gamertag)
 {
-	if (block->message_kind > 0 && block->message_kind <= 2)
+	if (block->message_kind > _online_message_kind_none && block->message_kind <= _online_message_kind_clan_invite)
 		online_message_block_create(block, controller_index);
-	if (block->send_state == 1)
+	if (block->send_state == _online_message_created)
 	{
 		online_message_block_set_properties(block, controller_index);
-		if (block->send_state == 2)
+		if (block->send_state == _online_message_has_properties)
 			online_message_block_send(block, controller_index, NULL, gamertag, 1);
 	}
 	long task_index = block->send_task_index;
@@ -848,12 +851,13 @@ long online_message_send_to_users(s_state_block *block, long controller_index, c
 {
 	long kind = block->message_kind;
 
-	if (kind > 0 && (kind <= 3 || kind == 4 && (block->voice_size > 0 || wcslen((wchar_t *)&block->message_text) > 0)))
+	if (kind > _online_message_kind_none && (kind <= _online_message_kind_game_invite ||
+		kind == _online_message_kind_plain && (block->voice_size > 0 || wcslen((wchar_t *)&block->message_text) > 0)))
 		online_message_block_create(block, controller_index);
-	if (block->send_state == 1)
+	if (block->send_state == _online_message_created)
 	{
 		online_message_block_set_properties(block, controller_index);
-		if (block->send_state == 2)
+		if (block->send_state == _online_message_has_properties)
 			online_message_block_send(block, controller_index, recipients, NULL, recipient_count);
 	}
 	long task_index = block->send_task_index;

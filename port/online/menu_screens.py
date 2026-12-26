@@ -515,11 +515,11 @@ class ResultsScreen(ScreenReader):
 SESSION_MANAGER = "g_session_lifecycle_state"
 SESSION_STATE = 4                 # s_session_states::state
 # whether the copy leads its session, as network_session_manager_is_leader decides
-# it: the session (s_session_states::session_a) is live (its state over 2,
+# it: the session (s_session_states::party_session) is live (its state over 2,
 # to 8) and its own member is the leader's. A change goes to
 # <copy>/session.txt and the summary; while the copy leads, its history has
 # the mark "=leads".
-SESSION_OBJECT = 0x34             # s_session_states::session_a
+SESSION_OBJECT = 0x34             # s_session_states::party_session
 SESSION_LIVE = 0x741c             # c_network_game_session::state
 SESSION_MEMBER = 0x72d8           # c_network_game_session::local_member_index
 SESSION_LEADER = 0x50             # c_network_game_session::leader_index

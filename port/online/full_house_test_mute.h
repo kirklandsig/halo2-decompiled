@@ -7,7 +7,7 @@
    (voice_route_apply_port_state 0x57d60): of two players of whom one has
    muted the other neither hears the other; and a talker that anybody at the
    PC has muted does not come from its speakers. A talker's frames go to the
-   PC as long as one player there may hear them (voice_player_values_update
+   PC as long as one player there may hear them (voice_recipient_masks_update
    0x55990), so what the headset and the speakers leave out is decided there.
 
    Three parts in the lobby, each with every headset talking at once: the
@@ -66,7 +66,7 @@ static void house_muting_in_the_lobby(const char *directory, bool hosting)
 	s_network_session_player *players = (s_network_session_player *)voice_get_players();
 	long host_player = NONE;
 	for (long k = 0; players && k < house_talker_count; k++)
-		if (players[house_talkers[k]].member_index == voice_get_member_index())
+		if (players[house_talkers[k]].member_index == voice_get_host_member())
 			host_player = house_talkers[k];
 	char file[1024];
 	unsigned int begin = 0, waited = port_link_test_milliseconds();

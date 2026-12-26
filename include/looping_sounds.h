@@ -5,6 +5,44 @@
 
 #include "base_definitions.h"
 
+/* What the source of a loop asks for. */
+enum e_looping_sound_request
+{
+	_looping_sound_request_begin,
+	_looping_sound_request_go_on,
+	_looping_sound_request_end
+};
+
+enum e_looping_sound_request_flag
+{
+	_looping_sound_request_alternate_flag = 0x1,	/* the alternate version of the tracks */
+	_looping_sound_request_finishes_alone_flag = 0x2,	/* its sounds may end without further requests */
+	_looping_sound_request_no_details_flag = 0x4,
+	_looping_sound_request_detached_flag = 0x10	/* a start does not play the intro again */
+};
+
+/* The flags of a looping sound's definition. */
+enum e_looping_sound_definition_flag
+{
+	_looping_sound_plays_once_flag = 0x2,	/* one permutation, and then the end */
+	_looping_sound_fades_others_flag = 0x4,	/* detached loops fade out when it starts */
+	_looping_sound_stays_positioned_flag = 0x8,	/* also on the local player's own unit */
+	_looping_sound_object_controller_flag = 0x10,	/* the loops of an object share a controller */
+	_looping_sound_synchronized_flag = 0x20,	/* its tracks start together */
+	_looping_sound_not_positional_flag = 0x40,
+	_looping_sound_shared_flag = 0x80,	/* all sources in the world play a single loop */
+	k_looping_sound_needs_controller_flags = _looping_sound_object_controller_flag | _looping_sound_synchronized_flag
+};
+
+/* What a loop or a controller belongs to is given by an index: that of an object, or one that is marked. */
+enum e_sound_owner_mark
+{
+	_sound_owner_looping_sound_mark = 0x2000,
+	_sound_owner_effect_mark = 0x4000,
+	_sound_owner_shared_tag_mark = 0x6000,
+	_sound_owner_ambient_tag_mark = 0x8000
+};
+
 class c_synchronized_sound_group;
 struct s_sound_source_location;
 struct s_looping_track_sound;
@@ -51,8 +89,9 @@ void __fastcall sound_voice_build_channel_properties(
 void __fastcall looping_sound_feed_voice(
 	short voice_index, real gain, s_looping_channel_spatialization const *spatialization);
 
-/* State 0 starts a loop, 1 continues it and 2 requests a stop. A stop can take several updates while the
-   tracks play their endings or fade out. A true result tells the source it can stop updating this loop. */
+/* state is an e_looping_sound_request and flags are e_looping_sound_request_flag. A stop can take several
+   updates while the tracks play their endings or fade out. A true result tells the source it can stop
+   updating this loop. */
 bool __fastcall looping_sound_start_or_continue(
 	long definition_index, dword sound_flags, long identifier, long controller_owner_key,
 	s_sound_source_location *source, long state, dword flags, real fade_duration);

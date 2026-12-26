@@ -10,11 +10,19 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include "session_options.h"
+#include "game_loop.h"
 #if GAME_BUILD // how many players a campaign on one screen takes
 #include "campaign_players.h"
 #endif
 
 #define MAXIMUM_CONTROLLERS 4
+
+enum
+{
+	k_session_options_type_count = 6,       /* e_game_loop_state, and two more kinds that need no players */
+	k_maximum_updates_per_second = 300,
+	k_maximum_scenario_bsps = 16
+};
 
 byte g_network_empty_identifier[12];
 
@@ -40,15 +48,15 @@ static inline dword string_length_bounded(const char *string, dword maximum_leng
 bool __stdcall session_options_are_valid(const s_session_options *options)
 {
 	bool result;
-	if (options->type >= 0 && options->type < 6 &&
-		options->simulation_mode >= 0 && options->simulation_mode < 6 &&
-		options->updates_per_second > 0 && options->updates_per_second <= 300 &&
+	if (options->type >= 0 && options->type < k_session_options_type_count &&
+		options->simulation_mode >= 0 && options->simulation_mode < k_last_network_simulation_mode + 1 &&
+		options->updates_per_second > 0 && options->updates_per_second <= k_maximum_updates_per_second &&
 		string_length_bounded(options->name, sizeof(options->name)) > 0 &&
-		options->starting_bsp_index >= 0 && options->starting_bsp_index < 16)
+		options->starting_bsp_index >= 0 && options->starting_bsp_index < k_maximum_scenario_bsps)
 	{
 		long count = 0;
 		dword mask = options->machine_mask;
-		bool ok = (mask & 0xffff0000) == 0;
+		bool ok = (mask & ~(dword)((1 << MAXIMUM_PLAYERS_PER_SESSION) - 1)) == 0;
 		for (long machine_index = 0; machine_index < MAXIMUM_PLAYERS_PER_SESSION; machine_index++)
 		{
 			if ((1 << machine_index) & mask)
@@ -98,8 +106,8 @@ bool __stdcall session_options_are_valid(const s_session_options *options)
 
 		switch (options->type)
 		{
-		case 1:
-			ok = ok && options->selected_difficulty >= 0 && options->selected_difficulty < 4;
+		case _game_state_campaign:
+			ok = ok && options->selected_difficulty >= _game_difficulty_easy && options->selected_difficulty < _game_difficulty_legendary + 1;
 			if (options->is_cooperative)
 			{
 #if GAME_BUILD /* three or four on one screen, where the player asks for them */
@@ -114,10 +122,10 @@ bool __stdcall session_options_are_valid(const s_session_options *options)
 			}
 			result = ok && options->local_machine_valid;
 			break;
-		case 2:
-			result = ok && count >= 1 && count <= 16 && options->local_machine_valid;
+		case _game_state_multiplayer:
+			result = ok && count >= 1 && count <= MAXIMUM_PLAYERS_PER_SESSION && options->local_machine_valid;
 			break;
-		case 3:
+		case _game_loop_state_main_menu:
 			result = ok && count >= 1 && options->local_machine_valid;
 			break;
 		case 4:
@@ -165,10 +173,10 @@ bool __stdcall session_options_match(const s_session_options *a, const s_session
 			bool equal = true;
 			switch (a->type)
 			{
-			case 1:
+			case _game_state_campaign:
 				equal = a->is_cooperative == b->is_cooperative && a->selected_difficulty == b->selected_difficulty;
 				break;
-			case 2:
+			case _game_state_multiplayer:
 				equal = memcmp(a->multiplayer_rules, b->multiplayer_rules, sizeof(a->multiplayer_rules)) == 0;
 				break;
 			}
@@ -217,7 +225,7 @@ void __stdcall session_options_add_local_players(long count, s_session_options *
 	options->machine_mask = 1;
 	memset(&options->machines[0], 0, sizeof(s_session_machine));
 	options->local_machine = options->machines[0];
-	options->local_machine_valid = 1;
+	options->local_machine_valid = true;
 
 	long order[MAXIMUM_CONTROLLERS];
 	bool used[MAXIMUM_CONTROLLERS];
@@ -262,20 +270,20 @@ void __stdcall session_options_add_local_players(long count, s_session_options *
 	memset(options->players, 0, sizeof(options->players));
 	for (long i = 0; i < count; i++)
 	{
-		options->players[i].active = 1;
-		options->players[i].has_left_game = 0;
+		options->players[i].active = true;
+		options->players[i].has_left_game = false;
 		options->players[i].machine = options->local_machine;
 		options->players[i].controller = order[i];
 		options->players[i].index = (short)i;
-		memset(&options->players[i].id, 0, 12);
+		memset(&options->players[i].id, 0, sizeof(options->players[i].id));
 		options->players[i].id.index = (byte)i;
 		options->players[i].id.unknown1 = 0xff;
 		options->players[i].id.unknown2 = 0xff;
 		options->players[i].id.unknown3 = 0xff;
-		wcsncpy(options->players[i].name, L"", 0x1f);
-		options->players[i].name[0x1f] = 0;
+		wcsncpy(options->players[i].name, L"", k_session_player_name_length - 1);
+		options->players[i].name[k_session_player_name_length - 1] = 0;
 		memset(options->players[i].appearance, 0, sizeof(options->players[i].appearance));
-		if (options->type == 2)
+		if (options->type == _game_state_multiplayer)
 		{
 			options->players[i].team_index = (byte)i;
 		}

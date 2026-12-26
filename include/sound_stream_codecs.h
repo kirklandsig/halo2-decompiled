@@ -23,12 +23,21 @@ struct s_sound_cache_usage
 	byte counts[1];
 };
 
-/* A streamed sound. state is 0 when it is stopped, 1 when it has no chunks, 2 when it has one and 3 when it
-   has two. The codec has taken the first started_count of its chunks. */
+/* How many chunks a stream has to play. */
+enum e_sound_stream_state
+{
+	_sound_stream_stopped,
+	_sound_stream_no_chunks,
+	_sound_stream_one_chunk,
+	_sound_stream_two_chunks,
+	k_sound_stream_state_count
+};
+
+/* A streamed sound. The codec has taken the first started_count of its chunks. */
 struct s_sound_stream
 {
 	byte voice_index;
-	char state : 3;
+	char state : 3;	/* e_sound_stream_state */
 	char channel_count : 3;
 	char unknown01_6 : 2;
 	char chunk_count : 3;
@@ -74,6 +83,28 @@ void sound_stream_reset(s_sound_stream *stream);
 void sound_stream_set_envelope(s_sound_stream *stream, real attack, real release);
 void sound_stream_update(s_sound_stream *stream);
 void sound_stream_release_chunks(s_sound_stream *stream);
+
+/* The fields of the WMA codec (c_wma_codec in sound_stream_codecs.cpp) that other files use: how much of a
+   packet it fills, and the memory for its two packets, NULL while there is none. */
+struct s_sound_wma_codec_view
+{
+	void *vtable;
+	long stream;
+	long decoder;
+	long position;
+	long output_capacity;
+	void *decoded_samples;
+};
+
+#define SOUND_WMA_CODEC ((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)
+
+enum
+{
+	k_wma_packet_count = 2,
+	k_wma_packet_size = 0x10000,
+	k_wma_output_capacity = 0x4000,	/* in all games but the main menu, which fills whole packets */
+	k_wma_main_menu_output_capacity = k_wma_packet_size
+};
 
 class c_wma_codec;
 class c_pcm_codec;

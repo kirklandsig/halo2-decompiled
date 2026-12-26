@@ -7,7 +7,49 @@
 #include "base_definitions.h"
 #include "bitstream.h"
 #include "globals.h"
+#include "simulation_entity_identifier.h"
 #include <stddef.h>
+
+enum
+{
+	k_replication_entity_channel_count = 15,       /* one for each other machine */
+	k_maximum_replication_chain_length = 4,
+	k_replication_packet_channel_count = 3         /* of a packet client: entities, events and controls */
+};
+
+/* What one machine knows about an entity (s_handle_entry::state). */
+enum e_replication_entity_state
+{
+	_replication_entity_absent,
+	_replication_entity_awaits_creation,
+	_replication_entity_creation_sent,
+	_replication_entity_known,
+	_replication_entity_deletion_sent
+};
+
+/* The messages of the entity channel. Each starts with its number, in three bits. A chain is a set of linked
+   entities that are created and deleted together. */
+enum e_replication_entity_message
+{
+	_replication_entity_message_end,               /* no more messages in this packet */
+	_replication_entity_message_creation,
+	_replication_entity_message_deletion,
+	_replication_entity_message_chain_creation,
+	_replication_entity_message_chain_deletion,
+	_replication_entity_message_update,
+
+	k_replication_entity_message_count,
+	k_replication_entity_message_bits = 3,
+	k_replication_chain_length_bits = 2            /* the length less two */
+};
+
+/* What keeps a packet from being read (c_replication_entity_channel::v5). */
+enum e_replication_read_error
+{
+	_replication_read_ok = 0,
+	_replication_read_failed = 2,                  /* out of memory, or an update of an entity it does not know */
+	_replication_read_bad_data = 3
+};
 
 /* A failed allocation gets one more attempt after the network heap is compacted. */
 inline void *allocator_globals_allocate(s_allocator_globals *globals, long size)
@@ -35,11 +77,11 @@ inline void *handle_allocate(long size)
 	return allocator_globals_allocate(g_network_heap.allocator, size);
 }
 
-/* Kind 1 tracks creation and kind 2 tracks deletion until the packet is settled. */
+/* A creation or deletion that is under way until the packet is settled. */
 struct s_handle_item
 {
 	long handle;
-	long kind;
+	long kind;                      /* _replication_entity_message_creation or _deletion */
 	s_handle_item *next;
 
 	s_handle_item() : kind(0), next(0) {}
@@ -86,8 +128,17 @@ public:
 	virtual void free_entry(long handle) = 0;
 };
 
-/* Flag bits 1, 2 and 4 mark an occupied slot, pending deletion and local ownership.
-   Bit 8 marks the head of a chain and 0x10 marks the remaining members. */
+/* The flags of an entity slot (s_handle_peer::flags). */
+enum e_replication_slot_flag
+{
+	_replication_slot_used_flag = 0x1,
+	_replication_slot_marked_for_deletion_flag = 0x2,
+	_replication_slot_locally_owned_flag = 0x4,
+	k_replication_slot_chain_head_bit = 3,
+	_replication_slot_chain_head_flag = 1 << k_replication_slot_chain_head_bit,
+	_replication_slot_chain_member_flag = 0x10     /* not the head */
+};
+
 struct s_handle_peer
 {
 	union
@@ -108,14 +159,14 @@ struct s_handle_peer
 
 class c_replication_entity_channel;
 
-/* Up to 15 channels share these handles. Each bit in a peer's mask marks a channel
+/* All channels share these handles. Each bit in a peer's mask marks a channel
    that still needs to finish deleting the entity. */
 struct s_handle_peers
 {
 	c_handle_owner *owner;
-	c_replication_entity_channel *tables[15];
+	c_replication_entity_channel *tables[k_replication_entity_channel_count];
 	dword table_mask;
-	s_handle_peer peers[1024];
+	s_handle_peer peers[k_entity_slot_count];
 	long next_free;
 };
 
@@ -123,7 +174,7 @@ struct s_handle_entry
 {
 	long handle;
 	dword dirty_fields;
-	word state;
+	word state;                     /* an e_replication_entity_state */
 	short next_active_index;
 	dword last_send_time;
 	word was_creation_sent;
@@ -134,19 +185,19 @@ struct s_handle_entry
 struct s_handle_block_info
 {
 	long count;
-	dword items[4];
-	dword b[4];
-	dword c[4];
+	dword items[k_maximum_replication_chain_length];      /* the handles */
+	dword b[k_maximum_replication_chain_length];          /* the sizes of the creation data */
+	dword c[k_maximum_replication_chain_length];          /* what the owner keeps for the update */
 };
 
 struct s_handle_block_data
 {
-	void *v[16];
+	void *v[2 * k_replication_payload_capacity];
 };
 
 struct s_handle_block
 {
-	long type;
+	long type;                      /* an e_replication_entity_message */
 	long index;
 	s_handle_block_info info;
 	long count;
@@ -176,8 +227,8 @@ public:
 	~c_replication_entity_channel();
 	virtual bool v0();
 	virtual long v1(long observers, long max_count, void *entries);
-	// Three zero bits end the entity messages in a packet.
-	virtual long v2() { return 3; }
+	// The room for the message that ends the packet.
+	virtual long v2() { return k_replication_entity_message_bits; }
 	virtual void v3(long index, long operation, long observers, long key, long stream, long reserved_bits);
 	virtual void v4(long key, s_bitstream *stream);
 	virtual long v5(dword key, s_bitstream *stream, long max_blocks, s_handle_block *blocks, long *count_out);
@@ -199,7 +250,7 @@ public:
 	s_handle_node *head;
 	s_handle_node *node;
 	long unknown20;
-	s_handle_entry entries[1024];
+	s_handle_entry entries[k_entity_slot_count];
 	long first_active_index;
 	long acknowledged_creation_count;
 	long pending_creation_count;

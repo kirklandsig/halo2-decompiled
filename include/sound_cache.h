@@ -12,9 +12,12 @@
 struct s_sound_chunk
 {
 	dword file_offset;
-	dword size_flags;	/* The low 30 bits give the size in bytes. */
+	dword size_flags;	/* SOUND_CHUNK_SIZE */
 	long cache_index;	/* the cache entry that holds the chunk, or NONE */
 };
+
+/* the size of a chunk in bytes, the low 30 bits of size_flags */
+#define SOUND_CHUNK_SIZE(chunk) ((chunk)->size_flags & 0x3fffffff)
 
 /* An entry of g_sound_cache_entries (16 bytes). loaded is set by the file read when it is done, used when the
    loaded chunk is first asked for. An entry with a lock_count or a reference_count stays in the cache.
@@ -60,6 +63,22 @@ extern s_sound_cache_allocator *g_sound_cache_allocator;
 #define SOUND_CACHE_ENTRY(index) (&((s_sound_cache_entry *)g_sound_cache_entries->data)[(index) & 0xffff])
 // the allocator's block for a chunk's cache_index
 #define SOUND_CACHE_PAGE(index) (&((s_sound_cache_page *)g_sound_cache_allocator->pages->data)[(index) & 0xffff])
+
+/* What sound_cache_chunk_acquire_page is asked to do with a chunk. */
+enum e_sound_chunk_access_flag
+{
+	_sound_cache_wait_flag = 0x1,	/* for the read of the chunk */
+	_sound_cache_load_flag = 0x2,	/* if it is not there; needs the owner */
+	_sound_cache_lock_flag = 0x4	/* lower lock_count of the entry to release it */
+};
+
+/* What sound_cache_chunk_acquire_page returns: 0 for a chunk that has no entry. */
+enum e_sound_cache_result
+{
+	_sound_cache_loading_flag = 0x1,
+	_sound_cache_in_memory_flag = 0x2,
+	_sound_cache_locked_flag = 0x4
+};
 
 dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk, dword flags);
 byte *sound_cache_chunk_get_data(s_sound_chunk *chunk);

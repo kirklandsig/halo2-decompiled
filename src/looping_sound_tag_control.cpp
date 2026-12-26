@@ -8,18 +8,19 @@
 #include "looping_sound_tag_control.h"
 #include "sound_playback_lookup.h"
 #include "looping_sound_tag_lookup.h"
+#include "object_looping_sound_playback.h"
 
-/* In each 0x18-byte entry of g_object_looping_sounds, type identifies the kind of source. */
+/* a looping sound of g_object_looping_sounds (s_looping_sound) */
 struct s_looping_sound_datum
 {
 	short salt;
-	byte state;
-	byte type;
-	word flag0 : 1;
+	byte playback_state;	/* e_object_looping_sound_state */
+	byte type;	/* e_object_looping_sound_type */
+	word uses_explicit_control : 1;
 	word is_stop_requested : 1;
 	word uses_timed_fade : 1;
 	word uses_fast_fade : 1;
-	word flag4 : 1;
+	word plays_alternate : 1;
 	word is_active_for_tag : 1;
 	word flag6 : 1;
 	word flag7 : 1;
@@ -34,8 +35,8 @@ static inline s_looping_sound_datum *looping_sound_get(long index)
 	return (s_looping_sound_datum *)g_object_looping_sounds->data + (index & 0xffff);
 }
 
-/* Clear bit 5 on the previous instance. Set it on the replacement only if the tag matches.
-   Passing NONE for looping_sound_index leaves the previous instance unmarked. */
+/* Makes another looping sound the active one of a tag, if it has that tag. NONE for looping_sound_index leaves
+   the tag without one. */
 // @retail 0x18d290
 void looping_sound_set_active_instance(long tag_index, long looping_sound_index)
 {
@@ -59,9 +60,8 @@ void looping_sound_set_active_instance(long tag_index, long looping_sound_index)
 	}
 }
 
-// Mode 0 leaves the fade flags unchanged. Mode 1 requests the configured fade, which takes
-// precedence over the 0.01-second fade requested by mode 2. With neither flag the track ends
-// normally. The second lookup clears any second active mark without stopping that loop.
+// Tells the active loop of a tag to stop (e_looping_sound_ending). The configured fade takes precedence over
+// the fast one, of 0.01 seconds. The second lookup clears any second active mark without stopping that loop.
 // @retail 0x18d2e0
 void looping_sound_stop_with_mode(long tag_index, long mode)
 {
@@ -86,10 +86,10 @@ void looping_sound_stop_with_mode(long tag_index, long mode)
 
 			switch (mode)
 			{
-			case 1:
+			case _looping_sound_stop_timed_fade:
 				looping_sound->uses_timed_fade = true;
 				break;
-			case 2:
+			case _looping_sound_stop_fast_fade:
 				looping_sound->uses_fast_fade = true;
 				break;
 			}
@@ -97,8 +97,8 @@ void looping_sound_stop_with_mode(long tag_index, long mode)
 	}
 }
 
-// Ambient sources (0) and detached sources (4) trigger a timed fade of the tag's active
-// instance if any track calls for detached playback.
+// Fades out the active instance of the tag of each ambient or detached sound, if a track of it calls for
+// detached playback.
 // @retail 0x18d3d0
 void looping_sound_fade_detached_sources(void)
 {
@@ -109,12 +109,12 @@ void looping_sound_fade_detached_sources(void)
 	{
 		s_looping_sound_datum *looping_sound = (s_looping_sound_datum *)array->data + (datum & 0xffff);
 
-		if (looping_sound->type == 0 || looping_sound->type == 4)
+		if (looping_sound->type == _object_looping_sound_ambient || looping_sound->type == _object_looping_sound_detached)
 		{
 			long tag_index = looping_sound->tag_index;
 			if (looping_sound_has_detached_track(tag_index))
 			{
-				looping_sound_stop_with_mode(tag_index, 1);
+				looping_sound_stop_with_mode(tag_index, _looping_sound_stop_timed_fade);
 			}
 		}
 

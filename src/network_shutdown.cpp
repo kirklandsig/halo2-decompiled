@@ -20,21 +20,16 @@
 #include "session_search_lists.h"
 #include "network_session_host_and_peers.h"
 #include "network_memory_dispose.h"
+#include "pending_messages.h"
 #include "link_endpoints_and_routes.h"
 
-struct s_system_link_globals
-{
-	bool active;
-	byte unknown01[7];
-	s_session_id session_id;
-};
 #include "system_link_globals.h"
 
 class c_packet_link;
 class c_session_message_dispatcher;
 struct s_network_message_gateway;
 class c_network_message_type_table;
-struct s_session_interface_globals;
+#include "session_interface_globals.h"
 struct s_hopper_statistics_globals;
 
 #include "online_result_cache.h"
@@ -96,7 +91,7 @@ void network_shut_down_subsystems(void)
 	{
 		// Result 13 tells each pending request that its transfer was cancelled.
 		for (long index = 0; index < 32; index++)
-			pending_message_finish(index, 13);
+			pending_message_finish(index, _pending_message_result_canceled);
 		pending_messages_reset();
 		online_result_registration_clear();
 		if (g_online_result_cache.server_list_task != NONE)
@@ -107,8 +102,8 @@ void network_shut_down_subsystems(void)
 		g_online_result_cache.valid = false;
 		online_tasks_dispose();
 		g_transport_and_bandwidth_globals.is_estimator_initialized = false;
-		if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state && ((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task != NONE)
-			online_task_close(((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->task);
+		if (ONLINE_ROUND->state && ONLINE_ROUND->task != NONE)
+			online_task_close(ONLINE_ROUND->task);
 		memset(&g_matchmaking_statistics, 0, 0x70f8);
 		memset(&g_network_session_interface_globals, 0, 0x7d8);
 		network_session_manager_dispose();
@@ -124,7 +119,7 @@ void network_shut_down_subsystems(void)
 				network_session_close((c_network_game_session *)session);
 			session->state = NONE;
 			session->network_mode = NONE;
-			session->session_kind = 0;
+			session->session_kind = _network_session_kind_none;
 			session->gateway = 0;
 			session->observer = 0;
 		}

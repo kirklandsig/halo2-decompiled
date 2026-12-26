@@ -20,11 +20,6 @@
 
 enum
 {
-	k_hopper_name_length = 0x10,
-	k_hopper_description_length = 0x80,
-	_matchmaking_hopper_map_status_unchecked = 0,
-	k_matchmaking_hopper_maximum_rating = k_matchmaking_hopper_rating_count - 1,
-
 	k_start_delay_30_seconds_ms = 30000,
 	k_start_delay_45_seconds_ms = 45000,
 	k_gather_limit_120_seconds_ms = 120000,
@@ -102,8 +97,8 @@ struct s_built_hopper
 	long type;
 	long map_status;
 	s_hopper_identifier identifier;
-	char names[k_matchmaking_hopper_language_count][k_hopper_name_length];
-	char descriptions[k_matchmaking_hopper_language_count][k_hopper_description_length];
+	char names[k_matchmaking_hopper_language_count][k_matchmaking_hopper_name_length];
+	char descriptions[k_matchmaking_hopper_language_count][k_matchmaking_hopper_description_length];
 	char highest_matched_rating[k_matchmaking_hopper_rating_count];
 	long gather_time_limit_milliseconds;
 	long maximum_start_delay_milliseconds;
@@ -164,7 +159,7 @@ void matchmaking_hopper_build_common(s_built_hopper *hopper, long type, s_hopper
 
 	text[0] = 0;
 	hopper->type = type;
-	hopper->map_status = _matchmaking_hopper_map_status_unchecked;
+	hopper->map_status = _hopper_map_status_unknown;
 	hopper->identifier = identifier;
 	strings = (s_hopper_strings_view *)ui_mode_definition_get();
 	if (strings && strings->string_list_index != NONE)

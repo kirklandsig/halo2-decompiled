@@ -20,17 +20,18 @@
 /* the marker of a sound; s_sound_source_description in sound_play_requests.cpp names all fields */
 struct s_sound_source_description
 {
-	char value0;
-	byte flags;
+	char node_index;
+	byte flags;	/* e_sound_marker_flag */
 	byte unknown02[2];
 	point3f position;
 	vector3f direction;
-	byte unknown1c[8];
-	long value24;
+	long left_gain;
+	long right_gain;
+	long holder_index;
 };
 
-/* Plays the slot's permutation with scale limited to 0 through 1. An object supplies the head marker
-   0x4000095. Without an object, only a class requesting listener-relative sound uses the marker path.
+/* Plays the slot's permutation with scale limited to 0 through 1. An object supplies its head marker.
+   Without an object, only a class requesting listener-relative sound uses the marker path.
    label selects platform playback or is NONE. A nonzero duration_address receives seconds or 0 on failure. */
 // @retail 0x189cd0
 void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_index, real scale, long a, long b, long label, long duration_address)
@@ -55,9 +56,9 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 			s_sound_tag *tag = (s_sound_tag *)g_tag_instances[tag_index & 0xffff].bytes;
 			s_sound_bounds_spatialization_view *playback_bounds = &((s_sound_globals_view *)g_sound_globals_definition)->playback_bounds[tag->playback_bounds_index];
 			s_sound_spatialization_settings *spatialization = NULL;
-			if (playback_bounds->spatialization.flags & 7)
+			if (playback_bounds->spatialization.flags & k_sound_placement_flags)
 				spatialization = &playback_bounds->spatialization;
-			bool positioned = spatialization && (spatialization->flags & 1);
+			bool positioned = spatialization && (spatialization->flags & _sound_placement_angle_flag);
 
 			if (scale < 0.0f)
 				scale = 0.0f;
@@ -67,10 +68,10 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 			if (object_index == NONE && !positioned)
 			{
 				s_sound_request request;
-				request.location.distance_mode = 0;
-				request.location.flags = 0x400;
-				request.location.audible = 0;
-				request.location.requested_audible = 0;
+				request.location.distance_mode = _sound_distance_from_point;
+				request.location.flags = _sound_location_unread_flag;
+				request.location.spatialization = _sound_spatialization_none;
+				request.location.requested_spatialization = _sound_spatialization_none;
 				request.location.scale = scale;
 				request.location.gain = 0;
 				request.object_index = NONE;
@@ -92,10 +93,10 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 						&impulse_attachment.node_matrix.forward, tag_index, object_index, &description);
 				}
 				if (spatialization)
-					description.flags |= 1;
+					description.flags |= _sound_marker_definition_placement_flag;
 				else
-					description.flags &= ~1;
-				sound_index = sound_play_from_object(object_index, tag_index, positioned ? 2 : 1, (s_sound_marker *)&description,
+					description.flags &= ~_sound_marker_definition_placement_flag;
+				sound_index = sound_play_from_object(object_index, tag_index, positioned ? _sound_spatialization_relative_to_listener : _sound_spatialization_in_world, (s_sound_marker *)&description,
 					&g_sound_source_impulse_callback_table, scale, sound_platform_playback_from_label(label), (char const *)&slot->permutation);
 				if (sound_index != NONE && object_index != NONE)
 				{

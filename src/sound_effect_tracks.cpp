@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Track 0 plays the sound effect for damage to a local player. Track 1 plays a scripted effect.
+/* One track plays the sound effect for damage to a local player, the other an effect that a script starts.
    Each track can start an impulse and change the sound processor settings for the whole mix. */
 
 #include "base_definitions.h"
@@ -16,12 +16,28 @@
 #include "sound_driver_channels.h"
 #include "layout_checks.h"
 
+enum
+{
+	/* the data of a tag function: its second byte has flags, and without these its output range follows */
+	k_tag_function_no_range_mask = 0xf0,
+	k_tag_function_lower_offset = 4,
+	k_tag_function_upper_offset = 8
+};
+
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
-/* the storage of both tracks, two of s_sound_track */
+/* The two tracks. */
+enum e_sound_effect_track
+{
+	_sound_effect_track_damage,
+	_sound_effect_track_script,
+	k_sound_effect_track_count
+};
+
+/* the storage of the tracks, each a s_sound_track */
 struct s_sound_effect_tracks
 {
-	long values[10];
+	long values[k_sound_effect_track_count * 5];
 };
 
 s_sound_effect_tracks *g_sound_effect_tracks;
@@ -40,8 +56,8 @@ void sound_effect_tracks_reset(void)
 	memset(g_sound_effect_tracks, 0, sizeof(*g_sound_effect_tracks));
 }
 
-/* A track. label is the tag index of the damage effect for track 0 and the string handle of the effect's name
-   for track 1. entry_index is the screen response in that tag. elapsed_time is in seconds. */
+/* A track. label is the tag index of a damage effect, whose screen response entry_index plays, or for a script
+   the string handle of the effect's name. elapsed_time is in seconds. */
 struct s_sound_track
 {
 	bool active;
@@ -51,8 +67,8 @@ struct s_sound_track
 	long label;
 	union
 	{
-		long entry_index;	/* track 0 */
-		real script_scale;	/* track 1 */
+		long entry_index;	/* _sound_effect_track_damage */
+		real script_scale;	/* _sound_effect_track_script */
 	};
 };
 
@@ -94,7 +110,7 @@ static inline void *tag_block_entry_address(s_tag_block_view const *block, long 
 	return (byte *)block->address + index * element_size;
 }
 
-/* the screen response that track 0 plays, NULL while the track is not active */
+/* the screen response that the damage track plays, NULL while the track is not active */
 static inline s_sound_track_definition_entry *sound_track_definition_entry(s_sound_track const *track)
 {
 	s_sound_track_definition_entry *entry = NULL;
@@ -111,7 +127,7 @@ static inline s_sound_track_definition_entry *sound_track_definition_entry(s_sou
 /* plays the impulse of a sound effect in one of the driver's impulse buffers */
 static inline void sound_track_start_impulse(long index, long handle)
 {
-	if (PIN(index, 0, 1) == index)
+	if (PIN(index, 0, k_sound_effect_track_count - 1) == index)
 	{
 		s_looping_impulse_parameters parameters;
 
@@ -122,11 +138,11 @@ static inline void sound_track_start_impulse(long index, long handle)
 }
 
 /* Starts the impulse of each active track again after a saved state was loaded, then runs the update with no
-   time passed. The active track is tested twice for track 0, to match the original's code. */
+   time passed. The track for damage is tested twice, to match the original's code. */
 // @retail 0x225ab0
 void sound_effect_tracks_restore(void)
 {
-	for (long i = 0; i < 2; i++)
+	for (long i = 0; i < k_sound_effect_track_count; i++)
 	{
 		s_sound_track *track = &SOUND_TRACKS[i];
 
@@ -136,10 +152,10 @@ void sound_effect_tracks_restore(void)
 
 			switch (i)
 			{
-			case 0:
+			case _sound_effect_track_damage:
 				label = sound_track_definition_entry(track)->label;
 				break;
-			case 1:
+			case _sound_effect_track_script:
 				label = track->label;
 				break;
 			default:
@@ -156,7 +172,7 @@ void sound_effect_tracks_restore(void)
 	sound_effect_tracks_update(0);
 }
 
-/* the value of a tag function at 0, within its output range unless one of the flags 0xf0 is set */
+/* the value of a tag function at 0, within its output range if it has one */
 static inline real sound_track_function_evaluate(s_sound_track_function const *function)
 {
 	real value;
@@ -166,10 +182,10 @@ static inline real sound_track_function_evaluate(s_sound_track_function const *f
 		value = tag_function_evaluate_fraction(function, 0.0f, 0.0f);
 		byte const *data = function->address;
 
-		if (!(data[1] & 0xf0))
+		if (!(data[1] & k_tag_function_no_range_mask))
 		{
-			real lower = *(real const *)(data + 4);
-			real upper = *(real const *)(data + 8);
+			real lower = *(real const *)(data + k_tag_function_lower_offset);
+			real upper = *(real const *)(data + k_tag_function_upper_offset);
 
 			value = lower + (upper - lower) * PIN(value, 0.0f, 1.0f);
 		}
@@ -181,7 +197,7 @@ static inline real sound_track_function_evaluate(s_sound_track_function const *f
 	return value;
 }
 
-/* Starts track 0 with a screen response of a damage effect, in place of what it plays. Does nothing if the
+/* Starts the damage track with a screen response of a damage effect, in place of what it plays. Does nothing if the
    effect's name is not found. */
 // @retail 0x225df0
 void sound_effect_start_damage_track(long tag_index, long entry_index)
@@ -192,7 +208,7 @@ void sound_effect_start_damage_track(long tag_index, long entry_index)
 
 	if (handle != NONE)
 	{
-		s_sound_track *track = &SOUND_TRACKS[0];
+		s_sound_track *track = &SOUND_TRACKS[_sound_effect_track_damage];
 
 		if (track->active && track->effect_index != NONE)
 		{
@@ -201,15 +217,15 @@ void sound_effect_start_damage_track(long tag_index, long entry_index)
 		real scale = sound_track_function_evaluate(&entry->scale);
 
 		track->active = true;
-		track->effect_index = sound_effect_start_standalone(handle, scale, 8);
+		track->effect_index = sound_effect_start_standalone(handle, scale, _sound_flag_direct_bins);
 		track->elapsed_time = 0.0f;
 		track->label = tag_index;
 		track->entry_index = entry_index;
-		sound_track_start_impulse(0, handle);
+		sound_track_start_impulse(_sound_effect_track_damage, handle);
 	}
 }
 
-// Starts track 1 at full scale with the effect of the given name, in place of what it plays. The track has no
+// Starts the script track at full scale with the effect of the given name, in place of what it plays. The track has no
 // end of its own.
 // @retail 0x225ef0
 void sound_effect_start_script_track(long label)
@@ -218,18 +234,18 @@ void sound_effect_start_script_track(long label)
 
 	if (handle != NONE)
 	{
-		s_sound_track *track = &SOUND_TRACKS[1];
+		s_sound_track *track = &SOUND_TRACKS[_sound_effect_track_script];
 
 		if (track->active && track->effect_index != NONE)
 		{
 			sound_effect_stop(track->effect_index);
 		}
 		track->active = true;
-		track->effect_index = sound_effect_start_standalone(handle, 1.0f, 8);
+		track->effect_index = sound_effect_start_standalone(handle, 1.0f, _sound_flag_direct_bins);
 		track->elapsed_time = 0.0f;
 		track->label = label;
 		track->script_scale = 1.0f;
-		sound_track_start_impulse(1, handle);
+		sound_track_start_impulse(_sound_effect_track_script, handle);
 	}
 }
 
@@ -240,14 +256,6 @@ struct s_sound_effect_buffer
 	long size;
 };
 
-/* The inputs of the functions that drive the parameters. The tracks set input 1 to the time and input 2 to
-   the scale. Input 3 is multiplied by the gain of each speaker for the direction where an effect has one
-   part per speaker. */
-struct s_effect_inputs
-{
-	real values[4];
-	vector3f direction;
-};
 
 /* a sound effect (s_sound_effect in sound_effect_playback.cpp), as the tracks change it */
 struct s_track_effect_view
@@ -269,10 +277,10 @@ static inline real sound_track_function_at_time(s_sound_track_function const *fu
 	{
 		value = tag_function_evaluate_fraction(function, input, 0.0f);
 		byte const *data = function->address;
-		if (!(data[1] & 0xf0))
+		if (!(data[1] & k_tag_function_no_range_mask))
 		{
-			real lower = *(real const *)(data + 4);
-			real upper = *(real const *)(data + 8);
+			real lower = *(real const *)(data + k_tag_function_lower_offset);
+			real upper = *(real const *)(data + k_tag_function_upper_offset);
 			value = lower + (upper - lower) * PIN(value, 0.0f, 1.0f);
 		}
 	}
@@ -284,20 +292,20 @@ static inline real sound_track_function_at_time(s_sound_track_function const *fu
 /* the flags is_unmanaged and is_stopped of s_sound_effect as one field */
 struct s_sound_effect_stop_flags
 {
-	byte field_0[4];
-	word field_4 : 3;
+	byte unknown00[4];
+	word unknown04_0 : 3;
 	word source_stop_flags : 2;
-	word field_6 : 11;
+	word unknown04_5 : 11;
 };
 
-// Samples both tracks before adding elapsed seconds. Track 0 stops after a sample past its duration.
-// Only the last nonempty parameter buffer goes to the sound processor, so track 1 takes precedence.
+// Samples both tracks before adding elapsed seconds. The damage track stops after a sample past its duration.
+// Only the last nonempty parameter buffer goes to the sound processor, so the script track takes precedence.
 // @retail 0x225b60
 void __stdcall sound_effect_tracks_update(real elapsed)
 {
 	s_sound_effect_buffer output = {0};
 	struct { real scale; long handle; long index; } update;
-	for (update.index = 0; update.index < 2; update.index++)
+	for (update.index = 0; update.index < k_sound_effect_track_count; update.index++)
 	{
 		s_sound_track *track = &SOUND_TRACKS[update.index];
 		if (track->active)
@@ -306,7 +314,7 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 			update.handle = NONE;
 			switch (update.index)
 			{
-			case 0:
+			case _sound_effect_track_damage:
 				{
 					s_sound_track_definition_entry *entry = sound_track_definition_entry(track);
 					real duration = entry->duration > 0.001f ? entry->duration : 0.001f;
@@ -315,7 +323,7 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 					finished = track->elapsed_time > entry->duration;
 				}
 				break;
-			case 1:
+			case _sound_effect_track_script:
 				update.scale = track->script_scale;
 				update.handle = sound_platform_playback_from_label(track->label);
 				break;
@@ -326,10 +334,10 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 			{
 				s_sound_effect_buffer buffer = {0};
 				s_effect_inputs inputs;
-				inputs.values[0] = 0.0f;
-				inputs.values[1] = track->elapsed_time;
-				inputs.values[2] = update.scale;
-				inputs.values[3] = 1.0f;
+				inputs.values[_effect_input_none] = 0.0f;
+				inputs.values[_effect_input_time] = track->elapsed_time;
+				inputs.values[_effect_input_scale] = update.scale;
+				inputs.values[_effect_input_position_gain] = 1.0f;
 				inputs.direction = *(vector3f *)g_real_math_origin3d;
 				sound_platform_build_effect_buffer(update.handle, &buffer, &inputs);
 				if (buffer.size > 0)
@@ -343,9 +351,9 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 				{
 					/* sound_effect_stop, written out here to match the original's code */
 					s_track_effect_view *effect = &((s_track_effect_view *)((s_record_pool *)g_sound_effects)->data)[finished_effect_index & 0xffff];
-					((s_sound_effect_stop_flags *)effect)->source_stop_flags = 3;
-					sound_effect_play_entries(finished_effect_index, 2);
-					effect->flags |= 1;
+					((s_sound_effect_stop_flags *)effect)->source_stop_flags = 3;	/* both */
+					sound_effect_play_entries(finished_effect_index, _sound_effect_ends);
+					effect->flags |= 1;	/* is_pending_deletion */
 				}
 				track->active = false;
 			}

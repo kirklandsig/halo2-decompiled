@@ -12,8 +12,14 @@
 
 bool transport_endpoint_open_for_type(s_transport_endpoint *endpoint, s_network_address_and_port const *address);
 
-/* The socket address takes 16 bytes for IPv4 and 28 bytes for IPv6.
-   Both forms store the port and address in network byte order. */
+enum
+{
+	k_ipv4_socket_address_length = 16,
+	k_ipv6_socket_address_length = 28,
+	k_ipv6_address_family = 0x17
+};
+
+/* Both forms of a socket address store the port and address in network byte order. */
 struct s_socket_address
 {
 	short family;
@@ -33,24 +39,26 @@ static inline word byte_swap_word(word value)
 
 bool transport_address_to_socket_address(s_network_address_and_port const *address, long *sockaddr_length, s_socket_address *socket_address);
 
-/* Callers pass the option number on the stack to match the original's code. */
+/* A socket option of the console's network library that has no name there. */
+enum { k_socket_connect_option = 0x4001 };
+
 // @retail 0xb4da0 standard
 long __stdcall transport_endpoint_option_name(short option)
 {
 	switch (option)
 	{
-	case 0:
+	case _transport_endpoint_option_reuse_address:
 		return SO_REUSEADDR;
-	case 1:
+	case _transport_endpoint_option_linger:
 		return SO_LINGER;
-	case 2:
+	case _transport_endpoint_option_broadcast:
 		return SO_BROADCAST;
-	case 3:
+	case _transport_endpoint_option_send_buffer:
 		return SO_SNDBUF;
-	case 4:
+	case _transport_endpoint_option_receive_buffer:
 		return SO_RCVBUF;
-	case 5:
-		return 0x4001;
+	case _transport_endpoint_option_connection_data:
+		return k_socket_connect_option;
 	default:
 		return NONE;
 	}
@@ -64,7 +72,7 @@ long transport_endpoint_get_option(s_transport_endpoint *endpoint, short option)
 	if (g_transport_globals.initialized && g_transport_globals.started && endpoint->socket != NONE)
 	{
 		short name = (short)transport_endpoint_option_name(option);
-		if (name != -1)
+		if (name != NONE)
 		{
 			long length = sizeof(value);
 			if (getsockopt(endpoint->socket, SOL_SOCKET, name, (char *)&value, (int *)&length))
@@ -74,7 +82,7 @@ long transport_endpoint_get_option(s_transport_endpoint *endpoint, short option)
 	return value;
 }
 
-// Option 5 takes the address of the option data. All other options take the value itself.
+// The connect option takes the address of its data. All others take the value itself.
 // @retail 0xb4e70
 bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option, long value)
 {
@@ -82,10 +90,10 @@ bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option,
 	if (g_transport_globals.initialized && g_transport_globals.started && endpoint->socket != NONE)
 	{
 		short name = (short)transport_endpoint_option_name(option);
-		if (name != -1)
+		if (name != NONE)
 		{
 			char const *option_value = (char const *)&value;
-			if (option == 5)
+			if (option == _transport_endpoint_option_connection_data)
 				option_value = (char const *)value;
 			if (setsockopt(endpoint->socket, SOL_SOCKET, name, option_value, sizeof(value)))
 				WSAGetLastError();
@@ -124,7 +132,7 @@ void transport_endpoint_close(s_transport_endpoint *endpoint)
 {
 	if (endpoint->socket != NONE && g_transport_globals.initialized && g_transport_globals.started)
 	{
-		if (endpoint->flags & 1)
+		if (endpoint->flags & _transport_endpoint_has_connection_flag)
 		{
 			if (shutdown(endpoint->socket, 2))
 				WSAGetLastError();
@@ -148,48 +156,48 @@ bool transport_address_to_socket_address(s_network_address_and_port const *addre
 		socket_address->family = AF_INET;
 		socket_address->ipv4_address = byte_swap_long(address->ipv4_address);
 		socket_address->port = byte_swap_word(address->port);
-		*sockaddr_length = 0x10;
+		*sockaddr_length = k_ipv4_socket_address_length;
 		result = true;
 		break;
 	case k_ipv6_address_length:
-		socket_address->family = 0x17;
+		socket_address->family = k_ipv6_address_family;
 		for (long i = 0; i < 8; i++)
 			socket_address->ipv6_address[i] = byte_swap_word(address->ipv6_address[i]);
 		socket_address->port = byte_swap_word(address->port);
-		*sockaddr_length = 0x1c;
+		*sockaddr_length = k_ipv6_socket_address_length;
 		result = true;
 		break;
 	}
 	return result;
 }
 
-// A read returns the byte count, -2 if it would block or -3 on another error.
+// A read returns the byte count or an e_transport_result.
 // A zero-byte read clears the connection flags. A stopped transport or disconnected endpoint
 // also returns zero, but leaves the flags alone.
 // @retail 0xb4fa0
 short transport_endpoint_receive(s_transport_endpoint *endpoint, void *buffer, short length)
 {
 	short result = 0;
-	if (g_transport_globals.initialized && g_transport_globals.started && (endpoint->flags & 1))
+	if (g_transport_globals.initialized && g_transport_globals.started && (endpoint->flags & _transport_endpoint_has_connection_flag))
 	{
 		result = (short)recv(endpoint->socket, (char *)buffer, length, 0);
 		if (result == -1)
-			return WSAGetLastError() == WSAEWOULDBLOCK ? -2 : -3;
+			return WSAGetLastError() == WSAEWOULDBLOCK ? _transport_result_would_block : _transport_result_error;
 		if (result == 0)
-			endpoint->flags &= ~0x25;
+			endpoint->flags &= ~k_transport_endpoint_cleared_at_end_flags;
 	}
 	return result;
 }
 
 __declspec(noinline) short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length);
 
-// A send returns the byte count, -2 if it would block, -1 if the host is unreachable or -3 on other errors.
+// A send returns the byte count or an e_transport_result.
 // A stopped transport or disconnected endpoint returns zero without sending.
 // @retail 0xb5000
 short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length)
 {
 	short result = 0;
-	if (g_transport_globals.initialized && g_transport_globals.started && (endpoint->flags & 1))
+	if (g_transport_globals.initialized && g_transport_globals.started && (endpoint->flags & _transport_endpoint_has_connection_flag))
 	{
 		result = (short)send(endpoint->socket, (char const *)buffer, length, 0);
 		if (result == -1)
@@ -198,13 +206,13 @@ short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer
 			switch (WSAGetLastError())
 			{
 			case WSAEWOULDBLOCK:
-				error = -2;
+				error = _transport_result_would_block;
 				break;
 			case WSAEHOSTUNREACH:
-				error = -1;
+				error = _transport_result_host_unreachable;
 				break;
 			default:
-				error = -3;
+				error = _transport_result_error;
 				break;
 			}
 			return (short)error;
@@ -220,13 +228,13 @@ bool socket_address_to_transport_address(s_socket_address const *socket_address,
 	bool result = false;
 	switch (sockaddr_length)
 	{
-	case 0x10:
+	case k_ipv4_socket_address_length:
 		address->ipv4_address = byte_swap_long(socket_address->ipv4_address);
 		address->port = byte_swap_word(socket_address->port);
 		address->address_length = k_ipv4_address_length;
 		result = true;
 		break;
-	case 0x1c:
+	case k_ipv6_socket_address_length:
 		for (long i = 0; i < 8; i++)
 			address->ipv6_address[i] = byte_swap_word(socket_address->ipv6_address[i]);
 		address->port = byte_swap_word(socket_address->port);
@@ -241,22 +249,22 @@ bool socket_address_to_transport_address(s_socket_address const *socket_address,
 }
 
 // A packet read supplies the sender's address and returns the byte count.
-// It returns -2 if no packet is waiting or -3 on another error.
+// Without a waiting packet it returns _transport_result_would_block.
 // @retail 0xb5060
 short transport_endpoint_receive_from(s_transport_endpoint *endpoint, void *buffer, short length, s_network_address_and_port *address)
 {
 	union
 	{
-		char bytes[0x1c];
+		char bytes[k_ipv6_socket_address_length];
 		s_socket_address address;
 	} socket_address = {0};
 	long sockaddr_length = sizeof(socket_address);
-	short result = -3;
+	short result = _transport_result_error;
 	if (g_transport_globals.initialized && g_transport_globals.started)
 	{
 		short read = (short)recvfrom(endpoint->socket, (char *)buffer, length, 0, (sockaddr *)&socket_address, (int *)&sockaddr_length);
 		if (read == -1)
-			result = WSAGetLastError() == WSAEWOULDBLOCK ? -2 : -3;
+			result = WSAGetLastError() == WSAEWOULDBLOCK ? _transport_result_would_block : _transport_result_error;
 		else
 		{
 			socket_address_to_transport_address(&socket_address.address, sockaddr_length, address);
@@ -266,12 +274,11 @@ short transport_endpoint_receive_from(s_transport_endpoint *endpoint, void *buff
 	return result;
 }
 
-// A packet send returns the byte count, -2 if it would block, -1 if the host is unreachable
-// or -3 on another error.
+// A packet send returns the byte count or an e_transport_result.
 // @retail 0xb5110
 short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buffer, short length, s_network_address_and_port const *address)
 {
-	short result = -3;
+	short result = _transport_result_error;
 	if (g_transport_globals.initialized && g_transport_globals.started)
 	{
 		s_socket_address socket_address;
@@ -283,12 +290,12 @@ short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buf
 			{
 				long error = WSAGetLastError();
 				if (error == WSAEWOULDBLOCK)
-					result = -2;
+					result = _transport_result_would_block;
 				else if (error == WSAEHOSTUNREACH)
-					result = -1;
+					result = _transport_result_host_unreachable;
 				else
-					result = -3;
-				/* The empty loop preserves the three exits in the original's code. */
+					result = _transport_result_error;
+				/* The empty loop keeps the three ways out of the original apart. */
 				do {} while (false);
 			}
 			else
@@ -298,7 +305,7 @@ short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buf
 	return result;
 }
 
-/* Endpoint flag 0x40 requests this setting for option 5 before a connection starts. */
+/* What an endpoint with the connect option flag sets before a connection starts. */
 long g_transport_connect_option_value;
 
 // A nonblocking connection can still be pending when this returns true.
@@ -314,14 +321,14 @@ bool transport_endpoint_begin_connection(s_transport_endpoint *endpoint, s_netwo
 		if (transport_address_to_socket_address(address, &sockaddr_length, &socket_address) &&
 			transport_endpoint_open_for_type(endpoint, address))
 		{
-			if (endpoint->flags & 0x40)
-				transport_endpoint_set_option(endpoint, 5, g_transport_connect_option_value);
+			if (endpoint->flags & _transport_endpoint_connect_option_flag)
+				transport_endpoint_set_option(endpoint, _transport_endpoint_option_connection_data, g_transport_connect_option_value);
 			if (!transport_endpoint_set_nonblocking(endpoint))
 				WSAGetLastError();
 			else
 			{
 				if (connect(endpoint->socket, (sockaddr const *)&socket_address, sockaddr_length) == 0)
-					endpoint->flags |= 0x21;
+					endpoint->flags |= k_transport_endpoint_set_at_connection_flags;
 				else if (WSAGetLastError() != WSAEWOULDBLOCK)
 					goto done;
 				result = true;
@@ -352,7 +359,7 @@ bool transport_endpoint_test_connection(s_transport_endpoint *endpoint, bool *co
 				result = true;
 				if (FD_ISSET(endpoint->socket, &write_set))
 				{
-					endpoint->flags |= 0x21;
+					endpoint->flags |= k_transport_endpoint_set_at_connection_flags;
 					*connected = result;
 				}
 			}
@@ -375,15 +382,15 @@ bool transport_endpoint_open_for_type(s_transport_endpoint *endpoint, s_network_
 		long family = NONE;
 		switch (endpoint->type)
 		{
-		case 2:
+		case _transport_endpoint_udp:
 			type = SOCK_DGRAM;
 			protocol = IPPROTO_UDP;
 			break;
-		case 3:
+		case _transport_endpoint_vdp:
 			type = SOCK_DGRAM;
 			protocol = IPPROTO_VDP;
 			break;
-		case 4:
+		case _transport_endpoint_tcp:
 			type = SOCK_STREAM;
 			protocol = IPPROTO_TCP;
 			break;
@@ -394,14 +401,14 @@ bool transport_endpoint_open_for_type(s_transport_endpoint *endpoint, s_network_
 			family = AF_INET;
 			break;
 		case k_ipv6_address_length:
-			family = 0x17;
+			family = k_ipv6_address_family;
 			break;
 		}
 		endpoint->socket = socket(family, type, protocol);
 	}
 	if (endpoint->socket != NONE)
 	{
-		if (transport_endpoint_get_option(endpoint, 4))
+		if (transport_endpoint_get_option(endpoint, _transport_endpoint_option_receive_buffer))
 			endpoint->blocking = true;
 		result = true;
 	}

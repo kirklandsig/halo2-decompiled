@@ -10,6 +10,17 @@
 #include "bitstream_reading_and_writing.h"
 #include "http_connection.h"
 
+/* What a stream is used for at the moment. */
+enum e_bitstream_mode
+{
+	_bitstream_mode_none,
+	_bitstream_mode_writing,
+	_bitstream_mode_written,
+	_bitstream_mode_reading,
+	_bitstream_mode_skipping,       /* reads past the fields without acting on them; nothing sets it */
+	_bitstream_mode_read
+};
+
 /* A stream over a buffer. The position moves on even where there is no more room or data, so that a stream
    that went past its end can be told from its position alone. */
 struct s_bitstream
@@ -21,7 +32,7 @@ struct s_bitstream
 	};
 	long size_in_bytes;
 	long byte_alignment;       /* the size of what is written is rounded up to a multiple of this */
-	long mode;                 /* 0 none, 1 writing, 2 written, 3 and 4 reading, 5 read */
+	long mode;                 /* an e_bitstream_mode */
 	long bit_position;
 	bool error;
 	byte unknown15[3];
@@ -62,7 +73,7 @@ inline void stream_set_buffer(s_bitstream *stream, void const *data, long size)
 {
 	stream->data = (byte *)data;
 	stream->size_in_bytes = size;
-	stream->mode = 0;
+	stream->mode = _bitstream_mode_none;
 	stream->bit_position = 0;
 	stream->checkpoint_count = 0;
 	stream->error = false;

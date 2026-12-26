@@ -399,7 +399,7 @@ def second_games_from_one_lobby():
             and re.search(returns, m.group(1))), "the post-game statistics' B is not the leader's way back alone"
     source = read_file(os.path.join(ROOT, "src", "session_lobby.cpp"))
     m = re.search(r"\nvoid session_party_return_to_lobby\(void\)\s*\{(.*?)\n\}", source, re.S)
-    assert (m and re.search(r"if \(network_session_manager_is_leader\(\)\)\s*network_session_manager_set_mode\(\);",
+    assert (m and re.search(r"if \(network_session_manager_is_leader\(\)\)\s*network_session_manager_return_to_lobby\(\);",
                             m.group(1))), "the way back to the lobby is not the leader's"
 
     def again(path):

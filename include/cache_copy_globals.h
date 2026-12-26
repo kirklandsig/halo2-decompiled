@@ -8,14 +8,60 @@
 #include <xtl.h>
 #include "job_queue.h"
 
+/* The steps of the copy (cache_copy_advance). A step that has started a file operation hands over to the next one,
+   which looks at the result. The real header is written last, so the file of an unfinished copy has none. */
+enum e_cache_copy_state
+{
+	_cache_copy_state_idle,                /* takes the waiting request */
+	_cache_copy_state_open_map,
+	_cache_copy_state_map_opened,
+	_cache_copy_state_read_header,
+	_cache_copy_state_check_header,        /* and the shared maps that the map needs */
+	_cache_copy_state_get_size,
+	_cache_copy_state_check_size,
+	_cache_copy_state_choose_slot,         /* and clear the header of its file. Waits until there is a slot. */
+	_cache_copy_state_header_cleared,
+	_cache_copy_state_flush_cleared_header,
+	_cache_copy_state_begin_data,
+	_cache_copy_state_copy_piece,          /* waits until there is a buffer */
+	_cache_copy_state_piece_copied,
+	_cache_copy_state_flush_data,
+	_cache_copy_state_write_header,
+	_cache_copy_state_header_written,
+	_cache_copy_state_finished,
+	_cache_copy_state_clean_up,            /* every failure goes on here */
+	_cache_copy_state_close_map,
+	_cache_copy_state_end                  /* asks for another try after a failure */
+};
+
+/* How a copy ended (s_cache_copy_globals::result). */
+enum e_cache_copy_result
+{
+	_cache_copy_result_none,
+	_cache_copy_result_finished,
+	_cache_copy_result_stopped,            /* for a more important map */
+	_cache_copy_result_failed
+};
+
 /* A waiting request can stop the current copy if its priority is equal or higher. */
+enum { k_map_copy_priority_count = 7 };
+
 struct s_cache_copy_request
 {
 	char map_name[256];
 	long priority;
 };
 
-/* Progress counts bytes from the start of the file, including the 0x800 bytes reserved for the header. */
+/* The places of the two requests in s_cache_copy_globals. */
+enum e_cache_copy_request
+{
+	_cache_copy_request_current,
+	_cache_copy_request_waiting,
+
+	k_cache_copy_request_count
+};
+
+/* Progress counts bytes from the start of the file, including the header. */
 struct s_cache_copy_progress
 {
 	long completed;
@@ -46,9 +92,8 @@ struct s_copy_header_view
 	byte unknown2d4[0x800 - 0x2d4];
 };
 
-/* task is the number of the last file operation, and done turns true when it has finished. state is the step
-   of cache_copy_advance, and slot the cache file that is written. result is 1 for a finished copy, 2 for one
-   that was stopped and 3 for one that failed. buffer is borrowed from the texture cache, whose callback sets
+/* task is the number of the last file operation, and done turns true when it has finished. state is an
+   e_cache_copy_state, result an e_cache_copy_result, and slot the cache file that is written. buffer is borrowed from the texture cache, whose callback sets
    reclaim_requested to get it back. The checksum excludes the header. */
 struct s_cache_copy_globals
 {
@@ -68,7 +113,7 @@ struct s_cache_copy_globals
 	bool reclaim_requested;
 	char path[0x103];
 	/* the map being copied and the map waiting to be */
-	s_cache_copy_request requests[2];
+	s_cache_copy_request requests[k_cache_copy_request_count];
 	dword checksum;
 };
 

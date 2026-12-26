@@ -32,7 +32,7 @@ void s_bitstream::bitstream_pop_saved_position(bool discard)
 	long saved = checkpoints[--checkpoint_count];
 	if (discard)
 	{
-		if (mode == 1 && saved < bit_position)
+		if (mode == _bitstream_mode_writing && saved < bit_position)
 		{
 			rollback_count++;
 			discarded_bit_count = bit_position - saved;
@@ -53,7 +53,7 @@ void s_bitstream::bitstream_pop_saved_position(bool discard)
 // @retail 0x1947a0
 void bitstream_begin_reading(s_bitstream *stream)
 {
-	stream->mode = 3;
+	stream->mode = _bitstream_mode_reading;
 	stream->bit_position = 0;
 	stream->checkpoint_count = 0;
 	stream->error = false;

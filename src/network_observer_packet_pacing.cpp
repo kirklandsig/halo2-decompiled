@@ -14,30 +14,43 @@
 struct s_channel_send_clock
 {
 	long last_send_time;
-	byte field_474[4];
+	byte unknown474[4];
 	__int64 last_send_vblank_count;
 	inline bool is_behind(long step, __int64 limit) const { return last_send_vblank_count + step <= limit; }
 };
 
+/* The part of an s_network_observer_channel that paces its packets, with the same names. Reading it from the
+   channel itself changes the code. */
 struct s_channel_send_limits_view
 {
-	byte field_0[0x470];
+	byte connection_fields[0x470];
 	s_channel_send_clock counter;
-	long base_budget;
-	real base_rate;
-	long base_burst;
+	long shared_budget;
+	real shared_rate;
+	long shared_burst;
 	bool active;
 	bool wanted;
 	bool has_callback;
-	byte field_48f[5];
+	byte unknown48f[5];
 	long budget;
 	long burst;
 	real rate;
-	bool field_4a0;
+	bool rate_limited;
 	bool budget_limited;
 	bool burst_limited;
-	byte field_4a3[0x4dc - 0x4a3];
+	byte measurement_fields[0x4dc - 0x4a3];
 	long probe_state;
+};
+
+#define SEND_LIMITS(observer, index) ((s_channel_send_limits_view *)&(observer)->channels[index])
+
+enum
+{
+	k_packet_payload_bytes = 1302,          /* what the stream and the voice of a packet share */
+	k_minimum_payload_bytes = 48,           /* less is not worth a packet */
+	k_unlimited_voice_bytes = 512,          /* the limits of a channel without a budget */
+	k_unlimited_stream_bytes = 0x600,
+	k_acknowledgement_window = 128          /* packets that may wait for an acknowledgement */
 };
 
 // The conversion uses the processor's current rounding mode.
@@ -71,9 +84,9 @@ static __forceinline long network_observer_channel_from_connection(s_network_obs
 // priority data. On success, this writes the voice data and returns the remaining stream capacity
 // in bytes, along with the reliability and padding decisions.
 // @retail 0x75fc0
-bool s_network_observer::connection_v05(long connection_index,
+bool s_network_observer::build_packet(long connection_index,
 	bool ordinary, bool priority, bool reliable, bool *send_reliable, bool *pad,
-	long *capacity, long *voice_size, long voice_capacity, byte *voice_data)
+	long *capacity, long *voice_size, long voice_capacity, void *voice_data)
 {
 	s_network_observer *self = this;
 	long channel_index = network_observer_channel_from_connection(self, connection_index);
@@ -83,7 +96,7 @@ bool s_network_observer::connection_v05(long connection_index,
 		s_link_connection *connection = link_connection_get(connection_index);
 		long packet_bytes = NONE;
 		long payload_bytes = NONE;
-		s_channel_send_clock *counter = &((s_channel_send_limits_view *)&self->channels[channel_index])->counter;
+		s_channel_send_clock *counter = &SEND_LIMITS(self, channel_index)->counter;
 		bool pad_packet = false;
 		bool host_or_local = false;
 		// A channel to or from the host gets a reliable packet after the idle timeout.
@@ -99,19 +112,19 @@ bool s_network_observer::connection_v05(long connection_index,
 		__int64 counter_snapshot = *(__int64 *)&g_main_time_last_frame_vblank_count;
 		long send_interval = NONE;
 		bool use_budget = (connection->callback || has_voice) && !host_or_local;
-		bool channel_active = ((s_channel_send_limits_view *)&self->channels[channel_index])->active;
+		bool channel_active = SEND_LIMITS(self, channel_index)->active;
 		bool needs_padding = false;
 		real packet_rate = -1.0f;
 		long bits_per_second = NONE;
 		long burst_limit = NONE;
 		if (channel_active && !host_or_local)
 		{
-			if (((s_channel_send_limits_view *)&self->channels[channel_index])->wanted && ((s_channel_send_limits_view *)&self->channels[channel_index])->probe_state == 2)
+			if (SEND_LIMITS(self, channel_index)->wanted && SEND_LIMITS(self, channel_index)->probe_state == _network_observer_probe_trial)
 			{
 				needs_padding = true;
 				use_budget = true;
 			}
-			else if (((s_channel_send_limits_view *)&self->channels[channel_index])->has_callback)
+			else if (SEND_LIMITS(self, channel_index)->has_callback)
 				needs_padding = true;
 		}
 		if (!host_or_local)
@@ -119,9 +132,9 @@ bool s_network_observer::connection_v05(long connection_index,
 			if (use_budget)
 			{
 				if (channel_active)
-					packet_rate = ((s_channel_send_limits_view *)&self->channels[channel_index])->rate;
+					packet_rate = SEND_LIMITS(self, channel_index)->rate;
 				else if (connection->callback)
-					packet_rate = ((s_channel_send_limits_view *)&self->channels[channel_index])->base_rate;
+					packet_rate = SEND_LIMITS(self, channel_index)->shared_rate;
 				else
 					packet_rate = g_network_configuration.observer.voice_packet_rate;
 			}
@@ -129,11 +142,11 @@ bool s_network_observer::connection_v05(long connection_index,
 				packet_rate = priority ? 4.0f : 0.0f;
 		}
 		// When free slots fall below the configured threshold, the reliable window limits the rate.
-		if (connection->state == 5 && !host_or_local)
+		if (connection->state == _link_connection_state_established && !host_or_local)
 		{
 			long window_size = 0;
-			if (connection->flags & 8)
-				window_size = 128;
+			if (connection->flags & _link_connection_acknowledgement_stream_flag)
+				window_size = k_acknowledgement_window;
 			long free_slots = link_connection_get_reliable_window(connection);
 			real window_ratio = (real)free_slots /
 				((real)window_size * self->configuration->reliable_window_threshold);
@@ -148,8 +161,8 @@ bool s_network_observer::connection_v05(long connection_index,
 		}
 		if (use_budget)
 		{
-			bits_per_second = channel_active ? ((s_channel_send_limits_view *)&self->channels[channel_index])->budget : ((s_channel_send_limits_view *)&self->channels[channel_index])->base_budget;
-			burst_limit = channel_active ? ((s_channel_send_limits_view *)&self->channels[channel_index])->burst : ((s_channel_send_limits_view *)&self->channels[channel_index])->base_burst;
+			bits_per_second = channel_active ? SEND_LIMITS(self, channel_index)->budget : SEND_LIMITS(self, channel_index)->shared_budget;
+			burst_limit = channel_active ? SEND_LIMITS(self, channel_index)->burst : SEND_LIMITS(self, channel_index)->shared_burst;
 			reliable = true;
 		}
 		long elapsed_vblanks = g_main_time_last_frame_vblank_count.low - (long)counter->last_send_vblank_count;
@@ -174,9 +187,9 @@ bool s_network_observer::connection_v05(long connection_index,
 		if (can_send && bits_per_second >= 0)
 		{
 			packet_bytes = (elapsed_vblanks * bits_per_second / refresh_rate) / 8;
-			// The budget must cover 45 bytes of overhead and at least 48 bytes of payload.
-			payload_bytes = packet_bytes - 45;
-			if (payload_bytes < 48)
+			// The budget must cover the packet itself and a payload worth sending.
+			payload_bytes = packet_bytes - k_packet_overhead_bytes;
+			if (payload_bytes < k_minimum_payload_bytes)
 				can_send = false;
 		}
 		if (can_send)
@@ -199,17 +212,17 @@ bool s_network_observer::connection_v05(long connection_index,
 				if (pending_messages > 0 && pending_bytes + packet_bytes > burst_limit)
 				{
 					long burst_remaining = burst_limit - pending_bytes;
-					long headroom = burst_remaining - 45;
+					long headroom = burst_remaining - k_packet_overhead_bytes;
 					// The remaining budget must cover the average size of a pending packet.
 					// Packets acknowledged ahead of a gap still count until the gap closes.
 					if (burst_remaining < pending_bytes / pending_messages)
 						send = false;
-					else if (headroom < 48)
+					else if (headroom < k_minimum_payload_bytes)
 						send = false;
 					else
 						payload_bytes = headroom;
-					if (((s_channel_send_limits_view *)&self->channels[channel_index])->active)
-						((s_channel_send_limits_view *)&self->channels[channel_index])->burst_limited = true;
+					if (SEND_LIMITS(self, channel_index)->active)
+						SEND_LIMITS(self, channel_index)->burst_limited = true;
 				}
 			}
 			if (send)
@@ -233,28 +246,27 @@ bool s_network_observer::connection_v05(long connection_index,
 						else
 							voice_share = self->configuration->standalone_voice_share;
 					}
-					long voice_limit = payload_bytes >= 0 ? nearest_long_from_real((real)payload_bytes * voice_share) : 512;
+					long voice_limit = payload_bytes >= 0 ? nearest_long_from_real((real)payload_bytes * voice_share) : k_unlimited_voice_bytes;
 					if (voice_limit > voice_capacity)
 						voice_limit = voice_capacity;
-					if (((s_channel_send_limits_view *)&self->channels[channel_index])->active && voice_limit < voice_needed)
-						((s_channel_send_limits_view *)&self->channels[channel_index])->budget_limited = true;
-					voice_bytes = network_observer_channel_write_voice(channel_index, voice_limit, voice_data);
+					if (SEND_LIMITS(self, channel_index)->active && voice_limit < voice_needed)
+						SEND_LIMITS(self, channel_index)->budget_limited = true;
+					voice_bytes = network_observer_channel_write_voice(channel_index, voice_limit, (byte *)voice_data);
 				}
 				else
 					voice_bytes = 0;
 				long stream_bytes;
 				if (payload_bytes >= 0)
 				{
-					// The stream keeps at least 48 bytes even if voice uses the whole payload budget.
+					// The stream keeps its minimum even if voice uses the whole payload budget.
 					stream_bytes = payload_bytes - voice_bytes;
-					if (stream_bytes <= 48)
-						stream_bytes = 48;
+					if (stream_bytes <= k_minimum_payload_bytes)
+						stream_bytes = k_minimum_payload_bytes;
 				}
 				else
-					stream_bytes = 0x600;
-				// Voice and the stream share 1,302 bytes. The stream capacity
-				// rounds down to a multiple of eight.
-				long stream_limit = 0x516 - voice_bytes;
+					stream_bytes = k_unlimited_stream_bytes;
+				// The stream takes what the voice leaves, rounded down to a multiple of eight.
+				long stream_limit = k_packet_payload_bytes - voice_bytes;
 				stream_limit -= stream_limit % 8;
 				if (stream_limit >= 0)
 				{

@@ -43,7 +43,7 @@ long __fastcall online_message_download_attachment(
 /* Sets the text of a message being written, cut to 255 characters. */
 void __fastcall online_message_block_set_text(s_state_block *block, const wchar_t *text);
 
-/* the most bytes of voice that a message can carry */
+/* The size in bytes from which on a voice recording is too long for a message. */
 enum { k_voice_mail_capacity = 0x499a };
 
 /* Attaches a voice recording: value210 is its size in bytes, value214 its address and value20c its

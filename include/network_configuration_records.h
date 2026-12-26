@@ -86,6 +86,13 @@ struct s_creation_weight
 CHECK_LAYOUT(sizeof(s_network_configuration_entry_f28) == 0x4c &&
 	sizeof(s_creation_weight) == 0x4c);
 
+/* The limits of what matchmaking counts of a player: a rating, in points, and the level that comes of it. */
+enum
+{
+	k_maximum_rating_points = 0x3fffffff,
+	k_maximum_matchmaking_level = 127
+};
+
 struct s_network_configuration
 {
 	byte unknown0[0x10];

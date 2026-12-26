@@ -8,13 +8,46 @@
 #include "network_session_records.h"
 #include "layout_checks.h"
 
+/* What the round does now (s_online_round_state::state). */
+enum e_online_round_state
+{
+	_online_round_state_none,
+	_online_round_state_registering,
+	_online_round_state_registered,        /* extended on a timer */
+	_online_round_state_reporting
+};
+
+/* Why the last round ended (s_online_round_state::end_reason). */
+enum e_online_round_end_reason
+{
+	_online_round_end_reason_reported,
+	_online_round_end_reason_registering_failed,
+	_online_round_end_reason_reporting_failed,
+	_online_round_end_reason_extending_failed,
+	_online_round_end_reason_replaced      /* online_round_begin started another */
+};
+
+/* Both in one number (online_round_get_status). Each member of a session reports it for the round of
+   the session (s_session_parameters::online_round_status). */
+enum e_online_round_status
+{
+	_online_round_status_none,             /* no round, or that of another game */
+	_online_round_status_registering,
+	_online_round_status_registered,
+	_online_round_status_reporting,
+	_online_round_status_reported,
+	_online_round_status_registering_failed,
+	_online_round_status_reporting_failed,
+	_online_round_status_extending_failed,
+	_online_round_status_replaced,
+
+	k_online_round_status_count
+};
+
 struct s_online_round_state
 {
-	/* why the last round ended, read by online_round_get_status while no round runs: 0 reported, 1
-	   registering failed, 2 reporting failed, 3 extending failed, 4 replaced by a new round
-	   (online_round_begin) */
+	/* read by online_round_get_status while no round runs */
 	long end_reason;
-	/* 0 no round, 1 registering, 2 registered (extended on a timer), 3 reporting */
 	long state;
 	/* set while a round runs when it has to end early: online_round_update then reports a registered round
 	   without results */
@@ -42,6 +75,9 @@ struct s_online_round_state
    network_create_subsystems and network_shut_down_subsystems clear as one block. */
 struct s_hopper_statistics_globals;
 extern s_hopper_statistics_globals g_matchmaking_statistics;
+
+#define ONLINE_ROUND_STATE_OFFSET 0x70c4
+#define ONLINE_ROUND ((s_online_round_state *)((byte *)&g_matchmaking_statistics + ONLINE_ROUND_STATE_OFFSET))
 
 CHECK_LAYOUT(offsetof(s_online_round_state, state) == 4 &&
 	offsetof(s_online_round_state, should_end_early) == 8 && offsetof(s_online_round_state, should_skip_statistics) == 9 &&

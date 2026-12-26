@@ -26,16 +26,6 @@
 #include "loading_progress_frame.h"
 #include "link_connection.h"
 
-/* A map stays unavailable after three failed copy attempts. */
-enum
-{
-	_map_location_none = 0,
-	_map_location_queued,
-	_map_location_copying,
-	_map_location_cached,
-	_map_location_failed
-};
-
 struct s_map_load_request
 {
 	char const *map_name;
@@ -197,15 +187,9 @@ void map_load_request_update(void)
 
 #if GAME_BUILD
 /* The two steps of cache_copy_advance that copy a map's data, a piece at a time. */
-enum
-{
-	_copy_step_ask_for_piece = 11,
-	_copy_step_take_piece = 12
-};
-
 static bool map_copy_is_in_data(void)
 {
-	return g_cache_copy_globals.state == _copy_step_ask_for_piece || g_cache_copy_globals.state == _copy_step_take_piece;
+	return g_cache_copy_globals.state == _cache_copy_state_copy_piece || g_cache_copy_globals.state == _cache_copy_state_piece_copied;
 }
 
 // The copy's step for one picture. A piece of data takes two steps, and a PC's disk is done with it long before
@@ -214,7 +198,7 @@ void map_copy_advance_for_picture(void)
 {
 	s_loading_scenario_view *scenario = (s_loading_scenario_view *)g_scenario;
 	bool in_menus = !scenario || scenario->type == 2;
-	bool piece_came = g_cache_copy_globals.state == _copy_step_take_piece;
+	bool piece_came = g_cache_copy_globals.state == _cache_copy_state_piece_copied;
 
 	cache_copy_advance();
 	if (in_menus && piece_came && map_copy_is_in_data())
@@ -371,7 +355,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 					map_copy_request(map_name, priority);
 				}
 #if GAME_BUILD
-				bool const asked_for_piece = g_cache_copy_globals.state == _copy_step_ask_for_piece;
+				bool const asked_for_piece = g_cache_copy_globals.state == _cache_copy_state_copy_piece;
 #endif
 				if (g_cache_copy_globals.done)
 				{

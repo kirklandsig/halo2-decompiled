@@ -16,7 +16,7 @@ long c_party_listing::write_probe_reply(long buffer_size, void *buffer)
 	long bytes_written = 0;
 	s_bitstream stream;
 	byte summary[0x714];
-	if (network_session_build_browser_summary((s_session_browser_summary *)summary))
+	if (network_session_build_browser_summary((s_session_description *)summary))
 	{
 		stream.size_in_bytes = buffer_size;
 		stream.byte_alignment = 1;

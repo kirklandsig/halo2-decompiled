@@ -188,12 +188,12 @@ bool file_read_string(s_file_location const *reference, long size, char *buffer)
 	long bytes_read = 0;
 	bool volatile done;
 
-	async_create_file_blocking((s_file_location const *)reference, _async_file_access_read, _async_file_open_existing, _async_file_flag_sequential_access, k_font_async_category, &file);
+	async_create_file_blocking((s_file_location const *)reference, _async_file_access_read, _async_file_open_existing, _async_file_flag_sequential_access, _async_category_fonts, &file);
 	if (file.handle != (void *)NONE)
 	{
-		async_read_queue_task(file, buffer, size, 0, k_font_async_category, k_font_waited_read_priority, (dword *)&bytes_read, &done);
+		async_read_queue_task(file, buffer, size, 0, _async_category_fonts, k_font_waited_read_priority, (dword *)&bytes_read, &done);
 		async_wait_until_done(&done, false);
-		async_close_queue_task(file, k_font_async_category, k_font_waited_read_priority, &done);
+		async_close_queue_task(file, _async_category_fonts, k_font_waited_read_priority, &done);
 		async_wait_until_done(&done, false);
 		buffer[bytes_read > size - 1 ? size - 1 : bytes_read] = 0;
 		result = bytes_read != 0;
@@ -342,33 +342,33 @@ bool fonts_copy_to_utility_drive(void)
 			}
 			file_ref_clear(&output);
 			file_ref_set_name(&output, path);
-			async_create_file_blocking((s_file_location *)&output, _async_file_access_write, _async_file_only_if_absent, _async_file_flag_sequential_access, k_font_async_category, &input);
+			async_create_file_blocking((s_file_location *)&output, _async_file_access_write, _async_file_only_if_absent, _async_file_flag_sequential_access, _async_category_fonts, &input);
 			dword text_size = strlen(text) + 1;
-			async_write_queue_task_no_flush(input, text, text_size, 0, k_font_async_category, k_font_waited_read_priority, &bytes_written, &done);
+			async_write_queue_task_no_flush(input, text, text_size, 0, _async_category_fonts, k_font_waited_read_priority, &bytes_written, &done);
 			font_copy_wait(&done);
-			async_flush_file_blocking(input, k_font_async_category);
-			async_close_queue_task(input, k_font_async_category, k_font_waited_read_priority, &done);
+			async_flush_file_blocking(input, _async_category_fonts);
+			async_close_queue_task(input, _async_category_fonts, k_font_waited_read_priority, &done);
 			font_copy_wait(&done);
 			// copies the fonts
 			for (long i = 0; i < count; i++)
 			{
 				s_file_handle target;
 
-				async_create_file_blocking((s_file_location *)&source_files[i], _async_file_access_read, _async_file_open_existing, _async_file_flag_sequential_access, k_font_async_category, &input);
+				async_create_file_blocking((s_file_location *)&source_files[i], _async_file_access_read, _async_file_open_existing, _async_file_flag_sequential_access, _async_category_fonts, &input);
 				result = input.handle != INVALID_HANDLE_VALUE;
 				if (!result)
 					goto failed;
-				async_create_file_blocking((s_file_location *)&destination_files[i], _async_file_access_write, _async_file_only_if_absent, _async_file_flag_sequential_access, k_font_async_category, &target);
+				async_create_file_blocking((s_file_location *)&destination_files[i], _async_file_access_write, _async_file_only_if_absent, _async_file_flag_sequential_access, _async_category_fonts, &target);
 				result = target.handle != INVALID_HANDLE_VALUE;
 				if (!result)
 					goto failed;
-				result = async_copy_file(input, target, k_font_async_category);
+				result = async_copy_file(input, target, _async_category_fonts);
 				if (!result)
 					goto failed;
-				async_flush_file_blocking(target, k_font_async_category);
-				async_close_queue_task(input, k_font_async_category, k_font_waited_read_priority, &done);
+				async_flush_file_blocking(target, _async_category_fonts);
+				async_close_queue_task(input, _async_category_fonts, k_font_waited_read_priority, &done);
 				font_copy_wait(&done);
-				async_close_queue_task(target, k_font_async_category, k_font_waited_read_priority, &done);
+				async_close_queue_task(target, _async_category_fonts, k_font_waited_read_priority, &done);
 				font_copy_wait(&done);
 			}
 			global_preferences_globals.current.font_cache_language = font_table_get_language();
@@ -431,7 +431,7 @@ void font_header_load(long font_index, char const *name, bool wait)
 	csstrncpy(task.font_header_load.name, name, sizeof(task.font_header_load.name));
 	task.font_header_load.font_index = font_index;
 	entry->file.handle = INVALID_HANDLE_VALUE;
-	entry->task = async_task_submit(wait ? k_font_waited_read_priority : k_font_read_priority, &task, k_font_async_category, font_header_read_work, &entry->done);
+	entry->task = async_task_submit(wait ? k_font_waited_read_priority : k_font_read_priority, &task, _async_category_fonts, font_header_read_work, &entry->done);
 	if (wait)
 	{
 		async_wait_until_done(&entry->done, false);

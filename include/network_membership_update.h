@@ -4,24 +4,6 @@
 #include "network_session_records.h"
 #include "layout_checks.h"
 
-struct s_membership_update_snapshot
-{
-	long version;
-	long leader_index;
-	long member_count;
-	s_session_member members[16];
-	long player_count;
-	dword player_mask;
-	s_network_session_player players[16];
-};
-CHECK_SIZE(s_membership_update_snapshot, 0x2494);
-CHECK_OFFSET(s_membership_update_snapshot, version, 0x0);
-CHECK_OFFSET(s_membership_update_snapshot, leader_index, 0x4);
-CHECK_OFFSET(s_membership_update_snapshot, member_count, 0x8);
-CHECK_OFFSET(s_membership_update_snapshot, members, 0xc);
-CHECK_OFFSET(s_membership_update_snapshot, player_mask, 0x10d0);
-CHECK_OFFSET(s_membership_update_snapshot, players, 0x10d4);
-
 /* Each 0x104-byte record in member_changes describes a member machine. A missing previous index
    marks an addition. A missing new index marks a removal. */
 struct s_membership_member_change
@@ -44,12 +26,21 @@ CHECK_OFFSET(s_membership_member_change, has_valid_properties, 0x29);
 CHECK_OFFSET(s_membership_member_change, has_valid_properties_byte, 0x29);
 CHECK_OFFSET(s_membership_member_change, properties, 0x2c);
 
-/* Each 0x140-byte record in player_changes changes one player. Kind 0 removes the player, kind 1
-   adds the player to a local slot and kind 2 updates an existing player. */
+/* What a player change does. An addition carries the player's properties too. */
+enum e_membership_player_change_kind
+{
+	_membership_player_change_remove,
+	_membership_player_change_add,
+	_membership_player_change_update,
+
+	k_membership_player_change_kind_count
+};
+
+/* Each 0x140-byte record in player_changes changes one player. */
 struct s_membership_player_change
 {
 	short player_index;
-	short kind;
+	short kind;                     /* an e_membership_player_change_kind */
 	dword user_identity[3];
 	short member_index;
 	short local_user_index;
@@ -72,6 +63,8 @@ CHECK_OFFSET(s_membership_player_change, requested_properties, 0x1c);
 CHECK_OFFSET(s_membership_player_change, assigned_properties, 0xac);
 CHECK_OFFSET(s_membership_player_change, voice_flags, 0x13c);
 
+enum { k_membership_update_maximum_changes = 32 };
+
 struct s_membership_update
 {
 	s_message_header header;
@@ -79,8 +72,8 @@ struct s_membership_update
 	long base_version;
 	short member_change_count;
 	short player_change_count;
-	s_membership_member_change member_changes[32];
-	s_membership_player_change player_changes[32];
+	s_membership_member_change member_changes[k_membership_update_maximum_changes];
+	s_membership_player_change player_changes[k_membership_update_maximum_changes];
 	union { bool has_leader; byte has_leader_byte; };
 	byte unknown4895[3];
 	long leader_index;

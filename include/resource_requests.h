@@ -47,8 +47,16 @@ void camera_observer_cameras_reset_all(void);
 void __fastcall geometry_part_list_find_index(
 	long value, s_geometry_part_list const *list, long *unknown, long *range_index, long *offset);
 
-/* Mode 1 skips bitmaps, mode 2 predicts ordinary textures and mode 3 skips instance geometry. Ordinary
-   texture requests do not affect the result. All other requested resources must be ready. */
+enum e_predicted_resource_mode
+{
+	_predicted_resources_all = 0,
+	_predicted_resources_without_bitmaps = 1,
+	_predicted_resources_textures_only_predicted = 2,
+	_predicted_resources_without_instances = 3,
+};
+
+/* Asks for the listed resources. Ordinary textures do not affect the result. All other requested resources must
+   be ready. */
 bool __fastcall predicted_resources_request(s_predicted_resource_block const *block, short mode);
 
 /* Asks for the resources of a cluster or the geometry of an instance definition of the current structure. */

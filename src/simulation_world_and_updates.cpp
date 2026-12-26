@@ -55,7 +55,6 @@
 
 enum
 {
-	_quality_network_type = 2,
 	k_bits_per_kibibit = 1024,
 	k_rate_to_tenths = 10,
 	k_join_game_state_size = 0x3fe000,
@@ -115,7 +114,7 @@ bool simulation_connection_get_quality(s_player_connection_statistics *entry, lo
 	if (g_simulation_initialized)
 	{
 		c_network_game_session *session = g_simulation_session_tracker->session;
-		if (session && session->network_type == _quality_network_type)
+		if (session && session->network_type == _network_session_type_online)
 		{
 			s_connection_quality_members *members = 0;
 			if (session->state && session->membership_version != NONE)
@@ -1638,7 +1637,7 @@ bool simulation_update_write_to_buffer(long capacity, byte *destination, void *b
 	stream.discarded_bit_count = 0;
 	stream.rollback_count = 0;
 	stream.byte_alignment = 1;
-	stream.mode = _stream_writing;
+	stream.mode = _bitstream_mode_writing;
 	simulation_update_encode(&stream, block);
 	*size = (stream.bit_position + 7) / 8;
 	return result;
@@ -1655,7 +1654,7 @@ bool simulation_update_read_from_buffer(void *block, byte *source, long size)
 	bool result = false;
 	memset(block, 0, sizeof(s_simulation_block_data));
 	stream.byte_alignment = 1;
-	stream.mode = _stream_reading;
+	stream.mode = _bitstream_mode_reading;
 	stream.bit_position = 0;
 	stream.checkpoint_count = 0;
 	stream.error = false;

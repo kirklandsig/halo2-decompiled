@@ -110,7 +110,6 @@ enum
 	k_trigger_detected_hold = 0x10,
 	_reload_style_interruptible = 1,
 	_reload_style_second_barrel_overheat = 3,
-	_campaign_modifier_half_weapon_rounds = 4,
 	k_first_reduced_drain_team = 4,
 	k_last_reduced_drain_team = 5
 };
@@ -2783,7 +2782,7 @@ long __stdcall weapon_place_from_scenario(long weapon_index, s_scenario_weapon_v
 		short loaded = placement->rounds_loaded;
 		short total = placement->rounds_total;
 		if (g_current_game->game_type == _game_state_campaign &&
-			g_campaign_modifiers_active[_campaign_modifier_half_weapon_rounds])
+			g_campaign_modifiers_active[_campaign_modifier_half_ammunition])
 		{
 			loaded /= 2;
 			total /= 2;

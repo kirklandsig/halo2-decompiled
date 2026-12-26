@@ -23,14 +23,14 @@ struct s_listing_session_view
 	long state;
 };
 
-/* The listing reads the party through session_a and the match through session_b in the same session owner. */
+/* The listing reads the party through party_session and the match through match_session in the same session owner. */
 struct s_listing_owner_view
 {
-	long mode;
+	long mode;                           /* an e_session_manager_state */
 	byte unknown04[0x2c];
-	s_listing_session_view *session_a;
+	s_listing_session_view *party_session;
 	long unknown34;
-	c_network_game_session *session_b;
+	c_network_game_session *match_session;
 };
 
 #include "session_search_results.h"
@@ -38,7 +38,7 @@ struct s_listing_owner_view
 class c_session_listing
 {
 public:
-	virtual void initialize(long a, long b);
+	virtual void initialize(long owner, long key_index);
 	virtual void close_tasks();
 	virtual void update();
 	virtual void fill_properties(s_session_listing_properties *out);
@@ -61,7 +61,7 @@ public:
 	bool listening;
 	byte unknown25[3];
 	long listen_time;
-	long security_key_index;
+	long security_key_index;             /* an e_session_key_index */
 	bool has_remote_listing;
 	byte unknown31[3];
 	s_online_match_session_info info;
@@ -84,7 +84,7 @@ class c_party_listing : public c_session_listing
 public:
 	virtual void update();
 	virtual long write_probe_reply(long size, void *data);
-	virtual void initialize_party_listing(long a);
+	virtual void initialize_party_listing(long owner);
 };
 
 struct s_session_listings

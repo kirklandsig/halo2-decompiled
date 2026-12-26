@@ -15,13 +15,14 @@
 #include "online_presence.h"
 #include "window_manager.h"
 #include "friends_and_clan_lists.h"
+#include "online_player_status_texts.h"
 
-// Starts the online task (type 2) that the friends list needs, or starts it again if it has finished or
+// Starts the online task that the friends list needs, or starts it again if it has finished or
 // failed. Returns the task or NONE.
 // @retail 0x8cc40
 long online_friends_startup(void)
 {
-	long task_index = online_task_find(2, 0xff);
+	long task_index = online_task_find(_online_task_type_friends, k_online_task_any_controller);
 	s_online_operation_record *task;
 
 	if (task_index != NONE)
@@ -29,7 +30,7 @@ long online_friends_startup(void)
 		task = online_task_get_unchecked(task_index);
 		if (!task)
 			goto done;
-		if (!(task->flags & 0x24))
+		if (!(task->flags & (_online_task_finished_flag | _online_task_failed_flag)))
 			goto done;
 		online_task_restart(task_index);
 		task = online_task_get_unchecked(task_index);
@@ -46,8 +47,8 @@ long online_friends_startup(void)
 	{
 		if (SUCCEEDED(XOnlineFriendsStartup(NULL, (PXONLINETASK_HANDLE)&task->handle)))
 		{
-			task->flags = 1;
-			task->type = 2;
+			task->flags = _online_task_started_flag;
+			task->type = _online_task_type_friends;
 			task->controller_index = 0xff;
 		}
 		else
@@ -60,7 +61,7 @@ done:
 	return task_index;
 }
 
-// Starts the online task (type 3) that keeps a controller's friends list; the task or NONE.
+// Starts the online task that keeps a controller's friends list; the task or NONE.
 // @retail 0x8cce0
 long online_friends_enumerate(DWORD controller_index)
 {
@@ -73,8 +74,8 @@ long online_friends_enumerate(DWORD controller_index)
 		{
 			if (SUCCEEDED(XOnlineFriendsEnumerate(controller_index, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
-				task->flags = 1;
-				task->type = 3;
+				task->flags = _online_task_started_flag;
+				task->type = _online_task_type_friends_enumerate;
 				task->controller_index = controller_index;
 			}
 			else
@@ -96,7 +97,8 @@ short online_friends_get_latest(long task_index, XONLINE_FRIEND *friends)
 
 	if (task && online_logon_connected())
 	{
-		if (online_task_poll(task_index) == 1 || online_task_poll(task_index) == 2)
+		if (online_task_poll(task_index) == _online_task_has_first_results ||
+			online_task_poll(task_index) == _online_task_finished)
 			count = (short)XOnlineFriendsGetLatest(task->controller_index, MAX_FRIENDS, friends);
 	}
 	return count;
@@ -113,7 +115,7 @@ void online_friends_remove(DWORD controller_index, const XONLINE_FRIEND *friend_
 		XOnlineFriendsRemove(controller_index, &copy);
 }
 
-// Answers a friend request: 0 no, 1 yes, any other value blocks the sender.
+// Answers a friend request with an e_friend_request_answer.
 // @retail 0x8ce40
 void online_friends_answer_request(DWORD controller_index, const XONLINE_FRIEND *friend_, long answer)
 {
@@ -123,10 +125,10 @@ void online_friends_answer_request(DWORD controller_index, const XONLINE_FRIEND 
 	copy.dwFriendState &= XONLINE_FRIENDSTATE_FLAG_RECEIVEDREQUEST;
 	switch (answer)
 	{
-	case 0:
+	case _friend_request_answer_no:
 		type = XONLINE_REQUEST_NO;
 		break;
-	case 1:
+	case _friend_request_answer_yes:
 		type = XONLINE_REQUEST_YES;
 		break;
 	default:
@@ -155,9 +157,8 @@ void online_friend_copy(const XONLINE_FRIEND *friend_, s_online_friend *result)
 	result->unknown1c = false;
 }
 
-/* Turns a friend's state into the game's friend flags: 0x1 online, 0x2 has voice, 0x4 playing, 0x8 can be
-   joined, 0x10 sent this player a friend request, 0x20 got one from this player, 0x80 sent a game invite,
-   0x40 sent a game invite and is now online in this title, 0x100 got an invite and has not refused it. */
+/* Turns a friend's state into the game's friend flags (e_friend_flag_bit). An invite that this player sent counts
+   until the friend refuses it. */
 // @retail 0x8cf00
 dword online_friend_state_get_flags(DWORD state, DWORD title_id)
 {
@@ -167,66 +168,64 @@ dword online_friend_state_get_flags(DWORD state, DWORD title_id)
 	if (state & XONLINE_FRIENDSTATE_FLAG_ONLINE)
 	{
 		same_title = XOnlineTitleIdIsSameTitle(title_id) != 0;
-		flags = 1;
+		flags = 1 << _friend_flag_online_bit;
 	}
 	if (state & XONLINE_FRIENDSTATE_FLAG_JOINABLE)
-		flags |= 8;
+		flags |= 1 << _friend_flag_joinable_bit;
 	if (state & XONLINE_FRIENDSTATE_FLAG_RECEIVEDREQUEST)
-		flags |= 0x10;
+		flags |= 1 << _friend_flag_received_friend_request_bit;
 	if (state & XONLINE_FRIENDSTATE_FLAG_SENTREQUEST)
-		flags |= 0x20;
+		flags |= 1 << _friend_flag_sent_friend_request_bit;
 	if (state & XONLINE_FRIENDSTATE_FLAG_PLAYING)
-		flags |= 4;
+		flags |= 1 << _friend_flag_playing_bit;
 	if (state & XONLINE_FRIENDSTATE_FLAG_RECEIVEDINVITE)
 	{
-		flags |= 0x80;
+		flags |= 1 << _friend_flag_received_game_invite_bit;
 		if (same_title)
-			flags |= 0x40;
+			flags |= 1 << _friend_flag_received_game_invite_in_this_title_bit;
 		else
-			flags &= ~0x40;
+			flags &= ~(1 << _friend_flag_received_game_invite_in_this_title_bit);
 	}
 	if ((state & XONLINE_FRIENDSTATE_FLAG_SENTINVITE) && !(state & XONLINE_FRIENDSTATE_FLAG_INVITEREJECTED))
-		flags |= 0x100;
+		flags |= 1 << _friend_flag_sent_game_invite_bit;
 	if (state & XONLINE_FRIENDSTATE_FLAG_VOICE)
-		flags |= 2;
+		flags |= 1 << _friend_flag_has_voice_bit;
 	return flags;
 }
 
-/* Turns the game's friend flags back into a friend's state. Flag 0x400, an invite to a clan, counts as a
-   received friend request here. */
+/* Turns the game's friend flags back into a friend's state. An invite to a clan counts as a received friend
+   request here. */
 // @retail 0x8cf80
 DWORD online_friend_flags_get_state(dword flags)
 {
 	DWORD state = 0;
 
-	if (flags & 1)
+	if (flags & (1 << _friend_flag_online_bit))
 		state = XONLINE_FRIENDSTATE_FLAG_ONLINE;
-	if (flags & 8)
+	if (flags & (1 << _friend_flag_joinable_bit))
 		state |= XONLINE_FRIENDSTATE_FLAG_JOINABLE;
-	if ((flags & 0x10) || (flags & 0x400))
+	if ((flags & (1 << _friend_flag_received_friend_request_bit)) || (flags & (1 << _friend_flag_received_clan_invite_bit)))
 		state |= XONLINE_FRIENDSTATE_FLAG_RECEIVEDREQUEST;
-	if (flags & 0x20)
+	if (flags & (1 << _friend_flag_sent_friend_request_bit))
 		state |= XONLINE_FRIENDSTATE_FLAG_SENTREQUEST;
-	if (flags & 4)
+	if (flags & (1 << _friend_flag_playing_bit))
 		state |= XONLINE_FRIENDSTATE_FLAG_PLAYING;
-	if (flags & 0x80)
+	if (flags & (1 << _friend_flag_received_game_invite_bit))
 		state |= XONLINE_FRIENDSTATE_FLAG_RECEIVEDINVITE;
-	if (flags & 0x100)
+	if (flags & (1 << _friend_flag_sent_game_invite_bit))
 		state |= XONLINE_FRIENDSTATE_FLAG_SENTINVITE;
-	if (flags & 2)
+	if (flags & (1 << _friend_flag_has_voice_bit))
 		state |= XONLINE_FRIENDSTATE_FLAG_VOICE;
 	return state;
 }
 
-#define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
-
-/* the current game session while it is in one of the live states (3 to 8), or null */
+/* the current game session while it is live, or null */
 static inline c_network_game_session *online_session_get_live(void)
 {
 	c_network_game_session *result = 0;
 	if (g_session_lifecycle_state.initialized)
 	{
-		c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
+		c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
 		long state = session->state;
 		if (state && SESSION_STATE_IS_LIVE(state))
 			result = session;
@@ -234,47 +233,50 @@ static inline c_network_game_session *online_session_get_live(void)
 	return result;
 }
 
-static inline s_long_pair *online_session_get_data_4999_of(c_network_game_session *session)
+static inline s_session_id *online_session_get_listing_id_of(c_network_game_session *session)
 {
-	s_long_pair *result = 0;
+	s_session_id *result = 0;
 	if (session->has_listing_id)
 		result = &session->listing_id;
 	return result;
 }
 
-static inline s_long_pair *online_session_get_data_4999(void)
+static inline s_session_id *online_session_get_listing_id(void)
 {
-	s_long_pair *result = 0;
+	s_session_id *result = 0;
 	c_network_game_session *session = online_session_get_live();
 	if (session)
-		result = online_session_get_data_4999_of(session);
+		result = online_session_get_listing_id_of(session);
 	return result;
 }
 
 /* The identifier under which the current session is listed online, or null when it is not. Split in two, with
    optimization switched off for the first part, to match the original's code. */
 #pragma optimize("g", off)
-PRIVATE __forceinline s_long_pair *friend_invite_get_session_id(c_network_game_session *session, long session_state)
+PRIVATE __forceinline s_session_id *friend_invite_get_session_id(c_network_game_session *session, long session_state)
 {
- s_long_pair *session_id = 0;
- if (session_state > 2 && session_state <= 8)
- {
-  bool is_listed = session->has_listing_id;
-  if (is_listed) session_id = &session->listing_id;
- }
- return session_id;
+	s_session_id *session_id = 0;
+	if (SESSION_STATE_IS_LIVE(session_state))
+	{
+		bool is_listed = session->has_listing_id;
+		if (is_listed)
+			session_id = &session->listing_id;
+	}
+	return session_id;
 }
 #pragma optimize("", on)
-PRIVATE __forceinline s_long_pair *friend_invite_get_current_session_id(void)
+
+PRIVATE __forceinline s_session_id *friend_invite_get_current_session_id(void)
 {
- s_long_pair *session_id = 0;
- if (g_session_lifecycle_state.initialized)
- {
-  c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
-  long session_state = session->state;
-  if (session_state) session_id = friend_invite_get_session_id(session, session_state);
- }
- return session_id;
+	s_session_id *session_id = 0;
+	if (g_session_lifecycle_state.initialized)
+	{
+		c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
+		long session_state = session->state;
+		if (session_state)
+			session_id = friend_invite_get_session_id(session, session_state);
+	}
+	return session_id;
 }
 
 /* Invites a friend to the current game session. When connected, the original dereferences a null pointer
@@ -289,13 +291,16 @@ void online_friends_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_)
 	}
 }
 
-// Answers a game invite of a friend who is online: 0 yes, 1 no, 2 removes the invite.
+// Answers a game invite of a friend who is online with an e_game_invite_answer. The last one only removes the
+// invite.
 // @retail 0x8d050
 void online_friends_answer_game_invite(DWORD controller_index, const XONLINE_FRIEND *friend_, long answer)
 {
-	XONLINE_GAMEINVITE_ANSWER_TYPE answers[3] = { XONLINE_GAMEINVITE_YES, XONLINE_GAMEINVITE_NO, XONLINE_GAMEINVITE_REMOVE };
+	XONLINE_GAMEINVITE_ANSWER_TYPE answers[k_game_invite_answer_count] = { XONLINE_GAMEINVITE_YES,
+		XONLINE_GAMEINVITE_NO, XONLINE_GAMEINVITE_REMOVE };
 
-	if (online_logon_connected() && (friend_->dwFriendState & XONLINE_FRIENDSTATE_FLAG_RECEIVEDINVITE) && (friend_->dwFriendState & XONLINE_FRIENDSTATE_FLAG_ONLINE))
+	if (online_logon_connected() && (friend_->dwFriendState & XONLINE_FRIENDSTATE_FLAG_RECEIVEDINVITE) &&
+		(friend_->dwFriendState & XONLINE_FRIENDSTATE_FLAG_ONLINE))
 		XOnlineFriendsAnswerGameInvite(controller_index, (XONLINE_FRIEND *)friend_, answers[answer]);
 }
 
@@ -315,12 +320,13 @@ struct s_online_game_invite
 /* the screens that wait for an online task */
 class c_online_task_screen;
 
-/* Answers a game invite, also of someone who is no friend, through an online task (type 37) that a screen
-   waits for: 0 yes, 1 no, 2 never again. */
+/* Answers a game invite, also of someone who is no friend, through an online task that a screen waits for. The
+   answer is an e_game_invite_answer, of which the last one means never again. */
 // @retail 0x8d0b0
 void online_game_invite_answer(DWORD controller_index, const s_online_game_invite *invite, long answer)
 {
-	XONLINE_PEER_ANSWER_TYPE answers[3] = { XONLINE_PEER_ANSWER_YES, XONLINE_PEER_ANSWER_NO, XONLINE_PEER_ANSWER_NEVER };
+	XONLINE_PEER_ANSWER_TYPE answers[k_game_invite_answer_count] = { XONLINE_PEER_ANSWER_YES, XONLINE_PEER_ANSWER_NO,
+		XONLINE_PEER_ANSWER_NEVER };
 
 	if (online_logon_connected())
 	{
@@ -336,8 +342,8 @@ void online_game_invite_answer(DWORD controller_index, const s_online_game_invit
 			info.xuidInvitingUser = invite->xuid;
 			if (SUCCEEDED(XOnlineGameInviteAnswer(controller_index, &info, answers[answer], NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
-				task->flags = 1;
-				task->type = 37;
+				task->flags = _online_task_started_flag;
+				task->type = _online_task_type_answer_game_invite;
 				task->controller_index = controller_index;
 				online_task_screen_open(controller_index, task_index, (long)online_task_screen_end_with_error, 0, 0);
 			}
@@ -356,7 +362,7 @@ bool online_friend_is_in_this_title(const XONLINE_FRIEND *friend_)
 void online_friend_get_title_name(const XONLINE_FRIEND *friend_, wchar_t *name, short name_length)
 {
 	name[0] = 0;
-	if ((online_friend_get_flags(friend_) & 1) && online_logon_connected())
+	if ((online_friend_get_flags(friend_) & (1 << _friend_flag_online_bit)) && online_logon_connected())
 	{
 		if (FAILED(XOnlineFriendsGetTitleName(friend_->dwTitleID, XGetLanguage(), name_length, name)))
 			name[0] = 0;
@@ -374,23 +380,24 @@ void online_friend_from_user(XONLINE_FRIEND *friend_, const XONLINE_USER *user)
 	gamertag[XONLINE_GAMERTAG_SIZE - 1] = 0;
 }
 
-// Reads presence for an online friend in this title while connected. At least four bytes starting with
-// 0xfcf1 are required. Only an exact four-byte record supplies lobby privacy and multiplayer mode.
+// Reads the presence (s_online_presence) of an online friend in this title while connected. A longer record with
+// the same signature still tells the time and the state, but no lobby privacy and multiplayer mode.
 // @retail 0x8d230
 bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_, s_friend_presence_status *status)
 {
 	bool result = false;
 	memset(status, 0, sizeof(*status));
-	if ((online_friend_state_get_flags(friend_->dwFriendState, friend_->dwTitleID) & 1) &&
+	if ((online_friend_state_get_flags(friend_->dwFriendState, friend_->dwTitleID) & (1 << _friend_flag_online_bit)) &&
 		online_logon_connected() && XOnlineTitleIdIsSameTitle(friend_->dwTitleID) &&
-		friend_->StateDataSize >= 4)
+		friend_->StateDataSize >= (long)sizeof(s_online_presence))
 	{
 		const byte *data = friend_->StateData;
-		long signature = 0xfcf1;
+		long signature = k_online_presence_signature;
 		if (!memcmp(data, &signature, sizeof(word)))
 		{
-			// Codes below 127 give elapsed minutes, the rest session minutes. Each gives the end of a
-			// one-minute interval up to an hour, five minutes up to three hours, then ten up to ten hours.
+			// The reverse of ENCODE_MINUTES in online_logon.cpp: codes from k_presence_first_session_time on are
+			// the minutes of the session. Each code gives the end of its interval of one minute up to an hour,
+			// of five up to three hours and of ten up to ten hours.
 			byte time = friend_->StateData[2];
 			result = true;
 			if (time <= 59)
@@ -410,15 +417,15 @@ bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_, s_friend_p
 			else
 				status->session_minutes = 600;
 			byte flags = friend_->StateData[3];
-			if (flags & 1)
-				status->state = (flags & 2) ? 6 : 5;
+			if (flags & k_presence_in_game_flag)
+				status->state = (flags & k_presence_multiplayer_flag) ? _friend_presence_in_multiplayer : _friend_presence_in_campaign;
 			else if (flags & 4)
 				status->state = (flags & 8) ? 4 : 2;
 			else if (flags & 8)
 				status->state = 3;
 			else
-				status->state = 1;
-			if (friend_->StateDataSize == 4)
+				status->state = _friend_presence_in_menus;
+			if (friend_->StateDataSize == (long)sizeof(s_online_presence))
 			{
 				status->lobby_privacy = (*(const dword *)data >> 28) & 3;
 				status->multiplayer_mode = *(const dword *)data >> 30;

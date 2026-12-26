@@ -85,7 +85,7 @@ void fonts_initialize(void)
 		bool done;
 		bool is_loaded;
 		dword volatile text_size;
-		async_load_whole_queue_task(path, text, sizeof(text) - 1, k_font_async_category, k_font_waited_read_priority, &text_size, &is_loaded, &done);
+		async_load_whole_queue_task(path, text, sizeof(text) - 1, _async_category_fonts, k_font_waited_read_priority, &text_size, &is_loaded, &done);
 		async_wait_until_done(&done, false);
 		if (is_loaded)
 		{

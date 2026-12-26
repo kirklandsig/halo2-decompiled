@@ -33,6 +33,7 @@
 #include "sound_looping_paths.h"
 #include "havok_object_teardown.h"
 #include "sound_class_definitions.h"
+#include "sound_permutation_timing.h"
 #include "havok_entity_insertion.h"
 #include "player_hints.h"
 #include "game_engine_defaults.h"
@@ -387,25 +388,25 @@ void __stdcall sounds_after_load(dword flags)
 
 			if (b)
 			{
-				long type = *((char *)g_tag_instances[playback->definition_index & 0xffff].flags + 2);
-				bool special = (short)type == 0x20 || (short)type == 0x26;
+				long type = *((char *)g_tag_instances[playback->definition_index & 0xffff].flags + offsetof(s_sound_definition, sound_class_index));
+				bool special = (short)type == _sound_class_music || (short)type == _sound_class_cinematic_music;
 
 				if (special)
 				{
-					if (type == 0x26)
+					if (type == _sound_class_cinematic_music)
 						remove = !a;
 					else
 						remove = false;
 				}
-				else if ((1 << playback->state) & 0x1e)
+				else if ((1 << playback->state) & k_sound_looping_state_mask)
 				{
-					if (((byte *)sound_class_by_index(type))[0x4c] == 1)
+					if (((byte *)sound_class_by_index(type))[offsetof(s_sound_class_settings, send_mode)] == _sound_class_send_split)
 						remove = false;
 				}
 			}
 
 			if (remove)
-				sound_playback_stop(datum, 10);
+				sound_playback_stop(datum, _sound_stop_group_dropped);
 			else
 				SOUND_PLAYBACK_GET(datum)->start_time = NONE;
 

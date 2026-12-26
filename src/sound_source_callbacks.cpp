@@ -7,13 +7,11 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "sound_sources.h"
+#include "sound_playback.h"
 #include <string.h>
 #include "sound_source_callbacks.h"
 #include "object_surface_lighting.h"
 #include "object_queries.h"
-
-#define FALSE 0
-#define TRUE 1
 
 // Clears a sound that stopped from the animation state of the unit that made it.
 // @retail 0x18c8c0
@@ -35,7 +33,7 @@ void __stdcall sound_impulse_slot_release_on_completion(long object_index, long 
 		sound_source_on_object_stop(object_index, source_index, unused);
 	}
 
-	for (long i = 0; i < 16; i++)
+	for (long i = 0; i < k_impulse_sound_slot_count; i++)
 	{
 		s_impulse_sound_slot *slot = &g_object_looping_sound_globals->slots[i];
 		if (slot->source_index == source_index)
@@ -51,7 +49,7 @@ void __stdcall sound_impulse_slot_release_on_completion(long object_index, long 
 // @retail 0x18c960
 bool __stdcall sound_marker_is_equal(void const *a, void const *b)
 {
-	return memcmp(a, b, 0x28) == 0;
+	return memcmp(a, b, sizeof(s_sound_marker)) == 0;
 }
 
 // Tells whether the same unit holds the weapons that make two sounds. The limits on how many voices one
@@ -62,13 +60,12 @@ bool __stdcall sound_source_has_same_holder(long a, s_sound_source_state const *
 	return state_a->holder_index != NONE && state_b->holder_index != NONE && state_a->holder_index == state_b->holder_index;
 }
 
-// Changes the gains of a sound as its marker asks. Flag 1 of the marker applies the overrides of the sound's
-// class. Flag 2 turns off the output with a position and plays at full gain without one, with the marker's
-// own left and right gains. Returns whether the marker has any flag.
+// Changes the gains of a sound as its marker asks: to those of its definition, or to the output without a
+// position at full gain, with the marker's own left and right gains. Returns whether the marker asks for any.
 // @retail 0x18c810
 bool __stdcall sound_source_on_spatialization(long object_index, long tag_index, s_sound_source_view const *source, s_sound_spatialization_view *spatialization)
 {
-	if (source->flags & 1)
+	if (source->flags & _sound_marker_definition_placement_flag)
 	{
 		s_sound_tag *sound = (s_sound_tag *)((s_tag_instance_view *)g_tag_instances)[tag_index & 0xffff].data;
 		s_sound_bounds_spatialization_view *playback_bounds = &((s_sound_globals_view *)g_sound_globals_definition)->playback_bounds[sound->playback_bounds_index];
@@ -76,9 +73,9 @@ bool __stdcall sound_source_on_spatialization(long object_index, long tag_index,
 
 		if (class_spatialization)
 		{
-			if (class_spatialization->flags & 1)
+			if (class_spatialization->flags & _sound_placement_angle_flag)
 			{
-				spatialization->flags |= 2;
+				spatialization->flags |= _sound_output_positional_flag;
 			}
 			if (TEST_FIELD_BIT(class_spatialization->bits.overrides_voice_gain))
 			{
@@ -86,14 +83,14 @@ bool __stdcall sound_source_on_spatialization(long object_index, long tag_index,
 			}
 			if (TEST_FIELD_BIT(class_spatialization->bits.overrides_nonspatial_gain))
 			{
-				spatialization->flags |= 1;
+				spatialization->flags |= _sound_output_plain_flag;
 				spatialization->nonspatial_gain = class_spatialization->nonspatial_gain;
 			}
 		}
 	}
-	if (source->flags & 2)
+	if (source->flags & _sound_marker_own_gains_flag)
 	{
-		spatialization->flags = 1;
+		spatialization->flags = _sound_output_plain_flag;
 		spatialization->nonspatial_gain = 0.0f;
 		spatialization->voice_gain = -64.0f;
 		spatialization->left_gain = source->left_gain;

@@ -56,7 +56,7 @@ bool voice_player_is_speaking(long player);
 bool voice_players_on_same_side(long player, long other);
 dword voice_get_local_player_mask(void);
 dword voice_get_player_mask(void);
-long voice_get_current_member_value(void);
+long voice_get_connected_members(void);
 
 enum
 {
@@ -161,7 +161,7 @@ static void voice_wait_in_the_lobby(const char *directory)
 	dword everyone = (1 << members_expected) - 1;
 	unsigned int waited = port_link_test_milliseconds();
 	while (((voice_get_player_mask() & everyone) != everyone || !voice_get_local_player_mask() ||
-		(voice_get_current_member_value() & everyone) != everyone) &&
+		(voice_get_connected_members() & everyone) != everyone) &&
 		port_link_test_milliseconds() - waited < 10000)
 	{
 		frame();
@@ -169,11 +169,11 @@ static void voice_wait_in_the_lobby(const char *directory)
 	}
 	printf("%svoice: this copy's game has players %04lx, its own %04lx, and members %04lx connected, %u ms after the lobby's wait began\n", who,
 		(unsigned long)voice_get_player_mask(), (unsigned long)voice_get_local_player_mask(),
-		(unsigned long)voice_get_current_member_value(), port_link_test_milliseconds() - waited);
+		(unsigned long)voice_get_connected_members(), port_link_test_milliseconds() - waited);
 	check((voice_get_player_mask() & everyone) == everyone && voice_get_local_player_mask() != 0,
 		"voice: this copy's game has every member's player before the talk (voice_get_player_mask 0x54b10)");
-	check((voice_get_current_member_value() & everyone) == everyone,
-		"voice: and counts every member as connected (voice_get_current_member_value 0x54ac0)");
+	check((voice_get_connected_members() & everyone) == everyone,
+		"voice: and counts every member as connected (voice_get_connected_members 0x54ac0)");
 	if (hosting)
 	{
 		for (long k = 1; k < members_expected; k++)

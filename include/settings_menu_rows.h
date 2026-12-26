@@ -55,15 +55,6 @@ enum e_subtitle_setting
 	_subtitle_setting_off
 };
 
-/* s_player_profile_settings::voice_through_tv, where the voices of the others are heard. */
-enum e_voice_output
-{
-	_voice_output_automatic = 0,
-	_voice_output_speakers,
-	_voice_output_headset,
-	_voice_output_off
-};
-
 /* s_player_profile_settings::voice_mask */
 enum e_voice_disguise
 {

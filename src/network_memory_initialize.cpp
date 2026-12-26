@@ -19,27 +19,13 @@
 #include "network_memory_initialize.h"
 #include "network_memory_dispose.h"
 #include "record_pool.h"
-
-/* During cleanup the game only needs the two virtual table pointers and each pool's validity flag. */
-struct s_simulation_distribution_dispatchers
-{
-	byte unknown00[0x2098];
-	void *vtable2098;
-	byte unknown209c[0xa0ac - 0x209c];
-	void *vtable_a0ac;
-};
-
-struct s_flagged
-{
-	byte unknown00[0x29];
-	bool field29;
-};
+#include "game_memory_stage_callbacks.h"
 
 /* The stage selects the size in bytes of the page heap at g_network_heap_memory. */
 long g_network_heap_size;
 
-/* The allocator groups requests into small buckets from 4 to 960 bytes and large buckets
-   from 1 to 64 KB. A row of zeros ends each table. */
+/* The allocator groups requests into small buckets from 4 to 960 bytes and large buckets from 1 to 64 KB. Each
+   row of four starts with the size of the bucket's blocks. A row of zeros ends each table. */
 dword g_network_heap_small_bucket_table[0x80] =
 {
 	4, 0, 0x20, 0x200, 8, 0, 0x20, 0x200,
@@ -84,41 +70,39 @@ static __forceinline void stream_window_construct(s_sequence_window *window, lon
 	window->capacity = capacity;
 }
 
-/* An acknowledgement stream occupies 0x97c bytes and uses the virtual table at 0x450dd8.
-   Its send and acknowledgement windows each cover 128 packet sequence numbers. */
+/* An acknowledgement stream. Its windows of sent and of received packets each cover
+   k_sent_packet_window_size sequence numbers. */
 class c_acknowledgement_stream_storage : public c_network_acknowledgement_stream
 {
 public:
 	__forceinline c_acknowledgement_stream_storage()
 	{
-		m_acknowledgement_window.size = 0x80;
-		stream_window_construct(&m_acknowledgement_window, 0x80);
-		m_message_window.size = 0x80;
-		stream_window_construct(&m_message_window, 0x80);
+		m_acknowledgement_window.size = k_sent_packet_window_size;
+		stream_window_construct(&m_acknowledgement_window, k_sent_packet_window_size);
+		m_message_window.size = k_sent_packet_window_size;
+		stream_window_construct(&m_message_window, k_sent_packet_window_size);
 		m_active = false;
 		m_owner = 0;
 	}
 };
 
-/* A message stream occupies 0x2850 bytes and uses the virtual table at 0x450db8.
-   It tracks up to 512 outgoing and 512 incoming fragments in separate windows. */
+/* A message stream. It tracks up to k_stream_window_size outgoing and as many incoming fragments. */
 class c_message_stream_storage : public c_network_message_stream
 {
 public:
 	__forceinline c_message_stream_storage()
 	{
-		m_message_window.size = 0x200;
-		stream_window_construct(&m_message_window, 0x200);
-		m_fragment_window.size = 0x200;
-		stream_window_construct(&m_fragment_window, 0x200);
+		m_message_window.size = k_stream_window_size;
+		stream_window_construct(&m_message_window, k_stream_window_size);
+		m_fragment_window.size = k_stream_window_size;
+		stream_window_construct(&m_fragment_window, k_stream_window_size);
 		m_active = false;
 		m_owner = 0;
 		codec_table = 0;
 	}
 };
 
-/* The 0xa0c4-byte block at g_simulation_distribution holds both the entity table and the
-   event dispatcher. Their constructors leave them unbound until the simulation starts. */
+/* The block at g_simulation_distribution holds both the entity table and the event dispatcher. Their constructors leave them unbound until the simulation starts. */
 class c_entity_table_storage : public c_simulation_entity_database
 {
 public:
@@ -160,7 +144,7 @@ public:
 	byte unknown04[0x30];
 };
 
-/* The network allocator draws pages from the stage's heap and uses the virtual table at 0x454980. */
+/* The network allocator draws pages from the stage's heap. */
 class c_network_page_allocator : public c_paged_heap_allocator
 {
 public:
@@ -189,6 +173,9 @@ struct s_allocator_holder
 	}
 };
 
+/* The bytes of a bitmap with one bit for each of count records. */
+#define BITMAP_SIZE(count) ((((count) + 31) >> 5) * 4)
+
 /* The records and their allocation bitmap follow the pool header, as in
    record_pool_initialize_in_place. The caller then performs the steps of record_pool_activate. */
 static __forceinline void network_data_array_new(s_record_pool *data, const char *name, long maximum_count, long size, c_data_allocator *allocator)
@@ -196,10 +183,10 @@ static __forceinline void network_data_array_new(s_record_pool *data, const char
 	byte *elements = (byte *)data + sizeof(s_record_pool);
 
 	memset(data, 0, sizeof(s_record_pool));
-	strncpy(data->name, name, 0x20);
+	strncpy(data->name, name, sizeof(data->name));
 	data->uses_external_storage = 1;
 	data->is_disconnected = 1;
-	data->name[0x1f] = 0;
+	data->name[sizeof(data->name) - 1] = 0;
 	data->maximum_count = maximum_count;
 	data->size = size;
 	data->alignment_bits = 0;
@@ -211,7 +198,7 @@ static __forceinline void network_data_array_new(s_record_pool *data, const char
 	data->uses_external_storage = 0;
 	data->is_disconnected = 0;
 	data->data = elements;
-	memset(data->bitmap, 0, ((maximum_count + 31) >> 5) * 4);
+	memset(data->bitmap, 0, BITMAP_SIZE(maximum_count));
 }
 
 // The bounds run from the lowest address to just past the highest block. The total counts
@@ -239,17 +226,17 @@ static __forceinline void network_memory_track(void *block, long size)
 	g_network_memory_size += size;
 }
 
-// Stage 1 supports 15 connections with simulation replication. Stages 2 through 5 reserve
-// one connection and one simulation view without the extra tables and views for replication.
+// The shared stage supports a connection to each other machine, with simulation replication. A campaign on this
+// machine has one connection and one simulation view without the extra tables and views for replication.
 // @retail 0x81780
 void __stdcall network_memory_initialize(long stage)
 {
 	long size;
 	long i;
 
-	if (stage <= 1)
+	if (stage <= _game_memory_stage_shared)
 	{
-		g_simulation_view_capacity = g_link_connection_capacity = 15;
+		g_simulation_view_capacity = g_link_connection_capacity = k_maximum_link_connections;
 		g_network_heap_size = g_network_configuration.distributed_heap_size;
 		g_simulation_distribution_available = 1;
 	}
@@ -291,12 +278,13 @@ void __stdcall network_memory_initialize(long stage)
 		new ((c_message_stream_storage *)g_network_message_streams + i) c_message_stream_storage;
 	}
 
-	size = sizeof(s_record_pool) + g_simulation_view_capacity * 0xb4 + ((g_simulation_view_capacity + 31) >> 5) * 4;
-	g_simulation_views = (s_flagged *)physical_memory_malloc_fixed(size, PAGE_READWRITE);
+	size = sizeof(s_record_pool) + g_simulation_view_capacity * (long)sizeof(c_simulation_view) + BITMAP_SIZE(g_simulation_view_capacity);
+	g_simulation_views = (s_record_pool *)physical_memory_malloc_fixed(size, PAGE_READWRITE);
 	network_memory_track(g_simulation_views, size);
-	network_data_array_new((s_record_pool *)g_simulation_views, "simulation view", g_simulation_view_capacity, 0xb4, g_memory_noop_allocator);
-	((s_record_pool *)g_simulation_views)->valid = 1;
-	record_pool_release_all((s_record_pool *)g_simulation_views);
+	network_data_array_new(g_simulation_views, "simulation view", g_simulation_view_capacity,
+		sizeof(c_simulation_view), g_memory_noop_allocator);
+	g_simulation_views->valid = 1;
+	record_pool_release_all(g_simulation_views);
 
 	if (g_simulation_distribution_available)
 	{
@@ -304,12 +292,13 @@ void __stdcall network_memory_initialize(long stage)
 		network_memory_track(g_simulation_distribution, sizeof(s_simulation_distribution_storage));
 		new (g_simulation_distribution) s_simulation_distribution_storage;
 
-		size = sizeof(s_record_pool) + g_simulation_view_capacity * 0xad30 + ((g_simulation_view_capacity + 31) >> 5) * 4;
-		g_simulation_distributed_views = (s_flagged *)physical_memory_malloc_fixed(size, PAGE_READWRITE);
+		size = sizeof(s_record_pool) + g_simulation_view_capacity * k_simulation_distributed_view_size + BITMAP_SIZE(g_simulation_view_capacity);
+		g_simulation_distributed_views = (s_record_pool *)physical_memory_malloc_fixed(size, PAGE_READWRITE);
 		network_memory_track(g_simulation_distributed_views, size);
-		network_data_array_new((s_record_pool *)g_simulation_distributed_views, "simulation distributed view", g_simulation_view_capacity, 0xad30, g_memory_noop_allocator);
-		((s_record_pool *)g_simulation_distributed_views)->valid = 1;
-		record_pool_release_all((s_record_pool *)g_simulation_distributed_views);
+		network_data_array_new(g_simulation_distributed_views, "simulation distributed view",
+			g_simulation_view_capacity, k_simulation_distributed_view_size, g_memory_noop_allocator);
+		g_simulation_distributed_views->valid = 1;
+		record_pool_release_all(g_simulation_distributed_views);
 	}
 
 	g_network_heap_memory = physical_memory_malloc_fixed(g_network_heap_size, PAGE_READWRITE);

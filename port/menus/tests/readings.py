@@ -28,7 +28,7 @@ from runner.session import (
     SESSION_MANAGER, SESSION_MEMBERS, SESSION_OWN_MEMBER, SESSION_PLAYERS, SESSION_PLAYER_MASK,
     SESSION_PLAYER_RECORDS, SESSION_STATE, SLOT_FLAGS, SLOT_OWNER, SLOT_PROFILE, SLOT_SESSION_USER, SLOT_SIGNED_IN,
     SLOT_SIZE, guard_words, session_players_words, session_start)
-from runner.source_numbers import source_in_numbers
+from runner.source_numbers import named_numbers, source_in_numbers
 from tests.common import (
     PLAY, Skip, check, hold_places, not_built, place_read, read_file, scratch_root, scripts, variant_setting_fields,
     written)
@@ -229,7 +229,7 @@ def session_offsets_in_the_consoles_layout():
     hold_places(["party_and_match_sessions.h", "network_session_records.h", "player_slots.h"], [
         ("offsetof(s_session_states, initialized)", MANAGER_INITIALIZED),
         ("offsetof(s_session_states, state)", MANAGER_STATE),
-        ("offsetof(s_session_states, session_a)", MANAGER_SESSION),
+        ("offsetof(s_session_states, party_session)", MANAGER_SESSION),
         ("offsetof(c_network_game_session, state)", SESSION_STATE),
         ("offsetof(c_network_game_session, is_countdown_active)", SESSION_COUNTDOWN),
         ("offsetof(c_network_game_session, member_count)", SESSION_MEMBERS),
@@ -356,8 +356,10 @@ def session_player_records_in_the_consoles_layout():
     # host_member_index, and a copy that takes the session over keeps
     # host_member_index as the previous host and sets it to its own member
     assert "network_session_add_local_player(session, session->local_member_index, slot, identity);" in session
-    assert ("network_session_send_to_member(session, session->host_member_index, 2, "
-            "_network_message_type_leave_session,") in session
+    hosts = "src/network_session_host_and_peers.cpp"
+    leave = named_numbers(os.path.join(ROOT, hosts))["_network_message_type_leave_session"]
+    assert ("network_session_send_to_member(session, session->host_member_index, 2, %s," % leave
+            in source_in_numbers(hosts))
     took = session[session.index("void __stdcall network_session_become_host("):]
     took = took[:took.index("\n}")]
     assert "long previous_host = session->host_member_index;" in took and \
@@ -369,10 +371,10 @@ def session_player_records_in_the_consoles_layout():
     assert "record->handicap = (char)controller->handicap;" in body and \
         "team = controller->team;" in body, body
     # the host's rule for the team it sets in a custom game
-    host = read_file(os.path.join(ROOT, "src", "session_local_users.cpp"))
+    host = source_in_numbers("src/session_local_users.cpp")
     body = host[host.index("void network_session_interface_update_player_properties("):]
     body = body[:body.index("\n}")]
-    assert re.search(r"if \(team == NONE\)\s*properties\.team = team;\s*else if \(parameters\[0x48\] & 1\)", body), body
+    assert re.search(r"if \(team == -1\)\s*properties\.team = team;\s*else if \(parameters\[%d\] & 1\)" % 0x48, body), body
     assert "properties.team = (char)i;" in body and "team_value > 7" in body, body
     # the rule that ends a team game: the teams with an active player are
     # counted, one a team (game_engine_count_teams_still_in_play), and fewer than two ends it

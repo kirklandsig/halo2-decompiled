@@ -13,6 +13,7 @@
 #include "async.h"
 #include "cache_file_reads.h"
 #include "record_pool.h"
+#include "game_memory_stage_callbacks.h"
 
 /* Priority 0 is needed now, 1 is urgent and 2 is predicted. */
 const s_animation_cache_priority g_animation_cache_priorities[3] =
@@ -45,8 +46,15 @@ bool animation_cache_load_wait(s_animation_cache_load *load);
 void __stdcall animation_cache_block_delete(long block_index);
 bool __stdcall animation_cache_block_busy(long block_index);
 
-/* Allocates the cache's memory, 4 MB up to stage 1 and 3 MB from stage 2 on, and gives the allocator its
-   pages of 2 KB. */
+enum
+{
+	k_animation_cache_page_size = 2048,
+	k_shared_animation_cache_size = 0x400000,
+	k_campaign_animation_cache_size = 0x300000
+};
+
+/* Allocates the cache's memory, less in a campaign than in the shared stage, and gives the allocator its
+   pages. */
 // @retail 0x123230
 void __stdcall animation_cache_memory_initialize(long stage)
 {
@@ -54,15 +62,15 @@ void __stdcall animation_cache_memory_initialize(long stage)
 
 	if (g_animation_cache_physical_memory)
 	{
-		if (stage > 1)
+		if (stage > _game_memory_stage_shared)
 		{
-			size = 0x300000;
-			g_animation_cache_page_count = 0x600;
+			size = k_campaign_animation_cache_size;
+			g_animation_cache_page_count = k_campaign_animation_cache_size / k_animation_cache_page_size;
 		}
 		else
 		{
-			size = 0x400000;
-			g_animation_cache_page_count = 0x800;
+			size = k_shared_animation_cache_size;
+			g_animation_cache_page_count = k_shared_animation_cache_size / k_animation_cache_page_size;
 		}
 
 		g_animation_cache_memory_size = size;

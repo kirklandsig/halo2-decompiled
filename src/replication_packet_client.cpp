@@ -42,35 +42,37 @@ struct c_child
 struct s_request
 {
 	byte unknown00[0xc];
-	long type;
+	long type;                      /* the mode of the stream, an e_bitstream_mode */
 };
 
-/* Reads up to 256 blocks across all channels before applying any of them.
-   Stream mode 4 and read errors skip application. All paths release the temporary payloads. */
+enum { k_maximum_received_blocks = 256 };
+
+/* Reads the blocks of all channels before applying any of them. They are not applied after a read error or when
+   the stream is only being skipped. All paths release the temporary payloads. */
 // @retail 0x97d80
 long c_replication_packet_client::v5(dword *source, s_request *request)
 {
-	s_block blocks[256];
-	long starts[4];
+	s_block blocks[k_maximum_received_blocks];
+	long starts[k_replication_packet_channel_count + 1];
 	long error = 0;
 	long total = 0;
 
-	for (long i = 0; i < 3; i++)
+	for (long i = 0; i < k_replication_packet_channel_count; i++)
 	{
 		c_child *child = ((c_child **)children)[i];
 		starts[i] = total;
 		if (child != 0 && error == 0)
 		{
 			long produced = 0;
-			error = child->v5(*source, request, 256 - total, &blocks[total], &produced);
+			error = child->v5(*source, request, k_maximum_received_blocks - total, &blocks[total], &produced);
 			total += produced;
 		}
 	}
-	starts[3] = total;
+	starts[k_replication_packet_channel_count] = total;
 
-	if (error == 0 && request->type != 4)
+	if (error == 0 && request->type != _bitstream_mode_skipping)
 	{
-		for (long i = 0; i < 3; i++)
+		for (long i = 0; i < k_replication_packet_channel_count; i++)
 		{
 			c_child *object = ((c_child **)children)[i];
 			for (long j = starts[i], end_block = starts[i + 1]; j < end_block; j++)
@@ -102,7 +104,7 @@ long c_replication_packet_client::v5(dword *source, s_request *request)
 // @retail 0x97f00
 void c_replication_packet_client::v6(void *a)
 {
-	for (long i = 0; i < 3; i++)
+	for (long i = 0; i < k_replication_packet_channel_count; i++)
 	{
 		c_child *child = (c_child *)children[i];
 		if (child != 0)
@@ -115,7 +117,7 @@ void c_replication_packet_client::v6(void *a)
 void c_replication_packet_client::v7(long a, long b)
 {
 	long packet_key = *(volatile long *)&a;
-	for (long i = 0; i < 3; i++)
+	for (long i = 0; i < k_replication_packet_channel_count; i++)
 	{
 		c_child *child = (c_child *)children[i];
 		if (child != 0)
@@ -133,11 +135,11 @@ void replication_entity_channel_initialize(s_handle_peers *t, long a, c_replicat
 	self->shift = a;
 	self->bit = channel_bit;
 	self->node = 0;
-	for (long i = 0; i < 1024; i++)
+	for (long i = 0; i < k_entity_slot_count; i++)
 	{
 		self->entries[i].handle = NONE;
 		self->entries[i].dirty_fields = 0;
-		self->entries[i].state = 0;
+		self->entries[i].state = _replication_entity_absent;
 		self->entries[i].next_active_index = NONE;
 		self->entries[i].last_send_time = 0;
 		self->entries[i].was_creation_sent = 0;
@@ -149,9 +151,9 @@ void replication_entity_channel_initialize(s_handle_peers *t, long a, c_replicat
 	self->completed_deletion_count = 0;
 	self->pending_update_count = 0;
 	self->acknowledged_update_count = 0;
-	self->can_send = 0;
-	self->has_allocation_error = 0;
-	self->is_initialized = 1;
+	self->can_send = false;
+	self->has_allocation_error = false;
+	self->is_initialized = true;
 }
 
 // Treats outstanding packets as lost and drops this channel's claim on each deleted entity.
@@ -165,22 +167,22 @@ void c_replication_entity_channel::release_all_entities()
 
 	long cleared = 0;
 	s_handle_entry *entry = entries;
-	for (long i = 0; i < 1024; i++, entry++)
+	for (long i = 0; i < k_entity_slot_count; i++, entry++)
 	{
 		if (entry->state != cleared)
 		{
 			long handle = entry->handle;
-			s_handle_peer *item = &table->peers[handle & 0x3ff];
+			s_handle_peer *item = &table->peers[handle & k_entity_index_mask];
 			word mask = item->mask;
 			if (mask & (1 << shift))
 			{
 				item->mask = mask & ~(1 << shift);
 				s_handle_peers *t = table;
-				if (t->peers[handle & 0x3ff].mask == 0)
+				if (t->peers[handle & k_entity_index_mask].mask == 0)
 				{
 					t->owner->free_entry(handle);
-					byte *peer_flags = &t->peers[handle & 0x3ff].flags;
-					*peer_flags &= 0xfe;
+					byte *peer_flags = &t->peers[handle & k_entity_index_mask].flags;
+					*peer_flags &= (byte)~_replication_slot_used_flag;
 				}
 			}
 			entry->state = (short)cleared;
@@ -201,9 +203,9 @@ void c_replication_entity_channel::release_all_entities()
 // @retail 0x980d0
 void c_replication_entity_channel::mark_entity_changed(long handle, dword mask)
 {
-	long index = handle & 0x3ff;
+	long index = handle & k_entity_index_mask;
 	s_handle_entry *entry = &entries[index];
-	if (entry->state == 3)
+	if (entry->state == _replication_entity_known)
 	{
 		if (!((1 << shift) & table->peers[index].mask) && entry->dirty_fields == 0)
 			pending_update_count++;

@@ -29,7 +29,6 @@ inline __declspec(noinline) long y_menu_recent_players_list_is_current(s_y_menu_
 enum { k_recent_player_name_length = 256 };
 
 /* s_online_message_entry::flags: the message is an invitation to a game. */
-enum { k_message_game_invite_flag = 1 << 11 };
 
 /* Fills in a recent player's row, only while the tab shows. The session icon needs the player to be in the
    user's session. */
@@ -97,7 +96,7 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long index)
 			XUID const *sender = 0;
 			if (message)
 				sender = (XUID const *)message;
-			if (xuid_equal(xuid, sender, false) && (message->flags & k_message_game_invite_flag))
+			if (xuid_equal(xuid, sender, false) && (message->flags & _online_message_game_invite_flag))
 			{
 				has_game_invite = true;
 				break;

@@ -91,9 +91,7 @@ enum
 	k_player_machine_count = sizeof(((s_players_globals *)0)->machine_addresses) / sizeof(s_machine_address),
 	k_player_identifier_shift = 16,
 	k_campaign_team = 1,
-	k_maximum_hopper_level = 0x7f,
 	k_rated_playlist_count = 16,
-	k_maximum_rating_points = 0x3fffffff,
 	k_maximum_handicap = 3,
 	k_maximum_access_level = 7,
 	k_emblem_flag_0 = 1,
@@ -340,19 +338,19 @@ void player_configuration_verify(s_player_settings_block *configuration)
 	}
 	if (configuration->active_hopper_level != NONE)
 	{
-		configuration->active_hopper_level = PIN(configuration->active_hopper_level, 0, k_maximum_hopper_level);
+		configuration->active_hopper_level = PIN(configuration->active_hopper_level, 0, k_maximum_matchmaking_level);
 	}
 	if (configuration->highest_hopper_level != NONE)
 	{
-		configuration->highest_hopper_level = PIN(configuration->highest_hopper_level, 0, k_maximum_hopper_level);
+		configuration->highest_hopper_level = PIN(configuration->highest_hopper_level, 0, k_maximum_matchmaking_level);
 	}
 
 	// Discard the whole rating if its playlist is invalid.
 	if (configuration->rated_playlist_index != NONE && configuration->rated_playlist_index >= 0 && configuration->rated_playlist_index < k_rated_playlist_count)
 	{
 		configuration->rating_points = PIN(configuration->rating_points, 0, k_maximum_rating_points);
-		configuration->adjusted_skill_level = PIN(configuration->adjusted_skill_level, 0, k_maximum_hopper_level);
-		configuration->hopper_skill_level = PIN(configuration->hopper_skill_level, 0, k_maximum_hopper_level);
+		configuration->adjusted_skill_level = PIN(configuration->adjusted_skill_level, 0, k_maximum_matchmaking_level);
+		configuration->hopper_skill_level = PIN(configuration->hopper_skill_level, 0, k_maximum_matchmaking_level);
 	}
 	else
 	{

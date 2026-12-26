@@ -12,8 +12,6 @@
 
 struct s_network_session_membership;
 
-#define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
-
 PRIVATE __forceinline bool network_session_is_led_locally(const c_network_game_session *session)
 {
 	bool is_leader = false;
@@ -30,7 +28,7 @@ bool network_session_manager_is_leader(void)
 {
 	bool result = false;
 	if (g_session_lifecycle_state.initialized)
-		result = network_session_is_led_locally((const c_network_game_session *)g_session_lifecycle_state.session_a);
+		result = network_session_is_led_locally((const c_network_game_session *)g_session_lifecycle_state.party_session);
 	return result;
 }
 

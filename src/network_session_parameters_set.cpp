@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 // Only the host can change these settings. Each write advances the version sent to peers.
-// The unused state copies on peers match the original's code.
+// A peer's call keeps an unused copy of the state on its stack, as the original does wherever a host test fails.
 
 #include "base_definitions.h"
 #include "network_session_records.h"
@@ -12,9 +12,9 @@ bool c_network_game_session::set_max_player_count(long value)
 {
 	bool result = false;
 
-	if (state > 2 && state <= 8)
+	if (SESSION_STATE_IS_LIVE(state))
 	{
-		if (state == 5 || state == 6 || state == 7 || state == 8)
+		if (SESSION_STATE_IS_HOSTING(state))
 		{
 			max_player_count = value;
 			update_count++;
@@ -31,17 +31,17 @@ bool c_network_game_session::set_max_player_count(long value)
 
 // The host supplies the low and high halves of the new game's ID in that order.
 // @retail 0x5c4e0
-bool c_network_game_session::set_game_id(long a, long b)
+bool c_network_game_session::set_game_id(long low, long high)
 {
 	bool result = false;
 
-	if (state > 2 && state <= 8)
+	if (SESSION_STATE_IS_LIVE(state))
 	{
-		if (state == 5 || state == 6 || state == 7 || state == 8)
+		if (SESSION_STATE_IS_HOSTING(state))
 		{
-			game_id_low = a;
+			game_id_low = low;
 			update_count++;
-			game_id_high = b;
+			game_id_high = high;
 			result = true;
 		}
 		else
@@ -59,9 +59,9 @@ bool c_network_game_session::clear_end_requested()
 {
 	bool result = false;
 
-	if (state > 2 && state <= 8)
+	if (SESSION_STATE_IS_LIVE(state))
 	{
-		if (state == 5 || state == 6 || state == 7 || state == 8)
+		if (SESSION_STATE_IS_HOSTING(state))
 		{
 			is_end_requested = 0;
 			update_count++;
@@ -82,9 +82,9 @@ bool c_network_game_session::write_initial_random_seed(long value)
 {
 	bool result = false;
 
-	if (state > 2 && state <= 8)
+	if (SESSION_STATE_IS_LIVE(state))
 	{
-		if (state == 5 || state == 6 || state == 7 || state == 8)
+		if (SESSION_STATE_IS_HOSTING(state))
 		{
 			initial_random_state = value;
 			update_count++;
@@ -101,19 +101,19 @@ bool c_network_game_session::write_initial_random_seed(long value)
 
 // The machine and player lists form the starting roster. A null machine list clears both.
 // @retail 0x5c5c0
-bool c_network_game_session::set_game_roster(const s_game_roster_machines *a, const s_game_roster_players *b)
+bool c_network_game_session::set_game_roster(const s_game_roster_machines *roster_machines, const s_game_roster_players *roster_players)
 {
 	bool result = false;
 
-	if (state > 2 && state <= 8)
+	if (SESSION_STATE_IS_LIVE(state))
 	{
-		if (state == 5 || state == 6 || state == 7 || state == 8)
+		if (SESSION_STATE_IS_HOSTING(state))
 		{
-			if (a)
+			if (roster_machines)
 			{
 				has_game_roster = 1;
-				game_machines = *a;
-				game_players = *b;
+				game_machines = *roster_machines;
+				game_players = *roster_players;
 			}
 			else
 			{
@@ -135,13 +135,13 @@ bool c_network_game_session::set_game_roster(const s_game_roster_machines *a, co
 
 // A null listing ID clears the presence flag but leaves the stored ID in place.
 // @retail 0x5c660
-bool c_network_game_session::set_listing_id(const s_long_pair *data)
+bool c_network_game_session::set_listing_id(const s_session_id *data)
 {
 	bool result = false;
 
-	if (state > 2 && state <= 8)
+	if (SESSION_STATE_IS_LIVE(state))
 	{
-		if (state == 5 || state == 6 || state == 7 || state == 8)
+		if (SESSION_STATE_IS_HOSTING(state))
 		{
 			if (!data)
 			{
@@ -168,9 +168,9 @@ bool c_network_game_session::set_listing_id(const s_long_pair *data)
 // @retail 0x5c6d0
 bool c_network_game_session::set_voice_relay_index(long value)
 {
-	if (state > 2 && state <= 8)
+	if (SESSION_STATE_IS_LIVE(state))
 	{
-		if (state == 5 || state == 6 || state == 7 || state == 8)
+		if (SESSION_STATE_IS_HOSTING(state))
 		{
 			voice_relay_index = value;
 			update_count++;

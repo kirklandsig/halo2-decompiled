@@ -43,7 +43,7 @@ long __fastcall sound_play_nonspatial_with_label(s_sound_label_play const *play)
 
 /* The source must supply an initial location or the request returns NONE. */
 long __fastcall sound_play_from_object(
-	long object_index, long tag_index, long audible, s_sound_marker const *marker,
+	long object_index, long tag_index, long spatialization, s_sound_marker const *marker,
 	s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant);
 
 /* For a local player's object in an active first-person or following view, uses nonspatial sound unless

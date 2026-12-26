@@ -365,7 +365,7 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
 		stream.data = buffer;
 		stream.size_in_bytes = sizeof(buffer);
 		stream.byte_alignment = 1;
-		stream.mode = _stream_writing;
+		stream.mode = _bitstream_mode_writing;
 		memset(buffer, 0, sizeof(buffer));
 		stream.bit_position = 0;
 		stream.checkpoint_count = 0;

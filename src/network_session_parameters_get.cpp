@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-// The game reads the host's settings while the session is live (states 3 through 8).
-// Outside those states the queries report no end request, no map and no selected indices or game ID.
+// The game reads the host's settings while the session is live. Otherwise the queries report no end
+// request, no map and no selected indices or game ID.
 
 #include "base_definitions.h"
 #include "network_session_records.h"
@@ -11,7 +11,7 @@ byte c_network_game_session::has_end_request()
 {
 	byte result = 0;
 
-	if (state > 2 && state <= 8)
+	if (SESSION_STATE_IS_LIVE(state))
 	{
 		result = is_end_requested;
 	}
@@ -25,7 +25,7 @@ long c_network_game_session::get_hopper_index()
 {
 	long result = NONE;
 
-	if (state > 2 && state <= 8)
+	if (SESSION_STATE_IS_LIVE(state))
 	{
 		result = matchmaking_list_index;
 	}
@@ -39,7 +39,7 @@ long c_network_game_session::get_voice_relay_index()
 {
 	long result = NONE;
 
-	if (state > 2 && state <= 8)
+	if (SESSION_STATE_IS_LIVE(state))
 	{
 		result = voice_relay_index;
 	}
@@ -50,17 +50,17 @@ long c_network_game_session::get_voice_relay_index()
 // On success the caller gets the campaign ID, map ID and a pointer to the session's scenario path.
 // A missing map ID or empty path leaves all three outputs untouched.
 // @retail 0x5b0d0
-bool c_network_game_session::get_map_selection(long *a, long *b, byte **c)
+bool c_network_game_session::get_map_selection(long *campaign_id_out, long *map_id_out, byte **scenario_path_out)
 {
 	bool result = false;
 
-	if (state > 2 && state <= 8)
+	if (SESSION_STATE_IS_LIVE(state))
 	{
 		if (map_id != NONE && scenario_path_start)
 		{
-			*a = campaign_id;
-			*b = map_id;
-			*c = &scenario_path_start;
+			*campaign_id_out = campaign_id;
+			*map_id_out = map_id;
+			*scenario_path_out = &scenario_path_start;
 			result = true;
 		}
 	}
@@ -74,7 +74,7 @@ __int64 c_network_game_session::get_game_id()
 {
 	__int64 values = NONE;
 
-	if (state > 2 && state <= 8)
+	if (SESSION_STATE_IS_LIVE(state))
 		values = value4da0_pair;
 
 	return values;

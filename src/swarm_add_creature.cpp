@@ -15,8 +15,9 @@ enum
 	k_game_results_message_size = 0x4fb8
 };
 
-#define k_online_file_data_available_flag (1 << 1)
-#define k_online_file_default_contents_flag (1 << 3)
+/* two flags of e_pending_request_flag in pending_messages.h, which this file does not include */
+#define _pending_request_has_data_flag (1 << 1)
+#define _pending_request_has_defaults_flag (1 << 3)
 
 struct s_swarm_chain_view
 {
@@ -84,13 +85,13 @@ void network_configuration_initialize()
 		bool success = g_network_configuration_online_file.definition->initialize_defaults(&g_network_configuration_online_file);
 
 		if (success)
-			g_network_configuration_online_file.request_flags |= k_online_file_data_available_flag;
+			g_network_configuration_online_file.request_flags |= _pending_request_has_data_flag;
 		else
-			g_network_configuration_online_file.request_flags &= ~k_online_file_data_available_flag;
+			g_network_configuration_online_file.request_flags &= ~_pending_request_has_data_flag;
 		if (success)
-			g_network_configuration_online_file.request_flags |= k_online_file_default_contents_flag;
+			g_network_configuration_online_file.request_flags |= _pending_request_has_defaults_flag;
 		else
-			g_network_configuration_online_file.request_flags &= ~k_online_file_default_contents_flag;
+			g_network_configuration_online_file.request_flags &= ~_pending_request_has_defaults_flag;
 	}
 }
 

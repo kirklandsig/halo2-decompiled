@@ -25,6 +25,13 @@ void __fastcall online_round_begin(
 	const s_session_id *session_id, const s_session_id *round_key, __int64 game_round_id,
 	bool teams_enabled);
 
+/* The two values that matchmaking_statistics_get_value looks up. */
+enum e_hopper_statistic
+{
+	_hopper_statistic_rating,
+	_hopper_statistic_level
+};
+
 /* Only returns a value for the current user while the cached statistics are in state 3. Marking them stale
    hides them until the next successful read. player indexes the hopper and group_index selects the
    local user. */

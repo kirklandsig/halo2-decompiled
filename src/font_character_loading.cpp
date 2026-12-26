@@ -768,7 +768,7 @@ PRIVATE long font_cache_read(long font_index, void *buffer, long size, dword off
 		file = g_font_loading_storage.entries[font_index].file;
 	}
 
-	return async_read_queue_task(file, buffer, size, offset, k_font_async_category, read_priority, bytes_read, done);
+	return async_read_queue_task(file, buffer, size, offset, _async_category_fonts, read_priority, bytes_read, done);
 }
 
 // Returns true if the header and pixels are ready. Otherwise it requests a retry by font_cache_update

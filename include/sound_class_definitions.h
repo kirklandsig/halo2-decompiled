@@ -7,10 +7,26 @@
 #include "globals.h"
 #include "sound_mixbins.h"
 
+enum
+{
+	k_sound_class_count = 54,
+	/* in flags of s_sound_class_settings */
+	_sound_class_uses_separate_history_bit = 5,
+	_sound_class_fades_linearly_flag = 0x400
+};
+
 struct s_sound_tag_data
 {
 	byte unknown00[4];
 	byte *class_definitions;
+};
+
+/* What makes the sound classes quieter (sound_set_ambience), and which of their duckings says how. */
+enum e_sound_ambience
+{
+	_sound_ambience_cutscene,
+	_sound_ambience_ducking,	/* a sound that asks for it, until ducking_end_time */
+	k_sound_ambience_count
 };
 
 /* How a sound class is made quieter while an ambience is set (16 bytes): by a gain in decibels that fades
@@ -23,18 +39,66 @@ struct s_sound_class_ducking
 	real fade_out_time;
 };
 
+/* The sound classes that the code picks out. g_sound_driver_category_labels_table has the names of all. */
+enum e_sound_class
+{
+	_sound_class_music = 32,
+	_sound_class_cinematic_music = 38
+};
+
+/* What a sound does whose first chunk is not loaded when it is due. */
+enum e_sound_class_pending_mode
+{
+	_sound_class_pending_stop,
+	_sound_class_pending_wait
+};
+
+/* Which of the levels of the sound mix the effect sends of a class use. The looping sounds of a class with split
+   levels also go on when a saved game is loaded (sounds_after_load). */
+enum e_sound_class_send_mode
+{
+	_sound_class_send_direct,
+	_sound_class_send_split
+};
+
 /* A sound class of the sound classes tag (sound_class_by_index, 0x5c bytes). The voice limits count the
    voices of one definition, in all and from one source; the preemption time is in milliseconds. There is
-   one ducking for each ambience: 0 is a cutscene, 1 the time until ducking_end_time. */
+   one ducking for each ambience.
+   shares_object_voice: a new sound takes the voice of another such sound of the same object.
+   plays_through_pause: the streams go on while the sound system is paused.
+   uses_separate_history: the choices of permutations are kept in g_sound_permutation_history. */
 struct s_sound_class_settings
 {
 	short definition_voice_limit;
 	short source_voice_limit;
 	long preemption_time;
-	byte unknown08[2];
-	word flags;
+	word unknown08_0 : 1;
+	word shares_object_voice : 1;
+	word extends_ambience_timers : 1;
+	word stops_without_source : 1;
+	word unknown08_4 : 12;
+	union
+	{
+		word flags;
+		struct
+		{
+			word plays_through_pause : 1;
+			word uses_direct_speaker_bins : 1;
+			word ignores_obstruction : 1;
+			word uses_equal_front_levels : 1;
+			word unknown0a_4 : 1;
+			word uses_separate_history : 1;
+			word skips_collision_traces : 1;
+			word adds_nonspatial_output : 1;
+			word unknown0a_8 : 1;
+			word uses_unity_send_gain : 1;
+			word fades_linearly : 1;
+			word stops_on_source_death : 1;
+			word unknown0a_12 : 4;
+		};
+	};
 	short priority;
-	short pending_mode;
+	short pending_mode;	/* e_sound_class_pending_mode */
 	union
 	{
 		long base_reverb_gain_bits;
@@ -45,9 +109,10 @@ struct s_sound_class_settings
 	real maximum_distance;
 	long gain_lower;
 	long gain_upper;
-	s_sound_class_ducking duckings[2];
+	s_sound_class_ducking duckings[k_sound_ambience_count];
 	real doppler_scale;
-	byte unknown4c[4];
+	char send_mode;	/* e_sound_class_send_mode */
+	byte unknown4d[3];
 	real obstruction_attenuation_scale;
 	real obstruction_rate;
 	real occlusion_rate;

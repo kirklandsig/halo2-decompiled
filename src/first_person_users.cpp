@@ -117,7 +117,6 @@ enum
 	_first_person_character_1 = 1,
 	_multiplayer_representation_0 = 2,
 	_multiplayer_representation_1 = 3,
-	_campaign_modifier_hide_first_person_models = 6,
 	k_first_person_arms_model_count = 1,
 	k_body_render_flags = 0,
 	k_arms_and_weapon_render_flags = 1
@@ -2093,7 +2092,7 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 {
 	long count = 0;
 
-	if (!campaign_modifier_is_active(_campaign_modifier_hide_first_person_models) && user_index != NONE)
+	if (!campaign_modifier_is_active(_campaign_modifier_no_hud) && user_index != NONE)
 	{
 		s_first_person_user *user = &first_person_users[user_index];
 		bool active = false;

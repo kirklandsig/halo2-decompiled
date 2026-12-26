@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The session browser shows the party's name, open slots and players from the session
-   manager's session_a. During a multiplayer game the summary also includes scores and the round clock. */
+   manager's party_session. During a multiplayer game the summary also includes scores and the round clock. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -14,231 +14,193 @@
 #include "network_session_host_and_peers.h"
 #include "player_lifecycle.h"
 #include "game_engine_shared_rules.h"
-
-#define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
-
-/* The 12-byte sort key puts higher team scores first, then higher player scores.
-   The lower player index breaks a tie. */
-struct s_sort_key
-{
-	long low;
-	long middle;
-	long high;
-};
-
-/* This view starts at membership_version in the session record. */
-struct s_session_membership_view
-{
-    long field_0;
-    long leader_index;
-    long member_count;
-    s_session_member members[16];
-    long player_count;
-    dword player_mask;
-    s_network_session_player players[16];
-};
+#include "network_session_description.h"
+#include "session_states.h"
+#include "game_variant_validation.h"
+#include "game_loop.h"
+#include "player_datum.h"
+#include <stddef.h>
 
 typedef bool (__stdcall *t_session_summary_compare)(const void *, const void *, const void *);
 
-#pragma pack(push, 1)
-struct s_session_browser_summary
-{
- short version;
- short unlisted;
- long protocol;
- long build;
- long compatible_build;
- short type;
- short local;
- short mode;
- short field_16;
- wchar_t name[32];
- s_session_id id;
- byte key[16];
- dword identity[9];
- short public_open;
- short private_open;
- short public_used;
- short private_used;
- short variant;
- short state;
- long game_type;
- long map;
- long option;
- long map_variant;
- bool teams;
- byte field_b1[3];
- long score_type;
- long score_limit;
- short player_count;
- byte player_keys[16][12];
- wchar_t player_names[16][32];
- short field_57e;
- long scores[16];
- short player_teams[16];
- byte player_appearances[16][16];
- dword team_mask;
- long team_scores[8];
- byte field_704[16];
-};
-#pragma pack(pop)
-
+/* What the description tells about a player, kept beside the sort key until the players are in order. */
 struct s_summary_player
 {
- dword key[3];
- byte properties[0x90];
+	dword user_id[3];
+	byte properties[sizeof(s_player_properties)];
 };
 
 struct s_summary_player_sort_entry
 {
- s_sort_key sort;
- s_summary_player player;
+	s_sort_key sort;
+	s_summary_player player;
 };
 
 // The host builds this description for search replies and quality of service probes.
 // A session needs a network type and a live membership before it can appear in the browser.
 // @retail 0x64d70
-bool __stdcall network_session_build_browser_summary(s_session_browser_summary *output)
+bool __stdcall network_session_build_browser_summary(s_session_description *output)
 {
- bool result = false;
- if (g_session_lifecycle_state.initialized)
- {
-  c_network_game_session *current = (c_network_game_session *)g_session_lifecycle_state.session_a;
-  long state = current->state;
-  if (state)
-  {
-   // The second read of session_a matches the original code.
-   c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
-   const long *type = &current->network_type;
-   if (*type)
-   {
-    if (state > 2)
-    {
-     if (state <= 8)
-     {
-   long map = NONE;
-   long map_variant = NONE;
-   byte *map_data;
-   bool statistics = false;
-   dword team_mask = 0;
-   long member_index = current->host_member_index;
-   s_session_membership_view *membership = (s_session_membership_view *)&current->membership_version;
-   byte *variant = 0;
-   if (SESSION_STATE_IS_LIVE(current->state)) variant = current->multiplayer_rules;
-   const wchar_t *name = membership->members[membership->leader_index].properties.description;
-   current->get_map_selection(&map, &map_variant, &map_data);
-   memset(output, 0, sizeof(*output));
-   output->version = 2;
-   output->unlisted = 0;
-   output->protocol = 4;
-   output->build = 0x2651;
-   output->compatible_build = 0x2651;
-   output->type = (short)*type;
-   output->local = (short)session->session_kind;
-   long mode = 0;
-   if (SESSION_STATE_IS_LIVE(session->state)) mode = session->privacy;
-   output->mode = (short)mode;
-   if (*name)
-   {
-    wchar_t *summary_name = output->name;
-    wcsncpy(summary_name, name, 31);
-    summary_name[31] = 0;
-   }
-   network_session_get_key(session, &output->id, output->key, 0, 0);
-   memcpy(output->identity, membership->members[member_index].words, sizeof(output->identity));
-   long maximum = 16;
-   if (SESSION_STATE_IS_LIVE(session->state)) maximum = session->max_member_count;
-   // Once all machine slots are taken, the browser shows no openings even if player slots remain.
-   if (membership->member_count >= maximum)
-   {
-    long used = membership->player_count;
-    switch (output->mode)
-    {
-    case 0: output->public_used = (short)used; break;
-    case 1: case 2: output->private_used = (short)used; break;
-    }
-   }
-   else
-   {
-    long used = membership->player_count;
-    long available = network_session_get_maximum_players(session) - used;
-    switch (output->mode)
-    {
-    case 0: output->public_used = (short)used; output->public_open = (short)available; break;
-    case 1: output->private_used = (short)used; output->private_open = (short)available; break;
-    case 2: output->private_used = (short)used; break;
-    }
-   }
-   output->variant = network_session_interface_get_lobby_mode() == 2 ? 2 : 1;
-   short state = 0;
-   if (g_session_lifecycle_state.initialized) state = (short)g_session_lifecycle_state.state;
-   output->state = state;
-   output->game_type = *(long *)(variant + 0x44);
-   output->map = map;
-   short option = NONE;
-   if (SESSION_STATE_IS_LIVE(session->state)) option = session->selected_difficulty;
-   output->option = option;
-   output->map_variant = map_variant;
-   output->teams = (variant[0x48] & 1) != 0;
-   if (g_current_game && g_current_game->is_running && g_current_game->game_type == 2 && state == 3)
-   {
-    statistics = true;
-    // These fields hold the clock type and seconds remaining (type 2) or elapsed (type 1).
-    game_engine_get_clock_for_summary(&output->score_type, &output->score_limit);
-   }
-   s_summary_player_sort_entry entries[16];
-   long count = 0;
-   for (long i = 0; i < 16; i++)
-   {
-    if (membership->player_mask & (1 << i))
-    {
-     const s_network_session_player *source = &membership->players[i];
-     s_summary_player *player = &entries[count].player;
-     memcpy(player->key, source, sizeof(player->key));
-     memcpy(player->properties, source->assigned_properties, sizeof(player->properties));
-     entries[count].sort.low = i;
-     entries[count].sort.middle = 0;
-     entries[count].sort.high = 0;
-     if (statistics && i != NONE && i >= 0 && i < g_player_records->high_water_index)
-     {
-      byte *datum = (byte *)g_player_records->data + i * g_player_records->size;
-      if (*(word *)datum && datum[0xc0] != 0xff)
-      {
-       entries[count].sort.middle = game_engine_get_individual_score(player_index_from_absolute_index(i));
-       entries[count].sort.high = statborg_get_team_score(*(signed char *)(datum + 0xc0));
-       team_mask |= 1 << datum[0xc0];
-      }
-     }
-     count++;
-    }
-   }
-   array_quicksort(entries, count, sizeof(entries[0]), (t_session_summary_compare)sort_key_less_than, 0);
-   output->player_count = (short)count;
-   for (long j = 0; j < count; j++)
-   {
-    memcpy(output->player_keys[j], entries[j].player.key, sizeof(entries[j].player.key));
-    memcpy(output->player_names[j], entries[j].player.properties, sizeof(output->player_names[j]));
-    output->scores[j] = entries[j].sort.middle;
-    output->player_teams[j] = *(signed char *)(entries[j].player.properties + 0x7c);
-    memcpy(output->player_appearances[j], entries[j].player.properties + 0x40, sizeof(output->player_appearances[j]));
-   }
-   if ((variant[0x48] & 1) && statistics)
-   {
-    // A team with players appears even at zero points. A nonzero score keeps an empty team visible.
-    output->team_mask = 0;
-    for (long team = 0; team < 8; team++)
-    {
-     long score = statborg_get_team_score(team);
-     output->team_scores[team] = score;
-     if (score || (team_mask & (1 << team))) output->team_mask |= 1 << team;
-    }
-   }
-   result = true;
-
-     }
-    }
-   }
-  }
- }
- return result;
+	bool result = false;
+	if (g_session_lifecycle_state.initialized)
+	{
+		c_network_game_session *current = (c_network_game_session *)g_session_lifecycle_state.party_session;
+		long state = current->state;
+		if (state)
+		{
+			// The second read of party_session matches the original code.
+			c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
+			const long *type = &current->network_type;
+			if (*type)
+			{
+				if (state > _network_session_state_leaving_join)
+				{
+					if (state <= _network_session_state_host_transition)
+					{
+						long campaign_id = NONE;
+						long map_id = NONE;
+						byte *scenario_path;
+						bool statistics = false;
+						dword team_mask = 0;
+						long member_index = current->host_member_index;
+						s_network_session_membership *membership = (s_network_session_membership *)&current->membership_version;
+						byte *variant = 0;
+						if (SESSION_STATE_IS_LIVE(current->state))
+							variant = current->multiplayer_rules;
+						const wchar_t *name = membership->members[membership->leader_index].properties.description;
+						current->get_map_selection(&campaign_id, &map_id, &scenario_path);
+						memset(output, 0, sizeof(*output));
+						output->version = k_session_description_version;
+						output->unlisted = 0;
+						output->protocol = k_network_session_protocol;
+						output->build = k_game_build_number;
+						output->compatible_build = k_game_build_number;
+						output->network_type = (short)*type;
+						output->session_kind = (short)session->session_kind;
+						long privacy = _network_session_privacy_public;
+						if (SESSION_STATE_IS_LIVE(session->state))
+							privacy = session->privacy;
+						output->privacy = (short)privacy;
+						if (*name)
+						{
+							wchar_t *summary_name = output->name;
+							wcsncpy(summary_name, name, k_session_description_name_length - 1);
+							summary_name[k_session_description_name_length - 1] = 0;
+						}
+						network_session_get_key(session, (s_session_id *)&output->session_id, (byte *)&output->key, NULL, NULL);
+						memcpy(&output->host_address, membership->members[member_index].words, sizeof(output->host_address));
+						long maximum = k_session_description_maximum_players;
+						if (SESSION_STATE_IS_LIVE(session->state))
+							maximum = session->max_member_count;
+						// Once all machine slots are taken, the browser shows no openings even if player slots remain.
+						if (membership->member_count >= maximum)
+						{
+							long used = membership->player_count;
+							switch (output->privacy)
+							{
+							case _network_session_privacy_public:
+								output->public_used = (short)used;
+								break;
+							case _network_session_privacy_private:
+							case _network_session_privacy_closed:
+								output->private_used = (short)used;
+								break;
+							}
+						}
+						else
+						{
+							long used = membership->player_count;
+							long available = network_session_get_maximum_players(session) - used;
+							switch (output->privacy)
+							{
+							case _network_session_privacy_public:
+								output->public_used = (short)used;
+								output->public_open = (short)available;
+								break;
+							case _network_session_privacy_private:
+								output->private_used = (short)used;
+								output->private_open = (short)available;
+								break;
+							case _network_session_privacy_closed:
+								output->private_used = (short)used;
+								break;
+							}
+						}
+						output->lobby_mode = network_session_interface_get_lobby_mode() == _party_purpose_matchmaking ?
+							_party_purpose_matchmaking : _party_purpose_own_game;
+						short state = _session_manager_state_none;
+						if (g_session_lifecycle_state.initialized)
+							state = (short)g_session_lifecycle_state.state;
+						output->state = state;
+						output->engine_type = *(long *)(variant + offsetof(s_game_variant, engine_type));
+						output->campaign_id = campaign_id;
+						short difficulty = NONE;
+						if (SESSION_STATE_IS_LIVE(session->state))
+							difficulty = session->selected_difficulty;
+						output->difficulty = difficulty;
+						output->map_id = map_id;
+						output->teams = (variant[k_game_variant_rule_flags_offset] & k_variant_teams_flag) != 0;
+						if (g_current_game && g_current_game->is_running && g_current_game->game_type == _game_state_multiplayer &&
+							state == _session_manager_state_in_game)
+						{
+							statistics = true;
+							game_engine_get_clock_for_summary(&output->clock_kind, &output->clock_seconds);
+						}
+						// The players in the order of their teams and scores.
+						s_summary_player_sort_entry entries[k_session_description_maximum_players];
+						long count = 0;
+						for (long i = 0; i < k_session_description_maximum_players; i++)
+						{
+							if (membership->player_mask & (1 << i))
+							{
+								const s_network_session_player *source = &membership->players[i];
+								s_summary_player *player = &entries[count].player;
+								memcpy(player->user_id, source, sizeof(player->user_id));
+								memcpy(player->properties, source->assigned_properties, sizeof(player->properties));
+								entries[count].sort.player_index = i;
+								entries[count].sort.score = 0;
+								entries[count].sort.team_score = 0;
+								if (statistics && i != NONE && i >= 0 && i < g_player_records->high_water_index)
+								{
+									byte *datum = (byte *)g_player_records->data + i * g_player_records->size;
+									if (*(word *)datum && datum[offsetof(s_player_datum, team)] != 0xff)
+									{
+										entries[count].sort.score = game_engine_get_individual_score(player_index_from_absolute_index(i));
+										entries[count].sort.team_score = statborg_get_team_score(*(signed char *)(datum + offsetof(s_player_datum, team)));
+										team_mask |= 1 << datum[offsetof(s_player_datum, team)];
+									}
+								}
+								count++;
+							}
+						}
+						array_quicksort(entries, count, sizeof(entries[0]), (t_session_summary_compare)sort_key_less_than, 0);
+						output->player_count = (short)count;
+						for (long j = 0; j < count; j++)
+						{
+							memcpy(&output->player_id_list[j], entries[j].player.user_id, sizeof(entries[j].player.user_id));
+							memcpy(output->player_names[j], entries[j].player.properties, sizeof(output->player_names[j]));
+							output->player_scores[j] = entries[j].sort.score;
+							output->player_teams[j] = *(signed char *)(entries[j].player.properties + offsetof(s_player_properties, team));
+							memcpy(&output->player_appearances[j], entries[j].player.properties + offsetof(s_player_properties, appearance),
+								 sizeof(output->player_appearances[j]));
+						}
+						if ((variant[k_game_variant_rule_flags_offset] & k_variant_teams_flag) && statistics)
+						{
+							// A team with players appears even at zero points. A nonzero score keeps an empty team visible.
+							output->team_mask = 0;
+							for (long team = 0; team < k_session_description_maximum_teams; team++)
+							{
+								long score = statborg_get_team_score(team);
+								output->team_scores[team] = score;
+								if (score || (team_mask & (1 << team)))
+									output->team_mask |= 1 << team;
+							}
+						}
+						result = true;
+					}
+				}
+			}
+		}
+	}
+	return result;
 }

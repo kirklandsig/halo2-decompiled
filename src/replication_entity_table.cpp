@@ -1,13 +1,13 @@
 // @flags /O2 /Gr
-/* Up to 15 channels share 1024 eight-byte entity slots. A handle combines the slot index
-   in its low ten bits with a four-bit sequence at the top to distinguish successive occupants. */
+/* The entity slots that all channels share. A handle is the identifier of an entity
+   (simulation_entity_identifier.h). */
 
 #include "base_definitions.h"
 #include "replication_entity_channel.h"
 #include <string.h>
 #include "replication_entity_table.h"
 
-#define HANDLE_INDEX(handle) ((handle) & 0x3ff)
+#define HANDLE_INDEX(handle) ((handle) & k_entity_index_mask)
 
 // @retail 0x89d20
 long replication_table_get_chain(s_handle_peers *peers, long handle, long *handles)
@@ -28,12 +28,12 @@ long replication_table_find_in_chains(s_handle_peers *peers, long *handles, long
 {
 	long i;
 	s_handle_peer *peer;
-	for (i = 0, peer = peers->peers; i < 1024; i++, peer++)
+	for (i = 0, peer = peers->peers; i < k_entity_slot_count; i++, peer++)
 	{
 		byte flags = peer->flags;
-		if ((flags & 1) && (flags & 8))
+		if ((flags & _replication_slot_used_flag) && (flags & _replication_slot_chain_head_flag))
 		{
-			long count = replication_table_get_chain(peers, (peer->sequence << 28) | i, handles);
+			long count = replication_table_get_chain(peers, (peer->sequence << k_entity_salt_shift) | i, handles);
 			for (long j = 0; j < count; j++)
 			{
 				if (handles[j] == handle)
@@ -51,9 +51,9 @@ long replication_table_allocate(s_handle_peers *peers)
 	long first = peers->next_free;
 	long result = NONE;
 
-	for (long i = first; i < 1024; i++)
+	for (long i = first; i < k_entity_slot_count; i++)
 	{
-		if (!(peers->peers[i].flags & 1))
+		if (!(peers->peers[i].flags & _replication_slot_used_flag))
 		{
 			result = i;
 			break;
@@ -63,7 +63,7 @@ long replication_table_allocate(s_handle_peers *peers)
 	{
 		for (long i = 0; i < peers->next_free; i++)
 		{
-			if (!(peers->peers[i].flags & 1))
+			if (!(peers->peers[i].flags & _replication_slot_used_flag))
 			{
 				result = i;
 				break;
@@ -72,8 +72,8 @@ long replication_table_allocate(s_handle_peers *peers)
 	}
 	if (result != NONE)
 	{
-		peers->peers[result].flags = 1;
-		peers->next_free = (result + 1) % 1024;
+		peers->peers[result].flags = _replication_slot_used_flag;
+		peers->next_free = (result + 1) % k_entity_slot_count;
 	}
 	return result;
 }
@@ -82,26 +82,26 @@ long replication_table_allocate(s_handle_peers *peers)
 // @retail 0x89cc0
 long replication_table_create(s_handle_peers *peers, long index)
 {
-	peers->peers[index].flags |= 4;
+	peers->peers[index].flags |= _replication_slot_locally_owned_flag;
 	peers->peers[index].next_entity_index = NONE;
-	byte sequence = (peers->peers[index].sequence + 1) % 16;
+	byte sequence = (peers->peers[index].sequence + 1) % k_entity_salt_count;
 	peers->peers[index].sequence = sequence;
-	long handle = (sequence << 28) | index;
-	for (short i = 0; i < 15; i++)
+	long handle = (sequence << k_entity_salt_shift) | index;
+	for (short i = 0; i < k_replication_entity_channel_count; i++)
 	{
 		if (peers->tables[i])
-			replication_entity_set_state(peers->tables[i], handle, 1);
+			replication_entity_set_state(peers->tables[i], handle, _replication_entity_awaits_creation);
 	}
 	return handle;
 }
 
-/* Builds a chain of up to four handles from the tail back to the head.
+/* Builds a chain of handles from the tail back to the head.
    If allocation fails, the slots already reserved remain in use. */
 // @retail 0x89470
 bool replication_table_create_chain(s_handle_peers *peers, long count, long *handles)
 {
 	bool result = true;
-	long indices[4];
+	long indices[k_maximum_replication_chain_length];
 	long i;
 
 	for (i = 0; i < count; i++)
@@ -118,9 +118,9 @@ bool replication_table_create_chain(s_handle_peers *peers, long count, long *han
 		handles[i] = replication_table_create(peers, indices[i]);
 		s_handle_peer *peer = &peers->peers[HANDLE_INDEX(handles[i])];
 		if (i == 0)
-			peer->flags |= 8;
+			peer->flags |= _replication_slot_chain_head_flag;
 		else
-			peer->flags |= 0x10;
+			peer->flags |= _replication_slot_chain_member_flag;
 		peer->next_entity_index = i + 1 < count ? handles[i + 1] : NONE;
 	}
 finish_chain:
@@ -135,7 +135,7 @@ void replication_table_release(s_handle_peers *peers, long handle)
 	peer->mask = 0;
 	peers->owner->remove_from_game(handle);
 	peers->owner->free_entry(handle);
-	peer->flags &= 0xfe;
+	peer->flags &= (byte)~_replication_slot_used_flag;
 }
 
 // @retail 0x89690
@@ -146,7 +146,7 @@ void replication_table_release_chain(s_handle_peers *peers, long count, const lo
 	for (i = count - 1; i >= 0; i--)
 	{
 		s_handle_peer *peer = &peers->peers[HANDLE_INDEX(handles[i])];
-		peer->flags &= 0xe7;
+		peer->flags &= (byte)~(_replication_slot_chain_head_flag | _replication_slot_chain_member_flag);
 		peer->next_entity_index = NONE;
 	}
 	for (i = count - 1; i >= 0; i--)
@@ -156,7 +156,7 @@ void replication_table_release_chain(s_handle_peers *peers, long count, const lo
 // @retail 0x89430
 void replication_table_reset(s_handle_peers *peers)
 {
-	for (short i = 0; i < 15; i++)
+	for (short i = 0; i < k_replication_entity_channel_count; i++)
 	{
 		if (peers->tables[i])
 			peers->tables[i]->release_all_entities();
@@ -170,10 +170,10 @@ void replication_table_initialize(s_handle_peers *peers)
 {
 	peers->owner = 0;
 	peers->table_mask = 0;
-	for (long i = 0; i < 15; i++)
+	for (long i = 0; i < k_replication_entity_channel_count; i++)
 		peers->tables[i] = 0;
 	// The second pass over the cleared table matches the original's code.
-	for (short j = 0; j < 15; j++)
+	for (short j = 0; j < k_replication_entity_channel_count; j++)
 	{
 		if (peers->tables[j])
 			peers->tables[j]->release_all_entities();
@@ -192,7 +192,7 @@ void replication_table_queue_deletion(s_handle_peers *peers, long handle)
 	peers->owner->remove_from_game(handle);
 	if (peers->table_mask)
 	{
-		for (long i = 0; i < 15; i++)
+		for (long i = 0; i < k_replication_entity_channel_count; i++)
 		{
 			if (peers->table_mask & (1 << i))
 				replication_entity_queue_deletion(peers->tables[i], handle);
@@ -201,7 +201,7 @@ void replication_table_queue_deletion(s_handle_peers *peers, long handle)
 	if (peer->mask == 0)
 	{
 		peers->owner->free_entry(handle);
-		peer->flags &= 0xfe;
+		peer->flags &= (byte)~_replication_slot_used_flag;
 	}
 }
 
@@ -210,7 +210,7 @@ void replication_table_queue_deletion(s_handle_peers *peers, long handle)
 void replication_table_queue_deletion_chain(s_handle_peers *peers, long handle)
 {
 	s_handle_peer *head = &peers->peers[HANDLE_INDEX(handle)];
-	long handles[4];
+	long handles[k_maximum_replication_chain_length];
 	long count = replication_table_get_chain(peers, handle, handles);
 	long i;
 	for (i = count - 1; i >= 0; i--)
@@ -220,7 +220,7 @@ void replication_table_queue_deletion_chain(s_handle_peers *peers, long handle)
 	}
 	if (peers->table_mask)
 	{
-		for (long table = 0; table < 15; table++)
+		for (long table = 0; table < k_replication_entity_channel_count; table++)
 		{
 			if (peers->table_mask & (1 << table))
 			{
@@ -235,7 +235,7 @@ void replication_table_queue_deletion_chain(s_handle_peers *peers, long handle)
 		{
 			s_handle_peer *peer = &peers->peers[HANDLE_INDEX(handles[i])];
 			peers->owner->free_entry(handles[i]);
-			peer->flags &= 0xfe;
+			peer->flags &= (byte)~_replication_slot_used_flag;
 		}
 	}
 }
@@ -245,14 +245,15 @@ void replication_table_queue_deletion_chain(s_handle_peers *peers, long handle)
 // @retail 0x89710
 void replication_table_mark(s_handle_peers *peers, long handle, dword mask)
 {
-	for (long i = 0; i < 15; i++)
+	for (long i = 0; i < k_replication_entity_channel_count; i++)
 	{
 		c_replication_entity_channel *table = peers->tables[i];
 		if (table)
 		{
 			long index = HANDLE_INDEX(handle);
 			s_handle_entry *entry = &table->entries[index];
-			if (entry->state == 3 && !((1 << table->shift) & table->table->peers[index].mask) && entry->dirty_fields == 0)
+			if (entry->state == _replication_entity_known && !((1 << table->shift) & table->table->peers[index].mask) &&
+				entry->dirty_fields == 0)
 				table->pending_update_count++;
 			entry->dirty_fields |= mask;
 		}
@@ -272,22 +273,22 @@ public:
 // @retail 0x89a20
 void replication_table_take_ownership(s_handle_peers *peers)
 {
-	for (long i = 0; i < 1024; i++)
+	for (long i = 0; i < k_entity_slot_count; i++)
 	{
 		s_handle_peer *peer = &peers->peers[i];
-		if ((peer->flags & 1) && !(peer->flags & 4))
+		if ((peer->flags & _replication_slot_used_flag) && !(peer->flags & _replication_slot_locally_owned_flag))
 		{
-			if (peer->flags & 8)
+			if (peer->flags & _replication_slot_chain_head_flag)
 			{
-				long handle = (peer->sequence << 28) | i;
-				long handles[4];
+				long handle = (peer->sequence << k_entity_salt_shift) | i;
+				long handles[k_maximum_replication_chain_length];
 				long count = 0;
 				for (long current = handle; current != NONE;
 					current = peers->peers[HANDLE_INDEX(current)].next_entity_index)
 					handles[count++] = current;
 				for (long j = 0; j < count; j++)
 				{
-					peers->peers[HANDLE_INDEX(handles[j])].flags |= 4;
+					peers->peers[HANDLE_INDEX(handles[j])].flags |= _replication_slot_locally_owned_flag;
 					if (!((c_handle_owner_with_mask *)peers->owner)->is_entity_valid(handles[j]))
 					{
 						replication_table_queue_deletion_chain(peers, handle);
@@ -295,26 +296,26 @@ void replication_table_take_ownership(s_handle_peers *peers)
 					}
 				}
 			}
-			else if (!(peer->flags & 16))
+			else if (!(peer->flags & _replication_slot_chain_member_flag))
 			{
-				long handle = (peer->sequence << 28) | i;
-				peer->flags |= 4;
+				long handle = (peer->sequence << k_entity_salt_shift) | i;
+				peer->flags |= _replication_slot_locally_owned_flag;
 				if (!((c_handle_owner_with_mask *)peers->owner)->is_entity_valid(handle))
 					replication_table_queue_deletion(peers, handle);
 			}
 		}
 	}
-	for (long i = 0; i < 1024; i++)
+	for (long i = 0; i < k_entity_slot_count; i++)
 	{
 		s_handle_peer *peer = &peers->peers[i];
-		if (peer->flags & 1)
+		if (peer->flags & _replication_slot_used_flag)
 		{
-			peer->sequence = (peer->sequence + 1) % 16;
+			peer->sequence = (peer->sequence + 1) % k_entity_salt_count;
 			long next = peer->next_entity_index;
 			if (next != NONE)
 			{
-				byte sequence = ((long)((dword)next >> 28) + 1) % 16;
-				peer->next_entity_index = (sequence << 28) | HANDLE_INDEX(next);
+				byte sequence = ((long)((dword)next >> k_entity_salt_shift) + 1) % k_entity_salt_count;
+				peer->next_entity_index = (sequence << k_entity_salt_shift) | HANDLE_INDEX(next);
 			}
 		}
 	}
@@ -327,25 +328,20 @@ void replication_table_attach_sender(s_handle_peers *peers, long index, c_replic
 {
 	peers->tables[index] = sender;
 	peers->table_mask |= 1 << index;
-	for (long i = 0; i < 1024; i++)
+	for (long i = 0; i < k_entity_slot_count; i++)
 	{
 		s_handle_peer *peer = &peers->peers[i];
-		if ((peer->flags & 1) && (peer->flags & 4) && !(peer->flags & 2))
+		if ((peer->flags & _replication_slot_used_flag) && (peer->flags & _replication_slot_locally_owned_flag) &&
+			!(peer->flags & _replication_slot_marked_for_deletion_flag))
 		{
-			long handle = (peer->sequence << 28) | i;
-			replication_entity_set_state(peers->tables[index], handle, 1);
+			long handle = (peer->sequence << k_entity_salt_shift) | i;
+			replication_entity_set_state(peers->tables[index], handle, _replication_entity_awaits_creation);
 			dword mask = ((c_handle_owner_with_mask *)peers->owner)->get_initial_update_mask(handle);
 			if (mask)
 				peers->tables[index]->mark_entity_changed(handle, mask);
 		}
 	}
 }
-
-/* Each chain member carries two payload items for creation data and state. */
-struct s_handle_creation
-{
-	dword data[4];
-};
 
 /* Installs all links in the received chain before notifying the owner about individual members. */
 // @retail 0x89950
@@ -356,14 +352,14 @@ void replication_table_add_chain(s_handle_peers *peers, long count, const long *
 	{
 		long handle = handles[i];
 		s_handle_peer *peer = &peers->peers[HANDLE_INDEX(handle)];
-		peer->flags = 1;
-		peer->sequence = (byte)((dword)handle >> 28);
+		peer->flags = _replication_slot_used_flag;
+		peer->sequence = (byte)((dword)handle >> k_entity_salt_shift);
 		peer->mask = 0;
 		peer = &peers->peers[HANDLE_INDEX(handles[i])];
 		if (i == 0)
-			peer->flags |= 8;
+			peer->flags |= _replication_slot_chain_head_flag;
 		else
-			peer->flags |= 0x10;
+			peer->flags |= _replication_slot_chain_member_flag;
 		peer->next_entity_index = i + 1 < count ? handles[i + 1] : NONE;
 	}
 	for (i = 0; i < count; i++)

@@ -76,8 +76,6 @@ enum
 	k_melee_recharge_stun_ticks = 10,
 	k_maximum_game_teams = 16,
 	k_campaign_reference_team = 1,
-	_campaign_modifier_melee_recharge = 8,
-	_campaign_modifier_stronger_impulses = 10,
 	_campaign_enemy_damage = 0,
 	_campaign_creature_survival = 8,
 	_allegiance_body_capacity = 1,
@@ -2948,7 +2946,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 					weapon_drain_battery_on_hit(weapon_index, object_index);
 				}
 				else if (owner->player_index != NONE && g_current_game->game_type == _game_state_campaign &&
-					g_campaign_modifiers_active[_campaign_modifier_melee_recharge] && kind == _damage_melee_3)
+					g_campaign_modifiers_active[_campaign_modifier_shields_by_melee] && kind == _damage_melee_3)
 				{
 					owner->shield_vitality += 1.0f;
 					if (owner->shield_vitality > k_overcharged_shield)
@@ -3006,7 +3004,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 				impulse.j = direction.j * scale;
 				impulse.k = direction.k * scale;
 				if (g_current_game->game_type == _game_state_campaign &&
-					g_campaign_modifiers_active[_campaign_modifier_stronger_impulses])
+					g_campaign_modifiers_active[_campaign_modifier_triple_impulse])
 					scale *= k_campaign_impulse_multiplier;
 
 				direction.k += k_blast_impulse_lift;
@@ -3956,7 +3954,7 @@ bool object_advance_timers(long object_index)
 
 	// Melee recharge keeps normal player recharge stunned in campaign.
 	if (((1 << object->type) & k_object_unit_mask) && g_current_game->game_type == _game_state_campaign &&
-		g_campaign_modifiers_active[_campaign_modifier_melee_recharge] && object->player_index != NONE)
+		g_campaign_modifiers_active[_campaign_modifier_shields_by_melee] && object->player_index != NONE)
 		object->shield_stun_ticks = k_melee_recharge_stun_ticks;
 	if (info)
 	{

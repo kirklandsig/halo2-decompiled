@@ -85,19 +85,26 @@ void bitstream_write_direction_and_length(s_bitstream *stream, vector3f const *v
 		bitstream_write_flag(stream, true);
 }
 
-/* Maps two 6-bit coordinates to a 64 by 64 grid in the plane of the selected icosahedron face. Each
+enum
+{
+	k_face_coordinate_bits = 6,
+	k_face_coordinate_mask = (1 << k_face_coordinate_bits) - 1,
+	k_roll_angle_bits = 8
+};
+
+/* Maps two coordinates to a 64 by 64 grid in the plane of the selected icosahedron face. Each
    coordinate runs from 0 to 2, the length of an edge. The caller normalizes the result. */
 static __forceinline void decode_direction(long index, vector3f *direction)
 {
 	direction->k = 0.f;
-	direction->i = (real)(index & 0x3f) * (1.f / 63.f);
-	direction->j = (real)((index >> 6) & 0x3f) * (1.f / 63.f);
+	direction->i = (real)(index & k_face_coordinate_mask) * (1.f / 63.f);
+	direction->j = (real)((index >> k_face_coordinate_bits) & k_face_coordinate_mask) * (1.f / 63.f);
 	direction->i = direction->i * 2.f;
 	direction->j = direction->j * 2.f;
 	real x = direction->i;
 	real y = direction->j;
 	real z = direction->k;
-	s_direction_face const *face = &g_icosahedron_face_frames_table[index >> 12];
+	s_direction_face const *face = &g_icosahedron_face_frames_table[index >> (2 * k_face_coordinate_bits)];
 	if (face->scale != 1.f)
 	{
 		x = face->scale * x;
@@ -109,8 +116,10 @@ static __forceinline void decode_direction(long index, vector3f *direction)
 	direction->k = z * face->axes[2].k + y * face->axes[1].k + x * face->axes[0].k + face->origin.k;
 }
 
+#define k_roll_angle_steps_per_radian 40.42535400390625f    /* 254 for a turn */
+
 // A single set bit represents straight up if each forward component differs from world up by less than
-// 0.0001. Otherwise a clear bit precedes the direction index. The 8-bit roll angle uses 254 steps per turn
+// 0.0001. Otherwise a clear bit precedes the direction index. The roll angle uses 254 steps per turn
 // and is measured around the direction as the reader will unpack it.
 // @retail 0x194d30
 void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *up, vector3f const *forward)
@@ -136,7 +145,7 @@ void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *up, vec
 		direction = *g_real_math_up3d;
 	}
 	real angle = direction_get_roll_angle(&direction, up);
-	bitstream_write_number(stream, real_to_long((angle - -k_pi) * 40.42535400390625f), 8);
+	bitstream_write_number(stream, real_to_long((angle - -k_pi) * k_roll_angle_steps_per_radian), k_roll_angle_bits);
 }
 
 // Reads a vector that bitstream_write_direction_and_length wrote with the same bounds and number of bits. One

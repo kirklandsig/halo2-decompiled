@@ -391,7 +391,7 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 				if (matchmaking_hopper_read_map_block(hopper_index, &block))
 				{
 					session_lobby_leave_both(true);
-					if (network_session_manager_host_session(_session_network_online, NULL, NULL))
+					if (network_session_manager_host_session(_network_session_type_online, NULL, NULL))
 					{
 						session_lobby_reset_settings();
 						session_lobby_initialize_game(_lobby_game_matchmaking);
@@ -419,7 +419,7 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 			break;
 		case _xbox_live_menu_row_custom_game:
 			session_lobby_leave_both(true);
-			if (network_session_manager_host_session(_session_network_online, NULL, NULL))
+			if (network_session_manager_host_session(_network_session_type_online, NULL, NULL))
 			{
 				session_lobby_initialize_game(_lobby_game_custom);
 			}

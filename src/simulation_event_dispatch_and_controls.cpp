@@ -102,7 +102,7 @@ void simulation_aim_target_to_entity(s_object_relevance_source *source, s_aim_ta
 long c_simulation_event_dispatcher::decode_event(long event_type, long entity_references, long maximum_count,
 	long *count, s_replication_payload_item *items, void *stream)
 {
-	long result = _replication_read_success;
+	long result = _replication_read_ok;
 	if (event_type >= 0 && event_type < handlers->count)
 	{
 		c_simulation_event_definition *handler = handlers->handlers[event_type];
@@ -110,7 +110,7 @@ long c_simulation_event_dispatcher::decode_event(long event_type, long entity_re
 		if (size > 0)
 		{
 			void *block = network_heap_allocate(size);
-			long error = _replication_read_success;
+			long error = _replication_read_ok;
 			s_replication_payload_item *item;
 			if (block)
 			{
@@ -121,11 +121,11 @@ long c_simulation_event_dispatcher::decode_event(long event_type, long entity_re
 					item->size = (short)size;
 				}
 				else
-					error = _replication_invalid_data;
+					error = _replication_read_bad_data;
 			}
 			else
-				error = _replication_allocation_failed;
-			if (error == _replication_read_success)
+				error = _replication_read_failed;
+			if (error == _replication_read_ok)
 			{
 				item->type = _payload_event;
 			}
@@ -146,7 +146,7 @@ long c_simulation_event_dispatcher::decode_event(long event_type, long entity_re
 		}
 	}
 	else
-		result = _replication_invalid_data;
+		result = _replication_read_bad_data;
 	return result;
 }
 
@@ -208,9 +208,9 @@ void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event,
 			if (index >= 0 && (dword)index < k_entity_slot_count && table->slots[index].handle == handle)
 			{
 				byte flags = table->flags->entries[index].flags;
-				if (!(flags & k_entity_locally_owned_flag))
+				if (!(flags & _replication_slot_locally_owned_flag))
 					continue;
-				if (table->slots[index].state == _replication_entity_known && !(flags & k_entity_pending_deletion_flag))
+				if (table->slots[index].state == _replication_entity_known && !(flags & _replication_slot_marked_for_deletion_flag))
 					continue;
 			}
 			if (!handler->allows_pending_deletion() || !replication_entity_is_being_deleted(context->world, handle))
@@ -426,19 +426,19 @@ static __forceinline void release_input_block(void *block, long *size)
 // @retail 0x8bbd0
 long c_control_replicator::v5(dword key, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count)
 {
-	long result = _replication_read_success;
+	long result = _replication_read_ok;
 	long block_count = 0;
 	while (stream_read_bit(stream))
 	{
 		long index = bitstream_read_number(stream, k_control_index_bits);
 		if (index < 0 || index >= k_control_count)
 		{
-			result = _replication_invalid_data;
+			result = _replication_read_bad_data;
 			break;
 		}
 		if (block_count >= max_blocks)
 		{
-			result = _replication_invalid_data;
+			result = _replication_read_bad_data;
 			break;
 		}
 
@@ -452,10 +452,10 @@ long c_control_replicator::v5(dword key, s_bitstream *stream, long max_blocks, s
 			if (input)
 			{
 				if (!simulation_read_player_control(stream, input))
-					result = _replication_invalid_data;
+					result = _replication_read_bad_data;
 			}
 			else
-				result = _replication_allocation_failed;
+				result = _replication_read_failed;
 		}
 		bool has_motion = stream_read_bit(stream);
 		if (has_motion)
@@ -464,15 +464,15 @@ long c_control_replicator::v5(dword key, s_bitstream *stream, long max_blocks, s
 			if (motion)
 			{
 				if (!simulation_read_player_motion(stream, motion))
-					result = _replication_invalid_data;
+					result = _replication_read_bad_data;
 			}
 			else
-				result = _replication_allocation_failed;
+				result = _replication_read_failed;
 		}
 
 		// A valid block owns both item slots, even if one has no payload.
 		if (!result && !has_input && !has_motion)
-			result = _replication_invalid_data;
+			result = _replication_read_bad_data;
 		if (!result)
 		{
 			s_replication_receive_block *block = &blocks[block_count++];

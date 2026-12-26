@@ -7,18 +7,20 @@
 #include "base_definitions.h"
 
 struct s_network_observer;
+struct s_estimate_configuration;
+struct s_qos_result;
 
 /* Bandwidth estimates, session latency and connection quality use the same trimmed mean. */
 long __fastcall samples_trimmed_mean(const long *samples, long count);
 
-/* The trim fraction is the first field of the estimate settings. Online logon enables estimation. */
-bool __fastcall bandwidth_estimate_initialize(s_network_observer *observer, real *trim);
+/* Online logon enables the estimate. */
+bool __fastcall bandwidth_estimate_initialize(
+	s_network_observer *observer, s_estimate_configuration *configuration);
 
-/* Slots 1 through 8 hold probe upload rates, with their count in slot 0. Slot 26 counts probes that beat
-   the measured estimate by more than the configured margin. */
-void __stdcall bandwidth_estimate_add_probe_result(const byte *data);
+/* A quality probe to another machine has measured how fast this one can send. */
+void __stdcall bandwidth_estimate_add_probe_result(const s_qos_result *result);
 
-/* Measurement runs only while this machine hosts a distributed game in mode 5. */
+/* Measurement runs only while this machine hosts a distributed game. */
 void __fastcall bandwidth_estimate_update(void);
 
 /* The estimate starts at the lower of the average peak and the average smoothed rate less a reserve. */

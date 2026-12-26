@@ -6,6 +6,15 @@
 
 #include "base_definitions.h"
 
+enum
+{
+	k_maximum_clusters = 512,
+	k_maximum_sound_doors = 128
+};
+
+/* The distance between two clusters (sound_cluster_pair_distance) that stands for out of hearing. */
+#define k_sound_out_of_reach_distance 256.0f
+
 /* The audibility tables. bits has two rows of cluster bits for each door, one for each side; door_bits has
    a row of door bits for each cluster. cluster_pair_bits marks the pairs of clusters that are cut off from
    each other, and cluster_pair_distances has a byte for each distinct pair (sound_cluster_pair_distance).

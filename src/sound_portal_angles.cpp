@@ -44,6 +44,8 @@ struct s_sound_portal_angles
 
 struct s_structure_bsp_planes_view;
 
+#define k_full_turn 6.2831855f
+
 // Finds the azimuth range and the scales in the listener's axes. With reverse set, the listener is inside
 // the environment and the portal leads out of it. Without a portal, or with the portal at least radius away,
 // the range is the full circle, at horizontal scale 1 inside the environment and 0 outside.
@@ -95,15 +97,15 @@ void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_so
 			}
 			angles->lower = azimuth - angle;
 			angles->upper = azimuth + angle;
-			if (angles->lower < -6.2831855f)
+			if (angles->lower < -k_full_turn)
 			{
-				angles->lower += 6.2831855f;
-				angles->upper += 6.2831855f;
+				angles->lower += k_full_turn;
+				angles->upper += k_full_turn;
 			}
-			else if (angles->upper > 6.2831855f)
+			else if (angles->upper > k_full_turn)
 			{
-				angles->lower -= 6.2831855f;
-				angles->upper -= 6.2831855f;
+				angles->lower -= k_full_turn;
+				angles->upper -= k_full_turn;
 			}
 			if (reverse)
 				angles->vertical_scale = (real)((1.0f + fabs(ratio)) * 0.5f);
@@ -115,7 +117,7 @@ void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_so
 		}
 	}
 	angles->lower = 0.0f;
-	angles->upper = 6.2831855f;
+	angles->upper = k_full_turn;
 	angles->horizontal_scale = reverse ? 1.0f : 0.0f;
 	angles->vertical_scale = 0.0f;
 }

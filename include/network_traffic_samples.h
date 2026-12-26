@@ -5,6 +5,7 @@
 #define NETWORK_TRAFFIC_SAMPLES_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 #define NUMBER_OF_STATISTICS_SAMPLES 20
 
@@ -44,6 +45,22 @@ struct s_network_statistics
 	s_network_traffic total;
 	long unknownd4;
 };
+
+/* A window over the last packets: how many of them were lost, or late. The total counts the ones among them,
+   and elapsed is the time from the oldest to the newest in milliseconds. */
+struct s_network_samples
+{
+	long count;                     /* how many packets the window holds */
+	long index;
+	struct
+	{
+		dword time;
+		long value;
+	} entries[32];
+	long total;
+	long elapsed;
+};
+CHECK_SIZE(s_network_samples, 0x110);
 
 void network_statistics_initialize(s_network_statistics *statistics, long interval);
 void network_statistics_update(s_network_statistics *statistics);

@@ -12,6 +12,7 @@
 #include "network_message_types.h"
 #include "out_of_band_packets.h"
 #include "message_type_and_size.h"
+#include "bitstream_vectors.h"
 
 class c_session_message_dispatcher
 {
@@ -44,7 +45,7 @@ static inline void stream_finish_writing(s_bitstream *stream)
 	long remainder = size_in_bytes % stream->byte_alignment;
 	if (remainder != 0)
 		stream->size_in_bytes = stream->byte_alignment - remainder + size_in_bytes;
-	stream->mode = 2;
+	stream->mode = _bitstream_mode_written;
 }
 
 // @retail 0x7b330
@@ -73,24 +74,24 @@ void network_message_gateway_send_pending_messages_to_address(s_network_message_
 	}
 }
 
-/* Starts writing a stream. The tests of the mode always find 1 here; they are written this way to match the
-   original's code. A stream that is read (mode 3 or 4) fails when it starts with 'debg'. */
+/* Starts writing a stream. The original tests the mode it has just set. A stream that is read fails when it
+   starts with 'debg'. */
 static __forceinline void gateway_stream_begin(s_bitstream *stream)
 {
 	stream->byte_alignment = 1;
-	stream->mode = 1;
+	stream->mode = _bitstream_mode_writing;
 	memset(stream->data, 0, stream->size_in_bytes);
 	stream->bit_position = 0;
 	stream->checkpoint_count = 0;
 	stream->error = false;
-	if (stream->mode == 1)
+	if (stream->mode == _bitstream_mode_writing)
 	{
 		stream->discarded_bit_count = 0;
 		stream->rollback_count = 0;
 	}
-	else if (stream->mode == 3 || stream->mode == 4)
+	else if (stream->mode == _bitstream_mode_reading || stream->mode == _bitstream_mode_skipping)
 	{
-		if (bitstream_read_number(stream, 32) == 'debg')
+		if (bitstream_read_number(stream, 32) == k_debug_marker)
 			stream->error = true;
 		else
 		{
@@ -102,7 +103,7 @@ static __forceinline void gateway_stream_begin(s_bitstream *stream)
 
 // object is the gateway and destination points to the address. A change of address sends the old packet.
 // If the message leaves no room for the final zero bit, undo it, send any earlier messages and retry.
-// Failure in a fresh 0x518-byte packet returns false and leaves that empty packet pending.
+// Failure in a fresh packet returns false and leaves that empty packet pending.
 // @retail 0x7b140
 bool __stdcall network_message_of_band_queue(void *object, long destination, long type, long size, void *message)
 {
@@ -122,7 +123,7 @@ bool __stdcall network_message_of_band_queue(void *object, long destination, lon
 		bool started = false;
 		if (!gateway->outgoing_packet_pending)
 		{
-			stream_set_buffer(&gateway->outgoing_packet, gateway->outgoing_packet_storage, 0x518);
+			stream_set_buffer(&gateway->outgoing_packet, gateway->outgoing_packet_storage, k_maximum_packet_bytes);
 			gateway_stream_begin(&gateway->outgoing_packet);
 			gateway->outgoing_packet_address = *address;
 			gateway->outgoing_packet_pending = true;
@@ -159,11 +160,11 @@ bool s_network_message_gateway::read_packet(const s_network_address_and_port *ad
 {
 	bool result = true;
 	unsigned __int64 storage[8192];
-	stream->mode = 3;
+	stream->mode = _bitstream_mode_reading;
 	stream->bit_position = 0;
 	stream->checkpoint_count = 0;
 	stream->error = false;
-	if (bitstream_read_number(stream, 32) == 'debg')
+	if (bitstream_read_number(stream, 32) == k_debug_marker)
 		stream->error = true;
 	else
 	{
@@ -190,7 +191,7 @@ bool s_network_message_gateway::read_packet(const s_network_address_and_port *ad
 				handler->dispatch_message_from_address(address, type, storage);
 		}
 		if (result)
-			stream->mode = 5;
+			stream->mode = _bitstream_mode_read;
 	}
 	else
 		result = false;

@@ -54,6 +54,15 @@ enum e_variant_defaults
 	k_variant_defaults_count = 7
 };
 
+/* Sessions and the lobby keep a game variant (s_game_variant) as plain bytes. They read these two
+   fields of it: the engine (e_match_engine) and the rule flags, of which the lowest turns teams on. */
+enum
+{
+	k_game_variant_size = 0x130,
+	k_game_variant_engine_offset = 0x44,
+	k_game_variant_rule_flags_offset = 0x48
+};
+
 long __fastcall game_variant_get_file_type(long index);
 long __fastcall saved_game_get_variant_index(long type);
 

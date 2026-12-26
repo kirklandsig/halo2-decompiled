@@ -8,6 +8,8 @@
 #include "globals.h"
 #include "sound_playback_lookup.h"
 #include "sound_permutation_selection.h"
+#include "sound_class_definitions.h"
+#include <stddef.h>
 
 struct s_tag_instance_view
 {
@@ -22,12 +24,26 @@ struct s_default_platform_playback
 	byte unknown00[0x34];
 };
 
-/* Each 0x38-byte entry starts with a four-byte label followed by the playback settings. */
+/* a labelled entry of a playback tag */
 struct s_platform_playback
 {
 	long label;
-	byte unknown04[0x34];
+	byte settings[0x34];
 };
+
+/* A playback handle: the index of the settings, and in the top two bits the tag that has them. */
+enum e_platform_playback_source
+{
+	_platform_playback_of_sound,
+	_platform_playback_of_globals,
+	_platform_playback_of_scenario,
+	k_platform_playback_source_shift = 30,
+	k_platform_playback_index_mask = 0x3fffffff,
+	k_platform_playback_globals_handle = 0x40000000,
+	_platform_playback_label_none = 0x300012a	/* the string handle of the label for no settings */
+};
+#define k_platform_playback_scenario_handle 0x80000000
+#define k_platform_playback_no_settings_handle 0xc0000000
 
 struct s_platform_playback_block
 {
@@ -41,7 +57,7 @@ struct s_sound_platform_playback_tag_view
 	char platform_playback_index;
 };
 
-/* The track sound selects its class with tag byte two. */
+/* the sound of a track, viewed for its class */
 struct s_loop_track_sound_class_view
 {
 	byte unknown00[2];
@@ -115,8 +131,8 @@ static __forceinline s_default_platform_playback *sound_lookup_default_platform_
 	return result;
 }
 
-// Checks whether any track of a looping sound uses sound class 0x20 or 0x26. Such a sound is played
-// detached from its object, and sounds_after_load can let sounds of these classes go on.
+// Checks whether any track of a looping sound has a class whose sounds play detached from objects.
+// sounds_after_load can let sounds of these classes go on.
 // @retail 0x18d360
 bool looping_sound_has_detached_track(long tag_index)
 {
@@ -131,7 +147,7 @@ bool looping_sound_has_detached_track(long tag_index)
 		if (sound_tag_index != NONE)
 		{
 			short sound_class_index = ((s_loop_track_sound_class_view *)tag_get_data(sound_tag_index))->sound_class_index;
-			if (sound_class_index == 0x20 || sound_class_index == 0x26)
+			if (sound_class_index == _sound_class_music || sound_class_index == _sound_class_cinematic_music)
 			{
 				result = true;
 				break;
@@ -163,7 +179,7 @@ long sound_find_platform_playback(long tag_index, long label)
 }
 
 // Turns a label into a playback handle, searching the scenario before the globals. An empty or unknown
-// label gives NONE. The label 0x300012a gives the handle for no settings at all.
+// label gives NONE. One label gives the handle for no settings at all.
 // @retail 0x18d5b0
 long sound_platform_playback_from_label(long label)
 {
@@ -171,15 +187,15 @@ long sound_platform_playback_from_label(long label)
 
 	if (label != 0 && label != NONE)
 	{
-		if (label == 0x300012a)
+		if (label == _platform_playback_label_none)
 		{
-			return 0xc0000000;
+			return k_platform_playback_no_settings_handle;
 		}
 
 		long index = sound_find_platform_playback(((s_scenario_sounds *)g_scenario)->playback_tag_index, label);
 		if (index != NONE)
 		{
-			result = (index & 0x3fffffff) | 0x80000000;
+			result = (index & k_platform_playback_index_mask) | k_platform_playback_scenario_handle;
 		}
 		if (result == NONE)
 		{
@@ -189,7 +205,7 @@ long sound_platform_playback_from_label(long label)
 				index = sound_find_platform_playback(globals->header_alt->playback_tag_index, label);
 				if (index != NONE)
 				{
-					return (index & 0x3fffffff) | 0x40000000;
+					return (index & k_platform_playback_index_mask) | k_platform_playback_globals_handle;
 				}
 			}
 		}
@@ -197,7 +213,7 @@ long sound_platform_playback_from_label(long label)
 	return result;
 }
 
-// Resolves a playback handle, using the sound tag for NONE and kind zero.
+// Finds the settings of a playback handle. For NONE and for a handle of the sound itself they are its own.
 // @retail 0x18d090
 void *sound_get_platform_playback(long tag_index, long handle)
 {
@@ -210,15 +226,15 @@ void *sound_get_platform_playback(long tag_index, long handle)
 	}
 	else
 	{
-		switch ((dword)handle >> 30)
+		switch ((dword)handle >> k_platform_playback_source_shift)
 		{
-		case 0:
+		case _platform_playback_of_sound:
 			if (tag_instances()[(short)tag_index].group_tag == _tag_code_sound)
 			{
 				result = sound_definition_get_platform_playback((s_sound_platform_tag_view *)tag_get_data(tag_index));
 			}
 			break;
-		case 1:
+		case _platform_playback_of_globals:
 			{
 				s_tag_header_globals_view *globals = (s_tag_header_globals_view *)g_globals_tag;
 				if (globals->header && globals->header_alt)
@@ -227,17 +243,17 @@ void *sound_get_platform_playback(long tag_index, long handle)
 					if (playback_tag_index != NONE)
 					{
 						s_platform_playback_block *block = (s_platform_playback_block *)tag_get_data(playback_tag_index);
-						result = (byte *)&block->playbacks[handle & 0x3fffffff] + 4;
+						result = (byte *)&block->playbacks[handle & k_platform_playback_index_mask] + offsetof(s_platform_playback, settings);
 					}
 				}
 			}
 			break;
-		case 2:
+		case _platform_playback_of_scenario:
 			playback_tag_index = ((s_scenario_sounds *)g_scenario)->playback_tag_index;
 			if (playback_tag_index != NONE)
 			{
 				s_platform_playback_block *block = (s_platform_playback_block *)tag_get_data(playback_tag_index);
-				result = (byte *)&block->playbacks[handle & 0x3fffffff] + 4;
+				result = (byte *)&block->playbacks[handle & k_platform_playback_index_mask] + offsetof(s_platform_playback, settings);
 			}
 			break;
 		}

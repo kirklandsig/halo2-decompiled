@@ -349,17 +349,6 @@ enum
 	k_voice_mail_format = 1
 };
 
-/* The parts of a message that the service keeps (online_message_details_get_property). */
-enum e_online_message_property
-{
-	_message_property_voice_mail = 0,
-	_message_property_voice_format,
-	_message_property_voice_duration,
-	_message_property_text,
-	_message_property_text_language,
-	_message_property_session_id
-};
-
 /* Shows the messages of the selected player one after the other. menu_mode is the e_selected_player_source of the
    menu that the screen came from. */
 class c_xbox_live_message_display_screen : public c_screen_with_menu
@@ -4191,8 +4180,8 @@ void c_campaign_loading_screen::dispose()
 // @retail 0x2c55c4
 bool __stdcall campaign_load_failed_acknowledged(long unused)
 {
-	network_session_manager_leave_session_a(true);
-	network_session_manager_leave_session_b(true);
+	network_session_manager_leave_party(true);
+	network_session_manager_leave_match(true);
 	if (!window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window, _screen_level_select))
 	{
 		player_slots_sign_out_all();

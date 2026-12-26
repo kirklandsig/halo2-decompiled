@@ -10,6 +10,9 @@
 
 class c_packet_link;
 
+/* What the link sends at most in one packet. */
+enum { k_maximum_packet_bytes = 1304 };
+
 void network_link_send_out_of_band(c_packet_link *link, s_bitstream const *stream, s_network_address_and_port const *address, long *size_out);
 
 struct s_network_samples;
@@ -40,7 +43,7 @@ bool __fastcall network_link_add_route(
    connections can stay open even though the final count discards all routes. */
 void __fastcall network_link_close_connections(c_packet_link *link);
 
-/* After each update, a pending route closes the still-open connection with reason 9. */
+/* After each update, a route to a machine that cannot be reached closes its open connection. */
 void __fastcall network_link_update_connections(c_packet_link *link);
 
 /* Each end of a loopback connection sends to the other end's receiving port. A packet can carry voice data

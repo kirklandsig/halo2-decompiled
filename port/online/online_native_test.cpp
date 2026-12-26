@@ -1128,7 +1128,7 @@ static void numbers_tell_nothing(long s, long reader)
 }
 
 /* The system link broadcasts: system_link_search_update 0xb2ea0 sends its session
-   query, and network_message_handler_answer_search 0x93fa0 the answer, to
+   query, and network_message_answer_search 0x93fa0 the answer, to
    255.255.255.255 on the game's port 1001. Natively a broadcast goes to the
    host's broadcast address for the port's network (127.255.255.255 for
    127.0.0.1), at this copy's base and each base PORT_ONLINE_LINK_BASES names.

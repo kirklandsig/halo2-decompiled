@@ -20,7 +20,7 @@ void __fastcall online_message_entry_from_summary(s_online_message_service_summa
 /* Gets the service's tag of a property that can be read from the details of a message, or NONE. The
    argument is the number of the property; 0 to 6 are the ones online_message_property_get_tag knows for
    writing. */
-long __fastcall online_message_get_details_tag(long state);
+long __fastcall online_message_get_details_tag(long property);
 
 /* Sets up an empty message to be written: no text, no voice recording, no task. */
 void __fastcall online_message_block_initialize(s_state_block *block);

@@ -101,8 +101,7 @@ bool __fastcall transport_title_address_update(void);
 /* Success means the connection attempt has started. The observer checks its status separately. */
 bool __fastcall transport_security_connect(const s_network_address_and_port *address);
 
-/* Connection states run from 0 through 3. An address that cannot be converted or an unrecognized state
-   returns 4. */
+/* Returns an e_transport_connect_status. */
 long __fastcall transport_security_get_connect_status(const s_network_address_and_port *address);
 
 void __fastcall transport_get_random_identifier(byte *buffer);

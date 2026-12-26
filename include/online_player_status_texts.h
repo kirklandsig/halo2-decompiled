@@ -40,13 +40,14 @@ enum
 	k_friend_presence_flags = 0xf
 };
 
-/* The rank of a clan's member. Each rank may do what the ranks below it may. */
+/* What a member of a clan may do: each rank may do what the ranks below it may. Read from the service, a
+   member's dwPrivileges hold its rank. */
 enum e_clan_rank
 {
 	_clan_rank_lowest = 0,
-	_clan_rank_may_invite,
-	_clan_rank_may_change_members,
-	_clan_rank_leader
+	_clan_rank_may_invite,         /* that of everybody who accepts an invitation */
+	_clan_rank_may_change_members, /* the rank of lower members, and remove them */
+	_clan_rank_leader              /* the user who made the clan has it first */
 };
 
 /* s_friend_presence_status::state */

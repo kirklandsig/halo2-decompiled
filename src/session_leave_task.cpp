@@ -14,13 +14,15 @@ public:
 
 void online_task_screen_finish(c_online_task_screen *screen);
 
-/* The task finishes immediately if networking is off or the session manager is in state zero. */
+#define k_leaving_squad_text 0xd000443
+
+/* The task finishes immediately if networking is off or no session is left. */
 // @retail 0x2523bc
 void __stdcall session_leave_task_screen_begin(c_online_task_screen *screen)
 {
 	long leave_state = session_lobby_get_menu_state();
 
-	screen->set_description(0xd000443);
+	screen->set_description(k_leaving_squad_text);
 	if (!leave_state)
 	{
 		online_task_screen_finish(screen);

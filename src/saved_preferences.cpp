@@ -31,9 +31,7 @@ enum
 	/* The eight languages of e_language and index 8, which no console setting selects. */
 	k_preferences_language_count = 9,
 	k_last_playlist_index = 15,
-	k_default_difficulty = 1,
-	/* The first entry of each list of samples is their number. */
-	k_bandwidth_sample_limit = 8
+	k_default_difficulty = 1
 };
 
 char const *g_global_preferences_path = "z:\\preferences.dat";

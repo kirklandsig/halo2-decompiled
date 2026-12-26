@@ -38,6 +38,14 @@ static inline void data_make_valid_inlined(s_record_pool *data)
 	record_pool_release_all(data);
 }
 
+enum
+{
+	k_maximum_object_looping_sounds = 1024,
+	k_object_looping_sound_size = 0x18,	/* s_looping_sound in object_looping_sound_playback.cpp */
+	k_maximum_scenario_machine_portals = 128,
+	k_sound_volume_count = 4	/* the gains at the head of s_sound_driver_volumes */
+};
+
 static __forceinline short real_to_short(real value)
 {
 	long result;
@@ -53,7 +61,7 @@ static __forceinline short real_to_short(real value)
 // @retail 0x1887d0
 void object_looping_sounds_initialize(void)
 {
-	g_object_looping_sounds = data_new_inlined("object looping sounds", 0x400, 0x18, 0, g_game_state_allocator);
+	g_object_looping_sounds = data_new_inlined("object looping sounds", k_maximum_object_looping_sounds, k_object_looping_sound_size, 0, g_game_state_allocator);
 	g_object_looping_sound_globals = (s_looping_sound_globals *)game_state_reserve_block("object looping sounds", NULL, sizeof(s_looping_sound_globals));
 }
 
@@ -73,13 +81,13 @@ void object_looping_sounds_initialize_for_new_map(void)
 		globals->ducking_end_time = 0;
 
 		short scale = real_to_short(0.0f);
-		for (long j = 0; j < 0x80; j++)
+		for (long j = 0; j < k_maximum_scenario_machine_portals; j++)
 		{
 			globals->scales[j] = scale;
 		}
 		memset(globals->slots, 0xff, sizeof(globals->slots));
 
-		for (long k = 0; k < 4; k++)
+		for (long k = 0; k < k_sound_volume_count; k++)
 		{
 			globals->gains[k] = 1.0f;
 		}
@@ -112,7 +120,7 @@ void object_looping_sounds_initialize_for_new_structure_bsp(void)
 		sound_listener_update_environments(0.0f);
 
 		short scale = real_to_short(0.0f);
-		for (long i = 0; i < 0x80; i++)
+		for (long i = 0; i < k_maximum_scenario_machine_portals; i++)
 		{
 			g_object_looping_sound_globals->scales[i] = scale;
 		}

@@ -132,8 +132,9 @@ struct s_game_variant
 	};
 };
 
-CHECK_SIZE(s_game_variant, 0x130);
-CHECK_OFFSET(s_game_variant, rule_flags, 0x48);
+CHECK_SIZE(s_game_variant, k_game_variant_size);
+CHECK_OFFSET(s_game_variant, engine_type, k_game_variant_engine_offset);
+CHECK_OFFSET(s_game_variant, rule_flags, k_game_variant_rule_flags_offset);
 CHECK_OFFSET(s_game_variant, engine_settings, 0xf0);
 CHECK_OFFSET(s_game_variant, ball.ball_count, 0xf4);
 CHECK_OFFSET(s_game_variant, territories.capture_time, 0xf4);

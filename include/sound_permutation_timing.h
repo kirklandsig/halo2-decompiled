@@ -6,15 +6,55 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* The definition of a sound, the data of its tag. sample_rate_index, type (the channels) and format (the
-   compression) select from the tables in sound_permutation_timing.cpp. */
+/* The flags of a sound's definition. */
+enum e_sound_definition_flag
+{
+	_sound_definition_leaves_unit_still_flag = 0x2,	/* the unit that makes the sound does not move with it */
+	_sound_definition_stays_positioned_flag = 0x4,	/* also keeps its place on the local player's own unit */
+	_sound_definition_ambient_flag = 0x8,	/* no walls hold it back (is_ambient in its location) */
+	_sound_definition_skips_collision_traces_flag = 0x20,
+	_sound_definition_follows_holder_flag = 0x40,	/* counts as made by the unit that holds the weapon */
+	_sound_definition_ignores_class_output_flag = 0x100,	/* without adds_nonspatial_output of its class */
+	_sound_definition_class_minimum_distance_flag = 0x400,	/* the class gives the distance, not the bounds */
+	_sound_definition_class_maximum_distance_flag = 0x800,
+	_sound_definition_no_cone_flag = 0x1000,	/* as loud in all directions */
+	_sound_definition_overlaps_pitch_ranges_flag = 0x2000	/* in a loop, all matching pitch ranges play at once */
+};
+
+/* The samples a second of a sound's data (sample_rate_index). */
+enum e_sound_sample_rate
+{
+	_sound_sample_rate_22050,
+	_sound_sample_rate_44100,
+	_sound_sample_rate_32000,
+	k_sound_sample_rate_count
+};
+
+/* The channels of a sound's data, which also give the kind of voice that it needs. */
+enum e_sound_channel_type
+{
+	_sound_channel_type_mono,
+	_sound_channel_type_stereo,
+	_sound_channel_type_wma,	/* a compressed stream */
+	k_sound_channel_type_count
+};
+
+/* How the samples are packed. Besides WMA streams, only the first of these can be played. */
+enum e_sound_format
+{
+	_sound_format_packed = 1,	/* 64 samples in 36 bytes */
+	_sound_format_byte_samples = 4	/* a byte for each sample; the formats without a name have two */
+};
+
+/* The definition of a sound, the data of its tag. sample_rate_index, type and format select from the tables
+   in sound_permutation_timing.cpp. */
 struct s_sound_definition
 {
-	word flags;
+	word flags;	/* e_sound_definition_flag */
 	char sound_class_index;
-	byte sample_rate_index;
-	byte type;
-	byte format;
+	byte sample_rate_index;	/* e_sound_sample_rate */
+	byte type;	/* e_sound_channel_type */
+	byte format;	/* e_sound_format */
 	short playback_bounds_index;
 	short pitch_range_base;
 	char pitch_range_count;
@@ -119,8 +159,7 @@ static inline long decibels_add(long a, long b)
 struct s_sound_permutation;
 struct s_looping_playback_definition;
 
-/* The size in bytes of the first chunk_count chunks of a permutation. The low 30 bits of size_flags are
-   the size of a chunk. */
+/* The size in bytes of the first chunk_count chunks of a permutation. */
 long __fastcall sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *permutation);
 
 /* The number of bytes that play for a duration in seconds, rounded down to whole blocks. */

@@ -34,7 +34,7 @@ void physical_memory_allocator_setup(s_page_cache_allocator *manager, const char
 	manager->blocks = data;
 	manager->time = 1;
 	manager->signature = 0x77656565;
-	manager->state = 0;
+	manager->state = _page_cache_frees_oldest;
 	manager->allocator = allocator;
 	manager->last = NONE;
 	for (long i = 0; i < 8; i++)
@@ -317,8 +317,6 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physica
 					bool better = false;
 					if (have_best)
 					{
-						/* State 0 prefers older spans, then smaller ones. State 1 uses a 150-tick margin.
-						   Other states prefer fewer pages per tick of age. */
 						switch (physical->state)
 						{
 						default:
@@ -328,10 +326,10 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physica
 								better = best.pages * age > candidate->pages * best_age;
 							}
 							break;
-						case 1:
+						case _page_cache_weighs_age_and_size:
 							better = physical_memory_candidate_is_better(physical, (s_block_candidate_view *)candidate, (s_block_candidate_view *)&best);
 							break;
-						case 0:
+						case _page_cache_frees_oldest:
 							better = earlier_candidate(candidate, &best);
 							break;
 						}

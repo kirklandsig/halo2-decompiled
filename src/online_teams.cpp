@@ -51,8 +51,8 @@ long online_team_delete(XUID const *team, long controller_index)
 		{
 			if (SUCCEEDED(XOnlineTeamDelete(controller_index, *team, NULL, (XONLINETASK_HANDLE *)&task->handle)))
 			{
-				task->flags = 1;
-				task->type = 0x19;
+				task->flags = _online_task_started_flag;
+				task->type = _online_task_type_team_delete;
 				task->controller_index = controller_index;
 			}
 			else
@@ -66,7 +66,7 @@ long online_team_delete(XUID const *team, long controller_index)
 	return task_index;
 }
 
-/* The invitation accepts three answers. Use 0 for no, 1 for yes and 2 for never. */
+/* Answers the invitation to a clan with an e_clan_invite_answer. */
 // @retail 0xabfa0
 long online_team_answer_recruit(XUID const *team, long controller_index, long answer)
 {
@@ -82,13 +82,13 @@ long online_team_answer_recruit(XUID const *team, long controller_index, long an
 
 			switch (answer)
 			{
-			case 0:
+			case _clan_invite_answer_no:
 				type = XONLINE_PEER_ANSWER_NO;
 				break;
-			case 1:
+			case _clan_invite_answer_yes:
 				type = XONLINE_PEER_ANSWER_YES;
 				break;
-			case 2:
+			case _clan_invite_answer_never:
 				type = XONLINE_PEER_ANSWER_NEVER;
 				break;
 			default:
@@ -96,8 +96,8 @@ long online_team_answer_recruit(XUID const *team, long controller_index, long an
 			}
 			if (SUCCEEDED(XOnlineTeamMemberAnswerRecruit(controller_index, *team, type, NULL, (XONLINETASK_HANDLE *)&task->handle)))
 			{
-				task->flags = 1;
-				task->type = 0x1d;
+				task->flags = _online_task_started_flag;
+				task->type = _online_task_type_team_answer_recruit;
 				task->controller_index = controller_index;
 			}
 			else
@@ -111,9 +111,8 @@ long online_team_answer_recruit(XUID const *team, long controller_index, long an
 	return task_index;
 }
 
-/* Sets a member's rank, 0 to 3. The game keeps the rank in the member's privileges field, and it is turned
-   into the service's privilege bits here: 0x10 from rank 1 on, 0xc more from rank 2 on, all bits for rank
-   3. */
+/* Sets a member's rank. The game keeps the e_clan_rank in the member's privileges field, and it is turned
+   into the service's privilege bits here. */
 // @retail 0xac360
 long online_team_member_set_rank(long controller_index, XUID const *team, XONLINE_TEAM_MEMBER const *member)
 {
@@ -130,22 +129,22 @@ long online_team_member_set_rank(long controller_index, XUID const *team, XONLIN
 			properties.dwPrivileges = 0;
 			switch (member->TeamMemberProperties.dwPrivileges)
 			{
-			case 3:
-				properties.dwPrivileges = 0xffffffff;
+			case _clan_rank_leader:
+				properties.dwPrivileges = k_clan_all_privileges;
 				break;
-			case 2:
-				properties.dwPrivileges |= 0xc;
-			case 1:
-				properties.dwPrivileges |= 0x10;
-			case 0:
+			case _clan_rank_may_change_members:
+				properties.dwPrivileges |= k_clan_change_members_privileges;
+			case _clan_rank_may_invite:
+				properties.dwPrivileges |= k_clan_member_privileges;
+			case _clan_rank_lowest:
 				break;
 			default:
 				__assume(0);
 			}
 			if (SUCCEEDED(XOnlineTeamMemberSetProperties(controller_index, *team, member->xuidTeamMember, &properties, NULL, (XONLINETASK_HANDLE *)&task->handle)))
 			{
-				task->flags = 1;
-				task->type = 0x1e;
+				task->flags = _online_task_started_flag;
+				task->type = _online_task_type_team_member_set_rank;
 				task->controller_index = controller_index;
 			}
 			else
@@ -172,8 +171,8 @@ long online_team_member_remove(long controller_index, XUID const *team, XUID con
 		{
 			if (SUCCEEDED(XOnlineTeamMemberRemove(controller_index, *team, *member, NULL, (XONLINETASK_HANDLE *)&task->handle)))
 			{
-				task->flags = 1;
-				task->type = 0x1f;
+				task->flags = _online_task_started_flag;
+				task->type = _online_task_type_team_member_remove;
 				task->controller_index = controller_index;
 			}
 			else
@@ -199,7 +198,7 @@ void online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *tea
 	{
 		long status = online_task_poll(task_index);
 
-		if (status == 1 || online_task_poll(task_index) == 2)
+		if (status == _online_task_has_first_results || online_task_poll(task_index) == _online_task_finished)
 		{
 			result = *count;
 			XOnlineTeamEnumerateGetResults((XONLINETASK_HANDLE)task->handle, &result, teams);
@@ -219,7 +218,7 @@ void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *de
 	{
 		long status = online_task_poll(task_index);
 
-		if (status == 1 || online_task_poll(task_index) == 2)
+		if (status == _online_task_has_first_results || online_task_poll(task_index) == _online_task_finished)
 		{
 			XOnlineTeamGetDetails((XONLINETASK_HANDLE)task->handle, *team, details);
 		}
@@ -240,12 +239,13 @@ long online_team_create(long controller_index, XONLINE_TEAM_PROPERTIES const *pr
 		{
 			XONLINE_TEAM_MEMBER_PROPERTIES member;
 
-			member.dwPrivileges = 0xffffffff;
+			member.dwPrivileges = k_clan_all_privileges;
 			member.TeamMemberDataSize = 0;
-			if (SUCCEEDED(XOnlineTeamCreate(controller_index, properties, &member, 100, NULL, (XONLINETASK_HANDLE *)&task->handle)))
+			if (SUCCEEDED(XOnlineTeamCreate(controller_index, properties, &member, k_clan_maximum_members, NULL,
+				(XONLINETASK_HANDLE *)&task->handle)))
 			{
-				task->flags = 1;
-				task->type = 0x18;
+				task->flags = _online_task_started_flag;
+				task->type = _online_task_type_team_create;
 				task->controller_index = controller_index;
 			}
 			else
@@ -260,7 +260,7 @@ long online_team_create(long controller_index, XONLINE_TEAM_PROPERTIES const *pr
 }
 
 /* Use the returned task index for online_team_members_enumerate_get_results and
-   online_team_member_get_details. Both read results only at poll status 2. */
+   online_team_member_get_details. Both read results only once it is finished. */
 // @retail 0xac110
 long online_team_members_enumerate(long controller_index, XUID const *team)
 {
@@ -274,8 +274,8 @@ long online_team_members_enumerate(long controller_index, XUID const *team)
 		{
 			if (SUCCEEDED(XOnlineTeamMembersEnumerate(controller_index, *team, 1, NULL, (XONLINETASK_HANDLE *)&task->handle)))
 			{
-				task->flags = 1;
-				task->type = 0x20;
+				task->flags = _online_task_started_flag;
+				task->type = _online_task_type_team_members_enumerate;
 				task->controller_index = controller_index;
 			}
 			else
@@ -297,7 +297,7 @@ void online_team_members_enumerate_get_results(long task_index, DWORD *count, XU
 	s_online_operation_record *task = online_task_try_get_salted(task_index);
 	DWORD result = 0;
 
-	if (task && online_logon_connected() && online_task_poll(task_index) == 2)
+	if (task && online_logon_connected() && online_task_poll(task_index) == _online_task_finished)
 	{
 		result = *count;
 		XOnlineTeamMembersEnumerateGetResults((XONLINETASK_HANDLE)task->handle, &result, members);
@@ -305,16 +305,16 @@ void online_team_members_enumerate_get_results(long task_index, DWORD *count, XU
 	*count = result;
 }
 
-/* Returns zeroed details unless the lookup succeeds after the task finishes. Rank 3 needs only the
-   low five privilege bits, even though online_team_member_set_rank grants every bit for rank 3.
-   Otherwise 0x1c gives rank 2, 0x10 gives rank 1 and no 0x10 gives rank 0. */
+/* Returns zeroed details unless the lookup succeeds after the task finishes. Turns the
+   service's privilege bits back into the rank. The low five bits are enough for the leader's, although
+   online_team_member_set_rank grants all bits with it. */
 // @retail 0xac250
 void online_team_member_get_details(long task_index, XUID const *user_id, XONLINE_TEAM_MEMBER *member)
 {
 	s_online_operation_record *task = online_task_try_get_salted(task_index);
 
 	memset(member, 0, sizeof(XONLINE_TEAM_MEMBER));
-	if (task && online_logon_connected() && online_task_poll(task_index) == 2)
+	if (task && online_logon_connected() && online_task_poll(task_index) == _online_task_finished)
 	{
 		if (SUCCEEDED(XOnlineTeamMemberGetDetails((XONLINETASK_HANDLE)task->handle, *user_id, member)))
 		{
@@ -322,18 +322,18 @@ void online_team_member_get_details(long task_index, XUID const *user_id, XONLIN
 
 			if ((privileges & 1) && (privileges & 2) && (privileges & 4) && (privileges & 8) && (privileges & 0x10))
 			{
-				member->TeamMemberProperties.dwPrivileges = 3;
+				member->TeamMemberProperties.dwPrivileges = _clan_rank_leader;
 			}
 			else if ((privileges & 4) && (privileges & 8) && (privileges & 0x10))
 			{
-				member->TeamMemberProperties.dwPrivileges = 2;
+				member->TeamMemberProperties.dwPrivileges = _clan_rank_may_change_members;
 			}
 			else
 			{
 				if (privileges & 0x10)
-					member->TeamMemberProperties.dwPrivileges = 1;
+					member->TeamMemberProperties.dwPrivileges = _clan_rank_may_invite;
 				else
-					member->TeamMemberProperties.dwPrivileges = 0;
+					member->TeamMemberProperties.dwPrivileges = _clan_rank_lowest;
 			}
 		}
 		else

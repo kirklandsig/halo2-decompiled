@@ -129,9 +129,9 @@ enum e_dialog
 	_dialog_content_search_failed = 0x2c,
 	_dialog_open_download_page = 0xa3,
 	_dialog_matchmaking_failed = 0xab,
-	_dialog_matchmaking_status_5 = 0xac,
+	_dialog_matchmaking_map_copy_failed = 0xac,
 	_dialog_matchmaking_cancelled = 0xad,
-	_dialog_matchmaking_status_6 = 0xae
+	_dialog_matchmaking_party_changed = 0xae
 };
 
 /* A dialog's definition, as ui_definition_get_dialog reads it (0x20 bytes): the string list and the ids of

@@ -16,7 +16,6 @@
 
 enum
 {
-	k_in_game_voice_mode = 1,
 	k_player_marker_label = 1,
 	k_player_marker_icon = 3,
 	k_death_marker_icon = 4,
@@ -56,7 +55,7 @@ static inline bool game_voice_is_active()
 	bool result = false;
 
 	if (g_voice_globals.initialized && ((s_voice_engine_prefix *)&g_voice_xhv)->initialized)
-		result = g_voice_globals.mode == k_in_game_voice_mode;
+		result = g_voice_globals.mode == _voice_mode_in_game;
 	return result;
 }
 

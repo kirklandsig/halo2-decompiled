@@ -23,26 +23,9 @@
 
 #define k_milliseconds_per_second 1000
 
-enum
-{
-	_session_mode_matchmaking_choose_role = 6,
-	_session_mode_matchmaking_gathering = 11,
-	_session_mode_matchmaking_starting = 12,
-	_matchmaking_mode_active = 3,
-	_matchmaking_mode_gather_error = 7,
-	_matchmaking_mode_lost_match_host = 14,
-	_session_client_mode_rejecting = 1,
-	_session_client_mode_admitting = 2,
-	_matchmaking_progress_none = 0,
-	_matchmaking_progress_waiting_for_members = 4,
-	k_matchmaking_start_delay_disallowed = 0x7fffffff
-};
-
 struct s_match_player_list;
 
-/* The host reports up to 1023 seconds left to gather players (kind 2) or start (kind 3).
-   Kind 4 means the host is waiting for all members to have the map ready. */
-/* The published roster can include players who have yet to join the match session. */
+/* The players in an s_session_summary, for a file that knows no XUID. */
 struct s_session_player_summary
 {
 	byte unknown000[0x184];
@@ -56,35 +39,35 @@ static inline long network_session_time_since(long time)
 	return time_now() - time;
 }
 
-/* While gathering players, the host waits for the roster and round registration before assigning
-   teams. A ready match advances to starting. A timeout or failed team assignment sends the party
-   back to role choice to search or host again. */
+/* The host of a new match waits until its roster is complete, every machine has the map and all have
+   registered for the online round. Then it assigns the teams and the match can start. A timeout or
+   failed team assignment sends the party back to the choice between hosting and searching. */
 // @retail 0x71730
 bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 {
 	bool result = false;
 	s_session_owner *owner = state->owner;
-	c_network_game_session *party_session = owner->session_a;
-	c_network_game_session *match_session = owner->session_b;
+	c_network_game_session *party = owner->party_session;
+	c_network_game_session *match = owner->match_session;
 
-	if (party_session->session_mode == _session_mode_matchmaking_gathering)
+	if (party->session_mode == _network_session_mode_matchmaking_gathering)
 	{
 		/* Non-hosts follow the party leader. Losing host status on the match aborts matchmaking. */
-		if (!party_session->is_session_host())
+		if (!party->is_session_host())
 			matchmaking_follow_leader(state);
-		else if (!match_session->is_session_host())
+		else if (!match->is_session_host())
 		{
-			state->mode = _matchmaking_mode_lost_match_host;
+			state->status = _matchmaking_status_match_host_lost;
 			result = true;
 		}
 		else
 		{
-			long hopper_index = match_session->get_hopper_index();
-			s_matchmaking_hopper *variant = matchmaking_hopper_get(hopper_index);
-			s_session_player_summary const *summary = (s_session_player_summary const *)match_session->get_roster_summary();
+			long hopper_index = match->get_hopper_index();
+			s_matchmaking_hopper *hopper = matchmaking_hopper_get(hopper_index);
+			s_session_player_summary const *summary = (s_session_player_summary const *)match->get_roster_summary();
 			long elapsed = network_session_time_since(state->hosting_start_time);
 			c_session_client *client = owner->client;
-			bool leave = false;
+			bool start_over = false;
 			bool ready = false;
 			bool valid = false;
 			s_session_property_value property;
@@ -98,78 +81,77 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 			property.remaining_gather_time = 0;
 			property.remaining_start_time = 0;
 			/* Only a new high in player count restarts the gather and start timers. */
-			if (match_session->player_count > state->last_player_count)
+			if (match->player_count > state->last_player_count)
 			{
-				state->last_player_count = match_session->player_count;
+				state->last_player_count = match->player_count;
 				state->last_player_time = time_now();
 			}
 			long waited = network_session_time_since(state->last_player_time);
 
-			if (!variant)
+			if (!hopper)
 			{
-				state->mode = _matchmaking_mode_gather_error;
+				state->status = _matchmaking_status_not_eligible;
 				result = true;
 			}
 			else if (!summary)
 			{
-				state->mode = _matchmaking_mode_gather_error;
+				state->status = _matchmaking_status_not_eligible;
 				result = true;
 			}
-			else if (matchmaking_session_rate_players(match_session, &ratings) &&
-				(ratings.imbalance <= matchmaking_hopper_get_maximum_imbalance(variant) ||
-				summary->player_count != network_session_get_maximum_players(match_session)))
+			else if (matchmaking_session_rate_players(match, &ratings) &&
+				(ratings.imbalance <= matchmaking_hopper_get_maximum_imbalance(hopper) ||
+				summary->player_count != network_session_get_maximum_players(match)))
 			{
 				valid = true;
 			}
 
 			if (!valid)
 			{
-				if (state->mode == _matchmaking_mode_active)
-					leave = true;
+				if (state->status == _matchmaking_status_running)
+					start_over = true;
 			}
 			else
 			{
-				/* Start admitting queued join requests after the initial delay or pending request limit. */
+				/* Requests from other parties collect for a while, so the host can choose among them. */
 				if (!client->mode && (elapsed > g_network_configuration.admission_wait_time * k_milliseconds_per_second ||
 					client->request_count > g_network_configuration.pending_request_count))
-					client->mode = _session_client_mode_admitting;
+					client->mode = _session_client_mode_admit;
 
 				/* The match must include the whole party and every listed player. */
 				ready = true;
-				if (!network_session_players_match(party_session, match_session))
+				if (!network_session_players_match(party, match))
 					ready = false;
 				else if (ratings.group_mask)
 					ready = false;
-				else if (match_session->player_count != summary->player_count)
+				else if (match->player_count != summary->player_count)
 					ready = false;
 				else
 				{
-					long found = 0;
+					long joined = 0;
 
 					for (long i = 0; i < summary->player_count; i++)
 					{
-						if (network_session_find_player(match_session, summary->players[i]) != NONE)
-							found++;
+						if (network_session_find_player(match, (const XUID *)summary->players[i]) != NONE)
+							joined++;
 					}
-					if (found != summary->player_count)
+					if (joined != summary->player_count)
 						ready = false;
 					else
 					{
-						/* Check the player-count start delay, team balance and member map readiness. */
-						long start_delay = matchmaking_hopper_get_start_delay(variant, match_session->player_count);
+						long wait = matchmaking_hopper_get_start_delay(hopper, match->player_count);
 
-						if (start_delay == k_matchmaking_start_delay_disallowed || start_delay > waited)
+						if (wait == k_matchmaking_hopper_no_start || wait > waited)
 						{
 							ready = false;
-							session_property_value_set_kind3(&property, (start_delay - waited) / k_milliseconds_per_second);
+							session_property_value_set_waiting_to_start(&property, (wait - waited) / k_milliseconds_per_second);
 						}
-						if (ready && matchmaking_hopper_has_teams(variant) && ratings.imbalance > matchmaking_hopper_get_maximum_imbalance(variant))
+						if (ready && matchmaking_hopper_has_teams(hopper) && ratings.imbalance > matchmaking_hopper_get_maximum_imbalance(hopper))
 							ready = false;
 						if (ready)
 						{
-							dword unready_member_mask;
+							dword unready;
 
-							if (!network_session_members_ready(match_session, &unready_member_mask))
+							if (!network_session_members_ready(match, &unready))
 							{
 								ready = false;
 								property.search_step = 0;
@@ -184,52 +166,51 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 					}
 				}
 
-				/* Once ready, create a round ID, close admission and assign teams after registration. */
 				if (!ready)
 				{
 					/* If the match loses readiness after receiving a round ID, the host starts over. */
-					if (session_state_is_live(match_session) && match_session->has_round_id)
-						leave = true;
+					if (session_state_is_live(match) && match->has_round_id)
+						start_over = true;
 				}
 				else
 				{
-					if (!(session_state_is_live(match_session) && match_session->has_round_id))
+					if (!(session_state_is_live(match) && match->has_round_id))
 					{
-						unsigned __int64 round_id;
+						unsigned __int64 id;
 
-						online_round_create_id(&round_id);
-						network_session_host_set_round_id(match_session, (s_session_id const *)&round_id);
+						online_round_create_id(&id);
+						network_session_host_set_round_id(match, (s_session_id const *)&id);
 					}
-					if (client->mode != _session_client_mode_rejecting)
-						client->mode = _session_client_mode_rejecting;
+					if (client->mode != _session_client_mode_refuse)
+						client->mode = _session_client_mode_refuse;
 					ready = matchmaking_is_round_registered(state);
 					if (ready)
 					{
-						long team_indices[MAXIMUM_PLAYERS_PER_SESSION];
+						long team_indices[16];
 						bool balanced = false;
 
-						if (matchmaking_hopper_has_teams(variant))
+						if (matchmaking_hopper_has_teams(hopper))
 						{
 							long imbalance;
 
 							/* The first attempt keeps parties together.
 							   Only unrestricted hoppers allow a second
 							   attempt with individual players. */
-							if (balance_teams_by_count(matchmaking_hopper_get_team_count(variant),
-									matchmaking_hopper_maximum_team_size(variant), matchmaking_hopper_has_party_teams(variant), matchmaking_hopper_minimum_party_team(variant),
-									matchmaking_hopper_maximum_party_team(variant), true, ratings.player_count, ratings.machine_indices, &imbalance) &&
-								imbalance <= matchmaking_hopper_get_maximum_imbalance(variant) &&
-								balance_teams(matchmaking_hopper_get_team_count(variant), matchmaking_hopper_maximum_team_size(variant), matchmaking_hopper_has_party_teams(variant),
-									matchmaking_hopper_minimum_party_team(variant), matchmaking_hopper_maximum_party_team(variant), true, ratings.player_count,
+							if (balance_teams_by_count(matchmaking_hopper_get_team_count(hopper),
+									matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper), matchmaking_hopper_minimum_party_team(hopper),
+									matchmaking_hopper_maximum_party_team(hopper), true, ratings.player_count, ratings.machine_indices, &imbalance) &&
+								imbalance <= matchmaking_hopper_get_maximum_imbalance(hopper) &&
+								balance_teams(matchmaking_hopper_get_team_count(hopper), matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper),
+									matchmaking_hopper_minimum_party_team(hopper), matchmaking_hopper_maximum_party_team(hopper), true, ratings.player_count,
 									ratings.machine_indices, ratings.hopper_levels, true, team_indices))
 								balanced = true;
-							else if (!matchmaking_hopper_is_party_limited(variant) &&
-								balance_teams_by_count(matchmaking_hopper_get_team_count(variant),
-									matchmaking_hopper_maximum_team_size(variant), matchmaking_hopper_has_party_teams(variant), matchmaking_hopper_minimum_party_team(variant),
-									matchmaking_hopper_maximum_party_team(variant), false, ratings.player_count, ratings.machine_indices, &imbalance) &&
-								imbalance <= matchmaking_hopper_get_maximum_imbalance(variant) &&
-								balance_teams(matchmaking_hopper_get_team_count(variant), matchmaking_hopper_maximum_team_size(variant), matchmaking_hopper_has_party_teams(variant),
-									matchmaking_hopper_minimum_party_team(variant), matchmaking_hopper_maximum_party_team(variant), false, ratings.player_count,
+							else if (!matchmaking_hopper_is_party_limited(hopper) &&
+								balance_teams_by_count(matchmaking_hopper_get_team_count(hopper),
+									matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper), matchmaking_hopper_minimum_party_team(hopper),
+									matchmaking_hopper_maximum_party_team(hopper), false, ratings.player_count, ratings.machine_indices, &imbalance) &&
+								imbalance <= matchmaking_hopper_get_maximum_imbalance(hopper) &&
+								balance_teams(matchmaking_hopper_get_team_count(hopper), matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper),
+									matchmaking_hopper_minimum_party_team(hopper), matchmaking_hopper_maximum_party_team(hopper), false, ratings.player_count,
 									ratings.machine_indices, ratings.hopper_levels, true, team_indices))
 								balanced = true;
 						}
@@ -244,36 +225,35 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 						else
 						{
 							ready = false;
-							leave = true;
+							start_over = true;
 						}
 					}
 				}
 			}
 
-			/* Publish remaining gather time or leave on timeout, then apply any mode change. */
 			if (!ready)
 			{
 				/* The timeout still reads the hopper if the lookup returned NULL. */
-				if (variant->gather_time_limit_milliseconds + state->extra_wait <= waited)
-					leave = true;
+				if (hopper->gather_time_limit_milliseconds + state->extra_gather_time <= waited)
+					start_over = true;
 				else
 				{
 					if (!property.kind)
-						session_property_value_set_kind2(&property,
-							(variant->gather_time_limit_milliseconds + state->extra_wait - waited) / k_milliseconds_per_second);
-					network_session_host_set_matchmaking_progress(match_session, (dword const *)&property);
+						session_property_value_set_gathering(&property,
+							(hopper->gather_time_limit_milliseconds + state->extra_gather_time - waited) / k_milliseconds_per_second);
+					network_session_host_set_matchmaking_progress(match, (dword const *)&property);
 				}
 			}
 			if (ready)
 			{
-				network_session_set_mode(party_session, _session_mode_matchmaking_starting);
+				network_session_set_mode(party, _network_session_mode_matchmaking_match_start);
 				result = true;
 			}
-			if (leave)
+			if (start_over)
 			{
-				if (client->mode != _session_client_mode_rejecting)
-					client->mode = _session_client_mode_rejecting;
-				network_session_set_mode(party_session, _session_mode_matchmaking_choose_role);
+				if (client->mode != _session_client_mode_refuse)
+					client->mode = _session_client_mode_refuse;
+				network_session_set_mode(party, _network_session_mode_matchmaking_role_choice);
 				result = true;
 			}
 		}

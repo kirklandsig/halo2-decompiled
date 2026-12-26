@@ -1,24 +1,23 @@
 // @flags /O2 /Gr
 // Tracks which entities a peer knows and counts the changes waiting to be sent.
-// States 0 through 4 mean absent, awaiting creation, creation sent, known and deletion sent.
 
 #include "replication_entity_channel.h"
 
-// The index is a full handle. Entering or leaving state zero removes or adds the slot in the active list.
+// The index is a full handle. An absent entity has no place in the active list, so entering or leaving that state removes or adds the slot in the active list.
 // A pending deletion takes precedence over dirty fields when counting work for a known entity.
 // @retail 0x99690
 c_replication_entity_channel *replication_entity_set_state(c_replication_entity_channel *self, long index, long new_state)
 {
-	long i = index & 0x3ff;
+	long i = index & k_entity_index_mask;
 	short old_state = (short)self->entries[i].state;
 
 	if (new_state == old_state)
 		return self;
 	s_handle_peer *peer = &self->table->peers[i];
 
-	if (old_state == 1)
+	if (old_state == _replication_entity_awaits_creation)
 		self->pending_creation_count--;
-	else if (old_state == 3)
+	else if (old_state == _replication_entity_known)
 	{
 		if (peer->mask & (1 << self->shift))
 			self->pending_deletion_count--;
@@ -26,9 +25,9 @@ c_replication_entity_channel *replication_entity_set_state(c_replication_entity_
 			self->pending_update_count--;
 	}
 
-	if (new_state == 1)
+	if (new_state == _replication_entity_awaits_creation)
 		self->pending_creation_count++;
-	else if (new_state == 3)
+	else if (new_state == _replication_entity_known)
 	{
 		if (peer->mask & (1 << self->shift))
 			self->pending_deletion_count++;
@@ -36,7 +35,7 @@ c_replication_entity_channel *replication_entity_set_state(c_replication_entity_
 			self->pending_update_count++;
 	}
 
-	if (new_state == 0)
+	if (new_state == _replication_entity_absent)
 	{
 		self->entries[i].handle = NONE;
 		if (self->first_active_index == i)
@@ -55,12 +54,12 @@ c_replication_entity_channel *replication_entity_set_state(c_replication_entity_
 				}
 				j++;
 			}
-			while (j < 0x400);
+			while (j < k_entity_slot_count);
 		}
 		self->entries[i].next_active_index = (short)NONE;
 		self->entries[i].was_creation_sent = 0;
 	}
-	else if (self->entries[i].state == 0)
+	else if (self->entries[i].state == _replication_entity_absent)
 	{
 		self->entries[i].handle = index;
 		self->entries[i].dirty_fields = 0;

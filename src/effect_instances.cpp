@@ -3349,6 +3349,7 @@ done:
 }
 
 #include "window_channels.h"
+#include "screen_ids.h"
 
 /* a screen of the menu; the focused one leads to the others through child */
 struct s_effect_menu_screen
@@ -3371,7 +3372,7 @@ PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *array, long in
 	return datum;
 }
 
-// For menu screens 6 and 9 on channel 4, queues visible active effects and every effect's particle
+// For the title and the top menu on channel 4, queues visible active effects and every effect's particle
 // systems, even those of hidden effects. A focused screen without children counts only if it has no parent.
 // @retail 0x176cb0
 void effects_submit_for_menu(void)
@@ -3391,7 +3392,7 @@ void effects_submit_for_menu(void)
 				break;
 			screen = screen->child;
 		}
-		if (screen && (screen->screen_id == 6 || screen->screen_id == 9))
+		if (screen && (screen->screen_id == _screen_top_menu || screen->screen_id == _screen_title))
 		{
 			long index = effect_pool_datum_index(g_effects, record_pool_get_next_used_index(g_effects, 0));
 			while (index != NONE)

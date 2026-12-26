@@ -139,13 +139,19 @@ struct s_sound_history_class_table
 
 struct s_sound_history_tag_view;
 
-/* NONE marks an empty choice and 0xffff marks a range without a separate history bit. */
+enum
+{
+	k_no_history_bit_offset = 0xffff,
+	k_sound_platform_playback_size = 0x34
+};
+
+/* An empty choice is NONE. */
 struct s_sound_pitch_range_history
 {
 	byte unknown00[4];
 	char previous_permutation;
 	char pending_permutation;
-	word history_bit_offset;
+	word history_bit_offset;        /* or k_no_history_bit_offset */
 
 	void sound_set_previous_permutation(s_sound_history_tag_view *ref, byte value);
 	void sound_set_pending_permutation(s_sound_history_tag_view *ref, short value);
@@ -220,7 +226,7 @@ long sound_permutation_history_bit_offset(s_sound_pitch_range_history *state, s_
 	if (TEST_FIELD_BIT(sound_get_class_history_view(ref)->uses_separate_history))
 	{
 		word value = state->history_bit_offset;
-		if (value == 0xffff)
+		if (value == k_no_history_bit_offset)
 		{
 			return NONE;
 		}
@@ -236,7 +242,7 @@ struct s_sound_platform_tag_view
 	char platform_playback_index;
 };
 
-// The platform playback settings of a sound, 0x34 bytes in the sound globals, or NULL if it has none.
+// The platform playback settings of a sound, from the sound globals, or NULL if it has none.
 // @retail 0x2194a0
 byte *sound_definition_get_platform_playback(s_sound_platform_tag_view *ref)
 {
@@ -244,7 +250,7 @@ byte *sound_definition_get_platform_playback(s_sound_platform_tag_view *ref)
 	{
 		return 0;
 	}
-	return g_sound_globals_definition->platform_playbacks + ref->platform_playback_index * 0x34;
+	return g_sound_globals_definition->platform_playbacks + ref->platform_playback_index * k_sound_platform_playback_size;
 }
 
 /* The mask starts at the byte containing bit_offset. Both accessors ignore the low three bits of

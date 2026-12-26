@@ -16,7 +16,6 @@ enum
 	k_packed_record_fill_byte = 0xcd,
 	k_packed_clc_version = 1,
 	k_packed_grs_version = 6,
-	k_packed_build_number = 0x2651,
 	k_packed_hopper_language_count = 9,
 	k_packed_player_count = 16,
 	k_packed_team_count = 16,
@@ -469,7 +468,7 @@ void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 	memset(packed, k_packed_record_fill_byte, sizeof(s_packed_clc));
 	packed->begin = 'bclc';
 	packed->version = k_packed_clc_version;
-	packed->size = k_packed_build_number;
+	packed->size = k_game_build_number;
 	packed->campaign_id = source->campaign_id;
 	packed->map_id = source->map_id;
 	packed->map_path = source->map_path;
@@ -740,7 +739,7 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 	memset(packed, k_packed_record_fill_byte, sizeof(s_packed_grs));
 	packed->begin = 'bgrs';
 	packed->version = k_packed_grs_version;
-	packed->size = k_packed_build_number;
+	packed->size = k_game_build_number;
 	/* The original writes the end time here and again with the other times. */
 	packed->end_time = source->end_time;
 	packed->playlist_slot = source->playlist_slot;

@@ -33,8 +33,32 @@ struct s_sound_tag
 	short playback_bounds_index;
 };
 
-/* How a sound is placed. Flag 1 puts them at an angle around the listener, in radians; the
-   other two replace the gains, in decibels, of the outputs with and without a position. */
+/* Where a sound plays (spatialization in s_sound_source_location). */
+enum e_sound_spatialization
+{
+	_sound_spatialization_none,	/* without a position */
+	_sound_spatialization_in_world,
+	_sound_spatialization_relative_to_listener
+};
+
+/* The shape of a sound's source (distance_mode in s_sound_source_location). */
+enum e_sound_distance_mode
+{
+	_sound_distance_from_point,
+	_sound_distance_from_column	/* as high as the location says, above its position */
+};
+
+/* What the playback bounds of a definition say about the place of its sounds. */
+enum e_sound_placement_flag
+{
+	_sound_placement_angle_flag = 0x1,	/* at an angle around the listener */
+	_sound_placement_voice_gain_flag = 0x2,
+	_sound_placement_nonspatial_gain_flag = 0x4,
+	k_sound_placement_flags = 0x7
+};
+
+/* How a sound is placed: at an angle in radians, and with other gains, in decibels, for the outputs with and
+   without a position. */
 struct s_sound_spatialization_settings
 {
 	union
@@ -42,7 +66,7 @@ struct s_sound_spatialization_settings
 		byte flags;
 		struct
 		{
-			dword bit0 : 1;
+			dword uses_angle : 1;
 			dword overrides_voice_gain : 1;
 			dword overrides_nonspatial_gain : 1;
 		} bits;
@@ -65,22 +89,27 @@ struct s_sound_globals_view
 	s_sound_bounds_spatialization_view *playback_bounds;
 };
 
-/* A sound marker, as the callback for the gains reads it. Flag 1 applies the spatialization in the playback
-   bounds, and flag 2 plays the sound without a position, with the marker's left and right gains. */
+/* The flags of a sound marker. */
+enum e_sound_marker_flag
+{
+	_sound_marker_definition_placement_flag = 0x1,	/* s_sound_spatialization_settings of the definition */
+	_sound_marker_own_gains_flag = 0x2	/* without a position, at left_gain and right_gain */
+};
+
+/* A sound marker, as the callback for the gains reads it. */
 struct s_sound_source_view
 {
 	byte unknown00;
-	byte flags;
+	byte flags;	/* e_sound_marker_flag */
 	byte unknown02[0x1a];
 	long left_gain;
 	long right_gain;
 };
 
-/* The gains of a playing sound, in decibels: voice_gain with a position, nonspatial_gain without. Flags 1 and
-   2 turn on the output without and the one with a position. */
+/* The gains of a playing sound, in decibels: voice_gain with a position, nonspatial_gain without. */
 struct s_sound_spatialization_view
 {
-	dword flags;
+	dword flags;	/* e_sound_output_flag */
 	real voice_gain;
 	real nonspatial_gain;
 	long left_gain;
@@ -89,15 +118,15 @@ struct s_sound_spatialization_view
 
 static inline s_sound_spatialization_settings *sound_bounds_get_spatialization(s_sound_bounds_spatialization_view *sound_class)
 {
-	return (sound_class->spatialization.flags & 7) ? &sound_class->spatialization : NULL;
+	return (sound_class->spatialization.flags & k_sound_placement_flags) ? &sound_class->spatialization : NULL;
 }
 
 /* A marker places a sound relative to an object node and records its stereo gains and weapon holder. */
 struct s_sound_marker
 {
 	byte node_index;
-	byte flag0 : 1;
-	byte flag1 : 1;
+	byte uses_definition_placement : 1;	/* e_sound_marker_flag */
+	byte uses_own_gains : 1;
 	byte unknown01 : 6;
 	byte unknown02[2];
 	point3f position;
@@ -136,9 +165,28 @@ CHECK_OFFSET(s_looping_source_tail, inner_cone_angle, 0xc);
 CHECK_OFFSET(s_looping_source_tail, outer_cone_angle, 0xe);
 CHECK_OFFSET(s_looping_source_tail, outer_cone_gain, 0x10);
 
-/* Where a sound plays, as the update callbacks fill it in. audible is the spatialization mode: 0 without a
-   position, 1 at a position in the world, 2 at a position relative to the listener; requested_audible is the
-   mode that was asked for. gain is in decibels, as float bits. */
+/* The flags of a location, by their number where the code tests them so. */
+enum e_sound_location_flag
+{
+	_sound_location_overrides_maximum_distance_bit = 3,
+	_sound_location_forces_audibility_bit = 8,
+	_sound_location_inverts_gain_bit = 9,
+	_sound_location_adds_nonspatial_output_bit = 11,
+	_sound_location_attenuates_across_portals_bit = 12,
+	_sound_location_ambient_flag = 0x1,
+	_sound_location_has_no_position_flag = 0x2,
+	_sound_location_overrides_minimum_distance_flag = 0x4,
+	_sound_location_overrides_maximum_distance_flag = 0x8,
+	_sound_location_overrides_inner_cone_angle_flag = 0x10,
+	_sound_location_overrides_outer_cone_angle_flag = 0x20,
+	_sound_location_overrides_outer_cone_gain_flag = 0x40,
+	_sound_location_unread_flag = 0x400	/* set for impulse sounds and for the active loop of a tag */
+};
+
+/* Where a sound plays, as the update callbacks fill it in. requested_spatialization is the mode that was
+   asked for; a sound of the local player's own unit can get another one. gain is in decibels, as float bits.
+   has_no_position: there is nothing left to follow. inverts_gain: the sound is loudest where it would be
+   silent. */
 struct s_sound_source_location
 {
 	union
@@ -149,22 +197,23 @@ struct s_sound_source_location
 			word has_no_position : 1;
 			word override_minimum_distance : 1;
 			word override_maximum_distance : 1;
-			word flag4 : 1;
-			word flag5 : 1;
-			word flag6 : 1;
-			word flag7 : 1;
+			word override_inner_cone_angle : 1;
+			word override_outer_cone_angle : 1;
+			word override_outer_cone_gain : 1;
+			word ignores_obstruction : 1;
 			word forces_effect_audibility : 1;
-			word flag9 : 1;
-			word flag10 : 1;
+			word inverts_gain : 1;
+			word unknown00_10 : 1;
 			word adds_nonspatial_output : 1;
-			word unknown0c : 4; /* Bit 12 enables attenuation across portals. */
+			word attenuates_across_portals : 1;
+			word unknown00_13 : 3;
 		};
 		struct
 		{
 			word flags;
-			byte distance_mode;
-			char audible : 4;
-			char requested_audible : 4;
+			byte distance_mode;	/* e_sound_distance_mode */
+			char spatialization : 4;	/* e_sound_spatialization */
+			char requested_spatialization : 4;
 		};
 	};
 	real scale;

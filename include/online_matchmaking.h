@@ -1,6 +1,5 @@
-/* The online tasks of matchmaking: searching for sessions (task type 6), listing a session of this machine
-   with the online service (type 7), keeping its listing up to date (type 10), and reading their
-   results. */
+/* The online tasks of matchmaking: searching for sessions, listing a session of this machine with the online
+   service, keeping its listing up to date, and reading their results. */
 
 #ifndef ONLINE_MATCHMAKING_H
 #define ONLINE_MATCHMAKING_H
@@ -10,13 +9,11 @@
 
 struct s_online_match_session_info;
 struct s_range_input;
-struct s_online_match_session_info;
-struct s_online_match_session_info;
 
 /* Examines at most the first *capacity search results. */
 void __fastcall online_match_search_get_results(long task_index, s_online_match_session_info *output, word *capacity);
 
-/* Starts a search for up to 50 sessions and returns its task, or NONE. online_task_exists returns at most
+/* Starts a search for up to k_maximum_match_search_results sessions and returns its task, or NONE. online_task_exists returns at most
    1, so the limit on tasks at the same time never applies, here and when a session is created or
    updated. */
 long __fastcall online_match_search(const s_range_input *input);

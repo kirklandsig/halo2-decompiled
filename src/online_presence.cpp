@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* Watches what other users are doing through an online task (type 33), and keeps a cache of the clan names of
+/* Watches what other users are doing through an online task, and keeps a cache of the clan names of
    users that the menus show. */
 
 #include "base_definitions.h"
@@ -14,6 +14,8 @@
 #include "online_teams.h"
 #include "online_teams_enumerate.h"
 #include "player_slots.h"
+#include "online_player_status_texts.h"
+#include "network_session_records.h"
 
 /* Cache entries age in milliseconds on the network clock, which can be held fixed. */
 static inline dword presence_cache_time(void)
@@ -33,21 +35,21 @@ void clan_name_cache_update(s_clan_name_cache *cache)
 		long state = online_task_poll(cache->task_index);
 		switch (state)
 		{
-		case 0:
+		case _online_task_started:
 			break;
-		case 1:
-		case 2:
+		case _online_task_has_first_results:
+		case _online_task_finished:
 		{
-			DWORD count = 8;
-			XUID teams[8];
+			DWORD count = k_maximum_clans_of_a_user;
+			XUID teams[k_maximum_clans_of_a_user];
 			online_teams_enumerate_get_results(cache->task_index, &count, teams);
 			if ((long)count > 0)
 			{
 				XONLINE_TEAM details;
 				online_team_get_details(cache->task_index, teams, &details);
 				wchar_t *name = cache->pending->name;
-				wcsncpy(name, details.TeamProperties.wszTeamName, 15);
-				name[15] = 0;
+				wcsncpy(name, details.TeamProperties.wszTeamName, k_clan_name_length - 1);
+				name[k_clan_name_length - 1] = 0;
 				cache->pending->team = teams[0];
 			}
 			else
@@ -56,7 +58,7 @@ void clan_name_cache_update(s_clan_name_cache *cache)
 				cache->pending->team.qwUserID = 0;
 			}
 			cache->pending->time = presence_cache_time();
-			cache->pending->state = 3;
+			cache->pending->state = _clan_name_cache_entry_known;
 			cache->pending = 0;
 			online_task_close(cache->task_index);
 			cache->task_index = NONE;
@@ -67,7 +69,7 @@ void clan_name_cache_update(s_clan_name_cache *cache)
 			cache->pending->name[0] = 0;
 			cache->pending->team.qwUserID = 0;
 			cache->pending->time = presence_cache_time();
-			cache->pending->state = 3;
+			cache->pending->state = _clan_name_cache_entry_known;
 			cache->pending = 0;
 			online_task_close(cache->task_index);
 			cache->task_index = NONE;
@@ -78,17 +80,17 @@ void clan_name_cache_update(s_clan_name_cache *cache)
 	if (cache->task_index == NONE)
 	{
 		long controller = player_slot_find_signed_in(1);
-		if (controller >= 0 && controller < 4)
+		if (controller >= 0 && controller < MAXIMUM_PLAYERS_PER_MACHINE)
 		{
-			for (long i = 0; i < 150; i++)
+			for (long i = 0; i < k_clan_name_cache_size; i++)
 			{
-				if (cache->entries[i].state == 1)
+				if (cache->entries[i].state == _clan_name_cache_entry_queued)
 				{
 					cache->task_index = online_teams_enumerate(controller, &cache->entries[i].user);
 					if (cache->task_index != NONE)
 					{
 						cache->pending = &cache->entries[i];
-						cache->entries[i].state = 2;
+						cache->entries[i].state = _clan_name_cache_entry_being_looked_up;
 					}
 					break;
 				}
@@ -113,12 +115,13 @@ bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, unsigned
 	do
 	{
 		s_clan_name_cache_entry *entry = &entries[i];
-		if ((!oldest || entry->time < oldest->time) && (entry->state == 3 || entry->state == 0))
+		if ((!oldest || entry->time < oldest->time) && (entry->state == _clan_name_cache_entry_known ||
+			entry->state == _clan_name_cache_entry_free))
 			oldest = entry;
 		if (user_id && *user_id == entry->user.qwUserID)
 		{
 			found = true;
-			if (entry->state == 3)
+			if (entry->state == _clan_name_cache_entry_known)
 			{
 				long duration = g_network_configuration.team_cache_expiry_time * 1000;
 				if (!allow_stale)
@@ -126,30 +129,36 @@ bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, unsigned
 					dword time = entry->time;
 					if ((long)(presence_cache_time() - time) > duration)
 					{
-						entry->state = 1;
+						entry->state = _clan_name_cache_entry_queued;
 						break;
 					}
 				}
-				wcsncpy((wchar_t *)name, entry->name, 15);
-				((wchar_t *)name)[15] = 0;
+				wcsncpy((wchar_t *)name, entry->name, k_clan_name_length - 1);
+				((wchar_t *)name)[k_clan_name_length - 1] = 0;
 				*(XUID *)team_id = entry->team;
 				result = true;
 			}
 			break;
 		}
 		i++;
-	} while (i < 150);
+	} while (i < k_clan_name_cache_size);
 	if (!allow_stale && !found && oldest)
 	{
 		oldest->user = *(XUID *)user_id;
-		oldest->state = 1;
+		oldest->state = _clan_name_cache_entry_queued;
 	}
 	return result;
 }
 
-/* Friend flags 1, 2, 4 and 8 mean online, voice, playing and joinable. Incoming friend requests use
-   0x10 and game invitations use 0x80, plus 0x40 if connected and the sender is online in this title.
-   Custom messages use 0x200, clan invitations 0x400, competition reminders 0x1000 and requests 0x2000. */
+/* The flags for the messages of a competition, beside those of e_friend_flag_bit. */
+enum
+{
+	_friend_flag_competition_reminder_bit = 12,
+	_friend_flag_competition_request_bit = 13
+};
+
+/* Turns the state of another user into friend flags (e_friend_flag_bit). A game invitation counts as one from this
+   title if this console is connected and the sender is online in it. */
 // @retail 0x8c280
 dword online_presence_get_flags(DWORD state, DWORD title_id)
 {
@@ -162,36 +171,36 @@ dword online_presence_get_flags(DWORD state, DWORD title_id)
 			same_title = true;
 		else
 			same_title = false;
-		flags = 1;
+		flags = 1 << _friend_flag_online_bit;
 	}
 	if (state & XONLINE_PRESENCE_FLAG_JOINABLE)
-		flags |= 8;
+		flags |= 1 << _friend_flag_joinable_bit;
 	if (state & XONLINE_PRESENCE_FLAG_RECEIVEDREQUEST)
-		flags |= 0x10;
+		flags |= 1 << _friend_flag_received_friend_request_bit;
 	if (state & XONLINE_PRESENCE_FLAG_PLAYING)
-		flags |= 4;
+		flags |= 1 << _friend_flag_playing_bit;
 	if (state & XONLINE_PRESENCE_FLAG_RECEIVEDINVITE)
 	{
-		flags |= 0x80;
+		flags |= 1 << _friend_flag_received_game_invite_bit;
 		if (same_title)
-			flags |= 0x40;
+			flags |= 1 << _friend_flag_received_game_invite_in_this_title_bit;
 		else
-			flags &= ~0x40;
+			flags &= ~(1 << _friend_flag_received_game_invite_in_this_title_bit);
 	}
 	if (state & XONLINE_PRESENCE_FLAG_VOICE)
-		flags |= 2;
+		flags |= 1 << _friend_flag_has_voice_bit;
 	if (state & XONLINE_PRESENCE_FLAG_RECEIVEDTEAMRECRUIT)
-		flags |= 0x400;
+		flags |= 1 << _friend_flag_received_clan_invite_bit;
 	if (state & XONLINE_PRESENCE_FLAG_RECEIVEDCOMPREMINDER)
-		flags |= 0x1000;
+		flags |= 1 << _friend_flag_competition_reminder_bit;
 	if (state & XONLINE_PRESENCE_FLAG_RECEIVEDCOMPREQUEST)
-		flags |= 0x2000;
+		flags |= 1 << _friend_flag_competition_request_bit;
 	if (state & XONLINE_PRESENCE_FLAG_RECEIVEDTITLECUSTOM)
-		flags |= 0x200;
+		flags |= 1 << _friend_flag_has_message_bit;
 	return flags;
 }
 
-// Starts the task (type 33) that watches the presence of other users for a controller, or returns NONE.
+// Starts the task that watches the presence of other users for a controller, or returns NONE.
 // @retail 0x8c320
 long online_presence_task_new(DWORD controller_index)
 {
@@ -204,8 +213,8 @@ long online_presence_task_new(DWORD controller_index)
 		{
 			if (SUCCEEDED(XOnlinePresenceInit(controller_index, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
-				task->flags = 1;
-				task->type = 33;
+				task->flags = _online_task_started_flag;
+				task->type = _online_task_type_presence;
 				task->controller_index = controller_index;
 			}
 			else
@@ -221,15 +230,16 @@ long online_presence_task_new(DWORD controller_index)
 /* The caller checks for NONE before the pool lookup to match the original's code. */
 PRIVATE __forceinline s_online_operation_record *online_task_get_from_pool(long task_index, s_record_pool *pool)
 {
- s_online_operation_record *task = 0;
- long slot_index = task_index & 0xffff;
- if (slot_index < pool->high_water_index)
- {
-  byte *record = pool->data + pool->size * slot_index;
-  short record_salt = *(short *)record;
-  if (record_salt != 0 && record_salt == (task_index >> 16)) task = (s_online_operation_record *)record;
- }
- return task;
+	s_online_operation_record *task = 0;
+	long slot_index = task_index & 0xffff;
+	if (slot_index < pool->high_water_index)
+	{
+		byte *record = pool->data + pool->size * slot_index;
+		short record_salt = *(short *)record;
+		if (record_salt != 0 && record_salt == (task_index >> 16))
+			task = (s_online_operation_record *)record;
+	}
+	return task;
 }
 
 // Adds users to the ones the task watches, under a group id with which online_presence_get_latest reads them.
@@ -237,7 +247,8 @@ PRIVATE __forceinline s_online_operation_record *online_task_get_from_pool(long 
 void online_presence_add(long task_index, DWORD group_id, DWORD user_count, XUID *users)
 {
 	s_online_operation_record *task = 0;
-	if (task_index != NONE) task = online_task_get_from_pool(task_index, g_online_tasks);
+	if (task_index != NONE)
+		task = online_task_get_from_pool(task_index, g_online_tasks);
 
 	if (task && online_logon_connected())
 		XOnlinePresenceAdd((XONLINETASK_HANDLE)task->handle, group_id, user_count, users);
@@ -264,7 +275,8 @@ void online_presence_get_latest(long task_index, DWORD group_id, DWORD count, XO
 	if (task && online_logon_connected())
 	{
 		long status = online_task_poll(task_index);
-		if ((status == 1 || status == 2) && SUCCEEDED(XOnlinePresenceGetLatest((XONLINETASK_HANDLE)task->handle, group_id, count, presences)))
+		if ((status == _online_task_has_first_results || status == _online_task_finished) &&
+			SUCCEEDED(XOnlinePresenceGetLatest((XONLINETASK_HANDLE)task->handle, group_id, count, presences)))
 		{
 			for (DWORD i = 0; i < count; i++)
 				presences[i].dwUserState = online_presence_get_flags(presences[i].dwUserState, presences[i].dwTitleID);

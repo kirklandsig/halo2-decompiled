@@ -18,10 +18,10 @@ long __fastcall pending_message_request_validate(
    has no pending message or the task cannot report progress. */
 bool __fastcall pending_message_request_get_progress(s_pending_message_header *header, real *progress);
 
-/* Queues a download for controller value10 with retry flags value06. A busy request returns false. For
-   nonzero kinds, available data that is not marked as default gives success without a download. */
+/* Queues a download for a controller. A busy request returns false. Data that is there already, except default
+   contents, gives success without a download. */
 bool __fastcall pending_message_request_receive(
-	s_pending_message_header *header, long value10, s_pending_message_values values, long value06);
+	s_pending_message_header *header, long controller_index, s_pending_message_values values, long retry_flags);
 
 /* Records the result and notifies the owner. */
 void __fastcall pending_message_request_finish(s_pending_message_header *header, long result);

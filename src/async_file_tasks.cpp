@@ -12,13 +12,6 @@
 #include "string_append.h"
 #include "file_reference_path.h"
 
-#define k_async_access_read_flag 1
-#define k_async_access_write_flag 2
-
-#define k_async_file_no_buffering_flag 1
-#define k_async_file_random_access_flag 2
-#define k_async_file_sequential_scan_flag 4
-
 #define k_async_write_flush_flag 1
 
 enum
@@ -29,16 +22,6 @@ enum
 
 	_async_callback_continue = 0,
 	_async_callback_complete = 1
-};
-
-enum
-{
-	_async_disposition_open_existing = 0,
-	_async_disposition_create_always = 1,
-	_async_disposition_create_new = 2,
-	_async_disposition_open_always = 3,
-	_async_disposition_open_always_create_path = 4,
-	_async_disposition_truncate_existing = 5
 };
 
 enum
@@ -131,8 +114,7 @@ long __stdcall async_open_task_run(s_async_task *task)
 
 long async_open_queue_task(char const *path, dword access_flags, long disposition, dword file_flags, long category, long priority, s_file_handle *file, bool volatile *done);
 
-/* The path must remain valid until completion. Access bits 0 and 1 request read and write access.
-   Without write access, other readers can share the file. */
+/* The path must remain valid until completion. */
 // @retail 0x1a0b40
 long async_open_queue_task(
 	char const *path,
@@ -155,41 +137,41 @@ long async_open_queue_task(
 
 	switch (disposition)
 	{
-	case _async_disposition_open_existing:
+	case _async_file_open_existing:
 		creation_disposition = OPEN_EXISTING;
 		break;
-	case _async_disposition_create_always:
+	case _async_file_replace_or_create:
 		creation_disposition = CREATE_ALWAYS;
 		break;
-	case _async_disposition_create_new:
+	case _async_file_only_if_absent:
 		creation_disposition = CREATE_NEW;
 		break;
-	case _async_disposition_open_always:
-	case _async_disposition_open_always_create_path:
+	case _async_file_open_or_create:
+	case _async_file_open_or_create_with_directories:
 		creation_disposition = OPEN_ALWAYS;
 		break;
-	case _async_disposition_truncate_existing:
+	case _async_file_empty_existing:
 		creation_disposition = TRUNCATE_EXISTING;
 		break;
 	default:
 		__assume(0);
 	}
 
-	if (disposition == _async_disposition_open_always_create_path)
+	if (disposition == _async_file_open_or_create_with_directories)
 		create_path = true;
 
-	if (access_flags & k_async_access_read_flag)
+	if (access_flags & _async_file_access_read)
 		access = GENERIC_READ;
-	if (access_flags & k_async_access_write_flag)
+	if (access_flags & _async_file_access_write)
 		access |= GENERIC_WRITE;
 	else
 		share_mode = FILE_SHARE_READ;
 
-	if (file_flags & k_async_file_no_buffering_flag)
+	if (file_flags & _async_file_flag_no_buffering)
 		flags = FILE_FLAG_NO_BUFFERING;
-	if (file_flags & k_async_file_random_access_flag)
+	if (file_flags & _async_file_flag_random_access)
 		flags |= FILE_FLAG_RANDOM_ACCESS;
-	else if (file_flags & k_async_file_sequential_scan_flag)
+	else if (file_flags & _async_file_flag_sequential_access)
 		flags |= FILE_FLAG_SEQUENTIAL_SCAN;
 
 	task.create_file.path = path;
@@ -266,7 +248,7 @@ long __stdcall async_copy_file_callback(s_async_task *task)
 	return finished != false;
 }
 
-/* Copies a whole file into another at priority 6 and waits until it is done. False if it fails. The
+/* Copies a whole file into another and waits until it is done. False if it fails. The
    pragmas are there to match the original's code. */
 #pragma inline_depth(0)
 // @retail 0x1a0da0
@@ -287,7 +269,7 @@ bool async_copy_file(s_file_handle source, s_file_handle destination, long categ
 		task.copy_file.destination = destination;
 		task.copy_file.buffer = buffer;
 		task.copy_file.success = &success;
-		async_task_submit(6, &task, category, async_copy_file_callback, &done);
+		async_task_submit(k_async_priority_waited_for, &task, category, async_copy_file_callback, &done);
 		if (!done)
 		{
 			while (!done)
@@ -709,7 +691,7 @@ bool async_task_should_run_before(
 	return result;
 }
 
-// Opens or creates the file of a file reference at priority 6 and waits until it is done.
+// Opens or creates the file of a file reference and waits until it is done.
 // @retail 0x1a0a70
 void async_create_file_blocking(s_file_location const *reference, dword access_flags, long disposition, dword file_flags, long category, s_file_handle *file)
 {
@@ -717,6 +699,6 @@ void async_create_file_blocking(s_file_location const *reference, dword access_f
 	bool volatile done;
 
 	file_reference_get_path(reference, path);
-	async_open_queue_task(path, access_flags, disposition, file_flags, category, 6, file, &done);
+	async_open_queue_task(path, access_flags, disposition, file_flags, category, k_async_priority_waited_for, file, &done);
 	async_wait_until_done(&done, false);
 }
