@@ -139,9 +139,9 @@ static unsigned alsa_holding(void)
     return delay && delay(stream, &frames) >= 0 && frames >= 0 ? (unsigned)frames : sound_host_unknown;
 }
 
-/* The library keeps the configuration it read at an open, and closing the
-   library leaves it behind (about 70 KB each time): given back first, as a
-   wait for a card opens it every second. */
+/* Unloads the sound library. It gives back the configuration first that the library read
+   at an open: unloading alone leaves that behind (about 70 KB each time), and a wait for
+   a card opens the library every second. */
 static void release(void)
 {
     int (*forget_settings)(void) = dlsym(library, "snd_config_update_free_global");

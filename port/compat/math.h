@@ -1,7 +1,7 @@
-/* The game calls the host math library with __cdecl. Keep the C++
-   float overloads in double where the console keeps results on the
-   x87 stack. For example, a product of two cosines rounds only once
-   when the game stores the product. */
+/* port/compat/math.h: the math.h that the game's files include. It gives each function
+   the console's precision. The host's math library is called with __cdecl. The C++
+   float overloads stay in double where the console keeps results on the x87 stack: a
+   product of two cosines, for example, rounds only once, when the game stores it. */
 
 #ifndef PORT_MATH_H
 #define PORT_MATH_H
@@ -12,7 +12,7 @@ PORT_EXTERN_C_BEGIN
 
 double __cdecl sqrt(double x);
 
-/* Use the console's x87 instructions where possible. A library can
+/* The console's own x87 instructions where that is possible. A library can
    differ in the last bit of a double, which can survive subtraction of
    two nearly equal angles. The console uses library routines for asin
    and acos whose exact steps are unknown. The port uses the arc tangent
