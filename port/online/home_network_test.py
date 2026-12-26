@@ -25,7 +25,12 @@ Windows programs use a copy of an up-to-date Wine prefix (WINEPREFIX or
 ~/.wine). Programs sharing a prefix share the first program's network.
 
 Each layout has a folder under build/port/TAG/home-network/ (--name to
-change home-network), with an output.txt for each copy."""
+change home-network), with an output.txt for each copy.
+
+Run it alone, not beside itself or another test that makes networks: the
+kernel has one lock for all of them, and a copy that asks for its cards
+then stands still for seconds. A layout that failed in such a time is
+made again."""
 import argparse
 import fcntl
 import json
@@ -41,10 +46,16 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.append(os.path.dirname(HERE))
 import private_network                             # noqa: E402
+import test_witness                                # noqa: E402  (port/test_witness.py)
 import whole_game                                  # noqa: E402
 
 SECONDS = 100                                     # time to wait for both copies once started
+# Two whole games answer each other in real time, and the game's own limits are short: a list forgets a game that says
+# nothing for two seconds. A layout whose copies did not meet while the PC held programs up for HELD_UP seconds is made
+# again, RUNS times in all at most
+RUNS, HELD_UP = 5, 0.5
 LAN = "203.0.113.%d/26"                           # .0 to .63: the home's network, by cable
 AIR = "203.0.113.%d/26"                           # .64 to .127: another one, wireless
 ANOTHER = "203.0.113.%d/26"                       # .128 to .191: another home's
@@ -311,7 +322,13 @@ def main():
     for name in names:
         shutil.rmtree(os.path.join(work, name), ignore_errors=True)
         print("%s: %s" % (name, LAYOUTS[name].about), flush=True)
-        good = private_network.start_again(__file__, ["--built", json.dumps([programs, name])], mounts=True) == 0
+        for runs_left in reversed(range(RUNS if LAYOUTS[name].meets else 1)):
+            with test_witness.Witness(test_witness.network_cards) as witness:
+                good = private_network.start_again(__file__, ["--built", json.dumps([programs, name])], mounts=True) == 0
+            if good or not runs_left or not witness.saw_a_hold_up(HELD_UP):
+                break
+            shutil.rmtree(os.path.join(work, name), ignore_errors=True)
+            print("  the PC held programs up for as long as %d ms: made again" % (witness.longest * 1000), flush=True)
         print("%s: %s" % (name, ("they meet: pass" if LAYOUTS[name].meets else "they do not meet: pass") if good else "FAIL"), flush=True)
         if not good:
             failed.append(name)

@@ -4,8 +4,6 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import threading
-import time
 
 # The mixer only copies a block into the queue. Allow for scheduling delays on a busy machine:
 # one slow write per hundred, or per thousand in the minute-long test, with at least one allowed.
@@ -174,32 +172,6 @@ class Started:
         if code or "DONE" not in run.stdout:
             raise RuntimeError(f"{' '.join(self.command)} {self.own} stopped with {code}: " + (stdout + stderr)[-2000:])
         return run
-
-
-class Witness(threading.Thread):
-    """Sleeps for 5 ms again and again while a part runs, and knows how late it woke: how long a busy PC held a program up"""
-    NAP, HELD_UP = 0.005, 0.03
-
-    def __init__(self):
-        super().__init__(daemon=True)
-        self.over, self.longest = threading.Event(), 0.0
-
-    def run(self):
-        while not self.over.is_set():
-            before = time.monotonic()
-            time.sleep(self.NAP)
-            self.longest = max(self.longest, time.monotonic() - before - self.NAP)
-
-    def __enter__(self):
-        self.start()
-        return self
-
-    def __exit__(self, *_):
-        self.over.set()
-        self.join()
-
-    def saw_a_hold_up(self):
-        return self.longest >= self.HELD_UP
 
 
 class NotRun(Exception):

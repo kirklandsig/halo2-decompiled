@@ -26,10 +26,11 @@ from test_numbers import echo_part, full_scale_part, numbers_part  # noqa: E402
 from test_outputs import linux_outputs, windows_outputs  # noqa: E402
 from test_positions import moving_part, positions_part, room_sends_part  # noqa: E402
 from test_reference import mixer_part, processing_part  # noqa: E402
-from test_runs import Checks, NotRun, Witness  # noqa: E402
+from test_runs import Checks, NotRun  # noqa: E402
 from test_speakers import host_speakers_part, speaker_files_part, speakers_part  # noqa: E402
 from test_threads import priorities_part, threads_part, voices_part, waits_part  # noqa: E402
 from test_windows import WindowsBench  # noqa: E402
+from test_witness import Witness  # noqa: E402  (port/test_witness.py)
 
 # the game's files that call the device
 CALLERS = ("sound_driver_initialization", "sound_driver_channels", "sound_driver_voices_and_fades", "sound_effects_image",

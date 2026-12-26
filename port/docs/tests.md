@@ -68,5 +68,7 @@ A check may take longer on a busy PC. It may not give another answer. For a new 
 - Write a stand-in program with `port/test_programs.py` when the test has several threads. The system refuses to start a
   file that somebody has open to write to, and a start on another thread can hold it so for a moment.
 
-The sound outputs play by the PC's clock. A part of `port/sound/test.py` that failed while the PC held programs up is run
-again, five times in all at most, and the report says so. A fault of the port's fails in every run.
+The sound outputs play by the PC's clock, and the two whole games of `port/online/home_network_test.py` answer each other
+by it. A part or a layout that failed while the PC held programs up (`port/test_witness.py`) is run again, five times in
+all at most, and the report says so. A fault of the port's fails in every run. The kernel has one lock for all networks
+of a PC: run the tests that make some one after another, or a game that asks for its cards stands still for seconds.
