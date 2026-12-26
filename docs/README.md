@@ -14,16 +14,18 @@ Click on the file and search it for the name of the function.
 | Active camouflage | | `unit_camouflage_switch`, `unit_camouflage_update` in [unit_object_type.cpp](../src/unit_object_type.cpp) |
 | Aim assist, shots that bend to the target | | `player_find_aim_target`, `player_adjust_shot_direction` in [aim_assist_and_behavior_choice.cpp](../src/aim_assist_and_behavior_choice.cpp) |
 | AI: what an enemy does next | [How a character decides](notes/behaviors.md) | `actor_behavior_run_decision_step` in [aim_assist_and_behavior_choice.cpp](../src/aim_assist_and_behavior_choice.cpp) |
+| AI: what it sees and hears | [What an actor remembers](notes/actor_memory.md) | `prop_rate_visibility`, `prop_rate_audibility` in [actor_props.cpp](../src/actor_props.cpp) |
 | AI: where enemies come from | | `squad_spawn` in [squad_management.cpp](../src/squad_management.cpp) |
 | Announcer, medals | | `game_engine_player_death` in [game_engine_shared_rules.cpp](../src/game_engine_shared_rules.cpp); `game_engine_event_play_sound` in [game_engine_event_responses.cpp](../src/game_engine_event_responses.cpp) |
 | Ball, hill, territories, juggernaut | | `oddball_update_ball` in [team_ball_scoring.cpp](../src/team_ball_scoring.cpp); `hill_update_scores`, `territories_update_scores` in [hill_and_territories.cpp](../src/hill_and_territories.cpp); `juggernaut_set` in [juggernaut.cpp](../src/juggernaut.cpp) |
 | Betrayal, removing the betrayer | | `player_betrayal_record_kill`, `player_can_boot_betrayer` in [player_betrayal_limits.cpp](../src/player_betrayal_limits.cpp) |
 | Camera | | `camera_modes_update` in [camera_modes.cpp](../src/camera_modes.cpp) |
-| Checkpoint | [Saving and checkpoints](notes/saving_and_checkpoints.md) | `checkpoint_sequence_update` in [checkpoint_sequence.cpp](../src/checkpoint_sequence.cpp) |
+| Charged shot | | `weapon_trigger_begin_charging`, `weapon_trigger_fire_charged_shot` in [weapons.cpp](../src/weapons.cpp) |
+| Checkpoint, saving | [Saving and checkpoints](notes/saving_and_checkpoints.md) | `checkpoint_sequence_update` in [checkpoint_sequence.cpp](../src/checkpoint_sequence.cpp) |
 | Controller, look speed | | `player_control_read_gamepad` in [player_control_gamepad_input.cpp](../src/player_control_gamepad_input.cpp) |
 | Cutscene, subtitles | | `cutscene_update` in [cutscene_state.cpp](../src/cutscene_state.cpp). Leaving one early: [What a death does](notes/saving_and_checkpoints.md#what-a-death-does) |
 | Death, limp bodies | [The end](notes/damage_and_shields.md#the-end) | `unit_on_death` in [unit_object_type.cpp](../src/unit_object_type.cpp); `biped_activate_ragdoll` in [bipeds.cpp](../src/bipeds.cpp) |
-| Difficulty | | `game_lookup_difficulty_modifier` in [game_difficulty_table.cpp](../src/game_difficulty_table.cpp) |
+| Difficulty | | `game_lookup_difficulty_modifier` in [game_difficulty_table.cpp](../src/game_difficulty_table.cpp). What it changes: search `src/` for `game_get_campaign_modifier` and `game_get_allegiance_modifier` |
 | Doors, lifts, switches | [Switches and light fixtures](notes/devices.md) | `device_motion_start` in [devices.cpp](../src/devices.cpp) |
 | Driving, turning a vehicle over | [Wheels and hover points](notes/wheels_and_hover_points.md) | `vehicle_on_simulation_tick` in [vehicles.cpp](../src/vehicles.cpp); `unit_action_vehicle_flip` in [unit_actions.cpp](../src/unit_actions.cpp) |
 | Fall damage | [Damage and shields](notes/damage_and_shields.md) | `biped_check_fatal_descent` in [bipeds.cpp](../src/bipeds.cpp) |
@@ -35,21 +37,21 @@ Click on the file and search it for the name of the function.
 | Headshot | [Headshots and parts of the body](notes/damage_and_shields.md#headshots-and-parts-of-the-body) | `damage_apply_to_body` in [damage.cpp](../src/damage.cpp) |
 | Health | [Damage and shields](notes/damage_and_shields.md) | `object_advance_timers` in [damage.cpp](../src/damage.cpp) |
 | Hijacking a vehicle | | `unit_action_vehicle_board` in [unit_actions.cpp](../src/unit_actions.cpp); `vehicle_choose_boarding_seat` in [vehicle_boarding_seats.cpp](../src/vehicle_boarding_seats.cpp) |
-| Host: who it is | [Host election](notes/joining_games.md#host-election) | `network_session_member_is_better_host` in [network_session_host_choice.cpp](../src/network_session_host_choice.cpp) |
+| Host: who it is, who follows if it leaves | [Host election](notes/joining_games.md#host-election) | `network_session_member_is_better_host` in [network_session_host_choice.cpp](../src/network_session_host_choice.cpp) |
 | HUD: what the player sees on the display | | `new_hud_render_current_view` in [new_hud_frame.cpp](../src/new_hud_frame.cpp); `new_hud_update` in [new_hud_state_and_layouts.cpp](../src/new_hud_state_and_layouts.cpp) |
 | Jumping | | `biped_update_jump_control` in [bipeds.cpp](../src/bipeds.cpp) |
 | Kill: who gets it, assists | [The end](notes/damage_and_shields.md#the-end) | `game_engine_score_unit_death` in [multiplayer_score_tracking.cpp](../src/multiplayer_score_tracking.cpp) |
 | Level: loading, the next one, its parts | | `main_change_map` in [main_map_transitions.cpp](../src/main_map_transitions.cpp); `level_next_campaign_map` in [level_catalog.cpp](../src/level_catalog.cpp); `structure_change` in [scenario_structure_change.cpp](../src/scenario_structure_change.cpp) |
 | Lobby, countdown to the start | | `session_lobby_get_status`, `session_lobby_advance_countdown` in [session_lobby.cpp](../src/session_lobby.cpp) |
 | Matchmaking | [Finding games](notes/finding_games.md) | `matchmaking_start` in [session_states.cpp](../src/session_states.cpp); `matchmaking_update_search` in [matchmaking_search.cpp](../src/matchmaking_search.cpp) |
-| Melee, lunge | [Damage and shields](notes/damage_and_shields.md) | `unit_strike_melee` in [unit_object_type.cpp](../src/unit_object_type.cpp); `biped_choose_melee_target` in [bipeds.cpp](../src/bipeds.cpp); `biped_lunge_step` in [biped_lunge_and_ragdoll.cpp](../src/biped_lunge_and_ragdoll.cpp) |
+| Melee, lunge, a blow from behind | [Shield before body](notes/damage_and_shields.md#shield-before-body) | `unit_strike_melee` in [unit_object_type.cpp](../src/unit_object_type.cpp); `biped_melee_target_is_reachable` in [bipeds.cpp](../src/bipeds.cpp); `biped_lunge_step` in [biped_lunge_and_ragdoll.cpp](../src/biped_lunge_and_ragdoll.cpp) |
 | Music | [Looping sound tracks](notes/sound_tracks.md) | |
 | Network: what is sent each tick | [Channel bandwidth](notes/bandwidth.md) | `simulation_distribute_tick_update` in [simulation_world_and_updates.cpp](../src/simulation_world_and_updates.cpp) |
-| Overshield | [How a shield fills up again](notes/damage_and_shields.md#how-a-shield-fills-up-again) | `object_start_shield_overcharge` in [damage.cpp](../src/damage.cpp) |
 | Pause menu | | `pause_game_list_choose_revert` in [pause_game.cpp](../src/pause_game.cpp) |
 | Picking up a weapon, a second one for the other hand | [Player input and unit actions](notes/actions.md) | `player_interaction_pick_up_weapon` in [player_interaction.cpp](../src/player_interaction.cpp); `weapon_can_dual_wield` in [weapons.cpp](../src/weapons.cpp) |
 | Profile, game type of your own | [Profiles and game variants](notes/saving_and_checkpoints.md#profiles-and-game-variants) | `player_profile_store` in [player_profile_storage.cpp](../src/player_profile_storage.cpp); `game_variant_validate_or_reset` in [game_variant_validation.cpp](../src/game_variant_validation.cpp) |
-| Radar (motion sensor) | | `motion_sensor_object_visible`, `motion_sensor_render` in [radar_blips.cpp](../src/radar_blips.cpp) |
+| Radar (motion sensor) | | `motion_sensor_object_visible`, `motion_sensor_object_moving`, `motion_sensor_render` in [radar_blips.cpp](../src/radar_blips.cpp) |
+| Rank, level online | | `matchmaking_rating_change_against`, `matchmaking_rating_get_level` in [online_session_and_ratings.cpp](../src/online_session_and_ratings.cpp) |
 | Reloading, overheating | [From trigger to projectile](notes/weapons.md) | `weapon_tick` in [weapons.cpp](../src/weapons.cpp); `unit_action_weapon_reload` in [unit_actions.cpp](../src/unit_actions.cpp) |
 | Respawning: how long | | `game_engine_player_death`, `game_engine_update_player_respawn` in [game_engine_shared_rules.cpp](../src/game_engine_shared_rules.cpp) |
 | Respawning: where | | `player_choose_spawn_location` in [player_lifecycle.cpp](../src/player_lifecycle.cpp); `spawn_point_score` in [player_spawn_influences.cpp](../src/player_spawn_influences.cpp) |
@@ -58,11 +60,11 @@ Click on the file and search it for the name of the function.
 | Rumble | | `rumble_player_play_effect` in [gamepad_rumble.cpp](../src/gamepad_rumble.cpp) |
 | Score | [Multiplayer results](notes/multiplayer_results.md) | `game_engine_add_player_score`, `game_engine_add_team_score` in [game_engine_shared_rules.cpp](../src/game_engine_shared_rules.cpp) |
 | Scripts of a level | | `hs_scheduler_update` in [hs_scheduler.cpp](../src/hs_scheduler.cpp). Their commands: [hs_game_evaluators.cpp](../src/hs_game_evaluators.cpp) |
-| Shield | [How a shield fills up again](notes/damage_and_shields.md#how-a-shield-fills-up-again) | `object_advance_timers`, `damage_apply_to_shield` in [damage.cpp](../src/damage.cpp) |
+| Shield, overshield | [How a shield fills up again](notes/damage_and_shields.md#how-a-shield-fills-up-again) | `object_advance_timers`, `damage_apply_to_shield`, `object_start_shield_overcharge` in [damage.cpp](../src/damage.cpp) |
 | Skulls (campaign modifiers) | | `campaign_modifier_is_active` in [hud_messages.h](../include/hud_messages.h) |
 | Spoken lines of characters | | `ai_dialogue_request_actor_line` in [ai_dialogue_requests.cpp](../src/ai_dialogue_requests.cpp) |
 | Split screen | | `split_screen_choose_grid` in [view_projection_and_weather.cpp](../src/view_projection_and_weather.cpp) |
-| Sword | | `unit_action_melee_attack` in [unit_actions.cpp](../src/unit_actions.cpp); `weapon_drain_battery_on_hit` in [weapons.cpp](../src/weapons.cpp) |
+| Sword | | `player_apply_unit_action` in [player_lifecycle.cpp](../src/player_lifecycle.cpp); `weapon_drain_battery_on_hit` in [weapons.cpp](../src/weapons.cpp) |
 | Teleporter | | `teleporter_update` in [teleporters.cpp](../src/teleporters.cpp) |
 | Tick: the order of everything | [The object tick](notes/object_tick.md) | `game_loop_tick` in [game_loop.cpp](../src/game_loop.cpp) |
 | Voice chat | | `voice_do_work` in [network_voice.cpp](../src/network_voice.cpp) |
