@@ -309,29 +309,36 @@ static void mode_keys(void)
 	test_check("keys", "every read went through the window's call before it", status.reads == (unsigned long)reads);
 }
 
-/* Check that only left Shift activates walking and that it affects only
-   the left stick. value_text is the expected positive axis value in
-   decimal. wine_test.py uses walk_value in test_tools.py to calculate
-   it from the fraction of travel beyond the dead zone (half by default). */
-static void mode_walk(const char *value_text)
+/* Check that the first frame opens the window for the walk test. */
+static int walk_window_opens(void)
 {
-	struct port_window_status status;
-	char text[200];
-	int high = 0, low;
-	for (; *value_text >= '0' && *value_text <= '9'; value_text++)
-		high = high * 10 + (*value_text - '0');
-	low = high == 32767 ? -32768 : -high;
 	if (!present_test_frame())
 	{
 		test_check("walk", "the window opens", 0);
-		return;
+		return 0;
 	}
+	return 1;
+}
+
+/* Check that the window claims port 0 and registers its call before a read. */
+static void walk_window_registers_port_zero(void)
+{
+	struct port_window_status status;
 	test_window = find_test_window();
 	port_window_read_status(&status);
 	test_check("walk", "the window opens with its keyboard and mouse in port 0 and its call before a read",
 		test_window != NULL && status.port == 0 && test_pad.before_read != NULL);
+}
+
+/* Open and focus the window, then read the gamepad once before pressing any keys. */
+static int prepare_walk(int high)
+{
+	char text[200];
+	if (!walk_window_opens())
+		return 0;
+	walk_window_registers_port_zero();
 	if (!test_window || !test_pad.before_read)
-		return;
+		return 0;
 	if (system_get_focus() != test_window)
 	{
 		system_set_focus(test_window);
@@ -340,42 +347,85 @@ static void mode_walk(const char *value_text)
 	read_pad();
 	snprintf(text, sizeof(text), "a held key of the left stick must give %d with the walk key down", high);
 	test_line("NOTE", "walk", text);
+	return 1;
+}
 
+/* Check that pressing left Shift alone leaves the gamepad idle. */
+static void left_shift_alone_leaves_pad_idle(void)
+{
 	post_key(SCAN_LEFT_SHIFT, 1, 0);
 	read_pad();
 	test_check("walk", "left shift alone: nothing held", nothing_held());
+}
+
+/* Check how far W pushes the left stick with left Shift held. */
+static void left_shift_with_w_walks_forward(int high)
+{
 	post_key(SCAN_W, 1, 0);
 	read_pad();
 	test_check("walk", "left shift with W: the left stick up, part of the way", sticks_are(0, high, 0, 0));
+}
+
+/* Check that a repeat message for the held Shift key leaves the stick in place. */
+static void repeated_shift_keeps_walking(int high)
+{
 	post_key(SCAN_LEFT_SHIFT, 1, 1);
 	read_pad();
 	test_check("walk", "the same at the next read, after the held shift's repeated key message",
 		sticks_are(0, high, 0, 0));
+}
+
+/* Check that W and D each move their axis by the full walking distance. */
+static void w_and_d_walk_up_right(int high)
+{
 	post_key(SCAN_D, 1, 0);
 	read_pad();
 	test_check("walk", "with W and D: up and right, each axis that part", sticks_are(high, high, 0, 0));
+}
+
+/* Check both negative axes with S and A held. */
+static void s_and_a_walk_down_left(int low)
+{
 	post_key(SCAN_W, 0, 0);
 	post_key(SCAN_D, 0, 0);
 	post_key(SCAN_S, 1, 0);
 	post_key(SCAN_A, 1, 0);
 	read_pad();
 	test_check("walk", "with S and A: down and left, each axis that part", sticks_are(low, low, 0, 0));
+}
+
+/* Check that releasing left Shift sends both axes to their ends with S and A still held. */
+static void releasing_left_shift_restores_full_travel(void)
+{
 	post_key(SCAN_LEFT_SHIFT, 0, 0);
 	read_pad();
 	test_check("walk", "left shift up, S and A still down: the stick at its end again",
 		sticks_are(-32768, -32768, 0, 0));
+}
+
+/* Check that right Shift leaves both axes at their ends. */
+static void right_shift_keeps_full_travel(void)
+{
 	post_key(SCAN_RIGHT_SHIFT, 1, 0);
 	read_pad();
 	test_check("walk", "the right shift is not the walk key: the stick stays at its end",
 		sticks_are(-32768, -32768, 0, 0));
+}
+
+/* Check that switching back to left Shift restores the walking distance. */
+static void pressing_left_shift_again_resumes_walking(int low)
+{
 	post_key(SCAN_RIGHT_SHIFT, 0, 0);
 	post_key(SCAN_LEFT_SHIFT, 1, 0);
 	read_pad();
 	test_check("walk", "left shift down again: part of the way again", sticks_are(low, low, 0, 0));
 	post_key(SCAN_S, 0, 0);
 	post_key(SCAN_A, 0, 0);
+}
 
-	/* the walk key is the left stick's alone */
+/* Check that the walk key affects only the left stick. */
+static void walking_leaves_other_controls_unchanged(void)
+{
 	post_key(SCAN_I, 1, 0);
 	post_key(SCAN_L, 1, 0);
 	post_key(SCAN_SPACE, 1, 0);
@@ -385,6 +435,11 @@ static void mode_walk(const char *value_text)
 	test_check("walk", "with left shift down the right stick's keys keep its end, and the buttons, the pad's "
 		"directions and the triggers are as without it", sticks_are(0, 0, 32767, 32767) &&
 		analog_is(255, 0, 0, 0, 0, 0, 0, 255) && test_pad.buttons == 0x01);
+}
+
+/* Check that releasing the keys and mouse button clears the gamepad. */
+static void releasing_all_controls_leaves_pad_idle(void)
+{
 	post_key(SCAN_I, 0, 0);
 	post_key(SCAN_L, 0, 0);
 	post_key(SCAN_SPACE, 0, 0);
@@ -393,27 +448,48 @@ static void mode_walk(const char *value_text)
 	post_key(SCAN_LEFT_SHIFT, 0, 0);
 	read_pad();
 	test_check("walk", "every key up: nothing held", nothing_held());
+}
 
-	/* tapped between two reads it counts at the next one, as any key does */
+/* Check that a tap of left Shift between reads counts at the next read, as any key tap does. */
+static void shift_tap_walks_on_next_read(int high)
+{
 	post_key(SCAN_W, 1, 0);
 	post_key(SCAN_LEFT_SHIFT, 1, 0);
 	post_key(SCAN_LEFT_SHIFT, 0, 0);
 	read_pad();
 	test_check("walk", "left shift tapped between two reads while W is down: that read has the stick part of the "
 		"way", sticks_are(0, high, 0, 0));
+}
+
+/* Check that W pushes the stick to its end again one read after the tap. */
+static void second_read_after_tap_has_full_travel(void)
+{
 	read_pad();
 	test_check("walk", "and the read after it at its end", sticks_are(0, 32767, 0, 0));
 	post_key(SCAN_W, 0, 0);
 	read_pad();
+}
 
-	/* the focus lost with the walk key down lets go of it too */
+/* Check that the player is walking just before the window loses focus. */
+static void held_shift_and_w_walk_before_focus_loss(int high)
+{
 	post_key(SCAN_LEFT_SHIFT, 1, 0);
 	post_key(SCAN_W, 1, 0);
 	read_pad();
 	test_check("walk", "held: left shift and W", sticks_are(0, high, 0, 0));
+}
+
+/* Check that losing focus releases the held controls. */
+static void losing_focus_releases_all_controls(void)
+{
 	system_set_focus(NULL);
 	read_pad();
 	test_check("walk", "the focus lost: nothing stays held", nothing_held());
+}
+
+/* Check that the walk key has cleared by pressing W alone after focus returns. */
+static void w_has_full_travel_after_focus_returns(void)
+{
 	post_key(SCAN_LEFT_SHIFT, 0, 0);
 	post_key(SCAN_W, 0, 0);
 	system_set_focus(test_window);
@@ -422,9 +498,49 @@ static void mode_walk(const char *value_text)
 	read_pad();
 	test_check("walk", "the focus back and W alone: the stick at its end (the walk key did not stay down)",
 		sticks_are(0, 32767, 0, 0));
+}
+
+/* Check that releasing W clears the gamepad again. */
+static void releasing_w_leaves_pad_idle(void)
+{
 	post_key(SCAN_W, 0, 0);
 	read_pad();
 	test_check("walk", "all up again", nothing_held());
+}
+
+/* Check that only left Shift activates walking and that it affects only
+   the left stick. Each check continues with the keys held by the previous one.
+   value_text is the expected positive axis value in decimal. wine_test.py
+   uses walk_value in test_tools.py to calculate it from the fraction of
+   travel beyond the dead zone (half by default). */
+static void mode_walk(const char *value_text)
+{
+	int high = 0, low;
+	for (; *value_text >= '0' && *value_text <= '9'; value_text++)
+		high = high * 10 + (*value_text - '0');
+	low = high == 32767 ? -32768 : -high;
+	if (!prepare_walk(high))
+		return;
+
+	left_shift_alone_leaves_pad_idle();
+	left_shift_with_w_walks_forward(high);
+	repeated_shift_keeps_walking(high);
+	w_and_d_walk_up_right(high);
+	s_and_a_walk_down_left(low);
+	releasing_left_shift_restores_full_travel();
+	right_shift_keeps_full_travel();
+	pressing_left_shift_again_resumes_walking(low);
+
+	walking_leaves_other_controls_unchanged();
+	releasing_all_controls_leaves_pad_idle();
+
+	shift_tap_walks_on_next_read(high);
+	second_read_after_tap_has_full_travel();
+
+	held_shift_and_w_walk_before_focus_loss(high);
+	losing_focus_releases_all_controls();
+	w_has_full_travel_after_focus_returns();
+	releasing_w_leaves_pad_idle();
 }
 
 /* CHANGES in test_tools.py binds F to the left trigger, V to White and
