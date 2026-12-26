@@ -123,6 +123,8 @@ int PORT_HOST_CALL port_host_saves_rest(void)
 #define PORT_BEHIND_WAIT_MS 50
 /* and with so many until the flush is done */
 #define PORT_BEHIND_MOST (32u << 20)
+/* So often such a write looks whether the game stands and waits */
+#define PORT_FLUSH_LOOK_MS 2
 
 /* what a file is to somebody who waits for it */
 static int port_file_work_of(const struct port_file *file, const char *path)
@@ -229,7 +231,12 @@ static void port_position_drop(HANDLE handle, struct port_file *file)
    program keeps busy may take seconds, and there the game's thread goes on
    reading. What is written while a flush runs is the next one's. Where the
    disk falls behind, each write waits a moment, and only a file far ahead of
-   it waits for the flush's end. */
+   it waits for the flush's end.
+
+   None of these waits is worth one of the game's. It may ask for a checkpoint
+   or a texture meanwhile and stand still until the one thread for files has
+   read it. So the write goes on without the flush, which runs to its end
+   beside it, and the next write waits again. */
 
 static pthread_mutex_t port_flusher_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t port_flusher_asked = PTHREAD_COND_INITIALIZER, port_flusher_done = PTHREAD_COND_INITIALIZER;
@@ -295,15 +302,27 @@ static int port_flusher_runs(void)
 	return port_flusher_state > 0;
 }
 
-/* under the lock: waits until the thread is done with FILE, MS milliseconds
-   at most (0: as long as it takes) */
-static void port_flusher_wait(struct port_file *file, int ms)
+/* under the lock: waits until the thread is done with FILE, however long it
+   takes */
+static void port_flusher_finish(struct port_file *file)
 {
-	const struct timespec until = port_monotonic_deadline((uint32_t)ms);
 	while (port_flusher_file == file)
-		if ((ms ? pthread_cond_clockwait(&port_flusher_done, &port_flusher_lock, CLOCK_MONOTONIC, &until) :
-			pthread_cond_wait(&port_flusher_done, &port_flusher_lock)) != 0)
-			break;
+		pthread_cond_wait(&port_flusher_done, &port_flusher_lock);
+}
+
+/* under the lock: waits for the same MS milliseconds at most (0: any time),
+   and not while the game waits. 1 where it left because of the game */
+static int port_flusher_wait(struct port_file *file, int ms)
+{
+	const int64_t end = port_monotonic_ms() + ms;
+	while (port_flusher_file == file && (!ms || port_monotonic_ms() < end))
+	{
+		const struct timespec look = port_monotonic_deadline(PORT_FLUSH_LOOK_MS);
+		if (port_game_waits_long())
+			return 1;
+		pthread_cond_clockwait(&port_flusher_done, &port_flusher_lock, CLOCK_MONOTONIC, &look);
+	}
+	return 0;
 }
 
 /* SIZE more bytes were written to an unbuffered file, which its caller holds
@@ -325,12 +344,9 @@ static void port_behind_add(HANDLE handle, struct port_file *file, DWORD size)
 		pthread_cond_signal(&port_flusher_asked);
 		if (file->no_wait)
 			file->no_wait--;
-		else
-		{
-			port_flusher_wait(file, PORT_FLUSH_WAIT_MS);
-			if (port_flusher_file == file)
-				file->no_wait = PORT_FLUSH_NO_WAIT;
-		}
+		/* (a wait given up for the game says nothing of the disk) */
+		else if (!port_flusher_wait(file, PORT_FLUSH_WAIT_MS) && port_flusher_file == file)
+			file->no_wait = PORT_FLUSH_NO_WAIT;
 	}
 	else if (file->behind >= PORT_BEHIND_MANY && port_flusher_file != file)
 	{
@@ -825,7 +841,7 @@ void WINAPI port_FlushFileBuffers(HANDLE handle)
 			   header's write has to fail. This flush was for all of it, but
 			   an error may have gone to the one that ran beside it. */
 			pthread_mutex_lock(&port_flusher_lock);
-			port_flusher_wait(file, 0);
+			port_flusher_finish(file);
 			pthread_mutex_unlock(&port_flusher_lock);
 		}
 		if (e)

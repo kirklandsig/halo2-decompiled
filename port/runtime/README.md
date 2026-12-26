@@ -288,7 +288,8 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `
 - **The copies go to the disk as they are written**, as on the console: a thread of the runtime's (`port_flusher` in
   `files.c`) flushes a file the game opened unbuffered, 4 MB and more at a time. The game has one thread for files,
   textures and sounds alike. It waits 0.15 s at most for such a flush, and not for the next four where that was too
-  short: another program keeps the disk busy. It waits for the disk at a copy's end and from 32 MB behind. A flush
+  short: another program keeps the disk busy. It waits no longer either once the game stands and waits for it, as at
+  a return to a checkpoint: the flush goes on beside it. It waits for the disk at a copy's end and from 32 MB behind. A flush
   that fails is a later write's failure, so no copy with a lost piece gets the header that calls it whole, and one cut
   off, also by the power, is made again.
 

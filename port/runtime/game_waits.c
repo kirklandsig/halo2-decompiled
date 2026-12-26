@@ -24,6 +24,10 @@
 /* The file thread has nothing in hand for a moment between two pieces of one
    file. For so long the wait keeps the name it has. */
 #define PORT_WORK_GAP_NS 5000000u
+/* A wait of two turns that has lasted so long is one that a player may see. The
+   loading screen gives up the processor once and then sleeps or draws: that is
+   a wait of one turn, for the copy of its map. */
+#define PORT_WAIT_LONG_US 2000u
 
 static __thread int port_waits_mine; /* set on the game's thread */
 static struct port_game_waits port_waits;
@@ -38,6 +42,20 @@ static struct
 	uint64_t work_seen; /* and when it was last seen with it */
 	uint64_t unnamed;   /* the wait's time before the file thread came to anything */
 } port_wait;
+
+/* the same for the file thread to look at (port_game_waits_long). The stamps
+   are microseconds of which only the difference counts */
+static struct
+{
+	uint32_t begun, last;
+	int turns;
+	int in_turn; /* the thread has given up the processor just now */
+} port_wait_shown;
+
+static void port_show(uint32_t *stamp, uint64_t ns)
+{
+	__atomic_store_n(stamp, (uint32_t)(ns / 1000u), __ATOMIC_RELAXED);
+}
 
 /* the thread's processor time, 0 where the host does not count it */
 static uint64_t port_own_ns(void)
@@ -67,7 +85,12 @@ void port_wait_turn(const void *place)
 		port_wait.last = port_wait.work_seen = now;
 		port_wait.unnamed = 0;
 		port_wait.last_own = port_own_ns();
+		__atomic_store_n(&port_wait_shown.turns, 0, __ATOMIC_RELAXED);
+		port_show(&port_wait_shown.begun, now);
 	}
+	if (port_wait_shown.turns < 2)
+		__atomic_store_n(&port_wait_shown.turns, port_wait_shown.turns + 1, __ATOMIC_RELAXED);
+	__atomic_store_n(&port_wait_shown.in_turn, 1, __ATOMIC_RELEASE);
 	sched_yield();
 	work = __atomic_load_n(&port_work_now, __ATOMIC_RELAXED);
 	/* (first, as Windows may take long to say it, and the next turn is near) */
@@ -92,6 +115,18 @@ void port_wait_turn(const void *place)
 		port_wait.unnamed = 0;
 	}
 	port_wait.last = now;
+	port_show(&port_wait_shown.last, now);
+	__atomic_store_n(&port_wait_shown.in_turn, 0, __ATOMIC_RELEASE);
+}
+
+int port_game_waits_long(void)
+{
+	const int in_turn = __atomic_load_n(&port_wait_shown.in_turn, __ATOMIC_ACQUIRE);
+	const uint32_t begun = __atomic_load_n(&port_wait_shown.begun, __ATOMIC_RELAXED), now = (uint32_t)(port_monotonic_ns() / 1000u);
+	if (__atomic_load_n(&port_wait_shown.turns, __ATOMIC_RELAXED) < 2 || now - begun < PORT_WAIT_LONG_US)
+		return 0;
+	/* (between two turns it looks at its flag, for a moment) */
+	return in_turn || now - __atomic_load_n(&port_wait_shown.last, __ATOMIC_RELAXED) < PORT_WAIT_GAP_NS / 1000;
 }
 
 void port_work_begin(int work)

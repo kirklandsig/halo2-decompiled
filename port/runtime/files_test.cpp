@@ -808,6 +808,47 @@ static void game_waits()
 	DeleteFileA("n:\\savegame1.bin");
 }
 
+/* a map's copy waits for its flush, and the game for the file thread: the game goes first */
+static void copy_gives_way_to_the_game()
+{
+	HANDLE copy = create("z:\\cache001.map", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
+	bool whole;
+	DWORD alone, before_the_game = 1000;
+	/* nobody waits: the write that begins the flush stays for it */
+	g_flushes_done = g_flushes = 0;
+	g_flush_ms = 60;
+	DWORD begun = GetTickCount();
+	write_a_copy_that_flushes(copy);
+	alone = GetTickCount() - begun;
+	/* the game waits, on a disk that would take as long as the write may wait (a busy PC: with some tries) */
+	bool went_on = false;
+	for (int i = 0; i < 10 && !went_on; i++)
+	{
+		FlushFileBuffers(copy);
+		g_flushes_done = g_flushes = 0;
+		g_flush_ms = 140;
+		begun = GetTickCount();
+		waited_for(write_a_copy_that_flushes, copy, &whole);
+		before_the_game = GetTickCount() - begun;
+		went_on = before_the_game < 100 && g_flushes == 1 && !g_flushes_done;
+	}
+	printf("     a write that begins a flush of 60 ms: %lu ms; one of 140 ms with the game waiting: %lu ms\n", alone, before_the_game);
+	TEST_CHECK("WriteFile", "the write that begins a flush waits for it while the game does not wait", alone >= 55);
+	TEST_CHECK("WriteFile", "and goes on without it when the game stands and waits", went_on);
+	/* the flush runs to its end, and the game's own waits for all of it */
+	FlushFileBuffers(copy);
+	TEST_CHECK("FlushFileBuffers", "the flush that was left goes to its end, and the last one waits for it", g_flushes_done == g_flushes && g_flushes == 2);
+	/* no slow disk for that: the next write waits again */
+	g_flush_ms = 60;
+	begun = GetTickCount();
+	write_a_copy_that_flushes(copy);
+	TEST_CHECK("WriteFile", "after a flush left for the game the next one is waited for", GetTickCount() - begun >= 55);
+	g_flush_ms = -1;
+	FlushFileBuffers(copy);
+	CloseHandle(copy);
+	DeleteFileA("z:\\cache001.map");
+}
+
 #ifdef __ELF__
 static void failed_listing()
 {
@@ -1179,6 +1220,7 @@ int main()
 	copies_on_each_disk();
 	copy_ahead_of_its_disk();
 	game_waits();
+	copy_gives_way_to_the_game();
 	flush_beside_a_failing_one(false);
 	flush_beside_a_failing_one(true);
 	copy_lengths();
