@@ -1,6 +1,8 @@
 /* The session interface keeps up to four local users in sync with each roster and lets the party
    leader choose the game. The active session is the party through matchmaking and the match
-   from its start through its results. */
+   from its start through its results. Start with network_session_interface_update for the users,
+   the network_session_interface_set functions for the choices of the leader and
+   network_session_check_hopper_eligibility for whether a playlist, or hopper, takes the party. */
 
 #ifndef SESSION_LOCAL_USERS_H
 #define SESSION_LOCAL_USERS_H
@@ -41,21 +43,24 @@ struct s_sort_key
 };
 
 struct s_game_variant;
+struct s_network_session_list;
 struct s_session_id;
 class c_network_game_session;
 struct s_session_member;
 struct s_network_session_player;
 
-/* The best host candidate's upload rate sets the player limit. Without a party the limit is zero. */
+/* Returns how many players the party can have. The best host candidate's upload rate sets the limit.
+   Without a party it is zero. */
 long __fastcall network_session_interface_player_limit(void);
 
 /* Compares account IDs and, if requested, guest numbers. A null pointer never matches. */
 bool __fastcall xuid_equal(XUID const *left, XUID const *right, bool compare_guest_number);
 
 /* Clears local users and settings, keeps the list of session pointers and returns true. */
-bool __fastcall network_session_interface_initialize(void *session_list);
+bool __fastcall network_session_interface_initialize(s_network_session_list *session_list);
 
-/* The party leader can change lobby settings even when another machine hosts the session. */
+/* True if this machine leads a party that is in the lobby and so can change its settings. Another machine can
+   host the session. */
 bool __fastcall network_session_interface_local_is_lobby_leader(void);
 
 /* Returns the party's e_party_purpose, or _party_purpose_none without a live party. */
@@ -65,7 +70,7 @@ long __fastcall network_session_interface_get_lobby_mode(void);
    variant clears the rules. Returns false if any step fails. */
 bool __stdcall network_session_interface_set_variant(s_game_variant *variant);
 
-/* The party's matchmaking list index selects the hopper. NONE means there is no selection. */
+/* Returns the index of the party's playlist, or NONE without a selection. */
 long __fastcall network_session_interface_get_hopper_index(void);
 
 /* Returns an e_network_session_privacy. Without a live party it is public. */
@@ -85,13 +90,15 @@ void __fastcall network_session_interface_clear_user(long user_index);
    made from the machine address and slot. */
 long __stdcall network_session_interface_allocate_user(dword *xuid);
 
-/* An unused slot returns false and leaves the output untouched. */
+/* Copies a local user's XUID, the online ID. Returns false for an unused slot and leaves the output untouched. */
 bool __fastcall network_session_interface_get_user_xuid(long user_index, XUID *xuid);
 
-/* Returns false for an unused slot. All outputs are optional. The settings fill one s_player_properties. */
+/* Copies a local user's controller index, settings and voice flags. Returns false for an unused slot. All outputs
+   are optional. The settings fill one s_player_properties. */
 bool __fastcall network_session_interface_get_user_properties(
 	long user_index, long *controller_index, byte *properties, long *voice_flags);
 
+/* Replaces a local user's XUID, for example when a local ID gives way to an online one. */
 void __fastcall network_session_interface_set_user_xuid(long user_index, const XUID *xuid);
 
 /* Copies one s_player_properties and the controller and voice settings for the next roster update. */
@@ -114,10 +121,10 @@ bool __fastcall network_session_interface_get_map_selection(long *campaign_id, l
 /* Returns the active session's multiplayer rules, or a null pointer unless the session is live. */
 byte *__fastcall network_session_interface_get_game_variant(void);
 
-/* The active session supplies the campaign difficulty. NONE means no difficulty is available. */
+/* Returns the active session's campaign difficulty, or NONE if none is available. */
 short __fastcall network_session_interface_get_campaign_difficulty(void);
 
-/* The lobby counts down in seconds. NONE means the countdown is inactive. */
+/* Returns the seconds left on the party's countdown, or NONE while it is inactive. */
 long __fastcall network_session_interface_get_countdown_seconds(void);
 
 /* Returns the party's e_countdown_delay, or _countdown_delay_none while the timer is inactive. */
@@ -132,13 +139,13 @@ bool __fastcall network_session_interface_get_id(s_session_id *id, byte *key);
 /* Returns the party's e_network_session_type, or NONE without a live party. */
 long __fastcall network_session_interface_get_network_type(void);
 
-/* Searches the active roster for the account ID and guest number. */
+/* Tells whether the active session has a player with this XUID, comparing account ID and guest number. */
 bool __fastcall network_session_interface_has_user(const XUID *xuid);
 
-/* Returns the live party's listing ID, or a null pointer if none is available. */
+/* Returns the ID of the live party's entry in the online listings, or a null pointer if it has none. */
 s_session_id *__fastcall network_session_interface_get_listing_id(void);
 
-/* The left entry follows the right if it has a lower team score or, on a tie, a lower player score.
+/* True if the left player ranks below the right one: by a lower team score or, on a tie, a lower player score.
    Equal scores favor the lower player index. */
 bool __stdcall sort_key_less_than(const s_sort_key *left, const s_sort_key *right, void *unused);
 
@@ -150,47 +157,51 @@ long __fastcall network_session_interface_get_map_load_status(long *percent);
    zero on failure or without a live session. Members without a status do not hold up the others. */
 long __fastcall network_session_interface_get_members_status(long *progress);
 
-/* Adding a player requires a public party with room for another player. A campaign difficulty selection or
-   any stage from matchmaking through post-match blocks additions. */
+/* Tells whether another player can be added to the party. It must be public and have room. A campaign difficulty
+   selection or any stage from matchmaking through post-match blocks additions. */
 bool __fastcall network_session_interface_can_add_player(void);
 
-/* The caller can omit any output. The member and player arrays belong to the live session. */
+/* Reads a session's roster. Returns false and leaves all outputs untouched unless the session is live.
+   The caller can omit any output. The member and player arrays belong to the session. */
 bool __fastcall network_session_get_membership(
 	c_network_game_session *session, long *membership_version, long *local_member_index, long *host_member_index,
 	long *leader_member_index, long *member_count, s_session_member **members, long *player_count,
 	dword *player_mask, s_network_session_player **players);
 
-/* Only the party leader can pass leadership to a remote player's machine. The host and roster stay the same. */
+/* Passes the party's leadership from this machine to a remote player's. The host and roster stay the same.
+   With a remote host, true means only that the request was made. */
 bool __fastcall network_session_interface_delegate_leader(long player_index);
 
-/* Only the party leader can remove a remote machine. All players on it leave together. */
+/* Asks to remove a remote player's machine from the party. All players on it leave together. Only the leader may ask.
+   True does not guarantee removal: the host may be handing off control or disbanding the session. */
 bool __fastcall network_session_interface_boot_player_machine(long player_index);
 
-/* Only the leader changes the campaign, map and scenario path. Other members of a live party report
-   success without changing the selection. */
+/* Selects the party's campaign, map and scenario path if this machine leads it. Other members of a live party
+   report success without changing the selection. */
 bool __fastcall network_session_interface_set_map_selection(long campaign_id, long map_id, const char *scenario_path);
 
-/* Only the lobby leader can choose an e_party_purpose. */
+/* Sets the party's e_party_purpose. Only the lobby leader can. */
 bool __fastcall network_session_interface_set_lobby_mode(long lobby_mode);
 
-/* A successful map selection by the lobby leader cancels the countdown. */
+/* Requests a map change as the lobby leader and, if that request could be made, a stop to the countdown.
+   With a remote host, true means only that both requests were made. */
 bool __fastcall network_session_interface_set_map_selection_and_stop_countdown(
 	long campaign_id, long map_id, const char *scenario_path);
 
-/* The lobby leader sets the difficulty and stops the countdown. NONE clears the difficulty. */
+/* Requests a campaign difficulty as the lobby leader and then a stop to the countdown. NONE clears the difficulty. */
 bool __fastcall network_session_interface_set_campaign_difficulty(short difficulty);
 
-/* After the lobby leader requests a hopper, the interface refreshes statistics and local players even if
-   the request fails. */
+/* Requests a playlist for the party as the lobby leader. The interface then refreshes statistics and local players
+   even if the request fails. */
 bool __fastcall network_session_interface_set_hopper(long hopper_index);
 
-/* Only the leader of a live party may change its e_network_session_privacy. */
+/* Sets the party's e_network_session_privacy. Only the leader of a live party can. */
 bool __fastcall network_session_interface_set_privacy(long privacy);
 
-/* Only the party leader may publish the byte that tells other players the settings are being edited. */
+/* Publishes the byte that tells other players whether the leader edits the settings. Only the party leader can. */
 bool __fastcall network_session_interface_set_leader_editing_flags(const byte *leader_edits);
 
-/* The leader can request an early finish while the party is in a game. */
+/* Asks for an early end of the party's game as its leader. */
 bool __fastcall network_session_interface_request_end(void);
 
 /* Requests a countdown in seconds for a valid local user. Only the leader can start or stop it. Others
@@ -198,18 +209,20 @@ bool __fastcall network_session_interface_request_end(void);
 bool __fastcall network_session_interface_start_countdown(
 	long user_index, bool start, long countdown, long delay);
 
-/* Clears request times and refusals on slot reuse. Until this machine starts leaving a live session,
-   reports its settings and checks local users against the roster. The host also assigns player settings. */
+/* Brings one session up to date with this machine. Until it starts leaving a live session, it reports its
+   settings and checks local users against the roster. The host also assigns player settings. Reuse of a session slot
+   clears its request times and refusals. */
 void __fastcall network_session_interface_update_session(c_network_game_session *session);
 
 /* Refreshes map progress and player levels once, then updates each open session. */
 void __fastcall network_session_interface_update(void);
 
-/* A voice update preserves the user's other settings while refreshing the controller and voice flags. */
+/* Refreshes a local user's controller index and voice flags and preserves the other settings. */
 void __fastcall voice_update_local_properties(long controller_index);
 
-/* The map update selects the playlist whose level is displayed. The party's playlist supplies the
-   matchmaking level and rating. The highest level covers ranked playlists whose maps are present.
+/* Updates a local user's displayed level, highest level and the level and rating for matchmaking. The party's
+   playlist supplies the last two. The displayed level belongs to the playlist of the session whose map this machine
+   loads, which from matchmaking on is the match. The highest level covers ranked playlists whose maps are present.
    A missing ranked level ends the scan and leaves the highest level unknown. */
 void __stdcall network_session_interface_update_ratings(long user_index);
 

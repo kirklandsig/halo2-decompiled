@@ -90,7 +90,7 @@ void network_shut_down_subsystems(void)
 				((s_network_dispatch_context *)g_session_message_dispatcher)->gateway->handler = 0;
 				handler->gateway = 0;
 			}
-			handler->session_manager = 0;
+			handler->session_list = 0;
 			handler->messages = 0;
 			handler->packet_link = 0;
 			handler->initialized = false;

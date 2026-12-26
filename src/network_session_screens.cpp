@@ -1657,8 +1657,7 @@ enum
 	_text_matchmaking_title_match_found = 0x16000441
 };
 
-// Returns the text of the screen's title for the stage of matchmaking. Mode 1 is the stage of inactive matchmaking,
-// mode 4 that of a stopped search.
+// Returns the text of the screen's title for the stage of matchmaking.
 // @retail 0x251bff
 long c_matchmaking_screen::get_title()
 {
@@ -1666,9 +1665,9 @@ long c_matchmaking_screen::get_title()
 	{
 	case _matchmaking_stage_none:
 		return _text_matchmaking_title_none;
-	case _matchmaking_stage_mode_1:
+	case _matchmaking_stage_inactive:
 		return _text_matchmaking_title_inactive;
-	case _matchmaking_stage_mode_4:
+	case _matchmaking_stage_stopped:
 		return _text_matchmaking_title_stopped;
 	case _matchmaking_stage_searching:
 		return _text_matchmaking_title_searching;
@@ -3218,7 +3217,7 @@ void c_matchmaking_screen::update_tree()
 		if (!online_is_logged_on() || !player_slot_count_active())
 		{
 			// Matchmaking counts as inactive from here on.
-			matchmaking_stage = _matchmaking_stage_mode_1;
+			matchmaking_stage = _matchmaking_stage_inactive;
 			matchmaking_screen_ask_to_leave(this, 0);
 		}
 	}

@@ -7,8 +7,8 @@
 class c_ui_screen;
 struct s_screen_parameters;
 
-/* Sets clears_history in the supplied parameters so Back cannot reopen the previous menu.
-   Queues the screen in the requested window and returns it. */
+/* Queues the joining screen in the requested window and returns it.
+   Sets clears_history in the supplied parameters so Back cannot reopen the previous menu. */
 c_ui_screen *__stdcall session_joining_screen_load(s_screen_parameters *parameters);
 
 #endif
