@@ -52,7 +52,6 @@ enum
 	k_unit_hand_count = 2,
 	k_unit_weapon_slot_count = 4,
 	k_unit_grenade_type_count = 2,
-	k_update_grenade_counts = 0x400000,
 	_weapon_cannot_be_stowed_bit = 3
 };
 

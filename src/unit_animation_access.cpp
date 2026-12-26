@@ -26,7 +26,6 @@ enum
 	_animation_channel_blend = 0x800004d,
 	_animation_mode_retreat = 0x4000089,
 	_unit_mode_ignores_facing = 0x6000084,
-	_unit_mode_skip_idle_turn = 0x7000039,
 	_animation_mode_impulse_reaction = 0x70000c9,
 	k_stance_preload_requests = 4,
 	k_animation_lookup_no_flags = 0

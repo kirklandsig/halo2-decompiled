@@ -90,7 +90,7 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 	}
 
 	s_variant_item *entry = &((s_variant_item *)data->data)[*item & 0xffff];
-	byte name[0x100];
+	byte name[k_saved_game_full_name_capacity * (long)sizeof(word)];
 	long selected_file_index = entry->variant;
 
 	/* a saved variant, or any variant outside edit mode */

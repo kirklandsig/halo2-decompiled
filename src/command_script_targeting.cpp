@@ -26,7 +26,6 @@ enum
 {
 	_unit_mode_ignores_facing = 0x06000084,
 	_animation_mode_retreat = 0x04000089,
-	_animation_mode_death_delay = 0x07000039,
 	_animation_mode_impulse_reaction = 0x070000c9
 };
 
@@ -305,7 +304,7 @@ long g_command_script_animation_mode_table[k_command_script_animation_mode_count
 	_unit_mode_ignores_facing,
 	_animation_mode_default,
 	_animation_mode_retreat,
-	_animation_mode_death_delay,
+	_unit_mode_skip_idle_turn,
 	_animation_mode_impulse_reaction,
 	_animation_flinch
 };

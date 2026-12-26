@@ -14,7 +14,8 @@ enum { k_object_camera_long_count = 12 };
 struct s_bloom_overrides;
 struct s_new_hud_globals;
 
-/* Scripts can switch lights over time or disable their rendering separately. */
+/* Scripts can switch lights over time or disable their rendering separately.
+   While is_switched_on is set, the end of the grace period alone cannot turn off a flashlight. */
 struct s_light_globals
 {
 	bool is_switched_on;

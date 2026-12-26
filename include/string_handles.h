@@ -34,6 +34,7 @@ enum string_handle
 	_animation_mode_default = 0x6000086,
 	_animation_mode_after_script = 0x6000085,
 	_animation_mode_crouched = 0x6000087,
+	_unit_mode_skip_idle_turn = 0x7000039,
 	_animation_mode_menu_preview = 0x20001b3,
 	_animation_default_weapon_class = 0x7000083,
 	_animation_dual_weapon_class = 0x400054b,
@@ -42,6 +43,16 @@ enum string_handle
 
 	/* Unit and vehicle function. */
 	_unit_function_boost = 0x5000581,
+
+	/* Dialogue gesture slots in g_vocalization_animation_table. */
+	_animation_gesture_immediate_2 = 0x5000768,
+	_animation_gesture_directed_5 = 0x5000769,
+	_animation_gesture_directed_6 = 0x500076a,
+	_animation_gesture_directed_7 = 0x500076b,
+	_animation_gesture_immediate_8 = 0x400076c,
+	_animation_gesture_directed_9 = 0x400076d,
+	_animation_gesture_directed_10 = 0x700076e,
+	_animation_gesture_immediate_11 = 0x800076f,
 
 	/* Idle, surprise and movement animations. */
 	_animation_idle = 0x400000c,

@@ -22,7 +22,8 @@
 #define k_eye_backstep_hit_fraction 0.9f
 #define k_eye_wall_clearance 0.05f
 
-// The fast lunge flag is meaningful only while the biped uses lunge physics.
+// This view of s_biped_record reads _biped_lunge_crouch_bit as a bit field and the fast lunge
+// byte in s_biped (bipeds.cpp) as a bool. Both apply only during lunge physics.
 struct s_unit_eye_object : s_unit_record
 {
 	word : 13;
@@ -36,6 +37,7 @@ struct s_unit_eye_object : s_unit_record
 CHECK_OFFSET(s_unit_eye_object, physics_mode, 0x3dc);
 CHECK_OFFSET(s_unit_eye_object, is_fast_lunge, 0x3f8);
 
+// This view of s_unit_header in unit_record.h points to a unit with the lunge fields used for eye height.
 struct s_unit_eye_object_header
 {
 	byte unknown00[8];

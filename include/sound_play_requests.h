@@ -17,9 +17,9 @@ struct s_sound_marker;
 struct s_sound_source_callbacks;
 struct s_location;
 
-/* The label names platform playback settings. A non-null variant points to the two bytes
-   of s_sound_permutation_choice, pitch range first. sound_play_at_marker_position uses
-   only the tag and scale. */
+/* The label names platform playback settings. On a node, a non-null variant points to the two bytes
+   of s_sound_permutation_choice, pitch range first. Fixed-position and nonspatial playback ignore it.
+   sound_play_at_marker_position uses only the tag and scale. */
 struct s_sound_label_play
 {
 	long label;

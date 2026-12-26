@@ -27,6 +27,9 @@
 #include "session_local_users.h"
 #include "party_and_match_sessions.h"
 #include "matchmaking_hopper_list.h"
+#include "matchmaking_hopper.h"
+#include "network_qos.h"
+#include "map_tags_and_load_progress.h"
 #include "session_lobby.h"
 #include "window_manager.h"
 #include "level_catalog.h"
@@ -59,8 +62,6 @@ struct s_campaign_path_entry;
 
 struct s_player_clan_roster_entry;
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
-
-real __stdcall map_load_get_progress(byte *map_name, long mode, long type = 0);
 
 /* It begins with the s_gamepad_preferences of the four controllers. */
 extern byte g_input_gamepad_globals[];
@@ -260,7 +261,7 @@ void __stdcall parse_variant(long string_handle, word *buffer)
 // @retail 0x22d52e
 void __stdcall parse_hopper_name(long string_handle, word *buffer)
 {
-	word name[0x10];
+	word name[k_matchmaking_hopper_name_length];
 	long hopper = network_session_interface_get_hopper_index();
 
 	if (hopper != NONE)
@@ -277,7 +278,7 @@ void __stdcall parse_hopper_name(long string_handle, word *buffer)
 // @retail 0x22d566
 void __stdcall parse_hopper_description(long string_handle, word *buffer)
 {
-	word description[0x80];
+	word description[k_matchmaking_hopper_description_length];
 	long hopper = network_session_interface_get_hopper_index();
 
 	if (hopper != NONE)
@@ -454,7 +455,8 @@ void __stdcall parse_map_load_percent(long string_handle, word *buffer)
 
 	if (entry)
 	{
-		progress = map_load_get_progress(entry + offsetof(s_campaign_path_entry, map_path), 0);
+		progress = map_load_get_progress(entry + offsetof(s_campaign_path_entry, map_path),
+			_map_load_progress_fraction, _map_type_campaign);
 	}
 	unicode_string_format(buffer, (const word *)L"%d", (long)(progress * 100.0f));
 }
@@ -502,16 +504,7 @@ void __stdcall parse_leader(long string_handle, word *buffer)
 // @retail 0x22d85f
 void __stdcall parse_qos(long string_handle, word *buffer)
 {
-	struct
-	{
-		long probes_sent;
-		long probes_received;
-		long rtt_minimum;
-		long rtt_median;
-		long bandwidth_up;
-		long bandwidth_down;
-		byte unknown18[8];
-	} qos;
+	s_qos_result qos;
 	long estimated_bandwidth;
 	long player_limit;
 	long nat_type;
@@ -536,10 +529,10 @@ void __stdcall parse_qos(long string_handle, word *buffer)
 			value = qos.rtt_median;
 			break;
 		case _text_token_qos_download_bandwidth:
-			kilobits = (real)qos.bandwidth_down * k_kilobits_per_bit;
+			kilobits = (real)qos.downstream_bits_per_second * k_kilobits_per_bit;
 			goto print_real;
 		case _text_token_qos_upload_bandwidth:
-			kilobits = (real)qos.bandwidth_up * k_kilobits_per_bit;
+			kilobits = (real)qos.upstream_bits_per_second * k_kilobits_per_bit;
 			goto print_real;
 		case _text_token_qos_maximum_machines:
 			value = player_limit;
@@ -1222,7 +1215,7 @@ void __stdcall parse_target_player_clan_level(long string_handle, word *buffer)
 {
 	s_local_clan_info clan;
 	s_clan_membership membership;
-	long name_id = 0;
+	long name_id = _string_id_none;
 
 	window_manager_get_target_clan((s_target_clan_words *)&clan, (s_target_clan_member_words *)&membership);
 	if (clan.clan_id && membership.member_id)
@@ -1251,7 +1244,7 @@ void __stdcall parse_target_player_clan_level(long string_handle, word *buffer)
 void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
 {
 	s_clan_membership membership;
-	long name_id = 0;
+	long name_id = _string_id_none;
 
 	if (player_slot_get_clan_roster_entry(g_online_player_data.controller_index,
 		(s_player_clan_roster_entry *)&membership) && membership.member_id)

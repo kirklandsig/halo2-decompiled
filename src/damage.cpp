@@ -2581,7 +2581,7 @@ real damage_calculate_base_amount(s_damage_event *event, byte const *definition_
 	return damage;
 }
 
-void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event const *event, s_damage_report const *report);
+void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event const *event, s_damage_report *report);
 void creature_controller_on_death(long object_index, word damage_type, long attacker_index);
 
 /* The pragma is there to match the original's code. */

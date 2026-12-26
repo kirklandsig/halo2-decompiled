@@ -141,7 +141,6 @@ enum
 	k_unit_eye_target = 0x8000,
 	k_unit_eye_target_high = 0x80,
 	k_unit_watch_player = 1,
-	_unit_mode_skip_idle_turn = 0x7000039,
 	_animation_default_overlay = 0x10000551,
 	_animation_aim_raised = 0xc000026,
 	_animation_aim_lowered = 0xe000028,
@@ -200,7 +199,9 @@ struct s_unit_animation_object_header
 	s_unit_animation_object *object;
 };
 
-/* The animation control of a unit.
+/* The same block as s_unit_animation_control in unit_animation_access.h. This view stores the delay
+   as an unsigned byte and the angle limits as longs. The stance lookup decrements a signed delay.
+   Aiming screens write the limits as reals.
    flags, besides the named ones: bit 2 the unit stays at the end of its death animation, bit 3 a fatal hit
    came from behind, bit 4 a scripted animation plays, bits 5 and 6 the limits of the aiming and the look
    angles are valid.
@@ -303,15 +304,15 @@ bool unit_animation_state_can_repeat(long unit_index)
 		switch (UNIT_ANIMATION_STATE(unit)->current_set)
 		{
 		case _animation_exit:
-		case 0x400076c:
-		case 0x400076d:
+		case _animation_gesture_immediate_8:
+		case _animation_gesture_directed_9:
 		case _animation_melee:
 		case _animation_draw:
 		case _animation_board:
-		case 0x5000768:
-		case 0x5000769:
-		case 0x500076a:
-		case 0x500076b:
+		case _animation_gesture_immediate_2:
+		case _animation_gesture_directed_5:
+		case _animation_gesture_directed_6:
+		case _animation_gesture_directed_7:
 		case _animation_random_idle:
 		case _animation_hard_flinch:
 		case _animation_enter_vertical:
@@ -320,10 +321,10 @@ bool unit_animation_state_can_repeat(long unit_index)
 		case 0x700000d:
 		case _animation_flinch:
 		case _animation_takeoff:
-		case 0x700076e:
+		case _animation_gesture_directed_10:
 		case _animation_eject:
 		case _animation_squad_spawn:
-		case 0x800076f:
+		case _animation_gesture_immediate_11:
 		case _animation_turn_left:
 		case _animation_dive_back:
 		case _animation_dive_left:
@@ -1379,17 +1380,17 @@ bool unit_animation_can_hold_parent(long unit_index)
 			switch (UNIT_ANIMATION_STATE(unit)->current_set)
 			{
 			case _animation_exit:
-			case 0x400076c:
-			case 0x400076d:
+			case _animation_gesture_immediate_8:
+			case _animation_gesture_directed_9:
 			case _animation_board:
-			case 0x5000768:
-			case 0x5000769:
-			case 0x500076a:
-			case 0x500076b:
+			case _animation_gesture_immediate_2:
+			case _animation_gesture_directed_5:
+			case _animation_gesture_directed_6:
+			case _animation_gesture_directed_7:
 			case _animation_hard_flinch:
-			case 0x700076e:
+			case _animation_gesture_directed_10:
 			case _animation_eject:
-			case 0x800076f:
+			case _animation_gesture_immediate_11:
 			case 0xa000767:
 			case _animation_death_grounded:
 			case _animation_surprise_rear:
@@ -1516,13 +1517,13 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 		switch (name)
 		{
 		case _animation_exit:
-		case 0x400076c:
-		case 0x400076d:
+		case _animation_gesture_immediate_8:
+		case _animation_gesture_directed_9:
 		case _animation_board:
-		case 0x5000768:
-		case 0x5000769:
-		case 0x500076a:
-		case 0x500076b:
+		case _animation_gesture_immediate_2:
+		case _animation_gesture_directed_5:
+		case _animation_gesture_directed_6:
+		case _animation_gesture_directed_7:
 		case _animation_random_idle:
 		case _animation_hard_flinch:
 		case _animation_enter_vertical:
@@ -1530,9 +1531,9 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 		case _animation_plant_weapon:
 		case _animation_flinch:
 		case _animation_takeoff:
-		case 0x700076e:
+		case _animation_gesture_directed_10:
 		case _animation_eject:
-		case 0x800076f:
+		case _animation_gesture_immediate_11:
 		case _animation_dive_back:
 		case _animation_dive_left:
 		case _animation_dive_forward:
@@ -1645,17 +1646,17 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 		case _animation_scripted:
 			result = interruptible;
 			break;
-		case 0x400076c:
-		case 0x400076d:
-		case 0x5000768:
-		case 0x5000769:
-		case 0x500076a:
-		case 0x500076b:
+		case _animation_gesture_immediate_8:
+		case _animation_gesture_directed_9:
+		case _animation_gesture_immediate_2:
+		case _animation_gesture_directed_5:
+		case _animation_gesture_directed_6:
+		case _animation_gesture_directed_7:
 		case _animation_random_idle:
 		case _animation_flinch:
 		case _animation_takeoff:
-		case 0x700076e:
-		case 0x800076f:
+		case _animation_gesture_directed_10:
+		case _animation_gesture_immediate_11:
 		case _animation_prepare_jump:
 		case _animation_smash_ahead_or_left:
 		case 0xa000767:
@@ -2327,16 +2328,6 @@ void unit_eyes_look_at_target(long unit_index, dword const *node_mask, long node
 	}
 }
 
-struct s_sound_label_play;
-// The label selects platform playback settings. The speaker keeps the returned playing_sound_index.
-struct s_dialogue_sound_play
-{
-	long label;
-	long tag_index;
-	real scale;
-	void const *permutation;
-};
-
 // Starts a pending sound on the first tick and notifies listeners after the delay or at line end,
 // whichever comes first. The line ends after the sound and its pause. Each tick advances the cry
 // timers and moves the sound overlay weight toward zero by at most 0.1.
@@ -2378,12 +2369,12 @@ void unit_dialogue_spoken_line_advance(long unit_index)
 				long playback_label = dialogue_state->playback_label;
 				if (dialogue_state->request.record_index == NONE)
 					sound_choose_permutation(sound_tag_index, &dialogue_state->request.permutation, NULL);
-				s_dialogue_sound_play sound;
+				s_sound_label_play sound;
 				sound.tag_index = dialogue_state->request.sound_tag_index;
 				sound.scale = 1.0f;
 				sound.label = playback_label;
-				sound.permutation = &dialogue_state->request.permutation;
-				dialogue_state->playing_sound_index = sound_play_on_marker(unit_index, _marker_head, (s_sound_label_play const *)&sound);
+				sound.variant = (char const *)&dialogue_state->request.permutation;
+				dialogue_state->playing_sound_index = sound_play_on_marker(unit_index, _marker_head, &sound);
 			}
 			vocalization_on_playback_start(dialogue_state->request.record_index, unit_index, dialogue_state->request.entry_word,
 				(long const *)&dialogue_state->request.context);
@@ -2480,7 +2471,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 	if (animation_request[1] != NONE && animation_request[1])
 	{
 		next_set = animation_request[1];
-		allow_idle = ((bool *)animation_request)[k_animation_may_interrupt_byte];
+		allow_idle = ((bool *)animation_request)[k_animation_allow_idle_byte];
 	}
 	// Only unattached units consult the current pose and stance.
 	if (unit_data->parent_index == NONE)
@@ -2497,7 +2488,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 			else
 			{
 				if (next_mode == _string_id_current)
-					next_mode = unit_animation_mode_from_stance(unit_index, ((bool *)animation_request)[k_animation_alternate_stance_byte], false);
+					next_mode = unit_animation_mode_from_stance(unit_index, ((bool *)animation_request)[k_animation_crouched_byte], false);
 				if (((s_unit_record *)unit_data)->death_delay_ticks > 0)
 					next_mode = _unit_mode_skip_idle_turn;
 				if (control->next_mode != NONE)

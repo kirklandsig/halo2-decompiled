@@ -44,7 +44,7 @@ void __fastcall unit_animation_overlay_channels_reset(long object_index);
 
 /* Get the requested mode and set while the base channel has a clip, even when paused.
    The graph may have supplied a different set. Return false with both names NONE without a clip. */
-bool __fastcall unit_animation_get_current_names(long object_index, long *mode_name, long *action_name);
+bool __fastcall unit_animation_get_current_names(long object_index, long *mode_name, long *set_name);
 
 /* Tells whether an action overlay of the unit, or one of the weapon in its other hand, is still playing. */
 bool __fastcall unit_animation_overlay_is_playing(long object_index);

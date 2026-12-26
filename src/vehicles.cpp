@@ -453,7 +453,7 @@ struct s_vehicle
 	char gear;
 	char pending_gear;
 	byte unknown38d;
-	short contact_flags;
+	short contact_flags; /* The physics step writes the unsigned word in s_vehicle_record. */
 	long suspension_samples[2];
 	long suspension_compression[2];
 	long squad_index;
@@ -3251,6 +3251,7 @@ void vehicle_update_idle_timer(long vehicle_index)
 
 		pushed = input->i * input->i + input->j * input->j + input->k * input->k > 0.001f * 0.001f;
 	}
+	// With all 16 contact bits set, the signed short promotes to -1 and differs from 65535, as in the original.
 	if ((!pushed || vehicle_is_braking(vehicle_index)) &&
 		vehicle->contact_flags != (1 << definition->physics.contact_count) - 1 &&
 		(vehicle->driver_index == NONE || !(vehicle->linear_velocity.i * vehicle->linear_velocity.i +

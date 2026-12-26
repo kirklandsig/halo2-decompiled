@@ -83,7 +83,6 @@ enum
 	_unit_variant_2 = 2,
 	k_pose_start_lookup_flags = 3,
 	_unit_mode_ignores_facing = 0x6000084,
-	_unit_mode_skip_idle_turn = 0x7000039,
 	_animation_mode_retreat = 0x4000089
 };
 

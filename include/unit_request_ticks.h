@@ -74,7 +74,7 @@ struct s_unit_actions
 	long point_target; /* Object index of the obstacle. NONE ends the action without a blow. */
 	short point_ticks; /* Ticks until the blow. */
 	short revival_hold_ticks;
-	vector3f leap_target; /* World position to leap to when the exit animation ends. */
+	vector3f leap_target; /* Copied as a vector, then read as a destination point by both ballistic solves. */
 
 	long melee_name; /* Strike animation or NONE. */
 	byte suppress_melee_hit_damage; /* A replicated strike still plays its impact. */

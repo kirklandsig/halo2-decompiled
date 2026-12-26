@@ -50,8 +50,8 @@ bool __stdcall unit_action_weapon_reload_update(long unit_index, long request_ty
    The same test passes if both load timers are NONE. */
 void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long request_type);
 
-/* The request selects a barrel, magazine or trigger. Both hands fire without blending on
-   the default channel. Other offhand requests use the second channel. */
+/* The request selects a barrel, magazine or trigger. Both hands use the default channel for
+   firing and skip the overlay blend. Other offhand requests use the second channel. */
 bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request *request);
 
 /* Require a biped with a grenade. A held weapon can block the throw. A boarding seat needs a

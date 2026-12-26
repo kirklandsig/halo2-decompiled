@@ -98,8 +98,8 @@ struct s_creature_datum : s_object_common_datum
 			byte unknown17d[3];
 			/* These three indices come from s_character_motion_header. */
 			long object_index;
-			long support_object_index;
 			long carrier_object_index;
+			long settled_carrier_index;
 			byte unknown18c[0x1a8 - 0x18c];
 			long support_component_index; /* walking physics component underfoot, or NONE */
 		};
@@ -128,8 +128,8 @@ CHECK_OFFSET(s_creature_datum, turn, 0x178);
 CHECK_OFFSET(s_creature_datum, physics, 0x17c);
 CHECK_OFFSET(s_creature_datum, mode, 0x17c);
 CHECK_OFFSET(s_creature_datum, object_index, 0x180);
-CHECK_OFFSET(s_creature_datum, support_object_index, 0x184);
-CHECK_OFFSET(s_creature_datum, carrier_object_index, 0x188);
+CHECK_OFFSET(s_creature_datum, carrier_object_index, 0x184);
+CHECK_OFFSET(s_creature_datum, settled_carrier_index, 0x188);
 CHECK_OFFSET(s_creature_datum, support_component_index, 0x1a8);
 CHECK_OFFSET(s_creature_datum, damage_ticks, 0x204);
 CHECK_OFFSET(s_creature_datum, signed_damage_ticks, 0x204);

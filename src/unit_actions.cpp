@@ -52,6 +52,7 @@
 #include "object_memory_and_update.h"
 #include "unit_seat_entry_animation.h"
 #include "unit_object_type.h"
+#include "unit_player_and_surface_entities.h"
 #include "unit_animation_access.h"
 #include "unit_animation_layers.h"
 #include "unit_animation_control.h"
@@ -666,7 +667,7 @@ bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request
 	long channel;
 	long animation_name;
 
-	// Both hands fire without blending on the default channel.
+	// Both hands fire on the default channel. Zero skips the overlay blend, but the base animation can still blend.
 	switch (request->type)
 	{
 	case _unit_request_fire_0:
@@ -781,7 +782,7 @@ void __stdcall unit_action_create_held_grenade(long unit_index)
 			if (unit->grenade_counts[unit->current_grenade_index] > 0)
 			{
 				unit->grenade_counts[unit->current_grenade_index]--;
-				simulation_object_mark_changed(unit_index, k_update_grenade_counts);
+				simulation_object_mark_changed(unit_index, k_unit_update_grenades);
 			}
 			else
 			{

@@ -9,7 +9,7 @@
 #include "layout_checks.h"
 
 /* The unit a player looks from, its seat, the camera definition it looks through and the point it looks from.
-   In a seat the unit is the vehicle. */
+   In a seat the unit is the vehicle. The view starts at the eye or the vehicle center. */
 struct s_player_control_camera
 {
 	long unit_index;

@@ -1738,8 +1738,11 @@ enum e_dialogue_gesture
 
 extern long const g_vocalization_animation_table[k_dialogue_gesture_count] =
 {
-	_string_id_none, 0x0900077e, 0x05000768, _animation_surprise_front, _animation_surprise_rear,
-	0x05000769, 0x0500076a, 0x0500076b, 0x0400076c, 0x0400076d, 0x0700076e, 0x0800076f
+	_string_id_none, 0x0900077e, _animation_gesture_immediate_2,
+	_animation_surprise_front, _animation_surprise_rear,
+	_animation_gesture_directed_5, _animation_gesture_directed_6, _animation_gesture_directed_7,
+	_animation_gesture_immediate_8, _animation_gesture_directed_9,
+	_animation_gesture_directed_10, _animation_gesture_immediate_11
 };
 
 PRIVATE inline long audio_response_ticks(real seconds)

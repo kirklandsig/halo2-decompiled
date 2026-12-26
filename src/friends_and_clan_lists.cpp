@@ -5,6 +5,7 @@
 
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
+#include "string_handles.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
@@ -710,7 +711,7 @@ void clan_list_entry_set(s_friend_player *player, s_online_player const *source,
 // @retail 0x1a4714
 void clan_rank_get_name(long rank, word *buffer)
 {
-	long string_handle = 0;
+	long string_handle = _string_id_none;
 
 	switch (rank)
 	{

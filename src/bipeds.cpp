@@ -170,7 +170,6 @@ enum
 {
 	_animation_on_dead_biped = 0x700003d,
 	_unit_mode_ignores_facing = 0x6000084,
-	_unit_mode_skip_idle_turn = 0x7000039,
 	_marker_camera_offset = 0xb0000dd,
 	_node_footstep_search = 0x60005ba
 };
@@ -441,6 +440,7 @@ enum
 };
 
 // The object table needs the full mode-specific storage. s_biped_record ends after its first dword.
+// unit_eye_position.cpp reads the crouch bit as a bit field and is_fast_lunge as a bool.
 struct s_biped
 {
 	long definition_index;
@@ -3979,8 +3979,8 @@ bool __stdcall biped_update_ragdoll_animation(long biped_object_index, long *ani
 	{
 		animation_request[0] = _string_id_current;
 		animation_request[1] = _animation_death_grounded;
-		((byte *)animation_request)[k_animation_may_interrupt_byte] = 0;
-		((byte *)animation_request)[k_animation_alternate_stance_byte] = 0;
+		((byte *)animation_request)[k_animation_allow_idle_byte] = 0;
+		((byte *)animation_request)[k_animation_crouched_byte] = 0;
 		if (biped->ragdoll_mode == _ragdoll_active)
 		{
 			result = true;
@@ -4021,13 +4021,13 @@ bool __stdcall biped_update_ragdoll_animation(long biped_object_index, long *ani
 		{
 			animation_request[0] = _animation_mode_crouched;
 			animation_request[1] = _animation_idle;
-			((byte *)animation_request)[k_animation_may_interrupt_byte] = 1;
-			((byte *)animation_request)[k_animation_alternate_stance_byte] = 1;
+			((byte *)animation_request)[k_animation_allow_idle_byte] = 1;
+			((byte *)animation_request)[k_animation_crouched_byte] = 1;
 			result = true;
 		}
 		else
 		{
-			((byte *)animation_request)[k_animation_alternate_stance_byte] = 0;
+			((byte *)animation_request)[k_animation_crouched_byte] = 0;
 		}
 	}
 	return result;
@@ -4655,7 +4655,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *anima
 			word_flags_set(&biped->biped_flags, _biped_lunge_height_started_bit, true);
 		}
 		change = biped_get_crouch_change(biped_object_index);
-		((byte *)animation_request)[k_animation_alternate_stance_byte] = bit_vector_test(&biped->unit_flags, _unit_crouching_bit);
+		((byte *)animation_request)[k_animation_crouched_byte] = bit_vector_test(&biped->unit_flags, _unit_crouching_bit);
 		if (!(bit_vector_test(&definition->biped.physics.flags, _biped_sphere_bit)) &&
 			(biped_is_airborne(biped_object_index) || lunge_crouched))
 		{

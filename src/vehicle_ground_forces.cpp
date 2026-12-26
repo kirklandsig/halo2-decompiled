@@ -36,8 +36,7 @@
 
 enum
 {
-	k_shared_impact_capacity = 32,
-	_hover_noise_curve = 8
+	k_shared_impact_capacity = 32
 };
 
 #define k_bank_steering_scale 0.31830987f
@@ -283,7 +282,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 							real phase = (((i + 1) / definition->point_count) * k_last_point_rate_bonus +
 								k_hover_noise_base_rate) * game_time_clock_tick_count() * component_time_step() *
 								k_hover_noise_rate + i * k_hover_noise_phase_step;
-							force *= 1.0f - point->wobble * (curve_evaluate_periodic(_hover_noise_curve, phase) *
+							force *= 1.0f - point->wobble * (curve_evaluate_periodic(_periodic_curve_noise_rough, phase) *
 								k_hover_noise_range + k_hover_noise_bias);
 						}
 						vector3f_add_scaled(&point->lift, &ray.normal, force, &point->lift);

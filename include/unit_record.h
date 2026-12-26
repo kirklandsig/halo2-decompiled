@@ -357,6 +357,16 @@ CHECK_OFFSET(s_unit_record, dialogue_offset, 0x342);
 CHECK_OFFSET(s_unit_record, actions_offset, 0x346);
 CHECK_SIZE(s_unit_record, 0x348);
 
+/* This view of s_object_header_datum uses an s_unit_record pointer to match the original's code.
+   Scripted animation loads it once for both uses. The weapon lookups there use only definition_index,
+   which all objects share. units.cpp and unit_eye_position.cpp use their own object pointer types. */
+struct s_unit_header
+{
+	byte unknown00[8];
+	s_unit_record *unit;
+};
+CHECK_SIZE(s_unit_header, 0xc);
+
 /* The low bit of the biped flags records loss of ground support. */
 struct s_biped_motion_flags
 {
@@ -366,7 +376,9 @@ struct s_biped_motion_flags
 CHECK_SIZE(s_biped_motion_flags, 2);
 
 /* The common part of s_biped in bipeds.cpp, ending after the first dword of mode-specific storage.
-   It keeps the last ground contact for movement, landing effects and pathfinding. */
+   It keeps the last ground contact for movement, landing effects and pathfinding.
+   Physics reads s_character_motion_header from physics_mode. The eye view reads the crouch bit
+   and the fast lunge flag. */
 struct s_biped_record : s_unit_record
 {
 	union
@@ -504,6 +516,7 @@ struct s_vehicle_record : s_unit_record
 	char gear; /* NONE before selection, 0 for reverse. */
 	char pending_gear; /* 0xfe when no shift is pending. */
 	byte unknown38d;
+	/* The idle test in vehicles.cpp reads these bits as a signed short. */
 	word contact_flags; /* Set for each contact that slides or misses the ground. */
 	/* One byte per suspension animation, from 0 to 255. Compression smooths the ray samples. */
 	long suspension_samples[k_vehicle_suspension_words];

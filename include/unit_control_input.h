@@ -20,7 +20,7 @@ enum
    the unit's current weapon selection version. NONE leaves a hand empty. */
 struct s_unit_control_input
 {
-	long stance_name; /* animation mode requested by the controller */
+	long stance_name; /* stance used to choose the animation mode */
 	short aiming_mode; /* _unit_aim_casual scales the unit's maximum aiming speed and acceleration */
 	union
 	{

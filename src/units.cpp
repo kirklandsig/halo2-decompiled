@@ -53,6 +53,7 @@ CHECK_OFFSET(s_unit_object, weapon_object_indices, 0x218);
 
 #define FLAG(bit) (1 << (bit))
 
+// The seat search reads the object type and an s_unit_object pointer from s_object_header_datum.
 struct s_unit_object_header
 {
 	short identifier;

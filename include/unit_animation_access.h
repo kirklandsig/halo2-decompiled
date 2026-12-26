@@ -49,7 +49,8 @@ struct s_animated_unit_header
 
 /* A sound adds the first frame of triggered_animation and up to twelve frames of periodic_animation
    to the pose. At zero weight, countdown values 6 through 1 briefly show frame 17 of periodic_animation
-   if it exists. */
+   if it exists. In unit_animation_layer_sampling.cpp, s_sound_animation_view splits out the index
+   and tag, and s_sound_animation_sample_tables starts at frames and reads both arrays as char. */
 struct s_unit_animation_periodic_layer
 {
 	c_animation_in_graph triggered_animation;
@@ -81,7 +82,9 @@ CHECK_SIZE(s_unit_animation_channel_blend, 0x20);
 
 /* Each unit keeps one control block alongside its base animation. Aim is relative to the unit's
    facing and look is relative to aim. Both limits run right, left, down and up in radians.
-   Each slot times one fade. */
+   Each slot times one fade. The view in unit_animation_control.cpp stores the delay as an unsigned
+   byte and the limits as longs. The reset in unit_animation_layers.cpp groups the cached poses
+   into an array. The view in unit_script_functions.cpp covers the flags and attached_object_index. */
 struct s_unit_animation_control
 {
 	word playing_impulse : 1;

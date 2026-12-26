@@ -307,7 +307,7 @@ bool c_unit_type::v15(long is_creation, long read_flags, long state_size, long s
 	if (stream_read_bit(stream))
 	{
 		bitstream_read_buffer(stream, update->grenade_counts, k_grenade_counts_bits);
-		*flags |= k_update_grenade_counts;
+		*flags |= k_unit_update_grenades;
 		long grenade_type = 0;
 		do
 		{
@@ -577,7 +577,7 @@ void c_unit_type::v31(long object_index, long flags, long state_size, long state
 	} while ((dword)slot_index < k_unit_weapon_slot_count);
 
 	// Restore the inventory for both grenade types.
-	if (update_flags & k_update_grenade_counts)
+	if (update_flags & k_unit_update_grenades)
 	{
 		s_unit_record *grenade_carrier = (s_unit_record *)OBJECT_DATUM_AT(object_index);
 		long grenade_type = 0;

@@ -434,13 +434,7 @@ CHECK_OFFSET(s_unit_record, dialogue_offset, 0x342);
 CHECK_OFFSET(s_unit_record, stun_ticks, 0x2e8);
 CHECK_OFFSET(s_unit_record, actions_offset, 0x346);
 
-struct s_unit_header
-{
-	byte unknown00[8];
-	s_unit_record *unit;
-};
-
-// Keep the typed header lookup here so the compiler can reuse it across inventory reads.
+// The typed header lookup lets the compiler reuse the pointer across inventory reads.
 #define UNIT_GET(index) (((s_unit_header *)g_object_headers->data)[(index) & 0xffff].unit)
 #define UNIT_DEFINITION_GET(unit) (g_tag_instances[(unit)->definition_index & 0xffff].bytes)
 // Keep seat addresses as byte sums to preserve the order of loads in the callers.
@@ -475,7 +469,8 @@ bool vehicle_seat_accepts_approach(long vehicle_index, long unit_index, short se
 	vector3f const *forward);
 void unit_camouflage_switch(long unit_index, bool start);
 
-// One hit or blast. See damage.cpp for the flags and falloff calculations.
+// The event in damage.cpp constructs material_index at NONE. This view uses a plain short
+// so declaring an event here leaves that field untouched.
 struct s_damage_event
 {
 	long definition_index;
@@ -507,7 +502,7 @@ struct s_damage_event
 	short shot_identifier;
 	void const *material_response;
 #if GAME_BUILD
-	byte attack_category; /* The PC version keeps all six damage kind bits and both flags. See damage.cpp. */
+	byte attack_category; /* The PC version keeps the six damage kind bits and the two-bit modifier. See damage.cpp. */
 #else
 	bool attack_category;
 #endif
@@ -2297,7 +2292,7 @@ bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_index)
 			if (g_current_game->simulation_mode != _simulation_distributed_client)
 			{
 				unit->grenade_counts[((s_pickup_equipment_tag *)definition)->grenade_type]++;
-				simulation_object_mark_changed(unit_index, k_update_grenade_counts);
+				simulation_object_mark_changed(unit_index, k_unit_update_grenades);
 				simulation_event_send_pickup_grenade(unit_index, grenade->definition_index);
 				long controller = unit_get_player_index(unit_index) == NONE ? NONE :
 					PLAYER_DATUM_AT(unit_get_player_index(unit_index))->user_index;
@@ -3638,9 +3633,9 @@ bool unit_seat_transform_look_vector(long unit_index, vector3f *look)
 
 // Shield drain can stun a biped even when the hit cannot trigger a flinch.
 // @retail 0xc9e70
-void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event const *event, s_damage_report const *report)
+void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event const *event, s_damage_report *report)
 {
-	s_damage_report *result = (s_damage_report *)report;
+	s_damage_report *result = report;
 	s_unit_record *unit = UNIT_GET(unit_index);
 	byte *header = (byte *)g_object_headers->data + (unit_index & 0xffff) * sizeof(s_object_header_datum);
 	s_unit_definition *unit_definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
@@ -6762,7 +6757,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	{
 		unit_zoom_cancel(unit_index, false);
 	}
-	// With both hit flags, these reporting kinds use the driver category in the AI report.
+	// With the collision modifier, these reporting kinds use the driver category in the AI report.
 	// The switch counts from the first such kind and skips two gaps.
 	long attacker_index = report->owner.object_index;
 	s_unit_record *attacker = (s_unit_record *)object_try_get(attacker_index, k_object_unit_mask);
