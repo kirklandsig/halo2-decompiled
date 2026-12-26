@@ -20,6 +20,7 @@ import shutil
 import time
 
 import output_checks
+import pc_check
 import saves_test
 import test_tools as tools
 import windows_start_tests
@@ -691,6 +692,8 @@ def run_all(args, lists):
         program, objects = link_namesakes(build, whole)
         check_guard(build, whole, objects)
         control = link_control(build)
+        if not args.family:
+            build_pc_check(whole, args.windows_dlls)
         wine, why_not = build.probe.wine_ready() if args.wine else (None, "give --wine to run them")
         if wine:
             build.use_wine(wine)
@@ -708,6 +711,17 @@ def run_all(args, lists):
         (build.out / "windows.log").write_text("\n".join(build.log + whole.log))
         (build.out / "summary.txt").write_text(text)
     return 1 if whole.failed else 0
+
+
+def build_pc_check(whole, windows_dlls):
+    """Builds check-pc.exe (pc_check.py), which has the network's Windows part and the runtime in it: a change to either
+    that it does not follow would otherwise show only when a player's folder is made. pc_check_test.py runs it."""
+    folder = pc_check.OUT / "suite"
+    try:
+        pc_check.Builder("msvcrt", folder, windows_dlls).program()
+        whole.say("the check of the PC, %s: builds" % pc_check.PROGRAM)
+    except RuntimeError as error:
+        whole.say("the check of the PC, %s: %s" % (pc_check.PROGRAM, error), True)
 
 
 def run_parts(build, whole, families, with_host, with_start):
